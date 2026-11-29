@@ -2607,6 +2607,7 @@ test('OrdersPage.handlePrint fetches GET /bills/:id when order is absent from ac
     },
     '@/lib/utils': { cn: (...args: unknown[]) => args.filter(Boolean).join(' ') },
     '@/components/orders/OrderCard': { OrderCard: OrderCardStub },
+    '@/components/orders/BillRetentionDialog': { BillRetentionDialog: () => null },
     '@/components/orders/OrdersMasterList': { OrdersMasterList: () => null },
     '@/components/orders/OrderDetailPanel': { OrderDetailPanel: () => null },
   };

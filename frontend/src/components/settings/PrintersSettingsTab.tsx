@@ -18,7 +18,6 @@ import {
   FileText,
 } from 'lucide-react';
 import { useTranslations, type AppConfig } from 'use-intl';
-import { Button } from '@/components/ui/button';
 import { Ltr } from '@/components/layout/Ltr';
 import { Toggle } from '@/components/settings/Toggle';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
@@ -1486,15 +1485,13 @@ export function PrintersSettingsTab({
             <FileText size={20} className="text-muted-foreground" />
             <h2 className="font-semibold text-foreground">{t('billTemplate')}</h2>
             {onDesignInvoice && (
-              <Button
+              <button
                 type="button"
-                variant="outline"
-                size="sm"
-                className="ms-auto"
+                className="ms-auto rounded-md border border-border px-3 py-1.5 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                 onClick={onDesignInvoice}
               >
                 {t('invoiceDesigner')}
-              </Button>
+              </button>
             )}
           </div>
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">

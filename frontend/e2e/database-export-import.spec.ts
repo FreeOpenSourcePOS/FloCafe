@@ -200,6 +200,13 @@ test.describe('Database Settings JSON Export and Import', () => {
   }) => {
     await signInAsOwner(page);
 
+    const exportResponse = await page.request.get(`${BASE}/api/db/export`, {
+      headers: { Authorization: `Bearer ${getE2eToken()}` },
+    });
+    expect(exportResponse.ok()).toBeTruthy();
+    const { schema_version: schemaVersion } = await exportResponse.json();
+    expect(schemaVersion).toMatch(/^\d+$/);
+
     const runId = Math.random().toString(36).substring(2, 8);
     const uniqueProductId = `prod-e2e-${runId}`;
     const uniqueCustomerId = `cust-e2e-${runId}`;
@@ -211,7 +218,7 @@ test.describe('Database Settings JSON Export and Import', () => {
 
     const contaminatedPayload = {
       app: 'FloDesktop',
-      schema_version: '126',
+      schema_version: schemaVersion,
       data: {
         settings: [],
         categories: [],

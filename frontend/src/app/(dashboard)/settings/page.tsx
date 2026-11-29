@@ -20,6 +20,7 @@ import { useThemeMode, type ThemeMode } from '@/store/theme';
 import { useOrdersLayoutPreference } from '@/hooks/useOrdersLayout';
 import { usePosSortPreference } from '@/hooks/usePosSort';
 import { POS_CATEGORY_SORTS, POS_ITEM_SORTS } from '@/lib/pos-sort';
+import { AccentThemePicker } from '@/components/layout/AccentTheme';
 import { CustomerDisplayCard } from '@/components/settings/CustomerDisplayCard';
 import { SecureNetworkCard } from '@/components/settings/SecureNetworkCard';
 import type {
@@ -115,6 +116,8 @@ import { Toggle } from '@/components/settings/Toggle';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
 import { QrMenuSettingsTab } from '@/components/settings/QrMenuSettingsTab';
 import { CountersSettingsTab } from '@/components/settings/CountersSettingsTab';
+import { CustomersSettingsTab } from '@/components/settings/CustomersSettingsTab';
+import { InvoiceDesigner } from '@/components/settings/InvoiceDesigner';
 import type { HealthCheckReport } from '@/types/electron';
 import { useTranslations } from 'use-intl';
 import { Ltr } from '@/components/layout/Ltr';
@@ -448,6 +451,7 @@ export default function SettingsPage() {
   const canManageCloud = tenantCan(currentTenant, 'cloud.manage');
   const canManageGoogleDrive = tenantCan(currentTenant, 'google-drive.manage');
   const canManageCatalog = tenantCan(currentTenant, 'catalog.manage');
+  const canImportCustomers = tenantCan(currentTenant, 'customers.create');
   const canManageQrMenu = canManageCatalog || canManageGoogleDrive;
   const canManagePrinters = tenantCan(currentTenant, 'printers.manage');
   const canManagePaymentMethods = tenantCan(currentTenant, 'payment-methods.manage');
@@ -720,6 +724,7 @@ export default function SettingsPage() {
           canManageQrMenu,
           canManageMobileAccess,
           canManageDatabase,
+          canImportCustomers,
         },
       )
     : [];
@@ -1969,6 +1974,10 @@ export default function SettingsPage() {
   const [savedBillForm, setSavedBillForm] = useState<BillTemplateForm>(initBillTemplate);
   const billFormRef = useRef(billForm);
   const [billTemplateCards, setBillTemplateCards] = useState<TemplateCard[]>(TEMPLATE_CARDS);
+  const [invoiceDesignerOpen, setInvoiceDesignerOpen] = useState(false);
+  const canDesignInvoices =
+    tenantCan(currentTenant, 'print-templates.manage') &&
+    tenantCan(currentTenant, 'print-templates.view');
   const saveBillTemplate = async (silent: boolean = false) => {
     if (!isAdmin) return;
     posSettings.setBillTemplate(billForm.billTemplate);
@@ -4733,6 +4742,14 @@ export default function SettingsPage() {
                 {t('navGroupCustomers')}
               </p>
             </div>
+            {canImportCustomers && (
+              <SettingsNavItem
+                label={t('navGroupCustomers')}
+                value="customers"
+                active={activeTab}
+                onClick={handleSettingsTabChange}
+              />
+            )}
             <SettingsNavItem
               label={t('loyalty')}
               value="loyalty"
@@ -4912,6 +4929,7 @@ export default function SettingsPage() {
                       );
                     })}
                   </div>
+                  <AccentThemePicker />
                 </div>
 
                 <div
@@ -6307,6 +6325,12 @@ export default function SettingsPage() {
             </SettingsTabShell>
           </TabsContent>
 
+          {canImportCustomers && (
+            <TabsContent value="customers">
+              <CustomersSettingsTab key={currentTenant?.id} />
+            </TabsContent>
+          )}
+
           <TabsContent value="loyalty">
             <SettingsTabShell>
               {/* Loyalty */}
@@ -6876,6 +6900,7 @@ export default function SettingsPage() {
               billForm={billForm}
               setBillForm={setBillForm}
               billTemplateCards={billTemplateCards}
+              onDesignInvoice={canDesignInvoices ? () => setInvoiceDesignerOpen(true) : undefined}
               kotPrintingEnabledSetting={kotPrintingEnabledSetting}
               saveKotPrintingEnabled={saveKotPrintingEnabled}
               savingKotPrintingEnabled={false}
@@ -6890,6 +6915,34 @@ export default function SettingsPage() {
               }}
               confirm={confirm}
             />
+            {invoiceDesignerOpen && canDesignInvoices && currentTenant && (
+              <InvoiceDesigner
+                key={currentTenant.id}
+                businessName={currentTenant.business_name}
+                currency={currentTenant.currency}
+                onClose={() => setInvoiceDesignerOpen(false)}
+                onChanged={(template) => {
+                  if (template.status !== 'active') return;
+                  setBillTemplateCards((cards) => [
+                    ...cards.filter((card) => card.id !== template.id),
+                    {
+                      id: template.id,
+                      displayName: template.name,
+                      preview: template.name,
+                      source: 'merchant',
+                      selectionSource: 'merchant',
+                      description: t('billTemplateMerchantDesc'),
+                      originBadgeKey:
+                        template.origin === 'created'
+                          ? 'billTemplateMerchantCreated'
+                          : template.origin === 'imported'
+                            ? 'billTemplateMerchantImported'
+                            : 'billTemplateMerchantCloned',
+                    },
+                  ]);
+                }}
+              />
+            )}
           </TabsContent>
 
           {/* Backup & Data tab - database tools only */}
@@ -7376,7 +7429,18 @@ export default function SettingsPage() {
                 className="bg-card rounded-xl border border-border p-6"
               >
                 <h2 className="font-semibold text-foreground mb-4">{t('aboutFloCafe')}</h2>
-                <p className="text-sm text-muted-foreground mb-6">{t('aboutDescription')}</p>
+                <p className="text-sm text-muted-foreground mb-3">{t('aboutDescription')}</p>
+                <p className="text-sm text-muted-foreground mb-6">
+                  {t('aboutFunding')}{' '}
+                  <a
+                    href="https://flopos.com/why-free"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-brand underline"
+                  >
+                    {t('aboutWhyFree')}
+                  </a>
+                </p>
                 <div className="space-y-3">
                   <a
                     href="https://github.com/FreeOpenSourcePOS/FloCafe"

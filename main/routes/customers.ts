@@ -7,6 +7,10 @@ import { requirePermission } from '../services/authorization';
 import { cloudSync } from '../services/cloud-sync';
 import { serializeOperationFailure } from '../lib/operation-failure';
 import { parsePhoneE164, stripPhoneDigits } from '../lib/phone';
+import { CsvImportError } from '../lib/csv';
+import { parseCustomerCsv } from '../lib/customer-csv';
+import type { CustomerCsvImportResult } from '../../shared/customer-csv';
+import { isValidEmail } from './auth';
 import { validateCustomerAddress } from './orders-validation';
 import { TERMINAL_ITEM_STATUSES } from '../../shared/order-item-status';
 import { ACTIVE_CATEGORIES_CTE_CLAUSES } from './categories';
@@ -28,6 +32,10 @@ export function parseCustomer(c: any): any {
 }
 
 const router = Router();
+const INSERT_CUSTOMER_SQL = `
+  INSERT INTO customers (id, phone, name, email, country_code, address, notes, created_at, updated_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+`;
 const customerReadRateLimit = expressRateLimit({
   windowMs: 60 * 1000,
   limit: 120,
@@ -484,7 +492,8 @@ router.get(
       SELECT
         COALESCE((SELECT SUM(total) FROM bills WHERE customer_id = ? AND payment_status = 'paid'), 0) as total_spent,
         COALESCE((SELECT SUM(amount) FROM loyalty_ledger WHERE customer_id = ? AND type = 'credit'), 0) as total_points_earned,
-        COALESCE((SELECT SUM(amount) FROM loyalty_ledger WHERE customer_id = ? AND type = 'debit'), 0) as total_points_redeemed
+        COALESCE((SELECT SUM(amount) FROM loyalty_ledger WHERE customer_id = ? AND type = 'debit'
+          AND NOT (bill_id IS NULL AND COALESCE(description, '') LIKE 'Cashback reversal on bill %')), 0) as total_points_redeemed
     `)
         .get(customerId, customerId, customerId) as {
         total_spent: number;
@@ -527,6 +536,83 @@ router.get(
       res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
+    }
+  },
+);
+
+router.post(
+  '/import-csv',
+  customerWriteRateLimit,
+  requirePermission('customers.create'),
+  (req: Request, res: Response) => {
+    try {
+      const records = parseCustomerCsv(req.body?.csv);
+      const db = getDatabase();
+      const tenantCountry = getSettingValue('country') || '';
+      const insert = db.prepare(INSERT_CUSTOMER_SQL);
+      const result = db
+        .transaction(() => {
+          const counts: CustomerCsvImportResult = { created: 0, skipped: 0, invalid: 0 };
+          const knownEmails = new Set<string>();
+          for (const row of db
+            .prepare("SELECT email FROM customers WHERE email IS NOT NULL AND email != ''")
+            .iterate() as Iterable<{ email: string }>) {
+            const emailKey = row.email.trim().toLowerCase();
+            if (emailKey) knownEmails.add(emailKey);
+          }
+          const timestamp = now();
+          for (const { name, phone, email, address, notes } of records) {
+            const parsedPhone = phone ? parsePhoneE164(phone, tenantCountry) : null;
+            if (
+              !name ||
+              (!phone && !email) ||
+              (phone && !parsedPhone) ||
+              (email && !isValidEmail(email))
+            ) {
+              counts.invalid++;
+              continue;
+            }
+            try {
+              validateCustomerAddress(db, address);
+            } catch (error: unknown) {
+              if (
+                (error as { diagnosticCode?: string }).diagnosticCode !==
+                'CUSTOMER_ADDRESS_TOO_LONG'
+              ) {
+                throw error;
+              }
+              counts.invalid++;
+              continue;
+            }
+            const emailKey = email.toLowerCase();
+            if (
+              knownEmails.has(emailKey) ||
+              (parsedPhone && findCustomerByCanonicalOrLegacyPhone(db, parsedPhone.e164, phone))
+            ) {
+              counts.skipped++;
+              continue;
+            }
+            insert.run(
+              `cust-${randomUUID()}`,
+              parsedPhone?.e164 ?? null,
+              name,
+              email || null,
+              parsedPhone?.countryCode ?? null,
+              address,
+              notes,
+              timestamp,
+              timestamp,
+            );
+            if (emailKey) knownEmails.add(emailKey);
+            counts.created++;
+          }
+          return counts;
+        })
+        .immediate();
+      return res.json(result);
+    } catch (error: unknown) {
+      if (error instanceof CsvImportError) return res.status(400).json({ error: error.message });
+      return res.status(500).json({ error: 'Failed to import customers' });
     }
   },
 );
@@ -626,10 +712,7 @@ router.post(
 
       const id = `cust-${randomUUID()}`;
       const timestamp = now();
-      db.prepare(`
-      INSERT INTO customers (id, phone, name, email, country_code, address, notes, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
+      db.prepare(INSERT_CUSTOMER_SQL).run(
         id,
         finalPhone,
         String(name).trim(),

@@ -18,6 +18,7 @@ import {
   FileText,
 } from 'lucide-react';
 import { useTranslations, type AppConfig } from 'use-intl';
+import { Button } from '@/components/ui/button';
 import { Ltr } from '@/components/layout/Ltr';
 import { Toggle } from '@/components/settings/Toggle';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
@@ -163,6 +164,7 @@ export interface PrintersSettingsTabProps {
   billForm: BillTemplateForm;
   setBillForm: React.Dispatch<React.SetStateAction<BillTemplateForm>>;
   billTemplateCards: TemplateCard[];
+  onDesignInvoice?: () => void;
   kotPrintingEnabledSetting: boolean;
   saveKotPrintingEnabled: (enabled: boolean) => Promise<void>;
   savingKotPrintingEnabled: boolean;
@@ -189,6 +191,7 @@ export function PrintersSettingsTab({
   billForm,
   setBillForm,
   billTemplateCards,
+  onDesignInvoice,
   kotPrintingEnabledSetting,
   saveKotPrintingEnabled,
   savingKotPrintingEnabled,
@@ -1482,6 +1485,17 @@ export function PrintersSettingsTab({
           <div className="flex items-center gap-2 mb-4">
             <FileText size={20} className="text-muted-foreground" />
             <h2 className="font-semibold text-foreground">{t('billTemplate')}</h2>
+            {onDesignInvoice && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="ms-auto"
+                onClick={onDesignInvoice}
+              >
+                {t('invoiceDesigner')}
+              </Button>
+            )}
           </div>
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             {billTemplateCards.map((card) => {

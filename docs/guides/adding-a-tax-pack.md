@@ -97,8 +97,11 @@ contain nested quantifiers (check 25).
 ## 7. Publish
 
 Packs are published as GitHub releases in the separate
-`FreeOpenSourcePOS/FloCafe-Plugins` repository, not in this one. Commit the pack JSON to
-`main/tax-packs/` here so the source is versioned with the engine that consumes it.
+`FreeOpenSourcePOS/FloCafe-Plugins` repository. Keep the package JSON in
+`main/tax-packs/` here so the source is versioned with the engine that consumes it. For a pack
+with billing templates, use the complete `country-tax-pack-plugin` wrapper as the package JSON.
+Release preparation reads the catalog identity from the inner `taxPack` and signs the complete
+wrapper, including the templates.
 
 Then create a release whose tag matches:
 

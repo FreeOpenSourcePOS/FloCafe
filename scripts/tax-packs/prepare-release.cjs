@@ -42,14 +42,29 @@ function readPackForTag(tag, packsDirectory) {
   const match = TAG_PATTERN.exec(tag);
   if (!match) throw new Error('Tag must match tax-pack-<pack-id>-vX.Y.Z');
   const [, packId, version] = match;
-  const files = fs.readdirSync(packsDirectory)
+  const files = fs
+    .readdirSync(packsDirectory)
     .filter((file) => file.endsWith('.json'))
     .sort();
   for (const file of files) {
     const filePath = path.join(packsDirectory, file);
     const packJson = fs.readFileSync(filePath, 'utf8');
-    const pack = JSON.parse(packJson);
-    if (pack.id !== packId) continue;
+    const artifact = JSON.parse(packJson);
+    const wrapped = artifact.artifactType === 'country-tax-pack-plugin';
+    const pack = wrapped ? artifact.taxPack : artifact;
+    if (pack?.id !== packId && (!wrapped || artifact.id !== `tax-pack-${packId}`)) continue;
+    if (
+      wrapped &&
+      (artifact.schemaVersion !== 1 ||
+        artifact.id !== `tax-pack-${packId}` ||
+        pack?.id !== packId ||
+        !['version', 'publisher', 'country', 'jurisdiction', 'publishedAt', 'minFloVersion'].every(
+          (key) => artifact[key] === pack[key],
+        ) ||
+        !Array.isArray(artifact.printTemplates))
+    ) {
+      throw new Error(`Invalid country tax pack wrapper in ${file}`);
+    }
     if (pack.version !== version) {
       throw new Error(`Tag version ${version} does not match ${file}'s version ${pack.version}`);
     }
@@ -109,7 +124,10 @@ function prepareRelease({
   fs.mkdirSync(outputDirectory, { recursive: true });
   fs.writeFileSync(path.join(outputDirectory, packAssetName), packJson);
   fs.writeFileSync(path.join(outputDirectory, signatureAssetName), `${signature}\n`);
-  fs.writeFileSync(path.join(outputDirectory, 'catalog.json'), `${JSON.stringify(catalog, null, 2)}\n`);
+  fs.writeFileSync(
+    path.join(outputDirectory, 'catalog.json'),
+    `${JSON.stringify(catalog, null, 2)}\n`,
+  );
   return { packAssetName, signatureAssetName, catalog, entry };
 }
 

@@ -161,6 +161,13 @@ export const PERMISSION_DEFINITIONS = [
     risk: 'sensitive',
   },
   {
+    id: 'bills.delete',
+    area: 'payments',
+    defaultRoles: OWNER,
+    configurable: false,
+    risk: 'destructive',
+  },
+  {
     id: 'payments.take',
     area: 'payments',
     defaultRoles: OWNER_MANAGER_CASHIER,

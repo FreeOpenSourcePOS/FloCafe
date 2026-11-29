@@ -462,6 +462,30 @@ Bill detail reads, bills embedded in hydrated orders, and `PATCH /:id/payments/:
 
 `POST /generate`, `POST /:id/payment`, `POST /:id/payments`, `POST /:id/applyDiscount`, and `PATCH /:id/charges` follow the same `X-Operation-ID` and structured failure contract as [Orders](#orders), including `facts: { failure_class }` on `POST /generate` persistence failures.
 
+The invoice list excludes soft-deleted bills by default. Supply `archived=true` to list them
+with `bills.delete`. Supply `number` for a case-insensitive substring match on the invoice number.
+Bill detail, order history, and financial reporting keep archived bills.
+
+Owners with `bills.read` and `bills.delete` can manage invoices from **Orders > Manage invoices**.
+`GET /:id/retention` returns eligibility and counts for linked bill items, payments, refunds,
+loyalty entries, printing, WhatsApp, and order inventory movements. `POST /:id/retention` accepts
+`action` (`archive`, `restore`, or `delete`), optional boolean `deactivateCustomer` and
+`reversePoints`, and `confirmation` for permanent deletion. A successful write returns
+`{ success: true }`. The transaction rechecks eligibility and returns `409` if the selected
+action or confirmation is invalid for the current bill.
+
+Soft deletion applies to bills from cancelled orders and settled bills from completed orders.
+Permanent deletion requires a cancelled order with one unpaid, unsplit bill and no payment,
+refund, loyalty, print, or WhatsApp history. The invoice number is retired and the order and its
+inventory movements are preserved. The exact invoice number confirms deletion.
+
+Customer deactivation requires an active customer with no other order, held order, or bill links, no table
+reservation, and a zero wallet balance after any selected reversal. Reversal adds a single
+compensating debit for the paid bill’s cashback when the available wallet balance covers it and
+the bill has no refunds. Restoring a bill clears its archive status. Wallet and customer changes
+are separate actions and persist after a bill is restored. The order audit log records the actor
+and the effects of each action.
+
 ### Refunds
 
 Router: `main/routes/refunds.ts`. Full path: `/api/refunds`.
@@ -646,8 +670,23 @@ Imports strip a single leading UTF-8 BOM (`\uFEFF`) after checking the 100,000-b
 | `GET`  | `/export/products`   | `catalog.import-export` | none         | `text/csv` attachment `products-export.csv` with `category_parent` (live immediate parent name when `category` has a live parent, empty when root or orphaned) and `flo_csv_encoding=quote-v1`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `GET`  | `/export/addons`     | `catalog.import-export` | none         | `text/csv` attachment `addons-export.csv` with `flo_csv_encoding=quote-v1`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `POST` | `/import/categories` | `catalog.import-export` | body: `csv`  | Body `csv` is the raw file text. Additive import (`create` or `skip`): resolves `parent` independently of row order, treats a legacy dangling `parent_id` pointing to a missing or soft-deleted category as an effective root during CSV lookup without modifying stored `parent_id`, accepts flat CSVs without a `parent` column when category lookup is unambiguous, and rejects cycles, grandchildren, missing/inactive/ambiguous parents, ambiguous lookups, and duplicate sibling names. Decodes `quote-v1` rows, preserves unmarked category names, and returns `created`, `updated`, `reactivated`, `skipped`, and `failed` counts plus per-row `errors`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `POST` | `/import/products`   | `catalog.import-export` | body: `csv`  | Body `csv` is the raw file text. Resolves `(category_parent, category)` against root parents first, falling back to an existing live non-root `parent -> child` pair only when no root parent matches and the pair uniquely identifies one live category; when the `category_parent` column is present and blank, matches an effective root category (including a legacy category whose parent is missing/soft-deleted) first or falls back to an unambiguous subcategory; when `category_parent` is omitted (flat CSVs), resolves `category` if unambiguous across all live categories and rejects ambiguous category names explicitly. New product rows and category-changing updates require an active category with an active, non-deleted ancestor chain, whereas an existing product identified by `id` may retain its unchanged non-deleted `category_id`. A supplied `id` matching a non-deleted product updates it; a missing or unrecognized `id` creates a product with a generated id unless the name and category already exist, in which case the row is skipped. Decodes `quote-v1` rows and ID-proven legacy product fields. Returns `created`, `updated`, `reactivated`, `skipped`, and `failed` counts plus per-row `errors`. |
+| `POST` | `/import/products`   | `catalog.import-export` | body: `csv`, optional `mode`, `categoryChanges`, `reviewToken` | Body `csv` is the raw file text. Resolves `(category_parent, category)` against root parents first, falling back to an existing live non-root `parent -> child` pair only when no root parent matches and the pair uniquely identifies one live category; when the `category_parent` column is present and blank, matches an effective root category (including a legacy category whose parent is missing/soft-deleted) first or falls back to an unambiguous subcategory; when `category_parent` is omitted (flat CSVs), resolves `category` if unambiguous across all live categories and rejects ambiguous category names explicitly. New product rows and category-changing updates require an active category with an active, non-deleted ancestor chain, whereas an existing product identified by `id` may retain its unchanged non-deleted `category_id`. A supplied `id` matching a non-deleted product updates it; a missing or unrecognized `id` creates a product with a generated id unless the name and category already exist, in which case the row is skipped. Decodes `quote-v1` rows and ID-proven legacy product fields. Returns `created`, `updated`, `reactivated`, `skipped`, and `failed` counts plus per-row `errors`. |
 | `POST` | `/import/addons`     | `catalog.import-export` | body: `csv`  | Body `csv` is the raw file text. Decodes `quote-v1` rows and ID-proven legacy add-on fields, and reports counts plus per-row `errors`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+
+With `mode: "preview"`, product import returns the proposed changes without persisting them.
+Category names match case-insensitively after trimming surrounding whitespace. The preview
+proposes a root category or a two-level category path when no matching category exists. It
+returns `categoriesCreated`, the `newCategories` paths, editable `categories` groups and
+their valid item counts, existing category `choices`, and `categoryIssues` with affected rows.
+Optional `categoryChanges` entries use a group’s returned `key` plus `name`, `parent`, and
+`categoryId` strings. When `categoryId` is empty, the importer matches or creates the edited
+path. A supplied ID selects an existing category.
+
+To save, send the same CSV and category changes with `mode: "confirm"` and the preview’s
+`reviewToken`. If the review changes, the server returns `409` with
+`error: "menu_import_changed"` and a fresh `review`. Confirmation saves valid rows and the
+categories they use in a single transaction. Omitting `mode` uses the direct import contract
+and requires referenced categories to exist.
 
 ### Settings
 

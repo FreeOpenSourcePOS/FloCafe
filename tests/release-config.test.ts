@@ -1518,6 +1518,32 @@ cat "$CI_TEST_RUNS_FIXTURE"
     if (fs.existsSync(testNotesPath)) fs.unlinkSync(testNotesPath);
   }
 
+  // Windows has no POSIX mode bits to assert on.
+  if (process.platform !== 'win32') {
+    const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-mas-profile-'));
+    try {
+      const profile = path.join(profileDir, 'test.provisionprofile');
+      fs.writeFileSync(profile, 'test', { mode: 0o600 });
+      void require('../scripts/afterPack.js')({
+        electronPlatformName: 'mas',
+        arch: 4,
+        appOutDir: profileDir,
+        packager: {
+          platform: { name: 'mac' },
+          projectDir: profileDir,
+          config: { mas: { provisioningProfile: 'test.provisionprofile' } },
+        },
+      });
+      assert.equal(
+        fs.statSync(profile).mode & 0o777,
+        0o644,
+        'MAS packaging must make the provisioning profile readable by non-root users',
+      );
+    } finally {
+      fs.rmSync(profileDir, { recursive: true, force: true });
+    }
+  }
+
   console.log('✅ Release config + workflow integrity checks passed');
 }
 

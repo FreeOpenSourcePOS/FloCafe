@@ -37,6 +37,13 @@ them.
 Two more inputs are passed straight through from the workflow dispatch to the fastlane lane:
 `MAS_SUBMIT_FOR_REVIEW`, defaulting to true, and `MAS_AUTOMATIC_RELEASE`, also defaulting to true.
 
+## Provisioning profile
+
+The build reads the profile from the path in `build.mas.provisioningProfile` in `package.json`; the
+file is not committed. Signing copies it into the app with its file mode, and the App Store rejects
+a package containing owner-only files, so [`scripts/afterPack.js`](../../scripts/afterPack.js) sets
+it to `0644` before signing.
+
 ## Release notes
 
 The lane reads release notes from a file, not from an environment variable.

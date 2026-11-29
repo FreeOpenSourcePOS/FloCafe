@@ -93,6 +93,7 @@ An owner can flip any configurable cell for a role, or for one user, from the in
 | Orders       | Override order item prices                                 |   ✓   |    —    |    —    |   —    |  —   |
 | Orders       | Create and manage held orders                              |   ✓   |    ✓    |    ✓    |   ✓    |  —   |
 | Payments     | View bills, take payments, and print receipts              |   ✓   |    ✓    |    ✓    |   —    |  —   |
+| Payments     | Manage invoices (fixed owner permission)                   |   ✓   |    —    |    —    |   —    |  —   |
 | Payments     | Apply bill discounts                                       |   ✓   |    ✓    |    —    |   —    |  —   |
 | Payments     | Mark bills printed                                         |   ✓   |    ✓    |    ✓    |   —    |  —   |
 | Payments     | View payment methods                                       |   ✓   |    ✓    |    ✓    |   ✓    |  ✓   |

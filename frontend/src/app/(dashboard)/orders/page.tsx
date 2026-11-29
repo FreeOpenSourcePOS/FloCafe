@@ -82,6 +82,7 @@ import {
 } from '@/lib/order-payment-state';
 
 import { OrderCard } from '@/components/orders/OrderCard';
+import { BillRetentionDialog } from '@/components/orders/BillRetentionDialog';
 import { OrdersMasterList } from '@/components/orders/OrdersMasterList';
 import { OrderDetailPanel } from '@/components/orders/OrderDetailPanel';
 import CorrectPaymentMethodModal from '@/components/orders/CorrectPaymentMethodModal';
@@ -252,6 +253,7 @@ export default function OrdersPage() {
   const [tabFilter, setTabFilter] = useState<FilterType>('active');
   const [paymentBill, setPaymentBill] = useState<Bill | null>(null);
   const [refundModal, setRefundModal] = useState<{ order: Order; bills: Bill[] } | null>(null);
+  const [billRetentionOpen, setBillRetentionOpen] = useState(false);
   const [correctPaymentModal, setCorrectPaymentModal] = useState<{
     order: Order;
     bills: Bill[];
@@ -2223,7 +2225,14 @@ export default function OrdersPage() {
       </Suspense>
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 shrink-0">
-        <h1 className="text-2xl font-bold text-foreground">{tNav('orders')}</h1>
+        <div className="flex items-center gap-3">
+          <h1 className="text-2xl font-bold text-foreground">{tNav('orders')}</h1>
+          {tenantCan(currentTenant, 'bills.delete') && tenantCan(currentTenant, 'bills.read') && (
+            <Button type="button" variant="outline" onClick={() => setBillRetentionOpen(true)}>
+              {tOrders('manageBills')}
+            </Button>
+          )}
+        </div>
         <div className="flex items-center gap-1 overflow-x-auto max-w-full rounded-xl border border-border bg-muted/50 p-1">
           {UNIFIED_ORDER_TABS.map((f) => (
             <button
@@ -2688,6 +2697,19 @@ export default function OrdersPage() {
             // during the departing bill's fetch window.
             setPaymentBill(null);
             if (departingBill) void handlePayBill(departingBill);
+          }}
+        />
+      )}
+
+      {billRetentionOpen && currentTenant && tenantCan(currentTenant, 'bills.delete') && (
+        <BillRetentionDialog
+          key={currentTenant.id}
+          currency={currentTenant.currency}
+          onClose={() => setBillRetentionOpen(false)}
+          onChanged={(orderId) => {
+            invalidateInFlightOrderReads(orderId);
+            void fetchOrders(undefined, { refreshLoadedPages: true });
+            if (selectedOrderIdRef.current === orderId) void refreshSelectedOrder(orderId);
           }}
         />
       )}

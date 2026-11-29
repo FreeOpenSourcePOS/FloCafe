@@ -359,23 +359,33 @@ async function run() {
         if (decl.prop === '--color-brand-muted') themeDefinesBrandMuted = true;
       });
     });
-    let darkBrandLight: string | undefined;
+    let rootBrandSurface: string | undefined;
+    let darkBrandSurface: string | undefined;
     cssAst.walkRules((rule: any) => {
-      if (!rule.selectors?.includes('.dark')) return;
-      rule.walkDecls('--color-brand-light', (decl: any) => {
-        darkBrandLight = decl.value;
+      rule.walkDecls('--flo-brand-surface', (decl: any) => {
+        if (rule.selectors?.includes(':root')) rootBrandSurface = decl.value;
+        if (rule.selectors?.includes('.dark')) darkBrandSurface = decl.value;
       });
     });
-    assert.equal(themeBrandColor, '#3248FF', 'parsed globals.css @theme defines --color-brand');
     assert.equal(
-      themeBrandLight,
-      '#e8ebff',
-      'parsed globals.css @theme defines --color-brand-light',
+      themeBrandColor,
+      'var(--flo-accent-solid, #3248FF)',
+      'the brand color follows the selected accent with the default blue fallback',
     );
     assert.equal(
-      darkBrandLight,
-      'oklch(0.20 0.03 270)',
-      'parsed globals.css .dark overrides --color-brand-light for dark:bg-[var(--color-brand-light)]',
+      themeBrandLight,
+      'var(--flo-brand-surface)',
+      'the light brand color follows the current surface',
+    );
+    assert.equal(
+      rootBrandSurface,
+      'var(--flo-accent-tint, #e8ebff)',
+      'light mode keeps its default tint',
+    );
+    assert.equal(
+      darkBrandSurface,
+      'var(--flo-accent-dark-tint, oklch(0.20 0.03 270))',
+      'dark mode keeps its default surface when no accent is selected',
     );
     assert.equal(
       themeDefinesBrandForeground,

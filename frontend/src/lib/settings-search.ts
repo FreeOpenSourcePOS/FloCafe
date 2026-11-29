@@ -11,6 +11,7 @@ export type SettingsTabValue =
   | 'whatsapp'
   | 'qr-menu'
   | 'counters'
+  | 'customers'
   | 'loyalty'
   | 'discounts'
   | 'mobile-access'
@@ -28,6 +29,7 @@ export interface SettingsPermissions {
   canManageQrMenu: boolean;
   canManageMobileAccess: boolean;
   canManageDatabase: boolean;
+  canImportCustomers: boolean;
 }
 
 export const DEFAULT_SETTINGS_PERMISSIONS: SettingsPermissions = {
@@ -37,6 +39,7 @@ export const DEFAULT_SETTINGS_PERMISSIONS: SettingsPermissions = {
   canManageQrMenu: true,
   canManageMobileAccess: true,
   canManageDatabase: true,
+  canImportCustomers: true,
 };
 
 export type SettingsPermissionKey = keyof SettingsPermissions;
@@ -1446,6 +1449,17 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
       'payment counter',
       'combined counter',
     ],
+  },
+
+  {
+    id: 'customer-csv-import',
+    tab: 'customers',
+    groupLabelKey: 'navGroupCustomers',
+    tabLabelKey: 'navGroupCustomers',
+    titleKey: 'customerCsvImport',
+    hintKey: 'customerCsvHelp',
+    keywords: ['customer import', 'import contacts', 'bulk contacts', 'google contacts', 'csv'],
+    permission: 'canImportCustomers',
   },
 
   // ─── Customers: Loyalty ────────────────────────────────────────────────────

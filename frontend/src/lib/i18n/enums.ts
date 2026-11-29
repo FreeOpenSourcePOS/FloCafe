@@ -86,6 +86,7 @@ export const PERMISSION_LABEL_KEYS = {
 
   'bills.read': 'billsPayments',
   'bills.generate': 'billsPayments',
+  'bills.delete': 'billsDelete',
   'payments.take': 'billsPayments',
   'bills.print': 'billsPayments',
   'bills.discount.apply': 'billDiscounts',

@@ -25,6 +25,7 @@ import {
   Receipt,
   Lock,
   KeyRound,
+  Palette,
   type LucideIcon,
 } from 'lucide-react';
 import { useTranslations, type AppConfig } from 'use-intl';
@@ -40,6 +41,8 @@ import { useConfirm } from '@/hooks/use-confirm';
 import { useThemeModeToggle } from '@/hooks/useThemeModeToggle';
 import type { PermissionId } from '@shared/permissions';
 import { tenantCan } from '@/lib/permissions';
+import { AccentThemePicker } from '@/components/layout/AccentTheme';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { AccountCredentialsDialog } from '@/components/auth/AccountCredentialsDialog';
 import {
   DropdownMenu,
@@ -178,6 +181,7 @@ export default function AppSidebar() {
     cloudNeedsAttention;
   const settingsAttentionDescId = useId();
   const [credentialsOpen, setCredentialsOpen] = useState(false);
+  const [accentOpen, setAccentOpen] = useState(false);
   const closeMobile = () => {
     if (isMobile) setOpenMobile(false);
   };
@@ -370,6 +374,16 @@ export default function AppSidebar() {
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem
+                  onSelect={() => {
+                    closeMobile();
+                    window.setTimeout(() => setAccentOpen(true), 0);
+                  }}
+                  className="cursor-pointer flex items-center gap-2"
+                >
+                  <Palette className="size-4 shrink-0" />
+                  <span>{tSettings('themeTitle')}</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem
                   data-testid="sidebar-change-credentials-button"
                   onClick={() => {
                     closeMobile();
@@ -414,6 +428,13 @@ export default function AppSidebar() {
       </SidebarFooter>
       <SidebarRail />
       {ConfirmDialog}
+      <Dialog open={accentOpen} onOpenChange={setAccentOpen}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto">
+          <DialogTitle>{tSettings('themeTitle')}</DialogTitle>
+          <DialogDescription className="sr-only">Personal appearance preferences</DialogDescription>
+          <AccentThemePicker />
+        </DialogContent>
+      </Dialog>
       <AccountCredentialsDialog
         open={credentialsOpen}
         onOpenChange={setCredentialsOpen}

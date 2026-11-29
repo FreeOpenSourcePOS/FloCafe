@@ -193,7 +193,14 @@ const enTranslators = createTranslatorsForLocale(enBundle);
     canManageQrMenu: false,
     canManageMobileAccess: false,
     canManageDatabase: false,
+    canImportCustomers: false,
   };
+
+  assert.equal(searchSettingsCatalog('google contacts', enTranslators)[0]?.tab, 'customers');
+  assert.deepEqual(
+    searchSettingsCatalog('google contacts', enTranslators, restrictedPermissions),
+    [],
+  );
 
   assert.deepEqual(
     searchSettingsCatalog('dark mode', enTranslators, restrictedPermissions),

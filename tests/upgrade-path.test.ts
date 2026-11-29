@@ -1498,6 +1498,38 @@ function main() {
   );
   closeDatabase();
 
+  const preRetentionDb = buildIdealSchemaDb(126);
+  try {
+    preRetentionDb
+      .prepare(
+        "INSERT INTO orders (id, order_number, type, status) VALUES (101, 'LEGACY-ORDER', 'takeaway', 'completed')",
+      )
+      .run();
+    preRetentionDb
+      .prepare(
+        "INSERT INTO bills (bill_number, order_id, payment_status, paid_amount) VALUES ('LEGACY-BILL', 101, 'paid', 25)",
+      )
+      .run();
+    fs.writeFileSync(upgradeDbPath, preRetentionDb.serialize());
+  } finally {
+    preRetentionDb.close();
+  }
+  initDatabase();
+  assert.deepEqual(
+    getDatabase()
+      .prepare(
+        "SELECT paid_amount, archived_at, loyalty_reversed_at FROM bills WHERE bill_number = 'LEGACY-BILL'",
+      )
+      .get(),
+    { paid_amount: 25, archived_at: null, loyalty_reversed_at: null },
+  );
+  assert.equal(
+    getDatabase().prepare('SELECT COUNT(*) AS count FROM retired_bill_numbers').get().count,
+    0,
+  );
+  assert.equal(runHealthCheck().findings.length, 0);
+  closeDatabase();
+
   console.log('='.repeat(60));
   console.log('✅ Upgrade-path regression test passed');
 }

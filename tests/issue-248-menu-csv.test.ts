@@ -2601,6 +2601,182 @@ async function main() {
       400,
       'MAX_CSV_BYTES bound still rejects oversized CSV even with leading BOM',
     );
+
+    console.log('\n─── Reviewed menu import ───');
+    seedCategory(db, 'cat-inactive-review', 'Inactive Review Category');
+    db.prepare('UPDATE categories SET is_active = 0 WHERE id = ?').run('cat-inactive-review');
+    const menu = [
+      'name,category,category_parent,price,is_active',
+      'Review Pizza One,Review Pizza,,10,yes',
+      'Review Pizza Two,review pizza ,,11,yes',
+      'Review Pizza Two,REVIEW PIZZA,,11,yes',
+      'Review Coffee,Review Coffee,Review Drinks,9,yes',
+      'Review Tea,Review Tea,review drinks,8,yes',
+      'Review Existing,csV CATEGORy,,8,yes',
+      'Review Map,Review Typo,,8,yes',
+      'Review Invalid,Review Empty,,5,maybe',
+      'Review Block One,Inactive Review Category,,5,yes',
+      'Review Block Two,INACTIVE REVIEW CATEGORY,,5,yes',
+      'Review Self,Review Self,Review Self,3,yes',
+    ].join('\n');
+    const menuRequest = (body: Record<string, unknown>) =>
+      api(baseUrl, '/api/menu/csv/import/products', {
+        method: 'POST',
+        body: { csv: menu, ...body },
+        headers: authHeader,
+      });
+
+    const review = await menuRequest({ mode: 'preview' });
+    assertEqualOrThrow(review.status, 200, 'preview succeeds');
+    assertEqualOrThrow(review.data.created, 6, 'six valid products would be created');
+    assertEqualOrThrow(review.data.skipped, 1, 'duplicate item is skipped in the preview');
+    assertEqualOrThrow(review.data.failed, 4, 'invalid and blocked rows are counted');
+    assertEqualOrThrow(review.data.categoriesCreated, 5, 'preview counts shared parent once');
+    assertEqualOrThrow(
+      review.data.categoryIssues[0].rows.length,
+      2,
+      'inactive category errors are grouped',
+    );
+    assertEqualOrThrow(
+      review.data.categories.find(
+        (category: { sourceName: string }) => category.sourceName === 'Review Pizza',
+      )?.count,
+      2,
+      'case variants share the same category proposal',
+    );
+    assertEqualOrThrow(
+      db.prepare('SELECT count(*) AS count FROM products WHERE name LIKE ?').get('Review %').count,
+      0,
+      'review does not save products',
+    );
+    assertEqualOrThrow(
+      db.prepare('SELECT count(*) AS count FROM categories WHERE name LIKE ?').get('Review %')
+        .count,
+      0,
+      'review does not save categories',
+    );
+
+    const categoryChanges = [
+      { key: '["","review pizza"]', name: 'Review Pizzas', parent: '', categoryId: '' },
+      { key: '["","review typo"]', name: 'Review Typo', parent: '', categoryId: 'cat-csv-248' },
+    ];
+    const edited = await menuRequest({ mode: 'preview', categoryChanges });
+    assertEqualOrThrow(edited.status, 200, 'edited review succeeds');
+    assertEqualOrThrow(edited.data.categoriesCreated, 4, 'mapping removes a category proposal');
+    seedCategory(db, 'cat-concurrent-review', 'Review Pizzas');
+
+    const stale = await menuRequest({
+      mode: 'confirm',
+      categoryChanges,
+      reviewToken: edited.data.reviewToken,
+    });
+    assertEqualOrThrow(stale.status, 409, 'catalog changes require another review');
+    assertEqualOrThrow(
+      stale.data.review.categoriesCreated,
+      3,
+      'the updated review reuses new catalog data',
+    );
+    assertEqualOrThrow(
+      db.prepare('SELECT count(*) AS count FROM products WHERE name LIKE ?').get('Review %').count,
+      0,
+      'stale confirmation rolls back products',
+    );
+    assertEqualOrThrow(
+      db.prepare('SELECT count(*) AS count FROM categories WHERE name LIKE ?').get('Review %')
+        .count,
+      1,
+      'stale confirmation rolls back newly planned categories',
+    );
+
+    const committed = await menuRequest({
+      mode: 'confirm',
+      categoryChanges,
+      reviewToken: stale.data.review.reviewToken,
+    });
+    assertEqualOrThrow(committed.status, 200, 'confirmation saves the import');
+    assertEqualOrThrow(
+      committed.data.categoriesCreated,
+      3,
+      'confirmation creates two children and one parent',
+    );
+    const productCategory = db.prepare('SELECT category_id FROM products WHERE name = ?');
+    assertEqualOrThrow(
+      productCategory.get('Review Pizza One').category_id,
+      'cat-concurrent-review',
+      'renamed target is used',
+    );
+    assertEqualOrThrow(
+      productCategory.get('Review Pizza Two').category_id,
+      'cat-concurrent-review',
+      'case variant uses renamed target',
+    );
+    assertEqualOrThrow(
+      productCategory.get('Review Map').category_id,
+      'cat-csv-248',
+      'explicitly mapped category is used',
+    );
+    assertEqualOrThrow(
+      productCategory.get('Review Existing').category_id,
+      'cat-csv-248',
+      'existing categories match without regard to case',
+    );
+    const categoryParent = db.prepare('SELECT parent_id FROM categories WHERE id = ?');
+    const drinks = db.prepare('SELECT id FROM categories WHERE name = ?').get('Review Drinks');
+    assertEqualOrThrow(
+      categoryParent.get(productCategory.get('Review Coffee').category_id).parent_id,
+      drinks.id,
+      'first child uses the new parent',
+    );
+    assertEqualOrThrow(
+      categoryParent.get(productCategory.get('Review Tea').category_id).parent_id,
+      drinks.id,
+      'second child uses the same parent',
+    );
+    assertEqualOrThrow(
+      db
+        .prepare(
+          "SELECT count(*) AS count FROM categories WHERE name IN ('Review Empty', 'Review Self', 'Review Typo', 'Review Pizza')",
+        )
+        .get().count,
+      0,
+      'superseded and rejected proposals create no categories',
+    );
+    const repeat = await menuRequest({ mode: 'preview', categoryChanges });
+    assertEqualOrThrow(
+      repeat.data.created,
+      0,
+      'reopening the same import creates no duplicate items',
+    );
+    assertEqualOrThrow(
+      repeat.data.categoriesCreated,
+      0,
+      'reopening the same import creates no duplicate categories',
+    );
+
+    const importedId = db
+      .prepare('SELECT id FROM products WHERE name = ?')
+      .get('Review Pizza One').id;
+    const duplicateIdCsv = [
+      'id,name,category,price',
+      `${importedId},Review Pizza One,Review First Update,5`,
+      `${importedId},Review Pizza One,Review Second Update,5`,
+    ].join('\n');
+    const duplicateIdReview = await menuRequest({ csv: duplicateIdCsv, mode: 'preview' });
+    assertEqualOrThrow(
+      duplicateIdReview.data.updated,
+      1,
+      'a product ID is updated once per reviewed import',
+    );
+    assertEqualOrThrow(
+      duplicateIdReview.data.failed,
+      1,
+      'a second valid update of the same product is rejected',
+    );
+    assertEqualOrThrow(
+      duplicateIdReview.data.categoriesCreated,
+      1,
+      'the rejected second update does not create a category',
+    );
   } finally {
     server.close();
     closeDatabase();

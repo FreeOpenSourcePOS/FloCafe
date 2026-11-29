@@ -10405,6 +10405,22 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
       }
     },
   },
+  {
+    version: 127,
+    name: 'add_bill_retention',
+    up: () => {
+      const columns = getColumns(db, 'bills');
+      if (!columns.includes('archived_at')) {
+        db.exec('ALTER TABLE bills ADD COLUMN archived_at TEXT');
+      }
+      if (!columns.includes('loyalty_reversed_at')) {
+        db.exec('ALTER TABLE bills ADD COLUMN loyalty_reversed_at TEXT');
+      }
+      db.exec(
+        'CREATE TABLE IF NOT EXISTS retired_bill_numbers (bill_number TEXT PRIMARY KEY NOT NULL)',
+      );
+    },
+  },
 ];
 
 export function backfillWhatsAppMessageAttempts(
@@ -11485,10 +11501,14 @@ function allocateUniqueNumber(
   headParts: string[],
 ): string {
   const head = headParts.length ? `${headParts.join('-')}-` : '';
-  const isIssued = db.prepare(`SELECT 1 FROM ${table} WHERE ${column} = ?`);
+  const issued =
+    table === 'bills'
+      ? '(SELECT bill_number FROM bills UNION ALL SELECT bill_number FROM retired_bill_numbers)'
+      : table;
+  const isIssued = db.prepare(`SELECT 1 FROM ${issued} WHERE ${column} = ?`);
   const highestIssued = db.prepare(`
     SELECT MAX(CAST(substr(${column}, ?) AS INTEGER)) AS highest
-    FROM ${table}
+    FROM ${issued}
     WHERE ${column} GLOB ? AND substr(${column}, ?) NOT GLOB '*[^0-9]*'
       AND length(${column}) - ? <= ${MAX_COUNTER_DIGITS}
   `);

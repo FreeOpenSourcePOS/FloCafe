@@ -20,6 +20,7 @@ import {
   withTxn,
 } from '../db';
 import { asyncHandler } from '../middleware/async-handler';
+import { billRetentionRoutes } from './bill-retention';
 import { notifyKdsUpdate, notifyOrderUpdated } from '../services/kds';
 import { printReceipt } from '../services/receipt';
 import { isOrderPrepaidById } from '../services/service-model';
@@ -150,6 +151,7 @@ import {
 } from '../countries';
 
 const router = Router();
+router.use(billRetentionRoutes);
 
 function structuredBillFailure(
   req: Request,
@@ -546,9 +548,25 @@ function parsePaginationInteger(value: unknown, defaultValue: number): number | 
 router.get('/', requirePermission('bills.read'), (req: Request, res: Response) => {
   try {
     const db = getDatabase();
-    let query = 'SELECT * FROM bills WHERE 1=1';
-    let countQuery = 'SELECT COUNT(*) as count FROM bills WHERE 1=1';
+    const archived = req.query.archived === 'true';
+    if (
+      archived &&
+      !hasPermission(
+        String((req as Request & { user?: { userId?: string } }).user?.userId ?? ''),
+        'bills.delete',
+      )
+    ) {
+      return res.sendStatus(403);
+    }
+    const filter = archived ? 'archived_at IS NOT NULL' : 'archived_at IS NULL';
+    let query = `SELECT * FROM bills WHERE ${filter}`;
+    let countQuery = `SELECT COUNT(*) as count FROM bills WHERE ${filter}`;
     const params: any[] = [];
+    if (typeof req.query.number === 'string' && req.query.number.trim()) {
+      query += ' AND instr(lower(bill_number), lower(?)) > 0';
+      countQuery += ' AND instr(lower(bill_number), lower(?)) > 0';
+      params.push(req.query.number.trim());
+    }
 
     if (req.query.status) {
       query += ' AND payment_status = ?';
@@ -820,6 +838,11 @@ router.post('/generate', requirePermission('bills.generate'), (req: Request, res
       }
 
       // Generate bill number inside transaction to prevent race conditions
+      if (order.status === 'cancelled') {
+        throw Object.assign(new Error('Cannot generate a bill for a cancelled order'), {
+          statusCode: 409,
+        });
+      }
       const billNumber = generateBillNumber();
       const subtotal = order.subtotal || 0;
       const taxAmount = order.tax_amount || 0;
@@ -915,6 +938,11 @@ export function createOrSyncBillForOrder(
   const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId) as any;
   if (!order) {
     throw Object.assign(new Error(`Order ${orderId} not found`), { statusCode: 404 });
+  }
+  if (order.status === 'cancelled') {
+    throw Object.assign(new Error('Cannot generate a bill for a cancelled order'), {
+      statusCode: 409,
+    });
   }
 
   const billNumber = generateBillNumber();

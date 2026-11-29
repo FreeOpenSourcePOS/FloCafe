@@ -356,6 +356,7 @@ test('OrdersPage renders Load More and fetches the next page when search is empt
     },
     '@/lib/utils': { cn: (...args: unknown[]) => args.filter(Boolean).join(' ') },
     '@/components/orders/OrderCard': { OrderCard: () => null },
+    '@/components/orders/BillRetentionDialog': { BillRetentionDialog: () => null },
     '@/components/orders/OrdersMasterList': { OrdersMasterList: MasterListStub },
     '@/components/orders/OrderDetailPanel': { OrderDetailPanel: () => null },
   };
@@ -790,6 +791,7 @@ test('FloorplanEditor View order navigates to /orders?table=<id> and OrdersPage 
     },
     '@/lib/utils': { cn: (...args: unknown[]) => args.filter(Boolean).join(' ') },
     '@/components/orders/OrderCard': { OrderCard: () => null },
+    '@/components/orders/BillRetentionDialog': { BillRetentionDialog: () => null },
     '@/components/orders/OrdersMasterList': { OrdersMasterList: MasterListStub },
     '@/components/orders/OrderDetailPanel': { OrderDetailPanel: () => null },
   };
@@ -1621,6 +1623,7 @@ test('OrdersPage unified tabs, conditional table filter, clear filters, cross-ta
     },
     '@/lib/utils': { cn: (...args: unknown[]) => args.filter(Boolean).join(' ') },
     '@/components/orders/OrderCard': { OrderCard: () => null },
+    '@/components/orders/BillRetentionDialog': { BillRetentionDialog: () => null },
     '@/components/orders/OrdersMasterList': { OrdersMasterList: MasterListStub },
     '@/components/orders/OrderDetailPanel': { OrderDetailPanel: DetailPanelStub },
   };
@@ -2604,6 +2607,7 @@ test('OrdersPage.handlePrint fetches GET /bills/:id when order is absent from ac
     },
     '@/lib/utils': { cn: (...args: unknown[]) => args.filter(Boolean).join(' ') },
     '@/components/orders/OrderCard': { OrderCard: OrderCardStub },
+    '@/components/orders/BillRetentionDialog': { BillRetentionDialog: () => null },
     '@/components/orders/OrdersMasterList': { OrdersMasterList: () => null },
     '@/components/orders/OrderDetailPanel': { OrderDetailPanel: () => null },
   };

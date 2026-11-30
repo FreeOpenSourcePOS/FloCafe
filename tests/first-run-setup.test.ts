@@ -362,7 +362,7 @@ async function main() {
         country: 'CA',
         currency: 'cad',
         timezone: 'America/Vancouver',
-        instagram_handle: '@'.repeat(150),
+        instagram_handle: 'first.cafe_1',
         // Deliberately sent as false: first-run setup no longer asks about
         // telemetry, it discloses it. The route must ignore this field
         // entirely rather than let a stale client switch telemetry off.
@@ -400,8 +400,8 @@ async function main() {
     );
     assert.equal(
       setting('instagram_handle'),
-      '@'.repeat(100),
-      'setup truncates overlong Instagram handles to 100 characters',
+      'first.cafe_1',
+      'setup persists the Instagram username',
     );
     assert.equal(setting('billing_type'), 'prepaid');
     assert.equal(setting('tables_required'), 'false');

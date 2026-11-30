@@ -29,6 +29,7 @@
  * by #449.
  */
 
+import { formatInstagramHandle } from '../instagram';
 import type { BilingualLabel } from './bilingual';
 import type { DirectionSpec } from './direction';
 import { resolveDirectionSpec, resolveValueDirection } from './direction';
@@ -607,7 +608,7 @@ export function buildBillDocument(printData: PrintData, printContext: PrintConte
     name: business.showName ? optionalDirectional(business.name, base) : null,
     address: business.showAddress ? optionalDirectional(business.address, base) : null,
     phone: business.showPhone ? optionalDirectional(business.phone, base) : null,
-    instagramHandle: optionalDirectional(business.instagramHandle, base),
+    instagramHandle: optionalDirectional(formatInstagramHandle(business.instagramHandle), base),
     taxId: showTaxIdLine
       ? Object.freeze({
           label: literalLabel(business.taxIdLabel.length > 0 ? business.taxIdLabel : 'Tax ID'),

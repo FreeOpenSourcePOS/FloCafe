@@ -44,6 +44,7 @@ import {
   type WhatsAppSafetyConfig,
   type WhatsAppAutomationConfig,
 } from '../../shared/whatsapp-automation';
+import { formatInstagramHandle } from '../../shared/instagram';
 
 export {
   WHATSAPP_AUTOMATION_SETTING_KEY,
@@ -2893,7 +2894,7 @@ export function buildWhatsAppTemplateContext(opts: {
   const storePhone =
     getSettingValue('business_phone') || getSettingValue('phone') || state.connectedPhone || '';
   const feedbackLink = config.safety.feedbackLink || '';
-  const instagram = getSettingValue('instagram_handle') || '';
+  const instagram = formatInstagramHandle(getSettingValue('instagram_handle') || '');
 
   const context: WhatsAppTemplateContext = {
     customer_name: 'Guest',

@@ -79,6 +79,7 @@ import {
 import { listMerchantPrintTemplates } from '../services/merchant-print-templates';
 import { isSyntacticallyValidCurrencyCode } from '../../shared/print/currency';
 import { parseReceiptLogoData } from '../../shared/print/image-raster';
+import { INSTAGRAM_USERNAME_MESSAGE, isValidInstagramUsername } from '../../shared/instagram';
 import {
   BILL_LANGUAGE_POLICY_KEY,
   KOT_LANGUAGE_POLICY_KEY,
@@ -401,11 +402,7 @@ router.put('/business', requirePermission('settings.manage'), (req: Request, res
     const normalizedCurrency =
       typeof currency === 'string' ? currency.trim().toUpperCase() : currency;
     const normalizedInstagramHandle =
-      instagram_handle !== undefined
-        ? String(instagram_handle || '')
-            .trim()
-            .slice(0, 100)
-        : undefined;
+      instagram_handle !== undefined ? String(instagram_handle || '').trim() : undefined;
 
     if (service_model !== undefined && !VALID_SERVICE_MODELS.has(service_model)) {
       return res.status(400).json({ error: 'Invalid service model' });
@@ -503,6 +500,15 @@ router.put('/business', requirePermission('settings.manage'), (req: Request, res
           tax_id_format: format,
         });
       }
+    }
+
+    // A handle saved before validation existed must not block saving other fields.
+    if (
+      normalizedInstagramHandle !== undefined &&
+      normalizedInstagramHandle !== (currentSettings.instagram_handle || '') &&
+      !isValidInstagramUsername(normalizedInstagramHandle)
+    ) {
+      return res.status(400).json({ error: INSTAGRAM_USERNAME_MESSAGE });
     }
 
     let normalizedPhone: string | undefined = undefined;

@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import axios from 'axios';
 import api from '@/lib/api';
 import { validatePassword } from '@shared/password-policy';
+import { isInstagramUsernameInput, isValidInstagramUsername } from '@shared/instagram';
 import { useAuthStore } from '@/store/auth';
 import { usePosSettingsStore } from '@/store/pos-settings';
 import { Button } from '@/components/ui/button';
@@ -361,6 +362,12 @@ export default function SetupPage() {
       }
     }
 
+    if (!isValidInstagramUsername(form.instagram_handle)) {
+      toast.error(tSettings('invalidInstagramUsername'));
+      setStep(3);
+      return;
+    }
+
     initInFlightRef.current = true;
     setLoading(true);
     try {
@@ -379,7 +386,7 @@ export default function SetupPage() {
         password: form.password,
         business_type: 'restaurant',
         business_name: form.business_name || undefined,
-        instagram_handle: form.instagram_handle.trim() || undefined,
+        instagram_handle: form.instagram_handle || undefined,
         setup_profile: profile,
         service_model: serviceModel,
         terms_accepted: termsAccepted,
@@ -901,10 +908,14 @@ export default function SetupPage() {
                     <Input
                       id="instagram_handle"
                       value={form.instagram_handle}
-                      onChange={(e) => setForm({ ...form, instagram_handle: e.target.value })}
-                      placeholder="@yourstore"
+                      onChange={(e) => {
+                        if (isInstagramUsernameInput(e.target.value))
+                          setForm({ ...form, instagram_handle: e.target.value });
+                      }}
+                      placeholder="yourstore"
                       dir="ltr"
-                      maxLength={100}
+                      autoCapitalize="none"
+                      spellCheck={false}
                     />
                     <p className="text-xs text-muted-foreground">
                       {tSettings('instagramHandleHint')}

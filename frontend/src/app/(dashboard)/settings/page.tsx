@@ -29,6 +29,7 @@ import type {
   ReceiptLanguagePolicy,
 } from '@print/types';
 import { shouldAutoEnableBillShowLogo } from '@print/image-raster';
+import { isValidInstagramUsername } from '@shared/instagram';
 import {
   parseStoredKotLanguagePolicy,
   parseStoredReceiptLanguagePolicy,
@@ -4133,6 +4134,13 @@ export default function SettingsPage() {
       return;
     }
     const normalizedBusinessPhone = norm.e164 ?? '';
+    if (
+      form.instagramHandle !== savedBusiness.instagramHandle &&
+      !isValidInstagramUsername(form.instagramHandle)
+    ) {
+      toast.error(t('invalidInstagramUsername'));
+      return;
+    }
 
     setSavingBusiness(true);
     try {

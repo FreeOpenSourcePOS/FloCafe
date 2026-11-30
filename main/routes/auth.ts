@@ -54,6 +54,7 @@ import { asyncHandler } from '../middleware/async-handler';
 import { handleRestoreFromPickedFile } from './database';
 import { getHttpRequestSignal } from '../shutdown';
 import { PASSWORD_POLICY_MESSAGE } from '../../shared/password-policy';
+import { INSTAGRAM_USERNAME_MESSAGE, isValidInstagramUsername } from '../../shared/instagram';
 import { normalizeOptionalPhone } from '../lib/phone';
 import { isSupportedCurrencyCode } from '../../shared/currencies';
 import {
@@ -1742,6 +1743,10 @@ router.post('/setup/initialize', (req: Request, res: Response) => {
       }
       outletPhone = normPhone.e164 || '';
     }
+    const instagramUsername = String(instagram_handle || '').trim();
+    if (!isValidInstagramUsername(instagramUsername)) {
+      return res.status(400).json({ error: INSTAGRAM_USERNAME_MESSAGE });
+    }
     if (!displayName || !email || !password) {
       return res.status(400).json({ error: 'Name, email, and password are required' });
     }
@@ -1852,9 +1857,7 @@ router.post('/setup/initialize', (req: Request, res: Response) => {
         business_phone: outletPhone,
         address: outletAddress,
         phone: outletPhone,
-        instagram_handle: String(instagram_handle || '')
-          .trim()
-          .slice(0, 100),
+        instagram_handle: instagramUsername,
         email,
         tax_registration_number,
         state_code,

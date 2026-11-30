@@ -10,6 +10,7 @@ import type { OrderCreateDisplayCode } from '../../shared/order-create-display-c
 const ERROR_CODE_TO_DISPLAY_CODE: Readonly<Record<string, OrderCreateDisplayCode>> = {
   MULTI_COUNTER_DISABLED: 'multi_counter_disabled',
   SCHEDULED_ORDERS_DISABLED: 'scheduled_orders_disabled',
+  TABLE_HAS_ACTIVE_ORDER: 'table_has_active_order',
   IDEMPOTENCY_KEY_REUSED: 'idempotency_key_reused',
   PRODUCT_NOT_FOUND: 'item_not_found',
   PRICE_INVALID: 'price_invalid',

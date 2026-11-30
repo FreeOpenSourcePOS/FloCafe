@@ -2334,6 +2334,25 @@ router.post(
             });
           }
         }
+        // A table runs one open tab; multi-counter tickets stack because a paid ticket takes no more items.
+        if (type === 'dine_in' && table_id) {
+          const tableActiveOrder = db
+            .prepare(
+              `SELECT order_number FROM orders
+               WHERE table_id = ? AND status NOT IN ('completed', 'cancelled')
+                 AND COALESCE(dispatch_policy, 'immediate') = 'immediate'
+               LIMIT 1`,
+            )
+            .get(table_id) as { order_number: string } | undefined;
+          if (tableActiveOrder) {
+            throw Object.assign(
+              new Error(
+                `Order ${tableActiveOrder.order_number} is already open on this table. Add items to that order instead.`,
+              ),
+              { statusCode: 409, code: 'TABLE_HAS_ACTIVE_ORDER' },
+            );
+          }
+        }
         // Generate order number inside transaction to prevent race conditions
         const orderNumber = generateOrderNumber();
 

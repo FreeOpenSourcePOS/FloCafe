@@ -137,6 +137,79 @@ async function main() {
       'pre-check add-on quantity validation emits addon_quantity_invalid',
     );
 
+    db.prepare(
+      `INSERT INTO tables (id, number, capacity, status, is_active, created_at, updated_at)
+       VALUES ('table-refusal', 'R1', 4, 'available', 1, ?, ?)`,
+    ).run(now(), now());
+    const dineInBody = {
+      type: 'dine_in',
+      table_id: 'table-refusal',
+      guest_count: 2,
+      items: [{ product_id: 'refusal-burger', quantity: 1 }],
+    };
+    const firstTableOrder = await api(baseUrl, '/api/orders', {
+      method: 'POST',
+      headers: owner.authHeader,
+      body: dineInBody,
+    });
+    assertEqualOrThrow(firstTableOrder.status, 201, 'the first dine-in order opens the table');
+    const secondTableOrder = await api(baseUrl, '/api/orders', {
+      method: 'POST',
+      headers: owner.authHeader,
+      body: dineInBody,
+    });
+    assertEqualOrThrow(
+      secondTableOrder.status,
+      409,
+      'a second order on a table that already has an open order is refused',
+    );
+    assertEqualOrThrow(
+      secondTableOrder.data.display_code,
+      'table_has_active_order',
+      'the refusal says the table already has an open order',
+    );
+    assertEqualOrThrow(
+      secondTableOrder.data.outcome,
+      'not_applied',
+      'the refused second table order is filed as not applied',
+    );
+    assertEqualOrThrow(
+      (
+        db
+          .prepare(
+            "SELECT COUNT(*) AS count FROM orders WHERE table_id = 'table-refusal' AND status NOT IN ('completed', 'cancelled')",
+          )
+          .get() as { count: number }
+      ).count,
+      1,
+      'the table still has exactly one open order',
+    );
+    const classifiedTableRefusal = classifyOrderRequestFailure(
+      { response: { status: 409, data: secondTableOrder.data } },
+      { operation: 'order.create', correlationId: secondTableOrder.data.correlation_id },
+    );
+    assertEqualOrThrow(
+      classifiedTableRefusal.displayCode,
+      'table_has_active_order',
+      'the POS accepts the table refusal code instead of treating it as untrusted',
+    );
+    assertOrThrow(
+      typeof classifiedTableRefusal.serverError === 'string' &&
+        classifiedTableRefusal.serverError.includes(firstTableOrder.data.order.order_number),
+      'the POS keeps the table refusal message, naming the open order, instead of a generic error',
+    );
+    db.prepare("UPDATE orders SET status = 'cancelled' WHERE table_id = 'table-refusal'").run();
+    const reopenedTableOrder = await api(baseUrl, '/api/orders', {
+      method: 'POST',
+      headers: owner.authHeader,
+      body: dineInBody,
+    });
+    assertEqualOrThrow(
+      reopenedTableOrder.status,
+      201,
+      'a table whose earlier order is closed takes a new order',
+    );
+
     const idemKey = 'idem-refusal-reuse-1';
     const firstOrder = await api(baseUrl, '/api/orders', {
       method: 'POST',

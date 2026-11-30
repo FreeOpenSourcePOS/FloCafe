@@ -72,7 +72,14 @@ Everything monetary is resolved server-side inside one transaction:
 Order numbers are allocated inside the transaction. Request replay follows the
 [order API idempotency contract](../reference/api.md#orders).
 The order starts `pending` with its totals snapshotted, and a `dine_in` order with a table marks the
-table `occupied`.
+table `occupied`. A table holds one open immediate-dispatch order: creating another `dine_in` order
+for a table that already has an active (not `completed` or `cancelled`) order with
+`dispatch_policy = 'immediate'` returns `409` with display code `table_has_active_order`, checked
+inside the same transaction, so a second terminal adds items to the open order instead. Open
+multi-counter `on_payment` tickets do not block a table, so tickets may stack on one table because a
+paid ticket accepts no further items; an open immediate order still blocks every new order on that
+table. The POS table picker treats any table with an open order as occupied, whatever its stored
+status, so it opens the existing order instead of offering the table as free.
 
 ## Scheduled orders and kitchen release
 

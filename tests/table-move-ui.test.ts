@@ -96,6 +96,9 @@ const mocks: Record<string, unknown> = {
       },
     },
   },
+  '@/store/held-orders': {
+    useHeldOrdersStore: () => ({ hasHeldOrder: () => false }),
+  },
   '@/store/auth': {
     useAuthStore: (selector?: (state: typeof authState) => unknown) =>
       selector ? selector(authState) : authState,
@@ -117,6 +120,7 @@ moduleApi._load = function (request: string, parent: any, isMain: boolean) {
 
 const MoveTableModalModule = require('../frontend/src/components/tables/MoveTableModal');
 const MoveTableModal = MoveTableModalModule.default;
+const TablePickerModalModule = require('../frontend/src/components/pos/TablePickerModal');
 
 function mockTable(
   id: string,
@@ -298,12 +302,73 @@ function testServerStandaloneMoveTableSafeguards() {
   console.log('  ✓ MoveTableModal custom formatPrice and apiClient rendering verified');
 }
 
+function testTablePickerTreatsOpenOrderAsOccupied() {
+  const { posTableStatus } = TablePickerModalModule;
+  const TablePickerModal = TablePickerModalModule.default;
+  const openOrder = { id: 7, order_number: 'ORD-OPEN-7' };
+  const freedWithOrder = {
+    ...mockTable('tbl-freed', 'T9', 'available'),
+    current_order: openOrder,
+  };
+  assert.equal(
+    posTableStatus(freedWithOrder),
+    'occupied',
+    'a free-marked table with an open order is occupied',
+  );
+  assert.equal(
+    posTableStatus({ ...mockTable('tbl-res', 'T8', 'reserved'), activeOrder: openOrder }),
+    'occupied',
+    'a reserved-marked table with an open order is occupied',
+  );
+  assert.equal(
+    posTableStatus(mockTable('tbl-free', 'T7', 'available')),
+    'available',
+    'a free table stays available',
+  );
+  assert.equal(
+    posTableStatus({ ...mockTable('tbl-clean', 'T6', 'cleaning'), current_order: openOrder }),
+    'cleaning',
+    'a cleaning table stays cleaning',
+  );
+
+  const selected: string[] = [];
+  const element = TablePickerModal({
+    tables: [freedWithOrder],
+    selectedTableId: null,
+    onSelectAvailable: () => selected.push('available'),
+    onSelectOccupied: () => selected.push('occupied'),
+    onSelectHeld: () => selected.push('held'),
+    onPlaceOrder: () => undefined,
+    onHoldTable: () => undefined,
+    onClose: () => undefined,
+  });
+  const markup = ReactDOMServer.renderToStaticMarkup(element);
+  assert.ok(markup.includes('pos.tableOccupied'), 'the picker badges the table as occupied');
+  assert.ok(markup.includes('#ORD-OPEN-7'), 'the picker shows the open order number');
+
+  const findButton = (node: any): any => {
+    if (!node || typeof node !== 'object') return null;
+    if (node.type === 'button' && node.key === 'tbl-freed') return node;
+    const children = node.props?.children;
+    for (const child of Array.isArray(children) ? children.flat(Infinity) : [children]) {
+      const found = findButton(child);
+      if (found) return found;
+    }
+    return null;
+  };
+  findButton(element).props.onClick();
+  assert.deepEqual(selected, ['occupied'], 'tapping the table opens its existing order');
+
+  console.log('  ✓ TablePickerModal treats a table with an open order as occupied');
+}
+
 async function main() {
   console.log('Table Move UI tests');
   try {
     testMoveTableModalRendering();
     testMoveTableModalFilteringAndEdgeCases();
     testServerStandaloneMoveTableSafeguards();
+    testTablePickerTreatsOpenOrderAsOccupied();
   } finally {
     moduleApi._load = originalLoad;
     moduleApi._resolveFilename = originalResolveFilename;

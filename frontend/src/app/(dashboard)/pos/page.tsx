@@ -29,7 +29,7 @@ import ProductGrid from '@/components/pos/ProductGrid';
 import CartPanel from '@/components/pos/CartPanel';
 import AddonModal from '@/components/pos/AddonModal';
 import CustomerSearch from '@/components/pos/CustomerSearch';
-import TablePickerModal from '@/components/pos/TablePickerModal';
+import TablePickerModal, { posTableStatus } from '@/components/pos/TablePickerModal';
 import TableCheckoutModal from '@/components/pos/TableCheckoutModal';
 import PaymentModal from '@/components/pos/PaymentModal';
 import PrepaidCheckoutModal, {
@@ -1526,6 +1526,11 @@ export default function POSPage() {
     }
   };
 
+  const refreshTablesIfTableTaken = (error: unknown) => {
+    const data = (error as { response?: { data?: { display_code?: unknown } } })?.response?.data;
+    if (data?.display_code === 'table_has_active_order') void refreshTables();
+  };
+
   const canReadOrders = tenantCan(currentTenant, 'orders.read');
   const [syncedCanReadOrders, setSyncedCanReadOrders] = useState(canReadOrders);
   if (syncedCanReadOrders !== canReadOrders) {
@@ -2140,13 +2145,13 @@ export default function POSPage() {
     const selected = tables.find((tbl) => tbl.id === cart.tableId);
     const staleSelection =
       !!selected &&
-      selected.status === 'occupied' &&
+      posTableStatus(selected) === 'occupied' &&
       cart.items.length === 0 &&
       !pendingOrder &&
       !checkoutTable;
     if (cart.tableId && !staleSelection) return;
     const next = tables.find(
-      (tbl) => tbl.status === 'available' && !heldOrders.hasHeldOrder(tbl.id),
+      (tbl) => posTableStatus(tbl) === 'available' && !heldOrders.hasHeldOrder(tbl.id),
     );
     if (next) cart.setTableId(next.id);
     else if (staleSelection) cart.setTableId(null);
@@ -2644,6 +2649,7 @@ export default function POSPage() {
             }
           }
         }
+        refreshTablesIfTableTaken(error);
         reportOrderRequestFailure(
           error,
           t('placeOrderFailed'),
@@ -2876,6 +2882,7 @@ export default function POSPage() {
         }
         const errData = (err as { response?: { data?: { error?: string; code?: string } } })
           ?.response?.data;
+        refreshTablesIfTableTaken(err);
         toast.error(
           errData?.code === 'MULTI_COUNTER_DISABLED'
             ? tSettings('multiCounterDisabled')
@@ -3570,6 +3577,7 @@ export default function POSPage() {
           originContext,
         );
       else {
+        if (failureOperation === 'order.create') refreshTablesIfTableTaken(error);
         if (
           failureOperation === 'order.create' &&
           !committedOrder &&

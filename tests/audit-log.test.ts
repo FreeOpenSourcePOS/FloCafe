@@ -374,8 +374,8 @@ async function main() {
         }),
     },
     {
-      name: 'delete supply',
-      action: 'supply.deleted',
+      name: 'archive supply',
+      action: 'supply.archived',
       run: () => asOwner('delete', `/api/supplies/${ids.supply}`),
     },
     {
@@ -427,13 +427,13 @@ async function main() {
         }),
     },
     {
-      name: 'delete product',
-      action: 'product.deleted',
+      name: 'archive product',
+      action: 'product.archived',
       run: () => asOwner('delete', `/api/products/${ids.product}`),
     },
     {
-      name: 'delete category',
-      action: 'category.deleted',
+      name: 'archive category',
+      action: 'category.archived',
       run: () => asOwner('delete', `/api/categories/${ids.category}`),
     },
   ];

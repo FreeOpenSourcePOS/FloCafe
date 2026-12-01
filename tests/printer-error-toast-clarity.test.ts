@@ -989,7 +989,7 @@ async function runTests(): Promise<void> {
       }
     }
 
-    // 14. PrintersSettingsTab.deletePrinterHw surfaces backend 409 error reason
+    // 14. Printer deletion opens impact review for the selected printer.
     const frontendRequire = moduleApi.createRequire(
       path.resolve(__dirname, '../frontend/package.json'),
     );
@@ -997,13 +997,13 @@ async function runTests(): Promise<void> {
     const prevLoad = (moduleApi as unknown as { _load: (...args: any[]) => any })._load;
     const toastErrors: string[] = [];
     const toastSuccesses: string[] = [];
-    const origDelete = frontendApi.delete;
+    const stateUpdates: unknown[] = [];
     const origWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
 
     const reactStub = {
       useState: <T>(initial: T | (() => T)) => [
         typeof initial === 'function' ? (initial as () => T)() : initial,
-        () => {},
+        (value: unknown) => stateUpdates.push(value),
       ],
       useCallback: <T extends (...args: any[]) => any>(fn: T) => fn,
       useEffect: () => {},
@@ -1042,6 +1042,7 @@ async function runTests(): Promise<void> {
         };
       }
       if (
+        request === '@/components/removal/RemovalDialog' ||
         request === '@/components/layout/Ltr' ||
         request === '@/components/settings/Toggle' ||
         request === '@/components/settings/SettingsTabShell' ||
@@ -1142,35 +1143,12 @@ async function runTests(): Promise<void> {
       );
       assert(deleteBtn && typeof deleteBtn.props?.onClick === 'function', 'delete button renders');
 
-      frontendApi.delete = async () => {
-        throw Object.assign(new Error('Request failed with status code 409'), {
-          isAxiosError: true,
-          response: {
-            status: 409,
-            data: { error: 'Cannot delete the only default printer' },
-          },
-        });
-      };
       await deleteBtn.props.onClick();
-      assert.equal(
-        toastErrors.at(-1),
-        'printerDeleteFailed: Cannot delete the only default printer',
-        'deletePrinterHw surfaces the backend 409 error reason',
-      );
-
-      frontendApi.delete = async () => {
-        throw new Error('Network error');
-      };
-      await deleteBtn.props.onClick();
-      assert.equal(
-        toastErrors.at(-1),
-        'printerDeleteFailed',
-        'deletePrinterHw falls back to generic translation when error has no API body',
-      );
-      assert.equal(toastSuccesses.length, 0, 'failed delete does not toast success');
+      assert.deepEqual(stateUpdates.at(-1), { entity: 'printer', id: 'printer-sole-default' });
+      assert.deepEqual(toastErrors, []);
+      assert.deepEqual(toastSuccesses, [], 'requesting impact review does not report a deletion');
     } finally {
       (moduleApi as unknown as { _load: (...args: any[]) => any })._load = prevLoad;
-      frontendApi.delete = origDelete;
       if (origWindow) {
         Object.defineProperty(globalThis, 'window', origWindow);
       } else {

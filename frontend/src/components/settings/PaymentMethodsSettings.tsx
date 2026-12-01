@@ -9,6 +9,7 @@ import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
 import { useTranslations } from 'use-intl';
 import { useFormatDate } from '@/hooks/useFormatDate';
 import type { CustomPaymentMethod } from '@/lib/payment-methods';
+import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalDialog';
 
 interface MergeRecord {
   id: number;
@@ -70,6 +71,8 @@ export function PaymentMethodsSettings({
     }
   };
 
+  const [removal, setRemoval] = useState<RemovalTarget | null>(null);
+
   const load = async () => {
     const [methodsRes, historyRes, splitRes, requireShiftRes, perStaffShiftRes] = await Promise.all(
       [
@@ -125,15 +128,8 @@ export function PaymentMethodsSettings({
     }
   };
 
-  const remove = async (method: CustomPaymentMethod) => {
-    if (!canManagePaymentMethods) return;
-    if (!window.confirm(t('deletePaymentMethodConfirm'))) return;
-    try {
-      await api.delete(`/payment-methods/${method.id}`);
-      await load();
-    } catch {
-      toast.error(t('saveFailed'));
-    }
+  const remove = (method: CustomPaymentMethod) => {
+    if (canManagePaymentMethods) setRemoval({ entity: 'payment_method', id: method.id });
   };
 
   const merge = async (method: CustomPaymentMethod) => {
@@ -207,7 +203,9 @@ export function PaymentMethodsSettings({
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={!canManagePaymentMethods || Boolean(method.usage_count)}
+                  disabled={!canManagePaymentMethods}
+                  aria-label={tCommon('delete')}
+                  title={tCommon('delete')}
                   onClick={() => remove(method)}
                 >
                   <Trash2 size={14} />
@@ -442,6 +440,7 @@ export function PaymentMethodsSettings({
           </div>
         </div>
       )}
+      <RemovalDialog target={removal} onClose={() => setRemoval(null)} onDone={() => void load()} />
     </SettingsTabShell>
   );
 }

@@ -5,10 +5,13 @@ import { emitDomainEvent } from '../domain-events';
 
 export type CartReference = 'product' | 'variant' | 'addon';
 
-function referencedIds(item: any, kind: CartReference): unknown[] {
+type Reference = { id?: unknown } | null | undefined;
+type CartItem = { product?: Reference; variant?: Reference; addons?: Reference[] } | null;
+
+function referencedIds(item: CartItem, kind: CartReference): unknown[] {
   if (kind === 'product') return [item?.product?.id];
   if (kind === 'variant') return [item?.variant?.id];
-  return Array.isArray(item?.addons) ? item.addons.map((addon: any) => addon?.id) : [];
+  return Array.isArray(item?.addons) ? item.addons.map((addon) => addon?.id) : [];
 }
 
 export function heldTablesContaining(

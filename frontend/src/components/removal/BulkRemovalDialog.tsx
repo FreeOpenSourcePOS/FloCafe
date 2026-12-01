@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import axios from 'axios';
 import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
 import type {
@@ -47,6 +48,7 @@ function BulkBody({
   const [resolve, setResolve] = useState<RemovalResolution[]>([]);
   const [typed, setTyped] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [results, setResults] = useState<BulkRemovalResult[] | null>(null);
   const count = 'ids' in selection ? selection.ids.length : selection.batch.total;
   const needsCount = action !== 'archive';
@@ -55,19 +57,26 @@ function BulkBody({
 
   const submit = async () => {
     setSubmitting(true);
+    setError(null);
     try {
       const { data } = await api.post(`/removal/${selection.entity}/bulk`, {
         action,
         resolve,
-        confirmation: needsCount ? typed : undefined,
+        confirmation: needsCount ? typed.trim() : undefined,
         ...('ids' in selection
           ? { ids: selection.ids }
           : { import_batch_id: selection.batch.batch_id }),
       });
       setResults(data.results);
       onDone();
-    } catch {
-      toast.error(tRemoval('failed'));
+    } catch (err) {
+      const serverMessage = axios.isAxiosError(err) ? err.response?.data?.error : undefined;
+      const message =
+        typeof serverMessage === 'string' && serverMessage.trim()
+          ? serverMessage.trim()
+          : tRemoval('failed');
+      setError(message);
+      toast.error(message);
     } finally {
       setSubmitting(false);
     }
@@ -158,6 +167,11 @@ function BulkBody({
                   onChange={(event) => setTyped(event.target.value)}
                 />
               </div>
+            )}
+            {error && (
+              <p className="text-sm text-destructive" role="alert">
+                {error}
+              </p>
             )}
           </div>
         )}

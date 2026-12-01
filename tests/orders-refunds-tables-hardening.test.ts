@@ -831,17 +831,6 @@ async function main() {
       } finally {
         setTenantRegional(db, prevCountry || 'IN', prevCurrency || 'INR');
       }
-
-      // 2f. RefundModal source alignment check: displays itemRefundableAmount (net allocation), not raw item.total
-      const modalSrc = fs.readFileSync(
-        path.join(__dirname, '..', 'frontend', 'src', 'components', 'orders', 'RefundModal.tsx'),
-        'utf8',
-      );
-      assertOrThrow(
-        modalSrc.includes('item.refundable_amount') &&
-          modalSrc.includes('formatCurrency(itemRefundableAmount(item))'),
-        'Fix 2f: RefundModal displays backend net refundable_amount instead of raw item.total',
-      );
     }
 
     // ═══════════════════════════════════════════════════════════════════════

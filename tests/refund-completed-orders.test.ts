@@ -783,6 +783,8 @@ async function main() {
       const postedRefunds: any[] = [];
       const ButtonStub = (props: any) => ({ type: 'ButtonStub', props });
 
+      let mockScopedItems: any[] = [];
+      let mockOrderItems: any[] = [];
       const modalMocks: Record<string, any> = {
         react: reactMock,
         'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
@@ -836,7 +838,9 @@ async function main() {
                 return { data: mockPolicy };
               }
               if (url.startsWith('/bills/'))
-                return { data: { bill: { id: 901, paid_amount: 50, order: { items: [] } } } };
+                return {
+                  data: { bill: { id: 901, paid_amount: 80, order: { items: mockScopedItems } } },
+                };
               if (url === '/payment-methods') return { data: { payment_methods: [] } };
               if (url === '/settings/loyalty') return { data: { loyalty_enabled: false } };
               if (url === '/refunds') return { data: { refunds: [] } };
@@ -894,7 +898,7 @@ async function main() {
               order_number: 'ORD-500',
               created_at: createdAtUtc,
               release_status: 'released',
-              items: [],
+              items: mockOrderItems,
             },
             bills: [{ id: 901, bill_number: 'B-901', paid_amount: 50, payment_status: 'paid' }],
             onClose: () => {},
@@ -1029,6 +1033,77 @@ async function main() {
           'RefundModal disables submit when /settings/refunds fails to load',
         );
         shouldFailPolicyLoad = false;
+
+        // Case 5: item-level scope displays backend net refundable_amount rather than raw item.total
+        mockPolicy = { refund_manager_enabled: true, refund_manager_window: '2h' };
+        const discountedItem = {
+          id: 77,
+          order_id: 500,
+          product_id: 'prod-disc',
+          product_name: 'Discounted Dish',
+          quantity: 1,
+          subtotal: 100,
+          tax_amount: 0,
+          total: 100,
+          refundable_amount: 80,
+          refundable_amount_cents: 8000,
+          status: 'served',
+        };
+        mockOrderItems = [discountedItem];
+        mockScopedItems = [discountedItem];
+        {
+          states.length = 0;
+          setters.length = 0;
+          refs.length = 0;
+          effectEntries.length = 0;
+          pendingEffects.length = 0;
+          const modalProps = {
+            order: {
+              id: 500,
+              order_number: 'ORD-500',
+              created_at: '2025-06-15 15:50:00',
+              release_status: 'released',
+              items: mockOrderItems,
+            },
+            bills: [{ id: 901, bill_number: 'B-901', paid_amount: 80, payment_status: 'paid' }],
+            onClose: () => {},
+            onRefunded: () => {},
+          };
+          const renderItemModal = () => {
+            stateIdx = 0;
+            refIdx = 0;
+            effectIdx = 0;
+            const tree = RefundModal(modalProps);
+            while (pendingEffects.length > 0) {
+              const fn = pendingEffects.shift()!;
+              fn();
+            }
+            return tree;
+          };
+          renderItemModal();
+          await new Promise((r) => setTimeout(r, 20));
+          let tree = renderItemModal();
+          const itemScopeBtn = collectNodes(
+            tree,
+            (n) => n.type === 'button' && n.props?.children === 'refundScopeItem',
+          )[0];
+          itemScopeBtn.props.onClick();
+          tree = renderItemModal();
+          const optionNodes = collectNodes(
+            tree,
+            (n) => n.type === 'option' && Number(n.props?.value) === 77,
+          );
+          const optionText = JSON.stringify(optionNodes[0]?.props?.children ?? '');
+          assert(
+            optionText.includes('80') && !optionText.includes('100'),
+            `RefundModal item option renders net refundable_amount (80) instead of raw item.total (100): got ${optionText}`,
+          );
+          for (const entry of effectEntries) {
+            if (typeof entry?.cleanup === 'function') entry.cleanup();
+          }
+        }
+        mockOrderItems = [];
+        mockScopedItems = [];
       } finally {
         (globalThis as any).React = prevGlobalReact;
         Module._load = prevLoad;

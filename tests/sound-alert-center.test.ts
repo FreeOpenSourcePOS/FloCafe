@@ -186,7 +186,7 @@ async function run(): Promise<void> {
       alerts: async () => ({ latest_seq: 0, alerts: [] }),
     };
 
-    // 1. Listeners remain attached across false/rejected unlocks, guard overlapping calls, and detach on true.
+    // 1. Listeners remain attached across false/rejected/pending unlocks and detach once on true.
     render(SoundAlertCenter, { transport, surface: 'pos' });
     assert.equal(listeners.get('pointerdown')?.size, 1, 'pointerdown listener is registered');
     assert.equal(listeners.get('keydown')?.size, 1, 'keydown listener is registered');
@@ -204,7 +204,7 @@ async function run(): Promise<void> {
     assert.equal(listeners.get('keydown')?.size, 1, 'keydown remains after false unlock');
     assert.equal(hookStates[1], false, 'ready state stays false');
 
-    // Second attempt rejects -> listeners must stay attached and in-flight guard resets.
+    // Second attempt rejects -> listeners must stay attached.
     unlockImpl = async () => {
       throw new Error('Autoplay blocked');
     };
@@ -218,23 +218,41 @@ async function run(): Promise<void> {
     );
     assert.equal(listeners.get('keydown')?.size, 1, 'keydown remains after rejected unlock');
 
-    // Third attempt stays pending; overlapping pointerdown/keydown must not call unlock() again.
-    let resolveUnlock!: (ok: boolean) => void;
+    // Third attempt stays pending (e.g., non-activating keydown); a subsequent gesture must still retry unlock().
+    const pendingResolvers: Array<(ok: boolean) => void> = [];
     unlockImpl = () =>
       new Promise<boolean>((resolve) => {
-        resolveUnlock = resolve;
+        pendingResolvers.push(resolve);
       });
-    mockWindow.dispatchEvent({ type: 'pointerdown' } as Event);
     mockWindow.dispatchEvent({ type: 'keydown' } as Event);
     mockWindow.dispatchEvent({ type: 'pointerdown' } as Event);
-    assert.equal(unlockCalls, 3, 'in-flight guard blocks overlapping unlock() calls');
+    assert.equal(
+      unlockCalls,
+      4,
+      'subsequent gesture retries unlock() while prior attempt is pending',
+    );
+    assert.equal(listeners.get('pointerdown')?.size, 1, 'pointerdown remains while pending');
+    assert.equal(listeners.get('keydown')?.size, 1, 'keydown remains while pending');
 
-    // Resolving true detaches both listeners and updates ready state.
-    resolveUnlock(true);
+    // Resolving both pending promises true detaches listeners and sets ready once.
+    const removeCountBeforeResolve = removeCalls.length;
+    const setterCallsBeforeResolve = readyStateSetterCalls;
+    pendingResolvers[1](true);
+    pendingResolvers[0](true);
     await new Promise((r) => setTimeout(r, 0));
     assert.equal(listeners.get('pointerdown')?.size ?? 0, 0, 'pointerdown detached on unlock');
     assert.equal(listeners.get('keydown')?.size ?? 0, 0, 'keydown detached on unlock');
     assert.equal(hookStates[1], true, 'ready state becomes true');
+    assert.equal(
+      readyStateSetterCalls,
+      setterCallsBeforeResolve + 1,
+      'setReady(true) runs once across overlapping resolved unlocks',
+    );
+    assert.deepEqual(
+      removeCalls.slice(removeCountBeforeResolve),
+      ['pointerdown', 'keydown'],
+      'listeners detach once across overlapping resolved unlocks',
+    );
 
     // Re-rendering while ready keeps listeners detached.
     render(SoundAlertCenter, { transport, surface: 'pos' });

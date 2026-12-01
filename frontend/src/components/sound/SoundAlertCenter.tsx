@@ -70,26 +70,24 @@ export function SoundAlertCenter({ transport, surface, snapshot, inStatusBar = f
   useEffect(() => {
     if (ready) return;
     let disposed = false;
-    let unlocking = false;
+    let unlocked = false;
     const detach = () => {
       window.removeEventListener('pointerdown', unlock);
       window.removeEventListener('keydown', unlock);
     };
     const unlock = () => {
-      if (unlocking || disposed) return;
-      unlocking = true;
+      if (disposed || unlocked) return;
       void (async () => {
         try {
           const ok = await soundEngine().unlock();
-          if (disposed) return;
+          if (disposed || unlocked) return;
           if (ok) {
+            unlocked = true;
             detach();
             setReady(true);
           }
         } catch {
           // Keep listeners attached so a subsequent gesture can retry unlocking audio.
-        } finally {
-          unlocking = false;
         }
       })();
     };

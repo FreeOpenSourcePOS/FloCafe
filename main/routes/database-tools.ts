@@ -26,6 +26,8 @@ import {
   retainBackupLocally,
   setLocalBackupEnabled,
 } from '../services/local-backup';
+import { captureAuditActor, recordStandaloneAudit } from '../services/audit-log';
+import { auditedSettings } from '../services/settings-audit';
 
 const router = Router();
 
@@ -59,7 +61,12 @@ router.post(
       ) {
         return res.status(400).json({ error: 'findingIds must be an array of finding id strings' });
       }
-      res.json(applySafeFixes(findingIds as string[] | undefined));
+      const outcome = applySafeFixes(findingIds as string[] | undefined);
+      recordStandaloneAudit({
+        action: 'database.repaired',
+        details: { finding_ids: findingIds, applied: outcome.applied?.length },
+      });
+      res.json(outcome);
     } catch (error: any) {
       res.locals.postHogError = error;
       console.error('[DB Tools] apply-safe-fixes error:', error);
@@ -90,6 +97,10 @@ router.post(
   (req: Request, res: Response) => {
     try {
       deleteBackup(req.params.fileName as string);
+      recordStandaloneAudit({
+        action: 'backup.deleted',
+        entityName: String(req.params.fileName),
+      });
       res.json({ success: true });
     } catch (error: any) {
       res.locals.postHogError = error;
@@ -133,7 +144,7 @@ router.put('/local-backup', requirePermission('database.manage'), (req: Request,
     return res.status(400).json({ error: 'enabled must be a boolean' });
   }
   try {
-    setLocalBackupEnabled(req.body.enabled);
+    auditedSettings('local_backup', () => setLocalBackupEnabled(req.body.enabled));
     res.json(localBackupStatus());
   } catch (error: unknown) {
     res.locals.postHogError = error;
@@ -178,6 +189,7 @@ router.post(
     }
     try {
       resetMasterPin(cleanPin);
+      recordStandaloneAudit({ action: 'master_pin.changed' });
       res.json({ success: true });
     } catch (error: any) {
       res.locals.postHogError = error;
@@ -188,6 +200,10 @@ router.post(
 );
 
 const INITIALIZE_CONFIRM_PHRASE = 'INITIALIZE';
+
+function requestUserId(req: Request): string | undefined {
+  return (req as Request & { user?: { userId?: string } }).user?.userId;
+}
 
 router.get(
   '/currency-reset-impact',
@@ -236,6 +252,7 @@ router.post(
     try {
       await googleDrive.prepareForDatabaseRestore();
       restorePrepared = true;
+      const actor = captureAuditActor(requestUserId(req));
       const keepLocalBackup = isLocalBackupEnabled();
       const result = await resetDatabaseForCurrencyChange(
         currency,
@@ -252,6 +269,11 @@ router.post(
       clearUserAuthCache();
       clearInMemoryRevokedTokens();
       clearJWTSecretCache();
+      recordStandaloneAudit({
+        action: 'database.currency_reset',
+        actor,
+        details: { from: impact.currentCurrency, to: currency },
+      });
       res.json({
         success: true,
         currency,
@@ -293,6 +315,7 @@ router.post(
       // never resolve on its own; the reset invalidates Drive state either way.
       await googleDrive.prepareForDatabaseRestore({ discardUnresolvedBoundary: true });
       restorePrepared = true;
+      const actor = captureAuditActor(requestUserId(req));
       const keepLocalBackup = isLocalBackupEnabled();
       const { backupPath } = await resetDatabaseWithBackup(getHttpRequestSignal(req));
       let localBackupFailed = false;
@@ -305,6 +328,7 @@ router.post(
       clearUserAuthCache();
       clearInMemoryRevokedTokens();
       clearJWTSecretCache();
+      recordStandaloneAudit({ action: 'database.initialized', actor });
       res.json({
         success: true,
         backupPath,

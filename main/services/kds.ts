@@ -35,7 +35,7 @@ import {
 } from '../middleware/security';
 import { ROLE_ACCESS, hasRole } from '../../shared/role-permissions';
 import { hasPermission } from './authorization';
-import { reconcileActiveOrderStatusFromItems } from './orders';
+import { reconcileActiveOrderStatusFromItems, recordItemStatusChange } from './orders';
 import { cloudSync } from './cloud-sync';
 
 interface KdsClient {
@@ -661,6 +661,7 @@ function handleStatusUpdate(client: KdsClient, message: any): void {
       if (updateResult.changes !== 1) {
         return { error: 'Item status changed; refresh and try again' };
       }
+      recordItemStatusChange(db, { item: existingItem, status, actorUserId });
 
       const reconcile = reconcileActiveOrderStatusFromItems(db, existingItem.order_id, actorUserId);
       if (

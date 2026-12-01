@@ -162,6 +162,9 @@ export const PERMISSION_LABEL_KEYS = {
   'mobile-access.manage': 'mobileAccessManage',
 
   'server-app.use': 'serverApp',
+  'audit.view': 'auditView',
+  'audit.security.view': 'auditSecurityView',
+  'audit.export': 'auditExport',
   'support.use': 'support',
 } as const satisfies Record<PermissionId, PermissionMatrixCapabilityKey>;
 

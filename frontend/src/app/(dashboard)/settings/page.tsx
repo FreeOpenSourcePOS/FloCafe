@@ -126,6 +126,7 @@ import { useFormatDate } from '@/hooks/useFormatDate';
 import { useUpdateStatus } from '@/hooks/useUpdateStatus';
 import { tenantCan } from '@/lib/permissions';
 import { searchSettingsCatalog, type SettingsSearchResult } from '@/lib/settings-search';
+import SoundsSettingsTab from '@/components/settings/SoundsSettingsTab';
 
 const HIGHLIGHT_CLASSES = ['ring-2', 'ring-brand', 'ring-offset-2', 'transition-all'] as const;
 
@@ -4674,6 +4675,12 @@ export default function SettingsPage() {
               active={activeTab}
               onClick={handleSettingsTabChange}
             />
+            <SettingsNavItem
+              label={t('tabSounds')}
+              value="sounds"
+              active={activeTab}
+              onClick={handleSettingsTabChange}
+            />
             {isAdmin && (
               <SettingsNavItem
                 label={t('tabAppearance')}
@@ -6888,6 +6895,10 @@ export default function SettingsPage() {
                 </div>
               )}
             </SettingsTabShell>
+          </TabsContent>
+
+          <TabsContent value="sounds">
+            <SoundsSettingsTab isActive={activeTab === 'sounds'} />
           </TabsContent>
 
           <TabsContent

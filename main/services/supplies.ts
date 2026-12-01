@@ -4,6 +4,7 @@ import { getCurrencyFractionDigits } from '../countries';
 import { getDatabase, now, withTxn } from '../db';
 import { getTenantCurrency } from './refund';
 import { SupplyUnit, assertSupplyUnit, convertQuantity, roundQuantity } from './units';
+import { emitDomainEvent } from './domain-events';
 
 export const COST_PRECISION = 10;
 
@@ -445,6 +446,23 @@ export function applySupplyStockChange(
         : String(options.referenceId),
       timestamp,
     );
+
+  const eventData = {
+    entity_type: 'supply',
+    entity_id: options.supplyId,
+    movement_type: options.movementType,
+    quantity_delta: deltaInBase,
+    stock_after: stockAfter,
+  };
+  emitDomainEvent('inventory.stock_changed', eventData, { db });
+  const threshold = supply.low_stock_threshold;
+  if (threshold !== null && stockBefore > Number(threshold) && stockAfter <= Number(threshold)) {
+    emitDomainEvent(
+      'inventory.low_stock',
+      { ...eventData, name: supply.name, low_stock_threshold: threshold },
+      { db },
+    );
+  }
 
   return { stockBefore, stockAfter, movementId: Number(movement.lastInsertRowid) };
 }

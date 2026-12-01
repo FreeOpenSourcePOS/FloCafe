@@ -4,7 +4,7 @@
  * they just wrote. Amounts are integer minor units end to end.
  */
 import { Router, Request, Response, NextFunction } from 'express';
-import { getDatabase } from '../db';
+import { getDatabase, withTxn } from '../db';
 import { hasPermission, requirePermission } from '../services/authorization';
 import {
   EXPENSE_LIST_MAX_LIMIT,
@@ -29,6 +29,9 @@ import {
   updateExpenseCategory,
   voidExpense,
 } from '../services/expenses';
+import { recordAudit } from '../services/audit-log';
+import { fromMinorUnits } from '../services/audit-amount';
+import type { AuditActionId } from '../../shared/audit';
 
 const router = Router();
 
@@ -131,6 +134,44 @@ function requireIdempotencyKey(req: Request): string {
   return key;
 }
 
+type AuditFields = Omit<Parameters<typeof recordAudit>[0], 'action'>;
+
+/** Audits a committed ledger mutation once; an idempotent replay changed nothing. */
+function audited<T extends { status: number; body: unknown; replayed?: boolean }>(
+  action: AuditActionId,
+  mutate: () => T,
+  describe: (body: T['body']) => AuditFields,
+): T {
+  return withTxn(() => {
+    const outcome = mutate();
+    if (!outcome.replayed && outcome.status < 300) {
+      recordAudit({ action, ...describe(outcome.body) });
+    }
+    return outcome;
+  });
+}
+
+function expenseAudit(
+  expense: {
+    id: string;
+    amount_minor?: number | null;
+    currency_code?: string;
+    category_id?: string;
+  },
+  extra: Record<string, unknown> = {},
+): AuditFields {
+  return {
+    entityId: expense.id,
+    amount: fromMinorUnits(expense.amount_minor),
+    details: {
+      amount_minor: expense.amount_minor,
+      currency_code: expense.currency_code,
+      category_id: expense.category_id,
+      ...extra,
+    },
+  };
+}
+
 router.get('/categories', requirePermission('expenses.view'), (req: Request, res: Response) => {
   try {
     const includeInactive =
@@ -145,12 +186,17 @@ router.get('/categories', requirePermission('expenses.view'), (req: Request, res
 router.post('/categories', requireExpenseWrite, (req: Request, res: Response) => {
   try {
     const body = req.body || {};
-    const outcome = createExpenseCategory(getDatabase(), {
-      name: body.name,
-      is_active: body.is_active,
-      actorUserId: actorId(req as AuthedRequest),
-      idempotencyKey: requireIdempotencyKey(req),
-    });
+    const outcome = audited(
+      'expense_category.created',
+      () =>
+        createExpenseCategory(getDatabase(), {
+          name: body.name,
+          is_active: body.is_active,
+          actorUserId: actorId(req as AuthedRequest),
+          idempotencyKey: requireIdempotencyKey(req),
+        }),
+      ({ category }) => ({ entityId: category.id, entityName: category.name }),
+    );
     if (outcome.replayed) res.set('Idempotent-Replay', 'true');
     res.status(outcome.status).json(outcome.body);
   } catch (error: unknown) {
@@ -161,12 +207,21 @@ router.post('/categories', requireExpenseWrite, (req: Request, res: Response) =>
 router.patch('/categories/:id', requireExpenseWrite, (req: Request, res: Response) => {
   try {
     const body = req.body || {};
-    const outcome = updateExpenseCategory(getDatabase(), String(req.params.id), {
-      name: body.name,
-      is_active: body.is_active,
-      actorUserId: actorId(req as AuthedRequest),
-      idempotencyKey: requireIdempotencyKey(req),
-    });
+    const outcome = audited(
+      'expense_category.updated',
+      () =>
+        updateExpenseCategory(getDatabase(), String(req.params.id), {
+          name: body.name,
+          is_active: body.is_active,
+          actorUserId: actorId(req as AuthedRequest),
+          idempotencyKey: requireIdempotencyKey(req),
+        }),
+      ({ category }) => ({
+        entityId: category.id,
+        entityName: category.name,
+        details: { name: category.name, is_active: category.is_active },
+      }),
+    );
     if (outcome.replayed) res.set('Idempotent-Replay', 'true');
     res.status(outcome.status).json(outcome.body);
   } catch (error: unknown) {
@@ -228,11 +283,16 @@ router.get('/:id', requirePermission('expenses.view'), (req: Request, res: Respo
 router.post('/', requireExpenseWrite, (req: Request, res: Response) => {
   try {
     const body = req.body || {};
-    const outcome = createExpense(getDatabase(), {
-      ...body,
-      actorUserId: actorId(req as AuthedRequest),
-      idempotencyKey: requireIdempotencyKey(req),
-    });
+    const outcome = audited(
+      'expense.created',
+      () =>
+        createExpense(getDatabase(), {
+          ...body,
+          actorUserId: actorId(req as AuthedRequest),
+          idempotencyKey: requireIdempotencyKey(req),
+        }),
+      ({ expense }) => expenseAudit(expense),
+    );
     if (outcome.replayed) res.set('Idempotent-Replay', 'true');
     res.status(outcome.status).json(outcome.body);
   } catch (error: unknown) {
@@ -242,11 +302,16 @@ router.post('/', requireExpenseWrite, (req: Request, res: Response) => {
 
 router.post('/:id/void', requireExpenseWrite, (req: Request, res: Response) => {
   try {
-    const outcome = voidExpense(getDatabase(), String(req.params.id), {
-      reason: (req.body || {}).reason,
-      actorUserId: actorId(req as AuthedRequest),
-      idempotencyKey: requireIdempotencyKey(req),
-    });
+    const outcome = audited(
+      'expense.voided',
+      () =>
+        voidExpense(getDatabase(), String(req.params.id), {
+          reason: (req.body || {}).reason,
+          actorUserId: actorId(req as AuthedRequest),
+          idempotencyKey: requireIdempotencyKey(req),
+        }),
+      ({ expense }) => expenseAudit(expense, { reason: (req.body || {}).reason }),
+    );
     if (outcome.replayed) res.set('Idempotent-Replay', 'true');
     res.status(outcome.status).json(outcome.body);
   } catch (error: unknown) {
@@ -256,11 +321,16 @@ router.post('/:id/void', requireExpenseWrite, (req: Request, res: Response) => {
 
 router.post('/:id/replace', requireExpenseWrite, (req: Request, res: Response) => {
   try {
-    const outcome = replaceExpense(getDatabase(), String(req.params.id), {
-      ...(req.body || {}),
-      actorUserId: actorId(req as AuthedRequest),
-      idempotencyKey: requireIdempotencyKey(req),
-    });
+    const outcome = audited(
+      'expense.replaced',
+      () =>
+        replaceExpense(getDatabase(), String(req.params.id), {
+          ...(req.body || {}),
+          actorUserId: actorId(req as AuthedRequest),
+          idempotencyKey: requireIdempotencyKey(req),
+        }),
+      () => ({ entityId: String(req.params.id), details: { reason: (req.body || {}).reason } }),
+    );
     if (outcome.replayed) res.set('Idempotent-Replay', 'true');
     res.status(outcome.status).json(outcome.body);
   } catch (error: unknown) {
@@ -276,11 +346,20 @@ router.post(
     try {
       const body = req.body || {};
       requireCashDrawerAuthority(req, normalizeExpensePaymentMethod(body.method) === 'cash');
-      const outcome = recordExpensePayment(getDatabase(), String(req.params.id), {
-        ...body,
-        actorUserId: actorId(req as AuthedRequest),
-        idempotencyKey: requireIdempotencyKey(req),
-      });
+      const outcome = audited(
+        'expense.paid',
+        () =>
+          recordExpensePayment(getDatabase(), String(req.params.id), {
+            ...body,
+            actorUserId: actorId(req as AuthedRequest),
+            idempotencyKey: requireIdempotencyKey(req),
+          }),
+        () => ({
+          entityId: String(req.params.id),
+          amount: fromMinorUnits(Number(body.amount_minor)),
+          details: { method: body.method, amount_minor: body.amount_minor },
+        }),
+      );
       if (outcome.replayed) res.set('Idempotent-Replay', 'true');
       res.status(outcome.status).json(outcome.body);
     } catch (error: unknown) {
@@ -302,11 +381,19 @@ router.post(
         req,
         getExpensePayment(db, expenseId, paymentId).method === 'cash',
       );
-      const outcome = reverseExpensePayment(db, expenseId, paymentId, {
-        reason: (req.body || {}).reason,
-        actorUserId: actorId(req as AuthedRequest),
-        idempotencyKey: requireIdempotencyKey(req),
-      });
+      const outcome = audited(
+        'expense.payment_reversed',
+        () =>
+          reverseExpensePayment(db, expenseId, paymentId, {
+            reason: (req.body || {}).reason,
+            actorUserId: actorId(req as AuthedRequest),
+            idempotencyKey: requireIdempotencyKey(req),
+          }),
+        () => ({
+          entityId: expenseId,
+          details: { payment_id: paymentId, reason: (req.body || {}).reason },
+        }),
+      );
       if (outcome.replayed) res.set('Idempotent-Replay', 'true');
       res.status(outcome.status).json(outcome.body);
     } catch (error: unknown) {

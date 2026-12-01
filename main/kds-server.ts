@@ -1,4 +1,5 @@
 import express, { Express, Request, Response, NextFunction } from 'express';
+import { changeContextMiddleware } from './services/change-context';
 import expressRateLimit from 'express-rate-limit';
 import cors from 'cors';
 import jwt from 'jsonwebtoken';
@@ -38,7 +39,7 @@ import {
 } from './db';
 import { checkKdsWebSocketAdmission, setupKdsWebSocket, notifyKdsUpdate } from './services/kds';
 import { setKdsPort } from './server-state';
-import { reconcileActiveOrderStatusFromItems } from './services/orders';
+import { reconcileActiveOrderStatusFromItems, recordItemStatusChange } from './services/orders';
 import { cloudSync } from './services/cloud-sync';
 import { getJWTSecret } from './security/jwt-secret';
 import { asyncHandler } from './middleware/async-handler';
@@ -73,6 +74,8 @@ import {
   hasPermission,
   resolveEffectivePermissions,
 } from './services/authorization';
+import { recordPasswordLogin } from './services/login-audit';
+import { handleSoundData, handleSoundLibrary } from './routes/sounds';
 
 let kdsServer: http.Server | null = null;
 let kdsWss: WebSocketServer | null = null;
@@ -162,6 +165,7 @@ export function startKdsServer(): Promise<void> {
       next();
     });
     app.use(databaseMaintenanceMiddleware);
+    app.use(changeContextMiddleware('kds'));
 
     // ── Global API rate limiting ──────────────────────────────────────────
     app.use('/api', rateLimit({ windowMs: 60 * 1000, max: 100 }));
@@ -303,6 +307,7 @@ export function startKdsServer(): Promise<void> {
         const ip = req.ip || req.socket.remoteAddress || 'unknown';
         const loginLimiter = checkLoginRateLimit(ip);
         if (!loginLimiter.allowed) {
+          recordPasswordLogin('rate_limited', null);
           return res.status(429).json({
             error: `Too many failed attempts. Try again in ${loginLimiter.waitMinutes} minutes.`,
           });
@@ -322,6 +327,9 @@ export function startKdsServer(): Promise<void> {
           .get(email) as any;
         if (!user || !bcrypt.compareSync(password, user.password)) {
           const attemptsRemaining = incrementFailedLogin(ip);
+          recordPasswordLogin('failure', user?.id ?? null, {
+            attempts_remaining: attemptsRemaining,
+          });
           return res.status(401).json({
             error: 'Invalid credentials',
             attempts_remaining: attemptsRemaining,
@@ -331,6 +339,7 @@ export function startKdsServer(): Promise<void> {
 
         // Only allow chef, manager, owner roles
         if (!hasPermission(user.id, 'kitchen.use')) {
+          recordPasswordLogin('denied', user.id, { reason: 'permission_denied' });
           return res.status(403).json({
             error: 'Access denied. Only kitchen staff allowed.',
             code: 'permission_denied',
@@ -348,6 +357,7 @@ export function startKdsServer(): Promise<void> {
         }
 
         resetSuccessfulLogin(ip);
+        recordPasswordLogin('success', user.id);
 
         const iat = nextTokenIatSeconds();
         const token = jwt.sign(
@@ -635,6 +645,15 @@ export function startKdsServer(): Promise<void> {
       },
       asyncHandler(handlePinChange),
     );
+
+    const soundReadLimit = expressRateLimit({
+      windowMs: 60 * 1000,
+      limit: 100,
+      standardHeaders: true,
+      legacyHeaders: false,
+    });
+    app.get('/api/sounds', soundReadLimit, requireAuth, handleSoundLibrary);
+    app.get('/api/sounds/:id/data', soundReadLimit, requireAuth, handleSoundData);
 
     // Get orders for KDS (pending, preparing, ready)
     app.get('/api/kds/orders', requireAuth, (req: Request, res: Response) => {
@@ -963,6 +982,7 @@ export function startKdsServer(): Promise<void> {
                 reconciledEvent: null,
               };
             }
+            recordItemStatusChange(db, { item, status, actorUserId: kdsUser.userId });
             const reconcile = reconcileActiveOrderStatusFromItems(
               db,
               item.order_id,

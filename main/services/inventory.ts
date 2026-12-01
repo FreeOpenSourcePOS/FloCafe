@@ -1,5 +1,6 @@
 import { getDatabase, now } from '../db';
 import { STOCK_SCOPES, STOCK_SHORTFALLS } from '../lib/operation-failure';
+import { emitDomainEvent } from './domain-events';
 
 export type InventoryMovementType = 'sale' | 'cancel_restore' | 'adjustment';
 
@@ -156,6 +157,44 @@ function getDecimalPlaces(value: number): number {
     return baseDecimals + Number(exp);
   }
   return str.includes('.') ? str.split('.')[1].length : 0;
+}
+
+function emitStockEvents(
+  db: ReturnType<typeof getDatabase>,
+  change: {
+    pool: 'product' | 'variant' | 'addon';
+    id: string;
+    productId: string | null;
+    movementType: string;
+    delta: number;
+    stockBefore: number;
+    stockAfter: number;
+  },
+): void {
+  const data = {
+    entity_type: change.pool,
+    entity_id: change.id,
+    product_id: change.productId,
+    movement_type: change.movementType,
+    quantity_delta: change.delta,
+    stock_after: change.stockAfter,
+  };
+  emitDomainEvent('inventory.stock_changed', data, { db });
+  if (change.pool !== 'product' || change.delta >= 0) return;
+  const product = db
+    .prepare('SELECT name, low_stock_threshold, track_inventory FROM products WHERE id = ?')
+    .get(change.id) as
+    | { name: string; low_stock_threshold: number | null; track_inventory: number }
+    | undefined;
+  const threshold = Number(product?.low_stock_threshold ?? 0);
+  // Only the crossing alerts, so a rush on an already-low item stays quiet.
+  if (!product?.track_inventory || change.stockAfter > threshold) return;
+  if (change.stockBefore <= threshold) return;
+  emitDomainEvent(
+    'inventory.low_stock',
+    { ...data, name: product.name, low_stock_threshold: threshold },
+    { db },
+  );
 }
 
 export function adjustProductStock(
@@ -324,6 +363,16 @@ export function adjustProductStock(
     stockAfter,
     updatedAt,
   );
+
+  emitStockEvents(db, {
+    pool: addonId ? 'addon' : variantId ? 'variant' : 'product',
+    id: String(addonId ?? variantId ?? options.productId),
+    productId: options.productId == null ? null : String(options.productId),
+    movementType: options.movementType,
+    delta: effectiveQuantityDelta,
+    stockBefore,
+    stockAfter,
+  });
 
   return { stockBefore, stockAfter };
 }

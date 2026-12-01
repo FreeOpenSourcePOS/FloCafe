@@ -1,4 +1,5 @@
 import express, { Express, Request, Response, NextFunction } from 'express';
+import { changeContextMiddleware, forwardedAttributionHeaders } from './services/change-context';
 import cors from 'cors';
 import expressRateLimit from 'express-rate-limit';
 import jwt from 'jsonwebtoken';
@@ -62,6 +63,7 @@ import {
   hasPermission,
   resolveEffectivePermissions,
 } from './services/authorization';
+import { recordPasswordLogin } from './services/login-audit';
 
 let serverApp: http.Server | null = null;
 let stopPromise: Promise<void> | null = null;
@@ -187,6 +189,7 @@ async function forwardToMainApiImpl(req: Request, res: Response, targetPath: str
         ...(req.headers.authorization ? { Authorization: req.headers.authorization } : {}),
         ...(req.get('Idempotency-Key') ? { 'Idempotency-Key': req.get('Idempotency-Key')! } : {}),
         ...(handoffToken ? { 'x-flo-maintenance-handoff': handoffToken } : {}),
+        ...forwardedAttributionHeaders(req),
       },
       body: ['GET', 'HEAD'].includes(req.method) ? undefined : JSON.stringify(req.body || {}),
       signal: getHttpRequestSignal(req),
@@ -238,6 +241,7 @@ export function startServerApp(): Promise<void> {
       next();
     });
     app.use(databaseMaintenanceMiddleware);
+    app.use(changeContextMiddleware('server_app'));
     app.use('/api', rateLimit({ windowMs: 60 * 1000, max: 150 }));
 
     app.get('/api/health', (_req: Request, res: Response) => {
@@ -290,6 +294,7 @@ export function startServerApp(): Promise<void> {
         const ip = req.ip || req.socket.remoteAddress || 'unknown';
         const loginLimiter = checkLoginRateLimit(ip);
         if (!loginLimiter.allowed) {
+          recordPasswordLogin('rate_limited', null);
           return res.status(429).json({
             error: `Too many failed attempts. Try again in ${loginLimiter.waitMinutes} minutes.`,
           });
@@ -315,6 +320,9 @@ export function startServerApp(): Promise<void> {
         }
         if (!user || !passwordMatches) {
           const attemptsRemaining = incrementFailedLogin(ip);
+          recordPasswordLogin('failure', user?.id ?? null, {
+            attempts_remaining: attemptsRemaining,
+          });
           return res.status(401).json({
             error: 'Invalid credentials',
             attempts_remaining: attemptsRemaining,
@@ -323,6 +331,7 @@ export function startServerApp(): Promise<void> {
         }
 
         if (!hasPermission(user.id, 'server-app.use')) {
+          recordPasswordLogin('denied', user.id, { reason: 'permission_denied' });
           return res.status(403).json({
             error: 'Access denied. Only server, manager, or owner accounts allowed.',
             code: 'permission_denied',
@@ -330,6 +339,7 @@ export function startServerApp(): Promise<void> {
         }
 
         resetSuccessfulLogin(ip);
+        recordPasswordLogin('success', user.id);
 
         const remember = !!remember_me;
         const iat = nextTokenIatSeconds();
@@ -558,6 +568,22 @@ export function startServerApp(): Promise<void> {
       serverAppApiRateLimit,
       requireServerAppAuth,
       (req, res) => forwardToMainApi(req, res, '/settings/auto_lock_minutes'),
+    );
+    // Alerts poll far more often than a person clicks, so they have their own budget.
+    const soundRateLimit = expressRateLimit({
+      windowMs: 60 * 1000,
+      limit: 1200,
+      standardHeaders: true,
+      legacyHeaders: false,
+    });
+    app.get('/api/sounds', soundRateLimit, requireServerAppAuth, (req, res) =>
+      forwardToMainApi(req, res, '/sounds'),
+    );
+    app.get('/api/sounds/alerts', soundRateLimit, requireServerAppAuth, (req, res) =>
+      forwardToMainApi(req, res, '/sounds/alerts'),
+    );
+    app.get('/api/sounds/:id/data', soundRateLimit, requireServerAppAuth, (req, res) =>
+      forwardToMainApi(req, res, `/sounds/${encodeURIComponent(String(req.params.id))}/data`),
     );
     app.get('/api/categories', serverAppApiRateLimit, requireServerAppAuth, (req, res) =>
       forwardToMainApi(req, res, '/categories'),

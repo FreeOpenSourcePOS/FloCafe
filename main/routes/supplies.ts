@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import { getDatabase } from '../db';
+import { getDatabase, withTxn } from '../db';
 import { requirePermission } from '../services/authorization';
 import {
   SupplyServiceError,
@@ -15,6 +15,7 @@ import {
 import { cloudSync } from '../services/cloud-sync';
 import { serializeOperationFailure } from '../lib/operation-failure';
 import { UnitConversionError } from '../services/units';
+import { recordAudit } from '../services/audit-log';
 
 const router = Router();
 const MANUAL_MOVEMENT_TYPES: Array<'receive' | 'count' | 'adjustment' | 'waste'> = [
@@ -120,15 +121,24 @@ router.post('/', requirePermission('supplies.manage'), (req: Request, res: Respo
     const body = req.body || {};
     const actorId = String((req as Request & { user?: { userId?: string } }).user?.userId || '');
     if (!actorId) return res.status(403).json({ error: 'Authentication required' });
-    const supply = createSupply(getDatabase(), {
-      name: body.name,
-      baseUnit: body.base_unit,
-      stockQuantity: body.stock_quantity,
-      lowStockThreshold: body.low_stock_threshold,
-      unitCost: body.unit_cost,
-      unitCostUnit: body.unit_cost_unit,
-      isActive: body.is_active,
-      actorUserId: actorId,
+    const supply = withTxn(() => {
+      const created = createSupply(getDatabase(), {
+        name: body.name,
+        baseUnit: body.base_unit,
+        stockQuantity: body.stock_quantity,
+        lowStockThreshold: body.low_stock_threshold,
+        unitCost: body.unit_cost,
+        unitCostUnit: body.unit_cost_unit,
+        isActive: body.is_active,
+        actorUserId: actorId,
+      });
+      recordAudit({
+        action: 'supply.created',
+        entityId: created.id,
+        entityName: created.name,
+        details: { base_unit: created.base_unit, stock_quantity: created.stock_quantity },
+      });
+      return created;
     });
     res.status(201).json({ supply });
   } catch (error: unknown) {
@@ -194,12 +204,23 @@ router.get('/:id', requirePermission('supplies.manage'), (req: Request, res: Res
 router.put('/:id', requirePermission('supplies.manage'), (req: Request, res: Response) => {
   try {
     const body = req.body || {};
-    const supply = updateSupply(getDatabase(), String(req.params.id), {
-      name: body.name,
-      isActive: body.is_active,
-      lowStockThreshold: body.low_stock_threshold,
-      unitCost: body.unit_cost,
-      unitCostUnit: body.unit_cost_unit,
+    const supply = withTxn(() => {
+      const before = getSupply(getDatabase(), String(req.params.id));
+      const saved = updateSupply(getDatabase(), String(req.params.id), {
+        name: body.name,
+        isActive: body.is_active,
+        lowStockThreshold: body.low_stock_threshold,
+        unitCost: body.unit_cost,
+        unitCostUnit: body.unit_cost_unit,
+      });
+      recordAudit({
+        action: 'supply.updated',
+        entityId: saved.id,
+        entityName: saved.name,
+        before: { ...before },
+        after: { ...saved },
+      });
+      return saved;
     });
     res.json({ supply });
   } catch (error: unknown) {
@@ -209,7 +230,16 @@ router.put('/:id', requirePermission('supplies.manage'), (req: Request, res: Res
 
 router.delete('/:id', requirePermission('supplies.manage'), (req: Request, res: Response) => {
   try {
-    softDeleteSupply(getDatabase(), String(req.params.id));
+    withTxn(() => {
+      const before = getSupply(getDatabase(), String(req.params.id));
+      softDeleteSupply(getDatabase(), String(req.params.id));
+      recordAudit({
+        action: 'supply.archived',
+        entityId: before.id,
+        entityName: before.name,
+        details: { base_unit: before.base_unit, stock_quantity: before.stock_quantity },
+      });
+    });
     res.json({ success: true });
   } catch (error: unknown) {
     if (error instanceof SupplyServiceError && error.diagnosticCode === 'recipe_linked') {
@@ -234,15 +264,31 @@ router.post(
           .status(400)
           .json({ error: 'movement_type must be one of: receive, count, adjustment, waste' });
       }
-      const movement = recordSupplyMovement(getDatabase(), {
-        supplyId: String(req.params.id),
-        movementType,
-        quantity: body.quantity,
-        unit: body.unit,
-        unitCost: body.unit_cost,
-        totalCost: body.total_cost,
-        reason: body.reason,
-        actorUserId: actorId,
+      const movement = withTxn(() => {
+        const recorded = recordSupplyMovement(getDatabase(), {
+          supplyId: String(req.params.id),
+          movementType,
+          quantity: body.quantity,
+          unit: body.unit,
+          unitCost: body.unit_cost,
+          totalCost: body.total_cost,
+          reason: body.reason,
+          actorUserId: actorId,
+        });
+        recordAudit({
+          action: 'supply.stock_adjusted',
+          entityId: String(req.params.id),
+          entityName: recorded?.supply_name,
+          amount: recorded?.total_cost ?? undefined,
+          details: {
+            movement_type: movementType,
+            quantity_delta: recorded?.quantity_delta,
+            unit: recorded?.unit,
+            stock_after: recorded?.stock_after,
+            reason: recorded?.reason,
+          },
+        });
+        return recorded;
       });
       res.status(201).json({ movement });
     } catch (error: unknown) {

@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import expressRateLimit from 'express-rate-limit';
 import { isAllowedPrivateIp } from '../middleware/security';
 import { randomUUID } from 'crypto';
-import { getDatabase, now, getSettingValue } from '../db';
+import { getDatabase, now, getSettingValue, withTxn } from '../db';
 import { requirePermission } from '../services/authorization';
 import { cloudSync } from '../services/cloud-sync';
 import { serializeOperationFailure } from '../lib/operation-failure';
@@ -14,6 +14,8 @@ import { isValidEmail } from './auth';
 import { validateCustomerAddress } from './orders-validation';
 import { TERMINAL_ITEM_STATUSES } from '../../shared/order-item-status';
 import { ACTIVE_CATEGORIES_CTE_CLAUSES } from './categories';
+import { recordAudit } from '../services/audit-log';
+import { emitDomainEvent } from '../services/domain-events';
 
 export function parseCustomer(c: any): any {
   if (!c) return c;
@@ -213,7 +215,17 @@ router.delete(
   (req: Request, res: Response) => {
     try {
       const db = getDatabase();
-      const result = db.prepare('DELETE FROM customers WHERE id IS NULL').run();
+      const result = withTxn(() => {
+        const outcome = db.prepare('DELETE FROM customers WHERE id IS NULL').run();
+        if (outcome.changes > 0) {
+          recordAudit({
+            action: 'customer.repaired',
+            details: { operation: 'remove_null_ids', customer_count: outcome.changes },
+            events: null,
+          });
+        }
+        return outcome;
+      });
       res.json({ message: `Deleted ${result.changes} customers with null IDs` });
     } catch (error: any) {
       res.locals.postHogError = error;
@@ -243,25 +255,38 @@ router.post(
       let unparseableCount = 0;
       let conflictedCount = 0;
 
-      for (const c of customers) {
-        const parsed = parsePhoneE164(c.phone, tenantCountry);
-        if (parsed) {
-          const phoneDigits = stripPhoneDigits(parsed.e164);
-          const conflict = db
-            .prepare('SELECT id FROM customers WHERE phone_digits = ? AND id != ?')
-            .get(phoneDigits, c.id) as any;
-          if (conflict) {
-            conflictedCount++;
+      withTxn(() => {
+        for (const c of customers) {
+          const parsed = parsePhoneE164(c.phone, tenantCountry);
+          if (parsed) {
+            const phoneDigits = stripPhoneDigits(parsed.e164);
+            const conflict = db
+              .prepare('SELECT id FROM customers WHERE phone_digits = ? AND id != ?')
+              .get(phoneDigits, c.id) as any;
+            if (conflict) {
+              conflictedCount++;
+            } else {
+              db.prepare(
+                'UPDATE customers SET phone = ?, country_code = ?, updated_at = ? WHERE id = ?',
+              ).run(parsed.e164, parsed.countryCode, now(), c.id);
+              emitDomainEvent('customer.updated', {
+                entity_type: 'customer',
+                entity_id: String(c.id),
+              });
+              normalizedCount++;
+            }
           } else {
-            db.prepare(
-              'UPDATE customers SET phone = ?, country_code = ?, updated_at = ? WHERE id = ?',
-            ).run(parsed.e164, parsed.countryCode, now(), c.id);
-            normalizedCount++;
+            unparseableCount++;
           }
-        } else {
-          unparseableCount++;
         }
-      }
+        if (normalizedCount > 0) {
+          recordAudit({
+            action: 'customer.repaired',
+            details: { operation: 'normalize_phones', customer_count: normalizedCount },
+            events: null,
+          });
+        }
+      });
 
       res.json({
         totalScanned: customers.length,
@@ -550,6 +575,8 @@ router.post(
       const db = getDatabase();
       const tenantCountry = getSettingValue('country') || '';
       const insert = db.prepare(INSERT_CUSTOMER_SQL);
+      const markBatch = db.prepare('UPDATE customers SET import_batch_id = ? WHERE id = ?');
+      const batchId = `import-${randomUUID()}`;
       const result = db
         .transaction(() => {
           const counts: CustomerCsvImportResult = { created: 0, skipped: 0, invalid: 0 };
@@ -592,8 +619,9 @@ router.post(
               counts.skipped++;
               continue;
             }
+            const importedId = `cust-${randomUUID()}`;
             insert.run(
-              `cust-${randomUUID()}`,
+              importedId,
               parsedPhone?.e164 ?? null,
               name,
               email || null,
@@ -603,9 +631,19 @@ router.post(
               timestamp,
               timestamp,
             );
+            markBatch.run(batchId, importedId);
             if (emailKey) knownEmails.add(emailKey);
+            emitDomainEvent('customer.created', {
+              entity_type: 'customer',
+              entity_id: importedId,
+            });
             counts.created++;
           }
+          recordAudit({
+            action: 'customer.imported',
+            details: { ...counts, import_batch_id: counts.created ? batchId : null },
+            events: null,
+          });
           return counts;
         })
         .immediate();
@@ -668,27 +706,34 @@ router.post(
         const existing = findCustomerByCanonicalOrLegacyPhone(db, finalPhone, originalPhone);
         if (existing) {
           if (existing.is_active === 0) {
-            db.prepare(`
-            UPDATE customers SET
-              phone = ?,
-              name = ?,
-              email = ?,
-              country_code = ?,
-              address = ?,
-              notes = ?,
-              is_active = 1,
-              updated_at = ?
-            WHERE id = ?
-          `).run(
-              finalPhone,
-              String(name).trim(),
-              email ? String(email).trim() : null,
-              finalCountryCode,
-              address ? String(address).trim() : null,
-              notes ? String(notes).trim() : null,
-              now(),
-              existing.id,
-            );
+            withTxn(() => {
+              db.prepare(`
+              UPDATE customers SET
+                phone = ?,
+                name = ?,
+                email = ?,
+                country_code = ?,
+                address = ?,
+                notes = ?,
+                is_active = 1,
+                updated_at = ?
+              WHERE id = ?
+            `).run(
+                finalPhone,
+                String(name).trim(),
+                email ? String(email).trim() : null,
+                finalCountryCode,
+                address ? String(address).trim() : null,
+                notes ? String(notes).trim() : null,
+                now(),
+                existing.id,
+              );
+              recordAudit({
+                action: 'customer.created',
+                entityId: String(existing.id),
+                details: { reactivated: true },
+              });
+            });
             const customer = db.prepare('SELECT * FROM customers WHERE id = ?').get(existing.id);
             return res.status(201).json({ customer });
           } else {
@@ -712,17 +757,20 @@ router.post(
 
       const id = `cust-${randomUUID()}`;
       const timestamp = now();
-      db.prepare(INSERT_CUSTOMER_SQL).run(
-        id,
-        finalPhone,
-        String(name).trim(),
-        email ? String(email).trim() : null,
-        finalCountryCode,
-        address ? String(address).trim() : null,
-        notes ? String(notes).trim() : null,
-        timestamp,
-        timestamp,
-      );
+      withTxn(() => {
+        db.prepare(INSERT_CUSTOMER_SQL).run(
+          id,
+          finalPhone,
+          String(name).trim(),
+          email ? String(email).trim() : null,
+          finalCountryCode,
+          address ? String(address).trim() : null,
+          notes ? String(notes).trim() : null,
+          timestamp,
+          timestamp,
+        );
+        recordAudit({ action: 'customer.created', entityId: id });
+      });
 
       const customer = db.prepare('SELECT * FROM customers WHERE id = ?').get(id);
       res.status(201).json({ customer });
@@ -748,6 +796,11 @@ router.put(
       const customer = db.prepare('SELECT * FROM customers WHERE id = ?').get(req.params.id) as any;
       if (!customer) {
         return res.status(404).json({ error: 'Customer not found' });
+      }
+      if (customer.anonymized_at) {
+        return res
+          .status(409)
+          .json({ error: 'This customer was anonymized and can no longer be edited' });
       }
 
       let finalPhone: string | null = customer.phone;
@@ -818,28 +871,38 @@ router.put(
         }
       }
 
-      db.prepare(`
-      UPDATE customers SET
-        phone = ?,
-        name = ?,
-        email = ?,
-        country_code = ?,
-        address = ?,
-        notes = ?,
-        updated_at = ?
-      WHERE id = ?
-    `).run(
-        finalPhone,
-        finalName,
-        finalEmail,
-        finalCountryCode,
-        finalAddress,
-        finalNotes,
-        now(),
-        req.params.id,
-      );
-
-      const updated = db.prepare('SELECT * FROM customers WHERE id = ?').get(req.params.id);
+      const updated = withTxn(() => {
+        db.prepare(`
+        UPDATE customers SET
+          phone = ?,
+          name = ?,
+          email = ?,
+          country_code = ?,
+          address = ?,
+          notes = ?,
+          updated_at = ?
+        WHERE id = ?
+      `).run(
+          finalPhone,
+          finalName,
+          finalEmail,
+          finalCountryCode,
+          finalAddress,
+          finalNotes,
+          now(),
+          req.params.id,
+        );
+        const saved = db
+          .prepare('SELECT * FROM customers WHERE id = ?')
+          .get(req.params.id) as Record<string, unknown>;
+        recordAudit({
+          action: 'customer.updated',
+          entityId: String(req.params.id),
+          before: customer,
+          after: saved,
+        });
+        return saved;
+      });
       res.json({ customer: updated });
     } catch (error: any) {
       res.locals.postHogError = error;
@@ -849,5 +912,4 @@ router.put(
   },
 );
 
-// Customers are never deleted to preserve historical order, bill, and loyalty references.
 export const customerRoutes = router;

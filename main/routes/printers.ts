@@ -74,8 +74,50 @@ import {
 } from '../countries';
 import { asyncHandler } from '../middleware/async-handler';
 import { getHttpRequestSignal } from '../shutdown';
+import { recordAudit, recordStandaloneAudit } from '../services/audit-log';
+import { emitDomainEvent } from '../services/domain-events';
 
 const router = Router();
+
+const PRINT_DOCUMENT_ROUTES: Readonly<Record<string, string>> = {
+  '/print-kot': 'kot',
+  '/print-bill': 'bill',
+  '/print-menu': 'menu',
+  '/print-delivery-slip': 'delivery_slip',
+  '/print-payment-ticket': 'payment_ticket',
+  '/test-active': 'test',
+  '/kick-drawer': 'drawer',
+};
+
+// One observation point for every print outcome, so a new print route only needs
+// an entry above to raise printer alerts.
+router.use((req: Request, res: Response, next) => {
+  const document =
+    PRINT_DOCUMENT_ROUTES[req.path] ?? (req.path.endsWith('/test') ? 'test' : undefined);
+  if (req.method !== 'POST' || !document) return next();
+  res.once('finish', () => {
+    const printed = document === 'kot' && res.statusCode === 200;
+    if (res.statusCode !== 502 && !printed) return;
+    const user = (req as Request & { user?: { userId?: string; role?: string } }).user;
+    try {
+      emitDomainEvent(
+        printed ? 'kitchen.ticket_printed' : 'printer.failed',
+        {
+          document,
+          ...(printed && req.body?.orderId ? { order_id: String(req.body.orderId) } : {}),
+        },
+        {
+          actor: user?.userId
+            ? { type: 'staff', id: user.userId, role: user.role ?? null }
+            : { type: 'system', id: null, role: null },
+        },
+      );
+    } catch (error) {
+      console.warn('[Printers] Could not record the print event:', error);
+    }
+  });
+  next();
+});
 
 // Allows standard OS printer queue characters while rejecting control characters.
 const PRINTER_NAME_REGEX = /^[^\x00-\x1f\x7f]{1,128}$/;
@@ -416,6 +458,12 @@ router.post('/', requirePermission('printers.manage'), (req: Request, res: Respo
         now(),
       );
       ensureDefaultPrinter(db);
+      recordAudit({
+        action: 'printer.created',
+        entityId: id,
+        entityName: name,
+        details: { connection_type, paper_width: resolvedPaperWidth, ip_address: normalizedIp },
+      });
     })();
 
     const printer = db.prepare('SELECT * FROM printers WHERE id = ?').get(id);
@@ -503,6 +551,16 @@ router.put('/:id', requirePermission('printers.manage'), (req: Request, res: Res
         );
       }
       ensureDefaultPrinter(db);
+      const saved = db.prepare('SELECT * FROM printers WHERE id = ?').get(req.params.id) as {
+        name: string;
+      };
+      recordAudit({
+        action: 'printer.updated',
+        entityId: String(req.params.id),
+        entityName: saved.name,
+        before: existing,
+        after: saved,
+      });
     })();
 
     const printer = db.prepare('SELECT * FROM printers WHERE id = ?').get(req.params.id);
@@ -543,6 +601,12 @@ router.delete('/:id', requirePermission('printers.manage'), (req: Request, res: 
             replacement.id,
           );
       }
+      recordAudit({
+        action: 'printer.deleted',
+        entityId: String(req.params.id),
+        entityName: printer.name,
+        details: { connection_type: printer.connection_type, was_default: printer.is_default },
+      });
     })();
     res.json({ message: 'Printer deleted' });
   } catch (error: any) {
@@ -572,6 +636,11 @@ router.post(
           now(),
           req.params.id,
         );
+        recordAudit({
+          action: 'printer.default_changed',
+          entityId: String(req.params.id),
+          entityName: (printer as { name: string }).name,
+        });
       })();
 
       res.json({ message: 'Default printer set' });
@@ -702,6 +771,7 @@ router.post(
           result = await printViaUSB(drawerPulseBytes, printer.name, getHttpRequestSignal(req));
           break;
         case 'webusb':
+          recordStandaloneAudit({ action: 'cash_drawer.opened', entityId: printer.id });
           return res.json({
             success: true,
             webusb: true,
@@ -713,6 +783,11 @@ router.post(
       }
 
       if (result.ok) {
+        recordStandaloneAudit({
+          action: 'cash_drawer.opened',
+          entityId: printer.id,
+          entityName: printer.name,
+        });
         res.json({ success: true });
       } else {
         console.error(
@@ -1996,7 +2071,9 @@ export async function autoPrintReleasedOrderKot(
         kotLanguage,
       );
       if (result.ok) anyPrinted = true;
+      else emitDomainEvent('printer.failed', { document: 'kot', order_id: String(orderId) });
     }
+    if (anyPrinted) emitDomainEvent('kitchen.ticket_printed', { order_id: String(orderId) });
     return anyPrinted;
   } catch (error) {
     console.error('[Scheduled Release KOT] Automatic KOT print failed:', error);

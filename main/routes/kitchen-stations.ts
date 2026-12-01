@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import { getDatabase, now } from '../db';
 import { requirePermission } from '../services/authorization';
+import { recordAudit } from '../services/audit-log';
 
 const router = Router();
 
@@ -183,6 +184,12 @@ router.post('/', requirePermission('kitchen.stations.manage'), (req: Request, re
         now(),
         now(),
       );
+      recordAudit({
+        action: 'kitchen_station.created',
+        entityId: id,
+        entityName: String(name),
+        details: { category_ids: normalizedCategoryIds, printer_id: printer_id ?? null },
+      });
       return reassignedFrom;
     });
     const reassignedFrom = createStation();
@@ -271,6 +278,18 @@ router.put('/:id', requirePermission('kitchen.stations.manage'), (req: Request, 
         ? removeCategoriesFromOtherStations(db, normalizedCategoryIds, String(req.params.id))
         : [];
       db.prepare(`UPDATE kitchen_stations SET ${sets.join(', ')} WHERE id = ?`).run(...params);
+      const saved = db
+        .prepare('SELECT * FROM kitchen_stations WHERE id = ?')
+        .get(req.params.id) as {
+        name: string;
+      };
+      recordAudit({
+        action: 'kitchen_station.updated',
+        entityId: String(req.params.id),
+        entityName: saved.name,
+        before: station as unknown as Record<string, unknown>,
+        after: saved,
+      });
       return reassignedFrom;
     });
     const reassignedFrom = updateStation();
@@ -302,7 +321,9 @@ router.put(
       }
 
       const db = getDatabase();
-      const station = db.prepare('SELECT id FROM kitchen_stations WHERE id = ?').get(req.params.id);
+      const station = db
+        .prepare('SELECT id, name FROM kitchen_stations WHERE id = ?')
+        .get(req.params.id);
       if (!station) {
         return res.status(404).json({ error: 'Kitchen station not found' });
       }
@@ -341,6 +362,12 @@ router.put(
         for (const userId of ids) {
           insert.run(userId, req.params.id, now());
         }
+        recordAudit({
+          action: 'kitchen_station.assigned',
+          entityId: String(req.params.id),
+          entityName: (station as { name?: string }).name,
+          details: { previous_user_ids: previousUserIds, user_ids: ids },
+        });
       });
       applyAssignments(user_ids);
 
@@ -378,10 +405,17 @@ router.delete(
         return res.status(400).json({ error: 'Cannot delete station with assigned tables' });
       }
 
-      db.prepare('UPDATE kitchen_stations SET is_active = 0, updated_at = ? WHERE id = ?').run(
-        now(),
-        req.params.id,
-      );
+      db.transaction(() => {
+        db.prepare('UPDATE kitchen_stations SET is_active = 0, updated_at = ? WHERE id = ?').run(
+          now(),
+          req.params.id,
+        );
+        recordAudit({
+          action: 'kitchen_station.archived',
+          entityId: String(req.params.id),
+          entityName: (station as { name: string }).name,
+        });
+      })();
       res.json({ message: 'Kitchen station deleted' });
     } catch (error: any) {
       res.locals.postHogError = error;

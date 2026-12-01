@@ -18,6 +18,7 @@ import {
   FileText,
 } from 'lucide-react';
 import { useTranslations, type AppConfig } from 'use-intl';
+import { Button } from '@/components/ui/button';
 import { Ltr } from '@/components/layout/Ltr';
 import { Toggle } from '@/components/settings/Toggle';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';

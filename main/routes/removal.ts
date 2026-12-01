@@ -5,6 +5,7 @@ import {
   BULK_REMOVAL_ENTITIES,
   BULK_REMOVAL_MAX,
   CLEAR_CATALOG_PHRASE,
+  IMPORT_BATCH_REMOVAL_MAX,
   REMOVAL_ACTIONS,
   REMOVAL_ENTITIES,
   REMOVAL_PERMISSIONS,
@@ -211,12 +212,15 @@ router.post(
 
     let ids: unknown = req.body?.ids;
     const batchId = req.body?.import_batch_id;
-    if (batchId !== undefined) {
-      if (entity !== 'customer' || typeof batchId !== 'string') invalid('import_batch_id');
+    const isImportBatch = batchId !== undefined;
+    if (isImportBatch) {
+      if (entity !== 'customer' || typeof batchId !== 'string' || !batchId.trim()) {
+        invalid('import_batch_id');
+      }
       ids = (
         getDatabase()
           .prepare('SELECT id FROM customers WHERE import_batch_id = ? LIMIT ?')
-          .all(batchId, BULK_REMOVAL_MAX + 1) as { id: string }[]
+          .all(batchId, IMPORT_BATCH_REMOVAL_MAX + 1) as { id: string }[]
       ).map((row) => row.id);
     }
     if (
@@ -227,12 +231,16 @@ router.post(
       invalid('ids must be a non-empty list');
     }
     let unique = [...new Set(ids as string[])];
-    if (unique.length > BULK_REMOVAL_MAX) {
-      invalid(`At most ${BULK_REMOVAL_MAX} records at a time`);
+    const maxRecords = isImportBatch ? IMPORT_BATCH_REMOVAL_MAX : BULK_REMOVAL_MAX;
+    if (unique.length > maxRecords) {
+      invalid(`At most ${maxRecords} records at a time`);
     }
     if (entity === 'category') unique = childrenFirst(unique);
     // Anything irreversible is confirmed by typing how many records are affected.
-    if (action !== 'archive' && String(req.body?.confirmation ?? '') !== String(unique.length)) {
+    if (
+      action !== 'archive' &&
+      String(req.body?.confirmation ?? '').trim() !== String(unique.length)
+    ) {
       throw new RemovalError(
         'removal_confirmation_required',
         `Type ${unique.length} to confirm`,

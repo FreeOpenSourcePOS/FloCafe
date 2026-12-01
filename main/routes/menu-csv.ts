@@ -12,6 +12,7 @@ import {
   parseMenuCategoryChanges,
 } from '../lib/menu-import-categories';
 import { requirePermission } from '../services/authorization';
+import { effectiveMinSelection } from './addon-groups';
 import { adjustProductStock } from '../services/inventory';
 import { cloudSync } from '../services/cloud-sync';
 import { serializeOperationFailure } from '../lib/operation-failure';
@@ -1349,9 +1350,9 @@ router.post(
           }
 
           catalog.save(pending);
+          if (existingProduct) updatedProductIds.add(existingProduct.id);
           if (reviewed) {
             actions.push([i + 2, existingProduct?.id ?? '']);
-            if (existingProduct) updatedProductIds.add(existingProduct.id);
             const parent = catalog.byId.get(target?.parent_id ?? '');
             if (target && (change || catalog.createdIds.has(target.id))) {
               const group = categoryGroups.get(key);
@@ -1532,7 +1533,7 @@ router.post(
         failed = 0,
         changedRows = 0;
       const errors: string[] = [];
-      const groupCache: Record<string, string> = {};
+      const groupCache = new Map<string, string>();
 
       const findExistingAddon = db.prepare(
         `SELECT a.id, a.name AS addon_name, a.addon_group_id, g.name AS group_name
@@ -1601,6 +1602,7 @@ router.post(
         activeAddonNames: Set<string>;
         activeAddonCount: number;
         importedAddonNames: Set<string>;
+        isRequired: boolean;
         minSelection: number;
         maxSelection: number;
         boundsError: string | null;
@@ -1654,7 +1656,7 @@ router.post(
         )
           continue;
 
-        const key = row.group_name.toLowerCase();
+        const key = row.group_name;
         let plan = groupPlans.get(key);
         if (!plan) {
           const existing = db
@@ -1667,14 +1669,18 @@ router.post(
                 .prepare('SELECT name FROM addons WHERE addon_group_id = ? AND is_active = 1')
                 .all(existing.id) as { name: string }[])
             : [];
+          const isRequired = hasGroupRequiredColumn
+            ? groupRequiredResult.value
+            : Boolean(existing?.is_required);
           const minSelection = hasGroupMinColumn ? minResult.value : (existing?.min_selection ?? 0);
           const maxSelection = hasGroupMaxColumn ? maxResult.value : (existing?.max_selection ?? 1);
-          if (minSelection > maxSelection) continue;
+          if (effectiveMinSelection(isRequired, minSelection) > maxSelection) continue;
           plan = {
             existing,
             activeAddonNames: new Set(activeAddons.map((addon) => addon.name)),
             activeAddonCount: activeAddons.length,
             importedAddonNames: new Set(),
+            isRequired,
             minSelection,
             maxSelection,
             boundsError: null,
@@ -1682,13 +1688,16 @@ router.post(
           groupPlans.set(key, plan);
         }
 
+        const rowIsRequired = hasGroupRequiredColumn
+          ? groupRequiredResult.value
+          : Boolean(plan.existing?.is_required);
         const rowMinSelection = hasGroupMinColumn
           ? minResult.value
           : (plan.existing?.min_selection ?? 0);
         const rowMaxSelection = hasGroupMaxColumn
           ? maxResult.value
           : (plan.existing?.max_selection ?? 1);
-        if (rowMinSelection > rowMaxSelection) continue;
+        if (effectiveMinSelection(rowIsRequired, rowMinSelection) > rowMaxSelection) continue;
         plan.importedAddonNames.add(row.addon_name);
       }
 
@@ -1696,9 +1705,10 @@ router.post(
         const finalActiveAddonCount =
           plan.activeAddonCount +
           [...plan.importedAddonNames].filter((name) => !plan.activeAddonNames.has(name)).length;
-        if (plan.minSelection > plan.maxSelection) {
+        const requiredMin = effectiveMinSelection(plan.isRequired, plan.minSelection);
+        if (requiredMin > plan.maxSelection) {
           plan.boundsError = 'group_min_select must not exceed group_max_select';
-        } else if (plan.minSelection > finalActiveAddonCount) {
+        } else if (requiredMin > finalActiveAddonCount) {
           plan.boundsError = `group_min_select cannot exceed the final number of active add-ons (${finalActiveAddonCount})`;
         }
       }
@@ -1796,15 +1806,26 @@ router.post(
             continue;
           }
 
-          const key = r.group_name.toLowerCase();
+          const key = r.group_name;
           const groupPlan = groupPlans.get(key);
-          const effectiveMinSelection = hasGroupMinColumn
-            ? minResult.value
-            : (groupPlan?.existing?.min_selection ?? 0);
+          const existingPlanGroup = groupPlan
+            ? groupPlan.existing
+            : (db
+                .prepare(
+                  'SELECT id, is_active, is_required, min_selection, max_selection FROM addon_groups WHERE name = ?',
+                )
+                .get(r.group_name) as AddonGroupImportPlan['existing']);
+          const rowIsRequired = hasGroupRequiredColumn
+            ? groupRequiredResult.value
+            : Boolean(existingPlanGroup?.is_required);
+          const effectiveMinSelectionValue = effectiveMinSelection(
+            rowIsRequired,
+            hasGroupMinColumn ? minResult.value : (existingPlanGroup?.min_selection ?? 0),
+          );
           const effectiveMaxSelection = hasGroupMaxColumn
             ? maxResult.value
-            : (groupPlan?.existing?.max_selection ?? 1);
-          if (effectiveMinSelection > effectiveMaxSelection) {
+            : (existingPlanGroup?.max_selection ?? 1);
+          if (effectiveMinSelectionValue > effectiveMaxSelection) {
             failed++;
             errors.push(
               `Row ${i + 2} (${r.group_name}/${r.addon_name}): group_min_select must not exceed group_max_select`,
@@ -1817,7 +1838,7 @@ router.post(
             continue;
           }
 
-          let groupId = groupCache[key];
+          let groupId = groupCache.get(key);
           if (!groupId) {
             const existing = db
               .prepare(
@@ -1875,7 +1896,7 @@ router.post(
               groupsCreated++;
               rowChanged = true;
             }
-            groupCache[key] = groupId;
+            groupCache.set(key, groupId);
           }
 
           const addonExists = db

@@ -40,7 +40,26 @@ type AudioContextConstructor = typeof AudioContext;
 
 export class SoundEngine {
   private context: AudioContext | null = null;
+  private boundContext: AudioContext | null = null;
   private readonly buffers = new Map<string, { sha256: string; buffer: AudioBuffer }>();
+  private readonly readyListeners = new Set<(ready: boolean) => void>();
+  private readonly handleStateChange = () => {
+    const ready = this.context?.state === 'running';
+    for (const listener of [...this.readyListeners]) {
+      try {
+        listener(ready);
+      } catch {
+        // Isolate subscriber errors so every listener sees context transitions.
+      }
+    }
+  };
+
+  private bindContext(context: AudioContext): void {
+    if (this.boundContext === context) return;
+    this.boundContext?.removeEventListener?.('statechange', this.handleStateChange);
+    this.boundContext = context;
+    context.addEventListener?.('statechange', this.handleStateChange);
+  }
 
   private audio(): AudioContext | null {
     if (this.context) return this.context;
@@ -50,12 +69,27 @@ export class SoundEngine {
       (window as unknown as { webkitAudioContext?: AudioContextConstructor }).webkitAudioContext;
     if (!Constructor) return null;
     this.context = new Constructor();
+    if (this.readyListeners.size > 0) this.bindContext(this.context);
     return this.context;
   }
 
   /** False until the browser's autoplay rules allow sound. */
   isReady(): boolean {
     return this.audio()?.state === 'running';
+  }
+
+  /** Subscribes to AudioContext readiness transitions (e.g. suspension). */
+  onReadyChange(listener: (ready: boolean) => void): () => void {
+    this.readyListeners.add(listener);
+    const context = this.audio();
+    if (context) this.bindContext(context);
+    return () => {
+      this.readyListeners.delete(listener);
+      if (this.readyListeners.size === 0 && this.boundContext) {
+        this.boundContext.removeEventListener?.('statechange', this.handleStateChange);
+        this.boundContext = null;
+      }
+    };
   }
 
   /** Call from a user gesture. */

@@ -210,6 +210,28 @@ async function controllerTests() {
     advance(5_000);
     assert.equal(banner.length, 0, 'downgraded alert auto-dismisses after normal banner timeout');
     assert.equal(played.length, playedBeforeDowngrade, 'no rings occur after downgrade');
+
+    // Promoting an active finite alert to until_ack cancels pending auto-dismiss and repeats until acked.
+    controller.setConfig({
+      ...config,
+      order_ready: { ...config.order_ready, enabled: true, repeat: 1 },
+    });
+    played.length = 0;
+    controller.raise('order_ready', 'o100');
+    assert.equal(played.length, 1);
+    assert.equal(banner.length, 1);
+    assert.equal(banner[0].persistent, false);
+    controller.setConfig({
+      ...config,
+      order_ready: { ...config.order_ready, enabled: true, repeat: 'until_ack' },
+    });
+    assert.equal(banner.length, 1, 'promoted alert keeps banner active');
+    assert.equal(banner[0].persistent, true, 'promoted alert sets persistent=true');
+    advance(20_000);
+    assert.equal(banner.length, 1, 'promoted alert cancels finite auto-dismiss timer');
+    assert.ok(played.length > 1, 'promoted alert keeps repeating until acknowledged');
+    controller.acknowledge('order_ready');
+    assert.equal(banner.length, 0);
     controller.dispose();
   } finally {
     global.setTimeout = realSet;

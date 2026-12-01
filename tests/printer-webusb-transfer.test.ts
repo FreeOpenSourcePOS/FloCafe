@@ -78,19 +78,27 @@ function makeMockDevice(options: {
   };
 }
 
-function setNavigatorUsb(devices: any[]) {
+function setNavigatorUsb(devices: any[], requestDeviceImpl?: () => Promise<any>) {
   Object.defineProperty(globalThis, 'navigator', {
     configurable: true,
     value: {
       usb: {
         getDevices: async () => devices,
-        requestDevice: async () => devices[0],
+        requestDevice: requestDeviceImpl ?? (async () => devices[0]),
         addEventListener: () => {},
         removeEventListener: () => {},
       },
     },
   });
 }
+
+let completed = false;
+process.on('beforeExit', (code) => {
+  if (!completed && code === 0) {
+    console.error('printer-webusb-transfer.test.ts exited before run() completed');
+    process.exit(1);
+  }
+});
 
 async function run(): Promise<void> {
   const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
@@ -149,7 +157,7 @@ async function run(): Promise<void> {
       await printerService.disconnect();
     }
 
-    // 4. Concurrent print() and disconnect() serialize through runExclusive without interleaving.
+    // 4a. Concurrent print() and printToConfiguredDevice() serialize through runExclusive without interleaving.
     {
       const events: string[] = [];
       let releaseFirstTransfer!: () => void;
@@ -163,6 +171,7 @@ async function run(): Promise<void> {
       let callCount = 0;
 
       const mock = makeMockDevice({
+        productName: 'Serialized Printer',
         transferOut: async (_ep, data) => {
           callCount += 1;
           const idx = callCount;
@@ -175,16 +184,6 @@ async function run(): Promise<void> {
           return { status: 'ok', bytesWritten: data.byteLength };
         },
       });
-      const origRelease = mock.device.releaseInterface;
-      mock.device.releaseInterface = async () => {
-        events.push('release');
-        await origRelease();
-      };
-      const origClose = mock.device.close;
-      mock.device.close = async () => {
-        events.push('close');
-        await origClose();
-      };
 
       setNavigatorUsb([mock.device]);
       await printerService.connect();
@@ -192,35 +191,169 @@ async function run(): Promise<void> {
       const p1 = printerService.print(new Uint8Array([1, 2]));
       await firstTransferStartedPromise;
       const p2 = printerService.print(new Uint8Array([3, 4]));
-      const d1 = printerService.disconnect();
-      const p3 = printerService.print(new Uint8Array([5, 6]));
+      const p3 = printerService.printToConfiguredDevice(
+        new Uint8Array([5, 6]),
+        'Serialized Printer',
+      );
 
-      // Wait a tick to ensure queued calls do not bypass the lock while p1 is awaiting.
+      // Wait a tick to ensure queued calls do not overlap while p1 is awaiting.
       await new Promise((r) => setTimeout(r, 20));
       assert.deepEqual(
         events,
         ['transfer-1-start'],
-        'queued print and disconnect must wait for active transferOut',
+        'queued print calls must wait for active transferOut',
       );
 
       releaseFirstTransfer();
-      await p1;
-      await p2;
-      await d1;
-      await assert.rejects(
-        () => p3,
-        /not connected/i,
-        'print queued after disconnect must fail instead of writing to closed handle',
-      );
+      await Promise.all([p1, p2, p3]);
 
       assert.deepEqual(events, [
         'transfer-1-start',
         'transfer-1-end',
         'transfer-2-start',
         'transfer-2-end',
-        'release',
-        'close',
+        'transfer-3-start',
+        'transfer-3-end',
       ]);
+      await printerService.disconnect();
+    }
+
+    // 4b. Hung transferOut() does not block disconnect() or future operations.
+    {
+      let closeCallsOnHung = 0;
+      const hungMock = makeMockDevice({
+        productName: 'Hung Printer',
+        vendorId: 0x04b9,
+        transferOut: () => new Promise(() => {}),
+      });
+      const origClose = hungMock.device.close;
+      hungMock.device.close = async () => {
+        closeCallsOnHung += 1;
+        await origClose();
+      };
+
+      setNavigatorUsb([hungMock.device]);
+      await printerService.connect();
+
+      const hungPrint = printerService.print(new Uint8Array([1, 2, 3]));
+      const queuedPrint = printerService.print(new Uint8Array([4, 5, 6]));
+      // Yield a microtask so hungPrint enters transferOutBounded.
+      await new Promise((r) => setTimeout(r, 10));
+
+      const disconnectResult = await Promise.race([
+        printerService.disconnect().then(() => 'disconnected' as const),
+        new Promise<'timed_out'>((resolve) => setTimeout(() => resolve('timed_out'), 500)),
+      ]);
+      assert.equal(
+        disconnectResult,
+        'disconnected',
+        'disconnect() must complete promptly even when transferOut() never resolves',
+      );
+      await assert.rejects(() => hungPrint, /disconnected/i);
+      await assert.rejects(() => queuedPrint, /disconnecting|not connected/i);
+      assert.ok(closeCallsOnHung >= 1, 'disconnect() closes the hung USB device');
+      assert.equal(printerService.isConnected, false);
+
+      // Verify PrinterService lock is free and a fresh device can connect and print.
+      const freshMock = makeMockDevice({ productName: 'Recovered Printer', vendorId: 0x04ba });
+      setNavigatorUsb([freshMock.device]);
+      await printerService.connect();
+      await printerService.print(new Uint8Array([0x1b, 0x40]));
+      assert.equal(freshMock.transferCalls.length, 1);
+      await printerService.disconnect();
+    }
+
+    // 4c. Hung transferOut() times out cleanly, closes the device, and frees connectLock.
+    {
+      const origSetTimeout = globalThis.setTimeout;
+      const origClearTimeout = globalThis.clearTimeout;
+      const capturedTimeouts: Array<{ fn: () => void; ms: number }> = [];
+      (globalThis as any).setTimeout = (fn: () => void, ms = 0) => {
+        if (ms >= 15_000) {
+          capturedTimeouts.push({ fn, ms });
+          return { fakeTimer: true };
+        }
+        return origSetTimeout(fn, ms);
+      };
+      (globalThis as any).clearTimeout = (id: any) => {
+        if (id && typeof id === 'object' && id.fakeTimer) return;
+        origClearTimeout(id);
+      };
+
+      try {
+        const stuckMock = makeMockDevice({
+          productName: 'Timeout Printer',
+          vendorId: 0x04bb,
+          transferOut: () => new Promise(() => {}),
+        });
+        setNavigatorUsb([stuckMock.device]);
+        await printerService.connect();
+
+        const stuckPrint = printerService.print(new Uint8Array([9, 8, 7]));
+        await new Promise((r) => origSetTimeout(r, 10));
+        assert.equal(capturedTimeouts.length, 1, 'transferOut arms timeout timer');
+        capturedTimeouts[0].fn();
+
+        await assert.rejects(() => stuckPrint, /timed out/i);
+        assert.equal(stuckMock.closeCalls, 1, 'timed-out transfer closes device');
+        assert.equal(printerService.isConnected, false, 'timed-out transfer resets connection');
+      } finally {
+        globalThis.setTimeout = origSetTimeout;
+        globalThis.clearTimeout = origClearTimeout;
+      }
+    }
+
+    // 4d. Queued connect() while transferOut() is active does not mark status='connecting' or fail the print.
+    {
+      let releaseTransfer!: () => void;
+      const transferGate = new Promise<void>((resolve) => {
+        releaseTransfer = resolve;
+      });
+      let transferStarted!: () => void;
+      const transferStartedPromise = new Promise<void>((resolve) => {
+        transferStarted = resolve;
+      });
+
+      const activeMock = makeMockDevice({
+        productName: 'Active Printer',
+        vendorId: 0x04bc,
+        transferOut: async (_ep, data) => {
+          transferStarted();
+          await transferGate;
+          return { status: 'ok', bytesWritten: data.byteLength };
+        },
+      });
+
+      let rejectPicker!: (err: unknown) => void;
+      const pickerGate = new Promise<any>((_resolve, reject) => {
+        rejectPicker = reject;
+      });
+
+      setNavigatorUsb([activeMock.device]);
+      await printerService.connect();
+
+      const activePrint = printerService.print(new Uint8Array([1, 2, 3, 4]));
+      await transferStartedPromise;
+
+      setNavigatorUsb([activeMock.device], () => pickerGate);
+      const pendingConnect = printerService.connect();
+      assert.equal(
+        printerService.status,
+        'connected',
+        'pending connect() picker must not overwrite connected status while printing',
+      );
+
+      releaseTransfer();
+      await activePrint;
+
+      rejectPicker(new DOMException('Cancelled', 'NotFoundError'));
+      await pendingConnect;
+      assert.equal(
+        printerService.status,
+        'connected',
+        'cancelled picker preserves connected status',
+      );
+      await printerService.disconnect();
     }
 
     // 5. printToConfiguredDevice() serializes with print() and does not deadlock on printUnlocked/disconnectUnlocked.
@@ -256,6 +389,7 @@ async function run(): Promise<void> {
     console.log(
       '✓ WebUSB transferOut stall/partial-write and runExclusive serialization tests passed',
     );
+    completed = true;
   } finally {
     await printerService.disconnect();
     if (originalNavigator) {

@@ -66,6 +66,8 @@ export function SoundAlertCenter({ transport, surface, snapshot, inStatusBar = f
     return () => window.removeEventListener(DEVICE_SOUND_EVENT, onDevice);
   }, [controller]);
 
+  useEffect(() => soundEngine().onReadyChange?.(setReady), []);
+
   // Any tap satisfies the autoplay rule; the button covers a screen nobody touches.
   useEffect(() => {
     if (ready) return;

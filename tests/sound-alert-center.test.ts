@@ -41,9 +41,14 @@ async function run(): Promise<void> {
   let engineReady = false;
   let unlockImpl: () => Promise<boolean> = async () => false;
   let unlockCalls = 0;
+  const readyListeners = new Set<(ready: boolean) => void>();
 
   const mockEngine = {
     isReady: () => engineReady,
+    onReadyChange: (listener: (ready: boolean) => void) => {
+      readyListeners.add(listener);
+      return () => readyListeners.delete(listener);
+    },
     unlock: async () => {
       unlockCalls += 1;
       return unlockImpl();
@@ -288,6 +293,70 @@ async function run(): Promise<void> {
       setterCallsAtUnmount,
       'resolved unlock after unmount must not call setReady',
     );
+    unmount();
+
+    // 3. Previously unlocked AudioContext transitioning to 'suspended' re-arms unlock listeners.
+    engineReady = true;
+    unlockCalls = 0;
+    render(SoundAlertCenter, { transport, surface: 'pos' });
+    assert.equal(hookStates[1], true, 'initially ready when AudioContext is running');
+    assert.equal(listeners.get('pointerdown')?.size ?? 0, 0, 'no unlock listeners when ready');
+    assert.equal(listeners.get('keydown')?.size ?? 0, 0);
+
+    // Simulate AudioContext statechange -> suspended.
+    engineReady = false;
+    for (const listener of readyListeners) listener(false);
+    assert.equal(hookStates[1], false, 'ready flips to false when AudioContext suspends');
+    render(SoundAlertCenter, { transport, surface: 'pos' });
+    assert.equal(listeners.get('pointerdown')?.size, 1, 'pointerdown listener re-armed');
+    assert.equal(listeners.get('keydown')?.size, 1, 'keydown listener re-armed');
+
+    // Gesture unlocks again and detaches listeners.
+    unlockImpl = async () => {
+      engineReady = true;
+      return true;
+    };
+    mockWindow.dispatchEvent({ type: 'pointerdown' } as Event);
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(unlockCalls, 1);
+    assert.equal(hookStates[1], true);
+    assert.equal(listeners.get('pointerdown')?.size ?? 0, 0);
+    assert.equal(listeners.get('keydown')?.size ?? 0, 0);
+    unmount();
+
+    // 4. SoundEngine.onReadyChange tracks AudioContext 'statechange' events directly.
+    const { SoundEngine } =
+      require('../frontend/src/lib/sound/engine') as typeof import('../frontend/src/lib/sound/engine');
+    const ctxListeners = new Set<() => void>();
+    let ctxState = 'suspended';
+    mockWindow.AudioContext = class FakeAudioContext {
+      get state() {
+        return ctxState;
+      }
+      async resume() {
+        ctxState = 'running';
+      }
+      addEventListener(type: string, fn: () => void) {
+        if (type === 'statechange') ctxListeners.add(fn);
+      }
+      removeEventListener(type: string, fn: () => void) {
+        if (type === 'statechange') ctxListeners.delete(fn);
+      }
+    };
+    const realEngine = new SoundEngine();
+    const observedReady: boolean[] = [];
+    const unsubscribe = realEngine.onReadyChange((next) => observedReady.push(next));
+    ctxState = 'running';
+    for (const fn of ctxListeners) fn();
+    ctxState = 'suspended';
+    for (const fn of ctxListeners) fn();
+    assert.deepEqual(
+      observedReady,
+      [true, false],
+      'SoundEngine emits AudioContext state transitions',
+    );
+    unsubscribe();
+    assert.equal(ctxListeners.size, 0, 'unsubscribe cleans up AudioContext statechange listener');
 
     console.log('✓ SoundAlertCenter unlock listener lifecycle tests passed');
   } finally {

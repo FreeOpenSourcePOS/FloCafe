@@ -238,9 +238,9 @@ async function main() {
     const prevCurrencyRow = db
       .prepare("SELECT value FROM settings WHERE key = 'currency'")
       .get() as { value: string | null } | undefined;
-    const prevCountryRow = db
-      .prepare("SELECT value FROM settings WHERE key = 'country'")
-      .get() as { value: string | null } | undefined;
+    const prevCountryRow = db.prepare("SELECT value FROM settings WHERE key = 'country'").get() as
+      | { value: string | null }
+      | undefined;
     const setSetting = (key: string, value: string) =>
       db
         .prepare('INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)')

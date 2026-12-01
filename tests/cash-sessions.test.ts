@@ -5047,8 +5047,10 @@ async function main() {
           .set('Authorization', `Bearer ${managerToken}`)
           .send({ reason: 'Attempt void after shift close' });
         assert(
-          closedVoidRes.status === 409 && closedVoidRes.body?.error === 'Shift is already closed',
-          `Section 14: closed-shift movement void returns 409 Shift is already closed (got ${closedVoidRes.status}, error=${closedVoidRes.body?.error})`,
+          closedVoidRes.status === 409 &&
+            closedVoidRes.body?.error === 'Shift is already closed' &&
+            closedVoidRes.body?.display_code === 'session_already_closed',
+          `Section 14: closed-shift movement void returns 409 session_already_closed (got ${closedVoidRes.status}, error=${closedVoidRes.body?.error}, display_code=${closedVoidRes.body?.display_code})`,
         );
         const stillActiveRow = db
           .prepare(`SELECT voided_at FROM cash_drawer_movements WHERE id = ?`)

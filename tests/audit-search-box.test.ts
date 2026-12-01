@@ -268,10 +268,19 @@ async function main() {
   let notifyRouterChange: (() => void) | null = null;
   let autoEcho = true;
 
-  // Fake timers controlled deterministically for debounce testing.
+  // Fake timers and localStorage controlled deterministically for debounce and saved-view testing.
   let nextTimerId = 1;
   const scheduledTimers = new Map<number, { fn: () => void; delay: number }>();
+  const storage = new Map<string, string>();
+  storage.set(
+    'flo-audit-views:owner-1',
+    JSON.stringify([{ name: 'SavedRefunds', query: { q: 'refund-match' } }]),
+  );
   const fakeWindow: any = Object.assign(doc, {
+    localStorage: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, val: string) => storage.set(key, String(val)),
+    },
     setTimeout: (fn: () => void, delay: number) => {
       const id = nextTimerId++;
       scheduledTimers.set(id, { fn, delay });
@@ -486,6 +495,68 @@ async function main() {
       initialInput.value,
       'restored',
       'external navigation (back/forward) resyncs SearchBox input',
+    );
+
+    // 4. Selecting a saved view whose q matches an in-flight submitted search still resyncs
+    //    and cancels any newer unsent draft debounce timer.
+    autoEcho = false;
+    await typeIntoSearch(initialInput, 'refund-match');
+    await flushDebounceTimers(); // emits onSearch('refund-match'), echo not delivered yet
+    await typeIntoSearch(initialInput, 'refund-match-unsent');
+    assert.equal(scheduledTimers.size, 1, 'unsent draft scheduled a debounce timer');
+
+    const savedViewBtn = findNodes(
+      container,
+      (node) => node.tagName === 'BUTTON' && node.textContent === 'SavedRefunds',
+    )[0];
+    assert.ok(savedViewBtn, 'SavedRefunds view button is rendered');
+    const replaceCountBeforeSavedView = replaceCalls.length;
+    await React.act(async () => {
+      savedViewBtn.dispatchEvent({ type: 'click', bubbles: true, target: savedViewBtn });
+    });
+    assert.equal(
+      replaceCalls.length,
+      replaceCountBeforeSavedView + 1,
+      'clicking saved view triggers navigation',
+    );
+    assert.equal(replaceCalls.at(-1), '/audit?q=refund-match');
+    assert.equal(
+      scheduledTimers.size,
+      0,
+      'clicking saved view cancels pending unsent draft debounce timer',
+    );
+
+    // Deliver the saved view URL update ('q=refund-match'); even though it matches the earlier
+    // in-flight search, SearchBox must stay synced to 'refund-match' rather than 'refund-match-unsent'.
+    autoEcho = true;
+    await React.act(async () => {
+      currentSearch = 'q=refund-match';
+      notifyRouterChange?.();
+    });
+    assert.equal(
+      initialInput.value,
+      'refund-match',
+      'saved view resyncs draft even when q matches an earlier in-flight search',
+    );
+
+    // 5. Clicking a saved view with the SAME q as current URL cancels an unsent draft and resets input.
+    await typeIntoSearch(initialInput, 'unsent-override');
+    assert.equal(scheduledTimers.size, 1, 'unsent override typed before clicking saved view');
+    const replaceCountBeforeSameQ = replaceCalls.length;
+    await React.act(async () => {
+      savedViewBtn.dispatchEvent({ type: 'click', bubbles: true, target: savedViewBtn });
+    });
+    assert.equal(replaceCalls.length, replaceCountBeforeSameQ + 1);
+    assert.equal(replaceCalls.at(-1), '/audit?q=refund-match');
+    assert.equal(
+      initialInput.value,
+      'refund-match',
+      'saved view with unchanged q still resets unsent draft',
+    );
+    assert.equal(
+      scheduledTimers.size,
+      0,
+      'saved view with unchanged q cancels pending debounce timer',
     );
 
     await React.act(async () => {

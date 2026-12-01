@@ -346,7 +346,45 @@ async function main() {
         200,
       );
 
-      // 3) 3-decimal currency (BHD): 0.001 is 1 fil (non-zero, must NOT deactivate);
+      // 3) Real sub-minor-unit balances (0.004, 0.006 vs 0.007) must NOT round to zero or allow negative reversal.
+      const subMinorZero = createRetentionFixture('sub-minor-004', {
+        amounts: [{ type: 'credit', amount: 0.004 }],
+      });
+      const subMinorZeroImpact = await check(`/api/bills/${subMinorZero.billId}/retention`);
+      strict.equal(subMinorZeroImpact.status, 200);
+      strict.equal(subMinorZeroImpact.data.customer?.canDeactivate, false);
+      strict.equal(
+        (
+          await mutate(`/api/bills/${subMinorZero.billId}/retention`, {
+            action: 'archive',
+            deactivateCustomer: true,
+          })
+        ).status,
+        409,
+      );
+
+      const subMinorMismatch = createRetentionFixture('sub-minor-006-007', {
+        amounts: [
+          { type: 'credit', amount: 0.007, desc: 'Cashback on bill INV-N9-sub-minor-006-007' },
+          { type: 'debit', amount: 0.001, desc: 'Spend' },
+        ],
+      });
+      const subMinorMismatchImpact = await check(`/api/bills/${subMinorMismatch.billId}/retention`);
+      strict.equal(subMinorMismatchImpact.status, 200);
+      strict.equal(subMinorMismatchImpact.data.reversiblePoints, 0);
+      strict.equal(subMinorMismatchImpact.data.customer?.canDeactivateAfterReversal, false);
+      strict.equal(
+        (
+          await mutate(`/api/bills/${subMinorMismatch.billId}/retention`, {
+            action: 'archive',
+            reversePoints: true,
+            deactivateCustomer: true,
+          })
+        ).status,
+        409,
+      );
+
+      // 4) 3-decimal currency (BHD): 0.001 is 1 fil (non-zero, must NOT deactivate);
       //    0.001 + 0.002 - 0.003 is 0 fils (must deactivate).
       setCurrency('BHD');
       const bhdOneFil = createRetentionFixture('bhd-1fil', {
@@ -367,14 +405,15 @@ async function main() {
       strict.equal(bhdZeroImpact.status, 200);
       strict.equal(bhdZeroImpact.data.customer?.canDeactivate, true);
 
-      // 4) Country-derived 3-decimal currency (BH -> BHD) when explicit currency setting is absent.
+      // 5) Country-derived 3-decimal currency (BH -> BHD) when explicit currency setting is absent.
       setSetting('country', 'BH');
       db.prepare("DELETE FROM settings WHERE key = 'currency'").run();
       const countryDerivedImpact = await check(`/api/bills/${bhdOneFil.billId}/retention`);
       strict.equal(countryDerivedImpact.status, 200);
       strict.equal(countryDerivedImpact.data.customer?.canDeactivate, false);
 
-      // 5) Unconfigured regional settings return HTTP 409 regional_not_configured instead of falling back to USD.
+      // 6) Unconfigured regional settings return HTTP 409 regional_not_configured for customer-linked bills,
+      //    while customer-less bills continue to succeed without regional settings.
       db.prepare("DELETE FROM settings WHERE key IN ('country', 'currency')").run();
       const unconfiguredGet = await check(`/api/bills/${bhdOneFil.billId}/retention`);
       strict.equal(unconfiguredGet.status, 409);
@@ -385,6 +424,27 @@ async function main() {
       });
       strict.equal(unconfiguredPost.status, 409);
       strict.equal(unconfiguredPost.data?.error, 'regional_not_configured');
+
+      const walkInOrderRes = db
+        .prepare(
+          `INSERT INTO orders (order_number, user_id, customer_id, type, status, subtotal, total, created_at, updated_at)
+           VALUES ('ORD-N9-walkin', 'owner-test-001', NULL, 'takeaway', 'completed', 10, 10, ?, ?)`,
+        )
+        .run(timestamp, timestamp);
+      const walkInBillRes = db
+        .prepare(
+          `INSERT INTO bills (bill_number, order_id, customer_id, subtotal, total, paid_amount, balance, payment_status, created_at, updated_at)
+           VALUES ('INV-N9-walkin', ?, NULL, 10, 10, 10, 0, 'paid', ?, ?)`,
+        )
+        .run(walkInOrderRes.lastInsertRowid, timestamp, timestamp);
+      const walkInGet = await check(`/api/bills/${walkInBillRes.lastInsertRowid}/retention`);
+      strict.equal(walkInGet.status, 200);
+      strict.equal(walkInGet.data.canArchive, true);
+      strict.equal(walkInGet.data.customer, null);
+      const walkInArchive = await mutate(`/api/bills/${walkInBillRes.lastInsertRowid}/retention`, {
+        action: 'archive',
+      });
+      strict.equal(walkInArchive.status, 200);
     } finally {
       if (prevCountryRow?.value !== undefined && prevCountryRow.value !== null) {
         setSetting('country', prevCountryRow.value);

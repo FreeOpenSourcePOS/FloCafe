@@ -87,9 +87,7 @@ function assess(db: Db, id: string) {
         | undefined)
     : undefined;
 
-  const minorUnitFactor = getCurrencyMinorUnitFactor(getTenantCurrency(db));
-  const toMinorUnits = (value: number): number => Math.round(value * minorUnitFactor);
-  const balanceMinor = customer ? toMinorUnits(customer.balance) : 0;
+  const eps = customer ? 1e-9 / getCurrencyMinorUnitFactor(getTenantCurrency(db)) : 0;
 
   let reversiblePoints = 0;
   if (
@@ -105,8 +103,7 @@ function assess(db: Db, id: string) {
       WHERE bill_id = ? AND customer_id = ? AND type = 'credit' AND description = ?
     `)
       .get(bill.id, customerId, `Cashback on bill ${bill.bill_number}`) as { amount: number };
-    const amountMinor = toMinorUnits(amount);
-    if (amountMinor > 0 && balanceMinor >= amountMinor) reversiblePoints = amount;
+    if (amount > eps && customer.balance + eps >= amount) reversiblePoints = amount;
   }
 
   const canDeactivate = Boolean(
@@ -135,7 +132,6 @@ function assess(db: Db, id: string) {
     !countBillRows('payment_idempotency') &&
     !countBillRows('refund_idempotency') &&
     count('SELECT COUNT(*) AS n FROM bills WHERE order_id = ?', bill.order_id) === 1;
-  const reversibleMinor = toMinorUnits(reversiblePoints);
   const impact: BillRetentionImpact = {
     archived: Boolean(bill.archived_at),
     canArchive,
@@ -143,9 +139,11 @@ function assess(db: Db, id: string) {
     customer: customer
       ? {
           name: customer.name,
-          canDeactivate: canDeactivate && balanceMinor === 0,
+          canDeactivate: canDeactivate && Math.abs(customer.balance) <= eps,
           canDeactivateAfterReversal:
-            canDeactivate && reversibleMinor > 0 && balanceMinor === reversibleMinor,
+            canDeactivate &&
+            reversiblePoints > eps &&
+            Math.abs(customer.balance - reversiblePoints) <= eps,
         }
       : null,
     reversiblePoints,

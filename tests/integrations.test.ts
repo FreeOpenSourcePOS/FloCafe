@@ -31,7 +31,7 @@ Module._load = function (request: string, parent: unknown, isMain: boolean) {
 process.env.NODE_ENV = 'test';
 process.env.PORT = String(20_000 + Math.floor(Math.random() * 20_000));
 delete process.env.JWT_SECRET;
-delete process.env.FLO_E2E_DB_PATH;
+process.env.FLO_E2E_DB_PATH = path.join(userData, 'flo.db');
 delete process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK;
 delete process.env.FLO_MATRIX_OFFLINE;
 

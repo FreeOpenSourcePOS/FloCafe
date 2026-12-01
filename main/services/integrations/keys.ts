@@ -2,7 +2,7 @@
  * API keys for outside systems. A key is not a staff token and reaches only the
  * integration API. The secret is shown once; only its hash is stored.
  */
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import {
   API_KEY_PREFIX,
   EXTERNAL_SYSTEM_PATTERN,
@@ -43,7 +43,7 @@ export type VerifiedKey = {
 const lastUsedWrites = new Map<string, number>();
 
 function hashKey(key: string): Buffer {
-  return createHash('sha256').update(key).digest();
+  return createHmac('sha256', key).update('FloCafe integration key verifier').digest();
 }
 
 function parseScopes(raw: string): IntegrationScope[] {

@@ -606,7 +606,7 @@ The API listens where the rest of the POS does: this computer, the local network
 server on the public internet cannot reach a POS behind a router, and browsers on other sites are
 refused by CORS.
 
-**Keys.** A key is `flo_ik_<id>_<secret>`. Only its SHA-256 is stored and it is compared in constant
+**Keys.** A key is `flo_ik_<id>_<secret>`. Only its HMAC-SHA256 verifier is stored and it is compared in constant
 time. It is not a staff token and reaches no staff route. Each key names one external system, which
 marks its orders and mappings. A key acts with the authority of the staff member accountable for it:
 the creator while active, otherwise the first active owner. A scope that person no longer holds is

@@ -323,7 +323,7 @@ const ROUTE_PATTERNS = INTEGRATION_ROUTES.map((route) => ({
   pattern: new RegExp(
     `^${INTEGRATION_API_BASE}${route.path
       .toLowerCase()
-      .replace(/\./g, '\\.')
+      .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
       .replace(/:[a-z]+/g, '[^/]+')}/?$`,
   ),
 }));

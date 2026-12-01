@@ -532,7 +532,7 @@ function applyEdits(items: ChannelOrderItem[], edits: ChannelOrderEdit[]): Chann
           'quantity must be a whole number of 1 to 99',
         );
       }
-      next[edit.index].quantity = edit.quantity;
+      next.splice(edit.index, 1, { ...next[edit.index], quantity: edit.quantity });
     }
   }
   const kept = next.filter((_, index) => !removed.has(index));

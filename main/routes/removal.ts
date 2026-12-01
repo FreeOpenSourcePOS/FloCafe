@@ -92,12 +92,28 @@ function optionalText(value: unknown, field: string): string | undefined {
   return value as string;
 }
 
-/** Subcategories are processed before their parents, so a parent is free when reached. */
+/** Deeper subcategories are processed before their ancestors, so each parent is free when reached. */
 function childrenFirst(ids: string[]): string[] {
   const parent = getDatabase().prepare('SELECT parent_id FROM categories WHERE id = ?');
-  const isChild = (id: string) =>
-    Boolean((parent.get(id) as { parent_id: string | null } | undefined)?.parent_id);
-  return [...ids].sort((a, b) => Number(isChild(b)) - Number(isChild(a)));
+  const depths = new Map<string, number>();
+  const depthOf = (id: string): number => {
+    const cached = depths.get(id);
+    if (cached !== undefined) return cached;
+    const seen = new Set<string>([id]);
+    let depth = 0;
+    let cursor: string | null = id;
+    while (cursor) {
+      const row = parent.get(cursor) as { parent_id: string | null } | undefined;
+      const next = row?.parent_id ?? null;
+      if (!next || seen.has(next)) break;
+      seen.add(next);
+      depth += 1;
+      cursor = next;
+    }
+    depths.set(id, depth);
+    return depth;
+  };
+  return [...ids].sort((a, b) => depthOf(b) - depthOf(a));
 }
 
 function handle(work: (req: Request, res: Response) => void) {

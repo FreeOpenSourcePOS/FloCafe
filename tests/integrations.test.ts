@@ -738,10 +738,202 @@ async function main() {
     20,
     'variant level',
   );
+  // Variant stock increase/decrease applies atomically without disturbing sibling variants.
+  result = await api('POST', '/products/p4/stock', {
+    variant_id: 'v1',
+    action: 'increase',
+    quantity: 3,
+  });
+  expectStatus(result, 200, 'variant stock increase');
+  assertEqualOrThrow(
+    one(`SELECT stock_quantity FROM product_variants WHERE id = 'v1'`).stock_quantity,
+    23,
+    'variant stock increased',
+  );
+  assertEqualOrThrow(
+    one(`SELECT stock_quantity FROM product_variants WHERE id = 'v2'`).stock_quantity,
+    5,
+    'sibling variant stock untouched',
+  );
   expectStatus(
     await api('POST', '/products/p2/stock', { action: 'decrease', quantity: 500 }),
     400,
     'stock rules apply',
+  );
+  // Variant mapping cleanup on variant removal.
+  expectStatus(
+    await api('PUT', '/mappings', {
+      entity_type: 'product_variant',
+      entity_id: 'v2',
+      external_id: 'ext-v2',
+    }),
+    200,
+    'map product variant',
+  );
+  assertEqualOrThrow(
+    count(`SELECT COUNT(*) AS n FROM integration_mappings WHERE entity_type = 'product_variant'`),
+    1,
+    'variant mapping stored',
+  );
+  expectStatus(
+    await call('POST', '/api/removal/product_variant/v2', {
+      token: owner.token,
+      body: { action: 'archive' },
+    }),
+    200,
+    'archive mapped variant',
+  );
+  dispatchPendingEvents();
+  await new Promise((resolve) => setImmediate(resolve));
+  assertEqualOrThrow(
+    count(`SELECT COUNT(*) AS n FROM integration_mappings WHERE entity_type = 'product_variant'`),
+    0,
+    'archiving a variant clears its mapping',
+  );
+  // Permanent deletion of an unused variant also clears its mapping.
+  run(
+    `INSERT INTO product_variants (id, product_id, name, price, track_inventory, stock_quantity, is_active, created_at, updated_at)
+     VALUES ('v3', 'p4', 'Extra', 5, 0, 0, 1, ?, ?)`,
+    now(),
+    now(),
+  );
+  expectStatus(
+    await api('PUT', '/mappings', {
+      entity_type: 'product_variant',
+      entity_id: 'v3',
+      external_id: 'ext-v3',
+    }),
+    200,
+    'map unused product variant',
+  );
+  expectStatus(
+    await call('POST', '/api/removal/product_variant/v3', {
+      token: owner.token,
+      body: { action: 'delete' },
+    }),
+    200,
+    'delete mapped variant',
+  );
+  dispatchPendingEvents();
+  await new Promise((resolve) => setImmediate(resolve));
+  assertEqualOrThrow(
+    count(`SELECT COUNT(*) AS n FROM integration_mappings WHERE entity_type = 'product_variant'`),
+    0,
+    'deleting a variant clears its mapping',
+  );
+
+  // Idempotency replay strips fields for scopes removed after the original write.
+  const scopedKey = await createKey(
+    'Scoped Replay',
+    ['orders:write', 'customers:read'],
+    'scoped-replay',
+  );
+  const replayKey = `replay-scope-${Date.now()}`;
+  const firstReply = await api(
+    'POST',
+    '/orders',
+    {
+      type: 'delivery',
+      customer_id: 'cust-1',
+      delivery_address: '99 Secret Lane',
+      delivery_note: 'Leave at side door',
+      special_instructions: 'Private note',
+      items: [{ product_id: 'p1', quantity: 1, special_instructions: 'No foam' }],
+    },
+    scopedKey.secret,
+    replayKey,
+  );
+  expectStatus(firstReply, 201, 'initial scoped order');
+  assertEqualOrThrow(
+    firstReply.body.order.customer?.name,
+    'Private Person',
+    'initial reply includes customer with customers:read',
+  );
+  expectStatus(
+    await staff('PATCH', `/keys/${scopedKey.id}`, { scopes: ['orders:write'] }),
+    200,
+    'remove customers:read scope',
+  );
+  const replayed = await api(
+    'POST',
+    '/orders',
+    {
+      type: 'delivery',
+      customer_id: 'cust-1',
+      delivery_address: '99 Secret Lane',
+      delivery_note: 'Leave at side door',
+      special_instructions: 'Private note',
+      items: [{ product_id: 'p1', quantity: 1, special_instructions: 'No foam' }],
+    },
+    scopedKey.secret,
+    replayKey,
+  );
+  expectStatus(replayed, 201, 'idempotent replay after scope removal');
+  assertEqualOrThrow(replayed.body.order.id, firstReply.body.order.id, 'same order replayed');
+  assertEqualOrThrow(replayed.body.order.customer, undefined, 'customer stripped on replay');
+  assertEqualOrThrow(
+    replayed.body.order.delivery_address,
+    undefined,
+    'delivery_address stripped on replay',
+  );
+  assertEqualOrThrow(
+    replayed.body.order.special_instructions,
+    undefined,
+    'special_instructions stripped on replay',
+  );
+  assertEqualOrThrow(
+    replayed.body.order.items[0].special_instructions,
+    undefined,
+    'item special_instructions stripped on replay',
+  );
+  expectStatus(await staff('DELETE', `/keys/${scopedKey.id}`), 200, 'cleanup scoped key');
+
+  // Integration key cannot cancel a staff order that merely carries a matching online_platform tag.
+  const staffTagged = await call('POST', '/api/orders', {
+    token: owner.token,
+    body: {
+      type: 'takeaway',
+      online_platform: 'website',
+      items: [{ product_id: 'p1', quantity: 1 }],
+    },
+  });
+  expectStatus(staffTagged, 201, 'staff order tagged with website platform');
+  result = await api('POST', `/orders/${staffTagged.body.order.id}/cancel-request`, {
+    reason: 'attempt',
+  });
+  expectStatus(result, 409, 'cannot cancel staff-created order');
+  assertEqualOrThrow(result.body.error.code, 'cancel_refused', 'cancel refused for non-integration order');
+
+  // External clients can submit channel orders via /api/integrations/v1/channel-orders.
+  const channelSubmitted = await api('POST', '/channel-orders', {
+    gateway_order_id: 'ext-ch-1',
+    source: 'qr',
+    order_type: 'takeaway',
+    customer: { name: 'Channel Guest', phone: '+12025550177' },
+    note: 'Extra napkins',
+    items: [{ product_id: 'p1', quantity: 1 }],
+  });
+  expectStatus(channelSubmitted, 201, 'submit channel order via integration API');
+  assertEqualOrThrow(channelSubmitted.body.duplicate, false, 'first channel submission');
+  assertEqualOrThrow(
+    channelSubmitted.body.channel_order.status,
+    'pending_review',
+    'channel order waits in inbox',
+  );
+  const channelDup = await api('POST', '/channel-orders', {
+    gateway_order_id: 'ext-ch-1',
+    source: 'qr',
+    order_type: 'takeaway',
+    customer: { name: 'Channel Guest', phone: '+12025550177' },
+    note: 'Extra napkins',
+    items: [{ product_id: 'p1', quantity: 1 }],
+  });
+  expectStatus(channelDup, 201, 'duplicate channel order returns existing');
+  assertEqualOrThrow(channelDup.body.duplicate, true, 'marked as duplicate');
+  assertEqualOrThrow(
+    channelDup.body.channel_order.id,
+    channelSubmitted.body.channel_order.id,
+    'same channel order id',
   );
 
   // ── Events ────────────────────────────────────────────────────────────────
@@ -783,17 +975,56 @@ async function main() {
     200,
     'while the creator may',
   );
+  // Cancel request requires orders.status.update when creator can only create orders.
+  const mgrOrder = await api(
+    'POST',
+    '/orders',
+    { type: 'takeaway', items: [{ product_id: 'p1', quantity: 1 }] },
+    byManager.secret,
+  );
+  expectStatus(mgrOrder, 201, 'manager key creates order');
+  grant('orders.status.update', 'deny');
+  result = await api(
+    'POST',
+    `/orders/${mgrOrder.body.order.id}/cancel-request`,
+    { reason: 'no status perm' },
+    byManager.secret,
+  );
+  expectStatus(result, 403, 'cancel denied when accountable user lacks orders.status.update');
+  assertEqualOrThrow(
+    result.body.error.code,
+    'scope_not_permitted',
+    'clear scope_not_permitted error for missing orders.status.update',
+  );
+  grant('orders.status.update', 'allow');
   grant('inventory.view', 'deny');
   result = await api('GET', '/inventory', undefined, byManager.secret);
   assertEqualOrThrow(result.body.error.code, 'missing_scope', 'a lost permission ends it');
   run('UPDATE users SET is_active = 0 WHERE id = ?', manager.userId);
   expectStatus(
     await api('GET', '/inventory', undefined, byManager.secret),
-    200,
-    'an owner is accountable once the creator leaves',
+    401,
+    'deactivated creator key stops working and never escalates to owner',
   );
   expectStatus(await staff('DELETE', `/keys/${byManager.id}`), 200, 'revoke');
   expectStatus(await api('GET', '/store', undefined, byManager.secret), 401, 'revoked');
+  // Reactivate manager, create a fresh key, and verify staff deactivation endpoint revokes it.
+  run('UPDATE users SET is_active = 1 WHERE id = ?', manager.userId);
+  const byManager2 = await createKey('Manager key 2', ['orders:read'], 'mgr2', manager.token);
+  expectStatus(
+    await call('POST', `/api/staff/${manager.userId}/deactivate`, { token: owner.token }),
+    200,
+    'deactivate manager via staff API',
+  );
+  expectStatus(
+    await api('GET', '/orders', undefined, byManager2.secret),
+    401,
+    'staff deactivation revokes keys created by that user',
+  );
+  assertOrThrow(
+    Boolean(one('SELECT revoked_at FROM api_keys WHERE id = ?', byManager2.id)?.revoked_at),
+    'revoked_at recorded on deactivated creator key',
+  );
 
   // ── Guessing ──────────────────────────────────────────────────────────────
   let limited = 0;
@@ -812,11 +1043,13 @@ async function main() {
   const received: Received[] = [];
   let answer = 200;
   let hang = false;
+  let onReceive: (() => void) | null = null;
   const receiver = http.createServer((incoming: any, outgoing: any) => {
     let body = '';
     incoming.on('data', (chunk: Buffer) => (body += chunk));
     incoming.on('end', () => {
       received.push({ path: incoming.url, headers: incoming.headers, body });
+      if (onReceive) onReceive();
       if (hang) return;
       if (answer === 302) outgoing.writeHead(302, { Location: '/followed' });
       else outgoing.writeHead(answer);
@@ -974,6 +1207,30 @@ async function main() {
   await flush();
   assertEqualOrThrow(received.length, sent, 'events while off are not sent');
 
+  // Disabling a webhook mid-batch stops subsequent pending deliveries in the same pass.
+  await posOrder();
+  await posOrder();
+  webhooks.enqueueWebhookEvents();
+  const beforeMidBatch = received.length;
+  onReceive = () => {
+    onReceive = null;
+    run('UPDATE webhook_endpoints SET enabled = 0 WHERE id = ?', hookId);
+  };
+  await webhooks.deliverDueWebhooks();
+  assertEqualOrThrow(
+    received.length,
+    beforeMidBatch + 1,
+    'disabling webhook mid-batch stops later sends immediately',
+  );
+  run('UPDATE webhook_endpoints SET enabled = 1 WHERE id = ?', hookId);
+  await webhooks.deliverDueWebhooks();
+  assertEqualOrThrow(
+    received.length,
+    beforeMidBatch + 2,
+    'remaining delivery sends once re-enabled',
+  );
+  sent = received.length;
+
   // A receiver that never answers holds up neither a sale nor shutdown.
   hang = true;
   webhooks.startWebhooks();
@@ -1053,6 +1310,7 @@ async function main() {
     'webhook_deliveries',
     'integration_mappings',
     'menu_field_changes',
+    'integration_order_origins',
   ];
   const upgraded = db_.getDatabase();
   for (const table of tables) upgraded.exec(`DROP TABLE ${table}`);
@@ -1061,10 +1319,22 @@ async function main() {
     .all() as { name: string }[]) {
     upgraded.exec(`DROP TRIGGER ${name}`);
   }
+  upgraded
+    .prepare(
+      `UPDATE products SET created_at = '2025-01-01 00:00:00', updated_at = '2026-06-01 00:00:00' WHERE id = 'p1'`,
+    )
+    .run();
   upgraded.prepare("DELETE FROM _flo_meta WHERE key = 'schema_version'").run();
   upgraded.pragma('user_version = 131');
   const productsBefore = count('SELECT COUNT(*) AS n FROM products');
   db_.closeDatabase();
+  // Clear prior restore-test journals so initDatabase actually runs v131 -> v133 migrations.
+  const backupsDir = path.join(userData, 'backups');
+  if (fs.existsSync(backupsDir)) {
+    for (const file of fs.readdirSync(backupsDir)) {
+      if (file.includes('restore')) fs.rmSync(path.join(backupsDir, file), { force: true });
+    }
+  }
   db_.initDatabase();
   for (const table of tables) {
     assertOrThrow(
@@ -1072,6 +1342,13 @@ async function main() {
       `upgrade creates ${table}`,
     );
   }
+  assertEqualOrThrow(
+    one(
+      `SELECT changed_at FROM menu_field_changes WHERE entity_type = 'product' AND entity_id = 'p1' AND field_group = 'price'`,
+    )?.changed_at,
+    '2026-06-01 00:00:00',
+    'upgrade seeds menu_field_changes from pre-upgrade updated_at',
+  );
   assertEqualOrThrow(
     count(`SELECT COUNT(*) AS n FROM sqlite_master WHERE name LIKE 'trg_menu_change_%'`),
     6,

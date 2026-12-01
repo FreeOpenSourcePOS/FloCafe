@@ -4109,6 +4109,7 @@
       "alert": "Tiếng bíp cảnh báo"
     },
     "event": {
+      "channel_order": "Đơn hàng đến từ kênh ngoài",
       "new_kitchen_order": "Đơn mới cho bếp",
       "kitchen_order_changed": "Đơn đã sửa hoặc hủy",
       "scheduled_release": "Đơn hẹn giờ đã gửi xuống bếp",

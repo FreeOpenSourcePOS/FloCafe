@@ -34,7 +34,20 @@ export function isRefusedInDemo(method: string, path: string): boolean {
 }
 
 export function prefixAttachmentName(header: string): string {
-  return header.replace(/(filename\*?=(?:UTF-8'')?"?)(?!DEMO-)/gi, `$1${DEMO_FILE_PREFIX}`);
+  return header.replace(
+    /(filename\*?\s*=\s*(?:UTF-8'')?)(?:(")([^"]*)"|([^;\s"]+))/gi,
+    (
+      match,
+      prefix: string,
+      quote: string | undefined,
+      quotedName: string | undefined,
+      bareName: string | undefined,
+    ) => {
+      const name = quotedName ?? bareName ?? '';
+      if (!name || name.toUpperCase().startsWith(DEMO_FILE_PREFIX)) return match;
+      return quote ? `${prefix}"${DEMO_FILE_PREFIX}${name}"` : `${prefix}${DEMO_FILE_PREFIX}${name}`;
+    },
+  );
 }
 
 /** Refuses outward actions and marks every downloaded file name as demo output. */

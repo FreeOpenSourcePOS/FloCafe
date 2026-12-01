@@ -4109,6 +4109,7 @@
       "alert": "경고음"
     },
     "event": {
+      "channel_order": "외부 채널 신규 주문",
       "new_kitchen_order": "주방에 새 주문",
       "kitchen_order_changed": "주문 변경 또는 취소",
       "scheduled_release": "예약 주문이 주방에 전달됨",

@@ -1,4 +1,4 @@
-import { captureDemoPrint } from '@/lib/demo';
+import { canQueryDemoMode, captureDemoPrint, captureDemoPrintAsync } from '@/lib/demo';
 
 export type MenuTemplate = 'mobile-cafe' | 'classic-bistro' | 'standard';
 
@@ -313,13 +313,28 @@ export function printMenuInBrowser(html: string, targetWindow?: Window | null): 
     printed = true;
     clearPoll();
     printWindow.addEventListener?.('afterprint', cleanup, { once: true });
-    try {
-      printWindow.focus();
-      if (!captureDemoPrint(printWindow, 'Browser menu')) printWindow.print();
-    } catch (error) {
-      cleanup();
-      throw error;
+    if (!canQueryDemoMode()) {
+      try {
+        printWindow.focus();
+        if (!captureDemoPrint(printWindow, 'Browser menu')) printWindow.print();
+      } catch (error) {
+        cleanup();
+        throw error;
+      }
+      return;
     }
+    void captureDemoPrintAsync(printWindow, 'Browser menu')
+      .then((captured) => {
+        if (captured || printWindow.closed) {
+          cleanup();
+          return;
+        }
+        printWindow.focus();
+        printWindow.print();
+      })
+      .catch(() => {
+        cleanup();
+      });
   };
 
   const onLoad = () => {

@@ -106,6 +106,33 @@ async function run(): Promise<void> {
   await printerService.print(bytes);
   assert.deepEqual(sent, [], 'a refused virtual print never falls back to a device');
   console.log('✓ failures stay in Demo mode');
+
+  // Verify delayed /api/health and live-to-demo mode switches are confirmed before physical print.
+  demo.setDemoMode(false);
+  let resolveHealth!: (value: Response) => void;
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    if (String(url).endsWith('/api/health')) {
+      return new Promise<Response>((resolve) => {
+        resolveHealth = resolve;
+      });
+    }
+    requests.push({ url: String(url), body: JSON.parse(String(init?.body)) });
+    return {} as Response;
+  }) as typeof fetch;
+
+  const beforeReqs = requests.length;
+  const printPending = printerService.print(bytes);
+  const switchPopup = popup('Switched to demo');
+  const capturePending = demo.captureDemoPrintAsync(switchPopup.target, 'Browser receipt');
+  assert.deepEqual(sent, [], 'WebUSB waits for server mode before touching hardware');
+  assert.equal(switchPopup.state.closed, false, 'browser print waits for server mode');
+  resolveHealth({ ok: true, json: async () => ({ demo: true }) } as Response);
+  await printPending;
+  assert.equal(await capturePending, true, 'browser print diverts once server reports demo');
+  assert.equal(switchPopup.state.closed, true, 'diverted popup closes');
+  assert.deepEqual(sent, [], 'still no physical WebUSB access after mode switch');
+  assert.equal(requests.length, beforeReqs + 2, 'both jobs routed to virtual printer');
+  console.log('✓ printing confirms server demo mode before physical output');
 }
 
 run().catch((error) => {

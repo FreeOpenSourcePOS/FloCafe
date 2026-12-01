@@ -4109,6 +4109,7 @@
       "alert": "تنبیہی بیپ"
     },
     "event": {
+      "channel_order": "بیرونی چینل سے موصول ہونے والا آرڈر",
       "new_kitchen_order": "باورچی خانے کے لیے نیا آرڈر",
       "kitchen_order_changed": "آرڈر بدلا یا منسوخ ہوا",
       "scheduled_release": "مقررہ آرڈر باورچی خانے بھیجا گیا",

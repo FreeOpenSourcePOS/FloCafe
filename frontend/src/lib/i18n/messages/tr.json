@@ -4109,6 +4109,7 @@
       "alert": "Uyarı bipleri"
     },
     "event": {
+      "channel_order": "Dış kanaldan gelen sipariş",
       "new_kitchen_order": "Mutfağa yeni sipariş",
       "kitchen_order_changed": "Sipariş değişti veya iptal edildi",
       "scheduled_release": "Planlı sipariş mutfağa gönderildi",

@@ -10624,6 +10624,12 @@ function createIntegrationSchema(target: Database.Database): void {
       changed_at TEXT NOT NULL,
       PRIMARY KEY (entity_type, entity_id, field_group)
     );
+    CREATE TABLE IF NOT EXISTS integration_order_origins (
+      order_id INTEGER PRIMARY KEY,
+      external_system TEXT NOT NULL,
+      api_key_id TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
   `);
   for (const [table, entity, group, columns] of MENU_FIELD_COLUMNS) {
     const changed = columns.map((column) => `OLD.${column} IS NOT NEW.${column}`).join(' OR ');
@@ -10636,6 +10642,12 @@ function createIntegrationSchema(target: Database.Database): void {
         ON CONFLICT (entity_type, entity_id, field_group)
         DO UPDATE SET changed_at = excluded.changed_at;
       END;
+    `);
+    // Protect pre-upgrade POS edits from being overwritten by delayed external sync writes.
+    target.exec(`
+      INSERT OR IGNORE INTO menu_field_changes (entity_type, entity_id, field_group, changed_at)
+      SELECT '${entity}', id, '${group}', COALESCE(updated_at, created_at, CURRENT_TIMESTAMP)
+      FROM ${table};
     `);
   }
 }

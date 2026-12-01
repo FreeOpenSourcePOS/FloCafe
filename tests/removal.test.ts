@@ -379,6 +379,34 @@ async function main() {
     'archive',
     'a category with sales cannot be deleted',
   );
+  // Nested 3-level category bulk delete (ancestor supplied before child and grandchild).
+  insert('categories', { id: 'c-nest-gp', name: 'Nested Root' });
+  insert('categories', { id: 'c-nest-child', name: 'Nested Child', parent_id: 'c-nest-gp' });
+  insert('categories', {
+    id: 'c-nest-gc',
+    name: 'Nested Grandchild',
+    parent_id: 'c-nest-child',
+  });
+  const nestedBulk = await call(owner, 'post', '/api/removal/category/bulk').send({
+    action: 'delete',
+    ids: ['c-nest-gp', 'c-nest-child', 'c-nest-gc'],
+    confirmation: '3',
+  });
+  assertEqualOrThrow(
+    nestedBulk.status,
+    200,
+    `bulk delete nested categories: ${JSON.stringify(nestedBulk.body)}`,
+  );
+  assertEqualOrThrow(
+    nestedBulk.body.results.every((entry: any) => entry.outcome === 'deleted'),
+    true,
+    `all 3 nested categories deleted: ${JSON.stringify(nestedBulk.body.results)}`,
+  );
+  assertEqualOrThrow(
+    count('categories', "id IN ('c-nest-gp', 'c-nest-child', 'c-nest-gc')"),
+    0,
+    'grandparent, child and grandchild rows are all deleted',
+  );
 
   // ── Add-on groups and add-ons ─────────────────────────────────────────────
   insert('addon_groups', { id: 'g-new', name: 'Extras' });

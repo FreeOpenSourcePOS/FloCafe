@@ -4109,6 +4109,7 @@
       "alert": "Warning beeps"
     },
     "event": {
+      "channel_order": "Incoming channel order",
       "new_kitchen_order": "New order for the kitchen",
       "kitchen_order_changed": "Order changed or cancelled",
       "scheduled_release": "Scheduled order released",

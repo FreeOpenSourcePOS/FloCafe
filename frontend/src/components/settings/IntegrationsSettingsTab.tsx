@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
 import {
@@ -35,6 +35,9 @@ type State = {
 export default function IntegrationsSettingsTab({ isActive }: { isActive: boolean }) {
   const t = useTranslations('integrations');
   const [state, setState] = useState<State | null>(null);
+  const settingsRef = useRef<IntegrationSettings | null>(null);
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const saveSeqRef = useRef(0);
 
   const load = useCallback(
     () =>
@@ -43,14 +46,15 @@ export default function IntegrationsSettingsTab({ isActive }: { isActive: boolea
         api.get('/integrations/keys'),
         api.get('/integrations/webhooks'),
       ])
-        .then(([settings, keys, webhooks]) =>
+        .then(([settings, keys, webhooks]) => {
+          settingsRef.current = settings.data.settings;
           setState({
             settings: settings.data.settings,
             keys: keys.data.keys,
             webhooks: webhooks.data.webhooks,
             paused: webhooks.data.paused,
-          }),
-        )
+          });
+        })
         .catch((error) => {
           toast.error(errorMessage(error, t('failed')));
         }),
@@ -61,13 +65,26 @@ export default function IntegrationsSettingsTab({ isActive }: { isActive: boolea
     if (isActive) void load();
   }, [isActive, load]);
 
-  const save = async (change: Partial<IntegrationSettings>) => {
-    try {
-      await api.put('/integrations/settings', change);
-    } catch (error) {
-      toast.error(errorMessage(error, t('failed')));
-    }
-    await load();
+  const enqueueSave = (update: (current: IntegrationSettings) => Partial<IntegrationSettings>) => {
+    const current = settingsRef.current;
+    if (!current) return;
+    const change = update(current);
+    const next = { ...current, ...change };
+    settingsRef.current = next;
+    setState((prev) => (prev ? { ...prev, settings: next } : prev));
+    const seq = (saveSeqRef.current += 1);
+    saveQueueRef.current = saveQueueRef.current
+      .then(async () => {
+        try {
+          await api.put('/integrations/settings', change);
+        } catch (error) {
+          toast.error(errorMessage(error, t('failed')));
+        }
+        if (saveSeqRef.current === seq) {
+          await load();
+        }
+      })
+      .catch(() => undefined);
   };
 
   if (!state) return <SettingsTabShell>{null}</SettingsTabShell>;
@@ -84,7 +101,7 @@ export default function IntegrationsSettingsTab({ isActive }: { isActive: boolea
           <Toggle
             value={settings.api_enabled}
             label={t('title')}
-            onChange={(api_enabled) => void save({ api_enabled })}
+            onChange={(api_enabled) => enqueueSave(() => ({ api_enabled }))}
           />
         </div>
         <div>
@@ -102,13 +119,14 @@ export default function IntegrationsSettingsTab({ isActive }: { isActive: boolea
                 type="checkbox"
                 name={group}
                 checked={settings.menu_write_groups.includes(group)}
-                onChange={(event) =>
-                  void save({
-                    menu_write_groups: event.target.checked
-                      ? [...settings.menu_write_groups, group]
-                      : settings.menu_write_groups.filter((entry) => entry !== group),
-                  })
-                }
+                onChange={(event) => {
+                  const checked = event.target.checked;
+                  enqueueSave((current) => ({
+                    menu_write_groups: checked
+                      ? Array.from(new Set([...current.menu_write_groups, group]))
+                      : current.menu_write_groups.filter((entry) => entry !== group),
+                  }));
+                }}
               />
               {t(GROUP_LABELS[group])}
             </label>

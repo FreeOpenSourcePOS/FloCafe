@@ -4109,6 +4109,7 @@
       "alert": "चेतावनी बीप"
     },
     "event": {
+      "channel_order": "बाहरी चैनल से आया ऑर्डर",
       "new_kitchen_order": "रसोई के लिए नया ऑर्डर",
       "kitchen_order_changed": "ऑर्डर बदला या रद्द हुआ",
       "scheduled_release": "तय समय का ऑर्डर रसोई भेजा गया",

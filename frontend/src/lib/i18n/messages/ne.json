@@ -4109,6 +4109,7 @@
       "alert": "चेतावनी बिप"
     },
     "event": {
+      "channel_order": "बाहिरी च्यानलबाट आएको अर्डर",
       "new_kitchen_order": "भान्साका लागि नयाँ अर्डर",
       "kitchen_order_changed": "अर्डर बदलियो वा रद्द भयो",
       "scheduled_release": "तोकिएको अर्डर भान्सामा पठाइयो",

@@ -4109,6 +4109,7 @@
       "alert": "ਚੇਤਾਵਨੀ ਬੀਪਾਂ"
     },
     "event": {
+      "channel_order": "ਬਾਹਰੀ ਚੈਨਲ ਤੋਂ ਆਇਆ ਆਰਡਰ",
       "new_kitchen_order": "ਰਸੋਈ ਲਈ ਨਵਾਂ ਆਰਡਰ",
       "kitchen_order_changed": "ਆਰਡਰ ਬਦਲਿਆ ਜਾਂ ਰੱਦ ਹੋਇਆ",
       "scheduled_release": "ਤੈਅ ਆਰਡਰ ਰਸੋਈ ਭੇਜਿਆ ਗਿਆ",

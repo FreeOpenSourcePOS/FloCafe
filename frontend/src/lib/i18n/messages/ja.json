@@ -4109,6 +4109,7 @@
       "alert": "警告音"
     },
     "event": {
+      "channel_order": "外部チャネルからの新規注文",
       "new_kitchen_order": "厨房への新しい注文",
       "kitchen_order_changed": "注文の変更または取消",
       "scheduled_release": "予約注文を厨房へ送信",

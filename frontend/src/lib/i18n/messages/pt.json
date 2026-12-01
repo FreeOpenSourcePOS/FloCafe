@@ -4109,6 +4109,7 @@
       "alert": "Bipes de aviso"
     },
     "event": {
+      "channel_order": "Pedido recebido de canal externo",
       "new_kitchen_order": "Novo pedido para a cozinha",
       "kitchen_order_changed": "Pedido alterado ou cancelado",
       "scheduled_release": "Pedido agendado liberado para a cozinha",

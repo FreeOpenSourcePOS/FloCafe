@@ -386,3 +386,75 @@ export function listOrders(
   const { rows, next_cursor } = page('orders', where, params, query);
   return { data: rows.map((row) => orderModel(row, scopes)), next_cursor, ...money() };
 }
+
+/** Strips scope-gated fields from a cached or returned write reply. */
+export function filterReplyForScopes(body: unknown, scopes: Scopes): unknown {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return body;
+  const record = body as Record<string, unknown>;
+  let next: Record<string, unknown> | null = null;
+  const ensureCopy = () => (next ??= { ...record });
+
+  if (
+    !scopes.has('customers:read') &&
+    record.order &&
+    typeof record.order === 'object' &&
+    !Array.isArray(record.order)
+  ) {
+    const order = { ...(record.order as Record<string, unknown>) };
+    delete order.customer;
+    delete order.delivery_address;
+    delete order.delivery_note;
+    delete order.special_instructions;
+    if (Array.isArray(order.items)) {
+      order.items = order.items.map((item) => {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+        const copy = { ...(item as Record<string, unknown>) };
+        delete copy.special_instructions;
+        return copy;
+      });
+    }
+    ensureCopy().order = order;
+  }
+
+  if (
+    !scopes.has('customers:read') &&
+    record.channel_order &&
+    typeof record.channel_order === 'object' &&
+    !Array.isArray(record.channel_order)
+  ) {
+    const channelOrder = { ...(record.channel_order as Record<string, unknown>) };
+    delete channelOrder.customer_name;
+    delete channelOrder.customer_phone;
+    delete channelOrder.note;
+    if (Array.isArray(channelOrder.items)) {
+      channelOrder.items = channelOrder.items.map((item) => {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+        const copy = { ...(item as Record<string, unknown>) };
+        delete copy.special_instructions;
+        return copy;
+      });
+    }
+    ensureCopy().channel_order = channelOrder;
+  }
+
+  if (
+    !scopes.has('inventory:read') &&
+    record.product &&
+    typeof record.product === 'object' &&
+    !Array.isArray(record.product)
+  ) {
+    const product = { ...(record.product as Record<string, unknown>) };
+    delete product.stock;
+    if (Array.isArray(product.variants)) {
+      product.variants = product.variants.map((variant) => {
+        if (!variant || typeof variant !== 'object' || Array.isArray(variant)) return variant;
+        const copy = { ...(variant as Record<string, unknown>) };
+        delete copy.stock;
+        return copy;
+      });
+    }
+    ensureCopy().product = product;
+  }
+
+  return next ?? body;
+}

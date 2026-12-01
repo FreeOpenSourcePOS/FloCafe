@@ -64,7 +64,13 @@ const network = require('../main/demo/network-guard');
 const { applyDemoSeed, isCopiedSetting } = require('../main/demo/seed');
 const control = require('../main/demo/control');
 const { watermarkForDemo } = require('../main/demo/watermark');
-const { listVirtualPrints, clearVirtualPrints } = require('../main/demo/virtual-printer');
+const {
+  listVirtualPrints,
+  clearVirtualPrints,
+  recordVirtualPrint,
+  virtualPrintDirectory,
+  VIRTUAL_PRINT_RETENTION,
+} = require('../main/demo/virtual-printer');
 const { getLocalBackupDir, localBackup } = require('../main/services/local-backup');
 const { isOfflineMode } = require('../main/services/offline-mode');
 const { setHtmlToPdfRendererForTests } = require('../main/services/html-to-pdf');
@@ -211,11 +217,29 @@ async function guards() {
     'attachment; filename="DEMO-report.csv"',
     'downloads are marked',
   );
+  assertEqualOrThrow(
+    guard.prefixAttachmentName('attachment; filename="DEMO-print.pdf"'),
+    'attachment; filename="DEMO-print.pdf"',
+    'quoted DEMO- filenames are not broken or double-prefixed',
+  );
+  assertEqualOrThrow(
+    guard.prefixAttachmentName('attachment; filename=DEMO-print.pdf'),
+    'attachment; filename=DEMO-print.pdf',
+    'bare DEMO- filenames are not double-prefixed',
+  );
+  assertEqualOrThrow(
+    guard.prefixAttachmentName(
+      'attachment; filename="report.csv"; filename*=UTF-8\'\'report.csv',
+    ),
+    'attachment; filename="DEMO-report.csv"; filename*=UTF-8\'\'DEMO-report.csv',
+    'both filename and filename* parameters are marked',
+  );
   assertEqualOrThrow(watermarkForDemo('<body></body>'), '<body></body>', 'live PDFs are unmarked');
   for (const key of ['cloud_api_key', 'jwt_secret', 'whatsapp_enabled', 'google_drive_tokens']) {
     assertEqualOrThrow(isCopiedSetting(key), false, `${key} never reaches the seed`);
   }
   assertEqualOrThrow(isCopiedSetting('currency'), true, 'regional settings are copied');
+  assertEqualOrThrow(isCopiedSetting('taxes_enabled'), true, 'taxes_enabled is copied to demo');
   assertEqualOrThrow(
     network.isDemoSafeUrl('http://localhost:3001/pos'),
     true,
@@ -480,6 +504,52 @@ async function session(seedKind: 'copy' | 'sample') {
   );
   response = await asDemo('get', '/api/demo/virtual-prints');
   assertEqualOrThrow(response.body.prints.length, prints.length, 'the preview lists them');
+
+  // Prior-session PDFs on disk expire across restarts, and evicted in-flight renders never write.
+  clearVirtualPrints();
+  const printDir = virtualPrintDirectory();
+  fs.mkdirSync(printDir, { recursive: true });
+  for (let i = 0; i < VIRTUAL_PRINT_RETENTION + 10; i += 1) {
+    const staleId = `${String(i).padStart(8, '0')}-0000-4000-8000-000000000000`;
+    fs.writeFileSync(path.join(printDir, `DEMO-print-${staleId}.pdf`), Buffer.from('%PDF-stale'));
+  }
+  const pendingRenders: Array<() => void> = [];
+  setHtmlToPdfRendererForTests(
+    () =>
+      new Promise<Buffer>((resolve) => {
+        pendingRenders.push(() => resolve(Buffer.from('%PDF-delayed')));
+      }),
+  );
+  const firstBurst = recordVirtualPrint(Buffer.from('burst-0'), 'Counter');
+  const afterRestartFiles = fs
+    .readdirSync(printDir)
+    .filter((name: string) => name.startsWith('DEMO-print-') && name.endsWith('.pdf'));
+  assertOrThrow(
+    afterRestartFiles.length <= VIRTUAL_PRINT_RETENTION,
+    `stale PDFs from prior sessions are pruned (${afterRestartFiles.length})`,
+  );
+  for (let i = 1; i <= VIRTUAL_PRINT_RETENTION + 5; i += 1) {
+    recordVirtualPrint(Buffer.from(`burst-${i}`), 'Counter');
+  }
+  // Finish every delayed render including the ones already evicted from memory.
+  while (pendingRenders.length > 0) pendingRenders.shift()!();
+  await new Promise((resolve) => setImmediate(resolve));
+  assertEqualOrThrow(
+    fs.existsSync(path.join(printDir, `DEMO-print-${firstBurst.id}.pdf`)),
+    false,
+    'evicted in-flight PDF render does not write to disk',
+  );
+  const finalPdfCount = fs
+    .readdirSync(printDir)
+    .filter((name: string) => name.startsWith('DEMO-print-') && name.endsWith('.pdf')).length;
+  assertOrThrow(
+    finalPdfCount <= VIRTUAL_PRINT_RETENTION,
+    `virtual print PDF count stays within retention (${finalPdfCount})`,
+  );
+  setHtmlToPdfRendererForTests(async ({ html }: { html: string }) => {
+    pdfs.push(html);
+    return Buffer.from('%PDF-1.4\n%demo\n');
+  });
   assertEqualOrThrow(
     network.blockedDemoConnections().join(),
     '',

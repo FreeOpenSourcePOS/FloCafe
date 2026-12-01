@@ -522,35 +522,44 @@ async function attempt(target: EndpointRow, row: DeliveryRow): Promise<boolean> 
   return delivered;
 }
 
-async function sendDue(target: EndpointRow): Promise<void> {
+async function sendDue(endpointId: string): Promise<void> {
   for (let sent = 0; sent < SEND_BATCH; sent += 1) {
     if (webhookDeliveryBlocked() || stopping.controller.signal.aborted) return;
-    const row = await withDatabaseRequest(
-      () =>
-        getDatabase()
-          .prepare(
-            `SELECT * FROM webhook_deliveries
-             WHERE endpoint_id = ? AND status = 'pending' AND next_attempt_at <= ?
-             ORDER BY id LIMIT 1`,
-          )
-          .get(target.id, sqlTime()) as DeliveryRow | undefined,
-    );
+    const next = await withDatabaseRequest(() => {
+      const db = getDatabase();
+      // Reload before each attempt so disable, delete, URL edit, or secret rotation takes effect immediately.
+      const current = db
+        .prepare(
+          'SELECT * FROM webhook_endpoints WHERE id = ? AND enabled = 1 AND secret_encrypted IS NOT NULL',
+        )
+        .get(endpointId) as EndpointRow | undefined;
+      if (!current) return null;
+      const row = db
+        .prepare(
+          `SELECT * FROM webhook_deliveries
+           WHERE endpoint_id = ? AND status = 'pending' AND next_attempt_at <= ?
+           ORDER BY id LIMIT 1`,
+        )
+        .get(current.id, sqlTime()) as DeliveryRow | undefined;
+      return row ? { target: current, row } : null;
+    });
     // A failing receiver is left alone until the next tick.
-    if (!row || !(await attempt(target, row))) return;
+    if (!next || !(await attempt(next.target, next.row))) return;
   }
 }
 
 export async function deliverDueWebhooks(): Promise<void> {
   if (webhookDeliveryBlocked()) return;
-  const endpoints = await withDatabaseRequest(
-    () =>
+  const endpointIds = await withDatabaseRequest(() =>
+    (
       getDatabase()
         .prepare(
-          'SELECT * FROM webhook_endpoints WHERE enabled = 1 AND secret_encrypted IS NOT NULL',
+          'SELECT id FROM webhook_endpoints WHERE enabled = 1 AND secret_encrypted IS NOT NULL',
         )
-        .all() as EndpointRow[],
+        .all() as { id: string }[]
+    ).map((row) => row.id),
   );
-  await Promise.all(endpoints.map(sendDue));
+  await Promise.all(endpointIds.map(sendDue));
 }
 
 /** Sends a test event now and reports the outcome. */

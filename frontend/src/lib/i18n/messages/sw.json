@@ -4109,6 +4109,7 @@
       "alert": "Milio ya onyo"
     },
     "event": {
+      "channel_order": "Agizo linaloingia kutoka njia ya nje",
       "new_kitchen_order": "Agizo jipya la jikoni",
       "kitchen_order_changed": "Agizo limebadilishwa au kughairiwa",
       "scheduled_release": "Agizo lililopangwa limetumwa jikoni",

@@ -4109,6 +4109,7 @@
       "alert": "Bips d’avertissement"
     },
     "event": {
+      "channel_order": "Commande entrante d’un canal",
       "new_kitchen_order": "Nouvelle commande en cuisine",
       "kitchen_order_changed": "Commande modifiée ou annulée",
       "scheduled_release": "Commande programmée envoyée en cuisine",

@@ -4109,6 +4109,7 @@
       "alert": "Swara tit peringatan"
     },
     "event": {
+      "channel_order": "Pesenan mlebu saka saluran njaba",
       "new_kitchen_order": "Pesenan anyar kanggo pawon",
       "kitchen_order_changed": "Pesenan diowahi utawa dibatalke",
       "scheduled_release": "Pesenan kajadwal wis dikirim menyang pawon",

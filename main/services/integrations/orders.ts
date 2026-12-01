@@ -5,15 +5,16 @@
 import { createHash } from 'node:crypto';
 import type { Request } from 'express';
 import { getCurrencyMinorUnitFactor } from '../../countries';
-import { getDatabase, getSettingValue } from '../../db';
+import { getDatabase, getSettingValue, now } from '../../db';
 import { billRoutes, getTenantCurrency } from '../../routes/bills';
 import { orderRoutes } from '../../routes/orders';
 import { hasPermission } from '../authorization';
+import { ChannelOrderError, receiveChannelOrder } from '../channel-orders';
 import { IntegrationError } from './errors';
 import { objectInput, optionalText, textInput, type Input } from './input';
 import { expectSuccess, invokeRoute, routeHandler } from './invoke';
 import type { VerifiedKey } from './keys';
-import { orderModel, orderRow } from './read';
+import { filterReplyForScopes, orderModel, orderRow } from './read';
 
 export type WriteContext = {
   req: Request;
@@ -256,11 +257,26 @@ export async function createOrder(context: WriteContext, body: unknown) {
   const orderId = Number(expectSuccess(result, 'order_refused').order.id);
   // No staff member took this order; the audit log names the key that did.
   db.prepare('UPDATE orders SET user_id = NULL WHERE id = ?').run(orderId);
+  db.prepare(
+    `INSERT OR REPLACE INTO integration_order_origins
+       (order_id, external_system, api_key_id, created_at)
+     VALUES (?, ?, ?, ?)`,
+  ).run(orderId, context.key.externalSystem, context.key.id, now());
   const outcome = payment ? await recordPayment(context, orderId, payment) : undefined;
   return {
     order: orderModel(orderRow(String(orderId)), context.key.scopes),
     ...(outcome ? { payment: outcome } : {}),
   };
+}
+
+function isOrderCreatedBySystem(orderId: number, externalSystem: string): boolean {
+  return Boolean(
+    getDatabase()
+      .prepare(
+        'SELECT 1 FROM integration_order_origins WHERE order_id = ? AND external_system = ?',
+      )
+      .get(orderId, externalSystem),
+  );
 }
 
 /** Retries the payment of an order that was created as paid but not yet recorded. */
@@ -269,7 +285,7 @@ export async function payOrder(context: WriteContext, orderId: string, body: unk
   const payment = parsePayment(context, input.payment);
   const order = orderRow(orderId);
   if (
-    order.online_platform !== context.key.externalSystem ||
+    !isOrderCreatedBySystem(order.id, context.key.externalSystem) ||
     order.dispatch_policy !== 'on_payment' ||
     order.checkout_stage !== 'awaiting_payment' ||
     order.status === 'cancelled'
@@ -294,8 +310,15 @@ export async function payOrder(context: WriteContext, orderId: string, body: unk
 export async function requestCancel(context: WriteContext, orderId: string, body: unknown) {
   const input = objectInput(body, ['reason']);
   const reason = optionalText(input.reason, 'reason', 200);
+  if (!hasPermission(context.userId, 'orders.status.update')) {
+    throw new IntegrationError(
+      403,
+      'scope_not_permitted',
+      'This key requires the orders.status.update permission to cancel orders',
+    );
+  }
   const order = orderRow(orderId);
-  if (order.online_platform !== context.key.externalSystem) {
+  if (!isOrderCreatedBySystem(order.id, context.key.externalSystem)) {
     throw new IntegrationError(409, 'cancel_refused', 'This system did not create the order');
   }
   const result = await invokeRoute(routeHandler(orderRoutes, 'patch', '/:id/status'), context.req, {
@@ -314,4 +337,26 @@ export async function requestCancel(context: WriteContext, orderId: string, body
   }
   expectSuccess(result, 'cancel_refused');
   return { order: orderModel(orderRow(orderId), context.key.scopes) };
+}
+
+/** Submits an external order into the channel inbox for staff review or auto-accept. */
+export async function submitChannelOrder(context: WriteContext, body: unknown) {
+  let payload: unknown = body;
+  if (body && typeof body === 'object' && !Array.isArray(body)) {
+    const raw: Record<string, unknown> = { ...(body as Record<string, unknown>) };
+    if (raw.source === undefined) raw.source = 'api';
+    if (raw.source === 'simulator') {
+      throw new IntegrationError(400, 'invalid_source', 'source cannot be simulator');
+    }
+    payload = raw;
+  }
+  try {
+    const { order, duplicate } = await receiveChannelOrder(payload);
+    return filterReplyForScopes({ channel_order: order, duplicate }, context.key.scopes);
+  } catch (error) {
+    if (error instanceof ChannelOrderError) {
+      throw new IntegrationError(error.statusCode, error.code, error.message);
+    }
+    throw error;
+  }
 }

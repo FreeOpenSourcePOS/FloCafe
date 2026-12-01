@@ -4109,6 +4109,7 @@
       "alert": "সতর্ক বিপ"
     },
     "event": {
+      "channel_order": "বাইরের চ্যানেল থেকে আসা অর্ডার",
       "new_kitchen_order": "রান্নাঘরে নতুন অর্ডার",
       "kitchen_order_changed": "অর্ডার বদলেছে বা বাতিল",
       "scheduled_release": "নির্ধারিত অর্ডার রান্নাঘরে গেছে",

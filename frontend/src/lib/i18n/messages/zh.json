@@ -4109,6 +4109,7 @@
       "alert": "警示蜂鸣"
     },
     "event": {
+      "channel_order": "外部渠道新订单",
       "new_kitchen_order": "厨房有新订单",
       "kitchen_order_changed": "订单已变更或取消",
       "scheduled_release": "预约订单已送厨",

@@ -207,6 +207,30 @@ export function revokeApiKey(id: string): void {
   lastUsedWrites.delete(id);
 }
 
+/** Revokes all active API keys created by a deactivated staff account. */
+export function revokeApiKeysByCreator(userId: string): number {
+  const db = getDatabase();
+  const rows = db
+    .prepare('SELECT id, label FROM api_keys WHERE created_by = ? AND revoked_at IS NULL')
+    .all(userId) as { id: string; label: string }[];
+  if (rows.length === 0) return 0;
+  const revokedAt = now();
+  const revoke = db.prepare('UPDATE api_keys SET revoked_at = ? WHERE id = ?');
+  const clearIdempotency = db.prepare('DELETE FROM integration_idempotency WHERE api_key_id = ?');
+  for (const row of rows) {
+    revoke.run(revokedAt, row.id);
+    clearIdempotency.run(row.id);
+    lastUsedWrites.delete(row.id);
+    recordAudit({
+      action: 'api_key.revoked',
+      entityId: row.id,
+      entityName: row.label,
+      details: { reason: 'creator_deactivated' },
+    });
+  }
+  return rows.length;
+}
+
 /** Null for anything that is not an active key. The comparison is constant-time. */
 export function verifyApiKey(presented: string): VerifiedKey | null {
   const match = KEY_PATTERN.exec(presented);
@@ -235,8 +259,8 @@ export function touchApiKey(id: string): void {
 }
 
 /**
- * The staff account whose authority a key uses, for records that must name a
- * user. The creator while they are active, otherwise the first active owner.
+ * The active staff account behind a request. When `createdBy` is named it must
+ * remain active; never escalate a deactivated creator's key to an owner.
  */
 export function accountableUserId(createdBy: string | null): string | null {
   const db = getDatabase();
@@ -244,7 +268,7 @@ export function accountableUserId(createdBy: string | null): string | null {
     const creator = db
       .prepare('SELECT id FROM users WHERE id = ? AND is_active = 1')
       .get(createdBy) as { id: string } | undefined;
-    if (creator) return creator.id;
+    return creator?.id ?? null;
   }
   const owner = db
     .prepare(

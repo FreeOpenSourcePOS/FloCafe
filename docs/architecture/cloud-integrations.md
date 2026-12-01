@@ -608,9 +608,9 @@ refused by CORS.
 
 **Keys.** A key is `flo_ik_<id>_<secret>`. Only its HMAC-SHA256 verifier is stored and it is compared in constant
 time. It is not a staff token and reaches no staff route. Each key names one external system, which
-marks its orders and mappings. A key acts with the authority of the staff member accountable for it:
-the creator while active, otherwise the first active owner. A scope that person no longer holds is
-dropped.
+marks its orders and mappings. A key acts with the authority of the active staff member accountable
+for it: a scope that person no longer holds is dropped, and deactivating that staff account revokes
+the key rather than escalating it to an owner.
 
 **Writes** run the same handlers as the POS, so prices, tax, stock and the prepayment rules have one
 implementation. The audit log and domain events name the key as actor. Where a record must name a

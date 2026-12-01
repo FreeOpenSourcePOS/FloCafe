@@ -14,11 +14,41 @@ import { isDemoMode } from './runtime';
 export const VIRTUAL_PRINT_RETENTION = 50;
 const MAX_TEXT_LENGTH = 20_000;
 const ID_PATTERN = /^[0-9a-f-]{36}$/;
+const PRINT_FILE_PATTERN = /^DEMO-print-[0-9a-f-]{36}\.pdf$/;
 
 const jobs: VirtualPrint[] = [];
 
 export function virtualPrintDirectory(): string {
   return path.join(app.getPath('userData'), 'virtual-prints');
+}
+
+function pruneVirtualPrintFiles(directory: string): void {
+  try {
+    const active = new Set(jobs.map((job) => `DEMO-print-${job.id}.pdf`));
+    const inactive = fs
+      .readdirSync(directory, { withFileTypes: true })
+      .filter(
+        (entry) =>
+          entry.isFile() && PRINT_FILE_PATTERN.test(entry.name) && !active.has(entry.name),
+      )
+      .map((entry) => {
+        const full = path.join(directory, entry.name);
+        let mtimeMs = 0;
+        try {
+          mtimeMs = fs.statSync(full).mtimeMs;
+        } catch {
+          // File may have been removed concurrently.
+        }
+        return { full, name: entry.name, mtimeMs };
+      })
+      .sort((a, b) => b.mtimeMs - a.mtimeMs || b.name.localeCompare(a.name));
+    const keepInactive = Math.max(0, VIRTUAL_PRINT_RETENTION - jobs.length);
+    for (const stale of inactive.slice(keepInactive)) {
+      fs.rmSync(stale.full, { force: true });
+    }
+  } catch {
+    // Directory may not exist yet or was removed during reset.
+  }
 }
 
 function includesCommand(data: Buffer, command: readonly number[]): boolean {
@@ -43,10 +73,13 @@ export function virtualPrintHtml(
 async function writePdf(job: VirtualPrint): Promise<void> {
   try {
     const pdf = await renderHtmlToPdfBuffer({ html: virtualPrintHtml(job), pageSize: 'A4' });
-    // The demo may have been reset while the page rendered.
-    if (!isDemoMode()) return;
-    fs.writeFileSync(path.join(virtualPrintDirectory(), `DEMO-print-${job.id}.pdf`), pdf);
+    // The demo may have been reset or this job evicted while rendering.
+    if (!isDemoMode() || !jobs.includes(job)) return;
+    const directory = virtualPrintDirectory();
+    fs.mkdirSync(directory, { recursive: true });
+    fs.writeFileSync(path.join(directory, `DEMO-print-${job.id}.pdf`), pdf);
     job.pdf = true;
+    pruneVirtualPrintFiles(directory);
   } catch (error) {
     console.warn('[Demo] Could not render a virtual print to PDF:', error);
   }
@@ -71,6 +104,7 @@ export function recordVirtualPrint(data: Buffer | Uint8Array, target: string): V
   for (const old of jobs.splice(VIRTUAL_PRINT_RETENTION)) {
     fs.rmSync(path.join(directory, `DEMO-print-${old.id}.pdf`), { force: true });
   }
+  pruneVirtualPrintFiles(directory);
   void writePdf(job);
   return job;
 }

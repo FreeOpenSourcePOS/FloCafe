@@ -40,9 +40,11 @@ import {
   createOrder,
   payOrder,
   requestCancel,
+  submitChannelOrder,
   type WriteContext,
 } from '../services/integrations/orders';
 import {
+  filterReplyForScopes,
   getCustomer,
   listAddonGroups,
   listCategories,
@@ -252,9 +254,38 @@ export const INTEGRATION_ROUTES: readonly Route[] = [
   },
   {
     method: 'post',
+    path: '/channel-orders',
+    scope: 'orders:write',
+    summary: 'Submit an order to the channel inbox for staff review or auto-accept',
+    created: true,
+    body: {
+      gateway_order_id: text,
+      source: text,
+      order_type: { type: 'string', enum: ['dine_in', 'takeaway', 'delivery'] },
+      table_id: text,
+      customer: { type: 'object', properties: { name: text, phone: text } },
+      note: text,
+      items: list({
+        type: 'object',
+        required: ['product_id', 'quantity'],
+        properties: {
+          product_id: text,
+          variant_id: text,
+          quantity: number,
+          special_instructions: text,
+          addons: list({ type: 'object', properties: { id: text, quantity: number } }),
+        },
+      }),
+    },
+    required: ['gateway_order_id', 'order_type', 'items'],
+    write: (context, req) => submitChannelOrder(context, req.body),
+  },
+  {
+    method: 'post',
     path: '/orders/:id/cancel-request',
     scope: 'orders:write',
-    summary: 'Cancel an order this system created, if no approval is needed',
+    summary:
+      'Cancel an order this system created (needs orders.status.update and no manager approval)',
     body: { reason: text },
     write: (context, req) => requestCancel(context, id(req), req.body),
   },
@@ -373,7 +404,7 @@ const writeLimit = limiter({
 function authenticate(req: ApiRequest, _res: Response, next: NextFunction): void {
   const header = req.headers.authorization ?? '';
   const key = header.startsWith('Bearer ') ? verifyApiKey(header.slice(7).trim()) : null;
-  const userId = key ? accountableUserId(key.createdBy) : null;
+  const userId = key?.createdBy ? accountableUserId(key.createdBy) : null;
   if (!key || !userId) {
     next(new IntegrationError(401, 'invalid_key', 'A valid API key is required'));
     return;
@@ -432,7 +463,8 @@ function serve(route: Route) {
       ),
     );
     if (reply.replayed) res.setHeader('Idempotent-Replayed', 'true');
-    res.status(reply.status).json(reply.body);
+    const responseBody = reply.replayed ? filterReplyForScopes(reply.body, key.scopes) : reply.body;
+    res.status(reply.status).json(responseBody);
   });
 }
 

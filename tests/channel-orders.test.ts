@@ -294,6 +294,16 @@ async function main() {
   );
   const afterPayment = (await receive(submission())).order;
   result = await call('POST', `/api/channel-orders/${afterPayment.id}/accept`, manager.token, {});
+  assertEqualOrThrow(result.status, 409, 'a paid active order is never appended to');
+  assertEqualOrThrow(result.body.code, 'table_occupied', 'table stays occupied until completed');
+  assertEqualOrThrow(
+    count('SELECT COUNT(*) AS n FROM order_items WHERE order_id = ?', order.id),
+    2,
+    'paid order items stay untouched',
+  );
+  run(`UPDATE orders SET status = 'completed' WHERE id = ?`, order.id);
+  result = await call('POST', `/api/channel-orders/${afterPayment.id}/accept`, manager.token, {});
+  expectStatus(result, 200, 'accept after previous order completes');
   assertOrThrow(result.body.order.order_id !== order.id, 'a paid order is never added to');
   assertEqualOrThrow(count('SELECT COUNT(*) AS n FROM orders'), 2, 'a new order is made');
 
@@ -502,6 +512,57 @@ async function main() {
     String(one('SELECT last_error AS e FROM channel_orders WHERE id = ?', unlucky.id).e).length > 0,
     'with the reason',
   );
+
+  assertEqualOrThrow(
+    await refusal(() =>
+      receive(submission({ items: [{ product_id: 'p1', quantity: 1, addons: [{ id: 'missing-addon' }] }] })),
+    ),
+    'addon_unavailable',
+    'unknown add-ons are refused at intake',
+  );
+  await call('PUT', '/api/channel-orders/settings', owner.token, {
+    acceptance_mode: 'cashier',
+    auto_accept_types: [],
+  });
+  run(
+    `INSERT INTO addon_groups (id, name, is_active, allow_multiple_quantities, max_selection, created_at, updated_at)
+     VALUES ('ag-unlinked', 'Unlinked', 1, 1, 5, ?, ?)`,
+    now(),
+    now(),
+  );
+  run(`INSERT INTO addons (id, addon_group_id, name, price, is_active, created_at, updated_at) VALUES ('ad-unlinked', 'ag-unlinked', 'Sprinkles', 0.5, 1, ?, ?)`, now(), now());
+  assertEqualOrThrow(
+    await refusal(() =>
+      receive(submission({ items: [{ product_id: 'p1', quantity: 1, addons: [{ id: 'ad-unlinked' }] }] })),
+    ),
+    'addon_unavailable',
+    'unlinked add-ons are refused at intake',
+  );
+  run(`INSERT INTO addon_group_product (addon_group_id, product_id) VALUES ('ag-unlinked', 'p1')`);
+  run(`UPDATE addons SET is_active = 0 WHERE id = 'ad-unlinked'`);
+  assertEqualOrThrow(
+    await refusal(() =>
+      receive(submission({ items: [{ product_id: 'p1', quantity: 1, addons: [{ id: 'ad-unlinked' }] }] })),
+    ),
+    'addon_unavailable',
+    'inactive add-ons are refused at intake',
+  );
+  run(`UPDATE addons SET is_active = 1 WHERE id = 'ad-unlinked'`);
+  const withAddon = (
+    await receive(
+      submission({
+        order_type: 'takeaway',
+        table_id: null,
+        items: [{ product_id: 'p1', quantity: 1, addons: [{ id: 'ad-unlinked', quantity: 2 }] }],
+      }),
+    )
+  ).order;
+  assertEqualOrThrow(withAddon.estimated_subtotal, 5.5, 'valid linked add-on is priced');
+  result = await call('POST', `/api/channel-orders/${withAddon.id}/accept`, manager.token, {});
+  expectStatus(result, 200, 'valid linked add-on accepts cleanly');
+  run(`DELETE FROM addon_group_product WHERE addon_group_id = 'ag-unlinked'`);
+  run(`DELETE FROM addons WHERE id = 'ad-unlinked'`);
+  run(`DELETE FROM addon_groups WHERE id = 'ag-unlinked'`);
 
   // ── Simulation in Demo mode ───────────────────────────────────────────────
   activateDemoRuntime(userData);

@@ -4109,6 +4109,7 @@
       "alert": "Bip peringatan"
     },
     "event": {
+      "channel_order": "Pesanan masuk dari saluran luar",
       "new_kitchen_order": "Pesanan baru untuk dapur",
       "kitchen_order_changed": "Pesanan diubah atau dibatalkan",
       "scheduled_release": "Pesanan terjadwal dikirim ke dapur",

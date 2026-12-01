@@ -4109,6 +4109,7 @@
       "alert": "警示嗶聲"
     },
     "event": {
+      "channel_order": "外部通路新訂單",
       "new_kitchen_order": "廚房有新訂單",
       "kitchen_order_changed": "訂單已變更或取消",
       "scheduled_release": "預約訂單已送廚",

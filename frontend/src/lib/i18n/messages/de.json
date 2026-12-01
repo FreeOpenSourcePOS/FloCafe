@@ -4109,6 +4109,7 @@
       "alert": "Warnpiepsen"
     },
     "event": {
+      "channel_order": "Eingehende Kanalbestellung",
       "new_kitchen_order": "Neue Bestellung für die Küche",
       "kitchen_order_changed": "Bestellung geändert oder storniert",
       "scheduled_release": "Terminbestellung an die Küche freigegeben",

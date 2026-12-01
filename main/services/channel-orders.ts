@@ -253,10 +253,24 @@ function parseItems(value: unknown): ChannelOrderItem[] {
   }
   const db = getDatabase();
   const product = db.prepare(
-    'SELECT 1 FROM products WHERE id = ? AND deleted_at IS NULL AND is_active = 1',
+    'SELECT category_id FROM products WHERE id = ? AND deleted_at IS NULL AND is_active = 1',
   );
   const variant = db.prepare(
     'SELECT 1 FROM product_variants WHERE id = ? AND product_id = ? AND is_active = 1',
+  );
+  const productGroups = db.prepare(
+    'SELECT addon_group_id FROM addon_group_product WHERE product_id = ?',
+  );
+  const categoryGroups = db.prepare(
+    'SELECT addon_group_id FROM category_addon_groups WHERE category_id = ?',
+  );
+  const addonLookup = db.prepare(
+    `SELECT a.id, a.addon_group_id, a.is_active,
+            g.is_active AS group_is_active,
+            g.allow_multiple_quantities AS group_allow_multiple
+     FROM addons a
+     LEFT JOIN addon_groups g ON g.id = a.addon_group_id
+     WHERE a.id = ?`,
   );
   return value.map((entry, index) => {
     try {
@@ -279,7 +293,8 @@ function parseItems(value: unknown): ChannelOrderItem[] {
           'quantity must be a whole number of 1 to 99',
         );
       }
-      if (!product.get(productId)) {
+      const productRow = product.get(productId) as { category_id: string | null } | undefined;
+      if (!productRow) {
         throw new ChannelOrderError(409, 'product_unavailable', 'A product is not available');
       }
       const variantId = optionalText(item.variant_id, 'variant_id', 100) ?? null;
@@ -290,6 +305,19 @@ function parseItems(value: unknown): ChannelOrderItem[] {
       if (!Array.isArray(rawAddons) || rawAddons.length > CHANNEL_LIMITS.addonsPerItem) {
         throw new ChannelOrderError(400, 'invalid_items', 'addons is not valid');
       }
+      const linkedGroups =
+        rawAddons.length > 0
+          ? new Set<string>([
+              ...(productGroups.all(productId) as { addon_group_id: string }[]).map(
+                (r) => r.addon_group_id,
+              ),
+              ...(productRow.category_id
+                ? (categoryGroups.all(productRow.category_id) as { addon_group_id: string }[]).map(
+                    (r) => r.addon_group_id,
+                  )
+                : []),
+            ])
+          : null;
       return {
         product_id: productId,
         variant_id: variantId,
@@ -307,7 +335,31 @@ function parseItems(value: unknown): ChannelOrderItem[] {
           ) {
             throw new ChannelOrderError(400, 'invalid_items', 'addon quantity is not valid');
           }
-          return { id: textInput(addon.id, 'addon id', 100), quantity: addonQuantity as number };
+          const addonId = textInput(addon.id, 'addon id', 100);
+          const catalog = addonLookup.get(addonId) as
+            | {
+                id: string;
+                addon_group_id: string | null;
+                is_active: number;
+                group_is_active: number | null;
+                group_allow_multiple: number | null;
+              }
+            | undefined;
+          if (
+            !catalog ||
+            catalog.is_active !== 1 ||
+            !catalog.addon_group_id ||
+            catalog.group_is_active !== 1 ||
+            !linkedGroups?.has(catalog.addon_group_id) ||
+            ((addonQuantity as number) > 1 && catalog.group_allow_multiple !== 1)
+          ) {
+            throw new ChannelOrderError(
+              409,
+              'addon_unavailable',
+              'An add-on is not available for this product',
+            );
+          }
+          return { id: addonId, quantity: addonQuantity as number };
         }),
       };
     } catch (error) {
@@ -649,12 +701,16 @@ export async function acceptChannelOrder(
 
     return withTxn(() => {
       const edited = edits.length > 0;
-      getDatabase()
+      const updated = getDatabase()
         .prepare(
           `UPDATE channel_orders SET status = 'accepted', order_id = ?, payload_json = ?,
-             edited = ?, last_error = NULL, decided_at = ?, decided_by = ? WHERE id = ?`,
+             edited = ?, last_error = NULL, decided_at = ?, decided_by = ?
+           WHERE id = ? AND status = 'pending_review'`,
         )
         .run(orderId, JSON.stringify(items), edited ? 1 : 0, now(), actor.userId, id);
+      if (updated.changes !== 1) {
+        throw new ChannelOrderError(409, 'not_pending', 'This order was already decided');
+      }
       const data = {
         source: row.source,
         order_id: String(orderId),
@@ -691,6 +747,9 @@ export function rejectChannelOrder(
   if (!isChannelRejectReason(input.reason)) {
     throw new ChannelOrderError(400, 'invalid_reason', 'Choose a reason');
   }
+  if (accepting.has(id)) {
+    throw new ChannelOrderError(409, 'in_progress', 'This order is being accepted');
+  }
   const note =
     typeof input.note === 'string' && input.note.trim() ? input.note.trim().slice(0, 200) : null;
   return withTxn(() => {
@@ -717,6 +776,7 @@ export function rejectChannelOrder(
 }
 
 function expire(id: string): void {
+  if (accepting.has(id)) return;
   withTxn(() => {
     const row = getDatabase().prepare('SELECT * FROM channel_orders WHERE id = ?').get(id) as
       | Row

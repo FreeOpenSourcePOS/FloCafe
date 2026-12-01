@@ -4109,6 +4109,7 @@
       "alert": "Pitidos de aviso"
     },
     "event": {
+      "channel_order": "Pedido entrante de canal",
       "new_kitchen_order": "Nuevo pedido para cocina",
       "kitchen_order_changed": "Pedido modificado o cancelado",
       "scheduled_release": "Pedido programado enviado a cocina",

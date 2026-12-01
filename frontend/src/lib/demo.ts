@@ -29,9 +29,20 @@ export function setDemoMode(value: boolean): void {
   }
 }
 
+export function canQueryDemoMode(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.location?.origin === 'string' &&
+    window.location.origin.length > 0 &&
+    typeof fetch === 'function'
+  );
+}
+
 export function loadDemoMode(): Promise<boolean> {
+  if (!canQueryDemoMode()) return Promise.resolve(isDemoMode());
   loading ??= fetch(`${window.location.origin}/api/health`, { cache: 'no-store' })
     .then(async (response) => {
+      if (response.ok === false) return isDemoMode();
       const body = (await response.json()) as { demo?: unknown };
       if (typeof body.demo === 'boolean') setDemoMode(body.demo);
       return isDemoMode();
@@ -79,4 +90,10 @@ export function captureDemoPrint(target: Window, label: string): boolean {
   // The popup was only a staging area; a hidden print frame is removed by its owner.
   if (target !== window && !target.frameElement) target.close();
   return true;
+}
+
+/** Confirms server mode before deciding whether to divert browser printing. */
+export async function captureDemoPrintAsync(target: Window, label: string): Promise<boolean> {
+  if (!(await loadDemoMode())) return false;
+  return captureDemoPrint(target, label);
 }

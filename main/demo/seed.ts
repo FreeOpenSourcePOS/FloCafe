@@ -40,6 +40,7 @@ const COPIED_SETTINGS = new Set([
   'business_phone',
   'address',
   'phone',
+  'taxes_enabled',
   'tax_registered',
   'tax_registration_number',
   'state_code',

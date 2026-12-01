@@ -4109,6 +4109,7 @@
       "alert": "Bipe paralajmëruese"
     },
     "event": {
+      "channel_order": "Porosi hyrëse nga kanal i jashtëm",
       "new_kitchen_order": "Porosi e re për kuzhinën",
       "kitchen_order_changed": "Porosia ndryshoi ose u anulua",
       "scheduled_release": "Porosia e planifikuar shkoi në kuzhinë",

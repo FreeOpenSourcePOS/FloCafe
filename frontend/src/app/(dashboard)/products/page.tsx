@@ -2300,15 +2300,19 @@ export default function ProductsPage() {
                             selectedCategories.has(String(row.category.id)),
                           )
                         }
-                        onChange={(event) =>
-                          setSelectedCategories(
-                            new Set(
-                              event.target.checked
-                                ? visibleCategoryRows.map((row) => String(row.category.id))
-                                : [],
-                            ),
-                          )
-                        }
+                        onChange={(event) => {
+                          const visibleIds = visibleCategoryRows.map((row) =>
+                            String(row.category.id),
+                          );
+                          setSelectedCategories((current) => {
+                            const next = new Set(current);
+                            for (const id of visibleIds) {
+                              if (event.target.checked) next.add(id);
+                              else next.delete(id);
+                            }
+                            return next;
+                          });
+                        }}
                         className="rounded border-gray-300 dark:border-border"
                       />
                       {t('categoryName')}

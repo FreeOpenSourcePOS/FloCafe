@@ -4109,6 +4109,7 @@
       "alert": "صفارات تحذير"
     },
     "event": {
+      "channel_order": "طلب وارد من قناة خارجية",
       "new_kitchen_order": "طلب جديد للمطبخ",
       "kitchen_order_changed": "تم تعديل طلب أو إلغاؤه",
       "scheduled_release": "أُرسل طلب مجدول إلى المطبخ",

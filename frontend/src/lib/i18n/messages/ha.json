@@ -4109,6 +4109,7 @@
       "alert": "Ƙarar gargaɗi"
     },
     "event": {
+      "channel_order": "Oda mai shigowa daga waje",
       "new_kitchen_order": "Sabuwar oda ga kicin",
       "kitchen_order_changed": "An canza ko soke oda",
       "scheduled_release": "An tura odar da aka tsara zuwa kicin",

@@ -4109,6 +4109,7 @@
       "alert": "Mga babalang bip"
     },
     "event": {
+      "channel_order": "Papasok na order mula sa channel",
       "new_kitchen_order": "Bagong order para sa kusina",
       "kitchen_order_changed": "Binago o kinanselang order",
       "scheduled_release": "Naipadala sa kusina ang nakaiskedyul na order",

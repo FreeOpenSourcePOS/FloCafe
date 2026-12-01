@@ -4109,6 +4109,7 @@
       "alert": "Segnali di allarme"
     },
     "event": {
+      "channel_order": "Ordine in arrivo da un canale",
       "new_kitchen_order": "Nuovo ordine per la cucina",
       "kitchen_order_changed": "Ordine modificato o annullato",
       "scheduled_release": "Ordine programmato inviato in cucina",

@@ -11,12 +11,12 @@ import {
 } from '../../../shared/integrations';
 import type { DomainEvent } from '../../../shared/domain-events';
 import { getDatabase, now, withTxn } from '../../db';
-import { productRoutes } from '../../routes/products';
+import { productRoutes, updateSingleProductVariant } from '../../routes/products';
 import { recordAudit } from '../audit-log';
 import { subscribeDomainEvents } from '../domain-events';
 import { IntegrationError } from './errors';
 import { objectInput, optionalText, textInput, type Input } from './input';
-import { expectSuccess, invokeRoute, routeHandler } from './invoke';
+import { expectSuccess, invokeRouteSync, routeHandler } from './invoke';
 import type { WriteContext } from './orders';
 import { isoTime, productModel, productRow, storedTime } from './read';
 import { menuWriteGroups } from './settings';
@@ -45,7 +45,7 @@ const ROUTE_NAMES: Readonly<Record<string, string>> = {
 
 const ENTITY_TABLES: Readonly<Record<MappingEntityType, string>> = {
   product: 'products WHERE deleted_at IS NULL AND',
-  product_variant: 'product_variants WHERE',
+  product_variant: 'product_variants WHERE archived_at IS NULL AND',
   category: 'categories WHERE deleted_at IS NULL AND',
   addon_group: 'addon_groups WHERE',
   addon: 'addons WHERE',
@@ -235,12 +235,32 @@ const REMOVAL_EVENTS: Readonly<Record<string, MappingEntityType>> = {
 };
 
 export function clearMappingsForRemoval(event: DomainEvent): void {
+  const db = getDatabase();
+  if (event.type === 'menu.product.updated') {
+    db.prepare(
+      `DELETE FROM integration_mappings
+       WHERE entity_type = 'product_variant'
+         AND entity_id NOT IN (SELECT id FROM product_variants WHERE archived_at IS NULL)`,
+    ).run();
+    return;
+  }
   const type = REMOVAL_EVENTS[event.type];
   const id = event.data.entity_id;
   if (!type || id === null || id === undefined) return;
-  getDatabase()
-    .prepare('DELETE FROM integration_mappings WHERE entity_type = ? AND entity_id = ?')
-    .run(type, String(id));
+  db.prepare('DELETE FROM integration_mappings WHERE entity_type = ? AND entity_id = ?').run(
+    type,
+    String(id),
+  );
+  if (type === 'product') {
+    db.prepare(
+      `DELETE FROM integration_mappings
+       WHERE entity_type = 'product_variant'
+         AND (
+           entity_id IN (SELECT id FROM product_variants WHERE product_id = ?)
+           OR entity_id NOT IN (SELECT id FROM product_variants WHERE archived_at IS NULL)
+         )`,
+    ).run(String(id));
+  }
 }
 
 subscribeDomainEvents(clearMappingsForRemoval);
@@ -298,14 +318,14 @@ function routeBody(input: Input, fields: string[]): Input {
   );
 }
 
-async function writeProduct(
+function writeProductSync(
   context: WriteContext,
   productId: string,
   body: Input,
   path: '/:id' | '/:id/stock',
 ) {
   const method = path === '/:id' ? 'put' : 'post';
-  const result = await invokeRoute(routeHandler(productRoutes, method, path), context.req, {
+  const result = invokeRouteSync(routeHandler(productRoutes, method, path), context.req, {
     method,
     path: path.replace(':id', productId),
     params: { id: productId },
@@ -322,21 +342,23 @@ function productReply(context: WriteContext, id: string, changed: string[]) {
 export async function updateProduct(context: WriteContext, productId: string, body: unknown) {
   const input = objectInput(body, ['updated_at', ...Object.keys(PRODUCT_FIELDS)]);
   checkTypes(input);
-  const row = productRow(productId);
-  const changed = changedFields(row, input, PRODUCT_FIELDS);
   const system = context.key.externalSystem;
-  if (changed.length === 0) {
+  return withTxn(() => {
+    const row = productRow(productId);
+    const changed = changedFields(row, input, PRODUCT_FIELDS);
+    if (changed.length === 0) {
+      refreshMapping(system, 'product', productId);
+      return productReply(context, productId, []);
+    }
+    const groups = new Set(changed.map((field) => PRODUCT_FIELDS[field]));
+    requireGroups(groups);
+    const updatedAt = changeTime(input.updated_at);
+    refuseStale('product', row, groups, updatedAt);
+    writeProductSync(context, productId, routeBody(input, changed), '/:id');
+    stampChanges('product', productId, groups, updatedAt);
     refreshMapping(system, 'product', productId);
-    return productReply(context, productId, []);
-  }
-  const groups = new Set(changed.map((field) => PRODUCT_FIELDS[field]));
-  requireGroups(groups);
-  const updatedAt = changeTime(input.updated_at);
-  refuseStale('product', row, groups, updatedAt);
-  await writeProduct(context, productId, routeBody(input, changed), '/:id');
-  stampChanges('product', productId, groups, updatedAt);
-  refreshMapping(system, 'product', productId);
-  return productReply(context, productId, changed);
+    return productReply(context, productId, changed);
+  });
 }
 
 /** Creates the product, or updates the one this system already mapped to the id. */
@@ -371,32 +393,26 @@ export async function upsertProduct(context: WriteContext, body: unknown) {
       ...provided.map((field) => PRODUCT_FIELDS[field]),
     ]),
   );
-  const result = await invokeRoute(routeHandler(productRoutes, 'post', '/'), context.req, {
-    method: 'post',
-    path: '/',
-    body: {
-      ...routeBody(input, provided),
-      name: textInput(input.name, 'name', 200),
-      price: input.price,
-      category_id: optionalText(input.category_id, 'category_id', 100),
-      sku: optionalText(input.sku, 'sku', 100),
-      // Staff decide when a new product goes on sale unless availability is synced.
-      is_active: input.available === true,
-    },
-    userId: context.userId,
+  const createBody = {
+    ...routeBody(input, provided),
+    name: textInput(input.name, 'name', 200),
+    price: input.price,
+    category_id: optionalText(input.category_id, 'category_id', 100),
+    sku: optionalText(input.sku, 'sku', 100),
+    // Staff decide when a new product goes on sale unless availability is synced.
+    is_active: input.available === true,
+  };
+  return withTxn(() => {
+    const result = invokeRouteSync(routeHandler(productRoutes, 'post', '/'), context.req, {
+      method: 'post',
+      path: '/',
+      body: createBody,
+      userId: context.userId,
+    });
+    const id = String(expectSuccess(result, 'product_refused').product.id);
+    saveMapping(system, 'product', id, externalId);
+    return { ...productReply(context, id, provided), created: true };
   });
-  const id = String(expectSuccess(result, 'product_refused').product.id);
-  saveMapping(system, 'product', id, externalId);
-  return { ...productReply(context, id, provided), created: true };
-}
-
-function variantRows(productId: string, includeId: string): Row[] {
-  return getDatabase()
-    .prepare(
-      `SELECT * FROM product_variants WHERE product_id = ? AND (is_active = 1 OR id = ?)
-       ORDER BY sort_order, rowid`,
-    )
-    .all(productId, includeId) as Row[];
 }
 
 function variantRow(productId: string, variantId: string): Row {
@@ -408,31 +424,6 @@ function variantRow(productId: string, variantId: string): Row {
   return row;
 }
 
-/**
- * The POS route replaces the whole variant list, so every sellable variant is
- * sent back unchanged apart from the one being written. Stock is left out unless
- * it is the value being set.
- */
-function variantPayload(productId: string, variantId: string, change: Input): Input[] {
-  return variantRows(productId, variantId).map((row) => ({
-    id: row.id,
-    name: row.name,
-    sku: row.sku,
-    barcode: row.barcode,
-    price: Number(row.price),
-    online_price: row.online_price,
-    cost_price: row.cost_price,
-    track_inventory: row.track_inventory === 1,
-    low_stock_threshold: row.low_stock_threshold,
-    inventory_product_id: row.inventory_product_id,
-    inventory_deduction_quantity: row.inventory_deduction_quantity,
-    recipe_multiplier: row.recipe_multiplier,
-    is_active: row.is_active === 1,
-    sort_order: row.sort_order,
-    ...(row.id === variantId ? change : {}),
-  }));
-}
-
 export async function updateVariant(
   context: WriteContext,
   productId: string,
@@ -441,18 +432,38 @@ export async function updateVariant(
 ) {
   const input = objectInput(body, ['updated_at', ...Object.keys(VARIANT_FIELDS)]);
   checkTypes(input);
-  const row = variantRow(productId, variantId);
-  const changed = changedFields(row, input, VARIANT_FIELDS);
-  if (changed.length === 0) return productReply(context, productId, []);
-  const groups = new Set(changed.map((field) => VARIANT_FIELDS[field]));
-  requireGroups(groups);
-  const updatedAt = changeTime(input.updated_at);
-  refuseStale('product_variant', row, groups, updatedAt);
-  const variants = variantPayload(productId, variantId, routeBody(input, changed));
-  await writeProduct(context, productId, { variants }, '/:id');
-  stampChanges('product_variant', variantId, groups, updatedAt);
-  refreshMapping(context.key.externalSystem, 'product_variant', variantId);
-  return productReply(context, productId, changed);
+  return withTxn(() => {
+    const row = variantRow(productId, variantId);
+    const changed = changedFields(row, input, VARIANT_FIELDS);
+    if (changed.length === 0) {
+      refreshMapping(context.key.externalSystem, 'product_variant', variantId);
+      return productReply(context, productId, []);
+    }
+    const groups = new Set(changed.map((field) => VARIANT_FIELDS[field]));
+    requireGroups(groups);
+    const updatedAt = changeTime(input.updated_at);
+    refuseStale('product_variant', row, groups, updatedAt);
+    try {
+      updateSingleProductVariant(getDatabase(), {
+        productId,
+        variantId,
+        price: changed.includes('price') ? (input.price as number) : undefined,
+        isActive: changed.includes('available') ? (input.available as boolean) : undefined,
+      });
+    } catch (error: any) {
+      if (Number.isInteger(error?.statusCode) && error.statusCode < 500) {
+        throw new IntegrationError(
+          error.statusCode,
+          typeof error.code === 'string' ? error.code.toLowerCase() : 'product_refused',
+          String(error.message ?? 'The POS refused the request'),
+        );
+      }
+      throw error;
+    }
+    stampChanges('product_variant', variantId, groups, updatedAt);
+    refreshMapping(context.key.externalSystem, 'product_variant', variantId);
+    return productReply(context, productId, changed);
+  });
 }
 
 export async function setStock(context: WriteContext, productId: string, body: unknown) {
@@ -468,18 +479,12 @@ export async function setStock(context: WriteContext, productId: string, body: u
   const note = optionalText(input.reason, 'reason', 200);
   const reason = `Integration ${context.key.label}${note ? `: ${note}` : ''}`.slice(0, 200);
   const variantId = optionalText(input.variant_id, 'variant_id', 100);
-  if (!variantId) {
-    productRow(productId);
-    await writeProduct(context, productId, { action, quantity, reason }, '/:id/stock');
-  } else {
-    const current = Number(variantRow(productId, variantId).stock_quantity ?? 0);
-    const target =
-      action === 'set' ? quantity : current + (action === 'increase' ? quantity : -quantity);
-    if (target < 0) {
-      throw new IntegrationError(409, 'insufficient_stock', 'Stock cannot go below zero');
-    }
-    const variants = variantPayload(productId, variantId, { stock_quantity: target });
-    await writeProduct(context, productId, { variants, reason }, '/:id');
-  }
+  productRow(productId);
+  writeProductSync(
+    context,
+    productId,
+    { ...(variantId ? { variant_id: variantId } : {}), action, quantity, reason },
+    '/:id/stock',
+  );
   return productReply(context, productId, ['stock']);
 }

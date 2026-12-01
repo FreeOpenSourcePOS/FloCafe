@@ -4109,6 +4109,7 @@
       "alert": "بوق‌های هشدار"
     },
     "event": {
+      "channel_order": "سفارش ورودی از کانال خارجی",
       "new_kitchen_order": "سفارش تازه برای آشپزخانه",
       "kitchen_order_changed": "سفارش تغییر کرد یا لغو شد",
       "scheduled_release": "سفارش زمان‌بندی‌شده به آشپزخانه رفت",

@@ -1595,6 +1595,59 @@ function recordProductUpdate(
   });
 }
 
+/** Updates price and/or availability of a single variant without touching sibling variants. */
+export function updateSingleProductVariant(
+  db: ReturnType<typeof getDatabase>,
+  input: { productId: string; variantId: string; price?: number; isActive?: boolean },
+): void {
+  const { productId, variantId, price, isActive } = input;
+  db.transaction(() => {
+    const product = db
+      .prepare('SELECT * FROM products WHERE id = ? AND deleted_at IS NULL')
+      .get(productId) as Record<string, unknown> | undefined;
+    if (!product) {
+      throw Object.assign(new Error('Product not found'), {
+        statusCode: 404,
+        code: 'product_not_found',
+      });
+    }
+    const variant = db
+      .prepare('SELECT * FROM product_variants WHERE id = ? AND product_id = ?')
+      .get(variantId, productId) as
+      | { id: string; barcode: string | null; is_active: number }
+      | undefined;
+    if (!variant) {
+      throw Object.assign(new Error('Variant not found'), {
+        statusCode: 404,
+        code: 'variant_not_found',
+      });
+    }
+    if (isActive === true && variant.is_active !== 1 && variant.barcode) {
+      const barcodeError = validateCatalogBarcodes(db, {
+        productId,
+        productBarcode: normalizeBarcode(product.barcode),
+        variantBarcodes: [variant.barcode],
+        payloadVariantIds: [variantId],
+        deactivatedVariantIds: [],
+      });
+      if (barcodeError) {
+        throw Object.assign(new Error(barcodeError), { statusCode: 400, code: 'barcode_conflict' });
+      }
+    }
+    const variantsBefore = auditVariantSnapshot(db, productId);
+    const nextActive = isActive === undefined ? null : isActive ? 1 : 0;
+    db.prepare(
+      `UPDATE product_variants
+       SET price = COALESCE(?, price),
+           is_active = COALESCE(?, is_active),
+           archived_at = CASE WHEN ? = 1 THEN NULL ELSE archived_at END,
+           updated_at = ?
+       WHERE id = ? AND product_id = ?`,
+    ).run(price ?? null, nextActive, nextActive, now(), variantId, productId);
+    recordProductUpdate(db, productId, product, variantsBefore, undefined);
+  })();
+}
+
 router.post('/', requirePermission('catalog.manage'), (req: Request, res: Response) => {
   try {
     const {
@@ -2270,6 +2323,9 @@ router.delete('/:id', requirePermission('catalog.manage'), (req: Request, res: R
 router.post('/:id/stock', requirePermission('inventory.manage'), (req: Request, res: Response) => {
   try {
     const { action, quantity } = req.body;
+    const rawVariantId = req.body.variant_id;
+    const variantId =
+      typeof rawVariantId === 'string' && rawVariantId.trim() ? rawVariantId.trim() : null;
 
     if (!action || quantity === undefined) {
       captureProductStockValidation('action_required');
@@ -2298,6 +2354,54 @@ router.post('/:id/stock', requirePermission('inventory.manage'), (req: Request, 
       (req as Request & { user?: { userId?: string } }).user?.userId || '',
     );
     const updated = db.transaction(() => {
+      if (variantId) {
+        const currentVariant = db
+          .prepare(
+            'SELECT id, name, stock_quantity FROM product_variants WHERE id = ? AND product_id = ?',
+          )
+          .get(variantId, req.params.id) as
+          | { id: string; name?: string; stock_quantity?: number }
+          | undefined;
+        if (!currentVariant) {
+          throw Object.assign(new Error('Variant not found'), {
+            statusCode: 404,
+            code: 'variant_not_found',
+          });
+        }
+        const currentStock = Number(currentVariant.stock_quantity ?? 0);
+        const quantityDelta =
+          action === 'set' ? quantity - currentStock : action === 'increase' ? quantity : -quantity;
+        if (quantityDelta !== 0) {
+          adjustProductStock(db, {
+            productId: String(req.params.id),
+            variantId,
+            quantityDelta,
+            movementType: 'adjustment',
+            referenceType: 'manual_adjustment',
+            referenceId: `${req.params.id}:${variantId}:${now()}`,
+            reason: adjustmentReason,
+            actorUserId,
+          });
+        }
+        const savedVariant = db
+          .prepare('SELECT stock_quantity FROM product_variants WHERE id = ? AND product_id = ?')
+          .get(variantId, req.params.id) as { stock_quantity?: number };
+        const savedProduct = db.prepare('SELECT * FROM products WHERE id = ?').get(req.params.id) as {
+          name?: string;
+        };
+        if (quantityDelta !== 0) {
+          recordAudit({
+            action: 'product.stock_adjusted',
+            entityId: String(req.params.id),
+            entityName: savedProduct.name,
+            before: { stock_quantity: currentStock },
+            after: { stock_quantity: savedVariant.stock_quantity },
+            details: { reason: adjustmentReason, variant_id: variantId },
+          });
+        }
+        return savedProduct;
+      }
+
       const current = db
         .prepare('SELECT stock_quantity FROM products WHERE id = ? AND deleted_at IS NULL')
         .get(req.params.id) as { stock_quantity?: number } | undefined;
@@ -2337,9 +2441,10 @@ router.post('/:id/stock', requirePermission('inventory.manage'), (req: Request, 
     res.locals.postHogError = error;
     console.error('[API] Internal error:', error);
     const statusCode = Number.isInteger(error?.statusCode) ? error.statusCode : 500;
-    res
-      .status(statusCode)
-      .json({ error: statusCode >= 500 ? 'Internal server error' : error.message });
+    res.status(statusCode).json({
+      error: statusCode >= 500 ? 'Internal server error' : error.message,
+      ...(statusCode < 500 && typeof error?.code === 'string' ? { code: error.code } : {}),
+    });
   }
 });
 

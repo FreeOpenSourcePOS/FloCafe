@@ -3934,7 +3934,9 @@
       "api_key": "Kunci API",
       "integration_settings": "API integrasi",
       "integration_mapping": "Tautan sinkronisasi menu",
-      "webhook": "Notifikasi webhook"
+      "webhook": "Notifikasi webhook",
+      "channel_order": "Pesanan kanal",
+      "channel_order_settings": "Pengaturan pesanan kanal"
     },
     "verb": {
       "created": "Dibuat",
@@ -4003,7 +4005,11 @@
       "entered": "Dimasuki",
       "exited": "Dikeluarkan",
       "reset": "Diatur ulang",
-      "replayed": "Dikirim ulang"
+      "replayed": "Dikirim ulang",
+      "received": "Diterima",
+      "accepted": "Disetujui",
+      "rejected": "Ditolak",
+      "expired": "Kedaluwarsa"
     },
     "title": "Log audit",
     "subtitle": "Siapa melakukan apa, kapan, dan dari mana.",

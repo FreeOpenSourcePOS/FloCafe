@@ -3934,7 +3934,9 @@
       "api_key": "APIキー",
       "integration_settings": "連携API",
       "integration_mapping": "メニュー同期の紐付け",
-      "webhook": "Webhook通知"
+      "webhook": "Webhook通知",
+      "channel_order": "チャネル注文",
+      "channel_order_settings": "チャネル注文の設定"
     },
     "verb": {
       "created": "作成済み",
@@ -4003,7 +4005,11 @@
       "entered": "開始",
       "exited": "終了",
       "reset": "リセット",
-      "replayed": "再送しました"
+      "replayed": "再送しました",
+      "received": "受信済み",
+      "accepted": "承認済み",
+      "rejected": "却下済み",
+      "expired": "期限切れ"
     },
     "title": "監査ログ",
     "subtitle": "誰が、何を、いつ、どこから行ったか。",

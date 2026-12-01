@@ -3934,7 +3934,9 @@
       "api_key": "API-Schlüssel",
       "integration_settings": "Integrations-API",
       "integration_mapping": "Verknüpfung zum Speisekartenabgleich",
-      "webhook": "Webhook-Meldungen"
+      "webhook": "Webhook-Meldungen",
+      "channel_order": "Kanalbestellung",
+      "channel_order_settings": "Einstellungen für Kanalbestellungen"
     },
     "verb": {
       "created": "Erstellt",
@@ -4003,7 +4005,11 @@
       "entered": "Gestartet",
       "exited": "Beendet",
       "reset": "Zurückgesetzt",
-      "replayed": "Erneut gesendet"
+      "replayed": "Erneut gesendet",
+      "received": "Eingegangen",
+      "accepted": "Angenommen",
+      "rejected": "Abgelehnt",
+      "expired": "Abgelaufen"
     },
     "title": "Prüfprotokoll",
     "subtitle": "Wer hat was getan, wann und von wo.",

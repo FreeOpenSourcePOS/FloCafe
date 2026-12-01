@@ -4004,7 +4004,9 @@
       "api_key": "API key",
       "integration_settings": "Integration API",
       "integration_mapping": "Menu sync link",
-      "webhook": "Webhooks"
+      "webhook": "Webhooks",
+      "channel_order": "Channel order",
+      "channel_order_settings": "Channel order settings"
     },
     "verb": {
       "created": "Created",
@@ -4073,7 +4075,11 @@
       "entered": "Entered",
       "exited": "Exited",
       "reset": "Reset",
-      "replayed": "Sent again"
+      "replayed": "Sent again",
+      "received": "Received",
+      "accepted": "Accepted",
+      "rejected": "Rejected",
+      "expired": "Expired"
     }
   },
   "sounds": {

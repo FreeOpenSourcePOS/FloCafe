@@ -3934,7 +3934,9 @@
       "api_key": "API-sleutel",
       "integration_settings": "Integratie-API",
       "integration_mapping": "Koppeling voor menusynchronisatie",
-      "webhook": "Webhookberichten"
+      "webhook": "Webhookberichten",
+      "channel_order": "Kanaalbestelling",
+      "channel_order_settings": "Instellingen voor kanaalbestellingen"
     },
     "verb": {
       "created": "Gemaakt",
@@ -4003,7 +4005,11 @@
       "entered": "Gestart",
       "exited": "Verlaten",
       "reset": "Hersteld",
-      "replayed": "Opnieuw verzonden"
+      "replayed": "Opnieuw verzonden",
+      "received": "Ontvangen",
+      "accepted": "Geaccepteerd",
+      "rejected": "Afgewezen",
+      "expired": "Verlopen"
     },
     "title": "Controlelogboek",
     "subtitle": "Wie deed wat, wanneer en vanaf waar.",

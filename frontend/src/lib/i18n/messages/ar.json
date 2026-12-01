@@ -3934,7 +3934,9 @@
       "api_key": "مفتاح API",
       "integration_settings": "واجهة برمجة التكامل",
       "integration_mapping": "رابط مزامنة القائمة",
-      "webhook": "إشعارات الويب"
+      "webhook": "إشعارات الويب",
+      "channel_order": "طلب قناة",
+      "channel_order_settings": "إعدادات طلبات القنوات"
     },
     "verb": {
       "created": "تم إنشاؤه",
@@ -4003,7 +4005,11 @@
       "entered": "تم الدخول",
       "exited": "تم الخروج",
       "reset": "تمت إعادة الضبط",
-      "replayed": "أُعيد إرساله"
+      "replayed": "أُعيد إرساله",
+      "received": "تم الاستلام",
+      "accepted": "تم القبول",
+      "rejected": "تم الرفض",
+      "expired": "انتهت صلاحيته"
     },
     "title": "سجل التدقيق",
     "subtitle": "من فعل ماذا ومتى ومن أين.",

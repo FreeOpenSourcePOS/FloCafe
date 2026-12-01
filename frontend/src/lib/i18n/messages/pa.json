@@ -3934,7 +3934,9 @@
       "api_key": "API ਕੁੰਜੀ",
       "integration_settings": "ਇੰਟੀਗ੍ਰੇਸ਼ਨ API",
       "integration_mapping": "ਮੀਨੂ ਸਿੰਕ ਲਿੰਕ",
-      "webhook": "ਵੈੱਬਹੁੱਕ"
+      "webhook": "ਵੈੱਬਹੁੱਕ",
+      "channel_order": "ਚੈਨਲ ਆਰਡਰ",
+      "channel_order_settings": "ਚੈਨਲ ਆਰਡਰ ਸੈਟਿੰਗਾਂ"
     },
     "verb": {
       "created": "ਬਣਾਇਆ ਗਿਆ",
@@ -4003,7 +4005,11 @@
       "entered": "ਦਾਖਲ ਹੋਏ",
       "exited": "ਬਾਹਰ ਆਏ",
       "reset": "ਰੀਸੈੱਟ ਕੀਤਾ",
-      "replayed": "ਮੁੜ ਭੇਜਿਆ"
+      "replayed": "ਮੁੜ ਭੇਜਿਆ",
+      "received": "ਪ੍ਰਾਪਤ ਹੋਇਆ",
+      "accepted": "ਸਵੀਕਾਰ ਕੀਤਾ",
+      "rejected": "ਅਸਵੀਕਾਰ ਕੀਤਾ",
+      "expired": "ਮਿਆਦ ਪੁੱਗ ਗਈ"
     },
     "title": "ਆਡਿਟ ਲੌਗ",
     "subtitle": "ਕਿਸ ਨੇ ਕੀ ਕੀਤਾ, ਕਦੋਂ ਅਤੇ ਕਿੱਥੋਂ।",

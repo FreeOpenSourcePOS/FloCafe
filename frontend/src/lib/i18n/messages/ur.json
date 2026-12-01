@@ -3934,7 +3934,9 @@
       "api_key": "API کلید",
       "integration_settings": "انٹیگریشن API",
       "integration_mapping": "مینو سنک لنک",
-      "webhook": "ویب ہکس"
+      "webhook": "ویب ہکس",
+      "channel_order": "چینل آرڈر",
+      "channel_order_settings": "چینل آرڈر ترتیبات"
     },
     "verb": {
       "created": "بنایا گیا",
@@ -4003,7 +4005,11 @@
       "entered": "داخل ہوئے",
       "exited": "باہر نکلے",
       "reset": "ری سیٹ ہوا",
-      "replayed": "دوبارہ بھیجا گیا"
+      "replayed": "دوبارہ بھیجا گیا",
+      "received": "موصول ہوا",
+      "accepted": "قبول کیا گیا",
+      "rejected": "مسترد کیا گیا",
+      "expired": "میعاد ختم ہوئی"
     },
     "title": "آڈٹ لاگ",
     "subtitle": "کس نے کیا کیا، کب اور کہاں سے۔",

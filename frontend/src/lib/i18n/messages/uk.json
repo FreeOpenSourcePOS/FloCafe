@@ -3934,7 +3934,9 @@
       "api_key": "Ключ API",
       "integration_settings": "API інтеграції",
       "integration_mapping": "Зв’язок синхронізації меню",
-      "webhook": "Вебхуки"
+      "webhook": "Вебхуки",
+      "channel_order": "Замовлення з каналу",
+      "channel_order_settings": "Налаштування замовлень із каналів"
     },
     "verb": {
       "created": "Створено",
@@ -4003,7 +4005,11 @@
       "entered": "Вхід виконано",
       "exited": "Вихід виконано",
       "reset": "Скинуто",
-      "replayed": "Надіслано повторно"
+      "replayed": "Надіслано повторно",
+      "received": "Отримано",
+      "accepted": "Прийнято",
+      "rejected": "Відхилено",
+      "expired": "Термін минув"
     },
     "title": "Журнал аудиту",
     "subtitle": "Хто, що, коли й звідки зробив.",

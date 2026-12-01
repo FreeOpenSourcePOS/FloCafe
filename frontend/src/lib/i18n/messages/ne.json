@@ -3934,7 +3934,9 @@
       "api_key": "API कुञ्जी",
       "integration_settings": "एकीकरण API",
       "integration_mapping": "मेनु सिङ्क लिङ्क",
-      "webhook": "वेबहुक"
+      "webhook": "वेबहुक",
+      "channel_order": "च्यानल अर्डर",
+      "channel_order_settings": "च्यानल अर्डर सेटिङ"
     },
     "verb": {
       "created": "सिर्जना गरियो",
@@ -4003,7 +4005,11 @@
       "entered": "प्रवेश गरियो",
       "exited": "बाहिरियो",
       "reset": "रिसेट गरियो",
-      "replayed": "फेरि पठाइयो"
+      "replayed": "फेरि पठाइयो",
+      "received": "प्राप्त भयो",
+      "accepted": "स्वीकार गरियो",
+      "rejected": "अस्वीकार गरियो",
+      "expired": "म्याद सकियो"
     },
     "title": "अडिट लग",
     "subtitle": "कसले के गर्यो, कहिले र कहाँबाट।",

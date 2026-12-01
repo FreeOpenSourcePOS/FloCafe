@@ -3934,7 +3934,9 @@
       "api_key": "Kunci API anyar utawa lawas",
       "integration_settings": "API integrasi",
       "integration_mapping": "Pranala sinkron menu",
-      "webhook": "Kabar webhook"
+      "webhook": "Kabar webhook",
+      "channel_order": "Pesenan saluran",
+      "channel_order_settings": "Setelan pesenan saluran"
     },
     "verb": {
       "created": "Digawe",
@@ -4003,7 +4005,11 @@
       "entered": "Dilebokake",
       "exited": "Ditinggal",
       "reset": "Direset",
-      "replayed": "Dikirim maneh"
+      "replayed": "Dikirim maneh",
+      "received": "Katampa",
+      "accepted": "Disetujoni",
+      "rejected": "Ditolak",
+      "expired": "Kadaluwarsa"
     },
     "title": "Cathetan audit",
     "subtitle": "Sapa nindakake apa, kapan, lan saka ngendi.",

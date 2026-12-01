@@ -3934,7 +3934,9 @@
       "api_key": "API 密钥",
       "integration_settings": "集成 API",
       "integration_mapping": "菜单同步关联",
-      "webhook": "Webhook 通知"
+      "webhook": "Webhook 通知",
+      "channel_order": "渠道订单",
+      "channel_order_settings": "渠道订单设置"
     },
     "verb": {
       "created": "已创建",
@@ -4003,7 +4005,11 @@
       "entered": "已进入",
       "exited": "已退出",
       "reset": "已重置",
-      "replayed": "已重新发送"
+      "replayed": "已重新发送",
+      "received": "已接收",
+      "accepted": "已接受",
+      "rejected": "已拒绝",
+      "expired": "已过期"
     },
     "title": "审计日志",
     "subtitle": "谁在何时何地做了什么。",

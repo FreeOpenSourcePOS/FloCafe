@@ -3934,7 +3934,9 @@
       "api_key": "Khóa API",
       "integration_settings": "API tích hợp",
       "integration_mapping": "Liên kết đồng bộ thực đơn",
-      "webhook": "Thông báo webhook"
+      "webhook": "Thông báo webhook",
+      "channel_order": "Đơn hàng từ kênh",
+      "channel_order_settings": "Cài đặt đơn hàng từ kênh"
     },
     "verb": {
       "created": "Đã tạo",
@@ -4003,7 +4005,11 @@
       "entered": "Đã vào",
       "exited": "Đã thoát",
       "reset": "Đã đặt lại",
-      "replayed": "Đã gửi lại"
+      "replayed": "Đã gửi lại",
+      "received": "Đã nhận",
+      "accepted": "Đã chấp nhận",
+      "rejected": "Đã từ chối",
+      "expired": "Đã hết hạn"
     },
     "title": "Nhật ký kiểm tra",
     "subtitle": "Ai đã làm gì, khi nào và từ đâu.",

@@ -3934,7 +3934,9 @@
       "api_key": "API कुंजी",
       "integration_settings": "इंटीग्रेशन API",
       "integration_mapping": "मेनू सिंक लिंक",
-      "webhook": "वेबहुक"
+      "webhook": "वेबहुक",
+      "channel_order": "चैनल ऑर्डर",
+      "channel_order_settings": "चैनल ऑर्डर सेटिंग"
     },
     "verb": {
       "created": "बनाया गया",
@@ -4003,7 +4005,11 @@
       "entered": "प्रवेश किया",
       "exited": "बाहर निकले",
       "reset": "रीसेट किया",
-      "replayed": "दोबारा भेजा गया"
+      "replayed": "दोबारा भेजा गया",
+      "received": "प्राप्त हुआ",
+      "accepted": "स्वीकृत",
+      "rejected": "अस्वीकृत",
+      "expired": "समय-सीमा समाप्त"
     },
     "title": "ऑडिट लॉग",
     "subtitle": "किसने क्या किया, कब और कहाँ से।",

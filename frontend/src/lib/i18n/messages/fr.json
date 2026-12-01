@@ -3934,7 +3934,9 @@
       "api_key": "Clé d’API",
       "integration_settings": "API d’intégration",
       "integration_mapping": "Lien de synchronisation de la carte",
-      "webhook": "Notifications webhook"
+      "webhook": "Notifications webhook",
+      "channel_order": "Commande de canal",
+      "channel_order_settings": "Réglages des commandes de canal"
     },
     "verb": {
       "created": "Créé",
@@ -4003,7 +4005,11 @@
       "entered": "Ouvert",
       "exited": "Quitté",
       "reset": "Réinitialisé",
-      "replayed": "Renvoyé"
+      "replayed": "Renvoyé",
+      "received": "Reçue",
+      "accepted": "Acceptée",
+      "rejected": "Refusée",
+      "expired": "Expirée"
     },
     "title": "Journal d’audit",
     "subtitle": "Qui a fait quoi, quand et d’où.",

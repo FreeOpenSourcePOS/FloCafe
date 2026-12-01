@@ -3934,7 +3934,9 @@
       "api_key": "API కీ",
       "integration_settings": "ఇంటిగ్రేషన్ API",
       "integration_mapping": "మెనూ సింక్ లింక్",
-      "webhook": "వెబ్హుక్లు"
+      "webhook": "వెబ్హుక్లు",
+      "channel_order": "ఛానల్ ఆర్డర్",
+      "channel_order_settings": "ఛానల్ ఆర్డర్ సెట్టింగ్లు"
     },
     "verb": {
       "created": "సృష్టించబడింది",
@@ -4003,7 +4005,11 @@
       "entered": "ప్రవేశించారు",
       "exited": "నిష్క్రమించారు",
       "reset": "రీసెట్ చేయబడింది",
-      "replayed": "మళ్లీ పంపబడింది"
+      "replayed": "మళ్లీ పంపబడింది",
+      "received": "అందింది",
+      "accepted": "ఆమోదించబడింది",
+      "rejected": "తిరస్కరించబడింది",
+      "expired": "గడువు ముగిసింది"
     },
     "title": "ఆడిట్ లాగ్",
     "subtitle": "ఎవరు ఏమి చేశారు, ఎప్పుడు, ఎక్కడి నుండి.",

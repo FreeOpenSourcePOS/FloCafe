@@ -3934,7 +3934,9 @@
       "api_key": "API কী",
       "integration_settings": "ইন্টিগ্রেশন API",
       "integration_mapping": "মেনু সিঙ্ক সংযোগ",
-      "webhook": "ওয়েবহুক"
+      "webhook": "ওয়েবহুক",
+      "channel_order": "চ্যানেল অর্ডার",
+      "channel_order_settings": "চ্যানেল অর্ডার সেটিংস"
     },
     "verb": {
       "created": "তৈরি হয়েছে",
@@ -4003,7 +4005,11 @@
       "entered": "প্রবেশ করা হয়েছে",
       "exited": "বের হওয়া হয়েছে",
       "reset": "রিসেট করা হয়েছে",
-      "replayed": "আবার পাঠানো হয়েছে"
+      "replayed": "আবার পাঠানো হয়েছে",
+      "received": "পাওয়া গেছে",
+      "accepted": "গ্রহণ করা হয়েছে",
+      "rejected": "প্রত্যাখ্যান করা হয়েছে",
+      "expired": "মেয়াদ উত্তীর্ণ"
     },
     "title": "অডিট লগ",
     "subtitle": "কে কী করেছেন, কখন এবং কোথা থেকে।",

@@ -3934,7 +3934,9 @@
       "api_key": "Clave de API",
       "integration_settings": "API de integración",
       "integration_mapping": "Enlace de sincronización del menú",
-      "webhook": "Avisos por webhook"
+      "webhook": "Avisos por webhook",
+      "channel_order": "Pedido de canal",
+      "channel_order_settings": "Ajustes de pedidos de canales"
     },
     "verb": {
       "created": "Creada",
@@ -4003,7 +4005,11 @@
       "entered": "Iniciado",
       "exited": "Cerrado",
       "reset": "Restablecido",
-      "replayed": "Reenviado"
+      "replayed": "Reenviado",
+      "received": "Recibido",
+      "accepted": "Aceptado",
+      "rejected": "Rechazado",
+      "expired": "Caducado"
     },
     "title": "Registro de auditoría",
     "subtitle": "Quién hizo qué, cuándo y desde dónde.",

@@ -3934,7 +3934,9 @@
       "api_key": "Chiave API",
       "integration_settings": "API di integrazione",
       "integration_mapping": "Collegamento di sincronizzazione del menu",
-      "webhook": "Notifiche webhook"
+      "webhook": "Notifiche webhook",
+      "channel_order": "Ordine da canale",
+      "channel_order_settings": "Impostazioni ordini dai canali"
     },
     "verb": {
       "created": "Creato",
@@ -4003,7 +4005,11 @@
       "entered": "Avviata",
       "exited": "Chiusa",
       "reset": "Ripristinati",
-      "replayed": "Inviato di nuovo"
+      "replayed": "Inviato di nuovo",
+      "received": "Ricevuto",
+      "accepted": "Accettato",
+      "rejected": "Rifiutato",
+      "expired": "Scaduto"
     },
     "title": "Registro di controllo",
     "subtitle": "Chi ha fatto cosa, quando e da dove.",

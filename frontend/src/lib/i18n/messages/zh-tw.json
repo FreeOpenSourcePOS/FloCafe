@@ -3934,7 +3934,9 @@
       "api_key": "API 金鑰",
       "integration_settings": "整合 API",
       "integration_mapping": "菜單同步連結",
-      "webhook": "Webhook 通知"
+      "webhook": "Webhook 通知",
+      "channel_order": "通路訂單",
+      "channel_order_settings": "通路訂單設定"
     },
     "verb": {
       "created": "已建立",
@@ -4003,7 +4005,11 @@
       "entered": "已進入",
       "exited": "已退出",
       "reset": "已重設",
-      "replayed": "已重新傳送"
+      "replayed": "已重新傳送",
+      "received": "已接收",
+      "accepted": "已接受",
+      "rejected": "已拒絕",
+      "expired": "已逾期"
     },
     "title": "稽核日誌",
     "subtitle": "誰在何時何地做了什麼。",

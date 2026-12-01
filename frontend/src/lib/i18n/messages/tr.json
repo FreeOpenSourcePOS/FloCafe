@@ -3934,7 +3934,9 @@
       "api_key": "API anahtarı",
       "integration_settings": "Entegrasyon API’si",
       "integration_mapping": "Menü eşitleme bağlantısı",
-      "webhook": "Webhook bildirimleri"
+      "webhook": "Webhook bildirimleri",
+      "channel_order": "Kanal siparişi",
+      "channel_order_settings": "Kanal siparişi ayarları"
     },
     "verb": {
       "created": "Oluşturuldu",
@@ -4003,7 +4005,11 @@
       "entered": "Girildi",
       "exited": "Çıkıldı",
       "reset": "Sıfırlandı",
-      "replayed": "Yeniden gönderildi"
+      "replayed": "Yeniden gönderildi",
+      "received": "Alındı",
+      "accepted": "Kabul edildi",
+      "rejected": "Reddedildi",
+      "expired": "Süresi doldu"
     },
     "title": "Denetim günlüğü",
     "subtitle": "Kim, neyi, ne zaman ve nereden yaptı.",

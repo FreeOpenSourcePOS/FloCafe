@@ -3934,7 +3934,9 @@
       "api_key": "Ufunguo wa API",
       "integration_settings": "API ya muunganisho",
       "integration_mapping": "Kiungo cha kusawazisha menyu",
-      "webhook": "Arifa za webhook"
+      "webhook": "Arifa za webhook",
+      "channel_order": "Agizo la kituo",
+      "channel_order_settings": "Mipangilio ya maagizo ya vituo"
     },
     "verb": {
       "created": "Imeundwa",
@@ -4003,7 +4005,11 @@
       "entered": "Imeingiwa",
       "exited": "Imetoka",
       "reset": "Imewekwa upya",
-      "replayed": "Imetumwa tena"
+      "replayed": "Imetumwa tena",
+      "received": "Imepokelewa",
+      "accepted": "Imekubaliwa",
+      "rejected": "Imekataliwa",
+      "expired": "Muda umeisha"
     },
     "title": "Kumbukumbu ya ukaguzi",
     "subtitle": "Nani alifanya nini, lini, na kutoka wapi.",

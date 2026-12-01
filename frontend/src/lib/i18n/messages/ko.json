@@ -3934,7 +3934,9 @@
       "api_key": "API 키",
       "integration_settings": "연동 API",
       "integration_mapping": "메뉴 동기화 연결",
-      "webhook": "웹훅"
+      "webhook": "웹훅",
+      "channel_order": "채널 주문",
+      "channel_order_settings": "채널 주문 설정"
     },
     "verb": {
       "created": "생성됨",
@@ -4003,7 +4005,11 @@
       "entered": "시작됨",
       "exited": "종료됨",
       "reset": "초기화됨",
-      "replayed": "다시 보냄"
+      "replayed": "다시 보냄",
+      "received": "접수됨",
+      "accepted": "수락됨",
+      "rejected": "거절됨",
+      "expired": "만료됨"
     },
     "title": "감사 로그",
     "subtitle": "누가, 무엇을, 언제, 어디에서 했는지.",

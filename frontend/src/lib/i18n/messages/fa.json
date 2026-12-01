@@ -3934,7 +3934,9 @@
       "api_key": "کلید API",
       "integration_settings": "رابط برنامه‌نویسی یکپارچه‌سازی",
       "integration_mapping": "پیوند همگام‌سازی منو",
-      "webhook": "وب‌هوک‌ها"
+      "webhook": "وب‌هوک‌ها",
+      "channel_order": "سفارش کانال",
+      "channel_order_settings": "تنظیمات سفارش‌های کانال‌ها"
     },
     "verb": {
       "created": "ساخته‌شده",
@@ -4003,7 +4005,11 @@
       "entered": "وارد شد",
       "exited": "خارج شد",
       "reset": "بازنشانی شد",
-      "replayed": "دوباره ارسال شد"
+      "replayed": "دوباره ارسال شد",
+      "received": "دریافت شد",
+      "accepted": "پذیرفته شد",
+      "rejected": "رد شد",
+      "expired": "منقضی شد"
     },
     "title": "گزارش حسابرسی",
     "subtitle": "چه کسی چه کاری را، کی و از کجا انجام داد.",

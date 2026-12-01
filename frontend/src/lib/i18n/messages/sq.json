@@ -3934,7 +3934,9 @@
       "api_key": "Çelës API",
       "integration_settings": "API për integrim",
       "integration_mapping": "Lidhja e sinkronizimit të menysë",
-      "webhook": "Njoftimet webhook"
+      "webhook": "Njoftimet webhook",
+      "channel_order": "Porosi nga kanali",
+      "channel_order_settings": "Cilësimet e porosive nga kanalet"
     },
     "verb": {
       "created": "Krijuar",
@@ -4003,7 +4005,11 @@
       "entered": "U hy",
       "exited": "U dol",
       "reset": "U rivendos",
-      "replayed": "U dërgua sërish"
+      "replayed": "U dërgua sërish",
+      "received": "U mor",
+      "accepted": "U pranua",
+      "rejected": "U refuzua",
+      "expired": "Skadoi"
     },
     "title": "Regjistri i auditimit",
     "subtitle": "Kush bëri çfarë, kur dhe nga ku.",

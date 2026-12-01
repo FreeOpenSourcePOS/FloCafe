@@ -3934,7 +3934,9 @@
       "api_key": "Susi ng API",
       "integration_settings": "API para sa integrasyon",
       "integration_mapping": "Ugnay sa pag-sync ng menu",
-      "webhook": "Mga webhook"
+      "webhook": "Mga webhook",
+      "channel_order": "Order mula sa channel",
+      "channel_order_settings": "Setting ng mga order sa channel"
     },
     "verb": {
       "created": "Nagawa",
@@ -4003,7 +4005,11 @@
       "entered": "Pumasok",
       "exited": "Lumabas",
       "reset": "Na-reset",
-      "replayed": "Ipinadala muli"
+      "replayed": "Ipinadala muli",
+      "received": "Natanggap",
+      "accepted": "Tinanggap",
+      "rejected": "Tinanggihan",
+      "expired": "Nag-expire"
     },
     "title": "Talaan ng audit",
     "subtitle": "Sino ang gumawa ng ano, kailan, at mula saan.",

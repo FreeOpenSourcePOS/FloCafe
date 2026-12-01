@@ -3934,7 +3934,9 @@
       "api_key": "คีย์ API",
       "integration_settings": "API สำหรับเชื่อมต่อ",
       "integration_mapping": "ลิงก์ซิงก์เมนู",
-      "webhook": "เว็บฮุก"
+      "webhook": "เว็บฮุก",
+      "channel_order": "คำสั่งซื้อจากช่องทาง",
+      "channel_order_settings": "การตั้งค่าคำสั่งซื้อจากช่องทาง"
     },
     "verb": {
       "created": "สร้างแล้ว",
@@ -4003,7 +4005,11 @@
       "entered": "เข้าแล้ว",
       "exited": "ออกแล้ว",
       "reset": "รีเซ็ตแล้ว",
-      "replayed": "ส่งอีกครั้งแล้ว"
+      "replayed": "ส่งอีกครั้งแล้ว",
+      "received": "ได้รับแล้ว",
+      "accepted": "ตอบรับแล้ว",
+      "rejected": "ปฏิเสธแล้ว",
+      "expired": "หมดอายุแล้ว"
     },
     "title": "บันทึกการตรวจสอบ",
     "subtitle": "ใครทำอะไร เมื่อใด และจากที่ใด",

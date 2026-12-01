@@ -500,6 +500,98 @@ async function testDatabaseImportShutdownCancellation(): Promise<void> {
   }
 }
 
+async function testPreconnectedIdleTcpSocketDoesNotBlockShutdown(): Promise<void> {
+  const server = http.createServer((_request, response) => response.end('ok'));
+  installHttpShutdownTracking(server);
+  let onConnection: (() => void) | null = null;
+  const connected = new Promise<void>((resolve) => {
+    onConnection = resolve;
+  });
+  server.once('connection', () => onConnection?.());
+
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  assert(address && typeof address !== 'string');
+
+  const preconnect = net.createConnection({ host: '127.0.0.1', port: address.port });
+  preconnect.on('error', () => {});
+  try {
+    await connected;
+    const startedAt = Date.now();
+    await closeServerResources(server, null, 'preconnect test', 1_000);
+    assert.ok(
+      Date.now() - startedAt < 1_000,
+      'unused preconnected socket is closed immediately on shutdown',
+    );
+  } finally {
+    preconnect.destroy();
+  }
+}
+
+async function testInFlightKeepAliveRequestClosesImmediatelyAfterDrain(): Promise<void> {
+  for (const sendHeadersEarly of [false, true]) {
+    let releaseResponse: (() => void) | null = null;
+    let onRequest: (() => void) | null = null;
+    const requestStarted = new Promise<void>((resolve) => {
+      onRequest = resolve;
+    });
+
+    const server = http.createServer((_request, response) => {
+      if (sendHeadersEarly) {
+        response.writeHead(200, { 'Content-Type': 'text/plain' });
+        response.write('head-');
+      }
+      releaseResponse = () => response.end('tail');
+      onRequest?.();
+    });
+    installHttpShutdownTracking(server);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    assert(address && typeof address !== 'string');
+
+    const agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
+    try {
+      let body = '';
+      let connectionHeader: string | undefined;
+      const clientDone = new Promise<void>((resolve, reject) => {
+        const req = http.get({ host: '127.0.0.1', port: address.port, path: '/', agent }, (res) => {
+          connectionHeader = res.headers.connection;
+          res.setEncoding('utf8');
+          res.on('data', (chunk) => {
+            body += chunk;
+          });
+          res.once('end', resolve);
+          res.once('error', reject);
+        });
+        req.once('error', reject);
+      });
+
+      await requestStarted;
+      const startedAt = Date.now();
+      const shutdown = closeServerResources(
+        server,
+        null,
+        `keep-alive drain (${sendHeadersEarly ? 'headers-sent' : 'headers-pending'})`,
+        1_000,
+      );
+      await delay(20);
+      releaseResponse?.();
+
+      await Promise.all([clientDone, shutdown]);
+      assert.ok(
+        Date.now() - startedAt < 1_000,
+        'in-flight keep-alive socket closes promptly after draining',
+      );
+      assert.equal(body, sendHeadersEarly ? 'head-tail' : 'tail');
+      if (!sendHeadersEarly) {
+        assert.equal(connectionHeader, 'close');
+      }
+    } finally {
+      agent.destroy();
+    }
+  }
+}
+
 async function testPendingHttpListenIsCancelled(): Promise<void> {
   const server = http.createServer((_request, response) => response.end('ok'));
   server.listen(0, '127.0.0.1');
@@ -1934,6 +2026,8 @@ async function testFailedWindowRecovery(): Promise<void> {
   await testHttpStopsAcceptingBeforeSlowWebSocketDrain();
   await testTrackedHttpHandlerDrain();
   await testTimedOutHttpHandlerBarrier();
+  await testPreconnectedIdleTcpSocketDoesNotBlockShutdown();
+  await testInFlightKeepAliveRequestClosesImmediatelyAfterDrain();
   await testPendingHttpListenIsCancelled();
   console.log('phase entrypoints');
   await testEntrypointCoverage();

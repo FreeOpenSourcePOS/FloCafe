@@ -1,4 +1,5 @@
 import type * as http from 'node:http';
+import type * as net from 'node:net';
 import { WebSocket, type WebSocketServer } from 'ws';
 
 /** Maximum duration allowed for clean shutdown before forceful termination. */
@@ -20,10 +21,15 @@ type HttpRequestState = {
   work: Set<Promise<unknown>>;
   released: boolean;
   owner: HttpServerState;
+  response: http.ServerResponse;
+  socket: net.Socket | null;
 };
 
 type HttpServerState = {
   requests: Set<HttpRequestState>;
+  sockets: Map<net.Socket, number>;
+  upgradedSockets: Set<net.Socket>;
+  closing: boolean;
   closed: boolean;
 };
 
@@ -32,20 +38,100 @@ const trackedHttpServerStates = new Set<HttpServerState>();
 const httpRequestStates = new WeakMap<object, HttpRequestState>();
 const shuttingDownHttpServers = new Set<HttpServerState>();
 
+function disableKeepAlive(response: http.ServerResponse): void {
+  response.shouldKeepAlive = false;
+  if (!response.headersSent && typeof response.setHeader === 'function') {
+    try {
+      response.setHeader('Connection', 'close');
+    } catch {
+      // Ignore if the response stream is already finalized or destroyed.
+    }
+  }
+}
+
+function endSocketIfIdle(state: HttpServerState, socket: net.Socket | null): void {
+  if (!state.closing || !socket || socket.destroyed || socket.writableEnded) return;
+  if (state.upgradedSockets.has(socket)) return;
+  if ((state.sockets.get(socket) ?? 0) > 0) return;
+  socket.end();
+}
+
+function closeUnstartedSockets(state: HttpServerState): void {
+  // Node's closeIdleConnections() skips preconnected sockets with zero bytes read.
+  for (const [socket, activeRequests] of state.sockets) {
+    if (activeRequests > 0 || state.upgradedSockets.has(socket) || socket.destroyed) continue;
+    if (socket.bytesRead === 0) socket.destroy();
+  }
+}
+
 export function installHttpShutdownTracking(server: http.Server): HttpServerState {
   const existing = httpServerStates.get(server);
   if (existing) return existing;
 
-  const state: HttpServerState = { requests: new Set(), closed: false };
+  const state: HttpServerState = {
+    requests: new Set(),
+    sockets: new Map(),
+    upgradedSockets: new Set(),
+    closing: false,
+    closed: false,
+  };
   httpServerStates.set(server, state);
   trackedHttpServerStates.add(state);
+
+  const registerSocket = (socket: net.Socket): void => {
+    if (state.sockets.has(socket)) return;
+    state.sockets.set(socket, 0);
+    socket.once('close', () => {
+      state.sockets.delete(socket);
+      state.upgradedSockets.delete(socket);
+    });
+  };
+
+  const onConnection = (socket: net.Socket): void => {
+    registerSocket(socket);
+    if (
+      state.closing &&
+      !state.upgradedSockets.has(socket) &&
+      socket.bytesRead === 0 &&
+      !socket.destroyed
+    ) {
+      socket.destroy();
+    }
+  };
+
+  server.prependListener('connection', onConnection);
+  server.prependListener('secureConnection', onConnection);
+  server.prependListener('upgrade', (_request, socket) => {
+    state.upgradedSockets.add(socket as net.Socket);
+  });
+
   server.prependListener('request', (request, response) => {
-    const requestState: HttpRequestState = { controller: new AbortController(), work: new Set(), released: false, owner: state };
+    const socket = (request.socket as net.Socket | null) ?? null;
+    if (socket) {
+      registerSocket(socket);
+      state.sockets.set(socket, (state.sockets.get(socket) ?? 0) + 1);
+    }
+    if (state.closing) disableKeepAlive(response);
+
+    const requestState: HttpRequestState = {
+      controller: new AbortController(),
+      work: new Set(),
+      released: false,
+      owner: state,
+      response,
+      socket,
+    };
     state.requests.add(requestState);
     httpRequestStates.set(request, requestState);
     const release = (): void => {
+      if (requestState.released) return;
       requestState.released = true;
+      if (socket && state.sockets.has(socket)) {
+        const nextCount = Math.max(0, (state.sockets.get(socket) ?? 1) - 1);
+        state.sockets.set(socket, nextCount);
+      }
       if (requestState.work.size === 0) state.requests.delete(requestState);
+      endSocketIfIdle(state, socket);
     };
     response.once('finish', release);
     response.once('close', release);
@@ -61,16 +147,18 @@ export function trackHttpRequestWork<T>(request: object, operation: Promise<T>):
   const requestState = httpRequestStates.get(request);
   if (!requestState) return operation;
   requestState.work.add(operation);
-  void operation.finally(() => {
-    requestState.work.delete(operation);
-    if (requestState.released && requestState.work.size === 0) {
-      requestState.owner.requests.delete(requestState);
-      if (requestState.owner.requests.size === 0) {
-        shuttingDownHttpServers.delete(requestState.owner);
-        if (requestState.owner.closed) trackedHttpServerStates.delete(requestState.owner);
+  void operation
+    .finally(() => {
+      requestState.work.delete(operation);
+      if (requestState.released && requestState.work.size === 0) {
+        requestState.owner.requests.delete(requestState);
+        if (requestState.owner.requests.size === 0) {
+          shuttingDownHttpServers.delete(requestState.owner);
+          if (requestState.owner.closed) trackedHttpServerStates.delete(requestState.owner);
+        }
       }
-    }
-  }).catch(() => {});
+    })
+    .catch(() => {});
   return operation;
 }
 
@@ -103,14 +191,18 @@ function isAlreadyClosedError(error: unknown): boolean {
 }
 
 function createTimeoutError(label: string, timeoutMs: number): Error & { code: string } {
-  const error = new Error(`${label} shutdown timed out after ${timeoutMs}ms`) as Error & { code: string };
+  const error = new Error(`${label} shutdown timed out after ${timeoutMs}ms`) as Error & {
+    code: string;
+  };
   error.code = 'ERR_SHUTDOWN_TIMEOUT';
   return error;
 }
 
 export function isShutdownTimeout(error: unknown): boolean {
   if ((error as { code?: unknown } | null)?.code === 'ERR_SHUTDOWN_TIMEOUT') return true;
-  return error instanceof AggregateError && error.errors.some((nested) => isShutdownTimeout(nested));
+  return (
+    error instanceof AggregateError && error.errors.some((nested) => isShutdownTimeout(nested))
+  );
 }
 
 async function withShutdownTimeout<T>(
@@ -141,9 +233,17 @@ async function withShutdownTimeout<T>(
 }
 
 /** Stop accepting HTTP connections and wait for active requests to finish. */
-export async function closeHttpServer(server: http.Server, label: string, timeoutMs = SHUTDOWN_TIMEOUT_MS): Promise<void> {
+export async function closeHttpServer(
+  server: http.Server,
+  label: string,
+  timeoutMs = SHUTDOWN_TIMEOUT_MS,
+): Promise<void> {
   const closableServer = server as ClosableHttpServer;
   const requestState = installHttpShutdownTracking(server);
+  requestState.closing = true;
+  for (const activeRequest of requestState.requests) {
+    if (!activeRequest.released) disableKeepAlive(activeRequest.response);
+  }
   shuttingDownHttpServers.add(requestState);
   const closeListenerPromise = new Promise<void>((resolve, reject) => {
     try {
@@ -156,25 +256,39 @@ export async function closeHttpServer(server: http.Server, label: string, timeou
       });
       // Compatibility hook to ensure older runtimes do not hang on idle clients.
       closableServer.closeIdleConnections?.();
+      closeUnstartedSockets(requestState);
     } catch (error) {
       if (isAlreadyClosedError(error)) resolve();
       else reject(error);
     }
   });
-  const closePromise = Promise.all([closeListenerPromise, waitForHttpRequestWork(requestState)]).then(() => undefined);
+  const closePromise = Promise.all([
+    closeListenerPromise,
+    waitForHttpRequestWork(requestState),
+  ]).then(() => undefined);
 
   try {
-    await withShutdownTimeout(closePromise, label, () => {
-      abortHttpRequests(requestState);
-      closableServer.closeAllConnections?.();
-    }, timeoutMs);
+    await withShutdownTimeout(
+      closePromise,
+      label,
+      () => {
+        abortHttpRequests(requestState);
+        closableServer.closeAllConnections?.();
+      },
+      timeoutMs,
+    );
   } catch (error) {
     if ((error as { code?: string }).code !== 'ERR_SHUTDOWN_TIMEOUT') throw error;
     try {
-      await withShutdownTimeout(waitForHttpRequestWork(requestState), `${label} handler`, () => {
-        abortHttpRequests(requestState);
-        closableServer.closeAllConnections?.();
-      }, timeoutMs);
+      await withShutdownTimeout(
+        waitForHttpRequestWork(requestState),
+        `${label} handler`,
+        () => {
+          abortHttpRequests(requestState);
+          closableServer.closeAllConnections?.();
+        },
+        timeoutMs,
+      );
     } catch (drainError) {
       throw new AggregateError([error, drainError], `${label} shutdown failed`);
     }
@@ -217,39 +331,51 @@ function terminateWebSocketClients(wss: WebSocketServer): void {
   }
 }
 
-function drainWebSocketClients(wss: WebSocketServer, onError: (error: unknown) => void): Promise<void> {
+function drainWebSocketClients(
+  wss: WebSocketServer,
+  onError: (error: unknown) => void,
+): Promise<void> {
   const clients = [...wss.clients];
-  return Promise.all(clients.map((client) => new Promise<void>((resolve) => {
-    if (client.readyState === WebSocket.CLOSED) {
-      resolve();
-      return;
-    }
+  return Promise.all(
+    clients.map(
+      (client) =>
+        new Promise<void>((resolve) => {
+          if (client.readyState === WebSocket.CLOSED) {
+            resolve();
+            return;
+          }
 
-    let settled = false;
-    const onClientError = (error: unknown): void => {
-      onError(error);
-    };
-    const finish = (): void => {
-      if (settled) return;
-      settled = true;
-      client.off('close', finish);
-      client.off('error', onClientError);
-      resolve();
-    };
-    client.once('close', finish);
-    client.once('error', onClientError);
-    try {
-      if (client.readyState === WebSocket.OPEN) client.close(1001, 'Server shutting down');
-      else client.terminate();
-    } catch (error) {
-      onError(error);
-      finish();
-    }
-  }))).then(() => undefined);
+          let settled = false;
+          const onClientError = (error: unknown): void => {
+            onError(error);
+          };
+          const finish = (): void => {
+            if (settled) return;
+            settled = true;
+            client.off('close', finish);
+            client.off('error', onClientError);
+            resolve();
+          };
+          client.once('close', finish);
+          client.once('error', onClientError);
+          try {
+            if (client.readyState === WebSocket.OPEN) client.close(1001, 'Server shutting down');
+            else client.terminate();
+          } catch (error) {
+            onError(error);
+            finish();
+          }
+        }),
+    ),
+  ).then(() => undefined);
 }
 
 /** Close WebSocket clients/server and wait for the ws close callback. */
-export function closeWebSocketServer(wss: WebSocketServer, label: string, timeoutMs = SHUTDOWN_TIMEOUT_MS): Promise<void> {
+export function closeWebSocketServer(
+  wss: WebSocketServer,
+  label: string,
+  timeoutMs = SHUTDOWN_TIMEOUT_MS,
+): Promise<void> {
   let clientCloseError: unknown;
   const clientsPromise = drainWebSocketClients(wss, (error) => {
     clientCloseError ??= error;
@@ -430,8 +556,12 @@ export function createShutdownEntrypoints({
       beginShutdown();
       cleanupPromise = Promise.resolve().then(cleanup);
       cleanupPromise.then(
-        () => { cleanupFinished = true; },
-        () => { cleanupFinished = true; },
+        () => {
+          cleanupFinished = true;
+        },
+        () => {
+          cleanupFinished = true;
+        },
       );
     }
     return cleanupPromise;
@@ -494,7 +624,11 @@ export function createShutdownEntrypoints({
   process.on('SIGTERM', exitAfterCleanup);
   process.on('SIGINT', exitAfterCleanup);
 
-  return { runCleanup, isShutdownRequested: () => shutdownRequested, shutdownSignal: shutdownController.signal };
+  return {
+    runCleanup,
+    isShutdownRequested: () => shutdownRequested,
+    shutdownSignal: shutdownController.signal,
+  };
 }
 
 export function createExitCodeAwareShutdown(

@@ -1220,10 +1220,24 @@ exit 1
   assert.equal(matrixJob.name, 'build-${{ matrix.name }}');
   assert.deepEqual(
     matrixJob.strategy.matrix.include.map((entry: any) => entry.name).sort(),
-    ['linux-x64', 'macos-arm64', 'macos-x64', 'windows-x64'].sort(),
+    ['linux-x64', 'macos', 'windows-x64'].sort(),
   );
+  const macosPackageX64 = findStep(
+    matrixJob,
+    'Package macOS x64 (unpacked directory, no installer)',
+  );
+  assert.ok(macosPackageX64.run.includes('--mac --x64 --dir --publish never'));
+  const macosPackageArm64 = findStep(
+    matrixJob,
+    'Package macOS arm64 (unpacked directory, no installer)',
+  );
+  assert.ok(macosPackageArm64.run.includes('--mac --arm64 --dir --publish never'));
   const matrixUpload = findStep(matrixJob, 'Upload build artifacts');
   assert.equal(matrixUpload.with.name, 'flocafe-build-${{ matrix.name }}');
+  const macosUploadX64 = findStep(matrixJob, 'Upload macOS x64 build artifacts');
+  assert.equal(macosUploadX64.with.name, 'flocafe-build-macos-x64');
+  const macosUploadArm64 = findStep(matrixJob, 'Upload macOS arm64 build artifacts');
+  assert.equal(macosUploadArm64.with.name, 'flocafe-build-macos-arm64');
 
   const ciWorkflow = loadWorkflow('ci.yml');
   const requiredGateJob = ciWorkflow.jobs['required-checks-gate'];

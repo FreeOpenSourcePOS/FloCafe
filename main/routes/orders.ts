@@ -44,6 +44,7 @@ import {
   completedKdsProjectionCutoff,
   recomputeOrderTotals,
   reconcileActiveOrderStatusFromItems,
+  releaseTableIfUnoccupied,
 } from '../services/orders';
 import {
   collectProjectedCompletedOrderIds,
@@ -1067,6 +1068,29 @@ interface OrderItemInput {
     | null;
 }
 
+function assertProductAvailableForSale(product: {
+  id: string;
+  name?: string | null;
+  deleted_at?: string | null;
+  is_active?: number | boolean | null;
+}): void {
+  const label = product.name || product.id;
+  if (product.deleted_at) {
+    throw Object.assign(new Error(`Product "${label}" is no longer available in the catalog.`), {
+      statusCode: 409,
+      code: 'PRODUCT_UNAVAILABLE',
+      diagnosticCode: 'PRODUCT_UNAVAILABLE',
+    });
+  }
+  if (Number(product.is_active) !== 1) {
+    throw Object.assign(new Error(`Product "${label}" is currently inactive.`), {
+      statusCode: 409,
+      code: 'PRODUCT_INACTIVE',
+      diagnosticCode: 'PRODUCT_INACTIVE',
+    });
+  }
+}
+
 function insertOrderItems(
   db: ReturnType<typeof getDatabase>,
   orderId: string | number,
@@ -1104,6 +1128,9 @@ function insertOrderItems(
       throw Object.assign(new Error(`Product ${item.product_id} not found`), {
         statusCode: 404,
       });
+    }
+    if (!context.preserveSelections) {
+      assertProductAvailableForSale(product);
     }
     const quantity = item.quantity;
     // Item discounts are applied via dedicated discount routes, not creation;
@@ -2364,16 +2391,82 @@ router.post(
           service_charge_tax_category_id: chargeCategories.service_charge?.categoryId || null,
         };
 
-        const reservedCustomerId =
-          type === 'dine_in' && table_id
-            ? (
-                db
-                  .prepare(
-                    "SELECT reservation_customer_id FROM tables WHERE id = ? AND status = 'reserved'",
-                  )
-                  .get(table_id) as { reservation_customer_id: string | null } | undefined
-              )?.reservation_customer_id || null
-            : null;
+        let tableRow:
+          | {
+              id: string;
+              is_active: number;
+              status: string | null;
+              reservation_customer_id: string | null;
+            }
+          | undefined;
+        if (table_id !== undefined && table_id !== null && String(table_id).trim() !== '') {
+          tableRow = db
+            .prepare(
+              'SELECT id, is_active, status, reservation_customer_id FROM tables WHERE id = ?',
+            )
+            .get(table_id) as
+            | {
+                id: string;
+                is_active: number;
+                status: string | null;
+                reservation_customer_id: string | null;
+              }
+            | undefined;
+          if (!tableRow || Number(tableRow.is_active) !== 1) {
+            throw Object.assign(new Error('Selected table is no longer available'), {
+              statusCode: 409,
+              code: 'table_unavailable',
+            });
+          }
+          if (type === 'dine_in') {
+            const existingActiveOrder = db
+              .prepare(
+                "SELECT id FROM orders WHERE table_id = ? AND status NOT IN ('completed', 'cancelled') LIMIT 1",
+              )
+              .get(table_id) as { id: number } | undefined;
+            if (existingActiveOrder) {
+              throw Object.assign(new Error('Table already has an active order'), {
+                statusCode: 409,
+                code: 'table_occupied',
+                existing_order_id: existingActiveOrder.id,
+              });
+            }
+          }
+        }
+
+        if (
+          customer_id !== undefined &&
+          customer_id !== null &&
+          String(customer_id).trim() !== ''
+        ) {
+          const validCustomer = db
+            .prepare(
+              'SELECT id FROM customers WHERE id = ? AND is_active = 1 AND anonymized_at IS NULL',
+            )
+            .get(customer_id) as { id: string } | undefined;
+          if (!validCustomer) {
+            throw Object.assign(new Error('Selected customer is no longer available'), {
+              statusCode: 409,
+              code: 'customer_unavailable',
+            });
+          }
+        }
+
+        let reservedCustomerId: string | null = null;
+        if (
+          !customer_id &&
+          type === 'dine_in' &&
+          tableRow &&
+          tableRow.status === 'reserved' &&
+          tableRow.reservation_customer_id
+        ) {
+          const validReservedCustomer = db
+            .prepare(
+              'SELECT id FROM customers WHERE id = ? AND is_active = 1 AND anonymized_at IS NULL',
+            )
+            .get(tableRow.reservation_customer_id) as { id: string } | undefined;
+          reservedCustomerId = validReservedCustomer ? validReservedCustomer.id : null;
+        }
         const orderCustomerId = customer_id || reservedCustomerId || null;
 
         const orderResult = db
@@ -2456,6 +2549,7 @@ router.post(
               diagnosticCode: 'PRODUCT_NOT_FOUND',
             });
           }
+          assertProductAvailableForSale(product);
 
           const quantity = item.quantity;
           // Item discounts are applied via dedicated discount routes, not creation.
@@ -2899,8 +2993,9 @@ router.post(
               ? { ...error.refusal }
               : undefined,
         ),
-        ...(error.code === 'MULTI_COUNTER_DISABLED' || error.code === 'SCHEDULED_ORDERS_DISABLED'
-          ? { code: error.code }
+        ...(error.statusCode && typeof error.code === 'string' ? { code: error.code } : {}),
+        ...(error.statusCode && error.existing_order_id !== undefined
+          ? { existing_order_id: error.existing_order_id }
           : {}),
       });
     }
@@ -3990,10 +4085,7 @@ router.patch(
             WHERE order_id = ? AND status IN ('pending', 'preparing', 'ready')
           `).run(nowStr, req.params.id);
             if (currentOrder.table_id) {
-              db.prepare("UPDATE tables SET status = 'available', updated_at = ? WHERE id = ?").run(
-                nowStr,
-                currentOrder.table_id,
-              );
+              releaseTableIfUnoccupied(db, currentOrder.table_id, nowStr);
             }
             break;
 
@@ -4059,10 +4151,7 @@ router.patch(
             ).run(status, nowStr, reason, nowStr, req.params.id);
             // Only free table if explicitly requested (default: true for backward compatibility)
             if (currentOrder.table_id && free_table !== false) {
-              db.prepare("UPDATE tables SET status = 'available', updated_at = ? WHERE id = ?").run(
-                nowStr,
-                currentOrder.table_id,
-              );
+              releaseTableIfUnoccupied(db, currentOrder.table_id, nowStr);
             }
             break;
           }
@@ -4149,7 +4238,11 @@ router.patch(
 
       // Validate customer exists if providing one
       if (customer_id) {
-        const customer = db.prepare('SELECT * FROM customers WHERE id = ?').get(customer_id);
+        const customer = db
+          .prepare(
+            'SELECT * FROM customers WHERE id = ? AND is_active = 1 AND anonymized_at IS NULL',
+          )
+          .get(customer_id);
         if (!customer) {
           return res.status(404).json({ error: 'Customer not found' });
         }
@@ -4197,9 +4290,11 @@ router.patch(
               | undefined) ?? null)
           : null;
         const customer = customer_id
-          ? ((db.prepare('SELECT * FROM customers WHERE id = ?').get(customer_id) as
-              | Customer
-              | undefined) ?? null)
+          ? ((db
+              .prepare(
+                'SELECT * FROM customers WHERE id = ? AND is_active = 1 AND anonymized_at IS NULL',
+              )
+              .get(customer_id) as Customer | undefined) ?? null)
           : null;
         if (customer_id && !customer) {
           throw Object.assign(new Error('Customer not found'), { statusCode: 404 });
@@ -4617,10 +4712,7 @@ router.patch(
         }
 
         if (order.table_id) {
-          db.prepare("UPDATE tables SET status = 'available', updated_at = ? WHERE id = ?").run(
-            nowStr,
-            order.table_id,
-          );
+          releaseTableIfUnoccupied(db, order.table_id, nowStr);
         }
         return order.table_id;
       });
@@ -6243,7 +6335,7 @@ router.patch(
         return res.status(404).json({ error: 'Item not found in this order' });
       }
 
-      const isItemVoidInProgress = ['preparing', 'ready'].includes(item.status);
+      const isItemVoidInProgress = ['preparing', 'ready', 'served'].includes(item.status);
       const suppliedApproverIds = [req.body.approver_id, req.body.manager_id, req.body.user_id]
         .filter((val) => val !== undefined && val !== null && String(val).trim() !== '')
         .map((val) => String(val).trim());
@@ -6379,8 +6471,8 @@ router.patch(
           });
         }
 
-        // Voiding items in preparation requires manager PIN and records a void adjustment line.
-        const isItemVoid = ['preparing', 'ready'].includes(currentItem.status);
+        // Voiding items in preparation or already served requires manager PIN and records a void adjustment line.
+        const isItemVoid = ['preparing', 'ready', 'served'].includes(currentItem.status);
         const requiredPermission = isItemVoid ? 'orders.item.void' : 'orders.item.cancel';
         if (!hasPermission(actorId, requiredPermission)) {
           throw Object.assign(new Error('Only owner or manager can cancel this item'), {
@@ -6550,10 +6642,7 @@ router.patch(
             orderId,
           );
           if (currentOrder.table_id) {
-            db.prepare("UPDATE tables SET status = 'available', updated_at = ? WHERE id = ?").run(
-              now(),
-              currentOrder.table_id,
-            );
+            releaseTableIfUnoccupied(db, currentOrder.table_id, now());
           }
         } else {
           db.prepare(`

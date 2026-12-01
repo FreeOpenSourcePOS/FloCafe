@@ -393,10 +393,18 @@ export default function RefundModal({
     setAmount(formatInput(refundableDisplay));
   }
 
+  const itemRefundableAmount = (item: OrderItem): number =>
+    typeof item.refundable_amount === 'number' && Number.isFinite(item.refundable_amount)
+      ? item.refundable_amount
+      : typeof item.refundable_amount_cents === 'number' &&
+          Number.isFinite(item.refundable_amount_cents)
+        ? item.refundable_amount_cents / minorFactor
+        : Number(item.total);
+
   const selectedItem = eligibleItems.find((i) => i.id === itemId) || null;
   const amountValue =
     scope === 'item' && selectedItem
-      ? toDisplayUnit(Number(selectedItem.total))
+      ? toDisplayUnit(itemRefundableAmount(selectedItem))
       : parseFloat(amount) || 0;
 
   const canSubmit =
@@ -544,7 +552,7 @@ export default function RefundModal({
                 {eligibleItems.map((item) => (
                   <option key={item.id} value={item.id}>
                     {formatItemHeading(item.product_name, item.variant_selection)} —{' '}
-                    {formatCurrency(Number(item.total))}
+                    {formatCurrency(itemRefundableAmount(item))}
                   </option>
                 ))}
               </select>

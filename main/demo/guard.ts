@@ -45,7 +45,9 @@ export function prefixAttachmentName(header: string): string {
     ) => {
       const name = quotedName ?? bareName ?? '';
       if (!name || name.toUpperCase().startsWith(DEMO_FILE_PREFIX)) return match;
-      return quote ? `${prefix}"${DEMO_FILE_PREFIX}${name}"` : `${prefix}${DEMO_FILE_PREFIX}${name}`;
+      return quote
+        ? `${prefix}"${DEMO_FILE_PREFIX}${name}"`
+        : `${prefix}${DEMO_FILE_PREFIX}${name}`;
     },
   );
 }

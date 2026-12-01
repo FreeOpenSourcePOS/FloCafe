@@ -68,9 +68,9 @@ default** role group instead of its permission id, using the same `ROLE_ACCESS` 
 user from **Staff > Role permissions**, without a code change, and the endpoint enforces whatever
 is currently configured — not the table below. To find the exact permission id an endpoint checks,
 read the route source or `shared/permissions.ts`; to see the current effective configuration for
-an install, use `GET /api/authorization/roles`. `authorization.manage` and
-`staff.privileged.manage` are the two permissions marked `configurable: false` in the catalog:
-those two rows are not owner-configurable, unlike every other row in this reference.
+an install, use `GET /api/authorization/roles`. Permissions marked `configurable: false` in
+`shared/permissions.ts` (`PROTECTED_PERMISSION_IDS`) are not owner-configurable; see
+[roles and permissions](roles-and-permissions.md#source-of-truth) for the list.
 
 The [roles and permissions](roles-and-permissions.md) page holds the in-app permission editor and
 capability matrix — a UI view and its owner-only management API, not this backend gate list.
@@ -1017,7 +1017,7 @@ Router: `main/routes/integrations.ts`. Full path: `/api/integrations`. Every rou
 | `PATCH`  | `/webhooks/:id`            | `integrations.manage` | path: `id`; body: `label`, `url`, `event_types`, `api_key_id`, `enabled` | `{ webhook }`. `409` `secret_required` when enabling one without a secret.                                                                                        |
 | `DELETE` | `/webhooks/:id`            | `integrations.manage` | path: `id`                                                       | `{ success }`; its delivery log goes with it.                                                                                                                             |
 | `POST`   | `/webhooks/:id/secret`     | `integrations.manage` | path: `id`                                                       | `{ webhook, secret }` with a new signing secret.                                                                                                                          |
-| `POST`   | `/webhooks/:id/test`       | `integrations.manage` | path: `id`                                                       | `{ delivery }` after one attempt. `409` `offline`, `demo_mode` or `secret_required`.                                                                                      |
+| `POST`   | `/webhooks/:id/test`       | `integrations.manage` | path: `id`                                                       | `{ delivery }` after one attempt. `409` `offline` or `secret_required` (`403` `demo_mode` in Demo mode).                                                                  |
 | `GET`    | `/webhooks/:id/deliveries` | `integrations.manage` | path: `id`; query: `?before_id`                                  | `{ deliveries }`, the 50 newest.                                                                                                                                          |
 | `POST`   | `/deliveries/:id/replay`   | `integrations.manage` | path: `id`                                                       | `{ success }`; the same event is queued again with the same id.                                                                                                            |
 
@@ -1033,7 +1033,7 @@ how it behaves is in [cloud integrations](../architecture/cloud-integrations.md#
 - **Limits.** 300 requests and 60 writes per minute per key. 20 refused credentials per minute per
   address. Bodies up to 200 KB.
 - **Writes.** Each needs an `Idempotency-Key` header. A success is stored for a day and replayed with
-  `Idempotent-Replayed: true`. `409` `idempotency_conflict` for a reused key with a different request,
+  `Idempotent-Replayed: true`, filtered to the key's current scopes. `409` `idempotency_conflict` for a reused key with a different request,
   `request_in_progress`, or `outcome_unknown` after an interrupted attempt. A refused request does not
   use up its key. Unknown body fields are refused with `400` `unknown_field`.
 - **Errors.** `{ "error": { "code", "message", "details" } }`.

@@ -771,5 +771,6 @@ npm run test:support-ticket
 npm run test:cloud-account-status
 npm run test:cloud-live-orders-batching
 npm run test:cloud-live-reports
+npm run test:integrations
 npm run test:recovery-cloud   # includes tests/cloud-deletion-recovery.test.ts
 ```

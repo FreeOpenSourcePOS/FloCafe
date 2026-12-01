@@ -528,7 +528,11 @@ async function main() {
 
   assertEqualOrThrow(
     await refusal(() =>
-      receive(submission({ items: [{ product_id: 'p1', quantity: 1, addons: [{ id: 'missing-addon' }] }] })),
+      receive(
+        submission({
+          items: [{ product_id: 'p1', quantity: 1, addons: [{ id: 'missing-addon' }] }],
+        }),
+      ),
     ),
     'addon_unavailable',
     'unknown add-ons are refused at intake',
@@ -543,10 +547,16 @@ async function main() {
     now(),
     now(),
   );
-  run(`INSERT INTO addons (id, addon_group_id, name, price, is_active, created_at, updated_at) VALUES ('ad-unlinked', 'ag-unlinked', 'Sprinkles', 0.5, 1, ?, ?)`, now(), now());
+  run(
+    `INSERT INTO addons (id, addon_group_id, name, price, is_active, created_at, updated_at) VALUES ('ad-unlinked', 'ag-unlinked', 'Sprinkles', 0.5, 1, ?, ?)`,
+    now(),
+    now(),
+  );
   assertEqualOrThrow(
     await refusal(() =>
-      receive(submission({ items: [{ product_id: 'p1', quantity: 1, addons: [{ id: 'ad-unlinked' }] }] })),
+      receive(
+        submission({ items: [{ product_id: 'p1', quantity: 1, addons: [{ id: 'ad-unlinked' }] }] }),
+      ),
     ),
     'addon_unavailable',
     'unlinked add-ons are refused at intake',
@@ -555,7 +565,9 @@ async function main() {
   run(`UPDATE addons SET is_active = 0 WHERE id = 'ad-unlinked'`);
   assertEqualOrThrow(
     await refusal(() =>
-      receive(submission({ items: [{ product_id: 'p1', quantity: 1, addons: [{ id: 'ad-unlinked' }] }] })),
+      receive(
+        submission({ items: [{ product_id: 'p1', quantity: 1, addons: [{ id: 'ad-unlinked' }] }] }),
+      ),
     ),
     'addon_unavailable',
     'inactive add-ons are refused at intake',
@@ -681,7 +693,12 @@ async function main() {
       }),
     )
   ).order;
-  result = await call('POST', `/api/channel-orders/${validRulesOrder.id}/accept`, manager.token, {});
+  result = await call(
+    'POST',
+    `/api/channel-orders/${validRulesOrder.id}/accept`,
+    manager.token,
+    {},
+  );
   expectStatus(result, 200, 'valid multi-addon group selection accepts cleanly');
   run(`DELETE FROM addon_group_product WHERE addon_group_id = 'ag-rules'`);
   run(`DELETE FROM addons WHERE addon_group_id = 'ag-rules'`);

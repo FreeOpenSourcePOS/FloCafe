@@ -272,9 +272,7 @@ export async function createOrder(context: WriteContext, body: unknown) {
 function isOrderCreatedBySystem(orderId: number, externalSystem: string): boolean {
   return Boolean(
     getDatabase()
-      .prepare(
-        'SELECT 1 FROM integration_order_origins WHERE order_id = ? AND external_system = ?',
-      )
+      .prepare('SELECT 1 FROM integration_order_origins WHERE order_id = ? AND external_system = ?')
       .get(orderId, externalSystem),
   );
 }

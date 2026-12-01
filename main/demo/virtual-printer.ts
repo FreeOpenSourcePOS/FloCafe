@@ -28,8 +28,7 @@ function pruneVirtualPrintFiles(directory: string): void {
     const inactive = fs
       .readdirSync(directory, { withFileTypes: true })
       .filter(
-        (entry) =>
-          entry.isFile() && PRINT_FILE_PATTERN.test(entry.name) && !active.has(entry.name),
+        (entry) => entry.isFile() && PRINT_FILE_PATTERN.test(entry.name) && !active.has(entry.name),
       )
       .map((entry) => {
         const full = path.join(directory, entry.name);

@@ -2394,7 +2394,9 @@ router.post('/:id/stock', requirePermission('inventory.manage'), (req: Request, 
         const savedVariant = db
           .prepare('SELECT stock_quantity FROM product_variants WHERE id = ? AND product_id = ?')
           .get(variantId, req.params.id) as { stock_quantity?: number };
-        const savedProduct = db.prepare('SELECT * FROM products WHERE id = ?').get(req.params.id) as {
+        const savedProduct = db
+          .prepare('SELECT * FROM products WHERE id = ?')
+          .get(req.params.id) as {
           name?: string;
         };
         if (quantityDelta !== 0) {

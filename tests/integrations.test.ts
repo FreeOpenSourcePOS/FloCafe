@@ -760,9 +760,9 @@ async function main() {
   run(`UPDATE product_variants SET updated_at = '2026-01-01 00:00:00' WHERE product_id = 'p4'`);
   const variantPollCursor = new Date(Date.now() - 2_000).toISOString();
   assertOrThrow(
-    !(await api('GET', `/products?updated_since=${encodeURIComponent(variantPollCursor)}`)).body.data.some(
-      (item: any) => item.id === 'p4',
-    ),
+    !(
+      await api('GET', `/products?updated_since=${encodeURIComponent(variantPollCursor)}`)
+    ).body.data.some((item: any) => item.id === 'p4'),
     'stale product excluded before variant update',
   );
   expectStatus(
@@ -774,15 +774,15 @@ async function main() {
     'variant price edit for updated_since check',
   );
   assertOrThrow(
-    (await api('GET', `/products?updated_since=${encodeURIComponent(variantPollCursor)}`)).body.data.some(
-      (item: any) => item.id === 'p4',
-    ),
+    (
+      await api('GET', `/products?updated_since=${encodeURIComponent(variantPollCursor)}`)
+    ).body.data.some((item: any) => item.id === 'p4'),
     'variant edit makes parent product visible to products updated_since',
   );
   assertOrThrow(
-    (await api('GET', `/inventory?updated_since=${encodeURIComponent(variantPollCursor)}`)).body.data.some(
-      (item: any) => item.product_id === 'p4',
-    ),
+    (
+      await api('GET', `/inventory?updated_since=${encodeURIComponent(variantPollCursor)}`)
+    ).body.data.some((item: any) => item.product_id === 'p4'),
     'variant edit makes parent product visible to inventory updated_since',
   );
   run(`UPDATE products SET updated_at = '2026-01-01 00:00:00' WHERE id = 'p4'`);
@@ -797,23 +797,23 @@ async function main() {
     'variant stock decrease for updated_since check',
   );
   assertOrThrow(
-    (await api('GET', `/inventory?updated_since=${encodeURIComponent(variantPollCursor)}`)).body.data.some(
-      (item: any) => item.product_id === 'p4',
-    ),
+    (
+      await api('GET', `/inventory?updated_since=${encodeURIComponent(variantPollCursor)}`)
+    ).body.data.some((item: any) => item.product_id === 'p4'),
     'variant stock update makes parent product visible to inventory updated_since',
   );
   // Even when only product_variants.updated_at moves (e.g. POS stock deduction), updated_since finds it.
   run(`UPDATE products SET updated_at = '2026-01-01 00:00:00' WHERE id = 'p4'`);
   assertOrThrow(
-    (await api('GET', `/products?updated_since=${encodeURIComponent(variantPollCursor)}`)).body.data.some(
-      (item: any) => item.id === 'p4',
-    ),
+    (
+      await api('GET', `/products?updated_since=${encodeURIComponent(variantPollCursor)}`)
+    ).body.data.some((item: any) => item.id === 'p4'),
     'variant-only updated_at bump visible to products updated_since',
   );
   assertOrThrow(
-    (await api('GET', `/inventory?updated_since=${encodeURIComponent(variantPollCursor)}`)).body.data.some(
-      (item: any) => item.product_id === 'p4',
-    ),
+    (
+      await api('GET', `/inventory?updated_since=${encodeURIComponent(variantPollCursor)}`)
+    ).body.data.some((item: any) => item.product_id === 'p4'),
     'variant-only updated_at bump visible to inventory updated_since',
   );
   expectStatus(
@@ -1066,7 +1066,11 @@ async function main() {
     reason: 'attempt',
   });
   expectStatus(result, 409, 'cannot cancel staff-created order');
-  assertEqualOrThrow(result.body.error.code, 'cancel_refused', 'cancel refused for non-integration order');
+  assertEqualOrThrow(
+    result.body.error.code,
+    'cancel_refused',
+    'cancel refused for non-integration order',
+  );
 
   // External clients can submit channel orders via /api/integrations/v1/channel-orders,
   // with source bound server-side to api:<external_system> and cross-source collisions refused.

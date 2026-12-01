@@ -257,7 +257,7 @@ builds declare those services in `NSBonjourServices`.
 
 In [Demo mode](demo-mode.md) no job reaches a device. `printViaNetwork()` and `printViaUSB()` hand
 their bytes to [`main/demo/virtual-printer.ts`](../../main/demo/virtual-printer.ts), and printer
-status probes of a WebUSB printer report no fault. In the renderer, WebUSB jobs and the browser print
+status probes skip device checks and report no fault (`connection_type: 'webusb'`, `cause: null`). In the renderer, WebUSB jobs and the browser print
 dialogs for receipts and menus post to `/api/demo/virtual-prints` instead. A virtual printer that
 cannot accept a job never falls back to a device.
 

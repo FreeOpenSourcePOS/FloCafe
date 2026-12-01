@@ -228,9 +228,7 @@ async function guards() {
     'bare DEMO- filenames are not double-prefixed',
   );
   assertEqualOrThrow(
-    guard.prefixAttachmentName(
-      'attachment; filename="report.csv"; filename*=UTF-8\'\'report.csv',
-    ),
+    guard.prefixAttachmentName('attachment; filename="report.csv"; filename*=UTF-8\'\'report.csv'),
     'attachment; filename="DEMO-report.csv"; filename*=UTF-8\'\'DEMO-report.csv',
     'both filename and filename* parameters are marked',
   );

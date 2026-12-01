@@ -148,10 +148,14 @@ export function getRefundableBalance(
   return { paidCents, refundedCents, refundableCents: paidCents - refundedCents };
 }
 
-function computeChargeExclusiveTaxMinor(taxSnapshotRaw: unknown, minorFactor: number): number {
+function computeChargeExclusiveTaxFromSnapshot(
+  taxSnapshotRaw: unknown,
+  minorFactor: number,
+): { hasChargeEntries: boolean; exclusiveTaxMinor: number } {
   const parsed = parseTaxSnapshot(taxSnapshotRaw);
-  if (!parsed) return 0;
+  if (!parsed) return { hasChargeEntries: false, exclusiveTaxMinor: 0 };
   const entries = Array.isArray(parsed) ? parsed : [parsed];
+  let hasChargeEntries = false;
   let totalMinor = 0;
   for (const entry of entries) {
     if (
@@ -162,6 +166,7 @@ function computeChargeExclusiveTaxMinor(taxSnapshotRaw: unknown, minorFactor: nu
     ) {
       continue;
     }
+    hasChargeEntries = true;
     for (const line of (entry as { lines: unknown[] }).lines) {
       if (!line || typeof line !== 'object') continue;
       const taxLine = line as {
@@ -182,7 +187,7 @@ function computeChargeExclusiveTaxMinor(taxSnapshotRaw: unknown, minorFactor: nu
       }
     }
   }
-  return Math.max(0, totalMinor);
+  return { hasChargeEntries, exclusiveTaxMinor: Math.max(0, totalMinor) };
 }
 
 /**
@@ -203,7 +208,7 @@ export function computeBillItemRefundAllocations(
   const billedRows = bill.split_group_id
     ? (db
         .prepare(`
-          SELECT oi.id, oi.quantity, oi.total, SUM(bi.quantity) AS bill_quantity
+          SELECT oi.id, oi.quantity, oi.subtotal, oi.tax_amount, oi.tax_type, oi.total, SUM(bi.quantity) AS bill_quantity
           FROM bill_items bi
           JOIN order_items oi ON oi.id = bi.order_item_id
           WHERE bi.bill_id = ?
@@ -214,12 +219,15 @@ export function computeBillItemRefundAllocations(
         .all(bill.id as string | number) as Array<{
         id: number | string;
         quantity: number;
+        subtotal: number;
+        tax_amount: number | null;
+        tax_type: string | null;
         total: number;
         bill_quantity: number;
       }>)
     : (db
         .prepare(`
-          SELECT oi.id, oi.quantity, oi.total, oi.quantity AS bill_quantity
+          SELECT oi.id, oi.quantity, oi.subtotal, oi.tax_amount, oi.tax_type, oi.total, oi.quantity AS bill_quantity
           FROM order_items oi
           WHERE oi.order_id = ?
             AND oi.status NOT IN ('cancelled', 'voided', 'void_adjustment')
@@ -228,6 +236,9 @@ export function computeBillItemRefundAllocations(
         .all(bill.order_id as string | number) as Array<{
         id: number | string;
         quantity: number;
+        subtotal: number;
+        tax_amount: number | null;
+        tax_type: string | null;
         total: number;
         bill_quantity: number;
       }>);
@@ -255,11 +266,49 @@ export function computeBillItemRefundAllocations(
     appliedCharges.length > 0
       ? Math.round(toStandardChargeColumns(appliedCharges, decimals).other_charges * minorFactor)
       : 0;
-  const chargeExclusiveTaxMinor = computeChargeExclusiveTaxMinor(bill.tax_snapshot, minorFactor);
-  const nonItemChargesMinor = Math.max(
-    0,
-    standardChargesMinor + otherChargesMinor + chargeExclusiveTaxMinor,
-  );
+  const baseChargesMinor = Math.max(0, standardChargesMinor + otherChargesMinor);
+
+  let chargeExclusiveTaxMinor = 0;
+  if (baseChargesMinor > 0) {
+    const snapshotChargeTax = computeChargeExclusiveTaxFromSnapshot(bill.tax_snapshot, minorFactor);
+    if (snapshotChargeTax.hasChargeEntries) {
+      chargeExclusiveTaxMinor = snapshotChargeTax.exclusiveTaxMinor;
+    } else if (Math.round(Number(bill.tax_amount || 0) * minorFactor) > 0) {
+      // Legacy bills without chargeKind snapshots still embed charge exclusive tax in bill.total.
+      let rawItemSubtotal = 0;
+      let rawItemExclusiveTax = 0;
+      for (const row of billedRows) {
+        const itemQty = Number(row.quantity || 0);
+        const billQty = Number(row.bill_quantity || 0);
+        const ratio = itemQty > 0 && billQty !== itemQty ? billQty / itemQty : 1;
+        rawItemSubtotal += Number(row.subtotal || 0) * ratio;
+        if (row.tax_type !== 'inclusive') {
+          rawItemExclusiveTax += Number(row.tax_amount || 0) * ratio;
+        }
+      }
+      const billSubtotal = Number(bill.subtotal || 0) > 0 ? Number(bill.subtotal) : rawItemSubtotal;
+      const billDiscount = Math.max(0, Math.min(Number(bill.discount_amount || 0), billSubtotal));
+      const discountRatio = billSubtotal > 0 ? (billSubtotal - billDiscount) / billSubtotal : 1;
+      const expectedItemExclusiveTaxMinor = Math.round(
+        rawItemExclusiveTax * discountRatio * minorFactor,
+      );
+      const roundOffMinor = Math.round(Number(bill.round_off || 0) * minorFactor);
+      const billDiscountedSubtotalMinor = Math.max(
+        0,
+        Math.round((billSubtotal - billDiscount) * minorFactor),
+      );
+      const impliedTotalExclusiveTaxMinor = Math.max(
+        0,
+        billTotalMinor - roundOffMinor - baseChargesMinor - billDiscountedSubtotalMinor,
+      );
+      chargeExclusiveTaxMinor = Math.max(
+        0,
+        impliedTotalExclusiveTaxMinor - expectedItemExclusiveTaxMinor,
+      );
+    }
+  }
+
+  const nonItemChargesMinor = baseChargesMinor + chargeExclusiveTaxMinor;
   const netItemsPoolMinor = Math.max(0, billTotalMinor - nonItemChargesMinor);
 
   if (totalWeight <= 0 || netItemsPoolMinor <= 0) {

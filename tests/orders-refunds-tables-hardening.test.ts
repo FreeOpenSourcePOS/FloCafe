@@ -1,25 +1,6 @@
 /**
- * Regression suite for order, refund, product availability, table concurrency,
- * and stale table/customer reference fixes:
- *
- * 1. Served item cancellation takes the void path uniformly (PIN required,
- *    cashier + valid manager PIN allowed, void_adjustment + item_voided written,
- *    no product/add-on/recipe supply stock restored, including requires_kitchen=0).
- * 2. Item-level refunds allocate order/bill-level discounts in integer minor units
- *    using largest-remainder allocation (1-item & multi-item discounted orders,
- *    order-independence, inclusive/exclusive tax & delivery charge exclusion,
- *    split bills, JPY/KWD currencies, prior partial refunds, and RefundModal alignment).
- * 3. Archived or inactive products are rejected on create, append, replacement,
- *    and quantity increase, while historical quantity reductions and reads still work.
- * 4. Concurrent dine-in orders on the same table return 409 table_occupied,
- *    reserved-table seating succeeds, all 4 table-release sites guard against
- *    remaining active orders and fall back to 'held' when a held cart exists,
- *    and held orders cannot overwrite an occupied table.
- * 5. Deleted, archived, or anonymized table_id and customer_id are rejected across
- *    POST /api/orders, POST /api/held-orders, and PATCH /api/orders/:id/customer,
- *    while omitted customer_id on a reserved table with an inactive/anonymized
- *    reservation customer drops the inherited customer to null and historical
- *    bill settlement continues working.
+ * Regression suite for served-item voids, discounted item-level refunds,
+ * product availability guards, table concurrency, and stale reference rejection.
  *
  * Usage: node tests/run-electron-node-test.cjs tests/orders-refunds-tables-hardening.test.ts
  */
@@ -49,6 +30,7 @@ const {
   seedCategory,
   seedProduct,
   seedTable,
+  installAndActivateTestTaxPack,
   api,
   assertOrThrow,
   assertEqualOrThrow,
@@ -61,8 +43,10 @@ const { completeSettledReleasedOrderIfServed } = require('../main/db');
 const { orderRoutes, resetPinRateLimitForTests } = require('../main/routes/orders');
 const { billRoutes } = require('../main/routes/bills');
 const { refundRoutes } = require('../main/routes/refunds');
+const { getRefundableBalance } = require('../main/services/refund');
 const { heldOrderRoutes } = require('../main/routes/held-orders');
 const { tableRoutes } = require('../main/routes/tables');
+const dualRatePackData = require('./fixtures/synthetic-dual-rate-pack.json');
 
 function seedStaff(db: any, id: string, role: string, pin?: string) {
   const email = `${id}@test.local`;
@@ -152,7 +136,7 @@ async function main() {
   db.prepare('UPDATE products SET is_active = 0 WHERE id = ?').run('prod-inactive');
   seedProduct(db, 'prod-will-archive', 'cat-hardening', 'Soon Archived Dish', 40);
 
-  // Add-on + recipe supply for Fix 1 stock non-restoration assertions
+  // Add-on + recipe supply for served-void stock non-restoration assertions
   db.prepare(`
     INSERT INTO addon_groups (id, name, is_required, max_selection, allow_multiple_quantities, sort_order, is_active, created_at, updated_at)
     VALUES ('grp-hardening', 'Extras', 0, 5, 1, 1, 1, ?, ?)
@@ -205,10 +189,8 @@ async function main() {
     (db.prepare('SELECT status FROM tables WHERE id = ?').get(id) as any)?.status;
 
   try {
-    // ═══════════════════════════════════════════════════════════════════════
-    // FIX 1: Served item cancellation takes the void path uniformly
-    // ═══════════════════════════════════════════════════════════════════════
-    console.log('\n─── Fix 1: Served item cancellation takes void path uniformly ───');
+    // Served item cancellation takes the void path uniformly
+    console.log('\n─── Served item cancellation takes void path uniformly ───');
     {
       const prodBefore = productStock('prod-kitchen');
       const addonBefore = addonStock('addon-cheese');
@@ -229,11 +211,7 @@ async function main() {
           ],
         },
       });
-      assertEqualOrThrow(
-        orderRes.status,
-        201,
-        'Fix 1: order created with kitchen + ready-made items',
-      );
+      assertEqualOrThrow(orderRes.status, 201, 'order created with kitchen + ready-made items');
       const orderId = orderRes.data.order.id;
       const kitchenItem = orderRes.data.order.items.find(
         (i: any) => i.product_id === 'prod-kitchen',
@@ -241,22 +219,14 @@ async function main() {
       const readyMadeItem = orderRes.data.order.items.find(
         (i: any) => i.product_id === 'prod-ready-made',
       );
-      assertEqualOrThrow(readyMadeItem.status, 'served', 'Fix 1: ready-made item starts as served');
+      assertEqualOrThrow(readyMadeItem.status, 'served', 'ready-made item starts as served');
       assertEqualOrThrow(
         productStock('prod-kitchen'),
         prodBefore - 1,
-        'Fix 1: kitchen product stock deducted',
+        'kitchen product stock deducted',
       );
-      assertEqualOrThrow(
-        addonStock('addon-cheese'),
-        addonBefore - 1,
-        'Fix 1: add-on stock deducted',
-      );
-      assertEqualOrThrow(
-        supplyStock('sup-beef'),
-        supBefore - 150,
-        'Fix 1: recipe supply stock deducted',
-      );
+      assertEqualOrThrow(addonStock('addon-cheese'), addonBefore - 1, 'add-on stock deducted');
+      assertEqualOrThrow(supplyStock('sup-beef'), supBefore - 150, 'recipe supply stock deducted');
 
       // Mark kitchen item as served
       db.prepare("UPDATE order_items SET status = 'served' WHERE id = ?").run(kitchenItem.id);
@@ -267,16 +237,12 @@ async function main() {
         headers: ownerAuth,
         body: {},
       });
-      assertEqualOrThrow(
-        noPinRes.status,
-        400,
-        'Fix 1: served item cancel without PIN rejected (400)',
-      );
+      assertEqualOrThrow(noPinRes.status, 400, 'served item cancel without PIN rejected (400)');
       assertEqualOrThrow(
         (db.prepare('SELECT status FROM order_items WHERE id = ?').get(kitchenItem.id) as any)
           .status,
         'served',
-        'Fix 1: served item remains served after missing-PIN rejection',
+        'served item remains served after missing-PIN rejection',
       );
 
       // 1b. Cashier (holds orders.item.void, not orders.item.cancel) voids served item WITH valid manager PIN
@@ -292,53 +258,50 @@ async function main() {
       assertEqualOrThrow(
         servedVoidRes.status,
         200,
-        'Fix 1: cashier with valid manager PIN can void a served item',
+        'cashier with valid manager PIN can void a served item',
       );
       assertEqualOrThrow(
         (db.prepare('SELECT status FROM order_items WHERE id = ?').get(kitchenItem.id) as any)
           .status,
         'voided',
-        'Fix 1: served item status becomes voided',
+        'served item status becomes voided',
       );
       const voidAdj = db
         .prepare(
           "SELECT * FROM order_items WHERE order_id = ? AND status = 'void_adjustment' AND product_id = 'prod-kitchen'",
         )
         .get(orderId) as any;
-      assertOrThrow(
-        Boolean(voidAdj),
-        'Fix 1: negative void_adjustment row created for served item',
-      );
+      assertOrThrow(Boolean(voidAdj), 'negative void_adjustment row created for served item');
       assertEqualOrThrow(
         voidAdj.total,
         -kitchenItem.total,
-        'Fix 1: void_adjustment mirrors negative total',
+        'void_adjustment mirrors negative total',
       );
       const voidAudit = db
         .prepare(
           "SELECT * FROM order_audit_log WHERE order_item_id = ? AND action = 'item_voided' ORDER BY id DESC LIMIT 1",
         )
         .get(kitchenItem.id) as any;
-      assertOrThrow(Boolean(voidAudit), 'Fix 1: item_voided audit logged for served item');
+      assertOrThrow(Boolean(voidAudit), 'item_voided audit logged for served item');
       assertEqualOrThrow(
         JSON.parse(voidAudit.details_json).approved_by,
         managerId,
-        'Fix 1: item_voided audit captures approving manager',
+        'item_voided audit captures approving manager',
       );
       assertEqualOrThrow(
         productStock('prod-kitchen'),
         prodBefore - 1,
-        'Fix 1: served item void does NOT restore product stock',
+        'served item void does NOT restore product stock',
       );
       assertEqualOrThrow(
         addonStock('addon-cheese'),
         addonBefore - 1,
-        'Fix 1: served item void does NOT restore add-on stock',
+        'served item void does NOT restore add-on stock',
       );
       assertEqualOrThrow(
         supplyStock('sup-beef'),
         supBefore - 150,
-        'Fix 1: served item void does NOT restore recipe supply stock',
+        'served item void does NOT restore recipe supply stock',
       );
 
       // 1c. Ready-made (requires_kitchen=0) item also requires PIN and does NOT restore stock
@@ -348,27 +311,23 @@ async function main() {
         `/api/orders/${orderId}/items/${readyMadeItem.id}/cancel`,
         { method: 'PATCH', headers: managerAuth, body: {} },
       );
-      assertEqualOrThrow(rmNoPin.status, 400, 'Fix 1: ready-made served item requires manager PIN');
+      assertEqualOrThrow(rmNoPin.status, 400, 'ready-made served item requires manager PIN');
       const rmVoid = await api(baseUrl, `/api/orders/${orderId}/items/${readyMadeItem.id}/cancel`, {
         method: 'PATCH',
         headers: cashier.authHeader,
         body: { override_pin: '1234', approver_id: managerId },
       });
-      assertEqualOrThrow(
-        rmVoid.status,
-        200,
-        'Fix 1: ready-made served item voids with manager PIN',
-      );
+      assertEqualOrThrow(rmVoid.status, 200, 'ready-made served item voids with manager PIN');
       assertEqualOrThrow(
         (db.prepare('SELECT status FROM order_items WHERE id = ?').get(readyMadeItem.id) as any)
           .status,
         'voided',
-        'Fix 1: ready-made served item transitions to voided',
+        'ready-made served item transitions to voided',
       );
       assertEqualOrThrow(
         productStock('prod-ready-made'),
         rmStockAfterOrder,
-        'Fix 1: ready-made served item void does NOT restore stock',
+        'ready-made served item void does NOT restore stock',
       );
 
       // 1d. Unreleased scheduled order ready-made item cancels without PIN and without void_adjustment
@@ -389,7 +348,7 @@ async function main() {
           ],
         },
       });
-      assertEqualOrThrow(scheduledRes.status, 201, 'Fix 1d: scheduled order created');
+      assertEqualOrThrow(scheduledRes.status, 201, 'scheduled order created');
       const scheduledOrderId = scheduledRes.data.order.id;
       const scheduledReadyMade = scheduledRes.data.order.items.find(
         (i: any) => i.product_id === 'prod-ready-made',
@@ -397,12 +356,12 @@ async function main() {
       assertEqualOrThrow(
         scheduledReadyMade.status,
         'served',
-        'Fix 1d: ready-made item on unreleased scheduled order starts with served status',
+        'ready-made item on unreleased scheduled order starts with served status',
       );
       assertEqualOrThrow(
         productStock('prod-ready-made'),
         rmStockBeforeScheduled,
-        'Fix 1d: unreleased scheduled order does not deduct stock',
+        'unreleased scheduled order does not deduct stock',
       );
 
       const schedCancelRes = await api(
@@ -413,7 +372,7 @@ async function main() {
       assertEqualOrThrow(
         schedCancelRes.status,
         200,
-        'Fix 1d: cancelling ready-made item on unreleased scheduled order succeeds without PIN',
+        'cancelling ready-made item on unreleased scheduled order succeeds without PIN',
       );
       assertEqualOrThrow(
         (
@@ -422,7 +381,7 @@ async function main() {
             .get(scheduledReadyMade.id) as any
         ).status,
         'cancelled',
-        'Fix 1d: unreleased ready-made item transitions to cancelled rather than voided',
+        'unreleased ready-made item transitions to cancelled rather than voided',
       );
       const schedVoidAdjCount = (
         db
@@ -434,19 +393,16 @@ async function main() {
       assertEqualOrThrow(
         schedVoidAdjCount,
         0,
-        'Fix 1d: cancelling unreleased ready-made item does not create a void_adjustment line',
+        'cancelling unreleased ready-made item does not create a void_adjustment line',
       );
       assertEqualOrThrow(
         productStock('prod-ready-made'),
         rmStockBeforeScheduled,
-        'Fix 1d: cancelling unreleased ready-made item does not alter undeducted stock',
+        'cancelling unreleased ready-made item does not alter undeducted stock',
       );
     }
-
-    // ═══════════════════════════════════════════════════════════════════════
-    // FIX 2: Item-level refunds allocate order-level discounts in minor units
-    // ═══════════════════════════════════════════════════════════════════════
-    console.log('\n─── Fix 2: Item-level refunds allocate order/bill discounts in minor units ───');
+    // Item-level refunds allocate order-level discounts in minor units
+    console.log('\n─── Item-level refunds allocate order/bill discounts in minor units ───');
     {
       // 2a. 1-item discounted order ($100 - $20 discount = $80 paid)
       const oneItemOrder = await api(baseUrl, '/api/orders', {
@@ -454,7 +410,7 @@ async function main() {
         headers: ownerAuth,
         body: { type: 'takeaway', items: [{ product_id: 'prod-hundred', quantity: 1 }] },
       });
-      assertEqualOrThrow(oneItemOrder.status, 201, 'Fix 2a: 1-item order created');
+      assertEqualOrThrow(oneItemOrder.status, 201, '1-item order created');
       const oneOrderId = oneItemOrder.data.order.id;
       const oneItemId = oneItemOrder.data.order.items[0].id;
       db.prepare("UPDATE order_items SET status = 'served' WHERE id = ?").run(oneItemId);
@@ -463,7 +419,7 @@ async function main() {
         headers: ownerAuth,
         body: { discount_type: 'amount', discount_value: 20 },
       });
-      assertEqualOrThrow(oneDisc.status, 200, 'Fix 2a: $20 order discount applied');
+      assertEqualOrThrow(oneDisc.status, 200, '$20 order discount applied');
       const oneBill = await api(baseUrl, '/api/bills/generate', {
         method: 'POST',
         headers: ownerAuth,
@@ -474,19 +430,19 @@ async function main() {
         headers: ownerAuth,
         body: { method: 'cash', amount: null },
       });
-      assertEqualOrThrow(onePay.status, 200, 'Fix 2a: discounted bill paid ($80)');
+      assertEqualOrThrow(onePay.status, 200, 'discounted bill paid ($80)');
       const billDetails = await api(baseUrl, `/api/bills/${oneBill.data.bill.id}`, {
         headers: ownerAuth,
       });
       assertEqualOrThrow(
         billDetails.data.bill.order.items[0].refundable_amount_cents,
         8000,
-        'Fix 2a: GET /bills/:id reports net refundable_amount_cents = 8000',
+        'GET /bills/:id reports net refundable_amount_cents = 8000',
       );
       assertEqualOrThrow(
         billDetails.data.bill.order.items[0].refundable_amount,
         80,
-        'Fix 2a: GET /bills/:id reports net refundable_amount = 80',
+        'GET /bills/:id reports net refundable_amount = 80',
       );
 
       const oneRefund = await api(baseUrl, '/api/refunds', {
@@ -500,16 +456,16 @@ async function main() {
           override_pin: '1234',
         },
       });
-      assertEqualOrThrow(oneRefund.status, 201, 'Fix 2a: 1-item discounted order refund succeeds');
+      assertEqualOrThrow(oneRefund.status, 201, '1-item discounted order refund succeeds');
       assertEqualOrThrow(
         oneRefund.data.refund.amount_cents,
         8000,
-        'Fix 2a: refunded amount equals net paid 8000 minor units',
+        'refunded amount equals net paid 8000 minor units',
       );
       assertEqualOrThrow(
         oneRefund.data.bill.payment_status,
         'refunded',
-        'Fix 2a: bill becomes fully refunded',
+        'bill becomes fully refunded',
       );
 
       // 2b. 3-item equal order with indivisible order discount (3 x $10 - $10 = $20 -> 667, 667, 666)
@@ -555,12 +511,8 @@ async function main() {
           override_pin: '1234',
         },
       });
-      assertEqualOrThrow(r3.status, 201, 'Fix 2b: item 3 refund succeeds first');
-      assertEqualOrThrow(
-        r3.data.refund.amount_cents,
-        666,
-        'Fix 2b: item 3 gets deterministic 666 cents',
-      );
+      assertEqualOrThrow(r3.status, 201, 'item 3 refund succeeds first');
+      assertEqualOrThrow(r3.data.refund.amount_cents, 666, 'item 3 gets deterministic 666 cents');
 
       const r1 = await api(baseUrl, '/api/refunds', {
         method: 'POST',
@@ -573,12 +525,8 @@ async function main() {
           override_pin: '1234',
         },
       });
-      assertEqualOrThrow(r1.status, 201, 'Fix 2b: item 1 refund succeeds second');
-      assertEqualOrThrow(
-        r1.data.refund.amount_cents,
-        667,
-        'Fix 2b: item 1 gets deterministic 667 cents',
-      );
+      assertEqualOrThrow(r1.status, 201, 'item 1 refund succeeds second');
+      assertEqualOrThrow(r1.data.refund.amount_cents, 667, 'item 1 gets deterministic 667 cents');
 
       const r2 = await api(baseUrl, '/api/refunds', {
         method: 'POST',
@@ -591,21 +539,17 @@ async function main() {
           override_pin: '1234',
         },
       });
-      assertEqualOrThrow(r2.status, 201, 'Fix 2b: item 2 refund succeeds third');
-      assertEqualOrThrow(
-        r2.data.refund.amount_cents,
-        667,
-        'Fix 2b: item 2 gets deterministic 667 cents',
-      );
+      assertEqualOrThrow(r2.status, 201, 'item 2 refund succeeds third');
+      assertEqualOrThrow(r2.data.refund.amount_cents, 667, 'item 2 gets deterministic 667 cents');
       assertEqualOrThrow(
         r3.data.refund.amount_cents + r1.data.refund.amount_cents + r2.data.refund.amount_cents,
         2000,
-        'Fix 2b: sum of all item allocations equals exact net bill total (2000)',
+        'sum of all item allocations equals exact net bill total (2000)',
       );
       assertEqualOrThrow(
         r2.data.bill.payment_status,
         'refunded',
-        'Fix 2b: bill becomes fully refunded after all items refunded',
+        'bill becomes fully refunded after all items refunded',
       );
 
       // 2c. Delivery charge is excluded from item refund allocation + prior partial refund ceiling enforced
@@ -652,11 +596,11 @@ async function main() {
           override_pin: '1234',
         },
       });
-      assertEqualOrThrow(delRef1.status, 201, 'Fix 2c: discounted delivery item 1 refunded');
+      assertEqualOrThrow(delRef1.status, 201, 'discounted delivery item 1 refunded');
       assertEqualOrThrow(
         delRef1.data.refund.amount_cents,
         8000,
-        'Fix 2c: delivery charge excluded — item 1 refunds 8000 cents, not 9000',
+        'delivery charge excluded — item 1 refunds 8000 cents, not 9000',
       );
       // Issue a partial whole-bill refund of 50 (leaving 180 - 80 - 50 = 50 refundable)
       const partialRef = await api(baseUrl, '/api/refunds', {
@@ -670,7 +614,7 @@ async function main() {
           override_pin: '1234',
         },
       });
-      assertEqualOrThrow(partialRef.status, 201, 'Fix 2c: partial bill refund of 50 accepted');
+      assertEqualOrThrow(partialRef.status, 201, 'partial bill refund of 50 accepted');
       // Now item 2's net allocation (8000) exceeds remaining balance (5000) -> MUST reject 400 (no Math.min clamp!)
       const overRef = await api(baseUrl, '/api/refunds', {
         method: 'POST',
@@ -686,7 +630,7 @@ async function main() {
       assertEqualOrThrow(
         overRef.status,
         400,
-        'Fix 2c: item refund exceeding remaining balance after partial refund is rejected (no Math.min)',
+        'item refund exceeding remaining balance after partial refund is rejected (no Math.min)',
       );
 
       // 2d. Split bill with order-level discount
@@ -728,7 +672,7 @@ async function main() {
           ],
         },
       });
-      assertEqualOrThrow(spSplit.status, 201, 'Fix 2d: discounted order split into 2 checks');
+      assertEqualOrThrow(spSplit.status, 201, 'discounted order split into 2 checks');
       const [spBill1] = spSplit.data.bills;
       await api(baseUrl, `/api/bills/${spBill1.id}/payment`, {
         method: 'POST',
@@ -746,15 +690,11 @@ async function main() {
           override_pin: '1234',
         },
       });
-      assertEqualOrThrow(
-        spRefund.status,
-        201,
-        'Fix 2d: split-bill discounted item refund succeeds',
-      );
+      assertEqualOrThrow(spRefund.status, 201, 'split-bill discounted item refund succeeds');
       assertEqualOrThrow(
         spRefund.data.refund.amount_cents,
         7500,
-        'Fix 2d: split-bill item refund equals net 7500 cents',
+        'split-bill item refund equals net 7500 cents',
       );
 
       // 2e. Zero-decimal currency (JPY) and three-decimal currency (KWD)
@@ -830,9 +770,9 @@ async function main() {
             override_pin: '1234',
           },
         });
-        assertEqualOrThrow(jRef1.data.refund.amount_cents, 67, 'Fix 2e (JPY): item 1 = 67');
-        assertEqualOrThrow(jRef2.data.refund.amount_cents, 67, 'Fix 2e (JPY): item 2 = 67');
-        assertEqualOrThrow(jRef3.data.refund.amount_cents, 66, 'Fix 2e (JPY): item 3 = 66');
+        assertEqualOrThrow(jRef1.data.refund.amount_cents, 67, 'JPY: item 1 = 67');
+        assertEqualOrThrow(jRef2.data.refund.amount_cents, 67, 'JPY: item 2 = 67');
+        assertEqualOrThrow(jRef3.data.refund.amount_cents, 66, 'JPY: item 3 = 66');
 
         // KWD (3 decimals, minorFactor = 1000): 3 x 1.000 - 1.000 = 2.000 -> 667, 667, 666 fils
         setTenantRegional(db, 'KW', 'KWD');
@@ -899,19 +839,301 @@ async function main() {
             override_pin: '1234',
           },
         });
-        assertEqualOrThrow(kRef1.data.refund.amount_cents, 667, 'Fix 2e (KWD): item 1 = 667 fils');
-        assertEqualOrThrow(kRef2.data.refund.amount_cents, 667, 'Fix 2e (KWD): item 2 = 667 fils');
-        assertEqualOrThrow(kRef3.data.refund.amount_cents, 666, 'Fix 2e (KWD): item 3 = 666 fils');
+        assertEqualOrThrow(kRef1.data.refund.amount_cents, 667, 'KWD: item 1 = 667 fils');
+        assertEqualOrThrow(kRef2.data.refund.amount_cents, 667, 'KWD: item 2 = 667 fils');
+        assertEqualOrThrow(kRef3.data.refund.amount_cents, 666, 'KWD: item 3 = 666 fils');
       } finally {
         setTenantRegional(db, prevCountry || 'IN', prevCurrency || 'INR');
       }
-    }
 
-    // ═══════════════════════════════════════════════════════════════════════
-    // FIX 3: Block ordering/appending/replacing with archived or inactive products
-    // ═══════════════════════════════════════════════════════════════════════
+      // Taxed charges with both exclusive and inclusive item taxes, plus legacy/null tax_snapshot
+      const prevTaxesEnabled = (
+        db.prepare("SELECT value FROM settings WHERE key = 'taxes_enabled'").get() as any
+      )?.value;
+      const testTaxPack = {
+        ...dualRatePackData,
+        id: 'test-hardening-in-pack',
+        publisher: 'FreeOpenSourcePOS',
+        country: prevCountry || 'IN',
+        currency: prevCurrency || 'INR',
+      };
+      installAndActivateTestTaxPack(db, testTaxPack);
+      db.prepare(`
+        INSERT INTO tax_overrides (id, pack_version_id, entity_type, entity_id, field_name, value_json, created_at, updated_at)
+        SELECT 'ovr-hardening-pkg', pack.active_version_id, 'packaging', NULL, 'tax_category_id', '"standard"', datetime('now'), datetime('now')
+        FROM country_packs AS pack WHERE pack.id = 'test-hardening-in-pack'
+        ON CONFLICT(id) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at
+      `).run();
+      db.prepare(
+        "INSERT INTO settings (key, value, updated_at) VALUES ('taxes_enabled', 'true', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      ).run(now());
+      seedProduct(db, 'prod-tax-excl-100', 'cat-hardening', 'Exclusive Tax Dish A', 100, {
+        tax_category_id: 'standard',
+        tax_behavior: 'exclusive',
+      });
+      seedProduct(db, 'prod-tax-excl-200', 'cat-hardening', 'Exclusive Tax Dish B', 200, {
+        tax_category_id: 'standard',
+        tax_behavior: 'exclusive',
+      });
+      seedProduct(db, 'prod-tax-incl-100', 'cat-hardening', 'Inclusive Tax Dish A', 100, {
+        tax_category_id: 'standard',
+        tax_behavior: 'inclusive',
+      });
+      seedProduct(db, 'prod-tax-incl-200', 'cat-hardening', 'Inclusive Tax Dish B', 200, {
+        tax_category_id: 'standard',
+        tax_behavior: 'inclusive',
+      });
+
+      try {
+        // Exclusive item taxes (5%) + taxed packaging charge (100 + 5 = 105) + 10% order discount (30):
+        // Net items = 270 + 13.50 = 283.50 (94.50 + 189.00); total paid = 388.50; reserved for charge = 105.00.
+        const exclOrder = await api(baseUrl, '/api/orders', {
+          method: 'POST',
+          headers: ownerAuth,
+          body: {
+            type: 'takeaway',
+            packaging_charge: 100,
+            items: [
+              { product_id: 'prod-tax-excl-100', quantity: 1 },
+              { product_id: 'prod-tax-excl-200', quantity: 1 },
+            ],
+          },
+        });
+        assertEqualOrThrow(exclOrder.status, 201, 'taxed exclusive-item order created');
+        const exclOrderId = exclOrder.data.order.id;
+        const [exclItemA, exclItemB] = exclOrder.data.order.items;
+        db.prepare("UPDATE order_items SET status = 'served' WHERE order_id = ?").run(exclOrderId);
+        await api(baseUrl, `/api/orders/${exclOrderId}/discount`, {
+          method: 'PATCH',
+          headers: ownerAuth,
+          body: { discount_type: 'amount', discount_value: 30 },
+        });
+        const exclBill = await api(baseUrl, '/api/bills/generate', {
+          method: 'POST',
+          headers: ownerAuth,
+          body: { order_id: exclOrderId },
+        });
+        const exclBillId = exclBill.data.bill.id;
+        await api(baseUrl, `/api/bills/${exclBillId}/payment`, {
+          method: 'POST',
+          headers: ownerAuth,
+          body: { method: 'cash', amount: null },
+        });
+        const exclBillRead = await api(baseUrl, `/api/bills/${exclBillId}`, { headers: ownerAuth });
+        assertEqualOrThrow(
+          exclBillRead.data.bill.total,
+          388.5,
+          'exclusive items + taxed packaging bill total is 388.50',
+        );
+        assertEqualOrThrow(
+          exclBillRead.data.bill.order.items[0].refundable_amount_cents,
+          9450,
+          'exclusive item A allocates 9450 minor units (excluding packaging + tax)',
+        );
+        assertEqualOrThrow(
+          exclBillRead.data.bill.order.items[1].refundable_amount_cents,
+          18900,
+          'exclusive item B allocates 18900 minor units (excluding packaging + tax)',
+        );
+        const exclRefA = await api(baseUrl, '/api/refunds', {
+          method: 'POST',
+          headers: ownerAuth,
+          body: {
+            bill_id: exclBillId,
+            order_item_id: exclItemA.id,
+            method: 'cash',
+            approver_id: managerId,
+            override_pin: '1234',
+          },
+        });
+        const exclRefB = await api(baseUrl, '/api/refunds', {
+          method: 'POST',
+          headers: ownerAuth,
+          body: {
+            bill_id: exclBillId,
+            order_item_id: exclItemB.id,
+            method: 'cash',
+            approver_id: managerId,
+            override_pin: '1234',
+          },
+        });
+        assertEqualOrThrow(
+          exclRefA.data.refund.amount_cents,
+          9450,
+          'exclusive item A refunds 9450',
+        );
+        assertEqualOrThrow(
+          exclRefB.data.refund.amount_cents,
+          18900,
+          'exclusive item B refunds 18900',
+        );
+        assertEqualOrThrow(
+          getRefundableBalance(db, exclBillId).refundableCents,
+          10500,
+          'remaining refundable balance (10500) is preserved for packaging charge plus its exclusive tax',
+        );
+
+        // Inclusive item taxes (5% included) + taxed packaging charge (100 + 5 = 105) + 10% order discount (30):
+        // Net items = 270.00 (90.00 + 180.00); total paid = 375.00; reserved for charge = 105.00.
+        const inclOrder = await api(baseUrl, '/api/orders', {
+          method: 'POST',
+          headers: ownerAuth,
+          body: {
+            type: 'takeaway',
+            packaging_charge: 100,
+            items: [
+              { product_id: 'prod-tax-incl-100', quantity: 1 },
+              { product_id: 'prod-tax-incl-200', quantity: 1 },
+            ],
+          },
+        });
+        assertEqualOrThrow(inclOrder.status, 201, 'taxed inclusive-item order created');
+        const inclOrderId = inclOrder.data.order.id;
+        const [inclItemA, inclItemB] = inclOrder.data.order.items;
+        db.prepare("UPDATE order_items SET status = 'served' WHERE order_id = ?").run(inclOrderId);
+        await api(baseUrl, `/api/orders/${inclOrderId}/discount`, {
+          method: 'PATCH',
+          headers: ownerAuth,
+          body: { discount_type: 'amount', discount_value: 30 },
+        });
+        const inclBill = await api(baseUrl, '/api/bills/generate', {
+          method: 'POST',
+          headers: ownerAuth,
+          body: { order_id: inclOrderId },
+        });
+        const inclBillId = inclBill.data.bill.id;
+        await api(baseUrl, `/api/bills/${inclBillId}/payment`, {
+          method: 'POST',
+          headers: ownerAuth,
+          body: { method: 'cash', amount: null },
+        });
+        const inclRefA = await api(baseUrl, '/api/refunds', {
+          method: 'POST',
+          headers: ownerAuth,
+          body: {
+            bill_id: inclBillId,
+            order_item_id: inclItemA.id,
+            method: 'cash',
+            approver_id: managerId,
+            override_pin: '1234',
+          },
+        });
+        const inclRefB = await api(baseUrl, '/api/refunds', {
+          method: 'POST',
+          headers: ownerAuth,
+          body: {
+            bill_id: inclBillId,
+            order_item_id: inclItemB.id,
+            method: 'cash',
+            approver_id: managerId,
+            override_pin: '1234',
+          },
+        });
+        assertEqualOrThrow(
+          inclRefA.data.refund.amount_cents,
+          9000,
+          'inclusive item A refunds 9000',
+        );
+        assertEqualOrThrow(
+          inclRefB.data.refund.amount_cents,
+          18000,
+          'inclusive item B refunds 18000',
+        );
+        assertEqualOrThrow(
+          getRefundableBalance(db, inclBillId).refundableCents,
+          10500,
+          'inclusive-item bill preserves remaining 10500 balance for packaging charge plus its exclusive tax',
+        );
+
+        // Legacy/null tax_snapshot AND item-only snapshot without chargeKind must NOT leak charge exclusive tax
+        for (const [label, snapshotValue] of [
+          ['null tax_snapshot', null],
+          ['legacy snapshot without chargeKind', JSON.stringify([{ lines: [] }])],
+        ] as const) {
+          const legacyOrder = await api(baseUrl, '/api/orders', {
+            method: 'POST',
+            headers: ownerAuth,
+            body: {
+              type: 'takeaway',
+              packaging_charge: 100,
+              items: [
+                { product_id: 'prod-tax-excl-100', quantity: 1 },
+                { product_id: 'prod-tax-excl-200', quantity: 1 },
+              ],
+            },
+          });
+          const legacyOrderId = legacyOrder.data.order.id;
+          const [legItemA, legItemB] = legacyOrder.data.order.items;
+          db.prepare("UPDATE order_items SET status = 'served' WHERE order_id = ?").run(
+            legacyOrderId,
+          );
+          await api(baseUrl, `/api/orders/${legacyOrderId}/discount`, {
+            method: 'PATCH',
+            headers: ownerAuth,
+            body: { discount_type: 'amount', discount_value: 30 },
+          });
+          const legacyBill = await api(baseUrl, '/api/bills/generate', {
+            method: 'POST',
+            headers: ownerAuth,
+            body: { order_id: legacyOrderId },
+          });
+          const legacyBillId = legacyBill.data.bill.id;
+          await api(baseUrl, `/api/bills/${legacyBillId}/payment`, {
+            method: 'POST',
+            headers: ownerAuth,
+            body: { method: 'cash', amount: null },
+          });
+          db.prepare('UPDATE bills SET tax_snapshot = ? WHERE id = ?').run(
+            snapshotValue,
+            legacyBillId,
+          );
+          const legRefA = await api(baseUrl, '/api/refunds', {
+            method: 'POST',
+            headers: ownerAuth,
+            body: {
+              bill_id: legacyBillId,
+              order_item_id: legItemA.id,
+              method: 'cash',
+              approver_id: managerId,
+              override_pin: '1234',
+            },
+          });
+          const legRefB = await api(baseUrl, '/api/refunds', {
+            method: 'POST',
+            headers: ownerAuth,
+            body: {
+              bill_id: legacyBillId,
+              order_item_id: legItemB.id,
+              method: 'cash',
+              approver_id: managerId,
+              override_pin: '1234',
+            },
+          });
+          assertEqualOrThrow(
+            legRefA.data.refund.amount_cents,
+            9450,
+            `${label}: item A refunds exact 9450 without charge-tax leak`,
+          );
+          assertEqualOrThrow(
+            legRefB.data.refund.amount_cents,
+            18900,
+            `${label}: item B refunds exact 18900 without charge-tax leak`,
+          );
+          assertEqualOrThrow(
+            getRefundableBalance(db, legacyBillId).refundableCents,
+            10500,
+            `${label}: remaining balance preserves 10500 for packaging charge plus its exclusive tax`,
+          );
+        }
+      } finally {
+        db.prepare(
+          "INSERT INTO settings (key, value, updated_at) VALUES ('taxes_enabled', ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        ).run(prevTaxesEnabled ?? 'false', now());
+      }
+    }
+    // Block ordering/appending/replacing with archived or inactive products
     console.log(
-      '\n─── Fix 3: Block archived/inactive products while preserving historical qty reductions ───',
+      '\n─── Block archived/inactive products while preserving historical qty reductions ───',
     );
     {
       // 3a. Create rejected for archived and inactive
@@ -920,32 +1142,16 @@ async function main() {
         headers: ownerAuth,
         body: { type: 'takeaway', items: [{ product_id: 'prod-archived', quantity: 1 }] },
       });
-      assertEqualOrThrow(
-        createArchived.status,
-        409,
-        'Fix 3: POST /orders rejects archived product',
-      );
-      assertEqualOrThrow(
-        createArchived.data.code,
-        'PRODUCT_UNAVAILABLE',
-        'Fix 3: archived error code',
-      );
+      assertEqualOrThrow(createArchived.status, 409, 'POST /orders rejects archived product');
+      assertEqualOrThrow(createArchived.data.code, 'PRODUCT_UNAVAILABLE', 'archived error code');
 
       const createInactive = await api(baseUrl, '/api/orders', {
         method: 'POST',
         headers: ownerAuth,
         body: { type: 'takeaway', items: [{ product_id: 'prod-inactive', quantity: 1 }] },
       });
-      assertEqualOrThrow(
-        createInactive.status,
-        409,
-        'Fix 3: POST /orders rejects inactive product',
-      );
-      assertEqualOrThrow(
-        createInactive.data.code,
-        'PRODUCT_INACTIVE',
-        'Fix 3: inactive error code',
-      );
+      assertEqualOrThrow(createInactive.status, 409, 'POST /orders rejects inactive product');
+      assertEqualOrThrow(createInactive.data.code, 'PRODUCT_INACTIVE', 'inactive error code');
 
       // 3b. Create order with active product that will soon be archived (qty 3 pending + qty 3 preparing)
       const histOrderRes = await api(baseUrl, '/api/orders', {
@@ -959,7 +1165,7 @@ async function main() {
           ],
         },
       });
-      assertEqualOrThrow(histOrderRes.status, 201, 'Fix 3: order with active product created');
+      assertEqualOrThrow(histOrderRes.status, 201, 'order with active product created');
       const histOrderId = histOrderRes.data.order.id;
       const [pendingItem, startedItem] = histOrderRes.data.order.items;
       db.prepare("UPDATE order_items SET status = 'preparing' WHERE id = ?").run(startedItem.id);
@@ -970,14 +1176,14 @@ async function main() {
         headers: ownerAuth,
         body: { items: [{ product_id: 'prod-archived', quantity: 1 }] },
       });
-      assertEqualOrThrow(appendArchived.status, 409, 'Fix 3: append rejects archived product');
+      assertEqualOrThrow(appendArchived.status, 409, 'append rejects archived product');
 
       const appendInactive = await api(baseUrl, `/api/orders/${histOrderId}/items`, {
         method: 'POST',
         headers: ownerAuth,
         body: { items: [{ product_id: 'prod-inactive', quantity: 1 }] },
       });
-      assertEqualOrThrow(appendInactive.status, 409, 'Fix 3: append rejects inactive product');
+      assertEqualOrThrow(appendInactive.status, 409, 'append rejects inactive product');
 
       // 3d. Replacement edit rejected for archived/inactive replacement product
       const replaceArchived = await api(
@@ -992,11 +1198,7 @@ async function main() {
           },
         },
       );
-      assertEqualOrThrow(
-        replaceArchived.status,
-        409,
-        'Fix 3: replacement edit rejects archived product',
-      );
+      assertEqualOrThrow(replaceArchived.status, 409, 'replacement edit rejects archived product');
 
       // Now archive prod-will-archive AFTER the order was placed
       db.prepare('UPDATE products SET deleted_at = ?, is_active = 0 WHERE id = ?').run(
@@ -1017,7 +1219,7 @@ async function main() {
       assertEqualOrThrow(
         incArchived.status,
         409,
-        'Fix 3: quantity increase on newly archived product is rejected',
+        'quantity increase on newly archived product is rejected',
       );
 
       // 3f. Reducing quantity on pending line (preserveStoredSelections) STILL succeeds!
@@ -1033,7 +1235,7 @@ async function main() {
       assertEqualOrThrow(
         decPending.status,
         200,
-        'Fix 3: historical pending quantity reduction succeeds even after product archived',
+        'historical pending quantity reduction succeeds even after product archived',
       );
 
       // 3g. Reducing quantity on started line ALSO succeeds!
@@ -1049,20 +1251,15 @@ async function main() {
       assertEqualOrThrow(
         decStarted.status,
         200,
-        'Fix 3: historical started quantity reduction succeeds even after product archived',
+        'historical started quantity reduction succeeds even after product archived',
       );
 
       // 3h. Historical order read still succeeds
       const readHist = await api(baseUrl, `/api/orders/${histOrderId}`, { headers: ownerAuth });
-      assertEqualOrThrow(readHist.status, 200, 'Fix 3: historical order remains readable');
+      assertEqualOrThrow(readHist.status, 200, 'historical order remains readable');
     }
-
-    // ═══════════════════════════════════════════════════════════════════════
-    // FIX 4: Table concurrency, reserved seating, 4 release guards, held-order guard
-    // ═══════════════════════════════════════════════════════════════════════
-    console.log(
-      '\n─── Fix 4: Table concurrency, release guards, and held-order occupancy check ───',
-    );
+    // Table concurrency, reserved seating, 4 release guards, held-order guard
+    console.log('\n─── Table concurrency, release guards, and held-order occupancy check ───');
     {
       seedTable(db, 'tbl-conc-1', 101);
       seedTable(db, 'tbl-reserved-1', 102);
@@ -1083,7 +1280,7 @@ async function main() {
           items: [{ product_id: 'prod-ten', quantity: 1 }],
         },
       });
-      assertEqualOrThrow(firstDineIn.status, 201, 'Fix 4a: first dine-in order succeeds');
+      assertEqualOrThrow(firstDineIn.status, 201, 'first dine-in order succeeds');
       const secondDineIn = await api(baseUrl, '/api/orders', {
         method: 'POST',
         headers: ownerAuth,
@@ -1096,17 +1293,13 @@ async function main() {
       assertEqualOrThrow(
         secondDineIn.status,
         409,
-        'Fix 4a: concurrent dine-in on occupied table returns 409',
+        'concurrent dine-in on occupied table returns 409',
       );
-      assertEqualOrThrow(
-        secondDineIn.data.code,
-        'table_occupied',
-        'Fix 4a: error code is table_occupied',
-      );
+      assertEqualOrThrow(secondDineIn.data.code, 'table_occupied', 'error code is table_occupied');
       assertEqualOrThrow(
         secondDineIn.data.existing_order_id,
         firstDineIn.data.order.id,
-        'Fix 4a: response identifies existing_order_id',
+        'response identifies existing_order_id',
       );
 
       // 4b. Held order on occupied table returns 409 table_occupied and preserves occupied table
@@ -1129,17 +1322,17 @@ async function main() {
       assertEqualOrThrow(
         holdOnOccupied.status,
         409,
-        'Fix 4b: POST /held-orders rejects occupied table (409)',
+        'POST /held-orders rejects occupied table (409)',
       );
       assertEqualOrThrow(
         holdOnOccupied.data.code,
         'table_occupied',
-        'Fix 4b: held-order error code is table_occupied',
+        'held-order error code is table_occupied',
       );
       assertEqualOrThrow(
         tableStatus('tbl-conc-1'),
         'occupied',
-        'Fix 4b: occupied table status is not overwritten to held',
+        'occupied table status is not overwritten to held',
       );
 
       // Updating an existing held cart on a held table still succeeds
@@ -1159,11 +1352,7 @@ async function main() {
           ],
         },
       });
-      assertEqualOrThrow(
-        holdCreate.status,
-        200,
-        'Fix 4b: initial hold on available table succeeds',
-      );
+      assertEqualOrThrow(holdCreate.status, 200, 'initial hold on available table succeeds');
       const holdUpdate = await api(baseUrl, '/api/held-orders', {
         method: 'POST',
         headers: ownerAuth,
@@ -1180,7 +1369,7 @@ async function main() {
           ],
         },
       });
-      assertEqualOrThrow(holdUpdate.status, 200, 'Fix 4b: updating existing held cart succeeds');
+      assertEqualOrThrow(holdUpdate.status, 200, 'updating existing held cart succeeds');
 
       // 4c. Seating a reserved table succeeds
       db.prepare("UPDATE tables SET status = 'reserved' WHERE id = 'tbl-reserved-1'").run();
@@ -1193,11 +1382,11 @@ async function main() {
           items: [{ product_id: 'prod-ten', quantity: 1 }],
         },
       });
-      assertEqualOrThrow(seatReserved.status, 201, 'Fix 4c: seating a reserved table succeeds');
+      assertEqualOrThrow(seatReserved.status, 201, 'seating a reserved table succeeds');
       assertEqualOrThrow(
         tableStatus('tbl-reserved-1'),
         'occupied',
-        'Fix 4c: reserved table transitions to occupied',
+        'reserved table transitions to occupied',
       );
 
       // Helper to inject a second open sibling order on the same table (simulating legacy data)
@@ -1232,11 +1421,11 @@ async function main() {
         headers: ownerAuth,
         body: { method: 'cash', amount: null },
       });
-      assertEqualOrThrow(rel1Pay.status, 200, 'Fix 4d-1: bill settled');
+      assertEqualOrThrow(rel1Pay.status, 200, 'bill settled');
       assertEqualOrThrow(
         tableStatus('tbl-rel-1'),
         'occupied',
-        'Fix 4d-1: reconcileOrderSettlement keeps table occupied while another open order exists',
+        'reconcileOrderSettlement keeps table occupied while another open order exists',
       );
 
       // 4d-2: Guard on PATCH /orders/:id/status -> completed
@@ -1255,11 +1444,11 @@ async function main() {
         headers: ownerAuth,
         body: { status: 'completed', override_pin: '1234', approver_id: managerId },
       });
-      assertEqualOrThrow(rel2Complete.status, 200, 'Fix 4d-2: order completed via status endpoint');
+      assertEqualOrThrow(rel2Complete.status, 200, 'order completed via status endpoint');
       assertEqualOrThrow(
         tableStatus('tbl-rel-2'),
         'occupied',
-        'Fix 4d-2: status->completed keeps table occupied while another open order exists',
+        'status->completed keeps table occupied while another open order exists',
       );
 
       // 4d-3: Guard on PATCH /orders/:id/status -> cancelled
@@ -1278,11 +1467,11 @@ async function main() {
         headers: ownerAuth,
         body: { status: 'cancelled', reason: 'test' },
       });
-      assertEqualOrThrow(rel3Cancel.status, 200, 'Fix 4d-3: order cancelled via status endpoint');
+      assertEqualOrThrow(rel3Cancel.status, 200, 'order cancelled via status endpoint');
       assertEqualOrThrow(
         tableStatus('tbl-rel-3'),
         'occupied',
-        'Fix 4d-3: status->cancelled keeps table occupied while another open order exists',
+        'status->cancelled keeps table occupied while another open order exists',
       );
 
       // 4d-4: Guard on last-item cancel auto-cancelling order
@@ -1301,11 +1490,11 @@ async function main() {
         `/api/orders/${rel4Order.data.order.id}/items/${rel4Order.data.order.items[0].id}/cancel`,
         { method: 'PATCH', headers: ownerAuth, body: {} },
       );
-      assertEqualOrThrow(rel4ItemCancel.status, 200, 'Fix 4d-4: last item cancelled');
+      assertEqualOrThrow(rel4ItemCancel.status, 200, 'last item cancelled');
       assertEqualOrThrow(
         tableStatus('tbl-rel-4'),
         'occupied',
-        'Fix 4d-4: last-item auto-cancel keeps table occupied while another open order exists',
+        'last-item auto-cancel keeps table occupied while another open order exists',
       );
 
       // 4e: Fallback to 'held' when a held_orders row exists and the last active order closes
@@ -1327,11 +1516,11 @@ async function main() {
         headers: ownerAuth,
         body: { status: 'cancelled', reason: 'test held fallback' },
       });
-      assertEqualOrThrow(relHeldCancel.status, 200, 'Fix 4e: order cancelled');
+      assertEqualOrThrow(relHeldCancel.status, 200, 'order cancelled');
       assertEqualOrThrow(
         tableStatus('tbl-rel-held'),
         'held',
-        'Fix 4e: table falls back to held when a held_orders row exists',
+        'table falls back to held when a held_orders row exists',
       );
 
       // 4f: Sibling table-release path — completeSettledReleasedOrderIfServed
@@ -1345,7 +1534,7 @@ async function main() {
           items: [{ product_id: 'prod-ten', quantity: 1 }],
         },
       });
-      assertEqualOrThrow(autoDineIn.status, 201, 'Fix 4f: dine-in order occupies tbl-rel-auto');
+      assertEqualOrThrow(autoDineIn.status, 201, 'dine-in order occupies tbl-rel-auto');
       const autoTakeaway = await api(baseUrl, '/api/orders', {
         method: 'POST',
         headers: ownerAuth,
@@ -1355,11 +1544,7 @@ async function main() {
           items: [{ product_id: 'prod-ready-made', quantity: 1 }],
         },
       });
-      assertEqualOrThrow(
-        autoTakeaway.status,
-        201,
-        'Fix 4f: takeaway order with tbl-rel-auto created',
-      );
+      assertEqualOrThrow(autoTakeaway.status, 201, 'takeaway order with tbl-rel-auto created');
       const autoBill = await api(baseUrl, '/api/bills/generate', {
         method: 'POST',
         headers: ownerAuth,
@@ -1369,11 +1554,11 @@ async function main() {
         "UPDATE bills SET payment_status = 'paid', paid_amount = total, balance = 0, updated_at = ? WHERE id = ?",
       ).run(now(), autoBill.data.bill.id);
       const autoCompleted = completeSettledReleasedOrderIfServed(db, autoTakeaway.data.order.id);
-      assertEqualOrThrow(autoCompleted, true, 'Fix 4f: settled takeaway order auto-completed');
+      assertEqualOrThrow(autoCompleted, true, 'settled takeaway order auto-completed');
       assertEqualOrThrow(
         tableStatus('tbl-rel-auto'),
         'occupied',
-        'Fix 4f: completeSettledReleasedOrderIfServed keeps table occupied while dine-in order remains open',
+        'completeSettledReleasedOrderIfServed keeps table occupied while dine-in order remains open',
       );
 
       // 4g: Sibling table-release path — POST /api/tables/:id/move-order
@@ -1388,7 +1573,7 @@ async function main() {
           items: [{ product_id: 'prod-ten', quantity: 1 }],
         },
       });
-      assertEqualOrThrow(moveFirst.status, 201, 'Fix 4g: first order created on tbl-move-src-occ');
+      assertEqualOrThrow(moveFirst.status, 201, 'first order created on tbl-move-src-occ');
       db.prepare(`
         INSERT INTO orders (order_number, table_id, user_id, type, status, subtotal, total, created_at, updated_at)
         VALUES ('ORD-MOVE-SECOND', 'tbl-move-src-occ', ?, 'dine_in', 'pending', 10, 10, ?, ?)
@@ -1398,16 +1583,16 @@ async function main() {
         headers: ownerAuth,
         body: { target_table_id: 'tbl-move-dst-1', order_id: moveFirst.data.order.id },
       });
-      assertEqualOrThrow(moveResOcc.status, 200, 'Fix 4g: move-order succeeded');
+      assertEqualOrThrow(moveResOcc.status, 200, 'move-order succeeded');
       assertEqualOrThrow(
         tableStatus('tbl-move-src-occ'),
         'occupied',
-        'Fix 4g: move-order keeps source table occupied when another active order remains',
+        'move-order keeps source table occupied when another active order remains',
       );
       assertEqualOrThrow(
         tableStatus('tbl-move-dst-1'),
         'occupied',
-        'Fix 4g: move-order marks target table occupied',
+        'move-order marks target table occupied',
       );
 
       seedTable(db, 'tbl-move-src-held', 113);
@@ -1430,19 +1615,16 @@ async function main() {
         headers: ownerAuth,
         body: { target_table_id: 'tbl-move-dst-2', order_id: moveHeldOrder.data.order.id },
       });
-      assertEqualOrThrow(moveResHeld.status, 200, 'Fix 4g: move-order with held cart succeeded');
+      assertEqualOrThrow(moveResHeld.status, 200, 'move-order with held cart succeeded');
       assertEqualOrThrow(
         tableStatus('tbl-move-src-held'),
         'held',
-        'Fix 4g: move-order falls back to held when source table has a held cart',
+        'move-order falls back to held when source table has a held cart',
       );
     }
-
-    // ═══════════════════════════════════════════════════════════════════════
-    // FIX 5: Reject deleted, archived, or anonymized table_id and customer_id
-    // ═══════════════════════════════════════════════════════════════════════
+    // Reject deleted, archived, or anonymized table_id and customer_id
     console.log(
-      '\n─── Fix 5: Live writers reject deleted/archived/anonymized table and customer refs ───',
+      '\n─── Live writers reject deleted/archived/anonymized table and customer refs ───',
     );
     {
       seedTable(db, 'tbl-active-5', 201);
@@ -1476,12 +1658,12 @@ async function main() {
       assertEqualOrThrow(
         missingTblOrder.status,
         409,
-        'Fix 5a: POST /orders rejects deleted table_id (409)',
+        'POST /orders rejects deleted table_id (409)',
       );
       assertEqualOrThrow(
         missingTblOrder.data.code,
         'table_unavailable',
-        'Fix 5a: error code is table_unavailable',
+        'error code is table_unavailable',
       );
 
       const inactiveTblOrder = await api(baseUrl, '/api/orders', {
@@ -1496,7 +1678,7 @@ async function main() {
       assertEqualOrThrow(
         inactiveTblOrder.status,
         409,
-        'Fix 5a: POST /orders rejects inactive table_id (409)',
+        'POST /orders rejects inactive table_id (409)',
       );
 
       // 5b. POST /api/orders rejects deleted, inactive, or anonymized customer_id (409)
@@ -1517,13 +1699,9 @@ async function main() {
         assertEqualOrThrow(
           badCustRes.status,
           409,
-          `Fix 5b: POST /orders rejects ${label} customer_id (409)`,
+          `POST /orders rejects ${label} customer_id (409)`,
         );
-        assertEqualOrThrow(
-          badCustRes.data.code,
-          'customer_unavailable',
-          `Fix 5b: ${label} customer code`,
-        );
+        assertEqualOrThrow(badCustRes.data.code, 'customer_unavailable', `${label} customer code`);
       }
 
       // 5c. Reserved table whose reservation_customer_id is anonymized drops inherited customer to null
@@ -1542,12 +1720,12 @@ async function main() {
       assertEqualOrThrow(
         seatAnonRes.status,
         201,
-        'Fix 5c: seating reserved table with anonymized reservation_customer_id still succeeds',
+        'seating reserved table with anonymized reservation_customer_id still succeeds',
       );
       assertEqualOrThrow(
         seatAnonRes.data.order.customer_id,
         null,
-        'Fix 5c: anonymized reservation_customer_id is dropped to null instead of attached',
+        'anonymized reservation_customer_id is dropped to null instead of attached',
       );
 
       // 5d. POST /api/held-orders rejects deleted/inactive table_id and deleted/inactive/anonymized customerId
@@ -1569,11 +1747,7 @@ async function main() {
           headers: ownerAuth,
           body: { tableId: tblId, items: heldItem },
         });
-        assertEqualOrThrow(
-          res.status,
-          409,
-          `Fix 5d: POST /held-orders rejects ${label} tableId (409)`,
-        );
+        assertEqualOrThrow(res.status, 409, `POST /held-orders rejects ${label} tableId (409)`);
       }
       for (const [label, custId] of [
         ['deleted', 'cust-missing-5'],
@@ -1585,11 +1759,7 @@ async function main() {
           headers: ownerAuth,
           body: { tableId: 'tbl-active-5', customerId: custId, items: heldItem },
         });
-        assertEqualOrThrow(
-          res.status,
-          409,
-          `Fix 5d: POST /held-orders rejects ${label} customerId (409)`,
-        );
+        assertEqualOrThrow(res.status, 409, `POST /held-orders rejects ${label} customerId (409)`);
       }
 
       // 5e. PATCH /api/orders/:id/customer rejects deleted, inactive, or anonymized customer_id
@@ -1602,7 +1772,7 @@ async function main() {
           items: [{ product_id: 'prod-ten', quantity: 1 }],
         },
       });
-      assertEqualOrThrow(custOrderRes.status, 201, 'Fix 5e: order created with active customer');
+      assertEqualOrThrow(custOrderRes.status, 201, 'order created with active customer');
       const custOrderId = custOrderRes.data.order.id;
 
       for (const [label, custId] of [
@@ -1618,7 +1788,7 @@ async function main() {
         assertEqualOrThrow(
           patchRes.status,
           404,
-          `Fix 5e: PATCH /orders/:id/customer rejects ${label} customer_id (404)`,
+          `PATCH /orders/:id/customer rejects ${label} customer_id (404)`,
         );
       }
 
@@ -1637,7 +1807,7 @@ async function main() {
       assertEqualOrThrow(
         histPay.status,
         200,
-        'Fix 5f: paying a bill on an order with a subsequently anonymized customer still succeeds',
+        'paying a bill on an order with a subsequently anonymized customer still succeeds',
       );
 
       // 5g. Whitespace-only table_id and customer_id normalize to null and allow reserved-customer inheritance
@@ -1654,17 +1824,17 @@ async function main() {
       assertEqualOrThrow(
         wsTakeaway.status,
         201,
-        'Fix 5g: takeaway order with whitespace-only table_id and customer_id succeeds',
+        'takeaway order with whitespace-only table_id and customer_id succeeds',
       );
       assertEqualOrThrow(
         wsTakeaway.data.order.table_id,
         null,
-        'Fix 5g: whitespace-only table_id is stored as null',
+        'whitespace-only table_id is stored as null',
       );
       assertEqualOrThrow(
         wsTakeaway.data.order.customer_id,
         null,
-        'Fix 5g: whitespace-only customer_id is stored as null',
+        'whitespace-only customer_id is stored as null',
       );
 
       seedTable(db, 'tbl-res-ws', 204);
@@ -1688,12 +1858,12 @@ async function main() {
       assertEqualOrThrow(
         wsReserved.status,
         201,
-        'Fix 5g: reserved table dine-in order with whitespace-only customer_id succeeds',
+        'reserved table dine-in order with whitespace-only customer_id succeeds',
       );
       assertEqualOrThrow(
         wsReserved.data.order.customer_id,
         'cust-res-ws',
-        'Fix 5g: whitespace-only customer_id inherits active reserved table customer',
+        'whitespace-only customer_id inherits active reserved table customer',
       );
     }
 

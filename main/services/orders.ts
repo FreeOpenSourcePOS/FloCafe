@@ -1,5 +1,12 @@
 import Decimal from 'decimal.js';
-import { getDatabase, isKdsEnabled, now, recordOrderAudit } from '../db';
+import {
+  getDatabase,
+  isKdsEnabled,
+  now,
+  recordOrderAudit,
+  releaseTableIfUnoccupied,
+} from '../db';
+export { releaseTableIfUnoccupied };
 import { getCurrencyFractionDigits, getCurrencyMinorUnitFactor } from '../countries';
 import {
   allocateDocumentTaxRounding,
@@ -518,30 +525,4 @@ export function recordItemStatusChange(
     eventData: { order_id: String(item.order_id), from: item.status, to: status },
     db,
   });
-}
-
-/** Releases a table only when no active non-terminal orders remain on it, falling back to 'held' if a held cart exists. */
-export function releaseTableIfUnoccupied(
-  db: Database,
-  tableId: string | number | null | undefined,
-  timestamp: string = now(),
-): 'available' | 'held' | null {
-  if (tableId === null || tableId === undefined || tableId === '') return null;
-  const remainingActiveOrder = db
-    .prepare(
-      "SELECT 1 FROM orders WHERE table_id = ? AND status NOT IN ('completed', 'cancelled') LIMIT 1",
-    )
-    .get(tableId);
-  if (remainingActiveOrder) return null;
-
-  const hasHeldOrder = Boolean(
-    db.prepare('SELECT 1 FROM held_orders WHERE table_id = ? LIMIT 1').get(tableId),
-  );
-  const nextStatus: 'available' | 'held' = hasHeldOrder ? 'held' : 'available';
-  db.prepare('UPDATE tables SET status = ?, updated_at = ? WHERE id = ?').run(
-    nextStatus,
-    timestamp,
-    tableId,
-  );
-  return nextStatus;
 }

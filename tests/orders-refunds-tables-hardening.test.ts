@@ -57,10 +57,12 @@ const {
   now,
 } = require('./helpers/test-setup');
 const { getJWTSecret } = require('../main/routes/auth');
+const { completeSettledReleasedOrderIfServed } = require('../main/db');
 const { orderRoutes, resetPinRateLimitForTests } = require('../main/routes/orders');
 const { billRoutes } = require('../main/routes/bills');
 const { refundRoutes } = require('../main/routes/refunds');
 const { heldOrderRoutes } = require('../main/routes/held-orders');
+const { tableRoutes } = require('../main/routes/tables');
 
 function seedStaff(db: any, id: string, role: string, pin?: string) {
   const email = `${id}@test.local`;
@@ -181,6 +183,7 @@ async function main() {
     '/api/bills': billRoutes,
     '/api/refunds': refundRoutes,
     '/api/held-orders': heldOrderRoutes,
+    '/api/tables': tableRoutes,
   });
   const { baseUrl, server } = await startServer(app);
 
@@ -366,6 +369,77 @@ async function main() {
         productStock('prod-ready-made'),
         rmStockAfterOrder,
         'Fix 1: ready-made served item void does NOT restore stock',
+      );
+
+      // 1d. Unreleased scheduled order ready-made item cancels without PIN and without void_adjustment
+      db.prepare(
+        "INSERT INTO settings (key, value, updated_at) VALUES ('scheduled_orders_enabled', 'true', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      ).run(now());
+      const rmStockBeforeScheduled = productStock('prod-ready-made');
+      const scheduledFor = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString().slice(0, 16);
+      const scheduledRes = await api(baseUrl, '/api/orders', {
+        method: 'POST',
+        headers: ownerAuth,
+        body: {
+          type: 'takeaway',
+          scheduled_for: scheduledFor,
+          items: [
+            { product_id: 'prod-kitchen', quantity: 1 },
+            { product_id: 'prod-ready-made', quantity: 1 },
+          ],
+        },
+      });
+      assertEqualOrThrow(scheduledRes.status, 201, 'Fix 1d: scheduled order created');
+      const scheduledOrderId = scheduledRes.data.order.id;
+      const scheduledReadyMade = scheduledRes.data.order.items.find(
+        (i: any) => i.product_id === 'prod-ready-made',
+      );
+      assertEqualOrThrow(
+        scheduledReadyMade.status,
+        'served',
+        'Fix 1d: ready-made item on unreleased scheduled order starts with served status',
+      );
+      assertEqualOrThrow(
+        productStock('prod-ready-made'),
+        rmStockBeforeScheduled,
+        'Fix 1d: unreleased scheduled order does not deduct stock',
+      );
+
+      const schedCancelRes = await api(
+        baseUrl,
+        `/api/orders/${scheduledOrderId}/items/${scheduledReadyMade.id}/cancel`,
+        { method: 'PATCH', headers: ownerAuth, body: {} },
+      );
+      assertEqualOrThrow(
+        schedCancelRes.status,
+        200,
+        'Fix 1d: cancelling ready-made item on unreleased scheduled order succeeds without PIN',
+      );
+      assertEqualOrThrow(
+        (
+          db
+            .prepare('SELECT status FROM order_items WHERE id = ?')
+            .get(scheduledReadyMade.id) as any
+        ).status,
+        'cancelled',
+        'Fix 1d: unreleased ready-made item transitions to cancelled rather than voided',
+      );
+      const schedVoidAdjCount = (
+        db
+          .prepare(
+            "SELECT COUNT(*) AS cnt FROM order_items WHERE order_id = ? AND status = 'void_adjustment'",
+          )
+          .get(scheduledOrderId) as any
+      ).cnt;
+      assertEqualOrThrow(
+        schedVoidAdjCount,
+        0,
+        'Fix 1d: cancelling unreleased ready-made item does not create a void_adjustment line',
+      );
+      assertEqualOrThrow(
+        productStock('prod-ready-made'),
+        rmStockBeforeScheduled,
+        'Fix 1d: cancelling unreleased ready-made item does not alter undeducted stock',
       );
     }
 
@@ -1259,6 +1333,109 @@ async function main() {
         'held',
         'Fix 4e: table falls back to held when a held_orders row exists',
       );
+
+      // 4f: Sibling table-release path — completeSettledReleasedOrderIfServed
+      seedTable(db, 'tbl-rel-auto', 110);
+      const autoDineIn = await api(baseUrl, '/api/orders', {
+        method: 'POST',
+        headers: ownerAuth,
+        body: {
+          type: 'dine_in',
+          table_id: 'tbl-rel-auto',
+          items: [{ product_id: 'prod-ten', quantity: 1 }],
+        },
+      });
+      assertEqualOrThrow(autoDineIn.status, 201, 'Fix 4f: dine-in order occupies tbl-rel-auto');
+      const autoTakeaway = await api(baseUrl, '/api/orders', {
+        method: 'POST',
+        headers: ownerAuth,
+        body: {
+          type: 'takeaway',
+          table_id: 'tbl-rel-auto',
+          items: [{ product_id: 'prod-ready-made', quantity: 1 }],
+        },
+      });
+      assertEqualOrThrow(
+        autoTakeaway.status,
+        201,
+        'Fix 4f: takeaway order with tbl-rel-auto created',
+      );
+      const autoBill = await api(baseUrl, '/api/bills/generate', {
+        method: 'POST',
+        headers: ownerAuth,
+        body: { order_id: autoTakeaway.data.order.id },
+      });
+      db.prepare(
+        "UPDATE bills SET payment_status = 'paid', paid_amount = total, balance = 0, updated_at = ? WHERE id = ?",
+      ).run(now(), autoBill.data.bill.id);
+      const autoCompleted = completeSettledReleasedOrderIfServed(db, autoTakeaway.data.order.id);
+      assertEqualOrThrow(autoCompleted, true, 'Fix 4f: settled takeaway order auto-completed');
+      assertEqualOrThrow(
+        tableStatus('tbl-rel-auto'),
+        'occupied',
+        'Fix 4f: completeSettledReleasedOrderIfServed keeps table occupied while dine-in order remains open',
+      );
+
+      // 4g: Sibling table-release path — POST /api/tables/:id/move-order
+      seedTable(db, 'tbl-move-src-occ', 111);
+      seedTable(db, 'tbl-move-dst-1', 112);
+      const moveFirst = await api(baseUrl, '/api/orders', {
+        method: 'POST',
+        headers: ownerAuth,
+        body: {
+          type: 'dine_in',
+          table_id: 'tbl-move-src-occ',
+          items: [{ product_id: 'prod-ten', quantity: 1 }],
+        },
+      });
+      assertEqualOrThrow(moveFirst.status, 201, 'Fix 4g: first order created on tbl-move-src-occ');
+      db.prepare(`
+        INSERT INTO orders (order_number, table_id, user_id, type, status, subtotal, total, created_at, updated_at)
+        VALUES ('ORD-MOVE-SECOND', 'tbl-move-src-occ', ?, 'dine_in', 'pending', 10, 10, ?, ?)
+      `).run(ownerId, now(), now());
+      const moveResOcc = await api(baseUrl, '/api/tables/tbl-move-src-occ/move-order', {
+        method: 'POST',
+        headers: ownerAuth,
+        body: { target_table_id: 'tbl-move-dst-1', order_id: moveFirst.data.order.id },
+      });
+      assertEqualOrThrow(moveResOcc.status, 200, 'Fix 4g: move-order succeeded');
+      assertEqualOrThrow(
+        tableStatus('tbl-move-src-occ'),
+        'occupied',
+        'Fix 4g: move-order keeps source table occupied when another active order remains',
+      );
+      assertEqualOrThrow(
+        tableStatus('tbl-move-dst-1'),
+        'occupied',
+        'Fix 4g: move-order marks target table occupied',
+      );
+
+      seedTable(db, 'tbl-move-src-held', 113);
+      seedTable(db, 'tbl-move-dst-2', 114);
+      const moveHeldOrder = await api(baseUrl, '/api/orders', {
+        method: 'POST',
+        headers: ownerAuth,
+        body: {
+          type: 'dine_in',
+          table_id: 'tbl-move-src-held',
+          items: [{ product_id: 'prod-ten', quantity: 1 }],
+        },
+      });
+      db.prepare(`
+        INSERT INTO held_orders (id, table_id, items, customer_id, guest_count, order_notes, created_at, updated_at)
+        VALUES ('ho-move-fallback', 'tbl-move-src-held', '[]', NULL, 1, '', ?, ?)
+      `).run(now(), now());
+      const moveResHeld = await api(baseUrl, '/api/tables/tbl-move-src-held/move-order', {
+        method: 'POST',
+        headers: ownerAuth,
+        body: { target_table_id: 'tbl-move-dst-2', order_id: moveHeldOrder.data.order.id },
+      });
+      assertEqualOrThrow(moveResHeld.status, 200, 'Fix 4g: move-order with held cart succeeded');
+      assertEqualOrThrow(
+        tableStatus('tbl-move-src-held'),
+        'held',
+        'Fix 4g: move-order falls back to held when source table has a held cart',
+      );
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -1461,6 +1638,62 @@ async function main() {
         histPay.status,
         200,
         'Fix 5f: paying a bill on an order with a subsequently anonymized customer still succeeds',
+      );
+
+      // 5g. Whitespace-only table_id and customer_id normalize to null and allow reserved-customer inheritance
+      const wsTakeaway = await api(baseUrl, '/api/orders', {
+        method: 'POST',
+        headers: ownerAuth,
+        body: {
+          type: 'takeaway',
+          table_id: '   ',
+          customer_id: '   ',
+          items: [{ product_id: 'prod-ten', quantity: 1 }],
+        },
+      });
+      assertEqualOrThrow(
+        wsTakeaway.status,
+        201,
+        'Fix 5g: takeaway order with whitespace-only table_id and customer_id succeeds',
+      );
+      assertEqualOrThrow(
+        wsTakeaway.data.order.table_id,
+        null,
+        'Fix 5g: whitespace-only table_id is stored as null',
+      );
+      assertEqualOrThrow(
+        wsTakeaway.data.order.customer_id,
+        null,
+        'Fix 5g: whitespace-only customer_id is stored as null',
+      );
+
+      seedTable(db, 'tbl-res-ws', 204);
+      db.prepare(`
+        INSERT INTO customers (id, name, phone, is_active, anonymized_at, created_at, updated_at)
+        VALUES ('cust-res-ws', 'Reserved Guest', '+919900001009', 1, NULL, ?, ?)
+      `).run(now(), now());
+      db.prepare(
+        "UPDATE tables SET status = 'reserved', reservation_customer_id = 'cust-res-ws' WHERE id = 'tbl-res-ws'",
+      ).run();
+      const wsReserved = await api(baseUrl, '/api/orders', {
+        method: 'POST',
+        headers: ownerAuth,
+        body: {
+          type: 'dine_in',
+          table_id: 'tbl-res-ws',
+          customer_id: '   ',
+          items: [{ product_id: 'prod-ten', quantity: 1 }],
+        },
+      });
+      assertEqualOrThrow(
+        wsReserved.status,
+        201,
+        'Fix 5g: reserved table dine-in order with whitespace-only customer_id succeeds',
+      );
+      assertEqualOrThrow(
+        wsReserved.data.order.customer_id,
+        'cust-res-ws',
+        'Fix 5g: whitespace-only customer_id inherits active reserved table customer',
       );
     }
 

@@ -297,6 +297,7 @@ router.post(
           });
         }
 
+        let verifiedCustomerId: string | null = null;
         if (customerId !== null && customerId !== undefined) {
           const customerRow = db
             .prepare(
@@ -309,11 +310,12 @@ router.post(
               code: 'customer_unavailable',
             });
           }
+          verifiedCustomerId = customerRow.id;
         }
 
         const existing = db
           .prepare('SELECT id FROM held_orders WHERE table_id = ?')
-          .get(tableId) as { id: string } | undefined;
+          .get(tableRow.id) as { id: string } | undefined;
         heldOrderId = `ho-${randomUUID().slice(0, 8)}`;
 
         if (existing) {
@@ -325,7 +327,7 @@ router.post(
         `).run(
             heldOrderId,
             JSON.stringify(items),
-            customerId || null,
+            verifiedCustomerId,
             guestCount || 1,
             orderNotes || '',
             serializedWaivedChargeIds,
@@ -340,9 +342,9 @@ router.post(
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).run(
             heldOrderId,
-            tableId,
+            tableRow.id,
             JSON.stringify(items),
-            customerId || null,
+            verifiedCustomerId,
             guestCount || 1,
             orderNotes || '',
             serializedWaivedChargeIds,
@@ -355,7 +357,7 @@ router.post(
         db.prepare('UPDATE tables SET status = ?, updated_at = ? WHERE id = ?').run(
           TABLE_STATUS_HELD,
           now(),
-          tableId,
+          tableRow.id,
         );
         recordAudit({
           action: 'held_order.saved',

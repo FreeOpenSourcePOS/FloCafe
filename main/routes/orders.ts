@@ -2391,6 +2391,15 @@ router.post(
           service_charge_tax_category_id: chargeCategories.service_charge?.categoryId || null,
         };
 
+        const normalizedTableId =
+          table_id !== undefined && table_id !== null && String(table_id).trim() !== ''
+            ? String(table_id).trim()
+            : null;
+        const normalizedCustomerId =
+          customer_id !== undefined && customer_id !== null && String(customer_id).trim() !== ''
+            ? String(customer_id).trim()
+            : null;
+
         let tableRow:
           | {
               id: string;
@@ -2399,12 +2408,12 @@ router.post(
               reservation_customer_id: string | null;
             }
           | undefined;
-        if (table_id !== undefined && table_id !== null && String(table_id).trim() !== '') {
+        if (normalizedTableId) {
           tableRow = db
             .prepare(
               'SELECT id, is_active, status, reservation_customer_id FROM tables WHERE id = ?',
             )
-            .get(table_id) as
+            .get(normalizedTableId) as
             | {
                 id: string;
                 is_active: number;
@@ -2423,7 +2432,7 @@ router.post(
               .prepare(
                 "SELECT id FROM orders WHERE table_id = ? AND status NOT IN ('completed', 'cancelled') LIMIT 1",
               )
-              .get(table_id) as { id: number } | undefined;
+              .get(tableRow.id) as { id: number } | undefined;
             if (existingActiveOrder) {
               throw Object.assign(new Error('Table already has an active order'), {
                 statusCode: 409,
@@ -2433,17 +2442,15 @@ router.post(
             }
           }
         }
+        const orderTableId = tableRow?.id ?? null;
 
-        if (
-          customer_id !== undefined &&
-          customer_id !== null &&
-          String(customer_id).trim() !== ''
-        ) {
-          const validCustomer = db
+        let validCustomer: { id: string } | undefined;
+        if (normalizedCustomerId) {
+          validCustomer = db
             .prepare(
               'SELECT id FROM customers WHERE id = ? AND is_active = 1 AND anonymized_at IS NULL',
             )
-            .get(customer_id) as { id: string } | undefined;
+            .get(normalizedCustomerId) as { id: string } | undefined;
           if (!validCustomer) {
             throw Object.assign(new Error('Selected customer is no longer available'), {
               statusCode: 409,
@@ -2454,7 +2461,7 @@ router.post(
 
         let reservedCustomerId: string | null = null;
         if (
-          !customer_id &&
+          !validCustomer &&
           type === 'dine_in' &&
           tableRow &&
           tableRow.status === 'reserved' &&
@@ -2467,7 +2474,7 @@ router.post(
             .get(tableRow.reservation_customer_id) as { id: string } | undefined;
           reservedCustomerId = validReservedCustomer ? validReservedCustomer.id : null;
         }
-        const orderCustomerId = customer_id || reservedCustomerId || null;
+        const orderCustomerId = validCustomer?.id ?? reservedCustomerId ?? null;
 
         const orderResult = db
           .prepare(`
@@ -2481,7 +2488,7 @@ router.post(
       `)
           .run(
             orderNumber,
-            table_id || null,
+            orderTableId,
             orderCustomerId,
             authenticatedUserId,
             type,
@@ -2824,10 +2831,10 @@ router.post(
           orderId,
         );
 
-        if (table_id && type === 'dine_in') {
+        if (orderTableId && type === 'dine_in') {
           db.prepare("UPDATE tables SET status = 'occupied', updated_at = ? WHERE id = ?").run(
             now(),
-            table_id,
+            orderTableId,
           );
         }
 
@@ -4478,7 +4485,7 @@ router.patch(
                total = ?, round_off = ?, updated_at = ?
            WHERE id = ?`,
         ).run(
-          customer_id || null,
+          customer?.id ?? null,
           totals.subtotal,
           taxRollup.taxAmount,
           JSON.stringify(taxRollup.breakdowns),
@@ -4496,7 +4503,7 @@ router.patch(
         // Keep every unpaid guest check attached to the same customer.
         db.prepare(
           "UPDATE bills SET customer_id = ?, updated_at = ? WHERE order_id = ? AND payment_status IN ('unpaid', 'partial', 'partially_paid')",
-        ).run(customer_id || null, nowStr, req.params.id);
+        ).run(customer?.id ?? null, nowStr, req.params.id);
 
         syncUnpaidBillsForOrder(
           db,
@@ -4523,7 +4530,7 @@ router.patch(
             action: 'customer_updated',
             details: {
               previous_customer_id: currentOrder.customer_id || null,
-              customer_id: customer_id || null,
+              customer_id: customer?.id ?? null,
             },
           });
         }
@@ -6335,7 +6342,8 @@ router.patch(
         return res.status(404).json({ error: 'Item not found in this order' });
       }
 
-      const isItemVoidInProgress = ['preparing', 'ready', 'served'].includes(item.status);
+      const isItemVoidInProgress =
+        !isUnreleasedOrderRow(order) && ['preparing', 'ready', 'served'].includes(item.status);
       const suppliedApproverIds = [req.body.approver_id, req.body.manager_id, req.body.user_id]
         .filter((val) => val !== undefined && val !== null && String(val).trim() !== '')
         .map((val) => String(val).trim());
@@ -6472,7 +6480,9 @@ router.patch(
         }
 
         // Voiding items in preparation or already served requires manager PIN and records a void adjustment line.
-        const isItemVoid = ['preparing', 'ready', 'served'].includes(currentItem.status);
+        const isItemVoid =
+          !isUnreleasedOrderRow(currentOrder) &&
+          ['preparing', 'ready', 'served'].includes(currentItem.status);
         const requiredPermission = isItemVoid ? 'orders.item.void' : 'orders.item.cancel';
         if (!hasPermission(actorId, requiredPermission)) {
           throw Object.assign(new Error('Only owner or manager can cancel this item'), {

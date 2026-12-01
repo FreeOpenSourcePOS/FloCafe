@@ -12105,6 +12105,29 @@ export function isOrderSettledAndNonRefunded(
   return billedCoverageMinor >= effectiveOrderTargetMinor;
 }
 
+export function releaseTableIfUnoccupied(
+  dbInstance: ReturnType<typeof getDatabase>,
+  tableId: string | number | null | undefined,
+  timestamp: string = now(),
+): 'available' | 'held' | null {
+  if (tableId === null || tableId === undefined || String(tableId).trim() === '') return null;
+  const remainingActiveOrder = dbInstance
+    .prepare(
+      "SELECT 1 FROM orders WHERE table_id = ? AND status NOT IN ('completed', 'cancelled') LIMIT 1",
+    )
+    .get(tableId);
+  if (remainingActiveOrder) return null;
+
+  const hasHeldOrder = Boolean(
+    dbInstance.prepare('SELECT 1 FROM held_orders WHERE table_id = ? LIMIT 1').get(tableId),
+  );
+  const nextStatus: 'available' | 'held' = hasHeldOrder ? 'held' : 'available';
+  dbInstance
+    .prepare('UPDATE tables SET status = ?, updated_at = ? WHERE id = ?')
+    .run(nextStatus, timestamp, tableId);
+  return nextStatus;
+}
+
 export function completeSettledReleasedOrderIfServed(
   dbInstance: ReturnType<typeof getDatabase>,
   orderId: number | string,
@@ -12145,9 +12168,7 @@ export function completeSettledReleasedOrderIfServed(
   if (updated.changes !== 1) return false;
 
   if (orderRow.table_id) {
-    dbInstance
-      .prepare("UPDATE tables SET status = 'available', updated_at = ? WHERE id = ?")
-      .run(changedAt, orderRow.table_id);
+    releaseTableIfUnoccupied(dbInstance, orderRow.table_id, changedAt);
   }
   return true;
 }

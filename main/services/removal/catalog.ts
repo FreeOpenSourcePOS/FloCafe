@@ -2,7 +2,7 @@
 import type Database from 'better-sqlite3';
 import type { RemovalAction, RemovalBlocker } from '../../../shared/removal';
 import { now } from '../../db';
-import { validateSelectionBounds, wouldBreakMinSelection } from '../../routes/addon-groups';
+import { wouldBreakMinSelection } from '../../routes/addon-groups';
 import {
   externalCategoryInventoryLinks,
   findDuplicateSiblingCategory,
@@ -619,46 +619,11 @@ function groupAddonIds(db: Database.Database, groupId: string): string[] {
 registerRemovalAdapter('addon_group', {
   assess: ({ db }, id) => {
     const group = db.prepare('SELECT * FROM addon_groups WHERE id = ?').get(id) as
-      | {
-          name: string;
-          is_active: number;
-          is_required: number;
-          min_selection: number | null;
-          max_selection: number | null;
-        }
+      | { name: string; is_active: number }
       | undefined;
     if (!group) return null;
     const usage = addonUsage(db, 'addon_group_id', id);
     const archived = group.is_active === 0;
-    const blockers: RemovalBlocker[] = [
-      blocker(
-        'held_orders',
-        heldTablesContaining(db, 'addon', groupAddonIds(db, id)).length,
-        ['delete'],
-        ['discard_held_orders'],
-      ),
-    ];
-    if (archived) {
-      const activeAddons = countRows(
-        db,
-        'SELECT COUNT(*) AS n FROM addons WHERE addon_group_id = ? AND is_active = 1',
-        id,
-      );
-      blockers.push(
-        blocker(
-          'min_selection',
-          validateSelectionBounds(
-            group.min_selection ?? 0,
-            group.max_selection ?? 1,
-            activeAddons,
-            group.is_required,
-          )
-            ? 1
-            : 0,
-          ['restore'],
-        ),
-      );
-    }
     return {
       name: group.name,
       state: archived ? 'archived' : 'active',
@@ -676,7 +641,14 @@ registerRemovalAdapter('addon_group', {
           id,
         ),
       }),
-      blockers,
+      blockers: [
+        blocker(
+          'held_orders',
+          heldTablesContaining(db, 'addon', groupAddonIds(db, id)).length,
+          ['delete'],
+          ['discard_held_orders'],
+        ),
+      ],
       actions: lifecycle(archived, usage.order_lines + usage.inventory_movements > 0),
     };
   },

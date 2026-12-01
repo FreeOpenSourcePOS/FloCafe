@@ -185,93 +185,40 @@ async function main() {
       0,
       'legacy broken group was deactivated',
     );
-    res = await call('get', '/api/removal/addon_group/legacy-broken-deactivate');
-    assertEqualOrThrow(res.status, 200, 'assess archived legacy broken required group');
-    assertOrThrow(
-      blockerKeys(res.body, 'restore').includes('min_selection'),
-      'archived legacy broken required group reports min_selection blocker on restore',
-    );
-    res = await call('post', '/api/removal/addon_group/legacy-broken-deactivate').send({
-      action: 'restore',
-    });
-    assertEqualOrThrow(
-      res.status,
-      409,
-      'restore of archived legacy broken required group is blocked',
-    );
-    assertOrThrow(
-      blockerKeys(res.body, 'restore').includes('min_selection'),
-      'refused addon_group restore includes min_selection blocker',
-    );
-    assertEqualOrThrow(
-      one('SELECT is_active FROM addon_groups WHERE id = ?', 'legacy-broken-deactivate').is_active,
-      0,
-      'refused restore leaves legacy broken group inactive',
-    );
 
-    // Archiving a required group, removing its sole add-on while inactive, then restoring must block.
+    // Archiving a required group and its sole add-on must remain recoverable without deadlock:
+    // restore the group first, then restore its add-on.
     res = await call('post', `/api/removal/addon_group/${reqGroupId}`).send({ action: 'archive' });
     assertEqualOrThrow(res.status, 200, 'archive required group with sole add-on');
     res = await call('post', `/api/removal/addon/${soleAddonId}`).send({ action: 'archive' });
     assertEqualOrThrow(res.status, 200, 'archive sole add-on while parent group is inactive');
-    res = await call('post', `/api/removal/addon_group/${reqGroupId}`).send({ action: 'restore' });
-    assertEqualOrThrow(
-      res.status,
-      409,
-      'restore of required group with zero active add-ons is blocked',
-    );
+    res = await call('post', `/api/removal/addon/${soleAddonId}`).send({ action: 'restore' });
+    assertEqualOrThrow(res.status, 409, 'sole add-on cannot restore before parent group');
     assertOrThrow(
-      blockerKeys(res.body, 'restore').includes('min_selection'),
-      'required group restore with zero active add-ons reports min_selection blocker',
+      blockerKeys(res.body, 'restore').includes('group_archived'),
+      'sole add-on restore reports group_archived blocker while parent is archived',
     );
-    res = await call('put', `/api/addon-groups/${reqGroupId}`).send({
-      is_active: false,
-      addons: [{ id: soleAddonId, name: 'Sole Option', price: 1, is_active: true }],
-    });
-    assertEqualOrThrow(res.status, 200, 're-enable sole add-on on inactive required group');
     res = await call('post', `/api/removal/addon_group/${reqGroupId}`).send({ action: 'restore' });
     assertEqualOrThrow(
       res.status,
       200,
-      'restore of required group succeeds once an active add-on is present',
+      'restore archived required group succeeds first without deadlock',
+    );
+    res = await call('post', `/api/removal/addon/${soleAddonId}`).send({ action: 'restore' });
+    assertEqualOrThrow(
+      res.status,
+      200,
+      'restore archived sole add-on succeeds after parent group is restored',
     );
     assertEqualOrThrow(
       one('SELECT is_active FROM addon_groups WHERE id = ?', reqGroupId).is_active,
       1,
       'restored required group is active',
     );
-
-    // Non-required group with min_selection=2 cannot restore when only 1 active add-on remains.
-    insert('addon_groups', {
-      id: 'archived-opt-min2',
-      name: 'Archived Optional Min 2',
-      is_required: 0,
-      min_selection: 2,
-      max_selection: 3,
-      is_active: 0,
-      created_at: now(),
-      updated_at: now(),
-    });
-    insert('addons', {
-      id: 'archived-opt-a1',
-      addon_group_id: 'archived-opt-min2',
-      name: 'Only Remaining',
-      price: 1,
-      is_active: 1,
-      created_at: now(),
-      updated_at: now(),
-    });
-    res = await call('post', '/api/removal/addon_group/archived-opt-min2').send({
-      action: 'restore',
-    });
     assertEqualOrThrow(
-      res.status,
-      409,
-      'restore of optional group below min_selection is blocked',
-    );
-    assertOrThrow(
-      blockerKeys(res.body, 'restore').includes('min_selection'),
-      'optional group restore below min_selection reports min_selection blocker',
+      one('SELECT is_active FROM addons WHERE id = ?', soleAddonId).is_active,
+      1,
+      'restored sole add-on is active',
     );
 
     insert('addon_groups', {

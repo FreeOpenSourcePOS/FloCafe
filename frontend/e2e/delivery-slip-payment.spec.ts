@@ -604,10 +604,10 @@ test('Orders page browser printing shows unpaid collection and settled payment d
         }
       },
       releaseInterface: async () => {},
-      transferOut: async () => {
+      transferOut: async (_endpoint: number, data: BufferSource) => {
         appWindow.__deliverySlipUsbTransferCount =
           (appWindow.__deliverySlipUsbTransferCount ?? 0) + 1;
-        return { status: 'ok', bytesWritten: 0 };
+        return { status: 'ok', bytesWritten: data.byteLength };
       },
       close: async () => {},
     };

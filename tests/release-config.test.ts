@@ -1222,22 +1222,74 @@ exit 1
     matrixJob.strategy.matrix.include.map((entry: any) => entry.name).sort(),
     ['linux-x64', 'macos', 'windows-x64'].sort(),
   );
-  const macosPackageX64 = findStep(
-    matrixJob,
-    'Package macOS x64 (unpacked directory, no installer)',
-  );
-  assert.ok(macosPackageX64.run.includes('--mac --x64 --dir --publish never'));
-  const macosPackageArm64 = findStep(
-    matrixJob,
-    'Package macOS arm64 (unpacked directory, no installer)',
-  );
-  assert.ok(macosPackageArm64.run.includes('--mac --arm64 --dir --publish never'));
+  const captureNpxArgs = `#!/bin/sh
+printf '%s\\n' "$@" >> "$RELEASE_TEST_LOG"
+`;
+  const genericPackage = findStep(matrixJob, 'Package (unpacked directory, no installer)');
+  assert.equal(genericPackage.if, "matrix.name != 'macos'");
+  const expectedGenericTargets: Record<string, string> = {
+    'linux-x64': '--linux',
+    'windows-x64': '--win',
+  };
+  for (const [laneName, expectedTarget] of Object.entries(expectedGenericTargets)) {
+    const lane = matrixJob.strategy.matrix.include.find((entry: any) => entry.name === laneName);
+    assert.ok(lane, `matrix must include ${laneName}`);
+    const genericPackageExecution = executeWorkflowStep(genericPackage, {
+      expressions: { 'matrix.target': lane.target },
+      fakeCommands: { npx: captureNpxArgs },
+    });
+    assert.equal(genericPackageExecution.status, 0, genericPackageExecution.stderr);
+    assert.deepEqual(genericPackageExecution.log.trim().split(/\r?\n/), [
+      'electron-builder',
+      expectedTarget,
+      '--dir',
+      '--publish',
+      'never',
+    ]);
+  }
   const matrixUpload = findStep(matrixJob, 'Upload build artifacts');
+  assert.equal(matrixUpload.if, "matrix.name != 'macos'");
   assert.equal(matrixUpload.with.name, 'flocafe-build-${{ matrix.name }}');
-  const macosUploadX64 = findStep(matrixJob, 'Upload macOS x64 build artifacts');
-  assert.equal(macosUploadX64.with.name, 'flocafe-build-macos-x64');
-  const macosUploadArm64 = findStep(matrixJob, 'Upload macOS arm64 build artifacts');
-  assert.equal(macosUploadArm64.with.name, 'flocafe-build-macos-arm64');
+  assert.equal(matrixUpload.with.path, 'release/');
+
+  const macosLanes = [
+    {
+      arch: 'x64',
+      packageStepName: 'Package macOS x64 (unpacked directory, no installer)',
+      uploadStepName: 'Upload macOS x64 build artifacts',
+      outputDir: 'release/macos-x64',
+      artifactName: 'flocafe-build-macos-x64',
+    },
+    {
+      arch: 'arm64',
+      packageStepName: 'Package macOS arm64 (unpacked directory, no installer)',
+      uploadStepName: 'Upload macOS arm64 build artifacts',
+      outputDir: 'release/macos-arm64',
+      artifactName: 'flocafe-build-macos-arm64',
+    },
+  ];
+  for (const lane of macosLanes) {
+    const packageStep = findStep(matrixJob, lane.packageStepName);
+    assert.equal(packageStep.if, "matrix.name == 'macos'");
+    const packageExecution = executeWorkflowStep(packageStep, {
+      fakeCommands: { npx: captureNpxArgs },
+    });
+    assert.equal(packageExecution.status, 0, packageExecution.stderr);
+    assert.deepEqual(packageExecution.log.trim().split(/\r?\n/), [
+      'electron-builder',
+      '--mac',
+      `--${lane.arch}`,
+      '--dir',
+      '--publish',
+      'never',
+      `--config.directories.output=${lane.outputDir}`,
+    ]);
+
+    const uploadStep = findStep(matrixJob, lane.uploadStepName);
+    assert.equal(uploadStep.if, "matrix.name == 'macos'");
+    assert.equal(uploadStep.with.name, lane.artifactName);
+    assert.equal(uploadStep.with.path, `${lane.outputDir}/`);
+  }
 
   const ciWorkflow = loadWorkflow('ci.yml');
   const requiredGateJob = ciWorkflow.jobs['required-checks-gate'];

@@ -78,6 +78,7 @@ export function useAuditLabels() {
     category,
     entity,
     role,
+    verb: useCallback((id: string) => lookup('verb', id), [lookup]),
     severity: useCallback((id: string) => lookup('severity', id), [lookup]),
     outcome: useCallback((id: string) => lookup('outcome', id), [lookup]),
     source: useCallback((id: string) => SOURCE_ACRONYMS[id] ?? lookup('sourceName', id), [lookup]),

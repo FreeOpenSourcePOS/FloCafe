@@ -2,8 +2,8 @@
 import type Database from 'better-sqlite3';
 import type { RemovalAction, RemovalBlocker } from '../../../shared/removal';
 import { now } from '../../db';
+import { isOwnerRole } from '../../routes/counters';
 import { countUsage } from '../../routes/payment-methods';
-import { hasRole, ROLE_ACCESS } from '../../../shared/role-permissions';
 import { RemovalError, countRows, dependencies, registerRemovalAdapter } from './engine';
 import { discardHeldCarts } from './held-carts';
 
@@ -202,7 +202,7 @@ registerRemovalAdapter('counter', {
     const actor = db.prepare('SELECT role FROM users WHERE id = ?').get(actorId) as
       | { role: string }
       | undefined;
-    if (!actor || !hasRole(actor.role, ROLE_ACCESS.owner)) {
+    if (!isOwnerRole(actor?.role)) {
       throw new RemovalError(
         'removal_forbidden',
         'Only the store owner can modify counter configuration',

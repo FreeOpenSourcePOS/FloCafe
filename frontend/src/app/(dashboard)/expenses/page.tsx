@@ -18,6 +18,7 @@ import type {
   ExpenseStatusFilter,
   ExpenseSummary,
 } from '@/lib/types';
+import { ExpenseCategoriesButton } from '@/components/removal/ExpenseCategoriesButton';
 
 const LIST_PAGE_SIZE = 50;
 
@@ -272,6 +273,17 @@ export default function ExpensesPage() {
     >
       <div className="mb-4 flex shrink-0 items-center justify-between">
         <h1 className="text-2xl font-bold text-foreground">{tNav('expenses')}</h1>
+        <div className="ms-auto me-2">
+          <ExpenseCategoriesButton
+            categories={categories}
+            onChanged={() =>
+              void api
+                .get('/expenses/categories', { params: { include_inactive: true } })
+                .then(({ data }) => setCategories(data.categories ?? []))
+                .catch(() => undefined)
+            }
+          />
+        </div>
         {tenantCan(currentTenant, 'expenses.manage') && (
           <Button
             onClick={() => {

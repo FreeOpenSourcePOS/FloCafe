@@ -28,6 +28,10 @@ import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { useFormatDate } from '@/hooks/useFormatDate';
 import { useFormatNumber } from '@/hooks/useFormatNumber';
 import { HistoryButton } from '@/components/audit/EntityHistory';
+import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalDialog';
+import { BulkRemovalDialog, type BulkSelection } from '@/components/removal/BulkRemovalDialog';
+import { ImportBatchesButton } from '@/components/removal/ImportBatchesButton';
+import { tenantCan } from '@/lib/permissions';
 
 function SortIcon({
   field,
@@ -75,6 +79,11 @@ export default function CustomersPage() {
   const [sortField, setSortField] = useState('name');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
   const [showForm, setShowForm] = useState(false);
+  const [removal, setRemoval] = useState<RemovalTarget | null>(null);
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [bulkSelection, setBulkSelection] = useState<BulkSelection | null>(null);
+  const tRemoval = useTranslations('removal');
+  const canRemoveCustomers = tenantCan(currentTenant, 'customers.cleanup');
   const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
 
   const [form, setForm] = useState({
@@ -248,9 +257,20 @@ export default function CustomersPage() {
             </span>
           )}
         </div>
-        <Button onClick={openAdd}>
-          <Plus size={16} className="me-1" /> {tCustomer('add')}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {selected.size > 0 && (
+            <Button
+              variant="destructive"
+              onClick={() => setBulkSelection({ entity: 'customer', ids: [...selected] })}
+            >
+              {tRemoval('removeSelected')} ({selected.size})
+            </Button>
+          )}
+          <ImportBatchesButton onChanged={() => setRefreshKey((key) => key + 1)} />
+          <Button onClick={openAdd}>
+            <Plus size={16} className="me-1" /> {tCustomer('add')}
+          </Button>
+        </div>
       </div>
 
       <div className="relative mb-4 w-full shrink-0 sm:max-w-xs">
@@ -290,6 +310,22 @@ export default function CustomersPage() {
                 className="text-start p-4 text-xs font-medium text-muted-foreground uppercase cursor-pointer hover:bg-muted group transition-colors"
                 onClick={() => onSort('name')}
               >
+                {canRemoveCustomers && (
+                  <input
+                    type="checkbox"
+                    aria-label={tRemoval('removeSelected')}
+                    checked={
+                      customers.length > 0 && customers.every((c) => selected.has(String(c.id)))
+                    }
+                    onClick={(event) => event.stopPropagation()}
+                    onChange={(event) =>
+                      setSelected(
+                        new Set(event.target.checked ? customers.map((c) => String(c.id)) : []),
+                      )
+                    }
+                    className="me-3 rounded border-gray-300 dark:border-border align-middle"
+                  />
+                )}
                 {tCustomers('columnCustomer')}{' '}
                 <SortIcon field="name" sortField={sortField} sortOrder={sortOrder} />
               </th>
@@ -340,8 +376,28 @@ export default function CustomersPage() {
             {customers.map((c) => (
               <tr key={c.id} className="hover:bg-muted">
                 <td className="p-4">
-                  <p className="font-medium text-foreground">{c.name}</p>
-                  <p className="text-xs text-muted-foreground">{c.email || '—'}</p>
+                  <div className="flex items-center gap-3">
+                    {canRemoveCustomers && (
+                      <input
+                        type="checkbox"
+                        aria-label={tRemoval('selectRecord', { name: c.name })}
+                        checked={selected.has(String(c.id))}
+                        onChange={(event) =>
+                          setSelected((current) => {
+                            const next = new Set(current);
+                            if (event.target.checked) next.add(String(c.id));
+                            else next.delete(String(c.id));
+                            return next;
+                          })
+                        }
+                        className="shrink-0 rounded border-gray-300 dark:border-border"
+                      />
+                    )}
+                    <div>
+                      <p className="font-medium text-foreground">{c.name}</p>
+                      <p className="text-xs text-muted-foreground">{c.email || '—'}</p>
+                    </div>
+                  </div>
                 </td>
                 <td className="p-4 text-sm text-muted-foreground">
                   <div className="flex items-center gap-2">
@@ -676,17 +732,44 @@ export default function CustomersPage() {
               </Button>
             </form>
             {editingCustomer && (
-              <div className="mt-3 flex justify-center">
+              <div className="mt-3 flex justify-center gap-2">
                 <HistoryButton
                   entityType="customer"
                   entityId={editingCustomer.id}
                   name={editingCustomer.name}
                 />
+                {canRemoveCustomers && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="text-red-600"
+                    onClick={() => {
+                      setShowForm(false);
+                      setRemoval({ entity: 'customer', id: editingCustomer.id });
+                    }}
+                  >
+                    {tCommon('delete')}
+                  </Button>
+                )}
               </div>
             )}
           </div>
         </div>
       )}
+      <RemovalDialog
+        target={removal}
+        onClose={() => setRemoval(null)}
+        onDone={() => setRefreshKey((key) => key + 1)}
+      />
+      <BulkRemovalDialog
+        selection={bulkSelection}
+        onClose={() => setBulkSelection(null)}
+        onDone={() => {
+          setSelected(new Set());
+          setRefreshKey((key) => key + 1);
+        }}
+      />
     </div>
   );
 }

@@ -3,7 +3,10 @@ import type Database from 'better-sqlite3';
 import type { RemovalAction, RemovalBlocker } from '../../../shared/removal';
 import { now } from '../../db';
 import { validateSelectionBounds, wouldBreakMinSelection } from '../../routes/addon-groups';
-import { findDuplicateSiblingCategory } from '../../routes/categories';
+import {
+  externalCategoryInventoryLinks,
+  findDuplicateSiblingCategory,
+} from '../../routes/categories';
 import { emitDomainEvent } from '../domain-events';
 import {
   RemovalError,
@@ -447,37 +450,6 @@ type CategoryRow = {
 
 function categoryRow(db: Database.Database, id: string): CategoryRow | undefined {
   return db.prepare('SELECT * FROM categories WHERE id = ?').get(id) as CategoryRow | undefined;
-}
-
-function externalCategoryInventoryLinks(db: Database.Database, categoryId: string): number {
-  return (
-    countRows(
-      db,
-      `SELECT COUNT(*) AS n
-       FROM products dep
-       JOIN products target ON target.id = dep.inventory_product_id
-       WHERE target.category_id = ?
-         AND target.deleted_at IS NULL
-         AND dep.deleted_at IS NULL
-         AND (dep.category_id IS NULL OR dep.category_id != ?)`,
-      categoryId,
-      categoryId,
-    ) +
-    countRows(
-      db,
-      `SELECT COUNT(*) AS n
-       FROM product_variants v
-       JOIN products owner ON owner.id = v.product_id
-       JOIN products target ON target.id = v.inventory_product_id
-       WHERE target.category_id = ?
-         AND target.deleted_at IS NULL
-         AND v.is_active = 1
-         AND owner.deleted_at IS NULL
-         AND (owner.category_id IS NULL OR owner.category_id != ?)`,
-      categoryId,
-      categoryId,
-    )
-  );
 }
 
 registerRemovalAdapter('category', {

@@ -477,6 +477,22 @@ async function main() {
       null,
       'blocked category archive leaves target product active',
     );
+    res = await call('delete', '/api/categories/cat-ext-prod?action=delete_all');
+    assertEqualOrThrow(
+      res.status,
+      409,
+      'legacy DELETE /api/categories/:id?action=delete_all blocked when external product links to its product',
+    );
+    assertEqualOrThrow(
+      one('SELECT deleted_at FROM products WHERE id = ?', 'p-ext-base').deleted_at,
+      null,
+      'blocked legacy category delete_all leaves target product active',
+    );
+    assertEqualOrThrow(
+      one('SELECT deleted_at FROM categories WHERE id = ?', 'cat-ext-prod').deleted_at,
+      null,
+      'blocked legacy category delete_all leaves category active',
+    );
     res = await call('post', '/api/removal/category/cat-ext-prod').send({
       action: 'archive',
       resolve: ['reassign'],
@@ -523,6 +539,22 @@ async function main() {
       blockerKeys(res.body, 'archive').includes('inventory_link'),
       'cross-category variant link reports inventory_link blocker',
     );
+    res = await call('delete', '/api/categories/cat-ext-var?action=delete_all');
+    assertEqualOrThrow(
+      res.status,
+      409,
+      'legacy DELETE /api/categories/:id?action=delete_all blocked when external active variant links to its product',
+    );
+    assertEqualOrThrow(
+      one('SELECT deleted_at FROM products WHERE id = ?', 'p-ext-var-base').deleted_at,
+      null,
+      'blocked legacy category delete_all leaves variant target product active',
+    );
+    assertEqualOrThrow(
+      one('SELECT deleted_at FROM categories WHERE id = ?', 'cat-ext-var').deleted_at,
+      null,
+      'blocked legacy category delete_all leaves variant target category active',
+    );
     db.prepare('UPDATE product_variants SET is_active = 0 WHERE id = ?').run('v-ext-dep');
     res = await call('post', '/api/removal/category/cat-ext-var').send({
       action: 'archive',
@@ -532,6 +564,35 @@ async function main() {
       res.status,
       200,
       'category archive_products succeeds once external variant dependent is inactive',
+    );
+
+    insert('categories', { id: 'cat-legacy-int', name: 'Legacy Internal Cat' });
+    insert('products', {
+      id: 'p-leg-target',
+      name: 'Legacy Internal Target',
+      price: 5,
+      category_id: 'cat-legacy-int',
+    });
+    insert('products', {
+      id: 'p-leg-child',
+      name: 'Legacy Internal Child',
+      price: 10,
+      category_id: 'cat-legacy-int',
+      inventory_product_id: 'p-leg-target',
+    });
+    res = await call('delete', '/api/categories/cat-legacy-int?action=delete_all');
+    assertEqualOrThrow(
+      res.status,
+      200,
+      'legacy DELETE /api/categories/:id?action=delete_all succeeds with strictly internal links',
+    );
+    assertOrThrow(
+      Boolean(one('SELECT deleted_at FROM categories WHERE id = ?', 'cat-legacy-int').deleted_at),
+      'legacy delete_all soft-deleted category',
+    );
+    assertOrThrow(
+      Boolean(one('SELECT deleted_at FROM products WHERE id = ?', 'p-leg-target').deleted_at),
+      'legacy delete_all soft-deleted category products',
     );
 
     // Product restore revalidates inventory_product_id without silently clearing it.

@@ -103,10 +103,53 @@ export function installHttpShutdownTracking(server: http.Server): HttpServerStat
     }
   };
 
+  const onUpgrade = (_request: http.IncomingMessage, socket: net.Socket): void => {
+    if (socket.destroyed) return;
+    state.upgradedSockets.add(socket);
+    socket.once('close', () => state.upgradedSockets.delete(socket));
+  };
+  let upgradeTrackerAttached = false;
+  let mutatingUpgradeTracker = false;
+
+  const attachUpgradeTracker = (): void => {
+    if (upgradeTrackerAttached) return;
+    upgradeTrackerAttached = true;
+    mutatingUpgradeTracker = true;
+    try {
+      server.prependListener('upgrade', onUpgrade);
+    } finally {
+      mutatingUpgradeTracker = false;
+    }
+  };
+
+  const detachUpgradeTracker = (): void => {
+    if (!upgradeTrackerAttached) return;
+    upgradeTrackerAttached = false;
+    mutatingUpgradeTracker = true;
+    try {
+      server.off('upgrade', onUpgrade);
+    } finally {
+      mutatingUpgradeTracker = false;
+    }
+  };
+
   server.prependListener('connection', onConnection);
   server.prependListener('secureConnection', onConnection);
-  server.prependListener('upgrade', (_request, socket) => {
-    state.upgradedSockets.add(socket as net.Socket);
+  // Keep listenerCount('upgrade') === 0 unless the server registers an upgrade handler.
+  if (server.listenerCount('upgrade') > 0) attachUpgradeTracker();
+  server.on('newListener', (event: string | symbol) => {
+    if (event === 'upgrade' && !mutatingUpgradeTracker) attachUpgradeTracker();
+  });
+  server.on('removeListener', (event: string | symbol, listener: (...args: unknown[]) => void) => {
+    if (event !== 'upgrade' || mutatingUpgradeTracker) return;
+    if (listener === onUpgrade) {
+      upgradeTrackerAttached = false;
+      if (server.listenerCount('upgrade') > 0) attachUpgradeTracker();
+      return;
+    }
+    if (upgradeTrackerAttached && server.listenerCount('upgrade') === 1) {
+      detachUpgradeTracker();
+    }
   });
 
   server.prependListener('request', (request, response) => {

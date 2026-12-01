@@ -662,6 +662,96 @@ async function testInFlightKeepAliveRequestClosesImmediatelyAfterDrain(): Promis
   }
 }
 
+async function testUpgradeListenerCountPreservedWithoutUpgradeHandler(): Promise<void> {
+  let receivedHttpRequest = false;
+  const server = http.createServer((_request, response) => {
+    receivedHttpRequest = true;
+    response.end('ok');
+  });
+  installHttpShutdownTracking(server);
+  assert.equal(
+    server.listenerCount('upgrade'),
+    0,
+    'shutdown tracking must not add an upgrade listener when the server has none',
+  );
+
+  // Adding and removing an application upgrade handler returns listenerCount to 0.
+  const noopUpgrade = (_req: http.IncomingMessage, socket: net.Socket): void => {
+    socket.destroy();
+  };
+  server.on('upgrade', noopUpgrade);
+  assert.ok(server.listenerCount('upgrade') > 0);
+  server.off('upgrade', noopUpgrade);
+  assert.equal(server.listenerCount('upgrade'), 0);
+
+  server.on('upgrade', noopUpgrade);
+  server.removeAllListeners('upgrade');
+  assert.equal(server.listenerCount('upgrade'), 0);
+
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  assert(address && typeof address !== 'string');
+
+  const client = net.createConnection({ host: '127.0.0.1', port: address.port });
+  client.on('error', () => {});
+  try {
+    let rawResponse = '';
+    const gotResponse = new Promise<void>((resolve) => {
+      client.setEncoding('utf8');
+      client.on('data', (chunk) => {
+        rawResponse += chunk;
+        if (rawResponse.includes('\r\n\r\nok')) resolve();
+      });
+    });
+    client.write(
+      'GET /ws HTTP/1.1\r\n' +
+        'Host: 127.0.0.1\r\n' +
+        'Connection: Upgrade\r\n' +
+        'Upgrade: websocket\r\n' +
+        'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n' +
+        'Sec-WebSocket-Version: 13\r\n\r\n',
+    );
+    await Promise.race([
+      gotResponse,
+      delay(1_000).then(() => {
+        throw new Error('Upgrade request without a server upgrade handler was swallowed');
+      }),
+    ]);
+    assert.equal(
+      receivedHttpRequest,
+      true,
+      'Node falls back to normal HTTP handling when listenerCount(upgrade) is 0',
+    );
+    await closeServerResources(server, null, 'no-upgrade-handler test', 1_000);
+  } finally {
+    client.destroy();
+  }
+}
+
+async function testTrackedServerWithUpgradeHandlerDrainsUpgradedSocket(): Promise<void> {
+  const server = http.createServer((_request, response) => response.end('ok'));
+  installHttpShutdownTracking(server);
+  const wss = new (await import('ws')).WebSocketServer({ noServer: true });
+  server.on('upgrade', (request, socket, head) => {
+    wss.handleUpgrade(request, socket, head, (ws) => {
+      wss.emit('connection', ws, request);
+    });
+  });
+
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  assert(address && typeof address !== 'string');
+
+  const wsClient = new WebSocket(`ws://127.0.0.1:${address.port}/kds`);
+  wsClient.on('error', () => {});
+  await once(wsClient, 'open');
+
+  const closeEvent = once(wsClient, 'close');
+  await closeServerResources(server, wss, 'tracked upgrade handler test', 2_000);
+  const [closeCode] = (await closeEvent) as [number, Buffer];
+  assert.equal(closeCode, 1001, 'upgraded WebSocket drains cleanly instead of abrupt destroy');
+}
+
 async function testPendingHttpListenIsCancelled(): Promise<void> {
   const server = http.createServer((_request, response) => response.end('ok'));
   server.listen(0, '127.0.0.1');
@@ -2098,6 +2188,8 @@ async function testFailedWindowRecovery(): Promise<void> {
   await testTimedOutHttpHandlerBarrier();
   await testPreconnectedIdleTcpSocketDoesNotBlockShutdown();
   await testInFlightKeepAliveRequestClosesImmediatelyAfterDrain();
+  await testUpgradeListenerCountPreservedWithoutUpgradeHandler();
+  await testTrackedServerWithUpgradeHandlerDrainsUpgradedSocket();
   await testPendingHttpListenIsCancelled();
   console.log('phase entrypoints');
   await testEntrypointCoverage();

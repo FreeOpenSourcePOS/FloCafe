@@ -163,6 +163,53 @@ async function controllerTests() {
     controller.raise('order_ready', '2');
     assert.equal(played[0][1], 0, 'a muted device plays at zero volume');
     assert.equal(banner.length, 1, 'but still shows the banner');
+    controller.acknowledge('order_ready');
+
+    // Disabling an active until_ack alert immediately stops repeating and clears its banner.
+    controller.setDevice({ muted: false, volume: 50 });
+    played.length = 0;
+    controller.raise('low_stock', 'p2');
+    advance(2_500);
+    assert.ok(played.length >= 2, 'until_ack alert rings while enabled');
+    assert.equal(banner.length, 1);
+    assert.equal(banner[0].persistent, true);
+    const playedBeforeDisable = played.length;
+    controller.setConfig({
+      ...config,
+      low_stock: { ...config.low_stock, enabled: false },
+    });
+    assert.equal(banner.length, 0, 'disabling an active alert clears its banner immediately');
+    advance(30_000);
+    assert.equal(
+      played.length,
+      playedBeforeDisable,
+      'disabling an active until_ack alert stops future repeat rings',
+    );
+
+    // Downgrading an active until_ack alert to a finite repeat stops infinite rings and auto-dismisses.
+    controller.setConfig(config);
+    played.length = 0;
+    controller.raise('low_stock', 'p3');
+    advance(2_500);
+    assert.ok(played.length >= 2);
+    assert.equal(banner[0].persistent, true);
+    const playedBeforeDowngrade = played.length;
+    controller.setConfig({
+      ...config,
+      low_stock: { ...config.low_stock, enabled: true, repeat: 2 },
+    });
+    assert.equal(banner.length, 1, 'banner remains briefly after downgrade');
+    assert.equal(banner[0].persistent, false, 'downgraded alert drops persistent flag');
+    advance(5_000);
+    assert.equal(
+      played.length,
+      playedBeforeDowngrade,
+      'downgrading until_ack to finite stops the infinite repeat timer',
+    );
+    assert.equal(banner.length, 1, 'banner stays visible until ALERT_BANNER_MS elapses');
+    advance(5_000);
+    assert.equal(banner.length, 0, 'downgraded alert auto-dismisses after normal banner timeout');
+    assert.equal(played.length, playedBeforeDowngrade, 'no rings occur after downgrade');
     controller.dispose();
   } finally {
     global.setTimeout = realSet;

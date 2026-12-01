@@ -163,7 +163,7 @@ function makeWebUsbTestDevice(productName: string, vendorId: number) {
     releaseInterface: async () => {},
     transferOut: async (_endpoint: number, data: ArrayBuffer) => {
       sent.push(Array.from(new Uint8Array(data)));
-      return { status: 'ok' };
+      return { status: 'ok', bytesWritten: data.byteLength };
     },
   };
   return { device, sent };

@@ -55,6 +55,9 @@ import {
 import { readPostHogBootstrap } from './services/posthog';
 import { MAX_PDF_HTML_BYTES, renderHtmlToPdfBuffer } from './services/html-to-pdf';
 import { sanitizeLogTail } from './lib/log-sanitizer';
+import { recordStandaloneAudit } from './services/audit-log';
+import jwt from 'jsonwebtoken';
+import { auditedSettings } from './services/settings-audit';
 
 // Cap on the log content attached to a support ticket (most recent bytes only).
 const LOG_TAIL_MAX_BYTES = 200_000;
@@ -292,6 +295,12 @@ export function registerIpcHandlers(
       );
 
       console.log('[IPC] backup-database: Complete:', backupPath);
+      recordStandaloneAudit({
+        action: 'backup.created',
+        entityName: path.basename(backupPath),
+        source: 'pos',
+        details: { destination: 'file', kind: 'manual' },
+      });
       return {
         success: true,
         path: backupPath,
@@ -367,6 +376,13 @@ export function registerIpcHandlers(
         clearUserAuthCache();
         clearInMemoryRevokedTokens();
         clearJWTSecretCache();
+        if (restoreResult.success) {
+          recordStandaloneAudit({
+            action: 'database.restored',
+            source: 'pos',
+            details: { source: 'desktop', backup_schema_version: backupVersion },
+          });
+        }
         const cleanupPending =
           restoreResult.cleanupPending === true || cleanup?.cleanupPending === true;
         return {
@@ -406,7 +422,13 @@ export function registerIpcHandlers(
     if (!auth.ok) return { success: false, error: auth.error };
     return withDatabaseRequest(async () => {
       try {
-        return applySafeFixes(findingIds);
+        const outcome = applySafeFixes(findingIds);
+        recordStandaloneAudit({
+          action: 'database.repaired',
+          source: 'pos',
+          details: { finding_ids: findingIds, applied: outcome.applied?.length },
+        });
+        return outcome;
       } catch (error: unknown) {
         return { applied: [], skipped: [], errors: [{ id: 'all', error: getErrorMessage(error) }] };
       }
@@ -444,6 +466,7 @@ export function registerIpcHandlers(
         clearUserAuthCache();
         clearInMemoryRevokedTokens();
         clearJWTSecretCache();
+        recordStandaloneAudit({ action: 'database.initialized', source: 'pos' });
         return {
           success: true,
           backupPath,
@@ -571,10 +594,22 @@ export function registerIpcHandlers(
           return { success: false, error: 'orders_layout must be "split" or "cards"' };
         }
         const db = getDatabase();
-        db.prepare('INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)').run(
+        // The token was verified above; before setup there is none.
+        const decoded =
+          typeof authToken === 'string' ? (jwt.decode(authToken) as { userId?: string }) : null;
+        auditedSettings(
           key,
-          value,
-          now(),
+          () =>
+            db
+              .prepare('INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)')
+              .run(key, value, now()),
+          'settings.updated',
+          {
+            source: 'pos',
+            actor: decoded?.userId
+              ? { type: 'staff', id: decoded.userId }
+              : { type: 'system', id: null },
+          },
         );
         return { success: true };
       } catch (error: unknown) {

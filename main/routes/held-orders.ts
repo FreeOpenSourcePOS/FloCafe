@@ -14,6 +14,8 @@ import {
   MAX_CHARGE_DEFINITIONS,
   MAX_CHARGE_ID_LENGTH,
 } from '../../shared/charges';
+import { recordAudit } from '../services/audit-log';
+import { emitDomainEvent } from '../services/domain-events';
 
 const router = Router();
 const heldOrderReadRateLimit = expressRateLimit({
@@ -318,6 +320,16 @@ router.post(
           now(),
           tableId,
         );
+        recordAudit({
+          action: 'held_order.saved',
+          entityId: heldOrderId,
+          details: { table_id: tableId, item_count: items.length },
+        });
+        emitDomainEvent('table.status_changed', {
+          entity_type: 'table',
+          entity_id: String(tableId),
+          status: TABLE_STATUS_HELD,
+        });
       });
 
       // Return held order identity so clients can verify snapshot validity on deletion.
@@ -359,6 +371,11 @@ router.delete(
             'UPDATE tables SET status = ?, updated_at = ? WHERE id = ? AND status = ?',
           ).run(TABLE_STATUS_AVAILABLE, now(), tableId, TABLE_STATUS_HELD);
           deleted = true;
+          recordAudit({
+            action: 'held_order.deleted',
+            entityId: expectedHeldOrderId,
+            details: { table_id: tableId },
+          });
         }
       });
 

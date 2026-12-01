@@ -7,8 +7,49 @@ import { getHttpRequestSignal, trackHttpRequestWork } from '../shutdown';
 import * as whatsapp from '../services/whatsapp';
 import * as QRCode from 'qrcode';
 import { parsePhoneE164 } from '../lib/phone';
+import { auditSuccessfulRoutes } from '../services/route-audit';
 
 const router = Router();
+
+// Message bodies and phone numbers are customer data and are never recorded.
+router.use(
+  auditSuccessfulRoutes({
+    'POST /settings': { action: 'whatsapp.updated', describe: () => ({ entityName: 'settings' }) },
+    'POST /enable': { action: 'whatsapp.updated', describe: () => ({ entityName: 'enable' }) },
+    'POST /disable': { action: 'whatsapp.updated', describe: () => ({ entityName: 'disable' }) },
+    'POST /connect': { action: 'whatsapp.connected' },
+    'POST /disconnect': { action: 'whatsapp.disconnected' },
+    'POST /send': {
+      action: 'whatsapp_message.sent',
+      describe: (req) => ({ details: { bill_id: req.body?.bill_id, kind: req.body?.kind } }),
+    },
+    'POST /messages/:messageId/retry': {
+      action: 'whatsapp_message.sent',
+      describe: (req) => ({ entityId: String(req.params.messageId), details: { retry: true } }),
+    },
+    'POST /inbox/:messageId/reply': {
+      action: 'whatsapp_message.sent',
+      describe: (req) => ({ entityId: String(req.params.messageId), details: { reply: true } }),
+    },
+    'PUT /automation': {
+      action: 'whatsapp.updated',
+      describe: () => ({ entityName: 'automation' }),
+    },
+    'POST /automation/broadcast': {
+      action: 'whatsapp_message.sent',
+      describe: () => ({ details: { broadcast: true } }),
+    },
+    'POST /automation/run-sweep': {
+      action: 'whatsapp.updated',
+      describe: () => ({ entityName: 'run_sweep' }),
+    },
+    'POST /blocklist': { action: 'whatsapp.updated', describe: () => ({ entityName: 'block' }) },
+    'DELETE /blocklist/:phone': {
+      action: 'whatsapp.updated',
+      describe: () => ({ entityName: 'unblock' }),
+    },
+  }),
+);
 
 function parsePaginationParam(value: unknown, fallback: number, max?: number): number | null {
   if (value === undefined) return fallback;

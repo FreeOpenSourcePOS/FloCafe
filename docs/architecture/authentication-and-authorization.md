@@ -376,15 +376,89 @@ disabled surface is not discoverable. The 404 check appears in three places in
 
 ## Audit attribution
 
-Every write records the authenticated actor. `order_audit_log` stores `actor_user_id`, `action`,
-and a details payload per order or order item, indexed on both the order and the actor. Stock
-movements record the same attribution: `applyStockChange` and `applySupplyStockChange` both require
+Audit records are held in five tables. Each has its own writer:
+
+| Table                     | Records                                                                                                                                                      | Writer                                                                    |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
+| `audit_log`               | Catalog, inventory, customer, staff, table, cash, expense, settings, printing, integration, security, and system actions, plus order, item, and bill actions | `recordAudit` and `recordStandaloneAudit` in `main/services/audit-log.ts` |
+| `order_audit_log`         | Changes to an order or order item                                                                                                                            | `recordOrderAudit` in `main/db.ts`                                        |
+| `auth_audit_log`          | PIN sign-ins on all three servers                                                                                                                            | `recordAuthAudit` in `main/db.ts`                                         |
+| `authorization_audit_log` | Permission override changes                                                                                                                                  | `main/routes/authorization.ts`                                            |
+| `tax_config_audit`        | Tax pack and tax configuration changes                                                                                                                       | `main/routes/tax-packs.ts` and the migrations in `main/db.ts`             |
+
+Stock movements carry their own attribution: `applyStockChange` and `applySupplyStockChange` require
 an `actorUserId` and throw rather than write a movement without one.
 
-This is the answer to "who did this", and it is why orders are not hidden between staff. The
-authorization model restricts by permission and, for kitchen work, by station and stage. It does
-not restrict by who created a record. See
-[the product invariants reference](../reference/product-invariants.md).
+Attribution is why orders are not hidden between staff. The authorization model restricts by
+permission and, for kitchen work, by station and stage. It does not restrict by who created a record.
+See [the product invariants reference](../reference/product-invariants.md).
+
+### The action registry
+
+[`shared/audit.ts`](../../shared/audit.ts) declares every `audit_log` action in `AUDIT_ACTIONS`. An
+id has the form `<entity>.<verb>` and fixes the category, the default severity (`info`, `notable`, or
+`critical`), and the domain event raised with it, if any. The writer accepts only registered ids.
+Ids are persisted: never reuse one for a different meaning. A new id needs the `audit.entity` and
+`audit.verb` translation keys for both halves. `LEGACY_ORDER_ACTIONS` maps `order_audit_log` actions
+onto the same registry for the combined view.
+
+### How a row is written
+
+- `recordAudit` runs inside the transaction of the change it describes, so the change, the audit row,
+  and the domain event commit or roll back together. Called outside a transaction it throws when
+  `NODE_ENV` is `test`; otherwise it logs an error and opens its own transaction.
+- `recordStandaloneAudit` covers actions with no business transaction to join: password sign-ins,
+  refused Staff Approval PINs, failed Master PIN checks, exports, backups, database restore,
+  initialization and currency reset, cash drawer opening, and calls whose effect is outside the
+  database. It never throws, so an action can succeed without a row if the audit write fails. The
+  failure is logged. After a restore, initialization, or currency reset, the row is written to the
+  replacement database.
+- A row snapshots the actor's id, name, and role at write time. Work with no authenticated user is
+  recorded as the `system` actor.
+- `source` is the surface (`pos`, `kds`, `server_app`, or `system`) and `terminal` is the client
+  address from the socket. The Server App forwards the real client address to the main API under a
+  secret generated per process, so a LAN client cannot supply its own.
+- `correlation_id` is the request's `X-Operation-Id` when it is a valid operation reference, and a
+  random id otherwise.
+
+### Redaction
+
+[`main/lib/audit-redaction.ts`](../../main/lib/audit-redaction.ts) filters `audit_log` rows before
+they are stored. Values under credential, token, key, hash, and card keys are replaced with
+`[REDACTED]`, as are customer personal fields. A change to such a field records `[changed]` on both
+sides. Customer records store the id and never the name. The submitted email of a sign-in is not
+stored. Strings pass through the log sanitizer and are truncated. Staff names are stored.
+
+These rules apply to `audit_log` only. Rows from the other four tables are shown as their writers
+stored them.
+
+### Append-only storage and retention
+
+Triggers on `audit_log` refuse updates, replacement of an existing id, and deletion outside the prune
+window. No route edits or deletes an entry. This guards against application code, not against someone
+who can write to the database file: rows are not signed or hash-chained.
+
+Nothing expires automatically. The owner can archive and prune `audit_log` rows older than a chosen
+number of months (at least one), with `audit.export` and the Master PIN. The rows are first written
+to a CSV file under `audit-archives` in the application data directory and synced to disk, then
+removed in one transaction that aborts if the removed count differs from the archived count. The
+transaction also records `audit.pruned`. The other four tables are never pruned. Database
+initialization and currency reset recreate the database, so earlier history remains only in the
+recovery backup they take.
+
+### Reading the log
+
+`main/services/audit-query.ts` merges the five tables into one read-only view. Rows from the four
+tables other than `audit_log` resolve the actor's name and role from the staff record at read time,
+and most carry no source or terminal. `audit.view` (shipped to owner and manager) reads the log;
+`audit.security.view` (owner only, not configurable) is additionally required for the `security`
+category; `audit.export` (shipped to the owner) downloads it. Exports are themselves audited. The
+Server App does not expose the audit routes.
+
+### What is not recorded
+
+Reads, sign-out, token refresh, diagnostics intake, support ticket submission, and ordinary print
+jobs write no audit row.
 
 ## Fail-closed inventory behaviour
 

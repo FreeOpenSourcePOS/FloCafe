@@ -5,7 +5,7 @@ import {
   OfflineModeError,
 } from '../services/offline-mode';
 import { Router, Request, Response } from 'express';
-import { getDatabase, now, generateShortId, getSettingValue } from '../db';
+import { getDatabase, now, generateShortId, getSettingValue, withTxn } from '../db';
 import { isBlockedSsrfTarget } from '../middleware/security';
 import { hasPermission, requirePermission } from '../services/authorization';
 import { getHttpRequestSignal } from '../shutdown';
@@ -19,6 +19,8 @@ import * as https from 'https';
 import * as net from 'net';
 import { asyncHandler } from '../middleware/async-handler';
 import { ACTIVE_CATEGORIES_CTE_CLAUSES } from './categories';
+import { recordAudit } from '../services/audit-log';
+import type { DomainEventType } from '../../shared/domain-events';
 
 const MAX_FETCH_BYTES = 10 * 1024 * 1024;
 export const MAX_IMAGE_DATA_URI_LENGTH = 50_000;
@@ -371,7 +373,7 @@ export function loadProductRelationsBatch(
   // 7. Load variants for these products in one query
   const variantRows = db
     .prepare(
-      `SELECT * FROM product_variants WHERE product_id IN (${placeholders})${options.includeInactiveVariants ? '' : ' AND is_active = 1'}
+      `SELECT * FROM product_variants WHERE product_id IN (${placeholders}) AND archived_at IS NULL${options.includeInactiveVariants ? '' : ' AND is_active = 1'}
      ORDER BY product_id, sort_order, name`,
     )
     .all(...productIds);
@@ -1042,7 +1044,8 @@ function writeProductVariants(
     UPDATE product_variants SET
       name = ?, sku = ?, barcode = ?, price = ?, online_price = ?, cost_price = ?,
       track_inventory = ?, low_stock_threshold = ?, inventory_product_id = ?,
-      inventory_deduction_quantity = ?, recipe_multiplier = ?, is_active = ?, sort_order = ?, updated_at = ?
+      inventory_deduction_quantity = ?, recipe_multiplier = ?, is_active = ?, sort_order = ?, updated_at = ?,
+      archived_at = CASE WHEN ? THEN NULL ELSE archived_at END
     WHERE id = ? AND product_id = ?
   `);
 
@@ -1065,6 +1068,7 @@ function writeProductVariants(
         variant.is_active,
         variant.sort_order,
         timestamp,
+        variant.is_active,
         variantId,
         productId,
       );
@@ -1541,6 +1545,56 @@ router.post(
   }),
 );
 
+function auditVariantSnapshot(db: ReturnType<typeof getDatabase>, productId: string) {
+  return db
+    .prepare(
+      'SELECT id, name, price, is_active FROM product_variants WHERE product_id = ? ORDER BY id',
+    )
+    .all(productId) as { id: string; name: string; price: number; is_active: number }[];
+}
+
+/** One audit entry per product save, named after the most consequential change. */
+function recordProductUpdate(
+  db: ReturnType<typeof getDatabase>,
+  productId: string,
+  before: Record<string, unknown>,
+  variantsBefore: ReturnType<typeof auditVariantSnapshot> | null,
+  addonGroupIds: string[] | undefined,
+): void {
+  const after = db.prepare('SELECT * FROM products WHERE id = ?').get(productId) as Record<
+    string,
+    unknown
+  >;
+  const variantsAfter = variantsBefore ? auditVariantSnapshot(db, productId) : null;
+  const variantsChanged = JSON.stringify(variantsBefore) !== JSON.stringify(variantsAfter);
+  const variantPriceChanged =
+    variantsChanged &&
+    (variantsAfter || []).some((variant) =>
+      (variantsBefore || []).some(
+        (previous) => previous.id === variant.id && previous.price !== variant.price,
+      ),
+    );
+  const priceChanged = Number(before.price) !== Number(after.price) || variantPriceChanged;
+  const availabilityChanged = Number(before.is_active) !== Number(after.is_active);
+  const events: DomainEventType[] = ['menu.product.updated'];
+  if (priceChanged) events.push('menu.product.price_changed');
+  if (availabilityChanged) events.push('menu.product.availability_changed');
+  recordAudit({
+    action: priceChanged
+      ? 'product.price_changed'
+      : availabilityChanged
+        ? 'product.availability_changed'
+        : 'product.updated',
+    entityId: productId,
+    entityName: String(after.name ?? ''),
+    before: variantsChanged ? { ...before, variants: variantsBefore } : before,
+    after: variantsChanged ? { ...after, variants: variantsAfter } : after,
+    details: addonGroupIds !== undefined ? { addon_group_ids: addonGroupIds } : undefined,
+    events,
+    eventData: { price: after.price, is_active: Boolean(after.is_active) },
+  });
+}
+
 router.post('/', requirePermission('catalog.manage'), (req: Request, res: Response) => {
   try {
     const {
@@ -1758,6 +1812,13 @@ router.post('/', requirePermission('catalog.manage'), (req: Request, res: Respon
           stockReason(reason, 'Variant opening balance'),
         );
       }
+      recordAudit({
+        action: 'product.created',
+        entityId: id,
+        entityName: productName,
+        details: { price, category_id: normalizeNullableString(category_id) },
+        eventData: { price },
+      });
     });
     insertProduct();
 
@@ -2000,6 +2061,7 @@ router.put('/:id', requirePermission('catalog.manage'), (req: Request, res: Resp
 
     // Update product fields and add-on links atomically.
     const updateProduct = db.transaction(() => {
+      const variantsBefore = hasVariants ? auditVariantSnapshot(db, String(req.params.id)) : null;
       db.prepare(`
         UPDATE products SET
           category_id = CASE WHEN @has_category_id = 1 THEN @category_id ELSE category_id END,
@@ -2121,6 +2183,13 @@ router.put('/:id', requirePermission('catalog.manage'), (req: Request, res: Resp
           stockAdjustmentReason,
         );
       }
+      recordProductUpdate(
+        db,
+        String(req.params.id),
+        product as Record<string, unknown>,
+        variantsBefore,
+        normalizedAddonGroupIds,
+      );
     });
     updateProduct();
 
@@ -2180,7 +2249,16 @@ router.delete('/:id', requirePermission('catalog.manage'), (req: Request, res: R
       });
     }
 
-    db.prepare('UPDATE products SET deleted_at = ? WHERE id = ?').run(now(), req.params.id);
+    withTxn(() => {
+      db.prepare('UPDATE products SET deleted_at = ? WHERE id = ?').run(now(), req.params.id);
+      const removed = product as { name?: string; price?: number; sku?: string | null };
+      recordAudit({
+        action: 'product.archived',
+        entityId: String(req.params.id),
+        entityName: removed.name,
+        details: { price: removed.price, sku: removed.sku },
+      });
+    });
     res.json({ message: 'Product deleted' });
   } catch (error: any) {
     res.locals.postHogError = error;
@@ -2238,7 +2316,21 @@ router.post('/:id/stock', requirePermission('inventory.manage'), (req: Request, 
           actorUserId,
         });
       }
-      return db.prepare('SELECT * FROM products WHERE id = ?').get(req.params.id);
+      const saved = db.prepare('SELECT * FROM products WHERE id = ?').get(req.params.id) as {
+        name?: string;
+        stock_quantity?: number;
+      };
+      if (quantityDelta !== 0) {
+        recordAudit({
+          action: 'product.stock_adjusted',
+          entityId: String(req.params.id),
+          entityName: saved.name,
+          before: { stock_quantity: currentStock },
+          after: { stock_quantity: saved.stock_quantity },
+          details: { reason: adjustmentReason },
+        });
+      }
+      return saved;
     })();
     res.json({ product: serializeProduct(updated) });
   } catch (error: any) {
@@ -2276,12 +2368,21 @@ router.post(
   requirePermission('catalog.manage'),
   (_req: Request, res: Response) => {
     try {
-      const result = getDatabase()
-        .prepare(
-          'UPDATE products SET cb_percent = NULL, updated_at = ? WHERE cb_percent = 0 AND deleted_at IS NULL',
-        )
-        .run(now());
-      res.json({ updated: result.changes });
+      const updated = withTxn(() => {
+        const changes = getDatabase()
+          .prepare(
+            'UPDATE products SET cb_percent = NULL, updated_at = ? WHERE cb_percent = 0 AND deleted_at IS NULL',
+          )
+          .run(now()).changes;
+        if (changes > 0) {
+          recordAudit({
+            action: 'product.bulk_updated',
+            details: { field: 'cb_percent', product_count: changes },
+          });
+        }
+        return changes;
+      });
+      res.json({ updated });
     } catch (error: any) {
       res.locals.postHogError = error;
       console.error('[API] Internal error:', error);

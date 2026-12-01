@@ -132,6 +132,7 @@ export interface KdsOrderItem {
 }
 
 export interface KdsOrder {
+  scheduled_for?: string | null;
   id: number;
   order_number: string;
   type: string;
@@ -206,6 +207,8 @@ export interface UseKdsConnectionResult {
   counts: Record<string, number>;
   loading: boolean;
   connected: boolean;
+  /** Increments with every order snapshot; `baseline` marks the first after connecting. */
+  snapshot: { id: number; baseline: boolean };
   connectionMode: ConnectionMode;
   updating: number | null;
   loginEmail: string;
@@ -311,6 +314,14 @@ export function useKdsConnection(options: UseKdsConnectionOptions): UseKdsConnec
   const [loginLoading, setLoginLoading] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [pinUsers, setPinUsers] = useState<KdsPinUser[]>([]);
+  // Marks the first order snapshot after a (re)connection, which must stay silent.
+  const [snapshot, setSnapshot] = useState({ id: 0, baseline: true });
+  const baselinePendingRef = useRef(true);
+  const markSnapshot = useCallback(() => {
+    const baseline = baselinePendingRef.current;
+    baselinePendingRef.current = false;
+    setSnapshot((previous) => ({ id: previous.id + 1, baseline }));
+  }, []);
 
   const wsRef = useRef<WebSocket | null>(null);
   const restIntervalRef = useRef<NodeJS.Timeout | null>(null);
@@ -408,12 +419,14 @@ export function useKdsConnection(options: UseKdsConnectionOptions): UseKdsConnec
         setOrders((prev) => reconcileKdsOrders(prev, data.orders || []));
         setCounts(data.counts || {});
         setConnected(true);
+        markSnapshot();
       } catch (error: unknown) {
         if (
           generation !== sessionGenerationRef.current ||
           requestSequence !== restRequestSequenceRef.current
         )
           return;
+        baselinePendingRef.current = true;
         const axiosError = error as { response?: { status?: number; data?: { error?: string } } };
         const status = axiosError?.response?.status;
         const tokenMissing = typeof window !== 'undefined' && !window.localStorage.getItem('token');
@@ -456,7 +469,7 @@ export function useKdsConnection(options: UseKdsConnectionOptions): UseKdsConnec
           restInFlightRequestRef.current = null;
       }
     },
-    [api, disableKdsConnection, ordersPath, stopRestPolling, t],
+    [api, disableKdsConnection, markSnapshot, ordersPath, stopRestPolling, t],
   );
   // Re-starts polling loop; initial fetch is deferred a tick (setTimeout 0)
   // so state updates do not land in the invoking effect commit.
@@ -631,6 +644,8 @@ export function useKdsConnection(options: UseKdsConnectionOptions): UseKdsConnec
         setConnected(false);
         setConnectionMode('rest');
         setLoading(false);
+        // A failed reconnect attempt must not silence the REST polling in progress.
+        if (authenticated) baselinePendingRef.current = true;
         if (!authenticated) {
           if (retryDuringMaintenance) {
             const delay = kdsReconnectDelay(reconnectAttemptRef.current++);
@@ -663,6 +678,7 @@ export function useKdsConnection(options: UseKdsConnectionOptions): UseKdsConnec
           const msg: WsMessage = JSON.parse(event.data);
           if (msg.type === 'auth_success' && msg.user) {
             authenticated = true;
+            baselinePendingRef.current = true;
             reconnectAttemptRef.current = 0;
             // Invalidate any in-flight REST response before accepting WebSocket snapshot.
             stopRestPolling();
@@ -731,6 +747,7 @@ export function useKdsConnection(options: UseKdsConnectionOptions): UseKdsConnec
             setOrders((prev) => reconcileKdsOrders(prev, incomingOrders));
             setCounts(msg.counts || {});
             setConnected(true);
+            markSnapshot();
             if (msg.type === 'initial_data') setLoading(false);
           }
         } catch (e) {
@@ -751,7 +768,7 @@ export function useKdsConnection(options: UseKdsConnectionOptions): UseKdsConnec
         }
       }, 5000);
     },
-    [t, api, disableKdsConnection, enabled, stopRestPolling],
+    [t, api, disableKdsConnection, enabled, markSnapshot, stopRestPolling],
   );
   useEffect(() => {
     tryWebSocketRef.current = tryWebSocket;
@@ -1065,6 +1082,7 @@ export function useKdsConnection(options: UseKdsConnectionOptions): UseKdsConnec
     counts,
     loading,
     connected,
+    snapshot,
     connectionMode,
     updating,
     loginEmail,

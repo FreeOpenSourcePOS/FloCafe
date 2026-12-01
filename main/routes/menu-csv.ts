@@ -34,6 +34,8 @@ import {
   decodeQuoteV1Field,
   toQuoteV1CsvRow,
 } from '../lib/csv';
+import { recordAudit } from '../services/audit-log';
+import { emitDomainEvent } from '../services/domain-events';
 
 const router = Router();
 
@@ -1044,6 +1046,12 @@ router.post(
           created++;
           changedRows++;
         }
+        if (changedRows > 0) {
+          recordAudit({
+            action: 'category.imported',
+            details: { created, updated, reactivated, skipped, failed },
+          });
+        }
       })();
 
       const errors = errorsByRow.sort((a, b) => a.index - b.index).map((entry) => entry.message);
@@ -1452,6 +1460,19 @@ router.post(
           review = { ...result, reviewToken: token };
           // Use the same writes for review and confirmation, then roll back unapproved changes.
           if (mode === 'preview' || reviewToken !== token) throw rollback;
+        }
+        if (changedRows > 0) {
+          recordAudit({
+            action: 'product.imported',
+            details: { created, updated, reactivated, skipped, failed },
+            events: null,
+          });
+          for (const productId of updatedProductIds) {
+            emitDomainEvent('menu.product.updated', {
+              entity_type: 'product',
+              entity_id: String(productId),
+            });
+          }
         }
       });
 
@@ -1973,6 +1994,12 @@ router.post(
           }
           addonsCreated++;
           changedRows++;
+        }
+        if (changedRows > 0) {
+          recordAudit({
+            action: 'addon.imported',
+            details: { groups_created: groupsCreated, addons_created: addonsCreated, failed },
+          });
         }
       })();
 

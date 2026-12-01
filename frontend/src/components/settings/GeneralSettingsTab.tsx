@@ -25,6 +25,7 @@ import { useAuthStore } from '@/store/auth';
 import { LANGUAGES, TENANT_STATUS_LABEL_KEYS, type Language } from '@/lib/i18n';
 import api from '@/lib/api';
 import toast from 'react-hot-toast';
+import { isInstagramUsernameInput } from '@shared/instagram';
 
 const SELECTABLE_LANGUAGES: Language[] = (Object.keys(LANGUAGES) as Language[]).filter(
   (lang) => LANGUAGES[lang].selectable,
@@ -553,9 +554,16 @@ export function GeneralSettingsTab({
                 type="text"
                 value={form.instagramHandle}
                 onChange={(e) => {
+                  const next = e.target.value;
+                  // Shortening stays allowed so an older invalid value can be edited out.
+                  if (!isInstagramUsernameInput(next) && next.length >= form.instagramHandle.length)
+                    return;
                   markHydrationTouched('instagramHandle');
-                  setForm((p) => ({ ...p, instagramHandle: e.target.value }));
+                  setForm((p) => ({ ...p, instagramHandle: next }));
                 }}
+                dir="ltr"
+                autoCapitalize="none"
+                spellCheck={false}
                 placeholder={t('instagramPlaceholder')}
                 className="w-full px-3 py-2 text-sm border border-border rounded-lg outline-none focus:ring-2 focus:ring-brand"
               />

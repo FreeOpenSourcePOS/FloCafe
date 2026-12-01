@@ -20,7 +20,7 @@ import {
   withTxn,
 } from '../db';
 import { notifyKdsUpdate } from '../services/kds';
-import { reconcileActiveOrderStatusFromItems } from '../services/orders';
+import { reconcileActiveOrderStatusFromItems, recordItemStatusChange } from '../services/orders';
 import { parseCategoryIds } from './auth';
 import { requireKdsEnabled, isTokenRevoked, isTokenStale } from '../middleware/security';
 import { hasPermission, requirePermission } from '../services/authorization';
@@ -338,6 +338,11 @@ router.patch(
                 .run(status, updatedAt, itemId, expectedStatus);
         if (updateResult.changes !== 1)
           throw Object.assign(new Error('STATUS_CONFLICT'), { diagnosticCode: 'status_conflict' });
+        recordItemStatusChange(db, {
+          item,
+          status,
+          actorUserId: String((req as Request & { user: { userId: unknown } }).user.userId),
+        });
 
         const reconcile = reconcileActiveOrderStatusFromItems(db, item.order_id, userId);
         if (reconcile.changed && reconcile.status) {

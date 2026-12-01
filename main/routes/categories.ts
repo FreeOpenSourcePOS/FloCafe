@@ -5,6 +5,8 @@ import { getDatabase, now, generateShortId } from '../db';
 import { requirePermission } from '../services/authorization';
 import { cloudSync } from '../services/cloud-sync';
 import { serializeOperationFailure } from '../lib/operation-failure';
+import { recordAudit } from '../services/audit-log';
+import { emitDomainEvent } from '../services/domain-events';
 
 const router = Router();
 const configuredCategoryWriteLimit = Number.parseInt(
@@ -205,7 +207,7 @@ function normalizeCategoryIdentityName(name: string): string {
   return name.trim().toLowerCase();
 }
 
-function findDuplicateSiblingCategory(
+export function findDuplicateSiblingCategory(
   db: ReturnType<typeof getDatabase>,
   name: string,
   parentId: string | null,
@@ -494,6 +496,7 @@ function createCategory(req: Request, res: Response) {
         );
         for (const addonGroupId of addonGroupValidation.ids) insertAddonGroup.run(id, addonGroupId);
       }
+      recordAudit({ action: 'category.created', entityId: id, entityName: categoryName });
     });
     insertCategory();
 
@@ -577,6 +580,11 @@ function reorderCategories(req: Request, res: Response) {
         if (existing.sort_order !== index) {
           updateSortOrder.run(index, timestamp, id);
         }
+      });
+      recordAudit({
+        action: 'category.reordered',
+        entityId: normalizedParentId,
+        details: { category_ids: trimmedIds },
       });
     });
 
@@ -746,6 +754,21 @@ function updateCategory(req: Request, res: Response) {
         for (const addonGroupId of addonGroupValidation.ids)
           insertAddonGroup.run(categoryId, addonGroupId);
       }
+      const saved = db.prepare('SELECT * FROM categories WHERE id = ?').get(categoryId) as Record<
+        string,
+        unknown
+      >;
+      recordAudit({
+        action: 'category.updated',
+        entityId: categoryId,
+        entityName: String(saved.name ?? ''),
+        before: category,
+        after: saved,
+        details:
+          addonGroupValidation.ids !== undefined
+            ? { addon_group_ids: addonGroupValidation.ids }
+            : undefined,
+      });
     });
     saveCategory();
 
@@ -812,6 +835,11 @@ function deleteCategory(req: Request, res: Response) {
     }
 
     const deleteCategory = db.transaction(() => {
+      const affectedProductIds = (
+        db
+          .prepare('SELECT id FROM products WHERE category_id = ? AND deleted_at IS NULL')
+          .all(categoryId) as { id: string }[]
+      ).map((row) => row.id);
       if (action === 'reassign') {
         if (!reassign_to)
           throw new CategoryDeleteValidationError(
@@ -851,6 +879,25 @@ function deleteCategory(req: Request, res: Response) {
         now(),
         categoryId,
       );
+      recordAudit({
+        action: 'category.archived',
+        entityId: categoryId,
+        entityName: String((category as { name?: unknown }).name ?? ''),
+        details: {
+          resolution: action ?? 'empty',
+          product_count: affectedProductIds.length,
+          reassigned_to: action === 'reassign' ? reassign_to : undefined,
+        },
+      });
+      for (const productId of affectedProductIds) {
+        emitDomainEvent(
+          action === 'delete_all' ? 'menu.product.archived' : 'menu.product.updated',
+          {
+            entity_type: 'product',
+            entity_id: productId,
+          },
+        );
+      }
     });
     try {
       deleteCategory();

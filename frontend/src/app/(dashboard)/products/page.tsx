@@ -54,6 +54,11 @@ import { nameToColor } from '@/lib/image-utils';
 import { useTranslations, type AppConfig } from 'use-intl';
 import { tenantCan } from '@/lib/permissions';
 import { isMenuCategoryVisible } from '@/lib/printer/menu-web-print';
+import { HistoryButton } from '@/components/audit/EntityHistory';
+import { ArchivedButton } from '@/components/removal/ArchivedButton';
+import { BulkRemovalDialog, type BulkSelection } from '@/components/removal/BulkRemovalDialog';
+import { ClearCatalogButton } from '@/components/removal/ClearCatalogButton';
+import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalDialog';
 
 type PosKey = keyof AppConfig['Messages']['pos'];
 type ProductsKey = keyof AppConfig['Messages']['products'];
@@ -234,13 +239,10 @@ export default function ProductsPage() {
   const [menuReviewChanged, setMenuReviewChanged] = useState(false);
   const [csvResult, setCsvResult] = useState<Record<string, unknown> | null>(null);
   const [csvUploading, setCsvUploading] = useState(false);
-  const [catDeleteModal, setCatDeleteModal] = useState<{
-    open: boolean;
-    id: string | null;
-    name: string;
-    productCount: number;
-  }>({ open: false, id: null, name: '', productCount: 0 });
-  const [catReassignTo, setCatReassignTo] = useState<string>('');
+  const [removal, setRemoval] = useState<(RemovalTarget & { after?: () => void }) | null>(null);
+  const [selectedProducts, setSelectedProducts] = useState<ReadonlySet<string>>(new Set());
+  const [bulkSelection, setBulkSelection] = useState<BulkSelection | null>(null);
+  const tRemoval = useTranslations('removal');
 
   const [taxCategories, setTaxCategories] = useState<
     { id: string; label: string; rate_percent?: number | null; rate_label?: string | null }[]
@@ -575,11 +577,16 @@ export default function ProductsPage() {
       variants: moveVariantRow(prev.variants, idx, offset),
     }));
 
-  const dropVariantRow = (idx: number) =>
-    setForm((prev) => ({
-      ...prev,
-      variants: removeVariantRow(prev.variants, idx),
-    }));
+  const dropVariantRow = (idx: number) => {
+    const id = form.variants[idx]?.id;
+    const drop = () =>
+      setForm((prev) => ({
+        ...prev,
+        variants: removeVariantRow(prev.variants, idx),
+      }));
+    if (id) setRemoval({ entity: 'product_variant', id, after: drop });
+    else drop();
+  };
 
   // The editor loads deactivated variants so the row can be switched back on;
   // make stopping sales explicit before taking it.
@@ -695,19 +702,15 @@ export default function ProductsPage() {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (
-      !(await confirm(t('deleteConfirm'), { destructive: true, confirmLabel: tCommon('delete') }))
-    )
-      return;
-    try {
-      await api.delete(`/products/${id}`);
-      toast.success(t('deleted'));
-      fetchData();
-    } catch {
-      toast.error(tCommon('failedToDelete'));
-    }
-  };
+  const handleDelete = (id: string) => setRemoval({ entity: 'product', id });
+
+  const toggleProductSelection = (id: string, selected: boolean) =>
+    setSelectedProducts((current) => {
+      const next = new Set(current);
+      if (selected) next.add(id);
+      else next.delete(id);
+      return next;
+    });
 
   const resetCategoryForm = () => {
     editRequestId.current += 1;
@@ -787,64 +790,7 @@ export default function ProductsPage() {
     }
   };
 
-  const handleCategoryDelete = async (id: string, name: string) => {
-    const hasChildren = categories.some((c) => String(c.parent_id ?? '') === String(id));
-    const productCount = products.filter((p) => String(p.category_id) === String(id)).length;
-    if (!hasChildren && productCount > 0) {
-      setCatReassignTo('');
-      setCatDeleteModal({ open: true, id, name, productCount });
-      return;
-    }
-
-    try {
-      await api.delete(`/categories/${id}`);
-      toast.success(t('categoryDeleted'));
-      fetchData();
-    } catch (err: unknown) {
-      const e = err as {
-        response?: {
-          status?: number;
-          data?: { error?: string; productCount?: number; childCount?: number };
-        };
-      };
-      if (
-        e?.response?.status === 400 &&
-        !e?.response?.data?.childCount &&
-        e?.response?.data?.productCount
-      ) {
-        setCatReassignTo('');
-        setCatDeleteModal({ open: true, id, name, productCount: e.response.data.productCount });
-      } else {
-        toast.error(e?.response?.data?.error || tCommon('failedToDelete'));
-      }
-    }
-  };
-
-  const handleCategoryReassignDelete = async () => {
-    if (!catDeleteModal.id || !catReassignTo) return;
-    try {
-      await api.delete(
-        `/categories/${catDeleteModal.id}?action=reassign&reassign_to=${catReassignTo}`,
-      );
-      toast.success(t('reassignAndDelete'));
-      setCatDeleteModal({ open: false, id: null, name: '', productCount: 0 });
-      fetchData();
-    } catch {
-      toast.error(tCommon('failedToDelete'));
-    }
-  };
-
-  const handleCategoryForceDelete = async () => {
-    if (!catDeleteModal.id) return;
-    try {
-      await api.delete(`/categories/${catDeleteModal.id}?action=delete_all`);
-      toast.success(t('categoryAndProductsDeleted'));
-      setCatDeleteModal({ open: false, id: null, name: '', productCount: 0 });
-      fetchData();
-    } catch {
-      toast.error(tCommon('failedToDelete'));
-    }
-  };
+  const handleCategoryDelete = (id: string) => setRemoval({ entity: 'category', id });
 
   const resetAddonForm = () => {
     if (savingAddonGroup) return;
@@ -939,22 +885,7 @@ export default function ProductsPage() {
     }
   };
 
-  const handleAddonGroupDelete = async (id: number | string) => {
-    if (
-      !(await confirm(t('deleteAddonGroupConfirm'), {
-        destructive: true,
-        confirmLabel: tCommon('delete'),
-      }))
-    )
-      return;
-    try {
-      await api.delete(`/addon-groups/${id}`);
-      toast.success(t('addonGroupDeleted'));
-      fetchData();
-    } catch {
-      toast.error(tCommon('failedToDelete'));
-    }
-  };
+  const handleAddonGroupDelete = (id: number | string) => setRemoval({ entity: 'addon_group', id });
 
   const addAddonItem = () =>
     setAddonList((prev) => [
@@ -975,7 +906,12 @@ export default function ProductsPage() {
     setAddonList((prev) =>
       prev.map((a, i) => (i === idx ? { ...a, stock_quantity: value, stock_edited: true } : a)),
     );
-  const removeAddonItem = (idx: number) => setAddonList((prev) => prev.filter((_, i) => i !== idx));
+  const removeAddonItem = (idx: number) => {
+    const id = addonList[idx]?.id;
+    const drop = () => setAddonList((prev) => prev.filter((_, i) => i !== idx));
+    if (id) setRemoval({ entity: 'addon', id, after: drop });
+    else drop();
+  };
 
   const categoryById = new Map(categories.map((cat) => [String(cat.id), cat]));
   const formatCategoryLabel = (cat: Category): string => {
@@ -1265,6 +1201,26 @@ export default function ProductsPage() {
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {activeTab === 'products' && selectedProducts.size > 0 && (
+              <Button
+                variant="destructive"
+                onClick={() => setBulkSelection({ entity: 'product', ids: [...selectedProducts] })}
+              >
+                {tRemoval('removeSelected')} ({selectedProducts.size})
+              </Button>
+            )}
+            <ArchivedButton
+              key={activeTab}
+              entities={
+                activeTab === 'products'
+                  ? ['product', 'product_variant']
+                  : activeTab === 'categories'
+                    ? ['category']
+                    : ['addon_group', 'addon']
+              }
+              onChanged={() => void fetchData()}
+            />
+            {activeTab === 'products' && <ClearCatalogButton onCleared={() => void fetchData()} />}
             {activeTab === 'products' && isOwnerOrManager && taxCategories.length > 0 && (
               <Button
                 variant="outline"
@@ -1307,7 +1263,25 @@ export default function ProductsPage() {
               <thead className="bg-muted">
                 <tr>
                   <th className="text-start p-4 text-xs font-medium text-muted-foreground uppercase">
-                    {t('columnProduct')}
+                    <span className="flex items-center gap-3">
+                      <input
+                        type="checkbox"
+                        aria-label={tRemoval('removeSelected')}
+                        checked={
+                          visibleProducts.length > 0 &&
+                          visibleProducts.every((p) => selectedProducts.has(String(p.id)))
+                        }
+                        onChange={(event) =>
+                          setSelectedProducts(
+                            new Set(
+                              event.target.checked ? visibleProducts.map((p) => String(p.id)) : [],
+                            ),
+                          )
+                        }
+                        className="rounded border-gray-300 dark:border-border"
+                      />
+                      {t('columnProduct')}
+                    </span>
                   </th>
                   <th className="text-start p-4 text-xs font-medium text-muted-foreground uppercase">
                     {t('columnCategory')}
@@ -1355,6 +1329,15 @@ export default function ProductsPage() {
                     <tr key={product.id} className="hover:bg-muted">
                       <td className="p-4 max-w-[220px]">
                         <div className="flex items-center gap-3">
+                          <input
+                            type="checkbox"
+                            aria-label={tRemoval('selectRecord', { name: product.name })}
+                            checked={selectedProducts.has(String(product.id))}
+                            onChange={(event) =>
+                              toggleProductSelection(String(product.id), event.target.checked)
+                            }
+                            className="shrink-0 rounded border-gray-300 dark:border-border"
+                          />
                           <div className="w-10 h-10 rounded-lg overflow-hidden shrink-0 relative flex items-center justify-center">
                             <div
                               className="absolute inset-0 flex items-center justify-center"
@@ -1506,6 +1489,12 @@ export default function ProductsPage() {
                               >
                                 <Trash2 size={16} />
                               </button>
+                              <HistoryButton
+                                entityType="product"
+                                entityId={product.id}
+                                name={product.name}
+                                iconOnly
+                              />
                             </>
                           )}
                         </div>
@@ -2366,7 +2355,7 @@ export default function ProductsPage() {
                                 <Pencil size={16} />
                               </button>
                               <button
-                                onClick={() => handleCategoryDelete(cat.id, cat.name)}
+                                onClick={() => handleCategoryDelete(cat.id)}
                                 aria-label={tCommon('delete')}
                                 title={tCommon('delete')}
                                 className="p-1.5 text-gray-400 hover:text-red-600"
@@ -3124,80 +3113,22 @@ export default function ProductsPage() {
           </div>
         </div>
       )}
-      {catDeleteModal.open && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-card rounded-2xl p-6 w-full max-w-md">
-            <div className="flex justify-between items-center mb-4">
-              <h2 className="text-lg font-bold text-foreground">{t('deleteCategoryTitle')}</h2>
-              <button
-                onClick={() =>
-                  setCatDeleteModal({ open: false, id: null, name: '', productCount: 0 })
-                }
-                aria-label={tCommon('close')}
-                className="text-gray-400 hover:text-muted-foreground"
-              >
-                <X size={20} />
-              </button>
-            </div>
-            <p className="text-sm text-foreground mb-5">
-              {t('deleteCategoryBody', {
-                name: catDeleteModal.name,
-                count: catDeleteModal.productCount,
-              })}
-            </p>
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-foreground mb-1">
-                  {t('moveProductsTo')}
-                </label>
-                <select
-                  value={catReassignTo}
-                  onChange={(e) => setCatReassignTo(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-border rounded-lg focus:ring-2 focus:ring-brand outline-none"
-                >
-                  <option value="">{t('selectCategoryPlaceholder')}</option>
-                  {categories
-                    .filter(
-                      (c) => c.name.toLowerCase() === 'uncategorized' && c.id !== catDeleteModal.id,
-                    )
-                    .map((c) => (
-                      <option key={c.id} value={String(c.id)}>
-                        {t('defaultCategoryTag', { name: c.name })}
-                      </option>
-                    ))}
-                  {orderedCategories
-                    .filter(
-                      (c) => c.name.toLowerCase() !== 'uncategorized' && c.id !== catDeleteModal.id,
-                    )
-                    .map((c) => (
-                      <option key={c.id} value={String(c.id)}>
-                        {formatCategoryLabel(c)}
-                      </option>
-                    ))}
-                </select>
-              </div>
-              <Button
-                onClick={handleCategoryReassignDelete}
-                disabled={!catReassignTo}
-                className="w-full"
-              >
-                {t('moveAndDelete')}
-              </Button>
-              <div className="relative flex items-center">
-                <div className="flex-grow border-t border-border" />
-                <span className="mx-3 text-xs text-gray-400">{tCommon('or')}</span>
-                <div className="flex-grow border-t border-border" />
-              </div>
-              <button
-                onClick={handleCategoryForceDelete}
-                className="w-full px-4 py-2 text-sm font-medium bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors"
-              >
-                {t('deleteCategoryAndProducts')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <RemovalDialog
+        target={removal}
+        onClose={() => setRemoval(null)}
+        onDone={() => {
+          removal?.after?.();
+          void fetchData();
+        }}
+      />
+      <BulkRemovalDialog
+        selection={bulkSelection}
+        onClose={() => setBulkSelection(null)}
+        onDone={() => {
+          setSelectedProducts(new Set());
+          void fetchData();
+        }}
+      />
       <PrintMenuModal open={showPrintMenuModal} onOpenChange={setShowPrintMenuModal} />
       {ConfirmDialog}
     </div>

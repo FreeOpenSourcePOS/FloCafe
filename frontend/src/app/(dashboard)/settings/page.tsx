@@ -29,6 +29,7 @@ import type {
   ReceiptLanguagePolicy,
 } from '@print/types';
 import { shouldAutoEnableBillShowLogo } from '@print/image-raster';
+import { isValidInstagramUsername } from '@shared/instagram';
 import {
   parseStoredKotLanguagePolicy,
   parseStoredReceiptLanguagePolicy,
@@ -125,6 +126,9 @@ import { useFormatDate } from '@/hooks/useFormatDate';
 import { useUpdateStatus } from '@/hooks/useUpdateStatus';
 import { tenantCan } from '@/lib/permissions';
 import { searchSettingsCatalog, type SettingsSearchResult } from '@/lib/settings-search';
+import SoundsSettingsTab from '@/components/settings/SoundsSettingsTab';
+import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalDialog';
+import { ArchivedButton } from '@/components/removal/ArchivedButton';
 
 const HIGHLIGHT_CLASSES = ['ring-2', 'ring-brand', 'ring-offset-2', 'transition-all'] as const;
 
@@ -467,6 +471,7 @@ export default function SettingsPage() {
   const hasStoreAttentionForTenant =
     currentTenant?.id != null && cloudAttentionTenantId === currentTenant.id;
   const { confirm, ConfirmDialog } = useConfirm();
+  const [stationRemoval, setStationRemoval] = useState<RemovalTarget | null>(null);
 
   const [loyaltyEnabled, setLoyaltyEnabled] = useState(false);
   const [savedLoyaltyEnabled, setSavedLoyaltyEnabled] = useState(false);
@@ -1711,22 +1716,8 @@ export default function SettingsPage() {
     }
   };
 
-  const deleteStation = async (id: string) => {
-    if (!canManageKitchenStations) return;
-    if (
-      !(await confirm(t('stationDeleteConfirm'), {
-        destructive: true,
-        confirmLabel: tCommon('delete'),
-      }))
-    )
-      return;
-    try {
-      await api.delete(`/kitchen-stations/${id}`);
-      toast.success(t('stationDeleted'));
-      fetchStations();
-    } catch {
-      toast.error(t('stationDeleteFailed'));
-    }
+  const deleteStation = (id: string) => {
+    if (canManageKitchenStations) setStationRemoval({ entity: 'kitchen_station', id });
   };
 
   useEffect(() => {
@@ -4133,6 +4124,13 @@ export default function SettingsPage() {
       return;
     }
     const normalizedBusinessPhone = norm.e164 ?? '';
+    if (
+      form.instagramHandle !== savedBusiness.instagramHandle &&
+      !isValidInstagramUsername(form.instagramHandle)
+    ) {
+      toast.error(t('invalidInstagramUsername'));
+      return;
+    }
 
     setSavingBusiness(true);
     try {
@@ -4663,6 +4661,12 @@ export default function SettingsPage() {
             <SettingsNavItem
               label={t('paymentMethods')}
               value="payments"
+              active={activeTab}
+              onClick={handleSettingsTabChange}
+            />
+            <SettingsNavItem
+              label={t('tabSounds')}
+              value="sounds"
               active={activeTab}
               onClick={handleSettingsTabChange}
             />
@@ -5483,6 +5487,10 @@ export default function SettingsPage() {
                     <ChefHat size={20} className="text-muted-foreground" />
                     <h2 className="font-semibold text-foreground">{t('kitchenStations')}</h2>
                   </div>
+                  <ArchivedButton
+                    entities={['kitchen_station']}
+                    onChanged={() => void fetchStations()}
+                  />
                   {canManageKitchenStations && (
                     <button
                       onClick={openAddStation}
@@ -6882,6 +6890,10 @@ export default function SettingsPage() {
             </SettingsTabShell>
           </TabsContent>
 
+          <TabsContent value="sounds">
+            <SoundsSettingsTab isActive={activeTab === 'sounds'} />
+          </TabsContent>
+
           <TabsContent
             value="receipts-printers"
             forceMount
@@ -6913,7 +6925,6 @@ export default function SettingsPage() {
                 printingFormRef.current = { ...printingFormRef.current, printMethod: method };
                 setSavedPrinting((prev) => ({ ...prev, printMethod: method }));
               }}
-              confirm={confirm}
             />
             {invoiceDesignerOpen && canDesignInvoices && currentTenant && (
               <InvoiceDesigner
@@ -7781,6 +7792,11 @@ export default function SettingsPage() {
           </TabsContent>
         </div>
       </Tabs>
+      <RemovalDialog
+        target={stationRemoval}
+        onClose={() => setStationRemoval(null)}
+        onDone={() => void fetchStations()}
+      />
       {ConfirmDialog}
 
       {/* Initialize Cloud Disclaimer Dialog */}

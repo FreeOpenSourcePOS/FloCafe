@@ -8,6 +8,7 @@ import { cloudSync } from '../services/cloud-sync';
 import { serializeOperationFailure } from '../lib/operation-failure';
 import { adjustProductStock } from '../services/inventory';
 import { getActiveCountryPack, hasConfiguredTaxCategories } from '../services/tax';
+import { recordAudit } from '../services/audit-log';
 
 const VALID_TAX_BEHAVIORS = ['country_default', 'inclusive', 'exclusive', 'exempt'];
 
@@ -271,7 +272,7 @@ function validateSelectionBounds(
 }
 
 // Guards against deactivating/deleting the last addon(s) that a group's min_selection depends on.
-function wouldBreakMinSelection(
+export function wouldBreakMinSelection(
   db: ReturnType<typeof getDatabase>,
   groupId: string,
   excludeAddonId: string,
@@ -359,6 +360,12 @@ router.get(
     }
   },
 );
+
+function auditAddonSnapshot(db: ReturnType<typeof getDatabase>, groupId: string) {
+  return db
+    .prepare('SELECT id, name, price, is_active FROM addons WHERE addon_group_id = ? ORDER BY id')
+    .all(groupId) as { id: string; name: string; price: number; is_active: number }[];
+}
 
 router.post(
   '/',
@@ -485,6 +492,13 @@ router.post(
             }
           });
         }
+
+        recordAudit({
+          action: 'addon_group.created',
+          entityId: groupId,
+          entityName: groupName,
+          details: { addons: auditAddonSnapshot(db, groupId) },
+        });
 
         return {
           group: db.prepare('SELECT * FROM addon_groups WHERE id = ?').get(groupId),
@@ -640,6 +654,7 @@ router.put(
       );
 
       const { updated, updatedAddons } = withTxn(() => {
+        const addonsBefore = auditAddonSnapshot(db, String(req.params.id));
         db.prepare(`
         UPDATE addon_groups SET name = COALESCE(?, name), description = CASE WHEN ? = 1 THEN ? ELSE description END,
           is_required = COALESCE(?, is_required), min_selection = COALESCE(?, min_selection),
@@ -712,6 +727,28 @@ router.put(
           }
         }
 
+        const saved = db.prepare('SELECT * FROM addon_groups WHERE id = ?').get(req.params.id) as {
+          name: string;
+        };
+        const addonsAfter = auditAddonSnapshot(db, String(req.params.id));
+        const addonsChanged = JSON.stringify(addonsBefore) !== JSON.stringify(addonsAfter);
+        const priceChanged = addonsAfter.some((addon) =>
+          addonsBefore.some(
+            (previous) => previous.id === addon.id && previous.price !== addon.price,
+          ),
+        );
+        recordAudit({
+          action: priceChanged ? 'addon.price_changed' : 'addon_group.updated',
+          entityId: String(req.params.id),
+          entityName: saved.name,
+          before: {
+            ...(group as Record<string, unknown>),
+            ...(addonsChanged ? { addons: addonsBefore } : {}),
+          },
+          after: { ...saved, ...(addonsChanged ? { addons: addonsAfter } : {}) },
+          events: priceChanged ? ['menu.addon_group.updated'] : undefined,
+        });
+
         return {
           updated: db.prepare('SELECT * FROM addon_groups WHERE id = ?').get(req.params.id),
           updatedAddons: db
@@ -744,10 +781,17 @@ router.delete(
       }
 
       // Soft delete to avoid dangling references in historical records.
-      db.prepare('UPDATE addon_groups SET is_active = 0, updated_at = ? WHERE id = ?').run(
-        now(),
-        req.params.id,
-      );
+      withTxn(() => {
+        db.prepare('UPDATE addon_groups SET is_active = 0, updated_at = ? WHERE id = ?').run(
+          now(),
+          req.params.id,
+        );
+        recordAudit({
+          action: 'addon_group.archived',
+          entityId: String(req.params.id),
+          entityName: (group as { name: string }).name,
+        });
+      });
       res.json({ message: 'Addon group deleted' });
     } catch (error: any) {
       res.locals.postHogError = error;
@@ -859,6 +903,13 @@ router.post(
             'opening_balance',
           );
         }
+        recordAudit({
+          action: 'addon.created',
+          entityId: addonId,
+          entityName: addonName,
+          details: { addon_group_id: req.params.groupId, price: addonPrice },
+          eventData: { addon_group_id: req.params.groupId },
+        });
       });
 
       const addon = db.prepare('SELECT * FROM addons WHERE id = ?').get(addonId);
@@ -981,6 +1032,21 @@ router.put(
             'manual_adjustment',
           );
         }
+        const saved = db.prepare('SELECT * FROM addons WHERE id = ?').get(req.params.addonId) as {
+          name: string;
+          price: number;
+        };
+        recordAudit({
+          action:
+            Number((addon as { price?: number }).price) !== Number(saved.price)
+              ? 'addon.price_changed'
+              : 'addon.updated',
+          entityId: String(req.params.addonId),
+          entityName: saved.name,
+          before: addon as unknown as Record<string, unknown>,
+          after: saved,
+          eventData: { addon_group_id: req.params.groupId },
+        });
         return true;
       });
       if (updatedAtomically !== true) {
@@ -1035,6 +1101,12 @@ router.delete(
           now(),
           req.params.addonId,
         );
+        recordAudit({
+          action: 'addon.archived',
+          entityId: String(req.params.addonId),
+          entityName: (addon as { name?: string }).name,
+          eventData: { addon_group_id: req.params.groupId },
+        });
         return true;
       });
       if (deletedAtomically !== true) {

@@ -17,6 +17,8 @@ import { normalizePathname } from '@/lib/utils';
 import { useAuthStore } from '@/store/auth';
 import { usePosSettingsStore } from '@/store/pos-settings';
 import api from '@/lib/api';
+import { SoundAlertCenter } from '@/components/sound/SoundAlertCenter';
+import { soundTransport } from '@/lib/sound/client';
 
 function useIdleAutoLock(): void {
   const token = useAuthStore((s) => s.token);
@@ -70,6 +72,8 @@ function useIdleAutoLock(): void {
   }, [token, autoLockMinutes]);
 }
 
+const dashboardSound = soundTransport(api);
+
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   // Normalized: the desktop build's trailingSlash:true makes usePathname()
   // return "/pos/" there but "/pos" in dev — see normalizePathname's doc
@@ -78,6 +82,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const pathname = normalizePathname(usePathname());
   const isPos = pathname === '/pos' || pathname === '/kds';
   const isSettings = pathname === '/settings';
+  const userId = useAuthStore((s) => s.user?.id ?? null);
   // Sync printer status early so hardware and WebUSB reconnect before first print.
   usePrinterStatusSync();
   // Hydrate receipt display settings from backend so browser print has current store details.
@@ -116,6 +121,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <StatusBar showUpdateBadge={false} />
           </SidebarInset>
         </div>
+        {pathname !== '/kds' && (
+          <SoundAlertCenter key={userId} transport={dashboardSound} surface="pos" inStatusBar />
+        )}
         <UpdateAvailableDialog />
         {!isPos && <ProductAnalyticsDialog />}
         <DiagnosticsPromptCard />

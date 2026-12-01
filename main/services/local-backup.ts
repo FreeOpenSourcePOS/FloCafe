@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { createBackup, getDatabase, getSettingValue, upsertSettings } from '../db';
+import { recordStandaloneAudit } from './audit-log';
 
 export const LOCAL_BACKUP_SETTING_KEY = 'local_backup_enabled';
 export const LOCAL_BACKUP_RETENTION = 5;
@@ -183,6 +184,17 @@ function hasBusinessData(): boolean {
   );
 }
 
+function recordLocalBackup(action: 'backup.created' | 'backup.failed', name?: string): void {
+  recordStandaloneAudit({
+    action,
+    entityName: name,
+    source: 'system',
+    actor: { type: 'system', id: null },
+    details: { destination: 'local', kind: 'automatic' },
+    eventData: { destination: 'local' },
+  });
+}
+
 class LocalBackupService {
   private timer: ReturnType<typeof setInterval> | null = null;
   private startupTimer: ReturnType<typeof setTimeout> | null = null;
@@ -293,8 +305,10 @@ class LocalBackupService {
       name = publishBackup(staged, dir);
     } catch (error) {
       removeQuietly(staged);
+      if (!isCancelled()) recordLocalBackup('backup.failed');
       throw error;
     }
+    recordLocalBackup('backup.created', name);
     pruneLocalBackups(dir, LOCAL_BACKUP_RETENTION, name);
     return true;
   }

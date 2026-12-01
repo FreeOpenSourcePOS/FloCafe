@@ -180,6 +180,24 @@ After migrations and with `foreign_keys` re-enabled, startup runs:
   imported rows) lifts the counter past the highest number issued under the same head instead of
   failing the sale. The allocation throws only if three attempts cannot find a free number.
 
+## Audit, event, and sound tables
+
+| Table                 | Migration                 | Contents and constraints                                                                                                                                             |
+| --------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `audit_log`           | `add_audit_log`           | Append-only audit rows. Triggers refuse update, replacement, and deletion outside `audit_prune_window`.                                                              |
+| `audit_prune_window`  | `add_audit_log`           | At most one row, present only inside the prune transaction.                                                                                                          |
+| `audit_log_fts`       | `add_audit_log`           | FTS5 trigram index over `audit_log.search_text`. When SQLite cannot create it, startup continues with a warning and search scans the column.                         |
+| `integration_events`  | `add_integration_events`  | Domain events, kept to at most 20,000 rows and 14 days. See [System overview](overview.md#domain-events).                                                            |
+| `notification_sounds` | `add_notification_sounds` | Uploaded alert sounds. Audio is base64 text, so it travels with database backups and JSON exports. The alert configuration is the `sound_alert_config` setting. |
+
+The same migration adds time-ordered indexes to `order_audit_log`, `auth_audit_log`, and
+`tax_config_audit` for the combined audit view.
+
+A JSON export includes `audit_log` and `notification_sounds` and leaves out `integration_events` and
+`audit_prune_window`. A JSON import never writes `audit_log`. A backup restore replaces the audit
+history with the history in the backup. See
+[Audit attribution](authentication-and-authorization.md#audit-attribution).
+
 ## Backup and restore
 
 | Operation | Entry point | Notes |

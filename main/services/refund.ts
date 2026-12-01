@@ -24,6 +24,7 @@ import {
   resolveRegionalSnapshot,
   resolveTenantCurrency,
 } from '../countries';
+import './order-events';
 
 type Database = ReturnType<typeof getDatabase>;
 

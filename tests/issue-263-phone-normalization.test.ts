@@ -18,6 +18,8 @@ Module._load = function (request, parent, isMain) {
   return originalLoad.apply(this, arguments);
 };
 
+const { formatInstagramHandle } = require('../shared/instagram');
+
 const { test, describe, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('http');
@@ -142,13 +144,15 @@ describe('Issue #263: Phone Normalization, Validation, and Privacy', () => {
     }
 
     const alertResult = db
-      .prepare(`
+      .prepare(
+        `
       SELECT COUNT(*) as count
       FROM customers
       WHERE is_active = 1
       AND phone IS NOT NULL AND phone != ''
       AND phone != '+' || phone_digits
-    `)
+    `,
+      )
       .get();
 
     assert.equal(alertResult.count, 0, 'Fresh demo install must have 0 invalid phone alerts');
@@ -251,28 +255,52 @@ describe('Issue #263: Phone Normalization, Validation, and Privacy', () => {
     assert.equal(resInvalid.status, 400);
   });
 
-  test('PUT /api/settings/business truncates overlong instagram_handle', async () => {
-    const res = await api(baseUrl, '/api/settings/business', {
-      method: 'PUT',
-      body: {
-        business_name: 'FloCafe Main',
-        country: 'IN',
-        currency: 'INR',
-        timezone: 'Asia/Kolkata',
-        instagram_handle: '@'.repeat(150),
-      },
-      headers: ownerAuth.authHeader,
-    });
+  test('PUT /api/settings/business accepts only Instagram usernames', async () => {
+    const put = (instagram_handle: string) =>
+      api(baseUrl, '/api/settings/business', {
+        method: 'PUT',
+        body: {
+          business_name: 'FloCafe Main',
+          country: 'IN',
+          currency: 'INR',
+          timezone: 'Asia/Kolkata',
+          instagram_handle,
+        },
+        headers: ownerAuth.authHeader,
+      });
+    const stored = () =>
+      getDatabase().prepare("SELECT value FROM settings WHERE key = 'instagram_handle'").get()
+        .value;
 
-    assert.equal(res.status, 200);
-    const storedHandle = getDatabase()
-      .prepare("SELECT value FROM settings WHERE key = 'instagram_handle'")
-      .get();
-    assert.equal(
-      storedHandle.value,
-      '@'.repeat(100),
-      'business settings truncate Instagram handles to 100 characters',
-    );
+    for (const valid of ['PizzaKings23', 'tala.chelas_1', 'a'.repeat(30), '']) {
+      assert.equal((await put(valid)).status, 200, valid);
+      assert.equal(stored(), valid);
+    }
+    for (const invalid of [
+      '@IG: PizzaKings23',
+      '@Tala Chelas',
+      '@cafe',
+      'my cafe',
+      '.cafe',
+      'cafe.',
+      'ca..fe',
+      'a'.repeat(31),
+    ]) {
+      assert.equal((await put(invalid)).status, 400, invalid);
+    }
+    assert.equal(stored(), '', 'rejected handles are not stored');
+
+    getDatabase()
+      .prepare("UPDATE settings SET value = '@Old Handle' WHERE key = 'instagram_handle'")
+      .run();
+    assert.equal((await put('@Old Handle')).status, 200, 'unchanged older value still saves');
+  });
+
+  test('Instagram usernames are shown with a single @', () => {
+    assert.equal(formatInstagramHandle('PizzaKings23'), '@PizzaKings23');
+    for (const unchanged of ['', '@yourcafe', '@Tala Chelas']) {
+      assert.equal(formatInstagramHandle(unchanged), unchanged);
+    }
   });
 
   test('PUT /api/settings/:key validates and normalizes business_phone', async () => {
@@ -359,10 +387,12 @@ describe('Issue #263: Phone Normalization, Validation, and Privacy', () => {
     db.prepare(
       "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('country', 'IN', datetime('now'))",
     ).run();
-    db.prepare(`
+    db.prepare(
+      `
       INSERT INTO customers (id, name, phone, country_code, is_active, created_at, updated_at)
       VALUES ('cust-legacy-1', 'Legacy User', '9876543210', '+91', 1, datetime('now'), datetime('now'))
-    `).run();
+    `,
+    ).run();
 
     const resAlertBefore = await api(baseUrl, '/api/customers/alerts', {
       headers: ownerAuth.authHeader,

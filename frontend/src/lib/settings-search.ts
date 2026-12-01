@@ -2,6 +2,7 @@ export type SettingsTabValue =
   | 'store'
   | 'receipts-printers'
   | 'payments'
+  | 'sounds'
   | 'appearance'
   | 'tax'
   | 'pos'
@@ -1010,6 +1011,26 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
       'validate phone digits',
       '10 digits',
       'customer selection',
+    ],
+  },
+  {
+    id: 'sound-alerts',
+    tab: 'sounds',
+    groupLabelKey: 'navGroupGeneral',
+    tabLabelKey: 'tabSounds',
+    titleKey: 'soundsTitle',
+    hintKey: 'soundsHint',
+    keywords: [
+      'sound',
+      'sounds',
+      'alert sound',
+      'notification',
+      'bell',
+      'chime',
+      'volume',
+      'mute',
+      'upload sound',
+      'ringtone',
     ],
   },
   {

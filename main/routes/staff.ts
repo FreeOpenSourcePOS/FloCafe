@@ -15,6 +15,7 @@ import { syncPostHogIdentity } from '../services/posthog';
 import { serializeOperationFailure } from '../lib/operation-failure';
 import { isValidEmail, signFreshSessionToken } from './auth';
 import { ROLE_ACCESS, ROLE_KEYS, OPERATIONAL_ROLES, hasRole } from '../../shared/role-permissions';
+import { recordAudit } from '../services/audit-log';
 
 const router = Router();
 
@@ -73,7 +74,7 @@ function captureStaffTargetAccessDenied(action: string): void {
   }
 }
 
-function canModifyTargetStaff(requesterId: string, targetRole: string): boolean {
+export function canModifyTargetStaff(requesterId: string, targetRole: string): boolean {
   if (hasRole(targetRole, ROLE_ACCESS.ownerManager)) {
     return hasPermission(requesterId, 'staff.privileged.manage');
   }
@@ -98,7 +99,7 @@ function normalizeStaffEmail(email: unknown): string {
     .toLowerCase();
 }
 
-function syncRegisteredOwnerEmail(
+export function syncRegisteredOwnerEmail(
   db: ReturnType<typeof getDatabase>,
   previousOwnerEmail?: string,
   nextOwnerEmail?: string,
@@ -256,6 +257,11 @@ router.get('/:id', requirePermission('staff.view'), (req: Request, res: Response
   }
 });
 
+function auditStaffFields(member: Record<string, unknown>) {
+  const { name, email, role, password, pin_hash } = member;
+  return { name, email, role, password, pin_hash };
+}
+
 // ── Create ────────────────────────────────────────────────────────────────────
 
 router.post('/', requireStaffWrite, authRateLimit(), (req: Request, res: Response) => {
@@ -375,6 +381,12 @@ router.post('/', requireStaffWrite, authRateLimit(), (req: Request, res: Respons
         );
         for (const stationId of normalizedStationIds) insertAssignment.run(id, stationId, now());
       }
+      recordAudit({
+        action: 'staff.created',
+        entityId: id,
+        entityName: String(name),
+        details: { role, station_ids: normalizedStationIds },
+      });
     });
     createStaff();
 
@@ -556,6 +568,26 @@ router.put('/:id', requireStaffWrite, authRateLimit(), (req: Request, res: Respo
           targetRole === 'owner' ? normalizedEmail || member.email : undefined,
         );
       }
+      if (updateResult.changes > 0) {
+        const saved = db.prepare('SELECT * FROM users WHERE id = ?').get(req.params.id) as Record<
+          string,
+          unknown
+        >;
+        const profileChanged = saved.name !== member.name || saved.email !== member.email;
+        recordAudit({
+          action:
+            saved.role !== member.role
+              ? 'staff.role_changed'
+              : credentialsChanged && !profileChanged
+                ? 'staff.credentials_changed'
+                : 'staff.updated',
+          entityId: String(req.params.id),
+          entityName: String(saved.name ?? ''),
+          before: auditStaffFields(member),
+          after: auditStaffFields(saved),
+          details: { password_changed: passwordChanged, pin_changed: pinChanged },
+        });
+      }
       return updateResult;
     })();
     if (result.changes === 0) {
@@ -631,6 +663,14 @@ router.post('/:id/deactivate', requireStaffWrite, (req: Request, res: Response) 
       if (updateResult.changes > 0 && member.role === 'owner') {
         ownerEmailSynced = syncRegisteredOwnerEmail(db);
       }
+      if (updateResult.changes > 0) {
+        recordAudit({
+          action: 'staff.archived',
+          entityId: String(req.params.id),
+          entityName: member.name,
+          details: { role: member.role },
+        });
+      }
       return updateResult;
     })();
     if (result.changes === 0) {
@@ -674,10 +714,18 @@ router.post('/:id/reactivate', requireStaffWrite, (req: Request, res: Response) 
         .json({ error: 'This account cannot deactivate or reactivate privileged staff accounts' });
     }
 
-    db.prepare('UPDATE users SET is_active = 1, updated_at = ? WHERE id = ?').run(
-      now(),
-      req.params.id,
-    );
+    db.transaction(() => {
+      db.prepare('UPDATE users SET is_active = 1, updated_at = ? WHERE id = ?').run(
+        now(),
+        req.params.id,
+      );
+      recordAudit({
+        action: 'staff.restored',
+        entityId: String(req.params.id),
+        entityName: member.name,
+        details: { role: member.role },
+      });
+    })();
     invalidateUserAuthCache(req.params.id as string);
     const updated = db
       .prepare(`SELECT ${STAFF_SELECT_FIELDS} FROM users WHERE id = ?`)

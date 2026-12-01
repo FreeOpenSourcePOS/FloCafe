@@ -23,6 +23,7 @@ export const LANDING_PAGE_CANDIDATES = [
   ['customers.view', '/customers'],
   ['staff.view', '/staff'],
   ['settings.view', '/settings'],
+  ['audit.view', '/audit'],
   ['support.use', '/support'],
   ['printers.manage', '/print-test'],
 ] as const;
@@ -93,6 +94,7 @@ export const PAGE_PERMISSIONS = [
   ['/whatsapp', 'whatsapp.use'],
   ['/support', 'support.use'],
   ['/print-test', 'printers.manage'],
+  ['/audit', 'audit.view'],
 ] as const;
 
 const SETUP_STATUS_MAX_RETRIES = 2;

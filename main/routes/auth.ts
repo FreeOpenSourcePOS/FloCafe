@@ -54,6 +54,7 @@ import { asyncHandler } from '../middleware/async-handler';
 import { handleRestoreFromPickedFile } from './database';
 import { getHttpRequestSignal } from '../shutdown';
 import { PASSWORD_POLICY_MESSAGE } from '../../shared/password-policy';
+import { INSTAGRAM_USERNAME_MESSAGE, isValidInstagramUsername } from '../../shared/instagram';
 import { normalizeOptionalPhone } from '../lib/phone';
 import { isSupportedCurrencyCode } from '../../shared/currencies';
 import {
@@ -68,6 +69,8 @@ import {
   PRODUCT_ANALYTICS_LEVEL_SETTING,
   parseProductAnalyticsLevel,
 } from '../services/posthog-identity';
+import { recordAudit } from '../services/audit-log';
+import { recordPasswordLogin } from '../services/login-audit';
 
 const router = Router();
 
@@ -340,6 +343,7 @@ router.post(
       const ip = req.ip || req.socket.remoteAddress || 'unknown';
       const rateLimit = checkLoginRateLimit(ip);
       if (!rateLimit.allowed) {
+        recordPasswordLogin('rate_limited', null);
         return res.status(429).json({
           error: `Too many failed attempts. Try again in ${rateLimit.waitMinutes} minutes.`,
         });
@@ -371,6 +375,9 @@ router.post(
           : undefined;
       if (!user || !passwordMatches || !currentUser || currentUser.password !== user.password) {
         const attemptsRemaining = incrementFailedLogin(ip);
+        recordPasswordLogin('failure', user?.id ?? null, {
+          attempts_remaining: attemptsRemaining,
+        });
         return res.status(401).json({
           error: 'Invalid credentials',
           attempts_remaining: attemptsRemaining,
@@ -379,6 +386,7 @@ router.post(
       }
 
       resetSuccessfulLogin(ip);
+      recordPasswordLogin('success', currentUser.id);
 
       const remember = !!rememberMe;
       const iat = nextTokenIatSeconds();
@@ -1099,6 +1107,11 @@ export async function handlePasswordChange(req: Request, res: Response): Promise
           if (updateResult.changes === 0) {
             return isSessionLiveAtCommit(db, token, decoded) ? 'conflict' : 'invalid_token';
           }
+          recordAudit({
+            action: 'auth.password_changed',
+            entityId: user.id,
+            actor: { type: 'staff', id: user.id },
+          });
           return 'ok';
         })();
 
@@ -1279,6 +1292,11 @@ export async function handlePinChange(req: Request, res: Response): Promise<void
           if (updateResult.changes === 0) {
             return isSessionLiveAtCommit(db, token, decoded) ? 'conflict' : 'invalid_token';
           }
+          recordAudit({
+            action: 'auth.pin_changed',
+            entityId: user.id,
+            actor: { type: 'staff', id: user.id },
+          });
           return 'ok';
         })();
 
@@ -1330,21 +1348,36 @@ function applyOwnerRecovery(
   const updated = db.transaction(() => {
     // Re-checked in the transaction, so a concurrent write cannot turn a
     // plain reset into a promotion.
+    const audited = <T extends { changes: number }>(result: T): T => {
+      if (result.changes > 0) {
+        recordAudit({
+          action: 'auth.password_recovered',
+          entityId: user.id,
+          actor: { type: 'system', id: null },
+          details: { via, restored_owner_access: restoredOwnerAccess },
+        });
+      }
+      return result;
+    };
     if (via === 'FloAdmin email approval' || hasActiveAdministrator()) {
-      return db
-        .prepare(
-          'UPDATE users SET password = ?, tokens_valid_after = ?, updated_at = ? WHERE id = ? AND role = ? AND is_active = 1',
-        )
-        .run(hashedPassword, tokensValidAfter, changedAt, user.id, INITIAL_ADMIN_ROLE);
+      return audited(
+        db
+          .prepare(
+            'UPDATE users SET password = ?, tokens_valid_after = ?, updated_at = ? WHERE id = ? AND role = ? AND is_active = 1',
+          )
+          .run(hashedPassword, tokensValidAfter, changedAt, user.id, INITIAL_ADMIN_ROLE),
+      );
     }
 
     restoredOwnerAccess = true;
-    return db
-      .prepare(`
-        UPDATE users SET password = ?, role = ?, tokens_valid_after = ?, updated_at = ?
-        WHERE id = ? AND is_active = 1
-      `)
-      .run(hashedPassword, INITIAL_ADMIN_ROLE, tokensValidAfter, changedAt, user.id);
+    return audited(
+      db
+        .prepare(`
+          UPDATE users SET password = ?, role = ?, tokens_valid_after = ?, updated_at = ?
+          WHERE id = ? AND is_active = 1
+        `)
+        .run(hashedPassword, INITIAL_ADMIN_ROLE, tokensValidAfter, changedAt, user.id),
+    );
   })();
   if (updated.changes === 0) {
     const failure = serializeOperationFailure({
@@ -1742,6 +1775,10 @@ router.post('/setup/initialize', (req: Request, res: Response) => {
       }
       outletPhone = normPhone.e164 || '';
     }
+    const instagramUsername = String(instagram_handle || '').trim();
+    if (!isValidInstagramUsername(instagramUsername)) {
+      return res.status(400).json({ error: INSTAGRAM_USERNAME_MESSAGE });
+    }
     if (!displayName || !email || !password) {
       return res.status(400).json({ error: 'Name, email, and password are required' });
     }
@@ -1852,9 +1889,7 @@ router.post('/setup/initialize', (req: Request, res: Response) => {
         business_phone: outletPhone,
         address: outletAddress,
         phone: outletPhone,
-        instagram_handle: String(instagram_handle || '')
-          .trim()
-          .slice(0, 100),
+        instagram_handle: instagramUsername,
         email,
         tax_registration_number,
         state_code,
@@ -1897,6 +1932,12 @@ router.post('/setup/initialize', (req: Request, res: Response) => {
       if (pendingCurrencyReset) {
         db.prepare("DELETE FROM _flo_meta WHERE key = 'currency_reset_pending'").run();
       }
+      recordAudit({
+        action: 'store.initialized',
+        entityId: userId,
+        actor: { type: 'staff', id: userId },
+        details: { country: resolvedCountry.code, after_currency_reset: pendingCurrencyReset },
+      });
     })();
 
     // Reload cloud sync and registration profile immediately after setup.

@@ -78,8 +78,22 @@ import {
   type XReportExport,
   type ZReportExport,
 } from '../services/cash-close-export';
+import { auditSuccessfulRoutes } from '../services/route-audit';
 
 const router = Router();
+
+router.use(
+  auditSuccessfulRoutes({
+    'POST /cash-closes/:id/whatsapp': {
+      action: 'whatsapp_message.sent',
+      describe: (req) => ({ entityId: String(req.params.id), details: { report: 'cash_close' } }),
+    },
+    'POST /daily-sales/whatsapp': {
+      action: 'whatsapp_message.sent',
+      describe: () => ({ details: { report: 'daily_sales' } }),
+    },
+  }),
+);
 
 function captureFinancialSummaryDateRangeRejection(): void {
   const failure = serializeOperationFailure({

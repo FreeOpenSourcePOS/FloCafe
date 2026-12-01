@@ -17,6 +17,9 @@ import {
   updateMerchantPrintTemplate,
 } from '../services/merchant-print-templates';
 import type { MerchantPrintTemplateRow } from '../services/merchant-print-templates';
+import { withTxn } from '../db';
+import { recordAudit } from '../services/audit-log';
+import type { AuditActionId } from '../../shared/audit';
 
 const router = Router();
 
@@ -31,6 +34,19 @@ const merchantTemplateWriteRateLimit = expressRateLimit({
 function actorId(req: Request): string | null {
   const user = (req as Request & { user?: { userId?: string } }).user;
   return String(user?.userId || '') || null;
+}
+
+function audited(action: AuditActionId, change: () => MerchantPrintTemplateRow) {
+  return withTxn(() => {
+    const row = change();
+    recordAudit({
+      action,
+      entityId: row.id,
+      entityName: row.name,
+      details: { status: row.status, document_type: row.document_type, checksum: row.checksum },
+    });
+    return row;
+  });
 }
 
 /** Public row shape: provenance stays informational, payloads stay internal. */
@@ -78,14 +94,16 @@ router.post(
   requirePermission('print-templates.manage'),
   (req: Request, res: Response) => {
     try {
-      const row = createMerchantPrintTemplate(
-        {
-          name: req.body?.name,
-          payload: req.body?.payload,
-          origin: req.body?.origin,
-          derivedFrom: req.body?.derivedFrom,
-        },
-        actorId(req),
+      const row = audited('print_template.created', () =>
+        createMerchantPrintTemplate(
+          {
+            name: req.body?.name,
+            payload: req.body?.payload,
+            origin: req.body?.origin,
+            derivedFrom: req.body?.derivedFrom,
+          },
+          actorId(req),
+        ),
       );
       res.status(201).json({ template: shape(row) });
     } catch (error) {
@@ -100,13 +118,15 @@ router.put(
   requirePermission('print-templates.manage'),
   (req: Request, res: Response) => {
     try {
-      const row = updateMerchantPrintTemplate(
-        String(req.params.id),
-        {
-          name: req.body?.name,
-          payload: req.body?.payload,
-        },
-        actorId(req),
+      const row = audited('print_template.updated', () =>
+        updateMerchantPrintTemplate(
+          String(req.params.id),
+          {
+            name: req.body?.name,
+            payload: req.body?.payload,
+          },
+          actorId(req),
+        ),
       );
       res.json({ template: shape(row) });
     } catch (error) {
@@ -121,7 +141,9 @@ router.post(
   requirePermission('print-templates.manage'),
   (req: Request, res: Response) => {
     try {
-      const row = activateMerchantPrintTemplate(String(req.params.id), actorId(req));
+      const row = audited('print_template.activated', () =>
+        activateMerchantPrintTemplate(String(req.params.id), actorId(req)),
+      );
       res.json({ template: shape(row) });
     } catch (error) {
       handleError(res, error);
@@ -135,7 +157,9 @@ router.post(
   requirePermission('print-templates.manage'),
   (req: Request, res: Response) => {
     try {
-      const row = archiveMerchantPrintTemplate(String(req.params.id), actorId(req));
+      const row = audited('print_template.archived', () =>
+        archiveMerchantPrintTemplate(String(req.params.id), actorId(req)),
+      );
       res.json({ template: shape(row) });
     } catch (error) {
       handleError(res, error);
@@ -149,7 +173,9 @@ router.post(
   requirePermission('print-templates.manage'),
   (req: Request, res: Response) => {
     try {
-      const row = rollbackMerchantPrintTemplate(String(req.params.id), actorId(req));
+      const row = audited('print_template.rolled_back', () =>
+        rollbackMerchantPrintTemplate(String(req.params.id), actorId(req)),
+      );
       res.json({ template: shape(row) });
     } catch (error) {
       handleError(res, error);
@@ -202,13 +228,15 @@ router.post(
   requirePermission('print-templates.manage'),
   (req: Request, res: Response) => {
     try {
-      const row = importMerchantPrintTemplateFile(
-        {
-          file: req.body?.file,
-          name: req.body?.name,
-          fileName: req.body?.fileName,
-        },
-        actorId(req),
+      const row = audited('print_template.imported', () =>
+        importMerchantPrintTemplateFile(
+          {
+            file: req.body?.file,
+            name: req.body?.name,
+            fileName: req.body?.fileName,
+          },
+          actorId(req),
+        ),
       );
       res.status(201).json({ template: shape(row) });
     } catch (error) {

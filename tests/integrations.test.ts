@@ -755,6 +755,67 @@ async function main() {
     5,
     'sibling variant stock untouched',
   );
+  // Variant price/availability edits and stock updates make the parent product visible to updated_since.
+  run(`UPDATE products SET updated_at = '2026-01-01 00:00:00' WHERE id = 'p4'`);
+  run(`UPDATE product_variants SET updated_at = '2026-01-01 00:00:00' WHERE product_id = 'p4'`);
+  const variantPollCursor = new Date(Date.now() - 2_000).toISOString();
+  assertOrThrow(
+    !(await api('GET', `/products?updated_since=${encodeURIComponent(variantPollCursor)}`)).body.data.some(
+      (item: any) => item.id === 'p4',
+    ),
+    'stale product excluded before variant update',
+  );
+  expectStatus(
+    await api('PATCH', '/products/p4/variants/v1', {
+      price: 2.9,
+      updated_at: later(),
+    }),
+    200,
+    'variant price edit for updated_since check',
+  );
+  assertOrThrow(
+    (await api('GET', `/products?updated_since=${encodeURIComponent(variantPollCursor)}`)).body.data.some(
+      (item: any) => item.id === 'p4',
+    ),
+    'variant edit makes parent product visible to products updated_since',
+  );
+  assertOrThrow(
+    (await api('GET', `/inventory?updated_since=${encodeURIComponent(variantPollCursor)}`)).body.data.some(
+      (item: any) => item.product_id === 'p4',
+    ),
+    'variant edit makes parent product visible to inventory updated_since',
+  );
+  run(`UPDATE products SET updated_at = '2026-01-01 00:00:00' WHERE id = 'p4'`);
+  run(`UPDATE product_variants SET updated_at = '2026-01-01 00:00:00' WHERE product_id = 'p4'`);
+  expectStatus(
+    await api('POST', '/products/p4/stock', {
+      variant_id: 'v1',
+      action: 'decrease',
+      quantity: 1,
+    }),
+    200,
+    'variant stock decrease for updated_since check',
+  );
+  assertOrThrow(
+    (await api('GET', `/inventory?updated_since=${encodeURIComponent(variantPollCursor)}`)).body.data.some(
+      (item: any) => item.product_id === 'p4',
+    ),
+    'variant stock update makes parent product visible to inventory updated_since',
+  );
+  // Even when only product_variants.updated_at moves (e.g. POS stock deduction), updated_since finds it.
+  run(`UPDATE products SET updated_at = '2026-01-01 00:00:00' WHERE id = 'p4'`);
+  assertOrThrow(
+    (await api('GET', `/products?updated_since=${encodeURIComponent(variantPollCursor)}`)).body.data.some(
+      (item: any) => item.id === 'p4',
+    ),
+    'variant-only updated_at bump visible to products updated_since',
+  );
+  assertOrThrow(
+    (await api('GET', `/inventory?updated_since=${encodeURIComponent(variantPollCursor)}`)).body.data.some(
+      (item: any) => item.product_id === 'p4',
+    ),
+    'variant-only updated_at bump visible to inventory updated_since',
+  );
   expectStatus(
     await api('POST', '/products/p2/stock', { action: 'decrease', quantity: 500 }),
     400,
@@ -820,6 +881,109 @@ async function main() {
     count(`SELECT COUNT(*) AS n FROM integration_mappings WHERE entity_type = 'product_variant'`),
     0,
     'deleting a variant clears its mapping',
+  );
+
+  // Add-on and add-on group mapping cleanup on archive and deletion.
+  run(
+    `INSERT INTO addon_groups (id, name, is_active, is_required, min_selection, max_selection, allow_multiple_quantities, created_at, updated_at)
+     VALUES ('ag-sync', 'Syrups', 1, 0, 0, 2, 1, ?, ?)`,
+    past,
+    past,
+  );
+  run(
+    `INSERT INTO addons (id, addon_group_id, name, price, is_active, created_at, updated_at)
+     VALUES ('ad-sync-1', 'ag-sync', 'Vanilla', 0.5, 1, ?, ?),
+            ('ad-sync-2', 'ag-sync', 'Caramel', 0.5, 1, ?, ?)`,
+    past,
+    past,
+    past,
+    past,
+  );
+  expectStatus(
+    await api('PUT', '/mappings', {
+      entity_type: 'addon_group',
+      entity_id: 'ag-sync',
+      external_id: 'ext-ag-sync',
+    }),
+    200,
+    'map addon group',
+  );
+  expectStatus(
+    await api('PUT', '/mappings', {
+      entity_type: 'addon',
+      entity_id: 'ad-sync-1',
+      external_id: 'ext-ad-1',
+    }),
+    200,
+    'map first addon',
+  );
+  expectStatus(
+    await api('PUT', '/mappings', {
+      entity_type: 'addon',
+      entity_id: 'ad-sync-2',
+      external_id: 'ext-ad-2',
+    }),
+    200,
+    'map second addon',
+  );
+  expectStatus(
+    await call('POST', '/api/removal/addon/ad-sync-1', {
+      token: owner.token,
+      body: { action: 'archive' },
+    }),
+    200,
+    'archive mapped addon',
+  );
+  dispatchPendingEvents();
+  await new Promise((resolve) => setImmediate(resolve));
+  assertEqualOrThrow(
+    count(
+      `SELECT COUNT(*) AS n FROM integration_mappings WHERE entity_type = 'addon' AND entity_id = 'ad-sync-1'`,
+    ),
+    0,
+    'archiving an addon clears its mapping',
+  );
+  assertEqualOrThrow(
+    count(
+      `SELECT COUNT(*) AS n FROM integration_mappings WHERE entity_type = 'addon' AND entity_id = 'ad-sync-2'`,
+    ),
+    1,
+    'sibling active addon mapping remains',
+  );
+  expectStatus(
+    await api('PUT', '/mappings', {
+      entity_type: 'addon',
+      entity_id: 'ad-sync-1',
+      external_id: 'ext-ad-1-again',
+    }),
+    404,
+    'archived addon cannot be mapped',
+  );
+  expectStatus(
+    await call('POST', '/api/removal/addon_group/ag-sync', {
+      token: owner.token,
+      body: { action: 'archive' },
+    }),
+    200,
+    'archive mapped addon group',
+  );
+  dispatchPendingEvents();
+  await new Promise((resolve) => setImmediate(resolve));
+  assertEqualOrThrow(
+    count(
+      `SELECT COUNT(*) AS n FROM integration_mappings WHERE entity_type IN ('addon_group', 'addon')`,
+    ),
+    0,
+    'archiving an addon group clears both group and child addon mappings',
+  );
+  expectStatus(
+    await api('PUT', '/mappings', {
+      entity_type: 'addon',
+      entity_id: 'ad-sync-2',
+      external_id: 'ext-ad-2-again',
+    }),
+    404,
+    'addon inside archived group cannot be mapped',
   );
 
   // Idempotency replay strips fields for scopes removed after the original write.

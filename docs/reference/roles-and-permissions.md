@@ -146,6 +146,7 @@ An owner can flip any configurable cell for a role, or for one user, from the in
 | System       | Start Demo mode and delete demo data                       |   ✓   |    —    |    —    |   —    |  —   |
 | System       | Manage mobile access (FloAdmin sync and device pairing)    |   ✓   |    —    |    —    |   —    |  —   |
 | Orders       | Use the standalone Server App                              |   ✓   |    ✓    |    —    |   ✓    |  —   |
+| Orders       | Manage channel orders (inbox accept, reject, and pause)    |   ✓   |    ✓    |    ✓    |   —    |  —   |
 | Support      | Contact support and view diagnostics                       |   ✓   |    ✓    |    ✓    |   ✓    |  ✓   |
 
 `authorization.manage` and `staff.privileged.manage` (the last two Staff rows a non-owner will
@@ -167,6 +168,10 @@ needs `catalog.manage` and the Master PIN.
 a scope also needs the matching staff permission, and the key loses the scope if the accountable
 person loses that permission. See
 [the integration API](../architecture/cloud-integrations.md#integration-api).
+
+**Channel orders.** `channel-orders.manage` opens the incoming order inbox, pauses ordering, rejects
+orders, and triggers Demo simulations. Accepting a channel order also requires `orders.create`, and
+changing inbox settings (`PUT /api/channel-orders/settings`) requires `settings.manage`.
 
 **Demo mode.** Starting also needs the Master PIN, and every change is accepted from the POS
 computer only. See [Demo mode](../architecture/demo-mode.md#entering-and-leaving).

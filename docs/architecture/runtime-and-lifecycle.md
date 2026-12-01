@@ -33,8 +33,10 @@ continuing, so a quit during startup unwinds instead of half-starting. Before it
 1. `initDatabase()`. Demo mode then applies its training data; a live start writes any recorded Demo
    mode changes to the audit log.
 2. `await startServer()` - the main API on `:3001`.
-3. `cloudSync.start()`, `telemetry.start()`, `googleDrive.start()`, `startWebhooks()`. These are launched without
-   `await`: no optional network service may delay or fail startup. Demo mode starts none of them.
+3. `cloudSync.start()`, `telemetry.start()`, `startPostHog()`, `googleDrive.start()`, `startWebhooks()`
+   (skipped in Demo mode), followed by `startChannelOrderSweep()` and `localBackup.start()`
+   (local-only, so they run in Demo mode too). These are launched without `await`: no optional or
+   background service may delay or fail startup.
 4. `await startKdsServer()` - the KDS server on `:3002`.
 5. `await startServerApp()` - the server app on `:3003`.
 6. `await startSecureNetwork()`, then `startMdns()`, both unless `FLO_E2E_SKIP_OPTIONAL_NETWORK` is
@@ -133,18 +135,19 @@ The steps run in this order, which drains dependents before the things they depe
 | 5 | Main server | yes |
 | 6 | KDS server | yes |
 | 7 | cloud sync | yes |
-| 8 | webhooks | yes |
-| 9 | telemetry | yes |
-| 10 | PostHog | yes |
-| 11 | Google Drive | yes |
-| 12 | local backup | yes |
-| 13 | WhatsApp | yes |
-| 14 | shutdown backup | yes |
-| 15 | Bonjour / mDNS | no |
-| 16 | HTTP handler drain | yes |
-| 17 | database admission | yes |
-| 18 | database request drain | yes |
-| 19 | close the database | close step |
+| 8 | channel orders | yes |
+| 9 | webhooks | yes |
+| 10 | telemetry | yes |
+| 11 | PostHog | yes |
+| 12 | Google Drive | yes |
+| 13 | local backup | yes |
+| 14 | WhatsApp | yes |
+| 15 | shutdown backup | yes |
+| 16 | Bonjour / mDNS | no |
+| 17 | HTTP handler drain | yes |
+| 18 | database admission | yes |
+| 19 | database request drain | yes |
+| 20 | close the database | close step |
 
 Every HTTP listener is stopped before the database so that no handler can begin new database work
 after the drain starts. The close step is skipped if any earlier step that blocks the database

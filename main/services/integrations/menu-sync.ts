@@ -47,8 +47,9 @@ const ENTITY_TABLES: Readonly<Record<MappingEntityType, string>> = {
   product: 'products WHERE deleted_at IS NULL AND',
   product_variant: 'product_variants WHERE archived_at IS NULL AND',
   category: 'categories WHERE deleted_at IS NULL AND',
-  addon_group: 'addon_groups WHERE',
-  addon: 'addons WHERE',
+  addon_group: 'addon_groups WHERE is_active = 1 AND',
+  addon:
+    'addons WHERE is_active = 1 AND EXISTS (SELECT 1 FROM addon_groups g WHERE g.id = addons.addon_group_id AND g.is_active = 1) AND',
 };
 
 function requireGroups(groups: Iterable<MenuFieldGroup>): void {
@@ -244,6 +245,23 @@ export function clearMappingsForRemoval(event: DomainEvent): void {
     ).run();
     return;
   }
+  if (event.type === 'menu.addon_group.updated') {
+    db.prepare(
+      `DELETE FROM integration_mappings
+       WHERE entity_type = 'addon_group'
+         AND entity_id NOT IN (SELECT id FROM addon_groups WHERE is_active = 1)`,
+    ).run();
+    db.prepare(
+      `DELETE FROM integration_mappings
+       WHERE entity_type = 'addon'
+         AND entity_id NOT IN (
+           SELECT a.id FROM addons a
+           JOIN addon_groups g ON g.id = a.addon_group_id
+           WHERE a.is_active = 1 AND g.is_active = 1
+         )`,
+    ).run();
+    return;
+  }
   const type = REMOVAL_EVENTS[event.type];
   const id = event.data.entity_id;
   if (!type || id === null || id === undefined) return;
@@ -258,6 +276,19 @@ export function clearMappingsForRemoval(event: DomainEvent): void {
          AND (
            entity_id IN (SELECT id FROM product_variants WHERE product_id = ?)
            OR entity_id NOT IN (SELECT id FROM product_variants WHERE archived_at IS NULL)
+         )`,
+    ).run(String(id));
+  } else if (type === 'addon_group') {
+    db.prepare(
+      `DELETE FROM integration_mappings
+       WHERE entity_type = 'addon'
+         AND (
+           entity_id IN (SELECT id FROM addons WHERE addon_group_id = ?)
+           OR entity_id NOT IN (
+             SELECT a.id FROM addons a
+             JOIN addon_groups g ON g.id = a.addon_group_id
+             WHERE a.is_active = 1 AND g.is_active = 1
+           )
          )`,
     ).run(String(id));
   }

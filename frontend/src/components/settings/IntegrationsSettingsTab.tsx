@@ -38,28 +38,33 @@ export default function IntegrationsSettingsTab({ isActive }: { isActive: boolea
   const settingsRef = useRef<IntegrationSettings | null>(null);
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
   const saveSeqRef = useRef(0);
+  const settledSeqRef = useRef(0);
 
-  const load = useCallback(
-    () =>
-      Promise.all([
-        api.get('/integrations/settings'),
-        api.get('/integrations/keys'),
-        api.get('/integrations/webhooks'),
-      ])
-        .then(([settings, keys, webhooks]) => {
-          settingsRef.current = settings.data.settings;
-          setState({
-            settings: settings.data.settings,
-            keys: keys.data.keys,
-            webhooks: webhooks.data.webhooks,
-            paused: webhooks.data.paused,
-          });
-        })
-        .catch((error) => {
-          toast.error(errorMessage(error, t('failed')));
-        }),
-    [t],
-  );
+  const load = useCallback(() => {
+    const loadSeq = saveSeqRef.current;
+    const startedDuringSave = loadSeq !== settledSeqRef.current;
+    return Promise.all([
+      api.get('/integrations/settings'),
+      api.get('/integrations/keys'),
+      api.get('/integrations/webhooks'),
+    ])
+      .then(([settings, keys, webhooks]) => {
+        const fetchedSettings = settings.data.settings as IntegrationSettings;
+        const canApplySettings = !startedDuringSave && saveSeqRef.current === loadSeq;
+        const nextSettings =
+          canApplySettings || !settingsRef.current ? fetchedSettings : settingsRef.current;
+        settingsRef.current = nextSettings;
+        setState({
+          settings: nextSettings,
+          keys: keys.data.keys,
+          webhooks: webhooks.data.webhooks,
+          paused: webhooks.data.paused,
+        });
+      })
+      .catch((error) => {
+        toast.error(errorMessage(error, t('failed')));
+      });
+  }, [t]);
 
   useEffect(() => {
     if (isActive) void load();
@@ -79,6 +84,8 @@ export default function IntegrationsSettingsTab({ isActive }: { isActive: boolea
           await api.put('/integrations/settings', change);
         } catch (error) {
           toast.error(errorMessage(error, t('failed')));
+        } finally {
+          settledSeqRef.current = seq;
         }
         if (saveSeqRef.current === seq) {
           await load();

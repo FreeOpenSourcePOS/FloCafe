@@ -69,12 +69,20 @@ function page(
   where: string[],
   params: unknown[],
   query: PageQuery,
+  updatedSinceChild?: { table: string; foreignKey: string },
 ): { rows: Row[]; next_cursor: string | null } {
   const conditions = [...where, 'rowid > ?'];
   const values = [...params, query.after];
   if (query.updatedSince) {
-    conditions.push('updated_at >= ?');
-    values.push(query.updatedSince);
+    if (updatedSinceChild) {
+      conditions.push(
+        `(${table}.updated_at >= ? OR EXISTS (SELECT 1 FROM ${updatedSinceChild.table} c WHERE c.${updatedSinceChild.foreignKey} = ${table}.id AND c.updated_at >= ?))`,
+      );
+      values.push(query.updatedSince, query.updatedSince);
+    } else {
+      conditions.push('updated_at >= ?');
+      values.push(query.updatedSince);
+    }
   }
   const rows = getDatabase()
     .prepare(
@@ -90,6 +98,16 @@ function page(
       ? Buffer.from(String(kept[kept.length - 1].page_row)).toString('base64url')
       : null,
   };
+}
+
+function latestUpdatedAt(parentUpdatedAt: unknown, children: Row[]): string | null {
+  let latest = typeof parentUpdatedAt === 'string' && parentUpdatedAt ? parentUpdatedAt : null;
+  for (const child of children) {
+    if (typeof child.updated_at === 'string' && child.updated_at) {
+      if (!latest || child.updated_at > latest) latest = child.updated_at;
+    }
+  }
+  return latest;
 }
 
 function textList(value: unknown): string[] {
@@ -173,12 +191,15 @@ export function productModel(row: Row, scopes: Scopes) {
       ...(stock ? { stock: stockModel(variant) } : {}),
     })),
     ...(stock ? { stock: stockModel(row) } : {}),
-    updated_at: isoTime(row.updated_at),
+    updated_at: isoTime(latestUpdatedAt(row.updated_at, variants)),
   };
 }
 
 export function listProducts(query: PageQuery, scopes: Scopes) {
-  const { rows, next_cursor } = page('products', ['deleted_at IS NULL'], [], query);
+  const { rows, next_cursor } = page('products', ['deleted_at IS NULL'], [], query, {
+    table: 'product_variants',
+    foreignKey: 'product_id',
+  });
   return { data: rows.map((row) => productModel(row, scopes)), next_cursor, ...money() };
 }
 
@@ -199,35 +220,44 @@ export function productImage(id: string): { type: string; data: Buffer } {
 }
 
 export function listAddonGroups(query: PageQuery) {
-  const { rows, next_cursor } = page('addon_groups', [], [], query);
+  const { rows, next_cursor } = page('addon_groups', [], [], query, {
+    table: 'addons',
+    foreignKey: 'addon_group_id',
+  });
   const addons = getDatabase().prepare(
     'SELECT * FROM addons WHERE addon_group_id = ? ORDER BY sort_order, rowid',
   );
   return {
-    data: rows.map((group) => ({
-      id: group.id,
-      name: group.name,
-      description: group.description,
-      required: group.is_required === 1,
-      min_selection: group.min_selection,
-      max_selection: group.max_selection,
-      allow_multiple_quantities: group.allow_multiple_quantities === 1,
-      available: group.is_active === 1,
-      addons: (addons.all(group.id) as Row[]).map((addon) => ({
-        id: addon.id,
-        name: addon.name,
-        price: Number(addon.price),
-        available: addon.is_active === 1,
-      })),
-      updated_at: isoTime(group.updated_at),
-    })),
+    data: rows.map((group) => {
+      const groupAddons = addons.all(group.id) as Row[];
+      return {
+        id: group.id,
+        name: group.name,
+        description: group.description,
+        required: group.is_required === 1,
+        min_selection: group.min_selection,
+        max_selection: group.max_selection,
+        allow_multiple_quantities: group.allow_multiple_quantities === 1,
+        available: group.is_active === 1,
+        addons: groupAddons.map((addon) => ({
+          id: addon.id,
+          name: addon.name,
+          price: Number(addon.price),
+          available: addon.is_active === 1,
+        })),
+        updated_at: isoTime(latestUpdatedAt(group.updated_at, groupAddons)),
+      };
+    }),
     next_cursor,
     ...money(),
   };
 }
 
 export function listStock(query: PageQuery) {
-  const { rows, next_cursor } = page('products', ['deleted_at IS NULL'], [], query);
+  const { rows, next_cursor } = page('products', ['deleted_at IS NULL'], [], query, {
+    table: 'product_variants',
+    foreignKey: 'product_id',
+  });
   const variants = getDatabase().prepare(
     'SELECT * FROM product_variants WHERE product_id = ? ORDER BY sort_order, rowid',
   );

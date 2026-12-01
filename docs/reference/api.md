@@ -142,7 +142,7 @@ on `429`.
 
 ## Main API (`:3001`)
 
-`registerRoutes` in [`main/routes/index.ts`](../../main/routes/index.ts) mounts 48 routers under 49
+`registerRoutes` in [`main/routes/index.ts`](../../main/routes/index.ts) mounts 49 routers under 50
 paths. `staffRoutes` is the same router mounted at both `/api/staff` and `/api/users`, so the two
 prefixes expose an identical surface. Seven further endpoints are registered inline on `app` in that
 same file, outside any router, and are listed under
@@ -1069,6 +1069,22 @@ how it behaves is in [cloud integrations](../architecture/cloud-integrations.md#
 | `PUT`    | `/mappings`                         | `menu:write`                            | body: `entity_type`, `entity_id`, `external_id`                                                                                                                                    | The saved mapping. `404` `entity_not_found`.                                                                                                                                                                                |
 | `DELETE` | `/mappings`                         | `menu:write`                            | body: `entity_type`, `external_id`                                                                                                                                                 | `{ deleted }`.                                                                                                                                                                                                             |
 
+### Channel orders
+
+Router: `main/routes/channel-orders.ts`. Full path: `/api/channel-orders`. Rate limit: 300 requests per minute.
+
+| Method | Path          | Authorization           | Parameters                                                                   | Response                                                                                                                                                      |
+| ------ | ------------- | ----------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/summary`    | `channel-orders.manage` | none                                                                         | `{ pending, paused, simulate_available }`.                                                                                                                    |
+| `GET`  | `/settings`   | `channel-orders.manage` | none                                                                         | `{ settings }`: `acceptance_mode`, `auto_accept_types`, `expiry_minutes`, `paused`.                                                                           |
+| `PUT`  | `/settings`   | `settings.manage`       | body: `acceptance_mode`, `auto_accept_types`, `expiry_minutes`, `paused`     | `{ settings }`. `400` `invalid_settings`.                                                                                                                     |
+| `PUT`  | `/pause`      | `channel-orders.manage` | body: `paused`                                                               | `{ settings }`. `400` `invalid_settings`.                                                                                                                     |
+| `POST` | `/simulate`   | `channel-orders.manage` | body: `order_type` (`dine_in`, `takeaway`, `delivery`)                       | `201` `{ order }`. `404` `not_found` outside Demo mode in packaged builds; `409` `no_products` or `table_unavailable`.                                        |
+| `GET`  | `/`           | `channel-orders.manage` | query: `?status`                                                             | `{ orders: [ ... ] }`; `pending_review` lists waiting orders and any other value lists decided orders (up to 100).                                            |
+| `GET`  | `/:id`        | `channel-orders.manage` | path: `id`                                                                   | `{ order }`. `404` `not_found`.                                                                                                                               |
+| `POST` | `/:id/accept` | `channel-orders.manage` | path: `id`; body: `edits`                                                    | `{ order }`. Requires `orders.create` (`403` `permission_denied`); `400` `invalid_edit`; `409` `not_pending`, `expired`, `in_progress`, `no_owner`, or refusal. |
+| `POST` | `/:id/reject` | `channel-orders.manage` | path: `id`; body: `reason`, `note`                                           | `{ order }`. `400` `invalid_reason`; `409` `not_pending` or `in_progress`.                                                                                    |
+
 ### Demo mode
 
 Router: `main/routes/demo.ts`. Full path: `/api/demo`. See [Demo mode](../architecture/demo-mode.md).
@@ -1510,17 +1526,17 @@ documents only the two routes.
 
 ## Coverage
 
-This page lists 394 HTTP route registrations across 393 distinct rows, and one WebSocket contract:
+This page lists 403 HTTP route registrations across 402 distinct rows, and one WebSocket contract:
 
-- `350` on the main API: 342 router registrations, 7 inline registrations in `main/routes/index.ts`,
+- `359` on the main API: 351 router registrations, 7 inline registrations in `main/routes/index.ts`,
   and `GET /api/health` in `main/server.ts`.
 - `15` REST routes on the KDS server, plus 3 static handlers.
 - `29` route registrations on the Server App, of which 17 forward to the main API. Two of those 29
   are mutually exclusive `GET /` handlers under one path, which is why 29 registrations render as 28
   rows.
 
-Every one of the 393 rows is listed with its method, path, authorization gate, and the parameters
-its handler reads. The **Response** column carries a note for 258 of them: 215 main-API endpoints,
+Every one of the 402 rows is listed with its method, path, authorization gate, and the parameters
+its handler reads. The **Response** column carries a note for 267 of them: 224 main-API endpoints,
 all 15 KDS-server routes, and the 28 Server App routes. The remaining 135 main-API endpoints are
 listed with method, path, gate, and parameters only, and this page asserts nothing about what they
 return. Those rows are complete as a route inventory and silent as a contract; the handler in

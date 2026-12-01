@@ -218,6 +218,10 @@ The `add_integration_api` migration adds these tables and the `trg_menu_change_*
 A JSON import never writes the four excluded tables. A backup restore and a JSON import delete keys,
 stored answers and deliveries, and keep webhooks switched off without a secret.
 
+The `add_channel_orders` migration adds `channel_orders` for the incoming channel-order inbox
+(`pending_review`, `accepted`, `rejected`, `expired`), keyed by unique `gateway_order_id` and
+included in JSON exports. Customer contact fields on decided orders are scrubbed after retention.
+
 ## Archived and anonymized records
 
 | Record                                               | Archived when                      |

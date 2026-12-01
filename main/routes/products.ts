@@ -1636,6 +1636,7 @@ export function updateSingleProductVariant(
     }
     const variantsBefore = auditVariantSnapshot(db, productId);
     const nextActive = isActive === undefined ? null : isActive ? 1 : 0;
+    const timestamp = now();
     db.prepare(
       `UPDATE product_variants
        SET price = COALESCE(?, price),
@@ -1643,7 +1644,8 @@ export function updateSingleProductVariant(
            archived_at = CASE WHEN ? = 1 THEN NULL ELSE archived_at END,
            updated_at = ?
        WHERE id = ? AND product_id = ?`,
-    ).run(price ?? null, nextActive, nextActive, now(), variantId, productId);
+    ).run(price ?? null, nextActive, nextActive, timestamp, variantId, productId);
+    db.prepare('UPDATE products SET updated_at = ? WHERE id = ?').run(timestamp, productId);
     recordProductUpdate(db, productId, product, variantsBefore, undefined);
   })();
 }
@@ -2372,16 +2374,22 @@ router.post('/:id/stock', requirePermission('inventory.manage'), (req: Request, 
         const quantityDelta =
           action === 'set' ? quantity - currentStock : action === 'increase' ? quantity : -quantity;
         if (quantityDelta !== 0) {
+          const timestamp = now();
           adjustProductStock(db, {
             productId: String(req.params.id),
             variantId,
             quantityDelta,
             movementType: 'adjustment',
             referenceType: 'manual_adjustment',
-            referenceId: `${req.params.id}:${variantId}:${now()}`,
+            referenceId: `${req.params.id}:${variantId}:${timestamp}`,
             reason: adjustmentReason,
             actorUserId,
+            createdAt: timestamp,
           });
+          db.prepare('UPDATE products SET updated_at = ? WHERE id = ?').run(
+            timestamp,
+            req.params.id,
+          );
         }
         const savedVariant = db
           .prepare('SELECT stock_quantity FROM product_variants WHERE id = ? AND product_id = ?')

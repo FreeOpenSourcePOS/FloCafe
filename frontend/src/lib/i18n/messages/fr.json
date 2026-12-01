@@ -3067,7 +3067,8 @@
       "auditSecurityView": "Consulter les entrées de sécurité du journal d’audit",
       "auditExport": "Exporter et archiver le journal d’audit",
       "demoMode": "Lancer le mode démo et supprimer ses données",
-      "integrationsManage": "Gérer les clés d’API et les webhooks"
+      "integrationsManage": "Gérer les clés d’API et les webhooks",
+      "channelOrdersManage": "Gérer les commandes des canaux"
     },
     "editorSubtitle": "Configurez les permissions par défaut d'un rôle ou créez une exception pour un membre du personnel. Les modifications s'appliquent à sa prochaine action.",
     "roleDefaultsTab": "Permissions du rôle",

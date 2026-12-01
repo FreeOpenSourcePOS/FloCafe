@@ -3067,7 +3067,8 @@
       "auditSecurityView": "監査ログのセキュリティ項目を閲覧する",
       "auditExport": "監査ログを出力して保管する",
       "demoMode": "デモモードの開始とデモデータの削除",
-      "integrationsManage": "APIキーとWebhookの管理"
+      "integrationsManage": "APIキーとWebhookの管理",
+      "channelOrdersManage": "チャネル注文を管理"
     },
     "editorSubtitle": "役割の既定値を設定するか、特定のスタッフの例外を作成します。変更は次の操作から適用されます。",
     "roleDefaultsTab": "役割の既定値",

@@ -3067,7 +3067,8 @@
       "auditSecurityView": "Ver las entradas de seguridad del registro de auditoría",
       "auditExport": "Exportar y archivar el registro de auditoría",
       "demoMode": "Iniciar el modo demo y eliminar sus datos",
-      "integrationsManage": "Gestionar claves de API y webhooks"
+      "integrationsManage": "Gestionar claves de API y webhooks",
+      "channelOrdersManage": "Gestionar pedidos de canales"
     },
     "editorSubtitle": "Configura los valores predeterminados de los roles o crea una excepción para un miembro del personal. Los cambios se aplican en su próxima acción.",
     "roleDefaultsTab": "Valores del rol",

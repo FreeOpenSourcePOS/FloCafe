@@ -3067,7 +3067,8 @@
       "auditSecurityView": "Tingnan ang mga entry sa seguridad sa talaan ng audit",
       "auditExport": "I-export at i-archive ang talaan ng audit",
       "demoMode": "Simulan ang demo at burahin ang datos nito",
-      "integrationsManage": "Pamahalaan ang mga susi ng API at webhook"
+      "integrationsManage": "Pamahalaan ang mga susi ng API at webhook",
+      "channelOrdersManage": "Pamahalaan ang mga order mula sa mga channel"
     },
     "editorSubtitle": "I-configure ang mga default ng tungkulin o gumawa ng eksepsiyon para sa isang miyembro ng staff. Magkakabisa ang mga pagbabago sa susunod nilang aksyon.",
     "roleDefaultsTab": "Mga default ng tungkulin",

@@ -3067,7 +3067,8 @@
       "auditSecurityView": "Melihat entri keamanan di log audit",
       "auditExport": "Mengekspor dan mengarsipkan log audit",
       "demoMode": "Memulai mode demo dan menghapus data demo",
-      "integrationsManage": "Mengelola kunci API dan webhook"
+      "integrationsManage": "Mengelola kunci API dan webhook",
+      "channelOrdersManage": "Kelola pesanan kanal"
     },
     "editorSubtitle": "Konfigurasikan default peran atau buat pengecualian untuk satu staf. Perubahan berlaku pada tindakan berikutnya.",
     "roleDefaultsTab": "Default peran",

@@ -3067,7 +3067,8 @@
       "auditSecurityView": "查看审计日志中的安全记录",
       "auditExport": "导出并归档审计日志",
       "demoMode": "启动演示模式并删除演示数据",
-      "integrationsManage": "管理 API 密钥和 Webhook"
+      "integrationsManage": "管理 API 密钥和 Webhook",
+      "channelOrdersManage": "管理渠道订单"
     },
     "editorSubtitle": "配置角色默认权限，或为某位员工设置例外。更改将在其下次操作时生效。",
     "roleDefaultsTab": "角色默认值",

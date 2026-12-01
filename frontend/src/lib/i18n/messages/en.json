@@ -3067,7 +3067,8 @@
       "auditSecurityView": "View security entries in the audit log",
       "auditExport": "Export and archive the audit log",
       "demoMode": "Start Demo mode and delete demo data",
-      "integrationsManage": "Manage API keys and webhooks"
+      "integrationsManage": "Manage API keys and webhooks",
+      "channelOrdersManage": "Manage channel orders"
     },
     "editorSubtitle": "Configure role defaults or make an exception for one staff member. Changes apply to their next action.",
     "roleDefaultsTab": "Role defaults",

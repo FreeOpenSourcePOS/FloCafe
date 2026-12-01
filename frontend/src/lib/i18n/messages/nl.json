@@ -3067,7 +3067,8 @@
       "auditSecurityView": "Beveiligingsregels in het controlelogboek bekijken",
       "auditExport": "Het controlelogboek exporteren en archiveren",
       "demoMode": "Demomodus starten en demogegevens verwijderen",
-      "integrationsManage": "API-sleutels en webhooks beheren"
+      "integrationsManage": "API-sleutels en webhooks beheren",
+      "channelOrdersManage": "Kanaalbestellingen beheren"
     },
     "editorSubtitle": "Standaardinstellingen per rol configureren of een uitzondering maken voor één medewerker. Wijzigingen gelden vanaf diens volgende actie.",
     "roleDefaultsTab": "Rolstandaarden",

@@ -3067,7 +3067,8 @@
       "auditSecurityView": "Xem mục bảo mật trong nhật ký kiểm tra",
       "auditExport": "Xuất và lưu trữ nhật ký kiểm tra",
       "demoMode": "Bắt đầu chế độ dùng thử và xóa dữ liệu dùng thử",
-      "integrationsManage": "Quản lý khóa API và webhook"
+      "integrationsManage": "Quản lý khóa API và webhook",
+      "channelOrdersManage": "Quản lý đơn hàng từ các kênh"
     },
     "editorSubtitle": "Cấu hình mặc định theo vai trò hoặc tạo ngoại lệ cho một nhân viên. Thay đổi sẽ áp dụng từ hành động tiếp theo của họ.",
     "roleDefaultsTab": "Mặc định vai trò",

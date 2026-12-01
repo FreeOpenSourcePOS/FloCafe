@@ -3067,7 +3067,8 @@
       "auditSecurityView": "Visualizzare le voci di sicurezza del registro di controllo",
       "auditExport": "Esportare e archiviare il registro di controllo",
       "demoMode": "Avviare la modalità demo ed eliminarne i dati",
-      "integrationsManage": "Gestire chiavi API e webhook"
+      "integrationsManage": "Gestire chiavi API e webhook",
+      "channelOrdersManage": "Gestisci ordini dai canali"
     },
     "editorSubtitle": "Configura le impostazioni predefinite del ruolo o crea un'eccezione per un membro dello staff. Le modifiche si applicano alla prossima azione.",
     "roleDefaultsTab": "Impostazioni ruolo",

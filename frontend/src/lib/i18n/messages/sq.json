@@ -3067,7 +3067,8 @@
       "auditSecurityView": "Shikimi i shënimeve të sigurisë në regjistrin e auditimit",
       "auditExport": "Eksportimi dhe arkivimi i regjistrit të auditimit",
       "demoMode": "Nisja e modalitetit demo dhe fshirja e të dhënave demo",
-      "integrationsManage": "Menaxhimi i çelësave API dhe webhook"
+      "integrationsManage": "Menaxhimi i çelësave API dhe webhook",
+      "channelOrdersManage": "Menaxho porositë nga kanalet"
     },
     "editorSubtitle": "Konfiguroni vlerat e parazgjedhura të rolit ose bëni një përjashtim për një staf. Ndryshimet zbatohen në veprimin e tij të ardhshëm.",
     "roleDefaultsTab": "Vlerat e parazgjedhura të rolit",

@@ -3067,7 +3067,8 @@
       "auditSecurityView": "감사 로그의 보안 항목 보기",
       "auditExport": "감사 로그 내보내기 및 보관",
       "demoMode": "데모 모드 시작 및 데모 데이터 삭제",
-      "integrationsManage": "API 키와 웹훅 관리"
+      "integrationsManage": "API 키와 웹훅 관리",
+      "channelOrdersManage": "채널 주문 관리"
     },
     "editorSubtitle": "역할 기본값을 구성하거나 특정 직원에 대한 예외를 만드세요. 변경 사항은 다음 작업부터 적용됩니다.",
     "roleDefaultsTab": "역할 기본값",

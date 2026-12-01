@@ -3067,7 +3067,8 @@
       "auditSecurityView": "Duba bayanan tsaro a rajistar bincike",
       "auditExport": "Fitar da adana rajistar bincike",
       "demoMode": "Fara yanayin gwaji da goge bayanansa",
-      "integrationsManage": "Sarrafa makullan API da webhook"
+      "integrationsManage": "Sarrafa makullan API da webhook",
+      "channelOrdersManage": "Sarrafa odar tashoshi"
     },
     "editorSubtitle": "Saita izinin asali na matsayi ko yi keɓancewa ga ma'aikaci ɗaya. Sauye-sauye suna aiki a matakinsu na gaba.",
     "roleDefaultsTab": "Asalin matsayi",

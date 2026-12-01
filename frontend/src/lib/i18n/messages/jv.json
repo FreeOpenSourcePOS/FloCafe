@@ -3067,7 +3067,8 @@
       "auditSecurityView": "Deleng isi keamanan ing cathetan audit",
       "auditExport": "Ekspor lan arsipke cathetan audit",
       "demoMode": "Miwiti mode demo lan mbusak data demo",
-      "integrationsManage": "Ngatur kunci API lan webhook"
+      "integrationsManage": "Ngatur kunci API lan webhook",
+      "channelOrdersManage": "Ngatur pesenan saluran"
     },
     "editorSubtitle": "Konfigurasi default peran utawa gawe pambebasan kanggo siji staf. Owah-owahan lumaku ing tumindak sabanjure.",
     "roleDefaultsTab": "Default peran",

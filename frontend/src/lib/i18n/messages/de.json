@@ -3067,7 +3067,8 @@
       "auditSecurityView": "Sicherheitseinträge im Prüfprotokoll ansehen",
       "auditExport": "Prüfprotokoll exportieren und archivieren",
       "demoMode": "Demomodus starten und Demodaten löschen",
-      "integrationsManage": "API-Schlüssel und Webhooks verwalten"
+      "integrationsManage": "API-Schlüssel und Webhooks verwalten",
+      "channelOrdersManage": "Kanalbestellungen verwalten"
     },
     "editorSubtitle": "Konfigurieren Sie Rollenvorgaben oder legen Sie eine Ausnahme für ein Teammitglied fest. Änderungen gelten ab der nächsten Aktion.",
     "roleDefaultsTab": "Rollenvorgaben",

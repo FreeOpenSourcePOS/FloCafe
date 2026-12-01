@@ -3067,7 +3067,8 @@
       "auditSecurityView": "檢視稽核日誌中的安全紀錄",
       "auditExport": "匯出並封存稽核日誌",
       "demoMode": "開始示範模式及刪除示範資料",
-      "integrationsManage": "管理 API 金鑰與 Webhook"
+      "integrationsManage": "管理 API 金鑰與 Webhook",
+      "channelOrdersManage": "管理通路訂單"
     },
     "editorSubtitle": "設定角色預設值，或為單一位員工建立例外。變更會從他的下一個操作開始生效。",
     "roleDefaultsTab": "角色預設值",

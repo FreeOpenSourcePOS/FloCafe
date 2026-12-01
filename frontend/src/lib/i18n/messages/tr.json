@@ -3067,7 +3067,8 @@
       "auditSecurityView": "Denetim günlüğündeki güvenlik kayıtlarını görüntüleme",
       "auditExport": "Denetim günlüğünü dışa aktarma ve arşivleme",
       "demoMode": "Demo modunu başlatma ve demo verilerini silme",
-      "integrationsManage": "API anahtarlarını ve webhook’ları yönetme"
+      "integrationsManage": "API anahtarlarını ve webhook’ları yönetme",
+      "channelOrdersManage": "Kanal siparişlerini yönet"
     },
     "editorSubtitle": "Rol varsayılanlarını yapılandırın veya tek bir personel için istisna oluşturun. Değişiklikler bir sonraki işlemlerinde geçerli olur.",
     "roleDefaultsTab": "Rol varsayılanları",

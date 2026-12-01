@@ -3067,7 +3067,8 @@
       "auditSecurityView": "Tazama maingizo ya usalama kwenye kumbukumbu ya ukaguzi",
       "auditExport": "Hamisha na uhifadhi kumbukumbu ya ukaguzi",
       "demoMode": "Kuanzisha hali ya majaribio na kufuta data yake",
-      "integrationsManage": "Kudhibiti funguo za API na webhook"
+      "integrationsManage": "Kudhibiti funguo za API na webhook",
+      "channelOrdersManage": "Dhibiti maagizo ya vituo"
     },
     "editorSubtitle": "Sanidi chaguomsingi za majukumu au weka ubaguzi kwa mfanyakazi mmoja. Mabadiliko yanatumika kwa hatua yake inayofuata.",
     "roleDefaultsTab": "Chaguomsingi za jukumu",

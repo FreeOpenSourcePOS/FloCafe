@@ -3067,7 +3067,8 @@
       "auditSecurityView": "Ver as entradas de segurança do registro de auditoria",
       "auditExport": "Exportar e arquivar o registro de auditoria",
       "demoMode": "Iniciar o modo demo e excluir seus dados",
-      "integrationsManage": "Gerenciar chaves de API e webhooks"
+      "integrationsManage": "Gerenciar chaves de API e webhooks",
+      "channelOrdersManage": "Gerenciar pedidos de canais"
     },
     "editorSubtitle": "Configure os padrões da função ou crie uma exceção para um funcionário. As alterações se aplicam na próxima ação dele.",
     "roleDefaultsTab": "Padrões da função",

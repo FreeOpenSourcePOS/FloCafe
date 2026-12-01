@@ -149,6 +149,7 @@ export type ArchivedRecord = { id: string; name: string; detail: string | null }
 export const BULK_REMOVAL_ENTITIES = ['product', 'customer'] as const;
 export type BulkRemovalEntity = (typeof BULK_REMOVAL_ENTITIES)[number];
 export const BULK_REMOVAL_MAX = 500;
+export const IMPORT_BATCH_REMOVAL_MAX = 10_000;
 
 /** `auto` deletes what was never used and archives or anonymizes the rest. */
 export type BulkRemovalAction = 'auto' | 'delete' | 'archive';

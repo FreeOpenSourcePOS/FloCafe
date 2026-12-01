@@ -7,6 +7,7 @@ import { findDuplicateSiblingCategory } from '../../routes/categories';
 import { emitDomainEvent } from '../domain-events';
 import {
   RemovalError,
+  assessRemoval,
   countRows,
   dependencies,
   registerRemovalAdapter,
@@ -34,23 +35,54 @@ function placeholders(values: readonly unknown[]): string {
   return values.map(() => '?').join(', ');
 }
 
-function barcodeInUse(db: Database.Database, barcodes: string[], productId: string): number {
-  if (barcodes.length === 0) return 0;
-  const marks = placeholders(barcodes);
+function normalizeBarcode(value: string | null | undefined): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed || null;
+}
+
+function barcodeInUse(
+  db: Database.Database,
+  barcodes: (string | null | undefined)[],
+  exclude: { excludeProductId?: string | null; excludeVariantId?: string | null } = {},
+): number {
+  const normalized = [
+    ...new Set(
+      barcodes.map(normalizeBarcode).filter((barcode): barcode is string => Boolean(barcode)),
+    ),
+  ];
+  if (normalized.length === 0) return 0;
+  const marks = placeholders(normalized);
+  const excludeProductId = exclude.excludeProductId ?? null;
+  const excludeVariantId = exclude.excludeVariantId ?? null;
+
+  const productFilter = excludeProductId ? 'AND id != ?' : '';
+  const productParams = excludeProductId ? [excludeProductId, ...normalized] : normalized;
+
+  const variantFilters: string[] = [];
+  const variantParams: unknown[] = [];
+  if (excludeProductId) {
+    variantFilters.push('AND v.product_id != ?');
+    variantParams.push(excludeProductId);
+  }
+  if (excludeVariantId) {
+    variantFilters.push('AND v.id != ?');
+    variantParams.push(excludeVariantId);
+  }
+  variantParams.push(...normalized);
+
   return (
     countRows(
       db,
       `SELECT COUNT(*) AS n FROM products
-       WHERE deleted_at IS NULL AND id != ? AND barcode IN (${marks})`,
-      productId,
-      ...barcodes,
+       WHERE deleted_at IS NULL ${productFilter} AND TRIM(barcode) IN (${marks})`,
+      ...productParams,
     ) +
     countRows(
       db,
       `SELECT COUNT(*) AS n FROM product_variants v JOIN products p ON p.id = v.product_id
-       WHERE v.is_active = 1 AND p.deleted_at IS NULL AND p.id != ? AND v.barcode IN (${marks})`,
-      productId,
-      ...barcodes,
+       WHERE v.is_active = 1 AND p.deleted_at IS NULL ${variantFilters.join(' ')} AND TRIM(v.barcode) IN (${marks})`,
+      ...variantParams,
     )
   );
 }
@@ -64,6 +96,7 @@ type ProductRow = {
   price: number;
   barcode: string | null;
   category_id: string | null;
+  inventory_product_id: string | null;
   deleted_at: string | null;
 };
 
@@ -97,6 +130,57 @@ function inventoryLinks(db: Database.Database, id: string, activeOnly: boolean):
       id,
     )
   );
+}
+
+function invalidProductInventoryLink(
+  db: Database.Database,
+  productId: string,
+  inventoryProductId: string | null,
+): boolean {
+  if (inventoryProductId) {
+    if (inventoryProductId === productId) return true;
+    const target = db
+      .prepare('SELECT id, inventory_product_id FROM products WHERE id = ? AND deleted_at IS NULL')
+      .get(inventoryProductId) as { id: string; inventory_product_id?: string | null } | undefined;
+    if (!target || target.inventory_product_id) return true;
+    const incomingLink = db
+      .prepare(
+        'SELECT id FROM products WHERE inventory_product_id = ? AND deleted_at IS NULL AND id != ? LIMIT 1',
+      )
+      .get(productId, productId) as { id: string } | undefined;
+    if (incomingLink) return true;
+    const incomingVariantLink = db
+      .prepare(
+        `SELECT v.id FROM product_variants v
+         JOIN products p ON p.id = v.product_id
+         WHERE v.inventory_product_id = ? AND v.is_active = 1 AND p.deleted_at IS NULL LIMIT 1`,
+      )
+      .get(productId) as { id: string } | undefined;
+    if (incomingVariantLink) return true;
+    const otherLink = db
+      .prepare(
+        'SELECT id FROM products WHERE inventory_product_id = ? AND deleted_at IS NULL AND id != ? LIMIT 1',
+      )
+      .get(inventoryProductId, productId) as { id: string } | undefined;
+    if (otherLink) return true;
+  }
+
+  const activeVariantLinks = db
+    .prepare(
+      `SELECT inventory_product_id FROM product_variants
+       WHERE product_id = ? AND is_active = 1 AND inventory_product_id IS NOT NULL AND inventory_product_id != ''`,
+    )
+    .all(productId) as { inventory_product_id: string }[];
+  for (const variantLink of activeVariantLinks) {
+    if (variantLink.inventory_product_id === productId) return true;
+    const target = db
+      .prepare('SELECT id, inventory_product_id FROM products WHERE id = ? AND deleted_at IS NULL')
+      .get(variantLink.inventory_product_id) as
+      | { id: string; inventory_product_id?: string | null }
+      | undefined;
+    if (!target || target.inventory_product_id) return true;
+  }
+  return false;
 }
 
 function assessProduct(db: Database.Database, id: string): Assessment | null {
@@ -152,12 +236,19 @@ function assessProduct(db: Database.Database, id: string): Assessment | null {
       db
         .prepare(
           `SELECT barcode FROM product_variants
-           WHERE product_id = ? AND is_active = 1 AND barcode IS NOT NULL AND barcode != ''`,
+           WHERE product_id = ? AND is_active = 1 AND barcode IS NOT NULL AND TRIM(barcode) != ''`,
         )
         .all(id) as { barcode: string }[]
     ).map((row) => row.barcode);
     if (product.barcode) barcodes.push(product.barcode);
-    blockers.push(blocker('barcode_in_use', barcodeInUse(db, barcodes, id), ['restore']));
+    blockers.push(
+      blocker('barcode_in_use', barcodeInUse(db, barcodes, { excludeProductId: id }), ['restore']),
+      blocker(
+        'inventory_link',
+        invalidProductInventoryLink(db, id, product.inventory_product_id) ? 1 : 0,
+        ['restore'],
+      ),
+    );
   }
 
   return {
@@ -284,11 +375,9 @@ registerRemovalAdapter('product_variant', {
           ),
           ['restore'],
         ),
-        blocker(
-          'barcode_in_use',
-          variant.barcode ? barcodeInUse(db, [variant.barcode], variant.product_id) : 0,
-          ['restore'],
-        ),
+        blocker('barcode_in_use', barcodeInUse(db, [variant.barcode], { excludeVariantId: id }), [
+          'restore',
+        ]),
       );
     }
     return {
@@ -343,6 +432,37 @@ type CategoryRow = {
 
 function categoryRow(db: Database.Database, id: string): CategoryRow | undefined {
   return db.prepare('SELECT * FROM categories WHERE id = ?').get(id) as CategoryRow | undefined;
+}
+
+function externalCategoryInventoryLinks(db: Database.Database, categoryId: string): number {
+  return (
+    countRows(
+      db,
+      `SELECT COUNT(*) AS n
+       FROM products dep
+       JOIN products target ON target.id = dep.inventory_product_id
+       WHERE target.category_id = ?
+         AND target.deleted_at IS NULL
+         AND dep.deleted_at IS NULL
+         AND (dep.category_id IS NULL OR dep.category_id != ?)`,
+      categoryId,
+      categoryId,
+    ) +
+    countRows(
+      db,
+      `SELECT COUNT(*) AS n
+       FROM product_variants v
+       JOIN products owner ON owner.id = v.product_id
+       JOIN products target ON target.id = v.inventory_product_id
+       WHERE target.category_id = ?
+         AND target.deleted_at IS NULL
+         AND v.is_active = 1
+         AND owner.deleted_at IS NULL
+         AND (owner.category_id IS NULL OR owner.category_id != ?)`,
+      categoryId,
+      categoryId,
+    )
+  );
 }
 
 registerRemovalAdapter('category', {
@@ -431,7 +551,23 @@ registerRemovalAdapter('category', {
         emitDomainEvent('menu.product.updated', { entity_type: 'product', entity_id: product.id });
       }
     },
-    archive_products: ({ db }, id) => {
+    archive_products: ({ db, actorId }, id) => {
+      const externalLinks = externalCategoryInventoryLinks(db, id);
+      if (externalLinks > 0) {
+        const currentImpact = assessRemoval('category', id, actorId, db);
+        throw new RemovalError(
+          'removal_blocked',
+          'Other items outside this category take their stock from products in this category',
+          409,
+          {
+            ...currentImpact,
+            blockers: [
+              ...currentImpact.blockers,
+              blocker('inventory_link', externalLinks, ['archive']),
+            ],
+          },
+        );
+      }
       const moved = db
         .prepare('SELECT id FROM products WHERE category_id = ? AND deleted_at IS NULL')
         .all(id) as { id: string }[];

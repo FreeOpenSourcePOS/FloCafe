@@ -2674,7 +2674,7 @@ export default function ProductsPage() {
                         </label>
                         <input
                           type="number"
-                          min="0"
+                          min={addonForm.is_required ? 1 : 0}
                           value={addonForm.min_selection}
                           onChange={(e) =>
                             setAddonForm({ ...addonForm, min_selection: Number(e.target.value) })
@@ -2688,7 +2688,7 @@ export default function ProductsPage() {
                         </label>
                         <input
                           type="number"
-                          min="0"
+                          min={addonForm.is_required ? 1 : 0}
                           value={addonForm.max_selection}
                           onChange={(e) =>
                             setAddonForm({ ...addonForm, max_selection: Number(e.target.value) })
@@ -2701,9 +2701,19 @@ export default function ProductsPage() {
                       <input
                         type="checkbox"
                         checked={addonForm.is_required}
-                        onChange={(e) =>
-                          setAddonForm({ ...addonForm, is_required: e.target.checked })
-                        }
+                        onChange={(e) => {
+                          const isRequired = e.target.checked;
+                          setAddonForm({
+                            ...addonForm,
+                            is_required: isRequired,
+                            min_selection: isRequired
+                              ? Math.max(1, addonForm.min_selection)
+                              : addonForm.min_selection,
+                            max_selection: isRequired
+                              ? Math.max(1, addonForm.max_selection)
+                              : addonForm.max_selection,
+                          });
+                        }}
                         className="rounded border-gray-300 dark:border-border text-brand focus:ring-brand"
                       />
                       <span className="text-sm text-foreground">{t('addonRequired')}</span>

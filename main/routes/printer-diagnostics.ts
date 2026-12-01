@@ -20,6 +20,7 @@ import {
   type PrinterInfo,
 } from '../printers/thermal';
 import { getHttpRequestSignal } from '../shutdown';
+import { isDemoMode } from '../demo/runtime';
 
 export interface PrinterRow {
   id: string;
@@ -89,6 +90,8 @@ export async function getPrinterStatus(
   signal?: AbortSignal,
   detect: DetectPrinters = detectConnectedPrinters,
 ): Promise<PrinterStatusBody> {
+  // The virtual printer is always ready and no device is probed.
+  if (isDemoMode()) return { connection_type: 'webusb', cause: null };
   if (printer.connection_type === 'network') {
     // Rows written before target validation existed are checked again before any probe.
     if (

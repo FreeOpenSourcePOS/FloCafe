@@ -239,6 +239,14 @@ from the ids in [`shared/audit.ts`](../../shared/audit.ts).
 `HistoryButton` in `components/audit/EntityHistory.tsx` opens the history of one record in a side
 sheet on order, staff, customer, and product screens. It renders nothing without `audit.view`.
 
+### Delete, archive, and restore
+
+Screens do not decide what a record allows. `components/removal/RemovalDialog.tsx` loads the impact
+from `/api/removal`, shows history, affected settings, and blockers, and offers only the returned
+actions. `ArchivedButton` lists archived records with restore and delete, `BulkRemovalDialog` serves
+product, category, and customer selections and CSV import batches, `ClearCatalogButton` empties an unsold menu,
+and `ExpenseCategoriesButton` is the expense category manager.
+
 ### Sound alerts
 
 `SoundAlertCenter` is mounted in the dashboard, the KDS views, and the standalone Server App.
@@ -718,6 +726,7 @@ frontend/src/
 │   │                           payment queue drawer, payment ticket modal
 │   ├── products/               Product image uploader
 │   ├── providers/              I18nProvider
+│   ├── removal/                Delete, archive, and restore dialogs
 │   ├── sound/                  Alert banners and the per-device sound control
 │   ├── settings/               The settings screen's building blocks:
 │   │   BetaChannelToggle, ChargesSettingsCard, CountersSettingsTab,

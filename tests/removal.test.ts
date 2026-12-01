@@ -707,6 +707,23 @@ async function main() {
     'deleted,skipped',
     'bulk delete skips used products',
   );
+  insert('categories', { id: 'bulk-parent', name: 'Bulk parent' });
+  insert('categories', { id: 'bulk-child', name: 'Bulk child', parent_id: 'bulk-parent' });
+  product('bulk-in-child', { category_id: 'bulk-child' });
+  response = await call(owner, 'post', '/api/removal/category/bulk').send({
+    action: 'archive',
+    ids: ['bulk-parent', 'bulk-child'],
+    resolve: ['archive_products'],
+  });
+  assertEqualOrThrow(
+    response.body.results.map((entry: any) => `${entry.id}:${entry.outcome}`).join(),
+    'bulk-child:archived,bulk-parent:archived',
+    'categories are archived children first',
+  );
+  assertOrThrow(
+    one('SELECT deleted_at FROM products WHERE id = ?', 'bulk-in-child').deleted_at,
+    'their products are archived with them',
+  );
   assertEqualOrThrow(
     (await call(owner, 'post', '/api/removal/staff/bulk').send({ action: 'archive', ids: ['x'] }))
       .status,

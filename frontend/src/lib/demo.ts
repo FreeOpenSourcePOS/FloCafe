@@ -1,0 +1,82 @@
+/**
+ * Whether the server behind this page is in Demo mode, and the browser half of the
+ * virtual printer: in Demo mode nothing is sent to a physical printer.
+ */
+const STORAGE_KEY = 'flo-demo-mode';
+
+function remembered(): boolean {
+  try {
+    return window.localStorage.getItem(STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+let known: boolean | null = null;
+let loading: Promise<boolean> | null = null;
+
+/** Until the server answers, a device that was last in Demo mode stays in it. */
+export function isDemoMode(): boolean {
+  return known ?? (typeof window !== 'undefined' && remembered());
+}
+
+export function setDemoMode(value: boolean): void {
+  known = value;
+  try {
+    window.localStorage.setItem(STORAGE_KEY, String(value));
+  } catch {
+    // Without storage the answer is simply asked again after a reload.
+  }
+}
+
+export function loadDemoMode(): Promise<boolean> {
+  loading ??= fetch(`${window.location.origin}/api/health`, { cache: 'no-store' })
+    .then(async (response) => {
+      const body = (await response.json()) as { demo?: unknown };
+      if (typeof body.demo === 'boolean') setDemoMode(body.demo);
+      return isDemoMode();
+    })
+    .catch(() => isDemoMode())
+    .finally(() => {
+      loading = null;
+    });
+  return loading;
+}
+
+function base64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  }
+  return btoa(binary);
+}
+
+/** Hands a print job to the virtual printer. A failure never falls back to a real device. */
+export async function sendVirtualPrint(bytes: Uint8Array, target: string): Promise<void> {
+  try {
+    const token = window.localStorage.getItem('token');
+    await fetch(`${window.location.origin}/api/demo/virtual-prints`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ data: base64(bytes), target }),
+    });
+  } catch (error) {
+    console.warn('[Demo] The virtual printer did not accept the job:', error);
+  }
+}
+
+/**
+ * Replaces the browser print dialog in Demo mode. Returns false in live mode, when
+ * the caller prints as usual.
+ */
+export function captureDemoPrint(target: Window, label: string): boolean {
+  if (!isDemoMode()) return false;
+  const text = target.document?.body?.innerText?.trim() || label;
+  void sendVirtualPrint(new TextEncoder().encode(`${text}\n`), label);
+  // The popup was only a staging area; a hidden print frame is removed by its owner.
+  if (target !== window && !target.frameElement) target.close();
+  return true;
+}

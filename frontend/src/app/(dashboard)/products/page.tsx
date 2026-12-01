@@ -242,6 +242,7 @@ export default function ProductsPage() {
   const [removal, setRemoval] = useState<(RemovalTarget & { after?: () => void }) | null>(null);
   const [selectedProducts, setSelectedProducts] = useState<ReadonlySet<string>>(new Set());
   const [bulkSelection, setBulkSelection] = useState<BulkSelection | null>(null);
+  const [selectedCategories, setSelectedCategories] = useState<ReadonlySet<string>>(new Set());
   const tRemoval = useTranslations('removal');
 
   const [taxCategories, setTaxCategories] = useState<
@@ -792,6 +793,14 @@ export default function ProductsPage() {
 
   const handleCategoryDelete = (id: string) => setRemoval({ entity: 'category', id });
 
+  const toggleCategorySelection = (id: string, selected: boolean) =>
+    setSelectedCategories((current) => {
+      const next = new Set(current);
+      if (selected) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+
   const resetAddonForm = () => {
     if (savingAddonGroup) return;
     setAddonForm({
@@ -1207,6 +1216,16 @@ export default function ProductsPage() {
                 onClick={() => setBulkSelection({ entity: 'product', ids: [...selectedProducts] })}
               >
                 {tRemoval('removeSelected')} ({selectedProducts.size})
+              </Button>
+            )}
+            {activeTab === 'categories' && selectedCategories.size > 0 && (
+              <Button
+                variant="destructive"
+                onClick={() =>
+                  setBulkSelection({ entity: 'category', ids: [...selectedCategories] })
+                }
+              >
+                {tRemoval('removeSelected')} ({selectedCategories.size})
               </Button>
             )}
             <ArchivedButton
@@ -2271,7 +2290,29 @@ export default function ProductsPage() {
               <thead className="bg-muted">
                 <tr>
                   <th className="text-start p-4 text-xs font-medium text-muted-foreground uppercase">
-                    {t('categoryName')}
+                    <span className="flex items-center gap-3">
+                      <input
+                        type="checkbox"
+                        aria-label={tRemoval('removeSelected')}
+                        checked={
+                          visibleCategoryRows.length > 0 &&
+                          visibleCategoryRows.every((row) =>
+                            selectedCategories.has(String(row.category.id)),
+                          )
+                        }
+                        onChange={(event) =>
+                          setSelectedCategories(
+                            new Set(
+                              event.target.checked
+                                ? visibleCategoryRows.map((row) => String(row.category.id))
+                                : [],
+                            ),
+                          )
+                        }
+                        className="rounded border-gray-300 dark:border-border"
+                      />
+                      {t('categoryName')}
+                    </span>
                   </th>
                   <th className="text-center p-4 text-xs font-medium text-muted-foreground uppercase">
                     {t('fieldAddonGroups')}
@@ -2302,6 +2343,15 @@ export default function ProductsPage() {
                         className={`p-4 font-medium text-foreground ${depth === 1 ? 'ps-10' : ''}`}
                       >
                         <div className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            aria-label={tRemoval('selectRecord', { name: cat.name })}
+                            checked={selectedCategories.has(String(cat.id))}
+                            onChange={(event) =>
+                              toggleCategorySelection(String(cat.id), event.target.checked)
+                            }
+                            className="shrink-0 rounded border-gray-300 dark:border-border"
+                          />
                           {depth === 1 && (
                             <span className="text-muted-foreground select-none" aria-hidden="true">
                               ↳
@@ -3118,6 +3168,8 @@ export default function ProductsPage() {
         onClose={() => setRemoval(null)}
         onDone={() => {
           removal?.after?.();
+          setSelectedProducts(new Set());
+          setSelectedCategories(new Set());
           void fetchData();
         }}
       />
@@ -3126,6 +3178,7 @@ export default function ProductsPage() {
         onClose={() => setBulkSelection(null)}
         onDone={() => {
           setSelectedProducts(new Set());
+          setSelectedCategories(new Set());
           void fetchData();
         }}
       />

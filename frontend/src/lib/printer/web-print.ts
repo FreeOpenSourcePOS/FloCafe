@@ -40,6 +40,7 @@ import {
   type TotalsBlock,
 } from '@print/document';
 import type { ResolvedPrintLanguages, TextDirection } from '@print/types';
+import { captureDemoPrint } from '@/lib/demo';
 
 export type PaperSize = 'thermal58' | 'thermal80';
 
@@ -205,7 +206,7 @@ export async function printWebBill(
         printWindow.addEventListener?.('afterprint', () => {
           if (!printWindow.closed) printWindow.close();
         });
-        printWindow.print();
+        if (!captureDemoPrint(printWindow, 'Browser receipt')) printWindow.print();
         settle();
       } catch (err) {
         console.error('Failed to trigger print on window:', err);
@@ -260,7 +261,7 @@ function printHtmlInHiddenFrame(html: string): Promise<void> {
         if (!frameWindow) throw new Error('Print frame is unavailable');
         frameWindow.addEventListener('afterprint', remove);
         frameWindow.focus();
-        frameWindow.print();
+        if (!captureDemoPrint(frameWindow, 'Browser receipt')) frameWindow.print();
         setTimeout(remove, 60_000);
         resolve();
       } catch (err) {

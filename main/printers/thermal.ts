@@ -149,6 +149,7 @@ import {
   buildEscPos,
   parseAddons,
 } from './formatting-helpers';
+import { isDemoMode } from '../demo/runtime';
 
 export {
   type PrintWarning,
@@ -5079,6 +5080,13 @@ function decodeThermalPreviewBytes(bytes: number[], codePage: ThermalCodePage | 
     .join('');
 }
 
+async function printVirtually(data: Buffer, target: string): Promise<DispatchResult> {
+  // Loaded on demand: the virtual printer reads this module's preview decoder.
+  const { recordVirtualPrint } = await import('../demo/virtual-printer');
+  recordVirtualPrint(data, target);
+  return { ok: true };
+}
+
 export const NETWORK_PRINT_CHUNK_SIZE = 4096;
 export const NETWORK_PRINT_CHUNK_DELAY_MS = 10;
 export const NETWORK_PRINT_DRAIN_TIMEOUT_MS = 600;
@@ -5236,6 +5244,7 @@ export async function printViaNetwork(
   data: Buffer,
   signal?: AbortSignal,
 ): Promise<DispatchResult> {
+  if (isDemoMode()) return printVirtually(data, `${ip}:${port}`);
   const targetError = validateNetworkPrinterTarget(ip, port);
   if (targetError) {
     return {
@@ -5462,6 +5471,7 @@ export async function printViaUSB(
   printerName?: string,
   signal?: AbortSignal,
 ): Promise<DispatchResult> {
+  if (isDemoMode()) return printVirtually(data, printerName || 'USB printer');
   console.log('[Printer] printViaUSB called, platform:', process.platform, 'printer:', printerName);
 
   if (process.platform === 'darwin' && isMasRuntime()) {

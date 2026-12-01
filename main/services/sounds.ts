@@ -270,6 +270,7 @@ export function audibleAlerts(userId: string, surface?: SoundSurface): SoundAler
 const EVENT_ALERTS: Readonly<
   Record<string, (data: Record<string, unknown>) => SoundAlertKey | null>
 > = {
+  'channel_order.received': () => 'channel_order',
   'order.status_changed': (data) => (data.to === 'ready' ? 'order_ready' : null),
   'order.item.status_changed': (data) => (data.to === 'ready' ? 'order_ready' : null),
   'bill.payment_recorded': () => 'payment_received',

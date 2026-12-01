@@ -9,7 +9,8 @@ sections below are the parts a contributor needs in order to change it safely.
 
 ## Database location
 
-`getDbPath()` resolves the file in this order:
+In [Demo mode](demo-mode.md) the file is `flo.db` in the demo folder, which is `userData` for that
+process. Otherwise `getDbPath()` resolves the file in this order:
 
 1. `FLO_E2E_DB_PATH`, resolved to an absolute path, when set. The native Playwright suites use this
    to point at a disposable database; it has no effect on a normal install.
@@ -198,6 +199,37 @@ A JSON export includes `audit_log` and `notification_sounds` and leaves out `int
 history with the history in the backup. See
 [Audit attribution](authentication-and-authorization.md#audit-attribution).
 
+## Integration tables
+
+The `add_integration_api` migration adds these tables and the `trg_menu_change_*` triggers on
+`products` and `product_variants`. See
+[the integration API](cloud-integrations.md#integration-api).
+
+| Table                     | Contents                                                       | In a JSON export |
+| ------------------------- | -------------------------------------------------------------- | ---------------- |
+| `api_keys`                | Key hashes, scopes and the accountable user                    | No               |
+| `integration_idempotency` | Answers to API writes, for one day                             | No               |
+| `webhook_endpoints`       | Webhook addresses, event choices and encrypted signing secrets | No               |
+| `webhook_deliveries`      | The delivery outbox and log                                    | No               |
+| `integration_mappings`    | Links between POS records and external ids                     | Yes              |
+| `menu_field_changes`      | When each menu field group last changed                        | Yes              |
+
+A JSON import never writes the four excluded tables. A backup restore and a JSON import delete keys,
+stored answers and deliveries, and keep webhooks switched off without a secret.
+
+## Archived and anonymized records
+
+| Record                                               | Archived when                      |
+| ---------------------------------------------------- | ---------------------------------- |
+| Products, categories, supplies                       | `deleted_at` is set                |
+| Add-on groups, add-ons, tables, kitchen stations, staff, payment methods, expense categories | `is_active` is `0` |
+| Product variants                                     | `archived_at` is set; an inactive variant without it stays editable |
+
+The `add_removal_columns` migration adds `product_variants.archived_at`,
+`customers.anonymized_at`, and `customers.import_batch_id`. A CSV import stamps its customers with one
+batch id. The rules are in
+[product invariants](../reference/product-invariants.md#deleting-and-archiving-records).
+
 ## Backup and restore
 
 | Operation | Entry point | Notes |
@@ -223,7 +255,8 @@ versions rather than changing the live database.
 Restore validates SQLite integrity, foreign keys, inventory ledger consistency (or pre-v85 stock
 snapshot before forward migration), and the resulting current schema. It rotates the JWT signing
 secret, invalidates user sessions and temporary KDS,
-customer-display, and mobile pairing credentials, clears the Google Drive device binding, runs
+customer-display, and mobile pairing credentials, deletes integration API keys and webhook secrets,
+clears the Google Drive device binding, runs
 `executeSequenceRepair` to re-align sequence counters with restored orders and bills, and marks
 repair complete. Both same-version and migrated-forward restores
 compare tables structurally against the schema the current version defines and repair the
@@ -263,7 +296,8 @@ loss. Retention failure is logged and never fails the committed restore.
 ### Daily local backup
 
 `main/services/local-backup.ts` writes one backup a day to `Documents/FloCafe/Backups`, outside
-`userData`, so it survives a data wipe, a reinstall, and an uninstall. It is on unless
+`userData`, so it survives a data wipe, a reinstall, and an uninstall. In Demo mode it writes to
+`FloCafe/Backups` inside the demo folder instead, and restore and import are refused. It is on unless
 `local_backup_enabled` is `'false'`. A check runs two minutes after startup and then hourly; it calls
 `createBackup()` when the newest file is at least 24 hours old, and skips a database with
 no orders, products, or customers so an empty install cannot push real backups out of retention.

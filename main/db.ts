@@ -28,6 +28,8 @@ import {
 import { clearInMemoryRevokedTokens, clearUserAuthCache } from './middleware/security';
 import { clearJWTSecretCache } from './security/jwt-secret';
 import { instrumentDatabase } from './services/db-timing';
+import { isDemoMode } from './demo/runtime';
+import { getContextIntegration } from './services/change-context';
 
 const USER_ROLE_SQL_CHECK = `CHECK (role IN (${ROLE_KEYS.map((role) => `'${role}'`).join(', ')}))`;
 
@@ -611,6 +613,8 @@ export function getDbHealth(): { ok: boolean; error?: string } {
 }
 
 export function getDbPath(): string {
+  // Demo mode never honours an override or the project root: both could name the live database.
+  if (isDemoMode()) return path.join(app.getPath('userData'), 'flo.db');
   // Native Playwright owns this path for its disposable local Electron run.
   // It is intentionally opt-in and has no effect on normal desktop installs.
   if (process.env.FLO_E2E_DB_PATH) return path.resolve(process.env.FLO_E2E_DB_PATH);
@@ -4626,6 +4630,7 @@ export function restoreCompatibleBackupForDowngrade(
         if (existingTables.has('customer_display_tokens')) {
           freshDb.prepare('DELETE FROM customer_display_tokens').run();
         }
+        invalidateIntegrationCredentials(freshDb);
         clearGoogleDriveRestoreBinding(freshDb);
         const rotatedJwtSecret = crypto.randomBytes(32).toString('hex');
         const credentialTimestamp = now();
@@ -6516,6 +6521,7 @@ export function restoreBackup(
           .run(nextTokensValidAfterTimestamp(), credentialTimestamp);
         freshDb.prepare('DELETE FROM kds_pairing_tokens').run();
         freshDb.prepare('DELETE FROM customer_display_tokens').run();
+        invalidateIntegrationCredentials(freshDb);
         freshDb
           .prepare("DELETE FROM settings WHERE key LIKE 'mobile\\_pairing\\_code%' ESCAPE '\\'")
           .run();
@@ -10488,7 +10494,169 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
       `);
     },
   },
+  {
+    version: 132,
+    name: 'add_integration_api',
+    up: () => createIntegrationSchema(db),
+  },
+  {
+    version: 133,
+    name: 'add_channel_orders',
+    up: () => createChannelOrderSchema(db),
+  },
 ];
+
+/** The inbox for orders that arrive from outside the till, before staff accept them. */
+function createChannelOrderSchema(target: Database.Database): void {
+  target.exec(`
+    CREATE TABLE IF NOT EXISTS channel_orders (
+      id TEXT PRIMARY KEY,
+      gateway_order_id TEXT NOT NULL UNIQUE,
+      source TEXT NOT NULL,
+      order_type TEXT NOT NULL CHECK (order_type IN ('dine_in', 'takeaway', 'delivery')),
+      table_id TEXT,
+      display_number TEXT NOT NULL,
+      customer_name TEXT,
+      customer_phone TEXT,
+      note TEXT,
+      payload_json TEXT NOT NULL,
+      estimated_subtotal REAL NOT NULL DEFAULT 0,
+      currency TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'pending_review'
+        CHECK (status IN ('pending_review', 'accepted', 'rejected', 'expired')),
+      reason TEXT,
+      reason_note TEXT,
+      last_error TEXT,
+      payment_state TEXT NOT NULL DEFAULT 'pay_later'
+        CHECK (payment_state IN ('pay_later', 'pay_now_pending', 'paid', 'needs_attention')),
+      order_id INTEGER,
+      edited INTEGER NOT NULL DEFAULT 0,
+      received_at TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      decided_at TEXT,
+      decided_by TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_channel_orders_status
+      ON channel_orders(status, received_at);
+    CREATE INDEX IF NOT EXISTS idx_channel_orders_table
+      ON channel_orders(table_id, status);
+  `);
+}
+
+/** Columns whose change a website sync has to know the time of, per field group. */
+const MENU_FIELD_COLUMNS: ReadonlyArray<[string, string, string, readonly string[]]> = [
+  ['products', 'product', 'price', ['price']],
+  ['products', 'product', 'availability', ['is_active', 'deleted_at']],
+  ['products', 'product', 'description', ['name', 'description', 'tags', 'dietary_tags']],
+  ['products', 'product', 'images', ['image_url']],
+  ['product_variants', 'product_variant', 'price', ['price']],
+  ['product_variants', 'product_variant', 'availability', ['is_active', 'archived_at']],
+];
+
+/** API keys, webhooks and menu sync. Credentials here never leave in an export. */
+function createIntegrationSchema(target: Database.Database): void {
+  target.exec(`
+    CREATE TABLE IF NOT EXISTS api_keys (
+      id TEXT PRIMARY KEY,
+      label TEXT NOT NULL,
+      key_hash TEXT NOT NULL UNIQUE,
+      scopes TEXT NOT NULL,
+      external_system TEXT NOT NULL DEFAULT '',
+      created_by TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      last_used_at TEXT,
+      revoked_at TEXT
+    );
+    CREATE TABLE IF NOT EXISTS integration_idempotency (
+      api_key_id TEXT NOT NULL,
+      idempotency_key TEXT NOT NULL,
+      request_hash TEXT NOT NULL,
+      status_code INTEGER,
+      response_json TEXT,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (api_key_id, idempotency_key)
+    );
+    CREATE TABLE IF NOT EXISTS webhook_endpoints (
+      id TEXT PRIMARY KEY,
+      label TEXT NOT NULL,
+      url TEXT NOT NULL,
+      event_types TEXT NOT NULL,
+      secret_encrypted TEXT,
+      enabled INTEGER NOT NULL DEFAULT 0,
+      api_key_id TEXT,
+      cursor_seq INTEGER NOT NULL DEFAULT 0,
+      created_by TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS webhook_deliveries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      endpoint_id TEXT NOT NULL,
+      event_id TEXT NOT NULL,
+      event_type TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'delivered', 'dead')),
+      attempts INTEGER NOT NULL DEFAULT 0,
+      next_attempt_at TEXT,
+      last_status_code INTEGER,
+      last_error TEXT,
+      created_at TEXT NOT NULL,
+      delivered_at TEXT,
+      UNIQUE (endpoint_id, event_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_due
+      ON webhook_deliveries(status, next_attempt_at, id);
+    CREATE TABLE IF NOT EXISTS integration_mappings (
+      entity_type TEXT NOT NULL,
+      entity_id TEXT NOT NULL,
+      external_system TEXT NOT NULL,
+      external_id TEXT NOT NULL,
+      last_synced_hash TEXT,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (entity_type, external_system, external_id),
+      UNIQUE (entity_type, entity_id, external_system)
+    );
+    CREATE TABLE IF NOT EXISTS menu_field_changes (
+      entity_type TEXT NOT NULL,
+      entity_id TEXT NOT NULL,
+      field_group TEXT NOT NULL,
+      changed_at TEXT NOT NULL,
+      PRIMARY KEY (entity_type, entity_id, field_group)
+    );
+  `);
+  for (const [table, entity, group, columns] of MENU_FIELD_COLUMNS) {
+    const changed = columns.map((column) => `OLD.${column} IS NOT NEW.${column}`).join(' OR ');
+    target.exec(`
+      CREATE TRIGGER IF NOT EXISTS trg_menu_change_${entity}_${group}
+      AFTER UPDATE ON ${table} WHEN ${changed}
+      BEGIN
+        INSERT INTO menu_field_changes (entity_type, entity_id, field_group, changed_at)
+        VALUES ('${entity}', NEW.id, '${group}', CURRENT_TIMESTAMP)
+        ON CONFLICT (entity_type, entity_id, field_group)
+        DO UPDATE SET changed_at = excluded.changed_at;
+      END;
+    `);
+  }
+}
+
+/**
+ * A replaced database may carry keys the owner has since revoked, so keys and
+ * webhook secrets stop working and webhooks wait for a new secret.
+ */
+export function invalidateIntegrationCredentials(target: Database.Database): void {
+  const tables = new Set(getTables(target));
+  for (const table of ['api_keys', 'integration_idempotency', 'webhook_deliveries']) {
+    if (tables.has(table)) target.prepare(`DELETE FROM ${table}`).run();
+  }
+  if (tables.has('webhook_endpoints')) {
+    target
+      .prepare(
+        'UPDATE webhook_endpoints SET secret_encrypted = NULL, enabled = 0, api_key_id = NULL',
+      )
+      .run();
+  }
+}
 
 /**
  * Append-only audit trail. Rows leave only through the prune window that the
@@ -11868,6 +12036,16 @@ export function recordOrderAudit(
   db: ReturnType<typeof getDatabase>,
   params: OrderAuditEntry,
 ): void {
+  // The actor column must name a user, so an API write also records its key.
+  const integration = getContextIntegration();
+  const details = integration
+    ? {
+        ...params.details,
+        api_key_id: integration.keyId,
+        api_key_label: integration.label,
+        actor_type: integration.type ?? 'api_key',
+      }
+    : params.details;
   db.prepare(`
     INSERT INTO order_audit_log (order_id, order_item_id, actor_user_id, action, details_json, created_at)
     VALUES (?, ?, ?, ?, ?, ?)
@@ -11876,7 +12054,7 @@ export function recordOrderAudit(
     params.orderItemId ?? null,
     params.actorUserId,
     params.action,
-    params.details ? JSON.stringify(params.details) : null,
+    details ? JSON.stringify(details) : null,
     now(),
   );
   orderAuditObserver?.(db, params);

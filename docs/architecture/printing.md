@@ -253,6 +253,18 @@ listed. Both `probePort()` and `DLE EOT` status probes share the per-`host:port`
 and status checks serialize behind active print jobs on single-connection `:9100` printers. The macOS
 builds declare those services in `NSBonjourServices`.
 
+### Virtual printer
+
+In [Demo mode](demo-mode.md) no job reaches a device. `printViaNetwork()` and `printViaUSB()` hand
+their bytes to [`main/demo/virtual-printer.ts`](../../main/demo/virtual-printer.ts), and printer
+status probes of a WebUSB printer report no fault. In the renderer, WebUSB jobs and the browser print
+dialogs for receipts and menus post to `/api/demo/virtual-prints` instead. A virtual printer that
+cannot accept a job never falls back to a device.
+
+The banner's printer button on the POS shows the last 50 jobs as text, flags a drawer pulse or
+raster graphics, and offers a watermarked PDF stored in `virtual-prints/` inside the demo folder. The
+KDS and Server App servers have no virtual printer, so a browser print from them is discarded.
+
 ## Printer profiles
 
 `main/printers/profiles.ts` ships five profiles:

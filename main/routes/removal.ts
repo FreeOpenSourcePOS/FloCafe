@@ -92,6 +92,14 @@ function optionalText(value: unknown, field: string): string | undefined {
   return value as string;
 }
 
+/** Subcategories are processed before their parents, so a parent is free when reached. */
+function childrenFirst(ids: string[]): string[] {
+  const parent = getDatabase().prepare('SELECT parent_id FROM categories WHERE id = ?');
+  const isChild = (id: string) =>
+    Boolean((parent.get(id) as { parent_id: string | null } | undefined)?.parent_id);
+  return [...ids].sort((a, b) => Number(isChild(b)) - Number(isChild(a)));
+}
+
 function handle(work: (req: Request, res: Response) => void) {
   return (req: Request, res: Response): void => {
     try {
@@ -202,10 +210,11 @@ router.post(
     ) {
       invalid('ids must be a non-empty list');
     }
-    const unique = [...new Set(ids as string[])];
+    let unique = [...new Set(ids as string[])];
     if (unique.length > BULK_REMOVAL_MAX) {
       invalid(`At most ${BULK_REMOVAL_MAX} records at a time`);
     }
+    if (entity === 'category') unique = childrenFirst(unique);
     // Anything irreversible is confirmed by typing how many records are affected.
     if (action !== 'archive' && String(req.body?.confirmation ?? '') !== String(unique.length)) {
       throw new RemovalError(

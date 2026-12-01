@@ -1,3 +1,5 @@
+import { captureDemoPrint } from '@/lib/demo';
+
 export type MenuTemplate = 'mobile-cafe' | 'classic-bistro' | 'standard';
 
 export interface MenuWebPrintSection {
@@ -313,7 +315,7 @@ export function printMenuInBrowser(html: string, targetWindow?: Window | null): 
     printWindow.addEventListener?.('afterprint', cleanup, { once: true });
     try {
       printWindow.focus();
-      printWindow.print();
+      if (!captureDemoPrint(printWindow, 'Browser menu')) printWindow.print();
     } catch (error) {
       cleanup();
       throw error;

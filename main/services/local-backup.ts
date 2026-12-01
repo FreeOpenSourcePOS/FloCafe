@@ -6,6 +6,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { createBackup, getDatabase, getSettingValue, upsertSettings } from '../db';
 import { recordStandaloneAudit } from './audit-log';
+import { isDemoMode } from '../demo/runtime';
 
 export const LOCAL_BACKUP_SETTING_KEY = 'local_backup_enabled';
 export const LOCAL_BACKUP_RETENTION = 5;
@@ -19,6 +20,8 @@ const BACKUP_FILE_PATTERN =
   /^flo-backup-(\d{4})-(\d{2})-(\d{2})T(\d{2})-(\d{2})-(\d{2})(?:-(\d{3}))?Z\.db$/;
 
 export function getLocalBackupDir(): string {
+  // Demo backups must never land beside, or prune, the live ones.
+  if (isDemoMode()) return path.join(app.getPath('userData'), 'FloCafe', 'Backups');
   try {
     return path.join(app.getPath('documents'), 'FloCafe', 'Backups');
   } catch {

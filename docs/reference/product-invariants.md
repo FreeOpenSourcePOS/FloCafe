@@ -217,6 +217,41 @@ explicit product decision.
 
 ---
 
+## Deleting and archiving records
+
+Every delete of an admin-managed record ends in one of three outcomes, decided by the backend:
+
+1. **Never used:** it can be deleted for good.
+2. **Used by history:** it can only be archived, which is reversible. Reports, receipts, and the audit
+   log keep its name. A customer with history is anonymized instead, which is not reversible.
+3. **Held by a live dependency** (an open order, held cart, reservation, assigned table, inventory or
+   recipe link, wallet balance, open shift, or the last active owner): the response names it with a
+   count and offers the resolution when one exists.
+
+Orders, payments, refunds, cash sessions and closures, inventory and supply movements, and expenses
+are ledger records. They have no delete path; the owner's bill retention flow is the only exception.
+A removal never cascades into a ledger table.
+
+- **Anonymizing a customer** erases the name, phone, email, address, notes, tags, delivery addresses
+  and delivery notes on that customer's orders, and the text and number of their WhatsApp messages.
+  The customer id and order totals stay. A WhatsApp opt-out keeps the phone number, without its
+  reason, because that entry is what stops the store messaging the number again. A wallet balance must
+  be zero or explicitly forfeited as a ledger debit.
+- **Staff** can be deleted only when no record is attributed to the account, including sign-ins.
+  Nobody deletes or archives their own account or the last active owner through this flow, and
+  permanent deletion needs the Master PIN.
+- Permanent deletion of a product, category, customer, or supply requires typing its name.
+- Every action writes one audit entry with the actor, an optional reason, and facts that hold no
+  customer personal data.
+
+**Enforced by:** `main/services/removal/`, `main/routes/removal.ts`.
+
+**How to verify:**
+
+```sh
+npm run test:removal
+```
+
 ## Refunds and Staff Approval PINs
 
 **Rule:** The initial owner creates and confirms a separate 4 to 6 digit Staff Approval PIN during

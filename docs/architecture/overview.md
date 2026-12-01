@@ -138,8 +138,10 @@ real servers. It is skipped under `node dev-server.js` and when `FLO_E2E_SKIP_OP
 an event to `integration_events` inside the caller's transaction, so a rolled-back change leaves no
 event. Subscribers registered with `subscribeDomainEvents` run in the main process after commit, and
 a failing subscriber cannot affect the write. Event data carries identifiers and states, never
-customer personal data. Events stay on the device. A type in the catalogue is not a promise that any
-path raises it.
+customer personal data. Events leave the device only through the
+[integration API](cloud-integrations.md#integration-api) and [webhooks](cloud-integrations.md#webhooks),
+both off until set up, which remove names of people and free text. A type in the catalogue is not a
+promise that any path raises it.
 
 The sound alert feed (`GET /api/sounds/alerts`) reads this table and returns only an alert key and a
 record identifier.

@@ -374,6 +374,14 @@ configurable, and when the feature is disabled every route returns 404 rather th
 disabled surface is not discoverable. The 404 check appears in three places in
 `main/server-app.ts`, including the one that decides whether a path is proxied at all.
 
+## Integration API keys
+
+`/api/integrations/v1` is the one surface that does not take a staff token. `requireAuth` passes its
+exact method and path pairs through, from the same table that registers the routes, and the router
+checks an API key instead. A path under that prefix that is not in the table still needs a staff
+token. Keys, scopes and accountability are described in
+[the integration API](cloud-integrations.md#integration-api).
+
 ## Audit attribution
 
 Audit records are held in five tables. Each has its own writer:
@@ -413,9 +421,11 @@ onto the same registry for the combined view.
   database. It never throws, so an action can succeed without a row if the audit write fails. The
   failure is logged. After a restore, initialization, or currency reset, the row is written to the
   replacement database.
-- A row snapshots the actor's id, name, and role at write time. Work with no authenticated user is
-  recorded as the `system` actor.
-- `source` is the surface (`pos`, `kds`, `server_app`, or `system`) and `terminal` is the client
+- A row snapshots the actor's id, name, and role at write time. A write made with an API key is
+  recorded as the `api_key` actor with the key's id and label. Its `order_audit_log` rows name the
+  accountable user and carry the key id and label in their details, which the combined view shows as
+  the actor. Work with no authenticated user is recorded as the `system` actor.
+- `source` is the surface (`pos`, `kds`, `server_app`, `api`, or `system`) and `terminal` is the client
   address from the socket. The Server App forwards the real client address to the main API under a
   secret generated per process, so a LAN client cannot supply its own.
 - `correlation_id` is the request's `X-Operation-Id` when it is a valid operation reference, and a

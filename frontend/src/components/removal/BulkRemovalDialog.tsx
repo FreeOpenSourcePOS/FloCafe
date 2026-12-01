@@ -29,6 +29,7 @@ export type BulkSelection =
 
 const OPTIONAL_RESOLUTIONS: Record<BulkRemovalEntity, RemovalResolution[]> = {
   product: ['unlink', 'discard_held_orders'],
+  category: ['archive_products'],
   customer: ['unlink', 'clear_reservation', 'forfeit_balance'],
 };
 
@@ -51,7 +52,7 @@ function BulkBody({
   const count = 'ids' in selection ? selection.ids.length : selection.batch.total;
   const needsCount = action !== 'archive';
   const options: BulkRemovalAction[] =
-    selection.entity === 'product' ? ['auto', 'archive'] : ['auto'];
+    selection.entity === 'customer' ? ['auto'] : ['auto', 'archive'];
 
   const submit = async () => {
     setSubmitting(true);
@@ -82,7 +83,13 @@ function BulkBody({
         <DialogHeader>
           <DialogTitle>{tRemoval('bulkTitle', { count })}</DialogTitle>
           <DialogDescription>
-            {tRemoval(selection.entity === 'product' ? 'hintDelete' : 'hintAnonymize')}
+            {tRemoval(
+              selection.entity === 'customer'
+                ? 'hintAnonymize'
+                : action === 'archive'
+                  ? 'hintArchive'
+                  : 'hintDelete',
+            )}
           </DialogDescription>
         </DialogHeader>
         {results ? (
@@ -120,9 +127,9 @@ function BulkBody({
                   {tRemoval(
                     option === 'archive'
                       ? 'bulkArchive'
-                      : selection.entity === 'product'
-                        ? 'bulkAuto'
-                        : 'bulkAutoCustomers',
+                      : selection.entity === 'customer'
+                        ? 'bulkAutoCustomers'
+                        : 'bulkAuto',
                   )}
                 </label>
               ))}

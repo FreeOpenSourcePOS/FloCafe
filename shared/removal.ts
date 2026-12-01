@@ -146,7 +146,7 @@ export type RemovalRequest = {
 
 export type ArchivedRecord = { id: string; name: string; detail: string | null };
 
-export const BULK_REMOVAL_ENTITIES = ['product', 'customer'] as const;
+export const BULK_REMOVAL_ENTITIES = ['product', 'category', 'customer'] as const;
 export type BulkRemovalEntity = (typeof BULK_REMOVAL_ENTITIES)[number];
 export const BULK_REMOVAL_MAX = 500;
 

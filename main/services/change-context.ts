@@ -6,6 +6,8 @@ import { isOperationReference } from '../lib/operation-failure';
 
 export type ChangeContext = {
   request: Request | null;
+  /** Set for background work done on behalf of an outside source, not a request. */
+  integration?: IntegrationActor;
   source: AuditSource;
   ip: string | null;
   correlationId: string;
@@ -53,8 +55,10 @@ export function changeContextMiddleware(surface: 'pos' | 'kds' | 'server_app') {
   return (req: Request, res: Response, next: NextFunction): void => {
     const proxied = surface === 'pos' ? forwardedIp(req) : null;
     let source: AuditSource = surface;
-    if (proxied !== null) source = 'server_app';
-    else if (surface === 'pos' && req.path.toLowerCase().startsWith('/api/kds')) source = 'kds';
+    const path = req.path.toLowerCase();
+    if (path.startsWith('/api/integrations/v1')) source = 'api';
+    else if (proxied !== null) source = 'server_app';
+    else if (surface === 'pos' && path.startsWith('/api/kds')) source = 'kds';
     const operationId = req.get('x-operation-id');
     storage.run(
       {
@@ -81,6 +85,41 @@ export function runAsSystem<T>(fn: () => T): T {
     { request: null, source: 'system', ip: null, correlationId: randomUUID() },
     fn,
   );
+}
+
+/**
+ * What made a change when no staff member did: an API key, or a channel such as
+ * the QR ordering page. Writes are attributed to it, not to a person.
+ */
+export type IntegrationActor = {
+  keyId: string;
+  label: string;
+  externalSystem: string;
+  type?: 'api_key' | 'channel';
+};
+
+/** Runs work as an outside channel, for orders accepted without a person. */
+export function runAsChannel<T>(source: string, label: string, fn: () => T): T {
+  return storage.run(
+    {
+      request: null,
+      source: source === 'qr' ? 'qr' : 'api',
+      ip: null,
+      correlationId: randomUUID(),
+      integration: { keyId: source, label, externalSystem: source, type: 'channel' },
+    },
+    fn,
+  );
+}
+
+export function getContextIntegration(): IntegrationActor | null {
+  const stored = getChangeContext()?.integration;
+  if (stored) return stored;
+  const request = getChangeContext()?.request as
+    | (Request & { integration?: IntegrationActor })
+    | null
+    | undefined;
+  return request?.integration ?? null;
 }
 
 export function getContextUserId(): string | null {

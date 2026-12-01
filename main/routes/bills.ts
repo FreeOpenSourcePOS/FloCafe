@@ -91,7 +91,12 @@ export {
   reconcileSnapshotAllocations,
 };
 import { applyPayableRounding } from '../services/tax-engine';
-import { calculateOrderTotals, recomputeOrderTotals } from '../services/orders';
+import {
+  calculateOrderTotals,
+  recomputeOrderTotals,
+  releaseTableIfUnoccupied,
+} from '../services/orders';
+import { computeBillItemRefundAllocations, type RefundBillRecord } from '../services/refund';
 import {
   chargeIdsAfterToggle,
   getChargeDefinitions,
@@ -630,6 +635,32 @@ router.get('/', requirePermission('bills.read'), (req: Request, res: Response) =
   }
 });
 
+function attachItemRefundAllocations<T>(
+  db: ReturnType<typeof getDatabase>,
+  bill: RefundBillRecord,
+  order: T,
+): T {
+  if (!order || typeof order !== 'object' || !Array.isArray((order as { items?: unknown }).items)) {
+    return order;
+  }
+  const itemRefundAllocations = computeBillItemRefundAllocations(db, bill);
+  const billMinorFactor = getCurrencyMinorUnitFactor(getTenantCurrency());
+  const typedOrder = order as T & { items: Record<string, unknown>[] };
+  return {
+    ...typedOrder,
+    items: typedOrder.items.map((orderItem) => {
+      const allocatedCents = itemRefundAllocations.get(Number(orderItem.id));
+      return allocatedCents === undefined
+        ? orderItem
+        : {
+            ...orderItem,
+            refundable_amount_cents: allocatedCents,
+            refundable_amount: allocatedCents / billMinorFactor,
+          };
+    }),
+  };
+}
+
 router.get('/:id', requirePermission('bills.read'), (req: Request, res: Response) => {
   try {
     const db = getDatabase();
@@ -641,7 +672,11 @@ router.get('/:id', requirePermission('bills.read'), (req: Request, res: Response
       return res.status(404).json({ error: 'Bill not found' });
     }
 
-    const order = getOrderWithItems(db, (bill as any).order_id, Number((bill as any).id));
+    const order = attachItemRefundAllocations(
+      db,
+      bill as unknown as RefundBillRecord,
+      getOrderWithItems(db, (bill as any).order_id, Number((bill as any).id)),
+    );
     const customer = (bill as any).customer_id
       ? db.prepare('SELECT * FROM customers WHERE id = ?').get((bill as any).customer_id)
       : null;
@@ -680,7 +715,11 @@ router.get('/order/:orderId', requirePermission('bills.read'), (req: Request, re
       return res.status(404).json({ error: 'Bill not found for this order' });
     }
 
-    const order = getOrderWithItems(db, (bill as any).order_id, Number((bill as any).id));
+    const order = attachItemRefundAllocations(
+      db,
+      bill as unknown as RefundBillRecord,
+      getOrderWithItems(db, (bill as any).order_id, Number((bill as any).id)),
+    );
     const customer = (bill as any).customer_id
       ? db.prepare('SELECT * FROM customers WHERE id = ?').get((bill as any).customer_id)
       : null;
@@ -3125,15 +3164,14 @@ export function reconcileOrderSettlement(
           entity_id: String(orderRow.id),
         });
         if (orderRow.table_id) {
-          db.prepare("UPDATE tables SET status = 'available', updated_at = ? WHERE id = ?").run(
-            changedAt,
-            orderRow.table_id,
-          );
-          emitDomainEvent('table.status_changed', {
-            entity_type: 'table',
-            entity_id: String(orderRow.table_id),
-            status: 'available',
-          });
+          const nextTableStatus = releaseTableIfUnoccupied(db, orderRow.table_id, changedAt);
+          if (nextTableStatus) {
+            emitDomainEvent('table.status_changed', {
+              entity_type: 'table',
+              entity_id: String(orderRow.table_id),
+              status: nextTableStatus,
+            });
+          }
         }
       }
     }

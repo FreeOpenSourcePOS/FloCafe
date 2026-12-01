@@ -1,5 +1,6 @@
 import Decimal from 'decimal.js';
-import { getDatabase, isKdsEnabled, now, recordOrderAudit } from '../db';
+import { getDatabase, isKdsEnabled, now, recordOrderAudit, releaseTableIfUnoccupied } from '../db';
+export { releaseTableIfUnoccupied };
 import { getCurrencyFractionDigits, getCurrencyMinorUnitFactor } from '../countries';
 import {
   allocateDocumentTaxRounding,

@@ -71,6 +71,9 @@ class PrinterService {
   private _status: PrinterStatus = 'disconnected';
   private _printMode: PrintMode = 'escpos';
   private listeners: Set<StatusListener> = new Set();
+  private connectionEpoch = 0;
+  private pendingDisconnects = 0;
+  private activeTransfer: { device: USBDevice; abort: () => void } | null = null;
 
   get isConnected(): boolean {
     return this._status === 'connected';
@@ -133,13 +136,24 @@ class PrinterService {
 
   /** Opens (or re-opens) a device and claims its ESC/POS interface. */
   private async openDevice(device: USBDevice): Promise<void> {
+    if (this.pendingDisconnects > 0) {
+      throw new Error('Printer is disconnecting.');
+    }
     if (this.device) {
       if (this.isSameDevice(this.device, device)) {
+        if (this._status !== 'connected') {
+          this.setStatus('connected', this.deviceInfo ?? undefined);
+        }
         return;
       }
       // Release claim/interface on the previously connected device before switching.
-      await this.disconnect();
+      await this.disconnectUnlocked();
+      if (this.pendingDisconnects > 0) {
+        throw new Error('Printer is disconnecting.');
+      }
     }
+    this.connectionEpoch += 1;
+    this.setStatus('connecting');
     this.device = device;
     try {
       await this.device.open();
@@ -148,8 +162,12 @@ class PrinterService {
         await this.device.selectConfiguration(1);
       }
 
+      if (this.pendingDisconnects > 0) {
+        throw new Error('Printer is disconnecting.');
+      }
+
       if (this.isBrowserMode()) {
-        await this.disconnect();
+        await this.disconnectUnlocked();
         return;
       }
 
@@ -169,8 +187,11 @@ class PrinterService {
       }
 
       if (!this.interfaceClaimed) {
+        if (this.pendingDisconnects > 0) {
+          throw new Error('Printer is disconnecting.');
+        }
         if (this.isBrowserMode()) {
-          await this.disconnect();
+          await this.disconnectUnlocked();
           return;
         }
         await this.device.claimInterface(PRINTER_INTERFACE);
@@ -178,13 +199,21 @@ class PrinterService {
         this.claimedInterface = PRINTER_INTERFACE;
       }
     } catch (err) {
-      await this.disconnect();
+      await this.disconnectUnlocked();
+      if (this.pendingDisconnects > 0) {
+        throw new Error('Printer is disconnecting.');
+      }
       this.setStatus('error');
       throw new Error(describeUsbError(err));
     }
 
+    if (this.pendingDisconnects > 0) {
+      await this.disconnectUnlocked();
+      throw new Error('Printer is disconnecting.');
+    }
+
     if (this.isBrowserMode()) {
-      await this.disconnect();
+      await this.disconnectUnlocked();
       return;
     }
 
@@ -210,7 +239,7 @@ class PrinterService {
     return matches.length === 1 ? matches[0] : null;
   }
 
-  // Serializes openDevice() to prevent concurrent mutations of device/interface state.
+  // Serializes WebUSB device lifecycle and transfer operations to prevent state races or interleaved writes.
   private connectLock: Promise<unknown> = Promise.resolve();
 
   private async runExclusive<T>(fn: () => Promise<T>): Promise<T> {
@@ -235,7 +264,9 @@ class PrinterService {
       throw new Error('WebUSB API is not supported in this browser. Use Chrome or Edge 89+.');
     }
 
-    this.setStatus('connecting');
+    if (!this.device) {
+      this.setStatus('connecting');
+    }
 
     let device: USBDevice;
     try {
@@ -262,6 +293,7 @@ class PrinterService {
       return false;
     }
     this.reconnectPromise = this.runExclusive(async () => {
+      if (this.pendingDisconnects > 0) return false;
       // Re-check after acquiring the lock: a concurrent connect() may have
       // already opened a device while this call was waiting its turn.
       if (this.device) return true;
@@ -278,11 +310,14 @@ class PrinterService {
           : devices.length === 1
             ? devices[0]
             : undefined;
-        if (!previouslyGranted || this._printMode === 'browser') return false;
+        if (!previouslyGranted || this._printMode === 'browser' || this.pendingDisconnects > 0) {
+          return false;
+        }
         this.setStatus('connecting');
         await this.openDevice(previouslyGranted);
         return this.isConnected;
       } catch (err) {
+        if (this.pendingDisconnects > 0) return false;
         console.warn('[PrinterService] Silent reconnect failed:', err);
         this.setStatus('disconnected');
         return false;
@@ -296,6 +331,7 @@ class PrinterService {
   async isConfiguredDeviceReady(productName: string): Promise<boolean> {
     if (
       this._printMode === 'browser' ||
+      this.pendingDisconnects > 0 ||
       !this.isConnected ||
       !this.device ||
       typeof navigator === 'undefined' ||
@@ -306,12 +342,18 @@ class PrinterService {
 
     return this.runExclusive(async () => {
       const activeDevice = this.device;
-      if (this._printMode === 'browser' || this._status !== 'connected' || !activeDevice) {
+      if (
+        this._printMode === 'browser' ||
+        this.pendingDisconnects > 0 ||
+        this._status !== 'connected' ||
+        !activeDevice
+      ) {
         return false;
       }
       const configuredDevice = await this.findUniqueConfiguredDevice(productName);
       return (
         configuredDevice !== null &&
+        this.pendingDisconnects === 0 &&
         this._status === 'connected' &&
         this.device === activeDevice &&
         this.isSameDevice(activeDevice, configuredDevice)
@@ -335,12 +377,18 @@ class PrinterService {
       if (this._printMode === 'browser') {
         throw new Error('Browser print mode is active. Use window.print() instead.');
       }
+      if (this.pendingDisconnects > 0) {
+        throw new Error('Printer is disconnecting.');
+      }
       const configuredDevice = await this.findUniqueConfiguredDevice(productName);
+      if (this.pendingDisconnects > 0) {
+        throw new Error('Printer is disconnecting.');
+      }
       if (!configuredDevice) {
         throw new Error('Configured WebUSB printer does not match one available device.');
       }
       await this.openDevice(configuredDevice);
-      await this.print(data);
+      await this.printUnlocked(data);
     });
   }
 
@@ -349,27 +397,120 @@ class PrinterService {
     if (this.reconnectPromise) await this.reconnectPromise;
   }
 
-  async disconnect(): Promise<void> {
+  private async disconnectUnlocked(): Promise<void> {
     navigator.usb?.removeEventListener('disconnect', this.handleDisconnect);
+    this.connectionEpoch += 1;
 
-    if (this.device) {
+    const activeDevice = this.device;
+    if (activeDevice) {
       try {
         if (this.interfaceClaimed && this.claimedInterface !== null) {
-          await this.device.releaseInterface(this.claimedInterface).catch(() => {});
+          await activeDevice.releaseInterface(this.claimedInterface).catch(() => {});
         }
       } catch {}
 
       try {
-        await this.device.close();
+        await activeDevice.close();
       } catch {}
 
-      this.device = null;
-      this.interfaceClaimed = false;
-      this.claimedInterface = null;
-      this.endpointOut = 0x01;
+      if (this.device === activeDevice) {
+        this.device = null;
+        this.interfaceClaimed = false;
+        this.claimedInterface = null;
+        this.endpointOut = 0x01;
+      }
     }
 
     this.setStatus('disconnected');
+  }
+
+  async disconnect(): Promise<void> {
+    this.pendingDisconnects += 1;
+    const pendingTransfer = this.activeTransfer;
+    if (pendingTransfer) {
+      pendingTransfer.abort();
+      void pendingTransfer.device.close().catch(() => {});
+    }
+    await this.runExclusive(async () => {
+      try {
+        await this.disconnectUnlocked();
+      } finally {
+        this.pendingDisconnects -= 1;
+      }
+    });
+  }
+
+  private transferOutAbortable(
+    device: USBDevice,
+    endpointOut: number,
+    buf: ArrayBuffer,
+  ): Promise<USBOutTransferResult> {
+    return new Promise<USBOutTransferResult>((resolve, reject) => {
+      let settled = false;
+
+      const finish = (cb: () => void) => {
+        if (settled) return;
+        settled = true;
+        if (this.activeTransfer === transferHandle) {
+          this.activeTransfer = null;
+        }
+        cb();
+      };
+
+      const transferHandle = {
+        device,
+        abort: () => finish(() => reject(new Error('Printer disconnected during transfer.'))),
+      };
+      this.activeTransfer = transferHandle;
+
+      const transferPromise = device.transferOut(endpointOut, buf);
+      // Prevent unhandled rejection if abort settles before the USB promise rejects.
+      transferPromise.catch(() => {});
+      transferPromise.then(
+        (result) => finish(() => resolve(result)),
+        (err) => finish(() => reject(err)),
+      );
+    });
+  }
+
+  private async printUnlocked(data: Uint8Array): Promise<void> {
+    if (this._printMode === 'browser') {
+      throw new Error('Browser print mode is active. Use window.print() instead.');
+    }
+    if (this.pendingDisconnects > 0) {
+      throw new Error('Printer is disconnecting.');
+    }
+
+    const activeDevice = this.device;
+    const activeEpoch = this.connectionEpoch;
+    if (!activeDevice || this._status !== 'connected') {
+      throw new Error('Printer is not connected. Call connect() first.');
+    }
+
+    const endpointOut = this.endpointOut;
+    try {
+      // Copy to fresh ArrayBuffer to avoid subarray view issues.
+      const buf = new Uint8Array(data).buffer as ArrayBuffer;
+      const result = await this.transferOutAbortable(activeDevice, endpointOut, buf);
+      if (!result || result.status !== 'ok') {
+        if (result?.status === 'stall') {
+          await activeDevice.clearHalt?.('out', endpointOut).catch(() => {});
+        }
+        throw new Error(
+          `WebUSB transfer status "${result?.status ?? 'unknown'}" (${result?.bytesWritten ?? 0}/${buf.byteLength} bytes written)`,
+        );
+      }
+      if (this.device !== activeDevice || this.connectionEpoch !== activeEpoch) {
+        throw new Error('Printer disconnected during transfer.');
+      }
+      if (result.bytesWritten !== buf.byteLength) {
+        throw new Error(
+          `Incomplete WebUSB transfer: ${result.bytesWritten}/${buf.byteLength} bytes written`,
+        );
+      }
+    } catch (err) {
+      throw new Error(`Print failed: ${(err as Error).message}`);
+    }
   }
 
   /** Send raw ESC/POS bytes to the printer via WebUSB. */
@@ -382,17 +523,7 @@ class PrinterService {
       throw new Error('Browser print mode is active. Use window.print() instead.');
     }
 
-    if (!this.device || this._status !== 'connected') {
-      throw new Error('Printer is not connected. Call connect() first.');
-    }
-
-    try {
-      // Copy to fresh ArrayBuffer to avoid subarray view issues.
-      const buf = new Uint8Array(data).buffer as ArrayBuffer;
-      await this.device.transferOut(this.endpointOut, buf);
-    } catch (err) {
-      throw new Error(`Print failed: ${(err as Error).message}`);
-    }
+    await this.runExclusive(() => this.printUnlocked(data));
   }
 
   /** Print using browser's print dialog with thermal-optimized styles. */
@@ -498,6 +629,10 @@ class PrinterService {
   private handleDisconnect = (event: Event): void => {
     const e = event as USBConnectionEvent;
     if (e.device === this.device) {
+      this.connectionEpoch += 1;
+      if (this.activeTransfer?.device === e.device) {
+        this.activeTransfer.abort();
+      }
       this.device = null;
       this.interfaceClaimed = false;
       this.claimedInterface = null;

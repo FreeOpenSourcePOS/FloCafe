@@ -66,18 +66,40 @@ export function SoundAlertCenter({ transport, surface, snapshot, inStatusBar = f
     return () => window.removeEventListener(DEVICE_SOUND_EVENT, onDevice);
   }, [controller]);
 
+  useEffect(() => soundEngine().onReadyChange?.(setReady), []);
+
   // Any tap satisfies the autoplay rule; the button covers a screen nobody touches.
   useEffect(() => {
-    const unlock = () => {
-      void soundEngine().unlock().then(setReady);
-    };
-    window.addEventListener('pointerdown', unlock, { once: true });
-    window.addEventListener('keydown', unlock, { once: true });
-    return () => {
+    if (ready) return;
+    let disposed = false;
+    let unlocked = false;
+    const detach = () => {
       window.removeEventListener('pointerdown', unlock);
       window.removeEventListener('keydown', unlock);
     };
-  }, []);
+    const unlock = () => {
+      if (disposed || unlocked) return;
+      void (async () => {
+        try {
+          const ok = await soundEngine().unlock();
+          if (disposed || unlocked) return;
+          if (ok) {
+            unlocked = true;
+            detach();
+            setReady(true);
+          }
+        } catch {
+          // Keep listeners attached so a subsequent gesture can retry unlocking audio.
+        }
+      })();
+    };
+    window.addEventListener('pointerdown', unlock);
+    window.addEventListener('keydown', unlock);
+    return () => {
+      disposed = true;
+      detach();
+    };
+  }, [ready]);
 
   const refreshLibrary = useCallback(async () => {
     try {

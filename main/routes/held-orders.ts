@@ -274,9 +274,48 @@ router.post(
       let heldOrderId = '';
 
       withTxn(() => {
+        const tableRow = db
+          .prepare('SELECT id, is_active FROM tables WHERE id = ?')
+          .get(tableId) as { id: string; is_active: number } | undefined;
+        if (!tableRow || Number(tableRow.is_active) !== 1) {
+          throw Object.assign(new Error('Selected table is no longer available'), {
+            statusCode: 409,
+            code: 'table_unavailable',
+          });
+        }
+
+        const activeOrder = db
+          .prepare(
+            "SELECT id FROM orders WHERE table_id = ? AND status NOT IN ('completed', 'cancelled') LIMIT 1",
+          )
+          .get(tableId) as { id: number } | undefined;
+        if (activeOrder) {
+          throw Object.assign(new Error('Table already has an active order'), {
+            statusCode: 409,
+            code: 'table_occupied',
+            existing_order_id: activeOrder.id,
+          });
+        }
+
+        let verifiedCustomerId: string | null = null;
+        if (customerId !== null && customerId !== undefined) {
+          const customerRow = db
+            .prepare(
+              'SELECT id FROM customers WHERE id = ? AND is_active = 1 AND anonymized_at IS NULL',
+            )
+            .get(String(customerId)) as { id: string } | undefined;
+          if (!customerRow) {
+            throw Object.assign(new Error('Selected customer is no longer available'), {
+              statusCode: 409,
+              code: 'customer_unavailable',
+            });
+          }
+          verifiedCustomerId = customerRow.id;
+        }
+
         const existing = db
           .prepare('SELECT id FROM held_orders WHERE table_id = ?')
-          .get(tableId) as { id: string } | undefined;
+          .get(tableRow.id) as { id: string } | undefined;
         heldOrderId = `ho-${randomUUID().slice(0, 8)}`;
 
         if (existing) {
@@ -288,7 +327,7 @@ router.post(
         `).run(
             heldOrderId,
             JSON.stringify(items),
-            customerId || null,
+            verifiedCustomerId,
             guestCount || 1,
             orderNotes || '',
             serializedWaivedChargeIds,
@@ -303,9 +342,9 @@ router.post(
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).run(
             heldOrderId,
-            tableId,
+            tableRow.id,
             JSON.stringify(items),
-            customerId || null,
+            verifiedCustomerId,
             guestCount || 1,
             orderNotes || '',
             serializedWaivedChargeIds,
@@ -318,7 +357,7 @@ router.post(
         db.prepare('UPDATE tables SET status = ?, updated_at = ? WHERE id = ?').run(
           TABLE_STATUS_HELD,
           now(),
-          tableId,
+          tableRow.id,
         );
         recordAudit({
           action: 'held_order.saved',
@@ -336,6 +375,15 @@ router.post(
       res.json({ success: true, id: heldOrderId });
     } catch (error: any) {
       res.locals.postHogError = error;
+      if (error?.statusCode) {
+        return res.status(error.statusCode).json({
+          error: error.message,
+          ...(error.code ? { code: error.code } : {}),
+          ...(error.existing_order_id !== undefined
+            ? { existing_order_id: error.existing_order_id }
+            : {}),
+        });
+      }
       console.error('[API] Hold order error:', error);
       res.status(500).json({ error: 'Could not hold order' });
     }

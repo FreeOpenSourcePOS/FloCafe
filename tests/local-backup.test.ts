@@ -841,6 +841,67 @@ async function main(): Promise<void> {
     dbModule.createBackup = originalCreateBackup;
   }
 
+  // Failed local backup records audit_log outcome = 'failure' AND emits backup.failed domain event.
+  for (const name of listLocalBackups(backupDir)) {
+    fs.unlinkSync(path.join(backupDir, name));
+  }
+  setLocalBackupEnabled(true);
+  getDatabase()
+    .prepare(
+      "INSERT OR IGNORE INTO customers (id, name) VALUES ('cust-backup-fail', 'Backup Test')",
+    )
+    .run();
+  const lastAuditId = (
+    getDatabase().prepare('SELECT COALESCE(MAX(id), 0) AS id FROM audit_log').get() as {
+      id: number;
+    }
+  ).id;
+  const lastEventSeq = (
+    getDatabase().prepare('SELECT COALESCE(MAX(seq), 0) AS seq FROM integration_events').get() as {
+      seq: number;
+    }
+  ).seq;
+  dbModule.createBackup = async () => {
+    throw new Error('injected local backup write failure');
+  };
+  try {
+    localBackup.start();
+    await localBackup.runIfDue();
+    await localBackup.stop();
+    const auditRow = getDatabase()
+      .prepare(
+        `SELECT action, outcome, details_json FROM audit_log WHERE id > ? AND action = 'backup.failed' ORDER BY id DESC LIMIT 1`,
+      )
+      .get(lastAuditId) as { action: string; outcome: string; details_json: string } | undefined;
+    assert.equal(
+      auditRow?.action,
+      'backup.failed',
+      'failed local backup writes backup.failed audit',
+    );
+    assert.equal(
+      auditRow?.outcome,
+      'failure',
+      'failed local backup records outcome = failure in audit_log',
+    );
+    const eventRow = getDatabase()
+      .prepare(
+        `SELECT type, data_json FROM integration_events WHERE seq > ? AND type = 'backup.failed' ORDER BY seq DESC LIMIT 1`,
+      )
+      .get(lastEventSeq) as { type: string; data_json: string } | undefined;
+    assert.equal(
+      eventRow?.type,
+      'backup.failed',
+      'failed local backup still emits backup.failed domain event',
+    );
+    assert.equal(
+      JSON.parse(eventRow?.data_json || '{}').destination,
+      'local',
+      'backup.failed event includes local destination',
+    );
+  } finally {
+    dbModule.createBackup = originalCreateBackup;
+  }
+
   await localBackup.stop();
   closeDatabase();
   fs.rmSync(testDir, { recursive: true, force: true });

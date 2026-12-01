@@ -799,6 +799,10 @@ async function main(): Promise<void> {
         Number(aAfter.total) > 0,
         `restore-after-zero-close: check A total re-synced (got ${aAfter.total})`,
       );
+      db.prepare(`UPDATE orders SET status = 'cancelled', updated_at = ? WHERE id = ?`).run(
+        now(),
+        orderId,
+      );
       if (tableRow(db, 'table-zb')?.status !== 'available') {
         db.prepare(`UPDATE tables SET status = 'available' WHERE id = ?`).run('table-zb');
       }

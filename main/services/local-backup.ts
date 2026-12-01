@@ -191,10 +191,12 @@ function recordLocalBackup(action: 'backup.created' | 'backup.failed', name?: st
   recordStandaloneAudit({
     action,
     entityName: name,
+    outcome: action === 'backup.failed' ? 'failure' : 'success',
     source: 'system',
     actor: { type: 'system', id: null },
     details: { destination: 'local', kind: 'automatic' },
     eventData: { destination: 'local' },
+    events: action === 'backup.failed' ? ['backup.failed'] : undefined,
   });
 }
 

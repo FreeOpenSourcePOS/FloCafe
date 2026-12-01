@@ -102,7 +102,9 @@ function createTestDom() {
         return this.childNodes.map((child: any) => child.textContent).join('');
       },
       set textContent(next: string) {
-        this.childNodes = [];
+        while (this.childNodes.length > 0) {
+          this.removeChild(this.childNodes[this.childNodes.length - 1]);
+        }
         if (next) {
           this.appendChild(this.ownerDocument.createTextNode(String(next)));
         }
@@ -136,10 +138,13 @@ function createTestDom() {
       removeChild(child: any) {
         const idx = this.childNodes.indexOf(child);
         if (idx >= 0) this.childNodes.splice(idx, 1);
-        child.parentNode = null;
-        if (this.ownerDocument?.activeElement === child) {
-          this.ownerDocument.activeElement = null;
+        for (let cur = this.ownerDocument?.activeElement; cur; cur = cur.parentNode) {
+          if (cur === child) {
+            this.ownerDocument.activeElement = null;
+            break;
+          }
         }
+        child.parentNode = null;
         return child;
       },
       addEventListener(type: string, listener: Listener) {

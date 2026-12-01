@@ -321,48 +321,15 @@ async function main() {
       strict.equal(reactivated.data?.customer?.id, driftZero.custId);
       strict.equal(reactivated.data?.customer?.is_active, 1);
 
-      // 2) IEEE-754 non-zero residue (0.1 + 0.2 = 0.30000000000000004 vs reversiblePoints = 0.3).
-      const driftRev = createRetentionFixture('drift-rev', {
-        amounts: [
-          { type: 'credit', amount: 0.1, desc: 'Cashback on bill INV-N9-drift-rev' },
-          { type: 'credit', amount: 0.2, desc: 'Cashback on bill INV-N9-drift-rev' },
-        ],
-      });
-      // Replace the two credits with an external +0.1/+0.2? Actually SUM is 0.30000000000000004 for both;
-      // also test exact 0.3 cashback against 0.1 + 0.2 customer balance:
-      const driftRevSplit = createRetentionFixture('drift-rev-split', {
-        amounts: [
-          { type: 'credit', amount: 0.3, desc: 'Cashback on bill INV-N9-drift-rev-split' },
-          { type: 'credit', amount: 0.1 },
-          { type: 'debit', amount: 0.1 },
-        ],
-      });
-      // In IEEE-754: 0.3 + 0.1 - 0.1 = 0.3 (exact), whereas 0.1 + 0.2 = 0.30000000000000004 != 0.3:
+      // 2) IEEE-754 non-zero residue (0.3 + 0.1 + 0.2 - 0.3 = 0.30000000000000004 vs reversiblePoints = 0.3).
       const driftRevMismatch = createRetentionFixture('drift-rev-mismatch', {
         amounts: [
           { type: 'credit', amount: 0.3, desc: 'Cashback on bill INV-N9-drift-rev-mismatch' },
-          { type: 'credit', amount: 0.4 },
-          { type: 'debit', amount: 0.4 },
+          { type: 'credit', amount: 0.1, desc: 'Bonus' },
+          { type: 'credit', amount: 0.2, desc: 'Bonus' },
+          { type: 'debit', amount: 0.3, desc: 'Spend' },
         ],
       });
-      // Force exact 0.1 + 0.2 balance via +0.2 +0.1 vs cashback 0.3:
-      db.prepare('DELETE FROM loyalty_ledger WHERE customer_id = ?').run(driftRevMismatch.custId);
-      db.prepare(
-        `INSERT INTO loyalty_ledger (customer_id, bill_id, type, amount, description) VALUES
-         (?, ?, 'credit', 0.3, 'Cashback on bill INV-N9-drift-rev-mismatch'),
-         (?, ?, 'credit', 0.1, 'Bonus'),
-         (?, ?, 'credit', 0.2, 'Bonus'),
-         (?, ?, 'debit', 0.3, 'Spend')`,
-      ).run(
-        driftRevMismatch.custId,
-        driftRevMismatch.billId,
-        driftRevMismatch.custId,
-        driftRevMismatch.billId,
-        driftRevMismatch.custId,
-        driftRevMismatch.billId,
-        driftRevMismatch.custId,
-        driftRevMismatch.billId,
-      );
       const revMismatchImpact = await check(`/api/bills/${driftRevMismatch.billId}/retention`);
       strict.equal(revMismatchImpact.status, 200);
       strict.equal(revMismatchImpact.data.customer?.canDeactivateAfterReversal, true);
@@ -376,8 +343,6 @@ async function main() {
         ).status,
         200,
       );
-      void driftRev;
-      void driftRevSplit;
 
       // 3) 3-decimal currency (BHD): 0.001 is 1 fil (non-zero, must NOT deactivate);
       //    0.001 + 0.002 - 0.003 is 0 fils (must deactivate).

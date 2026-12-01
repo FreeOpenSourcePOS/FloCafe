@@ -258,7 +258,7 @@ export function effectiveMinSelection(isRequired: boolean | number, minSelection
   return Boolean(isRequired) ? Math.max(1, min) : min;
 }
 
-function validateSelectionBounds(
+export function validateSelectionBounds(
   minSelection: number,
   maxSelection: number,
   activeAddonCount: number,

@@ -185,6 +185,94 @@ async function main() {
       0,
       'legacy broken group was deactivated',
     );
+    res = await call('get', '/api/removal/addon_group/legacy-broken-deactivate');
+    assertEqualOrThrow(res.status, 200, 'assess archived legacy broken required group');
+    assertOrThrow(
+      blockerKeys(res.body, 'restore').includes('min_selection'),
+      'archived legacy broken required group reports min_selection blocker on restore',
+    );
+    res = await call('post', '/api/removal/addon_group/legacy-broken-deactivate').send({
+      action: 'restore',
+    });
+    assertEqualOrThrow(
+      res.status,
+      409,
+      'restore of archived legacy broken required group is blocked',
+    );
+    assertOrThrow(
+      blockerKeys(res.body, 'restore').includes('min_selection'),
+      'refused addon_group restore includes min_selection blocker',
+    );
+    assertEqualOrThrow(
+      one('SELECT is_active FROM addon_groups WHERE id = ?', 'legacy-broken-deactivate').is_active,
+      0,
+      'refused restore leaves legacy broken group inactive',
+    );
+
+    // Archiving a required group, removing its sole add-on while inactive, then restoring must block.
+    res = await call('post', `/api/removal/addon_group/${reqGroupId}`).send({ action: 'archive' });
+    assertEqualOrThrow(res.status, 200, 'archive required group with sole add-on');
+    res = await call('post', `/api/removal/addon/${soleAddonId}`).send({ action: 'archive' });
+    assertEqualOrThrow(res.status, 200, 'archive sole add-on while parent group is inactive');
+    res = await call('post', `/api/removal/addon_group/${reqGroupId}`).send({ action: 'restore' });
+    assertEqualOrThrow(
+      res.status,
+      409,
+      'restore of required group with zero active add-ons is blocked',
+    );
+    assertOrThrow(
+      blockerKeys(res.body, 'restore').includes('min_selection'),
+      'required group restore with zero active add-ons reports min_selection blocker',
+    );
+    res = await call('put', `/api/addon-groups/${reqGroupId}`).send({
+      is_active: false,
+      addons: [{ id: soleAddonId, name: 'Sole Option', price: 1, is_active: true }],
+    });
+    assertEqualOrThrow(res.status, 200, 're-enable sole add-on on inactive required group');
+    res = await call('post', `/api/removal/addon_group/${reqGroupId}`).send({ action: 'restore' });
+    assertEqualOrThrow(
+      res.status,
+      200,
+      'restore of required group succeeds once an active add-on is present',
+    );
+    assertEqualOrThrow(
+      one('SELECT is_active FROM addon_groups WHERE id = ?', reqGroupId).is_active,
+      1,
+      'restored required group is active',
+    );
+
+    // Non-required group with min_selection=2 cannot restore when only 1 active add-on remains.
+    insert('addon_groups', {
+      id: 'archived-opt-min2',
+      name: 'Archived Optional Min 2',
+      is_required: 0,
+      min_selection: 2,
+      max_selection: 3,
+      is_active: 0,
+      created_at: now(),
+      updated_at: now(),
+    });
+    insert('addons', {
+      id: 'archived-opt-a1',
+      addon_group_id: 'archived-opt-min2',
+      name: 'Only Remaining',
+      price: 1,
+      is_active: 1,
+      created_at: now(),
+      updated_at: now(),
+    });
+    res = await call('post', '/api/removal/addon_group/archived-opt-min2').send({
+      action: 'restore',
+    });
+    assertEqualOrThrow(
+      res.status,
+      409,
+      'restore of optional group below min_selection is blocked',
+    );
+    assertOrThrow(
+      blockerKeys(res.body, 'restore').includes('min_selection'),
+      'optional group restore below min_selection reports min_selection blocker',
+    );
 
     insert('addon_groups', {
       id: 'legacy-broken-unrequire',
@@ -548,6 +636,99 @@ async function main() {
     assertOrThrow(
       blockerKeys(res.body, 'restore').includes('inventory_link'),
       '2-hop incoming chain reports inventory_link blocker on restore',
+    );
+
+    // Variant restore revalidates inventory_product_id (archived target, 2-hop chain, self-link).
+    insert('products', { id: 'p-vlink-root', name: 'Variant Link Root', price: 2 });
+    insert('products', { id: 'p-vlink-target', name: 'Variant Link Target', price: 4 });
+    insert('products', { id: 'p-vlink-owner', name: 'Variant Link Owner', price: 8 });
+    insert('product_variants', {
+      id: 'v-vlink',
+      product_id: 'p-vlink-owner',
+      name: 'Linked Cup',
+      price: 9,
+      inventory_product_id: 'p-vlink-target',
+      is_active: 1,
+    });
+    res = await call('post', '/api/removal/product_variant/v-vlink').send({ action: 'archive' });
+    assertEqualOrThrow(res.status, 200, 'archive linked variant');
+    res = await call('post', '/api/removal/product/p-vlink-target').send({ action: 'archive' });
+    assertEqualOrThrow(res.status, 200, 'archive target product once variant is inactive');
+
+    res = await call('get', '/api/removal/product_variant/v-vlink');
+    assertEqualOrThrow(res.status, 200, 'assess archived variant with archived target');
+    assertOrThrow(
+      blockerKeys(res.body, 'restore').includes('inventory_link'),
+      'variant assess reports inventory_link blocker when target is archived',
+    );
+    res = await call('post', '/api/removal/product_variant/v-vlink').send({ action: 'restore' });
+    assertEqualOrThrow(
+      res.status,
+      409,
+      'variant restore blocked when inventory_product_id target is archived',
+    );
+    assertOrThrow(
+      blockerKeys(res.body, 'restore').includes('inventory_link'),
+      'archived target reports inventory_link blocker on variant restore',
+    );
+    assertEqualOrThrow(
+      one('SELECT is_active, inventory_product_id FROM product_variants WHERE id = ?', 'v-vlink')
+        .inventory_product_id,
+      'p-vlink-target',
+      'refused variant restore keeps inventory_product_id intact',
+    );
+
+    res = await call('post', '/api/removal/product/p-vlink-target').send({ action: 'restore' });
+    assertEqualOrThrow(res.status, 200, 'restore target product');
+    res = await call('put', '/api/products/p-vlink-target').send({
+      inventory_product_id: 'p-vlink-root',
+    });
+    assertEqualOrThrow(res.status, 200, 'link target product to root while variant is archived');
+    res = await call('post', '/api/removal/product_variant/v-vlink').send({ action: 'restore' });
+    assertEqualOrThrow(
+      res.status,
+      409,
+      'variant restore blocked when target is itself linked (2-hop chain)',
+    );
+    assertOrThrow(
+      blockerKeys(res.body, 'restore').includes('inventory_link'),
+      '2-hop chain reports inventory_link blocker on variant restore',
+    );
+
+    res = await call('put', '/api/products/p-vlink-target').send({ inventory_product_id: null });
+    assertEqualOrThrow(res.status, 200, 'unlink target product from root');
+    res = await call('post', '/api/removal/product_variant/v-vlink').send({ action: 'restore' });
+    assertEqualOrThrow(
+      res.status,
+      200,
+      'variant restore succeeds once target is active and unlinked',
+    );
+    assertEqualOrThrow(
+      one('SELECT is_active FROM product_variants WHERE id = ?', 'v-vlink').is_active,
+      1,
+      'restored variant is active',
+    );
+
+    insert('product_variants', {
+      id: 'v-vlink-self',
+      product_id: 'p-vlink-owner',
+      name: 'Self Linked Variant',
+      price: 9,
+      inventory_product_id: 'p-vlink-owner',
+      is_active: 0,
+      archived_at: now(),
+    });
+    res = await call('post', '/api/removal/product_variant/v-vlink-self').send({
+      action: 'restore',
+    });
+    assertEqualOrThrow(
+      res.status,
+      409,
+      'variant restore blocked when inventory_product_id points to parent product',
+    );
+    assertOrThrow(
+      blockerKeys(res.body, 'restore').includes('inventory_link'),
+      'self-linked variant reports inventory_link blocker on restore',
     );
 
     // ── 4. N8 / S6: Customer import_batch_id bulk removal > 500 ────────────

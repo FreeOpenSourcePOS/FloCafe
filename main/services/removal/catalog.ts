@@ -2,7 +2,7 @@
 import type Database from 'better-sqlite3';
 import type { RemovalAction, RemovalBlocker } from '../../../shared/removal';
 import { now } from '../../db';
-import { wouldBreakMinSelection } from '../../routes/addon-groups';
+import { validateSelectionBounds, wouldBreakMinSelection } from '../../routes/addon-groups';
 import { findDuplicateSiblingCategory } from '../../routes/categories';
 import { emitDomainEvent } from '../domain-events';
 import {
@@ -132,6 +132,19 @@ function inventoryLinks(db: Database.Database, id: string, activeOnly: boolean):
   );
 }
 
+function invalidVariantInventoryLink(
+  db: Database.Database,
+  productId: string,
+  inventoryProductId: string | null | undefined,
+): boolean {
+  if (!inventoryProductId) return false;
+  if (inventoryProductId === productId) return true;
+  const target = db
+    .prepare('SELECT id, inventory_product_id FROM products WHERE id = ? AND deleted_at IS NULL')
+    .get(inventoryProductId) as { id: string; inventory_product_id?: string | null } | undefined;
+  return !target || Boolean(target.inventory_product_id);
+}
+
 function invalidProductInventoryLink(
   db: Database.Database,
   productId: string,
@@ -172,13 +185,9 @@ function invalidProductInventoryLink(
     )
     .all(productId) as { inventory_product_id: string }[];
   for (const variantLink of activeVariantLinks) {
-    if (variantLink.inventory_product_id === productId) return true;
-    const target = db
-      .prepare('SELECT id, inventory_product_id FROM products WHERE id = ? AND deleted_at IS NULL')
-      .get(variantLink.inventory_product_id) as
-      | { id: string; inventory_product_id?: string | null }
-      | undefined;
-    if (!target || target.inventory_product_id) return true;
+    if (invalidVariantInventoryLink(db, productId, variantLink.inventory_product_id)) {
+      return true;
+    }
   }
   return false;
 }
@@ -331,6 +340,7 @@ type VariantRow = {
   sku: string | null;
   price: number;
   barcode: string | null;
+  inventory_product_id: string | null;
   archived_at: string | null;
 };
 
@@ -378,6 +388,11 @@ registerRemovalAdapter('product_variant', {
         blocker('barcode_in_use', barcodeInUse(db, [variant.barcode], { excludeVariantId: id }), [
           'restore',
         ]),
+        blocker(
+          'inventory_link',
+          invalidVariantInventoryLink(db, variant.product_id, variant.inventory_product_id) ? 1 : 0,
+          ['restore'],
+        ),
       );
     }
     return {
@@ -633,11 +648,46 @@ function groupAddonIds(db: Database.Database, groupId: string): string[] {
 registerRemovalAdapter('addon_group', {
   assess: ({ db }, id) => {
     const group = db.prepare('SELECT * FROM addon_groups WHERE id = ?').get(id) as
-      | { name: string; is_active: number }
+      | {
+          name: string;
+          is_active: number;
+          is_required: number;
+          min_selection: number | null;
+          max_selection: number | null;
+        }
       | undefined;
     if (!group) return null;
     const usage = addonUsage(db, 'addon_group_id', id);
     const archived = group.is_active === 0;
+    const blockers: RemovalBlocker[] = [
+      blocker(
+        'held_orders',
+        heldTablesContaining(db, 'addon', groupAddonIds(db, id)).length,
+        ['delete'],
+        ['discard_held_orders'],
+      ),
+    ];
+    if (archived) {
+      const activeAddons = countRows(
+        db,
+        'SELECT COUNT(*) AS n FROM addons WHERE addon_group_id = ? AND is_active = 1',
+        id,
+      );
+      blockers.push(
+        blocker(
+          'min_selection',
+          validateSelectionBounds(
+            group.min_selection ?? 0,
+            group.max_selection ?? 1,
+            activeAddons,
+            group.is_required,
+          )
+            ? 1
+            : 0,
+          ['restore'],
+        ),
+      );
+    }
     return {
       name: group.name,
       state: archived ? 'archived' : 'active',
@@ -655,14 +705,7 @@ registerRemovalAdapter('addon_group', {
           id,
         ),
       }),
-      blockers: [
-        blocker(
-          'held_orders',
-          heldTablesContaining(db, 'addon', groupAddonIds(db, id)).length,
-          ['delete'],
-          ['discard_held_orders'],
-        ),
-      ],
+      blockers,
       actions: lifecycle(archived, usage.order_lines + usage.inventory_movements > 0),
     };
   },

@@ -808,14 +808,15 @@ export default function ProductsPage() {
   };
 
   const openEditAddonGroup = (group: AddonGroup) => {
+    const isRequired = Boolean(group.is_required);
     setEditingAddonGroup(group);
     setAddonForm({
       name: group.name,
       description: group.description || '',
-      is_required: Boolean(group.is_required),
+      is_required: isRequired,
       allow_multiple_quantities: Boolean(group.allow_multiple_quantities),
-      min_selection: group.min_selection,
-      max_selection: group.max_selection,
+      min_selection: isRequired ? Math.max(1, group.min_selection) : group.min_selection,
+      max_selection: isRequired ? Math.max(1, group.max_selection) : group.max_selection,
     });
     setAddonList(
       group.addons?.map((a) => ({

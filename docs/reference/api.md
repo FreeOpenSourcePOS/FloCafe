@@ -472,8 +472,7 @@ loyalty entries, printing, WhatsApp, and order inventory movements. `POST /:id/r
 `action` (`archive`, `restore`, or `delete`), optional boolean `deactivateCustomer` and
 `reversePoints`, and `confirmation` for permanent deletion. A successful write returns
 `{ success: true }`. The transaction rechecks eligibility and returns `409` if the selected
-action or confirmation is invalid for the current bill. For customer-linked bills, both endpoints
-return `409` (`regional_not_configured`) when store regional settings are not configured.
+action or confirmation is invalid for the current bill.
 
 Soft deletion applies to bills from cancelled orders and settled bills from completed orders.
 Permanent deletion requires a cancelled order with one unpaid, unsplit bill and no payment,
@@ -481,11 +480,11 @@ refund, loyalty, print, or WhatsApp history. The invoice number is retired and t
 inventory movements are preserved. The exact invoice number confirms deletion.
 
 Customer deactivation requires an active customer with no other order, held order, or bill links, no table
-reservation, and a zero wallet balance (within a floating-point tolerance of `1e-9` of a currency minor
-unit) after any selected reversal. Reversal adds a single compensating debit for the paid bill’s cashback
-when the available wallet balance covers it (within the same tolerance) and the bill has no refunds.
-Restoring a bill clears its archive status. Wallet and customer changes are separate actions and persist
-after a bill is restored. The order audit log records the actor and the effects of each action.
+reservation, and an exact zero wallet balance (summed with exact decimal arithmetic across `loyalty_ledger`
+rows) after any selected reversal. Reversal adds a single compensating debit for the paid bill’s cashback
+when the exact available wallet balance covers it and the bill has no refunds. Restoring a bill clears
+its archive status. Wallet and customer changes are separate actions and persist after a bill is restored.
+The order audit log records the actor and the effects of each action.
 
 ### Refunds
 

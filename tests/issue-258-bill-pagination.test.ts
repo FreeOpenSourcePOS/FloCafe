@@ -233,7 +233,7 @@ async function main() {
     strict.notEqual(generateBillNumber(), reusedCandidate);
 
     console.log(
-      '\n─── Scenario D: bill-retention loyalty balance checks use currency minor units ───',
+      '\n─── Scenario D: bill-retention loyalty balance checks use exact decimal summation ───',
     );
     const prevCurrencyRow = db
       .prepare("SELECT value FROM settings WHERE key = 'currency'")
@@ -405,25 +405,125 @@ async function main() {
       strict.equal(bhdZeroImpact.status, 200);
       strict.equal(bhdZeroImpact.data.customer?.canDeactivate, true);
 
-      // 5) Country-derived 3-decimal currency (BH -> BHD) when explicit currency setting is absent.
-      setSetting('country', 'BH');
-      db.prepare("DELETE FROM settings WHERE key = 'currency'").run();
-      const countryDerivedImpact = await check(`/api/bills/${bhdOneFil.billId}/retention`);
-      strict.equal(countryDerivedImpact.status, 200);
-      strict.equal(countryDerivedImpact.data.customer?.canDeactivate, false);
+      // 5) Large-balance exact-zero and exact-reversal cases where IEEE-754 float SUM drifts > 1e-12 / 1e-11.
+      const largeBhdZero = createRetentionFixture('large-bhd-zero', {
+        amounts: [
+          { type: 'credit', amount: 10000.002 },
+          { type: 'credit', amount: 0.002 },
+          { type: 'credit', amount: 0.002 },
+          { type: 'debit', amount: 10000.006 },
+        ],
+      });
+      const largeBhdZeroImpact = await check(`/api/bills/${largeBhdZero.billId}/retention`);
+      strict.equal(largeBhdZeroImpact.status, 200);
+      strict.equal(largeBhdZeroImpact.data.customer?.canDeactivate, true);
+      strict.equal(
+        (
+          await mutate(`/api/bills/${largeBhdZero.billId}/retention`, {
+            action: 'archive',
+            deactivateCustomer: true,
+          })
+        ).status,
+        200,
+      );
+      strict.equal(
+        db.prepare('SELECT is_active FROM customers WHERE id = ?').get(largeBhdZero.custId)
+          .is_active,
+        0,
+      );
 
-      // 6) Unconfigured regional settings return HTTP 409 regional_not_configured for customer-linked bills,
-      //    while customer-less bills continue to succeed without regional settings.
+      setCurrency('USD');
+      const largeUsdZero = createRetentionFixture('large-usd-zero', {
+        amounts: [
+          { type: 'credit', amount: 100000.01 },
+          { type: 'credit', amount: 0.01 },
+          { type: 'credit', amount: 0.01 },
+          { type: 'debit', amount: 100000.03 },
+        ],
+      });
+      const largeUsdZeroImpact = await check(`/api/bills/${largeUsdZero.billId}/retention`);
+      strict.equal(largeUsdZeroImpact.status, 200);
+      strict.equal(largeUsdZeroImpact.data.customer?.canDeactivate, true);
+      strict.equal(
+        (
+          await mutate(`/api/bills/${largeUsdZero.billId}/retention`, {
+            action: 'archive',
+            deactivateCustomer: true,
+          })
+        ).status,
+        200,
+      );
+      strict.equal(
+        db.prepare('SELECT is_active FROM customers WHERE id = ?').get(largeUsdZero.custId)
+          .is_active,
+        0,
+      );
+
+      const largeExactReversal = createRetentionFixture('large-exact-rev', {
+        amounts: [
+          { type: 'credit', amount: 100000.01, desc: 'Bonus' },
+          { type: 'credit', amount: 0.01, desc: 'Bonus' },
+          { type: 'credit', amount: 0.01, desc: 'Bonus' },
+          { type: 'debit', amount: 100000.03, desc: 'Spend' },
+          {
+            type: 'credit',
+            amount: 100000.01,
+            desc: 'Cashback on bill INV-N9-large-exact-rev',
+          },
+        ],
+      });
+      const largeRevImpact = await check(`/api/bills/${largeExactReversal.billId}/retention`);
+      strict.equal(largeRevImpact.status, 200);
+      strict.equal(largeRevImpact.data.reversiblePoints, 100000.01);
+      strict.equal(largeRevImpact.data.customer?.canDeactivateAfterReversal, true);
+      strict.equal(
+        (
+          await mutate(`/api/bills/${largeExactReversal.billId}/retention`, {
+            action: 'archive',
+            reversePoints: true,
+            deactivateCustomer: true,
+          })
+        ).status,
+        200,
+      );
+      strict.equal(
+        db.prepare('SELECT is_active FROM customers WHERE id = ?').get(largeExactReversal.custId)
+          .is_active,
+        0,
+      );
+
+      // 6) Exact decimal summation does not depend on regional settings: both customer-linked and walk-in bills succeed.
       db.prepare("DELETE FROM settings WHERE key IN ('country', 'currency')").run();
-      const unconfiguredGet = await check(`/api/bills/${bhdOneFil.billId}/retention`);
-      strict.equal(unconfiguredGet.status, 409);
-      strict.equal(unconfiguredGet.data?.error, 'regional_not_configured');
-      const unconfiguredPost = await mutate(`/api/bills/${bhdOneFil.billId}/retention`, {
+      const unconfiguredNonZeroGet = await check(`/api/bills/${bhdOneFil.billId}/retention`);
+      strict.equal(unconfiguredNonZeroGet.status, 200);
+      strict.equal(unconfiguredNonZeroGet.data.customer?.canDeactivate, false);
+      const unconfiguredNonZeroPost = await mutate(`/api/bills/${bhdOneFil.billId}/retention`, {
         action: 'archive',
         deactivateCustomer: true,
       });
-      strict.equal(unconfiguredPost.status, 409);
-      strict.equal(unconfiguredPost.data?.error, 'regional_not_configured');
+      strict.equal(unconfiguredNonZeroPost.status, 409);
+      strict.notEqual(unconfiguredNonZeroPost.data?.error, 'regional_not_configured');
+
+      const unconfiguredZero = createRetentionFixture('unconfigured-zero', {
+        amounts: [
+          { type: 'credit', amount: 0.1 },
+          { type: 'credit', amount: 0.2 },
+          { type: 'debit', amount: 0.3 },
+        ],
+      });
+      const unconfiguredZeroGet = await check(`/api/bills/${unconfiguredZero.billId}/retention`);
+      strict.equal(unconfiguredZeroGet.status, 200);
+      strict.equal(unconfiguredZeroGet.data.customer?.canDeactivate, true);
+      const unconfiguredZeroPost = await mutate(`/api/bills/${unconfiguredZero.billId}/retention`, {
+        action: 'archive',
+        deactivateCustomer: true,
+      });
+      strict.equal(unconfiguredZeroPost.status, 200);
+      strict.equal(
+        db.prepare('SELECT is_active FROM customers WHERE id = ?').get(unconfiguredZero.custId)
+          .is_active,
+        0,
+      );
 
       const walkInOrderRes = db
         .prepare(

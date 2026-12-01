@@ -1,11 +1,68 @@
 import { Router, type ErrorRequestHandler, type Request } from 'express';
-import { getCurrencyMinorUnitFactor, RegionalNotConfiguredError } from '../countries';
 import { getDatabase, now, recordOrderAudit } from '../db';
 import { requirePermission } from '../services/authorization';
-import { getTenantCurrency } from '../services/refund';
 import type { BillRetentionImpact } from '../../shared/bill-retention';
 
 type Db = ReturnType<typeof getDatabase>;
+type ExactDecimal = { unscaled: bigint; scale: number };
+
+const ZERO_DECIMAL: ExactDecimal = { unscaled: 0n, scale: 0 };
+
+function parseExactDecimal(value: number): ExactDecimal {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new RangeError('Loyalty ledger amount must be a finite number');
+  }
+  if (value === 0) return ZERO_DECIMAL;
+  const text = value.toString().toLowerCase();
+  const negative = text.startsWith('-');
+  const [mantissa, expPart] = (negative ? text.slice(1) : text).split('e');
+  const exponent = expPart ? Number(expPart) : 0;
+  const [whole, fraction = ''] = mantissa.split('.');
+  let unscaled = BigInt(`${whole}${fraction}`);
+  if (negative) unscaled = -unscaled;
+  const scale = fraction.length - exponent;
+  if (scale < 0) {
+    return { unscaled: unscaled * 10n ** BigInt(-scale), scale: 0 };
+  }
+  return { unscaled, scale };
+}
+
+function sumExactDecimals(values: ExactDecimal[]): ExactDecimal {
+  let maxScale = 0;
+  for (const value of values) {
+    if (value.scale > maxScale) maxScale = value.scale;
+  }
+  let total = 0n;
+  for (const value of values) {
+    total +=
+      value.scale === maxScale
+        ? value.unscaled
+        : value.unscaled * 10n ** BigInt(maxScale - value.scale);
+  }
+  return { unscaled: total, scale: maxScale };
+}
+
+function compareExactDecimals(a: ExactDecimal, b: ExactDecimal): -1 | 0 | 1 {
+  const scale = Math.max(a.scale, b.scale);
+  const aScaled = a.scale === scale ? a.unscaled : a.unscaled * 10n ** BigInt(scale - a.scale);
+  const bScaled = b.scale === scale ? b.unscaled : b.unscaled * 10n ** BigInt(scale - b.scale);
+  if (aScaled < bScaled) return -1;
+  if (aScaled > bScaled) return 1;
+  return 0;
+}
+
+function exactDecimalToNumber({ unscaled, scale }: ExactDecimal): number {
+  if (unscaled === 0n) return 0;
+  if (scale === 0) return Number(unscaled);
+  const negative = unscaled < 0n;
+  const digits = (negative ? -unscaled : unscaled).toString();
+  const text =
+    digits.length <= scale
+      ? `0.${'0'.repeat(scale - digits.length)}${digits}`
+      : `${digits.slice(0, digits.length - scale)}.${digits.slice(digits.length - scale)}`;
+  return Number(negative ? `-${text}` : text);
+}
+
 type RetentionBill = {
   id: number;
   bill_number: string;
@@ -73,9 +130,7 @@ function assess(db: Db, id: string) {
   const customer = customerId
     ? (db
         .prepare(`
-    SELECT name, is_active, (SELECT COALESCE(SUM(CASE type
-      WHEN 'credit' THEN amount WHEN 'debit' THEN -amount ELSE 0 END), 0)
-      FROM loyalty_ledger WHERE customer_id = customers.id) AS balance,
+    SELECT name, is_active,
       EXISTS(SELECT 1 FROM orders WHERE customer_id = customers.id AND id <> ?)
       OR EXISTS(SELECT 1 FROM bills WHERE customer_id = customers.id AND id <> ?)
       OR EXISTS(SELECT 1 FROM held_orders WHERE customer_id = customers.id)
@@ -83,28 +138,54 @@ function assess(db: Db, id: string) {
     FROM customers WHERE id = ?
   `)
         .get(bill.order_id, bill.id, customerId) as
-        | { name: string; is_active: number; balance: number; has_other_links: number }
+        | { name: string; is_active: number; has_other_links: number }
         | undefined)
     : undefined;
 
-  const eps = customer ? 1e-9 / getCurrencyMinorUnitFactor(getTenantCurrency(db)) : 0;
+  const ledgerRows =
+    customer && customerId
+      ? (db
+          .prepare(`
+      SELECT bill_id, type, amount, description
+      FROM loyalty_ledger
+      WHERE customer_id = ?
+    `)
+          .all(customerId) as Array<{
+          bill_id: number | null;
+          type: string;
+          amount: number;
+          description: string | null;
+        }>)
+      : [];
 
-  let reversiblePoints = 0;
-  if (
-    customer &&
-    customerId &&
+  const canCheckReversal =
+    Boolean(customer && customerId) &&
     bill.payment_status === 'paid' &&
     !bill.loyalty_reversed_at &&
-    !counts.refunds
-  ) {
-    const { amount } = db
-      .prepare(`
-      SELECT COALESCE(SUM(amount), 0) AS amount FROM loyalty_ledger
-      WHERE bill_id = ? AND customer_id = ? AND type = 'credit' AND description = ?
-    `)
-      .get(bill.id, customerId, `Cashback on bill ${bill.bill_number}`) as { amount: number };
-    if (amount > eps && customer.balance + eps >= amount) reversiblePoints = amount;
+    !counts.refunds;
+  const cashbackDescription = `Cashback on bill ${bill.bill_number}`;
+  const balanceEntries: ExactDecimal[] = [];
+  const cashbackEntries: ExactDecimal[] = [];
+  for (const row of ledgerRows) {
+    if (row.type === 'credit') {
+      const amount = parseExactDecimal(row.amount);
+      balanceEntries.push(amount);
+      if (canCheckReversal && row.bill_id === bill.id && row.description === cashbackDescription) {
+        cashbackEntries.push(amount);
+      }
+    } else if (row.type === 'debit') {
+      const amount = parseExactDecimal(row.amount);
+      balanceEntries.push({ unscaled: -amount.unscaled, scale: amount.scale });
+    }
   }
+
+  const balance = sumExactDecimals(balanceEntries);
+  const cashback = sumExactDecimals(cashbackEntries);
+  const reversible =
+    canCheckReversal && cashback.unscaled > 0n && compareExactDecimals(balance, cashback) >= 0
+      ? cashback
+      : ZERO_DECIMAL;
+  const reversiblePoints = exactDecimalToNumber(reversible);
 
   const canDeactivate = Boolean(
     customer?.is_active &&
@@ -139,11 +220,12 @@ function assess(db: Db, id: string) {
     customer: customer
       ? {
           name: customer.name,
-          canDeactivate: canDeactivate && Math.abs(customer.balance) <= eps,
+          canDeactivate: canDeactivate && balance.unscaled === 0n,
           canDeactivateAfterReversal:
             canDeactivate &&
-            reversiblePoints > eps &&
-            Math.abs(customer.balance - reversiblePoints) <= eps,
+            reversible.unscaled > 0n &&
+            reversiblePoints > 0 &&
+            compareExactDecimals(balance, reversible) === 0,
         }
       : null,
     reversiblePoints,
@@ -251,10 +333,6 @@ router.post('/:id/retention', permission, readPermission, (req, res) => {
 
 const handleRetentionError: ErrorRequestHandler = (error, _req, res, _next) => {
   res.locals.postHogError = error;
-  if (error instanceof RegionalNotConfiguredError) {
-    res.status(409).json({ error: 'regional_not_configured' });
-    return;
-  }
   console.error('[Bill Retention] Internal error:', error);
   res.status(500).json({ error: 'Internal server error' });
 };

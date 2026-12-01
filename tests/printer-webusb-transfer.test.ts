@@ -248,7 +248,7 @@ async function run(): Promise<void> {
 
       const hungPrint = printerService.print(new Uint8Array([1, 2, 3]));
       const queuedPrint = printerService.print(new Uint8Array([4, 5, 6]));
-      // Yield a microtask so hungPrint enters transferOutBounded.
+      // Yield a microtask so hungPrint enters transferOutAbortable.
       await new Promise((r) => setTimeout(r, 10));
 
       const disconnectResult = await Promise.race([
@@ -274,47 +274,7 @@ async function run(): Promise<void> {
       await printerService.disconnect();
     }
 
-    // 4c. Hung transferOut() times out cleanly, closes the device, and frees connectLock.
-    {
-      const origSetTimeout = globalThis.setTimeout;
-      const origClearTimeout = globalThis.clearTimeout;
-      const capturedTimeouts: Array<{ fn: () => void; ms: number }> = [];
-      (globalThis as any).setTimeout = (fn: () => void, ms = 0) => {
-        if (ms >= 15_000) {
-          capturedTimeouts.push({ fn, ms });
-          return { fakeTimer: true };
-        }
-        return origSetTimeout(fn, ms);
-      };
-      (globalThis as any).clearTimeout = (id: any) => {
-        if (id && typeof id === 'object' && id.fakeTimer) return;
-        origClearTimeout(id);
-      };
-
-      try {
-        const stuckMock = makeMockDevice({
-          productName: 'Timeout Printer',
-          vendorId: 0x04bb,
-          transferOut: () => new Promise(() => {}),
-        });
-        setNavigatorUsb([stuckMock.device]);
-        await printerService.connect();
-
-        const stuckPrint = printerService.print(new Uint8Array([9, 8, 7]));
-        await new Promise((r) => origSetTimeout(r, 10));
-        assert.equal(capturedTimeouts.length, 1, 'transferOut arms timeout timer');
-        capturedTimeouts[0].fn();
-
-        await assert.rejects(() => stuckPrint, /timed out/i);
-        assert.equal(stuckMock.closeCalls, 1, 'timed-out transfer closes device');
-        assert.equal(printerService.isConnected, false, 'timed-out transfer resets connection');
-      } finally {
-        globalThis.setTimeout = origSetTimeout;
-        globalThis.clearTimeout = origClearTimeout;
-      }
-    }
-
-    // 4d. Queued connect() while transferOut() is active does not mark status='connecting' or fail the print.
+    // 4c. Queued connect() while transferOut() is active does not mark status='connecting' or fail the print.
     {
       let releaseTransfer!: () => void;
       const transferGate = new Promise<void>((resolve) => {
@@ -367,7 +327,7 @@ async function run(): Promise<void> {
       await printerService.disconnect();
     }
 
-    // 4e. Queued printToConfiguredDevice() and connect() abort without opening or remembering a device when disconnect() is pending.
+    // 4d. Queued printToConfiguredDevice() and connect() abort without opening or remembering a device when disconnect() is pending.
     {
       const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
       const storage = new Map<string, string>();

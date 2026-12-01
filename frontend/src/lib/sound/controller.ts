@@ -52,11 +52,6 @@ export class AlertController {
         this.active.set(key, { ...alert, persistent: false });
         this.schedule(key, () => this.acknowledge(key), ALERT_BANNER_MS);
         changed = true;
-      } else if (!alert.persistent && setting.repeat === 'until_ack') {
-        this.clearTimers(key);
-        this.active.set(key, { ...alert, persistent: true });
-        this.schedule(key, () => this.ring(key, Number.POSITIVE_INFINITY), ALERT_REPEAT_GAP_MS);
-        changed = true;
       }
     }
     if (changed) this.emit();

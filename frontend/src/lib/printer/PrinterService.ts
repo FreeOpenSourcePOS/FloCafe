@@ -17,13 +17,6 @@ type StatusListener = (status: PrinterStatus, info?: PrinterInfo) => void;
 const ESCPOS_USB_CLASS = 0x07;
 const PRINTER_INTERFACE = 0;
 const LAST_PRINTER_KEY = 'flo-last-usb-printer';
-const TRANSFER_TIMEOUT_MS = 15_000;
-
-class TransferTimeoutError extends Error {
-  constructor(timeoutMs: number) {
-    super(`WebUSB transfer timed out after ${timeoutMs}ms.`);
-  }
-}
 
 interface RememberedPrinter {
   vendorId: number;
@@ -441,21 +434,17 @@ class PrinterService {
     });
   }
 
-  private transferOutBounded(
+  private transferOutAbortable(
     device: USBDevice,
     endpointOut: number,
     buf: ArrayBuffer,
   ): Promise<USBOutTransferResult> {
     return new Promise<USBOutTransferResult>((resolve, reject) => {
       let settled = false;
-      const timer = setTimeout(() => {
-        finish(() => reject(new TransferTimeoutError(TRANSFER_TIMEOUT_MS)));
-      }, TRANSFER_TIMEOUT_MS);
 
       const finish = (cb: () => void) => {
         if (settled) return;
         settled = true;
-        clearTimeout(timer);
         if (this.activeTransfer === transferHandle) {
           this.activeTransfer = null;
         }
@@ -469,7 +458,7 @@ class PrinterService {
       this.activeTransfer = transferHandle;
 
       const transferPromise = device.transferOut(endpointOut, buf);
-      // Prevent unhandled rejection if abort or timeout settles before the USB promise rejects.
+      // Prevent unhandled rejection if abort settles before the USB promise rejects.
       transferPromise.catch(() => {});
       transferPromise.then(
         (result) => finish(() => resolve(result)),
@@ -496,7 +485,7 @@ class PrinterService {
     try {
       // Copy to fresh ArrayBuffer to avoid subarray view issues.
       const buf = new Uint8Array(data).buffer as ArrayBuffer;
-      const result = await this.transferOutBounded(activeDevice, endpointOut, buf);
+      const result = await this.transferOutAbortable(activeDevice, endpointOut, buf);
       if (!result || result.status !== 'ok') {
         if (result?.status === 'stall') {
           await activeDevice.clearHalt?.('out', endpointOut).catch(() => {});
@@ -514,13 +503,6 @@ class PrinterService {
         );
       }
     } catch (err) {
-      if (
-        err instanceof TransferTimeoutError &&
-        this.device === activeDevice &&
-        this.connectionEpoch === activeEpoch
-      ) {
-        await this.disconnectUnlocked();
-      }
       throw new Error(`Print failed: ${(err as Error).message}`);
     }
   }

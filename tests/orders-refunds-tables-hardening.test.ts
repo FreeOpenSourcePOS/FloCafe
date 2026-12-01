@@ -1125,6 +1125,211 @@ async function main() {
             `${label}: remaining balance preserves 10500 for packaging charge plus its exclusive tax`,
           );
         }
+
+        // Discounted exclusive-tax bill with untaxed delivery under document-scope tax rounding
+        // ($1.06 item at 5% exclusive tax, $0.16 discount -> $0.90 net + $0.05 doc-rounded tax = $0.95; $5.00 untaxed delivery -> $5.95 total)
+        seedProduct(db, 'prod-tax-excl-106', 'cat-hardening', 'Exclusive Tax Dish 1.06', 1.06, {
+          tax_category_id: 'standard',
+          tax_behavior: 'exclusive',
+        });
+        const docRoundOrder = await api(baseUrl, '/api/orders', {
+          method: 'POST',
+          headers: ownerAuth,
+          body: {
+            type: 'delivery',
+            delivery_address: '101 Rounding Lane',
+            delivery_charge: 5,
+            items: [{ product_id: 'prod-tax-excl-106', quantity: 1 }],
+          },
+        });
+        assertEqualOrThrow(
+          docRoundOrder.status,
+          201,
+          'document-rounded untaxed-delivery order created',
+        );
+        const docRoundOrderId = docRoundOrder.data.order.id;
+        const [docRoundItem] = docRoundOrder.data.order.items;
+        db.prepare("UPDATE order_items SET status = 'served' WHERE order_id = ?").run(
+          docRoundOrderId,
+        );
+        await api(baseUrl, `/api/orders/${docRoundOrderId}/discount`, {
+          method: 'PATCH',
+          headers: ownerAuth,
+          body: { discount_type: 'amount', discount_value: 0.16 },
+        });
+        const docRoundBill = await api(baseUrl, '/api/bills/generate', {
+          method: 'POST',
+          headers: ownerAuth,
+          body: { order_id: docRoundOrderId },
+        });
+        const docRoundBillId = docRoundBill.data.bill.id;
+        await api(baseUrl, `/api/bills/${docRoundBillId}/payment`, {
+          method: 'POST',
+          headers: ownerAuth,
+          body: { method: 'cash', amount: null },
+        });
+        const docRoundBillRead = await api(baseUrl, `/api/bills/${docRoundBillId}`, {
+          headers: ownerAuth,
+        });
+        assertEqualOrThrow(
+          docRoundBillRead.data.bill.tax_amount,
+          0.05,
+          'document-rounded discounted item tax is 0.05',
+        );
+        assertEqualOrThrow(
+          docRoundBillRead.data.bill.total,
+          5.95,
+          'document-rounded discounted bill total with untaxed delivery is 5.95',
+        );
+        assertEqualOrThrow(
+          docRoundBillRead.data.bill.order.items[0].refundable_amount_cents,
+          95,
+          'GET /bills/:id allocates exact 95 minor units without misclassifying document tax rounding as charge tax',
+        );
+        const docRoundRef = await api(baseUrl, '/api/refunds', {
+          method: 'POST',
+          headers: ownerAuth,
+          body: {
+            bill_id: docRoundBillId,
+            order_item_id: docRoundItem.id,
+            method: 'cash',
+            approver_id: managerId,
+            override_pin: '1234',
+          },
+        });
+        assertEqualOrThrow(docRoundRef.status, 201, 'document-rounded item refund succeeds');
+        assertEqualOrThrow(
+          docRoundRef.data.refund.amount_cents,
+          95,
+          'POST /refunds refunds exact 95 minor units',
+        );
+        assertEqualOrThrow(
+          getRefundableBalance(db, docRoundBillId).refundableCents,
+          500,
+          'remaining balance preserves exact 500 minor units for untaxed delivery charge',
+        );
+
+        // Split-check largest-remainder tax allocation with untaxed delivery charge
+        // (3 x $2.00 items at 5% exclusive tax, $0.36 discount -> $5.64 + $0.28 tax = $5.92; $3.00 untaxed delivery -> $8.92 split into 3 checks)
+        seedProduct(db, 'prod-tax-excl-2', 'cat-hardening', 'Exclusive Tax Dish 2.00', 2, {
+          tax_category_id: 'standard',
+          tax_behavior: 'exclusive',
+        });
+        const splitUntaxedOrder = await api(baseUrl, '/api/orders', {
+          method: 'POST',
+          headers: ownerAuth,
+          body: {
+            type: 'delivery',
+            delivery_address: '202 Split Way',
+            delivery_charge: 3,
+            items: [
+              { product_id: 'prod-tax-excl-2', quantity: 1 },
+              { product_id: 'prod-tax-excl-2', quantity: 1 },
+              { product_id: 'prod-tax-excl-2', quantity: 1 },
+            ],
+          },
+        });
+        assertEqualOrThrow(splitUntaxedOrder.status, 201, 'split untaxed-delivery order created');
+        const splitUntaxedOrderId = splitUntaxedOrder.data.order.id;
+        const [suItem1, suItem2, suItem3] = splitUntaxedOrder.data.order.items;
+        db.prepare("UPDATE order_items SET status = 'served' WHERE order_id = ?").run(
+          splitUntaxedOrderId,
+        );
+        await api(baseUrl, `/api/orders/${splitUntaxedOrderId}/discount`, {
+          method: 'PATCH',
+          headers: ownerAuth,
+          body: { discount_type: 'amount', discount_value: 0.36 },
+        });
+        const suSourceBill = await api(baseUrl, '/api/bills/generate', {
+          method: 'POST',
+          headers: ownerAuth,
+          body: { order_id: splitUntaxedOrderId },
+        });
+        const suSplit = await api(baseUrl, `/api/bills/${suSourceBill.data.bill.id}/split-check`, {
+          method: 'POST',
+          headers: ownerAuth,
+          body: {
+            checks: [
+              { label: 'Guest 1', items: [{ order_item_id: suItem1.id, quantity: 1 }] },
+              { label: 'Guest 2', items: [{ order_item_id: suItem2.id, quantity: 1 }] },
+              { label: 'Guest 3', items: [{ order_item_id: suItem3.id, quantity: 1 }] },
+            ],
+          },
+        });
+        assertEqualOrThrow(
+          suSplit.status,
+          201,
+          'untaxed-delivery discounted order split into 3 checks',
+        );
+        const [suBill1, suBill2, suBill3] = suSplit.data.bills;
+        for (const splitBill of [suBill1, suBill2, suBill3]) {
+          const payRes = await api(baseUrl, `/api/bills/${splitBill.id}/payment`, {
+            method: 'POST',
+            headers: ownerAuth,
+            body: { method: 'cash', amount: null },
+          });
+          assertEqualOrThrow(payRes.status, 200, `split check ${splitBill.id} paid`);
+        }
+        const suBill1Read = await api(baseUrl, `/api/bills/${suBill1.id}`, { headers: ownerAuth });
+        assertEqualOrThrow(
+          suBill1Read.data.bill.tax_amount,
+          0.1,
+          'check 1 receives 0.10 largest-remainder tax',
+        );
+        assertEqualOrThrow(suBill1Read.data.bill.total, 2.98, 'check 1 total is 2.98');
+        assertEqualOrThrow(
+          suBill1Read.data.bill.order.items[0].refundable_amount_cents,
+          198,
+          'GET /bills/:id allocates exact 198 minor units on check 1',
+        );
+        const suRef1 = await api(baseUrl, '/api/refunds', {
+          method: 'POST',
+          headers: ownerAuth,
+          body: {
+            bill_id: suBill1.id,
+            order_item_id: suItem1.id,
+            method: 'cash',
+            approver_id: managerId,
+            override_pin: '1234',
+          },
+        });
+        const suRef2 = await api(baseUrl, '/api/refunds', {
+          method: 'POST',
+          headers: ownerAuth,
+          body: {
+            bill_id: suBill2.id,
+            order_item_id: suItem2.id,
+            method: 'cash',
+            approver_id: managerId,
+            override_pin: '1234',
+          },
+        });
+        const suRef3 = await api(baseUrl, '/api/refunds', {
+          method: 'POST',
+          headers: ownerAuth,
+          body: {
+            bill_id: suBill3.id,
+            order_item_id: suItem3.id,
+            method: 'cash',
+            approver_id: managerId,
+            override_pin: '1234',
+          },
+        });
+        assertEqualOrThrow(suRef1.data.refund.amount_cents, 198, 'check 1 item refunds exact 198');
+        assertEqualOrThrow(suRef2.data.refund.amount_cents, 197, 'check 2 item refunds exact 197');
+        assertEqualOrThrow(suRef3.data.refund.amount_cents, 197, 'check 3 item refunds exact 197');
+        assertEqualOrThrow(
+          suRef1.data.refund.amount_cents +
+            suRef2.data.refund.amount_cents +
+            suRef3.data.refund.amount_cents,
+          592,
+          'split check item refunds sum to exact discounted items + tax (592)',
+        );
+        assertEqualOrThrow(
+          getRefundableBalance(db, suBill1.id).refundableCents,
+          100,
+          'check 1 preserves exact 100 minor units for untaxed delivery share',
+        );
       } finally {
         db.prepare(
           "INSERT INTO settings (key, value, updated_at) VALUES ('taxes_enabled', ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",

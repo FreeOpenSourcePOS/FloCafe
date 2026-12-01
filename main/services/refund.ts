@@ -148,46 +148,71 @@ export function getRefundableBalance(
   return { paidCents, refundedCents, refundableCents: paidCents - refundedCents };
 }
 
-function computeChargeExclusiveTaxFromSnapshot(
-  taxSnapshotRaw: unknown,
-  minorFactor: number,
-): { hasChargeEntries: boolean; exclusiveTaxMinor: number } {
-  const parsed = parseTaxSnapshot(taxSnapshotRaw);
-  if (!parsed) return { hasChargeEntries: false, exclusiveTaxMinor: 0 };
-  const entries = Array.isArray(parsed) ? parsed : [parsed];
-  let hasChargeEntries = false;
+function sumExclusiveTaxFromSnapshotLines(lines: unknown[], minorFactor: number): number {
   let totalMinor = 0;
-  for (const entry of entries) {
-    if (
-      !entry ||
-      typeof entry !== 'object' ||
-      typeof (entry as Record<string, unknown>).chargeKind !== 'string' ||
-      !Array.isArray((entry as Record<string, unknown>).lines)
-    ) {
-      continue;
-    }
-    hasChargeEntries = true;
-    for (const line of (entry as { lines: unknown[] }).lines) {
-      if (!line || typeof line !== 'object') continue;
-      const taxLine = line as {
-        taxBehavior?: unknown;
-        components?: unknown[];
-        taxAmount?: unknown;
-      };
-      if (taxLine.taxBehavior === 'inclusive' || taxLine.taxBehavior === 'exempt') continue;
-      if (Array.isArray(taxLine.components) && taxLine.components.length > 0) {
-        for (const comp of taxLine.components) {
-          if (!comp || typeof comp !== 'object') continue;
-          const amount = snapshotMinorAmount((comp as { amount?: unknown }).amount, minorFactor);
-          if (amount !== null) totalMinor += amount;
-        }
-      } else if (taxLine.taxAmount !== undefined) {
-        const amount = snapshotMinorAmount(taxLine.taxAmount, minorFactor);
+  for (const line of lines) {
+    if (!line || typeof line !== 'object') continue;
+    const taxLine = line as {
+      taxBehavior?: unknown;
+      components?: unknown[];
+      taxAmount?: unknown;
+    };
+    if (taxLine.taxBehavior === 'inclusive' || taxLine.taxBehavior === 'exempt') continue;
+    if (Array.isArray(taxLine.components) && taxLine.components.length > 0) {
+      for (const comp of taxLine.components) {
+        if (!comp || typeof comp !== 'object') continue;
+        const amount = snapshotMinorAmount((comp as { amount?: unknown }).amount, minorFactor);
         if (amount !== null) totalMinor += amount;
       }
+    } else if (taxLine.taxAmount !== undefined) {
+      const amount = snapshotMinorAmount(taxLine.taxAmount, minorFactor);
+      if (amount !== null) totalMinor += amount;
     }
   }
-  return { hasChargeEntries, exclusiveTaxMinor: Math.max(0, totalMinor) };
+  return totalMinor;
+}
+
+function computeSnapshotExclusiveTaxes(
+  taxSnapshotRaw: unknown,
+  minorFactor: number,
+): {
+  hasChargeEntries: boolean;
+  chargeExclusiveTaxMinor: number;
+  hasItemEntries: boolean;
+  itemExclusiveTaxMinor: number;
+} {
+  const parsed = parseTaxSnapshot(taxSnapshotRaw);
+  if (!parsed) {
+    return {
+      hasChargeEntries: false,
+      chargeExclusiveTaxMinor: 0,
+      hasItemEntries: false,
+      itemExclusiveTaxMinor: 0,
+    };
+  }
+  const entries = Array.isArray(parsed) ? parsed : [parsed];
+  let hasChargeEntries = false;
+  let chargeTotalMinor = 0;
+  let hasItemEntries = false;
+  let itemTotalMinor = 0;
+  for (const entry of entries) {
+    if (!entry || typeof entry !== 'object') continue;
+    const record = entry as Record<string, unknown>;
+    if (!Array.isArray(record.lines)) continue;
+    if (typeof record.chargeKind === 'string') {
+      hasChargeEntries = true;
+      chargeTotalMinor += sumExclusiveTaxFromSnapshotLines(record.lines, minorFactor);
+    } else if (record.lines.length > 0) {
+      hasItemEntries = true;
+      itemTotalMinor += sumExclusiveTaxFromSnapshotLines(record.lines, minorFactor);
+    }
+  }
+  return {
+    hasChargeEntries,
+    chargeExclusiveTaxMinor: Math.max(0, chargeTotalMinor),
+    hasItemEntries,
+    itemExclusiveTaxMinor: Math.max(0, itemTotalMinor),
+  };
 }
 
 /**
@@ -270,28 +295,32 @@ export function computeBillItemRefundAllocations(
 
   let chargeExclusiveTaxMinor = 0;
   if (baseChargesMinor > 0) {
-    const snapshotChargeTax = computeChargeExclusiveTaxFromSnapshot(bill.tax_snapshot, minorFactor);
-    if (snapshotChargeTax.hasChargeEntries) {
-      chargeExclusiveTaxMinor = snapshotChargeTax.exclusiveTaxMinor;
+    const snapshotTax = computeSnapshotExclusiveTaxes(bill.tax_snapshot, minorFactor);
+    if (snapshotTax.hasChargeEntries) {
+      chargeExclusiveTaxMinor = snapshotTax.chargeExclusiveTaxMinor;
     } else if (Math.round(Number(bill.tax_amount || 0) * minorFactor) > 0) {
-      // Legacy bills without chargeKind snapshots still embed charge exclusive tax in bill.total.
       let rawItemSubtotal = 0;
       let rawItemExclusiveTax = 0;
-      for (const row of billedRows) {
-        const itemQty = Number(row.quantity || 0);
-        const billQty = Number(row.bill_quantity || 0);
-        const ratio = itemQty > 0 && billQty !== itemQty ? billQty / itemQty : 1;
-        rawItemSubtotal += Number(row.subtotal || 0) * ratio;
-        if (row.tax_type !== 'inclusive') {
-          rawItemExclusiveTax += Number(row.tax_amount || 0) * ratio;
+      if (!(Number(bill.subtotal || 0) > 0) || !snapshotTax.hasItemEntries) {
+        for (const row of billedRows) {
+          const itemQty = Number(row.quantity || 0);
+          const billQty = Number(row.bill_quantity || 0);
+          const ratio = itemQty > 0 && billQty !== itemQty ? billQty / itemQty : 1;
+          rawItemSubtotal += Number(row.subtotal || 0) * ratio;
+          if (!snapshotTax.hasItemEntries && row.tax_type !== 'inclusive') {
+            rawItemExclusiveTax += Number(row.tax_amount || 0) * ratio;
+          }
         }
       }
       const billSubtotal = Number(bill.subtotal || 0) > 0 ? Number(bill.subtotal) : rawItemSubtotal;
       const billDiscount = Math.max(0, Math.min(Number(bill.discount_amount || 0), billSubtotal));
-      const discountRatio = billSubtotal > 0 ? (billSubtotal - billDiscount) / billSubtotal : 1;
-      const expectedItemExclusiveTaxMinor = Math.round(
-        rawItemExclusiveTax * discountRatio * minorFactor,
-      );
+      const expectedItemExclusiveTaxMinor = snapshotTax.hasItemEntries
+        ? snapshotTax.itemExclusiveTaxMinor
+        : Math.round(
+            rawItemExclusiveTax *
+              (billSubtotal > 0 ? (billSubtotal - billDiscount) / billSubtotal : 1) *
+              minorFactor,
+          );
       const roundOffMinor = Math.round(Number(bill.round_off || 0) * minorFactor);
       const billDiscountedSubtotalMinor = Math.max(
         0,

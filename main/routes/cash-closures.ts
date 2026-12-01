@@ -1359,13 +1359,21 @@ router.post(
       const db = getDatabase();
       withTxn(() => {
         const movement = db.prepare(`SELECT * FROM cash_drawer_movements WHERE id = ?`).get(id) as
-          | { business_date: string; voided_at: string | null }
+          | { business_date: string; voided_at: string | null; cash_session_id: number | null }
           | undefined;
         if (!movement) throw httpError('Cash movement not found', 404, 'movement_unavailable');
         if (movement.voided_at)
           throw httpError('Cash movement is already voided', 409, 'movement_already_voided');
         if (closedDayExists(db, movement.business_date))
           throw httpError('This day is already closed', 409, 'day_already_closed');
+        if (movement.cash_session_id != null && Number(movement.cash_session_id) > 0) {
+          const session = db
+            .prepare(`SELECT status FROM cash_sessions WHERE id = ?`)
+            .get(Number(movement.cash_session_id)) as { status: string } | undefined;
+          if (!session || session.status !== 'open') {
+            throw httpError('Shift is already closed', 409, 'session_already_closed');
+          }
+        }
         // Money moved by an expense entry is corrected through the expense
         // ledger: the reversal writes the offsetting row and keeps this link.
         if (

@@ -40,6 +40,21 @@ export class AlertController {
 
   setConfig(config: SoundAlertConfig): void {
     this.config = config;
+    let changed = false;
+    for (const [key, alert] of [...this.active]) {
+      const setting = config[key];
+      if (!setting?.enabled) {
+        this.acknowledge(key);
+        continue;
+      }
+      if (alert.persistent && setting.repeat !== 'until_ack') {
+        this.clearTimers(key);
+        this.active.set(key, { ...alert, persistent: false });
+        this.schedule(key, () => this.acknowledge(key), ALERT_BANNER_MS);
+        changed = true;
+      }
+    }
+    if (changed) this.emit();
   }
 
   setDevice(device: DeviceSound): void {
@@ -67,13 +82,13 @@ export class AlertController {
 
   private ring(key: SoundAlertKey, remaining: number): void {
     const setting = this.config?.[key];
-    if (!setting || !this.active.has(key)) return;
+    if (!setting?.enabled || !this.active.has(key)) return;
     const volume = this.device.muted ? 0 : (setting.volume * this.device.volume) / 100;
     const seconds = this.player.play(setting.sound, SOUND_ALERTS[key].preset, volume);
     const pause = Math.round(seconds * 1000) + ALERT_REPEAT_GAP_MS;
     if (remaining > 1) {
       this.schedule(key, () => this.ring(key, remaining - 1), pause);
-    } else if (setting.repeat !== 'until_ack') {
+    } else if (!this.active.get(key)?.persistent || setting.repeat !== 'until_ack') {
       this.schedule(key, () => this.acknowledge(key), Math.max(ALERT_BANNER_MS, pause));
     }
   }

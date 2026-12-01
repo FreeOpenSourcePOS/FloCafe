@@ -4969,6 +4969,138 @@ async function main() {
     }
   }
 
+  // ── Section 14: Movement void guard against closed shifts ──────────────────
+  {
+    console.log('\n14. Movement void rejects closed-shift movements and allows open/shiftless');
+    const prevRequireOpen = (
+      db.prepare(`SELECT value FROM settings WHERE key = 'require_open_shift'`).get() as
+        | { value: string | null }
+        | undefined
+    )?.value;
+    try {
+      db.prepare(
+        `INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('require_open_shift', 'false', ?)`,
+      ).run(now());
+
+      const s14Date = '2026-11-28';
+      await withFixedClock(`${s14Date}T09:00:00.000Z`, async () => {
+        const openRes = await request(app)
+          .post('/api/cash-sessions/open')
+          .set('Authorization', `Bearer ${cashierToken}`)
+          .send({ opening_float_cents: 5000 });
+        assert(openRes.status === 200, `Section 14: open shift succeeds (got ${openRes.status})`);
+        const sessionId = Number(openRes.body?.id);
+
+        const openVoidCandidate = await request(app)
+          .post('/api/cash-closures/movements')
+          .set('Authorization', `Bearer ${cashierToken}`)
+          .send({
+            business_date: s14Date,
+            movement_type: 'pay_in',
+            amount_cents: 1500,
+            reason: 'Open shift voidable movement',
+            cash_session_id: sessionId,
+          });
+        assert(
+          openVoidCandidate.status === 201,
+          `Section 14: create first movement succeeds (got ${openVoidCandidate.status})`,
+        );
+
+        const closedVoidCandidate = await request(app)
+          .post('/api/cash-closures/movements')
+          .set('Authorization', `Bearer ${cashierToken}`)
+          .send({
+            business_date: s14Date,
+            movement_type: 'pay_in',
+            amount_cents: 2500,
+            reason: 'Closed shift locked movement',
+            cash_session_id: sessionId,
+          });
+        assert(
+          closedVoidCandidate.status === 201,
+          `Section 14: create second movement succeeds (got ${closedVoidCandidate.status})`,
+        );
+
+        // Voiding a movement on an open shift still succeeds.
+        const openVoidRes = await request(app)
+          .post(`/api/cash-closures/movements/${openVoidCandidate.body?.movement?.id}/void`)
+          .set('Authorization', `Bearer ${managerToken}`)
+          .send({ reason: 'Entered in error while shift open' });
+        assert(
+          openVoidRes.status === 200 && Boolean(openVoidRes.body?.movement?.voided_at),
+          `Section 14: open-shift movement void succeeds (got ${openVoidRes.status})`,
+        );
+
+        // Close the shift (day remains open).
+        const closeShiftRes = await request(app)
+          .post(`/api/cash-sessions/${sessionId}/close`)
+          .set('Authorization', `Bearer ${cashierToken}`)
+          .send({ counted_cash_cents: 7500 });
+        assert(
+          closeShiftRes.status === 200,
+          `Section 14: close shift succeeds (got ${closeShiftRes.status})`,
+        );
+
+        // Voiding a movement belonging to the closed shift must be rejected with 409 Shift is already closed.
+        const closedVoidRes = await request(app)
+          .post(`/api/cash-closures/movements/${closedVoidCandidate.body?.movement?.id}/void`)
+          .set('Authorization', `Bearer ${managerToken}`)
+          .send({ reason: 'Attempt void after shift close' });
+        assert(
+          closedVoidRes.status === 409 &&
+            closedVoidRes.body?.error === 'Shift is already closed' &&
+            closedVoidRes.body?.display_code === 'session_already_closed',
+          `Section 14: closed-shift movement void returns 409 session_already_closed (got ${closedVoidRes.status}, error=${closedVoidRes.body?.error}, display_code=${closedVoidRes.body?.display_code})`,
+        );
+        const stillActiveRow = db
+          .prepare(`SELECT voided_at FROM cash_drawer_movements WHERE id = ?`)
+          .get(closedVoidCandidate.body?.movement?.id) as { voided_at: string | null } | undefined;
+        assert(
+          stillActiveRow?.voided_at === null,
+          'Section 14: rejected closed-shift void leaves voided_at NULL',
+        );
+
+        // Shiftless/legacy movements (cash_session_id NULL or 0) remain voidable while day is open.
+        const nullLegacyId = Number(
+          db
+            .prepare(
+              `INSERT INTO cash_drawer_movements (business_date, movement_type, amount_cents, reason, created_by, created_at, cash_session_id)
+               VALUES (?, 'pay_in', 400, 'Legacy null session', ?, ?, NULL)`,
+            )
+            .run(s14Date, 'cashier-sess', now()).lastInsertRowid,
+        );
+        const zeroLegacyId = Number(
+          db
+            .prepare(
+              `INSERT INTO cash_drawer_movements (business_date, movement_type, amount_cents, reason, created_by, created_at, cash_session_id)
+               VALUES (?, 'pay_in', 600, 'Legacy zero session', ?, ?, 0)`,
+            )
+            .run(s14Date, 'cashier-sess', now()).lastInsertRowid,
+        );
+        const nullVoidRes = await request(app)
+          .post(`/api/cash-closures/movements/${nullLegacyId}/void`)
+          .set('Authorization', `Bearer ${managerToken}`)
+          .send({ reason: 'Legacy NULL void' });
+        const zeroVoidRes = await request(app)
+          .post(`/api/cash-closures/movements/${zeroLegacyId}/void`)
+          .set('Authorization', `Bearer ${managerToken}`)
+          .send({ reason: 'Legacy 0 void' });
+        assert(
+          nullVoidRes.status === 200 && zeroVoidRes.status === 200,
+          `Section 14: shiftless/legacy NULL and 0 movements remain voidable (got ${nullVoidRes.status}, ${zeroVoidRes.status})`,
+        );
+      });
+    } finally {
+      if (prevRequireOpen === undefined || prevRequireOpen === null) {
+        db.prepare(`DELETE FROM settings WHERE key = 'require_open_shift'`).run();
+      } else {
+        db.prepare(`UPDATE settings SET value = ? WHERE key = 'require_open_shift'`).run(
+          prevRequireOpen,
+        );
+      }
+    }
+  }
+
   console.log('='.repeat(50));
   console.log(`Passed ${passed}/${total}, failed ${failed}`);
 }

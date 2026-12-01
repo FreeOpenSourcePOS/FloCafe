@@ -3697,6 +3697,7 @@ class GoogleDriveService {
     recordStandaloneAudit({
       action: job.state === 'succeeded' ? 'backup.created' : 'backup.failed',
       entityId: job.id,
+      outcome: job.state === 'failed' ? 'failure' : 'success',
       source: 'system',
       actor: { type: 'system', id: null },
       details: { destination: 'google_drive', kind: job.kind, error_code: job.error_code },

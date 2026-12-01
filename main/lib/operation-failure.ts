@@ -176,6 +176,7 @@ const CASH_MOVEMENT_VOID_DISPLAY_CODES = [
   'movement_unavailable',
   'movement_already_voided',
   'day_already_closed',
+  'session_already_closed',
 ] as const;
 const CASH_DAY_CLOSE_DISPLAY_CODES = [
   'business_date_invalid',

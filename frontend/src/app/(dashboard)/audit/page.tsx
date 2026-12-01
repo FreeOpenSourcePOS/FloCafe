@@ -37,14 +37,72 @@ const SEVERITY_CLASS: Record<string, string> = {
   critical: 'bg-destructive/15 text-destructive',
 };
 
-function SearchBox({ value, onSearch }: { value: string; onSearch: (next: string) => void }) {
+function SearchBox({
+  value,
+  externalNavSeq,
+  onSearch,
+}: {
+  value: string;
+  externalNavSeq: number;
+  onSearch: (next: string) => void;
+}) {
   const tAudit = useTranslations('audit');
   const [draft, setDraft] = useState(value);
+  const prevValueRef = useRef(value);
+  const prevExternalNavSeqRef = useRef(externalNavSeq);
+  const pendingEchoesRef = useRef<string[]>([]);
+  const debounceTimerRef = useRef<number | null>(null);
+
+  const clearDebounceTimer = useCallback(() => {
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+  }, []);
+
   useEffect(() => {
-    if (draft.trim() === value) return;
-    const timer = window.setTimeout(() => onSearch(draft.trim()), SEARCH_DEBOUNCE_MS);
-    return () => window.clearTimeout(timer);
-  }, [draft, onSearch, value]);
+    const externalReset = prevExternalNavSeqRef.current !== externalNavSeq;
+    const valueChanged = prevValueRef.current !== value;
+    prevExternalNavSeqRef.current = externalNavSeq;
+    prevValueRef.current = value;
+
+    if (externalReset) {
+      clearDebounceTimer();
+      pendingEchoesRef.current = [];
+      // External in-app navigation (Clear Filters, saved view, quick filter) resyncs draft.
+      // oxlint-disable-next-line react-hooks/set-state-in-effect
+      setDraft(value);
+      return;
+    }
+
+    if (!valueChanged) return;
+    const echoIndex = pendingEchoesRef.current.indexOf(value);
+    if (echoIndex !== -1) {
+      pendingEchoesRef.current.splice(0, echoIndex + 1);
+      return;
+    }
+    clearDebounceTimer();
+    pendingEchoesRef.current = [];
+    // Browser back/forward URL changes resync draft.
+    // oxlint-disable-next-line react-hooks/set-state-in-effect
+    setDraft(value);
+  }, [clearDebounceTimer, externalNavSeq, value]);
+
+  useEffect(() => {
+    const trimmed = draft.trim();
+    if (trimmed === value) {
+      clearDebounceTimer();
+      return;
+    }
+    clearDebounceTimer();
+    debounceTimerRef.current = window.setTimeout(() => {
+      debounceTimerRef.current = null;
+      pendingEchoesRef.current.push(trimmed);
+      onSearch(trimmed);
+    }, SEARCH_DEBOUNCE_MS);
+    return clearDebounceTimer;
+  }, [clearDebounceTimer, draft, onSearch, value]);
+
   return (
     <div className="relative min-w-52 flex-1">
       <Search size={16} className="absolute start-3 top-2.5 text-muted-foreground" />
@@ -92,6 +150,7 @@ function AuditLog() {
   const [viewName, setViewName] = useState('');
   const [pruneOpen, setPruneOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [externalNavSeq, setExternalNavSeq] = useState(0);
   const sentinel = useRef<HTMLDivElement | null>(null);
 
   const navigate = useCallback(
@@ -100,6 +159,13 @@ function AuditLog() {
       router.replace(search ? `/audit?${search}` : '/audit', { scroll: false });
     },
     [router],
+  );
+  const navigateExternal = useCallback(
+    (next: AuditQuery) => {
+      setExternalNavSeq((seq) => seq + 1);
+      navigate(next);
+    },
+    [navigate],
   );
   const patch = (changes: AuditQuery) => navigate({ ...query, ...changes });
   const search = useCallback(
@@ -200,7 +266,7 @@ function AuditLog() {
       </header>
 
       <div className="flex flex-wrap items-end gap-2">
-        <SearchBox key={query.q ?? ''} value={query.q ?? ''} onSearch={search} />
+        <SearchBox value={query.q ?? ''} externalNavSeq={externalNavSeq} onSearch={search} />
         <select
           aria-label={tAudit('dateRange')}
           className="h-9 rounded-md border border-border bg-background px-2 text-sm"
@@ -239,7 +305,7 @@ function AuditLog() {
           {tAudit('moreFilters')}
         </Button>
         {queryString && (
-          <Button variant="ghost" onClick={() => navigate({})}>
+          <Button variant="ghost" onClick={() => navigateExternal({})}>
             {tAudit('clearFilters')}
           </Button>
         )}
@@ -254,7 +320,7 @@ function AuditLog() {
               key={filter.id}
               type="button"
               aria-pressed={active}
-              onClick={() => navigate(active ? {} : target)}
+              onClick={() => navigateExternal(active ? {} : target)}
               className={`rounded-full border px-3 py-1 text-xs ${
                 active
                   ? 'border-primary bg-primary text-primary-foreground'
@@ -292,7 +358,7 @@ function AuditLog() {
             <button
               type="button"
               className="px-3 py-1 text-xs hover:underline"
-              onClick={() => navigate(view.query)}
+              onClick={() => navigateExternal(view.query)}
             >
               {view.name}
             </button>

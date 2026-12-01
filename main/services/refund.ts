@@ -219,7 +219,8 @@ function computeSnapshotExclusiveTaxes(
  * Computes deterministic, order-independent net refundable amounts (in minor units) for
  * every billed item on a bill using largest-remainder allocation over the bill's net
  * item total (accounting for order/bill discounts, inclusive/exclusive tax, payable
- * rounding, split allocations, and currency precision, while excluding non-item charges).
+ * rounding, split allocations, and currency precision, while excluding non-item charges
+ * and their exclusive tax).
  */
 export function computeBillItemRefundAllocations(
   db: Database,

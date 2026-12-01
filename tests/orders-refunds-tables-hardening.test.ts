@@ -1209,8 +1209,9 @@ async function main() {
           'remaining balance preserves exact 500 minor units for untaxed delivery charge',
         );
 
-        // Split-check largest-remainder tax allocation with untaxed delivery charge
-        // (3 x $2.00 items at 5% exclusive tax, $0.36 discount -> $5.64 + $0.28 tax = $5.92; $3.00 untaxed delivery -> $8.92 split into 3 checks)
+        // Split-check largest-remainder tax allocation with untaxed service charge
+        // (3 x $2.00 items at 5% exclusive tax, $0.36 discount -> $5.64 + $0.28 tax = $5.92; $3.00 untaxed service charge -> $8.92 split into 3 checks)
+        seedTable(db, 'tbl-split-untaxed', 'T-Split-Untaxed');
         seedProduct(db, 'prod-tax-excl-2', 'cat-hardening', 'Exclusive Tax Dish 2.00', 2, {
           tax_category_id: 'standard',
           tax_behavior: 'exclusive',
@@ -1219,9 +1220,9 @@ async function main() {
           method: 'POST',
           headers: ownerAuth,
           body: {
-            type: 'delivery',
-            delivery_address: '202 Split Way',
-            delivery_charge: 3,
+            type: 'dine_in',
+            table_id: 'tbl-split-untaxed',
+            service_charge: 3,
             items: [
               { product_id: 'prod-tax-excl-2', quantity: 1 },
               { product_id: 'prod-tax-excl-2', quantity: 1 },
@@ -1229,7 +1230,11 @@ async function main() {
             ],
           },
         });
-        assertEqualOrThrow(splitUntaxedOrder.status, 201, 'split untaxed-delivery order created');
+        assertEqualOrThrow(
+          splitUntaxedOrder.status,
+          201,
+          'split untaxed-service-charge order created',
+        );
         const splitUntaxedOrderId = splitUntaxedOrder.data.order.id;
         const [suItem1, suItem2, suItem3] = splitUntaxedOrder.data.order.items;
         db.prepare("UPDATE order_items SET status = 'served' WHERE order_id = ?").run(
@@ -1259,7 +1264,7 @@ async function main() {
         assertEqualOrThrow(
           suSplit.status,
           201,
-          'untaxed-delivery discounted order split into 3 checks',
+          'untaxed-service-charge discounted order split into 3 checks',
         );
         const [suBill1, suBill2, suBill3] = suSplit.data.bills;
         for (const splitBill of [suBill1, suBill2, suBill3]) {
@@ -1328,7 +1333,7 @@ async function main() {
         assertEqualOrThrow(
           getRefundableBalance(db, suBill1.id).refundableCents,
           100,
-          'check 1 preserves exact 100 minor units for untaxed delivery share',
+          'check 1 preserves exact 100 minor units for untaxed service charge share',
         );
       } finally {
         db.prepare(

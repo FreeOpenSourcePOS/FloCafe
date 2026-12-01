@@ -590,6 +590,76 @@ async function testInFlightKeepAliveRequestClosesImmediatelyAfterDrain(): Promis
       agent.destroy();
     }
   }
+
+  for (const sendHeadersEarly of [false, true]) {
+    let releaseResponse: (() => void) | null = null;
+    let onRequest: (() => void) | null = null;
+    const requestStarted = new Promise<void>((resolve) => {
+      onRequest = resolve;
+    });
+
+    const server = http.createServer((_request, response) => {
+      if (sendHeadersEarly) {
+        response.writeHead(200, { 'Content-Type': 'text/plain' });
+        response.write('head-');
+      }
+      releaseResponse = () => response.end('tail');
+      onRequest?.();
+    });
+    installHttpShutdownTracking(server);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    assert(address && typeof address !== 'string');
+
+    const client = net.createConnection({
+      host: '127.0.0.1',
+      port: address.port,
+      allowHalfOpen: true,
+    });
+    try {
+      let rawResponse = '';
+      const serverFin = new Promise<void>((resolve, reject) => {
+        client.setEncoding('utf8');
+        client.on('data', (chunk) => {
+          rawResponse += chunk;
+        });
+        client.once('end', resolve);
+        client.once('error', reject);
+      });
+      client.write('GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: keep-alive\r\n\r\n');
+
+      await requestStarted;
+      const startedAt = Date.now();
+      const shutdown = closeServerResources(
+        server,
+        null,
+        `half-open keep-alive drain (${sendHeadersEarly ? 'headers-sent' : 'headers-pending'})`,
+        1_000,
+      );
+      await delay(20);
+      releaseResponse?.();
+
+      await Promise.all([serverFin, shutdown]);
+      assert.ok(
+        Date.now() - startedAt < 1_000,
+        'half-open keep-alive socket closes promptly without waiting for peer FIN',
+      );
+      assert.equal(client.writableEnded, false);
+      const headerEnd = rawResponse.indexOf('\r\n\r\n');
+      assert.ok(headerEnd > 0, 'response must include HTTP headers');
+      const headers = rawResponse.slice(0, headerEnd).toLowerCase();
+      const rawBody = rawResponse.slice(headerEnd + 4);
+      if (sendHeadersEarly) {
+        assert.match(headers, /\r\nconnection:\s*keep-alive\b/);
+        assert.equal(rawBody, '5\r\nhead-\r\n4\r\ntail\r\n0\r\n\r\n');
+      } else {
+        assert.match(headers, /\r\nconnection:\s*close\b/);
+        assert.equal(rawBody, 'tail');
+      }
+    } finally {
+      client.destroy();
+    }
+  }
 }
 
 async function testPendingHttpListenIsCancelled(): Promise<void> {

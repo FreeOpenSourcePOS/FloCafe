@@ -50,10 +50,14 @@ function disableKeepAlive(response: http.ServerResponse): void {
 }
 
 function endSocketIfIdle(state: HttpServerState, socket: net.Socket | null): void {
-  if (!state.closing || !socket || socket.destroyed || socket.writableEnded) return;
+  if (!state.closing || !socket || socket.destroyed) return;
   if (state.upgradedSockets.has(socket)) return;
   if ((state.sockets.get(socket) ?? 0) > 0) return;
-  socket.end();
+  if (typeof socket.destroySoon === 'function') {
+    socket.destroySoon();
+  } else if (!socket.writableEnded) {
+    socket.end();
+  }
 }
 
 function closeUnstartedSockets(state: HttpServerState): void {

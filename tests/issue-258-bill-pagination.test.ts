@@ -238,12 +238,14 @@ async function main() {
     const prevCurrencyRow = db
       .prepare("SELECT value FROM settings WHERE key = 'currency'")
       .get() as { value: string | null } | undefined;
-    const setCurrency = (code: string) =>
+    const prevCountryRow = db
+      .prepare("SELECT value FROM settings WHERE key = 'country'")
+      .get() as { value: string | null } | undefined;
+    const setSetting = (key: string, value: string) =>
       db
-        .prepare(
-          "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('currency', ?, ?)",
-        )
-        .run(code, timestamp);
+        .prepare('INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)')
+        .run(key, value, timestamp);
+    const setCurrency = (code: string) => setSetting('currency', code);
     const createRetentionFixture = (
       suffix: string,
       opts?: {
@@ -364,7 +366,31 @@ async function main() {
       const bhdZeroImpact = await check(`/api/bills/${bhdZeroDrift.billId}/retention`);
       strict.equal(bhdZeroImpact.status, 200);
       strict.equal(bhdZeroImpact.data.customer?.canDeactivate, true);
+
+      // 4) Country-derived 3-decimal currency (BH -> BHD) when explicit currency setting is absent.
+      setSetting('country', 'BH');
+      db.prepare("DELETE FROM settings WHERE key = 'currency'").run();
+      const countryDerivedImpact = await check(`/api/bills/${bhdOneFil.billId}/retention`);
+      strict.equal(countryDerivedImpact.status, 200);
+      strict.equal(countryDerivedImpact.data.customer?.canDeactivate, false);
+
+      // 5) Unconfigured regional settings return HTTP 409 regional_not_configured instead of falling back to USD.
+      db.prepare("DELETE FROM settings WHERE key IN ('country', 'currency')").run();
+      const unconfiguredGet = await check(`/api/bills/${bhdOneFil.billId}/retention`);
+      strict.equal(unconfiguredGet.status, 409);
+      strict.equal(unconfiguredGet.data?.error, 'regional_not_configured');
+      const unconfiguredPost = await mutate(`/api/bills/${bhdOneFil.billId}/retention`, {
+        action: 'archive',
+        deactivateCustomer: true,
+      });
+      strict.equal(unconfiguredPost.status, 409);
+      strict.equal(unconfiguredPost.data?.error, 'regional_not_configured');
     } finally {
+      if (prevCountryRow?.value !== undefined && prevCountryRow.value !== null) {
+        setSetting('country', prevCountryRow.value);
+      } else {
+        db.prepare("DELETE FROM settings WHERE key = 'country'").run();
+      }
       if (prevCurrencyRow?.value !== undefined && prevCurrencyRow.value !== null) {
         setCurrency(prevCurrencyRow.value);
       } else {

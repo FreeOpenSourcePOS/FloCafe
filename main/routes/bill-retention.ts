@@ -1,7 +1,8 @@
 import { Router, type ErrorRequestHandler, type Request } from 'express';
-import { getCurrencyMinorUnitFactor } from '../countries';
-import { getDatabase, getSettingValue, now, recordOrderAudit } from '../db';
+import { getCurrencyMinorUnitFactor, RegionalNotConfiguredError } from '../countries';
+import { getDatabase, now, recordOrderAudit } from '../db';
 import { requirePermission } from '../services/authorization';
+import { getTenantCurrency } from '../services/refund';
 import type { BillRetentionImpact } from '../../shared/bill-retention';
 
 type Db = ReturnType<typeof getDatabase>;
@@ -86,7 +87,7 @@ function assess(db: Db, id: string) {
         | undefined)
     : undefined;
 
-  const minorUnitFactor = getCurrencyMinorUnitFactor(getSettingValue('currency') || 'USD');
+  const minorUnitFactor = getCurrencyMinorUnitFactor(getTenantCurrency(db));
   const toMinorUnits = (value: number): number => Math.round(value * minorUnitFactor);
   const balanceMinor = customer ? toMinorUnits(customer.balance) : 0;
 
@@ -252,6 +253,10 @@ router.post('/:id/retention', permission, readPermission, (req, res) => {
 
 const handleRetentionError: ErrorRequestHandler = (error, _req, res, _next) => {
   res.locals.postHogError = error;
+  if (error instanceof RegionalNotConfiguredError) {
+    res.status(409).json({ error: 'regional_not_configured' });
+    return;
+  }
   console.error('[Bill Retention] Internal error:', error);
   res.status(500).json({ error: 'Internal server error' });
 };

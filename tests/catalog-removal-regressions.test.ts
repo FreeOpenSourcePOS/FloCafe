@@ -459,6 +459,23 @@ async function main() {
       category_id: 'cat-other',
       inventory_product_id: 'p-ext-base',
     });
+    res = await call('get', '/api/removal/category/cat-ext-prod');
+    assertEqualOrThrow(res.status, 200, 'assess category with external product inventory link');
+    const extProdArchiveBlockers = (res.body?.blockers ?? []).filter((entry: any) =>
+      entry.actions.includes('archive'),
+    );
+    const extProdProductsBlocker = extProdArchiveBlockers.find(
+      (entry: any) => entry.key === 'products',
+    );
+    assertEqualOrThrow(
+      JSON.stringify(extProdProductsBlocker?.resolutions),
+      JSON.stringify(['reassign']),
+      'category assess omits archive_products when external product inventory links exist',
+    );
+    assertOrThrow(
+      extProdArchiveBlockers.every((entry: any) => entry.resolutions.length > 0),
+      'category assess leaves archive resolvable via reassign when external product links exist',
+    );
     res = await call('post', '/api/removal/category/cat-ext-prod').send({
       action: 'archive',
       resolve: ['archive_products'],
@@ -468,9 +485,19 @@ async function main() {
       409,
       'category archive_products blocked when external product links to its product',
     );
+    const extProdConflictArchiveBlockers = (res.body?.impact?.blockers ?? []).filter((entry: any) =>
+      entry.actions.includes('archive'),
+    );
+    assertEqualOrThrow(
+      JSON.stringify(
+        extProdConflictArchiveBlockers.find((entry: any) => entry.key === 'products')?.resolutions,
+      ),
+      JSON.stringify(['reassign']),
+      '409 impact keeps only reassign selectable on products blocker',
+    );
     assertOrThrow(
-      blockerKeys(res.body, 'archive').includes('inventory_link'),
-      'cross-category product link reports inventory_link blocker',
+      extProdConflictArchiveBlockers.every((entry: any) => entry.resolutions.length > 0),
+      '409 impact does not include an unresolvable archive blocker that locks reassign in dialog',
     );
     assertEqualOrThrow(
       one('SELECT deleted_at FROM products WHERE id = ?', 'p-ext-base').deleted_at,
@@ -526,6 +553,22 @@ async function main() {
       inventory_product_id: 'p-ext-var-base',
       is_active: 1,
     });
+    res = await call('get', '/api/removal/category/cat-ext-var');
+    assertEqualOrThrow(res.status, 200, 'assess category with external active variant link');
+    const extVarArchiveBlockers = (res.body?.blockers ?? []).filter((entry: any) =>
+      entry.actions.includes('archive'),
+    );
+    assertEqualOrThrow(
+      JSON.stringify(
+        extVarArchiveBlockers.find((entry: any) => entry.key === 'products')?.resolutions,
+      ),
+      JSON.stringify(['reassign']),
+      'category assess omits archive_products when external active variant links exist',
+    );
+    assertOrThrow(
+      extVarArchiveBlockers.every((entry: any) => entry.resolutions.length > 0),
+      'category assess leaves archive resolvable via reassign when external variant links exist',
+    );
     res = await call('post', '/api/removal/category/cat-ext-var').send({
       action: 'archive',
       resolve: ['archive_products'],
@@ -535,9 +578,19 @@ async function main() {
       409,
       'category archive_products blocked when external active variant links to its product',
     );
+    const extVarConflictArchiveBlockers = (res.body?.impact?.blockers ?? []).filter((entry: any) =>
+      entry.actions.includes('archive'),
+    );
+    assertEqualOrThrow(
+      JSON.stringify(
+        extVarConflictArchiveBlockers.find((entry: any) => entry.key === 'products')?.resolutions,
+      ),
+      JSON.stringify(['reassign']),
+      '409 impact for external variant link keeps only reassign selectable on products blocker',
+    );
     assertOrThrow(
-      blockerKeys(res.body, 'archive').includes('inventory_link'),
-      'cross-category variant link reports inventory_link blocker',
+      extVarConflictArchiveBlockers.every((entry: any) => entry.resolutions.length > 0),
+      '409 impact for external variant link does not lock out reassign in dialog',
     );
     res = await call('delete', '/api/categories/cat-ext-var?action=delete_all');
     assertEqualOrThrow(
@@ -556,6 +609,17 @@ async function main() {
       'blocked legacy category delete_all leaves variant target category active',
     );
     db.prepare('UPDATE product_variants SET is_active = 0 WHERE id = ?').run('v-ext-dep');
+    res = await call('get', '/api/removal/category/cat-ext-var');
+    assertEqualOrThrow(res.status, 200, 'assess category after external variant is deactivated');
+    assertEqualOrThrow(
+      JSON.stringify(
+        (res.body?.blockers ?? []).find(
+          (entry: any) => entry.key === 'products' && entry.actions.includes('archive'),
+        )?.resolutions,
+      ),
+      JSON.stringify(['reassign', 'archive_products']),
+      'category assess offers archive_products again once external variant dependent is inactive',
+    );
     res = await call('post', '/api/removal/category/cat-ext-var').send({
       action: 'archive',
       resolve: ['archive_products'],

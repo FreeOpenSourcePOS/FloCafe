@@ -479,11 +479,18 @@ registerRemovalAdapter('category', {
     );
     const activeProducts = archived ? 0 : products(true);
     const activeChildren = archived ? 0 : children(true);
+    const hasExternalInventoryLinks =
+      activeProducts > 0 && externalCategoryInventoryLinks(db, id) > 0;
     const blockers: RemovalBlocker[] = [
       activeChildren > 0
         ? blocker('subcategories', activeChildren, ['archive', 'delete'])
         : blocker('subcategories', children(false), ['delete']),
-      blocker('products', activeProducts, ['archive'], ['reassign', 'archive_products']),
+      blocker(
+        'products',
+        activeProducts,
+        ['archive'],
+        hasExternalInventoryLinks ? ['reassign'] : ['reassign', 'archive_products'],
+      ),
       blocker('products', products(false), ['delete'], ['reassign']),
     ];
     if (archived) {
@@ -539,20 +546,12 @@ registerRemovalAdapter('category', {
       }
     },
     archive_products: ({ db, actorId }, id) => {
-      const externalLinks = externalCategoryInventoryLinks(db, id);
-      if (externalLinks > 0) {
-        const currentImpact = assessRemoval('category', id, actorId, db);
+      if (externalCategoryInventoryLinks(db, id) > 0) {
         throw new RemovalError(
           'removal_blocked',
           'Other items outside this category take their stock from products in this category',
           409,
-          {
-            ...currentImpact,
-            blockers: [
-              ...currentImpact.blockers,
-              blocker('inventory_link', externalLinks, ['archive']),
-            ],
-          },
+          assessRemoval('category', id, actorId, db),
         );
       }
       const moved = db

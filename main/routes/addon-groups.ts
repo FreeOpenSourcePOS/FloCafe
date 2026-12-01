@@ -624,14 +624,13 @@ router.put(
               )
               .get(req.params.id) as { count: number }
           ).count;
+      const groupFlags = group as { is_required: number; is_active: number };
       const nextRequired =
         is_required === undefined
-          ? Boolean((group as any).is_required)
+          ? Boolean(groupFlags.is_required)
           : normalizeBoolean(is_required, false);
       const nextActive =
-        is_active === undefined
-          ? Boolean((group as any).is_active)
-          : normalizeBoolean(is_active, true);
+        is_active === undefined ? Boolean(groupFlags.is_active) : normalizeBoolean(is_active, true);
       if (nextActive) {
         const boundsError = validateSelectionBounds(
           effectiveMin,
@@ -888,7 +887,7 @@ router.post(
           (group as any).min_selection,
           (group as any).max_selection,
           activeAddonCount,
-          (group as any).is_required,
+          (group as { is_required: number }).is_required,
         );
         if (boundsError) {
           captureSelectionBoundsRejection();

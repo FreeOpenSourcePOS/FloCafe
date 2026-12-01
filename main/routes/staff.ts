@@ -665,7 +665,7 @@ router.post('/:id/deactivate', requireStaffWrite, (req: Request, res: Response) 
         ownerEmailSynced = syncRegisteredOwnerEmail(db);
       }
       if (updateResult.changes > 0) {
-        revokeApiKeysByCreator(String(req.params.id));
+        revokeApiKeysByCreator(String(req.params.id), db);
         recordAudit({
           action: 'staff.archived',
           entityId: String(req.params.id),

@@ -205,14 +205,15 @@ The `add_integration_api` migration adds these tables and the `trg_menu_change_*
 `products` and `product_variants`. See
 [the integration API](cloud-integrations.md#integration-api).
 
-| Table                     | Contents                                                       | In a JSON export |
-| ------------------------- | -------------------------------------------------------------- | ---------------- |
-| `api_keys`                | Key hashes, scopes and the accountable user                    | No               |
-| `integration_idempotency` | Answers to API writes, for one day                             | No               |
-| `webhook_endpoints`       | Webhook addresses, event choices and encrypted signing secrets | No               |
-| `webhook_deliveries`      | The delivery outbox and log                                    | No               |
-| `integration_mappings`    | Links between POS records and external ids                     | Yes              |
-| `menu_field_changes`      | When each menu field group last changed                        | Yes              |
+| Table                       | Contents                                                       | In a JSON export |
+| --------------------------- | -------------------------------------------------------------- | ---------------- |
+| `api_keys`                  | Key hashes, scopes and the accountable user                    | No               |
+| `integration_idempotency`   | Answers to API writes, for one day                             | No               |
+| `webhook_endpoints`         | Webhook addresses, event choices and encrypted signing secrets | No               |
+| `webhook_deliveries`        | The delivery outbox and log                                    | No               |
+| `integration_mappings`      | Links between POS records and external ids                     | Yes              |
+| `menu_field_changes`        | When each menu field group last changed                        | Yes              |
+| `integration_order_origins` | Which external system and key created an integration order     | Yes              |
 
 A JSON import never writes the four excluded tables. A backup restore and a JSON import delete keys,
 stored answers and deliveries, and keep webhooks switched off without a secret.

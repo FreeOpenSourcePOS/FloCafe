@@ -3,6 +3,7 @@
  * integration API. The secret is shown once; only its hash is stored.
  */
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import type Database from 'better-sqlite3';
 import {
   API_KEY_PREFIX,
   EXTERNAL_SYSTEM_PATTERN,
@@ -208,8 +209,10 @@ export function revokeApiKey(id: string): void {
 }
 
 /** Revokes all active API keys created by a deactivated staff account. */
-export function revokeApiKeysByCreator(userId: string): number {
-  const db = getDatabase();
+export function revokeApiKeysByCreator(
+  userId: string,
+  db: Database.Database = getDatabase(),
+): number {
   const rows = db
     .prepare('SELECT id, label FROM api_keys WHERE created_by = ? AND revoked_at IS NULL')
     .all(userId) as { id: string; label: string }[];
@@ -226,6 +229,7 @@ export function revokeApiKeysByCreator(userId: string): number {
       entityId: row.id,
       entityName: row.label,
       details: { reason: 'creator_deactivated' },
+      db,
     });
   }
   return rows.length;

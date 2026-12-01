@@ -31,7 +31,7 @@ import {
   withTxn,
 } from '../db';
 import { isDemoMode } from '../demo/runtime';
-import { orderRoutes } from '../routes/orders';
+import { orderRoutes, resolveItemAddons } from '../routes/orders';
 import { recordAudit } from './audit-log';
 import { hasPermission } from './authorization';
 import { runAsChannel } from './change-context';
@@ -253,24 +253,10 @@ function parseItems(value: unknown): ChannelOrderItem[] {
   }
   const db = getDatabase();
   const product = db.prepare(
-    'SELECT category_id FROM products WHERE id = ? AND deleted_at IS NULL AND is_active = 1',
+    'SELECT 1 FROM products WHERE id = ? AND deleted_at IS NULL AND is_active = 1',
   );
   const variant = db.prepare(
     'SELECT 1 FROM product_variants WHERE id = ? AND product_id = ? AND is_active = 1',
-  );
-  const productGroups = db.prepare(
-    'SELECT addon_group_id FROM addon_group_product WHERE product_id = ?',
-  );
-  const categoryGroups = db.prepare(
-    'SELECT addon_group_id FROM category_addon_groups WHERE category_id = ?',
-  );
-  const addonLookup = db.prepare(
-    `SELECT a.id, a.addon_group_id, a.is_active,
-            g.is_active AS group_is_active,
-            g.allow_multiple_quantities AS group_allow_multiple
-     FROM addons a
-     LEFT JOIN addon_groups g ON g.id = a.addon_group_id
-     WHERE a.id = ?`,
   );
   return value.map((entry, index) => {
     try {
@@ -293,8 +279,7 @@ function parseItems(value: unknown): ChannelOrderItem[] {
           'quantity must be a whole number of 1 to 99',
         );
       }
-      const productRow = product.get(productId) as { category_id: string | null } | undefined;
-      if (!productRow) {
+      if (!product.get(productId)) {
         throw new ChannelOrderError(409, 'product_unavailable', 'A product is not available');
       }
       const variantId = optionalText(item.variant_id, 'variant_id', 100) ?? null;
@@ -305,19 +290,32 @@ function parseItems(value: unknown): ChannelOrderItem[] {
       if (!Array.isArray(rawAddons) || rawAddons.length > CHANNEL_LIMITS.addonsPerItem) {
         throw new ChannelOrderError(400, 'invalid_items', 'addons is not valid');
       }
-      const linkedGroups =
-        rawAddons.length > 0
-          ? new Set<string>([
-              ...(productGroups.all(productId) as { addon_group_id: string }[]).map(
-                (r) => r.addon_group_id,
-              ),
-              ...(productRow.category_id
-                ? (categoryGroups.all(productRow.category_id) as { addon_group_id: string }[]).map(
-                    (r) => r.addon_group_id,
-                  )
-                : []),
-            ])
-          : null;
+      const addons = rawAddons.map((raw) => {
+        const addon = objectInput(raw, ['id', 'quantity'], 'addon');
+        const addonQuantity = addon.quantity ?? 1;
+        if (
+          !Number.isInteger(addonQuantity) ||
+          (addonQuantity as number) < 1 ||
+          (addonQuantity as number) > 99
+        ) {
+          throw new ChannelOrderError(400, 'invalid_items', 'addon quantity is not valid');
+        }
+        return { id: textInput(addon.id, 'addon id', 100), quantity: addonQuantity as number };
+      });
+      try {
+        resolveItemAddons(db, productId, addons, quantity, { deferStockDeduction: true });
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : 'An add-on is not available for this product';
+        if (message.includes('is not available') || message.includes('was not found')) {
+          throw new ChannelOrderError(
+            409,
+            'addon_unavailable',
+            'An add-on is not available for this product',
+          );
+        }
+        throw new ChannelOrderError(400, 'invalid_items', message);
+      }
       return {
         product_id: productId,
         variant_id: variantId,
@@ -325,42 +323,7 @@ function parseItems(value: unknown): ChannelOrderItem[] {
         special_instructions:
           optionalText(item.special_instructions, 'special_instructions', CHANNEL_LIMITS.text) ??
           null,
-        addons: rawAddons.map((raw) => {
-          const addon = objectInput(raw, ['id', 'quantity'], 'addon');
-          const addonQuantity = addon.quantity ?? 1;
-          if (
-            !Number.isInteger(addonQuantity) ||
-            (addonQuantity as number) < 1 ||
-            (addonQuantity as number) > 99
-          ) {
-            throw new ChannelOrderError(400, 'invalid_items', 'addon quantity is not valid');
-          }
-          const addonId = textInput(addon.id, 'addon id', 100);
-          const catalog = addonLookup.get(addonId) as
-            | {
-                id: string;
-                addon_group_id: string | null;
-                is_active: number;
-                group_is_active: number | null;
-                group_allow_multiple: number | null;
-              }
-            | undefined;
-          if (
-            !catalog ||
-            catalog.is_active !== 1 ||
-            !catalog.addon_group_id ||
-            catalog.group_is_active !== 1 ||
-            !linkedGroups?.has(catalog.addon_group_id) ||
-            ((addonQuantity as number) > 1 && catalog.group_allow_multiple !== 1)
-          ) {
-            throw new ChannelOrderError(
-              409,
-              'addon_unavailable',
-              'An add-on is not available for this product',
-            );
-          }
-          return { id: addonId, quantity: addonQuantity as number };
-        }),
+        addons,
       };
     } catch (error) {
       if (error instanceof IntegrationError) {

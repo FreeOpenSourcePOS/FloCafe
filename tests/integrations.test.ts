@@ -1025,6 +1025,74 @@ async function main() {
     Boolean(one('SELECT revoked_at FROM api_keys WHERE id = ?', byManager2.id)?.revoked_at),
     'revoked_at recorded on deactivated creator key',
   );
+  expectStatus(
+    await call('POST', `/api/removal/staff/${manager.userId}`, {
+      token: owner.token,
+      body: { action: 'restore' },
+    }),
+    200,
+    'restore manager via removal API',
+  );
+  const managerLogin = await call('POST', '/api/auth/login', {
+    body: { email: 'manager@test.local', password: 'testpass123' },
+  });
+  expectStatus(managerLogin, 200, 'restored manager logs in for fresh token');
+  const byManager3 = await createKey(
+    'Manager key 3',
+    ['orders:read', 'orders:write'],
+    'mgr3',
+    managerLogin.body.access_token,
+  );
+  expectStatus(
+    await api(
+      'POST',
+      '/orders',
+      { type: 'takeaway', items: [{ product_id: 'p1', quantity: 1 }] },
+      byManager3.secret,
+      'mgr3-archive-check',
+    ),
+    201,
+    'manager key 3 creates order with idempotency record',
+  );
+  assertEqualOrThrow(
+    one('SELECT COUNT(*) AS n FROM integration_idempotency WHERE api_key_id = ?', byManager3.id).n,
+    1,
+    'idempotency record exists before archive',
+  );
+  expectStatus(
+    await call('POST', `/api/removal/staff/${manager.userId}`, {
+      token: owner.token,
+      body: { action: 'archive' },
+    }),
+    200,
+    'archive manager via removal API',
+  );
+  assertOrThrow(
+    Boolean(one('SELECT revoked_at FROM api_keys WHERE id = ?', byManager3.id)?.revoked_at),
+    'revoked_at recorded on archived creator key',
+  );
+  assertEqualOrThrow(
+    one('SELECT COUNT(*) AS n FROM integration_idempotency WHERE api_key_id = ?', byManager3.id).n,
+    0,
+    'idempotency records cleared on staff archive',
+  );
+  assertOrThrow(
+    !(await staff('GET', '/keys')).body.keys.some((k: any) => k.id === byManager3.id),
+    'archived creator key removed from active key listing',
+  );
+  expectStatus(
+    await call('POST', `/api/removal/staff/${manager.userId}`, {
+      token: owner.token,
+      body: { action: 'restore' },
+    }),
+    200,
+    'restore manager again after archive',
+  );
+  expectStatus(
+    await api('GET', '/orders', undefined, byManager3.secret),
+    401,
+    'archived creator key stays revoked after staff restore',
+  );
 
   // ── Guessing ──────────────────────────────────────────────────────────────
   let limited = 0;

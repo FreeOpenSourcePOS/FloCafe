@@ -564,6 +564,116 @@ async function main() {
   run(`DELETE FROM addons WHERE id = 'ad-unlinked'`);
   run(`DELETE FROM addon_groups WHERE id = 'ag-unlinked'`);
 
+  run(
+    `INSERT INTO addon_groups (id, name, is_active, is_required, min_selection, max_selection, allow_multiple_quantities, created_at, updated_at)
+     VALUES ('ag-rules', 'Milk Choice', 1, 1, 1, 2, 0, ?, ?)`,
+    now(),
+    now(),
+  );
+  run(
+    `INSERT INTO addons (id, addon_group_id, name, price, is_active, created_at, updated_at)
+     VALUES ('ad-oat', 'ag-rules', 'Oat', 0.5, 1, ?, ?),
+            ('ad-soy', 'ag-rules', 'Soy', 0.5, 1, ?, ?),
+            ('ad-almond', 'ag-rules', 'Almond', 0.5, 1, ?, ?)`,
+    now(),
+    now(),
+    now(),
+    now(),
+    now(),
+    now(),
+  );
+  run(`INSERT INTO addon_group_product (addon_group_id, product_id) VALUES ('ag-rules', 'p1')`);
+  assertEqualOrThrow(
+    await refusal(() =>
+      receive(
+        submission({
+          order_type: 'takeaway',
+          table_id: null,
+          items: [{ product_id: 'p1', quantity: 1, addons: [] }],
+        }),
+      ),
+    ),
+    'invalid_items',
+    'required add-on group rejects empty addons at intake',
+  );
+  assertEqualOrThrow(
+    await refusal(() =>
+      receive(
+        submission({
+          order_type: 'takeaway',
+          table_id: null,
+          items: [{ product_id: 'p1', quantity: 1 }],
+        }),
+      ),
+    ),
+    'invalid_items',
+    'required add-on group rejects omitted addons at intake',
+  );
+  assertEqualOrThrow(
+    await refusal(() =>
+      receive(
+        submission({
+          order_type: 'takeaway',
+          table_id: null,
+          items: [
+            {
+              product_id: 'p1',
+              quantity: 1,
+              addons: [{ id: 'ad-oat' }, { id: 'ad-soy' }, { id: 'ad-almond' }],
+            },
+          ],
+        }),
+      ),
+    ),
+    'invalid_items',
+    'summed group selections exceeding max_selection are rejected at intake',
+  );
+  assertEqualOrThrow(
+    await refusal(() =>
+      receive(
+        submission({
+          order_type: 'takeaway',
+          table_id: null,
+          items: [
+            {
+              product_id: 'p1',
+              quantity: 1,
+              addons: [
+                { id: 'ad-oat', quantity: 1 },
+                { id: 'ad-oat', quantity: 1 },
+              ],
+            },
+          ],
+        }),
+      ),
+    ),
+    'invalid_items',
+    'duplicate add-on ids violating allow_multiple_quantities are rejected at intake',
+  );
+  const validRulesOrder = (
+    await receive(
+      submission({
+        order_type: 'takeaway',
+        table_id: null,
+        items: [
+          {
+            product_id: 'p1',
+            quantity: 1,
+            addons: [
+              { id: 'ad-oat', quantity: 1 },
+              { id: 'ad-soy', quantity: 1 },
+            ],
+          },
+        ],
+      }),
+    )
+  ).order;
+  result = await call('POST', `/api/channel-orders/${validRulesOrder.id}/accept`, manager.token, {});
+  expectStatus(result, 200, 'valid multi-addon group selection accepts cleanly');
+  run(`DELETE FROM addon_group_product WHERE addon_group_id = 'ag-rules'`);
+  run(`DELETE FROM addons WHERE addon_group_id = 'ag-rules'`);
+  run(`DELETE FROM addon_groups WHERE id = 'ag-rules'`);
+
   // ── Simulation in Demo mode ───────────────────────────────────────────────
   activateDemoRuntime(userData);
   assertEqualOrThrow(

@@ -208,7 +208,7 @@ class PrinterService {
     return matches.length === 1 ? matches[0] : null;
   }
 
-  // Serializes openDevice() to prevent concurrent mutations of device/interface state.
+  // Serializes WebUSB device lifecycle and transfer operations to prevent state races or interleaved writes.
   private connectLock: Promise<unknown> = Promise.resolve();
 
   private async runExclusive<T>(fn: () => Promise<T>): Promise<T> {

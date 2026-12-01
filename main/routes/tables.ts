@@ -5,6 +5,7 @@ import {
   now,
   parseItemJson,
   parseRowJson,
+  releaseTableIfUnoccupied,
   withTxn,
 } from '../db';
 import { randomUUID } from 'crypto';
@@ -733,10 +734,7 @@ router.post(
           nowStr,
           order.id,
         );
-        db.prepare("UPDATE tables SET status = 'available', updated_at = ? WHERE id = ?").run(
-          nowStr,
-          sourceTableId,
-        );
+        releaseTableIfUnoccupied(db, sourceTableId, nowStr);
         db.prepare("UPDATE tables SET status = 'occupied', updated_at = ? WHERE id = ?").run(
           nowStr,
           target_table_id,

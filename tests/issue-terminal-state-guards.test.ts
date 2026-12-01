@@ -968,12 +968,10 @@ async function main(): Promise<void> {
         409,
         'takeaway-guard: convert-to-takeaway rejected on refunded bill with 409',
       );
-      db.prepare("UPDATE tables SET status = 'available' WHERE id = 'table-conv-1'").run();
-
       // Rejects convert-to-takeaway with below_collected_funds when takeaway total < paid_amount
       const belowOrder = await createOrder({
         type: 'dine_in',
-        table_id: 'table-conv-1',
+        table_id: 'table-conv-3',
         items: [{ product_id: 'prod-1000', quantity: 1 }],
       });
       assertEqual(

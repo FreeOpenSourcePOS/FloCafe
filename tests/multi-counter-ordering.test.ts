@@ -254,6 +254,8 @@ async function main() {
   // Seed menu catalog
   seedCategory(db, 'cat-mc', 'MultiCounter Menu');
   seedTable(db, 'tbl-mc-1', 1, 4);
+  seedTable(db, 'tbl-mc-2', 2, 4);
+  seedTable(db, 'tbl-mc-3', 3, 4);
   seedCustomer(db, 'cust-mc-1', 'Alex Counter', '+15551112222');
   seedCustomer(db, 'cust-mc-2', 'Jordan Queue', '+15553334444');
 
@@ -1516,7 +1518,7 @@ async function main() {
       body: {
         type: 'dine_in',
         dispatch_policy: 'on_payment',
-        table_id: 'tbl-mc-1',
+        table_id: 'tbl-mc-2',
         items: [
           { product_id: 'prod-burger', quantity: 1 },
           { product_id: 'prod-fries', quantity: 1 },
@@ -2077,7 +2079,7 @@ async function main() {
       body: {
         type: 'dine_in',
         dispatch_policy: 'on_payment',
-        table_id: 'tbl-mc-1',
+        table_id: 'tbl-mc-3',
         items: [
           { product_id: 'prod-burger', quantity: 2 },
           { product_id: 'prod-fries', quantity: 2 },

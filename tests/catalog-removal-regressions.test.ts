@@ -1,10 +1,4 @@
-/**
- * Focused regressions for catalog removal, add-on group selection bounds,
- * variant barcode restoration, cross-category inventory links, customer CSV
- * import batch bulk removal, and menu CSV import events/group matching.
- *
- * Usage: node tests/run-electron-node-test.cjs tests/catalog-removal-regressions.test.ts
- */
+/** Regression tests for catalog removal, add-on bounds, bulk import batches, and menu CSV imports. */
 const Module = require('module');
 const originalLoad = Module._load;
 const fs = require('fs');
@@ -31,6 +25,7 @@ process.env.FLO_ADDON_GROUP_WRITE_RATE_LIMIT_MAX = '1000';
 
 const request = require('supertest');
 const express = require('express');
+const expressRateLimit = require('express-rate-limit');
 const {
   initTestDb,
   seedOwnerUser,
@@ -72,6 +67,7 @@ async function main() {
 
   const app = express();
   app.use(express.json({ limit: '10mb' }));
+  app.use(expressRateLimit({ windowMs: 60 * 1000, limit: 1000 }));
   app.use(requireAuth);
   app.use(changeContextMiddleware('pos'));
   registerRoutes(app);
@@ -84,8 +80,8 @@ async function main() {
       .map((entry: any) => entry.key);
 
   try {
-    // ── 1. S3: Required add-on group effective minimum selection ─────────────
-    console.log('\n─── S3: Required add-on group effective minimum ───');
+    // ── 1. Required add-on group effective minimum selection ─────────────────
+    console.log('\n─── Required add-on group effective minimum ───');
     let res = await call('post', '/api/addon-groups').send({
       name: 'Req Empty',
       is_required: true,
@@ -153,13 +149,13 @@ async function main() {
     res = await call('put', `/api/addon-groups/${reqGroupId}`).send({ max_selection: 0 });
     assertEqualOrThrow(res.status, 400, 'PUT cannot set max_selection=0 on active required group');
 
-    // Legacy broken required group in DB: operator can deactivate it or clear is_required.
+    // Legacy broken required group in DB (0 active add-ons, max=1): operator can deactivate it.
     insert('addon_groups', {
       id: 'legacy-broken-deactivate',
       name: 'Legacy Broken Deactivate',
       is_required: 1,
       min_selection: 0,
-      max_selection: 0,
+      max_selection: 1,
       is_active: 1,
       created_at: now(),
       updated_at: now(),
@@ -178,12 +174,53 @@ async function main() {
     assertEqualOrThrow(
       res.status,
       200,
-      'PUT allows operator to deactivate legacy broken required group',
+      'PUT allows operator to deactivate legacy required group with 0 active add-ons',
     );
     assertEqualOrThrow(
       one('SELECT is_active FROM addon_groups WHERE id = ?', 'legacy-broken-deactivate').is_active,
       0,
       'legacy broken group was deactivated',
+    );
+
+    // Inactive groups still reject impossible min > max and required + max = 0 bounds.
+    res = await call('put', '/api/addon-groups/legacy-broken-deactivate').send({
+      min_selection: 3,
+      max_selection: 1,
+    });
+    assertEqualOrThrow(
+      res.status,
+      400,
+      'PUT rejects min_selection > max_selection on an inactive group',
+    );
+    res = await call('put', '/api/addon-groups/legacy-broken-deactivate').send({
+      is_required: true,
+      min_selection: 0,
+      max_selection: 0,
+    });
+    assertEqualOrThrow(
+      res.status,
+      400,
+      'PUT rejects is_required=true with max_selection=0 on an inactive group',
+    );
+    res = await call('put', `/api/addon-groups/${reqGroupId}`).send({
+      is_active: false,
+      min_selection: 2,
+      max_selection: 1,
+    });
+    assertEqualOrThrow(
+      res.status,
+      400,
+      'PUT rejects impossible min > max even while deactivating an active group',
+    );
+    res = await call('put', `/api/addon-groups/${reqGroupId}`).send({
+      is_active: false,
+      is_required: true,
+      max_selection: 0,
+    });
+    assertEqualOrThrow(
+      res.status,
+      400,
+      'PUT rejects required + max=0 even while deactivating an active group',
     );
 
     // Archiving a required group and its sole add-on must remain recoverable without deadlock:
@@ -293,8 +330,8 @@ async function main() {
     );
     assertEqualOrThrow(res.body.groups_created, 1, 'valid required CSV group created');
 
-    // ── 2. N6 / S4: Variant restore barcode collision ──────────────────────
-    console.log('\n─── N6/S4: Variant restore barcode collision ───');
+    // ── 2. Variant restore barcode collision ─────────────────────────────────
+    console.log('\n─── Variant restore barcode collision ───');
     insert('products', { id: 'p-bc', name: 'Barcode Parent', price: 10, barcode: null });
     insert('product_variants', {
       id: 'v-bc-1',
@@ -348,8 +385,8 @@ async function main() {
       'variant restore succeeds once colliding sibling is inactive',
     );
 
-    // ── 3. N7: Cross-category inventory_link & product restore revalidation ─
-    console.log('\n─── N7: Category archive & product restore inventory links ───');
+    // ── 3. Cross-category inventory_link & product restore revalidation ────
+    console.log('\n─── Category archive & product restore inventory links ───');
     // Internal dependents within the same category are allowed to archive together.
     insert('categories', { id: 'cat-internal', name: 'Internal Cat' });
     insert('products', {
@@ -803,8 +840,8 @@ async function main() {
       'self-linked variant reports inventory_link blocker on restore',
     );
 
-    // ── 4. N8 / S6: Customer import_batch_id bulk removal > 500 ────────────
-    console.log('\n─── N8/S6: Customer import batch > 500 & trimmed confirmation ───');
+    // ── 4. Customer import_batch_id bulk removal > 500 ────────────────────
+    console.log('\n─── Customer import batch > 500 & trimmed confirmation ───');
     const csvLines = ['name,phone,email'];
     for (let i = 1; i <= 505; i++) {
       csvLines.push(`Batch Cust ${i},,batch${i}@example.com`);
@@ -855,25 +892,25 @@ async function main() {
       'explicit bulk limit error names the 500 cap',
     );
 
-    // ── 5. N13: Direct product CSV events & /import/addons exact cache keys ─
-    console.log('\n─── N13: Direct CSV product events & exact addon group cache keys ───');
-    insert('categories', { id: 'cat-csv-n13', name: 'CSV N13' });
+    // ── 5. Direct product CSV events & /import/addons exact cache keys ────
+    console.log('\n─── Direct CSV product events & exact addon group cache keys ───');
+    insert('categories', { id: 'cat-csv-direct', name: 'CSV Direct' });
     insert('products', {
-      id: 'prod-direct-n13',
+      id: 'prod-direct-csv',
       name: 'Direct CSV Coffee',
-      category_id: 'cat-csv-n13',
+      category_id: 'cat-csv-direct',
       price: 5,
       is_active: 1,
     });
     const eventsBefore = count(
       'integration_events',
       `type = 'menu.product.updated' AND json_extract(data_json, '$.entity_id') = ?`,
-      'prod-direct-n13',
+      'prod-direct-csv',
     );
     res = await call('post', '/api/menu-csv/import/products').send({
       csv: [
         'id,sku,name,category,price,description,cost,tax_category,tax_behavior,cashback_percent,tags,is_active',
-        'prod-direct-n13,,Direct CSV Coffee,CSV N13,7.50,Updated direct,2,,,,,yes',
+        'prod-direct-csv,,Direct CSV Coffee,CSV Direct,7.50,Updated direct,2,,,,,yes',
       ].join('\n'),
     });
     assertEqualOrThrow(res.status, 200, `direct product CSV import: ${JSON.stringify(res.body)}`);
@@ -881,7 +918,7 @@ async function main() {
     const eventsAfter = count(
       'integration_events',
       `type = 'menu.product.updated' AND json_extract(data_json, '$.entity_id') = ?`,
-      'prod-direct-n13',
+      'prod-direct-csv',
     );
     assertEqualOrThrow(
       eventsAfter - eventsBefore,

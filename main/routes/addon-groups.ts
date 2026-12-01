@@ -263,12 +263,13 @@ function validateSelectionBounds(
   maxSelection: number,
   activeAddonCount: number,
   isRequired: boolean | number = false,
+  options: { checkActiveAddonCount?: boolean } = {},
 ): Record<string, string[]> | null {
   const requiredMin = effectiveMinSelection(isRequired, minSelection);
   if (requiredMin > maxSelection) {
     return { min_selection: ['Minimum selection cannot exceed maximum selection'] };
   }
-  if (requiredMin > activeAddonCount) {
+  if (options.checkActiveAddonCount !== false && requiredMin > activeAddonCount) {
     return {
       min_selection: [
         `Minimum selection cannot exceed the number of active add-ons (${activeAddonCount})`,
@@ -631,17 +632,16 @@ router.put(
           : normalizeBoolean(is_required, false);
       const nextActive =
         is_active === undefined ? Boolean(groupFlags.is_active) : normalizeBoolean(is_active, true);
-      if (nextActive) {
-        const boundsError = validateSelectionBounds(
-          effectiveMin,
-          effectiveMax,
-          activeAddonCount,
-          nextRequired,
-        );
-        if (boundsError) {
-          captureSelectionBoundsRejection();
-          return res.status(400).json({ errors: boundsError });
-        }
+      const boundsError = validateSelectionBounds(
+        effectiveMin,
+        effectiveMax,
+        activeAddonCount,
+        nextRequired,
+        { checkActiveAddonCount: nextActive },
+      );
+      if (boundsError) {
+        captureSelectionBoundsRejection();
+        return res.status(400).json({ errors: boundsError });
       }
       const taxBehaviorError = invalidTaxBehavior(normalizedAddons || undefined);
       if (taxBehaviorError) {

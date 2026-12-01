@@ -397,7 +397,6 @@ export function validateRefundPreconditions(
   const { lateRefund, bill } = checkIsLateRefund(db, req.billId, nowMs);
 
   const currency = getTenantCurrency(db);
-  const minorFactor = getCurrencyMinorUnitFactor(currency);
 
   let amountCents = req.amountCents;
   let item: RefundOrderItemRecord | null = null;

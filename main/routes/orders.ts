@@ -4301,7 +4301,7 @@ router.patch(
               .prepare(
                 'SELECT * FROM customers WHERE id = ? AND is_active = 1 AND anonymized_at IS NULL',
               )
-              .get(customer_id) as Customer | undefined) ?? null)
+              .get(customer_id) as (Customer & { id: string }) | undefined) ?? null)
           : null;
         if (customer_id && !customer) {
           throw Object.assign(new Error('Customer not found'), { statusCode: 404 });

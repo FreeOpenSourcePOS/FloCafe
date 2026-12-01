@@ -646,10 +646,16 @@ export function startKdsServer(): Promise<void> {
       asyncHandler(handlePinChange),
     );
 
-    // Get orders for KDS (pending, preparing, ready)
-    app.get('/api/sounds', requireAuth, handleSoundLibrary);
-    app.get('/api/sounds/:id/data', requireAuth, handleSoundData);
+    const soundReadLimit = expressRateLimit({
+      windowMs: 60 * 1000,
+      limit: 100,
+      standardHeaders: true,
+      legacyHeaders: false,
+    });
+    app.get('/api/sounds', soundReadLimit, requireAuth, handleSoundLibrary);
+    app.get('/api/sounds/:id/data', soundReadLimit, requireAuth, handleSoundData);
 
+    // Get orders for KDS (pending, preparing, ready)
     app.get('/api/kds/orders', requireAuth, (req: Request, res: Response) => {
       if (!isKdsEnabled()) {
         return res.status(403).json({ error: 'KDS is disabled for this business' });

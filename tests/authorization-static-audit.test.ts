@@ -28,6 +28,10 @@ export const allowedRolePolicyFiles: ReadonlySet<string> = new Set([
   'main/routes/staff.ts',
   'main/services/kds.ts',
   'main/services/refund.ts',
+  // The target account's owner role governs last-owner protection and registration email sync.
+  'main/services/removal/people.ts',
+  // Counter removal enforces the same owner-only rule as counter configuration.
+  'main/services/removal/store.ts',
   'main/kds-server.ts',
 ]);
 

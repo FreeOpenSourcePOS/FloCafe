@@ -18,6 +18,8 @@ function makeMockDevice(options: {
   const endpointOut = options.endpointOut ?? 2;
   const clearHaltCalls: Array<{ direction: string; endpoint: number }> = [];
   const transferCalls: Array<{ endpoint: number; bytes: number[] }> = [];
+  let openCalls = 0;
+  let claimCalls = 0;
   let releaseCalls = 0;
   let closeCalls = 0;
 
@@ -44,9 +46,12 @@ function makeMockDevice(options: {
     serialNumber: `SN-${options.vendorId ?? 1}`,
     configuration,
     configurations: [configuration],
-    open: async () => {},
+    open: async () => {
+      openCalls += 1;
+    },
     selectConfiguration: async () => {},
     claimInterface: async () => {
+      claimCalls += 1;
       if (options.claimInterface) await options.claimInterface();
     },
     releaseInterface: async () => {
@@ -69,6 +74,12 @@ function makeMockDevice(options: {
     device,
     clearHaltCalls,
     transferCalls,
+    get openCalls() {
+      return openCalls;
+    },
+    get claimCalls() {
+      return claimCalls;
+    },
     get releaseCalls() {
       return releaseCalls;
     },
@@ -354,6 +365,109 @@ async function run(): Promise<void> {
         'cancelled picker preserves connected status',
       );
       await printerService.disconnect();
+    }
+
+    // 4e. Queued printToConfiguredDevice() and connect() abort without opening or remembering a device when disconnect() is pending.
+    {
+      const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+      const storage = new Map<string, string>();
+      Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        value: {
+          getItem: (key: string) => storage.get(key) ?? null,
+          setItem: (key: string, value: string) => {
+            storage.set(key, value);
+          },
+          removeItem: (key: string) => {
+            storage.delete(key);
+          },
+        },
+      });
+
+      let transferStarted!: () => void;
+      const transferStartedPromise = new Promise<void>((resolve) => {
+        transferStarted = resolve;
+      });
+      const deviceA = makeMockDevice({
+        productName: 'Printer A',
+        vendorId: 0x04bd,
+        transferOut: () => {
+          transferStarted();
+          return new Promise(() => {});
+        },
+      });
+      const deviceB = makeMockDevice({
+        productName: 'Printer B',
+        vendorId: 0x04be,
+      });
+
+      const statusesAfterDisconnect: string[] = [];
+      let recordingStatuses = false;
+      const unsub = printerService.onStatusChange((status) => {
+        if (recordingStatuses) statusesAfterDisconnect.push(status);
+      });
+
+      try {
+        setNavigatorUsb([deviceA.device, deviceB.device], async () => deviceA.device);
+        await printerService.connect();
+        const rememberedBefore = storage.get('flo-last-usb-printer');
+        assert.ok(rememberedBefore?.includes(String(0x04bd)));
+
+        const hungPrint = printerService.print(new Uint8Array([1, 2, 3]));
+        await transferStartedPromise;
+
+        const queuedConfiguredPrint = printerService.printToConfiguredDevice(
+          new Uint8Array([4, 5, 6]),
+          'Printer B',
+        );
+        setNavigatorUsb([deviceA.device, deviceB.device], async () => deviceB.device);
+        const queuedConnect = printerService.connect();
+        // Wait a microtask so requestDevice() resolves and connect() queues openDevice() behind printToConfiguredDevice().
+        await new Promise((r) => setTimeout(r, 10));
+
+        recordingStatuses = true;
+        const disconnectPromise = printerService.disconnect();
+        const readyWhileDisconnecting = await printerService.isConfiguredDeviceReady('Printer A');
+        assert.equal(readyWhileDisconnecting, false);
+        await disconnectPromise;
+
+        await assert.rejects(() => hungPrint, /disconnected/i);
+        await assert.rejects(() => queuedConfiguredPrint, /disconnecting/i);
+        await assert.rejects(() => queuedConnect, /disconnecting/i);
+
+        assert.equal(deviceB.openCalls, 0, 'queued printToConfiguredDevice/connect must not open Printer B');
+        assert.equal(deviceB.claimCalls, 0, 'queued printToConfiguredDevice/connect must not claim Printer B');
+        assert.equal(deviceB.transferCalls.length, 0, 'queued printToConfiguredDevice must not transfer to Printer B');
+        assert.equal(
+          storage.get('flo-last-usb-printer'),
+          rememberedBefore,
+          'queued operations must not overwrite remembered printer during disconnect',
+        );
+        assert.ok(
+          !statusesAfterDisconnect.includes('connecting') &&
+            !statusesAfterDisconnect.includes('connected'),
+          `unexpected statuses emitted during disconnect: ${statusesAfterDisconnect.join(', ')}`,
+        );
+        assert.equal(printerService.isConnected, false);
+
+        // An operation queued immediately after disconnect() starts must succeed once disconnect() finishes.
+        const freshDisconnect = printerService.disconnect();
+        const postDisconnectPrint = printerService.printToConfiguredDevice(
+          new Uint8Array([0x1b, 0x40]),
+          'Printer B',
+        );
+        await Promise.all([freshDisconnect, postDisconnectPrint]);
+        assert.equal(deviceB.openCalls, 1);
+        assert.equal(deviceB.transferCalls.length, 1);
+        await printerService.disconnect();
+      } finally {
+        unsub();
+        if (originalLocalStorage) {
+          Object.defineProperty(globalThis, 'localStorage', originalLocalStorage);
+        } else {
+          delete (globalThis as any).localStorage;
+        }
+      }
     }
 
     // 5. printToConfiguredDevice() serializes with print() and does not deadlock on printUnlocked/disconnectUnlocked.

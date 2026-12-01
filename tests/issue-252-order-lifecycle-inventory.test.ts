@@ -165,6 +165,7 @@ async function main() {
 
   seedTable(db, 'tbl-252-1', 1, 4);
   seedTable(db, 'tbl-252-2', 2, 2);
+  seedTable(db, 'tbl-252-3', 3, 4);
 
   const { orderRoutes } = require('../main/routes/orders');
   const { orderItemRoutes } = require('../main/routes/order-items');
@@ -1120,7 +1121,7 @@ async function main() {
       headers: authHeader,
       body: {
         type: 'dine_in',
-        table_id: 'tbl-252-1',
+        table_id: 'tbl-252-3',
         items: [{ product_id: 'prod-track-2', quantity: 1 }],
       },
     });

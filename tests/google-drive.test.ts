@@ -2214,6 +2214,51 @@ async function main(): Promise<void> {
     globalThis.fetch = originalFetch;
   }
 
+  // ── backup failure audit outcome and event ─────────────────────────
+  const lastAuditId = (
+    getDatabase().prepare('SELECT COALESCE(MAX(id), 0) AS id FROM audit_log').get() as {
+      id: number;
+    }
+  ).id;
+  const lastEventSeq = (
+    getDatabase().prepare('SELECT COALESCE(MAX(seq), 0) AS seq FROM integration_events').get() as {
+      seq: number;
+    }
+  ).seq;
+  (gd.googleDrive as any).writeJob({
+    id: 'drive-audit-fail-job',
+    operation: 'backup',
+    kind: 'manual',
+    state: 'failed',
+    error_code: 'upload_failed',
+    updated_at: now(),
+  });
+  const driveFailAudit = getDatabase()
+    .prepare(
+      `SELECT action, outcome, entity_id, details_json FROM audit_log WHERE id > ? AND action = 'backup.failed' ORDER BY id DESC LIMIT 1`,
+    )
+    .get(lastAuditId) as
+    | { action: string; outcome: string; entity_id: string; details_json: string }
+    | undefined;
+  assert.equal(driveFailAudit?.action, 'backup.failed', 'Drive failure writes backup.failed audit');
+  assert.equal(
+    driveFailAudit?.outcome,
+    'failure',
+    'Drive failure records outcome = failure in audit_log',
+  );
+  assert.equal(driveFailAudit?.entity_id, 'drive-audit-fail-job');
+  const driveFailEvent = getDatabase()
+    .prepare(
+      `SELECT type, data_json FROM integration_events WHERE seq > ? AND type = 'backup.failed' ORDER BY seq DESC LIMIT 1`,
+    )
+    .get(lastEventSeq) as { type: string; data_json: string } | undefined;
+  assert.equal(driveFailEvent?.type, 'backup.failed', 'Drive failure emits backup.failed event');
+  assert.equal(
+    JSON.parse(driveFailEvent?.data_json || '{}').destination,
+    'google_drive',
+    'Drive backup.failed event records google_drive destination',
+  );
+
   // ── secure storage unavailable ────────────────────────────────────
   encryptionAvailable = false;
   const s = gd.googleDrive.getStatus();

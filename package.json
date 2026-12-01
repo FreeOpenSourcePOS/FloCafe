@@ -144,7 +144,7 @@
     "test:scheduled-orders": "node tests/run-electron-node-test.cjs tests/issue-360-scheduled-orders.test.ts",
     "test:sound-alerts": "tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/sound-alerts-client.test.ts && node tests/run-electron-node-test.cjs tests/sound-alerts.test.ts",
     "test:removal": "node tests/run-electron-node-test.cjs tests/removal.test.ts",
-    "test:audit-log": "node tests/run-electron-node-test.cjs tests/audit-log.test.ts && node tests/run-electron-node-test.cjs tests/audit-log-performance.test.ts",
+    "test:audit-log": "node tests/run-electron-node-test.cjs tests/audit-log.test.ts && node tests/run-electron-node-test.cjs tests/audit-log-performance.test.ts && tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/audit-search-box.test.ts",
     "test:multi-counter-ordering": "node tests/run-electron-node-test.cjs tests/multi-counter-ordering.test.ts",
     "test:hybrid-service-model": "node tests/run-electron-node-test.cjs tests/hybrid-service-model.test.ts && tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/hybrid-service-model-frontend.test.ts",
     "test:authz-phase3": "node tests/run-electron-node-test.cjs tests/authz-matrix-phase3.test.ts",

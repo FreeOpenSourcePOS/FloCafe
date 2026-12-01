@@ -40,11 +40,33 @@ const SEVERITY_CLASS: Record<string, string> = {
 function SearchBox({ value, onSearch }: { value: string; onSearch: (next: string) => void }) {
   const tAudit = useTranslations('audit');
   const [draft, setDraft] = useState(value);
+  const prevValueRef = useRef(value);
+  const pendingEchoesRef = useRef<string[]>([]);
+
   useEffect(() => {
-    if (draft.trim() === value) return;
-    const timer = window.setTimeout(() => onSearch(draft.trim()), SEARCH_DEBOUNCE_MS);
+    if (prevValueRef.current === value) return;
+    prevValueRef.current = value;
+    const echoIndex = pendingEchoesRef.current.indexOf(value);
+    if (echoIndex !== -1) {
+      pendingEchoesRef.current.splice(0, echoIndex + 1);
+      return;
+    }
+    pendingEchoesRef.current = [];
+    // External URL changes (Clear Filters, saved view, browser navigation) resync draft.
+    // oxlint-disable-next-line react-hooks/set-state-in-effect
+    setDraft(value);
+  }, [value]);
+
+  useEffect(() => {
+    const trimmed = draft.trim();
+    if (trimmed === value) return;
+    const timer = window.setTimeout(() => {
+      pendingEchoesRef.current.push(trimmed);
+      onSearch(trimmed);
+    }, SEARCH_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
   }, [draft, onSearch, value]);
+
   return (
     <div className="relative min-w-52 flex-1">
       <Search size={16} className="absolute start-3 top-2.5 text-muted-foreground" />
@@ -200,7 +222,7 @@ function AuditLog() {
       </header>
 
       <div className="flex flex-wrap items-end gap-2">
-        <SearchBox key={query.q ?? ''} value={query.q ?? ''} onSearch={search} />
+        <SearchBox value={query.q ?? ''} onSearch={search} />
         <select
           aria-label={tAudit('dateRange')}
           className="h-9 rounded-md border border-border bg-background px-2 text-sm"

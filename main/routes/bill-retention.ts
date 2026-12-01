@@ -1,5 +1,6 @@
 import { Router, type ErrorRequestHandler, type Request } from 'express';
-import { getDatabase, now, recordOrderAudit } from '../db';
+import { getCurrencyMinorUnitFactor } from '../countries';
+import { getDatabase, getSettingValue, now, recordOrderAudit } from '../db';
 import { requirePermission } from '../services/authorization';
 import type { BillRetentionImpact } from '../../shared/bill-retention';
 
@@ -85,6 +86,10 @@ function assess(db: Db, id: string) {
         | undefined)
     : undefined;
 
+  const minorUnitFactor = getCurrencyMinorUnitFactor(getSettingValue('currency') || 'USD');
+  const toMinorUnits = (value: number): number => Math.round(value * minorUnitFactor);
+  const balanceMinor = customer ? toMinorUnits(customer.balance) : 0;
+
   let reversiblePoints = 0;
   if (
     customer &&
@@ -99,7 +104,8 @@ function assess(db: Db, id: string) {
       WHERE bill_id = ? AND customer_id = ? AND type = 'credit' AND description = ?
     `)
       .get(bill.id, customerId, `Cashback on bill ${bill.bill_number}`) as { amount: number };
-    if (amount > 0 && customer.balance >= amount) reversiblePoints = amount;
+    const amountMinor = toMinorUnits(amount);
+    if (amountMinor > 0 && balanceMinor >= amountMinor) reversiblePoints = amount;
   }
 
   const canDeactivate = Boolean(
@@ -128,6 +134,7 @@ function assess(db: Db, id: string) {
     !countBillRows('payment_idempotency') &&
     !countBillRows('refund_idempotency') &&
     count('SELECT COUNT(*) AS n FROM bills WHERE order_id = ?', bill.order_id) === 1;
+  const reversibleMinor = toMinorUnits(reversiblePoints);
   const impact: BillRetentionImpact = {
     archived: Boolean(bill.archived_at),
     canArchive,
@@ -135,9 +142,9 @@ function assess(db: Db, id: string) {
     customer: customer
       ? {
           name: customer.name,
-          canDeactivate: canDeactivate && customer.balance === 0,
+          canDeactivate: canDeactivate && balanceMinor === 0,
           canDeactivateAfterReversal:
-            canDeactivate && reversiblePoints > 0 && customer.balance === reversiblePoints,
+            canDeactivate && reversibleMinor > 0 && balanceMinor === reversibleMinor,
         }
       : null,
     reversiblePoints,

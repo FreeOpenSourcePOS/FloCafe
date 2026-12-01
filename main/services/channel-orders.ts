@@ -239,7 +239,9 @@ const SOURCE_PREFIX: Readonly<Record<string, string>> = { qr: 'Q', api: 'A', sim
 function displayNumber(source: string): string {
   const next = Number(getSettingValue(SEQUENCE_SETTING) || 0) + 1;
   upsertSettings({ [SEQUENCE_SETTING]: String(next) });
-  const prefix = SOURCE_PREFIX[source] ?? (source.startsWith('orderflow:') ? 'O' : 'X');
+  const prefix =
+    SOURCE_PREFIX[source] ??
+    (source.startsWith('api:') ? 'A' : source.startsWith('orderflow:') ? 'O' : 'X');
   return `${prefix}-${String(next).padStart(4, '0')}`;
 }
 
@@ -427,7 +429,16 @@ export async function receiveChannelOrder(
   const existing = db
     .prepare('SELECT * FROM channel_orders WHERE gateway_order_id = ?')
     .get(submission.gateway_order_id) as Row | undefined;
-  if (existing) return { order: model(existing), duplicate: true };
+  if (existing) {
+    if (existing.source !== submission.source) {
+      throw new ChannelOrderError(
+        409,
+        'gateway_order_id_conflict',
+        'Gateway order ID already exists for another source',
+      );
+    }
+    return { order: model(existing), duplicate: true };
+  }
 
   const settings = readChannelSettings();
   if (settings.paused) {

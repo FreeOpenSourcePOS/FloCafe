@@ -260,7 +260,11 @@ export const INTEGRATION_ROUTES: readonly Route[] = [
     created: true,
     body: {
       gateway_order_id: text,
-      source: text,
+      source: {
+        type: 'string',
+        description:
+          'Optional; bound server-side to api:<external_system> for the authenticated API key',
+      },
       order_type: { type: 'string', enum: ['dine_in', 'takeaway', 'delivery'] },
       table_id: text,
       customer: { type: 'object', properties: { name: text, phone: text } },

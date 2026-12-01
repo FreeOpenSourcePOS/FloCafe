@@ -341,13 +341,18 @@ export async function requestCancel(context: WriteContext, orderId: string, body
 
 /** Submits an external order into the channel inbox for staff review or auto-accept. */
 export async function submitChannelOrder(context: WriteContext, body: unknown) {
+  const boundSource = context.key.externalSystem ? `api:${context.key.externalSystem}` : 'api';
   let payload: unknown = body;
   if (body && typeof body === 'object' && !Array.isArray(body)) {
     const raw: Record<string, unknown> = { ...(body as Record<string, unknown>) };
-    if (raw.source === undefined) raw.source = 'api';
-    if (raw.source === 'simulator') {
-      throw new IntegrationError(400, 'invalid_source', 'source cannot be simulator');
+    if (raw.source !== undefined && raw.source !== boundSource) {
+      throw new IntegrationError(
+        400,
+        'invalid_source',
+        `source must be omitted or "${boundSource}"`,
+      );
     }
+    raw.source = boundSource;
     payload = raw;
   }
   try {

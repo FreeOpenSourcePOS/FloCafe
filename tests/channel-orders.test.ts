@@ -177,6 +177,19 @@ async function main() {
   const again = await receive({ ...submission(), gateway_order_id: first.order.gateway_order_id });
   assertEqualOrThrow(again.duplicate, true, 'a resent order is recognised');
   assertEqualOrThrow(again.order.id, first.order.id, 'and is not made twice');
+  assertEqualOrThrow(
+    await refusal(() =>
+      receive(
+        {
+          ...submission({ source: 'api:other' }),
+          gateway_order_id: first.order.gateway_order_id,
+        },
+        'api:other',
+      ),
+    ),
+    'gateway_order_id_conflict',
+    'a different source reusing gateway_order_id is refused with 409 conflict',
+  );
   assertEqualOrThrow(count('SELECT COUNT(*) AS n FROM channel_orders'), 1, 'one row');
   for (const [input, code] of [
     [submission({ total: 1 }), 'unknown_field'],

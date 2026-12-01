@@ -1068,10 +1068,24 @@ async function main() {
   expectStatus(result, 409, 'cannot cancel staff-created order');
   assertEqualOrThrow(result.body.error.code, 'cancel_refused', 'cancel refused for non-integration order');
 
-  // External clients can submit channel orders via /api/integrations/v1/channel-orders.
+  // External clients can submit channel orders via /api/integrations/v1/channel-orders,
+  // with source bound server-side to api:<external_system> and cross-source collisions refused.
+  for (const badSource of ['qr', 'simulator', 'orderflow:ubereats', 'api:other-system']) {
+    const spoofed = await api('POST', '/channel-orders', {
+      gateway_order_id: `ext-ch-spoof-${badSource}`,
+      source: badSource,
+      order_type: 'takeaway',
+      items: [{ product_id: 'p1', quantity: 1 }],
+    });
+    expectStatus(spoofed, 400, `reject spoofed channel source ${badSource}`);
+    assertEqualOrThrow(
+      spoofed.body.error.code,
+      'invalid_source',
+      `invalid_source for ${badSource}`,
+    );
+  }
   const channelSubmitted = await api('POST', '/channel-orders', {
     gateway_order_id: 'ext-ch-1',
-    source: 'qr',
     order_type: 'takeaway',
     customer: { name: 'Channel Guest', phone: '+12025550177' },
     note: 'Extra napkins',
@@ -1080,24 +1094,71 @@ async function main() {
   expectStatus(channelSubmitted, 201, 'submit channel order via integration API');
   assertEqualOrThrow(channelSubmitted.body.duplicate, false, 'first channel submission');
   assertEqualOrThrow(
+    channelSubmitted.body.channel_order.source,
+    'api:website',
+    'channel order source bound server-side to key external_system',
+  );
+  assertOrThrow(
+    String(channelSubmitted.body.channel_order.display_number).startsWith('A-'),
+    'api-bound channel order uses A- display prefix',
+  );
+  assertEqualOrThrow(
     channelSubmitted.body.channel_order.status,
     'pending_review',
     'channel order waits in inbox',
   );
   const channelDup = await api('POST', '/channel-orders', {
     gateway_order_id: 'ext-ch-1',
-    source: 'qr',
+    source: 'api:website',
     order_type: 'takeaway',
     customer: { name: 'Channel Guest', phone: '+12025550177' },
     note: 'Extra napkins',
     items: [{ product_id: 'p1', quantity: 1 }],
   });
-  expectStatus(channelDup, 201, 'duplicate channel order returns existing');
+  expectStatus(channelDup, 201, 'same-source duplicate channel order returns existing');
   assertEqualOrThrow(channelDup.body.duplicate, true, 'marked as duplicate');
   assertEqualOrThrow(
     channelDup.body.channel_order.id,
     channelSubmitted.body.channel_order.id,
     'same channel order id',
+  );
+  const otherChannelKey = await createKey(
+    'Other Channel',
+    ['orders:write', 'customers:read'],
+    'other-partner',
+  );
+  const crossConflict = await api(
+    'POST',
+    '/channel-orders',
+    {
+      gateway_order_id: 'ext-ch-1',
+      order_type: 'takeaway',
+      items: [{ product_id: 'p1', quantity: 1 }],
+    },
+    otherChannelKey.secret,
+  );
+  expectStatus(crossConflict, 409, 'cross-system gateway_order_id collision refused');
+  assertEqualOrThrow(
+    crossConflict.body.error.code,
+    'gateway_order_id_conflict',
+    'gateway_order_id_conflict error code',
+  );
+  const conflictJson = JSON.stringify(crossConflict.body);
+  assertOrThrow(!conflictJson.includes('Channel Guest'), 'conflict never discloses customer name');
+  assertOrThrow(!conflictJson.includes('+12025550177'), 'conflict never discloses customer phone');
+  assertOrThrow(!conflictJson.includes('Extra napkins'), 'conflict never discloses note');
+  assertOrThrow(
+    !conflictJson.includes(channelSubmitted.body.channel_order.id),
+    'conflict never discloses existing order id',
+  );
+  assertOrThrow(
+    !conflictJson.includes(channelSubmitted.body.channel_order.display_number),
+    'conflict never discloses existing display number',
+  );
+  expectStatus(
+    await staff('DELETE', `/keys/${otherChannelKey.id}`),
+    200,
+    'cleanup other channel key',
   );
 
   // ── Events ────────────────────────────────────────────────────────────────

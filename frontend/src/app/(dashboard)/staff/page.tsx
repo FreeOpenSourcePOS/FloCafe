@@ -15,6 +15,7 @@ import { validatePassword } from '@shared/password-policy';
 import { ROLE_ACCESS, ROLE_KEYS, hasRole } from '@shared/role-permissions';
 import { ROLE_LABEL_KEYS } from '@/lib/i18n-enums';
 import { tenantCan } from '@/lib/permissions';
+import { HistoryButton } from '@/components/audit/EntityHistory';
 
 const VALID_ROLES = ROLE_KEYS;
 
@@ -358,6 +359,7 @@ export default function StaffPage() {
                   >
                     <Edit size={14} className="me-1" /> {tCommon('edit')}
                   </Button>
+                  <HistoryButton entityType="staff" entityId={s.id} name={s.name} />
                   {canResetCredentials && (
                     <Button
                       ref={(el) => {

@@ -9,6 +9,7 @@ import {
   now,
   orderNumberIncludesDate,
   parseBackupPaginationQuery,
+  withTxn,
 } from '../db';
 import {
   CloudRequestError,
@@ -97,6 +98,8 @@ import {
   getChargeDefinitions,
   normalizeChargeDefinitions,
 } from '../services/charges';
+import { recordAudit, recordStandaloneAudit } from '../services/audit-log';
+import { auditedSettings } from '../services/settings-audit';
 
 const router = Router();
 const configuredSettingsReadLimit = Number.parseInt(
@@ -522,44 +525,46 @@ router.put('/business', requirePermission('settings.manage'), (req: Request, res
 
     const effectiveServiceModel = service_model ?? currentSettings.service_model;
 
-    upsertSettings(db, {
-      business_name,
-      timezone,
-      business_day_start_time:
-        business_day_start_time !== undefined ? business_day_start_time.trim() : undefined,
-      currency: normalizedCurrency,
-      country,
-      language,
-      currency_symbol:
-        normalizedCurrency !== undefined || country !== undefined
-          ? deriveCurrencySymbol(effectiveCurrency, effectiveCountry)
-          : undefined,
-      tax_registration_number,
-      state_code,
-      business_address,
-      business_phone: normalizedPhone !== undefined ? normalizedPhone : undefined,
-      instagram_handle: normalizedInstagramHandle,
-      billing_type,
-      service_model,
-      tables_required: effectiveServiceModel === 'hybrid' ? true : tables_required,
-      tax_registered,
-      bill_show_name,
-      bill_show_address,
-      bill_show_phone,
-      bill_show_tax_id,
-      bill_show_tax_breakdown,
-      bill_show_customer_name,
-      bill_show_customer_phone,
-      bill_show_table_number,
-      bill_show_large_order_number,
-      bill_delivery_show_customer_phone_always,
-      bill_show_logo: boolFlag(bill_show_logo),
-      receipt_logo: normalizedReceiptLogo,
-      receipt_logo_raster: normalizedReceiptLogoRaster,
-      ...localeUpdates,
-      // Only mark country as user-confirmed if it actually changed in this submission.
-      ...countryConfirmationPatch(country, currentSettings.country, req.body.country_selected),
-    });
+    auditedSettings('business', () =>
+      upsertSettings(db, {
+        business_name,
+        timezone,
+        business_day_start_time:
+          business_day_start_time !== undefined ? business_day_start_time.trim() : undefined,
+        currency: normalizedCurrency,
+        country,
+        language,
+        currency_symbol:
+          normalizedCurrency !== undefined || country !== undefined
+            ? deriveCurrencySymbol(effectiveCurrency, effectiveCountry)
+            : undefined,
+        tax_registration_number,
+        state_code,
+        business_address,
+        business_phone: normalizedPhone !== undefined ? normalizedPhone : undefined,
+        instagram_handle: normalizedInstagramHandle,
+        billing_type,
+        service_model,
+        tables_required: effectiveServiceModel === 'hybrid' ? true : tables_required,
+        tax_registered,
+        bill_show_name,
+        bill_show_address,
+        bill_show_phone,
+        bill_show_tax_id,
+        bill_show_tax_breakdown,
+        bill_show_customer_name,
+        bill_show_customer_phone,
+        bill_show_table_number,
+        bill_show_large_order_number,
+        bill_delivery_show_customer_phone_always,
+        bill_show_logo: boolFlag(bill_show_logo),
+        receipt_logo: normalizedReceiptLogo,
+        receipt_logo_raster: normalizedReceiptLogoRaster,
+        ...localeUpdates,
+        // Only mark country as user-confirmed if it actually changed in this submission.
+        ...countryConfirmationPatch(country, currentSettings.country, req.body.country_selected),
+      }),
+    );
     cloudSync.refreshRegistrationProfile();
     syncPostHogIdentity();
 
@@ -605,20 +610,22 @@ router.put('/tax', requirePermission('tax-configuration.manage'), (req: Request,
         });
       }
     }
-    upsertSettings(db, {
-      tax_registered,
-      tax_registration_number,
-      state_code,
-      tax_scheme,
-      country,
-      currency_symbol:
-        country !== undefined
-          ? deriveCurrencySymbol(
-              currentSettings.currency || '',
-              country || currentSettings.country || '',
-            )
-          : undefined,
-    });
+    auditedSettings('tax', () =>
+      upsertSettings(db, {
+        tax_registered,
+        tax_registration_number,
+        state_code,
+        tax_scheme,
+        country,
+        currency_symbol:
+          country !== undefined
+            ? deriveCurrencySymbol(
+                currentSettings.currency || '',
+                country || currentSettings.country || '',
+              )
+            : undefined,
+      }),
+    );
     cloudSync.refreshRegistrationProfile();
     res.json(taxShape(getAllSettings(db)));
   } catch (error: any) {
@@ -662,10 +669,12 @@ router.put('/loyalty', requirePermission('settings.manage'), (req: Request, res:
     }
 
     const db = getDatabase();
-    upsertSettings(db, {
-      loyalty_enabled,
-      ...(finalGlobalCb !== undefined && { global_cashback_percent: String(finalGlobalCb) }),
-    });
+    auditedSettings('loyalty', () =>
+      upsertSettings(db, {
+        loyalty_enabled,
+        ...(finalGlobalCb !== undefined && { global_cashback_percent: String(finalGlobalCb) }),
+      }),
+    );
     const s = getAllSettings(db);
     res.json({
       loyalty_enabled: s.loyalty_enabled === 'true' || s.loyalty_enabled === '1',
@@ -733,15 +742,17 @@ router.put('/discount', requirePermission('settings.manage'), (req: Request, res
     }
 
     const db = getDatabase();
-    upsertSettings(db, {
-      discount_max_percentage,
-      discount_max_amount,
-      discount_mode,
-      discount_requires_approval:
-        discount_requires_approval === true || discount_requires_approval === 'true'
-          ? 'true'
-          : 'false',
-    });
+    auditedSettings('discount', () =>
+      upsertSettings(db, {
+        discount_max_percentage,
+        discount_max_amount,
+        discount_mode,
+        discount_requires_approval:
+          discount_requires_approval === true || discount_requires_approval === 'true'
+            ? 'true'
+            : 'false',
+      }),
+    );
     const s = getAllSettings(db);
     res.json({
       discount_max_percentage: parseFloat(s.discount_max_percentage || '25'),
@@ -789,7 +800,7 @@ router.put(
         return res.status(400).json({ error: 'kds_default_view must be "tabs" or "kanban"' });
       }
       if (kds_default_view !== undefined) {
-        upsertSettings(getDatabase(), { kds_default_view });
+        auditedSettings('kds', () => upsertSettings(getDatabase(), { kds_default_view }));
       }
       const s = getAllSettings(getDatabase());
       res.json({
@@ -830,11 +841,13 @@ router.put(
         return res.status(400).json({ error: 'level must be "full", "anonymous" or "off"' });
       }
       const telemetry = level === 'off' ? 'false' : 'true';
-      upsertSettings(getDatabase(), {
-        [PRODUCT_ANALYTICS_LEVEL_SETTING]: level,
-        telemetry_enabled: telemetry,
-        anonymous_data_consent: telemetry,
-      });
+      auditedSettings('product_analytics', () =>
+        upsertSettings(getDatabase(), {
+          [PRODUCT_ANALYTICS_LEVEL_SETTING]: level,
+          telemetry_enabled: telemetry,
+          anonymous_data_consent: telemetry,
+        }),
+      );
       syncPostHogIdentity();
       res.json(readProductAnalyticsChoice());
     } catch (error: any) {
@@ -893,7 +906,9 @@ router.put(
       if (!config) {
         return res.status(400).json({ error: 'Invalid customer display settings' });
       }
-      upsertSettings(getDatabase(), { [CUSTOMER_DISPLAY_KEY]: JSON.stringify(config) });
+      auditedSettings('customer_display', () =>
+        upsertSettings(getDatabase(), { [CUSTOMER_DISPLAY_KEY]: JSON.stringify(config) }),
+      );
       res.json(config);
     } catch (error) {
       res.locals.postHogError = error;
@@ -933,7 +948,12 @@ router.post(
         return res.status(409).json({ error: 'customer_display_token_limit' });
       }
       const actor = (req as Request & { user?: { userId?: string } }).user?.userId ?? null;
-      res.status(201).json(createDisplayToken(label, actor));
+      const created = withTxn(() => {
+        const token = createDisplayToken(label, actor);
+        recordAudit({ action: 'display_token.created', entityName: label });
+        return token;
+      });
+      res.status(201).json(created);
     } catch (error) {
       res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
@@ -948,7 +968,14 @@ router.delete(
   requirePermission('settings.manage'),
   (req: Request, res: Response) => {
     try {
-      if (!revokeDisplayToken(String(req.params.id))) {
+      const revoked = withTxn(() => {
+        const done = revokeDisplayToken(String(req.params.id));
+        if (done) {
+          recordAudit({ action: 'display_token.revoked', entityId: String(req.params.id) });
+        }
+        return done;
+      });
+      if (!revoked) {
         return res.status(404).json({ error: 'Display token not found' });
       }
       res.json({ success: true });
@@ -1075,7 +1102,7 @@ router.put(
       }
 
       const db = getDatabase();
-      db.transaction(() => {
+      auditedSettings('order_numbering', () => {
         upsertSettings(db, {
           order_number_prefix,
           order_number_include_date: boolFlag(order_number_include_date),
@@ -1093,7 +1120,7 @@ router.put(
           order_number_include_date: String(effective.order_number_include_date),
           invoice_number_include_period: String(effective.invoice_number_include_period),
         });
-      })();
+      });
       res.json(orderNumberingShape(getAllSettings(db)));
     } catch (error: any) {
       res.locals.postHogError = error;
@@ -1209,7 +1236,7 @@ router.put('/cloud', requirePermission('cloud.manage'), (req: Request, res: Resp
       });
     }
 
-    upsertSettings(db, updates);
+    auditedSettings('cloud', () => upsertSettings(db, updates), 'cloud.updated');
     cloudSync.reload();
     cloudSync.refreshRegistrationProfile();
     res.json(cloudSync.getStatus());
@@ -1336,17 +1363,22 @@ router.put(
       return res.status(409).json({ error: CLOUD_ACCOUNT_UNAVAILABLE_ERROR });
     }
     try {
-      res.json(
-        publicEmailPreferences(
-          await cloudSync.updateEmailPreferences(
-            {
-              product_updates: req.body?.product_updates,
-              marketing: req.body?.marketing,
-            },
-            getHttpRequestSignal(req),
-          ),
-        ),
+      const preferences = await cloudSync.updateEmailPreferences(
+        {
+          product_updates: req.body?.product_updates,
+          marketing: req.body?.marketing,
+        },
+        getHttpRequestSignal(req),
       );
+      recordStandaloneAudit({
+        action: 'cloud.updated',
+        details: {
+          operation: 'email_preferences',
+          product_updates: req.body?.product_updates,
+          marketing: req.body?.marketing,
+        },
+      });
+      res.json(publicEmailPreferences(preferences));
     } catch {
       res.status(502).json({ error: 'Could not update email preferences' });
     }
@@ -1414,7 +1446,9 @@ router.post(
   '/cloud/stop-all',
   requirePermission('cloud.account.manage'),
   asyncHandler(async (req: Request, res: Response) => {
-    res.json(await cloudSync.stopAllCloudServices(getHttpRequestSignal(req)));
+    const stopped = await cloudSync.stopAllCloudServices(getHttpRequestSignal(req));
+    recordStandaloneAudit({ action: 'cloud.updated', details: { operation: 'stop_all' } });
+    res.json(stopped);
   }),
 );
 
@@ -1427,7 +1461,9 @@ router.post(
       return res.status(400).json({ error: 'Type DELETE CLOUD DATA to confirm' });
     }
     try {
-      res.json(await cloudSync.deleteCloudData(getHttpRequestSignal(req)));
+      const deletion = await cloudSync.deleteCloudData(getHttpRequestSignal(req));
+      recordStandaloneAudit({ action: 'cloud_data.deleted' });
+      res.json(deletion);
     } catch {
       res.status(502).json({ error: 'Cloud data deletion failed' });
     }
@@ -1440,7 +1476,12 @@ router.post(
   requireMasterPin,
   asyncHandler(async (req: Request, res: Response) => {
     try {
-      res.json(await cloudSync.cancelDeletionRequest(getHttpRequestSignal(req)));
+      const cancelled = await cloudSync.cancelDeletionRequest(getHttpRequestSignal(req));
+      recordStandaloneAudit({
+        action: 'cloud.updated',
+        details: { operation: 'cancel_data_deletion' },
+      });
+      res.json(cancelled);
     } catch {
       res.status(502).json({ error: 'Could not cancel deletion request' });
     }
@@ -1499,7 +1540,12 @@ router.put(
   requireQrMenuPermission,
   asyncHandler(async (req: Request, res: Response) => {
     try {
-      return res.json(await googleDrive.saveQrMenuGeneratorPrefs(req.body));
+      const saved = await googleDrive.saveQrMenuGeneratorPrefs(req.body);
+      recordStandaloneAudit({
+        action: 'google_drive.updated',
+        details: { operation: 'qr_menu_preferences' },
+      });
+      return res.json(saved);
     } catch (error) {
       return googleDriveErrorResponse(res, error);
     }
@@ -1517,13 +1563,16 @@ router.post(
       if (Buffer.byteLength(html, 'utf8') > MAX_PDF_HTML_BYTES)
         return res.status(413).json({ error: 'menu_pdf_too_large' });
       const pdfBuffer = await renderHtmlToPdfBuffer({ html, pageSize: req.body?.pageSize });
-      return res.json(
-        await googleDrive.publishQrMenuPdf({
-          pdfBuffer,
-          source: 'generated',
-          generatorPrefs: req.body?.preferences,
-        }),
-      );
+      const published = await googleDrive.publishQrMenuPdf({
+        pdfBuffer,
+        source: 'generated',
+        generatorPrefs: req.body?.preferences,
+      });
+      recordStandaloneAudit({
+        action: 'google_drive.updated',
+        details: { operation: 'qr_menu_publish', source: 'generated' },
+      });
+      return res.json(published);
     } catch (error) {
       return googleDriveErrorResponse(res, error);
     }
@@ -1543,7 +1592,12 @@ router.post(
       )
         return res.status(400).json({ error: 'menu_pdf_invalid' });
       const pdfBuffer = Buffer.from(req.body.data, 'base64');
-      return res.json(await googleDrive.publishQrMenuPdf({ pdfBuffer, source: 'uploaded' }));
+      const published = await googleDrive.publishQrMenuPdf({ pdfBuffer, source: 'uploaded' });
+      recordStandaloneAudit({
+        action: 'google_drive.updated',
+        details: { operation: 'qr_menu_publish', source: 'uploaded' },
+      });
+      return res.json(published);
     } catch (error) {
       return googleDriveErrorResponse(res, error);
     }
@@ -1557,7 +1611,12 @@ router.put(
     try {
       if (typeof req.body?.enabled !== 'boolean')
         return res.status(400).json({ error: 'preferences_invalid' });
-      return res.json(await googleDrive.setQrMenuSharing(req.body.enabled));
+      const shared = await googleDrive.setQrMenuSharing(req.body.enabled);
+      recordStandaloneAudit({
+        action: 'google_drive.updated',
+        details: { operation: 'qr_menu_sharing', enabled: req.body.enabled },
+      });
+      return res.json(shared);
     } catch (error) {
       return googleDriveErrorResponse(res, error);
     }
@@ -1587,6 +1646,15 @@ router.put(
       let status = googleDrive.updatePreferences({ frequency, retention_count });
       if (destination_folder_id !== undefined)
         status = await googleDrive.setDestination(destination_folder_id);
+      recordStandaloneAudit({
+        action: 'google_drive.updated',
+        details: {
+          operation: 'preferences',
+          frequency,
+          retention_count,
+          destination_changed: destination_folder_id !== undefined,
+        },
+      });
       return res.json(status);
     } catch (error) {
       return googleDriveErrorResponse(res, error);
@@ -1611,7 +1679,12 @@ router.post(
   requirePermission('google-drive.manage'),
   asyncHandler(async (_req: Request, res: Response) => {
     try {
-      return res.json(await googleDrive.createDestination());
+      const destination = await googleDrive.createDestination();
+      recordStandaloneAudit({
+        action: 'google_drive.updated',
+        details: { operation: 'create_destination' },
+      });
+      return res.json(destination);
     } catch (error) {
       return googleDriveErrorResponse(res, error);
     }
@@ -1632,6 +1705,7 @@ router.post(
           body.warning_acknowledged === true,
         ),
       );
+      recordStandaloneAudit({ action: 'google_drive.connected' });
       return res.json(status);
     } catch (error) {
       res.locals.postHogError = error;
@@ -1650,7 +1724,9 @@ router.post(
   requirePermission('google-drive.manage'),
   asyncHandler(async (_req: Request, res: Response) => {
     try {
-      return res.json(await googleDrive.disconnect());
+      const disconnected = await googleDrive.disconnect();
+      recordStandaloneAudit({ action: 'google_drive.disconnected' });
+      return res.json(disconnected);
     } catch (error) {
       return googleDriveErrorResponse(res, error);
     }
@@ -1719,13 +1795,16 @@ router.post(
       const body = req.body || {};
       if (body.confirmation !== DRIVE_RESTORE_CONFIRMATION)
         return res.status(400).json({ error: 'confirmation_required' });
-      return res.status(202).json(
-        googleDrive.startRestoreJob({
-          fileId: body.file_id,
-          expectedSha256: body.expected_sha256,
-          confirmation: body.confirmation,
-        }),
-      );
+      const job = googleDrive.startRestoreJob({
+        fileId: body.file_id,
+        expectedSha256: body.expected_sha256,
+        confirmation: body.confirmation,
+      });
+      recordStandaloneAudit({
+        action: 'database.restored',
+        details: { source: 'google_drive', stage: 'requested' },
+      });
+      return res.status(202).json(job);
     } catch (error) {
       return googleDriveErrorResponse(res, error);
     }
@@ -1774,10 +1853,17 @@ router.put(
       }
 
       const db = getDatabase();
-      db.prepare(`
-      INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
-      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
-    `).run(CUSTOM_CHARGES_SETTING_KEY, JSON.stringify(definitions), now());
+      auditedSettings(
+        'charges',
+        () =>
+          db
+            .prepare(`
+            INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+            ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+          `)
+            .run(CUSTOM_CHARGES_SETTING_KEY, JSON.stringify(definitions), now()),
+        'charges.updated',
+      );
 
       return res.json({ charges: definitions });
     } catch (error) {
@@ -1905,12 +1991,14 @@ router.put(
       if (typeof value !== 'boolean') {
         return res.status(400).json({ error: 'offline_mode must be a boolean' });
       }
-      getDatabase()
-        .prepare(
-          `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
-           ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-        )
-        .run(OFFLINE_MODE_SETTING, value ? 'true' : 'false', now());
+      auditedSettings('offline_mode', () =>
+        getDatabase()
+          .prepare(
+            `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+          )
+          .run(OFFLINE_MODE_SETTING, value ? 'true' : 'false', now()),
+      );
       syncPostHogIdentity();
       if (value) {
         cloudSync.suspendForOfflineMode();
@@ -2010,7 +2098,7 @@ router.put(
         entries.refund_manager_window = refund_manager_window;
       }
       const db = getDatabase();
-      upsertSettings(db, entries);
+      auditedSettings('refunds', () => upsertSettings(db, entries));
       return res.json(getRefundPolicySettings(db));
     } catch (error) {
       res.locals.postHogError = error;
@@ -2365,7 +2453,7 @@ router.put(
         entries.cash_drawer_pulse_methods = JSON.stringify(values.cash_drawer_pulse_methods);
       }
 
-      upsertSettings(getDatabase(), entries);
+      auditedSettings('printing', () => upsertSettings(getDatabase(), entries));
       res.json({ settings: entries });
     } catch (error: any) {
       res.locals.postHogError = error;
@@ -2561,47 +2649,49 @@ router.put(
         valueToPersist = 'true';
       }
 
-      // Invalidate outstanding pairing tokens when KDS is disabled.
-      if (req.params.key === 'kds_enabled') {
-        const wasEnabled = getAllSettings(db).kds_enabled !== 'false';
-        const turningOff = boolFlag(value) === 'false';
-        if (wasEnabled && turningOff) {
-          db.prepare('DELETE FROM kds_pairing_tokens').run();
+      auditedSettings(String(req.params.key), () => {
+        // Invalidate outstanding pairing tokens when KDS is disabled.
+        if (req.params.key === 'kds_enabled') {
+          const wasEnabled = getAllSettings(db).kds_enabled !== 'false';
+          const turningOff = boolFlag(value) === 'false';
+          if (wasEnabled && turningOff) {
+            db.prepare('DELETE FROM kds_pairing_tokens').run();
+          }
         }
-      }
 
-      const saveSetting = db.prepare(`
+        const saveSetting = db.prepare(`
       INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
     `);
-      if (diagnosticsChoice) {
-        const changeId = randomUUID();
-        db.transaction(() => {
-          saveSetting.run(req.params.key, valueToPersist as string, now());
-          db.prepare(`
+        if (diagnosticsChoice) {
+          const changeId = randomUUID();
+          db.transaction(() => {
+            saveSetting.run(req.params.key, valueToPersist as string, now());
+            db.prepare(`
           INSERT INTO settings (key, value, updated_at) VALUES ('diagnostics_settings_explicit', 'true', ?)
           ON CONFLICT(key) DO UPDATE SET value = 'true', updated_at = excluded.updated_at
         `).run(now());
-          db.prepare(`
+            db.prepare(`
           INSERT INTO settings (key, value, updated_at) VALUES ('diagnostics_consent_sync_pending', 'true', ?)
           ON CONFLICT(key) DO UPDATE SET value = 'true', updated_at = excluded.updated_at
         `).run(now());
-          db.prepare(`
+            db.prepare(`
           INSERT INTO settings (key, value, updated_at) VALUES ('diagnostics_consent_change_id', ?, ?)
           ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
         `).run(changeId, now());
-        })();
-      } else {
-        saveSetting.run(req.params.key, valueToPersist as string, now());
-      }
+          })();
+        } else {
+          saveSetting.run(req.params.key, valueToPersist as string, now());
+        }
 
-      // Sync legacy anonymous_data_consent mirror with canonical telemetry_enabled.
-      if (req.params.key === 'telemetry_enabled') {
-        db.prepare(`
+        // Sync legacy anonymous_data_consent mirror with canonical telemetry_enabled.
+        if (req.params.key === 'telemetry_enabled') {
+          db.prepare(`
         INSERT INTO settings (key, value, updated_at) VALUES ('anonymous_data_consent', ?, ?)
         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
       `).run(value, now());
-      }
+        }
+      });
 
       // Best-effort push of the effective diagnostics permission to FloAdmin.
       if (diagnosticsChoice) {

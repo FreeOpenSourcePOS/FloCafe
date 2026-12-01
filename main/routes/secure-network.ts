@@ -11,8 +11,28 @@ import {
 } from '../security/lan-tls/secure-network';
 import { isPermittedLanIPv4 } from '../security/lan-tls/x509';
 import { installFirewallRuleElevated } from '../security/lan-tls/windows-firewall';
+import { auditSuccessfulRoutes } from '../services/route-audit';
 
 const router = Router();
+
+router.use(
+  auditSuccessfulRoutes({
+    'PUT /enabled': {
+      action: 'secure_network.updated',
+      describe: (req) => ({ details: { enabled: req.body?.enabled } }),
+    },
+    'POST /repair': {
+      action: 'secure_network.updated',
+      describe: (req) => ({
+        details: { operation: 'repair', fix_firewall: req.body?.fix_firewall === true },
+      }),
+    },
+    'POST /reset': {
+      action: 'secure_network.updated',
+      describe: () => ({ details: { operation: 'reset_certificate_authority' } }),
+    },
+  }),
+);
 
 const MDNS_HOST = 'flo.local';
 

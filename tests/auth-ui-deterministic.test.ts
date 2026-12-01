@@ -395,6 +395,9 @@ async function run() {
       if (request === '@/components/settings/PermissionAuditLog') {
         return { PermissionAuditLog: () => null };
       }
+      if (request === '@/components/audit/EntityHistory') {
+        return { HistoryButton: () => null };
+      }
       if (request === '@/store/auth') {
         return {
           useAuthStore: () => ({

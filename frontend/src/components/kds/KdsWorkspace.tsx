@@ -7,6 +7,8 @@ import { KdsKanbanBoard } from '@/components/kds/KdsKanbanBoard';
 import { KdsTabsView } from '@/components/kds/KdsTabsView';
 import { useKdsView } from '@/hooks/useKdsView';
 import type { UseKdsConnectionResult } from '@/hooks/useKdsConnection';
+import { SoundAlertCenter } from '@/components/sound/SoundAlertCenter';
+import { soundTransport } from '@/lib/sound/client';
 
 /** Renders the KDS header, active view mode, and self-service credentials dialog. */
 export function KdsWorkspace({
@@ -50,6 +52,18 @@ export function KdsWorkspace({
           />
         )}
       </div>
+      {conn.api && (
+        <SoundAlertCenter
+          key={conn.user?.id}
+          surface="kds"
+          transport={soundTransport(
+            conn.api,
+            // The standalone display uses origin-relative `/api` paths.
+            conn.credentialEndpoints?.me.startsWith('/api/') ? '/api' : '',
+          )}
+          snapshot={{ ...conn.snapshot, orders: conn.orders }}
+        />
+      )}
       {conn.ConfirmDialog}
       {conn.api && (
         <AccountCredentialsDialog

@@ -27,6 +27,7 @@ import { Ltr } from '@/components/layout/Ltr';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { useFormatDate } from '@/hooks/useFormatDate';
 import { useFormatNumber } from '@/hooks/useFormatNumber';
+import { HistoryButton } from '@/components/audit/EntityHistory';
 
 function SortIcon({
   field,
@@ -674,6 +675,15 @@ export default function CustomersPage() {
                 {editingCustomer ? tCustomer('update') : tCustomer('add')}
               </Button>
             </form>
+            {editingCustomer && (
+              <div className="mt-3 flex justify-center">
+                <HistoryButton
+                  entityType="customer"
+                  entityId={editingCustomer.id}
+                  name={editingCustomer.name}
+                />
+              </div>
+            )}
           </div>
         </div>
       )}

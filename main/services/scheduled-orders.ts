@@ -31,6 +31,8 @@ import { notifyKdsUpdate, notifyOrderUpdated } from './kds';
 import { cloudSync } from './cloud-sync';
 import { autoPrintReleasedOrderKot } from '../routes/printers';
 import { parseScheduledForInput } from '../../shared/scheduled-time';
+import { emitDomainEvent } from './domain-events';
+import './order-events';
 
 export type OrderReleaseStatus = 'scheduled' | 'released' | 'blocked';
 export type ReleaseTrigger = 'sweep' | 'startup' | 'resume' | 'manual' | 'payment';
@@ -853,6 +855,12 @@ export async function releaseScheduledOrder(
     const isDineInWithTable = currentOrder.type === 'dine_in' || Boolean(currentOrder.table_id);
 
     const shouldCompleteAtRelease = isSettled && !hasUnservedKitchenItems && !isDineInWithTable;
+    if (shouldCompleteAtRelease) {
+      emitDomainEvent('order.completed', {
+        entity_type: 'order',
+        entity_id: String(currentOrder.id),
+      });
+    }
 
     if (shouldCompleteAtRelease) {
       db.prepare(

@@ -38,6 +38,8 @@ import {
   tenantTimezone,
   cashOperationFailurePayload,
 } from './cash-closures';
+import { recordAudit } from '../services/audit-log';
+import { fromMinorUnits } from '../services/audit-amount';
 
 const router = Router();
 
@@ -176,6 +178,20 @@ function closeSessionTxn(
   db.prepare(
     `UPDATE cash_sessions SET status = 'closed', closed_at = ?, closed_by = ?, closure_id = ? WHERE id = ?`,
   ).run(closedAt, closerId, closureId, session.id);
+  recordAudit({
+    action: 'cash_session.closed',
+    entityId: session.id,
+    entityName: session.opened_by_name,
+    amount: fromMinorUnits(countedCashCents),
+    severity: varianceCents === 0 ? undefined : 'critical',
+    details: {
+      counted_cash_cents: countedCashCents,
+      expected_cash_cents: expectedCashCents,
+      variance_cents: varianceCents,
+      note: notes,
+    },
+    eventData: { closure_id: closureId },
+  });
   return {
     closure_id: closureId,
     variance_cents: varianceCents,
@@ -295,6 +311,13 @@ router.post('/open', requirePermission('cash.shifts.open'), (req: Request, res: 
         }
       }
       const openedSession = db.prepare(`SELECT * FROM cash_sessions WHERE id = ?`).get(sessionId);
+      recordAudit({
+        action: 'cash_session.opened',
+        entityId: sessionId,
+        entityName: openedByRow?.name,
+        amount: fromMinorUnits(openingFloatCents),
+        details: { opening_float_cents: openingFloatCents },
+      });
       transactionBodyCompleted = true;
       return openedSession;
     });

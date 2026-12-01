@@ -33,9 +33,10 @@ import {
 import { hasPermission, requirePermission } from '../services/authorization';
 import { parseCategoryIds } from './auth';
 import { notifyKdsUpdate } from '../services/kds';
-import { reconcileActiveOrderStatusFromItems } from '../services/orders';
+import { reconcileActiveOrderStatusFromItems, recordItemStatusChange } from '../services/orders';
 import { cloudSync } from '../services/cloud-sync';
 import { ROLE_ACCESS, hasRole } from '../../shared/role-permissions';
+import { recordAudit } from '../services/audit-log';
 
 const router = Router();
 
@@ -349,12 +350,17 @@ router.post('/pairing', requirePermission('kitchen.pair'), (req: Request, res: R
       .replace(/\..*$/, '');
     const tokenId = randomUUID();
 
-    const result = db
-      .prepare(`
-      INSERT INTO kds_pairing_tokens (id, token, station_id, expires_at, created_at)
-      VALUES (?, ?, ?, ?, ?)
-    `)
-      .run(tokenId, token, station_id || null, expiresAt, now());
+    db.transaction(() => {
+      db.prepare(`
+        INSERT INTO kds_pairing_tokens (id, token, station_id, expires_at, created_at)
+        VALUES (?, ?, ?, ?, ?)
+      `).run(tokenId, token, station_id || null, expiresAt, now());
+      recordAudit({
+        action: 'kds_pairing.created',
+        entityId: tokenId,
+        details: { station_id: station_id || null },
+      });
+    })();
 
     const pairingUrl = `flo://kds/pair?token=${token}`;
     const webUrl = `/kds/pair?token=${token}`;
@@ -649,6 +655,11 @@ router.patch(
                 )
                 .run(status, updatedAt, req.params.id, expectedStatus);
         if (updateResult.changes !== 1) throw new Error('STATUS_CONFLICT');
+        recordItemStatusChange(db, {
+          item,
+          status,
+          actorUserId: String((req as Request & { user: { userId: unknown } }).user.userId),
+        });
 
         const reconcile = reconcileActiveOrderStatusFromItems(
           db,

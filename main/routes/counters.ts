@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import { getDatabase, now } from '../db';
 import { requireAnyPermission, requirePermission } from '../services/authorization';
+import { recordAudit } from '../services/audit-log';
 
 const router = Router();
 
@@ -136,10 +137,13 @@ router.post('/', requirePermission('settings.manage'), (req: Request, res: Respo
     const id = `cnt_${randomUUID()}`;
     const nowStr = now();
 
-    db.prepare(`
-        INSERT INTO counters (id, name, role, is_active, sort_order, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-      `).run(id, name, role, isActive, sortOrder, nowStr, nowStr);
+    db.transaction(() => {
+      db.prepare(`
+          INSERT INTO counters (id, name, role, is_active, sort_order, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+        `).run(id, name, role, isActive, sortOrder, nowStr, nowStr);
+      recordAudit({ action: 'counter.created', entityId: id, entityName: name, details: { role } });
+    })();
 
     const created = db.prepare('SELECT * FROM counters WHERE id = ?').get(id) as CounterRow;
     res.status(201).json({ counter: created });
@@ -197,11 +201,20 @@ router.put('/:id', requirePermission('settings.manage'), (req: Request, res: Res
         : existing.sort_order;
     const nowStr = now();
 
-    db.prepare(`
-        UPDATE counters
-        SET name = ?, role = ?, is_active = ?, sort_order = ?, updated_at = ?
-        WHERE id = ?
-      `).run(name, role, isActive, sortOrder, nowStr, existing.id);
+    db.transaction(() => {
+      db.prepare(`
+          UPDATE counters
+          SET name = ?, role = ?, is_active = ?, sort_order = ?, updated_at = ?
+          WHERE id = ?
+        `).run(name, role, isActive, sortOrder, nowStr, existing.id);
+      recordAudit({
+        action: 'counter.updated',
+        entityId: existing.id,
+        entityName: name,
+        before: { ...existing },
+        after: { name, role, is_active: isActive, sort_order: sortOrder },
+      });
+    })();
 
     const updated = db
       .prepare('SELECT * FROM counters WHERE id = ?')
@@ -224,14 +237,22 @@ router.delete('/:id', requirePermission('settings.manage'), (req: Request, res: 
     }
 
     const db = getDatabase();
-    const existing = db.prepare('SELECT id FROM counters WHERE id = ?').get(req.params.id) as
-      | { id: string }
+    const existing = db.prepare('SELECT * FROM counters WHERE id = ?').get(req.params.id) as
+      | CounterRow
       | undefined;
     if (!existing) {
       return res.status(404).json({ error: 'Counter not found' });
     }
 
-    db.prepare('DELETE FROM counters WHERE id = ?').run(existing.id);
+    db.transaction(() => {
+      db.prepare('DELETE FROM counters WHERE id = ?').run(existing.id);
+      recordAudit({
+        action: 'counter.deleted',
+        entityId: existing.id,
+        entityName: existing.name,
+        details: { role: existing.role },
+      });
+    })();
     res.json({ success: true });
   } catch (error: unknown) {
     res.locals.postHogError = error;

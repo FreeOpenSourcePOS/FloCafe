@@ -54,6 +54,7 @@ import { nameToColor } from '@/lib/image-utils';
 import { useTranslations, type AppConfig } from 'use-intl';
 import { tenantCan } from '@/lib/permissions';
 import { isMenuCategoryVisible } from '@/lib/printer/menu-web-print';
+import { HistoryButton } from '@/components/audit/EntityHistory';
 
 type PosKey = keyof AppConfig['Messages']['pos'];
 type ProductsKey = keyof AppConfig['Messages']['products'];
@@ -1506,6 +1507,12 @@ export default function ProductsPage() {
                               >
                                 <Trash2 size={16} />
                               </button>
+                              <HistoryButton
+                                entityType="product"
+                                entityId={product.id}
+                                name={product.name}
+                                iconOnly
+                              />
                             </>
                           )}
                         </div>

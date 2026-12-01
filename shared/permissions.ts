@@ -591,6 +591,27 @@ export const PERMISSION_DEFINITIONS = [
     risk: 'sensitive',
   },
   {
+    id: 'audit.view',
+    area: 'system',
+    defaultRoles: OWNER_MANAGER,
+    configurable: true,
+    risk: 'standard',
+  },
+  {
+    id: 'audit.security.view',
+    area: 'system',
+    defaultRoles: OWNER,
+    configurable: false,
+    risk: 'sensitive',
+  },
+  {
+    id: 'audit.export',
+    area: 'system',
+    defaultRoles: OWNER,
+    configurable: true,
+    risk: 'sensitive',
+  },
+  {
     id: 'server-app.use',
     area: 'apps',
     defaultRoles: ROLE_ACCESS.serverApp,

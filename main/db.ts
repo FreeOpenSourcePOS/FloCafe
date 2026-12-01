@@ -10421,7 +10421,160 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
       );
     },
   },
+  {
+    version: 128,
+    name: 'add_audit_log',
+    up: () => createAuditLogSchema(db),
+  },
+  {
+    version: 129,
+    name: 'add_integration_events',
+    up: () => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS integration_events (
+          seq INTEGER PRIMARY KEY AUTOINCREMENT,
+          id TEXT NOT NULL UNIQUE,
+          type TEXT NOT NULL,
+          version INTEGER NOT NULL DEFAULT 1,
+          occurred_at TEXT NOT NULL,
+          actor_type TEXT NOT NULL CHECK (actor_type IN ('staff', 'api_key', 'channel', 'system')),
+          actor_id TEXT,
+          actor_role TEXT,
+          correlation_id TEXT,
+          data_json TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_integration_events_type ON integration_events(type, seq);
+        CREATE INDEX IF NOT EXISTS idx_integration_events_time ON integration_events(occurred_at);
+      `);
+    },
+  },
+  {
+    version: 130,
+    name: 'add_notification_sounds',
+    up: () => {
+      // Audio is stored as base64 text so it travels with backups and JSON exports.
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS notification_sounds (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          mime_type TEXT NOT NULL,
+          size_bytes INTEGER NOT NULL,
+          sha256 TEXT NOT NULL,
+          duration_ms INTEGER NOT NULL,
+          data_base64 TEXT NOT NULL,
+          created_by TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+      `);
+    },
+  },
+  {
+    version: 131,
+    name: 'add_removal_columns',
+    up: () => {
+      const add = (table: string, column: string, definition: string) => {
+        const columns = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+        if (!columns.some((entry) => entry.name === column)) {
+          db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+        }
+      };
+      add('product_variants', 'archived_at', 'TEXT DEFAULT NULL');
+      add('customers', 'anonymized_at', 'TEXT DEFAULT NULL');
+      add('customers', 'import_batch_id', 'TEXT DEFAULT NULL');
+      db.exec(`
+        CREATE INDEX IF NOT EXISTS idx_customers_import_batch
+          ON customers(import_batch_id) WHERE import_batch_id IS NOT NULL
+      `);
+    },
+  },
 ];
+
+/**
+ * Append-only audit trail. Rows leave only through the prune window that the
+ * retention routine opens and closes inside one transaction.
+ */
+function createAuditLogSchema(target: Database.Database): void {
+  target.exec(`
+    CREATE TABLE IF NOT EXISTS audit_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      occurred_at TEXT NOT NULL,
+      actor_type TEXT NOT NULL CHECK (actor_type IN ('staff', 'api_key', 'channel', 'system')),
+      actor_id TEXT,
+      actor_name TEXT,
+      actor_role TEXT,
+      category TEXT NOT NULL,
+      action TEXT NOT NULL,
+      entity_type TEXT NOT NULL,
+      entity_id TEXT,
+      entity_name TEXT,
+      severity TEXT NOT NULL CHECK (severity IN ('info', 'notable', 'critical')),
+      outcome TEXT NOT NULL CHECK (outcome IN ('success', 'failure', 'denied', 'rate_limited')),
+      source TEXT NOT NULL,
+      terminal TEXT,
+      amount REAL,
+      order_ref TEXT,
+      correlation_id TEXT,
+      changes_json TEXT,
+      details_json TEXT,
+      search_text TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS idx_audit_log_time ON audit_log(occurred_at, id);
+    CREATE INDEX IF NOT EXISTS idx_audit_log_actor ON audit_log(actor_id, occurred_at, id);
+    CREATE INDEX IF NOT EXISTS idx_audit_log_entity
+      ON audit_log(entity_type, entity_id, occurred_at, id);
+    CREATE INDEX IF NOT EXISTS idx_audit_log_category ON audit_log(category, occurred_at, id);
+    CREATE INDEX IF NOT EXISTS idx_audit_log_action ON audit_log(action, occurred_at, id);
+    CREATE INDEX IF NOT EXISTS idx_audit_log_severity ON audit_log(severity, occurred_at, id);
+    CREATE INDEX IF NOT EXISTS idx_audit_log_order
+      ON audit_log(order_ref, occurred_at, id) WHERE order_ref IS NOT NULL;
+
+    CREATE TABLE IF NOT EXISTS audit_prune_window (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      prune_before TEXT NOT NULL
+    );
+
+    CREATE TRIGGER IF NOT EXISTS trg_audit_log_no_update BEFORE UPDATE ON audit_log
+    BEGIN
+      SELECT RAISE(ABORT, 'audit_log is append-only');
+    END;
+    CREATE TRIGGER IF NOT EXISTS trg_audit_log_no_replace BEFORE INSERT ON audit_log
+    WHEN NEW.id IS NOT NULL AND EXISTS (SELECT 1 FROM audit_log WHERE id = NEW.id)
+    BEGIN
+      SELECT RAISE(ABORT, 'audit_log is append-only');
+    END;
+    CREATE TRIGGER IF NOT EXISTS trg_audit_log_no_delete BEFORE DELETE ON audit_log
+    WHEN NOT EXISTS (SELECT 1 FROM audit_prune_window WHERE OLD.occurred_at < prune_before)
+    BEGIN
+      SELECT RAISE(ABORT, 'audit_log is append-only');
+    END;
+
+    CREATE INDEX IF NOT EXISTS idx_order_audit_log_time ON order_audit_log(created_at, id);
+    CREATE INDEX IF NOT EXISTS idx_auth_audit_log_time ON auth_audit_log(created_at, id);
+    CREATE INDEX IF NOT EXISTS idx_tax_config_audit_time ON tax_config_audit(created_at, id);
+  `);
+  try {
+    target.exec(`
+      CREATE VIRTUAL TABLE IF NOT EXISTS audit_log_fts USING fts5(
+        search_text,
+        content='audit_log',
+        content_rowid='id',
+        tokenize='trigram'
+      );
+      CREATE TRIGGER IF NOT EXISTS trg_audit_log_search_ai AFTER INSERT ON audit_log BEGIN
+        INSERT INTO audit_log_fts(rowid, search_text) VALUES (new.id, new.search_text);
+      END;
+      CREATE TRIGGER IF NOT EXISTS trg_audit_log_search_ad AFTER DELETE ON audit_log BEGIN
+        INSERT INTO audit_log_fts(audit_log_fts, rowid, search_text)
+        VALUES ('delete', old.id, old.search_text);
+      END;
+      INSERT INTO audit_log_fts(audit_log_fts) VALUES ('rebuild');
+    `);
+  } catch (error) {
+    // Search falls back to LIKE when this SQLite build has no FTS5 trigram support.
+    console.warn('[DB] Audit full-text index unavailable:', error);
+  }
+}
 
 export function backfillWhatsAppMessageAttempts(
   targetDb: Database.Database = db,
@@ -11693,16 +11846,27 @@ export function nextTokensValidAfterTimestamp(): string {
   return new Date(nextAuthTimestampMs()).toISOString().replace('T', ' ').replace('Z', '');
 }
 
+type OrderAuditEntry = {
+  orderId: number | string;
+  orderItemId?: number | string | null;
+  actorUserId: string;
+  action: string;
+  details?: Record<string, unknown>;
+};
+
+type OrderAuditObserver = (db: Database.Database, entry: OrderAuditEntry) => void;
+
+let orderAuditObserver: OrderAuditObserver | null = null;
+
+/** Injected so this module does not depend on the services built on top of it. */
+export function setOrderAuditObserver(observer: OrderAuditObserver | null): void {
+  orderAuditObserver = observer;
+}
+
 /** Records who performed an order/item mutation (docs/reference/product-invariants.md). */
 export function recordOrderAudit(
   db: ReturnType<typeof getDatabase>,
-  params: {
-    orderId: number | string;
-    orderItemId?: number | string | null;
-    actorUserId: string;
-    action: string;
-    details?: Record<string, unknown>;
-  },
+  params: OrderAuditEntry,
 ): void {
   db.prepare(`
     INSERT INTO order_audit_log (order_id, order_item_id, actor_user_id, action, details_json, created_at)
@@ -11715,6 +11879,7 @@ export function recordOrderAudit(
     params.details ? JSON.stringify(params.details) : null,
     now(),
   );
+  orderAuditObserver?.(db, params);
 }
 
 /** Records an authentication event (e.g. PIN sign-in success, failure, or rate-limit lockout). */
@@ -11999,6 +12164,7 @@ export function projectKdsOrder(order: any, restricted: boolean): any {
     'status',
     'created_at',
     'updated_at',
+    'scheduled_for',
     'table_name',
     'table_number',
     'floor',

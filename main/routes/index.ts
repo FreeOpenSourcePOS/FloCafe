@@ -53,6 +53,10 @@ import QRCode from 'qrcode';
 import { asyncHandler } from '../middleware/async-handler';
 import expressRateLimit from 'express-rate-limit';
 import { isAllowedPrivateIp } from '../middleware/security';
+import { recordStandaloneAudit } from '../services/audit-log';
+import { auditRoutes } from './audit';
+import { soundRoutes } from './sounds';
+import { removalRoutes } from './removal';
 
 // Distinguish unregistered store error from cloud connectivity failure.
 function isUnregisteredCloudError(error: any): boolean {
@@ -155,6 +159,9 @@ export function registerRoutes(app: Express): void {
   app.use('/api/diagnostics', diagnosticsRoutes);
   app.use('/api/authorization', authorizationRoutes);
   app.use('/api/counters', counterRoutes);
+  app.use('/api/audit', auditRoutes);
+  app.use('/api/sounds', soundRoutes);
+  app.use('/api/removal', removalRoutes);
 
   // Tax preview. Priced on every cart change in the prepaid checkout modal, so it
   // has to admit every role that can run a sale; `tax-packs.view-test` (owner and
@@ -250,6 +257,7 @@ export function registerRoutes(app: Express): void {
       try {
         const { code, expires_at } = await cloudSync.generatePairingCode(true);
         setCachedPairingCode(code, expires_at);
+        recordStandaloneAudit({ action: 'mobile_access.rotated' });
         res.json({
           pairing_code: code,
           expires_at,

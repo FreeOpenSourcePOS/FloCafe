@@ -147,6 +147,8 @@ import {
   isOperationReference,
   serializeOperationFailure,
 } from '../lib/operation-failure';
+import { recordAudit } from '../services/audit-log';
+import { emitDomainEvent } from '../services/domain-events';
 
 type PinApproverCandidate = { id: string; role: string; pin_hash: string };
 
@@ -2770,6 +2772,38 @@ router.post(
             .all(orderId)
             .map(parseItemJson) as any[],
         );
+        const createdData = {
+          order_number: order.order_number,
+          type: order.type,
+          table_id: order.table_id ?? null,
+          release_status: order.release_status,
+          item_count: orderItems.length,
+        };
+        // Scheduled and prepaid orders already have their order_audit_log entry.
+        if (isScheduledCreation || isOnPayment) {
+          emitDomainEvent('order.created', {
+            entity_type: 'order',
+            entity_id: String(orderId),
+            ...createdData,
+          });
+        } else {
+          recordAudit({
+            action: 'order.created',
+            entityId: Number(orderId),
+            entityName: order.order_number,
+            amount: order.total,
+            details: createdData,
+            eventData: createdData,
+          });
+        }
+        if (order.table_id && order.type === 'dine_in') {
+          emitDomainEvent('table.status_changed', {
+            entity_type: 'table',
+            entity_id: String(order.table_id),
+            status: 'occupied',
+          });
+        }
+
         const response = { order: Object.assign({}, order, { items: orderItems }) };
         if (idempotencyKey && requestHash) {
           db.prepare(

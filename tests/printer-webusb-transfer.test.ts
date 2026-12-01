@@ -395,9 +395,21 @@ async function run(): Promise<void> {
         await assert.rejects(() => queuedConfiguredPrint, /disconnecting/i);
         await assert.rejects(() => queuedConnect, /disconnecting/i);
 
-        assert.equal(deviceB.openCalls, 0, 'queued printToConfiguredDevice/connect must not open Printer B');
-        assert.equal(deviceB.claimCalls, 0, 'queued printToConfiguredDevice/connect must not claim Printer B');
-        assert.equal(deviceB.transferCalls.length, 0, 'queued printToConfiguredDevice must not transfer to Printer B');
+        assert.equal(
+          deviceB.openCalls,
+          0,
+          'queued printToConfiguredDevice/connect must not open Printer B',
+        );
+        assert.equal(
+          deviceB.claimCalls,
+          0,
+          'queued printToConfiguredDevice/connect must not claim Printer B',
+        );
+        assert.equal(
+          deviceB.transferCalls.length,
+          0,
+          'queued printToConfiguredDevice must not transfer to Printer B',
+        );
         assert.equal(
           storage.get('flo-last-usb-printer'),
           rememberedBefore,

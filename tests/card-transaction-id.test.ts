@@ -528,6 +528,7 @@ async function verifyPaymentMethodsSettingsSaveHandling(): Promise<void> {
 
   const prevLoad = Module._load;
   Module._load = function (request: string, parent: unknown, isMain: boolean) {
+    if (request === '@/components/removal/RemovalDialog') return { RemovalDialog: () => null };
     if (request in mocks) return mocks[request];
     return prevLoad.call(this, request, parent, isMain);
   };

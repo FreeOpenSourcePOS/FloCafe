@@ -36,6 +36,7 @@ import { printerService } from '@/lib/printer/PrinterService';
 import api from '@/lib/api';
 import toast from 'react-hot-toast';
 import type { PrinterTextSize } from '@print/text-size';
+import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalDialog';
 
 const SELECTABLE_LANGUAGES: Language[] = (Object.keys(LANGUAGES) as Language[]).filter(
   (lang) => LANGUAGES[lang].selectable,
@@ -172,10 +173,6 @@ export interface PrintersSettingsTabProps {
   pulseCustomMethods: string[];
   markHydrationTouched: (field: string) => void;
   onPersistPrintMethod?: (method: 'escpos' | 'browser') => void | Promise<void>;
-  confirm: (
-    message: string,
-    options?: { title?: string; confirmLabel?: string; destructive?: boolean },
-  ) => Promise<boolean>;
 }
 
 export function PrintersSettingsTab({
@@ -199,7 +196,6 @@ export function PrintersSettingsTab({
   pulseCustomMethods,
   markHydrationTouched,
   onPersistPrintMethod,
-  confirm,
 }: PrintersSettingsTabProps) {
   const t = useTranslations('settings');
   const tCommon = useTranslations('common');
@@ -222,6 +218,7 @@ export function PrintersSettingsTab({
   const [addingDetectedName, setAddingDetectedName] = useState<string | null>(null);
   const [installedPrintersOpen, setInstalledPrintersOpen] = useState(false);
   const [cashDrawerMethodsOpen, setCashDrawerMethodsOpen] = useState(false);
+  const [removal, setRemoval] = useState<RemovalTarget | null>(null);
 
   const normalizePrinterWidthValue = (value?: string | null): string => {
     if (value === '58mm') return 'cols-32';
@@ -384,24 +381,8 @@ export function PrintersSettingsTab({
     }
   };
 
-  const deletePrinterHw = async (id: string) => {
-    if (!canManagePrinters) return;
-    if (
-      !(await confirm(t('printerDeleteConfirm'), {
-        destructive: true,
-        confirmLabel: tCommon('delete'),
-      }))
-    )
-      return;
-    try {
-      await api.delete(`/printers/${id}`);
-      toast.success(t('printerDeleted'));
-      fetchPrinters();
-      refreshHardwarePrinter();
-      setDiscoveryVersion((version) => version + 1);
-    } catch (err) {
-      toast.error(printerErrorMessage(err, t('printerDeleteFailed')));
-    }
+  const deletePrinterHw = (id: string) => {
+    if (canManagePrinters) setRemoval({ entity: 'printer', id });
   };
 
   const setDefaultPrinter = async (id: string) => {
@@ -1545,6 +1526,15 @@ export function PrintersSettingsTab({
           </div>
         </div>
       </div>
+      <RemovalDialog
+        target={removal}
+        onClose={() => setRemoval(null)}
+        onDone={() => {
+          void fetchPrinters();
+          refreshHardwarePrinter();
+          setDiscoveryVersion((version) => version + 1);
+        }}
+      />
     </SettingsTabShell>
   );
 }

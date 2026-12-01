@@ -36,6 +36,7 @@ import {
 } from '@/lib/i18n-enums';
 import { TableTurnoverBadge } from '@/components/tables/TableTurnoverBadge';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
+import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalDialog';
 
 const statusColors: Record<string, string> = {
   available: 'bg-green-500',
@@ -317,6 +318,7 @@ export default function TablesPage() {
   const canReadOrders = tenantCan(currentTenant, 'orders.read');
   const canMoveTable = tenantCan(currentTenant, 'tables.orders.move');
   const [tables, setTables] = useState<Table[]>([]);
+  const [removal, setRemoval] = useState<RemovalTarget | null>(null);
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -1002,6 +1004,13 @@ export default function TablesPage() {
                                     tTables('deactivate')
                                   )}
                                 </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setRemoval({ entity: 'table', id: table.id })}
+                                  className="text-xs text-red-500 hover:text-red-700 font-medium"
+                                >
+                                  {tCommon('delete')}
+                                </button>
                               </div>
                             )}
                           </div>
@@ -1560,6 +1569,11 @@ export default function TablesPage() {
           }}
         />
       )}
+      <RemovalDialog
+        target={removal}
+        onClose={() => setRemoval(null)}
+        onDone={() => void fetchTables()}
+      />
     </div>
   );
 }

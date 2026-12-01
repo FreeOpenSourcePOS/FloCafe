@@ -398,6 +398,9 @@ async function run() {
       if (request === '@/components/audit/EntityHistory') {
         return { HistoryButton: () => null };
       }
+      if (request === '@/components/removal/RemovalDialog') {
+        return { RemovalDialog: () => null };
+      }
       if (request === '@/store/auth') {
         return {
           useAuthStore: () => ({

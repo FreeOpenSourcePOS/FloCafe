@@ -44,9 +44,13 @@ function normalizeIsActive(raw: unknown, defaultValue = 1): number {
   return defaultValue;
 }
 
+/** Counter configuration stays with the owner, whatever permission overrides exist. */
+export function isOwnerRole(role: string | undefined): boolean {
+  return role === 'owner';
+}
+
 function isOwner(req: Request): boolean {
-  const user = (req as Request & { user?: { role?: string } }).user;
-  return user?.role === 'owner';
+  return isOwnerRole((req as Request & { user?: { role?: string } }).user?.role);
 }
 
 // GET /api/counters — List counters

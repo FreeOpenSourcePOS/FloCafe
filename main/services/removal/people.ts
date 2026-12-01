@@ -5,7 +5,6 @@ import {
   type RemovalAction,
   type RemovalBlocker,
 } from '../../../shared/removal';
-import { hasRole, ROLE_ACCESS } from '../../../shared/role-permissions';
 import { nextTokensValidAfterTimestamp, now } from '../../db';
 import { invalidateUserAuthCache } from '../../middleware/security';
 import { getWalletBalance } from '../../routes/customers';
@@ -259,7 +258,7 @@ registerRemovalAdapter('staff', {
     const actions: RemovalAction[] = [archived ? 'restore' : 'archive'];
     if (activity === 0) actions.push('delete');
     const lastOwner =
-      hasRole(member.role, ROLE_ACCESS.owner) &&
+      member.role === 'owner' &&
       !archived &&
       countRows(db, `SELECT COUNT(*) AS n FROM users WHERE role = 'owner' AND is_active = 1`) <= 1;
     return {
@@ -306,8 +305,7 @@ registerRemovalAdapter('staff', {
     } else {
       db.prepare('UPDATE users SET is_active = 1, updated_at = ? WHERE id = ?').run(now(), id);
     }
-    const ownerEmailSynced =
-      hasRole(member.role, ROLE_ACCESS.owner) && syncRegisteredOwnerEmail(db);
+    const ownerEmailSynced = member.role === 'owner' && syncRegisteredOwnerEmail(db);
     return {
       snapshot: { role: member.role },
       afterCommit: () => {

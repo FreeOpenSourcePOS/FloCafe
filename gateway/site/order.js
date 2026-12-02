@@ -395,7 +395,13 @@
     };
     return h(
       'button',
-      { type: 'button', class: 'item', disabled: !usable || !orderable() || locked() ? true : null, onclick: open },
+      {
+        type: 'button',
+        class: 'item',
+        'data-usable': usable ? '1' : '0',
+        disabled: !usable || !orderable() || locked() ? true : null,
+        onclick: open,
+      },
       product.has_image &&
         h('img', {
           src: `/api/v1/images/${encodeURIComponent(product.id)}?v=${product.image_version}`,
@@ -432,8 +438,17 @@
   function refreshMenuLocks() {
     if (!app.querySelectorAll) return;
     for (const button of app.querySelectorAll('.item')) {
-      if (locked()) setDisabled(button, true);
+      const usable = button.getAttribute('data-usable') === '1';
+      setDisabled(button, !usable || !orderable() || locked());
     }
+  }
+
+  function unlockCart(body) {
+    cart.uncertain = false;
+    cart.ref = '';
+    saveCart();
+    refreshMenuLocks();
+    fillCart(body);
   }
 
   function refreshCart() {
@@ -740,7 +755,7 @@
       const input = body.querySelector(`[name=${fieldName}]`);
       if (input) setDisabled(input, editsLocked);
     }
-    setDisabled(submitBtn, sending || !cart.lines.length || !quote || quote.error);
+    setDisabled(submitBtn, sending || !cart.lines.length || (!locked() && (!quote || quote.error)));
     submitBtn.textContent = sending ? t('sending') : t('placeOrder');
   }
 
@@ -758,8 +773,10 @@
       cart.phone = nextPhone;
       cart.note = nextNote;
     }
-    if (table.name_required && !cart.name) return showError(t('err.contact'));
-    if (table.phone_required && !cart.phone) return showError(t('err.contact'));
+    if ((table.name_required && !cart.name) || (table.phone_required && !cart.phone)) {
+      if (locked()) unlockCart(body);
+      return showError(t('err.contact'));
+    }
     if (!cart.ref) cart.ref = newRef();
     saveCart();
     body.dataset.sending = '1';
@@ -777,15 +794,23 @@
       const definitive =
         (result.status >= 400 && result.status < 500) ||
         (result.status === 503 && code === 'pos_offline');
-      if (definitive && !cart.uncertain) {
-        cart.ref = '';
-        saveCart();
-      } else if (!definitive) {
-        cart.uncertain = true;
-        saveCart();
-        refreshMenuLocks();
+      const unrecoverable =
+        result.status === 400 ||
+        (result.status === 409 &&
+          ['client_ref_conflict', 'product_unavailable', 'table_unavailable'].includes(code));
+      if (cart.uncertain && unrecoverable) {
+        unlockCart(body);
+      } else {
+        if (definitive && !cart.uncertain) {
+          cart.ref = '';
+          saveCart();
+        } else if (!definitive) {
+          cart.uncertain = true;
+          saveCart();
+          refreshMenuLocks();
+        }
+        fillCart(body);
       }
-      fillCart(body);
       return showError(errorText(result));
     }
     const placed = result.data.order_token;
@@ -944,9 +969,10 @@
       table = result.data;
     }
     cart = read(cartKey(), { ref: '', uncertain: false, lines: [], note: '', name: '', phone: '' });
+    const rawLines = Array.isArray(cart.lines) ? cart.lines : [];
+    cart.uncertain = Boolean(cart.uncertain && cart.ref && rawLines.length);
     const known = products();
-    cart.lines = (Array.isArray(cart.lines) ? cart.lines : []).filter((line) => known.has(line.product_id));
-    cart.uncertain = Boolean(cart.uncertain && cart.ref && cart.lines.length);
+    cart.lines = cart.uncertain ? rawLines : rawLines.filter((line) => known.has(line.product_id));
     menuView();
     if (cart.lines.length) scheduleQuote();
   }

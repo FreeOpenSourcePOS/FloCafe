@@ -365,7 +365,7 @@ export class Gateway {
     }
     const plan = operator ? 'paid' : 'free';
     const previous = this.registry.byDomain(domain);
-    if (previous && !this.registry.canReplace(previous, operator)) {
+    if (previous && !operator) {
       return fail(response, 409, 'domain_taken');
     }
     if (plan === 'free') {
@@ -373,7 +373,7 @@ export class Gateway {
         return fail(response, 503, 'gateway_full');
       }
       const pendingCap = Math.min(500, Math.max(10, this.config.maxFreeStores));
-      if (!verified && !previous && this.registry.pendingFreeCount() >= pendingCap) {
+      if (!verified && this.registry.pendingFreeCount() >= pendingCap) {
         return fail(response, 503, 'gateway_full');
       }
     }

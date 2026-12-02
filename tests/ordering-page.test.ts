@@ -1715,6 +1715,7 @@ async function main() {
     const createDomHarness = (options: {
       pathname: string;
       blockStorage?: boolean;
+      initialLocal?: Record<string, string>;
       fetchHandler: (
         url: string,
         init?: any,
@@ -1744,14 +1745,14 @@ async function main() {
           throw new Error('SecurityError: blocked');
         },
       };
-      const memStorage = () => {
-        const m = new Map<string, string>();
+      const memStorage = (seed?: Record<string, string>) => {
+        const m = new Map<string, string>(Object.entries(seed ?? {}));
         return {
           getItem: (k: string) => (m.has(k) ? m.get(k)! : null),
           setItem: (k: string, v: string) => m.set(k, String(v)),
         };
       };
-      const local = options.blockStorage ? deniedStorage : memStorage();
+      const local = options.blockStorage ? deniedStorage : memStorage(options.initialLocal);
       const session = options.blockStorage ? deniedStorage : memStorage();
       const sandbox: any = {
         document: doc,
@@ -1794,7 +1795,7 @@ async function main() {
         for (let i = 0; i < 3; i += 1) await new Promise((resolve) => setImmediate(resolve));
       };
       vm.runInNewContext(orderJs, sandbox);
-      return { doc, bodyNode, appNode, loc, timers, win: sandbox.window, flush };
+      return { doc, bodyNode, appNode, loc, timers, win: sandbox.window, local, flush };
     };
 
     const vmToken = 'T'.repeat(22);
@@ -2157,6 +2158,302 @@ async function main() {
       0,
       'in-flight poll resolving after route change does not leak a timer',
     );
+
+    // Uncertain cart reload/retry recovery: preserves locked payload across reload and language
+    // switch, keeps retry enabled despite quote failure, stays locked on transient refusals, and
+    // unlocks cleanly on permanent non-retryable 4xx refusals while keeping sold-out items disabled.
+    const h4Menu = {
+      ...sampleMenu,
+      products: [
+        { ...sampleMenu.products[0], addon_group_ids: [] },
+        {
+          ...sampleMenu.products[0],
+          id: 'p_soldout',
+          name: 'Sold Out Cake',
+          available: false,
+          addon_group_ids: [],
+          sort_order: 2,
+        },
+      ],
+    };
+    const lockedRef = 'locked_ref_01234567';
+    const h4OrderBodies: any[] = [];
+    const h4Responses: { ok: boolean; status: number; body: any }[] = [
+      { ok: false, status: 409, body: { error: { code: 'ordering_paused' } } },
+      { ok: false, status: 429, body: { error: { code: 'slow_down' } } },
+      { ok: false, status: 409, body: { error: { code: 'product_unavailable' } } },
+      { ok: true, status: 201, body: { order_token: vmOrderToken, status: 'received', duplicate: false } },
+    ];
+    let h4QuoteOk = false;
+    const h4 = createDomHarness({
+      pathname: `/t/${vmToken}`,
+      initialLocal: {
+        [`flo:cart:${vmToken}`]: JSON.stringify({
+          ref: lockedRef,
+          uncertain: true,
+          lines: [
+            { product_id: 'p1', variant_id: null, quantity: 1, note: '', addons: [] },
+            { product_id: 'p_removed', variant_id: null, quantity: 1, note: '', addons: [] },
+          ],
+          note: 'no ice',
+          name: 'Sam',
+          phone: '',
+        }),
+      },
+      fetchHandler: async (url, init) => {
+        const parsedBody = init?.body ? JSON.parse(init.body) : null;
+        if (url.startsWith('/assets/i18n/'))
+          return { ok: true, status: 200, json: async () => enJson };
+        if (url === '/api/v1/menu')
+          return { ok: true, status: 200, json: async () => ({ menu: h4Menu }) };
+        if (url === `/api/v1/table/${vmToken}`) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              kind: 'table',
+              label: 'T1',
+              closed: null,
+              call_waiter: false,
+              request_bill: false,
+              ask_name: true,
+              ask_phone: false,
+              name_required: false,
+              phone_required: false,
+              pay_note: '',
+            }),
+          };
+        }
+        if (url === '/api/v1/quote') {
+          if (!h4QuoteOk) {
+            return {
+              ok: false,
+              status: 409,
+              json: async () => ({ error: { code: 'product_unavailable' } }),
+            };
+          }
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ subtotal: 3, tax: 0, total: 3, lines: [{ line_total: 3 }] }),
+          };
+        }
+        if (url === '/api/v1/orders') {
+          h4OrderBodies.push(parsedBody);
+          const next = h4Responses.shift()!;
+          return { ok: next.ok, status: next.status, json: async () => next.body };
+        }
+        if (url === `/api/v1/orders/${vmOrderToken}`) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ status: 'received', display_number: 'Q-2', connected: true, can_assist: false }),
+          };
+        }
+        return { ok: false, status: 404, json: async () => ({}) };
+      },
+    });
+    await h4.flush();
+    // Language switch re-runs route() and still preserves the locked payload including p_removed.
+    const langSelect = h4.appNode.querySelector('select');
+    assertOrThrow(langSelect, 'language selector rendered');
+    langSelect.value = 'es';
+    langSelect.dispatch('change');
+    await h4.flush();
+
+    const h4Items = h4.appNode.findAll((n) => n.className === 'item');
+    assertEqualOrThrow(h4Items.length, 2, 'renders usable and sold-out items');
+    assertEqualOrThrow(h4Items[0].disabled, true, 'usable item disabled while cart.uncertain is true');
+    assertEqualOrThrow(h4Items[1].disabled, true, 'sold-out item disabled while cart.uncertain is true');
+
+    const h4CartBarBtn = h4.appNode.findAll(
+      (n) => n.tagName === 'BUTTON' && n.textContent.includes('View order'),
+    )[0];
+    h4CartBarBtn.dispatch('click');
+    const h4CartDlg = h4.doc.getElementById('cartdlg');
+    const h4SubmitBtn = h4CartDlg.querySelector('#cartsubmit');
+    const h4NameInput = h4CartDlg.querySelector('[name=name]');
+    assertEqualOrThrow(
+      h4SubmitBtn.disabled,
+      false,
+      'locked cart retry stays enabled before quote resolves',
+    );
+    // Fire quote timer -> fails with quote.error; locked retry must STILL stay enabled.
+    const h4QuoteTimer = [...h4.timers.entries()][0];
+    h4.timers.delete(h4QuoteTimer[0]);
+    h4QuoteTimer[1].fn();
+    await h4.flush();
+    assertEqualOrThrow(
+      h4SubmitBtn.disabled,
+      false,
+      'locked cart retry stays enabled even when quote fails with error',
+    );
+    assertOrThrow(
+      h4CartDlg.querySelector('#cartlines').textContent.includes(enJson.itemGone),
+      'removed menu item stays in locked cart instead of being silently filtered out',
+    );
+
+    // Transient 409 ordering_paused and 429 slow_down preserve cart.uncertain and exact locked payload.
+    h4SubmitBtn.dispatch('click');
+    await h4.flush();
+    assertEqualOrThrow(h4OrderBodies[0].client_ref, lockedRef, 'retry preserves locked client_ref');
+    assertEqualOrThrow(
+      h4OrderBodies[0].items.map((i: any) => i.product_id).join(','),
+      'p1,p_removed',
+      'retry preserves exact locked items across reload and language switch',
+    );
+    assertEqualOrThrow(
+      JSON.parse(h4.local.getItem(`flo:cart:${vmToken}`)!).uncertain,
+      true,
+      '409 ordering_paused keeps cart.uncertain locked',
+    );
+    assertEqualOrThrow(h4NameInput.disabled, true, '409 ordering_paused keeps inputs locked');
+    assertEqualOrThrow(h4Items[0].disabled, true, '409 ordering_paused keeps menu items locked');
+    assertEqualOrThrow(h4SubmitBtn.disabled, false, '409 ordering_paused keeps retry enabled');
+
+    h4SubmitBtn.dispatch('click');
+    await h4.flush();
+    assertEqualOrThrow(
+      JSON.parse(h4.local.getItem(`flo:cart:${vmToken}`)!).uncertain,
+      true,
+      '429 slow_down keeps cart.uncertain locked',
+    );
+
+    // Permanent 409 product_unavailable unlocks cart, clears ref, and re-enables only usable items.
+    h4SubmitBtn.dispatch('click');
+    await h4.flush();
+    const unlockedSaved = JSON.parse(h4.local.getItem(`flo:cart:${vmToken}`)!);
+    assertEqualOrThrow(unlockedSaved.uncertain, false, '409 product_unavailable clears cart.uncertain');
+    assertEqualOrThrow(unlockedSaved.ref, '', '409 product_unavailable clears cart.ref');
+    assertEqualOrThrow(h4NameInput.disabled, false, 'unlocking re-enables contact input');
+    assertEqualOrThrow(h4Items[0].disabled, false, 'unlocking re-enables usable menu item button');
+    assertEqualOrThrow(h4Items[1].disabled, true, 'unlocking keeps sold-out menu item button disabled');
+    const h4RemoveBtns = h4CartDlg.findAll((n) => n.getAttribute('aria-label') === 'Remove');
+    assertOrThrow(
+      h4RemoveBtns.length === 2 && h4RemoveBtns.every((b) => !b.disabled),
+      'unlocking re-enables line removal buttons',
+    );
+    assertEqualOrThrow(
+      h4SubmitBtn.disabled,
+      true,
+      'after unlock, failed quote disables submit until cart is edited and re-quoted',
+    );
+
+    // Customer removes p_removed, fresh quote succeeds, and submits with a new client_ref.
+    h4QuoteOk = true;
+    h4RemoveBtns[1].dispatch('click');
+    const h4QuoteTimer2 = [...h4.timers.entries()][0];
+    h4.timers.delete(h4QuoteTimer2[0]);
+    h4QuoteTimer2[1].fn();
+    await h4.flush();
+    assertEqualOrThrow(h4SubmitBtn.disabled, false, 'removing unavailable item and quoting re-enables submit');
+    h4SubmitBtn.dispatch('click');
+    await h4.flush();
+    assertOrThrow(
+      h4OrderBodies[3].client_ref !== lockedRef && h4OrderBodies[3].items.length === 1,
+      'recovered submission uses a fresh client_ref with the edited cart',
+    );
+    assertEqualOrThrow(h4.loc.pathname, `/o/${vmOrderToken}`, 'recovered order completes and navigates');
+
+    // Permanent 400 refusal, 409 client_ref_conflict, and client-side contact requirement unlock locked cart.
+    for (const scenario of [
+      {
+        label: '400 contact_required',
+        phoneRequired: false,
+        status: 400,
+        code: 'contact_required',
+      },
+      {
+        label: '409 client_ref_conflict',
+        phoneRequired: false,
+        status: 409,
+        code: 'client_ref_conflict',
+      },
+      {
+        label: '409 table_unavailable',
+        phoneRequired: false,
+        status: 409,
+        code: 'table_unavailable',
+      },
+      {
+        label: 'client-side phone_required',
+        phoneRequired: true,
+        status: 201,
+        code: '',
+      },
+    ]) {
+      const h5 = createDomHarness({
+        pathname: `/t/${vmToken}`,
+        initialLocal: {
+          [`flo:cart:${vmToken}`]: JSON.stringify({
+            ref: 'locked_ref_scenario1',
+            uncertain: true,
+            lines: [{ product_id: 'p1', variant_id: null, quantity: 1, note: '', addons: [] }],
+            note: '',
+            name: 'Sam',
+            phone: '',
+          }),
+        },
+        fetchHandler: async (url) => {
+          if (url === '/assets/i18n/en.json')
+            return { ok: true, status: 200, json: async () => enJson };
+          if (url === '/api/v1/menu')
+            return { ok: true, status: 200, json: async () => ({ menu: h4Menu }) };
+          if (url === `/api/v1/table/${vmToken}`) {
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({
+                kind: 'counter',
+                label: 'Counter',
+                closed: null,
+                call_waiter: false,
+                request_bill: false,
+                ask_name: true,
+                ask_phone: true,
+                name_required: true,
+                phone_required: scenario.phoneRequired,
+                pay_note: '',
+              }),
+            };
+          }
+          if (url === '/api/v1/quote') {
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({ subtotal: 3, tax: 0, total: 3, lines: [{ line_total: 3 }] }),
+            };
+          }
+          if (url === '/api/v1/orders') {
+            return {
+              ok: false,
+              status: scenario.status,
+              json: async () => ({ error: { code: scenario.code } }),
+            };
+          }
+          return { ok: false, status: 404, json: async () => ({}) };
+        },
+      });
+      await h5.flush();
+      const h5CartBtn = h5.appNode.findAll(
+        (n) => n.tagName === 'BUTTON' && n.textContent.includes('View order'),
+      )[0];
+      h5CartBtn.dispatch('click');
+      const h5Dlg = h5.doc.getElementById('cartdlg');
+      h5Dlg.querySelector('#cartsubmit').dispatch('click');
+      await h5.flush();
+      const saved = JSON.parse(h5.local.getItem(`flo:cart:${vmToken}`)!);
+      assertEqualOrThrow(saved.uncertain, false, `${scenario.label} unlocks cart.uncertain`);
+      assertEqualOrThrow(saved.ref, '', `${scenario.label} clears cart.ref`);
+      assertEqualOrThrow(
+        h5Dlg.querySelector('[name=phone]').disabled,
+        false,
+        `${scenario.label} re-enables contact fields`,
+      );
+      const h5Items = h5.appNode.findAll((n) => n.className === 'item');
+      assertEqualOrThrow(h5Items[0].disabled, false, `${scenario.label} re-enables usable item`);
+      assertEqualOrThrow(h5Items[1].disabled, true, `${scenario.label} keeps sold-out item disabled`);
+    }
   }
 
   await stopServer();

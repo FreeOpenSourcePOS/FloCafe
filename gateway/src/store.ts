@@ -120,17 +120,12 @@ export class StoreRegistry {
     return removed;
   }
 
-  canReplace(_existing: StoreRecord, replace: boolean): boolean {
-    return replace;
-  }
-
   /** Enrolls a store; `replace` overrides an existing enrollment, `verified` marks operator-owned names live. */
   enroll(
     domain: string,
     options: { plan: GatewayPlan; replace: boolean; verified?: boolean },
   ): { record: StoreRecord; credential: string } | null {
-    const existing = this.byDomain(domain);
-    if (existing && !this.canReplace(existing, options.replace)) return null;
+    if (!options.replace && this.byDomain(domain)) return null;
     const id = randomBytes(8).toString('hex');
     const secret = randomBytes(32).toString('base64url');
     const now = new Date(this.clock()).toISOString();

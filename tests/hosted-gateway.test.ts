@@ -559,13 +559,21 @@ async function main() {
     'legacy pre-upgrade failed record (>24h old) survives pruneExpired',
   );
   assertEqualOrThrow(
-    legacyRegistry.canReplace(legacyRecord, false),
-    false,
+    legacyRegistry.enroll('verified.example.test', { plan: 'free', replace: false }),
+    null,
     'legacy pre-upgrade record cannot be replaced without operator authorization',
   );
   assertEqualOrThrow(
-    legacyRegistry.canReplace(legacyRecord, true),
-    true,
+    legacyRegistry.byDomain('verified.example.test')?.id,
+    legacyRecord.id,
+    'refused enrollment leaves legacy pre-upgrade record untouched',
+  );
+  const replacedLegacy = legacyRegistry.enroll('verified.example.test', {
+    plan: 'paid',
+    replace: true,
+  });
+  assertOrThrow(
+    replacedLegacy !== null && replacedLegacy.record.id !== legacyRecord.id,
     'operator authorization can still replace legacy record',
   );
 

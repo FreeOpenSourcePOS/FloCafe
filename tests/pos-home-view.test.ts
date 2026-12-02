@@ -252,7 +252,7 @@ assert.deepEqual(
     targetOrderType: 'dine_in',
     targetTableId: 't1',
   }),
-  { needsConfirm: false, shouldReset: false },
+  { blocked: false, needsConfirm: false, shouldReset: false },
   'resumes the same free table cart without resetting',
 );
 assert.deepEqual(
@@ -264,7 +264,7 @@ assert.deepEqual(
     targetOrderType: 'dine_in',
     targetTableId: 't1',
   }),
-  { needsConfirm: false, shouldReset: true },
+  { blocked: false, needsConfirm: false, shouldReset: true },
   'clears stale pendingOrder when tapping the same table after it became free',
 );
 assert.deepEqual(
@@ -276,7 +276,7 @@ assert.deepEqual(
     targetOrderType: 'dine_in',
     targetTableId: 't1',
   }),
-  { needsConfirm: true, shouldReset: true },
+  { blocked: false, needsConfirm: true, shouldReset: true },
   'prompts before discarding unsent items bound to a stale pendingOrder on the same free table',
 );
 assert.deepEqual(
@@ -289,7 +289,7 @@ assert.deepEqual(
     targetTableId: 't1',
     replacesCart: true,
   }),
-  { needsConfirm: true, shouldReset: true },
+  { blocked: false, needsConfirm: true, shouldReset: true },
   'prompts before restoring a held order onto a non-empty cart for the same table',
 );
 assert.deepEqual(
@@ -302,7 +302,7 @@ assert.deepEqual(
     targetTableId: 't1',
     replacesCart: true,
   }),
-  { needsConfirm: false, shouldReset: false },
+  { blocked: false, needsConfirm: false, shouldReset: false },
   'restores a held order without prompting when the cart is empty',
 );
 assert.deepEqual(
@@ -315,7 +315,7 @@ assert.deepEqual(
     targetTableId: 't2',
     targetPendingOrderId: 42,
   }),
-  { needsConfirm: true, shouldReset: true },
+  { blocked: false, needsConfirm: true, shouldReset: true },
   'prompts before switching unsent items from Table A to Table B add-items mode',
 );
 assert.deepEqual(
@@ -328,7 +328,7 @@ assert.deepEqual(
     targetTableId: 't2',
     targetPendingOrderId: '42',
   }),
-  { needsConfirm: false, shouldReset: false },
+  { blocked: false, needsConfirm: false, shouldReset: false },
   'keeps unsent items when re-entering add-items mode for the same table and order',
 );
 assert.deepEqual(
@@ -341,10 +341,52 @@ assert.deepEqual(
     targetTableId: 't2',
     targetPendingOrderId: 42,
   }),
-  { needsConfirm: true, shouldReset: true },
+  { blocked: false, needsConfirm: true, shouldReset: true },
   'prompts when cart holds a new-order draft on Table B and switching to append to an existing order',
 );
-console.log('  ✓ floor target transitions guard cross-table, held-restore, and stale pendingOrder');
+assert.deepEqual(
+  evaluateFloorTargetTransition({
+    currentOrderType: 'dine_in',
+    currentTableId: 't1',
+    currentPendingOrderId: null,
+    currentCartItemCount: 2,
+    targetOrderType: 'dine_in',
+    targetTableId: 't2',
+    submitting: true,
+  }),
+  { blocked: true, needsConfirm: false, shouldReset: false },
+  'blocks switching to another table while an order submission is in flight',
+);
+assert.deepEqual(
+  evaluateFloorTargetTransition({
+    currentOrderType: 'dine_in',
+    currentTableId: 't1',
+    currentPendingOrderId: null,
+    currentCartItemCount: 0,
+    targetOrderType: 'dine_in',
+    targetTableId: 't1',
+    submitting: true,
+  }),
+  { blocked: true, needsConfirm: false, shouldReset: false },
+  'blocks same-table and empty-cart floor transitions while submitting is true',
+);
+assert.deepEqual(
+  evaluateFloorTargetTransition({
+    currentOrderType: 'dine_in',
+    currentTableId: 't1',
+    currentPendingOrderId: null,
+    currentCartItemCount: 2,
+    targetOrderType: 'takeaway',
+    targetTableId: null,
+    replacesCart: true,
+    submitting: true,
+  }),
+  { blocked: true, needsConfirm: false, shouldReset: false },
+  'blocks order-type and held-restore transitions while submitting is true',
+);
+console.log(
+  '  ✓ floor target transitions guard cross-table, held-restore, stale pendingOrder, and in-flight submit',
+);
 
 // Occupied precedence over local held drafts
 const openOrder = { id: 12, order_number: 'ORD-12', total: 25 };

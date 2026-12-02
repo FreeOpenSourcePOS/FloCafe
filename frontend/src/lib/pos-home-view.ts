@@ -157,9 +157,11 @@ export interface FloorTargetTransitionInput {
   targetTableId: string | null;
   targetPendingOrderId?: string | number | null;
   replacesCart?: boolean;
+  submitting?: boolean;
 }
 
 export interface FloorTargetTransitionAction {
+  blocked: boolean;
   needsConfirm: boolean;
   shouldReset: boolean;
 }
@@ -171,6 +173,9 @@ const normalizeOrderId = (id: string | number | null | undefined): string | null
 export function evaluateFloorTargetTransition(
   input: FloorTargetTransitionInput,
 ): FloorTargetTransitionAction {
+  if (input.submitting) {
+    return { blocked: true, needsConfirm: false, shouldReset: false };
+  }
   const sameOrderType = input.currentOrderType === input.targetOrderType;
   const sameTable =
     input.targetOrderType !== 'dine_in' || input.currentTableId === input.targetTableId;
@@ -179,7 +184,7 @@ export function evaluateFloorTargetTransition(
   const sameTarget = sameOrderType && sameTable && samePendingOrder;
   const hasUnsentItems = input.currentCartItemCount > 0;
   if (sameTarget && !(input.replacesCart && hasUnsentItems)) {
-    return { needsConfirm: false, shouldReset: false };
+    return { blocked: false, needsConfirm: false, shouldReset: false };
   }
-  return { needsConfirm: hasUnsentItems, shouldReset: true };
+  return { blocked: false, needsConfirm: hasUnsentItems, shouldReset: true };
 }

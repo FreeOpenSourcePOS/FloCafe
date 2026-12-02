@@ -3765,7 +3765,11 @@ export default function POSPage() {
     setShowTablePicker(false);
   };
 
+  const isOrderSubmitInFlight = () =>
+    submitting || activeSubmissionTokenRef.current !== null || isSendingToPaymentRef.current;
+
   const handleSelectOccupiedTable = async (table: Table) => {
+    if (isOrderSubmitInFlight()) return;
     const activeOrder = table.current_order || table.activeOrder || null;
     const activeCustomerId = activeOrder?.customer_id;
     const activeCustomerName = activeOrder?.customer?.name || t('anotherCustomer');
@@ -3783,7 +3787,7 @@ export default function POSPage() {
         },
       );
 
-      if (!shouldProceed) return;
+      if (!shouldProceed || isOrderSubmitInFlight()) return;
     }
 
     setShowTablePicker(false);
@@ -3862,7 +3866,9 @@ export default function POSPage() {
       targetTableId: tableId,
       targetPendingOrderId: options?.targetPendingOrderId ?? null,
       replacesCart: options?.replacesCart ?? false,
+      submitting: isOrderSubmitInFlight(),
     });
+    if (transition.blocked) return false;
     if (!transition.shouldReset) return true;
     if (transition.needsConfirm) {
       const discard = await confirm(t('floorDiscardMessage', { count: cart.itemCount() }), {
@@ -3870,7 +3876,7 @@ export default function POSPage() {
         confirmLabel: t('floorDiscardConfirm'),
         destructive: true,
       });
-      if (!discard) return false;
+      if (!discard || isOrderSubmitInFlight()) return false;
     }
     setPendingOrder(null);
     cart.clearCart();
@@ -3878,6 +3884,7 @@ export default function POSPage() {
   };
 
   const handleFloorSelectFree = async (table: Table) => {
+    if (isOrderSubmitInFlight()) return;
     if (!(await leaveOrderForFloorTarget('dine_in', table.id))) return;
     if (cart.orderType !== 'dine_in') cart.setOrderType('dine_in');
     const reservedCustomer =
@@ -3894,6 +3901,7 @@ export default function POSPage() {
   };
 
   const handleFloorSelectHeld = async (tableId: string) => {
+    if (isOrderSubmitInFlight()) return;
     if (!(await leaveOrderForFloorTarget('dine_in', tableId, { replacesCart: true }))) return;
     await handleSelectHeldTable(tableId);
     setUserNavigatedPosView(true);
@@ -3901,6 +3909,7 @@ export default function POSPage() {
   };
 
   const handleFloorStartOrderType = async (orderType: 'takeaway' | 'delivery' | 'online') => {
+    if (isOrderSubmitInFlight()) return;
     if (!(await leaveOrderForFloorTarget(orderType, null))) return;
     cart.setOrderType(orderType);
     cart.setTableId(null);
@@ -3909,6 +3918,7 @@ export default function POSPage() {
   };
 
   const handleAddItemsToOrder = async (table: Table, order: Order) => {
+    if (isOrderSubmitInFlight()) return;
     if (
       !(await leaveOrderForFloorTarget('dine_in', table.id, {
         targetPendingOrderId: order.id,
@@ -4082,6 +4092,7 @@ export default function POSPage() {
   };
 
   const handleAddItemsToScheduledOrder = (order: Order) => {
+    if (isOrderSubmitInFlight()) return;
     setShowScheduledOrders(false);
     setCheckoutTable(null);
     cart.setTableId(null);
@@ -4801,11 +4812,13 @@ export default function POSPage() {
         <div className="flex items-center gap-3 px-3 pt-2 sm:px-4 animate-in fade-in slide-in-from-top-1 duration-200">
           <button
             type="button"
+            disabled={submitting}
             onClick={() => {
+              if (isOrderSubmitInFlight()) return;
               setUserNavigatedPosView(true);
               setPosView('floor');
             }}
-            className="touch-target inline-flex items-center gap-2 rounded-xl border border-border bg-card px-3.5 text-sm font-medium text-foreground transition-colors hover:border-brand hover:text-brand"
+            className="touch-target inline-flex items-center gap-2 rounded-xl border border-border bg-card px-3.5 text-sm font-medium text-foreground transition-colors hover:border-brand hover:text-brand disabled:opacity-50 disabled:pointer-events-none"
           >
             <ArrowLeft size={16} className="rtl-flip" />
             {tNav('tables')}
@@ -4846,6 +4859,7 @@ export default function POSPage() {
             onStartOnline={() => handleFloorStartOrderType('online')}
             layout={posFloorLayout}
             onContinueOrder={() => {
+              if (isOrderSubmitInFlight()) return;
               setUserNavigatedPosView(true);
               setPosView('menu');
             }}

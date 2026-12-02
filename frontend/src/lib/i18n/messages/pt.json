@@ -190,7 +190,8 @@
     "back": "Voltar",
     "loadMore": "Carregar mais",
     "clear": "Limpar",
-    "noResults": "Nenhum resultado correspondente"
+    "noResults": "Nenhum resultado correspondente",
+    "aiAssistant": "Assistente de IA"
   },
   "countries": {
     "selectCountry": "Selecionar país…"
@@ -2837,7 +2838,8 @@
     "integrationsHint": "Conecte um site com chaves de API e webhooks.",
     "tabOnlineOrdering": "Pedidos online",
     "onlineOrderingTitle": "Pedidos online",
-    "onlineOrderingHint": "Escolha como os pedidos que chegam de fora do caixa são aceitos."
+    "onlineOrderingHint": "Escolha como os pedidos que chegam de fora do caixa são aceitos.",
+    "tabAi": "Assistente de IA"
   },
   "setup": {
     "alreadyCompleted": "A configuração já foi concluída nesta instalação. Redirecionando para o login…",
@@ -3089,7 +3091,9 @@
       "auditExport": "Exportar e arquivar o registro de auditoria",
       "demoMode": "Iniciar o modo demo e excluir seus dados",
       "integrationsManage": "Gerenciar chaves de API e webhooks",
-      "channelOrdersManage": "Gerenciar pedidos de canais"
+      "channelOrdersManage": "Gerenciar pedidos de canais",
+      "aiUse": "Usar o assistente de IA",
+      "aiManage": "Configurar o assistente de IA e a chave do provedor"
     },
     "editorSubtitle": "Configure os padrões da função ou crie uma exceção para um funcionário. As alterações se aplicam na próxima ação dele.",
     "roleDefaultsTab": "Padrões da função",
@@ -4526,5 +4530,34 @@
     "title": "Códigos QR das mesas",
     "variables": "Você pode usar {a}, {b} e {c} no texto.",
     "wifi": "Linha de Wi-Fi (opcional)"
+  },
+  "ai": {
+    "apiKey": "Chave de API (somente gravação)",
+    "assistantHint": "Peça ajuda, rascunhos, análises ou uma proposta de alteração. As alterações sempre exigem revisão.",
+    "assistantTitle": "Assistente de IA",
+    "attachments": "{count} anexo(s)",
+    "baseUrl": "URL base",
+    "chatModel": "Modelo de chat",
+    "clearHistory": "Limpar histórico",
+    "close": "Fechar assistente",
+    "compatible": "Compatível com OpenAI",
+    "consent": "Autorizo o envio da mensagem em pré-visualização e das categorias de anexos a este provedor.",
+    "failed": "O assistente não conseguiu responder.",
+    "historyLimit": "Conversas mantidas localmente",
+    "local": "Endpoint local",
+    "messagePlaceholder": "Pergunte ao assistente do FloCafe…",
+    "monthlyBudget": "Orçamento mensal (milionésimos da moeda; 0 significa sem limite)",
+    "previewSent": "Mostrar o que será enviado",
+    "provider": "Provedor",
+    "replaceKey": "Substituir chave de API (termina em {lastFour})",
+    "requestBudget": "Orçamento por solicitação (milionésimos; 0 significa sem limite)",
+    "save": "Salvar configurações de IA",
+    "send": "Enviar",
+    "settingsHint": "As chamadas ao provedor e as chaves permanecem no processo principal. A IA em rede fica desativada até que o consentimento e as credenciais sejam configurados.",
+    "settingsTitle": "Assistente de IA",
+    "transcript": "Transcrição editável",
+    "transcriptionUnavailable": "A transcrição não está disponível. Você pode editar este texto antes de enviar.",
+    "voice": "Gravar voz",
+    "showMeHow": "Mostre-me como"
   }
 }

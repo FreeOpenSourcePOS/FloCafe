@@ -190,7 +190,8 @@
     "tax": "세금",
     "loadMore": "더 불러오기",
     "clear": "지우기",
-    "noResults": "일치하는 결과 없음"
+    "noResults": "일치하는 결과 없음",
+    "aiAssistant": "AI 어시스턴트"
   },
   "countries": {
     "selectCountry": "국가 선택…"
@@ -2837,7 +2838,8 @@
     "integrationsHint": "API 키와 웹훅으로 웹사이트를 연결합니다.",
     "tabOnlineOrdering": "온라인 주문",
     "onlineOrderingTitle": "온라인 주문",
-    "onlineOrderingHint": "계산대 밖에서 들어오는 주문을 받는 방식을 선택하세요."
+    "onlineOrderingHint": "계산대 밖에서 들어오는 주문을 받는 방식을 선택하세요.",
+    "tabAi": "AI 어시스턴트"
   },
   "setup": {
     "alreadyCompleted": "이 설치에서는 초기 설정이 이미 완료되었습니다. 로그인으로 이동합니다…",
@@ -3089,7 +3091,9 @@
       "auditExport": "감사 로그 내보내기 및 보관",
       "demoMode": "데모 모드 시작 및 데모 데이터 삭제",
       "integrationsManage": "API 키와 웹훅 관리",
-      "channelOrdersManage": "채널 주문 관리"
+      "channelOrdersManage": "채널 주문 관리",
+      "aiUse": "AI 어시스턴트 사용",
+      "aiManage": "AI 어시스턴트와 제공업체 키 설정"
     },
     "editorSubtitle": "역할 기본값을 구성하거나 특정 직원에 대한 예외를 만드세요. 변경 사항은 다음 작업부터 적용됩니다.",
     "roleDefaultsTab": "역할 기본값",
@@ -4526,5 +4530,34 @@
     "title": "테이블 QR 코드",
     "variables": "문구에 {a}, {b}, {c}를 사용할 수 있습니다.",
     "wifi": "Wi-Fi 줄(선택)"
+  },
+  "ai": {
+    "apiKey": "API 키 (쓰기 전용)",
+    "assistantHint": "도움, 초안, 분석 또는 변경 제안을 요청하세요. 변경 사항은 항상 검토가 필요합니다.",
+    "assistantTitle": "AI 어시스턴트",
+    "attachments": "첨부 파일 {count}개",
+    "baseUrl": "기본 URL",
+    "chatModel": "채팅 모델",
+    "clearHistory": "기록 지우기",
+    "close": "어시스턴트 닫기",
+    "compatible": "OpenAI 호환",
+    "consent": "미리 본 메시지와 첨부 파일 범주를 이 제공업체로 보내는 데 동의합니다.",
+    "failed": "어시스턴트가 답변하지 못했습니다.",
+    "historyLimit": "로컬에 보관할 대화 수",
+    "local": "로컬 엔드포인트",
+    "messagePlaceholder": "FloCafe 어시스턴트에게 물어보세요…",
+    "monthlyBudget": "월 예산 (통화의 100만분의 1 단위, 0은 한도 없음)",
+    "previewSent": "전송될 내용 보기",
+    "provider": "제공업체",
+    "replaceKey": "API 키 교체 ({lastFour}로 끝남)",
+    "requestBudget": "요청당 예산 (100만분의 1 단위, 0은 한도 없음)",
+    "save": "AI 설정 저장",
+    "send": "보내기",
+    "settingsHint": "제공업체 호출과 키는 메인 프로세스에 유지됩니다. 동의와 자격 증명을 설정하기 전까지 네트워크 AI는 꺼져 있습니다.",
+    "settingsTitle": "AI 어시스턴트",
+    "transcript": "편집 가능한 전사본",
+    "transcriptionUnavailable": "전사를 사용할 수 없습니다. 보내기 전에 이 텍스트를 편집할 수 있습니다.",
+    "voice": "음성 녹음",
+    "showMeHow": "방법 보기"
   }
 }

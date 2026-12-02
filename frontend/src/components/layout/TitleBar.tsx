@@ -1,8 +1,10 @@
 'use client';
 
 import { useEffect, useSyncExternalStore } from 'react';
+import { Bot } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import { useAuthStore } from '@/store/auth';
+import { tenantCan } from '@/lib/permissions';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import ApplicationMenuRow from './ApplicationMenuRow';
 import UpdateBadge from './UpdateBadge';
@@ -67,7 +69,17 @@ export default function TitleBar() {
         <ApplicationMenuRow />
 
         {/* Trailing edge: Update badge */}
-        <div className="flo-title-bar__interactive pointer-events-auto ms-auto flex items-center">
+        <div className="flo-title-bar__interactive pointer-events-auto ms-auto flex items-center gap-1">
+          {tenantCan(currentTenant, 'ai.use') && (
+            <button
+              type="button"
+              className="me-1 rounded p-1 text-muted-foreground hover:bg-accent"
+              aria-label={tCommon('aiAssistant')}
+              onClick={() => window.dispatchEvent(new Event('flo:open-ai-assistant'))}
+            >
+              <Bot size={16} />
+            </button>
+          )}
           <UpdateBadge />
         </div>
       </div>

@@ -66,6 +66,12 @@ owner/manager account control to another role.
 See [the roles and permissions reference](../reference/roles-and-permissions.md) for the editor
 itself, the full permission catalog rendered as a matrix, and the owner-only management API.
 
+The AI assistant follows the same resolver twice: `ai.use` admits the assistant route, then each
+tool registry entry requires the caller's ordinary feature permission. `ai.manage` is owner-only
+and protects provider and credential settings. The assistant therefore cannot turn a catalog,
+report, inventory, settings, or audit request into authority the staff member does not already
+have. See [AI assistant](ai-assistant.md#surfaces-and-permissions).
+
 ## JWT lifecycle
 
 **Secret.** `getJWTSecret()` in

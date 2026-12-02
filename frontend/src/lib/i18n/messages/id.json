@@ -190,7 +190,8 @@
     "tax": "Pajak",
     "loadMore": "Muat lebih banyak",
     "clear": "Hapus",
-    "noResults": "Tidak ada hasil yang cocok"
+    "noResults": "Tidak ada hasil yang cocok",
+    "aiAssistant": "Asisten AI"
   },
   "countries": {
     "selectCountry": "Pilih negara…"
@@ -2837,7 +2838,8 @@
     "integrationsHint": "Hubungkan situs web dengan kunci API dan webhook.",
     "tabOnlineOrdering": "Pemesanan daring",
     "onlineOrderingTitle": "Pemesanan daring",
-    "onlineOrderingHint": "Pilih cara pesanan dari luar kasir diterima."
+    "onlineOrderingHint": "Pilih cara pesanan dari luar kasir diterima.",
+    "tabAi": "Asisten AI"
   },
   "setup": {
     "alreadyCompleted": "Pengaturan awal sudah selesai dilakukan pada instalasi ini. Mengalihkan ke layar masuk…",
@@ -3089,7 +3091,9 @@
       "auditExport": "Mengekspor dan mengarsipkan log audit",
       "demoMode": "Memulai mode demo dan menghapus data demo",
       "integrationsManage": "Mengelola kunci API dan webhook",
-      "channelOrdersManage": "Kelola pesanan kanal"
+      "channelOrdersManage": "Kelola pesanan kanal",
+      "aiUse": "Gunakan asisten AI",
+      "aiManage": "Konfigurasi asisten AI dan kunci penyedianya"
     },
     "editorSubtitle": "Konfigurasikan default peran atau buat pengecualian untuk satu staf. Perubahan berlaku pada tindakan berikutnya.",
     "roleDefaultsTab": "Default peran",
@@ -4526,5 +4530,34 @@
     "title": "Kode QR meja",
     "variables": "Anda dapat memakai {a}, {b}, dan {c} di dalam teks.",
     "wifi": "Baris Wi-Fi (opsional)"
+  },
+  "ai": {
+    "apiKey": "Kunci API (hanya tulis)",
+    "assistantHint": "Minta bantuan, draf, analisis, atau usulan perubahan. Perubahan selalu memerlukan peninjauan.",
+    "assistantTitle": "Asisten AI",
+    "attachments": "{count} lampiran",
+    "baseUrl": "URL dasar",
+    "chatModel": "Model obrolan",
+    "clearHistory": "Hapus riwayat",
+    "close": "Tutup asisten",
+    "compatible": "Kompatibel dengan OpenAI",
+    "consent": "Saya setuju pesan pratinjau dan kategori lampiran dikirim ke penyedia ini.",
+    "failed": "Asisten tidak dapat menjawab.",
+    "historyLimit": "Percakapan yang disimpan secara lokal",
+    "local": "Endpoint lokal",
+    "messagePlaceholder": "Tanya asisten FloCafe…",
+    "monthlyBudget": "Anggaran bulanan (sepersejuta mata uang; 0 berarti tanpa batas)",
+    "previewSent": "Tampilkan apa yang akan dikirim",
+    "provider": "Penyedia",
+    "replaceKey": "Ganti kunci API (berakhiran {lastFour})",
+    "requestBudget": "Anggaran per permintaan (sepersejuta; 0 berarti tanpa batas)",
+    "save": "Simpan pengaturan AI",
+    "send": "Kirim",
+    "settingsHint": "Panggilan penyedia dan kunci tetap berada di proses utama. AI jaringan nonaktif hingga persetujuan dan kredensial dikonfigurasi.",
+    "settingsTitle": "Asisten AI",
+    "transcript": "Transkrip yang dapat diedit",
+    "transcriptionUnavailable": "Transkripsi tidak tersedia. Anda dapat mengedit teks ini sebelum mengirim.",
+    "voice": "Rekam suara",
+    "showMeHow": "Tunjukkan caranya"
   }
 }

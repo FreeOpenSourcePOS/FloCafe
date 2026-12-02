@@ -190,7 +190,8 @@
     "tax": "Haraji",
     "loadMore": "Loda ƙari",
     "clear": "Share",
-    "noResults": "Babu sakamakon da ya dace"
+    "noResults": "Babu sakamakon da ya dace",
+    "aiAssistant": "Mataimakin AI"
   },
   "countries": {
     "selectCountry": "Zaɓi ƙasa…"
@@ -2837,7 +2838,8 @@
     "integrationsHint": "Haɗa gidan yanar gizo da makullan API da webhook.",
     "tabOnlineOrdering": "Yin odar ta intanet",
     "onlineOrderingTitle": "Yin odar ta intanet",
-    "onlineOrderingHint": "Zaɓi yadda ake karɓar odar da ke zuwa daga wajen mai karɓar kuɗi."
+    "onlineOrderingHint": "Zaɓi yadda ake karɓar odar da ke zuwa daga wajen mai karɓar kuɗi.",
+    "tabAi": "Mataimakin AI"
   },
   "setup": {
     "alreadyCompleted": "An riga an kammala saitin farko a wannan manhajar da aka girka. Ana turawa zuwa shafin shiga…",
@@ -3089,7 +3091,9 @@
       "auditExport": "Fitar da adana rajistar bincike",
       "demoMode": "Fara yanayin gwaji da goge bayanansa",
       "integrationsManage": "Sarrafa makullan API da webhook",
-      "channelOrdersManage": "Sarrafa odar tashoshi"
+      "channelOrdersManage": "Sarrafa odar tashoshi",
+      "aiUse": "Yi amfani da mataimakin AI",
+      "aiManage": "Saita mataimakin AI da makullin mai samar da shi"
     },
     "editorSubtitle": "Saita izinin asali na matsayi ko yi keɓancewa ga ma'aikaci ɗaya. Sauye-sauye suna aiki a matakinsu na gaba.",
     "roleDefaultsTab": "Asalin matsayi",
@@ -4526,5 +4530,34 @@
     "title": "Lambobin QR na tebura",
     "variables": "Za ka iya amfani da {a}, {b} da {c} a cikin rubutu.",
     "wifi": "Layin Wi-Fi (na zaɓi)"
+  },
+  "ai": {
+    "apiKey": "Makullin API (rubutu kawai)",
+    "assistantHint": "Nemi taimako, rubutun farko, bincike, ko shawarar canji. Canje-canje koyaushe suna buƙatar dubawa.",
+    "assistantTitle": "Mataimakin AI",
+    "attachments": "Haɗe-haɗe {count}",
+    "baseUrl": "URL na asali",
+    "chatModel": "Samfurin tattaunawa",
+    "clearHistory": "Share tarihi",
+    "close": "Rufe mataimaki",
+    "compatible": "Mai dacewa da OpenAI",
+    "consent": "Na amince a aika saƙon da aka duba da rukunin haɗe-haɗe zuwa wannan mai samarwa.",
+    "failed": "Mataimakin bai iya amsawa ba.",
+    "historyLimit": "Tattaunawar da ake ajiyewa a na'ura",
+    "local": "Wurin haɗin gida",
+    "messagePlaceholder": "Tambayi mataimakin FloCafe…",
+    "monthlyBudget": "Kasafin wata-wata (kashi miliyan na kuɗi; 0 na nufin babu iyaka)",
+    "previewSent": "Nuna abin da za a aika",
+    "provider": "Mai samarwa",
+    "replaceKey": "Maye gurbin makullin API (yana ƙarewa da {lastFour})",
+    "requestBudget": "Kasafi ga kowace buƙata (kashi miliyan; 0 na nufin babu iyaka)",
+    "save": "Ajiye saitunan AI",
+    "send": "Aika",
+    "settingsHint": "Kiran mai samarwa da makullai suna zama a babban tsari. AI ta hanyar sadarwa a kashe take har sai an saita amincewa da bayanan shaida.",
+    "settingsTitle": "Mataimakin AI",
+    "transcript": "Rubutun da za a iya gyarawa",
+    "transcriptionUnavailable": "Rubuta murya ba ya samuwa. Za ka iya gyara wannan rubutu kafin aikawa.",
+    "voice": "Ɗauki murya",
+    "showMeHow": "Nuna min yadda"
   }
 }

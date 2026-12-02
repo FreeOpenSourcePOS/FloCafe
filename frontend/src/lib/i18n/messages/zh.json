@@ -190,7 +190,8 @@
     "back": "返回",
     "loadMore": "加载更多",
     "clear": "清除",
-    "noResults": "没有匹配的结果"
+    "noResults": "没有匹配的结果",
+    "aiAssistant": "AI 助手"
   },
   "countries": {
     "selectCountry": "选择国家/地区…"
@@ -2837,7 +2838,8 @@
     "integrationsHint": "使用 API 密钥和 Webhook 连接网站。",
     "tabOnlineOrdering": "线上点单",
     "onlineOrderingTitle": "线上点单",
-    "onlineOrderingHint": "选择如何接收来自收银台以外的订单。"
+    "onlineOrderingHint": "选择如何接收来自收银台以外的订单。",
+    "tabAi": "AI 助手"
   },
   "setup": {
     "alreadyCompleted": "此安装已完成设置。正在跳转到登录…",
@@ -3089,7 +3091,9 @@
       "auditExport": "导出并归档审计日志",
       "demoMode": "启动演示模式并删除演示数据",
       "integrationsManage": "管理 API 密钥和 Webhook",
-      "channelOrdersManage": "管理渠道订单"
+      "channelOrdersManage": "管理渠道订单",
+      "aiUse": "使用 AI 助手",
+      "aiManage": "配置 AI 助手及其提供商密钥"
     },
     "editorSubtitle": "配置角色默认权限，或为某位员工设置例外。更改将在其下次操作时生效。",
     "roleDefaultsTab": "角色默认值",
@@ -4526,5 +4530,34 @@
     "title": "桌台二维码",
     "variables": "文字中可以使用 {a}、{b} 和 {c}。",
     "wifi": "Wi-Fi 行（可选）"
+  },
+  "ai": {
+    "apiKey": "API 密钥（仅可写入）",
+    "assistantHint": "可寻求帮助、草稿、分析或更改建议。更改始终需要审核。",
+    "assistantTitle": "AI 助手",
+    "attachments": "{count} 个附件",
+    "baseUrl": "基础 URL",
+    "chatModel": "聊天模型",
+    "clearHistory": "清除历史记录",
+    "close": "关闭助手",
+    "compatible": "兼容 OpenAI",
+    "consent": "我同意将预览的消息和附件类别发送给此提供商。",
+    "failed": "助手无法回答。",
+    "historyLimit": "本地保留的对话数",
+    "local": "本地端点",
+    "messagePlaceholder": "向 FloCafe 助手提问…",
+    "monthlyBudget": "每月预算（货币的百万分之一；0 表示不设上限）",
+    "previewSent": "显示将发送的内容",
+    "provider": "提供商",
+    "replaceKey": "替换 API 密钥（末尾 {lastFour}）",
+    "requestBudget": "单次请求预算（百万分之一；0 表示不设上限）",
+    "save": "保存 AI 设置",
+    "send": "发送",
+    "settingsHint": "提供商调用和密钥保留在主进程中。在配置同意和凭据之前，网络 AI 保持关闭。",
+    "settingsTitle": "AI 助手",
+    "transcript": "可编辑的转写文本",
+    "transcriptionUnavailable": "转写不可用。发送前可以编辑此文本。",
+    "voice": "录制语音",
+    "showMeHow": "演示给我看"
   }
 }

@@ -190,7 +190,8 @@
     "tax": "Vergi",
     "loadMore": "Daha fazla yükle",
     "clear": "Temizle",
-    "noResults": "Eşleşen sonuç yok"
+    "noResults": "Eşleşen sonuç yok",
+    "aiAssistant": "Yapay zekâ asistanı"
   },
   "countries": {
     "selectCountry": "Ülke Seçin"
@@ -2837,7 +2838,8 @@
     "integrationsHint": "API anahtarları ve webhook’larla bir web sitesi bağlayın.",
     "tabOnlineOrdering": "Çevrimiçi sipariş",
     "onlineOrderingTitle": "Çevrimiçi sipariş",
-    "onlineOrderingHint": "Kasa dışından gelen siparişlerin nasıl alınacağını seçin."
+    "onlineOrderingHint": "Kasa dışından gelen siparişlerin nasıl alınacağını seçin.",
+    "tabAi": "Yapay zekâ asistanı"
   },
   "setup": {
     "alreadyCompleted": "Kurulum bu cihazda zaten tamamlandı. Giriş ekranına yönlendiriliyorsunuz…",
@@ -3089,7 +3091,9 @@
       "auditExport": "Denetim günlüğünü dışa aktarma ve arşivleme",
       "demoMode": "Demo modunu başlatma ve demo verilerini silme",
       "integrationsManage": "API anahtarlarını ve webhook’ları yönetme",
-      "channelOrdersManage": "Kanal siparişlerini yönet"
+      "channelOrdersManage": "Kanal siparişlerini yönet",
+      "aiUse": "Yapay zekâ asistanını kullan",
+      "aiManage": "Yapay zekâ asistanını ve sağlayıcı anahtarını yapılandır"
     },
     "editorSubtitle": "Rol varsayılanlarını yapılandırın veya tek bir personel için istisna oluşturun. Değişiklikler bir sonraki işlemlerinde geçerli olur.",
     "roleDefaultsTab": "Rol varsayılanları",
@@ -4526,5 +4530,34 @@
     "title": "Masa QR kodları",
     "variables": "Metinde {a}, {b} ve {c} kullanabilirsiniz.",
     "wifi": "Wi-Fi satırı (isteğe bağlı)"
+  },
+  "ai": {
+    "apiKey": "API anahtarı (yalnızca yazma)",
+    "assistantHint": "Yardım, taslak, analiz veya değişiklik önerisi isteyin. Değişiklikler her zaman onay gerektirir.",
+    "assistantTitle": "Yapay zekâ asistanı",
+    "attachments": "{count} ek",
+    "baseUrl": "Temel URL",
+    "chatModel": "Sohbet modeli",
+    "clearHistory": "Geçmişi temizle",
+    "close": "Asistanı kapat",
+    "compatible": "OpenAI uyumlu",
+    "consent": "Önizlenen mesajın ve ek kategorilerinin bu sağlayıcıya gönderilmesine izin veriyorum.",
+    "failed": "Asistan yanıt veremedi.",
+    "historyLimit": "Yerelde tutulan görüşmeler",
+    "local": "Yerel uç nokta",
+    "messagePlaceholder": "FloCafe asistanına sorun…",
+    "monthlyBudget": "Aylık bütçe (para biriminin milyonda biri; 0 sınır yok demektir)",
+    "previewSent": "Nelerin gönderileceğini göster",
+    "provider": "Sağlayıcı",
+    "replaceKey": "API anahtarını değiştir ({lastFour} ile biten)",
+    "requestBudget": "İstek başına bütçe (milyonda bir; 0 sınır yok demektir)",
+    "save": "Yapay zekâ ayarlarını kaydet",
+    "send": "Gönder",
+    "settingsHint": "Sağlayıcı çağrıları ve anahtarlar ana süreçte kalır. Onay ve kimlik bilgileri yapılandırılana kadar ağ üzerinden yapay zekâ kapalıdır.",
+    "settingsTitle": "Yapay zekâ asistanı",
+    "transcript": "Düzenlenebilir döküm",
+    "transcriptionUnavailable": "Yazıya dökme kullanılamıyor. Göndermeden önce bu metni düzenleyebilirsiniz.",
+    "voice": "Ses kaydet",
+    "showMeHow": "Bana nasıl yapıldığını göster"
   }
 }

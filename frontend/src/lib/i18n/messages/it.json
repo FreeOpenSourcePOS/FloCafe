@@ -190,7 +190,8 @@
     "back": "Indietro",
     "loadMore": "Carica altro",
     "clear": "Cancella",
-    "noResults": "Nessun risultato corrispondente"
+    "noResults": "Nessun risultato corrispondente",
+    "aiAssistant": "Assistente IA"
   },
   "countries": {
     "selectCountry": "Seleziona paese…"
@@ -2837,7 +2838,8 @@
     "integrationsHint": "Collega un sito web con chiavi API e webhook.",
     "tabOnlineOrdering": "Ordini online",
     "onlineOrderingTitle": "Ordini online",
-    "onlineOrderingHint": "Scegli come vengono presi gli ordini che arrivano da fuori dalla cassa."
+    "onlineOrderingHint": "Scegli come vengono presi gli ordini che arrivano da fuori dalla cassa.",
+    "tabAi": "Assistente IA"
   },
   "setup": {
     "alreadyCompleted": "La configurazione è già stata completata su questa installazione. Reindirizzamento all'accesso…",
@@ -3089,7 +3091,9 @@
       "auditExport": "Esportare e archiviare il registro di controllo",
       "demoMode": "Avviare la modalità demo ed eliminarne i dati",
       "integrationsManage": "Gestire chiavi API e webhook",
-      "channelOrdersManage": "Gestisci ordini dai canali"
+      "channelOrdersManage": "Gestisci ordini dai canali",
+      "aiUse": "Usare l'assistente IA",
+      "aiManage": "Configurare l'assistente IA e la chiave del suo provider"
     },
     "editorSubtitle": "Configura le impostazioni predefinite del ruolo o crea un'eccezione per un membro dello staff. Le modifiche si applicano alla prossima azione.",
     "roleDefaultsTab": "Impostazioni ruolo",
@@ -4526,5 +4530,34 @@
     "title": "Codici QR dei tavoli",
     "variables": "Nel testo puoi usare {a}, {b} e {c}.",
     "wifi": "Riga Wi-Fi (facoltativa)"
+  },
+  "ai": {
+    "apiKey": "Chiave API (solo scrittura)",
+    "assistantHint": "Chiedi aiuto, bozze, analisi o una proposta di modifica. Le modifiche richiedono sempre una revisione.",
+    "assistantTitle": "Assistente IA",
+    "attachments": "{count} allegato/i",
+    "baseUrl": "URL di base",
+    "chatModel": "Modello di chat",
+    "clearHistory": "Cancella cronologia",
+    "close": "Chiudi assistente",
+    "compatible": "Compatibile con OpenAI",
+    "consent": "Acconsento all'invio a questo provider del messaggio e delle categorie di allegati in anteprima.",
+    "failed": "L'assistente non ha potuto rispondere.",
+    "historyLimit": "Conversazioni conservate localmente",
+    "local": "Endpoint locale",
+    "messagePlaceholder": "Chiedi all'assistente FloCafe…",
+    "monthlyBudget": "Budget mensile (milionesimi di valuta; 0 significa nessun limite)",
+    "previewSent": "Mostra cosa verrà inviato",
+    "provider": "Fornitore",
+    "replaceKey": "Sostituisci chiave API (termina con {lastFour})",
+    "requestBudget": "Budget per richiesta (milionesimi; 0 significa nessun limite)",
+    "save": "Salva impostazioni IA",
+    "send": "Invia",
+    "settingsHint": "Le chiamate al provider e le chiavi restano nel processo principale. L'IA di rete è disattivata finché consenso e credenziali non sono configurati.",
+    "settingsTitle": "Assistente IA",
+    "transcript": "Trascrizione modificabile",
+    "transcriptionUnavailable": "La trascrizione non è disponibile. Puoi modificare questo testo prima dell'invio.",
+    "voice": "Registra voce",
+    "showMeHow": "Mostrami come"
   }
 }

@@ -131,6 +131,7 @@ import SoundsSettingsTab from '@/components/settings/SoundsSettingsTab';
 import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalDialog';
 import { ArchivedButton } from '@/components/removal/ArchivedButton';
 import DemoSettingsTab from '@/components/settings/DemoSettingsTab';
+import AiSettingsTab from '@/components/settings/AiSettingsTab';
 import IntegrationsSettingsTab from '@/components/settings/IntegrationsSettingsTab';
 import OnlineOrderingSettingsTab from '@/components/settings/OnlineOrderingSettingsTab';
 
@@ -453,6 +454,7 @@ export default function SettingsPage() {
   const canManageCounters = currentTenant?.role === 'owner' && isAdmin;
   const canManageDatabase = tenantCan(currentTenant, 'database.manage');
   const canManageDemoMode = tenantCan(currentTenant, 'demo-mode.manage');
+  const canManageAi = tenantCan(currentTenant, 'ai.manage');
   const canManageIntegrations = tenantCan(currentTenant, 'integrations.manage');
   const canManageTaxPacks = tenantCan(currentTenant, 'tax-packs.manage');
   const canManageTaxConfiguration = tenantCan(currentTenant, 'tax-configuration.manage');
@@ -4831,6 +4833,14 @@ export default function SettingsPage() {
                 onClick={handleSettingsTabChange}
               />
             )}
+            {canManageAi && (
+              <SettingsNavItem
+                label={t('tabAi')}
+                value="ai"
+                active={activeTab}
+                onClick={handleSettingsTabChange}
+              />
+            )}
             <SettingsNavItem
               label={t('tabOrderflow')}
               value="orderflow"
@@ -6947,6 +6957,12 @@ export default function SettingsPage() {
           {canManageDemoMode && (
             <TabsContent value="demo">
               <DemoSettingsTab isActive={activeTab === 'demo'} />
+            </TabsContent>
+          )}
+
+          {canManageAi && (
+            <TabsContent value="ai">
+              <AiSettingsTab isActive={activeTab === 'ai'} />
             </TabsContent>
           )}
 

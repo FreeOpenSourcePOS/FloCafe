@@ -350,6 +350,7 @@ async function main() {
   let gatewayDomain: string | null = null;
   let gatewayRemote: any = null;
   let gatewayDns: any = null;
+  let gatewayExposeApi = false;
   let gatewayRefreshCalls = 0;
   let site: OrderingSiteSettings = { ...DEFAULT_ORDERING_SITE, counter_ordering: false };
   let codes: TableQrCode[] = [
@@ -400,7 +401,7 @@ async function main() {
     connection: gatewayDomain ? 'connected' : 'not_configured',
     last_heartbeat: null,
     ordering: gatewayDomain ? 'accepting' : 'off',
-    expose_api: false,
+    expose_api: gatewayExposeApi,
     dns_instructions: gatewayDns,
     remote: gatewayRemote,
     remote_error: null,
@@ -587,6 +588,10 @@ async function main() {
             return { data: {} };
           },
           put: async (url: string, body?: any) => {
+            if (url === '/gateway/api-access') {
+              gatewayExposeApi = Boolean(body?.enabled);
+              return { data: { ...gatewayStatusBody(), remote: null, remote_error: null } };
+            }
             if (url === '/table-qr/site') {
               site = { ...site, ...body };
               return { data: { site } };
@@ -605,6 +610,7 @@ async function main() {
               gatewayDomain = null;
               gatewayRemote = null;
               gatewayDns = null;
+              gatewayExposeApi = false;
               return { data: { remote_revoked: true } };
             }
             return { data: {} };
@@ -901,6 +907,30 @@ async function main() {
     assert.ok(
       gatewaySection().textContent.includes('dnsTitle'),
       'paid domain with pending remote DNS displays DNS setup records',
+    );
+    const apiAccessToggle = findNodes(
+      gatewaySection(),
+      (n) => n.getAttribute('aria-label') === 'apiAccess',
+    )[0];
+    await React.act(async () => {
+      apiAccessToggle.checked = true;
+      apiAccessToggle.dispatchEvent({ type: 'click', bubbles: true, target: apiAccessToggle });
+      await flush();
+    });
+    assert.equal(
+      findNodes(gatewaySection(), (n) => n.getAttribute('aria-label') === 'apiAccess')[0].checked,
+      true,
+      'toggling API access updates expose_api state',
+    );
+    assert.ok(
+      gatewaySection().textContent.includes('dnsTitle'),
+      'toggling API access preserves DNS setup instructions when response omits remote status',
+    );
+    assert.ok(
+      gatewaySection().textContent.includes('planPaid') &&
+        gatewaySection().textContent.includes('statusPending') &&
+        !gatewaySection().textContent.includes('stateUnchecked'),
+      'toggling API access preserves Domain, Plan, and TLS remote status chips',
     );
     assert.ok(
       !tableQrSection().textContent.includes('needDomain'),

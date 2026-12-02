@@ -69,6 +69,20 @@ function DnsRecord({ title, name, value }: { title: string; name: string; value:
   );
 }
 
+function mergeLocalStatus(current: GatewayStatus | null, next: GatewayStatus): GatewayStatus {
+  if (
+    next.remote != null ||
+    next.remote_error != null ||
+    !current ||
+    !next.domain ||
+    next.domain !== current.domain ||
+    next.gateway_url !== current.gateway_url
+  ) {
+    return next;
+  }
+  return { ...next, remote: current.remote, remote_error: current.remote_error };
+}
+
 export function GatewayCard({
   isActive,
   onDomainChange,
@@ -100,7 +114,10 @@ export function GatewayCard({
     (refresh: boolean) =>
       api
         .get(`/gateway/status${refresh ? '?refresh=1' : ''}`)
-        .then(({ data }) => setStatus(data as GatewayStatus))
+        .then(({ data }) => {
+          const next = data as GatewayStatus;
+          setStatus((current) => (refresh ? next : mergeLocalStatus(current, next)));
+        })
         .catch(fail),
     [fail],
   );
@@ -150,7 +167,7 @@ export function GatewayCard({
   const changeApiAccess = (enabled: boolean) =>
     act(async () => {
       const { data } = await api.put('/gateway/api-access', { enabled });
-      setStatus(data as GatewayStatus);
+      setStatus((current) => mergeLocalStatus(current, data as GatewayStatus));
     });
 
   if (!status) return null;

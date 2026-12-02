@@ -9,6 +9,8 @@ type ChannelOrderState = {
   clear: () => void;
 };
 
+const SUMMARY_TIMEOUT_MS = 15_000;
+
 let generation = 0;
 let inFlight: { generation: number; promise: Promise<void> } | null = null;
 
@@ -21,7 +23,7 @@ export const useChannelOrderStore = create<ChannelOrderState>((set) => ({
     }
     const current = (generation += 1);
     const promise = api
-      .get('/channel-orders/summary')
+      .get('/channel-orders/summary', { timeout: SUMMARY_TIMEOUT_MS })
       .then(({ data }) => {
         if (current !== generation) return;
         set({ summary: data });

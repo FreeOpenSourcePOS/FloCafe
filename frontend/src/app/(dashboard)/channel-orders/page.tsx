@@ -14,6 +14,7 @@ import api from '@/lib/api';
 import { useChannelOrderStore } from '@/store/channel-orders';
 
 const POLL_MS = 5_000;
+const POLL_TIMEOUT_MS = 15_000;
 
 export default function ChannelOrdersPage() {
   const t = useTranslations('channelOrders');
@@ -37,8 +38,15 @@ export default function ChannelOrdersPage() {
       inFlightRef.current = true;
       const seq = (requestSeqRef.current += 1);
       return Promise.all([
-        api.get('/channel-orders', { params: { status: tab }, signal: controller.signal }),
-        api.get('/channel-orders/assists', { signal: controller.signal }),
+        api.get('/channel-orders', {
+          params: { status: tab },
+          signal: controller.signal,
+          timeout: POLL_TIMEOUT_MS,
+        }),
+        api.get('/channel-orders/assists', {
+          signal: controller.signal,
+          timeout: POLL_TIMEOUT_MS,
+        }),
         refreshSummary({ force: !options?.skipIfInFlight }),
       ])
         .then(([{ data }, { data: help }]) => {

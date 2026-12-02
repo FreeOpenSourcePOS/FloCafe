@@ -889,7 +889,81 @@ async function main() {
       'tab badge shows post-mutation pending count after stale poll resolves',
     );
 
+    // Bounded polling timeouts: all three reads pass a positive timeout, and a timed-out
+    // read clears single-flight state so the next poll succeeds.
+    const observedTimeouts = new Map<string, number | undefined>();
+    let failSummaryOnce = true;
+    getHandler = (url: string, config?: any) => {
+      observedTimeouts.set(url, config?.timeout);
+      if (url === '/channel-orders/summary') {
+        if (failSummaryOnce) {
+          failSummaryOnce = false;
+          return Promise.reject(new Error('timeout of 15000ms exceeded'));
+        }
+        return Promise.resolve({
+          data: { pending: 6, assists: 0, paused: false, simulate_available: false },
+        });
+      }
+      return Promise.resolve({ data: {} });
+    };
+    await useChannelOrderStore.getState().refresh();
+    await useChannelOrderStore.getState().refresh();
+    assert.equal(
+      useChannelOrderStore.getState().summary?.pending,
+      6,
+      'timed-out summary refresh clears single-flight state so next refresh succeeds',
+    );
+
+    let failOrdersOnce = true;
+    toastErrors.length = 0;
+    getHandler = (url: string, config?: any) => {
+      observedTimeouts.set(url, config?.timeout);
+      if (url === '/channel-orders/summary') {
+        return Promise.resolve({
+          data: { pending: 1, assists: 0, paused: false, simulate_available: false },
+        });
+      }
+      if (url === '/channel-orders/assists') {
+        return Promise.resolve({ data: { assists: [] } });
+      }
+      if (failOrdersOnce) {
+        failOrdersOnce = false;
+        return Promise.reject(new Error('timeout of 15000ms exceeded'));
+      }
+      return Promise.resolve({
+        data: {
+          orders: [sampleOrder({ id: 'co-after-timeout', display_number: 'T-0042' })],
+        },
+      });
+    };
+    await React.act(async () => {
+      for (const tick of intervals.values()) tick();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await React.act(async () => {
+      for (const tick of intervals.values()) tick();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    for (const endpoint of [
+      '/channel-orders/summary',
+      '/channel-orders',
+      '/channel-orders/assists',
+    ]) {
+      const timeout = observedTimeouts.get(endpoint);
+      assert.ok(
+        typeof timeout === 'number' && timeout > 5_000 && Number.isFinite(timeout),
+        `${endpoint} sets a bounded timeout above POLL_MS (got ${String(timeout)})`,
+      );
+    }
+    assert.ok(
+      container.textContent.includes('T-0042'),
+      'timed-out inbox poll clears single-flight state so the next timer tick succeeds',
+    );
+
     // Trigger a failing poll on unmount and verify zero stray error toasts.
+    toastErrors.length = 0;
     getHandler = (url: string, config?: any) => {
       if (url === '/channel-orders/summary') {
         return Promise.resolve({

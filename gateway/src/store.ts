@@ -20,6 +20,7 @@ export type StoreRecord = {
   checked_at: string | null;
   detail: string | null;
   created_at: string;
+  verified_at?: string | null;
 };
 
 type Data = { stores: StoreRecord[] };
@@ -80,15 +81,19 @@ export class StoreRegistry {
     return true;
   }
 
+  isVerified(record: StoreRecord): boolean {
+    return Boolean(record.verified_at) || record.dns === 'ok';
+  }
+
   freeCount(): number {
     return this.data.stores.filter(
-      (store) => this.planOf(store) === 'free' && store.dns === 'ok',
+      (store) => this.planOf(store) === 'free' && this.isVerified(store),
     ).length;
   }
 
   pendingFreeCount(): number {
     return this.data.stores.filter(
-      (store) => this.planOf(store) === 'free' && store.dns !== 'ok',
+      (store) => this.planOf(store) === 'free' && !this.isVerified(store),
     ).length;
   }
 
@@ -101,7 +106,7 @@ export class StoreRegistry {
       const created = Date.parse(store.created_at);
       const expired =
         this.planOf(store) === 'free' &&
-        store.dns !== 'ok' &&
+        !this.isVerified(store) &&
         (!Number.isFinite(created) || now - created >= PENDING_CLAIM_TTL_MS);
       if (expired) removed.push(store.id);
       else kept.push(store);
@@ -114,16 +119,10 @@ export class StoreRegistry {
   }
 
   canReplace(existing: StoreRecord, replace: boolean): boolean {
-    return replace || (this.planOf(existing) === 'free' && existing.dns !== 'ok');
+    return replace || (this.planOf(existing) === 'free' && !this.isVerified(existing));
   }
 
-  /**
-   * Enrolls a store. With `replace`, an earlier enrollment of the same domain is
-   * taken over: whoever holds the operator's enrollment token may do that. Without
-   * it, verified and paid records are protected while unverified free pending
-   * claims may be replaced. A `verified` domain is one the operator already
-   * controls, such as a free name, and needs no records from the owner.
-   */
+  /** Enrolls a store; `replace` overrides verified/paid domains, `verified` marks operator-owned names live. */
   enroll(
     domain: string,
     options: { plan: GatewayPlan; replace: boolean; verified?: boolean },
@@ -132,6 +131,7 @@ export class StoreRegistry {
     if (existing && !this.canReplace(existing, options.replace)) return null;
     const id = randomBytes(8).toString('hex');
     const secret = randomBytes(32).toString('base64url');
+    const now = new Date(this.clock()).toISOString();
     const record: StoreRecord = {
       id,
       secret_hash: digest(secret).toString('hex'),
@@ -142,7 +142,8 @@ export class StoreRegistry {
       tls: 'unknown',
       checked_at: null,
       detail: null,
-      created_at: new Date(this.clock()).toISOString(),
+      created_at: now,
+      verified_at: options.verified ? now : null,
     };
     this.data.stores = this.data.stores.filter((store) => store.domain !== domain);
     this.data.stores.push(record);
@@ -150,10 +151,18 @@ export class StoreRegistry {
     return { record, credential: `${GATEWAY_CREDENTIAL_PREFIX}${id}_${secret}` };
   }
 
-  update(id: string, patch: Partial<Pick<StoreRecord, 'dns' | 'tls' | 'checked_at' | 'detail'>>) {
+  update(
+    id: string,
+    patch: Partial<Pick<StoreRecord, 'dns' | 'tls' | 'checked_at' | 'detail' | 'verified_at'>>,
+  ) {
     const record = this.byId(id);
     if (!record) return;
+    const wasVerified = this.isVerified(record);
     Object.assign(record, patch);
+    if ((patch.dns === 'ok' || wasVerified) && !record.verified_at) {
+      record.verified_at =
+        patch.checked_at ?? record.checked_at ?? new Date(this.clock()).toISOString();
+    }
     this.save();
   }
 

@@ -13,7 +13,7 @@ process.env.NODE_ENV = 'test';
 const { assertOrThrow, assertEqualOrThrow } = require('./helpers/test-setup');
 const { Gateway } = require('../gateway/src/server');
 const { loadConfig } = require('../gateway/src/config');
-const { PENDING_CLAIM_TTL_MS } = require('../gateway/src/store');
+const { PENDING_CLAIM_TTL_MS, StoreRegistry } = require('../gateway/src/store');
 
 const CODE = 'operator-setup-code-for-hosting-01';
 const ADMIN = 'admin-token-for-billing-and-ops-0001';
@@ -364,19 +364,24 @@ async function main() {
     assertEqualOrThrow(res.status, 400, `open enrollment refuses ${blocked}`);
   }
 
-  // An unverified free claim does not lock out the domain owner or consume maxFreeStores.
+  // An unverified free claim does not lock out the domain owner or consume maxFreeStores,
+  // even if the squatter calls verify() once to flip dns from pending to failed.
   const squat = await openReq('POST', '/v1/enroll', {
     headers: { 'X-Forwarded-For': '198.51.100.2' },
     body: { domain: 'pizzeria.example.test' },
   });
   assertEqualOrThrow(squat.status, 201, 'unverified claim accepted');
   assertEqualOrThrow(openGateway.registry.freeCount(), 0, 'pending claims excluded from freeCount');
+  const squatVerify = await openReq('POST', '/v1/pos/verify', {
+    headers: { Authorization: `Bearer ${squat.body.credential}` },
+  });
+  assertEqualOrThrow(squatVerify.body.dns, 'failed', 'unverified claim fails DNS check');
 
   const ownerClaim = await openReq('POST', '/v1/enroll', {
     headers: { 'X-Forwarded-For': '198.51.100.3' },
     body: { domain: 'pizzeria.example.test' },
   });
-  assertEqualOrThrow(ownerClaim.status, 201, 'real owner can replace unverified pending claim');
+  assertEqualOrThrow(ownerClaim.status, 201, 'real owner can replace failed unverified claim');
   assertEqualOrThrow(
     (
       await openReq('GET', '/v1/pos/status', {
@@ -387,17 +392,21 @@ async function main() {
     'replaced pending credential is revoked',
   );
 
-  // Unverified claim expires after PENDING_CLAIM_TTL_MS.
+  // Never-verified claim expires after PENDING_CLAIM_TTL_MS even after failing verify().
   const stale = await openReq('POST', '/v1/enroll', {
     headers: { 'X-Forwarded-For': '198.51.100.4' },
     body: { domain: 'stale.example.test' },
   });
   assertEqualOrThrow(stale.status, 201, 'second unverified claim accepted');
+  const staleVerify = await openReq('POST', '/v1/pos/verify', {
+    headers: { Authorization: `Bearer ${stale.body.credential}` },
+  });
+  assertEqualOrThrow(staleVerify.body.dns, 'failed', 'stale unverified claim transitions to failed');
   openClock += PENDING_CLAIM_TTL_MS + 1000;
   const listed = await openReq('GET', '/v1/admin/stores', {
     headers: { Authorization: `Bearer ${ADMIN}` },
   });
-  assertEqualOrThrow(listed.body.stores.length, 0, 'expired pending claims are pruned');
+  assertEqualOrThrow(listed.body.stores.length, 0, 'expired never-verified claims are pruned');
 
   // Once verified via DNS, a free store counts toward maxFreeStores and cannot be replaced without setup code.
   const verifiedEnroll = await openReq('POST', '/v1/enroll', {
@@ -446,7 +455,82 @@ async function main() {
     body: { name: 'Another Cafe' },
   });
   assertEqualOrThrow(full.status, 503, 'verified free store enforces maxFreeStores');
+
+  // A previously verified free store (>24h old) whose DNS later fails is never pruned,
+  // hijacked, or evicted from its free slot, and can re-verify when DNS recovers.
+  openClock += PENDING_CLAIM_TTL_MS + 1000;
+  const savedDns = openDns['verified.example.test'];
+  delete openDns['verified.example.test'];
+  const failedRecheck = await openReq('POST', '/v1/pos/verify', {
+    headers: { Authorization: `Bearer ${verifiedEnroll.body.credential}` },
+  });
+  assertEqualOrThrow(failedRecheck.status, 200, 'recheck on verified free store succeeds');
+  assertEqualOrThrow(failedRecheck.body.dns, 'failed', 'transient DNS outage sets dns=failed');
+  const afterFailureList = await openReq('GET', '/v1/admin/stores', {
+    headers: { Authorization: `Bearer ${ADMIN}` },
+  });
+  assertEqualOrThrow(
+    afterFailureList.body.stores.map((s: any) => s.domain).join(','),
+    'verified.example.test',
+    'verified free store survives pruning while expired unverified pending claim is dropped',
+  );
+  assertEqualOrThrow(
+    openGateway.registry.freeCount(),
+    1,
+    'verified free store retains its free slot during transient DNS failure',
+  );
+  assertEqualOrThrow(
+    openGateway.registry.pendingFreeCount(),
+    0,
+    'verified free store is not reclassified as pending on DNS failure',
+  );
+  const failedTakeover = await openReq('POST', '/v1/enroll', {
+    headers: { 'X-Forwarded-For': '198.51.100.9' },
+    body: { domain: 'verified.example.test' },
+  });
+  assertEqualOrThrow(
+    failedTakeover.status,
+    409,
+    'previously verified free store cannot be hijacked while dns=failed',
+  );
+  const stillFull = await openReq('POST', '/v1/enroll', {
+    headers: { 'X-Forwarded-For': '198.51.100.10' },
+    body: { name: 'Slot Stealer' },
+  });
+  assertEqualOrThrow(
+    stillFull.status,
+    503,
+    'another free store cannot steal the slot of a verified store with dns=failed',
+  );
+  openDns['verified.example.test'] = savedDns;
+  const recovered = await openReq('POST', '/v1/pos/verify', {
+    headers: { Authorization: `Bearer ${verifiedEnroll.body.credential}` },
+  });
+  assertEqualOrThrow(recovered.status, 200, 'verified free store can re-verify at capacity');
+  assertEqualOrThrow(recovered.body.dns, 'ok', 'verified free store recovers to dns=ok');
+
   await openGateway.close();
+
+  // Legacy stores.json records with dns='ok' and no verified_at stay verified across transient DNS failures.
+  const openStoresPath = path.join(openDir, 'stores.json');
+  const legacyOpen = JSON.parse(fs.readFileSync(openStoresPath, 'utf8'));
+  delete legacyOpen.stores[0].verified_at;
+  fs.writeFileSync(openStoresPath, JSON.stringify(legacyOpen));
+  const legacyRegistry = new StoreRegistry(openDir, () => openClock + PENDING_CLAIM_TTL_MS * 2);
+  const legacyRecord = legacyRegistry.byDomain('verified.example.test')!;
+  assertEqualOrThrow(legacyRegistry.isVerified(legacyRecord), true, 'legacy dns=ok record is verified');
+  legacyRegistry.update(legacyRecord.id, { dns: 'failed' });
+  assertOrThrow(Boolean(legacyRecord.verified_at), 'legacy verified record backfills verified_at on update');
+  assertEqualOrThrow(
+    legacyRegistry.pruneExpired().length,
+    0,
+    'legacy verified record is never pruned after transient DNS failure',
+  );
+  assertEqualOrThrow(
+    legacyRegistry.canReplace(legacyRecord, false),
+    false,
+    'legacy verified record cannot be replaced without operator authorization',
+  );
 
   console.log('Hosted gateway tests passed');
   process.exit(0);

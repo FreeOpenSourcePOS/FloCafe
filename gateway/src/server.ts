@@ -434,7 +434,7 @@ export class Gateway {
     if (Date.now() - last < this.verifyIntervalMs) return fail(response, 429, 'verify_too_soon');
     if (
       this.registry.planOf(store) === 'free' &&
-      store.dns !== 'ok' &&
+      !this.registry.isVerified(store) &&
       this.registry.freeCount() >= this.config.maxFreeStores
     ) {
       return fail(response, 503, 'gateway_full');
@@ -446,7 +446,7 @@ export class Gateway {
     if (
       checks.dns === 'ok' &&
       this.registry.planOf(current) === 'free' &&
-      current.dns !== 'ok' &&
+      !this.registry.isVerified(current) &&
       this.registry.freeCount() >= this.config.maxFreeStores
     ) {
       return fail(response, 503, 'gateway_full');

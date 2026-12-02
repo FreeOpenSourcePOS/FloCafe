@@ -132,6 +132,13 @@ async function run(): Promise<void> {
   assert.equal(switchPopup.state.closed, true, 'diverted popup closes');
   assert.deepEqual(sent, [], 'still no physical WebUSB access after mode switch');
   assert.equal(requests.length, beforeReqs + 2, 'both jobs routed to virtual printer');
+  demo.setDemoMode(false);
+  globalThis.fetch = (async (_url, options) => {
+    assert.ok(options?.signal, 'health requests have a deadline');
+    throw new Error('unreachable');
+  }) as typeof fetch;
+  await assert.rejects(printerService.print(bytes), /confirm printer mode/);
+  assert.deepEqual(sent, [], 'an unconfirmed live mode never touches USB');
   console.log('✓ printing confirms server demo mode before physical output');
 }
 

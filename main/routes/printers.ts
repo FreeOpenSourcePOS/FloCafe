@@ -2010,6 +2010,7 @@ function resolveTenantKotLanguage(db: ReturnType<typeof getDatabase>): string {
 export async function autoPrintReleasedOrderKot(
   db: ReturnType<typeof getDatabase>,
   orderId: string | number,
+  itemIds?: ReadonlySet<number>,
 ): Promise<boolean> {
   try {
     if (!isKotPrintingEnabled()) return false;
@@ -2057,8 +2058,10 @@ export async function autoPrintReleasedOrderKot(
       arabicShapingSetting !== undefined ? arabicShapingSetting === 'true' : undefined;
 
     const kotSourceItems = getEffectiveOrderItems(db, String(orderId)).filter(
-      (item: { status?: string | null; requires_kitchen?: unknown }) =>
-        isKitchenItem(item) && isKotItemPending(item?.status),
+      (item) =>
+        (!itemIds || itemIds.has(Number(item.id))) &&
+        isKitchenItem(item) &&
+        isKotItemPending(item?.status),
     );
     if (kotSourceItems.length === 0) return false;
 

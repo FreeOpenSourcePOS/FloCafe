@@ -115,11 +115,18 @@ export function enterDemo(options: { seed: DemoSeedKind; history: boolean }, act
     removeDemoData(directory);
     writeDemoSeed(demoDirectory(directory), seed);
   }
-  change((marker) => {
-    marker.mode = 'demo';
-    marker.pending = null;
-    marker.events.push(modeEvent('entered', 'live', actor));
-  });
+  const db = getDatabase();
+  db.pragma('query_only = ON');
+  try {
+    change((marker) => {
+      marker.mode = 'demo';
+      marker.pending = null;
+      marker.events.push(modeEvent('entered', 'live', actor));
+    });
+  } catch (error) {
+    db.pragma('query_only = OFF');
+    throw error;
+  }
   relaunch();
 }
 

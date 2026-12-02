@@ -1,8 +1,5 @@
-/**
- * The inbox for orders that arrive from outside the till. An order waits here
- * until staff accept it, and acceptance creates the real order through the same
- * handlers the POS uses, so prices, tax, stock, the kitchen and printing apply.
- */
+/** Staff accept external orders through the same order handlers as the POS. */
+import { autoPrintReleasedOrderKot } from '../routes/printers';
 import { randomUUID } from 'node:crypto';
 import type { Request } from 'express';
 import { app } from 'electron';
@@ -672,6 +669,7 @@ export async function acceptChannelOrder(
 
     const appendTo =
       row.order_type === 'dine_in' && row.table_id ? openOrderOnTable(row.table_id) : null;
+    let addedIds: Set<number> | undefined;
     let orderId: number;
     if (appendTo !== null) {
       const mergedNote = mergeOrderNote(appendTo, composeNote(row));
@@ -686,7 +684,7 @@ export async function acceptChannelOrder(
         headers: key,
         userId: invoker,
       });
-      expectSuccess(result, 'order_refused');
+      addedIds = new Set(expectSuccess(result, 'order_refused').added_item_ids);
       orderId = appendTo;
     } else {
       const result = await invokeRoute(routeHandler(orderRoutes, 'post', '/'), request, {
@@ -710,7 +708,7 @@ export async function acceptChannelOrder(
       }
     }
 
-    return withTxn(() => {
+    const accepted = withTxn(() => {
       const edited = edits.length > 0;
       const updated = getDatabase()
         .prepare(
@@ -745,6 +743,8 @@ export async function acceptChannelOrder(
       });
       return model(load(id));
     });
+    await autoPrintReleasedOrderKot(getDatabase(), orderId, addedIds);
+    return accepted;
   } finally {
     accepting.delete(id);
   }

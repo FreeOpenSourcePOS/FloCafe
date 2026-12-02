@@ -1,3 +1,4 @@
+import toast from 'react-hot-toast';
 import { canQueryDemoMode, captureDemoPrint, captureDemoPrintAsync } from '@/lib/demo';
 
 export type MenuTemplate = 'mobile-cafe' | 'classic-bistro' | 'standard';
@@ -332,7 +333,8 @@ export function printMenuInBrowser(html: string, targetWindow?: Window | null): 
         printWindow.focus();
         printWindow.print();
       })
-      .catch(() => {
+      .catch((error) => {
+        toast.error(error instanceof Error ? error.message : 'Unable to confirm printer mode');
         cleanup();
       });
   };

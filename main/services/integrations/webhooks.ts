@@ -1,8 +1,4 @@
-/**
- * Signed webhooks. Events are copied into a delivery outbox after the business
- * transaction commits and sent from there, so nothing a sale does ever waits on
- * a receiver. Delivery pauses in Offline mode and never runs in Demo mode.
- */
+/** Signed webhook deliveries use a post-commit outbox and pause offline or in Demo mode. */
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import * as http from 'node:http';
 import * as https from 'node:https';

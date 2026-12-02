@@ -1,8 +1,4 @@
-/**
- * Training data. The live app writes a stripped-down seed file before restarting,
- * so the demo process never opens the live database. Nothing in the file is a
- * credential, key, token, customer record or transaction.
- */
+/** Only a stripped-down training seed crosses from the live store to the demo database. */
 import bcrypt from 'bcryptjs';
 import type Database from 'better-sqlite3';
 import * as fs from 'node:fs';

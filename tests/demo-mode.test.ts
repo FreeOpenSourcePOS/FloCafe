@@ -349,6 +349,11 @@ async function session(seedKind: 'copy' | 'sample') {
   response = await enter();
   assertEqualOrThrow(response.status, 200, `enter demo: ${JSON.stringify(response.body)}`);
   assertEqualOrThrow(restarts, 1, 'the app restarts');
+  assertEqualOrThrow(
+    db_.getDatabase().pragma('query_only', { simple: true }),
+    1,
+    'live writes are disabled while waiting for restart',
+  );
   assertEqualOrThrow(marker.readMarker(liveDir).mode, 'demo', 'the marker records demo');
 
   const seedText = fs.readFileSync(

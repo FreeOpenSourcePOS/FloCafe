@@ -405,13 +405,12 @@ const writeLimit = limiter({
 });
 
 /** A key keeps only the scopes its accountable staff member may still exercise. */
-function authenticate(req: ApiRequest, _res: Response, next: NextFunction): void {
+function refreshAccess(req: ApiRequest): void {
   const header = req.headers.authorization ?? '';
   const key = header.startsWith('Bearer ') ? verifyApiKey(header.slice(7).trim()) : null;
   const userId = key?.createdBy ? accountableUserId(key.createdBy) : null;
   if (!key || !userId) {
-    next(new IntegrationError(401, 'invalid_key', 'A valid API key is required'));
-    return;
+    throw new IntegrationError(401, 'invalid_key', 'A valid API key is required');
   }
   const scopes = new Set<IntegrationScope>(
     [...key.scopes].filter((scope) => {
@@ -423,6 +422,10 @@ function authenticate(req: ApiRequest, _res: Response, next: NextFunction): void
   req.apiUserId = userId;
   req.integration = { keyId: key.id, label: key.label, externalSystem: key.externalSystem };
   touchApiKey(key.id);
+}
+
+function authenticate(req: ApiRequest, _res: Response, next: NextFunction): void {
+  refreshAccess(req);
   next();
 }
 
@@ -454,9 +457,21 @@ function serve(route: Route) {
       return;
     }
     const idempotencyKey = requireIdempotencyKey(req.get('Idempotency-Key'));
-    const context: WriteContext = { req, key, userId: request.apiUserId!, idempotencyKey };
-    const reply = await inTurn(key.externalSystem, () =>
-      runIdempotent(
+    const reply = await inTurn(key.externalSystem, () => {
+      refreshAccess(request);
+      const current = request.apiKey!;
+      if (route.scope && !current.scopes.has(route.scope)) {
+        throw new IntegrationError(403, 'missing_scope', `This key lacks ${route.scope}`, {
+          scope: route.scope,
+        });
+      }
+      const context: WriteContext = {
+        req,
+        key: current,
+        userId: request.apiUserId!,
+        idempotencyKey,
+      };
+      return runIdempotent(
         key.id,
         idempotencyKey,
         requestFingerprint(req.method, req.path, req.body),
@@ -464,10 +479,12 @@ function serve(route: Route) {
           status: route.created ? 201 : 200,
           body: await route.write(context, request),
         }),
-      ),
-    );
+      );
+    });
     if (reply.replayed) res.setHeader('Idempotent-Replayed', 'true');
-    const responseBody = reply.replayed ? filterReplyForScopes(reply.body, key.scopes) : reply.body;
+    const responseBody = reply.replayed
+      ? filterReplyForScopes(reply.body, request.apiKey!.scopes)
+      : reply.body;
     res.status(reply.status).json(responseBody);
   });
 }

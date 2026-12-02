@@ -91,9 +91,11 @@ export function DemoBanner() {
   useEffect(() => {
     let active = true;
     const check = () =>
-      void loadDemoMode().then(() => {
-        if (active) setDemo(isDemoMode());
-      });
+      void loadDemoMode()
+        .then(() => {
+          if (active) setDemo(isDemoMode());
+        })
+        .catch(() => {});
     check();
     const timer = window.setInterval(check, REFRESH_MS);
     window.addEventListener('focus', check);

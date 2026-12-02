@@ -40,14 +40,21 @@ export function canQueryDemoMode(): boolean {
 
 export function loadDemoMode(): Promise<boolean> {
   if (!canQueryDemoMode()) return Promise.resolve(isDemoMode());
-  loading ??= fetch(`${window.location.origin}/api/health`, { cache: 'no-store' })
+  loading ??= fetch(`${window.location.origin}/api/health`, {
+    cache: 'no-store',
+    signal: AbortSignal.timeout(4000),
+  })
     .then(async (response) => {
-      if (response.ok === false) return isDemoMode();
+      if (response.ok === false) throw new Error('Mode unavailable');
       const body = (await response.json()) as { demo?: unknown };
-      if (typeof body.demo === 'boolean') setDemoMode(body.demo);
+      if (typeof body.demo !== 'boolean') throw new Error('Mode unavailable');
+      setDemoMode(body.demo);
       return isDemoMode();
     })
-    .catch(() => isDemoMode())
+    .catch(() => {
+      if (isDemoMode()) return true;
+      throw new Error('Cannot confirm printer mode. Check the connection and retry.');
+    })
     .finally(() => {
       loading = null;
     });

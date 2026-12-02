@@ -2,6 +2,7 @@
  * Orders from outside systems. Creation, payment and cancellation run the same
  * handlers as the POS, so prices, tax, stock and the prepayment rules apply.
  */
+import { autoPrintReleasedOrderKot } from '../../routes/printers';
 import { createHash } from 'node:crypto';
 import type { Request } from 'express';
 import { getCurrencyMinorUnitFactor } from '../../countries';
@@ -262,6 +263,7 @@ export async function createOrder(context: WriteContext, body: unknown) {
        (order_id, external_system, api_key_id, created_at)
      VALUES (?, ?, ?, ?)`,
   ).run(orderId, context.key.externalSystem, context.key.id, now());
+  if (!payment) await autoPrintReleasedOrderKot(db, orderId);
   const outcome = payment ? await recordPayment(context, orderId, payment) : undefined;
   return {
     order: orderModel(orderRow(String(orderId)), context.key.scopes),

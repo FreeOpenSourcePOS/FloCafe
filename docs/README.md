@@ -50,6 +50,7 @@ Contracts a caller must satisfy. Looked up, not read through.
 | Page | Subject |
 | --- | --- |
 | [api.md](reference/api.md) | Endpoint reference for the three servers, and the KDS WebSocket contract. |
+| [gateway-protocol.md](reference/gateway-protocol.md) | The wire contract between a POS and an ordering gateway: enrollment, frames, messages and the relay allow-list. |
 | [product-invariants.md](reference/product-invariants.md) | The deliberate product rules, each with where it is enforced and how to verify it. |
 | [roles-and-permissions.md](reference/roles-and-permissions.md) | The in-app UI capability matrix. Not the authorization reference; see the architecture page. |
 | [tax-packs.md](reference/tax-packs.md) | The `CountryPack` schema, the trust model, and the install path. |
@@ -67,6 +68,7 @@ Recurring procedures with an outcome.
 | [adding-a-language.md](guides/adding-a-language.md) | Adding a locale, from scaffolding to the verification commands. |
 | [adding-a-tax-pack.md](guides/adding-a-tax-pack.md) | Authoring and shipping a country tax pack. |
 | [code-search.md](guides/code-search.md) | Setting up optional local indexed code search for agents and contributors. |
+| [hosting-the-gateway.md](guides/hosting-the-gateway.md) | Running the ordering gateway as a free hosted service, with a paid plan, or for yourself. |
 | [showcase-recording.md](guides/showcase-recording.md) | Capturing and transcoding automated visual feature showcase assets. |
 | [testing-printers.md](guides/testing-printers.md) | Validating a physical printer against the print pipeline. |
 

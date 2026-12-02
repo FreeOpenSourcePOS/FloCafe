@@ -4,6 +4,7 @@ import expressRateLimit from 'express-rate-limit';
 import type { ChannelOrderEdit, ChannelOrderType } from '../../shared/channel-orders';
 import { CHANNEL_ORDER_TYPES } from '../../shared/channel-orders';
 import { requirePermission } from '../services/authorization';
+import { AssistError, listOpenAssists, resolveAssist } from '../services/table-assist';
 import {
   acceptChannelOrder,
   channelSummary,
@@ -35,7 +36,7 @@ function handle(work: (req: Request, res: Response) => unknown) {
       const body = await work(req, res);
       if (!res.headersSent) res.json(body);
     } catch (error) {
-      if (error instanceof ChannelOrderError) {
+      if (error instanceof ChannelOrderError || error instanceof AssistError) {
         res.status(error.statusCode).json({ error: error.message, code: error.code });
         return;
       }
@@ -97,6 +98,18 @@ router.get(
   '/',
   ...manage,
   handle((req) => ({ orders: listChannelOrders(req.query.status) })),
+);
+
+router.get(
+  '/assists',
+  ...manage,
+  handle(() => ({ assists: listOpenAssists() })),
+);
+
+router.post(
+  '/assists/:id/resolve',
+  ...manage,
+  handle((req) => ({ assist: resolveAssist(String(req.params.id), userId(req)) })),
 );
 
 router.get(

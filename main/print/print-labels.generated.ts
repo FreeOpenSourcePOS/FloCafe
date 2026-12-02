@@ -48,6 +48,7 @@ const PRINT_LABELS: Record<PrintLabelLanguage, PrintLabelTable> = {
   "en": {
     'print.menu.title': "Menu",
     'print.menu.totalItems': "Total items",
+    'print.tableQr.scanToOrder': "Scan to order",
     'print.taxInvoiceTitle': "TAX INVOICE",
     'print.invoiceTitle': "INVOICE",
     'print.invoiceNumber': "Invoice #:",
@@ -195,6 +196,7 @@ const PRINT_LABELS: Record<PrintLabelLanguage, PrintLabelTable> = {
   "es": {
     'print.menu.title': "Menú",
     'print.menu.totalItems': "Total de artículos",
+    'print.tableQr.scanToOrder': "Escanea para pedir",
     'print.taxInvoiceTitle': "FACTURA CON IMPUESTOS",
     'print.invoiceTitle': "FACTURA",
     'print.invoiceNumber': "Factura N.º:",
@@ -342,6 +344,7 @@ const PRINT_LABELS: Record<PrintLabelLanguage, PrintLabelTable> = {
   "de": {
     'print.menu.title': "Menü",
     'print.menu.totalItems': "Artikel insgesamt",
+    'print.tableQr.scanToOrder': "Zum Bestellen scannen",
     'print.taxInvoiceTitle': "STEUERRECHNUNG",
     'print.invoiceTitle': "Rechnung",
     'print.invoiceNumber': "Rechnung Nr.",
@@ -489,6 +492,7 @@ const PRINT_LABELS: Record<PrintLabelLanguage, PrintLabelTable> = {
   "tr": {
     'print.menu.title': "Menü",
     'print.menu.totalItems': "Toplam ürün",
+    'print.tableQr.scanToOrder': "Sipariş için tarayın",
     'print.taxInvoiceTitle': "VERGİ FATURASI",
     'print.invoiceTitle': "FATURA / FİŞ",
     'print.invoiceNumber': "Fatura No:",
@@ -636,6 +640,7 @@ const PRINT_LABELS: Record<PrintLabelLanguage, PrintLabelTable> = {
   "th": {
     'print.menu.title': "เมนู",
     'print.menu.totalItems': "จำนวนรายการทั้งหมด",
+    'print.tableQr.scanToOrder': "สแกนเพื่อสั่งอาหาร",
     'print.taxInvoiceTitle': "ใบกำกับภาษี",
     'print.invoiceTitle': "ใบแจ้งหนี้",
     'print.invoiceNumber': "เลขที่ใบแจ้งหนี้#:",
@@ -783,6 +788,7 @@ const PRINT_LABELS: Record<PrintLabelLanguage, PrintLabelTable> = {
   "fil": {
     'print.menu.title': "Listahan ng pagkain",
     'print.menu.totalItems': "Kabuuang item",
+    'print.tableQr.scanToOrder': "I-scan para umorder",
     'print.taxInvoiceTitle': "TAX INVOICE",
     'print.invoiceTitle': "INVOICE / BILL",
     'print.invoiceNumber': "Invoice No:",
@@ -930,6 +936,7 @@ const PRINT_LABELS: Record<PrintLabelLanguage, PrintLabelTable> = {
   "fr": {
     'print.menu.title': "Carte",
     'print.menu.totalItems': "Total des articles",
+    'print.tableQr.scanToOrder': "Scannez pour commander",
     'print.taxInvoiceTitle': "FACTURE FISCALE",
     'print.invoiceTitle': "FACTURE",
     'print.invoiceNumber': "N° de facture :",
@@ -1077,6 +1084,7 @@ const PRINT_LABELS: Record<PrintLabelLanguage, PrintLabelTable> = {
   "it": {
     'print.menu.title': "Menù",
     'print.menu.totalItems': "Articoli totali",
+    'print.tableQr.scanToOrder': "Scansiona per ordinare",
     'print.taxInvoiceTitle': "FATTURA FISCALE",
     'print.invoiceTitle': "FATTURA",
     'print.invoiceNumber': "Fattura n.:",
@@ -1224,6 +1232,7 @@ const PRINT_LABELS: Record<PrintLabelLanguage, PrintLabelTable> = {
   "pt": {
     'print.menu.title': "Menu",
     'print.menu.totalItems': "Total de itens",
+    'print.tableQr.scanToOrder': "Leia para pedir",
     'print.taxInvoiceTitle': "FATURA COM IMPOSTOS",
     'print.invoiceTitle': "FATURA",
     'print.invoiceNumber': "Fatura N.º:",
@@ -1371,6 +1380,7 @@ const PRINT_LABELS: Record<PrintLabelLanguage, PrintLabelTable> = {
   "ru": {
     'print.menu.title': "Меню",
     'print.menu.totalItems': "Всего позиций",
+    'print.tableQr.scanToOrder': "Сканируйте, чтобы заказать",
     'print.taxInvoiceTitle': "НАЛОГОВЫЙ СЧЁТ",
     'print.invoiceTitle': "СЧЁТ",
     'print.invoiceNumber': "Счёт №:",
@@ -1518,6 +1528,7 @@ const PRINT_LABELS: Record<PrintLabelLanguage, PrintLabelTable> = {
   "fa": {
     'print.menu.title': "منو",
     'print.menu.totalItems': "تعداد اقلام",
+    'print.tableQr.scanToOrder': "برای سفارش اسکن کنید",
     'print.taxInvoiceTitle': "صورتحساب مالیاتی",
     'print.invoiceTitle': "صورتحساب",
     'print.invoiceNumber': "شماره صورتحساب:",
@@ -1665,6 +1676,7 @@ const PRINT_LABELS: Record<PrintLabelLanguage, PrintLabelTable> = {
   "ar": {
     'print.menu.title': "القائمة",
     'print.menu.totalItems': "إجمالي الأصناف",
+    'print.tableQr.scanToOrder': "امسح للطلب",
     'print.taxInvoiceTitle': "فاتورة ضريبية",
     'print.invoiceTitle': "الفاتورة",
     'print.invoiceNumber': "رقم الفاتورة:",
@@ -1812,6 +1824,7 @@ const PRINT_LABELS: Record<PrintLabelLanguage, PrintLabelTable> = {
   "ur": {
     'print.menu.title': "مینو",
     'print.menu.totalItems': "کل اشیاء",
+    'print.tableQr.scanToOrder': "آرڈر کے لیے اسکین کریں",
     'print.taxInvoiceTitle': "ٹیکس انوائس",
     'print.invoiceTitle': "انوائس",
     'print.invoiceNumber': "انوائس نمبر:",
@@ -1959,6 +1972,7 @@ const PRINT_LABELS: Record<PrintLabelLanguage, PrintLabelTable> = {
   "ja": {
     'print.menu.title': "メニュー",
     'print.menu.totalItems': "商品数",
+    'print.tableQr.scanToOrder': "スキャンして注文",
     'print.taxInvoiceTitle': "税務請求書",
     'print.invoiceTitle': "請求書",
     'print.invoiceNumber': "請求書番号：",
@@ -2106,6 +2120,7 @@ const PRINT_LABELS: Record<PrintLabelLanguage, PrintLabelTable> = {
   "zh": {
     'print.menu.title': "菜单",
     'print.menu.totalItems': "商品总数",
+    'print.tableQr.scanToOrder': "扫码点餐",
     'print.taxInvoiceTitle': "税务发票",
     'print.invoiceTitle': "发票",
     'print.invoiceNumber': "发票号：",
@@ -2253,6 +2268,7 @@ const PRINT_LABELS: Record<PrintLabelLanguage, PrintLabelTable> = {
   "zh-tw": {
     'print.menu.title': "菜單",
     'print.menu.totalItems': "商品總數",
+    'print.tableQr.scanToOrder': "掃描點餐",
     'print.taxInvoiceTitle': "稅務發票",
     'print.invoiceTitle': "發票",
     'print.invoiceNumber': "發票號：",
@@ -2400,6 +2416,7 @@ const PRINT_LABELS: Record<PrintLabelLanguage, PrintLabelTable> = {
   "ko": {
     'print.menu.title': "메뉴",
     'print.menu.totalItems': "총 항목",
+    'print.tableQr.scanToOrder': "스캔하여 주문",
     'print.taxInvoiceTitle': "세금 인보이스",
     'print.invoiceTitle': "인보이스",
     'print.invoiceNumber': "인보이스 #:",
@@ -2547,6 +2564,7 @@ const PRINT_LABELS: Record<PrintLabelLanguage, PrintLabelTable> = {
   "id": {
     'print.menu.title': "Daftar menu",
     'print.menu.totalItems': "Total item",
+    'print.tableQr.scanToOrder': "Pindai untuk memesan",
     'print.taxInvoiceTitle': "FAKTUR PAJAK",
     'print.invoiceTitle': "NOTA",
     'print.invoiceNumber': "No. nota:",
@@ -2694,6 +2712,7 @@ const PRINT_LABELS: Record<PrintLabelLanguage, PrintLabelTable> = {
   "nl": {
     'print.menu.title': "Menukaart",
     'print.menu.totalItems': "Totaal artikelen",
+    'print.tableQr.scanToOrder': "Scan om te bestellen",
     'print.taxInvoiceTitle': "BELASTINGFACTUUR",
     'print.invoiceTitle': "FACTUUR",
     'print.invoiceNumber': "Factuurnr.:",
@@ -2841,6 +2860,7 @@ const PRINT_LABELS: Record<PrintLabelLanguage, PrintLabelTable> = {
   "hi": {
     'print.menu.title': "मेनू",
     'print.menu.totalItems': "कुल आइटम",
+    'print.tableQr.scanToOrder': "ऑर्डर के लिए स्कैन करें",
     'print.taxInvoiceTitle': "कर चालान",
     'print.invoiceTitle': "चालान",
     'print.invoiceNumber': "चालान #:",
@@ -2988,6 +3008,7 @@ const PRINT_LABELS: Record<PrintLabelLanguage, PrintLabelTable> = {
   "bn": {
     'print.menu.title': "মেনু",
     'print.menu.totalItems': "মোট আইটেম",
+    'print.tableQr.scanToOrder': "অর্ডার করতে স্ক্যান করুন",
     'print.taxInvoiceTitle': "কর ইনভয়েস",
     'print.invoiceTitle': "বিল",
     'print.invoiceNumber': "চালান #:",
@@ -3135,6 +3156,7 @@ const PRINT_LABELS: Record<PrintLabelLanguage, PrintLabelTable> = {
   "sq": {
     'print.menu.title': "Menyja",
     'print.menu.totalItems': "Artikuj gjithsej",
+    'print.tableQr.scanToOrder': "Skano për të porositur",
     'print.taxInvoiceTitle': "FATURË TATIMORE",
     'print.invoiceTitle': "FATURË",
     'print.invoiceNumber': "Fatura nr.:",
@@ -3282,6 +3304,7 @@ const PRINT_LABELS: Record<PrintLabelLanguage, PrintLabelTable> = {
   "vi": {
     'print.menu.title': "Thực đơn",
     'print.menu.totalItems': "Tổng số món",
+    'print.tableQr.scanToOrder': "Quét để gọi món",
     'print.taxInvoiceTitle': "HÓA ĐƠN THUẾ",
     'print.invoiceTitle': "HÓA ĐƠN",
     'print.invoiceNumber': "Số hóa đơn:",
@@ -3429,6 +3452,7 @@ const PRINT_LABELS: Record<PrintLabelLanguage, PrintLabelTable> = {
   "ne": {
     'print.menu.title': "मेनु",
     'print.menu.totalItems': "कुल वस्तुहरू",
+    'print.tableQr.scanToOrder': "अर्डर गर्न स्क्यान गर्नुहोस्",
     'print.taxInvoiceTitle': "कर इनभ्वाइस",
     'print.invoiceTitle': "इनभ्वाइस",
     'print.invoiceNumber': "बिल #:",
@@ -3576,6 +3600,7 @@ const PRINT_LABELS: Record<PrintLabelLanguage, PrintLabelTable> = {
   "ha": {
     'print.menu.title': "Menu na Abinci",
     'print.menu.totalItems': "Jimillar kayayyaki",
+    'print.tableQr.scanToOrder': "Duba don yin oda",
     'print.taxInvoiceTitle': "RASITIN HARAJI",
     'print.invoiceTitle': "RASITI",
     'print.invoiceNumber': "Lambar rasiti:",
@@ -3723,6 +3748,7 @@ const PRINT_LABELS: Record<PrintLabelLanguage, PrintLabelTable> = {
   "jv": {
     'print.menu.title': "Dhaptar Menu",
     'print.menu.totalItems': "Gunggung item",
+    'print.tableQr.scanToOrder': "Pindai kanggo pesen",
     'print.taxInvoiceTitle': "FAKTUR PAJEG",
     'print.invoiceTitle': "NOTA TAGIHAN",
     'print.invoiceNumber': "No. Nota:",
@@ -3870,6 +3896,7 @@ const PRINT_LABELS: Record<PrintLabelLanguage, PrintLabelTable> = {
   "mr": {
     'print.menu.title': "मेनू",
     'print.menu.totalItems': "एकूण आयटम्स",
+    'print.tableQr.scanToOrder': "ऑर्डरसाठी स्कॅन करा",
     'print.taxInvoiceTitle': "कर बीजक (TAX INVOICE)",
     'print.invoiceTitle': "बीजक (INVOICE)",
     'print.invoiceNumber': "बीजक क्र.:",
@@ -4017,6 +4044,7 @@ const PRINT_LABELS: Record<PrintLabelLanguage, PrintLabelTable> = {
   "sw": {
     'print.menu.title': "Menyu",
     'print.menu.totalItems': "Jumla ya bidhaa",
+    'print.tableQr.scanToOrder': "Changanua ili kuagiza",
     'print.taxInvoiceTitle': "ANKARA YA KODI",
     'print.invoiceTitle': "ANKARA",
     'print.invoiceNumber': "Na. ya Ankara:",
@@ -4164,6 +4192,7 @@ const PRINT_LABELS: Record<PrintLabelLanguage, PrintLabelTable> = {
   "pa": {
     'print.menu.title': "ਮੀਨੂ",
     'print.menu.totalItems': "ਕੁੱਲ ਆਈਟਮਾਂ",
+    'print.tableQr.scanToOrder': "ਆਰਡਰ ਲਈ ਸਕੈਨ ਕਰੋ",
     'print.taxInvoiceTitle': "ਟੈਕਸ ਇਨਵੌਇਸ",
     'print.invoiceTitle': "ਇਨਵੌਇਸ",
     'print.invoiceNumber': "ਇਨਵੌਇਸ #:",
@@ -4311,6 +4340,7 @@ const PRINT_LABELS: Record<PrintLabelLanguage, PrintLabelTable> = {
   "te": {
     'print.menu.title': "మెనూ",
     'print.menu.totalItems': "మొత్తం ఐటెమ్లు",
+    'print.tableQr.scanToOrder': "ఆర్డర్ చేయడానికి స్కాన్ చేయండి",
     'print.taxInvoiceTitle': "పన్ను ఇన్వాయిస్",
     'print.invoiceTitle': "ఇన్వాయిస్",
     'print.invoiceNumber': "ఇన్వాయిస్ #:",
@@ -4458,6 +4488,7 @@ const PRINT_LABELS: Record<PrintLabelLanguage, PrintLabelTable> = {
   "ta": {
     'print.menu.title': "மெனு",
     'print.menu.totalItems': "மொத்தப் பொருட்கள்",
+    'print.tableQr.scanToOrder': "ஆர்டர் செய்ய ஸ்கேன் செய்யவும்",
     'print.taxInvoiceTitle': "வரி விலைப்பட்டியல்",
     'print.invoiceTitle': "விலைப்பட்டியல்",
     'print.invoiceNumber': "பில் எண்:",
@@ -4605,6 +4636,7 @@ const PRINT_LABELS: Record<PrintLabelLanguage, PrintLabelTable> = {
   "uk": {
     'print.menu.title': "Меню",
     'print.menu.totalItems': "Усього позицій",
+    'print.tableQr.scanToOrder': "Скануйте, щоб замовити",
     'print.taxInvoiceTitle': "ПОДАТКОВА НАКЛАДНА",
     'print.invoiceTitle': "РАХУНОК",
     'print.invoiceNumber': "Рахунок №:",

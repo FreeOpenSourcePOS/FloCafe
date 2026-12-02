@@ -277,6 +277,8 @@ const EVENT_ALERTS: Readonly<
   'inventory.low_stock': () => 'low_stock',
   'printer.failed': () => 'printer_failed',
   'backup.failed': () => 'backup_failed',
+  'gateway.disconnected': () => 'gateway_disconnected',
+  'table.assist_requested': () => 'table_assist',
 };
 
 const FEED_LIMIT = 100;

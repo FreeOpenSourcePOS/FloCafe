@@ -74,6 +74,7 @@ import {
   type DeliverySlipOrderRow,
 } from './document-delivery-slip';
 import { renderMenuViaDocument, type MenuDocument } from './document-menu';
+import { qrRasterBytes, slipTextLines, type TableQrSlip } from './document-table-qr';
 import type { DeliverySlipAddressSource } from '../../shared/print';
 import {
   isThermalTextRepresentable,
@@ -2176,6 +2177,86 @@ export async function printMenuDocument(
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     console.error('[Printer] Menu print failed:', detail);
+    return { ok: false, detail };
+  }
+}
+
+/** Prints one slip per table: text, a raster QR code centered on the paper, text, then a cut. */
+export async function printTableQrDocument(
+  slips: readonly TableQrSlip[],
+  signal?: AbortSignal,
+  targetPrinter?: unknown,
+): Promise<DispatchResult & { bytes?: Buffer; connection_type?: string }> {
+  try {
+    if (signal?.aborted) return { ok: false, detail: 'Print cancelled during shutdown' };
+    const printer = targetPrinter || getPrinterConfig();
+    if (!printer) return { ok: false, detail: 'No printer configured' };
+    const { profile, columns, capabilities } = resolvePrinterContext(printer);
+    const dots = dotsForPaperWidth(String(printer.paper_width || profile.defaultPaperWidth)) ?? 384;
+    const segment = async (lines: string[], language: string) => {
+      const warnings: PrintWarning[] = [];
+      const data = buildEscPos(
+        lines,
+        false,
+        {
+          cutMode: profile.cutMode,
+          arabicShaping: capabilities.shaping.arabic,
+          columns,
+          language,
+          capabilities,
+        },
+        warnings,
+      );
+      if (!rasterCapabilityEnabled(capabilities)) return { data, warnings, failed: false };
+      const raster = await rasterizeDocumentLines(lines, warnings, {
+        useUnicode: false,
+        cutMode: profile.cutMode,
+        arabicShaping: capabilities.shaping.arabic,
+        columns,
+        language,
+        capabilities,
+        requestPrefix: 'table-qr',
+      });
+      return { data: raster.data, warnings: raster.warnings, failed: raster.rasterFailed };
+    };
+
+    const parts: Buffer[] = [];
+    const warnings: PrintWarning[] = [];
+    for (const slip of slips) {
+      const text = slipTextLines(slip, columns, capabilities);
+      const before = await segment(text.before, slip.language);
+      const after = await segment(text.after, slip.language);
+      if (before.failed || after.failed) {
+        return {
+          ok: false,
+          detail: 'Table code raster rendering failed',
+          warnings: [...before.warnings, ...after.warnings],
+        };
+      }
+      warnings.push(...before.warnings, ...after.warnings);
+      parts.push(
+        before.data,
+        Buffer.from([0x1b, 0x61, 0x00]),
+        Buffer.from(qrRasterBytes(slip, dots).bytes),
+        after.data,
+      );
+    }
+    if (warnings.length > 0) {
+      return {
+        ok: false,
+        detail: 'Table code text is not supported by the selected printer',
+        warnings,
+      };
+    }
+    const data = Buffer.concat(parts);
+    if (printer.connection_type === 'webusb') {
+      return { ok: true, bytes: data, connection_type: 'webusb' };
+    }
+    const result = await dispatchPrint(printer, data, signal);
+    return { ...result, bytes: data, connection_type: printer.connection_type };
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    console.error('[Printer] Table code print failed:', detail);
     return { ok: false, detail };
   }
 }

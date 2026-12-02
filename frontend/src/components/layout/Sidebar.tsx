@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import { useTranslations, type AppConfig } from 'use-intl';
 import { useAuthStore } from '@/store/auth';
+import { useChannelOrderStore } from '@/store/channel-orders';
 import {
   CLOUD_ACCOUNT_STATUS_CHANGED_EVENT,
   useCloudAttentionStore,
@@ -211,6 +212,16 @@ export default function AppSidebar() {
         : tSettings('themeSystem');
   const ThemeModeIcon = themeModeIcon;
 
+  const channelSummary = useChannelOrderStore((s) => s.summary);
+  const refreshChannelOrders = useChannelOrderStore((s) => s.refresh);
+  const canUseChannelOrders = tenantCan(currentTenant, 'channel-orders.manage');
+  useEffect(() => {
+    if (!canUseChannelOrders) return;
+    void refreshChannelOrders();
+    const timer = window.setInterval(() => void refreshChannelOrders(), 15_000);
+    return () => window.clearInterval(timer);
+  }, [canUseChannelOrders, refreshChannelOrders]);
+
   const businessType = currentTenant?.business_type || 'restaurant';
   const navItems = ALL_NAV_ITEMS.filter((item) => {
     if (item.href === '/tables' && !tablesRequired) return false;
@@ -329,6 +340,15 @@ export default function AppSidebar() {
                             )}
                           </span>
                           <span>{t(item.labelKey)}</span>
+                          {item.href === '/channel-orders' &&
+                            (channelSummary?.pending ?? 0) + (channelSummary?.assists ?? 0) > 0 && (
+                              <span
+                                data-testid="sidebar-channel-orders-count"
+                                className="ms-auto min-w-5 rounded-full bg-red-500 px-1.5 text-center text-xs font-semibold text-white"
+                              >
+                                {(channelSummary?.pending ?? 0) + (channelSummary?.assists ?? 0)}
+                              </span>
+                            )}
                         </Link>
                       </SidebarMenuButton>
                       {item.href === '/settings' && settingsNeedsAttention && (

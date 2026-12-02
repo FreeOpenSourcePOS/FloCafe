@@ -17,6 +17,10 @@ This page is the map. Each server and lifecycle rule has its own page; see the l
 
 Each surface can also be reached over HTTPS from LAN devices; see [Secure Network](#secure-network-https-for-lan-devices).
 
+Nothing on these ports is meant for the internet. A store that takes orders from its own domain
+connects outward to an [ordering gateway](cloud-integrations.md#ordering-gateway), which relays
+allow-listed requests back over that connection. It is off until the owner enrolls.
+
 The KDS WebSocket is served at path `/kds` on **both** `:3001` and `:3002`. Both servers call the
 same handler, `setupKdsWebSocket` in [`main/services/kds.ts`](../../main/services/kds.ts), so a
 KDS client behaves identically whichever port it connects to.

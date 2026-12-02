@@ -39,6 +39,8 @@ export const SOUND_ALERTS = {
   low_stock: { surface: 'pos', permissions: MANAGERS, enabled: true, preset: 'pop' },
   printer_failed: { surface: 'pos', permissions: MANAGERS, enabled: true, preset: 'alert' },
   backup_failed: { surface: 'pos', permissions: MANAGERS, enabled: true, preset: 'alert' },
+  gateway_disconnected: { surface: 'pos', permissions: MANAGERS, enabled: true, preset: 'alert' },
+  table_assist: { surface: 'pos', permissions: ORDER_STAFF, enabled: true, preset: 'chime' },
 } as const satisfies Record<string, SoundAlertDefinition>;
 
 export type SoundAlertKey = keyof typeof SOUND_ALERTS;

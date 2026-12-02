@@ -156,6 +156,7 @@ import { recordPendingModeEvents, setDemoRestartHandler } from './demo/control';
 import { isDemoSafeUrl } from './demo/network-guard';
 import { isDemoMode, realUserDataDirectory } from './demo/runtime';
 import { startChannelOrderSweep, stopChannelOrderSweep } from './services/channel-orders';
+import { gatewayConnector } from './services/gateway/connector';
 import { startWebhooks, stopWebhooks } from './services/integrations/webhooks';
 import { applyDemoSeed } from './demo/seed';
 import { fallBackToLive, modeSwitchArguments } from './demo/startup';
@@ -378,6 +379,7 @@ function setupAutoUpdater(): void {
     }),
   );
   onOfflineModeEnabled(suspendUpdaterForOfflineMode);
+  onOfflineModeEnabled(() => gatewayConnector.reconcile());
 }
 
 function checkForUpdates(): void {
@@ -1147,6 +1149,7 @@ function registerPowerMonitorRecovery(): void {
   powerMonitor.on('resume', () => {
     console.log('[Window] System resumed from sleep, forcing repaint');
     handleWhatsAppSystemResume();
+    gatewayConnector.resume();
     void triggerScheduledOrderSweep('resume');
     // Allow display pipeline to wake before nudging.
     setTimeout(() => {
@@ -1686,6 +1689,8 @@ async function initialize(): Promise<void> {
       }
       // Local only, so it runs in Demo mode too.
       startChannelOrderSweep();
+      // Connects only once the owner has enrolled a gateway, and never in Demo or Offline mode.
+      if (process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK !== '1') gatewayConnector.start();
       localBackup.start();
 
       console.log('[Flo] Starting KDS server on port 3002...');
@@ -2024,6 +2029,7 @@ const cleanupCoordinator = createShutdownCoordinator(
     { name: 'KDS server', run: () => stopKdsServer(), blocksDatabase: true },
     { name: 'cloud sync', run: () => cloudSync.shutdown(), blocksDatabase: true },
     { name: 'channel orders', run: () => stopChannelOrderSweep(), blocksDatabase: true },
+    { name: 'gateway', run: () => gatewayConnector.stop(), blocksDatabase: true },
     { name: 'webhooks', run: () => stopWebhooks(), blocksDatabase: true },
     { name: 'telemetry', run: () => telemetry.stop(), blocksDatabase: true },
     { name: 'posthog', run: () => stopPostHog(), blocksDatabase: true },

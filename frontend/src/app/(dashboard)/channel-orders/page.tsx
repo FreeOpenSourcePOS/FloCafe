@@ -39,7 +39,7 @@ export default function ChannelOrdersPage() {
       return Promise.all([
         api.get('/channel-orders', { params: { status: tab }, signal: controller.signal }),
         api.get('/channel-orders/assists', { signal: controller.signal }),
-        refreshSummary(),
+        refreshSummary({ force: !options?.skipIfInFlight }),
       ])
         .then(([{ data }, { data: help }]) => {
           if (controller.signal.aborted || seq !== requestSeqRef.current) return;
@@ -76,7 +76,7 @@ export default function ChannelOrdersPage() {
     } catch (error) {
       toast.error(errorMessage(error, t('failed')));
     }
-    await refreshSummary();
+    await refreshSummary({ force: true });
   };
 
   const simulate = async () => {

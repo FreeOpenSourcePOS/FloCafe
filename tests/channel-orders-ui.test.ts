@@ -559,6 +559,7 @@ async function main() {
       rejectBtn.dispatchEvent({ type: 'click', bubbles: true, target: rejectBtn });
     });
     assert.equal(noteInput().value, '', 'cancel reject resets note');
+    assert.equal(postCalls.length, 0, 'card edit/reject cancellations submit no mutations');
 
     // 2. useChannelOrderStore clears on session boundary and ignores stale in-flight refreshes.
     let resolveSummary!: (value: { data: any }) => void;
@@ -618,6 +619,61 @@ async function main() {
       useChannelOrderStore.getState().summary?.pending,
       4,
       'coalesced summary refresh populates pending count',
+    );
+    const supersededResolvers: Array<(value: { data: any }) => void> = [];
+    getHandler = (url: string) => {
+      if (url === '/channel-orders/summary') {
+        return new Promise((resolve) => {
+          supersededResolvers.push(resolve);
+        });
+      }
+      return Promise.resolve({ data: {} });
+    };
+    const stalePoll = useChannelOrderStore.getState().refresh();
+    const forcedRefresh = useChannelOrderStore.getState().refresh({ force: true });
+    const coalescedOntoForced = useChannelOrderStore.getState().refresh();
+    assert.equal(
+      supersededResolvers.length,
+      2,
+      'forced refresh issues a new request while subsequent passive poll coalesces onto it',
+    );
+    assert.notEqual(
+      forcedRefresh,
+      stalePoll,
+      'forced refresh does not reuse an older in-flight poll promise',
+    );
+    assert.equal(
+      coalescedOntoForced,
+      forcedRefresh,
+      'passive poll coalesces onto the newer forced refresh',
+    );
+    supersededResolvers[1]({
+      data: { pending: 2, assists: 0, paused: false, simulate_available: false },
+    });
+    await Promise.all([forcedRefresh, coalescedOntoForced]);
+    assert.equal(
+      useChannelOrderStore.getState().summary?.paused,
+      false,
+      'forced refresh writes post-mutation paused state',
+    );
+    assert.equal(
+      useChannelOrderStore.getState().summary?.pending,
+      2,
+      'forced refresh writes post-mutation pending count',
+    );
+    supersededResolvers[0]({
+      data: { pending: 9, assists: 5, paused: true, simulate_available: false },
+    });
+    await stalePoll;
+    assert.equal(
+      useChannelOrderStore.getState().summary?.paused,
+      false,
+      'older superseded poll cannot overwrite paused state from forced refresh',
+    );
+    assert.equal(
+      useChannelOrderStore.getState().summary?.pending,
+      2,
+      'older superseded poll cannot overwrite pending count from forced refresh',
     );
     notifySessionBoundary('lock');
     assert.equal(
@@ -732,6 +788,107 @@ async function main() {
       'stale pending_review response does not overwrite recent tab',
     );
 
+    // Pause action forces a fresh summary even when a background sidebar poll is in flight,
+    // while periodic timer ticks coalesce onto an in-flight background summary poll.
+    const pageSummaryResolvers: Array<(value: { data: any }) => void> = [];
+    getHandler = (url: string) => {
+      if (url === '/channel-orders/summary') {
+        return new Promise((resolve) => {
+          pageSummaryResolvers.push(resolve);
+        });
+      }
+      if (url === '/channel-orders/assists') {
+        return Promise.resolve({ data: { assists: [] } });
+      }
+      return Promise.resolve({ data: { orders: [] } });
+    };
+    const backgroundSidebarPoll = useChannelOrderStore.getState().refresh();
+    assert.equal(pageSummaryResolvers.length, 1, 'background summary poll started');
+
+    // Periodic 5s poll coalesces with the in-flight background summary poll.
+    await React.act(async () => {
+      for (const tick of intervals.values()) tick();
+      await Promise.resolve();
+    });
+    assert.equal(
+      pageSummaryResolvers.length,
+      1,
+      'periodic page poll coalesces onto in-flight background summary poll',
+    );
+
+    // Clicking Pause forces a new post-mutation summary fetch that supersedes the older poll.
+    await React.act(async () => {
+      const pauseToggle = findNodes(
+        container,
+        (node) => node.tagName === 'INPUT' && node.getAttribute('aria-label') === 'pause',
+      )[0];
+      pauseToggle.checked = true;
+      pauseToggle.dispatchEvent({ type: 'click', bubbles: true, target: pauseToggle });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    assert.equal(
+      pageSummaryResolvers.length,
+      2,
+      'pause toggle forces a fresh summary request despite an in-flight background poll',
+    );
+    await React.act(async () => {
+      pageSummaryResolvers[1]({
+        data: { pending: 0, assists: 0, paused: true, simulate_available: true },
+      });
+      await Promise.resolve();
+    });
+    assert.ok(
+      container.textContent.includes('pausedNotice'),
+      'forced summary refresh displays paused notice immediately',
+    );
+    await React.act(async () => {
+      pageSummaryResolvers[0]({
+        data: { pending: 3, assists: 1, paused: false, simulate_available: true },
+      });
+      await backgroundSidebarPoll;
+    });
+    assert.ok(
+      container.textContent.includes('pausedNotice'),
+      'stale background poll resolving later does not clear paused notice',
+    );
+
+    // Post-mutation load() (simulate) also forces a fresh summary request over an in-flight poll.
+    const preSimulatePoll = useChannelOrderStore.getState().refresh();
+    assert.equal(pageSummaryResolvers.length, 3, 'second background summary poll started');
+    await React.act(async () => {
+      const simulateBtn = buttonByText('simulate');
+      simulateBtn.dispatchEvent({ type: 'click', bubbles: true, target: simulateBtn });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    assert.equal(
+      pageSummaryResolvers.length,
+      4,
+      'post-mutation load forces a fresh summary request despite an in-flight background poll',
+    );
+    await React.act(async () => {
+      pageSummaryResolvers[3]({
+        data: { pending: 1, assists: 0, paused: true, simulate_available: true },
+      });
+      await Promise.resolve();
+    });
+    await React.act(async () => {
+      pageSummaryResolvers[2]({
+        data: { pending: 0, assists: 0, paused: false, simulate_available: true },
+      });
+      await preSimulatePoll;
+    });
+    assert.equal(
+      useChannelOrderStore.getState().summary?.pending,
+      1,
+      'post-mutation load keeps fresh pending count when older poll resolves later',
+    );
+    assert.ok(
+      container.textContent.includes('tabPending (1)'),
+      'tab badge shows post-mutation pending count after stale poll resolves',
+    );
+
     // Trigger a failing poll on unmount and verify zero stray error toasts.
     getHandler = (url: string, config?: any) => {
       if (url === '/channel-orders/summary') {
@@ -762,7 +919,11 @@ async function main() {
       await Promise.resolve();
     });
     assert.equal(toastErrors.length, 0, 'unmounted poll rejection produces no stray error toast');
-    assert.equal(postCalls.length, 0);
+    assert.deepEqual(
+      postCalls.map((call) => call.url),
+      ['/channel-orders/simulate'],
+      'only the expected simulate mutation posted',
+    );
 
     console.log('Channel orders UI tests passed');
   } finally {

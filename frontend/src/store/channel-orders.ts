@@ -5,7 +5,7 @@ import { onSessionBoundary } from './session-events';
 
 type ChannelOrderState = {
   summary: ChannelOrderSummary | null;
-  refresh: () => Promise<void>;
+  refresh: (options?: { force?: boolean }) => Promise<void>;
   clear: () => void;
 };
 
@@ -15,9 +15,11 @@ let inFlight: { generation: number; promise: Promise<void> } | null = null;
 /** What the sidebar and the inbox page both show: how many orders wait, and whether ordering is paused. */
 export const useChannelOrderStore = create<ChannelOrderState>((set) => ({
   summary: null,
-  refresh: () => {
-    if (inFlight && inFlight.generation === generation) return inFlight.promise;
-    const current = generation;
+  refresh: (options) => {
+    if (!options?.force && inFlight && inFlight.generation === generation) {
+      return inFlight.promise;
+    }
+    const current = (generation += 1);
     const promise = api
       .get('/channel-orders/summary')
       .then(({ data }) => {

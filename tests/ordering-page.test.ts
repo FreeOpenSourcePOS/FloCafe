@@ -1725,7 +1725,12 @@ async function main() {
         store: {
           ...rep.menu.store,
           counter_token_hash: counterHash,
-          ordering: { ...rep.menu.store.ordering, counter: true, ask_name: false, ask_phone: false },
+          ordering: {
+            ...rep.menu.store.ordering,
+            counter: true,
+            ask_name: false,
+            ask_phone: false,
+          },
         },
       };
       rep.menuVersion += 1;
@@ -1756,7 +1761,12 @@ async function main() {
         },
       };
       rep.menuVersion += 1;
-      const counterRetryAfterToggle = await sitePost(site, store, '/api/v1/orders', counterRetryBody);
+      const counterRetryAfterToggle = await sitePost(
+        site,
+        store,
+        '/api/v1/orders',
+        counterRetryBody,
+      );
       assertEqualOrThrow(
         counterRetryAfterToggle.status,
         201,
@@ -1791,7 +1801,7 @@ async function main() {
       rep.status = { accepting: true, paused: false };
 
       // Uncertain retry still asks a connected paused POS so an already-committed order can settle.
-      tMs += 20_000;
+      tMs += 2 * 3_600_000;
       let pausedUncertainAttempts = 0;
       handler = async () => {
         pausedUncertainAttempts += 1;

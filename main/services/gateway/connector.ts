@@ -42,7 +42,7 @@ import {
 } from '../channel-orders';
 import { runAsChannel } from '../change-context';
 import { emitDomainEvent, subscribeDomainEvents } from '../domain-events';
-import { isOfflineMode, onOfflineModeEnabled } from '../offline-mode';
+import { isOfflineMode, onOfflineModeDisabled, onOfflineModeEnabled } from '../offline-mode';
 import { AssistError, receiveAssist } from '../table-assist';
 import { isQrOrderingOpen, readOrderingSite } from '../table-qr';
 import { ForwardError, forwardApiRequest } from './api-forward';
@@ -136,14 +136,14 @@ export class GatewayConnector {
   private lastDisconnectAlert = 0;
   private running = false;
   private unsubscribe: (() => void)[] = [];
-  private readonly onOffline = () => this.reconcile();
 
   /** Starts watching for the conditions to connect. Nothing connects until the owner enrolls. */
   start(): void {
     if (this.running) return;
     this.running = true;
-    onOfflineModeEnabled(this.onOffline);
     this.unsubscribe = [
+      onOfflineModeEnabled(() => this.reconcile()),
+      onOfflineModeDisabled(() => this.reconcile()),
       onDatabaseReplaced(() => this.resume()),
       subscribeDomainEvents((event) => {
         if (MENU_EVENT.test(event.type)) this.scheduleMenu();

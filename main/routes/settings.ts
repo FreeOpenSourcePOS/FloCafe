@@ -43,11 +43,11 @@ import {
 import { requireMasterPin } from '../middleware/master-pin';
 import { resolveTaxIdFormat, validateTaxRegistrationNumber } from '../services/tax';
 import { sendEvent, telemetry } from '../services/telemetry';
-import { gatewayConnector } from '../services/gateway/connector';
 import { readProductAnalyticsChoice, syncPostHogIdentity } from '../services/posthog';
 import {
   OFFLINE_MODE_SETTING,
   isOfflineMode,
+  notifyOfflineModeDisabled,
   notifyOfflineModeEnabled,
 } from '../services/offline-mode';
 import { getRefundPolicySettings, isRefundManagerWindow } from '../services/refund';
@@ -2011,7 +2011,7 @@ router.put(
         cloudSync.refreshRegistrationProfile();
         whatsapp.initFromDb();
         telemetry.resumeDailyChecks();
-        gatewayConnector.reconcile();
+        notifyOfflineModeDisabled();
       }
       res.json({ offline_mode: isOfflineMode() });
     } catch (error: unknown) {

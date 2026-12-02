@@ -99,6 +99,7 @@ Module._load = function (request, parent, isMain) {
           session: {
             on() {},
             setDevicePermissionHandler() {},
+            setPermissionRequestHandler() {},
           },
         };
         on() {}
@@ -180,7 +181,12 @@ Module._load = function (request, parent, isMain) {
       nativeImage: { createFromPath: () => ({ resize: () => ({}) }) },
       nativeTheme: { shouldUseDarkColors: false, on() {} },
       powerMonitor: { on() {} },
-      session: { defaultSession: { setDevicePermissionHandler() {} } },
+      session: {
+        defaultSession: {
+          setDevicePermissionHandler() {},
+          setPermissionRequestHandler() {},
+        },
+      },
       shell: {
         openExternal: () => {
           events.push('shell.openExternal');

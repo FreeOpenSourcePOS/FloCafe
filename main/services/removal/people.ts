@@ -219,6 +219,10 @@ export const STAFF_ACTIVITY_COLUMNS: readonly (readonly [table: string, column: 
   ['authorization_audit_log', 'actor_user_id'],
   ['role_permission_overrides', 'updated_by'],
   ['user_permission_overrides', 'updated_by'],
+  ['ai_conversations', 'user_id'],
+  ['ai_proposals', 'user_id'],
+  ['ai_batches', 'user_id'],
+  ['ai_usage', 'user_id'],
 ];
 
 type StaffRow = { id: string; name: string; role: string; is_active: number };

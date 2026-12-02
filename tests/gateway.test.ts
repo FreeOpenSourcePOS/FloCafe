@@ -12,6 +12,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const http = require('http');
+const net = require('net');
+const { EventEmitter } = require('events');
 const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-gateway-'));
 const gatewayData = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-gateway-data-'));
 Module._load = function (request: string, parent: unknown, isMain: boolean) {
@@ -41,19 +43,32 @@ const { getServerPort } = require('../main/server-state');
 const { getJWTSecret } = require('../main/routes/auth');
 const shared = require('../shared/gateway-protocol');
 const { Gateway } = require('../gateway/src/server');
+const { Hub } = require('../gateway/src/hub');
 const { RateLimiter } = require('../gateway/src/limits');
 const { loadConfig } = require('../gateway/src/config');
 const channel = require('../main/services/channel-orders');
 const {
+  GatewayConnector,
   gatewayConnector,
   trackingStatus,
   connectUrl,
 } = require('../main/services/gateway/connector');
 const service = require('../main/services/gateway/service');
 const credential = require('../main/services/gateway/credential');
-const { checkApiRequest, ForwardError } = require('../main/services/gateway/api-forward');
+const {
+  checkApiRequest,
+  forwardApiRequest,
+  ForwardError,
+  GATEWAY_RELAY_HEADER,
+  verifyGatewayRelayKey,
+} = require('../main/services/gateway/api-forward');
 const { buildPublicMenu, diffMenu } = require('../main/services/gateway/menu');
-const { normalizeGatewayUrl, readGatewaySettings } = require('../main/services/gateway/settings');
+const {
+  clearEnrollment,
+  normalizeGatewayUrl,
+  readGatewaySettings,
+  saveEnrollment,
+} = require('../main/services/gateway/settings');
 const { sanitizeLogTail } = require('../main/lib/log-sanitizer');
 const { emitDomainEvent } = require('../main/services/domain-events');
 const { readAlertFeed } = require('../main/services/sounds');
@@ -97,7 +112,12 @@ function request(
         path: url,
         headers: {
           ...(options.host ? { Host: options.host } : {}),
-          ...(payload ? { 'Content-Type': 'application/json' } : {}),
+          ...(payload
+            ? {
+                'Content-Type': 'application/json',
+                'Content-Length': String(Buffer.byteLength(payload)),
+              }
+            : {}),
           ...options.headers,
         },
       },
@@ -480,11 +500,54 @@ async function main() {
     !stored.includes(enrolled.credential.slice(`flo_gw_${enrolled.store_id}_`.length)),
     'the gateway keeps a hash only',
   );
-  assertEqualOrThrow(
-    fs.statSync(path.join(gatewayData, 'stores.json')).mode & 0o077,
-    0,
-    'in a private file',
+  if (process.platform !== 'win32') {
+    assertEqualOrThrow(
+      fs.statSync(path.join(gatewayData, 'stores.json')).mode & 0o077,
+      0,
+      'in a private file',
+    );
+  }
+
+  // Malformed URLs on upgrade and HTTP routes must return 400 without crashing the gateway.
+  const rawTcp = (targetPort: number, payload: string): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const sock = net.connect(targetPort, '127.0.0.1', () => sock.write(payload));
+      let out = '';
+      sock.on('data', (chunk: Buffer) => {
+        out += chunk.toString('utf8');
+      });
+      sock.on('end', () => resolve(out));
+      sock.on('close', () => resolve(out));
+      sock.on('error', reject);
+    });
+  const badUpgrade = await rawTcp(
+    port,
+    'GET http://[ HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n',
   );
+  assertOrThrow(
+    badUpgrade.startsWith('HTTP/1.1 400'),
+    `malformed upgrade URL is refused cleanly: ${badUpgrade.slice(0, 40)}`,
+  );
+  const badRoute = await rawTcp(
+    port,
+    'GET http://[ HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n',
+  );
+  assertOrThrow(
+    badRoute.startsWith('HTTP/1.1 400') && badRoute.includes('invalid_request'),
+    `malformed route URL returns 400: ${badRoute.slice(0, 80)}`,
+  );
+  for (const rawBody of [null, []]) {
+    const res = await gw('POST', '/v1/enroll', {
+      headers: { Authorization: `Bearer ${SETUP_CODE}` },
+      body: rawBody,
+    });
+    assertEqualOrThrow(
+      res.status,
+      400,
+      `non-object JSON refused on enroll: ${JSON.stringify(rawBody)}`,
+    );
+    assertEqualOrThrow(res.body.error.code, 'invalid_json', 'with invalid_json code');
+  }
 
   const asPos = (credentialValue: string) => ({
     headers: { Authorization: `Bearer ${credentialValue}` },
@@ -643,9 +706,29 @@ async function main() {
     'and the POS channel exists only on the gateway host',
   );
 
-  // Revoking removes the store.
+  // Revoking removes the store without leaving zombie replicas or lastVerify state.
+  const revokeSocket = new WebSocket(`ws://127.0.0.1:${port}/v1/pos/connect`, {
+    headers: { Authorization: `Bearer ${enrolled.credential}`, Host: '127.0.0.1' },
+  });
+  await new Promise((resolve, reject) => {
+    revokeSocket.once('open', resolve);
+    revokeSocket.once('error', reject);
+  });
+  await gw('POST', '/v1/pos/verify', asPos(enrolled.credential));
+  const revokedId = enrolled.store_id;
   result = await gw('DELETE', '/v1/pos/enrollment', asPos(enrolled.credential));
   assertEqualOrThrow(result.status, 200, 'revoke');
+  await sleep(100);
+  assertEqualOrThrow(
+    (gateway.hub as any).replicas.has(revokedId),
+    false,
+    'revoked socket close does not recreate a zombie replica',
+  );
+  assertEqualOrThrow(
+    (gateway as any).lastVerify.has(revokedId),
+    false,
+    'revoke clears lastVerify entry',
+  );
   assertEqualOrThrow(
     (await gw('GET', '/v1/pos/status', asPos(enrolled.credential))).status,
     401,
@@ -1110,7 +1193,11 @@ async function main() {
   );
   db_.upsertSettings({ integrations_api_enabled: '1' });
   const key = createApiKey(
-    { label: 'Website', scopes: ['menu:read', 'orders:read'], external_system: 'website' },
+    {
+      label: 'Website',
+      scopes: ['menu:read', 'menu:write', 'orders:read'],
+      external_system: 'website',
+    },
     owner.userId,
   );
   result = await relay(key.secret);
@@ -1125,6 +1212,75 @@ async function main() {
     1,
     'queries travel',
   );
+
+  // DELETE through the API relay preserves its JSON body (e.g. mapping deletion).
+  const idempHeaders = (idemp: string) => ({
+    Authorization: `Bearer ${key.secret}`,
+    'Idempotency-Key': idemp,
+  });
+  result = await request(store.port, 'PUT', '/api/integrations/v1/mappings', {
+    host: store.host,
+    headers: idempHeaders('map-put-1'),
+    body: { entity_type: 'product', entity_id: 'p1', external_id: 'ext-latte-1' },
+  });
+  assertEqualOrThrow(result.status, 200, `relayed PUT mapping: ${JSON.stringify(result.body)}`);
+  result = await request(store.port, 'DELETE', '/api/integrations/v1/mappings', {
+    host: store.host,
+    headers: idempHeaders('map-del-1'),
+    body: { entity_type: 'product', external_id: 'ext-latte-1' },
+  });
+  assertEqualOrThrow(result.status, 200, `relayed DELETE mapping: ${JSON.stringify(result.body)}`);
+  assertEqualOrThrow(result.body.deleted, true, 'relayed DELETE body deletes mapping');
+  result = await request(store.port, 'DELETE', '/api/integrations/v1/mappings', {
+    host: store.host,
+    headers: idempHeaders('map-del-empty'),
+  });
+  assertEqualOrThrow(result.status, 400, 'empty DELETE body is rejected cleanly');
+  result = await request(store.port, 'DELETE', '/api/integrations/v1/mappings', {
+    host: store.host,
+    headers: idempHeaders('map-del-big'),
+    body: { entity_type: 'product', external_id: 'x'.repeat(270 * 1024) },
+  });
+  assertEqualOrThrow(result.status, 413, 'oversized DELETE body is refused');
+
+  // Relayed invalid flo_ik_ keys from one remote client must not lock out other clients or 127.0.0.1.
+  const bogusKey = `flo_ik_${'0'.repeat(12)}_${'1'.repeat(48)}`;
+  for (let i = 0; i < 20; i += 1) {
+    const badRes = await forwardApiRequest({
+      method: 'GET',
+      path: '/api/integrations/v1/store',
+      query: '',
+      headers: { authorization: `Bearer ${bogusKey}` },
+      body_base64: null,
+      client_id: 'aaaaaaaaaaaaaaaa',
+    });
+    assertEqualOrThrow(badRes.status, 401, `relayed bogus key ${i} refused`);
+  }
+  const attackerBlocked = await forwardApiRequest({
+    method: 'GET',
+    path: '/api/integrations/v1/store',
+    query: '',
+    headers: { authorization: `Bearer ${bogusKey}` },
+    body_base64: null,
+    client_id: 'aaaaaaaaaaaaaaaa',
+  });
+  assertEqualOrThrow(attackerBlocked.status, 429, 'same remote client bucket is rate limited');
+  const otherRemote = await forwardApiRequest({
+    method: 'GET',
+    path: '/api/integrations/v1/store',
+    query: '',
+    headers: { authorization: `Bearer ${key.secret}` },
+    body_base64: null,
+    client_id: 'bbbbbbbbbbbbbbbb',
+  });
+  assertEqualOrThrow(otherRemote.status, 200, 'other remote client stays unaffected');
+  const directLocal = await fetch(`${base}/api/integrations/v1/store`, {
+    headers: {
+      Authorization: `Bearer ${key.secret}`,
+      [GATEWAY_RELAY_HEADER]: 'forged:cccccccccccccccc',
+    },
+  });
+  assertEqualOrThrow(directLocal.status, 200, 'local 127.0.0.1 client stays unaffected');
   assertEqualOrThrow(
     (await relay(`flo_ik_${'0'.repeat(12)}_${'1'.repeat(48)}`)).status,
     401,
@@ -1196,10 +1352,13 @@ async function main() {
     'one event for the drop',
   );
 
-  // Offline mode closes the connection and Demo mode keeps it closed.
-  db_.upsertSettings({ offline_mode: 'true' });
-  gatewayConnector.reconcile();
-  await until('Offline mode closes the connection', () => !gateway.hub.connected(record.id));
+  // Offline mode toggle via settings route immediately closes and reopens the gateway connection.
+  result = await staff('PUT', '/api/settings/offline-mode', owner.token, { offline_mode: true });
+  assertEqualOrThrow(result.status, 200, 'toggle offline mode on via route');
+  await until(
+    'Offline mode hook closes the connection immediately',
+    () => !gateway.hub.connected(record.id),
+  );
   assertEqualOrThrow(
     gatewayConnector.status().connection,
     'offline_mode',
@@ -1210,9 +1369,11 @@ async function main() {
     409,
     'no checks while offline',
   );
-  db_.upsertSettings({ offline_mode: 'false' });
-  gatewayConnector.reconcile();
-  await until('it reconnects when Offline mode ends', () => gateway.hub.connected(record.id));
+  result = await staff('PUT', '/api/settings/offline-mode', owner.token, { offline_mode: false });
+  assertEqualOrThrow(result.status, 200, 'toggle offline mode off via route');
+  await until('it reconnects immediately when Offline mode ends', () =>
+    gateway.hub.connected(record.id),
+  );
   activateDemoRuntime(userData);
   gatewayConnector.reconcile();
   await until('Demo mode closes the connection', () => !gateway.hub.connected(record.id));
@@ -1221,19 +1382,143 @@ async function main() {
   gatewayConnector.reconcile();
   await until('and live mode reconnects', () => gateway.hub.connected(record.id));
 
-  // Resume from sleep replaces a connection that may be dead.
+  // Resume from sleep replaces a connection that may be dead, without letting the old socket overwrite lastSeen.
   const before = gateway.hub.connection(record.id);
+  before.lastSeen = 1_000;
   gatewayConnector.resume();
   await until('resume makes a fresh connection', () => {
     const current = gateway.hub.connection(record.id);
     return current && current !== before;
   });
+  await sleep(100);
+  assertOrThrow(
+    gateway.hub.lastSeen(record.id) > 1_000,
+    'replaced socket close does not overwrite newer lastSeen',
+  );
 
-  // A restore invalidates the enrollment.
+  // Re-enrolling under a new domain revokes the previous store and reports remote status immediately.
+  const secondDomain = 'order2.mycafe.test';
+  const prevStoreId = readGatewaySettings().storeId;
+  const reEnrolled = await enroll({ domain: secondDomain });
+  assertEqualOrThrow(
+    reEnrolled.status,
+    200,
+    `re-enroll under new domain: ${JSON.stringify(reEnrolled.body)}`,
+  );
+  assertEqualOrThrow(reEnrolled.body.remote.domain, secondDomain, 'enroll returns remote status');
+  assertEqualOrThrow(
+    gateway.registry.byId(prevStoreId),
+    undefined,
+    'previous store is revoked on gateway when switching domains',
+  );
+  assertEqualOrThrow((await asStore('GET', '/api/v1/status')).status, 404, 'old domain goes dark');
+  const connectAudit = one(
+    `SELECT details_json FROM audit_log WHERE action = 'gateway.connected' ORDER BY rowid DESC LIMIT 1`,
+  );
+  assertEqualOrThrow(
+    JSON.parse(connectAudit.details_json).previous_revoked,
+    true,
+    'gateway.connected audit records previous_revoked=true',
+  );
+  let newStoreId = readGatewaySettings().storeId;
+  await until('re-enrolled POS connects', () => gateway.hub.connected(newStoreId));
+  await until('re-enrolled POS pushes menu', () => gateway.hub.replica(newStoreId).menu !== null);
+
+  // Database replacement drops the prior socket, clears cached sync state, and resyncs from the replaced DB.
+  const connBeforeReplace = gateway.hub.connection(newStoreId);
+  run(`UPDATE products SET price = 6.75 WHERE id = 'p1'`);
+  db_.notifyDatabaseReplaced();
+  await until('database replacement opens a fresh gateway socket', () => {
+    const current = gateway.hub.connection(newStoreId);
+    return current && current !== connBeforeReplace;
+  });
+  await until(
+    'database replacement pushes fresh menu from restored database',
+    () =>
+      gateway.hub.replica(newStoreId).menu?.products.find((p: any) => p.id === 'p1')?.price ===
+      6.75,
+  );
+  run(`UPDATE products SET price = 5.25 WHERE id = 'p1'`);
+
+  // Same-domain re-enrollment survives an audit write failure without restoring the revoked credential.
+  const storeIdBeforeAuditFail = readGatewaySettings().storeId;
+  db().exec(
+    `CREATE TRIGGER fail_audit_once BEFORE INSERT ON audit_log
+     WHEN NEW.action = 'gateway.connected'
+     BEGIN SELECT RAISE(ABORT, 'audit_failed'); END;`,
+  );
+  try {
+    const sameDomainRes = await service.enrollGateway({
+      url: gatewayUrl,
+      domain: secondDomain,
+      setupCode: SETUP_CODE,
+    });
+    assertEqualOrThrow(
+      sameDomainRes.domain,
+      secondDomain,
+      'same-domain re-enroll succeeds despite audit failure',
+    );
+  } finally {
+    db().exec('DROP TRIGGER IF EXISTS fail_audit_once');
+  }
+  newStoreId = readGatewaySettings().storeId;
+  assertOrThrow(
+    newStoreId && newStoreId !== storeIdBeforeAuditFail,
+    'audit failure does not roll back the new store enrollment',
+  );
+  assertEqualOrThrow(
+    credential.readCredential()?.storeId,
+    newStoreId,
+    'audit failure keeps the new credential instead of restoring the revoked one',
+  );
+  await until('gatewayConnector resumes and connects with the new store id', () =>
+    gateway.hub.connected(newStoreId),
+  );
+
+  // If saveEnrollment itself fails, the previous credential and settings are restored.
+  const credBeforeFail = credential.readCredential();
+  const settingsBeforeFail = readGatewaySettings();
+  db().exec(
+    `CREATE TRIGGER fail_settings_update BEFORE UPDATE ON settings
+     WHEN NEW.key = 'gateway_store_id'
+     BEGIN SELECT RAISE(ABORT, 'settings_failed'); END;`,
+  );
+  let enrollFailedErr: any = null;
+  try {
+    await service.enrollGateway({
+      url: gatewayUrl,
+      domain: 'rollback.mycafe.test',
+      setupCode: SETUP_CODE,
+    });
+  } catch (error) {
+    enrollFailedErr = error;
+  } finally {
+    db().exec('DROP TRIGGER IF EXISTS fail_settings_update');
+  }
+  assertOrThrow(enrollFailedErr !== null, 'saveEnrollment DB failure rolls back enrollment');
+  assertEqualOrThrow(
+    credential.readCredential()?.storeId,
+    credBeforeFail?.storeId,
+    'failed saveEnrollment restores previous credential',
+  );
+  assertEqualOrThrow(
+    readGatewaySettings().storeId,
+    settingsBeforeFail.storeId,
+    'failed saveEnrollment preserves previous settings',
+  );
+  const rolledBackRecord = gateway.registry.byDomain('rollback.mycafe.test');
+  if (rolledBackRecord) {
+    gateway.hub.forget(rolledBackRecord.id);
+    gateway.registry.remove(rolledBackRecord.id);
+  }
+
+  // Restore via backup invalidates enrollment and closes connection.
   db().transaction(() => db_.invalidateIntegrationCredentials(db()))();
   assertEqualOrThrow(readGatewaySettings().storeId, null, 'a restore clears the enrollment');
   gatewayConnector.reconcile();
-  await until('and the connection closes', () => !gateway.hub.connected(record.id));
+  await until('and the connection closes', () => !gateway.hub.connected(newStoreId));
+  gateway.hub.forget(newStoreId);
+  gateway.registry.remove(newStoreId);
   assertOrThrow(
     !fs.existsSync(path.join(userData, 'gateway-credential.bin')),
     'the credential file goes too',
@@ -1243,6 +1528,221 @@ async function main() {
     'not_configured',
     'the store is not connected',
   );
+
+  // Non-ASCII 48-character relay header must return null / 401 instead of throwing RangeError.
+  assertEqualOrThrow(
+    verifyGatewayRelayKey(`${'a'.repeat(47)}\u00e9:0123456789abcdef`),
+    null,
+    'verifyGatewayRelayKey rejects non-ASCII 48-char secret without throwing',
+  );
+  {
+    const rawHeaderRes = await request(getServerPort(), 'GET', '/api/integrations/v1/store', {
+      headers: {
+        Authorization: 'Bearer flo_ik_invalid_key_for_relay_test',
+        [GATEWAY_RELAY_HEADER]: `${'a'.repeat(47)}\u00e9:0123456789abcdef`,
+      },
+    });
+    assertEqualOrThrow(
+      rawHeaderRes.status,
+      401,
+      'non-ASCII relay header does not crash guessLimit with 500',
+    );
+  }
+
+  // Hub ignores inbound frames on revoked or replaced sockets so no zombie replica is created.
+  {
+    const hub = new Hub(() => 10_000);
+    const makeMockSocket = () => {
+      const ee: any = new EventEmitter();
+      ee.OPEN = 1;
+      ee.readyState = 1;
+      ee.close = () => undefined;
+      ee.send = () => undefined;
+      return ee;
+    };
+    const revokedSock = makeMockSocket();
+    hub.attach('revoked-store', 'revoked.test', revokedSock);
+    hub.forget('revoked-store');
+    revokedSock.emit(
+      'message',
+      Buffer.from(
+        JSON.stringify({
+          v: 1,
+          id: 'm1',
+          type: 'store.status',
+          payload: { accepting: true, paused: true },
+        }),
+      ),
+    );
+    assertEqualOrThrow(
+      hub.lastSeen('revoked-store'),
+      null,
+      'revoked socket does not recreate replica',
+    );
+
+    const firstSock = makeMockSocket();
+    const secondSock = makeMockSocket();
+    hub.attach('replaced-store', 'replaced.test', firstSock);
+    hub.attach('replaced-store', 'replaced.test', secondSock);
+    firstSock.emit(
+      'message',
+      Buffer.from(
+        JSON.stringify({
+          v: 1,
+          id: 'm2',
+          type: 'store.status',
+          payload: { accepting: true, paused: true },
+        }),
+      ),
+    );
+    assertEqualOrThrow(
+      hub.replica('replaced-store').status.paused,
+      false,
+      'replaced socket frame does not mutate active replica',
+    );
+  }
+
+  // Async replies in GatewayConnector.onMessage never leak onto a replaced socket.
+  {
+    const conn: any = new GatewayConnector();
+    const sent: string[] = [];
+    const oldSock = { readyState: WebSocket.OPEN, send: () => sent.push('old') };
+    const newSock = { readyState: WebSocket.OPEN, send: () => sent.push('new') };
+    let resolveAnswer!: (value: unknown) => void;
+    conn.socket = oldSock;
+    conn.answer = () => new Promise((resolve) => (resolveAnswer = resolve));
+    conn.onMessage(
+      oldSock,
+      Buffer.from(JSON.stringify({ v: 1, id: 'req-1', type: 'ping', payload: {} })),
+    );
+    conn.socket = newSock;
+    resolveAnswer(shared.replyOk('req-1', {}));
+    await sleep(20);
+    assertEqualOrThrow(
+      sent.length,
+      0,
+      'stale async reply is dropped instead of leaking onto socket 2',
+    );
+    conn.socket = null;
+    conn.stop();
+  }
+
+  // GatewayConnector recovers from HTTP 502 and 401 unexpected-response instead of wedging in connecting.
+  {
+    let mode: '502' | '401' | 'ws' = '502';
+    let upgrades = 0;
+    const { WebSocketServer } = require('ws');
+    const flakyWss = new WebSocketServer({ noServer: true });
+    const flakyServer = http.createServer();
+    flakyServer.on('upgrade', (req: any, sock: any, head: any) => {
+      if (mode === '502') {
+        sock.write('HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n');
+        sock.destroy();
+        return;
+      }
+      if (mode === '401') {
+        sock.write('HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n');
+        sock.destroy();
+        return;
+      }
+      upgrades += 1;
+      flakyWss.handleUpgrade(req, sock, head, (client: any) => {
+        client.on('message', (raw: Buffer) => {
+          const frame = shared.parseFrame(raw.toString());
+          if (frame && frame.type === 'hello') {
+            client.send(
+              JSON.stringify(
+                shared.replyOk(frame.id, {
+                  protocol: 1,
+                  domain: 'flaky.test',
+                  resync: false,
+                  server_time: new Date().toISOString(),
+                }),
+              ),
+            );
+          } else if (frame && frame.id) {
+            client.send(JSON.stringify(shared.replyOk(frame.id, {})));
+          }
+        });
+      });
+    });
+    const flakyPort: number = await new Promise((resolve) =>
+      flakyServer.listen(0, '127.0.0.1', () => resolve((flakyServer.address() as any).port)),
+    );
+    const flakyStoreId = '0123456789abcdef';
+    saveEnrollment({
+      url: `http://127.0.0.1:${flakyPort}`,
+      domain: 'flaky.test',
+      storeId: flakyStoreId,
+      dns: {
+        cname: { name: 'flaky.test', value: '127.0.0.1' },
+        txt: { name: '_flo-verify.flaky.test', value: 'flo-verify=test' },
+      },
+    });
+    credential.saveCredential({
+      storeId: flakyStoreId,
+      credential: `flo_gw_${flakyStoreId}_${'a'.repeat(43)}`,
+    });
+    const flakyConn = new GatewayConnector();
+    flakyConn.start();
+    await until(
+      '502 leaves connector disconnected, not wedged in connecting',
+      () =>
+        flakyConn.status().connection === 'disconnected' &&
+        flakyConn.status().last_error === 'gateway_unreachable',
+    );
+    mode = '401';
+    flakyConn.resume();
+    await until(
+      '401 sets gateway_rejected and leaves connector disconnected',
+      () =>
+        flakyConn.status().connection === 'disconnected' &&
+        flakyConn.status().last_error === 'gateway_rejected',
+    );
+    mode = 'ws';
+    flakyConn.resume();
+    await until(
+      'connector recovers once gateway accepts upgrades',
+      () => flakyConn.status().connection === 'connected',
+    );
+    assertOrThrow(upgrades >= 1, 'upgrade succeeded after recovery');
+    flakyConn.stop();
+    for (const c of flakyWss.clients) c.terminate();
+    flakyServer.closeAllConnections();
+    await new Promise<void>((resolve) => flakyServer.close(() => resolve()));
+    db().transaction(() => db_.invalidateIntegrationCredentials(db()))();
+    credential.deleteCredential();
+  }
+
+  // Mid-stream abort in service.ts maps cleanly to 502 gateway_unreachable.
+  {
+    const abortServer = http.createServer((_req: any, res: any) => {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': '100' });
+      res.write('{"partial":');
+      setTimeout(() => res.destroy(), 20);
+    });
+    const abortPort: number = await new Promise((resolve) =>
+      abortServer.listen(0, '127.0.0.1', () => resolve((abortServer.address() as any).port)),
+    );
+    let caught: any = null;
+    try {
+      await service.enrollGateway({
+        url: `http://127.0.0.1:${abortPort}`,
+        domain: 'abort.example.test',
+        setupCode: SETUP_CODE,
+      });
+    } catch (err) {
+      caught = err;
+    }
+    assertOrThrow(
+      caught instanceof service.GatewayServiceError &&
+        caught.statusCode === 502 &&
+        caught.code === 'gateway_unreachable',
+      `mid-stream body abort maps to 502 gateway_unreachable: ${caught}`,
+    );
+    abortServer.closeAllConnections();
+    await new Promise<void>((resolve) => abortServer.close(() => resolve()));
+  }
 
   // Disconnecting revokes at the gateway and here.
   assertEqualOrThrow((await enroll()).status, 200, 'enroll again');
@@ -1314,6 +1814,189 @@ async function main() {
     0,
     'existing orders are local',
   );
+
+  // Database reset and restore immediately reconcile GatewayConnector without waiting for WATCH_MS.
+  {
+    const { WebSocketServer } = require('ws');
+    const recWss = new WebSocketServer({ noServer: true });
+    const recServer = http.createServer();
+    let activeClients = 0;
+    recServer.on('upgrade', (req: any, sock: any, head: any) => {
+      recWss.handleUpgrade(req, sock, head, (client: any) => {
+        activeClients += 1;
+        client.on('close', () => {
+          activeClients -= 1;
+        });
+        client.on('message', (raw: Buffer) => {
+          const frame = shared.parseFrame(raw.toString());
+          if (frame && frame.type === 'hello') {
+            client.send(
+              JSON.stringify(
+                shared.replyOk(frame.id, {
+                  protocol: 1,
+                  domain: 'reconcile.test',
+                  resync: false,
+                  server_time: new Date().toISOString(),
+                }),
+              ),
+            );
+          } else if (frame && frame.id) {
+            client.send(JSON.stringify(shared.replyOk(frame.id, {})));
+          }
+        });
+      });
+    });
+    const recPort: number = await new Promise((resolve) =>
+      recServer.listen(0, '127.0.0.1', () => resolve((recServer.address() as any).port)),
+    );
+    const wireStore = () => {
+      const storeId = 'fedcba9876543210';
+      saveEnrollment({
+        url: `http://127.0.0.1:${recPort}`,
+        domain: 'reconcile.test',
+        storeId,
+        dns: {
+          cname: { name: 'reconcile.test', value: '127.0.0.1' },
+          txt: { name: '_flo-verify.reconcile.test', value: 'flo-verify=rec' },
+        },
+      });
+      credential.saveCredential({
+        storeId,
+        credential: `flo_gw_${storeId}_${'b'.repeat(43)}`,
+      });
+    };
+    const recConn = new GatewayConnector();
+    wireStore();
+    recConn.start();
+    await until(
+      'connector connects before reset',
+      () => recConn.status().connection === 'connected',
+    );
+    const resetRes = await db_.resetDatabaseWithBackup();
+    await until(
+      'resetDatabaseWithBackup disconnects connector immediately',
+      () => recConn.status().connection === 'not_configured' && activeClients === 0,
+    );
+
+    wireStore();
+    recConn.reconcile();
+    await until(
+      'connector reconnects before restore',
+      () => recConn.status().connection === 'connected',
+    );
+    const restoreRes = db_.restoreBackup(resetRes.backupPath, true);
+    assertEqualOrThrow(restoreRes.success, true, 'restoreBackup succeeds');
+    await until(
+      'restoreBackup disconnects connector immediately',
+      () => recConn.status().connection === 'not_configured' && activeClients === 0,
+    );
+    recConn.stop();
+    for (const c of recWss.clients) c.terminate();
+    recServer.closeAllConnections();
+    await new Promise<void>((resolve) => recServer.close(() => resolve()));
+  }
+
+  // verifyGateway and enrollGateway propagate 503 gateway_full instead of hiding it behind gateway_unreachable.
+  {
+    let verifyMode: 'full' | 'paced' = 'full';
+    const fullServer = http.createServer((req, res) => {
+      if (req.method === 'POST' && req.url === '/v1/pos/verify') {
+        if (verifyMode === 'full') {
+          res.writeHead(503, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: { code: 'gateway_full' } }));
+          return;
+        }
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: { code: 'verify_too_soon' } }));
+        return;
+      }
+      if (req.method === 'POST' && req.url === '/v1/enroll') {
+        res.writeHead(503, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: { code: 'gateway_full' } }));
+        return;
+      }
+      if (req.method === 'GET' && req.url === '/v1/pos/status') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            domain: 'full-cap.test',
+            plan: 'free',
+            dns: 'pending',
+            tls: 'pending',
+            connected: false,
+            last_seen: null,
+            checked_at: null,
+            detail: null,
+          }),
+        );
+        return;
+      }
+      res.writeHead(404).end();
+    });
+    const fullPort: number = await new Promise((resolve) =>
+      fullServer.listen(0, '127.0.0.1', () => resolve((fullServer.address() as any).port)),
+    );
+    const fullUrl = `http://127.0.0.1:${fullPort}`;
+    const capStoreId = '0123456789abcdef';
+    try {
+      saveEnrollment({
+        url: fullUrl,
+        domain: 'full-cap.test',
+        storeId: capStoreId,
+        dns: {
+          cname: { name: 'full-cap.test', value: '127.0.0.1' },
+          txt: { name: '_flo-verify.full-cap.test', value: 'flo-verify=cap' },
+        },
+      });
+      credential.saveCredential({
+        storeId: capStoreId,
+        credential: `flo_gw_${capStoreId}_${'c'.repeat(43)}`,
+      });
+
+      let verifyErr: any = null;
+      try {
+        await service.verifyGateway();
+      } catch (error) {
+        verifyErr = error;
+      }
+      assertOrThrow(
+        verifyErr instanceof service.GatewayServiceError,
+        'verifyGateway throws GatewayServiceError on 503 gateway_full',
+      );
+      assertEqualOrThrow(verifyErr.statusCode, 503, 'verifyGateway preserves 503 status');
+      assertEqualOrThrow(verifyErr.code, 'gateway_full', 'verifyGateway preserves gateway_full');
+
+      verifyMode = 'paced';
+      const pacedStatus = await service.verifyGateway();
+      assertEqualOrThrow(
+        pacedStatus.remote?.dns,
+        'pending',
+        'verifyGateway still returns current status on 429 verify_too_soon',
+      );
+
+      let enrollErr: any = null;
+      try {
+        await service.enrollGateway({
+          url: fullUrl,
+          domain: 'full-cap-new.test',
+          setupCode: SETUP_CODE,
+        });
+      } catch (error) {
+        enrollErr = error;
+      }
+      assertOrThrow(
+        enrollErr instanceof service.GatewayServiceError,
+        'enrollGateway throws GatewayServiceError on 503 gateway_full',
+      );
+      assertEqualOrThrow(enrollErr.statusCode, 503, 'enrollGateway preserves 503 status');
+      assertEqualOrThrow(enrollErr.code, 'gateway_full', 'enrollGateway preserves gateway_full');
+    } finally {
+      clearEnrollment();
+      credential.deleteCredential();
+      fullServer.closeAllConnections();
+      await new Promise<void>((resolve) => fullServer.close(() => resolve()));
+    }
+  }
 
   await stopServer();
   db_.closeDatabase();

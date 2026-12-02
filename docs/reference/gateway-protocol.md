@@ -36,10 +36,11 @@ code is **paid**.
    code is not stored.
 
 Enrolling a domain that is already enrolled replaces the earlier enrollment when the setup code is
-used, because the setup code is the operator's authority. Without it the answer is `409`
-`domain_taken`. A domain must be a lowercase host name of at least two labels. IP
-addresses, ports, paths, credentials, the gateway's own host and subdomains of it are refused.
-International names are converted to punycode.
+used, because the setup code is the operator's authority. Without it, active enrollments answer
+`409` `domain_taken`, while unverified free claims expire after 24 hours. A domain must be a
+lowercase host name of at least two labels. IP addresses, ports, paths, credentials, the gateway's
+own host (and subdomains/parents of it), and explicitly named free-domain hosts (apex, subdomains,
+or parents of `GATEWAY_FREE_DOMAIN`) are refused. International names are converted to punycode.
 
 Comparing a credential or setup code never depends on how many characters match.
 
@@ -51,7 +52,7 @@ These go to the gateway's own host, `GATEWAY_HOST`. On any other host they answe
 | --- | --- | --- |
 | `POST /v1/enroll` | setup code, or none on an open gateway | `201` `{ store_id, domain, plan, credential, dns }`; `400` `invalid_domain` or `domain_required`; `401` `invalid_setup_code`; `409` `domain_taken`; `429`; `503` `enrollment_disabled` or `gateway_full` |
 | `GET /v1/pos/status` | credential | `{ domain, plan, dns, tls, connected, last_seen, checked_at, detail }` |
-| `POST /v1/pos/verify` | credential | Runs the domain checks and answers like status. `429` `verify_too_soon` |
+| `POST /v1/pos/verify` | credential | Runs the domain checks and answers like status. `429` `verify_too_soon`; `503` `gateway_full` |
 | `DELETE /v1/pos/enrollment` | credential | `{ revoked: true }`. Closes the connection and forgets the store. |
 | `GET /v1/tls/allow?domain=&key=` | `GATEWAY_TLS_ASK_KEY` | `200` when the domain is verified or is the gateway's own host, else `403`. For the TLS proxy's on-demand certificate check. |
 | `GET /v1/admin/stores` | `GATEWAY_ADMIN_TOKEN` | `{ stores }`: domain, plan, checks, whether connected. No secrets. |
@@ -137,7 +138,7 @@ learns nothing about the customer from it.
 | --- | --- | --- |
 | `order.submit` | an order: `gateway_order_id`, `source`, `order_type`, `table_id`, `customer`, `note`, `items` | `{ status, duplicate }` once the order is written to the inbox |
 | `order.quote` | `order_type`, `items` | `{ currency, fraction_digits, subtotal, tax, total, lines }` |
-| `api.request` | `method`, `path`, `query`, `headers`, `body_base64` | `{ status, headers, body_base64 }` |
+| `api.request` | `method`, `path`, `query`, `headers`, `body_base64`, optional `client_id` | `{ status, headers, body_base64 }` |
 | `table.assist` | `request_id`, `kind` (`call_waiter` or `request_bill`), `table_id` | `{ duplicate }`; refusals `assist_disabled`, `table_unavailable`, `inbox_full` |
 | `image.get` | `product_id`, `version` | `{ version, content_type, data_base64 }`: a photo of at most 400 KiB as `webp`, `png` or `jpeg`; `404` `not_found` |
 | `ping` | `{}` | `{}` |
@@ -203,7 +204,7 @@ management paths do not exist on a store's domain.
 | `GET /api/v1/table/<code>` | `{ kind, label, closed, call_waiter, request_bill, ask_name, ask_phone, name_required, phone_required, pay_note }`. `closed` is `null`, `menu_only`, `offline`, `paused` or `closed`. `404` `unknown_code`. |
 | `GET /api/v1/images/<product>?v=<version>` | The photo, fetched from the POS once per version and cached by the gateway (64 MiB in all). |
 | `POST /api/v1/quote` | `{ token, items }` → the POS's `order.quote` reply. |
-| `POST /api/v1/orders` | `{ token, client_ref, items, customer?, note? }` → `201` `{ order_token, status, duplicate }`. The same `client_ref` always returns the same order. |
+| `POST /api/v1/orders` | `{ token, client_ref, items, customer?, note? }` → `201` `{ order_token, status, duplicate }`. The same `client_ref` with the same request returns the same order; a different request answers `409` `client_ref_conflict`. |
 | `GET /api/v1/orders/<order>` | `{ status, reason, display_number, order_number, updated_at, connected, can_assist }`. |
 | `POST /api/v1/assist`, `POST /api/v1/orders/<order>/assist` | `{ token, kind }` or `{ kind }` → `table.assist`. |
 | `/api/integrations/v1/*` | Relayed as `api.request`. Answers `404` `api_disabled` unless the POS advertised `api`, `503` `pos_offline` when it is away. |
@@ -214,7 +215,9 @@ field not listed; items name products, variants and add-ons by id and a quantity
 random bits, and the gateway keeps it, the table it was for and the latest status in memory for 48
 hours. A gateway that restarts loses them, answers the next `hello` with `resync: true`, and the POS
 then sends every recent order's status again. The gateway holds no customer name, phone or order
-contents beyond the moment it forwards them.
+contents beyond forwarding and confirmation. Only an unconfirmed submission with an uncertain reply
+may remain briefly in memory (up to an hour) for immediate retry; it is cleared on confirmation or
+expiry and never written to disk.
 
 The page's limits, per client address: 6 orders, 30 quotes, 10 help requests, 60 code lookups and 120
 order lookups a minute, and 30 unknown codes a minute (then every code lookup is refused). Per code:
@@ -223,7 +226,7 @@ one new order every 15 seconds and one help request of a kind a minute. Refusals
 styles, no referrer, and no caching of pages or answers.
 
 The gateway limits each client address to 120 public requests and 300 API requests a minute, and
-stops forwarding API requests from an address that has failed authentication 20 times in a minute. It
+stops forwarding API requests from an address that has failed authentication 10 times in a minute. It
 refuses bodies over 256 KiB, sets `Cache-Control: no-store`, and forwards a key only when it has the
 `flo_ik_` shape. The client address is the socket address, or the last `X-Forwarded-For` entry when
 `GATEWAY_TRUST_PROXY` is `true`.

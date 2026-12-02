@@ -26,12 +26,15 @@ export class RateLimiter {
     return entry.count <= this.limit;
   }
 
+  /** Hits recorded in the current window for `key`, without counting. */
+  count(key: string): number {
+    const entry = this.windows.get(key);
+    return entry && this.clock() - entry.start < this.windowMs ? entry.count : 0;
+  }
+
   /** Whether the key is already over the limit, without counting. */
   blocked(key: string): boolean {
-    const entry = this.windows.get(key);
-    return Boolean(
-      entry && this.clock() - entry.start < this.windowMs && entry.count >= this.limit,
-    );
+    return this.count(key) >= this.limit;
   }
 
   private sweep(time: number): void {

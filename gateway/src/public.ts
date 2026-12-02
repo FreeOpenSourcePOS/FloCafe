@@ -22,8 +22,11 @@ const REF_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
 const ID_PATTERN = /^[A-Za-z0-9_.:-]{1,100}$/;
 const ORDER_TOKEN_PATTERN = TABLE_QR_TOKEN_PATTERN;
 const TRACK_MS = 48 * 3_600_000;
+const FREE_ORDER_WINDOW_MS = 3_600_000;
+const UNCERTAIN_SUBMISSION_MS = FREE_ORDER_WINDOW_MS;
 const SUBMIT_COOLDOWN_MS = 15_000;
 const ASSIST_COOLDOWN_MS = 60_000;
+const TERMINAL_STATUSES = new Set(['completed', 'rejected', 'expired', 'cancelled']);
 const MAX_REGISTRY = 20_000;
 const IMAGE_CACHE_BYTES = 64 * 1024 * 1024;
 const IMAGE_TYPES = new Set(['image/webp', 'image/png', 'image/jpeg']);
@@ -46,6 +49,7 @@ const REFUSALS: Record<string, number> = {
   table_busy: 429,
   inbox_full: 429,
   product_unavailable: 409,
+  addon_unavailable: 409,
   invalid_items: 400,
   invalid_order_type: 400,
   contact_required: 400,
@@ -61,11 +65,26 @@ type Index = {
   products: Map<string, PublicProduct>;
 };
 
+type SubmitOutcome =
+  | { ok: true; id: string; duplicate: boolean }
+  | { ok: false; status: number; code: string };
+
+type RefEntry = {
+  id: string;
+  at: number;
+  fingerprint: string;
+  submission: ChannelOrderSubmission | null;
+  committed: boolean;
+  uncertain: boolean;
+  inFlight: Promise<SubmitOutcome> | null;
+};
+
 type Registry = {
-  refs: Map<string, { id: string; at: number }>;
-  orders: Map<string, { tableId: string | null; at: number }>;
+  refs: Map<string, RefEntry>;
+  orders: Map<string, { tableId: string | null; tokenHash: string; at: number }>;
   lastSubmit: Map<string, number>;
   lastAssist: Map<string, number>;
+  freeReservations: Map<string, number>;
 };
 
 type Cached = { type: string; data: Buffer };
@@ -152,6 +171,7 @@ export class PublicSite {
   private readonly files = new Map<string, Buffer>();
   private readonly orderHits: RateLimiter;
   private readonly freeOrders: RateLimiter;
+  private readonly freeOrderLimit: number;
   private readonly isFree: (store: StoreRecord) => boolean;
   private readonly quoteHits = new RateLimiter(30, 60_000);
   private readonly assistHits = new RateLimiter(10, 60_000);
@@ -171,7 +191,8 @@ export class PublicSite {
     } = {},
   ) {
     this.orderHits = new RateLimiter(options.ordersPerMinute ?? 6, 60_000);
-    this.freeOrders = new RateLimiter(options.freeOrdersPerHour ?? 30, 3_600_000);
+    this.freeOrderLimit = options.freeOrdersPerHour ?? 30;
+    this.freeOrders = new RateLimiter(this.freeOrderLimit, FREE_ORDER_WINDOW_MS, this.clock);
     this.isFree = options.isFree ?? (() => false);
   }
 
@@ -293,26 +314,51 @@ export class PublicSite {
         orders: new Map(),
         lastSubmit: new Map(),
         lastAssist: new Map(),
+        freeReservations: new Map(),
       };
       this.registries.set(storeId, registry);
     }
     return registry;
   }
 
+  private activeFreeReservations(registry: Registry, now: number): number {
+    for (const [id, at] of registry.freeReservations) {
+      if (now - at >= FREE_ORDER_WINDOW_MS) registry.freeReservations.delete(id);
+    }
+    return registry.freeReservations.size;
+  }
+
   private prune(registry: Registry): void {
-    const limit = this.clock() - TRACK_MS;
-    for (const map of [registry.refs, registry.orders] as Map<string, { at: number }>[]) {
-      if (map.size < MAX_REGISTRY) continue;
-      for (const [key, entry] of map) if (entry.at < limit) map.delete(key);
-      while (map.size >= MAX_REGISTRY) {
-        const oldest = map.keys().next().value;
+    const now = this.clock();
+    const limit = now - TRACK_MS;
+    for (const entry of registry.refs.values()) {
+      if (!entry.inFlight && entry.submission && now - entry.at >= UNCERTAIN_SUBMISSION_MS) {
+        entry.submission = null;
+      }
+    }
+    if (registry.refs.size >= MAX_REGISTRY) {
+      for (const [key, entry] of registry.refs) {
+        if (!entry.inFlight && entry.at < limit) registry.refs.delete(key);
+      }
+      for (const [key, entry] of registry.refs) {
+        if (registry.refs.size < MAX_REGISTRY) break;
+        if (!entry.inFlight) registry.refs.delete(key);
+      }
+    }
+    if (registry.orders.size >= MAX_REGISTRY) {
+      for (const [key, entry] of registry.orders) {
+        if (entry.at < limit) registry.orders.delete(key);
+      }
+      while (registry.orders.size >= MAX_REGISTRY) {
+        const oldest = registry.orders.keys().next().value;
         if (oldest === undefined) break;
-        map.delete(oldest);
+        registry.orders.delete(oldest);
       }
     }
     for (const map of [registry.lastSubmit, registry.lastAssist]) {
       if (map.size > MAX_REGISTRY) map.clear();
     }
+    this.activeFreeReservations(registry, now);
   }
 
   /** The lookup tables for the menu the POS last sent, rebuilt when the menu changes. */
@@ -353,13 +399,13 @@ export class PublicSite {
   ): { index: Index; entry: TokenEntry; hash: string } | null {
     if (this.badCodes.blocked(ip)) return (fail(response, 429, 'rate_limited'), null);
     const index = this.index(store);
+    if (!index) return (fail(response, 503, 'menu_unavailable'), null);
     const valid = typeof token === 'string' && TABLE_QR_TOKEN_PATTERN.test(token);
     const hash = valid ? sha256(token) : '';
-    const entry = index?.tokens.get(hash);
-    if (!index || !entry) {
+    const entry = index.tokens.get(hash);
+    if (!entry) {
       this.badCodes.hit(ip);
-      if (!index) fail(response, 503, 'menu_unavailable');
-      else fail(response, 404, 'unknown_code');
+      fail(response, 404, 'unknown_code');
       return null;
     }
     return { index, entry, hash };
@@ -414,9 +460,30 @@ export class PublicSite {
   private track(response: ServerResponse, store: StoreRecord, token: string): void {
     if (!ORDER_TOKEN_PATTERN.test(token)) return fail(response, 404, 'unknown_order');
     const replica = this.hub.replica(store.id);
-    const status = replica.orders.get(token);
-    const placed = this.registry(store.id).orders.get(token);
+    const registry = this.registry(store.id);
+    const now = this.clock();
+    let placed = registry.orders.get(token);
+    if (placed && now - placed.at > TRACK_MS) {
+      registry.orders.delete(token);
+      placed = undefined;
+    }
+    let status = replica.orders.get(token);
+    if (status) {
+      const updated = Date.parse(status.updated_at);
+      if (Number.isFinite(updated) && now - updated > TRACK_MS) {
+        replica.orders.delete(token);
+        status = undefined;
+      }
+    }
     if (!status && !placed) return fail(response, 404, 'unknown_order');
+    const index = this.index(store);
+    const tableActive =
+      Boolean(placed?.tableId) &&
+      Boolean(
+        index?.menu.tables.some(
+          (t) => t.id === placed!.tableId && t.token_hash && t.token_hash === placed!.tokenHash,
+        ),
+      );
     send(response, 200, {
       status: status?.status ?? 'received',
       reason: status?.reason ?? null,
@@ -424,10 +491,7 @@ export class PublicSite {
       order_number: status?.order_number ?? null,
       updated_at: status?.updated_at ?? null,
       connected: this.hub.connected(store.id),
-      can_assist:
-        Boolean(placed?.tableId) &&
-        (status === undefined ||
-          !['completed', 'rejected', 'expired', 'cancelled'].includes(status.status)),
+      can_assist: tableActive && (status === undefined || !TERMINAL_STATUSES.has(status.status)),
     });
   }
 
@@ -538,9 +602,6 @@ export class PublicSite {
     ip: string,
   ): Promise<void> {
     if (!this.orderHits.hit(ip)) return fail(response, 429, 'rate_limited');
-    if (this.isFree(store) && !this.freeOrders.hit(store.id)) {
-      return fail(response, 429, 'plan_limit');
-    }
     const body = await this.json(request);
     for (const key of Object.keys(body)) {
       if (!['token', 'client_ref', 'items', 'customer', 'note'].includes(key)) {
@@ -567,24 +628,82 @@ export class PublicSite {
     }
     const { ordering } = found.index.menu.store;
     const counter = found.entry.kind === 'counter';
-    if (counter && (!name || (ordering.ask_phone && !phone))) {
-      return fail(response, 400, 'contact_required');
-    }
-    const closed = this.closedReason(store, found.index);
-    if (closed) return fail(response, 409, closed === 'offline' ? 'pos_offline' : closed);
+    const orderType = counter ? 'takeaway' : 'dine_in';
+    const fingerprint = sha256(
+      JSON.stringify({
+        token_hash: found.hash,
+        order_type: orderType,
+        table_id: found.entry.tableId,
+        customer: { name, phone },
+        note,
+        items,
+      }),
+    );
 
     const registry = this.registry(store.id);
     const now = this.clock();
-    const known = registry.refs.get(body.client_ref);
+    const clientRef = body.client_ref;
+    let known = registry.refs.get(clientRef);
+    if (known && !known.inFlight && now - known.at > TRACK_MS) {
+      registry.refs.delete(clientRef);
+      known = undefined;
+    }
+    if (
+      known &&
+      !known.inFlight &&
+      known.submission &&
+      now - known.at >= UNCERTAIN_SUBMISSION_MS
+    ) {
+      known.submission = null;
+    }
+    const sameKnown = known && known.fingerprint === fingerprint ? known : undefined;
+    if (known && !sameKnown) {
+      return fail(response, 409, 'client_ref_conflict');
+    }
+    if (sameKnown?.committed) {
+      return send(response, 201, {
+        order_token: sameKnown.id,
+        status: 'received',
+        duplicate: true,
+      });
+    }
+    if (sameKnown?.inFlight) {
+      const outcome = await sameKnown.inFlight;
+      if (!outcome.ok) return fail(response, outcome.status, outcome.code);
+      return send(response, 201, {
+        order_token: outcome.id,
+        status: 'received',
+        duplicate: true,
+      });
+    }
+    if (!sameKnown && counter && (!name || (ordering.ask_phone && !phone))) {
+      return fail(response, 400, 'contact_required');
+    }
+    const closed = this.closedReason(store, found.index);
+    if (closed && (!sameKnown || closed === 'offline')) {
+      return fail(response, 409, closed === 'offline' ? 'pos_offline' : closed);
+    }
+
     const previous = registry.lastSubmit.get(found.hash) ?? 0;
-    if (!known && now - previous < SUBMIT_COOLDOWN_MS) {
+    if (!sameKnown && now - previous < SUBMIT_COOLDOWN_MS) {
       return fail(response, 429, 'slow_down');
     }
-    const id = known?.id ?? newId();
-    const submission: ChannelOrderSubmission = {
+
+    const id = sameKnown?.id ?? newId();
+    const free = this.isFree(store);
+    const activeReservations = this.activeFreeReservations(registry, now);
+    const needsFreeSlot = free && !registry.freeReservations.has(id);
+    if (
+      needsFreeSlot &&
+      this.freeOrders.count(store.id) + activeReservations >= this.freeOrderLimit
+    ) {
+      return fail(response, 429, 'plan_limit');
+    }
+
+    const submission: ChannelOrderSubmission = sameKnown?.submission ?? {
       gateway_order_id: id,
       source: 'qr',
-      order_type: counter ? 'takeaway' : 'dine_in',
+      order_type: orderType,
       table_id: found.entry.tableId,
       customer: {
         name: counter || ordering.ask_name ? name : null,
@@ -593,26 +712,84 @@ export class PublicSite {
       note,
       items,
     };
-    let reply;
-    try {
-      reply = await this.hub.request(store.id, 'order.submit', submission);
-    } catch (error) {
-      if (error instanceof RequestFailed) return fail(response, error.status, error.code);
-      throw error;
-    }
-    if (!reply.ok) {
-      const code = reply.error?.code ?? 'pos_error';
-      return fail(response, REFUSALS[code] ?? reply.error?.status ?? 502, code);
-    }
+
     this.prune(registry);
-    registry.refs.set(body.client_ref, { id, at: now });
-    registry.orders.set(id, { tableId: found.entry.tableId, at: now });
-    registry.lastSubmit.set(found.hash, now);
-    const result = reply.payload as SubmitReply | undefined;
+    const entry: RefEntry = sameKnown ?? {
+      id,
+      at: now,
+      fingerprint,
+      submission,
+      committed: false,
+      uncertain: false,
+      inFlight: null,
+    };
+    registry.refs.set(clientRef, entry);
+    if (!sameKnown) registry.lastSubmit.set(found.hash, now);
+    if (needsFreeSlot) registry.freeReservations.set(id, now);
+
+    const run = (async (): Promise<SubmitOutcome> => {
+      let reply;
+      try {
+        reply = await this.hub.request(store.id, 'order.submit', submission);
+      } catch (error) {
+        const unsent =
+          error instanceof RequestFailed && error.code === 'pos_offline' && !entry.uncertain;
+        if (unsent) {
+          if (needsFreeSlot) registry.freeReservations.delete(id);
+          if (!sameKnown) registry.refs.delete(clientRef);
+          if (!sameKnown && registry.lastSubmit.get(found.hash) === now) {
+            if (previous) registry.lastSubmit.set(found.hash, previous);
+            else registry.lastSubmit.delete(found.hash);
+          }
+        } else {
+          entry.uncertain = true;
+        }
+        if (error instanceof RequestFailed) {
+          return { ok: false, status: error.status, code: error.code };
+        }
+        throw error;
+      }
+      if (!reply.ok) {
+        const code = reply.error?.code ?? 'pos_error';
+        const status = REFUSALS[code] ?? reply.error?.status ?? 502;
+        const definitive = code in REFUSALS || (status >= 400 && status < 500);
+        if (definitive && !entry.uncertain) {
+          registry.freeReservations.delete(id);
+          registry.refs.delete(clientRef);
+          if (!sameKnown && registry.lastSubmit.get(found.hash) === now) {
+            if (previous) registry.lastSubmit.set(found.hash, previous);
+            else registry.lastSubmit.delete(found.hash);
+          }
+        } else if (!definitive) {
+          entry.uncertain = true;
+        }
+        return { ok: false, status, code };
+      }
+      const result = reply.payload as SubmitReply | undefined;
+      const duplicate = result?.duplicate === true;
+      const wasReserved = registry.freeReservations.delete(id);
+      if (free && (wasReserved || !duplicate)) {
+        this.freeOrders.hit(store.id);
+      }
+      entry.committed = true;
+      entry.uncertain = false;
+      entry.submission = null;
+      registry.orders.set(id, { tableId: found.entry.tableId, tokenHash: found.hash, at: now });
+      return { ok: true, id, duplicate };
+    })().finally(() => {
+      entry.inFlight = null;
+      if (entry.submission && this.clock() - entry.at >= UNCERTAIN_SUBMISSION_MS) {
+        entry.submission = null;
+      }
+    });
+
+    entry.inFlight = run;
+    const outcome = await run;
+    if (!outcome.ok) return fail(response, outcome.status, outcome.code);
     send(response, 201, {
-      order_token: id,
+      order_token: outcome.id,
       status: 'received',
-      duplicate: result?.duplicate === true,
+      duplicate: outcome.duplicate,
     });
   }
 
@@ -630,14 +807,31 @@ export class PublicSite {
       return fail(response, 400, 'invalid_request');
     const index = this.index(store);
     if (!index) return fail(response, 503, 'menu_unavailable');
+    const registry = this.registry(store.id);
+    const now = this.clock();
     let tableId: string | null = null;
     let key = '';
     if (orderToken) {
-      tableId = this.registry(store.id).orders.get(orderToken)?.tableId ?? null;
-      if (!tableId) {
+      if (this.badCodes.blocked(ip)) return fail(response, 429, 'rate_limited');
+      const placed = registry.orders.get(orderToken);
+      if (!placed) {
         this.badCodes.hit(ip);
         return fail(response, 404, 'unknown_order');
       }
+      if (now - placed.at > TRACK_MS) {
+        registry.orders.delete(orderToken);
+        return fail(response, 409, 'assist_unavailable');
+      }
+      if (!placed.tableId) return fail(response, 409, 'assist_unavailable');
+      const status = this.hub.replica(store.id).orders.get(orderToken)?.status;
+      if (status && TERMINAL_STATUSES.has(status)) {
+        return fail(response, 409, 'assist_unavailable');
+      }
+      const table = index.menu.tables.find((t) => t.id === placed.tableId);
+      if (!table?.token_hash || table.token_hash !== placed.tokenHash) {
+        return fail(response, 409, 'assist_unavailable');
+      }
+      tableId = placed.tableId;
       key = `order:${tableId}:${kind}`;
     } else {
       const found = this.resolveCode(response, store, body.token, ip);
@@ -651,17 +845,25 @@ export class PublicSite {
         : index.menu.store.ordering.request_bill;
     if (!tableId || !offered) return fail(response, 409, 'assist_unavailable');
     if (!this.hub.connected(store.id)) return fail(response, 503, 'pos_offline');
-    const registry = this.registry(store.id);
-    const now = this.clock();
-    if (now - (registry.lastAssist.get(key) ?? 0) < ASSIST_COOLDOWN_MS) {
+    const previousAssist = registry.lastAssist.get(key) ?? 0;
+    if (now - previousAssist < ASSIST_COOLDOWN_MS) {
       return fail(response, 429, 'slow_down');
     }
     registry.lastAssist.set(key, now);
-    await this.relay(response, store, 'table.assist', {
-      request_id: newId(),
-      kind,
-      table_id: tableId,
-    });
+    let ok = false;
+    try {
+      ok = await this.relay(response, store, 'table.assist', {
+        request_id: newId(),
+        kind,
+        table_id: tableId,
+      });
+      if (ok) registry.lastAssist.set(key, this.clock());
+    } finally {
+      if (!ok && registry.lastAssist.get(key) === now) {
+        if (previousAssist) registry.lastAssist.set(key, previousAssist);
+        else registry.lastAssist.delete(key);
+      }
+    }
   }
 
   /** Passes a request to the POS and answers with its reply. */
@@ -670,18 +872,19 @@ export class PublicSite {
     store: StoreRecord,
     type: 'order.quote' | 'table.assist',
     payload: unknown,
-  ): Promise<void> {
+  ): Promise<boolean> {
     let reply;
     try {
       reply = await this.hub.request(store.id, type, payload as never);
     } catch (error) {
-      if (error instanceof RequestFailed) return fail(response, error.status, error.code);
+      if (error instanceof RequestFailed) return (fail(response, error.status, error.code), false);
       throw error;
     }
     if (!reply.ok) {
       const code = reply.error?.code ?? 'pos_error';
-      return fail(response, REFUSALS[code] ?? reply.error?.status ?? 502, code);
+      return (fail(response, REFUSALS[code] ?? reply.error?.status ?? 502, code), false);
     }
     send(response, 200, reply.payload ?? {});
+    return true;
   }
 }

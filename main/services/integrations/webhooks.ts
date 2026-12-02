@@ -18,6 +18,7 @@ import {
 } from '../../../shared/integrations';
 import type { DomainEventType } from '../../../shared/domain-events';
 import {
+  type DatabaseAdmissionReservation,
   getDatabase,
   isDatabaseMaintenanceActive,
   now,
@@ -471,10 +472,26 @@ const stopping = { controller: new AbortController() };
 
 type AttemptOutcome = 'delivered' | 'failed' | 'aborted';
 
+function runWithDatabaseAdmission<T>(
+  work: () => T,
+  admission?: DatabaseAdmissionReservation,
+): Promise<T> {
+  if (admission?.retain()) {
+    try {
+      return Promise.resolve(work());
+    } catch (error) {
+      return Promise.reject(error);
+    } finally {
+      admission.release();
+    }
+  }
+  return withDatabaseRequest(work);
+}
+
 async function attempt(
   target: EndpointRow,
   row: DeliveryRow,
-  options?: { alreadyAdmitted?: boolean },
+  options?: { admission?: DatabaseAdmissionReservation },
 ): Promise<AttemptOutcome> {
   let result: SendResult;
   try {
@@ -524,12 +541,7 @@ async function attempt(
         row.event_id,
       );
   };
-  if (options?.alreadyAdmitted) {
-    recordOutcome();
-  } else {
-    // Admission is taken only for the write: a slow receiver never holds up a restore.
-    await withDatabaseRequest(recordOutcome);
-  }
+  await runWithDatabaseAdmission(recordOutcome, options?.admission);
   return delivered ? 'delivered' : 'failed';
 }
 
@@ -576,13 +588,13 @@ export async function deliverDueWebhooks(): Promise<void> {
 /** Sends a test event now and reports the outcome. */
 export async function sendTestEvent(
   id: string,
-  options?: { alreadyAdmitted?: boolean },
+  options?: { admission?: DatabaseAdmissionReservation },
 ): Promise<WebhookDelivery> {
   if (stopping.controller.signal.aborted) {
     throw new IntegrationError(503, 'shutting_down', 'Server is shutting down');
   }
   const runDb = <T>(work: () => T): Promise<T> =>
-    options?.alreadyAdmitted ? Promise.resolve(work()) : withDatabaseRequest(work);
+    runWithDatabaseAdmission(work, options?.admission);
   const { target, deliveryId, eventId, initialRow } = await runDb(() => {
     const endpointRow = endpoint(id);
     if (!endpointRow.secret_encrypted) {

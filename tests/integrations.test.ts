@@ -1639,6 +1639,82 @@ async function main() {
     'cleanup mid-flight offline webhook',
   );
 
+  const disconnectHookRes = await staff('POST', '/webhooks', {
+    label: 'Disconnect Mid-Flight',
+    url: hook,
+    event_types: ['customer.created'],
+  });
+  expectStatus(disconnectHookRes, 201, 'create mid-flight disconnect webhook');
+  const disconnectHookId: string = disconnectHookRes.body.webhook.id;
+  let releaseDisconnectTest!: () => void;
+  let arrivedDisconnectTest!: () => void;
+  const disconnectTestArrived = new Promise<void>((resolve) => {
+    arrivedDisconnectTest = resolve;
+  });
+  holdResponse = (release) => {
+    releaseDisconnectTest = release;
+    arrivedDisconnectTest();
+  };
+  const disconnectReq = http.request(
+    `${base}/api/integrations/webhooks/${disconnectHookId}/test`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${owner.token}` },
+    },
+  );
+  disconnectReq.on('error', () => {});
+  disconnectReq.end();
+  await disconnectTestArrived;
+  disconnectReq.destroy();
+  const releaseDeadline = Date.now() + 2_000;
+  while (db_.getActiveDatabaseRequestsCount() > 0 && Date.now() < releaseDeadline) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assertEqualOrThrow(
+    db_.getActiveDatabaseRequestsCount(),
+    0,
+    'client disconnect releases request admission',
+  );
+  await db_.withDatabaseMaintenanceLock(async () => {
+    releaseDisconnectTest();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assertEqualOrThrow(
+      one('SELECT status FROM webhook_deliveries WHERE endpoint_id = ?', disconnectHookId).status,
+      'pending',
+      'post-disconnect webhook test waits for maintenance lock before writing',
+    );
+  });
+  const writeDeadline = Date.now() + 2_000;
+  let disconnectDelivery = one(
+    'SELECT status, attempts FROM webhook_deliveries WHERE endpoint_id = ?',
+    disconnectHookId,
+  );
+  while (
+    (disconnectDelivery.status !== 'delivered' || disconnectDelivery.attempts !== 1) &&
+    Date.now() < writeDeadline
+  ) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    disconnectDelivery = one(
+      'SELECT status, attempts FROM webhook_deliveries WHERE endpoint_id = ?',
+      disconnectHookId,
+    );
+  }
+  assertEqualOrThrow(
+    disconnectDelivery.status,
+    'delivered',
+    'post-disconnect webhook test writes once maintenance finishes',
+  );
+  assertEqualOrThrow(
+    disconnectDelivery.attempts,
+    1,
+    'post-disconnect webhook test finalizes attempts after maintenance',
+  );
+  expectStatus(
+    await staff('DELETE', `/webhooks/${disconnectHookId}`),
+    200,
+    'cleanup mid-flight disconnect webhook',
+  );
+
   await staff('PATCH', `/webhooks/${hookId}`, { enabled: false });
   await posOrder();
   await staff('PATCH', `/webhooks/${hookId}`, { enabled: true });

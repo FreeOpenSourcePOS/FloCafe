@@ -1,6 +1,7 @@
 /** Staff management of the integration API: its switch, keys and webhooks. */
 import { Router, type Request, type Response } from 'express';
 import expressRateLimit from 'express-rate-limit';
+import type { DatabaseAdmissionReservation } from '../db';
 import { IntegrationError } from '../services/integrations/errors';
 import {
   createApiKey,
@@ -139,9 +140,8 @@ router.post(
   ...manage,
   handle(async (req) => ({
     delivery: await sendTestEvent(String(req.params.id), {
-      alreadyAdmitted: Boolean(
-        (req as Request & { databaseAdmissionReservation?: unknown }).databaseAdmissionReservation,
-      ),
+      admission: (req as Request & { databaseAdmissionReservation?: DatabaseAdmissionReservation })
+        .databaseAdmissionReservation,
     }),
   })),
 );

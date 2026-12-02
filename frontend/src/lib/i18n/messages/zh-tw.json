@@ -190,7 +190,8 @@
     "back": "返回",
     "loadMore": "載入更多",
     "clear": "清除",
-    "noResults": "沒有相符的結果"
+    "noResults": "沒有相符的結果",
+    "aiAssistant": "AI 助理"
   },
   "countries": {
     "selectCountry": "選擇國家/地區…"
@@ -2823,7 +2824,8 @@
     "integrationsHint": "使用 API 金鑰與 Webhook 連接網站。",
     "tabOnlineOrdering": "線上訂購",
     "onlineOrderingTitle": "線上訂購",
-    "onlineOrderingHint": "選擇如何接收來自收銀台以外的訂單。"
+    "onlineOrderingHint": "選擇如何接收來自收銀台以外的訂單。",
+    "tabAi": "AI 助理"
   },
   "setup": {
     "alreadyCompleted": "此安裝已完成設定。正在跳轉到登入…",
@@ -3075,7 +3077,9 @@
       "auditExport": "匯出並封存稽核日誌",
       "demoMode": "開始示範模式及刪除示範資料",
       "integrationsManage": "管理 API 金鑰與 Webhook",
-      "channelOrdersManage": "管理通路訂單"
+      "channelOrdersManage": "管理通路訂單",
+      "aiUse": "使用 AI 助理",
+      "aiManage": "設定 AI 助理及其供應商金鑰"
     },
     "editorSubtitle": "設定角色預設值，或為單一位員工建立例外。變更會從他的下一個操作開始生效。",
     "roleDefaultsTab": "角色預設值",
@@ -4512,5 +4516,34 @@
     "title": "桌號 QR 碼",
     "variables": "文字中可以使用 {a}、{b} 和 {c}。",
     "wifi": "Wi-Fi 行（選填）"
+  },
+  "ai": {
+    "apiKey": "API 金鑰（僅可寫入）",
+    "assistantHint": "可尋求協助、草稿、分析或變更建議。變更一律需要審核。",
+    "assistantTitle": "AI 助理",
+    "attachments": "{count} 個附件",
+    "baseUrl": "基礎 URL",
+    "chatModel": "聊天模型",
+    "clearHistory": "清除歷史記錄",
+    "close": "關閉助理",
+    "compatible": "相容 OpenAI",
+    "consent": "我同意將預覽的訊息與附件類別傳送給此供應商。",
+    "failed": "助理無法回答。",
+    "historyLimit": "本機保留的對話數",
+    "local": "本機端點",
+    "messagePlaceholder": "向 FloCafe 助理提問…",
+    "monthlyBudget": "每月預算（貨幣的百萬分之一；0 表示不設上限）",
+    "previewSent": "顯示將傳送的內容",
+    "provider": "供應商",
+    "replaceKey": "更換 API 金鑰（結尾為 {lastFour}）",
+    "requestBudget": "單次請求預算（百萬分之一；0 表示不設上限）",
+    "save": "儲存 AI 設定",
+    "send": "傳送",
+    "settingsHint": "供應商呼叫與金鑰保留在主程序中。在設定同意與憑證之前，網路 AI 保持關閉。",
+    "settingsTitle": "AI 助理",
+    "transcript": "可編輯的逐字稿",
+    "transcriptionUnavailable": "無法使用語音轉文字。傳送前可編輯此文字。",
+    "voice": "錄製語音",
+    "showMeHow": "示範給我看"
   }
 }

@@ -190,7 +190,8 @@
     "tax": "Kodi",
     "loadMore": "Pakia zaidi",
     "clear": "Futa",
-    "noResults": "Hakuna matokeo yanayolingana"
+    "noResults": "Hakuna matokeo yanayolingana",
+    "aiAssistant": "Msaidizi wa AI"
   },
   "countries": {
     "selectCountry": "Chagua nchi…"
@@ -2823,7 +2824,8 @@
     "integrationsHint": "Unganisha tovuti kwa funguo za API na webhook.",
     "tabOnlineOrdering": "Kuagiza mtandaoni",
     "onlineOrderingTitle": "Kuagiza mtandaoni",
-    "onlineOrderingHint": "Chagua jinsi maagizo yanayotoka nje ya kaunta yanavyokubaliwa."
+    "onlineOrderingHint": "Chagua jinsi maagizo yanayotoka nje ya kaunta yanavyokubaliwa.",
+    "tabAi": "Msaidizi wa AI"
   },
   "setup": {
     "alreadyCompleted": "Usanidi tayari umekamilishwa kwenye usakinishaji huu. Inaelekeza kwenye kuingia…",
@@ -3075,7 +3077,9 @@
       "auditExport": "Hamisha na uhifadhi kumbukumbu ya ukaguzi",
       "demoMode": "Kuanzisha hali ya majaribio na kufuta data yake",
       "integrationsManage": "Kudhibiti funguo za API na webhook",
-      "channelOrdersManage": "Dhibiti maagizo ya vituo"
+      "channelOrdersManage": "Dhibiti maagizo ya vituo",
+      "aiUse": "Tumia msaidizi wa AI",
+      "aiManage": "Sanidi msaidizi wa AI na ufunguo wa mtoa huduma wake"
     },
     "editorSubtitle": "Sanidi chaguomsingi za majukumu au weka ubaguzi kwa mfanyakazi mmoja. Mabadiliko yanatumika kwa hatua yake inayofuata.",
     "roleDefaultsTab": "Chaguomsingi za jukumu",
@@ -4512,5 +4516,34 @@
     "title": "Misimbo ya QR ya meza",
     "variables": "Unaweza kutumia {a}, {b} na {c} kwenye maandishi.",
     "wifi": "Mstari wa Wi-Fi (si lazima)"
+  },
+  "ai": {
+    "apiKey": "Ufunguo wa API (kuandika tu)",
+    "assistantHint": "Omba msaada, rasimu, uchambuzi, au pendekezo la mabadiliko. Mabadiliko daima yanahitaji ukaguzi.",
+    "assistantTitle": "Msaidizi wa AI",
+    "attachments": "Viambatisho {count}",
+    "baseUrl": "URL ya msingi",
+    "chatModel": "Modeli ya gumzo",
+    "clearHistory": "Futa historia",
+    "close": "Funga msaidizi",
+    "compatible": "Inayooana na OpenAI",
+    "consent": "Nakubali ujumbe uliohakikiwa na aina za viambatisho vitumwe kwa mtoa huduma huyu.",
+    "failed": "Msaidizi hakuweza kujibu.",
+    "historyLimit": "Mazungumzo yanayohifadhiwa kwenye kifaa",
+    "local": "Sehemu ya mwisho ya ndani",
+    "messagePlaceholder": "Muulize msaidizi wa FloCafe…",
+    "monthlyBudget": "Bajeti ya kila mwezi (milioni moja ya sarafu; 0 inamaanisha hakuna kikomo)",
+    "previewSent": "Onyesha kitakachotumwa",
+    "provider": "Mtoa huduma",
+    "replaceKey": "Badilisha ufunguo wa API (unaoishia na {lastFour})",
+    "requestBudget": "Bajeti kwa kila ombi (milioni moja; 0 inamaanisha hakuna kikomo)",
+    "save": "Hifadhi mipangilio ya AI",
+    "send": "Tuma",
+    "settingsHint": "Miito ya mtoa huduma na funguo hubaki kwenye mchakato mkuu. AI ya mtandao imezimwa hadi idhini na vitambulisho vipangwe.",
+    "settingsTitle": "Msaidizi wa AI",
+    "transcript": "Nakala inayohaririwa",
+    "transcriptionUnavailable": "Unukuzi haupatikani. Unaweza kuhariri maandishi haya kabla ya kutuma.",
+    "voice": "Rekodi sauti",
+    "showMeHow": "Nionyeshe jinsi"
   }
 }

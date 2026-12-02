@@ -33,7 +33,7 @@ export type AuditSeverity = (typeof AUDIT_SEVERITIES)[number];
 export const AUDIT_OUTCOMES = ['success', 'failure', 'denied', 'rate_limited'] as const;
 export type AuditOutcome = (typeof AUDIT_OUTCOMES)[number];
 
-export const AUDIT_SOURCES = ['pos', 'kds', 'server_app', 'api', 'qr', 'system'] as const;
+export const AUDIT_SOURCES = ['pos', 'kds', 'server_app', 'api', 'qr', 'ai', 'system'] as const;
 export type AuditSource = (typeof AUDIT_SOURCES)[number];
 
 /** The category only holders of `audit.security.view` may read. */

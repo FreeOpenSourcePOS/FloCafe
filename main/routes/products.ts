@@ -260,7 +260,7 @@ export function fetchPinnedHttps(
 }
 
 /** Validates image data URI format (webp/png/jpeg) and length limit. */
-function validateImageUrl(imageUrl: any): { valid: boolean; error?: string } {
+export function validateImageUrl(imageUrl: any): { valid: boolean; error?: string } {
   if (imageUrl === null || imageUrl === undefined) {
     return { valid: true }; // null means "clear the image"
   }

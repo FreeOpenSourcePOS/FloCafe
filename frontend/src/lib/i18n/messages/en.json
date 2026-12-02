@@ -190,7 +190,8 @@
     "tax": "Tax",
     "loadMore": "Load more",
     "clear": "Clear",
-    "noResults": "No matching results"
+    "noResults": "No matching results",
+    "aiAssistant": "AI assistant"
   },
   "countries": {
     "selectCountry": "Select country…"
@@ -2823,7 +2824,8 @@
     "integrationsHint": "Connect a website with API keys and webhooks.",
     "tabOnlineOrdering": "Online ordering",
     "onlineOrderingTitle": "Online ordering",
-    "onlineOrderingHint": "Choose how orders from outside the till are taken."
+    "onlineOrderingHint": "Choose how orders from outside the till are taken.",
+    "tabAi": "AI assistant"
   },
   "setup": {
     "alreadyCompleted": "Setup has already been completed on this install. Redirecting to login…",
@@ -3075,7 +3077,9 @@
       "auditExport": "Export and archive the audit log",
       "demoMode": "Start Demo mode and delete demo data",
       "integrationsManage": "Manage API keys and webhooks",
-      "channelOrdersManage": "Manage channel orders"
+      "channelOrdersManage": "Manage channel orders",
+      "aiUse": "Use the AI assistant",
+      "aiManage": "Configure the AI assistant and its provider key"
     },
     "editorSubtitle": "Configure role defaults or make an exception for one staff member. Changes apply to their next action.",
     "roleDefaultsTab": "Role defaults",
@@ -4512,5 +4516,34 @@
     "title": "Table QR codes",
     "variables": "You can use {a}, {b} and {c} in the text.",
     "wifi": "Wi-Fi line (optional)"
+  },
+  "ai": {
+    "apiKey": "API key (write-only)",
+    "assistantHint": "Ask for help, drafts, analysis, or a change proposal. Changes always require review.",
+    "assistantTitle": "AI assistant",
+    "attachments": "{count} attachment(s)",
+    "baseUrl": "Base URL",
+    "chatModel": "Chat model",
+    "clearHistory": "Clear history",
+    "close": "Close assistant",
+    "compatible": "OpenAI-compatible",
+    "consent": "I consent to sending the previewed message and attachment categories to this provider.",
+    "failed": "The assistant could not answer.",
+    "historyLimit": "Conversations kept locally",
+    "local": "Local endpoint",
+    "messagePlaceholder": "Ask FloCafe assistant…",
+    "monthlyBudget": "Monthly budget (millionths of currency; 0 means no cap)",
+    "previewSent": "Show what will be sent",
+    "provider": "Provider",
+    "replaceKey": "Replace API key (ending {lastFour})",
+    "requestBudget": "Per-request budget (millionths; 0 means no cap)",
+    "save": "Save AI settings",
+    "send": "Send",
+    "settingsHint": "Provider calls and keys stay in the main process. Network AI is off until consent and credentials are configured.",
+    "settingsTitle": "AI assistant",
+    "transcript": "Editable transcript",
+    "transcriptionUnavailable": "Transcription is unavailable. You can edit this text before sending.",
+    "voice": "Record voice",
+    "showMeHow": "Show me how"
   }
 }

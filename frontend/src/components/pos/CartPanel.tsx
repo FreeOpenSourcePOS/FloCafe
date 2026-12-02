@@ -61,6 +61,8 @@ interface Props {
   existingOrder?: Order | null;
   storeTimezone?: string;
   onCancelExistingOrderMode?: () => void;
+  /** Table-first POS fixes the order type before the menu opens, so the type tabs are hidden. */
+  hideOrderTypeTabs?: boolean;
 }
 
 const ORDER_TYPES = ['dine_in', 'takeaway', 'delivery', 'online'] as const;
@@ -226,6 +228,7 @@ export default function CartPanel({
   existingOrder,
   storeTimezone,
   onCancelExistingOrderMode,
+  hideOrderTypeTabs = false,
 }: Props) {
   const cart = useCartStore();
   const heldOrders = useHeldOrdersStore();
@@ -528,66 +531,68 @@ export default function CartPanel({
             </div>
           )}
 
-        <TooltipProvider delayDuration={150}>
-          <div
-            ref={orderTypeTrackRef}
-            role="group"
-            aria-label={tPrintKot('type')}
-            data-testid="pos-order-type-tabs"
-            data-compact={isOrderTypeCompact ? 'true' : 'false'}
-            className="flex h-7 w-full min-w-0 items-center gap-0.5 rounded-lg bg-muted p-0.5"
-          >
-            {visibleOrderTypes.map((type) => {
-              const Icon = orderTypeIcons[type];
-              const label = orderTypeLabels[type];
-              const isSelected = cart.orderType === type;
-              const isCompactIconOnly = isOrderTypeCompact && !isSelected;
-              const isLabelTruncated = !isCompactIconOnly && Boolean(truncatedOrderTypes[type]);
-              const showTooltip = isCompactIconOnly || isLabelTruncated;
-              return (
-                <Tooltip key={type} open={showTooltip ? undefined : false}>
-                  <TooltipTrigger asChild>
-                    <button
-                      type="button"
-                      aria-pressed={isSelected}
-                      disabled={Boolean(existingOrder && existingOrder.type !== type)}
-                      onClick={() => cart.setOrderType(type)}
-                      className={`touch-target relative h-6 min-h-6 ${
-                        isCompactIconOnly
-                          ? 'flex-none min-w-8 px-2.5'
-                          : isOrderTypeCompact
-                            ? 'flex-1 min-w-0 gap-1.5 px-2'
-                            : 'flex-auto min-w-0 gap-0.5 px-0.5'
-                      } whitespace-nowrap rounded-md text-xs font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed aria-pressed:forced-colors:outline-1 aria-pressed:forced-colors:outline-[Highlight] ${
-                        isSelected
-                          ? 'bg-card text-brand shadow-sm'
-                          : 'text-muted-foreground hover:text-foreground'
-                      }`}
-                    >
-                      <Icon size={ORDER_TYPE_ICON_PX} aria-hidden="true" className="shrink-0" />
-                      <span
-                        ref={(node) => {
-                          orderTypeLabelRefs.current[type] = node;
-                        }}
-                        className={isCompactIconOnly ? 'sr-only' : 'min-w-0 truncate'}
+        {!hideOrderTypeTabs && (
+          <TooltipProvider delayDuration={150}>
+            <div
+              ref={orderTypeTrackRef}
+              role="group"
+              aria-label={tPrintKot('type')}
+              data-testid="pos-order-type-tabs"
+              data-compact={isOrderTypeCompact ? 'true' : 'false'}
+              className="flex h-7 w-full min-w-0 items-center gap-0.5 rounded-lg bg-muted p-0.5"
+            >
+              {visibleOrderTypes.map((type) => {
+                const Icon = orderTypeIcons[type];
+                const label = orderTypeLabels[type];
+                const isSelected = cart.orderType === type;
+                const isCompactIconOnly = isOrderTypeCompact && !isSelected;
+                const isLabelTruncated = !isCompactIconOnly && Boolean(truncatedOrderTypes[type]);
+                const showTooltip = isCompactIconOnly || isLabelTruncated;
+                return (
+                  <Tooltip key={type} open={showTooltip ? undefined : false}>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        aria-pressed={isSelected}
+                        disabled={Boolean(existingOrder && existingOrder.type !== type)}
+                        onClick={() => cart.setOrderType(type)}
+                        className={`touch-target relative h-6 min-h-6 ${
+                          isCompactIconOnly
+                            ? 'flex-none min-w-8 px-2.5'
+                            : isOrderTypeCompact
+                              ? 'flex-1 min-w-0 gap-1.5 px-2'
+                              : 'flex-auto min-w-0 gap-0.5 px-0.5'
+                        } whitespace-nowrap rounded-md text-xs font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed aria-pressed:forced-colors:outline-1 aria-pressed:forced-colors:outline-[Highlight] ${
+                          isSelected
+                            ? 'bg-card text-brand shadow-sm'
+                            : 'text-muted-foreground hover:text-foreground'
+                        }`}
                       >
-                        {label}
-                      </span>
-                    </button>
-                  </TooltipTrigger>
-                  <TooltipContent
-                    side="bottom"
-                    sideOffset={4}
-                    aria-hidden="true"
-                    hidden={!showTooltip}
-                  >
-                    {label}
-                  </TooltipContent>
-                </Tooltip>
-              );
-            })}
-          </div>
-        </TooltipProvider>
+                        <Icon size={ORDER_TYPE_ICON_PX} aria-hidden="true" className="shrink-0" />
+                        <span
+                          ref={(node) => {
+                            orderTypeLabelRefs.current[type] = node;
+                          }}
+                          className={isCompactIconOnly ? 'sr-only' : 'min-w-0 truncate'}
+                        >
+                          {label}
+                        </span>
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent
+                      side="bottom"
+                      sideOffset={4}
+                      aria-hidden="true"
+                      hidden={!showTooltip}
+                    >
+                      {label}
+                    </TooltipContent>
+                  </Tooltip>
+                );
+              })}
+            </div>
+          </TooltipProvider>
+        )}
 
         {!existingOrder && cart.orderType === 'dine_in' && (
           <div

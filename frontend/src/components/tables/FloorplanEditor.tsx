@@ -26,68 +26,22 @@ import { useTranslations } from 'use-intl';
 import { TABLE_STATUS_LABEL_KEYS } from '@/lib/i18n';
 import { TableTurnoverBadge } from '@/components/tables/TableTurnoverBadge';
 import { Ltr } from '@/components/layout/Ltr';
+import {
+  LEGEND,
+  VIRTUAL_WIDTH,
+  chairPoints,
+  computeCanvasAspect,
+  shapeFor,
+  statusDot,
+  statusRing,
+  statusText,
+} from '@/components/tables/floorplan-geometry';
 
 type XY = { x: number; y: number } | null;
 
-const statusRing: Record<Table['status'], string> = {
-  available: 'border-emerald-500',
-  occupied: 'border-red-500',
-  reserved: 'border-amber-500',
-  cleaning: 'border-gray-400',
-  held: 'border-sky-500',
-};
-
-const statusText: Record<Table['status'], string> = {
-  available: 'text-emerald-600',
-  occupied: 'text-red-600',
-  reserved: 'text-amber-600',
-  cleaning: 'text-gray-500',
-  held: 'text-sky-600',
-};
-
-const statusDot: Record<Table['status'], string> = {
-  available: 'bg-emerald-500',
-  occupied: 'bg-red-500',
-  reserved: 'bg-amber-500',
-  cleaning: 'bg-gray-400',
-  held: 'bg-sky-500',
-};
-
-const LEGEND: Table['status'][] = ['available', 'occupied', 'reserved', 'cleaning', 'held'];
-
 const ALL_FLOORS = '__all__';
 
-// Virtual canvas coordinate space (percentage of width) ensuring proportional
-// scaling on narrow screens.
-const VIRTUAL_WIDTH = 1000;
-
 const round2 = (v: number) => Math.round(v * 100) / 100;
-
-// Table geometry and dimensions based on seating capacity.
-function shapeFor(capacity: number, s = 1) {
-  if (capacity <= 2) return { w: 78 * s, h: 78 * s, round: true };
-  if (capacity <= 4) return { w: 96 * s, h: 96 * s, round: false };
-  if (capacity <= 6) return { w: 138 * s, h: 82 * s, round: false };
-  if (capacity <= 8) return { w: 172 * s, h: 82 * s, round: false };
-  return { w: 214 * s, h: 82 * s, round: false };
-}
-
-function chairPoints(capacity: number, w: number, h: number, round: boolean) {
-  const pts: { x: number; y: number }[] = [];
-  if (round) {
-    const r = w / 2 + 9;
-    for (let i = 0; i < capacity; i++) {
-      const a = (i / capacity) * Math.PI * 2 - Math.PI / 2;
-      pts.push({ x: w / 2 + r * Math.cos(a), y: h / 2 + r * Math.sin(a) });
-    }
-  } else {
-    const top = Math.ceil(capacity / 2);
-    const bottom = capacity - top;
-    for (let i = 0; i < top; i++) pts.push({ x: ((i + 1) / (top + 1)) * w, y: -8 });
-    for (let i = 0; i < bottom; i++) pts.push({ x: ((i + 1) / (bottom + 1)) * w, y: h + 8 });
-  }
-  return pts;
-}
 
 interface DragCtx {
   id: string;
@@ -109,29 +63,6 @@ interface TableForm {
 }
 
 const EMPTY_FORM: TableForm = { name: '', capacity: '4', floor: '', section: '' };
-
-// Auto-fit canvas aspect ratio to bounding box of placed tables
-// using saved positions to maintain drag stability.
-function computeCanvasAspect(placed: Table[]): number {
-  if (placed.length === 0) return 4 / 3;
-  let minX = 100,
-    maxX = 0,
-    minY = 100,
-    maxY = 0;
-  for (const tb of placed) {
-    minX = Math.min(minX, tb.position_x!);
-    maxX = Math.max(maxX, tb.position_x!);
-    minY = Math.min(minY, tb.position_y!);
-    maxY = Math.max(maxY, tb.position_y!);
-  }
-  const PAD = 18; // padding around the bbox, in canvas-percentage units
-  const w = Math.max(maxX - minX + PAD * 2, 40); // floor: at least 40% wide
-  const h = Math.max(maxY - minY + PAD * 2, 40); // floor: at least 40% tall
-  const aspect = w / h;
-  if (aspect > 16 / 10) return 16 / 10;
-  if (aspect < 1) return 1;
-  return aspect;
-}
 
 // Approximate table radius in canvas-percent units by seat count
 // used for grid overlap detection.

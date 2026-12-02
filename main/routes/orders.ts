@@ -2433,11 +2433,12 @@ router.post(
           if (type === 'dine_in') {
             const existingActiveOrder = db
               .prepare(
-                "SELECT id FROM orders WHERE table_id = ? AND status NOT IN ('completed', 'cancelled') LIMIT 1",
+                "SELECT id, order_number FROM orders WHERE table_id = ? AND status NOT IN ('completed', 'cancelled') LIMIT 1",
               )
-              .get(tableRow.id) as { id: number } | undefined;
+              .get(tableRow.id) as { id: number; order_number: string } | undefined;
             if (existingActiveOrder) {
-              throw Object.assign(new Error('Table already has an active order'), {
+              const message = `Order ${existingActiveOrder.order_number} is already open on this table. Add items to that order instead.`;
+              throw Object.assign(new Error(message), {
                 statusCode: 409,
                 code: 'table_occupied',
                 existing_order_id: existingActiveOrder.id,

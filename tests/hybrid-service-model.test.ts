@@ -254,6 +254,54 @@ async function main() {
     });
     assertEqualOrThrow(badModel.status, 400, 'unknown service model is rejected');
 
+    const homeDefault = await req({ path: '/api/settings/business', method: 'GET' });
+    assertEqualOrThrow(
+      homeDefault.body.pos_home_view,
+      'menu',
+      'an install without a saved POS home screen opens the classic menu',
+    );
+    const homeTables = await req({
+      path: '/api/settings/business',
+      method: 'PUT',
+      body: { pos_home_view: 'tables' },
+    });
+    assertEqualOrThrow(homeTables.status, 200, 'the POS home screen can be set to tables');
+    assertEqualOrThrow(
+      homeTables.body.pos_home_view,
+      'tables',
+      'the saved home screen is reported',
+    );
+    const badHome = await req({
+      path: '/api/settings/business',
+      method: 'PUT',
+      body: { pos_home_view: 'kitchen' },
+    });
+    assertEqualOrThrow(badHome.status, 400, 'an unknown POS home screen is rejected');
+    setStoreSetting(db, 'pos_home_view', 'menu');
+    assertEqualOrThrow(
+      homeDefault.body.pos_floor_layout,
+      'grid',
+      'the POS table floor defaults to cards',
+    );
+    const floorplan = await req({
+      path: '/api/settings/business',
+      method: 'PUT',
+      body: { pos_floor_layout: 'floorplan' },
+    });
+    assertEqualOrThrow(floorplan.status, 200, 'the POS table layout can be set to the floor plan');
+    assertEqualOrThrow(
+      floorplan.body.pos_floor_layout,
+      'floorplan',
+      'the saved table layout is reported',
+    );
+    const badLayout = await req({
+      path: '/api/settings/business',
+      method: 'PUT',
+      body: { pos_floor_layout: 'map' },
+    });
+    assertEqualOrThrow(badLayout.status, 400, 'an unknown POS table layout is rejected');
+    setStoreSetting(db, 'pos_floor_layout', 'grid');
+
     setStoreSetting(db, 'billing_type', 'postpaid');
     setStoreSetting(db, 'service_model', 'finedine');
     assertEqualOrThrow(isOrderPrepaid(db, 'takeaway'), false, 'postpaid venue stays postpaid');

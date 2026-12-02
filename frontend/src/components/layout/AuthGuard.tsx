@@ -14,6 +14,7 @@ export const LANDING_PAGE_CANDIDATES = [
   ['pos.use', '/pos'],
   ['dashboard.view', '/dashboard'],
   ['orders.read', '/orders'],
+  ['channel-orders.manage', '/channel-orders'],
   ['kitchen.use', '/kds'],
   ['tables.view', '/tables'],
   ['whatsapp.use', '/whatsapp'],

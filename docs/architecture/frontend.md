@@ -157,15 +157,19 @@ and status colours as the Tables page floor plan
 ([`floorplan-geometry.ts`](../../frontend/src/components/tables/floorplan-geometry.ts)), keeping saved
 positions and arranging unplaced tables automatically. Tapping a free or reserved table selects it
 for a dine-in order and opens the menu; tapping an occupied table opens the existing
-`TableCheckoutModal`; Takeaway, Delivery and Online start those order types. While an
-order is open in table-first mode, the order-type tabs and the top-bar table button are hidden and a
-"← Tables" header names the table or order type, because the type was chosen on the floor. After an
-order is placed, sent to payment, or paid at prepaid checkout, the POS returns to the floor. When the
+`TableCheckoutModal`; Takeaway, Delivery and Online start those order types. Picking a different
+table or order type than the one in the cart starts a fresh cart: it drops the cart's table and
+any "add items" target, and asks before discarding unsent items. While an order is open in
+table-first mode, the order-type tabs and the top-bar table button are hidden and a "← Tables"
+header names the table or order type, because the type was chosen on the floor. After an order is
+placed, sent to payment, or paid at prepaid checkout, the POS returns to the floor. When the
 resolved home is the menu, `/pos` shows the classic screen with no floor controls. The home screen is
-chosen once per visit, after tables load, so a later settings sync never moves the cashier away from
-an open order. While the floor is visible and the window is focused, the POS refreshes tables every
-five seconds. The floor and the table picker share `posTableStatus()`, so a table with an open order
-shows as occupied whatever its stored status.
+chosen once per store, after tables load, and stays on the menu when the cart already holds an
+order, so neither a slow table load nor a later settings sync moves the cashier away from an open
+order. While the floor is visible and the window is focused, the POS refreshes tables every ten
+seconds without order items, which the floor does not show. The floor and the table picker share
+`posTableStatus()`, so a table with an open order shows as occupied, and its checkout stays
+reachable, whatever its stored status, including `cleaning`.
 
 ### Split-check availability is a state, not a hidden button
 

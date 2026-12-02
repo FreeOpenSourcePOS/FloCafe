@@ -1350,7 +1350,10 @@
     "validationGenericEvidenceHint": "Contacte a soporte solo si cree que esta validación rechazó una solicitud válida.",
     "readyMadeNoKitchen": "Listo, sin cocina",
     "floorUnsentCart": "Artículos sin enviar: {count}",
-    "floorContinueOrder": "Continuar pedido"
+    "floorContinueOrder": "Continuar pedido",
+    "floorDiscardTitle": "¿Empezar un pedido nuevo?",
+    "floorDiscardMessage": "Se quitarán {count} artículos sin enviar. Para conservarlos, vuelve y envía o retén este pedido primero.",
+    "floorDiscardConfirm": "Descartar artículos"
   },
   "printTest": {
     "amt": "Total",

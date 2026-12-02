@@ -1350,7 +1350,10 @@
     "validationGenericEvidenceHint": "ติดต่อฝ่ายสนับสนุนเฉพาะเมื่อคุณเห็นว่าการตรวจสอบนี้ปฏิเสธคำขอที่ถูกต้อง",
     "readyMadeNoKitchen": "พร้อมขาย ไม่ผ่านครัว",
     "floorUnsentCart": "รายการที่ยังไม่ได้ส่ง: {count}",
-    "floorContinueOrder": "ทำรายการสั่งต่อ"
+    "floorContinueOrder": "ทำรายการสั่งต่อ",
+    "floorDiscardTitle": "เริ่มออร์เดอร์ใหม่?",
+    "floorDiscardMessage": "รายการที่ยังไม่ส่ง {count} รายการจะถูกลบ หากต้องการเก็บไว้ ให้กลับไปส่งหรือพักออร์เดอร์นี้ก่อน",
+    "floorDiscardConfirm": "ทิ้งรายการ"
   },
   "printTest": {
     "amt": "จำนวนเงิน",

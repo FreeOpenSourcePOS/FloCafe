@@ -1350,7 +1350,10 @@
     "validationGenericEvidenceHint": "Chỉ liên hệ hỗ trợ nếu bạn cho rằng bước kiểm tra này đã từ chối một yêu cầu hợp lệ.",
     "readyMadeNoKitchen": "Làm sẵn, không qua bếp",
     "floorUnsentCart": "Món chưa gửi: {count}",
-    "floorContinueOrder": "Tiếp tục đơn"
+    "floorContinueOrder": "Tiếp tục đơn",
+    "floorDiscardTitle": "Bắt đầu đơn mới?",
+    "floorDiscardMessage": "{count} món chưa gửi sẽ bị xóa. Để giữ lại, hãy quay lại và gửi hoặc tạm giữ đơn này trước.",
+    "floorDiscardConfirm": "Bỏ các món"
   },
   "printTest": {
     "amt": "Số tiền",

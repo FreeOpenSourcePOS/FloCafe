@@ -1350,7 +1350,10 @@
     "validationGenericEvidenceHint": "Tuntuɓi tallafi kawai idan kuna ganin wannan tantancewar ta ƙi amsar ingantacciyar buƙata.",
     "readyMadeNoKitchen": "An shirya, babu kicin",
     "floorUnsentCart": "Kayayyakin da ba a aika ba: {count}",
-    "floorContinueOrder": "Ci gaba da oda"
+    "floorContinueOrder": "Ci gaba da oda",
+    "floorDiscardTitle": "Fara sabon oda?",
+    "floorDiscardMessage": "Za a cire kayayyaki {count} da ba a aika ba. Don ajiye su, koma ka aika ko ka riƙe wannan odar tukuna.",
+    "floorDiscardConfirm": "Watsar da kayayyaki"
   },
   "printTest": {
     "amt": "Kuɗi",

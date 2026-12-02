@@ -1350,7 +1350,10 @@
     "validationGenericEvidenceHint": "Only contact support if you believe this validation check rejected a valid request.",
     "readyMadeNoKitchen": "Ready-made, no kitchen",
     "floorUnsentCart": "Unsent items: {count}",
-    "floorContinueOrder": "Continue order"
+    "floorContinueOrder": "Continue order",
+    "floorDiscardTitle": "Start a new order?",
+    "floorDiscardMessage": "{count} unsent items will be removed. To keep them, go back and send or hold this order first.",
+    "floorDiscardConfirm": "Discard items"
   },
   "printTest": {
     "amt": "Amt",

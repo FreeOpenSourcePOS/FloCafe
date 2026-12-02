@@ -1350,7 +1350,10 @@
     "validationGenericEvidenceHint": "Kontaktieren Sie den Support nur, wenn diese Prüfung Ihrer Ansicht nach eine gültige Anfrage abgelehnt hat.",
     "readyMadeNoKitchen": "Fertigprodukt, keine Küche",
     "floorUnsentCart": "Nicht gesendete Artikel: {count}",
-    "floorContinueOrder": "Bestellung fortsetzen"
+    "floorContinueOrder": "Bestellung fortsetzen",
+    "floorDiscardTitle": "Neue Bestellung beginnen?",
+    "floorDiscardMessage": "{count} nicht gesendete Artikel werden entfernt. Um sie zu behalten, gehen Sie zurück und senden oder parken Sie diese Bestellung zuerst.",
+    "floorDiscardConfirm": "Artikel verwerfen"
   },
   "printTest": {
     "amt": "Betrag",

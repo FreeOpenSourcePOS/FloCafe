@@ -1350,7 +1350,10 @@
     "validationGenericEvidenceHint": "Makipag-ugnayan lang sa support kung naniniwala kang tinanggihan ng pagsusuring ito ang isang wastong kahilingan.",
     "readyMadeNoKitchen": "Handa na, walang kusina",
     "floorUnsentCart": "Mga item na hindi pa naipapadala: {count}",
-    "floorContinueOrder": "Ituloy ang order"
+    "floorContinueOrder": "Ituloy ang order",
+    "floorDiscardTitle": "Magsimula ng bagong order?",
+    "floorDiscardMessage": "Aalisin ang {count} item na hindi pa naipadala. Para itago ang mga ito, bumalik at ipadala o i-hold muna ang order na ito.",
+    "floorDiscardConfirm": "Itapon ang mga item"
   },
   "printTest": {
     "amt": "Halaga",

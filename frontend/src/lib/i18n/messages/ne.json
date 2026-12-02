@@ -1350,7 +1350,10 @@
     "validationGenericEvidenceHint": "यो प्रमाणीकरण जाँचले मान्य अनुरोध अस्वीकार गरेको लाग्छ भने मात्र सहायतामा सम्पर्क गर्नुहोस्।",
     "readyMadeNoKitchen": "तयार, भान्छा चाहिँदैन",
     "floorUnsentCart": "नपठाइएका वस्तुहरू: {count}",
-    "floorContinueOrder": "अर्डर जारी राख्नुहोस्"
+    "floorContinueOrder": "अर्डर जारी राख्नुहोस्",
+    "floorDiscardTitle": "नयाँ अर्डर सुरु गर्ने?",
+    "floorDiscardMessage": "नपठाइएका {count} वस्तु हटाइनेछन्। राख्न, फर्केर पहिले यो अर्डर पठाउनुहोस् वा होल्ड गर्नुहोस्।",
+    "floorDiscardConfirm": "वस्तु हटाउनुहोस्"
   },
   "printTest": {
     "amt": "रकम",

@@ -1350,7 +1350,10 @@
     "validationGenericEvidenceHint": "Wasiliana na usaidizi tu ikiwa unaamini ukaguzi huu umekataa ombi halali.",
     "readyMadeNoKitchen": "Tayari, bila jikoni",
     "floorUnsentCart": "Bidhaa ambazo hazijatumwa: {count}",
-    "floorContinueOrder": "Endelea na oda"
+    "floorContinueOrder": "Endelea na oda",
+    "floorDiscardTitle": "Anza oda mpya?",
+    "floorDiscardMessage": "Bidhaa {count} ambazo hazijatumwa zitaondolewa. Ili kuzihifadhi, rudi na utume au ushikilie oda hii kwanza.",
+    "floorDiscardConfirm": "Tupa bidhaa"
   },
   "printTest": {
     "amt": "Kiasi",

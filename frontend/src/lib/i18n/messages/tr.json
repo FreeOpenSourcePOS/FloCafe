@@ -1350,7 +1350,10 @@
     "validationGenericEvidenceHint": "Yalnızca bu doğrulama kontrolünün geçerli bir isteği reddettiğini düşünüyorsanız destekle iletişime geçin.",
     "readyMadeNoKitchen": "Hazır, mutfak yok",
     "floorUnsentCart": "Gönderilmemiş ürünler: {count}",
-    "floorContinueOrder": "Siparişe devam et"
+    "floorContinueOrder": "Siparişe devam et",
+    "floorDiscardTitle": "Yeni sipariş başlatılsın mı?",
+    "floorDiscardMessage": "Gönderilmemiş {count} ürün kaldırılacak. Saklamak için geri dönüp önce bu siparişi gönderin veya bekletin.",
+    "floorDiscardConfirm": "Ürünleri at"
   },
   "printTest": {
     "amt": "Tutar",

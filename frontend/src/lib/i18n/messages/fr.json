@@ -1350,7 +1350,10 @@
     "validationGenericEvidenceHint": "Contactez l'assistance uniquement si vous pensez que ce contrôle de validation a rejeté une demande valide.",
     "readyMadeNoKitchen": "Prêt, sans cuisine",
     "floorUnsentCart": "Articles non envoyés : {count}",
-    "floorContinueOrder": "Reprendre la commande"
+    "floorContinueOrder": "Reprendre la commande",
+    "floorDiscardTitle": "Commencer une nouvelle commande ?",
+    "floorDiscardMessage": "{count} articles non envoyés seront retirés. Pour les garder, revenez et envoyez ou mettez en attente cette commande d’abord.",
+    "floorDiscardConfirm": "Supprimer les articles"
   },
   "printTest": {
     "amt": "Montant",

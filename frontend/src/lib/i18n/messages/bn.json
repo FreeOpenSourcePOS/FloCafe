@@ -1350,7 +1350,10 @@
     "validationGenericEvidenceHint": "আপনি যদি মনে করেন এই যাচাইকরণটি একটি বৈধ অনুরোধ প্রত্যাখ্যান করেছে, তবেই সাপোর্টে যোগাযোগ করুন।",
     "readyMadeNoKitchen": "তৈরি, রান্নাঘর লাগে না",
     "floorUnsentCart": "না পাঠানো আইটেম: {count}",
-    "floorContinueOrder": "অর্ডার চালিয়ে যান"
+    "floorContinueOrder": "অর্ডার চালিয়ে যান",
+    "floorDiscardTitle": "নতুন অর্ডার শুরু করবেন?",
+    "floorDiscardMessage": "{count}টি না-পাঠানো আইটেম সরিয়ে ফেলা হবে। রাখতে চাইলে আগে ফিরে গিয়ে এই অর্ডার পাঠান বা হোল্ড করুন।",
+    "floorDiscardConfirm": "আইটেম বাদ দিন"
   },
   "printTest": {
     "amt": "এএমটি",

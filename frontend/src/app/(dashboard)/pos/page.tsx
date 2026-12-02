@@ -428,7 +428,7 @@ export default function POSPage() {
   const [counters, setCounters] = useState<Counter[]>([]);
   const [activeCounter, setActiveCounter] = useState<Counter | null>(null);
   const [posView, setPosView] = useState<'floor' | 'menu'>('menu');
-  const [homeViewDecided, setHomeViewDecided] = useState(false);
+  const [homeViewDecidedFor, setHomeViewDecidedFor] = useState<string | null>(null);
   const [showPaymentQueue, setShowPaymentQueue] = useState(false);
   const [paymentQueueCount, setPaymentQueueCount] = useState(0);
   const [paymentQueueBlockedCount, setPaymentQueueBlockedCount] = useState(0);
@@ -1530,10 +1530,12 @@ export default function POSPage() {
     }
   };
 
-  const refreshTables = async () => {
+  const refreshTables = async ({ withItems = true }: { withItems?: boolean } = {}) => {
     if (!isRestaurant || !tablesRequired) return;
     try {
-      const { data } = await api.get('/tables?active=1&include_items=1');
+      const { data } = await api.get(
+        withItems ? '/tables?active=1&include_items=1' : '/tables?active=1',
+      );
       setTables(data.tables || []);
     } catch {
       /* ignore */
@@ -1566,10 +1568,12 @@ export default function POSPage() {
   const tableFirst = posHome.view === 'tables';
   const showFloor = posView === 'floor' && tableFirst;
 
-  // Decide the home screen once tables have loaded, so a later settings sync never yanks an open order away.
-  if (!homeViewDecided && tables.length > 0) {
-    setHomeViewDecided(true);
-    if (posHome.view === 'tables') setPosView('floor');
+  // Decide the home screen once per store after tables load; never pull an order in progress off the menu.
+  const homeStoreKey = String(currentStoreId);
+  if (homeViewDecidedFor !== homeStoreKey && tables.length > 0) {
+    setHomeViewDecidedFor(homeStoreKey);
+    const orderInProgress = cart.items.length > 0 || pendingOrder !== null;
+    setPosView(posHome.view === 'tables' && !orderInProgress ? 'floor' : 'menu');
   }
 
   const returnToFloorAfterOrder = () => {
@@ -1583,10 +1587,11 @@ export default function POSPage() {
   useEffect(() => {
     if (!showFloor) return;
     const tick = () => {
-      if (document.visibilityState === 'visible') void refreshTablesRef.current();
+      if (document.visibilityState === 'visible')
+        void refreshTablesRef.current({ withItems: false });
     };
     tick();
-    const interval = setInterval(tick, 5000);
+    const interval = setInterval(tick, 10000);
     window.addEventListener('focus', tick);
     return () => {
       clearInterval(interval);
@@ -3802,7 +3807,29 @@ export default function POSPage() {
     }
   };
 
-  const handleFloorSelectFree = (table: Table) => {
+  /** Switching to another table or order type from the floor never carries unsent items or add-items mode along. */
+  const leaveOrderForFloorTarget = async (
+    orderType: 'dine_in' | 'takeaway' | 'delivery' | 'online',
+    tableId: string | null,
+  ) => {
+    const sameTarget =
+      cart.orderType === orderType && (orderType !== 'dine_in' || cart.tableId === tableId);
+    if (sameTarget) return true;
+    if (cart.items.length > 0) {
+      const discard = await confirm(t('floorDiscardMessage', { count: cart.itemCount() }), {
+        title: t('floorDiscardTitle'),
+        confirmLabel: t('floorDiscardConfirm'),
+        destructive: true,
+      });
+      if (!discard) return false;
+    }
+    setPendingOrder(null);
+    cart.clearCart();
+    return true;
+  };
+
+  const handleFloorSelectFree = async (table: Table) => {
+    if (!(await leaveOrderForFloorTarget('dine_in', table.id))) return;
     if (cart.orderType !== 'dine_in') cart.setOrderType('dine_in');
     const reservedCustomer =
       table.status === 'reserved' && table.reservation_customer_id
@@ -3817,12 +3844,15 @@ export default function POSPage() {
   };
 
   const handleFloorSelectHeld = async (tableId: string) => {
+    if (!(await leaveOrderForFloorTarget('dine_in', tableId))) return;
     await handleSelectHeldTable(tableId);
     setPosView('menu');
   };
 
-  const handleFloorStartOrderType = (orderType: 'takeaway' | 'delivery' | 'online') => {
+  const handleFloorStartOrderType = async (orderType: 'takeaway' | 'delivery' | 'online') => {
+    if (!(await leaveOrderForFloorTarget(orderType, null))) return;
     cart.setOrderType(orderType);
+    cart.setTableId(null);
     setPosView('menu');
   };
 

@@ -1350,7 +1350,10 @@
     "validationGenericEvidenceHint": "Звертайтеся до підтримки лише якщо ви вважаєте, що ця перевірка відхилила коректний запит.",
     "readyMadeNoKitchen": "Готовий товар, без кухні",
     "floorUnsentCart": "Невідправлені позиції: {count}",
-    "floorContinueOrder": "Продовжити замовлення"
+    "floorContinueOrder": "Продовжити замовлення",
+    "floorDiscardTitle": "Почати нове замовлення?",
+    "floorDiscardMessage": "{count} невідправлених позицій буде видалено. Щоб зберегти їх, поверніться й спершу надішліть або відкладіть це замовлення.",
+    "floorDiscardConfirm": "Видалити позиції"
   },
   "printTest": {
     "amt": "Сума",

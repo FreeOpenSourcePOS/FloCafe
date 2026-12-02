@@ -1350,7 +1350,10 @@
     "validationGenericEvidenceHint": "ਜੇ ਤੁਹਾਨੂੰ ਲੱਗਦਾ ਹੈ ਕਿ ਇਸ ਜਾਂਚ ਨੇ ਕਿਸੇ ਵੈਧ ਬੇਨਤੀ ਨੂੰ ਰੱਦ ਕੀਤਾ ਹੈ ਤਾਂ ਹੀ ਸਹਾਇਤਾ ਨਾਲ ਸੰਪਰਕ ਕਰੋ।",
     "readyMadeNoKitchen": "ਤਿਆਰ, ਰਸੋਈ ਨਹੀਂ",
     "floorUnsentCart": "ਨਾ ਭੇਜੀਆਂ ਆਈਟਮਾਂ: {count}",
-    "floorContinueOrder": "ਆਰਡਰ ਜਾਰੀ ਰੱਖੋ"
+    "floorContinueOrder": "ਆਰਡਰ ਜਾਰੀ ਰੱਖੋ",
+    "floorDiscardTitle": "ਨਵਾਂ ਆਰਡਰ ਸ਼ੁਰੂ ਕਰੀਏ?",
+    "floorDiscardMessage": "{count} ਨਾ ਭੇਜੀਆਂ ਆਈਟਮਾਂ ਹਟਾ ਦਿੱਤੀਆਂ ਜਾਣਗੀਆਂ। ਰੱਖਣ ਲਈ ਵਾਪਸ ਜਾ ਕੇ ਪਹਿਲਾਂ ਇਹ ਆਰਡਰ ਭੇਜੋ ਜਾਂ ਹੋਲਡ ਕਰੋ।",
+    "floorDiscardConfirm": "ਆਈਟਮਾਂ ਹਟਾਓ"
   },
   "printTest": {
     "amt": "ਰਕਮ",

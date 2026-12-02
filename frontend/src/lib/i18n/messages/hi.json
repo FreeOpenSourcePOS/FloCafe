@@ -1350,7 +1350,10 @@
     "validationGenericEvidenceHint": "यदि आपको लगता है कि इस सत्यापन जांच ने किसी वैध अनुरोध को अस्वीकार किया है तभी सहायता से संपर्क करें।",
     "readyMadeNoKitchen": "तैयार, रसोई नहीं",
     "floorUnsentCart": "न भेजे गए आइटम: {count}",
-    "floorContinueOrder": "ऑर्डर जारी रखें"
+    "floorContinueOrder": "ऑर्डर जारी रखें",
+    "floorDiscardTitle": "नया ऑर्डर शुरू करें?",
+    "floorDiscardMessage": "{count} न भेजे गए आइटम हटा दिए जाएँगे। उन्हें रखने के लिए वापस जाकर पहले यह ऑर्डर भेजें या होल्ड करें।",
+    "floorDiscardConfirm": "आइटम हटाएँ"
   },
   "printTest": {
     "amt": "राशि",

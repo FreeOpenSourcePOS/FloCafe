@@ -1350,7 +1350,10 @@
     "validationGenericEvidenceHint": "仅在您认为此校验拒绝了有效请求时联系支持。",
     "readyMadeNoKitchen": "现成品，无需厨房",
     "floorUnsentCart": "未发送的菜品：{count}",
-    "floorContinueOrder": "继续点单"
+    "floorContinueOrder": "继续点单",
+    "floorDiscardTitle": "要开始新订单吗？",
+    "floorDiscardMessage": "将移除 {count} 项未发送的商品。如需保留，请先返回并发送或挂起此订单。",
+    "floorDiscardConfirm": "丢弃商品"
   },
   "printTest": {
     "amt": "金额",

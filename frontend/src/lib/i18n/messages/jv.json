@@ -1350,7 +1350,10 @@
     "validationGenericEvidenceHint": "Hubungi dhukungan mung yen sampeyan yakin pamriksan validasi iki nolak panjalukan sing bener.",
     "readyMadeNoKitchen": "Siap adol, tanpa pawon",
     "floorUnsentCart": "Barang durung dikirim: {count}",
-    "floorContinueOrder": "Terusake pesenan"
+    "floorContinueOrder": "Terusake pesenan",
+    "floorDiscardTitle": "Miwiti pesenan anyar?",
+    "floorDiscardMessage": "{count} item sing durung dikirim bakal dibusak. Kanggo nyimpen, bali lan kirim utawa tahan pesenan iki dhisik.",
+    "floorDiscardConfirm": "Buang item"
   },
   "printTest": {
     "amt": "Gng",

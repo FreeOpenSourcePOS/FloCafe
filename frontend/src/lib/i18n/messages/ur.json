@@ -1350,7 +1350,10 @@
     "validationGenericEvidenceHint": "اگر آپ سمجھتے ہیں کہ اس تصدیقی جانچ نے کسی درست درخواست کو مسترد کیا ہے تو ہی سپورٹ سے رابطہ کریں۔",
     "readyMadeNoKitchen": "تیار، باورچی خانہ نہیں",
     "floorUnsentCart": "نہ بھیجی گئی اشیاء: {count}",
-    "floorContinueOrder": "آرڈر جاری رکھیں"
+    "floorContinueOrder": "آرڈر جاری رکھیں",
+    "floorDiscardTitle": "نیا آرڈر شروع کریں؟",
+    "floorDiscardMessage": "{count} نہ بھیجی گئی اشیاء ہٹا دی جائیں گی۔ انہیں رکھنے کے لیے واپس جا کر پہلے یہ آرڈر بھیجیں یا ہولڈ کریں۔",
+    "floorDiscardConfirm": "اشیاء ہٹائیں"
   },
   "printTest": {
     "amt": "رقم",

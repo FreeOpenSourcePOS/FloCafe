@@ -49,9 +49,9 @@ export const statusStyles: Record<
   },
 };
 
-/** A table with an open order is occupied even if its stored status was manually changed. */
+/** A table with an open order is occupied whatever its stored status, so its bill stays reachable. */
 export function posTableStatus(table: Table): Table['status'] {
-  if (table.status !== 'cleaning' && (table.current_order || table.activeOrder)) return 'occupied';
+  if (table.current_order || table.activeOrder) return 'occupied';
   return table.status;
 }
 
@@ -112,7 +112,7 @@ export default function TablePickerModal({
             const isSelected = selectedTableId === table.id;
             const status = posTableStatus(table);
             const style = statusStyles[status] || statusStyles.available;
-            const isDisabled = table.status === 'cleaning';
+            const isDisabled = status === 'cleaning';
 
             return (
               <button

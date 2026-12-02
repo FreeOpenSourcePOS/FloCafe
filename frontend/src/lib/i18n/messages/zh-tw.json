@@ -1350,7 +1350,10 @@
     "validationGenericEvidenceHint": "僅在您認為此驗證檢查拒絕了有效請求時才聯繫支援。",
     "readyMadeNoKitchen": "現成品，無需廚房",
     "floorUnsentCart": "未送出的品項：{count}",
-    "floorContinueOrder": "繼續點單"
+    "floorContinueOrder": "繼續點單",
+    "floorDiscardTitle": "要開始新訂單嗎？",
+    "floorDiscardMessage": "將移除 {count} 項未送出的品項。若要保留，請先返回並送出或暫存此訂單。",
+    "floorDiscardConfirm": "捨棄品項"
   },
   "printTest": {
     "amt": "金額",

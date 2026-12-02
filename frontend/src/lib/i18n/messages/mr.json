@@ -1350,7 +1350,10 @@
     "validationGenericEvidenceHint": "या पडताळणीने वैध विनंती नाकारली आहे असे वाटत असल्यासच मदतीशी संपर्क साधा.",
     "readyMadeNoKitchen": "तयार, स्वयंपाकघर नाही",
     "floorUnsentCart": "न पाठवलेल्या वस्तू: {count}",
-    "floorContinueOrder": "ऑर्डर सुरू ठेवा"
+    "floorContinueOrder": "ऑर्डर सुरू ठेवा",
+    "floorDiscardTitle": "नवीन ऑर्डर सुरू करायची?",
+    "floorDiscardMessage": "न पाठवलेले {count} आयटम काढले जातील. ते ठेवण्यासाठी मागे जा आणि आधी ही ऑर्डर पाठवा किंवा होल्ड करा.",
+    "floorDiscardConfirm": "आयटम काढा"
   },
   "printTest": {
     "amt": "रक्कम",

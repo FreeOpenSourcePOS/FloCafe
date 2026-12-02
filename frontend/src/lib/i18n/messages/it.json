@@ -1350,7 +1350,10 @@
     "validationGenericEvidenceHint": "Contatta il supporto solo se ritieni che questo controllo di convalida abbia rifiutato una richiesta valida.",
     "readyMadeNoKitchen": "Pronto, senza cucina",
     "floorUnsentCart": "Articoli non inviati: {count}",
-    "floorContinueOrder": "Continua l'ordine"
+    "floorContinueOrder": "Continua l'ordine",
+    "floorDiscardTitle": "Iniziare un nuovo ordine?",
+    "floorDiscardMessage": "{count} articoli non inviati verranno rimossi. Per tenerli, torna indietro e invia o sospendi prima questo ordine.",
+    "floorDiscardConfirm": "Scarta articoli"
   },
   "printTest": {
     "amt": "Importo",

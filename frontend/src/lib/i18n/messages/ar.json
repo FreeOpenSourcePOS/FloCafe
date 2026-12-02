@@ -1350,7 +1350,10 @@
     "validationGenericEvidenceHint": "لا تتواصل مع الدعم إلا إذا كنت تعتقد أن فحص التحقق هذا رفض طلبًا صالحًا.",
     "readyMadeNoKitchen": "جاهز، دون مطبخ",
     "floorUnsentCart": "عناصر غير مرسلة: {count}",
-    "floorContinueOrder": "متابعة الطلب"
+    "floorContinueOrder": "متابعة الطلب",
+    "floorDiscardTitle": "بدء طلب جديد؟",
+    "floorDiscardMessage": "ستتم إزالة {count} من العناصر غير المرسلة. للاحتفاظ بها، ارجع وأرسل هذا الطلب أو علّقه أولاً.",
+    "floorDiscardConfirm": "تجاهل العناصر"
   },
   "printTest": {
     "amt": "المبلغ",

@@ -1350,7 +1350,10 @@
     "validationGenericEvidenceHint": "この入力確認によって正しい操作が拒否されたと思われる場合のみサポートへご連絡ください。",
     "readyMadeNoKitchen": "既製品・厨房不要",
     "floorUnsentCart": "未送信の商品: {count}",
-    "floorContinueOrder": "注文を続ける"
+    "floorContinueOrder": "注文を続ける",
+    "floorDiscardTitle": "新しい注文を始めますか？",
+    "floorDiscardMessage": "未送信の{count}品目が削除されます。残すには、戻ってこの注文を先に送信または保留してください。",
+    "floorDiscardConfirm": "品目を破棄"
   },
   "printTest": {
     "amt": "金額",

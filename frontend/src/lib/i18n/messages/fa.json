@@ -1350,7 +1350,10 @@
     "validationGenericEvidenceHint": "تنها در صورتی با پشتیبانی تماس بگیرید که مطمئن هستید این اعتبارسنجی یک درخواست معتبر را رد کرده است.",
     "readyMadeNoKitchen": "آماده، بدون آشپزخانه",
     "floorUnsentCart": "اقلام ارسال‌نشده: {count}",
-    "floorContinueOrder": "ادامهٔ سفارش"
+    "floorContinueOrder": "ادامهٔ سفارش",
+    "floorDiscardTitle": "سفارش جدید شروع شود؟",
+    "floorDiscardMessage": "{count} قلم ارسال‌نشده حذف می‌شود. برای نگه داشتن آن‌ها، برگردید و ابتدا این سفارش را ارسال یا نگه دارید.",
+    "floorDiscardConfirm": "حذف اقلام"
   },
   "printTest": {
     "amt": "مبلغ",

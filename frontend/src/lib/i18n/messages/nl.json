@@ -1350,7 +1350,10 @@
     "validationGenericEvidenceHint": "Neem alleen contact op met support als u denkt dat deze validatiecontrole een geldig verzoek heeft geweigerd.",
     "readyMadeNoKitchen": "Kant-en-klaar, geen keuken",
     "floorUnsentCart": "Niet verzonden artikelen: {count}",
-    "floorContinueOrder": "Bestelling hervatten"
+    "floorContinueOrder": "Bestelling hervatten",
+    "floorDiscardTitle": "Nieuwe bestelling starten?",
+    "floorDiscardMessage": "{count} niet-verzonden artikelen worden verwijderd. Ga terug en verstuur of parkeer deze bestelling eerst om ze te houden.",
+    "floorDiscardConfirm": "Artikelen verwijderen"
   },
   "printTest": {
     "amt": "Bedrag",

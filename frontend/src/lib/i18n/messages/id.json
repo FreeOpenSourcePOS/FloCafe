@@ -1350,7 +1350,10 @@
     "validationGenericEvidenceHint": "Hubungi dukungan hanya jika Anda yakin pemeriksaan validasi ini menolak permintaan yang sah.",
     "readyMadeNoKitchen": "Siap jual, tanpa dapur",
     "floorUnsentCart": "Item belum dikirim: {count}",
-    "floorContinueOrder": "Lanjutkan pesanan"
+    "floorContinueOrder": "Lanjutkan pesanan",
+    "floorDiscardTitle": "Mulai pesanan baru?",
+    "floorDiscardMessage": "{count} item yang belum dikirim akan dihapus. Untuk menyimpannya, kembali lalu kirim atau tahan pesanan ini terlebih dahulu.",
+    "floorDiscardConfirm": "Buang item"
   },
   "printTest": {
     "amt": "Jml",

@@ -327,8 +327,13 @@ function testTablePickerTreatsOpenOrderAsOccupied() {
   );
   assert.equal(
     posTableStatus({ ...mockTable('tbl-clean', 'T6', 'cleaning'), current_order: openOrder }),
+    'occupied',
+    'a cleaning-marked table with an open order is occupied, so its checkout stays reachable',
+  );
+  assert.equal(
+    posTableStatus(mockTable('tbl-clean-empty', 'T5', 'cleaning')),
     'cleaning',
-    'a cleaning table stays cleaning',
+    'a cleaning table with no order stays cleaning',
   );
 
   const selected: string[] = [];

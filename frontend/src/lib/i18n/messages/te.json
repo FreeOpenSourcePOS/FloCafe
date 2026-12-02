@@ -1350,7 +1350,10 @@
     "validationGenericEvidenceHint": "ఈ ధృవీకరణ తనిఖీ సరైన అభ్యర్థనను తిరస్కరించిందని మీరు భావిస్తే మాత్రమే సపోర్ట్ను సంప్రదించండి.",
     "readyMadeNoKitchen": "సిద్ధం, వంటగది లేదు",
     "floorUnsentCart": "పంపని ఐటెమ్లు: {count}",
-    "floorContinueOrder": "ఆర్డర్ కొనసాగించండి"
+    "floorContinueOrder": "ఆర్డర్ కొనసాగించండి",
+    "floorDiscardTitle": "కొత్త ఆర్డర్ ప్రారంభించాలా?",
+    "floorDiscardMessage": "పంపని {count} అంశాలు తీసివేయబడతాయి. వాటిని ఉంచాలంటే, వెనక్కి వెళ్లి ముందుగా ఈ ఆర్డర్ను పంపండి లేదా హోల్డ్ చేయండి.",
+    "floorDiscardConfirm": "అంశాలను తీసివేయి"
   },
   "printTest": {
     "amt": "మొత్తం",

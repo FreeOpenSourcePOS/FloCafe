@@ -1350,7 +1350,10 @@
     "validationGenericEvidenceHint": "Kontaktoni mbështetjen vetëm nëse mendoni se ky kontroll verifikimi refuzoi një kërkesë të vlefshme.",
     "readyMadeNoKitchen": "Gati, pa kuzhinë",
     "floorUnsentCart": "Artikuj të padërguar: {count}",
-    "floorContinueOrder": "Vazhdo porosinë"
+    "floorContinueOrder": "Vazhdo porosinë",
+    "floorDiscardTitle": "Të fillojmë një porosi të re?",
+    "floorDiscardMessage": "{count} artikuj të padërguar do të hiqen. Për t’i mbajtur, kthehu dhe dërgo ose mbaj në pritje këtë porosi fillimisht.",
+    "floorDiscardConfirm": "Hiq artikujt"
   },
   "printTest": {
     "amt": "Shuma",

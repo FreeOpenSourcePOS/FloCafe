@@ -1347,7 +1347,9 @@
     "validationClosedBooksGuidance": "Ngày kinh doanh hôm nay đã chốt và không thể mở lại. Đơn hàng mới và giao dịch tiền mặt sẽ tiếp tục vào ngày kinh doanh tiếp theo.",
     "validationClosedBooksEvidenceHint": "Chỉ liên hệ hỗ trợ nếu ngày kinh doanh hôm nay hiển thị đã chốt sai ngày hoặc sai múi giờ của cửa hàng.",
     "validationGenericEvidenceHint": "Chỉ liên hệ hỗ trợ nếu bạn cho rằng bước kiểm tra này đã từ chối một yêu cầu hợp lệ.",
-    "readyMadeNoKitchen": "Làm sẵn, không qua bếp"
+    "readyMadeNoKitchen": "Làm sẵn, không qua bếp",
+    "floorUnsentCart": "Món chưa gửi: {count}",
+    "floorContinueOrder": "Tiếp tục đơn"
   },
   "printTest": {
     "amt": "Số tiền",
@@ -2832,7 +2834,16 @@
     "serviceModelQsr": "Phục vụ nhanh",
     "serviceModelFinedine": "Nhà hàng cao cấp",
     "serviceModelHybridHint": "Đơn tại quầy và mang đi trả tiền trước, đơn tại bàn trả sau khi phục vụ. Chỉ đơn ăn tại chỗ mới cần chọn bàn.",
-    "serviceModelHybrid": "Phục vụ nhanh + nhà hàng cao cấp"
+    "serviceModelHybrid": "Phục vụ nhanh + nhà hàng cao cấp",
+    "posHomeView": "Màn hình chính POS",
+    "posHomeViewMenu": "Thực đơn (cổ điển)",
+    "posHomeViewTables": "Bàn",
+    "posHomeViewHint": "Tùy chọn Bàn mở sơ đồ bàn trước. Chỉ áp dụng khi bắt buộc chọn bàn và có ít nhất một bàn đang hoạt động.",
+    "posHomeViewThisTerminal": "Máy này",
+    "posHomeViewUseStoreDefault": "Dùng mặc định của cửa hàng",
+    "posFloorLayout": "Bố cục bàn trên POS",
+    "posFloorLayoutGrid": "Thẻ",
+    "posFloorLayoutFloorplan": "Sơ đồ mặt bằng"
   },
   "setup": {
     "alreadyCompleted": "Bản cài đặt này đã hoàn tất thiết lập. Đang chuyển đến đăng nhập…",

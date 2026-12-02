@@ -1347,7 +1347,9 @@
     "validationClosedBooksGuidance": "నేటి వ్యాపార దినం ముగించబడింది మరియు మళ్లీ తెరవడం సాధ్యం కాదు. కొత్త ఆర్డర్లు మరియు నగదు లావాదేవీలు తదుపరి వ్యాపార దినాన ప్రారంభమవుతాయి.",
     "validationClosedBooksEvidenceHint": "తప్పు స్టోర్ తేదీ లేదా టైమ్జోన్ కారణంగా నేటి వ్యాపార దినం ముగిసినట్లు కనిపిస్తే మాత్రమే సపోర్ట్ను సంప్రదించండి.",
     "validationGenericEvidenceHint": "ఈ ధృవీకరణ తనిఖీ సరైన అభ్యర్థనను తిరస్కరించిందని మీరు భావిస్తే మాత్రమే సపోర్ట్ను సంప్రదించండి.",
-    "readyMadeNoKitchen": "సిద్ధం, వంటగది లేదు"
+    "readyMadeNoKitchen": "సిద్ధం, వంటగది లేదు",
+    "floorUnsentCart": "పంపని ఐటెమ్లు: {count}",
+    "floorContinueOrder": "ఆర్డర్ కొనసాగించండి"
   },
   "printTest": {
     "amt": "మొత్తం",
@@ -2832,7 +2834,16 @@
     "serviceModelQsr": "శీఘ్ర సేవ",
     "serviceModelFinedine": "ఫైన్ డైనింగ్",
     "serviceModelHybridHint": "కౌంటర్ మరియు టేక్అవే ఆర్డర్లకు ముందే చెల్లింపు, టేబుల్ ఆర్డర్లకు సేవ తర్వాత. డైన్-ఇన్ ఆర్డర్లకు మాత్రమే టేబుల్ అవసరం.",
-    "serviceModelHybrid": "శీఘ్ర సేవ + ఫైన్ డైనింగ్"
+    "serviceModelHybrid": "శీఘ్ర సేవ + ఫైన్ డైనింగ్",
+    "posHomeView": "POS హోమ్ స్క్రీన్",
+    "posHomeViewMenu": "మెనూ (క్లాసిక్)",
+    "posHomeViewTables": "టేబుళ్లు",
+    "posHomeViewHint": "టేబుళ్లు ఎంపిక ముందుగా టేబుల్ ఫ్లోర్ను తెరుస్తుంది. టేబుళ్లు తప్పనిసరి అయి, కనీసం ఒక టేబుల్ యాక్టివ్గా ఉన్నప్పుడే వర్తిస్తుంది.",
+    "posHomeViewThisTerminal": "ఈ టెర్మినల్",
+    "posHomeViewUseStoreDefault": "స్టోర్ డిఫాల్ట్ను ఉపయోగించండి",
+    "posFloorLayout": "POS టేబుల్ లేఅవుట్",
+    "posFloorLayoutGrid": "కార్డులు",
+    "posFloorLayoutFloorplan": "ఫ్లోర్ ప్లాన్"
   },
   "setup": {
     "alreadyCompleted": "ఈ ఇన్స్టాల్లో సెటప్ ఇప్పటికే పూర్తయింది. లాగిన్కు మళ్లిస్తోంది…",

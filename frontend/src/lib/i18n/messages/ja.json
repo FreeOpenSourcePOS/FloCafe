@@ -1347,7 +1347,9 @@
     "validationClosedBooksGuidance": "本日の営業日は締め処理済みのため再開できません。新規注文および現金取引は翌営業日に再開されます。",
     "validationClosedBooksEvidenceHint": "店舗の日付またはタイムゾーンが誤っていて本日の営業日が締められている場合のみサポートへご連絡ください。",
     "validationGenericEvidenceHint": "この入力確認によって正しい操作が拒否されたと思われる場合のみサポートへご連絡ください。",
-    "readyMadeNoKitchen": "既製品・厨房不要"
+    "readyMadeNoKitchen": "既製品・厨房不要",
+    "floorUnsentCart": "未送信の商品: {count}",
+    "floorContinueOrder": "注文を続ける"
   },
   "printTest": {
     "amt": "金額",
@@ -2832,7 +2834,16 @@
     "serviceModelQsr": "クイックサービス",
     "serviceModelFinedine": "ファインダイニング",
     "serviceModelHybridHint": "カウンターとテイクアウトの注文は先払い、テーブルの注文はサービス後に支払います。テーブルが必要なのは店内飲食の注文のみです。",
-    "serviceModelHybrid": "クイックサービス＋ファインダイニング"
+    "serviceModelHybrid": "クイックサービス＋ファインダイニング",
+    "posHomeView": "POSホーム画面",
+    "posHomeViewMenu": "メニュー（クラシック）",
+    "posHomeViewTables": "テーブル",
+    "posHomeViewHint": "テーブルを選ぶと最初にフロア図が開きます。テーブル必須かつ有効なテーブルが1つ以上ある場合のみ適用されます。",
+    "posHomeViewThisTerminal": "この端末",
+    "posHomeViewUseStoreDefault": "店舗の既定を使用",
+    "posFloorLayout": "POSのテーブル表示",
+    "posFloorLayoutGrid": "カード",
+    "posFloorLayoutFloorplan": "フロアプラン"
   },
   "setup": {
     "alreadyCompleted": "このインストールではセットアップが完了しています。ログインへ移動します…",

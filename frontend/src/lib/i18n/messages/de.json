@@ -1347,7 +1347,9 @@
     "validationClosedBooksGuidance": "Der heutige Geschäftstag ist abgeschlossen und kann nicht wieder geöffnet werden. Neue Bestellungen und Bargeldbewegungen sind am nächsten Geschäftstag wieder möglich.",
     "validationClosedBooksEvidenceHint": "Kontaktieren Sie den Support nur, wenn der heutige Geschäftstag zum falschen Geschäftsdatum oder in der falschen Zeitzone als geschlossen angezeigt wird.",
     "validationGenericEvidenceHint": "Kontaktieren Sie den Support nur, wenn diese Prüfung Ihrer Ansicht nach eine gültige Anfrage abgelehnt hat.",
-    "readyMadeNoKitchen": "Fertigprodukt, keine Küche"
+    "readyMadeNoKitchen": "Fertigprodukt, keine Küche",
+    "floorUnsentCart": "Nicht gesendete Artikel: {count}",
+    "floorContinueOrder": "Bestellung fortsetzen"
   },
   "printTest": {
     "amt": "Betrag",
@@ -2832,7 +2834,16 @@
     "serviceModelQsr": "Schnellservice",
     "serviceModelFinedine": "Gehobene Gastronomie",
     "serviceModelHybridHint": "Theken- und Außer-Haus-Bestellungen werden vorab bezahlt, Tischbestellungen nach dem Service. Ein Tisch ist nur für Bestellungen vor Ort nötig.",
-    "serviceModelHybrid": "Schnellservice + gehobene Gastronomie"
+    "serviceModelHybrid": "Schnellservice + gehobene Gastronomie",
+    "posHomeView": "POS-Startbildschirm",
+    "posHomeViewMenu": "Menü (Klassisch)",
+    "posHomeViewTables": "Tische",
+    "posHomeViewHint": "Tische öffnet zuerst den Tischplan. Gilt nur, wenn Tische erforderlich sind und mindestens ein Tisch aktiv ist.",
+    "posHomeViewThisTerminal": "Dieses Terminal",
+    "posHomeViewUseStoreDefault": "Standard des Geschäfts verwenden",
+    "posFloorLayout": "Tischansicht an der Kasse",
+    "posFloorLayoutGrid": "Karten",
+    "posFloorLayoutFloorplan": "Raumplan"
   },
   "setup": {
     "alreadyCompleted": "Die Ersteinrichtung wurde bereits abgeschlossen. Weiterleitung zur Anmeldung…",

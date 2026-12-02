@@ -1347,7 +1347,9 @@
     "validationClosedBooksGuidance": "O dia comercial de hoje está fechado e não pode ser reaberto. Novos pedidos e movimentações em dinheiro retornam no próximo dia comercial.",
     "validationClosedBooksEvidenceHint": "Entre em contato com o suporte apenas se o dia comercial de hoje parecer fechado na data ou fuso horário incorretos da loja.",
     "validationGenericEvidenceHint": "Entre em contato com o suporte apenas se acreditar que esta validação recusou uma solicitação válida.",
-    "readyMadeNoKitchen": "Pronto, sem cozinha"
+    "readyMadeNoKitchen": "Pronto, sem cozinha",
+    "floorUnsentCart": "Itens não enviados: {count}",
+    "floorContinueOrder": "Continuar pedido"
   },
   "printTest": {
     "amt": "Total",
@@ -2832,7 +2834,16 @@
     "serviceModelQsr": "Serviço rápido",
     "serviceModelFinedine": "Restaurante",
     "serviceModelHybridHint": "Pedidos de balcão e para viagem são pagos antes, os de mesa após o serviço. A mesa só é obrigatória em pedidos para consumo no local.",
-    "serviceModelHybrid": "Serviço rápido + restaurante"
+    "serviceModelHybrid": "Serviço rápido + restaurante",
+    "posHomeView": "Tela inicial do PDV",
+    "posHomeViewMenu": "Cardápio (clássico)",
+    "posHomeViewTables": "Mesas",
+    "posHomeViewHint": "Mesas abre primeiro o mapa de mesas. Só se aplica quando as mesas são obrigatórias e há pelo menos uma mesa ativa.",
+    "posHomeViewThisTerminal": "Este terminal",
+    "posHomeViewUseStoreDefault": "Usar o padrão da loja",
+    "posFloorLayout": "Layout das mesas no PDV",
+    "posFloorLayoutGrid": "Cartões",
+    "posFloorLayoutFloorplan": "Planta do salão"
   },
   "setup": {
     "alreadyCompleted": "A configuração já foi concluída nesta instalação. Redirecionando para o login…",

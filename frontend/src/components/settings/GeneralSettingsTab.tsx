@@ -22,6 +22,14 @@ import {
 import { dialCodeFor } from '@/lib/phone';
 import { applyServiceModelChange, usePosSettingsStore } from '@/store/pos-settings';
 import { useAuthStore } from '@/store/auth';
+import {
+  normalizePosFloorLayout,
+  readTerminalHomeOverride,
+  writeTerminalHomeOverride,
+  type PosFloorLayout,
+  type PosHomeView,
+  type PosTerminalHomeOverride,
+} from '@/lib/pos-home-view';
 import { LANGUAGES, TENANT_STATUS_LABEL_KEYS, type Language } from '@/lib/i18n';
 import api from '@/lib/api';
 import toast from 'react-hot-toast';
@@ -72,6 +80,8 @@ export interface BusinessForm {
   billingType: 'postpaid' | 'prepaid';
   serviceModel: 'qsr' | 'finedine' | 'hybrid';
   tablesRequired: boolean;
+  posHomeView: PosHomeView;
+  posFloorLayout: PosFloorLayout;
   taxRegistered: boolean;
   taxRegistrationNumber: string;
   businessPhone: string;
@@ -455,6 +465,19 @@ export function GeneralSettingsTab({
               </div>
             </>
           )}
+          <PosHomeViewSettings
+            isAdmin={isAdmin}
+            value={form.posHomeView}
+            onChange={(value) => {
+              markHydrationTouched('posHomeView');
+              setForm((p) => ({ ...p, posHomeView: value }));
+            }}
+            layout={form.posFloorLayout}
+            onLayoutChange={(value) => {
+              markHydrationTouched('posFloorLayout');
+              setForm((p) => ({ ...p, posFloorLayout: value }));
+            }}
+          />
           <div data-setting-section="store-tax-id" className="rounded-lg">
             <label className="block text-sm text-muted-foreground mb-1">{t('taxRegistered')}</label>
             {isAdmin ? (
@@ -982,5 +1005,93 @@ export function GeneralSettingsTab({
         </div>
       </div>
     </SettingsTabShell>
+  );
+}
+
+function PosHomeViewSettings({
+  isAdmin,
+  value,
+  onChange,
+  layout,
+  onLayoutChange,
+}: {
+  isAdmin: boolean;
+  value: PosHomeView;
+  onChange: (value: PosHomeView) => void;
+  layout: PosFloorLayout;
+  onLayoutChange: (value: PosFloorLayout) => void;
+}) {
+  const t = useTranslations('settings');
+  const storeId = String(useAuthStore((state) => state.currentTenant?.id) || 'default');
+  const [terminalOverride, setTerminalOverride] = useState<PosTerminalHomeOverride>(() =>
+    readTerminalHomeOverride(storeId),
+  );
+  const [syncedStoreId, setSyncedStoreId] = useState(storeId);
+  if (syncedStoreId !== storeId) {
+    setSyncedStoreId(storeId);
+    setTerminalOverride(readTerminalHomeOverride(storeId));
+  }
+  const selectClass =
+    'w-full px-3 py-2 text-sm border border-border rounded-lg outline-none focus:ring-2 focus:ring-brand bg-card';
+  const label = (view: PosHomeView) =>
+    t(view === 'tables' ? 'posHomeViewTables' : 'posHomeViewMenu');
+  return (
+    <div className="space-y-3">
+      <div>
+        <label className="block text-sm text-muted-foreground mb-1">{t('posHomeView')}</label>
+        {isAdmin ? (
+          <select
+            value={value}
+            onChange={(e) => onChange(e.target.value === 'tables' ? 'tables' : 'menu')}
+            className={selectClass}
+          >
+            <option value="menu">{label('menu')}</option>
+            <option value="tables">{label('tables')}</option>
+          </select>
+        ) : (
+          <p className="font-medium text-foreground">{label(value)}</p>
+        )}
+        <p className="text-xs text-muted-foreground mt-1">{t('posHomeViewHint')}</p>
+      </div>
+      {isAdmin && (
+        <div>
+          <label className="block text-sm text-muted-foreground mb-1">
+            {t('posHomeViewThisTerminal')}
+          </label>
+          <select
+            value={terminalOverride}
+            onChange={(e) => {
+              const next = e.target.value as PosTerminalHomeOverride;
+              writeTerminalHomeOverride(storeId, next);
+              setTerminalOverride(next);
+            }}
+            className={selectClass}
+          >
+            <option value="default">{t('posHomeViewUseStoreDefault')}</option>
+            <option value="tables">{label('tables')}</option>
+            <option value="menu">{label('menu')}</option>
+          </select>
+        </div>
+      )}
+      {(value === 'tables' || terminalOverride === 'tables') && (
+        <div>
+          <label className="block text-sm text-muted-foreground mb-1">{t('posFloorLayout')}</label>
+          {isAdmin ? (
+            <select
+              value={layout}
+              onChange={(e) => onLayoutChange(normalizePosFloorLayout(e.target.value))}
+              className={selectClass}
+            >
+              <option value="grid">{t('posFloorLayoutGrid')}</option>
+              <option value="floorplan">{t('posFloorLayoutFloorplan')}</option>
+            </select>
+          ) : (
+            <p className="font-medium text-foreground">
+              {t(layout === 'floorplan' ? 'posFloorLayoutFloorplan' : 'posFloorLayoutGrid')}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

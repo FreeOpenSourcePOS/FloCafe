@@ -1347,7 +1347,9 @@
     "validationClosedBooksGuidance": "Сегодняшний кассовый день закрыт и не может быть открыт повторно. Новые заказы и кассовые операции возобновятся в следующий рабочий день.",
     "validationClosedBooksEvidenceHint": "Обращайтесь в поддержку только если кассовый день отображается закрытым из-за неверной даты или часового пояса заведения.",
     "validationGenericEvidenceHint": "Обращайтесь в поддержку только если вы считаете, что проверка отклонила корректный запрос.",
-    "readyMadeNoKitchen": "Готовый товар, без кухни"
+    "readyMadeNoKitchen": "Готовый товар, без кухни",
+    "floorUnsentCart": "Неотправленные позиции: {count}",
+    "floorContinueOrder": "Продолжить заказ"
   },
   "printTest": {
     "amt": "Сумма",
@@ -2832,7 +2834,16 @@
     "serviceModelQsr": "Быстрое обслуживание",
     "serviceModelFinedine": "Ресторан",
     "serviceModelHybridHint": "Заказы на кассе и навынос оплачиваются сразу, заказы за столом, после обслуживания. Стол нужен только для заказов в зале.",
-    "serviceModelHybrid": "Быстрое обслуживание + ресторан"
+    "serviceModelHybrid": "Быстрое обслуживание + ресторан",
+    "posHomeView": "Главный экран кассы",
+    "posHomeViewMenu": "Меню (классическое)",
+    "posHomeViewTables": "Столы",
+    "posHomeViewHint": "Режим «Столы» сначала открывает схему зала. Действует, только если столы обязательны и есть хотя бы один активный стол.",
+    "posHomeViewThisTerminal": "Этот терминал",
+    "posHomeViewUseStoreDefault": "Использовать настройку магазина",
+    "posFloorLayout": "Вид столов на кассе",
+    "posFloorLayoutGrid": "Карточки",
+    "posFloorLayoutFloorplan": "План зала"
   },
   "setup": {
     "alreadyCompleted": "Настройка этой установки уже завершена. Перенаправление на вход…",

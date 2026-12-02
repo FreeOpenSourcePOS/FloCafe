@@ -1347,7 +1347,9 @@
     "validationClosedBooksGuidance": "La jornada comercial de hoy está cerrada y no se puede reabrir. Los nuevos pedidos y movimientos de efectivo se reanudan en la siguiente jornada comercial.",
     "validationClosedBooksEvidenceHint": "Contacte a soporte solo si la jornada comercial de hoy aparece cerrada con una fecha o zona horaria incorrecta.",
     "validationGenericEvidenceHint": "Contacte a soporte solo si cree que esta validación rechazó una solicitud válida.",
-    "readyMadeNoKitchen": "Listo, sin cocina"
+    "readyMadeNoKitchen": "Listo, sin cocina",
+    "floorUnsentCart": "Artículos sin enviar: {count}",
+    "floorContinueOrder": "Continuar pedido"
   },
   "printTest": {
     "amt": "Total",
@@ -2832,7 +2834,16 @@
     "serviceModelQsr": "Servicio rápido",
     "serviceModelFinedine": "Restaurante",
     "serviceModelHybridHint": "Los pedidos de mostrador y para llevar se pagan primero y los de mesa después del servicio. La mesa solo es obligatoria en pedidos para consumir en el local.",
-    "serviceModelHybrid": "Servicio rápido + restaurante"
+    "serviceModelHybrid": "Servicio rápido + restaurante",
+    "posHomeView": "Pantalla de inicio del TPV",
+    "posHomeViewMenu": "Menú (clásico)",
+    "posHomeViewTables": "Mesas",
+    "posHomeViewHint": "Mesas abre primero el plano de mesas. Solo se aplica cuando las mesas son obligatorias y hay al menos una mesa activa.",
+    "posHomeViewThisTerminal": "Este terminal",
+    "posHomeViewUseStoreDefault": "Usar el valor predeterminado de la tienda",
+    "posFloorLayout": "Diseño de mesas del TPV",
+    "posFloorLayoutGrid": "Tarjetas",
+    "posFloorLayoutFloorplan": "Plano del salón"
   },
   "setup": {
     "alreadyCompleted": "La configuración ya se completó en esta instalación. Redirigiendo al inicio de sesión…",

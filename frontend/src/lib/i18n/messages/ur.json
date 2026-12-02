@@ -1347,7 +1347,9 @@
     "validationClosedBooksGuidance": "آج کا کاروباری دن بند ہو چکا ہے اور اسے دوبارہ نہیں کھولا جا سکتا۔ نئے آرڈرز اور نقد سرگرمیاں اگلے کاروباری دن دوبارہ شروع ہوں گی۔",
     "validationClosedBooksEvidenceHint": "اگر غلط اسٹور تاریخ یا ٹائم زون کی وجہ سے آج کا کاروباری دن بند نظر آ رہا ہو تو ہی سپورٹ سے رابطہ کریں۔",
     "validationGenericEvidenceHint": "اگر آپ سمجھتے ہیں کہ اس تصدیقی جانچ نے کسی درست درخواست کو مسترد کیا ہے تو ہی سپورٹ سے رابطہ کریں۔",
-    "readyMadeNoKitchen": "تیار، باورچی خانہ نہیں"
+    "readyMadeNoKitchen": "تیار، باورچی خانہ نہیں",
+    "floorUnsentCart": "نہ بھیجی گئی اشیاء: {count}",
+    "floorContinueOrder": "آرڈر جاری رکھیں"
   },
   "printTest": {
     "amt": "رقم",
@@ -2832,7 +2834,16 @@
     "serviceModelQsr": "فوری سروس",
     "serviceModelFinedine": "فائن ڈائننگ",
     "serviceModelHybridHint": "کاؤنٹر اور ٹیک اوے آرڈر کی ادائیگی پہلے، میز کے آرڈر کی سروس کے بعد ہوتی ہے۔ میز صرف ڈائن اِن آرڈر کے لیے ضروری ہے۔",
-    "serviceModelHybrid": "فوری سروس + فائن ڈائننگ"
+    "serviceModelHybrid": "فوری سروس + فائن ڈائننگ",
+    "posHomeView": "POS ہوم اسکرین",
+    "posHomeViewMenu": "مینو (کلاسک)",
+    "posHomeViewTables": "میزیں",
+    "posHomeViewHint": "میزوں کا انتخاب پہلے میزوں کا نقشہ کھولتا ہے۔ یہ صرف تب لاگو ہوتا ہے جب میز لازمی ہو اور کم از کم ایک میز فعال ہو۔",
+    "posHomeViewThisTerminal": "یہ ٹرمینل",
+    "posHomeViewUseStoreDefault": "اسٹور کی ڈیفالٹ ترتیب استعمال کریں",
+    "posFloorLayout": "POS میز کا لے آؤٹ",
+    "posFloorLayoutGrid": "کارڈز",
+    "posFloorLayoutFloorplan": "فلور پلان"
   },
   "setup": {
     "alreadyCompleted": "اس انسٹال کا سیٹ اپ پہلے ہی مکمل ہو چکا ہے۔ سائن ان پر بھیج رہا ہے…",

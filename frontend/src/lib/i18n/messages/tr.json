@@ -1347,7 +1347,9 @@
     "validationClosedBooksGuidance": "Bugünün iş günü kapatılmıştır ve yeniden açılamaz. Yeni siparişler ve nakit işlemleri bir sonraki iş gününde devam eder.",
     "validationClosedBooksEvidenceHint": "Yalnızca bugünün iş günü yanlış mağaza tarihi veya saat diliminde kapalı görünüyorsa destekle iletişime geçin.",
     "validationGenericEvidenceHint": "Yalnızca bu doğrulama kontrolünün geçerli bir isteği reddettiğini düşünüyorsanız destekle iletişime geçin.",
-    "readyMadeNoKitchen": "Hazır, mutfak yok"
+    "readyMadeNoKitchen": "Hazır, mutfak yok",
+    "floorUnsentCart": "Gönderilmemiş ürünler: {count}",
+    "floorContinueOrder": "Siparişe devam et"
   },
   "printTest": {
     "amt": "Tutar",
@@ -2832,7 +2834,16 @@
     "serviceModelQsr": "Hızlı servis",
     "serviceModelFinedine": "Şık restoran",
     "serviceModelHybridHint": "Tezgâh ve paket siparişler önceden, masa siparişleri servisten sonra ödenir. Masa yalnızca yerinde yeme siparişleri için gereklidir.",
-    "serviceModelHybrid": "Hızlı servis + fine dining"
+    "serviceModelHybrid": "Hızlı servis + fine dining",
+    "posHomeView": "POS ana ekranı",
+    "posHomeViewMenu": "Menü (Klasik)",
+    "posHomeViewTables": "Masalar",
+    "posHomeViewHint": "Masalar önce masa planını açar. Yalnızca masa seçimi zorunluysa ve en az bir masa etkinse uygulanır.",
+    "posHomeViewThisTerminal": "Bu terminal",
+    "posHomeViewUseStoreDefault": "Mağaza varsayılanını kullan",
+    "posFloorLayout": "POS masa düzeni",
+    "posFloorLayoutGrid": "Kartlar",
+    "posFloorLayoutFloorplan": "Kat planı"
   },
   "setup": {
     "alreadyCompleted": "Kurulum bu cihazda zaten tamamlandı. Giriş ekranına yönlendiriliyorsunuz…",

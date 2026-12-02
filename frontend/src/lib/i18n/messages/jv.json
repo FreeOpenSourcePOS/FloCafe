@@ -1347,7 +1347,9 @@
     "validationClosedBooksGuidance": "Dina bisnis dina iki wis ditutup lan ora bisa dibukak maneh. Pesenan anyar lan transaksi tunai bakal dilanjutake ing dina bisnis sabanjure.",
     "validationClosedBooksEvidenceHint": "Hubungi dhukungan mung yen dina bisnis dina iki katon ditutup ing tanggal utawa zona wektu toko sing salah.",
     "validationGenericEvidenceHint": "Hubungi dhukungan mung yen sampeyan yakin pamriksan validasi iki nolak panjalukan sing bener.",
-    "readyMadeNoKitchen": "Siap adol, tanpa pawon"
+    "readyMadeNoKitchen": "Siap adol, tanpa pawon",
+    "floorUnsentCart": "Barang durung dikirim: {count}",
+    "floorContinueOrder": "Terusake pesenan"
   },
   "printTest": {
     "amt": "Gng",
@@ -2832,7 +2834,16 @@
     "serviceModelQsr": "Layanan cepet",
     "serviceModelFinedine": "Restoran mewah",
     "serviceModelHybridHint": "Pesenan konter lan gawa mulih dibayar luwih dhisik, pesenan meja sawise layanan. Meja mung dibutuhake kanggo pesenan mangan ing panggonan.",
-    "serviceModelHybrid": "Layanan cepet + fine dining"
+    "serviceModelHybrid": "Layanan cepet + fine dining",
+    "posHomeView": "Layar wiwitan POS",
+    "posHomeViewMenu": "Menu (Klasik)",
+    "posHomeViewTables": "Meja",
+    "posHomeViewHint": "Meja mbukak denah meja dhisik. Mung ditrapake yen meja diwajibake lan paling ora ana siji meja sing aktif.",
+    "posHomeViewThisTerminal": "Terminal iki",
+    "posHomeViewUseStoreDefault": "Gunakake gawan toko",
+    "posFloorLayout": "Tata letak meja POS",
+    "posFloorLayoutGrid": "Kertu",
+    "posFloorLayoutFloorplan": "Denah lantai"
   },
   "setup": {
     "alreadyCompleted": "Pangaturan wiwitan wis rampung ditindakake ing pamasangan iki. Ngalihake menyang layar mlebu…",

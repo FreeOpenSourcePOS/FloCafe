@@ -1347,7 +1347,9 @@
     "validationClosedBooksGuidance": "今日營業日已關帳且無法重新開啟。新訂單與現金作業將於下一個營業日恢復。",
     "validationClosedBooksEvidenceHint": "僅在今日營業日因門市日期或時區錯誤而顯示為已關帳時才聯繫支援。",
     "validationGenericEvidenceHint": "僅在您認為此驗證檢查拒絕了有效請求時才聯繫支援。",
-    "readyMadeNoKitchen": "現成品，無需廚房"
+    "readyMadeNoKitchen": "現成品，無需廚房",
+    "floorUnsentCart": "未送出的品項：{count}",
+    "floorContinueOrder": "繼續點單"
   },
   "printTest": {
     "amt": "金額",
@@ -2832,7 +2834,16 @@
     "serviceModelQsr": "快速服務",
     "serviceModelFinedine": "精緻餐飲",
     "serviceModelHybridHint": "櫃檯與外帶訂單先付款，桌邊訂單於服務後付款。僅內用訂單需要指定桌位。",
-    "serviceModelHybrid": "快速服務＋精緻餐飲"
+    "serviceModelHybrid": "快速服務＋精緻餐飲",
+    "posHomeView": "POS 首頁畫面",
+    "posHomeViewMenu": "菜單（經典）",
+    "posHomeViewTables": "桌位",
+    "posHomeViewHint": "選擇桌位會先開啟桌位平面圖。僅在需要桌位且至少有一張啟用的桌位時適用。",
+    "posHomeViewThisTerminal": "此終端機",
+    "posHomeViewUseStoreDefault": "使用店家預設值",
+    "posFloorLayout": "POS 桌位版面",
+    "posFloorLayoutGrid": "卡片",
+    "posFloorLayoutFloorplan": "平面圖"
   },
   "setup": {
     "alreadyCompleted": "此安裝已完成設定。正在跳轉到登入…",

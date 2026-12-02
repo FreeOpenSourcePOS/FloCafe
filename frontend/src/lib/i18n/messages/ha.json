@@ -1347,7 +1347,9 @@
     "validationClosedBooksGuidance": "An rufe ranar kasuwanci ta yau kuma ba za a iya sake buɗe ta ba. Sabbin ododi da hada-hadar tsabar kuɗi za su ci gaba a ranar kasuwanci ta gaba.",
     "validationClosedBooksEvidenceHint": "Tuntuɓi tallafi kawai idan ranar kasuwanci ta yau ta nuna a rufe a kwanan wata ko yankin lokaci marar daidai.",
     "validationGenericEvidenceHint": "Tuntuɓi tallafi kawai idan kuna ganin wannan tantancewar ta ƙi amsar ingantacciyar buƙata.",
-    "readyMadeNoKitchen": "An shirya, babu kicin"
+    "readyMadeNoKitchen": "An shirya, babu kicin",
+    "floorUnsentCart": "Kayayyakin da ba a aika ba: {count}",
+    "floorContinueOrder": "Ci gaba da oda"
   },
   "printTest": {
     "amt": "Kuɗi",
@@ -2832,7 +2834,16 @@
     "serviceModelQsr": "Sabis mai sauri",
     "serviceModelFinedine": "Cin abinci mai daraja",
     "serviceModelHybridHint": "Ana biyan odar kanta da ta ɗauka tukuna, odar tebur kuma bayan hidima. Ana buƙatar tebur ne kawai ga odar cin abinci a wurin.",
-    "serviceModelHybrid": "Sabis mai sauri + cin abinci mai daraja"
+    "serviceModelHybrid": "Sabis mai sauri + cin abinci mai daraja",
+    "posHomeView": "Allon farko na POS",
+    "posHomeViewMenu": "Menu (Na gargajiya)",
+    "posHomeViewTables": "Teburori",
+    "posHomeViewHint": "Teburori yana buɗe taswirar teburori da farko. Yana aiki ne kawai idan ana buƙatar tebur kuma akwai aƙalla tebur ɗaya mai aiki.",
+    "posHomeViewThisTerminal": "Wannan tasha",
+    "posHomeViewUseStoreDefault": "Yi amfani da tsohon saitin shago",
+    "posFloorLayout": "Tsarin teburi a POS",
+    "posFloorLayoutGrid": "Katuna",
+    "posFloorLayoutFloorplan": "Taswirar bene"
   },
   "setup": {
     "alreadyCompleted": "An riga an kammala saitin farko a wannan manhajar da aka girka. Ana turawa zuwa shafin shiga…",

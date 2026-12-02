@@ -1347,7 +1347,9 @@
     "validationClosedBooksGuidance": "Siku ya biashara ya leo imefungwa na haiwezi kufunguliwa tena. Oda mpya na shughuli za pesa taslimu zitaendelea siku inayofuata ya biashara.",
     "validationClosedBooksEvidenceHint": "Wasiliana na usaidizi tu ikiwa siku ya biashara ya leo inaonekana imefungwa kwa tarehe au saa za eneo zisizo sahihi za duka.",
     "validationGenericEvidenceHint": "Wasiliana na usaidizi tu ikiwa unaamini ukaguzi huu umekataa ombi halali.",
-    "readyMadeNoKitchen": "Tayari, bila jikoni"
+    "readyMadeNoKitchen": "Tayari, bila jikoni",
+    "floorUnsentCart": "Bidhaa ambazo hazijatumwa: {count}",
+    "floorContinueOrder": "Endelea na oda"
   },
   "printTest": {
     "amt": "Kiasi",
@@ -2832,7 +2834,16 @@
     "serviceModelQsr": "Huduma ya haraka",
     "serviceModelFinedine": "Mgahawa wa hadhi",
     "serviceModelHybridHint": "Oda za kaunta na za kuchukua hulipwa kwanza, oda za meza baada ya huduma. Meza inahitajika kwa oda za kula hapo tu.",
-    "serviceModelHybrid": "Huduma ya haraka + mgahawa wa hadhi"
+    "serviceModelHybrid": "Huduma ya haraka + mgahawa wa hadhi",
+    "posHomeView": "Skrini ya mwanzo ya POS",
+    "posHomeViewMenu": "Menyu (ya kawaida)",
+    "posHomeViewTables": "Meza",
+    "posHomeViewHint": "Meza hufungua ramani ya meza kwanza. Inatumika tu meza zinapohitajika na angalau meza moja iko hai.",
+    "posHomeViewThisTerminal": "Kituo hiki",
+    "posHomeViewUseStoreDefault": "Tumia chaguo-msingi la duka",
+    "posFloorLayout": "Mpangilio wa meza kwenye POS",
+    "posFloorLayoutGrid": "Kadi",
+    "posFloorLayoutFloorplan": "Ramani ya sakafu"
   },
   "setup": {
     "alreadyCompleted": "Usanidi tayari umekamilishwa kwenye usakinishaji huu. Inaelekeza kwenye kuingia…",

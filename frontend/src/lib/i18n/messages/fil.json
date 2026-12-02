@@ -1347,7 +1347,9 @@
     "validationClosedBooksGuidance": "Sarado na ang araw ng negosyo ngayon at hindi na maaaring buksan muli. Magpapatuloy ang mga bagong order at galaw ng pera sa susunod na araw ng negosyo.",
     "validationClosedBooksEvidenceHint": "Makipag-ugnayan lang sa support kung lumalabas na sarado ang araw ng negosyo sa maling petsa o timezone ng tindahan.",
     "validationGenericEvidenceHint": "Makipag-ugnayan lang sa support kung naniniwala kang tinanggihan ng pagsusuring ito ang isang wastong kahilingan.",
-    "readyMadeNoKitchen": "Handa na, walang kusina"
+    "readyMadeNoKitchen": "Handa na, walang kusina",
+    "floorUnsentCart": "Mga item na hindi pa naipapadala: {count}",
+    "floorContinueOrder": "Ituloy ang order"
   },
   "printTest": {
     "amt": "Halaga",
@@ -2832,7 +2834,16 @@
     "serviceModelQsr": "Mabilis na serbisyo",
     "serviceModelFinedine": "Mataas na uri ng kainan",
     "serviceModelHybridHint": "Binabayaran muna ang counter at takeaway na order, pagkatapos ng serbisyo ang order sa mesa. Kailangan lang ng mesa sa dine-in na order.",
-    "serviceModelHybrid": "Mabilis na serbisyo + fine dining"
+    "serviceModelHybrid": "Mabilis na serbisyo + fine dining",
+    "posHomeView": "Home screen ng POS",
+    "posHomeViewMenu": "Menu (Klasiko)",
+    "posHomeViewTables": "Mga Mesa",
+    "posHomeViewHint": "Unang binubuksan ng Mga Mesa ang floor ng mga mesa. Gagana lang ito kapag kailangan ang mesa at may kahit isang aktibong mesa.",
+    "posHomeViewThisTerminal": "Ang terminal na ito",
+    "posHomeViewUseStoreDefault": "Gamitin ang default ng tindahan",
+    "posFloorLayout": "Layout ng mesa sa POS",
+    "posFloorLayoutGrid": "Mga card",
+    "posFloorLayoutFloorplan": "Plano ng sahig"
   },
   "setup": {
     "alreadyCompleted": "Nakumpleto na ang setup sa installation na ito. Nireredirect sa pag-login…",

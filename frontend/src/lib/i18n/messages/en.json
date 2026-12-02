@@ -1347,7 +1347,9 @@
     "validationClosedBooksGuidance": "Today's business day is closed and cannot be reopened. New orders and cash activity resume on the next business day.",
     "validationClosedBooksEvidenceHint": "Only contact support if today's business day appears closed at the wrong store date or timezone.",
     "validationGenericEvidenceHint": "Only contact support if you believe this validation check rejected a valid request.",
-    "readyMadeNoKitchen": "Ready-made, no kitchen"
+    "readyMadeNoKitchen": "Ready-made, no kitchen",
+    "floorUnsentCart": "Unsent items: {count}",
+    "floorContinueOrder": "Continue order"
   },
   "printTest": {
     "amt": "Amt",
@@ -2832,7 +2834,16 @@
     "serviceModelQsr": "Quick service",
     "serviceModelFinedine": "Fine dining",
     "serviceModelHybridHint": "Counter and takeaway orders are paid first, table orders after service. A table is required only for dine-in orders.",
-    "serviceModelHybrid": "Quick service + fine dining"
+    "serviceModelHybrid": "Quick service + fine dining",
+    "posHomeView": "POS home screen",
+    "posHomeViewMenu": "Menu (Classic)",
+    "posHomeViewTables": "Tables",
+    "posHomeViewHint": "Tables opens the table floor first. It applies only when tables are required and at least one table is active.",
+    "posHomeViewThisTerminal": "This terminal",
+    "posHomeViewUseStoreDefault": "Use store default",
+    "posFloorLayout": "POS table layout",
+    "posFloorLayoutGrid": "Cards",
+    "posFloorLayoutFloorplan": "Floor plan"
   },
   "setup": {
     "alreadyCompleted": "Setup has already been completed on this install. Redirecting to login…",

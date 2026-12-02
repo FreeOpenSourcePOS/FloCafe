@@ -1347,7 +1347,9 @@
     "validationClosedBooksGuidance": "오늘 영업일은 마감되었으며 다시 열 수 없습니다. 새 주문과 현금 거래는 다음 영업일에 재개됩니다.",
     "validationClosedBooksEvidenceHint": "매장 날짜나 시간대가 잘못되어 오늘 영업일이 마감된 것으로 표시되는 경우에만 지원팀에 문의하세요.",
     "validationGenericEvidenceHint": "이 유효성 검사가 정상적인 요청을 거부했다고 판단되는 경우에만 지원팀에 문의하세요.",
-    "readyMadeNoKitchen": "완제품, 주방 없음"
+    "readyMadeNoKitchen": "완제품, 주방 없음",
+    "floorUnsentCart": "전송되지 않은 항목: {count}",
+    "floorContinueOrder": "주문 계속하기"
   },
   "printTest": {
     "amt": "금액",
@@ -2832,7 +2834,16 @@
     "serviceModelQsr": "퀵서비스",
     "serviceModelFinedine": "파인 다이닝",
     "serviceModelHybridHint": "카운터·포장 주문은 선결제, 테이블 주문은 서비스 후 결제합니다. 테이블은 매장 식사 주문에만 필요합니다.",
-    "serviceModelHybrid": "퀵서비스 + 파인 다이닝"
+    "serviceModelHybrid": "퀵서비스 + 파인 다이닝",
+    "posHomeView": "POS 홈 화면",
+    "posHomeViewMenu": "메뉴(클래식)",
+    "posHomeViewTables": "테이블",
+    "posHomeViewHint": "테이블을 선택하면 테이블 배치도가 먼저 열립니다. 테이블이 필수이고 활성 테이블이 하나 이상 있을 때만 적용됩니다.",
+    "posHomeViewThisTerminal": "이 단말기",
+    "posHomeViewUseStoreDefault": "매장 기본값 사용",
+    "posFloorLayout": "POS 테이블 배치",
+    "posFloorLayoutGrid": "카드",
+    "posFloorLayoutFloorplan": "평면도"
   },
   "setup": {
     "alreadyCompleted": "이 설치에서는 초기 설정이 이미 완료되었습니다. 로그인으로 이동합니다…",

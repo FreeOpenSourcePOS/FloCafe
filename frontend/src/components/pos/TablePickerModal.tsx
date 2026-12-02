@@ -22,7 +22,10 @@ interface Props {
 
 type PosKey = keyof AppConfig['Messages']['pos'];
 
-const statusStyles: Record<string, { border: string; badge: string; badgeKey: PosKey | null }> = {
+export const statusStyles: Record<
+  string,
+  { border: string; badge: string; badgeKey: PosKey | null }
+> = {
   available: { border: 'border-border hover:border-brand/40', badge: '', badgeKey: null },
   occupied: {
     border: 'border-orange-300 dark:border-orange-800/40 bg-orange-50 dark:bg-orange-950/40',

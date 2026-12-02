@@ -1347,7 +1347,9 @@
     "validationClosedBooksGuidance": "روز کاری امروز بسته شده است و امکان بازگشایی آن وجود ندارد. سفارش جدید و گردش نقدی در روز کاری بعدی از سر گرفته خواهد شد.",
     "validationClosedBooksEvidenceHint": "تنها در صورتی با پشتیبانی تماس بگیرید که روز کاری امروز در تاریخ یا منطقه زمانی نادرست فروشگاه بسته نمایش داده شود.",
     "validationGenericEvidenceHint": "تنها در صورتی با پشتیبانی تماس بگیرید که مطمئن هستید این اعتبارسنجی یک درخواست معتبر را رد کرده است.",
-    "readyMadeNoKitchen": "آماده، بدون آشپزخانه"
+    "readyMadeNoKitchen": "آماده، بدون آشپزخانه",
+    "floorUnsentCart": "اقلام ارسال‌نشده: {count}",
+    "floorContinueOrder": "ادامهٔ سفارش"
   },
   "printTest": {
     "amt": "مبلغ",
@@ -2832,7 +2834,16 @@
     "serviceModelQsr": "سرویس سریع",
     "serviceModelFinedine": "رستوران",
     "serviceModelHybridHint": "سفارشهای پیشخوان و بیرونبر ابتدا و سفارشهای میز پس از سرویس پرداخت میشوند. میز فقط برای سفارشهای سالن لازم است.",
-    "serviceModelHybrid": "سرویس سریع + رستوران"
+    "serviceModelHybrid": "سرویس سریع + رستوران",
+    "posHomeView": "صفحهٔ اصلی صندوق",
+    "posHomeViewMenu": "منو (کلاسیک)",
+    "posHomeViewTables": "میزها",
+    "posHomeViewHint": "گزینهٔ میزها ابتدا نقشهٔ میزها را باز می‌کند. فقط وقتی اعمال می‌شود که میز الزامی باشد و دست‌کم یک میز فعال باشد.",
+    "posHomeViewThisTerminal": "این پایانه",
+    "posHomeViewUseStoreDefault": "استفاده از پیش‌فرض فروشگاه",
+    "posFloorLayout": "چیدمان میزها در صندوق",
+    "posFloorLayoutGrid": "کارت‌ها",
+    "posFloorLayoutFloorplan": "نقشه سالن"
   },
   "setup": {
     "alreadyCompleted": "راه‌اندازی در این نصب پیش‌تر انجام شده است. در حال بازگشت به ورود…",

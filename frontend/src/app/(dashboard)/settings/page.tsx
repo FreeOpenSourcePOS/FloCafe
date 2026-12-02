@@ -15,6 +15,7 @@ import {
   resolveSavedTablesRequired,
   type BillTemplate,
 } from '@/store/pos-settings';
+import { normalizePosFloorLayout, normalizePosHomeView } from '@/lib/pos-home-view';
 import { clearKdsThemeOverride } from '@/lib/i18n/server-language';
 import { useThemeMode, type ThemeMode } from '@/store/theme';
 import { useOrdersLayoutPreference } from '@/hooks/useOrdersLayout';
@@ -2009,6 +2010,8 @@ export default function SettingsPage() {
     billingType: 'postpaid',
     serviceModel: 'finedine',
     tablesRequired: true,
+    posHomeView: 'menu',
+    posFloorLayout: 'grid',
     taxRegistered: false,
     taxRegistrationNumber: '',
     businessAddress: '',
@@ -2264,6 +2267,8 @@ export default function SettingsPage() {
         serviceModel:
           d.service_model === 'qsr' || d.service_model === 'hybrid' ? d.service_model : 'finedine',
         tablesRequired: typeof d.tables_required === 'boolean' ? d.tables_required : true,
+        posHomeView: normalizePosHomeView(d.pos_home_view),
+        posFloorLayout: normalizePosFloorLayout(d.pos_floor_layout),
         taxRegistered:
           d.tax_registered === 'true' || d.tax_registered === true || d.tax_registered === 1,
         taxRegistrationNumber: d.tax_registration_number || '',
@@ -2618,6 +2623,8 @@ export default function SettingsPage() {
               ? d.service_model
               : 'finedine',
           tablesRequired: typeof d.tables_required === 'boolean' ? d.tables_required : true,
+          posHomeView: normalizePosHomeView(d.pos_home_view),
+          posFloorLayout: normalizePosFloorLayout(d.pos_floor_layout),
           taxRegistered:
             d.tax_registered === 'true' || d.tax_registered === true || d.tax_registered === 1,
           taxRegistrationNumber: d.tax_registration_number || '',
@@ -4164,6 +4171,8 @@ export default function SettingsPage() {
         billing_type: form.billingType,
         service_model: form.serviceModel,
         tables_required: form.tablesRequired,
+        pos_home_view: form.posHomeView,
+        pos_floor_layout: form.posFloorLayout,
         tax_registered: form.taxRegistered,
         tax_registration_number: form.taxRegistrationNumber,
         business_address: form.businessAddress,
@@ -4243,6 +4252,8 @@ export default function SettingsPage() {
         billing_type: form.billingType,
         service_model: form.serviceModel,
         tables_required: resolvedTablesRequired,
+        pos_home_view: form.posHomeView,
+        pos_floor_layout: form.posFloorLayout,
         receipt_logo: form.receiptLogo || '',
         receipt_logo_raster: form.receiptLogoRaster || '',
         ...(enableLogoOnSave ? { bill_show_logo: true } : {}),

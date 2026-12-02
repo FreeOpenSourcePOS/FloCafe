@@ -7,10 +7,13 @@ import {
   type AiProposalChange,
   type AiToolId,
 } from '../../shared/ai';
+import { TABLE_QR_LIMITS, normalizeTableQrDesign } from '../../shared/table-qr';
 import { getDatabase, now } from '../db';
 import { hasPermission } from './authorization';
 import { recordAudit } from './audit-log';
 import { validateImageUrl } from '../routes/products';
+import { readTableQrDesign } from './table-qr';
+import { AiError } from './ai-error';
 
 const TOOL_PERMISSIONS: Readonly<Record<AiToolId, PermissionId>> = {
   'catalog.describe': 'catalog.manage',
@@ -25,11 +28,62 @@ const TOOL_PERMISSIONS: Readonly<Record<AiToolId, PermissionId>> = {
   'settings.text.propose': 'settings.manage',
 };
 
+const WRITE_TOOL_TARGETS: Readonly<
+  Partial<Record<AiToolId, Readonly<Partial<Record<'product' | 'setting', ReadonlySet<string>>>>>>
+> = {
+  'catalog.describe': { product: new Set(['description']) },
+  'catalog.propose': { product: new Set(['name', 'description', 'is_available']) },
+  'images.propose': { product: new Set(['image_url']) },
+  'settings.text.propose': { setting: new Set(['receipt_footer', 'qr_card_text']) },
+};
+
+const ENTITY_REQUIRED_PERMISSION: Readonly<Record<'product' | 'setting', PermissionId>> = {
+  product: 'catalog.manage',
+  setting: 'settings.manage',
+};
+
 const PRODUCT_FIELDS = new Set(['name', 'description', 'is_available', 'image_url']);
-const SETTING_FIELDS = new Map([
-  ['receipt_footer', 'bill_footer_message'],
-  ['qr_card_text', 'table_qr_card_text'],
-]);
+const SETTING_FIELDS = new Set(['receipt_footer', 'qr_card_text']);
+const TABLE_QR_DESIGN_KEY = 'table_qr_design';
+const RECEIPT_FOOTER_KEY = 'bill_footer_message';
+
+type InverseProposalChange = AiProposalChange & {
+  priorAiGenerated?: number;
+};
+
+type ProposalRow = {
+  id: string;
+  user_id: string;
+  run_id: string;
+  model_id: string;
+  status: string;
+  changes_json: string;
+  created_at: string;
+  applied_at: string | null;
+};
+
+type BatchRow = {
+  id: string;
+  proposal_id: string;
+  user_id: string;
+  model_id: string;
+  inverse_json: string;
+  applied_json: string;
+  created_at: string;
+  undone_at: string | null;
+};
+
+type ProductRow = {
+  id: string;
+  name: string;
+  description: string | null;
+  is_active: number;
+  image_url: string | null;
+  ai_generated_image: number;
+  dietary_tags: string | null;
+  tags: string | null;
+  updated_at: string | null;
+};
 
 export function aiToolRegistry(): readonly {
   id: AiToolId;
@@ -49,144 +103,405 @@ export function aiToolRegistry(): readonly {
 }
 
 export function assertAiToolAllowed(userId: string, tool: unknown): asserts tool is AiToolId {
-  if (!isAiToolId(tool)) throw new Error('Unknown or prohibited AI tool');
-  if (!hasPermission(userId, 'ai.use') || !hasPermission(userId, TOOL_PERMISSIONS[tool]))
-    throw new Error('The requesting user does not have permission for this tool');
+  if (!isAiToolId(tool)) throw new AiError(403, 'Unknown or prohibited AI tool');
+  if (!hasPermission(userId, 'ai.use') || !hasPermission(userId, TOOL_PERMISSIONS[tool])) {
+    throw new AiError(403, 'The requesting user does not have permission for this tool');
+  }
 }
 
-function normalizeChange(raw: any): AiProposalChange {
-  if (!raw || !isAiToolId(raw.tool) || !['product', 'setting'].includes(raw.entityType))
-    throw new Error('Invalid proposal change');
-  const field = String(raw.field || '');
-  if (raw.entityType === 'product' && !PRODUCT_FIELDS.has(field))
-    throw new Error('Unsupported product field');
-  if (raw.entityType === 'setting' && !SETTING_FIELDS.has(field))
-    throw new Error('Unsupported setting field');
+function assertChangeAllowed(userId: string, change: AiProposalChange): void {
+  assertAiToolAllowed(userId, change.tool);
+  const allowedFields = WRITE_TOOL_TARGETS[change.tool]?.[change.entityType];
+  if (!allowedFields || !allowedFields.has(change.field)) {
+    throw new AiError(403, `Prohibited AI tool target: ${change.tool} cannot modify ${change.entityType}.${change.field}`);
+  }
+  const requiredEntityPermission = ENTITY_REQUIRED_PERMISSION[change.entityType];
+  if (!hasPermission(userId, requiredEntityPermission)) {
+    throw new AiError(403, 'The requesting user does not have permission for this target');
+  }
+}
+
+function isPrimitiveOrNull(value: unknown): value is string | number | boolean | null {
+  return (
+    value === null ||
+    typeof value === 'string' ||
+    typeof value === 'number' ||
+    typeof value === 'boolean'
+  );
+}
+
+function normalizeAvailability(value: unknown, label: string): number {
+  if (value === 0 || value === false) return 0;
+  if (value === 1 || value === true) return 1;
+  throw new AiError(400, `${label} must be 0, 1, or a boolean`);
+}
+
+function normalizeBeforeValue(
+  field: AiProposalChange['field'],
+  raw: unknown,
+): string | number | null {
+  if (raw === undefined || raw === null) return null;
+  if (!isPrimitiveOrNull(raw)) throw new AiError(400, `Invalid before value for ${field}`);
+  if (field === 'is_available') return normalizeAvailability(raw, 'before');
+  if (typeof raw !== 'string') throw new AiError(400, `Invalid before value for ${field}`);
+  return raw;
+}
+
+function normalizeAfterValue(
+  field: AiProposalChange['field'],
+  raw: unknown,
+): string | number | null {
+  if (raw !== undefined && raw !== null && !isPrimitiveOrNull(raw)) {
+    throw new AiError(400, `Invalid after value for ${field}`);
+  }
+  switch (field) {
+    case 'name': {
+      if (typeof raw !== 'string') throw new AiError(400, 'Product name must be a non-empty string');
+      const trimmed = raw.trim();
+      if (!trimmed || trimmed.length > 200) {
+        throw new AiError(400, 'Product name must be 1-200 characters');
+      }
+      return trimmed;
+    }
+    case 'description': {
+      if (raw === undefined || raw === null) return null;
+      if (typeof raw !== 'string') throw new AiError(400, 'Product description must be a string');
+      if (raw.length > 2000) {
+        throw new AiError(400, 'Product description must be at most 2000 characters');
+      }
+      return raw;
+    }
+    case 'is_available':
+      return normalizeAvailability(raw, 'is_available');
+    case 'image_url': {
+      if (raw === undefined || raw === null) return null;
+      if (typeof raw !== 'string') throw new AiError(400, 'Product image must be a string or null');
+      const result = validateImageUrl(raw);
+      if (!result.valid) throw new AiError(400, result.error || 'Invalid product image');
+      return raw;
+    }
+    case 'receipt_footer': {
+      if (raw === undefined || raw === null) return '';
+      if (typeof raw !== 'string') throw new AiError(400, 'Receipt footer must be a string');
+      if (raw.length > 1000) {
+        throw new AiError(400, 'Receipt footer must be at most 1000 characters');
+      }
+      return raw;
+    }
+    case 'qr_card_text': {
+      if (raw === undefined || raw === null) return '';
+      if (typeof raw !== 'string') throw new AiError(400, 'QR card text must be a string');
+      if (raw.length > TABLE_QR_LIMITS.text) {
+        throw new AiError(400, `QR card text must be at most ${TABLE_QR_LIMITS.text} characters`);
+      }
+      return raw;
+    }
+  }
+}
+
+function normalizeChange(raw: unknown): AiProposalChange {
+  if (!raw || typeof raw !== 'object') throw new AiError(400, 'Invalid proposal change');
+  const item = raw as Record<string, unknown>;
+  if (!isAiToolId(item.tool)) throw new AiError(403, 'Unknown or prohibited AI tool');
+  if (item.entityType !== 'product' && item.entityType !== 'setting') {
+    throw new AiError(400, 'Invalid proposal change');
+  }
+  const field = typeof item.field === 'string' ? item.field : '';
+  if (item.entityType === 'product' && !PRODUCT_FIELDS.has(field)) {
+    throw new AiError(400, 'Unsupported product field');
+  }
+  if (item.entityType === 'setting' && !SETTING_FIELDS.has(field)) {
+    throw new AiError(400, 'Unsupported setting field');
+  }
+  const allowedFields = WRITE_TOOL_TARGETS[item.tool]?.[item.entityType];
+  if (!allowedFields || !allowedFields.has(field)) {
+    throw new AiError(
+      403,
+      `Prohibited AI tool target: ${item.tool} cannot modify ${item.entityType}.${field}`,
+    );
+  }
+  const typedField = field as AiProposalChange['field'];
+  const id =
+    item.id === undefined
+      ? randomUUID()
+      : typeof item.id === 'string' && item.id.trim() && item.id.length <= 128
+        ? item.id.trim()
+        : (() => {
+            throw new AiError(400, 'Invalid change id');
+          })();
+  const entityId =
+    item.entityType === 'setting'
+      ? typedField
+      : typeof item.entityId === 'string' && item.entityId.trim() && item.entityId.length <= 128
+        ? item.entityId.trim()
+        : (() => {
+            throw new AiError(400, 'Product entityId is required');
+          })();
+  if (item.expectedUpdatedAt !== undefined && item.expectedUpdatedAt !== null && typeof item.expectedUpdatedAt !== 'string') {
+    throw new AiError(400, 'Invalid expectedUpdatedAt');
+  }
   return {
-    id: String(raw.id || randomUUID()),
-    tool: raw.tool,
-    entityType: raw.entityType,
-    entityId: String(raw.entityId || ''),
-    field: field as AiProposalChange['field'],
-    before: raw.before ?? null,
-    after: raw.after ?? null,
-    expectedUpdatedAt: typeof raw.expectedUpdatedAt === 'string' ? raw.expectedUpdatedAt : null,
+    id,
+    tool: item.tool,
+    entityType: item.entityType,
+    entityId,
+    field: typedField,
+    before: normalizeBeforeValue(typedField, item.before),
+    after: normalizeAfterValue(typedField, item.after),
+    expectedUpdatedAt: typeof item.expectedUpdatedAt === 'string' ? item.expectedUpdatedAt : null,
   };
+}
+
+function assertUniqueChanges(changes: readonly AiProposalChange[]): void {
+  const seenIds = new Set<string>();
+  const seenTargets = new Set<string>();
+  for (const change of changes) {
+    if (seenIds.has(change.id)) {
+      throw new AiError(400, `Duplicate change id: ${change.id}`);
+    }
+    seenIds.add(change.id);
+    const targetKey = `${change.entityType}:${change.entityId}:${change.field}`;
+    if (seenTargets.has(targetKey)) {
+      throw new AiError(400, `Duplicate target in proposal: ${targetKey}`);
+    }
+    seenTargets.add(targetKey);
+  }
+}
+
+function loadActiveProduct(productId: string): ProductRow {
+  const row = getDatabase()
+    .prepare(
+      'SELECT id, name, description, is_active, image_url, ai_generated_image, dietary_tags, tags, updated_at FROM products WHERE id = ? AND deleted_at IS NULL',
+    )
+    .get(productId) as ProductRow | undefined;
+  if (!row) throw new AiError(409, `Product ${productId} no longer exists`);
+  return row;
+}
+
+function productFacts(product: ProductRow, before: string | number | null): string[] {
+  const facts = [product.name, product.description || '', String(before ?? '')];
+  for (const rawJson of [product.dietary_tags, product.tags]) {
+    if (!rawJson) continue;
+    try {
+      const parsed = JSON.parse(rawJson);
+      if (Array.isArray(parsed)) {
+        for (const entry of parsed) if (typeof entry === 'string') facts.push(entry);
+      } else if (typeof parsed === 'string') {
+        facts.push(parsed);
+      }
+    } catch {
+      facts.push(rawJson);
+    }
+  }
+  return facts;
+}
+
+function assertSafeClaims(change: AiProposalChange): void {
+  if (
+    change.field === 'name' ||
+    change.field === 'description' ||
+    change.field === 'receipt_footer' ||
+    change.field === 'qr_card_text'
+  ) {
+    const facts =
+      change.entityType === 'product'
+        ? productFacts(loadActiveProduct(change.entityId), change.before)
+        : [String(change.before ?? '')];
+    if (containsUnsupportedClaim(String(change.after ?? ''), facts)) {
+      throw new AiError(
+        400,
+        'Generated text contains an unverified dietary, allergen, nutrition, origin, or health claim',
+      );
+    }
+  }
 }
 
 export function createProposal(
   userId: string,
-  input: { runId?: string; modelId?: string; changes?: unknown[] },
+  input: { runId?: unknown; modelId?: unknown; changes?: unknown },
 ): string {
   if (
     !Array.isArray(input.changes) ||
     input.changes.length === 0 ||
     input.changes.length > AI_PROPOSAL_MAX_CHANGES
-  )
-    throw new Error(`A proposal must contain 1-${AI_PROPOSAL_MAX_CHANGES} changes`);
-  const changes = input.changes.map(normalizeChange);
-  for (const change of changes) {
-    assertAiToolAllowed(userId, change.tool);
-    if (
-      (change.field === 'name' || change.field === 'description') &&
-      containsUnsupportedClaim(String(change.after || ''), [String(change.before || '')])
-    )
-      throw new Error(
-        'Generated text contains an unverified dietary, allergen, nutrition, origin, or health claim',
-      );
-    if (change.field === 'image_url') {
-      const result = validateImageUrl(change.after);
-      if (!result.valid) throw new Error(result.error);
-    }
+  ) {
+    throw new AiError(400, `A proposal must contain 1-${AI_PROPOSAL_MAX_CHANGES} changes`);
   }
+  const changes = input.changes.map(normalizeChange);
+  assertUniqueChanges(changes);
+  for (const change of changes) {
+    assertChangeAllowed(userId, change);
+    assertSafeClaims(change);
+  }
+  const runId =
+    typeof input.runId === 'string' && input.runId.trim() ? input.runId.trim().slice(0, 128) : randomUUID();
+  const modelId =
+    typeof input.modelId === 'string' && input.modelId.trim()
+      ? input.modelId.trim().slice(0, 120)
+      : 'unknown';
   const id = randomUUID();
   getDatabase()
     .prepare(
       'INSERT INTO ai_proposals (id,user_id,run_id,model_id,status,changes_json,created_at) VALUES (?,?,?,?,?,?,?)',
     )
-    .run(
-      id,
-      userId,
-      String(input.runId || randomUUID()),
-      String(input.modelId || 'unknown').slice(0, 120),
-      'pending',
-      JSON.stringify(changes),
-      now(),
-    );
+    .run(id, userId, runId, modelId, 'pending', JSON.stringify(changes), now());
   return id;
 }
 
-function current(change: AiProposalChange): { value: any; updatedAt: string | null } {
+function current(change: AiProposalChange): {
+  value: string | number | null;
+  updatedAt: string | null;
+  entityName?: string;
+  priorAiGenerated?: number;
+} {
   const db = getDatabase();
   if (change.entityType === 'product') {
-    const row = db
-      .prepare(`SELECT ${change.field} AS value, updated_at FROM products WHERE id = ?`)
-      .get(change.entityId) as any;
-    if (!row) throw new Error(`Product ${change.entityId} no longer exists`);
-    return { value: row.value, updatedAt: row.updated_at ?? null };
+    const row = loadActiveProduct(change.entityId);
+    const value =
+      change.field === 'name'
+        ? row.name
+        : change.field === 'description'
+          ? row.description
+          : change.field === 'is_available'
+            ? row.is_active
+            : row.image_url;
+    return {
+      value: value ?? null,
+      updatedAt: row.updated_at ?? null,
+      entityName: row.name,
+      priorAiGenerated: row.ai_generated_image ? 1 : 0,
+    };
   }
-  const key = SETTING_FIELDS.get(change.field)!;
-  const row = db.prepare('SELECT value, updated_at FROM settings WHERE key = ?').get(key) as any;
+  if (change.field === 'qr_card_text') {
+    const row = db
+      .prepare('SELECT updated_at FROM settings WHERE key = ?')
+      .get(TABLE_QR_DESIGN_KEY) as { updated_at: string | null } | undefined;
+    return {
+      value: readTableQrDesign().footer,
+      updatedAt: row?.updated_at ?? null,
+    };
+  }
+  const row = db
+    .prepare('SELECT value, updated_at FROM settings WHERE key = ?')
+    .get(RECEIPT_FOOTER_KEY) as { value: string | null; updated_at: string | null } | undefined;
   return { value: row?.value ?? null, updatedAt: row?.updated_at ?? null };
 }
 
-function write(
+function writeChange(
   change: AiProposalChange,
-  value: any,
+  value: string | number | null,
   userId: string,
   modelId: string,
   batchId: string,
-): void {
+  options: { operation: 'apply' | 'undo'; aiGenerated: number; recordVersion: boolean },
+): { updatedAt: string } {
   const db = getDatabase();
+  const ts = now();
   if (change.entityType === 'product') {
+    const product = loadActiveProduct(change.entityId);
+    let result: { changes: number };
     if (change.field === 'image_url') {
-      const old = db
-        .prepare('SELECT image_url FROM products WHERE id = ?')
-        .get(change.entityId) as { image_url: string | null };
-      if (old?.image_url) {
+      if (options.recordVersion && product.image_url) {
         db.prepare(
           'INSERT INTO product_image_versions (id,product_id,image_url,created_at) VALUES (?,?,?,?)',
-        ).run(randomUUID(), change.entityId, old.image_url, now());
+        ).run(randomUUID(), change.entityId, product.image_url, ts);
         db.prepare(
-          'DELETE FROM product_image_versions WHERE product_id = ? AND id NOT IN (SELECT id FROM product_image_versions WHERE product_id = ? ORDER BY created_at DESC LIMIT 3)',
+          'DELETE FROM product_image_versions WHERE product_id = ? AND id NOT IN (SELECT id FROM product_image_versions WHERE product_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 3)',
         ).run(change.entityId, change.entityId);
       }
-      db.prepare(
-        'UPDATE products SET image_url = ?, ai_generated_image = 1, updated_at = ? WHERE id = ?',
-      ).run(value, now(), change.entityId);
-    } else
-      db.prepare(`UPDATE products SET ${change.field} = ?, updated_at = ? WHERE id = ?`).run(
-        value,
-        now(),
-        change.entityId,
-      );
+      const nextAiFlag = value ? (options.aiGenerated ? 1 : 0) : options.operation === 'undo' ? (options.aiGenerated ? 1 : 0) : 0;
+      result = db
+        .prepare(
+          'UPDATE products SET image_url = ?, ai_generated_image = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL',
+        )
+        .run(value, nextAiFlag, ts, change.entityId);
+    } else if (change.field === 'name') {
+      result = db
+        .prepare('UPDATE products SET name = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL')
+        .run(value, ts, change.entityId);
+    } else if (change.field === 'description') {
+      result = db
+        .prepare(
+          'UPDATE products SET description = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL',
+        )
+        .run(value, ts, change.entityId);
+    } else {
+      result = db
+        .prepare(
+          'UPDATE products SET is_active = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL',
+        )
+        .run(value, ts, change.entityId);
+    }
+    if (result.changes !== 1) {
+      throw new AiError(409, `Product ${change.entityId} no longer exists`);
+    }
     recordAudit({
       db,
       action: 'product.updated',
       entityId: change.entityId,
+      entityName: change.field === 'name' && typeof value === 'string' ? value : product.name,
       before: { [change.field]: change.before },
       after: { [change.field]: value },
-      details: { source: 'ai', batch_id: batchId, model_id: modelId },
+      details: {
+        source: 'ai',
+        batch_id: batchId,
+        model_id: modelId,
+        operation: options.operation,
+      },
       actor: { type: 'staff', id: userId },
       source: 'ai',
     });
-  } else {
-    const key = SETTING_FIELDS.get(change.field)!;
+    return { updatedAt: ts };
+  }
+
+  if (change.field === 'qr_card_text') {
+    const design = readTableQrDesign();
+    const updatedDesign = normalizeTableQrDesign({
+      ...design,
+      footer: String(value ?? ''),
+    });
     db.prepare(
       'INSERT INTO settings (key,value,updated_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at',
-    ).run(key, String(value ?? ''), now());
+    ).run(TABLE_QR_DESIGN_KEY, JSON.stringify(updatedDesign), ts);
     recordAudit({
       db,
       action: 'settings.updated',
-      entityId: key,
-      before: { value: change.before },
-      after: { value },
-      details: { source: 'ai', batch_id: batchId, model_id: modelId },
+      entityId: TABLE_QR_DESIGN_KEY,
+      before: { qr_card_text: change.before },
+      after: { qr_card_text: updatedDesign.footer },
+      details: {
+        source: 'ai',
+        batch_id: batchId,
+        model_id: modelId,
+        operation: options.operation,
+      },
       actor: { type: 'staff', id: userId },
       source: 'ai',
       events: null,
     });
+    return { updatedAt: ts };
   }
+
+  db.prepare(
+    'INSERT INTO settings (key,value,updated_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at',
+  ).run(RECEIPT_FOOTER_KEY, String(value ?? ''), ts);
+  recordAudit({
+    db,
+    action: 'settings.updated',
+    entityId: RECEIPT_FOOTER_KEY,
+    before: { value: change.before },
+    after: { value: String(value ?? '') },
+    details: {
+      source: 'ai',
+      batch_id: batchId,
+      model_id: modelId,
+      operation: options.operation,
+    },
+    actor: { type: 'staff', id: userId },
+    source: 'ai',
+    events: null,
+  });
+  return { updatedAt: ts };
 }
 
 export function applyProposal(userId: string, proposalId: string, selectedIds?: string[]): string {
@@ -194,32 +509,67 @@ export function applyProposal(userId: string, proposalId: string, selectedIds?: 
   return db.transaction(() => {
     const row = db
       .prepare('SELECT * FROM ai_proposals WHERE id = ? AND user_id = ?')
-      .get(proposalId, userId) as any;
-    if (!row || row.status !== 'pending') throw new Error('Proposal is not available');
-    const all = JSON.parse(row.changes_json) as AiProposalChange[];
-    const changes = selectedIds?.length
-      ? all.filter((change) => selectedIds.includes(change.id))
-      : all;
-    if (!changes.length) throw new Error('Select at least one change');
+      .get(proposalId, userId) as ProposalRow | undefined;
+    if (!row || row.status !== 'pending') {
+      throw new AiError(400, 'Proposal is not available');
+    }
+    const all = (JSON.parse(row.changes_json) as unknown[]).map(normalizeChange);
+    assertUniqueChanges(all);
+
+    let changes: AiProposalChange[];
+    let remaining: AiProposalChange[];
+    if (selectedIds !== undefined) {
+      const knownIds = new Set(all.map((change) => change.id));
+      const selectedSet = new Set<string>();
+      for (const id of selectedIds) {
+        if (!knownIds.has(id)) {
+          throw new AiError(400, `Unknown change id: ${id}`);
+        }
+        selectedSet.add(id);
+      }
+      changes = all.filter((change) => selectedSet.has(change.id));
+      remaining = all.filter((change) => !selectedSet.has(change.id));
+    } else {
+      changes = all;
+      remaining = [];
+    }
+    if (!changes.length) throw new AiError(400, 'Select at least one change');
+
+    const snapshots = new Map<string, ReturnType<typeof current>>();
     for (const change of changes) {
-      assertAiToolAllowed(userId, change.tool);
+      assertChangeAllowed(userId, change);
+      assertSafeClaims(change);
       const actual = current(change);
       if (
         actual.updatedAt !== change.expectedUpdatedAt ||
         JSON.stringify(actual.value) !== JSON.stringify(change.before)
-      )
-        throw new Error(
+      ) {
+        throw new AiError(
+          409,
           `Conflict: ${change.entityType} ${change.entityId} changed after this proposal`,
         );
+      }
+      snapshots.set(change.id, actual);
     }
+
     const batchId = randomUUID();
-    for (const change of changes) write(change, change.after, userId, row.model_id, batchId);
-    const inverse = changes.map((change) => ({
-      ...change,
-      before: change.after,
-      after: change.before,
-      expectedUpdatedAt: null,
-    }));
+    const inverse: InverseProposalChange[] = [];
+    for (const change of changes) {
+      const prior = snapshots.get(change.id);
+      const written = writeChange(change, change.after, userId, row.model_id, batchId, {
+        operation: 'apply',
+        aiGenerated: change.after ? 1 : 0,
+        recordVersion: true,
+      });
+      inverse.push({
+        ...change,
+        before: change.after,
+        after: change.before,
+        expectedUpdatedAt: written.updatedAt,
+        ...(change.field === 'image_url' ? { priorAiGenerated: prior?.priorAiGenerated ?? 0 } : {}),
+      });
+    }
+
     db.prepare(
       'INSERT INTO ai_batches (id,proposal_id,user_id,model_id,inverse_json,applied_json,created_at) VALUES (?,?,?,?,?,?,?)',
     ).run(
@@ -231,10 +581,17 @@ export function applyProposal(userId: string, proposalId: string, selectedIds?: 
       JSON.stringify(changes),
       now(),
     );
-    db.prepare("UPDATE ai_proposals SET status='applied', applied_at=? WHERE id=?").run(
-      now(),
-      proposalId,
-    );
+    if (remaining.length > 0) {
+      db.prepare('UPDATE ai_proposals SET changes_json = ? WHERE id = ?').run(
+        JSON.stringify(remaining),
+        proposalId,
+      );
+    } else {
+      db.prepare("UPDATE ai_proposals SET status='applied', applied_at=? WHERE id=?").run(
+        now(),
+        proposalId,
+      );
+    }
     return batchId;
   })();
 }
@@ -244,15 +601,85 @@ export function undoBatch(userId: string, batchId: string): void {
   db.transaction(() => {
     const row = db
       .prepare('SELECT * FROM ai_batches WHERE id=? AND user_id=?')
-      .get(batchId, userId) as any;
-    if (!row || row.undone_at) throw new Error('AI batch is not available to undo');
-    const inverse = JSON.parse(row.inverse_json) as AiProposalChange[];
+      .get(batchId, userId) as BatchRow | undefined;
+    if (!row || row.undone_at) throw new AiError(400, 'AI batch is not available to undo');
+    const inverse = JSON.parse(row.inverse_json) as InverseProposalChange[];
     for (const change of inverse) {
-      assertAiToolAllowed(userId, change.tool);
-      if (JSON.stringify(current(change).value) !== JSON.stringify(change.before))
-        throw new Error(`Cannot undo: ${change.entityType} ${change.entityId} changed afterwards`);
+      assertChangeAllowed(userId, change);
+      const actual = current(change);
+      if (
+        JSON.stringify(actual.value) !== JSON.stringify(change.before) ||
+        (change.expectedUpdatedAt !== null && actual.updatedAt !== change.expectedUpdatedAt)
+      ) {
+        throw new AiError(
+          409,
+          `Cannot undo: ${change.entityType} ${change.entityId} changed afterwards`,
+        );
+      }
     }
-    for (const change of inverse) write(change, change.after, userId, row.model_id, batchId);
+    for (const change of inverse) {
+      writeChange(change, change.after, userId, row.model_id, batchId, {
+        operation: 'undo',
+        aiGenerated: change.priorAiGenerated ?? 0,
+        recordVersion: false,
+      });
+    }
     db.prepare('UPDATE ai_batches SET undone_at=? WHERE id=?').run(now(), batchId);
   })();
+}
+
+export function discardProposal(userId: string, proposalId: string): void {
+  const result = getDatabase()
+    .prepare(
+      "UPDATE ai_proposals SET status = 'discarded' WHERE id = ? AND user_id = ? AND status = 'pending'",
+    )
+    .run(proposalId, userId);
+  if (result.changes !== 1) {
+    throw new AiError(400, 'Proposal is not available');
+  }
+}
+
+export function listProposalsAndBatches(userId: string): {
+  proposals: {
+    id: string;
+    modelId: string;
+    status: string;
+    createdAt: string;
+    changes: AiProposalChange[];
+  }[];
+  batches: {
+    id: string;
+    proposalId: string;
+    modelId: string;
+    createdAt: string;
+    changes: AiProposalChange[];
+  }[];
+} {
+  const db = getDatabase();
+  const proposalRows = db
+    .prepare(
+      "SELECT id, model_id, status, changes_json, created_at FROM ai_proposals WHERE user_id = ? AND status = 'pending' ORDER BY created_at DESC, rowid DESC LIMIT 20",
+    )
+    .all(userId) as Pick<ProposalRow, 'id' | 'model_id' | 'status' | 'changes_json' | 'created_at'>[];
+  const batchRows = db
+    .prepare(
+      'SELECT id, proposal_id, model_id, applied_json, created_at FROM ai_batches WHERE user_id = ? AND undone_at IS NULL ORDER BY created_at DESC, rowid DESC LIMIT 10',
+    )
+    .all(userId) as Pick<BatchRow, 'id' | 'proposal_id' | 'model_id' | 'applied_json' | 'created_at'>[];
+  return {
+    proposals: proposalRows.map((row) => ({
+      id: row.id,
+      modelId: row.model_id,
+      status: row.status,
+      createdAt: row.created_at,
+      changes: JSON.parse(row.changes_json) as AiProposalChange[],
+    })),
+    batches: batchRows.map((row) => ({
+      id: row.id,
+      proposalId: row.proposal_id,
+      modelId: row.model_id,
+      createdAt: row.created_at,
+      changes: JSON.parse(row.applied_json) as AiProposalChange[],
+    })),
+  };
 }

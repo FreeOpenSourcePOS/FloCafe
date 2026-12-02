@@ -28,6 +28,7 @@ import {
 } from '../services/local-backup';
 import { captureAuditActor, recordStandaloneAudit } from '../services/audit-log';
 import { auditedSettings } from '../services/settings-audit';
+import { clearAiCredential } from '../services/ai-credentials';
 
 const router = Router();
 
@@ -269,6 +270,7 @@ router.post(
       clearUserAuthCache();
       clearInMemoryRevokedTokens();
       clearJWTSecretCache();
+      clearAiCredential();
       recordStandaloneAudit({
         action: 'database.currency_reset',
         actor,
@@ -328,6 +330,7 @@ router.post(
       clearUserAuthCache();
       clearInMemoryRevokedTokens();
       clearJWTSecretCache();
+      clearAiCredential();
       recordStandaloneAudit({ action: 'database.initialized', actor });
       res.json({
         success: true,

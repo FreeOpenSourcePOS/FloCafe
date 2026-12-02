@@ -2141,6 +2141,7 @@ router.put('/:id', requirePermission('catalog.manage'), (req: Request, res: Resp
           low_stock_threshold = COALESCE(@low_stock_threshold, low_stock_threshold),
           is_active = COALESCE(@is_active, is_active),
           image_url = CASE WHEN @has_image_url = 1 THEN @image_url ELSE image_url END,
+          ai_generated_image = CASE WHEN @has_image_url = 1 THEN 0 ELSE ai_generated_image END,
           sort_order = COALESCE(@sort_order, sort_order),
           cb_percent = CASE WHEN @has_cb_percent = 1 THEN @cb_percent ELSE cb_percent END,
           tags = CASE WHEN @has_tags = 1 THEN @tags ELSE tags END,

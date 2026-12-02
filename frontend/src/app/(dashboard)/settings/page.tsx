@@ -447,6 +447,7 @@ export default function SettingsPage() {
   const tSecureNetwork = useTranslations('secureNetwork');
   const tTax = useTranslations('tax');
   const tQrMenu = useTranslations('qrMenu');
+  const tAi = useTranslations('ai');
   const { formatDate, formatTime, formatDateTime } = useFormatDate();
   const isAdmin = tenantCan(currentTenant, 'settings.manage');
   const isOwner = tenantCan(currentTenant, 'cloud.account.manage');
@@ -522,7 +523,9 @@ export default function SettingsPage() {
         : requestedTabParam;
   const requestedAction = searchParams?.get('action');
   // Deep-link query param state for active tab and database actions.
-  const [activeTab, setActiveTab] = useState(requestedTab);
+  const [activeTab, setActiveTab] = useState(
+    requestedTab === 'ai' && !canManageAi ? 'store' : requestedTab,
+  );
   const activeTabRef = useRef(activeTab);
   const currentTenantIdRef = useRef<number | null>(currentTenant?.id ?? null);
   const hydrationTouchVersions = useRef(new Map<string, number>());
@@ -688,8 +691,8 @@ export default function SettingsPage() {
     }
     // This is navigation state arriving from Next.js, not an async data effect.
     // oxlint-disable-next-line react-hooks/set-state-in-effect
-    setActiveTab(requestedTab);
-  }, [requestedTab, router]);
+    setActiveTab(requestedTab === 'ai' && !canManageAi ? 'store' : requestedTab);
+  }, [requestedTab, router, canManageAi]);
 
   const handleSettingsTabChange = (value: string) => {
     setActiveTab(value);
@@ -730,6 +733,7 @@ export default function SettingsPage() {
           qrMenu: tQrMenu,
           update: tUpdate,
           productAnalytics: tAnalytics,
+          ai: tAi,
         },
         {
           isAdmin,
@@ -740,6 +744,7 @@ export default function SettingsPage() {
           canManageDatabase,
           canImportCustomers,
           canManageIntegrations,
+          canManageAi,
         },
       )
     : [];

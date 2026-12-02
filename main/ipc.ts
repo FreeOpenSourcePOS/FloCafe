@@ -17,6 +17,7 @@ import { clearInMemoryRevokedTokens, clearUserAuthCache } from './middleware/sec
 import { getLocalIP } from './server';
 import { getServerPort } from './server-state';
 import { clearJWTSecretCache } from './security/jwt-secret';
+import { clearAiCredential } from './services/ai-credentials';
 import { getKdsPort } from './kds-server';
 import { authorizeMasterPin, isMasterPinAvailable, isMasterPinSet } from './services/master-pin';
 import {
@@ -481,6 +482,7 @@ export function registerIpcHandlers(
         clearUserAuthCache();
         clearInMemoryRevokedTokens();
         clearJWTSecretCache();
+        clearAiCredential();
         recordStandaloneAudit({ action: 'database.initialized', source: 'pos' });
         return {
           success: true,

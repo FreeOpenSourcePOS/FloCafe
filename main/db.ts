@@ -2980,10 +2980,18 @@ type BackupOptions = { stagingDirectory?: string };
 export function clearAiPrivateDataForBackup(backupDb: Database.Database): void {
   const tables = new Set(getTables(backupDb));
   const ordered = ['ai_messages', 'ai_batches', 'ai_proposals', 'ai_conversations', 'ai_usage'];
+  backupDb.pragma('secure_delete = ON');
+  let deletedRows = 0;
   backupDb.transaction(() => {
-    for (const table of ordered)
-      if (tables.has(table)) backupDb.prepare(`DELETE FROM ${table}`).run();
+    for (const table of ordered) {
+      if (tables.has(table)) {
+        deletedRows += backupDb.prepare(`DELETE FROM ${table}`).run().changes;
+      }
+    }
   })();
+  if (deletedRows > 0) {
+    backupDb.exec('VACUUM');
+  }
 }
 
 /** Backups are never allowed to carry schema drift, whatever state the live file was in. */
@@ -6633,6 +6641,7 @@ export function restoreBackup(
       } catch (error: any) {
         const committedJournal = readReplacementJournal(journalPath);
         if (committedJournal?.phase === 'committed') {
+          clearAiCredential();
           // The replacement is authoritative once the committed journal is durable.
           // Do not roll it back after a post-commit error; Drive invalidation and
           // artifact cleanup must finish from the durable boundary.
@@ -10637,6 +10646,16 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
         );
         CREATE INDEX IF NOT EXISTS idx_product_image_versions
           ON product_image_versions(product_id, created_at DESC);
+      `);
+    },
+  },
+  {
+    version: 137,
+    name: 'drop_unused_ai_tables',
+    up: () => {
+      db.exec(`
+        DROP TABLE IF EXISTS ai_style_profiles;
+        DROP TABLE IF EXISTS ai_image_templates;
       `);
     },
   },

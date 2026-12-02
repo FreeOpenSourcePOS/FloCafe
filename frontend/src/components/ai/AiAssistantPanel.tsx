@@ -1,8 +1,25 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { Mic, Paperclip, Send, Trash2, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Check,
+  Mic,
+  Paperclip,
+  RotateCcw,
+  Send,
+  Square,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { useTranslations } from 'use-intl';
+import toast from 'react-hot-toast';
+import {
+  AI_ATTACHMENT_MAX_BYTES,
+  AI_ATTACHMENT_MAX_FILES,
+  AI_ATTACHMENT_MAX_TOTAL_BYTES,
+  AI_VOICE_MAX_SECONDS,
+  type AiProposalChange,
+} from '@shared/ai';
 import api from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { tenantCan } from '@/lib/permissions';
@@ -10,25 +27,133 @@ import { useAuthStore } from '@/store/auth';
 
 type Message = { role: 'user' | 'assistant'; content: string };
 
+type PendingProposal = {
+  id: string;
+  modelId: string;
+  status: string;
+  createdAt: string;
+  changes: AiProposalChange[];
+};
+
+type UndoableBatch = {
+  id: string;
+  proposalId: string;
+  modelId: string;
+  createdAt: string;
+  changes: AiProposalChange[];
+};
+
 function apiErrorMessage(error: unknown): string | undefined {
   if (!error || typeof error !== 'object' || !('response' in error)) return undefined;
   const response = (error as { response?: { data?: { error?: unknown } } }).response;
   return typeof response?.data?.error === 'string' ? response.data.error : undefined;
 }
 
+function isCanceledError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const record = error as { code?: unknown; name?: unknown };
+  return record.code === 'ERR_CANCELED' || record.name === 'CanceledError' || record.name === 'AbortError';
+}
+
+function encodeFile(file: File): Promise<{ name: string; dataBase64: string }> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(reader.error || new Error('Could not read file'));
+    reader.onload = () =>
+      resolve({ name: file.name, dataBase64: String(reader.result).split(',')[1] || '' });
+    reader.readAsDataURL(file);
+  });
+}
+
 export default function AiAssistantPanel() {
   const t = useTranslations('ai');
+  const tCommon = useTranslations('common');
+  const tPos = useTranslations('pos');
+  const tSettings = useTranslations('settings');
+
   const tenant = useAuthStore((state) => state.currentTenant);
   const allowed = tenantCan(tenant, 'ai.use');
+
   const [open, setOpen] = useState(false);
+  const [conversationId, setConversationId] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
   const [files, setFiles] = useState<File[]>([]);
+  const [fileWarning, setFileWarning] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [proposalBusy, setProposalBusy] = useState<string | null>(null);
   const [transcript, setTranscript] = useState('');
-  const recorder = useRef<MediaRecorder | null>(null);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [recording, setRecording] = useState(false);
+  const [audioInputSupported, setAudioInputSupported] = useState(false);
+  const [proposals, setProposals] = useState<PendingProposal[]>([]);
+  const [batches, setBatches] = useState<UndoableBatch[]>([]);
+  const [selectedByProposal, setSelectedByProposal] = useState<Record<string, string[]>>({});
 
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const sendAbortRef = useRef<AbortController | null>(null);
+  const requestSeqRef = useRef(0);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const recordTimerRef = useRef<number | null>(null);
+  const recordStartRef = useRef<number>(0);
+  const recordStartingRef = useRef(false);
+  const recordCancelledRef = useRef(false);
+
+  const stopRecordingResources = useCallback((cancelTranscription: boolean) => {
+    if (recordTimerRef.current !== null) {
+      window.clearTimeout(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+    if (cancelTranscription) {
+      recordCancelledRef.current = true;
+    }
+    const activeRecorder = recorderRef.current;
+    recorderRef.current = null;
+    if (activeRecorder && activeRecorder.state === 'recording') {
+      try {
+        activeRecorder.stop();
+      } catch {
+        /* ignore */
+      }
+    }
+    const activeStream = streamRef.current;
+    streamRef.current = null;
+    if (activeStream) {
+      activeStream.getTracks().forEach((track) => track.stop());
+    }
+    recordStartingRef.current = false;
+    setRecording(false);
+  }, []);
+
+  const refreshProposals = useCallback(async () => {
+    try {
+      const { data } = await api.get('/ai/proposals');
+      const nextProposals = Array.isArray(data?.proposals) ? (data.proposals as PendingProposal[]) : [];
+      const nextBatches = Array.isArray(data?.batches) ? (data.batches as UndoableBatch[]) : [];
+      setProposals(nextProposals);
+      setBatches(nextBatches);
+      setSelectedByProposal((prev) => {
+        const next: Record<string, string[]> = {};
+        for (const proposal of nextProposals) {
+          const validIds = new Set(proposal.changes.map((c) => c.id));
+          const existing = prev[proposal.id];
+          next[proposal.id] = existing
+            ? existing.filter((id) => validIds.has(id))
+            : proposal.changes.map((c) => c.id);
+        }
+        return next;
+      });
+    } catch {
+      /* ignore background refresh failure */
+    }
+  }, []);
+
+  // Gate global shortcut & opener event on `allowed`.
   useEffect(() => {
+    if (!allowed) return;
     const show = () => setOpen(true);
     window.addEventListener('flo:open-ai-assistant', show);
     const shortcut = (event: KeyboardEvent) => {
@@ -42,78 +167,362 @@ export default function AiAssistantPanel() {
       window.removeEventListener('flo:open-ai-assistant', show);
       window.removeEventListener('keydown', shortcut);
     };
-  }, []);
+  }, [allowed]);
+
+  // Escape-to-close + initial focus on textarea when opened.
+  useEffect(() => {
+    if (!open || !allowed) return;
+    textareaRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, allowed]);
+
+  // Stop recording and abort in-flight request when closed, disallowed, or unmounted.
+  useEffect(() => {
+    if (!open || !allowed) {
+      stopRecordingResources(true);
+    }
+  }, [open, allowed, stopRecordingResources]);
+
+  useEffect(() => {
+    return () => {
+      stopRecordingResources(true);
+      sendAbortRef.current?.abort();
+    };
+  }, [stopRecordingResources]);
+
+  // Load provider capabilities, latest conversation messages, and pending proposals on open.
+  useEffect(() => {
+    if (!open || !allowed) return;
+    let cancelled = false;
+
+    void api
+      .get('/ai/status')
+      .then(({ data }) => {
+        if (!cancelled) {
+          setAudioInputSupported(Boolean(data?.capabilities?.audioInput));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setAudioInputSupported(false);
+      });
+
+    void api
+      .get('/ai/proposals')
+      .then(({ data }) => {
+        if (cancelled) return;
+        const nextProposals = Array.isArray(data?.proposals) ? (data.proposals as PendingProposal[]) : [];
+        const nextBatches = Array.isArray(data?.batches) ? (data.batches as UndoableBatch[]) : [];
+        setProposals(nextProposals);
+        setBatches(nextBatches);
+        setSelectedByProposal((prev) => {
+          const next: Record<string, string[]> = {};
+          for (const proposal of nextProposals) {
+            const validIds = new Set(proposal.changes.map((c) => c.id));
+            const existing = prev[proposal.id];
+            next[proposal.id] = existing
+              ? existing.filter((id) => validIds.has(id))
+              : proposal.changes.map((c) => c.id);
+          }
+          return next;
+        });
+      })
+      .catch(() => {});
+
+    if (!conversationId && messages.length === 0) {
+      void api
+        .get('/ai/history')
+        .then(async ({ data }) => {
+          if (cancelled) return;
+          const latest = Array.isArray(data?.conversations) ? data.conversations[0] : null;
+          if (!latest?.id) return;
+          const detail = await api.get(`/ai/history/${encodeURIComponent(String(latest.id))}`);
+          if (cancelled) return;
+          const loaded = Array.isArray(detail.data?.messages)
+            ? (detail.data.messages as { role: 'user' | 'assistant'; content: string }[]).map((m) => ({
+                role: m.role,
+                content: m.content,
+              }))
+            : [];
+          if (loaded.length > 0) {
+            setConversationId(String(latest.id));
+            setMessages(loaded);
+          }
+        })
+        .catch(() => {});
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [open, allowed, conversationId, messages.length]);
 
   if (!allowed) return null;
 
-  const encode = (file: File) =>
-    new Promise<{ name: string; dataBase64: string }>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onerror = () => reject(reader.error);
-      reader.onload = () =>
-        resolve({ name: file.name, dataBase64: String(reader.result).split(',')[1] || '' });
-      reader.readAsDataURL(file);
-    });
+  const handleFileSelection = (selected: FileList | null) => {
+    setFileWarning(null);
+    const list = Array.from(selected || []);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+    if (list.length === 0) return;
+
+    let warning: string | null = null;
+    const valid: File[] = [];
+    let totalBytes = 0;
+
+    for (const file of list) {
+      if (valid.length >= AI_ATTACHMENT_MAX_FILES) {
+        warning = `At most ${AI_ATTACHMENT_MAX_FILES} attachments are allowed`;
+        break;
+      }
+      if (file.size > AI_ATTACHMENT_MAX_BYTES) {
+        warning = `${file.name} exceeds the 10 MB limit`;
+        continue;
+      }
+      if (totalBytes + file.size > AI_ATTACHMENT_MAX_TOTAL_BYTES) {
+        warning = 'Total attachment size exceeds the 25 MB limit';
+        continue;
+      }
+      totalBytes += file.size;
+      valid.push(file);
+    }
+
+    setFiles(valid);
+    if (warning) setFileWarning(warning);
+  };
+
+  const removeFileAt = (index: number) => {
+    setFileWarning(null);
+    setFiles((current) => current.filter((_, i) => i !== index));
+  };
+
+  const cancelSend = () => {
+    requestSeqRef.current += 1;
+    sendAbortRef.current?.abort();
+    sendAbortRef.current = null;
+    setBusy(false);
+  };
 
   const send = async () => {
-    const content = (transcript || message).trim();
-    if (!content || busy) return;
+    const content = (transcript.trim() ? `${transcript.trim()}${message.trim() ? `\n${message.trim()}` : ''}` : message).trim();
+    if (!content || busy || clearing) return;
+    const seq = ++requestSeqRef.current;
+    const controller = new AbortController();
+    sendAbortRef.current = controller;
     setBusy(true);
+    setVoiceError(null);
     setMessages((current) => [...current, { role: 'user', content }]);
     try {
-      const attachments = await Promise.all(files.map(encode));
-      const { data } = await api.post('/ai/chat', { message: content, attachments });
-      setMessages((current) => [...current, { role: 'assistant', content: data.message }]);
+      const attachments = await Promise.all(files.map(encodeFile));
+      const { data } = await api.post(
+        '/ai/chat',
+        {
+          message: content,
+          attachments,
+          ...(conversationId ? { conversationId } : {}),
+        },
+        { signal: controller.signal },
+      );
+      if (seq !== requestSeqRef.current) return;
+      if (typeof data?.conversationId === 'string' && data.conversationId) {
+        setConversationId(data.conversationId);
+      }
+      const reply = typeof data?.message === 'string' && data.message.trim() ? data.message : t('failed');
+      setMessages((current) => [...current, { role: 'assistant', content: reply }]);
       setMessage('');
       setTranscript('');
       setFiles([]);
+      setFileWarning(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      if (data?.proposalId) {
+        await refreshProposals();
+      }
     } catch (error: unknown) {
+      if (seq !== requestSeqRef.current || isCanceledError(error)) return;
       setMessages((current) => [
         ...current,
         { role: 'assistant', content: apiErrorMessage(error) || t('failed') },
       ]);
     } finally {
-      setBusy(false);
+      if (sendAbortRef.current === controller) {
+        sendAbortRef.current = null;
+      }
+      if (seq === requestSeqRef.current) {
+        setBusy(false);
+      }
+    }
+  };
+
+  const handleClearHistory = async () => {
+    if (clearing) return;
+    setClearing(true);
+    // Cancel and invalidate any in-flight chat request so stale responses never resurrect cleared state.
+    requestSeqRef.current += 1;
+    sendAbortRef.current?.abort();
+    sendAbortRef.current = null;
+    setBusy(false);
+    try {
+      await api.delete('/ai/history');
+      setConversationId(null);
+      setMessages([]);
+      setMessage('');
+      setTranscript('');
+      setVoiceError(null);
+      setFiles([]);
+      setFileWarning(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      await refreshProposals();
+    } catch (error: unknown) {
+      toast.error(apiErrorMessage(error) || tCommon('failedToDelete'));
+    } finally {
+      setClearing(false);
+    }
+  };
+
+  const toggleProposalChange = (proposalId: string, changeId: string) => {
+    setSelectedByProposal((prev) => {
+      const current = prev[proposalId] || [];
+      const next = current.includes(changeId)
+        ? current.filter((id) => id !== changeId)
+        : [...current, changeId];
+      return { ...prev, [proposalId]: next };
+    });
+  };
+
+  const handleApplyProposal = async (proposalId: string) => {
+    const selectedIds = selectedByProposal[proposalId] || [];
+    if (selectedIds.length === 0 || proposalBusy) return;
+    setProposalBusy(proposalId);
+    try {
+      await api.post(`/ai/proposals/${encodeURIComponent(proposalId)}/apply`, { selectedIds });
+      toast.success(tSettings('allSaved'));
+      await refreshProposals();
+    } catch (error: unknown) {
+      toast.error(apiErrorMessage(error) || tCommon('saveFailed'));
+    } finally {
+      setProposalBusy(null);
+    }
+  };
+
+  const handleDiscardProposal = async (proposalId: string) => {
+    if (proposalBusy) return;
+    setProposalBusy(proposalId);
+    try {
+      await api.post(`/ai/proposals/${encodeURIComponent(proposalId)}/discard`);
+      await refreshProposals();
+    } catch (error: unknown) {
+      toast.error(apiErrorMessage(error) || tCommon('failedToDelete'));
+    } finally {
+      setProposalBusy(null);
+    }
+  };
+
+  const handleUndoBatch = async (batchId: string) => {
+    if (proposalBusy) return;
+    setProposalBusy(batchId);
+    try {
+      await api.post(`/ai/batches/${encodeURIComponent(batchId)}/undo`);
+      toast.success(tSettings('allSaved'));
+      await refreshProposals();
+    } catch (error: unknown) {
+      toast.error(apiErrorMessage(error) || tCommon('saveFailed'));
+    } finally {
+      setProposalBusy(null);
     }
   };
 
   const record = async () => {
-    if (recorder.current?.state === 'recording') {
-      recorder.current.stop();
+    if (!audioInputSupported) return;
+    setVoiceError(null);
+    if (recorderRef.current?.state === 'recording') {
+      recorderRef.current.stop();
       return;
     }
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-    const chunks: Blob[] = [];
-    const next = new MediaRecorder(stream);
-    recorder.current = next;
-    next.ondataavailable = (event) => chunks.push(event.data);
-    next.onstop = async () => {
-      stream.getTracks().forEach((track) => track.stop());
-      const blob = new Blob(chunks, { type: next.mimeType });
-      const encoded = await encode(new File([blob], 'voice.webm', { type: blob.type }));
-      try {
-        const { data } = await api.post('/ai/transcribe', {
-          audioBase64: encoded.dataBase64,
-          durationSeconds: 60,
-        });
-        setTranscript(data.transcript);
-      } catch {
-        setTranscript(t('transcriptionUnavailable'));
+    if (recordStartingRef.current) return;
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setVoiceError(t('transcriptionUnavailable'));
+      return;
+    }
+
+    recordStartingRef.current = true;
+    recordCancelledRef.current = false;
+    let stream: MediaStream | null = null;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      if (recordCancelledRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
       }
-    };
-    next.start();
-    window.setTimeout(() => {
-      if (next.state === 'recording') next.stop();
-    }, 60_000);
+      const chunks: Blob[] = [];
+      const next = new MediaRecorder(stream);
+      streamRef.current = stream;
+      recorderRef.current = next;
+      recordStartRef.current = Date.now();
+      next.ondataavailable = (event) => {
+        if (event.data.size > 0) chunks.push(event.data);
+      };
+      next.onstop = async () => {
+        if (recordTimerRef.current !== null) {
+          window.clearTimeout(recordTimerRef.current);
+          recordTimerRef.current = null;
+        }
+        stream?.getTracks().forEach((track) => track.stop());
+        if (streamRef.current === stream) streamRef.current = null;
+        if (recorderRef.current === next) recorderRef.current = null;
+        setRecording(false);
+        if (recordCancelledRef.current) return;
+        const elapsedSeconds = Math.max(
+          1,
+          Math.min(AI_VOICE_MAX_SECONDS, Math.round((Date.now() - recordStartRef.current) / 1000)),
+        );
+        try {
+          const blob = new Blob(chunks, { type: next.mimeType || 'audio/webm' });
+          const encoded = await encodeFile(new File([blob], 'voice.webm', { type: blob.type }));
+          const { data } = await api.post('/ai/transcribe', {
+            audioBase64: encoded.dataBase64,
+            durationSeconds: elapsedSeconds,
+          });
+          if (!recordCancelledRef.current && typeof data?.transcript === 'string') {
+            setTranscript(data.transcript);
+          }
+        } catch (error: unknown) {
+          if (!recordCancelledRef.current) {
+            setVoiceError(apiErrorMessage(error) || t('transcriptionUnavailable'));
+          }
+        }
+      };
+      next.start();
+      setRecording(true);
+      recordTimerRef.current = window.setTimeout(() => {
+        if (next.state === 'recording') next.stop();
+      }, AI_VOICE_MAX_SECONDS * 1000);
+    } catch (error: unknown) {
+      stream?.getTracks().forEach((track) => track.stop());
+      setRecording(false);
+      setVoiceError(error instanceof Error ? error.message : t('transcriptionUnavailable'));
+    } finally {
+      recordStartingRef.current = false;
+    }
   };
 
   return (
     <>
       {open && (
-        <aside className="fixed inset-y-0 end-0 z-50 flex w-full max-w-md flex-col border-s border-border bg-card shadow-2xl">
+        <aside
+          role="dialog"
+          aria-modal="false"
+          aria-label={t('assistantTitle')}
+          className="fixed inset-y-0 end-0 z-50 flex w-full max-w-md flex-col border-s border-border bg-card shadow-2xl"
+        >
           <header className="flex items-center justify-between border-b border-border p-4">
             <h2 className="font-semibold">{t('assistantTitle')}</h2>
             <Button
+              type="button"
               variant="ghost"
               size="icon"
               onClick={() => setOpen(false)}
@@ -122,69 +531,218 @@ export default function AiAssistantPanel() {
               <X />
             </Button>
           </header>
+
           <div className="flex-1 space-y-3 overflow-auto p-4" aria-live="polite">
-            {messages.length === 0 && (
+            {messages.length === 0 && proposals.length === 0 && batches.length === 0 && (
               <p className="text-sm text-muted-foreground">{t('assistantHint')}</p>
             )}
+
             {messages.map((item, index) => (
               <div
                 key={index}
-                className={`rounded-xl p-3 text-sm ${item.role === 'user' ? 'ms-8 bg-brand text-white' : 'me-8 bg-muted'}`}
+                className={`rounded-xl p-3 text-sm whitespace-pre-wrap ${item.role === 'user' ? 'ms-8 bg-brand text-white' : 'me-8 bg-muted'}`}
               >
                 {item.content}
               </div>
             ))}
+
+            {proposals.map((proposal) => {
+              const selectedIds = selectedByProposal[proposal.id] || [];
+              const isProposalBusy = proposalBusy === proposal.id;
+              return (
+                <section
+                  key={proposal.id}
+                  data-testid="ai-proposal-card"
+                  className="space-y-2 rounded-xl border border-border bg-background p-3 text-xs"
+                >
+                  <div className="font-semibold">{proposal.modelId}</div>
+                  <ul className="space-y-1.5">
+                    {proposal.changes.map((change) => (
+                      <li key={change.id} className="flex items-start gap-2">
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.includes(change.id)}
+                          onChange={() => toggleProposalChange(proposal.id, change.id)}
+                          aria-label={`${change.entityType} ${change.field}`}
+                        />
+                        <div className="min-w-0 flex-1 break-words">
+                          <span className="font-medium">
+                            {change.entityType}.{change.field}
+                          </span>
+                          <div className="text-muted-foreground">
+                            {String(change.before ?? '—')} → {String(change.after ?? '—')}
+                          </div>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="flex gap-2 pt-1">
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={isProposalBusy || selectedIds.length === 0}
+                      onClick={() => void handleApplyProposal(proposal.id)}
+                    >
+                      <Check size={14} className="me-1" />
+                      {tPos('applyCharge')}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={isProposalBusy}
+                      onClick={() => void handleDiscardProposal(proposal.id)}
+                    >
+                      {tSettings('discard')}
+                    </Button>
+                  </div>
+                </section>
+              );
+            })}
+
+            {batches.map((batch) => (
+              <div
+                key={batch.id}
+                data-testid="ai-batch-undo-card"
+                className="flex items-center justify-between gap-2 rounded-xl border border-border bg-muted/40 p-2.5 text-xs"
+              >
+                <span className="truncate">
+                  {batch.changes.map((c) => `${c.entityType}.${c.field}`).join(', ')}
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={proposalBusy === batch.id}
+                  onClick={() => void handleUndoBatch(batch.id)}
+                >
+                  <RotateCcw size={13} className="me-1" />
+                  {tCommon('restore')}
+                </Button>
+              </div>
+            ))}
           </div>
+
           <div className="space-y-2 border-t border-border p-4">
             {files.length > 0 && (
-              <p className="text-xs text-muted-foreground">
-                {t('attachments', { count: files.length })}
+              <div className="space-y-1">
+                <p className="text-xs text-muted-foreground">
+                  {t('attachments', { count: files.length })}
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {files.map((file, index) => (
+                    <span
+                      key={`${file.name}-${index}`}
+                      className="inline-flex max-w-full items-center gap-1 rounded-md border border-border bg-muted/60 px-2 py-0.5 text-xs"
+                    >
+                      <span className="truncate max-w-[180px]">{file.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => removeFileAt(index)}
+                        aria-label={`${tCommon('remove')} ${file.name}`}
+                        className="text-muted-foreground hover:text-foreground"
+                      >
+                        <X size={12} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {fileWarning && (
+              <p role="alert" className="text-xs text-destructive">
+                {fileWarning}
               </p>
             )}
+
+            {voiceError && (
+              <p role="alert" className="text-xs text-destructive">
+                {voiceError}
+              </p>
+            )}
+
             {transcript && (
               <textarea
-                className="w-full rounded-lg border p-2 text-sm"
+                className="w-full rounded-lg border border-border bg-background p-2 text-sm"
                 value={transcript}
                 onChange={(event) => setTranscript(event.target.value)}
                 aria-label={t('transcript')}
               />
             )}
+
             <textarea
-              className="w-full rounded-lg border p-2 text-sm"
+              ref={textareaRef}
+              className="w-full rounded-lg border border-border bg-background p-2 text-sm"
               value={message}
               onChange={(event) => setMessage(event.target.value)}
+              onKeyDown={(event) => {
+                if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+                  event.preventDefault();
+                  void send();
+                }
+              }}
               placeholder={t('messagePlaceholder')}
+              aria-label={t('messagePlaceholder')}
             />
-            <div className="flex gap-2">
-              <label className="inline-flex cursor-pointer items-center rounded-md border px-3">
-                <Paperclip size={16} />
+
+            <div className="flex items-center gap-2">
+              <label
+                className="inline-flex h-9 cursor-pointer items-center rounded-md border border-border px-3 hover:bg-accent"
+                title={t('attachments', { count: files.length })}
+              >
+                <Paperclip size={16} aria-hidden="true" />
                 <input
+                  ref={fileInputRef}
                   className="sr-only"
                   type="file"
                   multiple
-                  onChange={(event) => setFiles(Array.from(event.target.files || []).slice(0, 10))}
+                  aria-label={t('attachments', { count: files.length })}
+                  onChange={(event) => handleFileSelection(event.target.files)}
                 />
               </label>
-              <Button
-                variant="outline"
-                size="icon"
-                onClick={() => void record()}
-                aria-label={t('voice')}
-              >
-                <Mic size={16} />
-              </Button>
-              <Button className="ms-auto" disabled={busy} onClick={() => void send()}>
-                <Send size={16} className="me-2" />
-                {t('send')}
-              </Button>
+
+              {audioInputSupported && (
+                <Button
+                  type="button"
+                  variant={recording ? 'destructive' : 'outline'}
+                  size="icon"
+                  onClick={() => void record()}
+                  aria-label={t('voice')}
+                  aria-pressed={recording}
+                >
+                  {recording ? <Square size={16} /> : <Mic size={16} />}
+                </Button>
+              )}
+
+              {busy ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="ms-auto"
+                  onClick={cancelSend}
+                >
+                  {tCommon('cancel')}
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  className="ms-auto"
+                  disabled={clearing || (!message.trim() && !transcript.trim())}
+                  onClick={() => void send()}
+                >
+                  <Send size={16} className="me-2" />
+                  {t('send')}
+                </Button>
+              )}
             </div>
+
             <Button
+              type="button"
               variant="ghost"
               size="sm"
-              onClick={() => {
-                void api.delete('/ai/history');
-                setMessages([]);
-              }}
+              disabled={clearing}
+              onClick={() => void handleClearHistory()}
             >
               <Trash2 size={14} className="me-2" />
               {t('clearHistory')}

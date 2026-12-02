@@ -52,6 +52,7 @@ import {
   peekRestoreFileSelection,
 } from '../services/restore-file-selection';
 import { captureAuditActor, recordAudit, recordStandaloneAudit } from '../services/audit-log';
+import { clearAiCredential } from '../services/ai-credentials';
 
 const router = Router();
 
@@ -739,6 +740,7 @@ router.post(
                 clearUserAuthCache();
                 clearInMemoryRevokedTokens();
                 clearJWTSecretCache();
+                clearAiCredential();
                 notifyDatabaseReplaced();
               } catch (cacheError: any) {
                 // Log post-commit cache cleanup failure without failing the committed import.

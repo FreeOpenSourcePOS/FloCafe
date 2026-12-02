@@ -147,13 +147,15 @@ An owner can flip any configurable cell for a role, or for one user, from the in
 | System       | Turn Offline mode on or off                                |   ✓   |    —    |    —    |   —    |  —   |
 | System       | Start Demo mode and delete demo data                       |   ✓   |    —    |    —    |   —    |  —   |
 | System       | Manage mobile access (FloAdmin sync and device pairing)    |   ✓   |    —    |    —    |   —    |  —   |
+| System       | Use the optional AI assistant                              |   ✓   |    ✓    |    —    |   —    |  —   |
+| System       | Configure AI assistant provider, credentials, and budgets  |   ✓   |    —    |    —    |   —    |  —   |
 | Orders       | Use the standalone Server App                              |   ✓   |    ✓    |    —    |   ✓    |  —   |
 | Orders       | Manage channel orders (inbox accept, reject, and pause)    |   ✓   |    ✓    |    ✓    |   —    |  —   |
 | Support      | Contact support and view diagnostics                       |   ✓   |    ✓    |    ✓    |   ✓    |  ✓   |
 
 `authorization.manage` and `staff.privileged.manage` (the last two Staff rows a non-owner will
 never see change), `orders.item.price_override`, `bills.delete`, `offline-mode.manage`,
-`demo-mode.manage`, and `audit.security.view` are not editable in the table above; every other row
+`demo-mode.manage`, `ai.manage`, and `audit.security.view` are not editable in the table above; every other row
 is `configurable: true` in `shared/permissions.ts` and can be overridden per role or per user.
 
 ## Scope notes

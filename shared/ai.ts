@@ -1,11 +1,15 @@
 export const AI_ATTACHMENT_MAX_FILES = 10;
 export const AI_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
+export const AI_ATTACHMENT_MAX_TOTAL_BYTES = 25 * 1024 * 1024;
+export const AI_ATTACHMENT_MAX_TEXT_CHARS = 200_000;
 export const AI_RESPONSE_MAX_BYTES = 2 * 1024 * 1024;
 export const AI_PROPOSAL_MAX_CHANGES = 200;
 export const AI_VOICE_MAX_SECONDS = 60;
 
-export const AI_PROVIDERS = ['openrouter', 'openai-compatible', 'local', 'mock'] as const;
+export const AI_CONFIGURABLE_PROVIDERS = ['openrouter', 'openai-compatible', 'local'] as const;
+export const AI_PROVIDERS = [...AI_CONFIGURABLE_PROVIDERS, 'mock'] as const;
 export type AiProviderKind = (typeof AI_PROVIDERS)[number];
+export type AiConfigurableProviderKind = (typeof AI_CONFIGURABLE_PROVIDERS)[number];
 
 export const AI_TOOL_IDS = [
   'catalog.describe',
@@ -58,24 +62,43 @@ export function isAiToolId(value: unknown): value is AiToolId {
   return typeof value === 'string' && (AI_TOOL_IDS as readonly string[]).includes(value);
 }
 
+const CLAIM_TERMS = [
+  'allergen',
+  'allergy',
+  'vegan',
+  'vegetarian',
+  'halal',
+  'kosher',
+  'gluten-free',
+  'gluten free',
+  'calorie',
+  'protein',
+  'nutrition',
+  'healthy',
+  'organic',
+  'locally sourced',
+] as const;
+
+const NEGATION_PREFIX_RE = /\b(?:not|non|no|never|without|isn't|aren't|doesn't|isn’t|aren’t|doesn’t)[\s-]*$/i;
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function hasAffirmativeClaim(haystack: string, claim: string): boolean {
+  const lower = haystack.toLowerCase();
+  const re = new RegExp(`(?<![a-z0-9])${escapeRegex(claim)}`, 'g');
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(lower)) !== null) {
+    const prefix = lower.slice(Math.max(0, match.index - 24), match.index);
+    if (!NEGATION_PREFIX_RE.test(prefix)) return true;
+  }
+  return false;
+}
+
 export function containsUnsupportedClaim(text: string, recordedFacts: readonly string[]): boolean {
-  const normalizedFacts = recordedFacts.join(' ').toLowerCase();
-  const claims = [
-    'allergen',
-    'allergy',
-    'vegan',
-    'vegetarian',
-    'halal',
-    'kosher',
-    'gluten-free',
-    'gluten free',
-    'calorie',
-    'protein',
-    'nutrition',
-    'healthy',
-    'organic',
-    'locally sourced',
-  ];
-  const lower = text.toLowerCase();
-  return claims.some((claim) => lower.includes(claim) && !normalizedFacts.includes(claim));
+  const normalizedFacts = recordedFacts.join(' ');
+  return CLAIM_TERMS.some(
+    (claim) => hasAffirmativeClaim(text, claim) && !hasAffirmativeClaim(normalizedFacts, claim),
+  );
 }

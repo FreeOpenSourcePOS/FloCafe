@@ -388,7 +388,11 @@ async function main() {
     409,
     'unexpired pending claim cannot be evicted without operator authorization',
   );
-  assertEqualOrThrow(earlyEvict.body.error.code, 'domain_taken', 'unexpired pending claim returns domain_taken');
+  assertEqualOrThrow(
+    earlyEvict.body.error.code,
+    'domain_taken',
+    'unexpired pending claim returns domain_taken',
+  );
   assertEqualOrThrow(
     (
       await openReq('GET', '/v1/pos/status', {

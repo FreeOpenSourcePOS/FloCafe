@@ -1349,7 +1349,11 @@ async function main() {
         { kind: 'call_waiter' },
       );
       assertEqualOrThrow(assist2.status, 429, 'overlapping assist request hits cooldown');
-      assertEqualOrThrow(assist2.body.error.code, 'slow_down', 'overlapping assist returns slow_down');
+      assertEqualOrThrow(
+        assist2.body.error.code,
+        'slow_down',
+        'overlapping assist returns slow_down',
+      );
       releaseAssist();
       assertEqualOrThrow((await assist1).status, 504, 'failed assist relay returns 504');
       handler = async () => replyOk('x', { duplicate: false });
@@ -1489,12 +1493,28 @@ async function main() {
         customer: { name: 'Bea', phone: '555-2' },
         note: 'hot',
       };
-      assertEqualOrThrow((await sitePost(site, store, '/api/v1/orders', guardedBody)).status, 504, 'initial attempt times out');
-      assertEqualOrThrow((await sitePost(site, store, '/api/v1/orders', guardedBody)).status, 409, 'subsequent refusal returns 409');
+      assertEqualOrThrow(
+        (await sitePost(site, store, '/api/v1/orders', guardedBody)).status,
+        504,
+        'initial attempt times out',
+      );
+      assertEqualOrThrow(
+        (await sitePost(site, store, '/api/v1/orders', guardedBody)).status,
+        409,
+        'subsequent refusal returns 409',
+      );
       const recoveredSubmit = await sitePost(site, store, '/api/v1/orders', guardedBody);
       assertEqualOrThrow(recoveredSubmit.status, 201, 'final retry succeeds after refusal');
-      assertEqualOrThrow(guardedIds[0], guardedIds[1], 'refusal retry keeps original gateway_order_id');
-      assertEqualOrThrow(guardedIds[0], guardedIds[2], 'final retry after refusal still keeps original gateway_order_id');
+      assertEqualOrThrow(
+        guardedIds[0],
+        guardedIds[1],
+        'refusal retry keeps original gateway_order_id',
+      );
+      assertEqualOrThrow(
+        guardedIds[0],
+        guardedIds[2],
+        'final retry after refusal still keeps original gateway_order_id',
+      );
       const customerConflict = await sitePost(site, store, '/api/v1/orders', {
         token: tToken,
         client_ref: 'ref_offline_fresh_01',
@@ -2044,7 +2064,11 @@ async function main() {
     submitBtn.dispatch('click');
     await h1.flush();
     assertEqualOrThrow(cartErr.hidden, false, 'uncertain 504 timeout shows #carterr');
-    assertEqualOrThrow(nameInput.disabled, true, 'uncertain 504 locks contact inputs against edits');
+    assertEqualOrThrow(
+      nameInput.disabled,
+      true,
+      'uncertain 504 locks contact inputs against edits',
+    );
     assertEqualOrThrow(itemBtn.disabled, true, 'uncertain 504 locks menu item buttons');
     const removeButtons = cartDlg.findAll((n) => n.getAttribute('aria-label') === 'Remove');
     assertOrThrow(
@@ -2182,7 +2206,11 @@ async function main() {
       { ok: false, status: 409, body: { error: { code: 'ordering_paused' } } },
       { ok: false, status: 429, body: { error: { code: 'slow_down' } } },
       { ok: false, status: 409, body: { error: { code: 'product_unavailable' } } },
-      { ok: true, status: 201, body: { order_token: vmOrderToken, status: 'received', duplicate: false } },
+      {
+        ok: true,
+        status: 201,
+        body: { order_token: vmOrderToken, status: 'received', duplicate: false },
+      },
     ];
     let h4QuoteOk = false;
     const h4 = createDomHarness({
@@ -2247,7 +2275,12 @@ async function main() {
           return {
             ok: true,
             status: 200,
-            json: async () => ({ status: 'received', display_number: 'Q-2', connected: true, can_assist: false }),
+            json: async () => ({
+              status: 'received',
+              display_number: 'Q-2',
+              connected: true,
+              can_assist: false,
+            }),
           };
         }
         return { ok: false, status: 404, json: async () => ({}) };
@@ -2263,8 +2296,16 @@ async function main() {
 
     const h4Items = h4.appNode.findAll((n) => n.className === 'item');
     assertEqualOrThrow(h4Items.length, 2, 'renders usable and sold-out items');
-    assertEqualOrThrow(h4Items[0].disabled, true, 'usable item disabled while cart.uncertain is true');
-    assertEqualOrThrow(h4Items[1].disabled, true, 'sold-out item disabled while cart.uncertain is true');
+    assertEqualOrThrow(
+      h4Items[0].disabled,
+      true,
+      'usable item disabled while cart.uncertain is true',
+    );
+    assertEqualOrThrow(
+      h4Items[1].disabled,
+      true,
+      'sold-out item disabled while cart.uncertain is true',
+    );
 
     const h4CartBarBtn = h4.appNode.findAll(
       (n) => n.tagName === 'BUTTON' && n.textContent.includes('View order'),
@@ -2323,11 +2364,19 @@ async function main() {
     h4SubmitBtn.dispatch('click');
     await h4.flush();
     const unlockedSaved = JSON.parse(h4.local.getItem(`flo:cart:${vmToken}`)!);
-    assertEqualOrThrow(unlockedSaved.uncertain, false, '409 product_unavailable clears cart.uncertain');
+    assertEqualOrThrow(
+      unlockedSaved.uncertain,
+      false,
+      '409 product_unavailable clears cart.uncertain',
+    );
     assertEqualOrThrow(unlockedSaved.ref, '', '409 product_unavailable clears cart.ref');
     assertEqualOrThrow(h4NameInput.disabled, false, 'unlocking re-enables contact input');
     assertEqualOrThrow(h4Items[0].disabled, false, 'unlocking re-enables usable menu item button');
-    assertEqualOrThrow(h4Items[1].disabled, true, 'unlocking keeps sold-out menu item button disabled');
+    assertEqualOrThrow(
+      h4Items[1].disabled,
+      true,
+      'unlocking keeps sold-out menu item button disabled',
+    );
     const h4RemoveBtns = h4CartDlg.findAll((n) => n.getAttribute('aria-label') === 'Remove');
     assertOrThrow(
       h4RemoveBtns.length === 2 && h4RemoveBtns.every((b) => !b.disabled),
@@ -2346,14 +2395,22 @@ async function main() {
     h4.timers.delete(h4QuoteTimer2[0]);
     h4QuoteTimer2[1].fn();
     await h4.flush();
-    assertEqualOrThrow(h4SubmitBtn.disabled, false, 'removing unavailable item and quoting re-enables submit');
+    assertEqualOrThrow(
+      h4SubmitBtn.disabled,
+      false,
+      'removing unavailable item and quoting re-enables submit',
+    );
     h4SubmitBtn.dispatch('click');
     await h4.flush();
     assertOrThrow(
       h4OrderBodies[3].client_ref !== lockedRef && h4OrderBodies[3].items.length === 1,
       'recovered submission uses a fresh client_ref with the edited cart',
     );
-    assertEqualOrThrow(h4.loc.pathname, `/o/${vmOrderToken}`, 'recovered order completes and navigates');
+    assertEqualOrThrow(
+      h4.loc.pathname,
+      `/o/${vmOrderToken}`,
+      'recovered order completes and navigates',
+    );
 
     // Permanent 400/409 refusals (including addon_unavailable) and client-side contact requirement
     // unlock locked carts and re-schedule quoting when a stale quote error was present.
@@ -2488,7 +2545,11 @@ async function main() {
       );
       const h5Items = h5.appNode.findAll((n) => n.className === 'item');
       assertEqualOrThrow(h5Items[0].disabled, false, `${scenario.label} re-enables usable item`);
-      assertEqualOrThrow(h5Items[1].disabled, true, `${scenario.label} keeps sold-out item disabled`);
+      assertEqualOrThrow(
+        h5Items[1].disabled,
+        true,
+        `${scenario.label} keeps sold-out item disabled`,
+      );
       assertEqualOrThrow(
         h5Submit.disabled,
         true,

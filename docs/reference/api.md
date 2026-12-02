@@ -1031,7 +1031,7 @@ how it behaves is in [cloud integrations](../architecture/cloud-integrations.md#
   refused everywhere else. The API answers `403` `integrations_disabled` until the owner turns it on,
   and `403` `demo_mode` in Demo mode.
 - **Limits.** 300 requests and 60 writes per minute per key. 20 refused credentials per minute per
-  address. Bodies up to 200 KB.
+  address (or per remote client when relayed through the ordering gateway). Bodies up to 200 KB.
 - **Writes.** Each needs an `Idempotency-Key` header. A success is stored for a day and replayed with
   `Idempotent-Replayed: true`, filtered to the key's current scopes. `409` `idempotency_conflict` for a reused key with a different request,
   `request_in_progress`, or `outcome_unknown` after an interrupted attempt. A refused request does not

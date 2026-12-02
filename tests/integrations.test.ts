@@ -1655,13 +1655,10 @@ async function main() {
     releaseDisconnectTest = release;
     arrivedDisconnectTest();
   };
-  const disconnectReq = http.request(
-    `${base}/api/integrations/webhooks/${disconnectHookId}/test`,
-    {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${owner.token}` },
-    },
-  );
+  const disconnectReq = http.request(`${base}/api/integrations/webhooks/${disconnectHookId}/test`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${owner.token}` },
+  });
   disconnectReq.on('error', () => {});
   disconnectReq.end();
   await disconnectTestArrived;

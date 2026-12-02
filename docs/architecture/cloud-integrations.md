@@ -522,17 +522,17 @@ uses and a reason the containing filesystem matters:
 
 Optional synchronisation with the FloAdmin back office, plus account deletion and recovery.
 
-**Enabled by** `cloud_sync_enabled`, which ships **on**: a fresh install writes it as `'1'`. Other
-flags in the same group are `cloud_orders_enabled`, `cloud_reports_enabled`, and
-`cloud_command_polling_enabled`.
+**Enabled by** `cloud_sync_enabled`, which ships **off**. Other flags in the same group are
+`cloud_orders_enabled`, `cloud_reports_enabled`, and `cloud_command_polling_enabled`. First-run setup
+has no cloud step and writes none of these settings; an owner or manager can opt in later from
+Settings.
 
-**Upgrade behaviour.** Migration 40, `v2_cloud_defaults_and_tax_toggle`, flips a store that had
-`cloud_sync_enabled` set to `'0'` back on, but only when the setting's `updated_at` still lacks a
-`T`. Seed-written SQLite timestamps have no `T`; an ISO timestamp means a merchant deliberately
-changed it. The discriminator is that timestamp shape, and the migration deletes the obsolete
-`cloud_pending_store_id` setting in the same step.
+**Upgrade behaviour.** Migration 138, `disable_cloud_sync_by_default`, turns all four flags off and
+sets `cloud_services_disabled_by_user` to `'true'`, on fresh installs and upgraded stores alike. It
+keeps the stored cloud identity, API key, and queued outbox rows, so a later opt-in resumes them.
 
-**Registration is zero-touch.** `start()` calls `maybeAutoRegister()` once at boot. The code states
+**Registration is zero-touch once enabled.** `start()` calls `maybeAutoRegister()` once at boot,
+which does nothing while cloud sync is off or stopped. The code states
 the contract directly: the v2 endpoint creates or finds the live store and returns a working API
 key immediately, so **there is no claim step, no pending state, and no human approval**. The
 `cloud_registration_status` values in use are `unregistered`, `registered`, `registration_failed`,

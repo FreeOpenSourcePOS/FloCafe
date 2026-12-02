@@ -10624,6 +10624,19 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
       }
     },
   },
+  {
+    version: 138,
+    name: 'disable_cloud_sync_by_default',
+    up: () => {
+      // Fresh installs also pass through here, so this overrides the v1 seed defaults.
+      upsertSetting('cloud_sync_enabled', '0');
+      upsertSetting('cloud_orders_enabled', '0');
+      upsertSetting('cloud_reports_enabled', '0');
+      upsertSetting('cloud_command_polling_enabled', '0');
+      upsertSetting('cloud_services_disabled_by_user', 'true');
+      upsertSetting('cloud_connected', 'false');
+    },
+  },
 ];
 
 /** Printed table codes, and customers asking staff for help from the ordering page. */

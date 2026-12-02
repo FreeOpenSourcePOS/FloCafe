@@ -250,8 +250,19 @@ function main() {
   const db = getDatabase();
   assert.equal(
     db.prepare("SELECT value FROM settings WHERE key = 'cloud_sync_enabled'").get().value,
-    '1',
-    'seed-written cloud sync defaults are flipped on during upgrade',
+    '0',
+    'cloud sync is off after upgrade',
+  );
+  assert.equal(
+    db.prepare("SELECT value FROM settings WHERE key = 'cloud_services_disabled_by_user'").get()
+      .value,
+    'true',
+    'cloud services are stopped after upgrade',
+  );
+  assert.equal(
+    db.prepare("SELECT value FROM settings WHERE key = 'cloud_server_url'").get().value,
+    'https://example.test/',
+    'the configured cloud server URL survives the upgrade',
   );
   assert.equal(
     db.prepare("SELECT COUNT(*) AS count FROM settings WHERE key = 'cloud_pending_store_id'").get()
@@ -278,7 +289,7 @@ function main() {
     'support ticket outbox exists after upgrade',
   );
   console.log(
-    '   ✓ v40/v41 preserves deliberate settings, flips untouched cloud sync, and creates the support outbox',
+    '   ✓ v40/v41 preserves deliberate settings, v138 turns cloud sync off, and v41 creates the support outbox',
   );
   const ideal = buildIdealSchemaDb();
   const latestSchemaVersion = ideal.pragma('user_version', { simple: true }) as number;

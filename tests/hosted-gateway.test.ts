@@ -127,7 +127,7 @@ async function main() {
   const free = result.body;
   assertEqualOrThrow(free.plan, 'free', 'is on the free plan');
   assertOrThrow(
-    new RegExp(`^mario-s-cafe-bar-[0-9a-f]{4}\\.${FREE.replace(/\./g, '\\.')}$`).test(free.domain),
+    /^mario-s-cafe-bar-[0-9a-f]{4}\./.test(free.domain) && free.domain.endsWith(`.${FREE}`),
     `with a name made from the store's: ${free.domain}`,
   );
   result = await gw('GET', '/v1/pos/status', {

@@ -124,7 +124,7 @@ export class StoreRegistry {
     return replace;
   }
 
-  /** Enrolls a store; `replace` overrides verified/paid domains, `verified` marks operator-owned names live. */
+  /** Enrolls a store; `replace` overrides an existing enrollment, `verified` marks operator-owned names live. */
   enroll(
     domain: string,
     options: { plan: GatewayPlan; replace: boolean; verified?: boolean },

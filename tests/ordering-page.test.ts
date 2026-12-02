@@ -11,6 +11,9 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const http = require('http');
+const crypto = require('crypto');
+const vm = require('vm');
+const { Readable } = require('stream');
 const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-ordering-page-'));
 const gatewayData = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-ordering-page-gw-'));
 Module._load = function (request: string, parent: unknown, isMain: boolean) {
@@ -38,7 +41,10 @@ const { startServer, stopServer } = require('../main/server');
 const { getServerPort } = require('../main/server-state');
 const { getJWTSecret } = require('../main/routes/auth');
 const { Gateway } = require('../gateway/src/server');
+const { RequestFailed } = require('../gateway/src/hub');
+const { PublicSite } = require('../gateway/src/public');
 const { loadConfig } = require('../gateway/src/config');
+const { replyOk, replyError } = require('../shared/gateway-protocol');
 const { gatewayConnector } = require('../main/services/gateway/connector');
 const { readGatewaySettings } = require('../main/services/gateway/settings');
 const { readAlertFeed } = require('../main/services/sounds');
@@ -424,9 +430,31 @@ async function main() {
       result.headers['cache-control'] === 'no-store',
     'with a strict policy, no referrer and no caching',
   );
+  const expectedHtml = fs.readFileSync(
+    path.resolve(__dirname, '../gateway/site/index.html'),
+    'utf8',
+  );
+  assertEqualOrThrow(result.body, expectedHtml, 'served page matches static index.html');
   assertOrThrow(
-    !/<script>|onclick=|style=/.test(result.body),
-    'and no inline script or style for the policy to refuse',
+    result.body.includes('<link rel="stylesheet" href="/assets/order.css">') &&
+      result.body.includes('<script src="/assets/order.js" defer></script>'),
+    'uses only the expected external stylesheet and script',
+  );
+  const htmlTags = result.body
+    .split('<')
+    .slice(1)
+    .map((part: string) => part.split('>')[0].trim());
+  assertOrThrow(
+    htmlTags.filter((tag: string) => tag.toLowerCase().startsWith('script')).length === 1 &&
+      htmlTags.every((tag: string) => {
+        const lower = tag.toLowerCase();
+        if (lower === 'style' || lower.startsWith('style ') || lower.startsWith('style\t')) {
+          return false;
+        }
+        const attrs = lower.split(/\s+/).slice(1);
+        return attrs.every((attr) => !attr.startsWith('on') && !attr.startsWith('style='));
+      }),
+    'and no inline script, event handler, or style attribute for the policy to refuse',
   );
   for (const bad of ['/t/short', `/t/${token1}/x`, '/t/', '/o/short', '/assets/../index.html']) {
     assertEqualOrThrow((await asStore('GET', bad)).status, 404, `not a page: ${bad}`);
@@ -602,7 +630,7 @@ async function main() {
   );
   assertEqualOrThrow(inbox[0].gateway_order_id, placed, 'and the tracking token is its id');
 
-  result = await post('/api/v1/orders', order());
+  result = await post('/api/v1/orders', order({ note: 'No sugar', customer: { name: 'Sam' } }));
   assertEqualOrThrow(result.status, 201, 'sending the same reference again');
   assertEqualOrThrow(result.body.order_token, placed, 'returns the same order');
   assertEqualOrThrow(
@@ -711,6 +739,13 @@ async function main() {
     1,
     'which leaves the other',
   );
+  // Terminal order status and counter orders are rejected for order-scoped assist.
+  assertEqualOrThrow(
+    (await post(`/api/v1/orders/${second.gateway_order_id}/assist`, { kind: 'call_waiter' }))
+      .status,
+    409,
+    'rejected order cannot trigger assist',
+  );
   assertEqualOrThrow(
     (await post('/api/v1/assist', { token: counterCode.token, kind: 'call_waiter' })).status,
     409,
@@ -756,6 +791,12 @@ async function main() {
   assertEqualOrThrow(takeaway.order_type, 'takeaway', 'is takeaway');
   assertEqualOrThrow(takeaway.table_id, null, 'with no table');
   assertEqualOrThrow(takeaway.customer_name, 'Jo', 'and the name it asked for');
+  assertEqualOrThrow(
+    (await post(`/api/v1/orders/${result.body.order_token}/assist`, { kind: 'call_waiter' }))
+      .status,
+    409,
+    'counter order assist returns 409 assist_unavailable, not 404',
+  );
 
   // ── Photos ────────────────────────────────────────────────────────────────
   const version = replica().menu.products.find((p: any) => p.id === 'p1').image_version;
@@ -798,6 +839,18 @@ async function main() {
     200,
     'and the new one works',
   );
+  // After T1's QR was rotated, the prior order placed with the old QR can no longer trigger assist.
+  clock.time += 120_000;
+  assertEqualOrThrow(
+    (await asStore('GET', `/api/v1/orders/${placed}`)).body.can_assist,
+    false,
+    'rotated table QR disables can_assist on earlier order',
+  );
+  assertEqualOrThrow(
+    (await post(`/api/v1/orders/${placed}/assist`, { kind: 'call_waiter' })).status,
+    409,
+    'rotated table QR rejects earlier order assist',
+  );
   result = await staff('PUT', `/api/table-qr/${code('T2').id}/enabled`, owner.token, {
     enabled: false,
   });
@@ -839,11 +892,50 @@ async function main() {
   // ── Closed, paused and away ───────────────────────────────────────────────
   const current = (await staff('GET', '/api/table-qr', owner.token)).body.codes;
   const live = current.find((c: any) => c.label === 'T1').token;
+  const liveCounter = current.find((c: any) => c.kind === 'counter').token;
   await until(
     'the gateway learns every new hash',
     () =>
       replica().menu.tables.find((t: any) => t.id === 't1').token_hash === tableQr.tokenHash(live),
   );
+  clock.time += 20_000;
+  const committedCounterReq = {
+    token: liveCounter,
+    client_ref: 'committed_retry_ref_01',
+    items: [{ product_id: 'p2', quantity: 1 }],
+    customer: { name: 'Pat', phone: null },
+  };
+  const committedCounterRes = await post('/api/v1/orders', committedCounterReq);
+  assertEqualOrThrow(committedCounterRes.status, 201, 'counter order commits before pause');
+  const committedCounterToken = committedCounterRes.body.order_token;
+
+  const posCounterSub = {
+    gateway_order_id: 'gw_pos_retry_counter_1',
+    source: 'qr',
+    order_type: 'takeaway',
+    table_id: null,
+    customer: { name: 'RetryGuest', phone: null },
+    note: null,
+    items: [{ product_id: 'p2', quantity: 1 }],
+  };
+  const posDineInSub = {
+    gateway_order_id: 'gw_pos_retry_dinein_1',
+    source: 'qr',
+    order_type: 'dine_in',
+    table_id: 't1',
+    customer: null,
+    note: null,
+    items: [{ product_id: 'p2', quantity: 1 }],
+  };
+  const firstPosCounter = await gateway.hub.request(storeId, 'order.submit', posCounterSub);
+  assertEqualOrThrow(firstPosCounter.ok, true, 'real POS commits counter order');
+  assertEqualOrThrow(firstPosCounter.payload.duplicate, false, 'counter order is new');
+  const firstPosDineIn = await gateway.hub.request(storeId, 'order.submit', posDineInSub);
+  assertEqualOrThrow(firstPosDineIn.ok, true, 'real POS commits dine-in order');
+  assertEqualOrThrow(firstPosDineIn.payload.duplicate, false, 'dine-in order is new');
+  const countBeforeRetries = one('SELECT COUNT(*) AS n FROM channel_orders').n;
+
+  await staff('PUT', '/api/table-qr/site', owner.token, { ask_phone: true });
   await staff('PUT', '/api/channel-orders/pause', owner.token, { paused: true });
   await until('the pause reaches the page', () => replica().status.paused === true);
   assertEqualOrThrow(
@@ -851,6 +943,85 @@ async function main() {
     'paused',
     'the page says paused',
   );
+  const pausedCommittedRetry = await post('/api/v1/orders', committedCounterReq);
+  assertEqualOrThrow(
+    pausedCommittedRetry.status,
+    201,
+    'committed retry still returns 201 while store is paused',
+  );
+  assertEqualOrThrow(
+    pausedCommittedRetry.body.order_token,
+    committedCounterToken,
+    'committed retry returns original order_token while paused',
+  );
+  assertEqualOrThrow(pausedCommittedRetry.body.duplicate, true, 'marked duplicate while paused');
+
+  run(`UPDATE products SET is_active = 0 WHERE id = 'p2'`);
+  run(`UPDATE tables SET is_active = 0 WHERE id = 't1'`);
+  const retryPosCounter = await gateway.hub.request(storeId, 'order.submit', posCounterSub);
+  assertEqualOrThrow(
+    retryPosCounter.ok,
+    true,
+    'POS idempotent retry succeeds after ask_phone, pause, and product deactivation',
+  );
+  assertEqualOrThrow(retryPosCounter.payload.duplicate, true, 'POS reports counter duplicate');
+  const retryPosDineIn = await gateway.hub.request(storeId, 'order.submit', posDineInSub);
+  assertEqualOrThrow(
+    retryPosDineIn.ok,
+    true,
+    'POS idempotent retry succeeds after table deactivation, pause, and product deactivation',
+  );
+  assertEqualOrThrow(retryPosDineIn.payload.duplicate, true, 'POS reports dine-in duplicate');
+
+  const newWhileClosed = await gateway.hub.request(storeId, 'order.submit', {
+    ...posDineInSub,
+    gateway_order_id: 'gw_pos_new_closed_1',
+  });
+  assertEqualOrThrow(
+    newWhileClosed.error?.code,
+    'table_unavailable',
+    'new dine-in order on deactivated table is still refused',
+  );
+  run(`UPDATE tables SET is_active = 1 WHERE id = 't1'`);
+  await staff('PUT', '/api/channel-orders/pause', owner.token, { paused: false });
+  await until('the pause lifts', () => replica().status.paused === false);
+  const newNoPhone = await gateway.hub.request(storeId, 'order.submit', {
+    ...posCounterSub,
+    gateway_order_id: 'gw_pos_new_nophone_1',
+  });
+  assertEqualOrThrow(
+    newNoPhone.error?.code,
+    'contact_required',
+    'new counter order without phone is still refused when ask_phone is on',
+  );
+  const newInactiveProduct = await gateway.hub.request(storeId, 'order.submit', {
+    ...posCounterSub,
+    gateway_order_id: 'gw_pos_new_soldout_1',
+    customer: { name: 'RetryGuest', phone: '555-0199' },
+  });
+  assertEqualOrThrow(
+    newInactiveProduct.error?.code,
+    'product_unavailable',
+    'new order for deactivated product is still refused',
+  );
+  assertEqualOrThrow(
+    one('SELECT COUNT(*) AS n FROM channel_orders').n,
+    countBeforeRetries,
+    'retries and refusals create no duplicate channel_orders',
+  );
+  run(`UPDATE products SET is_active = 1 WHERE id = 'p2'`);
+  await staff('PUT', '/api/table-qr/site', owner.token, { ask_phone: false });
+  await until(
+    'restored table and contact settings reach the gateway',
+    () =>
+      replica().menu.store.ordering.ask_phone === false &&
+      replica().menu.tables.some(
+        (t: any) => t.id === 't1' && t.token_hash === tableQr.tokenHash(live),
+      ),
+  );
+  await staff('PUT', '/api/channel-orders/pause', owner.token, { paused: true });
+  await until('the pause reaches the page', () => replica().status.paused === true);
+
   result = await post('/api/v1/orders', {
     token: live,
     client_ref: 'paused_reference_00001',
@@ -863,6 +1034,17 @@ async function main() {
   await until(
     'menu-only reaches the page',
     () => replica().menu.store.ordering.mode === 'menu_only',
+  );
+  const menuOnlyCommittedRetry = await post('/api/v1/orders', committedCounterReq);
+  assertEqualOrThrow(
+    menuOnlyCommittedRetry.status,
+    201,
+    'committed retry still returns 201 while store is menu_only',
+  );
+  assertEqualOrThrow(
+    menuOnlyCommittedRetry.body.order_token,
+    committedCounterToken,
+    'committed retry returns original order_token while menu_only',
   );
   result = await post('/api/v1/orders', {
     token: live,
@@ -883,6 +1065,18 @@ async function main() {
   result = await asStore('GET', `/api/v1/table/${live}`);
   assertEqualOrThrow(result.body.closed, 'offline', 'a store that is away shows its menu, closed');
   assertEqualOrThrow((await asStore('GET', '/api/v1/menu')).status, 200, 'the menu is still there');
+  const offlineCommittedRetry = await post('/api/v1/orders', committedCounterReq);
+  assertEqualOrThrow(
+    offlineCommittedRetry.status,
+    201,
+    'committed retry returns 201 even while POS is offline',
+  );
+  assertEqualOrThrow(
+    offlineCommittedRetry.body.order_token,
+    committedCounterToken,
+    'committed retry returns original order_token while offline',
+  );
+  assertEqualOrThrow(offlineCommittedRetry.body.duplicate, true, 'marked duplicate while offline');
   result = await post('/api/v1/orders', {
     token: live,
     client_ref: 'offline_reference_0001',
@@ -1046,6 +1240,1923 @@ async function main() {
   );
 
   await gateway.close();
+
+  // ── Public site idempotency, free quota, TTL/assist, and 503 behavior ─────
+  {
+    const sitePost = async (
+      site: any,
+      store: any,
+      pathname: string,
+      body: unknown,
+      ip = '198.51.100.10',
+      method = 'POST',
+    ) => {
+      const raw = body === undefined ? '' : typeof body === 'string' ? body : JSON.stringify(body);
+      const req: any = Readable.from(raw ? [Buffer.from(raw)] : []);
+      req.method = method;
+      req.headers = raw ? { 'content-type': 'application/json' } : {};
+      let status = 0;
+      let text = '';
+      const res: any = {
+        writeHead(code: number) {
+          status = code;
+        },
+        end(data?: Buffer | string) {
+          text = data ? String(data) : '';
+        },
+      };
+      try {
+        await site.serve(req, res, new URL(`http://store.test${pathname}`), store, ip);
+      } catch (err: any) {
+        if (typeof err?.status === 'number' && typeof err?.code === 'string') {
+          return { status: err.status, body: { error: { code: err.code } } };
+        }
+        throw err;
+      }
+      let parsed: any = text;
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        // not JSON
+      }
+      return { status, body: parsed };
+    };
+
+    const tToken = 'a'.repeat(22);
+    const tHash = crypto.createHash('sha256').update(tToken).digest('hex');
+    const store = { id: 'unit-store', domain: 'unit.test', plan: 'free' };
+    let nowMs = 1_700_000_000_000;
+    const baseMenu = () => ({
+      store: {
+        name: 'Unit Cafe',
+        currency: 'USD',
+        fraction_digits: 2,
+        timezone: 'UTC',
+        language: 'en',
+        counter_token_hash: null,
+        ordering: {
+          mode: 'order',
+          pay_note: '',
+          call_waiter: true,
+          request_bill: true,
+          ask_name: false,
+          ask_phone: false,
+          counter: false,
+        },
+      },
+      categories: [],
+      products: [
+        { id: 'p1', name: 'Latte', price: 4.5, available: true, variants: [], addon_group_ids: [] },
+      ],
+      addon_groups: [],
+      tables: [{ id: 't1', label: 'T1', token_hash: tHash }],
+    });
+
+    // 503 menu_unavailable never burns badCodes.
+    {
+      const emptyReplica = {
+        menu: null,
+        menuVersion: 0,
+        status: { accepting: true, paused: false },
+        orders: new Map(),
+      };
+      const hubStub = {
+        replica: () => emptyReplica,
+        connected: () => true,
+        request: async () => replyOk('x', {}),
+      };
+      const site = new PublicSite(hubStub as any, siteDir, () => nowMs, { ordersPerMinute: 100 });
+      for (let i = 0; i < 35; i += 1) {
+        const r = await sitePost(
+          site,
+          store,
+          `/api/v1/table/${tToken}`,
+          undefined,
+          '198.51.100.200',
+          'GET',
+        );
+        assertEqualOrThrow(r.status, 503, `503 menu_unavailable #${i} never turns into 429`);
+      }
+    }
+
+    // client_ref idempotency across timeouts, concurrent coalescing, conflicts, and free quota.
+    {
+      const rep: any = {
+        menu: baseMenu(),
+        menuVersion: 1,
+        status: { accepting: true, paused: false },
+        orders: new Map(),
+      };
+      const seenIds: string[] = [];
+      let handler!: (type: string, payload: any) => Promise<any>;
+      const hubStub = {
+        replica: () => rep,
+        connected: () => true,
+        request: (_id: string, type: string, payload: any) => handler(type, payload),
+      };
+      const site = new PublicSite(hubStub as any, siteDir, () => nowMs, {
+        ordersPerMinute: 100,
+        freeOrdersPerHour: 2,
+        isFree: () => true,
+      });
+
+      // Invalid requests burn zero free quota.
+      assertEqualOrThrow(
+        (await sitePost(site, store, '/api/v1/orders', { bad: true })).status,
+        400,
+        'bad field',
+      );
+      assertEqualOrThrow(
+        (await sitePost(site, store, '/api/v1/orders', '{not-json')).status,
+        400,
+        'bad json',
+      );
+      assertEqualOrThrow(
+        (
+          await sitePost(site, store, '/api/v1/orders', {
+            token: 'Z'.repeat(22),
+            client_ref: 'ref_0000000000000001',
+            items: [{ product_id: 'p1', quantity: 1 }],
+          })
+        ).status,
+        404,
+        'unknown token',
+      );
+      handler = async () => replyError('x', 'product_unavailable', 'sold out', 409);
+      assertEqualOrThrow(
+        (
+          await sitePost(site, store, '/api/v1/orders', {
+            token: tToken,
+            client_ref: 'ref_0000000000000002',
+            items: [{ product_id: 'p1', quantity: 1 }],
+          })
+        ).status,
+        409,
+        'definitive POS refusal does not consume free quota or cooldown',
+      );
+
+      // Concurrent duplicate client_ref coalesces into 1 POS call, and conflicting payload gets 409.
+      let releaseFirst!: () => void;
+      handler = async (_type, payload) => {
+        seenIds.push(payload.gateway_order_id);
+        await new Promise<void>((resolve) => (releaseFirst = resolve));
+        return replyOk('x', { status: 'pending_review', duplicate: false });
+      };
+      const reqBody = {
+        token: tToken,
+        client_ref: 'ref_concurrent_00001',
+        items: [{ product_id: 'p1', quantity: 1 }],
+      };
+      const p1 = sitePost(site, store, '/api/v1/orders', reqBody);
+      const p2 = sitePost(site, store, '/api/v1/orders', reqBody);
+      const conflict = await sitePost(site, store, '/api/v1/orders', {
+        ...reqBody,
+        items: [{ product_id: 'p1', quantity: 2 }],
+      });
+      assertEqualOrThrow(
+        conflict.status,
+        409,
+        'conflicting payload for same client_ref returns 409',
+      );
+      releaseFirst();
+      const [r1, r2] = await Promise.all([p1, p2]);
+      assertEqualOrThrow(r1.status, 201, 'first concurrent submit succeeds');
+      assertEqualOrThrow(r2.status, 201, 'second concurrent submit coalesces');
+      assertEqualOrThrow(
+        r1.body.order_token,
+        r2.body.order_token,
+        'both receive the same order_token',
+      );
+      assertEqualOrThrow(seenIds.length, 1, 'POS only received one order.submit');
+
+      // Retrying accepted order does not consume a second free slot.
+      handler = async (_type, payload) => {
+        seenIds.push(payload.gateway_order_id);
+        return replyOk('x', { status: 'pending_review', duplicate: true });
+      };
+      const retryAccepted = await sitePost(site, store, '/api/v1/orders', reqBody);
+      assertEqualOrThrow(retryAccepted.status, 201, 'retry of accepted order succeeds');
+      assertEqualOrThrow(retryAccepted.body.order_token, r1.body.order_token, 'same order_token');
+
+      // Ambiguous timeout preserves client_ref -> id AND holds the last free slot until settled.
+      nowMs += 20_000;
+      const timeoutIds: string[] = [];
+      handler = async (_type, payload) => {
+        timeoutIds.push(payload.gateway_order_id);
+        return timeoutIds.length === 1
+          ? replyError('x', 'pos_timeout', 'timeout', 504)
+          : replyOk('x', { status: 'pending_review', duplicate: true });
+      };
+      const req2 = {
+        token: tToken,
+        client_ref: 'ref_timeout_retry_01',
+        items: [{ product_id: 'p1', quantity: 1 }],
+      };
+      const timedOut = await sitePost(site, store, '/api/v1/orders', req2);
+      assertEqualOrThrow(timedOut.status, 504, 'first attempt times out');
+
+      // Another order cannot overshoot freeOrdersPerHour (2) while slot 2 is reserved.
+      nowMs += 20_000;
+      const overshoot = await sitePost(site, store, '/api/v1/orders', {
+        token: tToken,
+        client_ref: 'ref_overshoot_000001',
+        items: [{ product_id: 'p1', quantity: 1 }],
+      });
+      assertEqualOrThrow(
+        overshoot.status,
+        429,
+        'cannot overshoot free quota while timeout slot reserved',
+      );
+      assertEqualOrThrow(overshoot.body.error.code, 'plan_limit', 'plan_limit code');
+
+      // Retrying the timed-out order uses the EXACT same gateway_order_id and succeeds.
+      const retried = await sitePost(site, store, '/api/v1/orders', req2);
+      assertEqualOrThrow(retried.status, 201, 'retry after timeout succeeds');
+      assertEqualOrThrow(timeoutIds[0], timeoutIds[1], 'retry sends identical gateway_order_id');
+
+      // Overlapping assist requests enforce cooldown; failed relay releases the reservation.
+      let releaseAssist!: () => void;
+      handler = async () => {
+        await new Promise<void>((resolve) => (releaseAssist = resolve));
+        return replyError('x', 'pos_timeout', 'timeout', 504);
+      };
+      const assist1 = sitePost(site, store, `/api/v1/orders/${retried.body.order_token}/assist`, {
+        kind: 'call_waiter',
+      });
+      const assist2 = await sitePost(
+        site,
+        store,
+        `/api/v1/orders/${retried.body.order_token}/assist`,
+        { kind: 'call_waiter' },
+      );
+      assertEqualOrThrow(assist2.status, 429, 'overlapping assist request hits cooldown');
+      assertEqualOrThrow(
+        assist2.body.error.code,
+        'slow_down',
+        'overlapping assist returns slow_down',
+      );
+      releaseAssist();
+      assertEqualOrThrow((await assist1).status, 504, 'failed assist relay returns 504');
+      handler = async () => replyOk('x', { duplicate: false });
+      assertEqualOrThrow(
+        (
+          await sitePost(site, store, `/api/v1/orders/${retried.body.order_token}/assist`, {
+            kind: 'call_waiter',
+          })
+        ).status,
+        200,
+        'immediate retry succeeds because failed relay released cooldown reservation',
+      );
+      nowMs += 49 * 3_600_000;
+      assertEqualOrThrow(
+        (
+          await sitePost(
+            site,
+            store,
+            `/api/v1/orders/${retried.body.order_token}`,
+            undefined,
+            '198.51.100.10',
+            'GET',
+          )
+        ).status,
+        404,
+        'order expires after 48h TRACK_MS on track()',
+      );
+      assertEqualOrThrow(
+        (
+          await sitePost(site, store, `/api/v1/orders/${retried.body.order_token}/assist`, {
+            kind: 'request_bill',
+          })
+        ).status,
+        404,
+        'expired order removed from registry',
+      );
+      // badCodes.blocked(ip) is enforced on order-scoped assist.
+      for (let i = 0; i < 31; i += 1) {
+        await sitePost(
+          site,
+          store,
+          `/api/v1/orders/${'D'.repeat(22)}/assist`,
+          { kind: 'call_waiter' },
+          '198.51.100.55',
+        );
+      }
+      const blockedAssist = await sitePost(
+        site,
+        store,
+        `/api/v1/orders/${'D'.repeat(22)}/assist`,
+        { kind: 'call_waiter' },
+        '198.51.100.55',
+      );
+      assertEqualOrThrow(blockedAssist.status, 429, 'order assist enforces badCodes.blocked');
+    }
+
+    // client_ref fingerprint covers customer/note; uncertain timeouts survive later refusals.
+    {
+      const rep: any = {
+        menu: {
+          ...baseMenu(),
+          store: {
+            ...baseMenu().store,
+            ordering: { ...baseMenu().store.ordering, ask_name: true, ask_phone: true },
+          },
+        },
+        menuVersion: 1,
+        status: { accepting: true, paused: false },
+        orders: new Map(),
+      };
+      let handler!: (type: string, payload: any) => Promise<any>;
+      const hubStub = {
+        replica: () => rep,
+        connected: () => true,
+        request: (_id: string, type: string, payload: any) => handler(type, payload),
+      };
+      let tMs = 1_800_000_000_000;
+      const site = new PublicSite(hubStub as any, siteDir, () => tMs, {
+        ordersPerMinute: 100,
+        freeOrdersPerHour: 2,
+        isFree: () => true,
+      });
+
+      // RequestFailed on fresh attempt rolls back free reservation, uncommitted ref, and cooldown.
+      handler = async () => {
+        throw new RequestFailed('pos_offline', 'The store is not connected', 503);
+      };
+      const offlineFresh = await sitePost(site, store, '/api/v1/orders', {
+        token: tToken,
+        client_ref: 'ref_offline_fresh_01',
+        items: [{ product_id: 'p1', quantity: 1 }],
+        customer: { name: 'Ana', phone: '555-1' },
+        note: 'no ice',
+      });
+      assertEqualOrThrow(offlineFresh.status, 503, 'fresh RequestFailed returns 503');
+      // Same client_ref with modified note succeeds immediately (ref and cooldown were rolled back).
+      handler = async () => replyOk('x', { status: 'pending_review', duplicate: false });
+      const afterOffline = await sitePost(site, store, '/api/v1/orders', {
+        token: tToken,
+        client_ref: 'ref_offline_fresh_01',
+        items: [{ product_id: 'p1', quantity: 1 }],
+        customer: { name: 'Ana', phone: '555-1' },
+        note: 'allergy: nuts',
+      });
+      assertEqualOrThrow(
+        afterOffline.status,
+        201,
+        'fresh RequestFailed did not stick ref or cooldown',
+      );
+
+      // Reusing client_ref with different note or customer returns 409 client_ref_conflict.
+      const noteConflict = await sitePost(site, store, '/api/v1/orders', {
+        token: tToken,
+        client_ref: 'ref_offline_fresh_01',
+        items: [{ product_id: 'p1', quantity: 1 }],
+        customer: { name: 'Ana', phone: '555-1' },
+        note: 'extra hot',
+      });
+      assertEqualOrThrow(noteConflict.status, 409, 'changed note triggers client_ref_conflict');
+      assertEqualOrThrow(noteConflict.body.error.code, 'client_ref_conflict', 'note conflict code');
+
+      // Timeout followed by a definitive refusal still retains the original gateway_order_id for retry.
+      tMs += 20_000;
+      const guardedIds: string[] = [];
+      let attempt = 0;
+      handler = async (_type, payload) => {
+        attempt += 1;
+        guardedIds.push(payload.gateway_order_id);
+        if (attempt === 1) return replyError('x', 'pos_timeout', 'timeout', 504);
+        if (attempt === 2) return replyError('x', 'ordering_paused', 'paused', 409);
+        return replyOk('x', { status: 'pending_review', duplicate: true });
+      };
+      const guardedBody = {
+        token: tToken,
+        client_ref: 'ref_timeout_refusal_01',
+        items: [{ product_id: 'p1', quantity: 1 }],
+        customer: { name: 'Bea', phone: '555-2' },
+        note: 'hot',
+      };
+      assertEqualOrThrow(
+        (await sitePost(site, store, '/api/v1/orders', guardedBody)).status,
+        504,
+        'initial attempt times out',
+      );
+      assertEqualOrThrow(
+        (await sitePost(site, store, '/api/v1/orders', guardedBody)).status,
+        409,
+        'subsequent refusal returns 409',
+      );
+      const recoveredSubmit = await sitePost(site, store, '/api/v1/orders', guardedBody);
+      assertEqualOrThrow(recoveredSubmit.status, 201, 'final retry succeeds after refusal');
+      assertEqualOrThrow(
+        guardedIds[0],
+        guardedIds[1],
+        'refusal retry keeps original gateway_order_id',
+      );
+      assertEqualOrThrow(
+        guardedIds[0],
+        guardedIds[2],
+        'final retry after refusal still keeps original gateway_order_id',
+      );
+      const customerConflict = await sitePost(site, store, '/api/v1/orders', {
+        token: tToken,
+        client_ref: 'ref_offline_fresh_01',
+        items: [{ product_id: 'p1', quantity: 1 }],
+        customer: { name: 'Ben', phone: '555-1' },
+        note: 'allergy: nuts',
+      });
+      assertEqualOrThrow(
+        customerConflict.status,
+        409,
+        'changed customer triggers client_ref_conflict',
+      );
+
+      // Toggling ask_name/ask_phone mid-retry keeps client_ref identity and replays original submission.
+      tMs += 2 * 3_600_000;
+      const toggledPayloads: any[] = [];
+      let toggleAttempt = 0;
+      handler = async (_type, payload) => {
+        toggleAttempt += 1;
+        toggledPayloads.push(payload);
+        if (toggleAttempt === 1) return replyError('x', 'pos_timeout', 'timeout', 504);
+        return replyOk('x', { status: 'pending_review', duplicate: true });
+      };
+      const tableRetryBody = {
+        token: tToken,
+        client_ref: 'ref_toggle_contact_01',
+        items: [{ product_id: 'p1', quantity: 1 }],
+        customer: { name: 'Cara', phone: '555-9' },
+        note: 'extra hot',
+      };
+      assertEqualOrThrow(
+        (await sitePost(site, store, '/api/v1/orders', tableRetryBody)).status,
+        504,
+        'table order times out before contact setting toggle',
+      );
+      rep.menu = {
+        ...rep.menu,
+        store: {
+          ...rep.menu.store,
+          ordering: { ...rep.menu.store.ordering, ask_name: false, ask_phone: false },
+        },
+      };
+      rep.menuVersion += 1;
+      const tableRetryAfterToggle = await sitePost(site, store, '/api/v1/orders', tableRetryBody);
+      assertEqualOrThrow(
+        tableRetryAfterToggle.status,
+        201,
+        'table retry succeeds after ask_name/ask_phone toggle instead of client_ref_conflict',
+      );
+      assertEqualOrThrow(
+        toggledPayloads[1].gateway_order_id,
+        toggledPayloads[0].gateway_order_id,
+        'table retry after contact toggle reuses original gateway_order_id',
+      );
+      assertEqualOrThrow(
+        JSON.stringify(toggledPayloads[1].customer),
+        JSON.stringify({ name: 'Cara', phone: '555-9' }),
+        'table retry after contact toggle replays original submitted customer fields',
+      );
+
+      // Counter retry after ask_phone turns on still replays the original submission cleanly.
+      tMs += 20_000;
+      const counterToken = 'c'.repeat(22);
+      const counterHash = crypto.createHash('sha256').update(counterToken).digest('hex');
+      rep.menu = {
+        ...rep.menu,
+        store: {
+          ...rep.menu.store,
+          counter_token_hash: counterHash,
+          ordering: {
+            ...rep.menu.store.ordering,
+            counter: true,
+            ask_name: false,
+            ask_phone: false,
+          },
+        },
+      };
+      rep.menuVersion += 1;
+      const counterPayloads: any[] = [];
+      let counterAttempt = 0;
+      handler = async (_type, payload) => {
+        counterAttempt += 1;
+        counterPayloads.push(payload);
+        if (counterAttempt === 1) return replyError('x', 'pos_timeout', 'timeout', 504);
+        return replyOk('x', { status: 'pending_review', duplicate: true });
+      };
+      const counterRetryBody = {
+        token: counterToken,
+        client_ref: 'ref_toggle_counter_01',
+        items: [{ product_id: 'p1', quantity: 1 }],
+        customer: { name: 'Dan', phone: null },
+      };
+      assertEqualOrThrow(
+        (await sitePost(site, store, '/api/v1/orders', counterRetryBody)).status,
+        504,
+        'counter order times out before ask_phone toggle',
+      );
+      rep.menu = {
+        ...rep.menu,
+        store: {
+          ...rep.menu.store,
+          ordering: { ...rep.menu.store.ordering, counter: true, ask_name: true, ask_phone: true },
+        },
+      };
+      rep.menuVersion += 1;
+      const counterRetryAfterToggle = await sitePost(
+        site,
+        store,
+        '/api/v1/orders',
+        counterRetryBody,
+      );
+      assertEqualOrThrow(
+        counterRetryAfterToggle.status,
+        201,
+        'counter retry succeeds after ask_phone turns on instead of contact_required',
+      );
+      assertEqualOrThrow(
+        counterPayloads[1].gateway_order_id,
+        counterPayloads[0].gateway_order_id,
+        'counter retry after ask_phone toggle reuses original gateway_order_id',
+      );
+
+      // Committed retry short-circuits locally when POS is offline/paused without re-sending.
+      let posCalls = 0;
+      handler = async () => {
+        posCalls += 1;
+        return replyOk('x', { status: 'pending_review', duplicate: true });
+      };
+      rep.status = { accepting: false, paused: true };
+      const committedWhilePaused = await sitePost(site, store, '/api/v1/orders', counterRetryBody);
+      assertEqualOrThrow(
+        committedWhilePaused.status,
+        201,
+        'committed retry short-circuits while store is paused',
+      );
+      assertEqualOrThrow(
+        committedWhilePaused.body.order_token,
+        counterRetryAfterToggle.body.order_token,
+        'short-circuited retry returns original order_token',
+      );
+      assertEqualOrThrow(committedWhilePaused.body.duplicate, true, 'short-circuited as duplicate');
+      assertEqualOrThrow(posCalls, 0, 'committed retry does not re-send order.submit to POS');
+      rep.status = { accepting: true, paused: false };
+
+      // Uncertain retry still asks a connected paused POS so an already-committed order can settle.
+      tMs += 2 * 3_600_000;
+      let pausedUncertainAttempts = 0;
+      handler = async () => {
+        pausedUncertainAttempts += 1;
+        if (pausedUncertainAttempts === 1) return replyError('x', 'pos_timeout', 'timeout', 504);
+        return replyOk('x', { status: 'pending_review', duplicate: true });
+      };
+      const uncertainPauseBody = {
+        token: tToken,
+        client_ref: 'ref_uncertain_pause_01',
+        items: [{ product_id: 'p1', quantity: 1 }],
+      };
+      assertEqualOrThrow(
+        (await sitePost(site, store, '/api/v1/orders', uncertainPauseBody)).status,
+        504,
+        'uncertain order times out before pause',
+      );
+      rep.status = { accepting: false, paused: true };
+      const settledWhilePaused = await sitePost(site, store, '/api/v1/orders', uncertainPauseBody);
+      assertEqualOrThrow(
+        settledWhilePaused.status,
+        201,
+        'uncertain retry forwards to paused POS and settles duplicate',
+      );
+      assertEqualOrThrow(
+        pausedUncertainAttempts,
+        2,
+        'paused POS was consulted for uncertain retry',
+      );
+      rep.status = { accepting: true, paused: false };
+
+      // Expired reservation at t+61m is purged before needsFreeSlot so retry re-reserves and blocks overshoot.
+      tMs += 2 * 3_600_000;
+      const retryIds: string[] = [];
+      handler = async (_type, payload) => {
+        retryIds.push(payload.gateway_order_id);
+        return replyError('x', 'pos_timeout', 'timeout', 504);
+      };
+      const r1Req = {
+        token: tToken,
+        client_ref: 'ref_expired_res_0001',
+        items: [{ product_id: 'p1', quantity: 1 }],
+      };
+      assertEqualOrThrow(
+        (await sitePost(site, store, '/api/v1/orders', r1Req)).status,
+        504,
+        'R1 times out at t=0',
+      );
+
+      // RequestFailed during retry of a prior timeout preserves client_ref -> gateway_order_id.
+      handler = async () => {
+        throw new RequestFailed('pos_offline', 'The store is not connected', 503);
+      };
+      assertEqualOrThrow(
+        (await sitePost(site, store, '/api/v1/orders', r1Req)).status,
+        503,
+        'R1 retry fails offline',
+      );
+
+      tMs += 30 * 60_000;
+      handler = async () => replyOk('x', { status: 'pending_review', duplicate: false });
+      assertEqualOrThrow(
+        (
+          await sitePost(site, store, '/api/v1/orders', {
+            token: tToken,
+            client_ref: 'ref_mid_window_00001',
+            items: [{ product_id: 'p1', quantity: 1 }],
+          })
+        ).status,
+        201,
+        'R2 takes 1 of 2 free slots at t=30m',
+      );
+
+      // Advance to t=61m: R1's t=0 reservation has expired while R2 still counts (1/2).
+      tMs += 31 * 60_000;
+      let releaseR1!: () => void;
+      handler = async (_type, payload) => {
+        retryIds.push(payload.gateway_order_id);
+        await new Promise<void>((resolve) => (releaseR1 = resolve));
+        return replyOk('x', { status: 'pending_review', duplicate: true });
+      };
+      const r1InFlight = sitePost(site, store, '/api/v1/orders', r1Req);
+      await new Promise((resolve) => setImmediate(resolve));
+      const r3 = await sitePost(site, store, '/api/v1/orders', {
+        token: tToken,
+        client_ref: 'ref_concurrent_r3_01',
+        items: [{ product_id: 'p1', quantity: 1 }],
+      });
+      assertEqualOrThrow(
+        r3.status,
+        429,
+        'concurrent R3 blocked while retried R1 holds re-acquired slot',
+      );
+      assertEqualOrThrow(
+        r3.body.error.code,
+        'plan_limit',
+        'plan_limit enforced across expired reservation retry',
+      );
+      releaseR1();
+      const r1Done = await r1InFlight;
+      assertEqualOrThrow(r1Done.status, 201, 'retried R1 completes');
+      assertEqualOrThrow(
+        retryIds[0],
+        retryIds[1],
+        'prior timeout gateway_order_id survived offline retry',
+      );
+
+      // Submission payloads are cleared on commit and after the short uncertain-retry window.
+      tMs += 2 * 3_600_000;
+      const refs = (site as any).registries.get(store.id).refs as Map<string, any>;
+      handler = async () => replyOk('x', { status: 'pending_review', duplicate: false });
+      const commitClearRes = await sitePost(site, store, '/api/v1/orders', {
+        token: tToken,
+        client_ref: 'ref_clear_on_commit_01',
+        items: [{ product_id: 'p1', quantity: 1 }],
+        customer: { name: 'Eli', phone: '555-3' },
+        note: 'no sugar',
+      });
+      assertEqualOrThrow(commitClearRes.status, 201, 'normal order commits');
+      assertEqualOrThrow(
+        refs.get('ref_clear_on_commit_01')?.submission,
+        null,
+        'committed ref clears submission immediately',
+      );
+
+      tMs += 20_000;
+      const expirePayloads: any[] = [];
+      handler = async (_type, payload) => {
+        expirePayloads.push(payload);
+        return replyError('x', 'pos_timeout', 'timeout', 504);
+      };
+      const expirePruneBody = {
+        token: tToken,
+        client_ref: 'ref_expire_prune_001',
+        items: [{ product_id: 'p1', quantity: 1 }],
+        customer: { name: 'Fay', phone: '555-4' },
+        note: 'warm',
+      };
+      assertEqualOrThrow(
+        (await sitePost(site, store, '/api/v1/orders', expirePruneBody)).status,
+        504,
+        'uncertain order times out before expiry',
+      );
+      assertOrThrow(
+        Boolean(refs.get('ref_expire_prune_001')?.submission),
+        'uncertain ref holds submission briefly for immediate retry',
+      );
+      tMs += 60 * 60_000;
+      handler = async () => replyOk('x', { status: 'pending_review', duplicate: false });
+      assertEqualOrThrow(
+        (
+          await sitePost(site, store, '/api/v1/orders', {
+            token: tToken,
+            client_ref: 'ref_prune_trigger_01',
+            items: [{ product_id: 'p1', quantity: 1 }],
+          })
+        ).status,
+        201,
+        'subsequent order triggers prune',
+      );
+      assertEqualOrThrow(
+        refs.get('ref_expire_prune_001')?.submission,
+        null,
+        'prune clears expired uncertain submission',
+      );
+      handler = async (_type, payload) => {
+        expirePayloads.push(payload);
+        return replyOk('x', { status: 'pending_review', duplicate: true });
+      };
+      const postExpiryRetry = await sitePost(site, store, '/api/v1/orders', expirePruneBody);
+      assertEqualOrThrow(postExpiryRetry.status, 201, 'post-expiry retry still succeeds');
+      assertEqualOrThrow(
+        expirePayloads[1].gateway_order_id,
+        expirePayloads[0].gateway_order_id,
+        'post-expiry retry rebuilds submission with preserved gateway_order_id',
+      );
+      assertEqualOrThrow(
+        refs.get('ref_expire_prune_001')?.submission,
+        null,
+        'post-expiry retry leaves submission cleared',
+      );
+
+      // Direct lookup after expiry clears submission without needing another order to prune first.
+      tMs += 2 * 3_600_000;
+      const lookupPayloads: any[] = [];
+      handler = async (_type, payload) => {
+        lookupPayloads.push(payload);
+        return replyError('x', 'pos_timeout', 'timeout', 504);
+      };
+      const expireLookupBody = {
+        token: tToken,
+        client_ref: 'ref_expire_lookup_01',
+        items: [{ product_id: 'p1', quantity: 1 }],
+        customer: { name: 'Gus', phone: '555-5' },
+      };
+      assertEqualOrThrow(
+        (await sitePost(site, store, '/api/v1/orders', expireLookupBody)).status,
+        504,
+        'lookup-expiry order times out',
+      );
+      assertOrThrow(
+        Boolean(refs.get('ref_expire_lookup_01')?.submission),
+        'lookup-expiry ref holds submission before TTL',
+      );
+      tMs += 60 * 60_000;
+      assertEqualOrThrow(
+        (await sitePost(site, store, '/api/v1/orders', expireLookupBody)).status,
+        504,
+        'late lookup retry forwards and stays uncertain on timeout',
+      );
+      assertEqualOrThrow(
+        lookupPayloads[1].gateway_order_id,
+        lookupPayloads[0].gateway_order_id,
+        'late lookup retry preserves gateway_order_id',
+      );
+      assertEqualOrThrow(
+        refs.get('ref_expire_lookup_01')?.submission,
+        null,
+        'late lookup clears expired submission and does not re-retain it',
+      );
+    }
+  }
+
+  // ── Customer ordering page (order.js) VM DOM regression tests ─────────────
+  {
+    const orderJs = fs.readFileSync(path.join(siteDir, 'order.js'), 'utf8');
+    const enJson = JSON.parse(fs.readFileSync(path.join(siteDir, 'i18n/en.json'), 'utf8'));
+
+    class MockNode {
+      nodeType = 1;
+      tagName: string;
+      children: any[] = [];
+      parentNode: any = null;
+      attrs = new Map<string, string>();
+      listeners = new Map<string, ((ev: any) => void)[]>();
+      dataset: Record<string, string> = {};
+      className = '';
+      value = '';
+      disabled = false;
+      hidden = false;
+      checked = false;
+      open = false;
+      private _text = '';
+
+      constructor(tag: string) {
+        this.tagName = tag.toUpperCase();
+      }
+      get id() {
+        return this.attrs.get('id') ?? '';
+      }
+      get textContent(): string {
+        if (this.children.length === 0) return this._text;
+        return this.children.map((c) => c.textContent).join('');
+      }
+      set textContent(v: string) {
+        this.children = [];
+        this._text = String(v);
+      }
+      setAttribute(name: string, val: string) {
+        this.attrs.set(name, String(val));
+        if (name === 'disabled') this.disabled = true;
+        if (name === 'hidden') this.hidden = true;
+      }
+      removeAttribute(name: string) {
+        this.attrs.delete(name);
+        if (name === 'disabled') this.disabled = false;
+        if (name === 'hidden') this.hidden = false;
+      }
+      getAttribute(name: string) {
+        return this.attrs.get(name) ?? null;
+      }
+      addEventListener(name: string, fn: (ev: any) => void) {
+        const list = this.listeners.get(name) ?? [];
+        list.push(fn);
+        this.listeners.set(name, list);
+      }
+      dispatch(name: string, ev: any = {}) {
+        const event = { target: this, preventDefault() {}, ...ev };
+        for (const fn of this.listeners.get(name) ?? []) fn(event);
+      }
+      append(...nodes: any[]) {
+        for (const n of nodes) {
+          if (n.parentNode) {
+            const idx = n.parentNode.children.indexOf(n);
+            if (idx >= 0) n.parentNode.children.splice(idx, 1);
+          }
+          n.parentNode = this;
+          this.children.push(n);
+        }
+      }
+      replaceChildren(...nodes: any[]) {
+        for (const c of this.children) c.parentNode = null;
+        this.children = [];
+        this._text = '';
+        this.append(...nodes);
+      }
+      replaceWith(node: any) {
+        if (!this.parentNode) return;
+        const idx = this.parentNode.children.indexOf(this);
+        if (idx >= 0) {
+          this.parentNode.children[idx] = node;
+          node.parentNode = this.parentNode;
+          this.parentNode = null;
+        }
+      }
+      remove() {
+        if (!this.parentNode) return;
+        const idx = this.parentNode.children.indexOf(this);
+        if (idx >= 0) this.parentNode.children.splice(idx, 1);
+        this.parentNode = null;
+      }
+      showModal() {
+        this.open = true;
+      }
+      close() {
+        this.open = false;
+        this.dispatch('close');
+      }
+      walk(fn: (n: any) => void) {
+        fn(this);
+        for (const c of this.children) if (c.walk) c.walk(fn);
+      }
+      findAll(pred: (n: any) => boolean): MockNode[] {
+        const out: MockNode[] = [];
+        this.walk((n) => {
+          if (n.nodeType === 1 && pred(n)) out.push(n);
+        });
+        return out;
+      }
+      querySelectorAll(sel: string): MockNode[] {
+        if (sel.startsWith('#')) {
+          const target = sel.slice(1);
+          return this.findAll((n) => n.id === target);
+        }
+        if (sel.startsWith('.')) {
+          const cls = sel.slice(1);
+          return this.findAll((n) => n.className.split(/\s+/).includes(cls));
+        }
+        const attrMatch = /^\[name=([^\]]+)\]$/.exec(sel);
+        if (attrMatch) {
+          return this.findAll((n) => n.getAttribute('name') === attrMatch[1]);
+        }
+        return this.findAll((n) => n.tagName.toLowerCase() === sel.toLowerCase());
+      }
+      querySelector(sel: string): MockNode | null {
+        return this.querySelectorAll(sel)[0] ?? null;
+      }
+    }
+
+    const createDomHarness = (options: {
+      pathname: string;
+      blockStorage?: boolean;
+      initialLocal?: Record<string, string>;
+      fetchHandler: (
+        url: string,
+        init?: any,
+      ) => Promise<{ ok: boolean; status: number; json: () => Promise<any> }>;
+    }) => {
+      const appNode = new MockNode('div');
+      appNode.setAttribute('id', 'app');
+      const bodyNode = new MockNode('body');
+      bodyNode.append(appNode);
+      const doc: any = {
+        title: '',
+        documentElement: { lang: 'en', dir: 'ltr' },
+        body: bodyNode,
+        createElement: (tag: string) => new MockNode(tag),
+        createTextNode: (text: string) => ({ nodeType: 3, textContent: String(text) }),
+        getElementById: (id: string) => bodyNode.querySelector(`#${id}`),
+      };
+      const timers = new Map<number, { fn: () => void; ms: number }>();
+      let nextTimer = 1;
+      const winListeners = new Map<string, (() => void)[]>();
+      const loc = { pathname: options.pathname };
+      const deniedStorage = {
+        getItem() {
+          throw new Error('SecurityError: blocked');
+        },
+        setItem() {
+          throw new Error('SecurityError: blocked');
+        },
+      };
+      const memStorage = (seed?: Record<string, string>) => {
+        const m = new Map<string, string>(Object.entries(seed ?? {}));
+        return {
+          getItem: (k: string) => (m.has(k) ? m.get(k)! : null),
+          setItem: (k: string, v: string) => m.set(k, String(v)),
+        };
+      };
+      const local = options.blockStorage ? deniedStorage : memStorage(options.initialLocal);
+      const session = options.blockStorage ? deniedStorage : memStorage();
+      const sandbox: any = {
+        document: doc,
+        location: loc,
+        navigator: { languages: ['en'], language: 'en' },
+        localStorage: local,
+        sessionStorage: session,
+        history: {
+          pushState: (_s: unknown, _t: string, nextPath: string) => {
+            loc.pathname = nextPath;
+          },
+        },
+        crypto: {
+          getRandomValues: (arr: Uint8Array) => crypto.randomFillSync(arr),
+        },
+        btoa: (str: string) => Buffer.from(str, 'binary').toString('base64'),
+        Intl,
+        fetch: options.fetchHandler,
+        setTimeout: (fn: () => void, ms: number) => {
+          const id = nextTimer++;
+          timers.set(id, { fn, ms });
+          return id;
+        },
+        clearTimeout: (id: number) => {
+          timers.delete(id);
+        },
+        window: null as any,
+      };
+      sandbox.window = {
+        addEventListener: (name: string, fn: () => void) => {
+          const list = winListeners.get(name) ?? [];
+          list.push(fn);
+          winListeners.set(name, list);
+        },
+        dispatch: (name: string) => {
+          for (const fn of winListeners.get(name) ?? []) fn();
+        },
+      };
+      const flush = async () => {
+        for (let i = 0; i < 3; i += 1) await new Promise((resolve) => setImmediate(resolve));
+      };
+      vm.runInNewContext(orderJs, sandbox);
+      return { doc, bodyNode, appNode, loc, timers, win: sandbox.window, local, flush };
+    };
+
+    const vmToken = 'T'.repeat(22);
+    const vmOrderToken = 'O'.repeat(22);
+    const sampleMenu = {
+      store: {
+        name: 'VM Cafe',
+        currency: 'USD',
+        fraction_digits: 2,
+        timezone: 'UTC',
+        language: 'en',
+        ordering: {
+          mode: 'order',
+          pay_note: '',
+          call_waiter: true,
+          request_bill: true,
+          ask_name: true,
+          ask_phone: false,
+          counter: false,
+        },
+      },
+      categories: [{ id: 'c1', name: 'Coffee', parent_id: null, sort_order: 1 }],
+      products: [
+        {
+          id: 'p1',
+          category_id: 'c1',
+          name: 'Espresso',
+          description: null,
+          price: 3,
+          tags: [],
+          dietary_tags: [],
+          available: true,
+          has_image: false,
+          image_version: null,
+          variants: [],
+          addon_group_ids: ['g1'],
+          sort_order: 1,
+        },
+      ],
+      addon_groups: [
+        {
+          id: 'g1',
+          name: 'Shots',
+          required: true,
+          min_selection: 2,
+          max_selection: 3,
+          allow_multiple_quantities: true,
+          addons: [{ id: 'a1', name: 'Extra Shot', price: 1, available: true }],
+        },
+      ],
+    };
+
+    // Blocked storage renders menu, assists, multi-qty add-ons, focus preservation, and retry locking.
+    const calls: { url: string; body: any }[] = [];
+    const deferredQuotes: ((value: any) => void)[] = [];
+    let submitCount = 0;
+    let releaseRetrySubmit: ((value: any) => void) | null = null;
+    const h1 = createDomHarness({
+      pathname: `/t/${vmToken}`,
+      blockStorage: true,
+      fetchHandler: async (url, init) => {
+        const parsedBody = init?.body ? JSON.parse(init.body) : null;
+        calls.push({ url, body: parsedBody });
+        if (url === '/assets/i18n/en.json')
+          return { ok: true, status: 200, json: async () => enJson };
+        if (url === '/api/v1/menu')
+          return { ok: true, status: 200, json: async () => ({ menu: sampleMenu }) };
+        if (url === `/api/v1/table/${vmToken}`) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              kind: 'table',
+              label: 'T1',
+              closed: null,
+              call_waiter: true,
+              request_bill: true,
+              ask_name: true,
+              ask_phone: false,
+              name_required: false,
+              phone_required: false,
+              pay_note: '',
+            }),
+          };
+        }
+        if (url === '/api/v1/assist')
+          return { ok: true, status: 200, json: async () => ({ duplicate: false }) };
+        if (url === '/api/v1/quote') {
+          return await new Promise((resolve) => deferredQuotes.push(resolve));
+        }
+        if (url === '/api/v1/orders') {
+          submitCount += 1;
+          if (submitCount === 1) {
+            return {
+              ok: false,
+              status: 409,
+              json: async () => ({ error: { code: 'product_unavailable' } }),
+            };
+          }
+          if (submitCount === 2) {
+            return {
+              ok: false,
+              status: 504,
+              json: async () => ({ error: { code: 'pos_timeout' } }),
+            };
+          }
+          return await new Promise((resolve) => (releaseRetrySubmit = resolve));
+        }
+        if (url === `/api/v1/orders/${vmOrderToken}`) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              status: 'received',
+              display_number: 'Q-1',
+              connected: true,
+              can_assist: true,
+            }),
+          };
+        }
+        return { ok: false, status: 404, json: async () => ({}) };
+      },
+    });
+    await h1.flush();
+    assertOrThrow(h1.appNode.children.length > 0, 'blocked storage still renders ordering page');
+
+    // Menu view includes Call waiter / Request the bill buttons calling POST /api/v1/assist.
+    const waiterBtn = h1.appNode.findAll(
+      (n) => n.tagName === 'BUTTON' && n.textContent === 'Call waiter',
+    )[0];
+    assertOrThrow(waiterBtn, 'menuView renders Call waiter button');
+    waiterBtn.dispatch('click');
+    await h1.flush();
+    assertOrThrow(
+      calls.some(
+        (c) =>
+          c.url === '/api/v1/assist' && c.body?.token === vmToken && c.body?.kind === 'call_waiter',
+      ),
+      'menuView assist calls POST /api/v1/assist with token and kind',
+    );
+
+    // Product dialog renders multi-quantity stepper and preserves textarea node identity across clicks.
+    const itemBtn = h1.appNode.findAll((n) => n.className === 'item')[0];
+    itemBtn.dispatch('click');
+    const prodDlg = h1.doc.getElementById('productdlg');
+    const noteArea = prodDlg.querySelector('textarea');
+    const addBtn = prodDlg.findAll(
+      (n) => n.tagName === 'BUTTON' && n.textContent === 'Add to order',
+    )[0];
+    const moreShot = prodDlg.findAll(
+      (n) => n.tagName === 'BUTTON' && n.getAttribute('aria-label') === 'More Extra Shot',
+    )[0];
+    assertOrThrow(
+      moreShot && addBtn.disabled,
+      'multi-qty add-on stepper starts with Add disabled below min_selection',
+    );
+    moreShot.dispatch('click');
+    moreShot.dispatch('click');
+    assertEqualOrThrow(
+      addBtn.disabled,
+      false,
+      'Add to order enables once multi-qty reaches min_selection=2',
+    );
+    moreShot.dispatch('click');
+    assertEqualOrThrow(moreShot.disabled, true, 'stepper caps at max_selection=3');
+    assertEqualOrThrow(
+      prodDlg.querySelector('textarea'),
+      noteArea,
+      'product dialog preserves textarea node across clicks',
+    );
+    addBtn.dispatch('click');
+
+    // Open cart dialog and verify stale quote does NOT re-enable checkout & inputs stay intact.
+    const cartBarBtn = h1.appNode.findAll(
+      (n) => n.tagName === 'BUTTON' && n.textContent.includes('View order'),
+    )[0];
+    cartBarBtn.dispatch('click');
+    const cartDlg = h1.doc.getElementById('cartdlg');
+    const nameInput = cartDlg.querySelector('[name=name]');
+    const submitBtn = cartDlg.querySelector('#cartsubmit');
+    assertEqualOrThrow(submitBtn.disabled, true, 'checkout disabled before quote resolves');
+    // Fire quote timer 1 so Quote A is in flight.
+    const timer1 = [...h1.timers.entries()][0];
+    h1.timers.delete(timer1[0]);
+    timer1[1].fn();
+    await h1.flush();
+    assertEqualOrThrow(deferredQuotes.length, 1, 'Quote A is in flight');
+    // Add another item while Quote A is in flight (synchronously advances quoteSeq).
+    itemBtn.dispatch('click');
+    const prodDlg2 = h1.doc.getElementById('productdlg');
+    const moreShot2 = prodDlg2.findAll(
+      (n) => n.tagName === 'BUTTON' && n.getAttribute('aria-label') === 'More Extra Shot',
+    )[0];
+    moreShot2.dispatch('click');
+    moreShot2.dispatch('click');
+    prodDlg2
+      .findAll((n) => n.tagName === 'BUTTON' && n.textContent === 'Add to order')[0]
+      .dispatch('click');
+    // Resolve stale Quote A BEFORE Quote B's timer runs.
+    deferredQuotes.shift()!({
+      ok: true,
+      status: 200,
+      json: async () => ({ subtotal: 6, tax: 0, total: 6, lines: [{ line_total: 6 }] }),
+    });
+    await h1.flush();
+    assertEqualOrThrow(
+      submitBtn.disabled,
+      true,
+      'stale Quote A is ignored and does not enable checkout',
+    );
+    assertEqualOrThrow(
+      cartDlg.querySelector('[name=name]'),
+      nameInput,
+      'cart dialog preserves name input node across quote updates',
+    );
+
+    // Fire Quote B and resolve it.
+    const timer2 = [...h1.timers.entries()][0];
+    h1.timers.delete(timer2[0]);
+    timer2[1].fn();
+    await h1.flush();
+    deferredQuotes.shift()!({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        subtotal: 11,
+        tax: 0,
+        total: 11,
+        lines: [{ line_total: 6 }, { line_total: 5 }],
+      }),
+    });
+    await h1.flush();
+    assertEqualOrThrow(submitBtn.disabled, false, 'fresh Quote B enables checkout');
+
+    // Definitive refusal (409) clears cart.ref so edits get a fresh ref; uncertain timeout (504) locks
+    // cart edits and preserves cart.ref so retrying never duplicates an already-committed order.
+    const cartErr = cartDlg.querySelector('#carterr');
+    submitBtn.dispatch('click');
+    await h1.flush();
+    assertEqualOrThrow(cartErr.hidden, false, 'definitive refusal unhides #carterr');
+    assertEqualOrThrow(nameInput.disabled, false, 'definitive refusal keeps cart editable');
+    const firstOrderCall = calls.filter((c) => c.url === '/api/v1/orders')[0];
+    nameInput.value = 'Alex';
+    nameInput.dispatch('input');
+    assertEqualOrThrow(cartErr.hidden, true, 'editing cart field clears #carterr');
+    submitBtn.dispatch('click');
+    await h1.flush();
+    assertEqualOrThrow(cartErr.hidden, false, 'uncertain 504 timeout shows #carterr');
+    assertEqualOrThrow(
+      nameInput.disabled,
+      true,
+      'uncertain 504 locks contact inputs against edits',
+    );
+    assertEqualOrThrow(itemBtn.disabled, true, 'uncertain 504 locks menu item buttons');
+    const removeButtons = cartDlg.findAll((n) => n.getAttribute('aria-label') === 'Remove');
+    assertOrThrow(
+      removeButtons.length > 0 && removeButtons.every((b) => b.disabled),
+      'uncertain 504 disables line removal buttons',
+    );
+    const secondOrderCall = calls.filter((c) => c.url === '/api/v1/orders')[1];
+    assertOrThrow(
+      firstOrderCall.body.client_ref !== secondOrderCall.body.client_ref,
+      'editing cart after definitive refusal uses a fresh client_ref',
+    );
+    // Attempting to mutate input while locked cannot alter cart or clear client_ref.
+    nameInput.value = 'Tampered';
+    nameInput.dispatch('input');
+    submitBtn.dispatch('click');
+    await h1.flush();
+    assertEqualOrThrow(cartErr.hidden, true, 'retrying submit hides stale #carterr while sending');
+    const thirdOrderCall = calls.filter((c) => c.url === '/api/v1/orders')[2];
+    assertEqualOrThrow(
+      thirdOrderCall.body.client_ref,
+      secondOrderCall.body.client_ref,
+      'retry after uncertain 504 preserves the exact same client_ref',
+    );
+    assertEqualOrThrow(
+      thirdOrderCall.body.customer.name,
+      'Alex',
+      'locked edit cannot alter submitted customer name before retry settles',
+    );
+    releaseRetrySubmit!({
+      ok: true,
+      status: 201,
+      json: async () => ({ order_token: vmOrderToken, status: 'received', duplicate: false }),
+    });
+    await h1.flush();
+    assertEqualOrThrow(
+      h1.loc.pathname,
+      `/o/${vmOrderToken}`,
+      'post-submit navigates to tracking even with blocked sessionStorage',
+    );
+
+    // Non-404 /api/v1/table error renders errorText(result), not hardcoded err.code.
+    const h2 = createDomHarness({
+      pathname: `/t/${vmToken}`,
+      fetchHandler: async (url) => {
+        if (url === '/assets/i18n/en.json')
+          return { ok: true, status: 200, json: async () => enJson };
+        if (url === '/api/v1/menu')
+          return { ok: true, status: 200, json: async () => ({ menu: sampleMenu }) };
+        return {
+          ok: false,
+          status: 503,
+          json: async () => ({ error: { code: 'menu_unavailable' } }),
+        };
+      },
+    });
+    await h2.flush();
+    assertEqualOrThrow(
+      h2.appNode.findAll((n) => n.className === 'notice error')[0]?.textContent,
+      enJson['err.offline'],
+      '503 /api/v1/table shows offline error text, not invalid QR code',
+    );
+
+    // Initial trackView non-404 failure shows header and error notice; route changes cancel in-flight polls.
+    let resolvePoll!: (v: any) => void;
+    let pollCalls = 0;
+    const h3 = createDomHarness({
+      pathname: `/o/${vmOrderToken}`,
+      fetchHandler: async (url) => {
+        if (url === '/assets/i18n/en.json')
+          return { ok: true, status: 200, json: async () => enJson };
+        if (url === '/api/v1/menu')
+          return { ok: true, status: 200, json: async () => ({ menu: sampleMenu }) };
+        if (url === `/api/v1/orders/${vmOrderToken}`) {
+          pollCalls += 1;
+          if (pollCalls === 1) {
+            return {
+              ok: false,
+              status: 503,
+              json: async () => ({ error: { code: 'pos_offline' } }),
+            };
+          }
+          return await new Promise((resolve) => (resolvePoll = resolve));
+        }
+        return { ok: false, status: 404, json: async () => ({}) };
+      },
+    });
+    await h3.flush();
+    assertOrThrow(
+      h3.appNode.querySelector('header') &&
+        h3.appNode.findAll((n) => n.className === 'notice error')[0]?.textContent ===
+          enJson['err.offline'],
+      'initial trackView non-404 failure renders header and error notice instead of blank screen',
+    );
+    // Start second poll, navigate away to '/' while it is in flight, then resolve it.
+    const pollTimer = [...h3.timers.entries()][0];
+    h3.timers.delete(pollTimer[0]);
+    pollTimer[1].fn();
+    await h3.flush();
+    h3.loc.pathname = '/';
+    h3.win.dispatch('popstate');
+    await h3.flush();
+    assertEqualOrThrow(h3.timers.size, 0, 'navigating away clears poll timer');
+    resolvePoll({
+      ok: true,
+      status: 200,
+      json: async () => ({ status: 'received', connected: true, can_assist: false }),
+    });
+    await h3.flush();
+    assertEqualOrThrow(
+      h3.timers.size,
+      0,
+      'in-flight poll resolving after route change does not leak a timer',
+    );
+
+    // Uncertain cart reload/retry recovery: preserves locked payload across reload and language
+    // switch, keeps retry enabled despite quote failure, stays locked on transient refusals, and
+    // unlocks cleanly on permanent non-retryable 4xx refusals while keeping sold-out items disabled.
+    const h4Menu = {
+      ...sampleMenu,
+      products: [
+        { ...sampleMenu.products[0], addon_group_ids: [] },
+        {
+          ...sampleMenu.products[0],
+          id: 'p_soldout',
+          name: 'Sold Out Cake',
+          available: false,
+          addon_group_ids: [],
+          sort_order: 2,
+        },
+      ],
+    };
+    const lockedRef = 'locked_ref_01234567';
+    const h4OrderBodies: any[] = [];
+    const h4Responses: { ok: boolean; status: number; body: any }[] = [
+      { ok: false, status: 409, body: { error: { code: 'ordering_paused' } } },
+      { ok: false, status: 429, body: { error: { code: 'slow_down' } } },
+      { ok: false, status: 409, body: { error: { code: 'product_unavailable' } } },
+      {
+        ok: true,
+        status: 201,
+        body: { order_token: vmOrderToken, status: 'received', duplicate: false },
+      },
+    ];
+    let h4QuoteOk = false;
+    const h4 = createDomHarness({
+      pathname: `/t/${vmToken}`,
+      initialLocal: {
+        [`flo:cart:${vmToken}`]: JSON.stringify({
+          ref: lockedRef,
+          uncertain: true,
+          lines: [
+            { product_id: 'p1', variant_id: null, quantity: 1, note: '', addons: [] },
+            { product_id: 'p_removed', variant_id: null, quantity: 1, note: '', addons: [] },
+          ],
+          note: 'no ice',
+          name: 'Sam',
+          phone: '',
+        }),
+      },
+      fetchHandler: async (url, init) => {
+        const parsedBody = init?.body ? JSON.parse(init.body) : null;
+        if (url.startsWith('/assets/i18n/'))
+          return { ok: true, status: 200, json: async () => enJson };
+        if (url === '/api/v1/menu')
+          return { ok: true, status: 200, json: async () => ({ menu: h4Menu }) };
+        if (url === `/api/v1/table/${vmToken}`) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              kind: 'table',
+              label: 'T1',
+              closed: null,
+              call_waiter: false,
+              request_bill: false,
+              ask_name: true,
+              ask_phone: false,
+              name_required: false,
+              phone_required: false,
+              pay_note: '',
+            }),
+          };
+        }
+        if (url === '/api/v1/quote') {
+          if (!h4QuoteOk) {
+            return {
+              ok: false,
+              status: 409,
+              json: async () => ({ error: { code: 'product_unavailable' } }),
+            };
+          }
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ subtotal: 3, tax: 0, total: 3, lines: [{ line_total: 3 }] }),
+          };
+        }
+        if (url === '/api/v1/orders') {
+          h4OrderBodies.push(parsedBody);
+          const next = h4Responses.shift()!;
+          return { ok: next.ok, status: next.status, json: async () => next.body };
+        }
+        if (url === `/api/v1/orders/${vmOrderToken}`) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              status: 'received',
+              display_number: 'Q-2',
+              connected: true,
+              can_assist: false,
+            }),
+          };
+        }
+        return { ok: false, status: 404, json: async () => ({}) };
+      },
+    });
+    await h4.flush();
+    // Language switch re-runs route() and still preserves the locked payload including p_removed.
+    const langSelect = h4.appNode.querySelector('select');
+    assertOrThrow(langSelect, 'language selector rendered');
+    langSelect.value = 'es';
+    langSelect.dispatch('change');
+    await h4.flush();
+
+    const h4Items = h4.appNode.findAll((n) => n.className === 'item');
+    assertEqualOrThrow(h4Items.length, 2, 'renders usable and sold-out items');
+    assertEqualOrThrow(
+      h4Items[0].disabled,
+      true,
+      'usable item disabled while cart.uncertain is true',
+    );
+    assertEqualOrThrow(
+      h4Items[1].disabled,
+      true,
+      'sold-out item disabled while cart.uncertain is true',
+    );
+
+    const h4CartBarBtn = h4.appNode.findAll(
+      (n) => n.tagName === 'BUTTON' && n.textContent.includes('View order'),
+    )[0];
+    h4CartBarBtn.dispatch('click');
+    const h4CartDlg = h4.doc.getElementById('cartdlg');
+    const h4SubmitBtn = h4CartDlg.querySelector('#cartsubmit');
+    const h4NameInput = h4CartDlg.querySelector('[name=name]');
+    assertEqualOrThrow(
+      h4SubmitBtn.disabled,
+      false,
+      'locked cart retry stays enabled before quote resolves',
+    );
+    // Fire quote timer -> fails with quote.error; locked retry must STILL stay enabled.
+    const h4QuoteTimer = [...h4.timers.entries()][0];
+    h4.timers.delete(h4QuoteTimer[0]);
+    h4QuoteTimer[1].fn();
+    await h4.flush();
+    assertEqualOrThrow(
+      h4SubmitBtn.disabled,
+      false,
+      'locked cart retry stays enabled even when quote fails with error',
+    );
+    assertOrThrow(
+      h4CartDlg.querySelector('#cartlines').textContent.includes(enJson.itemGone),
+      'removed menu item stays in locked cart instead of being silently filtered out',
+    );
+
+    // Transient 409 ordering_paused and 429 slow_down preserve cart.uncertain and exact locked payload.
+    h4SubmitBtn.dispatch('click');
+    await h4.flush();
+    assertEqualOrThrow(h4OrderBodies[0].client_ref, lockedRef, 'retry preserves locked client_ref');
+    assertEqualOrThrow(
+      h4OrderBodies[0].items.map((i: any) => i.product_id).join(','),
+      'p1,p_removed',
+      'retry preserves exact locked items across reload and language switch',
+    );
+    assertEqualOrThrow(
+      JSON.parse(h4.local.getItem(`flo:cart:${vmToken}`)!).uncertain,
+      true,
+      '409 ordering_paused keeps cart.uncertain locked',
+    );
+    assertEqualOrThrow(h4NameInput.disabled, true, '409 ordering_paused keeps inputs locked');
+    assertEqualOrThrow(h4Items[0].disabled, true, '409 ordering_paused keeps menu items locked');
+    assertEqualOrThrow(h4SubmitBtn.disabled, false, '409 ordering_paused keeps retry enabled');
+
+    h4SubmitBtn.dispatch('click');
+    await h4.flush();
+    assertEqualOrThrow(
+      JSON.parse(h4.local.getItem(`flo:cart:${vmToken}`)!).uncertain,
+      true,
+      '429 slow_down keeps cart.uncertain locked',
+    );
+
+    // Permanent 409 product_unavailable unlocks cart, clears ref, and re-enables only usable items.
+    h4SubmitBtn.dispatch('click');
+    await h4.flush();
+    const unlockedSaved = JSON.parse(h4.local.getItem(`flo:cart:${vmToken}`)!);
+    assertEqualOrThrow(
+      unlockedSaved.uncertain,
+      false,
+      '409 product_unavailable clears cart.uncertain',
+    );
+    assertEqualOrThrow(unlockedSaved.ref, '', '409 product_unavailable clears cart.ref');
+    assertEqualOrThrow(h4NameInput.disabled, false, 'unlocking re-enables contact input');
+    assertEqualOrThrow(h4Items[0].disabled, false, 'unlocking re-enables usable menu item button');
+    assertEqualOrThrow(
+      h4Items[1].disabled,
+      true,
+      'unlocking keeps sold-out menu item button disabled',
+    );
+    const h4RemoveBtns = h4CartDlg.findAll((n) => n.getAttribute('aria-label') === 'Remove');
+    assertOrThrow(
+      h4RemoveBtns.length === 2 && h4RemoveBtns.every((b) => !b.disabled),
+      'unlocking re-enables line removal buttons',
+    );
+    assertEqualOrThrow(
+      h4SubmitBtn.disabled,
+      true,
+      'after unlock, failed quote disables submit until cart is edited and re-quoted',
+    );
+
+    // Customer removes p_removed, fresh quote succeeds, and submits with a new client_ref.
+    h4QuoteOk = true;
+    h4RemoveBtns[1].dispatch('click');
+    const h4QuoteTimer2 = [...h4.timers.entries()][0];
+    h4.timers.delete(h4QuoteTimer2[0]);
+    h4QuoteTimer2[1].fn();
+    await h4.flush();
+    assertEqualOrThrow(
+      h4SubmitBtn.disabled,
+      false,
+      'removing unavailable item and quoting re-enables submit',
+    );
+    h4SubmitBtn.dispatch('click');
+    await h4.flush();
+    assertOrThrow(
+      h4OrderBodies[3].client_ref !== lockedRef && h4OrderBodies[3].items.length === 1,
+      'recovered submission uses a fresh client_ref with the edited cart',
+    );
+    assertEqualOrThrow(
+      h4.loc.pathname,
+      `/o/${vmOrderToken}`,
+      'recovered order completes and navigates',
+    );
+
+    // Permanent 400/409 refusals (including addon_unavailable and server-side contact_required
+    // when ask_phone turned on) unlock locked carts and re-schedule quoting on stale quote errors.
+    for (const scenario of [
+      {
+        label: '400 contact_required',
+        phoneRequired: true,
+        status: 400,
+        code: 'contact_required',
+        expectedError: enJson['err.contact'],
+      },
+      {
+        label: '409 client_ref_conflict',
+        phoneRequired: false,
+        status: 409,
+        code: 'client_ref_conflict',
+        expectedError: enJson['err.generic'],
+      },
+      {
+        label: '409 addon_unavailable',
+        phoneRequired: false,
+        status: 409,
+        code: 'addon_unavailable',
+        expectedError: enJson['err.item'],
+      },
+      {
+        label: '409 table_unavailable',
+        phoneRequired: false,
+        status: 409,
+        code: 'table_unavailable',
+        expectedError: enJson['err.code'],
+      },
+    ]) {
+      let quoteAttempts = 0;
+      let orderAttempts = 0;
+      const h5 = createDomHarness({
+        pathname: `/t/${vmToken}`,
+        initialLocal: {
+          [`flo:cart:${vmToken}`]: JSON.stringify({
+            ref: 'locked_ref_scenario1',
+            uncertain: true,
+            lines: [{ product_id: 'p1', variant_id: null, quantity: 1, note: '', addons: [] }],
+            note: '',
+            name: 'Sam',
+            phone: '',
+          }),
+        },
+        fetchHandler: async (url) => {
+          if (url === '/assets/i18n/en.json')
+            return { ok: true, status: 200, json: async () => enJson };
+          if (url === '/api/v1/menu')
+            return { ok: true, status: 200, json: async () => ({ menu: h4Menu }) };
+          if (url === `/api/v1/table/${vmToken}`) {
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({
+                kind: 'counter',
+                label: 'Counter',
+                closed: null,
+                call_waiter: false,
+                request_bill: false,
+                ask_name: true,
+                ask_phone: true,
+                name_required: true,
+                phone_required: scenario.phoneRequired,
+                pay_note: '',
+              }),
+            };
+          }
+          if (url === '/api/v1/quote') {
+            quoteAttempts += 1;
+            if (quoteAttempts === 1) {
+              return {
+                ok: false,
+                status: 503,
+                json: async () => ({ error: { code: 'pos_offline' } }),
+              };
+            }
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({ subtotal: 3, tax: 0, total: 3, lines: [{ line_total: 3 }] }),
+            };
+          }
+          if (url === '/api/v1/orders') {
+            orderAttempts += 1;
+            return {
+              ok: false,
+              status: scenario.status,
+              json: async () => ({ error: { code: scenario.code } }),
+            };
+          }
+          return { ok: false, status: 404, json: async () => ({}) };
+        },
+      });
+      await h5.flush();
+      const h5CartBtn = h5.appNode.findAll(
+        (n) => n.tagName === 'BUTTON' && n.textContent.includes('View order'),
+      )[0];
+      h5CartBtn.dispatch('click');
+      const h5Dlg = h5.doc.getElementById('cartdlg');
+      const h5Submit = h5Dlg.querySelector('#cartsubmit');
+      const initialQuoteTimer = [...h5.timers.entries()][0];
+      h5.timers.delete(initialQuoteTimer[0]);
+      initialQuoteTimer[1].fn();
+      await h5.flush();
+      assertEqualOrThrow(
+        h5Submit.disabled,
+        false,
+        `${scenario.label} keeps retry enabled while locked after transient quote error`,
+      );
+      h5Submit.dispatch('click');
+      await h5.flush();
+      assertEqualOrThrow(
+        orderAttempts,
+        1,
+        `${scenario.label} asks gateway/POS before unlocking locked cart`,
+      );
+      const saved = JSON.parse(h5.local.getItem(`flo:cart:${vmToken}`)!);
+      assertEqualOrThrow(saved.uncertain, false, `${scenario.label} unlocks cart.uncertain`);
+      assertEqualOrThrow(saved.ref, '', `${scenario.label} clears cart.ref`);
+      assertEqualOrThrow(
+        h5Dlg.querySelector('#carterr').textContent,
+        scenario.expectedError,
+        `${scenario.label} shows expected customer error message`,
+      );
+      assertEqualOrThrow(
+        h5Dlg.querySelector('[name=phone]').disabled,
+        false,
+        `${scenario.label} re-enables contact fields`,
+      );
+      const h5Items = h5.appNode.findAll((n) => n.className === 'item');
+      assertEqualOrThrow(h5Items[0].disabled, false, `${scenario.label} re-enables usable item`);
+      assertEqualOrThrow(
+        h5Items[1].disabled,
+        true,
+        `${scenario.label} keeps sold-out item disabled`,
+      );
+      assertEqualOrThrow(
+        h5Submit.disabled,
+        true,
+        `${scenario.label} disables submit while fresh quote is pending after unlock`,
+      );
+      assertEqualOrThrow(
+        h5.timers.size,
+        1,
+        `${scenario.label} schedules a fresh quote after unlocking with stale quote error`,
+      );
+      const recoveryQuoteTimer = [...h5.timers.entries()][0];
+      h5.timers.delete(recoveryQuoteTimer[0]);
+      recoveryQuoteTimer[1].fn();
+      await h5.flush();
+      assertEqualOrThrow(
+        h5Submit.disabled,
+        false,
+        `${scenario.label} automatically re-enables submit once fresh quote succeeds`,
+      );
+    }
+
+    // Locked retry keeps client_ref when phone_required turned on or store paused.
+    for (const closedState of [null, 'paused'] as const) {
+      const sentRefs: string[] = [];
+      const h6 = createDomHarness({
+        pathname: `/t/${vmToken}`,
+        initialLocal: {
+          [`flo:cart:${vmToken}`]: JSON.stringify({
+            ref: 'locked_ref_commit_01',
+            uncertain: true,
+            lines: [{ product_id: 'p1', variant_id: null, quantity: 1, note: '', addons: [] }],
+            note: '',
+            name: 'Sam',
+            phone: '',
+          }),
+        },
+        fetchHandler: async (url, init) => {
+          const parsedBody = init?.body ? JSON.parse(init.body) : null;
+          if (url === '/assets/i18n/en.json')
+            return { ok: true, status: 200, json: async () => enJson };
+          if (url === '/api/v1/menu')
+            return { ok: true, status: 200, json: async () => ({ menu: h4Menu }) };
+          if (url === `/api/v1/table/${vmToken}`) {
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({
+                kind: 'counter',
+                label: 'Counter',
+                closed: closedState,
+                call_waiter: false,
+                request_bill: false,
+                ask_name: true,
+                ask_phone: true,
+                name_required: true,
+                phone_required: true,
+                pay_note: '',
+              }),
+            };
+          }
+          if (url === '/api/v1/orders') {
+            sentRefs.push(parsedBody.client_ref);
+            return {
+              ok: true,
+              status: 201,
+              json: async () => ({
+                order_token: vmOrderToken,
+                status: 'received',
+                duplicate: true,
+              }),
+            };
+          }
+          if (url === `/api/v1/orders/${vmOrderToken}`) {
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({
+                status: 'received',
+                display_number: 'Q-3',
+                connected: true,
+                can_assist: false,
+              }),
+            };
+          }
+          return { ok: false, status: 404, json: async () => ({}) };
+        },
+      });
+      await h6.flush();
+      const h6CartBtn = h6.appNode.findAll(
+        (n) => n.tagName === 'BUTTON' && n.textContent.includes('View order'),
+      )[0];
+      assertOrThrow(
+        h6CartBtn,
+        `locked cart stays reachable when phone_required=true and closed=${String(closedState)}`,
+      );
+      h6CartBtn.dispatch('click');
+      const h6Submit = h6.doc.getElementById('cartdlg').querySelector('#cartsubmit');
+      assertEqualOrThrow(h6Submit.disabled, false, 'locked retry button enabled');
+      h6Submit.dispatch('click');
+      await h6.flush();
+      assertEqualOrThrow(
+        sentRefs.join(','),
+        'locked_ref_commit_01',
+        'locked retry sends original client_ref instead of unlocking locally',
+      );
+      assertEqualOrThrow(
+        h6.loc.pathname,
+        `/o/${vmOrderToken}`,
+        'settled locked retry navigates to tracking page',
+      );
+    }
+
+    // Unlocked submit still validates phone_required client-side without calling /api/v1/orders.
+    {
+      let unlockedOrderPosts = 0;
+      const h7 = createDomHarness({
+        pathname: `/t/${vmToken}`,
+        initialLocal: {
+          [`flo:cart:${vmToken}`]: JSON.stringify({
+            ref: '',
+            uncertain: false,
+            lines: [{ product_id: 'p1', variant_id: null, quantity: 1, note: '', addons: [] }],
+            note: '',
+            name: 'Sam',
+            phone: '',
+          }),
+        },
+        fetchHandler: async (url) => {
+          if (url === '/assets/i18n/en.json')
+            return { ok: true, status: 200, json: async () => enJson };
+          if (url === '/api/v1/menu')
+            return { ok: true, status: 200, json: async () => ({ menu: h4Menu }) };
+          if (url === `/api/v1/table/${vmToken}`) {
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({
+                kind: 'counter',
+                label: 'Counter',
+                closed: null,
+                call_waiter: false,
+                request_bill: false,
+                ask_name: true,
+                ask_phone: true,
+                name_required: true,
+                phone_required: true,
+                pay_note: '',
+              }),
+            };
+          }
+          if (url === '/api/v1/quote') {
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({ subtotal: 3, tax: 0, total: 3, lines: [{ line_total: 3 }] }),
+            };
+          }
+          if (url === '/api/v1/orders') {
+            unlockedOrderPosts += 1;
+            return { ok: false, status: 400, json: async () => ({}) };
+          }
+          return { ok: false, status: 404, json: async () => ({}) };
+        },
+      });
+      await h7.flush();
+      const h7CartBtn = h7.appNode.findAll(
+        (n) => n.tagName === 'BUTTON' && n.textContent.includes('View order'),
+      )[0];
+      h7CartBtn.dispatch('click');
+      const h7QuoteTimer = [...h7.timers.entries()][0];
+      h7.timers.delete(h7QuoteTimer[0]);
+      h7QuoteTimer[1].fn();
+      await h7.flush();
+      const h7Dlg = h7.doc.getElementById('cartdlg');
+      h7Dlg.querySelector('#cartsubmit').dispatch('click');
+      await h7.flush();
+      assertEqualOrThrow(
+        unlockedOrderPosts,
+        0,
+        'unlocked submit validates missing required phone client-side',
+      );
+      assertEqualOrThrow(
+        h7Dlg.querySelector('#carterr').textContent,
+        enJson['err.contact'],
+        'unlocked submit displays contact required error',
+      );
+    }
+  }
+
   await stopServer();
   db_.closeDatabase();
   console.log('Ordering page tests passed');

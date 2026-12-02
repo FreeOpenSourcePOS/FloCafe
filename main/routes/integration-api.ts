@@ -3,7 +3,7 @@
  * key, which is not a staff token and reaches nothing but these routes.
  */
 import { Router, type NextFunction, type Request, type Response } from 'express';
-import expressRateLimit from 'express-rate-limit';
+import expressRateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import {
   INTEGRATION_API_BASE,
   SCOPE_PERMISSIONS,
@@ -13,6 +13,7 @@ import { isDemoMode } from '../demo/runtime';
 import { asyncHandler } from '../middleware/async-handler';
 import { hasPermission } from '../services/authorization';
 import type { IntegrationActor } from '../services/change-context';
+import { GATEWAY_RELAY_HEADER, verifyGatewayRelayKey } from '../services/gateway/api-forward';
 import { IntegrationError } from '../services/integrations/errors';
 import { readEvents } from '../services/integrations/events';
 import {
@@ -390,11 +391,15 @@ function limiter(options: Parameters<typeof expressRateLimit>[0]) {
   });
 }
 
-// Counts only refused credentials, and applies to every address, local ones too.
+// Counts only refused credentials; relayed gateway callers are bucketed per remote client.
 const guessLimit = limiter({
   limit: FAILED_SIGN_INS_PER_MINUTE,
   skipSuccessfulRequests: true,
   requestWasSuccessful: (_req, res) => res.statusCode !== 401,
+  keyGenerator: (req) => {
+    const relayed = verifyGatewayRelayKey(req.get(GATEWAY_RELAY_HEADER));
+    return relayed ? `relay:${relayed}` : ipKeyGenerator(req.ip ?? 'unknown');
+  },
 });
 const keyOf = (req: Request) => (req as ApiRequest).apiKey!.id;
 const requestLimit = limiter({ limit: REQUESTS_PER_MINUTE, keyGenerator: keyOf });

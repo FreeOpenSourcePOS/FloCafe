@@ -38,7 +38,7 @@ continuing, so a quit during startup unwinds instead of half-starting. Before it
    (local-only, so they run in Demo mode too). `gatewayConnector.start()` follows: it starts no
    connection until the owner has enrolled, never connects in Demo or Offline mode, and is not
    started when `FLO_E2E_SKIP_OPTIONAL_NETWORK` is `1`. It reconciles again every 30 seconds, when
-   Offline mode turns on, and when the machine resumes from sleep. These are launched without
+   Offline mode changes, when the database is replaced, and when the machine resumes from sleep. These are launched without
    `await`: no optional or background service may delay or fail startup.
 4. `await startKdsServer()` - the KDS server on `:3002`.
 5. `await startServerApp()` - the server app on `:3003`.

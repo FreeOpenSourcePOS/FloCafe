@@ -25,6 +25,7 @@ import {
   mergeRestoreProtectedSettings,
   mergeUserSecurityState,
   mergeUserStationSecurityState,
+  notifyDatabaseReplaced,
   now,
   rebuildSearchIndex,
   restoreBackup,
@@ -738,6 +739,7 @@ router.post(
                 clearUserAuthCache();
                 clearInMemoryRevokedTokens();
                 clearJWTSecretCache();
+                notifyDatabaseReplaced();
               } catch (cacheError: any) {
                 // Log post-commit cache cleanup failure without failing the committed import.
                 console.error('[DB Import] Post-commit cache cleanup failed:', cacheError);

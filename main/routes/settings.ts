@@ -47,6 +47,7 @@ import { readProductAnalyticsChoice, syncPostHogIdentity } from '../services/pos
 import {
   OFFLINE_MODE_SETTING,
   isOfflineMode,
+  notifyOfflineModeDisabled,
   notifyOfflineModeEnabled,
 } from '../services/offline-mode';
 import { getRefundPolicySettings, isRefundManagerWindow } from '../services/refund';
@@ -2026,6 +2027,7 @@ router.put(
         cloudSync.refreshRegistrationProfile();
         whatsapp.initFromDb();
         telemetry.resumeDailyChecks();
+        notifyOfflineModeDisabled();
       }
       res.json({ offline_mode: isOfflineMode() });
     } catch (error: unknown) {

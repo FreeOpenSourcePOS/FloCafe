@@ -91,7 +91,7 @@ and certificate as ready and starts serving the store.
 | One table's orders | one new order every 15 seconds; one help request of a kind a minute |
 | Unknown table codes | 30 a minute per client address, then code lookups are refused |
 | Order and quote body | 64 KiB, JSON only |
-| API requests | 300 a minute per client address; 20 failed authentications a minute stop forwarding |
+| API requests | 300 a minute per client address; 10 failed authentications a minute stop forwarding |
 | API request body | 256 KiB |
 | Frame from a POS | 8 MiB |
 | POS silent | closed after 70 seconds |

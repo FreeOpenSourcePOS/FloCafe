@@ -29,7 +29,9 @@ costs nothing lasting: the POS sends its menu and recent order statuses again wh
 | Requests | `GATEWAY_FREE_REQUESTS_PER_MINUTE` for the whole store (600 by default). | The per-address limits only. |
 | Integration API relay | Off. | On when the owner allows it. |
 
-An open enrollment cannot take a domain that is already enrolled; only the setup code can. A free
+An open enrollment cannot replace any active enrollment (unverified free claims expire after
+24 hours); only the setup code can. See
+[Enrollment and credential](../reference/gateway-protocol.md#enrollment-and-credential). A free
 store is moved to paid with the admin API; a store saved before plans existed is paid.
 
 ```sh

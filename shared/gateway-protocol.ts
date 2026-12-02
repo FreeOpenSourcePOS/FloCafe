@@ -270,6 +270,8 @@ export type ApiRequestPayload = {
   query: string;
   headers: Record<string, string>;
   body_base64: string | null;
+  /** Opaque per-client hash for isolating relayed auth-failure limits. */
+  client_id?: string;
 };
 
 export type ApiReplyPayload = {
@@ -346,6 +348,7 @@ export const GATEWAY_ERROR_CODES = [
   'not_configured',
   'gateway_unreachable',
   'gateway_rejected',
+  'gateway_full',
 ] as const;
 export type GatewayErrorCode = (typeof GATEWAY_ERROR_CODES)[number];
 

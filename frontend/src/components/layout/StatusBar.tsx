@@ -31,7 +31,8 @@ import { Ltr } from './Ltr';
 import { normalizePathname } from '@/lib/utils';
 
 const subscribeToElectronCap = () => () => {};
-const getElectronCap = () => typeof window !== 'undefined' && Boolean(window.electronAPI?.getStatus);
+const getElectronCap = () =>
+  typeof window !== 'undefined' && Boolean(window.electronAPI?.getStatus);
 const getServerElectronCap = () => false;
 
 interface StatusInfo {

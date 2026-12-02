@@ -259,7 +259,12 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
           <Button type="button" disabled={busy} onClick={() => void save()}>
             {t('save')}
           </Button>
-          <Button type="button" variant="outline" disabled={busy} onClick={() => void loadPreview()}>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={() => void loadPreview()}
+          >
             {t('previewSent')}
           </Button>
         </div>

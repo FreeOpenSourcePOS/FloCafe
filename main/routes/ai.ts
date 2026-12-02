@@ -114,8 +114,7 @@ function setting(key: keyof typeof DEFAULT_AI_SETTINGS, fallback?: string): stri
 
 function isConfigurableProvider(value: unknown): value is AiConfigurableProviderKind {
   return (
-    typeof value === 'string' &&
-    (AI_CONFIGURABLE_PROVIDERS as readonly string[]).includes(value)
+    typeof value === 'string' && (AI_CONFIGURABLE_PROVIDERS as readonly string[]).includes(value)
   );
 }
 
@@ -161,9 +160,7 @@ function assertConsentGranted(): void {
 
 function resolveProviderForRequest(providerKind: AiProviderKind) {
   const baseUrl = setting('ai_base_url', '');
-  const credential = isDemoMode()
-    ? null
-    : readAiCredential({ provider: providerKind, baseUrl });
+  const credential = isDemoMode() ? null : readAiCredential({ provider: providerKind, baseUrl });
   if (providerKind === 'openrouter' && !credential?.apiKey.trim()) {
     throw new AiError(400, 'An API key is required for OpenRouter');
   }
@@ -248,7 +245,9 @@ function createDemoMenuProposal(actorId: string): string | null {
     .prepare(
       'SELECT id, name, description, updated_at FROM products WHERE deleted_at IS NULL ORDER BY name ASC LIMIT 1',
     )
-    .get() as { id: string; name: string; description: string | null; updated_at: string | null } | undefined;
+    .get() as
+    | { id: string; name: string; description: string | null; updated_at: string | null }
+    | undefined;
   if (!product) return null;
   const nextDescription = product.description
     ? `${product.description} (Draft menu update)`
@@ -347,7 +346,11 @@ router.put('/settings', requirePermission('ai.manage'), (req, res) => {
       nextSettings.ai_chat_model = trimmed;
     }
 
-    for (const modelKey of ['ai_vision_model', 'ai_image_model', 'ai_transcription_model'] as const) {
+    for (const modelKey of [
+      'ai_vision_model',
+      'ai_image_model',
+      'ai_transcription_model',
+    ] as const) {
       if (body[modelKey] !== undefined) {
         if (typeof body[modelKey] !== 'string') {
           throw new AiError(400, `${modelKey} must be a string`);
@@ -408,7 +411,10 @@ router.put('/settings', requirePermission('ai.manage'), (req, res) => {
         'INSERT INTO settings (key,value,updated_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at',
       );
       for (const key of SETTING_KEYS) {
-        if (body[key] !== undefined || (key === 'ai_base_url' && nextSettings.ai_provider === 'openrouter')) {
+        if (
+          body[key] !== undefined ||
+          (key === 'ai_base_url' && nextSettings.ai_provider === 'openrouter')
+        ) {
           stmt.run(key, nextSettings[key], ts);
         }
       }
@@ -674,7 +680,9 @@ router.get('/history/:id', requirePermission('ai.use'), (req, res) => {
     const actorId = userId(req);
     const id = String(req.params.id || '').trim();
     const conv = getDatabase()
-      .prepare('SELECT id,title,created_at,updated_at FROM ai_conversations WHERE id=? AND user_id=?')
+      .prepare(
+        'SELECT id,title,created_at,updated_at FROM ai_conversations WHERE id=? AND user_id=?',
+      )
       .get(id, actorId) as
       | { id: string; title: string; created_at: string; updated_at: string }
       | undefined;
@@ -773,7 +781,11 @@ router.post('/transcribe', requirePermission('ai.use'), limiter, async (req, res
       throw new AiError(400, 'Invalid language');
     }
     const durationSeconds = Number(req.body.durationSeconds);
-    if (!Number.isFinite(durationSeconds) || durationSeconds <= 0 || durationSeconds > AI_VOICE_MAX_SECONDS) {
+    if (
+      !Number.isFinite(durationSeconds) ||
+      durationSeconds <= 0 ||
+      durationSeconds > AI_VOICE_MAX_SECONDS
+    ) {
       throw new AiError(400, 'Voice recording exceeds the 60-second or 10 MB limit');
     }
     const audio = Buffer.from(req.body.audioBase64, 'base64');

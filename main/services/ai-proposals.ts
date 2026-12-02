@@ -113,7 +113,10 @@ function assertChangeAllowed(userId: string, change: AiProposalChange): void {
   assertAiToolAllowed(userId, change.tool);
   const allowedFields = WRITE_TOOL_TARGETS[change.tool]?.[change.entityType];
   if (!allowedFields || !allowedFields.has(change.field)) {
-    throw new AiError(403, `Prohibited AI tool target: ${change.tool} cannot modify ${change.entityType}.${change.field}`);
+    throw new AiError(
+      403,
+      `Prohibited AI tool target: ${change.tool} cannot modify ${change.entityType}.${change.field}`,
+    );
   }
   const requiredEntityPermission = ENTITY_REQUIRED_PERMISSION[change.entityType];
   if (!hasPermission(userId, requiredEntityPermission)) {
@@ -156,7 +159,8 @@ function normalizeAfterValue(
   }
   switch (field) {
     case 'name': {
-      if (typeof raw !== 'string') throw new AiError(400, 'Product name must be a non-empty string');
+      if (typeof raw !== 'string')
+        throw new AiError(400, 'Product name must be a non-empty string');
       const trimmed = raw.trim();
       if (!trimmed || trimmed.length > 200) {
         throw new AiError(400, 'Product name must be 1-200 characters');
@@ -237,7 +241,11 @@ function normalizeChange(raw: unknown): AiProposalChange {
         : (() => {
             throw new AiError(400, 'Product entityId is required');
           })();
-  if (item.expectedUpdatedAt !== undefined && item.expectedUpdatedAt !== null && typeof item.expectedUpdatedAt !== 'string') {
+  if (
+    item.expectedUpdatedAt !== undefined &&
+    item.expectedUpdatedAt !== null &&
+    typeof item.expectedUpdatedAt !== 'string'
+  ) {
     throw new AiError(400, 'Invalid expectedUpdatedAt');
   }
   return {
@@ -334,7 +342,9 @@ export function createProposal(
     assertSafeClaims(change);
   }
   const runId =
-    typeof input.runId === 'string' && input.runId.trim() ? input.runId.trim().slice(0, 128) : randomUUID();
+    typeof input.runId === 'string' && input.runId.trim()
+      ? input.runId.trim().slice(0, 128)
+      : randomUUID();
   const modelId =
     typeof input.modelId === 'string' && input.modelId.trim()
       ? input.modelId.trim().slice(0, 120)
@@ -409,7 +419,15 @@ function writeChange(
           'DELETE FROM product_image_versions WHERE product_id = ? AND id NOT IN (SELECT id FROM product_image_versions WHERE product_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 3)',
         ).run(change.entityId, change.entityId);
       }
-      const nextAiFlag = value ? (options.aiGenerated ? 1 : 0) : options.operation === 'undo' ? (options.aiGenerated ? 1 : 0) : 0;
+      const nextAiFlag = value
+        ? options.aiGenerated
+          ? 1
+          : 0
+        : options.operation === 'undo'
+          ? options.aiGenerated
+            ? 1
+            : 0
+          : 0;
       result = db
         .prepare(
           'UPDATE products SET image_url = ?, ai_generated_image = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL',
@@ -662,12 +680,18 @@ export function listProposalsAndBatches(userId: string): {
     .prepare(
       "SELECT id, model_id, status, changes_json, created_at FROM ai_proposals WHERE user_id = ? AND status = 'pending' ORDER BY created_at DESC, rowid DESC LIMIT 20",
     )
-    .all(userId) as Pick<ProposalRow, 'id' | 'model_id' | 'status' | 'changes_json' | 'created_at'>[];
+    .all(userId) as Pick<
+    ProposalRow,
+    'id' | 'model_id' | 'status' | 'changes_json' | 'created_at'
+  >[];
   const batchRows = db
     .prepare(
       'SELECT id, proposal_id, model_id, applied_json, created_at FROM ai_batches WHERE user_id = ? AND undone_at IS NULL ORDER BY created_at DESC, rowid DESC LIMIT 10',
     )
-    .all(userId) as Pick<BatchRow, 'id' | 'proposal_id' | 'model_id' | 'applied_json' | 'created_at'>[];
+    .all(userId) as Pick<
+    BatchRow,
+    'id' | 'proposal_id' | 'model_id' | 'applied_json' | 'created_at'
+  >[];
   return {
     proposals: proposalRows.map((row) => ({
       id: row.id,

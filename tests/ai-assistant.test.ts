@@ -40,11 +40,7 @@ const {
   assertEqualOrThrow,
   closeDatabase,
 } = require('./helpers/test-setup');
-const {
-  AI_TOOL_IDS,
-  AI_DENIED_TOOL_FAMILIES,
-  containsUnsupportedClaim,
-} = require('../shared/ai');
+const { AI_TOOL_IDS, AI_DENIED_TOOL_FAMILIES, containsUnsupportedClaim } = require('../shared/ai');
 const { sanitizeAttachments } = require('../main/services/ai-attachments');
 const {
   saveAiCredential,
@@ -143,7 +139,15 @@ function buildMinimalWebpWithExif(secret: string): Buffer {
   vp8Header.write('VP8 ', 0, 'ascii');
   vp8Header.writeUInt32LE(vp8Data.length, 4);
 
-  const body = Buffer.concat([vp8xHeader, vp8xPayload, exifHeader, exifData, exifPad, vp8Header, vp8Data]);
+  const body = Buffer.concat([
+    vp8xHeader,
+    vp8xPayload,
+    exifHeader,
+    exifData,
+    exifPad,
+    vp8Header,
+    vp8Data,
+  ]);
   const riff = Buffer.alloc(12);
   riff.write('RIFF', 0, 'ascii');
   riff.writeUInt32LE(4 + body.length, 4);
@@ -195,7 +199,12 @@ async function main() {
     'audio capture is allowed for the trusted app origin',
   );
   assertOrThrow(
-    !allowAiAudioCapture('media', 'http://localhost:3001/pos', ['audio', 'video'], 'http://localhost:3001'),
+    !allowAiAudioCapture(
+      'media',
+      'http://localhost:3001/pos',
+      ['audio', 'video'],
+      'http://localhost:3001',
+    ),
     'video capture is denied even for the trusted app origin',
   );
   assertOrThrow(
@@ -204,7 +213,12 @@ async function main() {
   );
   for (const perm of ['usb', 'clipboard-sanitized-write', 'fullscreen']) {
     assertOrThrow(
-      allowTrustedAppPermission(perm, 'http://localhost:3001/pos', undefined, 'http://localhost:3001'),
+      allowTrustedAppPermission(
+        perm,
+        'http://localhost:3001/pos',
+        undefined,
+        'http://localhost:3001',
+      ),
       `combined permission policy preserves ${perm} for the trusted app origin`,
     );
     assertOrThrow(
@@ -213,7 +227,12 @@ async function main() {
     );
   }
   assertOrThrow(
-    !allowTrustedAppPermission('geolocation', 'http://localhost:3001/pos', undefined, 'http://localhost:3001'),
+    !allowTrustedAppPermission(
+      'geolocation',
+      'http://localhost:3001/pos',
+      undefined,
+      'http://localhost:3001',
+    ),
     'combined permission policy denies geolocation',
   );
 
@@ -225,10 +244,15 @@ async function main() {
     'basic_text safeStorage backend is rejected',
   );
   mockSafeStorageBackend = 'gnome_libsecret';
-  const last4 = saveAiCredential('openai-compatible', 'sk-custom-9876', 'https://api.example.com/v1/');
+  const last4 = saveAiCredential(
+    'openai-compatible',
+    'sk-custom-9876',
+    'https://api.example.com/v1/',
+  );
   assertEqualOrThrow(last4, '9876', 'saveAiCredential returns last 4 characters');
   assertOrThrow(
-    readAiCredential({ provider: 'openai-compatible', baseUrl: 'https://api.example.com/v1' }) !== null,
+    readAiCredential({ provider: 'openai-compatible', baseUrl: 'https://api.example.com/v1' }) !==
+      null,
     'credential matches canonicalized provider and baseUrl',
   );
   assertEqualOrThrow(
@@ -257,7 +281,10 @@ async function main() {
   );
   const serializedOutbound = JSON.stringify(outboundMessages);
   const nonceMatch = serializedOutbound.match(/<untrusted_attachment_([0-9a-f]{24}) /);
-  assertOrThrow(Boolean(nonceMatch), 'provider payload uses per-request cryptographic nonce delimiter');
+  assertOrThrow(
+    Boolean(nonceMatch),
+    'provider payload uses per-request cryptographic nonce delimiter',
+  );
   assertOrThrow(
     serializedOutbound.includes(`</untrusted_attachment_${nonceMatch![1]}>`),
     'provider payload closes with matching nonce delimiter',
@@ -292,7 +319,9 @@ async function main() {
     /Malformed JPEG/i,
     'malformed JPEG fails closed',
   );
-  const truncatedPng = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x05]);
+  const truncatedPng = Buffer.from([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x05,
+  ]);
   assertThrowsOrThrow(
     () => sanitizeAttachments([{ name: 'bad.png', dataBase64: truncatedPng.toString('base64') }]),
     /Malformed PNG/i,
@@ -308,7 +337,11 @@ async function main() {
     !strippedWebp.includes(Buffer.from('WEBP_SECRET_GPS')),
     'WebP EXIF chunk is stripped',
   );
-  assertEqualOrThrow(strippedWebp[20] & (0x08 | 0x04), 0, 'WebP VP8X EXIF/XMP flag bits are cleared');
+  assertEqualOrThrow(
+    strippedWebp[20] & (0x08 | 0x04),
+    0,
+    'WebP VP8X EXIF/XMP flag bits are cleared',
+  );
 
   // Arbitrary ZIP rejected as XLSX; valid XLSX ZIP accepted
   const fakeZip = buildMinimalZip([{ name: 'payload.js', content: 'console.log(1)' }]);
@@ -634,7 +667,9 @@ async function main() {
     'selected description change applied',
   );
   const lastAuditApply = db
-    .prepare("SELECT source, entity_name, details_json FROM audit_log WHERE entity_id='ai-product' ORDER BY id DESC LIMIT 1")
+    .prepare(
+      "SELECT source, entity_name, details_json FROM audit_log WHERE entity_id='ai-product' ORDER BY id DESC LIMIT 1",
+    )
     .get();
   assertEqualOrThrow(lastAuditApply.source, 'ai', 'apply writes an AI-attributed audit entry');
   assertEqualOrThrow(lastAuditApply.entity_name, 'Latte', 'product audit includes entityName');
@@ -664,7 +699,9 @@ async function main() {
   );
 
   // ABA-safe undo check: modifying updated_at blocks undo even if field value matches
-  db.prepare("UPDATE products SET updated_at = '2099-01-01 00:00:00' WHERE id = 'ai-product'").run();
+  db.prepare(
+    "UPDATE products SET updated_at = '2099-01-01 00:00:00' WHERE id = 'ai-product'",
+  ).run();
   assertThrowsOrThrow(
     () => undoBatch(owner.userId, batchDesc),
     /Cannot undo/i,
@@ -673,7 +710,9 @@ async function main() {
 
   // `qr_card_text` updates real `table_qr_design.footer`
   const qrBeforeDesign = readTableQrDesign();
-  const qrBeforeRow = db.prepare("SELECT updated_at FROM settings WHERE key='table_qr_design'").get();
+  const qrBeforeRow = db
+    .prepare("SELECT updated_at FROM settings WHERE key='table_qr_design'")
+    .get();
   const pQr = createProposal(owner.userId, {
     modelId: 'flo-demo',
     changes: [
@@ -709,9 +748,9 @@ async function main() {
       validateImageUrl(aiImg).valid,
     'bounded data image passes the existing product validator',
   );
-  db.prepare("UPDATE products SET image_url = ?, ai_generated_image = 0, updated_at = '2026-01-01 00:00:00' WHERE id = 'ai-product'").run(
-    humanImg,
-  );
+  db.prepare(
+    "UPDATE products SET image_url = ?, ai_generated_image = 0, updated_at = '2026-01-01 00:00:00' WHERE id = 'ai-product'",
+  ).run(humanImg);
   const pImg = createProposal(owner.userId, {
     modelId: 'flo-demo',
     changes: [
@@ -728,12 +767,15 @@ async function main() {
   });
   const batchImg = applyProposal(owner.userId, pImg);
   assertEqualOrThrow(
-    db.prepare('SELECT ai_generated_image FROM products WHERE id=?').get('ai-product').ai_generated_image,
+    db.prepare('SELECT ai_generated_image FROM products WHERE id=?').get('ai-product')
+      .ai_generated_image,
     1,
     'applying AI image sets ai_generated_image=1',
   );
   assertEqualOrThrow(
-    db.prepare("SELECT COUNT(*) AS n FROM product_image_versions WHERE product_id='ai-product'").get().n,
+    db
+      .prepare("SELECT COUNT(*) AS n FROM product_image_versions WHERE product_id='ai-product'")
+      .get().n,
     1,
     'applying AI image archives prior human image once',
   );
@@ -748,7 +790,9 @@ async function main() {
     'undo restores prior ai_generated_image=0 flag',
   );
   assertEqualOrThrow(
-    db.prepare("SELECT COUNT(*) AS n FROM product_image_versions WHERE product_id='ai-product'").get().n,
+    db
+      .prepare("SELECT COUNT(*) AS n FROM product_image_versions WHERE product_id='ai-product'")
+      .get().n,
     1,
     'undo does not push rejected AI image into product_image_versions',
   );
@@ -812,9 +856,12 @@ async function main() {
         entityType: 'product',
         entityId: 'ai-product',
         field: 'description',
-        before: db.prepare('SELECT description FROM products WHERE id=?').get('ai-product').description,
+        before: db.prepare('SELECT description FROM products WHERE id=?').get('ai-product')
+          .description,
         after: 'Discard me',
-        expectedUpdatedAt: db.prepare('SELECT updated_at FROM products WHERE id=?').get('ai-product').updated_at,
+        expectedUpdatedAt: db
+          .prepare('SELECT updated_at FROM products WHERE id=?')
+          .get('ai-product').updated_at,
       },
     ],
   });
@@ -888,7 +935,11 @@ async function main() {
     // Fresh install GET /settings returns canonical defaults
     const getFresh = await request(appServer).get('/api/ai/settings');
     assertEqualOrThrow(getFresh.status, 200, 'GET /api/ai/settings returns 200');
-    assertEqualOrThrow(getFresh.body.settings.ai_provider, 'openrouter', 'fresh default provider is openrouter');
+    assertEqualOrThrow(
+      getFresh.body.settings.ai_provider,
+      'openrouter',
+      'fresh default provider is openrouter',
+    );
     assertEqualOrThrow(
       getFresh.body.settings.ai_chat_model,
       'openai/gpt-4.1-mini',
@@ -896,7 +947,9 @@ async function main() {
     );
 
     // PUT /settings rejects 'mock' and negative budgets
-    const badProvider = await request(appServer).put('/api/ai/settings').send({ ai_provider: 'mock' });
+    const badProvider = await request(appServer)
+      .put('/api/ai/settings')
+      .send({ ai_provider: 'mock' });
     assertEqualOrThrow(badProvider.status, 400, 'PUT /api/ai/settings rejects mock provider');
     const badBudget = await request(appServer)
       .put('/api/ai/settings')
@@ -913,14 +966,16 @@ async function main() {
     assertEqualOrThrow(saveOr.status, 200, 'PUT openrouter settings succeeds');
     assertEqualOrThrow(saveOr.body.keyLastFour, '5555', 'openrouter keyLastFour saved');
 
-    const switchLocal = await request(appServer).put('/api/ai/settings').send({
-      ai_provider: 'local',
-      ai_base_url: `http://127.0.0.1:${providerPort}/v1`,
-      ai_chat_model: 'local-owner-model',
-      ai_monthly_budget_micros: '1000',
-      ai_request_budget_micros: '500',
-      ai_consent: 'true',
-    });
+    const switchLocal = await request(appServer)
+      .put('/api/ai/settings')
+      .send({
+        ai_provider: 'local',
+        ai_base_url: `http://127.0.0.1:${providerPort}/v1`,
+        ai_chat_model: 'local-owner-model',
+        ai_monthly_budget_micros: '1000',
+        ai_request_budget_micros: '500',
+        ai_consent: 'true',
+      });
     assertEqualOrThrow(switchLocal.status, 200, 'switching to local succeeds');
     assertEqualOrThrow(
       switchLocal.body.keyLastFour,
@@ -928,9 +983,15 @@ async function main() {
       'switching provider auto-clears prior provider key',
     );
     const settingsAudit = db
-      .prepare("SELECT action, details_json FROM audit_log WHERE entity_id = 'ai_settings' ORDER BY id DESC LIMIT 1")
+      .prepare(
+        "SELECT action, details_json FROM audit_log WHERE entity_id = 'ai_settings' ORDER BY id DESC LIMIT 1",
+      )
       .get();
-    assertEqualOrThrow(settingsAudit?.action, 'settings.updated', 'PUT /api/ai/settings writes audit entry');
+    assertEqualOrThrow(
+      settingsAudit?.action,
+      'settings.updated',
+      'PUT /api/ai/settings writes audit entry',
+    );
     assertOrThrow(
       !String(settingsAudit?.details_json || '').includes('sk-or-secret'),
       'settings audit never logs API key',
@@ -939,7 +1000,11 @@ async function main() {
     // Chat turn 1 as owner -> no leaked Authorization header
     const turn1 = await request(appServer).post('/api/ai/chat').send({ message: 'Hello turn 1' });
     assertEqualOrThrow(turn1.status, 200, 'chat turn 1 succeeds');
-    assertEqualOrThrow(lastProviderAuth, undefined, 'old OpenRouter key is not leaked to local endpoint');
+    assertEqualOrThrow(
+      lastProviderAuth,
+      undefined,
+      'old OpenRouter key is not leaked to local endpoint',
+    );
     const ownerConvId = turn1.body.conversationId;
 
     // Chat turn 2 with same conversationId sends prior turns to provider
@@ -960,7 +1025,11 @@ async function main() {
       .post('/api/ai/chat')
       .send({ message: 'Injected', conversationId: ownerConvId });
     assertEqualOrThrow(idorRes.status, 403, 'cross-user conversationId is rejected with 403');
-    assertEqualOrThrow(lastProviderBody, null, 'provider is not called on cross-user conversationId');
+    assertEqualOrThrow(
+      lastProviderBody,
+      null,
+      'provider is not called on cross-user conversationId',
+    );
 
     // Non-owner model override is ignored
     const cashierChat = await request(appServer)
@@ -975,13 +1044,17 @@ async function main() {
 
     // Non-numeric usage.cost is sanitized cleanly without crashing SQLite
     providerMode = 'bad-usage';
-    const badUsageChat = await request(appServer).post('/api/ai/chat').send({ message: 'NaN usage test' });
+    const badUsageChat = await request(appServer)
+      .post('/api/ai/chat')
+      .send({ message: 'NaN usage test' });
     assertEqualOrThrow(badUsageChat.status, 200, 'non-numeric usage.cost is sanitized cleanly');
     assertEqualOrThrow(badUsageChat.body.usage.costMicros, 0, 'bad usage.cost defaults to 0');
 
     // Over-request-cap spend is still recorded in ai_usage before returning 400
     providerMode = 'over-cap';
-    const overCap = await request(appServer).post('/api/ai/chat').send({ message: 'Expensive turn' });
+    const overCap = await request(appServer)
+      .post('/api/ai/chat')
+      .send({ message: 'Expensive turn' });
     assertEqualOrThrow(overCap.status, 400, 'over-request-cap returns 400');
 
     // Monthly budget is now reached (200 + 200 + 200 + 800 = 1400 >= 1000); DELETE /history MUST NOT bypass it!
@@ -1006,8 +1079,16 @@ async function main() {
       provider: 'openrouter',
       model: 'openai/gpt-4.1-mini',
     });
-    assertEqualOrThrow(previewRes.status, 200, 'previewOnly succeeds at cap and with optional network disabled');
-    assertEqualOrThrow(previewRes.body.preview.provider, 'openrouter', 'previewOnly reflects owner form provider');
+    assertEqualOrThrow(
+      previewRes.status,
+      200,
+      'previewOnly succeeds at cap and with optional network disabled',
+    );
+    assertEqualOrThrow(
+      previewRes.body.preview.provider,
+      'openrouter',
+      'previewOnly reflects owner form provider',
+    );
     delete process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK;
 
     // /transcribe enforces consent, duration, and monthly budget
@@ -1080,11 +1161,9 @@ async function main() {
       );
       let metadataRejected = false;
       try {
-        await new OpenAiCompatibleProvider(
-          'local',
-          'https://metadata.google.internal/v1',
-          '',
-        ).chat({ messages: [{ role: 'user', content: 'hi' }], model: 'm' });
+        await new OpenAiCompatibleProvider('local', 'https://metadata.google.internal/v1', '').chat(
+          { messages: [{ role: 'user', content: 'hi' }], model: 'm' },
+        );
       } catch (err: unknown) {
         metadataRejected =
           (err as { statusCode?: number })?.statusCode === 400 &&
@@ -1177,7 +1256,10 @@ async function main() {
         err instanceof Error ? err.message : '',
       );
     }
-    assertOrThrow(resetRejected && Date.now() - resetStart < 5000, 'mid-response TCP reset rejects promptly');
+    assertOrThrow(
+      resetRejected && Date.now() - resetStart < 5000,
+      'mid-response TCP reset rejects promptly',
+    );
 
     // OpenRouter without a stored API key must fail closed with 400 before any network call
     const openRouterNoKey = await request(appServer).put('/api/ai/settings').send({
@@ -1189,11 +1271,19 @@ async function main() {
     });
     assertEqualOrThrow(openRouterNoKey.status, 200, 'switching to openrouter without key succeeds');
     const statusWithoutKey = await request(appServer).get('/api/ai/status');
-    assertEqualOrThrow(statusWithoutKey.status, 200, 'GET /api/ai/status still succeeds without OpenRouter key');
+    assertEqualOrThrow(
+      statusWithoutKey.status,
+      200,
+      'GET /api/ai/status still succeeds without OpenRouter key',
+    );
     const chatWithoutKey = await request(appServer)
       .post('/api/ai/chat')
       .send({ message: 'Do not leak this prompt' });
-    assertEqualOrThrow(chatWithoutKey.status, 400, '/chat rejects OpenRouter without stored API key');
+    assertEqualOrThrow(
+      chatWithoutKey.status,
+      400,
+      '/chat rejects OpenRouter without stored API key',
+    );
     assertOrThrow(
       /API key is required for OpenRouter/i.test(chatWithoutKey.body.error),
       '/chat returns clear missing OpenRouter API key error',
@@ -1262,7 +1352,8 @@ async function main() {
     'raw backup .db bytes contain zero plaintext AI prompts',
   );
   assertEqualOrThrow(
-    db.prepare("SELECT COUNT(*) AS count FROM ai_conversations WHERE id='private-history'").get().count,
+    db.prepare("SELECT COUNT(*) AS count FROM ai_conversations WHERE id='private-history'").get()
+      .count,
     1,
     'creating a backup does not clear live conversation history',
   );

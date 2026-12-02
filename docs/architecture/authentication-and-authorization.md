@@ -432,7 +432,7 @@ onto the same registry for the combined view.
   simulated orders or inbox expiry) is recorded as the `channel` actor. Their `order_audit_log` rows
   name the accountable user and carry the key or channel id and label in their details, which the
   combined view shows as the actor. Work with no authenticated user is recorded as the `system` actor.
-- `source` is the surface (`pos`, `kds`, `server_app`, `api`, `qr`, or `system`) and `terminal` is
+- `source` is the surface (`pos`, `kds`, `server_app`, `api`, `qr`, `ai`, or `system`) and `terminal` is
   the client address from the socket. The Server App forwards the real client address to the main API
   under a secret generated per process, so a LAN client cannot supply its own.
 - `correlation_id` is the request's `X-Operation-Id` when it is a valid operation reference, and a

@@ -218,7 +218,10 @@ export function validateLocalEndpointUrl(raw: string): URL {
   if (url.search || url.hash) {
     throw new AiError(400, 'Provider base URL must not contain query parameters or fragments');
   }
-  const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase().replace(/\.$/, '');
+  const host = url.hostname
+    .replace(/^\[|\]$/g, '')
+    .toLowerCase()
+    .replace(/\.$/, '');
   const ipFamily = net.isIP(host);
   if (ipFamily !== 0 && isLinkLocalOrUnspecified(host)) {
     throw new AiError(400, 'Link-local and unspecified addresses are not allowed');
@@ -332,7 +335,9 @@ async function requestJson(
         finishReject(err);
         return;
       }
-      finishReject(new AiError(502, err instanceof Error ? err.message : 'AI provider request failed'));
+      finishReject(
+        new AiError(502, err instanceof Error ? err.message : 'AI provider request failed'),
+      );
     });
     request.end(data);
   });
@@ -392,7 +397,8 @@ export class OpenAiCompatibleProvider implements AiProvider {
       lookup,
     );
     const choices = Array.isArray(json.choices) ? json.choices : [];
-    const first = choices[0] && typeof choices[0] === 'object' ? (choices[0] as Record<string, unknown>) : null;
+    const first =
+      choices[0] && typeof choices[0] === 'object' ? (choices[0] as Record<string, unknown>) : null;
     const message =
       first?.message && typeof first.message === 'object'
         ? (first.message as Record<string, unknown>)

@@ -79,13 +79,10 @@ const CLAIM_TERMS = [
   'locally sourced',
 ] as const;
 
-const NEGATIVE_ATTRIBUTE_CLAIMS: ReadonlySet<string> = new Set([
-  'allergen',
-  'allergy',
-  'calorie',
-]);
+const NEGATIVE_ATTRIBUTE_CLAIMS: ReadonlySet<string> = new Set(['allergen', 'allergy', 'calorie']);
 
-const NEGATION_PREFIX_RE = /\b(?:not|non|no|never|without|isn't|aren't|doesn't|isn’t|aren’t|doesn’t)[\s-]*$/i;
+const NEGATION_PREFIX_RE =
+  /\b(?:not|non|no|never|without|isn't|aren't|doesn't|isn’t|aren’t|doesn’t)[\s-]*$/i;
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

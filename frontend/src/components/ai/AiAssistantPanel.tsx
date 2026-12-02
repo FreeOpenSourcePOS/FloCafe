@@ -1,16 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  Check,
-  Mic,
-  Paperclip,
-  RotateCcw,
-  Send,
-  Square,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { Check, Mic, Paperclip, RotateCcw, Send, Square, Trash2, X } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import toast from 'react-hot-toast';
 import {
@@ -52,7 +43,11 @@ function apiErrorMessage(error: unknown): string | undefined {
 function isCanceledError(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false;
   const record = error as { code?: unknown; name?: unknown };
-  return record.code === 'ERR_CANCELED' || record.name === 'CanceledError' || record.name === 'AbortError';
+  return (
+    record.code === 'ERR_CANCELED' ||
+    record.name === 'CanceledError' ||
+    record.name === 'AbortError'
+  );
 }
 
 function encodeFile(file: File): Promise<{ name: string; dataBase64: string }> {
@@ -132,7 +127,9 @@ export default function AiAssistantPanel() {
   const refreshProposals = useCallback(async () => {
     try {
       const { data } = await api.get('/ai/proposals');
-      const nextProposals = Array.isArray(data?.proposals) ? (data.proposals as PendingProposal[]) : [];
+      const nextProposals = Array.isArray(data?.proposals)
+        ? (data.proposals as PendingProposal[])
+        : [];
       const nextBatches = Array.isArray(data?.batches) ? (data.batches as UndoableBatch[]) : [];
       setProposals(nextProposals);
       setBatches(nextBatches);
@@ -220,7 +217,9 @@ export default function AiAssistantPanel() {
       .get('/ai/proposals')
       .then(({ data }) => {
         if (cancelled) return;
-        const nextProposals = Array.isArray(data?.proposals) ? (data.proposals as PendingProposal[]) : [];
+        const nextProposals = Array.isArray(data?.proposals)
+          ? (data.proposals as PendingProposal[])
+          : [];
         const nextBatches = Array.isArray(data?.batches) ? (data.batches as UndoableBatch[]) : [];
         setProposals(nextProposals);
         setBatches(nextBatches);
@@ -261,10 +260,12 @@ export default function AiAssistantPanel() {
         if (cancelled || requestSeqRef.current !== hydrationSeq) return;
         historyHydratedRef.current = true;
         const loaded = Array.isArray(detail.data?.messages)
-          ? (detail.data.messages as { role: 'user' | 'assistant'; content: string }[]).map((m) => ({
-              role: m.role,
-              content: m.content,
-            }))
+          ? (detail.data.messages as { role: 'user' | 'assistant'; content: string }[]).map(
+              (m) => ({
+                role: m.role,
+                content: m.content,
+              }),
+            )
           : [];
         if (loaded.length > 0) {
           setConversationId(String(latest.id));
@@ -324,7 +325,11 @@ export default function AiAssistantPanel() {
   };
 
   const send = async () => {
-    const content = (transcript.trim() ? `${transcript.trim()}${message.trim() ? `\n${message.trim()}` : ''}` : message).trim();
+    const content = (
+      transcript.trim()
+        ? `${transcript.trim()}${message.trim() ? `\n${message.trim()}` : ''}`
+        : message
+    ).trim();
     if (!content || busy || clearing) return;
     historyHydratedRef.current = true;
     const seq = ++requestSeqRef.current;
@@ -348,7 +353,8 @@ export default function AiAssistantPanel() {
       if (typeof data?.conversationId === 'string' && data.conversationId) {
         setConversationId(data.conversationId);
       }
-      const reply = typeof data?.message === 'string' && data.message.trim() ? data.message : t('failed');
+      const reply =
+        typeof data?.message === 'string' && data.message.trim() ? data.message : t('failed');
       setMessages((current) => [...current, { role: 'assistant', content: reply }]);
       setMessage('');
       setTranscript('');
@@ -461,7 +467,11 @@ export default function AiAssistantPanel() {
       return;
     }
     if (recordStartingRef.current) return;
-    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+    if (
+      typeof navigator === 'undefined' ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === 'undefined'
+    ) {
       setVoiceError(t('transcriptionUnavailable'));
       return;
     }
@@ -733,12 +743,7 @@ export default function AiAssistantPanel() {
               )}
 
               {busy ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="ms-auto"
-                  onClick={cancelSend}
-                >
+                <Button type="button" variant="outline" className="ms-auto" onClick={cancelSend}>
                   {tCommon('cancel')}
                 </Button>
               ) : (

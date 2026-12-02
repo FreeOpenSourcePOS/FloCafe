@@ -17,21 +17,23 @@ search entry only with `ai.manage`.
 - `ai.manage` is owner-only and not configurable. It permits provider, model, consent, history
   limit, and budget settings and write-only credential changes.
 
-Every write tool in `main/services/ai-proposals.ts` is explicitly bound to its allowed
+Only explicitly bound write tools in `main/services/ai-proposals.ts` (`catalog.describe`,
+`catalog.propose`, `images.propose`, and `settings.text.propose`) have allowed
 `(entityType, field)` targets, and create, apply, and undo operations always enforce both the tool
 permission and the target entity permission (`catalog.manage` for products, `settings.manage` for
-settings). Read-only and draft tools (`marketing.draft`, `reports.read`, `audit.filter`) have no
-write targets and cannot create or apply mutations. Unknown tools and the deny-listed payment,
-refund, staff, credential, backup, gateway, deletion, and audit-write families have no registry
-entry and are rejected.
+settings). Read-only, draft, and unbound tools (such as `marketing.draft`, `reports.read`, and
+`audit.filter`) have no write targets and cannot create or apply mutations. Unknown tools and the
+deny-listed payment, refund, staff, credential, backup, gateway, deletion, and audit-write families
+have no registry entry and are rejected.
 
 ## Provider boundary
 
-`main/services/ai-provider.ts` owns provider calls. The default is OpenRouter with an owner-supplied
-key. A custom OpenAI-compatible HTTPS base URL and a local/LAN endpoint (HTTP on loopback only,
-HTTPS required for private LAN hosts, rejecting link-local metadata ranges) are also accepted.
-Remote URLs pass through the outbound URL validator and public DNS lookup; response bodies are
-capped at 2 MB and aborted cleanly on offline mode toggle, client disconnect, or app shutdown.
+`main/services/ai-provider.ts` owns provider calls. The default is OpenRouter, which requires an
+owner-supplied key before dispatch. A custom OpenAI-compatible HTTPS base URL and a local/LAN
+endpoint (HTTP on loopback only, HTTPS required for private LAN hosts, rejecting link-local and
+unspecified ranges at both URL validation and DNS lookup) are also accepted. Remote URLs pass
+through the outbound URL validator and public DNS lookup; response bodies are capped at 2 MB and
+aborted cleanly on offline mode toggle, client disconnect, or app shutdown.
 
 The key is encrypted with Electron `safeStorage` (rejecting Linux's insecure `basic_text` fallback)
 in `ai-provider-key.enc` under application data and bound to its configured provider and canonical
@@ -80,14 +82,17 @@ timestamps, and commits selected changes as one batch. Audit entries carry `sour
 current value and post-apply timestamp and restores prior `ai_generated_image` provenance without
 archiving rejected AI images into `product_image_versions`.
 
-Generated text is rejected when it introduces affirmative allergen, dietary, nutrition, origin, or
-health claims absent from the authoritative record (including negated-fact checks such as `not vegan`).
-Manual product image uploads reset `ai_generated_image` to `0`.
+Generated text is verified against the stored authoritative record (never caller-supplied `before`
+text) and rejected when it introduces affirmative allergen, dietary, nutrition, origin, or health
+claims absent from that record (treating negated stored facts such as `not vegan` as
+non-affirmative), or negated absence claims for `allergen`, `allergy`, or `calorie` (such as `no
+allergens`) not negated in the stored record. Manual product image uploads reset
+`ai_generated_image` to `0`.
 
 Conversation history is per-user (enforced on chat, history read, and history clear), bounded to
 1-100 conversations, and clearable. Conversations, messages, proposals, undo batches, and usage rows
 are removed from database export and securely erased (`PRAGMA secure_delete = ON` + `VACUUM`) from
-the staged copies used by local, Google Drive, and Dropbox backups so raw backup files retain no
+the staged copies used by local, downloaded, and Google Drive backups so raw backup files retain no
 plaintext AI prompts or responses. Prompts, attachments, and transcripts are not telemetry fields.
 
 ## Verification

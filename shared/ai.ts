@@ -79,26 +79,45 @@ const CLAIM_TERMS = [
   'locally sourced',
 ] as const;
 
+const NEGATIVE_ATTRIBUTE_CLAIMS: ReadonlySet<string> = new Set([
+  'allergen',
+  'allergy',
+  'calorie',
+]);
+
 const NEGATION_PREFIX_RE = /\b(?:not|non|no|never|without|isn't|aren't|doesn't|isn’t|aren’t|doesn’t)[\s-]*$/i;
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function hasAffirmativeClaim(haystack: string, claim: string): boolean {
+function inspectClaimMentions(
+  haystack: string,
+  claim: string,
+): { affirmative: boolean; negated: boolean } {
   const lower = haystack.toLowerCase();
   const re = new RegExp(`(?<![a-z0-9])${escapeRegex(claim)}`, 'g');
+  let affirmative = false;
+  let negated = false;
   let match: RegExpExecArray | null;
   while ((match = re.exec(lower)) !== null) {
     const prefix = lower.slice(Math.max(0, match.index - 24), match.index);
-    if (!NEGATION_PREFIX_RE.test(prefix)) return true;
+    if (NEGATION_PREFIX_RE.test(prefix)) {
+      negated = true;
+    } else {
+      affirmative = true;
+    }
   }
-  return false;
+  return { affirmative, negated };
 }
 
 export function containsUnsupportedClaim(text: string, recordedFacts: readonly string[]): boolean {
-  const normalizedFacts = recordedFacts.join(' ');
-  return CLAIM_TERMS.some(
-    (claim) => hasAffirmativeClaim(text, claim) && !hasAffirmativeClaim(normalizedFacts, claim),
-  );
+  const normalizedFacts = recordedFacts.join(' | ');
+  return CLAIM_TERMS.some((claim) => {
+    const inText = inspectClaimMentions(text, claim);
+    const inFacts = inspectClaimMentions(normalizedFacts, claim);
+    if (inText.affirmative && !inFacts.affirmative) return true;
+    if (NEGATIVE_ATTRIBUTE_CLAIMS.has(claim) && inText.negated && !inFacts.negated) return true;
+    return false;
+  });
 }

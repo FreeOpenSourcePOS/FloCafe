@@ -2980,18 +2980,15 @@ type BackupOptions = { stagingDirectory?: string };
 export function clearAiPrivateDataForBackup(backupDb: Database.Database): void {
   const tables = new Set(getTables(backupDb));
   const ordered = ['ai_messages', 'ai_batches', 'ai_proposals', 'ai_conversations', 'ai_usage'];
+  const present = ordered.filter((table) => tables.has(table));
+  if (present.length === 0) return;
   backupDb.pragma('secure_delete = ON');
-  let deletedRows = 0;
   backupDb.transaction(() => {
-    for (const table of ordered) {
-      if (tables.has(table)) {
-        deletedRows += backupDb.prepare(`DELETE FROM ${table}`).run().changes;
-      }
+    for (const table of present) {
+      backupDb.prepare(`DELETE FROM ${table}`).run();
     }
   })();
-  if (deletedRows > 0) {
-    backupDb.exec('VACUUM');
-  }
+  backupDb.exec('VACUUM');
 }
 
 /** Backups are never allowed to carry schema drift, whatever state the live file was in. */

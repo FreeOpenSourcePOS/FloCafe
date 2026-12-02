@@ -1,5 +1,6 @@
 const Module = require('module');
 const originalLoad = Module._load;
+const dns = require('node:dns');
 const fs = require('fs');
 const http = require('http');
 const os = require('os');
@@ -53,7 +54,9 @@ const {
 const {
   MockAiProvider,
   OpenAiCompatibleProvider,
+  createLocalLookup,
   providerMessages,
+  validateLocalEndpointUrl,
 } = require('../main/services/ai-provider');
 const {
   aiToolRegistry,
@@ -389,6 +392,38 @@ async function main() {
     !containsUnsupportedClaim('A vegan latte', ['vegan']),
     'recorded claims are allowed',
   );
+  assertOrThrow(
+    containsUnsupportedClaim('No allergens', []),
+    'negated "No allergens" claim requires factual support',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Without allergens', []),
+    'negated "Without allergens" claim requires factual support',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('No allergy risk', []),
+    'negated "No allergy risk" claim requires factual support',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('No calories', []),
+    'negated "No calories" claim requires factual support',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('No allergens', ['Contains nut allergens']),
+    'affirmative allergen presence does not authorize "No allergens"',
+  );
+  assertOrThrow(
+    !containsUnsupportedClaim('No allergens', ['No allergens']),
+    'recorded "No allergens" fact supports "No allergens" text',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Contains nut allergens', ['No allergens']),
+    'negated "No allergens" fact does not authorize affirmative allergen mention',
+  );
+  assertOrThrow(
+    !containsUnsupportedClaim('A vegan latte', ['Combo No', 'vegan']),
+    'separate recorded facts do not bleed negation across fields',
+  );
 
   // Duplicate change IDs & duplicate targets rejected
   assertThrowsOrThrow(
@@ -659,6 +694,56 @@ async function main() {
     'undo does not push rejected AI image into product_image_versions',
   );
 
+  // Multi-field update on the same product must survive second-boundary clock ticks on undo
+  const multiRow = db
+    .prepare('SELECT name, description, updated_at FROM products WHERE id=?')
+    .get('ai-product');
+  const pMultiField = createProposal(owner.userId, {
+    modelId: 'flo-demo',
+    changes: [
+      {
+        tool: 'catalog.propose',
+        entityType: 'product',
+        entityId: 'ai-product',
+        field: 'name',
+        before: multiRow.name,
+        after: 'Artisan Latte',
+        expectedUpdatedAt: multiRow.updated_at,
+      },
+      {
+        tool: 'catalog.describe',
+        entityType: 'product',
+        entityId: 'ai-product',
+        field: 'description',
+        before: multiRow.description,
+        after: 'Silky steamed milk over espresso.',
+        expectedUpdatedAt: multiRow.updated_at,
+      },
+    ],
+  });
+  const origToIsoString = Date.prototype.toISOString;
+  let tickSeconds = 0;
+  Date.prototype.toISOString = function () {
+    tickSeconds += 1;
+    return origToIsoString.call(new Date(Date.UTC(2026, 5, 1, 12, 0, tickSeconds)));
+  };
+  let batchMultiField: string;
+  try {
+    batchMultiField = applyProposal(owner.userId, pMultiField);
+  } finally {
+    Date.prototype.toISOString = origToIsoString;
+  }
+  undoBatch(owner.userId, batchMultiField);
+  const afterMultiUndo = db
+    .prepare('SELECT name, description FROM products WHERE id=?')
+    .get('ai-product');
+  assertEqualOrThrow(afterMultiUndo.name, multiRow.name, 'multi-field undo restores product name');
+  assertEqualOrThrow(
+    afterMultiUndo.description,
+    multiRow.description,
+    'multi-field undo restores product description',
+  );
+
   // Discard proposal
   const pDiscard = createProposal(owner.userId, {
     modelId: 'flo-demo',
@@ -880,6 +965,140 @@ async function main() {
       '/transcribe reports monthly budget reached before provider call',
     );
 
+    // /transcribe enforces rate limit even when previewOnly: true is sent
+    db.prepare(
+      "INSERT INTO users (id, name, email, password, role, is_active, created_at, updated_at) VALUES ('rate-limit-ai', 'Rate Limit AI', 'rate-limit-ai@test.local', 'x', 'cashier', 1, datetime('now'), datetime('now'))",
+    ).run();
+    db.prepare(
+      "INSERT INTO user_permission_overrides (user_id, permission_id, effect, updated_by, updated_at) VALUES ('rate-limit-ai', 'ai.use', 'allow', ?, datetime('now'))",
+    ).run(owner.userId);
+    activeUserId = 'rate-limit-ai';
+    const smallAudio = Buffer.from('audio').toString('base64');
+    for (let i = 0; i < 30; i += 1) {
+      const r = await request(appServer)
+        .post('/api/ai/transcribe')
+        .send({ previewOnly: true, audioBase64: smallAudio, durationSeconds: 5 });
+      assertOrThrow(r.status !== 429, `/transcribe request ${i + 1} within limit is not 429`);
+    }
+    const rateLimitedTranscribe = await request(appServer)
+      .post('/api/ai/transcribe')
+      .send({ previewOnly: true, audioBase64: smallAudio, durationSeconds: 5 });
+    assertEqualOrThrow(
+      rateLimitedTranscribe.status,
+      429,
+      '/transcribe ignores previewOnly: true and enforces the 30 req/min rate limit',
+    );
+    const chatPreviewAfterLimit = await request(appServer)
+      .post('/api/ai/chat')
+      .send({ message: 'Preview still works', previewOnly: true });
+    assertEqualOrThrow(
+      chatPreviewAfterLimit.status,
+      200,
+      '/chat previewOnly: true still bypasses rate limiting',
+    );
+    activeUserId = owner.userId;
+
+    // Local provider enforces DNS-time loopback / private-LAN / non-link-local restrictions
+    assertThrowsOrThrow(
+      () => validateLocalEndpointUrl('https://[::ffff:8.8.8.8]/v1'),
+      /localhost or private LAN/i,
+      'validateLocalEndpointUrl rejects IPv4-mapped public IPv6',
+    );
+    const originalDnsLookup = dns.lookup;
+    try {
+      const resolveLocal = (requireLoopback: boolean, all: boolean, host: string) =>
+        new Promise<any>((resolve) =>
+          createLocalLookup(requireLoopback)(host, { all }, (err: unknown, res: unknown) =>
+            resolve(err ? 'refused' : res),
+          ),
+        );
+      dns.lookup = (_host: string, _opts: unknown, cb: any) =>
+        cb(null, [{ address: '169.254.169.254', family: 4 }]);
+      assertEqualOrThrow(
+        await resolveLocal(false, true, 'metadata.google.internal'),
+        'refused',
+        'localLookup refuses link-local metadata IPv4',
+      );
+      let metadataRejected = false;
+      try {
+        await new OpenAiCompatibleProvider(
+          'local',
+          'https://metadata.google.internal/v1',
+          '',
+        ).chat({ messages: [{ role: 'user', content: 'hi' }], model: 'm' });
+      } catch (err: unknown) {
+        metadataRejected =
+          (err as { statusCode?: number })?.statusCode === 400 &&
+          /localhost or private LAN/i.test(err instanceof Error ? err.message : '');
+      }
+      assertOrThrow(
+        metadataRejected,
+        'local provider rejects metadata.google.internal resolving to 169.254.169.254 at DNS time',
+      );
+
+      dns.lookup = (_host: string, _opts: unknown, cb: any) =>
+        cb(null, [{ address: 'fe80::1', family: 6 }]);
+      assertEqualOrThrow(
+        await resolveLocal(false, true, 'printer.local'),
+        'refused',
+        'localLookup refuses IPv6 link-local',
+      );
+
+      dns.lookup = (_host: string, _opts: unknown, cb: any) =>
+        cb(null, [{ address: '93.184.216.34', family: 4 }]);
+      assertEqualOrThrow(
+        await resolveLocal(false, false, 'evil.local'),
+        'refused',
+        'localLookup refuses public IPv4',
+      );
+
+      dns.lookup = (_host: string, _opts: unknown, cb: any) =>
+        cb(null, [{ address: '::ffff:93.184.216.34', family: 6 }]);
+      assertEqualOrThrow(
+        await resolveLocal(false, true, 'evil.local'),
+        'refused',
+        'localLookup refuses IPv4-mapped public IPv6',
+      );
+
+      dns.lookup = (_host: string, _opts: unknown, cb: any) =>
+        cb(null, [{ address: '192.168.1.50', family: 4 }]);
+      assertEqualOrThrow(
+        await resolveLocal(false, false, 'ollama.local'),
+        '192.168.1.50',
+        'localLookup allows private LAN IPv4 for HTTPS',
+      );
+      assertEqualOrThrow(
+        await resolveLocal(true, true, 'localhost'),
+        'refused',
+        'localLookup refuses non-loopback LAN IP for HTTP localhost',
+      );
+      let httpNonLoopbackRejected = false;
+      try {
+        await new OpenAiCompatibleProvider('local', 'http://localhost:11434/v1', '').chat({
+          messages: [{ role: 'user', content: 'hi' }],
+          model: 'm',
+        });
+      } catch (err: unknown) {
+        httpNonLoopbackRejected =
+          (err as { statusCode?: number })?.statusCode === 400 &&
+          /loopback/i.test(err instanceof Error ? err.message : '');
+      }
+      assertOrThrow(
+        httpNonLoopbackRejected,
+        'local provider pins HTTP localhost to loopback at DNS time',
+      );
+
+      dns.lookup = (_host: string, _opts: unknown, cb: any) =>
+        cb(null, [{ address: '127.0.0.1', family: 4 }]);
+      assertEqualOrThrow(
+        await resolveLocal(true, false, 'localhost'),
+        '127.0.0.1',
+        'localLookup allows loopback IPv4 for HTTP',
+      );
+    } finally {
+      dns.lookup = originalDnsLookup;
+    }
+
     // Mid-response TCP reset rejects promptly (no 60s hang)
     providerMode = 'reset';
     const directProvider = new OpenAiCompatibleProvider(
@@ -940,6 +1159,32 @@ async function main() {
     db.prepare("SELECT COUNT(*) AS count FROM ai_conversations WHERE id='private-history'").get().count,
     1,
     'creating a backup does not clear live conversation history',
+  );
+
+  // Residual deleted prompts in SQLite freeblocks/freelist must also be purged from backups
+  const residualPrompt = 'RESIDUAL_DELETED_AI_PROMPT_LEAK_CHECK_123456789';
+  db.prepare(
+    'INSERT INTO ai_conversations (id,user_id,title,created_at,updated_at) VALUES (?,?,?,?,?)',
+  ).run(
+    'residual-history',
+    owner.userId,
+    'Residual',
+    new Date().toISOString(),
+    new Date().toISOString(),
+  );
+  db.prepare(
+    'INSERT INTO ai_messages (id,conversation_id,role,content,created_at) VALUES (?,?,?,?,?)',
+  ).run('residual-message', 'residual-history', 'user', residualPrompt, new Date().toISOString());
+  db.prepare('DELETE FROM ai_messages').run();
+  db.prepare('DELETE FROM ai_batches').run();
+  db.prepare('DELETE FROM ai_proposals').run();
+  db.prepare('DELETE FROM ai_conversations').run();
+  db.prepare('DELETE FROM ai_usage').run();
+  const residualBackupPath = path.join(testDir, 'ai-residual-private-data-backup.db');
+  await createBackup(residualBackupPath);
+  assertOrThrow(
+    !fs.readFileSync(residualBackupPath).includes(Buffer.from(residualPrompt)),
+    'raw backup .db bytes contain zero residual deleted AI prompts even when AI tables are already empty',
   );
 
   closeDatabase();

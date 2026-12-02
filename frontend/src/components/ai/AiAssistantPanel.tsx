@@ -101,6 +101,7 @@ export default function AiAssistantPanel() {
   const recordStartRef = useRef<number>(0);
   const recordStartingRef = useRef(false);
   const recordCancelledRef = useRef(false);
+  const historyHydratedRef = useRef(false);
 
   const stopRecordingResources = useCallback((cancelTranscription: boolean) => {
     if (recordTimerRef.current !== null) {
@@ -188,6 +189,9 @@ export default function AiAssistantPanel() {
     if (!open || !allowed) {
       stopRecordingResources(true);
     }
+    if (!allowed) {
+      historyHydratedRef.current = false;
+    }
   }, [open, allowed, stopRecordingResources]);
 
   useEffect(() => {
@@ -197,7 +201,6 @@ export default function AiAssistantPanel() {
     };
   }, [stopRecordingResources]);
 
-  // Load provider capabilities, latest conversation messages, and pending proposals on open.
   useEffect(() => {
     if (!open || !allowed) return;
     let cancelled = false;
@@ -235,33 +238,45 @@ export default function AiAssistantPanel() {
       })
       .catch(() => {});
 
-    if (!conversationId && messages.length === 0) {
-      void api
-        .get('/ai/history')
-        .then(async ({ data }) => {
-          if (cancelled) return;
-          const latest = Array.isArray(data?.conversations) ? data.conversations[0] : null;
-          if (!latest?.id) return;
-          const detail = await api.get(`/ai/history/${encodeURIComponent(String(latest.id))}`);
-          if (cancelled) return;
-          const loaded = Array.isArray(detail.data?.messages)
-            ? (detail.data.messages as { role: 'user' | 'assistant'; content: string }[]).map((m) => ({
-                role: m.role,
-                content: m.content,
-              }))
-            : [];
-          if (loaded.length > 0) {
-            setConversationId(String(latest.id));
-            setMessages(loaded);
-          }
-        })
-        .catch(() => {});
-    }
+    return () => {
+      cancelled = true;
+    };
+  }, [open, allowed]);
+
+  useEffect(() => {
+    if (!open || !allowed || historyHydratedRef.current) return;
+    let cancelled = false;
+    const hydrationSeq = requestSeqRef.current;
+
+    void api
+      .get('/ai/history')
+      .then(async ({ data }) => {
+        if (cancelled || requestSeqRef.current !== hydrationSeq) return;
+        const latest = Array.isArray(data?.conversations) ? data.conversations[0] : null;
+        if (!latest?.id) {
+          historyHydratedRef.current = true;
+          return;
+        }
+        const detail = await api.get(`/ai/history/${encodeURIComponent(String(latest.id))}`);
+        if (cancelled || requestSeqRef.current !== hydrationSeq) return;
+        historyHydratedRef.current = true;
+        const loaded = Array.isArray(detail.data?.messages)
+          ? (detail.data.messages as { role: 'user' | 'assistant'; content: string }[]).map((m) => ({
+              role: m.role,
+              content: m.content,
+            }))
+          : [];
+        if (loaded.length > 0) {
+          setConversationId(String(latest.id));
+          setMessages(loaded);
+        }
+      })
+      .catch(() => {});
 
     return () => {
       cancelled = true;
     };
-  }, [open, allowed, conversationId, messages.length]);
+  }, [open, allowed]);
 
   if (!allowed) return null;
 
@@ -311,6 +326,7 @@ export default function AiAssistantPanel() {
   const send = async () => {
     const content = (transcript.trim() ? `${transcript.trim()}${message.trim() ? `\n${message.trim()}` : ''}` : message).trim();
     if (!content || busy || clearing) return;
+    historyHydratedRef.current = true;
     const seq = ++requestSeqRef.current;
     const controller = new AbortController();
     sendAbortRef.current = controller;
@@ -361,6 +377,7 @@ export default function AiAssistantPanel() {
   const handleClearHistory = async () => {
     if (clearing) return;
     setClearing(true);
+    historyHydratedRef.current = true;
     // Cancel and invalidate any in-flight chat request so stale responses never resurrect cleared state.
     requestSeqRef.current += 1;
     sendAbortRef.current?.abort();

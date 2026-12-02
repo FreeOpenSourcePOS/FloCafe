@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import * as dns from 'node:dns';
 import http from 'node:http';
 import https from 'node:https';
 import * as net from 'node:net';
@@ -6,7 +7,7 @@ import { app } from 'electron';
 import { AI_RESPONSE_MAX_BYTES, type AiProviderKind } from '../../shared/ai';
 import {
   isLocalDevelopmentUrl,
-  isPublicAddress,
+  OutboundUrlError,
   parseOutboundUrl,
   publicLookup,
 } from '../security/outbound-url';
@@ -152,6 +153,55 @@ LINK_LOCAL_BLOCK.addSubnet('169.254.0.0', 16, 'ipv4');
 LINK_LOCAL_BLOCK.addSubnet('fe80::', 10, 'ipv6');
 LINK_LOCAL_BLOCK.addSubnet('::', 128, 'ipv6');
 
+const LOOPBACK_ALLOW = new net.BlockList();
+LOOPBACK_ALLOW.addSubnet('127.0.0.0', 8, 'ipv4');
+LOOPBACK_ALLOW.addSubnet('::1', 128, 'ipv6');
+
+const PRIVATE_LAN_ALLOW = new net.BlockList();
+PRIVATE_LAN_ALLOW.addSubnet('10.0.0.0', 8, 'ipv4');
+PRIVATE_LAN_ALLOW.addSubnet('172.16.0.0', 12, 'ipv4');
+PRIVATE_LAN_ALLOW.addSubnet('192.168.0.0', 16, 'ipv4');
+PRIVATE_LAN_ALLOW.addSubnet('100.64.0.0', 10, 'ipv4');
+PRIVATE_LAN_ALLOW.addSubnet('fc00::', 7, 'ipv6');
+
+function isLinkLocalOrUnspecified(address: string): boolean {
+  const family = net.isIP(address);
+  if (family === 4) return LINK_LOCAL_BLOCK.check(address, 'ipv4');
+  if (family === 6) return LINK_LOCAL_BLOCK.check(address, 'ipv6');
+  return false;
+}
+
+function isAllowedLocalAddress(address: string, requireLoopback: boolean): boolean {
+  const family = net.isIP(address);
+  if (family !== 4 && family !== 6) return false;
+  const type = family === 4 ? 'ipv4' : 'ipv6';
+  if (LINK_LOCAL_BLOCK.check(address, type)) return false;
+  if (LOOPBACK_ALLOW.check(address, type)) return true;
+  if (requireLoopback) return false;
+  return PRIVATE_LAN_ALLOW.check(address, type);
+}
+
+export function createLocalLookup(requireLoopback: boolean): net.LookupFunction {
+  return (hostname, options, callback) => {
+    dns.lookup(hostname, { ...options, all: true }, (error, addresses) => {
+      if (error) return callback(error, '', 0);
+      if (
+        addresses.length === 0 ||
+        addresses.some((entry) => !isAllowedLocalAddress(entry.address, requireLoopback))
+      ) {
+        const message = requireLoopback
+          ? 'HTTP local endpoints must resolve only to loopback addresses'
+          : 'Local provider requires a localhost or private LAN address';
+        return callback(new AiError(400, message), '', 0);
+      }
+      if (options.all) {
+        return (callback as (e: null, a: dns.LookupAddress[]) => void)(null, addresses);
+      }
+      callback(null, addresses[0].address, addresses[0].family);
+    });
+  };
+}
+
 export function validateLocalEndpointUrl(raw: string): URL {
   if (typeof raw !== 'string' || !raw.trim() || raw.trim().length > 500) {
     throw new AiError(400, 'Enter a local endpoint web address of at most 500 characters');
@@ -170,17 +220,14 @@ export function validateLocalEndpointUrl(raw: string): URL {
   }
   const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase().replace(/\.$/, '');
   const ipFamily = net.isIP(host);
-  if (ipFamily === 4 && LINK_LOCAL_BLOCK.check(host, 'ipv4')) {
-    throw new AiError(400, 'Link-local and unspecified addresses are not allowed');
-  }
-  if (ipFamily === 6 && LINK_LOCAL_BLOCK.check(host, 'ipv6')) {
+  if (ipFamily !== 0 && isLinkLocalOrUnspecified(host)) {
     throw new AiError(400, 'Link-local and unspecified addresses are not allowed');
   }
   if (LOOPBACK_HOSTS.has(host)) return url;
   if (url.protocol !== 'https:') {
     throw new AiError(400, 'LAN endpoints must use HTTPS');
   }
-  if (ipFamily !== 0 && isPublicAddress(host)) {
+  if (ipFamily !== 0 && !isAllowedLocalAddress(host, false)) {
     throw new AiError(400, 'Local provider requires a localhost or private LAN address');
   }
   if (
@@ -202,7 +249,7 @@ async function requestJson(
   body: unknown,
   headers: Record<string, string>,
   signal: AbortSignal,
-  skipPublicLookup: boolean,
+  lookup: net.LookupFunction,
 ): Promise<Record<string, unknown>> {
   const data = Buffer.from(JSON.stringify(body));
   return new Promise((resolve, reject) => {
@@ -229,7 +276,7 @@ async function requestJson(
         },
         signal,
         agent: false,
-        ...(skipPublicLookup ? {} : { lookup: publicLookup }),
+        lookup,
       },
       (response) => {
         const chunks: Buffer[] = [];
@@ -281,6 +328,10 @@ async function requestJson(
         finishReject(new AiError(499, 'The AI request was cancelled'));
         return;
       }
+      if (err instanceof AiError || err instanceof OutboundUrlError) {
+        finishReject(err);
+        return;
+      }
       finishReject(new AiError(502, err instanceof Error ? err.message : 'AI provider request failed'));
     });
     request.end(data);
@@ -293,7 +344,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
     private baseUrl: string,
     private apiKey: string,
   ) {}
-  private endpoint(endpointPath: string): { url: URL; skipPublicLookup: boolean } {
+  private endpoint(endpointPath: string): { url: URL; lookup: net.LookupFunction } {
     const local = this.kind === 'local';
     const base = local
       ? validateLocalEndpointUrl(this.baseUrl)
@@ -301,12 +352,16 @@ export class OpenAiCompatibleProvider implements AiProvider {
     if (base.search || base.hash) {
       throw new AiError(400, 'Provider base URL must not contain query parameters or fragments');
     }
-    const skipPublicLookup = local || isLocalDevelopmentUrl(base, !app.isPackaged);
+    const lookup = local
+      ? createLocalLookup(base.protocol === 'http:')
+      : isLocalDevelopmentUrl(base, !app.isPackaged)
+        ? createLocalLookup(true)
+        : publicLookup;
     const target = new URL(base.toString());
     const cleanBase = base.pathname.replace(/\/+$/, '');
     const cleanSuffix = endpointPath.replace(/^\/+/, '');
     target.pathname = `${cleanBase}/${cleanSuffix}`;
-    return { url: target, skipPublicLookup };
+    return { url: target, lookup };
   }
   async chat(input: {
     messages: { role: string; content: string }[];
@@ -315,7 +370,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
     signal?: AbortSignal;
   }): Promise<AiChatResult> {
     if (isOfflineMode()) throw new AiError(400, 'AI network calls are unavailable in Offline mode');
-    const { url, skipPublicLookup } = this.endpoint('chat/completions');
+    const { url, lookup } = this.endpoint('chat/completions');
     const signals: AbortSignal[] = [getOfflineModeAbortSignal(), AbortSignal.timeout(60_000)];
     if (input.signal) signals.push(input.signal);
     const signal = AbortSignal.any(signals);
@@ -331,7 +386,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
       payload,
       this.apiKey ? { Authorization: `Bearer ${this.apiKey}` } : {},
       signal,
-      skipPublicLookup,
+      lookup,
     );
     const choices = Array.isArray(json.choices) ? json.choices : [];
     const first = choices[0] && typeof choices[0] === 'object' ? (choices[0] as Record<string, unknown>) : null;

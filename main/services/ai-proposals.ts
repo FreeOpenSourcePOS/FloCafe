@@ -393,10 +393,10 @@ function writeChange(
   userId: string,
   modelId: string,
   batchId: string,
+  ts: string,
   options: { operation: 'apply' | 'undo'; aiGenerated: number; recordVersion: boolean },
 ): { updatedAt: string } {
   const db = getDatabase();
-  const ts = now();
   if (change.entityType === 'product') {
     const product = loadActiveProduct(change.entityId);
     let result: { changes: number };
@@ -553,10 +553,11 @@ export function applyProposal(userId: string, proposalId: string, selectedIds?: 
     }
 
     const batchId = randomUUID();
+    const batchTs = now();
     const inverse: InverseProposalChange[] = [];
     for (const change of changes) {
       const prior = snapshots.get(change.id);
-      const written = writeChange(change, change.after, userId, row.model_id, batchId, {
+      const written = writeChange(change, change.after, userId, row.model_id, batchId, batchTs, {
         operation: 'apply',
         aiGenerated: change.after ? 1 : 0,
         recordVersion: true,
@@ -579,7 +580,7 @@ export function applyProposal(userId: string, proposalId: string, selectedIds?: 
       row.model_id,
       JSON.stringify(inverse),
       JSON.stringify(changes),
-      now(),
+      batchTs,
     );
     if (remaining.length > 0) {
       db.prepare('UPDATE ai_proposals SET changes_json = ? WHERE id = ?').run(
@@ -588,7 +589,7 @@ export function applyProposal(userId: string, proposalId: string, selectedIds?: 
       );
     } else {
       db.prepare("UPDATE ai_proposals SET status='applied', applied_at=? WHERE id=?").run(
-        now(),
+        batchTs,
         proposalId,
       );
     }
@@ -617,14 +618,15 @@ export function undoBatch(userId: string, batchId: string): void {
         );
       }
     }
+    const batchTs = now();
     for (const change of inverse) {
-      writeChange(change, change.after, userId, row.model_id, batchId, {
+      writeChange(change, change.after, userId, row.model_id, batchId, batchTs, {
         operation: 'undo',
         aiGenerated: change.priorAiGenerated ?? 0,
         recordVersion: false,
       });
     }
-    db.prepare('UPDATE ai_batches SET undone_at=? WHERE id=?').run(now(), batchId);
+    db.prepare('UPDATE ai_batches SET undone_at=? WHERE id=?').run(batchTs, batchId);
   })();
 }
 

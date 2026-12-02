@@ -161,6 +161,11 @@ export class Gateway {
     const url = new URL(request.url ?? '/', 'http://gateway.invalid');
     if (host === this.config.host) return this.management(request, response, url);
     const store = this.registry.byDomain(host);
+    // The proxy's certificate question and a health probe arrive on a local address, not the
+    // gateway's host name. The question still needs its key.
+    if (!store && (url.pathname === '/v1/tls/allow' || url.pathname === '/healthz')) {
+      return this.management(request, response, url);
+    }
     if (!store || store.dns !== 'ok') return fail(response, 404, 'not_found');
     return this.storeHost(request, response, url, store);
   }

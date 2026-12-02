@@ -532,6 +532,26 @@ async function main() {
   assertEqualOrThrow((await ask('stranger.example.com')).status, 403, 'a stranger does not');
   assertEqualOrThrow((await ask(DOMAIN, 'wrong')).status, 403, 'nor anyone without the key');
   assertEqualOrThrow((await asStore('GET', '/v1/tls/allow')).status, 404, 'not on a store domain');
+  assertEqualOrThrow(
+    (
+      await request(port, 'GET', `/v1/tls/allow?domain=${DOMAIN}&key=${ASK_KEY}`, {
+        host: 'localhost',
+      })
+    ).status,
+    200,
+    'the proxy may ask from a local address, as it does in production',
+  );
+  assertEqualOrThrow(
+    (await request(port, 'GET', `/v1/tls/allow?domain=${DOMAIN}&key=wrong`, { host: 'localhost' }))
+      .status,
+    403,
+    'but only with its key',
+  );
+  assertEqualOrThrow(
+    (await request(port, 'GET', '/healthz', { host: 'localhost' })).status,
+    200,
+    'and a health probe needs no host name',
+  );
 
   // A store domain serves only its own public paths.
   assertEqualOrThrow(

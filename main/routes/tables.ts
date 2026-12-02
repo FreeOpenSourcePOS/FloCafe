@@ -13,6 +13,7 @@ import { hasPermission, requirePermission } from '../services/authorization';
 import { notifyKdsUpdate } from '../services/kds';
 import { cloudSync } from '../services/cloud-sync';
 import { recordAudit } from '../services/audit-log';
+import { revokeTableCode } from '../services/table-qr';
 
 const router = Router();
 
@@ -600,6 +601,7 @@ router.post(
           entityId: String(req.params.id),
           entityName: table.number,
         });
+        revokeTableCode(String(req.params.id));
       });
       const updated = db.prepare('SELECT * FROM tables WHERE id = ?').get(req.params.id);
       res.json({ table: tableShape(db, updated as any) });

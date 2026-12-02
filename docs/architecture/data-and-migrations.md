@@ -223,6 +223,19 @@ The `add_channel_orders` migration adds `channel_orders` for the incoming channe
 (`pending_review`, `accepted`, `rejected`, `expired`), keyed by unique `(source, gateway_order_id)`
 and included in JSON exports. Customer contact fields on decided orders are scrubbed after retention.
 
+The `add_channel_order_gateway_tracking` migration adds `via_gateway` (default `0`) and
+`gateway_synced_status`, the status the [ordering gateway](cloud-integrations.md#ordering-gateway)
+last acknowledged for the order. Existing rows keep `0`. A restore or import deletes every `gateway_*`
+setting, so the store is no longer enrolled with a gateway; the credential itself is in secure storage,
+not in the database.
+
+The `add_table_qr_codes` migration adds `table_qr_codes` (one row per table and one for the counter:
+the token, whether the code is on, when it was made and replaced) and `table_assists` (customers
+asking for the waiter or the bill, with the gateway's request id, which is unique). A code row is
+created the first time codes are listed or sent, for every active table. Both tables are part of
+backups and JSON exports, and a restore or import leaves them alone: the printed codes are physical.
+Deleting a table removes its code; archiving it replaces the token and switches the code off.
+
 ## Archived and anonymized records
 
 | Record                                               | Archived when                      |

@@ -10504,7 +10504,61 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
     name: 'add_channel_orders',
     up: () => createChannelOrderSchema(db),
   },
+  {
+    version: 134,
+    name: 'add_channel_order_gateway_tracking',
+    up: () => addChannelOrderGatewayColumns(db),
+  },
+  {
+    version: 135,
+    name: 'add_table_qr_codes',
+    up: () => createTableQrSchema(db),
+  },
 ];
+
+/** Printed table codes, and customers asking staff for help from the ordering page. */
+function createTableQrSchema(target: Database.Database): void {
+  target.exec(`
+    CREATE TABLE IF NOT EXISTS table_qr_codes (
+      id TEXT PRIMARY KEY,
+      kind TEXT NOT NULL CHECK (kind IN ('table', 'counter')),
+      table_id TEXT UNIQUE REFERENCES tables(id) ON DELETE CASCADE,
+      token TEXT NOT NULL UNIQUE,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL,
+      rotated_at TEXT
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_table_qr_counter
+      ON table_qr_codes(kind) WHERE kind = 'counter';
+
+    CREATE TABLE IF NOT EXISTS table_assists (
+      id TEXT PRIMARY KEY,
+      request_id TEXT NOT NULL UNIQUE,
+      kind TEXT NOT NULL CHECK (kind IN ('call_waiter', 'request_bill')),
+      table_id TEXT REFERENCES tables(id) ON DELETE SET NULL,
+      requested_at TEXT NOT NULL,
+      resolved_at TEXT,
+      resolved_by TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_table_assists_open
+      ON table_assists(resolved_at, requested_at);
+  `);
+}
+
+/** Which inbox orders came through the gateway, and the status it was last told. */
+function addChannelOrderGatewayColumns(target: Database.Database): void {
+  const columns = new Set(
+    (target.prepare('PRAGMA table_info(channel_orders)').all() as { name: string }[]).map(
+      (column) => column.name,
+    ),
+  );
+  if (!columns.has('via_gateway')) {
+    target.exec('ALTER TABLE channel_orders ADD COLUMN via_gateway INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!columns.has('gateway_synced_status')) {
+    target.exec('ALTER TABLE channel_orders ADD COLUMN gateway_synced_status TEXT');
+  }
+}
 
 /** The inbox for orders that arrive from outside the till, before staff accept them. */
 function createChannelOrderSchema(target: Database.Database): void {
@@ -10659,6 +10713,9 @@ function createIntegrationSchema(target: Database.Database): void {
  */
 export function invalidateIntegrationCredentials(target: Database.Database): void {
   const tables = new Set(getTables(target));
+  if (tables.has('settings')) {
+    target.prepare("DELETE FROM settings WHERE key LIKE 'gateway\\_%' ESCAPE '\\'").run();
+  }
   for (const table of ['api_keys', 'integration_idempotency', 'webhook_deliveries']) {
     if (tables.has(table)) target.prepare(`DELETE FROM ${table}`).run();
   }

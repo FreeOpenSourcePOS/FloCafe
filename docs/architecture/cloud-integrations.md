@@ -36,6 +36,8 @@ on. While it is on:
   queued events; turning the mode off resumes the daily telemetry timer without resending
   `app_launch`), and web image import returns `503` (aborting in-flight fetches).
 - [Webhooks](#webhooks) keep queueing events and send nothing, cancelling a request in flight.
+- The [ordering gateway](#ordering-gateway) connection closes, and enrolling, checking the domain and
+  other gateway calls are refused. Turning the mode off reconnects within 30 seconds.
 
 The Express API, KDS and Server App stay bound to `0.0.0.0`, so devices on the local network keep
 working.
@@ -678,6 +680,88 @@ Redirects are not followed, a request times out after 10 s, and at most 64 KB of
 
 **Demo mode.** Nothing is queued or sent.
 
+## Ordering gateway
+
+Customers reach the menu and order at a domain the owner chooses, through a gateway that the POS dials
+out to. The POS never accepts a connection from the internet. The wire contract is the
+[gateway protocol](../reference/gateway-protocol.md); the code is `main/services/gateway/` and the
+reference gateway in [`gateway/`](../../gateway/README.md).
+
+**Enabled by** the owner in Settings → Online ordering (`settings.manage`). The gateway address is
+`https://blue.flopos.com` unless the owner enters another; the domain may be left empty to get a free
+name from the gateway; and the setup code is needed only if the gateway's operator gave one. A
+store without a setup code is on the gateway's free plan, whose limits the card shows. Nothing connects before that, and
+nothing about the feature runs in a store that never does it. Disconnecting revokes the credential at
+the gateway when it can be reached and always clears this computer.
+
+**Credential.** The gateway issues `flo_gw_<store>_<secret>`, shown once. It is stored in Electron
+`safeStorage` in its own file in `userData`, never in the database, so a backup or export cannot carry
+it. Where secure storage is unavailable, enrolling is refused. The settings that name the store sit in
+the `settings` table under `gateway_*`; the credential file is ignored, and deleted, when they are
+missing or name another store. `invalidateIntegrationCredentials` clears them on every restore and
+import, so the owner connects again. The log sanitizer redacts credentials and
+setup codes.
+
+**What the POS sends.** The public menu (no costs, stock counts, SKUs or staff), whether it is taking
+orders, and the status of each order that came through the gateway. It sends no customer details.
+Telemetry and diagnostics carry no domain, address, key or order content from this feature.
+
+**What the POS answers.** Order submissions go to the [order inbox](order-lifecycle.md#channel-orders)
+as channel orders and wait for staff unless the owner chose automatic acceptance. Quotes use the
+till's pricing. Requests for the [integration API](#integration-api) are forwarded over loopback only
+when the owner has also allowed API access through the gateway, which is off by default, and only to
+paths under `/api/integrations/v1/` with an API key. Nothing reaches a staff route.
+
+**Domain.** The gateway checks that the domain points at it and that the owner published a
+verification record, then that a certificate is served. The settings screen shows the records to
+create, a Verify button and the gateway's own report. The POS does not look up DNS itself.
+
+### Customer ordering page
+
+The gateway serves a small page on the store's domain, with no POS code and no staff call, at
+`/t/<code>` for a table, `/o/<order>` to follow an order and `/` for the menu alone. It is plain
+script and styles in [`gateway/site/`](../../gateway/site), in the 32 languages of the app, right to
+left where the language is, using the browser's language and the owner's as the fallback. It shows
+categories, search, photos, variants and add-on groups with their rules, a cart, special instructions,
+and tracking. The totals come from `order.quote`, which prices with the till's tax and charge rules.
+The owner's Settings → Online ordering → Customer ordering page choose between **Browse and order**
+and **Browse the menu only**, the note about paying, the Call waiter and Request bill buttons, a
+counter or takeaway code that asks for a name, and whether a name or phone is asked at a table.
+Payment is always at the counter or to the server; the page has no card fields.
+
+**Table codes.** Each active table has a code with a 128-bit token, and so does the counter. The POS
+keeps the token so it can print it again, and tells the gateway only its SHA-256, so the gateway
+cannot print or guess a code. A code can be switched off, replaced (the printed one then stops
+working), or replaced for every table at once; archiving a table revokes its code, so bringing the
+table back never revives it. Unknown codes are counted against the client address and refused. **Printed
+codes are physical, so they come back with a backup or a JSON import**; restore disconnects the gateway
+but does not touch them, and a code made or replaced after the backup is not in it. Settings →
+Online ordering → Table QR codes lists them with copy, on, replace and select; designs the card
+(text above and below with `{table_name}`, `{store_name}` and `{url}`, a logo, an accent colour or
+black and white, size, error correction, a Wi-Fi line, language and direction); and outputs a receipt
+slip at 58 or 80 mm through the printer, an A6 card or A4 or Letter sheets to print, or PDF, PNG and
+SVG files. Printing needs a connected domain. A logo on the code forces error correction level H, and
+an accent too light to scan is kept off the code itself. See
+[printing](printing.md#table-qr-slips).
+
+**Asking for help.** Call waiter and Request bill reach the POS as one open request per table and
+kind. Staff hear the `table_assist` alert, see the request on the order inbox and clear it; an
+unanswered request closes itself after a day.
+
+**Photos.** The menu carries only whether a product has a photo and its version. The gateway fetches
+each photo from the POS when a customer first needs it, keeps it by version, and never sends a photo
+the product no longer has.
+
+**Offline behaviour.** The connection closes and the public site shows the last menu with ordering
+off. Queuing orders while the POS is away is not offered.
+
+**Demo mode.** Nothing connects, and enrolling is refused.
+
+**Alerts.** A customer asking for the waiter or the bill raises `table.assist_requested` and the
+`table_assist` alert for staff who can take orders. A connection that drops without the owner asking raises the `gateway.disconnected`
+event and the `gateway_disconnected` sound alert for staff who manage settings, at most once every
+five minutes.
+
 ## Support ticket outbox
 
 A support request is written to the `support_ticket_outbox` table with a `status` of `pending`,
@@ -773,4 +857,5 @@ npm run test:cloud-live-orders-batching
 npm run test:cloud-live-reports
 npm run test:integrations
 npm run test:recovery-cloud   # includes tests/cloud-deletion-recovery.test.ts
+npm run test:gateway
 ```

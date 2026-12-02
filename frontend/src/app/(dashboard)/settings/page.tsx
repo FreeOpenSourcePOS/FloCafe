@@ -132,6 +132,7 @@ import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalD
 import { ArchivedButton } from '@/components/removal/ArchivedButton';
 import DemoSettingsTab from '@/components/settings/DemoSettingsTab';
 import IntegrationsSettingsTab from '@/components/settings/IntegrationsSettingsTab';
+import OnlineOrderingSettingsTab from '@/components/settings/OnlineOrderingSettingsTab';
 
 const HIGHLIGHT_CLASSES = ['ring-2', 'ring-brand', 'ring-offset-2', 'transition-all'] as const;
 
@@ -462,6 +463,7 @@ export default function SettingsPage() {
   const canManageCatalog = tenantCan(currentTenant, 'catalog.manage');
   const canImportCustomers = tenantCan(currentTenant, 'customers.create');
   const canManageQrMenu = canManageCatalog || canManageGoogleDrive;
+  const canManageOnlineOrdering = tenantCan(currentTenant, 'settings.manage');
   const canManagePrinters = tenantCan(currentTenant, 'printers.manage');
   const canManagePaymentMethods = tenantCan(currentTenant, 'payment-methods.manage');
   const canManageKitchenStations = tenantCan(currentTenant, 'kitchen.stations.manage');
@@ -4757,6 +4759,14 @@ export default function SettingsPage() {
                 onClick={handleSettingsTabChange}
               />
             )}
+            {canManageOnlineOrdering && (
+              <SettingsNavItem
+                label={t('tabOnlineOrdering')}
+                value="online-ordering"
+                active={activeTab}
+                onClick={handleSettingsTabChange}
+              />
+            )}
             <SettingsNavItem
               label={t('tabCounters')}
               value="counters"
@@ -6925,6 +6935,12 @@ export default function SettingsPage() {
           {canManageIntegrations && (
             <TabsContent value="integrations">
               <IntegrationsSettingsTab isActive={activeTab === 'integrations'} />
+            </TabsContent>
+          )}
+
+          {canManageOnlineOrdering && (
+            <TabsContent value="online-ordering">
+              <OnlineOrderingSettingsTab isActive={activeTab === 'online-ordering'} />
             </TabsContent>
           )}
 

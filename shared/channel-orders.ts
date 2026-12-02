@@ -100,6 +100,8 @@ export type ChannelOrder = {
 
 export type ChannelOrderSummary = {
   pending: number;
+  /** Customers waiting for the waiter or the bill. */
+  assists: number;
   paused: boolean;
   simulate_available: boolean;
 };

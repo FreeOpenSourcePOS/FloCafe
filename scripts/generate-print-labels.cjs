@@ -79,6 +79,7 @@ const LANGUAGES = readCanonicalLanguages();
 const PRINT_NAMESPACE_KEYS = [
   'print.menu.title',
   'print.menu.totalItems',
+  'print.tableQr.scanToOrder',
   'print.taxInvoiceTitle',
   'print.invoiceTitle',
   'print.invoiceNumber',

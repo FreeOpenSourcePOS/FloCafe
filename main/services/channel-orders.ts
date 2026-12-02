@@ -83,6 +83,19 @@ export function readChannelSettings(): ChannelOrderSettings {
   };
 }
 
+const settingsListeners = new Set<() => void>();
+
+/** Calls `listener` after the owner changes how online orders are taken or paused. */
+export function onChannelSettingsChanged(listener: () => void): () => void {
+  settingsListeners.add(listener);
+  return () => settingsListeners.delete(listener);
+}
+
+/** Tells the connector that how the ordering page behaves has changed. */
+export function notifyChannelSettingsChanged(): void {
+  for (const listener of settingsListeners) listener();
+}
+
 export function updateChannelSettings(
   input: Partial<Record<keyof ChannelOrderSettings, unknown>>,
 ): ChannelOrderSettings {
@@ -113,7 +126,7 @@ export function updateChannelSettings(
   if (input.paused !== undefined && typeof input.paused !== 'boolean') {
     throw new ChannelOrderError(400, 'invalid_settings', 'paused must be a boolean');
   }
-  return withTxn(() => {
+  const updated = withTxn(() => {
     const before = readChannelSettings();
     upsertSettings({
       ...(input.acceptance_mode === undefined
@@ -131,6 +144,8 @@ export function updateChannelSettings(
     recordAudit({ action: 'channel_order_settings.updated', before, after });
     return after;
   });
+  notifyChannelSettingsChanged();
+  return updated;
 }
 
 export function simulateAvailable(): boolean {
@@ -142,6 +157,11 @@ export function channelSummary(): ChannelOrderSummary {
     pending: (
       getDatabase()
         .prepare(`SELECT COUNT(*) AS n FROM channel_orders WHERE status = 'pending_review'`)
+        .get() as { n: number }
+    ).n,
+    assists: (
+      getDatabase()
+        .prepare('SELECT COUNT(*) AS n FROM table_assists WHERE resolved_at IS NULL')
         .get() as { n: number }
     ).n,
     paused: readChannelSettings().paused,
@@ -243,7 +263,7 @@ function displayNumber(source: string): string {
   return `${prefix}-${String(next).padStart(4, '0')}`;
 }
 
-function parseItems(value: unknown): ChannelOrderItem[] {
+export function parseOrderItems(value: unknown): ChannelOrderItem[] {
   if (!Array.isArray(value) || value.length === 0 || value.length > CHANNEL_LIMITS.items) {
     throw new ChannelOrderError(
       400,
@@ -406,7 +426,7 @@ function parseSubmission(input: unknown): ChannelOrderSubmission {
           }
         : null,
       note: optionalText(body.note, 'note', CHANNEL_LIMITS.text) ?? null,
-      items: parseItems(body.items),
+      items: parseOrderItems(body.items),
     };
   } catch (error) {
     if (error instanceof IntegrationError)
@@ -421,6 +441,7 @@ function parseSubmission(input: unknown): ChannelOrderSubmission {
  */
 export async function receiveChannelOrder(
   input: unknown,
+  options: { viaGateway?: boolean } = {},
 ): Promise<{ order: ChannelOrder; duplicate: boolean }> {
   const submission = parseSubmission(input);
   const db = getDatabase();
@@ -471,8 +492,9 @@ export async function receiveChannelOrder(
     db.prepare(
       `INSERT INTO channel_orders
          (id, gateway_order_id, source, order_type, table_id, display_number, customer_name,
-          customer_phone, note, payload_json, estimated_subtotal, currency, received_at, expires_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          customer_phone, note, payload_json, estimated_subtotal, currency, received_at, expires_at,
+          via_gateway)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id,
       submission.gateway_order_id,
@@ -488,6 +510,7 @@ export async function receiveChannelOrder(
       getTenantCurrency(),
       now(),
       expires,
+      options.viaGateway ? 1 : 0,
     );
     const eventData = {
       source: submission.source,
@@ -821,6 +844,12 @@ export function sweepChannelOrders(): number {
      WHERE status != 'pending_review' AND (customer_name IS NOT NULL OR customer_phone IS NOT NULL)
        AND decided_at < datetime('now', ?)`,
   ).run(`-${CHANNEL_LIMITS.contactRetentionDays} days`);
+  // A customer's request for the waiter that nobody answered in a day is closed.
+  db.prepare(
+    `UPDATE table_assists SET resolved_at = ?, resolved_by = NULL
+     WHERE resolved_at IS NULL AND requested_at < datetime('now', '-1 day')`,
+  ).run(now());
+  db.prepare(`DELETE FROM table_assists WHERE resolved_at < datetime('now', '-7 days')`).run();
   return due.length;
 }
 

@@ -435,6 +435,27 @@ profile-owned raster path for unsupported text. A failed receipt print can fall 
 `frontend/src/lib/printer/menu-web-print.ts` with the selected A4 or Letter page size. Operator
 steps are in the [printer setup guide](../printers.md#menu-printing).
 
+## Table QR slips
+
+A table code prints as a receipt-printer slip through `printTableQrDocument` in
+`main/printers/thermal.ts`, from `main/printers/document-table-qr.ts`. It is two bounded text
+segments around one raster band, not a receipt template: the header lines (the owner's text, or the
+`print.tableQr.scanToOrder` concept in the design's language), the QR code, then the footer, an
+optional Wi-Fi line, a feed and the cut. Text goes through the same writer and, where the profile
+cannot represent it, the same profile-owned raster path as other documents; a slip whose text the
+printer cannot print is refused with the warnings, as the menu print is. The code itself is always a
+raster: modules are scaled to whole dots, centered in a band as wide as the paper
+(`dotsForPaperWidth`, 384 dots at 58 mm and 576 at 80 mm), and sent as GS v 0 bands of at most 200
+rows, so no printer needs a native QR command. A logo forces error correction H. For a WebUSB printer
+the route returns the bytes, as it does for menus. The design's size (small, medium, large) sets the
+share of the paper width the code takes. Slip widths come from the printer's paper width, so the
+[receipt column oracle](../guides/testing-printers.md) is unaffected.
+
+The A6 card and the A4 or Letter sheets are drawings (`main/services/table-qr-render.ts`) that the
+browser prints, saves as PDF through the `save-html-as-pdf` capability, or saves as PNG or SVG. Each
+card is embedded as an image, so no part of a design can run code. A PDF of an A6 card is a centered
+card on an A4 page.
+
 ## Raster printing
 
 Raster is an additive, profile-owned capability, not a rendering mode a document selects. A

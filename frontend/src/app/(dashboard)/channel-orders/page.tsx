@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
 import type { ChannelOrder } from '@shared/channel-orders';
+import type { TableAssist } from '@shared/table-qr';
 import { ChannelOrderCard } from '@/components/channel-orders/ChannelOrderCard';
 import { errorMessage } from '@/components/settings/integrations/shared';
 import { Toggle } from '@/components/settings/Toggle';
@@ -17,13 +18,22 @@ export default function ChannelOrdersPage() {
   const t = useTranslations('channelOrders');
   const [tab, setTab] = useState<'pending_review' | 'recent'>('pending_review');
   const [orders, setOrders] = useState<ChannelOrder[] | null>(null);
+  const [assists, setAssists] = useState<TableAssist[]>([]);
+  const tAssist = useTranslations('tableQr');
   const summary = useChannelOrderStore((s) => s.summary);
   const refreshSummary = useChannelOrderStore((s) => s.refresh);
 
   const load = useCallback(
     () =>
-      Promise.all([api.get('/channel-orders', { params: { status: tab } }), refreshSummary()])
-        .then(([{ data }]) => setOrders(data.orders))
+      Promise.all([
+        api.get('/channel-orders', { params: { status: tab } }),
+        api.get('/channel-orders/assists'),
+        refreshSummary(),
+      ])
+        .then(([{ data }, { data: help }]) => {
+          setOrders(data.orders);
+          setAssists(help.assists as TableAssist[]);
+        })
         .catch((error) => {
           toast.error(errorMessage(error, t('failed')));
         }),
@@ -79,6 +89,37 @@ export default function ChannelOrdersPage() {
         <p role="status" className="rounded-lg border border-amber-500 bg-amber-500/10 p-3 text-sm">
           {t('pausedNotice')}
         </p>
+      )}
+      {assists.length > 0 && (
+        <section aria-label={tAssist('assistsTitle')} className="space-y-2">
+          {assists.map((assist) => (
+            <div
+              key={assist.id}
+              role="status"
+              className="flex items-center justify-between gap-3 rounded-lg border border-amber-500 bg-amber-500/10 p-3 text-sm"
+            >
+              <span>
+                {tAssist(assist.kind === 'call_waiter' ? 'assistWaiter' : 'assistBill', {
+                  table: assist.table_label ?? '',
+                })}
+              </span>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  void api
+                    .post(`/channel-orders/assists/${assist.id}/resolve`)
+                    .then(load)
+                    .catch((error) => {
+                      toast.error(errorMessage(error, t('failed')));
+                    })
+                }
+              >
+                {tAssist('assistDone')}
+              </Button>
+            </div>
+          ))}
+        </section>
       )}
       <div role="tablist" className="flex gap-2">
         {(['pending_review', 'recent'] as const).map((value) => (

@@ -74,6 +74,7 @@ export const DOMAIN_EVENT_TYPES = [
   'backup.failed',
   'gateway.connected',
   'gateway.disconnected',
+  'table.assist_requested',
 ] as const;
 
 export type DomainEventType = (typeof DOMAIN_EVENT_TYPES)[number];

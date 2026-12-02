@@ -470,6 +470,49 @@ retains an eligible approver and entered PIN while the modal remains open; when 
 the selected approver ineligible, it clears the PIN and selects an eligible default when one is
 available. The backend rechecks the approver and approval tier when the refund is submitted.
 
+## Channel orders
+
+An order that comes from outside the till (a table QR code, an API client, or a marketplace
+connector) waits in the inbox in `channel_orders` until staff accept it. Nothing reaches the kitchen
+first. The service is
+[`main/services/channel-orders.ts`](../../main/services/channel-orders.ts); the routes are under
+[`/api/channel-orders`](../reference/api.md#channel-orders) and the screen is **Online orders**.
+
+- **Intake.** `receiveChannelOrder` checks the submission strictly, refuses it while ordering is
+  paused, and keeps the order under its `gateway_order_id`, so a resent order is recognised and not
+  made twice. A table may have 3 orders waiting and the inbox 100. Intake stores an estimated
+  subtotal only; the POS prices and taxes the order when it is accepted.
+- **Acceptance.** Accepting runs the same handlers as a staff order, so tax, stock, the kitchen, KOT
+  printing, audit and numbering behave the same, and the accepting staff member owns the order.
+  Before accepting, staff may lower quantities or remove lines but not add lines or change prices. A
+  refusal (for example no stock) leaves the order waiting.
+- **Dine-in orders for a table that is still being served** are added to that table's open order,
+  which is the most recent order not yet paid. Once any payment exists on it, a new order is made.
+- **Automatic acceptance** is off by default and set per order type in Settings → Online ordering.
+  The order has no owning staff member; the audit log and events name the channel, and an accepting
+  failure leaves the order waiting with the reason shown.
+- **Expiry.** An order unanswered for `channel_expiry_minutes` (15 by default) expires. A background
+  sweep expires orders every 30 seconds and erases the customer name and phone of decided orders after
+  14 days.
+- **Gateway orders.** An order that arrives through the
+  [ordering gateway](cloud-integrations.md#ordering-gateway) is marked `via_gateway`, and its status
+  (received, accepted, preparing, ready, completed, rejected, expired or cancelled) is sent back as it
+  changes, derived from the inbox row and the order made from it. Only the status and a fixed reject
+  reason travel, never the customer.
+- **Customer-page orders.** A `qr` order is a dine-in order for the table behind the scanned code, or a
+  takeaway order from the counter code that carries a name (and a phone number when the owner asks for
+  one). It is refused when the code is off, the page is menu-only, or the table is not active. A second
+  order from the same table joins the table's open order when it is accepted, as above. Before it is
+  accepted the customer can follow it; after, the status follows the real order.
+- **Help requests.** Call waiter and Request bill make a `table_assists` row, raise
+  `table.assist_requested` and the `table_assist` alert, and show on the inbox until staff clear them.
+- **Payment state.** Every order is `pay_later` until online payments exist.
+- **Events and sound.** `channel_order.received`, `accepted`, `rejected` and `expired` are raised, and
+  `received` plays the `channel_order` alert for staff who hold `channel-orders.manage`.
+
+In Demo mode, and in development builds, **Simulate a customer order** puts a made-up order in the
+inbox so the whole flow can be practised with no network.
+
 ## Failure behaviour
 
 All of the stages above run against the local SQLite database, so the whole lifecycle works offline.
@@ -499,4 +542,5 @@ npm run test:orders-refunds-tables-hardening  # served item voids, discounted it
 npm run test:kds-contract                     # KDS item-to-order status reconciliation across write paths
 npm run test:customer-display-feed            # pickup board projection and board_status pagination
 npm run test:scheduled-orders                 # scheduled orders, DST, sweep, stock hold, prepay/refund rules
+npm run test:channel-orders                  # inbox intake, acceptance, appending, expiry, actors
 ```

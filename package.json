@@ -1,6 +1,6 @@
 {
   "name": "flo-desktop",
-  "version": "3.15.1",
+  "version": "3.15.6",
   "description": "Free, open-source, offline-first restaurant POS with KDS, SQLite, and thermal printer support.",
   "engines": {
     "node": ">=22.12.0"
@@ -147,6 +147,9 @@
     "test:demo-mode": "node tests/run-electron-node-test.cjs tests/demo-mode.test.ts",
     "test:demo-frontend": "tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/demo-frontend.test.ts",
     "test:integrations": "node tests/run-electron-node-test.cjs tests/integrations.test.ts",
+    "test:gateway": "node tests/run-electron-node-test.cjs tests/gateway.test.ts",
+    "test:hosted-gateway": "node tests/run-electron-node-test.cjs tests/hosted-gateway.test.ts",
+    "test:ordering-page": "node tests/run-electron-node-test.cjs tests/ordering-page.test.ts",
     "test:removal": "node tests/run-electron-node-test.cjs tests/removal.test.ts",
     "test:catalog-removal-regressions": "node tests/run-electron-node-test.cjs tests/catalog-removal-regressions.test.ts",
     "test:audit-log": "node tests/run-electron-node-test.cjs tests/audit-log.test.ts && node tests/run-electron-node-test.cjs tests/audit-log-performance.test.ts && tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/audit-search-box.test.ts",

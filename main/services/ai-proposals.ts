@@ -278,8 +278,8 @@ function loadActiveProduct(productId: string): ProductRow {
   return row;
 }
 
-function productFacts(product: ProductRow, before: string | number | null): string[] {
-  const facts = [product.name, product.description || '', String(before ?? '')];
+function productFacts(product: ProductRow): string[] {
+  const facts = [product.name, product.description || ''];
   for (const rawJson of [product.dietary_tags, product.tags]) {
     if (!rawJson) continue;
     try {
@@ -305,8 +305,8 @@ function assertSafeClaims(change: AiProposalChange): void {
   ) {
     const facts =
       change.entityType === 'product'
-        ? productFacts(loadActiveProduct(change.entityId), change.before)
-        : [String(change.before ?? '')];
+        ? productFacts(loadActiveProduct(change.entityId))
+        : [String(current(change).value ?? '')];
     if (containsUnsupportedClaim(String(change.after ?? ''), facts)) {
       throw new AiError(
         400,

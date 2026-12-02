@@ -370,6 +370,9 @@ export class OpenAiCompatibleProvider implements AiProvider {
     signal?: AbortSignal;
   }): Promise<AiChatResult> {
     if (isOfflineMode()) throw new AiError(400, 'AI network calls are unavailable in Offline mode');
+    if (this.kind === 'openrouter' && !this.apiKey.trim()) {
+      throw new AiError(400, 'An API key is required for OpenRouter');
+    }
     const { url, lookup } = this.endpoint('chat/completions');
     const signals: AbortSignal[] = [getOfflineModeAbortSignal(), AbortSignal.timeout(60_000)];
     if (input.signal) signals.push(input.signal);

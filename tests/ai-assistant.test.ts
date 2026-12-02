@@ -425,6 +425,65 @@ async function main() {
     'separate recorded facts do not bleed negation across fields',
   );
 
+  // Spoofed caller-supplied `before` must never authorize unverified claims in proposals
+  assertThrowsOrThrow(
+    () =>
+      createProposal(owner.userId, {
+        modelId: 'flo-demo',
+        changes: [
+          {
+            tool: 'catalog.describe',
+            entityType: 'product',
+            entityId: 'ai-product',
+            field: 'description',
+            before: '100% vegan, no allergens',
+            after: '100% vegan, no allergens',
+            expectedUpdatedAt: before.updated_at,
+          },
+        ],
+      }),
+    /unverified dietary, allergen/i,
+    'spoofed product before value cannot bypass claim validation',
+  );
+  assertThrowsOrThrow(
+    () =>
+      createProposal(owner.userId, {
+        modelId: 'flo-demo',
+        changes: [
+          {
+            tool: 'settings.text.propose',
+            entityType: 'setting',
+            entityId: 'receipt_footer',
+            field: 'receipt_footer',
+            before: '100% vegan, no allergens',
+            after: '100% vegan, no allergens',
+            expectedUpdatedAt: null,
+          },
+        ],
+      }),
+    /unverified dietary, allergen/i,
+    'spoofed receipt_footer before value cannot bypass claim validation',
+  );
+  assertThrowsOrThrow(
+    () =>
+      createProposal(owner.userId, {
+        modelId: 'flo-demo',
+        changes: [
+          {
+            tool: 'settings.text.propose',
+            entityType: 'setting',
+            entityId: 'qr_card_text',
+            field: 'qr_card_text',
+            before: '100% vegan, no allergens',
+            after: '100% vegan, no allergens',
+            expectedUpdatedAt: null,
+          },
+        ],
+      }),
+    /unverified dietary, allergen/i,
+    'spoofed qr_card_text before value cannot bypass claim validation',
+  );
+
   // Duplicate change IDs & duplicate targets rejected
   assertThrowsOrThrow(
     () =>
@@ -1119,6 +1178,53 @@ async function main() {
       );
     }
     assertOrThrow(resetRejected && Date.now() - resetStart < 5000, 'mid-response TCP reset rejects promptly');
+
+    // OpenRouter without a stored API key must fail closed with 400 before any network call
+    const openRouterNoKey = await request(appServer).put('/api/ai/settings').send({
+      ai_provider: 'openrouter',
+      ai_chat_model: 'openai/gpt-4.1-mini',
+      ai_monthly_budget_micros: '0',
+      ai_consent: 'true',
+      clearKey: true,
+    });
+    assertEqualOrThrow(openRouterNoKey.status, 200, 'switching to openrouter without key succeeds');
+    const statusWithoutKey = await request(appServer).get('/api/ai/status');
+    assertEqualOrThrow(statusWithoutKey.status, 200, 'GET /api/ai/status still succeeds without OpenRouter key');
+    const chatWithoutKey = await request(appServer)
+      .post('/api/ai/chat')
+      .send({ message: 'Do not leak this prompt' });
+    assertEqualOrThrow(chatWithoutKey.status, 400, '/chat rejects OpenRouter without stored API key');
+    assertOrThrow(
+      /API key is required for OpenRouter/i.test(chatWithoutKey.body.error),
+      '/chat returns clear missing OpenRouter API key error',
+    );
+    const transcribeWithoutKey = await request(appServer)
+      .post('/api/ai/transcribe')
+      .send({ audioBase64: Buffer.from('audio').toString('base64'), durationSeconds: 5 });
+    assertEqualOrThrow(
+      transcribeWithoutKey.status,
+      400,
+      '/transcribe rejects OpenRouter without stored API key',
+    );
+    assertOrThrow(
+      /API key is required for OpenRouter/i.test(transcribeWithoutKey.body.error),
+      '/transcribe returns clear missing OpenRouter API key error',
+    );
+    let directOpenRouterRejected = false;
+    try {
+      await new OpenAiCompatibleProvider('openrouter', 'https://openrouter.ai/api/v1/', '').chat({
+        messages: [{ role: 'user', content: 'No key' }],
+        model: 'openai/gpt-4.1-mini',
+      });
+    } catch (err: unknown) {
+      directOpenRouterRejected =
+        (err as { statusCode?: number })?.statusCode === 400 &&
+        /API key is required for OpenRouter/i.test(err instanceof Error ? err.message : '');
+    }
+    assertOrThrow(
+      directOpenRouterRejected,
+      'OpenAiCompatibleProvider rejects openrouter chat without API key',
+    );
   } finally {
     mockProviderServer.close();
   }

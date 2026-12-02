@@ -159,6 +159,21 @@ function assertConsentGranted(): void {
   }
 }
 
+function resolveProviderForRequest(providerKind: AiProviderKind) {
+  const baseUrl = setting('ai_base_url', '');
+  const credential = isDemoMode()
+    ? null
+    : readAiCredential({ provider: providerKind, baseUrl });
+  if (providerKind === 'openrouter' && !credential?.apiKey.trim()) {
+    throw new AiError(400, 'An API key is required for OpenRouter');
+  }
+  return createAiProvider({
+    provider: providerKind,
+    baseUrl,
+    apiKey: credential?.apiKey,
+  });
+}
+
 function parseNonNegativeIntSetting(raw: unknown, label: string): string {
   const text = typeof raw === 'number' ? String(raw) : typeof raw === 'string' ? raw.trim() : '';
   if (!/^\d+$/.test(text)) {
@@ -520,15 +535,7 @@ router.post('/chat', requirePermission('ai.use'), limiter, async (req, res) => {
     assertNetworkAllowed(providerKind);
     assertConsentGranted();
 
-    const baseUrl = setting('ai_base_url', '');
-    const credential = isDemoMode()
-      ? null
-      : readAiCredential({ provider: providerKind, baseUrl });
-    const provider = createAiProvider({
-      provider: providerKind,
-      baseUrl,
-      apiKey: credential?.apiKey,
-    });
+    const provider = resolveProviderForRequest(providerKind);
 
     const requestCap = Math.max(0, Number(setting('ai_request_budget_micros', '0')) || 0);
     const monthlyCap = Math.max(0, Number(setting('ai_monthly_budget_micros', '0')) || 0);
@@ -783,15 +790,7 @@ router.post('/transcribe', requirePermission('ai.use'), limiter, async (req, res
       throw new AiError(400, 'The monthly AI budget has been reached');
     }
 
-    const baseUrl = setting('ai_base_url', '');
-    const credential = isDemoMode()
-      ? null
-      : readAiCredential({ provider: providerKind, baseUrl });
-    const provider = createAiProvider({
-      provider: providerKind,
-      baseUrl,
-      apiKey: credential?.apiKey,
-    });
+    const provider = resolveProviderForRequest(providerKind);
     const transcript = await provider.transcribe({
       audio,
       model: setting('ai_transcription_model', 'default'),

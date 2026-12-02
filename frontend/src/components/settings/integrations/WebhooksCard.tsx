@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
 import { DOMAIN_EVENT_TYPES } from '@shared/domain-events';
@@ -22,28 +22,49 @@ const STATUS_LABELS = {
   dead: 'statusDead',
 } as const;
 
-function DeliveryLog({ webhookId }: { webhookId: string }) {
+function DeliveryLog({
+  webhookId,
+  refreshKey,
+  onChange,
+}: {
+  webhookId: string;
+  refreshKey: number;
+  onChange: () => Promise<void>;
+}) {
   const t = useTranslations('integrations');
   const { formatDateTime } = useFormatDate();
+  const [open, setOpen] = useState(false);
   const [deliveries, setDeliveries] = useState<WebhookDelivery[] | null>(null);
+  const loadSeqRef = useRef(0);
 
-  const load = () =>
-    api
+  const load = useCallback(() => {
+    const seq = ++loadSeqRef.current;
+    return api
       .get(`/integrations/webhooks/${webhookId}/deliveries`)
-      .then(({ data }) => setDeliveries(data.deliveries))
-      .catch((error) => toast.error(errorMessage(error, t('failed'))));
+      .then(({ data }) => {
+        if (loadSeqRef.current === seq) setDeliveries(data.deliveries);
+      })
+      .catch((error) => {
+        if (loadSeqRef.current === seq) toast.error(errorMessage(error, t('failed')));
+      });
+  }, [webhookId, t]);
+
+  useEffect(() => {
+    if (open) void load();
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, refreshKey, load]);
 
   const resend = async (id: number) => {
     try {
       await api.post(`/integrations/deliveries/${id}/replay`, {});
-      await load();
+      await Promise.all([load(), onChange()]);
     } catch (error) {
       toast.error(errorMessage(error, t('failed')));
     }
   };
 
   return (
-    <details onToggle={(event) => event.currentTarget.open && void load()}>
+    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary className="cursor-pointer font-medium">{t('log')}</summary>
       {deliveries?.length === 0 && <p className="text-muted-foreground">{t('noDeliveries')}</p>}
       <ul className="mt-2 max-h-72 space-y-2 overflow-auto">
@@ -94,6 +115,7 @@ export function WebhooksCard({
   const [types, setTypes] = useState<string[]>([]);
   const [origin, setOrigin] = useState('');
   const [secret, setSecret] = useState<string | null>(null);
+  const [refreshKeys, setRefreshKeys] = useState<Record<string, number>>({});
 
   const run = async (work: () => Promise<unknown>) => {
     try {
@@ -144,6 +166,10 @@ export function WebhooksCard({
       const { data } = await api.post(`/integrations/webhooks/${webhook.id}/test`, {});
       if (data.delivery.status === 'delivered') toast.success(t('testOk'));
       else toast.error(t('testFailed', { error: data.delivery.last_error ?? '' }));
+      setRefreshKeys((current) => ({
+        ...current,
+        [webhook.id]: (current[webhook.id] ?? 0) + 1,
+      }));
     });
 
   return (
@@ -202,7 +228,11 @@ export function WebhooksCard({
                   {tCommon('delete')}
                 </Button>
               </div>
-              <DeliveryLog webhookId={webhook.id} />
+              <DeliveryLog
+                webhookId={webhook.id}
+                refreshKey={refreshKeys[webhook.id] ?? 0}
+                onChange={onChange}
+              />
             </li>
           ))}
         </ul>

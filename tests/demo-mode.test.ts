@@ -44,6 +44,7 @@ delete process.env.JWT_SECRET;
 
 const request = require('supertest');
 const express = require('express');
+const expressRateLimit = require('express-rate-limit');
 const {
   seedOwnerUser,
   seedManagerUser,
@@ -113,6 +114,7 @@ function snapshot(directory: string): string {
 function appFor() {
   const app = express();
   app.use(express.json({ limit: '2mb' }));
+  app.use(expressRateLimit({ windowMs: 60 * 1000, limit: 1000 }));
   app.use(requireAuth);
   app.use(changeContextMiddleware('pos'));
   registerRoutes(app);

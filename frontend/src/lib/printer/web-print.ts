@@ -218,7 +218,6 @@ export async function printWebBill(
         settle();
       } catch (err) {
         console.error('Failed to trigger print on window:', err);
-        toast.error('Failed to open print dialog');
         settle(err instanceof Error ? err : new Error(String(err)));
       }
     };
@@ -248,7 +247,6 @@ export async function printWebBill(
       }
     } catch (err) {
       console.error('Failed to write receipt to print window:', err);
-      toast.error('Failed to open print dialog');
       settle(err instanceof Error ? err : new Error(String(err)));
     }
   }).then(() => warnings);

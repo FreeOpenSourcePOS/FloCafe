@@ -120,6 +120,11 @@ function legacyOrderCase(field: 'category' | 'severity'): string {
   return caseOf('a.action', mapping, AUDIT_ACTIONS['order.other'][field]);
 }
 
+/** A value `recordOrderAudit` adds to the details of a write made with an API key. */
+function orderKey(key: 'api_key_id' | 'api_key_label' | 'actor_type'): string {
+  return `CASE WHEN json_valid(a.details_json) THEN json_extract(a.details_json, '$.${key}') END`;
+}
+
 function minorUnitFactor(): number {
   const currency = getSettingValue('currency');
   return currency ? getCurrencyMinorUnitFactor(currency) : 1;
@@ -181,10 +186,11 @@ function sourceDefinitions(): SourceDefinition[] {
       time: 'a.created_at',
       id: 'a.id',
       columns: {
-        actor_type: `'staff'`,
-        actor_id: 'a.actor_user_id',
-        actor_name: 'u.name',
-        actor_role: 'u.role',
+        actor_type: `CASE WHEN ${orderKey('api_key_id')} IS NULL THEN 'staff'
+          ELSE COALESCE(${orderKey('actor_type')}, 'api_key') END`,
+        actor_id: `COALESCE(${orderKey('api_key_id')}, a.actor_user_id)`,
+        actor_name: `COALESCE(${orderKey('api_key_label')}, u.name)`,
+        actor_role: `CASE WHEN ${orderKey('api_key_id')} IS NULL THEN u.role END`,
         category: legacyOrderCase('category'),
         action: caseOf('a.action', LEGACY_ORDER_ACTIONS, 'order.other'),
         entity_type: `CASE WHEN a.order_item_id IS NULL THEN 'order' ELSE 'order_item' END`,

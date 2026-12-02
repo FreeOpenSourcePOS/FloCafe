@@ -58,6 +58,8 @@ import { sanitizeLogTail } from './lib/log-sanitizer';
 import { recordStandaloneAudit } from './services/audit-log';
 import jwt from 'jsonwebtoken';
 import { auditedSettings } from './services/settings-audit';
+import { DEMO_FILE_PREFIX, DEMO_TITLE_PREFIX } from '../shared/demo';
+import { DemoModeError, isDemoMode } from './demo/runtime';
 
 // Cap on the log content attached to a support ticket (most recent bytes only).
 const LOG_TAIL_MAX_BYTES = 200_000;
@@ -262,6 +264,7 @@ export function registerIpcHandlers(
   // database.manage, so this handler performs no destructive step and is not
   // Master-PIN gated. The picked path is bound to a single-use token.
   handle('pick-restore-file', async () => {
+    if (isDemoMode()) return { success: false, error: new DemoModeError('Restore').message };
     const result = await dialog.showOpenDialog({
       filters: [{ name: 'SQLite Database', extensions: ['db'] }],
       properties: ['openFile'],
@@ -273,15 +276,21 @@ export function registerIpcHandlers(
 
   // Database backup/restore
   handle('backup-database', async (event, pin?: string) => {
-    const auth = authorizeMasterPin(pin, 'ipc:backup');
-    if (!auth.ok) return { success: false, error: auth.error };
+    // Demo has no Master PIN and holds only training data.
+    if (!isDemoMode()) {
+      const auth = authorizeMasterPin(pin, 'ipc:backup');
+      if (!auth.ok) return { success: false, error: auth.error };
+    }
 
     try {
       console.log('[IPC] backup-database: Starting...');
 
       const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
       const result = await dialog.showSaveDialog({
-        defaultPath: path.join(app.getPath('documents'), `flo-backup-${timestamp}.db`),
+        defaultPath: path.join(
+          app.getPath('documents'),
+          `${isDemoMode() ? DEMO_FILE_PREFIX : ''}flo-backup-${timestamp}.db`,
+        ),
         filters: [{ name: 'SQLite Database', extensions: ['db'] }],
       });
 
@@ -315,6 +324,8 @@ export function registerIpcHandlers(
 
   handle('restore-backup', async (event, pin?: string, presetBackupPath?: string) => {
     clearRestoreFileSelection();
+    // Restoring would copy live records into the training database.
+    if (isDemoMode()) return { success: false, error: new DemoModeError('Restore').message };
     const auth = authorizeMasterPin(pin, 'ipc:restore');
     if (!auth.ok) return { success: false, error: auth.error };
 
@@ -442,6 +453,10 @@ export function registerIpcHandlers(
   handle(
     'db-initialize',
     async (event, { pin, confirmationPhrase }: { pin?: string; confirmationPhrase?: string }) => {
+      // Demo data is reset from its own seed, never through the live reset path.
+      if (isDemoMode()) {
+        return { success: false, error: new DemoModeError('Database initialization').message };
+      }
       const auth = authorizeMasterPin(pin, 'ipc:initialize');
       if (!auth.ok) return { success: false, error: auth.error };
       if (confirmationPhrase !== 'INITIALIZE') {
@@ -630,6 +645,7 @@ export function registerIpcHandlers(
   );
 
   handle('whatsapp-open-share', async (_event, rawUrl: unknown) => {
+    if (isDemoMode()) return { success: false, error: new DemoModeError('WhatsApp').message };
     if (typeof rawUrl !== 'string' || !isSafeWhatsAppShareUrl(rawUrl)) {
       return { success: false, error: 'Invalid WhatsApp share URL' };
     }
@@ -665,10 +681,21 @@ export function registerIpcHandlers(
     }
 
     const port = getKdsPort();
-    const localIP = getLocalIP();
-    const kdsOrigin = `http://${localIP}:${port}`;
+    const kdsHost = isDemoMode() ? '127.0.0.1' : getLocalIP();
+    const kdsOrigin = `http://${kdsHost}:${port}`;
 
     activeKdsWindow = createKdsWindow(BrowserWindow);
+
+    if (isDemoMode()) {
+      const kdsWindow = activeKdsWindow;
+      kdsWindow.on('page-title-updated', (event, title) => {
+        event.preventDefault();
+        kdsWindow.setTitle(
+          title.startsWith(DEMO_TITLE_PREFIX) ? title : `${DEMO_TITLE_PREFIX}${title}`,
+        );
+      });
+      kdsWindow.setTitle(`${DEMO_TITLE_PREFIX}Flo - Kitchen Display`);
+    }
 
     activeKdsWindow.on('closed', () => {
       activeKdsWindow = null;
@@ -791,7 +818,8 @@ export function registerIpcHandlers(
     }
     const resolvedPageSize = pageSize === 'Letter' ? 'Letter' : 'A4';
     const requestedName = typeof defaultFileName === 'string' ? defaultFileName.trim() : '';
-    const baseName = requestedName.replace(/[^\w.\- ]+/g, '-').slice(0, 80) || 'document.pdf';
+    const safeName = requestedName.replace(/[^\w.\- ]+/g, '-').slice(0, 80) || 'document.pdf';
+    const baseName = isDemoMode() ? `${DEMO_FILE_PREFIX}${safeName}` : safeName;
     const saveResult = await dialog.showSaveDialog({
       defaultPath: path.join(
         app.getPath('documents'),

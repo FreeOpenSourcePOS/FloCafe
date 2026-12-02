@@ -23,8 +23,9 @@ The runtime source of truth is
 executable catalog — every permission id, its area, its shipped default roles, whether it is
 owner-configurable, and its risk tier. `authorization.manage` and `staff.privileged.manage` are
 marked `configurable: false`; they are protected and always resolve to the active owner (see
-[Resolution model](#resolution-model)). `orders.item.price_override` and `offline-mode.manage` are
-also `configurable: false`: no override can grant them, so they stay with the owner.
+[Resolution model](#resolution-model)). `orders.item.price_override`, `bills.delete`,
+`offline-mode.manage`, `demo-mode.manage`, and `audit.security.view` are also `configurable: false`:
+no override can grant them, so they stay with the owner.
 
 For each permission, the effective value for a request resolves in this order:
 
@@ -137,21 +138,44 @@ An owner can flip any configurable cell for a role, or for one user, from the in
 | Integrations | Manage cloud settings                                      |   ✓   |    ✓    |    —    |   —    |  —   |
 | Integrations | Manage Google Drive backups                                |   ✓   |    —    |    —    |   —    |  —   |
 | Integrations | Manage cloud account and data controls                     |   ✓   |    —    |    —    |   —    |  —   |
+| Integrations | Manage API keys and webhooks                               |   ✓   |    —    |    —    |   —    |  —   |
 | System       | Use database tools and backups                             |   ✓   |    —    |    —    |   —    |  —   |
 | System       | View the audit log                                         |   ✓   |    ✓    |    —    |   —    |  —   |
 | System       | View security entries in the audit log                     |   ✓   |    —    |    —    |   —    |  —   |
 | System       | Export the audit log                                       |   ✓   |    —    |    —    |   —    |  —   |
 | System       | Turn Offline mode on or off                                |   ✓   |    —    |    —    |   —    |  —   |
+| System       | Start Demo mode and delete demo data                       |   ✓   |    —    |    —    |   —    |  —   |
 | System       | Manage mobile access (FloAdmin sync and device pairing)    |   ✓   |    —    |    —    |   —    |  —   |
 | Orders       | Use the standalone Server App                              |   ✓   |    ✓    |    —    |   ✓    |  —   |
+| Orders       | Manage channel orders (inbox accept, reject, and pause)    |   ✓   |    ✓    |    ✓    |   —    |  —   |
 | Support      | Contact support and view diagnostics                       |   ✓   |    ✓    |    ✓    |   ✓    |  ✓   |
 
 `authorization.manage` and `staff.privileged.manage` (the last two Staff rows a non-owner will
-never see change), `orders.item.price_override`, `offline-mode.manage`, and `audit.security.view`
-are not editable in the table above; every other row is `configurable: true` in
-`shared/permissions.ts` and can be overridden per role or per user.
+never see change), `orders.item.price_override`, `bills.delete`, `offline-mode.manage`,
+`demo-mode.manage`, and `audit.security.view` are not editable in the table above; every other row
+is `configurable: true` in `shared/permissions.ts` and can be overridden per role or per user.
 
 ## Scope notes
+
+**Delete, archive, and restore.** Each record type uses the permission that already manages it:
+menu records `catalog.manage`, supplies and recipes `supplies.manage`, tables `tables.manage`, kitchen
+stations `kitchen.stations.manage`, printers `printers.manage`, payment methods
+`payment-methods.manage`, expense categories `expenses.manage`, and counters `settings.manage` plus
+the owner role. Deleting or anonymizing a customer needs `customers.cleanup`. Removing staff follows
+the staff management rules below, and permanent deletion also needs the Master PIN. Clearing the menu
+needs `catalog.manage` and the Master PIN.
+
+**Integration API.** `integrations.manage` manages keys, webhooks and menu write-back. Granting a key
+a scope also needs the matching staff permission, and the key loses the scope if the accountable
+person loses that permission. See
+[the integration API](../architecture/cloud-integrations.md#integration-api).
+
+**Channel orders.** `channel-orders.manage` opens the incoming order inbox, pauses ordering, rejects
+orders, and triggers Demo simulations. Accepting a channel order also requires `orders.create`, and
+changing inbox settings (`PUT /api/channel-orders/settings`) requires `settings.manage`.
+
+**Demo mode.** Starting also needs the Master PIN, and every change is accepted from the POS
+computer only. See [Demo mode](../architecture/demo-mode.md#entering-and-leaving).
 
 **Audit log.** Exporting needs `audit.view` as well as `audit.export`. Pruning old entries additionally requires the
 owner role and the Master PIN, even when export is granted to someone else.

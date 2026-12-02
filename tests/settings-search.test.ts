@@ -57,6 +57,7 @@ const enTranslators = createTranslatorsForLocale(enBundle);
     'receipts-printers',
     'payments',
     'sounds',
+    'demo',
     'appearance',
     'tax',
     'pos',
@@ -70,6 +71,7 @@ const enTranslators = createTranslatorsForLocale(enBundle);
     'discounts',
     'mobile-access',
     'data',
+    'integrations',
     'orderflow',
     'account',
     'privacy',
@@ -195,6 +197,7 @@ const enTranslators = createTranslatorsForLocale(enBundle);
     canManageMobileAccess: false,
     canManageDatabase: false,
     canImportCustomers: false,
+    canManageIntegrations: false,
   };
 
   assert.equal(searchSettingsCatalog('google contacts', enTranslators)[0]?.tab, 'customers');

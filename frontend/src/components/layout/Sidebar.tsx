@@ -89,6 +89,13 @@ const ALL_NAV_ITEMS: NavItem[] = [
     businessTypes: null,
   },
   {
+    href: '/channel-orders',
+    labelKey: 'channelOrders',
+    icon: ScrollText,
+    permission: 'channel-orders.manage',
+    businessTypes: null,
+  },
+  {
     href: '/orders',
     labelKey: 'orders',
     icon: ClipboardList,

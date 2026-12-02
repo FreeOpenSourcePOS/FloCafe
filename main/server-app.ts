@@ -64,6 +64,7 @@ import {
   resolveEffectivePermissions,
 } from './services/authorization';
 import { recordPasswordLogin } from './services/login-audit';
+import { isDemoMode } from './demo/runtime';
 
 let serverApp: http.Server | null = null;
 let stopPromise: Promise<void> | null = null;
@@ -248,6 +249,7 @@ export function startServerApp(): Promise<void> {
       res.json({
         status: 'ok',
         service: 'Flo Server App',
+        demo: isDemoMode(),
         version: '1.0.0',
         timestamp: new Date().toISOString(),
       });

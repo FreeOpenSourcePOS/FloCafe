@@ -57,6 +57,11 @@ import { recordStandaloneAudit } from '../services/audit-log';
 import { auditRoutes } from './audit';
 import { soundRoutes } from './sounds';
 import { removalRoutes } from './removal';
+import { demoModeGuard } from '../demo/guard';
+import { demoRoutes } from './demo';
+import { integrationApiRoutes } from './integration-api';
+import { channelOrderRoutes } from './channel-orders';
+import { integrationRoutes } from './integrations';
 
 // Distinguish unregistered store error from cloud connectivity failure.
 function isUnregisteredCloudError(error: any): boolean {
@@ -112,6 +117,8 @@ export function registerRoutes(app: Express): void {
     next();
   });
 
+  app.use(demoModeGuard);
+
   // Auth routes
   app.use('/api/auth', authRoutes);
 
@@ -162,6 +169,10 @@ export function registerRoutes(app: Express): void {
   app.use('/api/audit', auditRoutes);
   app.use('/api/sounds', soundRoutes);
   app.use('/api/removal', removalRoutes);
+  app.use('/api/demo', demoRoutes);
+  app.use('/api/integrations/v1', integrationApiRoutes);
+  app.use('/api/integrations', integrationRoutes);
+  app.use('/api/channel-orders', channelOrderRoutes);
 
   // Tax preview. Priced on every cart change in the prepaid checkout modal, so it
   // has to admit every role that can run a sale; `tax-packs.view-test` (owner and

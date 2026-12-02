@@ -10,7 +10,7 @@ import {
 import type { ActorType, DomainEventType } from '../../shared/domain-events';
 import { getDatabase, now } from '../db';
 import { diffForAudit, redactForAudit } from '../lib/audit-redaction';
-import { getChangeContext, getContextUserId } from './change-context';
+import { getChangeContext, getContextIntegration, getContextUserId } from './change-context';
 import { emitDomainEvent } from './domain-events';
 import './order-events';
 
@@ -43,10 +43,15 @@ export type AuditRecord = {
 const PERSONAL_ENTITIES = new Set(['customer']);
 
 function snapshotActor(db: Database.Database, explicit: AuditActor | undefined) {
-  const contextUserId = explicit ? null : getContextUserId();
+  const integration = explicit ? null : getContextIntegration();
+  const contextUserId = explicit || integration ? null : getContextUserId();
   const actor: AuditActor =
     explicit ??
-    (contextUserId ? { type: 'staff', id: contextUserId } : { type: 'system', id: null });
+    (integration
+      ? { type: integration.type ?? 'api_key', id: integration.keyId, name: integration.label }
+      : contextUserId
+        ? { type: 'staff', id: contextUserId }
+        : { type: 'system', id: null });
   if (actor.type !== 'staff' || !actor.id || (actor.name !== undefined && actor.name !== null)) {
     return {
       type: actor.type,

@@ -20,6 +20,7 @@ import {
   type PrinterInfo,
 } from '../printers/thermal';
 import { getHttpRequestSignal } from '../shutdown';
+import { isDemoMode } from '../demo/runtime';
 
 export interface PrinterRow {
   id: string;
@@ -89,6 +90,8 @@ export async function getPrinterStatus(
   signal?: AbortSignal,
   detect: DetectPrinters = detectConnectedPrinters,
 ): Promise<PrinterStatusBody> {
+  // The virtual printer is always ready and no device is probed.
+  if (isDemoMode()) return { connection_type: 'webusb', cause: null };
   if (printer.connection_type === 'network') {
     // Rows written before target validation existed are checked again before any probe.
     if (
@@ -195,6 +198,7 @@ function isSaved(db: Database, address: string): boolean {
  * double click never double the LAN traffic.
  */
 export function discoverPrinters(db: Database): Promise<LanPrinterWithSaved[]> {
+  if (isDemoMode()) return Promise.resolve([]);
   // The shared scan ignores any one caller's abort: it is time-boxed, and other callers wait on it.
   if (!inFlight) {
     inFlight = scan({}).finally(() => {

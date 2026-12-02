@@ -8,6 +8,10 @@ inventory, not the rationale.
 All outbound work is either an outbox flush or a best-effort background task. Nothing on this page
 sits on a path between an order and a paid bill.
 
+[Demo mode](demo-mode.md) turns every one of them off. Offline mode is forced on, the main process
+refuses connections to other hosts, and writes to the routes behind these features answer `403`
+`demo_mode`. Each section states its own behaviour.
+
 ## Offline mode
 
 The owner can switch every optional outbound connection off with the `offline_mode` setting
@@ -31,9 +35,12 @@ on. While it is on:
   telemetry, diagnostics and PostHog requests, and shutting down the PostHog client without flushing
   queued events; turning the mode off resumes the daily telemetry timer without resending
   `app_launch`), and web image import returns `503` (aborting in-flight fetches).
+- [Webhooks](#webhooks) keep queueing events and send nothing, cancelling a request in flight.
 
 The Express API, KDS and Server App stay bound to `0.0.0.0`, so devices on the local network keep
 working.
+
+**Demo mode.** Always on, and it cannot be turned off.
 
 ## Google Drive backup
 
@@ -71,6 +78,8 @@ without invalidating the backup.
 **Offline behaviour.** Every operation fails with a `driveError` code rather than hanging. The last
 error code is persisted so the settings screen can explain the failure after a restart.
 
+**Demo mode.** The service is not started. Connecting, backing up, restoring and disconnecting are refused.
+
 ## Google Drive QR menu
 
 Settings → QR Menu publishes a customer-facing PDF from the catalog or replaces it with a merchant
@@ -92,6 +101,8 @@ Drive-bound menu IDs while preserving the local generator preferences and short 
 Publishing and sharing require `catalog.manage` or `google-drive.manage`; connecting and
 disconnecting the account still require `google-drive.manage`. Offline mode fails these operations
 with `offline` and serializes them with backup and restore work.
+
+**Demo mode.** Generating, uploading and sharing are refused.
 
 ## Anonymous telemetry
 
@@ -129,6 +140,8 @@ An unreadable or unrecognised `/etc/os-release` reports `linux_package`. That is
 placeholder for "unknown": the distribution could not be identified, so the format is not guessed and
 neither `deb` nor `rpm` is claimed. Detection is total - outside Electron, in unit tests and scripts,
 it degrades to `dev` rather than throwing.
+
+**Demo mode.** Not started; the demo database has telemetry and anonymous data consent off.
 
 ## PostHog
 
@@ -340,6 +353,8 @@ and a send does not sit on the path between an order and a paid bill. Shutdown w
 `POSTHOG_SHUTDOWN_TIMEOUT_MS` (2 s) for pending events, so an unreachable host cannot hold up the
 database close.
 
+**Demo mode.** Not started.
+
 ## Store-attributed diagnostics
 
 Diagnostics have a local support view and a separate automatic aggregate channel. Capture does not
@@ -381,6 +396,8 @@ otherwise they remain local. Consent and transmission are separate from anonymou
 The health endpoint's response contract is documented in the
 [API reference](../reference/api.md#diagnostics). Support tickets remain a separate user-initiated
 channel and their outbox is unaffected by diagnostics preferences.
+
+**Demo mode.** Nothing is sent.
 
 ## WhatsApp receipt delivery
 
@@ -497,6 +514,8 @@ uses and a reason the containing filesystem matters:
   `whatsapp_connected_phone`, and wipes `whatsapp-auth/` via `scheduleAuthWipe()` so the next
   connection attempt starts a clean pairing flow.
 
+**Demo mode.** Connecting, sending and the share link are refused.
+
 ## FloAdmin cloud sync
 
 Optional synchronisation with the FloAdmin back office, plus account deletion and recovery.
@@ -541,6 +560,8 @@ it does, `start()` returns without starting and queueing refuses with `queued: f
 clears `cloud_sync_outbox`, `support_ticket_outbox`, and `store_diagnostics_outbox` together, so a
 store that has asked for deletion is not holding queued payload for it.
 
+**Demo mode.** Not started, and account and sync changes are refused.
+
 ## RevFlo pairing
 
 RevFlo is the mobile companion app, and pairing happens through a pairing code the store issues and
@@ -571,6 +592,91 @@ on `sales` and `sort_by` (`revenue`, `qty`) and `limit` (`1` to `100`, default `
 `dashboard`, `sales`, `items`, and `payments` share `buildDailySalesExportDataset()` (see
 [daily sales export](../reference/daily-sales-export.md)), while `hourly` aggregates paid `bills`
 and `refunds` across the day's `[start, end)` UTC window bucketed by store-local hour.
+
+**Demo mode.** Pairing is refused.
+
+## Integration API
+
+Outside systems read the menu, send orders and keep records in step through
+`/api/integrations/v1`. Routes and shapes are in the [API reference](../reference/api.md#integration-api);
+the code is `main/services/integrations/` and [`shared/integrations.ts`](../../shared/integrations.ts).
+
+**Enabled by** the owner in Settings → Integrations (`integrations.manage`). It is off by default.
+The API listens where the rest of the POS does: this computer, the local network and Tailscale. A
+server on the public internet cannot reach a POS behind a router, and browsers on other sites are
+refused by CORS.
+
+**Keys.** A key is `flo_ik_<id>_<secret>`. Only its HMAC-SHA256 verifier is stored and it is compared in constant
+time. It is not a staff token and reaches no staff route. Each key names one external system, which
+marks its orders and mappings. A key acts with the authority of the active staff member accountable
+for it: a scope that person no longer holds is dropped, and deactivating that staff account revokes
+the key rather than escalating it to an owner.
+
+**Writes** run the same handlers as the POS, so prices, tax, stock and the prepayment rules have one
+implementation. The audit log and domain events name the key as actor. Where a record must name a
+user, such as stock movements and order history, it names the accountable staff member and the entry
+also carries the key id. Orders created with a key have no owning staff member.
+
+**Orders.** A paid order must be `takeaway` or `dine_in` and needs multi-counter ordering to be on. It
+follows the [prepayment rules](order-lifecycle.md): it reaches the kitchen once the payment is
+recorded, without completing. Only `card` and configured payment methods are accepted, never drawer
+cash or a customer wallet, and the amount must equal the total the POS calculates. If recording fails
+the order waits unreleased, and the payment can be sent again. A cancel request succeeds only for an
+order the same system created and only where staff would not need a manager's approval.
+
+**Menu sync.** The POS is authoritative. The owner allows website writes per field group: prices,
+availability, names and descriptions, images. All are off by default.
+
+- A write must carry `updated_at`, the time of the change on the website. It is refused as stale when
+  the POS changed that field group later. Triggers record those times in `menu_field_changes`, so a
+  sale that moves stock does not count as a change.
+- A write that matches the current values changes nothing and raises no event.
+- A new product needs prices and descriptions allowed, and starts unavailable unless availability is
+  also allowed.
+- `integration_mappings` links POS records to external ids. Deleting or archiving a record clears its
+  mappings.
+
+**Events.** `GET /events` reads `integration_events`, which keeps at most 20,000 rows and 14 days. A
+reader behind `oldest_available_seq` has to read the records again. Names of people and free text are
+removed from events.
+
+**Demo mode.** The API answers `403`, and keys cannot be managed.
+
+## Webhooks
+
+Signed notices to a server the owner names, sent when selected domain events happen. The code is
+[`main/services/integrations/webhooks.ts`](../../main/services/integrations/webhooks.ts) and
+[`main/security/outbound-url.ts`](../../main/security/outbound-url.ts).
+
+**Enabled by** adding a webhook in Settings → Integrations. None exist by default. A webhook starts
+at the newest event, and events that happen while it is switched off are not sent later.
+
+**Request.** An HTTPS `POST` with the event as JSON and these headers:
+
+| Header             | Value                                                                    |
+| ------------------ | ------------------------------------------------------------------------ |
+| `X-Flo-Webhook-Id` | The event id. A retry or replay keeps it, so a receiver can ignore repeats |
+| `X-Flo-Timestamp`  | Unix seconds at sending time                                             |
+| `X-Flo-Signature`  | `v1=` and the hex HMAC-SHA256 of `<timestamp>.<body>` with the secret    |
+
+A receiver verifies the signature and rejects timestamps more than five minutes old. The secret
+(`whsec_...`) is shown once and stored encrypted with Electron `safeStorage`; where that is
+unavailable, webhooks cannot be added. Naming a source API key stops that key's own changes from being
+sent back.
+
+**Delivery.** Events are copied into `webhook_deliveries` after the business transaction commits, so
+no sale waits on a receiver. Any `2xx` answer is success. Otherwise the delivery is retried after
+10 s, 1 min, 5 min, 30 min, 2 h, 6 h, 12 h and 24 h, then marked failed. Deliveries can be sent again
+from the log. Delivered rows are kept for 7 days, failed rows for 30, and each webhook holds at most
+5,000 waiting events.
+
+**Address rules.** HTTPS only (a development build may also use `http://localhost`), no credentials in
+the address, and only public addresses, checked again on the resolved address at connect time.
+Redirects are not followed, a request times out after 10 s, and at most 64 KB of the answer is read.
+
+**Offline behaviour.** Delivery pauses in Offline mode and resumes afterwards.
+
+**Demo mode.** Nothing is queued or sent.
 
 ## Support ticket outbox
 
@@ -636,6 +742,8 @@ Tickets without `operation_failure` retain the existing manual-help contract. Th
 structured context does not add raw automatic logs or change the permission required to submit a
 support ticket.
 
+**Demo mode.** Ticket submission is refused.
+
 ## Error taxonomy and correlation
 
 [`main/errors.ts`](../../main/errors.ts) gives every network operation a `FloErrorCode` and a
@@ -663,5 +771,6 @@ npm run test:support-ticket
 npm run test:cloud-account-status
 npm run test:cloud-live-orders-batching
 npm run test:cloud-live-reports
+npm run test:integrations
 npm run test:recovery-cloud   # includes tests/cloud-deletion-recovery.test.ts
 ```

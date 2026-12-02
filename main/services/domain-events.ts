@@ -7,7 +7,7 @@ import {
   type DomainEventType,
 } from '../../shared/domain-events';
 import { getDatabase, now } from '../db';
-import { getChangeContext, getContextUserId } from './change-context';
+import { getChangeContext, getContextIntegration, getContextUserId } from './change-context';
 
 export const EVENT_RETENTION_MAX_ROWS = 20_000;
 export const EVENT_RETENTION_DAYS = 14;
@@ -31,6 +31,9 @@ export function subscribeDomainEvents(subscriber: Subscriber): () => void {
 }
 
 export function resolveEventActor(db: Database.Database): DomainEventActor {
+  const integration = getContextIntegration();
+  if (integration)
+    return { type: integration.type ?? 'api_key', id: integration.keyId, role: null };
   const userId = getContextUserId();
   if (!userId) return { type: 'system', id: null, role: null };
   const row = db.prepare('SELECT role FROM users WHERE id = ?').get(userId) as

@@ -19,6 +19,7 @@ import {
   getInventoryMovementRows,
   getSchemaVersionFromBackup,
   getTables,
+  invalidateIntegrationCredentials,
   isSafeIdentifier,
   mergeKdsEnabledSetting,
   mergeRestoreProtectedSettings,
@@ -88,6 +89,10 @@ const EXPORT_EXCLUDE_TABLES = new Set([
   'revoked_tokens',
   'integration_events',
   'audit_prune_window',
+  'api_keys',
+  'integration_idempotency',
+  'webhook_endpoints',
+  'webhook_deliveries',
 ]);
 
 const IMPORT_BLOCKED_SECURITY_TABLES = new Set([
@@ -96,6 +101,10 @@ const IMPORT_BLOCKED_SECURITY_TABLES = new Set([
   'user_permission_overrides',
   'authorization_audit_log',
   'auth_audit_log',
+  'api_keys',
+  'integration_idempotency',
+  'webhook_endpoints',
+  'webhook_deliveries',
 ]);
 
 // Parse schema version; invalid or missing versions collapse to -1 or 0 to trigger mismatch handling.
@@ -663,6 +672,7 @@ router.post(
               mergeRestoreProtectedSettings(db, preservedProtectedSettings);
               db.prepare('DELETE FROM kds_pairing_tokens').run();
               db.prepare('DELETE FROM customer_display_tokens').run();
+              invalidateIntegrationCredentials(db);
               const mergeRevocation = db.prepare(`
         INSERT INTO revoked_tokens (token_hash, expires_at, revoked_at)
         VALUES (?, ?, ?)

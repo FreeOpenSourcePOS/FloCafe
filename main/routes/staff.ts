@@ -16,6 +16,7 @@ import { serializeOperationFailure } from '../lib/operation-failure';
 import { isValidEmail, signFreshSessionToken } from './auth';
 import { ROLE_ACCESS, ROLE_KEYS, OPERATIONAL_ROLES, hasRole } from '../../shared/role-permissions';
 import { recordAudit } from '../services/audit-log';
+import { revokeApiKeysByCreator } from '../services/integrations/keys';
 
 const router = Router();
 
@@ -664,6 +665,7 @@ router.post('/:id/deactivate', requireStaffWrite, (req: Request, res: Response) 
         ownerEmailSynced = syncRegisteredOwnerEmail(db);
       }
       if (updateResult.changes > 0) {
+        revokeApiKeysByCreator(String(req.params.id), db);
         recordAudit({
           action: 'staff.archived',
           entityId: String(req.params.id),

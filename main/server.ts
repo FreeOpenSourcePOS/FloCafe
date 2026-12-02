@@ -11,6 +11,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import jwt from 'jsonwebtoken';
 import { registerRoutes } from './routes';
+import { integrationErrorHandler, isIntegrationApiRoute } from './routes/integration-api';
 import { malformedOrderBodyPayload } from './routes/orders';
 import { getJWTSecret } from './security/jwt-secret';
 import {
@@ -38,6 +39,7 @@ import { resolveContainedPath } from './lib/path-containment';
 import { setServerPort } from './server-state';
 import { changeContextMiddleware, setRefusalObserver } from './services/change-context';
 import { observeApprovalRefusal } from './services/approval-audit';
+import { isDemoMode } from './demo/runtime';
 export { getServerPort, getLocalIP, getAllLocalIPs } from './server-state';
 
 let server: http.Server | null = null;
@@ -79,6 +81,11 @@ export function requireAuth(req: Request, res: Response, next: NextFunction): vo
   // Paired display devices authenticate with their own scoped token in the handler.
   // Exact path and method, so no lookalike path can skip auth.
   if (req.method === 'GET' && reqPath === '/api/customer-display/feed') {
+    next();
+    return;
+  }
+  // Outside systems present an API key, which the integration router checks.
+  if (isIntegrationApiRoute(req.method, reqPath)) {
     next();
     return;
   }
@@ -224,12 +231,16 @@ export function startServer(): Promise<void> {
     app.use('/api/support-ticket/pre-login', express.json({ limit: '300kb' }));
     // A 1 MB sound is about 1.37 MB as base64.
     app.use('/api/sounds', express.json({ limit: '1500kb' }));
+    app.use('/api/demo/virtual-prints', express.json({ limit: '1500kb' }));
+    app.use('/api/integrations', express.json({ limit: '200kb' }), integrationErrorHandler);
     app.use(express.json({ limit: API_JSON_BODY_LIMIT }));
     app.use((error: any, req: Request, res: Response, next: NextFunction) => {
       if (error?.type === 'entity.too.large') {
         res.status(413).json({
           error:
-            req.path === '/api/support-ticket/pre-login' || req.path.startsWith('/api/sounds')
+            req.path === '/api/support-ticket/pre-login' ||
+            req.path.startsWith('/api/sounds') ||
+            req.path.startsWith('/api/demo/virtual-prints')
               ? 'Request body is too large.'
               : `Request body is too large. JSON imports are limited to ${API_JSON_BODY_LIMIT}; use Backup/Restore for full database migration.`,
         });
@@ -276,6 +287,7 @@ export function startServer(): Promise<void> {
         status: db.ok ? 'ok' : 'error',
         db: db.ok ? 'ok' : db.error,
         service: 'Flo Local API',
+        demo: isDemoMode(),
         version: process.env.npm_package_version || '2.4.7',
         timestamp: new Date().toISOString(),
       });

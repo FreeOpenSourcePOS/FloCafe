@@ -177,20 +177,21 @@ async function main() {
   const again = await receive({ ...submission(), gateway_order_id: first.order.gateway_order_id });
   assertEqualOrThrow(again.duplicate, true, 'a resent order is recognised');
   assertEqualOrThrow(again.order.id, first.order.id, 'and is not made twice');
-  assertEqualOrThrow(
-    await refusal(() =>
-      receive(
-        {
-          ...submission({ source: 'api:other' }),
-          gateway_order_id: first.order.gateway_order_id,
-        },
-        'api:other',
-      ),
-    ),
-    'gateway_order_id_conflict',
-    'a different source reusing gateway_order_id is refused with 409 conflict',
+  const otherSource = await receive(
+    {
+      ...submission({ source: 'api:other' }),
+      gateway_order_id: first.order.gateway_order_id,
+    },
+    'api:other',
   );
-  assertEqualOrThrow(count('SELECT COUNT(*) AS n FROM channel_orders'), 1, 'one row');
+  assertEqualOrThrow(otherSource.duplicate, false, 'a different source owns its own id namespace');
+  assertOrThrow(
+    otherSource.order.id !== first.order.id,
+    'a different source creates a distinct channel order',
+  );
+  assertEqualOrThrow(otherSource.order.source, 'api:other', 'other source is preserved');
+  assertEqualOrThrow(count('SELECT COUNT(*) AS n FROM channel_orders'), 2, 'two distinct rows');
+  run('DELETE FROM channel_orders WHERE id = ?', otherSource.order.id);
   for (const [input, code] of [
     [submission({ total: 1 }), 'unknown_field'],
     [submission({ order_type: 'drive_thru' }), 'invalid_order_type'],
@@ -287,16 +288,45 @@ async function main() {
   );
 
   // ── Adding to an open table ───────────────────────────────────────────────
-  const more = (await receive(submission({ items: [{ product_id: 'p2', quantity: 1 }] }))).order;
+  const more = (
+    await receive(
+      submission({
+        customer: { name: 'Alex' },
+        note: 'Extra napkins',
+        items: [{ product_id: 'p2', quantity: 1 }],
+      }),
+    )
+  ).order;
   result = await call('POST', `/api/channel-orders/${more.id}/accept`, manager.token, {});
   expectStatus(result, 200, 'accept a second order for the table');
   assertEqualOrThrow(result.body.order.order_id, order.id, 'it joins the open order');
+  assertEqualOrThrow(
+    one('SELECT special_instructions FROM orders WHERE id = ?', order.id).special_instructions,
+    'Sam - No sugar\nAlex - Extra napkins',
+    'appending preserves and merges existing special_instructions',
+  );
   assertEqualOrThrow(
     count('SELECT COUNT(*) AS n FROM order_items WHERE order_id = ?', order.id),
     2,
     'with its lines',
   );
   assertEqualOrThrow(count('SELECT COUNT(*) AS n FROM orders'), 1, 'and makes no new order');
+  const dupNote = (
+    await receive(
+      submission({
+        customer: { name: 'Alex' },
+        note: 'Extra napkins',
+        items: [{ product_id: 'p2', quantity: 1 }],
+      }),
+    )
+  ).order;
+  result = await call('POST', `/api/channel-orders/${dupNote.id}/accept`, manager.token, {});
+  expectStatus(result, 200, 'appending duplicate note succeeds');
+  assertEqualOrThrow(
+    one('SELECT special_instructions FROM orders WHERE id = ?', order.id).special_instructions,
+    'Sam - No sugar\nAlex - Extra napkins',
+    'duplicate incoming note is not appended twice',
+  );
   run(
     `INSERT INTO bills (bill_number, order_id, subtotal, total, paid_amount, balance, payment_status,
                         created_at, updated_at)
@@ -311,7 +341,7 @@ async function main() {
   assertEqualOrThrow(result.body.code, 'table_occupied', 'table stays occupied until completed');
   assertEqualOrThrow(
     count('SELECT COUNT(*) AS n FROM order_items WHERE order_id = ?', order.id),
-    2,
+    3,
     'paid order items stay untouched',
   );
   run(`UPDATE orders SET status = 'completed' WHERE id = ?`, order.id);
@@ -319,6 +349,29 @@ async function main() {
   expectStatus(result, 200, 'accept after previous order completes');
   assertOrThrow(result.body.order.order_id !== order.id, 'a paid order is never added to');
   assertEqualOrThrow(count('SELECT COUNT(*) AS n FROM orders'), 2, 'a new order is made');
+
+  // An unpaid order with a split check is never selected for appending.
+  const splitOrderId = result.body.order.order_id;
+  run(
+    `INSERT INTO bills (bill_number, order_id, subtotal, total, paid_amount, balance, payment_status,
+                        split_group_id, created_at, updated_at)
+     VALUES ('B-SPLIT-1', ?, 9, 9, 0, 9, 'unpaid', 'sg-1', ?, ?)`,
+    splitOrderId,
+    now(),
+    now(),
+  );
+  const afterSplit = (await receive(submission())).order;
+  result = await call('POST', `/api/channel-orders/${afterSplit.id}/accept`, manager.token, {});
+  assertEqualOrThrow(result.status, 409, 'a split-check active order is not appended to');
+  assertEqualOrThrow(
+    result.body.code,
+    'table_occupied',
+    'openOrderOnTable skips split checks instead of failing with order_refused',
+  );
+  run(`UPDATE orders SET status = 'completed' WHERE id = ?`, splitOrderId);
+  result = await call('POST', `/api/channel-orders/${afterSplit.id}/accept`, manager.token, {});
+  expectStatus(result, 200, 'accept creates a new order once the split-check order completes');
+  assertOrThrow(result.body.order.order_id !== splitOrderId, 'new order id after split check');
 
   // ── Editing, refusing, rejecting ──────────────────────────────────────────
   const edit = (
@@ -520,6 +573,17 @@ async function main() {
     unlucky.status,
     'pending_review',
     'an automatic order that fails waits for staff',
+  );
+  assertOrThrow(
+    typeof unlucky.last_error === 'string' && unlucky.last_error.length > 0,
+    'failed auto-accept exposes last_error on the API model',
+  );
+  const fetchedUnlucky = await call('GET', `/api/channel-orders/${unlucky.id}`, manager.token);
+  expectStatus(fetchedUnlucky, 200, 'fetch failed auto-accept order');
+  assertEqualOrThrow(
+    fetchedUnlucky.body.order.last_error,
+    unlucky.last_error,
+    'GET /api/channel-orders/:id returns last_error',
   );
   assertOrThrow(
     String(one('SELECT last_error AS e FROM channel_orders WHERE id = ?', unlucky.id).e).length > 0,

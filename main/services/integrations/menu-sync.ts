@@ -452,7 +452,9 @@ export async function upsertProduct(context: WriteContext, body: unknown) {
 function variantRow(productId: string, variantId: string): Row {
   productRow(productId);
   const row = getDatabase()
-    .prepare('SELECT * FROM product_variants WHERE id = ? AND product_id = ?')
+    .prepare(
+      'SELECT * FROM product_variants WHERE id = ? AND product_id = ? AND archived_at IS NULL',
+    )
     .get(variantId, productId) as Row | undefined;
   if (!row) throw new IntegrationError(404, 'variant_not_found', 'Variant not found');
   return row;

@@ -33,6 +33,9 @@ const COPIED_SETTINGS = new Set([
   'currency',
   'currency_symbol',
   'currency_position',
+  'currency_display',
+  'number_digits',
+  'calendar',
   'timezone',
   'language',
   'additional_language',
@@ -62,8 +65,7 @@ const COPIED_SETTINGS = new Set([
   'loyalty_enabled',
   'category_sort',
   'item_sort',
-  'charges',
-  'charge_definitions',
+  'custom_charges',
 ]);
 const CONFIGURATION_SETTING = /^(bill_|kot_|receipt_|tax_|number_format|date_format|pos_)/;
 const SENSITIVE_SETTING = /secret|token|api_?key|password|pin|credential|cloud|whatsapp|google/i;

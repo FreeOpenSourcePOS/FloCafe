@@ -76,6 +76,7 @@ import { asyncHandler } from '../middleware/async-handler';
 import { getHttpRequestSignal } from '../shutdown';
 import { recordAudit, recordStandaloneAudit } from '../services/audit-log';
 import { emitDomainEvent } from '../services/domain-events';
+import { isDemoMode } from '../demo/runtime';
 
 const router = Router();
 
@@ -324,6 +325,10 @@ router.get(
   requirePermission('printers.manage'),
   asyncHandler(async (req: Request, res: Response) => {
     try {
+      if (isDemoMode()) {
+        res.json({ printers: [] });
+        return;
+      }
       invalidatePrinterDetectCache();
       const printers = await detectConnectedPrinters(getHttpRequestSignal(req));
       console.log('[Printer] Detected printers:', printers);

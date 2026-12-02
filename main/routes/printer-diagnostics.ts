@@ -198,6 +198,7 @@ function isSaved(db: Database, address: string): boolean {
  * double click never double the LAN traffic.
  */
 export function discoverPrinters(db: Database): Promise<LanPrinterWithSaved[]> {
+  if (isDemoMode()) return Promise.resolve([]);
   // The shared scan ignores any one caller's abort: it is time-boxed, and other callers wait on it.
   if (!inFlight) {
     inFlight = scan({}).finally(() => {

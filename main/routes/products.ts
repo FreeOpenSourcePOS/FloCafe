@@ -1612,7 +1612,9 @@ export function updateSingleProductVariant(
       });
     }
     const variant = db
-      .prepare('SELECT * FROM product_variants WHERE id = ? AND product_id = ?')
+      .prepare(
+        'SELECT * FROM product_variants WHERE id = ? AND product_id = ? AND archived_at IS NULL',
+      )
       .get(variantId, productId) as
       | { id: string; barcode: string | null; is_active: number }
       | undefined;
@@ -1641,10 +1643,9 @@ export function updateSingleProductVariant(
       `UPDATE product_variants
        SET price = COALESCE(?, price),
            is_active = COALESCE(?, is_active),
-           archived_at = CASE WHEN ? = 1 THEN NULL ELSE archived_at END,
            updated_at = ?
-       WHERE id = ? AND product_id = ?`,
-    ).run(price ?? null, nextActive, nextActive, timestamp, variantId, productId);
+       WHERE id = ? AND product_id = ? AND archived_at IS NULL`,
+    ).run(price ?? null, nextActive, timestamp, variantId, productId);
     db.prepare('UPDATE products SET updated_at = ? WHERE id = ?').run(timestamp, productId);
     recordProductUpdate(db, productId, product, variantsBefore, undefined);
   })();
@@ -2359,7 +2360,7 @@ router.post('/:id/stock', requirePermission('inventory.manage'), (req: Request, 
       if (variantId) {
         const currentVariant = db
           .prepare(
-            'SELECT id, name, stock_quantity FROM product_variants WHERE id = ? AND product_id = ?',
+            'SELECT id, name, stock_quantity FROM product_variants WHERE id = ? AND product_id = ? AND archived_at IS NULL',
           )
           .get(variantId, req.params.id) as
           | { id: string; name?: string; stock_quantity?: number }

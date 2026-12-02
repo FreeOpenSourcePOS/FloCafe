@@ -137,7 +137,13 @@ router.post(
 router.post(
   '/webhooks/:id/test',
   ...manage,
-  handle(async (req) => ({ delivery: await sendTestEvent(String(req.params.id)) })),
+  handle(async (req) => ({
+    delivery: await sendTestEvent(String(req.params.id), {
+      alreadyAdmitted: Boolean(
+        (req as Request & { databaseAdmissionReservation?: unknown }).databaseAdmissionReservation,
+      ),
+    }),
+  })),
 );
 
 router.get(

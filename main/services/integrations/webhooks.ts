@@ -469,7 +469,13 @@ function post(
 
 const stopping = { controller: new AbortController() };
 
-async function attempt(target: EndpointRow, row: DeliveryRow): Promise<boolean> {
+type AttemptOutcome = 'delivered' | 'failed' | 'aborted';
+
+async function attempt(
+  target: EndpointRow,
+  row: DeliveryRow,
+  options?: { alreadyAdmitted?: boolean },
+): Promise<AttemptOutcome> {
   let result: SendResult;
   try {
     // Checked again here: the rules apply to addresses saved by any earlier version.
@@ -496,12 +502,11 @@ async function attempt(target: EndpointRow, row: DeliveryRow): Promise<boolean> 
     result = { status: null, error: message, aborted: false };
   }
   // Interrupted by Offline mode or shutdown: not the receiver's failure.
-  if (result.aborted) return false;
+  if (result.aborted) return 'aborted';
   const delivered = result.error === null;
   const attempts = row.attempts + 1;
   const delay = WEBHOOK_RETRY_DELAYS[attempts - 1];
-  // Admission is taken only for the write: a slow receiver never holds up a restore.
-  await withDatabaseRequest(() => {
+  const recordOutcome = () => {
     getDatabase()
       .prepare(
         `UPDATE webhook_deliveries SET status = ?, attempts = ?, next_attempt_at = ?,
@@ -518,8 +523,14 @@ async function attempt(target: EndpointRow, row: DeliveryRow): Promise<boolean> 
         row.id,
         row.event_id,
       );
-  });
-  return delivered;
+  };
+  if (options?.alreadyAdmitted) {
+    recordOutcome();
+  } else {
+    // Admission is taken only for the write: a slow receiver never holds up a restore.
+    await withDatabaseRequest(recordOutcome);
+  }
+  return delivered ? 'delivered' : 'failed';
 }
 
 async function sendDue(endpointId: string): Promise<void> {
@@ -544,7 +555,7 @@ async function sendDue(endpointId: string): Promise<void> {
       return row ? { target: current, row } : null;
     });
     // A failing receiver is left alone until the next tick.
-    if (!next || !(await attempt(next.target, next.row))) return;
+    if (!next || (await attempt(next.target, next.row)) !== 'delivered') return;
   }
 }
 
@@ -563,51 +574,98 @@ export async function deliverDueWebhooks(): Promise<void> {
 }
 
 /** Sends a test event now and reports the outcome. */
-export async function sendTestEvent(id: string): Promise<WebhookDelivery> {
-  const target = endpoint(id);
-  if (!target.secret_encrypted) {
-    throw new IntegrationError(409, 'secret_required', 'Create a new secret first');
-  }
-  const blocked = webhookDeliveryBlocked();
-  if (blocked) {
+export async function sendTestEvent(
+  id: string,
+  options?: { alreadyAdmitted?: boolean },
+): Promise<WebhookDelivery> {
+  const runDb = <T>(work: () => T): Promise<T> =>
+    options?.alreadyAdmitted ? Promise.resolve(work()) : withDatabaseRequest(work);
+  const { target, deliveryId, eventId, initialRow } = await runDb(() => {
+    const endpointRow = endpoint(id);
+    if (!endpointRow.secret_encrypted) {
+      throw new IntegrationError(409, 'secret_required', 'Create a new secret first');
+    }
+    const blocked = webhookDeliveryBlocked();
+    if (blocked) {
+      throw new IntegrationError(
+        409,
+        blocked === 'demo' ? 'demo_mode' : 'offline',
+        'Webhooks are paused',
+      );
+    }
+    const nextEventId = randomUUID();
+    const payload = JSON.stringify({
+      seq: null,
+      id: nextEventId,
+      type: WEBHOOK_TEST_EVENT,
+      version: 1,
+      occurred_at: new Date().toISOString(),
+      actor: { type: 'system', id: null },
+      data: {},
+    });
+    const db = getDatabase();
+    // A far-off attempt time keeps the scheduler from sending it a second time.
+    const inserted = db
+      .prepare(
+        `INSERT INTO webhook_deliveries
+           (endpoint_id, event_id, event_type, payload_json, next_attempt_at, created_at)
+         VALUES (?, ?, ?, ?, '9999-12-31 00:00:00', ?)`,
+      )
+      .run(id, nextEventId, WEBHOOK_TEST_EVENT, payload, now());
+    const insertedId = Number(inserted.lastInsertRowid);
+    const row = db
+      .prepare('SELECT * FROM webhook_deliveries WHERE id = ? AND event_id = ?')
+      .get(insertedId, nextEventId) as DeliveryRow;
+    return { target: endpointRow, deliveryId: insertedId, eventId: nextEventId, initialRow: row };
+  });
+
+  // A test is a single attempt.
+  const outcome = await attempt(
+    target,
+    { ...initialRow, attempts: WEBHOOK_RETRY_DELAYS.length },
+    options,
+  );
+  if (outcome === 'aborted') {
+    if (stopping.controller.signal.aborted) {
+      throw new IntegrationError(503, 'shutting_down', 'Server is shutting down');
+    }
+    try {
+      await runDb(() => {
+        getDatabase()
+          .prepare('DELETE FROM webhook_deliveries WHERE id = ? AND event_id = ?')
+          .run(deliveryId, eventId);
+      });
+    } catch {
+      // Ignore cleanup failure if the database closed during shutdown.
+    }
+    const paused = webhookDeliveryBlocked();
     throw new IntegrationError(
       409,
-      blocked === 'demo' ? 'demo_mode' : 'offline',
+      paused === 'demo' ? 'demo_mode' : 'offline',
       'Webhooks are paused',
     );
   }
-  const eventId = randomUUID();
-  const payload = JSON.stringify({
-    seq: null,
-    id: eventId,
-    type: WEBHOOK_TEST_EVENT,
-    version: 1,
-    occurred_at: new Date().toISOString(),
-    actor: { type: 'system', id: null },
-    data: {},
+
+  return runDb(() => {
+    const db = getDatabase();
+    const exists = db.prepare('SELECT 1 FROM webhook_endpoints WHERE id = ?').get(id);
+    if (!exists) {
+      throw new IntegrationError(404, 'webhook_not_found', 'Webhook not found');
+    }
+    db.prepare(
+      `UPDATE webhook_deliveries SET attempts = 1,
+         status = CASE WHEN status = 'pending' THEN 'dead' ELSE status END
+       WHERE id = ? AND event_id = ?`,
+    ).run(deliveryId, eventId);
+    const row = db
+      .prepare('SELECT * FROM webhook_deliveries WHERE id = ? AND event_id = ?')
+      .get(deliveryId, eventId) as DeliveryRow | undefined;
+    if (!row) {
+      throw new IntegrationError(404, 'webhook_not_found', 'Webhook not found');
+    }
+    recordStandaloneAudit({ action: 'webhook.sent', entityId: id, entityName: target.label });
+    return deliveryModel(row);
   });
-  const db = getDatabase();
-  // A far-off attempt time keeps the scheduler from sending it a second time.
-  const inserted = db
-    .prepare(
-      `INSERT INTO webhook_deliveries
-         (endpoint_id, event_id, event_type, payload_json, next_attempt_at, created_at)
-       VALUES (?, ?, ?, ?, '9999-12-31 00:00:00', ?)`,
-    )
-    .run(id, eventId, WEBHOOK_TEST_EVENT, payload, now());
-  const read = () =>
-    db
-      .prepare('SELECT * FROM webhook_deliveries WHERE id = ?')
-      .get(inserted.lastInsertRowid) as DeliveryRow;
-  // A test is a single attempt.
-  await attempt(target, { ...read(), attempts: WEBHOOK_RETRY_DELAYS.length });
-  db.prepare(
-    `UPDATE webhook_deliveries SET attempts = 1,
-       status = CASE WHEN status = 'pending' THEN 'dead' ELSE status END
-     WHERE id = ?`,
-  ).run(inserted.lastInsertRowid);
-  recordStandaloneAudit({ action: 'webhook.sent', entityId: id, entityName: target.label });
-  return deliveryModel(read());
 }
 
 function pruneDeliveries(): void {

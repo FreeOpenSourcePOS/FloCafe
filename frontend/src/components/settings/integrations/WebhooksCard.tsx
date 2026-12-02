@@ -12,9 +12,9 @@ import { useFormatDate } from '@/hooks/useFormatDate';
 import api from '@/lib/api';
 import { INPUT_CLASS, SecretNotice, errorMessage } from './shared';
 
-// Channel, online payment and gateway events have no producer yet.
+// Online payment and gateway events have no producer yet.
 const OFFERED_EVENTS = DOMAIN_EVENT_TYPES.filter(
-  (type) => !/^(channel_order|payment\.online|gateway)[._]/.test(type),
+  (type) => !/^(payment\.online|gateway)[._]/.test(type),
 );
 const STATUS_LABELS = {
   pending: 'statusPending',

@@ -159,7 +159,9 @@ export function productModel(row: Row, scopes: Scopes) {
   const db = getDatabase();
   const stock = scopes.has('inventory:read');
   const variants = db
-    .prepare('SELECT * FROM product_variants WHERE product_id = ? ORDER BY sort_order, rowid')
+    .prepare(
+      'SELECT * FROM product_variants WHERE product_id = ? AND archived_at IS NULL ORDER BY sort_order, rowid',
+    )
     .all(row.id) as Row[];
   const groups = db
     .prepare(
@@ -259,7 +261,7 @@ export function listStock(query: PageQuery) {
     foreignKey: 'product_id',
   });
   const variants = getDatabase().prepare(
-    'SELECT * FROM product_variants WHERE product_id = ? ORDER BY sort_order, rowid',
+    'SELECT * FROM product_variants WHERE product_id = ? AND archived_at IS NULL ORDER BY sort_order, rowid',
   );
   return {
     data: rows.map((row) => ({

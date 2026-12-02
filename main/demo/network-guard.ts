@@ -33,6 +33,7 @@ export function connectionTarget(args: readonly unknown[]): { host?: unknown; lo
 }
 
 let restore: (() => void) | null = null;
+const MAX_BLOCKED_HISTORY = 100;
 const blocked: string[] = [];
 
 export function installDemoNetworkGuard(): void {
@@ -41,6 +42,9 @@ export function installDemoNetworkGuard(): void {
   net.Socket.prototype.connect = function guardedConnect(this: net.Socket, ...args: unknown[]) {
     const target = connectionTarget(args);
     if (!target.local) {
+      if (blocked.length >= MAX_BLOCKED_HISTORY) {
+        blocked.shift();
+      }
       blocked.push(String(target.host));
       const error = new DemoModeError('Network access');
       process.nextTick(() => this.destroy(error));
@@ -64,12 +68,35 @@ export function blockedDemoConnections(): readonly string[] {
   return blocked;
 }
 
+export type DemoLocalListeners = {
+  hosts?: readonly string[];
+  ports?: readonly number[];
+};
+
 /** True for the URLs a renderer may load in Demo mode: this computer and inline data. */
-export function isDemoSafeUrl(url: string): boolean {
+export function isDemoSafeUrl(url: string, localListeners?: DemoLocalListeners): boolean {
   try {
     const parsed = new URL(url);
     if (!['http:', 'https:', 'ws:', 'wss:'].includes(parsed.protocol)) return true;
-    return isLoopback(parsed.hostname);
+    if (isLoopback(parsed.hostname)) return true;
+    if (
+      !parsed.username &&
+      !parsed.password &&
+      localListeners?.hosts?.length &&
+      localListeners.ports?.length
+    ) {
+      const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+      const defaultPort = parsed.protocol === 'https:' || parsed.protocol === 'wss:' ? 443 : 80;
+      const port = parsed.port ? Number(parsed.port) : defaultPort;
+      if (
+        Number.isInteger(port) &&
+        localListeners.ports.includes(port) &&
+        localListeners.hosts.some((candidate) => candidate.toLowerCase() === host)
+      ) {
+        return true;
+      }
+    }
+    return false;
   } catch {
     return false;
   }

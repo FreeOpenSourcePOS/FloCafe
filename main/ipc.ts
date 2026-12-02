@@ -58,7 +58,7 @@ import { sanitizeLogTail } from './lib/log-sanitizer';
 import { recordStandaloneAudit } from './services/audit-log';
 import jwt from 'jsonwebtoken';
 import { auditedSettings } from './services/settings-audit';
-import { DEMO_FILE_PREFIX } from '../shared/demo';
+import { DEMO_FILE_PREFIX, DEMO_TITLE_PREFIX } from '../shared/demo';
 import { DemoModeError, isDemoMode } from './demo/runtime';
 
 // Cap on the log content attached to a support ticket (most recent bytes only).
@@ -681,10 +681,21 @@ export function registerIpcHandlers(
     }
 
     const port = getKdsPort();
-    const localIP = getLocalIP();
-    const kdsOrigin = `http://${localIP}:${port}`;
+    const kdsHost = isDemoMode() ? '127.0.0.1' : getLocalIP();
+    const kdsOrigin = `http://${kdsHost}:${port}`;
 
     activeKdsWindow = createKdsWindow(BrowserWindow);
+
+    if (isDemoMode()) {
+      const kdsWindow = activeKdsWindow;
+      kdsWindow.on('page-title-updated', (event, title) => {
+        event.preventDefault();
+        kdsWindow.setTitle(
+          title.startsWith(DEMO_TITLE_PREFIX) ? title : `${DEMO_TITLE_PREFIX}${title}`,
+        );
+      });
+      kdsWindow.setTitle(`${DEMO_TITLE_PREFIX}Flo - Kitchen Display`);
+    }
 
     activeKdsWindow.on('closed', () => {
       activeKdsWindow = null;

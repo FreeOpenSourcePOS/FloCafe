@@ -196,6 +196,7 @@ function model(row: Row): ChannelOrder {
     currency: row.currency,
     status: row.status,
     reason: row.reason,
+    last_error: row.last_error ?? null,
     payment_state: row.payment_state,
     order_id: row.order_id,
     order_number: order?.order_number ?? null,
@@ -427,16 +428,9 @@ export async function receiveChannelOrder(
   const submission = parseSubmission(input);
   const db = getDatabase();
   const existing = db
-    .prepare('SELECT * FROM channel_orders WHERE gateway_order_id = ?')
-    .get(submission.gateway_order_id) as Row | undefined;
+    .prepare('SELECT * FROM channel_orders WHERE source = ? AND gateway_order_id = ?')
+    .get(submission.source, submission.gateway_order_id) as Row | undefined;
   if (existing) {
-    if (existing.source !== submission.source) {
-      throw new ChannelOrderError(
-        409,
-        'gateway_order_id_conflict',
-        'Gateway order ID already exists for another source',
-      );
-    }
     return { order: model(existing), duplicate: true };
   }
 
@@ -586,7 +580,9 @@ function openOrderOnTable(tableId: string): number | null {
        WHERE o.table_id = ? AND o.type = 'dine_in' AND o.status IN (${APPENDABLE_STATUSES.map(() => '?').join(', ')})
          AND o.release_status = 'released' AND COALESCE(o.dispatch_policy, 'immediate') = 'immediate'
          AND NOT EXISTS (
-           SELECT 1 FROM bills b WHERE b.order_id = o.id AND b.payment_status != 'unpaid'
+           SELECT 1 FROM bills b
+           WHERE b.order_id = o.id
+             AND (b.payment_status != 'unpaid' OR b.split_group_id IS NOT NULL)
          )
        ORDER BY o.id DESC LIMIT 1`,
     )
@@ -598,6 +594,24 @@ function composeNote(row: Row): string | undefined {
   const parts = [row.customer_name ? `${row.customer_name}` : null, row.note].filter(Boolean);
   const text = parts.join(' - ');
   return text ? text.slice(0, CHANNEL_LIMITS.text) : undefined;
+}
+
+function mergeOrderNote(orderId: number, incoming: string | undefined): string | undefined {
+  if (!incoming) return undefined;
+  const existing = (
+    getDatabase().prepare('SELECT special_instructions FROM orders WHERE id = ?').get(orderId) as
+      | { special_instructions: string | null }
+      | undefined
+  )?.special_instructions?.trim();
+  if (!existing) return incoming;
+  if (existing.includes(incoming)) return undefined;
+  const rawLimit = Number.parseInt(getSettingValue('max_order_notes_length') || '', 10);
+  const maxLength = Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : 200;
+  const combined = `${existing}\n${incoming}`;
+  if (combined.length <= maxLength) return combined;
+  if (existing.length >= maxLength) return undefined;
+  const remaining = maxLength - existing.length - 1;
+  return remaining > 0 ? `${existing}\n${incoming.slice(0, remaining)}` : undefined;
 }
 
 /**
@@ -641,11 +655,15 @@ export async function acceptChannelOrder(
       row.order_type === 'dine_in' && row.table_id ? openOrderOnTable(row.table_id) : null;
     let orderId: number;
     if (appendTo !== null) {
+      const mergedNote = mergeOrderNote(appendTo, composeNote(row));
       const result = await invokeRoute(routeHandler(orderRoutes, 'post', '/:id/items'), request, {
         method: 'post',
         path: `/${appendTo}/items`,
         params: { id: String(appendTo) },
-        body: { items: routeItems(items), special_instructions: composeNote(row) },
+        body: {
+          items: routeItems(items),
+          ...(mergedNote !== undefined ? { special_instructions: mergedNote } : {}),
+        },
         headers: key,
         userId: invoker,
       });

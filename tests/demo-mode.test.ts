@@ -238,10 +238,38 @@ async function guards() {
   }
   assertEqualOrThrow(isCopiedSetting('currency'), true, 'regional settings are copied');
   assertEqualOrThrow(isCopiedSetting('taxes_enabled'), true, 'taxes_enabled is copied to demo');
+  assertEqualOrThrow(isCopiedSetting('custom_charges'), true, 'custom_charges is copied to demo');
+  assertEqualOrThrow(isCopiedSetting('currency_display'), true, 'currency_display is copied');
+  assertEqualOrThrow(isCopiedSetting('number_digits'), true, 'number_digits is copied');
+  assertEqualOrThrow(isCopiedSetting('calendar'), true, 'calendar is copied');
   assertEqualOrThrow(
     network.isDemoSafeUrl('http://localhost:3001/pos'),
     true,
     'the app loads itself',
+  );
+  assertEqualOrThrow(
+    network.isDemoSafeUrl('http://10.0.0.37:3002/kds?theme=light', {
+      hosts: ['10.0.0.37'],
+      ports: [3001, 3002, 3003],
+    }),
+    true,
+    'local host listener URLs are allowed when explicitly bound',
+  );
+  assertEqualOrThrow(
+    network.isDemoSafeUrl('http://10.0.0.37:9100/raw', {
+      hosts: ['10.0.0.37'],
+      ports: [3001, 3002, 3003],
+    }),
+    false,
+    'non-listener ports on local host stay blocked',
+  );
+  assertEqualOrThrow(
+    network.isDemoSafeUrl('http://10.0.0.99:3002/kds', {
+      hosts: ['10.0.0.37'],
+      ports: [3001, 3002, 3003],
+    }),
+    false,
+    'other LAN hosts stay blocked',
   );
   assertEqualOrThrow(network.isDemoSafeUrl('https://example.com/a.png'), false, 'nothing else');
 }
@@ -262,6 +290,10 @@ async function session(seedKind: 'copy' | 'sample') {
       language: 'en',
       business_name: 'Live Cafe',
       service_model: 'qsr',
+      custom_charges: JSON.stringify([{ id: 'svc-1', name: 'Service', rate: 5 }]),
+      currency_display: 'symbol',
+      number_digits: 'western',
+      calendar: 'gregorian',
       cloud_api_key: 'live-cloud-secret',
       onboarding_completed: 'true',
       seeded_for_demo_test: '1',
@@ -394,6 +426,17 @@ async function session(seedKind: 'copy' | 'sample') {
   if (seedKind === 'copy') {
     assertEqualOrThrow(one(`SELECT name FROM products WHERE id = 'p1'`).name, 'Live Latte', 'menu');
     assertOrThrow(one(`SELECT 1 FROM users WHERE name = 'Test Manager'`), 'staff names copied');
+    assertOrThrow(
+      String(one(`SELECT value FROM settings WHERE key = 'custom_charges'`)?.value || '').includes(
+        'svc-1',
+      ),
+      'custom_charges copied to demo',
+    );
+    assertEqualOrThrow(
+      one(`SELECT value FROM settings WHERE key = 'currency_display'`)?.value,
+      'symbol',
+      'currency_display copied to demo',
+    );
   }
 
   const demo = appFor();
@@ -451,6 +494,10 @@ async function session(seedKind: 'copy' | 'sample') {
   );
   await succeed('open drawer', asDemo('post', '/api/printers/kick-drawer').send({}));
   await succeed('test printer', asDemo('post', '/api/printers/demo-printer/test').send({}));
+  const discovered = await succeed('discover printers', asDemo('get', '/api/printers/discover'));
+  assertEqualOrThrow(discovered.printers.length, 0, 'demo skips LAN printer discovery');
+  const detected = await succeed('detect printers', asDemo('get', '/api/printers/detect'));
+  assertEqualOrThrow(detected.printers.length, 0, 'demo skips OS printer detection');
   await succeed(
     'refund',
     asDemo('post', '/api/refunds').send({
@@ -555,6 +602,17 @@ async function session(seedKind: 'copy' | 'sample') {
   );
   assertEqualOrThrow(await connectError('93.184.216.34'), 'demo_mode', 'the internet is refused');
   assertEqualOrThrow(await connectError('192.168.1.80', 9100), 'demo_mode', 'so is the printer');
+  for (let i = 0; i < 120; i += 1) {
+    assertEqualOrThrow(
+      await connectError(`198.51.100.${(i % 200) + 1}`, 9100),
+      'demo_mode',
+      'refused',
+    );
+  }
+  assertOrThrow(
+    network.blockedDemoConnections().length <= 100,
+    `blocked connection history is bounded (${network.blockedDemoConnections().length})`,
+  );
   const listener = net.createServer((socket: any) => socket.end());
   await new Promise<void>((resolve) => listener.listen(0, '127.0.0.1', resolve));
   assertEqualOrThrow(

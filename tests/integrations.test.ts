@@ -851,6 +851,44 @@ async function main() {
     0,
     'archiving a variant clears its mapping',
   );
+  // Archived variants are hidden from Integration API reads and reject stock or variant mutations.
+  const prodAfterArchive = await api('GET', '/products/p4');
+  expectStatus(prodAfterArchive, 200, 'read product after variant archive');
+  assertEqualOrThrow(
+    prodAfterArchive.body.product.variants.some((v: any) => v.id === 'v2'),
+    false,
+    'archived variant is omitted from GET /products/:id',
+  );
+  const invAfterArchive = await api('GET', '/inventory');
+  expectStatus(invAfterArchive, 200, 'read inventory after variant archive');
+  const p4Inv = invAfterArchive.body.data.find((entry: any) => entry.product_id === 'p4');
+  assertEqualOrThrow(
+    p4Inv.variants.some((v: any) => v.variant_id === 'v2'),
+    false,
+    'archived variant is omitted from GET /inventory',
+  );
+  const v2StockBefore = one(
+    `SELECT stock_quantity FROM product_variants WHERE id = 'v2'`,
+  ).stock_quantity;
+  const archivedStockRes = await api('POST', '/products/p4/stock', {
+    variant_id: 'v2',
+    action: 'increase',
+    quantity: 5,
+  });
+  expectStatus(archivedStockRes, 404, 'stock mutation on archived variant returns 404');
+  assertEqualOrThrow(
+    one(`SELECT stock_quantity FROM product_variants WHERE id = 'v2'`).stock_quantity,
+    v2StockBefore,
+    'archived variant stock stays unchanged',
+  );
+  const archivedPatchRes = await api('PATCH', '/products/p4/variants/v2', {
+    available: true,
+    updated_at: new Date(Date.now() + 60_000).toISOString(),
+  });
+  expectStatus(archivedPatchRes, 404, 'patching archived variant returns 404');
+  const v2State = one(`SELECT is_active, archived_at FROM product_variants WHERE id = 'v2'`);
+  assertEqualOrThrow(v2State.is_active, 0, 'archived variant remains inactive');
+  assertOrThrow(v2State.archived_at !== null, 'archived variant cannot be silently unarchived');
   // Permanent deletion of an unused variant also clears its mapping.
   run(
     `INSERT INTO product_variants (id, product_id, name, price, track_inventory, stock_quantity, is_active, created_at, updated_at)
@@ -1131,7 +1169,7 @@ async function main() {
     ['orders:write', 'customers:read'],
     'other-partner',
   );
-  const crossConflict = await api(
+  const otherPartnerOrder = await api(
     'POST',
     '/channel-orders',
     {
@@ -1141,23 +1179,41 @@ async function main() {
     },
     otherChannelKey.secret,
   );
-  expectStatus(crossConflict, 409, 'cross-system gateway_order_id collision refused');
+  expectStatus(
+    otherPartnerOrder,
+    201,
+    'separate integration can reuse the same gateway_order_id without conflict',
+  );
+  assertEqualOrThrow(otherPartnerOrder.body.duplicate, false, 'not a duplicate across sources');
   assertEqualOrThrow(
-    crossConflict.body.error.code,
-    'gateway_order_id_conflict',
-    'gateway_order_id_conflict error code',
-  );
-  const conflictJson = JSON.stringify(crossConflict.body);
-  assertOrThrow(!conflictJson.includes('Channel Guest'), 'conflict never discloses customer name');
-  assertOrThrow(!conflictJson.includes('+12025550177'), 'conflict never discloses customer phone');
-  assertOrThrow(!conflictJson.includes('Extra napkins'), 'conflict never discloses note');
-  assertOrThrow(
-    !conflictJson.includes(channelSubmitted.body.channel_order.id),
-    'conflict never discloses existing order id',
+    otherPartnerOrder.body.channel_order.source,
+    'api:other-partner',
+    'other integration gets its own server-bound source',
   );
   assertOrThrow(
-    !conflictJson.includes(channelSubmitted.body.channel_order.display_number),
-    'conflict never discloses existing display number',
+    otherPartnerOrder.body.channel_order.id !== channelSubmitted.body.channel_order.id,
+    'distinct channel order id across sources',
+  );
+  const otherPartnerJson = JSON.stringify(otherPartnerOrder.body);
+  assertOrThrow(
+    !otherPartnerJson.includes('Channel Guest'),
+    'cross-source submission never discloses first source customer name',
+  );
+  assertOrThrow(
+    !otherPartnerJson.includes('+12025550177'),
+    'cross-source submission never discloses first source customer phone',
+  );
+  assertOrThrow(
+    !otherPartnerJson.includes('Extra napkins'),
+    'cross-source submission never discloses first source note',
+  );
+  assertOrThrow(
+    !otherPartnerJson.includes(channelSubmitted.body.channel_order.id),
+    'cross-source submission never discloses first source order id',
+  );
+  assertOrThrow(
+    !otherPartnerJson.includes(channelSubmitted.body.channel_order.display_number),
+    'cross-source submission never discloses first source display number',
   );
   expectStatus(
     await staff('DELETE', `/keys/${otherChannelKey.id}`),
@@ -1341,12 +1397,23 @@ async function main() {
   let answer = 200;
   let hang = false;
   let onReceive: (() => void) | null = null;
+  let holdResponse: ((release: () => void) => void) | null = null;
   const receiver = http.createServer((incoming: any, outgoing: any) => {
     let body = '';
     incoming.on('data', (chunk: Buffer) => (body += chunk));
     incoming.on('end', () => {
       received.push({ path: incoming.url, headers: incoming.headers, body });
       if (onReceive) onReceive();
+      if (holdResponse) {
+        const hold = holdResponse;
+        holdResponse = null;
+        hold(() => {
+          if (outgoing.writableEnded || outgoing.destroyed) return;
+          outgoing.writeHead(answer);
+          outgoing.end('ok');
+        });
+        return;
+      }
       if (hang) return;
       if (answer === 302) outgoing.writeHead(302, { Location: '/followed' });
       else outgoing.writeHead(answer);
@@ -1496,6 +1563,81 @@ async function main() {
   result = await staff('POST', `/webhooks/${hookId}/test`);
   assertEqualOrThrow(result.body.delivery.status, 'dead', 'a failed test is not retried');
   answer = 200;
+
+  // Deleting a webhook while a test event is in flight returns 404 instead of 500.
+  const delHookRes = await staff('POST', '/webhooks', {
+    label: 'Delete Mid-Flight',
+    url: hook,
+    event_types: ['order.created'],
+  });
+  expectStatus(delHookRes, 201, 'create mid-flight delete webhook');
+  const delHookId: string = delHookRes.body.webhook.id;
+  let releaseDeleteTest!: () => void;
+  let arrivedDeleteTest!: () => void;
+  const deleteTestArrived = new Promise<void>((resolve) => {
+    arrivedDeleteTest = resolve;
+  });
+  holdResponse = (release) => {
+    releaseDeleteTest = release;
+    arrivedDeleteTest();
+  };
+  const pendingDeleteTest = staff('POST', `/webhooks/${delHookId}/test`);
+  await deleteTestArrived;
+  expectStatus(await staff('DELETE', `/webhooks/${delHookId}`), 200, 'delete webhook mid-flight');
+  releaseDeleteTest();
+  const deleteTestRes = await pendingDeleteTest;
+  expectStatus(deleteTestRes, 404, 'mid-flight deleted webhook test returns 404');
+  assertEqualOrThrow(deleteTestRes.body.code, 'webhook_not_found', 'clean webhook_not_found code');
+
+  // Enabling offline mode while a test event is in flight returns 409 offline without dead-lettering.
+  const offlineHookRes = await staff('POST', '/webhooks', {
+    label: 'Offline Mid-Flight',
+    url: hook,
+    event_types: ['order.created'],
+  });
+  expectStatus(offlineHookRes, 201, 'create mid-flight offline webhook');
+  const offlineHookId: string = offlineHookRes.body.webhook.id;
+  let releaseOfflineTest!: () => void;
+  let arrivedOfflineTest!: () => void;
+  const offlineTestArrived = new Promise<void>((resolve) => {
+    arrivedOfflineTest = resolve;
+  });
+  holdResponse = (release) => {
+    releaseOfflineTest = release;
+    arrivedOfflineTest();
+  };
+  const pendingOfflineTest = staff('POST', `/webhooks/${offlineHookId}/test`);
+  await offlineTestArrived;
+  expectStatus(
+    await call('PUT', '/api/settings/offline-mode', {
+      token: owner.token,
+      body: { offline_mode: true },
+    }),
+    200,
+    'enable offline mode during in-flight test',
+  );
+  const offlineTestRes = await pendingOfflineTest;
+  releaseOfflineTest();
+  expectStatus(offlineTestRes, 409, 'mid-flight offline abort returns 409');
+  assertEqualOrThrow(offlineTestRes.body.code, 'offline', 'clean offline code');
+  assertEqualOrThrow(
+    count('SELECT COUNT(*) AS n FROM webhook_deliveries WHERE endpoint_id = ?', offlineHookId),
+    0,
+    'aborted test does not leave a dead delivery with null error',
+  );
+  expectStatus(
+    await call('PUT', '/api/settings/offline-mode', {
+      token: owner.token,
+      body: { offline_mode: false },
+    }),
+    200,
+    'restore online mode',
+  );
+  expectStatus(
+    await staff('DELETE', `/webhooks/${offlineHookId}`),
+    200,
+    'cleanup mid-flight offline webhook',
+  );
 
   await staff('PATCH', `/webhooks/${hookId}`, { enabled: false });
   await posOrder();

@@ -10511,7 +10511,7 @@ function createChannelOrderSchema(target: Database.Database): void {
   target.exec(`
     CREATE TABLE IF NOT EXISTS channel_orders (
       id TEXT PRIMARY KEY,
-      gateway_order_id TEXT NOT NULL UNIQUE,
+      gateway_order_id TEXT NOT NULL,
       source TEXT NOT NULL,
       order_type TEXT NOT NULL CHECK (order_type IN ('dine_in', 'takeaway', 'delivery')),
       table_id TEXT,
@@ -10534,7 +10534,8 @@ function createChannelOrderSchema(target: Database.Database): void {
       received_at TEXT NOT NULL,
       expires_at TEXT NOT NULL,
       decided_at TEXT,
-      decided_by TEXT
+      decided_by TEXT,
+      UNIQUE (source, gateway_order_id)
     );
     CREATE INDEX IF NOT EXISTS idx_channel_orders_status
       ON channel_orders(status, received_at);

@@ -91,6 +91,7 @@ export type ChannelOrder = {
   currency: string;
   status: ChannelOrderStatus;
   reason: string | null;
+  last_error: string | null;
   payment_state: ChannelPaymentState;
   order_id: number | null;
   order_number: string | null;

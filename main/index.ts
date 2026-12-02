@@ -59,7 +59,12 @@ import {
 import { startKdsServer, stopKdsServer, getKdsPort, isKdsServerRunning } from './kds-server';
 import { startServerApp, stopServerApp, getServerAppPort, isServerAppRunning } from './server-app';
 import { startSecureNetwork, stopSecureNetwork } from './services/secure-network-wiring';
-import { getHttpsPort, getKdsHttpsPort, getServerAppHttpsPort } from './server-state';
+import {
+  getAllLocalIPs,
+  getHttpsPort,
+  getKdsHttpsPort,
+  getServerAppHttpsPort,
+} from './server-state';
 import { getSecureNetwork } from './security/lan-tls/secure-network';
 import { initPrinter } from './printers/thermal';
 import { destroySharedRasterRenderer } from './printers/raster-renderer';
@@ -886,7 +891,12 @@ function createWindow(): void {
     });
     createdWindow.setTitle(`${DEMO_TITLE_PREFIX}Flo`);
     createdWindow.webContents.session.webRequest.onBeforeRequest((details, callback) => {
-      callback({ cancel: !isDemoSafeUrl(details.url) });
+      callback({
+        cancel: !isDemoSafeUrl(details.url, {
+          hosts: getAllLocalIPs(),
+          ports: [getServerPort(), getKdsPort(), getServerAppPort()],
+        }),
+      });
     });
   }
   // Demo mode opens nothing outside the app.

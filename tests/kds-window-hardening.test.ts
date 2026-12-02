@@ -53,11 +53,18 @@ class FakeBrowserWindow {
   }
 
   destroyed = false;
+  title = '';
   closeHandlers: Function[] = [];
+  pageTitleHandlers: Function[] = [];
   on(event: string, cb: Function) {
     if (event === 'closed') {
       this.closeHandlers.push(cb);
+    } else if (event === 'page-title-updated') {
+      this.pageTitleHandlers.push(cb);
     }
+  }
+  setTitle(title: string) {
+    this.title = title;
   }
   loadURL(url: string) {
     this.loadedUrl = url;
@@ -571,6 +578,41 @@ async function run(): Promise<void> {
   );
   log('  ✓ will-navigate strictly confines navigation to http://192.168.1.50:3002');
   log('  ✓ windowOpenHandler denies all popup/new-window requests');
+
+  // Demo mode opens the KDS window on loopback 127.0.0.1 and prefixes its title with [DEMO].
+  kdsWindow.close();
+  const { activateDemoRuntime, deactivateDemoRuntime } = require('../main/demo/runtime');
+  activateDemoRuntime('/tmp/flo-kds-test');
+  try {
+    await openKdsListener(trustedLocalhost);
+    const demoKdsWindow = windows[windows.length - 1];
+    assert.ok(
+      /^http:\/\/127\.0\.0\.1:3002\/kds\?theme=(?:light|dark)$/.test(demoKdsWindow.loadedUrl),
+      `Demo mode loads desktop KDS over loopback 127.0.0.1 (got ${demoKdsWindow.loadedUrl})`,
+    );
+    assert.equal(
+      demoKdsWindow.title,
+      '[DEMO] Flo - Kitchen Display',
+      'Demo mode prefixes KDS window title',
+    );
+    let titlePrevented = false;
+    demoKdsWindow.pageTitleHandlers.forEach((cb: Function) =>
+      cb(
+        {
+          preventDefault: () => {
+            titlePrevented = true;
+          },
+        },
+        'Kitchen Queue',
+      ),
+    );
+    assert.equal(titlePrevented, true, 'Demo mode intercepts KDS page-title-updated');
+    assert.equal(demoKdsWindow.title, '[DEMO] Kitchen Queue', 'updated KDS title keeps [DEMO]');
+    demoKdsWindow.close();
+  } finally {
+    deactivateDemoRuntime();
+  }
+  log('  ✓ Demo mode loads KDS on 127.0.0.1 and marks window title with [DEMO]');
 
   log('\n✅ All KDS window hardening and IPC security checks passed successfully.');
 

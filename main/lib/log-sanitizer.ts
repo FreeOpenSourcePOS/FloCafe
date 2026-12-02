@@ -11,8 +11,14 @@ const GOOGLE_OAUTH_REFRESH_TOKEN_RE = /\b1\/\/[A-Za-z0-9._-]{10,}/g;
 // Integration API keys and webhook signing secrets, wherever they appear.
 const INTEGRATION_SECRET_RE = /\b(flo_ik_[0-9a-f]{12}_|whsec_)[0-9a-f]{8,}/gi;
 
+// Gateway credentials, which name their store before the secret.
+const GATEWAY_CREDENTIAL_RE = /\bflo_gw_[0-9a-f]{16}_[A-Za-z0-9_-]{8,}/gi;
+
+// A table code or an order tracking token in a customer page address.
+const CUSTOMER_PAGE_TOKEN_RE = /(\/[to]\/)[A-Za-z0-9_-]{22}\b/g;
+
 const SENSITIVE_KEY_PATTERN =
-  'x-master-pin|master_pin|masterPin|new_password|current_password|password|new_pin|current_pin|pin|x-api-key|api_key|apiKey|cloud_api_key|cloudApiKey|cloud_device_secret|cloudDeviceSecret|jwt_secret|jwtSecret|access_token|accessToken|refresh_token|refreshToken|id_token|idToken|client_secret|clientSecret|oauth_token|oauthToken|recovery_token|recoveryToken|pairing_token|pairingToken|display_token|displayToken';
+  'setup_code|setupCode|x-master-pin|master_pin|masterPin|new_password|current_password|password|new_pin|current_pin|pin|x-api-key|api_key|apiKey|cloud_api_key|cloudApiKey|cloud_device_secret|cloudDeviceSecret|jwt_secret|jwtSecret|access_token|accessToken|refresh_token|refreshToken|id_token|idToken|client_secret|clientSecret|oauth_token|oauthToken|recovery_token|recoveryToken|pairing_token|pairingToken|display_token|displayToken';
 
 const QUOTED_KEY_VALUE_RE = new RegExp(
   `(\\b(?:${SENSITIVE_KEY_PATTERN})\\b["']?\\s*[:=]\\s*)(["'])(?:\\\\.|(?!\\2)[^\\\\])*\\2`,
@@ -30,6 +36,8 @@ export function sanitizeLogTail(text: string): string {
   return text
     .replace(JWT_TOKEN_RE, '[REDACTED]')
     .replace(INTEGRATION_SECRET_RE, '$1[REDACTED]')
+    .replace(GATEWAY_CREDENTIAL_RE, 'flo_gw_[REDACTED]')
+    .replace(CUSTOMER_PAGE_TOKEN_RE, '$1[REDACTED]')
     .replace(AUTH_HEADER_RE, '$1[REDACTED]')
     .replace(BEARER_TOKEN_RE, '$1[REDACTED]')
     .replace(GOOGLE_OAUTH_ACCESS_TOKEN_RE, '[REDACTED]')

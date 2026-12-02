@@ -1,0 +1,1307 @@
+/**
+ * The ordering gateway: its protocol, the reference gateway in gateway/, and the
+ * POS connector, run against each other. Covers enrollment, domain checks, the
+ * menu replica, order submission, order tracking, API relay and its allow-list,
+ * revocation, restore, Offline mode and Demo mode.
+ *
+ * Usage: node tests/run-electron-node-test.cjs tests/gateway.test.ts
+ */
+const Module = require('module');
+const originalLoad = Module._load;
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const http = require('http');
+const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-gateway-'));
+const gatewayData = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-gateway-data-'));
+Module._load = function (request: string, parent: unknown, isMain: boolean) {
+  if (request === 'electron')
+    return {
+      app: { isPackaged: true, getPath: () => userData, getVersion: () => '9.9.9-test' },
+      safeStorage: {
+        isEncryptionAvailable: () => true,
+        encryptString: (value: string) => Buffer.from(`enc:${value}`, 'utf8'),
+        decryptString: (value: Buffer) => value.toString('utf8').replace(/^enc:/, ''),
+      },
+    };
+  return originalLoad.apply(this, [request, parent, isMain]);
+};
+process.env.NODE_ENV = 'test';
+process.env.PORT = String(20_000 + Math.floor(Math.random() * 20_000));
+delete process.env.JWT_SECRET;
+delete process.env.FLO_E2E_DB_PATH;
+delete process.env.FLO_MATRIX_OFFLINE;
+
+const { WebSocket } = require('ws');
+const jwt = require('jsonwebtoken');
+const { seedOwnerUser, assertOrThrow, assertEqualOrThrow, now } = require('./helpers/test-setup');
+const db_ = require('../main/db');
+const { startServer, stopServer } = require('../main/server');
+const { getServerPort } = require('../main/server-state');
+const { getJWTSecret } = require('../main/routes/auth');
+const shared = require('../shared/gateway-protocol');
+const { Gateway } = require('../gateway/src/server');
+const { RateLimiter } = require('../gateway/src/limits');
+const { loadConfig } = require('../gateway/src/config');
+const channel = require('../main/services/channel-orders');
+const {
+  gatewayConnector,
+  trackingStatus,
+  connectUrl,
+} = require('../main/services/gateway/connector');
+const service = require('../main/services/gateway/service');
+const credential = require('../main/services/gateway/credential');
+const { checkApiRequest, ForwardError } = require('../main/services/gateway/api-forward');
+const { buildPublicMenu, diffMenu } = require('../main/services/gateway/menu');
+const { normalizeGatewayUrl, readGatewaySettings } = require('../main/services/gateway/settings');
+const { sanitizeLogTail } = require('../main/lib/log-sanitizer');
+const { emitDomainEvent } = require('../main/services/domain-events');
+const { readAlertFeed } = require('../main/services/sounds');
+const { createApiKey } = require('../main/services/integrations/keys');
+const { activateDemoRuntime, deactivateDemoRuntime } = require('../main/demo/runtime');
+
+const db = () => db_.getDatabase();
+const one = (sql: string, ...params: unknown[]): any =>
+  db()
+    .prepare(sql)
+    .get(...params);
+const run = (sql: string, ...params: unknown[]) =>
+  db()
+    .prepare(sql)
+    .run(...params);
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function until(label: string, check: () => unknown, ms = 8000): Promise<void> {
+  const deadline = Date.now() + ms;
+  while (Date.now() < deadline) {
+    if (await check()) return;
+    await sleep(40);
+  }
+  throw new Error(`Timed out waiting for: ${label}`);
+}
+
+/** A request with a chosen Host header, which fetch does not allow. */
+function request(
+  port: number,
+  method: string,
+  url: string,
+  options: { host?: string; headers?: Record<string, string>; body?: unknown } = {},
+): Promise<{ status: number; body: any; headers: Record<string, any> }> {
+  return new Promise((resolve, reject) => {
+    const payload = options.body === undefined ? undefined : JSON.stringify(options.body);
+    const req = http.request(
+      {
+        host: '127.0.0.1',
+        port,
+        method,
+        path: url,
+        headers: {
+          ...(options.host ? { Host: options.host } : {}),
+          ...(payload ? { 'Content-Type': 'application/json' } : {}),
+          ...options.headers,
+        },
+      },
+      (res: any) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () => {
+          const text = Buffer.concat(chunks).toString('utf8');
+          let body: any = text;
+          try {
+            body = JSON.parse(text);
+          } catch {
+            // not JSON
+          }
+          resolve({ status: res.statusCode, body, headers: res.headers });
+        });
+      },
+    );
+    req.on('error', reject);
+    req.end(payload);
+  });
+}
+
+let base = '';
+async function staff(method: string, url: string, token: string, body?: unknown) {
+  const response = await fetch(`${base}${url}`, {
+    method,
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await response.text();
+  let parsed: any = text;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    // not JSON
+  }
+  return { status: response.status, body: parsed };
+}
+
+let sequence = 0;
+const submission = (overrides: Record<string, unknown> = {}) => ({
+  gateway_order_id: `gw-${(sequence += 1)}`,
+  source: 'qr',
+  order_type: 'dine_in',
+  table_id: 't1',
+  items: [{ product_id: 'p1', quantity: 2 }],
+  ...overrides,
+});
+
+const SETUP_CODE = 'setup-code-for-the-test-gateway-0001';
+const ASK_KEY = 'tls-ask-key-for-the-test-gateway-0001';
+const DOMAIN = 'order.mycafe.test';
+
+async function main() {
+  // ── The protocol and its guards ───────────────────────────────────────────
+  for (const [input, expected] of [
+    ['order.mycafe.com', 'order.mycafe.com'],
+    ['  Order.MyCafe.COM ', 'order.mycafe.com'],
+    ['café.example', 'xn--caf-dma.example'],
+    ['mycafe.com.', 'mycafe.com'],
+    ['localhost', null],
+    ['10.0.0.1', null],
+    ['1.2.3.4.5', null],
+    ['order.mycafe.com:8443', null],
+    ['order.mycafe.com/menu', null],
+    ['user@mycafe.com', null],
+    ['https://order.mycafe.com', null],
+    ['-bad.example.com', null],
+    ['bad-.example.com', null],
+    ['a..example.com', null],
+    ['has space.example.com', null],
+    ['[::1]', null],
+    ['a.123', null],
+    [`${'a'.repeat(64)}.example.com`, null],
+    [`${'a.'.repeat(130)}com`, null],
+    ['', null],
+    [42, null],
+  ] as const) {
+    assertEqualOrThrow(shared.normalizeStoreDomain(input), expected, `domain ${String(input)}`);
+  }
+  assertEqualOrThrow(
+    normalizeGatewayUrl('https://gw.example.com'),
+    'https://gw.example.com',
+    'https',
+  );
+  assertEqualOrThrow(
+    normalizeGatewayUrl('https://gw.example.com/'),
+    'https://gw.example.com',
+    'slash',
+  );
+  assertEqualOrThrow(
+    normalizeGatewayUrl('http://127.0.0.1:8787'),
+    'http://127.0.0.1:8787',
+    'a gateway on this computer may use http',
+  );
+  for (const bad of [
+    'http://gw.example.com',
+    'https://user:pass@gw.example.com',
+    'https://gw.example.com/path',
+    'https://gw.example.com/?a=1',
+    'ftp://gw.example.com',
+    'not a url',
+    `https://${'a'.repeat(300)}.com`,
+  ]) {
+    assertEqualOrThrow(
+      normalizeGatewayUrl(bad),
+      null,
+      `refused gateway address: ${bad.slice(0, 40)}`,
+    );
+  }
+  assertEqualOrThrow(
+    connectUrl('https://gw.example.com'),
+    'wss://gw.example.com/v1/pos/connect',
+    'wss',
+  );
+  assertEqualOrThrow(
+    connectUrl('http://127.0.0.1:1'),
+    'ws://127.0.0.1:1/v1/pos/connect',
+    'ws on loopback',
+  );
+  assertEqualOrThrow(shared.parseFrame('not json'), null, 'garbage is not a frame');
+  assertEqualOrThrow(shared.parseFrame('{"v":2,"id":"a","type":"ping"}'), null, 'another version');
+  assertEqualOrThrow(shared.parseFrame('{"v":1,"type":"ping"}'), null, 'a request needs an id');
+  assertOrThrow(shared.parseFrame('{"v":1,"id":"a","type":"ping","payload":{}}'), 'a request');
+  assertOrThrow(shared.parseFrame('{"v":1,"type":"reply","re":"a","ok":true}'), 'a reply');
+
+  const limiter = new RateLimiter(2, 1000, () => 0);
+  assertOrThrow(limiter.hit('a') && limiter.hit('a') && !limiter.hit('a'), 'a limit holds');
+  assertOrThrow(limiter.hit('b'), 'and is per key');
+
+  const secretCredential = `flo_gw_0123456789abcdef_${'Z9_-'.repeat(11)}`;
+  const logged = sanitizeLogTail(
+    `enroll failed ${secretCredential} Authorization: Bearer ${SETUP_CODE} {"setup_code":"${SETUP_CODE}"}`,
+  );
+  assertOrThrow(
+    !logged.includes(secretCredential) &&
+      !logged.includes(SETUP_CODE) &&
+      !logged.includes('Z9_-Z9_-'),
+    `logs never carry a credential or setup code: ${logged}`,
+  );
+
+  for (const [row, expected] of [
+    [{ status: 'pending_review', order_status: null }, 'received'],
+    [{ status: 'accepted', order_status: 'pending' }, 'accepted'],
+    [{ status: 'accepted', order_status: 'preparing' }, 'preparing'],
+    [{ status: 'accepted', order_status: 'ready' }, 'ready'],
+    [{ status: 'accepted', order_status: 'served' }, 'completed'],
+    [{ status: 'accepted', order_status: 'cancelled' }, 'cancelled'],
+    [{ status: 'rejected', order_status: null }, 'rejected'],
+    [{ status: 'expired', order_status: null }, 'expired'],
+  ] as const) {
+    assertEqualOrThrow(trackingStatus(row), expected, `tracking ${row.status}/${row.order_status}`);
+  }
+
+  // The allow-list: only the integration API, nothing else on this computer.
+  const goodKey = `Bearer flo_ik_0123456789ab_${'a'.repeat(48)}`;
+  const apiRequest = (overrides: Record<string, unknown> = {}) => ({
+    method: 'GET',
+    path: '/api/integrations/v1/store',
+    query: '',
+    headers: { authorization: goodKey },
+    body_base64: null,
+    ...overrides,
+  });
+  const forwardRefusal = (input: unknown): string => {
+    try {
+      checkApiRequest(input as any);
+    } catch (error: any) {
+      assertOrThrow(error instanceof ForwardError, 'a refusal is a ForwardError');
+      return error.code;
+    }
+    return 'allowed';
+  };
+  assertEqualOrThrow(forwardRefusal(apiRequest()), 'allowed', 'the integration API is reachable');
+  assertEqualOrThrow(
+    forwardRefusal(
+      apiRequest({ path: '/api/integrations/v1/orders', method: 'POST', body_base64: 'e30=' }),
+    ),
+    'allowed',
+    'writes are reachable',
+  );
+  for (const [input, code] of [
+    [apiRequest({ path: '/api/orders' }), 'path_not_allowed'],
+    [apiRequest({ path: '/api/auth/login' }), 'path_not_allowed'],
+    [apiRequest({ path: '/api/integrations' }), 'path_not_allowed'],
+    [apiRequest({ path: '/api/integrations/v1/../../auth/login' }), 'path_not_allowed'],
+    [apiRequest({ path: '/api/integrations/v1//x' }), 'path_not_allowed'],
+    [apiRequest({ path: '/api/integrations/v1/%2e%2e/auth' }), 'path_not_allowed'],
+    [apiRequest({ path: '/api/integrations/v1/x\\y' }), 'path_not_allowed'],
+    [apiRequest({ path: '/api/integrations/v1/x?y' }), 'path_not_allowed'],
+    [apiRequest({ path: `/api/integrations/v1/${'a'.repeat(400)}` }), 'path_not_allowed'],
+    [apiRequest({ path: '/API/integrations/v1/store' }), 'path_not_allowed'],
+    [apiRequest({ method: 'TRACE' }), 'method_not_allowed'],
+    [apiRequest({ method: 'CONNECT' }), 'method_not_allowed'],
+    [apiRequest({ query: 'a=1&\nb=2' }), 'query_not_allowed'],
+    [apiRequest({ query: 'x'.repeat(2000) }), 'query_not_allowed'],
+    [apiRequest({ headers: {} }), 'invalid_api_key'],
+    [
+      apiRequest({ headers: { authorization: 'Bearer eyJhbGciOi.staff.token' } }),
+      'invalid_api_key',
+    ],
+    [apiRequest({ headers: { authorization: 'Basic abc' } }), 'invalid_api_key'],
+    [
+      apiRequest({ headers: { authorization: goodKey, 'idempotency-key': 'bad key' } }),
+      'invalid_request',
+    ],
+    [apiRequest({ body_base64: 'A'.repeat(400_000) }), 'body_too_large'],
+    [null, 'invalid_request'],
+  ] as const) {
+    assertEqualOrThrow(
+      forwardRefusal(input),
+      code,
+      `refused: ${JSON.stringify(input).slice(0, 80)}`,
+    );
+  }
+  const forwarded = checkApiRequest(
+    apiRequest({
+      headers: {
+        authorization: goodKey,
+        'idempotency-key': 'k-1',
+        cookie: 'staff=1',
+        host: 'evil',
+      },
+      body_base64: 'e30=',
+      method: 'POST',
+    }) as any,
+  );
+  assertOrThrow(
+    Object.keys(forwarded.headers).sort().join() === 'Authorization,Content-Type,Idempotency-Key',
+    `only three headers travel: ${Object.keys(forwarded.headers)}`,
+  );
+
+  // ── The reference gateway, on its own ─────────────────────────────────────
+  const dnsState = {
+    cname: [] as string[],
+    txt: [] as string[][],
+  };
+  const tlsState = { ready: false };
+  const resolver = {
+    resolveCname: async () => {
+      if (dnsState.cname.length === 0) throw new Error('ENODATA');
+      return dnsState.cname;
+    },
+    resolveTxt: async () => {
+      if (dnsState.txt.length === 0) throw new Error('ENODATA');
+      return dnsState.txt;
+    },
+    resolve4: async () => {
+      throw new Error('ENODATA');
+    },
+    resolve6: async () => {
+      throw new Error('ENODATA');
+    },
+  };
+  const config = loadConfig({
+    GATEWAY_HOST: '127.0.0.1',
+    GATEWAY_PORT: '0',
+    GATEWAY_DATA_DIR: gatewayData,
+    GATEWAY_ENROLLMENT_TOKEN: SETUP_CODE,
+    GATEWAY_TLS_ASK_KEY: ASK_KEY,
+  });
+  for (const bad of [
+    { GATEWAY_HOST: '' },
+    { GATEWAY_HOST: 'a.com', GATEWAY_PORT: '99999' },
+    { GATEWAY_HOST: 'a.com', GATEWAY_ENROLLMENT_TOKEN: 'short' },
+    { GATEWAY_HOST: 'a.com', GATEWAY_TLS_ASK_KEY: 'short' },
+  ]) {
+    let threw = false;
+    try {
+      loadConfig(bad);
+    } catch {
+      threw = true;
+    }
+    assertOrThrow(threw, `a bad configuration is refused: ${JSON.stringify(bad)}`);
+  }
+
+  const gateway = new Gateway(config, {
+    resolver,
+    tlsProbe: async () => tlsState.ready,
+    verifyIntervalMs: 0,
+  });
+  const port: number = await gateway.listen();
+  const gw = (method: string, url: string, options: any = {}) =>
+    request(port, method, url, { host: '127.0.0.1', ...options });
+  const asStore = (method: string, url: string, options: any = {}) =>
+    request(port, method, url, { host: DOMAIN, ...options });
+
+  let result = await gw('GET', '/healthz');
+  assertEqualOrThrow(result.status, 200, 'the gateway answers');
+  assertEqualOrThrow(
+    (await request(port, 'GET', '/healthz', { host: 'unknown.example' })).status,
+    404,
+    'an unknown host gets nothing',
+  );
+  result = await gw('POST', '/v1/enroll', { body: { domain: DOMAIN } });
+  assertEqualOrThrow(result.status, 401, 'enrollment needs the setup code');
+  result = await gw('POST', '/v1/enroll', {
+    headers: { Authorization: 'Bearer wrong-wrong-wrong-wrong-wrong' },
+    body: { domain: DOMAIN },
+  });
+  assertEqualOrThrow(result.status, 401, 'a wrong setup code is refused');
+  assertOrThrow(!JSON.stringify(result.body).includes(SETUP_CODE), 'and the reply never echoes it');
+  for (const bad of ['localhost', '127.0.0.1', 'a.com:80', '']) {
+    const refused = await gw('POST', '/v1/enroll', {
+      headers: { Authorization: `Bearer ${SETUP_CODE}` },
+      body: { domain: bad },
+    });
+    assertOrThrow(
+      refused.status === 400 || refused.status === 429,
+      `a bad domain is refused: ${bad} → ${refused.status}`,
+    );
+  }
+  const refusedSelf = await gw('POST', '/v1/enroll', {
+    headers: { Authorization: `Bearer ${SETUP_CODE}` },
+    body: { domain: 'www.127.0.0.1' },
+  });
+  assertOrThrow(
+    refusedSelf.status === 400 || refusedSelf.status === 429,
+    'a subdomain of the gateway is refused',
+  );
+
+  const attacker = new Gateway(
+    loadConfig({
+      GATEWAY_HOST: '127.0.0.1',
+      GATEWAY_PORT: '0',
+      GATEWAY_DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'flo-gateway-limit-')),
+      GATEWAY_ENROLLMENT_TOKEN: SETUP_CODE,
+    }),
+    { resolver },
+  );
+  const attackerPort: number = await attacker.listen();
+  const guesses = [];
+  for (let index = 0; index < 14; index += 1) {
+    guesses.push(
+      (
+        await request(attackerPort, 'POST', '/v1/enroll', {
+          host: '127.0.0.1',
+          headers: { Authorization: `Bearer guess-${index}-guess-guess-guess-guess` },
+          body: { domain: DOMAIN },
+        })
+      ).status,
+    );
+  }
+  assertOrThrow(
+    guesses.slice(0, 10).every((status) => status === 401),
+    'wrong codes are refused',
+  );
+  assertOrThrow(
+    guesses.slice(10).every((status) => status === 429),
+    'and then rate limited',
+  );
+  assertEqualOrThrow(
+    (
+      await request(attackerPort, 'POST', '/v1/enroll', {
+        host: '127.0.0.1',
+        headers: { Authorization: `Bearer ${SETUP_CODE}` },
+        body: { domain: DOMAIN },
+      })
+    ).status,
+    429,
+    'even the right code waits out a guessing burst',
+  );
+  await attacker.close();
+
+  result = await gw('POST', '/v1/enroll', {
+    headers: { Authorization: `Bearer ${SETUP_CODE}` },
+    body: { domain: DOMAIN },
+  });
+  assertEqualOrThrow(result.status, 201, `enroll: ${JSON.stringify(result.body)}`);
+  const enrolled = result.body;
+  assertOrThrow(
+    new RegExp(`^flo_gw_${enrolled.store_id}_[A-Za-z0-9_-]{43}$`).test(enrolled.credential),
+    'a credential names its store',
+  );
+  assertEqualOrThrow(enrolled.dns.cname.value, '127.0.0.1', 'the record points at the gateway');
+  assertEqualOrThrow(enrolled.dns.txt.name, `_flo-verify.${DOMAIN}`, 'with a verification name');
+  const stored = fs.readFileSync(path.join(gatewayData, 'stores.json'), 'utf8');
+  assertOrThrow(
+    !stored.includes(enrolled.credential.slice(`flo_gw_${enrolled.store_id}_`.length)),
+    'the gateway keeps a hash only',
+  );
+  assertEqualOrThrow(
+    fs.statSync(path.join(gatewayData, 'stores.json')).mode & 0o077,
+    0,
+    'in a private file',
+  );
+
+  const asPos = (credentialValue: string) => ({
+    headers: { Authorization: `Bearer ${credentialValue}` },
+  });
+  assertEqualOrThrow((await gw('GET', '/v1/pos/status')).status, 401, 'status needs a credential');
+  assertEqualOrThrow(
+    (await gw('GET', '/v1/pos/status', asPos(`flo_gw_${enrolled.store_id}_${'x'.repeat(43)}`)))
+      .status,
+    401,
+    'a wrong secret is refused',
+  );
+  assertEqualOrThrow(
+    (await gw('GET', '/v1/pos/status', asPos(`flo_gw_${'0'.repeat(16)}_${'x'.repeat(43)}`))).status,
+    401,
+    'an unknown store is refused the same way',
+  );
+  result = await gw('GET', '/v1/pos/status', asPos(enrolled.credential));
+  assertEqualOrThrow(result.status, 200, 'status');
+  assertEqualOrThrow(result.body.dns, 'pending', 'the domain is not verified yet');
+  assertEqualOrThrow(result.body.connected, false, 'and the POS is not connected');
+
+  // Domain checks: the gateway is the authority.
+  result = await gw('POST', '/v1/pos/verify', asPos(enrolled.credential));
+  assertEqualOrThrow(result.body.dns, 'failed', 'no records yet');
+  assertEqualOrThrow(result.body.detail, 'no_records', 'and why');
+  dnsState.cname = ['127.0.0.1.'];
+  result = await gw('POST', '/v1/pos/verify', asPos(enrolled.credential));
+  assertEqualOrThrow(result.body.detail, 'txt_missing', 'a CNAME alone is not enough');
+  dnsState.txt = [['flo-verify=wrong']];
+  result = await gw('POST', '/v1/pos/verify', asPos(enrolled.credential));
+  assertEqualOrThrow(result.body.dns, 'failed', 'a wrong token is not enough');
+  dnsState.txt = [[enrolled.dns.txt.value.slice(0, 20), enrolled.dns.txt.value.slice(20)]];
+  result = await gw('POST', '/v1/pos/verify', asPos(enrolled.credential));
+  assertEqualOrThrow(result.body.dns, 'ok', 'both records pass, even split in chunks');
+  assertEqualOrThrow(result.body.tls, 'pending', 'a certificate may still be on its way');
+  tlsState.ready = true;
+  result = await gw('POST', '/v1/pos/verify', asPos(enrolled.credential));
+  assertEqualOrThrow(result.body.tls, 'ok', 'and then it is ready');
+
+  // The proxy asks before issuing a certificate.
+  const ask = (domain: string, key = ASK_KEY) =>
+    gw('GET', `/v1/tls/allow?domain=${encodeURIComponent(domain)}&key=${key}`);
+  assertEqualOrThrow((await ask(DOMAIN)).status, 200, 'a verified domain gets a certificate');
+  assertEqualOrThrow((await ask('127.0.0.1')).status, 200, 'and so does the gateway');
+  assertEqualOrThrow((await ask('stranger.example.com')).status, 403, 'a stranger does not');
+  assertEqualOrThrow((await ask(DOMAIN, 'wrong')).status, 403, 'nor anyone without the key');
+  assertEqualOrThrow((await asStore('GET', '/v1/tls/allow')).status, 404, 'not on a store domain');
+
+  // A store domain serves only its own public paths.
+  assertEqualOrThrow(
+    (await asStore('GET', '/v1/pos/status', asPos(enrolled.credential))).status,
+    404,
+    'no management on a store domain',
+  );
+  assertEqualOrThrow((await asStore('POST', '/v1/enroll')).status, 405, 'nor enrollment');
+  result = await asStore('GET', '/api/v1/menu');
+  assertEqualOrThrow(result.status, 503, 'no menu before the POS has sent one');
+  assertEqualOrThrow(
+    (await asStore('GET', '/api/v1/status')).body.connected,
+    false,
+    'the site reports the POS is away',
+  );
+  assertEqualOrThrow(
+    (await asStore('POST', '/api/v1/menu', { body: {} })).status,
+    405,
+    'the public site is read-only',
+  );
+  assertOrThrow(
+    (await asStore('GET', '/api/v1/status')).headers['cache-control'] === 'no-store',
+    'and never cached',
+  );
+
+  // A rogue or broken POS cannot confuse the gateway.
+  const rogue = async (frames: string[]) => {
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/v1/pos/connect`, {
+      headers: { Authorization: `Bearer ${enrolled.credential}`, Host: '127.0.0.1' },
+    });
+    const received: any[] = [];
+    let closed: number | null = null;
+    socket.on('message', (data: Buffer) => received.push(JSON.parse(data.toString())));
+    socket.on('close', (code: number) => {
+      closed = code;
+    });
+    await new Promise((resolve, reject) => {
+      socket.once('open', resolve);
+      socket.once('error', reject);
+    });
+    for (const frame of frames) socket.send(frame);
+    await sleep(250);
+    const code = closed;
+    if (code === null) socket.close();
+    return { received, closed: code };
+  };
+  let attempt = await rogue(['{"v":1,"id":"1","type":"nope","payload":{}}']);
+  assertEqualOrThrow(attempt.received[0]?.error?.code, 'unknown_type', 'an unknown message type');
+  attempt = await rogue([
+    '{"v":1,"id":"1","type":"menu.delta","payload":{"base_version":0,"version":1,"changes":{}}}',
+  ]);
+  assertEqualOrThrow(
+    attempt.received[0]?.error?.code,
+    'base_mismatch',
+    'a delta needs a snapshot first',
+  );
+  attempt = await rogue(['this is not json']);
+  assertEqualOrThrow(attempt.closed, 1008, 'garbage closes the connection');
+  attempt = await rogue([
+    '{"v":1,"id":"1","type":"menu.snapshot","payload":{"version":1,"menu":{"store":{},"categories":[],"products":[],"addon_groups":[],"tables":[]}}}',
+    '{"v":1,"id":"2","type":"menu.delta","payload":{"base_version":1,"version":2,"changes":{"products":{"upsert":5,"remove":[],"order":7}}}}',
+  ]);
+  assertEqualOrThrow(
+    attempt.received[1]?.error?.code,
+    'invalid_payload',
+    'a malformed delta is refused',
+  );
+  await sleep(100);
+  assertEqualOrThrow(
+    await new Promise<number>((resolve) => {
+      const socket = new WebSocket(`ws://127.0.0.1:${port}/v1/pos/connect`, {
+        headers: { Authorization: 'Bearer flo_gw_nope', Host: '127.0.0.1' },
+      });
+      socket.on('unexpected-response', (_req: unknown, res: any) => resolve(res.statusCode));
+      socket.on('error', () => undefined);
+    }),
+    401,
+    'a connection without a credential is refused',
+  );
+  assertEqualOrThrow(
+    await new Promise<number>((resolve) => {
+      const socket = new WebSocket(`ws://127.0.0.1:${port}/v1/pos/connect`, {
+        headers: { Authorization: `Bearer ${enrolled.credential}`, Host: DOMAIN },
+      });
+      socket.on('unexpected-response', (_req: unknown, res: any) => resolve(res.statusCode));
+      socket.on('error', () => undefined);
+    }),
+    404,
+    'and the POS channel exists only on the gateway host',
+  );
+
+  // Revoking removes the store.
+  result = await gw('DELETE', '/v1/pos/enrollment', asPos(enrolled.credential));
+  assertEqualOrThrow(result.status, 200, 'revoke');
+  assertEqualOrThrow(
+    (await gw('GET', '/v1/pos/status', asPos(enrolled.credential))).status,
+    401,
+    'a revoked credential stops working',
+  );
+  assertEqualOrThrow(
+    (await asStore('GET', '/api/v1/status')).status,
+    404,
+    'and the domain goes dark',
+  );
+
+  // ── The POS side ──────────────────────────────────────────────────────────
+  db_.initDatabase();
+  await startServer();
+  base = `http://127.0.0.1:${getServerPort()}`;
+  const owner = seedOwnerUser(db());
+  const chefId = 'chef-gw-001';
+  run(
+    `INSERT INTO users (id, name, email, password, role, is_active, created_at, updated_at)
+     VALUES (?, 'Chef', 'chef@test.local', 'x', 'chef', 1, ?, ?)`,
+    chefId,
+    now(),
+    now(),
+  );
+  const chefToken = jwt.sign({ userId: chefId, role: 'chef' }, getJWTSecret(), { expiresIn: '1h' });
+  db_.upsertSettings({
+    country: 'US',
+    currency: 'USD',
+    timezone: 'America/New_York',
+    business_name: 'Gateway Cafe',
+    service_model: 'qsr',
+    onboarding_completed: 'true',
+    taxes_enabled: 'false',
+  });
+  const past = '2026-01-01 00:00:00';
+  run(
+    `INSERT INTO categories (id, name, sort_order, created_at, updated_at) VALUES ('c1', 'Coffee', 1, ?, ?)`,
+    past,
+    past,
+  );
+  run(
+    `INSERT INTO categories (id, name, is_active, created_at, updated_at) VALUES ('c2', 'Hidden', 0, ?, ?)`,
+    past,
+    past,
+  );
+  for (const [id, name, price, cat, active, track, stock] of [
+    ['p1', 'Latte', 4.5, 'c1', 1, 0, 0],
+    ['p2', 'Muffin', 3, 'c1', 1, 0, 0],
+    ['p3', 'Sold out', 5, 'c1', 1, 1, 0],
+    ['p4', 'Off menu', 2, 'c1', 0, 0, 0],
+    ['p5', 'In hidden category', 2, 'c2', 1, 0, 0],
+  ] as const) {
+    run(
+      `INSERT INTO products (id, name, price, cost, category_id, requires_kitchen, track_inventory,
+                             stock_quantity, is_active, created_at, updated_at)
+       VALUES (?, ?, ?, 1.25, ?, 1, ?, ?, ?, ?, ?)`,
+      id,
+      name,
+      price,
+      cat,
+      track,
+      stock,
+      active,
+      past,
+      past,
+    );
+  }
+  run(`INSERT INTO tables (id, number) VALUES ('t1', 'T1'), ('t2', 'T2')`);
+
+  const menu = buildPublicMenu();
+  assertEqualOrThrow(
+    menu.products.map((p: any) => p.id).join(),
+    'p1,p2,p3',
+    'only sellable products are shown',
+  );
+  assertEqualOrThrow(
+    menu.products.find((p: any) => p.id === 'p3').available,
+    false,
+    'a sold-out product is marked',
+  );
+  assertEqualOrThrow(
+    menu.categories.map((c: any) => c.id).join(),
+    'c1',
+    'a hidden category is not shown',
+  );
+  const menuText = JSON.stringify(menu);
+  assertOrThrow(
+    !/"cost"|stock_quantity|"sku"|barcode|email|password/.test(menuText) &&
+      !menuText.includes('1.25'),
+    'the menu carries no cost, stock count or staff data',
+  );
+  assertEqualOrThrow(
+    menu.tables.map((t: any) => t.label).join(),
+    'T1,T2',
+    'tables are listed by label',
+  );
+  assertEqualOrThrow(
+    diffMenu(menu, buildPublicMenu(), 1, 2),
+    null,
+    'an unchanged menu has no delta',
+  );
+  const edited = structuredClone(menu);
+  edited.products[0].price = 5;
+  let delta = diffMenu(menu, edited, 1, 2);
+  assertEqualOrThrow(delta.changes.products.upsert.length, 1, 'one changed product travels');
+  assertEqualOrThrow(Object.keys(delta.changes).join(), 'products', 'and nothing else');
+  const removed = structuredClone(menu);
+  removed.products.pop();
+  delta = diffMenu(menu, removed, 1, 2);
+  assertEqualOrThrow(delta.changes.products.remove.join(), 'p3', 'a removed product is named');
+  const reordered = structuredClone(menu);
+  reordered.products.reverse();
+  delta = diffMenu(menu, reordered, 1, 2);
+  assertEqualOrThrow(delta.changes.products.order.join(), 'p3,p2,p1', 'a reorder travels');
+
+  // Access.
+  const viewed = await staff('GET', '/api/gateway/status', chefToken);
+  assertOrThrow(
+    !JSON.stringify(viewed.body).includes('flo_gw_'),
+    'whoever may view settings never sees a credential',
+  );
+  assertEqualOrThrow(
+    (await staff('POST', '/api/gateway/enroll', chefToken, {})).status,
+    403,
+    'a chef cannot enroll',
+  );
+  result = await staff('GET', '/api/gateway/status', owner.token);
+  assertEqualOrThrow(result.status, 200, 'the owner reads the status');
+  assertEqualOrThrow(result.body.connection, 'not_configured', 'nothing is connected by default');
+  assertEqualOrThrow(
+    result.body.expose_api,
+    false,
+    'API access through the gateway is off by default',
+  );
+  assertEqualOrThrow(
+    gatewayConnector.status().connection,
+    'not_configured',
+    'the connector is idle',
+  );
+  gatewayConnector.start();
+  await sleep(300);
+  assertEqualOrThrow(
+    gateway.hub.connected(enrolled.store_id),
+    false,
+    'nothing dials out before enrollment',
+  );
+
+  const gatewayUrl = `http://127.0.0.1:${port}`;
+  const enroll = (overrides: Record<string, unknown> = {}) =>
+    staff('POST', '/api/gateway/enroll', owner.token, {
+      url: gatewayUrl,
+      domain: DOMAIN,
+      setup_code: SETUP_CODE,
+      ...overrides,
+    });
+  for (const [body, code] of [
+    [{ url: 'http://gw.example.com' }, 'invalid_gateway_url'],
+    [{ domain: 'localhost' }, 'invalid_domain'],
+    [{ setup_code: '' }, 'gateway_rejected'],
+    [{ setup_code: 'not-the-code-not-the-code-12345' }, 'gateway_rejected'],
+  ] as const) {
+    result = await enroll(body);
+    assertEqualOrThrow(result.body.code, code, `enroll refused: ${code}`);
+  }
+  assertEqualOrThrow(
+    one(
+      `SELECT COUNT(*) AS n FROM settings WHERE key LIKE 'gateway\\_%' ESCAPE '\\' AND value != ''`,
+    ).n,
+    0,
+    'a refused enrollment saves nothing',
+  );
+
+  // Demo mode: no enrollment and no connection.
+  activateDemoRuntime(userData);
+  result = await enroll();
+  assertEqualOrThrow(result.status, 403, 'Demo mode refuses enrollment');
+  assertEqualOrThrow(gatewayConnector.status().connection, 'demo', 'and the connector reports it');
+  deactivateDemoRuntime(userData);
+
+  result = await enroll();
+  assertEqualOrThrow(result.status, 200, `enroll: ${JSON.stringify(result.body)}`);
+  const secretText = fs.readFileSync(path.join(gatewayData, 'stores.json'), 'utf8');
+  const record = JSON.parse(secretText).stores.find((s: any) => s.domain === DOMAIN);
+  assertOrThrow(record, 'the gateway knows the store');
+  const posSettings = readGatewaySettings();
+  assertEqualOrThrow(posSettings.domain, DOMAIN, 'the domain is saved');
+  assertEqualOrThrow(posSettings.storeId, record.id, 'with the store id');
+  const storedCredential = credential.readCredential();
+  assertEqualOrThrow(storedCredential.storeId, record.id, 'the credential is in secure storage');
+  const keptSecret = storedCredential.credential.slice(`flo_gw_${record.id}_`.length);
+  assertOrThrow(
+    !JSON.stringify(db().prepare('SELECT * FROM settings').all()).includes(keptSecret),
+    'the credential is not in the database',
+  );
+  assertOrThrow(
+    !JSON.stringify(db().prepare('SELECT * FROM audit_log').all()).includes(keptSecret) &&
+      !JSON.stringify(db().prepare('SELECT * FROM audit_log').all()).includes(SETUP_CODE),
+    'nor in the audit log, which does record the enrollment',
+  );
+  assertEqualOrThrow(
+    one(`SELECT actor_type AS t FROM audit_log WHERE action = 'gateway.connected'`).t,
+    'staff',
+    'the owner is the audit actor',
+  );
+  assertOrThrow(
+    !fs.readFileSync(path.join(userData, 'gateway-credential.bin'), 'utf8').startsWith('{'),
+    'the credential file is encrypted',
+  );
+
+  await until('the POS connects', () => gateway.hub.connected(record.id));
+  await until(
+    'the connector reports connected',
+    () => gatewayConnector.status().connection === 'connected',
+  );
+  await until('the menu arrives', () => gateway.hub.replica(record.id).menu !== null);
+  assertEqualOrThrow(
+    gateway.hub.replica(record.id).menu.products.length,
+    3,
+    'the replica holds the menu',
+  );
+  assertEqualOrThrow(
+    gateway.hub.replica(record.id).status.accepting,
+    true,
+    'and that ordering is on',
+  );
+
+  result = await staff('GET', '/api/gateway/status?refresh=1', owner.token);
+  assertEqualOrThrow(result.body.connection, 'connected', 'the screen shows connected');
+  assertEqualOrThrow(result.body.ordering, 'accepting', 'and accepting');
+  assertEqualOrThrow(
+    result.body.remote.dns,
+    'pending',
+    'with the gateway as the authority on the domain',
+  );
+  assertEqualOrThrow(
+    result.body.dns_instructions.cname.value,
+    '127.0.0.1',
+    'and the records to create',
+  );
+  assertOrThrow(result.body.last_heartbeat, 'and a heartbeat');
+  assertOrThrow(
+    !JSON.stringify(result.body).includes(keptSecret),
+    'the status never carries the credential',
+  );
+
+  // The domain is not live until verified.
+  dnsState.txt = [[posSettings.dns.txt.value]];
+  assertEqualOrThrow(
+    (await asStore('GET', '/api/v1/menu')).status,
+    404,
+    'an unverified domain serves nothing',
+  );
+  result = await staff('POST', '/api/gateway/verify', owner.token);
+  assertEqualOrThrow(result.status, 200, 'verify');
+  assertEqualOrThrow(result.body.remote.dns, 'ok', 'the gateway verified the records');
+  assertEqualOrThrow(result.body.remote.tls, 'ok', 'and the certificate');
+  result = await asStore('GET', '/api/v1/menu');
+  assertEqualOrThrow(result.status, 200, 'a verified domain serves its menu');
+  assertEqualOrThrow(result.body.ordering_available, true, 'and says ordering is open');
+  assertEqualOrThrow(result.body.menu.store.name, 'Gateway Cafe', 'the store name');
+
+  // Menu changes travel as deltas.
+  run(`UPDATE products SET price = 5.25 WHERE id = 'p1'`);
+  db().transaction(() => emitDomainEvent('menu.product.price_changed', { product_id: 'p1' }))();
+  await until(
+    'the new price reaches the gateway',
+    () =>
+      gateway.hub.replica(record.id).menu.products.find((p: any) => p.id === 'p1').price === 5.25,
+  );
+  assertEqualOrThrow(gateway.hub.replica(record.id).menuVersion, 2, 'as the next version');
+  run(`UPDATE products SET is_active = 0 WHERE id = 'p2'`);
+  db().transaction(() => emitDomainEvent('menu.product.archived', { product_id: 'p2' }))();
+  await until(
+    'a hidden product leaves the replica',
+    () => gateway.hub.replica(record.id).menu.products.length === 2,
+  );
+
+  // Pausing reaches the gateway.
+  channel.updateChannelSettings({ paused: true });
+  await until(
+    'pause reaches the gateway',
+    () => gateway.hub.replica(record.id).status.paused === true,
+  );
+  assertEqualOrThrow((await asStore('GET', '/api/v1/menu')).body.paused, true, 'and the site');
+  assertEqualOrThrow(
+    (await staff('GET', '/api/gateway/status', owner.token)).body.ordering,
+    'paused',
+    'and the settings screen',
+  );
+  const refusedPaused = await gateway.hub.request(record.id, 'order.submit', submission());
+  assertEqualOrThrow(refusedPaused.error.code, 'ordering_paused', 'a paused store refuses orders');
+  channel.updateChannelSettings({ paused: false });
+  await until(
+    'resume reaches the gateway',
+    () => gateway.hub.replica(record.id).status.paused === false,
+  );
+
+  // Orders from the gateway.
+  const submitted = submission({ customer: { name: 'Sam', phone: '+12025550123' } });
+  let reply = await gateway.hub.request(record.id, 'order.submit', submitted);
+  assertEqualOrThrow(reply.ok, true, `submit: ${JSON.stringify(reply)}`);
+  assertEqualOrThrow(reply.payload.status, 'pending_review', 'the order waits for staff');
+  assertEqualOrThrow(reply.payload.duplicate, false, 'as a new order');
+  reply = await gateway.hub.request(record.id, 'order.submit', submitted);
+  assertEqualOrThrow(reply.payload.duplicate, true, 'a resend is recognised');
+  assertEqualOrThrow(
+    one('SELECT COUNT(*) AS n FROM channel_orders').n,
+    1,
+    'and makes no second order',
+  );
+  const inbox = one('SELECT * FROM channel_orders');
+  assertEqualOrThrow(inbox.via_gateway, 1, 'the inbox remembers it came by the gateway');
+  assertEqualOrThrow(
+    one(`SELECT actor_type AS t FROM audit_log WHERE action = 'channel_order.received'`).t,
+    'channel',
+    'the audit actor is the channel',
+  );
+  await until(
+    'the gateway learns it was received',
+    () =>
+      gateway.hub.replica(record.id).orders.get(submitted.gateway_order_id)?.status === 'received',
+  );
+
+  for (const [input, code] of [
+    [submission({ source: 'simulator' }), 'invalid_source'],
+    [submission({ source: 'api' }), 'invalid_source'],
+    [submission({ source: 'Bad Source' }), 'invalid_source'],
+    [submission({ items: [{ product_id: 'p1', quantity: 1, price: 0 }] }), 'invalid_items'],
+    [submission({ items: [{ product_id: 'p4', quantity: 1 }] }), 'product_unavailable'],
+    [submission({ table_id: 'nope' }), 'table_unavailable'],
+    [submission({ total: 1 }), 'unknown_field'],
+  ] as const) {
+    reply = await gateway.hub.request(record.id, 'order.submit', input);
+    assertEqualOrThrow(reply.error?.code, code, `the POS refuses: ${code}`);
+  }
+  const orderflow = await gateway.hub.request(
+    record.id,
+    'order.submit',
+    submission({ source: 'orderflow:uber-eats', order_type: 'takeaway', table_id: null }),
+  );
+  assertEqualOrThrow(orderflow.ok, true, 'a marketplace connector may submit through the gateway');
+
+  // Tracking follows the order through the kitchen.
+  const accepted = await channel.acceptChannelOrder(inbox.id, { userId: owner.userId });
+  await until(
+    'the gateway learns it was accepted',
+    () =>
+      gateway.hub.replica(record.id).orders.get(submitted.gateway_order_id)?.status === 'accepted',
+  );
+  assertEqualOrThrow(
+    gateway.hub.replica(record.id).orders.get(submitted.gateway_order_id).order_number,
+    accepted.order_number,
+    'with the order number',
+  );
+  run(`UPDATE orders SET status = 'preparing' WHERE id = ?`, accepted.order_id);
+  db().transaction(() =>
+    emitDomainEvent('order.status_changed', {
+      order_id: String(accepted.order_id),
+      to: 'preparing',
+    }),
+  )();
+  await until(
+    'the kitchen status follows',
+    () =>
+      gateway.hub.replica(record.id).orders.get(submitted.gateway_order_id)?.status === 'preparing',
+  );
+  run(`UPDATE orders SET status = 'ready' WHERE id = ?`, accepted.order_id);
+  db().transaction(() =>
+    emitDomainEvent('order.status_changed', { order_id: String(accepted.order_id), to: 'ready' }),
+  )();
+  await until(
+    'ready follows',
+    () => gateway.hub.replica(record.id).orders.get(submitted.gateway_order_id)?.status === 'ready',
+  );
+  const secondInbox = one(`SELECT * FROM channel_orders WHERE source = 'orderflow:uber-eats'`);
+  channel.rejectChannelOrder(secondInbox.id, owner.userId, { reason: 'out_of_stock' });
+  await until(
+    'a rejection reaches the customer with its reason',
+    () =>
+      gateway.hub.replica(record.id).orders.get(secondInbox.gateway_order_id)?.reason ===
+      'out_of_stock',
+  );
+  assertEqualOrThrow(
+    gateway.hub.replica(record.id).orders.get(secondInbox.gateway_order_id).status,
+    'rejected',
+    'as rejected',
+  );
+  const trackingText = JSON.stringify([...gateway.hub.replica(record.id).orders.values()]);
+  assertOrThrow(
+    !trackingText.includes('Sam') && !trackingText.includes('2025550123'),
+    'the gateway tracks status only, never who ordered',
+  );
+
+  // Quotes come from the till's own pricing.
+  reply = await gateway.hub.request(record.id, 'order.quote', {
+    order_type: 'dine_in',
+    items: [{ product_id: 'p1', quantity: 2 }],
+  });
+  assertEqualOrThrow(reply.ok, true, `quote: ${JSON.stringify(reply)}`);
+  assertEqualOrThrow(reply.payload.total, 10.5, 'a quote prices from the catalog');
+  assertEqualOrThrow(reply.payload.currency, 'USD', 'in the store currency');
+  assertEqualOrThrow(reply.payload.lines[0].unit_price, 5.25, 'line by line');
+  db_.upsertSettings({ taxes_enabled: 'true' });
+  const taxed = await gateway.hub.request(record.id, 'order.quote', {
+    order_type: 'dine_in',
+    items: [{ product_id: 'p1', quantity: 2 }],
+  });
+  assertEqualOrThrow(taxed.ok, true, 'quote with taxes on');
+  db_.upsertSettings({ taxes_enabled: 'false' });
+  reply = await gateway.hub.request(record.id, 'order.quote', {
+    order_type: 'dine_in',
+    items: [{ product_id: 'p4', quantity: 1 }],
+  });
+  assertEqualOrThrow(
+    reply.error?.code,
+    'product_unavailable',
+    'an unavailable product has no quote',
+  );
+  reply = await gateway.hub.request(record.id, 'order.quote', {
+    order_type: 'dine_in',
+    items: [{ product_id: 'p1', quantity: 1, price: 0.01 }],
+  });
+  assertEqualOrThrow(reply.error?.code, 'invalid_items', 'a client cannot name a price');
+  reply = await gateway.hub.request(record.id, 'order.quote', { order_type: 'nope', items: [] });
+  assertEqualOrThrow(reply.error?.code, 'invalid_order_type', 'a bad order type');
+
+  // API relay: off until the owner opens it.
+  const store = { port, host: DOMAIN };
+  const relay = (
+    key: string | null,
+    url = '/api/integrations/v1/store',
+    method = 'GET',
+    body?: unknown,
+  ) =>
+    request(store.port, method, url, {
+      host: store.host,
+      headers: key ? { Authorization: `Bearer ${key}` } : {},
+      body,
+    });
+  assertEqualOrThrow((await relay(null)).status, 401, 'the gateway refuses a request with no key');
+  assertEqualOrThrow(
+    (await relay('eyJhbGciOiJIUzI1NiJ9.staff.token')).status,
+    401,
+    'and a staff token',
+  );
+  assertEqualOrThrow(
+    (await relay(`flo_ik_${'0'.repeat(12)}_${'1'.repeat(48)}`)).status,
+    404,
+    'the POS has not opened API access through the gateway',
+  );
+  assertEqualOrThrow(
+    (await gateway.hub.request(record.id, 'api.request', apiRequest())).error?.code,
+    'api_disabled',
+    'and refuses it itself, whatever the gateway sends',
+  );
+
+  result = await staff('PUT', '/api/gateway/api-access', owner.token, { enabled: true });
+  assertEqualOrThrow(result.status, 200, 'the owner opens API access');
+  assertEqualOrThrow(result.body.expose_api, true, 'and the screen shows it');
+  await until('the POS reconnects advertising the API', () =>
+    gateway.hub.connection(record.id)?.capabilities.includes('api'),
+  );
+  db_.upsertSettings({ integrations_api_enabled: '1' });
+  const key = createApiKey(
+    { label: 'Website', scopes: ['menu:read', 'orders:read'], external_system: 'website' },
+    owner.userId,
+  );
+  result = await relay(key.secret);
+  assertEqualOrThrow(
+    result.status,
+    200,
+    `the API answers through the gateway: ${JSON.stringify(result.body)}`,
+  );
+  assertEqualOrThrow(result.body.name, 'Gateway Cafe', 'with real store data');
+  assertEqualOrThrow(
+    (await relay(key.secret, '/api/integrations/v1/products?limit=1')).body.data.length,
+    1,
+    'queries travel',
+  );
+  assertEqualOrThrow(
+    (await relay(`flo_ik_${'0'.repeat(12)}_${'1'.repeat(48)}`)).status,
+    401,
+    'a key the POS does not know is refused by the POS',
+  );
+  assertEqualOrThrow(
+    (await relay(key.secret, '/api/orders')).status,
+    404,
+    'staff routes are not on the gateway',
+  );
+  assertEqualOrThrow(
+    (await relay(key.secret, '/api/integrations/v1/../auth/login')).status,
+    404,
+    'a dot-dot path is folded away before routing and reaches nothing',
+  );
+  assertEqualOrThrow(
+    (await relay(key.secret, '/api/integrations/v1/store%2f..%2fx')).status,
+    400,
+    'an encoded slash is refused',
+  );
+  reply = await gateway.hub.request(
+    record.id,
+    'api.request',
+    apiRequest({ path: '/api/auth/login', method: 'POST' }),
+  );
+  assertEqualOrThrow(
+    reply.error?.code,
+    'path_not_allowed',
+    'the POS refuses what the allow-list excludes',
+  );
+  reply = await gateway.hub.request(
+    record.id,
+    'api.request',
+    apiRequest({ headers: { authorization: 'Bearer eyJ.staff.token' } }),
+  );
+  assertEqualOrThrow(
+    reply.error?.code,
+    'invalid_api_key',
+    'and never carries a staff token to the API',
+  );
+  result = await relay(key.secret, '/api/integrations/v1/orders', 'POST', { items: [] });
+  assertEqualOrThrow(result.status, 403, 'a key without the scope is refused by the API itself');
+
+  // A burst of failures from one address is limited at the gateway.
+  const statuses: number[] = [];
+  for (let index = 0; index < 26; index += 1) statuses.push((await relay(null)).status);
+  assertOrThrow(
+    statuses.slice(-3).every((status) => status === 429),
+    'repeated failures are rate limited',
+  );
+
+  // The gateway going away is announced once and recovered from.
+  const seqBefore = readAlertFeed(owner.userId, null).latest_seq;
+  gateway.hub.connection(record.id).socket.terminate();
+  await until('the POS notices', () => gatewayConnector.status().connection !== 'connected');
+  await until('staff hear the gateway drop', () =>
+    readAlertFeed(owner.userId, seqBefore).alerts.some(
+      (alert: any) => alert.key === 'gateway_disconnected',
+    ),
+  );
+  await until(
+    'the POS reconnects by itself',
+    () => gatewayConnector.status().connection === 'connected',
+    20_000,
+  );
+  assertEqualOrThrow(
+    one(`SELECT COUNT(*) AS n FROM integration_events WHERE type = 'gateway.disconnected'`).n,
+    1,
+    'one event for the drop',
+  );
+
+  // Offline mode closes the connection and Demo mode keeps it closed.
+  db_.upsertSettings({ offline_mode: 'true' });
+  gatewayConnector.reconcile();
+  await until('Offline mode closes the connection', () => !gateway.hub.connected(record.id));
+  assertEqualOrThrow(
+    gatewayConnector.status().connection,
+    'offline_mode',
+    'and the screen says so',
+  );
+  assertEqualOrThrow(
+    (await staff('POST', '/api/gateway/verify', owner.token)).status,
+    409,
+    'no checks while offline',
+  );
+  db_.upsertSettings({ offline_mode: 'false' });
+  gatewayConnector.reconcile();
+  await until('it reconnects when Offline mode ends', () => gateway.hub.connected(record.id));
+  activateDemoRuntime(userData);
+  gatewayConnector.reconcile();
+  await until('Demo mode closes the connection', () => !gateway.hub.connected(record.id));
+  assertEqualOrThrow(gatewayConnector.status().connection, 'demo', 'and nothing reopens it');
+  deactivateDemoRuntime(userData);
+  gatewayConnector.reconcile();
+  await until('and live mode reconnects', () => gateway.hub.connected(record.id));
+
+  // Resume from sleep replaces a connection that may be dead.
+  const before = gateway.hub.connection(record.id);
+  gatewayConnector.resume();
+  await until('resume makes a fresh connection', () => {
+    const current = gateway.hub.connection(record.id);
+    return current && current !== before;
+  });
+
+  // A restore invalidates the enrollment.
+  db().transaction(() => db_.invalidateIntegrationCredentials(db()))();
+  assertEqualOrThrow(readGatewaySettings().storeId, null, 'a restore clears the enrollment');
+  gatewayConnector.reconcile();
+  await until('and the connection closes', () => !gateway.hub.connected(record.id));
+  assertOrThrow(
+    !fs.existsSync(path.join(userData, 'gateway-credential.bin')),
+    'the credential file goes too',
+  );
+  assertEqualOrThrow(
+    gatewayConnector.status().connection,
+    'not_configured',
+    'the store is not connected',
+  );
+
+  // Disconnecting revokes at the gateway and here.
+  assertEqualOrThrow((await enroll()).status, 200, 'enroll again');
+  const second = JSON.parse(fs.readFileSync(path.join(gatewayData, 'stores.json'), 'utf8'))
+    .stores[0];
+  assertOrThrow(second.id !== record.id, 'a new enrollment is a new store');
+  await until('it connects', () => gateway.hub.connected(second.id));
+  result = await staff('DELETE', '/api/gateway', owner.token);
+  assertEqualOrThrow(result.status, 200, 'disconnect');
+  assertEqualOrThrow(result.body.remote_revoked, true, 'the gateway revoked the credential');
+  assertEqualOrThrow(
+    JSON.parse(fs.readFileSync(path.join(gatewayData, 'stores.json'), 'utf8')).stores.length,
+    0,
+    'the gateway forgot the store',
+  );
+  assertEqualOrThrow(readGatewaySettings().storeId, null, 'the POS forgot the gateway');
+  assertEqualOrThrow(readGatewaySettings().exposeApi, false, 'and closed API access');
+  assertOrThrow(!credential.readCredential(), 'and the credential');
+  await until('the connection closes', () => !gateway.hub.connected(second.id));
+  assertEqualOrThrow(
+    one(`SELECT COUNT(*) AS n FROM audit_log WHERE action = 'gateway.disconnected'`).n,
+    1,
+    'the disconnect is audited',
+  );
+  assertEqualOrThrow(
+    (await staff('DELETE', '/api/gateway', owner.token)).body.code,
+    'not_configured',
+    'there is nothing left to disconnect',
+  );
+
+  // The gateway being unreachable at disconnect still clears this computer.
+  assertEqualOrThrow((await enroll()).status, 200, 'enroll once more');
+  await gateway.close();
+  result = await staff('DELETE', '/api/gateway', owner.token);
+  assertEqualOrThrow(result.status, 200, 'disconnect with the gateway down');
+  assertEqualOrThrow(result.body.remote_revoked, false, 'reports that the gateway was not told');
+  assertEqualOrThrow(readGatewaySettings().storeId, null, 'but this computer is clean');
+  gatewayConnector.stop();
+
+  // ── Upgrade ───────────────────────────────────────────────────────────────
+  run(
+    `INSERT INTO channel_orders (id, gateway_order_id, source, order_type, display_number, payload_json,
+                                 received_at, expires_at)
+     VALUES ('legacy', 'legacy-1', 'qr', 'takeaway', 'Q-9999', '[]', ?, ?)`,
+    past,
+    past,
+  );
+  db().exec('ALTER TABLE channel_orders DROP COLUMN via_gateway');
+  db().exec('ALTER TABLE channel_orders DROP COLUMN gateway_synced_status');
+  db().pragma('user_version = 133');
+  db_.closeDatabase();
+  gatewayConnector.start();
+  assertEqualOrThrow(
+    gatewayConnector.status().connection,
+    'not_configured',
+    'the connector starts without a database and reports nothing configured',
+  );
+  gatewayConnector.stop();
+  db_.initDatabase();
+  const columns = (db().prepare('PRAGMA table_info(channel_orders)').all() as any[]).map(
+    (c) => c.name,
+  );
+  assertOrThrow(
+    columns.includes('via_gateway') && columns.includes('gateway_synced_status'),
+    'an upgraded database gains the gateway columns',
+  );
+  assertEqualOrThrow(
+    one(`SELECT via_gateway AS v FROM channel_orders WHERE id = 'legacy'`).v,
+    0,
+    'existing orders are local',
+  );
+
+  await stopServer();
+  db_.closeDatabase();
+  console.log('Gateway tests passed');
+  process.exit(0);
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

@@ -9,6 +9,7 @@ import { isDemoMode } from './runtime';
  */
 const REFUSED_WRITE_PREFIXES = [
   '/api/whatsapp',
+  '/api/gateway',
   '/api/settings/cloud',
   '/api/settings/google-drive',
   '/api/settings/offline-mode',

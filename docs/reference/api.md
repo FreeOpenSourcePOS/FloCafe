@@ -1075,7 +1075,7 @@ Router: `main/routes/channel-orders.ts`. Full path: `/api/channel-orders`. Rate 
 
 | Method | Path          | Authorization           | Parameters                                                                   | Response                                                                                                                                                      |
 | ------ | ------------- | ----------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`  | `/summary`    | `channel-orders.manage` | none                                                                         | `{ pending, paused, simulate_available }`.                                                                                                                    |
+| `GET`  | `/summary`    | `channel-orders.manage` | none                                                                         | `{ pending, assists, paused, simulate_available }`.                                                                                                                    |
 | `GET`  | `/settings`   | `channel-orders.manage` | none                                                                         | `{ settings }`: `acceptance_mode`, `auto_accept_types`, `expiry_minutes`, `paused`.                                                                           |
 | `PUT`  | `/settings`   | `settings.manage`       | body: `acceptance_mode`, `auto_accept_types`, `expiry_minutes`, `paused`     | `{ settings }`. `400` `invalid_settings`.                                                                                                                     |
 | `PUT`  | `/pause`      | `channel-orders.manage` | body: `paused`                                                               | `{ settings }`. `400` `invalid_settings`.                                                                                                                     |
@@ -1084,6 +1084,40 @@ Router: `main/routes/channel-orders.ts`. Full path: `/api/channel-orders`. Rate 
 | `GET`  | `/:id`        | `channel-orders.manage` | path: `id`                                                                   | `{ order }` (includes `last_error` when automatic acceptance failed). `404` `not_found`.                                                                                                                                    |
 | `POST` | `/:id/accept` | `channel-orders.manage` | path: `id`; body: `edits`                                                    | `{ order }` (dine-in orders append to an open, unpaid, unsplit order on the table, preserving existing `special_instructions`; otherwise a new order is created). Requires `orders.create` (`403` `permission_denied`); `400` `invalid_edit`; `409` `not_pending`, `expired`, `in_progress`, `no_owner`, or refusal. |
 | `POST` | `/:id/reject` | `channel-orders.manage` | path: `id`; body: `reason`, `note`                                           | `{ order }`. `400` `invalid_reason`; `409` `not_pending` or `in_progress`.                                                                                    |
+| `GET`  | `/assists`    | `channel-orders.manage` | none | `{ assists }`: open customer requests for the waiter or the bill, oldest first. |
+| `POST` | `/assists/:id/resolve` | `channel-orders.manage` | path: `id` | `{ assist }`. `404` `not_found`. |
+
+### Table QR codes
+
+Router: `main/routes/table-qr.ts`. Full path: `/api/table-qr`. Routes share a limit of 120 requests per
+minute. Refusals are `{ error, code }`. Behaviour is in
+[Cloud integrations](../architecture/cloud-integrations.md#customer-ordering-page).
+
+| Method   | Path           | Authorization                      | Parameters                                                          | Response                                                                                                                                                       |
+| -------- | -------------- | ---------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`    | `/`            | `settings.view`                    | none                                                                | `{ codes, site, design, domain, store_name, language }`. A code has `id`, `kind`, `table_id`, `label`, `enabled`, `token`, `link`, dates. `link` is null until a domain is connected. Without `settings.manage`, `token` is empty and `link` is null. |
+| `PUT`    | `/site`        | `settings.manage`                  | body: `mode`, `pay_note`, `call_waiter`, `request_bill`, `counter_ordering`, `ask_name`, `ask_phone` | `{ site }`. `400` `invalid_settings`.                                                                                                                       |
+| `PUT`    | `/design`      | `settings.manage`                  | body: a design (`header`, `footer`, `wifi`, `logo`, `accent`, `size`, `error_level`, `language`, `direction`) | `{ design }`, cleaned; unknown or invalid fields fall back.                                                                                |
+| `DELETE` | `/design`      | `settings.manage`                  | none                                                                | `{ design }` reset to the default.                                                                                                                             |
+| `POST`   | `/rotate`      | `settings.manage`                  | body: `target` (`all` or a code id)                                 | `{ rotated, codes }`. The old printed codes stop working. `404` `not_found`.                                                                                   |
+| `PUT`    | `/:id/enabled` | `settings.manage`                  | path: `id`; body: `enabled`                                         | `{ code }`.                                                                                                                                                    |
+| `POST`   | `/render`      | `settings.manage`                  | body: `ids` (up to 200), `design` to preview unsaved changes        | `{ cards, preview }`: each card is an SVG. `preview` is true when no domain is connected and the cards use an example address.                                 |
+| `POST`   | `/print`       | `settings.manage` + `printing.execute` | body: `ids`, `paper_width` (58 or 80), `printer_id`, `design`     | `{ success, printed, printerName }`, plus `webusb` and `bytes` for a browser printer. `409` `domain_required`; `422` `no_codes`; `502` with the printer's reason. |
+
+### Ordering gateway
+
+Router: `main/routes/gateway.ts`. Full path: `/api/gateway`. Routes share a limit of 60 requests per
+minute, and writes are refused in Demo mode. Refusals are `{ error, code }`. The wire contract with the
+gateway is the [gateway protocol](gateway-protocol.md); the behaviour is in
+[Cloud integrations](../architecture/cloud-integrations.md#ordering-gateway).
+
+| Method   | Path          | Authorization     | Parameters                              | Response                                                                                                                                                                                                                                    |
+| -------- | ------------- | ----------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`    | `/status`     | `settings.view`   | query: `refresh=1` asks the gateway     | `{ connection, gateway_url, domain, dns_instructions, remote, remote_error, last_heartbeat, last_error, ordering, expose_api }`. `remote` is the gateway's own report of the domain. Never the credential.                                    |
+| `POST`   | `/enroll`     | `settings.manage` | body: `url`, `domain`, `setup_code`     | The status. `400` `invalid_gateway_url`, `invalid_domain` or `setup_code_required`; `502` `gateway_rejected`, `gateway_unreachable` or `enroll_failed`; `409` `secure_storage_unavailable` or `offline_mode`.                                  |
+| `POST`   | `/verify`     | `settings.manage` | none                                    | The status after the gateway re-checked the domain. `409` `not_configured` or `offline_mode`.                                                                                                                                               |
+| `PUT`    | `/api-access` | `settings.manage` | body: `enabled`                         | The status. Whether the gateway may relay integration API requests; off by default.                                                                                                                                                         |
+| `DELETE` | `/`           | `settings.manage` | none                                    | `{ remote_revoked }`. The credential and settings are cleared whether or not the gateway could be told. `409` `not_configured`.                                                                                                              |
 
 ### Demo mode
 

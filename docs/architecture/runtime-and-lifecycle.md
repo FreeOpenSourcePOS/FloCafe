@@ -35,8 +35,11 @@ continuing, so a quit during startup unwinds instead of half-starting. Before it
 2. `await startServer()` - the main API on `:3001`.
 3. `cloudSync.start()`, `telemetry.start()`, `startPostHog()`, `googleDrive.start()`, `startWebhooks()`
    (skipped in Demo mode), followed by `startChannelOrderSweep()` and `localBackup.start()`
-   (local-only, so they run in Demo mode too). These are launched without `await`: no optional or
-   background service may delay or fail startup.
+   (local-only, so they run in Demo mode too). `gatewayConnector.start()` follows: it starts no
+   connection until the owner has enrolled, never connects in Demo or Offline mode, and is not
+   started when `FLO_E2E_SKIP_OPTIONAL_NETWORK` is `1`. It reconciles again every 30 seconds, when
+   Offline mode turns on, and when the machine resumes from sleep. These are launched without
+   `await`: no optional or background service may delay or fail startup.
 4. `await startKdsServer()` - the KDS server on `:3002`.
 5. `await startServerApp()` - the server app on `:3003`.
 6. `await startSecureNetwork()`, then `startMdns()`, both unless `FLO_E2E_SKIP_OPTIONAL_NETWORK` is
@@ -136,18 +139,19 @@ The steps run in this order, which drains dependents before the things they depe
 | 6 | KDS server | yes |
 | 7 | cloud sync | yes |
 | 8 | channel orders | yes |
-| 9 | webhooks | yes |
-| 10 | telemetry | yes |
-| 11 | PostHog | yes |
-| 12 | Google Drive | yes |
-| 13 | local backup | yes |
-| 14 | WhatsApp | yes |
-| 15 | shutdown backup | yes |
-| 16 | Bonjour / mDNS | no |
-| 17 | HTTP handler drain | yes |
-| 18 | database admission | yes |
-| 19 | database request drain | yes |
-| 20 | close the database | close step |
+| 9 | gateway | yes |
+| 10 | webhooks | yes |
+| 11 | telemetry | yes |
+| 12 | PostHog | yes |
+| 13 | Google Drive | yes |
+| 14 | local backup | yes |
+| 15 | WhatsApp | yes |
+| 16 | shutdown backup | yes |
+| 17 | Bonjour / mDNS | no |
+| 18 | HTTP handler drain | yes |
+| 19 | database admission | yes |
+| 20 | database request drain | yes |
+| 21 | close the database | close step |
 
 Every HTTP listener is stopped before the database so that no handler can begin new database work
 after the drain starts. The close step is skipped if any earlier step that blocks the database

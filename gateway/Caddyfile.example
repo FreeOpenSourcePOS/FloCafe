@@ -1,0 +1,20 @@
+# On-demand TLS: Caddy asks the gateway before it issues a certificate for a name.
+# Replace the key with the value of GATEWAY_TLS_ASK_KEY and the host with GATEWAY_HOST.
+{
+	on_demand_tls {
+		ask http://127.0.0.1:8787/v1/tls/allow?key=REPLACE_WITH_GATEWAY_TLS_ASK_KEY
+	}
+}
+
+# The gateway's own host.
+gateway.example.com {
+	reverse_proxy 127.0.0.1:8787
+}
+
+# Every store's domain.
+https:// {
+	tls {
+		on_demand
+	}
+	reverse_proxy 127.0.0.1:8787
+}

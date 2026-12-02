@@ -1,0 +1,24 @@
+{
+  "name": "flocafe-gateway",
+  "version": "0.1.0",
+  "description": "Reference ordering gateway for FloCafe: outbound-only connection from the POS, public menu and API relay.",
+  "license": "MIT",
+  "private": true,
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "main": "dist/gateway/src/main.js",
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.json",
+    "start": "node dist/gateway/src/main.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "ws": "^8.23.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "@types/ws": "^8.18.2",
+    "typescript": "7.0.2"
+  }
+}

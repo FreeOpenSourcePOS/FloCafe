@@ -86,6 +86,7 @@ An owner can flip any configurable cell for a role, or for one user, from the in
 | Reports      | View the owner dashboard                                   |   ✓   |    —    |    —    |   —    |  —   |
 | Orders       | View and create orders                                     |   ✓   |    ✓    |    ✓    |   ✓    |  —   |
 | Orders       | Update order status                                        |   ✓   |    ✓    |    ✓    |   ✓    |  ✓   |
+| Orders       | Accept and reject online orders                            |   ✓   |    ✓    |    ✓    |   —    |  —   |
 | Orders       | Change order customers and discounts                       |   ✓   |    ✓    |    —    |   —    |  —   |
 | Orders       | Cancel pending order items                                 |   ✓   |    ✓    |    —    |   —    |  —   |
 | Orders       | Void in-progress order items (Staff Approval PIN may be required) |   ✓   |    ✓    |    —    |   —    |  —   |
@@ -164,6 +165,12 @@ stations `kitchen.stations.manage`, printers `printers.manage`, payment methods
 the owner role. Deleting or anonymizing a customer needs `customers.cleanup`. Removing staff follows
 the staff management rules below, and permanent deletion also needs the Master PIN. Clearing the menu
 needs `catalog.manage` and the Master PIN.
+
+**Online orders.** `channel-orders.manage` opens the inbox, and accepting also needs
+`orders.create`. Changing how orders are accepted needs `settings.manage`, as does everything about the
+customer ordering page and table codes: `settings.view` shows the list without tokens or links, and
+printing a slip also needs `printing.execute`. Clearing a customer's request for the waiter needs `channel-orders.manage`.
+See [channel orders](../architecture/order-lifecycle.md#channel-orders).
 
 **Integration API.** `integrations.manage` manages keys, webhooks and menu write-back. Granting a key
 a scope also needs the matching staff permission, and the key loses the scope if the accountable

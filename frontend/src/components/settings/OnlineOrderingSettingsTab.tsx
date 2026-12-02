@@ -29,6 +29,8 @@ export default function OnlineOrderingSettingsTab({ isActive }: { isActive: bool
   const t = useTranslations('channelOrders');
   const tCommon = useTranslations('common');
   const [settings, setSettings] = useState<ChannelOrderSettings | null>(null);
+  const [domainRevision, setDomainRevision] = useState(0);
+  const [siteRevision, setSiteRevision] = useState(0);
 
   const load = useCallback(
     () =>
@@ -45,9 +47,8 @@ export default function OnlineOrderingSettingsTab({ isActive }: { isActive: bool
     if (isActive) void load();
   }, [isActive, load]);
 
-  if (!settings) return <SettingsTabShell>{null}</SettingsTabShell>;
-
   const save = async () => {
+    if (!settings) return;
     try {
       const { data } = await api.put('/channel-orders/settings', {
         acceptance_mode: settings.acceptance_mode,
@@ -63,67 +64,79 @@ export default function OnlineOrderingSettingsTab({ isActive }: { isActive: bool
 
   return (
     <SettingsTabShell>
-      <section className="space-y-4 rounded-xl border border-border bg-card p-6 text-sm">
-        <div>
-          <h2 className="font-semibold text-foreground">{t('settingsTitle')}</h2>
-          <p className="text-muted-foreground">{t('settingsHint')}</p>
-        </div>
-        <fieldset className="space-y-1">
-          <legend className="font-medium">{t('acceptanceMode')}</legend>
-          {CHANNEL_ACCEPTANCE_MODES.map((mode) => (
-            <label key={mode} className="flex min-h-9 items-center gap-2">
-              <input
-                type="radio"
-                name="channel-acceptance-mode"
-                checked={settings.acceptance_mode === mode}
-                onChange={() => setSettings({ ...settings, acceptance_mode: mode })}
-              />
-              {t(MODE_LABELS[mode])}
-            </label>
-          ))}
-        </fieldset>
-        {settings.acceptance_mode === 'auto' && (
+      {settings && (
+        <section className="space-y-4 rounded-xl border border-border bg-card p-6 text-sm">
+          <div>
+            <h2 className="font-semibold text-foreground">{t('settingsTitle')}</h2>
+            <p className="text-muted-foreground">{t('settingsHint')}</p>
+          </div>
           <fieldset className="space-y-1">
-            <legend className="font-medium">{t('autoTypes')}</legend>
-            {CHANNEL_ORDER_TYPES.map((type) => (
-              <label key={type} className="flex min-h-9 items-center gap-2">
+            <legend className="font-medium">{t('acceptanceMode')}</legend>
+            {CHANNEL_ACCEPTANCE_MODES.map((mode) => (
+              <label key={mode} className="flex min-h-9 items-center gap-2">
                 <input
-                  type="checkbox"
-                  name={type}
-                  checked={settings.auto_accept_types.includes(type)}
-                  onChange={(event) =>
-                    setSettings({
-                      ...settings,
-                      auto_accept_types: event.target.checked
-                        ? [...settings.auto_accept_types, type]
-                        : settings.auto_accept_types.filter((entry) => entry !== type),
-                    })
-                  }
+                  type="radio"
+                  name="channel-acceptance-mode"
+                  checked={settings.acceptance_mode === mode}
+                  onChange={() => setSettings({ ...settings, acceptance_mode: mode })}
                 />
-                {t(TYPE_LABELS[type])}
+                {t(MODE_LABELS[mode])}
               </label>
             ))}
           </fieldset>
-        )}
-        <label className="block space-y-1">
-          <span className="font-medium">{t('expiry')}</span>
-          <input
-            type="number"
-            min={CHANNEL_LIMITS.expiryMinutes.min}
-            max={CHANNEL_LIMITS.expiryMinutes.max}
-            value={settings.expiry_minutes}
-            onChange={(event) =>
-              setSettings({ ...settings, expiry_minutes: Number(event.target.value) })
-            }
-            className="w-28 rounded-lg border border-border bg-background px-3 py-2"
-          />
-          <span className="block text-xs text-muted-foreground">{t('expiryHint')}</span>
-        </label>
-        <Button onClick={() => void save()}>{tCommon('save')}</Button>
-      </section>
-      <GatewayCard isActive={isActive} />
-      <OrderingPageCard isActive={isActive} />
-      <TableQrCard isActive={isActive} />
+          {settings.acceptance_mode === 'auto' && (
+            <fieldset className="space-y-1">
+              <legend className="font-medium">{t('autoTypes')}</legend>
+              {CHANNEL_ORDER_TYPES.map((type) => (
+                <label key={type} className="flex min-h-9 items-center gap-2">
+                  <input
+                    type="checkbox"
+                    name={type}
+                    checked={settings.auto_accept_types.includes(type)}
+                    onChange={(event) =>
+                      setSettings({
+                        ...settings,
+                        auto_accept_types: event.target.checked
+                          ? [...settings.auto_accept_types, type]
+                          : settings.auto_accept_types.filter((entry) => entry !== type),
+                      })
+                    }
+                  />
+                  {t(TYPE_LABELS[type])}
+                </label>
+              ))}
+            </fieldset>
+          )}
+          <label className="block space-y-1">
+            <span className="font-medium">{t('expiry')}</span>
+            <input
+              type="number"
+              min={CHANNEL_LIMITS.expiryMinutes.min}
+              max={CHANNEL_LIMITS.expiryMinutes.max}
+              value={settings.expiry_minutes}
+              onChange={(event) =>
+                setSettings({ ...settings, expiry_minutes: Number(event.target.value) })
+              }
+              className="w-28 rounded-lg border border-border bg-background px-3 py-2"
+            />
+            <span className="block text-xs text-muted-foreground">{t('expiryHint')}</span>
+          </label>
+          <Button onClick={() => void save()}>{tCommon('save')}</Button>
+        </section>
+      )}
+      <GatewayCard
+        isActive={isActive}
+        onDomainChange={() => setDomainRevision((count) => count + 1)}
+      />
+      <OrderingPageCard
+        isActive={isActive}
+        onSiteChange={() => setSiteRevision((count) => count + 1)}
+      />
+      <TableQrCard
+        isActive={isActive}
+        domainRevision={domainRevision}
+        siteRevision={siteRevision}
+      />
     </SettingsTabShell>
   );
 }

@@ -17,7 +17,13 @@ const FLAGS = [
   ['ask_phone', 'askPhone'],
 ] as const;
 
-export function OrderingPageCard({ isActive }: { isActive: boolean }) {
+export function OrderingPageCard({
+  isActive,
+  onSiteChange,
+}: {
+  isActive: boolean;
+  onSiteChange?: () => void;
+}) {
   const t = useTranslations('tableQr');
   const tCommon = useTranslations('common');
   const [site, setSite] = useState<OrderingSiteSettings | null>(null);
@@ -43,6 +49,7 @@ export function OrderingPageCard({ isActive }: { isActive: boolean }) {
     try {
       const { data } = await api.put('/table-qr/site', site);
       setSite(data.site as OrderingSiteSettings);
+      onSiteChange?.();
       toast.success(t('saved'));
     } catch (error) {
       toast.error(errorMessage(error, t('failed')));

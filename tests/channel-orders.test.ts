@@ -438,6 +438,19 @@ async function main() {
   });
   assertEqualOrThrow(result.body.code, 'invalid_edit', 'an order keeps a line');
   result = await call('POST', `/api/channel-orders/${edit.id}/accept`, manager.token, {
+    edits: [null],
+  });
+  expectStatus(result, 400, 'null edit entry returns 400');
+  assertEqualOrThrow(result.body.code, 'invalid_edit', 'null edit entry is rejected cleanly');
+  for (const malformed of [['bad'], [[]]]) {
+    const badEdit = await call('POST', `/api/channel-orders/${edit.id}/accept`, manager.token, {
+      edits: malformed,
+    });
+    expectStatus(badEdit, 400, 'non-object edit entry returns 400');
+    assertEqualOrThrow(badEdit.body.code, 'invalid_edit', 'non-object edit entry code');
+  }
+  assertEqualOrThrow(edit.estimated_subtotal, 19.5, 'initial estimate reflects pre-edit items');
+  result = await call('POST', `/api/channel-orders/${edit.id}/accept`, manager.token, {
     edits: [
       { index: 0, remove: true },
       { index: 1, quantity: 1 },
@@ -445,6 +458,16 @@ async function main() {
   });
   expectStatus(result, 200, 'edit then accept');
   assertEqualOrThrow(result.body.order.edited, true, 'marked edited');
+  assertEqualOrThrow(
+    result.body.order.estimated_subtotal,
+    3,
+    'accepted edited order updates estimated_subtotal',
+  );
+  assertEqualOrThrow(
+    one('SELECT estimated_subtotal FROM channel_orders WHERE id = ?', edit.id).estimated_subtotal,
+    3,
+    'persisted estimated_subtotal reflects edited items',
+  );
   assertEqualOrThrow(
     one(
       'SELECT COUNT(*) AS n, SUM(quantity) AS q FROM order_items WHERE order_id = ?',
@@ -684,11 +707,23 @@ async function main() {
     )
   ).order;
   assertEqualOrThrow(withAddon.estimated_subtotal, 5.5, 'valid linked add-on is priced');
+  assertEqualOrThrow(
+    JSON.stringify(withAddon.items[0].addons),
+    JSON.stringify([{ id: 'ad-unlinked', name: 'Sprinkles', quantity: 2 }]),
+    'inbox lines enrich selected add-ons with catalog names and quantities',
+  );
   result = await call('POST', `/api/channel-orders/${withAddon.id}/accept`, manager.token, {});
   expectStatus(result, 200, 'valid linked add-on accepts cleanly');
   run(`DELETE FROM addon_group_product WHERE addon_group_id = 'ag-unlinked'`);
   run(`DELETE FROM addons WHERE id = 'ad-unlinked'`);
   run(`DELETE FROM addon_groups WHERE id = 'ag-unlinked'`);
+  const withMissingAddon = await call('GET', `/api/channel-orders/${withAddon.id}`, manager.token);
+  expectStatus(withMissingAddon, 200, 'order with deleted catalog add-on still loads');
+  assertEqualOrThrow(
+    JSON.stringify(withMissingAddon.body.order.items[0].addons),
+    JSON.stringify([{ id: 'ad-unlinked', name: 'ad-unlinked', quantity: 2 }]),
+    'deleted catalog add-ons fall back to addon.id',
+  );
 
   run(
     `INSERT INTO addon_groups (id, name, is_active, is_required, min_selection, max_selection, allow_multiple_quantities, created_at, updated_at)
@@ -869,6 +904,93 @@ async function main() {
     ).special_instructions,
     longItemNote.slice(0, 100),
     'appended item note clamped to max_item_notes_length',
+  );
+
+  // ── Settings read permission matrix ───────────────────────────────────────
+  const settingsOnlyId = 'settings-only-001';
+  const noAccessId = 'no-settings-access-001';
+  const inboxOnlyId = 'inbox-only-001';
+  for (const [id, role] of [
+    [settingsOnlyId, 'manager'],
+    [noAccessId, 'chef'],
+    [inboxOnlyId, 'cashier'],
+  ] as const) {
+    run(
+      `INSERT INTO users (id, name, email, password, role, is_active, created_at, updated_at)
+       VALUES (?, ?, ?, 'x', ?, 1, ?, ?)`,
+      id,
+      id,
+      `${id}@test.local`,
+      role,
+      now(),
+      now(),
+    );
+  }
+  run(
+    `INSERT INTO user_permission_overrides (user_id, permission_id, effect, updated_by, updated_at)
+     VALUES (?, 'channel-orders.manage', 'deny', ?, ?),
+            (?, 'channel-orders.manage', 'deny', ?, ?),
+            (?, 'settings.view', 'deny', ?, ?),
+            (?, 'settings.manage', 'deny', ?, ?),
+            (?, 'settings.view', 'deny', ?, ?),
+            (?, 'settings.manage', 'deny', ?, ?)`,
+    settingsOnlyId,
+    owner.userId,
+    now(),
+    noAccessId,
+    owner.userId,
+    now(),
+    noAccessId,
+    owner.userId,
+    now(),
+    noAccessId,
+    owner.userId,
+    now(),
+    inboxOnlyId,
+    owner.userId,
+    now(),
+    inboxOnlyId,
+    owner.userId,
+    now(),
+  );
+  const settingsOnlyToken = jwt.sign({ userId: settingsOnlyId, role: 'manager' }, getJWTSecret(), {
+    expiresIn: '1h',
+  });
+  const noAccessToken = jwt.sign({ userId: noAccessId, role: 'chef' }, getJWTSecret(), {
+    expiresIn: '1h',
+  });
+  const inboxOnlyToken = jwt.sign({ userId: inboxOnlyId, role: 'cashier' }, getJWTSecret(), {
+    expiresIn: '1h',
+  });
+  expectStatus(
+    await call('GET', '/api/channel-orders/settings', settingsOnlyToken),
+    200,
+    'manager with settings.manage and denied channel-orders.manage can read settings',
+  );
+  expectStatus(
+    await call('PUT', '/api/channel-orders/settings', settingsOnlyToken, { expiry_minutes: 20 }),
+    200,
+    'manager with settings.manage can still update settings',
+  );
+  expectStatus(
+    await call('GET', '/api/channel-orders', settingsOnlyToken),
+    403,
+    'settings-only manager still cannot open inbox orders',
+  );
+  expectStatus(
+    await call('GET', '/api/channel-orders/settings', inboxOnlyToken),
+    200,
+    'cashier with only channel-orders.manage can read settings',
+  );
+  expectStatus(
+    await call('PUT', '/api/channel-orders/settings', inboxOnlyToken, { expiry_minutes: 20 }),
+    403,
+    'cashier without settings.manage cannot update settings',
+  );
+  expectStatus(
+    await call('GET', '/api/channel-orders/settings', noAccessToken),
+    403,
+    'user without channel-orders.manage, settings.view, or settings.manage is refused',
   );
 
   // ── Simulation in Demo mode ───────────────────────────────────────────────

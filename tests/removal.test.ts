@@ -41,6 +41,8 @@ const { requireAuth } = require('../main/server');
 const { registerRoutes } = require('../main/routes');
 const { changeContextMiddleware } = require('../main/services/change-context');
 const { setMasterPin } = require('../main/services/master-pin');
+const { onChannelSettingsChanged } = require('../main/services/channel-orders');
+const { listTableQrCodes } = require('../main/services/table-qr');
 const { STAFF_ACTIVITY_COLUMNS } = require('../main/services/removal/people');
 
 let db: any;
@@ -482,10 +484,50 @@ async function main() {
   response = await act('table', 't-used', { action: 'archive' });
   assertEqualOrThrow(response.status, 409, 'blocked');
   db.prepare(`UPDATE orders SET status = 'completed' WHERE id = ?`).run(tableOrder);
-  await ok('table', 't-used', { action: 'archive' }, 'archive table');
+  listTableQrCodes();
+  const tableCodeBefore = one(
+    'SELECT token, enabled, rotated_at FROM table_qr_codes WHERE table_id = ?',
+    't-used',
+  );
+  assertEqualOrThrow(tableCodeBefore.enabled, 1, 'active table starts with an enabled QR code');
+  let channelSettingsNotifications = 0;
+  const stopListening = onChannelSettingsChanged(() => {
+    channelSettingsNotifications += 1;
+  });
+  try {
+    await ok('table', 't-used', { action: 'archive' }, 'archive table');
+  } finally {
+    stopListening();
+  }
+  const tableCodeAfterArchive = one(
+    'SELECT token, enabled, rotated_at FROM table_qr_codes WHERE table_id = ?',
+    't-used',
+  );
+  assertEqualOrThrow(tableCodeAfterArchive.enabled, 0, 'archiving table disables its QR code');
+  assertOrThrow(
+    tableCodeAfterArchive.token !== tableCodeBefore.token,
+    'archiving table rotates its QR token',
+  );
+  assertOrThrow(
+    Boolean(tableCodeAfterArchive.rotated_at),
+    'archiving table records QR rotation time',
+  );
+  assertEqualOrThrow(
+    channelSettingsNotifications,
+    1,
+    'archiving table notifies channel settings listeners after commit',
+  );
   response = await call(owner, 'get', `/api/orders/${tableOrder}`);
   assertOrThrow(JSON.stringify(response.body).includes('U1'), 'orders keep the table number');
   await ok('table', 't-used', { action: 'restore' }, 'restore table');
+  const tableCodeAfterRestore = one(
+    'SELECT token, enabled FROM table_qr_codes WHERE table_id = ?',
+    't-used',
+  );
+  assertOrThrow(
+    tableCodeAfterRestore.token !== tableCodeBefore.token && tableCodeAfterRestore.enabled === 0,
+    'restoring an archived table never revives its old printed QR code',
+  );
   insert('customers', { id: 'cust-res', name: 'Reserver' });
   insert('tables', { id: 't-res', number: 'R1' });
   db.prepare(
@@ -838,6 +880,41 @@ async function main() {
     (await act('staff', owner.userId, { action: 'restore' }, manager)).status,
     403,
     'a manager cannot change an owner',
+  );
+
+  insert('users', {
+    id: 'staff-assist',
+    name: 'Assist Resolver',
+    password: 'x',
+    role: 'cashier',
+  });
+  insert('table_assists', {
+    id: 'assist-1',
+    request_id: 'req-assist-1',
+    kind: 'call_waiter',
+    table_id: 't-used',
+    requested_at: now(),
+    resolved_at: now(),
+    resolved_by: 'staff-assist',
+  });
+  const assistStaffImpact = await impact('staff', 'staff-assist');
+  assertEqualOrThrow(
+    actions(assistStaffImpact),
+    'archive',
+    'staff who resolved table assists cannot be hard-deleted',
+  );
+  assertEqualOrThrow(
+    assistStaffImpact.history[0]?.count,
+    1,
+    'resolved table assists count as staff history',
+  );
+  response = await call(owner, 'post', '/api/removal/staff/staff-assist')
+    .set('x-master-pin', '4321')
+    .send({ action: 'delete' });
+  assertEqualOrThrow(
+    response.status,
+    409,
+    'hard-deleting staff with resolved table assists is refused',
   );
 
   // ── Integrity ─────────────────────────────────────────────────────────────

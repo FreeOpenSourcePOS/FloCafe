@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import axios from 'axios';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
 import type { ChannelOrder } from '@shared/channel-orders';
@@ -23,27 +24,40 @@ export default function ChannelOrdersPage() {
   const summary = useChannelOrderStore((s) => s.summary);
   const refreshSummary = useChannelOrderStore((s) => s.refresh);
 
-  const load = useCallback(
-    () =>
-      Promise.all([
-        api.get('/channel-orders', { params: { status: tab } }),
-        api.get('/channel-orders/assists'),
-        refreshSummary(),
-      ])
-        .then(([{ data }, { data: help }]) => {
-          setOrders(data.orders);
-          setAssists(help.assists as TableAssist[]);
-        })
-        .catch((error) => {
-          toast.error(errorMessage(error, t('failed')));
-        }),
-    [tab, refreshSummary, t],
-  );
+  const requestSeqRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const load = useCallback(() => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const seq = (requestSeqRef.current += 1);
+    return Promise.all([
+      api.get('/channel-orders', { params: { status: tab }, signal: controller.signal }),
+      api.get('/channel-orders/assists', { signal: controller.signal }),
+      refreshSummary(),
+    ])
+      .then(([{ data }, { data: help }]) => {
+        if (controller.signal.aborted || seq !== requestSeqRef.current) return;
+        setOrders(data.orders);
+        setAssists(help.assists as TableAssist[]);
+      })
+      .catch((error) => {
+        if (controller.signal.aborted || seq !== requestSeqRef.current || axios.isCancel(error)) {
+          return;
+        }
+        toast.error(errorMessage(error, t('failed')));
+      });
+  }, [tab, refreshSummary, t]);
 
   useEffect(() => {
     void load();
     const timer = window.setInterval(() => void load(), POLL_MS);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearInterval(timer);
+      abortRef.current?.abort();
+      requestSeqRef.current += 1;
+    };
   }, [load]);
 
   const pause = async (paused: boolean) => {

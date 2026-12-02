@@ -210,6 +210,7 @@ export const STAFF_ACTIVITY_COLUMNS: readonly (readonly [table: string, column: 
   ['customer_display_tokens', 'created_by'],
   ['api_keys', 'created_by'],
   ['channel_orders', 'decided_by'],
+  ['table_assists', 'resolved_by'],
   ['webhook_endpoints', 'created_by'],
   ['country_packs', 'disclaimer_acknowledged_by'],
   ['tax_overrides', 'created_by_user_id'],

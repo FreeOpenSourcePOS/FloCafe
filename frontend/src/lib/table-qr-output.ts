@@ -2,8 +2,16 @@ import type { TableQrFormat } from '@shared/table-qr';
 
 export type RenderedCard = { id: string; kind: 'table' | 'counter'; label: string; svg: string };
 
+function toBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  }
+  return btoa(binary);
+}
+
 const toDataUrl = (svg: string) =>
-  `data:image/svg+xml;base64,${btoa(String.fromCharCode(...new TextEncoder().encode(svg)))}`;
+  `data:image/svg+xml;base64,${toBase64(new TextEncoder().encode(svg))}`;
 
 /** The cards as a printable page. Each card is an image, so nothing in a design can run code. */
 export function buildCardsHtml(

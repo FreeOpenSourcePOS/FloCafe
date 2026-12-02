@@ -390,7 +390,7 @@
     "test:variant-pos-surface": "tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/variant-pos-surface.test.ts",
     "test:product-variants-screen": "tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/product-variants-screen.test.ts",
     "test:printer-text-size": "tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/printer-text-size.test.ts && node tests/run-electron-node-test.cjs tests/migration-printer-text-size.test.ts",
-    "test:channel-orders": "node tests/run-electron-node-test.cjs tests/channel-orders.test.ts"
+    "test:channel-orders": "node tests/run-electron-node-test.cjs tests/channel-orders.test.ts && tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/channel-orders-ui.test.ts && tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/table-qr-frontend.test.ts"
   },
   "author": {
     "name": "Flo",

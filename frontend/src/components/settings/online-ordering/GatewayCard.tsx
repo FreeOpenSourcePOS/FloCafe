@@ -69,7 +69,13 @@ function DnsRecord({ title, name, value }: { title: string; name: string; value:
   );
 }
 
-export function GatewayCard({ isActive }: { isActive: boolean }) {
+export function GatewayCard({
+  isActive,
+  onDomainChange,
+}: {
+  isActive: boolean;
+  onDomainChange?: () => void;
+}) {
   const t = useTranslations('gateway');
   const tCommon = useTranslations('common');
   const tWhatsapp = useTranslations('whatsapp');
@@ -122,6 +128,8 @@ export function GatewayCard({ isActive }: { isActive: boolean }) {
       const { data } = await api.post('/gateway/enroll', { url, domain, setup_code: code });
       setCode('');
       setStatus(data as GatewayStatus);
+      onDomainChange?.();
+      await load(true);
     });
 
   const verify = () =>
@@ -136,6 +144,7 @@ export function GatewayCard({ isActive }: { isActive: boolean }) {
       setConfirming(false);
       if (!data.remote_revoked) toast(t('disconnectRemote'));
       await load(false);
+      onDomainChange?.();
     });
 
   const changeApiAccess = (enabled: boolean) =>
@@ -293,7 +302,7 @@ export function GatewayCard({ isActive }: { isActive: boolean }) {
             {t((ERROR_LABELS[status.remote_error] ?? 'errGeneric') as 'errGeneric')}
           </p>
         )}
-        {status.dns_instructions && remote?.dns !== 'ok' && (
+        {status.dns_instructions && remote !== null && remote.dns !== 'ok' && (
           <div className="space-y-2">
             <h3 className="font-medium">{t('dnsTitle')}</h3>
             <p className="text-xs text-muted-foreground">{t('dnsHint')}</p>

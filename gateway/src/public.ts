@@ -23,6 +23,7 @@ const ID_PATTERN = /^[A-Za-z0-9_.:-]{1,100}$/;
 const ORDER_TOKEN_PATTERN = TABLE_QR_TOKEN_PATTERN;
 const TRACK_MS = 48 * 3_600_000;
 const FREE_ORDER_WINDOW_MS = 3_600_000;
+const UNCERTAIN_SUBMISSION_MS = FREE_ORDER_WINDOW_MS;
 const SUBMIT_COOLDOWN_MS = 15_000;
 const ASSIST_COOLDOWN_MS = 60_000;
 const TERMINAL_STATUSES = new Set(['completed', 'rejected', 'expired', 'cancelled']);
@@ -72,7 +73,7 @@ type RefEntry = {
   id: string;
   at: number;
   fingerprint: string;
-  submission: ChannelOrderSubmission;
+  submission: ChannelOrderSubmission | null;
   committed: boolean;
   uncertain: boolean;
   inFlight: Promise<SubmitOutcome> | null;
@@ -330,6 +331,11 @@ export class PublicSite {
   private prune(registry: Registry): void {
     const now = this.clock();
     const limit = now - TRACK_MS;
+    for (const entry of registry.refs.values()) {
+      if (!entry.inFlight && entry.submission && now - entry.at >= UNCERTAIN_SUBMISSION_MS) {
+        entry.submission = null;
+      }
+    }
     if (registry.refs.size >= MAX_REGISTRY) {
       for (const [key, entry] of registry.refs) {
         if (!entry.inFlight && entry.at < limit) registry.refs.delete(key);
@@ -642,6 +648,14 @@ export class PublicSite {
       registry.refs.delete(clientRef);
       known = undefined;
     }
+    if (
+      known &&
+      !known.inFlight &&
+      known.submission &&
+      now - known.at >= UNCERTAIN_SUBMISSION_MS
+    ) {
+      known.submission = null;
+    }
     const sameKnown = known && known.fingerprint === fingerprint ? known : undefined;
     if (known && !sameKnown) {
       return fail(response, 409, 'client_ref_conflict');
@@ -716,7 +730,7 @@ export class PublicSite {
     const run = (async (): Promise<SubmitOutcome> => {
       let reply;
       try {
-        reply = await this.hub.request(store.id, 'order.submit', entry.submission);
+        reply = await this.hub.request(store.id, 'order.submit', submission);
       } catch (error) {
         const unsent =
           error instanceof RequestFailed && error.code === 'pos_offline' && !entry.uncertain;
@@ -759,10 +773,14 @@ export class PublicSite {
       }
       entry.committed = true;
       entry.uncertain = false;
+      entry.submission = null;
       registry.orders.set(id, { tableId: found.entry.tableId, tokenHash: found.hash, at: now });
       return { ok: true, id, duplicate };
     })().finally(() => {
       entry.inFlight = null;
+      if (entry.submission && this.clock() - entry.at >= UNCERTAIN_SUBMISSION_MS) {
+        entry.submission = null;
+      }
     });
 
     entry.inFlight = run;

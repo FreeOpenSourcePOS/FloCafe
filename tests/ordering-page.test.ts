@@ -1907,6 +1907,120 @@ async function main() {
         retryIds[1],
         'prior timeout gateway_order_id survived offline retry',
       );
+
+      // Submission payloads are cleared on commit and after the short uncertain-retry window.
+      tMs += 2 * 3_600_000;
+      const refs = (site as any).registries.get(store.id).refs as Map<string, any>;
+      handler = async () => replyOk('x', { status: 'pending_review', duplicate: false });
+      const commitClearRes = await sitePost(site, store, '/api/v1/orders', {
+        token: tToken,
+        client_ref: 'ref_clear_on_commit_01',
+        items: [{ product_id: 'p1', quantity: 1 }],
+        customer: { name: 'Eli', phone: '555-3' },
+        note: 'no sugar',
+      });
+      assertEqualOrThrow(commitClearRes.status, 201, 'normal order commits');
+      assertEqualOrThrow(
+        refs.get('ref_clear_on_commit_01')?.submission,
+        null,
+        'committed ref clears submission immediately',
+      );
+
+      tMs += 20_000;
+      const expirePayloads: any[] = [];
+      handler = async (_type, payload) => {
+        expirePayloads.push(payload);
+        return replyError('x', 'pos_timeout', 'timeout', 504);
+      };
+      const expirePruneBody = {
+        token: tToken,
+        client_ref: 'ref_expire_prune_001',
+        items: [{ product_id: 'p1', quantity: 1 }],
+        customer: { name: 'Fay', phone: '555-4' },
+        note: 'warm',
+      };
+      assertEqualOrThrow(
+        (await sitePost(site, store, '/api/v1/orders', expirePruneBody)).status,
+        504,
+        'uncertain order times out before expiry',
+      );
+      assertOrThrow(
+        Boolean(refs.get('ref_expire_prune_001')?.submission),
+        'uncertain ref holds submission briefly for immediate retry',
+      );
+      tMs += 60 * 60_000;
+      handler = async () => replyOk('x', { status: 'pending_review', duplicate: false });
+      assertEqualOrThrow(
+        (
+          await sitePost(site, store, '/api/v1/orders', {
+            token: tToken,
+            client_ref: 'ref_prune_trigger_01',
+            items: [{ product_id: 'p1', quantity: 1 }],
+          })
+        ).status,
+        201,
+        'subsequent order triggers prune',
+      );
+      assertEqualOrThrow(
+        refs.get('ref_expire_prune_001')?.submission,
+        null,
+        'prune clears expired uncertain submission',
+      );
+      handler = async (_type, payload) => {
+        expirePayloads.push(payload);
+        return replyOk('x', { status: 'pending_review', duplicate: true });
+      };
+      const postExpiryRetry = await sitePost(site, store, '/api/v1/orders', expirePruneBody);
+      assertEqualOrThrow(postExpiryRetry.status, 201, 'post-expiry retry still succeeds');
+      assertEqualOrThrow(
+        expirePayloads[1].gateway_order_id,
+        expirePayloads[0].gateway_order_id,
+        'post-expiry retry rebuilds submission with preserved gateway_order_id',
+      );
+      assertEqualOrThrow(
+        refs.get('ref_expire_prune_001')?.submission,
+        null,
+        'post-expiry retry leaves submission cleared',
+      );
+
+      // Direct lookup after expiry clears submission without needing another order to prune first.
+      tMs += 2 * 3_600_000;
+      const lookupPayloads: any[] = [];
+      handler = async (_type, payload) => {
+        lookupPayloads.push(payload);
+        return replyError('x', 'pos_timeout', 'timeout', 504);
+      };
+      const expireLookupBody = {
+        token: tToken,
+        client_ref: 'ref_expire_lookup_01',
+        items: [{ product_id: 'p1', quantity: 1 }],
+        customer: { name: 'Gus', phone: '555-5' },
+      };
+      assertEqualOrThrow(
+        (await sitePost(site, store, '/api/v1/orders', expireLookupBody)).status,
+        504,
+        'lookup-expiry order times out',
+      );
+      assertOrThrow(
+        Boolean(refs.get('ref_expire_lookup_01')?.submission),
+        'lookup-expiry ref holds submission before TTL',
+      );
+      tMs += 60 * 60_000;
+      assertEqualOrThrow(
+        (await sitePost(site, store, '/api/v1/orders', expireLookupBody)).status,
+        504,
+        'late lookup retry forwards and stays uncertain on timeout',
+      );
+      assertEqualOrThrow(
+        lookupPayloads[1].gateway_order_id,
+        lookupPayloads[0].gateway_order_id,
+        'late lookup retry preserves gateway_order_id',
+      );
+      assertEqualOrThrow(
+        refs.get('ref_expire_lookup_01')?.submission,
+        null,
+        'late lookup clears expired submission and does not re-retain it',
+      );
     }
   }
 

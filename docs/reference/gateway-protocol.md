@@ -215,7 +215,9 @@ field not listed; items name products, variants and add-ons by id and a quantity
 random bits, and the gateway keeps it, the table it was for and the latest status in memory for 48
 hours. A gateway that restarts loses them, answers the next `hello` with `resync: true`, and the POS
 then sends every recent order's status again. The gateway holds no customer name, phone or order
-contents beyond the moment it forwards them.
+contents beyond forwarding and confirmation. Only an unconfirmed submission with an uncertain reply
+may remain briefly in memory (up to an hour) for immediate retry; it is cleared on confirmation or
+expiry and never written to disk.
 
 The page's limits, per client address: 6 orders, 30 quotes, 10 help requests, 60 code lookups and 120
 order lookups a minute, and 30 unknown codes a minute (then every code lookup is refused). Per code:

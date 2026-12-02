@@ -3,6 +3,7 @@
  * computer. Only that API is reachable: the path is checked against a fixed
  * prefix and character set, and nothing else is forwarded.
  */
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import {
   GATEWAY_LIMITS,
   type ApiReplyPayload,
@@ -28,6 +29,21 @@ const KEY_HEADER = /^Bearer flo_ik_[A-Za-z0-9_-]{8,200}$/;
 const IDEMPOTENCY = /^[\x21-\x7e]{1,200}$/;
 const REPLY_HEADERS = ['content-type', 'retry-after', 'etag'];
 const TIMEOUT_MS = 12_000;
+const RELAY_CLIENT_ID = /^[a-f0-9]{16}$/;
+const RELAY_SECRET = randomBytes(24).toString('hex');
+export const GATEWAY_RELAY_HEADER = 'x-flo-gateway-relay';
+
+/** Verifies the internal loopback relay header and returns its remote client bucket, or null. */
+export function verifyGatewayRelayKey(header: unknown): string | null {
+  if (typeof header !== 'string') return null;
+  const separator = header.indexOf(':');
+  if (separator <= 0) return null;
+  const secret = header.slice(0, separator);
+  const clientId = header.slice(separator + 1);
+  if (secret.length !== RELAY_SECRET.length) return null;
+  if (!timingSafeEqual(Buffer.from(secret), Buffer.from(RELAY_SECRET))) return null;
+  return RELAY_CLIENT_ID.test(clientId) ? clientId : 'default';
+}
 
 /** The request as it will be sent, or the reason it is refused. */
 export function checkApiRequest(input: ApiRequestPayload): {
@@ -89,19 +105,27 @@ export function checkApiRequest(input: ApiRequestPayload): {
 
 export async function forwardApiRequest(input: ApiRequestPayload): Promise<ApiReplyPayload> {
   const request = checkApiRequest(input);
+  const clientId =
+    typeof input.client_id === 'string' && RELAY_CLIENT_ID.test(input.client_id)
+      ? input.client_id
+      : 'default';
   let response: Response;
+  let bytes: Buffer;
   try {
     response = await fetch(request.url, {
       method: request.method,
-      headers: request.headers,
+      headers: {
+        ...request.headers,
+        [GATEWAY_RELAY_HEADER]: `${RELAY_SECRET}:${clientId}`,
+      },
       body: request.body ? new Uint8Array(request.body) : undefined,
       redirect: 'manual',
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
+    bytes = Buffer.from(await response.arrayBuffer());
   } catch {
     throw new ForwardError('pos_unavailable', 'The POS API did not answer', 502);
   }
-  const bytes = Buffer.from(await response.arrayBuffer());
   if (bytes.length > GATEWAY_LIMITS.apiReplyBytes) {
     throw new ForwardError('reply_too_large', 'The reply is too large to relay', 502);
   }

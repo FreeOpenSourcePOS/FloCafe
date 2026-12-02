@@ -82,7 +82,7 @@ export class Gateway {
   private readonly freeRequests: RateLimiter;
   private readonly publicHits = new RateLimiter(120, 60_000);
   private readonly apiHits = new RateLimiter(300, 60_000);
-  private readonly apiFailures = new RateLimiter(20, 60_000);
+  private readonly apiFailures = new RateLimiter(10, 60_000);
   private readonly lastVerify = new Map<string, number>();
   private timer: NodeJS.Timeout | null = null;
 
@@ -90,8 +90,8 @@ export class Gateway {
     private readonly config: GatewayConfig,
     deps: GatewayDeps = {},
   ) {
-    this.registry = new StoreRegistry(config.dataDir);
-    this.hub = new Hub();
+    this.registry = new StoreRegistry(config.dataDir, deps.clock);
+    this.hub = new Hub(deps.clock);
     this.freeRequests = new RateLimiter(config.freeRequestsPerMinute, 60_000);
     this.site = new PublicSite(this.hub, config.siteDir, deps.clock, {
       ordersPerMinute: deps.ordersPerMinute,
@@ -128,7 +128,16 @@ export class Gateway {
     return new Promise((resolve) => this.server.close(() => resolve()));
   }
 
+  private prunePending(): void {
+    for (const id of this.registry.pruneExpired()) {
+      this.hub.forget(id);
+      this.site.forget(id);
+      this.lastVerify.delete(id);
+    }
+  }
+
   private tick(): void {
+    this.prunePending();
     this.hub.closeSilent();
     for (const store of this.registry.all()) {
       if (this.hub.connected(store.id)) {
@@ -157,9 +166,29 @@ export class Gateway {
     return clientAddress(request, this.config.trustProxy);
   }
 
+  private async parseJsonObject(
+    request: IncomingMessage,
+    maxBytes = 4096,
+  ): Promise<Record<string, unknown> | null> {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse((await readBody(request, maxBytes)).toString('utf8') || '{}');
+    } catch (error) {
+      if (error instanceof HttpError) throw error;
+      return null;
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    return parsed as Record<string, unknown>;
+  }
+
   private async route(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const host = hostOf(request);
-    const url = new URL(request.url ?? '/', 'http://gateway.invalid');
+    let url: URL;
+    try {
+      url = new URL(request.url ?? '/', 'http://gateway.invalid');
+    } catch {
+      return fail(response, 400, 'invalid_request');
+    }
     if (host === this.config.host) return this.management(request, response, url);
     const store = this.registry.byDomain(host);
     // The proxy's certificate question and a health probe arrive on a local address, not the
@@ -238,6 +267,7 @@ export class Gateway {
       if (!store) return;
       this.hub.forget(store.id);
       this.site.forget(store.id);
+      this.lastVerify.delete(store.id);
       this.registry.remove(store.id);
       return send(response, 200, { revoked: true });
     }
@@ -259,6 +289,7 @@ export class Gateway {
     }
     const method = request.method ?? 'GET';
     if (method === 'GET' && url.pathname === '/v1/admin/stores') {
+      this.prunePending();
       return send(response, 200, {
         stores: this.registry.all().map((store) => ({
           domain: store.domain,
@@ -271,13 +302,8 @@ export class Gateway {
       });
     }
     if (method === 'PUT' && url.pathname === '/v1/admin/plan') {
-      let body: { domain?: unknown; plan?: unknown };
-      try {
-        body = JSON.parse((await readBody(request, 4096)).toString('utf8') || '{}');
-      } catch (error) {
-        if (error instanceof HttpError) throw error;
-        return fail(response, 400, 'invalid_json');
-      }
+      const body = await this.parseJsonObject(request);
+      if (!body) return fail(response, 400, 'invalid_json');
       const domain = normalizeStoreDomain(body.domain);
       const store = domain ? this.registry.byDomain(domain) : undefined;
       if (!store) return fail(response, 404, 'not_found');
@@ -308,13 +334,9 @@ export class Gateway {
   }
 
   private async enroll(request: IncomingMessage, response: ServerResponse): Promise<void> {
-    let body: { domain?: unknown; name?: unknown };
-    try {
-      body = JSON.parse((await readBody(request, 4096)).toString('utf8') || '{}');
-    } catch (error) {
-      if (error instanceof HttpError) throw error;
-      return fail(response, 400, 'invalid_json');
-    }
+    const body = await this.parseJsonObject(request);
+    if (!body) return fail(response, 400, 'invalid_json');
+    this.prunePending();
     const operator = Boolean(
       this.config.enrollmentToken && sameSecret(bearer(request), this.config.enrollmentToken),
     );
@@ -333,20 +355,31 @@ export class Gateway {
       domain === this.config.host ||
       domain.endsWith(`.${this.config.host}`) ||
       this.config.host.endsWith(`.${domain}`) ||
-      (named && this.config.freeDomain && domain.endsWith(`.${this.config.freeDomain}`))
+      (named &&
+        this.config.freeDomain &&
+        (domain === this.config.freeDomain ||
+          domain.endsWith(`.${this.config.freeDomain}`) ||
+          this.config.freeDomain.endsWith(`.${domain}`)))
     ) {
       return fail(response, 400, 'invalid_domain');
     }
     const plan = operator ? 'paid' : 'free';
-    if (plan === 'free' && this.registry.freeCount() >= this.config.maxFreeStores) {
-      return fail(response, 503, 'gateway_full');
-    }
     const previous = this.registry.byDomain(domain);
+    if (plan === 'free') {
+      if (this.registry.freeCount() >= this.config.maxFreeStores) {
+        return fail(response, 503, 'gateway_full');
+      }
+      const pendingCap = Math.min(500, Math.max(10, this.config.maxFreeStores));
+      if (!verified && !previous && this.registry.pendingFreeCount() >= pendingCap) {
+        return fail(response, 503, 'gateway_full');
+      }
+    }
     const enrolled = this.registry.enroll(domain, { plan, replace: operator, verified });
     if (!enrolled) return fail(response, 409, 'domain_taken');
     if (previous) {
       this.hub.forget(previous.id);
       this.site.forget(previous.id);
+      this.lastVerify.delete(previous.id);
     }
     const reply: EnrollReply = {
       store_id: enrolled.record.id,
@@ -370,15 +403,17 @@ export class Gateway {
         .slice(0, 30)
         .replace(/-+$/g, '') || 'store';
     for (let attempt = 0; attempt < 5; attempt += 1) {
-      const candidate = `${base}-${randomBytes(2).toString('hex')}.${this.config.freeDomain}`;
-      if (!this.registry.byDomain(candidate)) return candidate;
+      const candidate = normalizeStoreDomain(
+        `${base}-${randomBytes(2).toString('hex')}.${this.config.freeDomain}`,
+      );
+      if (candidate && !this.registry.byDomain(candidate)) return candidate;
     }
     return null;
   }
 
   private status(store: StoreRecord): GatewayDomainStatus {
     const connection = this.hub.connection(store.id);
-    const seen = connection?.lastSeen ?? this.hub.replica(store.id).lastSeen;
+    const seen = this.hub.lastSeen(store.id);
     return {
       domain: store.domain,
       plan: this.registry.planOf(store),
@@ -485,14 +520,14 @@ export class Gateway {
     if (!connection) return fail(response, 503, 'pos_offline');
     if (!connection.capabilities.includes('api')) return fail(response, 404, 'api_disabled');
 
-    const hasBody = method !== 'GET' && method !== 'DELETE';
-    const body = hasBody ? await readBody(request, GATEWAY_LIMITS.apiBodyBytes) : Buffer.alloc(0);
+    const body =
+      method !== 'GET' ? await readBody(request, GATEWAY_LIMITS.apiBodyBytes) : Buffer.alloc(0);
     const headers: Record<string, string> = { authorization };
     const idempotency = request.headers['idempotency-key'];
     if (typeof idempotency === 'string' && /^[\x21-\x7e]{1,200}$/.test(idempotency)) {
       headers['idempotency-key'] = idempotency;
     }
-    if (hasBody) headers['content-type'] = 'application/json';
+    if (body.length > 0) headers['content-type'] = 'application/json';
 
     const payload: ApiRequestPayload = {
       method,
@@ -500,6 +535,7 @@ export class Gateway {
       query: url.search.replace(/^\?/, ''),
       headers,
       body_base64: body.length > 0 ? body.toString('base64') : null,
+      client_id: createHash('sha256').update(ip).digest('hex').slice(0, 16),
     };
     let reply;
     try {
@@ -547,7 +583,12 @@ export class Gateway {
       socket.write(`HTTP/1.1 ${status} Refused\r\nConnection: close\r\n\r\n`);
       socket.destroy();
     };
-    const url = new URL(request.url ?? '/', 'http://gateway.invalid');
+    let url: URL;
+    try {
+      url = new URL(request.url ?? '/', 'http://gateway.invalid');
+    } catch {
+      return refuse(400);
+    }
     if (hostOf(request) !== this.config.host || url.pathname !== GATEWAY_CONNECT_PATH) {
       return refuse(404);
     }
@@ -559,10 +600,7 @@ export class Gateway {
       return refuse(401);
     }
     this.sockets.handleUpgrade(request, socket, Buffer.alloc(0), (client) => {
-      const connection = this.hub.attach(store.id, store.domain, client);
-      client.on('close', () => {
-        this.hub.replica(store.id).lastSeen = connection.lastSeen;
-      });
+      this.hub.attach(store.id, store.domain, client);
       client.on('error', () => client.terminate());
     });
   }

@@ -106,6 +106,10 @@ export class Hub {
     return replica;
   }
 
+  lastSeen(storeId: string): number | null {
+    return this.connections.get(storeId)?.lastSeen ?? this.replicas.get(storeId)?.lastSeen ?? null;
+  }
+
   connection(storeId: string): Connection | undefined {
     return this.connections.get(storeId);
   }
@@ -132,13 +136,18 @@ export class Hub {
       pending: new Map(),
     };
     this.connections.set(storeId, connection);
+    this.replica(storeId).lastSeen = connection.lastSeen;
 
     socket.on('message', (data) => {
       connection.lastSeen = this.clock();
       this.onFrame(connection, data.toString());
     });
     socket.on('close', () => {
-      if (this.connections.get(storeId) === connection) this.connections.delete(storeId);
+      if (this.connections.get(storeId) === connection) {
+        this.connections.delete(storeId);
+        const existing = this.replicas.get(storeId);
+        if (existing) existing.lastSeen = connection.lastSeen;
+      }
       for (const entry of connection.pending.values()) {
         clearTimeout(entry.timer);
         entry.resolve(replyError('', 'disconnected', 'The POS disconnected', 503));

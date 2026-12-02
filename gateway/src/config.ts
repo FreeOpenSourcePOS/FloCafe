@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { GATEWAY_LIMITS, normalizeStoreDomain } from '../../shared/gateway-protocol';
 
 export type GatewayConfig = {
   /** The gateway's own host name. Store domains CNAME to it. */
@@ -58,9 +59,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): GatewayConfig 
   if (adminToken && adminToken.length < MIN_SECRET_LENGTH) {
     throw new Error(`GATEWAY_ADMIN_TOKEN must be at least ${MIN_SECRET_LENGTH} characters`);
   }
-  const freeDomain = (env.GATEWAY_FREE_DOMAIN ?? '').trim().toLowerCase();
-  if (freeDomain && !/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?\.[a-z]{2,}$/.test(freeDomain)) {
-    throw new Error('GATEWAY_FREE_DOMAIN must be a domain such as order.example.com');
+  const rawFreeDomain = (env.GATEWAY_FREE_DOMAIN ?? '').trim();
+  let freeDomain = '';
+  if (rawFreeDomain) {
+    const normalized = normalizeStoreDomain(rawFreeDomain);
+    // Generated free names prepend up to 36 chars (`<30-char-base>-<4-hex>.`).
+    if (!normalized || normalized.length > GATEWAY_LIMITS.domainLength - 36) {
+      throw new Error('GATEWAY_FREE_DOMAIN must be a domain such as order.example.com');
+    }
+    freeDomain = normalized;
   }
   const whole = (name: string, fallback: number) => {
     const value = Number(env[name] ?? fallback);

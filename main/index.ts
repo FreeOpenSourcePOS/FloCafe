@@ -380,7 +380,6 @@ function setupAutoUpdater(): void {
     }),
   );
   onOfflineModeEnabled(suspendUpdaterForOfflineMode);
-  onOfflineModeEnabled(() => gatewayConnector.reconcile());
 }
 
 function checkForUpdates(): void {

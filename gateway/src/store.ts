@@ -26,6 +26,7 @@ type Data = { stores: StoreRecord[] };
 
 const FILE = 'stores.json';
 const CREDENTIAL = /^flo_gw_([a-f0-9]{16})_([A-Za-z0-9_-]{32,64})$/;
+export const PENDING_CLAIM_TTL_MS = 24 * 3_600_000;
 
 function digest(secret: string): Buffer {
   return createHash('sha256').update(secret).digest();
@@ -36,7 +37,10 @@ export class StoreRegistry {
   private data: Data = { stores: [] };
   private readonly file: string;
 
-  constructor(dataDir: string) {
+  constructor(
+    dataDir: string,
+    private readonly clock: () => number = Date.now,
+  ) {
     fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
     this.file = path.join(dataDir, FILE);
     if (fs.existsSync(this.file)) {
@@ -77,20 +81,54 @@ export class StoreRegistry {
   }
 
   freeCount(): number {
-    return this.data.stores.filter((store) => this.planOf(store) === 'free').length;
+    return this.data.stores.filter(
+      (store) => this.planOf(store) === 'free' && store.dns === 'ok',
+    ).length;
+  }
+
+  pendingFreeCount(): number {
+    return this.data.stores.filter(
+      (store) => this.planOf(store) === 'free' && store.dns !== 'ok',
+    ).length;
+  }
+
+  /** Drops unverified free-plan claims older than PENDING_CLAIM_TTL_MS and returns removed ids. */
+  pruneExpired(): string[] {
+    const now = this.clock();
+    const removed: string[] = [];
+    const kept: StoreRecord[] = [];
+    for (const store of this.data.stores) {
+      const created = Date.parse(store.created_at);
+      const expired =
+        this.planOf(store) === 'free' &&
+        store.dns !== 'ok' &&
+        (!Number.isFinite(created) || now - created >= PENDING_CLAIM_TTL_MS);
+      if (expired) removed.push(store.id);
+      else kept.push(store);
+    }
+    if (removed.length > 0) {
+      this.data.stores = kept;
+      this.save();
+    }
+    return removed;
   }
 
   /**
    * Enrolls a store. With `replace`, an earlier enrollment of the same domain is
    * taken over: whoever holds the operator's enrollment token may do that. Without
-   * it a taken domain is refused. A `verified` domain is one the operator already
+   * it, verified and paid records are protected while unverified free pending
+   * claims may be replaced. A `verified` domain is one the operator already
    * controls, such as a free name, and needs no records from the owner.
    */
   enroll(
     domain: string,
     options: { plan: GatewayPlan; replace: boolean; verified?: boolean },
   ): { record: StoreRecord; credential: string } | null {
-    if (!options.replace && this.byDomain(domain)) return null;
+    const existing = this.byDomain(domain);
+    const replaceable =
+      options.replace ||
+      (existing !== undefined && this.planOf(existing) === 'free' && existing.dns !== 'ok');
+    if (existing && !replaceable) return null;
     const id = randomBytes(8).toString('hex');
     const secret = randomBytes(32).toString('base64url');
     const record: StoreRecord = {
@@ -103,7 +141,7 @@ export class StoreRegistry {
       tls: 'unknown',
       checked_at: null,
       detail: null,
-      created_at: new Date().toISOString(),
+      created_at: new Date(this.clock()).toISOString(),
     };
     this.data.stores = this.data.stores.filter((store) => store.domain !== domain);
     this.data.stores.push(record);

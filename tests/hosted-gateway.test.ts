@@ -13,6 +13,7 @@ process.env.NODE_ENV = 'test';
 const { assertOrThrow, assertEqualOrThrow } = require('./helpers/test-setup');
 const { Gateway } = require('../gateway/src/server');
 const { loadConfig } = require('../gateway/src/config');
+const { PENDING_CLAIM_TTL_MS } = require('../gateway/src/store');
 
 const CODE = 'operator-setup-code-for-hosting-01';
 const ADMIN = 'admin-token-for-billing-and-ops-0001';
@@ -98,6 +99,9 @@ async function main() {
 
   for (const bad of [
     { GATEWAY_FREE_DOMAIN: 'not a domain' },
+    { GATEWAY_FREE_DOMAIN: 'a..example.com' },
+    { GATEWAY_FREE_DOMAIN: 'a.-b.example.com' },
+    { GATEWAY_FREE_DOMAIN: `${'a'.repeat(55)}.${'b'.repeat(55)}.${'c'.repeat(55)}.${'d'.repeat(55)}.example.com` },
     { GATEWAY_ADMIN_TOKEN: 'short' },
     { GATEWAY_FREE_ORDERS_PER_HOUR: '0' },
   ]) {
@@ -195,8 +199,8 @@ async function main() {
     'and the earlier credential stops working',
   );
 
-  // Nobody may name the operator's free domain or the gateway itself.
-  for (const domain of [`mine.${FREE}`, '127.0.0.1', 'sub.127.0.0.1']) {
+  // Nobody may name the operator's free domain (subdomains, apex, or parent) or the gateway itself.
+  for (const domain of [`mine.${FREE}`, FREE, 'flopos.test', '127.0.0.1', 'sub.127.0.0.1']) {
     result = await gw('POST', '/v1/enroll', {
       headers: { Authorization: `Bearer ${CODE}` },
       body: { domain },
@@ -263,17 +267,26 @@ async function main() {
     404,
     'an unknown store is not found',
   );
+  for (const rawBody of [null, []]) {
+    assertEqualOrThrow(
+      (await gw('PUT', '/v1/admin/plan', { ...admin, body: rawBody })).status,
+      400,
+      `non-object JSON is refused on admin plan: ${JSON.stringify(rawBody)}`,
+    );
+  }
   const saved = JSON.parse(fs.readFileSync(path.join(hosted.dir, 'stores.json'), 'utf8'));
   assertEqualOrThrow(
     saved.stores.find((s: any) => s.domain === free.domain).plan,
     'paid',
     'the plan is kept on disk',
   );
-  assertEqualOrThrow(
-    (fs.statSync(path.join(hosted.dir, 'stores.json')).mode & 0o777).toString(8),
-    '600',
-    'in a private file',
-  );
+  if (process.platform !== 'win32') {
+    assertEqualOrThrow(
+      (fs.statSync(path.join(hosted.dir, 'stores.json')).mode & 0o777).toString(8),
+      '600',
+      'in a private file',
+    );
+  }
 
   // A store saved before plans existed is paid.
   const legacy = JSON.parse(JSON.stringify(saved));
@@ -295,6 +308,127 @@ async function main() {
   });
   assertEqualOrThrow(result.body.stores[0].plan, 'paid', 'an older record is a paid store');
   await restarted.close();
+
+  // Open enrollment squatting protections: pending claims do not fill free capacity,
+  // can be replaced until verified, and expire after PENDING_CLAIM_TTL_MS.
+  const openDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-hosted-open-'));
+  let openClock = Date.now();
+  const openDns: Record<string, { cname: string[]; txt: string[][] }> = {};
+  const openGateway = new Gateway(
+    loadConfig({
+      GATEWAY_HOST: '127.0.0.1',
+      GATEWAY_PORT: '0',
+      GATEWAY_DATA_DIR: openDir,
+      GATEWAY_ENROLLMENT_TOKEN: CODE,
+      GATEWAY_ADMIN_TOKEN: ADMIN,
+      GATEWAY_OPEN_ENROLLMENT: 'true',
+      GATEWAY_FREE_DOMAIN: FREE,
+      GATEWAY_MAX_FREE_STORES: '1',
+      GATEWAY_TRUST_PROXY: 'true',
+    }),
+    {
+      clock: () => openClock,
+      verifyIntervalMs: 0,
+      tlsProbe: async () => true,
+      resolver: {
+        resolveCname: async (name: string) => {
+          const entry = openDns[name];
+          if (!entry?.cname.length) throw new Error('ENODATA');
+          return entry.cname;
+        },
+        resolveTxt: async (name: string) => {
+          const domain = name.replace(/^_flo-verify\./, '');
+          const entry = openDns[domain];
+          if (!entry?.txt.length) throw new Error('ENODATA');
+          return entry.txt;
+        },
+        resolve4: async () => {
+          throw new Error('ENODATA');
+        },
+        resolve6: async () => {
+          throw new Error('ENODATA');
+        },
+      },
+    },
+  );
+  const openPort: number = await openGateway.listen();
+  const openReq = (method: string, url: string, options: any = {}) =>
+    request(openPort, method, url, options);
+
+  // Apex and parent of FREE cannot be squatted even on open enrollment.
+  for (const blocked of [FREE, 'flopos.test']) {
+    const res = await openReq('POST', '/v1/enroll', {
+      headers: { 'X-Forwarded-For': '198.51.100.1' },
+      body: { domain: blocked },
+    });
+    assertEqualOrThrow(res.status, 400, `open enrollment refuses ${blocked}`);
+  }
+
+  // An unverified free claim does not lock out the domain owner or consume maxFreeStores.
+  const squat = await openReq('POST', '/v1/enroll', {
+    headers: { 'X-Forwarded-For': '198.51.100.2' },
+    body: { domain: 'pizzeria.example.test' },
+  });
+  assertEqualOrThrow(squat.status, 201, 'unverified claim accepted');
+  assertEqualOrThrow(openGateway.registry.freeCount(), 0, 'pending claims excluded from freeCount');
+
+  const ownerClaim = await openReq('POST', '/v1/enroll', {
+    headers: { 'X-Forwarded-For': '198.51.100.3' },
+    body: { domain: 'pizzeria.example.test' },
+  });
+  assertEqualOrThrow(ownerClaim.status, 201, 'real owner can replace unverified pending claim');
+  assertEqualOrThrow(
+    (
+      await openReq('GET', '/v1/pos/status', {
+        headers: { Authorization: `Bearer ${squat.body.credential}` },
+      })
+    ).status,
+    401,
+    'replaced pending credential is revoked',
+  );
+
+  // Unverified claim expires after PENDING_CLAIM_TTL_MS.
+  const stale = await openReq('POST', '/v1/enroll', {
+    headers: { 'X-Forwarded-For': '198.51.100.4' },
+    body: { domain: 'stale.example.test' },
+  });
+  assertEqualOrThrow(stale.status, 201, 'second unverified claim accepted');
+  openClock += PENDING_CLAIM_TTL_MS + 1000;
+  const listed = await openReq('GET', '/v1/admin/stores', {
+    headers: { Authorization: `Bearer ${ADMIN}` },
+  });
+  assertEqualOrThrow(listed.body.stores.length, 0, 'expired pending claims are pruned');
+
+  // Once verified via DNS, a free store counts toward maxFreeStores and cannot be replaced without setup code.
+  const verifiedEnroll = await openReq('POST', '/v1/enroll', {
+    headers: { 'X-Forwarded-For': '198.51.100.5' },
+    body: { domain: 'verified.example.test' },
+  });
+  assertEqualOrThrow(verifiedEnroll.status, 201, 'enroll domain for verification');
+  openDns['verified.example.test'] = {
+    cname: ['127.0.0.1.'],
+    txt: [[verifiedEnroll.body.dns.txt.value]],
+  };
+  const verified = await openReq('POST', '/v1/pos/verify', {
+    headers: { Authorization: `Bearer ${verifiedEnroll.body.credential}` },
+  });
+  assertEqualOrThrow(verified.body.dns, 'ok', 'domain verifies');
+  assertEqualOrThrow(openGateway.registry.freeCount(), 1, 'verified free store counts');
+
+  const takeover = await openReq('POST', '/v1/enroll', {
+    headers: { 'X-Forwarded-For': '198.51.100.6' },
+    body: { domain: 'verified.example.test' },
+  });
+  assertOrThrow(
+    takeover.status === 409 || takeover.status === 503,
+    `verified domain is protected from open takeover: ${takeover.status}`,
+  );
+  const full = await openReq('POST', '/v1/enroll', {
+    headers: { 'X-Forwarded-For': '198.51.100.7' },
+    body: { name: 'Another Cafe' },
+  });
+  assertEqualOrThrow(full.status, 503, 'verified free store enforces maxFreeStores');
+  await openGateway.close();
 
   console.log('Hosted gateway tests passed');
   process.exit(0);

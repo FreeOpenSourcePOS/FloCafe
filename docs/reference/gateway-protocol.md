@@ -36,9 +36,11 @@ code is **paid**.
    code is not stored.
 
 Enrolling a domain that is already enrolled replaces the earlier enrollment when the setup code is
-used, because the setup code is the operator's authority. Without it the answer is `409`
-`domain_taken`. A domain must be a lowercase host name of at least two labels. IP
-addresses, ports, paths, credentials, the gateway's own host and subdomains of it are refused.
+used, because the setup code is the operator's authority. Without it, verified and paid records
+answer `409` `domain_taken`, while unverified free pending claims expire after 24 hours and may be
+replaced. A domain must be a lowercase host name of at least two labels. IP addresses, ports,
+paths, credentials, the gateway's own host (and subdomains/parents of it), and explicitly named
+free-domain hosts (apex, subdomains, or parents of `GATEWAY_FREE_DOMAIN`) are refused.
 International names are converted to punycode.
 
 Comparing a credential or setup code never depends on how many characters match.
@@ -223,7 +225,7 @@ one new order every 15 seconds and one help request of a kind a minute. Refusals
 styles, no referrer, and no caching of pages or answers.
 
 The gateway limits each client address to 120 public requests and 300 API requests a minute, and
-stops forwarding API requests from an address that has failed authentication 20 times in a minute. It
+stops forwarding API requests from an address that has failed authentication 10 times in a minute. It
 refuses bodies over 256 KiB, sets `Cache-Control: no-store`, and forwards a key only when it has the
 `flo_ik_` shape. The client address is the socket address, or the last `X-Forwarded-For` entry when
 `GATEWAY_TRUST_PROXY` is `true`.

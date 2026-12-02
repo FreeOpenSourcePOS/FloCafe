@@ -42,7 +42,7 @@ import {
 } from '../channel-orders';
 import { runAsChannel } from '../change-context';
 import { emitDomainEvent, subscribeDomainEvents } from '../domain-events';
-import { isOfflineMode } from '../offline-mode';
+import { isOfflineMode, onOfflineModeEnabled } from '../offline-mode';
 import { AssistError, receiveAssist } from '../table-assist';
 import { isQrOrderingOpen, readOrderingSite } from '../table-qr';
 import { ForwardError, forwardApiRequest } from './api-forward';
@@ -136,11 +136,13 @@ export class GatewayConnector {
   private lastDisconnectAlert = 0;
   private running = false;
   private unsubscribe: (() => void)[] = [];
+  private readonly onOffline = () => this.reconcile();
 
   /** Starts watching for the conditions to connect. Nothing connects until the owner enrolls. */
   start(): void {
     if (this.running) return;
     this.running = true;
+    onOfflineModeEnabled(this.onOffline);
     this.unsubscribe = [
       subscribeDomainEvents((event) => {
         if (MENU_EVENT.test(event.type)) this.scheduleMenu();
@@ -244,9 +246,16 @@ export class GatewayConnector {
     this.socket = socket;
     socket.on('open', () => void this.onOpen(socket));
     socket.on('message', (data) => this.onMessage(socket, data));
-    socket.on('unexpected-response', (_request, response) => {
+    socket.on('unexpected-response', (request, response) => {
       this.lastError = response.statusCode === 401 ? 'gateway_rejected' : 'gateway_unreachable';
       response.resume();
+      request.destroy();
+      try {
+        socket.terminate();
+      } catch {
+        /* already closed */
+      }
+      this.onClose(socket);
     });
     socket.on('error', () => {
       this.lastError ??= 'gateway_unreachable';
@@ -379,9 +388,9 @@ export class GatewayConnector {
     this.lastHeartbeat = new Date().toISOString();
   }
 
-  private send(frame: unknown): boolean {
-    if (this.socket?.readyState !== WebSocket.OPEN) return false;
-    this.socket.send(JSON.stringify(frame));
+  private send(frame: unknown, target: WebSocket | null = this.socket): boolean {
+    if (!target || this.socket !== target || target.readyState !== WebSocket.OPEN) return false;
+    target.send(JSON.stringify(frame));
     return true;
   }
 
@@ -421,7 +430,7 @@ export class GatewayConnector {
       return;
     }
     const request = frame as RequestFrame;
-    void this.answer(request).then((reply) => this.send(reply));
+    void this.answer(request).then((reply) => this.send(reply, socket));
   }
 
   private async answer(request: RequestFrame): Promise<ReplyFrame> {

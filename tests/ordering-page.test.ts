@@ -11,6 +11,9 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const http = require('http');
+const crypto = require('crypto');
+const vm = require('vm');
+const { Readable } = require('stream');
 const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-ordering-page-'));
 const gatewayData = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-ordering-page-gw-'));
 Module._load = function (request: string, parent: unknown, isMain: boolean) {
@@ -38,7 +41,9 @@ const { startServer, stopServer } = require('../main/server');
 const { getServerPort } = require('../main/server-state');
 const { getJWTSecret } = require('../main/routes/auth');
 const { Gateway } = require('../gateway/src/server');
+const { PublicSite } = require('../gateway/src/public');
 const { loadConfig } = require('../gateway/src/config');
+const { replyOk, replyError } = require('../shared/gateway-protocol');
 const { gatewayConnector } = require('../main/services/gateway/connector');
 const { readGatewaySettings } = require('../main/services/gateway/settings');
 const { readAlertFeed } = require('../main/services/sounds');
@@ -424,9 +429,31 @@ async function main() {
       result.headers['cache-control'] === 'no-store',
     'with a strict policy, no referrer and no caching',
   );
+  const expectedHtml = fs.readFileSync(
+    path.resolve(__dirname, '../gateway/site/index.html'),
+    'utf8',
+  );
+  assertEqualOrThrow(result.body, expectedHtml, 'served page matches static index.html');
   assertOrThrow(
-    !/<script>|onclick=|style=/.test(result.body),
-    'and no inline script or style for the policy to refuse',
+    result.body.includes('<link rel="stylesheet" href="/assets/order.css">') &&
+      result.body.includes('<script src="/assets/order.js" defer></script>'),
+    'uses only the expected external stylesheet and script',
+  );
+  const htmlTags = result.body
+    .split('<')
+    .slice(1)
+    .map((part: string) => part.split('>')[0].trim());
+  assertOrThrow(
+    htmlTags.filter((tag: string) => tag.toLowerCase().startsWith('script')).length === 1 &&
+      htmlTags.every((tag: string) => {
+        const lower = tag.toLowerCase();
+        if (lower === 'style' || lower.startsWith('style ') || lower.startsWith('style\t')) {
+          return false;
+        }
+        const attrs = lower.split(/\s+/).slice(1);
+        return attrs.every((attr) => !attr.startsWith('on') && !attr.startsWith('style='));
+      }),
+    'and no inline script, event handler, or style attribute for the policy to refuse',
   );
   for (const bad of ['/t/short', `/t/${token1}/x`, '/t/', '/o/short', '/assets/../index.html']) {
     assertEqualOrThrow((await asStore('GET', bad)).status, 404, `not a page: ${bad}`);
@@ -711,6 +738,12 @@ async function main() {
     1,
     'which leaves the other',
   );
+  // Terminal order status and counter orders are rejected for order-scoped assist.
+  assertEqualOrThrow(
+    (await post(`/api/v1/orders/${second.gateway_order_id}/assist`, { kind: 'call_waiter' })).status,
+    409,
+    'rejected order cannot trigger assist',
+  );
   assertEqualOrThrow(
     (await post('/api/v1/assist', { token: counterCode.token, kind: 'call_waiter' })).status,
     409,
@@ -756,6 +789,11 @@ async function main() {
   assertEqualOrThrow(takeaway.order_type, 'takeaway', 'is takeaway');
   assertEqualOrThrow(takeaway.table_id, null, 'with no table');
   assertEqualOrThrow(takeaway.customer_name, 'Jo', 'and the name it asked for');
+  assertEqualOrThrow(
+    (await post(`/api/v1/orders/${result.body.order_token}/assist`, { kind: 'call_waiter' })).status,
+    409,
+    'counter order assist returns 409 assist_unavailable, not 404',
+  );
 
   // ── Photos ────────────────────────────────────────────────────────────────
   const version = replica().menu.products.find((p: any) => p.id === 'p1').image_version;
@@ -797,6 +835,18 @@ async function main() {
     (await asStore('GET', `/api/v1/table/${renewed}`)).status,
     200,
     'and the new one works',
+  );
+  // After T1's QR was rotated, the prior order placed with the old QR can no longer trigger assist.
+  clock.time += 120_000;
+  assertEqualOrThrow(
+    (await asStore('GET', `/api/v1/orders/${placed}`)).body.can_assist,
+    false,
+    'rotated table QR disables can_assist on earlier order',
+  );
+  assertEqualOrThrow(
+    (await post(`/api/v1/orders/${placed}/assist`, { kind: 'call_waiter' })).status,
+    409,
+    'rotated table QR rejects earlier order assist',
   );
   result = await staff('PUT', `/api/table-qr/${code('T2').id}/enabled`, owner.token, {
     enabled: false,
@@ -1046,6 +1096,664 @@ async function main() {
   );
 
   await gateway.close();
+
+  // ── PublicSite hardening: idempotency, free quota, TTL/assist, 503 badCodes ─
+  {
+    const sitePost = async (
+      site: any,
+      store: any,
+      pathname: string,
+      body: unknown,
+      ip = '198.51.100.10',
+      method = 'POST',
+    ) => {
+      const raw = body === undefined ? '' : typeof body === 'string' ? body : JSON.stringify(body);
+      const req: any = Readable.from(raw ? [Buffer.from(raw)] : []);
+      req.method = method;
+      req.headers = raw ? { 'content-type': 'application/json' } : {};
+      let status = 0;
+      let text = '';
+      const res: any = {
+        writeHead(code: number) {
+          status = code;
+        },
+        end(data?: Buffer | string) {
+          text = data ? String(data) : '';
+        },
+      };
+      try {
+        await site.serve(req, res, new URL(`http://store.test${pathname}`), store, ip);
+      } catch (err: any) {
+        if (typeof err?.status === 'number' && typeof err?.code === 'string') {
+          return { status: err.status, body: { error: { code: err.code } } };
+        }
+        throw err;
+      }
+      let parsed: any = text;
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        // not JSON
+      }
+      return { status, body: parsed };
+    };
+
+    const tToken = 'a'.repeat(22);
+    const tHash = crypto.createHash('sha256').update(tToken).digest('hex');
+    const store = { id: 'unit-store', domain: 'unit.test', plan: 'free' };
+    let nowMs = 1_700_000_000_000;
+    const baseMenu = () => ({
+      store: {
+        name: 'Unit Cafe',
+        currency: 'USD',
+        fraction_digits: 2,
+        timezone: 'UTC',
+        language: 'en',
+        counter_token_hash: null,
+        ordering: {
+          mode: 'order',
+          pay_note: '',
+          call_waiter: true,
+          request_bill: true,
+          ask_name: false,
+          ask_phone: false,
+          counter: false,
+        },
+      },
+      categories: [],
+      products: [{ id: 'p1', name: 'Latte', price: 4.5, available: true, variants: [], addon_group_ids: [] }],
+      addon_groups: [],
+      tables: [{ id: 't1', label: 'T1', token_hash: tHash }],
+    });
+
+    // 1. 503 menu_unavailable never burns badCodes.
+    {
+      const emptyReplica = { menu: null, menuVersion: 0, status: { accepting: true, paused: false }, orders: new Map() };
+      const hubStub = { replica: () => emptyReplica, connected: () => true, request: async () => replyOk('x', {}) };
+      const site = new PublicSite(hubStub as any, siteDir, () => nowMs, { ordersPerMinute: 100 });
+      for (let i = 0; i < 35; i += 1) {
+        const r = await sitePost(site, store, `/api/v1/table/${tToken}`, undefined, '198.51.100.200', 'GET');
+        assertEqualOrThrow(r.status, 503, `503 menu_unavailable #${i} never turns into 429`);
+      }
+    }
+
+    // 2. client_ref idempotency across timeout, concurrent coalescing, conflict 409, and free quota accuracy.
+    {
+      const rep: any = { menu: baseMenu(), menuVersion: 1, status: { accepting: true, paused: false }, orders: new Map() };
+      const seenIds: string[] = [];
+      let handler!: (type: string, payload: any) => Promise<any>;
+      const hubStub = {
+        replica: () => rep,
+        connected: () => true,
+        request: (_id: string, type: string, payload: any) => handler(type, payload),
+      };
+      const site = new PublicSite(hubStub as any, siteDir, () => nowMs, {
+        ordersPerMinute: 100,
+        freeOrdersPerHour: 2,
+        isFree: () => true,
+      });
+
+      // Invalid requests burn zero free quota.
+      assertEqualOrThrow((await sitePost(site, store, '/api/v1/orders', { bad: true })).status, 400, 'bad field');
+      assertEqualOrThrow((await sitePost(site, store, '/api/v1/orders', '{not-json')).status, 400, 'bad json');
+      assertEqualOrThrow(
+        (await sitePost(site, store, '/api/v1/orders', { token: 'Z'.repeat(22), client_ref: 'ref_0000000000000001', items: [{ product_id: 'p1', quantity: 1 }] })).status,
+        404,
+        'unknown token',
+      );
+      handler = async () => replyError('x', 'product_unavailable', 'sold out', 409);
+      assertEqualOrThrow(
+        (await sitePost(site, store, '/api/v1/orders', { token: tToken, client_ref: 'ref_0000000000000002', items: [{ product_id: 'p1', quantity: 1 }] })).status,
+        409,
+        'definitive POS refusal does not consume free quota or cooldown',
+      );
+
+      // Concurrent duplicate client_ref coalesces into 1 POS call, and conflicting payload gets 409.
+      let releaseFirst!: () => void;
+      handler = async (_type, payload) => {
+        seenIds.push(payload.gateway_order_id);
+        await new Promise<void>((resolve) => (releaseFirst = resolve));
+        return replyOk('x', { status: 'pending_review', duplicate: false });
+      };
+      const reqBody = { token: tToken, client_ref: 'ref_concurrent_00001', items: [{ product_id: 'p1', quantity: 1 }] };
+      const p1 = sitePost(site, store, '/api/v1/orders', reqBody);
+      const p2 = sitePost(site, store, '/api/v1/orders', reqBody);
+      const conflict = await sitePost(site, store, '/api/v1/orders', {
+        ...reqBody,
+        items: [{ product_id: 'p1', quantity: 2 }],
+      });
+      assertEqualOrThrow(conflict.status, 409, 'conflicting payload for same client_ref returns 409');
+      releaseFirst();
+      const [r1, r2] = await Promise.all([p1, p2]);
+      assertEqualOrThrow(r1.status, 201, 'first concurrent submit succeeds');
+      assertEqualOrThrow(r2.status, 201, 'second concurrent submit coalesces');
+      assertEqualOrThrow(r1.body.order_token, r2.body.order_token, 'both receive the same order_token');
+      assertEqualOrThrow(seenIds.length, 1, 'POS only received one order.submit');
+
+      // Retrying accepted order does not consume a second free slot.
+      handler = async (_type, payload) => {
+        seenIds.push(payload.gateway_order_id);
+        return replyOk('x', { status: 'pending_review', duplicate: true });
+      };
+      const retryAccepted = await sitePost(site, store, '/api/v1/orders', reqBody);
+      assertEqualOrThrow(retryAccepted.status, 201, 'retry of accepted order succeeds');
+      assertEqualOrThrow(retryAccepted.body.order_token, r1.body.order_token, 'same order_token');
+
+      // Ambiguous timeout preserves client_ref -> id AND holds the last free slot until settled.
+      nowMs += 20_000;
+      const timeoutIds: string[] = [];
+      handler = async (_type, payload) => {
+        timeoutIds.push(payload.gateway_order_id);
+        return timeoutIds.length === 1
+          ? replyError('x', 'pos_timeout', 'timeout', 504)
+          : replyOk('x', { status: 'pending_review', duplicate: true });
+      };
+      const req2 = { token: tToken, client_ref: 'ref_timeout_retry_01', items: [{ product_id: 'p1', quantity: 1 }] };
+      const timedOut = await sitePost(site, store, '/api/v1/orders', req2);
+      assertEqualOrThrow(timedOut.status, 504, 'first attempt times out');
+
+      // Another order cannot overshoot freeOrdersPerHour (2) while slot 2 is reserved.
+      nowMs += 20_000;
+      const overshoot = await sitePost(site, store, '/api/v1/orders', {
+        token: tToken,
+        client_ref: 'ref_overshoot_000001',
+        items: [{ product_id: 'p1', quantity: 1 }],
+      });
+      assertEqualOrThrow(overshoot.status, 429, 'cannot overshoot free quota while timeout slot reserved');
+      assertEqualOrThrow(overshoot.body.error.code, 'plan_limit', 'plan_limit code');
+
+      // Retrying the timed-out order uses the EXACT same gateway_order_id and succeeds.
+      const retried = await sitePost(site, store, '/api/v1/orders', req2);
+      assertEqualOrThrow(retried.status, 201, 'retry after timeout succeeds');
+      assertEqualOrThrow(timeoutIds[0], timeoutIds[1], 'retry sends identical gateway_order_id');
+
+      // Failed assist relay does not burn lastAssist cooldown; 48h TTL expires tracking and assist.
+      handler = async () => replyError('x', 'pos_timeout', 'timeout', 504);
+      assertEqualOrThrow(
+        (await sitePost(site, store, `/api/v1/orders/${retried.body.order_token}/assist`, { kind: 'call_waiter' })).status,
+        504,
+        'failed assist relay returns 504',
+      );
+      handler = async () => replyOk('x', { duplicate: false });
+      assertEqualOrThrow(
+        (await sitePost(site, store, `/api/v1/orders/${retried.body.order_token}/assist`, { kind: 'call_waiter' })).status,
+        200,
+        'immediate retry succeeds because failed relay did not set cooldown',
+      );
+      nowMs += 49 * 3_600_000;
+      assertEqualOrThrow(
+        (await sitePost(site, store, `/api/v1/orders/${retried.body.order_token}`, undefined, '198.51.100.10', 'GET')).status,
+        404,
+        'order expires after 48h TRACK_MS on track()',
+      );
+      assertEqualOrThrow(
+        (await sitePost(site, store, `/api/v1/orders/${retried.body.order_token}/assist`, { kind: 'request_bill' })).status,
+        404,
+        'expired order removed from registry',
+      );
+      // badCodes.blocked(ip) is enforced on order-scoped assist.
+      for (let i = 0; i < 31; i += 1) {
+        await sitePost(site, store, `/api/v1/orders/${'D'.repeat(22)}/assist`, { kind: 'call_waiter' }, '198.51.100.55');
+      }
+      const blockedAssist = await sitePost(
+        site,
+        store,
+        `/api/v1/orders/${'D'.repeat(22)}/assist`,
+        { kind: 'call_waiter' },
+        '198.51.100.55',
+      );
+      assertEqualOrThrow(blockedAssist.status, 429, 'order assist enforces badCodes.blocked');
+    }
+  }
+
+  // ── Customer ordering page (order.js) VM DOM regression tests ─────────────
+  {
+    const orderJs = fs.readFileSync(path.join(siteDir, 'order.js'), 'utf8');
+    const enJson = JSON.parse(fs.readFileSync(path.join(siteDir, 'i18n/en.json'), 'utf8'));
+
+    class MockNode {
+      nodeType = 1;
+      tagName: string;
+      children: any[] = [];
+      parentNode: any = null;
+      attrs = new Map<string, string>();
+      listeners = new Map<string, ((ev: any) => void)[]>();
+      dataset: Record<string, string> = {};
+      className = '';
+      value = '';
+      disabled = false;
+      hidden = false;
+      checked = false;
+      open = false;
+      private _text = '';
+
+      constructor(tag: string) {
+        this.tagName = tag.toUpperCase();
+      }
+      get id() {
+        return this.attrs.get('id') ?? '';
+      }
+      get textContent(): string {
+        if (this.children.length === 0) return this._text;
+        return this.children.map((c) => c.textContent).join('');
+      }
+      set textContent(v: string) {
+        this.children = [];
+        this._text = String(v);
+      }
+      setAttribute(name: string, val: string) {
+        this.attrs.set(name, String(val));
+        if (name === 'disabled') this.disabled = true;
+        if (name === 'hidden') this.hidden = true;
+      }
+      removeAttribute(name: string) {
+        this.attrs.delete(name);
+        if (name === 'disabled') this.disabled = false;
+        if (name === 'hidden') this.hidden = false;
+      }
+      getAttribute(name: string) {
+        return this.attrs.get(name) ?? null;
+      }
+      addEventListener(name: string, fn: (ev: any) => void) {
+        const list = this.listeners.get(name) ?? [];
+        list.push(fn);
+        this.listeners.set(name, list);
+      }
+      dispatch(name: string, ev: any = {}) {
+        const event = { target: this, preventDefault() {}, ...ev };
+        for (const fn of this.listeners.get(name) ?? []) fn(event);
+      }
+      append(...nodes: any[]) {
+        for (const n of nodes) {
+          if (n.parentNode) {
+            const idx = n.parentNode.children.indexOf(n);
+            if (idx >= 0) n.parentNode.children.splice(idx, 1);
+          }
+          n.parentNode = this;
+          this.children.push(n);
+        }
+      }
+      replaceChildren(...nodes: any[]) {
+        for (const c of this.children) c.parentNode = null;
+        this.children = [];
+        this._text = '';
+        this.append(...nodes);
+      }
+      replaceWith(node: any) {
+        if (!this.parentNode) return;
+        const idx = this.parentNode.children.indexOf(this);
+        if (idx >= 0) {
+          this.parentNode.children[idx] = node;
+          node.parentNode = this.parentNode;
+          this.parentNode = null;
+        }
+      }
+      remove() {
+        if (!this.parentNode) return;
+        const idx = this.parentNode.children.indexOf(this);
+        if (idx >= 0) this.parentNode.children.splice(idx, 1);
+        this.parentNode = null;
+      }
+      showModal() {
+        this.open = true;
+      }
+      close() {
+        this.open = false;
+        this.dispatch('close');
+      }
+      walk(fn: (n: any) => void) {
+        fn(this);
+        for (const c of this.children) if (c.walk) c.walk(fn);
+      }
+      findAll(pred: (n: any) => boolean): MockNode[] {
+        const out: MockNode[] = [];
+        this.walk((n) => {
+          if (n.nodeType === 1 && pred(n)) out.push(n);
+        });
+        return out;
+      }
+      querySelector(sel: string): MockNode | null {
+        if (sel.startsWith('#')) {
+          const target = sel.slice(1);
+          return this.findAll((n) => n.id === target)[0] ?? null;
+        }
+        if (sel.startsWith('.')) {
+          const cls = sel.slice(1);
+          return this.findAll((n) => n.className.split(/\s+/).includes(cls))[0] ?? null;
+        }
+        const attrMatch = /^\[name=([^\]]+)\]$/.exec(sel);
+        if (attrMatch) {
+          return this.findAll((n) => n.getAttribute('name') === attrMatch[1])[0] ?? null;
+        }
+        return this.findAll((n) => n.tagName.toLowerCase() === sel.toLowerCase())[0] ?? null;
+      }
+    }
+
+    const createDomHarness = (options: {
+      pathname: string;
+      blockStorage?: boolean;
+      fetchHandler: (url: string, init?: any) => Promise<{ ok: boolean; status: number; json: () => Promise<any> }>;
+    }) => {
+      const appNode = new MockNode('div');
+      appNode.setAttribute('id', 'app');
+      const bodyNode = new MockNode('body');
+      bodyNode.append(appNode);
+      const doc: any = {
+        title: '',
+        documentElement: { lang: 'en', dir: 'ltr' },
+        body: bodyNode,
+        createElement: (tag: string) => new MockNode(tag),
+        createTextNode: (text: string) => ({ nodeType: 3, textContent: String(text) }),
+        getElementById: (id: string) => bodyNode.querySelector(`#${id}`),
+      };
+      const timers = new Map<number, { fn: () => void; ms: number }>();
+      let nextTimer = 1;
+      const winListeners = new Map<string, (() => void)[]>();
+      const loc = { pathname: options.pathname };
+      const deniedStorage = {
+        getItem() {
+          throw new Error('SecurityError: blocked');
+        },
+        setItem() {
+          throw new Error('SecurityError: blocked');
+        },
+      };
+      const memStorage = () => {
+        const m = new Map<string, string>();
+        return {
+          getItem: (k: string) => (m.has(k) ? m.get(k)! : null),
+          setItem: (k: string, v: string) => m.set(k, String(v)),
+        };
+      };
+      const local = options.blockStorage ? deniedStorage : memStorage();
+      const session = options.blockStorage ? deniedStorage : memStorage();
+      const sandbox: any = {
+        document: doc,
+        location: loc,
+        navigator: { languages: ['en'], language: 'en' },
+        localStorage: local,
+        sessionStorage: session,
+        history: {
+          pushState: (_s: unknown, _t: string, nextPath: string) => {
+            loc.pathname = nextPath;
+          },
+        },
+        crypto: {
+          getRandomValues: (arr: Uint8Array) => crypto.randomFillSync(arr),
+        },
+        btoa: (str: string) => Buffer.from(str, 'binary').toString('base64'),
+        Intl,
+        fetch: options.fetchHandler,
+        setTimeout: (fn: () => void, ms: number) => {
+          const id = nextTimer++;
+          timers.set(id, { fn, ms });
+          return id;
+        },
+        clearTimeout: (id: number) => {
+          timers.delete(id);
+        },
+        window: null as any,
+      };
+      sandbox.window = {
+        addEventListener: (name: string, fn: () => void) => {
+          const list = winListeners.get(name) ?? [];
+          list.push(fn);
+          winListeners.set(name, list);
+        },
+        dispatch: (name: string) => {
+          for (const fn of winListeners.get(name) ?? []) fn();
+        },
+      };
+      const flush = async () => {
+        for (let i = 0; i < 3; i += 1) await new Promise((resolve) => setImmediate(resolve));
+      };
+      vm.runInNewContext(orderJs, sandbox);
+      return { doc, bodyNode, appNode, loc, timers, win: sandbox.window, flush };
+    };
+
+    const vmToken = 'T'.repeat(22);
+    const vmOrderToken = 'O'.repeat(22);
+    const sampleMenu = {
+      store: {
+        name: 'VM Cafe',
+        currency: 'USD',
+        fraction_digits: 2,
+        timezone: 'UTC',
+        language: 'en',
+        ordering: {
+          mode: 'order',
+          pay_note: '',
+          call_waiter: true,
+          request_bill: true,
+          ask_name: true,
+          ask_phone: false,
+          counter: false,
+        },
+      },
+      categories: [{ id: 'c1', name: 'Coffee', parent_id: null, sort_order: 1 }],
+      products: [
+        {
+          id: 'p1',
+          category_id: 'c1',
+          name: 'Espresso',
+          description: null,
+          price: 3,
+          tags: [],
+          dietary_tags: [],
+          available: true,
+          has_image: false,
+          image_version: null,
+          variants: [],
+          addon_group_ids: ['g1'],
+          sort_order: 1,
+        },
+      ],
+      addon_groups: [
+        {
+          id: 'g1',
+          name: 'Shots',
+          required: true,
+          min_selection: 2,
+          max_selection: 3,
+          allow_multiple_quantities: true,
+          addons: [{ id: 'a1', name: 'Extra Shot', price: 1, available: true }],
+        },
+      ],
+    };
+
+    // A. Blocked localStorage/sessionStorage still renders menu, assists, multi-qty add-ons, focus preservation,
+    //    stale quote rejection, cart.ref reset on edit, and post-submit tracking navigation.
+    const calls: { url: string; body: any }[] = [];
+    const deferredQuotes: ((value: any) => void)[] = [];
+    let submitCount = 0;
+    const h1 = createDomHarness({
+      pathname: `/t/${vmToken}`,
+      blockStorage: true,
+      fetchHandler: async (url, init) => {
+        const parsedBody = init?.body ? JSON.parse(init.body) : null;
+        calls.push({ url, body: parsedBody });
+        if (url === '/assets/i18n/en.json') return { ok: true, status: 200, json: async () => enJson };
+        if (url === '/api/v1/menu') return { ok: true, status: 200, json: async () => ({ menu: sampleMenu }) };
+        if (url === `/api/v1/table/${vmToken}`) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              kind: 'table',
+              label: 'T1',
+              closed: null,
+              call_waiter: true,
+              request_bill: true,
+              ask_name: true,
+              ask_phone: false,
+              name_required: false,
+              phone_required: false,
+              pay_note: '',
+            }),
+          };
+        }
+        if (url === '/api/v1/assist') return { ok: true, status: 200, json: async () => ({ duplicate: false }) };
+        if (url === '/api/v1/quote') {
+          return await new Promise((resolve) => deferredQuotes.push(resolve));
+        }
+        if (url === '/api/v1/orders') {
+          submitCount += 1;
+          if (submitCount === 1) {
+            return { ok: false, status: 504, json: async () => ({ error: { code: 'pos_timeout' } }) };
+          }
+          return { ok: true, status: 201, json: async () => ({ order_token: vmOrderToken, status: 'received', duplicate: false }) };
+        }
+        if (url === `/api/v1/orders/${vmOrderToken}`) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ status: 'received', display_number: 'Q-1', connected: true, can_assist: true }),
+          };
+        }
+        return { ok: false, status: 404, json: async () => ({}) };
+      },
+    });
+    await h1.flush();
+    assertOrThrow(h1.appNode.children.length > 0, 'blocked storage still renders ordering page');
+
+    // Menu view includes Call waiter / Request the bill buttons calling POST /api/v1/assist.
+    const waiterBtn = h1.appNode.findAll((n) => n.tagName === 'BUTTON' && n.textContent === 'Call waiter')[0];
+    assertOrThrow(waiterBtn, 'menuView renders Call waiter button');
+    waiterBtn.dispatch('click');
+    await h1.flush();
+    assertOrThrow(
+      calls.some((c) => c.url === '/api/v1/assist' && c.body?.token === vmToken && c.body?.kind === 'call_waiter'),
+      'menuView assist calls POST /api/v1/assist with token and kind',
+    );
+
+    // Product dialog renders multi-quantity stepper and preserves textarea node identity across clicks.
+    const itemBtn = h1.appNode.findAll((n) => n.className === 'item')[0];
+    itemBtn.dispatch('click');
+    const prodDlg = h1.doc.getElementById('productdlg');
+    const noteArea = prodDlg.querySelector('textarea');
+    const addBtn = prodDlg.findAll((n) => n.tagName === 'BUTTON' && n.textContent === 'Add to order')[0];
+    const moreShot = prodDlg.findAll((n) => n.tagName === 'BUTTON' && n.getAttribute('aria-label') === 'More Extra Shot')[0];
+    assertOrThrow(moreShot && addBtn.disabled, 'multi-qty add-on stepper starts with Add disabled below min_selection');
+    moreShot.dispatch('click');
+    moreShot.dispatch('click');
+    assertEqualOrThrow(addBtn.disabled, false, 'Add to order enables once multi-qty reaches min_selection=2');
+    moreShot.dispatch('click');
+    assertEqualOrThrow(moreShot.disabled, true, 'stepper caps at max_selection=3');
+    assertEqualOrThrow(prodDlg.querySelector('textarea'), noteArea, 'product dialog preserves textarea node across clicks');
+    addBtn.dispatch('click');
+
+    // Open cart dialog and verify stale quote does NOT re-enable checkout & inputs stay intact.
+    const cartBarBtn = h1.appNode.findAll((n) => n.tagName === 'BUTTON' && n.textContent.includes('View order'))[0];
+    cartBarBtn.dispatch('click');
+    const cartDlg = h1.doc.getElementById('cartdlg');
+    const nameInput = cartDlg.querySelector('[name=name]');
+    const submitBtn = cartDlg.querySelector('#cartsubmit');
+    assertEqualOrThrow(submitBtn.disabled, true, 'checkout disabled before quote resolves');
+    // Fire quote timer 1 so Quote A is in flight.
+    const timer1 = [...h1.timers.entries()][0];
+    h1.timers.delete(timer1[0]);
+    timer1[1].fn();
+    await h1.flush();
+    assertEqualOrThrow(deferredQuotes.length, 1, 'Quote A is in flight');
+    // Add another item while Quote A is in flight (synchronously advances quoteSeq).
+    itemBtn.dispatch('click');
+    const prodDlg2 = h1.doc.getElementById('productdlg');
+    const moreShot2 = prodDlg2.findAll((n) => n.tagName === 'BUTTON' && n.getAttribute('aria-label') === 'More Extra Shot')[0];
+    moreShot2.dispatch('click');
+    moreShot2.dispatch('click');
+    prodDlg2.findAll((n) => n.tagName === 'BUTTON' && n.textContent === 'Add to order')[0].dispatch('click');
+    // Resolve stale Quote A BEFORE Quote B's timer runs.
+    deferredQuotes.shift()!({
+      ok: true,
+      status: 200,
+      json: async () => ({ subtotal: 6, tax: 0, total: 6, lines: [{ line_total: 6 }] }),
+    });
+    await h1.flush();
+    assertEqualOrThrow(submitBtn.disabled, true, 'stale Quote A is ignored and does not enable checkout');
+    assertEqualOrThrow(cartDlg.querySelector('[name=name]'), nameInput, 'cart dialog preserves name input node across quote updates');
+
+    // Fire Quote B and resolve it.
+    const timer2 = [...h1.timers.entries()][0];
+    h1.timers.delete(timer2[0]);
+    timer2[1].fn();
+    await h1.flush();
+    deferredQuotes.shift()!({
+      ok: true,
+      status: 200,
+      json: async () => ({ subtotal: 11, tax: 0, total: 11, lines: [{ line_total: 6 }, { line_total: 5 }] }),
+    });
+    await h1.flush();
+    assertEqualOrThrow(submitBtn.disabled, false, 'fresh Quote B enables checkout');
+
+    // First submit fails (504), editing name clears cart.ref, second submit sends a new client_ref and navigates to /o/...
+    submitBtn.dispatch('click');
+    await h1.flush();
+    const firstOrderCall = calls.filter((c) => c.url === '/api/v1/orders')[0];
+    nameInput.value = 'Alex';
+    nameInput.dispatch('input');
+    submitBtn.dispatch('click');
+    await h1.flush();
+    const secondOrderCall = calls.filter((c) => c.url === '/api/v1/orders')[1];
+    assertOrThrow(
+      firstOrderCall.body.client_ref !== secondOrderCall.body.client_ref,
+      'editing cart clears cart.ref so edited retry uses a fresh client_ref',
+    );
+    assertEqualOrThrow(h1.loc.pathname, `/o/${vmOrderToken}`, 'post-submit navigates to tracking even with blocked sessionStorage');
+
+    // B. Non-404 /api/v1/table error renders errorText(result), not hardcoded err.code.
+    const h2 = createDomHarness({
+      pathname: `/t/${vmToken}`,
+      fetchHandler: async (url) => {
+        if (url === '/assets/i18n/en.json') return { ok: true, status: 200, json: async () => enJson };
+        if (url === '/api/v1/menu') return { ok: true, status: 200, json: async () => ({ menu: sampleMenu }) };
+        return { ok: false, status: 503, json: async () => ({ error: { code: 'menu_unavailable' } }) };
+      },
+    });
+    await h2.flush();
+    assertEqualOrThrow(
+      h2.appNode.findAll((n) => n.className === 'notice error')[0]?.textContent,
+      enJson['err.offline'],
+      '503 /api/v1/table shows offline error text, not invalid QR code',
+    );
+
+    // C. Initial trackView non-404 failure shows header + error notice, and route change cancels in-flight poll timer.
+    let resolvePoll!: (v: any) => void;
+    let pollCalls = 0;
+    const h3 = createDomHarness({
+      pathname: `/o/${vmOrderToken}`,
+      fetchHandler: async (url) => {
+        if (url === '/assets/i18n/en.json') return { ok: true, status: 200, json: async () => enJson };
+        if (url === '/api/v1/menu') return { ok: true, status: 200, json: async () => ({ menu: sampleMenu }) };
+        if (url === `/api/v1/orders/${vmOrderToken}`) {
+          pollCalls += 1;
+          if (pollCalls === 1) {
+            return { ok: false, status: 503, json: async () => ({ error: { code: 'pos_offline' } }) };
+          }
+          return await new Promise((resolve) => (resolvePoll = resolve));
+        }
+        return { ok: false, status: 404, json: async () => ({}) };
+      },
+    });
+    await h3.flush();
+    assertOrThrow(
+      h3.appNode.querySelector('header') &&
+        h3.appNode.findAll((n) => n.className === 'notice error')[0]?.textContent === enJson['err.offline'],
+      'initial trackView non-404 failure renders header and error notice instead of blank screen',
+    );
+    // Start second poll, navigate away to '/' while it is in flight, then resolve it.
+    const pollTimer = [...h3.timers.entries()][0];
+    h3.timers.delete(pollTimer[0]);
+    pollTimer[1].fn();
+    await h3.flush();
+    h3.loc.pathname = '/';
+    h3.win.dispatch('popstate');
+    await h3.flush();
+    assertEqualOrThrow(h3.timers.size, 0, 'navigating away clears poll timer');
+    resolvePoll({ ok: true, status: 200, json: async () => ({ status: 'received', connected: true, can_assist: false }) });
+    await h3.flush();
+    assertEqualOrThrow(h3.timers.size, 0, 'in-flight poll resolving after route change does not leak a timer');
+  }
+
   await stopServer();
   db_.closeDatabase();
   console.log('Ordering page tests passed');

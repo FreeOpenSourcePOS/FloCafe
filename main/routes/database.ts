@@ -39,6 +39,7 @@ import { clearInMemoryRevokedTokens, clearUserAuthCache } from '../middleware/se
 import { requirePermission } from '../services/authorization';
 import { requireMasterPin } from '../middleware/master-pin';
 import { clearJWTSecretCache } from '../security/jwt-secret';
+import { gatewayConnector } from '../services/gateway/connector';
 import * as fs from 'fs';
 import * as path from 'path';
 import { asyncHandler } from '../middleware/async-handler';
@@ -738,6 +739,7 @@ router.post(
                 clearUserAuthCache();
                 clearInMemoryRevokedTokens();
                 clearJWTSecretCache();
+                gatewayConnector.reconcile();
               } catch (cacheError: any) {
                 // Log post-commit cache cleanup failure without failing the committed import.
                 console.error('[DB Import] Post-commit cache cleanup failed:', cacheError);
@@ -943,6 +945,7 @@ export async function handleRestoreFromPickedFile(req: Request, res: Response) {
     clearUserAuthCache();
     clearInMemoryRevokedTokens();
     clearJWTSecretCache();
+    gatewayConnector.reconcile();
     recordStandaloneAudit({
       action: 'database.restored',
       actor,

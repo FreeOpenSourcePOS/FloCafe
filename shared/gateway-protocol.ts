@@ -270,6 +270,8 @@ export type ApiRequestPayload = {
   query: string;
   headers: Record<string, string>;
   body_base64: string | null;
+  /** Opaque per-client hash for isolating relayed auth-failure limits. */
+  client_id?: string;
 };
 
 export type ApiReplyPayload = {

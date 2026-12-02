@@ -135,6 +135,7 @@
     slow_down: 'busy',
     rate_limited: 'busy',
     product_unavailable: 'item',
+    addon_unavailable: 'item',
     invalid_items: 'item',
     contact_required: 'contact',
     unknown_code: 'code',
@@ -448,7 +449,8 @@
     cart.ref = '';
     saveCart();
     refreshMenuLocks();
-    fillCart(body);
+    if (!quote || quote.error) scheduleQuote();
+    else fillCart(body);
   }
 
   function refreshCart() {
@@ -797,7 +799,12 @@
       const unrecoverable =
         result.status === 400 ||
         (result.status === 409 &&
-          ['client_ref_conflict', 'product_unavailable', 'table_unavailable'].includes(code));
+          [
+            'client_ref_conflict',
+            'product_unavailable',
+            'addon_unavailable',
+            'table_unavailable',
+          ].includes(code));
       if (cart.uncertain && unrecoverable) {
         unlockCart(body);
       } else {

@@ -48,6 +48,7 @@ const REFUSALS: Record<string, number> = {
   table_busy: 429,
   inbox_full: 429,
   product_unavailable: 409,
+  addon_unavailable: 409,
   invalid_items: 400,
   invalid_order_type: 400,
   contact_required: 400,

@@ -2355,33 +2355,46 @@ async function main() {
     );
     assertEqualOrThrow(h4.loc.pathname, `/o/${vmOrderToken}`, 'recovered order completes and navigates');
 
-    // Permanent 400 refusal, 409 client_ref_conflict, and client-side contact requirement unlock locked cart.
+    // Permanent 400/409 refusals (including addon_unavailable) and client-side contact requirement
+    // unlock locked carts and re-schedule quoting when a stale quote error was present.
     for (const scenario of [
       {
         label: '400 contact_required',
         phoneRequired: false,
         status: 400,
         code: 'contact_required',
+        expectedError: enJson['err.contact'],
       },
       {
         label: '409 client_ref_conflict',
         phoneRequired: false,
         status: 409,
         code: 'client_ref_conflict',
+        expectedError: enJson['err.generic'],
+      },
+      {
+        label: '409 addon_unavailable',
+        phoneRequired: false,
+        status: 409,
+        code: 'addon_unavailable',
+        expectedError: enJson['err.item'],
       },
       {
         label: '409 table_unavailable',
         phoneRequired: false,
         status: 409,
         code: 'table_unavailable',
+        expectedError: enJson['err.code'],
       },
       {
         label: 'client-side phone_required',
         phoneRequired: true,
         status: 201,
         code: '',
+        expectedError: enJson['err.contact'],
       },
     ]) {
+      let quoteAttempts = 0;
       const h5 = createDomHarness({
         pathname: `/t/${vmToken}`,
         initialLocal: {
@@ -2418,6 +2431,14 @@ async function main() {
             };
           }
           if (url === '/api/v1/quote') {
+            quoteAttempts += 1;
+            if (quoteAttempts === 1) {
+              return {
+                ok: false,
+                status: 503,
+                json: async () => ({ error: { code: 'pos_offline' } }),
+              };
+            }
             return {
               ok: true,
               status: 200,
@@ -2440,11 +2461,26 @@ async function main() {
       )[0];
       h5CartBtn.dispatch('click');
       const h5Dlg = h5.doc.getElementById('cartdlg');
-      h5Dlg.querySelector('#cartsubmit').dispatch('click');
+      const h5Submit = h5Dlg.querySelector('#cartsubmit');
+      const initialQuoteTimer = [...h5.timers.entries()][0];
+      h5.timers.delete(initialQuoteTimer[0]);
+      initialQuoteTimer[1].fn();
+      await h5.flush();
+      assertEqualOrThrow(
+        h5Submit.disabled,
+        false,
+        `${scenario.label} keeps retry enabled while locked after transient quote error`,
+      );
+      h5Submit.dispatch('click');
       await h5.flush();
       const saved = JSON.parse(h5.local.getItem(`flo:cart:${vmToken}`)!);
       assertEqualOrThrow(saved.uncertain, false, `${scenario.label} unlocks cart.uncertain`);
       assertEqualOrThrow(saved.ref, '', `${scenario.label} clears cart.ref`);
+      assertEqualOrThrow(
+        h5Dlg.querySelector('#carterr').textContent,
+        scenario.expectedError,
+        `${scenario.label} shows expected customer error message`,
+      );
       assertEqualOrThrow(
         h5Dlg.querySelector('[name=phone]').disabled,
         false,
@@ -2453,6 +2489,25 @@ async function main() {
       const h5Items = h5.appNode.findAll((n) => n.className === 'item');
       assertEqualOrThrow(h5Items[0].disabled, false, `${scenario.label} re-enables usable item`);
       assertEqualOrThrow(h5Items[1].disabled, true, `${scenario.label} keeps sold-out item disabled`);
+      assertEqualOrThrow(
+        h5Submit.disabled,
+        true,
+        `${scenario.label} disables submit while fresh quote is pending after unlock`,
+      );
+      assertEqualOrThrow(
+        h5.timers.size,
+        1,
+        `${scenario.label} schedules a fresh quote after unlocking with stale quote error`,
+      );
+      const recoveryQuoteTimer = [...h5.timers.entries()][0];
+      h5.timers.delete(recoveryQuoteTimer[0]);
+      recoveryQuoteTimer[1].fn();
+      await h5.flush();
+      assertEqualOrThrow(
+        h5Submit.disabled,
+        false,
+        `${scenario.label} automatically re-enables submit once fresh quote succeeds`,
+      );
     }
   }
 

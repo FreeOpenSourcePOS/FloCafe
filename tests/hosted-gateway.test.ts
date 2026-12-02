@@ -101,7 +101,9 @@ async function main() {
     { GATEWAY_FREE_DOMAIN: 'not a domain' },
     { GATEWAY_FREE_DOMAIN: 'a..example.com' },
     { GATEWAY_FREE_DOMAIN: 'a.-b.example.com' },
-    { GATEWAY_FREE_DOMAIN: `${'a'.repeat(55)}.${'b'.repeat(55)}.${'c'.repeat(55)}.${'d'.repeat(55)}.example.com` },
+    {
+      GATEWAY_FREE_DOMAIN: `${'a'.repeat(55)}.${'b'.repeat(55)}.${'c'.repeat(55)}.${'d'.repeat(55)}.example.com`,
+    },
     { GATEWAY_ADMIN_TOKEN: 'short' },
     { GATEWAY_FREE_ORDERS_PER_HOUR: '0' },
   ]) {
@@ -401,7 +403,11 @@ async function main() {
   const staleVerify = await openReq('POST', '/v1/pos/verify', {
     headers: { Authorization: `Bearer ${stale.body.credential}` },
   });
-  assertEqualOrThrow(staleVerify.body.dns, 'failed', 'stale unverified claim transitions to failed');
+  assertEqualOrThrow(
+    staleVerify.body.dns,
+    'failed',
+    'stale unverified claim transitions to failed',
+  );
   openClock += PENDING_CLAIM_TTL_MS + 1000;
   const listed = await openReq('GET', '/v1/admin/stores', {
     headers: { Authorization: `Bearer ${ADMIN}` },
@@ -438,7 +444,11 @@ async function main() {
   });
   assertEqualOrThrow(secondVerify.status, 503, 'verify enforces maxFreeStores for pending claims');
   assertEqualOrThrow(secondVerify.body.error.code, 'gateway_full', 'verify returns gateway_full');
-  assertEqualOrThrow(openGateway.registry.freeCount(), 1, 'freeCount does not exceed maxFreeStores');
+  assertEqualOrThrow(
+    openGateway.registry.freeCount(),
+    1,
+    'freeCount does not exceed maxFreeStores',
+  );
   assertOrThrow(
     openGateway.registry.byDomain('second-pending.example.test')?.dns !== 'ok',
     'rejected pending claim remains unverified',
@@ -448,7 +458,11 @@ async function main() {
     headers: { 'X-Forwarded-For': '198.51.100.6' },
     body: { domain: 'verified.example.test' },
   });
-  assertEqualOrThrow(takeover.status, 409, 'verified domain returns 409 domain_taken even when full');
+  assertEqualOrThrow(
+    takeover.status,
+    409,
+    'verified domain returns 409 domain_taken even when full',
+  );
   assertEqualOrThrow(takeover.body.error.code, 'domain_taken', 'domain_taken error code');
   const full = await openReq('POST', '/v1/enroll', {
     headers: { 'X-Forwarded-For': '198.51.100.7' },
@@ -518,9 +532,16 @@ async function main() {
   fs.writeFileSync(openStoresPath, JSON.stringify(legacyOpen));
   const legacyRegistry = new StoreRegistry(openDir, () => openClock + PENDING_CLAIM_TTL_MS * 2);
   const legacyRecord = legacyRegistry.byDomain('verified.example.test')!;
-  assertEqualOrThrow(legacyRegistry.isVerified(legacyRecord), true, 'legacy dns=ok record is verified');
+  assertEqualOrThrow(
+    legacyRegistry.isVerified(legacyRecord),
+    true,
+    'legacy dns=ok record is verified',
+  );
   legacyRegistry.update(legacyRecord.id, { dns: 'failed' });
-  assertOrThrow(Boolean(legacyRecord.verified_at), 'legacy verified record backfills verified_at on update');
+  assertOrThrow(
+    Boolean(legacyRecord.verified_at),
+    'legacy verified record backfills verified_at on update',
+  );
   assertEqualOrThrow(
     legacyRegistry.pruneExpired().length,
     0,

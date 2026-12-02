@@ -13,10 +13,7 @@ import { isDemoMode } from '../demo/runtime';
 import { asyncHandler } from '../middleware/async-handler';
 import { hasPermission } from '../services/authorization';
 import type { IntegrationActor } from '../services/change-context';
-import {
-  GATEWAY_RELAY_HEADER,
-  verifyGatewayRelayKey,
-} from '../services/gateway/api-forward';
+import { GATEWAY_RELAY_HEADER, verifyGatewayRelayKey } from '../services/gateway/api-forward';
 import { IntegrationError } from '../services/integrations/errors';
 import { readEvents } from '../services/integrations/events';
 import {

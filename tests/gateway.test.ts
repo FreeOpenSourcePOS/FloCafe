@@ -540,7 +540,11 @@ async function main() {
       headers: { Authorization: `Bearer ${SETUP_CODE}` },
       body: rawBody,
     });
-    assertEqualOrThrow(res.status, 400, `non-object JSON refused on enroll: ${JSON.stringify(rawBody)}`);
+    assertEqualOrThrow(
+      res.status,
+      400,
+      `non-object JSON refused on enroll: ${JSON.stringify(rawBody)}`,
+    );
     assertEqualOrThrow(res.body.error.code, 'invalid_json', 'with invalid_json code');
   }
 
@@ -1350,7 +1354,10 @@ async function main() {
   // Offline mode toggle via settings route immediately closes and reopens the gateway connection.
   result = await staff('PUT', '/api/settings/offline-mode', owner.token, { offline_mode: true });
   assertEqualOrThrow(result.status, 200, 'toggle offline mode on via route');
-  await until('Offline mode hook closes the connection immediately', () => !gateway.hub.connected(record.id));
+  await until(
+    'Offline mode hook closes the connection immediately',
+    () => !gateway.hub.connected(record.id),
+  );
   assertEqualOrThrow(
     gatewayConnector.status().connection,
     'offline_mode',
@@ -1363,7 +1370,9 @@ async function main() {
   );
   result = await staff('PUT', '/api/settings/offline-mode', owner.token, { offline_mode: false });
   assertEqualOrThrow(result.status, 200, 'toggle offline mode off via route');
-  await until('it reconnects immediately when Offline mode ends', () => gateway.hub.connected(record.id));
+  await until('it reconnects immediately when Offline mode ends', () =>
+    gateway.hub.connected(record.id),
+  );
   activateDemoRuntime(userData);
   gatewayConnector.reconcile();
   await until('Demo mode closes the connection', () => !gateway.hub.connected(record.id));
@@ -1390,7 +1399,11 @@ async function main() {
   const secondDomain = 'order2.mycafe.test';
   const prevStoreId = readGatewaySettings().storeId;
   const reEnrolled = await enroll({ domain: secondDomain });
-  assertEqualOrThrow(reEnrolled.status, 200, `re-enroll under new domain: ${JSON.stringify(reEnrolled.body)}`);
+  assertEqualOrThrow(
+    reEnrolled.status,
+    200,
+    `re-enroll under new domain: ${JSON.stringify(reEnrolled.body)}`,
+  );
   assertEqualOrThrow(reEnrolled.body.remote.domain, secondDomain, 'enroll returns remote status');
   assertEqualOrThrow(
     gateway.registry.byId(prevStoreId),
@@ -1471,7 +1484,11 @@ async function main() {
         }),
       ),
     );
-    assertEqualOrThrow(hub.lastSeen('revoked-store'), null, 'revoked socket does not recreate replica');
+    assertEqualOrThrow(
+      hub.lastSeen('revoked-store'),
+      null,
+      'revoked socket does not recreate replica',
+    );
 
     const firstSock = makeMockSocket();
     const secondSock = makeMockSocket();
@@ -1511,7 +1528,11 @@ async function main() {
     conn.socket = newSock;
     resolveAnswer(shared.replyOk('req-1', {}));
     await sleep(20);
-    assertEqualOrThrow(sent.length, 0, 'stale async reply is dropped instead of leaking onto socket 2');
+    assertEqualOrThrow(
+      sent.length,
+      0,
+      'stale async reply is dropped instead of leaking onto socket 2',
+    );
     conn.socket = null;
     conn.stop();
   }
@@ -1590,8 +1611,9 @@ async function main() {
     );
     mode = 'ws';
     flakyConn.resume();
-    await until('connector recovers once gateway accepts upgrades', () =>
-      flakyConn.status().connection === 'connected',
+    await until(
+      'connector recovers once gateway accepts upgrades',
+      () => flakyConn.status().connection === 'connected',
     );
     assertOrThrow(upgrades >= 1, 'upgrade succeeded after recovery');
     flakyConn.stop();
@@ -1756,7 +1778,10 @@ async function main() {
     const recConn = new GatewayConnector();
     wireStore();
     recConn.start();
-    await until('connector connects before reset', () => recConn.status().connection === 'connected');
+    await until(
+      'connector connects before reset',
+      () => recConn.status().connection === 'connected',
+    );
     const resetRes = await db_.resetDatabaseWithBackup();
     await until(
       'resetDatabaseWithBackup disconnects connector immediately',
@@ -1765,7 +1790,10 @@ async function main() {
 
     wireStore();
     recConn.reconcile();
-    await until('connector reconnects before restore', () => recConn.status().connection === 'connected');
+    await until(
+      'connector reconnects before restore',
+      () => recConn.status().connection === 'connected',
+    );
     const restoreRes = db_.restoreBackup(resetRes.backupPath, true);
     assertEqualOrThrow(restoreRes.success, true, 'restoreBackup succeeds');
     await until(

@@ -42,6 +42,14 @@ function apiErrorMessage(error: unknown): string | undefined {
   return typeof response?.data?.error === 'string' ? response.data.error : undefined;
 }
 
+function normalizeEndpointUrl(provider: string, baseUrl: string): string {
+  if (provider === 'openrouter') return '';
+  let end = baseUrl.trim().length;
+  const trimmed = baseUrl.trim();
+  while (end > 0 && trimmed[end - 1] === '/') end -= 1;
+  return trimmed.slice(0, end);
+}
+
 function mergeNonEmptySettings(
   current: AiSettingsForm,
   incoming: Record<string, unknown> | undefined,
@@ -77,24 +85,34 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
   const tGateway = useTranslations('gateway');
 
   const [form, setForm] = useState<AiSettingsForm>(DEFAULT_FORM);
+  const [savedEndpoint, setSavedEndpoint] = useState({ provider: 'openrouter', baseUrl: '' });
   const [lastFour, setLastFour] = useState<string | null>(null);
   const [demo, setDemo] = useState(false);
   const [offline, setOffline] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [confirmClearKey, setConfirmClearKey] = useState(false);
   const [preview, setPreview] = useState<SentPreview | null>(null);
 
   useEffect(() => {
-    if (!isActive || dirty) return;
+    if (!isActive || (loaded && dirty)) return;
     let cancelled = false;
     api
       .get('/ai/settings')
       .then(({ data }) => {
         if (cancelled) return;
-        setForm((current) => mergeNonEmptySettings(current, data?.settings));
+        const merged = mergeNonEmptySettings(DEFAULT_FORM, data?.settings);
+        setForm(merged);
+        setSavedEndpoint({
+          provider: merged.ai_provider,
+          baseUrl: normalizeEndpointUrl(merged.ai_provider, merged.ai_base_url),
+        });
         setLastFour(typeof data?.keyLastFour === 'string' ? data.keyLastFour : null);
         setDemo(Boolean(data?.demo));
         setOffline(Boolean(data?.offline));
+        setConfirmClearKey(false);
+        setLoaded(true);
       })
       .catch((error: unknown) => {
         if (cancelled) return;
@@ -103,20 +121,40 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
     return () => {
       cancelled = true;
     };
-  }, [isActive, dirty, tCommon]);
+  }, [isActive, loaded, dirty, tCommon]);
+
+  const controlsDisabled = !loaded || busy;
+
+  const endpointChanged =
+    Boolean(lastFour) &&
+    !demo &&
+    !form.apiKey.trim() &&
+    (form.ai_provider !== savedEndpoint.provider ||
+      normalizeEndpointUrl(form.ai_provider, form.ai_base_url) !== savedEndpoint.baseUrl);
 
   const updateField = <K extends keyof AiSettingsForm>(key: K, value: AiSettingsForm[K]) => {
+    if (controlsDisabled) return;
     setDirty(true);
+    if (key === 'ai_provider' || key === 'ai_base_url' || key === 'apiKey') {
+      setConfirmClearKey(false);
+    }
     setForm((current) => ({ ...current, [key]: value }));
   };
 
   const save = async () => {
+    if (controlsDisabled || (endpointChanged && !confirmClearKey)) return;
     setBusy(true);
     try {
       const { data } = await api.put('/ai/settings', form);
+      const merged = mergeNonEmptySettings(form, data?.settings);
       setLastFour(typeof data?.keyLastFour === 'string' ? data.keyLastFour : null);
       setDemo(Boolean(data?.demo));
-      setForm((current) => mergeNonEmptySettings(current, data?.settings));
+      setForm(merged);
+      setSavedEndpoint({
+        provider: merged.ai_provider,
+        baseUrl: normalizeEndpointUrl(merged.ai_provider, merged.ai_base_url),
+      });
+      setConfirmClearKey(false);
       setDirty(false);
       toast.success(tSettings('allSaved'));
     } catch (error: unknown) {
@@ -127,10 +165,12 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
   };
 
   const clearApiKey = async () => {
+    if (controlsDisabled) return;
     setBusy(true);
     try {
       await api.put('/ai/settings', { clearKey: true });
       setLastFour(null);
+      setConfirmClearKey(false);
       setForm((current) => ({ ...current, apiKey: '' }));
       toast.success(tSettings('allSaved'));
     } catch (error: unknown) {
@@ -141,6 +181,7 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
   };
 
   const loadPreview = async () => {
+    if (controlsDisabled) return;
     setBusy(true);
     try {
       const { data } = await api.post('/ai/chat', {
@@ -171,7 +212,8 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
         type={type}
         min={extra?.min}
         max={extra?.max}
-        className="w-full rounded-lg border border-border bg-background p-2"
+        disabled={controlsDisabled}
+        className="w-full rounded-lg border border-border bg-background p-2 disabled:opacity-60"
         value={form[key]}
         onChange={(event) => updateField(key, event.target.value)}
       />
@@ -182,12 +224,19 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
     <SettingsTabShell>
       <section
         id="settings-section-ai-assistant"
+        data-setting-section="ai-assistant"
         className="space-y-4 rounded-xl border border-border bg-card p-6"
       >
         <div>
           <h2 className="font-semibold">{t('settingsTitle')}</h2>
           <p className="text-sm text-muted-foreground">{t('settingsHint')}</p>
         </div>
+
+        {!loaded && (
+          <div role="status" className="text-sm text-muted-foreground">
+            {tSettings('loading')}
+          </div>
+        )}
 
         {demo && (
           <div
@@ -210,7 +259,8 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
         <label className="block text-sm">
           <span className="mb-1 block font-medium">{t('provider')}</span>
           <select
-            className="w-full rounded-lg border border-border bg-background p-2"
+            disabled={controlsDisabled}
+            className="w-full rounded-lg border border-border bg-background p-2 disabled:opacity-60"
             value={form.ai_provider}
             onChange={(event) => updateField('ai_provider', event.target.value)}
           >
@@ -229,13 +279,36 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
               type="button"
               variant="outline"
               size="sm"
-              disabled={busy}
+              disabled={controlsDisabled}
               onClick={() => void clearApiKey()}
             >
               {tCommon('remove')} · {t('apiKey')}
             </Button>
           )}
         </div>
+
+        {endpointChanged && lastFour && (
+          <div
+            role="alert"
+            data-testid="ai-endpoint-key-warning"
+            className="space-y-2 rounded-lg border border-amber-300/80 bg-amber-50/70 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+          >
+            <p className="font-medium">
+              {tCommon('remove')} · {t('apiKey')} ({lastFour})
+            </p>
+            <label className="flex items-start gap-2 text-xs">
+              <input
+                type="checkbox"
+                disabled={controlsDisabled}
+                checked={confirmClearKey}
+                onChange={(event) => setConfirmClearKey(event.target.checked)}
+              />
+              <span>
+                {tCommon('confirm')}: {tCommon('remove')} {t('apiKey')}
+              </span>
+            </label>
+          </div>
+        )}
 
         {field('ai_chat_model', t('chatModel'))}
 
@@ -249,6 +322,7 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
         <label className="flex items-start gap-2 text-sm">
           <input
             type="checkbox"
+            disabled={controlsDisabled}
             checked={form.ai_consent === 'true'}
             onChange={(event) => updateField('ai_consent', String(event.target.checked))}
           />
@@ -256,13 +330,17 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
         </label>
 
         <div className="flex flex-wrap gap-2">
-          <Button type="button" disabled={busy} onClick={() => void save()}>
+          <Button
+            type="button"
+            disabled={controlsDisabled || (endpointChanged && !confirmClearKey)}
+            onClick={() => void save()}
+          >
             {t('save')}
           </Button>
           <Button
             type="button"
             variant="outline"
-            disabled={busy}
+            disabled={controlsDisabled}
             onClick={() => void loadPreview()}
           >
             {t('previewSent')}

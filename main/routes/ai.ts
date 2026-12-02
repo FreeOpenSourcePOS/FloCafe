@@ -5,10 +5,12 @@ import expressRateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { getDatabase, getSettingValue, now } from '../db';
 import { hasPermission, requirePermission } from '../services/authorization';
 import {
-  clearAiCredential,
   normalizeAiBaseUrl,
   readAiCredential,
+  removeAiCredentialOrThrow,
+  restoreAiCredentialBytes,
   saveAiCredential,
+  snapshotAiCredentialBytes,
   validateAiApiKey,
 } from '../services/ai-credentials';
 import { sanitizeAttachments } from '../services/ai-attachments';
@@ -60,8 +62,9 @@ const SYSTEM_PROMPT =
 const MAX_HISTORY_TURNS = 20;
 
 const budgetQueues = new Map<string, Promise<void>>();
+let inFlightBudgetReservedMicros = 0;
 
-async function withBudgetLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
+async function withBudgetLock<T>(key: string, fn: () => T | Promise<T>): Promise<T> {
   const previous = budgetQueues.get(key) ?? Promise.resolve();
   let release!: () => void;
   const current = new Promise<void>((resolve) => {
@@ -296,164 +299,188 @@ router.get('/settings', requirePermission('ai.manage'), (_req, res) => {
   });
 });
 
-router.put('/settings', requirePermission('ai.manage'), (req, res) => {
+router.put('/settings', requirePermission('ai.manage'), async (req, res) => {
   try {
     if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
       throw new AiError(400, 'Invalid settings payload');
     }
     const body = req.body as Record<string, unknown>;
     const actorId = userId(req);
-    const beforeSettings = readAllSettings();
 
-    const nextSettings: Record<keyof typeof DEFAULT_AI_SETTINGS, string> = { ...beforeSettings };
+    const result = await withBudgetLock('__store_budget__', () => {
+      const beforeSettings = readAllSettings();
+      const nextSettings: Record<keyof typeof DEFAULT_AI_SETTINGS, string> = { ...beforeSettings };
 
-    if (body.ai_provider !== undefined) {
-      if (!isConfigurableProvider(body.ai_provider)) {
-        throw new AiError(400, 'Unsupported AI provider');
-      }
-      nextSettings.ai_provider = body.ai_provider;
-    }
-
-    if (body.ai_base_url !== undefined) {
-      if (typeof body.ai_base_url !== 'string') {
-        throw new AiError(400, 'Base URL must be a string');
-      }
-      nextSettings.ai_base_url = body.ai_base_url.trim();
-    }
-
-    if (nextSettings.ai_provider === 'openrouter') {
-      nextSettings.ai_base_url = '';
-    } else if (nextSettings.ai_provider === 'openai-compatible') {
-      if (!nextSettings.ai_base_url) {
-        throw new AiError(400, 'Enter a valid HTTPS base URL for this provider');
-      }
-      const parsed = parseOutboundUrl(nextSettings.ai_base_url, !app.isPackaged);
-      if (parsed.search || parsed.hash) {
-        throw new AiError(400, 'Provider base URL must not contain query parameters or fragments');
-      }
-    } else if (nextSettings.ai_provider === 'local') {
-      validateLocalEndpointUrl(nextSettings.ai_base_url);
-    }
-
-    if (body.ai_chat_model !== undefined) {
-      if (typeof body.ai_chat_model !== 'string') {
-        throw new AiError(400, 'Chat model must be a string');
-      }
-      const trimmed = body.ai_chat_model.trim();
-      if (!trimmed || trimmed.length > 120) {
-        throw new AiError(400, 'Chat model must be 1-120 characters');
-      }
-      nextSettings.ai_chat_model = trimmed;
-    }
-
-    for (const modelKey of [
-      'ai_vision_model',
-      'ai_image_model',
-      'ai_transcription_model',
-    ] as const) {
-      if (body[modelKey] !== undefined) {
-        if (typeof body[modelKey] !== 'string') {
-          throw new AiError(400, `${modelKey} must be a string`);
+      if (body.ai_provider !== undefined) {
+        if (!isConfigurableProvider(body.ai_provider)) {
+          throw new AiError(400, 'Unsupported AI provider');
         }
-        nextSettings[modelKey] = body[modelKey].trim().slice(0, 120);
+        nextSettings.ai_provider = body.ai_provider;
       }
-    }
 
-    if (body.ai_monthly_budget_micros !== undefined) {
-      nextSettings.ai_monthly_budget_micros = parseNonNegativeIntSetting(
-        body.ai_monthly_budget_micros,
-        'Monthly budget',
-      );
-    }
-    if (body.ai_request_budget_micros !== undefined) {
-      nextSettings.ai_request_budget_micros = parseNonNegativeIntSetting(
-        body.ai_request_budget_micros,
-        'Per-request budget',
-      );
-    }
-    if (body.ai_history_limit !== undefined) {
-      nextSettings.ai_history_limit = parseHistoryLimit(body.ai_history_limit);
-    }
-    if (body.ai_consent !== undefined) {
-      nextSettings.ai_consent = parseConsent(body.ai_consent);
-    }
-    if (body.ai_features !== undefined) {
-      if (typeof body.ai_features !== 'string') {
-        throw new AiError(400, 'ai_features must be a string');
+      if (body.ai_base_url !== undefined) {
+        if (typeof body.ai_base_url !== 'string') {
+          throw new AiError(400, 'Base URL must be a string');
+        }
+        nextSettings.ai_base_url = body.ai_base_url.trim();
       }
-      nextSettings.ai_features = body.ai_features.slice(0, 2000);
-    }
 
-    const demo = isDemoMode();
-    const clearRequested = body.clearKey === true;
-    const rawNewKey = typeof body.apiKey === 'string' && body.apiKey.trim() ? body.apiKey : null;
-    if (body.apiKey !== undefined && typeof body.apiKey !== 'string') {
-      throw new AiError(400, 'API key must be a string');
-    }
+      if (nextSettings.ai_provider === 'openrouter') {
+        nextSettings.ai_base_url = '';
+      } else if (nextSettings.ai_provider === 'openai-compatible') {
+        if (!nextSettings.ai_base_url) {
+          throw new AiError(400, 'Enter a valid HTTPS base URL for this provider');
+        }
+        const parsed = parseOutboundUrl(nextSettings.ai_base_url, !app.isPackaged);
+        if (parsed.search || parsed.hash) {
+          throw new AiError(
+            400,
+            'Provider base URL must not contain query parameters or fragments',
+          );
+        }
+      } else if (nextSettings.ai_provider === 'local') {
+        validateLocalEndpointUrl(nextSettings.ai_base_url);
+      }
 
-    // Validate API key and secure storage availability BEFORE mutating settings in DB.
-    if (!demo && !clearRequested && rawNewKey) {
-      validateAiApiKey(rawNewKey);
-    }
+      if (body.ai_chat_model !== undefined) {
+        if (typeof body.ai_chat_model !== 'string') {
+          throw new AiError(400, 'Chat model must be a string');
+        }
+        const trimmed = body.ai_chat_model.trim();
+        if (!trimmed || trimmed.length > 120) {
+          throw new AiError(400, 'Chat model must be 1-120 characters');
+        }
+        nextSettings.ai_chat_model = trimmed;
+      }
 
-    const endpointChanged =
-      beforeSettings.ai_provider !== nextSettings.ai_provider ||
-      normalizeAiBaseUrl(beforeSettings.ai_provider, beforeSettings.ai_base_url) !==
-        normalizeAiBaseUrl(nextSettings.ai_provider, nextSettings.ai_base_url);
-
-    const willClearKey = !demo && (clearRequested || (!rawNewKey && endpointChanged));
-    const willUpdateKey = !demo && !clearRequested && Boolean(rawNewKey);
-
-    const db = getDatabase();
-    const ts = now();
-    db.transaction(() => {
-      const stmt = db.prepare(
-        'INSERT INTO settings (key,value,updated_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at',
-      );
-      for (const key of SETTING_KEYS) {
-        if (
-          body[key] !== undefined ||
-          (key === 'ai_base_url' && nextSettings.ai_provider === 'openrouter')
-        ) {
-          stmt.run(key, nextSettings[key], ts);
+      for (const modelKey of [
+        'ai_vision_model',
+        'ai_image_model',
+        'ai_transcription_model',
+      ] as const) {
+        if (body[modelKey] !== undefined) {
+          if (typeof body[modelKey] !== 'string') {
+            throw new AiError(400, `${modelKey} must be a string`);
+          }
+          nextSettings[modelKey] = body[modelKey].trim().slice(0, 120);
         }
       }
-      recordAudit({
-        db,
-        action: 'settings.updated',
-        entityId: 'ai_settings',
-        before: beforeSettings,
-        after: nextSettings,
-        details: {
-          key_updated: willUpdateKey,
-          key_cleared: willClearKey,
-        },
-        actor: { type: 'staff', id: actorId },
-        events: null,
-      });
-    })();
 
-    let keyLastFour: string | null = null;
-    if (!demo) {
-      if (willClearKey) {
-        clearAiCredential();
-        keyLastFour = null;
-      } else if (willUpdateKey && rawNewKey) {
-        keyLastFour = saveAiCredential(
-          nextSettings.ai_provider,
-          rawNewKey,
-          nextSettings.ai_base_url,
+      if (body.ai_monthly_budget_micros !== undefined) {
+        nextSettings.ai_monthly_budget_micros = parseNonNegativeIntSetting(
+          body.ai_monthly_budget_micros,
+          'Monthly budget',
         );
-      } else {
-        const existing = readAiCredential({
-          provider: nextSettings.ai_provider,
-          baseUrl: nextSettings.ai_base_url,
-        });
-        keyLastFour = existing?.apiKey.slice(-4) || null;
       }
-    }
+      if (body.ai_request_budget_micros !== undefined) {
+        nextSettings.ai_request_budget_micros = parseNonNegativeIntSetting(
+          body.ai_request_budget_micros,
+          'Per-request budget',
+        );
+      }
+      if (body.ai_history_limit !== undefined) {
+        nextSettings.ai_history_limit = parseHistoryLimit(body.ai_history_limit);
+      }
+      if (body.ai_consent !== undefined) {
+        nextSettings.ai_consent = parseConsent(body.ai_consent);
+      }
+      if (body.ai_features !== undefined) {
+        if (typeof body.ai_features !== 'string') {
+          throw new AiError(400, 'ai_features must be a string');
+        }
+        nextSettings.ai_features = body.ai_features.slice(0, 2000);
+      }
 
-    res.json({ ok: true, keyLastFour, settings: nextSettings, demo });
+      const demo = isDemoMode();
+      const clearRequested = body.clearKey === true;
+      const rawNewKey = typeof body.apiKey === 'string' && body.apiKey.trim() ? body.apiKey : null;
+      if (body.apiKey !== undefined && typeof body.apiKey !== 'string') {
+        throw new AiError(400, 'API key must be a string');
+      }
+
+      // Validate API key and secure storage availability BEFORE mutating settings or disk.
+      if (!demo && !clearRequested && rawNewKey) {
+        validateAiApiKey(rawNewKey);
+      }
+
+      const endpointChanged =
+        beforeSettings.ai_provider !== nextSettings.ai_provider ||
+        normalizeAiBaseUrl(beforeSettings.ai_provider, beforeSettings.ai_base_url) !==
+          normalizeAiBaseUrl(nextSettings.ai_provider, nextSettings.ai_base_url);
+
+      const willClearKey = !demo && (clearRequested || (!rawNewKey && endpointChanged));
+      const willUpdateKey = !demo && !clearRequested && Boolean(rawNewKey);
+
+      const previousCredential =
+        !demo && (willClearKey || willUpdateKey) ? snapshotAiCredentialBytes() : null;
+      let keyLastFour: string | null = null;
+      let credentialMutated = false;
+
+      try {
+        if (!demo) {
+          if (willClearKey) {
+            removeAiCredentialOrThrow();
+            credentialMutated = true;
+            keyLastFour = null;
+          } else if (willUpdateKey && rawNewKey) {
+            keyLastFour = saveAiCredential(
+              nextSettings.ai_provider,
+              rawNewKey,
+              nextSettings.ai_base_url,
+            );
+            credentialMutated = true;
+          } else {
+            const existing = readAiCredential({
+              provider: nextSettings.ai_provider,
+              baseUrl: nextSettings.ai_base_url,
+            });
+            keyLastFour = existing?.apiKey.slice(-4) || null;
+          }
+        }
+
+        const db = getDatabase();
+        const ts = now();
+        db.transaction(() => {
+          const stmt = db.prepare(
+            'INSERT INTO settings (key,value,updated_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at',
+          );
+          for (const key of SETTING_KEYS) {
+            if (
+              body[key] !== undefined ||
+              (key === 'ai_base_url' && nextSettings.ai_provider === 'openrouter')
+            ) {
+              stmt.run(key, nextSettings[key], ts);
+            }
+          }
+          recordAudit({
+            db,
+            action: 'settings.updated',
+            entityId: 'ai_settings',
+            before: beforeSettings,
+            after: nextSettings,
+            details: {
+              key_updated: willUpdateKey,
+              key_cleared: willClearKey,
+            },
+            actor: { type: 'staff', id: actorId },
+            events: null,
+          });
+        })();
+      } catch (err) {
+        if (credentialMutated) {
+          try {
+            restoreAiCredentialBytes(previousCredential);
+          } catch {
+            /* best effort rollback */
+          }
+        }
+        throw err;
+      }
+
+      return { ok: true, keyLastFour, settings: nextSettings, demo };
+    });
+
+    res.json(result);
   } catch (err) {
     handleError(res, err);
   }
@@ -537,28 +564,6 @@ router.post('/chat', requirePermission('ai.use'), limiter, async (req, res) => {
       }
     }
 
-    const providerKind = configuredProvider;
-    assertNetworkAllowed(providerKind);
-    assertConsentGranted();
-
-    const provider = resolveProviderForRequest(providerKind);
-
-    const requestCap = Math.max(0, Number(setting('ai_request_budget_micros', '0')) || 0);
-    const monthlyCap = Math.max(0, Number(setting('ai_monthly_budget_micros', '0')) || 0);
-
-    const priorMessages = requestedConversationId
-      ? (
-          getDatabase()
-            .prepare(
-              'SELECT role, content FROM ai_messages m JOIN ai_conversations c ON c.id = m.conversation_id WHERE m.conversation_id = ? AND c.user_id = ? ORDER BY m.created_at DESC, m.rowid DESC LIMIT ?',
-            )
-            .all(requestedConversationId, actorId, MAX_HISTORY_TURNS) as {
-            role: string;
-            content: string;
-          }[]
-        ).reverse()
-      : [];
-
     const clientAbort = new AbortController();
     const onClose = () => {
       if (!res.writableEnded) clientAbort.abort();
@@ -571,93 +576,143 @@ router.post('/chat', requirePermission('ai.use'), limiter, async (req, res) => {
       if (shutdownSignal) requestSignals.push(shutdownSignal);
       const combinedSignal = AbortSignal.any(requestSignals);
 
-      const lockKey = monthlyCap > 0 ? '__store_budget__' : actorId;
-      const responsePayload = await withBudgetLock(lockKey, async () => {
-        if (monthlyCap > 0 && currentMonthSpendMicros() >= monthlyCap) {
+      // Hold the lock ONLY for synchronous admission + budget reservation, never across network I/O.
+      const admission = await withBudgetLock('__store_budget__', () => {
+        if (combinedSignal.aborted) {
+          throw new AiError(499, 'The AI request was cancelled');
+        }
+        const liveProviderKind = resolveEffectiveProviderKind();
+        assertNetworkAllowed(liveProviderKind);
+        assertConsentGranted();
+        const liveProvider = resolveProviderForRequest(liveProviderKind);
+        const liveRequestCap = Math.max(0, Number(setting('ai_request_budget_micros', '0')) || 0);
+        const liveMonthlyCap = Math.max(0, Number(setting('ai_monthly_budget_micros', '0')) || 0);
+        const liveDefaultModel =
+          liveProviderKind === 'openrouter' ? DEFAULT_AI_SETTINGS.ai_chat_model : 'default';
+        const liveModel =
+          requestedModel || setting('ai_chat_model', liveDefaultModel).slice(0, 120);
+        const spent = liveMonthlyCap > 0 ? currentMonthSpendMicros() : 0;
+        if (liveMonthlyCap > 0 && spent + inFlightBudgetReservedMicros >= liveMonthlyCap) {
           throw new AiError(400, 'The monthly AI budget has been reached');
         }
+        const remaining =
+          liveMonthlyCap > 0
+            ? Math.max(1, liveMonthlyCap - spent - inFlightBudgetReservedMicros)
+            : 0;
+        const reserved =
+          liveMonthlyCap > 0
+            ? liveRequestCap > 0
+              ? Math.min(liveRequestCap, remaining)
+              : remaining
+            : 0;
+        inFlightBudgetReservedMicros += reserved;
+        return {
+          providerKind: liveProviderKind,
+          provider: liveProvider,
+          model: liveModel,
+          requestCap: liveRequestCap,
+          reserved,
+        };
+      });
 
-        const result = await provider.chat({
+      const priorMessages = requestedConversationId
+        ? (
+            getDatabase()
+              .prepare(
+                'SELECT role, content FROM ai_messages m JOIN ai_conversations c ON c.id = m.conversation_id WHERE m.conversation_id = ? AND c.user_id = ? ORDER BY m.created_at DESC, m.rowid DESC LIMIT ?',
+              )
+              .all(requestedConversationId, actorId, MAX_HISTORY_TURNS) as {
+              role: string;
+              content: string;
+            }[]
+          ).reverse()
+        : [];
+
+      let result;
+      try {
+        result = await admission.provider.chat({
           messages: [
             { role: 'system', content: SYSTEM_PROMPT },
             ...priorMessages,
             { role: 'user', content: prompt },
           ],
           attachments,
-          model,
+          model: admission.model,
           signal: combinedSignal,
         });
+        // Persist completed provider spend before releasing the in-flight reservation.
+        recordUsage(actorId, admission.providerKind, result.model, result.usage);
+      } finally {
+        inFlightBudgetReservedMicros = Math.max(
+          0,
+          inFlightBudgetReservedMicros - admission.reserved,
+        );
+      }
 
-        // Always record completed provider spend before enforcing per-request retention cap.
-        recordUsage(actorId, providerKind, result.model, result.usage);
+      if (admission.requestCap > 0 && result.usage.costMicros > admission.requestCap) {
+        throw new AiError(
+          400,
+          'The AI response exceeded the per-request budget and was not retained',
+        );
+      }
 
-        if (requestCap > 0 && result.usage.costMicros > requestCap) {
-          throw new AiError(
-            400,
-            'The AI response exceeded the per-request budget and was not retained',
-          );
+      const db = getDatabase();
+      const conversationId = requestedConversationId || randomUUID();
+      const ts = now();
+      db.transaction(() => {
+        const existing = db
+          .prepare('SELECT user_id FROM ai_conversations WHERE id = ?')
+          .get(conversationId) as { user_id: string } | undefined;
+        if (existing && existing.user_id !== actorId) {
+          throw new AiError(403, 'Conversation belongs to another user');
         }
-
-        const db = getDatabase();
-        const conversationId = requestedConversationId || randomUUID();
-        const ts = now();
-        db.transaction(() => {
-          const existing = db
-            .prepare('SELECT user_id FROM ai_conversations WHERE id = ?')
-            .get(conversationId) as { user_id: string } | undefined;
-          if (existing && existing.user_id !== actorId) {
-            throw new AiError(403, 'Conversation belongs to another user');
-          }
-          if (!existing) {
-            db.prepare(
-              'INSERT INTO ai_conversations (id,user_id,title,created_at,updated_at) VALUES (?,?,?,?,?)',
-            ).run(conversationId, actorId, prompt.slice(0, 80), ts, ts);
-          } else {
-            db.prepare('UPDATE ai_conversations SET updated_at=? WHERE id=? AND user_id=?').run(
-              ts,
-              conversationId,
-              actorId,
-            );
-          }
+        if (!existing) {
           db.prepare(
-            'INSERT INTO ai_messages (id,conversation_id,role,content,model_id,created_at) VALUES (?,?,?,?,?,?)',
-          ).run(randomUUID(), conversationId, 'user', prompt, null, ts);
-          db.prepare(
-            'INSERT INTO ai_messages (id,conversation_id,role,content,model_id,created_at) VALUES (?,?,?,?,?,?)',
-          ).run(
-            randomUUID(),
-            conversationId,
-            'assistant',
-            result.text.slice(0, 100_000),
-            result.model,
+            'INSERT INTO ai_conversations (id,user_id,title,created_at,updated_at) VALUES (?,?,?,?,?)',
+          ).run(conversationId, actorId, prompt.slice(0, 80), ts, ts);
+        } else {
+          db.prepare('UPDATE ai_conversations SET updated_at=? WHERE id=? AND user_id=?').run(
             ts,
+            conversationId,
+            actorId,
           );
-          const limit = Math.min(100, Math.max(1, Number(setting('ai_history_limit', '30')) || 30));
-          db.prepare(
-            'DELETE FROM ai_conversations WHERE user_id=? AND id NOT IN (SELECT id FROM ai_conversations WHERE user_id=? ORDER BY updated_at DESC, rowid DESC LIMIT ?)',
-          ).run(actorId, actorId, limit);
-        })();
-
-        let proposalId: string | null = null;
-        if (isDemoMode() && prompt.toLowerCase().includes('menu')) {
-          try {
-            proposalId = createDemoMenuProposal(actorId);
-          } catch {
-            proposalId = null;
-          }
         }
-
-        return {
+        db.prepare(
+          'INSERT INTO ai_messages (id,conversation_id,role,content,model_id,created_at) VALUES (?,?,?,?,?,?)',
+        ).run(randomUUID(), conversationId, 'user', prompt, null, ts);
+        db.prepare(
+          'INSERT INTO ai_messages (id,conversation_id,role,content,model_id,created_at) VALUES (?,?,?,?,?,?)',
+        ).run(
+          randomUUID(),
           conversationId,
-          message: result.text,
-          model: result.model,
-          usage: result.usage,
-          sentPreview,
-          ...(proposalId ? { proposalId } : {}),
-        };
-      });
+          'assistant',
+          result.text.slice(0, 100_000),
+          result.model,
+          ts,
+        );
+        const limit = Math.min(100, Math.max(1, Number(setting('ai_history_limit', '30')) || 30));
+        db.prepare(
+          'DELETE FROM ai_conversations WHERE user_id=? AND id NOT IN (SELECT id FROM ai_conversations WHERE user_id=? ORDER BY updated_at DESC, rowid DESC LIMIT ?)',
+        ).run(actorId, actorId, limit);
+      })();
 
-      res.json(responsePayload);
+      let proposalId: string | null = null;
+      if (isDemoMode() && prompt.toLowerCase().includes('menu')) {
+        try {
+          proposalId = createDemoMenuProposal(actorId);
+        } catch {
+          proposalId = null;
+        }
+      }
+
+      res.json({
+        conversationId,
+        message: result.text,
+        model: result.model,
+        usage: result.usage,
+        sentPreview: { ...sentPreview, provider: admission.providerKind, model: admission.model },
+        ...(proposalId ? { proposalId } : {}),
+      });
     } finally {
       res.off('close', onClose);
     }
@@ -689,11 +744,19 @@ router.get('/history/:id', requirePermission('ai.use'), (req, res) => {
     if (!conv) {
       throw new AiError(404, 'Conversation not found');
     }
-    const messages = getDatabase()
-      .prepare(
-        'SELECT id,role,content,model_id,created_at FROM ai_messages WHERE conversation_id=? ORDER BY created_at ASC, rowid ASC LIMIT 200',
-      )
-      .all(conv.id);
+    const messages = (
+      getDatabase()
+        .prepare(
+          'SELECT id,role,content,model_id,created_at FROM ai_messages WHERE conversation_id=? ORDER BY created_at DESC, rowid DESC LIMIT 200',
+        )
+        .all(conv.id) as {
+        id: string;
+        role: string;
+        content: string;
+        model_id: string | null;
+        created_at: string;
+      }[]
+    ).reverse();
     res.json({ conversation: conv, messages });
   } catch (err) {
     handleError(res, err);
@@ -793,22 +856,67 @@ router.post('/transcribe', requirePermission('ai.use'), limiter, async (req, res
       throw new AiError(400, 'Voice recording exceeds the 60-second or 10 MB limit');
     }
 
-    const providerKind = resolveEffectiveProviderKind();
-    assertNetworkAllowed(providerKind);
-    assertConsentGranted();
+    const clientAbort = new AbortController();
+    const onClose = () => {
+      if (!res.writableEnded) clientAbort.abort();
+    };
+    res.on('close', onClose);
 
-    const monthlyCap = Math.max(0, Number(setting('ai_monthly_budget_micros', '0')) || 0);
-    if (monthlyCap > 0 && currentMonthSpendMicros() >= monthlyCap) {
-      throw new AiError(400, 'The monthly AI budget has been reached');
+    try {
+      const requestSignals: AbortSignal[] = [clientAbort.signal];
+      const shutdownSignal = getHttpRequestSignal(req);
+      if (shutdownSignal) requestSignals.push(shutdownSignal);
+      const combinedSignal = AbortSignal.any(requestSignals);
+
+      const admission = await withBudgetLock('__store_budget__', () => {
+        if (combinedSignal.aborted) {
+          throw new AiError(499, 'The AI request was cancelled');
+        }
+        const liveProviderKind = resolveEffectiveProviderKind();
+        assertNetworkAllowed(liveProviderKind);
+        assertConsentGranted();
+        const liveProvider = resolveProviderForRequest(liveProviderKind);
+        const liveRequestCap = Math.max(0, Number(setting('ai_request_budget_micros', '0')) || 0);
+        const liveMonthlyCap = Math.max(0, Number(setting('ai_monthly_budget_micros', '0')) || 0);
+        const spent = liveMonthlyCap > 0 ? currentMonthSpendMicros() : 0;
+        if (liveMonthlyCap > 0 && spent + inFlightBudgetReservedMicros >= liveMonthlyCap) {
+          throw new AiError(400, 'The monthly AI budget has been reached');
+        }
+        const remaining =
+          liveMonthlyCap > 0
+            ? Math.max(1, liveMonthlyCap - spent - inFlightBudgetReservedMicros)
+            : 0;
+        const reserved =
+          liveMonthlyCap > 0
+            ? liveRequestCap > 0
+              ? Math.min(liveRequestCap, remaining)
+              : remaining
+            : 0;
+        inFlightBudgetReservedMicros += reserved;
+        return {
+          provider: liveProvider,
+          model: setting('ai_transcription_model', 'default'),
+          reserved,
+        };
+      });
+
+      let transcript: string;
+      try {
+        transcript = await admission.provider.transcribe({
+          audio,
+          model: admission.model,
+          language: typeof req.body.language === 'string' ? req.body.language : '',
+        });
+      } finally {
+        inFlightBudgetReservedMicros = Math.max(
+          0,
+          inFlightBudgetReservedMicros - admission.reserved,
+        );
+      }
+      res.json({ transcript });
+    } finally {
+      res.off('close', onClose);
     }
-
-    const provider = resolveProviderForRequest(providerKind);
-    const transcript = await provider.transcribe({
-      audio,
-      model: setting('ai_transcription_model', 'default'),
-      language: typeof req.body.language === 'string' ? req.body.language : '',
-    });
-    res.json({ transcript });
   } catch (err) {
     handleError(res, err);
   }

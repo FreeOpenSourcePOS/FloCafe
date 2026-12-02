@@ -1977,6 +1977,12 @@ export function retainRestoreSafetyCopy(
     }
     syncFile(recoveryPath);
     fs.copyFileSync(recoveryPath, retainedPath);
+    const retainedDb = new Database(retainedPath);
+    try {
+      clearAiPrivateDataForBackup(retainedDb);
+    } finally {
+      retainedDb.close();
+    }
     syncFile(retainedPath);
     syncDirectory(getBackupDir());
   } catch (error) {
@@ -10975,8 +10981,8 @@ export function backfillWhatsAppMessageAttempts(
   `);
 }
 
-function syncBackupBeforeMigration(fromVersion: number, toVersion: number): void {
-  if (buildingIdealSchema) return;
+export function syncBackupBeforeMigration(fromVersion: number, toVersion: number): string | null {
+  if (buildingIdealSchema) return null;
   let targetPath = '';
   let completed = false;
   try {
@@ -11004,6 +11010,7 @@ function syncBackupBeforeMigration(fromVersion: number, toVersion: number): void
     try {
       backupDb = new Database(targetPath);
       backupDb.pragma('journal_mode = DELETE');
+      clearAiPrivateDataForBackup(backupDb);
       backupDb.exec(`
         CREATE TABLE IF NOT EXISTS _flo_meta (
           key TEXT PRIMARY KEY,
@@ -11033,6 +11040,7 @@ function syncBackupBeforeMigration(fromVersion: number, toVersion: number): void
     console.log(
       `[DB] Auto-backup before migrating v${fromVersion} → v${toVersion} created at ${targetPath}`,
     );
+    return targetPath;
   } catch (err: any) {
     console.error(`[DB] Auto-backup before migration failed:`, err.message);
     throw new Error(

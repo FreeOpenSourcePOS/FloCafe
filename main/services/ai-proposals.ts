@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { PermissionId } from '../../shared/permissions';
+import type { DomainEventType } from '../../shared/domain-events';
 import {
   AI_PROPOSAL_MAX_CHANGES,
   containsUnsupportedClaim,
@@ -77,6 +78,7 @@ type ProductRow = {
   id: string;
   name: string;
   description: string | null;
+  price: number;
   is_active: number;
   image_url: string | null;
   ai_generated_image: number;
@@ -279,7 +281,7 @@ function assertUniqueChanges(changes: readonly AiProposalChange[]): void {
 function loadActiveProduct(productId: string): ProductRow {
   const row = getDatabase()
     .prepare(
-      'SELECT id, name, description, is_active, image_url, ai_generated_image, dietary_tags, tags, updated_at FROM products WHERE id = ? AND deleted_at IS NULL',
+      'SELECT id, name, description, price, is_active, image_url, ai_generated_image, dietary_tags, tags, updated_at FROM products WHERE id = ? AND deleted_at IS NULL',
     )
     .get(productId) as ProductRow | undefined;
   if (!row) throw new AiError(409, `Product ${productId} no longer exists`);
@@ -453,9 +455,15 @@ function writeChange(
     if (result.changes !== 1) {
       throw new AiError(409, `Product ${change.entityId} no longer exists`);
     }
+    const availabilityChanged =
+      change.field === 'is_available' && Number(product.is_active) !== Number(value);
+    const nextIsActive =
+      change.field === 'is_available' ? Boolean(value) : Boolean(product.is_active);
+    const events: DomainEventType[] = ['menu.product.updated'];
+    if (availabilityChanged) events.push('menu.product.availability_changed');
     recordAudit({
       db,
-      action: 'product.updated',
+      action: availabilityChanged ? 'product.availability_changed' : 'product.updated',
       entityId: change.entityId,
       entityName: change.field === 'name' && typeof value === 'string' ? value : product.name,
       before: { [change.field]: change.before },
@@ -468,6 +476,8 @@ function writeChange(
       },
       actor: { type: 'staff', id: userId },
       source: 'ai',
+      events,
+      eventData: { price: product.price, is_active: nextIsActive },
     });
     return { updatedAt: ts };
   }
@@ -520,6 +530,11 @@ function writeChange(
     events: null,
   });
   return { updatedAt: ts };
+}
+
+function entityVersionKey(change: AiProposalChange): string {
+  if (change.entityType === 'product') return `product:${change.entityId}`;
+  return `setting:${change.field === 'qr_card_text' ? TABLE_QR_DESIGN_KEY : RECEIPT_FOOTER_KEY}`;
 }
 
 export function applyProposal(userId: string, proposalId: string, selectedIds?: string[]): string {
@@ -601,8 +616,14 @@ export function applyProposal(userId: string, proposalId: string, selectedIds?: 
       batchTs,
     );
     if (remaining.length > 0) {
+      const updatedEntities = new Set(changes.map(entityVersionKey));
+      const refreshedRemaining = remaining.map((change) =>
+        updatedEntities.has(entityVersionKey(change))
+          ? { ...change, expectedUpdatedAt: batchTs }
+          : change,
+      );
       db.prepare('UPDATE ai_proposals SET changes_json = ? WHERE id = ?').run(
-        JSON.stringify(remaining),
+        JSON.stringify(refreshedRemaining),
         proposalId,
       );
     } else {
@@ -692,20 +713,29 @@ export function listProposalsAndBatches(userId: string): {
     BatchRow,
     'id' | 'proposal_id' | 'model_id' | 'applied_json' | 'created_at'
   >[];
+  const nameLookup = db.prepare('SELECT name FROM products WHERE id = ?');
+  const enrichChanges = (rawJson: string): AiProposalChange[] => {
+    const parsed = JSON.parse(rawJson) as AiProposalChange[];
+    return parsed.map((change) => {
+      if (change.entityType !== 'product') return change;
+      const productRow = nameLookup.get(change.entityId) as { name?: string } | undefined;
+      return productRow?.name ? { ...change, entityName: productRow.name } : change;
+    });
+  };
   return {
     proposals: proposalRows.map((row) => ({
       id: row.id,
       modelId: row.model_id,
       status: row.status,
       createdAt: row.created_at,
-      changes: JSON.parse(row.changes_json) as AiProposalChange[],
+      changes: enrichChanges(row.changes_json),
     })),
     batches: batchRows.map((row) => ({
       id: row.id,
       proposalId: row.proposal_id,
       modelId: row.model_id,
       createdAt: row.created_at,
-      changes: JSON.parse(row.applied_json) as AiProposalChange[],
+      changes: enrichChanges(row.applied_json),
     })),
   };
 }

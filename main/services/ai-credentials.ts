@@ -107,6 +107,43 @@ export function readAiCredential(expected?: {
   }
 }
 
+export function snapshotAiCredentialBytes(): Buffer | null {
+  try {
+    const target = credentialPath();
+    if (!fs.existsSync(target)) return null;
+    return fs.readFileSync(target);
+  } catch {
+    return null;
+  }
+}
+
+export function restoreAiCredentialBytes(snapshot: Buffer | null): void {
+  const target = credentialPath();
+  if (snapshot === null) {
+    clearAiCredential();
+    return;
+  }
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  const temp = `${target}.${process.pid}.${randomUUID()}.tmp`;
+  try {
+    fs.writeFileSync(temp, snapshot, { mode: 0o600 });
+    fs.renameSync(temp, target);
+  } finally {
+    try {
+      fs.rmSync(temp, { force: true });
+    } catch {
+      /* best effort */
+    }
+  }
+}
+
+export function removeAiCredentialOrThrow(): void {
+  const target = credentialPath();
+  if (fs.existsSync(target)) {
+    fs.unlinkSync(target);
+  }
+}
+
 export function clearAiCredential(): void {
   try {
     fs.rmSync(credentialPath(), { force: true });

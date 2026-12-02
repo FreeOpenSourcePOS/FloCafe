@@ -52,6 +52,7 @@ export type AiProposalChange = {
   tool: AiToolId;
   entityType: 'product' | 'setting';
   entityId: string;
+  entityName?: string;
   field: 'name' | 'description' | 'is_available' | 'image_url' | 'receipt_footer' | 'qr_card_text';
   before: string | number | null;
   after: string | number | null;
@@ -71,6 +72,10 @@ const CLAIM_TERMS = [
   'kosher',
   'gluten-free',
   'gluten free',
+  'nut-free',
+  'nut free',
+  'dairy-free',
+  'dairy free',
   'calorie',
   'protein',
   'nutrition',
@@ -83,6 +88,12 @@ const NEGATIVE_ATTRIBUTE_CLAIMS: ReadonlySet<string> = new Set(['allergen', 'all
 
 const NEGATION_PREFIX_RE =
   /\b(?:not|non|no|never|without|isn't|aren't|doesn't|isn’t|aren’t|doesn’t)[\s-]*$/i;
+
+const DISQUALIFYING_FACT_CLAUSE_RE =
+  /\b(?:not|no|non|never|without|unsuitable|may\s+contain|contains|traces|trace\s+of|avoid|except|warning|caution|unsafe|allergen|isn't|aren't|doesn't|isn’t|aren’t|doesn’t)\b/i;
+
+const WARNING_FACT_CLAUSE_RE =
+  /\b(?:unsuitable|may\s+contain|contains|traces|trace\s+of|avoid|except|warning|caution|unsafe)\b/i;
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -108,11 +119,41 @@ function inspectClaimMentions(
   return { affirmative, negated };
 }
 
+function splitFactClauses(recordedFacts: readonly string[]): string[] {
+  const clauses: string[] = [];
+  for (const fact of recordedFacts) {
+    for (const part of fact.split(/[.;|!\n]+/)) {
+      const trimmed = part.trim();
+      if (trimmed) clauses.push(trimmed);
+    }
+  }
+  return clauses;
+}
+
+function factSupportsClaim(
+  clauses: readonly string[],
+  claim: string,
+): { affirmative: boolean; negated: boolean } {
+  let affirmative = false;
+  let negated = false;
+  for (const clause of clauses) {
+    const mentions = inspectClaimMentions(clause, claim);
+    if (mentions.affirmative && !DISQUALIFYING_FACT_CLAUSE_RE.test(clause)) {
+      affirmative = true;
+    }
+    if (mentions.negated && !WARNING_FACT_CLAUSE_RE.test(clause)) {
+      negated = true;
+    }
+  }
+  return { affirmative, negated };
+}
+
 export function containsUnsupportedClaim(text: string, recordedFacts: readonly string[]): boolean {
-  const normalizedFacts = recordedFacts.join(' | ');
+  const clauses = splitFactClauses(recordedFacts);
   return CLAIM_TERMS.some((claim) => {
     const inText = inspectClaimMentions(text, claim);
-    const inFacts = inspectClaimMentions(normalizedFacts, claim);
+    if (!inText.affirmative && !inText.negated) return false;
+    const inFacts = factSupportsClaim(clauses, claim);
     if (inText.affirmative && !inFacts.affirmative) return true;
     if (NEGATIVE_ATTRIBUTE_CLAIMS.has(claim) && inText.negated && !inFacts.negated) return true;
     return false;

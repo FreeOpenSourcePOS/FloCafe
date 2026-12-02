@@ -60,6 +60,14 @@ function encodeFile(file: File): Promise<{ name: string; dataBase64: string }> {
   });
 }
 
+function formatChangeTarget(change: AiProposalChange): string {
+  if (change.entityType === 'product') {
+    const label = change.entityName ? `${change.entityName} (${change.entityId})` : change.entityId;
+    return `${label} · ${change.field}`;
+  }
+  return `${change.entityType}.${change.field}`;
+}
+
 export default function AiAssistantPanel() {
   const t = useTranslations('ai');
   const tCommon = useTranslations('common');
@@ -95,7 +103,7 @@ export default function AiAssistantPanel() {
   const recordTimerRef = useRef<number | null>(null);
   const recordStartRef = useRef<number>(0);
   const recordStartingRef = useRef(false);
-  const recordCancelledRef = useRef(false);
+  const recordGenRef = useRef(0);
   const historyHydratedRef = useRef(false);
 
   const stopRecordingResources = useCallback((cancelTranscription: boolean) => {
@@ -104,7 +112,7 @@ export default function AiAssistantPanel() {
       recordTimerRef.current = null;
     }
     if (cancelTranscription) {
-      recordCancelledRef.current = true;
+      recordGenRef.current += 1;
     }
     const activeRecorder = recorderRef.current;
     recorderRef.current = null;
@@ -122,6 +130,13 @@ export default function AiAssistantPanel() {
     }
     recordStartingRef.current = false;
     setRecording(false);
+  }, []);
+
+  const cancelInFlightSend = useCallback(() => {
+    requestSeqRef.current += 1;
+    sendAbortRef.current?.abort();
+    sendAbortRef.current = null;
+    setBusy(false);
   }, []);
 
   const refreshProposals = useCallback(async () => {
@@ -185,18 +200,19 @@ export default function AiAssistantPanel() {
   useEffect(() => {
     if (!open || !allowed) {
       stopRecordingResources(true);
+      cancelInFlightSend();
     }
     if (!allowed) {
       historyHydratedRef.current = false;
     }
-  }, [open, allowed, stopRecordingResources]);
+  }, [open, allowed, stopRecordingResources, cancelInFlightSend]);
 
   useEffect(() => {
     return () => {
       stopRecordingResources(true);
-      sendAbortRef.current?.abort();
+      cancelInFlightSend();
     };
-  }, [stopRecordingResources]);
+  }, [stopRecordingResources, cancelInFlightSend]);
 
   useEffect(() => {
     if (!open || !allowed) return;
@@ -318,10 +334,7 @@ export default function AiAssistantPanel() {
   };
 
   const cancelSend = () => {
-    requestSeqRef.current += 1;
-    sendAbortRef.current?.abort();
-    sendAbortRef.current = null;
-    setBusy(false);
+    cancelInFlightSend();
   };
 
   const send = async () => {
@@ -332,6 +345,7 @@ export default function AiAssistantPanel() {
     ).trim();
     if (!content || busy || clearing) return;
     historyHydratedRef.current = true;
+    recordGenRef.current += 1;
     const seq = ++requestSeqRef.current;
     const controller = new AbortController();
     sendAbortRef.current = controller;
@@ -384,11 +398,9 @@ export default function AiAssistantPanel() {
     if (clearing) return;
     setClearing(true);
     historyHydratedRef.current = true;
-    // Cancel and invalidate any in-flight chat request so stale responses never resurrect cleared state.
-    requestSeqRef.current += 1;
-    sendAbortRef.current?.abort();
-    sendAbortRef.current = null;
-    setBusy(false);
+    // Cancel and invalidate any in-flight chat or transcription request.
+    stopRecordingResources(true);
+    cancelInFlightSend();
     try {
       await api.delete('/ai/history');
       setConversationId(null);
@@ -477,11 +489,11 @@ export default function AiAssistantPanel() {
     }
 
     recordStartingRef.current = true;
-    recordCancelledRef.current = false;
+    const gen = ++recordGenRef.current;
     let stream: MediaStream | null = null;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-      if (recordCancelledRef.current) {
+      if (recordGenRef.current !== gen) {
         stream.getTracks().forEach((track) => track.stop());
         return;
       }
@@ -502,7 +514,7 @@ export default function AiAssistantPanel() {
         if (streamRef.current === stream) streamRef.current = null;
         if (recorderRef.current === next) recorderRef.current = null;
         setRecording(false);
-        if (recordCancelledRef.current) return;
+        if (recordGenRef.current !== gen) return;
         const elapsedSeconds = Math.max(
           1,
           Math.min(AI_VOICE_MAX_SECONDS, Math.round((Date.now() - recordStartRef.current) / 1000)),
@@ -510,15 +522,16 @@ export default function AiAssistantPanel() {
         try {
           const blob = new Blob(chunks, { type: next.mimeType || 'audio/webm' });
           const encoded = await encodeFile(new File([blob], 'voice.webm', { type: blob.type }));
+          if (recordGenRef.current !== gen) return;
           const { data } = await api.post('/ai/transcribe', {
             audioBase64: encoded.dataBase64,
             durationSeconds: elapsedSeconds,
           });
-          if (!recordCancelledRef.current && typeof data?.transcript === 'string') {
+          if (recordGenRef.current === gen && typeof data?.transcript === 'string') {
             setTranscript(data.transcript);
           }
         } catch (error: unknown) {
-          if (!recordCancelledRef.current) {
+          if (recordGenRef.current === gen) {
             setVoiceError(apiErrorMessage(error) || t('transcriptionUnavailable'));
           }
         }
@@ -531,7 +544,9 @@ export default function AiAssistantPanel() {
     } catch (error: unknown) {
       stream?.getTracks().forEach((track) => track.stop());
       setRecording(false);
-      setVoiceError(error instanceof Error ? error.message : t('transcriptionUnavailable'));
+      if (recordGenRef.current === gen) {
+        setVoiceError(error instanceof Error ? error.message : t('transcriptionUnavailable'));
+      }
     } finally {
       recordStartingRef.current = false;
     }
@@ -590,12 +605,10 @@ export default function AiAssistantPanel() {
                           type="checkbox"
                           checked={selectedIds.includes(change.id)}
                           onChange={() => toggleProposalChange(proposal.id, change.id)}
-                          aria-label={`${change.entityType} ${change.field}`}
+                          aria-label={formatChangeTarget(change)}
                         />
                         <div className="min-w-0 flex-1 break-words">
-                          <span className="font-medium">
-                            {change.entityType}.{change.field}
-                          </span>
+                          <span className="font-medium">{formatChangeTarget(change)}</span>
                           <div className="text-muted-foreground">
                             {String(change.before ?? '—')} → {String(change.after ?? '—')}
                           </div>
@@ -633,9 +646,7 @@ export default function AiAssistantPanel() {
                 data-testid="ai-batch-undo-card"
                 className="flex items-center justify-between gap-2 rounded-xl border border-border bg-muted/40 p-2.5 text-xs"
               >
-                <span className="truncate">
-                  {batch.changes.map((c) => `${c.entityType}.${c.field}`).join(', ')}
-                </span>
+                <span className="truncate">{batch.changes.map(formatChangeTarget).join(', ')}</span>
                 <Button
                   type="button"
                   variant="outline"

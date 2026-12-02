@@ -12,6 +12,7 @@ const Database = require('better-sqlite3');
 const testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-ai-'));
 let mockSafeStorageBackend: string | null = 'gnome_libsecret';
 let mockSafeStorageAvailable = true;
+let mockEncryptShouldThrow = false;
 
 Module._load = function (requestName: string, parent: unknown, isMain: boolean) {
   if (requestName === 'electron') {
@@ -20,7 +21,10 @@ Module._load = function (requestName: string, parent: unknown, isMain: boolean) 
       safeStorage: {
         isEncryptionAvailable: () => mockSafeStorageAvailable,
         getSelectedStorageBackend: () => mockSafeStorageBackend,
-        encryptString: (value: string) => Buffer.from(value),
+        encryptString: (value: string) => {
+          if (mockEncryptShouldThrow) throw new Error('Simulated keychain write failure');
+          return Buffer.from(value);
+        },
         decryptString: (value: Buffer) => value.toString(),
       },
     };
@@ -61,9 +65,10 @@ const {
   applyProposal,
   undoBatch,
   discardProposal,
+  listProposalsAndBatches,
 } = require('../main/services/ai-proposals');
 const { allowAiAudioCapture, allowTrustedAppPermission } = require('../main/ai-media-permission');
-const { createBackup } = require('../main/db');
+const { createBackup, retainRestoreSafetyCopy, syncBackupBeforeMigration } = require('../main/db');
 const { validateImageUrl, MAX_IMAGE_BYTES } = require('../main/routes/products');
 const { readTableQrDesign } = require('../main/services/table-qr');
 const { aiRoutes } = require('../main/routes/ai');
@@ -874,6 +879,153 @@ async function main() {
     'multi-field undo restores product description',
   );
 
+  assertOrThrow(
+    containsUnsupportedClaim('100% vegan latte', ['Not suitable for vegans']),
+    '"Not suitable for vegans" does not authorize "vegan" claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Gluten-free muffin', ['Contains gluten']),
+    '"Contains gluten" does not authorize "gluten-free" claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Nut-free brownie', ['May contain nuts']),
+    '"May contain nuts" does not authorize "nut-free" claim',
+  );
+  assertOrThrow(
+    !containsUnsupportedClaim('A vegan gluten-free bowl', ['Vegan', 'Gluten-free']),
+    'clean affirmative dietary tags authorize matching claims',
+  );
+
+  // Partial apply on same product refreshes expectedUpdatedAt for remaining fields & emits availability events
+  const sameProdBefore = db
+    .prepare('SELECT name, description, is_active, updated_at FROM products WHERE id=?')
+    .get('ai-product-2');
+  const pSameProduct = createProposal(owner.userId, {
+    modelId: 'flo-demo',
+    changes: [
+      {
+        id: 'same-name',
+        tool: 'catalog.propose',
+        entityType: 'product',
+        entityId: 'ai-product-2',
+        field: 'name',
+        before: sameProdBefore.name,
+        after: 'Dark Mocha',
+        expectedUpdatedAt: sameProdBefore.updated_at,
+      },
+      {
+        id: 'same-desc',
+        tool: 'catalog.describe',
+        entityType: 'product',
+        entityId: 'ai-product-2',
+        field: 'description',
+        before: sameProdBefore.description,
+        after: 'Rich chocolate espresso.',
+        expectedUpdatedAt: sameProdBefore.updated_at,
+      },
+      {
+        id: 'same-avail',
+        tool: 'catalog.propose',
+        entityType: 'product',
+        entityId: 'ai-product-2',
+        field: 'is_available',
+        before: sameProdBefore.is_active,
+        after: 0,
+        expectedUpdatedAt: sameProdBefore.updated_at,
+      },
+    ],
+  });
+  const listedBeforePartial = listProposalsAndBatches(owner.userId);
+  const foundPartial = listedBeforePartial.proposals.find((p: any) => p.id === pSameProduct);
+  assertEqualOrThrow(
+    foundPartial?.changes?.[0]?.entityName,
+    sameProdBefore.name,
+    'listProposalsAndBatches enriches proposal changes with product entityName',
+  );
+  const origIsoPartial = Date.prototype.toISOString;
+  let partialTick = 0;
+  Date.prototype.toISOString = function () {
+    partialTick += 1;
+    return origIsoPartial.call(new Date(Date.UTC(2026, 6, 1, 10, 0, partialTick)));
+  };
+  let batchSameName: string;
+  let batchSameDesc: string;
+  let batchSameAvail: string;
+  try {
+    batchSameName = applyProposal(owner.userId, pSameProduct, ['same-name']);
+    batchSameDesc = applyProposal(owner.userId, pSameProduct, ['same-desc']);
+    const eventsBeforeAvail = db
+      .prepare(
+        "SELECT COUNT(*) AS n FROM integration_events WHERE type = 'menu.product.availability_changed'",
+      )
+      .get().n;
+    batchSameAvail = applyProposal(owner.userId, pSameProduct, ['same-avail']);
+    const eventsAfterApplyAvail = db
+      .prepare(
+        "SELECT COUNT(*) AS n FROM integration_events WHERE type = 'menu.product.availability_changed'",
+      )
+      .get().n;
+    assertEqualOrThrow(
+      eventsAfterApplyAvail,
+      eventsBeforeAvail + 1,
+      'applying availability change emits menu.product.availability_changed domain event',
+    );
+    const applyAvailEvent = db
+      .prepare(
+        "SELECT data_json FROM integration_events WHERE type = 'menu.product.availability_changed' ORDER BY seq DESC LIMIT 1",
+      )
+      .get();
+    assertEqualOrThrow(
+      JSON.parse(applyAvailEvent.data_json).is_active,
+      false,
+      'apply availability event carries is_active: false',
+    );
+    const listedBatches = listProposalsAndBatches(owner.userId).batches;
+    const availBatchEntry = listedBatches.find((b: any) => b.id === batchSameAvail);
+    assertEqualOrThrow(
+      availBatchEntry?.changes?.[0]?.entityName,
+      'Dark Mocha',
+      'listProposalsAndBatches enriches undo batch changes with product entityName',
+    );
+    undoBatch(owner.userId, batchSameAvail);
+    const eventsAfterUndoAvail = db
+      .prepare(
+        "SELECT COUNT(*) AS n FROM integration_events WHERE type = 'menu.product.availability_changed'",
+      )
+      .get().n;
+    assertEqualOrThrow(
+      eventsAfterUndoAvail,
+      eventsBeforeAvail + 2,
+      'undoing availability change emits menu.product.availability_changed domain event',
+    );
+    const undoAvailEvent = db
+      .prepare(
+        "SELECT data_json FROM integration_events WHERE type = 'menu.product.availability_changed' ORDER BY seq DESC LIMIT 1",
+      )
+      .get();
+    assertEqualOrThrow(
+      JSON.parse(undoAvailEvent.data_json).is_active,
+      true,
+      'undo availability event carries is_active: true',
+    );
+  } finally {
+    Date.prototype.toISOString = origIsoPartial;
+  }
+  assertOrThrow(
+    Boolean(batchSameName && batchSameDesc),
+    'sequential partial applies on same product both succeed',
+  );
+  assertEqualOrThrow(
+    db.prepare('SELECT name, description FROM products WHERE id=?').get('ai-product-2').name,
+    'Dark Mocha',
+    'partial apply updated product name',
+  );
+  assertEqualOrThrow(
+    db.prepare('SELECT description FROM products WHERE id=?').get('ai-product-2').description,
+    'Rich chocolate espresso.',
+    'second partial apply on same product succeeded after expectedUpdatedAt refresh',
+  );
+
   // Discard proposal
   const pDiscard = createProposal(owner.userId, {
     modelId: 'flo-demo',
@@ -915,7 +1067,9 @@ async function main() {
   // 8. HTTP routes & local provider integration tests
   let lastProviderBody: any = null;
   let lastProviderAuth: string | undefined;
-  let providerMode: 'normal' | 'over-cap' | 'bad-usage' | 'reset' = 'normal';
+  let providerMode: 'normal' | 'over-cap' | 'bad-usage' | 'reset' | 'slow' = 'normal';
+  let activeProviderCalls = 0;
+  let maxConcurrentProviderCalls = 0;
 
   const mockProviderServer = http.createServer((req, res) => {
     lastProviderAuth = req.headers.authorization;
@@ -927,6 +1081,25 @@ async function main() {
         res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': '100' });
         res.write('{"partial":');
         setTimeout(() => res.socket?.destroy(), 20);
+        return;
+      }
+      if (providerMode === 'slow') {
+        activeProviderCalls += 1;
+        if (activeProviderCalls > maxConcurrentProviderCalls) {
+          maxConcurrentProviderCalls = activeProviderCalls;
+        }
+        setTimeout(() => {
+          activeProviderCalls -= 1;
+          if (res.writableEnded || res.destroyed) return;
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              model: lastProviderBody.model,
+              choices: [{ message: { content: 'Slow parallel reply' } }],
+              usage: { prompt_tokens: 10, completion_tokens: 5, cost: 0.0002 },
+            }),
+          );
+        }, 120);
         return;
       }
       const usage =
@@ -1342,6 +1515,116 @@ async function main() {
       directOpenRouterRejected,
       'OpenAiCompatibleProvider rejects openrouter chat without API key',
     );
+
+    // Atomic settings + credential save: credential write failure must leave DB settings unchanged
+    const beforeFailedSave = await request(appServer).get('/api/ai/settings');
+    mockEncryptShouldThrow = true;
+    try {
+      const failedSave = await request(appServer)
+        .put('/api/ai/settings')
+        .send({
+          ai_provider: 'local',
+          ai_base_url: `http://127.0.0.1:${providerPort}/v1`,
+          ai_chat_model: 'should-not-persist-model',
+          apiKey: 'sk-should-fail-write',
+        });
+      assertOrThrow(
+        failedSave.status >= 400,
+        'PUT /api/ai/settings fails when credential encryption fails',
+      );
+    } finally {
+      mockEncryptShouldThrow = false;
+    }
+    const afterFailedSave = await request(appServer).get('/api/ai/settings');
+    assertEqualOrThrow(
+      afterFailedSave.body.settings.ai_provider,
+      beforeFailedSave.body.settings.ai_provider,
+      'failed credential save leaves DB ai_provider unchanged',
+    );
+    assertEqualOrThrow(
+      afterFailedSave.body.settings.ai_chat_model,
+      beforeFailedSave.body.settings.ai_chat_model,
+      'failed credential save leaves DB ai_chat_model unchanged',
+    );
+
+    // Non-blocking concurrent budget reservations & consent re-check
+    db.prepare('DELETE FROM ai_usage').run();
+    const setupParallel = await request(appServer)
+      .put('/api/ai/settings')
+      .send({
+        ai_provider: 'local',
+        ai_base_url: `http://127.0.0.1:${providerPort}/v1`,
+        ai_chat_model: 'local-parallel-model',
+        ai_monthly_budget_micros: '1000',
+        ai_request_budget_micros: '500',
+        ai_consent: 'true',
+      });
+    assertEqualOrThrow(setupParallel.status, 200, 'setup parallel local provider succeeds');
+    providerMode = 'slow';
+    maxConcurrentProviderCalls = 0;
+    const [pRes1, pRes2, pRes3] = await Promise.all([
+      request(appServer).post('/api/ai/chat').send({ message: 'Parallel 1' }),
+      request(appServer).post('/api/ai/chat').send({ message: 'Parallel 2' }),
+      request(appServer).post('/api/ai/chat').send({ message: 'Parallel 3 over reservation' }),
+    ]);
+    const parallelStatuses = [pRes1.status, pRes2.status, pRes3.status].sort();
+    assertEqualOrThrow(
+      parallelStatuses.join(','),
+      '200,200,400',
+      'budget reservation admits two parallel calls and rejects third over monthly cap without blocking',
+    );
+    assertOrThrow(
+      maxConcurrentProviderCalls >= 2,
+      'budget lock is released before provider network call so concurrent requests execute in parallel',
+    );
+
+    // Revoking consent immediately blocks subsequent chat admission
+    providerMode = 'normal';
+    const revokeConsent = await request(appServer)
+      .put('/api/ai/settings')
+      .send({ ai_consent: 'false' });
+    assertEqualOrThrow(revokeConsent.status, 200, 'revoking consent succeeds');
+    lastProviderBody = null;
+    const afterRevoke = await request(appServer)
+      .post('/api/ai/chat')
+      .send({ message: 'Must not send after consent revoked' });
+    assertEqualOrThrow(afterRevoke.status, 400, 'revoked consent blocks chat admission');
+    assertEqualOrThrow(lastProviderBody, null, 'provider is never called after consent revocation');
+
+    // GET /api/ai/history/:id returns the NEWEST 200 messages in chronological ascending order
+    const longConvId = 'conv-long-210';
+    db.prepare(
+      "INSERT INTO ai_conversations (id,user_id,title,created_at,updated_at) VALUES (?,?,?,datetime('now'),datetime('now'))",
+    ).run(longConvId, owner.userId, 'Long chat');
+    const insertMsg = db.prepare(
+      "INSERT INTO ai_messages (id,conversation_id,role,content,model_id,created_at) VALUES (?,?,?,?,?,datetime('now'))",
+    );
+    for (let i = 1; i <= 210; i += 1) {
+      insertMsg.run(
+        `msg-id-${i}`,
+        longConvId,
+        i % 2 === 1 ? 'user' : 'assistant',
+        `msg-${i}`,
+        null,
+      );
+    }
+    const longHistory = await request(appServer).get(`/api/ai/history/${longConvId}`);
+    assertEqualOrThrow(longHistory.status, 200, 'GET /api/ai/history/:id returns 200');
+    assertEqualOrThrow(
+      longHistory.body.messages.length,
+      200,
+      'GET /api/ai/history/:id caps at 200 messages',
+    );
+    assertEqualOrThrow(
+      longHistory.body.messages[0].content,
+      'msg-11',
+      'GET /api/ai/history/:id returns the newest 200 messages starting at msg-11',
+    );
+    assertEqualOrThrow(
+      longHistory.body.messages[199].content,
+      'msg-210',
+      'GET /api/ai/history/:id ends at newest message msg-210',
+    );
   } finally {
     mockProviderServer.close();
   }
@@ -1409,6 +1692,52 @@ async function main() {
   assertOrThrow(
     !fs.readFileSync(residualBackupPath).includes(Buffer.from(residualPrompt)),
     'raw backup .db bytes contain zero residual deleted AI prompts even when AI tables are already empty',
+  );
+
+  // Automatic pre-migration backup & retained pre-restore safety copies must also scrub AI tables
+  const migrationSecret = 'PRE_MIGRATION_SECRET_AI_PROMPT_445566';
+  db.prepare(
+    'INSERT INTO ai_conversations (id,user_id,title,created_at,updated_at) VALUES (?,?,?,?,?)',
+  ).run(
+    'mig-history',
+    owner.userId,
+    'Migration Private',
+    new Date().toISOString(),
+    new Date().toISOString(),
+  );
+  db.prepare(
+    'INSERT INTO ai_messages (id,conversation_id,role,content,created_at) VALUES (?,?,?,?,?)',
+  ).run('mig-message', 'mig-history', 'user', migrationSecret, new Date().toISOString());
+
+  const preMigrationPath = syncBackupBeforeMigration(137, 137);
+  assertOrThrow(Boolean(preMigrationPath), 'syncBackupBeforeMigration created a backup file');
+  const preMigrationDb = new Database(preMigrationPath, { readonly: true });
+  assertEqualOrThrow(
+    preMigrationDb.prepare('SELECT COUNT(*) AS count FROM ai_messages').get().count,
+    0,
+    'syncBackupBeforeMigration removes ai_messages rows',
+  );
+  preMigrationDb.close();
+  assertOrThrow(
+    !fs.readFileSync(preMigrationPath).includes(Buffer.from(migrationSecret)),
+    'syncBackupBeforeMigration backup bytes contain zero plaintext AI prompts',
+  );
+
+  const recoveryTempPath = path.join(testDir, 'recovery-copy-source.db');
+  db.pragma('wal_checkpoint(TRUNCATE)');
+  fs.copyFileSync(path.join(testDir, 'flo.db'), recoveryTempPath);
+  const retainedSafetyPath = retainRestoreSafetyCopy(recoveryTempPath, 137);
+  assertOrThrow(Boolean(retainedSafetyPath), 'retainRestoreSafetyCopy created a retained backup');
+  const retainedSafetyDb = new Database(retainedSafetyPath, { readonly: true });
+  assertEqualOrThrow(
+    retainedSafetyDb.prepare('SELECT COUNT(*) AS count FROM ai_messages').get().count,
+    0,
+    'retainRestoreSafetyCopy removes ai_messages rows',
+  );
+  retainedSafetyDb.close();
+  assertOrThrow(
+    !fs.readFileSync(retainedSafetyPath).includes(Buffer.from(migrationSecret)),
+    'retainRestoreSafetyCopy backup bytes contain zero plaintext AI prompts',
   );
 
   closeDatabase();

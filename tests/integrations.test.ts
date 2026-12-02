@@ -1826,7 +1826,7 @@ async function main() {
 
   // ── Export and restore ────────────────────────────────────────────────────
   const exported = await call('GET', '/api/db/export', { token: owner.token });
-  expectStatus(exported, 200, 'export');
+  assertEqualOrThrow(exported.status, 200, 'export');
   for (const table of ['api_keys', 'integration_idempotency', 'webhook_endpoints']) {
     assertEqualOrThrow(exported.body.data[table], undefined, `${table} is not exported`);
   }

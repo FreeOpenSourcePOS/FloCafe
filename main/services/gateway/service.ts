@@ -56,6 +56,7 @@ async function call(
   body?: unknown,
 ): Promise<Call> {
   let response: Response;
+  let text: string;
   try {
     response = await fetch(new URL(path, base), {
       method,
@@ -67,10 +68,10 @@ async function call(
       redirect: 'manual',
       signal: AbortSignal.any([getOfflineModeAbortSignal(), AbortSignal.timeout(TIMEOUT_MS)]),
     });
+    text = (await response.text()).slice(0, MAX_REPLY_BYTES);
   } catch {
     throw new GatewayServiceError(502, 'gateway_unreachable', 'The gateway could not be reached');
   }
-  const text = (await response.text()).slice(0, MAX_REPLY_BYTES);
   let parsed: unknown = null;
   try {
     parsed = text ? JSON.parse(text) : null;
@@ -149,6 +150,9 @@ export async function enrollGateway(input: {
   if (result.status === 409 && refusal === 'domain_taken') {
     throw new GatewayServiceError(409, 'domain_taken', 'That domain is already in use');
   }
+  if (result.status === 503 && refusal === 'gateway_full') {
+    throw new GatewayServiceError(503, 'gateway_full', 'The gateway is at free-plan capacity');
+  }
   const reply = result.body as EnrollReply | null;
   if (
     result.status !== 201 ||
@@ -165,25 +169,59 @@ export async function enrollGateway(input: {
     throw new GatewayServiceError(502, 'enroll_failed', 'The gateway did not enroll this store');
   }
 
-  // An earlier enrollment is replaced; the gateway drops it when the domain is taken over.
   const previous = readGatewaySettings();
+  const previousCredential = readCredential();
   saveCredential({ storeId: reply.store_id, credential: reply.credential });
   try {
     withTxn(() => {
       saveEnrollment({ url, domain, storeId: reply.store_id, dns: reply.dns });
+    });
+  } catch (error) {
+    if (previousCredential) saveCredential(previousCredential);
+    else deleteCredential();
+    throw error;
+  }
+  let previousRevoked: boolean | undefined;
+  const distinctPrevious =
+    previous.storeId &&
+    previous.storeId !== reply.store_id &&
+    (previous.domain !== domain || previous.url !== url);
+  if (
+    distinctPrevious &&
+    previous.url &&
+    previousCredential?.storeId === previous.storeId &&
+    !isOfflineMode()
+  ) {
+    try {
+      const revoked = await call(
+        previous.url,
+        GATEWAY_REVOKE_PATH,
+        'DELETE',
+        previousCredential.credential,
+      );
+      previousRevoked = revoked.status === 200;
+    } catch {
+      previousRevoked = false;
+    }
+  }
+  try {
+    withTxn(() => {
       recordAudit({
         action: 'gateway.connected',
         entityId: reply.store_id,
         entityName: domain,
-        details: { domain, replaced: Boolean(previous.storeId) },
+        details: {
+          domain,
+          replaced: Boolean(previous.storeId),
+          ...(previousRevoked === undefined ? {} : { previous_revoked: previousRevoked }),
+        },
       });
     });
   } catch (error) {
-    deleteCredential();
-    throw error;
+    console.warn('[Gateway] Failed to record gateway.connected audit:', (error as Error)?.message);
   }
   gatewayConnector.resume();
-  return gatewayStatus(false);
+  return await gatewayStatus(true);
 }
 
 async function remote(path: string, method: string): Promise<GatewayDomainStatus> {
@@ -195,6 +233,10 @@ async function remote(path: string, method: string): Promise<GatewayDomainStatus
       'gateway_rejected',
       'The gateway no longer knows this store',
     );
+  }
+  const refusal = (result.body as { error?: { code?: string } } | null)?.error?.code;
+  if (result.status === 503 && refusal === 'gateway_full') {
+    throw new GatewayServiceError(503, 'gateway_full', 'The gateway is at free-plan capacity');
   }
   if (
     result.status !== 200 ||

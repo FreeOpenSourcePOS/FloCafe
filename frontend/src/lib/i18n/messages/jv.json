@@ -190,7 +190,8 @@
     "tax": "Pajeg",
     "loadMore": "Muat luwih akeh",
     "clear": "Busak",
-    "noResults": "Ora ana kasil sing cocog"
+    "noResults": "Ora ana kasil sing cocog",
+    "aiAssistant": "Asisten AI"
   },
   "countries": {
     "selectCountry": "Pilih negara…"
@@ -2823,7 +2824,8 @@
     "integrationsHint": "Sambungake situs web nganggo kunci API lan webhook.",
     "tabOnlineOrdering": "Pesenan online",
     "onlineOrderingTitle": "Pesenan online",
-    "onlineOrderingHint": "Pilih carane pesenan saka njaba kasir ditampa."
+    "onlineOrderingHint": "Pilih carane pesenan saka njaba kasir ditampa.",
+    "tabAi": "Asisten AI"
   },
   "setup": {
     "alreadyCompleted": "Pangaturan wiwitan wis rampung ditindakake ing pamasangan iki. Ngalihake menyang layar mlebu…",
@@ -3075,7 +3077,9 @@
       "auditExport": "Ekspor lan arsipke cathetan audit",
       "demoMode": "Miwiti mode demo lan mbusak data demo",
       "integrationsManage": "Ngatur kunci API lan webhook",
-      "channelOrdersManage": "Ngatur pesenan saluran"
+      "channelOrdersManage": "Ngatur pesenan saluran",
+      "aiUse": "Gunakake asisten AI",
+      "aiManage": "Setel asisten AI lan kunci panyedhiyane"
     },
     "editorSubtitle": "Konfigurasi default peran utawa gawe pambebasan kanggo siji staf. Owah-owahan lumaku ing tumindak sabanjure.",
     "roleDefaultsTab": "Default peran",
@@ -4512,5 +4516,34 @@
     "title": "Kode QR meja",
     "variables": "Sampeyan bisa nganggo {a}, {b}, lan {c} ing teks.",
     "wifi": "Baris Wi-Fi (opsional)"
+  },
+  "ai": {
+    "apiKey": "Kunci API (mung kanggo nulis)",
+    "assistantHint": "Njaluk bantuan, draf, analisis, utawa usulan owah-owahan. Owah-owahan tansah mbutuhake tinjauan.",
+    "assistantTitle": "Asisten AI",
+    "attachments": "{count} lampiran",
+    "baseUrl": "URL dhasar",
+    "chatModel": "Model obrolan",
+    "clearHistory": "Busak riwayat",
+    "close": "Tutup asisten",
+    "compatible": "Kompatibel karo OpenAI",
+    "consent": "Aku setuju pesen pratinjau lan kategori lampiran dikirim menyang panyedhiya iki.",
+    "failed": "Asisten ora bisa mangsuli.",
+    "historyLimit": "Obrolan sing disimpen lokal",
+    "local": "Endpoint lokal",
+    "messagePlaceholder": "Takon asisten FloCafe…",
+    "monthlyBudget": "Anggaran saben wulan (sapersejuta mata uang; 0 tegese tanpa watesan)",
+    "previewSent": "Tampilake apa sing bakal dikirim",
+    "provider": "Panyedhiya",
+    "replaceKey": "Ganti kunci API (pungkasan {lastFour})",
+    "requestBudget": "Anggaran saben panjalukan (sapersejuta; 0 tegese tanpa watesan)",
+    "save": "Simpen setelan AI",
+    "send": "Kirim",
+    "settingsHint": "Panggilan panyedhiya lan kunci tetep ana ing proses utama. AI jaringan mati nganti idin lan kredensial disetel.",
+    "settingsTitle": "Asisten AI",
+    "transcript": "Transkrip sing bisa diowahi",
+    "transcriptionUnavailable": "Transkripsi ora kasedhiya. Sampeyan bisa ngowahi teks iki sadurunge ngirim.",
+    "voice": "Rekam swara",
+    "showMeHow": "Tuduhna carane"
   }
 }

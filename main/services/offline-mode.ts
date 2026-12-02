@@ -23,6 +23,7 @@ export function isOfflineMode(): boolean {
 }
 
 const enabledListeners = new Set<() => void>();
+const disabledListeners = new Set<() => void>();
 let offlineAbortController = new AbortController();
 
 /** AbortSignal that aborts whenever the owner switches Offline mode on. */
@@ -34,14 +35,35 @@ export function getOfflineModeAbortSignal(): AbortSignal {
 }
 
 /** Runs `listener` whenever the owner switches Offline mode on, so live connections can close. */
-export function onOfflineModeEnabled(listener: () => void): void {
+export function onOfflineModeEnabled(listener: () => void): () => void {
   enabledListeners.add(listener);
+  return () => {
+    enabledListeners.delete(listener);
+  };
+}
+
+/** Runs `listener` whenever the owner switches Offline mode off, so services can reconnect. */
+export function onOfflineModeDisabled(listener: () => void): () => void {
+  disabledListeners.add(listener);
+  return () => {
+    disabledListeners.delete(listener);
+  };
 }
 
 export function notifyOfflineModeEnabled(): void {
   offlineAbortController.abort(new OfflineModeError('Network request'));
   offlineAbortController = new AbortController();
   for (const listener of enabledListeners) {
+    try {
+      listener();
+    } catch (error) {
+      console.error('[OfflineMode] Listener failed:', error);
+    }
+  }
+}
+
+export function notifyOfflineModeDisabled(): void {
+  for (const listener of disabledListeners) {
     try {
       listener();
     } catch (error) {

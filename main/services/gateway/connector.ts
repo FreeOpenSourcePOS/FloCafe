@@ -32,7 +32,7 @@ import {
   type TrackingStatus,
 } from '../../../shared/gateway-protocol';
 import type { ChannelOrderSubmission } from '../../../shared/channel-orders';
-import { getDatabase, withDatabaseRequest } from '../../db';
+import { getDatabase, onDatabaseReplaced, withDatabaseRequest } from '../../db';
 import { isDemoMode } from '../../demo/runtime';
 import {
   ChannelOrderError,
@@ -42,7 +42,7 @@ import {
 } from '../channel-orders';
 import { runAsChannel } from '../change-context';
 import { emitDomainEvent, subscribeDomainEvents } from '../domain-events';
-import { isOfflineMode } from '../offline-mode';
+import { isOfflineMode, onOfflineModeDisabled, onOfflineModeEnabled } from '../offline-mode';
 import { AssistError, receiveAssist } from '../table-assist';
 import { isQrOrderingOpen, readOrderingSite } from '../table-qr';
 import { ForwardError, forwardApiRequest } from './api-forward';
@@ -142,6 +142,9 @@ export class GatewayConnector {
     if (this.running) return;
     this.running = true;
     this.unsubscribe = [
+      onOfflineModeEnabled(() => this.reconcile()),
+      onOfflineModeDisabled(() => this.reconcile()),
+      onDatabaseReplaced(() => this.resume()),
       subscribeDomainEvents((event) => {
         if (MENU_EVENT.test(event.type)) this.scheduleMenu();
         if (ORDER_EVENT.test(event.type)) this.scheduleOrders();
@@ -179,9 +182,11 @@ export class GatewayConnector {
     if (!this.socket && !this.reconnectTimer) this.connect();
   }
 
-  /** The machine woke from sleep: the old connection is not to be trusted. */
+  /** Drops any prior connection and cached sync state so the next connect resyncs cleanly. */
   resume(): void {
     if (!this.running) return;
+    this.view = null;
+    this.sentStatus = null;
     this.closeSocket('resume');
     this.attempts = 0;
     this.reconcile();
@@ -244,9 +249,16 @@ export class GatewayConnector {
     this.socket = socket;
     socket.on('open', () => void this.onOpen(socket));
     socket.on('message', (data) => this.onMessage(socket, data));
-    socket.on('unexpected-response', (_request, response) => {
+    socket.on('unexpected-response', (request, response) => {
       this.lastError = response.statusCode === 401 ? 'gateway_rejected' : 'gateway_unreachable';
       response.resume();
+      request.destroy();
+      try {
+        socket.terminate();
+      } catch {
+        /* already closed */
+      }
+      this.onClose(socket);
     });
     socket.on('error', () => {
       this.lastError ??= 'gateway_unreachable';
@@ -281,6 +293,8 @@ export class GatewayConnector {
     this.silenceTimer = null;
     if (this.refreshTimer) clearInterval(this.refreshTimer);
     this.refreshTimer = null;
+    this.view = null;
+    this.sentStatus = null;
     const socket = this.socket;
     this.socket = null;
     if (!socket) return;
@@ -379,9 +393,9 @@ export class GatewayConnector {
     this.lastHeartbeat = new Date().toISOString();
   }
 
-  private send(frame: unknown): boolean {
-    if (this.socket?.readyState !== WebSocket.OPEN) return false;
-    this.socket.send(JSON.stringify(frame));
+  private send(frame: unknown, target: WebSocket | null = this.socket): boolean {
+    if (!target || this.socket !== target || target.readyState !== WebSocket.OPEN) return false;
+    target.send(JSON.stringify(frame));
     return true;
   }
 
@@ -421,7 +435,7 @@ export class GatewayConnector {
       return;
     }
     const request = frame as RequestFrame;
-    void this.answer(request).then((reply) => this.send(reply));
+    void this.answer(request).then((reply) => this.send(reply, socket));
   }
 
   private async answer(request: RequestFrame): Promise<ReplyFrame> {
@@ -457,9 +471,11 @@ export class GatewayConnector {
         if (!SOURCES_FROM_GATEWAY.test(source)) {
           throw new ChannelOrderError(400, 'invalid_source', 'source is not valid');
         }
-        if (source === 'qr') checkQrSubmission(submission);
         const { order, duplicate } = await runAsChannel(source, 'Online ordering', () =>
-          receiveChannelOrder(submission, { viaGateway: true }),
+          receiveChannelOrder(submission, {
+            viaGateway: true,
+            checkNewOrder: source === 'qr' ? checkQrSubmission : undefined,
+          }),
         );
         return { status: order.status, duplicate };
       }

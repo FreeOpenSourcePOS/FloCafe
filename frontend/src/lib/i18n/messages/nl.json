@@ -190,7 +190,8 @@
     "back": "Terug",
     "loadMore": "Laad meer",
     "clear": "Wissen",
-    "noResults": "Geen overeenkomende resultaten"
+    "noResults": "Geen overeenkomende resultaten",
+    "aiAssistant": "AI-assistent"
   },
   "countries": {
     "selectCountry": "Selecteer land…"
@@ -2823,7 +2824,8 @@
     "integrationsHint": "Koppel een website met API-sleutels en webhooks.",
     "tabOnlineOrdering": "Online bestellen",
     "onlineOrderingTitle": "Online bestellen",
-    "onlineOrderingHint": "Kies hoe bestellingen van buiten de kassa worden aangenomen."
+    "onlineOrderingHint": "Kies hoe bestellingen van buiten de kassa worden aangenomen.",
+    "tabAi": "AI-assistent"
   },
   "setup": {
     "alreadyCompleted": "De installatie is bij deze installatie al voltooid. Omleiden naar inloggen…",
@@ -3075,7 +3077,9 @@
       "auditExport": "Het controlelogboek exporteren en archiveren",
       "demoMode": "Demomodus starten en demogegevens verwijderen",
       "integrationsManage": "API-sleutels en webhooks beheren",
-      "channelOrdersManage": "Kanaalbestellingen beheren"
+      "channelOrdersManage": "Kanaalbestellingen beheren",
+      "aiUse": "De AI-assistent gebruiken",
+      "aiManage": "De AI-assistent en de sleutel van de provider configureren"
     },
     "editorSubtitle": "Standaardinstellingen per rol configureren of een uitzondering maken voor één medewerker. Wijzigingen gelden vanaf diens volgende actie.",
     "roleDefaultsTab": "Rolstandaarden",
@@ -4512,5 +4516,34 @@
     "title": "QR-codes voor tafels",
     "variables": "In de tekst kun je {a}, {b} en {c} gebruiken.",
     "wifi": "Wifi-regel (optioneel)"
+  },
+  "ai": {
+    "apiKey": "API-sleutel (alleen schrijven)",
+    "assistantHint": "Vraag om hulp, concepten, analyse of een wijzigingsvoorstel. Wijzigingen vereisen altijd controle.",
+    "assistantTitle": "AI-assistent",
+    "attachments": "{count} bijlage(n)",
+    "baseUrl": "Basis-URL",
+    "chatModel": "Chatmodel",
+    "clearHistory": "Geschiedenis wissen",
+    "close": "Assistent sluiten",
+    "compatible": "OpenAI-compatibel",
+    "consent": "Ik stem ermee in dat het bekeken bericht en de bijlagecategorieën naar deze provider worden verzonden.",
+    "failed": "De assistent kon niet antwoorden.",
+    "historyLimit": "Lokaal bewaarde gesprekken",
+    "local": "Lokaal eindpunt",
+    "messagePlaceholder": "Vraag het aan de FloCafe-assistent…",
+    "monthlyBudget": "Maandbudget (miljoenste delen van de valuta; 0 betekent geen limiet)",
+    "previewSent": "Toon wat er wordt verzonden",
+    "provider": "Aanbieder",
+    "replaceKey": "API-sleutel vervangen (eindigt op {lastFour})",
+    "requestBudget": "Budget per verzoek (miljoenste delen; 0 betekent geen limiet)",
+    "save": "AI-instellingen opslaan",
+    "send": "Verzenden",
+    "settingsHint": "Provideraanroepen en sleutels blijven in het hoofdproces. Netwerk-AI staat uit totdat toestemming en inloggegevens zijn ingesteld.",
+    "settingsTitle": "AI-assistent",
+    "transcript": "Bewerkbaar transcript",
+    "transcriptionUnavailable": "Transcriptie is niet beschikbaar. U kunt deze tekst bewerken voordat u verzendt.",
+    "voice": "Spraak opnemen",
+    "showMeHow": "Laat zien hoe"
   }
 }

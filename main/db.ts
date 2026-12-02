@@ -28,6 +28,7 @@ import {
 import { clearInMemoryRevokedTokens, clearUserAuthCache } from './middleware/security';
 import { clearJWTSecretCache } from './security/jwt-secret';
 import { instrumentDatabase } from './services/db-timing';
+import { clearAiCredential } from './services/ai-credentials';
 import { isDemoMode } from './demo/runtime';
 import { getContextIntegration } from './services/change-context';
 
@@ -532,6 +533,25 @@ export function tenantBusinessDayStartTime(customDb?: ReturnType<typeof getDatab
       )?.value
     : getSettingValue('business_day_start_time');
   return normalizeBusinessDayStartTime(typeof raw === 'string' ? raw : null);
+}
+
+const databaseReplacedListeners = new Set<() => void>();
+
+export function onDatabaseReplaced(listener: () => void): () => void {
+  databaseReplacedListeners.add(listener);
+  return () => {
+    databaseReplacedListeners.delete(listener);
+  };
+}
+
+export function notifyDatabaseReplaced(): void {
+  for (const listener of databaseReplacedListeners) {
+    try {
+      listener();
+    } catch (error) {
+      console.error('[DB] Database-replaced listener failed:', error);
+    }
+  }
 }
 
 let settingsRevision = 0;
@@ -2957,6 +2977,15 @@ export function closeDatabase(): void {
 
 type BackupOptions = { stagingDirectory?: string };
 
+export function clearAiPrivateDataForBackup(backupDb: Database.Database): void {
+  const tables = new Set(getTables(backupDb));
+  const ordered = ['ai_messages', 'ai_batches', 'ai_proposals', 'ai_conversations', 'ai_usage'];
+  backupDb.transaction(() => {
+    for (const table of ordered)
+      if (tables.has(table)) backupDb.prepare(`DELETE FROM ${table}`).run();
+  })();
+}
+
 /** Backups are never allowed to carry schema drift, whatever state the live file was in. */
 function repairBackupSchemaDrift(backupDb: Database.Database): void {
   try {
@@ -3029,6 +3058,7 @@ export async function createBackupUnlocked(
       // .db-wal/.db-shm so the final file is self-contained.
       backupDb.pragma('journal_mode = DELETE');
       repairBackupSchemaDrift(backupDb);
+      clearAiPrivateDataForBackup(backupDb);
       backupDb.exec(`
         CREATE TABLE IF NOT EXISTS _flo_meta (
           key TEXT PRIMARY KEY,
@@ -3209,10 +3239,12 @@ async function resetDatabaseWithBackupUnlocked(
       driveInvalidationRequired: true,
     });
     replacementCommitted = true;
+    notifyDatabaseReplaced();
     return { backupPath, committed: true, cleanupPending: false };
   } catch (error: any) {
     const committedJournal = readReplacementJournal(journalPath)?.phase === 'committed';
     if (replacementCommitted || committedJournal) {
+      if (!replacementCommitted) notifyDatabaseReplaced();
       console.error('[DB] Reset committed; cleanup remains pending:', error);
       return { backupPath, committed: true, cleanupPending: true };
     }
@@ -4706,9 +4738,11 @@ export function restoreCompatibleBackupForDowngrade(
           downgradeRecovery: true,
           recoverySidecars: [...presentSidecars],
         });
+        clearAiCredential();
         clearUserAuthCache();
         clearInMemoryRevokedTokens();
         clearJWTSecretCache();
+        notifyDatabaseReplaced();
         closeDatabase();
 
         return {
@@ -4724,9 +4758,11 @@ export function restoreCompatibleBackupForDowngrade(
             ? replaceError.message
             : 'unknown error';
         if (readReplacementJournal(journalPath)?.phase === 'committed') {
+          clearAiCredential();
           clearUserAuthCache();
           clearInMemoryRevokedTokens();
           clearJWTSecretCache();
+          notifyDatabaseReplaced();
           closeDatabase();
           return {
             restoredBackupPath: path.resolve(backupPath),
@@ -6577,9 +6613,11 @@ export function restoreBackup(
           baselineForeignKeyViolations: [...liveForeignKeyViolations],
           driveInvalidationRequired: true,
         });
+        clearAiCredential();
         clearUserAuthCache();
         clearInMemoryRevokedTokens();
         clearJWTSecretCache();
+        notifyDatabaseReplaced();
         // The replacement is durable; keep the snapshot of what it replaced so a
         // customer who restores the wrong file can undo it.
         retainRestoreSafetyCopy(recoveryPath, currentVersion);
@@ -6598,6 +6636,7 @@ export function restoreBackup(
           // The replacement is authoritative once the committed journal is durable.
           // Do not roll it back after a post-commit error; Drive invalidation and
           // artifact cleanup must finish from the durable boundary.
+          notifyDatabaseReplaced();
           return {
             success: true,
             mode: 'direct',
@@ -10513,6 +10552,93 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
     version: 135,
     name: 'add_table_qr_codes',
     up: () => createTableQrSchema(db),
+  },
+  {
+    version: 136,
+    name: 'add_ai_assistant',
+    up: () => {
+      const productColumns = db.prepare('PRAGMA table_info(products)').all() as { name: string }[];
+      if (!productColumns.some((column) => column.name === 'ai_generated_image')) {
+        db.exec('ALTER TABLE products ADD COLUMN ai_generated_image INTEGER NOT NULL DEFAULT 0');
+      }
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS ai_conversations (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          title TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS ai_messages (
+          id TEXT PRIMARY KEY,
+          conversation_id TEXT NOT NULL REFERENCES ai_conversations(id) ON DELETE CASCADE,
+          role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+          content TEXT NOT NULL,
+          model_id TEXT,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_ai_messages_conversation
+          ON ai_messages(conversation_id, created_at);
+        CREATE TABLE IF NOT EXISTS ai_proposals (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          run_id TEXT NOT NULL,
+          model_id TEXT NOT NULL,
+          status TEXT NOT NULL CHECK (status IN ('pending', 'applied', 'discarded')),
+          changes_json TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          applied_at TEXT
+        );
+        CREATE TABLE IF NOT EXISTS ai_batches (
+          id TEXT PRIMARY KEY,
+          proposal_id TEXT NOT NULL REFERENCES ai_proposals(id),
+          user_id TEXT NOT NULL REFERENCES users(id),
+          model_id TEXT NOT NULL,
+          inverse_json TEXT NOT NULL,
+          applied_json TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          undone_at TEXT
+        );
+        CREATE TABLE IF NOT EXISTS ai_usage (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL REFERENCES users(id),
+          provider TEXT NOT NULL,
+          model_id TEXT NOT NULL,
+          cost_micros INTEGER NOT NULL DEFAULT 0,
+          input_tokens INTEGER NOT NULL DEFAULT 0,
+          output_tokens INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS ai_style_profiles (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          version INTEGER NOT NULL DEFAULT 1,
+          profile_json TEXT NOT NULL,
+          is_active INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS ai_image_templates (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          version INTEGER NOT NULL DEFAULT 1,
+          prompt TEXT NOT NULL,
+          negative_prompt TEXT NOT NULL DEFAULT 'text, logos, hands',
+          category_id TEXT REFERENCES categories(id) ON DELETE SET NULL,
+          is_builtin INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS product_image_versions (
+          id TEXT PRIMARY KEY,
+          product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+          image_url TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_product_image_versions
+          ON product_image_versions(product_id, created_at DESC);
+      `);
+    },
   },
 ];
 

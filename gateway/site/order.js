@@ -19,10 +19,11 @@
   let menu = null;
   let table = null;
   let token = '';
-  let cart = { ref: '', lines: [], note: '', name: '', phone: '' };
+  let cart = { ref: '', uncertain: false, lines: [], note: '', name: '', phone: '' };
   let quote = null;
   let quoteTimer = 0;
   let quoteSeq = 0;
+  let routeSeq = 0;
   let query = '';
   let category = '';
   let timer = 0;
@@ -56,21 +57,53 @@
       ...kids.flat().filter((kid) => kid !== false && kid !== null && kid !== undefined && kid !== ''),
     );
 
-  const store = () => localStorage;
+  const setDisabled = (node, disabled) => {
+    node.disabled = Boolean(disabled);
+    if (disabled) node.setAttribute('disabled', '');
+    else node.removeAttribute('disabled');
+  };
+  const setHidden = (node, hidden) => {
+    node.hidden = Boolean(hidden);
+    if (hidden) node.setAttribute('hidden', '');
+    else node.removeAttribute('hidden');
+  };
+
+  const getLocal = (key) => {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  };
+  const setLocal = (key, value) => {
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      /* private mode: storage unavailable */
+    }
+  };
+  const getSession = (key) => {
+    try {
+      return sessionStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  };
+  const setSession = (key, value) => {
+    try {
+      sessionStorage.setItem(key, value);
+    } catch {
+      /* private mode: storage unavailable */
+    }
+  };
   const read = (key, fallback) => {
     try {
-      return JSON.parse(store().getItem(key) || '') ?? fallback;
+      return JSON.parse(getLocal(key) || '') ?? fallback;
     } catch {
       return fallback;
     }
   };
-  const write = (key, value) => {
-    try {
-      store().setItem(key, JSON.stringify(value));
-    } catch {
-      /* private mode: the cart simply is not kept */
-    }
-  };
+  const write = (key, value) => setLocal(key, JSON.stringify(value));
 
   async function call(method, path, body) {
     try {
@@ -102,6 +135,7 @@
     slow_down: 'busy',
     rate_limited: 'busy',
     product_unavailable: 'item',
+    addon_unavailable: 'item',
     invalid_items: 'item',
     contact_required: 'contact',
     unknown_code: 'code',
@@ -139,7 +173,7 @@
   }
 
   function chooseLanguage(storeLanguage) {
-    const saved = match(store().getItem('flo:lang'));
+    const saved = match(getLocal('flo:lang'));
     if (saved) return saved;
     for (const tag of navigator.languages || [navigator.language]) {
       const found = match(tag);
@@ -174,6 +208,7 @@
   const saveCart = () => write(cartKey(), cart);
   const count = () => cart.lines.reduce((sum, line) => sum + line.quantity, 0);
   const orderable = () => Boolean(table && !table.closed);
+  const locked = () => Boolean(cart.uncertain);
 
   const products = () => new Map(menu.products.map((p) => [p.id, p]));
   const groups = () => new Map(menu.addon_groups.map((g) => [g.id, g]));
@@ -194,12 +229,17 @@
       .join(', ');
   }
 
-  function scheduleQuote() {
+  function cancelQuote() {
     clearTimeout(quoteTimer);
+    quoteSeq += 1;
     quote = null;
+  }
+
+  function scheduleQuote() {
+    cancelQuote();
     if (!cart.lines.length || !orderable()) return refreshCart();
+    const seq = quoteSeq;
     quoteTimer = setTimeout(async () => {
-      const seq = ++quoteSeq;
       const result = await call('POST', '/api/v1/quote', { token, items: itemsPayload() });
       if (seq !== quoteSeq) return;
       quote = result.ok ? result.data : { error: errorText(result) };
@@ -226,7 +266,7 @@
       {
         'aria-label': t('language'),
         onchange: async (event) => {
-          store().setItem('flo:lang', event.target.value);
+          setLocal('flo:lang', event.target.value);
           await loadStrings(event.target.value);
           route();
         },
@@ -269,6 +309,24 @@
   function menuView() {
     document.title = menu.store.name || t('menu');
     const root = h('div', { class: 'wrap' }, header(), closedNotice());
+    if (table && (table.call_waiter || table.request_bill)) {
+      const assistMsg = h('p', { class: 'notice', id: 'menuassistmsg', hidden: true, role: 'status' });
+      const say = (message) => {
+        assistMsg.textContent = message;
+        setHidden(assistMsg, false);
+      };
+      root.append(
+        h(
+          'div',
+          { class: 'actions' },
+          table.call_waiter &&
+            h('button', { type: 'button', class: 'btn', onclick: () => tableAssist('call_waiter', say) }, t('callWaiter')),
+          table.request_bill &&
+            h('button', { type: 'button', class: 'btn', onclick: () => tableAssist('request_bill', say) }, t('requestBill')),
+        ),
+        assistMsg,
+      );
+    }
     if (!table && token === '' && menu.store.ordering.mode !== 'menu_only') {
       root.append(h('p', { class: 'notice' }, t('scanToOrder')));
     }
@@ -332,10 +390,19 @@
 
   function productCard(product) {
     const usable = product.available && (!product.variants.length || product.variants.some((v) => v.available));
-    const open = () => productDialog(product);
+    const open = () => {
+      if (locked()) return;
+      productDialog(product);
+    };
     return h(
       'button',
-      { type: 'button', class: 'item', disabled: !usable || !orderable() ? true : null, onclick: open },
+      {
+        type: 'button',
+        class: 'item',
+        'data-usable': usable ? '1' : '0',
+        disabled: !usable || !orderable() || locked() ? true : null,
+        onclick: open,
+      },
       product.has_image &&
         h('img', {
           src: `/api/v1/images/${encodeURIComponent(product.id)}?v=${product.image_version}`,
@@ -356,7 +423,7 @@
   }
 
   function cartBar() {
-    if (!orderable()) return h('span', { id: 'cartbar' });
+    if (!table || (!orderable() && !locked())) return h('span', { id: 'cartbar' });
     const bar = h(
       'div',
       { class: 'bar', id: 'cartbar' },
@@ -367,6 +434,23 @@
       ),
     );
     return bar;
+  }
+
+  function refreshMenuLocks() {
+    if (!app.querySelectorAll) return;
+    for (const button of app.querySelectorAll('.item')) {
+      const usable = button.getAttribute('data-usable') === '1';
+      setDisabled(button, !usable || !orderable() || locked());
+    }
+  }
+
+  function unlockCart(body) {
+    cart.uncertain = false;
+    cart.ref = '';
+    saveCart();
+    refreshMenuLocks();
+    if (!quote || quote.error) scheduleQuote();
+    else fillCart(body);
   }
 
   function refreshCart() {
@@ -395,139 +479,242 @@
     const picked = new Map();
     let note = '';
     dialog('productdlg', (body, node) => {
-      const draw = () => {
-        const problems = [];
-        if (variantId === '') problems.push(t('chooseSize'));
-        const sections = [];
-        if (product.variants.length) {
-          sections.push(
-            h(
-              'fieldset',
-              {},
-              h('legend', {}, t('size'), ' ', h('small', {}, t('required'))),
-              product.variants.map((v) =>
-                h(
-                  'label',
-                  { class: 'opt' },
-                  h('input', {
-                    type: 'radio',
-                    name: 'variant',
-                    checked: variantId === v.id ? true : null,
-                    disabled: v.available ? null : true,
-                    onchange: () => {
-                      variantId = v.id;
-                      draw();
-                    },
-                  }),
-                  h('span', { class: 'grow' }, v.name, v.available ? '' : ` — ${t('soldOut')}`),
-                  h('span', {}, money(v.price)),
-                ),
-              ),
-            ),
-          );
-        }
-        for (const id of product.addon_group_ids) {
-          const group = allGroups.get(id);
-          if (!group || !group.addons.length) continue;
-          const min = group.required ? Math.max(1, group.min_selection) : group.min_selection;
-          const max = group.max_selection;
-          const chosen = group.addons.reduce((sum, a) => sum + (picked.get(a.id) || 0), 0);
-          if (chosen < min) problems.push(t('chooseAtLeast', { count: min, name: group.name }));
-          if (max !== null && chosen > max) problems.push(t('chooseAtMost', { count: max, name: group.name }));
-          const single = max === 1 && !group.allow_multiple_quantities;
-          sections.push(
-            h(
-              'fieldset',
-              {},
+      const activeGroups = [];
+      const addonSteppers = [];
+      const sections = [];
+      if (product.variants.length) {
+        sections.push(
+          h(
+            'fieldset',
+            {},
+            h('legend', {}, t('size'), ' ', h('small', {}, t('required'))),
+            product.variants.map((v) =>
               h(
-                'legend',
-                {},
-                group.name,
-                ' ',
-                h('small', {}, min > 0 ? t('required') : t('optional'), max ? ` · ${t('upTo', { count: max })}` : ''),
-              ),
-              group.addons.map((addon) =>
-                h(
-                  'label',
-                  { class: 'opt' },
-                  h('input', {
-                    type: single ? 'radio' : 'checkbox',
-                    name: single ? `g-${group.id}` : null,
-                    checked: picked.get(addon.id) ? true : null,
-                    disabled: addon.available ? null : true,
-                    onchange: (event) => {
-                      if (single) for (const other of group.addons) picked.delete(other.id);
-                      if (event.target.checked) picked.set(addon.id, 1);
-                      else picked.delete(addon.id);
-                      draw();
-                    },
-                  }),
-                  h('span', { class: 'grow' }, addon.name, addon.available ? '' : ` — ${t('soldOut')}`),
-                  addon.price ? h('span', {}, `+${money(addon.price)}`) : null,
-                ),
+                'label',
+                { class: 'opt' },
+                h('input', {
+                  type: 'radio',
+                  name: 'variant',
+                  checked: variantId === v.id ? true : null,
+                  disabled: v.available ? null : true,
+                  onchange: () => {
+                    variantId = v.id;
+                    sync();
+                  },
+                }),
+                h('span', { class: 'grow' }, v.name, v.available ? '' : ` — ${t('soldOut')}`),
+                h('span', {}, money(v.price)),
               ),
             ),
-          );
-        }
-        put(body, 
-          h('h2', { id: 'productdlg-title' }, product.name),
-          product.description && h('p', { class: 'sub' }, product.description),
-          ...sections,
-          h('label', { class: 'field' }, h('span', {}, t('instructions')), h('textarea', {
-            rows: 2,
-            maxlength: 500,
-            placeholder: t('instructionsHint'),
-            value: note,
-            oninput: (event) => {
-              note = event.target.value;
-            },
-          })),
-          h(
-            'div',
-            { class: 'row' },
-            h('span', {}, t('quantity')),
-            h(
-              'span',
-              { class: 'stepper' },
-              h('button', { type: 'button', 'aria-label': t('less'), onclick: () => { quantity = Math.max(1, quantity - 1); draw(); } }, '−'),
-              h('output', { 'aria-live': 'polite' }, quantity),
-              h('button', { type: 'button', 'aria-label': t('more'), onclick: () => { quantity = Math.min(99, quantity + 1); draw(); } }, '+'),
-            ),
-          ),
-          problems.length > 0 && h('p', { class: 'notice warn', role: 'status' }, problems[0]),
-          h(
-            'div',
-            { class: 'actions' },
-            h('button', {
-              type: 'button',
-              class: 'btn primary',
-              disabled: problems.length ? true : null,
-              onclick: () => {
-                cart.lines.push({
-                  product_id: product.id,
-                  variant_id: variantId || null,
-                  quantity,
-                  note: note.trim(),
-                  addons: [...picked].map(([id, amount]) => ({ id, quantity: amount })),
-                });
-                saveCart();
-                node.close();
-                scheduleQuote();
-              },
-            }, t('addToOrder')),
-            h('button', { type: 'button', class: 'btn', onclick: () => node.close() }, t('close')),
           ),
         );
+      }
+      for (const id of product.addon_group_ids) {
+        const group = allGroups.get(id);
+        if (!group || !group.addons.length) continue;
+        const min = group.required ? Math.max(1, group.min_selection) : group.min_selection;
+        const max = group.max_selection;
+        activeGroups.push({ group, min, max });
+        const single = max === 1 && !group.allow_multiple_quantities;
+        sections.push(
+          h(
+            'fieldset',
+            {},
+            h(
+              'legend',
+              {},
+              group.name,
+              ' ',
+              h('small', {}, min > 0 ? t('required') : t('optional'), max ? ` · ${t('upTo', { count: max })}` : ''),
+            ),
+            group.addons.map((addon) => {
+              if (group.allow_multiple_quantities) {
+                const qtyOut = h('output', { 'aria-live': 'polite' }, '0');
+                const lessBtn = h('button', {
+                  type: 'button',
+                  'aria-label': `${t('less')} ${addon.name}`,
+                  onclick: () => {
+                    const current = picked.get(addon.id) || 0;
+                    if (current <= 1) picked.delete(addon.id);
+                    else picked.set(addon.id, current - 1);
+                    sync();
+                  },
+                }, '−');
+                const moreBtn = h('button', {
+                  type: 'button',
+                  'aria-label': `${t('more')} ${addon.name}`,
+                  onclick: () => {
+                    const current = picked.get(addon.id) || 0;
+                    const chosen = group.addons.reduce((sum, a) => sum + (picked.get(a.id) || 0), 0);
+                    if (current >= 99 || (max !== null && chosen >= max)) return;
+                    picked.set(addon.id, current + 1);
+                    sync();
+                  },
+                }, '+');
+                addonSteppers.push({ group, addon, max, qtyOut, lessBtn, moreBtn });
+                return h(
+                  'div',
+                  { class: 'opt' },
+                  h('span', { class: 'grow' }, addon.name, addon.available ? '' : ` — ${t('soldOut')}`),
+                  addon.price ? h('span', {}, `+${money(addon.price)}`) : null,
+                  h('span', { class: 'stepper' }, lessBtn, qtyOut, moreBtn),
+                );
+              }
+              return h(
+                'label',
+                { class: 'opt' },
+                h('input', {
+                  type: single ? 'radio' : 'checkbox',
+                  name: single ? `g-${group.id}` : null,
+                  checked: picked.get(addon.id) ? true : null,
+                  disabled: addon.available ? null : true,
+                  onchange: (event) => {
+                    if (single) for (const other of group.addons) picked.delete(other.id);
+                    if (event.target.checked) picked.set(addon.id, 1);
+                    else picked.delete(addon.id);
+                    sync();
+                  },
+                }),
+                h('span', { class: 'grow' }, addon.name, addon.available ? '' : ` — ${t('soldOut')}`),
+                addon.price ? h('span', {}, `+${money(addon.price)}`) : null,
+              );
+            }),
+          ),
+        );
+      }
+      const qtyOut = h('output', { 'aria-live': 'polite' }, quantity);
+      const qtyLess = h('button', {
+        type: 'button',
+        'aria-label': t('less'),
+        onclick: () => {
+          quantity = Math.max(1, quantity - 1);
+          sync();
+        },
+      }, '−');
+      const qtyMore = h('button', {
+        type: 'button',
+        'aria-label': t('more'),
+        onclick: () => {
+          quantity = Math.min(99, quantity + 1);
+          sync();
+        },
+      }, '+');
+      const problemNotice = h('p', { class: 'notice warn', hidden: true, role: 'status' });
+      const addBtn = h('button', {
+        type: 'button',
+        class: 'btn primary',
+        onclick: () => {
+          if (locked()) return;
+          cart.lines.push({
+            product_id: product.id,
+            variant_id: variantId || null,
+            quantity,
+            note: note.trim(),
+            addons: [...picked].filter(([, amount]) => amount > 0).map(([id, amount]) => ({ id, quantity: amount })),
+          });
+          cart.ref = '';
+          saveCart();
+          node.close();
+          scheduleQuote();
+        },
+      }, t('addToOrder'));
+
+      put(
+        body,
+        h('h2', { id: 'productdlg-title' }, product.name),
+        product.description && h('p', { class: 'sub' }, product.description),
+        ...sections,
+        h('label', { class: 'field' }, h('span', {}, t('instructions')), h('textarea', {
+          rows: 2,
+          maxlength: 500,
+          placeholder: t('instructionsHint'),
+          value: note,
+          oninput: (event) => {
+            note = event.target.value;
+          },
+        })),
+        h('div', { class: 'row' }, h('span', {}, t('quantity')), h('span', { class: 'stepper' }, qtyLess, qtyOut, qtyMore)),
+        problemNotice,
+        h('div', { class: 'actions' }, addBtn, h('button', { type: 'button', class: 'btn', onclick: () => node.close() }, t('close'))),
+      );
+
+      const sync = () => {
+        const problems = [];
+        if (variantId === '') problems.push(t('chooseSize'));
+        const groupCounts = new Map();
+        for (const { group, min, max } of activeGroups) {
+          const chosen = group.addons.reduce((sum, a) => sum + (picked.get(a.id) || 0), 0);
+          groupCounts.set(group.id, chosen);
+          if (chosen < min) problems.push(t('chooseAtLeast', { count: min, name: group.name }));
+          if (max !== null && chosen > max) problems.push(t('chooseAtMost', { count: max, name: group.name }));
+        }
+        for (const item of addonSteppers) {
+          const qty = picked.get(item.addon.id) || 0;
+          const chosen = groupCounts.get(item.group.id) || 0;
+          item.qtyOut.textContent = String(qty);
+          setDisabled(item.lessBtn, !item.addon.available || qty <= 0);
+          setDisabled(item.moreBtn, !item.addon.available || qty >= 99 || (item.max !== null && chosen >= item.max));
+        }
+        qtyOut.textContent = String(quantity);
+        setDisabled(qtyLess, quantity <= 1);
+        setDisabled(qtyMore, quantity >= 99);
+        problemNotice.textContent = problems[0] || '';
+        setHidden(problemNotice, problems.length === 0);
+        setDisabled(addBtn, problems.length > 0 || locked());
       };
-      draw();
+      sync();
     });
   }
 
   function cartDialog() {
-    dialog('cartdlg', (body) => fillCart(body));
+    dialog('cartdlg', (body) => {
+      const asks = table || {};
+      const linesBox = h('div', { id: 'cartlines' });
+      const totalsBox = h('div', { id: 'carttotals' });
+      const submitBtn = h('button', {
+        type: 'button',
+        id: 'cartsubmit',
+        class: 'btn primary',
+        onclick: () => submit(body),
+      }, t('placeOrder'));
+      const onField = (key) => (event) => {
+        if (locked()) {
+          event.target.value = cart[key];
+          return;
+        }
+        cart[key] = event.target.value;
+        cart.ref = '';
+        saveCart();
+        clearError();
+      };
+      put(
+        body,
+        h('h2', { id: 'cartdlg-title' }, t('yourOrder')),
+        linesBox,
+        totalsBox,
+        (asks.ask_name || asks.name_required) && h('label', { class: 'field' }, h('span', {}, t('name'), asks.name_required ? '' : ` (${t('optional')})`), h('input', { name: 'name', maxlength: 80, autocomplete: 'name', value: cart.name, required: asks.name_required ? true : null, oninput: onField('name') })),
+        (asks.ask_phone || asks.phone_required) && h('label', { class: 'field' }, h('span', {}, t('phone'), asks.phone_required ? '' : ` (${t('optional')})`), h('input', { name: 'phone', type: 'tel', maxlength: 30, autocomplete: 'tel', value: cart.phone, required: asks.phone_required ? true : null, oninput: onField('phone') })),
+        h('label', { class: 'field' }, h('span', {}, t('orderNote')), h('textarea', { name: 'note', rows: 2, maxlength: 500, value: cart.note, oninput: onField('note') })),
+        h('p', { class: 'sub' }, asks.pay_note || t('payLater')),
+        h('p', { class: 'notice error', id: 'carterr', hidden: true, role: 'alert' }),
+        h(
+          'div',
+          { class: 'actions' },
+          submitBtn,
+          h('button', { type: 'button', class: 'btn', onclick: () => document.getElementById('cartdlg')?.close() }, t('keepBrowsing')),
+        ),
+      );
+      fillCart(body);
+    });
   }
 
   function fillCart(body) {
+    const linesBox = body.querySelector('#cartlines');
+    const totalsBox = body.querySelector('#carttotals');
+    const submitBtn = body.querySelector('#cartsubmit');
+    if (!linesBox || !totalsBox || !submitBtn) return;
+    const sending = body.dataset.sending === '1';
+    const editsLocked = sending || locked();
     const lines = cart.lines.map((line, index) => {
       const priced = quote && quote.lines ? quote.lines[index] : null;
       return h(
@@ -543,9 +730,13 @@
             type: 'button',
             class: 'btn',
             'aria-label': t('remove'),
+            disabled: editsLocked ? true : null,
             onclick: () => {
+              if (locked()) return;
               cart.lines.splice(index, 1);
+              cart.ref = '';
               saveCart();
+              clearError();
               if (!cart.lines.length) document.getElementById('cartdlg')?.close();
               scheduleQuote();
             },
@@ -553,8 +744,6 @@
         ),
       );
     });
-    const asks = table || {};
-    const sending = body.dataset.sending === '1';
     const totals = quote && quote.total !== undefined
       ? h('div', { class: 'totals' },
           h('div', {}, h('span', {}, t('subtotal')), h('span', {}, money(quote.subtotal))),
@@ -562,41 +751,36 @@
           h('div', { class: 'grand' }, h('span', {}, t('total')), h('span', {}, money(quote.total))),
         )
       : h('p', { class: 'sub' }, quote && quote.error ? quote.error : t('pricing'));
-    const keep = {
-      name: body.querySelector('[name=name]')?.value ?? cart.name,
-      phone: body.querySelector('[name=phone]')?.value ?? cart.phone,
-      note: body.querySelector('[name=note]')?.value ?? cart.note,
-    };
-    put(body, 
-      h('h2', { id: 'cartdlg-title' }, t('yourOrder')),
-      ...lines,
-      totals,
-      (asks.ask_name || asks.name_required) && h('label', { class: 'field' }, h('span', {}, t('name'), asks.name_required ? '' : ` (${t('optional')})`), h('input', { name: 'name', maxlength: 80, autocomplete: 'name', value: keep.name, required: asks.name_required ? true : null })),
-      (asks.ask_phone || asks.phone_required) && h('label', { class: 'field' }, h('span', {}, t('phone'), asks.phone_required ? '' : ` (${t('optional')})`), h('input', { name: 'phone', type: 'tel', maxlength: 30, autocomplete: 'tel', value: keep.phone, required: asks.phone_required ? true : null })),
-      h('label', { class: 'field' }, h('span', {}, t('orderNote')), h('textarea', { name: 'note', rows: 2, maxlength: 500, value: keep.note })),
-      h('p', { class: 'sub' }, asks.pay_note || t('payLater')),
-      h('p', { class: 'notice error', id: 'carterr', hidden: true, role: 'alert' }),
-      h(
-        'div',
-        { class: 'actions' },
-        h('button', {
-          type: 'button',
-          class: 'btn primary',
-          disabled: sending || !cart.lines.length || !quote || quote.error ? true : null,
-          onclick: () => submit(body),
-        }, sending ? t('sending') : t('placeOrder')),
-        h('button', { type: 'button', class: 'btn', onclick: () => document.getElementById('cartdlg')?.close() }, t('keepBrowsing')),
-      ),
+    put(linesBox, ...lines);
+    put(totalsBox, totals);
+    for (const fieldName of ['name', 'phone', 'note']) {
+      const input = body.querySelector(`[name=${fieldName}]`);
+      if (input) setDisabled(input, editsLocked);
+    }
+    setDisabled(
+      submitBtn,
+      sending || !cart.lines.length || (!locked() && (!orderable() || !quote || quote.error)),
     );
+    submitBtn.textContent = sending ? t('sending') : t('placeOrder');
   }
 
   async function submit(body) {
-    const field = (name) => body.querySelector(`[name=${name}]`)?.value.trim() ?? '';
-    cart.name = field('name');
-    cart.phone = field('phone');
-    cart.note = field('note');
-    if (table.name_required && !cart.name) return showError(t('err.contact'));
-    if (table.phone_required && !cart.phone) return showError(t('err.contact'));
+    clearError();
+    if (!locked()) {
+      const field = (name) => body.querySelector(`[name=${name}]`)?.value.trim() ?? '';
+      const nextName = field('name');
+      const nextPhone = field('phone');
+      const nextNote = field('note');
+      if (nextName !== cart.name || nextPhone !== cart.phone || nextNote !== cart.note) {
+        cart.ref = '';
+      }
+      cart.name = nextName;
+      cart.phone = nextPhone;
+      cart.note = nextNote;
+    }
+    if (!locked() && ((table.name_required && !cart.name) || (table.phone_required && !cart.phone))) {
+      return showError(t('err.contact'));
+    }
     if (!cart.ref) cart.ref = newRef();
     saveCart();
     body.dataset.sending = '1';
@@ -610,12 +794,38 @@
     });
     body.dataset.sending = '0';
     if (!result.ok) {
-      fillCart(body);
+      const code = result.data && result.data.error && result.data.error.code;
+      const definitive =
+        (result.status >= 400 && result.status < 500) ||
+        (result.status === 503 && code === 'pos_offline');
+      const unrecoverable =
+        result.status === 400 ||
+        (result.status === 409 &&
+          [
+            'client_ref_conflict',
+            'product_unavailable',
+            'addon_unavailable',
+            'table_unavailable',
+          ].includes(code));
+      if (cart.uncertain && unrecoverable) {
+        unlockCart(body);
+      } else {
+        if (definitive && !cart.uncertain) {
+          cart.ref = '';
+          saveCart();
+        } else if (!definitive) {
+          cart.uncertain = true;
+          saveCart();
+          refreshMenuLocks();
+        }
+        fillCart(body);
+      }
       return showError(errorText(result));
     }
     const placed = result.data.order_token;
-    sessionStorage.setItem('flo:table', token);
-    cart = { ref: '', lines: [], note: '', name: cart.name, phone: cart.phone };
+    setSession('flo:table', token);
+    cancelQuote();
+    cart = { ref: '', uncertain: false, lines: [], note: '', name: cart.name, phone: cart.phone };
     saveCart();
     document.getElementById('cartdlg')?.close();
     history.pushState({}, '', `/o/${placed}`);
@@ -626,35 +836,67 @@
     const node = document.getElementById('carterr');
     if (!node) return;
     node.textContent = message;
-    node.hidden = false;
+    setHidden(node, false);
+  }
+
+  function clearError() {
+    const node = document.getElementById('carterr');
+    if (!node) return;
+    node.textContent = '';
+    setHidden(node, true);
   }
 
   // ── Tracking ───────────────────────────────────────────────────────────────
 
-  async function trackView(orderToken) {
+  async function trackView(orderToken, seq) {
     clearTimeout(timer);
-    const back = sessionStorage.getItem('flo:table');
+    const back = getSession('flo:table');
     const view = h('div', { class: 'wrap' });
     app.replaceChildren(view);
     const started = Date.now();
     let notice = '';
+    let drawn = false;
 
     const say = (message) => {
       notice = message;
       const node = view.querySelector('#assistmsg');
       if (node) {
         node.textContent = message;
-        node.hidden = false;
+        setHidden(node, false);
       }
     };
+
+    const trackHeader = () =>
+      h('header', { class: 'head' }, h('h1', {}, menu ? menu.store.name : t('menu')), h('div', {}, languagePicker()));
+
+    const backLink = () =>
+      back &&
+      h(
+        'div',
+        { class: 'actions' },
+        h(
+          'a',
+          {
+            class: 'btn',
+            href: `/t/${back}`,
+            onclick: (event) => {
+              event.preventDefault();
+              history.pushState({}, '', `/t/${back}`);
+              route();
+            },
+          },
+          t('orderMore'),
+        ),
+      );
 
     const draw = (state) => {
       document.title = menu ? menu.store.name : t('menu');
       const reached = Math.max(0, STEPS.indexOf(state.status));
       const failed = ['rejected', 'expired', 'cancelled'].includes(state.status);
       const ordering = menu ? menu.store.ordering : {};
-      put(view, 
-        h('header', { class: 'head' }, h('h1', {}, menu ? menu.store.name : t('menu')), h('div', {}, languagePicker())),
+      put(
+        view,
+        trackHeader(),
         state.display_number && h('p', {}, t('orderNumber'), ' ', h('span', { class: 'number' }, state.order_number || state.display_number)),
         failed
           ? h('p', { class: 'notice error', role: 'status' }, t(`status.${state.status}`), state.reason ? ` — ${t(`reason.${state.reason}`)}` : '')
@@ -665,18 +907,26 @@
           ordering.call_waiter && h('button', { type: 'button', class: 'btn', onclick: () => assist(orderToken, 'call_waiter', say) }, t('callWaiter')),
           ordering.request_bill && h('button', { type: 'button', class: 'btn', onclick: () => assist(orderToken, 'request_bill', say) }, t('requestBill'))),
         h('p', { class: 'notice', id: 'assistmsg', hidden: !notice, role: 'status' }, notice),
-        back && h('div', { class: 'actions' }, h('a', { class: 'btn', href: `/t/${back}`, onclick: (event) => { event.preventDefault(); history.pushState({}, '', `/t/${back}`); route(); } }, t('orderMore'))),
+        backLink(),
       );
     };
 
     const poll = async () => {
+      if (seq !== routeSeq) return;
       const result = await call('GET', `/api/v1/orders/${orderToken}`);
+      if (seq !== routeSeq) return;
       if (!result.ok && result.status === 404) {
-        put(view, h('p', { class: 'notice error' }, t('err.order')));
+        put(view, trackHeader(), h('p', { class: 'notice error' }, t('err.order')), backLink());
         return;
       }
-      if (result.ok) draw(result.data);
+      if (result.ok) {
+        drawn = true;
+        draw(result.data);
+      } else if (!drawn) {
+        put(view, trackHeader(), h('p', { class: 'notice error', role: 'alert' }, errorText(result)), backLink());
+      }
       if (result.ok && ENDED.includes(result.data.status)) return;
+      if (seq !== routeSeq) return;
       const age = Date.now() - started;
       timer = setTimeout(poll, age < 120_000 ? 4000 : 15_000);
     };
@@ -688,37 +938,50 @@
     say(result.ok ? t('assistSent') : errorText(result));
   }
 
+  async function tableAssist(kind, say) {
+    const result = await call('POST', '/api/v1/assist', { token, kind });
+    say(result.ok ? t('assistSent') : errorText(result));
+  }
+
   // ── Start ──────────────────────────────────────────────────────────────────
 
   async function route() {
+    const seq = ++routeSeq;
     clearTimeout(timer);
+    cancelQuote();
     const path = location.pathname;
     const tracking = /^\/o\/([A-Za-z0-9_-]{22})$/.exec(path);
     const code = /^\/t\/([A-Za-z0-9_-]{22})$/.exec(path);
     token = code ? code[1] : '';
     if (!menu) {
       const result = await call('GET', '/api/v1/menu');
+      if (seq !== routeSeq) return;
       if (!result.ok) {
         await loadStrings(chooseLanguage('en'));
+        if (seq !== routeSeq) return;
         app.replaceChildren(h('div', { class: 'wrap' }, h('p', { class: 'notice' }, t('unavailable'))));
         return;
       }
       menu = result.data.menu;
       await loadStrings(chooseLanguage(menu.store.language));
+      if (seq !== routeSeq) return;
     }
-    if (tracking) return trackView(tracking[1]);
+    if (tracking) return trackView(tracking[1], seq);
     table = null;
     if (token) {
       const result = await call('GET', `/api/v1/table/${token}`);
+      if (seq !== routeSeq) return;
       if (!result.ok) {
-        app.replaceChildren(h('div', { class: 'wrap' }, header(), h('p', { class: 'notice error' }, t('err.code'))));
+        app.replaceChildren(h('div', { class: 'wrap' }, header(), h('p', { class: 'notice error' }, errorText(result))));
         return;
       }
       table = result.data;
     }
-    cart = read(cartKey(), { ref: '', lines: [], note: '', name: '', phone: '' });
+    cart = read(cartKey(), { ref: '', uncertain: false, lines: [], note: '', name: '', phone: '' });
+    const rawLines = Array.isArray(cart.lines) ? cart.lines : [];
+    cart.uncertain = Boolean(cart.uncertain && cart.ref && rawLines.length);
     const known = products();
-    cart.lines = cart.lines.filter((line) => known.has(line.product_id));
+    cart.lines = cart.uncertain ? rawLines : rawLines.filter((line) => known.has(line.product_id));
     menuView();
     if (cart.lines.length) scheduleQuote();
   }

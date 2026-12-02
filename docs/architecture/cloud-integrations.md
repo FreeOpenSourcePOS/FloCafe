@@ -37,7 +37,7 @@ on. While it is on:
   `app_launch`), and web image import returns `503` (aborting in-flight fetches).
 - [Webhooks](#webhooks) keep queueing events and send nothing, cancelling a request in flight.
 - The [ordering gateway](#ordering-gateway) connection closes, and enrolling, checking the domain and
-  other gateway calls are refused. Turning the mode off reconnects within 30 seconds.
+  other gateway calls are refused. Turning the mode off reconnects it.
 
 The Express API, KDS and Server App stay bound to `0.0.0.0`, so devices on the local network keep
 working.

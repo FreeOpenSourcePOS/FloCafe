@@ -25,6 +25,7 @@ import {
   mergeRestoreProtectedSettings,
   mergeUserSecurityState,
   mergeUserStationSecurityState,
+  notifyDatabaseReplaced,
   now,
   rebuildSearchIndex,
   restoreBackup,
@@ -93,6 +94,11 @@ const EXPORT_EXCLUDE_TABLES = new Set([
   'integration_idempotency',
   'webhook_endpoints',
   'webhook_deliveries',
+  'ai_conversations',
+  'ai_messages',
+  'ai_proposals',
+  'ai_batches',
+  'ai_usage',
 ]);
 
 const IMPORT_BLOCKED_SECURITY_TABLES = new Set([
@@ -105,6 +111,11 @@ const IMPORT_BLOCKED_SECURITY_TABLES = new Set([
   'integration_idempotency',
   'webhook_endpoints',
   'webhook_deliveries',
+  'ai_conversations',
+  'ai_messages',
+  'ai_proposals',
+  'ai_batches',
+  'ai_usage',
 ]);
 
 // Parse schema version; invalid or missing versions collapse to -1 or 0 to trigger mismatch handling.
@@ -728,6 +739,7 @@ router.post(
                 clearUserAuthCache();
                 clearInMemoryRevokedTokens();
                 clearJWTSecretCache();
+                notifyDatabaseReplaced();
               } catch (cacheError: any) {
                 // Log post-commit cache cleanup failure without failing the committed import.
                 console.error('[DB Import] Post-commit cache cleanup failed:', cacheError);

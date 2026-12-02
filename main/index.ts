@@ -134,6 +134,7 @@ import {
 import { setupWindowLoadRetry } from './window-load-retry';
 import { createFailedWindowRecovery, shouldQuitOnAllWindowsClosed } from './window-recovery';
 import { registerUsbDevicePermissions } from './usb-device-permissions';
+import { registerAiAudioPermission } from './ai-media-permission';
 import { probeBackendHealth } from './backend-health';
 import {
   createRelaunchAttemptGuard,
@@ -379,7 +380,6 @@ function setupAutoUpdater(): void {
     }),
   );
   onOfflineModeEnabled(suspendUpdaterForOfflineMode);
-  onOfflineModeEnabled(() => gatewayConnector.reconcile());
 }
 
 function checkForUpdates(): void {
@@ -971,10 +971,9 @@ function createWindow(): void {
 
   // Register WebUSB permissions for direct thermal printer connection.
   if (!usbDevicePermissionsRegistered) {
-    registerUsbDevicePermissions(
-      mainWindow.webContents.session,
-      `http://localhost:${getServerPort()}`,
-    );
+    const trustedOrigin = `http://localhost:${getServerPort()}`;
+    registerUsbDevicePermissions(mainWindow.webContents.session, trustedOrigin);
+    registerAiAudioPermission(mainWindow.webContents.session, trustedOrigin);
     usbDevicePermissionsRegistered = true;
   }
 

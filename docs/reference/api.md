@@ -1031,7 +1031,7 @@ how it behaves is in [cloud integrations](../architecture/cloud-integrations.md#
   refused everywhere else. The API answers `403` `integrations_disabled` until the owner turns it on,
   and `403` `demo_mode` in Demo mode.
 - **Limits.** 300 requests and 60 writes per minute per key. 20 refused credentials per minute per
-  address. Bodies up to 200 KB.
+  address (or per remote client when relayed through the ordering gateway). Bodies up to 200 KB.
 - **Writes.** Each needs an `Idempotency-Key` header. A success is stored for a day and replayed with
   `Idempotent-Replayed: true`, filtered to the key's current scopes. `409` `idempotency_conflict` for a reused key with a different request,
   `request_in_progress`, or `outcome_unknown` after an interrupted attempt. A refused request does not
@@ -1114,8 +1114,8 @@ gateway is the [gateway protocol](gateway-protocol.md); the behaviour is in
 | Method   | Path          | Authorization     | Parameters                              | Response                                                                                                                                                                                                                                    |
 | -------- | ------------- | ----------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET`    | `/status`     | `settings.view` or `settings.manage` | query: `refresh=1` asks the gateway     | `{ connection, gateway_url, domain, dns_instructions, remote, remote_error, last_heartbeat, last_error, ordering, expose_api }`. `remote` is the gateway's own report of the domain. Never the credential.                                    |
-| `POST`   | `/enroll`     | `settings.manage` | body: `url`, `domain`, `setup_code`     | The status. `400` `invalid_gateway_url`, `invalid_domain` or `setup_code_required`; `502` `gateway_rejected`, `gateway_unreachable` or `enroll_failed`; `409` `secure_storage_unavailable` or `offline_mode`.                                  |
-| `POST`   | `/verify`     | `settings.manage` | none                                    | The status after the gateway re-checked the domain. `409` `not_configured` or `offline_mode`.                                                                                                                                               |
+| `POST`   | `/enroll`     | `settings.manage` | body: `url`, `domain`, `setup_code`     | The status. `400` `invalid_gateway_url`, `invalid_domain` or `setup_code_required`; `409` `domain_taken`, `secure_storage_unavailable` or `offline_mode`; `502` `gateway_rejected`, `gateway_unreachable` or `enroll_failed`; `503` `gateway_full`. |
+| `POST`   | `/verify`     | `settings.manage` | none                                    | The status after the gateway re-checked the domain. `409` `not_configured` or `offline_mode`; `503` `gateway_full`.                                                                                                                               |
 | `PUT`    | `/api-access` | `settings.manage` | body: `enabled`                         | The status. Whether the gateway may relay integration API requests; off by default.                                                                                                                                                         |
 | `DELETE` | `/`           | `settings.manage` | none                                    | `{ remote_revoked }`. The credential and settings are cleared whether or not the gateway could be told. `409` `not_configured`.                                                                                                              |
 

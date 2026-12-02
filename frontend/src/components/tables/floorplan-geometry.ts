@@ -30,6 +30,10 @@ export const LEGEND: Table['status'][] = ['available', 'occupied', 'reserved', '
 // scaling on narrow screens.
 export const VIRTUAL_WIDTH = 1000;
 
+export function computeCanvasScale(canvasWidth: number): number {
+  return canvasWidth > 0 ? canvasWidth / VIRTUAL_WIDTH : 1;
+}
+
 // Table geometry and dimensions based on seating capacity.
 export function shapeFor(capacity: number, s = 1) {
   if (capacity <= 2) return { w: 78 * s, h: 78 * s, round: true };

@@ -1,5 +1,8 @@
 export type PosHomeView = 'tables' | 'menu';
+export type PosViewMode = 'floor' | 'menu';
 export type PosTerminalHomeOverride = PosHomeView | 'default';
+export type FloorOrderType = 'dine_in' | 'takeaway' | 'delivery' | 'online';
+export type PosTableStatus = 'available' | 'occupied' | 'reserved' | 'cleaning' | 'held';
 
 export type PosHomeViewReason =
   | 'not_restaurant'
@@ -79,4 +82,104 @@ export function writeTerminalHomeOverride(storeId: string, value: PosTerminalHom
   } catch {
     /* storage unavailable: the store default applies */
   }
+}
+
+/** A table with an open order is occupied whatever its stored status, so its bill stays reachable. */
+export function posTableStatus(table: {
+  status: PosTableStatus;
+  current_order?: unknown;
+  activeOrder?: unknown;
+}): PosTableStatus {
+  if (table.current_order || table.activeOrder) return 'occupied';
+  return table.status;
+}
+
+/** A real open order always takes precedence over a local held draft on the same table. */
+export function resolveFloorTableStatus(
+  table: {
+    status: PosTableStatus;
+    current_order?: unknown;
+    activeOrder?: unknown;
+  },
+  hasHeldOrder: boolean,
+): PosTableStatus {
+  const baseStatus = posTableStatus(table);
+  if (baseStatus === 'occupied') return 'occupied';
+  return hasHeldOrder ? 'held' : baseStatus;
+}
+
+export interface InitialPosViewDecisionInput {
+  storeKey: string;
+  decidedFor: string | null;
+  settingsLoadedFor: string | null;
+  hasTenant: boolean;
+  activeTableCount: number;
+  resolvedView: PosHomeView;
+  hasOrderInProgress: boolean;
+  userHasNavigated: boolean;
+}
+
+export interface InitialPosViewDecision {
+  decidedFor: string;
+  nextView: PosViewMode | null;
+}
+
+/** Decide the initial POS screen once per store after settings and tables load, without overriding active work. */
+export function decideInitialPosView(
+  input: InitialPosViewDecisionInput,
+): InitialPosViewDecision | null {
+  if (input.decidedFor === input.storeKey) return null;
+  if (
+    !input.hasTenant ||
+    input.settingsLoadedFor !== input.storeKey ||
+    input.activeTableCount <= 0
+  ) {
+    return null;
+  }
+  if (input.userHasNavigated) {
+    return { decidedFor: input.storeKey, nextView: null };
+  }
+  if (input.hasOrderInProgress) {
+    return { decidedFor: input.storeKey, nextView: 'menu' };
+  }
+  return {
+    decidedFor: input.storeKey,
+    nextView: input.resolvedView === 'tables' ? 'floor' : 'menu',
+  };
+}
+
+export interface FloorTargetTransitionInput {
+  currentOrderType: FloorOrderType;
+  currentTableId: string | null;
+  currentPendingOrderId: string | number | null;
+  currentCartItemCount: number;
+  targetOrderType: FloorOrderType;
+  targetTableId: string | null;
+  targetPendingOrderId?: string | number | null;
+  replacesCart?: boolean;
+}
+
+export interface FloorTargetTransitionAction {
+  needsConfirm: boolean;
+  shouldReset: boolean;
+}
+
+const normalizeOrderId = (id: string | number | null | undefined): string | null =>
+  id == null ? null : String(id);
+
+/** Determine whether switching to a floor target requires discard confirmation and/or clearing cart & pendingOrder. */
+export function evaluateFloorTargetTransition(
+  input: FloorTargetTransitionInput,
+): FloorTargetTransitionAction {
+  const sameOrderType = input.currentOrderType === input.targetOrderType;
+  const sameTable =
+    input.targetOrderType !== 'dine_in' || input.currentTableId === input.targetTableId;
+  const samePendingOrder =
+    normalizeOrderId(input.currentPendingOrderId) === normalizeOrderId(input.targetPendingOrderId);
+  const sameTarget = sameOrderType && sameTable && samePendingOrder;
+  const hasUnsentItems = input.currentCartItemCount > 0;
+  if (sameTarget && !(input.replacesCart && hasUnsentItems)) {
+    return { needsConfirm: false, shouldReset: false };
+  }
+  return { needsConfirm: hasUnsentItems, shouldReset: true };
 }

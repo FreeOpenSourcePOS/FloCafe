@@ -2820,7 +2820,7 @@
     "posHomeView": "Startscherm van de kassa",
     "posHomeViewMenu": "Menu (klassiek)",
     "posHomeViewTables": "Tafels",
-    "posHomeViewHint": "Tafels opent eerst de plattegrond. Geldt alleen als tafels verplicht zijn en minstens één tafel actief is.",
+    "posHomeViewHint": "Tafels opent eerst de tafelweergave. Geldt alleen als tafels verplicht zijn en minstens één tafel actief is.",
     "posHomeViewThisTerminal": "Deze terminal",
     "posHomeViewUseStoreDefault": "Standaard van de winkel gebruiken",
     "posFloorLayout": "Tafelweergave in de kassa",

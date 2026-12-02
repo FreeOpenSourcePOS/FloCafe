@@ -5,6 +5,9 @@ import type { Table } from '@/lib/types';
 import { useHeldOrdersStore } from '@/store/held-orders';
 import { useTranslations, type AppConfig } from 'use-intl';
 import { TableTurnoverBadge } from '@/components/tables/TableTurnoverBadge';
+import { posTableStatus } from '@/lib/pos-home-view';
+
+export { posTableStatus };
 
 interface Props {
   tables: Table[];
@@ -48,12 +51,6 @@ export const statusStyles: Record<
     badgeKey: 'tableHeld',
   },
 };
-
-/** A table with an open order is occupied whatever its stored status, so its bill stays reachable. */
-export function posTableStatus(table: Table): Table['status'] {
-  if (table.current_order || table.activeOrder) return 'occupied';
-  return table.status;
-}
 
 export default function TablePickerModal({
   tables,

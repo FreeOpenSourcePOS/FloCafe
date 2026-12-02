@@ -33,6 +33,8 @@ import TablePickerModal, { posTableStatus } from '@/components/pos/TablePickerMo
 import TableCheckoutModal from '@/components/pos/TableCheckoutModal';
 import TableFloorView from '@/components/pos/TableFloorView';
 import {
+  decideInitialPosView,
+  evaluateFloorTargetTransition,
   normalizePosFloorLayout,
   normalizePosHomeView,
   readTerminalHomeOverride,
@@ -429,6 +431,8 @@ export default function POSPage() {
   const [activeCounter, setActiveCounter] = useState<Counter | null>(null);
   const [posView, setPosView] = useState<'floor' | 'menu'>('menu');
   const [homeViewDecidedFor, setHomeViewDecidedFor] = useState<string | null>(null);
+  const [homeSettingsLoadedFor, setHomeSettingsLoadedFor] = useState<string | null>(null);
+  const [userNavigatedPosView, setUserNavigatedPosView] = useState(false);
   const [showPaymentQueue, setShowPaymentQueue] = useState(false);
   const [paymentQueueCount, setPaymentQueueCount] = useState(0);
   const [paymentQueueBlockedCount, setPaymentQueueBlockedCount] = useState(0);
@@ -613,7 +617,11 @@ export default function POSPage() {
     setNextScheduledCursor(null);
     setScheduledCount(0);
     setBlockedScheduledCount(0);
+    setHomeSettingsLoadedFor(null);
+    setHomeViewDecidedFor(null);
+    setUserNavigatedPosView(false);
     if (switchedRealStore) {
+      setTables([]);
       setSupportSubmitting(false);
       setSupportError(null);
       setSentTicketId(null);
@@ -1568,12 +1576,23 @@ export default function POSPage() {
   const tableFirst = posHome.view === 'tables';
   const showFloor = posView === 'floor' && tableFirst;
 
-  // Decide the home screen once per store after tables load; never pull an order in progress off the menu.
+  // Decide the home screen once per store after settings and tables load; never pull an order in progress off the menu.
   const homeStoreKey = String(currentStoreId);
-  if (homeViewDecidedFor !== homeStoreKey && tables.length > 0) {
-    setHomeViewDecidedFor(homeStoreKey);
-    const orderInProgress = cart.items.length > 0 || pendingOrder !== null;
-    setPosView(posHome.view === 'tables' && !orderInProgress ? 'floor' : 'menu');
+  const initialHomeDecision = decideInitialPosView({
+    storeKey: homeStoreKey,
+    decidedFor: homeViewDecidedFor,
+    settingsLoadedFor: homeSettingsLoadedFor,
+    hasTenant: currentTenant !== null,
+    activeTableCount: tables.length,
+    resolvedView: posHome.view,
+    hasOrderInProgress: cart.items.length > 0 || pendingOrder !== null || checkoutTable !== null,
+    userHasNavigated: userNavigatedPosView,
+  });
+  if (initialHomeDecision) {
+    setHomeViewDecidedFor(initialHomeDecision.decidedFor);
+    if (initialHomeDecision.nextView !== null) {
+      setPosView(initialHomeDecision.nextView);
+    }
   }
 
   const returnToFloorAfterOrder = () => {
@@ -1787,11 +1806,14 @@ export default function POSPage() {
   }, [activeUserId]);
 
   useEffect(() => {
+    let cancelled = false;
+    const fetchStoreKey = String(currentStoreId);
     const fetchData = async () => {
       try {
         // Fetch settings and menu catalog in parallel so product search/shortcuts
         // do not wait on a serial settings round-trip before hydrating products.
         const settingsPromise = api.get('/settings/business').then((settingsRes) => {
+          if (cancelled) return false;
           const d = settingsRes.data;
           if (typeof d.timezone === 'string' && d.timezone.trim()) {
             setStoreTimezone(d.timezone.trim());
@@ -1803,16 +1825,20 @@ export default function POSPage() {
           setTablesRequired(isTablesRequired);
           setPosHomeView(normalizePosHomeView(d.pos_home_view));
           setPosFloorLayout(normalizePosFloorLayout(d.pos_floor_layout));
+          setHomeSettingsLoadedFor(fetchStoreKey);
           return isTablesRequired;
         });
 
         api
           .get('/settings/kot_printing_enabled')
-          .then((res) => setKotPrintingEnabled(res.data.setting?.value !== 'false'))
+          .then((res) => {
+            if (!cancelled) setKotPrintingEnabled(res.data.setting?.value !== 'false');
+          })
           .catch(() => {});
         api
           .get('/settings/auto_print_kot')
           .then((res) => {
+            if (cancelled) return;
             const setting = res.data.setting;
             if (
               setting?.updated_at != null &&
@@ -1825,6 +1851,7 @@ export default function POSPage() {
         api
           .get('/settings/printer_use_unicode')
           .then((res) => {
+            if (cancelled) return;
             const setting = res.data.setting;
             if (
               setting?.updated_at != null &&
@@ -1837,6 +1864,7 @@ export default function POSPage() {
         api
           .get('/settings/printer_arabic_shaping')
           .then((res) => {
+            if (cancelled) return;
             const setting = res.data.setting;
             if (
               setting?.updated_at != null &&
@@ -1852,9 +1880,12 @@ export default function POSPage() {
           api.get('/categories?active=1'),
           api.get('/products?active=1'),
           settingsPromise.then((tablesReq) =>
-            isRestaurant && tablesReq ? api.get('/tables?active=1&include_items=1') : null,
+            !cancelled && isRestaurant && tablesReq
+              ? api.get('/tables?active=1&include_items=1')
+              : null,
           ),
         ]);
+        if (cancelled) return;
         setCategories((catRes.data.categories as Category[]) || []);
         setProducts((prodRes.data.products as Product[]) || []);
 
@@ -1869,16 +1900,22 @@ export default function POSPage() {
           await heldOrders.fetchHeldOrders();
         }
       } catch {
-        toast.error(t('menuLoadFailed'));
+        if (!cancelled) toast.error(t('menuLoadFailed'));
       }
     };
     fetchData();
+    return () => {
+      cancelled = true;
+    };
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [
+    currentStoreId,
     isRestaurant,
     setBillingType,
     setServiceModel,
     setTablesRequired,
+    setPosHomeView,
+    setPosFloorLayout,
     setKotPrintingEnabled,
     setAutoPrintKot,
     setPrinterUseUnicode,
@@ -3811,11 +3848,23 @@ export default function POSPage() {
   const leaveOrderForFloorTarget = async (
     orderType: 'dine_in' | 'takeaway' | 'delivery' | 'online',
     tableId: string | null,
+    options?: {
+      replacesCart?: boolean;
+      targetPendingOrderId?: string | number | null;
+    },
   ) => {
-    const sameTarget =
-      cart.orderType === orderType && (orderType !== 'dine_in' || cart.tableId === tableId);
-    if (sameTarget) return true;
-    if (cart.items.length > 0) {
+    const transition = evaluateFloorTargetTransition({
+      currentOrderType: cart.orderType,
+      currentTableId: cart.tableId,
+      currentPendingOrderId: pendingOrder?.id ?? null,
+      currentCartItemCount: cart.items.length,
+      targetOrderType: orderType,
+      targetTableId: tableId,
+      targetPendingOrderId: options?.targetPendingOrderId ?? null,
+      replacesCart: options?.replacesCart ?? false,
+    });
+    if (!transition.shouldReset) return true;
+    if (transition.needsConfirm) {
       const discard = await confirm(t('floorDiscardMessage', { count: cart.itemCount() }), {
         title: t('floorDiscardTitle'),
         confirmLabel: t('floorDiscardConfirm'),
@@ -3840,12 +3889,14 @@ export default function POSPage() {
           }
         : null;
     handleSelectAvailableTable(table.id, reservedCustomer);
+    setUserNavigatedPosView(true);
     setPosView('menu');
   };
 
   const handleFloorSelectHeld = async (tableId: string) => {
-    if (!(await leaveOrderForFloorTarget('dine_in', tableId))) return;
+    if (!(await leaveOrderForFloorTarget('dine_in', tableId, { replacesCart: true }))) return;
     await handleSelectHeldTable(tableId);
+    setUserNavigatedPosView(true);
     setPosView('menu');
   };
 
@@ -3853,16 +3904,26 @@ export default function POSPage() {
     if (!(await leaveOrderForFloorTarget(orderType, null))) return;
     cart.setOrderType(orderType);
     cart.setTableId(null);
+    setUserNavigatedPosView(true);
     setPosView('menu');
   };
 
-  const handleAddItemsToOrder = (table: Table, order: Order) => {
+  const handleAddItemsToOrder = async (table: Table, order: Order) => {
+    if (
+      !(await leaveOrderForFloorTarget('dine_in', table.id, {
+        targetPendingOrderId: order.id,
+      }))
+    ) {
+      return;
+    }
     setCheckoutTable(null);
     cart.setTableId(table.id);
     cart.setOrderType('dine_in');
     cart.setGuestCount(order.guest_count || 1);
     cart.setOrderNotes(order.special_instructions || '');
     setPendingOrder(order);
+    setUserNavigatedPosView(true);
+    setPosView('menu');
     toast(`${t('addingItemsToOrder', { number: order.order_number })} ${t('placeOrderReady')}`, {
       icon: 'ℹ️',
     });
@@ -4031,6 +4092,8 @@ export default function POSPage() {
     cart.setDeliveryNote('');
     cart.setOrderNotes(order.special_instructions || '');
     setPendingOrder(order);
+    setUserNavigatedPosView(true);
+    setPosView('menu');
     toast(`${t('addingItemsToOrder', { number: order.order_number })} ${t('placeOrderReady')}`, {
       icon: 'ℹ️',
     });
@@ -4738,7 +4801,10 @@ export default function POSPage() {
         <div className="flex items-center gap-3 px-3 pt-2 sm:px-4 animate-in fade-in slide-in-from-top-1 duration-200">
           <button
             type="button"
-            onClick={() => setPosView('floor')}
+            onClick={() => {
+              setUserNavigatedPosView(true);
+              setPosView('floor');
+            }}
             className="touch-target inline-flex items-center gap-2 rounded-xl border border-border bg-card px-3.5 text-sm font-medium text-foreground transition-colors hover:border-brand hover:text-brand"
           >
             <ArrowLeft size={16} className="rtl-flip" />
@@ -4779,7 +4845,10 @@ export default function POSPage() {
             onStartDelivery={() => handleFloorStartOrderType('delivery')}
             onStartOnline={() => handleFloorStartOrderType('online')}
             layout={posFloorLayout}
-            onContinueOrder={() => setPosView('menu')}
+            onContinueOrder={() => {
+              setUserNavigatedPosView(true);
+              setPosView('menu');
+            }}
           />
         </div>
       ) : (
@@ -4896,10 +4965,7 @@ export default function POSPage() {
             setCheckoutTable(null);
             refreshTables();
           }}
-          onAddItems={(table, order) => {
-            handleAddItemsToOrder(table, order);
-            setPosView('menu');
-          }}
+          onAddItems={handleAddItemsToOrder}
           onPrintBill={handleModalPrintBill}
           reservePrintWindow={reserveModalPrintWindow}
           canGenerateBill={tenantCan(currentTenant, 'bills.generate')}

@@ -4,17 +4,18 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Bike, Globe, ShoppingBag } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import type { Table } from '@/lib/types';
-import type { PosFloorLayout } from '@/lib/pos-home-view';
+import { resolveFloorTableStatus, type PosFloorLayout } from '@/lib/pos-home-view';
 import { TABLE_STATUS_LABEL_KEYS } from '@/lib/i18n';
 import { useHeldOrdersStore } from '@/store/held-orders';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { TableTurnoverBadge } from '@/components/tables/TableTurnoverBadge';
 import { Ltr } from '@/components/layout/Ltr';
-import { posTableStatus } from '@/components/pos/TablePickerModal';
 import {
   LEGEND,
+  VIRTUAL_WIDTH,
   chairPoints,
   computeCanvasAspect,
+  computeCanvasScale,
   shapeFor,
   statusDot,
   statusRing,
@@ -141,6 +142,8 @@ export default function TableFloorView({
   const aspect = computeCanvasAspect(placed);
   // Fit the saved floor plan inside the free area, whichever of width or height runs out first.
   const canvasWidth = area.w > 0 ? Math.min(area.w, area.h > 0 ? area.h * aspect : area.w) : 0;
+  const virtualHeight = Math.round(VIRTUAL_WIDTH / aspect);
+  const canvasScale = computeCanvasScale(canvasWidth);
 
   useEffect(() => {
     const el = canvasRef.current;
@@ -152,15 +155,15 @@ export default function TableFloorView({
     const ro = new ResizeObserver(update);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [placed.length, layout]);
+  }, [placed.length, layout, floor]);
 
   const statusOf = (tb: Table): Table['status'] =>
-    heldOrders.hasHeldOrder(tb.id) ? 'held' : posTableStatus(tb);
+    resolveFloorTableStatus(tb, heldOrders.hasHeldOrder(tb.id));
 
   const counts = useMemo(() => {
     const result: Partial<Record<Table['status'], number>> = {};
     for (const tb of tables) {
-      const status = heldOrders.hasHeldOrder(tb.id) ? 'held' : posTableStatus(tb);
+      const status = resolveFloorTableStatus(tb, heldOrders.hasHeldOrder(tb.id));
       result[status] = (result[status] ?? 0) + 1;
     }
     return result;
@@ -401,18 +404,32 @@ export default function TableFloorView({
           {placed.length > 0 && (
             <div ref={canvasRef} className="flex-1 min-h-[320px] flex items-center justify-center">
               <div
-                className="relative"
+                className={`relative ${canvasWidth === 0 ? 'overflow-hidden' : ''}`}
                 style={{ width: canvasWidth, height: canvasWidth / aspect }}
               >
-                {placed.map((tb, i) => (
-                  <div
-                    key={tb.id}
-                    className="absolute -translate-x-1/2 -translate-y-1/2"
-                    style={{ left: `${tb.position_x}%`, top: `${tb.position_y}%` }}
-                  >
-                    {renderTable(tb, i, 1.3)}
+                <div
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    width: VIRTUAL_WIDTH,
+                    height: virtualHeight,
+                    transform: `scale(${canvasScale})`,
+                    transformOrigin: 'top left',
+                  }}
+                >
+                  <div className="relative h-full w-full">
+                    {placed.map((tb, i) => (
+                      <div
+                        key={tb.id}
+                        className="absolute -translate-x-1/2 -translate-y-1/2"
+                        style={{ left: `${tb.position_x}%`, top: `${tb.position_y}%` }}
+                      >
+                        {renderTable(tb, i, 1)}
+                      </div>
+                    ))}
                   </div>
-                ))}
+                </div>
               </div>
             </div>
           )}

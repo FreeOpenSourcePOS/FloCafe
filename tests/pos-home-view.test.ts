@@ -9,8 +9,13 @@ const {
   normalizePosFloorLayout,
   readTerminalHomeOverride,
   writeTerminalHomeOverride,
+  resolveFloorTableStatus,
+  decideInitialPosView,
+  evaluateFloorTargetTransition,
 } =
   require('../frontend/src/lib/pos-home-view') as typeof import('../frontend/src/lib/pos-home-view');
+const { VIRTUAL_WIDTH, computeCanvasScale, shapeFor } =
+  require('../frontend/src/components/tables/floorplan-geometry') as typeof import('../frontend/src/components/tables/floorplan-geometry');
 
 type Input = Parameters<typeof resolvePosHomeView>[0];
 
@@ -135,5 +140,254 @@ store.set('flocafe_pos_home_view_store-a', 'garbage');
 assert.equal(readTerminalHomeOverride('store-a'), 'default');
 delete (globalThis as { window?: unknown }).window;
 console.log('  ✓ the terminal override is stored per store and ignores bad values');
+
+// Initial-load posHomeView race guards
+assert.equal(
+  decideInitialPosView({
+    storeKey: 'store-1',
+    decidedFor: null,
+    settingsLoadedFor: null,
+    hasTenant: true,
+    activeTableCount: 4,
+    resolvedView: 'menu',
+    hasOrderInProgress: false,
+    userHasNavigated: false,
+  }),
+  null,
+  'does not lock menu before settings have loaded for the store',
+);
+assert.equal(
+  decideInitialPosView({
+    storeKey: 'store-1',
+    decidedFor: null,
+    settingsLoadedFor: 'store-1',
+    hasTenant: false,
+    activeTableCount: 4,
+    resolvedView: 'tables',
+    hasOrderInProgress: false,
+    userHasNavigated: false,
+  }),
+  null,
+  'waits for tenant hydration before deciding',
+);
+assert.equal(
+  decideInitialPosView({
+    storeKey: 'store-1',
+    decidedFor: null,
+    settingsLoadedFor: 'store-1',
+    hasTenant: true,
+    activeTableCount: 0,
+    resolvedView: 'tables',
+    hasOrderInProgress: false,
+    userHasNavigated: false,
+  }),
+  null,
+  'waits for active tables before deciding',
+);
+assert.deepEqual(
+  decideInitialPosView({
+    storeKey: 'store-1',
+    decidedFor: null,
+    settingsLoadedFor: 'store-1',
+    hasTenant: true,
+    activeTableCount: 4,
+    resolvedView: 'tables',
+    hasOrderInProgress: false,
+    userHasNavigated: false,
+  }),
+  { decidedFor: 'store-1', nextView: 'floor' },
+  'opens floor once table-first settings and tables load',
+);
+assert.deepEqual(
+  decideInitialPosView({
+    storeKey: 'store-1',
+    decidedFor: null,
+    settingsLoadedFor: 'store-1',
+    hasTenant: true,
+    activeTableCount: 4,
+    resolvedView: 'tables',
+    hasOrderInProgress: true,
+    userHasNavigated: false,
+  }),
+  { decidedFor: 'store-1', nextView: 'menu' },
+  'keeps menu when an order is already in progress',
+);
+assert.deepEqual(
+  decideInitialPosView({
+    storeKey: 'store-1',
+    decidedFor: null,
+    settingsLoadedFor: 'store-1',
+    hasTenant: true,
+    activeTableCount: 4,
+    resolvedView: 'tables',
+    hasOrderInProgress: false,
+    userHasNavigated: true,
+  }),
+  { decidedFor: 'store-1', nextView: null },
+  'does not override explicit user navigation before settings resolve',
+);
+assert.equal(
+  decideInitialPosView({
+    storeKey: 'store-1',
+    decidedFor: 'store-1',
+    settingsLoadedFor: 'store-1',
+    hasTenant: true,
+    activeTableCount: 4,
+    resolvedView: 'tables',
+    hasOrderInProgress: false,
+    userHasNavigated: false,
+  }),
+  null,
+  'decides only once per store',
+);
+console.log('  ✓ initial home view waits for store settings without overriding active work');
+
+// Cross-table, held-table, and stale pendingOrder transition guards
+assert.deepEqual(
+  evaluateFloorTargetTransition({
+    currentOrderType: 'dine_in',
+    currentTableId: 't1',
+    currentPendingOrderId: null,
+    currentCartItemCount: 2,
+    targetOrderType: 'dine_in',
+    targetTableId: 't1',
+  }),
+  { needsConfirm: false, shouldReset: false },
+  'resumes the same free table cart without resetting',
+);
+assert.deepEqual(
+  evaluateFloorTargetTransition({
+    currentOrderType: 'dine_in',
+    currentTableId: 't1',
+    currentPendingOrderId: 99,
+    currentCartItemCount: 0,
+    targetOrderType: 'dine_in',
+    targetTableId: 't1',
+  }),
+  { needsConfirm: false, shouldReset: true },
+  'clears stale pendingOrder when tapping the same table after it became free',
+);
+assert.deepEqual(
+  evaluateFloorTargetTransition({
+    currentOrderType: 'dine_in',
+    currentTableId: 't1',
+    currentPendingOrderId: 99,
+    currentCartItemCount: 2,
+    targetOrderType: 'dine_in',
+    targetTableId: 't1',
+  }),
+  { needsConfirm: true, shouldReset: true },
+  'prompts before discarding unsent items bound to a stale pendingOrder on the same free table',
+);
+assert.deepEqual(
+  evaluateFloorTargetTransition({
+    currentOrderType: 'dine_in',
+    currentTableId: 't1',
+    currentPendingOrderId: null,
+    currentCartItemCount: 2,
+    targetOrderType: 'dine_in',
+    targetTableId: 't1',
+    replacesCart: true,
+  }),
+  { needsConfirm: true, shouldReset: true },
+  'prompts before restoring a held order onto a non-empty cart for the same table',
+);
+assert.deepEqual(
+  evaluateFloorTargetTransition({
+    currentOrderType: 'dine_in',
+    currentTableId: 't1',
+    currentPendingOrderId: null,
+    currentCartItemCount: 0,
+    targetOrderType: 'dine_in',
+    targetTableId: 't1',
+    replacesCart: true,
+  }),
+  { needsConfirm: false, shouldReset: false },
+  'restores a held order without prompting when the cart is empty',
+);
+assert.deepEqual(
+  evaluateFloorTargetTransition({
+    currentOrderType: 'dine_in',
+    currentTableId: 't1',
+    currentPendingOrderId: null,
+    currentCartItemCount: 2,
+    targetOrderType: 'dine_in',
+    targetTableId: 't2',
+    targetPendingOrderId: 42,
+  }),
+  { needsConfirm: true, shouldReset: true },
+  'prompts before switching unsent items from Table A to Table B add-items mode',
+);
+assert.deepEqual(
+  evaluateFloorTargetTransition({
+    currentOrderType: 'dine_in',
+    currentTableId: 't2',
+    currentPendingOrderId: 42,
+    currentCartItemCount: 2,
+    targetOrderType: 'dine_in',
+    targetTableId: 't2',
+    targetPendingOrderId: '42',
+  }),
+  { needsConfirm: false, shouldReset: false },
+  'keeps unsent items when re-entering add-items mode for the same table and order',
+);
+assert.deepEqual(
+  evaluateFloorTargetTransition({
+    currentOrderType: 'dine_in',
+    currentTableId: 't2',
+    currentPendingOrderId: null,
+    currentCartItemCount: 1,
+    targetOrderType: 'dine_in',
+    targetTableId: 't2',
+    targetPendingOrderId: 42,
+  }),
+  { needsConfirm: true, shouldReset: true },
+  'prompts when cart holds a new-order draft on Table B and switching to append to an existing order',
+);
+console.log('  ✓ floor target transitions guard cross-table, held-restore, and stale pendingOrder');
+
+// Occupied precedence over local held drafts
+const openOrder = { id: 12, order_number: 'ORD-12', total: 25 };
+assert.equal(
+  resolveFloorTableStatus({ status: 'available', current_order: openOrder }, true),
+  'occupied',
+  'real open order takes precedence over local held draft',
+);
+assert.equal(
+  resolveFloorTableStatus({ status: 'cleaning', activeOrder: openOrder }, true),
+  'occupied',
+  'activeOrder on cleaning table still resolves as occupied over held',
+);
+assert.equal(
+  resolveFloorTableStatus({ status: 'occupied' }, true),
+  'occupied',
+  'occupied status takes precedence over local held draft',
+);
+assert.equal(
+  resolveFloorTableStatus({ status: 'available' }, true),
+  'held',
+  'local held draft applies when there is no open order',
+);
+assert.equal(
+  resolveFloorTableStatus({ status: 'reserved' }, false),
+  'reserved',
+  'reserved table without held draft or open order stays reserved',
+);
+console.log('  ✓ occupied open orders take precedence over local held drafts');
+
+// Floorplan proportional canvas scaling
+assert.equal(VIRTUAL_WIDTH, 1000, 'floorplan virtual coordinate width is 1000');
+assert.equal(computeCanvasScale(1000), 1, '1000px canvas uses 1:1 scale');
+assert.equal(computeCanvasScale(500), 0.5, '500px canvas scales proportionally to 0.5');
+assert.equal(computeCanvasScale(0), 1, 'unmeasured canvas falls back to 1');
+const fourSeat = shapeFor(4, 1);
+const narrowCanvasWidth = 500;
+const scaledTableWidth = fourSeat.w * computeCanvasScale(narrowCanvasWidth);
+const twentyPercentCenterGap = narrowCanvasWidth * 0.2;
+assert.ok(
+  scaledTableWidth < twentyPercentCenterGap,
+  'tables placed 20% apart in the editor do not overlap on a 500px canvas',
+);
+console.log('  ✓ floorplan canvas scales placed tables proportionally to canvas width');
 
 console.log('All POS home view tests passed.');

@@ -1038,9 +1038,15 @@ function PosHomeViewSettings({
   return (
     <div className="space-y-3">
       <div>
-        <label className="block text-sm text-muted-foreground mb-1">{t('posHomeView')}</label>
+        <label
+          htmlFor={isAdmin ? 'pos-home-view' : undefined}
+          className="block text-sm text-muted-foreground mb-1"
+        >
+          {t('posHomeView')}
+        </label>
         {isAdmin ? (
           <select
+            id="pos-home-view"
             value={value}
             onChange={(e) => onChange(e.target.value === 'tables' ? 'tables' : 'menu')}
             className={selectClass}
@@ -1055,10 +1061,14 @@ function PosHomeViewSettings({
       </div>
       {isAdmin && (
         <div>
-          <label className="block text-sm text-muted-foreground mb-1">
+          <label
+            htmlFor="pos-home-view-terminal"
+            className="block text-sm text-muted-foreground mb-1"
+          >
             {t('posHomeViewThisTerminal')}
           </label>
           <select
+            id="pos-home-view-terminal"
             value={terminalOverride}
             onChange={(e) => {
               const next = e.target.value as PosTerminalHomeOverride;
@@ -1075,9 +1085,15 @@ function PosHomeViewSettings({
       )}
       {(value === 'tables' || terminalOverride === 'tables') && (
         <div>
-          <label className="block text-sm text-muted-foreground mb-1">{t('posFloorLayout')}</label>
+          <label
+            htmlFor={isAdmin ? 'pos-floor-layout' : undefined}
+            className="block text-sm text-muted-foreground mb-1"
+          >
+            {t('posFloorLayout')}
+          </label>
           {isAdmin ? (
             <select
+              id="pos-floor-layout"
               value={layout}
               onChange={(e) => onLayoutChange(normalizePosFloorLayout(e.target.value))}
               className={selectClass}

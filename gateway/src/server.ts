@@ -37,6 +37,7 @@ const API_PATH = /^[A-Za-z0-9/_.-]+$/;
 const API_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
 const FORWARDED_REPLY_HEADERS = ['content-type', 'retry-after', 'etag'];
 const VERIFY_INTERVAL_MS = 10_000;
+const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
 export type GatewayDeps = {
   resolver?: Resolver;
@@ -163,7 +164,11 @@ export class Gateway {
     const store = this.registry.byDomain(host);
     // The proxy's certificate question and a health probe arrive on a local address, not the
     // gateway's host name. The question still needs its key.
-    if (!store && (url.pathname === '/v1/tls/allow' || url.pathname === '/healthz')) {
+    if (
+      !store &&
+      LOCAL_HOSTS.has(host) &&
+      (url.pathname === '/v1/tls/allow' || url.pathname === '/healthz')
+    ) {
       return this.management(request, response, url);
     }
     if (!store || store.dns !== 'ok') return fail(response, 404, 'not_found');

@@ -323,10 +323,18 @@ async function main() {
     data: {},
   });
 
+  let nextIntervalId = 1;
+  const intervals = new Map<number, () => void>();
   const fakeWindow: any = Object.assign(doc, {
     location: { href: 'http://localhost:3001/', origin: 'http://localhost:3001' },
-    setInterval: () => 1,
-    clearInterval: () => {},
+    setInterval: (fn: () => void) => {
+      const id = nextIntervalId++;
+      intervals.set(id, fn);
+      return id;
+    },
+    clearInterval: (id: number) => {
+      intervals.delete(id);
+    },
     setTimeout: (fn: () => void) => {
       fn();
       return 1;
@@ -585,26 +593,31 @@ async function main() {
       }
       return Promise.resolve({ data: {} });
     };
-    const olderRefresh = useChannelOrderStore.getState().refresh();
-    const newerRefresh = useChannelOrderStore.getState().refresh();
-    assert.equal(summaryResolvers.length, 2);
-    summaryResolvers[1]({
-      data: { pending: 1, assists: 0, paused: true, simulate_available: false },
-    });
-    await newerRefresh;
+    const firstRefresh = useChannelOrderStore.getState().refresh();
+    const overlappingRefresh = useChannelOrderStore.getState().refresh();
+    assert.equal(
+      summaryResolvers.length,
+      1,
+      'overlapping summary refresh calls coalesce onto a single in-flight request',
+    );
+    assert.equal(
+      overlappingRefresh,
+      firstRefresh,
+      'overlapping refresh returns the existing in-flight promise',
+    );
     summaryResolvers[0]({
-      data: { pending: 9, assists: 4, paused: false, simulate_available: false },
+      data: { pending: 4, assists: 1, paused: true, simulate_available: false },
     });
-    await olderRefresh;
+    await Promise.all([firstRefresh, overlappingRefresh]);
     assert.equal(
       useChannelOrderStore.getState().summary?.paused,
       true,
-      'older overlapping summary refresh does not overwrite newer paused state',
+      'coalesced summary refresh populates paused state',
     );
     assert.equal(
       useChannelOrderStore.getState().summary?.pending,
-      1,
-      'older overlapping summary refresh does not overwrite newer pending count',
+      4,
+      'coalesced summary refresh populates pending count',
     );
     notifySessionBoundary('lock');
     assert.equal(
@@ -613,7 +626,8 @@ async function main() {
       'lock session boundary clears summary badge count',
     );
 
-    // 3. ChannelOrdersPage discards stale tab-switch responses and avoids unmount error toasts.
+    // 3. ChannelOrdersPage keeps slow polls alive across timer ticks, aborts on tab switch/unmount.
+    let pendingGetCount = 0;
     const deferred: Record<
       string,
       { resolve: (v: any) => void; reject: (e: any) => void; signal?: AbortSignal }
@@ -628,6 +642,7 @@ async function main() {
         return Promise.resolve({ data: { assists: [] } });
       }
       const status = config?.params?.status ?? 'pending_review';
+      if (status === 'pending_review') pendingGetCount += 1;
       return new Promise((resolve, reject) => {
         deferred[status] = { resolve, reject, signal: config?.signal };
       });
@@ -638,6 +653,44 @@ async function main() {
       root.render(React.createElement(ChannelOrdersPage));
     });
     assert.ok(deferred.pending_review, 'initial pending_review request started');
+    assert.equal(pendingGetCount, 1, 'initial mount fires one pending_review request');
+
+    // A 5s poll tick while a slow request is still in flight must NOT abort or duplicate it.
+    await React.act(async () => {
+      for (const tick of intervals.values()) tick();
+      await Promise.resolve();
+    });
+    assert.equal(
+      deferred.pending_review.signal?.aborted,
+      false,
+      'slow poll (>5s) is not aborted by the periodic timer',
+    );
+    assert.equal(
+      pendingGetCount,
+      1,
+      'periodic timer skips starting a duplicate poll while a request is in flight',
+    );
+    await React.act(async () => {
+      deferred.pending_review.resolve({
+        data: {
+          orders: [
+            sampleOrder({ id: 'co-slow', display_number: 'S-0001', status: 'pending_review' }),
+          ],
+        },
+      });
+      await Promise.resolve();
+    });
+    assert.ok(
+      container.textContent.includes('S-0001'),
+      'slow poll resolves cleanly and populates the inbox',
+    );
+
+    // Next timer tick after completion starts a fresh poll; switching tabs aborts it cleanly.
+    await React.act(async () => {
+      for (const tick of intervals.values()) tick();
+      await Promise.resolve();
+    });
+    assert.equal(pendingGetCount, 2, 'periodic timer resumes polling after prior load completes');
 
     // Switch to recent tab while pending_review request is still in flight.
     await React.act(async () => {

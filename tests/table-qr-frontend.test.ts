@@ -1,8 +1,4 @@
-/**
- * Table QR output encoding (large valid logos without stack overflow),
- * TableQrCard lifecycle/counter/design/popup-cleanup behavior, GatewayCard
- * free-plan DNS gating, and OnlineOrderingSettingsTab sibling resilience.
- */
+/** Table QR output encoding, OnlineOrderingSettingsTab, GatewayCard, and TableQrCard tests. */
 import { strict as assert } from 'node:assert';
 import { randomBytes } from 'node:crypto';
 import { resolve } from 'node:path';
@@ -350,6 +346,7 @@ async function main() {
   const printPayloads: any[] = [];
   let failRender = false;
   let failSettingsGet = false;
+  let queuedTableQrGets: Array<(value: { data: any }) => void> | null = null;
   let gatewayDomain: string | null = null;
   let gatewayRemote: any = null;
   let gatewayDns: any = null;
@@ -516,6 +513,11 @@ async function main() {
               return { data: gatewayStatusBody() };
             }
             if (url === '/table-qr') {
+              if (queuedTableQrGets) {
+                return new Promise((resolve) => {
+                  queuedTableQrGets!.push(resolve);
+                });
+              }
               return {
                 data: {
                   codes: currentCodes(),
@@ -905,8 +907,84 @@ async function main() {
       'TableQrCard refreshes immediately after switching to paid domain',
     );
 
+    // 2j. An older overlapping TableQrCard load() cannot overwrite newer state or design.
+    const {
+      TableQrCard,
+    } = require('../frontend/src/components/settings/online-ordering/TableQrCard');
     await React.act(async () => {
       root.unmount();
+    });
+    const qrRoot = createRoot(container);
+    queuedTableQrGets = [];
+    let currentSiteRev = 0;
+    let rerenderQr!: () => void;
+    function TableQrRaceHarness() {
+      const [, setTick] = React.useState(0);
+      rerenderQr = () => setTick((n) => n + 1);
+      return React.createElement(TableQrCard, {
+        isActive: true,
+        domainRevision: 0,
+        siteRevision: currentSiteRev,
+      });
+    }
+    await React.act(async () => {
+      qrRoot.render(React.createElement(TableQrRaceHarness));
+    });
+    assert.equal(queuedTableQrGets.length, 1, 'initial TableQrCard load started');
+
+    // Bump siteRevision before the initial load finishes, then resolve the newer load first.
+    currentSiteRev = 1;
+    await React.act(async () => {
+      rerenderQr();
+    });
+    assert.equal(queuedTableQrGets.length, 2, 'second TableQrCard load started on revision bump');
+    await React.act(async () => {
+      queuedTableQrGets![1]({
+        data: {
+          codes: currentCodes(),
+          site: { ...DEFAULT_ORDERING_SITE, counter_ordering: true },
+          design: { ...DEFAULT_TABLE_QR_DESIGN, header: 'Newer Header' },
+          domain: 'newer.paidcafe.test',
+          store_name: 'Cafe',
+          language: 'en',
+        },
+      });
+      await flush();
+    });
+    // Now resolve the older stale load with counter_ordering: false and an older design.
+    await React.act(async () => {
+      queuedTableQrGets![0]({
+        data: {
+          codes: currentCodes(),
+          site: { ...DEFAULT_ORDERING_SITE, counter_ordering: false },
+          design: { ...DEFAULT_TABLE_QR_DESIGN, header: 'Stale Older Header' },
+          domain: null,
+          store_name: 'Cafe',
+          language: 'en',
+        },
+      });
+      await flush();
+    });
+    queuedTableQrGets = null;
+    assert.equal(
+      findNodes(
+        tableQrSection(),
+        (n) => n.getAttribute('data-testid') === 'table-qr-counter-inactive',
+      ).length,
+      0,
+      'older TableQrCard load does not overwrite newer counter_ordering state',
+    );
+    assert.ok(
+      !tableQrSection().textContent.includes('needDomain'),
+      'older TableQrCard load does not overwrite newer domain',
+    );
+    assert.equal(
+      headerInput().value,
+      'Newer Header',
+      'older TableQrCard load does not overwrite newer design',
+    );
+    await React.act(async () => {
+      qrRoot.unmount();
     });
     console.log('Table QR frontend tests passed');
   } finally {

@@ -10,22 +10,32 @@ type ChannelOrderState = {
 };
 
 let generation = 0;
+let inFlight: { generation: number; promise: Promise<void> } | null = null;
 
 /** What the sidebar and the inbox page both show: how many orders wait, and whether ordering is paused. */
 export const useChannelOrderStore = create<ChannelOrderState>((set) => ({
   summary: null,
-  refresh: async () => {
-    const current = (generation += 1);
-    try {
-      const { data } = await api.get('/channel-orders/summary');
-      if (current !== generation) return;
-      set({ summary: data });
-    } catch {
-      // A failed poll keeps the last count; the next one corrects it.
-    }
+  refresh: () => {
+    if (inFlight && inFlight.generation === generation) return inFlight.promise;
+    const current = generation;
+    const promise = api
+      .get('/channel-orders/summary')
+      .then(({ data }) => {
+        if (current !== generation) return;
+        set({ summary: data });
+      })
+      .catch(() => {
+        // A failed poll keeps the last count; the next one corrects it.
+      })
+      .finally(() => {
+        if (inFlight?.promise === promise) inFlight = null;
+      });
+    inFlight = { generation: current, promise };
+    return promise;
   },
   clear: () => {
     generation += 1;
+    inFlight = null;
     set({ summary: null });
   },
 }));

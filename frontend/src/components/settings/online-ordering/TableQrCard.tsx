@@ -65,12 +65,15 @@ export function TableQrCard({
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const designHydratedRef = useRef(false);
+  const loadSeqRef = useRef(0);
 
   const load = useCallback(
-    (hydrateDesign = false) =>
-      api
+    (hydrateDesign = false) => {
+      const seq = (loadSeqRef.current += 1);
+      return api
         .get('/table-qr')
         .then(({ data }) => {
+          if (seq !== loadSeqRef.current) return;
           const next = data as Overview;
           setState(next);
           if (hydrateDesign || !designHydratedRef.current) {
@@ -79,17 +82,23 @@ export function TableQrCard({
           }
         })
         .catch((error) => {
+          if (seq !== loadSeqRef.current) return;
           toast.error(errorMessage(error, t('failed')));
-        }),
+        });
+    },
     [t],
   );
 
   useEffect(() => {
     if (!isActive) {
       designHydratedRef.current = false;
+      loadSeqRef.current += 1;
       return;
     }
     void load(!designHydratedRef.current);
+    return () => {
+      loadSeqRef.current += 1;
+    };
   }, [isActive, domainRevision, siteRevision, load]);
 
   useEffect(() => {

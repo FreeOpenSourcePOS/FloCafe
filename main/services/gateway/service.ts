@@ -150,6 +150,9 @@ export async function enrollGateway(input: {
   if (result.status === 409 && refusal === 'domain_taken') {
     throw new GatewayServiceError(409, 'domain_taken', 'That domain is already in use');
   }
+  if (result.status === 503 && refusal === 'gateway_full') {
+    throw new GatewayServiceError(503, 'gateway_full', 'The gateway is at free-plan capacity');
+  }
   const reply = result.body as EnrollReply | null;
   if (
     result.status !== 201 ||
@@ -230,6 +233,10 @@ async function remote(path: string, method: string): Promise<GatewayDomainStatus
       'gateway_rejected',
       'The gateway no longer knows this store',
     );
+  }
+  const refusal = (result.body as { error?: { code?: string } } | null)?.error?.code;
+  if (result.status === 503 && refusal === 'gateway_full') {
+    throw new GatewayServiceError(503, 'gateway_full', 'The gateway is at free-plan capacity');
   }
   if (
     result.status !== 200 ||

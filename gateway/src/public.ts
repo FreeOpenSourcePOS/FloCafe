@@ -72,6 +72,7 @@ type RefEntry = {
   id: string;
   at: number;
   fingerprint: string;
+  submission: ChannelOrderSubmission;
   committed: boolean;
   uncertain: boolean;
   inFlight: Promise<SubmitOutcome> | null;
@@ -621,11 +622,17 @@ export class PublicSite {
     }
     const { ordering } = found.index.menu.store;
     const counter = found.entry.kind === 'counter';
-    if (counter && (!name || (ordering.ask_phone && !phone))) {
-      return fail(response, 400, 'contact_required');
-    }
-    const closed = this.closedReason(store, found.index);
-    if (closed) return fail(response, 409, closed === 'offline' ? 'pos_offline' : closed);
+    const orderType = counter ? 'takeaway' : 'dine_in';
+    const fingerprint = sha256(
+      JSON.stringify({
+        token_hash: found.hash,
+        order_type: orderType,
+        table_id: found.entry.tableId,
+        customer: { name, phone },
+        note,
+        items,
+      }),
+    );
 
     const registry = this.registry(store.id);
     const now = this.clock();
@@ -635,26 +642,17 @@ export class PublicSite {
       registry.refs.delete(clientRef);
       known = undefined;
     }
-    const orderType = counter ? 'takeaway' : 'dine_in';
-    const customer = {
-      name: counter || ordering.ask_name ? name : null,
-      phone: counter || ordering.ask_phone ? phone : null,
-    };
-    const fingerprint = sha256(
-      JSON.stringify({
-        token_hash: found.hash,
-        order_type: orderType,
-        table_id: found.entry.tableId,
-        customer,
-        note,
-        items,
-      }),
-    );
-    if (known && known.fingerprint !== fingerprint) {
+    const sameKnown = known && known.fingerprint === fingerprint ? known : undefined;
+    if (!sameKnown && counter && (!name || (ordering.ask_phone && !phone))) {
+      return fail(response, 400, 'contact_required');
+    }
+    const closed = this.closedReason(store, found.index);
+    if (closed) return fail(response, 409, closed === 'offline' ? 'pos_offline' : closed);
+    if (known && !sameKnown) {
       return fail(response, 409, 'client_ref_conflict');
     }
-    if (known?.inFlight) {
-      const outcome = await known.inFlight;
+    if (sameKnown?.inFlight) {
+      const outcome = await sameKnown.inFlight;
       if (!outcome.ok) return fail(response, outcome.status, outcome.code);
       return send(response, 201, {
         order_token: outcome.id,
@@ -664,14 +662,14 @@ export class PublicSite {
     }
 
     const previous = registry.lastSubmit.get(found.hash) ?? 0;
-    if (!known && now - previous < SUBMIT_COOLDOWN_MS) {
+    if (!sameKnown && now - previous < SUBMIT_COOLDOWN_MS) {
       return fail(response, 429, 'slow_down');
     }
 
-    const id = known?.id ?? newId();
+    const id = sameKnown?.id ?? newId();
     const free = this.isFree(store);
     const activeReservations = this.activeFreeReservations(registry, now);
-    const needsFreeSlot = free && !known?.committed && !registry.freeReservations.has(id);
+    const needsFreeSlot = free && !sameKnown?.committed && !registry.freeReservations.has(id);
     if (
       needsFreeSlot &&
       this.freeOrders.count(store.id) + activeReservations >= this.freeOrderLimit
@@ -679,40 +677,44 @@ export class PublicSite {
       return fail(response, 429, 'plan_limit');
     }
 
+    const submission: ChannelOrderSubmission = sameKnown?.submission ?? {
+      gateway_order_id: id,
+      source: 'qr',
+      order_type: orderType,
+      table_id: found.entry.tableId,
+      customer: {
+        name: counter || ordering.ask_name ? name : null,
+        phone: counter || ordering.ask_phone ? phone : null,
+      },
+      note,
+      items,
+    };
+
     this.prune(registry);
-    const entry: RefEntry = known ?? {
+    const entry: RefEntry = sameKnown ?? {
       id,
       at: now,
       fingerprint,
+      submission,
       committed: false,
       uncertain: false,
       inFlight: null,
     };
     registry.refs.set(clientRef, entry);
-    if (!known) registry.lastSubmit.set(found.hash, now);
+    if (!sameKnown) registry.lastSubmit.set(found.hash, now);
     if (needsFreeSlot) registry.freeReservations.set(id, now);
-
-    const submission: ChannelOrderSubmission = {
-      gateway_order_id: id,
-      source: 'qr',
-      order_type: orderType,
-      table_id: found.entry.tableId,
-      customer,
-      note,
-      items,
-    };
 
     const run = (async (): Promise<SubmitOutcome> => {
       let reply;
       try {
-        reply = await this.hub.request(store.id, 'order.submit', submission);
+        reply = await this.hub.request(store.id, 'order.submit', entry.submission);
       } catch (error) {
         const unsent =
           error instanceof RequestFailed && error.code === 'pos_offline' && !entry.uncertain;
         if (unsent) {
           if (needsFreeSlot) registry.freeReservations.delete(id);
-          if (!known && !entry.committed) registry.refs.delete(clientRef);
-          if (!known && registry.lastSubmit.get(found.hash) === now) {
+          if (!sameKnown && !entry.committed) registry.refs.delete(clientRef);
+          if (!sameKnown && registry.lastSubmit.get(found.hash) === now) {
             if (previous) registry.lastSubmit.set(found.hash, previous);
             else registry.lastSubmit.delete(found.hash);
           }
@@ -731,7 +733,7 @@ export class PublicSite {
         if (definitive && !entry.committed && !entry.uncertain) {
           registry.freeReservations.delete(id);
           registry.refs.delete(clientRef);
-          if (!known && registry.lastSubmit.get(found.hash) === now) {
+          if (!sameKnown && registry.lastSubmit.get(found.hash) === now) {
             if (previous) registry.lastSubmit.set(found.hash, previous);
             else registry.lastSubmit.delete(found.hash);
           }

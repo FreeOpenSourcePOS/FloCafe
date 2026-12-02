@@ -348,6 +348,7 @@ export const GATEWAY_ERROR_CODES = [
   'not_configured',
   'gateway_unreachable',
   'gateway_rejected',
+  'gateway_full',
 ] as const;
 export type GatewayErrorCode = (typeof GATEWAY_ERROR_CODES)[number];
 

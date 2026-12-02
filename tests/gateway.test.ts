@@ -64,6 +64,7 @@ const {
 } = require('../main/services/gateway/api-forward');
 const { buildPublicMenu, diffMenu } = require('../main/services/gateway/menu');
 const {
+  clearEnrollment,
   normalizeGatewayUrl,
   readGatewaySettings,
   saveEnrollment,
@@ -1893,6 +1894,108 @@ async function main() {
     for (const c of recWss.clients) c.terminate();
     recServer.closeAllConnections();
     await new Promise<void>((resolve) => recServer.close(() => resolve()));
+  }
+
+  // verifyGateway and enrollGateway propagate 503 gateway_full instead of hiding it behind gateway_unreachable.
+  {
+    let verifyMode: 'full' | 'paced' = 'full';
+    const fullServer = http.createServer((req, res) => {
+      if (req.method === 'POST' && req.url === '/v1/pos/verify') {
+        if (verifyMode === 'full') {
+          res.writeHead(503, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: { code: 'gateway_full' } }));
+          return;
+        }
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: { code: 'verify_too_soon' } }));
+        return;
+      }
+      if (req.method === 'POST' && req.url === '/v1/enroll') {
+        res.writeHead(503, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: { code: 'gateway_full' } }));
+        return;
+      }
+      if (req.method === 'GET' && req.url === '/v1/pos/status') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            domain: 'full-cap.test',
+            plan: 'free',
+            dns: 'pending',
+            tls: 'pending',
+            connected: false,
+            last_seen: null,
+            checked_at: null,
+            detail: null,
+          }),
+        );
+        return;
+      }
+      res.writeHead(404).end();
+    });
+    const fullPort: number = await new Promise((resolve) =>
+      fullServer.listen(0, '127.0.0.1', () => resolve((fullServer.address() as any).port)),
+    );
+    const fullUrl = `http://127.0.0.1:${fullPort}`;
+    const capStoreId = '0123456789abcdef';
+    try {
+      saveEnrollment({
+        url: fullUrl,
+        domain: 'full-cap.test',
+        storeId: capStoreId,
+        dns: {
+          cname: { name: 'full-cap.test', value: '127.0.0.1' },
+          txt: { name: '_flo-verify.full-cap.test', value: 'flo-verify=cap' },
+        },
+      });
+      credential.saveCredential({
+        storeId: capStoreId,
+        credential: `flo_gw_${capStoreId}_${'c'.repeat(43)}`,
+      });
+
+      let verifyErr: any = null;
+      try {
+        await service.verifyGateway();
+      } catch (error) {
+        verifyErr = error;
+      }
+      assertOrThrow(
+        verifyErr instanceof service.GatewayServiceError,
+        'verifyGateway throws GatewayServiceError on 503 gateway_full',
+      );
+      assertEqualOrThrow(verifyErr.statusCode, 503, 'verifyGateway preserves 503 status');
+      assertEqualOrThrow(verifyErr.code, 'gateway_full', 'verifyGateway preserves gateway_full');
+
+      verifyMode = 'paced';
+      const pacedStatus = await service.verifyGateway();
+      assertEqualOrThrow(
+        pacedStatus.remote?.dns,
+        'pending',
+        'verifyGateway still returns current status on 429 verify_too_soon',
+      );
+
+      let enrollErr: any = null;
+      try {
+        await service.enrollGateway({
+          url: fullUrl,
+          domain: 'full-cap-new.test',
+          setupCode: SETUP_CODE,
+        });
+      } catch (error) {
+        enrollErr = error;
+      }
+      assertOrThrow(
+        enrollErr instanceof service.GatewayServiceError,
+        'enrollGateway throws GatewayServiceError on 503 gateway_full',
+      );
+      assertEqualOrThrow(enrollErr.statusCode, 503, 'enrollGateway preserves 503 status');
+      assertEqualOrThrow(enrollErr.code, 'gateway_full', 'enrollGateway preserves gateway_full');
+    } finally {
+      clearEnrollment();
+      credential.deleteCredential();
+      fullServer.closeAllConnections();
+      await new Promise<void>((resolve) => fullServer.close(() => resolve()));
+    }
   }
 
   await stopServer();

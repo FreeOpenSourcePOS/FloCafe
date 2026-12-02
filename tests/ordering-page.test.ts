@@ -1528,6 +1528,105 @@ async function main() {
         'changed customer triggers client_ref_conflict',
       );
 
+      // Toggling ask_name/ask_phone mid-retry keeps client_ref identity and replays original submission.
+      tMs += 2 * 3_600_000;
+      const toggledPayloads: any[] = [];
+      let toggleAttempt = 0;
+      handler = async (_type, payload) => {
+        toggleAttempt += 1;
+        toggledPayloads.push(payload);
+        if (toggleAttempt === 1) return replyError('x', 'pos_timeout', 'timeout', 504);
+        return replyOk('x', { status: 'pending_review', duplicate: true });
+      };
+      const tableRetryBody = {
+        token: tToken,
+        client_ref: 'ref_toggle_contact_01',
+        items: [{ product_id: 'p1', quantity: 1 }],
+        customer: { name: 'Cara', phone: '555-9' },
+        note: 'extra hot',
+      };
+      assertEqualOrThrow(
+        (await sitePost(site, store, '/api/v1/orders', tableRetryBody)).status,
+        504,
+        'table order times out before contact setting toggle',
+      );
+      rep.menu = {
+        ...rep.menu,
+        store: {
+          ...rep.menu.store,
+          ordering: { ...rep.menu.store.ordering, ask_name: false, ask_phone: false },
+        },
+      };
+      rep.menuVersion += 1;
+      const tableRetryAfterToggle = await sitePost(site, store, '/api/v1/orders', tableRetryBody);
+      assertEqualOrThrow(
+        tableRetryAfterToggle.status,
+        201,
+        'table retry succeeds after ask_name/ask_phone toggle instead of client_ref_conflict',
+      );
+      assertEqualOrThrow(
+        toggledPayloads[1].gateway_order_id,
+        toggledPayloads[0].gateway_order_id,
+        'table retry after contact toggle reuses original gateway_order_id',
+      );
+      assertEqualOrThrow(
+        JSON.stringify(toggledPayloads[1].customer),
+        JSON.stringify({ name: 'Cara', phone: '555-9' }),
+        'table retry after contact toggle replays original submitted customer fields',
+      );
+
+      // Counter retry after ask_phone turns on still replays the original submission cleanly.
+      tMs += 20_000;
+      const counterToken = 'c'.repeat(22);
+      const counterHash = crypto.createHash('sha256').update(counterToken).digest('hex');
+      rep.menu = {
+        ...rep.menu,
+        store: {
+          ...rep.menu.store,
+          counter_token_hash: counterHash,
+          ordering: { ...rep.menu.store.ordering, counter: true, ask_name: false, ask_phone: false },
+        },
+      };
+      rep.menuVersion += 1;
+      const counterPayloads: any[] = [];
+      let counterAttempt = 0;
+      handler = async (_type, payload) => {
+        counterAttempt += 1;
+        counterPayloads.push(payload);
+        if (counterAttempt === 1) return replyError('x', 'pos_timeout', 'timeout', 504);
+        return replyOk('x', { status: 'pending_review', duplicate: true });
+      };
+      const counterRetryBody = {
+        token: counterToken,
+        client_ref: 'ref_toggle_counter_01',
+        items: [{ product_id: 'p1', quantity: 1 }],
+        customer: { name: 'Dan', phone: null },
+      };
+      assertEqualOrThrow(
+        (await sitePost(site, store, '/api/v1/orders', counterRetryBody)).status,
+        504,
+        'counter order times out before ask_phone toggle',
+      );
+      rep.menu = {
+        ...rep.menu,
+        store: {
+          ...rep.menu.store,
+          ordering: { ...rep.menu.store.ordering, counter: true, ask_name: true, ask_phone: true },
+        },
+      };
+      rep.menuVersion += 1;
+      const counterRetryAfterToggle = await sitePost(site, store, '/api/v1/orders', counterRetryBody);
+      assertEqualOrThrow(
+        counterRetryAfterToggle.status,
+        201,
+        'counter retry succeeds after ask_phone turns on instead of contact_required',
+      );
+      assertEqualOrThrow(
+        counterPayloads[1].gateway_order_id,
+        counterPayloads[0].gateway_order_id,
+        'counter retry after ask_phone toggle reuses original gateway_order_id',
+      );
+
       // Expired reservation at t+61m is purged before needsFreeSlot so retry re-reserves and blocks overshoot.
       tMs += 2 * 3_600_000;
       const retryIds: string[] = [];

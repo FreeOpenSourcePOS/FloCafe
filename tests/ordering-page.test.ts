@@ -1100,7 +1100,7 @@ async function main() {
 
   await gateway.close();
 
-  // ── PublicSite hardening: idempotency, free quota, TTL/assist, 503 badCodes ─
+  // ── Public site idempotency, free quota, TTL/assist, and 503 behavior ─────
   {
     const sitePost = async (
       site: any,
@@ -1171,7 +1171,7 @@ async function main() {
       tables: [{ id: 't1', label: 'T1', token_hash: tHash }],
     });
 
-    // 1. 503 menu_unavailable never burns badCodes.
+    // 503 menu_unavailable never burns badCodes.
     {
       const emptyReplica = {
         menu: null,
@@ -1198,7 +1198,7 @@ async function main() {
       }
     }
 
-    // 2. client_ref idempotency across timeout, concurrent coalescing, conflict 409, and free quota accuracy.
+    // client_ref idempotency across timeouts, concurrent coalescing, conflicts, and free quota.
     {
       const rep: any = {
         menu: baseMenu(),
@@ -1333,17 +1333,25 @@ async function main() {
       assertEqualOrThrow(retried.status, 201, 'retry after timeout succeeds');
       assertEqualOrThrow(timeoutIds[0], timeoutIds[1], 'retry sends identical gateway_order_id');
 
-      // Failed assist relay does not burn lastAssist cooldown; 48h TTL expires tracking and assist.
-      handler = async () => replyError('x', 'pos_timeout', 'timeout', 504);
-      assertEqualOrThrow(
-        (
-          await sitePost(site, store, `/api/v1/orders/${retried.body.order_token}/assist`, {
-            kind: 'call_waiter',
-          })
-        ).status,
-        504,
-        'failed assist relay returns 504',
+      // Overlapping assist requests enforce cooldown; failed relay releases the reservation.
+      let releaseAssist!: () => void;
+      handler = async () => {
+        await new Promise<void>((resolve) => (releaseAssist = resolve));
+        return replyError('x', 'pos_timeout', 'timeout', 504);
+      };
+      const assist1 = sitePost(site, store, `/api/v1/orders/${retried.body.order_token}/assist`, {
+        kind: 'call_waiter',
+      });
+      const assist2 = await sitePost(
+        site,
+        store,
+        `/api/v1/orders/${retried.body.order_token}/assist`,
+        { kind: 'call_waiter' },
       );
+      assertEqualOrThrow(assist2.status, 429, 'overlapping assist request hits cooldown');
+      assertEqualOrThrow(assist2.body.error.code, 'slow_down', 'overlapping assist returns slow_down');
+      releaseAssist();
+      assertEqualOrThrow((await assist1).status, 504, 'failed assist relay returns 504');
       handler = async () => replyOk('x', { duplicate: false });
       assertEqualOrThrow(
         (
@@ -1352,7 +1360,7 @@ async function main() {
           })
         ).status,
         200,
-        'immediate retry succeeds because failed relay did not set cooldown',
+        'immediate retry succeeds because failed relay released cooldown reservation',
       );
       nowMs += 49 * 3_600_000;
       assertEqualOrThrow(
@@ -1398,8 +1406,7 @@ async function main() {
       assertEqualOrThrow(blockedAssist.status, 429, 'order assist enforces badCodes.blocked');
     }
 
-    // 3. client_ref fingerprint includes customer and note; expired reservation purged before needsFreeSlot;
-    //    RequestFailed cleans up fresh attempts without dropping prior timeout refs.
+    // client_ref fingerprint covers customer/note; uncertain timeouts survive later refusals.
     {
       const rep: any = {
         menu: {
@@ -1463,6 +1470,31 @@ async function main() {
       });
       assertEqualOrThrow(noteConflict.status, 409, 'changed note triggers client_ref_conflict');
       assertEqualOrThrow(noteConflict.body.error.code, 'client_ref_conflict', 'note conflict code');
+
+      // Timeout followed by a definitive refusal still retains the original gateway_order_id for retry.
+      tMs += 20_000;
+      const guardedIds: string[] = [];
+      let attempt = 0;
+      handler = async (_type, payload) => {
+        attempt += 1;
+        guardedIds.push(payload.gateway_order_id);
+        if (attempt === 1) return replyError('x', 'pos_timeout', 'timeout', 504);
+        if (attempt === 2) return replyError('x', 'ordering_paused', 'paused', 409);
+        return replyOk('x', { status: 'pending_review', duplicate: true });
+      };
+      const guardedBody = {
+        token: tToken,
+        client_ref: 'ref_timeout_refusal_01',
+        items: [{ product_id: 'p1', quantity: 1 }],
+        customer: { name: 'Bea', phone: '555-2' },
+        note: 'hot',
+      };
+      assertEqualOrThrow((await sitePost(site, store, '/api/v1/orders', guardedBody)).status, 504, 'initial attempt times out');
+      assertEqualOrThrow((await sitePost(site, store, '/api/v1/orders', guardedBody)).status, 409, 'subsequent refusal returns 409');
+      const recoveredSubmit = await sitePost(site, store, '/api/v1/orders', guardedBody);
+      assertEqualOrThrow(recoveredSubmit.status, 201, 'final retry succeeds after refusal');
+      assertEqualOrThrow(guardedIds[0], guardedIds[1], 'refusal retry keeps original gateway_order_id');
+      assertEqualOrThrow(guardedIds[0], guardedIds[2], 'final retry after refusal still keeps original gateway_order_id');
       const customerConflict = await sitePost(site, store, '/api/v1/orders', {
         token: tToken,
         client_ref: 'ref_offline_fresh_01',
@@ -1660,20 +1692,23 @@ async function main() {
         });
         return out;
       }
-      querySelector(sel: string): MockNode | null {
+      querySelectorAll(sel: string): MockNode[] {
         if (sel.startsWith('#')) {
           const target = sel.slice(1);
-          return this.findAll((n) => n.id === target)[0] ?? null;
+          return this.findAll((n) => n.id === target);
         }
         if (sel.startsWith('.')) {
           const cls = sel.slice(1);
-          return this.findAll((n) => n.className.split(/\s+/).includes(cls))[0] ?? null;
+          return this.findAll((n) => n.className.split(/\s+/).includes(cls));
         }
         const attrMatch = /^\[name=([^\]]+)\]$/.exec(sel);
         if (attrMatch) {
-          return this.findAll((n) => n.getAttribute('name') === attrMatch[1])[0] ?? null;
+          return this.findAll((n) => n.getAttribute('name') === attrMatch[1]);
         }
-        return this.findAll((n) => n.tagName.toLowerCase() === sel.toLowerCase())[0] ?? null;
+        return this.findAll((n) => n.tagName.toLowerCase() === sel.toLowerCase());
+      }
+      querySelector(sel: string): MockNode | null {
+        return this.querySelectorAll(sel)[0] ?? null;
       }
     }
 
@@ -1812,8 +1847,7 @@ async function main() {
       ],
     };
 
-    // A. Blocked localStorage/sessionStorage still renders menu, assists, multi-qty add-ons, focus preservation,
-    //    stale quote rejection, cart.ref reset on edit, and post-submit tracking navigation.
+    // Blocked storage renders menu, assists, multi-qty add-ons, focus preservation, and retry locking.
     const calls: { url: string; body: any }[] = [];
     const deferredQuotes: ((value: any) => void)[] = [];
     let submitCount = 0;
@@ -1853,7 +1887,14 @@ async function main() {
         }
         if (url === '/api/v1/orders') {
           submitCount += 1;
-          if (submitCount === 1 || submitCount === 2) {
+          if (submitCount === 1) {
+            return {
+              ok: false,
+              status: 409,
+              json: async () => ({ error: { code: 'product_unavailable' } }),
+            };
+          }
+          if (submitCount === 2) {
             return {
               ok: false,
               status: 504,
@@ -1988,40 +2029,62 @@ async function main() {
     await h1.flush();
     assertEqualOrThrow(submitBtn.disabled, false, 'fresh Quote B enables checkout');
 
-    // First submit fails (504) showing #carterr; editing name clears cart.ref and hides #carterr;
-    // second submit fails (504) showing #carterr again; retrying hides #carterr while in-flight, then navigates to /o/...
+    // Definitive refusal (409) clears cart.ref so edits get a fresh ref; uncertain timeout (504) locks
+    // cart edits and preserves cart.ref so retrying never duplicates an already-committed order.
     const cartErr = cartDlg.querySelector('#carterr');
     submitBtn.dispatch('click');
     await h1.flush();
-    assertEqualOrThrow(cartErr.hidden, false, 'failed submit unhides #carterr');
+    assertEqualOrThrow(cartErr.hidden, false, 'definitive refusal unhides #carterr');
+    assertEqualOrThrow(nameInput.disabled, false, 'definitive refusal keeps cart editable');
     const firstOrderCall = calls.filter((c) => c.url === '/api/v1/orders')[0];
     nameInput.value = 'Alex';
     nameInput.dispatch('input');
     assertEqualOrThrow(cartErr.hidden, true, 'editing cart field clears #carterr');
     submitBtn.dispatch('click');
     await h1.flush();
-    assertEqualOrThrow(cartErr.hidden, false, 'second failed submit shows #carterr');
+    assertEqualOrThrow(cartErr.hidden, false, 'uncertain 504 timeout shows #carterr');
+    assertEqualOrThrow(nameInput.disabled, true, 'uncertain 504 locks contact inputs against edits');
+    assertEqualOrThrow(itemBtn.disabled, true, 'uncertain 504 locks menu item buttons');
+    const removeButtons = cartDlg.findAll((n) => n.getAttribute('aria-label') === 'Remove');
+    assertOrThrow(
+      removeButtons.length > 0 && removeButtons.every((b) => b.disabled),
+      'uncertain 504 disables line removal buttons',
+    );
+    const secondOrderCall = calls.filter((c) => c.url === '/api/v1/orders')[1];
+    assertOrThrow(
+      firstOrderCall.body.client_ref !== secondOrderCall.body.client_ref,
+      'editing cart after definitive refusal uses a fresh client_ref',
+    );
+    // Attempting to mutate input while locked cannot alter cart or clear client_ref.
+    nameInput.value = 'Tampered';
+    nameInput.dispatch('input');
     submitBtn.dispatch('click');
     await h1.flush();
     assertEqualOrThrow(cartErr.hidden, true, 'retrying submit hides stale #carterr while sending');
+    const thirdOrderCall = calls.filter((c) => c.url === '/api/v1/orders')[2];
+    assertEqualOrThrow(
+      thirdOrderCall.body.client_ref,
+      secondOrderCall.body.client_ref,
+      'retry after uncertain 504 preserves the exact same client_ref',
+    );
+    assertEqualOrThrow(
+      thirdOrderCall.body.customer.name,
+      'Alex',
+      'locked edit cannot alter submitted customer name before retry settles',
+    );
     releaseRetrySubmit!({
       ok: true,
       status: 201,
       json: async () => ({ order_token: vmOrderToken, status: 'received', duplicate: false }),
     });
     await h1.flush();
-    const secondOrderCall = calls.filter((c) => c.url === '/api/v1/orders')[1];
-    assertOrThrow(
-      firstOrderCall.body.client_ref !== secondOrderCall.body.client_ref,
-      'editing cart clears cart.ref so edited retry uses a fresh client_ref',
-    );
     assertEqualOrThrow(
       h1.loc.pathname,
       `/o/${vmOrderToken}`,
       'post-submit navigates to tracking even with blocked sessionStorage',
     );
 
-    // B. Non-404 /api/v1/table error renders errorText(result), not hardcoded err.code.
+    // Non-404 /api/v1/table error renders errorText(result), not hardcoded err.code.
     const h2 = createDomHarness({
       pathname: `/t/${vmToken}`,
       fetchHandler: async (url) => {
@@ -2043,7 +2106,7 @@ async function main() {
       '503 /api/v1/table shows offline error text, not invalid QR code',
     );
 
-    // C. Initial trackView non-404 failure shows header + error notice, and route change cancels in-flight poll timer.
+    // Initial trackView non-404 failure shows header and error notice; route changes cancel in-flight polls.
     let resolvePoll!: (v: any) => void;
     let pollCalls = 0;
     const h3 = createDomHarness({

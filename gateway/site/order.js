@@ -19,7 +19,7 @@
   let menu = null;
   let table = null;
   let token = '';
-  let cart = { ref: '', lines: [], note: '', name: '', phone: '' };
+  let cart = { ref: '', uncertain: false, lines: [], note: '', name: '', phone: '' };
   let quote = null;
   let quoteTimer = 0;
   let quoteSeq = 0;
@@ -207,6 +207,7 @@
   const saveCart = () => write(cartKey(), cart);
   const count = () => cart.lines.reduce((sum, line) => sum + line.quantity, 0);
   const orderable = () => Boolean(table && !table.closed);
+  const locked = () => Boolean(cart.uncertain);
 
   const products = () => new Map(menu.products.map((p) => [p.id, p]));
   const groups = () => new Map(menu.addon_groups.map((g) => [g.id, g]));
@@ -388,10 +389,13 @@
 
   function productCard(product) {
     const usable = product.available && (!product.variants.length || product.variants.some((v) => v.available));
-    const open = () => productDialog(product);
+    const open = () => {
+      if (locked()) return;
+      productDialog(product);
+    };
     return h(
       'button',
-      { type: 'button', class: 'item', disabled: !usable || !orderable() ? true : null, onclick: open },
+      { type: 'button', class: 'item', disabled: !usable || !orderable() || locked() ? true : null, onclick: open },
       product.has_image &&
         h('img', {
           src: `/api/v1/images/${encodeURIComponent(product.id)}?v=${product.image_version}`,
@@ -423,6 +427,13 @@
       ),
     );
     return bar;
+  }
+
+  function refreshMenuLocks() {
+    if (!app.querySelectorAll) return;
+    for (const button of app.querySelectorAll('.item')) {
+      if (locked()) setDisabled(button, true);
+    }
   }
 
   function refreshCart() {
@@ -576,6 +587,7 @@
         type: 'button',
         class: 'btn primary',
         onclick: () => {
+          if (locked()) return;
           cart.lines.push({
             product_id: product.id,
             variant_id: variantId || null,
@@ -631,7 +643,7 @@
         setDisabled(qtyMore, quantity >= 99);
         problemNotice.textContent = problems[0] || '';
         setHidden(problemNotice, problems.length === 0);
-        setDisabled(addBtn, problems.length > 0);
+        setDisabled(addBtn, problems.length > 0 || locked());
       };
       sync();
     });
@@ -649,6 +661,10 @@
         onclick: () => submit(body),
       }, t('placeOrder'));
       const onField = (key) => (event) => {
+        if (locked()) {
+          event.target.value = cart[key];
+          return;
+        }
         cart[key] = event.target.value;
         cart.ref = '';
         saveCart();
@@ -680,6 +696,8 @@
     const totalsBox = body.querySelector('#carttotals');
     const submitBtn = body.querySelector('#cartsubmit');
     if (!linesBox || !totalsBox || !submitBtn) return;
+    const sending = body.dataset.sending === '1';
+    const editsLocked = sending || locked();
     const lines = cart.lines.map((line, index) => {
       const priced = quote && quote.lines ? quote.lines[index] : null;
       return h(
@@ -695,7 +713,9 @@
             type: 'button',
             class: 'btn',
             'aria-label': t('remove'),
+            disabled: editsLocked ? true : null,
             onclick: () => {
+              if (locked()) return;
               cart.lines.splice(index, 1);
               cart.ref = '';
               saveCart();
@@ -707,7 +727,6 @@
         ),
       );
     });
-    const sending = body.dataset.sending === '1';
     const totals = quote && quote.total !== undefined
       ? h('div', { class: 'totals' },
           h('div', {}, h('span', {}, t('subtotal')), h('span', {}, money(quote.subtotal))),
@@ -717,22 +736,28 @@
       : h('p', { class: 'sub' }, quote && quote.error ? quote.error : t('pricing'));
     put(linesBox, ...lines);
     put(totalsBox, totals);
+    for (const fieldName of ['name', 'phone', 'note']) {
+      const input = body.querySelector(`[name=${fieldName}]`);
+      if (input) setDisabled(input, editsLocked);
+    }
     setDisabled(submitBtn, sending || !cart.lines.length || !quote || quote.error);
     submitBtn.textContent = sending ? t('sending') : t('placeOrder');
   }
 
   async function submit(body) {
     clearError();
-    const field = (name) => body.querySelector(`[name=${name}]`)?.value.trim() ?? '';
-    const nextName = field('name');
-    const nextPhone = field('phone');
-    const nextNote = field('note');
-    if (nextName !== cart.name || nextPhone !== cart.phone || nextNote !== cart.note) {
-      cart.ref = '';
+    if (!locked()) {
+      const field = (name) => body.querySelector(`[name=${name}]`)?.value.trim() ?? '';
+      const nextName = field('name');
+      const nextPhone = field('phone');
+      const nextNote = field('note');
+      if (nextName !== cart.name || nextPhone !== cart.phone || nextNote !== cart.note) {
+        cart.ref = '';
+      }
+      cart.name = nextName;
+      cart.phone = nextPhone;
+      cart.note = nextNote;
     }
-    cart.name = nextName;
-    cart.phone = nextPhone;
-    cart.note = nextNote;
     if (table.name_required && !cart.name) return showError(t('err.contact'));
     if (table.phone_required && !cart.phone) return showError(t('err.contact'));
     if (!cart.ref) cart.ref = newRef();
@@ -748,13 +773,25 @@
     });
     body.dataset.sending = '0';
     if (!result.ok) {
+      const code = result.data && result.data.error && result.data.error.code;
+      const definitive =
+        (result.status >= 400 && result.status < 500) ||
+        (result.status === 503 && code === 'pos_offline');
+      if (definitive && !cart.uncertain) {
+        cart.ref = '';
+        saveCart();
+      } else if (!definitive) {
+        cart.uncertain = true;
+        saveCart();
+        refreshMenuLocks();
+      }
       fillCart(body);
       return showError(errorText(result));
     }
     const placed = result.data.order_token;
     setSession('flo:table', token);
     cancelQuote();
-    cart = { ref: '', lines: [], note: '', name: cart.name, phone: cart.phone };
+    cart = { ref: '', uncertain: false, lines: [], note: '', name: cart.name, phone: cart.phone };
     saveCart();
     document.getElementById('cartdlg')?.close();
     history.pushState({}, '', `/o/${placed}`);
@@ -906,9 +943,10 @@
       }
       table = result.data;
     }
-    cart = read(cartKey(), { ref: '', lines: [], note: '', name: '', phone: '' });
+    cart = read(cartKey(), { ref: '', uncertain: false, lines: [], note: '', name: '', phone: '' });
     const known = products();
-    cart.lines = cart.lines.filter((line) => known.has(line.product_id));
+    cart.lines = (Array.isArray(cart.lines) ? cart.lines : []).filter((line) => known.has(line.product_id));
+    cart.uncertain = Boolean(cart.uncertain && cart.ref && cart.lines.length);
     menuView();
     if (cart.lines.length) scheduleQuote();
   }

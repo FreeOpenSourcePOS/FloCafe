@@ -72,6 +72,7 @@ type RefEntry = {
   at: number;
   fingerprint: string;
   committed: boolean;
+  uncertain: boolean;
   inFlight: Promise<SubmitOutcome> | null;
 };
 
@@ -683,6 +684,7 @@ export class PublicSite {
       at: now,
       fingerprint,
       committed: false,
+      uncertain: false,
       inFlight: null,
     };
     registry.refs.set(clientRef, entry);
@@ -704,11 +706,17 @@ export class PublicSite {
       try {
         reply = await this.hub.request(store.id, 'order.submit', submission);
       } catch (error) {
-        if (needsFreeSlot) registry.freeReservations.delete(id);
-        if (!known) registry.refs.delete(clientRef);
-        if (!known && registry.lastSubmit.get(found.hash) === now) {
-          if (previous) registry.lastSubmit.set(found.hash, previous);
-          else registry.lastSubmit.delete(found.hash);
+        const unsent =
+          error instanceof RequestFailed && error.code === 'pos_offline' && !entry.uncertain;
+        if (unsent) {
+          if (needsFreeSlot) registry.freeReservations.delete(id);
+          if (!known && !entry.committed) registry.refs.delete(clientRef);
+          if (!known && registry.lastSubmit.get(found.hash) === now) {
+            if (previous) registry.lastSubmit.set(found.hash, previous);
+            else registry.lastSubmit.delete(found.hash);
+          }
+        } else {
+          entry.uncertain = true;
         }
         if (error instanceof RequestFailed) {
           return { ok: false, status: error.status, code: error.code };
@@ -719,13 +727,15 @@ export class PublicSite {
         const code = reply.error?.code ?? 'pos_error';
         const status = REFUSALS[code] ?? reply.error?.status ?? 502;
         const definitive = code in REFUSALS || (status >= 400 && status < 500);
-        if (definitive) {
+        if (definitive && !entry.committed && !entry.uncertain) {
           registry.freeReservations.delete(id);
-          if (!entry.committed) registry.refs.delete(clientRef);
+          registry.refs.delete(clientRef);
           if (!known && registry.lastSubmit.get(found.hash) === now) {
             if (previous) registry.lastSubmit.set(found.hash, previous);
             else registry.lastSubmit.delete(found.hash);
           }
+        } else if (!definitive) {
+          entry.uncertain = true;
         }
         return { ok: false, status, code };
       }
@@ -736,6 +746,7 @@ export class PublicSite {
         this.freeOrders.hit(store.id);
       }
       entry.committed = true;
+      entry.uncertain = false;
       registry.orders.set(id, { tableId: found.entry.tableId, tokenHash: found.hash, at: now });
       return { ok: true, id, duplicate };
     })().finally(() => {
@@ -804,15 +815,25 @@ export class PublicSite {
         : index.menu.store.ordering.request_bill;
     if (!tableId || !offered) return fail(response, 409, 'assist_unavailable');
     if (!this.hub.connected(store.id)) return fail(response, 503, 'pos_offline');
-    if (now - (registry.lastAssist.get(key) ?? 0) < ASSIST_COOLDOWN_MS) {
+    const previousAssist = registry.lastAssist.get(key) ?? 0;
+    if (now - previousAssist < ASSIST_COOLDOWN_MS) {
       return fail(response, 429, 'slow_down');
     }
-    const ok = await this.relay(response, store, 'table.assist', {
-      request_id: newId(),
-      kind,
-      table_id: tableId,
-    });
-    if (ok) registry.lastAssist.set(key, this.clock());
+    registry.lastAssist.set(key, now);
+    let ok = false;
+    try {
+      ok = await this.relay(response, store, 'table.assist', {
+        request_id: newId(),
+        kind,
+        table_id: tableId,
+      });
+      if (ok) registry.lastAssist.set(key, this.clock());
+    } finally {
+      if (!ok && registry.lastAssist.get(key) === now) {
+        if (previousAssist) registry.lastAssist.set(key, previousAssist);
+        else registry.lastAssist.delete(key);
+      }
+    }
   }
 
   /** Passes a request to the POS and answers with its reply. */

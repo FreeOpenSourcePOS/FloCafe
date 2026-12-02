@@ -85,19 +85,22 @@ export class StoreRegistry {
     return Boolean(record.verified_at) || record.dns === 'ok';
   }
 
+  /** Never-verified free claims created with explicit `verified_at: null`; legacy records are grandfathered. */
+  isPendingClaim(record: StoreRecord): boolean {
+    return this.planOf(record) === 'free' && record.verified_at === null && record.dns !== 'ok';
+  }
+
   freeCount(): number {
     return this.data.stores.filter(
-      (store) => this.planOf(store) === 'free' && this.isVerified(store),
+      (store) => this.planOf(store) === 'free' && !this.isPendingClaim(store),
     ).length;
   }
 
   pendingFreeCount(): number {
-    return this.data.stores.filter(
-      (store) => this.planOf(store) === 'free' && !this.isVerified(store),
-    ).length;
+    return this.data.stores.filter((store) => this.isPendingClaim(store)).length;
   }
 
-  /** Drops unverified free-plan claims older than PENDING_CLAIM_TTL_MS and returns removed ids. */
+  /** Drops never-verified free claims older than PENDING_CLAIM_TTL_MS and returns removed ids. */
   pruneExpired(): string[] {
     const now = this.clock();
     const removed: string[] = [];
@@ -105,8 +108,7 @@ export class StoreRegistry {
     for (const store of this.data.stores) {
       const created = Date.parse(store.created_at);
       const expired =
-        this.planOf(store) === 'free' &&
-        !this.isVerified(store) &&
+        this.isPendingClaim(store) &&
         (!Number.isFinite(created) || now - created >= PENDING_CLAIM_TTL_MS);
       if (expired) removed.push(store.id);
       else kept.push(store);
@@ -118,8 +120,8 @@ export class StoreRegistry {
     return removed;
   }
 
-  canReplace(existing: StoreRecord, replace: boolean): boolean {
-    return replace || (this.planOf(existing) === 'free' && !this.isVerified(existing));
+  canReplace(_existing: StoreRecord, replace: boolean): boolean {
+    return replace;
   }
 
   /** Enrolls a store; `replace` overrides verified/paid domains, `verified` marks operator-owned names live. */

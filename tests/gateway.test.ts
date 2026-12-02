@@ -1411,16 +1411,70 @@ async function main() {
     'previous store is revoked on gateway when switching domains',
   );
   assertEqualOrThrow((await asStore('GET', '/api/v1/status')).status, 404, 'old domain goes dark');
-  const connectAudit = one(
-    `SELECT details_json FROM audit_log WHERE action = 'gateway.connected' ORDER BY rowid DESC LIMIT 1`,
+  const revokeAudit = one(
+    `SELECT details_json FROM audit_log WHERE action = 'gateway.updated' ORDER BY rowid DESC LIMIT 1`,
   );
   assertEqualOrThrow(
-    JSON.parse(connectAudit.details_json).previous_revoked,
+    JSON.parse(revokeAudit.details_json).previous_revoked,
     true,
-    'audit log records previous_revoked=true',
+    'supplemental audit records previous_revoked=true',
   );
   const newStoreId = readGatewaySettings().storeId;
   await until('re-enrolled POS connects', () => gateway.hub.connected(newStoreId));
+  await until('re-enrolled POS pushes menu', () => gateway.hub.replica(newStoreId).menu !== null);
+
+  // Database replacement drops the prior socket, clears cached sync state, and resyncs from the replaced DB.
+  const connBeforeReplace = gateway.hub.connection(newStoreId);
+  run(`UPDATE products SET price = 6.75 WHERE id = 'p1'`);
+  db_.notifyDatabaseReplaced();
+  await until('database replacement opens a fresh gateway socket', () => {
+    const current = gateway.hub.connection(newStoreId);
+    return current && current !== connBeforeReplace;
+  });
+  await until(
+    'database replacement pushes fresh menu from restored database',
+    () =>
+      gateway.hub.replica(newStoreId).menu?.products.find((p: any) => p.id === 'p1')?.price ===
+      6.75,
+  );
+  run(`UPDATE products SET price = 5.25 WHERE id = 'p1'`);
+
+  // Atomic enroll rollback: if the enrollment transaction fails, the previous credential stays intact.
+  const credBeforeFail = credential.readCredential();
+  const settingsBeforeFail = readGatewaySettings();
+  db().exec(
+    `CREATE TRIGGER fail_audit_once BEFORE INSERT ON audit_log
+     WHEN NEW.action = 'gateway.connected'
+     BEGIN SELECT RAISE(ABORT, 'audit_failed'); END;`,
+  );
+  let enrollFailedErr: any = null;
+  try {
+    await service.enrollGateway({
+      url: gatewayUrl,
+      domain: 'rollback.mycafe.test',
+      setupCode: SETUP_CODE,
+    });
+  } catch (error) {
+    enrollFailedErr = error;
+  } finally {
+    db().exec('DROP TRIGGER IF EXISTS fail_audit_once');
+  }
+  assertOrThrow(enrollFailedErr !== null, 'audit failure inside enrollment transaction rolls back');
+  assertEqualOrThrow(
+    credential.readCredential()?.storeId,
+    credBeforeFail?.storeId,
+    'failed enrollment transaction restores previous credential',
+  );
+  assertEqualOrThrow(
+    readGatewaySettings().storeId,
+    settingsBeforeFail.storeId,
+    'failed enrollment transaction preserves previous settings',
+  );
+  const rolledBackRecord = gateway.registry.byDomain('rollback.mycafe.test');
+  if (rolledBackRecord) {
+    gateway.hub.forget(rolledBackRecord.id);
+    gateway.registry.remove(rolledBackRecord.id);
+  }
 
   // Restore via backup invalidates enrollment and closes connection.
   db().transaction(() => db_.invalidateIntegrationCredentials(db()))();

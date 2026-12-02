@@ -144,7 +144,7 @@ export class GatewayConnector {
     this.running = true;
     onOfflineModeEnabled(this.onOffline);
     this.unsubscribe = [
-      onDatabaseReplaced(() => this.reconcile()),
+      onDatabaseReplaced(() => this.resume()),
       subscribeDomainEvents((event) => {
         if (MENU_EVENT.test(event.type)) this.scheduleMenu();
         if (ORDER_EVENT.test(event.type)) this.scheduleOrders();
@@ -182,9 +182,11 @@ export class GatewayConnector {
     if (!this.socket && !this.reconnectTimer) this.connect();
   }
 
-  /** The machine woke from sleep: the old connection is not to be trusted. */
+  /** Drops any prior connection and cached sync state so the next connect resyncs cleanly. */
   resume(): void {
     if (!this.running) return;
+    this.view = null;
+    this.sentStatus = null;
     this.closeSocket('resume');
     this.attempts = 0;
     this.reconcile();
@@ -291,6 +293,8 @@ export class GatewayConnector {
     this.silenceTimer = null;
     if (this.refreshTimer) clearInterval(this.refreshTimer);
     this.refreshTimer = null;
+    this.view = null;
+    this.sentStatus = null;
     const socket = this.socket;
     this.socket = null;
     if (!socket) return;

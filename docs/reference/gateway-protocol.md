@@ -36,9 +36,8 @@ code is **paid**.
    code is not stored.
 
 Enrolling a domain that is already enrolled replaces the earlier enrollment when the setup code is
-used, because the setup code is the operator's authority. Without it, verified and paid records
-answer `409` `domain_taken`, while unverified free claims may be replaced and expire after 24
-hours. A domain must be a lowercase host name of at least two labels. IP addresses, ports,
+used, because the setup code is the operator's authority. Without it, active enrollments answer
+`409` `domain_taken`, while unverified free claims expire after 24 hours. A domain must be a lowercase host name of at least two labels. IP addresses, ports,
 paths, credentials, the gateway's own host (and subdomains/parents of it), and explicitly named
 free-domain hosts (apex, subdomains, or parents of `GATEWAY_FREE_DOMAIN`) are refused.
 International names are converted to punycode.

@@ -297,7 +297,28 @@ async function main() {
       }),
     )
   ).order;
-  result = await call('POST', `/api/channel-orders/${more.id}/accept`, manager.token, {});
+  const printerRoutes = require('../main/routes/printers');
+  const printReleased = printerRoutes.autoPrintReleasedOrderKot;
+  const tickets: number[][] = [];
+  printerRoutes.autoPrintReleasedOrderKot = async (
+    _db: unknown,
+    _order: number,
+    ids: Set<number>,
+  ) => {
+    tickets.push([...ids]);
+    return true;
+  };
+  try {
+    result = await call('POST', `/api/channel-orders/${more.id}/accept`, manager.token, {});
+  } finally {
+    printerRoutes.autoPrintReleasedOrderKot = printReleased;
+  }
+  const appendedId = one('SELECT MAX(id) AS id FROM order_items WHERE order_id = ?', order.id).id;
+  assertEqualOrThrow(
+    JSON.stringify(tickets),
+    JSON.stringify([[appendedId]]),
+    'only appended lines go to the kitchen printer',
+  );
   expectStatus(result, 200, 'accept a second order for the table');
   assertEqualOrThrow(result.body.order.order_id, order.id, 'it joins the open order');
   assertEqualOrThrow(

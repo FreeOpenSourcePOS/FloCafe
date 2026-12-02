@@ -1,8 +1,4 @@
-/**
- * Runs the handler behind a staff route for an API write, so pricing, tax, stock
- * and audit rules have one implementation. Route middleware does not run: the
- * integration router has already authenticated the key and checked its scope.
- */
+/** Invoke a staff route so integration writes share POS pricing, stock and audit rules. */
 import type { Request, RequestHandler, Response, Router } from 'express';
 import { getDatabase } from '../../db';
 import { IntegrationError } from './errors';

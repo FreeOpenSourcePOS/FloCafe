@@ -1,8 +1,4 @@
-/**
- * Orders that arrive from outside the till: a table QR code, an API client or a
- * marketplace connector. They wait in an inbox until staff accept them, and only
- * then become real orders.
- */
+/** External orders wait for acceptance before becoming POS orders. */
 
 export const CHANNEL_ORDER_STATUSES = [
   'pending_review',

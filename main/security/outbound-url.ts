@@ -1,8 +1,4 @@
-/**
- * Guards requests to an address the user typed against server-side request
- * forgery: HTTPS only, public addresses only, checked again at connect time so a
- * name cannot be repointed at the local network between the two.
- */
+/** Resolve and pin public addresses before opening outbound HTTPS connections. */
 import * as dns from 'node:dns';
 import * as net from 'node:net';
 

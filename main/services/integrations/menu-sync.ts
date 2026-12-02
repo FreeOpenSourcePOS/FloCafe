@@ -1,8 +1,4 @@
-/**
- * Two-way menu sync. The POS is authoritative: a website may change only the
- * field groups the owner enabled, and never over a newer change made in the POS.
- * A write that changes nothing is dropped, so synced changes do not echo back.
- */
+/** Website changes are limited to enabled field groups and must respect newer POS edits. */
 import { createHash } from 'node:crypto';
 import {
   MAPPING_ENTITY_TYPES,

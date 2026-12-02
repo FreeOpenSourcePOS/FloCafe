@@ -1,5 +1,6 @@
 import Decimal from 'decimal.js';
-import { getDatabase, isKdsEnabled, now, recordOrderAudit } from '../db';
+import { getDatabase, isKdsEnabled, now, recordOrderAudit, releaseTableIfUnoccupied } from '../db';
+export { releaseTableIfUnoccupied };
 import { getCurrencyFractionDigits, getCurrencyMinorUnitFactor } from '../countries';
 import {
   allocateDocumentTaxRounding,
@@ -27,6 +28,8 @@ import {
   toStandardChargeColumns,
   type AppliedCharge,
 } from '../../shared/charges';
+import { recordAudit } from './audit-log';
+import { getChangeContext } from './change-context';
 
 type Database = ReturnType<typeof getDatabase>;
 type OrderItemRow = {
@@ -487,4 +490,33 @@ export function reconcileActiveOrderStatusFromItems(
     previousStatus: order.status,
     status: nextStatus,
   };
+}
+
+/** Audits one kitchen stage change, in the transaction that made it. */
+export function recordItemStatusChange(
+  db: ReturnType<typeof getDatabase>,
+  change: {
+    item: {
+      id: number | string;
+      order_id: number | string;
+      status?: string;
+      product_name?: string;
+    };
+    status: string;
+    actorUserId: string;
+  },
+): void {
+  const { item, status } = change;
+  recordAudit({
+    action: 'order_item.status_changed',
+    entityId: item.id,
+    entityName: item.product_name,
+    actor: { type: 'staff', id: change.actorUserId },
+    source: getChangeContext()?.source ?? 'kds',
+    before: { status: item.status },
+    after: { status },
+    details: { order_id: item.order_id },
+    eventData: { order_id: String(item.order_id), from: item.status, to: status },
+    db,
+  });
 }

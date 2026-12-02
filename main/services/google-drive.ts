@@ -32,6 +32,7 @@ import { SHUTDOWN_TIMEOUT_MS } from '../shutdown';
 import { isOfflineMode } from './offline-mode';
 import { clearInMemoryRevokedTokens, clearUserAuthCache } from '../middleware/security';
 import { clearJWTSecretCache } from '../security/jwt-secret';
+import { recordStandaloneAudit } from './audit-log';
 
 type OAuth2Client = InstanceType<typeof googleAuth.OAuth2>;
 type DriveClient = ReturnType<typeof drive>;
@@ -3689,7 +3690,20 @@ class GoogleDriveService {
   }
 
   private writeJob(job: GoogleDriveJob): void {
+    const previous = parseJson<GoogleDriveJob>(this.readSettings().google_drive_job);
     upsertSettings({ google_drive_job: JSON.stringify(job) });
+    if (job.operation !== 'backup' || (job.state !== 'succeeded' && job.state !== 'failed')) return;
+    if (previous?.id === job.id && previous.state === job.state) return;
+    recordStandaloneAudit({
+      action: job.state === 'succeeded' ? 'backup.created' : 'backup.failed',
+      entityId: job.id,
+      outcome: job.state === 'failed' ? 'failure' : 'success',
+      source: 'system',
+      actor: { type: 'system', id: null },
+      details: { destination: 'google_drive', kind: job.kind, error_code: job.error_code },
+      eventData: { destination: 'google_drive', kind: job.kind },
+      events: job.state === 'succeeded' ? undefined : ['backup.failed'],
+    });
   }
 
   private retentionFromSettings(settings: Record<string, string>): number {

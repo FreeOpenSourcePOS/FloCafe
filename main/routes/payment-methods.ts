@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { getDatabase, now, withTxn } from '../db';
 import { requirePermission, hasPermission } from '../services/authorization';
 import { sendEvent } from '../services/telemetry';
+import { recordAudit } from '../services/audit-log';
 
 const router = Router();
 
@@ -19,7 +20,7 @@ function normalizeName(value: unknown): string {
   return name;
 }
 
-function countUsage(id: number): number {
+export function countUsage(id: number): number {
   const row = getDatabase()
     .prepare(`
     SELECT COUNT(*) AS count FROM bills b, json_each(CASE
@@ -67,11 +68,19 @@ router.post('/', requirePermission('payment-methods.manage'), (req: Request, res
     const max = db
       .prepare('SELECT COALESCE(MAX(sort_order), 0) AS n FROM payment_methods')
       .get() as { n: number };
-    const result = db
-      .prepare(
-        'INSERT INTO payment_methods (name, is_active, sort_order, created_at, updated_at) VALUES (?, 1, ?, ?, ?)',
-      )
-      .run(name, Number(max.n) + 10, now(), now());
+    const result = withTxn(() => {
+      const inserted = db
+        .prepare(
+          'INSERT INTO payment_methods (name, is_active, sort_order, created_at, updated_at) VALUES (?, 1, ?, ?, ?)',
+        )
+        .run(name, Number(max.n) + 10, now(), now());
+      recordAudit({
+        action: 'payment_method.created',
+        entityId: Number(inserted.lastInsertRowid),
+        entityName: name,
+      });
+      return inserted;
+    });
     void sendEvent('feature_used', { feature: 'custom_payment_methods', action: 'added' });
     res.status(201).json({
       payment_method: list(true).find((row) => row.id === Number(result.lastInsertRowid)),
@@ -100,9 +109,18 @@ router.put('/:id', requirePermission('payment-methods.manage'), (req: Request, r
       req.body?.sort_order === undefined ? current.sort_order : Number(req.body.sort_order);
     if (!Number.isSafeInteger(order) || order < 0)
       return res.status(400).json({ error: 'Invalid sort order' });
-    db.prepare(
-      'UPDATE payment_methods SET name = ?, is_active = ?, sort_order = ?, updated_at = ? WHERE id = ?',
-    ).run(name, active, order, now(), id);
+    withTxn(() => {
+      db.prepare(
+        'UPDATE payment_methods SET name = ?, is_active = ?, sort_order = ?, updated_at = ? WHERE id = ?',
+      ).run(name, active, order, now(), id);
+      recordAudit({
+        action: 'payment_method.updated',
+        entityId: id,
+        entityName: name,
+        before: current,
+        after: { name, is_active: active, sort_order: order },
+      });
+    });
     if (active !== current.is_active)
       void sendEvent('feature_used', {
         feature: 'custom_payment_methods',
@@ -126,14 +144,19 @@ router.delete(
   (req: Request, res: Response) => {
     const id = Number(req.params.id);
     const db = getDatabase();
-    if (!db.prepare('SELECT 1 FROM payment_methods WHERE id = ?').get(id))
-      return res.status(404).json({ error: 'Payment method not found' });
+    const existing = db.prepare('SELECT name FROM payment_methods WHERE id = ?').get(id) as
+      | { name: string }
+      | undefined;
+    if (!existing) return res.status(404).json({ error: 'Payment method not found' });
     const used = countUsage(id);
     if (used)
       return res.status(409).json({
         error: `This method has ${used} recorded payment${used === 1 ? '' : 's'}. Disable or merge it instead.`,
       });
-    db.prepare('DELETE FROM payment_methods WHERE id = ?').run(id);
+    withTxn(() => {
+      db.prepare('DELETE FROM payment_methods WHERE id = ?').run(id);
+      recordAudit({ action: 'payment_method.deleted', entityId: id, entityName: existing.name });
+    });
     res.json({ success: true });
   },
 );
@@ -213,6 +236,12 @@ router.post(
           'INSERT INTO payment_method_merges (source_name, target_name, affected_payments, merged_at) VALUES (?, ?, ?, ?)',
         ).run(source.name, targetName, affected, now());
         db.prepare('DELETE FROM payment_methods WHERE id = ?').run(sourceId);
+        recordAudit({
+          action: 'payment_method.merged',
+          entityId: sourceId,
+          entityName: source.name,
+          details: { merged_into: targetName, target_id: targetId, affected_payments: affected },
+        });
         return { source_name: source.name, target_name: targetName, affected_payments: affected };
       });
       res.json({ merge: result, payment_methods: list(true) });

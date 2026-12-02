@@ -1220,6 +1220,15 @@ async function main() {
     db.prepare(
       "INSERT OR IGNORE INTO tables (id, number, status) VALUES ('tbl-doc-1', 'D-1', 'available')",
     ).run();
+    db.prepare(
+      "INSERT OR IGNORE INTO tables (id, number, status) VALUES ('tbl-doc-2', 'D-2', 'available')",
+    ).run();
+    db.prepare(
+      "INSERT OR IGNORE INTO tables (id, number, status) VALUES ('tbl-doc-3', 'D-3', 'available')",
+    ).run();
+    db.prepare(
+      "INSERT OR IGNORE INTO tables (id, number, status) VALUES ('tbl-doc-4', 'D-4', 'available')",
+    ).run();
 
     // 1. Preview
     const docPreview = await api(baseUrl, '/api/tax/preview', {
@@ -1378,7 +1387,7 @@ async function main() {
       method: 'POST',
       body: {
         type: 'dine_in',
-        table_id: 'tbl-doc-1',
+        table_id: 'tbl-doc-2',
         items: [{ product_id: 'prod-doc-1', quantity: 1 }],
       },
       headers: authHeader,
@@ -1509,7 +1518,7 @@ async function main() {
       method: 'POST',
       body: {
         type: 'dine_in',
-        table_id: 'tbl-doc-1',
+        table_id: 'tbl-doc-3',
         items: [
           { product_id: 'prod-doc-1', quantity: 1 },
           { product_id: 'prod-doc-2', quantity: 1 },
@@ -1570,7 +1579,7 @@ async function main() {
       method: 'POST',
       body: {
         type: 'dine_in',
-        table_id: 'tbl-doc-1',
+        table_id: 'tbl-doc-4',
         items: [{ product_id: 'prod-doc-1', quantity: 1 }],
       },
       headers: authHeader,

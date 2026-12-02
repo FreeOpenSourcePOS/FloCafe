@@ -71,6 +71,7 @@ import {
   whatsappReceiptStatusBadge,
   ORDER_TYPE_KEYS,
 } from './OrderCard';
+import { HistoryButton } from '@/components/audit/EntityHistory';
 
 /** Callbacks the Orders page already owns; the panel composes them and never
  * reimplements billing, checkout, cancel or refund behaviour. */
@@ -357,6 +358,12 @@ function OrderDetailContent({
                 {tOrders(payBadge.labelKey)}
               </span>
             )}
+            <HistoryButton
+              entityType="order"
+              entityId={order.id}
+              name={order.order_number}
+              iconOnly
+            />
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             {(bill ||
@@ -940,6 +947,12 @@ function OrderDetailContent({
                     · {splitBill.payment_status === 'paid' ? tOrders('paid') : tOrders('balance')}
                   </p>
                 </div>
+                <HistoryButton
+                  entityType="bill"
+                  entityId={splitBill.id}
+                  name={splitBill.bill_number}
+                  iconOnly
+                />
                 {canPaySplitBill(splitBill) && onPayBill && (
                   <Button
                     size="sm"

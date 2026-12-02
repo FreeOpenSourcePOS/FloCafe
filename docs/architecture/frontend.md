@@ -258,6 +258,34 @@ parameter. The in-dashboard KDS polls `GET /api/kitchen/orders`; `/kds-standalon
 The frames, the handshake, and the server-side conditions live in
 [the API reference](../reference/api.md#kds-websocket-kds).
 
+### The audit screen and record history
+
+`/audit` requires `audit.view`. Its search, filters, and sort order live in the URL, so a view can be
+reloaded or linked. Saved views are stored per user on the device. Export needs `audit.export`, and
+the prune control also requires the owner role. Action, entity, and category names are translated
+from the ids in [`shared/audit.ts`](../../shared/audit.ts).
+
+`HistoryButton` in `components/audit/EntityHistory.tsx` opens the history of one record in a side
+sheet on order, staff, customer, and product screens. It renders nothing without `audit.view`.
+
+### Sound alerts
+
+`SoundAlertCenter` is mounted in the dashboard, the KDS views, and the standalone Server App.
+[`shared/sound-alerts.ts`](../../shared/sound-alerts.ts) declares the alerts, the built-in presets,
+the permissions that hear each alert, and the upload limits. Presets are synthesized with Web Audio.
+Uploaded sounds are downloaded and decoded ahead of time, and an alert whose sound is missing or
+cannot be decoded plays its preset.
+
+- Order-taking surfaces poll the alert feed every 4 seconds and refresh the library every 60
+  seconds. The first poll, and the first poll after a failed one, only sets the position, so a reload
+  or a reconnect replays nothing.
+- Kitchen displays derive their alerts by comparing successive order snapshots. The first snapshot
+  after connecting is the baseline and is silent.
+- A browser plays nothing until the user has interacted with the page. Until then the control shows an
+  enable button. Banners appear with or without sound.
+- Volume and mute are stored per device. The alert configuration and the sound library are store
+  settings, edited in Settings.
+
 ## The permission model
 
 ### Two catalogs, and which one you are looking at
@@ -702,7 +730,7 @@ frontend/src/
 ├── app/                        App Router routes
 │   ├── (dashboard)/            Authenticated shell: AuthGuard, title bar, sidebar, status bar
 │   │   ├── addon-groups/  customers/  dashboard/  inventory/  kds/
-│   │   ├── order-history-demo/  orders/  pos/  print-test/  products/
+│   │   ├── audit/  order-history-demo/  orders/  pos/  print-test/  products/
 │   │   ├── settings/  staff/  support/  tables/  whatsapp/
 │   ├── auth/                   login, register, recover
 │   ├── customer-display/       Customer-facing order-status board
@@ -710,6 +738,7 @@ frontend/src/
 │   ├── server-standalone/      Standalone Server App, on the :3003 base port
 │   └── setup/                  First-run setup wizard
 ├── components/
+│   ├── audit/                  Audit filters, entry drawer, prune dialog, record history
 │   ├── dashboard/              Cash close, cash drawer movement, shift open and close
 │   ├── kds/                    Kitchen display, login, tabs and kanban views
 │   ├── layout/                 Title bar, sidebar, status bar, auth guard, theme sync
@@ -718,11 +747,13 @@ frontend/src/
 │   │                           payment queue drawer, payment ticket modal
 │   ├── products/               Product image uploader
 │   ├── providers/              I18nProvider
+│   ├── sound/                  Alert banners and the per-device sound control
 │   ├── settings/               The settings screen's building blocks:
 │   │   BetaChannelToggle, ChargesSettingsCard, CountersSettingsTab,
 │   │   CurrencyResetDialog, DatabaseSettingsTab, GeneralSettingsTab,
 │   │   HealthCheckDialog, InitializeDatabaseDialog, LocalePreferencesPanel,
 │   │   MasterPinPrompt, PaymentMethodsSettings, PermissionAuditLog,
+│   │   SoundsSettingsTab,
 │   │   PermissionMatrix, PrintersSettingsTab, SettingsTabShell,
 │   │   TaxConfigurationPanel, Toggle, WhatsAppEnableCard
 │   ├── support/                The support hub: SupportTicketForm, DiagnosticsPanel
@@ -734,6 +765,7 @@ frontend/src/
 │   ├── i18n/                   Language registry, loader, and the 32 message files
 │   ├── printer/                Encoders, document builders, warnings, WebUSB bridge,
 │   │                           and the delivery-slip encoder and browser renderer
+│   ├── sound/                  Alert controller, audio engine, kitchen snapshot diff
 │   ├── updates/                Beta channel, auto-check, and restart-and-install helpers
 │   ├── api.ts                  The shared axios client for the authenticated pages
 │   ├── api-error.ts            Localized text for a backend error

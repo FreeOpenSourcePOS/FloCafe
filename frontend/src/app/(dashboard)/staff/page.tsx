@@ -15,6 +15,8 @@ import { validatePassword } from '@shared/password-policy';
 import { ROLE_ACCESS, ROLE_KEYS, hasRole } from '@shared/role-permissions';
 import { ROLE_LABEL_KEYS } from '@/lib/i18n-enums';
 import { tenantCan } from '@/lib/permissions';
+import { HistoryButton } from '@/components/audit/EntityHistory';
+import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalDialog';
 
 const VALID_ROLES = ROLE_KEYS;
 
@@ -46,7 +48,8 @@ export default function StaffPage() {
   const tCommon = useTranslations('common');
   const tAuth = useTranslations('auth');
   const tSetup = useTranslations('setup');
-  const { currentTenant, replaceSessionToken } = useAuthStore();
+  const { user, currentTenant, replaceSessionToken } = useAuthStore();
+  const [removal, setRemoval] = useState<RemovalTarget | null>(null);
   const canManagePermissions = tenantCan(currentTenant, 'authorization.manage');
   const canManageStaff = tenantCan(currentTenant, 'staff.operational.manage');
   const canManagePrivilegedStaff = tenantCan(currentTenant, 'staff.privileged.manage');
@@ -358,6 +361,7 @@ export default function StaffPage() {
                   >
                     <Edit size={14} className="me-1" /> {tCommon('edit')}
                   </Button>
+                  <HistoryButton entityType="staff" entityId={s.id} name={s.name} />
                   {canResetCredentials && (
                     <Button
                       ref={(el) => {
@@ -394,6 +398,16 @@ export default function StaffPage() {
                   >
                     {s.is_active ? t('deactivate') : t('reactivate')}
                   </Button>
+                  {String(s.id) !== String(user?.id) && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-red-500 hover:text-red-700 hover:bg-red-50"
+                      onClick={() => setRemoval({ entity: 'staff', id: s.id })}
+                    >
+                      {tCommon('delete')}
+                    </Button>
+                  )}
                 </div>
               )}
           </div>
@@ -403,6 +417,12 @@ export default function StaffPage() {
       {staff.length === 0 && (
         <p className="text-center text-muted-foreground py-12">{t('empty')}</p>
       )}
+
+      <RemovalDialog
+        target={removal}
+        onClose={() => setRemoval(null)}
+        onDone={() => void fetchStaff()}
+      />
 
       {canManagePermissions && <PermissionMatrix staff={staff} />}
       {canManagePermissions && <PermissionAuditLog staff={staff} />}

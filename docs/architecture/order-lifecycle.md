@@ -27,7 +27,9 @@ boundary fails.
 A held cart is a snapshot of the renderer's cart, not an order. `POST /api/held-orders` stores it in
 `held_orders` and marks the table `held`; nothing is priced, stock is not touched, and no kitchen
 ticket exists. A table holds at most one cart: posting again for the same table replaces the stored
-row, returning a new `ho-` id.
+row, returning a new `ho-` id. Holding requires an active table with no active order and, when a
+customer is attached, an active non-anonymized customer (see the
+[held-orders API reference](../reference/api.md#held-orders)).
 
 The POS resume path is [`frontend/src/store/held-orders.ts`](../../frontend/src/store/held-orders.ts)
 plus the POS page at `frontend/src/app/(dashboard)/pos/page.tsx`: the store deletes the persisted
@@ -71,15 +73,15 @@ Everything monetary is resolved server-side inside one transaction:
 
 Order numbers are allocated inside the transaction. Request replay follows the
 [order API idempotency contract](../reference/api.md#orders).
+Soft-deleted or inactive products, missing or inactive tables, dine-in tables that already have an
+active order, and missing, inactive, or anonymized customers are rejected (`409`).
 The order starts `pending` with its totals snapshotted, and a `dine_in` order with a table marks the
-table `occupied`. A table holds one open immediate-dispatch order: creating another `dine_in` order
-for a table that already has an active (not `completed` or `cancelled`) order with
-`dispatch_policy = 'immediate'` returns `409` with display code `table_has_active_order`, checked
-inside the same transaction, so a second terminal adds items to the open order instead. Open
-multi-counter `on_payment` tickets do not block a table, so tickets may stack on one table because a
-paid ticket accepts no further items; an open immediate order still blocks every new order on that
-table. The POS table picker treats any table with an open order as occupied, whatever its stored
-status, so it opens the existing order instead of offering the table as free.
+table `occupied`. A table holds one open order: creating another `dine_in` order for a table that
+already has an active (not `completed` or `cancelled`) order returns `409` with code `table_occupied`
+and display code `table_has_active_order`, naming the open order, checked inside the same
+transaction, so a second terminal adds items to the open order instead. The POS table picker treats
+any table with an open order as occupied, whatever its stored status, so it opens the existing order
+instead of offering the table as free.
 
 ## Scheduled orders and kitchen release
 
@@ -287,8 +289,8 @@ rules:
 - `PATCH /api/orders/:id/convert-to-takeaway` requires an active `dine_in` order (`400`), refuses
   split, paid, or refunded bills (`409`), re-resolves charges for `takeaway`, rejects conversions
   whose payable total would fall below already-collected payments (`409` with
-  `below_collected_funds`), re-syncs open bills, releases the table to `available`, and records
-  `converted_to_takeaway` in `order_audit_log`.
+  `below_collected_funds`), re-syncs open bills, releases the table if unoccupied (`held` if a held
+  cart remains, or `available` otherwise), and records `converted_to_takeaway` in `order_audit_log`.
 
 A split order can have multiple bills, each with its own payments and balance. An order completes
 only once every bill of the order is settled; the API reference documents split eligibility and
@@ -368,7 +370,8 @@ an open shift when `require_open_shift` is enabled.
 A bill moves `unpaid` to `partial` to `paid`; refunds move it to `partially_refunded` or `refunded`.
 When a payment settles the last unpaid bill of an order with immediate dispatch
 (`dispatch_policy = 'immediate'`), an already-released order becomes `completed` (unless it was
-already completed or cancelled) and its dine-in table is released to `available`. Prepayment under
+already completed or cancelled) and its dine-in table is released if no other active order remains
+on it (`held` if a held cart exists, or `available` otherwise). Prepayment under
 multi-counter ordering (`dispatch_policy = 'on_payment'`) preserves `orders.status = 'pending'` and
 keeps occupied dine-in tables occupied: completing payment transitions `checkout_stage = 'paid'` and
 triggers release to the kitchen (if unscheduled or due), but the order completes only after food
@@ -394,7 +397,7 @@ the order is not prepaid:
 
 When all kitchen items are delivered (or kitchen-delivery enforcement does not apply), the bill
 automatically settles to `paid` with its `paid_at` timestamp recorded. If all sibling bills are
-settled, the order transitions to `completed` and releases its dine-in table to `available`. Loyalty
+settled, the order transitions to `completed` and releases its dine-in table if unoccupied. Loyalty
 cashback is credited on collected net funds, and no phantom payment lines are written to
 `bill.payment_details`. A zero-balance settlement retry on an already settled bill returns `200`
 idempotently without rejecting. Discounts that would reduce the bill total below already-collected
@@ -460,9 +463,11 @@ cash payments. Refund approval tiers, manager approval window settings, and stor
 requirements are in
 [product invariants](../reference/product-invariants.md#refunds-and-staff-approval-pins).
 
-The refund modal loads eligible staff before enabling PIN entry and submission. It retains an
-eligible approver and entered PIN while the modal remains open; when the time tier makes the
-selected approver ineligible, it clears the PIN and selects an eligible default when one is
+The refund modal loads eligible staff before enabling PIN entry and submission, and displays each
+eligible item's server-allocated `refundable_amount` from the bill detail response (see the
+[Bills](../reference/api.md#bills) and [Refunds](../reference/api.md#refunds) API reference). It
+retains an eligible approver and entered PIN while the modal remains open; when the time tier makes
+the selected approver ineligible, it clears the PIN and selects an eligible default when one is
 available. The backend rechecks the approver and approval tier when the refund is submitted.
 
 ## Failure behaviour
@@ -490,6 +495,7 @@ npm run test:integration-tax                  # tax extraction and rounding
 npm run test:held-orders                      # held-cart API and store
 npm run test:cash-sessions                    # shift gate
 npm run test:refunds                          # refund window and approvals
+npm run test:orders-refunds-tables-hardening  # served item voids, discounted item refunds, product/table/customer guards
 npm run test:kds-contract                     # KDS item-to-order status reconciliation across write paths
 npm run test:customer-display-feed            # pickup board projection and board_status pagination
 npm run test:scheduled-orders                 # scheduled orders, DST, sweep, stock hold, prepay/refund rules

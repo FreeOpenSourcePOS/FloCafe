@@ -131,6 +131,19 @@ The service is [`main/security/lan-tls/secure-network.ts`](../../main/security/l
 [`main/services/secure-network-wiring.ts`](../../main/services/secure-network-wiring.ts) binds it to the
 real servers. It is skipped under `node dev-server.js` and when `FLO_E2E_SKIP_OPTIONAL_NETWORK` is `1`.
 
+## Domain events
+
+[`shared/domain-events.ts`](../../shared/domain-events.ts) is a closed catalogue of event types.
+`emitDomainEvent` in [`main/services/domain-events.ts`](../../main/services/domain-events.ts) writes
+an event to `integration_events` inside the caller's transaction, so a rolled-back change leaves no
+event. Subscribers registered with `subscribeDomainEvents` run in the main process after commit, and
+a failing subscriber cannot affect the write. Event data carries identifiers and states, never
+customer personal data. Events stay on the device. A type in the catalogue is not a promise that any
+path raises it.
+
+The sound alert feed (`GET /api/sounds/alerts`) reads this table and returns only an alert key and a
+record identifier.
+
 ## The server app is a filtered proxy, not a second API
 
 `main/server-app.ts` does not implement business logic. It authenticates the caller, checks the
@@ -138,6 +151,9 @@ role against the server-app role set, and then forwards a fixed list of paths to
 `http://127.0.0.1:<main port>/api/...` with a real `fetch`, relaying method, query string,
 `Authorization` header, `Idempotency-Key`, and JSON body, and copying the upstream status and body
 back.
+
+It also forwards the client's socket address with a secret generated per process, so the audit log
+records the device that made the request instead of the loopback proxy.
 
 Three consequences matter when you work on it:
 

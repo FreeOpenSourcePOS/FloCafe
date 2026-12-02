@@ -118,7 +118,7 @@ async function run() {
 
   seedCategory(db, 'cat-kitchen', 'Kitchen Category');
   seedProduct(db, 'prod-1000', 'cat-kitchen', 'Item 1000', 1000);
-  seedTable(db, 'tbl-kitchen-1', 1);
+  let nextTableNumber = 0;
 
   const app = createApp({
     '/api/orders': orderRoutes,
@@ -133,11 +133,15 @@ async function run() {
 
     // Helper: create order, bill, partial payment, set items to preparing
     async function setupOrderWithPartialPayment() {
+      nextTableNumber += 1;
+      const tableId = `tbl-kitchen-${nextTableNumber}`;
+      seedTable(db, tableId, nextTableNumber);
+
       const createRes = await api(baseUrl, '/api/orders', {
         method: 'POST',
         body: {
           type: 'dine_in',
-          table_id: 'tbl-kitchen-1',
+          table_id: tableId,
           items: [{ product_id: 'prod-1000', quantity: 1 }],
         },
         headers: ownerAuth,

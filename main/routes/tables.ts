@@ -5,12 +5,14 @@ import {
   now,
   parseItemJson,
   parseRowJson,
+  releaseTableIfUnoccupied,
   withTxn,
 } from '../db';
 import { randomUUID } from 'crypto';
 import { hasPermission, requirePermission } from '../services/authorization';
 import { notifyKdsUpdate } from '../services/kds';
 import { cloudSync } from '../services/cloud-sync';
+import { recordAudit } from '../services/audit-log';
 
 const router = Router();
 
@@ -239,12 +241,25 @@ router.patch('/floors/:name', requirePermission('tables.manage'), (req: Request,
     }
 
     const db = getDatabase();
-    const result = db
-      .prepare(`
-      UPDATE tables SET floor = ?, updated_at = ?
-      WHERE floor = ?
-    `)
-      .run(newName, now(), oldName);
+    const result = withTxn(() => {
+      const outcome = db
+        .prepare(`
+        UPDATE tables SET floor = ?, updated_at = ?
+        WHERE floor = ?
+      `)
+        .run(newName, now(), oldName);
+      if (outcome.changes > 0) {
+        recordAudit({
+          action: 'floor.updated',
+          entityId: newName,
+          entityName: newName,
+          before: { floor: oldName },
+          after: { floor: newName },
+          details: { table_count: outcome.changes },
+        });
+      }
+      return outcome;
+    });
 
     res.json({ floor: newName, previousFloor: oldName, affected: result.changes });
   } catch (error: any) {
@@ -269,12 +284,23 @@ router.delete(
       }
 
       const db = getDatabase();
-      const result = db
-        .prepare(`
-      UPDATE tables SET floor = NULL, position_x = NULL, position_y = NULL, updated_at = ?
-      WHERE floor = ?
-    `)
-        .run(now(), name);
+      const result = withTxn(() => {
+        const outcome = db
+          .prepare(`
+          UPDATE tables SET floor = NULL, position_x = NULL, position_y = NULL, updated_at = ?
+          WHERE floor = ?
+        `)
+          .run(now(), name);
+        if (outcome.changes > 0) {
+          recordAudit({
+            action: 'floor.deleted',
+            entityId: name,
+            entityName: name,
+            details: { table_count: outcome.changes },
+          });
+        }
+        return outcome;
+      });
 
       res.json({ floor: null, removedFloor: name, affected: result.changes });
     } catch (error: any) {
@@ -337,12 +363,11 @@ router.post('/', requirePermission('tables.manage'), (req: Request, res: Respons
     }
 
     const tableId = `tbl-${randomUUID().slice(0, 8)}`;
-    const result = db
-      .prepare(`
-      INSERT INTO tables (id, number, capacity, floor, section, position_x, position_y, kitchen_station_id, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `)
-      .run(
+    withTxn(() => {
+      db.prepare(`
+        INSERT INTO tables (id, number, capacity, floor, section, position_x, position_y, kitchen_station_id, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
         tableId,
         tableNumber,
         normalizedCapacity,
@@ -354,6 +379,13 @@ router.post('/', requirePermission('tables.manage'), (req: Request, res: Respons
         now(),
         now(),
       );
+      recordAudit({
+        action: 'table.created',
+        entityId: tableId,
+        entityName: tableNumber,
+        details: { capacity: normalizedCapacity, floor: normalizedFloor },
+      });
+    });
 
     const table = db.prepare('SELECT * FROM tables WHERE id = ?').get(tableId);
     res.status(201).json({ table });
@@ -416,6 +448,12 @@ router.patch('/positions', requirePermission('tables.manage'), (req: Request, re
       const currentTime = now();
       for (const u of updates) {
         stmt.run(u.position_x, u.position_y, currentTime, u.id);
+      }
+      if (updates.length > 0) {
+        recordAudit({
+          action: 'table.moved',
+          details: { table_ids: updates.map((u) => u.id), table_count: updates.length },
+        });
       }
     });
 
@@ -483,30 +521,42 @@ router.put('/:id', requirePermission('tables.manage'), (req: Request, res: Respo
       }
     }
 
-    db.prepare(`
-      UPDATE tables SET
-        number = ?,
-        capacity = ?,
-        floor = ?,
-        section = ?,
-        position_x = ?,
-        position_y = ?,
-        kitchen_station_id = ?,
-        updated_at = ?
-      WHERE id = ?
-    `).run(
-      hasTableNumber ? tableNumber : table.number,
-      normalizedCapacity,
-      normalizedFloor,
-      normalizedSection,
-      normalizedX,
-      normalizedY,
-      has('kitchen_station_id') ? kitchen_station_id : table.kitchen_station_id,
-      now(),
-      req.params.id,
-    );
-
-    const updated = db.prepare('SELECT * FROM tables WHERE id = ?').get(req.params.id);
+    const updated = withTxn(() => {
+      db.prepare(`
+        UPDATE tables SET
+          number = ?,
+          capacity = ?,
+          floor = ?,
+          section = ?,
+          position_x = ?,
+          position_y = ?,
+          kitchen_station_id = ?,
+          updated_at = ?
+        WHERE id = ?
+      `).run(
+        hasTableNumber ? tableNumber : table.number,
+        normalizedCapacity,
+        normalizedFloor,
+        normalizedSection,
+        normalizedX,
+        normalizedY,
+        has('kitchen_station_id') ? kitchen_station_id : table.kitchen_station_id,
+        now(),
+        req.params.id,
+      );
+      const saved = db.prepare('SELECT * FROM tables WHERE id = ?').get(req.params.id) as Record<
+        string,
+        unknown
+      >;
+      recordAudit({
+        action: 'table.updated',
+        entityId: String(req.params.id),
+        entityName: String(saved.number ?? ''),
+        before: table,
+        after: saved,
+      });
+      return saved;
+    });
     res.json({
       table: tableShape(db, updated as any, activeOrderForTable(db, req.params.id as string)),
     });
@@ -540,10 +590,17 @@ router.post(
         return res.status(400).json({ error: 'Cannot deactivate table with active orders' });
       }
 
-      db.prepare('UPDATE tables SET is_active = 0, updated_at = ? WHERE id = ?').run(
-        now(),
-        req.params.id,
-      );
+      withTxn(() => {
+        db.prepare('UPDATE tables SET is_active = 0, updated_at = ? WHERE id = ?').run(
+          now(),
+          req.params.id,
+        );
+        recordAudit({
+          action: 'table.archived',
+          entityId: String(req.params.id),
+          entityName: table.number,
+        });
+      });
       const updated = db.prepare('SELECT * FROM tables WHERE id = ?').get(req.params.id);
       res.json({ table: tableShape(db, updated as any) });
     } catch (error: any) {
@@ -568,10 +625,17 @@ router.post(
         return res.status(400).json({ error: 'Already active' });
       }
 
-      db.prepare('UPDATE tables SET is_active = 1, updated_at = ? WHERE id = ?').run(
-        now(),
-        req.params.id,
-      );
+      withTxn(() => {
+        db.prepare('UPDATE tables SET is_active = 1, updated_at = ? WHERE id = ?').run(
+          now(),
+          req.params.id,
+        );
+        recordAudit({
+          action: 'table.restored',
+          entityId: String(req.params.id),
+          entityName: table.number,
+        });
+      });
       const updated = db.prepare('SELECT * FROM tables WHERE id = ?').get(req.params.id);
       res.json({ table: tableShape(db, updated as any) });
     } catch (error: any) {
@@ -670,14 +734,24 @@ router.post(
           nowStr,
           order.id,
         );
-        db.prepare("UPDATE tables SET status = 'available', updated_at = ? WHERE id = ?").run(
-          nowStr,
-          sourceTableId,
-        );
+        releaseTableIfUnoccupied(db, sourceTableId, nowStr);
         db.prepare("UPDATE tables SET status = 'occupied', updated_at = ? WHERE id = ?").run(
           nowStr,
           target_table_id,
         );
+
+        recordAudit({
+          action: 'table.order_moved',
+          entityId: String(target_table_id),
+          entityName: targetTable.number,
+          details: {
+            order_id: order.id,
+            order_number: order.order_number,
+            from_table: sourceTable.number,
+            to_table: targetTable.number,
+          },
+          eventData: { source_table_id: sourceTableId, order_id: order.id },
+        });
 
         const updatedOrder = parseRowJson(
           db.prepare('SELECT * FROM orders WHERE id = ?').get(order.id) as any,
@@ -764,23 +838,34 @@ router.patch('/:id/status', requirePermission('tables.manage'), (req: Request, r
       }
     }
 
-    if (status === 'reserved') {
-      db.prepare(
-        'UPDATE tables SET status = ?, reservation_customer_id = ?, updated_at = ? WHERE id = ?',
-      ).run(status, normalizedReservationCustomerId, now(), req.params.id);
-    } else {
-      db.prepare('UPDATE tables SET status = ?, updated_at = ? WHERE id = ?').run(
-        status,
-        now(),
-        req.params.id,
-      );
-    }
-
-    const updated = db.prepare('SELECT * FROM tables WHERE id = ?').get(req.params.id) as {
-      status: string;
-      reservation_customer_id?: string | null;
-      [key: string]: unknown;
-    };
+    const updated = withTxn(() => {
+      if (status === 'reserved') {
+        db.prepare(
+          'UPDATE tables SET status = ?, reservation_customer_id = ?, updated_at = ? WHERE id = ?',
+        ).run(status, normalizedReservationCustomerId, now(), req.params.id);
+      } else {
+        db.prepare('UPDATE tables SET status = ?, updated_at = ? WHERE id = ?').run(
+          status,
+          now(),
+          req.params.id,
+        );
+      }
+      const saved = db.prepare('SELECT * FROM tables WHERE id = ?').get(req.params.id) as {
+        status: string;
+        number?: string;
+        reservation_customer_id?: string | null;
+        [key: string]: unknown;
+      };
+      recordAudit({
+        action: 'table.status_changed',
+        entityId: String(req.params.id),
+        entityName: saved.number,
+        before: table as Record<string, unknown>,
+        after: saved,
+        eventData: { status },
+      });
+      return saved;
+    });
     res.json({ table: { ...updated, ...reservationCustomerShape(db, updated) } });
   } catch (error: any) {
     res.locals.postHogError = error;

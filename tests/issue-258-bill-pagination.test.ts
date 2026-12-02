@@ -231,6 +231,332 @@ async function main() {
     );
     db.prepare("UPDATE sequences SET current_value = 0 WHERE name = 'bills'").run();
     strict.notEqual(generateBillNumber(), reusedCandidate);
+
+    console.log(
+      '\n─── Scenario D: bill-retention loyalty balance checks use exact decimal summation ───',
+    );
+    const prevCurrencyRow = db
+      .prepare("SELECT value FROM settings WHERE key = 'currency'")
+      .get() as { value: string | null } | undefined;
+    const prevCountryRow = db.prepare("SELECT value FROM settings WHERE key = 'country'").get() as
+      | { value: string | null }
+      | undefined;
+    const setSetting = (key: string, value: string) =>
+      db
+        .prepare('INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)')
+        .run(key, value, timestamp);
+    const setCurrency = (code: string) => setSetting('currency', code);
+    const createRetentionFixture = (
+      suffix: string,
+      opts?: {
+        phone?: string;
+        amounts?: Array<{ type: 'credit' | 'debit'; amount: number; desc?: string }>;
+      },
+    ) => {
+      const custId = `cust-n9-${suffix}`;
+      db.prepare(`INSERT INTO customers (id, name, phone, is_active) VALUES (?, ?, ?, 1)`).run(
+        custId,
+        `Customer ${suffix}`,
+        opts?.phone ?? null,
+      );
+      const orderRes = db
+        .prepare(
+          `INSERT INTO orders (order_number, user_id, customer_id, type, status, subtotal, total, created_at, updated_at)
+           VALUES (?, 'owner-test-001', ?, 'takeaway', 'completed', 10, 10, ?, ?)`,
+        )
+        .run(`ORD-N9-${suffix}`, custId, timestamp, timestamp);
+      const billNumber = `INV-N9-${suffix}`;
+      const billRes = db
+        .prepare(
+          `INSERT INTO bills (bill_number, order_id, customer_id, subtotal, total, paid_amount, balance, payment_status, created_at, updated_at)
+           VALUES (?, ?, ?, 10, 10, 10, 0, 'paid', ?, ?)`,
+        )
+        .run(billNumber, orderRes.lastInsertRowid, custId, timestamp, timestamp);
+      for (const entry of opts?.amounts ?? []) {
+        db.prepare(
+          `INSERT INTO loyalty_ledger (customer_id, bill_id, type, amount, description)
+           VALUES (?, ?, ?, ?, ?)`,
+        ).run(
+          custId,
+          billRes.lastInsertRowid,
+          entry.type,
+          entry.amount,
+          entry.desc ?? 'Adjustment',
+        );
+      }
+      return { custId, billId: Number(billRes.lastInsertRowid), billNumber };
+    };
+
+    try {
+      setCurrency('USD');
+      // 1) IEEE-754 zero residue (0.1 + 0.2 - 0.3 = 2.7755575615628914e-17) allows deactivation + same-phone reactivation.
+      const driftPhone = '+12025550188';
+      const driftZero = createRetentionFixture('drift-zero', {
+        phone: driftPhone,
+        amounts: [
+          { type: 'credit', amount: 0.1 },
+          { type: 'credit', amount: 0.2 },
+          { type: 'debit', amount: 0.3 },
+        ],
+      });
+      const driftImpact = await check(`/api/bills/${driftZero.billId}/retention`);
+      strict.equal(driftImpact.status, 200);
+      strict.equal(driftImpact.data.customer?.canDeactivate, true);
+      strict.equal(
+        (
+          await mutate(`/api/bills/${driftZero.billId}/retention`, {
+            action: 'archive',
+            deactivateCustomer: true,
+          })
+        ).status,
+        200,
+      );
+      strict.equal(
+        db.prepare('SELECT is_active FROM customers WHERE id = ?').get(driftZero.custId).is_active,
+        0,
+      );
+      const reactivated = await mutate('/api/customers', {
+        name: 'Customer drift-zero',
+        phone: driftPhone,
+      });
+      strict.equal(reactivated.status, 201);
+      strict.equal(reactivated.data?.customer?.id, driftZero.custId);
+      strict.equal(reactivated.data?.customer?.is_active, 1);
+
+      // 2) IEEE-754 non-zero residue (0.3 + 0.1 + 0.2 - 0.3 = 0.30000000000000004 vs reversiblePoints = 0.3).
+      const driftRevMismatch = createRetentionFixture('drift-rev-mismatch', {
+        amounts: [
+          { type: 'credit', amount: 0.3, desc: 'Cashback on bill INV-N9-drift-rev-mismatch' },
+          { type: 'credit', amount: 0.1, desc: 'Bonus' },
+          { type: 'credit', amount: 0.2, desc: 'Bonus' },
+          { type: 'debit', amount: 0.3, desc: 'Spend' },
+        ],
+      });
+      const revMismatchImpact = await check(`/api/bills/${driftRevMismatch.billId}/retention`);
+      strict.equal(revMismatchImpact.status, 200);
+      strict.equal(revMismatchImpact.data.customer?.canDeactivateAfterReversal, true);
+      strict.equal(
+        (
+          await mutate(`/api/bills/${driftRevMismatch.billId}/retention`, {
+            action: 'archive',
+            reversePoints: true,
+            deactivateCustomer: true,
+          })
+        ).status,
+        200,
+      );
+
+      // 3) Real sub-minor-unit balances (0.004, 0.006 vs 0.007) must NOT round to zero or allow negative reversal.
+      const subMinorZero = createRetentionFixture('sub-minor-004', {
+        amounts: [{ type: 'credit', amount: 0.004 }],
+      });
+      const subMinorZeroImpact = await check(`/api/bills/${subMinorZero.billId}/retention`);
+      strict.equal(subMinorZeroImpact.status, 200);
+      strict.equal(subMinorZeroImpact.data.customer?.canDeactivate, false);
+      strict.equal(
+        (
+          await mutate(`/api/bills/${subMinorZero.billId}/retention`, {
+            action: 'archive',
+            deactivateCustomer: true,
+          })
+        ).status,
+        409,
+      );
+
+      const subMinorMismatch = createRetentionFixture('sub-minor-006-007', {
+        amounts: [
+          { type: 'credit', amount: 0.007, desc: 'Cashback on bill INV-N9-sub-minor-006-007' },
+          { type: 'debit', amount: 0.001, desc: 'Spend' },
+        ],
+      });
+      const subMinorMismatchImpact = await check(`/api/bills/${subMinorMismatch.billId}/retention`);
+      strict.equal(subMinorMismatchImpact.status, 200);
+      strict.equal(subMinorMismatchImpact.data.reversiblePoints, 0);
+      strict.equal(subMinorMismatchImpact.data.customer?.canDeactivateAfterReversal, false);
+      strict.equal(
+        (
+          await mutate(`/api/bills/${subMinorMismatch.billId}/retention`, {
+            action: 'archive',
+            reversePoints: true,
+            deactivateCustomer: true,
+          })
+        ).status,
+        409,
+      );
+
+      // 4) 3-decimal currency (BHD): 0.001 is 1 fil (non-zero, must NOT deactivate);
+      //    0.001 + 0.002 - 0.003 is 0 fils (must deactivate).
+      setCurrency('BHD');
+      const bhdOneFil = createRetentionFixture('bhd-1fil', {
+        amounts: [{ type: 'credit', amount: 0.001 }],
+      });
+      const bhdOneFilImpact = await check(`/api/bills/${bhdOneFil.billId}/retention`);
+      strict.equal(bhdOneFilImpact.status, 200);
+      strict.equal(bhdOneFilImpact.data.customer?.canDeactivate, false);
+
+      const bhdZeroDrift = createRetentionFixture('bhd-0fil', {
+        amounts: [
+          { type: 'credit', amount: 0.001 },
+          { type: 'credit', amount: 0.002 },
+          { type: 'debit', amount: 0.003 },
+        ],
+      });
+      const bhdZeroImpact = await check(`/api/bills/${bhdZeroDrift.billId}/retention`);
+      strict.equal(bhdZeroImpact.status, 200);
+      strict.equal(bhdZeroImpact.data.customer?.canDeactivate, true);
+
+      // 5) Large-balance exact-zero and exact-reversal cases where IEEE-754 float SUM drifts > 1e-12 / 1e-11.
+      const largeBhdZero = createRetentionFixture('large-bhd-zero', {
+        amounts: [
+          { type: 'credit', amount: 10000.002 },
+          { type: 'credit', amount: 0.002 },
+          { type: 'credit', amount: 0.002 },
+          { type: 'debit', amount: 10000.006 },
+        ],
+      });
+      const largeBhdZeroImpact = await check(`/api/bills/${largeBhdZero.billId}/retention`);
+      strict.equal(largeBhdZeroImpact.status, 200);
+      strict.equal(largeBhdZeroImpact.data.customer?.canDeactivate, true);
+      strict.equal(
+        (
+          await mutate(`/api/bills/${largeBhdZero.billId}/retention`, {
+            action: 'archive',
+            deactivateCustomer: true,
+          })
+        ).status,
+        200,
+      );
+      strict.equal(
+        db.prepare('SELECT is_active FROM customers WHERE id = ?').get(largeBhdZero.custId)
+          .is_active,
+        0,
+      );
+
+      setCurrency('USD');
+      const largeUsdZero = createRetentionFixture('large-usd-zero', {
+        amounts: [
+          { type: 'credit', amount: 100000.01 },
+          { type: 'credit', amount: 0.01 },
+          { type: 'credit', amount: 0.01 },
+          { type: 'debit', amount: 100000.03 },
+        ],
+      });
+      const largeUsdZeroImpact = await check(`/api/bills/${largeUsdZero.billId}/retention`);
+      strict.equal(largeUsdZeroImpact.status, 200);
+      strict.equal(largeUsdZeroImpact.data.customer?.canDeactivate, true);
+      strict.equal(
+        (
+          await mutate(`/api/bills/${largeUsdZero.billId}/retention`, {
+            action: 'archive',
+            deactivateCustomer: true,
+          })
+        ).status,
+        200,
+      );
+      strict.equal(
+        db.prepare('SELECT is_active FROM customers WHERE id = ?').get(largeUsdZero.custId)
+          .is_active,
+        0,
+      );
+
+      const largeExactReversal = createRetentionFixture('large-exact-rev', {
+        amounts: [
+          { type: 'credit', amount: 100000.01, desc: 'Bonus' },
+          { type: 'credit', amount: 0.01, desc: 'Bonus' },
+          { type: 'credit', amount: 0.01, desc: 'Bonus' },
+          { type: 'debit', amount: 100000.03, desc: 'Spend' },
+          {
+            type: 'credit',
+            amount: 100000.01,
+            desc: 'Cashback on bill INV-N9-large-exact-rev',
+          },
+        ],
+      });
+      const largeRevImpact = await check(`/api/bills/${largeExactReversal.billId}/retention`);
+      strict.equal(largeRevImpact.status, 200);
+      strict.equal(largeRevImpact.data.reversiblePoints, 100000.01);
+      strict.equal(largeRevImpact.data.customer?.canDeactivateAfterReversal, true);
+      strict.equal(
+        (
+          await mutate(`/api/bills/${largeExactReversal.billId}/retention`, {
+            action: 'archive',
+            reversePoints: true,
+            deactivateCustomer: true,
+          })
+        ).status,
+        200,
+      );
+      strict.equal(
+        db.prepare('SELECT is_active FROM customers WHERE id = ?').get(largeExactReversal.custId)
+          .is_active,
+        0,
+      );
+
+      // 6) Exact decimal summation does not depend on regional settings: both customer-linked and walk-in bills succeed.
+      db.prepare("DELETE FROM settings WHERE key IN ('country', 'currency')").run();
+      const unconfiguredNonZeroGet = await check(`/api/bills/${bhdOneFil.billId}/retention`);
+      strict.equal(unconfiguredNonZeroGet.status, 200);
+      strict.equal(unconfiguredNonZeroGet.data.customer?.canDeactivate, false);
+      const unconfiguredNonZeroPost = await mutate(`/api/bills/${bhdOneFil.billId}/retention`, {
+        action: 'archive',
+        deactivateCustomer: true,
+      });
+      strict.equal(unconfiguredNonZeroPost.status, 409);
+      strict.notEqual(unconfiguredNonZeroPost.data?.error, 'regional_not_configured');
+
+      const unconfiguredZero = createRetentionFixture('unconfigured-zero', {
+        amounts: [
+          { type: 'credit', amount: 0.1 },
+          { type: 'credit', amount: 0.2 },
+          { type: 'debit', amount: 0.3 },
+        ],
+      });
+      const unconfiguredZeroGet = await check(`/api/bills/${unconfiguredZero.billId}/retention`);
+      strict.equal(unconfiguredZeroGet.status, 200);
+      strict.equal(unconfiguredZeroGet.data.customer?.canDeactivate, true);
+      const unconfiguredZeroPost = await mutate(`/api/bills/${unconfiguredZero.billId}/retention`, {
+        action: 'archive',
+        deactivateCustomer: true,
+      });
+      strict.equal(unconfiguredZeroPost.status, 200);
+      strict.equal(
+        db.prepare('SELECT is_active FROM customers WHERE id = ?').get(unconfiguredZero.custId)
+          .is_active,
+        0,
+      );
+
+      const walkInOrderRes = db
+        .prepare(
+          `INSERT INTO orders (order_number, user_id, customer_id, type, status, subtotal, total, created_at, updated_at)
+           VALUES ('ORD-N9-walkin', 'owner-test-001', NULL, 'takeaway', 'completed', 10, 10, ?, ?)`,
+        )
+        .run(timestamp, timestamp);
+      const walkInBillRes = db
+        .prepare(
+          `INSERT INTO bills (bill_number, order_id, customer_id, subtotal, total, paid_amount, balance, payment_status, created_at, updated_at)
+           VALUES ('INV-N9-walkin', ?, NULL, 10, 10, 10, 0, 'paid', ?, ?)`,
+        )
+        .run(walkInOrderRes.lastInsertRowid, timestamp, timestamp);
+      const walkInGet = await check(`/api/bills/${walkInBillRes.lastInsertRowid}/retention`);
+      strict.equal(walkInGet.status, 200);
+      strict.equal(walkInGet.data.canArchive, true);
+      strict.equal(walkInGet.data.customer, null);
+      const walkInArchive = await mutate(`/api/bills/${walkInBillRes.lastInsertRowid}/retention`, {
+        action: 'archive',
+      });
+      strict.equal(walkInArchive.status, 200);
+    } finally {
+      if (prevCountryRow?.value !== undefined && prevCountryRow.value !== null) {
+        setSetting('country', prevCountryRow.value);
+      } else {
+        db.prepare("DELETE FROM settings WHERE key = 'country'").run();
+      }
+      if (prevCurrencyRow?.value !== undefined && prevCurrencyRow.value !== null) {
+        setCurrency(prevCurrencyRow.value);
+      } else {
+        db.prepare("DELETE FROM settings WHERE key = 'currency'").run();
+      }
+    }
   } finally {
     server.close();
     closeDatabase();

@@ -56,6 +56,7 @@ const enTranslators = createTranslatorsForLocale(enBundle);
     'store',
     'receipts-printers',
     'payments',
+    'sounds',
     'appearance',
     'tax',
     'pos',

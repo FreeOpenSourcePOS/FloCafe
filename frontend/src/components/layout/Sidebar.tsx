@@ -26,6 +26,7 @@ import {
   Lock,
   KeyRound,
   Palette,
+  ScrollText,
   type LucideIcon,
 } from 'lucide-react';
 import { useTranslations, type AppConfig } from 'use-intl';
@@ -148,6 +149,13 @@ const ALL_NAV_ITEMS: NavItem[] = [
     labelKey: 'staff',
     icon: UserCog,
     permission: 'staff.view',
+    businessTypes: null,
+  },
+  {
+    href: '/audit',
+    labelKey: 'auditLog',
+    icon: ScrollText,
+    permission: 'audit.view',
     businessTypes: null,
   },
   {

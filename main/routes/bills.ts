@@ -91,7 +91,12 @@ export {
   reconcileSnapshotAllocations,
 };
 import { applyPayableRounding } from '../services/tax-engine';
-import { calculateOrderTotals, recomputeOrderTotals } from '../services/orders';
+import {
+  calculateOrderTotals,
+  recomputeOrderTotals,
+  releaseTableIfUnoccupied,
+} from '../services/orders';
+import { computeBillItemRefundAllocations, type RefundBillRecord } from '../services/refund';
 import {
   chargeIdsAfterToggle,
   getChargeDefinitions,
@@ -149,6 +154,8 @@ import {
   getCurrencyMinorUnitFactor,
   resolveTenantCurrency,
 } from '../countries';
+import { recordAudit } from '../services/audit-log';
+import { emitDomainEvent } from '../services/domain-events';
 
 const router = Router();
 router.use(billRetentionRoutes);
@@ -628,6 +635,32 @@ router.get('/', requirePermission('bills.read'), (req: Request, res: Response) =
   }
 });
 
+function attachItemRefundAllocations<T>(
+  db: ReturnType<typeof getDatabase>,
+  bill: RefundBillRecord,
+  order: T,
+): T {
+  if (!order || typeof order !== 'object' || !Array.isArray((order as { items?: unknown }).items)) {
+    return order;
+  }
+  const itemRefundAllocations = computeBillItemRefundAllocations(db, bill);
+  const billMinorFactor = getCurrencyMinorUnitFactor(getTenantCurrency());
+  const typedOrder = order as T & { items: Record<string, unknown>[] };
+  return {
+    ...typedOrder,
+    items: typedOrder.items.map((orderItem) => {
+      const allocatedCents = itemRefundAllocations.get(Number(orderItem.id));
+      return allocatedCents === undefined
+        ? orderItem
+        : {
+            ...orderItem,
+            refundable_amount_cents: allocatedCents,
+            refundable_amount: allocatedCents / billMinorFactor,
+          };
+    }),
+  };
+}
+
 router.get('/:id', requirePermission('bills.read'), (req: Request, res: Response) => {
   try {
     const db = getDatabase();
@@ -639,7 +672,11 @@ router.get('/:id', requirePermission('bills.read'), (req: Request, res: Response
       return res.status(404).json({ error: 'Bill not found' });
     }
 
-    const order = getOrderWithItems(db, (bill as any).order_id, Number((bill as any).id));
+    const order = attachItemRefundAllocations(
+      db,
+      bill as unknown as RefundBillRecord,
+      getOrderWithItems(db, (bill as any).order_id, Number((bill as any).id)),
+    );
     const customer = (bill as any).customer_id
       ? db.prepare('SELECT * FROM customers WHERE id = ?').get((bill as any).customer_id)
       : null;
@@ -678,7 +715,11 @@ router.get('/order/:orderId', requirePermission('bills.read'), (req: Request, re
       return res.status(404).json({ error: 'Bill not found for this order' });
     }
 
-    const order = getOrderWithItems(db, (bill as any).order_id, Number((bill as any).id));
+    const order = attachItemRefundAllocations(
+      db,
+      bill as unknown as RefundBillRecord,
+      getOrderWithItems(db, (bill as any).order_id, Number((bill as any).id)),
+    );
     const customer = (bill as any).customer_id
       ? db.prepare('SELECT * FROM customers WHERE id = ?').get((bill as any).customer_id)
       : null;
@@ -892,6 +933,14 @@ router.post('/generate', requirePermission('bills.generate'), (req: Request, res
       const newBill = parseRowJson(
         db.prepare('SELECT * FROM bills WHERE id = ?').get(runResult.lastInsertRowid),
       );
+      recordAudit({
+        action: 'bill.generated',
+        entityId: Number(runResult.lastInsertRowid),
+        entityName: billNumber,
+        amount: total,
+        details: { order_id },
+        eventData: { order_id: String(order_id), total },
+      });
       return { bill: newBill, isNew: true };
     });
     operationCommitted = true;
@@ -987,6 +1036,13 @@ export function createOrSyncBillForOrder(
       now(),
     );
 
+  // The caller's order operation is audited; this only announces the bill.
+  emitDomainEvent('bill.created', {
+    entity_type: 'bill',
+    entity_id: String(runResult.lastInsertRowid),
+    order_id: String(orderId),
+    total,
+  });
   return parseRowJson(
     db.prepare('SELECT * FROM bills WHERE id = ?').get(runResult.lastInsertRowid),
   );
@@ -2386,6 +2442,19 @@ router.post(
           );
           for (const entry of check.items) insertItem.run(billId, entry.item.id, entry.quantity);
         });
+        recordAudit({
+          action: 'bill.split',
+          entityId: txnSource.id,
+          entityName: txnSource.bill_number,
+          amount: txnSource.total,
+          details: {
+            order_id: txnSource.order_id,
+            bill_ids: billIds,
+            split_group_id: groupId,
+            check_count: billIds.length,
+          },
+          eventData: { order_id: String(txnSource.order_id), bill_ids: billIds },
+        });
         return billIds.map((id) =>
           parseRowJson(db.prepare('SELECT * FROM bills WHERE id = ?').get(id)),
         );
@@ -3090,17 +3159,33 @@ export function reconcileOrderSettlement(
         db.prepare(
           "UPDATE orders SET status = 'completed', completed_at = ?, updated_at = ? WHERE id = ?",
         ).run(changedAt, changedAt, orderRow.id);
+        emitDomainEvent('order.completed', {
+          entity_type: 'order',
+          entity_id: String(orderRow.id),
+        });
         if (orderRow.table_id) {
-          db.prepare("UPDATE tables SET status = 'available', updated_at = ? WHERE id = ?").run(
-            changedAt,
-            orderRow.table_id,
-          );
+          const nextTableStatus = releaseTableIfUnoccupied(db, orderRow.table_id, changedAt);
+          if (nextTableStatus) {
+            emitDomainEvent('table.status_changed', {
+              entity_type: 'table',
+              entity_id: String(orderRow.table_id),
+              status: nextTableStatus,
+            });
+          }
         }
       }
     }
   }
 
   return { orderFullyPaid, orderRow };
+}
+
+function emitBillPaid(bill: { id: number | string; order_id: number | string }): void {
+  emitDomainEvent('bill.paid', {
+    entity_type: 'bill',
+    entity_id: String(bill.id),
+    order_id: String(bill.order_id),
+  });
 }
 
 export function completeExactBalanceSettlement(
@@ -3184,6 +3269,8 @@ export function completeExactBalanceSettlement(
       );
     }
   }
+
+  if (bill.payment_status !== 'paid') emitBillPaid(updatedBill);
 
   if (!wasAlreadySettled) {
     queueExactBalanceAutomation(db, Number(bill.id), loyaltyPointsEarned);
@@ -3317,6 +3404,15 @@ function applyPaymentBatch(
       db.prepare(
         `UPDATE bills SET payment_status = 'paid', paid_at = COALESCE(paid_at, ?), balance = 0, updated_at = ? WHERE id = ?`,
       ).run(changedAt, changedAt, billId);
+      recordAudit({
+        action: 'bill.payment_recorded',
+        entityId: bill.id,
+        entityName: bill.bill_number,
+        amount: 0,
+        details: { order_id: bill.order_id, methods: [], payment_status: 'paid' },
+        eventData: { order_id: String(bill.order_id), amount: 0 },
+      });
+      emitBillPaid(bill);
     }
     const settlementResult = reconcileOrderSettlement(
       db,
@@ -3461,6 +3557,26 @@ function applyPaymentBatch(
     changedAt,
     billId,
   );
+  const recordedAmount = prepared.reduce((sum, line) => sum + line.amountCents, 0) / minorFactor;
+  const methods = prepared.map((line) => ({
+    method: line.payment.method,
+    payment_method_id: line.payment.payment_method_id,
+    amount: line.amountCents / minorFactor,
+  }));
+  recordAudit({
+    action: 'bill.payment_recorded',
+    entityId: bill.id,
+    entityName: bill.bill_number,
+    amount: recordedAmount,
+    details: { order_id: bill.order_id, methods, payment_status: paymentStatus },
+    eventData: {
+      order_id: String(bill.order_id),
+      amount: recordedAmount,
+      payment_status: paymentStatus,
+    },
+  });
+  if (paymentStatus === 'paid') emitBillPaid(bill);
+
   let loyaltyPointsEarned = 0;
   let orderFullyPaid = false;
   if (paymentStatus === 'paid') {

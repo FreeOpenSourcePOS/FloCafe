@@ -359,6 +359,7 @@ test('OrdersPage renders Load More and fetches the next page when search is empt
     '@/components/orders/BillRetentionDialog': { BillRetentionDialog: () => null },
     '@/components/orders/OrdersMasterList': { OrdersMasterList: MasterListStub },
     '@/components/orders/OrderDetailPanel': { OrderDetailPanel: () => null },
+    '@/components/removal/RemovalDialog': { RemovalDialog: () => null },
   };
 
   moduleApi._load = function (request: string, parent: any, isMain: boolean) {
@@ -794,6 +795,7 @@ test('FloorplanEditor View order navigates to /orders?table=<id> and OrdersPage 
     '@/components/orders/BillRetentionDialog': { BillRetentionDialog: () => null },
     '@/components/orders/OrdersMasterList': { OrdersMasterList: MasterListStub },
     '@/components/orders/OrderDetailPanel': { OrderDetailPanel: () => null },
+    '@/components/removal/RemovalDialog': { RemovalDialog: () => null },
   };
 
   moduleApi._load = function (request: string, parent: any, isMain: boolean) {

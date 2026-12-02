@@ -36,6 +36,8 @@ import { API_JSON_BODY_LIMIT } from './http-limits';
 import { buildCspHeader } from './csp';
 import { resolveContainedPath } from './lib/path-containment';
 import { setServerPort } from './server-state';
+import { changeContextMiddleware, setRefusalObserver } from './services/change-context';
+import { observeApprovalRefusal } from './services/approval-audit';
 export { getServerPort, getLocalIP, getAllLocalIPs } from './server-state';
 
 let server: http.Server | null = null;
@@ -205,6 +207,8 @@ export function resolveStaticPage(frontendDir: string, reqPath: string): string 
   return fs.existsSync(candidate) ? candidate : path.join(frontendDir, 'index.html');
 }
 
+setRefusalObserver(observeApprovalRefusal);
+
 export function startServer(): Promise<void> {
   stopPromise = null;
   stopping = false;
@@ -218,12 +222,14 @@ export function startServer(): Promise<void> {
     // Scope the anonymous pre-login route to a body limit far below the
     // general API import limit, so it can't force a large allocation.
     app.use('/api/support-ticket/pre-login', express.json({ limit: '300kb' }));
+    // A 1 MB sound is about 1.37 MB as base64.
+    app.use('/api/sounds', express.json({ limit: '1500kb' }));
     app.use(express.json({ limit: API_JSON_BODY_LIMIT }));
     app.use((error: any, req: Request, res: Response, next: NextFunction) => {
       if (error?.type === 'entity.too.large') {
         res.status(413).json({
           error:
-            req.path === '/api/support-ticket/pre-login'
+            req.path === '/api/support-ticket/pre-login' || req.path.startsWith('/api/sounds')
               ? 'Request body is too large.'
               : `Request body is too large. JSON imports are limited to ${API_JSON_BODY_LIMIT}; use Backup/Restore for full database migration.`,
         });
@@ -261,6 +267,7 @@ export function startServer(): Promise<void> {
 
     // ── Auth middleware (skips /api/health and /api/auth) ─────────────
     app.use(requireAuth);
+    app.use(changeContextMiddleware('pos'));
 
     // ── API health check ───────────────────────────────────────────────
     app.get('/api/health', (_req: Request, res: Response) => {

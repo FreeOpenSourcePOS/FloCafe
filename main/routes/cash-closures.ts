@@ -85,6 +85,8 @@ import {
   type PaymentMethodBreakdownOptions,
 } from '../services/payment-method-breakdown';
 import { cloudSync } from '../services/cloud-sync';
+import { recordAudit } from '../services/audit-log';
+import { fromMinorUnits } from '../services/audit-amount';
 
 export { paymentMethodBreakdown, type PaymentMethodBreakdownOptions };
 
@@ -1280,6 +1282,17 @@ router.post(
           }
           throw error;
         }
+        recordAudit({
+          action: 'cash_movement.recorded',
+          entityId: movementId,
+          amount: fromMinorUnits(amountCents),
+          details: {
+            movement_type: movementType,
+            amount_cents: amountCents,
+            business_date: businessDate,
+            reason,
+          },
+        });
         transactionBodyCompleted = true;
         return movementId;
       });
@@ -1346,13 +1359,21 @@ router.post(
       const db = getDatabase();
       withTxn(() => {
         const movement = db.prepare(`SELECT * FROM cash_drawer_movements WHERE id = ?`).get(id) as
-          | { business_date: string; voided_at: string | null }
+          | { business_date: string; voided_at: string | null; cash_session_id: number | null }
           | undefined;
         if (!movement) throw httpError('Cash movement not found', 404, 'movement_unavailable');
         if (movement.voided_at)
           throw httpError('Cash movement is already voided', 409, 'movement_already_voided');
         if (closedDayExists(db, movement.business_date))
           throw httpError('This day is already closed', 409, 'day_already_closed');
+        if (movement.cash_session_id != null && Number(movement.cash_session_id) > 0) {
+          const session = db
+            .prepare(`SELECT status FROM cash_sessions WHERE id = ?`)
+            .get(Number(movement.cash_session_id)) as { status: string } | undefined;
+          if (!session || session.status !== 'open') {
+            throw httpError('Shift is already closed', 409, 'session_already_closed');
+          }
+        }
         // Money moved by an expense entry is corrected through the expense
         // ledger: the reversal writes the offsetting row and keeps this link.
         if (
@@ -1370,6 +1391,18 @@ router.post(
         WHERE id = ? AND voided_at IS NULL
       `,
         ).run(now(), voidedBy, reason, id);
+        const voided = movement as unknown as { amount_cents: number; movement_type: string };
+        recordAudit({
+          action: 'cash_movement.voided',
+          entityId: id,
+          amount: fromMinorUnits(voided.amount_cents),
+          details: {
+            movement_type: voided.movement_type,
+            amount_cents: voided.amount_cents,
+            business_date: movement.business_date,
+            reason,
+          },
+        });
         transactionBodyCompleted = true;
       });
       operationCommitted = true;
@@ -1600,6 +1633,19 @@ router.post('/', requirePermission('cash.day-close'), (req: Request, res: Respon
         }
       }
 
+      recordAudit({
+        action: 'cash_day.closed',
+        entityId: id as number,
+        entityName: businessDate,
+        amount: fromMinorUnits(countedCashCents),
+        details: {
+          z_number: zNumber,
+          counted_cash_cents: countedCashCents,
+          expected_cash_cents: expectedCashCents,
+          variance_cents: varianceCents,
+        },
+        eventData: { business_date: businessDate, z_number: zNumber },
+      });
       transactionBodyCompleted = true;
       return {
         id,

@@ -42,7 +42,11 @@ const { authRoutes } = require('../main/routes/auth');
 
 function count(table: string): number {
   const db = getDatabase();
-  return (db.prepare(`SELECT COUNT(*) as count FROM ${table}`).get() as { count: number }).count;
+  return (
+    db.prepare(`SELECT COUNT(*) as count FROM ${table}`).get() as {
+      count: number;
+    }
+  ).count;
 }
 
 function setting(key: string): string | null {
@@ -376,7 +380,10 @@ async function main() {
     assert.equal(count('users'), 1, 'setup creates the first owner');
     const ownerRow = getDatabase()
       .prepare('SELECT terms_accepted_at, pin_hash FROM users WHERE email = ?')
-      .get('owner@example.com') as { terms_accepted_at: string | null; pin_hash: string | null };
+      .get('owner@example.com') as {
+      terms_accepted_at: string | null;
+      pin_hash: string | null;
+    };
     assert.ok(
       ownerRow.terms_accepted_at,
       'terms acceptance is stamped with a timestamp on the owner record',

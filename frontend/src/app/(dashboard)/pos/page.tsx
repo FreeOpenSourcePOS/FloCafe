@@ -1541,8 +1541,11 @@ export default function POSPage() {
   };
 
   const refreshTablesIfTableTaken = (error: unknown) => {
-    const data = (error as { response?: { data?: { display_code?: unknown } } })?.response?.data;
-    if (data?.display_code === 'table_has_active_order') void refreshTables();
+    const data = (error as { response?: { data?: { display_code?: unknown; code?: unknown } } })
+      ?.response?.data;
+    if (data?.display_code === 'table_has_active_order' || data?.code === 'table_occupied') {
+      void refreshTables();
+    }
   };
 
   const terminalHomeOverride = useMemo(

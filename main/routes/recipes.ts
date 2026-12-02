@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import { getDatabase } from '../db';
+import { getDatabase, withTxn } from '../db';
 import { requirePermission } from '../services/authorization';
 import {
   deleteRecipe,
@@ -10,6 +10,7 @@ import {
 } from '../services/recipes';
 import { cloudSync } from '../services/cloud-sync';
 import { serializeOperationFailure } from '../lib/operation-failure';
+import { recordAudit } from '../services/audit-log';
 
 const router = Router();
 
@@ -32,6 +33,22 @@ function sendError(res: Response, error: unknown): void {
   res
     .status(statusCode)
     .json({ error: statusCode >= 500 ? 'Internal server error' : details.message });
+}
+
+function productName(productId: string): string | null {
+  const row = getDatabase().prepare('SELECT name FROM products WHERE id = ?').get(productId) as
+    | { name: string }
+    | undefined;
+  return row?.name ?? null;
+}
+
+function recipeSummary(recipe: ReturnType<typeof getRecipeByProduct>) {
+  if (!recipe) return null;
+  return {
+    yield_quantity: recipe.yield_quantity,
+    is_active: recipe.is_active,
+    items: recipe.items.map((item) => ({ supply_id: item.supply_id, quantity: item.quantity })),
+  };
 }
 
 router.get('/', requirePermission('supplies.manage'), (_req: Request, res: Response) => {
@@ -61,11 +78,22 @@ router.put(
   (req: Request, res: Response) => {
     try {
       const body = req.body || {};
-      const recipe = saveRecipe(getDatabase(), {
-        productId: String(req.params.productId),
-        yieldQuantity: body.yield_quantity,
-        isActive: body.is_active,
-        items: body.items,
+      const productId = String(req.params.productId);
+      const recipe = withTxn(() => {
+        const before = getRecipeByProduct(getDatabase(), productId);
+        const saved = saveRecipe(getDatabase(), {
+          productId,
+          yieldQuantity: body.yield_quantity,
+          isActive: body.is_active,
+          items: body.items,
+        });
+        recordAudit({
+          action: 'recipe.updated',
+          entityId: productId,
+          entityName: productName(productId),
+          details: { previous: recipeSummary(before), saved: recipeSummary(saved) },
+        });
+        return saved;
       });
       res.json({ recipe });
     } catch (error: unknown) {
@@ -79,7 +107,17 @@ router.delete(
   requirePermission('supplies.manage'),
   (req: Request, res: Response) => {
     try {
-      deleteRecipe(getDatabase(), String(req.params.productId));
+      const productId = String(req.params.productId);
+      withTxn(() => {
+        const before = getRecipeByProduct(getDatabase(), productId);
+        deleteRecipe(getDatabase(), productId);
+        recordAudit({
+          action: 'recipe.deleted',
+          entityId: productId,
+          entityName: productName(productId),
+          details: { previous: recipeSummary(before) },
+        });
+      });
       res.json({ success: true });
     } catch (error: unknown) {
       sendError(res, error);

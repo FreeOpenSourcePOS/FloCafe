@@ -24,6 +24,8 @@ import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { useFormatDate } from '@/hooks/useFormatDate';
 import { useFormatNumber } from '@/hooks/useFormatNumber';
 import { tenantCan } from '@/lib/permissions';
+import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalDialog';
+import { ArchivedButton } from '@/components/removal/ArchivedButton';
 
 const SUPPLY_UNITS = ['each', 'g', 'kg', 'ml', 'l'] as const;
 type SupplyUnit = (typeof SUPPLY_UNITS)[number];
@@ -159,8 +161,7 @@ export default function InventoryPage() {
     items: [] as { supply_id: string; quantity: string; unit: SupplyUnit }[],
   });
 
-  const [deletingSupply, setDeletingSupply] = useState<Supply | null>(null);
-  const [deletingRecipe, setDeletingRecipe] = useState<Recipe | null>(null);
+  const [removal, setRemoval] = useState<RemovalTarget | null>(null);
 
   // A first-page refresh owns the movement cursor: leaving it live here would
   // let Load more supersede the refresh and append an older page.
@@ -402,34 +403,6 @@ export default function InventoryPage() {
     }
   };
 
-  const handleDeleteSupply = async () => {
-    if (!deletingSupply) return;
-    try {
-      await api.delete(`/supplies/${deletingSupply.id}`);
-      toast.success(tCommon('delete'));
-      setDeletingSupply(null);
-      refresh();
-    } catch (err: unknown) {
-      const message =
-        err instanceof Error && 'response' in err
-          ? (err as { response?: { data?: { error?: string } } }).response?.data?.error
-          : undefined;
-      toast.error(message || t('deleteFailed'));
-    }
-  };
-
-  const handleDeleteRecipe = async () => {
-    if (!deletingRecipe) return;
-    try {
-      await api.delete(`/recipes/product/${deletingRecipe.product_id}`);
-      toast.success(tCommon('delete'));
-      setDeletingRecipe(null);
-      refresh();
-    } catch {
-      toast.error(t('deleteFailed'));
-    }
-  };
-
   // Recipes come from one unpaginated list, so this filter always sees every
   // recipe; movements are searched on the server (see the movements request).
   const normalizedRecipeSearch = recipeSearch.trim().toLowerCase();
@@ -528,6 +501,7 @@ export default function InventoryPage() {
               />
               {t('includeInactive')}
             </label>
+            <ArchivedButton entities={['supply']} onChanged={refresh} />
           </div>
 
           <div
@@ -641,7 +615,7 @@ export default function InventoryPage() {
                         <Button
                           variant="ghost"
                           size="sm"
-                          onClick={() => setDeletingSupply(s)}
+                          onClick={() => setRemoval({ entity: 'supply', id: s.id })}
                           title={tCommon('delete')}
                         >
                           <Trash2 size={14} />
@@ -771,7 +745,7 @@ export default function InventoryPage() {
                           <Button
                             variant="ghost"
                             size="sm"
-                            onClick={() => setDeletingRecipe(r)}
+                            onClick={() => setRemoval({ entity: 'recipe', id: r.product_id })}
                             title={tCommon('delete')}
                           >
                             <Trash2 size={14} />
@@ -1296,45 +1270,7 @@ export default function InventoryPage() {
         </div>
       )}
 
-      {deletingSupply && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-card rounded-2xl p-6 w-full max-w-sm">
-            <h2 className="text-lg font-bold mb-2">{tCommon('delete')}</h2>
-            <p className="text-sm text-muted-foreground mb-4">
-              {t('confirmDeleteSupply', { name: deletingSupply.name })}
-            </p>
-            <div className="flex gap-2 justify-end">
-              <Button variant="outline" onClick={() => setDeletingSupply(null)}>
-                {tCommon('cancel')}
-              </Button>
-              <Button variant="destructive" onClick={handleDeleteSupply}>
-                {tCommon('delete')}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {deletingRecipe && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-card rounded-2xl p-6 w-full max-w-sm">
-            <h2 className="text-lg font-bold mb-2">{tCommon('delete')}</h2>
-            <p className="text-sm text-muted-foreground mb-4">
-              {t('confirmDeleteRecipe', {
-                name: deletingRecipe.product_name || deletingRecipe.product_id,
-              })}
-            </p>
-            <div className="flex gap-2 justify-end">
-              <Button variant="outline" onClick={() => setDeletingRecipe(null)}>
-                {tCommon('cancel')}
-              </Button>
-              <Button variant="destructive" onClick={handleDeleteRecipe}>
-                {tCommon('delete')}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      <RemovalDialog target={removal} onClose={() => setRemoval(null)} onDone={refresh} />
     </div>
   );
 }

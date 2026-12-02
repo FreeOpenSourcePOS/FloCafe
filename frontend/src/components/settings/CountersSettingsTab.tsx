@@ -2,16 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { useTranslations } from 'use-intl';
-import {
-  Layers,
-  Plus,
-  Edit2,
-  Trash2,
-  CheckCircle2,
-  XCircle,
-  AlertCircle,
-  Loader2,
-} from 'lucide-react';
+import { Layers, Plus, Edit2, Trash2, CheckCircle2, XCircle, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
 import { Toggle } from '@/components/settings/Toggle';
@@ -25,6 +16,7 @@ import {
 } from '@/components/ui/dialog';
 import api from '@/lib/api';
 import toast from 'react-hot-toast';
+import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalDialog';
 
 export interface CounterItem {
   id: string;
@@ -59,8 +51,7 @@ export function CountersSettingsTab({ isOwner }: Props) {
   const [sortOrder, setSortOrder] = useState(0);
   const [savingCounter, setSavingCounter] = useState(false);
 
-  // Delete confirmation state
-  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [removal, setRemoval] = useState<RemovalTarget | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -203,19 +194,6 @@ export function CountersSettingsTab({ isOwner }: Props) {
     }
   };
 
-  const handleDeleteCounter = async (id: string) => {
-    if (!isOwner) return;
-    try {
-      await api.delete(`/counters/${id}`);
-      toast.success(t('counterDeleted'));
-      setDeletingId(null);
-      void loadData();
-    } catch (err: unknown) {
-      const errorObj = err as { response?: { data?: { error?: string } } };
-      toast.error(errorObj.response?.data?.error || tCommon('failedToDelete'));
-    }
-  };
-
   const getRoleLabel = (r: 'ordering' | 'payment' | 'combined') => {
     switch (r) {
       case 'ordering':
@@ -355,7 +333,7 @@ export function CountersSettingsTab({ isOwner }: Props) {
                               variant="ghost"
                               size="sm"
                               disabled={!isOwner}
-                              onClick={() => setDeletingId(counter.id)}
+                              onClick={() => setRemoval({ entity: 'counter', id: counter.id })}
                               className="h-8 w-8 p-0 text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/40"
                               title={tCommon('delete')}
                             >
@@ -447,29 +425,11 @@ export function CountersSettingsTab({ isOwner }: Props) {
         </DialogContent>
       </Dialog>
 
-      {/* Delete Confirmation Modal */}
-      <Dialog open={Boolean(deletingId)} onOpenChange={(open) => !open && setDeletingId(null)}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-red-600">
-              <AlertCircle size={20} />
-              {t('confirmDeleteCounter')}
-            </DialogTitle>
-            <DialogDescription>{t('confirmDeleteCounterDesc')}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="pt-2">
-            <Button variant="outline" onClick={() => setDeletingId(null)}>
-              {tCommon('cancel')}
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => deletingId && handleDeleteCounter(deletingId)}
-            >
-              {tCommon('delete')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <RemovalDialog
+        target={removal}
+        onClose={() => setRemoval(null)}
+        onDone={() => void loadData()}
+      />
     </SettingsTabShell>
   );
 }

@@ -49,6 +49,7 @@ import {
   consumeRestoreFileSelection,
   peekRestoreFileSelection,
 } from '../services/restore-file-selection';
+import { captureAuditActor, recordAudit, recordStandaloneAudit } from '../services/audit-log';
 
 const router = Router();
 
@@ -85,9 +86,12 @@ const EXPORT_EXCLUDE_TABLES = new Set([
   'kds_pairing_tokens',
   'customer_display_tokens',
   'revoked_tokens',
+  'integration_events',
+  'audit_prune_window',
 ]);
 
 const IMPORT_BLOCKED_SECURITY_TABLES = new Set([
+  'audit_log',
   'role_permission_overrides',
   'user_permission_overrides',
   'authorization_audit_log',
@@ -165,6 +169,7 @@ router.get('/export', requirePermission('database.manage'), (req: Request, res: 
 
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    recordStandaloneAudit({ action: 'database.exported', details: { format: 'json' } });
     res.json({
       version: 1,
       app: 'FloDesktop',
@@ -698,6 +703,15 @@ router.post(
                 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
               `).run(now());
               rebuildSearchIndex(db);
+              recordAudit({
+                action: 'database.imported',
+                details: {
+                  overwrite: Boolean(overwrite),
+                  import_schema_version: importSchemaVersion,
+                  tables: importedTables.length,
+                  placeholder_users: placeholderUsersCreated,
+                },
+              });
               db.exec('COMMIT');
               const cleanup = googleDrive.completeDatabaseRestore();
               try {
@@ -833,6 +847,11 @@ router.post(
         undefined,
         getHttpRequestSignal(req),
       );
+      recordStandaloneAudit({
+        action: 'backup.created',
+        entityName: path.basename(backupPath),
+        details: { destination: 'local', kind: 'manual' },
+      });
       res.json({
         success: true,
         path: backupPath,
@@ -890,6 +909,7 @@ export async function handleRestoreFromPickedFile(req: Request, res: Response) {
   const currentVersion = getCurrentSchemaVersion();
   const versionMismatch = backupVersion !== currentVersion;
 
+  const actor = captureAuditActor((req as Request & { user?: { userId?: string } }).user?.userId);
   await googleDrive.prepareForDatabaseRestore();
   try {
     const restoreResult = await withDatabaseMaintenanceLock(
@@ -903,6 +923,15 @@ export async function handleRestoreFromPickedFile(req: Request, res: Response) {
     clearUserAuthCache();
     clearInMemoryRevokedTokens();
     clearJWTSecretCache();
+    recordStandaloneAudit({
+      action: 'database.restored',
+      actor,
+      details: {
+        source: 'file',
+        backup_schema_version: backupVersion,
+        mode: restoreResult.mode,
+      },
+    });
     res.json({
       success: true,
       mode: restoreResult.mode,
@@ -942,6 +971,7 @@ router.get(
       // Download a clean checkpointed backup rather than streaming the live WAL
       // file. The temporary snapshot is independent of later restore/reset work.
       await createBackup(snapshotPath, getHttpRequestSignal(req));
+      recordStandaloneAudit({ action: 'database.exported', details: { format: 'sqlite' } });
       const signal = getHttpRequestSignal(req);
       const download = new Promise<void>((resolve, reject) => {
         let settled = false;

@@ -55,6 +55,8 @@ import type {
   ProductVariant,
 } from '@/lib/types';
 import { cartItemToOrderItem } from '@/lib/cart-order-item';
+import { SoundAlertCenter } from '@/components/sound/SoundAlertCenter';
+import { soundTransport } from '@/lib/sound/client';
 
 type User = {
   id: string;
@@ -206,6 +208,7 @@ export default function ServerStandalonePage() {
   // Fall back to caller-supplied localized message for server-app errors without dotted error codes.
   const apiErrorT = (key: string): string => key;
   const api = useMemo(() => (typeof window !== 'undefined' ? createApi() : null), []);
+  const soundClient = useMemo(() => (api ? soundTransport(api, '/api') : null), [api]);
   const [loading, setLoading] = useState(true);
   const [loginLoading, setLoginLoading] = useState(false);
   const [email, setEmail] = useState('');
@@ -1796,6 +1799,7 @@ export default function ServerStandalonePage() {
 
   return (
     <div className="min-h-screen bg-background text-foreground">
+      {soundClient && <SoundAlertCenter key={user.id} surface="pos" transport={soundClient} />}
       <header className="sticky top-0 z-20 border-b border-border bg-card/95 px-3 py-2 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand text-white">

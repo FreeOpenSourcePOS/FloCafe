@@ -5,6 +5,8 @@ import { getDatabase, now, generateShortId } from '../db';
 import { requirePermission } from '../services/authorization';
 import { cloudSync } from '../services/cloud-sync';
 import { serializeOperationFailure } from '../lib/operation-failure';
+import { recordAudit } from '../services/audit-log';
+import { emitDomainEvent } from '../services/domain-events';
 
 const router = Router();
 const configuredCategoryWriteLimit = Number.parseInt(
@@ -205,7 +207,7 @@ function normalizeCategoryIdentityName(name: string): string {
   return name.trim().toLowerCase();
 }
 
-function findDuplicateSiblingCategory(
+export function findDuplicateSiblingCategory(
   db: ReturnType<typeof getDatabase>,
   name: string,
   parentId: string | null,
@@ -278,6 +280,45 @@ function captureCategoryDeleteRejection(
   }
 }
 
+export function externalCategoryInventoryLinks(
+  db: ReturnType<typeof getDatabase>,
+  categoryId: string,
+): number {
+  const productLinks = Number(
+    (
+      db
+        .prepare(
+          `SELECT COUNT(*) AS n
+           FROM products dep
+           JOIN products target ON target.id = dep.inventory_product_id
+           WHERE target.category_id = ?
+             AND target.deleted_at IS NULL
+             AND dep.deleted_at IS NULL
+             AND (dep.category_id IS NULL OR dep.category_id != ?)`,
+        )
+        .get(categoryId, categoryId) as { n: number }
+    ).n,
+  );
+  const variantLinks = Number(
+    (
+      db
+        .prepare(
+          `SELECT COUNT(*) AS n
+           FROM product_variants v
+           JOIN products owner ON owner.id = v.product_id
+           JOIN products target ON target.id = v.inventory_product_id
+           WHERE target.category_id = ?
+             AND target.deleted_at IS NULL
+             AND v.is_active = 1
+             AND owner.deleted_at IS NULL
+             AND (owner.category_id IS NULL OR owner.category_id != ?)`,
+        )
+        .get(categoryId, categoryId) as { n: number }
+    ).n,
+  );
+  return productLinks + variantLinks;
+}
+
 class CategoryDeleteValidationError extends Error {
   constructor(
     readonly validationCode: 'action_invalid' | 'target_invalid' | 'target_cycle' | 'self_target',
@@ -286,6 +327,8 @@ class CategoryDeleteValidationError extends Error {
     super(message);
   }
 }
+
+class CategoryDeleteConflictError extends Error {}
 
 function serializeCategory(category: any): any {
   if (!category) return category;
@@ -494,6 +537,7 @@ function createCategory(req: Request, res: Response) {
         );
         for (const addonGroupId of addonGroupValidation.ids) insertAddonGroup.run(id, addonGroupId);
       }
+      recordAudit({ action: 'category.created', entityId: id, entityName: categoryName });
     });
     insertCategory();
 
@@ -577,6 +621,11 @@ function reorderCategories(req: Request, res: Response) {
         if (existing.sort_order !== index) {
           updateSortOrder.run(index, timestamp, id);
         }
+      });
+      recordAudit({
+        action: 'category.reordered',
+        entityId: normalizedParentId,
+        details: { category_ids: trimmedIds },
       });
     });
 
@@ -746,6 +795,21 @@ function updateCategory(req: Request, res: Response) {
         for (const addonGroupId of addonGroupValidation.ids)
           insertAddonGroup.run(categoryId, addonGroupId);
       }
+      const saved = db.prepare('SELECT * FROM categories WHERE id = ?').get(categoryId) as Record<
+        string,
+        unknown
+      >;
+      recordAudit({
+        action: 'category.updated',
+        entityId: categoryId,
+        entityName: String(saved.name ?? ''),
+        before: category,
+        after: saved,
+        details:
+          addonGroupValidation.ids !== undefined
+            ? { addon_group_ids: addonGroupValidation.ids }
+            : undefined,
+      });
     });
     saveCategory();
 
@@ -812,6 +876,11 @@ function deleteCategory(req: Request, res: Response) {
     }
 
     const deleteCategory = db.transaction(() => {
+      const affectedProductIds = (
+        db
+          .prepare('SELECT id FROM products WHERE category_id = ? AND deleted_at IS NULL')
+          .all(categoryId) as { id: string }[]
+      ).map((row) => row.id);
       if (action === 'reassign') {
         if (!reassign_to)
           throw new CategoryDeleteValidationError(
@@ -835,6 +904,11 @@ function deleteCategory(req: Request, res: Response) {
           'UPDATE products SET category_id = ?, updated_at = ? WHERE category_id = ? AND deleted_at IS NULL',
         ).run(reassign_to, now(), categoryId);
       } else if (action === 'delete_all') {
+        if (externalCategoryInventoryLinks(db, categoryId) > 0) {
+          throw new CategoryDeleteConflictError(
+            'Cannot delete products in this category because other items outside this category take their stock from them. Reassign the products or unlink their inventory first.',
+          );
+        }
         db.prepare(
           'UPDATE products SET deleted_at = ?, updated_at = ? WHERE category_id = ? AND deleted_at IS NULL',
         ).run(now(), now(), categoryId);
@@ -851,10 +925,32 @@ function deleteCategory(req: Request, res: Response) {
         now(),
         categoryId,
       );
+      recordAudit({
+        action: 'category.archived',
+        entityId: categoryId,
+        entityName: String((category as { name?: unknown }).name ?? ''),
+        details: {
+          resolution: action ?? 'empty',
+          product_count: affectedProductIds.length,
+          reassigned_to: action === 'reassign' ? reassign_to : undefined,
+        },
+      });
+      for (const productId of affectedProductIds) {
+        emitDomainEvent(
+          action === 'delete_all' ? 'menu.product.archived' : 'menu.product.updated',
+          {
+            entity_type: 'product',
+            entity_id: productId,
+          },
+        );
+      }
     });
     try {
       deleteCategory();
     } catch (error: any) {
+      if (error instanceof CategoryDeleteConflictError) {
+        return res.status(409).json({ error: error.message });
+      }
       if (error instanceof CategoryDeleteValidationError)
         captureCategoryDeleteRejection(error.validationCode);
       return res.status(400).json({ error: error.message });

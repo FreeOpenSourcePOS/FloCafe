@@ -29,19 +29,10 @@ jobs:
             arch: x64
             target: --linux
             extra-deps: sudo apt-get update -qq && sudo apt-get install -y fakeroot dpkg xvfb
-          # better-sqlite3 >= v13 ships prebuilt binaries for all platforms,
-          # so no native cross-compilation is needed. Both builds run on the
-          # same ARM64 runner; electron-builder packages the correct prebuild
-          # and afterPack.js validates the architecture.
-          - name: macos-x64
+          # better-sqlite3 >= v13 ships prebuilt binaries for all platforms, so one
+          # ARM64 macOS runner tests once and packages both x64 and arm64.
+          - name: macos
             os: macos-latest
-            arch: x64
-            target: --mac --x64
-            extra-deps: echo "No extra deps needed"
-          - name: macos-arm64
-            os: macos-latest
-            arch: arm64
-            target: --mac --arm64
             extra-deps: echo "No extra deps needed"
           - name: windows-x64
             os: windows-latest
@@ -95,13 +86,43 @@ jobs:
           fi
 
       - name: Package (unpacked directory, no installer)
+        if: matrix.name != 'macos'
         run: npx electron-builder ${{ matrix.target }} --dir --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
 
+      - name: Package macOS x64 (unpacked directory, no installer)
+        if: matrix.name == 'macos'
+        run: npx electron-builder --mac --x64 --dir --publish never --config.directories.output=release/macos-x64
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+
+      - name: Package macOS arm64 (unpacked directory, no installer)
+        if: matrix.name == 'macos'
+        run: npx electron-builder --mac --arm64 --dir --publish never --config.directories.output=release/macos-arm64
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+
       - name: Upload build artifacts
+        if: matrix.name != 'macos'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: flocafe-build-${{ matrix.name }}
           path: release/
+          retention-days: 7
+
+      - name: Upload macOS x64 build artifacts
+        if: matrix.name == 'macos'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: flocafe-build-macos-x64
+          path: release/macos-x64/
+          retention-days: 7
+
+      - name: Upload macOS arm64 build artifacts
+        if: matrix.name == 'macos'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: flocafe-build-macos-arm64
+          path: release/macos-arm64/
           retention-days: 7

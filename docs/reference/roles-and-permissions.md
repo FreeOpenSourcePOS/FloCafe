@@ -138,17 +138,28 @@ An owner can flip any configurable cell for a role, or for one user, from the in
 | Integrations | Manage Google Drive backups                                |   ✓   |    —    |    —    |   —    |  —   |
 | Integrations | Manage cloud account and data controls                     |   ✓   |    —    |    —    |   —    |  —   |
 | System       | Use database tools and backups                             |   ✓   |    —    |    —    |   —    |  —   |
+| System       | View the audit log                                         |   ✓   |    ✓    |    —    |   —    |  —   |
+| System       | View security entries in the audit log                     |   ✓   |    —    |    —    |   —    |  —   |
+| System       | Export the audit log                                       |   ✓   |    —    |    —    |   —    |  —   |
 | System       | Turn Offline mode on or off                                |   ✓   |    —    |    —    |   —    |  —   |
 | System       | Manage mobile access (FloAdmin sync and device pairing)    |   ✓   |    —    |    —    |   —    |  —   |
 | Orders       | Use the standalone Server App                              |   ✓   |    ✓    |    —    |   ✓    |  —   |
 | Support      | Contact support and view diagnostics                       |   ✓   |    ✓    |    ✓    |   ✓    |  ✓   |
 
 `authorization.manage` and `staff.privileged.manage` (the last two Staff rows a non-owner will
-never see change), `orders.item.price_override` and `offline-mode.manage` are not editable in the
-table above; every other row is `configurable: true` in `shared/permissions.ts` and can be
-overridden per role or per user.
+never see change), `orders.item.price_override`, `offline-mode.manage`, and `audit.security.view`
+are not editable in the table above; every other row is `configurable: true` in
+`shared/permissions.ts` and can be overridden per role or per user.
 
 ## Scope notes
+
+**Audit log.** Exporting needs `audit.view` as well as `audit.export`. Pruning old entries additionally requires the
+owner role and the Master PIN, even when export is granted to someone else.
+
+**Sound alerts.** On the main API, the alert feed and the sound library need `settings.view`;
+changing sounds or the alert configuration needs `settings.manage`. Each alert is heard only by staff holding one of its
+permissions in `shared/sound-alerts.ts`. The kitchen display server serves the library and sound
+files to any session it accepts.
 
 **Editable, not read-only.** The in-app table lets an owner choose Inherit, Allow, or Deny for
 every configurable permission, per role or for one staff member's exceptions. A role change

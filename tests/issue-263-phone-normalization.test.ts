@@ -144,13 +144,15 @@ describe('Issue #263: Phone Normalization, Validation, and Privacy', () => {
     }
 
     const alertResult = db
-      .prepare(`
+      .prepare(
+        `
       SELECT COUNT(*) as count
       FROM customers
       WHERE is_active = 1
       AND phone IS NOT NULL AND phone != ''
       AND phone != '+' || phone_digits
-    `)
+    `,
+      )
       .get();
 
     assert.equal(alertResult.count, 0, 'Fresh demo install must have 0 invalid phone alerts');
@@ -385,10 +387,12 @@ describe('Issue #263: Phone Normalization, Validation, and Privacy', () => {
     db.prepare(
       "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('country', 'IN', datetime('now'))",
     ).run();
-    db.prepare(`
+    db.prepare(
+      `
       INSERT INTO customers (id, name, phone, country_code, is_active, created_at, updated_at)
       VALUES ('cust-legacy-1', 'Legacy User', '9876543210', '+91', 1, datetime('now'), datetime('now'))
-    `).run();
+    `,
+    ).run();
 
     const resAlertBefore = await api(baseUrl, '/api/customers/alerts', {
       headers: ownerAuth.authHeader,

@@ -165,6 +165,8 @@ export const PERMISSION_LABEL_KEYS = {
   'mobile-access.manage': 'mobileAccessManage',
 
   'server-app.use': 'serverApp',
+  'ai.use': 'aiUse',
+  'ai.manage': 'aiManage',
   'audit.view': 'auditView',
   'audit.security.view': 'auditSecurityView',
   'audit.export': 'auditExport',

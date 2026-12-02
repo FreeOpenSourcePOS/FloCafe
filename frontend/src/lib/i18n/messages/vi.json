@@ -190,7 +190,8 @@
     "tax": "Thuế",
     "loadMore": "Tải thêm",
     "clear": "Xóa",
-    "noResults": "Không có kết quả phù hợp"
+    "noResults": "Không có kết quả phù hợp",
+    "aiAssistant": "Trợ lý AI"
   },
   "countries": {
     "selectCountry": "Chọn quốc gia…"
@@ -2823,7 +2824,8 @@
     "integrationsHint": "Kết nối trang web bằng khóa API và webhook.",
     "tabOnlineOrdering": "Đặt hàng trực tuyến",
     "onlineOrderingTitle": "Đặt hàng trực tuyến",
-    "onlineOrderingHint": "Chọn cách nhận các đơn đến từ ngoài quầy thu ngân."
+    "onlineOrderingHint": "Chọn cách nhận các đơn đến từ ngoài quầy thu ngân.",
+    "tabAi": "Trợ lý AI"
   },
   "setup": {
     "alreadyCompleted": "Bản cài đặt này đã hoàn tất thiết lập. Đang chuyển đến đăng nhập…",
@@ -3075,7 +3077,9 @@
       "auditExport": "Xuất và lưu trữ nhật ký kiểm tra",
       "demoMode": "Bắt đầu chế độ dùng thử và xóa dữ liệu dùng thử",
       "integrationsManage": "Quản lý khóa API và webhook",
-      "channelOrdersManage": "Quản lý đơn hàng từ các kênh"
+      "channelOrdersManage": "Quản lý đơn hàng từ các kênh",
+      "aiUse": "Dùng trợ lý AI",
+      "aiManage": "Cấu hình trợ lý AI và khóa nhà cung cấp"
     },
     "editorSubtitle": "Cấu hình mặc định theo vai trò hoặc tạo ngoại lệ cho một nhân viên. Thay đổi sẽ áp dụng từ hành động tiếp theo của họ.",
     "roleDefaultsTab": "Mặc định vai trò",
@@ -4512,5 +4516,34 @@
     "title": "Mã QR của bàn",
     "variables": "Bạn có thể dùng {a}, {b} và {c} trong văn bản.",
     "wifi": "Dòng Wi-Fi (không bắt buộc)"
+  },
+  "ai": {
+    "apiKey": "Khóa API (chỉ ghi)",
+    "assistantHint": "Nhờ trợ giúp, bản nháp, phân tích hoặc đề xuất thay đổi. Mọi thay đổi luôn cần được xem xét.",
+    "assistantTitle": "Trợ lý AI",
+    "attachments": "{count} tệp đính kèm",
+    "baseUrl": "URL cơ sở",
+    "chatModel": "Mô hình trò chuyện",
+    "clearHistory": "Xóa lịch sử",
+    "close": "Đóng trợ lý",
+    "compatible": "Tương thích OpenAI",
+    "consent": "Tôi đồng ý gửi tin nhắn và các loại tệp đính kèm đã xem trước tới nhà cung cấp này.",
+    "failed": "Trợ lý không thể trả lời.",
+    "historyLimit": "Số cuộc trò chuyện lưu cục bộ",
+    "local": "Điểm cuối cục bộ",
+    "messagePlaceholder": "Hỏi trợ lý FloCafe…",
+    "monthlyBudget": "Ngân sách hằng tháng (phần triệu của đơn vị tiền tệ; 0 nghĩa là không giới hạn)",
+    "previewSent": "Hiển thị nội dung sẽ được gửi",
+    "provider": "Nhà cung cấp",
+    "replaceKey": "Thay khóa API (kết thúc bằng {lastFour})",
+    "requestBudget": "Ngân sách mỗi yêu cầu (phần triệu; 0 nghĩa là không giới hạn)",
+    "save": "Lưu cài đặt AI",
+    "send": "Gửi",
+    "settingsHint": "Lệnh gọi nhà cung cấp và khóa vẫn nằm trong tiến trình chính. AI qua mạng bị tắt cho đến khi cấu hình sự đồng ý và thông tin xác thực.",
+    "settingsTitle": "Trợ lý AI",
+    "transcript": "Bản chép lời có thể chỉnh sửa",
+    "transcriptionUnavailable": "Không có tính năng chép lời. Bạn có thể chỉnh sửa văn bản này trước khi gửi.",
+    "voice": "Ghi âm giọng nói",
+    "showMeHow": "Chỉ cho tôi cách làm"
   }
 }

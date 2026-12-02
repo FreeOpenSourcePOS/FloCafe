@@ -190,7 +190,8 @@
     "back": "Retour",
     "loadMore": "Charger plus",
     "clear": "Effacer",
-    "noResults": "Aucun résultat correspondant"
+    "noResults": "Aucun résultat correspondant",
+    "aiAssistant": "Assistant IA"
   },
   "countries": {
     "selectCountry": "Sélectionner un pays…"
@@ -2823,7 +2824,8 @@
     "integrationsHint": "Reliez un site web avec des clés d’API et des webhooks.",
     "tabOnlineOrdering": "Commande en ligne",
     "onlineOrderingTitle": "Commande en ligne",
-    "onlineOrderingHint": "Choisissez comment sont prises les commandes venant de l’extérieur de la caisse."
+    "onlineOrderingHint": "Choisissez comment sont prises les commandes venant de l’extérieur de la caisse.",
+    "tabAi": "Assistant IA"
   },
   "setup": {
     "alreadyCompleted": "La configuration a déjà été effectuée sur cette installation. Redirection vers la connexion…",
@@ -3075,7 +3077,9 @@
       "auditExport": "Exporter et archiver le journal d’audit",
       "demoMode": "Lancer le mode démo et supprimer ses données",
       "integrationsManage": "Gérer les clés d’API et les webhooks",
-      "channelOrdersManage": "Gérer les commandes des canaux"
+      "channelOrdersManage": "Gérer les commandes des canaux",
+      "aiUse": "Utiliser l'assistant IA",
+      "aiManage": "Configurer l'assistant IA et la clé de son fournisseur"
     },
     "editorSubtitle": "Configurez les permissions par défaut d'un rôle ou créez une exception pour un membre du personnel. Les modifications s'appliquent à sa prochaine action.",
     "roleDefaultsTab": "Permissions du rôle",
@@ -4512,5 +4516,34 @@
     "title": "Codes QR des tables",
     "variables": "Vous pouvez utiliser {a}, {b} et {c} dans le texte.",
     "wifi": "Ligne Wi-Fi (facultative)"
+  },
+  "ai": {
+    "apiKey": "Clé API (écriture seule)",
+    "assistantHint": "Demandez de l'aide, des brouillons, une analyse ou une proposition de modification. Les modifications nécessitent toujours une validation.",
+    "assistantTitle": "Assistant IA",
+    "attachments": "{count} pièce(s) jointe(s)",
+    "baseUrl": "URL de base",
+    "chatModel": "Modèle de chat",
+    "clearHistory": "Effacer l'historique",
+    "close": "Fermer l'assistant",
+    "compatible": "Compatible OpenAI",
+    "consent": "Je consens à l'envoi du message et des catégories de pièces jointes prévisualisés à ce fournisseur.",
+    "failed": "L'assistant n'a pas pu répondre.",
+    "historyLimit": "Conversations conservées localement",
+    "local": "Point de terminaison local",
+    "messagePlaceholder": "Demandez à l'assistant FloCafe…",
+    "monthlyBudget": "Budget mensuel (millionièmes de la devise ; 0 = sans plafond)",
+    "previewSent": "Afficher ce qui sera envoyé",
+    "provider": "Fournisseur",
+    "replaceKey": "Remplacer la clé API (se terminant par {lastFour})",
+    "requestBudget": "Budget par requête (millionièmes ; 0 = sans plafond)",
+    "save": "Enregistrer les paramètres IA",
+    "send": "Envoyer",
+    "settingsHint": "Les appels au fournisseur et les clés restent dans le processus principal. L'IA en réseau est désactivée tant que le consentement et les identifiants ne sont pas configurés.",
+    "settingsTitle": "Assistant IA",
+    "transcript": "Transcription modifiable",
+    "transcriptionUnavailable": "La transcription est indisponible. Vous pouvez modifier ce texte avant l'envoi.",
+    "voice": "Enregistrer la voix",
+    "showMeHow": "Montre-moi comment"
   }
 }

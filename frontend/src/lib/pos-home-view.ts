@@ -188,3 +188,29 @@ export function evaluateFloorTargetTransition(
   }
   return { blocked: false, needsConfirm: hasUnsentItems, shouldReset: true };
 }
+
+export interface SubmissionTokenSlot {
+  current: symbol | null;
+}
+
+/** Release a tracked submission token if this caller still owns it; returns true when released. */
+export function releaseSubmissionToken(slot: SubmissionTokenSlot, token: symbol): boolean {
+  if (slot.current !== token) return false;
+  slot.current = null;
+  return true;
+}
+
+/** Run an async submission under a tracked token and always release the token on any exit path. */
+export async function runWithSubmissionToken<T>(
+  slot: SubmissionTokenSlot,
+  token: symbol,
+  run: () => Promise<T>,
+  onRelease?: (wasOwner: boolean) => void,
+): Promise<T> {
+  slot.current = token;
+  try {
+    return await run();
+  } finally {
+    onRelease?.(releaseSubmissionToken(slot, token));
+  }
+}

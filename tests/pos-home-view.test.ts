@@ -12,6 +12,7 @@ const {
   resolveFloorTableStatus,
   decideInitialPosView,
   evaluateFloorTargetTransition,
+  runWithSubmissionToken,
 } =
   require('../frontend/src/lib/pos-home-view') as typeof import('../frontend/src/lib/pos-home-view');
 const { VIRTUAL_WIDTH, computeCanvasScale, shapeFor } =
@@ -432,4 +433,99 @@ assert.ok(
 );
 console.log('  ✓ floorplan canvas scales placed tables proportionally to canvas width');
 
-console.log('All POS home view tests passed.');
+async function verifySubmissionTokenCleanup() {
+  const slot: { current: symbol | null } = { current: null };
+  let submittingFlag = false;
+
+  // 1. Early-exit error path (e.g. prepaid storage or recovery failure returning early)
+  const earlyToken = Symbol('prepaid-early-exit');
+  submittingFlag = true;
+  let blockedDuringEarlyExit = false;
+  const earlyResult = await runWithSubmissionToken(
+    slot,
+    earlyToken,
+    async () => {
+      blockedDuringEarlyExit = evaluateFloorTargetTransition({
+        currentOrderType: 'dine_in',
+        currentTableId: 't1',
+        currentPendingOrderId: null,
+        currentCartItemCount: 2,
+        targetOrderType: 'dine_in',
+        targetTableId: 't2',
+        submitting: submittingFlag || slot.current !== null,
+      }).blocked;
+      return undefined;
+    },
+    (wasOwner) => {
+      if (wasOwner) submittingFlag = false;
+    },
+  );
+  assert.equal(earlyResult, undefined);
+  assert.equal(
+    blockedDuringEarlyExit,
+    true,
+    'floor transitions are blocked while submit is active',
+  );
+  assert.equal(slot.current, null, 'early return releases activeSubmissionTokenRef');
+  assert.equal(submittingFlag, false, 'early return releases submitting flag');
+  assert.deepEqual(
+    evaluateFloorTargetTransition({
+      currentOrderType: 'dine_in',
+      currentTableId: 't1',
+      currentPendingOrderId: null,
+      currentCartItemCount: 2,
+      targetOrderType: 'dine_in',
+      targetTableId: 't2',
+      submitting: submittingFlag || slot.current !== null,
+    }),
+    { blocked: false, needsConfirm: true, shouldReset: true },
+    'table navigation is unblocked after an early-exit prepaid error',
+  );
+
+  // 2. Thrown error path
+  const throwToken = Symbol('prepaid-throw');
+  submittingFlag = true;
+  await assert.rejects(
+    runWithSubmissionToken(
+      slot,
+      throwToken,
+      async () => {
+        throw new Error('storage failure');
+      },
+      (wasOwner) => {
+        if (wasOwner) submittingFlag = false;
+      },
+    ),
+    /storage failure/,
+  );
+  assert.equal(slot.current, null, 'thrown error still releases activeSubmissionTokenRef');
+  assert.equal(submittingFlag, false, 'thrown error still releases submitting flag');
+
+  // 3. Stale submission does not clobber a newer token after session reset
+  const staleToken = Symbol('stale');
+  const newerToken = Symbol('newer');
+  let releasedWasOwner: boolean | null = null;
+  await runWithSubmissionToken(
+    slot,
+    staleToken,
+    async () => {
+      slot.current = newerToken;
+    },
+    (wasOwner) => {
+      releasedWasOwner = wasOwner;
+    },
+  );
+  assert.equal(releasedWasOwner, false, 'stale submission recognizes it no longer owns the token');
+  assert.equal(slot.current, newerToken, 'stale submission does not clear a newer token');
+
+  console.log('  ✓ submission token cleanup never leaves table navigation stuck after early exits');
+}
+
+verifySubmissionTokenCleanup()
+  .then(() => {
+    console.log('All POS home view tests passed.');
+  })
+  .catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });

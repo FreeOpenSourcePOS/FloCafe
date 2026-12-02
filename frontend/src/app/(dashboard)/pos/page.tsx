@@ -38,7 +38,9 @@ import {
   normalizePosFloorLayout,
   normalizePosHomeView,
   readTerminalHomeOverride,
+  releaseSubmissionToken,
   resolvePosHomeView,
+  runWithSubmissionToken,
 } from '@/lib/pos-home-view';
 import PaymentModal from '@/components/pos/PaymentModal';
 import PrepaidCheckoutModal, {
@@ -2768,9 +2770,8 @@ export default function POSPage() {
         );
       }
     } finally {
-      if (isSessionCurrent() && activeSubmissionTokenRef.current === submissionToken) {
+      if (releaseSubmissionToken(activeSubmissionTokenRef, submissionToken)) {
         setSubmitting(false);
-        activeSubmissionTokenRef.current = null;
       }
     }
   };
@@ -2999,15 +3000,22 @@ export default function POSPage() {
         );
       }
     } finally {
-      if (isOriginSessionCurrent() && activeSubmissionTokenRef.current === submissionToken) {
+      if (releaseSubmissionToken(activeSubmissionTokenRef, submissionToken)) {
         isSendingToPaymentRef.current = false;
         setSubmitting(false);
-        activeSubmissionTokenRef.current = null;
       }
     }
   };
 
   const closePrepaidCheckoutModal = () => {
+    if (
+      !submitting &&
+      prepaidSubmissionTokenRef.current &&
+      activeSubmissionTokenRef.current === prepaidSubmissionTokenRef.current
+    ) {
+      activeSubmissionTokenRef.current = null;
+      prepaidSubmissionTokenRef.current = null;
+    }
     prepaidRecoveryRef.current = null;
     prepaidFailureRef.current = null;
     setPrepaidRecovery(null);
@@ -3050,18 +3058,13 @@ export default function POSPage() {
   };
 
   // Handle prepaid checkout - place order and pay in one step
-  const handlePrepaidCheckout = async (
+  const executePrepaidCheckout = async (
     payments: PrepaidPayment[],
     walletAmount: number,
     discount: PrepaidDiscount | null,
+    originContext: SupportErrorContextSnapshot,
   ) => {
-    setSubmitting(true);
-    const originContext = readLiveSupportContext();
     const originUserId = originContext.userId;
-    const submissionToken = Symbol('pos-prepaid-checkout');
-    activeSubmissionTokenRef.current = submissionToken;
-    prepaidSubmissionTokenRef.current = submissionToken;
-
     const isSessionCurrent = () => checkSessionCurrent(originContext);
 
     const orderItems = cart.items.map(cartItemToOrderItem);
@@ -3091,7 +3094,6 @@ export default function POSPage() {
       if (!(error instanceof OrderAttemptStorageError)) throw error;
       if (isSessionCurrent()) {
         reportOrderStorageFailure(t('processOrderFailed'), 'order.create', null, originContext);
-        setSubmitting(false);
       }
       return;
     }
@@ -3128,7 +3130,6 @@ export default function POSPage() {
           correlationId: existingAttempt.operationId,
           originContext,
         });
-        setSubmitting(false);
       }
       return;
     }
@@ -3150,7 +3151,6 @@ export default function POSPage() {
           data?.bill &&
           resolveTerminalPrepaidBill(data.bill, originUserId, recoveryOperationId)
         ) {
-          setSubmitting(false);
           return;
         }
         if (!data?.bill || !['paid', 'partial', 'unpaid'].includes(data.bill.payment_status)) {
@@ -3179,7 +3179,6 @@ export default function POSPage() {
           correlationId: recoveryOperationId,
           originContext,
         });
-        setSubmitting(false);
         return;
       }
     }
@@ -3229,7 +3228,6 @@ export default function POSPage() {
         operationId || null,
         originContext,
       );
-      setSubmitting(false);
       return;
     }
     let orderData: { order: Order } | null = null;
@@ -3735,12 +3733,27 @@ export default function POSPage() {
           originContext,
         );
       }
-    } finally {
-      if (isSessionCurrent() && activeSubmissionTokenRef.current === submissionToken) {
-        setSubmitting(false);
-        activeSubmissionTokenRef.current = null;
-      }
     }
+  };
+
+  const handlePrepaidCheckout = (
+    payments: PrepaidPayment[],
+    walletAmount: number,
+    discount: PrepaidDiscount | null,
+  ) => {
+    const originContext = readLiveSupportContext();
+    const submissionToken = Symbol('pos-prepaid-checkout');
+    prepaidSubmissionTokenRef.current = submissionToken;
+    setSubmitting(true);
+    return runWithSubmissionToken(
+      activeSubmissionTokenRef,
+      submissionToken,
+      () => executePrepaidCheckout(payments, walletAmount, discount, originContext),
+      (wasOwner) => {
+        if (wasOwner) setSubmitting(false);
+        releaseSubmissionToken(prepaidSubmissionTokenRef, submissionToken);
+      },
+    );
   };
 
   const handleSelectAvailableTable = (
@@ -4053,9 +4066,8 @@ export default function POSPage() {
           originContext,
         );
     } finally {
-      if (isSessionCurrent() && activeSubmissionTokenRef.current === submissionToken) {
+      if (releaseSubmissionToken(activeSubmissionTokenRef, submissionToken)) {
         setSubmitting(false);
-        activeSubmissionTokenRef.current = null;
       }
     }
   };

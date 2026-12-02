@@ -542,10 +542,14 @@ class PrinterService {
       throw new Error('Please allow popups to print');
     }
 
-    const mmWidth = paperWidth === 58 ? '58mm' : '80mm';
+    const closeWindow = () => {
+      if (!printWindow.closed) printWindow.close();
+    };
+    try {
+      const mmWidth = paperWidth === 58 ? '58mm' : '80mm';
 
-    const style = printWindow.document.createElement('style');
-    style.textContent = `
+      const style = printWindow.document.createElement('style');
+      style.textContent = `
       @page { size: ${mmWidth} auto; margin: 0; }
       * { margin: 0; padding: 0; box-sizing: border-box; }
       body {
@@ -572,40 +576,41 @@ class PrinterService {
         @page { size: ${mmWidth} auto; margin: 0; }
       }
     `;
-    printWindow.document.head.appendChild(style);
+      printWindow.document.head.appendChild(style);
 
-    // Parse receipt markup and strip executable/script nodes before printing.
-    const parsed = new DOMParser().parseFromString(htmlContent, 'text/html');
-    parsed
-      .querySelectorAll('script, link, meta, base, iframe, object, embed, form')
-      .forEach((node) => node.remove());
-    parsed.querySelectorAll('*').forEach((element) => {
-      for (const attribute of Array.from(element.attributes)) {
-        const name = attribute.name.toLowerCase();
-        if (name.startsWith('on')) {
-          element.removeAttribute(attribute.name);
-        } else if (
-          ['href', 'src', 'action'].includes(name) &&
-          /^(?:javascript|data):/i.test(attribute.value.trim())
-        ) {
-          element.removeAttribute(attribute.name);
+      // Parse receipt markup and strip executable/script nodes before printing.
+      const parsed = new DOMParser().parseFromString(htmlContent, 'text/html');
+      parsed
+        .querySelectorAll('script, link, meta, base, iframe, object, embed, form')
+        .forEach((node) => node.remove());
+      parsed.querySelectorAll('*').forEach((element) => {
+        for (const attribute of Array.from(element.attributes)) {
+          const name = attribute.name.toLowerCase();
+          if (name.startsWith('on')) {
+            element.removeAttribute(attribute.name);
+          } else if (
+            ['href', 'src', 'action'].includes(name) &&
+            /^(?:javascript|data):/i.test(attribute.value.trim())
+          ) {
+            element.removeAttribute(attribute.name);
+          }
         }
-      }
-    });
-    printWindow.document.body.replaceChildren(
-      ...Array.from(parsed.body.childNodes).map((node) =>
-        printWindow.document.importNode(node, true),
-      ),
-    );
-    printWindow.document.close();
-    const closeWindow = () => {
-      if (!printWindow.closed) printWindow.close();
-    };
-    printWindow.addEventListener?.('afterprint', closeWindow);
-    if (await captureDemoPrintAsync(printWindow, 'Browser print')) return;
-    if (printWindow.closed) return;
-    printWindow.print();
-    setTimeout(closeWindow, 60_000);
+      });
+      printWindow.document.body.replaceChildren(
+        ...Array.from(parsed.body.childNodes).map((node) =>
+          printWindow.document.importNode(node, true),
+        ),
+      );
+      printWindow.document.close();
+      printWindow.addEventListener?.('afterprint', closeWindow);
+      if (await captureDemoPrintAsync(printWindow, 'Browser print')) return;
+      if (printWindow.closed) return;
+      printWindow.print();
+      setTimeout(closeWindow, 60_000);
+    } catch (error) {
+      closeWindow();
+      throw error;
+    }
   }
 
   private setStatus(status: PrinterStatus, info?: PrinterInfo): void {

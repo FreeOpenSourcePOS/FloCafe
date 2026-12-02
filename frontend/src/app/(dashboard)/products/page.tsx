@@ -1105,6 +1105,12 @@ export default function ProductsPage() {
       : orderedCategoryTreeRows.filter(({ category, parentName }) =>
           matchesSearch([category.name, category.description, parentName]),
         );
+  const visibleSelectedProductIds = visibleProducts
+    .map((product) => String(product.id))
+    .filter((id) => selectedProducts.has(id));
+  const visibleSelectedCategoryIds = visibleCategoryRows
+    .map((row) => String(row.category.id))
+    .filter((id) => selectedCategories.has(id));
   const visibleAddonGroups =
     normalizedSearch === ''
       ? addonGroups
@@ -1211,22 +1217,24 @@ export default function ProductsPage() {
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {activeTab === 'products' && selectedProducts.size > 0 && (
-              <Button
-                variant="destructive"
-                onClick={() => setBulkSelection({ entity: 'product', ids: [...selectedProducts] })}
-              >
-                {tRemoval('removeSelected')} ({selectedProducts.size})
-              </Button>
-            )}
-            {activeTab === 'categories' && selectedCategories.size > 0 && (
+            {activeTab === 'products' && visibleSelectedProductIds.length > 0 && (
               <Button
                 variant="destructive"
                 onClick={() =>
-                  setBulkSelection({ entity: 'category', ids: [...selectedCategories] })
+                  setBulkSelection({ entity: 'product', ids: visibleSelectedProductIds })
                 }
               >
-                {tRemoval('removeSelected')} ({selectedCategories.size})
+                {tRemoval('removeSelected')} ({visibleSelectedProductIds.length})
+              </Button>
+            )}
+            {activeTab === 'categories' && visibleSelectedCategoryIds.length > 0 && (
+              <Button
+                variant="destructive"
+                onClick={() =>
+                  setBulkSelection({ entity: 'category', ids: visibleSelectedCategoryIds })
+                }
+              >
+                {tRemoval('removeSelected')} ({visibleSelectedCategoryIds.length})
               </Button>
             )}
             <ArchivedButton
@@ -1289,15 +1297,19 @@ export default function ProductsPage() {
                         aria-label={tRemoval('removeSelected')}
                         checked={
                           visibleProducts.length > 0 &&
-                          visibleProducts.every((p) => selectedProducts.has(String(p.id)))
+                          visibleSelectedProductIds.length === visibleProducts.length
                         }
-                        onChange={(event) =>
-                          setSelectedProducts(
-                            new Set(
-                              event.target.checked ? visibleProducts.map((p) => String(p.id)) : [],
-                            ),
-                          )
-                        }
+                        onChange={(event) => {
+                          const visibleIds = visibleProducts.map((p) => String(p.id));
+                          setSelectedProducts((current) => {
+                            const next = new Set(current);
+                            for (const id of visibleIds) {
+                              if (event.target.checked) next.add(id);
+                              else next.delete(id);
+                            }
+                            return next;
+                          });
+                        }}
                         className="rounded border-gray-300 dark:border-border"
                       />
                       {t('columnProduct')}
@@ -2297,9 +2309,7 @@ export default function ProductsPage() {
                         aria-label={tRemoval('removeSelected')}
                         checked={
                           visibleCategoryRows.length > 0 &&
-                          visibleCategoryRows.every((row) =>
-                            selectedCategories.has(String(row.category.id)),
-                          )
+                          visibleSelectedCategoryIds.length === visibleCategoryRows.length
                         }
                         onChange={(event) => {
                           const visibleIds = visibleCategoryRows.map((row) =>

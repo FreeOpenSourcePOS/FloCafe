@@ -267,7 +267,9 @@ export default function PrintTestPage() {
       }
     } catch (err) {
       if (isPrintCancelledOnTenantChangeError(err)) return;
-      toast.error(t('failedWithReason', { message: tCommon('somethingWrong') }));
+      const message =
+        err instanceof Error && err.message.trim() ? err.message : tCommon('somethingWrong');
+      toast.error(t('failedWithReason', { message }));
     } finally {
       setTesting(false);
     }

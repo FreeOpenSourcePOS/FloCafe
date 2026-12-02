@@ -27,7 +27,12 @@ export default function DemoSettingsTab({ isActive }: { isActive: boolean }) {
     () =>
       api
         .get('/demo/status')
-        .then(({ data }) => setStatus(data))
+        .then(({ data }) => {
+          setStatus(data);
+          if (!data.has_demo_data) {
+            setSeed((current) => (current === 'resume' ? 'copy' : current));
+          }
+        })
         .catch(() => toast.error(tDemo('failed'))),
     [tDemo],
   );
@@ -36,11 +41,15 @@ export default function DemoSettingsTab({ isActive }: { isActive: boolean }) {
     if (isActive) void load();
   }, [isActive, load]);
 
+  const effectiveSeed: DemoSeedKind = seed === 'resume' && !status?.has_demo_data ? 'copy' : seed;
+
   const send = async (action: 'enter' | 'exit' | 'reset' | 'delete', pin?: string) => {
     try {
       const { data } = await api.post(
         `/demo/${action}`,
-        action === 'enter' ? { seed, history: seed !== 'resume' && history, confirm: true } : {},
+        action === 'enter'
+          ? { seed: effectiveSeed, history: effectiveSeed !== 'resume' && history, confirm: true }
+          : {},
         pin ? { headers: { 'x-master-pin': pin }, skipAuthRedirect: true } : undefined,
       );
       setPinFor(null);
@@ -112,13 +121,13 @@ export default function DemoSettingsTab({ isActive }: { isActive: boolean }) {
                   <input
                     type="radio"
                     name="demo-seed"
-                    checked={seed === choice}
+                    checked={effectiveSeed === choice}
                     onChange={() => setSeed(choice)}
                   />
                   {tDemo(SEED_LABELS[choice])}
                 </label>
               ))}
-              {seed !== 'resume' && (
+              {effectiveSeed !== 'resume' && (
                 <label className="flex min-h-9 items-center gap-2">
                   <input
                     type="checkbox"

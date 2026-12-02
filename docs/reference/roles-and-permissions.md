@@ -23,8 +23,9 @@ The runtime source of truth is
 executable catalog — every permission id, its area, its shipped default roles, whether it is
 owner-configurable, and its risk tier. `authorization.manage` and `staff.privileged.manage` are
 marked `configurable: false`; they are protected and always resolve to the active owner (see
-[Resolution model](#resolution-model)). `orders.item.price_override`, `offline-mode.manage`, and
-`demo-mode.manage` are also `configurable: false`: no override can grant them, so they stay with the owner.
+[Resolution model](#resolution-model)). `orders.item.price_override`, `bills.delete`,
+`offline-mode.manage`, `demo-mode.manage`, and `audit.security.view` are also `configurable: false`:
+no override can grant them, so they stay with the owner.
 
 For each permission, the effective value for a request resolves in this order:
 
@@ -150,9 +151,9 @@ An owner can flip any configurable cell for a role, or for one user, from the in
 | Support      | Contact support and view diagnostics                       |   ✓   |    ✓    |    ✓    |   ✓    |  ✓   |
 
 `authorization.manage` and `staff.privileged.manage` (the last two Staff rows a non-owner will
-never see change), `orders.item.price_override`, `offline-mode.manage`, `demo-mode.manage`, and
-`audit.security.view` are not editable in the table above; every other row is `configurable: true` in
-`shared/permissions.ts` and can be overridden per role or per user.
+never see change), `orders.item.price_override`, `bills.delete`, `offline-mode.manage`,
+`demo-mode.manage`, and `audit.security.view` are not editable in the table above; every other row
+is `configurable: true` in `shared/permissions.ts` and can be overridden per role or per user.
 
 ## Scope notes
 

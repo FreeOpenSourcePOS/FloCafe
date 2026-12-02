@@ -412,7 +412,10 @@ export async function upsertProduct(context: WriteContext, body: unknown) {
     )
     .get(system, externalId) as { id: string } | undefined;
   if (mapped) {
-    const { external_id: _externalId, category_id: _category, sku: _sku, ...update } = input;
+    const update: Input = { ...input };
+    delete update.external_id;
+    delete update.category_id;
+    delete update.sku;
     return { ...(await updateProduct(context, mapped.id, update)), created: false };
   }
 
@@ -481,12 +484,17 @@ export async function updateVariant(
         price: changed.includes('price') ? (input.price as number) : undefined,
         isActive: changed.includes('available') ? (input.available as boolean) : undefined,
       });
-    } catch (error: any) {
-      if (Number.isInteger(error?.statusCode) && error.statusCode < 500) {
+    } catch (error: unknown) {
+      const refusal = error as { statusCode?: unknown; code?: unknown; message?: unknown } | null;
+      if (
+        typeof refusal?.statusCode === 'number' &&
+        Number.isInteger(refusal.statusCode) &&
+        refusal.statusCode < 500
+      ) {
         throw new IntegrationError(
-          error.statusCode,
-          typeof error.code === 'string' ? error.code.toLowerCase() : 'product_refused',
-          String(error.message ?? 'The POS refused the request'),
+          refusal.statusCode,
+          typeof refusal.code === 'string' ? refusal.code.toLowerCase() : 'product_refused',
+          String(refusal.message ?? 'The POS refused the request'),
         );
       }
       throw error;

@@ -130,8 +130,9 @@ data:
      maintenance lock, preserves `flo.db` and any `-wal` and `-shm` sidecars in `backups/`, records a
      replacement journal, clears active database and sidecar files, migrates an older compatible
      backup forward to the supported schema without writing a duplicate pre-migration auto-backup,
-     updates `_flo_meta`, rotates the JWT signing secret, clears pairing tokens/codes, Google Drive
-     bindings, and in-memory auth/JWT caches, repairs sequences, and resumes normal `initialize()`
+     updates `_flo_meta`, rotates the JWT signing secret, clears pairing tokens/codes, deletes
+     integration API keys and webhook secrets, clears Google Drive bindings and in-memory auth/JWT
+     caches, repairs sequences, and resumes normal `initialize()`
      startup. If validation or replacement fails, it rolls `flo.db` and its sidecars back from the
      journal while keeping the preserved archive in `backups/` and presents an error dialog returning
      to recovery options, opening `backups/`, or exiting.

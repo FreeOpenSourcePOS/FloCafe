@@ -188,15 +188,15 @@ Everything else that `initialize()` starts is absent:
 | Service | Started by `dev-server.js`? |
 | --- | --- |
 | Main API, KDS, Server App, database | yes |
-| cloud sync, telemetry, Google Drive | no |
+| cloud sync, telemetry, Google Drive, webhooks, channel-order sweep | no |
 | mDNS advertisement | no |
 | Secure Network (HTTPS) | no |
 | Printer initialization | no |
 | Electron windows, tray, menu, auto-updater, power-monitor recovery | no, there is no Electron runtime |
 
 Its shutdown path is a hand-written sequence that mirrors the drain order but skips the tray, raster
-surface, cloud sync, telemetry, Google Drive, and mDNS steps, because those services were never
-started.
+surface, cloud sync, channel orders, webhooks, telemetry, Google Drive, and mDNS steps, because
+those services were never started.
 
 **Practical rule:** reproduce a cloud-sync, backup, printer, or LAN-discovery bug against a packaged
 build, not against `dev-server.js`. If a behaviour only appears under `npm run dev`, check whether

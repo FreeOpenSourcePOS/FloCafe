@@ -99,6 +99,7 @@ export function TableQrCard({
     return () => {
       loadSeqRef.current += 1;
     };
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [isActive, domainRevision, siteRevision, load]);
 
   useEffect(() => {

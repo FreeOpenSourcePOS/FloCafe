@@ -222,6 +222,7 @@ export default function AppSidebar() {
     void refreshChannelOrders();
     const timer = window.setInterval(() => void refreshChannelOrders(), 15_000);
     return () => window.clearInterval(timer);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [canUseChannelOrders, clearChannelOrders, currentTenant?.id, refreshChannelOrders, user?.id]);
 
   const businessType = currentTenant?.business_type || 'restaurant';

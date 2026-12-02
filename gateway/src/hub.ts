@@ -139,6 +139,7 @@ export class Hub {
     this.replica(storeId).lastSeen = connection.lastSeen;
 
     socket.on('message', (data) => {
+      if (this.connections.get(storeId) !== connection) return;
       connection.lastSeen = this.clock();
       this.onFrame(connection, data.toString());
     });

@@ -113,6 +113,10 @@ export class StoreRegistry {
     return removed;
   }
 
+  canReplace(existing: StoreRecord, replace: boolean): boolean {
+    return replace || (this.planOf(existing) === 'free' && existing.dns !== 'ok');
+  }
+
   /**
    * Enrolls a store. With `replace`, an earlier enrollment of the same domain is
    * taken over: whoever holds the operator's enrollment token may do that. Without
@@ -125,10 +129,7 @@ export class StoreRegistry {
     options: { plan: GatewayPlan; replace: boolean; verified?: boolean },
   ): { record: StoreRecord; credential: string } | null {
     const existing = this.byDomain(domain);
-    const replaceable =
-      options.replace ||
-      (existing !== undefined && this.planOf(existing) === 'free' && existing.dns !== 'ok');
-    if (existing && !replaceable) return null;
+    if (existing && !this.canReplace(existing, options.replace)) return null;
     const id = randomBytes(8).toString('hex');
     const secret = randomBytes(32).toString('base64url');
     const record: StoreRecord = {

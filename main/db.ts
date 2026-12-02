@@ -535,6 +535,25 @@ export function tenantBusinessDayStartTime(customDb?: ReturnType<typeof getDatab
   return normalizeBusinessDayStartTime(typeof raw === 'string' ? raw : null);
 }
 
+const databaseReplacedListeners = new Set<() => void>();
+
+export function onDatabaseReplaced(listener: () => void): () => void {
+  databaseReplacedListeners.add(listener);
+  return () => {
+    databaseReplacedListeners.delete(listener);
+  };
+}
+
+export function notifyDatabaseReplaced(): void {
+  for (const listener of databaseReplacedListeners) {
+    try {
+      listener();
+    } catch (error) {
+      console.error('[DB] Database-replaced listener failed:', error);
+    }
+  }
+}
+
 let settingsRevision = 0;
 
 export function getSettingsRevision(): number {
@@ -3220,10 +3239,12 @@ async function resetDatabaseWithBackupUnlocked(
       driveInvalidationRequired: true,
     });
     replacementCommitted = true;
+    notifyDatabaseReplaced();
     return { backupPath, committed: true, cleanupPending: false };
   } catch (error: any) {
     const committedJournal = readReplacementJournal(journalPath)?.phase === 'committed';
     if (replacementCommitted || committedJournal) {
+      if (!replacementCommitted) notifyDatabaseReplaced();
       console.error('[DB] Reset committed; cleanup remains pending:', error);
       return { backupPath, committed: true, cleanupPending: true };
     }
@@ -4721,6 +4742,7 @@ export function restoreCompatibleBackupForDowngrade(
         clearUserAuthCache();
         clearInMemoryRevokedTokens();
         clearJWTSecretCache();
+        notifyDatabaseReplaced();
         closeDatabase();
 
         return {
@@ -4740,6 +4762,7 @@ export function restoreCompatibleBackupForDowngrade(
           clearUserAuthCache();
           clearInMemoryRevokedTokens();
           clearJWTSecretCache();
+          notifyDatabaseReplaced();
           closeDatabase();
           return {
             restoredBackupPath: path.resolve(backupPath),
@@ -6594,6 +6617,7 @@ export function restoreBackup(
         clearUserAuthCache();
         clearInMemoryRevokedTokens();
         clearJWTSecretCache();
+        notifyDatabaseReplaced();
         // The replacement is durable; keep the snapshot of what it replaced so a
         // customer who restores the wrong file can undo it.
         retainRestoreSafetyCopy(recoveryPath, currentVersion);
@@ -6612,6 +6636,7 @@ export function restoreBackup(
           // The replacement is authoritative once the committed journal is durable.
           // Do not roll it back after a post-commit error; Drive invalidation and
           // artifact cleanup must finish from the durable boundary.
+          notifyDatabaseReplaced();
           return {
             success: true,
             mode: 'direct',

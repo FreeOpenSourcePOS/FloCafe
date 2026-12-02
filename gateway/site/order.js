@@ -652,6 +652,7 @@
         cart[key] = event.target.value;
         cart.ref = '';
         saveCart();
+        clearError();
       };
       put(
         body,
@@ -698,6 +699,7 @@
               cart.lines.splice(index, 1);
               cart.ref = '';
               saveCart();
+              clearError();
               if (!cart.lines.length) document.getElementById('cartdlg')?.close();
               scheduleQuote();
             },
@@ -720,6 +722,7 @@
   }
 
   async function submit(body) {
+    clearError();
     const field = (name) => body.querySelector(`[name=${name}]`)?.value.trim() ?? '';
     const nextName = field('name');
     const nextPhone = field('phone');
@@ -763,6 +766,13 @@
     if (!node) return;
     node.textContent = message;
     setHidden(node, false);
+  }
+
+  function clearError() {
+    const node = document.getElementById('carterr');
+    if (!node) return;
+    node.textContent = '';
+    setHidden(node, true);
   }
 
   // ── Tracking ───────────────────────────────────────────────────────────────

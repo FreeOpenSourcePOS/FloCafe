@@ -634,11 +634,17 @@ export class PublicSite {
       known = undefined;
     }
     const orderType = counter ? 'takeaway' : 'dine_in';
+    const customer = {
+      name: counter || ordering.ask_name ? name : null,
+      phone: counter || ordering.ask_phone ? phone : null,
+    };
     const fingerprint = sha256(
       JSON.stringify({
         token_hash: found.hash,
         order_type: orderType,
         table_id: found.entry.tableId,
+        customer,
+        note,
         items,
       }),
     );
@@ -662,11 +668,11 @@ export class PublicSite {
 
     const id = known?.id ?? newId();
     const free = this.isFree(store);
+    const activeReservations = this.activeFreeReservations(registry, now);
     const needsFreeSlot = free && !known?.committed && !registry.freeReservations.has(id);
     if (
       needsFreeSlot &&
-      this.freeOrders.count(store.id) + this.activeFreeReservations(registry, now) >=
-        this.freeOrderLimit
+      this.freeOrders.count(store.id) + activeReservations >= this.freeOrderLimit
     ) {
       return fail(response, 429, 'plan_limit');
     }
@@ -688,10 +694,7 @@ export class PublicSite {
       source: 'qr',
       order_type: orderType,
       table_id: found.entry.tableId,
-      customer: {
-        name: counter || ordering.ask_name ? name : null,
-        phone: counter || ordering.ask_phone ? phone : null,
-      },
+      customer,
       note,
       items,
     };
@@ -701,6 +704,12 @@ export class PublicSite {
       try {
         reply = await this.hub.request(store.id, 'order.submit', submission);
       } catch (error) {
+        if (needsFreeSlot) registry.freeReservations.delete(id);
+        if (!known) registry.refs.delete(clientRef);
+        if (!known && registry.lastSubmit.get(found.hash) === now) {
+          if (previous) registry.lastSubmit.set(found.hash, previous);
+          else registry.lastSubmit.delete(found.hash);
+        }
         if (error instanceof RequestFailed) {
           return { ok: false, status: error.status, code: error.code };
         }

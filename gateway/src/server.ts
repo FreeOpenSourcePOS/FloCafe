@@ -365,6 +365,9 @@ export class Gateway {
     }
     const plan = operator ? 'paid' : 'free';
     const previous = this.registry.byDomain(domain);
+    if (previous && !this.registry.canReplace(previous, operator)) {
+      return fail(response, 409, 'domain_taken');
+    }
     if (plan === 'free') {
       if (this.registry.freeCount() >= this.config.maxFreeStores) {
         return fail(response, 503, 'gateway_full');
@@ -429,15 +432,32 @@ export class Gateway {
   private async verify(store: StoreRecord, response: ServerResponse): Promise<void> {
     const last = this.lastVerify.get(store.id) ?? 0;
     if (Date.now() - last < this.verifyIntervalMs) return fail(response, 429, 'verify_too_soon');
+    if (
+      this.registry.planOf(store) === 'free' &&
+      store.dns !== 'ok' &&
+      this.registry.freeCount() >= this.config.maxFreeStores
+    ) {
+      return fail(response, 503, 'gateway_full');
+    }
     this.lastVerify.set(store.id, Date.now());
     const checks = await checkDomain(store, this.config, this.resolver, this.tlsProbe);
+    const current = this.registry.byId(store.id);
+    if (!current) return fail(response, 401, 'invalid_credential');
+    if (
+      checks.dns === 'ok' &&
+      this.registry.planOf(current) === 'free' &&
+      current.dns !== 'ok' &&
+      this.registry.freeCount() >= this.config.maxFreeStores
+    ) {
+      return fail(response, 503, 'gateway_full');
+    }
     this.registry.update(store.id, {
       dns: checks.dns,
       tls: checks.tls,
       detail: checks.detail,
       checked_at: new Date().toISOString(),
     });
-    send(response, 200, this.status(this.registry.byId(store.id) ?? store));
+    send(response, 200, this.status(this.registry.byId(store.id) ?? current));
   }
 
   // ── A store's own domain ──────────────────────────────────────────────────

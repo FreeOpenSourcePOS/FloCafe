@@ -32,7 +32,7 @@ import {
   type TrackingStatus,
 } from '../../../shared/gateway-protocol';
 import type { ChannelOrderSubmission } from '../../../shared/channel-orders';
-import { getDatabase, withDatabaseRequest } from '../../db';
+import { getDatabase, onDatabaseReplaced, withDatabaseRequest } from '../../db';
 import { isDemoMode } from '../../demo/runtime';
 import {
   ChannelOrderError,
@@ -144,6 +144,7 @@ export class GatewayConnector {
     this.running = true;
     onOfflineModeEnabled(this.onOffline);
     this.unsubscribe = [
+      onDatabaseReplaced(() => this.reconcile()),
       subscribeDomainEvents((event) => {
         if (MENU_EVENT.test(event.type)) this.scheduleMenu();
         if (ORDER_EVENT.test(event.type)) this.scheduleOrders();

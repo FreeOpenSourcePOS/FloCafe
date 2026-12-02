@@ -41,6 +41,7 @@ const { startServer, stopServer } = require('../main/server');
 const { getServerPort } = require('../main/server-state');
 const { getJWTSecret } = require('../main/routes/auth');
 const { Gateway } = require('../gateway/src/server');
+const { RequestFailed } = require('../gateway/src/hub');
 const { PublicSite } = require('../gateway/src/public');
 const { loadConfig } = require('../gateway/src/config');
 const { replyOk, replyError } = require('../shared/gateway-protocol');
@@ -1304,6 +1305,133 @@ async function main() {
       );
       assertEqualOrThrow(blockedAssist.status, 429, 'order assist enforces badCodes.blocked');
     }
+
+    // 3. client_ref fingerprint includes customer and note; expired reservation purged before needsFreeSlot;
+    //    RequestFailed cleans up fresh attempts without dropping prior timeout refs.
+    {
+      const rep: any = {
+        menu: {
+          ...baseMenu(),
+          store: {
+            ...baseMenu().store,
+            ordering: { ...baseMenu().store.ordering, ask_name: true, ask_phone: true },
+          },
+        },
+        menuVersion: 1,
+        status: { accepting: true, paused: false },
+        orders: new Map(),
+      };
+      let handler!: (type: string, payload: any) => Promise<any>;
+      const hubStub = {
+        replica: () => rep,
+        connected: () => true,
+        request: (_id: string, type: string, payload: any) => handler(type, payload),
+      };
+      let tMs = 1_800_000_000_000;
+      const site = new PublicSite(hubStub as any, siteDir, () => tMs, {
+        ordersPerMinute: 100,
+        freeOrdersPerHour: 2,
+        isFree: () => true,
+      });
+
+      // RequestFailed on fresh attempt rolls back free reservation, uncommitted ref, and cooldown.
+      handler = async () => {
+        throw new RequestFailed('pos_offline', 'The store is not connected', 503);
+      };
+      const offlineFresh = await sitePost(site, store, '/api/v1/orders', {
+        token: tToken,
+        client_ref: 'ref_offline_fresh_01',
+        items: [{ product_id: 'p1', quantity: 1 }],
+        customer: { name: 'Ana', phone: '555-1' },
+        note: 'no ice',
+      });
+      assertEqualOrThrow(offlineFresh.status, 503, 'fresh RequestFailed returns 503');
+      // Same client_ref with modified note succeeds immediately (ref and cooldown were rolled back).
+      handler = async () => replyOk('x', { status: 'pending_review', duplicate: false });
+      const afterOffline = await sitePost(site, store, '/api/v1/orders', {
+        token: tToken,
+        client_ref: 'ref_offline_fresh_01',
+        items: [{ product_id: 'p1', quantity: 1 }],
+        customer: { name: 'Ana', phone: '555-1' },
+        note: 'allergy: nuts',
+      });
+      assertEqualOrThrow(afterOffline.status, 201, 'fresh RequestFailed did not stick ref or cooldown');
+
+      // Reusing client_ref with different note or customer returns 409 client_ref_conflict.
+      const noteConflict = await sitePost(site, store, '/api/v1/orders', {
+        token: tToken,
+        client_ref: 'ref_offline_fresh_01',
+        items: [{ product_id: 'p1', quantity: 1 }],
+        customer: { name: 'Ana', phone: '555-1' },
+        note: 'extra hot',
+      });
+      assertEqualOrThrow(noteConflict.status, 409, 'changed note triggers client_ref_conflict');
+      assertEqualOrThrow(noteConflict.body.error.code, 'client_ref_conflict', 'note conflict code');
+      const customerConflict = await sitePost(site, store, '/api/v1/orders', {
+        token: tToken,
+        client_ref: 'ref_offline_fresh_01',
+        items: [{ product_id: 'p1', quantity: 1 }],
+        customer: { name: 'Ben', phone: '555-1' },
+        note: 'allergy: nuts',
+      });
+      assertEqualOrThrow(customerConflict.status, 409, 'changed customer triggers client_ref_conflict');
+
+      // Expired reservation at t+61m is purged before needsFreeSlot so retry re-reserves and blocks overshoot.
+      tMs += 2 * 3_600_000;
+      const retryIds: string[] = [];
+      handler = async (_type, payload) => {
+        retryIds.push(payload.gateway_order_id);
+        return replyError('x', 'pos_timeout', 'timeout', 504);
+      };
+      const r1Req = {
+        token: tToken,
+        client_ref: 'ref_expired_res_0001',
+        items: [{ product_id: 'p1', quantity: 1 }],
+      };
+      assertEqualOrThrow((await sitePost(site, store, '/api/v1/orders', r1Req)).status, 504, 'R1 times out at t=0');
+
+      // RequestFailed during retry of a prior timeout preserves client_ref -> gateway_order_id.
+      handler = async () => {
+        throw new RequestFailed('pos_offline', 'The store is not connected', 503);
+      };
+      assertEqualOrThrow((await sitePost(site, store, '/api/v1/orders', r1Req)).status, 503, 'R1 retry fails offline');
+
+      tMs += 30 * 60_000;
+      handler = async () => replyOk('x', { status: 'pending_review', duplicate: false });
+      assertEqualOrThrow(
+        (
+          await sitePost(site, store, '/api/v1/orders', {
+            token: tToken,
+            client_ref: 'ref_mid_window_00001',
+            items: [{ product_id: 'p1', quantity: 1 }],
+          })
+        ).status,
+        201,
+        'R2 takes 1 of 2 free slots at t=30m',
+      );
+
+      // Advance to t=61m: R1's t=0 reservation has expired while R2 still counts (1/2).
+      tMs += 31 * 60_000;
+      let releaseR1!: () => void;
+      handler = async (_type, payload) => {
+        retryIds.push(payload.gateway_order_id);
+        await new Promise<void>((resolve) => (releaseR1 = resolve));
+        return replyOk('x', { status: 'pending_review', duplicate: true });
+      };
+      const r1InFlight = sitePost(site, store, '/api/v1/orders', r1Req);
+      await new Promise((resolve) => setImmediate(resolve));
+      const r3 = await sitePost(site, store, '/api/v1/orders', {
+        token: tToken,
+        client_ref: 'ref_concurrent_r3_01',
+        items: [{ product_id: 'p1', quantity: 1 }],
+      });
+      assertEqualOrThrow(r3.status, 429, 'concurrent R3 blocked while retried R1 holds re-acquired slot');
+      assertEqualOrThrow(r3.body.error.code, 'plan_limit', 'plan_limit enforced across expired reservation retry');
+      releaseR1();
+      const r1Done = await r1InFlight;
+      assertEqualOrThrow(r1Done.status, 201, 'retried R1 completes');
+      assertEqualOrThrow(retryIds[0], retryIds[1], 'prior timeout gateway_order_id survived offline retry');
+    }
   }
 
   // ── Customer ordering page (order.js) VM DOM regression tests ─────────────
@@ -1566,6 +1694,7 @@ async function main() {
     const calls: { url: string; body: any }[] = [];
     const deferredQuotes: ((value: any) => void)[] = [];
     let submitCount = 0;
+    let releaseRetrySubmit: ((value: any) => void) | null = null;
     const h1 = createDomHarness({
       pathname: `/t/${vmToken}`,
       blockStorage: true,
@@ -1598,10 +1727,10 @@ async function main() {
         }
         if (url === '/api/v1/orders') {
           submitCount += 1;
-          if (submitCount === 1) {
+          if (submitCount === 1 || submitCount === 2) {
             return { ok: false, status: 504, json: async () => ({ error: { code: 'pos_timeout' } }) };
           }
-          return { ok: true, status: 201, json: async () => ({ order_token: vmOrderToken, status: 'received', duplicate: false }) };
+          return await new Promise((resolve) => (releaseRetrySubmit = resolve));
         }
         if (url === `/api/v1/orders/${vmOrderToken}`) {
           return {
@@ -1685,13 +1814,27 @@ async function main() {
     await h1.flush();
     assertEqualOrThrow(submitBtn.disabled, false, 'fresh Quote B enables checkout');
 
-    // First submit fails (504), editing name clears cart.ref, second submit sends a new client_ref and navigates to /o/...
+    // First submit fails (504) showing #carterr; editing name clears cart.ref and hides #carterr;
+    // second submit fails (504) showing #carterr again; retrying hides #carterr while in-flight, then navigates to /o/...
+    const cartErr = cartDlg.querySelector('#carterr');
     submitBtn.dispatch('click');
     await h1.flush();
+    assertEqualOrThrow(cartErr.hidden, false, 'failed submit unhides #carterr');
     const firstOrderCall = calls.filter((c) => c.url === '/api/v1/orders')[0];
     nameInput.value = 'Alex';
     nameInput.dispatch('input');
+    assertEqualOrThrow(cartErr.hidden, true, 'editing cart field clears #carterr');
     submitBtn.dispatch('click');
+    await h1.flush();
+    assertEqualOrThrow(cartErr.hidden, false, 'second failed submit shows #carterr');
+    submitBtn.dispatch('click');
+    await h1.flush();
+    assertEqualOrThrow(cartErr.hidden, true, 'retrying submit hides stale #carterr while sending');
+    releaseRetrySubmit!({
+      ok: true,
+      status: 201,
+      json: async () => ({ order_token: vmOrderToken, status: 'received', duplicate: false }),
+    });
     await h1.flush();
     const secondOrderCall = calls.filter((c) => c.url === '/api/v1/orders')[1];
     assertOrThrow(

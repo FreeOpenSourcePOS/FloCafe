@@ -13,6 +13,7 @@ const os = require('os');
 const path = require('path');
 const http = require('http');
 const net = require('net');
+const { EventEmitter } = require('events');
 const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-gateway-'));
 const gatewayData = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-gateway-data-'));
 Module._load = function (request: string, parent: unknown, isMain: boolean) {
@@ -42,6 +43,7 @@ const { getServerPort } = require('../main/server-state');
 const { getJWTSecret } = require('../main/routes/auth');
 const shared = require('../shared/gateway-protocol');
 const { Gateway } = require('../gateway/src/server');
+const { Hub } = require('../gateway/src/hub');
 const { RateLimiter } = require('../gateway/src/limits');
 const { loadConfig } = require('../gateway/src/config');
 const channel = require('../main/services/channel-orders');
@@ -58,6 +60,7 @@ const {
   forwardApiRequest,
   ForwardError,
   GATEWAY_RELAY_HEADER,
+  verifyGatewayRelayKey,
 } = require('../main/services/gateway/api-forward');
 const { buildPublicMenu, diffMenu } = require('../main/services/gateway/menu');
 const {
@@ -1423,6 +1426,75 @@ async function main() {
     'the store is not connected',
   );
 
+  // Non-ASCII 48-character relay header must return null / 401 instead of throwing RangeError.
+  assertEqualOrThrow(
+    verifyGatewayRelayKey(`${'a'.repeat(47)}\u00e9:0123456789abcdef`),
+    null,
+    'verifyGatewayRelayKey rejects non-ASCII 48-char secret without throwing',
+  );
+  {
+    const rawHeaderRes = await request(getServerPort(), 'GET', '/api/integrations/v1/store', {
+      headers: {
+        Authorization: 'Bearer flo_ik_invalid_key_for_relay_test',
+        [GATEWAY_RELAY_HEADER]: `${'a'.repeat(47)}\u00e9:0123456789abcdef`,
+      },
+    });
+    assertEqualOrThrow(
+      rawHeaderRes.status,
+      401,
+      'non-ASCII relay header does not crash guessLimit with 500',
+    );
+  }
+
+  // Hub ignores inbound frames on revoked or replaced sockets so no zombie replica is created.
+  {
+    const hub = new Hub(() => 10_000);
+    const makeMockSocket = () => {
+      const ee: any = new EventEmitter();
+      ee.OPEN = 1;
+      ee.readyState = 1;
+      ee.close = () => undefined;
+      ee.send = () => undefined;
+      return ee;
+    };
+    const revokedSock = makeMockSocket();
+    hub.attach('revoked-store', 'revoked.test', revokedSock);
+    hub.forget('revoked-store');
+    revokedSock.emit(
+      'message',
+      Buffer.from(
+        JSON.stringify({
+          v: 1,
+          id: 'm1',
+          type: 'store.status',
+          payload: { accepting: true, paused: true },
+        }),
+      ),
+    );
+    assertEqualOrThrow(hub.lastSeen('revoked-store'), null, 'revoked socket does not recreate replica');
+
+    const firstSock = makeMockSocket();
+    const secondSock = makeMockSocket();
+    hub.attach('replaced-store', 'replaced.test', firstSock);
+    hub.attach('replaced-store', 'replaced.test', secondSock);
+    firstSock.emit(
+      'message',
+      Buffer.from(
+        JSON.stringify({
+          v: 1,
+          id: 'm2',
+          type: 'store.status',
+          payload: { accepting: true, paused: true },
+        }),
+      ),
+    );
+    assertEqualOrThrow(
+      hub.replica('replaced-store').status.paused,
+      false,
+      'replaced socket frame does not mutate active replica',
+    );
+  }
+
   // Async replies in GatewayConnector.onMessage never leak onto a replaced socket.
   {
     const conn: any = new GatewayConnector();
@@ -1630,6 +1702,81 @@ async function main() {
     0,
     'existing orders are local',
   );
+
+  // Database reset and restore immediately reconcile GatewayConnector without waiting for WATCH_MS.
+  {
+    const { WebSocketServer } = require('ws');
+    const recWss = new WebSocketServer({ noServer: true });
+    const recServer = http.createServer();
+    let activeClients = 0;
+    recServer.on('upgrade', (req: any, sock: any, head: any) => {
+      recWss.handleUpgrade(req, sock, head, (client: any) => {
+        activeClients += 1;
+        client.on('close', () => {
+          activeClients -= 1;
+        });
+        client.on('message', (raw: Buffer) => {
+          const frame = shared.parseFrame(raw.toString());
+          if (frame && frame.type === 'hello') {
+            client.send(
+              JSON.stringify(
+                shared.replyOk(frame.id, {
+                  protocol: 1,
+                  domain: 'reconcile.test',
+                  resync: false,
+                  server_time: new Date().toISOString(),
+                }),
+              ),
+            );
+          } else if (frame && frame.id) {
+            client.send(JSON.stringify(shared.replyOk(frame.id, {})));
+          }
+        });
+      });
+    });
+    const recPort: number = await new Promise((resolve) =>
+      recServer.listen(0, '127.0.0.1', () => resolve((recServer.address() as any).port)),
+    );
+    const wireStore = () => {
+      const storeId = 'fedcba9876543210';
+      saveEnrollment({
+        url: `http://127.0.0.1:${recPort}`,
+        domain: 'reconcile.test',
+        storeId,
+        dns: {
+          cname: { name: 'reconcile.test', value: '127.0.0.1' },
+          txt: { name: '_flo-verify.reconcile.test', value: 'flo-verify=rec' },
+        },
+      });
+      credential.saveCredential({
+        storeId,
+        credential: `flo_gw_${storeId}_${'b'.repeat(43)}`,
+      });
+    };
+    const recConn = new GatewayConnector();
+    wireStore();
+    recConn.start();
+    await until('connector connects before reset', () => recConn.status().connection === 'connected');
+    const resetRes = await db_.resetDatabaseWithBackup();
+    await until(
+      'resetDatabaseWithBackup disconnects connector immediately',
+      () => recConn.status().connection === 'not_configured' && activeClients === 0,
+    );
+
+    wireStore();
+    recConn.reconcile();
+    await until('connector reconnects before restore', () => recConn.status().connection === 'connected');
+    const restoreRes = db_.restoreBackup(resetRes.backupPath, true);
+    assertEqualOrThrow(restoreRes.success, true, 'restoreBackup succeeds');
+    await until(
+      'restoreBackup disconnects connector immediately',
+      () => recConn.status().connection === 'not_configured' && activeClients === 0,
+    );
+    recConn.stop();
+    for (const c of recWss.clients) c.terminate();
+    recServer.closeAllConnections();
+    await new Promise<void>((resolve) => recServer.close(() => resolve()));
+  }
 
   await stopServer();
   db_.closeDatabase();

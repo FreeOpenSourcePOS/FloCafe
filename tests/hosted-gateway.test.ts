@@ -405,9 +405,18 @@ async function main() {
     body: { domain: 'verified.example.test' },
   });
   assertEqualOrThrow(verifiedEnroll.status, 201, 'enroll domain for verification');
+  const secondPending = await openReq('POST', '/v1/enroll', {
+    headers: { 'X-Forwarded-For': '198.51.100.8' },
+    body: { domain: 'second-pending.example.test' },
+  });
+  assertEqualOrThrow(secondPending.status, 201, 'enroll second pending claim while capacity open');
   openDns['verified.example.test'] = {
     cname: ['127.0.0.1.'],
     txt: [[verifiedEnroll.body.dns.txt.value]],
+  };
+  openDns['second-pending.example.test'] = {
+    cname: ['127.0.0.1.'],
+    txt: [[secondPending.body.dns.txt.value]],
   };
   const verified = await openReq('POST', '/v1/pos/verify', {
     headers: { Authorization: `Bearer ${verifiedEnroll.body.credential}` },
@@ -415,14 +424,23 @@ async function main() {
   assertEqualOrThrow(verified.body.dns, 'ok', 'domain verifies');
   assertEqualOrThrow(openGateway.registry.freeCount(), 1, 'verified free store counts');
 
+  const secondVerify = await openReq('POST', '/v1/pos/verify', {
+    headers: { Authorization: `Bearer ${secondPending.body.credential}` },
+  });
+  assertEqualOrThrow(secondVerify.status, 503, 'verify enforces maxFreeStores for pending claims');
+  assertEqualOrThrow(secondVerify.body.error.code, 'gateway_full', 'verify returns gateway_full');
+  assertEqualOrThrow(openGateway.registry.freeCount(), 1, 'freeCount does not exceed maxFreeStores');
+  assertOrThrow(
+    openGateway.registry.byDomain('second-pending.example.test')?.dns !== 'ok',
+    'rejected pending claim remains unverified',
+  );
+
   const takeover = await openReq('POST', '/v1/enroll', {
     headers: { 'X-Forwarded-For': '198.51.100.6' },
     body: { domain: 'verified.example.test' },
   });
-  assertOrThrow(
-    takeover.status === 409 || takeover.status === 503,
-    `verified domain is protected from open takeover: ${takeover.status}`,
-  );
+  assertEqualOrThrow(takeover.status, 409, 'verified domain returns 409 domain_taken even when full');
+  assertEqualOrThrow(takeover.body.error.code, 'domain_taken', 'domain_taken error code');
   const full = await openReq('POST', '/v1/enroll', {
     headers: { 'X-Forwarded-For': '198.51.100.7' },
     body: { name: 'Another Cafe' },

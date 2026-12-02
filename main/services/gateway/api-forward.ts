@@ -31,6 +31,7 @@ const REPLY_HEADERS = ['content-type', 'retry-after', 'etag'];
 const TIMEOUT_MS = 12_000;
 const RELAY_CLIENT_ID = /^[a-f0-9]{16}$/;
 const RELAY_SECRET = randomBytes(24).toString('hex');
+const RELAY_SECRET_BYTES = Buffer.from(RELAY_SECRET, 'utf8');
 export const GATEWAY_RELAY_HEADER = 'x-flo-gateway-relay';
 
 /** Verifies the internal loopback relay header and returns its remote client bucket, or null. */
@@ -38,10 +39,10 @@ export function verifyGatewayRelayKey(header: unknown): string | null {
   if (typeof header !== 'string') return null;
   const separator = header.indexOf(':');
   if (separator <= 0) return null;
-  const secret = header.slice(0, separator);
+  const presented = Buffer.from(header.slice(0, separator), 'utf8');
   const clientId = header.slice(separator + 1);
-  if (secret.length !== RELAY_SECRET.length) return null;
-  if (!timingSafeEqual(Buffer.from(secret), Buffer.from(RELAY_SECRET))) return null;
+  if (presented.length !== RELAY_SECRET_BYTES.length) return null;
+  if (!timingSafeEqual(presented, RELAY_SECRET_BYTES)) return null;
   return RELAY_CLIENT_ID.test(clientId) ? clientId : 'default';
 }
 

@@ -553,7 +553,7 @@ function orderItemAddonStockLines(
 }
 
 /** Resolves and validates item add-ons against catalog to enforce authoritative pricing. */
-function resolveItemAddons(
+export function resolveItemAddons(
   db: ReturnType<typeof getDatabase>,
   productId: string,
   addons: any[] | null | undefined,
@@ -593,6 +593,7 @@ function resolveItemAddons(
     inventory_deducted_quantity: number;
   }[] = [];
   const groupSelections = new Map<string, { totalQty: number; hasMultiQty: boolean }>();
+  const addonQuantities = new Map<string, number>();
 
   for (const addon of addonInputs) {
     if (!addon) continue;
@@ -669,10 +670,12 @@ function resolveItemAddons(
     });
 
     const qty = Math.max(1, Math.floor(quantity));
+    const addonTotalQty = (addonQuantities.get(catalog.id) || 0) + qty;
+    addonQuantities.set(catalog.id, addonTotalQty);
     const current = groupSelections.get(addonGroupId) || { totalQty: 0, hasMultiQty: false };
     groupSelections.set(addonGroupId, {
       totalQty: current.totalQty + qty,
-      hasMultiQty: current.hasMultiQty || qty > 1,
+      hasMultiQty: current.hasMultiQty || addonTotalQty > 1,
     });
   }
 

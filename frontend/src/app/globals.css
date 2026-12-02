@@ -587,3 +587,13 @@ html.dark::-webkit-scrollbar-thumb:hover,
 [dir="rtl"] .rtl-flip {
   transform: scaleX(-1);
 }
+
+/* Demo mode frames every surface so training can never be mistaken for service. */
+html[data-demo='true'] body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  border: 3px solid #a21caf;
+  pointer-events: none;
+  z-index: 1999;
+}

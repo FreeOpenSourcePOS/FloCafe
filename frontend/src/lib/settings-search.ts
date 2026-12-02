@@ -3,6 +3,8 @@ export type SettingsTabValue =
   | 'receipts-printers'
   | 'payments'
   | 'sounds'
+  | 'demo'
+  | 'integrations'
   | 'appearance'
   | 'tax'
   | 'pos'
@@ -31,6 +33,7 @@ export interface SettingsPermissions {
   canManageMobileAccess: boolean;
   canManageDatabase: boolean;
   canImportCustomers: boolean;
+  canManageIntegrations: boolean;
 }
 
 export const DEFAULT_SETTINGS_PERMISSIONS: SettingsPermissions = {
@@ -41,6 +44,7 @@ export const DEFAULT_SETTINGS_PERMISSIONS: SettingsPermissions = {
   canManageMobileAccess: true,
   canManageDatabase: true,
   canImportCustomers: true,
+  canManageIntegrations: true,
 };
 
 export type SettingsPermissionKey = keyof SettingsPermissions;
@@ -1034,6 +1038,24 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
     ],
   },
   {
+    id: 'demo-mode',
+    tab: 'demo',
+    permission: 'isOwner',
+    groupLabelKey: 'navGroupGeneral',
+    tabLabelKey: 'tabDemo',
+    titleKey: 'demoTitle',
+    hintKey: 'demoHint',
+    keywords: [
+      'demo',
+      'demo mode',
+      'training',
+      'training mode',
+      'practice',
+      'sandbox',
+      'test mode',
+    ],
+  },
+  {
     id: 'pos-auto-lock',
     fallbackSectionId: 'pos-workflow',
     tab: 'pos',
@@ -1548,6 +1570,18 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
       'require approval',
       'manager pin discount',
     ],
+  },
+
+  // ─── Data: Integration API (canManageIntegrations) ─────────────────────────
+  {
+    id: 'integration-api',
+    tab: 'integrations',
+    permission: 'canManageIntegrations',
+    groupLabelKey: 'navGroupData',
+    tabLabelKey: 'tabIntegrations',
+    titleKey: 'integrationsTitle',
+    hintKey: 'integrationsHint',
+    keywords: ['api', 'api key', 'webhook', 'webhooks', 'integration', 'website', 'menu sync'],
   },
 
   // ─── Integrations: Mobile Access (canManageMobileAccess) ───────────────────

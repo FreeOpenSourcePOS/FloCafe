@@ -1,4 +1,5 @@
 import { getSettingValue } from '../db';
+import { isDemoMode } from '../demo/runtime';
 
 export const OFFLINE_MODE_SETTING = 'offline_mode';
 
@@ -13,7 +14,7 @@ export class OfflineModeError extends Error {
 
 /** True when the owner switched every optional outbound connection off. */
 export function isOfflineMode(): boolean {
-  if (process.env.FLO_MATRIX_OFFLINE === '1') return true;
+  if (process.env.FLO_MATRIX_OFFLINE === '1' || isDemoMode()) return true;
   try {
     return getSettingValue(OFFLINE_MODE_SETTING) === 'true';
   } catch {

@@ -20,6 +20,12 @@ const MANAGERS = ['settings.manage'] as const;
 const KITCHEN = ['kitchen.use'] as const;
 
 export const SOUND_ALERTS = {
+  channel_order: {
+    surface: 'pos',
+    permissions: ['channel-orders.manage'],
+    enabled: true,
+    preset: 'bell',
+  },
   new_kitchen_order: { surface: 'kds', permissions: KITCHEN, enabled: true, preset: 'bell' },
   kitchen_order_changed: { surface: 'kds', permissions: KITCHEN, enabled: true, preset: 'alert' },
   scheduled_release: { surface: 'kds', permissions: KITCHEN, enabled: true, preset: 'ding_dong' },

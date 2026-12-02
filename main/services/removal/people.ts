@@ -11,6 +11,7 @@ import { getWalletBalance } from '../../routes/customers';
 import { canModifyTargetStaff, syncRegisteredOwnerEmail } from '../../routes/staff';
 import { assertAdministrationReachable } from '../authorization';
 import { cloudSync } from '../cloud-sync';
+import { revokeApiKeysByCreator } from '../integrations/keys';
 import { RemovalError, countRows, dependencies, registerRemovalAdapter } from './engine';
 
 const OPEN_ORDER = "status NOT IN ('completed', 'cancelled')";
@@ -207,6 +208,9 @@ export const STAFF_ACTIVITY_COLUMNS: readonly (readonly [table: string, column: 
   ['merchant_print_templates', 'updated_by'],
   ['notification_sounds', 'created_by'],
   ['customer_display_tokens', 'created_by'],
+  ['api_keys', 'created_by'],
+  ['channel_orders', 'decided_by'],
+  ['webhook_endpoints', 'created_by'],
   ['country_packs', 'disclaimer_acknowledged_by'],
   ['tax_overrides', 'created_by_user_id'],
   ['tax_config_audit', 'actor_user_id'],
@@ -302,6 +306,7 @@ registerRemovalAdapter('staff', {
       db.prepare(
         'UPDATE users SET is_active = 0, tokens_valid_after = ?, updated_at = ? WHERE id = ?',
       ).run(nextTokensValidAfterTimestamp(), now(), id);
+      revokeApiKeysByCreator(id, db);
     } else {
       db.prepare('UPDATE users SET is_active = 1, updated_at = ? WHERE id = ?').run(now(), id);
     }

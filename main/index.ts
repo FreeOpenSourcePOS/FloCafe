@@ -1,3 +1,5 @@
+// Must stay first: it selects the data directory before any other module can read a path.
+import { gotSingleInstanceLock } from './early-startup';
 import {
   app,
   BrowserWindow,
@@ -57,7 +59,12 @@ import {
 import { startKdsServer, stopKdsServer, getKdsPort, isKdsServerRunning } from './kds-server';
 import { startServerApp, stopServerApp, getServerAppPort, isServerAppRunning } from './server-app';
 import { startSecureNetwork, stopSecureNetwork } from './services/secure-network-wiring';
-import { getHttpsPort, getKdsHttpsPort, getServerAppHttpsPort } from './server-state';
+import {
+  getAllLocalIPs,
+  getHttpsPort,
+  getKdsHttpsPort,
+  getServerAppHttpsPort,
+} from './server-state';
 import { getSecureNetwork } from './security/lan-tls/secure-network';
 import { initPrinter } from './printers/thermal';
 import { destroySharedRasterRenderer } from './printers/raster-renderer';
@@ -144,6 +151,14 @@ import {
   type ShutdownEntrypointApp,
   type ShutdownEntrypointProcess,
 } from './shutdown';
+import { DEMO_FILE_PREFIX, DEMO_TITLE_PREFIX } from '../shared/demo';
+import { recordPendingModeEvents, setDemoRestartHandler } from './demo/control';
+import { isDemoSafeUrl } from './demo/network-guard';
+import { isDemoMode, realUserDataDirectory } from './demo/runtime';
+import { startChannelOrderSweep, stopChannelOrderSweep } from './services/channel-orders';
+import { startWebhooks, stopWebhooks } from './services/integrations/webhooks';
+import { applyDemoSeed } from './demo/seed';
+import { fallBackToLive, modeSwitchArguments } from './demo/startup';
 
 // Disable GPU sandbox on Windows to avoid DLL crash fallback
 if (process.platform === 'win32') {
@@ -773,25 +788,6 @@ const requestRuntimeRelaunchOnce = createRelaunchGate(requestRuntimeRelaunch);
 
 const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged;
 
-let gotSingleInstanceLock = false;
-
-// Single-instance lock: prevent duplicate app instances.
-if (process.env.FLO_E2E_USER_DATA_DIR) {
-  // Use isolated profile directory in E2E tests.
-  app.setPath('userData', path.resolve(process.env.FLO_E2E_USER_DATA_DIR));
-} else if (process.platform === 'linux') {
-  // Set explicit paths on Linux to avoid temporary mount directories.
-  app.name = 'flo-desktop';
-  app.setPath('userData', path.join(os.homedir(), '.config', 'flo-desktop'));
-}
-
-gotSingleInstanceLock = app.requestSingleInstanceLock();
-if (!gotSingleInstanceLock) {
-  console.log('[Lock] Another instance is already running. Quitting.');
-  app.quit();
-  process.exit(0);
-}
-
 if (gotSingleInstanceLock) {
   // Focus the existing window if a second launch is attempted.
   app.on('second-instance', () => {
@@ -805,6 +801,34 @@ if (gotSingleInstanceLock) {
       }
     }
   });
+}
+
+const MODE_SWITCH_DELAY_MS = 750;
+
+/** Restarts into the mode the marker now records. */
+function restartForModeSwitch(): void {
+  // Store sandboxes may refuse a self-restart, so the user reopens the app.
+  if (isStoreBuild) {
+    void dialog
+      .showMessageBox({
+        type: 'info',
+        title: 'Flo',
+        message: 'Open Flo again to finish switching modes.',
+        buttons: ['OK'],
+      })
+      .finally(() => app.quit());
+    return;
+  }
+  const args = modeSwitchArguments(process.argv.slice(1), [RUNTIME_RELAUNCH_ATTEMPT_FLAG]);
+  if (process.defaultApp || !app.isPackaged) {
+    app.relaunch({
+      execPath: process.execPath,
+      args: args.map((value) => (value === '.' ? process.cwd() : value)),
+    });
+  } else {
+    app.relaunch({ args });
+  }
+  app.quit();
 }
 
 function createWindow(): void {
@@ -857,6 +881,28 @@ function createWindow(): void {
   );
   mainWindow = createdWindow;
 
+  if (isDemoMode()) {
+    // Pages set their own titles; every one of them is marked.
+    createdWindow.on('page-title-updated', (event, title) => {
+      event.preventDefault();
+      createdWindow.setTitle(
+        title.startsWith(DEMO_TITLE_PREFIX) ? title : `${DEMO_TITLE_PREFIX}${title}`,
+      );
+    });
+    createdWindow.setTitle(`${DEMO_TITLE_PREFIX}Flo`);
+    createdWindow.webContents.session.webRequest.onBeforeRequest((details, callback) => {
+      callback({
+        cancel: !isDemoSafeUrl(details.url, {
+          hosts: getAllLocalIPs(),
+          ports: [getServerPort(), getKdsPort(), getServerAppPort()],
+        }),
+      });
+    });
+  }
+  // Demo mode opens nothing outside the app.
+  const openExternal = (url: string) =>
+    isDemoMode() ? Promise.resolve() : shell.openExternal(url);
+
   mainWindow.once('ready-to-show', () => {
     // The native E2E harness drives the app through Playwright from a window it
     // never shows, so it must not spawn DevTools on the developer's desktop.
@@ -881,7 +927,7 @@ function createWindow(): void {
     getServerPort,
     getLocalIP,
     isSafeExternalUrl,
-    (url) => shell.openExternal(url),
+    openExternal,
     (msg, ...args) => console.warn(msg, ...args),
   );
   mainWindow.webContents.on('will-navigate', mainWindowWillNavigateHandler);
@@ -898,9 +944,9 @@ function createWindow(): void {
     if (localWindowResponse) return localWindowResponse;
 
     if (isSafeExternalUrl(url)) {
-      shell
-        .openExternal(url)
-        .catch((err) => console.warn('[Flo] Failed to open external URL:', err?.message || err));
+      openExternal(url).catch((err) =>
+        console.warn('[Flo] Failed to open external URL:', err?.message || err),
+      );
     } else {
       console.warn('[Flo] Blocked unsafe external URL scheme:', url);
     }
@@ -912,7 +958,12 @@ function createWindow(): void {
   // auto-saving to Downloads — required for MAS sandbox compliance.
   mainWindow.webContents.session.on('will-download', (_event, item) => {
     item.setSaveDialogOptions({
-      defaultPath: path.join(app.getPath('documents'), item.getFilename()),
+      defaultPath: path.join(
+        app.getPath('documents'),
+        isDemoMode() && !item.getFilename().startsWith(DEMO_FILE_PREFIX)
+          ? `${DEMO_FILE_PREFIX}${item.getFilename()}`
+          : item.getFilename(),
+      ),
     });
   });
 
@@ -1198,7 +1249,7 @@ function createTray(): void {
         },
       ]);
 
-      tray.setToolTip('Flo Cafe');
+      tray.setToolTip(`${isDemoMode() ? DEMO_TITLE_PREFIX : ''}Flo Cafe`);
       tray.setContextMenu(linuxMenu);
       // Single-click also shows the window on Linux (no double-click standard).
       tray.on('click', () => {
@@ -1240,7 +1291,7 @@ function createTray(): void {
       },
     ]);
 
-    tray.setToolTip('Flo');
+    tray.setToolTip(`${isDemoMode() ? DEMO_TITLE_PREFIX : ''}Flo`);
     tray.setContextMenu(contextMenu);
     tray.on('double-click', () => {
       showMainWindow();
@@ -1275,6 +1326,7 @@ function startMdns(): void {
       host: 'flo', // resolves as flo.local on the LAN
       txt: {
         version: app.getVersion(),
+        ...(isDemoMode() ? { demo: '1' } : {}),
         kds: `/kds`,
         kds_port: String(getKdsPort()),
         server_app: '/server-standalone',
@@ -1607,6 +1659,9 @@ async function initialize(): Promise<void> {
       console.log('[Flo] Initializing database...');
       initDatabase();
       autoRepairSchemaDrift();
+      if (isDemoMode()) applyDemoSeed();
+      else recordPendingModeEvents();
+      setDemoRestartHandler(() => setTimeout(restartForModeSwitch, MODE_SWITCH_DELAY_MS));
       setStatusLanguage(getSettingValue('language'));
       if (isShutdownRequested()) return;
 
@@ -1621,10 +1676,16 @@ async function initialize(): Promise<void> {
       await startServer();
       if (isShutdownRequested()) return;
 
-      cloudSync.start();
-      telemetry.start();
-      startPostHog();
-      googleDrive.start();
+      // Demo mode has nothing to synchronise, report or upload.
+      if (!isDemoMode()) {
+        cloudSync.start();
+        telemetry.start();
+        startPostHog();
+        googleDrive.start();
+        startWebhooks();
+      }
+      // Local only, so it runs in Demo mode too.
+      startChannelOrderSweep();
       localBackup.start();
 
       console.log('[Flo] Starting KDS server on port 3002...');
@@ -1638,9 +1699,12 @@ async function initialize(): Promise<void> {
       // Native E2E owns an offline fixture; optional LAN discovery must not
       // contend with a developer session or keep the test process alive.
       if (process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK !== '1') {
-        console.log('[Flo] Starting Secure Network (HTTPS)...');
-        await startSecureNetwork(republishMdns);
-        if (isShutdownRequested()) return;
+        // Off in Demo mode: a second certificate authority would force devices to re-trust.
+        if (!isDemoMode()) {
+          console.log('[Flo] Starting Secure Network (HTTPS)...');
+          await startSecureNetwork(republishMdns);
+          if (isShutdownRequested()) return;
+        }
         console.log('[Flo] Starting mDNS advertisement...');
         startMdns();
       }
@@ -1713,7 +1777,7 @@ async function initialize(): Promise<void> {
       createMenu();
       // Auto-updater configured on non-store platforms.
       if (!isStoreBuild) {
-        if (process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK !== '1') {
+        if (process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK !== '1' && !isDemoMode()) {
           setupAutoUpdater();
           if (readAutoUpdateCheckEnabled()) {
             setTimeout(() => checkForUpdates(), 5000);
@@ -1725,7 +1789,7 @@ async function initialize(): Promise<void> {
         // Store builds skip auto-updater and report store-managed status.
         setUpdateStatus(oneShotUpdateState('store-managed'));
       }
-      if (process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK !== '1') {
+      if (process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK !== '1' && !isDemoMode()) {
         setTimeout(() => {
           void checkTaxPackUpdatesOnStartup();
         }, 5000);
@@ -1800,6 +1864,9 @@ async function initialize(): Promise<void> {
       }
 
       runtimeState = 'failed';
+      const liveDirectory = realUserDataDirectory();
+      // A broken demo must not be what every later start tries to open.
+      if (liveDirectory) fallBackToLive(liveDirectory);
       log.error('[Lifecycle] Runtime initialization failed:', fatalStartupError);
       console.error('[Flo] Initialization error:', fatalStartupError);
       const errorDetails = fatalStartupError as { code?: unknown; name?: unknown } | null;
@@ -1817,7 +1884,12 @@ async function initialize(): Promise<void> {
         return;
       }
       try {
-        dialog.showErrorBox('Initialization Error', `Failed to start Flo: ${fatalStartupError}`);
+        dialog.showErrorBox(
+          'Initialization Error',
+          liveDirectory
+            ? `Demo mode could not start: ${fatalStartupError}\n\nFlo will open in live mode the next time.`
+            : `Failed to start Flo: ${fatalStartupError}`,
+        );
       } catch (dialogError) {
         console.error('[Flo] Failed to display initialization error dialog:', dialogError);
       }
@@ -1951,6 +2023,8 @@ const cleanupCoordinator = createShutdownCoordinator(
     { name: 'Main server', run: () => stopServer(), blocksDatabase: true },
     { name: 'KDS server', run: () => stopKdsServer(), blocksDatabase: true },
     { name: 'cloud sync', run: () => cloudSync.shutdown(), blocksDatabase: true },
+    { name: 'channel orders', run: () => stopChannelOrderSweep(), blocksDatabase: true },
+    { name: 'webhooks', run: () => stopWebhooks(), blocksDatabase: true },
     { name: 'telemetry', run: () => telemetry.stop(), blocksDatabase: true },
     { name: 'posthog', run: () => stopPostHog(), blocksDatabase: true },
     { name: 'Google Drive', run: () => googleDrive.stop(), blocksDatabase: true },

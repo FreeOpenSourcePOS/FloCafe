@@ -266,7 +266,12 @@ export default function CustomersPage() {
               {tRemoval('removeSelected')} ({selected.size})
             </Button>
           )}
-          <ImportBatchesButton onChanged={() => setRefreshKey((key) => key + 1)} />
+          <ImportBatchesButton
+            onChanged={() => {
+              setSelected(new Set());
+              setRefreshKey((key) => key + 1);
+            }}
+          />
           <Button onClick={openAdd}>
             <Plus size={16} className="me-1" /> {tCustomer('add')}
           </Button>
@@ -760,7 +765,10 @@ export default function CustomersPage() {
       <RemovalDialog
         target={removal}
         onClose={() => setRemoval(null)}
-        onDone={() => setRefreshKey((key) => key + 1)}
+        onDone={() => {
+          setSelected(new Set());
+          setRefreshKey((key) => key + 1);
+        }}
       />
       <BulkRemovalDialog
         selection={bulkSelection}

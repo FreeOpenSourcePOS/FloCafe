@@ -3,6 +3,7 @@ import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { watermarkForDemo } from '../demo/watermark';
 
 export const MAX_PDF_HTML_BYTES = 15 * 1024 * 1024;
 export const PDF_RENDER_TIMEOUT_MS = 30_000;
@@ -84,7 +85,8 @@ export async function renderHtmlToPdfBuffer(input: {
     throw new Error('Document too large to export');
 
   const pageSize: PdfPageSize = input.pageSize === 'Letter' ? 'Letter' : 'A4';
-  if (rendererOverride) return rendererOverride({ html: input.html, pageSize });
+  const html = watermarkForDemo(input.html);
+  if (rendererOverride) return rendererOverride({ html, pageSize });
 
   const timeoutMs =
     typeof input.timeoutMs === 'number' && Number.isFinite(input.timeoutMs) && input.timeoutMs > 0
@@ -94,7 +96,7 @@ export async function renderHtmlToPdfBuffer(input: {
   const stagingDirectory = path.join(app.getPath('userData'), 'pdf-staging');
   fs.mkdirSync(stagingDirectory, { recursive: true, mode: 0o700 });
   const htmlPath = path.join(stagingDirectory, `document-${crypto.randomUUID()}.html`);
-  fs.writeFileSync(htmlPath, input.html, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+  fs.writeFileSync(htmlPath, html, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
   const resolvedHtmlPath = path.resolve(htmlPath);
   const htmlUrl = pathToFileURL(resolvedHtmlPath).href;
 

@@ -577,6 +577,27 @@ export const PERMISSION_DEFINITIONS = [
     risk: 'sensitive',
   },
   {
+    id: 'demo-mode.manage',
+    area: 'system',
+    defaultRoles: OWNER,
+    configurable: false,
+    risk: 'sensitive',
+  },
+  {
+    id: 'channel-orders.manage',
+    area: 'orders',
+    defaultRoles: OWNER_MANAGER_CASHIER,
+    configurable: true,
+    risk: 'standard',
+  },
+  {
+    id: 'integrations.manage',
+    area: 'integrations',
+    defaultRoles: OWNER,
+    configurable: true,
+    risk: 'sensitive',
+  },
+  {
     id: 'database.manage',
     area: 'system',
     defaultRoles: OWNER,

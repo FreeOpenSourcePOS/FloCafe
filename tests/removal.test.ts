@@ -379,6 +379,34 @@ async function main() {
     'archive',
     'a category with sales cannot be deleted',
   );
+  // Nested 3-level category bulk delete (ancestor supplied before child and grandchild).
+  insert('categories', { id: 'c-nest-gp', name: 'Nested Root' });
+  insert('categories', { id: 'c-nest-child', name: 'Nested Child', parent_id: 'c-nest-gp' });
+  insert('categories', {
+    id: 'c-nest-gc',
+    name: 'Nested Grandchild',
+    parent_id: 'c-nest-child',
+  });
+  const nestedBulk = await call(owner, 'post', '/api/removal/category/bulk').send({
+    action: 'delete',
+    ids: ['c-nest-gp', 'c-nest-child', 'c-nest-gc'],
+    confirmation: '3',
+  });
+  assertEqualOrThrow(
+    nestedBulk.status,
+    200,
+    `bulk delete nested categories: ${JSON.stringify(nestedBulk.body)}`,
+  );
+  assertEqualOrThrow(
+    nestedBulk.body.results.every((entry: any) => entry.outcome === 'deleted'),
+    true,
+    `all 3 nested categories deleted: ${JSON.stringify(nestedBulk.body.results)}`,
+  );
+  assertEqualOrThrow(
+    count('categories', "id IN ('c-nest-gp', 'c-nest-child', 'c-nest-gc')"),
+    0,
+    'grandparent, child and grandchild rows are all deleted',
+  );
 
   // ── Add-on groups and add-ons ─────────────────────────────────────────────
   insert('addon_groups', { id: 'g-new', name: 'Extras' });
@@ -706,6 +734,23 @@ async function main() {
     response.body.results.map((entry: any) => entry.outcome).join(),
     'deleted,skipped',
     'bulk delete skips used products',
+  );
+  insert('categories', { id: 'bulk-parent', name: 'Bulk parent' });
+  insert('categories', { id: 'bulk-child', name: 'Bulk child', parent_id: 'bulk-parent' });
+  product('bulk-in-child', { category_id: 'bulk-child' });
+  response = await call(owner, 'post', '/api/removal/category/bulk').send({
+    action: 'archive',
+    ids: ['bulk-parent', 'bulk-child'],
+    resolve: ['archive_products'],
+  });
+  assertEqualOrThrow(
+    response.body.results.map((entry: any) => `${entry.id}:${entry.outcome}`).join(),
+    'bulk-child:archived,bulk-parent:archived',
+    'categories are archived children first',
+  );
+  assertOrThrow(
+    one('SELECT deleted_at FROM products WHERE id = ?', 'bulk-in-child').deleted_at,
+    'their products are archived with them',
   );
   assertEqualOrThrow(
     (await call(owner, 'post', '/api/removal/staff/bulk').send({ action: 'archive', ids: ['x'] }))

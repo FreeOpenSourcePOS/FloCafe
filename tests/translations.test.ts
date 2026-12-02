@@ -110,6 +110,8 @@ import {
   type MessageFormatElement,
 } from '@formatjs/icu-messageformat-parser';
 import { LANGUAGES } from '../frontend/src/lib/i18n/languages';
+import { auditVerbKey } from '../frontend/src/lib/audit';
+import { AUDIT_ACTION_IDS, auditActionParts } from '../shared/audit';
 import { walkTypeScriptFiles, collectCalledKeys } from './helpers/i18n-scanner';
 
 const ROOT = path.join(__dirname, '..');
@@ -3062,6 +3064,23 @@ function messagesDtsErrors(): string[] {
   return errors;
 }
 
+function auditActionLabelErrors(enKeys: Set<string>): string[] {
+  const errors = new Set<string>();
+  for (const id of AUDIT_ACTION_IDS) {
+    const { entity } = auditActionParts(id);
+    const verb = auditVerbKey(id);
+    const entityKey = `audit.entity.${entity}`;
+    const verbKey = `audit.verb.${verb}`;
+    if (!enKeys.has(entityKey)) {
+      errors.add(`en.json missing ${entityKey} for audit action "${id}"`);
+    }
+    if (!enKeys.has(verbKey)) {
+      errors.add(`en.json missing ${verbKey} for audit action "${id}"`);
+    }
+  }
+  return [...errors];
+}
+
 /* ----------------------------------------------------------------- *
  * Live repository checks — run against the real message files.      *
  * ----------------------------------------------------------------- */
@@ -4262,6 +4281,14 @@ async function run(): Promise<void> {
     `  ✓ no locale welds an order number onto a word (${Object.keys(Object.fromEntries(loadedStrings)).length} locales checked)`,
   );
 
+  const auditLabelErrors = auditActionLabelErrors(enKeys);
+  if (auditLabelErrors.length) {
+    console.error(`\nMissing audit action labels (${auditLabelErrors.length}):`);
+    for (const e of auditLabelErrors) console.error(`  - ${e}`);
+    assert(false, 'every AUDIT_ACTIONS entry must have audit.entity and audit.verb labels');
+  }
+  console.log(`  ✓ all ${AUDIT_ACTION_IDS.length} audit actions have entity and verb labels`);
+
   console.log('\n✅ All translation integrity checks passed.');
 }
 
@@ -4805,6 +4832,11 @@ function runNegativeTests(): void {
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+
+  expectDetected(
+    'audit actions: missing entity and verb translation keys',
+    auditActionLabelErrors(new Set()),
+  );
 
   console.log('  ✓ all negative fixtures detected by their validators');
 }

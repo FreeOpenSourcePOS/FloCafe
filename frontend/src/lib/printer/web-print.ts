@@ -40,6 +40,7 @@ import {
   type TotalsBlock,
 } from '@print/document';
 import type { ResolvedPrintLanguages, TextDirection } from '@print/types';
+import { captureDemoPrintAsync } from '@/lib/demo';
 
 export type PaperSize = 'thermal58' | 'thermal80';
 
@@ -195,8 +196,10 @@ export async function printWebBill(
       }
     };
 
-    const triggerPrint = () => {
-      if (settled) return;
+    let triggered = false;
+    const triggerPrint = async () => {
+      if (settled || triggered) return;
+      triggered = true;
       try {
         if (printWindow.closed) {
           settle(new Error('Print window was closed before receipt could be printed'));
@@ -205,7 +208,13 @@ export async function printWebBill(
         printWindow.addEventListener?.('afterprint', () => {
           if (!printWindow.closed) printWindow.close();
         });
-        printWindow.print();
+        if (!(await captureDemoPrintAsync(printWindow, 'Browser receipt'))) {
+          if (printWindow.closed) {
+            settle(new Error('Print window was closed before receipt could be printed'));
+            return;
+          }
+          printWindow.print();
+        }
         settle();
       } catch (err) {
         console.error('Failed to trigger print on window:', err);
@@ -254,13 +263,13 @@ function printHtmlInHiddenFrame(html: string): Promise<void> {
     const remove = () => {
       if (frame.parentNode) frame.parentNode.removeChild(frame);
     };
-    frame.onload = () => {
+    frame.onload = async () => {
       try {
         const frameWindow = frame.contentWindow;
         if (!frameWindow) throw new Error('Print frame is unavailable');
         frameWindow.addEventListener('afterprint', remove);
         frameWindow.focus();
-        frameWindow.print();
+        if (!(await captureDemoPrintAsync(frameWindow, 'Browser receipt'))) frameWindow.print();
         setTimeout(remove, 60_000);
         resolve();
       } catch (err) {

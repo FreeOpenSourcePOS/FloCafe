@@ -1,5 +1,7 @@
 /** WebUSB ESC/POS thermal printer driver with browser print fallback. */
 
+import { captureDemoPrintAsync, loadDemoMode, sendVirtualPrint } from '@/lib/demo';
+
 export type PrinterStatus = 'disconnected' | 'connecting' | 'connected' | 'error';
 
 export type PrintMode = 'escpos' | 'browser';
@@ -360,6 +362,10 @@ class PrinterService {
   }
 
   async printToConfiguredDevice(data: Uint8Array, productName: string): Promise<void> {
+    if (await loadDemoMode()) {
+      await sendVirtualPrint(data, productName);
+      return;
+    }
     if (this._printMode === 'browser') {
       throw new Error('Browser print mode is active. Use window.print() instead.');
     }
@@ -509,6 +515,10 @@ class PrinterService {
 
   /** Send raw ESC/POS bytes to the printer via WebUSB. */
   async print(data: Uint8Array): Promise<void> {
+    if (await loadDemoMode()) {
+      await sendVirtualPrint(data, 'USB printer');
+      return;
+    }
     if (this._printMode === 'browser') {
       throw new Error('Browser print mode is active. Use window.print() instead.');
     }
@@ -592,6 +602,8 @@ class PrinterService {
       if (!printWindow.closed) printWindow.close();
     };
     printWindow.addEventListener?.('afterprint', closeWindow);
+    if (await captureDemoPrintAsync(printWindow, 'Browser print')) return;
+    if (printWindow.closed) return;
     printWindow.print();
     setTimeout(closeWindow, 60_000);
   }

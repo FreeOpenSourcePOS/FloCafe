@@ -272,6 +272,14 @@ from the ids in [`shared/audit.ts`](../../shared/audit.ts).
 `HistoryButton` in `components/audit/EntityHistory.tsx` opens the history of one record in a side
 sheet on order, staff, customer, and product screens. It renders nothing without `audit.view`.
 
+### Delete, archive, and restore
+
+Screens do not decide what a record allows. `components/removal/RemovalDialog.tsx` loads the impact
+from `/api/removal`, shows history, affected settings, and blockers, and offers only the returned
+actions. `ArchivedButton` lists archived records with restore and delete, `BulkRemovalDialog` serves
+product, category, and customer selections and CSV import batches, `ClearCatalogButton` empties an unsold menu,
+and `ExpenseCategoriesButton` is the expense category manager.
+
 ### Sound alerts
 
 `SoundAlertCenter` is mounted in the dashboard, the KDS views, and the standalone Server App.
@@ -304,10 +312,12 @@ permission change goes to the wrong place.
 | Who reads it   | backend route middleware imports `ROLE_ACCESS` and `hasRole`                                                                               | the backend resolves the effective set from SQLite on every protected action                                                            |
 
 What an owner can change is the grants, not the shape. From **Staff > Role permissions** the owner
-edits role defaults and per-user exceptions. Two entries in `PERMISSION_DEFINITIONS` carry
-`configurable: false` and are protected: `authorization.manage`, which decides who can reach that
-editor at all, and `staff.privileged.manage`, which decides who can modify an owner or manager
-account. Both always resolve to the active owner, with no override able to take them away. See
+edits role defaults and per-user exceptions. Entries marked `configurable: false` in
+`PERMISSION_DEFINITIONS` cannot be overridden and stay with the owner (see
+[Source of truth](../reference/roles-and-permissions.md#source-of-truth)). Two of them also have a
+hard-coded protected rule: `authorization.manage`, which decides who can reach that editor at all,
+and `staff.privileged.manage`, which decides who can modify an owner or manager account. Both always
+resolve to the active owner, with no override able to take them away. See
 [Resolution model](../reference/roles-and-permissions.md#resolution-model) for the precedence
 order and [Owner-configurable permissions with fixed context policy](../decisions/0005-owner-configurable-permissions-with-fixed-context-policy.md)
 for why the split exists.
@@ -318,8 +328,9 @@ than being an owner-editable id. The renderer does not read it. Reach for
 
 ### The administrative floor and the two refusals
 
-Being protected and being administrative are different things. `configurable: false` marks the two
-permissions that always resolve to the active owner. Separately, the backend refuses a save that
+Being protected and being administrative are different things. `configurable: false` marks the
+non-configurable owner-only permissions (including the two protected-rule entries that always
+resolve to the active owner). Separately, the backend refuses a save that
 would leave no account able to manage staff, permissions, or store settings, using
 `ADMINISTRATIVE_PERMISSION_IDS` in
 [`main/services/authorization.ts`](../../main/services/authorization.ts):
@@ -751,6 +762,7 @@ frontend/src/
 │   │                           payment queue drawer, payment ticket modal
 │   ├── products/               Product image uploader
 │   ├── providers/              I18nProvider
+│   ├── removal/                Delete, archive, and restore dialogs
 │   ├── sound/                  Alert banners and the per-device sound control
 │   ├── settings/               The settings screen's building blocks:
 │   │   BetaChannelToggle, ChargesSettingsCard, CountersSettingsTab,

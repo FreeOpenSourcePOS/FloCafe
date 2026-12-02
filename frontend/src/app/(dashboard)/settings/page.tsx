@@ -130,6 +130,8 @@ import { searchSettingsCatalog, type SettingsSearchResult } from '@/lib/settings
 import SoundsSettingsTab from '@/components/settings/SoundsSettingsTab';
 import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalDialog';
 import { ArchivedButton } from '@/components/removal/ArchivedButton';
+import DemoSettingsTab from '@/components/settings/DemoSettingsTab';
+import IntegrationsSettingsTab from '@/components/settings/IntegrationsSettingsTab';
 
 const HIGHLIGHT_CLASSES = ['ring-2', 'ring-brand', 'ring-offset-2', 'transition-all'] as const;
 
@@ -449,6 +451,8 @@ export default function SettingsPage() {
   const canManageRefundPolicy = currentTenant?.role === 'owner' && isAdmin;
   const canManageCounters = currentTenant?.role === 'owner' && isAdmin;
   const canManageDatabase = tenantCan(currentTenant, 'database.manage');
+  const canManageDemoMode = tenantCan(currentTenant, 'demo-mode.manage');
+  const canManageIntegrations = tenantCan(currentTenant, 'integrations.manage');
   const canManageTaxPacks = tenantCan(currentTenant, 'tax-packs.manage');
   const canManageTaxConfiguration = tenantCan(currentTenant, 'tax-configuration.manage');
   const canViewTaxConfiguration = tenantCan(currentTenant, 'tax-packs.view-test');
@@ -731,6 +735,7 @@ export default function SettingsPage() {
           canManageMobileAccess,
           canManageDatabase,
           canImportCustomers,
+          canManageIntegrations,
         },
       )
     : [];
@@ -4681,6 +4686,14 @@ export default function SettingsPage() {
               active={activeTab}
               onClick={handleSettingsTabChange}
             />
+            {canManageDemoMode && (
+              <SettingsNavItem
+                label={t('tabDemo')}
+                value="demo"
+                active={activeTab}
+                onClick={handleSettingsTabChange}
+              />
+            )}
             {isAdmin && (
               <SettingsNavItem
                 label={t('tabAppearance')}
@@ -4796,6 +4809,14 @@ export default function SettingsPage() {
               <SettingsNavItem
                 label={t('tabBackupData')}
                 value="data"
+                active={activeTab}
+                onClick={handleSettingsTabChange}
+              />
+            )}
+            {canManageIntegrations && (
+              <SettingsNavItem
+                label={t('tabIntegrations')}
+                value="integrations"
                 active={activeTab}
                 onClick={handleSettingsTabChange}
               />
@@ -6900,6 +6921,18 @@ export default function SettingsPage() {
               )}
             </SettingsTabShell>
           </TabsContent>
+
+          {canManageIntegrations && (
+            <TabsContent value="integrations">
+              <IntegrationsSettingsTab isActive={activeTab === 'integrations'} />
+            </TabsContent>
+          )}
+
+          {canManageDemoMode && (
+            <TabsContent value="demo">
+              <DemoSettingsTab isActive={activeTab === 'demo'} />
+            </TabsContent>
+          )}
 
           <TabsContent value="sounds">
             <SoundsSettingsTab isActive={activeTab === 'sounds'} />

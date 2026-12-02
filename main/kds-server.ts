@@ -76,6 +76,7 @@ import {
 } from './services/authorization';
 import { recordPasswordLogin } from './services/login-audit';
 import { handleSoundData, handleSoundLibrary } from './routes/sounds';
+import { isDemoMode } from './demo/runtime';
 
 let kdsServer: http.Server | null = null;
 let kdsWss: WebSocketServer | null = null;
@@ -228,6 +229,7 @@ export function startKdsServer(): Promise<void> {
       res.json({
         status: 'ok',
         service: 'Flo KDS Server',
+        demo: isDemoMode(),
         version: '1.0.0',
         timestamp: new Date().toISOString(),
       });

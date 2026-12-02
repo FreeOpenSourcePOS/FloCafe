@@ -25,17 +25,23 @@ booting Electron.
 ## Startup order
 
 `initialize()` runs once, from `app.whenReady()`. Every step checks the shutdown flag before
-continuing, so a quit during startup unwinds instead of half-starting:
+continuing, so a quit during startup unwinds instead of half-starting. Before it,
+[`main/early-startup.ts`](../../main/early-startup.ts), the first import of the main process, sets
+`userData`, takes the single-instance lock, and selects live or
+[Demo mode](demo-mode.md#selecting-the-environment).
 
-1. `initDatabase()`.
+1. `initDatabase()`. Demo mode then applies its training data; a live start writes any recorded Demo
+   mode changes to the audit log.
 2. `await startServer()` - the main API on `:3001`.
-3. `cloudSync.start()`, `telemetry.start()`, `googleDrive.start()`. These are launched without
-   `await`: no optional network service may delay or fail startup.
+3. `cloudSync.start()`, `telemetry.start()`, `startPostHog()`, `googleDrive.start()`, `startWebhooks()`
+   (skipped in Demo mode), followed by `startChannelOrderSweep()` and `localBackup.start()`
+   (local-only, so they run in Demo mode too). These are launched without `await`: no optional or
+   background service may delay or fail startup.
 4. `await startKdsServer()` - the KDS server on `:3002`.
 5. `await startServerApp()` - the server app on `:3003`.
 6. `await startSecureNetwork()`, then `startMdns()`, both unless `FLO_E2E_SKIP_OPTIONAL_NETWORK` is
    `1`. Secure Network needs the three bound HTTP ports and runs first so the mDNS record can carry
-   the HTTPS endpoints. It never throws: a certificate, port, or encryption failure leaves HTTP
+   the HTTPS endpoints. Demo mode does not start it. It never throws: a certificate, port, or encryption failure leaves HTTP
    serving and is reported in Settings.
 7. `await initPrinter()`.
 8. IPC handler registration.
@@ -43,7 +49,8 @@ continuing, so a quit during startup unwinds instead of half-starting:
 10. `createWindow()`, then power-monitor recovery, child-process crash telemetry, the tray, and the
     application menu.
 11. On a non-store build, the auto-updater is configured and a delayed update check runs. Store
-    builds report a `store-managed` one-shot status instead.
+    builds report a `store-managed` one-shot status instead. Demo mode skips the updater setup and the
+    tax pack check.
 
 Nothing restarts FloCafe after a Windows restart: HTTPS, like every other surface, is available only
 while the app is running.
@@ -56,7 +63,7 @@ with code `0` without modifying any files (see
 [Data and migrations](data-and-migrations.md#the-two-fail-closed-rules)). If any other step throws,
 the state becomes `failed`, `dialog.showErrorBox` reports the startup error, a safe failure
 classification is captured for diagnostics on a best-effort basis, cleanup runs, and the process
-exits with code `1`. A shutdown that interrupts startup is not treated as a failure.
+exits with code `1`. A failed start in Demo mode also makes the next start live. A shutdown that interrupts startup is not treated as a failure.
 
 ## No window without a healthy runtime
 
@@ -103,6 +110,9 @@ that carries no order, customer, or business data.
 was triggered, and `--no-sandbox` and `--disable-dev-shm-usage` when they were already set, so
 Playwright and CI runs survive the restart.
 
+A [mode switch](demo-mode.md#entering-and-leaving) is a separate restart: it drops the relaunch
+flag and `--live` from the arguments, and store builds ask the user to reopen the app.
+
 ## Window load failures
 
 A window whose document URL has become `chrome-error://` is treated as a failed load.
@@ -125,17 +135,19 @@ The steps run in this order, which drains dependents before the things they depe
 | 5 | Main server | yes |
 | 6 | KDS server | yes |
 | 7 | cloud sync | yes |
-| 8 | telemetry | yes |
-| 9 | PostHog | yes |
-| 10 | Google Drive | yes |
-| 11 | local backup | yes |
-| 12 | WhatsApp | yes |
-| 13 | shutdown backup | yes |
-| 14 | Bonjour / mDNS | no |
-| 15 | HTTP handler drain | yes |
-| 16 | database admission | yes |
-| 17 | database request drain | yes |
-| 18 | close the database | close step |
+| 8 | channel orders | yes |
+| 9 | webhooks | yes |
+| 10 | telemetry | yes |
+| 11 | PostHog | yes |
+| 12 | Google Drive | yes |
+| 13 | local backup | yes |
+| 14 | WhatsApp | yes |
+| 15 | shutdown backup | yes |
+| 16 | Bonjour / mDNS | no |
+| 17 | HTTP handler drain | yes |
+| 18 | database admission | yes |
+| 19 | database request drain | yes |
+| 20 | close the database | close step |
 
 Every HTTP listener is stopped before the database so that no handler can begin new database work
 after the drain starts. The close step is skipped if any earlier step that blocks the database
@@ -176,15 +188,15 @@ Everything else that `initialize()` starts is absent:
 | Service | Started by `dev-server.js`? |
 | --- | --- |
 | Main API, KDS, Server App, database | yes |
-| cloud sync, telemetry, Google Drive | no |
+| cloud sync, telemetry, Google Drive, webhooks, channel-order sweep | no |
 | mDNS advertisement | no |
 | Secure Network (HTTPS) | no |
 | Printer initialization | no |
 | Electron windows, tray, menu, auto-updater, power-monitor recovery | no, there is no Electron runtime |
 
 Its shutdown path is a hand-written sequence that mirrors the drain order but skips the tray, raster
-surface, cloud sync, telemetry, Google Drive, and mDNS steps, because those services were never
-started.
+surface, cloud sync, channel orders, webhooks, telemetry, Google Drive, and mDNS steps, because
+those services were never started.
 
 **Practical rule:** reproduce a cloud-sync, backup, printer, or LAN-discovery bug against a packaged
 build, not against `dev-server.js`. If a behaviour only appears under `npm run dev`, check whether

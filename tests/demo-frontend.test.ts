@@ -934,7 +934,14 @@ async function testWebhooksCardDeliveryLogRefreshAndReplay(): Promise<void> {
     last_error: null as string | null,
   };
   let serverDeliveries: any[] = [];
-  const toastMock = Object.assign(() => {}, { success: () => {}, error: () => {} });
+  let deferredDeliveryGet: { reject: (err: Error) => void } | null = null;
+  let deferNextWh1Get = false;
+  let failNextWh1Get = false;
+  const toastErrors: string[] = [];
+  const toastMock = Object.assign(() => {}, {
+    success: () => {},
+    error: (msg: string) => toastErrors.push(msg),
+  });
 
   const stableWebhooksT = (key: string, params?: Record<string, unknown>) =>
     params ? `${key}:${JSON.stringify(params)}` : key;
@@ -962,6 +969,16 @@ async function testWebhooksCardDeliveryLogRefreshAndReplay(): Promise<void> {
             get: async (url: string) => {
               if (url === '/integrations/webhooks/wh-1/deliveries') {
                 deliveryGets['wh-1'] += 1;
+                if (deferNextWh1Get) {
+                  deferNextWh1Get = false;
+                  return new Promise((_, reject) => {
+                    deferredDeliveryGet = { reject };
+                  });
+                }
+                if (failNextWh1Get) {
+                  failNextWh1Get = false;
+                  throw new Error('latest deliveries failure');
+                }
                 return { data: { deliveries: [...serverDeliveries] } };
               }
               if (url === '/integrations/webhooks/wh-2/deliveries') {
@@ -1152,6 +1169,44 @@ async function testWebhooksCardDeliveryLogRefreshAndReplay(): Promise<void> {
         deliveryGets,
         { 'wh-1': 3, 'wh-2': 1 },
         'closed Delivery log does not fetch deliveries on Send test event',
+      );
+
+      // Out-of-order stale GET failure must not toast after a newer refresh succeeds.
+      toastErrors.length = 0;
+      deferNextWh1Get = true;
+      await React.act(async () => {
+        details.open = true;
+        details.dispatchEvent({ type: 'toggle', bubbles: false, target: details });
+      });
+      assert.ok(deferredDeliveryGet, 'stale deliveries GET is pending');
+      await React.act(async () => {
+        testBtn.dispatchEvent({ type: 'click', bubbles: true, target: testBtn });
+      });
+      toastErrors.length = 0;
+      await React.act(async () => {
+        deferredDeliveryGet!.reject(new Error('stale deliveries failure'));
+        await Promise.resolve();
+      });
+      assert.deepEqual(
+        toastErrors,
+        [],
+        'stale failed deliveries request emits no error toast after a newer request succeeds',
+      );
+
+      // A failing latest deliveries request still reports an error toast.
+      failNextWh1Get = true;
+      await React.act(async () => {
+        details.open = false;
+        details.dispatchEvent({ type: 'toggle', bubbles: false, target: details });
+      });
+      await React.act(async () => {
+        details.open = true;
+        details.dispatchEvent({ type: 'toggle', bubbles: false, target: details });
+      });
+      assert.deepEqual(
+        toastErrors,
+        ['failed'],
+        'latest failed deliveries request still emits an error toast',
       );
 
       await React.act(async () => {
@@ -1421,14 +1476,12 @@ async function testProductsBulkRemovalSearchScoping(): Promise<void> {
         'Remove selected button hides when only hidden products are selected',
       );
 
-      const croissantCheckbox = getCheckboxByLabel('selectRecord:Butter Croissant');
+      // Exercise Products header select-all while filtered: only visible rows are targeted and hidden selection stays intact.
+      const prodSelectAll = getCheckboxByLabel('removeSelected');
+      assert.ok(prodSelectAll, 'Products header select-all checkbox rendered');
       await React.act(async () => {
-        croissantCheckbox.checked = true;
-        croissantCheckbox.dispatchEvent({
-          type: 'click',
-          bubbles: true,
-          target: croissantCheckbox,
-        });
+        prodSelectAll.checked = true;
+        prodSelectAll.dispatchEvent({ type: 'click', bubbles: true, target: prodSelectAll });
       });
       assert.equal(getRemoveBtn()?.textContent.trim(), 'removeSelected (1)');
       await React.act(async () => {
@@ -1438,6 +1491,32 @@ async function testProductsBulkRemovalSearchScoping(): Promise<void> {
         currentBulkSelection,
         { entity: 'product', ids: ['prod-croissant'] },
         'BulkRemovalDialog only receives visible filtered products, never hidden Iced Coffee',
+      );
+
+      await React.act(async () => {
+        prodSelectAll.checked = false;
+        prodSelectAll.dispatchEvent({ type: 'click', bubbles: true, target: prodSelectAll });
+      });
+      assert.equal(
+        getRemoveBtn(),
+        undefined,
+        'unchecking filtered Products header checkbox leaves zero removable visible selection',
+      );
+
+      await setSearch('');
+      assert.equal(
+        getCheckboxByLabel('selectRecord:Iced Coffee')?.checked,
+        true,
+        'clearing search preserves hidden Iced Coffee selection after filtered header toggle',
+      );
+      assert.equal(getRemoveBtn()?.textContent.trim(), 'removeSelected (1)');
+      await React.act(async () => {
+        getRemoveBtn().dispatchEvent({ type: 'click', bubbles: true, target: getRemoveBtn() });
+      });
+      assert.deepEqual(
+        currentBulkSelection,
+        { entity: 'product', ids: ['prod-coffee'] },
+        'BulkRemovalDialog targets restored Iced Coffee selection once visible again',
       );
 
       await React.act(async () => {

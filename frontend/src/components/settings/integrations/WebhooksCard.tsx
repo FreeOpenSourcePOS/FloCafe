@@ -44,7 +44,9 @@ function DeliveryLog({
       .then(({ data }) => {
         if (loadSeqRef.current === seq) setDeliveries(data.deliveries);
       })
-      .catch((error) => toast.error(errorMessage(error, t('failed'))));
+      .catch((error) => {
+        if (loadSeqRef.current === seq) toast.error(errorMessage(error, t('failed')));
+      });
   }, [webhookId, t]);
 
   useEffect(() => {

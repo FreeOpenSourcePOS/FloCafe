@@ -419,8 +419,8 @@ function parseSubmission(input: unknown): ChannelOrderSubmission {
 }
 
 /**
- * Takes an order into the inbox. The same gateway order id returns the order
- * already held, so a resent submission never makes a second one.
+ * Takes an order into the inbox. The same `(source, gateway_order_id)` returns
+ * the order already held, so a resent submission never makes a second one.
  */
 export async function receiveChannelOrder(
   input: unknown,
@@ -634,8 +634,8 @@ function mergeOrderNote(orderId: number, incoming: string | undefined): string |
 }
 
 /**
- * Turns an inbox order into a real order. A dine-in order for a table that is
- * still being served is added to that order; anything else is a new order.
+ * Turns an inbox order into a real order. A dine-in order for a table with an
+ * open, unpaid, unsplit order is added to that order; anything else is a new order.
  * `userId` is the accepting staff member, or null for an automatic acceptance.
  */
 export async function acceptChannelOrder(

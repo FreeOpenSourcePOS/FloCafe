@@ -64,7 +64,7 @@ export type ChannelOrderItem = {
 
 export type ChannelOrderSubmission = {
   gateway_order_id: string;
-  /** `qr`, `api`, `simulator`, or `orderflow:<provider>`. */
+  /** `qr`, `api`, `api:<external_system>`, `simulator`, or `orderflow:<provider>`. */
   source: string;
   order_type: ChannelOrderType;
   table_id?: string | null;

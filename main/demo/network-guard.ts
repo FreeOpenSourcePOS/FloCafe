@@ -63,7 +63,7 @@ export function removeDemoNetworkGuard(): void {
   blocked.length = 0;
 }
 
-/** Hosts refused since the guard was installed. */
+/** Recent hosts refused since the guard was installed (capped at 100 entries). */
 export function blockedDemoConnections(): readonly string[] {
   return blocked;
 }

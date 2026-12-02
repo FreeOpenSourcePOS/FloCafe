@@ -907,12 +907,24 @@ async function testWebhooksCardDeliveryLogRefreshAndReplay(): Promise<void> {
   );
   delete require.cache[webhooksCardPath];
 
-  let deliveryGets = 0;
+  const deliveryGets = { 'wh-1': 0, 'wh-2': 0 };
   let onChangeCalls = 0;
   let serverWebhook = {
     id: 'wh-1',
     label: 'QA Fail Hook',
     url: 'https://example.test/fail',
+    enabled: true,
+    event_types: ['order.created'],
+    api_key_id: null,
+    needs_secret: false,
+    pending: 0,
+    dead: 0,
+    last_error: null as string | null,
+  };
+  const siblingWebhook = {
+    id: 'wh-2',
+    label: 'Sibling Hook',
+    url: 'https://example.test/sibling',
     enabled: true,
     event_types: ['order.created'],
     api_key_id: null,
@@ -949,8 +961,12 @@ async function testWebhooksCardDeliveryLogRefreshAndReplay(): Promise<void> {
           default: {
             get: async (url: string) => {
               if (url === '/integrations/webhooks/wh-1/deliveries') {
-                deliveryGets += 1;
+                deliveryGets['wh-1'] += 1;
                 return { data: { deliveries: [...serverDeliveries] } };
+              }
+              if (url === '/integrations/webhooks/wh-2/deliveries') {
+                deliveryGets['wh-2'] += 1;
+                return { data: { deliveries: [] } };
               }
               return { data: {} };
             },
@@ -973,6 +989,9 @@ async function testWebhooksCardDeliveryLogRefreshAndReplay(): Promise<void> {
                   },
                 ];
                 return { data: { delivery: serverDeliveries[0] } };
+              }
+              if (url === '/integrations/webhooks/wh-1/secret') {
+                return { data: { secret: 'whsec_rotated' } };
               }
               if (url === '/integrations/deliveries/10/replay') {
                 serverWebhook = {
@@ -1003,7 +1022,7 @@ async function testWebhooksCardDeliveryLogRefreshAndReplay(): Promise<void> {
     async ({ React, createRoot, container }) => {
       const { WebhooksCard } = require(webhooksCardPath);
       function Host() {
-        const [webhooks, setWebhooks] = React.useState([serverWebhook]);
+        const [webhooks, setWebhooks] = React.useState([serverWebhook, siblingWebhook]);
         return React.createElement(WebhooksCard, {
           webhooks,
           keys: [],
@@ -1011,7 +1030,7 @@ async function testWebhooksCardDeliveryLogRefreshAndReplay(): Promise<void> {
           paused: null,
           onChange: async () => {
             onChangeCalls += 1;
-            setWebhooks([{ ...serverWebhook }]);
+            setWebhooks([{ ...serverWebhook }, { ...siblingWebhook }]);
           },
         });
       }
@@ -1020,19 +1039,29 @@ async function testWebhooksCardDeliveryLogRefreshAndReplay(): Promise<void> {
       await React.act(async () => {
         root.render(React.createElement(Host));
       });
-      assert.equal(deliveryGets, 0, 'closed DeliveryLog does not fetch on mount');
+      assert.deepEqual(
+        deliveryGets,
+        { 'wh-1': 0, 'wh-2': 0 },
+        'closed DeliveryLog does not fetch on mount',
+      );
 
-      // Expand Delivery log -> fetches empty list.
-      const details = findNodes(container, (node) => node.tagName === 'DETAILS')[0];
-      assert.ok(details, 'Delivery log details rendered');
+      // Expand both Delivery logs -> each fetches once.
+      const [details, siblingDetails] = findNodes(container, (node) => node.tagName === 'DETAILS');
+      assert.ok(details && siblingDetails, 'Delivery log details rendered for both webhooks');
       await React.act(async () => {
         details.open = true;
         details.dispatchEvent({ type: 'toggle', bubbles: false, target: details });
+        siblingDetails.open = true;
+        siblingDetails.dispatchEvent({ type: 'toggle', bubbles: false, target: siblingDetails });
       });
-      assert.equal(deliveryGets, 1, 'opening Delivery log fetches deliveries');
+      assert.deepEqual(
+        deliveryGets,
+        { 'wh-1': 1, 'wh-2': 1 },
+        'opening Delivery logs fetches each webhook once',
+      );
       assert.ok(details.textContent.includes('noDeliveries'), 'shows empty state initially');
 
-      // Click Send test event while Delivery log stays open -> must refresh Delivery log immediately.
+      // Click Send test event on wh-1 -> refreshes wh-1 exactly once without touching wh-2.
       const testBtn = findNodes(
         container,
         (node) => node.tagName === 'BUTTON' && node.textContent === 'test',
@@ -1040,7 +1069,11 @@ async function testWebhooksCardDeliveryLogRefreshAndReplay(): Promise<void> {
       await React.act(async () => {
         testBtn.dispatchEvent({ type: 'click', bubbles: true, target: testBtn });
       });
-      assert.ok(deliveryGets >= 2, 'expanded Delivery log re-fetches after Send test event');
+      assert.deepEqual(
+        deliveryGets,
+        { 'wh-1': 2, 'wh-2': 1 },
+        'Send test event re-fetches only the targeted open Delivery log once',
+      );
       assert.ok(
         details.textContent.includes('webhook.test') &&
           details.textContent.includes('statusDead') &&
@@ -1052,7 +1085,7 @@ async function testWebhooksCardDeliveryLogRefreshAndReplay(): Promise<void> {
         'parent card shows failed count after test event',
       );
 
-      // Click Send again -> must refresh BOTH Delivery log and parent counts/error.
+      // Click Send again on wh-1 -> refreshes wh-1 exactly once and updates parent counts/error without touching wh-2.
       const onChangeBeforeReplay = onChangeCalls;
       const resendBtn = findNodes(
         details,
@@ -1066,6 +1099,11 @@ async function testWebhooksCardDeliveryLogRefreshAndReplay(): Promise<void> {
         onChangeCalls,
         onChangeBeforeReplay + 1,
         'Send again refreshes parent webhook list',
+      );
+      assert.deepEqual(
+        deliveryGets,
+        { 'wh-1': 3, 'wh-2': 1 },
+        'Send again re-fetches only the targeted Delivery log once',
       );
       assert.ok(
         details.textContent.includes('statusPending'),
@@ -1081,8 +1119,28 @@ async function testWebhooksCardDeliveryLogRefreshAndReplay(): Promise<void> {
         'stale parent error clears immediately after Send again',
       );
 
+      // Unrelated mutation (rotate secret) refreshes parent list without re-fetching any open Delivery log.
+      const onChangeBeforeRotate = onChangeCalls;
+      const rotateBtn = findNodes(
+        container,
+        (node) => node.tagName === 'BUTTON' && node.textContent === 'newSecret',
+      )[0];
+      assert.ok(rotateBtn, 'Rotate secret button rendered');
+      await React.act(async () => {
+        rotateBtn.dispatchEvent({ type: 'click', bubbles: true, target: rotateBtn });
+      });
+      assert.equal(
+        onChangeCalls,
+        onChangeBeforeRotate + 1,
+        'rotate secret refreshes parent webhook list',
+      );
+      assert.deepEqual(
+        deliveryGets,
+        { 'wh-1': 3, 'wh-2': 1 },
+        'unrelated webhook mutation does not re-fetch open Delivery logs',
+      );
+
       // Collapse Delivery log, then click Send test event -> closed log must NOT fetch.
-      const getsBeforeClosedTest = deliveryGets;
       await React.act(async () => {
         details.open = false;
         details.dispatchEvent({ type: 'toggle', bubbles: false, target: details });
@@ -1090,9 +1148,9 @@ async function testWebhooksCardDeliveryLogRefreshAndReplay(): Promise<void> {
       await React.act(async () => {
         testBtn.dispatchEvent({ type: 'click', bubbles: true, target: testBtn });
       });
-      assert.equal(
+      assert.deepEqual(
         deliveryGets,
-        getsBeforeClosedTest,
+        { 'wh-1': 3, 'wh-2': 1 },
         'closed Delivery log does not fetch deliveries on Send test event',
       );
 

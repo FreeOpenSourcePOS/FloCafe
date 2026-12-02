@@ -112,18 +112,11 @@ export function WebhooksCard({
   const [types, setTypes] = useState<string[]>([]);
   const [origin, setOrigin] = useState('');
   const [secret, setSecret] = useState<string | null>(null);
-  const [refreshKey, setRefreshKey] = useState(0);
-  const [seenWebhooks, setSeenWebhooks] = useState(webhooks);
-
-  if (seenWebhooks !== webhooks) {
-    setSeenWebhooks(webhooks);
-    setRefreshKey((current) => current + 1);
-  }
+  const [refreshKeys, setRefreshKeys] = useState<Record<string, number>>({});
 
   const run = async (work: () => Promise<unknown>) => {
     try {
       await work();
-      setRefreshKey((current) => current + 1);
       await onChange();
       return true;
     } catch (error) {
@@ -170,6 +163,10 @@ export function WebhooksCard({
       const { data } = await api.post(`/integrations/webhooks/${webhook.id}/test`, {});
       if (data.delivery.status === 'delivered') toast.success(t('testOk'));
       else toast.error(t('testFailed', { error: data.delivery.last_error ?? '' }));
+      setRefreshKeys((current) => ({
+        ...current,
+        [webhook.id]: (current[webhook.id] ?? 0) + 1,
+      }));
     });
 
   return (
@@ -228,7 +225,11 @@ export function WebhooksCard({
                   {tCommon('delete')}
                 </Button>
               </div>
-              <DeliveryLog webhookId={webhook.id} refreshKey={refreshKey} onChange={onChange} />
+              <DeliveryLog
+                webhookId={webhook.id}
+                refreshKey={refreshKeys[webhook.id] ?? 0}
+                onChange={onChange}
+              />
             </li>
           ))}
         </ul>

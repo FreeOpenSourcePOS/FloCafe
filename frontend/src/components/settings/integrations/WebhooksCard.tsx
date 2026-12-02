@@ -49,6 +49,7 @@ function DeliveryLog({
 
   useEffect(() => {
     if (open) void load();
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [open, refreshKey, load]);
 
   const resend = async (id: number) => {

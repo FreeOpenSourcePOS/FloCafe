@@ -190,7 +190,8 @@
     "tax": "税",
     "loadMore": "さらに読み込む",
     "clear": "クリア",
-    "noResults": "一致する結果がありません"
+    "noResults": "一致する結果がありません",
+    "aiAssistant": "AIアシスタント"
   },
   "countries": {
     "selectCountry": "国を選択…"
@@ -2823,7 +2824,8 @@
     "integrationsHint": "APIキーとWebhookでウェブサイトを接続します。",
     "tabOnlineOrdering": "オンライン注文",
     "onlineOrderingTitle": "オンライン注文",
-    "onlineOrderingHint": "レジ以外から届く注文の受け方を選びます。"
+    "onlineOrderingHint": "レジ以外から届く注文の受け方を選びます。",
+    "tabAi": "AIアシスタント"
   },
   "setup": {
     "alreadyCompleted": "このインストールではセットアップが完了しています。ログインへ移動します…",
@@ -3075,7 +3077,9 @@
       "auditExport": "監査ログを出力して保管する",
       "demoMode": "デモモードの開始とデモデータの削除",
       "integrationsManage": "APIキーとWebhookの管理",
-      "channelOrdersManage": "チャネル注文を管理"
+      "channelOrdersManage": "チャネル注文を管理",
+      "aiUse": "AIアシスタントを使用",
+      "aiManage": "AIアシスタントとプロバイダーキーを設定"
     },
     "editorSubtitle": "役割の既定値を設定するか、特定のスタッフの例外を作成します。変更は次の操作から適用されます。",
     "roleDefaultsTab": "役割の既定値",
@@ -4512,5 +4516,34 @@
     "title": "テーブルQRコード",
     "variables": "文字には {a}、{b}、{c} を使えます。",
     "wifi": "Wi-Fi 行（任意）"
+  },
+  "ai": {
+    "apiKey": "APIキー（書き込み専用）",
+    "assistantHint": "ヘルプ、下書き、分析、変更案を依頼できます。変更は必ず確認が必要です。",
+    "assistantTitle": "AIアシスタント",
+    "attachments": "添付 {count} 件",
+    "baseUrl": "ベースURL",
+    "chatModel": "チャットモデル",
+    "clearHistory": "履歴を消去",
+    "close": "アシスタントを閉じる",
+    "compatible": "OpenAI互換",
+    "consent": "プレビューしたメッセージと添付カテゴリをこのプロバイダーに送信することに同意します。",
+    "failed": "アシスタントは回答できませんでした。",
+    "historyLimit": "ローカルに保存する会話数",
+    "local": "ローカルエンドポイント",
+    "messagePlaceholder": "FloCafeアシスタントに質問…",
+    "monthlyBudget": "月間予算（通貨の100万分の1単位。0は上限なし）",
+    "previewSent": "送信内容を表示",
+    "provider": "プロバイダー",
+    "replaceKey": "APIキーを置き換える（末尾 {lastFour}）",
+    "requestBudget": "リクエストごとの予算（100万分の1単位。0は上限なし）",
+    "save": "AI設定を保存",
+    "send": "送信",
+    "settingsHint": "プロバイダー呼び出しとキーはメインプロセス内にとどまります。同意と認証情報を設定するまで、ネットワークAIはオフです。",
+    "settingsTitle": "AIアシスタント",
+    "transcript": "編集可能な文字起こし",
+    "transcriptionUnavailable": "文字起こしは利用できません。送信前にこのテキストを編集できます。",
+    "voice": "音声を録音",
+    "showMeHow": "やり方を見る"
   }
 }

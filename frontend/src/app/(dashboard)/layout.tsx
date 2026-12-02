@@ -19,6 +19,7 @@ import { usePosSettingsStore } from '@/store/pos-settings';
 import api from '@/lib/api';
 import { SoundAlertCenter } from '@/components/sound/SoundAlertCenter';
 import { soundTransport } from '@/lib/sound/client';
+import AiAssistantPanel from '@/components/ai/AiAssistantPanel';
 
 function useIdleAutoLock(): void {
   const token = useAuthStore((s) => s.token);
@@ -124,6 +125,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         {pathname !== '/kds' && (
           <SoundAlertCenter key={userId} transport={dashboardSound} surface="pos" inStatusBar />
         )}
+        {pathname !== '/kds' && <AiAssistantPanel />}
         <UpdateAvailableDialog />
         {!isPos && <ProductAnalyticsDialog />}
         <DiagnosticsPromptCard />

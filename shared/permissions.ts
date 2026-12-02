@@ -633,6 +633,21 @@ export const PERMISSION_DEFINITIONS = [
     risk: 'sensitive',
   },
   {
+    id: 'ai.use',
+    area: 'system',
+    defaultRoles: OWNER_MANAGER,
+    configurable: true,
+    risk: 'standard',
+  },
+  {
+    id: 'ai.manage',
+    area: 'system',
+    defaultRoles: OWNER,
+    configurable: false,
+    risk: 'sensitive',
+  },
+
+  {
     id: 'server-app.use',
     area: 'apps',
     defaultRoles: ROLE_ACCESS.serverApp,

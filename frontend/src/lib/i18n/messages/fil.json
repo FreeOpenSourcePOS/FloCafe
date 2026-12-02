@@ -190,7 +190,8 @@
     "tax": "Buwis",
     "loadMore": "Mag-load pa",
     "clear": "I-clear",
-    "noResults": "Walang tugmang resulta"
+    "noResults": "Walang tugmang resulta",
+    "aiAssistant": "Katulong na AI"
   },
   "countries": {
     "selectCountry": "Pumili ng Bansa"
@@ -2823,7 +2824,8 @@
     "integrationsHint": "Ikonekta ang website gamit ang mga susi ng API at webhook.",
     "tabOnlineOrdering": "Online na pag-order",
     "onlineOrderingTitle": "Online na pag-order",
-    "onlineOrderingHint": "Piliin kung paano tatanggapin ang mga order mula sa labas ng kahera."
+    "onlineOrderingHint": "Piliin kung paano tatanggapin ang mga order mula sa labas ng kahera.",
+    "tabAi": "Katulong na AI"
   },
   "setup": {
     "alreadyCompleted": "Nakumpleto na ang setup sa installation na ito. Nireredirect sa pag-login…",
@@ -3075,7 +3077,9 @@
       "auditExport": "I-export at i-archive ang talaan ng audit",
       "demoMode": "Simulan ang demo at burahin ang datos nito",
       "integrationsManage": "Pamahalaan ang mga susi ng API at webhook",
-      "channelOrdersManage": "Pamahalaan ang mga order mula sa mga channel"
+      "channelOrdersManage": "Pamahalaan ang mga order mula sa mga channel",
+      "aiUse": "Gamitin ang AI assistant",
+      "aiManage": "I-configure ang AI assistant at ang key ng provider nito"
     },
     "editorSubtitle": "I-configure ang mga default ng tungkulin o gumawa ng eksepsiyon para sa isang miyembro ng staff. Magkakabisa ang mga pagbabago sa susunod nilang aksyon.",
     "roleDefaultsTab": "Mga default ng tungkulin",
@@ -4512,5 +4516,34 @@
     "title": "Mga QR code ng mesa",
     "variables": "Puwede mong gamitin ang {a}, {b} at {c} sa teksto.",
     "wifi": "Linya ng Wi-Fi (opsyonal)"
+  },
+  "ai": {
+    "apiKey": "API key (pagsulat lang)",
+    "assistantHint": "Humingi ng tulong, draft, pagsusuri, o mungkahing pagbabago. Laging kailangan ng pagrerepaso ang mga pagbabago.",
+    "assistantTitle": "Katulong na AI",
+    "attachments": "{count} kalakip",
+    "baseUrl": "Pangunahing URL",
+    "chatModel": "Modelo ng chat",
+    "clearHistory": "I-clear ang history",
+    "close": "Isara ang assistant",
+    "compatible": "Compatible sa OpenAI",
+    "consent": "Pumapayag akong ipadala ang na-preview na mensahe at mga kategorya ng kalakip sa provider na ito.",
+    "failed": "Hindi nakasagot ang assistant.",
+    "historyLimit": "Mga usapang itinatago sa device",
+    "local": "Lokal na endpoint",
+    "messagePlaceholder": "Magtanong sa FloCafe assistant…",
+    "monthlyBudget": "Buwanang badyet (milyonesima ng pera; 0 ay walang limitasyon)",
+    "previewSent": "Ipakita kung ano ang ipapadala",
+    "provider": "Tagapagbigay",
+    "replaceKey": "Palitan ang API key (nagtatapos sa {lastFour})",
+    "requestBudget": "Badyet bawat request (milyonesima; 0 ay walang limitasyon)",
+    "save": "I-save ang mga setting ng AI",
+    "send": "Ipadala",
+    "settingsHint": "Nananatili sa pangunahing proseso ang mga tawag sa provider at ang mga key. Naka-off ang network AI hanggang ma-configure ang pahintulot at mga kredensyal.",
+    "settingsTitle": "Katulong na AI",
+    "transcript": "Transcript na maaaring i-edit",
+    "transcriptionUnavailable": "Hindi available ang transcription. Maaari mong i-edit ang tekstong ito bago ipadala.",
+    "voice": "Mag-record ng boses",
+    "showMeHow": "Ipakita kung paano"
   }
 }

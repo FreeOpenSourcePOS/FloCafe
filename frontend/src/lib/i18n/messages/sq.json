@@ -190,7 +190,8 @@
     "back": "Mbrapa",
     "loadMore": "Ngarko më shumë",
     "clear": "Pastro",
-    "noResults": "Nuk ka rezultate përputhëse"
+    "noResults": "Nuk ka rezultate përputhëse",
+    "aiAssistant": "Asistenti AI"
   },
   "countries": {
     "selectCountry": "Zgjidhni vendin..."
@@ -2823,7 +2824,8 @@
     "integrationsHint": "Lidhni një faqe interneti me çelësa API dhe webhook.",
     "tabOnlineOrdering": "Porositë online",
     "onlineOrderingTitle": "Porositë online",
-    "onlineOrderingHint": "Zgjidhni si pranohen porositë që vijnë nga jashtë arkës."
+    "onlineOrderingHint": "Zgjidhni si pranohen porositë që vijnë nga jashtë arkës.",
+    "tabAi": "Asistenti AI"
   },
   "setup": {
     "alreadyCompleted": "Konfigurimi në këtë instalim është përfunduar. Po ridrejtohemi te hyrja...",
@@ -3075,7 +3077,9 @@
       "auditExport": "Eksportimi dhe arkivimi i regjistrit të auditimit",
       "demoMode": "Nisja e modalitetit demo dhe fshirja e të dhënave demo",
       "integrationsManage": "Menaxhimi i çelësave API dhe webhook",
-      "channelOrdersManage": "Menaxho porositë nga kanalet"
+      "channelOrdersManage": "Menaxho porositë nga kanalet",
+      "aiUse": "Përdor asistentin AI",
+      "aiManage": "Konfiguro asistentin AI dhe çelësin e ofruesit të tij"
     },
     "editorSubtitle": "Konfiguroni vlerat e parazgjedhura të rolit ose bëni një përjashtim për një staf. Ndryshimet zbatohen në veprimin e tij të ardhshëm.",
     "roleDefaultsTab": "Vlerat e parazgjedhura të rolit",
@@ -4512,5 +4516,34 @@
     "title": "Kodet QR të tavolinave",
     "variables": "Në tekst mund të përdorësh {a}, {b} dhe {c}.",
     "wifi": "Rreshti i Wi-Fi (opsional)"
+  },
+  "ai": {
+    "apiKey": "Çelësi API (vetëm shkrim)",
+    "assistantHint": "Kërkoni ndihmë, drafte, analiza ose një propozim ndryshimi. Ndryshimet kërkojnë gjithmonë shqyrtim.",
+    "assistantTitle": "Asistenti AI",
+    "attachments": "{count} shtojcë",
+    "baseUrl": "URL bazë",
+    "chatModel": "Modeli i bisedës",
+    "clearHistory": "Pastro historikun",
+    "close": "Mbyll asistentin",
+    "compatible": "Në përputhje me OpenAI",
+    "consent": "Pranoj që mesazhi i parashikuar dhe kategoritë e shtojcave t'i dërgohen këtij ofruesi.",
+    "failed": "Asistenti nuk mundi të përgjigjej.",
+    "historyLimit": "Biseda të ruajtura lokalisht",
+    "local": "Pika fundore lokale",
+    "messagePlaceholder": "Pyetni asistentin FloCafe…",
+    "monthlyBudget": "Buxheti mujor (miliontat e monedhës; 0 do të thotë pa kufi)",
+    "previewSent": "Shfaq çfarë do të dërgohet",
+    "provider": "Ofruesi",
+    "replaceKey": "Zëvendëso çelësin API (përfundon me {lastFour})",
+    "requestBudget": "Buxheti për kërkesë (miliontat; 0 do të thotë pa kufi)",
+    "save": "Ruaj cilësimet e AI",
+    "send": "Dërgo",
+    "settingsHint": "Thirrjet e ofruesit dhe çelësat qëndrojnë në procesin kryesor. AI në rrjet është i fikur derisa të konfigurohen pëlqimi dhe kredencialet.",
+    "settingsTitle": "Asistenti AI",
+    "transcript": "Transkriptim i redaktueshëm",
+    "transcriptionUnavailable": "Transkriptimi nuk është i disponueshëm. Mund ta redaktoni këtë tekst para dërgimit.",
+    "voice": "Regjistro zërin",
+    "showMeHow": "Më trego si"
   }
 }

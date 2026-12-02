@@ -471,9 +471,11 @@ export class GatewayConnector {
         if (!SOURCES_FROM_GATEWAY.test(source)) {
           throw new ChannelOrderError(400, 'invalid_source', 'source is not valid');
         }
-        if (source === 'qr') checkQrSubmission(submission);
         const { order, duplicate } = await runAsChannel(source, 'Online ordering', () =>
-          receiveChannelOrder(submission, { viaGateway: true }),
+          receiveChannelOrder(submission, {
+            viaGateway: true,
+            checkNewOrder: source === 'qr' ? checkQrSubmission : undefined,
+          }),
         );
         return { status: order.status, duplicate };
       }

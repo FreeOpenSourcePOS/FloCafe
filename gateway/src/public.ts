@@ -643,13 +643,15 @@ export class PublicSite {
       known = undefined;
     }
     const sameKnown = known && known.fingerprint === fingerprint ? known : undefined;
-    if (!sameKnown && counter && (!name || (ordering.ask_phone && !phone))) {
-      return fail(response, 400, 'contact_required');
-    }
-    const closed = this.closedReason(store, found.index);
-    if (closed) return fail(response, 409, closed === 'offline' ? 'pos_offline' : closed);
     if (known && !sameKnown) {
       return fail(response, 409, 'client_ref_conflict');
+    }
+    if (sameKnown?.committed) {
+      return send(response, 201, {
+        order_token: sameKnown.id,
+        status: 'received',
+        duplicate: true,
+      });
     }
     if (sameKnown?.inFlight) {
       const outcome = await sameKnown.inFlight;
@@ -660,6 +662,13 @@ export class PublicSite {
         duplicate: true,
       });
     }
+    if (!sameKnown && counter && (!name || (ordering.ask_phone && !phone))) {
+      return fail(response, 400, 'contact_required');
+    }
+    const closed = this.closedReason(store, found.index);
+    if (closed && (!sameKnown || closed === 'offline')) {
+      return fail(response, 409, closed === 'offline' ? 'pos_offline' : closed);
+    }
 
     const previous = registry.lastSubmit.get(found.hash) ?? 0;
     if (!sameKnown && now - previous < SUBMIT_COOLDOWN_MS) {
@@ -669,7 +678,7 @@ export class PublicSite {
     const id = sameKnown?.id ?? newId();
     const free = this.isFree(store);
     const activeReservations = this.activeFreeReservations(registry, now);
-    const needsFreeSlot = free && !sameKnown?.committed && !registry.freeReservations.has(id);
+    const needsFreeSlot = free && !registry.freeReservations.has(id);
     if (
       needsFreeSlot &&
       this.freeOrders.count(store.id) + activeReservations >= this.freeOrderLimit
@@ -713,7 +722,7 @@ export class PublicSite {
           error instanceof RequestFailed && error.code === 'pos_offline' && !entry.uncertain;
         if (unsent) {
           if (needsFreeSlot) registry.freeReservations.delete(id);
-          if (!sameKnown && !entry.committed) registry.refs.delete(clientRef);
+          if (!sameKnown) registry.refs.delete(clientRef);
           if (!sameKnown && registry.lastSubmit.get(found.hash) === now) {
             if (previous) registry.lastSubmit.set(found.hash, previous);
             else registry.lastSubmit.delete(found.hash);
@@ -730,7 +739,7 @@ export class PublicSite {
         const code = reply.error?.code ?? 'pos_error';
         const status = REFUSALS[code] ?? reply.error?.status ?? 502;
         const definitive = code in REFUSALS || (status >= 400 && status < 500);
-        if (definitive && !entry.committed && !entry.uncertain) {
+        if (definitive && !entry.uncertain) {
           registry.freeReservations.delete(id);
           registry.refs.delete(clientRef);
           if (!sameKnown && registry.lastSubmit.get(found.hash) === now) {
@@ -745,7 +754,7 @@ export class PublicSite {
       const result = reply.payload as SubmitReply | undefined;
       const duplicate = result?.duplicate === true;
       const wasReserved = registry.freeReservations.delete(id);
-      if (free && (wasReserved || (!duplicate && !entry.committed))) {
+      if (free && (wasReserved || !duplicate)) {
         this.freeOrders.hit(store.id);
       }
       entry.committed = true;

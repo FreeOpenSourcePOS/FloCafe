@@ -423,7 +423,7 @@
   }
 
   function cartBar() {
-    if (!orderable()) return h('span', { id: 'cartbar' });
+    if (!table || (!orderable() && !locked())) return h('span', { id: 'cartbar' });
     const bar = h(
       'div',
       { class: 'bar', id: 'cartbar' },
@@ -757,7 +757,10 @@
       const input = body.querySelector(`[name=${fieldName}]`);
       if (input) setDisabled(input, editsLocked);
     }
-    setDisabled(submitBtn, sending || !cart.lines.length || (!locked() && (!quote || quote.error)));
+    setDisabled(
+      submitBtn,
+      sending || !cart.lines.length || (!locked() && (!orderable() || !quote || quote.error)),
+    );
     submitBtn.textContent = sending ? t('sending') : t('placeOrder');
   }
 
@@ -775,8 +778,7 @@
       cart.phone = nextPhone;
       cart.note = nextNote;
     }
-    if ((table.name_required && !cart.name) || (table.phone_required && !cart.phone)) {
-      if (locked()) unlockCart(body);
+    if (!locked() && ((table.name_required && !cart.name) || (table.phone_required && !cart.phone))) {
       return showError(t('err.contact'));
     }
     if (!cart.ref) cart.ref = newRef();

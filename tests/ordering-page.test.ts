@@ -892,11 +892,50 @@ async function main() {
   // ── Closed, paused and away ───────────────────────────────────────────────
   const current = (await staff('GET', '/api/table-qr', owner.token)).body.codes;
   const live = current.find((c: any) => c.label === 'T1').token;
+  const liveCounter = current.find((c: any) => c.kind === 'counter').token;
   await until(
     'the gateway learns every new hash',
     () =>
       replica().menu.tables.find((t: any) => t.id === 't1').token_hash === tableQr.tokenHash(live),
   );
+  clock.time += 20_000;
+  const committedCounterReq = {
+    token: liveCounter,
+    client_ref: 'committed_retry_ref_01',
+    items: [{ product_id: 'p2', quantity: 1 }],
+    customer: { name: 'Pat', phone: null },
+  };
+  const committedCounterRes = await post('/api/v1/orders', committedCounterReq);
+  assertEqualOrThrow(committedCounterRes.status, 201, 'counter order commits before pause');
+  const committedCounterToken = committedCounterRes.body.order_token;
+
+  const posCounterSub = {
+    gateway_order_id: 'gw_pos_retry_counter_1',
+    source: 'qr',
+    order_type: 'takeaway',
+    table_id: null,
+    customer: { name: 'RetryGuest', phone: null },
+    note: null,
+    items: [{ product_id: 'p2', quantity: 1 }],
+  };
+  const posDineInSub = {
+    gateway_order_id: 'gw_pos_retry_dinein_1',
+    source: 'qr',
+    order_type: 'dine_in',
+    table_id: 't1',
+    customer: null,
+    note: null,
+    items: [{ product_id: 'p2', quantity: 1 }],
+  };
+  const firstPosCounter = await gateway.hub.request(storeId, 'order.submit', posCounterSub);
+  assertEqualOrThrow(firstPosCounter.ok, true, 'real POS commits counter order');
+  assertEqualOrThrow(firstPosCounter.payload.duplicate, false, 'counter order is new');
+  const firstPosDineIn = await gateway.hub.request(storeId, 'order.submit', posDineInSub);
+  assertEqualOrThrow(firstPosDineIn.ok, true, 'real POS commits dine-in order');
+  assertEqualOrThrow(firstPosDineIn.payload.duplicate, false, 'dine-in order is new');
+  const countBeforeRetries = one('SELECT COUNT(*) AS n FROM channel_orders').n;
+
+  await staff('PUT', '/api/table-qr/site', owner.token, { ask_phone: true });
   await staff('PUT', '/api/channel-orders/pause', owner.token, { paused: true });
   await until('the pause reaches the page', () => replica().status.paused === true);
   assertEqualOrThrow(
@@ -904,6 +943,85 @@ async function main() {
     'paused',
     'the page says paused',
   );
+  const pausedCommittedRetry = await post('/api/v1/orders', committedCounterReq);
+  assertEqualOrThrow(
+    pausedCommittedRetry.status,
+    201,
+    'committed retry still returns 201 while store is paused',
+  );
+  assertEqualOrThrow(
+    pausedCommittedRetry.body.order_token,
+    committedCounterToken,
+    'committed retry returns original order_token while paused',
+  );
+  assertEqualOrThrow(pausedCommittedRetry.body.duplicate, true, 'marked duplicate while paused');
+
+  run(`UPDATE products SET is_active = 0 WHERE id = 'p2'`);
+  run(`UPDATE tables SET is_active = 0 WHERE id = 't1'`);
+  const retryPosCounter = await gateway.hub.request(storeId, 'order.submit', posCounterSub);
+  assertEqualOrThrow(
+    retryPosCounter.ok,
+    true,
+    'POS idempotent retry succeeds after ask_phone, pause, and product deactivation',
+  );
+  assertEqualOrThrow(retryPosCounter.payload.duplicate, true, 'POS reports counter duplicate');
+  const retryPosDineIn = await gateway.hub.request(storeId, 'order.submit', posDineInSub);
+  assertEqualOrThrow(
+    retryPosDineIn.ok,
+    true,
+    'POS idempotent retry succeeds after table deactivation, pause, and product deactivation',
+  );
+  assertEqualOrThrow(retryPosDineIn.payload.duplicate, true, 'POS reports dine-in duplicate');
+
+  const newWhileClosed = await gateway.hub.request(storeId, 'order.submit', {
+    ...posDineInSub,
+    gateway_order_id: 'gw_pos_new_closed_1',
+  });
+  assertEqualOrThrow(
+    newWhileClosed.error?.code,
+    'table_unavailable',
+    'new dine-in order on deactivated table is still refused',
+  );
+  run(`UPDATE tables SET is_active = 1 WHERE id = 't1'`);
+  await staff('PUT', '/api/channel-orders/pause', owner.token, { paused: false });
+  await until('the pause lifts', () => replica().status.paused === false);
+  const newNoPhone = await gateway.hub.request(storeId, 'order.submit', {
+    ...posCounterSub,
+    gateway_order_id: 'gw_pos_new_nophone_1',
+  });
+  assertEqualOrThrow(
+    newNoPhone.error?.code,
+    'contact_required',
+    'new counter order without phone is still refused when ask_phone is on',
+  );
+  const newInactiveProduct = await gateway.hub.request(storeId, 'order.submit', {
+    ...posCounterSub,
+    gateway_order_id: 'gw_pos_new_soldout_1',
+    customer: { name: 'RetryGuest', phone: '555-0199' },
+  });
+  assertEqualOrThrow(
+    newInactiveProduct.error?.code,
+    'product_unavailable',
+    'new order for deactivated product is still refused',
+  );
+  assertEqualOrThrow(
+    one('SELECT COUNT(*) AS n FROM channel_orders').n,
+    countBeforeRetries,
+    'retries and refusals create no duplicate channel_orders',
+  );
+  run(`UPDATE products SET is_active = 1 WHERE id = 'p2'`);
+  await staff('PUT', '/api/table-qr/site', owner.token, { ask_phone: false });
+  await until(
+    'restored table and contact settings reach the gateway',
+    () =>
+      replica().menu.store.ordering.ask_phone === false &&
+      replica().menu.tables.some(
+        (t: any) => t.id === 't1' && t.token_hash === tableQr.tokenHash(live),
+      ),
+  );
+  await staff('PUT', '/api/channel-orders/pause', owner.token, { paused: true });
+  await until('the pause reaches the page', () => replica().status.paused === true);
+
   result = await post('/api/v1/orders', {
     token: live,
     client_ref: 'paused_reference_00001',
@@ -916,6 +1034,17 @@ async function main() {
   await until(
     'menu-only reaches the page',
     () => replica().menu.store.ordering.mode === 'menu_only',
+  );
+  const menuOnlyCommittedRetry = await post('/api/v1/orders', committedCounterReq);
+  assertEqualOrThrow(
+    menuOnlyCommittedRetry.status,
+    201,
+    'committed retry still returns 201 while store is menu_only',
+  );
+  assertEqualOrThrow(
+    menuOnlyCommittedRetry.body.order_token,
+    committedCounterToken,
+    'committed retry returns original order_token while menu_only',
   );
   result = await post('/api/v1/orders', {
     token: live,
@@ -936,6 +1065,18 @@ async function main() {
   result = await asStore('GET', `/api/v1/table/${live}`);
   assertEqualOrThrow(result.body.closed, 'offline', 'a store that is away shows its menu, closed');
   assertEqualOrThrow((await asStore('GET', '/api/v1/menu')).status, 200, 'the menu is still there');
+  const offlineCommittedRetry = await post('/api/v1/orders', committedCounterReq);
+  assertEqualOrThrow(
+    offlineCommittedRetry.status,
+    201,
+    'committed retry returns 201 even while POS is offline',
+  );
+  assertEqualOrThrow(
+    offlineCommittedRetry.body.order_token,
+    committedCounterToken,
+    'committed retry returns original order_token while offline',
+  );
+  assertEqualOrThrow(offlineCommittedRetry.body.duplicate, true, 'marked duplicate while offline');
   result = await post('/api/v1/orders', {
     token: live,
     client_ref: 'offline_reference_0001',
@@ -1626,6 +1767,60 @@ async function main() {
         counterPayloads[0].gateway_order_id,
         'counter retry after ask_phone toggle reuses original gateway_order_id',
       );
+
+      // Committed retry short-circuits locally when POS is offline/paused without re-sending.
+      let posCalls = 0;
+      handler = async () => {
+        posCalls += 1;
+        return replyOk('x', { status: 'pending_review', duplicate: true });
+      };
+      rep.status = { accepting: false, paused: true };
+      const committedWhilePaused = await sitePost(site, store, '/api/v1/orders', counterRetryBody);
+      assertEqualOrThrow(
+        committedWhilePaused.status,
+        201,
+        'committed retry short-circuits while store is paused',
+      );
+      assertEqualOrThrow(
+        committedWhilePaused.body.order_token,
+        counterRetryAfterToggle.body.order_token,
+        'short-circuited retry returns original order_token',
+      );
+      assertEqualOrThrow(committedWhilePaused.body.duplicate, true, 'short-circuited as duplicate');
+      assertEqualOrThrow(posCalls, 0, 'committed retry does not re-send order.submit to POS');
+      rep.status = { accepting: true, paused: false };
+
+      // Uncertain retry still asks a connected paused POS so an already-committed order can settle.
+      tMs += 20_000;
+      let pausedUncertainAttempts = 0;
+      handler = async () => {
+        pausedUncertainAttempts += 1;
+        if (pausedUncertainAttempts === 1) return replyError('x', 'pos_timeout', 'timeout', 504);
+        return replyOk('x', { status: 'pending_review', duplicate: true });
+      };
+      const uncertainPauseBody = {
+        token: tToken,
+        client_ref: 'ref_uncertain_pause_01',
+        items: [{ product_id: 'p1', quantity: 1 }],
+      };
+      assertEqualOrThrow(
+        (await sitePost(site, store, '/api/v1/orders', uncertainPauseBody)).status,
+        504,
+        'uncertain order times out before pause',
+      );
+      rep.status = { accepting: false, paused: true };
+      const settledWhilePaused = await sitePost(site, store, '/api/v1/orders', uncertainPauseBody);
+      assertEqualOrThrow(
+        settledWhilePaused.status,
+        201,
+        'uncertain retry forwards to paused POS and settles duplicate',
+      );
+      assertEqualOrThrow(
+        pausedUncertainAttempts,
+        2,
+        'paused POS was consulted for uncertain retry',
+      );
+      rep.status = { accepting: true, paused: false };
 
       // Expired reservation at t+61m is purged before needsFreeSlot so retry re-reserves and blocks overshoot.
       tMs += 2 * 3_600_000;
@@ -2511,12 +2706,12 @@ async function main() {
       'recovered order completes and navigates',
     );
 
-    // Permanent 400/409 refusals (including addon_unavailable) and client-side contact requirement
-    // unlock locked carts and re-schedule quoting when a stale quote error was present.
+    // Permanent 400/409 refusals (including addon_unavailable and server-side contact_required
+    // when ask_phone turned on) unlock locked carts and re-schedule quoting on stale quote errors.
     for (const scenario of [
       {
         label: '400 contact_required',
-        phoneRequired: false,
+        phoneRequired: true,
         status: 400,
         code: 'contact_required',
         expectedError: enJson['err.contact'],
@@ -2542,15 +2737,9 @@ async function main() {
         code: 'table_unavailable',
         expectedError: enJson['err.code'],
       },
-      {
-        label: 'client-side phone_required',
-        phoneRequired: true,
-        status: 201,
-        code: '',
-        expectedError: enJson['err.contact'],
-      },
     ]) {
       let quoteAttempts = 0;
+      let orderAttempts = 0;
       const h5 = createDomHarness({
         pathname: `/t/${vmToken}`,
         initialLocal: {
@@ -2602,6 +2791,7 @@ async function main() {
             };
           }
           if (url === '/api/v1/orders') {
+            orderAttempts += 1;
             return {
               ok: false,
               status: scenario.status,
@@ -2629,6 +2819,11 @@ async function main() {
       );
       h5Submit.dispatch('click');
       await h5.flush();
+      assertEqualOrThrow(
+        orderAttempts,
+        1,
+        `${scenario.label} asks gateway/POS before unlocking locked cart`,
+      );
       const saved = JSON.parse(h5.local.getItem(`flo:cart:${vmToken}`)!);
       assertEqualOrThrow(saved.uncertain, false, `${scenario.label} unlocks cart.uncertain`);
       assertEqualOrThrow(saved.ref, '', `${scenario.label} clears cart.ref`);
@@ -2667,6 +2862,173 @@ async function main() {
         h5Submit.disabled,
         false,
         `${scenario.label} automatically re-enables submit once fresh quote succeeds`,
+      );
+    }
+
+    // Locked retry keeps client_ref when phone_required turned on or store paused.
+    for (const closedState of [null, 'paused'] as const) {
+      const sentRefs: string[] = [];
+      const h6 = createDomHarness({
+        pathname: `/t/${vmToken}`,
+        initialLocal: {
+          [`flo:cart:${vmToken}`]: JSON.stringify({
+            ref: 'locked_ref_commit_01',
+            uncertain: true,
+            lines: [{ product_id: 'p1', variant_id: null, quantity: 1, note: '', addons: [] }],
+            note: '',
+            name: 'Sam',
+            phone: '',
+          }),
+        },
+        fetchHandler: async (url, init) => {
+          const parsedBody = init?.body ? JSON.parse(init.body) : null;
+          if (url === '/assets/i18n/en.json')
+            return { ok: true, status: 200, json: async () => enJson };
+          if (url === '/api/v1/menu')
+            return { ok: true, status: 200, json: async () => ({ menu: h4Menu }) };
+          if (url === `/api/v1/table/${vmToken}`) {
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({
+                kind: 'counter',
+                label: 'Counter',
+                closed: closedState,
+                call_waiter: false,
+                request_bill: false,
+                ask_name: true,
+                ask_phone: true,
+                name_required: true,
+                phone_required: true,
+                pay_note: '',
+              }),
+            };
+          }
+          if (url === '/api/v1/orders') {
+            sentRefs.push(parsedBody.client_ref);
+            return {
+              ok: true,
+              status: 201,
+              json: async () => ({
+                order_token: vmOrderToken,
+                status: 'received',
+                duplicate: true,
+              }),
+            };
+          }
+          if (url === `/api/v1/orders/${vmOrderToken}`) {
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({
+                status: 'received',
+                display_number: 'Q-3',
+                connected: true,
+                can_assist: false,
+              }),
+            };
+          }
+          return { ok: false, status: 404, json: async () => ({}) };
+        },
+      });
+      await h6.flush();
+      const h6CartBtn = h6.appNode.findAll(
+        (n) => n.tagName === 'BUTTON' && n.textContent.includes('View order'),
+      )[0];
+      assertOrThrow(
+        h6CartBtn,
+        `locked cart stays reachable when phone_required=true and closed=${String(closedState)}`,
+      );
+      h6CartBtn.dispatch('click');
+      const h6Submit = h6.doc.getElementById('cartdlg').querySelector('#cartsubmit');
+      assertEqualOrThrow(h6Submit.disabled, false, 'locked retry button enabled');
+      h6Submit.dispatch('click');
+      await h6.flush();
+      assertEqualOrThrow(
+        sentRefs.join(','),
+        'locked_ref_commit_01',
+        'locked retry sends original client_ref instead of unlocking locally',
+      );
+      assertEqualOrThrow(
+        h6.loc.pathname,
+        `/o/${vmOrderToken}`,
+        'settled locked retry navigates to tracking page',
+      );
+    }
+
+    // Unlocked submit still validates phone_required client-side without calling /api/v1/orders.
+    {
+      let unlockedOrderPosts = 0;
+      const h7 = createDomHarness({
+        pathname: `/t/${vmToken}`,
+        initialLocal: {
+          [`flo:cart:${vmToken}`]: JSON.stringify({
+            ref: '',
+            uncertain: false,
+            lines: [{ product_id: 'p1', variant_id: null, quantity: 1, note: '', addons: [] }],
+            note: '',
+            name: 'Sam',
+            phone: '',
+          }),
+        },
+        fetchHandler: async (url) => {
+          if (url === '/assets/i18n/en.json')
+            return { ok: true, status: 200, json: async () => enJson };
+          if (url === '/api/v1/menu')
+            return { ok: true, status: 200, json: async () => ({ menu: h4Menu }) };
+          if (url === `/api/v1/table/${vmToken}`) {
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({
+                kind: 'counter',
+                label: 'Counter',
+                closed: null,
+                call_waiter: false,
+                request_bill: false,
+                ask_name: true,
+                ask_phone: true,
+                name_required: true,
+                phone_required: true,
+                pay_note: '',
+              }),
+            };
+          }
+          if (url === '/api/v1/quote') {
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({ subtotal: 3, tax: 0, total: 3, lines: [{ line_total: 3 }] }),
+            };
+          }
+          if (url === '/api/v1/orders') {
+            unlockedOrderPosts += 1;
+            return { ok: false, status: 400, json: async () => ({}) };
+          }
+          return { ok: false, status: 404, json: async () => ({}) };
+        },
+      });
+      await h7.flush();
+      const h7CartBtn = h7.appNode.findAll(
+        (n) => n.tagName === 'BUTTON' && n.textContent.includes('View order'),
+      )[0];
+      h7CartBtn.dispatch('click');
+      const h7QuoteTimer = [...h7.timers.entries()][0];
+      h7.timers.delete(h7QuoteTimer[0]);
+      h7QuoteTimer[1].fn();
+      await h7.flush();
+      const h7Dlg = h7.doc.getElementById('cartdlg');
+      h7Dlg.querySelector('#cartsubmit').dispatch('click');
+      await h7.flush();
+      assertEqualOrThrow(
+        unlockedOrderPosts,
+        0,
+        'unlocked submit validates missing required phone client-side',
+      );
+      assertEqualOrThrow(
+        h7Dlg.querySelector('#carterr').textContent,
+        enJson['err.contact'],
+        'unlocked submit displays contact required error',
       );
     }
   }

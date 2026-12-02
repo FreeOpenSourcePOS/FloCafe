@@ -263,7 +263,7 @@ function displayNumber(source: string): string {
   return `${prefix}-${String(next).padStart(4, '0')}`;
 }
 
-export function parseOrderItems(value: unknown): ChannelOrderItem[] {
+function parseOrderItemShapes(value: unknown): ChannelOrderItem[] {
   if (!Array.isArray(value) || value.length === 0 || value.length > CHANNEL_LIMITS.items) {
     throw new ChannelOrderError(
       400,
@@ -271,13 +271,6 @@ export function parseOrderItems(value: unknown): ChannelOrderItem[] {
       `items must hold 1 to ${CHANNEL_LIMITS.items} lines`,
     );
   }
-  const db = getDatabase();
-  const product = db.prepare(
-    'SELECT 1 FROM products WHERE id = ? AND deleted_at IS NULL AND is_active = 1',
-  );
-  const variant = db.prepare(
-    'SELECT 1 FROM product_variants WHERE id = ? AND product_id = ? AND is_active = 1',
-  );
   return value.map((entry, index) => {
     try {
       const item = objectInput(
@@ -299,13 +292,7 @@ export function parseOrderItems(value: unknown): ChannelOrderItem[] {
           'quantity must be a whole number of 1 to 99',
         );
       }
-      if (!product.get(productId)) {
-        throw new ChannelOrderError(409, 'product_unavailable', 'A product is not available');
-      }
       const variantId = optionalText(item.variant_id, 'variant_id', 100) ?? null;
-      if (variantId && !variant.get(variantId, productId)) {
-        throw new ChannelOrderError(409, 'product_unavailable', 'A variant is not available');
-      }
       const rawAddons = item.addons ?? [];
       if (!Array.isArray(rawAddons) || rawAddons.length > CHANNEL_LIMITS.addonsPerItem) {
         throw new ChannelOrderError(400, 'invalid_items', 'addons is not valid');
@@ -322,20 +309,6 @@ export function parseOrderItems(value: unknown): ChannelOrderItem[] {
         }
         return { id: textInput(addon.id, 'addon id', 100), quantity: addonQuantity as number };
       });
-      try {
-        resolveItemAddons(db, productId, addons, quantity, { deferStockDeduction: true });
-      } catch (error) {
-        const message =
-          error instanceof Error ? error.message : 'An add-on is not available for this product';
-        if (message.includes('is not available') || message.includes('was not found')) {
-          throw new ChannelOrderError(
-            409,
-            'addon_unavailable',
-            'An add-on is not available for this product',
-          );
-        }
-        throw new ChannelOrderError(400, 'invalid_items', message);
-      }
       return {
         product_id: productId,
         variant_id: variantId,
@@ -352,6 +325,46 @@ export function parseOrderItems(value: unknown): ChannelOrderItem[] {
       throw error;
     }
   });
+}
+
+function validateOrderItems(items: ChannelOrderItem[]): void {
+  const db = getDatabase();
+  const product = db.prepare(
+    'SELECT 1 FROM products WHERE id = ? AND deleted_at IS NULL AND is_active = 1',
+  );
+  const variant = db.prepare(
+    'SELECT 1 FROM product_variants WHERE id = ? AND product_id = ? AND is_active = 1',
+  );
+  for (const item of items) {
+    if (!product.get(item.product_id)) {
+      throw new ChannelOrderError(409, 'product_unavailable', 'A product is not available');
+    }
+    if (item.variant_id && !variant.get(item.variant_id, item.product_id)) {
+      throw new ChannelOrderError(409, 'product_unavailable', 'A variant is not available');
+    }
+    try {
+      resolveItemAddons(db, item.product_id, item.addons ?? [], item.quantity, {
+        deferStockDeduction: true,
+      });
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'An add-on is not available for this product';
+      if (message.includes('is not available') || message.includes('was not found')) {
+        throw new ChannelOrderError(
+          409,
+          'addon_unavailable',
+          'An add-on is not available for this product',
+        );
+      }
+      throw new ChannelOrderError(400, 'invalid_items', message);
+    }
+  }
+}
+
+export function parseOrderItems(value: unknown): ChannelOrderItem[] {
+  const items = parseOrderItemShapes(value);
+  validateOrderItems(items);
+  return items;
 }
 
 function estimate(items: ChannelOrderItem[]): number {
@@ -426,7 +439,7 @@ function parseSubmission(input: unknown): ChannelOrderSubmission {
           }
         : null,
       note: optionalText(body.note, 'note', CHANNEL_LIMITS.text) ?? null,
-      items: parseOrderItems(body.items),
+      items: parseOrderItemShapes(body.items),
     };
   } catch (error) {
     if (error instanceof IntegrationError)
@@ -441,7 +454,10 @@ function parseSubmission(input: unknown): ChannelOrderSubmission {
  */
 export async function receiveChannelOrder(
   input: unknown,
-  options: { viaGateway?: boolean } = {},
+  options: {
+    viaGateway?: boolean;
+    checkNewOrder?: (submission: ChannelOrderSubmission) => void;
+  } = {},
 ): Promise<{ order: ChannelOrder; duplicate: boolean }> {
   const submission = parseSubmission(input);
   const db = getDatabase();
@@ -451,6 +467,9 @@ export async function receiveChannelOrder(
   if (existing) {
     return { order: model(existing), duplicate: true };
   }
+
+  options.checkNewOrder?.(submission);
+  validateOrderItems(submission.items);
 
   const settings = readChannelSettings();
   if (settings.paused) {

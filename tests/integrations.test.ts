@@ -1693,7 +1693,43 @@ async function main() {
     200,
     'payment',
   );
+  const shutdownHookRes = await staff('POST', '/webhooks', {
+    label: 'Shutdown Mid-Flight',
+    url: hook,
+    event_types: ['customer.created'],
+  });
+  expectStatus(shutdownHookRes, 201, 'create mid-flight shutdown webhook');
+  const shutdownHookId: string = shutdownHookRes.body.webhook.id;
+  let releaseShutdownTest!: () => void;
+  let arrivedShutdownTest!: () => void;
+  const shutdownTestArrived = new Promise<void>((resolve) => {
+    arrivedShutdownTest = resolve;
+  });
+  holdResponse = (release) => {
+    releaseShutdownTest = release;
+    arrivedShutdownTest();
+  };
+  const pendingShutdownTest = staff('POST', `/webhooks/${shutdownHookId}/test`);
+  await shutdownTestArrived;
   await webhooks.stopWebhooks();
+  const shutdownTestRes = await pendingShutdownTest;
+  releaseShutdownTest();
+  expectStatus(shutdownTestRes, 503, 'mid-flight shutdown abort returns 503');
+  assertEqualOrThrow(shutdownTestRes.body.code, 'shutting_down', 'clean shutting_down code');
+  assertEqualOrThrow(
+    count('SELECT COUNT(*) AS n FROM webhook_deliveries WHERE endpoint_id = ?', shutdownHookId),
+    0,
+    'shutdown-aborted test does not orphan a pending delivery',
+  );
+  const shutdownSummary = (await staff('GET', '/webhooks')).body.webhooks.find(
+    (entry: any) => entry.id === shutdownHookId,
+  );
+  assertEqualOrThrow(shutdownSummary.pending, 0, 'shutdown-aborted test does not inflate pending');
+  expectStatus(
+    await staff('DELETE', `/webhooks/${shutdownHookId}`),
+    200,
+    'cleanup mid-flight shutdown webhook',
+  );
   assertOrThrow(Date.now() - startedAt < 5_000, 'nothing waits on delivery');
   const interrupted = deliveries().find((row) => row.status === 'pending');
   assertEqualOrThrow(interrupted.attempts, 0, 'an interrupted attempt is not a failure');

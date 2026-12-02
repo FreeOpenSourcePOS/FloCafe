@@ -578,6 +578,9 @@ export async function sendTestEvent(
   id: string,
   options?: { alreadyAdmitted?: boolean },
 ): Promise<WebhookDelivery> {
+  if (stopping.controller.signal.aborted) {
+    throw new IntegrationError(503, 'shutting_down', 'Server is shutting down');
+  }
   const runDb = <T>(work: () => T): Promise<T> =>
     options?.alreadyAdmitted ? Promise.resolve(work()) : withDatabaseRequest(work);
   const { target, deliveryId, eventId, initialRow } = await runDb(() => {
@@ -626,9 +629,6 @@ export async function sendTestEvent(
     options,
   );
   if (outcome === 'aborted') {
-    if (stopping.controller.signal.aborted) {
-      throw new IntegrationError(503, 'shutting_down', 'Server is shutting down');
-    }
     try {
       await runDb(() => {
         getDatabase()
@@ -637,6 +637,9 @@ export async function sendTestEvent(
       });
     } catch {
       // Ignore cleanup failure if the database closed during shutdown.
+    }
+    if (stopping.controller.signal.aborted) {
+      throw new IntegrationError(503, 'shutting_down', 'Server is shutting down');
     }
     const paused = webhookDeliveryBlocked();
     throw new IntegrationError(

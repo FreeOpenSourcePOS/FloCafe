@@ -768,6 +768,72 @@ async function main() {
   run(`DELETE FROM addons WHERE addon_group_id = 'ag-rules'`);
   run(`DELETE FROM addon_groups WHERE id = 'ag-rules'`);
 
+  const longOrderNote = 'N'.repeat(260);
+  const longItemNote = 'I'.repeat(140);
+  const longTakeaway = (
+    await receive(
+      submission({
+        order_type: 'takeaway',
+        table_id: null,
+        customer: { name: 'Sam' },
+        note: longOrderNote,
+        items: [{ product_id: 'p1', quantity: 1, special_instructions: longItemNote }],
+      }),
+    )
+  ).order;
+  result = await call('POST', `/api/channel-orders/${longTakeaway.id}/accept`, manager.token, {});
+  expectStatus(result, 200, 'accept clamps long order and item notes for new order');
+  assertEqualOrThrow(
+    one('SELECT special_instructions FROM orders WHERE id = ?', result.body.order.order_id)
+      .special_instructions,
+    `Sam - ${longOrderNote}`.slice(0, 200),
+    'new order note clamped to max_order_notes_length',
+  );
+  assertEqualOrThrow(
+    one(
+      'SELECT special_instructions FROM order_items WHERE order_id = ?',
+      result.body.order.order_id,
+    ).special_instructions,
+    longItemNote.slice(0, 100),
+    'new order item note clamped to max_item_notes_length',
+  );
+
+  run(`UPDATE orders SET status = 'completed' WHERE table_id = 't2'`);
+  const blankTableOrder = await call('POST', '/api/orders', manager.token, {
+    type: 'dine_in',
+    table_id: 't2',
+    items: [{ product_id: 'p1', quantity: 1 }],
+  });
+  expectStatus(blankTableOrder, 201, 'open dine-in order without note');
+  const blankOrderId = blankTableOrder.body.order.id;
+  const longAppend = (
+    await receive(
+      submission({
+        order_type: 'dine_in',
+        table_id: 't2',
+        customer: { name: 'Alex' },
+        note: longOrderNote,
+        items: [{ product_id: 'p2', quantity: 1, special_instructions: longItemNote }],
+      }),
+    )
+  ).order;
+  result = await call('POST', `/api/channel-orders/${longAppend.id}/accept`, manager.token, {});
+  expectStatus(result, 200, 'accept clamps long note on blank open order');
+  assertEqualOrThrow(result.body.order.order_id, blankOrderId, 'appended to open dine-in order');
+  assertEqualOrThrow(
+    one('SELECT special_instructions FROM orders WHERE id = ?', blankOrderId).special_instructions,
+    `Alex - ${longOrderNote}`.slice(0, 200),
+    'appended order note clamped to max_order_notes_length',
+  );
+  assertEqualOrThrow(
+    one(
+      'SELECT special_instructions FROM order_items WHERE order_id = ? ORDER BY id DESC LIMIT 1',
+      blankOrderId,
+    ).special_instructions,
+    longItemNote.slice(0, 100),
+    'appended item note clamped to max_item_notes_length',
+  );
+
   // ── Simulation in Demo mode ───────────────────────────────────────────────
   activateDemoRuntime(userData);
   assertEqualOrThrow(

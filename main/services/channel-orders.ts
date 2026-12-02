@@ -562,12 +562,20 @@ function applyEdits(items: ChannelOrderItem[], edits: ChannelOrderEdit[]): Chann
   return kept;
 }
 
+function maxNoteLength(settingKey: string, fallback: number): number {
+  const rawLimit = Number.parseInt(getSettingValue(settingKey) || '', 10);
+  return Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : fallback;
+}
+
 function routeItems(items: ChannelOrderItem[]) {
+  const itemNoteLimit = maxNoteLength('max_item_notes_length', 100);
   return items.map((item) => ({
     product_id: item.product_id,
     variant_id: item.variant_id ?? undefined,
     quantity: item.quantity,
-    special_instructions: item.special_instructions ?? undefined,
+    special_instructions: item.special_instructions
+      ? item.special_instructions.slice(0, itemNoteLimit)
+      : undefined,
     addons: (item.addons ?? []).map((addon) => ({ id: addon.id, quantity: addon.quantity ?? 1 })),
   }));
 }
@@ -593,25 +601,27 @@ function openOrderOnTable(tableId: string): number | null {
 function composeNote(row: Row): string | undefined {
   const parts = [row.customer_name ? `${row.customer_name}` : null, row.note].filter(Boolean);
   const text = parts.join(' - ');
-  return text ? text.slice(0, CHANNEL_LIMITS.text) : undefined;
+  if (!text) return undefined;
+  const maxLength = Math.min(CHANNEL_LIMITS.text, maxNoteLength('max_order_notes_length', 200));
+  return text.slice(0, maxLength);
 }
 
 function mergeOrderNote(orderId: number, incoming: string | undefined): string | undefined {
   if (!incoming) return undefined;
+  const maxLength = maxNoteLength('max_order_notes_length', 200);
+  const clampedIncoming = incoming.slice(0, maxLength);
   const existing = (
     getDatabase().prepare('SELECT special_instructions FROM orders WHERE id = ?').get(orderId) as
       | { special_instructions: string | null }
       | undefined
   )?.special_instructions?.trim();
-  if (!existing) return incoming;
-  if (existing.includes(incoming)) return undefined;
-  const rawLimit = Number.parseInt(getSettingValue('max_order_notes_length') || '', 10);
-  const maxLength = Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : 200;
-  const combined = `${existing}\n${incoming}`;
+  if (!existing) return clampedIncoming;
+  if (existing.includes(clampedIncoming)) return undefined;
+  const combined = `${existing}\n${clampedIncoming}`;
   if (combined.length <= maxLength) return combined;
   if (existing.length >= maxLength) return undefined;
   const remaining = maxLength - existing.length - 1;
-  return remaining > 0 ? `${existing}\n${incoming.slice(0, remaining)}` : undefined;
+  return remaining > 0 ? `${existing}\n${clampedIncoming.slice(0, remaining)}` : undefined;
 }
 
 /**

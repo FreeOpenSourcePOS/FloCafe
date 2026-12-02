@@ -166,20 +166,20 @@ the owner role. Deleting or anonymizing a customer needs `customers.cleanup`. Re
 the staff management rules below, and permanent deletion also needs the Master PIN. Clearing the menu
 needs `catalog.manage` and the Master PIN.
 
-**Online orders.** `channel-orders.manage` opens the inbox, and accepting also needs
-`orders.create`. Changing how orders are accepted needs `settings.manage`, as does everything about the
-customer ordering page and table codes: `settings.view` shows the list without tokens or links, and
-printing a slip also needs `printing.execute`. Clearing a customer's request for the waiter needs `channel-orders.manage`.
-See [channel orders](../architecture/order-lifecycle.md#channel-orders).
+**Online orders.** `channel-orders.manage` opens the incoming order inbox, pauses ordering, rejects
+orders, clears customer requests for the waiter or bill, and triggers Demo simulations; accepting an
+order also needs `orders.create`. Reading inbox settings (`GET /api/channel-orders/settings`) is
+allowed with `channel-orders.manage`, `settings.view`, or `settings.manage`. Changing how orders are
+accepted (`PUT /api/channel-orders/settings`) needs `settings.manage`, as does managing the gateway,
+customer ordering page, and table codes: `settings.view` alone can view gateway status and the table
+code list without tokens or links, and printing a slip also needs `printing.execute`. See
+[channel orders](../architecture/order-lifecycle.md#channel-orders) and
+[the API reference](api.md#channel-orders).
 
 **Integration API.** `integrations.manage` manages keys, webhooks and menu write-back. Granting a key
 a scope also needs the matching staff permission, and the key loses the scope if the accountable
 person loses that permission. See
 [the integration API](../architecture/cloud-integrations.md#integration-api).
-
-**Channel orders.** `channel-orders.manage` opens the incoming order inbox, pauses ordering, rejects
-orders, and triggers Demo simulations. Accepting a channel order also requires `orders.create`, and
-changing inbox settings (`PUT /api/channel-orders/settings`) requires `settings.manage`.
 
 **Demo mode.** Starting also needs the Master PIN, and every change is accepted from the POS
 computer only. See [Demo mode](../architecture/demo-mode.md#entering-and-leaving).

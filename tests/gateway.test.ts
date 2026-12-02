@@ -1411,15 +1411,15 @@ async function main() {
     'previous store is revoked on gateway when switching domains',
   );
   assertEqualOrThrow((await asStore('GET', '/api/v1/status')).status, 404, 'old domain goes dark');
-  const revokeAudit = one(
-    `SELECT details_json FROM audit_log WHERE action = 'gateway.updated' ORDER BY rowid DESC LIMIT 1`,
+  const connectAudit = one(
+    `SELECT details_json FROM audit_log WHERE action = 'gateway.connected' ORDER BY rowid DESC LIMIT 1`,
   );
   assertEqualOrThrow(
-    JSON.parse(revokeAudit.details_json).previous_revoked,
+    JSON.parse(connectAudit.details_json).previous_revoked,
     true,
-    'supplemental audit records previous_revoked=true',
+    'gateway.connected audit records previous_revoked=true',
   );
-  const newStoreId = readGatewaySettings().storeId;
+  let newStoreId = readGatewaySettings().storeId;
   await until('re-enrolled POS connects', () => gateway.hub.connected(newStoreId));
   await until('re-enrolled POS pushes menu', () => gateway.hub.replica(newStoreId).menu !== null);
 
@@ -1439,13 +1439,48 @@ async function main() {
   );
   run(`UPDATE products SET price = 5.25 WHERE id = 'p1'`);
 
-  // Atomic enroll rollback: if the enrollment transaction fails, the previous credential stays intact.
-  const credBeforeFail = credential.readCredential();
-  const settingsBeforeFail = readGatewaySettings();
+  // Same-domain re-enrollment survives an audit write failure without restoring the revoked credential.
+  const storeIdBeforeAuditFail = readGatewaySettings().storeId;
   db().exec(
     `CREATE TRIGGER fail_audit_once BEFORE INSERT ON audit_log
      WHEN NEW.action = 'gateway.connected'
      BEGIN SELECT RAISE(ABORT, 'audit_failed'); END;`,
+  );
+  try {
+    const sameDomainRes = await service.enrollGateway({
+      url: gatewayUrl,
+      domain: secondDomain,
+      setupCode: SETUP_CODE,
+    });
+    assertEqualOrThrow(
+      sameDomainRes.domain,
+      secondDomain,
+      'same-domain re-enroll succeeds despite audit failure',
+    );
+  } finally {
+    db().exec('DROP TRIGGER IF EXISTS fail_audit_once');
+  }
+  newStoreId = readGatewaySettings().storeId;
+  assertOrThrow(
+    newStoreId && newStoreId !== storeIdBeforeAuditFail,
+    'audit failure does not roll back the new store enrollment',
+  );
+  assertEqualOrThrow(
+    credential.readCredential()?.storeId,
+    newStoreId,
+    'audit failure keeps the new credential instead of restoring the revoked one',
+  );
+  await until('gatewayConnector resumes and connects with the new store id', () =>
+    gateway.hub.connected(newStoreId),
+  );
+
+  // If saveEnrollment itself fails, the previous credential and settings are restored.
+  const credBeforeFail = credential.readCredential();
+  const settingsBeforeFail = readGatewaySettings();
+  db().exec(
+    `CREATE TRIGGER fail_settings_update BEFORE UPDATE ON settings
+     WHEN NEW.key = 'gateway_store_id'
+     BEGIN SELECT RAISE(ABORT, 'settings_failed'); END;`,
   );
   let enrollFailedErr: any = null;
   try {
@@ -1457,18 +1492,18 @@ async function main() {
   } catch (error) {
     enrollFailedErr = error;
   } finally {
-    db().exec('DROP TRIGGER IF EXISTS fail_audit_once');
+    db().exec('DROP TRIGGER IF EXISTS fail_settings_update');
   }
-  assertOrThrow(enrollFailedErr !== null, 'audit failure inside enrollment transaction rolls back');
+  assertOrThrow(enrollFailedErr !== null, 'saveEnrollment DB failure rolls back enrollment');
   assertEqualOrThrow(
     credential.readCredential()?.storeId,
     credBeforeFail?.storeId,
-    'failed enrollment transaction restores previous credential',
+    'failed saveEnrollment restores previous credential',
   );
   assertEqualOrThrow(
     readGatewaySettings().storeId,
     settingsBeforeFail.storeId,
-    'failed enrollment transaction preserves previous settings',
+    'failed saveEnrollment preserves previous settings',
   );
   const rolledBackRecord = gateway.registry.byDomain('rollback.mycafe.test');
   if (rolledBackRecord) {

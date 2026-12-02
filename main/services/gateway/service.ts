@@ -172,18 +172,13 @@ export async function enrollGateway(input: {
   try {
     withTxn(() => {
       saveEnrollment({ url, domain, storeId: reply.store_id, dns: reply.dns });
-      recordAudit({
-        action: 'gateway.connected',
-        entityId: reply.store_id,
-        entityName: domain,
-        details: { domain, replaced: Boolean(previous.storeId) },
-      });
     });
   } catch (error) {
     if (previousCredential) saveCredential(previousCredential);
     else deleteCredential();
     throw error;
   }
+  let previousRevoked: boolean | undefined;
   const distinctPrevious =
     previous.storeId &&
     previous.storeId !== reply.store_id &&
@@ -194,7 +189,6 @@ export async function enrollGateway(input: {
     previousCredential?.storeId === previous.storeId &&
     !isOfflineMode()
   ) {
-    let previousRevoked = false;
     try {
       const revoked = await call(
         previous.url,
@@ -206,22 +200,22 @@ export async function enrollGateway(input: {
     } catch {
       previousRevoked = false;
     }
-    try {
-      withTxn(() => {
-        recordAudit({
-          action: 'gateway.updated',
-          entityId: previous.storeId,
-          entityName: previous.domain,
-          details: {
-            domain: previous.domain,
-            replaced_by: domain,
-            previous_revoked: previousRevoked,
-          },
-        });
+  }
+  try {
+    withTxn(() => {
+      recordAudit({
+        action: 'gateway.connected',
+        entityId: reply.store_id,
+        entityName: domain,
+        details: {
+          domain,
+          replaced: Boolean(previous.storeId),
+          ...(previousRevoked === undefined ? {} : { previous_revoked: previousRevoked }),
+        },
       });
-    } catch {
-      // Supplemental revocation audit is best-effort after enrollment commits.
-    }
+    });
+  } catch (error) {
+    console.warn('[Gateway] Failed to record gateway.connected audit:', (error as Error)?.message);
   }
   gatewayConnector.resume();
   return await gatewayStatus(true);

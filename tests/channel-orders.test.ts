@@ -327,6 +327,22 @@ async function main() {
     'Sam - No sugar\nAlex - Extra napkins',
     'duplicate incoming note is not appended twice',
   );
+  const shorterNote = (
+    await receive(
+      submission({
+        customer: { name: 'Sam' },
+        note: null,
+        items: [{ product_id: 'p2', quantity: 1 }],
+      }),
+    )
+  ).order;
+  result = await call('POST', `/api/channel-orders/${shorterNote.id}/accept`, manager.token, {});
+  expectStatus(result, 200, 'appending shorter substring note succeeds');
+  assertEqualOrThrow(
+    one('SELECT special_instructions FROM orders WHERE id = ?', order.id).special_instructions,
+    'Sam - No sugar\nAlex - Extra napkins\nSam',
+    'shorter substring note is not treated as duplicate',
+  );
   run(
     `INSERT INTO bills (bill_number, order_id, subtotal, total, paid_amount, balance, payment_status,
                         created_at, updated_at)
@@ -341,7 +357,7 @@ async function main() {
   assertEqualOrThrow(result.body.code, 'table_occupied', 'table stays occupied until completed');
   assertEqualOrThrow(
     count('SELECT COUNT(*) AS n FROM order_items WHERE order_id = ?', order.id),
-    3,
+    4,
     'paid order items stay untouched',
   );
   run(`UPDATE orders SET status = 'completed' WHERE id = ?`, order.id);

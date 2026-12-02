@@ -609,14 +609,23 @@ function composeNote(row: Row): string | undefined {
 function mergeOrderNote(orderId: number, incoming: string | undefined): string | undefined {
   if (!incoming) return undefined;
   const maxLength = maxNoteLength('max_order_notes_length', 200);
-  const clampedIncoming = incoming.slice(0, maxLength);
+  const clampedIncoming = incoming.trim().slice(0, maxLength).trim();
+  if (!clampedIncoming) return undefined;
   const existing = (
     getDatabase().prepare('SELECT special_instructions FROM orders WHERE id = ?').get(orderId) as
       | { special_instructions: string | null }
       | undefined
   )?.special_instructions?.trim();
   if (!existing) return clampedIncoming;
-  if (existing.includes(clampedIncoming)) return undefined;
+  const existingLines = existing
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .join('\n');
+  const incomingLines = clampedIncoming
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .join('\n');
+  if (`\n${existingLines}\n`.includes(`\n${incomingLines}\n`)) return undefined;
   const combined = `${existing}\n${clampedIncoming}`;
   if (combined.length <= maxLength) return combined;
   if (existing.length >= maxLength) return undefined;

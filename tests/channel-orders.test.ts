@@ -908,10 +908,12 @@ async function main() {
 
   // ── Settings read permission matrix ───────────────────────────────────────
   const settingsOnlyId = 'settings-only-001';
+  const settingsManageOnlyId = 'settings-manage-only-001';
   const noAccessId = 'no-settings-access-001';
   const inboxOnlyId = 'inbox-only-001';
   for (const [id, role] of [
     [settingsOnlyId, 'manager'],
+    [settingsManageOnlyId, 'manager'],
     [noAccessId, 'chef'],
     [inboxOnlyId, 'cashier'],
   ] as const) {
@@ -931,10 +933,18 @@ async function main() {
      VALUES (?, 'channel-orders.manage', 'deny', ?, ?),
             (?, 'channel-orders.manage', 'deny', ?, ?),
             (?, 'settings.view', 'deny', ?, ?),
+            (?, 'channel-orders.manage', 'deny', ?, ?),
+            (?, 'settings.view', 'deny', ?, ?),
             (?, 'settings.manage', 'deny', ?, ?),
             (?, 'settings.view', 'deny', ?, ?),
             (?, 'settings.manage', 'deny', ?, ?)`,
     settingsOnlyId,
+    owner.userId,
+    now(),
+    settingsManageOnlyId,
+    owner.userId,
+    now(),
+    settingsManageOnlyId,
     owner.userId,
     now(),
     noAccessId,
@@ -956,6 +966,11 @@ async function main() {
   const settingsOnlyToken = jwt.sign({ userId: settingsOnlyId, role: 'manager' }, getJWTSecret(), {
     expiresIn: '1h',
   });
+  const settingsManageOnlyToken = jwt.sign(
+    { userId: settingsManageOnlyId, role: 'manager' },
+    getJWTSecret(),
+    { expiresIn: '1h' },
+  );
   const noAccessToken = jwt.sign({ userId: noAccessId, role: 'chef' }, getJWTSecret(), {
     expiresIn: '1h',
   });
@@ -966,6 +981,30 @@ async function main() {
     await call('GET', '/api/channel-orders/settings', settingsOnlyToken),
     200,
     'manager with settings.manage and denied channel-orders.manage can read settings',
+  );
+  expectStatus(
+    await call('GET', '/api/channel-orders/settings', settingsManageOnlyToken),
+    200,
+    'manager with settings.manage and denied settings.view can read channel order settings',
+  );
+  expectStatus(
+    await call('GET', '/api/gateway/status', settingsManageOnlyToken),
+    200,
+    'manager with settings.manage and denied settings.view can read gateway status',
+  );
+  const manageOnlyQr = await call('GET', '/api/table-qr', settingsManageOnlyToken);
+  expectStatus(
+    manageOnlyQr,
+    200,
+    'manager with settings.manage and denied settings.view can read table QR overview',
+  );
+  assertOrThrow(
+    Array.isArray(manageOnlyQr.body.codes) &&
+      manageOnlyQr.body.codes.length > 0 &&
+      manageOnlyQr.body.codes.every(
+        (code: any) => typeof code.token === 'string' && code.token.length > 0,
+      ),
+    'manager with settings.manage and denied settings.view receives unredacted QR tokens',
   );
   expectStatus(
     await call('PUT', '/api/channel-orders/settings', settingsOnlyToken, { expiry_minutes: 20 }),
@@ -983,6 +1022,16 @@ async function main() {
     'cashier with only channel-orders.manage can read settings',
   );
   expectStatus(
+    await call('GET', '/api/gateway/status', inboxOnlyToken),
+    403,
+    'cashier without settings.view or settings.manage cannot read gateway status',
+  );
+  expectStatus(
+    await call('GET', '/api/table-qr', inboxOnlyToken),
+    403,
+    'cashier without settings.view or settings.manage cannot read table QR overview',
+  );
+  expectStatus(
     await call('PUT', '/api/channel-orders/settings', inboxOnlyToken, { expiry_minutes: 20 }),
     403,
     'cashier without settings.manage cannot update settings',
@@ -991,6 +1040,16 @@ async function main() {
     await call('GET', '/api/channel-orders/settings', noAccessToken),
     403,
     'user without channel-orders.manage, settings.view, or settings.manage is refused',
+  );
+  expectStatus(
+    await call('GET', '/api/gateway/status', noAccessToken),
+    403,
+    'user without settings.view or settings.manage cannot read gateway status',
+  );
+  expectStatus(
+    await call('GET', '/api/table-qr', noAccessToken),
+    403,
+    'user without settings.view or settings.manage cannot read table QR overview',
   );
 
   // ── Simulation in Demo mode ───────────────────────────────────────────────

@@ -15,7 +15,7 @@ let generation = 0;
 export const useChannelOrderStore = create<ChannelOrderState>((set) => ({
   summary: null,
   refresh: async () => {
-    const current = generation;
+    const current = (generation += 1);
     try {
       const { data } = await api.get('/channel-orders/summary');
       if (current !== generation) return;

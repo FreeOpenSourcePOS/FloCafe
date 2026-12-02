@@ -576,6 +576,36 @@ async function main() {
     });
     await useChannelOrderStore.getState().refresh();
     assert.equal(useChannelOrderStore.getState().summary?.pending, 3);
+    const summaryResolvers: Array<(value: { data: any }) => void> = [];
+    getHandler = (url: string) => {
+      if (url === '/channel-orders/summary') {
+        return new Promise((resolve) => {
+          summaryResolvers.push(resolve);
+        });
+      }
+      return Promise.resolve({ data: {} });
+    };
+    const olderRefresh = useChannelOrderStore.getState().refresh();
+    const newerRefresh = useChannelOrderStore.getState().refresh();
+    assert.equal(summaryResolvers.length, 2);
+    summaryResolvers[1]({
+      data: { pending: 1, assists: 0, paused: true, simulate_available: false },
+    });
+    await newerRefresh;
+    summaryResolvers[0]({
+      data: { pending: 9, assists: 4, paused: false, simulate_available: false },
+    });
+    await olderRefresh;
+    assert.equal(
+      useChannelOrderStore.getState().summary?.paused,
+      true,
+      'older overlapping summary refresh does not overwrite newer paused state',
+    );
+    assert.equal(
+      useChannelOrderStore.getState().summary?.pending,
+      1,
+      'older overlapping summary refresh does not overwrite newer pending count',
+    );
     notifySessionBoundary('lock');
     assert.equal(
       useChannelOrderStore.getState().summary,

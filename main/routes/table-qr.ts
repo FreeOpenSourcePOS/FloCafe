@@ -5,7 +5,7 @@ import { TABLE_QR_LIMITS, normalizeTableQrDesign, type TableQrCode } from '../..
 import { getDatabase, getSettingValue } from '../db';
 import { asyncHandler } from '../middleware/async-handler';
 import { printTableQrDocument } from '../printers/thermal';
-import { hasPermission, requirePermission } from '../services/authorization';
+import { hasPermission, requireAnyPermission, requirePermission } from '../services/authorization';
 import { readGatewaySettings } from '../services/gateway/settings';
 import {
   TableQrError,
@@ -30,7 +30,7 @@ const limit = expressRateLimit({
   standardHeaders: true,
   legacyHeaders: false,
 });
-const view = [limit, requirePermission('settings.view')];
+const view = [limit, requireAnyPermission('settings.view', 'settings.manage')];
 const manage = [limit, requirePermission('settings.manage')];
 
 /** A link to show before a domain is connected. It never scans to a real page. */

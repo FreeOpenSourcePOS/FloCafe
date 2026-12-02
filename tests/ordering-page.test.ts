@@ -630,7 +630,7 @@ async function main() {
   );
   assertEqualOrThrow(inbox[0].gateway_order_id, placed, 'and the tracking token is its id');
 
-  result = await post('/api/v1/orders', order());
+  result = await post('/api/v1/orders', order({ note: 'No sugar', customer: { name: 'Sam' } }));
   assertEqualOrThrow(result.status, 201, 'sending the same reference again');
   assertEqualOrThrow(result.body.order_token, placed, 'returns the same order');
   assertEqualOrThrow(

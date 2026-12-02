@@ -43,6 +43,7 @@ const {
 const { AI_TOOL_IDS, AI_DENIED_TOOL_FAMILIES, containsUnsupportedClaim } = require('../shared/ai');
 const { sanitizeAttachments } = require('../main/services/ai-attachments');
 const {
+  normalizeAiBaseUrl,
   saveAiCredential,
   readAiCredential,
   clearAiCredential,
@@ -264,6 +265,32 @@ async function main() {
     readAiCredential({ provider: 'openai-compatible', baseUrl: 'https://other.example.com/v1' }),
     null,
     'credential is not returned when baseUrl changes',
+  );
+  assertEqualOrThrow(
+    normalizeAiBaseUrl('openai-compatible', 'https://api.example.com/v1///'),
+    'https://api.example.com/v1',
+    'normalizeAiBaseUrl strips multiple trailing slashes from valid URLs',
+  );
+  assertEqualOrThrow(
+    normalizeAiBaseUrl('openai-compatible', 'https://api.example.com///'),
+    'https://api.example.com',
+    'normalizeAiBaseUrl strips trailing slashes from origin-only URLs',
+  );
+  assertEqualOrThrow(
+    normalizeAiBaseUrl('openai-compatible', 'not-a-url///'),
+    'not-a-url',
+    'normalizeAiBaseUrl strips trailing slashes from non-URL fallback values',
+  );
+  const slashHeavy = `${'/'.repeat(50_000)}x`;
+  assertEqualOrThrow(
+    normalizeAiBaseUrl('openai-compatible', slashHeavy),
+    slashHeavy,
+    'normalizeAiBaseUrl preserves non-trailing slashes on slash-heavy input in linear time',
+  );
+  assertEqualOrThrow(
+    normalizeAiBaseUrl('openai-compatible', `https://api.example.com/${slashHeavy}///`),
+    `https://api.example.com/${slashHeavy}`,
+    'normalizeAiBaseUrl strips only trailing slashes on slash-heavy URL paths',
   );
   clearAiCredential();
 

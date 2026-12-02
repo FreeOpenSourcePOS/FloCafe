@@ -14,7 +14,7 @@ import {
 import { getOfflineModeAbortSignal, isOfflineMode } from './offline-mode';
 import { isDemoMode } from '../demo/runtime';
 import { AiError } from './ai-error';
-import { OPENROUTER_BASE_URL } from './ai-credentials';
+import { OPENROUTER_BASE_URL, stripTrailingSlashes } from './ai-credentials';
 
 export type AiChatResult = {
   text: string;
@@ -363,7 +363,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
         ? createLocalLookup(true)
         : publicLookup;
     const target = new URL(base.toString());
-    const cleanBase = base.pathname.replace(/\/+$/, '');
+    const cleanBase = stripTrailingSlashes(base.pathname);
     const cleanSuffix = endpointPath.replace(/^\/+/, '');
     target.pathname = `${cleanBase}/${cleanSuffix}`;
     return { url: target, lookup };

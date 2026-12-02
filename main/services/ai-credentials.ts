@@ -12,16 +12,24 @@ function credentialPath(): string {
   return path.join(app.getPath('userData'), 'ai-provider-key.enc');
 }
 
+export function stripTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value[end - 1] === '/') {
+    end -= 1;
+  }
+  return end === value.length ? value : value.slice(0, end);
+}
+
 export function normalizeAiBaseUrl(provider: string, baseUrl?: string): string {
   if (provider === 'openrouter') return OPENROUTER_BASE_URL;
   const trimmed = (baseUrl || '').trim();
   if (!trimmed) return '';
   try {
     const parsed = new URL(trimmed);
-    const cleanPath = parsed.pathname.replace(/\/+$/, '');
+    const cleanPath = stripTrailingSlashes(parsed.pathname);
     return `${parsed.origin}${cleanPath}`;
   } catch {
-    return trimmed.replace(/\/+$/, '');
+    return stripTrailingSlashes(trimmed);
   }
 }
 

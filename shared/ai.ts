@@ -87,33 +87,63 @@ const CLAIM_TERMS = [
 const NEGATIVE_ATTRIBUTE_CLAIMS: ReadonlySet<string> = new Set(['allergen', 'allergy', 'calorie']);
 
 const NEGATION_PREFIX_RE =
-  /\b(?:not|non|no|never|without|isn't|aren't|doesn't|isn’t|aren’t|doesn’t)[\s-]*$/i;
+  /\b(?:not|non|no|never|without|isn't|aren't|doesn't|don't|isn’t|aren’t|doesn’t|don’t)(?:\s+(?:contain(?:s|ing)?|have|has|having|include(?:s|ing)?|suitable\s+for))?(?:\s+(?:any|all|known|common|major|added|a|an|the|top[\s-]?\d+)){0,2}[\s-]*$/i;
+
+const ABSENCE_PREFIX_RE =
+  /(?:(?<![a-z0-9.,])0|\b(?:zero|free\s+(?:of|from)))(?:\s+(?:any|all|known|common|major|added|a|an|the|top[\s-]?\d+)){0,2}[\s-]*$/i;
+
+const ABSENCE_SUFFIX_RE = /^s?(?:(?:-|\s+)free\b|:\s*(?:none|zero|0(?![0-9.,]))\b)/i;
+
+const NEGATION_FACT_CLAUSE_RE =
+  /\b(?:not|no|non|never|without|isn't|aren't|doesn't|don't|isn’t|aren’t|doesn’t|don’t)\b/i;
 
 const DISQUALIFYING_FACT_CLAUSE_RE =
-  /\b(?:not|no|non|never|without|unsuitable|may\s+contain|contains|traces|trace\s+of|avoid|except|warning|caution|unsafe|allergen|isn't|aren't|doesn't|isn’t|aren’t|doesn’t)\b/i;
+  /\b(?:not|no|non|never|without|unsuitable|may\s+contain|contains|traces|trace\s+of|avoid|except|warning|caution|unsafe|isn't|aren't|doesn't|don't|isn’t|aren’t|doesn’t|don’t)\b/i;
 
 const WARNING_FACT_CLAUSE_RE =
-  /\b(?:unsuitable|may\s+contain|contains|traces|trace\s+of|avoid|except|warning|caution|unsafe)\b/i;
+  /\b(?:unsuitable|may\s+contain|contains(?!\s+(?:no|zero|0)\b)|traces|trace\s+of|avoid|except|warning|caution|unsafe)\b/i;
+
+const CLAUSE_SPLIT_RE = /(?:[.,](?!\d)|[;|!?\n])+/;
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function splitClauses(value: string): string[] {
+  const clauses: string[] = [];
+  for (const part of value.split(CLAUSE_SPLIT_RE)) {
+    const trimmed = part.trim();
+    if (trimmed) clauses.push(trimmed);
+  }
+  return clauses;
 }
 
 function inspectClaimMentions(
   haystack: string,
   claim: string,
 ): { affirmative: boolean; negated: boolean } {
-  const lower = haystack.toLowerCase();
   const re = new RegExp(`(?<![a-z0-9])${escapeRegex(claim)}`, 'g');
   let affirmative = false;
   let negated = false;
-  let match: RegExpExecArray | null;
-  while ((match = re.exec(lower)) !== null) {
-    const prefix = lower.slice(Math.max(0, match.index - 24), match.index);
-    if (NEGATION_PREFIX_RE.test(prefix)) {
-      negated = true;
-    } else {
-      affirmative = true;
+  for (const clause of splitClauses(haystack.toLowerCase())) {
+    re.lastIndex = 0;
+    let match: RegExpExecArray | null;
+    while ((match = re.exec(clause)) !== null) {
+      const prefix = clause.slice(Math.max(0, match.index - 48), match.index);
+      const suffix = clause.slice(match.index + match[0].length);
+      const hasAbsenceSuffix = ABSENCE_SUFFIX_RE.test(suffix);
+      const absencePrefixMatch = ABSENCE_PREFIX_RE.exec(prefix);
+      const prefixBeforeAbsence = absencePrefixMatch
+        ? prefix.slice(0, absencePrefixMatch.index)
+        : prefix;
+      const hasNegationPrefix = NEGATION_PREFIX_RE.test(prefixBeforeAbsence);
+      const hasAbsenceForm = hasAbsenceSuffix || Boolean(absencePrefixMatch);
+      if (hasAbsenceForm && hasNegationPrefix) continue;
+      if (hasAbsenceForm || hasNegationPrefix) {
+        negated = true;
+      } else {
+        affirmative = true;
+      }
     }
   }
   return { affirmative, negated };
@@ -122,10 +152,7 @@ function inspectClaimMentions(
 function splitFactClauses(recordedFacts: readonly string[]): string[] {
   const clauses: string[] = [];
   for (const fact of recordedFacts) {
-    for (const part of fact.split(/[.;|!\n]+/)) {
-      const trimmed = part.trim();
-      if (trimmed) clauses.push(trimmed);
-    }
+    clauses.push(...splitClauses(fact));
   }
   return clauses;
 }
@@ -136,9 +163,12 @@ function factSupportsClaim(
 ): { affirmative: boolean; negated: boolean } {
   let affirmative = false;
   let negated = false;
+  const affirmativeDisqualifier = NEGATIVE_ATTRIBUTE_CLAIMS.has(claim)
+    ? NEGATION_FACT_CLAUSE_RE
+    : DISQUALIFYING_FACT_CLAUSE_RE;
   for (const clause of clauses) {
     const mentions = inspectClaimMentions(clause, claim);
-    if (mentions.affirmative && !DISQUALIFYING_FACT_CLAUSE_RE.test(clause)) {
+    if (mentions.affirmative && !affirmativeDisqualifier.test(clause)) {
       affirmative = true;
     }
     if (mentions.negated && !WARNING_FACT_CLAUSE_RE.test(clause)) {

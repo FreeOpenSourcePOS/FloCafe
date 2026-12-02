@@ -895,6 +895,138 @@ async function main() {
     !containsUnsupportedClaim('A vegan gluten-free bowl', ['Vegan', 'Gluten-free']),
     'clean affirmative dietary tags authorize matching claims',
   );
+  assertOrThrow(
+    containsUnsupportedClaim('Allergen-free!', ['Allergens: dairy']),
+    'allergen-free is rejected when stored facts list allergens',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Allergen free', ['Allergens: dairy']),
+    'space-separated allergen free is rejected when stored facts list allergens',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Allergy-free', ['Allergy warning: peanuts']),
+    'allergy-free is rejected when stored facts list allergy warning',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Free of allergens', ['Allergens: dairy']),
+    'free of allergens is rejected when stored facts list allergens',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('No known allergens', ['Allergens: dairy']),
+    'no known allergens is rejected when stored facts list allergens',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Does not contain allergens', ['Allergens: dairy']),
+    'does not contain allergens is rejected when stored facts list allergens',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Allergens: none', ['Allergens: dairy']),
+    'allergens none is rejected when stored facts list allergens',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Allergen-free!', ['Not allergen-free']),
+    'not allergen-free does not authorize allergen-free',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Zero calories!', ['300 calories']),
+    'zero calories is rejected when stored facts list calorie count',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('0 calories', ['300 calories']),
+    '0 calories is rejected when stored facts list calorie count',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Calorie-free', ['300 calories']),
+    'calorie-free is rejected when stored facts list calorie count',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Calories: 0', ['300 calories']),
+    'calories 0 is rejected when stored facts list calorie count',
+  );
+  assertOrThrow(
+    !containsUnsupportedClaim('Allergen: dairy', ['Allergen: dairy']),
+    'verbatim singular allergen disclosure is allowed',
+  );
+  assertOrThrow(
+    !containsUnsupportedClaim('Allergens: dairy', ['Allergens: dairy']),
+    'verbatim plural allergen disclosure is allowed',
+  );
+  assertOrThrow(
+    !containsUnsupportedClaim('Contains milk allergen', ['Contains milk allergen']),
+    'verbatim contains allergen disclosure is allowed',
+  );
+  assertOrThrow(
+    !containsUnsupportedClaim('Allergy warning: peanuts', ['Allergy warning: peanuts']),
+    'verbatim allergy warning disclosure is allowed',
+  );
+  assertOrThrow(
+    !containsUnsupportedClaim('Vegan, contains soy', ['Vegan, contains soy']),
+    'comma-separated dietary tag with contains warning is allowed',
+  );
+  assertOrThrow(
+    !containsUnsupportedClaim('Contains no allergens', ['Contains no allergens']),
+    'verbatim contains no allergens fact is allowed',
+  );
+  assertOrThrow(
+    !containsUnsupportedClaim('Allergen-free', ['Allergen-free']),
+    'recorded allergen-free fact authorizes allergen-free claim',
+  );
+  assertOrThrow(
+    !containsUnsupportedClaim('Zero calories', ['0 calories']),
+    'recorded 0 calories fact authorizes zero calories claim',
+  );
+  assertOrThrow(
+    !containsUnsupportedClaim('10.0 calories', ['10.0 calories']),
+    'decimal calorie count is not misread as 0 calories',
+  );
+  assertOrThrow(
+    !containsUnsupportedClaim('1,000 calories', ['1,000 calories']),
+    'comma-formatted calorie count is preserved as one clause',
+  );
+
+  const savedLatteDesc = db
+    .prepare('SELECT description, updated_at FROM products WHERE id=?')
+    .get('ai-product');
+  db.prepare("UPDATE products SET description = ? WHERE id = 'ai-product'").run(
+    'Allergens: dairy. 300 calories. Vegan, contains soy.',
+  );
+  assertThrowsOrThrow(
+    () =>
+      createProposal(owner.userId, {
+        modelId: 'flo-demo',
+        changes: [
+          {
+            tool: 'catalog.describe',
+            entityType: 'product',
+            entityId: 'ai-product',
+            field: 'description',
+            before: 'Allergens: dairy. 300 calories. Vegan, contains soy.',
+            after: 'Allergen-free! Zero calories!',
+            expectedUpdatedAt: savedLatteDesc.updated_at,
+          },
+        ],
+      }),
+    /unverified dietary, allergen/i,
+    'createProposal rejects false allergen-free and zero-calorie claims against recorded allergen/calorie facts',
+  );
+  const verbatimProposalId = createProposal(owner.userId, {
+    modelId: 'flo-demo',
+    changes: [
+      {
+        tool: 'catalog.describe',
+        entityType: 'product',
+        entityId: 'ai-product',
+        field: 'description',
+        before: 'Allergens: dairy. 300 calories. Vegan, contains soy.',
+        after: 'Vegan, contains soy. Allergens: dairy. 300 calories.',
+        expectedUpdatedAt: savedLatteDesc.updated_at,
+      },
+    ],
+  });
+  discardProposal(owner.userId, verbatimProposalId);
+  db.prepare("UPDATE products SET description = ? WHERE id = 'ai-product'").run(
+    savedLatteDesc.description,
+  );
 
   // Partial apply on same product refreshes expectedUpdatedAt for remaining fields & emits availability events
   const sameProdBefore = db
@@ -1738,6 +1870,39 @@ async function main() {
   assertOrThrow(
     !fs.readFileSync(retainedSafetyPath).includes(Buffer.from(migrationSecret)),
     'retainRestoreSafetyCopy backup bytes contain zero plaintext AI prompts',
+  );
+
+  const scrubFailSecret = 'RETAIN_SCRUB_FAILURE_LEAK_SECRET_778899';
+  const failingRecoveryPath = path.join(testDir, 'recovery-copy-scrub-fail.db');
+  fs.copyFileSync(recoveryTempPath, failingRecoveryPath);
+  const failingRecoveryDb = new Database(failingRecoveryPath);
+  failingRecoveryDb
+    .prepare(
+      'INSERT INTO ai_messages (id,conversation_id,role,content,created_at) VALUES (?,?,?,?,?)',
+    )
+    .run('fail-msg', 'mig-history', 'user', scrubFailSecret, new Date().toISOString());
+  failingRecoveryDb.exec(`
+    CREATE TRIGGER fail_ai_scrub BEFORE DELETE ON ai_messages
+    BEGIN
+      SELECT RAISE(ABORT, 'simulated scrub failure');
+    END;
+  `);
+  failingRecoveryDb.close();
+  const backupDirPath = path.dirname(retainedSafetyPath);
+  const backupsBeforeFailure = new Set(fs.readdirSync(backupDirPath));
+  const failedRetainResult = retainRestoreSafetyCopy(failingRecoveryPath, 137);
+  assertEqualOrThrow(
+    failedRetainResult,
+    null,
+    'retainRestoreSafetyCopy returns null when AI scrubbing throws',
+  );
+  const leftoversAfterFailure = fs
+    .readdirSync(backupDirPath)
+    .filter((entry: string) => !backupsBeforeFailure.has(entry));
+  assertEqualOrThrow(
+    leftoversAfterFailure.length,
+    0,
+    'retainRestoreSafetyCopy leaves no unredacted backup or temp files after scrub failure',
   );
 
   closeDatabase();

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import toast from 'react-hot-toast';
 import api from '@/lib/api';
@@ -90,13 +90,14 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
   const [demo, setDemo] = useState(false);
   const [offline, setOffline] = useState(false);
   const [loaded, setLoaded] = useState(false);
-  const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [confirmClearKey, setConfirmClearKey] = useState(false);
   const [preview, setPreview] = useState<SentPreview | null>(null);
+  const loadedRef = useRef(false);
+  const dirtyRef = useRef(false);
 
   useEffect(() => {
-    if (!isActive || (loaded && dirty)) return;
+    if (!isActive || (loadedRef.current && dirtyRef.current)) return;
     let cancelled = false;
     api
       .get('/ai/settings')
@@ -112,6 +113,8 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
         setDemo(Boolean(data?.demo));
         setOffline(Boolean(data?.offline));
         setConfirmClearKey(false);
+        loadedRef.current = true;
+        dirtyRef.current = false;
         setLoaded(true);
       })
       .catch((error: unknown) => {
@@ -121,7 +124,7 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
     return () => {
       cancelled = true;
     };
-  }, [isActive, loaded, dirty, tCommon]);
+  }, [isActive, tCommon]);
 
   const controlsDisabled = !loaded || busy;
 
@@ -134,7 +137,7 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
 
   const updateField = <K extends keyof AiSettingsForm>(key: K, value: AiSettingsForm[K]) => {
     if (controlsDisabled) return;
-    setDirty(true);
+    dirtyRef.current = true;
     if (key === 'ai_provider' || key === 'ai_base_url' || key === 'apiKey') {
       setConfirmClearKey(false);
     }
@@ -155,7 +158,7 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
         baseUrl: normalizeEndpointUrl(merged.ai_provider, merged.ai_base_url),
       });
       setConfirmClearKey(false);
-      setDirty(false);
+      dirtyRef.current = false;
       toast.success(tSettings('allSaved'));
     } catch (error: unknown) {
       toast.error(apiErrorMessage(error) || tCommon('saveFailed'));

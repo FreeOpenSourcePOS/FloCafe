@@ -1948,11 +1948,18 @@ export function retainRestoreSafetyCopy(
   recoveryPath: string,
   schemaVersion: number,
 ): string | null {
+  const backupDir = getBackupDir();
   const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
   const retainedPath = path.join(
-    getBackupDir(),
+    backupDir,
     `flo-backup-${timestamp}-pre-restore-v${schemaVersion}.db`,
   );
+  const stagedPath = path.join(
+    backupDir,
+    `.${path.basename(retainedPath)}.tmp-${crypto.randomBytes(4).toString('hex')}`,
+  );
+  let promoted = false;
+  let completed = false;
   try {
     if (!pathEntryExists(recoveryPath)) return null;
     // The replacement journal snapshots the live file with a raw copy, so the
@@ -1976,19 +1983,32 @@ export function retainRestoreSafetyCopy(
       snapshotDb.close();
     }
     syncFile(recoveryPath);
-    fs.copyFileSync(recoveryPath, retainedPath);
-    const retainedDb = new Database(retainedPath);
+    fs.copyFileSync(recoveryPath, stagedPath);
+    const retainedDb = new Database(stagedPath);
     try {
       clearAiPrivateDataForBackup(retainedDb);
     } finally {
       retainedDb.close();
     }
-    syncFile(retainedPath);
-    syncDirectory(getBackupDir());
+    for (const sidecar of [`${stagedPath}-wal`, `${stagedPath}-shm`, `${stagedPath}-journal`]) {
+      try {
+        if (pathEntryExists(sidecar)) fs.unlinkSync(sidecar);
+      } catch {}
+    }
+    syncFile(stagedPath);
+    fs.renameSync(stagedPath, retainedPath);
+    promoted = true;
+    syncDirectory(backupDir);
+    completed = true;
   } catch (error) {
     // Retention is a safety net, never a reason to fail a committed restore.
     console.warn('[DB] Could not retain the pre-restore safety copy:', error);
     return null;
+  } finally {
+    if (!completed) {
+      removeDatabaseFiles(stagedPath);
+      if (promoted) removeDatabaseFiles(retainedPath);
+    }
   }
   try {
     const existing = fs
@@ -3143,6 +3163,7 @@ export async function createBackupUnlocked(
         stagedTargetPath,
         `${tempPath}-wal`,
         `${tempPath}-shm`,
+        `${tempPath}-journal`,
       ].filter((value): value is string => Boolean(value))) {
         try {
           if (pathEntryExists(filePath)) fs.unlinkSync(filePath);
@@ -11048,7 +11069,12 @@ export function syncBackupBeforeMigration(fromVersion: number, toVersion: number
     );
   } finally {
     if (!completed && targetPath) {
-      for (const filePath of [targetPath, `${targetPath}-wal`, `${targetPath}-shm`]) {
+      for (const filePath of [
+        targetPath,
+        `${targetPath}-wal`,
+        `${targetPath}-shm`,
+        `${targetPath}-journal`,
+      ]) {
         try {
           if (pathEntryExists(filePath)) fs.unlinkSync(filePath);
         } catch {}

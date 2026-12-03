@@ -71,11 +71,8 @@ const CLAIM_TERMS = [
   'halal',
   'kosher',
   'gluten-free',
-  'gluten free',
   'nut-free',
-  'nut free',
   'dairy-free',
-  'dairy free',
   'calorie',
   'protein',
   'nutrition',
@@ -129,11 +126,23 @@ function splitBy(value: string, delimiter: RegExp): string[] {
   return parts;
 }
 
+function normalizeClaimText(value: string): string {
+  return value.replace(/_/g, ' ');
+}
+
+function buildClaimRegex(claim: string): RegExp {
+  const pattern = claim
+    .split(/[\s-]+/)
+    .map(escapeRegex)
+    .join('[\\s-]+');
+  return new RegExp(`(?<![a-z0-9])${pattern}`, 'g');
+}
+
 function inspectClaimMentions(
   haystack: string,
   claim: string,
 ): { affirmative: boolean; negated: boolean } {
-  const re = new RegExp(`(?<![a-z0-9])${escapeRegex(claim)}`, 'g');
+  const re = buildClaimRegex(claim);
   let affirmative = false;
   let negated = false;
   for (const clause of splitBy(haystack.toLowerCase(), SUBCLAUSE_SPLIT_RE)) {
@@ -163,7 +172,7 @@ function inspectClaimMentions(
 function splitFactSentences(recordedFacts: readonly string[]): string[] {
   const sentences: string[] = [];
   for (const fact of recordedFacts) {
-    sentences.push(...splitBy(fact, SENTENCE_SPLIT_RE));
+    sentences.push(...splitBy(normalizeClaimText(fact), SENTENCE_SPLIT_RE));
   }
   return sentences;
 }
@@ -201,9 +210,10 @@ function factSupportsClaim(
 }
 
 export function containsUnsupportedClaim(text: string, recordedFacts: readonly string[]): boolean {
+  const normalizedText = normalizeClaimText(text);
   const sentences = splitFactSentences(recordedFacts);
   return CLAIM_TERMS.some((claim) => {
-    const inText = inspectClaimMentions(text, claim);
+    const inText = inspectClaimMentions(normalizedText, claim);
     if (!inText.affirmative && !inText.negated) return false;
     const inFacts = factSupportsClaim(sentences, claim);
     if (inText.affirmative && !inFacts.affirmative) return true;

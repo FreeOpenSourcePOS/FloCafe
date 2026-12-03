@@ -936,6 +936,141 @@ async function main() {
   );
   undoBatch(owner.userId, batchPartialDesc);
 
+  db.prepare(
+    "INSERT INTO users (id, name, email, password, role, is_active, created_at, updated_at) VALUES ('owner-2', 'Owner Two', 'owner-2@test.local', 'x', 'owner', 1, datetime('now'), datetime('now'))",
+  ).run();
+  const undoScopeRow = db
+    .prepare('SELECT name, description, updated_at FROM products WHERE id=?')
+    .get('ai-product');
+  const pUndoOrigin = createProposal(owner.userId, {
+    modelId: 'flo-demo',
+    changes: [
+      {
+        id: 'chg-origin-name',
+        tool: 'catalog.propose',
+        entityType: 'product',
+        entityId: 'ai-product',
+        field: 'name',
+        before: undoScopeRow.name,
+        after: 'Seasonal Latte',
+        expectedUpdatedAt: undoScopeRow.updated_at,
+      },
+    ],
+  });
+  let scopeTick = 30;
+  Date.prototype.toISOString = function () {
+    scopeTick += 1;
+    return origToIsoString.call(new Date(Date.UTC(2026, 5, 1, 12, 2, scopeTick)));
+  };
+  let pOtherUser: string;
+  let pSameUserOther: string;
+  let afterOriginApplyUpdatedAt: string;
+  try {
+    const batchOrigin = applyProposal(owner.userId, pUndoOrigin);
+    const afterOriginRow = db
+      .prepare('SELECT description, updated_at FROM products WHERE id=?')
+      .get('ai-product');
+    afterOriginApplyUpdatedAt = afterOriginRow.updated_at;
+    pOtherUser = createProposal('owner-2', {
+      modelId: 'flo-demo',
+      changes: [
+        {
+          tool: 'catalog.describe',
+          entityType: 'product',
+          entityId: 'ai-product',
+          field: 'description',
+          before: afterOriginRow.description,
+          after: 'Description tailored to Seasonal Latte.',
+          expectedUpdatedAt: afterOriginRow.updated_at,
+        },
+      ],
+    });
+    pSameUserOther = createProposal(owner.userId, {
+      modelId: 'flo-demo',
+      changes: [
+        {
+          tool: 'catalog.describe',
+          entityType: 'product',
+          entityId: 'ai-product',
+          field: 'description',
+          before: afterOriginRow.description,
+          after: 'Another description tailored to Seasonal Latte.',
+          expectedUpdatedAt: afterOriginRow.updated_at,
+        },
+      ],
+    });
+    undoBatch(owner.userId, batchOrigin);
+  } finally {
+    Date.prototype.toISOString = origToIsoString;
+  }
+  const otherUserChanges = JSON.parse(
+    db.prepare('SELECT changes_json FROM ai_proposals WHERE id=?').get(pOtherUser).changes_json,
+  );
+  assertEqualOrThrow(
+    otherUserChanges[0].expectedUpdatedAt,
+    afterOriginApplyUpdatedAt,
+    'undoBatch does not rewrite expectedUpdatedAt on another user pending proposal',
+  );
+  assertThrowsOrThrow(
+    () => applyProposal('owner-2', pOtherUser),
+    /Conflict/i,
+    'unrelated other-user proposal conflicts after undo reverts entity',
+  );
+  assertThrowsOrThrow(
+    () => applyProposal(owner.userId, pSameUserOther),
+    /Conflict/i,
+    'unrelated same-user proposal conflicts after undo reverts entity',
+  );
+  discardProposal('owner-2', pOtherUser);
+  discardProposal(owner.userId, pSameUserOther);
+
+  const staleSiblingRow = db
+    .prepare('SELECT name, description, updated_at FROM products WHERE id=?')
+    .get('ai-product');
+  const pStaleSibling = createProposal(owner.userId, {
+    modelId: 'flo-demo',
+    changes: [
+      {
+        id: 'chg-fresh-name',
+        tool: 'catalog.propose',
+        entityType: 'product',
+        entityId: 'ai-product',
+        field: 'name',
+        before: staleSiblingRow.name,
+        after: 'House Latte',
+        expectedUpdatedAt: staleSiblingRow.updated_at,
+      },
+      {
+        id: 'chg-stale-desc',
+        tool: 'catalog.describe',
+        entityType: 'product',
+        entityId: 'ai-product',
+        field: 'description',
+        before: staleSiblingRow.description,
+        after: 'Stale description.',
+        expectedUpdatedAt: '2000-01-01 00:00:00',
+      },
+    ],
+  });
+  let batchFreshName: string;
+  let staleTick = 50;
+  Date.prototype.toISOString = function () {
+    staleTick += 1;
+    return origToIsoString.call(new Date(Date.UTC(2026, 5, 1, 12, 3, staleTick)));
+  };
+  try {
+    batchFreshName = applyProposal(owner.userId, pStaleSibling, ['chg-fresh-name']);
+  } finally {
+    Date.prototype.toISOString = origToIsoString;
+  }
+  assertThrowsOrThrow(
+    () => applyProposal(owner.userId, pStaleSibling, ['chg-stale-desc']),
+    /Conflict/i,
+    'partial apply does not refresh an unselected change with an already-stale expectedUpdatedAt',
+  );
+  undoBatch(owner.userId, batchFreshName);
+  discardProposal(owner.userId, pStaleSibling);
+
   assertOrThrow(
     containsUnsupportedClaim('100% vegan latte', ['Not suitable for vegans']),
     '"Not suitable for vegans" does not authorize "vegan" claim',
@@ -1140,6 +1275,78 @@ async function main() {
     containsUnsupportedClaim('Gluten-free cookie', ['Contains gluten-free oats']),
     'partial-ingredient "Contains gluten-free oats" does not authorize whole-item gluten-free claim',
   );
+  assertOrThrow(
+    !containsUnsupportedClaim('A delicious gluten-free muffin', ['gluten_free']),
+    'underscore catalog tag gluten_free authorizes hyphenated gluten-free claim',
+  );
+  assertOrThrow(
+    !containsUnsupportedClaim('Dairy-free latte', ['dairy_free']),
+    'underscore catalog tag dairy_free authorizes hyphenated dairy-free claim',
+  );
+  assertOrThrow(
+    !containsUnsupportedClaim('Nut-free brownie', ['nut_free']),
+    'underscore catalog tag nut_free authorizes hyphenated nut-free claim',
+  );
+  assertOrThrow(
+    !containsUnsupportedClaim('Locally-sourced coffee', ['locally_sourced']),
+    'underscore catalog tag locally_sourced authorizes hyphenated locally-sourced claim',
+  );
+  assertOrThrow(
+    !containsUnsupportedClaim('Gluten-free muffin', ['Gluten free']),
+    'space-separated Gluten free fact authorizes hyphenated Gluten-free claim',
+  );
+  assertOrThrow(
+    !containsUnsupportedClaim('Gluten free muffin', ['Gluten-free']),
+    'hyphenated Gluten-free fact authorizes space-separated Gluten free claim',
+  );
+  assertOrThrow(
+    !containsUnsupportedClaim('Nut-free brownie', ['Nut free']),
+    'space-separated Nut free fact authorizes hyphenated Nut-free claim',
+  );
+  assertOrThrow(
+    !containsUnsupportedClaim('Dairy-free latte', ['Dairy free']),
+    'space-separated Dairy free fact authorizes hyphenated Dairy-free claim',
+  );
+  assertOrThrow(
+    !containsUnsupportedClaim('Locally sourced roast', ['Locally-sourced']),
+    'hyphenated Locally-sourced fact authorizes space-separated Locally sourced claim',
+  );
+  assertOrThrow(
+    !containsUnsupportedClaim('Locally-sourced roast', ['Locally sourced']),
+    'space-separated Locally sourced fact authorizes hyphenated Locally-sourced claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Gluten-free muffin', ['not_gluten_free']),
+    'negated underscore tag not_gluten_free does not authorize gluten-free claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Vegan latte', ['non_vegan']),
+    'negated underscore tag non_vegan does not authorize vegan claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Locally-sourced beans', ['not_locally_sourced']),
+    'negated underscore tag not_locally_sourced does not authorize locally-sourced claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Gluten-free cookie', ['contains_gluten_free_oats']),
+    'underscore partial-ingredient tag contains_gluten_free_oats does not authorize gluten-free claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Allergen-free!', ['not_allergen_free']),
+    'negated underscore tag not_allergen_free does not authorize allergen-free claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('no_allergens', ['Allergens: dairy']),
+    'underscore absence claim no_allergens is rejected against recorded allergens',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('allergen_free', ['Allergens: dairy']),
+    'underscore absence claim allergen_free is rejected against recorded allergens',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('zero_calories', ['300 calories']),
+    'underscore absence claim zero_calories is rejected against recorded calories',
+  );
 
   const savedLatteDesc = db
     .prepare('SELECT description, updated_at FROM products WHERE id=?')
@@ -1183,6 +1390,51 @@ async function main() {
   discardProposal(owner.userId, verbatimProposalId);
   db.prepare("UPDATE products SET description = ? WHERE id = 'ai-product'").run(
     savedLatteDesc.description,
+  );
+
+  const savedLatteTags = db
+    .prepare('SELECT dietary_tags, description, updated_at FROM products WHERE id=?')
+    .get('ai-product');
+  db.prepare("UPDATE products SET dietary_tags = ? WHERE id = 'ai-product'").run(
+    JSON.stringify(['gluten_free', 'dairy_free']),
+  );
+  const dietaryTagProposalId = createProposal(owner.userId, {
+    modelId: 'flo-demo',
+    changes: [
+      {
+        tool: 'catalog.describe',
+        entityType: 'product',
+        entityId: 'ai-product',
+        field: 'description',
+        before: savedLatteTags.description,
+        after: 'A delicious gluten-free and dairy-free latte.',
+        expectedUpdatedAt: savedLatteTags.updated_at,
+      },
+    ],
+  });
+  const dietaryTagBatchId = applyProposal(owner.userId, dietaryTagProposalId);
+  undoBatch(owner.userId, dietaryTagBatchId);
+  assertThrowsOrThrow(
+    () =>
+      createProposal(owner.userId, {
+        modelId: 'flo-demo',
+        changes: [
+          {
+            tool: 'catalog.describe',
+            entityType: 'product',
+            entityId: 'ai-product',
+            field: 'description',
+            before: savedLatteTags.description,
+            after: 'Nut-free latte.',
+            expectedUpdatedAt: savedLatteTags.updated_at,
+          },
+        ],
+      }),
+    /unverified dietary, allergen/i,
+    'createProposal still rejects unverified nut-free claim when only gluten_free and dairy_free are tagged',
+  );
+  db.prepare("UPDATE products SET dietary_tags = ? WHERE id = 'ai-product'").run(
+    savedLatteTags.dietary_tags,
   );
 
   // Partial apply on same product refreshes expectedUpdatedAt for remaining fields & emits availability events

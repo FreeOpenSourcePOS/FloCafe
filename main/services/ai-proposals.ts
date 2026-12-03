@@ -569,6 +569,7 @@ export function applyProposal(userId: string, proposalId: string, selectedIds?: 
     if (!changes.length) throw new AiError(400, 'Select at least one change');
 
     const snapshots = new Map<string, ReturnType<typeof current>>();
+    const preApplyUpdatedAt = new Map<string, string | null>();
     for (const change of changes) {
       assertChangeAllowed(userId, change);
       assertSafeClaims(change);
@@ -583,6 +584,7 @@ export function applyProposal(userId: string, proposalId: string, selectedIds?: 
         );
       }
       snapshots.set(change.id, actual);
+      preApplyUpdatedAt.set(entityVersionKey(change), actual.updatedAt);
     }
 
     const batchId = randomUUID();
@@ -616,11 +618,10 @@ export function applyProposal(userId: string, proposalId: string, selectedIds?: 
       batchTs,
     );
     if (remaining.length > 0) {
-      const updatedEntities = new Set(changes.map(entityVersionKey));
-      const refreshedRemaining = remaining.map((change) =>
-        updatedEntities.has(entityVersionKey(change))
-          ? { ...change, expectedUpdatedAt: batchTs }
-          : change,
+      const { updated: refreshedRemaining } = refreshChangeTimestamps(
+        remaining,
+        preApplyUpdatedAt,
+        batchTs,
       );
       db.prepare('UPDATE ai_proposals SET changes_json = ? WHERE id = ?').run(
         JSON.stringify(refreshedRemaining),
@@ -636,39 +637,58 @@ export function applyProposal(userId: string, proposalId: string, selectedIds?: 
   })();
 }
 
+function refreshChangeTimestamps(
+  changes: readonly AiProposalChange[],
+  priorUpdatedAtByEntity: ReadonlyMap<string, string | null>,
+  nextUpdatedAt: string,
+): { updated: AiProposalChange[]; changed: boolean } {
+  let changed = false;
+  const updated = changes.map((change) => {
+    const key = entityVersionKey(change);
+    if (
+      priorUpdatedAtByEntity.has(key) &&
+      change.expectedUpdatedAt === priorUpdatedAtByEntity.get(key)
+    ) {
+      changed = true;
+      return { ...change, expectedUpdatedAt: nextUpdatedAt };
+    }
+    return change;
+  });
+  return { updated, changed };
+}
+
 function refreshPendingProposalTimestamps(
   db: ReturnType<typeof getDatabase>,
+  proposalId: string,
+  userId: string,
   priorUpdatedAtByEntity: ReadonlyMap<string, string | null>,
   nextUpdatedAt: string,
 ): void {
   if (priorUpdatedAtByEntity.size === 0) return;
-  const pendingRows = db
-    .prepare("SELECT id, changes_json FROM ai_proposals WHERE status = 'pending'")
-    .all() as Pick<ProposalRow, 'id' | 'changes_json'>[];
-  const updateStmt = db.prepare('UPDATE ai_proposals SET changes_json = ? WHERE id = ?');
-  for (const pending of pendingRows) {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(pending.changes_json);
-    } catch {
-      continue;
-    }
-    if (!Array.isArray(parsed)) continue;
-    let changed = false;
-    const updated = (parsed as AiProposalChange[]).map((change) => {
-      const key = entityVersionKey(change);
-      if (
-        priorUpdatedAtByEntity.has(key) &&
-        change.expectedUpdatedAt === priorUpdatedAtByEntity.get(key)
-      ) {
-        changed = true;
-        return { ...change, expectedUpdatedAt: nextUpdatedAt };
-      }
-      return change;
-    });
-    if (changed) {
-      updateStmt.run(JSON.stringify(updated), pending.id);
-    }
+  const pending = db
+    .prepare(
+      "SELECT id, changes_json FROM ai_proposals WHERE id = ? AND user_id = ? AND status = 'pending'",
+    )
+    .get(proposalId, userId) as Pick<ProposalRow, 'id' | 'changes_json'> | undefined;
+  if (!pending) return;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(pending.changes_json);
+  } catch {
+    return;
+  }
+  if (!Array.isArray(parsed)) return;
+  const { updated, changed } = refreshChangeTimestamps(
+    parsed as AiProposalChange[],
+    priorUpdatedAtByEntity,
+    nextUpdatedAt,
+  );
+  if (changed) {
+    db.prepare('UPDATE ai_proposals SET changes_json = ? WHERE id = ? AND user_id = ?').run(
+      JSON.stringify(updated),
+      pending.id,
+      userId,
+    );
   }
 }
 
@@ -703,7 +723,7 @@ export function undoBatch(userId: string, batchId: string): void {
         recordVersion: false,
       });
     }
-    refreshPendingProposalTimestamps(db, preUndoUpdatedAt, batchTs);
+    refreshPendingProposalTimestamps(db, row.proposal_id, userId, preUndoUpdatedAt, batchTs);
     db.prepare('UPDATE ai_batches SET undone_at=? WHERE id=?').run(batchTs, batchId);
   })();
 }

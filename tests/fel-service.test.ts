@@ -366,8 +366,22 @@ async function main() {
     }
     assertOrThrow(pendingLocked, 'pending bill is locked');
     fake.mode = 'ok';
-    const retried = await certify(billC);
-    assertEqualOrThrow(retried.data.status, 'certified', 'retry certifies');
+    const unresolved = await certify(billC, { receptor: '7654321' });
+    assertEqualOrThrow(unresolved.status, 409, 'a new NIT on an unconfirmed send is refused');
+    assertEqualOrThrow(unresolved.data.code, 'fel_send_unresolved', 'fel_send_unresolved');
+    assertEqualOrThrow(fake.requests.length, 2, 'no request for the refused change');
+    const afterRefusal = docsFor(billC)[0];
+    for (const column of ['status', 'receptor_nit', 'payload_json', 'attempts', 'last_error']) {
+      assertEqualOrThrow(afterRefusal[column], pendingRow[column], `row ${column} unchanged`);
+    }
+    const retried = await certify(billC, { receptor: 'CF' });
+    assertEqualOrThrow(retried.data.status, 'certified', 'retry with the same NIT certifies');
+    assertEqualOrThrow(
+      JSON.stringify(fake.requests[2].body),
+      JSON.stringify(fake.requests[0].body),
+      'the stored payload is resent unchanged',
+    );
+    assertEqualOrThrow(docsFor(billC)[0].attempts, 3, 'every request is counted');
     assertEqualOrThrow(
       referenciaOf(fake.requests[2]),
       referenciaOf(fake.requests[0]),
@@ -438,13 +452,22 @@ async function main() {
     const billOffline = await paidBill('prod-cafe');
     const offline = await certify(billOffline);
     const offlineTest = await call('POST', '/api/fel/settings/test', {});
+    const offlineNewNit = await certify(billOffline, { receptor: '7654321' });
     setSetting('offline_mode', 'false');
+    assertEqualOrThrow(offlineNewNit.status, 200, 'a never-sent document accepts a new NIT');
+    assertEqualOrThrow(offlineNewNit.data.receptorNit, '7654321', 'payload rebuilt offline');
+    assertEqualOrThrow(docsFor(billOffline)[0].attempts, 0, 'nothing was sent offline');
     assertEqualOrThrow(offline.data.status, 'pending', 'offline → pending');
     assertEqualOrThrow(offline.data.lastError, 'offline', 'offline error');
     assertEqualOrThrow(offlineTest.data.ok, false, 'connection test fails offline');
     assertEqualOrThrow(fake.requests.length, 0, 'no Ainnova request offline or in demo');
     const backOnline = await certify(billOffline);
     assertEqualOrThrow(backOnline.data.status, 'certified', 'certifies once back online');
+    assertEqualOrThrow(
+      fake.requests[0].body.DocElectronico.Encabezado.Receptor.NITReceptor,
+      '7654321',
+      'the rebuilt receiver is sent',
+    );
 
     console.log('\n11. a bill that no longer matches its lines is held for review, not sent');
     fake.requests = [];

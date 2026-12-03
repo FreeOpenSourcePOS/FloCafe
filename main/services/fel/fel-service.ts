@@ -357,6 +357,16 @@ async function certifyBillUnlocked(
   );
   const sequence = existing?.sequence ?? 0;
   const referencia = existing?.referencia ?? `FC-${getInstallationId(db)}-${billId}-${sequence}`;
+  const unresolved =
+    existing && existing.status !== 'rejected' && existing.attempts > 0 && existing.payload_json;
+  if (unresolved && existing.receptor_nit !== receiver.nit) {
+    // Ainnova may already hold a certified document under this referencia for the stored receiver.
+    throw new FelServiceError(
+      409,
+      'fel_send_unresolved',
+      'El envío anterior de esta factura aún no está confirmado. Reintente sin cambiar el NIT o espere a que se confirme.',
+    );
+  }
   const reuseStored =
     existing &&
     existing.status !== 'rejected' &&
@@ -424,7 +434,7 @@ async function certifyBillUnlocked(
       db.prepare(
         `UPDATE fel_documents SET nit_emisor = ?, tipo_doc = ?, establecimiento = ?, maquina = ?,
            receptor_nit = ?, receptor_nombre = ?, receptor_direccion = ?, payload_json = ?, total = ?,
-           status = 'pending', last_error = NULL, needs_review = 0, updated_at = ?
+           status = 'pending', last_error = NULL, needs_review = 0, attempts = 0, updated_at = ?
          WHERE bill_id = ? AND sequence = ? AND status IN ('pending', 'certifying', 'rejected')`,
       ).run(...values, stamp, billId, sequence);
     });
@@ -433,15 +443,20 @@ async function certifyBillUnlocked(
   return sendStoredDocument(currentFelDocument(db, billId)!.id, actor);
 }
 
-function markPending(db: Db, docId: number, error: string, countAttempts: number): void {
-  withTxn(() => {
-    const row = readDocument(db, docId);
-    const attempts = row.attempts + countAttempts;
-    db.prepare(
-      `UPDATE fel_documents SET status = 'pending', last_error = ?, attempts = ?,
-         next_attempt_at = ?, updated_at = ? WHERE id = ?`,
-    ).run(error, attempts, retryAt(Math.max(1, attempts)), now(), docId);
-  });
+function markPending(db: Db, docId: number, error: string): void {
+  const row = readDocument(db, docId);
+  db.prepare(
+    `UPDATE fel_documents SET status = 'pending', last_error = ?, next_attempt_at = ?,
+       updated_at = ? WHERE id = ?`,
+  ).run(error, retryAt(Math.max(1, row.attempts)), now(), docId);
+}
+
+/** Counted before the request leaves, so a crash mid-send still reads as sent. */
+function markSending(db: Db, docId: number): void {
+  db.prepare(
+    `UPDATE fel_documents SET status = 'certifying', attempts = attempts + 1, updated_at = ?
+     WHERE id = ?`,
+  ).run(now(), docId);
 }
 
 async function sendStoredDocument(docId: number, actor: AuditActor): Promise<FelBillView> {
@@ -451,19 +466,15 @@ async function sendStoredDocument(docId: number, actor: AuditActor): Promise<Fel
     return getBillFelView(db, row.bill_id);
   }
   if (isOfflineMode()) {
-    markPending(db, docId, 'offline', 0);
+    markPending(db, docId, 'offline');
     return getBillFelView(db, row.bill_id);
   }
   const auth = readFelCredentials();
   if (!auth) {
-    markPending(db, docId, 'credentials_missing', 0);
+    markPending(db, docId, 'credentials_missing');
     return getBillFelView(db, row.bill_id);
   }
 
-  db.prepare("UPDATE fel_documents SET status = 'certifying', updated_at = ? WHERE id = ?").run(
-    now(),
-    docId,
-  );
   // The client wraps its argument in { DocElectronico }, so it takes the inner object.
   const doc = JSON.parse(row.payload_json) as DocElectronico;
   const headers = {
@@ -472,16 +483,15 @@ async function sendStoredDocument(docId: number, actor: AuditActor): Promise<Fel
     tipoDoc: row.tipo_doc,
     maquina: row.maquina,
   };
-  const send = () => generaDte(felServiceUrl(), auth, headers, doc, felRequestTimeoutMs());
+  const send = () => {
+    markSending(db, docId);
+    return generaDte(felServiceUrl(), auth, headers, doc, felRequestTimeoutMs());
+  };
   let result: AinnovaResult<GeneraOk> = await send();
-  let attempts = 1;
-  if (result.kind === 'unavailable') {
-    result = await send();
-    attempts += 1;
-  }
+  if (result.kind === 'unavailable') result = await send();
 
   if (result.kind === 'unavailable') {
-    markPending(db, docId, result.message, attempts);
+    markPending(db, docId, result.message);
     return getBillFelView(db, row.bill_id);
   }
 
@@ -494,19 +504,9 @@ async function sendStoredDocument(docId: number, actor: AuditActor): Promise<Fel
            receptor_nombre = COALESCE(NULLIF(?, ''), receptor_nombre),
            receptor_direccion = COALESCE(NULLIF(?, ''), receptor_direccion),
            certified_at = ?, last_error = NULL, needs_review = 0, next_attempt_at = NULL,
-           attempts = attempts + ?, updated_at = ?
+           updated_at = ?
          WHERE id = ?`,
-      ).run(
-        ok.serie,
-        ok.preimpreso,
-        ok.autorizacion,
-        ok.nombre,
-        ok.direccion,
-        stamp,
-        attempts,
-        stamp,
-        docId,
-      );
+      ).run(ok.serie, ok.preimpreso, ok.autorizacion, ok.nombre, ok.direccion, stamp, stamp, docId);
       recordAudit({
         action: 'fel.certified',
         entityId: docId,
@@ -525,8 +525,8 @@ async function sendStoredDocument(docId: number, actor: AuditActor): Promise<Fel
     } else {
       db.prepare(
         `UPDATE fel_documents SET status = 'rejected', last_error = ?, next_attempt_at = NULL,
-           attempts = attempts + ?, updated_at = ? WHERE id = ?`,
-      ).run(result.message, attempts, stamp, docId);
+           updated_at = ? WHERE id = ?`,
+      ).run(result.message, stamp, docId);
       recordAudit({
         action: 'fel.rejected',
         entityId: docId,

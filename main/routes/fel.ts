@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import { getDatabase, withTxn } from '../db';
+import { getDatabase, now, withTxn } from '../db';
 import { requirePermission } from '../services/authorization';
 import { recordAudit, type AuditActor } from '../services/audit-log';
 import { isOfflineMode } from '../services/offline-mode';
@@ -12,18 +12,26 @@ import {
   saveFelCredentials,
 } from '../services/fel/credentials';
 import {
+  DEFAULT_CONTINGENCY_MOTIVO,
   FEL_STATUSES,
   FelServiceError,
   certifyBill,
+  contingencyAgeHours,
   felRequestTimeoutMs,
   getBillFelView,
+  isNearContingencyDeadline,
+  issueContingency,
 } from '../services/fel/fel-service';
 import {
+  accessRangeStatus,
   felServiceUrl,
+  getAccessRange,
   getFelSettings,
+  setAccessRange,
   updateFelSettings,
   type FelSettings,
 } from '../services/fel/fel-settings';
+import type { FelDocStatus } from '../services/fel/types';
 
 const router = Router();
 
@@ -35,6 +43,7 @@ const TEXT_LIMITS = {
   contingencyLegend: 500,
 } as const;
 const RECEPTOR_MAX = 20;
+const MOTIVO_MAX = 200;
 const TEST_SERIE = 'FLOTEST0';
 const MISSING_DOCUMENT = 'NO EXISTE EL DOCUMENTO';
 
@@ -58,6 +67,19 @@ function actorOf(req: Request): AuditActor {
 function billIdParam(req: Request): number {
   const id = Number(req.params.billId);
   if (!Number.isInteger(id) || id <= 0) throw new InputError('invalid_bill_id', 'Invalid bill id');
+  return id;
+}
+
+function parseReceptor(raw: unknown): { receptor?: string | null } {
+  if (raw === undefined) return {};
+  if (raw !== null && (typeof raw !== 'string' || raw.length > RECEPTOR_MAX))
+    throw new InputError('invalid_receptor', 'receptor must be a NIT or CF');
+  return { receptor: raw as string | null };
+}
+
+function positiveIdParam(value: unknown): number {
+  const id = Number(value);
+  if (!Number.isInteger(id) || id <= 0) throw new InputError('invalid_id', 'Invalid id');
   return id;
 }
 
@@ -134,19 +156,28 @@ router.post('/bills/:billId/certify', requirePermission('payments.take'), async 
   try {
     const billId = billIdParam(req);
     const raw = (req.body ?? {}) as { receptor?: unknown };
-    if (
-      raw.receptor !== undefined &&
-      raw.receptor !== null &&
-      (typeof raw.receptor !== 'string' || raw.receptor.length > RECEPTOR_MAX)
-    ) {
-      throw new InputError('invalid_receptor', 'receptor must be a NIT or CF');
+    res.json(await certifyBill(billId, parseReceptor(raw.receptor), actorOf(req)));
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+router.post('/bills/:billId/contingency', requirePermission('payments.take'), async (req, res) => {
+  try {
+    const billId = billIdParam(req);
+    const raw = (req.body ?? {}) as { receptor?: unknown; motivo?: unknown };
+    let motivo = DEFAULT_CONTINGENCY_MOTIVO;
+    if (raw.motivo !== undefined && raw.motivo !== null) {
+      if (typeof raw.motivo !== 'string' || raw.motivo.trim().length > MOTIVO_MAX)
+        throw new InputError(
+          'invalid_motivo',
+          `motivo must be text up to ${MOTIVO_MAX} characters`,
+        );
+      motivo = raw.motivo.trim() || DEFAULT_CONTINGENCY_MOTIVO;
     }
-    const view = await certifyBill(
-      billId,
-      raw.receptor === undefined ? {} : { receptor: raw.receptor as string | null },
-      actorOf(req),
+    res.json(
+      await issueContingency(billId, { ...parseReceptor(raw.receptor), motivo }, actorOf(req)),
     );
-    res.json(view);
   } catch (error) {
     sendError(res, error);
   }
@@ -183,32 +214,45 @@ router.get('/documents', requirePermission('settings.view'), (req, res) => {
       .prepare(
         `SELECT id, bill_id, sequence, referencia, status, receptor_nit, receptor_nombre, total, serie,
            preimpreso, autorizacion, certified_at, numero_acceso, needs_review, last_error, attempts,
-           next_attempt_at, created_at, updated_at
+           next_attempt_at, created_at, updated_at, payload_json
          FROM fel_documents ${where} ORDER BY id DESC LIMIT 500`,
       )
       .all(...(status && status !== 'needs_review' ? [status] : [])) as Record<string, unknown>[];
+    const timezone = resolveStoreTimezone();
     res.json({
-      documents: rows.map((row) => ({
-        id: row.id,
-        billId: row.bill_id,
-        sequence: row.sequence,
-        referencia: row.referencia,
-        status: row.status,
-        receptorNit: row.receptor_nit,
-        receptorNombre: row.receptor_nombre,
-        total: row.total,
-        serie: row.serie,
-        preimpreso: row.preimpreso,
-        autorizacion: row.autorizacion,
-        certifiedAt: row.certified_at,
-        numeroAcceso: row.numero_acceso,
-        needsReview: row.needs_review === 1,
-        lastError: row.last_error,
-        attempts: row.attempts,
-        nextAttemptAt: row.next_attempt_at,
-        createdAt: row.created_at,
-        updatedAt: row.updated_at,
-      })),
+      documents: rows.map((row) => {
+        const ageHours = contingencyAgeHours(
+          {
+            payload_json: row.payload_json as string | null,
+            numero_acceso: row.numero_acceso as number | null,
+            status: row.status as FelDocStatus,
+          },
+          timezone,
+        );
+        return {
+          id: row.id,
+          billId: row.bill_id,
+          sequence: row.sequence,
+          referencia: row.referencia,
+          status: row.status,
+          receptorNit: row.receptor_nit,
+          receptorNombre: row.receptor_nombre,
+          total: row.total,
+          serie: row.serie,
+          preimpreso: row.preimpreso,
+          autorizacion: row.autorizacion,
+          certifiedAt: row.certified_at,
+          numeroAcceso: row.numero_acceso,
+          needsReview: row.needs_review === 1,
+          lastError: row.last_error,
+          attempts: row.attempts,
+          nextAttemptAt: row.next_attempt_at,
+          createdAt: row.created_at,
+          updatedAt: row.updated_at,
+          contingencyAgeHours: ageHours,
+          nearDeadline: isNearContingencyDeadline(ageHours),
+        };
+      }),
     });
   } catch (error) {
     sendError(res, error);
@@ -267,6 +311,115 @@ router.put('/credentials', requirePermission('settings.manage'), (req, res) => {
       }),
     );
     res.json(settingsResponse());
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+function contingencyEventJson(row: Record<string, unknown>) {
+  return {
+    id: row.id,
+    establecimiento: row.establecimiento,
+    startedAt: row.started_at,
+    endedAt: row.ended_at,
+    motivo: row.motivo,
+    documentCount: row.document_count,
+    reportedAt: row.reported_at,
+    reportedBy: row.reported_by,
+  };
+}
+
+router.get('/contingency-events', requirePermission('settings.manage'), (_req, res) => {
+  try {
+    const rows = getDatabase()
+      .prepare('SELECT * FROM fel_contingency_events ORDER BY id DESC LIMIT 500')
+      .all() as Record<string, unknown>[];
+    res.json({ events: rows.map(contingencyEventJson) });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+router.post(
+  '/contingency-events/:id/reported',
+  requirePermission('settings.manage'),
+  (req, res) => {
+    try {
+      const id = positiveIdParam(req.params.id);
+      const db = getDatabase();
+      const read = () =>
+        db.prepare('SELECT * FROM fel_contingency_events WHERE id = ?').get(id) as
+          | Record<string, unknown>
+          | undefined;
+      const event = read();
+      if (!event) throw new FelServiceError(404, 'not_found', 'Contingency event not found');
+      if (!event.reported_at) {
+        const actor = actorOf(req);
+        withTxn(() => {
+          db.prepare(
+            'UPDATE fel_contingency_events SET reported_at = ?, reported_by = ? WHERE id = ?',
+          ).run(now(), actor.id, id);
+          recordAudit({
+            action: 'fel.contingency_reported',
+            entityId: id,
+            details: {
+              establecimiento: event.establecimiento,
+              started_at: event.started_at,
+              ended_at: event.ended_at,
+              document_count: event.document_count,
+            },
+            actor,
+            db,
+          });
+        });
+      }
+      res.json({ event: contingencyEventJson(read()!) });
+    } catch (error) {
+      sendError(res, error);
+    }
+  },
+);
+
+function accessRangeResponse() {
+  const db = getDatabase();
+  const { establecimiento } = getFelSettings(db);
+  const range = getAccessRange(db, establecimiento);
+  return {
+    range: range ? { ...range, ...accessRangeStatus(db, establecimiento) } : null,
+  };
+}
+
+router.get('/access-range', requirePermission('settings.manage'), (_req, res) => {
+  try {
+    res.json(accessRangeResponse());
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+router.put('/access-range', requirePermission('settings.manage'), (req, res) => {
+  try {
+    const body = (req.body ?? {}) as { from?: unknown; to?: unknown };
+    if (typeof body.from !== 'number' || typeof body.to !== 'number')
+      throw new InputError('invalid_access_range', 'from and to must be numbers');
+    const db = getDatabase();
+    const { establecimiento } = getFelSettings(db);
+    const before = getAccessRange(db, establecimiento);
+    withTxn(() => {
+      try {
+        setAccessRange(establecimiento, body.from as number, body.to as number, db);
+      } catch (error) {
+        throw new InputError('invalid_access_range', (error as Error).message);
+      }
+      recordAudit({
+        action: 'fel.settings_updated',
+        before: before ? { access_range: before } : null,
+        after: { access_range: getAccessRange(db, establecimiento) },
+        actor: actorOf(req),
+        db,
+      });
+    });
+    res.json(accessRangeResponse());
   } catch (error) {
     sendError(res, error);
   }

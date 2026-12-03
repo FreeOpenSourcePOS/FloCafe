@@ -1,7 +1,7 @@
 import Decimal from 'decimal.js';
 import type Database from 'better-sqlite3';
 import { getDatabase, now, withTxn } from '../../db';
-import { businessDateForInstant } from '../../../shared/business-date';
+import { businessDateForInstant, dayBoundsInTimezone } from '../../../shared/business-date';
 import type { FelPrintSnapshot } from '../../../shared/print/document';
 import { recordAudit, type AuditActor } from '../audit-log';
 import { isOfflineMode } from '../offline-mode';
@@ -28,6 +28,7 @@ export interface FelBillView {
   receptorNombre: string | null;
   lastError: string | null;
   needsReview: boolean;
+  contingencyAgeHours: number | null;
   print: FelPrintSnapshot | null;
 }
 
@@ -51,6 +52,7 @@ export interface FelDocumentRow {
   autorizacion: string | null;
   certified_at: string | null;
   numero_acceso: number | null;
+  contingency_event_id: number | null;
   needs_review: number;
   last_error: string | null;
   attempts: number;
@@ -84,8 +86,10 @@ const REGIME_PHRASES: Record<number, string[]> = {
   3: ['Sujeto a régimen de pequeño contribuyente', 'No genera derecho a crédito fiscal'],
 };
 const LOCKING_STATUSES = new Set<FelDocStatus>(['pending', 'certifying', 'certified', 'voiding']);
-const RETRY_BASE_SECONDS = 60;
-const RETRY_MAX_SECONDS = 60 * 60;
+const UNCERTIFIED_STATUSES = new Set<FelDocStatus>(['pending', 'certifying', 'rejected']);
+const RETRY_MINUTES = [1, 2, 5, 10, 30];
+const CONTINGENCY_DEADLINE_HOURS = 96;
+export const DEFAULT_CONTINGENCY_MOTIVO = 'Falla de conectividad con el certificador';
 
 export function felRequestTimeoutMs(): number {
   const override = Number(process.env.FLO_FEL_TIMEOUT_MS);
@@ -165,19 +169,29 @@ function localDateTime(stored: string, timezone: string): string {
   }
 }
 
-function certifiedPrint(db: Db, row: FelDocumentRow, bill: BillRow | undefined): FelPrintSnapshot {
+function printBase(db: Db, row: FelDocumentRow, bill: BillRow | undefined) {
   const settings = getFelSettings(db);
-  const timezone = resolveStoreTimezone(db);
   const tipCents = cents(bill?.service_charge);
   return {
-    mode: 'certified',
-    title: row.tipo_doc === 3 ? 'FACTURA PEQUEÑO CONTRIBUYENTE' : 'FACTURA',
+    settings,
     emitter: {
       nombreComercial: settings.nombreComercial,
       razonSocial: settings.razonSocial,
       nit: row.nit_emisor,
       direccion: settings.direccionEmisor,
     },
+    phrases: [...(REGIME_PHRASES[row.tipo_doc] ?? REGIME_PHRASES[1]), CERTIFIER_PHRASE],
+    tipNote: tipCents > 0 ? `Propina (no incluida en la factura): Q ${quetzales(tipCents)}` : null,
+  };
+}
+
+function certifiedPrint(db: Db, row: FelDocumentRow, bill: BillRow | undefined): FelPrintSnapshot {
+  const { emitter, phrases, tipNote } = printBase(db, row, bill);
+  const timezone = resolveStoreTimezone(db);
+  return {
+    mode: 'certified',
+    title: row.tipo_doc === 3 ? 'FACTURA PEQUEÑO CONTRIBUYENTE' : 'FACTURA',
+    emitter,
     rows: [
       { label: 'Serie', value: row.serie ?? '' },
       { label: 'Número', value: row.preimpreso ?? '' },
@@ -189,10 +203,62 @@ function certifiedPrint(db: Db, row: FelDocumentRow, bill: BillRow | undefined):
       { label: 'NIT receptor', value: row.receptor_nit },
       { label: 'Nombre receptor', value: row.receptor_nombre ?? '' },
     ],
-    phrases: [...(REGIME_PHRASES[row.tipo_doc] ?? REGIME_PHRASES[1]), CERTIFIER_PHRASE],
+    phrases,
     legend: null,
-    tipNote: tipCents > 0 ? `Propina (no incluida en la factura): Q ${quetzales(tipCents)}` : null,
+    tipNote,
   };
+}
+
+function contingencyPrint(
+  db: Db,
+  row: FelDocumentRow,
+  bill: BillRow | undefined,
+): FelPrintSnapshot {
+  const { settings, emitter, phrases, tipNote } = printBase(db, row, bill);
+  return {
+    mode: 'contingency',
+    title: 'DOCUMENTO EN CONTINGENCIA',
+    emitter,
+    rows: [
+      { label: 'No. de Acceso', value: String(row.numero_acceso) },
+      { label: 'Fecha emisión', value: storedFecha(row) ?? '' },
+      { label: 'NIT receptor', value: row.receptor_nit },
+      { label: 'Nombre receptor', value: row.receptor_nombre ?? '' },
+    ],
+    phrases,
+    legend: settings.contingencyLegend,
+    tipNote,
+  };
+}
+
+type StoredPayload = { Encabezado?: { InfoDoc?: Record<string, unknown> } };
+
+function storedFecha(row: Pick<FelDocumentRow, 'payload_json'>): string | null {
+  if (!row.payload_json) return null;
+  try {
+    const fecha = (JSON.parse(row.payload_json) as StoredPayload).Encabezado?.InfoDoc?.Fecha;
+    return typeof fecha === 'string' ? fecha : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Hours since the start of the issue date, which is the date Ainnova's 5-day limit counts from. */
+export function contingencyAgeHours(
+  row: Pick<FelDocumentRow, 'payload_json' | 'numero_acceso' | 'status'>,
+  timezone: string,
+  nowMs = Date.now(),
+): number | null {
+  if (row.numero_acceso === null || !UNCERTIFIED_STATUSES.has(row.status)) return null;
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(storedFecha(row) ?? '');
+  if (!match) return null;
+  const [start] = dayBoundsInTimezone(`${match[3]}-${match[2]}-${match[1]}`, timezone);
+  const startMs = new Date(`${start.replace(' ', 'T')}Z`).getTime();
+  return Math.max(0, Math.floor((nowMs - startMs) / 3_600_000));
+}
+
+export function isNearContingencyDeadline(ageHours: number | null): boolean {
+  return ageHours !== null && ageHours > CONTINGENCY_DEADLINE_HOURS;
 }
 
 export function getBillFelView(db: Db, billId: number): FelBillView {
@@ -212,9 +278,11 @@ export function getBillFelView(db: Db, billId: number): FelBillView {
       receptorNombre: null,
       lastError: null,
       needsReview: false,
+      contingencyAgeHours: null,
       print: null,
     };
   }
+  const contingencyOpen = row.numero_acceso !== null && UNCERTIFIED_STATUSES.has(row.status);
   return {
     status: row.status,
     documentId: row.id,
@@ -227,7 +295,13 @@ export function getBillFelView(db: Db, billId: number): FelBillView {
     receptorNombre: row.receptor_nombre,
     lastError: row.last_error,
     needsReview: row.needs_review === 1,
-    print: row.status === 'certified' ? certifiedPrint(db, row, bill) : null,
+    contingencyAgeHours: contingencyAgeHours(row, resolveStoreTimezone(db)),
+    print:
+      row.status === 'certified'
+        ? certifiedPrint(db, row, bill)
+        : contingencyOpen
+          ? contingencyPrint(db, row, bill)
+          : null,
   };
 }
 
@@ -273,8 +347,11 @@ export function attemptCertification(docId: number, actor: AuditActor): Promise<
 }
 
 function retryAt(attempts: number): string {
-  const seconds = Math.min(RETRY_MAX_SECONDS, RETRY_BASE_SECONDS * 2 ** Math.max(0, attempts - 1));
-  return new Date(Date.now() + seconds * 1000).toISOString().replace('T', ' ').replace(/\..*$/, '');
+  const minutes = RETRY_MINUTES[Math.min(Math.max(0, attempts - 1), RETRY_MINUTES.length - 1)];
+  return new Date(Date.now() + minutes * 60_000)
+    .toISOString()
+    .replace('T', ' ')
+    .replace(/\..*$/, '');
 }
 
 function readDocument(db: Db, docId: number): FelDocumentRow {
@@ -335,6 +412,121 @@ function holdForReview(
   });
 }
 
+type Receiver = ReturnType<typeof normalizeReceiverInput>;
+type BuiltDocument = { doc: DocElectronico; totalCents: number };
+
+/** Builds the payload; internal bill errors are held for review and return null. */
+function buildPayload(
+  db: Db,
+  billId: number,
+  bill: BillRow,
+  settings: FelSettings,
+  existing: FelDocumentRow | undefined,
+  receiver: Receiver,
+  referencia: string,
+  sequence: number,
+  actor: AuditActor,
+  holdReceiverErrors = false,
+): BuiltDocument | null {
+  try {
+    const source = loadFelSourceBill(db, billId);
+    return buildDocElectronico(
+      source,
+      {
+        nit: receiver.nit,
+        name: receiver.isCf ? CF_NAME : '',
+        address: CF_ADDRESS,
+        isCf: receiver.isCf,
+      },
+      {
+        regime: settings.regime,
+        nitEmisor: settings.nitEmisor,
+        establecimiento: settings.establecimiento,
+        maquina: settings.maquina,
+      },
+      {
+        referencia,
+        // A contingency document keeps the date the customer was given.
+        fecha:
+          (existing?.numero_acceso != null && storedFecha(existing)) ||
+          localDate(resolveStoreTimezone(db)),
+        numeroAcceso: existing?.numero_acceso ?? null,
+      },
+    );
+  } catch (error) {
+    if (error instanceof FelBuildError) {
+      const receiverError = error.code === 'fel_nit_required' || error.code === 'fel_invalid_nit';
+      if (receiverError && !holdReceiverErrors) {
+        throw new FelServiceError(400, error.code, error.message);
+      }
+      holdForReview(db, billId, bill, settings, referencia, sequence, receiver.nit, error, actor);
+      return null;
+    }
+    if ((error as { statusCode?: number }).statusCode === 404) {
+      throw new FelServiceError(404, 'not_found', 'Bill not found');
+    }
+    throw error;
+  }
+}
+
+/** Upserts the document as `pending` with a never-sent payload. Callers own the transaction. */
+function storeBuilt(
+  db: Db,
+  billId: number,
+  sequence: number,
+  referencia: string,
+  settings: FelSettings,
+  receiver: Receiver,
+  built: BuiltDocument,
+): void {
+  const stamp = now();
+  const values = [
+    settings.nitEmisor,
+    tipoDocFor(settings.regime),
+    settings.establecimiento,
+    settings.maquina,
+    receiver.nit,
+    receiver.isCf ? CF_NAME : null,
+    CF_ADDRESS,
+    JSON.stringify(built.doc.DocElectronico),
+    quetzales(built.totalCents),
+  ];
+  db.prepare(
+    `INSERT INTO fel_documents (bill_id, sequence, referencia, nit_emisor, tipo_doc, establecimiento,
+       maquina, receptor_nit, receptor_nombre, receptor_direccion, payload_json, total, status,
+       created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)
+     ON CONFLICT(bill_id, sequence) DO NOTHING`,
+  ).run(billId, sequence, referencia, ...values, stamp, stamp);
+  db.prepare(
+    `UPDATE fel_documents SET nit_emisor = ?, tipo_doc = ?, establecimiento = ?, maquina = ?,
+       receptor_nit = ?, receptor_nombre = ?, receptor_direccion = ?, payload_json = ?, total = ?,
+       status = 'pending', last_error = NULL, needs_review = 0, attempts = 0, updated_at = ?
+     WHERE bill_id = ? AND sequence = ? AND status IN ('pending', 'certifying', 'rejected')`,
+  ).run(...values, stamp, billId, sequence);
+}
+
+function referenciaFor(db: Db, billId: number, existing: FelDocumentRow | undefined) {
+  const sequence = existing?.sequence ?? 0;
+  return {
+    sequence,
+    referencia: existing?.referencia ?? `FC-${getInstallationId(db)}-${billId}-${sequence}`,
+  };
+}
+
+/** A sent but unconfirmed document may already be certified at Ainnova for its stored receiver. */
+function assertReceiverChangeAllowed(existing: FelDocumentRow | undefined, receiver: Receiver) {
+  const unresolved =
+    existing && existing.status !== 'rejected' && existing.attempts > 0 && existing.payload_json;
+  if (unresolved && existing.receptor_nit !== receiver.nit) {
+    throw new FelServiceError(
+      409,
+      'fel_send_unresolved',
+      'El envío anterior de esta factura aún no está confirmado. Reintente sin cambiar el NIT o espere a que se confirme.',
+    );
+  }
+}
+
 async function certifyBillUnlocked(
   billId: number,
   input: { receptor?: string | null },
@@ -355,18 +547,8 @@ async function certifyBillUnlocked(
   const receiver = normalizeReceiverInput(
     input.receptor === undefined ? (existing?.receptor_nit ?? null) : input.receptor,
   );
-  const sequence = existing?.sequence ?? 0;
-  const referencia = existing?.referencia ?? `FC-${getInstallationId(db)}-${billId}-${sequence}`;
-  const unresolved =
-    existing && existing.status !== 'rejected' && existing.attempts > 0 && existing.payload_json;
-  if (unresolved && existing.receptor_nit !== receiver.nit) {
-    // Ainnova may already hold a certified document under this referencia for the stored receiver.
-    throw new FelServiceError(
-      409,
-      'fel_send_unresolved',
-      'El envío anterior de esta factura aún no está confirmado. Reintente sin cambiar el NIT o espere a que se confirme.',
-    );
-  }
+  const { sequence, referencia } = referenciaFor(db, billId, existing);
+  assertReceiverChangeAllowed(existing, receiver);
   const reuseStored =
     existing &&
     existing.status !== 'rejected' &&
@@ -374,73 +556,208 @@ async function certifyBillUnlocked(
     existing.receptor_nit === receiver.nit;
 
   if (!reuseStored) {
-    let built: { doc: DocElectronico; totalCents: number };
-    try {
-      const source = loadFelSourceBill(db, billId);
-      built = buildDocElectronico(
-        source,
-        {
-          nit: receiver.nit,
-          name: receiver.isCf ? CF_NAME : '',
-          address: CF_ADDRESS,
-          isCf: receiver.isCf,
-        },
-        {
-          regime: settings.regime,
-          nitEmisor: settings.nitEmisor,
-          establecimiento: settings.establecimiento,
-          maquina: settings.maquina,
-        },
-        {
-          referencia,
-          fecha: localDate(resolveStoreTimezone(db)),
-          numeroAcceso: existing?.numero_acceso ?? null,
-        },
-      );
-    } catch (error) {
-      if (error instanceof FelBuildError) {
-        if (error.code === 'fel_nit_required' || error.code === 'fel_invalid_nit') {
-          throw new FelServiceError(400, error.code, error.message);
-        }
-        holdForReview(db, billId, bill, settings, referencia, sequence, receiver.nit, error, actor);
-        return getBillFelView(db, billId);
-      }
-      if ((error as { statusCode?: number }).statusCode === 404) {
-        throw new FelServiceError(404, 'not_found', 'Bill not found');
-      }
-      throw error;
-    }
-
-    withTxn(() => {
-      const stamp = now();
-      const values = [
-        settings.nitEmisor,
-        tipoDocFor(settings.regime),
-        settings.establecimiento,
-        settings.maquina,
-        receiver.nit,
-        receiver.isCf ? CF_NAME : null,
-        CF_ADDRESS,
-        JSON.stringify(built.doc.DocElectronico),
-        quetzales(built.totalCents),
-      ];
-      db.prepare(
-        `INSERT INTO fel_documents (bill_id, sequence, referencia, nit_emisor, tipo_doc, establecimiento,
-           maquina, receptor_nit, receptor_nombre, receptor_direccion, payload_json, total, status,
-           created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)
-         ON CONFLICT(bill_id, sequence) DO NOTHING`,
-      ).run(billId, sequence, referencia, ...values, stamp, stamp);
-      db.prepare(
-        `UPDATE fel_documents SET nit_emisor = ?, tipo_doc = ?, establecimiento = ?, maquina = ?,
-           receptor_nit = ?, receptor_nombre = ?, receptor_direccion = ?, payload_json = ?, total = ?,
-           status = 'pending', last_error = NULL, needs_review = 0, attempts = 0, updated_at = ?
-         WHERE bill_id = ? AND sequence = ? AND status IN ('pending', 'certifying', 'rejected')`,
-      ).run(...values, stamp, billId, sequence);
-    });
+    const built = buildPayload(
+      db,
+      billId,
+      bill,
+      settings,
+      existing,
+      receiver,
+      referencia,
+      sequence,
+      actor,
+    );
+    if (!built) return getBillFelView(db, billId);
+    withTxn(() => storeBuilt(db, billId, sequence, referencia, settings, receiver, built));
   }
 
   return sendStoredDocument(currentFelDocument(db, billId)!.id, actor);
+}
+
+/** Creates a never-sent `pending` CF document for a paid bill that has none. */
+export function createPendingDocument(billId: number, actor: AuditActor): boolean {
+  const db = getDatabase();
+  const bill = loadBill(db, billId);
+  if (!bill || !requiresFel(bill, getFelSettings(db)) || currentFelDocument(db, billId))
+    return false;
+  const settings = getFelSettings(db);
+  const receiver = normalizeReceiverInput(null);
+  const { sequence, referencia } = referenciaFor(db, billId, undefined);
+  const built = buildPayload(
+    db,
+    billId,
+    bill,
+    settings,
+    undefined,
+    receiver,
+    referencia,
+    sequence,
+    actor,
+    true,
+  );
+  if (built) withTxn(() => storeBuilt(db, billId, sequence, referencia, settings, receiver, built));
+  return true;
+}
+
+interface AccessRangeRow {
+  range_from: number;
+  range_to: number;
+  next_value: number;
+}
+
+export async function issueContingency(
+  billId: number,
+  input: { receptor?: string | null; motivo: string },
+  actor: AuditActor,
+): Promise<FelBillView> {
+  for (let running = inflight.get(billId); running; running = inflight.get(billId)) {
+    await running.catch(() => undefined);
+  }
+  return withBillLock(billId, async () => issueContingencyUnlocked(billId, input, actor));
+}
+
+function issueContingencyUnlocked(
+  billId: number,
+  input: { receptor?: string | null; motivo: string },
+  actor: AuditActor,
+): FelBillView {
+  const db = getDatabase();
+  const bill = loadBill(db, billId);
+  if (!bill) throw new FelServiceError(404, 'not_found', 'Bill not found');
+  const settings = getFelSettings(db);
+  if (!requiresFel(bill, settings)) return getBillFelView(db, billId);
+  const existing = currentFelDocument(db, billId);
+  if (existing && !['pending', 'certifying'].includes(existing.status)) {
+    throw new FelServiceError(
+      409,
+      'fel_contingency_not_allowed',
+      existing.status === 'rejected'
+        ? 'Ainnova rechazó los datos de esta factura; corríjalos en lugar de emitir en contingencia.'
+        : 'Esta factura ya no admite emisión en contingencia.',
+    );
+  }
+  if (existing?.numero_acceso != null) return getBillFelView(db, billId);
+
+  const receiver = normalizeReceiverInput(
+    input.receptor === undefined ? (existing?.receptor_nit ?? null) : input.receptor,
+  );
+  const { sequence, referencia } = referenciaFor(db, billId, existing);
+  assertReceiverChangeAllowed(existing, receiver);
+  let built: BuiltDocument | null = null;
+  if (!existing?.payload_json || existing.receptor_nit !== receiver.nit) {
+    built = buildPayload(
+      db,
+      billId,
+      bill,
+      settings,
+      existing,
+      receiver,
+      referencia,
+      sequence,
+      actor,
+    );
+    if (!built) return getBillFelView(db, billId);
+  }
+
+  withTxn(() => {
+    const range = db
+      .prepare(
+        'SELECT range_from, range_to, next_value FROM fel_access_number_ranges WHERE establecimiento = ?',
+      )
+      .get(settings.establecimiento) as AccessRangeRow | undefined;
+    if (!range) {
+      throw new FelServiceError(
+        409,
+        'fel_access_range_missing',
+        'Configure el rango de números de acceso antes de emitir en contingencia.',
+      );
+    }
+    if (range.next_value > range.range_to) {
+      throw new FelServiceError(
+        409,
+        'fel_access_range_exhausted',
+        'Se agotó el rango de números de acceso. Configure un rango nuevo.',
+      );
+    }
+    const numeroAcceso = range.next_value;
+    const stamp = now();
+    db.prepare(
+      `UPDATE fel_access_number_ranges SET next_value = next_value + 1, updated_at = ?
+       WHERE establecimiento = ?`,
+    ).run(stamp, settings.establecimiento);
+    if (built) storeBuilt(db, billId, sequence, referencia, settings, receiver, built);
+    const row = currentFelDocument(db, billId)!;
+    const payload = JSON.parse(row.payload_json!) as StoredPayload;
+    const info = payload.Encabezado!.InfoDoc!;
+    info.NumeroAcceso = String(numeroAcceso);
+    info.Fecha = localDate(resolveStoreTimezone(db));
+
+    let event = db
+      .prepare(
+        'SELECT id FROM fel_contingency_events WHERE establecimiento = ? AND ended_at IS NULL ORDER BY id LIMIT 1',
+      )
+      .get(settings.establecimiento) as { id: number } | undefined;
+    if (!event) {
+      const created = db
+        .prepare(
+          `INSERT INTO fel_contingency_events (establecimiento, started_at, motivo, document_count)
+           VALUES (?, ?, ?, 0)`,
+        )
+        .run(settings.establecimiento, stamp, input.motivo);
+      event = { id: Number(created.lastInsertRowid) };
+    }
+    db.prepare(
+      'UPDATE fel_contingency_events SET document_count = document_count + 1 WHERE id = ?',
+    ).run(event.id);
+    db.prepare(
+      `UPDATE fel_documents SET numero_acceso = ?, contingency_event_id = ?, payload_json = ?,
+         status = 'pending', next_attempt_at = NULL, updated_at = ? WHERE id = ?`,
+    ).run(numeroAcceso, event.id, JSON.stringify(payload), stamp, row.id);
+    recordAudit({
+      action: 'fel.contingency_issued',
+      entityId: row.id,
+      entityName: row.referencia,
+      amount: Number(row.total),
+      details: {
+        bill_id: billId,
+        referencia: row.referencia,
+        numero_acceso: numeroAcceso,
+        contingency_event_id: event.id,
+        motivo: input.motivo,
+        receptor_nit: row.receptor_nit,
+      },
+      actor,
+      db,
+    });
+  });
+  return getBillFelView(db, billId);
+}
+
+/** Closes each open event once none of its access-numbered documents is left uncertified. */
+export function closeFinishedContingencyEvents(db: Db = getDatabase()): number {
+  const open = db.prepare('SELECT id FROM fel_contingency_events WHERE ended_at IS NULL').all() as {
+    id: number;
+  }[];
+  let closed = 0;
+  for (const { id } of open) {
+    const blocking = db
+      .prepare(
+        `SELECT 1 FROM fel_documents WHERE contingency_event_id = ? AND numero_acceso IS NOT NULL
+           AND status IN ('pending', 'certifying', 'rejected') LIMIT 1`,
+      )
+      .get(id);
+    if (blocking) continue;
+    const first = db
+      .prepare(
+        'SELECT MIN(certified_at) AS t FROM fel_documents WHERE contingency_event_id = ? AND certified_at IS NOT NULL',
+      )
+      .get(id) as { t: string | null };
+    db.prepare(
+      'UPDATE fel_contingency_events SET ended_at = ? WHERE id = ? AND ended_at IS NULL',
+    ).run(first.t ?? now(), id);
+    closed += 1;
+  }
+  return closed;
 }
 
 function markPending(db: Db, docId: number, error: string): void {
@@ -477,6 +794,17 @@ async function sendStoredDocument(docId: number, actor: AuditActor): Promise<Fel
 
   // The client wraps its argument in { DocElectronico }, so it takes the inner object.
   const doc = JSON.parse(row.payload_json) as DocElectronico;
+  const info = (doc as StoredPayload).Encabezado?.InfoDoc;
+  const today = localDate(resolveStoreTimezone(db));
+  // Ainnova refuses dates older than 5 days; a contingency document keeps its issue date.
+  if (row.numero_acceso === null && info && info.Fecha !== today) {
+    info.Fecha = today;
+    db.prepare('UPDATE fel_documents SET payload_json = ?, updated_at = ? WHERE id = ?').run(
+      JSON.stringify(doc),
+      now(),
+      docId,
+    );
+  }
   const headers = {
     nitEmisor: row.nit_emisor,
     establecimiento: row.establecimiento,
@@ -525,6 +853,7 @@ async function sendStoredDocument(docId: number, actor: AuditActor): Promise<Fel
     } else {
       db.prepare(
         `UPDATE fel_documents SET status = 'rejected', last_error = ?, next_attempt_at = NULL,
+           needs_review = CASE WHEN numero_acceso IS NOT NULL THEN 1 ELSE needs_review END,
            updated_at = ? WHERE id = ?`,
       ).run(result.message, stamp, docId);
       recordAudit({

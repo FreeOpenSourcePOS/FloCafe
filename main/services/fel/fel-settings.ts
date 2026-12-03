@@ -125,7 +125,9 @@ export function setAccessRange(
   const existing = db
     .prepare('SELECT next_value FROM fel_access_number_ranges WHERE establecimiento = ?')
     .get(establecimiento) as { next_value: number } | undefined;
-  if (existing && (to < existing.next_value - 1 || from > existing.next_value))
+  // A range starting at or past the next number skips ahead; otherwise it must still contain it.
+  const movesAhead = !existing || from >= existing.next_value;
+  if (existing && !movesAhead && to < existing.next_value - 1)
     throw new Error(
       `Access range must keep the next number (${existing.next_value}) inside it; issued numbers cannot be reused`,
     );
@@ -133,6 +135,42 @@ export function setAccessRange(
     `INSERT INTO fel_access_number_ranges (establecimiento, range_from, range_to, next_value, updated_at)
      VALUES (?, ?, ?, ?, ?)
      ON CONFLICT(establecimiento) DO UPDATE SET range_from = excluded.range_from,
-       range_to = excluded.range_to, updated_at = excluded.updated_at`,
-  ).run(establecimiento, from, to, from, now());
+       range_to = excluded.range_to, updated_at = excluded.updated_at,
+       next_value = CASE WHEN ? THEN excluded.next_value ELSE next_value END`,
+  ).run(establecimiento, from, to, from, now(), movesAhead ? 1 : 0);
+}
+
+export interface AccessRange {
+  establecimiento: number;
+  from: number;
+  to: number;
+  nextValue: number;
+}
+
+export function getAccessRange(db: Db, establecimiento: number): AccessRange | null {
+  const row = db
+    .prepare(
+      'SELECT range_from, range_to, next_value FROM fel_access_number_ranges WHERE establecimiento = ?',
+    )
+    .get(establecimiento) as
+    | { range_from: number; range_to: number; next_value: number }
+    | undefined;
+  if (!row) return null;
+  return {
+    establecimiento,
+    from: row.range_from,
+    to: row.range_to,
+    nextValue: row.next_value,
+  };
+}
+
+export function accessRangeStatus(
+  db: Db,
+  establecimiento: number,
+): { remaining: number; total: number; lowWarning: boolean } | null {
+  const range = getAccessRange(db, establecimiento);
+  if (!range) return null;
+  const total = range.to - range.from + 1;
+  const remaining = Math.max(0, range.to - range.nextValue + 1);
+  return { remaining, total, lowWarning: remaining * 10 < total };
 }

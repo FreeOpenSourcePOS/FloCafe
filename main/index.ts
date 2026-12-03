@@ -159,6 +159,7 @@ import { isDemoMode, realUserDataDirectory } from './demo/runtime';
 import { startChannelOrderSweep, stopChannelOrderSweep } from './services/channel-orders';
 import { gatewayConnector } from './services/gateway/connector';
 import { startWebhooks, stopWebhooks } from './services/integrations/webhooks';
+import { startFelSweeper, stopFelSweeper } from './services/fel/fel-sweeper';
 import { applyDemoSeed } from './demo/seed';
 import { fallBackToLive, modeSwitchArguments } from './demo/startup';
 
@@ -1686,6 +1687,7 @@ async function initialize(): Promise<void> {
         startPostHog();
         googleDrive.start();
         startWebhooks();
+        startFelSweeper();
       }
       // Local only, so it runs in Demo mode too.
       startChannelOrderSweep();
@@ -2031,6 +2033,7 @@ const cleanupCoordinator = createShutdownCoordinator(
     { name: 'channel orders', run: () => stopChannelOrderSweep(), blocksDatabase: true },
     { name: 'gateway', run: () => gatewayConnector.stop(), blocksDatabase: true },
     { name: 'webhooks', run: () => stopWebhooks(), blocksDatabase: true },
+    { name: 'FEL sweeper', run: () => stopFelSweeper(), blocksDatabase: true },
     { name: 'telemetry', run: () => telemetry.stop(), blocksDatabase: true },
     { name: 'posthog', run: () => stopPostHog(), blocksDatabase: true },
     { name: 'Google Drive', run: () => googleDrive.stop(), blocksDatabase: true },

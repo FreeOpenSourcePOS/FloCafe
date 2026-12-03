@@ -153,11 +153,20 @@ function run() {
     !!throwsMessage(() => settings.setAccessRange(1, 100000000, 100000040)),
     'shrink below issued throws',
   );
-  assertOrThrow(
-    !!throwsMessage(() => settings.setAccessRange(1, 100000060, 100000500)),
-    'from above next_value throws',
-  );
   assertEqualOrThrow(ranges().range_to, 100000500, 'rejected update leaves row intact');
+  settings.setAccessRange(1, 100000060, 100000500);
+  assertEqualOrThrow(
+    ranges().next_value,
+    100000060,
+    'a range above every issued number starts at from',
+  );
+  assertEqualOrThrow(ranges().range_from, 100000060, 'range_from moved up');
+  settings.setAccessRange(1, 100000000, 100000500);
+  assertEqualOrThrow(ranges().next_value, 100000060, 'widening below never rewinds next_value');
+  assertOrThrow(
+    !!throwsMessage(() => settings.setAccessRange(1, 100000000, 100000058)),
+    'a range that ends before the issued numbers throws',
+  );
   console.log('ok - access ranges');
 }
 

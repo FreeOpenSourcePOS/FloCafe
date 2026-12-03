@@ -3945,7 +3945,8 @@
       "channel_order_settings": "Saitunan odar tashoshi",
       "gateway": "Ƙofar odar ta yanar gizo",
       "table_qr": "Lambar QR ta tebur",
-      "table_assist": "Buƙatar abokin ciniki"
+      "table_assist": "Buƙatar abokin ciniki",
+      "fel": "Rasidin lantarki (FEL)"
     },
     "verb": {
       "created": "An ƙirƙira",
@@ -4018,7 +4019,12 @@
       "received": "An karɓa",
       "accepted": "An amince",
       "rejected": "An ƙi",
-      "expired": "Ta ƙare"
+      "expired": "Ta ƙare",
+      "certified": "An tabbatar",
+      "contingency_issued": "An bayar a lokacin gaggawa",
+      "reissued": "An sake bayarwa",
+      "settings_updated": "An sabunta saituna",
+      "contingency_reported": "An bayar da rahoton gaggawa"
     },
     "title": "Rajistar bincike",
     "subtitle": "Wane ne ya yi me, yaushe, kuma daga ina.",

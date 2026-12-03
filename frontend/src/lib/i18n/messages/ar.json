@@ -3945,7 +3945,8 @@
       "channel_order_settings": "إعدادات طلبات القنوات",
       "gateway": "بوابة الطلبات عبر الإنترنت",
       "table_qr": "رمز QR للطاولة",
-      "table_assist": "طلب زبون"
+      "table_assist": "طلب زبون",
+      "fel": "الفاتورة الإلكترونية (FEL)"
     },
     "verb": {
       "created": "تم إنشاؤه",
@@ -4018,7 +4019,12 @@
       "received": "تم الاستلام",
       "accepted": "تم القبول",
       "rejected": "تم الرفض",
-      "expired": "انتهت صلاحيته"
+      "expired": "انتهت صلاحيته",
+      "certified": "تم التصديق",
+      "contingency_issued": "صدرت في حالة طوارئ",
+      "reissued": "أعيد إصدارها",
+      "settings_updated": "تم تحديث الإعدادات",
+      "contingency_reported": "تم الإبلاغ عن الطوارئ"
     },
     "title": "سجل التدقيق",
     "subtitle": "من فعل ماذا ومتى ومن أين.",

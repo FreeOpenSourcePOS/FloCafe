@@ -3945,7 +3945,8 @@
       "channel_order_settings": "ਚੈਨਲ ਆਰਡਰ ਸੈਟਿੰਗਾਂ",
       "gateway": "ਆਨਲਾਈਨ ਆਰਡਰ ਗੇਟਵੇ",
       "table_qr": "ਮੇਜ਼ ਦਾ QR ਕੋਡ",
-      "table_assist": "ਗਾਹਕ ਦੀ ਬੇਨਤੀ"
+      "table_assist": "ਗਾਹਕ ਦੀ ਬੇਨਤੀ",
+      "fel": "ਇਲੈਕਟ੍ਰਾਨਿਕ ਇਨਵੌਇਸ (FEL)"
     },
     "verb": {
       "created": "ਬਣਾਇਆ ਗਿਆ",
@@ -4018,7 +4019,12 @@
       "received": "ਪ੍ਰਾਪਤ ਹੋਇਆ",
       "accepted": "ਸਵੀਕਾਰ ਕੀਤਾ",
       "rejected": "ਅਸਵੀਕਾਰ ਕੀਤਾ",
-      "expired": "ਮਿਆਦ ਪੁੱਗ ਗਈ"
+      "expired": "ਮਿਆਦ ਪੁੱਗ ਗਈ",
+      "certified": "ਪ੍ਰਮਾਣਿਤ",
+      "contingency_issued": "ਐਮਰਜੈਂਸੀ ਵਿੱਚ ਜਾਰੀ",
+      "reissued": "ਮੁੜ ਜਾਰੀ",
+      "settings_updated": "ਸੈਟਿੰਗਾਂ ਅੱਪਡੇਟ ਕੀਤੀਆਂ",
+      "contingency_reported": "ਐਮਰਜੈਂਸੀ ਦੀ ਰਿਪੋਰਟ ਕੀਤੀ"
     },
     "title": "ਆਡਿਟ ਲੌਗ",
     "subtitle": "ਕਿਸ ਨੇ ਕੀ ਕੀਤਾ, ਕਦੋਂ ਅਤੇ ਕਿੱਥੋਂ।",

@@ -3945,7 +3945,8 @@
       "channel_order_settings": "Kanal siparişi ayarları",
       "gateway": "Çevrimiçi sipariş geçidi",
       "table_qr": "Masa QR kodu",
-      "table_assist": "Müşteri isteği"
+      "table_assist": "Müşteri isteği",
+      "fel": "Elektronik fatura (FEL)"
     },
     "verb": {
       "created": "Oluşturuldu",
@@ -4018,7 +4019,12 @@
       "received": "Alındı",
       "accepted": "Kabul edildi",
       "rejected": "Reddedildi",
-      "expired": "Süresi doldu"
+      "expired": "Süresi doldu",
+      "certified": "Onaylandı",
+      "contingency_issued": "Acil durumda düzenlendi",
+      "reissued": "Yeniden düzenlendi",
+      "settings_updated": "Ayarlar güncellendi",
+      "contingency_reported": "Acil durum bildirildi"
     },
     "title": "Denetim günlüğü",
     "subtitle": "Kim, neyi, ne zaman ve nereden yaptı.",

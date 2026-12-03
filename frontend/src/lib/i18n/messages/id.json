@@ -3945,7 +3945,8 @@
       "channel_order_settings": "Pengaturan pesanan kanal",
       "gateway": "Gerbang pemesanan online",
       "table_qr": "Kode QR meja",
-      "table_assist": "Permintaan pelanggan"
+      "table_assist": "Permintaan pelanggan",
+      "fel": "Faktur elektronik (FEL)"
     },
     "verb": {
       "created": "Dibuat",
@@ -4018,7 +4019,12 @@
       "received": "Diterima",
       "accepted": "Disetujui",
       "rejected": "Ditolak",
-      "expired": "Kedaluwarsa"
+      "expired": "Kedaluwarsa",
+      "certified": "Tersertifikasi",
+      "contingency_issued": "Diterbitkan dalam kondisi darurat",
+      "reissued": "Diterbitkan ulang",
+      "settings_updated": "Pengaturan diperbarui",
+      "contingency_reported": "Kondisi darurat dilaporkan"
     },
     "title": "Log audit",
     "subtitle": "Siapa melakukan apa, kapan, dan dari mana.",

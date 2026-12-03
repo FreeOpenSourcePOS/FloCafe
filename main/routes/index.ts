@@ -9,6 +9,7 @@ import { orderRoutes } from './orders';
 import { orderItemRoutes } from './order-items';
 import { billRoutes } from './bills';
 import { refundRoutes } from './refunds';
+import { felRoutes } from './fel';
 import { cashClosureRoutes } from './cash-closures';
 import { cashSessionRoutes } from './cash-sessions';
 import { inventoryRoutes } from './inventory';
@@ -134,6 +135,7 @@ export function registerRoutes(app: Express): void {
   app.use('/api/kitchen', kitchenRoutes);
   app.use('/api/bills', billRoutes);
   app.use('/api/refunds', refundRoutes);
+  app.use('/api/fel', felRoutes);
   app.use('/api/cash-closures', cashClosureRoutes);
   app.use('/api/cash-sessions', cashSessionRoutes);
   app.use('/api/inventory', inventoryRoutes);

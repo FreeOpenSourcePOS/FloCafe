@@ -3945,7 +3945,8 @@
       "channel_order_settings": "Cilësimet e porosive nga kanalet",
       "gateway": "Porta e porosive në internet",
       "table_qr": "Kodi QR i tavolinës",
-      "table_assist": "Kërkesë e klientit"
+      "table_assist": "Kërkesë e klientit",
+      "fel": "Faturë elektronike (FEL)"
     },
     "verb": {
       "created": "Krijuar",
@@ -4018,7 +4019,12 @@
       "received": "U mor",
       "accepted": "U pranua",
       "rejected": "U refuzua",
-      "expired": "Skadoi"
+      "expired": "Skadoi",
+      "certified": "E certifikuar",
+      "contingency_issued": "Lëshuar në emergjencë",
+      "reissued": "Rilëshuar",
+      "settings_updated": "Cilësimet u përditësuan",
+      "contingency_reported": "Emergjenca u raportua"
     },
     "title": "Regjistri i auditimit",
     "subtitle": "Kush bëri çfarë, kur dhe nga ku.",

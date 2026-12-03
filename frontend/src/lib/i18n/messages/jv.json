@@ -3945,7 +3945,8 @@
       "channel_order_settings": "Setelan pesenan saluran",
       "gateway": "Gerbang pesenan online",
       "table_qr": "Kode QR meja",
-      "table_assist": "Panyuwunan pelanggan"
+      "table_assist": "Panyuwunan pelanggan",
+      "fel": "Invoice elektronik (FEL)"
     },
     "verb": {
       "created": "Digawe",
@@ -4018,7 +4019,12 @@
       "received": "Katampa",
       "accepted": "Disetujoni",
       "rejected": "Ditolak",
-      "expired": "Kadaluwarsa"
+      "expired": "Kadaluwarsa",
+      "certified": "Disertifikasi",
+      "contingency_issued": "Diterbitake nalika darurat",
+      "reissued": "Diterbitake maneh",
+      "settings_updated": "Setelan dianyari",
+      "contingency_reported": "Darurat dilaporake"
     },
     "title": "Cathetan audit",
     "subtitle": "Sapa nindakake apa, kapan, lan saka ngendi.",

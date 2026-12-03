@@ -3945,7 +3945,8 @@
       "channel_order_settings": "チャネル注文の設定",
       "gateway": "オンライン注文ゲートウェイ",
       "table_qr": "テーブルQRコード",
-      "table_assist": "お客様のリクエスト"
+      "table_assist": "お客様のリクエスト",
+      "fel": "電子請求書 (FEL)"
     },
     "verb": {
       "created": "作成済み",
@@ -4018,7 +4019,12 @@
       "received": "受信済み",
       "accepted": "承認済み",
       "rejected": "却下済み",
-      "expired": "期限切れ"
+      "expired": "期限切れ",
+      "certified": "認証済み",
+      "contingency_issued": "緊急時モードで発行",
+      "reissued": "再発行",
+      "settings_updated": "設定を更新",
+      "contingency_reported": "緊急時モードを報告"
     },
     "title": "監査ログ",
     "subtitle": "誰が、何を、いつ、どこから行ったか。",

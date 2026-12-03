@@ -3945,7 +3945,8 @@
       "channel_order_settings": "Instellingen voor kanaalbestellingen",
       "gateway": "Gateway voor online bestellen",
       "table_qr": "Tafel-QR-code",
-      "table_assist": "Verzoek van gast"
+      "table_assist": "Verzoek van gast",
+      "fel": "Elektronische factuur (FEL)"
     },
     "verb": {
       "created": "Gemaakt",
@@ -4018,7 +4019,12 @@
       "received": "Ontvangen",
       "accepted": "Geaccepteerd",
       "rejected": "Afgewezen",
-      "expired": "Verlopen"
+      "expired": "Verlopen",
+      "certified": "Gecertificeerd",
+      "contingency_issued": "Uitgegeven in noodmodus",
+      "reissued": "Opnieuw uitgegeven",
+      "settings_updated": "Instellingen bijgewerkt",
+      "contingency_reported": "Noodmodus gemeld"
     },
     "title": "Controlelogboek",
     "subtitle": "Wie deed wat, wanneer en vanaf waar.",

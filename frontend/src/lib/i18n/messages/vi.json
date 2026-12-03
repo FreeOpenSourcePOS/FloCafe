@@ -3945,7 +3945,8 @@
       "channel_order_settings": "Cài đặt đơn hàng từ kênh",
       "gateway": "Cổng đặt món trực tuyến",
       "table_qr": "Mã QR của bàn",
-      "table_assist": "Yêu cầu của khách"
+      "table_assist": "Yêu cầu của khách",
+      "fel": "Hóa đơn điện tử (FEL)"
     },
     "verb": {
       "created": "Đã tạo",
@@ -4018,7 +4019,12 @@
       "received": "Đã nhận",
       "accepted": "Đã chấp nhận",
       "rejected": "Đã từ chối",
-      "expired": "Đã hết hạn"
+      "expired": "Đã hết hạn",
+      "certified": "Đã chứng nhận",
+      "contingency_issued": "Phát hành khi sự cố",
+      "reissued": "Phát hành lại",
+      "settings_updated": "Đã cập nhật cài đặt",
+      "contingency_reported": "Đã báo cáo sự cố"
     },
     "title": "Nhật ký kiểm tra",
     "subtitle": "Ai đã làm gì, khi nào và từ đâu.",

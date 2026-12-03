@@ -4015,7 +4015,8 @@
       "channel_order_settings": "Channel order settings",
       "gateway": "Online ordering gateway",
       "table_qr": "Table QR code",
-      "table_assist": "Customer request"
+      "table_assist": "Customer request",
+      "fel": "Electronic invoice (FEL)"
     },
     "verb": {
       "created": "Created",
@@ -4088,7 +4089,12 @@
       "received": "Received",
       "accepted": "Accepted",
       "rejected": "Rejected",
-      "expired": "Expired"
+      "expired": "Expired",
+      "certified": "Certified",
+      "contingency_issued": "Issued in contingency",
+      "reissued": "Reissued",
+      "settings_updated": "Settings updated",
+      "contingency_reported": "Contingency reported"
     }
   },
   "sounds": {

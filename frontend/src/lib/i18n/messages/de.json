@@ -3945,7 +3945,8 @@
       "channel_order_settings": "Einstellungen für Kanalbestellungen",
       "gateway": "Gateway für Online-Bestellungen",
       "table_qr": "Tisch-QR-Code",
-      "table_assist": "Kundenanfrage"
+      "table_assist": "Kundenanfrage",
+      "fel": "E-Rechnung (FEL)"
     },
     "verb": {
       "created": "Erstellt",
@@ -4018,7 +4019,12 @@
       "received": "Eingegangen",
       "accepted": "Angenommen",
       "rejected": "Abgelehnt",
-      "expired": "Abgelaufen"
+      "expired": "Abgelaufen",
+      "certified": "Zertifiziert",
+      "contingency_issued": "Im Notfallbetrieb ausgestellt",
+      "reissued": "Neu ausgestellt",
+      "settings_updated": "Einstellungen aktualisiert",
+      "contingency_reported": "Notfallbetrieb gemeldet"
     },
     "title": "Prüfprotokoll",
     "subtitle": "Wer hat was getan, wann und von wo.",

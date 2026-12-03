@@ -3945,7 +3945,8 @@
       "channel_order_settings": "Impostazioni ordini dai canali",
       "gateway": "Gateway degli ordini online",
       "table_qr": "Codice QR del tavolo",
-      "table_assist": "Richiesta del cliente"
+      "table_assist": "Richiesta del cliente",
+      "fel": "Fattura elettronica (FEL)"
     },
     "verb": {
       "created": "Creato",
@@ -4018,7 +4019,12 @@
       "received": "Ricevuto",
       "accepted": "Accettato",
       "rejected": "Rifiutato",
-      "expired": "Scaduto"
+      "expired": "Scaduto",
+      "certified": "Certificata",
+      "contingency_issued": "Emessa in contingenza",
+      "reissued": "Riemessa",
+      "settings_updated": "Impostazioni aggiornate",
+      "contingency_reported": "Contingenza segnalata"
     },
     "title": "Registro di controllo",
     "subtitle": "Chi ha fatto cosa, quando e da dove.",

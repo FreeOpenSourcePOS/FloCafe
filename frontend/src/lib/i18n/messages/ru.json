@@ -3945,7 +3945,8 @@
       "channel_order_settings": "Настройки заказов из каналов",
       "gateway": "Шлюз онлайн-заказов",
       "table_qr": "QR-код стола",
-      "table_assist": "Запрос гостя"
+      "table_assist": "Запрос гостя",
+      "fel": "Электронный счёт (FEL)"
     },
     "verb": {
       "created": "Создано",
@@ -4018,7 +4019,12 @@
       "received": "Получено",
       "accepted": "Принято",
       "rejected": "Отклонено",
-      "expired": "Истёк срок"
+      "expired": "Истёк срок",
+      "certified": "Сертифицирован",
+      "contingency_issued": "Выпущен в аварийном режиме",
+      "reissued": "Перевыпущен",
+      "settings_updated": "Настройки обновлены",
+      "contingency_reported": "Аварийный режим заявлен"
     },
     "title": "Журнал аудита",
     "subtitle": "Кто, что, когда и откуда сделал.",

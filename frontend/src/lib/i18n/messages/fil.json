@@ -3945,7 +3945,8 @@
       "channel_order_settings": "Setting ng mga order sa channel",
       "gateway": "Gateway para sa online na order",
       "table_qr": "QR code ng mesa",
-      "table_assist": "Kahilingan ng customer"
+      "table_assist": "Kahilingan ng customer",
+      "fel": "Electronic na invoice (FEL)"
     },
     "verb": {
       "created": "Nagawa",
@@ -4018,7 +4019,12 @@
       "received": "Natanggap",
       "accepted": "Tinanggap",
       "rejected": "Tinanggihan",
-      "expired": "Nag-expire"
+      "expired": "Nag-expire",
+      "certified": "Sertipikado",
+      "contingency_issued": "Inisyu sa contingency",
+      "reissued": "Muling inisyu",
+      "settings_updated": "Na-update ang mga setting",
+      "contingency_reported": "Naiulat ang contingency"
     },
     "title": "Talaan ng audit",
     "subtitle": "Sino ang gumawa ng ano, kailan, at mula saan.",

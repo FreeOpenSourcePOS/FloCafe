@@ -3945,7 +3945,8 @@
       "channel_order_settings": "渠道订单设置",
       "gateway": "线上点餐网关",
       "table_qr": "桌台二维码",
-      "table_assist": "顾客请求"
+      "table_assist": "顾客请求",
+      "fel": "电子发票 (FEL)"
     },
     "verb": {
       "created": "已创建",
@@ -4018,7 +4019,12 @@
       "received": "已接收",
       "accepted": "已接受",
       "rejected": "已拒绝",
-      "expired": "已过期"
+      "expired": "已过期",
+      "certified": "已认证",
+      "contingency_issued": "应急开具",
+      "reissued": "已重新开具",
+      "settings_updated": "设置已更新",
+      "contingency_reported": "已报告应急情况"
     },
     "title": "审计日志",
     "subtitle": "谁在何时何地做了什么。",

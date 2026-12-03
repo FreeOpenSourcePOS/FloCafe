@@ -3945,7 +3945,8 @@
       "channel_order_settings": "च्यानल अर्डर सेटिङ",
       "gateway": "अनलाइन अर्डर गेटवे",
       "table_qr": "टेबल QR कोड",
-      "table_assist": "ग्राहकको अनुरोध"
+      "table_assist": "ग्राहकको अनुरोध",
+      "fel": "इलेक्ट्रोनिक इनभ्वाइस (FEL)"
     },
     "verb": {
       "created": "सिर्जना गरियो",
@@ -4018,7 +4019,12 @@
       "received": "प्राप्त भयो",
       "accepted": "स्वीकार गरियो",
       "rejected": "अस्वीकार गरियो",
-      "expired": "म्याद सकियो"
+      "expired": "म्याद सकियो",
+      "certified": "प्रमाणित",
+      "contingency_issued": "आपतकालीन अवस्थामा जारी",
+      "reissued": "पुनः जारी",
+      "settings_updated": "सेटिङहरू अपडेट गरियो",
+      "contingency_reported": "आपतकालीन अवस्था रिपोर्ट गरियो"
     },
     "title": "अडिट लग",
     "subtitle": "कसले के गर्यो, कहिले र कहाँबाट।",

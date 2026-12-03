@@ -3945,7 +3945,8 @@
       "channel_order_settings": "通路訂單設定",
       "gateway": "線上點餐閘道",
       "table_qr": "桌號 QR 碼",
-      "table_assist": "顧客需求"
+      "table_assist": "顧客需求",
+      "fel": "電子發票 (FEL)"
     },
     "verb": {
       "created": "已建立",
@@ -4018,7 +4019,12 @@
       "received": "已接收",
       "accepted": "已接受",
       "rejected": "已拒絕",
-      "expired": "已逾期"
+      "expired": "已逾期",
+      "certified": "已認證",
+      "contingency_issued": "應急開立",
+      "reissued": "已重新開立",
+      "settings_updated": "設定已更新",
+      "contingency_reported": "已回報應急情況"
     },
     "title": "稽核日誌",
     "subtitle": "誰在何時何地做了什麼。",

@@ -3945,7 +3945,8 @@
       "channel_order_settings": "Mipangilio ya maagizo ya vituo",
       "gateway": "Lango la oda mtandaoni",
       "table_qr": "Msimbo wa QR wa meza",
-      "table_assist": "Ombi la mteja"
+      "table_assist": "Ombi la mteja",
+      "fel": "Ankara ya kielektroniki (FEL)"
     },
     "verb": {
       "created": "Imeundwa",
@@ -4018,7 +4019,12 @@
       "received": "Imepokelewa",
       "accepted": "Imekubaliwa",
       "rejected": "Imekataliwa",
-      "expired": "Muda umeisha"
+      "expired": "Muda umeisha",
+      "certified": "Imethibitishwa",
+      "contingency_issued": "Imetolewa wakati wa dharura",
+      "reissued": "Imetolewa upya",
+      "settings_updated": "Mipangilio imesasishwa",
+      "contingency_reported": "Dharura imeripotiwa"
     },
     "title": "Kumbukumbu ya ukaguzi",
     "subtitle": "Nani alifanya nini, lini, na kutoka wapi.",

@@ -3945,7 +3945,8 @@
       "channel_order_settings": "چینل آرڈر ترتیبات",
       "gateway": "آن لائن آرڈر گیٹ وے",
       "table_qr": "میز کا QR کوڈ",
-      "table_assist": "گاہک کی درخواست"
+      "table_assist": "گاہک کی درخواست",
+      "fel": "الیکٹرانک انوائس (FEL)"
     },
     "verb": {
       "created": "بنایا گیا",
@@ -4018,7 +4019,12 @@
       "received": "موصول ہوا",
       "accepted": "قبول کیا گیا",
       "rejected": "مسترد کیا گیا",
-      "expired": "میعاد ختم ہوئی"
+      "expired": "میعاد ختم ہوئی",
+      "certified": "تصدیق شدہ",
+      "contingency_issued": "ہنگامی حالت میں جاری",
+      "reissued": "دوبارہ جاری",
+      "settings_updated": "ترتیبات اپ ڈیٹ ہو گئیں",
+      "contingency_reported": "ہنگامی حالت کی اطلاع دی گئی"
     },
     "title": "آڈٹ لاگ",
     "subtitle": "کس نے کیا کیا، کب اور کہاں سے۔",

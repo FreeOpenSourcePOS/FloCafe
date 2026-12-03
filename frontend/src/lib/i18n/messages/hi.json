@@ -3945,7 +3945,8 @@
       "channel_order_settings": "चैनल ऑर्डर सेटिंग",
       "gateway": "ऑनलाइन ऑर्डर गेटवे",
       "table_qr": "टेबल QR कोड",
-      "table_assist": "ग्राहक का अनुरोध"
+      "table_assist": "ग्राहक का अनुरोध",
+      "fel": "इलेक्ट्रॉनिक इनवॉइस (FEL)"
     },
     "verb": {
       "created": "बनाया गया",
@@ -4018,7 +4019,12 @@
       "received": "प्राप्त हुआ",
       "accepted": "स्वीकृत",
       "rejected": "अस्वीकृत",
-      "expired": "समय-सीमा समाप्त"
+      "expired": "समय-सीमा समाप्त",
+      "certified": "प्रमाणित",
+      "contingency_issued": "आकस्मिक स्थिति में जारी",
+      "reissued": "फिर से जारी",
+      "settings_updated": "सेटिंग्स अपडेट की गईं",
+      "contingency_reported": "आकस्मिक स्थिति की सूचना दी गई"
     },
     "title": "ऑडिट लॉग",
     "subtitle": "किसने क्या किया, कब और कहाँ से।",

@@ -3945,7 +3945,8 @@
       "channel_order_settings": "Configurações de pedidos de canais",
       "gateway": "Gateway de pedidos online",
       "table_qr": "Código QR da mesa",
-      "table_assist": "Pedido do cliente"
+      "table_assist": "Pedido do cliente",
+      "fel": "Fatura eletrônica (FEL)"
     },
     "verb": {
       "created": "Criado",
@@ -4018,7 +4019,12 @@
       "received": "Recebido",
       "accepted": "Aceito",
       "rejected": "Rejeitado",
-      "expired": "Expirado"
+      "expired": "Expirado",
+      "certified": "Certificada",
+      "contingency_issued": "Emitida em contingência",
+      "reissued": "Reemitida",
+      "settings_updated": "Configurações atualizadas",
+      "contingency_reported": "Contingência informada"
     },
     "title": "Registro de auditoria",
     "subtitle": "Quem fez o quê, quando e de onde.",

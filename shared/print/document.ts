@@ -142,6 +142,17 @@ export interface TaxComponentSnapshot {
   readonly amount: number;
 }
 
+/** Legal FEL text for a receipt, composed in Spanish by the backend; never translated. */
+export interface FelPrintSnapshot {
+  mode: 'certified' | 'contingency';
+  title: string;
+  emitter: { nombreComercial: string; razonSocial: string; nit: string; direccion: string };
+  rows: { label: string; value: string }[];
+  phrases: string[];
+  legend: string | null;
+  tipNote: string | null;
+}
+
 /** The bill's financial truth. Amounts are never recomputed by builders. */
 export interface BillSnapshot {
   readonly billNumber: string;

@@ -79,21 +79,23 @@ Allow-listed product fields (`name`, `description`, `is_available` mapped to `pr
 `image_url`) and text settings (`receipt_footer` mapped to `bill_footer_message`, `qr_card_text`
 mapped to `table_qr_design.footer`) are strictly validated for type, bounds, and active (non-deleted)
 product rows. The apply path requires an explicit non-empty selection when `selectedIds` is passed, keeps
-unselected changes pending on partial apply (refreshing `expectedUpdatedAt` on remaining entries
-for modified entities), rechecks permissions, expected values, and timestamps, and commits selected
-changes as one batch. Product writes emit `menu.product.updated` (and
+unselected changes pending on partial apply (refreshing matching `expectedUpdatedAt` values on
+remaining entries for modified entities), rechecks permissions, expected values, and timestamps, and
+commits selected changes as one batch. Product writes emit `menu.product.updated` (and
 `menu.product.availability_changed` when `is_available` changes). Audit entries carry `source: ai`,
 `entityName`, `operation` (`apply` or `undo`), the batch id, and model id, never the prompt. Undo
-checks both the current value and post-apply timestamp and restores prior `ai_generated_image`
-provenance without archiving rejected AI images into `product_image_versions`.
+checks both the current value and post-apply timestamp, refreshes matching `expectedUpdatedAt`
+values on the originating pending proposal when unselected entries remain, and restores prior
+`ai_generated_image` provenance without archiving rejected AI images into `product_image_versions`.
 
-Generated text is verified against the stored authoritative record (never caller-supplied `before`
-text) and rejected when it introduces affirmative allergen, dietary, nutrition, origin, or health
-claims absent from that record (treating negated or warning stored sentences such as `not vegan` or
-`may contain` as non-affirmative), or negated/absence claims for `allergen`, `allergy`, or
-`calorie` (such as `no allergens`, `allergen-free`, or `0 calories`) not supported by an
-uncontested negation in the stored record. Manual product image uploads reset `ai_generated_image`
-to `0`.
+Generated text is verified against the stored authoritative record (product name, description,
+`dietary_tags`, and `tags`, or the stored setting value, normalizing underscore, hyphen, and space
+separators; never caller-supplied `before` text) and rejected when it introduces affirmative
+allergen, dietary, nutrition, origin, or health claims absent from that record (treating negated or
+warning stored sentences such as `not vegan` or `may contain` as non-affirmative), or
+negated/absence claims for `allergen`, `allergy`, or `calorie` (such as `no allergens`,
+`allergen-free`, or `0 calories`) not supported by an uncontested negation in the stored record.
+Manual product image uploads reset `ai_generated_image` to `0`.
 
 Conversation history is per-user (enforced on chat, history read, and history clear), bounded to
 1-100 conversations (returning the latest 200 messages per conversation), and clearable.

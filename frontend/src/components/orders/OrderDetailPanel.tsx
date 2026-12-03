@@ -47,6 +47,7 @@ import { receiptChargeLines } from '@/lib/charges';
 import { Ltr } from '@/components/layout/Ltr';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { useFormatDate } from '@/hooks/useFormatDate';
+import { FelBillPanel } from '@/components/orders/FelBillPanel';
 import { parseDbTimestamp } from '@/lib/utils';
 import { useAuthStore } from '@/store/auth';
 import { formatItemHeading } from '@/lib/printer/item-heading';
@@ -922,6 +923,7 @@ function OrderDetailContent({
 
       {/* ── ACTION BAR ─────────────────────────────────────────────────────── */}
       <div className="px-4 py-3 border-t border-border bg-card shrink-0">
+        {order.status !== 'cancelled' && <FelBillPanel bills={paidBills} canCorrect={canRefund} />}
         {order.status === 'cancelled' ? (
           <div className="w-full py-2 text-center text-xs text-muted-foreground flex items-center justify-center gap-1.5 min-h-[40px]">
             <Info size={14} className="shrink-0 text-muted-foreground" />

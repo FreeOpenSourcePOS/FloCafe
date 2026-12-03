@@ -277,6 +277,31 @@ export interface OrderItem {
   price_override_reason?: string | null;
 }
 
+export interface FelBillView {
+  status:
+    | 'none'
+    | 'not_required'
+    | 'pending'
+    | 'certifying'
+    | 'certified'
+    | 'rejected'
+    | 'voiding'
+    | 'voided'
+    | 'void_rejected';
+  documentId: number | null;
+  serie: string | null;
+  preimpreso: string | null;
+  autorizacion: string | null;
+  certifiedAt: string | null;
+  numeroAcceso: number | null;
+  receptorNit: string | null;
+  receptorNombre: string | null;
+  lastError: string | null;
+  needsReview: boolean;
+  contingencyAgeHours: number | null;
+  print: FelPrintSnapshot | null;
+}
+
 export interface Bill {
   id: number;
   bill_number: string;
@@ -325,8 +350,8 @@ export interface Bill {
   tax_breakdown?: { title: string; rate: number; amount: number }[] | null;
   tax_snapshot?: TaxSnapshot[] | TaxSnapshot | null;
   order?: Order;
-  /** FEL (Guatemala) view from GET /api/bills/:id; only `print` is read by receipts. */
-  fel?: { print?: FelPrintSnapshot | null } | null;
+  /** FEL (Guatemala) view from GET /api/bills/:id; receipts read `print`. */
+  fel?: FelBillView | null;
   /** Loyalty points credited for this bill when supplied by a bill/order API. */
   points_earned?: number;
   /** Loyalty points debited for this bill when supplied by a bill/order API. */

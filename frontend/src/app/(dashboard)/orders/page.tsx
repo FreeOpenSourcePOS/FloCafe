@@ -24,6 +24,7 @@ import PaymentModal from '@/components/pos/PaymentModal';
 import CreateCustomerModal from '@/components/pos/CreateCustomerModal';
 import AddonModal from '@/components/pos/AddonModal';
 import RefundModal from '@/components/orders/RefundModal';
+import { certifyPaidBill, ensureFelBeforePrint, useFelErrorMessage } from '@/lib/fel';
 import { sendBillViaFlo } from '@/lib/whatsapp-share';
 import { useConfirm } from '@/hooks/use-confirm';
 import type { Table, Product, ProductVariant, Customer, Addon } from '@/lib/types';
@@ -226,6 +227,7 @@ export default function OrdersPage() {
   } = usePosSettingsStore();
   const tOrders = useTranslations('orders');
   const tPos = useTranslations('pos');
+  const felErrorMessage = useFelErrorMessage();
   const tCommon = useTranslations('common');
   const tNav = useTranslations('nav');
   const tWhatsappSend = useTranslations('whatsapp.send');
@@ -1421,7 +1423,8 @@ export default function OrdersPage() {
     setPaymentBill(billToPay);
   };
 
-  const handlePaymentComplete = async () => {
+  const handlePaymentComplete = async (result?: { felReceptor: string | null }) => {
+    const felReceptor = result?.felReceptor ?? null;
     const bill = paymentBill; // capture before clearing state
     const paidOrderId = bill?.order_id != null ? Number(bill.order_id) : null;
     setPaymentBill(null);
@@ -1467,6 +1470,9 @@ export default function OrdersPage() {
       void fetchPrintHistory(bill.id);
     }
 
+    if (bill && !autoPrintBill) {
+      await certifyPaidBill(bill.id, felReceptor);
+    }
     if (bill && autoPrintBill) {
       const tenantIdAtStart = currentTenant?.id ?? null;
       try {
@@ -1481,7 +1487,15 @@ export default function OrdersPage() {
         if (paidOrderId !== null && Number.isFinite(paidOrderId)) {
           syncOrderBillInState(paidOrderId, fetchedBill);
         }
-        const latestBill = preferChildScopedBill(fetchedBill, fallbackOrder);
+        const fel = await ensureFelBeforePrint(
+          preferChildScopedBill(fetchedBill, fallbackOrder),
+          felReceptor,
+        );
+        if (!fel.proceed) return;
+        if ((useAuthStore.getState().currentTenant?.id ?? null) !== tenantIdAtStart) {
+          return;
+        }
+        const latestBill = fel.bill;
         const printWarnings = await printBill(
           latestBill,
           {
@@ -1525,7 +1539,7 @@ export default function OrdersPage() {
 
   const handlePrint = async (
     billId: number,
-    options?: { fallbackBill?: Bill; reservedWindow?: Window | null },
+    options?: { fallbackBill?: Bill; reservedWindow?: Window | null; felReceptor?: string | null },
   ) => {
     const reservedWindow = options?.reservedWindow;
     let windowTransferred = false;
@@ -1563,7 +1577,14 @@ export default function OrdersPage() {
         toast.error(tOrders('billNotFound'));
         return;
       }
-      const latestBill = preferChildScopedBill(rawBill, order ?? options?.fallbackBill?.order);
+      const fel = await ensureFelBeforePrint(
+        preferChildScopedBill(rawBill, order ?? options?.fallbackBill?.order),
+        options?.felReceptor ?? null,
+      );
+      if (!fel.proceed || (useAuthStore.getState().currentTenant?.id ?? null) !== tenantIdAtStart) {
+        return;
+      }
+      const latestBill = fel.bill;
       windowTransferred = true;
       // Actually attempt the print first — only log/report success if the printer accepted the job,
       // otherwise a disconnected printer would silently report "success" (it was only logging before).
@@ -1870,6 +1891,7 @@ export default function OrdersPage() {
       toast.success(tOrders('discountApplied'));
       fetchOrders(undefined, { refreshLoadedPages: true });
     } catch (error) {
+      const lockedMessage = felErrorMessage(error);
       const failure = classifyOrderRequestFailure(error, {
         operation: 'order.discount',
         correlationId: operationId || '',
@@ -1887,11 +1909,13 @@ export default function OrdersPage() {
         paid: tPos('paidDiscountUnavailable'),
       };
       toast.error(
-        failure.trusted && failure.outcome === 'not_applied'
-          ? `${failure.displayCode ? discountMessages[failure.displayCode] : tPos('operationNotSaved')} ${tPos('operationCorrectAndRetry')}`
-          : failure.trusted && failure.outcome === 'applied'
-            ? `${tPos('operationMayHaveCompleted')} ${tPos('operationCheckBeforeRetry')}`
-            : `${tPos('discountOutcomeUnknown')} ${tPos('operationCheckBeforeRetry')}`,
+        lockedMessage
+          ? lockedMessage
+          : failure.trusted && failure.outcome === 'not_applied'
+            ? `${failure.displayCode ? discountMessages[failure.displayCode] : tPos('operationNotSaved')} ${tPos('operationCorrectAndRetry')}`
+            : failure.trusted && failure.outcome === 'applied'
+              ? `${tPos('operationMayHaveCompleted')} ${tPos('operationCheckBeforeRetry')}`
+              : `${tPos('discountOutcomeUnknown')} ${tPos('operationCheckBeforeRetry')}`,
       );
       fetchOrders(undefined, { refreshLoadedPages: true });
     } finally {
@@ -1914,8 +1938,8 @@ export default function OrdersPage() {
       await api.patch(`/orders/${order.id}/convert-to-takeaway`);
       toast.success(tOrders('orderConvertedTakeaway'));
       fetchOrders(undefined, { refreshLoadedPages: true });
-    } catch {
-      toast.error(tOrders('convertOrderFailed'));
+    } catch (error) {
+      toast.error(felErrorMessage(error) ?? tOrders('convertOrderFailed'));
     } finally {
       setConvertingOrderId(null);
     }
@@ -2684,8 +2708,8 @@ export default function OrdersPage() {
           key={paymentBill.id}
           bill={paymentBill}
           currency={currency}
-          onPrintBill={async (b, reservedWindow) => {
-            await handlePrint(b.id, { fallbackBill: b, reservedWindow });
+          onPrintBill={async (b, reservedWindow, felReceptor) => {
+            await handlePrint(b.id, { fallbackBill: b, reservedWindow, felReceptor });
           }}
           reservePrintWindow={reservePrintWindowForModal}
           onClose={() => setPaymentBill(null)}

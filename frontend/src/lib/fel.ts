@@ -1,0 +1,212 @@
+import { useCallback, useEffect, useState } from 'react';
+import { useTranslations } from 'use-intl';
+import { create } from 'zustand';
+import api from '@/lib/api';
+import type { Bill, FelBillView } from '@/lib/types';
+
+/** Error codes the FEL routes, refunds and locked bill edits answer with. */
+export const FEL_ERROR_CODES = [
+  'fel_nit_required',
+  'fel_invalid_nit',
+  'invalid_receptor',
+  'fel_send_unresolved',
+  'fel_access_range_missing',
+  'fel_access_range_exhausted',
+  'fel_contingency_not_allowed',
+  'fel_contingency_pending',
+  'fel_void_failed',
+  'fel_void_month_closed',
+  'fel_bill_locked',
+  'fel_not_certified',
+  'fel_reissue_unavailable',
+] as const;
+export type FelErrorCode = (typeof FEL_ERROR_CODES)[number];
+
+const FEL_ERROR_KEYS = {
+  fel_nit_required: 'errors.fel_nit_required',
+  fel_invalid_nit: 'errors.fel_invalid_nit',
+  invalid_receptor: 'errors.invalid_receptor',
+  fel_send_unresolved: 'errors.fel_send_unresolved',
+  fel_access_range_missing: 'errors.fel_access_range_missing',
+  fel_access_range_exhausted: 'errors.fel_access_range_exhausted',
+  fel_contingency_not_allowed: 'errors.fel_contingency_not_allowed',
+  fel_contingency_pending: 'errors.fel_contingency_pending',
+  fel_void_failed: 'errors.fel_void_failed',
+  fel_void_month_closed: 'errors.fel_void_month_closed',
+  fel_bill_locked: 'errors.fel_bill_locked',
+  fel_not_certified: 'errors.fel_not_certified',
+  fel_reissue_unavailable: 'errors.fel_reissue_unavailable',
+} as const satisfies Record<FelErrorCode, string>;
+
+/** Above this total a customer must be identified by NIT (Consumidor Final is refused). */
+export const FEL_CF_LIMIT = 2500;
+
+const INVOICED_PAYMENT_STATUSES = new Set(['paid', 'partially_refunded']);
+const PRINTABLE_STATUSES = new Set<FelBillView['status']>([
+  'not_required',
+  'certified',
+  'voiding',
+  'voided',
+  'void_rejected',
+]);
+
+function responseData(error: unknown): { code?: unknown; error?: unknown } | null {
+  const data = (error as { response?: { data?: unknown } } | null)?.response?.data;
+  return data && typeof data === 'object' ? (data as { code?: unknown; error?: unknown }) : null;
+}
+
+export function felErrorCode(error: unknown): FelErrorCode | null {
+  const code = responseData(error)?.code;
+  return typeof code === 'string' && (FEL_ERROR_CODES as readonly string[]).includes(code)
+    ? (code as FelErrorCode)
+    : null;
+}
+
+/** The backend's own message (Spanish, Ainnova detail included) for a FEL error. */
+export function felServerMessage(error: unknown): string | null {
+  const message = responseData(error)?.error;
+  return typeof message === 'string' && message.trim() ? message.trim() : null;
+}
+
+/**
+ * A ticket may be handed over once the document is certified, issued in contingency
+ * (it carries an access number), or no invoice is required.
+ */
+export function felNeedsCertification(view: FelBillView): boolean {
+  return !PRINTABLE_STATUSES.has(view.status) && view.numeroAcceso === null;
+}
+
+/** Empty input means Consumidor Final. */
+export function felReceptorFromInput(value: string): string | null {
+  const trimmed = value.trim();
+  return trimmed ? trimmed : null;
+}
+
+export interface FelPrintCheck {
+  bill: Bill;
+  proceed: boolean;
+}
+
+interface FelPrompt {
+  id: number;
+  bill: Bill & { fel: FelBillView };
+  receptor: string | null;
+  resolve: (result: FelPrintCheck) => void;
+}
+
+interface FelPromptState {
+  queue: FelPrompt[];
+  enqueue: (prompt: FelPrompt) => void;
+  settle: (id: number, result: FelPrintCheck) => void;
+}
+
+export const useFelPromptStore = create<FelPromptState>()((set, get) => ({
+  queue: [],
+  enqueue: (prompt) => set({ queue: [...get().queue, prompt] }),
+  settle: (id, result) => {
+    const prompt = get().queue.find((entry) => entry.id === id);
+    set({ queue: get().queue.filter((entry) => entry.id !== id) });
+    prompt?.resolve(result);
+  },
+}));
+
+let nextPromptId = 1;
+
+async function readFelView(bill: Bill): Promise<FelBillView | null> {
+  if (bill.fel !== undefined) return bill.fel;
+  if (bill.payment_status && !INVOICED_PAYMENT_STATUSES.has(bill.payment_status)) return null;
+  try {
+    const { data } = await api.get(`/fel/bills/${bill.id}`);
+    return data && typeof data.status === 'string' ? (data as FelBillView) : null;
+  } catch {
+    // A failed lookup must not stop the receipt; the backend reads stay fail-safe too.
+    return null;
+  }
+}
+
+/**
+ * Certifies a paid bill before its ticket is printed. Certified, contingency and
+ * not-required bills return at once; otherwise FelCertifyDialog takes over and
+ * `proceed` is false when the cashier closes it.
+ */
+export async function ensureFelBeforePrint(
+  bill: Bill,
+  receptor: string | null,
+): Promise<FelPrintCheck> {
+  const view = await readFelView(bill);
+  if (!view) return { bill, proceed: true };
+  const withView = { ...bill, fel: view };
+  if (!felNeedsCertification(view)) return { bill: withView, proceed: true };
+  return new Promise<FelPrintCheck>((resolve) => {
+    useFelPromptStore.getState().enqueue({ id: nextPromptId++, bill: withView, receptor, resolve });
+  });
+}
+
+/** Runs ensureFelBeforePrint over one bill or a batch; any cancelled bill stops the print. */
+export async function ensureFelForPrint<T extends Bill | Bill[]>(
+  target: T,
+  receptor: string | null,
+): Promise<{ bill: T; proceed: boolean }> {
+  if (!Array.isArray(target)) {
+    const result = await ensureFelBeforePrint(target, receptor);
+    return { bill: result.bill as T, proceed: result.proceed };
+  }
+  const checked: Bill[] = [];
+  for (const bill of target) {
+    const result = await ensureFelBeforePrint(bill, null);
+    if (!result.proceed) return { bill: target, proceed: false };
+    checked.push(result.bill);
+  }
+  return { bill: checked as T, proceed: true };
+}
+
+/** Certification belongs to the checkout even when no ticket is printed afterwards. */
+export async function certifyPaidBill(billId: number, receptor: string | null): Promise<void> {
+  try {
+    const { data } = await api.get(`/bills/${billId}`);
+    if (data?.bill) await ensureFelBeforePrint(data.bill as Bill, receptor);
+  } catch {
+    // The background sweep certifies anything left behind.
+  }
+}
+
+/** Reads `fel_enabled`; a missing or unreadable setting means FEL is off. */
+export function useFelEnabled(): boolean {
+  const [enabled, setEnabled] = useState(false);
+  useEffect(() => {
+    let active = true;
+    api
+      .get('/settings/fel_enabled')
+      .then((res) => {
+        if (active) setEnabled(res.data?.setting?.value === 'true');
+      })
+      .catch(() => {
+        if (active) setEnabled(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  return enabled;
+}
+
+/** Translates a FEL error code; `null` gives the generic FEL failure text. */
+export function useFelErrorText(): (code: FelErrorCode | null) => string {
+  const tFel = useTranslations('fel');
+  return useCallback(
+    (code: FelErrorCode | null) => (code ? tFel(FEL_ERROR_KEYS[code]) : tFel('errors.generic')),
+    [tFel],
+  );
+}
+
+/** The translated text for a FEL error response, or null when it is not a FEL error. */
+export function useFelErrorMessage(): (error: unknown) => string | null {
+  const text = useFelErrorText();
+  return useCallback(
+    (error: unknown) => {
+      const code = felErrorCode(error);
+      return code ? text(code) : null;
+    },
+    [text],
+  );
+}

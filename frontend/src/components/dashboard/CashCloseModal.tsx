@@ -38,6 +38,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { SendWhatsAppReportModal } from '@/components/dashboard/SendWhatsAppReportModal';
+import { FelPendingCloseNotice } from '@/components/dashboard/FelPendingCloseNotice';
 
 /** Day-close wizard modal (steps 1 Revisar / 2 Contar / 3 Cerrar).
  *  Pure view over useCashClose: every value and action arrives on
@@ -221,6 +222,7 @@ export function CashCloseModal({
             {/* ── Step 1: Revisar ── X summary only, no inputs except the date. */}
             {closeStep === 1 && (
               <div className="space-y-3">
+                <FelPendingCloseNotice />
                 {xLoading && (
                   <div className="flex items-center gap-2 text-sm text-muted-foreground py-6 justify-center">
                     <Loader2 size={16} className="animate-spin" />

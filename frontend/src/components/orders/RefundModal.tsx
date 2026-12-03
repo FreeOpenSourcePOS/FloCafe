@@ -16,6 +16,7 @@ import { useAuthStore } from '@/store/auth';
 import { createPaymentIdempotencyKey } from '@/lib/payment-idempotency';
 import { parseDbTimestamp } from '@/lib/utils';
 import { formatItemHeading } from '@/lib/printer/item-heading';
+import { felErrorCode, felServerMessage, useFelErrorMessage } from '@/lib/fel';
 import {
   businessDateForInstant,
   dayBoundsInTimezone,
@@ -137,6 +138,7 @@ export default function RefundModal({
   const t = useTranslations('orders');
   const tCommon = useTranslations('common');
   const tPos = useTranslations('pos');
+  const felErrorMessage = useFelErrorMessage();
   const { user, currentTenant } = useAuthStore();
   const currencyCode =
     currentTenant?.currency ||
@@ -483,7 +485,13 @@ export default function RefundModal({
       onRefunded();
       onClose();
     } catch (error) {
-      toast.error(extractRefundErrorMessage(error) || t('refundFailed'));
+      const felMessage = felErrorMessage(error);
+      if (felMessage) {
+        const detail = felErrorCode(error) === 'fel_void_failed' ? felServerMessage(error) : null;
+        toast.error(detail ? `${felMessage} ${detail}` : felMessage);
+      } else {
+        toast.error(extractRefundErrorMessage(error) || t('refundFailed'));
+      }
     } finally {
       submittingRef.current = false;
       setSubmitting(false);

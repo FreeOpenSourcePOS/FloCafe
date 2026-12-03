@@ -7,6 +7,7 @@ export type SettingsTabValue =
   | 'integrations'
   | 'appearance'
   | 'tax'
+  | 'fel'
   | 'pos'
   | 'kitchen-stations'
   | 'kds'
@@ -1565,6 +1566,32 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
       'require approval',
       'manager pin discount',
     ],
+  },
+
+  // ─── General: Electronic invoicing (isAdmin) ───────────────────────────────
+  {
+    id: 'fel',
+    tab: 'fel',
+    groupLabelKey: 'navGroupGeneral',
+    tabLabelKey: 'tabFel',
+    titleKey: 'tabFel',
+    hintKey: 'felSearchHint',
+    keywords: [
+      'fel',
+      'electronic invoice',
+      'e-invoice',
+      'factura electronica',
+      'facturacion electronica',
+      'nit',
+      'ainnova',
+      'guatefacturas',
+      'sat',
+      'contingency',
+      'contingencia',
+      'certifier',
+      'certificador',
+    ],
+    permission: 'isAdmin',
   },
 
   {

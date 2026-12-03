@@ -20,6 +20,7 @@ import api from '@/lib/api';
 import { SoundAlertCenter } from '@/components/sound/SoundAlertCenter';
 import { soundTransport } from '@/lib/sound/client';
 import AiAssistantPanel from '@/components/ai/AiAssistantPanel';
+import FelCertifyDialog from '@/components/pos/FelCertifyDialog';
 
 function useIdleAutoLock(): void {
   const token = useAuthStore((s) => s.token);
@@ -127,6 +128,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         )}
         {pathname !== '/kds' && <AiAssistantPanel />}
         <UpdateAvailableDialog />
+        <FelCertifyDialog />
         {!isPos && <ProductAnalyticsDialog />}
         <DiagnosticsPromptCard />
       </SidebarProvider>

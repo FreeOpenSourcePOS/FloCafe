@@ -1,0 +1,280 @@
+'use client';
+
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useTranslations } from 'use-intl';
+import { AlertTriangle, FileCheck2, Loader2 } from 'lucide-react';
+import api from '@/lib/api';
+import { Button } from '@/components/ui/button';
+import {
+  FEL_CF_LIMIT,
+  felErrorCode,
+  felNeedsCertification,
+  felReceptorFromInput,
+  useFelErrorText,
+  useFelPromptStore,
+  type FelErrorCode,
+} from '@/lib/fel';
+import type { Bill, FelBillView } from '@/lib/types';
+
+type Phase = 'certifying' | 'contingency' | 'pending' | 'rejected' | 'review';
+
+const RECEIVER_ERRORS = new Set<FelErrorCode>([
+  'fel_nit_required',
+  'fel_invalid_nit',
+  'invalid_receptor',
+]);
+
+/** Mounted once in the dashboard layout; shows the oldest bill waiting for certification. */
+export default function FelCertifyDialog() {
+  const prompt = useFelPromptStore((state) => state.queue[0] ?? null);
+  if (!prompt) return null;
+  return (
+    <FelCertifyPrompt
+      key={prompt.id}
+      id={prompt.id}
+      bill={prompt.bill}
+      receptor={prompt.receptor}
+    />
+  );
+}
+
+function initialNit(view: FelBillView, receptor: string | null): string {
+  const nit = receptor ?? view.receptorNit ?? '';
+  return nit.toUpperCase() === 'CF' ? '' : nit;
+}
+
+function FelCertifyPrompt({
+  id,
+  bill,
+  receptor,
+}: {
+  id: number;
+  bill: Bill & { fel: FelBillView };
+  receptor: string | null;
+}) {
+  const tFel = useTranslations('fel');
+  const settle = useFelPromptStore((state) => state.settle);
+  const titleId = useId();
+  const nitId = useId();
+  const startsRejected = bill.fel.status === 'rejected';
+  const startsInReview = startsRejected && (bill.fel.lastError ?? '').startsWith('internal:');
+  const [phase, setPhase] = useState<Phase>(
+    startsInReview ? 'review' : startsRejected ? 'rejected' : 'certifying',
+  );
+  const [message, setMessage] = useState<string | null>(
+    startsRejected && !startsInReview ? bill.fel.lastError : null,
+  );
+  const [nit, setNit] = useState(() => initialNit(bill.fel, receptor));
+  // `undefined` keeps the receiver already stored on the document.
+  const receptorArg = useRef<string | null | undefined>(receptor ?? undefined);
+  const started = useRef(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    dialogRef.current?.focus();
+  }, []);
+
+  const finish = useCallback(
+    (proceed: boolean, view?: FelBillView) => {
+      settle(id, { bill: view ? { ...bill, fel: view } : bill, proceed });
+    },
+    [bill, id, settle],
+  );
+
+  const errorText = useFelErrorText();
+
+  const applyView = useCallback(
+    (view: FelBillView) => {
+      if (!felNeedsCertification(view)) {
+        finish(true, view);
+        return;
+      }
+      if (view.status === 'rejected') {
+        const internal = (view.lastError ?? '').startsWith('internal:');
+        setPhase(internal ? 'review' : 'rejected');
+        setMessage(internal ? null : view.lastError);
+        return;
+      }
+      setPhase('pending');
+      setMessage(null);
+    },
+    [finish],
+  );
+
+  const send = useCallback(
+    async (action: 'certify' | 'contingency') => {
+      setPhase(action === 'certify' ? 'certifying' : 'contingency');
+      setMessage(null);
+      const body = receptorArg.current === undefined ? {} : { receptor: receptorArg.current };
+      try {
+        const { data } = await api.post(`/fel/bills/${bill.id}/${action}`, body);
+        applyView(data as FelBillView);
+      } catch (error) {
+        const code = felErrorCode(error);
+        setPhase(code && RECEIVER_ERRORS.has(code) ? 'rejected' : 'pending');
+        setMessage(errorText(code));
+      }
+    },
+    [applyView, bill.id, errorText],
+  );
+
+  useEffect(() => {
+    if (started.current || phase !== 'certifying') return;
+    started.current = true;
+    void send('certify');
+  }, [phase, send]);
+
+  const busy = phase === 'certifying' || phase === 'contingency';
+  const total = Number(bill.total) || 0;
+
+  const retryWithNit = () => {
+    receptorArg.current = felReceptorFromInput(nit);
+    void send('certify');
+  };
+
+  // Keys stay inside the dialog so the checkout underneath never reacts to them.
+  const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    event.stopPropagation();
+    if (event.key === 'Escape' && !busy) {
+      event.preventDefault();
+      finish(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4"
+      onKeyDown={handleKeyDown}
+    >
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        data-testid="fel-certify-dialog"
+        data-phase={phase}
+        className="w-full max-w-md space-y-4 rounded-2xl border border-border bg-card p-5 shadow-xl outline-none"
+      >
+        <div className="flex items-center gap-2">
+          <FileCheck2 size={20} className="shrink-0 text-muted-foreground" />
+          <h2 id={titleId} className="text-base font-semibold text-foreground">
+            {tFel('dialogTitle', { number: bill.bill_number })}
+          </h2>
+        </div>
+
+        {busy && (
+          <div
+            role="status"
+            className="flex items-center justify-center gap-2 py-6 text-sm text-muted-foreground"
+          >
+            <Loader2 size={18} className="animate-spin" />
+            {phase === 'certifying' ? tFel('certifying') : tFel('issuingContingency')}
+          </div>
+        )}
+
+        {phase === 'pending' && (
+          <div className="space-y-2">
+            <p className="font-medium text-foreground">{tFel('pendingTitle')}</p>
+            <p className="text-sm text-muted-foreground">{tFel('pendingBody')}</p>
+          </div>
+        )}
+
+        {phase === 'rejected' && (
+          <div className="space-y-2">
+            <p className="font-medium text-foreground">{tFel('rejectedTitle')}</p>
+            <p className="text-sm text-muted-foreground">{tFel('rejectedBody')}</p>
+          </div>
+        )}
+
+        {phase === 'review' && (
+          <div className="space-y-2">
+            <p className="font-medium text-foreground">{tFel('reviewTitle')}</p>
+            <p className="text-sm text-muted-foreground">{tFel('reviewBody')}</p>
+          </div>
+        )}
+
+        {message && !busy && (
+          <div
+            data-testid="fel-error"
+            className="flex items-start gap-2 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300"
+          >
+            <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+            <span>{message}</span>
+          </div>
+        )}
+
+        {phase === 'rejected' && (
+          <div className="space-y-1">
+            <label htmlFor={nitId} className="block text-sm font-medium text-foreground">
+              {tFel('nitLabel')}
+            </label>
+            <input
+              id={nitId}
+              data-testid="fel-dialog-nit"
+              value={nit}
+              maxLength={20}
+              autoComplete="off"
+              placeholder="CF"
+              onChange={(event) => setNit(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  retryWithNit();
+                }
+              }}
+              className="min-h-11 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
+            />
+            {total >= FEL_CF_LIMIT && !nit.trim() && (
+              <p className="text-xs text-amber-700 dark:text-amber-300">
+                {tFel('nitRequiredHint')}
+              </p>
+            )}
+          </div>
+        )}
+
+        {!busy && (
+          <div className="flex flex-col gap-2 sm:flex-row-reverse">
+            {phase === 'rejected' && (
+              <Button
+                data-testid="fel-retry"
+                className="min-h-11 flex-1 rounded-xl font-semibold"
+                onClick={retryWithNit}
+              >
+                {tFel('retry')}
+              </Button>
+            )}
+            {phase === 'pending' && (
+              <>
+                <Button
+                  data-testid="fel-retry"
+                  className="min-h-11 flex-1 rounded-xl font-semibold"
+                  onClick={() => void send('certify')}
+                >
+                  {tFel('retry')}
+                </Button>
+                <Button
+                  data-testid="fel-contingency"
+                  variant="outline"
+                  className="min-h-11 flex-1 rounded-xl font-semibold"
+                  onClick={() => void send('contingency')}
+                >
+                  {tFel('issueContingency')}
+                </Button>
+              </>
+            )}
+            <Button
+              data-testid="fel-cancel"
+              variant="ghost"
+              className="min-h-11 flex-1 rounded-xl"
+              onClick={() => finish(false)}
+            >
+              {tFel('closeWithoutPrinting')}
+            </Button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

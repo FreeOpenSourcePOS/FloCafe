@@ -136,6 +136,7 @@ import { ArchivedButton } from '@/components/removal/ArchivedButton';
 import DemoSettingsTab from '@/components/settings/DemoSettingsTab';
 import AiSettingsTab from '@/components/settings/AiSettingsTab';
 import IntegrationsSettingsTab from '@/components/settings/IntegrationsSettingsTab';
+import FelSettings from '@/components/settings/FelSettings';
 import OnlineOrderingSettingsTab from '@/components/settings/OnlineOrderingSettingsTab';
 
 const HIGHLIGHT_CLASSES = ['ring-2', 'ring-brand', 'ring-offset-2', 'transition-all'] as const;
@@ -4635,6 +4636,14 @@ export default function SettingsPage() {
                 onClick={handleSettingsTabChange}
               />
             )}
+            {isAdmin && (
+              <SettingsNavItem
+                label={t('tabFel')}
+                value="fel"
+                active={activeTab}
+                onClick={handleSettingsTabChange}
+              />
+            )}
 
             {/* Operations group */}
             <div className="hidden md:block px-3 pt-4 pb-2 mt-3 mb-1 border-b border-border">
@@ -6757,6 +6766,12 @@ export default function SettingsPage() {
           {canManageDemoMode && (
             <TabsContent value="demo">
               <DemoSettingsTab isActive={activeTab === 'demo'} />
+            </TabsContent>
+          )}
+
+          {isAdmin && (
+            <TabsContent value="fel">
+              <FelSettings isActive={activeTab === 'fel'} />
             </TabsContent>
           )}
 

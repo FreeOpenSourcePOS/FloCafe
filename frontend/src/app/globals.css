@@ -79,6 +79,11 @@ input[type="number"] {
     justify-content: center;
     touch-action: manipulation;
   }
+
+  /* The navy lettering needs a soft halo to read on dark surfaces. */
+  .dark .brand-logo {
+    filter: drop-shadow(0 0 1px rgb(255 255 255 / 0.55)) drop-shadow(0 0 6px rgb(255 255 255 / 0.18));
+  }
 }
 
 /* Short viewports: the cart column becomes the single scroll owner, so order

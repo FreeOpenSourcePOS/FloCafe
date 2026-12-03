@@ -38,7 +38,8 @@ aborted cleanly on offline mode toggle, client disconnect, or app shutdown.
 The key is encrypted with Electron `safeStorage` (rejecting Linux's insecure `basic_text` fallback)
 in `ai-provider-key.enc` under application data and bound to its configured provider and canonical
 base URL. Changing the provider or base URL without supplying a replacement key clears the stored
-credential. The renderer receives only whether a matching key exists and its last four characters.
+credential (requiring confirmation in the settings UI and rolling back the credential file if
+saving settings fails). The renderer receives only whether a matching key exists and its last four characters.
 Database export and backup do not contain the key, and database restore, JSON import, factory
 initialize, and currency reset remove it.
 
@@ -51,8 +52,10 @@ Before a network request (chat or transcription), the owner must record consent.
 works offline and before budget checks and reports the provider, model, message, and attachment
 names, detected types, and sizes. Non-owner callers cannot override the owner-configured model.
 Monthly budgets are evaluated from the start of the current store-local month (using the configured
-store timezone), completed provider usage is recorded even if a response exceeds the per-request
-cap, and clearing conversation history preserves `ai_usage` and `ai_batches`.
+store timezone); concurrent chat and transcription requests reserve against the remaining monthly
+budget during synchronous admission (released after usage is recorded or on error), completed
+provider usage is recorded even if a response exceeds the per-request cap, and clearing
+conversation history preserves `ai_usage` and `ai_batches`.
 
 Attachments are capped at ten files, 10 MB per file, 25 MB combined raw size, and 200,000 text
 characters. The main process sniffs JPEG, PNG, WebP, PDF, valid XLSX ZIP packages
@@ -75,25 +78,30 @@ AI changes are structured proposals limited to 200 unique `(entityType, entityId
 Allow-listed product fields (`name`, `description`, `is_available` mapped to `products.is_active`,
 `image_url`) and text settings (`receipt_footer` mapped to `bill_footer_message`, `qr_card_text`
 mapped to `table_qr_design.footer`) are strictly validated for type, bounds, and active (non-deleted)
-product rows. The apply path requires an explicit non-empty selection when `selectedIds` is passed,
-keeps unselected changes pending on partial apply, rechecks permissions, expected values, and
-timestamps, and commits selected changes as one batch. Audit entries carry `source: ai`, `entityName`,
-`operation` (`apply` or `undo`), the batch id, and model id, never the prompt. Undo checks both the
-current value and post-apply timestamp and restores prior `ai_generated_image` provenance without
-archiving rejected AI images into `product_image_versions`.
+product rows. The apply path requires an explicit non-empty selection when `selectedIds` is passed, keeps
+unselected changes pending on partial apply (refreshing `expectedUpdatedAt` on remaining entries
+for modified entities), rechecks permissions, expected values, and timestamps, and commits selected
+changes as one batch. Product writes emit `menu.product.updated` (and
+`menu.product.availability_changed` when `is_available` changes). Audit entries carry `source: ai`,
+`entityName`, `operation` (`apply` or `undo`), the batch id, and model id, never the prompt. Undo
+checks both the current value and post-apply timestamp and restores prior `ai_generated_image`
+provenance without archiving rejected AI images into `product_image_versions`.
 
 Generated text is verified against the stored authoritative record (never caller-supplied `before`
 text) and rejected when it introduces affirmative allergen, dietary, nutrition, origin, or health
-claims absent from that record (treating negated stored facts such as `not vegan` as
-non-affirmative), or negated absence claims for `allergen`, `allergy`, or `calorie` (such as `no
-allergens`) not negated in the stored record. Manual product image uploads reset
-`ai_generated_image` to `0`.
+claims absent from that record (treating negated or warning stored sentences such as `not vegan` or
+`may contain` as non-affirmative), or negated/absence claims for `allergen`, `allergy`, or
+`calorie` (such as `no allergens`, `allergen-free`, or `0 calories`) not supported by an
+uncontested negation in the stored record. Manual product image uploads reset `ai_generated_image`
+to `0`.
 
 Conversation history is per-user (enforced on chat, history read, and history clear), bounded to
-1-100 conversations, and clearable. Conversations, messages, proposals, undo batches, and usage rows
-are removed from database export and securely erased (`PRAGMA secure_delete = ON` + `VACUUM`) from
-the staged copies used by local, downloaded, and Google Drive backups so raw backup files retain no
-plaintext AI prompts or responses. Prompts, attachments, and transcripts are not telemetry fields.
+1-100 conversations (returning the latest 200 messages per conversation), and clearable.
+Conversations, messages, proposals, undo batches, and usage rows are removed from database export
+and securely erased (`PRAGMA secure_delete = ON` + `VACUUM`) from local, downloaded, and Google
+Drive backups, pre-restore safety copies, and pre-migration auto-backups so raw backup files retain
+no plaintext AI prompts or responses. Prompts, attachments, and transcripts are not telemetry
+fields.
 
 ## Verification
 

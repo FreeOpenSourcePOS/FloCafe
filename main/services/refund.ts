@@ -111,6 +111,8 @@ export interface RefundRequest {
   idempotencyKey?: string | null;
   requestHash?: string;
   preVerifiedApprover?: PreVerifiedRefundApprover | null;
+  /** The instant the late-refund decision was made, so a slow void cannot flip it. */
+  decisionNowMs?: number;
 }
 
 export interface RefundResult {
@@ -584,7 +586,7 @@ export function createRefund(db: Database, req: RefundRequest): RefundResult {
     }
   }
 
-  const nowMs = Date.now();
+  const nowMs = req.decisionNowMs ?? Date.now();
   const { lateRefund, bill, item, amountCents, currency } = validateRefundPreconditions(
     db,
     req,

@@ -12,6 +12,8 @@ import { getFelSettings } from './fel-settings';
 
 const TICK_MS = 60_000;
 const STALE_CERTIFYING_MS = 2 * 60_000;
+// Longer than a void's two requests at the client timeout.
+const STALE_VOIDING_MS = 2 * 60_000;
 // Leaves a just-paid bill to the cashier, who may still enter the customer's NIT.
 const BACKFILL_GRACE_MS = 5 * 60_000;
 const BATCH = 100;
@@ -57,7 +59,7 @@ async function sweep(
   const unbilled = db
     .prepare(
       `SELECT b.id FROM bills b
-       WHERE b.id > ? AND b.payment_status = 'paid' AND b.paid_at IS NOT NULL
+       WHERE b.id > ? AND b.payment_status IN ('paid', 'partially_refunded') AND b.paid_at IS NOT NULL
          AND b.paid_at >= ? AND b.paid_at <= ?
          AND ROUND((b.total - COALESCE(b.service_charge, 0) - COALESCE(b.round_off, 0)) * 100) > 0
          AND NOT EXISTS (SELECT 1 FROM fel_documents f WHERE f.bill_id = b.id)
@@ -100,8 +102,29 @@ async function sweep(
   }
 
   flagVoidsWithoutRefund(db);
+  flagUnconfirmedVoids(db, nowMs);
   closeFinishedContingencyEvents(db);
   return result;
+}
+
+/**
+ * A void interrupted mid-request (for example, the app closed) may or may not have reached SAT.
+ * The manager checks it; the sweep never voids on its own.
+ */
+function flagUnconfirmedVoids(db: ReturnType<typeof getDatabase>, nowMs: number): void {
+  const stale = db
+    .prepare(
+      `SELECT id, bill_id FROM fel_documents
+       WHERE status = 'voiding' AND needs_review = 0 AND updated_at <= ?`,
+    )
+    .all(sqlTime(nowMs - STALE_VOIDING_MS)) as { id: number; bill_id: number }[];
+  for (const { id, bill_id } of stale) {
+    if (isBillFelBusy(bill_id)) continue;
+    db.prepare(
+      `UPDATE fel_documents SET needs_review = 1, last_error = 'internal:void_unconfirmed'
+       WHERE id = ? AND status = 'voiding' AND needs_review = 0`,
+    ).run(id);
+  }
 }
 
 /**

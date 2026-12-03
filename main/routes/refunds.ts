@@ -283,13 +283,18 @@ router.post('/', requirePermission('refunds.initiate'), async (req: Request, res
     }
 
     // 2. Pre-validate preconditions (business-day window, order item, amounts, session, etc.) before checking PIN
-    const { lateRefund } = validateRefundPreconditions(db, {
-      billId,
-      method: body.method,
-      amountCents,
-      orderItemId,
-      createdByUserId: userId,
-    });
+    const decisionNowMs = Date.now();
+    const { lateRefund } = validateRefundPreconditions(
+      db,
+      {
+        billId,
+        method: body.method,
+        amountCents,
+        orderItemId,
+        createdByUserId: userId,
+      },
+      decisionNowMs,
+    );
 
     const overridePin = body.override_pin;
 
@@ -379,6 +384,7 @@ router.post('/', requirePermission('refunds.initiate'), async (req: Request, res
       idempotencyKey,
       requestHash,
       preVerifiedApprover,
+      decisionNowMs,
     };
 
     let changedOrderEvent: { orderId: string; eventType: string } | null = null;
@@ -417,13 +423,17 @@ router.post('/', requirePermission('refunds.initiate'), async (req: Request, res
       {
         replay: checkIdempotencyReplay,
         validate: () => {
-          validateRefundPreconditions(db, {
-            billId,
-            method: body.method,
-            amountCents,
-            orderItemId,
-            createdByUserId: userId,
-          });
+          validateRefundPreconditions(
+            db,
+            {
+              billId,
+              method: body.method,
+              amountCents,
+              orderItemId,
+              createdByUserId: userId,
+            },
+            decisionNowMs,
+          );
         },
         register: registerRefund,
       },

@@ -63,6 +63,7 @@ const fake = {
   genera: 'ok' as 'ok' | 'timeout',
   anula: 'ok' as 'ok' | 'reject' | 'timeout',
   anulaDelayMs: 0,
+  rejectReferencias: new Set<string>(),
   requests: [] as FakeRequest[],
 };
 
@@ -93,6 +94,10 @@ function startFakeAinnova(): Promise<{ url: string; server: any }> {
       }
       if (fake.genera === 'timeout') return;
       const receptor = body.DocElectronico.Encabezado.Receptor;
+      if (fake.rejectReferencias.has(body.DocElectronico.Encabezado.InfoDoc.Referencia)) {
+        reply({ Resultado: '12 - DATOS DEL DOCUMENTO INVALIDOS' });
+        return;
+      }
       const n = fake.requests.length;
       reply({
         Resultado: {
@@ -638,6 +643,128 @@ async function main() {
       Boolean(db.prepare('SELECT 1 FROM bills WHERE id = ?').get(delBill.billId)),
       'bill kept',
     );
+
+    console.log('\n16. a void interrupted mid-request is flagged for review, never re-voided');
+    const stuckBill = await certifiedBill();
+    const freshBill = await certifiedBill();
+    db.prepare("UPDATE fel_documents SET status = 'voiding', updated_at = ? WHERE bill_id = ?").run(
+      sqlTime(5 * 60_000),
+      stuckBill.billId,
+    );
+    db.prepare("UPDATE fel_documents SET status = 'voiding', updated_at = ? WHERE bill_id = ?").run(
+      sqlTime(10_000),
+      freshBill.billId,
+    );
+    fake.requests = [];
+    await runFelSweep(Date.now());
+    const stuck = docs(stuckBill.billId)[0];
+    assertEqualOrThrow(stuck.needs_review, 1, 'stale voiding flagged');
+    assertEqualOrThrow(stuck.last_error, 'internal:void_unconfirmed', 'stale voiding reason');
+    assertEqualOrThrow(stuck.status, 'voiding', 'stale voiding left as is');
+    assertEqualOrThrow(docs(freshBill.billId)[0].needs_review, 0, 'fresh voiding not flagged');
+    assertEqualOrThrow(anulaRequests().length, 0, 'the sweep never voids on its own');
+    const stuckList = await call('GET', '/api/fel/documents?status=needs_review');
+    assertOrThrow(
+      stuckList.data.documents.some((d: any) => d.billId === stuckBill.billId),
+      'stale voiding is listed for review',
+    );
+
+    console.log('\n17. a bill refunded before any document is backfilled for the remainder');
+    const earlyBill = await paidBill();
+    const earlyRefund = await refund(earlyBill.billId, { amount: 10 });
+    assertEqualOrThrow(earlyRefund.status, 201, `early refund ${why(earlyRefund, 201)}`);
+    assertEqualOrThrow(docs(earlyBill.billId).length, 0, 'no document yet');
+    assertEqualOrThrow(
+      db.prepare('SELECT payment_status FROM bills WHERE id = ?').get(earlyBill.billId)
+        .payment_status,
+      'partially_refunded',
+      'bill partially refunded',
+    );
+    await runFelSweep(Date.now() + 6 * 60_000);
+    const earlyDocs = docs(earlyBill.billId);
+    assertEqualOrThrow(earlyDocs.length, 1, 'backfill created a document');
+    assertEqualOrThrow(earlyDocs[0].status, 'certified', 'backfilled document certified');
+    assertEqualOrThrow(earlyDocs[0].total, '55.00', 'backfill invoices paid - refunded');
+
+    console.log('\n18. a refund that fails after the void reissues the sale as it stands');
+    const lateFail = await certifiedBill();
+    const goodHash = db.prepare('SELECT pin_hash FROM users WHERE id = ?').get(ownerId).pin_hash;
+    fake.requests = [];
+    fake.anulaDelayMs = 150;
+    const failing = refund(lateFail.billId, { amount: 10 });
+    for (let i = 0; i < 100 && anulaRequests().length === 0; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assertEqualOrThrow(anulaRequests().length, 1, 'void in flight');
+    // The approver's PIN changes mid-void, so createRefund refuses the pre-verified approval.
+    db.prepare('UPDATE users SET pin_hash = ? WHERE id = ?').run(
+      bcrypt.hashSync('1357', 4),
+      ownerId,
+    );
+    const failedLate = await failing;
+    fake.anulaDelayMs = 0;
+    db.prepare('UPDATE users SET pin_hash = ? WHERE id = ?').run(goodHash, ownerId);
+    assertEqualOrThrow(failedLate.status, 403, `refund refused after void ${why(failedLate, 403)}`);
+    assertEqualOrThrow(refundCount(lateFail.billId), 0, 'no refund row');
+    const lateDocs = docs(lateFail.billId);
+    assertEqualOrThrow(lateDocs.length, 2, 'reissued at sequence + 1');
+    assertEqualOrThrow(lateDocs[0].status, 'voided', 'original voided');
+    assertEqualOrThrow(lateDocs[1].status, 'certified', 'reissue certified');
+    assertEqualOrThrow(lateDocs[1].total, '65.00', 'reissue for the full amount');
+    assertOrThrow(lateDocs[1].referencia.endsWith('-1'), 'reissue referencia -1');
+    assertEqualOrThrow(
+      db.prepare('SELECT payment_status FROM bills WHERE id = ?').get(lateFail.billId)
+        .payment_status,
+      'paid',
+      'bill still paid',
+    );
+
+    console.log('\n19. a sent but unconfirmed document is resolved before the refund');
+    const unconfirmed = async () => {
+      fake.genera = 'timeout';
+      const bill = await paidBill();
+      const res = await certify(bill.billId);
+      fake.genera = 'ok';
+      assertEqualOrThrow(res.data.status, 'pending', 'send unconfirmed');
+      assertOrThrow(docs(bill.billId)[0].attempts > 0, 'document was sent');
+      return bill;
+    };
+    const resentOk = await unconfirmed();
+    fake.requests = [];
+    const okRefund = await refund(resentOk.billId, { amount: 10 });
+    assertEqualOrThrow(okRefund.status, 201, `resend certified then voided ${why(okRefund, 201)}`);
+    const okDocs = docs(resentOk.billId);
+    assertOrThrow(Boolean(okDocs[0].serie), 'the resend certified the document');
+    assertEqualOrThrow(okDocs[0].status, 'voided', 'then it was voided');
+    assertEqualOrThrow(okDocs[0].void_reason, 'Reembolso', 'voided at Ainnova');
+    assertEqualOrThrow(anulaRequests().length, 1, 'one AnulaDTE');
+    assertEqualOrThrow(okDocs[1].status, 'certified', 'reissue certified');
+    assertEqualOrThrow(okDocs[1].total, '55.00', 'reissue total');
+
+    const resentRejected = await unconfirmed();
+    fake.rejectReferencias.add(docs(resentRejected.billId)[0].referencia);
+    fake.requests = [];
+    const rejRefund = await refund(resentRejected.billId, { amount: 10 });
+    assertEqualOrThrow(rejRefund.status, 201, `rejected resend superseded ${why(rejRefund, 201)}`);
+    const rejDocs = docs(resentRejected.billId);
+    assertEqualOrThrow(rejDocs[0].status, 'voided', 'rejected document retired');
+    assertEqualOrThrow(rejDocs[0].void_reason, 'superseded_before_certification', 'superseded');
+    assertEqualOrThrow(anulaRequests().length, 0, 'nothing to void at Ainnova');
+    assertEqualOrThrow(rejDocs[1].status, 'certified', 'reissue certified');
+    assertEqualOrThrow(rejDocs[1].total, '55.00', 'reissue total');
+    assertEqualOrThrow(refundCount(resentRejected.billId), 1, 'refund recorded');
+
+    const resentDown = await unconfirmed();
+    fake.genera = 'timeout';
+    fake.requests = [];
+    const downRefund = await refund(resentDown.billId, { amount: 10 });
+    fake.genera = 'ok';
+    assertEqualOrThrow(downRefund.status, 409, `unresolved send refused ${why(downRefund, 409)}`);
+    assertEqualOrThrow(downRefund.data.code, 'fel_send_unresolved', 'unresolved code');
+    assertEqualOrThrow(refundCount(resentDown.billId), 0, 'no refund while unresolved');
+    assertEqualOrThrow(anulaRequests().length, 0, 'no void while unresolved');
+    assertEqualOrThrow(docs(resentDown.billId).length, 1, 'no new sequence');
+    assertEqualOrThrow(docs(resentDown.billId)[0].status, 'pending', 'still pending');
 
     console.log('\nAll FEL refund tests passed');
   } finally {

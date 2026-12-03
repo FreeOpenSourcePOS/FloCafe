@@ -44,12 +44,32 @@ export function ChannelOrderCard({
   const formatCurrency = useFormatCurrency();
   const { formatTime } = useFormatDate();
   const [mode, setMode] = useState<'view' | 'edit' | 'reject'>('view');
-  const [quantities, setQuantities] = useState<number[]>(order.items.map((item) => item.quantity));
-  const [removed, setRemoved] = useState<boolean[]>(order.items.map(() => false));
+  const [quantities, setQuantities] = useState<number[]>(() =>
+    order.items.map((item) => item.quantity),
+  );
+  const [removed, setRemoved] = useState<boolean[]>(() => order.items.map(() => false));
   const [reason, setReason] = useState<ChannelRejectReason>('out_of_stock');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const pending = order.status === 'pending_review';
+  const itemsSignature = order.items
+    .map((item) => `${item.product_id}:${item.variant_id ?? ''}:${item.quantity}`)
+    .join('|');
+  const [syncedSignature, setSyncedSignature] = useState(itemsSignature);
+  if (syncedSignature !== itemsSignature) {
+    setSyncedSignature(itemsSignature);
+    setQuantities(order.items.map((item) => item.quantity));
+    setRemoved(order.items.map(() => false));
+  }
+
+  const resetEdit = () => {
+    setQuantities(order.items.map((item) => item.quantity));
+    setRemoved(order.items.map(() => false));
+  };
+  const resetReject = () => {
+    setReason('out_of_stock');
+    setNote('');
+  };
 
   const act = async (path: string, body: object, success: string) => {
     setBusy(true);
@@ -72,9 +92,11 @@ export function ChannelOrderCard({
     });
 
   const source =
-    order.source in SOURCE_LABELS
-      ? t(SOURCE_LABELS[order.source as keyof typeof SOURCE_LABELS])
-      : t('sourceOther');
+    order.source === 'api' || order.source.startsWith('api:')
+      ? t('sourceApi')
+      : order.source in SOURCE_LABELS
+        ? t(SOURCE_LABELS[order.source as keyof typeof SOURCE_LABELS])
+        : t('sourceOther');
   const where =
     order.order_type === 'dine_in'
       ? t('table', { table: order.table_label ?? '' })
@@ -108,21 +130,26 @@ export function ChannelOrderCard({
                   min={1}
                   max={CHANNEL_LIMITS.quantity}
                   aria-label={t('quantity')}
-                  value={quantities[index]}
-                  onChange={(event) =>
+                  value={quantities[index] ?? item.quantity}
+                  onChange={(event) => {
+                    const clamped = Math.min(
+                      CHANNEL_LIMITS.quantity,
+                      Math.max(1, Math.trunc(Number(event.target.value)) || 1),
+                    );
                     setQuantities((current) =>
-                      current.map((value, at) =>
-                        at === index ? Math.max(1, Number(event.target.value) || 1) : value,
-                      ),
-                    )
-                  }
+                      current.map((value, at) => (at === index ? clamped : value)),
+                    );
+                  }}
                   className="w-16 rounded-md border border-border bg-background px-2 py-1"
                 />
-                <span>{item.name}</span>
+                <span>
+                  {item.name}
+                  {item.variant_name && ` (${item.variant_name})`}
+                </span>
                 <label className="flex items-center gap-1 text-xs">
                   <input
                     type="checkbox"
-                    checked={removed[index]}
+                    checked={Boolean(removed[index])}
                     onChange={(event) =>
                       setRemoved((current) =>
                         current.map((value, at) => (at === index ? event.target.checked : value)),
@@ -136,6 +163,16 @@ export function ChannelOrderCard({
               <span>
                 {item.quantity} × {item.name}
                 {item.variant_name && ` (${item.variant_name})`}
+              </span>
+            )}
+            {item.addons && item.addons.length > 0 && (
+              <span className="block text-xs text-muted-foreground">
+                {item.addons
+                  .map(
+                    (addon) =>
+                      `+ ${addon.name || addon.id}${(addon.quantity ?? 1) > 1 ? ` ×${addon.quantity}` : ''}`,
+                  )
+                  .join(' · ')}
               </span>
             )}
             {item.special_instructions && (
@@ -175,10 +212,24 @@ export function ChannelOrderCard({
           >
             {t('accept')}
           </Button>
-          <Button variant="outline" disabled={busy} onClick={() => setMode('edit')}>
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={() => {
+              resetEdit();
+              setMode('edit');
+            }}
+          >
             {t('editAndAccept')}
           </Button>
-          <Button variant="destructive" disabled={busy} onClick={() => setMode('reject')}>
+          <Button
+            variant="destructive"
+            disabled={busy}
+            onClick={() => {
+              resetReject();
+              setMode('reject');
+            }}
+          >
             {t('reject')}
           </Button>
         </div>
@@ -197,7 +248,13 @@ export function ChannelOrderCard({
           >
             {t('acceptWithChanges')}
           </Button>
-          <Button variant="outline" onClick={() => setMode('view')}>
+          <Button
+            variant="outline"
+            onClick={() => {
+              resetEdit();
+              setMode('view');
+            }}
+          >
             {t('cancelEdit')}
           </Button>
         </div>
@@ -236,7 +293,13 @@ export function ChannelOrderCard({
             >
               {t('confirmReject')}
             </Button>
-            <Button variant="outline" onClick={() => setMode('view')}>
+            <Button
+              variant="outline"
+              onClick={() => {
+                resetReject();
+                setMode('view');
+              }}
+            >
               {tCommon('cancel')}
             </Button>
           </div>

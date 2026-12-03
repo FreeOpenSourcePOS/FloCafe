@@ -4,6 +4,7 @@
  * gateway is told only the token's SHA-256.
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import type Database from 'better-sqlite3';
 import {
   DEFAULT_ORDERING_SITE,
   DEFAULT_TABLE_QR_DESIGN,
@@ -239,11 +240,14 @@ export function setTableQrEnabled(id: string, enabled: boolean): TableQrCode {
 }
 
 /** Called when a table is archived: its printed code must not work again if it returns. */
-export function revokeTableCode(tableId: string): void {
-  getDatabase()
+export function revokeTableCode(
+  tableId: string,
+  options: { db?: Database.Database; notify?: boolean } = {},
+): void {
+  (options.db ?? getDatabase())
     .prepare(`UPDATE table_qr_codes SET enabled = 0, token = ?, rotated_at = ? WHERE table_id = ?`)
     .run(newToken(), now(), tableId);
-  notifyChannelSettingsChanged();
+  if (options.notify !== false) notifyChannelSettingsChanged();
 }
 
 /** What the gateway is told: a hash per orderable table and for the counter. */

@@ -3,7 +3,7 @@ import { Router, type Request, type Response } from 'express';
 import expressRateLimit from 'express-rate-limit';
 import type { ChannelOrderEdit, ChannelOrderType } from '../../shared/channel-orders';
 import { CHANNEL_ORDER_TYPES } from '../../shared/channel-orders';
-import { requirePermission } from '../services/authorization';
+import { requireAnyPermission, requirePermission } from '../services/authorization';
 import { AssistError, listOpenAssists, resolveAssist } from '../services/table-assist';
 import {
   acceptChannelOrder,
@@ -63,7 +63,8 @@ router.get(
 
 router.get(
   '/settings',
-  ...manage,
+  limit,
+  requireAnyPermission('channel-orders.manage', 'settings.view', 'settings.manage'),
   handle(() => ({ settings: readChannelSettings() })),
 );
 

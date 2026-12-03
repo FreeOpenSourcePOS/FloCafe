@@ -4,6 +4,8 @@ import type { RemovalAction, RemovalBlocker } from '../../../shared/removal';
 import { now } from '../../db';
 import { isOwnerRole } from '../../routes/counters';
 import { countUsage } from '../../routes/payment-methods';
+import { notifyChannelSettingsChanged } from '../channel-orders';
+import { revokeTableCode } from '../table-qr';
 import { RemovalError, countRows, dependencies, registerRemovalAdapter } from './engine';
 import { discardHeldCarts } from './held-carts';
 
@@ -91,8 +93,12 @@ registerRemovalAdapter('table', {
         now(),
         id,
       );
+      if (action === 'archive') revokeTableCode(id, { db, notify: false });
     }
-    return { snapshot: { floor: table.floor, capacity: table.capacity } };
+    return {
+      snapshot: { floor: table.floor, capacity: table.capacity },
+      afterCommit: action === 'archive' ? () => notifyChannelSettingsChanged() : undefined,
+    };
   },
   listArchived: (db) =>
     db

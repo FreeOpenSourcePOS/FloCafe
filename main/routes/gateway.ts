@@ -1,7 +1,7 @@
 /** Settings for the online ordering gateway: enrollment, domain checks, disconnect. */
 import { Router, type Request, type Response } from 'express';
 import expressRateLimit from 'express-rate-limit';
-import { requirePermission } from '../services/authorization';
+import { requireAnyPermission, requirePermission } from '../services/authorization';
 import {
   disconnectGateway,
   enrollGateway,
@@ -19,7 +19,7 @@ const limit = expressRateLimit({
   standardHeaders: true,
   legacyHeaders: false,
 });
-const view = [limit, requirePermission('settings.view')];
+const view = [limit, requireAnyPermission('settings.view', 'settings.manage')];
 const manage = [limit, requirePermission('settings.manage')];
 
 function handle(work: (req: Request) => Promise<unknown> | unknown) {

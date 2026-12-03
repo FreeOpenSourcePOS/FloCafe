@@ -1,7 +1,7 @@
 'use client';
 
 import axios from 'axios';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
 import {
@@ -9,6 +9,7 @@ import {
   TABLE_QR_ERROR_LEVELS,
   TABLE_QR_LIMITS,
   TABLE_QR_SIZES,
+  type OrderingSiteSettings,
   type TableQrCode,
   type TableQrDesign,
 } from '@shared/table-qr';
@@ -31,6 +32,7 @@ import {
 
 type Overview = {
   codes: TableQrCode[];
+  site?: OrderingSiteSettings;
   design: TableQrDesign;
   domain: string | null;
   store_name: string;
@@ -42,7 +44,15 @@ type PrinterOption = { id: string; name: string };
 const SIZE_LABELS = { small: 'sizeSmall', medium: 'sizeMedium', large: 'sizeLarge' } as const;
 const DIRECTION_LABELS = { auto: 'dirAuto', ltr: 'dirLtr', rtl: 'dirRtl' } as const;
 
-export function TableQrCard({ isActive }: { isActive: boolean }) {
+export function TableQrCard({
+  isActive,
+  domainRevision = 0,
+  siteRevision = 0,
+}: {
+  isActive: boolean;
+  domainRevision?: number;
+  siteRevision?: number;
+}) {
   const t = useTranslations('tableQr');
   const tCommon = useTranslations('common');
   const tIntegrations = useTranslations('integrations');
@@ -54,37 +64,63 @@ export function TableQrCard({ isActive }: { isActive: boolean }) {
   const [printerId, setPrinterId] = useState('');
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const designHydratedRef = useRef(false);
+  const loadSeqRef = useRef(0);
 
   const load = useCallback(
-    () =>
-      api
+    (hydrateDesign = false) => {
+      const seq = (loadSeqRef.current += 1);
+      return api
         .get('/table-qr')
         .then(({ data }) => {
+          if (seq !== loadSeqRef.current) return;
           const next = data as Overview;
           setState(next);
-          setDesign(next.design);
+          if (hydrateDesign || !designHydratedRef.current) {
+            designHydratedRef.current = true;
+            setDesign(next.design);
+          }
         })
         .catch((error) => {
+          if (seq !== loadSeqRef.current) return;
           toast.error(errorMessage(error, t('failed')));
-        }),
+        });
+    },
     [t],
   );
 
   useEffect(() => {
+    if (!isActive) {
+      designHydratedRef.current = false;
+      loadSeqRef.current += 1;
+      return;
+    }
+    void load(!designHydratedRef.current);
+    return () => {
+      loadSeqRef.current += 1;
+    };
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [isActive, domainRevision, siteRevision, load]);
+
+  useEffect(() => {
     if (!isActive) return;
-    void load();
     api
       .get('/printers')
       .then(({ data }) => setPrinters((data?.printers ?? []) as PrinterOption[]))
       .catch(() => setPrinters([]));
-  }, [isActive, load]);
+  }, [isActive]);
 
   const codes = useMemo(() => state?.codes ?? [], [state]);
-  const chosen = useMemo(() => codes.filter((code) => selected.has(code.id)), [codes, selected]);
-  const shownIds = useMemo(
-    () => (chosen.length ? chosen : codes).slice(0, 2).map((code) => code.id),
-    [chosen, codes],
+  const counterOrdering = state?.site?.counter_ordering ?? false;
+  const isCodeActive = useCallback(
+    (code: TableQrCode) => code.enabled && (code.kind !== 'counter' || counterOrdering),
+    [counterOrdering],
   );
+  const chosen = useMemo(() => codes.filter((code) => selected.has(code.id)), [codes, selected]);
+  const shownIds = useMemo(() => {
+    const pool = chosen.length ? chosen : codes.filter(isCodeActive);
+    return (pool.length ? pool : codes).slice(0, 2).map((code) => code.id);
+  }, [chosen, codes, isCodeActive]);
 
   useEffect(() => {
     if (!state || shownIds.length === 0) return;
@@ -111,17 +147,18 @@ export function TableQrCard({ isActive }: { isActive: boolean }) {
     }
   };
 
-  const targets = () => (chosen.length ? chosen : codes).filter((code) => code.enabled);
-  const draw = async (): Promise<RenderedCard[]> => {
+  const targets = () => (chosen.length ? chosen : codes).filter(isCodeActive);
+  const draw = async (list: TableQrCode[]): Promise<RenderedCard[]> => {
     const { data } = await api.post('/table-qr/render', {
-      ids: targets().map((code) => code.id),
+      ids: list.map((code) => code.id),
       design,
     });
     return data.cards as RenderedCard[];
   };
 
   const copy = async (code: TableQrCode) => {
-    if (!code.link) return toast.error(t('needDomain'));
+    if (!state.domain || !code.link) return toast.error(t('needDomain'));
+    if (code.kind === 'counter' && !counterOrdering) return toast.error(t('noCodes'));
     try {
       await navigator.clipboard.writeText(code.link);
       toast.success(tIntegrations('copied'));
@@ -133,7 +170,7 @@ export function TableQrCard({ isActive }: { isActive: boolean }) {
   const toggle = (code: TableQrCode, enabled: boolean) =>
     run(async () => {
       await api.put(`/table-qr/${code.id}/enabled`, { enabled });
-      await load();
+      await load(false);
     });
 
   const rotate = (target: string) =>
@@ -141,7 +178,7 @@ export function TableQrCard({ isActive }: { isActive: boolean }) {
       await api.post('/table-qr/rotate', { target });
       setConfirming(null);
       toast.success(t('rotated'));
-      await load();
+      await load(false);
     });
 
   const saveDesign = () =>
@@ -168,8 +205,10 @@ export function TableQrCard({ isActive }: { isActive: boolean }) {
   const printSlip = (width: 58 | 80) =>
     run(async () => {
       if (!state.domain) return void toast.error(t('needDomain'));
+      const list = targets();
+      if (list.length === 0) return void toast.error(t('noCodes'));
       const { data } = await api.post('/table-qr/print', {
-        ids: targets().map((code) => code.id),
+        ids: list.map((code) => code.id),
         paper_width: width,
         design,
         ...(printerId ? { printer_id: printerId } : {}),
@@ -179,36 +218,54 @@ export function TableQrCard({ isActive }: { isActive: boolean }) {
         if (!printerService.isConnected) throw new Error(t('printerNotConnected'));
         await printerService.print(new Uint8Array(data.bytes as number[]));
       }
-      toast.success(t('printed', { count: data.printed ?? targets().length }));
+      toast.success(t('printed', { count: data.printed ?? list.length }));
     });
 
   const printPage = (format: 'card_a6' | 'sheet_a4' | 'sheet_letter') =>
     run(async () => {
       if (!state.domain) return void toast.error(t('needDomain'));
+      const list = targets();
+      if (list.length === 0) return void toast.error(t('noCodes'));
       const reserved = reservePrintGesture() ?? (window.electronAPI ? undefined : null);
-      const cards = await draw();
-      if (cards.length === 0) return void toast.error(t('noCodes'));
-      printMenuInBrowser(buildCardsHtml(cards, format, t('title')), reserved);
+      let handedOff = false;
+      try {
+        const cards = await draw(list);
+        if (cards.length === 0) return void toast.error(t('noCodes'));
+        printMenuInBrowser(buildCardsHtml(cards, format, t('title')), reserved);
+        handedOff = true;
+      } finally {
+        if (!handedOff && reserved && !reserved.closed) reserved.close();
+      }
     });
 
   const savePdf = (format: 'card_a6' | 'sheet_a4' | 'sheet_letter') =>
     run(async () => {
       if (!state.domain) return void toast.error(t('needDomain'));
+      const list = targets();
+      if (list.length === 0) return void toast.error(t('noCodes'));
       const reserved = reservePrintGesture() ?? (window.electronAPI ? undefined : null);
-      const cards = await draw();
-      if (cards.length === 0) return void toast.error(t('noCodes'));
-      await exportHtmlDocumentAsPdf({
-        html: buildCardsHtml(cards, format, t('title')),
-        filename: 'table-codes.pdf',
-        pageSize: format === 'sheet_letter' ? 'Letter' : 'A4',
-        reservedWindow: reserved,
-      });
+      let handedOff = false;
+      try {
+        const cards = await draw(list);
+        if (cards.length === 0) return void toast.error(t('noCodes'));
+        await exportHtmlDocumentAsPdf({
+          html: buildCardsHtml(cards, format, t('title')),
+          filename: 'table-codes.pdf',
+          pageSize: format === 'sheet_letter' ? 'Letter' : 'A4',
+          reservedWindow: reserved,
+        });
+        handedOff = true;
+      } finally {
+        if (!handedOff && reserved && !reserved.closed) reserved.close();
+      }
     });
 
   const saveImages = (kind: 'png' | 'svg') =>
     run(async () => {
       if (!state.domain) return void toast.error(t('needDomain'));
-      const cards = await draw();
+      const list = targets();
+      if (list.length === 0) return void toast.error(t('noCodes'));
+      const cards = await draw(list);
       if (cards.length === 0) return void toast.error(t('noCodes'));
       for (const card of cards) {
         const name = `table-${safeFileName(card.label || 'counter')}.${kind}`;
@@ -241,57 +298,73 @@ export function TableQrCard({ isActive }: { isActive: boolean }) {
       )}
 
       <div className="space-y-1">
-        {codes.map((code) => (
-          <div
-            key={code.id}
-            className="flex flex-wrap items-center gap-3 border-b border-border py-2"
-            data-testid="table-qr-row"
-          >
-            <input
-              type="checkbox"
-              aria-label={code.kind === 'counter' ? t('counter') : code.label}
-              checked={selected.has(code.id)}
-              onChange={(event) => {
-                const next = new Set(selected);
-                if (event.target.checked) next.add(code.id);
-                else next.delete(code.id);
-                setSelected(next);
-              }}
-            />
-            <span className="min-w-24 flex-1 font-medium">
-              {code.kind === 'counter' ? t('counter') : code.label}
-            </span>
-            <Toggle
-              value={code.enabled}
-              label={t('enabled')}
-              disabled={busy}
-              onChange={(value) => void toggle(code, value)}
-            />
-            <Button size="sm" variant="outline" onClick={() => void copy(code)}>
-              {tIntegrations('copy')}
-            </Button>
-            {confirming === code.id ? (
-              <>
-                <span className="text-destructive">{t('rotateConfirm')}</span>
-                <Button
-                  size="sm"
-                  variant="destructive"
-                  disabled={busy}
-                  onClick={() => void rotate(code.id)}
-                >
+        {codes.map((code) => {
+          const counterInactive = code.kind === 'counter' && !counterOrdering;
+          return (
+            <div
+              key={code.id}
+              className={`flex flex-wrap items-center gap-3 border-b border-border py-2${counterInactive ? ' opacity-60' : ''}`}
+              data-testid="table-qr-row"
+            >
+              <input
+                type="checkbox"
+                aria-label={code.kind === 'counter' ? t('counter') : code.label}
+                checked={selected.has(code.id)}
+                onChange={(event) => {
+                  const next = new Set(selected);
+                  if (event.target.checked) next.add(code.id);
+                  else next.delete(code.id);
+                  setSelected(next);
+                }}
+              />
+              <span className="min-w-24 flex-1 font-medium">
+                {code.kind === 'counter' ? t('counter') : code.label}
+                {counterInactive && (
+                  <span
+                    data-testid="table-qr-counter-inactive"
+                    className="ms-2 rounded bg-muted px-2 py-0.5 text-xs font-normal text-muted-foreground"
+                  >
+                    {tCommon('inactive')}
+                  </span>
+                )}
+              </span>
+              <Toggle
+                value={code.enabled}
+                label={t('enabled')}
+                disabled={busy || counterInactive}
+                onChange={(value) => void toggle(code, value)}
+              />
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={counterInactive}
+                onClick={() => void copy(code)}
+              >
+                {tIntegrations('copy')}
+              </Button>
+              {confirming === code.id ? (
+                <>
+                  <span className="text-destructive">{t('rotateConfirm')}</span>
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    disabled={busy}
+                    onClick={() => void rotate(code.id)}
+                  >
+                    {t('rotate')}
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => setConfirming(null)}>
+                    {tCommon('cancel')}
+                  </Button>
+                </>
+              ) : (
+                <Button size="sm" variant="outline" onClick={() => setConfirming(code.id)}>
                   {t('rotate')}
                 </Button>
-                <Button size="sm" variant="outline" onClick={() => setConfirming(null)}>
-                  {tCommon('cancel')}
-                </Button>
-              </>
-            ) : (
-              <Button size="sm" variant="outline" onClick={() => setConfirming(code.id)}>
-                {t('rotate')}
-              </Button>
-            )}
-          </div>
-        ))}
+              )}
+            </div>
+          );
+        })}
         <div className="flex flex-wrap items-center gap-2 pt-2">
           <Button
             size="sm"

@@ -1,7 +1,7 @@
 {
   "id": "/kds-standalone",
-  "name": "Flo KDS",
-  "short_name": "Flo KDS",
+  "name": "Comida a la Vista KDS",
+  "short_name": "Comida a la Vista KDS",
   "description": "Kitchen Display System",
   "start_url": "/kds-standalone",
   "display": "standalone",

@@ -628,9 +628,9 @@ const TR_INTENTIONAL_IDENTICAL = new Set<string>([
   'dashboard.exportPdf', // format label "CSV (.csv)"
   'dashboard.exportXlsx', // format label "Excel (.xlsx)"
   'settings.paymentMethodUpi', // technical acronym (payment rail name)
-  'common.appTitle', // brand name "Flo"
-  'common.brandName', // brand name "Flo Cafe"
-  'common.logoAlt', // brand name "Flo Cafe"
+  'common.appTitle', // brand name "Comida a la Vista"
+  'common.brandName', // brand name "Comida a la Vista"
+  'common.logoAlt', // brand name "Comida a la Vista"
   'nav.portLabel', // technical term "Port"
   'nav.whatsapp', // product name "WhatsApp"
   'pos.addonPrice', // pure format "+{currency}{price}"
@@ -2512,9 +2512,9 @@ function jvFallbackErrors(
 /** Marathi translation safeguards. */
 const MR_INTENTIONAL_IDENTICAL = new Set<string>([
   'auth.emailPlaceholder', // sample email address placeholder
-  'common.appTitle', // Flo brand name
-  'common.brandName', // Flo Cafe brand name
-  'common.logoAlt', // Flo Cafe logo alt text
+  'common.appTitle', // Comida a la Vista brand name
+  'common.brandName', // Comida a la Vista brand name
+  'common.logoAlt', // Comida a la Vista logo alt text
   'dashboard.exportCsv', // file format label CSV (.csv)
   'dashboard.exportPdf', // file format label PDF (.pdf)
   'dashboard.exportXlsx', // file format label Excel (.xlsx)
@@ -2597,9 +2597,9 @@ function mrFallbackErrors(
 /** Swahili translation safeguards, including canonical NFC text. */
 const SW_INTENTIONAL_IDENTICAL = new Set<string>([
   'auth.emailPlaceholder', // example email "you@business.com"
-  'common.appTitle', // brand name "Flo"
-  'common.brandName', // brand name "Flo Cafe"
-  'common.logoAlt', // brand name "Flo Cafe"
+  'common.appTitle', // brand name "Comida a la Vista"
+  'common.brandName', // brand name "Comida a la Vista"
+  'common.logoAlt', // brand name "Comida a la Vista"
   'dashboard.exportCsv', // format label "CSV (.csv)"
   'dashboard.exportPdf', // format label "PDF (.pdf)"
   'dashboard.exportXlsx', // format label "Excel (.xlsx)"
@@ -2685,9 +2685,9 @@ function swFallbackErrors(
 /** Punjabi translation safeguards. */
 const PA_INTENTIONAL_IDENTICAL = new Set<string>([
   'auth.emailPlaceholder', // technical sample email literal
-  'common.appTitle', // product brand name "Flo"
-  'common.brandName', // product brand name "Flo Cafe"
-  'common.logoAlt', // product brand logo alt text "Flo Cafe"
+  'common.appTitle', // product brand name "Comida a la Vista"
+  'common.brandName', // product brand name "Comida a la Vista"
+  'common.logoAlt', // product brand logo alt text "Comida a la Vista"
   'dashboard.exportCsv', // file format literal "CSV (.csv)"
   'dashboard.exportPdf', // file format literal "PDF (.pdf)"
   'dashboard.exportXlsx', // file format literal "Excel (.xlsx)"
@@ -2889,8 +2889,8 @@ function taFallbackErrors(
 
 /** Ukrainian translation safeguards. */
 const UK_INTENTIONAL_IDENTICAL = new Set<string>([
-  'common.appTitle', // brand name: Flo
-  'common.brandName', // brand name: Flo Cafe
+  'common.appTitle', // brand name: Comida a la Vista
+  'common.brandName', // brand name: Comida a la Vista
   'dashboard.exportCsv', // file format label: CSV (.csv)
   'dashboard.exportPdf', // file format label: PDF (.pdf)
   'dashboard.exportXlsx', // file format label: Excel (.xlsx)

@@ -2395,7 +2395,7 @@ async function sendMessageInternal(req: QueuedSend, signal: AbortSignal): Promis
     return {
       ok: false,
       ...retryIdPart,
-      error: 'Flo is not connected to WhatsApp.',
+      error: 'Comida a la Vista is not connected to WhatsApp.',
       reason: 'not_connected',
     };
   }
@@ -3632,7 +3632,7 @@ export async function runBroadcast(opts: BroadcastSegmentOptions): Promise<{
       attempted: 0,
       sent: 0,
       skipped: 0,
-      error: 'Flo is not connected to WhatsApp.',
+      error: 'Comida a la Vista is not connected to WhatsApp.',
       reason: 'not_connected',
       errors: [],
     };

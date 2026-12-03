@@ -592,7 +592,7 @@ async function run(): Promise<void> {
     );
     assert.equal(
       demoKdsWindow.title,
-      '[DEMO] Flo - Kitchen Display',
+      '[DEMO] Comida a la Vista - Kitchen Display',
       'Demo mode prefixes KDS window title',
     );
     let titlePrevented = false;

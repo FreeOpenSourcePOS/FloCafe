@@ -5312,7 +5312,7 @@ export function validateNetworkPrinterTarget(rawHost: string, port: number): str
   if (isLocalHost) {
     const ownPorts = new Set<number>([getServerPort(), getKdsPort(), getServerAppPort()]);
     if (ownPorts.has(port)) {
-      return 'Printer address cannot target a local FloCafe server port';
+      return 'Printer address cannot target a local Comida a la Vista server port';
     }
   }
 
@@ -5824,7 +5824,7 @@ public static class FloRawPrinter {
             EnsureReady(hPrinter);
 
             DOCINFO docInfo = new DOCINFO();
-            docInfo.pDocName = "FloCafe Receipt";
+            docInfo.pDocName = "Comida a la Vista Receipt";
             docInfo.pDataType = "RAW";
 
             uint jobId = StartDocPrinter(hPrinter, 1, docInfo);

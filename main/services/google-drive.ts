@@ -46,7 +46,7 @@ export function setQrMenuDriveClientFactoryForTests(
 }
 
 export const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
-export const DRIVE_BACKUP_FOLDER_NAME = 'FloCafe Backups';
+export const DRIVE_BACKUP_FOLDER_NAME = 'Comida a la Vista Backups';
 export const DRIVE_RESTORE_CONFIRMATION = 'RESTORE GOOGLE DRIVE BACKUP';
 export const DRIVE_WARNING_SETTING = 'google_drive_warning_acknowledged';
 
@@ -3414,7 +3414,7 @@ class GoogleDriveService {
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '_')
       .replace(/^_+|_+$/g, '');
-    return sanitized ? `${sanitized}_flocafe_backups` : 'flocafe_backups';
+    return sanitized ? `${sanitized}_comida_a_la_vista_backups` : 'comida_a_la_vista_backups';
   }
 
   private resolveRemoteFileName(snapshot: SnapshotDescriptor, kind: BackupKind): string {
@@ -3677,7 +3677,7 @@ class GoogleDriveService {
       (fileSize === null || fileSize === bytes);
     return {
       id: String(file.id),
-      name: String(file.name || 'FloCafe backup'),
+      name: String(file.name || 'Comida a la Vista backup'),
       kind: properties.flo_backup_kind as BackupKind,
       created_at: String(file.createdTime || properties.flo_backup_created_at || ''),
       bytes,
@@ -4035,8 +4035,8 @@ class GoogleDriveService {
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         res.end(
           error || !code || !stateMatches
-            ? '<html><body>Google Drive connection failed. Close this window and return to FloCafe.</body></html>'
-            : '<html><body>Google Drive connected. Close this window and return to FloCafe.</body></html>',
+            ? '<html><body>Google Drive connection failed. Close this window and return to Comida a la Vista.</body></html>'
+            : '<html><body>Google Drive connected. Close this window and return to Comida a la Vista.</body></html>',
         );
         if (error) return finish(() => reject(createDriveError('reauth_required')));
         if (!code || !stateMatches)

@@ -3,7 +3,7 @@ import '../globals.css';
 import { KdsHtmlLang } from '@/components/kds/KdsHtmlLang';
 
 export const metadata: Metadata = {
-  title: 'Flo KDS - Kitchen Display',
+  title: 'Comida a la Vista KDS - Kitchen Display',
   description: 'Kitchen Display System',
   // The root manifest starts at /dashboard, which the KDS server cannot back.
   manifest: '/kds-manifest.json',

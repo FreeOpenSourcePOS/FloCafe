@@ -346,7 +346,10 @@ export function registerIpcHandlers(
       } else if (!fs.existsSync(backupPath)) {
         return { success: false, error: 'Backup file no longer exists' };
       } else if (!isManagedBackupFile(backupPath)) {
-        return { success: false, error: 'Restore source must be a Flo-managed backup file' };
+        return {
+          success: false,
+          error: 'Restore source must be a Comida a la Vista-managed backup file',
+        };
       }
 
       const backupVersion = getSchemaVersionFromBackup(backupPath);
@@ -694,7 +697,7 @@ export function registerIpcHandlers(
           title.startsWith(DEMO_TITLE_PREFIX) ? title : `${DEMO_TITLE_PREFIX}${title}`,
         );
       });
-      kdsWindow.setTitle(`${DEMO_TITLE_PREFIX}Flo - Kitchen Display`);
+      kdsWindow.setTitle(`${DEMO_TITLE_PREFIX}Comida a la Vista - Kitchen Display`);
     }
 
     activeKdsWindow.on('closed', () => {

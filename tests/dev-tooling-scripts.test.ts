@@ -213,6 +213,8 @@ if (args[0] === 'ls') {
     'node /Users/dev/FloCafe/dist/main/index.js',
     'node C:\\FloCafe\\dist\\main\\index.js',
     '/Applications/Flo Cafe.app/Contents/MacOS/Flo Cafe',
+    '/Applications/Comida a la Vista.app/Contents/MacOS/Comida a la Vista',
+    'C:\\Users\\dev\\AppData\\Local\\Programs\\Comida a la Vista\\Comida a la Vista.exe',
     '/usr/bin/flocafe --no-sandbox',
     'electron . --appName=flo-desktop',
     'node /path/to/FloCafe/dev-server.js',

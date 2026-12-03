@@ -1,6 +1,6 @@
 {
-  "name": "Flo",
-  "short_name": "Flo",
+  "name": "Comida a la Vista",
+  "short_name": "Comida a la Vista",
   "description": "Smart Point of Sale for restaurants, salons, and retail",
   "start_url": "/dashboard",
   "display": "standalone",

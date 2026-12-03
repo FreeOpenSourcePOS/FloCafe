@@ -225,7 +225,7 @@ export function formatIppStatusError(
   statusMessage?: string,
 ): string {
   if (statusCode === IPP_STATUS_CLIENT_ERROR_NOT_FOUND) {
-    return `Printer queue "${printerName}" was not found in macOS Printers & Scanners. Add the USB printer in System Settings > Printers & Scanners and make sure the printer name in FloCafe matches the CUPS queue name.`;
+    return `Printer queue "${printerName}" was not found in macOS Printers & Scanners. Add the USB printer in System Settings > Printers & Scanners and make sure the printer name in Comida a la Vista matches the CUPS queue name.`;
   }
   if (statusCode === IPP_STATUS_SERVER_ERROR_NOT_ACCEPTING_JOBS) {
     return `Printer "${printerName}" is not accepting jobs`;
@@ -500,7 +500,11 @@ export async function ippPrintRaw(
         values: [`ipp://localhost/printers/${encodeURIComponent(printerName)}`],
       },
       { tag: VALUE_TAG.nameWithoutLanguage, name: 'requesting-user-name', values: ['flocafe'] },
-      { tag: VALUE_TAG.nameWithoutLanguage, name: 'job-name', values: ['FloCafe receipt'] },
+      {
+        tag: VALUE_TAG.nameWithoutLanguage,
+        name: 'job-name',
+        values: ['Comida a la Vista receipt'],
+      },
       {
         tag: VALUE_TAG.mimeMediaType,
         name: 'document-format',

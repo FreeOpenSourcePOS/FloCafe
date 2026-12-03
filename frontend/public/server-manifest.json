@@ -1,8 +1,8 @@
 {
   "id": "/server-standalone",
-  "name": "Flo Server App",
-  "short_name": "Flo Server",
-  "description": "Tableside ordering for FloCafe",
+  "name": "Comida a la Vista Server App",
+  "short_name": "Comida a la Vista Server",
+  "description": "Tableside ordering for Comida a la Vista",
   "start_url": "/server-standalone",
   "display": "standalone",
   "background_color": "#ffffff",

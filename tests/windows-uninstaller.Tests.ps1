@@ -11,7 +11,7 @@ BeforeAll {
   . $uninstallerPath
 }
 
-Describe 'Flo Cafe Windows uninstaller' {
+Describe 'Comida a la Vista Windows uninstaller' {
   It 'resolves Keep/Delete before looking for a process to terminate' {
     $events = New-Object 'System.Collections.Generic.List[string]'
 
@@ -62,17 +62,17 @@ Describe 'Flo Cafe Windows uninstaller' {
   }
 
   It 'bounds a hung child uninstaller and continues with manual cleanup' {
-    $uninstallerExe = 'C:\Flo Cafe\uninstall.exe'
-    $fallbackInstallPath = 'C:\Flo Cafe Fixture\Programs\Flo Cafe'
+    $uninstallerExe = 'C:\Comida a la Vista\uninstall.exe'
+    $fallbackInstallPath = 'C:\Comida a la Vista Fixture\Programs\Comida a la Vista'
     $intermediateId = 9899
     $descendantId = 9900
     $lateDescendantId = 9902
     $entry = [pscustomobject]@{
-      DisplayName     = 'Flo Cafe'
+      DisplayName     = 'Comida a la Vista'
       PSChildName     = 'FloCafe'
       PSPath          = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\FloCafe'
-      InstallLocation = 'C:\Flo Cafe'
-      UninstallString = '"C:\Flo Cafe\uninstall.exe" /D=C:\Flo Cafe'
+      InstallLocation = 'C:\Comida a la Vista'
+      UninstallString = '"C:\Comida a la Vista\uninstall.exe" /D=C:\Comida a la Vista'
     }
     $child = [pscustomobject]@{ Id = 9898; ExitCode = 0 }
     $child | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value {
@@ -135,7 +135,7 @@ Describe 'Flo Cafe Windows uninstaller' {
     }
 
     try {
-      $env:LOCALAPPDATA = 'C:\Flo Cafe Fixture'
+      $env:LOCALAPPDATA = 'C:\Comida a la Vista Fixture'
       $script:ChildUninstallerTimeoutSeconds = 1
 
       $result = Invoke-FloCafeUninstall
@@ -155,13 +155,13 @@ Describe 'Flo Cafe Windows uninstaller' {
   }
 
   It 'blocks cleanup when child process inspection times out' {
-    $uninstallerExe = 'C:\Flo Cafe\uninstall.exe'
+    $uninstallerExe = 'C:\Comida a la Vista\uninstall.exe'
     $entry = [pscustomobject]@{
-      DisplayName     = 'Flo Cafe'
+      DisplayName     = 'Comida a la Vista'
       PSChildName     = 'FloCafe'
       PSPath          = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\FloCafe'
-      InstallLocation = 'C:\Flo Cafe'
-      UninstallString = '"C:\Flo Cafe\uninstall.exe"'
+      InstallLocation = 'C:\Comida a la Vista'
+      UninstallString = '"C:\Comida a la Vista\uninstall.exe"'
     }
     $child = [pscustomobject]@{ Id = 9901; ExitCode = 0 }
     $child | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value {
@@ -216,13 +216,13 @@ Describe 'Flo Cafe Windows uninstaller' {
   }
 
   It 'reports partial cleanup when a completed child exit code cannot be read' {
-    $uninstallerExe = 'C:\Flo Cafe\uninstall.exe'
+    $uninstallerExe = 'C:\Comida a la Vista\uninstall.exe'
     $entry = [pscustomobject]@{
-      DisplayName     = 'Flo Cafe'
+      DisplayName     = 'Comida a la Vista'
       PSChildName     = 'FloCafe'
       PSPath          = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\FloCafe'
-      InstallLocation = 'C:\Flo Cafe'
-      UninstallString = '"C:\Flo Cafe\uninstall.exe"'
+      InstallLocation = 'C:\Comida a la Vista'
+      UninstallString = '"C:\Comida a la Vista\uninstall.exe"'
     }
     $child = [pscustomobject]@{ Id = 9899 }
     $child | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value {
@@ -262,7 +262,7 @@ Describe 'Flo Cafe Windows uninstaller' {
       Mock Remove-Item { throw 'file is locked' }
       Mock Start-Sleep {}
 
-      $result = Invoke-Removal 'C:\Flo Cafe' 'install directory'
+      $result = Invoke-Removal 'C:\Comida a la Vista' 'install directory'
 
       $result.Complete | Should -BeFalse
       $script:CleanupComplete | Should -BeFalse
@@ -312,9 +312,9 @@ Describe 'Flo Cafe Windows uninstaller' {
     Should -Invoke Remove-Item -Times 1 -Exactly -ParameterFilter { $LiteralPath -eq $entry.PSPath -and $Recurse -and $Force }
   }
 
-  It 'skips purge when Flo Cafe cannot be confirmed stopped' {
+  It 'skips purge when Comida a la Vista cannot be confirmed stopped' {
     $entry = [pscustomobject]@{
-      DisplayName     = 'Flo Cafe'
+      DisplayName     = 'Comida a la Vista'
       PSChildName     = 'FloCafe'
       PSPath          = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\FloCafe'
       InstallLocation = ''
@@ -338,7 +338,7 @@ Describe 'Flo Cafe Windows uninstaller' {
 
   It 'keeps readable registry results when another uninstall root is inaccessible' {
     $readableEntry = [pscustomobject]@{
-      DisplayName     = 'Flo Cafe'
+      DisplayName     = 'Comida a la Vista'
       PSChildName     = 'FloCafe'
       PSPath          = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\FloCafe'
       InstallLocation = ''
@@ -369,20 +369,20 @@ Describe 'Flo Cafe Windows uninstaller' {
   }
 
   It 'processes and verifies every matching registry installation entry' {
-    $firstInstallPath = 'C:\Flo Cafe First'
-    $secondInstallPath = 'C:\Flo Cafe Second'
-    $firstUninstaller = 'C:\Flo Cafe First\uninstall.exe'
-    $secondUninstaller = 'C:\Flo Cafe Second\uninstall.exe'
+    $firstInstallPath = 'C:\Comida a la Vista First'
+    $secondInstallPath = 'C:\Comida a la Vista Second'
+    $firstUninstaller = 'C:\Comida a la Vista First\uninstall.exe'
+    $secondUninstaller = 'C:\Comida a la Vista Second\uninstall.exe'
     $testEntries = @(
       [pscustomobject]@{
-        DisplayName     = 'Flo Cafe'
+        DisplayName     = 'Comida a la Vista'
         PSChildName     = 'FloCafeFirst'
         PSPath          = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\FloCafeFirst'
         InstallLocation = $firstInstallPath
         UninstallString = "`"$firstUninstaller`""
       }
       [pscustomobject]@{
-        DisplayName     = 'Flo Cafe'
+        DisplayName     = 'Comida a la Vista'
         PSChildName     = 'FloCafeSecond'
         PSPath          = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\FloCafeSecond'
         InstallLocation = $secondInstallPath
@@ -433,10 +433,10 @@ Describe 'Flo Cafe Windows uninstaller' {
   It 'does not launch an uninstaller outside a known install location' {
     $outsideExe = 'C:\Users\attacker\uninstall.exe'
     $entry = [pscustomobject]@{
-      DisplayName     = 'Flo Cafe'
+      DisplayName     = 'Comida a la Vista'
       PSChildName     = 'FloCafe'
       PSPath          = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\FloCafe'
-      InstallLocation = 'C:\Program Files\Flo Cafe'
+      InstallLocation = 'C:\Program Files\Comida a la Vista'
       UninstallString = "`"$outsideExe`""
     }
 

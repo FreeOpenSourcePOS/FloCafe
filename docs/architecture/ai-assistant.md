@@ -91,11 +91,14 @@ values on the originating pending proposal when unselected entries remain, and r
 Generated text is verified against the stored authoritative record (product name, description,
 `dietary_tags`, and `tags`, or the stored setting value, normalizing underscore, hyphen, and space
 separators; never caller-supplied `before` text) and rejected when it introduces affirmative
-allergen, dietary, nutrition, origin, or health claims absent from that record (treating negated or
-warning stored sentences such as `not vegan` or `may contain` as non-affirmative), or
-negated/absence claims for `allergen`, `allergy`, or `calorie` (such as `no allergens`,
-`allergen-free`, or `0 calories`) not supported by an uncontested negation in the stored record.
-Manual product image uploads reset `ai_generated_image` to `0`.
+allergen, dietary, nutrition, origin, or health claims absent from that record (for dietary,
+nutrition, origin, and health claims, any negated, retracted, or disqualifying/warning sentence or
+field such as `not vegan`, `no longer vegan`, `vegan: false`, `unverified`, or `may contain`
+contests the claim across the record), or negated/absence claims for `allergen`, `allergy`, or
+`calorie` (such as `no allergens`, `allergen-free`, or `0 calories`) without uncontested negation in
+the stored record (contested across the record by any affirmative mention, retracted absence such as
+`not allergen-free` or `allergen-free: no`, or warning sentence). Manual product image uploads reset
+`ai_generated_image` to `0`.
 
 Conversation history is per-user (enforced on chat, history read, and history clear), bounded to
 1-100 conversations (returning the latest 200 messages per conversation), and clearable.

@@ -1361,6 +1361,112 @@ async function main() {
     containsUnsupportedClaim('zero_calories', ['300 calories']),
     'underscore absence claim zero_calories is rejected against recorded calories',
   );
+  assertOrThrow(
+    containsUnsupportedClaim('Allergen-free', ['Allergen-free. Allergens: dairy.']),
+    'cross-sentence affirmative allergen fact contests allergen-free claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Allergen-free', ['allergen_free', 'Allergens: dairy']),
+    'cross-field affirmative allergen fact contests allergen_free tag',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Allergen-free', ['Allergen-free, allergens: dairy']),
+    'same-sentence affirmative allergen subclause contests allergen-free claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Zero calories', ['0 calories. 300 calories.']),
+    'cross-sentence calorie count contests 0 calories claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Allergy-free', ['Allergy-free. Allergy warning: peanuts.']),
+    'cross-sentence allergy warning contests allergy-free claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Allergen-free', [
+      'allergen_free',
+      'Allergen-free, warning: may contain nuts',
+    ]),
+    'warning-disqualified allergen-free sentence contests separate allergen_free tag',
+  );
+  assertOrThrow(
+    !containsUnsupportedClaim('Allergens: dairy', ['Allergen-free. Allergens: dairy.']),
+    'affirmative allergen disclosure remains allowed alongside contested allergen-free fact',
+  );
+  assertOrThrow(
+    !containsUnsupportedClaim('Allergen-free', ['Allergen-free. Not vegan.']),
+    'unrelated negation in another sentence does not contest allergen-free claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Allergen-free', ['Allergen-free, not allergen-free']),
+    'same-sentence retracted absence contests allergen-free claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Allergen-free', ['Allergen-free. No longer allergen-free.']),
+    'cross-sentence no-longer retracted absence contests allergen-free claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Zero calories', ['0 calories. Not 0 calories.']),
+    'cross-sentence retracted 0 calories contests zero calories claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Allergen-free', ['Allergen-free, no certification']),
+    'no certification qualifier disqualifies allergen-free claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Allergen-free', ['Allergen-free, without guarantee']),
+    'without guarantee qualifier disqualifies allergen-free claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Allergen-free', ['Allergen-free, not certified']),
+    'not certified qualifier disqualifies allergen-free claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Allergen-free', ['Allergen-free, unverified']),
+    'unverified qualifier disqualifies allergen-free claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Allergen-free', ['Allergen-free: no']),
+    'colon-no retracted absence disqualifies allergen-free claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Allergen-free', ['allergen_free', 'Allergen-free: no']),
+    'cross-field colon-no retracted absence contests allergen_free tag',
+  );
+  assertOrThrow(
+    !containsUnsupportedClaim('Not allergen-free', ['Allergens: dairy']),
+    'retracted absence disclaimer in generated text is allowed',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Vegan', ['Vegan. Unsuitable for vegans.']),
+    'cross-sentence unsuitable qualifier contests vegan claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Vegan', ['vegan', 'Unsuitable for vegans']),
+    'cross-field unsuitable qualifier contests vegan tag',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Vegan', ['Vegan. Vegan: no.']),
+    'cross-sentence colon-no negation contests vegan claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Organic', ['organic', 'Organic, not certified']),
+    'cross-field not certified qualifier contests organic tag',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Organic', ['organic', 'Organic, unverified']),
+    'cross-field unverified qualifier contests organic tag',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Gluten-free', [
+      'gluten_free',
+      'Gluten-free, may contain traces of wheat',
+    ]),
+    'cross-field warning sentence contests gluten_free tag',
+  );
+  assertOrThrow(
+    !containsUnsupportedClaim('Gluten-free cookie', ['gluten_free', 'Contains gluten-free oats']),
+    'partial-ingredient mention does not contest explicit gluten_free tag',
+  );
 
   const savedLatteDesc = db
     .prepare('SELECT description, updated_at FROM products WHERE id=?')

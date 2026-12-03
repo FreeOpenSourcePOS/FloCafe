@@ -99,16 +99,18 @@ const ABSENCE_PREFIX_RE =
 const ABSENCE_SUFFIX_RE =
   /^s?(?:(?:-|\s+)free\b|:\s*(?:(?:none|zero)\b|0+(?:[.,]0+)?(?![0-9.,])))/i;
 
+const RETRACTED_ABSENCE_SUFFIX_RE = /^s?(?:-|\s+)free\s*:\s*(?:no|false)\b/i;
+
 const NEGATION_FACT_CLAUSE_RE =
   /\b(?:not|no|non|never|without|isn't|aren't|doesn't|don't|isn’t|aren’t|doesn’t|don’t)\b/i;
 
 const DISQUALIFYING_FACT_SENTENCE_RE =
-  /\b(?:not|non|never|no\s+longer|(?:no|without)\s+(?:guarantee|certification|certified|assurance|warranty|verification|verified)|unsuitable|may\s+contain|traces|trace\s+of|avoid|except|warning|caution|unsafe|isn't|aren't|doesn't|don't|isn’t|aren’t|doesn’t|don’t)\b/i;
+  /\b(?:not|non|never|no\s+longer|(?:no|without)\s+(?:guarantee(?:d)?|certification|certified|assurance|warranty|verification|verified)|unverified|uncertified|unsuitable|may\s+contain|traces|trace\s+of|avoid|except|warning|caution|unsafe|isn't|aren't|doesn't|don't|isn’t|aren’t|doesn’t|don’t)\b/i;
 
 const CONTAINS_SUBCLAUSE_RE = /\bcontains\b/i;
 
 const WARNING_FACT_SENTENCE_RE =
-  /\b(?:unsuitable|may\s+contain|contains(?!\s+(?:(?:no|zero)\b|0+(?:[.,]0+)?(?![0-9.,])))|traces|trace\s+of|avoid|except|warning|caution|unsafe)\b/i;
+  /\b(?:no\s+longer|(?:no|without|not)\s+(?:guarantee(?:d)?|certification|certified|assurance|warranty|verification|verified)|not\s+suitable|unverified|uncertified|unsuitable|may\s+contain|contains(?!\s+(?:(?:no|zero)\b|0+(?:[.,]0+)?(?![0-9.,])))|traces|trace\s+of|avoid|except|warning|caution|unsafe)\b/i;
 
 const SENTENCE_SPLIT_RE = /(?:[.](?!\d)|[;|!?\n])+/;
 const SUBCLAUSE_SPLIT_RE = /(?:[.,](?!\d)|[;|!?\n])+/;
@@ -141,32 +143,35 @@ function buildClaimRegex(claim: string): RegExp {
 function inspectClaimMentions(
   haystack: string,
   claim: string,
-): { affirmative: boolean; negated: boolean } {
+): { affirmative: boolean; negated: boolean; retracted: boolean } {
   const re = buildClaimRegex(claim);
   let affirmative = false;
   let negated = false;
+  let retracted = false;
   for (const clause of splitBy(haystack.toLowerCase(), SUBCLAUSE_SPLIT_RE)) {
     re.lastIndex = 0;
     let match: RegExpExecArray | null;
     while ((match = re.exec(clause)) !== null) {
       const prefix = clause.slice(Math.max(0, match.index - 48), match.index);
       const suffix = clause.slice(match.index + match[0].length);
-      const hasAbsenceSuffix = ABSENCE_SUFFIX_RE.test(suffix);
+      const hasRetractedAbsenceSuffix = RETRACTED_ABSENCE_SUFFIX_RE.test(suffix);
+      const hasAbsenceSuffix = !hasRetractedAbsenceSuffix && ABSENCE_SUFFIX_RE.test(suffix);
       const absencePrefixMatch = ABSENCE_PREFIX_RE.exec(prefix);
       const prefixBeforeAbsence = absencePrefixMatch
         ? prefix.slice(0, absencePrefixMatch.index)
         : prefix;
       const hasNegationPrefix = NEGATION_PREFIX_RE.test(prefixBeforeAbsence);
       const hasAbsenceForm = hasAbsenceSuffix || Boolean(absencePrefixMatch);
-      if (hasAbsenceForm && hasNegationPrefix) continue;
-      if (hasAbsenceForm || hasNegationPrefix) {
+      if (hasRetractedAbsenceSuffix || (hasAbsenceForm && hasNegationPrefix)) {
+        retracted = true;
+      } else if (hasAbsenceForm || hasNegationPrefix) {
         negated = true;
       } else {
         affirmative = true;
       }
     }
   }
-  return { affirmative, negated };
+  return { affirmative, negated, retracted };
 }
 
 function splitFactSentences(recordedFacts: readonly string[]): string[] {
@@ -183,35 +188,58 @@ function factSupportsClaim(
 ): { affirmative: boolean; negated: boolean } {
   let affirmative = false;
   let negated = false;
-  let anyNegatedMention = false;
+  let affirmativeContested = false;
+  let negatedContested = false;
   const isNegativeAttribute = NEGATIVE_ATTRIBUTE_CLAIMS.has(claim);
   const rejectContainsInSubclause = !isNegativeAttribute && !POSITIVE_ATTRIBUTE_CLAIMS.has(claim);
   for (const sentence of sentences) {
     const mentions = inspectClaimMentions(sentence, claim);
-    if (mentions.negated) {
-      anyNegatedMention = true;
-    }
-    if (
-      mentions.affirmative &&
-      (isNegativeAttribute || (!mentions.negated && !DISQUALIFYING_FACT_SENTENCE_RE.test(sentence)))
+    if (!mentions.affirmative && !mentions.negated && !mentions.retracted) continue;
+    if (isNegativeAttribute) {
+      if (mentions.affirmative) {
+        negatedContested = true;
+        for (const subclause of splitBy(sentence, SUBCLAUSE_SPLIT_RE)) {
+          if (
+            inspectClaimMentions(subclause, claim).affirmative &&
+            !NEGATION_FACT_CLAUSE_RE.test(subclause)
+          ) {
+            affirmative = true;
+            break;
+          }
+        }
+      }
+      if (mentions.retracted) {
+        negatedContested = true;
+      }
+      if (mentions.negated) {
+        if (WARNING_FACT_SENTENCE_RE.test(sentence)) {
+          negatedContested = true;
+        } else {
+          negated = true;
+        }
+      }
+    } else if (
+      mentions.negated ||
+      mentions.retracted ||
+      DISQUALIFYING_FACT_SENTENCE_RE.test(sentence)
     ) {
+      affirmativeContested = true;
+    } else {
       for (const subclause of splitBy(sentence, SUBCLAUSE_SPLIT_RE)) {
-        if (
-          inspectClaimMentions(subclause, claim).affirmative &&
-          !NEGATION_FACT_CLAUSE_RE.test(subclause) &&
-          (!rejectContainsInSubclause || !CONTAINS_SUBCLAUSE_RE.test(subclause))
-        ) {
+        if (!inspectClaimMentions(subclause, claim).affirmative) continue;
+        if (NEGATION_FACT_CLAUSE_RE.test(subclause)) {
+          affirmativeContested = true;
+        } else if (!rejectContainsInSubclause || !CONTAINS_SUBCLAUSE_RE.test(subclause)) {
           affirmative = true;
-          break;
         }
       }
     }
-    if (mentions.negated && !WARNING_FACT_SENTENCE_RE.test(sentence)) {
-      negated = true;
-    }
   }
-  if (!isNegativeAttribute && anyNegatedMention) {
+  if (affirmativeContested) {
     affirmative = false;
+  }
+  if (negatedContested) {
+    negated = false;
   }
   return { affirmative, negated };
 }

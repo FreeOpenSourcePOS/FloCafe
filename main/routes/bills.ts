@@ -97,7 +97,7 @@ import {
   releaseTableIfUnoccupied,
 } from '../services/orders';
 import { computeBillItemRefundAllocations, type RefundBillRecord } from '../services/refund';
-import { felLockError, getBillFelView } from '../services/fel/fel-service';
+import { felLockError, getBillFelViewSafe } from '../services/fel/fel-service';
 import {
   chargeIdsAfterToggle,
   getChargeDefinitions,
@@ -691,7 +691,7 @@ router.get('/:id', requirePermission('bills.read'), (req: Request, res: Response
           db,
           bill as unknown as CorrectionBill,
         ),
-        fel: getBillFelView(db, Number((bill as any).id)),
+        fel: getBillFelViewSafe(db, Number((bill as any).id)),
       },
     });
   } catch (error: any) {

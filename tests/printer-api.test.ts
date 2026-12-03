@@ -481,6 +481,19 @@ async function runTests() {
       'preview contains formatted receipt text',
     );
 
+    db.exec('ALTER TABLE fel_documents RENAME TO fel_documents_broken');
+    try {
+      const brokenFelPreview = await request(app)
+        .post('/api/printers/print-bill')
+        .send({ billId, preview: true });
+      assert(
+        brokenFelPreview.status === 200 && brokenFelPreview.body.text.length > 0,
+        `preview still prints when the FEL lookup throws (got ${brokenFelPreview.status})`,
+      );
+    } finally {
+      db.exec('ALTER TABLE fel_documents_broken RENAME TO fel_documents');
+    }
+
     db.prepare(
       "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('currency', 'xxx', ?)",
     ).run(now());

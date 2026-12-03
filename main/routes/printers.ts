@@ -77,7 +77,7 @@ import { getHttpRequestSignal } from '../shutdown';
 import { recordAudit, recordStandaloneAudit } from '../services/audit-log';
 import { emitDomainEvent } from '../services/domain-events';
 import { isDemoMode } from '../demo/runtime';
-import { getBillFelView } from '../services/fel/fel-service';
+import { getBillFelViewSafe } from '../services/fel/fel-service';
 
 const router = Router();
 
@@ -1226,7 +1226,7 @@ router.post(
         };
       }
 
-      if (bill.id > 0) bill.fel = getBillFelView(db, Number(bill.id));
+      if (bill.id > 0) bill.fel = getBillFelViewSafe(db, Number(bill.id));
 
       // Fetch table info
       if (order.table_id && !order.table) {

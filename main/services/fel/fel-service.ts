@@ -268,6 +268,20 @@ export function isNearContingencyDeadline(ageHours: number | null): boolean {
   return ageHours !== null && ageHours > CONTINGENCY_DEADLINE_HOURS;
 }
 
+/** Fail-safe for bill reads and receipts: a FEL lookup problem must never block them. */
+export function getBillFelViewSafe(db: Db, billId: number): FelBillView | null {
+  try {
+    return getBillFelView(db, billId);
+  } catch (error) {
+    console.error(
+      '[FEL] Could not load the FEL view for bill',
+      billId,
+      error instanceof Error ? error.message : 'unknown error',
+    );
+    return null;
+  }
+}
+
 export function getBillFelView(db: Db, billId: number): FelBillView {
   const bill = loadBill(db, billId);
   const row = currentFelDocument(db, billId);

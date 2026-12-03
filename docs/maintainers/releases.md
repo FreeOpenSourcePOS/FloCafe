@@ -111,7 +111,9 @@ The NSIS installer includes [`build/installer.nsh`](../../build/installer.nsh), 
 `build.nsis.include`. On install it deletes and recreates one inbound rule named
 `FloCafe Secure Network`, scoped to the installed program, TCP ports `443,3441-3470`, the Private
 profile, and the local subnet; on uninstall it deletes only that rule. The rule needs an elevated
-installer. When the installer is not elevated, `netsh` fails quietly and Settings offers a one-time
+installer, and each `netsh` call is bounded by a 15-second timeout. When the installer is not
+elevated it skips `netsh` entirely, because unelevated `netsh` can hang the install, and Settings
+offers a one-time
 **Allow other devices in Windows Firewall** action that shows a single Windows elevation prompt. The
 installer and uninstaller never touch certificate stores, so a device's trust in the FloCafe CA is
 never removed silently. The APPX packages do not run installer scripts and create no firewall rule.

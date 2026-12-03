@@ -165,6 +165,21 @@ assert.match(
   /!macro customUnInstall[\s\S]*delete rule name="FloCafe Secure Network"[\s\S]*!macroend/,
   'uninstall removes the rule by name',
 );
+assert.match(
+  nsis,
+  /!macro customInstall\s+\$\{If\} \$\{UAC_IsAdmin\}[\s\S]*\$\{EndIf\}\s+!macroend/,
+  'an unelevated install skips netsh instead of hanging on it',
+);
+assert.match(
+  nsis,
+  /!macro customUnInstall\s+\$\{If\} \$\{UAC_IsAdmin\}[\s\S]*\$\{EndIf\}\s+!macroend/,
+  'an unelevated uninstall skips netsh',
+);
+assert.ok(
+  (nsis.match(/nsExec::Exec /g) ?? []).length ===
+    (nsis.match(/nsExec::Exec \/TIMEOUT=\d+ /g) ?? []).length,
+  'every netsh call is bounded by a timeout',
+);
 assert.ok(
   !/certutil|Cert:|delete rule name=all/i.test(nsis),
   'the installer never touches certificate stores or other rules',

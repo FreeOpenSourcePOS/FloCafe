@@ -1,5 +1,6 @@
 import { createHash } from 'crypto';
 import { Router, Request, Response } from 'express';
+import { felLockError } from '../services/fel/fel-service';
 import QRCode from 'qrcode';
 import {
   getDatabase,
@@ -4568,10 +4569,25 @@ router.patch(
   },
 );
 
+/** Answers 409 when any bill of the order has an electronic invoice. */
+function refuseFelLockedOrder(req: Request, res: Response, next: () => void): void {
+  const db = getDatabase();
+  const billIds = (
+    db.prepare('SELECT id FROM bills WHERE order_id = ?').all(req.params.id) as { id: number }[]
+  ).map((row) => row.id);
+  const locked = felLockError(db, billIds);
+  if (locked) {
+    res.status(locked.statusCode).json({ error: locked.message, code: locked.code });
+    return;
+  }
+  next();
+}
+
 router.patch(
   '/:id/convert-to-takeaway',
   orderWriteRateLimit,
   requirePermission('orders.create'),
+  refuseFelLockedOrder,
   (req: Request, res: Response) => {
     try {
       const db = getDatabase();
@@ -5367,12 +5383,14 @@ router.patch(
   '/:id/discount',
   orderWriteRateLimit,
   requirePermission('orders.discount.apply'),
+  refuseFelLockedOrder,
   handleOrderDiscount,
 );
 router.post(
   '/:id/discount',
   orderWriteRateLimit,
   requirePermission('orders.discount.apply'),
+  refuseFelLockedOrder,
   handleOrderDiscount,
 );
 

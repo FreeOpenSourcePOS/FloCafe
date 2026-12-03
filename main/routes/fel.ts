@@ -17,6 +17,7 @@ import {
   FelServiceError,
   certifyBill,
   contingencyAgeHours,
+  correctReceiver,
   felRequestTimeoutMs,
   getBillFelView,
   isNearContingencyDeadline,
@@ -182,6 +183,22 @@ router.post('/bills/:billId/contingency', requirePermission('payments.take'), as
     sendError(res, error);
   }
 });
+
+router.post(
+  '/bills/:billId/correct-receiver',
+  requirePermission('refunds.initiate'),
+  async (req, res) => {
+    try {
+      const billId = billIdParam(req);
+      const { receptor } = parseReceptor((req.body ?? {}).receptor);
+      if (receptor === undefined)
+        throw new InputError('invalid_receptor', 'receptor must be a NIT or CF');
+      res.json(await correctReceiver(billId, receptor, actorOf(req)));
+    } catch (error) {
+      sendError(res, error);
+    }
+  },
+);
 
 router.get('/bills/:billId', requirePermission('bills.read'), (req, res) => {
   try {

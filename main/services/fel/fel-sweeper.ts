@@ -6,6 +6,7 @@ import {
   attemptCertification,
   closeFinishedContingencyEvents,
   createPendingDocument,
+  isBillFelBusy,
 } from './fel-service';
 import { getFelSettings } from './fel-settings';
 
@@ -98,8 +99,31 @@ async function sweep(
     }
   }
 
+  flagVoidsWithoutRefund(db);
   closeFinishedContingencyEvents(db);
   return result;
+}
+
+/**
+ * A bill whose last document was voided with no refund after it and no next sequence lost its
+ * invoice mid-refund (for example, the app closed). The manager decides; nothing is reissued here.
+ */
+function flagVoidsWithoutRefund(db: ReturnType<typeof getDatabase>): void {
+  const orphaned = db
+    .prepare(
+      `SELECT f.id, f.bill_id FROM fel_documents f
+       WHERE f.status = 'voided' AND f.needs_review = 0 AND f.voided_at IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM fel_documents n WHERE n.bill_id = f.bill_id AND n.sequence > f.sequence)
+         AND NOT EXISTS (SELECT 1 FROM refunds r WHERE r.bill_id = f.bill_id AND r.created_at >= f.voided_at)`,
+    )
+    .all() as { id: number; bill_id: number }[];
+  for (const { id, bill_id } of orphaned) {
+    if (isBillFelBusy(bill_id)) continue;
+    db.prepare(
+      `UPDATE fel_documents SET needs_review = 1, last_error = 'internal:voided_without_refund'
+       WHERE id = ? AND needs_review = 0`,
+    ).run(id);
+  }
 }
 
 function tick(): void {

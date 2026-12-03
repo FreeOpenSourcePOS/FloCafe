@@ -15,6 +15,12 @@ import { getCurrencyFractionDigits, getCurrencyMinorUnitFactor } from '../countr
 import { cloudSync } from '../services/cloud-sync';
 import { notifyKdsUpdate } from '../services/kds';
 import { isOperationReference, serializeOperationFailure } from '../lib/operation-failure';
+import {
+  FelServiceError,
+  isBillFelBusy,
+  refundWithFel,
+  waitForBillFel,
+} from '../services/fel/fel-service';
 
 const router = Router();
 const MAX_IDEMPOTENCY_KEY_LENGTH = 128;
@@ -293,6 +299,8 @@ router.post('/', requirePermission('refunds.initiate'), async (req: Request, res
     let idempotencyReplay: Record<string, unknown> | null = null;
 
     await withRefundPinLock(rateLimitKey, async () => {
+      // A retry of a refund still voiding or reissuing its invoice waits for that answer.
+      if (idempotencyKey && isBillFelBusy(Number(billId))) await waitForBillFel(Number(billId));
       idempotencyReplay = checkIdempotencyReplay();
       if (idempotencyReplay) {
         return;
@@ -374,31 +382,56 @@ router.post('/', requirePermission('refunds.initiate'), async (req: Request, res
     };
 
     let changedOrderEvent: { orderId: string; eventType: string } | null = null;
-    const result = withTxn(() => {
-      const wasReplay = Boolean(checkIdempotencyReplay());
-      let beforeOrderStatus: string | null = null;
-      if (!wasReplay && orderItemId !== null) {
-        const beforeRow = db
-          .prepare('SELECT o.status FROM orders o JOIN bills b ON b.order_id = o.id WHERE b.id = ?')
-          .get(billId) as { status: string } | undefined;
-        beforeOrderStatus = beforeRow?.status ?? null;
-      }
-      const refundResult = createRefund(db, refundRequest);
-      if (!wasReplay && orderItemId !== null && refundResult.bill?.order_id != null) {
-        const orderId = String(refundResult.bill.order_id);
-        const afterRow = db.prepare('SELECT status FROM orders WHERE id = ?').get(orderId) as
-          | { status: string }
-          | undefined;
-        const afterOrderStatus = afterRow?.status ?? null;
-        const eventType =
-          afterOrderStatus && afterOrderStatus !== beforeOrderStatus
-            ? `order.${afterOrderStatus}`
-            : 'order.item_refunded';
-        changedOrderEvent = { orderId, eventType };
-      }
-      transactionBodyCompleted = true;
-      return refundResult;
-    });
+    const registerRefund = () =>
+      withTxn(() => {
+        const wasReplay = Boolean(checkIdempotencyReplay());
+        let beforeOrderStatus: string | null = null;
+        if (!wasReplay && orderItemId !== null) {
+          const beforeRow = db
+            .prepare(
+              'SELECT o.status FROM orders o JOIN bills b ON b.order_id = o.id WHERE b.id = ?',
+            )
+            .get(billId) as { status: string } | undefined;
+          beforeOrderStatus = beforeRow?.status ?? null;
+        }
+        const refundResult = createRefund(db, refundRequest);
+        if (!wasReplay && orderItemId !== null && refundResult.bill?.order_id != null) {
+          const orderId = String(refundResult.bill.order_id);
+          const afterRow = db.prepare('SELECT status FROM orders WHERE id = ?').get(orderId) as
+            | { status: string }
+            | undefined;
+          const afterOrderStatus = afterRow?.status ?? null;
+          const eventType =
+            afterOrderStatus && afterOrderStatus !== beforeOrderStatus
+              ? `order.${afterOrderStatus}`
+              : 'order.item_refunded';
+          changedOrderEvent = { orderId, eventType };
+        }
+        transactionBodyCompleted = true;
+        return refundResult;
+      });
+    const outcome = await refundWithFel<Record<string, unknown> | ReturnType<typeof createRefund>>(
+      Number(billId),
+      typeof body.reason === 'string' ? body.reason : null,
+      { type: 'staff', id: userId },
+      {
+        replay: checkIdempotencyReplay,
+        validate: () => {
+          validateRefundPreconditions(db, {
+            billId,
+            method: body.method,
+            amountCents,
+            orderItemId,
+            createdByUserId: userId,
+          });
+        },
+        register: registerRefund,
+      },
+    );
+    if (outcome.replayed) {
+      return res.status(201).json(outcome.result);
+    }
+    const result = outcome.result;
     clearPinRateLimit(rateLimitKey);
     operationCommitted = true;
     if (changedOrderEvent) {
@@ -408,9 +441,12 @@ router.post('/', requirePermission('refunds.initiate'), async (req: Request, res
       } catch {}
       notifyKdsUpdate();
     }
-    res.status(201).json(result);
+    res.status(201).json(outcome.fel ? { ...result, fel: outcome.fel } : result);
   } catch (error: any) {
     res.locals.postHogError = error;
+    if (error instanceof FelServiceError) {
+      return res.status(error.statusCode).json({ error: error.message, code: error.code });
+    }
     const status = error.statusCode || 500;
     const outcome = operationCommitted
       ? 'applied'

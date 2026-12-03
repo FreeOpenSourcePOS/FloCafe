@@ -6,7 +6,7 @@ import type { FelPrintSnapshot } from '../../../shared/print/document';
 import { recordAudit, type AuditActor } from '../audit-log';
 import { isOfflineMode } from '../offline-mode';
 import { resolveStoreTimezone } from '../scheduled-orders';
-import { generaDte, type AinnovaResult, type GeneraOk } from './ainnova-client';
+import { anulaDte, generaDte, type AinnovaResult, type GeneraOk } from './ainnova-client';
 import { loadFelSourceBill } from './bill-source';
 import { readFelCredentials } from './credentials';
 import { buildDocElectronico, tipoDocFor } from './document-builder';
@@ -134,9 +134,16 @@ export function currentFelDocument(db: Db, billId: number): FelDocumentRow | und
     .get(billId) as FelDocumentRow | undefined;
 }
 
+const INVOICED_PAYMENT_STATUSES = new Set(['paid', 'partially_refunded']);
+
 /** Paid after activation with something to invoice; the tip and rounding stay off the document. */
 function requiresFel(bill: BillRow, settings: FelSettings): boolean {
-  if (!settings.enabled || bill.payment_status !== 'paid' || !bill.paid_at) return false;
+  if (
+    !settings.enabled ||
+    !INVOICED_PAYMENT_STATUSES.has(bill.payment_status ?? '') ||
+    !bill.paid_at
+  )
+    return false;
   if (settings.enabledAt && bill.paid_at < settings.enabledAt) return false;
   return cents(bill.total) - cents(bill.service_charge) - cents(bill.round_off) > 0;
 }
@@ -317,7 +324,47 @@ export function assertBillFelMutable(db: Db, billId: number): void {
   }
 }
 
+/** The lock error for the first of these bills that has an invoice, for routes that answer directly. */
+export function felLockError(db: Db, billIds: Array<number | string>): FelServiceError | null {
+  for (const billId of billIds) {
+    try {
+      assertBillFelMutable(db, Number(billId));
+    } catch (error) {
+      if (error instanceof FelServiceError) return error;
+      throw error;
+    }
+  }
+  return null;
+}
+
 const inflight = new Map<number, Promise<FelBillView>>();
+
+export function isBillFelBusy(billId: number): boolean {
+  return inflight.has(billId);
+}
+
+/** Resolves once no FEL operation is running on the bill. */
+export async function waitForBillFel(billId: number): Promise<void> {
+  for (let running = inflight.get(billId); running; running = inflight.get(billId)) {
+    await running.catch(() => undefined);
+  }
+}
+
+/**
+ * Runs `run` alone on the bill: waits for any operation in flight, then makes concurrent
+ * certify and sweep calls wait for it and share the final view.
+ */
+async function withExclusiveBillLock<T>(billId: number, run: () => Promise<T>): Promise<T> {
+  for (let running = inflight.get(billId); running; running = inflight.get(billId)) {
+    await running.catch(() => undefined);
+  }
+  const outcome = run();
+  const finalView = () => getBillFelView(getDatabase(), billId);
+  const shared = outcome.then(finalView, finalView).finally(() => inflight.delete(billId));
+  shared.catch(() => undefined);
+  inflight.set(billId, shared);
+  return outcome;
+}
 
 /** One certification per bill at a time; a concurrent caller shares the running result. */
 function withBillLock(billId: number, run: () => Promise<FelBillView>): Promise<FelBillView> {
@@ -420,6 +467,45 @@ function holdForReview(
 type Receiver = ReturnType<typeof normalizeReceiverInput>;
 type BuiltDocument = { doc: DocElectronico; totalCents: number };
 
+function buildDocument(
+  db: Db,
+  billId: number,
+  settings: FelSettings,
+  existing: FelDocumentRow | undefined,
+  receiver: Receiver,
+  referencia: string,
+): BuiltDocument {
+  // Refunded lines and amounts never belong on a new document.
+  const source = loadFelSourceBill(db, billId, { afterRefunds: true });
+  return buildDocElectronico(
+    source,
+    {
+      nit: receiver.nit,
+      name: receiver.isCf ? CF_NAME : '',
+      address: CF_ADDRESS,
+      isCf: receiver.isCf,
+    },
+    {
+      regime: settings.regime,
+      nitEmisor: settings.nitEmisor,
+      establecimiento: settings.establecimiento,
+      maquina: settings.maquina,
+    },
+    {
+      referencia,
+      // A contingency document keeps the date the customer was given.
+      fecha:
+        (existing?.numero_acceso != null && storedFecha(existing)) ||
+        localDate(resolveStoreTimezone(db)),
+      numeroAcceso: existing?.numero_acceso ?? null,
+    },
+  );
+}
+
+function isReceiverError(error: FelBuildError): boolean {
+  return error.code === 'fel_nit_required' || error.code === 'fel_invalid_nit';
+}
+
 /** Builds the payload; internal bill errors are held for review and return null. */
 function buildPayload(
   db: Db,
@@ -434,34 +520,10 @@ function buildPayload(
   holdReceiverErrors = false,
 ): BuiltDocument | null {
   try {
-    const source = loadFelSourceBill(db, billId);
-    return buildDocElectronico(
-      source,
-      {
-        nit: receiver.nit,
-        name: receiver.isCf ? CF_NAME : '',
-        address: CF_ADDRESS,
-        isCf: receiver.isCf,
-      },
-      {
-        regime: settings.regime,
-        nitEmisor: settings.nitEmisor,
-        establecimiento: settings.establecimiento,
-        maquina: settings.maquina,
-      },
-      {
-        referencia,
-        // A contingency document keeps the date the customer was given.
-        fecha:
-          (existing?.numero_acceso != null && storedFecha(existing)) ||
-          localDate(resolveStoreTimezone(db)),
-        numeroAcceso: existing?.numero_acceso ?? null,
-      },
-    );
+    return buildDocument(db, billId, settings, existing, receiver, referencia);
   } catch (error) {
     if (error instanceof FelBuildError) {
-      const receiverError = error.code === 'fel_nit_required' || error.code === 'fel_invalid_nit';
-      if (receiverError && !holdReceiverErrors) {
+      if (isReceiverError(error) && !holdReceiverErrors) {
         throw new FelServiceError(400, error.code, error.message);
       }
       holdForReview(
@@ -521,12 +583,18 @@ function storeBuilt(
   ).run(...values, stamp, billId, sequence);
 }
 
-function referenciaFor(db: Db, billId: number, existing: FelDocumentRow | undefined) {
-  const sequence = existing?.sequence ?? 0;
-  return {
-    sequence,
-    referencia: existing?.referencia ?? `FC-${getInstallationId(db)}-${billId}-${sequence}`,
-  };
+/** The stored referencia of `existing`, or a new one for `nextSequence` (default 0). */
+function referenciaFor(
+  db: Db,
+  billId: number,
+  existing: FelDocumentRow | undefined,
+  nextSequence?: number,
+) {
+  if (existing && nextSequence === undefined) {
+    return { sequence: existing.sequence, referencia: existing.referencia };
+  }
+  const sequence = nextSequence ?? 0;
+  return { sequence, referencia: `FC-${getInstallationId(db)}-${billId}-${sequence}` };
 }
 
 /** A sent but unconfirmed document may already be certified at Ainnova for its stored receiver. */
@@ -924,4 +992,338 @@ async function sendStoredDocument(
     }
   });
   return getBillFelView(db, row.bill_id);
+}
+
+export const DEFAULT_VOID_MOTIVO = 'Reembolso';
+const CORRECTION_MOTIVO = 'Corrección de receptor';
+const SUPERSEDED_REASON = 'superseded_before_certification';
+const VOIDABLE_STATUSES = new Set<FelDocStatus>(['certified', 'voiding', 'void_rejected']);
+
+function calendarMonth(instant: Date, timezone: string): string {
+  return businessDateForInstant({ instant, timezone }).slice(0, 7);
+}
+
+function contingencyPendingError(): FelServiceError {
+  return new FelServiceError(
+    409,
+    'fel_contingency_pending',
+    'Espere a que se certifique la factura de contingencia',
+  );
+}
+
+/** Voids a certified document at Ainnova; on any failure the document stays certified. */
+async function voidCertified(
+  db: Db,
+  row: FelDocumentRow,
+  motivo: string,
+  actor: AuditActor,
+): Promise<void> {
+  const timezone = resolveStoreTimezone(db);
+  const certifiedAt = row.certified_at ? new Date(`${row.certified_at.replace(' ', 'T')}Z`) : null;
+  if (
+    certifiedAt &&
+    !Number.isNaN(certifiedAt.getTime()) &&
+    calendarMonth(certifiedAt, timezone) !== calendarMonth(new Date(), timezone)
+  ) {
+    throw new FelServiceError(
+      409,
+      'fel_void_month_closed',
+      'La factura es de un mes anterior y ya no se puede anular. El reembolso no se registró.',
+    );
+  }
+  if (isOfflineMode()) {
+    throw new FelServiceError(
+      502,
+      'fel_void_failed',
+      'Sin conexión con el certificador: no se pudo anular la factura. El reembolso no se registró.',
+    );
+  }
+  const auth = readFelCredentials();
+  if (!auth) {
+    throw new FelServiceError(
+      502,
+      'fel_void_failed',
+      'Faltan las credenciales FEL: no se pudo anular la factura. El reembolso no se registró.',
+    );
+  }
+
+  db.prepare(`UPDATE fel_documents SET status = 'voiding', updated_at = ? WHERE id = ?`).run(
+    now(),
+    row.id,
+  );
+  const [year, month, day] = businessDateForInstant({ instant: new Date(), timezone }).split('-');
+  const request = () =>
+    anulaDte(
+      felServiceUrl(),
+      auth,
+      {
+        nitEmisor: row.nit_emisor,
+        serie: row.serie ?? '',
+        preimpreso: row.preimpreso ?? '',
+        nitComprador: row.receptor_nit,
+        fechaAnulacion: `${year}${month}${day}`,
+        motivo,
+      },
+      felRequestTimeoutMs(),
+    );
+  let result = await request();
+  // AnulaDTE answers "already voided" as success, so a resend is safe.
+  if (result.kind === 'unavailable') result = await request();
+
+  withTxn(() => {
+    const stamp = now();
+    if (result.kind === 'ok') {
+      db.prepare(
+        `UPDATE fel_documents SET status = 'voided', voided_at = ?, void_reason = ?,
+           needs_review = 0, next_attempt_at = NULL, updated_at = ? WHERE id = ?`,
+      ).run(stamp, motivo, stamp, row.id);
+    } else {
+      db.prepare(`UPDATE fel_documents SET status = 'certified', updated_at = ? WHERE id = ?`).run(
+        stamp,
+        row.id,
+      );
+    }
+    recordAudit({
+      action: 'fel.voided',
+      entityId: row.id,
+      entityName: row.referencia,
+      amount: Number(row.total),
+      details: {
+        bill_id: row.bill_id,
+        referencia: row.referencia,
+        serie: row.serie,
+        preimpreso: row.preimpreso,
+        motivo,
+        ...(result.kind === 'ok' ? {} : { message: result.message }),
+      },
+      outcome: result.kind === 'ok' ? 'success' : 'failure',
+      actor,
+      db,
+    });
+  });
+  if (result.kind !== 'ok') {
+    throw new FelServiceError(
+      502,
+      'fel_void_failed',
+      `No se pudo anular la factura: ${result.message}. El reembolso no se registró.`,
+    );
+  }
+}
+
+/** Retires an uncertified document without Ainnova; the next sequence replaces it. */
+function supersede(db: Db, row: FelDocumentRow, actor: AuditActor): void {
+  withTxn(() => {
+    const stamp = now();
+    db.prepare(
+      `UPDATE fel_documents SET status = 'voided', voided_at = ?, void_reason = ?,
+         needs_review = 0, next_attempt_at = NULL, updated_at = ? WHERE id = ?`,
+    ).run(stamp, SUPERSEDED_REASON, stamp, row.id);
+    recordAudit({
+      action: 'fel.voided',
+      entityId: row.id,
+      entityName: row.referencia,
+      details: { bill_id: row.bill_id, referencia: row.referencia, motivo: SUPERSEDED_REASON },
+      actor,
+      db,
+    });
+  });
+}
+
+async function prepareRefundVoidUnlocked(
+  billId: number,
+  reason: string,
+  actor: AuditActor,
+): Promise<{ voidedDocumentId: number | null }> {
+  const db = getDatabase();
+  let row = currentFelDocument(db, billId);
+  if (!row || row.status === 'voided') return { voidedDocumentId: null };
+  if (row.numero_acceso !== null && UNCERTIFIED_STATUSES.has(row.status)) {
+    throw contingencyPendingError();
+  }
+  if (UNCERTIFIED_STATUSES.has(row.status)) {
+    // A sent but unconfirmed document may already be a valid invoice at Ainnova.
+    if (row.status !== 'rejected' && row.attempts > 0 && row.payload_json) {
+      await sendStoredDocument(row.id, actor);
+      row = readDocument(db, row.id);
+      if (row.status !== 'certified' && row.status !== 'rejected') {
+        throw new FelServiceError(
+          409,
+          'fel_send_unresolved',
+          'El envío de la factura aún no está confirmado; intente el reembolso cuando haya conexión con el certificador.',
+        );
+      }
+    }
+    if (row.status !== 'certified') {
+      supersede(db, row, actor);
+      return { voidedDocumentId: row.id };
+    }
+  }
+  await voidCertified(db, row, reason, actor);
+  return { voidedDocumentId: row.id };
+}
+
+/** Issues the next sequence for what is left of the bill after refunds, with the given receiver. */
+async function reissueUnlocked(
+  billId: number,
+  actor: AuditActor,
+  receiverOverride?: Receiver,
+): Promise<FelBillView> {
+  const db = getDatabase();
+  const voided = currentFelDocument(db, billId);
+  const bill = loadBill(db, billId);
+  if (!bill || !voided || voided.status !== 'voided') return getBillFelView(db, billId);
+  const remainingCents = (() => {
+    try {
+      return loadFelSourceBill(db, billId, { afterRefunds: true }).expectedTotalCents;
+    } catch {
+      return null;
+    }
+  })();
+  if (remainingCents !== null && remainingCents <= 0) {
+    db.prepare('UPDATE fel_documents SET needs_review = 0 WHERE id = ?').run(voided.id);
+    return getBillFelView(db, billId);
+  }
+
+  const settings = getFelSettings(db);
+  const receiver = receiverOverride ?? normalizeReceiverInput(voided.receptor_nit);
+  const { sequence, referencia } = referenciaFor(db, billId, undefined, voided.sequence + 1);
+  const built = buildPayload(
+    db,
+    billId,
+    bill,
+    settings,
+    undefined,
+    receiver,
+    referencia,
+    sequence,
+    actor,
+    true,
+  );
+  db.prepare('UPDATE fel_documents SET needs_review = 0 WHERE id = ?').run(voided.id);
+  if (!built) return getBillFelView(db, billId);
+  withTxn(() => {
+    storeBuilt(db, billId, sequence, referencia, settings, receiver, built);
+    const row = currentFelDocument(db, billId)!;
+    recordAudit({
+      action: 'fel.reissued',
+      entityId: row.id,
+      entityName: referencia,
+      amount: Number(row.total),
+      details: {
+        bill_id: billId,
+        referencia,
+        sequence,
+        replaces_document_id: voided.id,
+        receptor_nit: receiver.nit,
+      },
+      actor,
+      db,
+    });
+  });
+  return sendStoredDocument(currentFelDocument(db, billId)!.id, actor);
+}
+
+/** A reissue that cannot even be stored leaves the voided document flagged for the manager. */
+async function reissueOrFlag(billId: number, actor: AuditActor): Promise<FelBillView> {
+  try {
+    return await reissueUnlocked(billId, actor);
+  } catch (error) {
+    console.error(
+      `[FEL] Reissue failed for bill ${billId}:`,
+      error instanceof Error ? error.message : 'unknown error',
+    );
+    const db = getDatabase();
+    const latest = currentFelDocument(db, billId);
+    if (latest?.status === 'voided') {
+      db.prepare(
+        `UPDATE fel_documents SET needs_review = 1, last_error = 'internal:reissue_failed',
+           updated_at = ? WHERE id = ?`,
+      ).run(now(), latest.id);
+    }
+    return getBillFelView(db, billId);
+  }
+}
+
+/** Voids the bill's document before a refund is recorded. */
+export function prepareRefundVoid(
+  billId: number,
+  reason: string,
+  actor: AuditActor,
+): Promise<{ voidedDocumentId: number | null }> {
+  return withExclusiveBillLock(billId, () => prepareRefundVoidUnlocked(billId, reason, actor));
+}
+
+/** Issues the next sequence for what is left of a bill whose document was voided. */
+export function reissueAfterRefund(billId: number, actor: AuditActor): Promise<FelBillView> {
+  return withExclusiveBillLock(billId, () => reissueUnlocked(billId, actor));
+}
+
+/**
+ * Void, refund and reissue as one locked sequence. The void happens first so a refunded sale never
+ * keeps a valid invoice; if the refund is then not recorded, the sale is reissued as it stands.
+ */
+export function refundWithFel<T>(
+  billId: number,
+  reason: string | null,
+  actor: AuditActor,
+  steps: { replay: () => T | null; validate: () => void; register: () => T },
+): Promise<{ result: T; replayed: boolean; fel: FelBillView | null }> {
+  return withExclusiveBillLock(billId, async () => {
+    const replayed = steps.replay();
+    if (replayed) return { result: replayed, replayed: true, fel: null };
+    steps.validate();
+    const existing = currentFelDocument(getDatabase(), billId);
+    // Without a live document the refund registers in this same tick, as it always has.
+    if (existing && existing.status !== 'voided') {
+      await prepareRefundVoidUnlocked(billId, reason?.trim() || DEFAULT_VOID_MOTIVO, actor);
+    }
+    const voided = currentFelDocument(getDatabase(), billId)?.status === 'voided';
+    let result: T;
+    try {
+      result = steps.register();
+    } catch (error) {
+      if (voided) await reissueOrFlag(billId, actor);
+      throw error;
+    }
+    return { result, replayed: false, fel: voided ? await reissueOrFlag(billId, actor) : null };
+  });
+}
+
+/** Voids the certified document and reissues the same amount to a corrected receiver. */
+export function correctReceiver(
+  billId: number,
+  receptor: string | null,
+  actor: AuditActor,
+): Promise<FelBillView> {
+  return withExclusiveBillLock(billId, async () => {
+    const db = getDatabase();
+    if (!loadBill(db, billId)) throw new FelServiceError(404, 'not_found', 'Bill not found');
+    const row = currentFelDocument(db, billId);
+    if (row && row.numero_acceso !== null && UNCERTIFIED_STATUSES.has(row.status)) {
+      throw contingencyPendingError();
+    }
+    if (!row || !(VOIDABLE_STATUSES.has(row.status) || row.status === 'voided')) {
+      throw new FelServiceError(
+        409,
+        'fel_not_certified',
+        'Esta cuenta no tiene una factura certificada; indique el NIT al certificarla.',
+      );
+    }
+    const receiver = normalizeReceiverInput(receptor);
+    if (row.status !== 'voided' && row.receptor_nit === receiver.nit) {
+      return getBillFelView(db, billId);
+    }
+    const { referencia } = referenciaFor(db, billId, undefined, row.sequence + 1);
+    try {
+      buildDocument(db, billId, getFelSettings(db), undefined, receiver, referencia);
+    } catch (error) {
+      if (error instanceof FelBuildError) {
+        if (isReceiverError(error)) throw new FelServiceError(400, error.code, error.message);
+        throw new FelServiceError(409, 'fel_reissue_unavailable', error.message);
+      }
+      throw error;
+    }
+    if (row.status !== 'voided') await voidCertified(db, row, CORRECTION_MOTIVO, actor);
+    return reissueUnlocked(billId, actor, receiver);
+  });
 }

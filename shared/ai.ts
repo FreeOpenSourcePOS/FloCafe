@@ -168,22 +168,22 @@ function factSupportsClaim(
   let affirmative = false;
   let negated = false;
   const isNegativeAttribute = NEGATIVE_ATTRIBUTE_CLAIMS.has(claim);
+  const subclauseDisqualifier = isNegativeAttribute
+    ? NEGATION_FACT_CLAUSE_RE
+    : CONTAINS_SUBCLAUSE_RE;
   for (const sentence of sentences) {
     const mentions = inspectClaimMentions(sentence, claim);
-    if (mentions.affirmative) {
-      if (isNegativeAttribute) {
-        if (!NEGATION_FACT_CLAUSE_RE.test(sentence)) {
+    if (
+      mentions.affirmative &&
+      (isNegativeAttribute || !DISQUALIFYING_FACT_SENTENCE_RE.test(sentence))
+    ) {
+      for (const subclause of splitBy(sentence, SUBCLAUSE_SPLIT_RE)) {
+        if (
+          inspectClaimMentions(subclause, claim).affirmative &&
+          !subclauseDisqualifier.test(subclause)
+        ) {
           affirmative = true;
-        }
-      } else if (!DISQUALIFYING_FACT_SENTENCE_RE.test(sentence)) {
-        for (const subclause of splitBy(sentence, SUBCLAUSE_SPLIT_RE)) {
-          if (
-            inspectClaimMentions(subclause, claim).affirmative &&
-            !CONTAINS_SUBCLAUSE_RE.test(subclause)
-          ) {
-            affirmative = true;
-            break;
-          }
+          break;
         }
       }
     }

@@ -996,6 +996,28 @@ async function main() {
     'verbatim contains 0.0 calories fact is allowed',
   );
   assertOrThrow(
+    !containsUnsupportedClaim('No allergens, 300 calories', ['No allergens, 300 calories']),
+    'comma-combined no allergens and calorie count disclosure is allowed',
+  );
+  assertOrThrow(
+    !containsUnsupportedClaim('300 calories, no added sugar', ['300 calories, no added sugar']),
+    'calorie disclosure with unrelated comma-separated negation is allowed',
+  );
+  assertOrThrow(
+    !containsUnsupportedClaim('Allergens: dairy, not vegan', ['Allergens: dairy, not vegan']),
+    'allergen disclosure with unrelated comma-separated negation is allowed',
+  );
+  assertOrThrow(
+    !containsUnsupportedClaim('Allergy warning: peanuts, not gluten-free', [
+      'Allergy warning: peanuts, not gluten-free',
+    ]),
+    'allergy warning with unrelated comma-separated negation is allowed',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Allergens: dairy', ['Allergen not detected, 300 calories']),
+    'same-subclause negation still disqualifies affirmative allergen disclosure',
+  );
+  assertOrThrow(
     !containsUnsupportedClaim('Allergen: dairy', ['Allergen: dairy']),
     'verbatim singular allergen disclosure is allowed',
   );

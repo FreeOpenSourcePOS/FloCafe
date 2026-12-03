@@ -1948,11 +1948,18 @@ export function retainRestoreSafetyCopy(
   recoveryPath: string,
   schemaVersion: number,
 ): string | null {
+  const backupDir = getBackupDir();
   const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
   const retainedPath = path.join(
-    getBackupDir(),
+    backupDir,
     `flo-backup-${timestamp}-pre-restore-v${schemaVersion}.db`,
   );
+  const stagedPath = path.join(
+    backupDir,
+    `.${path.basename(retainedPath)}.tmp-${crypto.randomBytes(4).toString('hex')}`,
+  );
+  let promoted = false;
+  let completed = false;
   try {
     if (!pathEntryExists(recoveryPath)) return null;
     // The replacement journal snapshots the live file with a raw copy, so the
@@ -1976,13 +1983,32 @@ export function retainRestoreSafetyCopy(
       snapshotDb.close();
     }
     syncFile(recoveryPath);
-    fs.copyFileSync(recoveryPath, retainedPath);
-    syncFile(retainedPath);
-    syncDirectory(getBackupDir());
+    fs.copyFileSync(recoveryPath, stagedPath);
+    const retainedDb = new Database(stagedPath);
+    try {
+      clearAiPrivateDataForBackup(retainedDb);
+    } finally {
+      retainedDb.close();
+    }
+    for (const sidecar of [`${stagedPath}-wal`, `${stagedPath}-shm`, `${stagedPath}-journal`]) {
+      try {
+        if (pathEntryExists(sidecar)) fs.unlinkSync(sidecar);
+      } catch {}
+    }
+    syncFile(stagedPath);
+    fs.renameSync(stagedPath, retainedPath);
+    promoted = true;
+    syncDirectory(backupDir);
+    completed = true;
   } catch (error) {
     // Retention is a safety net, never a reason to fail a committed restore.
     console.warn('[DB] Could not retain the pre-restore safety copy:', error);
     return null;
+  } finally {
+    if (!completed) {
+      removeDatabaseFiles(stagedPath);
+      if (promoted) removeDatabaseFiles(retainedPath);
+    }
   }
   try {
     const existing = fs
@@ -2980,10 +3006,15 @@ type BackupOptions = { stagingDirectory?: string };
 export function clearAiPrivateDataForBackup(backupDb: Database.Database): void {
   const tables = new Set(getTables(backupDb));
   const ordered = ['ai_messages', 'ai_batches', 'ai_proposals', 'ai_conversations', 'ai_usage'];
+  const present = ordered.filter((table) => tables.has(table));
+  if (present.length === 0) return;
+  backupDb.pragma('secure_delete = ON');
   backupDb.transaction(() => {
-    for (const table of ordered)
-      if (tables.has(table)) backupDb.prepare(`DELETE FROM ${table}`).run();
+    for (const table of present) {
+      backupDb.prepare(`DELETE FROM ${table}`).run();
+    }
   })();
+  backupDb.exec('VACUUM');
 }
 
 /** Backups are never allowed to carry schema drift, whatever state the live file was in. */
@@ -3132,6 +3163,7 @@ export async function createBackupUnlocked(
         stagedTargetPath,
         `${tempPath}-wal`,
         `${tempPath}-shm`,
+        `${tempPath}-journal`,
       ].filter((value): value is string => Boolean(value))) {
         try {
           if (pathEntryExists(filePath)) fs.unlinkSync(filePath);
@@ -6633,6 +6665,7 @@ export function restoreBackup(
       } catch (error: any) {
         const committedJournal = readReplacementJournal(journalPath);
         if (committedJournal?.phase === 'committed') {
+          clearAiCredential();
           // The replacement is authoritative once the committed journal is durable.
           // Do not roll it back after a post-commit error; Drive invalidation and
           // artifact cleanup must finish from the durable boundary.
@@ -10640,6 +10673,16 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
       `);
     },
   },
+  {
+    version: 137,
+    name: 'drop_unused_ai_tables',
+    up: () => {
+      db.exec(`
+        DROP TABLE IF EXISTS ai_style_profiles;
+        DROP TABLE IF EXISTS ai_image_templates;
+      `);
+    },
+  },
 ];
 
 /** Printed table codes, and customers asking staff for help from the ordering page. */
@@ -10959,8 +11002,8 @@ export function backfillWhatsAppMessageAttempts(
   `);
 }
 
-function syncBackupBeforeMigration(fromVersion: number, toVersion: number): void {
-  if (buildingIdealSchema) return;
+export function syncBackupBeforeMigration(fromVersion: number, toVersion: number): string | null {
+  if (buildingIdealSchema) return null;
   let targetPath = '';
   let completed = false;
   try {
@@ -10988,6 +11031,7 @@ function syncBackupBeforeMigration(fromVersion: number, toVersion: number): void
     try {
       backupDb = new Database(targetPath);
       backupDb.pragma('journal_mode = DELETE');
+      clearAiPrivateDataForBackup(backupDb);
       backupDb.exec(`
         CREATE TABLE IF NOT EXISTS _flo_meta (
           key TEXT PRIMARY KEY,
@@ -11017,6 +11061,7 @@ function syncBackupBeforeMigration(fromVersion: number, toVersion: number): void
     console.log(
       `[DB] Auto-backup before migrating v${fromVersion} → v${toVersion} created at ${targetPath}`,
     );
+    return targetPath;
   } catch (err: any) {
     console.error(`[DB] Auto-backup before migration failed:`, err.message);
     throw new Error(
@@ -11024,7 +11069,12 @@ function syncBackupBeforeMigration(fromVersion: number, toVersion: number): void
     );
   } finally {
     if (!completed && targetPath) {
-      for (const filePath of [targetPath, `${targetPath}-wal`, `${targetPath}-shm`]) {
+      for (const filePath of [
+        targetPath,
+        `${targetPath}-wal`,
+        `${targetPath}-shm`,
+        `${targetPath}-journal`,
+      ]) {
         try {
           if (pathEntryExists(filePath)) fs.unlinkSync(filePath);
         } catch {}

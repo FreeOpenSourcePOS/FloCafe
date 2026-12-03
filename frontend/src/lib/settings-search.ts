@@ -5,6 +5,7 @@ export type SettingsTabValue =
   | 'sounds'
   | 'demo'
   | 'integrations'
+  | 'ai'
   | 'appearance'
   | 'tax'
   | 'pos'
@@ -35,6 +36,7 @@ export interface SettingsPermissions {
   canManageDatabase: boolean;
   canImportCustomers: boolean;
   canManageIntegrations: boolean;
+  canManageAi: boolean;
 }
 
 export const DEFAULT_SETTINGS_PERMISSIONS: SettingsPermissions = {
@@ -46,6 +48,7 @@ export const DEFAULT_SETTINGS_PERMISSIONS: SettingsPermissions = {
   canManageDatabase: true,
   canImportCustomers: true,
   canManageIntegrations: true,
+  canManageAi: true,
 };
 
 export type SettingsPermissionKey = keyof SettingsPermissions;
@@ -78,6 +81,7 @@ export interface SettingsTranslatorMap {
   qrMenu?: SettingsTranslateFn;
   update?: SettingsTranslateFn;
   productAnalytics?: SettingsTranslateFn;
+  ai?: SettingsTranslateFn;
 }
 
 export type SettingsTranslatorInput = SettingsTranslatorMap | SettingsTranslateFn;
@@ -1612,6 +1616,31 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
     titleKey: 'integrationsTitle',
     hintKey: 'integrationsHint',
     keywords: ['api', 'api key', 'webhook', 'webhooks', 'integration', 'website', 'menu sync'],
+  },
+  // ─── Data: AI Assistant (canManageAi) ──────────────────────────────────────
+  {
+    id: 'ai-assistant',
+    tab: 'ai',
+    permission: 'canManageAi',
+    groupLabelKey: 'navGroupData',
+    tabLabelKey: 'tabAi',
+    titleKey: 'ai:settingsTitle',
+    fallbackTitleKey: 'tabAi',
+    hintKey: 'ai:settingsHint',
+    fallbackHintKey: 'tabAi',
+    extraKeys: ['ai:provider', 'ai:chatModel', 'ai:monthlyBudget', 'ai:consent'],
+    keywords: [
+      'ai',
+      'ai assistant',
+      'assistant',
+      'openrouter',
+      'openai',
+      'openai-compatible',
+      'local model',
+      'llm',
+      'voice',
+      'budget',
+    ],
   },
 
   // ─── Integrations: Mobile Access (canManageMobileAccess) ───────────────────

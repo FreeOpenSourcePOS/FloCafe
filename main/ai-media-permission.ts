@@ -15,6 +15,8 @@ export function allowAiAudioCapture(
   }
 }
 
+const TRUSTED_ORIGIN_PERMISSIONS = new Set(['usb', 'clipboard-sanitized-write', 'fullscreen']);
+
 export function allowTrustedAppPermission(
   permission: string,
   requestingUrl: string,
@@ -28,7 +30,7 @@ export function allowTrustedAppPermission(
     return false;
   }
   if (!sameOrigin) return false;
-  if (permission === 'usb') return true;
+  if (TRUSTED_ORIGIN_PERMISSIONS.has(permission)) return true;
   return allowAiAudioCapture(permission, requestingUrl, mediaTypes, trustedOrigin);
 }
 

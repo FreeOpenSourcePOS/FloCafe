@@ -44,6 +44,7 @@ function createTranslatorsForLocale(bundle: LocaleBundle): SettingsTranslatorMap
     qrMenu: makeNamespaceTranslator('qrMenu'),
     update: makeNamespaceTranslator('update'),
     productAnalytics: makeNamespaceTranslator('productAnalytics'),
+    ai: makeNamespaceTranslator('ai'),
   };
 }
 
@@ -72,6 +73,7 @@ const enTranslators = createTranslatorsForLocale(enBundle);
     'mobile-access',
     'data',
     'integrations',
+    'ai',
     'orderflow',
     'account',
     'privacy',
@@ -198,6 +200,7 @@ const enTranslators = createTranslatorsForLocale(enBundle);
     canManageDatabase: false,
     canImportCustomers: false,
     canManageIntegrations: false,
+    canManageAi: false,
   };
 
   assert.equal(searchSettingsCatalog('google contacts', enTranslators)[0]?.tab, 'customers');

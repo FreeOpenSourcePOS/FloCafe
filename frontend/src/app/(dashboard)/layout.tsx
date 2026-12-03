@@ -125,7 +125,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         {pathname !== '/kds' && (
           <SoundAlertCenter key={userId} transport={dashboardSound} surface="pos" inStatusBar />
         )}
-        {pathname !== '/kds' && <AiAssistantPanel />}
+        {pathname !== '/kds' && <AiAssistantPanel key={userId ?? 'anon'} />}
         <UpdateAvailableDialog />
         {!isPos && <ProductAnalyticsDialog />}
         <DiagnosticsPromptCard />

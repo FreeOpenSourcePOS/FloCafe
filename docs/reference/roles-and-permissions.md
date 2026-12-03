@@ -24,8 +24,8 @@ executable catalog — every permission id, its area, its shipped default roles,
 owner-configurable, and its risk tier. `authorization.manage` and `staff.privileged.manage` are
 marked `configurable: false`; they are protected and always resolve to the active owner (see
 [Resolution model](#resolution-model)). `orders.item.price_override`, `bills.delete`,
-`offline-mode.manage`, `demo-mode.manage`, and `audit.security.view` are also `configurable: false`:
-no override can grant them, so they stay with the owner.
+`offline-mode.manage`, `demo-mode.manage`, `audit.security.view`, and `ai.manage` are also
+`configurable: false`: no override can grant them, so they stay with the owner.
 
 For each permission, the effective value for a request resolves in this order:
 
@@ -147,14 +147,15 @@ An owner can flip any configurable cell for a role, or for one user, from the in
 | System       | Turn Offline mode on or off                                |   ✓   |    —    |    —    |   —    |  —   |
 | System       | Start Demo mode and delete demo data                       |   ✓   |    —    |    —    |   —    |  —   |
 | System       | Manage mobile access (FloAdmin sync and device pairing)    |   ✓   |    —    |    —    |   —    |  —   |
+| System       | Use the optional AI assistant                              |   ✓   |    ✓    |    —    |   —    |  —   |
+| System       | Configure AI assistant provider, credentials, and budgets  |   ✓   |    —    |    —    |   —    |  —   |
 | Orders       | Use the standalone Server App                              |   ✓   |    ✓    |    —    |   ✓    |  —   |
 | Orders       | Manage channel orders (inbox accept, reject, and pause)    |   ✓   |    ✓    |    ✓    |   —    |  —   |
 | Support      | Contact support and view diagnostics                       |   ✓   |    ✓    |    ✓    |   ✓    |  ✓   |
 
-`authorization.manage` and `staff.privileged.manage` (the last two Staff rows a non-owner will
-never see change), `orders.item.price_override`, `bills.delete`, `offline-mode.manage`,
-`demo-mode.manage`, and `audit.security.view` are not editable in the table above; every other row
-is `configurable: true` in `shared/permissions.ts` and can be overridden per role or per user.
+The non-configurable owner-only permissions listed in [Source of truth](#source-of-truth) are not
+editable in the table above; every other row is `configurable: true` in `shared/permissions.ts` and
+can be overridden per role or per user.
 
 ## Scope notes
 

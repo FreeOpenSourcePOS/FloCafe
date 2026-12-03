@@ -24,6 +24,7 @@ const SOURCE_ACRONYMS: Readonly<Record<string, string>> = {
   kds: 'KDS',
   api: 'API',
   qr: 'QR',
+  ai: 'AI',
 };
 
 /** Translated names for the ids the audit API returns. Unknown ids are shown as is. */

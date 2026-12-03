@@ -51,7 +51,8 @@ export class FelBuildError extends Error {
       | 'fel_total_mismatch'
       | 'fel_nit_required'
       | 'fel_empty_document'
-      | 'fel_invalid_nit',
+      | 'fel_invalid_nit'
+      | 'fel_invalid_line',
     message: string,
   ) {
     super(message);

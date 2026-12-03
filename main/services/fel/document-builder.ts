@@ -53,6 +53,20 @@ export function buildDocElectronico(
   if (source.lines.length === 0) {
     throw new FelBuildError('fel_empty_document', 'The bill has no lines to certify');
   }
+  source.lines.forEach((line, index) => {
+    let quantity: Decimal;
+    try {
+      quantity = new FelDecimal(line.quantity);
+    } catch {
+      quantity = new FelDecimal(NaN);
+    }
+    if (!quantity.isFinite() || quantity.lte(0)) {
+      throw new FelBuildError('fel_invalid_line', `Line ${index + 1} has an invalid quantity`);
+    }
+    if (!Number.isInteger(line.grossCents) || line.grossCents < 0) {
+      throw new FelBuildError('fel_invalid_line', `Line ${index + 1} has an invalid amount`);
+    }
+  });
   if (!receiver.isCf) {
     if (!receiver.nit) throw new FelBuildError('fel_nit_required', 'Receiver NIT is required');
     if (!/^[0-9]+K?$/.test(receiver.nit)) {

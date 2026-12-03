@@ -35,8 +35,6 @@ import type { PrinterCutMode } from './profiles';
 
 export type { PrintWarning };
 
-const RECEIPT_BRANDING = 'Powered by FloPOS (flopos.com)';
-
 const ESC_POS_CONTROL_TOKEN_RE =
   /\{\/?(?:CENTER|BOLD|DOUBLE_HEIGHT|DOUBLE_WIDTH|FONT_B)\}|\{(?:CUT|FEED|INIT|STORE_NAME|FINANCIAL)\}/g;
 const ARABIC_SCRIPT_GLOBAL_RE =
@@ -498,13 +496,6 @@ export function pushCenteredWrapped(
     return;
   }
   for (const line of wrapText(normalized, cols)) lines.push('{CENTER}' + line + '{/CENTER}');
-}
-
-export function appendPoweredByFooter(lines: string[], cols: number = 48): void {
-  lines.push('', '');
-  for (const line of wrapText(RECEIPT_BRANDING, cols)) {
-    lines.push('{CENTER}{FONT_B}' + line + '{/FONT_B}{/CENTER}');
-  }
 }
 
 export function normalizeThermalText(

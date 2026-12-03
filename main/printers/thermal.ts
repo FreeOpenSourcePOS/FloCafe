@@ -142,7 +142,6 @@ import {
   wrapText,
   pushWrapped,
   pushCenteredWrapped,
-  appendPoweredByFooter,
   normalizeThermalText,
   safePrinterText,
   resolveCurrencyPrefix,
@@ -168,7 +167,6 @@ export {
   wrapText,
   pushWrapped,
   pushCenteredWrapped,
-  appendPoweredByFooter,
   normalizeThermalText,
   resolveCurrencyPrefix,
   appendCashDrawerPulse,
@@ -3650,7 +3648,6 @@ function escposLineTemplateV1Lines(
           )) +
         '{/CENTER}',
     );
-  if (payload?.footer?.includePoweredByFloPOS !== false) appendPoweredByFooter(lines, cols);
   lines.push('{CUT}');
 
   return { lines, columns: cols, financialLineRanges, rasterGroups };

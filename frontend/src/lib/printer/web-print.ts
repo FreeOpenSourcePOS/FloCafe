@@ -24,7 +24,6 @@ import {
   resolveBillPrintLanguages,
   resolveReadyBillPrintLanguages,
 } from './print-document';
-import { RECEIPT_BRANDING_NAME } from './branding';
 import { LANGUAGES, type Language } from '@/lib/i18n/languages';
 import {
   getBlock,
@@ -609,7 +608,6 @@ function renderBillPage(
     <div class="footer">
       ${messages?.footerNote ? `<p>${escapeHtml(messages.footerNote.text)}</p>` : `<p>${escapeHtml(L.thankYou)}</p>`}
       ${hasTax ? `<p>${escapeHtml(L.taxIncluded)}</p>` : ''}
-      <p class="powered-by">${escapeHtml(RECEIPT_BRANDING_NAME)}</p>
     </div>
   </div>`;
 
@@ -693,7 +691,6 @@ export function getPaperStyles(size: PaperSize, textSize?: PrinterTextSize): str
     .totals-table td { padding: 4px 6px; color: #000; }
     .total-row { border-top: 2px solid #000; font-size: 16px; font-weight: 700; color: #000; }
     .footer { text-align: center; margin-top: 16px; padding-top: 10px; border-top: 1px solid #000; color: #000; }
-    .powered-by { font-size: 11px; font-weight: 600; margin-top: 8px; color: #000; }
     .text-end { text-align: end !important; }
     .num { unicode-bidi: isolate; white-space: nowrap; }
     .ltr { direction: ltr; unicode-bidi: isolate; }
@@ -727,12 +724,6 @@ export function getPaperStyles(size: PaperSize, textSize?: PrinterTextSize): str
           : normalizedTextSize === 'large'
             ? '18px'
             : '16px';
-      const poweredByFontSize =
-        normalizedTextSize === 'extra_large'
-          ? '13px'
-          : normalizedTextSize === 'large'
-            ? '12px'
-            : '11px';
       const bodyWeight = normalizedTextSize === 'extra_large' ? 700 : 600;
       return (
         baseStyles +
@@ -748,7 +739,6 @@ export function getPaperStyles(size: PaperSize, textSize?: PrinterTextSize): str
         .items-table td { color: #000; border-bottom: 1px dashed #000; font-size: ${bodyFontSize}; font-weight: ${bodyWeight}; }
         .total-row { color: #000; border-top: 2px solid #000; font-size: ${totalFontSize}; font-weight: 700; }
         .footer { color: #000; border-top: 1px solid #000; }
-        .powered-by { color: #000; font-size: ${poweredByFontSize}; font-weight: 600; }
         .tax-table, .payments-table { width: 100%; margin-inline-start: 0; }
         .items-table th, .items-table td, .tax-table td, .totals-table td, .payments-table td { padding: 2px 4px; }
         .bill-container { overflow-wrap: anywhere; word-break: break-word; }
@@ -787,12 +777,6 @@ export function getPaperStyles(size: PaperSize, textSize?: PrinterTextSize): str
           : normalizedTextSize === 'large'
             ? '20px'
             : '18px';
-      const poweredByFontSize =
-        normalizedTextSize === 'extra_large'
-          ? '13px'
-          : normalizedTextSize === 'large'
-            ? '12px'
-            : '11px';
       const bodyWeight = normalizedTextSize === 'extra_large' ? 700 : 600;
       return (
         baseStyles +
@@ -808,7 +792,6 @@ export function getPaperStyles(size: PaperSize, textSize?: PrinterTextSize): str
         .items-table td { color: #000; border-bottom: 1px dashed #000; font-size: ${bodyFontSize}; font-weight: ${bodyWeight}; }
         .total-row { color: #000; border-top: 2px solid #000; font-size: ${totalFontSize}; font-weight: 700; }
         .footer { color: #000; border-top: 1px solid #000; }
-        .powered-by { color: #000; font-size: ${poweredByFontSize}; font-weight: 600; }
         .tax-table, .payments-table { width: 100%; margin-inline-start: 0; }
       `
       );

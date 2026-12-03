@@ -23,7 +23,6 @@ import {
 } from '../../shared/print/width';
 import {
   addonRows,
-  appendPoweredByFooter,
   buildEscPos,
   financialRows,
   formatCurrency,
@@ -854,7 +853,6 @@ export function renderBillDocumentToCompactLines(
     messageFooterSourceLines,
     messageFooterSourceControlLines,
   );
-  appendPoweredByFooter(lines, cols);
   lines.push('{CUT}');
 
   return lines;

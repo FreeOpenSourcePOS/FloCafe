@@ -495,7 +495,7 @@
     ],
     "publish": {
       "provider": "github",
-      "owner": "FreeOpenSourcePOS",
+      "owner": "jfernandogt",
       "repo": "FloCafe",
       "releaseType": "release",
       "channel": "latest"

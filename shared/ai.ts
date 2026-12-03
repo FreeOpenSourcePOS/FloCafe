@@ -90,32 +90,36 @@ const NEGATION_PREFIX_RE =
   /\b(?:not|non|no|never|without|isn't|aren't|doesn't|don't|isn’t|aren’t|doesn’t|don’t)(?:\s+(?:contain(?:s|ing)?|have|has|having|include(?:s|ing)?|suitable\s+for))?(?:\s+(?:any|all|known|common|major|added|a|an|the|top[\s-]?\d+)){0,2}[\s-]*$/i;
 
 const ABSENCE_PREFIX_RE =
-  /(?:(?<![a-z0-9.,])0|\b(?:zero|free\s+(?:of|from)))(?:\s+(?:any|all|known|common|major|added|a|an|the|top[\s-]?\d+)){0,2}[\s-]*$/i;
+  /(?:(?<![a-z0-9.,])0+(?:[.,]0+)?(?![0-9.,])|\b(?:zero|free\s+(?:of|from)))(?:\s+(?:any|all|known|common|major|added|a|an|the|top[\s-]?\d+)){0,2}[\s-]*$/i;
 
-const ABSENCE_SUFFIX_RE = /^s?(?:(?:-|\s+)free\b|:\s*(?:none|zero|0(?![0-9.,]))\b)/i;
+const ABSENCE_SUFFIX_RE =
+  /^s?(?:(?:-|\s+)free\b|:\s*(?:(?:none|zero)\b|0+(?:[.,]0+)?(?![0-9.,])))/i;
 
 const NEGATION_FACT_CLAUSE_RE =
   /\b(?:not|no|non|never|without|isn't|aren't|doesn't|don't|isn’t|aren’t|doesn’t|don’t)\b/i;
 
-const DISQUALIFYING_FACT_CLAUSE_RE =
-  /\b(?:not|no|non|never|without|unsuitable|may\s+contain|contains|traces|trace\s+of|avoid|except|warning|caution|unsafe|isn't|aren't|doesn't|don't|isn’t|aren’t|doesn’t|don’t)\b/i;
+const DISQUALIFYING_FACT_SENTENCE_RE =
+  /\b(?:not|no|non|never|without|unsuitable|may\s+contain|traces|trace\s+of|avoid|except|warning|caution|unsafe|isn't|aren't|doesn't|don't|isn’t|aren’t|doesn’t|don’t)\b/i;
 
-const WARNING_FACT_CLAUSE_RE =
-  /\b(?:unsuitable|may\s+contain|contains(?!\s+(?:no|zero|0)\b)|traces|trace\s+of|avoid|except|warning|caution|unsafe)\b/i;
+const CONTAINS_SUBCLAUSE_RE = /\bcontains\b/i;
 
-const CLAUSE_SPLIT_RE = /(?:[.,](?!\d)|[;|!?\n])+/;
+const WARNING_FACT_SENTENCE_RE =
+  /\b(?:unsuitable|may\s+contain|contains(?!\s+(?:(?:no|zero)\b|0+(?:[.,]0+)?(?![0-9.,])))|traces|trace\s+of|avoid|except|warning|caution|unsafe)\b/i;
+
+const SENTENCE_SPLIT_RE = /(?:[.](?!\d)|[;|!?\n])+/;
+const SUBCLAUSE_SPLIT_RE = /(?:[.,](?!\d)|[;|!?\n])+/;
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function splitClauses(value: string): string[] {
-  const clauses: string[] = [];
-  for (const part of value.split(CLAUSE_SPLIT_RE)) {
+function splitBy(value: string, delimiter: RegExp): string[] {
+  const parts: string[] = [];
+  for (const part of value.split(delimiter)) {
     const trimmed = part.trim();
-    if (trimmed) clauses.push(trimmed);
+    if (trimmed) parts.push(trimmed);
   }
-  return clauses;
+  return parts;
 }
 
 function inspectClaimMentions(
@@ -125,7 +129,7 @@ function inspectClaimMentions(
   const re = new RegExp(`(?<![a-z0-9])${escapeRegex(claim)}`, 'g');
   let affirmative = false;
   let negated = false;
-  for (const clause of splitClauses(haystack.toLowerCase())) {
+  for (const clause of splitBy(haystack.toLowerCase(), SUBCLAUSE_SPLIT_RE)) {
     re.lastIndex = 0;
     let match: RegExpExecArray | null;
     while ((match = re.exec(clause)) !== null) {
@@ -149,29 +153,41 @@ function inspectClaimMentions(
   return { affirmative, negated };
 }
 
-function splitFactClauses(recordedFacts: readonly string[]): string[] {
-  const clauses: string[] = [];
+function splitFactSentences(recordedFacts: readonly string[]): string[] {
+  const sentences: string[] = [];
   for (const fact of recordedFacts) {
-    clauses.push(...splitClauses(fact));
+    sentences.push(...splitBy(fact, SENTENCE_SPLIT_RE));
   }
-  return clauses;
+  return sentences;
 }
 
 function factSupportsClaim(
-  clauses: readonly string[],
+  sentences: readonly string[],
   claim: string,
 ): { affirmative: boolean; negated: boolean } {
   let affirmative = false;
   let negated = false;
-  const affirmativeDisqualifier = NEGATIVE_ATTRIBUTE_CLAIMS.has(claim)
-    ? NEGATION_FACT_CLAUSE_RE
-    : DISQUALIFYING_FACT_CLAUSE_RE;
-  for (const clause of clauses) {
-    const mentions = inspectClaimMentions(clause, claim);
-    if (mentions.affirmative && !affirmativeDisqualifier.test(clause)) {
-      affirmative = true;
+  const isNegativeAttribute = NEGATIVE_ATTRIBUTE_CLAIMS.has(claim);
+  for (const sentence of sentences) {
+    const mentions = inspectClaimMentions(sentence, claim);
+    if (mentions.affirmative) {
+      if (isNegativeAttribute) {
+        if (!NEGATION_FACT_CLAUSE_RE.test(sentence)) {
+          affirmative = true;
+        }
+      } else if (!DISQUALIFYING_FACT_SENTENCE_RE.test(sentence)) {
+        for (const subclause of splitBy(sentence, SUBCLAUSE_SPLIT_RE)) {
+          if (
+            inspectClaimMentions(subclause, claim).affirmative &&
+            !CONTAINS_SUBCLAUSE_RE.test(subclause)
+          ) {
+            affirmative = true;
+            break;
+          }
+        }
+      }
     }
-    if (mentions.negated && !WARNING_FACT_CLAUSE_RE.test(clause)) {
+    if (mentions.negated && !WARNING_FACT_SENTENCE_RE.test(sentence)) {
       negated = true;
     }
   }
@@ -179,11 +195,11 @@ function factSupportsClaim(
 }
 
 export function containsUnsupportedClaim(text: string, recordedFacts: readonly string[]): boolean {
-  const clauses = splitFactClauses(recordedFacts);
+  const sentences = splitFactSentences(recordedFacts);
   return CLAIM_TERMS.some((claim) => {
     const inText = inspectClaimMentions(text, claim);
     if (!inText.affirmative && !inText.negated) return false;
-    const inFacts = factSupportsClaim(clauses, claim);
+    const inFacts = factSupportsClaim(sentences, claim);
     if (inText.affirmative && !inFacts.affirmative) return true;
     if (NEGATIVE_ATTRIBUTE_CLAIMS.has(claim) && inText.negated && !inFacts.negated) return true;
     return false;

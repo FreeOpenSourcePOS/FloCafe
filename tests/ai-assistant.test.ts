@@ -944,6 +944,58 @@ async function main() {
     'calories 0 is rejected when stored facts list calorie count',
   );
   assertOrThrow(
+    containsUnsupportedClaim('0.0 calories', ['300 calories']),
+    'decimal 0.0 calories is rejected when stored facts list calorie count',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('0.00 calories', ['300 calories']),
+    'decimal 0.00 calories is rejected when stored facts list calorie count',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Calories: 0.0', ['300 calories']),
+    'calories 0.0 is rejected when stored facts list calorie count',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Gluten-free', ['Gluten-free, may contain traces of wheat']),
+    'comma-appended cross-contact warning disqualifies gluten-free claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Nut-free', ['Nut-free, traces of peanuts']),
+    'comma-appended traces warning disqualifies nut-free claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Vegan', ['Vegan, warning: contains dairy']),
+    'comma-appended warning disqualifies vegan claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Vegan', ['Vegan, may contain dairy']),
+    'comma-appended may contain disqualifies vegan claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Allergen-free', ['Allergen-free, warning: may contain nuts']),
+    'comma-appended warning disqualifies allergen-free claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Allergen-free', ['Allergen-free, contains milk']),
+    'comma-appended contains milk disqualifies allergen-free claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Dairy-free', ['Dairy-free, except caramel topping']),
+    'comma-appended except qualifier disqualifies dairy-free claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Organic', ['Organic, not certified']),
+    'comma-appended negation disqualifies organic claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Allergen-free', ['Allergen-free (contains 0.5g milk)']),
+    'fractional non-zero contains warning disqualifies allergen-free claim',
+  );
+  assertOrThrow(
+    !containsUnsupportedClaim('Contains 0.0 calories', ['Contains 0.0 calories']),
+    'verbatim contains 0.0 calories fact is allowed',
+  );
+  assertOrThrow(
     !containsUnsupportedClaim('Allergen: dairy', ['Allergen: dairy']),
     'verbatim singular allergen disclosure is allowed',
   );

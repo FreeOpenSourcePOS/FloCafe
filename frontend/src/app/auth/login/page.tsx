@@ -298,7 +298,13 @@ function LoginContent() {
     <div className="min-h-screen flex items-center justify-center bg-background px-4">
       <div className="w-full max-w-md">
         <div className="text-center mb-6">
-          <img src="/logo.svg" alt="Flo" width={96} height={96} className="mx-auto mb-3" />
+          <img
+            src="/brand-logo.png"
+            alt="Comida a la Vista"
+            width={320}
+            height={183}
+            className="brand-logo mx-auto mb-3 h-auto w-80 max-w-full"
+          />
           <p className="text-muted-foreground mt-2">{t('signInTitle')}</p>
         </div>
         {dbError && (

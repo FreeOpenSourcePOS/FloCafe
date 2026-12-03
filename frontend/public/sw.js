@@ -1,11 +1,11 @@
-const CACHE_NAME = 'flo-v19';
+const CACHE_NAME = 'flo-v20';
 const PRECACHE_URLS = [
   '/dashboard',
   '/pos',
   '/manifest.json',
   '/icon-192.png',
   '/icon-512.png',
-  '/logo.svg',
+  '/brand-logo.png',
 ];
 
 self.addEventListener('install', (event) => {

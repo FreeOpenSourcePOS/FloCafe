@@ -8,6 +8,55 @@ export type PaperSize = 'thermal58' | 'thermal80';
 export type PrinterPrintMode = 'escpos' | 'browser';
 export type CoreBillTemplate = 'classic' | 'compact';
 export type BillTemplate = CoreBillTemplate | (string & {});
+export type AutoLockMinutes = 0 | 1 | 5 | 15 | 30;
+export type ServiceModel = 'qsr' | 'finedine' | 'hybrid';
+
+export function normalizeServiceModel(value: unknown): ServiceModel {
+  return value === 'qsr' || value === 'hybrid' ? value : 'finedine';
+}
+
+export function applyServiceModelChange<
+  T extends { serviceModel: ServiceModel; tablesRequired: boolean },
+>(
+  form: T,
+  nextModel: ServiceModel,
+): { nextForm: T; touchedFields: Array<'serviceModel' | 'tablesRequired'> } {
+  if (nextModel === 'hybrid') {
+    return {
+      nextForm: { ...form, serviceModel: nextModel, tablesRequired: true },
+      touchedFields: ['serviceModel', 'tablesRequired'],
+    };
+  }
+  return {
+    nextForm: { ...form, serviceModel: nextModel },
+    touchedFields: ['serviceModel'],
+  };
+}
+
+export function resolveSavedTablesRequired(
+  serverTablesRequired: unknown,
+  serviceModel: ServiceModel,
+  formTablesRequired: boolean,
+): boolean {
+  if (typeof serverTablesRequired === 'boolean') return serverTablesRequired;
+  return serviceModel === 'hybrid' ? true : formTablesRequired;
+}
+
+/** Hybrid venues pay after service only at the table; the global billing type governs every other mode. */
+export function isPrepaidBilling(
+  billingType: 'postpaid' | 'prepaid',
+  serviceModel: ServiceModel,
+  orderType: string | null | undefined,
+): boolean {
+  if (serviceModel === 'hybrid') return orderType !== 'dine_in';
+  return billingType === 'prepaid';
+}
+
+export function normalizeAutoLockMinutesValue(value: unknown): AutoLockMinutes {
+  const num = typeof value === 'number' ? value : Number(String(value ?? '0').trim());
+  if (num === 1 || num === 5 || num === 15 || num === 30) return num;
+  return 0;
+}
 
 export interface PosSettingsState {
   showProductImages: boolean;
@@ -15,6 +64,7 @@ export interface PosSettingsState {
   // Auto-advances phone to name when typed digits form a valid number.
   enforcePhoneLength: boolean;
   billingType: 'postpaid' | 'prepaid';
+  serviceModel: ServiceModel;
   tablesRequired: boolean;
   // UI language synced from tenant on auth load with browser default fallback.
   language: Language;
@@ -46,6 +96,7 @@ export interface PosSettingsState {
   billShowCustomerPhone: boolean;
   billDeliveryShowCustomerPhoneAlways: boolean;
   billShowTableNumber: boolean;
+  billShowLargeOrderNumber: boolean;
   // Thermal printer unicode support
   printerUseUnicode: boolean;
   // Printer firmware Arabic/Persian shaping; disabled by default for generic hardware.
@@ -60,10 +111,13 @@ export interface PosSettingsState {
   // Print language policies synced from backend settings.
   billLanguagePolicy: ReceiptLanguagePolicy;
   kotLanguagePolicy: KotLanguagePolicy;
+  // Idle auto-lock timeout in minutes (0 = off).
+  autoLockMinutes: AutoLockMinutes;
   // Actions
   setShowProductImages: (show: boolean) => void;
   setCustomerMandatory: (mandatory: boolean) => void;
   setEnforcePhoneLength: (enabled: boolean) => void;
+  setAutoLockMinutes: (minutes: AutoLockMinutes) => void;
   setLanguage: (lang: Language) => void;
   setPrinterPaperSize: (size: PaperSize) => void;
   setPrinterEnabled: (enabled: boolean) => void;
@@ -90,7 +144,9 @@ export interface PosSettingsState {
   setBillShowCustomerPhone: (v: boolean) => void;
   setBillDeliveryShowCustomerPhoneAlways: (v: boolean) => void;
   setBillShowTableNumber: (v: boolean) => void;
+  setBillShowLargeOrderNumber: (v: boolean) => void;
   setBillingType: (v: 'postpaid' | 'prepaid') => void;
+  setServiceModel: (v: ServiceModel) => void;
   setTablesRequired: (v: boolean) => void;
   setPrinterUseUnicode: (v: boolean) => void;
   setPrinterArabicShaping: (v: boolean) => void;
@@ -124,6 +180,8 @@ export interface ReceiptSettingsHydrationData {
   billDeliveryShowCustomerPhoneAlways?: boolean | string | null;
   bill_show_table_number?: boolean | string | null;
   billShowTableNumber?: boolean | string | null;
+  bill_show_large_order_number?: boolean | string | null;
+  billShowLargeOrderNumber?: boolean | string | null;
   receipt_logo?: string | null;
   receiptLogo?: string | null;
   receipt_logo_raster?: string | null;
@@ -137,8 +195,12 @@ export interface ReceiptSettingsHydrationData {
   billTemplateSource?: 'core' | 'pack' | 'merchant' | null;
   billing_type?: string | null;
   billingType?: string | null;
+  service_model?: string | null;
+  serviceModel?: string | null;
   tables_required?: boolean | string | null;
   tablesRequired?: boolean | string | null;
+  auto_lock_minutes?: number | string | null;
+  autoLockMinutes?: number | string | null;
 }
 
 export const usePosSettingsStore = create<PosSettingsState>()(
@@ -148,6 +210,7 @@ export const usePosSettingsStore = create<PosSettingsState>()(
       customerMandatory: false,
       enforcePhoneLength: false,
       billingType: 'postpaid',
+      serviceModel: 'finedine',
       tablesRequired: true,
       language: 'en',
       // Printer defaults
@@ -178,6 +241,7 @@ export const usePosSettingsStore = create<PosSettingsState>()(
       billShowCustomerPhone: true,
       billDeliveryShowCustomerPhoneAlways: true,
       billShowTableNumber: true,
+      billShowLargeOrderNumber: true,
       printerUseUnicode: false,
       printerArabicShaping: false,
       printerTrimDecimals: false,
@@ -190,10 +254,13 @@ export const usePosSettingsStore = create<PosSettingsState>()(
       // the backend settings API (#441).
       billLanguagePolicy: defaultPrintLanguagePolicy(),
       kotLanguagePolicy: defaultPrintLanguagePolicy(),
+      autoLockMinutes: 0,
       // Actions
       setShowProductImages: (show) => set({ showProductImages: show }),
       setCustomerMandatory: (mandatory) => set({ customerMandatory: mandatory }),
       setEnforcePhoneLength: (enabled) => set({ enforcePhoneLength: enabled }),
+      setAutoLockMinutes: (autoLockMinutes) =>
+        set({ autoLockMinutes: normalizeAutoLockMinutesValue(autoLockMinutes) }),
       setLanguage: (language) => set({ language }),
       setPrinterPaperSize: (size) => set({ printerPaperSize: size }),
       setPrinterEnabled: (enabled) => set({ printerEnabled: enabled }),
@@ -221,7 +288,9 @@ export const usePosSettingsStore = create<PosSettingsState>()(
       setBillDeliveryShowCustomerPhoneAlways: (v) =>
         set({ billDeliveryShowCustomerPhoneAlways: v }),
       setBillShowTableNumber: (v) => set({ billShowTableNumber: v }),
+      setBillShowLargeOrderNumber: (v) => set({ billShowLargeOrderNumber: v }),
       setBillingType: (v) => set({ billingType: v }),
+      setServiceModel: (v) => set({ serviceModel: v }),
       setTablesRequired: (v) => set({ tablesRequired: v }),
       setPrinterUseUnicode: (v) => set({ printerUseUnicode: v }),
       setPrinterArabicShaping: (v) => set({ printerArabicShaping: v }),
@@ -277,6 +346,11 @@ export const usePosSettingsStore = create<PosSettingsState>()(
           if (showTableNum !== undefined && showTableNum !== null) {
             updates.billShowTableNumber = showTableNum !== false && showTableNum !== 'false';
           }
+          const showLargeOrderNum = d.bill_show_large_order_number ?? d.billShowLargeOrderNumber;
+          if (showLargeOrderNum !== undefined && showLargeOrderNum !== null) {
+            updates.billShowLargeOrderNumber =
+              showLargeOrderNum !== false && showLargeOrderNum !== 'false';
+          }
           const logo = d.receipt_logo ?? d.receiptLogo;
           if (logo !== undefined) {
             updates.receiptLogo = logo || '';
@@ -325,26 +399,37 @@ export const usePosSettingsStore = create<PosSettingsState>()(
           if (billingType !== undefined && billingType !== null) {
             updates.billingType = billingType === 'prepaid' ? 'prepaid' : 'postpaid';
           }
+          const serviceModel = d.service_model ?? d.serviceModel;
+          if (serviceModel !== undefined && serviceModel !== null) {
+            updates.serviceModel = normalizeServiceModel(serviceModel);
+          }
           const tablesReq = d.tables_required ?? d.tablesRequired;
           if (tablesReq !== undefined && tablesReq !== null) {
             updates.tablesRequired =
               typeof tablesReq === 'boolean' ? tablesReq : tablesReq !== 'false';
+          }
+          const autoLock = d.auto_lock_minutes ?? d.autoLockMinutes;
+          if (autoLock !== undefined && autoLock !== null) {
+            updates.autoLockMinutes = normalizeAutoLockMinutesValue(autoLock);
           }
           return updates;
         }),
     }),
     {
       name: 'pos-settings',
-      // Exclude backend-synced fields (WhatsApp, print policies) from persistence.
+      // Exclude backend-synced fields (WhatsApp, print policies, auto-lock) from persistence.
       partialize: (s) =>
         Object.fromEntries(
           Object.entries(s).filter(
             ([k]) =>
-              k !== 'whatsappEnabled' && k !== 'billLanguagePolicy' && k !== 'kotLanguagePolicy',
+              k !== 'whatsappEnabled' &&
+              k !== 'billLanguagePolicy' &&
+              k !== 'kotLanguagePolicy' &&
+              k !== 'autoLockMinutes',
           ),
         ) as PosSettingsState,
       // Migrates legacy store keys (GSTIN rename, removed A4/A5 paper sizes).
-      version: 5,
+      version: 6,
       migrate: (persisted, version) => {
         const state = persisted as Record<string, unknown>;
         if (version < 1) {
@@ -381,6 +466,9 @@ export const usePosSettingsStore = create<PosSettingsState>()(
           state.receiptLogo ??= '';
           state.receiptLogoRaster ??= '';
           state.billShowLogo ??= false;
+        }
+        if (version < 6) {
+          state.billShowLargeOrderNumber ??= true;
         }
         return state as unknown as PosSettingsState;
       },

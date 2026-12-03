@@ -33,6 +33,7 @@ const {
   api,
   closeDatabase,
 } = require('./helpers/test-setup');
+const { getDatabase, initDatabase } = require('../main/db');
 const { orderRoutes } = require('../main/routes/orders');
 const { buildKotDocument } = require('../shared/print/document');
 const { buildKotPrintData, renderKotDocumentToLines } = require('../main/printers/document-kot');
@@ -150,6 +151,22 @@ async function main() {
       'a shared line prints without a guest',
     );
     console.log('  ✓ the kitchen ticket labels each guest line');
+
+    // A database already at 136 must gain the column and keep its lines.
+    const linesBefore = linesOf(orderId).length;
+    db.exec('ALTER TABLE order_items DROP COLUMN guest_number');
+    db.pragma('user_version = 136');
+    closeDatabase();
+    initDatabase();
+    const upgraded = getDatabase()
+      .prepare("SELECT guest_number FROM order_items WHERE order_id = ? AND status != 'cancelled'")
+      .all(orderId) as any[];
+    assert.equal(upgraded.length, linesBefore, 'existing lines survive the upgrade');
+    assert.ok(
+      upgraded.every((line) => line.guest_number === null),
+      'existing lines belong to the whole table',
+    );
+    console.log('  ✓ a database at version 136 upgrades without losing lines');
   } finally {
     server.close();
     closeDatabase();

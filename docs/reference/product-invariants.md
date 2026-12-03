@@ -66,6 +66,79 @@ authenticated user is subject to the same review as a change to this entry.
 
 ---
 
+## HTTPS keeps the real client address
+
+**Rule:** A LAN device that reaches FloCafe over HTTPS or `wss` is seen with its own source address
+in every backend decision. Secure Network terminates TLS inside the main process and passes the
+decrypted request to the existing handlers on the same socket; nothing sits between the client and the
+API that could present every device as `127.0.0.1`. The CA private key never leaves
+`userData/secure-network/`, is encrypted with `safeStorage`, and is excluded from the database,
+backups, Google Drive, diagnostics, logs, and telemetry. Certificate validation is never disabled. The
+HTTPS listeners bind all interfaces like the HTTP ones, so they are reachable only where the host's
+network and firewall allow it; Secure Network adds no port forwarding, UPnP, or public listener.
+
+**Reason:** The initial-setup and password-recovery guard (`isLocalSetupRequest`), the maintenance
+admission ticket header, and the login, Master PIN, and PIN-switch limits all trust the connection's source
+address. A same-machine reverse proxy would let any LAN device pass the "POS computer only" guards and
+would put every tablet in one lockout bucket.
+
+**Enforced by:** `main/security/lan-tls/https-front.ts` and
+`main/services/secure-network-wiring.ts`. Routes such as `isLocalSetupRequest` read
+`req.socket.remoteAddress` and must keep doing so.
+
+**How to verify:**
+
+```sh
+npm run test:secure-network-lan-integrity
+npm run test:secure-network-service
+```
+
+The first boots the real POS, KDS, and Server App listeners behind HTTPS and shows that a LAN source
+is refused by the local-only guard, cannot consume the loopback-only maintenance admission ticket, and is rate limited
+separately from the POS computer. It is reported as not run on a machine with no private LAN interface.
+
+**Change policy:** a reverse proxy or any layer that changes the apparent source address requires a
+single trusted derivation used by all rate-limit, guard, and audit call sites, and proxy-aware
+versions of these tests. Do not add HSTS or `upgrade-insecure-requests` globally: plain HTTP on
+localhost and the LAN must keep working.
+
+---
+
+## A selected backup is authoritative during restore
+
+**Rule:** Restoring a valid, supported backup replaces the store state with that backup. FloCafe
+does not merge users, staff activation, kitchen stations, station assignments, settings, inventory
+history, or other operational records from the database being replaced. Older backups migrate
+forward after replacement. Restore invalidates sessions and temporary pairing credentials, clears
+the Google Drive device binding, and retains an automatic pre-restore recovery copy.
+
+**Reason:** Backup restore is a deliberate disaster-recovery action. The operator expects the café
+to return to the selected snapshot after a machine failure. Merging the failed installation with
+the backup creates conflicts, makes valid backups unrestorable, and leaves the final state difficult
+to predict. Easily reconfigured local state does not justify blocking recovery.
+
+**Enforced by:** `restoreBackup` in [`main/db.ts`](../../main/db.ts), the file-selection and
+authorization boundary in `main/routes/database.ts`, and the production restore tests in
+`tests/backup-restore-production.test.ts`. See
+[data and migrations](../architecture/data-and-migrations.md#backup-and-restore) for the replacement
+journal, validation, migration, and rollback sequence.
+
+**How to verify:**
+
+```sh
+npm run test:backup
+```
+
+The suite verifies that current-only users and kitchen stations do not override the backup, that
+backup staff and settings remain authoritative, that supported older backups migrate forward, and
+that integrity failures leave the replaced database recoverable.
+
+**Change policy:** adding any cross-database merge or refusal rule to restore requires a demonstrated
+material risk and explicit product approval. Authorization, confirmation, validation, transient
+credential invalidation, migrations, and the pre-restore recovery copy remain mandatory safeguards.
+
+---
+
 ## Role templates and user permissions are owner-configurable
 
 **Rule:** FloCafe keeps its five fixed staff identities (owner, manager, cashier, server, chef),
@@ -144,12 +217,48 @@ explicit product decision.
 
 ---
 
+## Deleting and archiving records
+
+Every delete of an admin-managed record ends in one of three outcomes, decided by the backend:
+
+1. **Never used:** it can be deleted for good.
+2. **Used by history:** it can only be archived, which is reversible. Reports, receipts, and the audit
+   log keep its name. A customer with history is anonymized instead, which is not reversible.
+3. **Held by a live dependency** (an open order, held cart, reservation, assigned table, inventory or
+   recipe link, wallet balance, open shift, or the last active owner): the response names it with a
+   count and offers the resolution when one exists.
+
+Orders, payments, refunds, cash sessions and closures, inventory and supply movements, and expenses
+are ledger records. They have no delete path; the owner's bill retention flow is the only exception.
+A removal never cascades into a ledger table.
+
+- **Anonymizing a customer** erases the name, phone, email, address, notes, tags, delivery addresses
+  and delivery notes on that customer's orders, and the text and number of their WhatsApp messages.
+  The customer id and order totals stay. A WhatsApp opt-out keeps the phone number, without its
+  reason, because that entry is what stops the store messaging the number again. A wallet balance must
+  be zero or explicitly forfeited as a ledger debit.
+- **Staff** can be deleted only when no record is attributed to the account, including sign-ins.
+  Nobody deletes or archives their own account or the last active owner through this flow, and
+  permanent deletion needs the Master PIN.
+- Permanent deletion of a product, category, customer, or supply requires typing its name.
+- Every action writes one audit entry with the actor, an optional reason, and facts that hold no
+  customer personal data.
+
+**Enforced by:** `main/services/removal/`, `main/routes/removal.ts`.
+
+**How to verify:**
+
+```sh
+npm run test:removal
+```
+
 ## Refunds and Staff Approval PINs
 
 **Rule:** The initial owner creates and confirms a separate 4 to 6 digit Staff Approval PIN during
 first-run setup. It is stored as a bcrypt hash on the owner user record, independent of the device
-Master PIN. Owners, and within the in-progress window also managers, can refund a bill that has
-already been paid: in full, partially, or for a single item, without restocking inventory. The
+Master PIN. Staff holding `refunds.initiate` can refund a bill that has already been paid - in full,
+partially, or for a single item - with approval from an active owner, or from an active manager when
+manager approval is enabled and within the configured manager approval window. The
 refund can be paid back in a different method than the customer used, or issued as store credit.
 
 1. **Selected approver.** Every refund identifies one approver through `approver_id`. `manager_id`
@@ -160,16 +269,20 @@ refund can be paid back in a different method than the customer used, or issued 
 2. **Ceiling.** A refund can never exceed `paid_amount` minus the sum of prior refunds for that
    bill, not the order's gross total, so a partly refunded bill cannot be refunded past what is
    outstanding. Enforced by `getRefundableBalance()` in `main/services/refund.ts`.
-3. **Approval tiers**, keyed off the order's `created_at` and the store's business day. The
-   in-progress window is `REFUND_WINDOW_MS`, one hour.
-   - Within the window: the selected active owner's or manager's Staff Approval PIN.
-   - After the window but inside the same business day, computed by `dayBoundsInTimezone()` in
-     `main/db.ts` from the tenant's configured timezone and `business_day_start_time`: the selected
-     active owner's PIN only. A manager PIN is rejected outright. Once an order is effectively
-     closed there is no kitchen or service context left to sanity-check the request, so the bar is
-     raised rather than reused.
-   - After the business day ends: refused with HTTP 409, regardless of who approves. Reversing an
-     older transaction happens outside the system.
+3. **Approval tiers**, keyed off `released_at || created_at` for released orders, the store's
+   business day (`dayBoundsInTimezone()` in `main/db.ts` from the tenant's configured timezone and
+   `business_day_start_time`), and the owner-configured refund policy settings
+   `refund_manager_enabled` (`'true'` | `'false'`, default `'true'`) and `refund_manager_window`
+   (`'30m'` | `'1h'` | `'2h'` | `'4h'` | `'same_business_day'`, default `'1h'`).
+   - When `refund_manager_enabled === 'true'`, an unreleased scheduled order in `release_status`
+     `scheduled` or `blocked`, or a released order within the configured `refund_manager_window` of
+     `released_at || created_at` and before the end of that anchor timestamp's business day, may be
+     approved with either the selected active owner's or manager's Staff Approval PIN.
+   - When `refund_manager_enabled === 'false'`, or once the configured manager approval window or
+     the anchor timestamp's business day has passed, only the selected active owner's Staff Approval
+     PIN is accepted. A manager PIN is rejected with HTTP 403.
+   - Owners have no age cutoff: an active owner can approve a refund on any eligible paid order from
+     any past business day using their Staff Approval PIN.
 4. **Item eligibility** for a single-item refund is `REFUND_ITEM_ELIGIBLE_STATUSES`: `preparing`,
    `ready`, `served`, `completed`.
 5. **The refund payment method is independent of the original.** A card payment can be refunded in
@@ -182,13 +295,20 @@ refund can be paid back in a different method than the customer used, or issued 
 7. **Accepted limitation.** A refund does not claw back cashback already credited on that sale at
    payment time. Proportional cashback clawback was judged not worth the complexity at the product's
    install-base scale.
-8. **Refund initiation is configurable; approval eligibility is not.** `refunds.initiate` (shipped
-   owner/manager) controls who may start the workflow and is owner-editable per role or per user,
-   see [role templates and user permissions](#role-templates-and-user-permissions-are-owner-configurable).
-   The selected approver must still independently satisfy the owner/manager and time-tier rules
-   above — those are fixed context policy, not a permission, regardless of the initiator's grant.
-9. **Inventory is never restored by a refund**, item-level or whole-bill, matching how item voids
-   and cancellations behave.
+8. **Refund initiation and manager approval window are owner-configurable.** `refunds.initiate`
+   (shipped owner/manager) controls who may start the workflow and is owner-editable per role or per
+   user, see [role templates and user permissions](#role-templates-and-user-permissions-are-owner-configurable).
+   Owners can also toggle manager refund approval (`refund_manager_enabled`) and set the manager
+   refund approval window (`refund_manager_window`) via `/api/settings/refunds`. The selected
+   approver must still independently satisfy the owner/manager and time-tier rules above - those are
+   enforced against the approver's role and the order's anchor timestamp regardless of the
+   initiator's grant.
+9. **Product and supply inventory are never restored by a refund; single-item refunds restore
+   tracked add-on stock.** Whole-bill and partial-amount refunds never restore stock. A single-item
+   refund (`order_item_id`) leaves product stock and recipe supplies untouched, matching how
+   in-progress item voids behave, while restoring the item's recorded add-on stock deductions
+   (`order_item_addons.inventory_deducted_quantity > 0`) to `addons.stock_quantity` via a
+   `cancel_restore` movement in `inventory_movements` when the catalog add-on still exists.
 
 **Amount storage.** `refunds.amount_cents` stores integer minor units for every currency, using
 the factor returned by `getCurrencyMinorUnitFactor()` in `main/countries.ts`, which is ten to the
@@ -203,18 +323,21 @@ settlement records. It is not changed on an active store; see
 
 **Reason:** A controlled way to reverse completed sales without reopening the order-editing
 surface, while keeping the two things most exposed to misuse deliberately tight: how far back a
-refund reaches, and who can approve one.
+manager can approve a refund, and who can approve one.
 
-**Enforced by:** `main/services/refund.ts` (`createRefund`, `resolveRefundApprover`,
-`getRefundableBalance`, `REFUND_ITEM_ELIGIBLE_STATUSES`), `main/routes/refunds.ts`, and the
+**Enforced by:** `main/services/refund.ts` (`createRefund`, `checkIsLateRefund`,
+`getRefundPolicySettings`, `resolveRefundApprover`, `getRefundableBalance`,
+`REFUND_ITEM_ELIGIBLE_STATUSES`), `main/services/inventory.ts` (`adjustProductStock`),
+`main/routes/refunds.ts`, `main/routes/settings.ts` (`/api/settings/refunds` and `/:key`), and the
 first-run setup path in `main/routes/auth.ts`. Every refund also writes a `refund_issued` row to
 `order_audit_log`.
 
 **How to verify:**
 
 ```sh
-npm run test:refunds               # in-progress refund behaviour
+npm run test:refunds                   # in-progress refund behaviour and product-stock non-restoration
 npm run test:refund-completed-orders   # business-day tiers, item eligibility, store credit, audit row
+npm run test:addon-inventory-orders    # post-settlement single-item refund add-on stock restoration
 ```
 
 **Change policy:** the tier boundaries, the approver model, and the accepted cashback limitation are
@@ -312,9 +435,9 @@ tables (`supplies`, `supply_movements`) with a signed ledger, separate from prod
    even if the recipe or the variant's portion was edited since. Cancelling a half-portion sale
    therefore returns half of every ingredient even after the variant was switched to double.
 4. **Void or reduction after preparation is physical waste.** Items voided while in progress,
-   ready, or completed - and in-progress lines reduced by an item edit (replacing started lines
-   is disallowed) - restore neither supplies nor product stock. Only a `pending` cancel (including a `pending` line
-   superseded by an item edit) restores.
+   ready, served, or completed - and in-progress lines reduced by an item edit (replacing started
+   lines is disallowed) - restore neither supplies nor product stock. Only a `pending` cancel
+   (including a `pending` line superseded by an item edit) restores.
 5. **Refunds never restore supplies**, matching product inventory behaviour.
 6. **Product stock tracking and recipe depletion are independent** and may both be active on the
    same product. A variant scales them with two different fields: `recipe_multiplier` scales the
@@ -326,16 +449,39 @@ tables (`supplies`, `supply_movements`) with a signed ledger, separate from prod
    to later sales after a recipe becomes active. Portions must be positive finite numbers; catalog
    writes and database imports reject invalid supplied values, and recipe snapshot creation rejects
    an invalid portion before depletion.
+8. **Supply purchase costs use Weighted Average Cost (WAC) per base unit and stay separate from the
+   expenses ledger.** A supply's `unit_cost` is stored in major currency units per `base_unit`
+   (rounded to 10 decimal places so sub-minor-unit gram and millilitre costs never collapse to zero,
+   including 0-decimal currencies such as JPY). When a `receive` movement includes a batch cost
+   (`unit_cost` per movement unit or `total_cost` for the batch), it is normalized to `base_unit`.
+   If `stock_before <= 0` or `supplies.unit_cost IS NULL`, `unit_cost` resets to the new batch cost;
+   otherwise it blends by WAC (`(stock_before * old_cost + delta * batch_cost) / stock_after`).
+   Unpriced `receive` movements leave `supplies.unit_cost` unchanged. Recording a supply receive cost
+   updates inventory valuation only and never creates an `expenses` row.
+9. **Order-item ingredient cost is recipe-derived, frozen at sale time, and never understated.**
+   When an order line is created, `buildRecipeSnapshot()` computes the line's ingredient cost from
+   its active recipe and variant `recipe_multiplier`, rounds the line total to the tenant currency's
+   fraction digits (`0`, `2`, or `3`), and freezes `ingredient_cost` and `ingredient_cost_known` on
+   `order_items` alongside `recipe_snapshot`. If a product has no active recipe or **any** recipe
+   component supply has `unit_cost IS NULL`, `ingredient_cost` is `NULL` and `ingredient_cost_known`
+   is `0` ("cost unknown" - never a partial cost and never 100% margin); legacy `products.cost` is
+   not used. Subsequent supply cost or recipe edits never alter existing `order_items`, and pending
+   or started quantity reductions scale the frozen cost from the line's held `recipe_snapshot`. In
+   sales reports and daily sales exports (gated by `reports.financial.view` and
+   `reports.daily-sales.export`), profit and margin are computed strictly over ex-tax net item sales
+   of known-cost lines (`known_cost_revenue`).
 
 **Reason:** POS availability during a stockout matters more than ledger neatness. A store that
 cannot sell because flour has not been counted in yet is worse than a negative row to reconcile
-later. Snapshots keep historical cancellations correct under recipe edits, mirroring the existing
-`tax_snapshot` pattern.
+later. Snapshots keep historical cancellations and historical profitability reports accurate under
+recipe or supply cost edits, mirroring the existing `tax_snapshot` pattern.
 
 **Enforced by:** `applySupplyStockChange()` in `main/services/supplies.ts`, which does not clamp;
-`buildRecipeSnapshot()` and `applyRecipeSnapshot()` in `main/services/recipes.ts`; the order
+`buildRecipeSnapshot()`, `scaleRecipeSnapshot()`, and `applyRecipeSnapshot()` in
+`main/services/recipes.ts`; the order
 creation, item append, order and item cancel, item edit, and item restore paths in
-`main/routes/orders.ts`. Restore acts only on a non-superseded `cancelled` item, re-deducts its
+`main/routes/orders.ts`; and profitability aggregation in `main/routes/reports.ts` and
+`main/services/daily-sales-export.ts`. Restore acts only on a non-superseded `cancelled` item, re-deducts its
 inventory and recipe components, and returns it to `pending`; a `voided` or superseded item is
 never restored. The
 portion comes from
@@ -348,6 +494,7 @@ before depletion. The migration gives existing variants a default portion of 1 i
 
 ```sh
 npm run test:recipe-order-lifecycle   # deplete, restore, void-no-restore, snapshot immutability
+npm run test:ingredient-cost          # WAC, negative-stock reset, frozen cost, profitability reports
 npm run test:order-item-edit          # pending vs started item edits, waste, superseded restore rejection
 npm run test:supplies-service         # negative stock, ledger, pagination
 npm run test:product-variants-orders  # half / whole / double portions across create, append, void
@@ -471,3 +618,87 @@ npm run test:issue-248-csv
 **Change policy:** changing the `quote-v1` encoding rules or stripping unmarked apostrophes without
 existing-record proof requires an explicit product decision, because either change can silently
 rename catalog items or create duplicate categories and add-ons during CSV imports.
+
+---
+
+## Ready-made items never reach the kitchen
+
+**Rule:** A catalog item can be marked as not going to the kitchen (`products.requires_kitchen = 0`).
+Each order line copies the flag into `order_items.requires_kitchen` when it is created, and a
+ready-made line is inserted as `served`. Such a line is priced, taxed, stock-tracked, receipted,
+reported, and refundable like any other, but it never appears on the KDS or the kitchen board, never
+prints on a kitchen ticket, never holds back kitchen-delivery settlement or order completion, and
+never drives order-status derivation. An order made only of ready-made lines has no kitchen work and
+is absent from the kitchen board and the customer display. Editing the catalog flag never changes an
+existing line, and `requires_kitchen` defaults to `1`, so existing items behave as before.
+
+When `service_model` is `hybrid`, payment timing follows the order: `dine_in` orders are paid after
+service and every other order type is prepaid. `billing_type` governs every other service model.
+
+**Reason:** A counter selling bottled drinks and a dining room serving cooked dishes run side by side.
+Neither section may force the other into its mode, and an item that is handed over immediately must
+not wait for a kitchen that never sees it.
+
+**Enforced by:** `main/routes/orders.ts` (`insertOrderItems`, `POST /api/orders`, and void adjustments
+setting `requires_kitchen = 0`), `main/services/refund.ts` (refund void adjustments), `main/db.ts`
+(`orderHasKitchenWorkSql`, `ACTIVE_RELEASED_KDS_ORDER_IDS_SQL`), `main/routes/kds.ts`,
+`main/kds-server.ts`, `main/services/kds.ts`, `main/routes/order-items.ts`, `main/routes/kitchen.ts`,
+`main/routes/printers.ts`, `frontend/src/hooks/usePrinter.ts`,
+`main/services/customer-display-tokens.ts`, `shared/order-item-status.ts` (`isKitchenItem`), and
+`main/services/service-model.ts` (`isOrderPrepaid`).
+
+**How to verify:**
+
+```sh
+npm run test:hybrid-service-model
+npm run test:upgrade-path
+```
+
+**Change policy:** a new consumer of kitchen work must filter on `requires_kitchen` or the item status.
+Marking ready-made lines as anything other than `served` at creation requires re-checking every
+kitchen consumer listed above.
+
+---
+
+## Multi-counter ordering and prepayment lifecycle
+
+**Rule:** Multi-counter ordering separates order capture ("Send to payment") from cashier settlement:
+
+1. **Prepayment never prematurely marks kitchen work complete or frees dine-in tables:** Completing
+   payment across all applicable bills for an `on_payment` order transitions its `checkout_stage` to
+   `'paid'` and triggers release to the kitchen (if unscheduled or scheduled instant is reached), but
+   leaves its kitchen `status = 'pending'` while kitchen items remain to be prepared. The order
+   completes only when kitchen preparation concludes (or immediately upon release for takeaway orders
+   when KDS is disabled) and dine-in tables remain occupied (`occupied = 1`) until table service
+   concludes.
+2. **Orders and bills are real database entities, never held-order JSON:** An order sent to payment is
+   stored immediately in `orders`, `order_items`, and `bills` with quoted pricing snapshots.
+3. **Multi-counter orders are never ownership-gated:** Any staff member at any payment or combined
+   counter can view, search, and settle any awaiting-payment order.
+4. **Committed payment survives release failures:** If inventory deduction or catalog validation
+   fails during kitchen release after payment, the collected payment is never rolled back or
+   discarded; the order transitions to `release_status = 'blocked'` (`paid-but-blocked`) and remains
+   clearly visible in the queue for staff resolution (manual release retry or refund/cancellation).
+5. **Prepayment edits are locked after initial payment:** Item additions, item edits, discounts, and
+   customer adjustments are permitted on an `awaiting_payment` order only while no payments have
+   been collected.
+
+**Reason:** In busy multi-counter environments (cafes, food courts, quick-service diners), prepaying
+customers must not trigger kitchen completion notifications before food is prepared, and table
+tracking for dine-in guests must not drop off POS maps while guests are dining. Payment transactions
+cannot be rolled back due to kitchen inventory errors; staff need visibility into prepaid orders
+needing stock resolution.
+
+**Enforced by:** `main/routes/bills.ts` (`completeExactBalanceSettlement`, `applyPaymentBatch`,
+`handlePostPaymentRelease`), `main/services/scheduled-orders.ts` (`releaseScheduledOrder`,
+`assertScheduledOrderUnpaidForEdit`), `main/routes/orders.ts` (`POST /api/orders`,
+`GET /api/orders/awaiting-payment`, `GET /api/orders/by-ticket/:ticket`).
+
+**How to verify:**
+
+```sh
+npm run test:multi-counter-ordering
+```
+
+**Change policy:** Altering the prepayment lifecycle to auto-complete orders or bypass inventory
+release gates requires an explicit product architecture review.

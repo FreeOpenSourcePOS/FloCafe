@@ -25,6 +25,7 @@ import { useTranslations } from 'use-intl';
 import { Ltr } from '@/components/layout/Ltr';
 import { Button } from '@/components/ui/button';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
+import { LocalBackupCard } from '@/components/settings/LocalBackupCard';
 import {
   Dialog,
   DialogContent,
@@ -126,14 +127,21 @@ export type PinGate =
 
 export interface DatabaseSettingsTabProps {
   isOwner: boolean;
+  canManageGoogleDrive?: boolean;
   masterPinStatus: MasterPinStatus;
   backups: BackupInfo[];
   backupsLoading: boolean;
+  backupsHasMore?: boolean;
+  backupsLoadingMore?: boolean;
+  backupsLoadMoreError?: string | null;
   googleDriveStatus: GoogleDriveStatus;
   googleDriveDestinations?: GoogleDriveDestination[];
   googleDriveDestinationsLoading?: boolean;
   remoteBackups: GoogleDriveRemoteBackup[];
   remoteBackupsLoading: boolean;
+  remoteBackupsHasMore?: boolean;
+  remoteBackupsLoadingMore?: boolean;
+  remoteBackupsLoadMoreError?: string | null;
   setGoogleDriveStatus: React.Dispatch<React.SetStateAction<GoogleDriveStatus>>;
   connectingGoogleDrive: boolean;
   disconnectingGoogleDrive: boolean;
@@ -141,6 +149,7 @@ export interface DatabaseSettingsTabProps {
   managingGoogleDriveDestination?: boolean;
   backingUpGoogleDrive: boolean;
   onFetchBackups: () => void;
+  onLoadMoreBackups?: () => void;
   onCreateBackup: () => void;
   onChooseBackupLocation: () => void;
   onRestoreFromHistory: (backup: BackupInfo) => void;
@@ -156,6 +165,7 @@ export interface DatabaseSettingsTabProps {
   }) => void;
   onBackupToGoogleDriveNow: () => void;
   onFetchRemoteBackups: () => void;
+  onLoadMoreRemoteBackups?: () => void;
   onRestoreRemoteBackup: (backup: GoogleDriveRemoteBackup) => void;
   onRunImport: (
     data: ImportPayload,
@@ -241,18 +251,26 @@ function formatBackupSize(bytes: number): string {
 
 export function DatabaseSettingsTab({
   isOwner,
+  canManageGoogleDrive = isOwner,
   masterPinStatus,
   backups,
   backupsLoading,
+  backupsHasMore = false,
+  backupsLoadingMore = false,
+  backupsLoadMoreError = null,
   googleDriveStatus,
   remoteBackups,
   remoteBackupsLoading,
+  remoteBackupsHasMore = false,
+  remoteBackupsLoadingMore = false,
+  remoteBackupsLoadMoreError = null,
   setGoogleDriveStatus,
   connectingGoogleDrive,
   disconnectingGoogleDrive,
   savingGoogleDrivePrefs,
   backingUpGoogleDrive,
   onFetchBackups,
+  onLoadMoreBackups,
   onCreateBackup,
   onChooseBackupLocation,
   onRestoreFromHistory,
@@ -263,6 +281,7 @@ export function DatabaseSettingsTab({
   onUpdateGoogleDrivePrefs,
   onBackupToGoogleDriveNow,
   onFetchRemoteBackups,
+  onLoadMoreRemoteBackups,
   onRestoreRemoteBackup,
   onRunImport,
   onRequestPinGate,
@@ -292,7 +311,10 @@ export function DatabaseSettingsTab({
 
   if (!isOwner) {
     return (
-      <div className="flex flex-col items-center justify-center py-24 text-center">
+      <div
+        data-testid="database-access-denied"
+        className="flex flex-col items-center justify-center py-24 text-center"
+      >
         <h1 className="text-xl font-bold text-foreground mb-2">{t('tabBackupData')}</h1>
         <p className="text-muted-foreground">{t('noAccessDatabase')}</p>
       </div>
@@ -301,8 +323,13 @@ export function DatabaseSettingsTab({
 
   return (
     <SettingsTabShell title={t('tabBackupData')}>
+      <LocalBackupCard />
+
       {/* Database Export */}
-      <div className="bg-card rounded-xl border border-border p-6">
+      <div
+        data-setting-section="export-database"
+        className="bg-card rounded-xl border border-border p-6"
+      >
         <div className="flex items-center gap-2 mb-4">
           <FileText size={20} className="text-muted-foreground" />
           <h2 className="font-semibold text-foreground">{t('exportDatabase')}</h2>
@@ -333,7 +360,10 @@ export function DatabaseSettingsTab({
       </div>
 
       {/* Database Backup */}
-      <div className="bg-card rounded-xl border border-blue-100 bg-blue-50/30 p-6">
+      <div
+        data-setting-section="database-backup"
+        className="bg-card rounded-xl border border-blue-100 bg-blue-50/30 p-6"
+      >
         <div className="flex items-center gap-2 mb-4">
           <Database size={20} className="text-blue-600" />
           <h2 className="font-semibold text-foreground">{t('createBackup')}</h2>
@@ -364,7 +394,10 @@ export function DatabaseSettingsTab({
       </div>
 
       {/* Backup History */}
-      <div className="bg-card rounded-xl border border-border p-6">
+      <div
+        data-setting-section="backup-history"
+        className="bg-card rounded-xl border border-border p-6"
+      >
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
             <Database size={20} className="text-muted-foreground" />
@@ -385,50 +418,83 @@ export function DatabaseSettingsTab({
             {backupsLoading ? tCommon('loading') : t('backupHistoryEmpty')}
           </p>
         ) : (
-          <div className="divide-y divide-border">
-            {backups.map((backup) => (
-              <div key={backup.path} className="flex items-center justify-between py-3 gap-3">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium text-foreground">
-                      {formatDateTime(backup.createdAt)}
-                    </span>
-                    {backup.kind === 'auto' && (
-                      <span className="text-xs px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-100">
-                        {t('backupKindAuto')}
+          <>
+            <div className="divide-y divide-border">
+              {backups.map((backup) => (
+                <div
+                  key={backup.path}
+                  data-testid="local-backup-row"
+                  data-backup-filename={backup.fileName}
+                  className="flex items-center justify-between py-3 gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-medium text-foreground">
+                        {formatDateTime(backup.createdAt)}
                       </span>
-                    )}
+                      {backup.kind === 'auto' && (
+                        <span className="text-xs px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-100">
+                          {t('backupKindAuto')}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-muted-foreground truncate">
+                      {formatBackupSize(backup.sizeBytes)}
+                      {backup.schemaVersion != null &&
+                        ` · ${t('backupSchemaVersion', { version: backup.schemaVersion })}`}
+                    </p>
                   </div>
-                  <p className="text-xs text-muted-foreground truncate">
-                    {formatBackupSize(backup.sizeBytes)}
-                    {backup.schemaVersion != null &&
-                      ` · ${t('backupSchemaVersion', { version: backup.schemaVersion })}`}
-                  </p>
+                  <div className="shrink-0 flex items-center gap-2">
+                    <button
+                      onClick={() => onRestoreFromHistory(backup)}
+                      className="px-3 py-1.5 text-xs bg-muted text-foreground rounded-lg hover:bg-muted font-medium"
+                    >
+                      {t('restoreBackup')}
+                    </button>
+                    <button
+                      onClick={() => onDeleteBackup(backup)}
+                      className="p-1.5 text-muted-foreground hover:text-red-600 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/40"
+                      title={t('deleteBackup')}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
                 </div>
-                <div className="shrink-0 flex items-center gap-2">
-                  <button
-                    onClick={() => onRestoreFromHistory(backup)}
-                    className="px-3 py-1.5 text-xs bg-muted text-foreground rounded-lg hover:bg-muted font-medium"
-                  >
-                    {t('restoreBackup')}
-                  </button>
-                  <button
-                    onClick={() => onDeleteBackup(backup)}
-                    className="p-1.5 text-muted-foreground hover:text-red-600 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/40"
-                    title={t('deleteBackup')}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
+              ))}
+            </div>
+            {backupsLoadMoreError && (
+              <div
+                role="alert"
+                data-testid="local-backups-load-more-error"
+                className="mt-3 flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300"
+              >
+                <AlertTriangle size={14} className="shrink-0" />
+                <span>{backupsLoadMoreError}</span>
               </div>
-            ))}
-          </div>
+            )}
+            {backupsHasMore && onLoadMoreBackups && (
+              <div className="mt-4 flex justify-center">
+                <button
+                  type="button"
+                  data-testid="local-backups-load-more"
+                  onClick={onLoadMoreBackups}
+                  disabled={backupsLoading || backupsLoadingMore}
+                  className="px-4 py-2 text-xs font-medium border border-border rounded-lg bg-card hover:bg-muted disabled:opacity-50 transition-colors"
+                >
+                  {backupsLoadingMore ? tCommon('loading') : tCommon('loadMore')}
+                </button>
+              </div>
+            )}
+          </>
         )}
       </div>
 
       {/* Google Drive - automated off-device backups */}
-      {isOwner && (
-        <div className="bg-card rounded-2xl border border-border p-6 space-y-6">
+      {isOwner && canManageGoogleDrive && (
+        <div
+          data-setting-section="google-drive-backup"
+          className="bg-card rounded-2xl border border-border p-6 space-y-6"
+        >
           <div className="flex items-center gap-3">
             <GoogleDriveIcon className="w-10 h-10 shrink-0" />
             <div>
@@ -699,18 +765,24 @@ export function DatabaseSettingsTab({
                 </div>
               </div>
 
-              {googleDriveStatus.last_error && (
-                <p className="text-xs text-red-600">
-                  {t('googleDriveLastError', { code: googleDriveStatus.last_error })}
+              {googleDriveStatus.last_error &&
+                googleDriveStatus.last_error !== 'retention_pending' && (
+                  <p className="text-xs text-red-600">
+                    {t('googleDriveLastError', { code: googleDriveStatus.last_error })}
+                  </p>
+                )}
+              {(googleDriveStatus.job?.state === 'retention_pending' ||
+                googleDriveStatus.last_error === 'retention_pending' ||
+                googleDriveStatus.retention_status === 'pending') && (
+                <p className="text-xs text-amber-600 dark:text-amber-400">
+                  {t('googleDriveRetentionPending')}
                 </p>
               )}
-              {googleDriveStatus.job && (
+              {googleDriveStatus.job && googleDriveStatus.job.state !== 'retention_pending' && (
                 <p className="text-xs text-muted-foreground">
                   {googleDriveStatus.job.state === 'offline_pending'
                     ? t('googleDriveBackupRetryPending')
-                    : googleDriveStatus.job.state === 'retention_pending'
-                      ? t('googleDriveRetentionPending')
-                      : t('googleDriveJobStatus', { state: googleDriveStatus.job.state })}
+                    : t('googleDriveJobStatus', { state: googleDriveStatus.job.state })}
                 </p>
               )}
 
@@ -785,57 +857,84 @@ export function DatabaseSettingsTab({
                     {t('googleDriveLoadingRemoteHistory')}
                   </div>
                 ) : (
-                  <div className="divide-y divide-border border border-border rounded-lg overflow-hidden">
-                    {remoteBackups.map((backup) => (
-                      <div
-                        key={backup.id}
-                        className="p-3 bg-card hover:bg-muted/30 transition-colors flex items-center justify-between gap-4 flex-wrap"
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-8 h-8 rounded-lg bg-muted flex items-center justify-center shrink-0">
-                            <Database size={16} className="text-muted-foreground" />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-xs font-semibold text-foreground">
-                                {backup.created_at
-                                  ? formatDateTime(backup.created_at)
-                                  : backup.name}
-                              </span>
-                              <span
-                                className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${
-                                  backup.kind === 'automatic'
-                                    ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
-                                    : 'bg-muted text-muted-foreground'
-                                }`}
-                              >
-                                {backup.kind === 'automatic'
-                                  ? t('googleDriveAutomaticBadge')
-                                  : t('googleDriveManualBadge')}
-                              </span>
+                  <>
+                    <div className="divide-y divide-border border border-border rounded-lg overflow-hidden">
+                      {remoteBackups.map((backup) => (
+                        <div
+                          key={backup.id}
+                          data-testid="remote-backup-row"
+                          data-backup-id={backup.id}
+                          className="p-3 bg-card hover:bg-muted/30 transition-colors flex items-center justify-between gap-4 flex-wrap"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-8 h-8 rounded-lg bg-muted flex items-center justify-center shrink-0">
+                              <Database size={16} className="text-muted-foreground" />
                             </div>
-                            <p className="text-[11px] font-mono text-muted-foreground truncate mt-0.5">
-                              {backup.name}
-                            </p>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="text-xs font-semibold text-foreground">
+                                  {backup.created_at
+                                    ? formatDateTime(backup.created_at)
+                                    : backup.name}
+                                </span>
+                                <span
+                                  className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${
+                                    backup.kind === 'automatic'
+                                      ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
+                                      : 'bg-muted text-muted-foreground'
+                                  }`}
+                                >
+                                  {backup.kind === 'automatic'
+                                    ? t('googleDriveAutomaticBadge')
+                                    : t('googleDriveManualBadge')}
+                                </span>
+                              </div>
+                              <p className="text-[11px] font-mono text-muted-foreground truncate mt-0.5">
+                                {backup.name}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-3 shrink-0">
+                            <span className="text-xs text-muted-foreground">
+                              {formatBackupSize(backup.bytes)}
+                            </span>
+                            <button
+                              onClick={() => onRestoreRemoteBackup(backup)}
+                              disabled={!backup.compatible || googleDriveJobActive}
+                              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-border rounded-lg bg-card hover:bg-muted disabled:opacity-50 transition-colors"
+                            >
+                              <RotateCcw size={13} />
+                              {t('googleDriveRestore')}
+                            </button>
                           </div>
                         </div>
-
-                        <div className="flex items-center gap-3 shrink-0">
-                          <span className="text-xs text-muted-foreground">
-                            {formatBackupSize(backup.bytes)}
-                          </span>
-                          <button
-                            onClick={() => onRestoreRemoteBackup(backup)}
-                            disabled={!backup.compatible || googleDriveJobActive}
-                            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-border rounded-lg bg-card hover:bg-muted disabled:opacity-50 transition-colors"
-                          >
-                            <RotateCcw size={13} />
-                            {t('googleDriveRestore')}
-                          </button>
-                        </div>
+                      ))}
+                    </div>
+                    {remoteBackupsLoadMoreError && (
+                      <div
+                        role="alert"
+                        data-testid="remote-backups-load-more-error"
+                        className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300"
+                      >
+                        <AlertTriangle size={14} className="shrink-0" />
+                        <span>{remoteBackupsLoadMoreError}</span>
                       </div>
-                    ))}
-                  </div>
+                    )}
+                    {remoteBackupsHasMore && onLoadMoreRemoteBackups && (
+                      <div className="flex justify-center pt-1">
+                        <button
+                          type="button"
+                          data-testid="remote-backups-load-more"
+                          onClick={onLoadMoreRemoteBackups}
+                          disabled={remoteBackupsLoading || remoteBackupsLoadingMore}
+                          className="px-4 py-2 text-xs font-medium border border-border rounded-lg bg-card hover:bg-muted disabled:opacity-50 transition-colors"
+                        >
+                          {remoteBackupsLoadingMore ? tCommon('loading') : tCommon('loadMore')}
+                        </button>
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
             </>
@@ -844,7 +943,10 @@ export function DatabaseSettingsTab({
       )}
 
       {/* Database Import */}
-      <div className="bg-card rounded-xl border border-border p-6">
+      <div
+        data-setting-section="import-database"
+        className="bg-card rounded-xl border border-border p-6"
+      >
         <div className="flex items-center gap-2 mb-4">
           <FileText size={20} className="text-muted-foreground" />
           <h2 className="font-semibold text-foreground">{t('importDatabase')}</h2>
@@ -910,7 +1012,10 @@ export function DatabaseSettingsTab({
       </div>
 
       {/* Database Info */}
-      <div className="bg-card rounded-xl border border-border p-6">
+      <div
+        data-setting-section="database-info"
+        className="bg-card rounded-xl border border-border p-6"
+      >
         <div className="flex items-center gap-2 mb-4">
           <Database size={20} className="text-muted-foreground" />
           <h2 className="font-semibold text-foreground">{t('databaseInformation')}</h2>
@@ -933,7 +1038,10 @@ export function DatabaseSettingsTab({
       </div>
 
       {/* Database Health Check */}
-      <div className="bg-card rounded-xl border border-border p-6">
+      <div
+        data-setting-section="database-health-check"
+        className="bg-card rounded-xl border border-border p-6"
+      >
         <div className="flex items-center gap-2 mb-4">
           <Wrench size={20} className="text-muted-foreground" />
           <h2 className="font-semibold text-foreground">{t('databaseHealthCheck')}</h2>
@@ -948,7 +1056,10 @@ export function DatabaseSettingsTab({
       </div>
 
       {/* Master PIN */}
-      <div className="bg-card rounded-xl border border-border p-6">
+      <div
+        data-setting-section="master-pin"
+        className="bg-card rounded-xl border border-border p-6"
+      >
         <div className="flex items-center gap-2 mb-4">
           <KeyRound size={20} className="text-muted-foreground" />
           <h2 className="font-semibold text-foreground">{t('masterPin')}</h2>
@@ -974,7 +1085,10 @@ export function DatabaseSettingsTab({
       </div>
 
       {/* Danger Zone: Initialize Database */}
-      <div className="bg-card rounded-xl border border-red-200 p-6">
+      <div
+        data-setting-section="initialize-database"
+        className="bg-card rounded-xl border border-red-200 p-6"
+      >
         <div className="flex items-center gap-2 mb-4">
           <AlertTriangle size={20} className="text-red-600" />
           <h2 className="font-semibold text-red-600">{t('initializeDatabase')}</h2>

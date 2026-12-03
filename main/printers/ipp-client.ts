@@ -1,33 +1,56 @@
-// Minimal IPP (RFC 8011) client to communicate with local CUPS over loopback HTTP.
+// Minimal IPP (RFC 8011) client to communicate with local CUPS over UNIX socket /private/var/run/cupsd.
 // Used for macOS App Store sandboxed builds without shelling out to lp/lpstat.
 
 import * as http from 'http';
 
-const CUPS_HOST = '127.0.0.1';
-const CUPS_PORT = 631;
+export const DEFAULT_CUPS_SOCKET_PATH = '/private/var/run/cupsd';
+export const DEFAULT_CUPS_HOST = '127.0.0.1';
+export const DEFAULT_CUPS_PORT = 631;
+export const CUPS_RAW_DOCUMENT_FORMAT = 'application/vnd.cups-raw';
 const IPP_TIMEOUT_MS = 10_000;
 
-const OP_PRINT_JOB = 0x0002;
-const OP_GET_PRINTER_ATTRIBUTES = 0x000b;
-const OP_CUPS_GET_DEFAULT = 0x4001;
-const OP_CUPS_GET_PRINTERS = 0x4002;
+export const OP_PRINT_JOB = 0x0002;
+export const OP_GET_PRINTER_ATTRIBUTES = 0x000b;
+export const OP_CUPS_GET_DEFAULT = 0x4001;
+export const OP_CUPS_GET_PRINTERS = 0x4002;
 
-const TAG_OPERATION_ATTRIBUTES = 0x01;
-const TAG_JOB_ATTRIBUTES = 0x02;
-const TAG_END_OF_ATTRIBUTES = 0x03;
-const TAG_PRINTER_ATTRIBUTES = 0x04;
+export const TAG_OPERATION_ATTRIBUTES = 0x01;
+export const TAG_JOB_ATTRIBUTES = 0x02;
+export const TAG_END_OF_ATTRIBUTES = 0x03;
+export const TAG_PRINTER_ATTRIBUTES = 0x04;
 
-const VALUE_TAG = {
+export const VALUE_TAG = {
   integer: 0x21,
   boolean: 0x22,
   enum: 0x23,
-  uri: 0x45,
+  textWithLanguage: 0x35,
+  nameWithLanguage: 0x36,
+  textWithoutLanguage: 0x41,
+  nameWithoutLanguage: 0x42,
   keyword: 0x44,
+  uri: 0x45,
   charset: 0x47,
   naturalLanguage: 0x48,
   mimeMediaType: 0x49,
-  nameWithoutLanguage: 0x42,
 } as const;
+
+export const IPP_STATUS_OK_MAX = 0x00ff;
+export const IPP_STATUS_CLIENT_ERROR_NOT_FOUND = 0x0406;
+export const IPP_STATUS_SERVER_ERROR_NOT_ACCEPTING_JOBS = 0x0506;
+export const IPP_STATUS_SERVER_ERROR_BUSY = 0x0507;
+export const IPP_STATUS_SERVER_ERROR_JOB_CANCELED = 0x0508;
+
+export interface IppEndpointConfig {
+  socketPath?: string | null;
+  host?: string;
+  port?: number;
+}
+
+let endpointOverride: IppEndpointConfig | null = null;
+
+export function setIppEndpointForTesting(config: IppEndpointConfig | null): void {
+  endpointOverride = config;
+}
 
 export type IppValue = string | number | boolean;
 export type IppAttributeGroup = Record<string, IppValue[]>;
@@ -74,7 +97,7 @@ function encodeAttribute(buf: Buffer[], attr: IppAttribute): void {
   });
 }
 
-function buildRequest(
+export function buildIppRequest(
   operationId: number,
   operationAttributes: IppAttribute[],
   body?: Buffer,
@@ -89,7 +112,11 @@ function buildRequest(
   parts.push(header);
 
   parts.push(Buffer.from([TAG_OPERATION_ATTRIBUTES]));
-  encodeAttribute(parts, { tag: VALUE_TAG.charset, name: 'attributes-charset', values: ['utf-8'] });
+  encodeAttribute(parts, {
+    tag: VALUE_TAG.charset,
+    name: 'attributes-charset',
+    values: ['utf-8'],
+  });
   encodeAttribute(parts, {
     tag: VALUE_TAG.naturalLanguage,
     name: 'attributes-natural-language',
@@ -114,6 +141,18 @@ function decodeValue(tag: number, buf: Buffer, offset: number, length: number): 
   if (tag === VALUE_TAG.boolean) {
     return length >= 1 && buf.readUInt8(offset) !== 0;
   }
+  if (tag === VALUE_TAG.textWithLanguage || tag === VALUE_TAG.nameWithLanguage) {
+    if (length >= 4) {
+      const langLen = buf.readUInt16BE(offset);
+      const textOffset = offset + 2 + langLen;
+      if (textOffset + 2 <= offset + length) {
+        const textLen = buf.readUInt16BE(textOffset);
+        if (textOffset + 2 + textLen <= offset + length) {
+          return readString(buf, textOffset + 2, textLen);
+        }
+      }
+    }
+  }
   return readString(buf, offset, length);
 }
 
@@ -123,7 +162,10 @@ function isValueTag(tag: number): boolean {
   return tag >= 0x10;
 }
 
-function parseResponse(buf: Buffer): IppResponse {
+export function parseIppResponse(buf: Buffer): IppResponse {
+  if (buf.length < 8) {
+    throw new Error('Truncated IPP response header');
+  }
   const statusCode = buf.readUInt16BE(2);
   let offset = 8;
 
@@ -148,13 +190,22 @@ function parseResponse(buf: Buffer): IppResponse {
       continue;
     }
 
+    if (offset + 2 > buf.length) {
+      throw new Error('Truncated IPP attribute name length');
+    }
     const nameLength = buf.readUInt16BE(offset);
     offset += 2;
+    if (offset + nameLength + 2 > buf.length) {
+      throw new Error('Truncated IPP attribute name');
+    }
     const name = readString(buf, offset, nameLength);
     offset += nameLength;
 
     const valueLength = buf.readUInt16BE(offset);
     offset += 2;
+    if (offset + valueLength > buf.length) {
+      throw new Error('Truncated IPP attribute value');
+    }
     const value = decodeValue(tag, buf, offset, valueLength);
     offset += valueLength;
 
@@ -168,11 +219,62 @@ function parseResponse(buf: Buffer): IppResponse {
   return { statusCode, operationAttributes, groups };
 }
 
+export function formatIppStatusError(
+  statusCode: number,
+  printerName: string,
+  statusMessage?: string,
+): string {
+  if (statusCode === IPP_STATUS_CLIENT_ERROR_NOT_FOUND) {
+    return `Printer queue "${printerName}" was not found in macOS Printers & Scanners. Add the USB printer in System Settings > Printers & Scanners and make sure the printer name in Comida a la Vista matches the CUPS queue name.`;
+  }
+  if (statusCode === IPP_STATUS_SERVER_ERROR_NOT_ACCEPTING_JOBS) {
+    return `Printer "${printerName}" is not accepting jobs`;
+  }
+  if (statusCode === IPP_STATUS_SERVER_ERROR_BUSY) {
+    return `Printer "${printerName}" is busy`;
+  }
+  if (statusCode === IPP_STATUS_SERVER_ERROR_JOB_CANCELED) {
+    return `Print job for "${printerName}" was canceled at the printer`;
+  }
+  const cleanMessage = typeof statusMessage === 'string' ? statusMessage.trim() : '';
+  if (cleanMessage) {
+    return `${cleanMessage} (IPP status 0x${statusCode.toString(16)})`;
+  }
+  return `IPP status 0x${statusCode.toString(16)}`;
+}
+
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-// Retry on ECONNREFUSED to handle cupsd launchd socket-activation idle races.
+function resolveEndpoint(
+  useTcpFallback: boolean,
+): { socketPath: string } | { host: string; port: number } {
+  if (endpointOverride) {
+    if (endpointOverride.socketPath) {
+      if (!useTcpFallback || (!endpointOverride.host && !endpointOverride.port)) {
+        return { socketPath: endpointOverride.socketPath };
+      }
+    }
+    if (endpointOverride.host || endpointOverride.port || endpointOverride.socketPath === null) {
+      return {
+        host: endpointOverride.host ?? DEFAULT_CUPS_HOST,
+        port: endpointOverride.port ?? DEFAULT_CUPS_PORT,
+      };
+    }
+  }
+  if (useTcpFallback) {
+    return { host: DEFAULT_CUPS_HOST, port: DEFAULT_CUPS_PORT };
+  }
+  return { socketPath: DEFAULT_CUPS_SOCKET_PATH };
+}
+
+function canFallbackToTcp(): boolean {
+  if (!endpointOverride) return true;
+  return Boolean(endpointOverride.socketPath && (endpointOverride.host || endpointOverride.port));
+}
+
+// Retry on ECONNREFUSED and fall back from UNIX socket ENOENT to loopback TCP.
 async function ippRequest(
   path: string,
   operationId: number,
@@ -181,11 +283,25 @@ async function ippRequest(
   signal?: AbortSignal,
 ): Promise<IppResponse> {
   const maxAttempts = 3;
+  let useTcpFallback = false;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
-      return await ippRequestOnce(path, operationId, operationAttributes, body, signal);
-    } catch (err: any) {
-      if (err?.code !== 'ECONNREFUSED' || attempt === maxAttempts || signal?.aborted) throw err;
+      return await ippRequestOnce(
+        path,
+        operationId,
+        operationAttributes,
+        body,
+        signal,
+        resolveEndpoint(useTcpFallback),
+      );
+    } catch (err: unknown) {
+      const code = (err as NodeJS.ErrnoException | undefined)?.code;
+      if (code === 'ENOENT' && !useTcpFallback && canFallbackToTcp() && !signal?.aborted) {
+        useTcpFallback = true;
+        attempt -= 1;
+        continue;
+      }
+      if (code !== 'ECONNREFUSED' || attempt === maxAttempts || signal?.aborted) throw err;
       await delay(250 * attempt);
     }
   }
@@ -196,21 +312,23 @@ async function ippRequestOnce(
   path: string,
   operationId: number,
   operationAttributes: IppAttribute[],
-  body?: Buffer,
-  signal?: AbortSignal,
+  body: Buffer | undefined,
+  signal: AbortSignal | undefined,
+  endpoint: { socketPath: string } | { host: string; port: number },
 ): Promise<IppResponse> {
-  const requestBody = buildRequest(operationId, operationAttributes, body);
+  const requestBody = buildIppRequest(operationId, operationAttributes, body);
 
   return new Promise((resolve, reject) => {
     const req = http.request(
       {
-        host: CUPS_HOST,
-        port: CUPS_PORT,
+        ...endpoint,
         path,
         method: 'POST',
         headers: {
+          Host: 'localhost',
           'Content-Type': 'application/ipp',
           'Content-Length': requestBody.length,
+          Connection: 'close',
         },
         timeout: IPP_TIMEOUT_MS,
       },
@@ -224,7 +342,7 @@ async function ippRequestOnce(
             return;
           }
           try {
-            resolve(parseResponse(Buffer.concat(chunks)));
+            resolve(parseIppResponse(Buffer.concat(chunks)));
           } catch (err) {
             reject(err);
           }
@@ -294,8 +412,17 @@ export async function ippGetDefaultPrinterName(signal?: AbortSignal): Promise<st
 }
 
 export interface IppPrinterAttributes {
+  exists: boolean;
+  statusCode: number;
   state?: number;
   isAcceptingJobs?: boolean;
+  stateReasons?: string[];
+  detail?: string;
+}
+
+function firstStatusMessage(operationAttributes: IppAttributeGroup): string | undefined {
+  const msg = operationAttributes['status-message']?.[0];
+  return typeof msg === 'string' ? msg : undefined;
 }
 
 /** Pre-flight check mirroring thermal.ts's describeCupsQueueProblem for the lp path. */
@@ -316,18 +443,37 @@ export async function ippGetPrinterAttributes(
       {
         tag: VALUE_TAG.keyword,
         name: 'requested-attributes',
-        values: ['printer-state', 'printer-is-accepting-jobs'],
+        values: ['printer-state', 'printer-is-accepting-jobs', 'printer-state-reasons'],
       },
     ],
     undefined,
     signal,
   );
+  const statusMessage = firstStatusMessage(response.operationAttributes);
+  if (response.statusCode === IPP_STATUS_CLIENT_ERROR_NOT_FOUND) {
+    return {
+      exists: false,
+      statusCode: response.statusCode,
+      detail: formatIppStatusError(response.statusCode, printerName, statusMessage),
+    };
+  }
+  if (response.statusCode > IPP_STATUS_OK_MAX) {
+    return {
+      exists: true,
+      statusCode: response.statusCode,
+      detail: formatIppStatusError(response.statusCode, printerName, statusMessage),
+    };
+  }
   const group = response.groups[0] || {};
   const state = group['printer-state']?.[0];
   const accepting = group['printer-is-accepting-jobs']?.[0];
+  const reasons = group['printer-state-reasons']?.filter((v): v is string => typeof v === 'string');
   return {
+    exists: true,
+    statusCode: response.statusCode,
     state: typeof state === 'number' ? state : undefined,
     isAcceptingJobs: typeof accepting === 'boolean' ? accepting : undefined,
+    stateReasons: reasons,
   };
 }
 
@@ -338,7 +484,7 @@ export interface IppPrintResult {
   detail?: string;
 }
 
-/** Submits raw bytes (ESC/POS) as a Print-Job with document-format application/octet-stream — the IPP equivalent of `lp -o raw`. */
+/** Submits raw bytes (ESC/POS) as a Print-Job with document-format application/vnd.cups-raw - the IPP equivalent of `lp -o raw`. */
 export async function ippPrintRaw(
   printerName: string,
   data: Buffer,
@@ -362,7 +508,7 @@ export async function ippPrintRaw(
       {
         tag: VALUE_TAG.mimeMediaType,
         name: 'document-format',
-        values: ['application/octet-stream'],
+        values: [CUPS_RAW_DOCUMENT_FORMAT],
       },
     ],
     data,
@@ -370,11 +516,12 @@ export async function ippPrintRaw(
   );
 
   const jobId = response.groups[0]?.['job-id']?.[0];
-  const ok = response.statusCode <= 0x00ff; // 0x00xx = successful-* per RFC 8011
+  const ok = response.statusCode <= IPP_STATUS_OK_MAX;
+  const statusMessage = firstStatusMessage(response.operationAttributes);
   return {
     ok,
     statusCode: response.statusCode,
     jobId: typeof jobId === 'number' ? jobId : undefined,
-    detail: ok ? undefined : `IPP status 0x${response.statusCode.toString(16)}`,
+    detail: ok ? undefined : formatIppStatusError(response.statusCode, printerName, statusMessage),
   };
 }

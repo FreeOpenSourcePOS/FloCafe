@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { X, ShoppingCart, Users, Printer, Loader2, ArrowRightLeft, Pencil } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import TaxBreakdown from '@/components/pos/TaxBreakdown';
@@ -15,6 +15,17 @@ import { tenantCan } from '@/lib/permissions';
 import MoveTableModal from '@/components/tables/MoveTableModal';
 import EditOrderItemModal from '@/components/orders/EditOrderItemModal';
 import { isTerminalItemStatus } from '../../../../shared/order-item-status';
+import {
+  canCheckoutOrder,
+  isOrderItemEditLocked,
+  isOrderSettledPaid,
+} from '@/lib/order-payment-state';
+import {
+  CHECKOUT_PRIMARY_CTA_CLASS,
+  CheckoutHeaderChips,
+  CheckoutQtyBadge,
+  type CheckoutHeaderChipItem,
+} from './checkout-ui';
 
 interface Props {
   table: Table;
@@ -30,6 +41,7 @@ interface Props {
   onPayment: (bill: Bill, overridePin?: string) => void;
   onAddCartToOrder?: (table: Table, order: Order) => void;
   onOrderMoved?: (result: { sourceTable: Table; targetTable: Table; order: Order }) => void;
+  onRegisterDismissHandler?: (handler?: () => boolean) => void;
   tables?: Table[];
 }
 
@@ -46,6 +58,7 @@ export default function TableCheckoutModal({
   onPayment,
   onAddCartToOrder,
   onOrderMoved,
+  onRegisterDismissHandler,
   tables,
 }: Props) {
   const t = useTranslations('pos');
@@ -55,6 +68,7 @@ export default function TableCheckoutModal({
   const { currentTenant } = useAuthStore();
   const canMoveTable = tenantCan(currentTenant, 'tables.orders.move');
   const canEditItems = tenantCan(currentTenant, 'orders.item.edit');
+  const canUpdateOrderStatus = tenantCan(currentTenant, 'orders.status.update');
   const [editingItem, setEditingItem] = useState<OrderItem | null>(null);
   const fmt = useFormatCurrency();
   const formatItemTotal = (value: unknown, fallback: unknown) => {
@@ -67,12 +81,92 @@ export default function TableCheckoutModal({
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [addingItems, setAddingItems] = useState(false);
+  const [closingTable, setClosingTable] = useState(false);
+  const closingTableRef = useRef(false);
   const [splitChecksEnabled, setSplitChecksEnabled] = useState(false);
   const [splitBill, setSplitBill] = useState<Bill | null>(null);
+  const [splitCheckSaving, setSplitCheckSaving] = useState(false);
   const [guestSplitOffered, setGuestSplitOffered] = useState(false);
   const [printAfterSplit, setPrintAfterSplit] = useState(false);
   const [printingBill, setPrintingBill] = useState(false);
   const [showMoveModal, setShowMoveModal] = useState(false);
+  const [moveTableBusy, setMoveTableBusy] = useState(false);
+  const moveTableBusyRef = useRef(false);
+  const handleMoveTableBusyChange = useCallback((busy: boolean) => {
+    moveTableBusyRef.current = busy;
+    setMoveTableBusy(busy);
+  }, []);
+  const [editItemBusy, setEditItemBusy] = useState(false);
+  const editItemBusyRef = useRef(false);
+  const handleEditItemBusyChange = useCallback((busy: boolean) => {
+    editItemBusyRef.current = busy;
+    setEditItemBusy(busy);
+  }, []);
+  const editItemDismissRef = useRef<(() => boolean) | undefined>(undefined);
+  const registerEditItemDismiss = useCallback((handler?: () => boolean) => {
+    editItemDismissRef.current = handler;
+  }, []);
+
+  const dismissHandlerRef = useRef<() => boolean>(() => true);
+  useEffect(() => {
+    dismissHandlerRef.current = () => {
+      if (
+        generating ||
+        addingItems ||
+        closingTable ||
+        closingTableRef.current ||
+        printingBill ||
+        splitCheckSaving ||
+        moveTableBusy ||
+        moveTableBusyRef.current ||
+        editItemBusy ||
+        editItemBusyRef.current
+      ) {
+        return true;
+      }
+      if (splitBill) {
+        setSplitBill(null);
+        return true;
+      }
+      if (showMoveModal) {
+        setShowMoveModal(false);
+        return true;
+      }
+      if (editingItem) {
+        if (editItemDismissRef.current) {
+          return editItemDismissRef.current();
+        }
+        setEditingItem(null);
+        return true;
+      }
+      onClose();
+      return true;
+    };
+  });
+
+  useEffect(() => {
+    if (!onRegisterDismissHandler) return;
+    onRegisterDismissHandler(() => dismissHandlerRef.current());
+    return () => onRegisterDismissHandler(undefined);
+  }, [onRegisterDismissHandler]);
+
+  useEffect(() => {
+    if (
+      onRegisterDismissHandler ||
+      typeof window === 'undefined' ||
+      typeof window.addEventListener !== 'function'
+    ) {
+      return;
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.key !== 'Escape') return;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      e.preventDefault();
+      dismissHandlerRef.current();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onRegisterDismissHandler]);
 
   const handleMoveTable = () => {
     setShowMoveModal(true);
@@ -113,13 +207,13 @@ export default function TableCheckoutModal({
 
   /** An untouched check of a table that ordered for two or more guests. */
   const canSplitByGuest = (current: Order) => {
+    const activeItems = (current.items || []).filter((item) => !isTerminalItemStatus(item.status));
     const guestSeats = new Set(
-      (current.items || [])
-        .filter((item) => !isTerminalItemStatus(item.status) && Number(item.guest_number) > 0)
-        .map((item) => Number(item.guest_number)),
+      activeItems.map((item) => Number(item.guest_number) || 0).filter((seat) => seat > 0),
     );
     return (
       guestSeats.size >= 2 &&
+      activeItems.every((item) => Number.isSafeInteger(Number(item.quantity))) &&
       splitChecksEnabled &&
       canReadBills &&
       current.type === 'dine_in' &&
@@ -135,12 +229,15 @@ export default function TableCheckoutModal({
     if (!onPrintBill) return;
     const detailed = await Promise.all(
       bills.map(async (bill) => (await api.get(`/bills/${bill.id}`)).data.bill as Bill),
-    );
+    ).catch((error) => {
+      if (reservedWindow && !reservedWindow.closed) reservedWindow.close();
+      throw error;
+    });
     await onPrintBill(detailed, reservedWindow);
   };
 
   const handleCheckout = async () => {
-    if (!order) return;
+    if (!order || !canCheckoutOrder(order)) return;
     // A table that ordered per guest checks out through the pre-filled split
     // once; dismissing it falls back to paying the whole check.
     if (!guestSplitOffered && canSplitByGuest(order)) {
@@ -163,14 +260,29 @@ export default function TableCheckoutModal({
     }
   };
 
+  const handleCloseTable = async () => {
+    if (!order || closingTableRef.current) return;
+    closingTableRef.current = true;
+    setClosingTable(true);
+    try {
+      await api.patch(`/orders/${order.id}/status`, { status: 'completed' });
+      onClose();
+    } catch (err: unknown) {
+      const message = (err as { response?: { data?: { error?: unknown } } })?.response?.data?.error;
+      toast.error(typeof message === 'string' && message ? message : t('closeTableFailed'));
+    } finally {
+      closingTableRef.current = false;
+      setClosingTable(false);
+    }
+  };
+
   const handlePrintBill = async () => {
     if (!order || !onPrintBill) return;
     // Printing per guest needs the guest checks, so the pre-filled split opens
-    // first and its checks print once it is confirmed.
-    if (canGenerateBill && canSplitByGuest(order)) {
+    // first and its checks print once confirmed; dismissing it prints the whole check.
+    if (!guestSplitOffered && canGenerateBill && canSplitByGuest(order)) {
       setGuestSplitOffered(true);
-      setPrintAfterSplit(true);
-      await handleSplitCheck();
+      await handleSplitCheck(undefined, true);
       return;
     }
     const reservedWindow = reservePrintWindow?.();
@@ -221,7 +333,7 @@ export default function TableCheckoutModal({
     }
   };
 
-  const handleSplitCheck = async (sourceBill?: Bill) => {
+  const handleSplitCheck = async (sourceBill?: Bill, printAfter = false) => {
     if (!order) return;
     setGenerating(true);
     try {
@@ -245,6 +357,7 @@ export default function TableCheckoutModal({
         toast.error(t('splitCheckFailed'));
         return;
       }
+      setPrintAfterSplit(printAfter);
       setSplitBill(detailedBill);
     } catch {
       toast.error(t('splitCheckFailed'));
@@ -293,6 +406,48 @@ export default function TableCheckoutModal({
     (item: OrderItem) => !isTerminalItemStatus(item.status),
   );
   const splitBills = (order.bills || []).filter((bill) => Boolean(bill.split_group_id));
+  const canCheckout = canCheckoutOrder(order);
+  const isPaidOrder = isOrderSettledPaid(order);
+  const itemEditLocked = isOrderItemEditLocked(order);
+  const canAddItems = canCheckout && !itemEditLocked;
+  const canCloseTable = isPaidOrder && canUpdateOrderStatus;
+  const showPrintBillButton = splitBills.length === 0 && (Boolean(order.bill) || canGenerateBill);
+  const printBillButton = showPrintBillButton ? (
+    <Button
+      variant="outline"
+      onClick={handlePrintBill}
+      disabled={generating || printingBill || closingTable}
+      className="rounded-xl bg-card font-medium dark:border-white/10"
+    >
+      {printingBill ? (
+        <Loader2 size={15} className="animate-spin me-1.5" />
+      ) : (
+        <Printer size={15} className="me-1.5" />
+      )}
+      {tReceipt('printBill')}
+    </Button>
+  ) : null;
+  const gridColsClass: Record<number, string> = {
+    1: 'grid-cols-1',
+    2: 'grid-cols-2',
+    3: 'grid-cols-3',
+  };
+  const checkoutActionCount = (canAddItems ? 1 : 0) + (showPrintBillButton ? 1 : 0) + 1;
+  const closeTableActionCount = (showPrintBillButton ? 1 : 0) + (canCloseTable ? 1 : 0);
+  const nonPayableActionCount = (showPrintBillButton ? 1 : 0) + 1;
+  const headerChips: CheckoutHeaderChipItem[] = [
+    { key: 'order', label: t('orderNumber', { number: order.order_number }) },
+    ...(order.bill?.bill_number
+      ? [{ key: 'bill', label: t('billNumber', { number: order.bill.bill_number }) }]
+      : []),
+  ];
+  const formatBillStatusLabel = (status: string | undefined) => {
+    if (status === 'paid') return t('paid');
+    if (status === 'partial' || status === 'partially_paid') return tOrders('partiallyPaid');
+    if (status === 'refunded') return tOrders('refunded');
+    if (status === 'partially_refunded') return tOrders('partiallyRefunded');
+    return t('unpaid');
+  };
 
   return (
     <>
@@ -302,6 +457,8 @@ export default function TableCheckoutModal({
           item={editingItem}
           onClose={() => setEditingItem(null)}
           onIdentityChanged={onClose}
+          onBusyChange={handleEditItemBusyChange}
+          onRegisterDismissHandler={registerEditItemDismiss}
           onSaved={() => {
             api
               .get(`/orders/${order.id}`)
@@ -311,40 +468,39 @@ export default function TableCheckoutModal({
         />
       )}
       <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-        <div className="bg-card rounded-2xl w-full max-w-md max-h-[85vh] flex flex-col">
-          <div className="flex justify-between items-center p-5 border-b border-border">
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-lg font-bold text-foreground">{table.name}</h2>
+        <div className="bg-card border border-border/80 shadow-xl rounded-2xl w-full max-w-md max-h-[85vh] flex flex-col overflow-hidden dark:border-white/10">
+          <div className="flex justify-between items-start gap-3 px-5 py-4 border-b border-border/80 dark:border-white/10">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-lg font-bold tracking-tight text-foreground">{table.name}</h2>
                 <span
-                  className={`px-2 py-0.5 text-xs font-medium rounded-full ${
+                  className={`px-2.5 py-0.5 text-xs font-semibold rounded-full border ${
                     order.bill?.payment_status === 'paid'
-                      ? 'bg-green-100 dark:bg-green-950/40 text-green-700 dark:text-green-300 border border-green-200 dark:border-green-800/40'
-                      : 'bg-orange-100 dark:bg-orange-950/40 text-orange-700 dark:text-orange-300 border border-orange-200 dark:border-orange-800/40'
+                      ? 'border-emerald-500/30 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                      : 'border-amber-500/35 bg-amber-500/12 text-amber-800 dark:text-amber-300'
                   }`}
                 >
-                  {order.bill?.payment_status === 'paid' ? t('paid') : t('unpaid')}
+                  {formatBillStatusLabel(order.bill?.payment_status)}
                 </span>
               </div>
-              <p className="text-sm text-muted-foreground">
-                {t('orderNumber', { number: order.order_number })}
-              </p>
+              <CheckoutHeaderChips chips={headerChips} className="mt-1.5" />
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               {canMoveTable && (
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={handleMoveTable}
-                  className="text-xs h-8 gap-1.5"
+                  className="text-xs h-8 gap-1.5 rounded-lg bg-card dark:border-white/10"
                 >
                   <ArrowRightLeft size={13} />
                   {tTables('moveTable')}
                 </Button>
               )}
               <button
-                onClick={onClose}
-                className="touch-target rounded-full text-muted-foreground hover:text-foreground active:bg-muted"
+                type="button"
+                onClick={() => dismissHandlerRef.current()}
+                className="touch-target rounded-xl border border-border/75 bg-muted/40 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground dark:border-white/10"
                 aria-label={t('close')}
               >
                 <X size={20} />
@@ -355,26 +511,32 @@ export default function TableCheckoutModal({
           <div className="flex-1 overflow-y-auto p-5">
             {/* Existing order items - shown as disabled/reference */}
             <div className="mb-3">
-              <p className="text-xs text-muted-foreground uppercase tracking-wider mb-2">
-                {t('previousItems')}
-              </p>
-              <div className="space-y-1">
+              <div className="mb-2.5 flex items-center justify-between">
+                <span className="text-xs font-semibold text-foreground">{t('previousItems')}</span>
+                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full border border-border/80 bg-muted/65 px-1.5 text-[11px] font-semibold tabular-nums text-muted-foreground dark:border-white/10">
+                  {activeItems.length}
+                </span>
+              </div>
+              <div className="space-y-1.5">
                 {activeItems.map((item) => (
                   <div
                     key={item.id}
-                    className="flex justify-between items-start py-1.5 px-2 bg-muted rounded-lg"
+                    className="flex justify-between items-start gap-2 rounded-xl border border-border/75 bg-muted/35 px-3 py-2 dark:border-white/10 dark:bg-muted/20"
                   >
                     <div className="flex-1 min-w-0">
-                      <p className="text-xs text-foreground font-medium">
-                        {item.quantity}x {item.product_name}
-                      </p>
+                      <div className="flex items-center gap-2">
+                        <CheckoutQtyBadge>{item.quantity}</CheckoutQtyBadge>
+                        <p className="text-xs text-foreground font-semibold truncate">
+                          {item.product_name}
+                        </p>
+                      </div>
                       {item.special_instructions && (
-                        <p className="text-xs text-muted-foreground italic">
+                        <p className="mt-0.5 ps-7 text-xs text-muted-foreground italic">
                           {item.special_instructions}
                         </p>
                       )}
                     </div>
-                    <span className="text-xs text-muted-foreground ms-2 font-medium">
+                    <span className="text-xs font-semibold tabular-nums text-foreground ms-2 pt-0.5">
                       {formatItemTotal(item.total, item.subtotal)}
                     </span>
                     {canEditItems && order.bill?.payment_status !== 'paid' && (
@@ -393,43 +555,58 @@ export default function TableCheckoutModal({
             </div>
           </div>
 
-          <div className="p-5 border-t border-border space-y-3">
-            <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">{t('subtotal')}</span>
-              <span>{fmt(Number(order.subtotal))}</span>
+          <div className="p-5 border-t border-border/80 bg-muted/20 space-y-3 dark:border-white/10 dark:bg-muted/10">
+            <div className="rounded-xl border border-border bg-card p-3.5 space-y-2 tabular-nums shadow-2xs dark:border-white/10">
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">{t('subtotal')}</span>
+                <span className="font-medium text-foreground">{fmt(Number(order.subtotal))}</span>
+              </div>
+              <TaxBreakdown
+                taxAmount={Number(order.tax_amount)}
+                taxBreakdown={order.tax_breakdown}
+                theme="light"
+              />
+              <div className="flex justify-between border-t border-border/80 pt-2 text-lg font-bold dark:border-white/10">
+                <span>{t('total')}</span>
+                <span className="text-brand dark:text-indigo-300">{fmt(Number(order.total))}</span>
+              </div>
+              {order.bill &&
+                order.bill.payment_status !== 'paid' &&
+                Number(order.bill.balance) > 0 && (
+                  <div className="flex justify-between text-sm font-semibold text-amber-700 dark:text-amber-300">
+                    <span>{t('balanceDue')}</span>
+                    <span>{fmt(Number(order.bill.balance))}</span>
+                  </div>
+                )}
             </div>
-            <TaxBreakdown
-              taxAmount={Number(order.tax_amount)}
-              taxBreakdown={order.tax_breakdown}
-              theme="light"
-            />
-            <div className="flex justify-between text-lg font-bold">
-              <span>{t('total')}</span>
-              <span className="text-brand">{fmt(Number(order.total))}</span>
-            </div>
-            {order.bill &&
-              order.bill.payment_status !== 'paid' &&
-              Number(order.bill.balance) > 0 && (
-                <div className="flex justify-between text-sm font-medium">
-                  <span className="text-orange-600">{t('balanceDue')}</span>
-                  <span className="text-orange-600">{fmt(Number(order.bill.balance))}</span>
-                </div>
-              )}
 
             {splitBills.length > 0 && (
               <div className="space-y-2">
                 {splitBills.map((bill) => (
                   <div
                     key={bill.id}
-                    className="flex items-center justify-between rounded-lg border p-2"
+                    className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card p-2.5 shadow-2xs dark:border-white/10"
                   >
-                    <div>
-                      <p className="text-sm font-medium">{bill.split_label}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {fmt(Number(bill.total))} · {bill.payment_status}
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-foreground truncate">
+                        {bill.split_label}
                       </p>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs">
+                        <span className="font-semibold tabular-nums text-foreground">
+                          {fmt(Number(bill.total))}
+                        </span>
+                        <span
+                          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                            bill.payment_status === 'paid'
+                              ? 'border-emerald-500/30 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                              : 'border-amber-500/35 bg-amber-500/12 text-amber-800 dark:text-amber-300'
+                          }`}
+                        >
+                          {formatBillStatusLabel(bill.payment_status)}
+                        </span>
+                      </div>
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex shrink-0 gap-2">
                       {splitChecksEnabled &&
                         canReadBills &&
                         order.type === 'dine_in' &&
@@ -439,6 +616,7 @@ export default function TableCheckoutModal({
                           <Button
                             size="sm"
                             variant="outline"
+                            className="rounded-lg bg-card dark:border-white/10"
                             onClick={() => handleSplitCheck(bill)}
                             disabled={generating}
                           >
@@ -447,19 +625,23 @@ export default function TableCheckoutModal({
                           </Button>
                         )}
                       {bill.payment_status !== 'paid' && (
-                        <Button size="sm" onClick={() => handlePayment(bill)}>
+                        <Button
+                          size="sm"
+                          className={`rounded-lg font-semibold ${CHECKOUT_PRIMARY_CTA_CLASS}`}
+                          onClick={() => handlePayment(bill)}
+                        >
                           {t('pay')}
                         </Button>
                       )}
                     </div>
                   </div>
                 ))}
-                {onPrintBill && (
+                {onPrintBill && canReadBills && (
                   <Button
                     variant="outline"
                     onClick={handlePrintBill}
-                    disabled={generating || printingBill}
-                    className="w-full"
+                    disabled={generating || printingBill || closingTable}
+                    className="w-full rounded-xl bg-card dark:border-white/10"
                   >
                     {printingBill ? (
                       <Loader2 size={15} className="animate-spin me-1.5" />
@@ -485,61 +667,107 @@ export default function TableCheckoutModal({
                   variant="outline"
                   onClick={() => handleSplitCheck()}
                   disabled={generating}
-                  className="w-full"
+                  className="w-full rounded-xl bg-card dark:border-white/10"
                 >
                   <Users size={15} className="me-2" />
                   {t('splitCheck')}
                 </Button>
               )}
-            {cartItemCount > 0 ? (
-              // Cart has items - show "Add items to order" option
+            {isPaidOrder ? (
               <div className="space-y-2">
+                {cartItemCount > 0 && (
+                  <p className="text-xs text-muted-foreground text-center">
+                    {t('paidOrderCloseTableHint')}
+                  </p>
+                )}
+                {closeTableActionCount > 0 && (
+                  <div className={`grid ${gridColsClass[closeTableActionCount]} gap-2`}>
+                    {printBillButton}
+                    {canCloseTable && (
+                      <Button
+                        onClick={handleCloseTable}
+                        disabled={closingTable || printingBill}
+                        className={`rounded-xl font-semibold ${CHECKOUT_PRIMARY_CTA_CLASS}`}
+                      >
+                        {closingTable ? (
+                          <>
+                            <Loader2 size={15} className="animate-spin me-1.5" />
+                            {t('closingTable')}
+                          </>
+                        ) : (
+                          t('closeTable')
+                        )}
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </div>
+            ) : !canCheckout ? (
+              <div className={`grid ${gridColsClass[nonPayableActionCount]} gap-2`}>
+                {printBillButton}
                 <Button
-                  onClick={handleAddCartToOrder}
-                  disabled={addingItems}
-                  className="w-full"
-                  size="lg"
-                >
-                  <ShoppingCart size={16} className="me-2" />
-                  {addingItems ? t('adding') : t('addToOrder', { count: cartItemCount })}
-                </Button>
-                <Button
-                  onClick={handleCheckout}
                   variant="outline"
-                  className="w-full"
-                  disabled={generating}
+                  onClick={() => dismissHandlerRef.current()}
+                  disabled={closingTable || printingBill}
+                  className="rounded-xl bg-card dark:border-white/10"
                 >
-                  {generating ? t('generating') : t('checkoutInstead')}
+                  {t('close')}
                 </Button>
               </div>
-            ) : splitBills.length === 0 ? (
-              // Cart empty - show both options
-              <div
-                className={`grid ${order.bill || canGenerateBill ? 'grid-cols-3' : 'grid-cols-2'} gap-2`}
-              >
-                <Button
-                  variant="outline"
-                  onClick={() => onAddItems(table, order)}
-                  disabled={generating || printingBill}
-                >
-                  {t('addItems')}
-                </Button>
-                {(order.bill || canGenerateBill) && (
+            ) : cartItemCount > 0 ? (
+              <div className="space-y-2">
+                {canAddItems ? (
                   <Button
-                    variant="outline"
-                    onClick={handlePrintBill}
-                    disabled={generating || printingBill}
-                    className="font-medium"
+                    onClick={handleAddCartToOrder}
+                    disabled={addingItems || generating || printingBill || closingTable}
+                    className={`w-full rounded-xl font-semibold ${CHECKOUT_PRIMARY_CTA_CLASS}`}
+                    size="lg"
                   >
-                    {printingBill ? (
-                      <Loader2 size={15} className="animate-spin me-1.5" />
-                    ) : (
-                      <Printer size={15} className="me-1.5" />
-                    )}
-                    {tReceipt('printBill')}
+                    <ShoppingCart size={16} className="me-2" />
+                    {addingItems ? t('adding') : t('addToOrder', { count: cartItemCount })}
+                  </Button>
+                ) : (
+                  <p className="text-xs text-muted-foreground text-center">
+                    {t('scheduledEditLockedPaid')}
+                  </p>
+                )}
+                {splitBills.length === 0 && (
+                  <Button
+                    onClick={handleCheckout}
+                    variant={canAddItems ? 'outline' : 'default'}
+                    className={
+                      canAddItems
+                        ? 'w-full rounded-xl bg-card dark:border-white/10'
+                        : `w-full rounded-xl font-semibold ${CHECKOUT_PRIMARY_CTA_CLASS}`
+                    }
+                    disabled={generating || addingItems || printingBill || closingTable}
+                  >
+                    {generating
+                      ? t('generating')
+                      : canAddItems
+                        ? t('checkoutInstead')
+                        : t('checkout')}
                   </Button>
                 )}
-                <Button onClick={handleCheckout} disabled={generating || printingBill}>
+              </div>
+            ) : splitBills.length === 0 ? (
+              <div className={`grid ${gridColsClass[checkoutActionCount]} gap-2`}>
+                {canAddItems && (
+                  <Button
+                    variant="outline"
+                    className="rounded-xl bg-card dark:border-white/10"
+                    onClick={() => onAddItems(table, order)}
+                    disabled={generating || printingBill || closingTable}
+                  >
+                    {t('addItems')}
+                  </Button>
+                )}
+                {printBillButton}
+                <Button
+                  onClick={handleCheckout}
+                  disabled={generating || printingBill || closingTable}
+                  className={`rounded-xl font-semibold ${CHECKOUT_PRIMARY_CTA_CLASS}`}
+                >
                   {generating ? t('generating') : t('checkout')}
                 </Button>
               </div>
@@ -551,9 +779,9 @@ export default function TableCheckoutModal({
         <SplitCheckModal
           bill={splitBill}
           order={splitBill.order || order}
+          onSubmittingChange={setSplitCheckSaving}
           onClose={() => {
-            setSplitBill(null);
-            setPrintAfterSplit(false);
+            if (!splitCheckSaving) setSplitBill(null);
           }}
           onSplit={(bills) => {
             setOrder((current) => {
@@ -583,6 +811,7 @@ export default function TableCheckoutModal({
         <MoveTableModal
           sourceTable={table}
           tables={tables}
+          onBusyChange={handleMoveTableBusyChange}
           onClose={() => setShowMoveModal(false)}
           onSuccess={(data) => {
             setShowMoveModal(false);

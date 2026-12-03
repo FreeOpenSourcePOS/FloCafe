@@ -18,7 +18,7 @@ import { usePosSettingsStore } from '@/store/pos-settings';
 import { useAuthStore } from '@/store/auth';
 import {
   ensurePrintLanguagesLoaded,
-  resolveBillPrintLanguages,
+  resolveReadyBillPrintLanguages,
   buildFrontendBillDocument,
   buildFrontendKotDocument,
 } from '@/lib/printer/print-document';
@@ -40,10 +40,33 @@ import api from '@/lib/api';
 import toast from 'react-hot-toast';
 import type { Bill, Tenant, Order, OrderItem } from '@/lib/types';
 import { type Language } from '@/lib/i18n/languages';
-import type { ThermalPrinterCapabilities } from '@print/thermal-capabilities';
-import { rasterWebUsbPathEnabled } from '@print/raster';
+import {
+  GENERIC_THERMAL_CAPABILITIES,
+  type ThermalPrinterCapabilities,
+} from '@print/thermal-capabilities';
+import { DEFAULT_RASTER_MAX_BAND_HEIGHT, rasterWebUsbPathEnabled } from '@print/raster';
+import {
+  layoutColumnsForTextSize,
+  normalizePrinterTextSize,
+  type PrinterTextSize,
+} from '@print/text-size';
 import { columnsForConfiguredPrinter } from '@print/width';
+import { isKotItemPending } from '@print/document';
+import { isKitchenItem } from '@shared/order-item-status';
+import {
+  ensureReceiptSettingsLoaded,
+  PrintCancelledOnTenantChangeError,
+  isPrintCancelledOnTenantChangeError,
+} from '@/hooks/useReceiptSettingsSync';
 import { getCountryByCode, getCurrencySymbol, resolveTenantCurrency } from '@/lib/countries';
+import { PrinterOperationError, toPrinterOperationError } from '@/lib/operation-failure';
+
+export {
+  PrintCancelledOnTenantChangeError,
+  isPrintCancelledOnTenantChangeError,
+  PrinterOperationError,
+  toPrinterOperationError,
+};
 
 type CoreBillTemplate = 'classic' | 'compact';
 
@@ -53,6 +76,60 @@ function nativeFallbackCapabilities(
   return capabilities?.raster.enabled === true
     ? { ...capabilities, raster: { ...capabilities.raster, enabled: false } }
     : capabilities;
+}
+
+export function defaultWebUsbCapabilities(
+  paperWidth: PaperWidth,
+  configuredPaperWidth?: string | null,
+  configuredTextSize?: unknown,
+): ThermalPrinterCapabilities {
+  const cols = columnsForConfiguredPrinter(configuredPaperWidth, paperWidth);
+  const widthDots = cols <= 32 ? 384 : cols <= 36 ? 432 : cols <= 40 ? 480 : 576;
+  const textSize = normalizePrinterTextSize(configuredTextSize);
+  return {
+    ...GENERIC_THERMAL_CAPABILITIES,
+    textSize,
+    raster: {
+      enabled: true,
+      widthDots,
+      maxBandHeight: DEFAULT_RASTER_MAX_BAND_HEIGHT,
+      modes: ['mixed', 'whole-receipt'],
+    },
+  };
+}
+
+export function resolveWebUsbCapabilities(
+  webusbPrinter: HardwarePrinter | null,
+  paperWidth: PaperWidth,
+  fallbackTextSize?: unknown,
+): ThermalPrinterCapabilities {
+  const textSize = normalizePrinterTextSize(
+    webusbPrinter?.text_size ?? webusbPrinter?.capabilities?.textSize ?? fallbackTextSize,
+  );
+  if (webusbPrinter?.capabilities) {
+    return {
+      ...webusbPrinter.capabilities,
+      textSize,
+    };
+  }
+  return defaultWebUsbCapabilities(paperWidth, webusbPrinter?.paper_width, textSize);
+}
+
+export function resolveActivePrinterTextSize(
+  state: Pick<PrinterState, 'defaultPrinter' | 'hardwarePrinter' | 'webusbPrinter'> &
+    Partial<Pick<PrinterState, 'status' | 'deviceInfo' | 'printMethod'>>,
+  override?: unknown,
+): PrinterTextSize {
+  if (override !== undefined) return normalizePrinterTextSize(override);
+  const webusbConnected =
+    state.status === 'connected' || Boolean(state.deviceInfo) || printerService.isConnected;
+  const printer =
+    webusbConnected && state.webusbPrinter
+      ? state.webusbPrinter
+      : state.printMethod === 'escpos' && state.hardwarePrinter
+        ? state.hardwarePrinter
+        : (state.webusbPrinter ?? state.defaultPrinter ?? state.hardwarePrinter);
+  return normalizePrinterTextSize(printer?.text_size ?? printer?.capabilities?.textSize);
 }
 
 function makeRasterFallbackWarning(detail: unknown): PrintWarning {
@@ -107,6 +184,53 @@ type ReceiptTenant = Pick<
   | 'calendar'
 >;
 
+/**
+ * A LAN terminal browser with its own USB printer prints there instead of on the host's printer.
+ * The desktop app keeps the host route, which owns station routing and the cash drawer pulse.
+ */
+function isTerminalBrowserRuntime(): boolean {
+  return typeof window !== 'undefined' && !window.electronAPI;
+}
+
+function prefersTerminalUsbPrinter(): boolean {
+  return printerService.isConnected && isTerminalBrowserRuntime();
+}
+
+let lastResolvedUsbDevice: string | null = null;
+let inFlightUsbDeviceRefresh: { deviceName: string; promise: Promise<boolean> } | null = null;
+let hardwarePrinterRefreshSeq = 0;
+
+/** Re-resolves the configured printer once per connected device, not on every print. */
+async function syncWebUsbPrinterToConnectedDevice(): Promise<void> {
+  const connectedName = printerService.deviceInfo?.productName?.trim().toLowerCase();
+  if (!connectedName || !printerService.isConnected) return;
+  const current = usePrinterStore.getState().webusbPrinter;
+  if (current?.name.trim().toLowerCase() === connectedName) return;
+  if (lastResolvedUsbDevice === connectedName) return;
+  if (inFlightUsbDeviceRefresh?.deviceName === connectedName) {
+    await inFlightUsbDeviceRefresh.promise;
+    return;
+  }
+
+  const refreshPromise = usePrinterStore.getState().refreshHardwarePrinter();
+  const entry = { deviceName: connectedName, promise: refreshPromise };
+  inFlightUsbDeviceRefresh = entry;
+  try {
+    const refreshed = await refreshPromise;
+    if (
+      refreshed &&
+      printerService.isConnected &&
+      printerService.deviceInfo?.productName?.trim().toLowerCase() === connectedName
+    ) {
+      lastResolvedUsbDevice = connectedName;
+    }
+  } finally {
+    if (inFlightUsbDeviceRefresh === entry) {
+      inFlightUsbDeviceRefresh = null;
+    }
+  }
+}
+
 export interface HardwarePrinter {
   id: string;
   name: string;
@@ -114,8 +238,10 @@ export interface HardwarePrinter {
   ip_address?: string | null;
   port?: number | null;
   paper_width?: string | null;
+  text_size?: PrinterTextSize | null;
   is_default: number;
   readiness_state?: 'configured';
+  configured_profile_id?: string | null;
   profile_id?: string;
   capabilities?: ThermalPrinterCapabilities;
 }
@@ -131,7 +257,7 @@ interface PrinterState {
   hardwarePrinter: HardwarePrinter | null;
   webusbPrinter: HardwarePrinter | null;
   defaultPrinter: HardwarePrinter | null;
-  refreshHardwarePrinter: () => Promise<void>;
+  refreshHardwarePrinter: () => Promise<boolean>;
   connect: () => Promise<void>;
   disconnect: () => Promise<void>;
   printBill: (
@@ -139,8 +265,8 @@ interface PrinterState {
     tenant: ReceiptTenant,
     opts?: ReceiptOptions,
     reservedWindow?: Window | null,
-    /** Bills printed together, one per page, when the browser path is taken. */
-    browserBatch?: Bill[],
+    /** Printed as one document when the browser path is taken, which sets `printed`. */
+    browserBatch?: { bills: Bill[]; printed: boolean },
   ) => Promise<PrintWarning[]>;
   /** Prints each bill: one browser document with a page per bill, or one ticket each. */
   printBills: (
@@ -183,8 +309,12 @@ export const usePrinterStore = create<PrinterState>()(
       defaultPrinter: null,
 
       refreshHardwarePrinter: async () => {
+        const requestSeq = ++hardwarePrinterRefreshSeq;
         try {
           const res = await api.get('/printers');
+          if (requestSeq !== hardwarePrinterRefreshSeq) {
+            return false;
+          }
           const list: HardwarePrinter[] = (res.data.printers || []).map(
             (printer: HardwarePrinter) => ({ ...printer, readiness_state: 'configured' }),
           );
@@ -193,15 +323,23 @@ export const usePrinterStore = create<PrinterState>()(
             list.find((p) => p.connection_type !== 'webusb') ||
             null;
           const webusbPrinters = list.filter((p) => p.connection_type === 'webusb');
-          const webusbPrinter = webusbPrinters.length === 1 ? webusbPrinters[0] : null;
+          const connectedProductName = printerService.deviceInfo?.productName?.trim().toLowerCase();
+          const webusbPrinter =
+            (connectedProductName
+              ? webusbPrinters.find((p) => p.name.trim().toLowerCase() === connectedProductName)
+              : undefined) ||
+            webusbPrinters.find((p) => p.is_default === 1) ||
+            (webusbPrinters.length === 1 ? webusbPrinters[0] : null);
           const configuredDefault = list.find((p) => p.is_default === 1) || null;
           set({
             hardwarePrinter: defaultPrinter,
             webusbPrinter,
             defaultPrinter: configuredDefault,
           });
+          return true;
         } catch {
-          set({ hardwarePrinter: null, webusbPrinter: null, defaultPrinter: null });
+          // Keep the last known printers: a failed refresh must not drop the host fallback.
+          return false;
         }
       },
 
@@ -221,7 +359,26 @@ export const usePrinterStore = create<PrinterState>()(
       printBill: async (bill, tenant, opts, reservedWindow, browserBatch) => {
         set({ lastError: null });
         let windowTransferred = false;
+        let activeConnectionType = 'unknown';
+        const authTenantIdAtStart = useAuthStore.getState().currentTenant?.id ?? null;
+        const isSameTenant = () =>
+          (useAuthStore.getState().currentTenant?.id ?? null) === authTenantIdAtStart;
+        const throwIfTenantChanged = (): void => {
+          if (isSameTenant()) return;
+          if (reservedWindow && !reservedWindow.closed) reservedWindow.close();
+          windowTransferred = true;
+          throw new PrintCancelledOnTenantChangeError();
+        };
         try {
+          const readyForTenant = await ensureReceiptSettingsLoaded(authTenantIdAtStart).catch(() =>
+            isSameTenant(),
+          );
+          if (!readyForTenant) {
+            if (reservedWindow && !reservedWindow.closed) reservedWindow.close();
+            windowTransferred = true;
+            throw new PrintCancelledOnTenantChangeError();
+          }
+          throwIfTenantChanged();
           const {
             billTemplate,
             billTemplateSource,
@@ -241,6 +398,7 @@ export const usePrinterStore = create<PrinterState>()(
             billShowCustomerPhone,
             billDeliveryShowCustomerPhoneAlways,
             billShowTableNumber,
+            billShowLargeOrderNumber,
             printerPaperSize,
             printerUseUnicode,
             printerArabicShaping,
@@ -251,10 +409,14 @@ export const usePrinterStore = create<PrinterState>()(
           // One width for every path this bill can take. The byte encoders, the
           // raster document, and the browser page all render the same bill, so
           // they resolve the configured printer once rather than each guessing.
-          const billColumns = columnsForConfiguredPrinter(
-            (get().webusbPrinter ?? get().hardwarePrinter)?.paper_width,
-            configuredPaperWidth,
-          );
+          const resolveBillColumns = () =>
+            columnsForConfiguredPrinter(
+              (get().webusbPrinter ?? (prefersTerminalUsbPrinter() ? null : get().hardwarePrinter))
+                ?.paper_width,
+              configuredPaperWidth,
+            );
+          let billColumns = resolveBillColumns();
+          const activeTextSize = resolveActivePrinterTextSize(get(), opts?.capabilities?.textSize);
 
           const isReprint = opts?.isReprint ?? false;
           const isUnknownCoreTemplate =
@@ -271,14 +433,18 @@ export const usePrinterStore = create<PrinterState>()(
 
           const executeBrowserPrint = async (): Promise<PrintWarning[]> => {
             const { printWebBills } = await import('@/lib/printer/web-print');
+            throwIfTenantChanged();
+            const languages = opts?.languages ?? (await resolveReadyBillPrintLanguages());
+            throwIfTenantChanged();
             windowTransferred = true;
             const browserWarnings = await printWebBills(
-              browserBatch ?? [bill],
+              browserBatch?.bills ?? [bill],
               tenant,
               {
                 paperSize: printerPaperSize,
+                textSize: activeTextSize,
                 columns: billColumns,
-                languages: opts?.languages ?? resolveBillPrintLanguages(),
+                languages,
                 includeTaxId: billShowTaxId,
                 taxRegistrationNumber:
                   billShowTaxId && billTaxRegistrationNumber
@@ -297,19 +463,20 @@ export const usePrinterStore = create<PrinterState>()(
                 showCustomerPhone: billShowCustomerPhone,
                 deliveryShowCustomerPhoneAlways: billDeliveryShowCustomerPhoneAlways,
                 showTableNumber: billShowTableNumber,
+                showLargeOrderNumber: opts?.showLargeOrderNumber ?? billShowLargeOrderNumber,
                 useUnicode: printerUseUnicode,
                 isReprint,
                 trimDecimals: printerTrimDecimals,
               },
               reservedWindow,
             );
+            if (browserBatch) browserBatch.printed = true;
             return billTemplateWarning
               ? [...browserWarnings, billTemplateWarning]
               : browserWarnings;
           };
 
-          const hw = get().hardwarePrinter;
-          if (hw && get().printMethod === 'escpos') {
+          const dispatchBillToHost = async (hostPrinter: HardwarePrinter) => {
             try {
               const response = await api.post<{ warnings?: PrintWarning[] }>(
                 '/printers/print-bill',
@@ -324,6 +491,8 @@ export const usePrinterStore = create<PrinterState>()(
               windowTransferred = true;
               return response.data.warnings || [];
             } catch (err: unknown) {
+              if (isPrintCancelledOnTenantChangeError(err)) throw err;
+              throwIfTenantChanged();
               const e = err as {
                 response?: { data?: { error?: string; detail?: string } };
                 message?: string;
@@ -334,13 +503,31 @@ export const usePrinterStore = create<PrinterState>()(
                 toast('No thermal printer configured — printing via system print', { icon: 'ℹ️' });
                 return await executeBrowserPrint();
               }
-              throw new Error(errorMsg);
+              throw toPrinterOperationError(err, {
+                kind: 'receipt',
+                connectionType: hostPrinter.connection_type,
+                stage: 'dispatch',
+                fallbackDetail: 'Print failed',
+              });
             }
+          };
+          const initialHw = get().hardwarePrinter;
+          if (initialHw && get().printMethod === 'escpos' && !isTerminalBrowserRuntime()) {
+            return await dispatchBillToHost(initialHw);
           }
 
-          // Await startup silent reconnect before checking isConnected
-          // to avoid premature browser print fallbacks.
+          // Await startup silent reconnect before choosing host vs local WebUSB
+          // or falling back to browser print.
           await printerService.awaitPendingReconnect();
+          throwIfTenantChanged();
+          const hw = get().hardwarePrinter;
+          const terminalUsbPreferred = prefersTerminalUsbPrinter();
+          if (hw && get().printMethod === 'escpos' && !terminalUsbPreferred) {
+            return await dispatchBillToHost(hw);
+          }
+          await syncWebUsbPrinterToConnectedDevice();
+          throwIfTenantChanged();
+          billColumns = resolveBillColumns();
 
           if (
             get().printMethod === 'browser' ||
@@ -354,10 +541,13 @@ export const usePrinterStore = create<PrinterState>()(
 
           if (reservedWindow && !reservedWindow.closed) reservedWindow.close();
           windowTransferred = true;
+          activeConnectionType = 'webusb';
 
           // ESC/POS thermal path: load requested language bundles before resolving labels.
-          const languages = opts?.languages ?? resolveBillPrintLanguages();
+          const languages = opts?.languages ?? (await resolveReadyBillPrintLanguages());
+          throwIfTenantChanged();
           const failedLanguages = await ensurePrintLanguagesLoaded(languages);
+          throwIfTenantChanged();
           // Surface failed locale loads as warnings when labels fall back to English.
           const warnings: PrintWarning[] = failedLanguages.map((language) => ({
             field: 'receipt language',
@@ -366,6 +556,21 @@ export const usePrinterStore = create<PrinterState>()(
             kind: 'locale' as const,
           }));
           if (billTemplateWarning) warnings.push(billTemplateWarning);
+          const webusbPrinter = get().webusbPrinter;
+          const webusbCapabilities =
+            opts?.capabilities ??
+            resolveWebUsbCapabilities(
+              webusbPrinter,
+              opts?.paperWidth ?? configuredPaperWidth,
+              activeTextSize,
+            );
+          const rasterizePrintDocument = window.electronAPI?.rasterizePrintDocument;
+          const useElectronRaster = Boolean(
+            rasterBillTemplate &&
+            webusbPrinter &&
+            rasterizePrintDocument &&
+            rasterWebUsbPathEnabled(webusbPrinter.capabilities, true, webusbPrinter.profile_id),
+          );
           const builderOpts: ReceiptOptions = {
             ...opts,
             paperWidth: opts?.paperWidth ?? configuredPaperWidth,
@@ -384,12 +589,15 @@ export const usePrinterStore = create<PrinterState>()(
             showCustomerPhone: billShowCustomerPhone,
             deliveryShowCustomerPhoneAlways: billDeliveryShowCustomerPhoneAlways,
             showTableNumber: billShowTableNumber,
+            showLargeOrderNumber: opts?.showLargeOrderNumber ?? billShowLargeOrderNumber,
             useUnicode: printerUseUnicode,
             arabicShaping: printerArabicShaping,
             isReprint,
             trimDecimals: printerTrimDecimals,
             languages,
-            capabilities: nativeFallbackCapabilities(get().webusbPrinter?.capabilities),
+            capabilities: useElectronRaster
+              ? nativeFallbackCapabilities(webusbCapabilities)
+              : webusbCapabilities,
           };
 
           let bytes: Uint8Array;
@@ -406,21 +614,16 @@ export const usePrinterStore = create<PrinterState>()(
             bytes = buildClassicReceiptBytes(bill, tenant, builderOpts, encoderWarnings);
           }
 
-          const webusbPrinter = get().webusbPrinter;
-          const webusbCapabilities = webusbPrinter?.capabilities;
-          const rasterizePrintDocument = window.electronAPI?.rasterizePrintDocument;
-          if (
-            rasterBillTemplate &&
-            webusbPrinter &&
-            rasterizePrintDocument &&
-            rasterWebUsbPathEnabled(webusbCapabilities, true, webusbPrinter.profile_id)
-          ) {
+          if (useElectronRaster && rasterBillTemplate && webusbPrinter && rasterizePrintDocument) {
             try {
               const currency = resolveTenantCurrency(tenant.currency, tenant.country);
+              const rasterTextSize = normalizePrinterTextSize(
+                webusbCapabilities.textSize ?? activeTextSize,
+              );
               const rasterResult = await rasterizePrintDocument({
                 document: buildFrontendBillDocument(bill, tenant, {
                   ...builderOpts,
-                  columns: billColumns,
+                  columns: layoutColumnsForTextSize(billColumns, rasterTextSize),
                   businessName: tenant.business_name,
                   includeTaxId: billShowTaxId,
                   taxIdLabel: getCountryByCode(tenant.country)?.taxIdLabel ?? 'Tax ID',
@@ -441,6 +644,7 @@ export const usePrinterStore = create<PrinterState>()(
                   trimDecimals: printerTrimDecimals,
                   useUnicode: printerUseUnicode,
                   arabicShaping: printerArabicShaping,
+                  textSize: rasterTextSize,
                   ...(tenant.timezone ? { timezone: tenant.timezone } : {}),
                 },
               });
@@ -474,8 +678,16 @@ export const usePrinterStore = create<PrinterState>()(
 
           if (hasFinancialPrintWarning(warnings)) {
             const refusal = makeFinancialPrintRefusalMessage(warnings);
-            throw new Error(refusal);
+            throw new PrinterOperationError({
+              kind: 'receipt',
+              code: 'print.receipt.failed',
+              failure_class: 'unsupported',
+              connection_type: 'webusb',
+              stage: 'prepare',
+              detail: refusal,
+            });
           }
+          throwIfTenantChanged();
 
           set({ lastPrintedBytes: bytes });
           await printerService.print(bytes);
@@ -483,8 +695,20 @@ export const usePrinterStore = create<PrinterState>()(
         } catch (err) {
           if (!windowTransferred && reservedWindow && !reservedWindow.closed)
             reservedWindow.close();
-          set({ lastError: (err as Error).message });
-          throw err;
+          if (isPrintCancelledOnTenantChangeError(err)) {
+            throw err;
+          }
+          if (!isSameTenant()) {
+            throw new PrintCancelledOnTenantChangeError();
+          }
+          const printerErr = toPrinterOperationError(err, {
+            kind: 'receipt',
+            connectionType: activeConnectionType,
+            stage: 'dispatch',
+            fallbackDetail: 'Print failed',
+          });
+          set({ lastError: printerErr.message });
+          throw printerErr;
         }
       },
 
@@ -494,33 +718,37 @@ export const usePrinterStore = create<PrinterState>()(
           if (reservedWindow && !reservedWindow.closed) reservedWindow.close();
           return [];
         }
-        const hw = get().hardwarePrinter;
-        if (!(hw && get().printMethod === 'escpos')) {
-          await printerService.awaitPendingReconnect();
-          if (
-            get().printMethod === 'browser' ||
-            (!hw && !printerService.isConnected && get().printMethod === 'escpos')
-          ) {
-            return get().printBill(bills[0], tenant, opts, reservedWindow, bills);
+        const tenantIdAtStart = useAuthStore.getState().currentTenant?.id ?? null;
+        const batch = { bills, printed: false };
+        const warnings = await get().printBill(bills[0], tenant, opts, reservedWindow, batch);
+        if (batch.printed) return warnings;
+        for (const bill of bills.slice(1)) {
+          if ((useAuthStore.getState().currentTenant?.id ?? null) !== tenantIdAtStart) {
+            throw new PrintCancelledOnTenantChangeError();
           }
-        }
-        const warnings: PrintWarning[] = [];
-        for (const [index, bill] of bills.entries()) {
-          warnings.push(
-            ...(await get().printBill(
-              bill,
-              tenant,
-              opts,
-              index === 0 ? reservedWindow : undefined,
-            )),
-          );
+          warnings.push(...(await get().printBill(bill, tenant, opts)));
         }
         return warnings;
       },
 
       printTaxBill: async (bill, tenant, opts) => {
         set({ lastError: null });
+        const authTenantIdAtStart = useAuthStore.getState().currentTenant?.id ?? null;
+        const isSameTenant = () =>
+          (useAuthStore.getState().currentTenant?.id ?? null) === authTenantIdAtStart;
+        const throwIfTenantChanged = (): void => {
+          if (!isSameTenant()) {
+            throw new PrintCancelledOnTenantChangeError();
+          }
+        };
         try {
+          const readyForTenant = await ensureReceiptSettingsLoaded(authTenantIdAtStart).catch(() =>
+            isSameTenant(),
+          );
+          if (!readyForTenant) {
+            throw new PrintCancelledOnTenantChangeError();
+          }
+          throwIfTenantChanged();
           const {
             printerUseUnicode,
             printerArabicShaping,
@@ -542,19 +770,23 @@ export const usePrinterStore = create<PrinterState>()(
             billShowCustomerPhone,
             billDeliveryShowCustomerPhoneAlways,
             billShowTableNumber,
+            billShowLargeOrderNumber,
           } = usePosSettingsStore.getState();
           const configuredPaperWidth: PaperWidth = printerPaperSize === 'thermal80' ? 80 : 58;
           const taxBillColumns = columnsForConfiguredPrinter(
             get().webusbPrinter?.paper_width,
             configuredPaperWidth,
           );
+          const activeTextSize = resolveActivePrinterTextSize(get(), opts?.capabilities?.textSize);
           const languages = opts?.language
             ? ([opts.language as Language] as const)
-            : resolveBillPrintLanguages();
+            : await resolveReadyBillPrintLanguages();
+          throwIfTenantChanged();
 
           // Fall back to browser print when no WebUSB thermal transport is connected.
           // Await any in-flight startup reconnect before checking connection status.
           await printerService.awaitPendingReconnect();
+          throwIfTenantChanged();
           const noThermalTransport = !printerService.isConnected && get().printMethod === 'escpos';
           if (get().printMethod === 'browser' || noThermalTransport) {
             if (noThermalTransport) {
@@ -562,8 +794,10 @@ export const usePrinterStore = create<PrinterState>()(
             }
             // Render HTML directly for browser printing to preserve Unicode glyphs.
             const { printWebBill } = await import('@/lib/printer/web-print');
+            throwIfTenantChanged();
             const browserWarnings = await printWebBill(bill, tenant, {
               paperSize: printerPaperSize,
+              textSize: activeTextSize,
               columns: taxBillColumns,
               languages,
               includeTaxId: billShowTaxId,
@@ -583,6 +817,7 @@ export const usePrinterStore = create<PrinterState>()(
               showCustomerPhone: billShowCustomerPhone,
               deliveryShowCustomerPhoneAlways: billDeliveryShowCustomerPhoneAlways,
               showTableNumber: billShowTableNumber,
+              showLargeOrderNumber: opts?.showLargeOrderNumber ?? billShowLargeOrderNumber,
               useUnicode: printerUseUnicode,
               trimDecimals: printerTrimDecimals,
             });
@@ -590,6 +825,7 @@ export const usePrinterStore = create<PrinterState>()(
           }
 
           const failedLanguages = await ensurePrintLanguagesLoaded(languages);
+          throwIfTenantChanged();
           const warnings: PrintWarning[] = failedLanguages.map((language) => ({
             field: 'receipt language',
             text: language,
@@ -614,12 +850,19 @@ export const usePrinterStore = create<PrinterState>()(
               showCustomerPhone: billShowCustomerPhone,
               deliveryShowCustomerPhoneAlways: billDeliveryShowCustomerPhoneAlways,
               showTableNumber: billShowTableNumber,
+              showLargeOrderNumber: opts?.showLargeOrderNumber ?? billShowLargeOrderNumber,
               useUnicode: printerUseUnicode,
               arabicShaping: printerArabicShaping,
               trimDecimals: printerTrimDecimals,
               rawEscPos: true,
               language: languages[0],
-              capabilities: nativeFallbackCapabilities(get().webusbPrinter?.capabilities),
+              capabilities:
+                opts?.capabilities ??
+                resolveWebUsbCapabilities(
+                  get().webusbPrinter,
+                  opts?.paperWidth ?? configuredPaperWidth,
+                  activeTextSize,
+                ),
             },
             warnings,
           );
@@ -632,6 +875,12 @@ export const usePrinterStore = create<PrinterState>()(
           await printerService.print(bytes);
           return warnings;
         } catch (err) {
+          if (isPrintCancelledOnTenantChangeError(err)) {
+            throw err;
+          }
+          if (!isSameTenant()) {
+            throw new PrintCancelledOnTenantChangeError();
+          }
           set({ lastError: (err as Error).message });
           throw err;
         }
@@ -639,9 +888,22 @@ export const usePrinterStore = create<PrinterState>()(
 
       printKot: async (order, opts) => {
         set({ lastError: null });
+        let activeConnectionType = 'unknown';
+        const authTenantIdAtStart = useAuthStore.getState().currentTenant?.id ?? null;
+        const isSameTenant = () =>
+          (useAuthStore.getState().currentTenant?.id ?? null) === authTenantIdAtStart;
+        const throwIfTenantChanged = (): void => {
+          if (!isSameTenant()) {
+            throw new PrintCancelledOnTenantChangeError();
+          }
+        };
         // Enforce master kot_printing_enabled toggle for all automatic and manual prints.
-        const { kotPrintingEnabled, printerUseUnicode, printerArabicShaping } =
-          usePosSettingsStore.getState();
+        const {
+          kotPrintingEnabled,
+          printerUseUnicode,
+          printerArabicShaping,
+          billShowLargeOrderNumber,
+        } = usePosSettingsStore.getState();
         const tenant = useAuthStore.getState().currentTenant;
         const tenantTimezone = tenant?.timezone;
         const tenantLocale = getCountryByCode(tenant?.country ?? '')?.locale ?? 'en-US';
@@ -649,6 +911,13 @@ export const usePrinterStore = create<PrinterState>()(
           const err = new Error('KOT printing is disabled for this business');
           set({ lastError: err.message });
           throw err;
+        }
+        const candidateItems = opts?.items ?? order.items;
+        const eligibleKotItems = Array.isArray(candidateItems)
+          ? candidateItems.filter((item) => isKitchenItem(item) && isKotItemPending(item?.status))
+          : undefined;
+        if (eligibleKotItems && eligibleKotItems.length === 0) {
+          return [];
         }
         try {
           const hw = get().hardwarePrinter;
@@ -658,59 +927,80 @@ export const usePrinterStore = create<PrinterState>()(
                 '/printers/print-kot',
                 {
                   orderId: order.id,
-                  items: opts?.items,
+                  items: eligibleKotItems,
                   stationName: opts?.stationName,
                   useUnicode: printerUseUnicode,
                   arabicShaping: printerArabicShaping,
+                  showLargeOrderNumber: opts?.showLargeOrderNumber ?? billShowLargeOrderNumber,
                 },
               );
+              throwIfTenantChanged();
               return response.data.warnings || [];
             } catch (err: unknown) {
-              const e = err as {
-                response?: { data?: { error?: string; detail?: string } };
-                message?: string;
-              };
-              throw new Error(
-                e.response?.data?.detail ||
-                  e.response?.data?.error ||
-                  e.message ||
-                  'KOT print failed',
-              );
+              if (isPrintCancelledOnTenantChangeError(err)) throw err;
+              throwIfTenantChanged();
+              throw toPrinterOperationError(err, {
+                kind: 'kot',
+                connectionType: hw.connection_type,
+                stage: 'dispatch',
+                fallbackDetail: 'KOT print failed',
+              });
             }
           }
 
-          const orderForPrint = opts?.items ? { ...order, items: opts.items } : order;
-          const { resolveKotTicketLanguage } = await import('@/lib/printer/kot-web-print');
-          const kotLanguage = resolveKotTicketLanguage();
+          const readyForTenant = await ensureReceiptSettingsLoaded(authTenantIdAtStart).catch(() =>
+            isSameTenant(),
+          );
+          if (!readyForTenant) {
+            throw new PrintCancelledOnTenantChangeError();
+          }
+          throwIfTenantChanged();
+          const hydratedLargeOrderNumber = usePosSettingsStore.getState().billShowLargeOrderNumber;
+
+          const orderForPrint = eligibleKotItems ? { ...order, items: eligibleKotItems } : order;
+          const activeTextSize = resolveActivePrinterTextSize(get(), opts?.capabilities?.textSize);
+          const { resolveReadyKotTicketLanguage } = await import('@/lib/printer/kot-web-print');
+          throwIfTenantChanged();
+          const kotLanguage = await resolveReadyKotTicketLanguage();
+          throwIfTenantChanged();
           const failedLanguages = await ensurePrintLanguagesLoaded([kotLanguage]);
+          throwIfTenantChanged();
 
           // Await startup silent reconnect before checking isConnected
           // to avoid premature browser print fallbacks.
           await printerService.awaitPendingReconnect();
+          throwIfTenantChanged();
           if (get().printMethod === 'escpos' && printerService.isConnected) {
+            activeConnectionType = 'webusb';
             const { paperWidth } = get();
             const warnings: PrintWarning[] = [];
             const encoderWarnings: PrintWarning[] = [];
             const webusbPrinter = get().webusbPrinter;
             const kotColumns = columnsForConfiguredPrinter(webusbPrinter?.paper_width, paperWidth);
-            const webusbCapabilities = webusbPrinter?.capabilities;
+            const webusbCapabilities =
+              opts?.capabilities ??
+              resolveWebUsbCapabilities(webusbPrinter, paperWidth, activeTextSize);
             const rasterizeKotDocument = window.electronAPI?.rasterizeKotDocument;
             const useRaster = Boolean(
               webusbPrinter &&
               rasterizeKotDocument &&
-              rasterWebUsbPathEnabled(webusbCapabilities, true, webusbPrinter.profile_id),
+              rasterWebUsbPathEnabled(webusbPrinter.capabilities, true, webusbPrinter.profile_id),
             );
             let rasterOrder = orderForPrint;
             let rasterHydrationError: unknown = null;
             if (useRaster && (orderForPrint.table_id || orderForPrint.customer_id)) {
               try {
                 const response = await api.get<{ order: Order }>(`/orders/${orderForPrint.id}`);
+                throwIfTenantChanged();
                 rasterOrder = orderForPrint.items
                   ? { ...response.data.order, items: orderForPrint.items }
                   : response.data.order;
               } catch (error) {
+                if (isPrintCancelledOnTenantChangeError(error)) throw error;
+                throwIfTenantChanged();
                 rasterHydrationError = error;
               }
+              throwIfTenantChanged();
             }
             const bytes = buildKotBytes(
               rasterOrder,
@@ -722,7 +1012,10 @@ export const usePrinterStore = create<PrinterState>()(
                 arabicShaping: printerArabicShaping,
                 language: kotLanguage,
                 timezone: tenantTimezone ?? opts?.timezone,
-                capabilities: nativeFallbackCapabilities(get().webusbPrinter?.capabilities),
+                showLargeOrderNumber: opts?.showLargeOrderNumber ?? hydratedLargeOrderNumber,
+                capabilities: useRaster
+                  ? nativeFallbackCapabilities(webusbCapabilities)
+                  : webusbCapabilities,
               },
               encoderWarnings,
             );
@@ -732,12 +1025,16 @@ export const usePrinterStore = create<PrinterState>()(
               warnings.push(...encoderWarnings);
             } else if (useRaster && rasterizeKotDocument && webusbPrinter) {
               try {
+                const rasterKotTextSize = normalizePrinterTextSize(
+                  webusbCapabilities.textSize ?? activeTextSize,
+                );
                 const rasterResult = await rasterizeKotDocument({
                   document: buildFrontendKotDocument(rasterOrder, {
                     items: rasterOrder.items,
                     stationName: opts?.stationName ?? 'Kitchen',
-                    columns: kotColumns,
+                    columns: layoutColumnsForTextSize(kotColumns, rasterKotTextSize),
                     language: kotLanguage,
+                    showLargeOrderNumber: opts?.showLargeOrderNumber ?? hydratedLargeOrderNumber,
                     ...((tenantTimezone ?? opts?.timezone)
                       ? { timezone: tenantTimezone ?? opts?.timezone }
                       : {}),
@@ -752,8 +1049,10 @@ export const usePrinterStore = create<PrinterState>()(
                       : {}),
                     useUnicode: printerUseUnicode,
                     arabicShaping: printerArabicShaping,
+                    textSize: rasterKotTextSize,
                   },
                 });
+                throwIfTenantChanged();
                 if (!rasterResult.ok || !rasterResult.data) {
                   warnings.push(
                     makeRasterFallbackWarning(rasterResult.ok ? undefined : rasterResult.error),
@@ -775,6 +1074,8 @@ export const usePrinterStore = create<PrinterState>()(
                   }
                 }
               } catch (error) {
+                if (isPrintCancelledOnTenantChangeError(error)) throw error;
+                throwIfTenantChanged();
                 warnings.push(makeRasterFallbackWarning(error));
                 warnings.push(...encoderWarnings);
               }
@@ -784,10 +1085,19 @@ export const usePrinterStore = create<PrinterState>()(
             if (hasFinancialPrintWarning(warnings)) {
               const refusal = makeFinancialPrintRefusalMessage(warnings);
               toast.error(refusal);
-              throw new Error(refusal);
+              throw new PrinterOperationError({
+                kind: 'kot',
+                code: 'print.kot.failed',
+                failure_class: 'unsupported',
+                connection_type: 'webusb',
+                stage: 'prepare',
+                detail: refusal,
+              });
             }
+            throwIfTenantChanged();
             set({ lastPrintedBytes: output });
             await printerService.print(output);
+            throwIfTenantChanged();
             return [
               ...failedLanguages.map((language) => ({
                 field: 'kot language',
@@ -803,13 +1113,17 @@ export const usePrinterStore = create<PrinterState>()(
           // Ensure target KOT language bundle is loaded to avoid fallback to English labels.
           const paperWidth = (get().paperWidth || 80) === 80 ? 80 : 58;
           const { generateKotHtml } = await import('@/lib/printer/kot-web-print');
+          throwIfTenantChanged();
           const html = generateKotHtml(orderForPrint, {
             paperWidth,
+            textSize: activeTextSize,
             language: kotLanguage,
             stationName: opts?.stationName ?? 'Kitchen',
             timezone: tenantTimezone ?? opts?.timezone,
+            showLargeOrderNumber: opts?.showLargeOrderNumber ?? hydratedLargeOrderNumber,
           });
           await printerService.printViaBrowser(html, paperWidth);
+          throwIfTenantChanged();
           // Surface failed locale loads as warnings when falling back to English labels.
           return failedLanguages.map((language) => ({
             field: 'kot language',
@@ -818,8 +1132,20 @@ export const usePrinterStore = create<PrinterState>()(
             kind: 'locale' as const,
           })) as PrintWarning[];
         } catch (err) {
-          set({ lastError: (err as Error).message });
-          throw err;
+          if (isPrintCancelledOnTenantChangeError(err)) {
+            throw err;
+          }
+          if (!isSameTenant()) {
+            throw new PrintCancelledOnTenantChangeError();
+          }
+          const printerErr = toPrinterOperationError(err, {
+            kind: 'kot',
+            connectionType: activeConnectionType,
+            stage: 'dispatch',
+            fallbackDetail: 'KOT print failed',
+          });
+          set({ lastError: printerErr.message });
+          throw printerErr;
         }
       },
 
@@ -827,6 +1153,15 @@ export const usePrinterStore = create<PrinterState>()(
         set({ lastError: null });
         const initialPrinter = get().hardwarePrinter;
         let reservedPopup: Window | null = null;
+        const initialTenant = useAuthStore.getState().currentTenant;
+        const authTenantIdAtStart = initialTenant?.id ?? null;
+        const isSameTenant = () =>
+          (useAuthStore.getState().currentTenant?.id ?? null) === authTenantIdAtStart;
+        const throwIfTenantChanged = (): void => {
+          if (isSameTenant()) return;
+          if (reservedPopup && !reservedPopup.closed) reservedPopup.close();
+          throw new PrintCancelledOnTenantChangeError();
+        };
         try {
           reservedPopup = printerService.reserveBrowserPrintWindow();
           const {
@@ -837,10 +1172,11 @@ export const usePrinterStore = create<PrinterState>()(
           } = usePosSettingsStore.getState();
           // A settings change can swap the receipt language without loading its
           // bundle, so load it first rather than printing an English slip silently.
-          const slipLanguages = resolveBillPrintLanguages();
+          const slipLanguages = await resolveReadyBillPrintLanguages();
+          throwIfTenantChanged();
           const failedSlipLanguages = await ensurePrintLanguagesLoaded(slipLanguages);
-          const tenant = useAuthStore.getState().currentTenant;
-          const tenantTimezone = tenant?.timezone;
+          throwIfTenantChanged();
+          const tenantTimezone = initialTenant?.timezone;
           const orderForPrint = (opts as { items?: OrderItem[] } | undefined)?.items
             ? { ...order, items: (opts as { items?: OrderItem[] }).items }
             : order;
@@ -872,7 +1208,9 @@ export const usePrinterStore = create<PrinterState>()(
             delivery_note: orderForPrint.delivery_note ?? null,
           };
           const hw = initialPrinter;
-          if (hw && get().printMethod === 'escpos') {
+          const dispatchSlipToHost = async (
+            hostPrinter: HardwarePrinter,
+          ): Promise<PrintWarning[] | null> => {
             try {
               const response = await api.post<{ warnings?: PrintWarning[] }>(
                 '/printers/print-delivery-slip',
@@ -885,6 +1223,7 @@ export const usePrinterStore = create<PrinterState>()(
               if (reservedPopup && !reservedPopup.closed) reservedPopup.close();
               return response.data.warnings || [];
             } catch (err: unknown) {
+              throwIfTenantChanged();
               const e = err as {
                 response?: { data?: { error?: string; detail?: string } };
                 message?: string;
@@ -897,12 +1236,39 @@ export const usePrinterStore = create<PrinterState>()(
               if (errorMsg.includes('No default printer configured')) {
                 toast('No thermal printer configured — printing via system print', { icon: 'ℹ️' });
               } else {
-                throw new Error(errorMsg);
+                throw toPrinterOperationError(err, {
+                  kind: 'receipt',
+                  connectionType: hostPrinter.connection_type,
+                  stage: 'dispatch',
+                  fallbackDetail: 'Delivery slip print failed',
+                });
               }
             }
+            return null;
+          };
+          let hostDispatchAttempted = false;
+          if (hw && get().printMethod === 'escpos' && !isTerminalBrowserRuntime()) {
+            hostDispatchAttempted = true;
+            const warnings = await dispatchSlipToHost(hw);
+            if (warnings) return warnings;
           }
 
+          // Await startup silent reconnect before choosing host vs local WebUSB
+          // or falling back to browser print.
           await printerService.awaitPendingReconnect();
+          throwIfTenantChanged();
+          const terminalUsbPreferred = prefersTerminalUsbPrinter();
+          if (
+            !hostDispatchAttempted &&
+            hw &&
+            get().printMethod === 'escpos' &&
+            !terminalUsbPreferred
+          ) {
+            const warnings = await dispatchSlipToHost(hw);
+            if (warnings) return warnings;
+          }
+          await syncWebUsbPrinterToConnectedDevice();
+          throwIfTenantChanged();
           if (
             (get().printMethod !== 'escpos' || !printerService.isConnected) &&
             (!reservedPopup || reservedPopup.closed)
@@ -910,9 +1276,11 @@ export const usePrinterStore = create<PrinterState>()(
             throw new Error('Please allow popups to print');
           }
           const { paperWidth } = get();
+          const activeTextSize = resolveActivePrinterTextSize(get(), opts?.capabilities?.textSize);
           const paymentResponse = await api.get<{ payment?: DeliverySlipPayment }>(
             `/printers/delivery-slip-payment/${order.id}`,
           );
+          throwIfTenantChanged();
           const slipPayment = paymentResponse.data.payment;
           if (get().printMethod === 'escpos' && printerService.isConnected) {
             if (reservedPopup && !reservedPopup.closed) reservedPopup.close();
@@ -931,6 +1299,9 @@ export const usePrinterStore = create<PrinterState>()(
                 columns,
                 arabicShaping: printerArabicShaping,
                 language: slipLanguages[0] as Language,
+                capabilities:
+                  opts?.capabilities ??
+                  resolveWebUsbCapabilities(get().webusbPrinter, paperWidth, activeTextSize),
                 ...(slipPayment ? { payment: slipPayment } : {}),
                 ...(tenantTimezone ? { timezone: tenantTimezone } : {}),
               },
@@ -941,6 +1312,7 @@ export const usePrinterStore = create<PrinterState>()(
               toast.error(refusal);
               throw new Error(refusal);
             }
+            throwIfTenantChanged();
             set({ lastPrintedBytes: bytes });
             await printerService.print(bytes);
             return [
@@ -957,9 +1329,11 @@ export const usePrinterStore = create<PrinterState>()(
 
           const { generateDeliverySlipHtml } =
             await import('@/lib/printer/delivery-slip-web-print');
+          throwIfTenantChanged();
           const html = generateDeliverySlipHtml(slipOrder, slipItems, slipContact, {
             paperWidth,
-            language: resolveBillPrintLanguages()[0] as Language,
+            textSize: activeTextSize,
+            language: slipLanguages[0] as Language,
             ...(slipPayment ? { payment: slipPayment } : {}),
             ...(tenantTimezone ? { timezone: tenantTimezone } : {}),
           });
@@ -974,6 +1348,12 @@ export const usePrinterStore = create<PrinterState>()(
           })) as PrintWarning[];
         } catch (err) {
           if (reservedPopup && !reservedPopup.closed) reservedPopup.close();
+          if (isPrintCancelledOnTenantChangeError(err)) {
+            throw err;
+          }
+          if (!isSameTenant()) {
+            throw new PrintCancelledOnTenantChangeError();
+          }
           set({ lastError: (err as Error).message });
           throw err;
         }
@@ -1039,6 +1419,7 @@ export function usePrinterStatusSync(): void {
       deviceInfo: printerService.deviceInfo,
     });
 
+    printerService.setPrintMode(usePrinterStore.getState().printMethod);
     store.refreshHardwarePrinter();
     // Re-attach to previously authorized WebUSB printer across reloads.
     printerService.tryReconnect();
@@ -1048,6 +1429,7 @@ export function usePrinterStatusSync(): void {
         status,
         deviceInfo: info ?? printerService.deviceInfo,
       });
+      if (status === 'connected') void usePrinterStore.getState().refreshHardwarePrinter();
     });
 
     return unsub;

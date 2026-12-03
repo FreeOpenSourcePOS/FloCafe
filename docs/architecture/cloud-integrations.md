@@ -8,6 +8,42 @@ inventory, not the rationale.
 All outbound work is either an outbox flush or a best-effort background task. Nothing on this page
 sits on a path between an order and a paid bill.
 
+[Demo mode](demo-mode.md) turns every one of them off. Offline mode is forced on, the main process
+refuses connections to other hosts, and writes to the routes behind these features answer `403`
+`demo_mode`. Each section states its own behaviour.
+
+## Offline mode
+
+The owner can switch every optional outbound connection off with the `offline_mode` setting
+(`PUT /api/settings/offline-mode`, permission `offline-mode.manage`, Settings → Privacy). It is off
+by default and is restore-protected across database restore and import.
+`main/services/offline-mode.ts` exposes `isOfflineMode()`, which is also true when
+`FLO_MATRIX_OFFLINE` is `1`, and `getOfflineModeAbortSignal()`, which aborts when Offline mode turns
+on. While it is on:
+
+- FloAdmin cloud sync starts no timers (including auto-registration retries) and `trackedFetch`
+  refuses or aborts every request; turning the mode off reloads sync and refreshes registration.
+- Google Drive scheduled backups do not run, and connecting, listing, backing up and restoring fail
+  with the `offline` error code, and in-flight Drive work is cancelled. Disconnecting retains the
+  local tokens and records the revoke as unconfirmed, which blocks further Drive access.
+- WhatsApp closes its socket without unpairing, cancels in-flight connection and version-lookup
+  work, refuses to connect and does not start; turning the mode off reconnects it.
+- Update checks report the `offline` update state, an in-flight update check or download is
+  cancelled into the `offline` state, and the startup tax pack check and tax pack catalog and
+  artifact downloads (including in-flight requests) are refused or aborted.
+- Telemetry, diagnostics and PostHog send nothing (stopping the daily ping timer, aborting in-flight
+  telemetry, diagnostics and PostHog requests, and shutting down the PostHog client without flushing
+  queued events; turning the mode off resumes the daily telemetry timer without resending
+  `app_launch`), and web image import returns `503` (aborting in-flight fetches).
+- [Webhooks](#webhooks) keep queueing events and send nothing, cancelling a request in flight.
+- The [ordering gateway](#ordering-gateway) connection closes, and enrolling, checking the domain and
+  other gateway calls are refused. Turning the mode off reconnects within 30 seconds.
+
+The Express API, KDS and Server App stay bound to `0.0.0.0`, so devices on the local network keep
+working.
+
+**Demo mode.** Always on, and it cannot be turned off.
+
 ## Google Drive backup
 
 Backs up the local database to a folder in the merchant's own Google Drive, and restores from it.
@@ -32,8 +68,43 @@ with `warning_acknowledgement_required`.
 **Revoke on disconnect.** Disconnecting revokes the grant at Google rather than only deleting the
 local token.
 
+**Two-step backup and retention pruning.** Each backup separates snapshot upload from retention
+cleanup: the upload step writes the database snapshot to Google Drive and immediately stamps
+`last_backup_status` as `'success'` (`last_backup_at` and `last_success_at`), while the retention
+step (`applyRetention`) moves older automatic backups beyond `retention_count` to Google Drive
+Trash. If a transient error interrupts retention pruning, the completed snapshot upload remains
+valid (`last_backup_status` stays `'success'`) and the service records `retention_pending`
+(`retention_status = 'pending'`) so automatic background retries finish pruning older backups
+without invalidating the backup.
+
 **Offline behaviour.** Every operation fails with a `driveError` code rather than hanging. The last
 error code is persisted so the settings screen can explain the failure after a restart.
+
+**Demo mode.** The service is not started. Connecting, backing up, restoring and disconnecting are refused.
+
+## Google Drive QR menu
+
+Settings → QR Menu publishes a customer-facing PDF from the catalog or replaces it with a merchant
+PDF up to 15 MB. It uses the existing `drive.file` grant. The generated menu defaults to the
+phone-oriented Mobile-First Cafe template; Classic Bistro and Standard layouts are also available.
+
+The menu lives in a dedicated `<store>_flocafe_menu` folder marked with
+`flo_destination_kind=flocafe_menu`. The folder remains private. Only the PDF marked
+`flo_file_kind=public_menu_pdf` receives an `anyone`/`reader` permission. Backup discovery excludes
+the menu folder, and every overwrite or permission change revalidates the PDF marker, MIME type,
+installation marker, trash state, and parents before touching the stored file ID.
+
+The first publish creates a six-character menu ID and one Drive file. Later generated or uploaded
+publishes update that same file ID, including after a store-name change, so the public URL and
+printed QR codes remain stable. Pausing sharing removes the public permission without deleting the
+file; resuming restores it on the same file. Disconnect and database-restore cleanup remove the
+Drive-bound menu IDs while preserving the local generator preferences and short ID.
+
+Publishing and sharing require `catalog.manage` or `google-drive.manage`; connecting and
+disconnecting the account still require `google-drive.manage`. Offline mode fails these operations
+with `offline` and serializes them with backup and restore work.
+
+**Demo mode.** Generating, uploading and sharing are refused.
 
 ## Anonymous telemetry
 
@@ -72,6 +143,8 @@ placeholder for "unknown": the distribution could not be identified, so the form
 neither `deb` nor `rpm` is claimed. Detection is total - outside Electron, in unit tests and scripts,
 it degrades to `dev` rather than throwing.
 
+**Demo mode.** Not started; the demo database has telemetry and anonymous data consent off.
+
 ## PostHog
 
 Optional product analytics and error tracking, next to the anonymous collector. The client sends
@@ -91,11 +164,11 @@ nothing.
 decides, and only for an Electron main process (`process.type === 'browser'`); test suites run as
 plain Node and never connect, even when they stub `app.isPackaged`.
 
-| Run | Environment |
-| --- | --- |
-| Packaged build whose `dist/main/build-identity.json` has `official_release: true` | `production` |
-| Any Electron run with `FLO_POSTHOG_DEV=1` | `development` |
-| Anything else: `npm run dev`, local `release:*` packages, CI and matrix packages | none; no connection |
+| Run                                                                               | Environment         |
+| --------------------------------------------------------------------------------- | ------------------- |
+| Packaged build whose `dist/main/build-identity.json` has `official_release: true` | `production`        |
+| Any Electron run with `FLO_POSTHOG_DEV=1`                                         | `development`       |
+| Anything else: `npm run dev`, local `release:*` packages, CI and matrix packages  | none; no connection |
 
 `official_release` is written by `scripts/copy-runtime-assets.cjs` only when the build runs with
 `FLO_OFFICIAL_RELEASE=1`, which only the release and Mac App Store workflows set. Every event and
@@ -113,15 +186,20 @@ Every event passes through `scrubPostHogEvent` in `shared/posthog-scrub.ts`, in 
 person property it does not list is dropped. Every event carries `app_version`, `platform`,
 `run_mode`, `install_source`, `environment`, and `release_channel`; `install_ref` is added at the
 `anonymous` and `full` levels, and `store_ref` at `full` only (see **Sharing levels** below).
+`process_type` names the process that failed: `main` for the main-process handlers, `api` for a
+local API 5xx, and `renderer` for the window (`kds` and `server-app` are allowed for later use).
+`$release_id` is kept when the SDK sends one. Release builds use `--release-mode symbol-set`, so
+chunk code carries no release id and PostHog binds an exception to its release through the symbol
+set uploaded for it.
 
 **Sharing levels** (`product_analytics_level`, read by `readProductAnalyticsLevel()` in
 `main/services/posthog-identity.ts`).
 
-| Level | Distinct id | Person properties | Links |
-| --- | --- | --- | --- |
-| `full` | Account (`acct_`) | Store email and store configuration | `install_ref`, `store_ref`, `staff_ref`; the device is aliased into the account |
-| `anonymous` | Device (`inst_`) | Store configuration only, never the email | `install_ref`, `staff_ref` |
-| `off` | Per launch (`anon_`) | None | None; only exceptions, when diagnostics transmission is on |
+| Level       | Distinct id          | Person properties                         | Links                                                                           |
+| ----------- | -------------------- | ----------------------------------------- | ------------------------------------------------------------------------------- |
+| `full`      | Account (`acct_`)    | Store email and store configuration       | `install_ref`, `store_ref`, `staff_ref`; the device is aliased into the account |
+| `anonymous` | Device (`inst_`)     | Store configuration only, never the email | `install_ref`, `staff_ref`                                                      |
+| `off`       | Per launch (`anon_`) | None                                      | None; only exceptions, when diagnostics transmission is on                      |
 
 `telemetry_enabled` set to anything but `true` means `off`. Otherwise a stored `full` is `full`,
 any other stored value is `anonymous`, and a store with no stored level is `anonymous` once
@@ -145,11 +223,11 @@ levels.
 **Identities** (`main/services/posthog-identity.ts`). The collector keeps `telemetry_anon_id`;
 PostHog does not use it.
 
-| Id | Value | Lifetime |
-| --- | --- | --- |
-| Account (person) | `acct_` + 16 hex of SHA-256 over the lower-cased store email | Same for every terminal and every reinstall that uses that email |
-| Device | `inst_` + 16 hex of SHA-256 over `posthog_install_seed`, a random UUID generated once and stored in settings | Same for the life of the database; a new database gets a new device id |
-| Per launch | `anon_` + a random UUID | One app launch |
+| Id               | Value                                                                                                        | Lifetime                                                               |
+| ---------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
+| Account (person) | `acct_` + 16 hex of SHA-256 over the lower-cased store email                                                 | Same for every terminal and every reinstall that uses that email       |
+| Device           | `inst_` + 16 hex of SHA-256 over `posthog_install_seed`, a random UUID generated once and stored in settings | Same for the life of the database; a new database gets a new device id |
+| Per launch       | `anon_` + a random UUID                                                                                      | One app launch                                                         |
 
 At `full`, the account is the person once a store email exists. Main sends one `$create_alias`
 that folds the device into the account (`posthog_aliased` records the pair), so events the device
@@ -157,15 +235,18 @@ sent at `anonymous` join the account. The first account key a database derives i
 `posthog_account_ref`, so editing the store email does not split the person; a reinstall derives it
 again from the current email. At `anonymous`, main sets store configuration on the device person
 with a `$set` event and never derives the account key. Moving from `full` to `anonymous` stops new
-links; events already linked stay linked. At `off`, exceptions use the per-launch id with
-`$process_person_profile` set to `false`. Stopping cloud services or requesting cloud deletion
+links; events already linked stay linked. At `off`, exceptions and diagnostic events use the per-launch id with person processing off
+(`options.process_person_profile` set to `false` in `posthog-node` and `$process_person_profile`
+set to `false` in `posthog-js`). Stopping cloud services or requesting cloud deletion
 turns telemetry off and rotates `telemetry_anon_id`, but `posthog_install_seed` does not rotate, so
 a later opt-in on the same database links to the same device again.
 
 Only the main process sets the person, on launch and when the level, email or store settings change.
 The renderer does not call `posthog.init` until main returns the id over `get-posthog-bootstrap`;
 init disables persistence and bootstraps that id, so the SDK cannot mint another one. Main checks
-consent and the id on every send; the renderer re-reads both every 30 seconds and on focus and
+consent and the id on every send (cached for up to 30 seconds and invalidated immediately when
+`settings` or `users` rows change via `getSettingsRevision()` or `invalidatePostHogConsentCache()`);
+the renderer re-reads both every 30 seconds and on focus and
 stamps the current id on each event, so a level change takes effect without a reload. When usage
 and diagnostics were both off at load, the same check starts PostHog once either is turned on, and
 the current screen is recorded then. At `off`, renderer events move to the per-launch id and the
@@ -186,7 +267,9 @@ onto another terminal brings its seed, so both terminals share a device id.
   cloud registration also sends, or the email of the earliest `users` row when that setting is
   empty. No name is sent.
 - A usage event keeps only the properties in `POSTHOG_USAGE_PROPERTY_KEYS`; any other property is
-  dropped.
+  dropped. `slowest_query` is the one free-text field: it must be a normalized statement (string,
+  number, and double-quoted literals replaced by `?`, comments removed, white space collapsed, 400
+  characters at most), and a value that still holds a literal or a `"` is dropped.
 - `app_launch` and `feature_used` mirror the collector events. `daily_ping` runs on the
   collector's hourly check but does not depend on the collector: it is sent at most once every 24
   hours (`posthog_last_daily_ping_at`) with counts for the last 24 hours (orders by type, including
@@ -195,7 +278,20 @@ onto another terminal brings its seed, so both terminals share a device id.
   profile, service model, and business type. `first_order_created` and `first_bill_paid` are sent
   once per installation with `hours_since_setup`, read hourly from the database. A milestone older
   than the first check on this installation (`posthog_milestones_since`), such as an upgraded
-  store's first order, carries `backfilled: true`.
+  store's first order, carries `backfilled: true`. `api_slow_request` is sent for a local API
+  request that takes 200 ms or more only when the time spent in SQL (`db_ms`) is 200 ms or more, so
+  a request that is slow for another reason, such as a printer or the network, sends nothing. The
+  same route (method and route pattern) sends one event per hour per process; the requests folded
+  into that event are counted in `occurrences`. The properties are `http_method`, the route pattern
+  (`http_route`), `http_status`, `duration_ms`, `db_ms`, the statement count (`db_queries`),
+  `occurrences`, and the slowest statement (`slowest_query_ms`, `slowest_query`). Every such request
+  writes one `console.warn` line, whether or not telemetry is on.
+- The error-report card counts `diagnostics_prompt_shown` each time it appears and
+  `diagnostics_prompt_accepted` only after Send reports saves `diagnostics_consent` and
+  `diagnostics_transmission_enabled`, under the same usage consent as every other usage event. While
+  cloud deletion blocks consent (`cloud_deletion_blocked`), the prompt stays suppressed, `shown`
+  does not record or emit, and `accepted` returns `409` (`cloud_deletion_pending`). The device-side
+  counters, not these events, enforce the ask cap.
 - The renderer sends at most one `$pageview` per screen per staff member every 30 minutes
   (`shared/posthog-screen-views.ts`); views inside the window are folded into the next pageview's
   `repeat_views`. A screen is the route path with id-like segments removed, plus `settings_tab` on
@@ -217,23 +313,49 @@ exception stays on the machine. The client itself is disabled only at `off` with
 transmission also off. `sendAnonymousDiagnosticReport` is unchanged and still requires
 both checks.
 
-| Capture point | Source |
-| --- | --- |
-| `uncaughtException`, `unhandledRejection` | Main process handlers in `main/index.ts` |
-| `renderer-autocapture` | Unhandled errors and rejections in the main window (bundled `posthog-js` extension, always loaded; the scrubber drops them while diagnostics is off) |
-| `react-error-boundary` | `reportRendererError`, called by the dashboard and global error boundaries |
-| `api-5xx` | A local API response with status 500 or higher: method, route pattern (mount prefix included, also for errors from the global handler), and status only |
+**Failures follow the same check.** Two diagnostics events leave PostHog's exception stream and
+follow transmission. `printer_failed` carries the failure class, connection type, job kind, release,
+OS, install source, and correlation id, plus the scrubbed error text, and never the queue name.
+`operation_failed` reuses each sealed v2 report queued in `store_diagnostics_outbox` (grouped by
+capture point, outcome, validated facts, release, and hour window, and split across report-count
+bounds or subsequent flushes): one event per sealed report, carrying `reason_code`, `operation`,
+`stage`, `outcome`, `classification`, `count`, `capture_point`, the report's `app_version` and
+`platform`, and the report's validated `facts`. It carries no correlation id and no free text, and
+a printer capture point (`fc.backend.printer.*`) is left out because `printer_failed` already covers
+it. The event uses `report_id` as its PostHog `uuid`, so a resend after a restart deduplicates to
+the same event. The report flush runs only while a diagnostics transport is set up (anonymous
+telemetry or a cloud account), so with neither there is no `operation_failed`.
+
+| Capture point                             | Source                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `uncaughtException`, `unhandledRejection` | Main process handlers in `main/index.ts`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `renderer-autocapture`                    | Unhandled errors and rejections in the main window (bundled `posthog-js` extension, always loaded; the scrubber drops them while diagnostics is off)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `react-error-boundary`                    | `reportRendererError`, called by the dashboard and global error boundaries                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `api-5xx`                                 | A local API response with status 500 or higher: method, route pattern (mount prefix included, also for errors from the global handler, or `<unmatched>` when no route matched), and status. The error a route caught, or the global handler saw, gives its type and its stack frames, and its chained cause gives its type and frames too; the message is always the route pattern, never the error's own text, which can name a customer. A 5xx sent without one keeps the frames of the code that sent it. Requests under `/api/settings/cloud` are never reported, because they fail for every store without a cloud subscription. A 502 or 503 from `/api/products/fetch-url` or `/api/mobile/devices` is not reported either, because those routes answer that way while offline. One exception per method, route, and status is sent per process per hour |
 
 An exception keeps its type, a redacted first line of the message, the mechanism, and stack frames
 with a project-relative file (`_next/static/...` for the packaged renderer), line, column, function
-name, and chunk id. Message redaction replaces emails, URLs, quoted text, and digit runs. Request
-params, query, body, digest, log tail, and any order or customer field are dropped. Release builds upload source maps when PostHog credentials are configured; see
+name, and chunk id. The mechanism keeps `handled`, `synthetic`, `type`, the cause indexes
+`exception_id` and `parent_id`, and a short `source`. Message redaction replaces emails, URLs,
+quoted text, and digit runs. A chained `cause` is kept, scrubbed the same way, and a rejection
+reason that is a plain string becomes the message. Renderer exceptions also carry `$pathname` and
+`$current_url` as a route pattern: no host, no query, and an all-digit segment is `:id`. An error
+captured through `capturePostHogBoundaryError` whose failure came from axios also carries
+`http_method`, `http_route`, and `http_status`, because its frames are all inside
+`node_modules/axios`; `http_route` keeps only the first path segment followed by `/*`, because a
+call can put a customer name, phone number, or search term in the next one. Errors and rejections
+that `posthog-js` autocaptures are sent without those three fields; in the renderer only that
+boundary path adds them. Request
+params, query, body, digest, log tail, and any order or customer field are dropped. Release builds
+upload source maps when PostHog credentials are configured; see
 [PostHog release builds](../maintainers/releases.md#posthog-release-builds).
 
 **Offline behaviour.** Sends are best-effort. A failed send is dropped; there is no PostHog outbox,
 and a send does not sit on the path between an order and a paid bill. Shutdown waits at most
 `POSTHOG_SHUTDOWN_TIMEOUT_MS` (2 s) for pending events, so an unreachable host cannot hold up the
 database close.
+
+**Demo mode.** Not started.
 
 ## Store-attributed diagnostics
 
@@ -265,8 +387,9 @@ mismatched acknowledgment is retained as a visible permanent rejection.
 
 **Transmission gates.** Automatic delivery requires both `diagnostics_consent` and
 `diagnostics_transmission_enabled`. The one-time upgrade migration enables transmission for
-unconfigured legacy installs while preserving an explicit refusal; a fresh install receives the same
-enabled default. A merchant can opt out through Settings. Consent changes synchronize with FloAdmin
+unconfigured legacy installs that already have users while preserving an explicit refusal; a fresh
+install keeps transmission off until the merchant opts in through Settings. A merchant can change the
+choice at any time through Settings. Consent changes synchronize with FloAdmin
 using an idempotent change ID, and remote opt-out takes precedence over startup initialization. Cloud
 deletion blocks all diagnostics delivery. With a configured signed cloud connection reports go to
 FloAdmin. Without one, they use the anonymous collector only when `telemetry_enabled` is also on;
@@ -276,9 +399,12 @@ The health endpoint's response contract is documented in the
 [API reference](../reference/api.md#diagnostics). Support tickets remain a separate user-initiated
 channel and their outbox is unaffected by diagnostics preferences.
 
+**Demo mode.** Nothing is sent.
+
 ## WhatsApp receipt delivery
 
-Sends a receipt to the customer's phone number over WhatsApp.
+Sends receipts, owner reports, and automated customer follow-ups over WhatsApp ([`main/services/whatsapp.ts`](../../main/services/whatsapp.ts),
+[`shared/whatsapp-automation.ts`](../../shared/whatsapp-automation.ts)).
 
 **Enabled by** the merchant through the WhatsApp settings route, which calls `enable()`. The module
 starts with `state.enabled` false, so nothing is connected until a merchant turns it on.
@@ -286,13 +412,111 @@ starts with `state.enabled` false, so nothing is connected until a merchant turn
 Receipt outcome is summarised on the order as `whatsapp_receipt_status`, which `GET /api/orders`
 returns per order.
 
-**Offline behaviour.** No work is started when the module is disabled, when it is in a terminal
-shutdown state, or when the request signal is aborted. Work already in flight is cancelled during
-shutdown rather than left to fail late.
+**Templates and automated rules.** `whatsapp_automation_config` in `settings` stores customizable
+templates (`receipt`, `feedback`, `loyalty_milestone`, `visit_milestone`, `winback`), six trigger
+rules, and safety settings. `renderWhatsAppTemplate()` performs single-pass `{...}` placeholder
+substitution across customer, order, loyalty, and store fields (formatting monetary amounts and
+rounding loyalty points to the tenant currency's `currencyFractionDigits`) so substituted values are
+never re-parsed as tokens. All six automated rules ship disabled (`enabled: false`):
 
-**Credential handling.** The session directory is created with mode `0o700`. The session credential
-is not encrypted at rest, which is a deliberate consequence of the library FloCafe uses for the
-WhatsApp protocol and is a reason the containing filesystem matters.
+- When a bill transitions to `paid` (through `POST /api/bills/:id/payment`,
+  `POST /api/bills/:id/payments`, or committed exact-balance auto-settlement via
+  `completeExactBalanceSettlement()`), `triggerBillPaidAutomation()` runs asynchronously in the
+  background to evaluate `after_payment`, `points_threshold`, and `nth_visit` (`nth_visit` is
+  deduplicated per order and customer across concurrent and sequential split-bill settlements).
+- While WhatsApp is enabled and connected, a 5-minute background timer (`runScheduledAutomationSweep()`,
+  also callable on demand via `POST /api/whatsapp/automation/run-sweep`) evaluates `feedback_delay`
+  (bills settled at least `delayHours` ago and within 7 days of becoming due) and `winback` (active
+  customers whose last paid visit was at least `inactiveDays` ago).
+- When a store-level day close commits (`POST /api/cash-closures` with `scope = 'day'`; never on a
+  per-staff shift close), `claimDayCloseZReportAttempt()` claims the `queued` row inside a SQLite
+  savepoint in the close transaction and `triggerDayCloseZReport()` dispatches it after commit,
+  formatting the stored day-close Z-report snapshot via `formatStoredZReportWhatsAppMessage()` (using
+  the store `language`, regional formatting, and `timezone`, bounded to 4096 characters while preserving
+  financial and drawer-reconciliation totals) rather than rendering a customer template. Configuring
+  `z_report_day_close` requires role `owner` with `reports.view` and an explicit E.164 `recipientPhone`
+  (never inferred from `business_phone`). Each day close claims at most one row in `whatsapp_messages`
+  keyed by `cash_closure_id` (`idx_whatsapp_messages_auto_z_closure`) so repeated close requests or
+  restarts cannot send duplicates, and claim/send errors are isolated so closing never rolls back. When
+  WhatsApp is disabled or explicit Offline mode is on, automatic day-close dispatch is suppressed
+  without queuing a row or triggering a delayed send on reconnection. When WhatsApp is disconnected or
+  delivery fails, the single row is recorded as `failed` without automatic retry or opening a manual
+  share window, leaving manual retry available through `POST /api/whatsapp/messages/:messageId/retry`.
+- `POST /api/whatsapp/automation/broadcast` sends a selected template to up to 50 active customers
+  matching visit, inactivity, and loyalty-point filters.
+- Automated sends record `created_by_user_id` as `rule:<trigger>` (or `rule:broadcast`), which
+  `GET /api/whatsapp/messages` exposes as `trigger_rule`. Report message kinds require
+  `reports.view` for `z_report` and both `reports.view` and `reports.daily-sales.export` for
+  `daily_sales_report` across history visibility, sending, and retry.
+
+**Safety and anti-ban controls.** Inbound non-group DMs matching opt-out keywords (`STOP`,
+`UNSUBSCRIBE`, `OPT OUT`, `OPTOUT`) automatically add the sender to `whatsapp_blocklist` when
+`autoOptOutEnabled` is on. Customer-campaign automated sends check store-timezone quiet hours
+(`quietHoursEnabled`, `quietHoursStart` to `quietHoursEnd`) and a per-customer 7-day automated message
+cap (`maxPerCustomerPerWeek`), returning `quiet_hours` or `weekly_cap` when blocked; owner report sends
+(`z_report` and `daily_sales_report`, manual or `z_report_day_close`) bypass quiet hours and weekly
+customer caps and do not consume customer caps. Outbound sends to the
+same recipient are serialized through `sendLocks` (`sendMessageWithLock()`), keeping the lock tail
+chained onto the active send even when a waiting request cancels or aborts. All outbound sends enforce
+disabled WhatsApp (`whatsapp_enabled`), Offline mode, `MAX_BODY_CHARS` (4096 characters on report
+kinds `z_report` and `daily_sales_report`), transport
+cooldown (`isInCooldown()`), the blocklist, a per-recipient hourly cap (`RATE_LIMIT_MAX_PER_HOUR`,
+plus `RATE_LIMIT_MIN_GAP_MS` spacing on manual and report sends), a 10-minute duplicate-body filter,
+simulated typing delay, and a content filter that rejects non-HTTPS URLs and URL shorteners.
+
+**ACK timeout, late ACKs, and retry.** Outbound messages remain in `typing` (refreshing `typing_at` when
+`socket.sendMessage` completes) until a Baileys `messages.update` server ACK (`status = 2/3/4`) arrives,
+and every submitted attempt's external ID is persisted in `whatsapp_message_attempts`
+(`recordMessageAttemptExternalId()`). `sweepAckTimeouts()` runs every 60 seconds
+(`ACK_SWEEP_INTERVAL_MS`) while connected, on socket open, during scheduled automation sweeps, and on
+startup (`initFromDb()`) to mark non-in-flight outbound rows still in `queued`, `seen`, or `typing` past
+`ACK_TIMEOUT_MS` (5 minutes, or any unfinished pre-restart or unsubmitted rows on startup) as `failed`
+with `error = 'ack_timeout'`. If a late ACK arrives after a row was marked `failed`, `advanceStatus()`
+resolves the row by `external_message_id` or `whatsapp_message_attempts` (across retries and service
+restarts), promotes it to `sent`, `delivered`, or `read`, clears `error` and `failed_at`, backfills
+earlier timestamps via `COALESCE`, and ignores out-of-order lower-rank updates.
+`POST /api/whatsapp/messages/:messageId/retry` (`retryMessage()`) coalesces concurrent retry requests and
+atomically re-queues a `failed` row in place without creating duplicate rows, enforcing Offline mode
+(`offline_mode`), `RATE_LIMIT_MIN_GAP_MS`, and all safety controls while excluding the retried row from
+self-blocking in the 1-hour message count (`RATE_LIMIT_MAX_PER_HOUR`), weekly-cap, and duplicate-body
+checks.
+
+**Offline behaviour.** No work is started when the module is disabled, when Offline mode is on, when
+it is in a terminal shutdown state, or when the request signal is aborted. Work already in flight is
+cancelled when Offline mode turns on or during shutdown rather than left to fail late.
+
+**Credential handling and session lifecycle.** Session files live under
+`path.join(app.getPath('userData'), 'whatsapp-auth')`, created with mode `0o700`. On macOS DMG and ZIP
+builds this resolves to `~/Library/Application Support/Flo Cafe/whatsapp-auth`; on Mac App Store
+sandbox builds (`com.flo.desktop`) it resolves inside the app container at
+`~/Library/Containers/com.flo.desktop/Data/Library/Application Support/Flo Cafe/whatsapp-auth`. The
+session credential is not encrypted at rest, which is a consequence of the protocol library FloCafe
+uses and a reason the containing filesystem matters:
+
+- **Pairing and restart sequence (`515`).** Credential writes queued from an active socket's
+  `creds.update` are serialized through `credentialWriteTail` (surviving a same-tick `515` socket
+  replacement or shutdown unless disabled or invalidated by an auth wipe), and `startSocket()` awaits
+  both `authCleanupPromise` and `credentialWriteTail` before calling `useMultiFileAuthState()`. When
+  WhatsApp completes pairing with status `515` (`restartRequired`), the service reconnects immediately
+  without surfacing a disconnect error banner.
+- **Unpaired timeout (`408`), pairing-code fallback, and non-destructive cancel.** If an unpaired QR
+  or pairing-code attempt closes with `408` (`timedOut`), the service returns to `disconnected` so
+  the merchant can request a fresh code on demand. `connectWithPairingCode()` validates socket
+  identity and cancellation before publishing a pairing code and restores QR mode if code generation
+  fails while the socket remains open. Cancelling an in-progress pairing attempt via
+  `cancelPairing()` (`POST /api/whatsapp/cancel-pairing`) closes the pairing socket without calling
+  `logout()` or wiping `whatsapp-auth/`.
+- **Transient disconnect and sleep/wake recovery.** When a paired session drops for a non-`401`
+  reason, the service enters `connecting` with `lastErrorReason: 'reconnecting'` and retries after
+  `RECONNECT_DELAY_MS`. On system resume (`powerMonitor.on('resume')` -> `handleSystemResume()`), the
+  service reconnects immediately if the socket is absent or stale, and runs a bounded presence probe
+  on an open socket to replace half-open connections left behind by macOS sleep.
+- **Remote device unlink (`401`).** When WhatsApp closes the session with `401` (`loggedOut`), the
+  service clears timers, sets `state: 'disconnected'` and `lastErrorReason: 'logged_out'`, clears
+  `whatsapp_connected_phone`, and wipes `whatsapp-auth/` via `scheduleAuthWipe()` so the next
+  connection attempt starts a clean pairing flow.
+
+**Demo mode.** Connecting, sending and the share link are refused.
 
 ## FloAdmin cloud sync
 
@@ -338,6 +562,8 @@ it does, `start()` returns without starting and queueing refuses with `queued: f
 clears `cloud_sync_outbox`, `support_ticket_outbox`, and `store_diagnostics_outbox` together, so a
 store that has asked for deletion is not holding queued payload for it.
 
+**Demo mode.** Not started, and account and sync changes are refused.
+
 ## RevFlo pairing
 
 RevFlo is the mobile companion app, and pairing happens through a pairing code the store issues and
@@ -354,6 +580,188 @@ Issuing a pairing code is the endpoint that returns the stale claim message desc
 its failure is reported as HTTP 409 for an unregistered store and HTTP 502 for any other cloud
 failure, so a connectivity problem is distinguishable from a registration problem.
 
+**Live relay reports.** `CloudSyncService.runCommand()` in
+[`main/services/cloud-sync.ts`](../../main/services/cloud-sync.ts) serves five live report commands
+for RevFlo (`report.dashboard`, `report.hourly`, `report.sales`, `report.items`, `report.payments`),
+emitting `meta.report_contract_version: 1` payloads on `meta.basis: 'daily-sales-export'`. Store
+`currency`, optional `currency_symbol`, `fraction_digits`, and `timezone` come from
+`resolveRegionalSnapshot()` (see [regional settings](regional-settings.md)), and day bounds use
+`business_day_start_time` (see [business time](business-time.md)). Single-day views (`dashboard`,
+`hourly`) accept `date` or `range` (`today` or `yesterday`); range views (`sales`, `items`,
+`payments`) accept `range` (`today`, `yesterday`, `last7` default, `last30`) or paired `from`/`to`
+dates up to 370 inclusive days (`MAX_COMMAND_RANGE_DAYS`), plus `group_by` (`day`, `week`, `month`)
+on `sales` and `sort_by` (`revenue`, `qty`) and `limit` (`1` to `100`, default `50`) on `items`.
+`dashboard`, `sales`, `items`, and `payments` share `buildDailySalesExportDataset()` (see
+[daily sales export](../reference/daily-sales-export.md)), while `hourly` aggregates paid `bills`
+and `refunds` across the day's `[start, end)` UTC window bucketed by store-local hour.
+
+**Demo mode.** Pairing is refused.
+
+## Integration API
+
+Outside systems read the menu, send orders and keep records in step through
+`/api/integrations/v1`. Routes and shapes are in the [API reference](../reference/api.md#integration-api);
+the code is `main/services/integrations/` and [`shared/integrations.ts`](../../shared/integrations.ts).
+
+**Enabled by** the owner in Settings → Integrations (`integrations.manage`). It is off by default.
+The API listens where the rest of the POS does: this computer, the local network and Tailscale. A
+server on the public internet cannot reach a POS behind a router, and browsers on other sites are
+refused by CORS.
+
+**Keys.** A key is `flo_ik_<id>_<secret>`. Only its HMAC-SHA256 verifier is stored and it is compared in constant
+time. It is not a staff token and reaches no staff route. Each key names one external system, which
+marks its orders and mappings. A key acts with the authority of the active staff member accountable
+for it: a scope that person no longer holds is dropped, and deactivating that staff account revokes
+the key rather than escalating it to an owner.
+
+**Writes** run the same handlers as the POS, so prices, tax, stock and the prepayment rules have one
+implementation. The audit log and domain events name the key as actor. Where a record must name a
+user, such as stock movements and order history, it names the accountable staff member and the entry
+also carries the key id. Orders created with a key have no owning staff member.
+
+**Orders.** A paid order must be `takeaway` or `dine_in` and needs multi-counter ordering to be on. It
+follows the [prepayment rules](order-lifecycle.md): it reaches the kitchen once the payment is
+recorded, without completing. Only `card` and configured payment methods are accepted, never drawer
+cash or a customer wallet, and the amount must equal the total the POS calculates. If recording fails
+the order waits unreleased, and the payment can be sent again. A cancel request succeeds only for an
+order the same system created and only where staff would not need a manager's approval.
+
+**Menu sync.** The POS is authoritative. The owner allows website writes per field group: prices,
+availability, names and descriptions, images. All are off by default.
+
+- A write must carry `updated_at`, the time of the change on the website. It is refused as stale when
+  the POS changed that field group later. Triggers record those times in `menu_field_changes`, so a
+  sale that moves stock does not count as a change.
+- A write that matches the current values changes nothing and raises no event.
+- A new product needs prices and descriptions allowed, and starts unavailable unless availability is
+  also allowed.
+- `integration_mappings` links POS records to external ids. Deleting or archiving a record clears its
+  mappings.
+
+**Events.** `GET /events` reads `integration_events`, which keeps at most 20,000 rows and 14 days. A
+reader behind `oldest_available_seq` has to read the records again. Names of people and free text are
+removed from events.
+
+**Demo mode.** The API answers `403`, and keys cannot be managed.
+
+## Webhooks
+
+Signed notices to a server the owner names, sent when selected domain events happen. The code is
+[`main/services/integrations/webhooks.ts`](../../main/services/integrations/webhooks.ts) and
+[`main/security/outbound-url.ts`](../../main/security/outbound-url.ts).
+
+**Enabled by** adding a webhook in Settings → Integrations. None exist by default. A webhook starts
+at the newest event, and events that happen while it is switched off are not sent later.
+
+**Request.** An HTTPS `POST` with the event as JSON and these headers:
+
+| Header             | Value                                                                    |
+| ------------------ | ------------------------------------------------------------------------ |
+| `X-Flo-Webhook-Id` | The event id. A retry or replay keeps it, so a receiver can ignore repeats |
+| `X-Flo-Timestamp`  | Unix seconds at sending time                                             |
+| `X-Flo-Signature`  | `v1=` and the hex HMAC-SHA256 of `<timestamp>.<body>` with the secret    |
+
+A receiver verifies the signature and rejects timestamps more than five minutes old. The secret
+(`whsec_...`) is shown once and stored encrypted with Electron `safeStorage`; where that is
+unavailable, webhooks cannot be added. Naming a source API key stops that key's own changes from being
+sent back.
+
+**Delivery.** Events are copied into `webhook_deliveries` after the business transaction commits, so
+no sale waits on a receiver. Any `2xx` answer is success. Otherwise the delivery is retried after
+10 s, 1 min, 5 min, 30 min, 2 h, 6 h, 12 h and 24 h, then marked failed. Deliveries can be sent again
+from the log. Delivered rows are kept for 7 days, failed rows for 30, and each webhook holds at most
+5,000 waiting events.
+
+**Address rules.** HTTPS only (a development build may also use `http://localhost`), no credentials in
+the address, and only public addresses, checked again on the resolved address at connect time.
+Redirects are not followed, a request times out after 10 s, and at most 64 KB of the answer is read.
+
+**Offline behaviour.** Delivery pauses in Offline mode and resumes afterwards.
+
+**Demo mode.** Nothing is queued or sent.
+
+## Ordering gateway
+
+Customers reach the menu and order at a domain the owner chooses, through a gateway that the POS dials
+out to. The POS never accepts a connection from the internet. The wire contract is the
+[gateway protocol](../reference/gateway-protocol.md); the code is `main/services/gateway/` and the
+reference gateway in [`gateway/`](../../gateway/README.md).
+
+**Enabled by** the owner in Settings → Online ordering (`settings.manage`). The gateway address is
+`https://blue.flopos.com` unless the owner enters another; the domain may be left empty to get a free
+name from the gateway; and the setup code is needed only if the gateway's operator gave one. A
+store without a setup code is on the gateway's free plan, whose limits the card shows. Nothing connects before that, and
+nothing about the feature runs in a store that never does it. Disconnecting revokes the credential at
+the gateway when it can be reached and always clears this computer.
+
+**Credential.** The gateway issues `flo_gw_<store>_<secret>`, shown once. It is stored in Electron
+`safeStorage` in its own file in `userData`, never in the database, so a backup or export cannot carry
+it. Where secure storage is unavailable, enrolling is refused. The settings that name the store sit in
+the `settings` table under `gateway_*`; the credential file is ignored, and deleted, when they are
+missing or name another store. `invalidateIntegrationCredentials` clears them on every restore and
+import, so the owner connects again. The log sanitizer redacts credentials and
+setup codes.
+
+**What the POS sends.** The public menu (no costs, stock counts, SKUs or staff), whether it is taking
+orders, and the status of each order that came through the gateway. It sends no customer details.
+Telemetry and diagnostics carry no domain, address, key or order content from this feature.
+
+**What the POS answers.** Order submissions go to the [order inbox](order-lifecycle.md#channel-orders)
+as channel orders and wait for staff unless the owner chose automatic acceptance. Quotes use the
+till's pricing. Requests for the [integration API](#integration-api) are forwarded over loopback only
+when the owner has also allowed API access through the gateway, which is off by default, and only to
+paths under `/api/integrations/v1/` with an API key. Nothing reaches a staff route.
+
+**Domain.** The gateway checks that the domain points at it and that the owner published a
+verification record, then that a certificate is served. The settings screen shows the records to
+create, a Verify button and the gateway's own report. The POS does not look up DNS itself.
+
+### Customer ordering page
+
+The gateway serves a small page on the store's domain, with no POS code and no staff call, at
+`/t/<code>` for a table, `/o/<order>` to follow an order and `/` for the menu alone. It is plain
+script and styles in [`gateway/site/`](../../gateway/site), in the 32 languages of the app, right to
+left where the language is, using the browser's language and the owner's as the fallback. It shows
+categories, search, photos, variants and add-on groups with their rules, a cart, special instructions,
+and tracking. The totals come from `order.quote`, which prices with the till's tax and charge rules.
+The owner's Settings → Online ordering → Customer ordering page choose between **Browse and order**
+and **Browse the menu only**, the note about paying, the Call waiter and Request bill buttons, a
+counter or takeaway code that asks for a name, and whether a name or phone is asked at a table.
+Payment is always at the counter or to the server; the page has no card fields.
+
+**Table codes.** Each active table has a code with a 128-bit token, and so does the counter. The POS
+keeps the token so it can print it again, and tells the gateway only its SHA-256, so the gateway
+cannot print or guess a code. A code can be switched off, replaced (the printed one then stops
+working), or replaced for every table at once; archiving a table revokes its code, so bringing the
+table back never revives it. Unknown codes are counted against the client address and refused. **Printed
+codes are physical, so they come back with a backup or a JSON import**; restore disconnects the gateway
+but does not touch them, and a code made or replaced after the backup is not in it. Settings →
+Online ordering → Table QR codes lists them with copy, on, replace and select; designs the card
+(text above and below with `{table_name}`, `{store_name}` and `{url}`, a logo, an accent colour or
+black and white, size, error correction, a Wi-Fi line, language and direction); and outputs a receipt
+slip at 58 or 80 mm through the printer, an A6 card or A4 or Letter sheets to print, or PDF, PNG and
+SVG files. Printing needs a connected domain. A logo on the code forces error correction level H, and
+an accent too light to scan is kept off the code itself. See
+[printing](printing.md#table-qr-slips).
+
+**Asking for help.** Call waiter and Request bill reach the POS as one open request per table and
+kind. Staff hear the `table_assist` alert, see the request on the order inbox and clear it; an
+unanswered request closes itself after a day.
+
+**Photos.** The menu carries only whether a product has a photo and its version. The gateway fetches
+each photo from the POS when a customer first needs it, keeps it by version, and never sends a photo
+the product no longer has.
+
+**Offline behaviour.** The connection closes and the public site shows the last menu with ordering
+off. Queuing orders while the POS is away is not offered.
+
+**Demo mode.** Nothing connects, and enrolling is refused.
+
+**Alerts.** A customer asking for the waiter or the bill raises `table.assist_requested` and the
+`table_assist` alert for staff who can take orders. A connection that drops without the owner asking raises the `gateway.disconnected`
+event and the `gateway_disconnected` sound alert for staff who manage settings, at most once every
+five minutes.
+
 ## Support ticket outbox
 
 A support request is written to the `support_ticket_outbox` table with a `status` of `pending`,
@@ -366,7 +774,8 @@ merchant gets a distinct answer for "saved, will send later" and "not accepted".
 A ticket may carry a `log_tail` string holding the tail of the current session's log file.
 
 - **Cap.** `LOG_TAIL_MAX_BYTES` is 200,000. The tail is cut from the end, keeping the most recent
-  bytes, in both the IPC handler and the route.
+  bytes, in both the IPC handler and the route. In the POS one-click help flow, the client bounds
+  the attached log tail to 16,384 UTF-16 code units (`SUPPORT_LOG_TAIL_MAX_CHARS`) when opted in.
 - **Window.** `LOG_TAIL_MAX_AGE_MS` is 7 days. The cut is made at the first line whose timestamp
   falls inside the window, not at a byte offset, so a quiet store's log is not cut mid-record. The
   byte cap is the backstop when the windowed content is still large.
@@ -374,11 +783,10 @@ A ticket may carry a `log_tail` string holding the tail of the current session's
   string. `logTail` is `undefined` when the request body has no non-blank `log_tail`.
 - **Where it is persisted.** In the outbox row's `payload`, alongside the ticket's other fields,
   and sent by `queueSupportTicket()` as the `log_tail` property.
-
-**There is no test covering `log_tail`.** `grep -rn "log_tail\|get-log-tail" tests/` returns
-nothing: the 200,000-byte cap, the 7-day window, and the absent-not-null semantics are unenforced
-by the suite, and a change to any of them would not be caught. This is a coverage gap, not a
-statement that the behaviour is wrong.
+- **Redaction.** Both the `get-log-tail` IPC handler and `POST /api/support-ticket` pass the tail
+  through `sanitizeLogTail()` in [`main/lib/log-sanitizer.ts`](../../main/lib/log-sanitizer.ts) to
+  redact bearer JWTs, `Authorization` headers, PIN/password/API-key/secret fields, and OAuth tokens
+  while preserving stack traces, timestamps, and error codes.
 
 ### Linking a ticket to a known operation failure
 
@@ -406,9 +814,19 @@ and validated facts; callers cannot supply or override those fields. Invalid or 
 context is rejected without queuing a ticket. `client_ticket_id` remains the independent replay key,
 so retrying the same ticket does not replace its original correlation or operation context.
 
+For hardware printer dispatch failures, `operation_failure` captures
+(`fc.backend.printer.{receipt,kot}.{queue,timeout}`) carry validated `kind`, `connection_type`, and
+`failure_class` facts only when returned with a trusted backend correlation ID and approved capture
+stage. Client-side printer errors without backend dispatch failure context omit `operation_failure`
+while preserving sanitized diagnostics in the ticket body. Expected validation rejections (such as
+insufficient stock, closed cash days, or required cash sessions) surface actionable guidance in the
+POS and are classified as operational guidance rather than defects.
+
 Tickets without `operation_failure` retain the existing manual-help contract. The optional
 structured context does not add raw automatic logs or change the permission required to submit a
 support ticket.
+
+**Demo mode.** Ticket submission is refused.
 
 ## Error taxonomy and correlation
 
@@ -430,10 +848,14 @@ For support-ticket correlation, see
 ## Verification
 
 ```sh
+npm run test:offline-mode
 npm run test:google-drive
 npm run test:telemetry
 npm run test:support-ticket
 npm run test:cloud-account-status
 npm run test:cloud-live-orders-batching
+npm run test:cloud-live-reports
+npm run test:integrations
 npm run test:recovery-cloud   # includes tests/cloud-deletion-recovery.test.ts
+npm run test:gateway
 ```

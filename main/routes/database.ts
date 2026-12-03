@@ -1,6 +1,8 @@
 import { Router, Request, Response } from 'express';
 import Database from 'better-sqlite3';
 import {
+  GOOGLE_DRIVE_PRIVATE_SETTING_KEYS,
+  backfillWhatsAppMessageAttempts,
   captureKitchenStationSecurityState,
   captureKdsEnabledSetting,
   captureRestoreProtectedSettings,
@@ -11,16 +13,20 @@ import {
   getDbPath,
   createBackup,
   createBackupUnlocked,
+  executeSequenceRepair,
   getCurrentSchemaVersion,
   getForeignKeyViolationKeys,
   getInventoryMovementRows,
   getSchemaVersionFromBackup,
+  getTables,
+  invalidateIntegrationCredentials,
   isSafeIdentifier,
   mergeKdsEnabledSetting,
   mergeRestoreProtectedSettings,
   mergeUserSecurityState,
   mergeUserStationSecurityState,
   now,
+  rebuildSearchIndex,
   restoreBackup,
   throwIfDatabaseMaintenanceAborted,
   validateInventoryLedgerDatabase,
@@ -38,10 +44,13 @@ import * as path from 'path';
 import { asyncHandler } from '../middleware/async-handler';
 import { getHttpRequestSignal, trackHttpRequestWork } from '../shutdown';
 import { parsePhoneE164 } from '../lib/phone';
-import { isRole } from '../../shared/role-permissions';
 import { randomUUID } from 'node:crypto';
 import { googleDrive } from '../services/google-drive';
-import { consumeRestoreFileSelection } from '../services/restore-file-selection';
+import {
+  consumeRestoreFileSelection,
+  peekRestoreFileSelection,
+} from '../services/restore-file-selection';
+import { captureAuditActor, recordAudit, recordStandaloneAudit } from '../services/audit-log';
 
 const router = Router();
 
@@ -49,6 +58,7 @@ const router = Router();
 // allow token forgery or cloud credential theft (vuln-0005).
 const EXPORT_SETTINGS_REDACT = new Set([
   'jwt_secret',
+  'auth_clock_high_water_ms',
   'cloud_api_key',
   'cloud_device_secret',
   'cloud_pos_hash',
@@ -58,6 +68,7 @@ const EXPORT_SETTINGS_REDACT = new Set([
   'cloud_deletion_status_token',
   // Redact legacy error strings from exported settings.
   'cloud_last_error',
+  ...GOOGLE_DRIVE_PRIVATE_SETTING_KEYS,
 ]);
 
 // User columns stripped from export — hashes must never leave the server.
@@ -75,6 +86,35 @@ const EXPORT_EXCLUDE_TABLES = new Set([
   'local_diagnostics',
   'kds_pairing_tokens',
   'customer_display_tokens',
+  'revoked_tokens',
+  'integration_events',
+  'audit_prune_window',
+  'api_keys',
+  'integration_idempotency',
+  'webhook_endpoints',
+  'webhook_deliveries',
+  'ai_conversations',
+  'ai_messages',
+  'ai_proposals',
+  'ai_batches',
+  'ai_usage',
+]);
+
+const IMPORT_BLOCKED_SECURITY_TABLES = new Set([
+  'audit_log',
+  'role_permission_overrides',
+  'user_permission_overrides',
+  'authorization_audit_log',
+  'auth_audit_log',
+  'api_keys',
+  'integration_idempotency',
+  'webhook_endpoints',
+  'webhook_deliveries',
+  'ai_conversations',
+  'ai_messages',
+  'ai_proposals',
+  'ai_batches',
+  'ai_usage',
 ]);
 
 // Parse schema version; invalid or missing versions collapse to -1 or 0 to trigger mismatch handling.
@@ -88,16 +128,12 @@ router.get('/export', requirePermission('database.manage'), (req: Request, res: 
     const db = getDatabase();
 
     const result = withTxn(() => {
-      const tables = db
-        .prepare(`
-        SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name <> '_flo_meta'
-      `)
-        .all() as { name: string }[];
+      const tables = getTables(db);
 
       const exportData: Record<string, any[]> = {};
       const redactedFields: string[] = [];
 
-      for (const { name: tableName } of tables) {
+      for (const tableName of tables) {
         if (!isSafeIdentifier(tableName)) {
           console.warn(`[DB Export] Skipping unsafe table name: ${tableName}`);
           continue;
@@ -108,7 +144,17 @@ router.get('/export', requirePermission('database.manage'), (req: Request, res: 
           continue;
         }
 
-        const rows = db.prepare(`SELECT * FROM ${tableName}`).all() as Record<string, any>[];
+        const allowedColumns = new Set(getTableColumns(db, tableName));
+        const rawRows = db.prepare(`SELECT * FROM ${tableName}`).all() as Record<string, any>[];
+        const rows = rawRows.map((row) => {
+          const sanitized: Record<string, any> = {};
+          for (const [key, value] of Object.entries(row)) {
+            if (allowedColumns.has(key)) {
+              sanitized[key] = value;
+            }
+          }
+          return sanitized;
+        });
 
         if (tableName === 'settings') {
           exportData[tableName] = rows.map((row) => {
@@ -142,6 +188,7 @@ router.get('/export', requirePermission('database.manage'), (req: Request, res: 
 
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    recordStandaloneAudit({ action: 'database.exported', details: { format: 'json' } });
     res.json({
       version: 1,
       app: 'FloDesktop',
@@ -151,6 +198,7 @@ router.get('/export', requirePermission('database.manage'), (req: Request, res: 
       data: result.exportData,
     });
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[DB Export] Error:', error);
     res.status(500).json({ error: 'Export failed' });
   }
@@ -165,7 +213,8 @@ router.post(
     const overwrite = Boolean(body?.overwrite);
     const schemaVersionMismatch =
       body?.data && typeof body.data === 'object'
-        ? parseImportSchemaVersion(body.data.schema_version) !== getCurrentSchemaVersion()
+        ? parseImportSchemaVersion(body.data.schema_version ?? body.data.schemaVersion) !==
+          getCurrentSchemaVersion()
         : false;
     return overwrite || schemaVersionMismatch ? requireMasterPin(req, res, next) : next();
   },
@@ -182,6 +231,7 @@ router.post(
           const { data, overwrite } = req.body;
 
           const db = getDatabase();
+          const allowedTables = new Set(getTables(db));
           const preservedRevocations = db
             .prepare('SELECT token_hash, expires_at, revoked_at FROM revoked_tokens')
             .all() as { token_hash: string; expires_at: number; revoked_at: string }[];
@@ -197,7 +247,9 @@ router.post(
           );
           const importBatchId = randomUUID();
           const importTimestamp = now();
-          const importSchemaVersion = parseImportSchemaVersion(data.schema_version);
+          const importSchemaVersion = parseImportSchemaVersion(
+            data.schema_version ?? data.schemaVersion,
+          );
           const hasVersionMismatch = importSchemaVersion !== getCurrentSchemaVersion();
 
           if (hasVersionMismatch) {
@@ -239,6 +291,22 @@ router.post(
             });
           }
 
+          const invalidSupplyCostIndex = Array.isArray(importData.supplies)
+            ? importData.supplies.findIndex(
+                (supply) =>
+                  supply?.unit_cost !== undefined &&
+                  supply?.unit_cost !== null &&
+                  (typeof supply.unit_cost !== 'number' ||
+                    !Number.isFinite(supply.unit_cost) ||
+                    supply.unit_cost < 0),
+              )
+            : -1;
+          if (invalidSupplyCostIndex >= 0) {
+            return res.status(400).json({
+              error: `supplies[${invalidSupplyCostIndex}].unit_cost must be a non-negative finite number or null`,
+            });
+          }
+
           if (Array.isArray(importData.products) && importData.products.length > 0) {
             if (!Array.isArray(importData.inventory_movements)) {
               const legacyZeroStockImport =
@@ -256,13 +324,11 @@ router.post(
               }
             }
             const importAddons = Array.isArray(importData.addons)
-              ? importSchemaVersion !== null && importSchemaVersion < 104
-                ? importData.addons.map((a) =>
-                    a && typeof a === 'object' && !('stock_quantity' in a)
-                      ? { ...a, stock_quantity: 0 }
-                      : a,
-                  )
-                : importData.addons
+              ? importData.addons.map((a) =>
+                  a && typeof a === 'object' && a.stock_quantity === undefined
+                    ? { ...a, stock_quantity: 0 }
+                    : a,
+                )
               : [];
             if (
               Array.isArray(importData.inventory_movements) &&
@@ -304,33 +370,36 @@ router.post(
             }
           }
 
-          // Preserve existing accounts and create inactive placeholders for redacted users without hashes.
+          // Preserve existing accounts and create inactive placeholders for missing imported users.
           const importedUserRows = Array.isArray(importData.users) ? importData.users : [];
-          const credentialedUserIds = new Set(
-            importedUserRows
-              .filter((row) => typeof row?.password === 'string' && row.password.length > 0)
-              .map((row) => String(row.id)),
+          const existingUserIds = new Set(
+            (db.prepare('SELECT id FROM users').all() as { id: string }[]).map((row) =>
+              String(row.id),
+            ),
           );
-          const redactedUserIds = new Set(
+          const redactedPlaceholderIds = new Set(
             importedUserRows
               .filter(
                 (row) =>
                   row &&
                   typeof row === 'object' &&
                   row.id != null &&
-                  !credentialedUserIds.has(String(row.id)),
+                  String(row.id) !== '' &&
+                  !existingUserIds.has(String(row.id)),
               )
               .map((row) => String(row.id)),
           );
-          const importProvidedUserIds = new Set([...credentialedUserIds, ...redactedUserIds]);
-          const existingUserIds = new Set(
-            (db.prepare('SELECT id FROM users').all() as { id: string }[]).map((row) =>
-              String(row.id),
-            ),
-          );
+          const importProvidedUserIds = redactedPlaceholderIds;
           const unresolvedUserIds = new Set<string>();
           for (const [tableName, rows] of Object.entries(importData)) {
-            if (tableName === 'users' || !Array.isArray(rows) || !isSafeIdentifier(tableName))
+            if (
+              tableName === 'users' ||
+              !Array.isArray(rows) ||
+              !isSafeIdentifier(tableName) ||
+              !allowedTables.has(tableName) ||
+              EXPORT_EXCLUDE_TABLES.has(tableName) ||
+              IMPORT_BLOCKED_SECURITY_TABLES.has(tableName)
+            )
               continue;
             const userReferenceColumns = (
               db.prepare(`PRAGMA foreign_key_list(${tableName})`).all() as {
@@ -387,9 +456,13 @@ router.post(
             throwIfDatabaseMaintenanceAborted(signal);
             db.exec('BEGIN IMMEDIATE');
             try {
+              let whatsappMessagesCleared = false;
+              let whatsappMessagesImported = false;
               for (const tableName of importedTables) {
                 throwIfDatabaseMaintenanceAborted(signal);
-                if (EXPORT_EXCLUDE_TABLES.has(tableName)) continue;
+                if (!allowedTables.has(tableName) || EXPORT_EXCLUDE_TABLES.has(tableName)) continue;
+                if (IMPORT_BLOCKED_SECURITY_TABLES.has(tableName) || tableName === 'users')
+                  continue;
                 // Validate table name to prevent SQL injection
                 if (!isSafeIdentifier(tableName)) {
                   console.warn(`[DB Import] Skipping unsafe table name: ${tableName}`);
@@ -408,6 +481,9 @@ router.post(
                       );
                     } else {
                       db.exec(`DELETE FROM ${tableName}`);
+                      if (tableName === 'whatsapp_messages') {
+                        whatsappMessagesCleared = true;
+                      }
                     }
                   }
                   continue;
@@ -416,17 +492,17 @@ router.post(
                 const currentCols = getTableColumns(db, tableName);
                 // Validate and filter column names to prevent SQL injection
                 const importCols =
-                  tableName === 'product_variants'
+                  tableName === 'product_variants' ||
+                  tableName === 'addons' ||
+                  tableName === 'order_item_addons' ||
+                  tableName === 'orders'
                     ? Array.from(
                         new Set(rows.flatMap((row) => Object.keys(row).filter(isSafeIdentifier))),
                       )
                     : Object.keys(rows[0]).filter(isSafeIdentifier);
-                // A normal export intentionally omits password/pin hashes. It must not
-                // attempt to recreate users with a NULL required password.
-                if (tableName === 'users' && !importCols.includes('password')) continue;
-                const commonCols = hasVersionMismatch
-                  ? importCols.filter((c) => currentCols.includes(c) && isSafeIdentifier(c))
-                  : importCols;
+                const commonCols = importCols.filter(
+                  (c) => currentCols.includes(c) && isSafeIdentifier(c),
+                );
 
                 if (commonCols.length === 0) continue;
 
@@ -439,7 +515,13 @@ router.post(
                     );
                   } else {
                     db.exec(`DELETE FROM ${tableName}`);
+                    if (tableName === 'whatsapp_messages') {
+                      whatsappMessagesCleared = true;
+                    }
                   }
+                }
+                if (tableName === 'whatsapp_messages') {
+                  whatsappMessagesImported = true;
                 }
 
                 if (tableName === 'inventory_movements') {
@@ -452,17 +534,20 @@ router.post(
               source_reason, source_created_at
             ) VALUES (?, ?, ?, ?, ?, 'import', ?, 'Imported inventory movement', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           `);
+                  const allHavePositiveIntegerIds =
+                    rows.length > 0 &&
+                    rows.every((row) => {
+                      const rawId = Number(row?.id);
+                      return Number.isInteger(rawId) && rawId > 0;
+                    });
                   const orderedRows = rows
                     .map((row, index) => ({ row, index }))
                     .sort((left, right) => {
-                      const leftCreatedAt = String(left.row?.created_at ?? '');
-                      const rightCreatedAt = String(right.row?.created_at ?? '');
-                      if (leftCreatedAt !== rightCreatedAt)
-                        return leftCreatedAt < rightCreatedAt ? -1 : 1;
-                      const leftId = Number(left.row?.id);
-                      const rightId = Number(right.row?.id);
-                      if (Number.isFinite(leftId) && Number.isFinite(rightId) && leftId !== rightId)
-                        return leftId - rightId;
+                      if (allHavePositiveIntegerIds) {
+                        const leftId = Number(left.row?.id);
+                        const rightId = Number(right.row?.id);
+                        if (leftId !== rightId) return leftId - rightId;
+                      }
                       return left.index - right.index;
                     });
                   for (const { row } of orderedRows) {
@@ -505,10 +590,19 @@ router.post(
                   throwIfDatabaseMaintenanceAborted(signal);
                   // Exported secret fields are deliberately redacted. Never import the
                   // marker itself as a real credential (which would make it known).
+                  if (tableName === 'settings' && String(row.key) === 'auth_clock_high_water_ms')
+                    continue;
                   if (
                     tableName === 'settings' &&
                     EXPORT_SETTINGS_REDACT.has(String(row.key)) &&
                     row.value === '[REDACTED]'
+                  )
+                    continue;
+                  if (
+                    tableName === 'settings' &&
+                    !overwrite &&
+                    !hasVersionMismatch &&
+                    String(row.key) === 'offline_mode'
                   )
                     continue;
 
@@ -523,9 +617,21 @@ router.post(
                   }
 
                   const rowCols =
-                    tableName === 'product_variants'
-                      ? commonCols.filter((column) =>
-                          Object.prototype.hasOwnProperty.call(row, column),
+                    tableName === 'product_variants' ||
+                    tableName === 'addons' ||
+                    tableName === 'order_item_addons' ||
+                    tableName === 'orders'
+                      ? commonCols.filter(
+                          (column) =>
+                            Object.prototype.hasOwnProperty.call(row, column) &&
+                            row[column] !== undefined &&
+                            !(
+                              tableName === 'orders' &&
+                              (column === 'release_status' ||
+                                column === 'checkout_stage' ||
+                                column === 'dispatch_policy') &&
+                              row[column] === null
+                            ),
                         )
                       : commonCols;
                   const rowColumnKey = rowCols.join(', ');
@@ -543,6 +649,15 @@ router.post(
                 console.log(
                   `[DB Import] ${tableName}: ${rows.length} rows (${commonCols.length} columns)`,
                 );
+              }
+
+              if (whatsappMessagesCleared || whatsappMessagesImported) {
+                backfillWhatsAppMessageAttempts(db, {
+                  reset:
+                    whatsappMessagesCleared &&
+                    (!importedTables.includes('whatsapp_message_attempts') ||
+                      !Array.isArray(importData.whatsapp_message_attempts)),
+                });
               }
 
               const placeholderUsersCreated = restoreRedactedUserPlaceholders(
@@ -567,6 +682,7 @@ router.post(
               mergeRestoreProtectedSettings(db, preservedProtectedSettings);
               db.prepare('DELETE FROM kds_pairing_tokens').run();
               db.prepare('DELETE FROM customer_display_tokens').run();
+              invalidateIntegrationCredentials(db);
               const mergeRevocation = db.prepare(`
         INSERT INTO revoked_tokens (token_hash, expires_at, revoked_at)
         VALUES (?, ?, ?)
@@ -597,6 +713,25 @@ router.post(
               }
               throwIfDatabaseMaintenanceAborted(signal);
               clearGoogleDriveRestoreBinding(db);
+              executeSequenceRepair(db);
+              db.prepare(`
+                INSERT INTO settings (key, value, updated_at) VALUES ('sequence_repair_completed_at', ?, ?)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+              `).run(now(), now());
+              db.prepare(`
+                INSERT INTO settings (key, value, updated_at) VALUES ('sequence_repair_pending', '0', ?)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+              `).run(now());
+              rebuildSearchIndex(db);
+              recordAudit({
+                action: 'database.imported',
+                details: {
+                  overwrite: Boolean(overwrite),
+                  import_schema_version: importSchemaVersion,
+                  tables: importedTables.length,
+                  placeholder_users: placeholderUsersCreated,
+                },
+              });
               db.exec('COMMIT');
               const cleanup = googleDrive.completeDatabaseRestore();
               try {
@@ -620,6 +755,7 @@ router.post(
                 cleanupPending: cleanup.cleanupPending,
               });
             } catch (err: any) {
+              res.locals.postHogError = err;
               try {
                 db.exec('ROLLBACK');
               } catch {}
@@ -629,6 +765,7 @@ router.post(
             db.pragma(`foreign_keys = ${previousForeignKeys ? 'ON' : 'OFF'}`);
           }
         } catch (error: any) {
+          res.locals.postHogError = error;
           console.error('[DB Import] Error:', error);
           res.status(500).json({ error: 'Import failed' });
         }
@@ -672,7 +809,6 @@ function restoreRedactedUserPlaceholders(
 
   for (const row of importedUserRows) {
     if (!row || typeof row !== 'object') continue;
-    if (typeof row.password === 'string' && row.password.length > 0) continue;
 
     const id = row.id == null ? '' : String(row.id);
     if (!id || existingUserIds.has(id)) continue;
@@ -681,8 +817,8 @@ function restoreRedactedUserPlaceholders(
       typeof row.updated_at === 'string' && row.updated_at
         ? row.updated_at
         : new Date().toISOString();
-    const roleValue = String(row.role);
-    const role = isRole(roleValue) ? roleValue : 'cashier';
+    const role =
+      row.role === 'server' || row.role === 'chef' || row.role === 'cashier' ? row.role : 'cashier';
     const values: Record<string, unknown> = {
       id,
       name: typeof row.name === 'string' && row.name.trim() ? row.name : `Imported staff ${id}`,
@@ -731,6 +867,11 @@ router.post(
         undefined,
         getHttpRequestSignal(req),
       );
+      recordStandaloneAudit({
+        action: 'backup.created',
+        entityName: path.basename(backupPath),
+        details: { destination: 'local', kind: 'manual' },
+      });
       res.json({
         success: true,
         path: backupPath,
@@ -738,6 +879,7 @@ router.post(
         schemaVersion,
       });
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[DB Backup] Error:', error);
       res.status(500).json({ error: 'Backup failed' });
     }
@@ -752,62 +894,85 @@ const RESTORE_CONFIRMATION = 'RESTORE BACKUP';
 // path is only accepted when it is the one the main process just handed out from
 // that dialog (see services/restore-file-selection). The restore itself runs
 // through the same restoreBackup() mechanism as every other route.
+export async function handleRestoreFromPickedFile(req: Request, res: Response) {
+  if (req.body?.confirmation !== RESTORE_CONFIRMATION) {
+    return res.status(400).json({ error: `Type "${RESTORE_CONFIRMATION}" to confirm` });
+  }
+
+  const selectionToken =
+    typeof req.body?.selection_token === 'string' ? req.body.selection_token : '';
+  const backupPath = peekRestoreFileSelection(selectionToken);
+  if (!backupPath) {
+    return res
+      .status(400)
+      .json({ error: 'Choose a backup file in the restore dialog before confirming' });
+  }
+
+  if (!fs.existsSync(backupPath)) {
+    return res.status(404).json({ error: 'Backup file no longer exists' });
+  }
+
+  const backupVersion = getSchemaVersionFromBackup(backupPath);
+  if (backupVersion === null) {
+    return res.status(400).json({
+      error:
+        'Invalid backup file: missing schema version metadata. This backup may have been created with an older version of Comida a la Vista.',
+    });
+  }
+
+  if (!consumeRestoreFileSelection(selectionToken)) {
+    return res
+      .status(400)
+      .json({ error: 'Choose a backup file in the restore dialog before confirming' });
+  }
+
+  const currentVersion = getCurrentSchemaVersion();
+  const versionMismatch = backupVersion !== currentVersion;
+
+  const actor = captureAuditActor((req as Request & { user?: { userId?: string } }).user?.userId);
+  await googleDrive.prepareForDatabaseRestore();
+  try {
+    const restoreResult = await withDatabaseMaintenanceLock(
+      (signal) => restoreBackup(backupPath, !versionMismatch, signal),
+      getHttpRequestSignal(req),
+    );
+    if (!restoreResult.success) {
+      return res.status(422).json({ error: restoreResult.error || 'Restore failed' });
+    }
+    const cleanup = googleDrive.completeDatabaseRestore();
+    clearUserAuthCache();
+    clearInMemoryRevokedTokens();
+    clearJWTSecretCache();
+    recordStandaloneAudit({
+      action: 'database.restored',
+      actor,
+      details: {
+        source: 'file',
+        backup_schema_version: backupVersion,
+        mode: restoreResult.mode,
+      },
+    });
+    res.json({
+      success: true,
+      mode: restoreResult.mode,
+      backupVersion,
+      currentVersion,
+      tablesRestored: restoreResult.tablesRestored,
+      cleanupPending: restoreResult.cleanupPending === true || cleanup?.cleanupPending === true,
+    });
+  } catch (error: any) {
+    res.locals.postHogError = error;
+    console.error('[DB Restore] Error:', error);
+    res.status(500).json({ error: 'Restore failed' });
+  } finally {
+    googleDrive.releaseDatabaseRestore();
+  }
+}
+
 router.post(
   '/restore',
   requirePermission('database.manage'),
-  asyncHandler(async (req: Request, res: Response) => {
-    if (req.body?.confirmation !== RESTORE_CONFIRMATION) {
-      return res.status(400).json({ error: `Type "${RESTORE_CONFIRMATION}" to confirm` });
-    }
-
-    const selectionToken =
-      typeof req.body?.selection_token === 'string' ? req.body.selection_token : '';
-    const backupPath = consumeRestoreFileSelection(selectionToken);
-    if (!backupPath) {
-      return res
-        .status(400)
-        .json({ error: 'Choose a backup file in the restore dialog before confirming' });
-    }
-
-    const backupVersion = getSchemaVersionFromBackup(backupPath);
-    if (backupVersion === null) {
-      return res.status(400).json({
-        error:
-          'Invalid backup file: missing schema version metadata. This backup may have been created with an older version of Comida a la Vista.',
-      });
-    }
-
-    const currentVersion = getCurrentSchemaVersion();
-    const versionMismatch = backupVersion !== currentVersion;
-
-    await googleDrive.prepareForDatabaseRestore();
-    try {
-      const restoreResult = await withDatabaseMaintenanceLock(
-        (signal) => restoreBackup(backupPath, !versionMismatch, signal),
-        getHttpRequestSignal(req),
-      );
-      if (!restoreResult.success) {
-        return res.status(422).json({ error: restoreResult.error || 'Restore failed' });
-      }
-      const cleanup = googleDrive.completeDatabaseRestore();
-      clearUserAuthCache();
-      clearInMemoryRevokedTokens();
-      clearJWTSecretCache();
-      res.json({
-        success: true,
-        mode: restoreResult.mode,
-        backupVersion,
-        currentVersion,
-        tablesRestored: restoreResult.tablesRestored,
-        cleanupPending: restoreResult.cleanupPending === true || cleanup?.cleanupPending === true,
-      });
-    } catch (error: any) {
-      console.error('[DB Restore] Error:', error);
-      res.status(500).json({ error: 'Restore failed' });
-    } finally {
-      googleDrive.releaseDatabaseRestore();
-    }
-  }),
+  asyncHandler(handleRestoreFromPickedFile),
 );
 
 router.get(
@@ -826,6 +991,7 @@ router.get(
       // Download a clean checkpointed backup rather than streaming the live WAL
       // file. The temporary snapshot is independent of later restore/reset work.
       await createBackup(snapshotPath, getHttpRequestSignal(req));
+      recordStandaloneAudit({ action: 'database.exported', details: { format: 'sqlite' } });
       const signal = getHttpRequestSignal(req);
       const download = new Promise<void>((resolve, reject) => {
         let settled = false;
@@ -852,7 +1018,7 @@ router.get(
           return;
         }
         try {
-          res.download(snapshotPath, filename, (error) => settle(error));
+          res.download(snapshotPath, filename, { dotfiles: 'allow' }, (error) => settle(error));
         } catch (error) {
           settle(error as Error);
         }
@@ -865,8 +1031,14 @@ router.get(
         })
         .catch((error) => {
           console.error('[DB Download] Stream error:', (error as Error).message);
+          if (!res.headersSent && !res.writableEnded && !res.destroyed) {
+            res.status(500).json({ error: 'Download failed' });
+          } else if (!res.writableEnded && !res.destroyed) {
+            res.destroy();
+          }
         });
     } catch (error: any) {
+      res.locals.postHogError = error;
       if (tempDir) {
         try {
           fs.rmSync(tempDir, { recursive: true, force: true });
@@ -899,6 +1071,7 @@ router.get('/tables', requirePermission('database.manage'), (req: Request, res: 
 
     res.json({ tables: tableInfo });
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[DB Tables] Error:', error);
     res.status(500).json({ error: 'Could not fetch database tables' });
   }

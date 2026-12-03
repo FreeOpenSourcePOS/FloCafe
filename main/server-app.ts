@@ -1,4 +1,5 @@
 import express, { Express, Request, Response, NextFunction } from 'express';
+import { changeContextMiddleware, forwardedAttributionHeaders } from './services/change-context';
 import cors from 'cors';
 import expressRateLimit from 'express-rate-limit';
 import jwt from 'jsonwebtoken';
@@ -19,9 +20,18 @@ import {
   databaseMaintenanceMiddleware,
   getDatabase,
   isServerAppEnabled,
+  isServerBillPrintingEnabled,
+  recordAuthAudit,
   revokeDatabaseMaintenanceHandoff,
 } from './db';
 import { getJWTSecret } from './security/jwt-secret';
+import { asyncHandler } from './middleware/async-handler';
+import {
+  authenticatePinLogin,
+  handlePasswordChange,
+  handlePinChange,
+  tokenExpSeconds,
+} from './routes/auth';
 import {
   authRateLimit,
   loginAuthRateLimit,
@@ -33,6 +43,7 @@ import {
   corsOptions,
   isTokenRevoked,
   isTokenStale,
+  nextTokenIatSeconds,
   rateLimit,
   revokeToken,
 } from './middleware/security';
@@ -44,6 +55,7 @@ import {
 } from './server-app-state';
 import { API_JSON_BODY_LIMIT } from './http-limits';
 import { buildCspHeader } from './csp';
+import { readPosSortSettings } from './lib/pos-sort';
 import { resolveContainedPath } from './lib/path-containment';
 import { RegionalNotConfiguredError, resolveRegionalSnapshot } from './countries';
 import {
@@ -51,6 +63,8 @@ import {
   hasPermission,
   resolveEffectivePermissions,
 } from './services/authorization';
+import { recordPasswordLogin } from './services/login-audit';
+import { isDemoMode } from './demo/runtime';
 
 let serverApp: http.Server | null = null;
 let stopPromise: Promise<void> | null = null;
@@ -70,6 +84,11 @@ function normalizeEmail(email: unknown): string {
   return String(email || '')
     .trim()
     .toLowerCase();
+}
+
+/** The live HTTP listener, so the HTTPS front can reuse its request and upgrade handlers. */
+export function getHttpServer(): http.Server | null {
+  return serverApp;
 }
 
 export function isServerAppRunning(): boolean {
@@ -171,6 +190,7 @@ async function forwardToMainApiImpl(req: Request, res: Response, targetPath: str
         ...(req.headers.authorization ? { Authorization: req.headers.authorization } : {}),
         ...(req.get('Idempotency-Key') ? { 'Idempotency-Key': req.get('Idempotency-Key')! } : {}),
         ...(handoffToken ? { 'x-flo-maintenance-handoff': handoffToken } : {}),
+        ...forwardedAttributionHeaders(req),
       },
       body: ['GET', 'HEAD'].includes(req.method) ? undefined : JSON.stringify(req.body || {}),
       signal: getHttpRequestSignal(req),
@@ -222,12 +242,14 @@ export function startServerApp(): Promise<void> {
       next();
     });
     app.use(databaseMaintenanceMiddleware);
+    app.use(changeContextMiddleware('server_app'));
     app.use('/api', rateLimit({ windowMs: 60 * 1000, max: 150 }));
 
     app.get('/api/health', (_req: Request, res: Response) => {
       res.json({
         status: 'ok',
         service: 'Flo Server App',
+        demo: isDemoMode(),
         version: '1.0.0',
         timestamp: new Date().toISOString(),
       });
@@ -264,6 +286,7 @@ export function startServerApp(): Promise<void> {
         currency_position: snapshot.currencyPosition,
         currency_fraction_digits: snapshot.currencyFractionDigits,
         kds_enabled: settings.kds_enabled !== 'false',
+        ...readPosSortSettings(settings),
       });
     });
 
@@ -273,6 +296,7 @@ export function startServerApp(): Promise<void> {
         const ip = req.ip || req.socket.remoteAddress || 'unknown';
         const loginLimiter = checkLoginRateLimit(ip);
         if (!loginLimiter.allowed) {
+          recordPasswordLogin('rate_limited', null);
           return res.status(429).json({
             error: `Too many failed attempts. Try again in ${loginLimiter.waitMinutes} minutes.`,
           });
@@ -298,6 +322,9 @@ export function startServerApp(): Promise<void> {
         }
         if (!user || !passwordMatches) {
           const attemptsRemaining = incrementFailedLogin(ip);
+          recordPasswordLogin('failure', user?.id ?? null, {
+            attempts_remaining: attemptsRemaining,
+          });
           return res.status(401).json({
             error: 'Invalid credentials',
             attempts_remaining: attemptsRemaining,
@@ -305,19 +332,30 @@ export function startServerApp(): Promise<void> {
           });
         }
 
-        resetSuccessfulLogin(ip);
-
         if (!hasPermission(user.id, 'server-app.use')) {
+          recordPasswordLogin('denied', user.id, { reason: 'permission_denied' });
           return res.status(403).json({
             error: 'Access denied. Only server, manager, or owner accounts allowed.',
             code: 'permission_denied',
           });
         }
 
+        resetSuccessfulLogin(ip);
+        recordPasswordLogin('success', user.id);
+
+        const remember = !!remember_me;
+        const iat = nextTokenIatSeconds();
         const token = jwt.sign(
-          { userId: user.id, email: user.email, role: user.role, jti: randomUUID() },
+          {
+            userId: user.id,
+            email: user.email,
+            role: user.role,
+            remember,
+            jti: randomUUID(),
+            iat,
+            exp: tokenExpSeconds(remember, iat),
+          },
           getJWTSecret(),
-          { expiresIn: remember_me ? '10d' : '24h' },
         );
 
         res.json({
@@ -327,6 +365,7 @@ export function startServerApp(): Promise<void> {
             name: user.name,
             email: user.email,
             role: user.role,
+            has_pin: Boolean(user.pin_hash),
             permission_ids: [...(resolveEffectivePermissions(user.id)?.permissionIds ?? [])],
             authorization_revision: effectivePermissionRevision(user.id),
           },
@@ -337,6 +376,143 @@ export function startServerApp(): Promise<void> {
       }
     });
 
+    app.get('/api/auth/pin-users', authRateLimit({ max: 600 }), (_req: Request, res: Response) => {
+      if (!isServerAppEnabled()) return res.status(404).json({ error: 'Not found' });
+      try {
+        const db = getDatabase();
+        const rows = db
+          .prepare(
+            `SELECT id, name, role
+             FROM users
+             WHERE is_active = 1 AND pin_hash IS NOT NULL
+             ORDER BY CASE role
+               WHEN 'owner' THEN 1
+               WHEN 'manager' THEN 2
+               WHEN 'cashier' THEN 3
+               WHEN 'server' THEN 4
+               WHEN 'chef' THEN 5
+               ELSE 6
+             END, name COLLATE NOCASE ASC`,
+          )
+          .all() as Array<{ id: string; name: string; role: string }>;
+
+        const eligible = rows.filter((row) => hasPermission(row.id, 'server-app.use'));
+
+        res.json({
+          users: eligible.map((row) => ({
+            id: String(row.id),
+            name: String(row.name),
+            role: String(row.role),
+          })),
+        });
+      } catch (error: unknown) {
+        console.error('[Server App] PIN users error:', error);
+        res.status(500).json({ error: 'Internal server error' });
+      }
+    });
+
+    app.post(
+      '/api/auth/pin-login',
+      authRateLimit({
+        max: 600,
+        skipSuccessfulRequests: true,
+        onRateLimited: (req: Request) => {
+          const ip = req.ip || req.socket.remoteAddress || 'unknown';
+          const rawUserId = req.body?.user_id;
+          const userId =
+            typeof rawUserId === 'string' && rawUserId.trim() ? rawUserId.trim() : null;
+          recordAuthAudit(getDatabase(), {
+            userId,
+            eventType: 'pin_login',
+            outcome: 'rate_limited',
+            ipAddress: ip,
+            details: { reason: 'endpoint_rate_limited', service: 'server-app' },
+          });
+        },
+      }),
+      async (req: Request, res: Response) => {
+        if (!isServerAppEnabled()) return res.status(404).json({ error: 'Not found' });
+        try {
+          const ip = req.ip || req.socket.remoteAddress || 'unknown';
+          const { user_id, pin, remember_me, rememberMe } = req.body || {};
+          const userId = typeof user_id === 'string' ? user_id.trim() : '';
+          const rawPin = typeof pin === 'string' || typeof pin === 'number' ? String(pin) : '';
+
+          const db = getDatabase();
+          if (!userId || !rawPin) {
+            recordAuthAudit(db, {
+              userId: userId || null,
+              eventType: 'pin_login',
+              outcome: 'failure',
+              ipAddress: ip,
+              details: {
+                service: 'server-app',
+                reason:
+                  !userId && !rawPin
+                    ? 'missing_credentials'
+                    : !userId
+                      ? 'missing_user_id'
+                      : 'missing_pin',
+              },
+            });
+            return res.status(400).json({ error: 'user_id and pin are required' });
+          }
+
+          const remember = !!(remember_me ?? rememberMe);
+          const result = await authenticatePinLogin({
+            db,
+            userId,
+            rawPin,
+            ip,
+            remember,
+            service: 'server-app',
+            authorizeUser: (currentDb, currentUser) => {
+              if (!hasPermission(currentUser.id, 'server-app.use')) {
+                recordAuthAudit(currentDb, {
+                  userId: currentUser.id,
+                  eventType: 'pin_login',
+                  outcome: 'failure',
+                  ipAddress: ip,
+                  details: { service: 'server-app', reason: 'permission_denied' },
+                });
+                return {
+                  ok: false,
+                  status: 403,
+                  body: {
+                    error: 'Access denied. Only server, manager, or owner accounts allowed.',
+                    code: 'permission_denied',
+                  },
+                };
+              }
+              return { ok: true, extra: undefined };
+            },
+          });
+
+          if (result.status !== 200) {
+            return res.status(result.status).json(result.body);
+          }
+
+          const { token, user } = result;
+
+          res.json({
+            access_token: token,
+            user: {
+              id: user.id,
+              name: user.name,
+              email: user.email,
+              role: user.role,
+              has_pin: Boolean(user.pin_hash),
+              permission_ids: [...(resolveEffectivePermissions(user.id)?.permissionIds ?? [])],
+              authorization_revision: effectivePermissionRevision(user.id),
+            },
+          });
+        } catch (error: unknown) {
+          console.error('[Server App] PIN login error:', error);
+          res.status(500).json({ error: 'Internal server error' });
+        }
+      },
+    );
+
     app.get(
       '/api/auth/me',
       serverAppApiRateLimit,
@@ -344,17 +520,37 @@ export function startServerApp(): Promise<void> {
       (req: Request, res: Response) => {
         const user = (req as any).user as ServerAppUser;
         const row = getDatabase()
-          .prepare('SELECT id, name, email, role FROM users WHERE id = ? AND is_active = 1')
+          .prepare(
+            'SELECT id, name, email, role, pin_hash FROM users WHERE id = ? AND is_active = 1',
+          )
           .get(user.userId) as any;
         if (!row) return res.status(401).json({ error: 'Invalid token' });
         res.json({
           user: {
-            ...row,
+            id: row.id,
+            name: row.name,
+            email: row.email,
+            role: row.role,
+            has_pin: Boolean(row.pin_hash),
             permission_ids: [...(resolveEffectivePermissions(row.id)?.permissionIds ?? [])],
             authorization_revision: effectivePermissionRevision(row.id),
           },
         });
       },
+    );
+
+    app.post(
+      '/api/auth/password/change',
+      authRateLimit(),
+      requireServerAppAuth,
+      asyncHandler(handlePasswordChange),
+    );
+
+    app.post(
+      '/api/auth/pin/change',
+      authRateLimit(),
+      requireServerAppAuth,
+      asyncHandler(handlePinChange),
     );
 
     app.post(
@@ -369,6 +565,28 @@ export function startServerApp(): Promise<void> {
       },
     );
 
+    app.get(
+      '/api/settings/auto_lock_minutes',
+      serverAppApiRateLimit,
+      requireServerAppAuth,
+      (req, res) => forwardToMainApi(req, res, '/settings/auto_lock_minutes'),
+    );
+    // Alerts poll far more often than a person clicks, so they have their own budget.
+    const soundRateLimit = expressRateLimit({
+      windowMs: 60 * 1000,
+      limit: 1200,
+      standardHeaders: true,
+      legacyHeaders: false,
+    });
+    app.get('/api/sounds', soundRateLimit, requireServerAppAuth, (req, res) =>
+      forwardToMainApi(req, res, '/sounds'),
+    );
+    app.get('/api/sounds/alerts', soundRateLimit, requireServerAppAuth, (req, res) =>
+      forwardToMainApi(req, res, '/sounds/alerts'),
+    );
+    app.get('/api/sounds/:id/data', soundRateLimit, requireServerAppAuth, (req, res) =>
+      forwardToMainApi(req, res, `/sounds/${encodeURIComponent(String(req.params.id))}/data`),
+    );
     app.get('/api/categories', serverAppApiRateLimit, requireServerAppAuth, (req, res) =>
       forwardToMainApi(req, res, '/categories'),
     );
@@ -385,6 +603,17 @@ export function startServerApp(): Promise<void> {
     });
     app.get('/api/tables', serverAppApiRateLimit, requireServerAppAuth, (req, res) =>
       forwardToMainApi(req, res, '/tables'),
+    );
+    app.post(
+      '/api/tables/:id/move-order',
+      serverAppApiRateLimit,
+      requireServerAppAuth,
+      (req, res) =>
+        forwardToMainApi(
+          req,
+          res,
+          `/tables/${encodeURIComponent(String(req.params.id))}/move-order`,
+        ),
     );
     app.get('/api/orders', serverAppApiRateLimit, requireServerAppAuth, (req, res) =>
       forwardToMainApi(req, res, '/orders'),
@@ -419,8 +648,20 @@ export function startServerApp(): Promise<void> {
     app.post('/api/printers/print-kot', printForwardRateLimit, requireServerAppAuth, (req, res) =>
       forwardToMainApi(req, res, '/printers/print-kot'),
     );
-    app.post('/api/printers/print-bill', printForwardRateLimit, requireServerAppAuth, (req, res) =>
-      forwardToMainApi(req, res, '/printers/print-bill'),
+    app.post(
+      '/api/printers/print-bill',
+      printForwardRateLimit,
+      requireServerAppAuth,
+      (req, res) => {
+        if (!isServerBillPrintingEnabled()) {
+          return res.status(403).json({
+            error:
+              'Bill printing is disabled for the Server Companion App. An owner or manager can enable it in Settings.',
+            code: 'BILL_PRINTING_DISABLED',
+          });
+        }
+        return forwardToMainApi(req, res, '/printers/print-bill');
+      },
     );
 
     const staticDir = getStaticDir();
@@ -503,6 +744,7 @@ export function startServerApp(): Promise<void> {
           if (attempts >= 10) {
             const errorMsg = `[Server App] Failed to bind to any port after 10 attempts starting from ${baseServerAppPort}`;
             console.error(errorMsg);
+            if (serverApp === listeningServer) serverApp = null;
             reject(new Error(errorMsg));
             return;
           }
@@ -513,6 +755,7 @@ export function startServerApp(): Promise<void> {
           tryListen();
           return;
         }
+        if (serverApp === listeningServer) serverApp = null;
         reject(err);
       };
 

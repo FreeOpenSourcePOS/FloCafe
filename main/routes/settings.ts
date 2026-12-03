@@ -1,10 +1,21 @@
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, RequestHandler } from 'express';
 import expressRateLimit from 'express-rate-limit';
+import { isAllowedPrivateIp } from '../middleware/security';
 import { randomUUID } from 'crypto';
-import { getDatabase, getSettingValue, now } from '../db';
 import {
+  getDatabase,
+  getSettingValue,
+  invoiceNumberIncludesPeriod,
+  now,
+  orderNumberIncludesDate,
+  parseBackupPaginationQuery,
+  withTxn,
+} from '../db';
+import {
+  CloudRequestError,
   cloudSync,
   DEFAULT_CLOUD_SERVER_URL,
+  isCloudDeletionBlocking,
   normalizeCloudServerUrl,
 } from '../services/cloud-sync';
 import {
@@ -12,7 +23,11 @@ import {
   getGoogleDriveErrorCode,
   googleDrive,
 } from '../services/google-drive';
-import { requireAnyPermission, requirePermission } from '../services/authorization';
+import {
+  requireAnyPermission,
+  requirePermission,
+  resolveEffectivePermissions,
+} from '../services/authorization';
 import {
   CUSTOMER_DISPLAY_KEY,
   parseCustomerDisplayConfig,
@@ -27,8 +42,15 @@ import {
 } from '../services/customer-display-tokens';
 import { requireMasterPin } from '../middleware/master-pin';
 import { resolveTaxIdFormat, validateTaxRegistrationNumber } from '../services/tax';
-import { sendEvent } from '../services/telemetry';
+import { sendEvent, telemetry } from '../services/telemetry';
 import { readProductAnalyticsChoice, syncPostHogIdentity } from '../services/posthog';
+import {
+  OFFLINE_MODE_SETTING,
+  isOfflineMode,
+  notifyOfflineModeEnabled,
+} from '../services/offline-mode';
+import { getRefundPolicySettings, isRefundManagerWindow } from '../services/refund';
+import * as whatsapp from '../services/whatsapp';
 import {
   PRODUCT_ANALYTICS_LEVEL_SETTING,
   parseProductAnalyticsLevel,
@@ -47,6 +69,8 @@ import { countryConfirmationPatch } from '../services/country-provenance';
 import { getHttpRequestSignal, trackHttpRequestWork } from '../shutdown';
 import { asyncHandler } from '../middleware/async-handler';
 import { normalizeOptionalPhone } from '../lib/phone';
+import { MAX_PDF_HTML_BYTES, renderHtmlToPdfBuffer } from '../services/html-to-pdf';
+import { isPosCategorySort, isPosItemSort, readPosSortSettings } from '../lib/pos-sort';
 import {
   CORE_BILL_TEMPLATES,
   isAvailableBillTemplate,
@@ -56,21 +80,26 @@ import {
 import { listMerchantPrintTemplates } from '../services/merchant-print-templates';
 import { isSyntacticallyValidCurrencyCode } from '../../shared/print/currency';
 import { parseReceiptLogoData } from '../../shared/print/image-raster';
+import { INSTAGRAM_USERNAME_MESSAGE, isValidInstagramUsername } from '../../shared/instagram';
 import {
   BILL_LANGUAGE_POLICY_KEY,
   KOT_LANGUAGE_POLICY_KEY,
   Z_REPORT_LANGUAGE_POLICY_KEY,
   LANGUAGE_POLICY_SETTING_KEYS,
   defaultLanguagePolicySettingJson,
+  parseStoredLanguagePolicy,
   validateLanguagePolicySetting,
 } from '../lib/print-language-settings';
 import { isThemeMode } from '../title-bar-theme';
+import { VALID_SERVICE_MODELS } from '../services/service-model';
 import {
   ChargeValidationError,
   CUSTOM_CHARGES_SETTING_KEY,
   getChargeDefinitions,
   normalizeChargeDefinitions,
 } from '../services/charges';
+import { recordAudit, recordStandaloneAudit } from '../services/audit-log';
+import { auditedSettings } from '../services/settings-audit';
 
 const router = Router();
 const configuredSettingsReadLimit = Number.parseInt(
@@ -85,6 +114,7 @@ const settingsReadRateLimit = expressRateLimit({
       : 120,
   standardHeaders: true,
   legacyHeaders: false,
+  skip: (req: Request) => isAllowedPrivateIp(req.ip || req.socket.remoteAddress || ''),
 });
 const configuredSettingsWriteLimit = Number.parseInt(
   process.env.FLO_SETTINGS_WRITE_RATE_LIMIT_MAX || '',
@@ -98,6 +128,7 @@ const settingsWriteRateLimit = expressRateLimit({
       : 60,
   standardHeaders: true,
   legacyHeaders: false,
+  skip: (req: Request) => isAllowedPrivateIp(req.ip || req.socket.remoteAddress || ''),
 });
 
 // ── Helpers ────────────────────────────────────────────────────────────────
@@ -132,6 +163,7 @@ function validBusinessLocation(timezone: unknown, currency: unknown, country: un
 const SENSITIVE_SETTING_KEYS = new Set([
   'mobile_pairing_code',
   'jwt_secret',
+  'auth_clock_high_water_ms',
   'cloud_api_key',
   'cloud_device_secret',
   'cloud_deletion_status_token',
@@ -148,11 +180,19 @@ const OPTIONAL_SETTING_DEFAULTS: Record<string, string> = {
   bill_template: 'classic',
   bill_footer_message: '',
   bill_show_logo: 'false',
+  bill_show_large_order_number: 'true',
   receipt_logo: '',
   receipt_logo_raster: '',
   printer_trim_decimals: 'false',
+  auto_print_kot: 'false',
+  printer_use_unicode: 'false',
+  printer_arabic_shaping: 'false',
   split_checks_enabled: 'false',
   card_transaction_id_required: 'false',
+  multi_counter_enabled: 'false',
+  scheduled_orders_enabled: 'false',
+  require_open_shift: 'false',
+  one_shift_per_staff: 'false',
   // Print language policies (#441) — inherit store language, no second
   // language. Defaults preserve pre-policy behavior for existing tenants.
   [BILL_LANGUAGE_POLICY_KEY]: defaultLanguagePolicySettingJson(),
@@ -165,7 +205,25 @@ const OPTIONAL_SETTING_DEFAULTS: Record<string, string> = {
   theme_mode: 'system',
   // Orders screen layout (#639): master/detail split view is the default.
   orders_layout: 'split',
+  // POS catalog ordering: 'saved' keeps the stored sort_order.
+  pos_category_sort: 'saved',
+  pos_item_sort: 'saved',
+  // Idle auto-lock timeout in minutes ('0' = off).
+  auto_lock_minutes: '0',
+  refund_manager_enabled: 'true',
+  refund_manager_window: '1h',
 };
+
+const VALID_AUTO_LOCK_MINUTES = new Set(['0', '1', '5', '15', '30']);
+
+function normalizeAutoLockMinutes(value: unknown): string | null {
+  if (value === 0 || value === '0' || value === 'off' || value === false || value === '') {
+    return '0';
+  }
+  const str =
+    typeof value === 'number' ? String(value) : typeof value === 'string' ? value.trim() : '';
+  return VALID_AUTO_LOCK_MINUTES.has(str) ? str : null;
+}
 
 /** Single authority for the orders_layout enum; both write transports gate on it. */
 export function isOrdersLayout(value: unknown): value is 'split' | 'cards' {
@@ -182,8 +240,11 @@ function maskSetting(key: string, value: string): string {
 function publicSettingsShape(settings: Record<string, string>): Record<string, string> {
   const publicSettings: Record<string, string> = {};
   for (const [key, value] of Object.entries(settings)) {
-    if (isGoogleDriveSettingKey(key)) continue;
+    if (isGoogleDriveSettingKey(key) || key === 'auth_clock_high_water_ms') continue;
     publicSettings[key] = maskSetting(key, value);
+  }
+  if (publicSettings.bill_show_large_order_number === undefined) {
+    publicSettings.bill_show_large_order_number = 'true';
   }
   return publicSettings;
 }
@@ -202,7 +263,7 @@ function bool01Flag(value: unknown): string | undefined {
   return flag === undefined ? undefined : flag === 'true' ? '1' : '0';
 }
 
-function deriveCurrencySymbol(currency: string, country: string): string {
+export function deriveCurrencySymbol(currency: string, country: string): string {
   return getCurrencySymbol(currency || '', getCountryByCode(country)?.locale) || currency || '';
 }
 
@@ -227,6 +288,7 @@ function businessShape(s: Record<string, string>) {
     business_phone: s.business_phone || '',
     instagram_handle: s.instagram_handle || '',
     billing_type: s.billing_type || 'postpaid',
+    service_model: s.service_model || 'finedine',
     tables_required: s.tables_required !== 'false',
     tax_registered: s.tax_registered === 'true' || s.tax_registered === '1',
     bill_show_name: s.bill_show_name !== 'false',
@@ -239,6 +301,7 @@ function businessShape(s: Record<string, string>) {
     bill_delivery_show_customer_phone_always:
       s.bill_delivery_show_customer_phone_always !== 'false',
     bill_show_table_number: s.bill_show_table_number !== 'false',
+    bill_show_large_order_number: s.bill_show_large_order_number !== 'false',
     bill_show_logo: s.bill_show_logo === 'true',
     receipt_logo: s.receipt_logo || '',
     receipt_logo_raster: s.receipt_logo_raster || '',
@@ -251,6 +314,7 @@ function businessShape(s: Record<string, string>) {
     ),
     number_digits: resolveStoredLocalePreference('number_digits', s.number_digits, s.country || ''),
     calendar: resolveStoredLocalePreference('calendar', s.calendar, s.country || ''),
+    auto_lock_minutes: Number(normalizeAutoLockMinutes(s.auto_lock_minutes) || 0),
     // Non-blocking informational tax format description for the UI.
     tax_id_format: resolveTaxIdFormat(s.country || ''),
   };
@@ -269,11 +333,35 @@ function taxShape(s: Record<string, string>) {
 
 // ── Specific routes (must come BEFORE /:key wildcard) ─────────────────────
 
-router.get('/business', requirePermission('settings.view'), (req: Request, res: Response) => {
+const requireBusinessSettingsRead: RequestHandler = (req, res, next) => {
+  const userId = String((req as Request & { user?: { userId?: string } }).user?.userId || '');
+  if (!userId) {
+    return res
+      .status(401)
+      .json({ error: 'Authentication required', code: 'authentication_required' });
+  }
+  const effective = resolveEffectivePermissions(userId);
+  if (
+    !effective ||
+    !['settings.view', 'bills.read', 'bills.print', 'bills.generate'].some((permissionId) =>
+      effective.permissionIds.has(permissionId as any),
+    )
+  ) {
+    return res.status(403).json({
+      error: 'Insufficient permissions',
+      code: 'permission_denied',
+      permission: 'settings.view',
+    });
+  }
+  next();
+};
+
+router.get('/business', requireBusinessSettingsRead, (req: Request, res: Response) => {
   try {
     const s = getAllSettings(getDatabase());
     res.json(businessShape(s));
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[API] Internal error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
@@ -294,6 +382,7 @@ router.put('/business', requirePermission('settings.manage'), (req: Request, res
       business_phone,
       instagram_handle,
       billing_type,
+      service_model,
       tables_required,
       tax_registered,
       bill_show_name,
@@ -304,6 +393,7 @@ router.put('/business', requirePermission('settings.manage'), (req: Request, res
       bill_show_customer_name,
       bill_show_customer_phone,
       bill_show_table_number,
+      bill_show_large_order_number,
       bill_delivery_show_customer_phone_always,
       receipt_logo,
       receipt_logo_raster,
@@ -315,11 +405,11 @@ router.put('/business', requirePermission('settings.manage'), (req: Request, res
     const normalizedCurrency =
       typeof currency === 'string' ? currency.trim().toUpperCase() : currency;
     const normalizedInstagramHandle =
-      instagram_handle !== undefined
-        ? String(instagram_handle || '')
-            .trim()
-            .slice(0, 100)
-        : undefined;
+      instagram_handle !== undefined ? String(instagram_handle || '').trim() : undefined;
+
+    if (service_model !== undefined && !VALID_SERVICE_MODELS.has(service_model)) {
+      return res.status(400).json({ error: 'Invalid service model' });
+    }
 
     let normalizedReceiptLogo: string | undefined = undefined;
     if (receipt_logo !== undefined) {
@@ -415,6 +505,15 @@ router.put('/business', requirePermission('settings.manage'), (req: Request, res
       }
     }
 
+    // A handle saved before validation existed must not block saving other fields.
+    if (
+      normalizedInstagramHandle !== undefined &&
+      normalizedInstagramHandle !== (currentSettings.instagram_handle || '') &&
+      !isValidInstagramUsername(normalizedInstagramHandle)
+    ) {
+      return res.status(400).json({ error: INSTAGRAM_USERNAME_MESSAGE });
+    }
+
     let normalizedPhone: string | undefined = undefined;
     if (business_phone !== undefined) {
       const phoneRes = normalizeOptionalPhone(business_phone, effectiveCountry);
@@ -424,47 +523,54 @@ router.put('/business', requirePermission('settings.manage'), (req: Request, res
       normalizedPhone = phoneRes.e164 || '';
     }
 
-    upsertSettings(db, {
-      business_name,
-      timezone,
-      business_day_start_time:
-        business_day_start_time !== undefined ? business_day_start_time.trim() : undefined,
-      currency: normalizedCurrency,
-      country,
-      language,
-      currency_symbol:
-        normalizedCurrency !== undefined || country !== undefined
-          ? deriveCurrencySymbol(effectiveCurrency, effectiveCountry)
-          : undefined,
-      tax_registration_number,
-      state_code,
-      business_address,
-      business_phone: normalizedPhone !== undefined ? normalizedPhone : undefined,
-      instagram_handle: normalizedInstagramHandle,
-      billing_type,
-      tables_required,
-      tax_registered,
-      bill_show_name,
-      bill_show_address,
-      bill_show_phone,
-      bill_show_tax_id,
-      bill_show_tax_breakdown,
-      bill_show_customer_name,
-      bill_show_customer_phone,
-      bill_show_table_number,
-      bill_delivery_show_customer_phone_always,
-      bill_show_logo: boolFlag(bill_show_logo),
-      receipt_logo: normalizedReceiptLogo,
-      receipt_logo_raster: normalizedReceiptLogoRaster,
-      ...localeUpdates,
-      // Only mark country as user-confirmed if it actually changed in this submission.
-      ...countryConfirmationPatch(country, currentSettings.country, req.body.country_selected),
-    });
+    const effectiveServiceModel = service_model ?? currentSettings.service_model;
+
+    auditedSettings('business', () =>
+      upsertSettings(db, {
+        business_name,
+        timezone,
+        business_day_start_time:
+          business_day_start_time !== undefined ? business_day_start_time.trim() : undefined,
+        currency: normalizedCurrency,
+        country,
+        language,
+        currency_symbol:
+          normalizedCurrency !== undefined || country !== undefined
+            ? deriveCurrencySymbol(effectiveCurrency, effectiveCountry)
+            : undefined,
+        tax_registration_number,
+        state_code,
+        business_address,
+        business_phone: normalizedPhone !== undefined ? normalizedPhone : undefined,
+        instagram_handle: normalizedInstagramHandle,
+        billing_type,
+        service_model,
+        tables_required: effectiveServiceModel === 'hybrid' ? true : tables_required,
+        tax_registered,
+        bill_show_name,
+        bill_show_address,
+        bill_show_phone,
+        bill_show_tax_id,
+        bill_show_tax_breakdown,
+        bill_show_customer_name,
+        bill_show_customer_phone,
+        bill_show_table_number,
+        bill_show_large_order_number,
+        bill_delivery_show_customer_phone_always,
+        bill_show_logo: boolFlag(bill_show_logo),
+        receipt_logo: normalizedReceiptLogo,
+        receipt_logo_raster: normalizedReceiptLogoRaster,
+        ...localeUpdates,
+        // Only mark country as user-confirmed if it actually changed in this submission.
+        ...countryConfirmationPatch(country, currentSettings.country, req.body.country_selected),
+      }),
+    );
     cloudSync.refreshRegistrationProfile();
     syncPostHogIdentity();
 
     res.json(businessShape(getAllSettings(db)));
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[API] Internal error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
@@ -475,6 +581,7 @@ router.get('/tax', requirePermission('settings.view'), (req: Request, res: Respo
     const s = getAllSettings(getDatabase());
     res.json(taxShape(s));
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[API] Internal error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
@@ -503,23 +610,26 @@ router.put('/tax', requirePermission('tax-configuration.manage'), (req: Request,
         });
       }
     }
-    upsertSettings(db, {
-      tax_registered,
-      tax_registration_number,
-      state_code,
-      tax_scheme,
-      country,
-      currency_symbol:
-        country !== undefined
-          ? deriveCurrencySymbol(
-              currentSettings.currency || '',
-              country || currentSettings.country || '',
-            )
-          : undefined,
-    });
+    auditedSettings('tax', () =>
+      upsertSettings(db, {
+        tax_registered,
+        tax_registration_number,
+        state_code,
+        tax_scheme,
+        country,
+        currency_symbol:
+          country !== undefined
+            ? deriveCurrencySymbol(
+                currentSettings.currency || '',
+                country || currentSettings.country || '',
+              )
+            : undefined,
+      }),
+    );
     cloudSync.refreshRegistrationProfile();
     res.json(taxShape(getAllSettings(db)));
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[API] Internal error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
@@ -533,6 +643,7 @@ router.get('/loyalty', requirePermission('settings.view'), (req: Request, res: R
       global_cashback_percent: parseFloat(s.global_cashback_percent || '0'),
     });
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[API] Internal error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
@@ -558,16 +669,19 @@ router.put('/loyalty', requirePermission('settings.manage'), (req: Request, res:
     }
 
     const db = getDatabase();
-    upsertSettings(db, {
-      loyalty_enabled,
-      ...(finalGlobalCb !== undefined && { global_cashback_percent: String(finalGlobalCb) }),
-    });
+    auditedSettings('loyalty', () =>
+      upsertSettings(db, {
+        loyalty_enabled,
+        ...(finalGlobalCb !== undefined && { global_cashback_percent: String(finalGlobalCb) }),
+      }),
+    );
     const s = getAllSettings(db);
     res.json({
       loyalty_enabled: s.loyalty_enabled === 'true' || s.loyalty_enabled === '1',
       global_cashback_percent: parseFloat(s.global_cashback_percent || '0'),
     });
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[API] Internal error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
@@ -586,6 +700,7 @@ router.get('/discount', requirePermission('settings.view'), (req: Request, res: 
         s.discount_requires_approval === 'true' || s.discount_requires_approval === '1',
     });
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[API] Internal error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
@@ -627,15 +742,17 @@ router.put('/discount', requirePermission('settings.manage'), (req: Request, res
     }
 
     const db = getDatabase();
-    upsertSettings(db, {
-      discount_max_percentage,
-      discount_max_amount,
-      discount_mode,
-      discount_requires_approval:
-        discount_requires_approval === true || discount_requires_approval === 'true'
-          ? 'true'
-          : 'false',
-    });
+    auditedSettings('discount', () =>
+      upsertSettings(db, {
+        discount_max_percentage,
+        discount_max_amount,
+        discount_mode,
+        discount_requires_approval:
+          discount_requires_approval === true || discount_requires_approval === 'true'
+            ? 'true'
+            : 'false',
+      }),
+    );
     const s = getAllSettings(db);
     res.json({
       discount_max_percentage: parseFloat(s.discount_max_percentage || '25'),
@@ -645,6 +762,7 @@ router.put('/discount', requirePermission('settings.manage'), (req: Request, res
         s.discount_requires_approval === 'true' || s.discount_requires_approval === '1',
     });
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[API] Internal error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
@@ -653,36 +771,48 @@ router.put('/discount', requirePermission('settings.manage'), (req: Request, res
 // ─── KDS settings (must come BEFORE /:key wildcard) ─────────────────────────
 
 // Mirrors KDS default view for the dashboard settings page.
-router.get('/kds', requirePermission('settings.view'), (_req: Request, res: Response) => {
-  try {
-    const s = getAllSettings(getDatabase());
-    res.json({
-      kds_default_view: s.kds_default_view === 'kanban' ? 'kanban' : 'tabs',
-    });
-  } catch (error: any) {
-    console.error('[API] Internal error:', error);
-    res.status(500).json({ error: 'Internal server error' });
-  }
-});
+router.get(
+  '/kds',
+  settingsReadRateLimit,
+  requireAnyPermission('settings.view', 'kitchen.use'),
+  (_req: Request, res: Response) => {
+    try {
+      const s = getAllSettings(getDatabase());
+      res.json({
+        kds_default_view: s.kds_default_view === 'tabs' ? 'tabs' : 'kanban',
+      });
+    } catch (error: any) {
+      res.locals.postHogError = error;
+      console.error('[API] Internal error:', error);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  },
+);
 
-router.put('/kds', requirePermission('settings.manage'), (req: Request, res: Response) => {
-  try {
-    const { kds_default_view } = req.body;
-    if (kds_default_view !== undefined && !['tabs', 'kanban'].includes(kds_default_view)) {
-      return res.status(400).json({ error: 'kds_default_view must be "tabs" or "kanban"' });
+router.put(
+  '/kds',
+  settingsWriteRateLimit,
+  requireAnyPermission('settings.manage', 'kitchen.use'),
+  (req: Request, res: Response) => {
+    try {
+      const { kds_default_view } = req.body;
+      if (kds_default_view !== undefined && !['tabs', 'kanban'].includes(kds_default_view)) {
+        return res.status(400).json({ error: 'kds_default_view must be "tabs" or "kanban"' });
+      }
+      if (kds_default_view !== undefined) {
+        auditedSettings('kds', () => upsertSettings(getDatabase(), { kds_default_view }));
+      }
+      const s = getAllSettings(getDatabase());
+      res.json({
+        kds_default_view: s.kds_default_view === 'tabs' ? 'tabs' : 'kanban',
+      });
+    } catch (error: any) {
+      res.locals.postHogError = error;
+      console.error('[API] Internal error:', error);
+      res.status(500).json({ error: 'Internal server error' });
     }
-    if (kds_default_view !== undefined) {
-      upsertSettings(getDatabase(), { kds_default_view });
-    }
-    const s = getAllSettings(getDatabase());
-    res.json({
-      kds_default_view: s.kds_default_view === 'kanban' ? 'kanban' : 'tabs',
-    });
-  } catch (error: any) {
-    console.error('[API] Internal error:', error);
-    res.status(500).json({ error: 'Internal server error' });
-  }
-});
+  },
+);
 
 // ─── Product analytics sharing level (must come BEFORE /:key wildcard) ──────
 
@@ -693,6 +823,7 @@ router.get(
     try {
       res.json(readProductAnalyticsChoice());
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -710,14 +841,35 @@ router.put(
         return res.status(400).json({ error: 'level must be "full", "anonymous" or "off"' });
       }
       const telemetry = level === 'off' ? 'false' : 'true';
-      upsertSettings(getDatabase(), {
-        [PRODUCT_ANALYTICS_LEVEL_SETTING]: level,
-        telemetry_enabled: telemetry,
-        anonymous_data_consent: telemetry,
-      });
+      auditedSettings('product_analytics', () =>
+        upsertSettings(getDatabase(), {
+          [PRODUCT_ANALYTICS_LEVEL_SETTING]: level,
+          telemetry_enabled: telemetry,
+          anonymous_data_consent: telemetry,
+        }),
+      );
       syncPostHogIdentity();
       res.json(readProductAnalyticsChoice());
     } catch (error: any) {
+      res.locals.postHogError = error;
+      console.error('[API] Internal error:', error);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  },
+);
+
+// ─── POS catalog sort (must come BEFORE /:key wildcard) ─────────────────────
+
+// Every role that can ring up orders needs the ordering, not only settings.view.
+router.get(
+  '/pos-sort',
+  settingsReadRateLimit,
+  requireAnyPermission('settings.view', 'orders.read', 'orders.create'),
+  (_req: Request, res: Response) => {
+    try {
+      res.json(readPosSortSettings(getAllSettings(getDatabase())));
+    } catch (error) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -737,6 +889,7 @@ router.get(
         readStoredCustomerDisplayConfig(getAllSettings(getDatabase())[CUSTOMER_DISPLAY_KEY]),
       );
     } catch (error) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -753,9 +906,12 @@ router.put(
       if (!config) {
         return res.status(400).json({ error: 'Invalid customer display settings' });
       }
-      upsertSettings(getDatabase(), { [CUSTOMER_DISPLAY_KEY]: JSON.stringify(config) });
+      auditedSettings('customer_display', () =>
+        upsertSettings(getDatabase(), { [CUSTOMER_DISPLAY_KEY]: JSON.stringify(config) }),
+      );
       res.json(config);
     } catch (error) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -770,6 +926,7 @@ router.get(
     try {
       res.json({ tokens: listDisplayTokens() });
     } catch (error) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -791,8 +948,14 @@ router.post(
         return res.status(409).json({ error: 'customer_display_token_limit' });
       }
       const actor = (req as Request & { user?: { userId?: string } }).user?.userId ?? null;
-      res.status(201).json(createDisplayToken(label, actor));
+      const created = withTxn(() => {
+        const token = createDisplayToken(label, actor);
+        recordAudit({ action: 'display_token.created', entityName: label });
+        return token;
+      });
+      res.status(201).json(created);
     } catch (error) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -805,11 +968,19 @@ router.delete(
   requirePermission('settings.manage'),
   (req: Request, res: Response) => {
     try {
-      if (!revokeDisplayToken(String(req.params.id))) {
+      const revoked = withTxn(() => {
+        const done = revokeDisplayToken(String(req.params.id));
+        if (done) {
+          recordAudit({ action: 'display_token.revoked', entityId: String(req.params.id) });
+        }
+        return done;
+      });
+      if (!revoked) {
         return res.status(404).json({ error: 'Display token not found' });
       }
       res.json({ success: true });
     } catch (error) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -818,18 +989,26 @@ router.delete(
 
 // ─── Order numbering settings (must come BEFORE /:key wildcard) ─────────────
 
+const INVOICE_RESET_PERIODS = new Set(['never', 'daily', 'monthly', 'financial_year']);
+
 function orderNumberingShape(s: Record<string, string>) {
+  const resetPeriod = INVOICE_RESET_PERIODS.has(s.invoice_number_reset_period)
+    ? s.invoice_number_reset_period
+    : 'daily';
+  const orderResetDaily = s.order_number_reset_daily !== 'false';
   return {
     order_number_prefix: s.order_number_prefix ?? 'ORD',
-    order_number_include_date: s.order_number_include_date !== 'false',
-    order_number_reset_daily: s.order_number_reset_daily !== 'false',
+    order_number_include_date: orderNumberIncludesDate(
+      s.order_number_include_date !== 'false',
+      orderResetDaily,
+    ),
+    order_number_reset_daily: orderResetDaily,
     invoice_number_prefix: s.invoice_number_prefix ?? 'INV',
-    invoice_number_include_period: s.invoice_number_include_period !== 'false',
-    invoice_number_reset_period: ['never', 'daily', 'monthly', 'financial_year'].includes(
-      s.invoice_number_reset_period,
-    )
-      ? s.invoice_number_reset_period
-      : 'daily',
+    invoice_number_include_period: invoiceNumberIncludesPeriod(
+      s.invoice_number_include_period !== 'false',
+      resetPeriod,
+    ),
+    invoice_number_reset_period: resetPeriod,
     invoice_financial_year_start_month: parseBoundedInt(
       s.invoice_financial_year_start_month,
       1,
@@ -842,7 +1021,6 @@ function orderNumberingShape(s: Record<string, string>) {
 
 // Alphanumeric only to avoid collisions with automatic hyphen separators.
 const ORDER_NUMBER_PREFIX_PATTERN = /^[A-Za-z0-9]{0,12}$/;
-const INVOICE_RESET_PERIODS = new Set(['never', 'daily', 'monthly', 'financial_year']);
 
 function parseBoundedInt(value: unknown, min: number, max: number, fallback: number): number {
   const parsed = typeof value === 'number' ? value : Number.parseInt(String(value ?? ''), 10);
@@ -857,6 +1035,7 @@ router.get(
       const s = getAllSettings(getDatabase());
       res.json(orderNumberingShape(s));
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -923,18 +1102,28 @@ router.put(
       }
 
       const db = getDatabase();
-      upsertSettings(db, {
-        order_number_prefix,
-        order_number_include_date: boolFlag(order_number_include_date),
-        order_number_reset_daily: boolFlag(order_number_reset_daily),
-        invoice_number_prefix,
-        invoice_number_include_period: boolFlag(invoice_number_include_period),
-        invoice_number_reset_period,
-        invoice_financial_year_start_month,
-        invoice_financial_year_start_day,
+      auditedSettings('order_numbering', () => {
+        upsertSettings(db, {
+          order_number_prefix,
+          order_number_include_date: boolFlag(order_number_include_date),
+          order_number_reset_daily: boolFlag(order_number_reset_daily),
+          invoice_number_prefix,
+          invoice_number_include_period: boolFlag(invoice_number_include_period),
+          invoice_number_reset_period,
+          invoice_financial_year_start_month,
+          invoice_financial_year_start_day,
+        });
+        // Persist the effective flags so a series that must carry its date or period never
+        // stores a contradictory "off" that would resurface when the reset option changes.
+        const effective = orderNumberingShape(getAllSettings(db));
+        upsertSettings(db, {
+          order_number_include_date: String(effective.order_number_include_date),
+          invoice_number_include_period: String(effective.invoice_number_include_period),
+        });
       });
       res.json(orderNumberingShape(getAllSettings(db)));
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -996,6 +1185,16 @@ router.put('/cloud', requirePermission('cloud.manage'), (req: Request, res: Resp
       cloud_reports_enabled,
       cloud_command_polling_enabled,
     } = req.body;
+    const isOwner = (req as Request & { user?: { role?: string } }).user?.role === 'owner';
+    const hasUnmaskedApiKey = cloud_api_key !== undefined && !isMaskedSecret(cloud_api_key);
+    if (
+      !isOwner &&
+      (cloud_server_url !== undefined || hasUnmaskedApiKey || cloud_store_id !== undefined)
+    ) {
+      return res
+        .status(403)
+        .json({ error: 'Only the store owner can modify cloud credentials or server URL' });
+    }
     const db = getDatabase();
     const updates: Record<string, string | undefined> = {
       cloud_store_id: cloud_store_id === undefined ? undefined : String(cloud_store_id || ''),
@@ -1010,7 +1209,7 @@ router.put('/cloud', requirePermission('cloud.manage'), (req: Request, res: Resp
         cloud_server_url || DEFAULT_CLOUD_SERVER_URL,
       );
     }
-    if (cloud_api_key !== undefined && !isMaskedSecret(cloud_api_key)) {
+    if (hasUnmaskedApiKey) {
       updates.cloud_api_key = String(cloud_api_key || '');
     }
     const enablingCloud = [
@@ -1037,7 +1236,7 @@ router.put('/cloud', requirePermission('cloud.manage'), (req: Request, res: Resp
       });
     }
 
-    upsertSettings(db, updates);
+    auditedSettings('cloud', () => upsertSettings(db, updates), 'cloud.updated');
     cloudSync.reload();
     cloudSync.refreshRegistrationProfile();
     res.json(cloudSync.getStatus());
@@ -1052,6 +1251,17 @@ router.post(
   requirePermission('cloud.manage'),
   asyncHandler(async (req: Request, res: Response) => {
     try {
+      let requestedUrl: string | undefined;
+      if (req.body?.cloud_server_url !== undefined) {
+        if ((req as Request & { user?: { role?: string } }).user?.role !== 'owner') {
+          return res
+            .status(403)
+            .json({ error: 'Only the store owner can modify cloud credentials or server URL' });
+        }
+        requestedUrl = normalizeCloudServerUrl(
+          req.body.cloud_server_url || DEFAULT_CLOUD_SERVER_URL,
+        );
+      }
       const deletionRequest = await cloudSync.getDeletionRequestStatus({
         allowRemote: cloudSync.isCloudAccountAvailable(),
         signal: getHttpRequestSignal(req),
@@ -1062,21 +1272,21 @@ router.post(
             'A cloud deletion request is pending review. Cancel it before re-enabling cloud services.',
         });
       }
-      if (cloudSync.getStatus().cloud_services_disabled_by_user) {
+      const currentStatus = cloudSync.getStatus();
+      if (currentStatus.cloud_services_disabled_by_user) {
         return res.status(409).json({ error: CLOUD_ACCOUNT_UNAVAILABLE_ERROR });
       }
-      if (req.body?.cloud_server_url !== undefined) {
-        upsertSettings(getDatabase(), {
-          cloud_server_url: normalizeCloudServerUrl(
-            req.body.cloud_server_url || DEFAULT_CLOUD_SERVER_URL,
-          ),
-        });
-      }
-      if (cloudSync.getStatus().cloud_deletion_blocked) {
+      if (currentStatus.cloud_deletion_blocked) {
         return res.status(409).json({
           error:
             'Cloud deletion is unresolved; retry or cancel it before re-enabling cloud services.',
         });
+      }
+      if (requestedUrl !== undefined) {
+        upsertSettings(getDatabase(), {
+          cloud_server_url: requestedUrl,
+        });
+        cloudSync.reload();
       }
       // Registration sends contact metadata for FloAdmin support; it does not
       // create a cloud owner account or grant authentication access.
@@ -1153,22 +1363,42 @@ router.put(
       return res.status(409).json({ error: CLOUD_ACCOUNT_UNAVAILABLE_ERROR });
     }
     try {
-      res.json(
-        publicEmailPreferences(
-          await cloudSync.updateEmailPreferences(
-            {
-              product_updates: req.body?.product_updates,
-              marketing: req.body?.marketing,
-            },
-            getHttpRequestSignal(req),
-          ),
-        ),
+      const preferences = await cloudSync.updateEmailPreferences(
+        {
+          product_updates: req.body?.product_updates,
+          marketing: req.body?.marketing,
+        },
+        getHttpRequestSignal(req),
       );
+      recordStandaloneAudit({
+        action: 'cloud.updated',
+        details: {
+          operation: 'email_preferences',
+          product_updates: req.body?.product_updates,
+          marketing: req.body?.marketing,
+        },
+      });
+      res.json(publicEmailPreferences(preferences));
     } catch {
       res.status(502).json({ error: 'Could not update email preferences' });
     }
   }),
 );
+
+function describeVerificationFailure(error: unknown): string {
+  if (error instanceof CloudRequestError) {
+    return `FloAdmin rejected the request (HTTP ${error.status}): ${error.message}`;
+  }
+  const message = error instanceof Error ? error.message : String(error);
+  if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
+    return 'FloAdmin did not respond in time';
+  }
+  if (error instanceof TypeError) {
+    const cause = (error as { cause?: { code?: string } }).cause?.code;
+    return `Could not reach FloAdmin${cause ? ` (${cause})` : ''}`;
+  }
+  return message;
+}
 
 router.post(
   '/cloud/account/verification',
@@ -1186,8 +1416,9 @@ router.post(
           ),
         ),
       );
-    } catch {
-      res.status(502).json({ error: 'Could not send verification email' });
+    } catch (error) {
+      console.error('[Cloud] Verification email request failed:', error);
+      res.status(502).json({ error: describeVerificationFailure(error) });
     }
   }),
 );
@@ -1215,7 +1446,9 @@ router.post(
   '/cloud/stop-all',
   requirePermission('cloud.account.manage'),
   asyncHandler(async (req: Request, res: Response) => {
-    res.json(await cloudSync.stopAllCloudServices(getHttpRequestSignal(req)));
+    const stopped = await cloudSync.stopAllCloudServices(getHttpRequestSignal(req));
+    recordStandaloneAudit({ action: 'cloud.updated', details: { operation: 'stop_all' } });
+    res.json(stopped);
   }),
 );
 
@@ -1228,7 +1461,9 @@ router.post(
       return res.status(400).json({ error: 'Type DELETE CLOUD DATA to confirm' });
     }
     try {
-      res.json(await cloudSync.deleteCloudData(getHttpRequestSignal(req)));
+      const deletion = await cloudSync.deleteCloudData(getHttpRequestSignal(req));
+      recordStandaloneAudit({ action: 'cloud_data.deleted' });
+      res.json(deletion);
     } catch {
       res.status(502).json({ error: 'Cloud data deletion failed' });
     }
@@ -1241,42 +1476,152 @@ router.post(
   requireMasterPin,
   asyncHandler(async (req: Request, res: Response) => {
     try {
-      res.json(await cloudSync.cancelDeletionRequest(getHttpRequestSignal(req)));
+      const cancelled = await cloudSync.cancelDeletionRequest(getHttpRequestSignal(req));
+      recordStandaloneAudit({
+        action: 'cloud.updated',
+        details: { operation: 'cancel_data_deletion' },
+      });
+      res.json(cancelled);
     } catch {
       res.status(502).json({ error: 'Could not cancel deletion request' });
     }
   }),
 );
 
-// Google Drive backups - every Drive route is owner-only and returns only the
-// service's redacted status or an allowlisted error code.
+// Google Drive endpoints return only redacted status or an allowlisted error code.
 function googleDriveErrorResponse(res: Response, error: unknown): Response {
   const code = getGoogleDriveErrorCode(error);
-  const status =
-    code === 'permission_denied'
-      ? 403
-      : code === 'conflict'
-        ? 409
-        : [
-              'warning_acknowledgement_required',
-              'restore_validation_failed',
-              'preferences_invalid',
-            ].includes(code)
-          ? 400
-          : ['offline', 'rate_limited'].includes(code)
-            ? 503
-            : [
-                  'configuration_unavailable',
-                  'secure_storage_unavailable',
-                  'not_connected',
-                  'reauth_required',
-                  'destination_required',
-                  'destination_invalid',
-                ].includes(code)
-              ? 409
-              : 502;
+  let status = 502;
+  if (code === 'menu_pdf_too_large') status = 413;
+  else if (code === 'menu_not_published') status = 404;
+  else if (code === 'permission_denied') status = 403;
+  else if (code === 'conflict') status = 409;
+  else if (
+    [
+      'warning_acknowledgement_required',
+      'restore_validation_failed',
+      'preferences_invalid',
+      'menu_pdf_invalid',
+    ].includes(code)
+  )
+    status = 400;
+  else if (['offline', 'rate_limited'].includes(code)) status = 503;
+  else if (
+    [
+      'configuration_unavailable',
+      'secure_storage_unavailable',
+      'not_connected',
+      'reauth_required',
+      'destination_required',
+      'destination_invalid',
+      'menu_file_invalid',
+    ].includes(code)
+  )
+    status = 409;
   return res.status(status).json({ error: code });
 }
+
+const requireQrMenuPermission = requireAnyPermission('catalog.manage', 'google-drive.manage');
+
+router.get(
+  '/google-drive/qr-menu',
+  requireQrMenuPermission,
+  asyncHandler(async (_req: Request, res: Response) => {
+    try {
+      return res.json(await googleDrive.getQrMenuStatus());
+    } catch (error) {
+      return googleDriveErrorResponse(res, error);
+    }
+  }),
+);
+
+router.put(
+  '/google-drive/qr-menu/preferences',
+  requireQrMenuPermission,
+  asyncHandler(async (req: Request, res: Response) => {
+    try {
+      const saved = await googleDrive.saveQrMenuGeneratorPrefs(req.body);
+      recordStandaloneAudit({
+        action: 'google_drive.updated',
+        details: { operation: 'qr_menu_preferences' },
+      });
+      return res.json(saved);
+    } catch (error) {
+      return googleDriveErrorResponse(res, error);
+    }
+  }),
+);
+
+router.post(
+  '/google-drive/qr-menu/generate',
+  requireQrMenuPermission,
+  asyncHandler(async (req: Request, res: Response) => {
+    try {
+      const html = req.body?.html;
+      if (typeof html !== 'string' || html.length === 0)
+        return res.status(400).json({ error: 'menu_pdf_invalid' });
+      if (Buffer.byteLength(html, 'utf8') > MAX_PDF_HTML_BYTES)
+        return res.status(413).json({ error: 'menu_pdf_too_large' });
+      const pdfBuffer = await renderHtmlToPdfBuffer({ html, pageSize: req.body?.pageSize });
+      const published = await googleDrive.publishQrMenuPdf({
+        pdfBuffer,
+        source: 'generated',
+        generatorPrefs: req.body?.preferences,
+      });
+      recordStandaloneAudit({
+        action: 'google_drive.updated',
+        details: { operation: 'qr_menu_publish', source: 'generated' },
+      });
+      return res.json(published);
+    } catch (error) {
+      return googleDriveErrorResponse(res, error);
+    }
+  }),
+);
+
+router.post(
+  '/google-drive/qr-menu/upload',
+  requireQrMenuPermission,
+  asyncHandler(async (req: Request, res: Response) => {
+    try {
+      if (
+        req.body?.mimeType !== 'application/pdf' ||
+        typeof req.body?.fileName !== 'string' ||
+        !req.body.fileName.toLowerCase().endsWith('.pdf') ||
+        typeof req.body?.data !== 'string'
+      )
+        return res.status(400).json({ error: 'menu_pdf_invalid' });
+      const pdfBuffer = Buffer.from(req.body.data, 'base64');
+      const published = await googleDrive.publishQrMenuPdf({ pdfBuffer, source: 'uploaded' });
+      recordStandaloneAudit({
+        action: 'google_drive.updated',
+        details: { operation: 'qr_menu_publish', source: 'uploaded' },
+      });
+      return res.json(published);
+    } catch (error) {
+      return googleDriveErrorResponse(res, error);
+    }
+  }),
+);
+
+router.put(
+  '/google-drive/qr-menu/sharing',
+  requireQrMenuPermission,
+  asyncHandler(async (req: Request, res: Response) => {
+    try {
+      if (typeof req.body?.enabled !== 'boolean')
+        return res.status(400).json({ error: 'preferences_invalid' });
+      const shared = await googleDrive.setQrMenuSharing(req.body.enabled);
+      recordStandaloneAudit({
+        action: 'google_drive.updated',
+        details: { operation: 'qr_menu_sharing', enabled: req.body.enabled },
+      });
+      return res.json(shared);
+    } catch (error) {
+      return googleDriveErrorResponse(res, error);
+    }
+  }),
+);
 
 router.get(
   '/google-drive',
@@ -1301,6 +1646,15 @@ router.put(
       let status = googleDrive.updatePreferences({ frequency, retention_count });
       if (destination_folder_id !== undefined)
         status = await googleDrive.setDestination(destination_folder_id);
+      recordStandaloneAudit({
+        action: 'google_drive.updated',
+        details: {
+          operation: 'preferences',
+          frequency,
+          retention_count,
+          destination_changed: destination_folder_id !== undefined,
+        },
+      });
       return res.json(status);
     } catch (error) {
       return googleDriveErrorResponse(res, error);
@@ -1325,7 +1679,12 @@ router.post(
   requirePermission('google-drive.manage'),
   asyncHandler(async (_req: Request, res: Response) => {
     try {
-      return res.json(await googleDrive.createDestination());
+      const destination = await googleDrive.createDestination();
+      recordStandaloneAudit({
+        action: 'google_drive.updated',
+        details: { operation: 'create_destination' },
+      });
+      return res.json(destination);
     } catch (error) {
       return googleDriveErrorResponse(res, error);
     }
@@ -1346,8 +1705,10 @@ router.post(
           body.warning_acknowledged === true,
         ),
       );
+      recordStandaloneAudit({ action: 'google_drive.connected' });
       return res.json(status);
     } catch (error) {
+      res.locals.postHogError = error;
       if (getHttpRequestSignal(req)?.aborted) {
         if (!res.headersSent) res.status(503).end();
         else if (!res.writableEnded) res.destroy();
@@ -1363,7 +1724,9 @@ router.post(
   requirePermission('google-drive.manage'),
   asyncHandler(async (_req: Request, res: Response) => {
     try {
-      return res.json(await googleDrive.disconnect());
+      const disconnected = await googleDrive.disconnect();
+      recordStandaloneAudit({ action: 'google_drive.disconnected' });
+      return res.json(disconnected);
     } catch (error) {
       return googleDriveErrorResponse(res, error);
     }
@@ -1410,10 +1773,14 @@ router.post(
 router.get(
   '/google-drive/backups',
   requirePermission('google-drive.manage'),
-  asyncHandler(async (_req: Request, res: Response) => {
+  asyncHandler(async (req: Request, res: Response) => {
     try {
-      return res.json({ backups: await googleDrive.listRemoteBackups() });
-    } catch (error) {
+      const pagination = parseBackupPaginationQuery(req.query.limit, req.query.cursor);
+      return res.json(await googleDrive.listRemoteBackupsPage(pagination));
+    } catch (error: any) {
+      if (error?.code === 'ERR_INVALID_BACKUP_PAGINATION') {
+        return res.status(400).json({ error: error.message });
+      }
       return googleDriveErrorResponse(res, error);
     }
   }),
@@ -1428,13 +1795,16 @@ router.post(
       const body = req.body || {};
       if (body.confirmation !== DRIVE_RESTORE_CONFIRMATION)
         return res.status(400).json({ error: 'confirmation_required' });
-      return res.status(202).json(
-        googleDrive.startRestoreJob({
-          fileId: body.file_id,
-          expectedSha256: body.expected_sha256,
-          confirmation: body.confirmation,
-        }),
-      );
+      const job = googleDrive.startRestoreJob({
+        fileId: body.file_id,
+        expectedSha256: body.expected_sha256,
+        confirmation: body.confirmation,
+      });
+      recordStandaloneAudit({
+        action: 'database.restored',
+        details: { source: 'google_drive', stage: 'requested' },
+      });
+      return res.status(202).json(job);
     } catch (error) {
       return googleDriveErrorResponse(res, error);
     }
@@ -1457,6 +1827,7 @@ router.get(
     try {
       return res.json({ charges: getChargeDefinitions() });
     } catch (error) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       return res.status(500).json({ error: 'Internal server error' });
     }
@@ -1482,13 +1853,21 @@ router.put(
       }
 
       const db = getDatabase();
-      db.prepare(`
-      INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
-      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
-    `).run(CUSTOM_CHARGES_SETTING_KEY, JSON.stringify(definitions), now());
+      auditedSettings(
+        'charges',
+        () =>
+          db
+            .prepare(`
+            INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+            ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+          `)
+            .run(CUSTOM_CHARGES_SETTING_KEY, JSON.stringify(definitions), now()),
+        'charges.updated',
+      );
 
       return res.json({ charges: definitions });
     } catch (error) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       return res.status(500).json({ error: 'Internal server error' });
     }
@@ -1520,6 +1899,209 @@ router.get(
         },
       });
     } catch (error) {
+      res.locals.postHogError = error;
+      console.error('[API] Internal error:', error);
+      return res.status(500).json({ error: 'Internal server error' });
+    }
+  },
+);
+
+router.get(
+  '/scheduled_orders_enabled',
+  settingsReadRateLimit,
+  requireAnyPermission('settings.view', 'orders.read', 'orders.create'),
+  (_req: Request, res: Response) => {
+    try {
+      const setting = getDatabase()
+        .prepare('SELECT * FROM settings WHERE key = ?')
+        .get('scheduled_orders_enabled');
+      if (setting) return res.json({ setting });
+      return res.json({
+        setting: {
+          key: 'scheduled_orders_enabled',
+          value: OPTIONAL_SETTING_DEFAULTS.scheduled_orders_enabled,
+          updated_at: null,
+        },
+      });
+    } catch (error) {
+      res.locals.postHogError = error;
+      console.error('[API] Internal error:', error);
+      return res.status(500).json({ error: 'Internal server error' });
+    }
+  },
+);
+
+const requireAuthenticatedStaff: RequestHandler = (req, res, next) => {
+  const userId = String(
+    (req as Request & { user?: { userId?: string; id?: string } }).user?.userId ||
+      (req as any).user?.id ||
+      '',
+  );
+  if (!userId) {
+    return res
+      .status(401)
+      .json({ error: 'Authentication required', code: 'authentication_required' });
+  }
+  const db = getDatabase();
+  const user = db.prepare('SELECT id, is_active FROM users WHERE id = ?').get(userId) as
+    | { id: string; is_active: number }
+    | undefined;
+  if (!user || user.is_active !== 1) {
+    return res.status(401).json({ error: 'Invalid or expired token', code: 'invalid_token' });
+  }
+  next();
+};
+
+router.get(
+  '/auto_lock_minutes',
+  settingsReadRateLimit,
+  requireAuthenticatedStaff,
+  (_req: Request, res: Response) => {
+    try {
+      const setting = getDatabase()
+        .prepare('SELECT * FROM settings WHERE key = ?')
+        .get('auto_lock_minutes');
+      if (setting) return res.json({ setting });
+      return res.json({
+        setting: {
+          key: 'auto_lock_minutes',
+          value: OPTIONAL_SETTING_DEFAULTS.auto_lock_minutes,
+          updated_at: null,
+        },
+      });
+    } catch (error) {
+      res.locals.postHogError = error;
+      console.error('[API] Internal error:', error);
+      return res.status(500).json({ error: 'Internal server error' });
+    }
+  },
+);
+
+router.get('/offline-mode', requirePermission('settings.view'), (_req: Request, res: Response) => {
+  res.json({ offline_mode: isOfflineMode() });
+});
+
+router.put(
+  '/offline-mode',
+  settingsWriteRateLimit,
+  requirePermission('offline-mode.manage'),
+  (req: Request, res: Response) => {
+    try {
+      const value = req.body?.offline_mode;
+      if (typeof value !== 'boolean') {
+        return res.status(400).json({ error: 'offline_mode must be a boolean' });
+      }
+      auditedSettings('offline_mode', () =>
+        getDatabase()
+          .prepare(
+            `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+          )
+          .run(OFFLINE_MODE_SETTING, value ? 'true' : 'false', now()),
+      );
+      syncPostHogIdentity();
+      if (value) {
+        cloudSync.suspendForOfflineMode();
+        whatsapp.suspendForOfflineMode();
+        googleDrive.suspendForOfflineMode();
+        notifyOfflineModeEnabled();
+      } else {
+        cloudSync.reload();
+        cloudSync.refreshRegistrationProfile();
+        whatsapp.initFromDb();
+        telemetry.resumeDailyChecks();
+      }
+      res.json({ offline_mode: isOfflineMode() });
+    } catch (error: unknown) {
+      res.locals.postHogError = error;
+      console.error('[API] Offline mode update failed:', error);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  },
+);
+
+router.get(
+  '/card_transaction_id_required',
+  settingsReadRateLimit,
+  requireAnyPermission('settings.view', 'payments.take', 'orders.create', 'bills.read'),
+  (_req: Request, res: Response) => {
+    try {
+      const setting = getDatabase()
+        .prepare('SELECT * FROM settings WHERE key = ?')
+        .get('card_transaction_id_required');
+      if (setting) return res.json({ setting });
+      return res.json({
+        setting: {
+          key: 'card_transaction_id_required',
+          value: OPTIONAL_SETTING_DEFAULTS.card_transaction_id_required,
+          updated_at: null,
+        },
+      });
+    } catch (error) {
+      res.locals.postHogError = error;
+      console.error('[API] Internal error:', error);
+      return res.status(500).json({ error: 'Internal server error' });
+    }
+  },
+);
+
+router.get(
+  '/refunds',
+  settingsReadRateLimit,
+  requireAuthenticatedStaff,
+  (_req: Request, res: Response) => {
+    try {
+      res.json(getRefundPolicySettings(getDatabase()));
+    } catch (error) {
+      res.locals.postHogError = error;
+      console.error('[API] Internal error:', error);
+      return res.status(500).json({ error: 'Internal server error' });
+    }
+  },
+);
+
+router.put(
+  '/refunds',
+  settingsWriteRateLimit,
+  requirePermission('settings.manage'),
+  (req: Request, res: Response) => {
+    try {
+      const callerUser = (req as Request & { user?: { role?: string } }).user;
+      if (callerUser?.role !== 'owner') {
+        return res.status(403).json({ error: 'Only the store owner can modify refund policy' });
+      }
+      const { refund_manager_enabled, refund_manager_window } = req.body ?? {};
+      if (refund_manager_enabled === undefined && refund_manager_window === undefined) {
+        return res
+          .status(400)
+          .json({ error: 'refund_manager_enabled or refund_manager_window is required' });
+      }
+      const entries: Record<string, string> = {};
+      if (refund_manager_enabled !== undefined) {
+        if (
+          refund_manager_enabled !== true &&
+          refund_manager_enabled !== false &&
+          refund_manager_enabled !== 'true' &&
+          refund_manager_enabled !== 'false'
+        ) {
+          return res.status(400).json({ error: 'refund_manager_enabled must be a boolean' });
+        }
+        entries.refund_manager_enabled =
+          refund_manager_enabled === true || refund_manager_enabled === 'true' ? 'true' : 'false';
+      }
+      if (refund_manager_window !== undefined) {
+        if (!isRefundManagerWindow(refund_manager_window)) {
+          return res.status(400).json({
+            error: 'refund_manager_window must be 30m, 1h, 2h, 4h, or same_business_day',
+          });
+        }
+        entries.refund_manager_window = refund_manager_window;
+      }
+      const db = getDatabase();
+      auditedSettings('refunds', () => upsertSettings(db, entries));
+      return res.json(getRefundPolicySettings(db));
+    } catch (error) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       return res.status(500).json({ error: 'Internal server error' });
     }
@@ -1549,6 +2131,7 @@ const ALLOWED_WILDCARD_KEYS = new Set([
   'bill_show_customer_name',
   'bill_show_customer_phone',
   'bill_show_table_number',
+  'bill_show_large_order_number',
   'tax_scheme',
   'taxes_enabled',
   'loyalty_enabled',
@@ -1571,6 +2154,8 @@ const ALLOWED_WILDCARD_KEYS = new Set([
   'server_app_bill_printing_enabled',
   'split_checks_enabled',
   'card_transaction_id_required',
+  'multi_counter_enabled',
+  'scheduled_orders_enabled',
   BILL_LANGUAGE_POLICY_KEY,
   KOT_LANGUAGE_POLICY_KEY,
   Z_REPORT_LANGUAGE_POLICY_KEY,
@@ -1579,7 +2164,13 @@ const ALLOWED_WILDCARD_KEYS = new Set([
   'calendar',
   'theme_mode',
   'orders_layout',
+  'pos_category_sort',
+  'pos_item_sort',
   'require_open_shift',
+  'one_shift_per_staff',
+  'auto_lock_minutes',
+  'refund_manager_enabled',
+  'refund_manager_window',
 ]);
 
 /**
@@ -1601,6 +2192,7 @@ router.get('/', requirePermission('settings.view'), (req: Request, res: Response
     const s = getAllSettings(getDatabase());
     res.json({ settings: publicSettingsShape(s) });
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[API] Internal error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
@@ -1649,6 +2241,7 @@ router.get(
       }));
       res.json({ core: [...CORE_BILL_TEMPLATES], plugins, merchant });
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -1668,7 +2261,13 @@ const PRINTING_BOOLEAN_KEYS = [
   'bill_delivery_show_customer_phone_always',
 ] as const;
 
-const OPTIONAL_PRINTING_BOOLEAN_KEYS = ['bill_show_logo'] as const;
+const OPTIONAL_PRINTING_BOOLEAN_KEYS = [
+  'bill_show_logo',
+  'bill_show_large_order_number',
+  'auto_print_kot',
+  'printer_use_unicode',
+  'printer_arabic_shaping',
+] as const;
 
 const PRINTING_BATCH_KEYS = new Set<string>([
   ...PRINTING_BOOLEAN_KEYS,
@@ -1679,6 +2278,77 @@ const PRINTING_BATCH_KEYS = new Set<string>([
   'cash_drawer_pulse_enabled',
   'cash_drawer_pulse_methods',
 ]);
+
+function parseCashDrawerPulseMethods(raw: string | undefined): string[] {
+  if (!raw) return ['cash', 'card'];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return ['cash', 'card'];
+    const valid = parsed.filter(
+      (method: unknown): method is string => typeof method === 'string' && method.trim().length > 0,
+    );
+    return parsed.length > 0 && valid.length === 0 ? ['cash', 'card'] : valid;
+  } catch {
+    return ['cash', 'card'];
+  }
+}
+
+function printingShape(s: Record<string, string>) {
+  return {
+    auto_print_kot: s.auto_print_kot === 'true',
+    printer_use_unicode: s.printer_use_unicode === 'true',
+    printer_arabic_shaping: s.printer_arabic_shaping === 'true',
+    printer_trim_decimals: s.printer_trim_decimals === 'true',
+    bill_language_policy: parseStoredLanguagePolicy(
+      BILL_LANGUAGE_POLICY_KEY,
+      s[BILL_LANGUAGE_POLICY_KEY],
+    ),
+    kot_language_policy: parseStoredLanguagePolicy(
+      KOT_LANGUAGE_POLICY_KEY,
+      s[KOT_LANGUAGE_POLICY_KEY],
+    ),
+    z_report_language_policy: s[Z_REPORT_LANGUAGE_POLICY_KEY]
+      ? parseStoredLanguagePolicy(Z_REPORT_LANGUAGE_POLICY_KEY, s[Z_REPORT_LANGUAGE_POLICY_KEY])
+      : null,
+    bill_show_logo: s.bill_show_logo === 'true',
+    bill_show_name: s.bill_show_name !== 'false',
+    bill_show_address: s.bill_show_address !== 'false',
+    bill_show_phone: s.bill_show_phone !== 'false',
+    bill_show_tax_id: s.bill_show_tax_id === 'true',
+    bill_show_tax_breakdown: s.bill_show_tax_breakdown !== 'false',
+    bill_show_customer_name: s.bill_show_customer_name !== 'false',
+    bill_show_customer_phone: s.bill_show_customer_phone !== 'false',
+    bill_delivery_show_customer_phone_always:
+      s.bill_delivery_show_customer_phone_always !== 'false',
+    bill_show_table_number: s.bill_show_table_number !== 'false',
+    bill_show_large_order_number: s.bill_show_large_order_number !== 'false',
+    cash_drawer_pulse_enabled:
+      s.cash_drawer_pulse_enabled === 'true'
+        ? true
+        : s.cash_drawer_pulse_enabled === 'false'
+          ? false
+          : null,
+    cash_drawer_pulse_methods: parseCashDrawerPulseMethods(s.cash_drawer_pulse_methods),
+    kot_printing_enabled: s.kot_printing_enabled !== 'false',
+    kds_enabled: s.kds_enabled !== 'false',
+  };
+}
+
+router.get(
+  '/printing',
+  settingsReadRateLimit,
+  requireAnyPermission('printers.manage', 'settings.view'),
+  (_req: Request, res: Response) => {
+    try {
+      const s = getAllSettings(getDatabase());
+      res.json(printingShape(s));
+    } catch (error: any) {
+      res.locals.postHogError = error;
+      console.error('[API] Internal error:', error);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  },
+);
 
 router.put(
   '/printing',
@@ -1783,9 +2453,10 @@ router.put(
         entries.cash_drawer_pulse_methods = JSON.stringify(values.cash_drawer_pulse_methods);
       }
 
-      upsertSettings(getDatabase(), entries);
+      auditedSettings('printing', () => upsertSettings(getDatabase(), entries));
       res.json({ settings: entries });
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -1818,6 +2489,7 @@ router.get(
       }
       res.json({ setting });
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -1847,15 +2519,60 @@ router.put(
       if (req.params.key === 'orders_layout' && !isOrdersLayout(value)) {
         return res.status(400).json({ error: 'orders_layout must be "split" or "cards"' });
       }
+      if (req.params.key === 'pos_category_sort' && !isPosCategorySort(value)) {
+        return res.status(400).json({ error: 'pos_category_sort must be "saved" or "name"' });
+      }
+      if (req.params.key === 'pos_item_sort' && !isPosItemSort(value)) {
+        return res.status(400).json({
+          error: 'pos_item_sort must be "saved", "name", "price_asc" or "price_desc"',
+        });
+      }
       let valueToPersist: unknown = value;
+      if (req.params.key === 'auto_lock_minutes') {
+        const normalizedAutoLock = normalizeAutoLockMinutes(value);
+        if (!normalizedAutoLock) {
+          return res.status(400).json({ error: 'auto_lock_minutes must be 0, 1, 5, 15, or 30' });
+        }
+        valueToPersist = normalizedAutoLock;
+      }
       if (
         req.params.key === 'require_open_shift' ||
-        req.params.key === 'card_transaction_id_required'
+        req.params.key === 'one_shift_per_staff' ||
+        req.params.key === 'card_transaction_id_required' ||
+        req.params.key === 'multi_counter_enabled' ||
+        req.params.key === 'scheduled_orders_enabled' ||
+        req.params.key === 'refund_manager_enabled'
       ) {
+        if (req.params.key === 'multi_counter_enabled') {
+          const callerUser = (req as Request & { user?: { role?: string } }).user;
+          if (callerUser?.role !== 'owner') {
+            return res
+              .status(403)
+              .json({ error: 'Only the store owner can modify counter configuration' });
+          }
+        }
+        if (req.params.key === 'refund_manager_enabled') {
+          const callerUser = (req as Request & { user?: { role?: string } }).user;
+          if (callerUser?.role !== 'owner') {
+            return res.status(403).json({ error: 'Only the store owner can modify refund policy' });
+          }
+        }
         if (value !== true && value !== false && value !== 'true' && value !== 'false') {
           return res.status(400).json({ error: `${req.params.key} must be a boolean` });
         }
         valueToPersist = value === true || value === 'true' ? 'true' : 'false';
+      }
+      if (req.params.key === 'refund_manager_window') {
+        const callerUser = (req as Request & { user?: { role?: string } }).user;
+        if (callerUser?.role !== 'owner') {
+          return res.status(403).json({ error: 'Only the store owner can modify refund policy' });
+        }
+        if (!isRefundManagerWindow(value)) {
+          return res.status(400).json({
+            error: 'refund_manager_window must be 30m, 1h, 2h, 4h, or same_business_day',
+          });
+        }
+        valueToPersist = value;
       }
       const diagnosticsChoice =
         req.params.key === 'diagnostics_consent' ||
@@ -1878,12 +2595,21 @@ router.put(
         valueToPersist = validation.stored;
       }
       const db = getDatabase();
+      if (req.params.key === 'one_shift_per_staff' && valueToPersist === 'false') {
+        const openCount = db
+          .prepare(`SELECT COUNT(*) AS n FROM cash_sessions WHERE status = 'open'`)
+          .get() as { n: number } | undefined;
+        if (Number(openCount?.n || 0) > 1) {
+          return res.status(409).json({
+            error: 'Cannot disable one shift per staff member while multiple shifts are open',
+            code: 'multiple_shifts_open',
+          });
+        }
+      }
       if (
         diagnosticsChoice &&
         valueToPersist === 'true' &&
-        ['pending', 'processing', 'approved', 'completed', 'deleted', 'failed', 'unknown'].includes(
-          getAllSettings(db).cloud_deletion_status || '',
-        )
+        isCloudDeletionBlocking(getAllSettings(db).cloud_deletion_status)
       ) {
         return res.status(409).json({ error: 'cloud_deletion_pending' });
       }
@@ -1919,47 +2645,53 @@ router.put(
         valueToPersist = phoneRes.e164 || '';
       }
 
-      // Invalidate outstanding pairing tokens when KDS is disabled.
-      if (req.params.key === 'kds_enabled') {
-        const wasEnabled = getAllSettings(db).kds_enabled !== 'false';
-        const turningOff = boolFlag(value) === 'false';
-        if (wasEnabled && turningOff) {
-          db.prepare('DELETE FROM kds_pairing_tokens').run();
-        }
+      if (req.params.key === 'tables_required' && getAllSettings(db).service_model === 'hybrid') {
+        valueToPersist = 'true';
       }
 
-      const saveSetting = db.prepare(`
+      auditedSettings(String(req.params.key), () => {
+        // Invalidate outstanding pairing tokens when KDS is disabled.
+        if (req.params.key === 'kds_enabled') {
+          const wasEnabled = getAllSettings(db).kds_enabled !== 'false';
+          const turningOff = boolFlag(value) === 'false';
+          if (wasEnabled && turningOff) {
+            db.prepare('DELETE FROM kds_pairing_tokens').run();
+          }
+        }
+
+        const saveSetting = db.prepare(`
       INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
     `);
-      if (diagnosticsChoice) {
-        const changeId = randomUUID();
-        db.transaction(() => {
-          saveSetting.run(req.params.key, valueToPersist as string, now());
-          db.prepare(`
+        if (diagnosticsChoice) {
+          const changeId = randomUUID();
+          db.transaction(() => {
+            saveSetting.run(req.params.key, valueToPersist as string, now());
+            db.prepare(`
           INSERT INTO settings (key, value, updated_at) VALUES ('diagnostics_settings_explicit', 'true', ?)
           ON CONFLICT(key) DO UPDATE SET value = 'true', updated_at = excluded.updated_at
         `).run(now());
-          db.prepare(`
+            db.prepare(`
           INSERT INTO settings (key, value, updated_at) VALUES ('diagnostics_consent_sync_pending', 'true', ?)
           ON CONFLICT(key) DO UPDATE SET value = 'true', updated_at = excluded.updated_at
         `).run(now());
-          db.prepare(`
+            db.prepare(`
           INSERT INTO settings (key, value, updated_at) VALUES ('diagnostics_consent_change_id', ?, ?)
           ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
         `).run(changeId, now());
-        })();
-      } else {
-        saveSetting.run(req.params.key, valueToPersist as string, now());
-      }
+          })();
+        } else {
+          saveSetting.run(req.params.key, valueToPersist as string, now());
+        }
 
-      // Sync legacy anonymous_data_consent mirror with canonical telemetry_enabled.
-      if (req.params.key === 'telemetry_enabled') {
-        db.prepare(`
+        // Sync legacy anonymous_data_consent mirror with canonical telemetry_enabled.
+        if (req.params.key === 'telemetry_enabled') {
+          db.prepare(`
         INSERT INTO settings (key, value, updated_at) VALUES ('anonymous_data_consent', ?, ?)
         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
       `).run(value, now());
-      }
+        }
+      });
 
       // Best-effort push of the effective diagnostics permission to FloAdmin.
       if (diagnosticsChoice) {
@@ -1984,6 +2716,7 @@ router.put(
       const setting = db.prepare('SELECT * FROM settings WHERE key = ?').get(req.params.key);
       res.json({ setting });
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }

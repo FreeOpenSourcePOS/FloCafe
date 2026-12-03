@@ -1,13 +1,21 @@
 import { Router, Request, Response } from 'express';
 import expressRateLimit from 'express-rate-limit';
+import { isAllowedPrivateIp } from '../middleware/security';
 import { randomUUID } from 'crypto';
-import { getDatabase, now, getSettingValue } from '../db';
+import { getDatabase, now, getSettingValue, withTxn } from '../db';
 import { requirePermission } from '../services/authorization';
 import { cloudSync } from '../services/cloud-sync';
 import { serializeOperationFailure } from '../lib/operation-failure';
 import { parsePhoneE164, stripPhoneDigits } from '../lib/phone';
+import { CsvImportError } from '../lib/csv';
+import { parseCustomerCsv } from '../lib/customer-csv';
+import type { CustomerCsvImportResult } from '../../shared/customer-csv';
+import { isValidEmail } from './auth';
 import { validateCustomerAddress } from './orders-validation';
 import { TERMINAL_ITEM_STATUSES } from '../../shared/order-item-status';
+import { ACTIVE_CATEGORIES_CTE_CLAUSES } from './categories';
+import { recordAudit } from '../services/audit-log';
+import { emitDomainEvent } from '../services/domain-events';
 
 export function parseCustomer(c: any): any {
   if (!c) return c;
@@ -26,17 +34,30 @@ export function parseCustomer(c: any): any {
 }
 
 const router = Router();
+const INSERT_CUSTOMER_SQL = `
+  INSERT INTO customers (id, phone, name, email, country_code, address, notes, created_at, updated_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+`;
 const customerReadRateLimit = expressRateLimit({
   windowMs: 60 * 1000,
   limit: 120,
   standardHeaders: true,
   legacyHeaders: false,
+  skip: (req: Request) => isAllowedPrivateIp(req.ip || req.socket.remoteAddress || ''),
 });
+const configuredCustomerWriteLimit = Number.parseInt(
+  process.env.FLO_CUSTOMER_WRITE_RATE_LIMIT_MAX || '',
+  10,
+);
 const customerWriteRateLimit = expressRateLimit({
   windowMs: 60 * 1000,
-  limit: 60,
+  limit:
+    Number.isFinite(configuredCustomerWriteLimit) && configuredCustomerWriteLimit > 0
+      ? configuredCustomerWriteLimit
+      : 60,
   standardHeaders: true,
   legacyHeaders: false,
+  skip: (req: Request) => isAllowedPrivateIp(req.ip || req.socket.remoteAddress || ''),
 });
 
 function captureCustomerValidation(
@@ -135,7 +156,8 @@ export function getCustomerTopItems(
   const terminalPlaceholders = TERMINAL_ITEM_STATUSES.map(() => '?').join(', ');
   const rows = db
     .prepare(`
-    WITH sale_lines AS (
+    WITH RECURSIVE ${ACTIVE_CATEGORIES_CTE_CLAUSES},
+    sale_lines AS (
       SELECT oi.id, oi.order_id, oi.product_id, oi.quantity
       FROM order_items oi
       JOIN orders o ON o.id = oi.order_id
@@ -161,11 +183,11 @@ export function getCustomerTopItems(
       t.total_quantity,
       t.order_count,
       CASE WHEN p.id IS NOT NULL AND p.deleted_at IS NULL AND p.is_active = 1
-        AND (c.id IS NULL OR c.is_active = 1) THEN 1 ELSE 0 END AS available
+        AND (NULLIF(TRIM(p.category_id), '') IS NULL OR c.id IN (SELECT id FROM active_categories)) THEN 1 ELSE 0 END AS available
     FROM product_totals t
     JOIN order_items latest ON latest.id = t.latest_line_id
     LEFT JOIN products p ON p.id = t.product_id
-    LEFT JOIN categories c ON c.id = p.category_id
+    LEFT JOIN categories c ON c.id = p.category_id AND c.deleted_at IS NULL
     ORDER BY t.total_quantity DESC,
       t.order_count DESC,
       COALESCE(p.name, latest.product_name) COLLATE NOCASE ASC,
@@ -193,9 +215,20 @@ router.delete(
   (req: Request, res: Response) => {
     try {
       const db = getDatabase();
-      const result = db.prepare('DELETE FROM customers WHERE id IS NULL').run();
+      const result = withTxn(() => {
+        const outcome = db.prepare('DELETE FROM customers WHERE id IS NULL').run();
+        if (outcome.changes > 0) {
+          recordAudit({
+            action: 'customer.repaired',
+            details: { operation: 'remove_null_ids', customer_count: outcome.changes },
+            events: null,
+          });
+        }
+        return outcome;
+      });
       res.json({ message: `Deleted ${result.changes} customers with null IDs` });
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -222,25 +255,38 @@ router.post(
       let unparseableCount = 0;
       let conflictedCount = 0;
 
-      for (const c of customers) {
-        const parsed = parsePhoneE164(c.phone, tenantCountry);
-        if (parsed) {
-          const phoneDigits = stripPhoneDigits(parsed.e164);
-          const conflict = db
-            .prepare('SELECT id FROM customers WHERE phone_digits = ? AND id != ?')
-            .get(phoneDigits, c.id) as any;
-          if (conflict) {
-            conflictedCount++;
+      withTxn(() => {
+        for (const c of customers) {
+          const parsed = parsePhoneE164(c.phone, tenantCountry);
+          if (parsed) {
+            const phoneDigits = stripPhoneDigits(parsed.e164);
+            const conflict = db
+              .prepare('SELECT id FROM customers WHERE phone_digits = ? AND id != ?')
+              .get(phoneDigits, c.id) as any;
+            if (conflict) {
+              conflictedCount++;
+            } else {
+              db.prepare(
+                'UPDATE customers SET phone = ?, country_code = ?, updated_at = ? WHERE id = ?',
+              ).run(parsed.e164, parsed.countryCode, now(), c.id);
+              emitDomainEvent('customer.updated', {
+                entity_type: 'customer',
+                entity_id: String(c.id),
+              });
+              normalizedCount++;
+            }
           } else {
-            db.prepare(
-              'UPDATE customers SET phone = ?, country_code = ?, updated_at = ? WHERE id = ?',
-            ).run(parsed.e164, parsed.countryCode, now(), c.id);
-            normalizedCount++;
+            unparseableCount++;
           }
-        } else {
-          unparseableCount++;
         }
-      }
+        if (normalizedCount > 0) {
+          recordAudit({
+            action: 'customer.repaired',
+            details: { operation: 'normalize_phones', customer_count: normalizedCount },
+            events: null,
+          });
+        }
+      });
 
       res.json({
         totalScanned: customers.length,
@@ -249,6 +295,7 @@ router.post(
         conflictedCount,
       });
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -272,6 +319,7 @@ router.get(
 
       res.json({ invalidPhonesCount: result.count });
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -389,6 +437,7 @@ router.get(
       const customers = db.prepare(query).all(...params);
       res.json({ data: customers });
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -423,6 +472,7 @@ router.get(
 
       res.json({ customer: { ...customer, walletBalance, loyaltyHistory, recentOrders } });
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -467,7 +517,8 @@ router.get(
       SELECT
         COALESCE((SELECT SUM(total) FROM bills WHERE customer_id = ? AND payment_status = 'paid'), 0) as total_spent,
         COALESCE((SELECT SUM(amount) FROM loyalty_ledger WHERE customer_id = ? AND type = 'credit'), 0) as total_points_earned,
-        COALESCE((SELECT SUM(amount) FROM loyalty_ledger WHERE customer_id = ? AND type = 'debit'), 0) as total_points_redeemed
+        COALESCE((SELECT SUM(amount) FROM loyalty_ledger WHERE customer_id = ? AND type = 'debit'
+          AND NOT (bill_id IS NULL AND COALESCE(description, '') LIKE 'Cashback reversal on bill %')), 0) as total_points_redeemed
     `)
         .get(customerId, customerId, customerId) as {
         total_spent: number;
@@ -486,6 +537,7 @@ router.get(
         },
       });
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -506,8 +558,99 @@ router.get(
       }
       res.json({ items: getCustomerTopItems(db, customerId) });
     } catch (error) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
+    }
+  },
+);
+
+router.post(
+  '/import-csv',
+  customerWriteRateLimit,
+  requirePermission('customers.create'),
+  (req: Request, res: Response) => {
+    try {
+      const records = parseCustomerCsv(req.body?.csv);
+      const db = getDatabase();
+      const tenantCountry = getSettingValue('country') || '';
+      const insert = db.prepare(INSERT_CUSTOMER_SQL);
+      const markBatch = db.prepare('UPDATE customers SET import_batch_id = ? WHERE id = ?');
+      const batchId = `import-${randomUUID()}`;
+      const result = db
+        .transaction(() => {
+          const counts: CustomerCsvImportResult = { created: 0, skipped: 0, invalid: 0 };
+          const knownEmails = new Set<string>();
+          for (const row of db
+            .prepare("SELECT email FROM customers WHERE email IS NOT NULL AND email != ''")
+            .iterate() as Iterable<{ email: string }>) {
+            const emailKey = row.email.trim().toLowerCase();
+            if (emailKey) knownEmails.add(emailKey);
+          }
+          const timestamp = now();
+          for (const { name, phone, email, address, notes } of records) {
+            const parsedPhone = phone ? parsePhoneE164(phone, tenantCountry) : null;
+            if (
+              !name ||
+              (!phone && !email) ||
+              (phone && !parsedPhone) ||
+              (email && !isValidEmail(email))
+            ) {
+              counts.invalid++;
+              continue;
+            }
+            try {
+              validateCustomerAddress(db, address);
+            } catch (error: unknown) {
+              if (
+                (error as { diagnosticCode?: string }).diagnosticCode !==
+                'CUSTOMER_ADDRESS_TOO_LONG'
+              ) {
+                throw error;
+              }
+              counts.invalid++;
+              continue;
+            }
+            const emailKey = email.toLowerCase();
+            if (
+              knownEmails.has(emailKey) ||
+              (parsedPhone && findCustomerByCanonicalOrLegacyPhone(db, parsedPhone.e164, phone))
+            ) {
+              counts.skipped++;
+              continue;
+            }
+            const importedId = `cust-${randomUUID()}`;
+            insert.run(
+              importedId,
+              parsedPhone?.e164 ?? null,
+              name,
+              email || null,
+              parsedPhone?.countryCode ?? null,
+              address,
+              notes,
+              timestamp,
+              timestamp,
+            );
+            markBatch.run(batchId, importedId);
+            if (emailKey) knownEmails.add(emailKey);
+            emitDomainEvent('customer.created', {
+              entity_type: 'customer',
+              entity_id: importedId,
+            });
+            counts.created++;
+          }
+          recordAudit({
+            action: 'customer.imported',
+            details: { ...counts, import_batch_id: counts.created ? batchId : null },
+            events: null,
+          });
+          return counts;
+        })
+        .immediate();
+      return res.json(result);
+    } catch (error: unknown) {
+      if (error instanceof CsvImportError) return res.status(400).json({ error: error.message });
+      return res.status(500).json({ error: 'Failed to import customers' });
     }
   },
 );
@@ -563,27 +706,34 @@ router.post(
         const existing = findCustomerByCanonicalOrLegacyPhone(db, finalPhone, originalPhone);
         if (existing) {
           if (existing.is_active === 0) {
-            db.prepare(`
-            UPDATE customers SET
-              phone = ?,
-              name = ?,
-              email = ?,
-              country_code = ?,
-              address = ?,
-              notes = ?,
-              is_active = 1,
-              updated_at = ?
-            WHERE id = ?
-          `).run(
-              finalPhone,
-              String(name).trim(),
-              email ? String(email).trim() : null,
-              finalCountryCode,
-              address ? String(address).trim() : null,
-              notes ? String(notes).trim() : null,
-              now(),
-              existing.id,
-            );
+            withTxn(() => {
+              db.prepare(`
+              UPDATE customers SET
+                phone = ?,
+                name = ?,
+                email = ?,
+                country_code = ?,
+                address = ?,
+                notes = ?,
+                is_active = 1,
+                updated_at = ?
+              WHERE id = ?
+            `).run(
+                finalPhone,
+                String(name).trim(),
+                email ? String(email).trim() : null,
+                finalCountryCode,
+                address ? String(address).trim() : null,
+                notes ? String(notes).trim() : null,
+                now(),
+                existing.id,
+              );
+              recordAudit({
+                action: 'customer.created',
+                entityId: String(existing.id),
+                details: { reactivated: true },
+              });
+            });
             const customer = db.prepare('SELECT * FROM customers WHERE id = ?').get(existing.id);
             return res.status(201).json({ customer });
           } else {
@@ -607,24 +757,25 @@ router.post(
 
       const id = `cust-${randomUUID()}`;
       const timestamp = now();
-      db.prepare(`
-      INSERT INTO customers (id, phone, name, email, country_code, address, notes, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
-        id,
-        finalPhone,
-        String(name).trim(),
-        email ? String(email).trim() : null,
-        finalCountryCode,
-        address ? String(address).trim() : null,
-        notes ? String(notes).trim() : null,
-        timestamp,
-        timestamp,
-      );
+      withTxn(() => {
+        db.prepare(INSERT_CUSTOMER_SQL).run(
+          id,
+          finalPhone,
+          String(name).trim(),
+          email ? String(email).trim() : null,
+          finalCountryCode,
+          address ? String(address).trim() : null,
+          notes ? String(notes).trim() : null,
+          timestamp,
+          timestamp,
+        );
+        recordAudit({ action: 'customer.created', entityId: id });
+      });
 
       const customer = db.prepare('SELECT * FROM customers WHERE id = ?').get(id);
       res.status(201).json({ customer });
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[Customer POST error]', error);
       res
         .status(500)
@@ -645,6 +796,11 @@ router.put(
       const customer = db.prepare('SELECT * FROM customers WHERE id = ?').get(req.params.id) as any;
       if (!customer) {
         return res.status(404).json({ error: 'Customer not found' });
+      }
+      if (customer.anonymized_at) {
+        return res
+          .status(409)
+          .json({ error: 'This customer was anonymized and can no longer be edited' });
       }
 
       let finalPhone: string | null = customer.phone;
@@ -715,35 +871,45 @@ router.put(
         }
       }
 
-      db.prepare(`
-      UPDATE customers SET
-        phone = ?,
-        name = ?,
-        email = ?,
-        country_code = ?,
-        address = ?,
-        notes = ?,
-        updated_at = ?
-      WHERE id = ?
-    `).run(
-        finalPhone,
-        finalName,
-        finalEmail,
-        finalCountryCode,
-        finalAddress,
-        finalNotes,
-        now(),
-        req.params.id,
-      );
-
-      const updated = db.prepare('SELECT * FROM customers WHERE id = ?').get(req.params.id);
+      const updated = withTxn(() => {
+        db.prepare(`
+        UPDATE customers SET
+          phone = ?,
+          name = ?,
+          email = ?,
+          country_code = ?,
+          address = ?,
+          notes = ?,
+          updated_at = ?
+        WHERE id = ?
+      `).run(
+          finalPhone,
+          finalName,
+          finalEmail,
+          finalCountryCode,
+          finalAddress,
+          finalNotes,
+          now(),
+          req.params.id,
+        );
+        const saved = db
+          .prepare('SELECT * FROM customers WHERE id = ?')
+          .get(req.params.id) as Record<string, unknown>;
+        recordAudit({
+          action: 'customer.updated',
+          entityId: String(req.params.id),
+          before: customer,
+          after: saved,
+        });
+        return saved;
+      });
       res.json({ customer: updated });
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
   },
 );
 
-// Customers are never deleted to preserve historical order, bill, and loyalty references.
 export const customerRoutes = router;

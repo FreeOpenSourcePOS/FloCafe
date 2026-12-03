@@ -1,8 +1,9 @@
 import { create } from 'zustand';
 import type { Customer, Product, Addon, CartItem, ProductVariant } from '@/lib/types';
 import { generateCartItemId, normalizeCartItems } from '@/lib/cart-identity';
-import { cartVariantUnitPrice } from '@/lib/cart-price';
-import { cartItemToOrderItem, type OrderItemPayload } from '@/lib/cart-order-item';
+import { cartLineUnitPrice, normalizeOverridePrice } from '@/lib/cart-price';
+import { isGuestBilling } from '@/lib/cart-order-item';
+import { onSessionBoundary } from './session-events';
 
 export { generateCartItemId, normalizeCartItems } from '@/lib/cart-identity';
 
@@ -10,22 +11,6 @@ export type CartOrderType = 'dine_in' | 'takeaway' | 'delivery' | 'online';
 
 /** `activeGuest` value for lines the whole table shares. */
 export const SHARED_GUEST = 0;
-
-type GuestBillingState = Pick<CartState, 'guestBillingEnabled' | 'orderType' | 'guestCount'>;
-
-function isGuestBilling(state: GuestBillingState): boolean {
-  return state.guestBillingEnabled && state.orderType === 'dine_in' && state.guestCount >= 2;
-}
-
-/**
- * The guest a line is billed to right now. Assignments are kept while the guest
- * count or order type is edited, so a seat that no longer exists reads as shared.
- */
-export function effectiveGuestNumber(state: GuestBillingState, item: CartItem): number | null {
-  return isGuestBilling(state) && item.guest_number && item.guest_number <= state.guestCount
-    ? item.guest_number
-    : null;
-}
 
 interface CartState {
   items: CartItem[];
@@ -45,6 +30,7 @@ interface CartState {
   onlinePlatform: string;
   externalOrderId: string;
   orderNotes: string;
+  scheduledFor: string;
   /** Mirrors the tenant's split-checks setting; guest billing needs it. */
   guestBillingEnabled: boolean;
   /** Guest seat new lines are billed to, or SHARED_GUEST. */
@@ -65,6 +51,12 @@ interface CartState {
     variant?: ProductVariant | null,
   ) => void;
   removeItem: (cartItemId: string) => void;
+  /** Sets (or with null clears) the owner-approved selling price for one line. */
+  setItemPriceOverride: (
+    cartItemId: string,
+    override: { price: number; reason: string } | null,
+  ) => void;
+  clearPriceOverrides: () => void;
   updateQuantity: (cartItemId: string, quantity: number) => void;
   clearCart: () => void;
   loadItems: (
@@ -89,13 +81,12 @@ interface CartState {
   setOnlinePlatform: (platform: string) => void;
   setExternalOrderId: (id: string) => void;
   setOrderNotes: (notes: string) => void;
+  setScheduledFor: (value: string) => void;
   setGuestBillingEnabled: (enabled: boolean) => void;
   setActiveGuest: (guest: number) => void;
   moveItemToGuest: (cartItemId: string, guest: number) => void;
   /** Dine-in with two or more guests and split checks enabled. */
   guestBilling: () => boolean;
-  /** Order payload lines, each carrying the guest it is billed to right now. */
-  orderItems: () => OrderItemPayload[];
   /** Charge ids the cashier has waived in this cart. */
   waivedChargeIds: Set<string>;
   /** Opt-in (not default-active) charges the cashier has added to this cart. */
@@ -124,6 +115,7 @@ export const useCartStore = create<CartState>((set, get) => ({
   onlinePlatform: '',
   externalOrderId: '',
   orderNotes: '',
+  scheduledFor: '',
   guestBillingEnabled: false,
   activeGuest: 1,
   waivedChargeIds: new Set<string>(),
@@ -160,6 +152,7 @@ export const useCartStore = create<CartState>((set, get) => ({
       variant?.id ?? null,
       addons,
       specialInstructions,
+      null,
       guestNumber,
     );
     const existing = items.find((i) => i.id === itemId);
@@ -198,6 +191,7 @@ export const useCartStore = create<CartState>((set, get) => ({
       nextVariant?.id ?? null,
       addons,
       specialInstructions,
+      target.price_override,
       target.guest_number ?? null,
     );
     if (newId === cartItemId) {
@@ -247,6 +241,60 @@ export const useCartStore = create<CartState>((set, get) => ({
     set({ items: get().items.filter((i) => i.id !== cartItemId) });
   },
 
+  setItemPriceOverride: (cartItemId, override) => {
+    const items = get().items;
+    const target = items.find((i) => i.id === cartItemId);
+    if (!target) return;
+    const nextOverride = override
+      ? { price: normalizeOverridePrice(override.price), reason: override.reason }
+      : null;
+    const newId = generateCartItemId(
+      target.product.id,
+      target.variant?.id ?? null,
+      target.addons,
+      target.special_instructions,
+      nextOverride,
+      target.guest_number,
+    );
+    const updated = { ...target, id: newId, price_override: nextOverride };
+    const collision = items.find((i) => i.id === newId && i.id !== cartItemId);
+    set({
+      items: collision
+        ? items
+            .filter((i) => i.id !== cartItemId)
+            .map((i) => (i.id === newId ? { ...i, quantity: i.quantity + target.quantity } : i))
+        : items.map((i) => (i.id === cartItemId ? updated : i)),
+    });
+  },
+
+  clearPriceOverrides: () => {
+    const items = get().items;
+    const hasOverrides = items.some((i) => Boolean(i.price_override));
+    const hasWaivers = get().waivedChargeIds.size > 0;
+    if (!hasOverrides && !hasWaivers) return;
+    const merged: CartItem[] = [];
+    for (const item of items) {
+      const cleanId = generateCartItemId(
+        item.product.id,
+        item.variant?.id ?? null,
+        item.addons,
+        item.special_instructions,
+        null,
+        item.guest_number,
+      );
+      const existing = merged.find((m) => m.id === cleanId);
+      if (existing) {
+        existing.quantity += item.quantity;
+      } else {
+        merged.push({ ...item, id: cleanId, price_override: null });
+      }
+    }
+    set({
+      items: merged,
+      waivedChargeIds: new Set<string>(),
+    });
+  },
+
   updateQuantity: (cartItemId, quantity) => {
     if (quantity <= 0) {
       get().removeItem(cartItemId);
@@ -275,6 +323,7 @@ export const useCartStore = create<CartState>((set, get) => ({
       onlinePlatform: '',
       externalOrderId: '',
       orderNotes: '',
+      scheduledFor: '',
       waivedChargeIds: new Set<string>(),
       optedInChargeIds: new Set<string>(),
     });
@@ -299,6 +348,7 @@ export const useCartStore = create<CartState>((set, get) => ({
       guestCount,
       activeGuest: 1,
       orderNotes: orderNotes || '',
+      scheduledFor: '',
       // Independent Sets: a resumed cart must not alias the arrays it came from.
       waivedChargeIds: new Set(waivedChargeIds ?? []),
       optedInChargeIds: new Set(optedInChargeIds ?? []),
@@ -314,6 +364,7 @@ export const useCartStore = create<CartState>((set, get) => ({
       deliveryNote: type !== 'delivery' ? '' : state.deliveryNote,
       onlinePlatform: type !== 'online' ? '' : state.onlinePlatform,
       externalOrderId: type !== 'online' ? '' : state.externalOrderId,
+      scheduledFor: type === 'takeaway' || type === 'delivery' ? state.scheduledFor : '',
       // Only a real change of order type resets charges: re-selecting the type the
       // cart already has must not silently un-waive a fee the cashier removed.
       ...(state.orderType === type
@@ -342,6 +393,7 @@ export const useCartStore = create<CartState>((set, get) => ({
   setOnlinePlatform: (platform) => set({ onlinePlatform: platform }),
   setExternalOrderId: (id) => set({ externalOrderId: id }),
   setOrderNotes: (notes) => set({ orderNotes: notes }),
+  setScheduledFor: (value) => set({ scheduledFor: value }),
   setGuestBillingEnabled: (enabled) => set({ guestBillingEnabled: enabled }),
   setActiveGuest: (guest) => set({ activeGuest: guest }),
   moveItemToGuest: (cartItemId, guest) =>
@@ -353,25 +405,19 @@ export const useCartStore = create<CartState>((set, get) => ({
       ),
     })),
   guestBilling: () => isGuestBilling(get()),
-  orderItems: () => {
-    const state = get();
-    return state.items.map((item) =>
-      cartItemToOrderItem({ ...item, guest_number: effectiveGuestNumber(state, item) }),
-    );
-  },
 
   subtotal: () => {
     const state = get();
     const onlinePlatformSelected =
       state.orderType === 'online' && state.onlinePlatform.trim().length > 0;
     return state.items.reduce((sum, item) => {
-      const itemPrice = cartVariantUnitPrice(item, onlinePlatformSelected);
+      const itemPrice = cartLineUnitPrice(item, onlinePlatformSelected);
       const itemQty = Number(item.quantity) || 1;
       const addonTotal = (item.addons || []).reduce(
         (a, addon) => a + (Number(addon.price) || 0) * (Number(addon.quantity) || 1),
         0,
       );
-      return sum + (itemPrice + addonTotal) * itemQty;
+      return normalizeOverridePrice(sum + (itemPrice + addonTotal) * itemQty);
     }, 0);
   },
 
@@ -379,3 +425,7 @@ export const useCartStore = create<CartState>((set, get) => ({
     return get().items.reduce((sum, item) => sum + item.quantity, 0);
   },
 }));
+
+onSessionBoundary(() => {
+  useCartStore.getState().clearPriceOverrides();
+});

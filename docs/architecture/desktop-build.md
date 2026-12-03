@@ -9,11 +9,11 @@ produces code that looks reasonable in a local build and has nowhere to run in a
 [`frontend/next.config.ts`](../../frontend/next.config.ts) reads `NEXT_BUILD_MODE`. When it equals
 `desktop`, three settings change:
 
-| Setting | Desktop | Otherwise |
-| --- | --- | --- |
-| `output` | `'export'` | `undefined` (server runtime) |
-| `trailingSlash` | `true` | default |
-| `images.unoptimized` | `true` | default |
+| Setting              | Desktop    | Otherwise                    |
+| -------------------- | ---------- | ---------------------------- |
+| `output`             | `'export'` | `undefined` (server runtime) |
+| `trailingSlash`      | `true`     | default                      |
+| `images.unoptimized` | `true`     | default                      |
 
 `npm run build:frontend` sets `NEXT_BUILD_MODE=desktop`, so that is the build the application ships.
 
@@ -70,16 +70,14 @@ controls, window state, opening the KDS window, update status, database initiali
 handshake, and native PDF export.
 
 The main window is created with `contextIsolation: true`, `nodeIntegration: false`, and
-`sandbox: false`. `sandbox: false` is a deliberate choice recorded in
-[Authentication and authorization](authentication-and-authorization.md); do not change it as a
-drive-by cleanup.
+`sandbox: true`, so `main/preload.ts` may use only `electron` and web APIs. See
+[Authentication and authorization](authentication-and-authorization.md#boundaries-we-do-not-harden).
 
-Every IPC handler validates the sender. General handlers in [`main/ipc.ts`](../../main/ipc.ts)
-verify sender origin via `isTrustedSender` (`http:` on `localhost` or `127.0.0.1`). Direct update
-handlers, status, and theme in [`main/update-ipc.ts`](../../main/update-ipc.ts) are registered via
-`registerDirectUpdateIpcHandlers` and enforce strict sender validation via
-`isTrustedMainWindowSender`, requiring the caller to be the active main `BrowserWindow`, current
-top-level frame, and matching loopback server port.
+Every IPC handler validates the sender. Both general handlers in [`main/ipc.ts`](../../main/ipc.ts)
+(registered via `handle`) and direct update, status, and theme handlers in
+[`main/update-ipc.ts`](../../main/update-ipc.ts) (registered via `registerDirectUpdateIpcHandlers`)
+enforce strict sender validation via `isTrustedMainWindowSender`, requiring the caller to be the
+active main `BrowserWindow`, current top-level frame, and matching loopback server port.
 
 ## The native title bar
 
@@ -92,11 +90,11 @@ contract below).
 `resolveTitleBarMode` in [`main/window-options.ts`](../../main/window-options.ts) returns
 `native-overlay` or `html-fallback`:
 
-| Platform | Result |
-| --- | --- |
-| Not `darwin`, `win32`, or `linux` | `html-fallback` |
-| `darwin` | `native-overlay` - macOS supplies traffic lights natively and never needs HTML buttons |
-| `win32` or `linux` | `native-overlay` only when the Electron major version is at least 33 **and** `BrowserWindow.prototype.setTitleBarOverlay` is a function; otherwise `html-fallback` |
+| Platform                          | Result                                                                                                                                                             |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Not `darwin`, `win32`, or `linux` | `html-fallback`                                                                                                                                                    |
+| `darwin`                          | `native-overlay` - macOS supplies traffic lights natively and never needs HTML buttons                                                                             |
+| `win32` or `linux`                | `native-overlay` only when the Electron major version is at least 33 **and** `BrowserWindow.prototype.setTitleBarOverlay` is a function; otherwise `html-fallback` |
 
 The probe is capability-based: it asks the runtime what it can do. It does not inspect a user-agent
 string, and it must not grow one. The resolved mode is reported to the renderer through the
@@ -114,14 +112,16 @@ supplied with the theme colours and `TITLE_BAR_HEIGHT` (40).
 `titleBarStyle: 'hidden'` makes the main window frameless on Windows and Linux, and Electron creates
 no menu bar for a frameless window, so `Menu.setApplicationMenu` still registers the accelerators but
 draws nothing. [`ApplicationMenuRow`](../../frontend/src/components/layout/ApplicationMenuRow.tsx)
-renders the top-level labels inside the title bar's safe area and opens the matching submenu through
-the `open-application-menu` IPC.
+renders the top-level labels inside the title bar's safe area (both in the authenticated dashboard
+[`TitleBar`](../../frontend/src/components/layout/TitleBar.tsx) and in
+[`DesktopDragSurface`](../../frontend/src/components/layout/DesktopDragSurface.tsx) on standalone
+`/setup` and `/auth` routes) and opens the matching submenu through the `open-application-menu` IPC.
 
 `createMenu()` is the single source of the menu. `get-application-menu` returns only the descriptor a
 label needs, and `open-application-menu` pops the same `Menu` object that was applied, so roles,
-accelerators, and click handlers are the native ones. The popup is a privileged native surface, so the
-handler binds the request to the main window's own `webContents` and current renderer frame rather
-than relying on the trusted-origin check alone, which the KDS window also passes.
+accelerators, and click handlers are the native ones. The popup is a privileged native surface: in
+addition to `handle`'s `isTrustedMainWindowSender` check, the handler verifies the main window's own
+`webContents` and current renderer frame via `isApplicationMenuSender`.
 
 macOS keeps its native top-level menu: the handler returns an empty entry list on `darwin` and the
 renderer draws nothing.
@@ -145,11 +145,11 @@ The renderer's HTML fallback controls and the top bar's native toggle use one IP
 as `windowAction` on the preload bridge and handled by the `window-action` channel. Exactly three
 actions are accepted:
 
-| Action | Effect |
-| --- | --- |
-| `minimize` | minimize the window |
+| Action            | Effect                                                       |
+| ----------------- | ------------------------------------------------------------ |
+| `minimize`        | minimize the window                                          |
 | `toggle-maximize` | leave full screen if in it, otherwise unmaximize or maximize |
-| `close` | close the window, which hides it unless quitting |
+| `close`           | close the window, which hides it unless quitting             |
 
 Any other value returns `{ error: 'Unsupported window action' }`. Keep the set at three verbs. Each
 new verb is a new native capability the renderer can reach, and the set exists to stay narrow.
@@ -179,15 +179,16 @@ detached frames, which is how handlers confirm the caller is the live renderer.
 
 ## Other window surfaces
 
-| Window | Module | URL | Preload |
-| --- | --- | --- | --- |
-| POS | `createMainWindow` | `http://localhost:<main port>` | yes |
-| KDS | `createKdsWindow` | `http://<LAN IP>:<kds port>/kds` | no |
-| Server app | served page | `http://localhost:<server app port>/server-standalone` | no |
+| Window     | Module             | URL                                                    | Preload |
+| ---------- | ------------------ | ------------------------------------------------------ | ------- |
+| POS        | `createMainWindow` | `http://localhost:<main port>`                         | yes     |
+| KDS        | `createKdsWindow`  | `http://<LAN IP>:<kds port>/kds`                       | no      |
+| Server app | served page        | `http://localhost:<server app port>/server-standalone` | no      |
 
-The KDS window deliberately has no preload and learns its palette from a `theme` query parameter
-appended by `appendThemeQueryParam`. It is confined to its own origin: window-open requests are
-denied outright, and navigation away from the KDS origin is prevented.
+The KDS window deliberately has no preload: `appendThemeQueryParam` seeds its first-paint palette
+through a `theme` query parameter, and on mount KDS resolves any local `flo-kds-theme-override` or
+syncs `theme_mode` from `GET /api/kds/info`. It is confined to its own origin: window-open requests
+are denied outright, and navigation away from the KDS origin is prevented.
 
 In the POS window, `target="_blank"` links are opened in a new window only when the URL passes the
 local allowlist check in [`main/security/url-allowlist.ts`](../../main/security/url-allowlist.ts).
@@ -195,7 +196,9 @@ In-window navigation (`will-navigate`) is handled by `createMainWindowWillNaviga
 [`main/window-options.ts`](../../main/window-options.ts), which confines navigation to local
 application URLs (`isAllowedLocalWindowUrl`). Safe external URLs (`isSafeExternalUrl`) are prevented
 from navigating inside the window and opened in the default system browser via `shell.openExternal`;
-unsafe schemes are blocked with a warning.
+unsafe schemes are blocked with a warning. Child windows spawned from the POS window are guarded by
+`attachChildWindowLifecycleGuards`, which denies nested `window.open` calls and attaches the same
+`will-navigate` handler while preserving `about:blank` print popups and local KDS windows.
 
 ## Content Security Policy
 

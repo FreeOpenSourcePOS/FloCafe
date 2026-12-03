@@ -9,6 +9,8 @@ const inter = Inter({ subsets: ['latin'] });
 export const metadata: Metadata = {
   title: 'Comida a la Vista Server App',
   description: 'Tableside ordering for Comida a la Vista',
+  // The root manifest starts at /dashboard, which the Server App cannot back.
+  manifest: '/server-manifest.json',
 };
 
 export default function ServerStandaloneLayout({ children }: { children: React.ReactNode }) {

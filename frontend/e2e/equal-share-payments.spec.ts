@@ -202,8 +202,14 @@ function equalShareToggle(page: Page) {
 }
 
 async function openEqualShare(page: Page): Promise<void> {
-  await equalShareToggle(page).click();
-  await expect(equalShareToggle(page)).toHaveAttribute('aria-expanded', 'true');
+  const toggle = equalShareToggle(page);
+  await toggle.click();
+  const isPressed = await toggle.getAttribute('aria-pressed');
+  if (isPressed !== null) {
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  } else {
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  }
 }
 
 function payerCount(page: Page) {
@@ -347,6 +353,9 @@ test.describe('equal share payments', () => {
 
     await login(page);
     await openOrderCheckout(page, order.order_number);
+    const item = page.getByTestId('payment-order-item').filter({ hasText: fixture.productName });
+    await expect(item).toBeVisible();
+    expect((await item.innerText()).split('\n')).not.toContain('0');
     const [bill] = await readBills(request, order.id);
     expect(minorAmount(bill.balance), 'the fixture check balances at exactly 100.00').toBe(100);
 
@@ -500,7 +509,10 @@ test.describe('equal share payments', () => {
       await expect(tenderRow(page, 'Cash').getByRole('spinbutton')).toBeDisabled();
       await expect(page.getByTitle('Cash', { exact: true })).toBeDisabled();
       await expect(page.getByRole('button', { name: 'Close' })).toBeDisabled();
-      await expect(page.locator('[aria-label="Numeric keypad"]')).toHaveCount(0);
+      await expect(page.locator('[aria-label="Numeric keypad"]')).toBeVisible();
+      await expect(page.locator('[aria-label="Numeric keypad"] button:not(:disabled)')).toHaveCount(
+        0,
+      );
     } finally {
       releaseRequest();
     }
@@ -599,7 +611,7 @@ test.describe('equal share payments', () => {
     await expect(page.getByRole('button', { name: 'Apply to Cash' })).toHaveCount(0);
   });
 
-  test('other tenders and a wallet amount block applying until they are cleared', async ({
+  test('replacing other tenders requires confirmation and preserves them on cancel', async ({
     page,
     request,
   }) => {
@@ -642,26 +654,32 @@ test.describe('equal share payments', () => {
     await setPayers(page, '2');
     await expect(page.getByText('Apply to Cash')).toBeVisible();
 
-    // A wallet amount is money for this bill: applying a share would silently drop it.
     await page.getByRole('button', { name: 'Loyalty Wallet' }).click();
-    expect(await walletRow(page).getByRole('spinbutton').inputValue()).not.toBe('');
-    await expect(page.getByText('Clear the other amounts before applying a share')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Apply to Cash' })).toBeDisabled();
+    const wallet = walletRow(page).getByRole('spinbutton');
+    const walletBefore = await wallet.inputValue();
+    expect(walletBefore).not.toBe('');
+    await expect(page.getByRole('button', { name: 'Apply to Cash' })).toBeEnabled();
+    await page.getByRole('button', { name: 'Apply to Cash' }).click();
+    let confirmation = page.getByRole('dialog');
+    await expect(confirmation).toContainText('Loyalty Wallet');
+    await expect(confirmation).toContainText(walletBefore);
+    await confirmation.getByRole('button', { name: 'Cancel' }).click();
+    expect(await wallet.inputValue()).toBe(walletBefore);
     expect(await tenderAmount(page, 'Cash')).toBe('');
 
-    // Clearing it unblocks applying, and a second tender row starts a new conflict.
-    await walletRow(page).getByRole('spinbutton').fill('');
-    await expect(page.getByRole('button', { name: 'Apply to Cash' })).toBeEnabled();
-    await applyShareTo(page, 'Cash');
-    expect(await tenderAmount(page, 'Cash'), 'two payers split 100.00 evenly').toBe('50');
+    await page.getByRole('button', { name: 'Apply to Cash' }).click();
+    confirmation = page.getByRole('dialog');
+    await confirmation.getByRole('button', { name: 'Clear' }).click();
+    await expect(wallet).toHaveValue('');
+    expect(await tenderAmount(page, 'Cash')).toBe('50');
     await tenderRow(page, 'Card').getByRole('spinbutton').fill('5');
-    await expect(page.getByText('Clear the other amounts before applying a share')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Apply to Cash' })).toBeDisabled();
-    await expect(page.getByRole('button', { name: 'Apply to Card' })).toBeDisabled();
-    expect(
-      await tenderAmount(page, 'Cash'),
-      'the applied share is never discarded on its own',
-    ).toBe('50');
+    await page.getByRole('button', { name: 'Apply to Cash' }).click();
+    confirmation = page.getByRole('dialog');
+    await expect(confirmation).toContainText('Card');
+    await expect(confirmation).toContainText('5');
+    await confirmation.getByRole('button', { name: 'Cancel' }).click();
+    expect(await tenderAmount(page, 'Cash')).toBe('50');
+    expect(await tenderAmount(page, 'Card')).toBe('5');
 
     await page.unroute('**/api/settings/loyalty');
     await page.unroute('**/api/customers/*/wallet');
@@ -1045,7 +1063,10 @@ test.describe('equal share payments', () => {
     await expect(payerCount(page)).toBeDisabled();
     await expect(tenderRow(page, 'Cash').getByRole('spinbutton')).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Apply to Cash' })).toBeDisabled();
-    await expect(page.locator('[aria-label="Numeric keypad"]')).toHaveCount(0);
+    await expect(page.locator('[aria-label="Numeric keypad"]')).toBeVisible();
+    await expect(page.locator('[aria-label="Numeric keypad"] button:not(:disabled)')).toHaveCount(
+      0,
+    );
 
     // An exact retry replays the same request with the same key instead of
     // submitting a changed one-and-only-amount against the committed record.
@@ -1202,11 +1223,11 @@ test.describe('equal share payments', () => {
     // window between the split and the next payment screen stays visible.
     await page.route('**/api/bills/*', async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 1200));
-      await route.continue();
+      await route.continue().catch(() => undefined);
     });
     await page.route('**/api/orders?*', async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 1200));
-      await route.continue();
+      await route.continue().catch(() => undefined);
     });
 
     await page.getByRole('button', { name: 'Split check' }).click();
@@ -1217,6 +1238,7 @@ test.describe('equal share payments', () => {
       .getByRole('spinbutton')
       .fill('1');
     await page.getByRole('button', { name: 'Create checks' }).click();
+    await expect(page.getByRole('heading', { name: 'Split check' })).toHaveCount(0);
 
     // The check that was just split must not be payable while the departing one loads.
     await expect(page.getByRole('heading', { name: 'Payment' })).toHaveCount(1);
@@ -1298,5 +1320,44 @@ test.describe('equal share payments', () => {
     await openEqualShare(page);
     await expect(payerCount(page)).toHaveValue('3');
     expect(await tenderAmount(page, 'Cash')).toBe('');
+  });
+
+  test('touch steppers, quick presets, and unified split tabs adjust shares without typing', async ({
+    page,
+    request,
+  }) => {
+    await writeSplitSetting(request, 'true');
+    const order = await createCheck(request, fixture.productId, 'Equal share steppers presets', 2, {
+      quantity: 2,
+    });
+
+    await login(page);
+    await openOrderCheckout(page, order.order_number);
+
+    // Both split modes live inside the unified Split card; Split by Items opens first.
+    const unifiedCard = page.getByTestId('unified-split-card');
+    await expect(unifiedCard).toBeVisible();
+    await expect(unifiedCard.getByTestId('split-check-section')).toBeVisible();
+    await expect(page.getByTestId('split-check-section')).toHaveCount(1);
+
+    // Switch to Equal Share via the unified tab and adjust count using presets and +/- steppers.
+    await openEqualShare(page);
+    await expect(payerCount(page)).toHaveValue('2');
+    await expect(page.getByTestId('equal-share-decrement')).toBeDisabled();
+
+    await page.getByTestId('equal-share-increment').click();
+    await expect(payerCount(page)).toHaveValue('3');
+    expect(await shareAmounts(page)).toEqual(['66.67', '66.67', '66.66']);
+
+    await page.getByTestId('equal-share-preset-4').click();
+    await expect(payerCount(page)).toHaveValue('4');
+    expect(await shareAmounts(page)).toEqual(['50.00', '50.00', '50.00', '50.00']);
+
+    await page.getByTestId('equal-share-decrement').click();
+    await expect(payerCount(page)).toHaveValue('3');
+
+    // Switching back to the By Items tab reveals Split check inside the same unified card.
+    await page.getByTestId('split-mode-items-tab').click();
+    await expect(unifiedCard.getByRole('button', { name: 'Split check' })).toBeEnabled();
   });
 });

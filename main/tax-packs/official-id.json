@@ -1,0 +1,719 @@
+{
+  "schemaVersion": 1,
+  "artifactType": "country-tax-pack-plugin",
+  "id": "tax-pack-official-id",
+  "displayName": "Indonesia Official Tax Pack",
+  "publisher": "FreeOpenSourcePOS",
+  "version": "1.0.1",
+  "country": "ID",
+  "jurisdiction": "*",
+  "publishedAt": "2026-11-27",
+  "minFloVersion": "3.5.6",
+  "taxPack": {
+    "schemaVersion": 1,
+    "id": "official-id",
+    "publisher": "FreeOpenSourcePOS",
+    "sourceType": "official",
+    "version": "1.0.1",
+    "country": "ID",
+    "jurisdiction": "*",
+    "currency": "IDR",
+    "effectiveFrom": "2026-09-06",
+    "publishedAt": "2026-11-27",
+    "minFloVersion": "3.5.6",
+    "taxPoint": "finalized_at",
+    "inclusivePricingDefault": false,
+    "registrationNumberLabel": "NPWP",
+    "registrationNumberFormat": {
+      "pattern": "^\\d{16}$",
+      "description": "16-digit Nomor Pokok Wajib Pajak (unified individual/business format since July 2024)"
+    },
+    "categories": [
+      {
+        "id": "standard",
+        "label": "PBJT makanan/minuman (10% jika sesuai Perda)",
+        "ruleIds": [
+          "pbjt"
+        ]
+      },
+      {
+        "id": "packaging",
+        "label": "Packaging",
+        "ruleIds": [
+          "pbjt"
+        ]
+      },
+      {
+        "id": "delivery",
+        "label": "Delivery",
+        "ruleIds": [
+          "pbjt"
+        ]
+      },
+      {
+        "id": "service_charge",
+        "label": "Service charge",
+        "ruleIds": [
+          "pbjt"
+        ]
+      },
+      {
+        "id": "addon",
+        "label": "Add-on",
+        "ruleIds": [
+          "pbjt"
+        ]
+      },
+      {
+        "id": "unclassified",
+        "label": "Unclassified",
+        "ruleIds": [
+          "pbjt"
+        ]
+      },
+      {
+        "id": "no_tax",
+        "label": "PBJT tidak dipungut (sesuai ketentuan Perda)",
+        "ruleIds": []
+      }
+    ],
+    "defaultCategories": {
+      "product": "standard",
+      "packaging": "packaging",
+      "delivery": "delivery",
+      "service_charge": "service_charge",
+      "addon": "addon"
+    },
+    "unclassifiedCategoryId": "unclassified",
+    "rules": [
+      {
+        "id": "pbjt",
+        "label": "PBJT",
+        "type": "percent",
+        "categoryIds": [
+          "standard",
+          "packaging",
+          "delivery",
+          "service_charge",
+          "addon",
+          "unclassified"
+        ],
+        "rate": "10"
+      }
+    ],
+    "taxRounding": {
+      "scope": "document",
+      "method": "half_up",
+      "decimalPlaces": 0,
+      "remainderAllocation": "largest_remainder"
+    },
+    "payableRounding": {
+      "increment": "1",
+      "method": "half_up"
+    }
+  },
+  "printTemplates": [
+    {
+      "id": "id.vat.tax-invoice.v1",
+      "displayName": "Struk restoran PBJT — Rinci",
+      "country": "ID",
+      "jurisdiction": "*",
+      "paperColumns": [
+        32,
+        36,
+        40,
+        42,
+        44,
+        48
+      ],
+      "renderer": {
+        "id": "flocafe-thermal-receipt-template",
+        "version": 1
+      },
+      "templatePayload": {
+        "format": "escpos-line-template-v1",
+        "widthProfiles": [
+          {
+            "columns": 32,
+            "layout": {
+              "lineItems": {
+                "gap": 1,
+                "columns": [
+                  {
+                    "key": "item",
+                    "label": "MENU",
+                    "width": 18,
+                    "align": "left",
+                    "wrap": true,
+                    "maxLines": 2
+                  },
+                  {
+                    "key": "quantity",
+                    "label": "JML",
+                    "width": 3,
+                    "align": "right"
+                  },
+                  {
+                    "key": "amount",
+                    "label": "TOTAL",
+                    "width": 9,
+                    "align": "right"
+                  }
+                ],
+                "detailLines": [
+                  "addons",
+                  "specialInstructions"
+                ]
+              },
+              "taxSummary": {
+                "labelWidth": 22,
+                "amountWidth": 9
+              }
+            }
+          },
+          {
+            "columns": 36,
+            "layout": {
+              "lineItems": {
+                "gap": 1,
+                "columns": [
+                  {
+                    "key": "item",
+                    "label": "MENU",
+                    "width": 22,
+                    "align": "left",
+                    "wrap": true,
+                    "maxLines": 2
+                  },
+                  {
+                    "key": "quantity",
+                    "label": "JML",
+                    "width": 3,
+                    "align": "right"
+                  },
+                  {
+                    "key": "amount",
+                    "label": "TOTAL",
+                    "width": 9,
+                    "align": "right"
+                  }
+                ],
+                "detailLines": [
+                  "addons",
+                  "specialInstructions"
+                ]
+              },
+              "taxSummary": {
+                "labelWidth": 26,
+                "amountWidth": 9
+              }
+            }
+          },
+          {
+            "columns": 40,
+            "layout": {
+              "lineItems": {
+                "gap": 1,
+                "columns": [
+                  {
+                    "key": "item",
+                    "label": "MENU",
+                    "width": 16,
+                    "align": "left",
+                    "wrap": true,
+                    "maxLines": 2
+                  },
+                  {
+                    "key": "quantity",
+                    "label": "JML",
+                    "width": 4,
+                    "align": "right"
+                  },
+                  {
+                    "key": "rate",
+                    "label": "HARGA",
+                    "width": 7,
+                    "align": "right"
+                  },
+                  {
+                    "key": "amount",
+                    "label": "TOTAL",
+                    "width": 10,
+                    "align": "right"
+                  }
+                ],
+                "detailLines": [
+                  "addons",
+                  "specialInstructions"
+                ]
+              },
+              "taxSummary": {
+                "labelWidth": 30,
+                "amountWidth": 9
+              }
+            }
+          },
+          {
+            "columns": 42,
+            "layout": {
+              "lineItems": {
+                "gap": 1,
+                "columns": [
+                  {
+                    "key": "item",
+                    "label": "MENU",
+                    "width": 18,
+                    "align": "left",
+                    "wrap": true,
+                    "maxLines": 2
+                  },
+                  {
+                    "key": "quantity",
+                    "label": "JML",
+                    "width": 4,
+                    "align": "right"
+                  },
+                  {
+                    "key": "rate",
+                    "label": "HARGA",
+                    "width": 7,
+                    "align": "right"
+                  },
+                  {
+                    "key": "amount",
+                    "label": "TOTAL",
+                    "width": 10,
+                    "align": "right"
+                  }
+                ],
+                "detailLines": [
+                  "addons",
+                  "specialInstructions"
+                ]
+              },
+              "taxSummary": {
+                "labelWidth": 32,
+                "amountWidth": 9
+              }
+            }
+          },
+          {
+            "columns": 44,
+            "layout": {
+              "lineItems": {
+                "gap": 1,
+                "columns": [
+                  {
+                    "key": "item",
+                    "label": "MENU",
+                    "width": 20,
+                    "align": "left",
+                    "wrap": true,
+                    "maxLines": 2
+                  },
+                  {
+                    "key": "quantity",
+                    "label": "JML",
+                    "width": 4,
+                    "align": "right"
+                  },
+                  {
+                    "key": "rate",
+                    "label": "HARGA",
+                    "width": 7,
+                    "align": "right"
+                  },
+                  {
+                    "key": "amount",
+                    "label": "TOTAL",
+                    "width": 10,
+                    "align": "right"
+                  }
+                ],
+                "detailLines": [
+                  "addons",
+                  "specialInstructions"
+                ]
+              },
+              "taxSummary": {
+                "labelWidth": 34,
+                "amountWidth": 9
+              }
+            }
+          },
+          {
+            "columns": 48,
+            "layout": {
+              "lineItems": {
+                "gap": 1,
+                "columns": [
+                  {
+                    "key": "item",
+                    "label": "MENU",
+                    "width": 24,
+                    "align": "left",
+                    "wrap": true,
+                    "maxLines": 2
+                  },
+                  {
+                    "key": "quantity",
+                    "label": "JML",
+                    "width": 4,
+                    "align": "right"
+                  },
+                  {
+                    "key": "rate",
+                    "label": "HARGA",
+                    "width": 7,
+                    "align": "right"
+                  },
+                  {
+                    "key": "amount",
+                    "label": "TOTAL",
+                    "width": 10,
+                    "align": "right"
+                  }
+                ],
+                "detailLines": [
+                  "addons",
+                  "specialInstructions"
+                ]
+              },
+              "taxSummary": {
+                "labelWidth": 38,
+                "amountWidth": 9
+              }
+            }
+          }
+        ],
+        "header": {
+          "businessNameTransform": "uppercase",
+          "taxTitleWhenTaxPresent": "STRUK RESTORAN",
+          "titleWhenTaxAbsent": "STRUK RESTORAN"
+        },
+        "fields": {
+          "taxRegistrationNumberLabel": "NPWP"
+        },
+        "lineItems": {
+          "includeAddons": true,
+          "includeSpecialInstructions": true
+        },
+        "totals": {
+          "showSubtotal": true,
+          "showDiscount": true,
+          "showTaxRegistrationNumber": "when_tax_present_or_enabled",
+          "chargeRows": [
+            "serviceCharge",
+            "deliveryCharge",
+            "packagingCharge"
+          ]
+        },
+        "footer": {
+          "useConfiguredFooterNote": true,
+          "includePoweredByFloPOS": true,
+          "defaultMessage": "Terima kasih"
+        },
+        "labels": {
+          "subtotal": "Subtotal",
+          "discount": "Diskon",
+          "tax": "PBJT",
+          "total": "Total bayar",
+          "serviceCharge": "Biaya layanan",
+          "deliveryCharge": "Ongkir",
+          "packagingCharge": "Kemasan",
+          "taxIncluded": "Termasuk PBJT",
+          "footerThanks": "Terima kasih"
+        }
+      }
+    },
+    {
+      "id": "id.vat.tax-invoice-simple.v1",
+      "displayName": "Struk restoran PBJT — Sederhana",
+      "country": "ID",
+      "jurisdiction": "*",
+      "paperColumns": [
+        32,
+        36,
+        40,
+        42,
+        44,
+        48
+      ],
+      "renderer": {
+        "id": "flocafe-thermal-receipt-template",
+        "version": 1
+      },
+      "templatePayload": {
+        "format": "escpos-line-template-v1",
+        "widthProfiles": [
+          {
+            "columns": 32,
+            "layout": {
+              "lineItems": {
+                "gap": 1,
+                "columns": [
+                  {
+                    "key": "item",
+                    "label": "MENU",
+                    "width": 18,
+                    "align": "left",
+                    "wrap": true,
+                    "maxLines": 2
+                  },
+                  {
+                    "key": "quantity",
+                    "label": "JML",
+                    "width": 3,
+                    "align": "right"
+                  },
+                  {
+                    "key": "amount",
+                    "label": "TOTAL",
+                    "width": 9,
+                    "align": "right"
+                  }
+                ],
+                "detailLines": [
+                  "addons",
+                  "specialInstructions"
+                ]
+              },
+              "taxSummary": {
+                "labelWidth": 22,
+                "amountWidth": 9
+              }
+            }
+          },
+          {
+            "columns": 36,
+            "layout": {
+              "lineItems": {
+                "gap": 1,
+                "columns": [
+                  {
+                    "key": "item",
+                    "label": "MENU",
+                    "width": 22,
+                    "align": "left",
+                    "wrap": true,
+                    "maxLines": 2
+                  },
+                  {
+                    "key": "quantity",
+                    "label": "JML",
+                    "width": 3,
+                    "align": "right"
+                  },
+                  {
+                    "key": "amount",
+                    "label": "TOTAL",
+                    "width": 9,
+                    "align": "right"
+                  }
+                ],
+                "detailLines": [
+                  "addons",
+                  "specialInstructions"
+                ]
+              },
+              "taxSummary": {
+                "labelWidth": 26,
+                "amountWidth": 9
+              }
+            }
+          },
+          {
+            "columns": 40,
+            "layout": {
+              "lineItems": {
+                "gap": 1,
+                "columns": [
+                  {
+                    "key": "item",
+                    "label": "MENU",
+                    "width": 24,
+                    "align": "left",
+                    "wrap": true,
+                    "maxLines": 2
+                  },
+                  {
+                    "key": "quantity",
+                    "label": "JML",
+                    "width": 4,
+                    "align": "right"
+                  },
+                  {
+                    "key": "amount",
+                    "label": "TOTAL",
+                    "width": 10,
+                    "align": "right"
+                  }
+                ],
+                "detailLines": [
+                  "addons",
+                  "specialInstructions"
+                ]
+              },
+              "taxSummary": {
+                "labelWidth": 30,
+                "amountWidth": 9
+              }
+            }
+          },
+          {
+            "columns": 42,
+            "layout": {
+              "lineItems": {
+                "gap": 1,
+                "columns": [
+                  {
+                    "key": "item",
+                    "label": "MENU",
+                    "width": 26,
+                    "align": "left",
+                    "wrap": true,
+                    "maxLines": 2
+                  },
+                  {
+                    "key": "quantity",
+                    "label": "JML",
+                    "width": 4,
+                    "align": "right"
+                  },
+                  {
+                    "key": "amount",
+                    "label": "TOTAL",
+                    "width": 10,
+                    "align": "right"
+                  }
+                ],
+                "detailLines": [
+                  "addons",
+                  "specialInstructions"
+                ]
+              },
+              "taxSummary": {
+                "labelWidth": 32,
+                "amountWidth": 9
+              }
+            }
+          },
+          {
+            "columns": 44,
+            "layout": {
+              "lineItems": {
+                "gap": 1,
+                "columns": [
+                  {
+                    "key": "item",
+                    "label": "MENU",
+                    "width": 28,
+                    "align": "left",
+                    "wrap": true,
+                    "maxLines": 2
+                  },
+                  {
+                    "key": "quantity",
+                    "label": "JML",
+                    "width": 4,
+                    "align": "right"
+                  },
+                  {
+                    "key": "amount",
+                    "label": "TOTAL",
+                    "width": 10,
+                    "align": "right"
+                  }
+                ],
+                "detailLines": [
+                  "addons",
+                  "specialInstructions"
+                ]
+              },
+              "taxSummary": {
+                "labelWidth": 34,
+                "amountWidth": 9
+              }
+            }
+          },
+          {
+            "columns": 48,
+            "layout": {
+              "lineItems": {
+                "gap": 1,
+                "columns": [
+                  {
+                    "key": "item",
+                    "label": "MENU",
+                    "width": 32,
+                    "align": "left",
+                    "wrap": true,
+                    "maxLines": 2
+                  },
+                  {
+                    "key": "quantity",
+                    "label": "JML",
+                    "width": 4,
+                    "align": "right"
+                  },
+                  {
+                    "key": "amount",
+                    "label": "TOTAL",
+                    "width": 10,
+                    "align": "right"
+                  }
+                ],
+                "detailLines": [
+                  "addons",
+                  "specialInstructions"
+                ]
+              },
+              "taxSummary": {
+                "labelWidth": 38,
+                "amountWidth": 9
+              }
+            }
+          }
+        ],
+        "header": {
+          "businessNameTransform": "uppercase",
+          "taxTitleWhenTaxPresent": "STRUK RESTORAN",
+          "titleWhenTaxAbsent": "STRUK RESTORAN"
+        },
+        "fields": {
+          "taxRegistrationNumberLabel": "NPWP"
+        },
+        "lineItems": {
+          "includeAddons": true,
+          "includeSpecialInstructions": true
+        },
+        "totals": {
+          "showSubtotal": true,
+          "showDiscount": true,
+          "showTaxRegistrationNumber": "when_tax_present_or_enabled",
+          "chargeRows": [
+            "serviceCharge",
+            "deliveryCharge",
+            "packagingCharge"
+          ]
+        },
+        "footer": {
+          "useConfiguredFooterNote": true,
+          "includePoweredByFloPOS": true,
+          "defaultMessage": "Terima kasih"
+        },
+        "labels": {
+          "subtotal": "Subtotal",
+          "discount": "Diskon",
+          "tax": "PBJT",
+          "total": "Total bayar",
+          "serviceCharge": "Biaya layanan",
+          "deliveryCharge": "Ongkir",
+          "packagingCharge": "Kemasan",
+          "taxIncluded": "Termasuk PBJT",
+          "footerThanks": "Terima kasih"
+        }
+      }
+    }
+  ]
+}

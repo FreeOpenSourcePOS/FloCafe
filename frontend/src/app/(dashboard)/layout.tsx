@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 import AppSidebar from '@/components/layout/Sidebar';
 import AuthGuard from '@/components/layout/AuthGuard';
@@ -9,9 +10,70 @@ import GlobalNotifications from '@/components/layout/GlobalNotifications';
 import TitleBar from '@/components/layout/TitleBar';
 import UpdateAvailableDialog from '@/components/updates/UpdateAvailableDialog';
 import ProductAnalyticsDialog from '@/components/analytics/ProductAnalyticsDialog';
+import DiagnosticsPromptCard from '@/components/support/DiagnosticsPromptCard';
 import { usePrinterStatusSync } from '@/hooks/usePrinter';
 import { useReceiptSettingsSync } from '@/hooks/useReceiptSettingsSync';
 import { normalizePathname } from '@/lib/utils';
+import { useAuthStore } from '@/store/auth';
+import { usePosSettingsStore } from '@/store/pos-settings';
+import api from '@/lib/api';
+import { SoundAlertCenter } from '@/components/sound/SoundAlertCenter';
+import { soundTransport } from '@/lib/sound/client';
+import AiAssistantPanel from '@/components/ai/AiAssistantPanel';
+
+function useIdleAutoLock(): void {
+  const token = useAuthStore((s) => s.token);
+  const tenantId = useAuthStore((s) => s.currentTenant?.id ?? null);
+  const autoLockMinutes = usePosSettingsStore((s) => s.autoLockMinutes);
+  const setAutoLockMinutes = usePosSettingsStore((s) => s.setAutoLockMinutes);
+
+  useEffect(() => {
+    setAutoLockMinutes(0);
+    if (!token || tenantId === null) return;
+    let active = true;
+    api
+      .get('/settings/auto_lock_minutes')
+      .then((res) => {
+        if (active && res.data?.setting?.value !== undefined) {
+          setAutoLockMinutes(res.data.setting.value);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [token, tenantId, setAutoLockMinutes]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !token || autoLockMinutes <= 0) return;
+    const timeoutMs = autoLockMinutes * 60 * 1000;
+    let timerId: number | null = null;
+
+    const resetTimer = () => {
+      if (timerId !== null) window.clearTimeout(timerId);
+      timerId = window.setTimeout(() => {
+        if (useAuthStore.getState().token) {
+          void useAuthStore.getState().lock();
+        }
+      }, timeoutMs);
+    };
+
+    const events = ['pointerdown', 'keydown', 'touchstart', 'wheel', 'mousemove'] as const;
+    for (const ev of events) {
+      window.addEventListener(ev, resetTimer, { passive: true });
+    }
+    resetTimer();
+
+    return () => {
+      if (timerId !== null) window.clearTimeout(timerId);
+      for (const ev of events) {
+        window.removeEventListener(ev, resetTimer);
+      }
+    };
+  }, [token, autoLockMinutes]);
+}
+
+const dashboardSound = soundTransport(api);
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   // Normalized: the desktop build's trailingSlash:true makes usePathname()
@@ -21,10 +83,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const pathname = normalizePathname(usePathname());
   const isPos = pathname === '/pos' || pathname === '/kds';
   const isSettings = pathname === '/settings';
+  const userId = useAuthStore((s) => s.user?.id ?? null);
   // Sync printer status early so hardware and WebUSB reconnect before first print.
   usePrinterStatusSync();
   // Hydrate receipt display settings from backend so browser print has current store details.
   useReceiptSettingsSync();
+  // Auto-lock terminal after configured idle timeout.
+  useIdleAutoLock();
 
   return (
     <AuthGuard>
@@ -57,8 +122,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <StatusBar showUpdateBadge={false} />
           </SidebarInset>
         </div>
+        {pathname !== '/kds' && (
+          <SoundAlertCenter key={userId} transport={dashboardSound} surface="pos" inStatusBar />
+        )}
+        {pathname !== '/kds' && <AiAssistantPanel />}
         <UpdateAvailableDialog />
         {!isPos && <ProductAnalyticsDialog />}
+        <DiagnosticsPromptCard />
       </SidebarProvider>
     </AuthGuard>
   );

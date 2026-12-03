@@ -26,11 +26,11 @@ build the application ships.
 `trailingSlash` to true, and sets `images.unoptimized` to true. The result is static HTML, CSS, and
 JavaScript in `frontend/out/`, served as files by three local servers:
 
-| Server | Default port | Serves |
-| --- | --- | --- |
-| [`main/server.ts`](../../main/server.ts) | `PORT`, else 3001 | the API under `/api` and the exported pages |
-| [`main/kds-server.ts`](../../main/kds-server.ts) | `KDS_PORT`, else 3002 | the standalone KDS |
-| [`main/server-app.ts`](../../main/server-app.ts) | `SERVER_APP_PORT`, else 3003 | the standalone Server App |
+| Server                                           | Default port                 | Serves                                      |
+| ------------------------------------------------ | ---------------------------- | ------------------------------------------- |
+| [`main/server.ts`](../../main/server.ts)         | `PORT`, else 3001            | the API under `/api` and the exported pages |
+| [`main/kds-server.ts`](../../main/kds-server.ts) | `KDS_PORT`, else 3002        | the standalone KDS                          |
+| [`main/server-app.ts`](../../main/server-app.ts) | `SERVER_APP_PORT`, else 3003 | the standalone Server App                   |
 
 Those are the base ports, not the addresses to code against. Each server resolves its port at bind
 time, and on `EADDRINUSE` or `EACCES` it increments and retries rather than failing. **Derive a
@@ -71,8 +71,10 @@ native route does not exist at all.
   from a LAN host reaches that host's API rather than a hard-coded address.
 - The request interceptor attaches `Bearer <token>` from `localStorage.token` when a token exists.
 - A `401` clears the token and hard-navigates to `/auth/login`, except on `/kds`, where the KDS
-  view renders its own inline login, and on the login page itself, where the login form reports the
-  error.
+  view renders its own inline login, on the login page itself, where the login form reports the
+  error, and when the request passes `skipAuthRedirect: true` (used by `loadFromStorage`'s startup
+  `GET /auth/me` probe so [`AuthGuard`](../../frontend/src/components/layout/AuthGuard.tsx) routes
+  cleanly after clearing the expired session).
 - A `403` carrying `{ code: 'permission_denied' }` dispatches a `flo:authorization-denied` window
   event. [`AuthGuard`](../../frontend/src/components/layout/AuthGuard.tsx) listens for it and calls
   `refreshAuthContext`, so an owner tightening a permission takes effect on the next request
@@ -80,12 +82,12 @@ native route does not exist at all.
 
 Four things do not use it, and a new screen has to notice which kind it is:
 
-| Path | How it reaches the API |
-| --- | --- |
-| [`kds-standalone/page.tsx`](../../frontend/src/app/kds-standalone/page.tsx) | builds its own axios instance on its own origin, because it runs on the `:3002` base port rather than the POS window's `:3001`, and on a `401` clears the token and reloads instead of redirecting |
-| [`server-standalone/page.tsx`](../../frontend/src/app/server-standalone/page.tsx) | the same, against the filtered `:3003` proxy |
-| [`i18n/server-language.ts`](../../frontend/src/lib/i18n/server-language.ts) | bare `fetch`, because it reads the tenant's language before a session exists |
-| the KDS live feed | a WebSocket, described below |
+| Path                                                                              | How it reaches the API                                                                                                                                                                             |
+| --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`kds-standalone/page.tsx`](../../frontend/src/app/kds-standalone/page.tsx)       | builds its own axios instance on its own origin, because it runs on the `:3002` base port rather than the POS window's `:3001`, and on a `401` clears the token and reloads instead of redirecting |
+| [`server-standalone/page.tsx`](../../frontend/src/app/server-standalone/page.tsx) | the same, against the filtered `:3003` proxy                                                                                                                                                       |
+| [`i18n/server-language.ts`](../../frontend/src/lib/i18n/server-language.ts)       | bare `fetch`, because it reads the tenant's language and theme defaults before a session exists                                                                                                    |
+| the KDS live feed                                                                 | a WebSocket, described below                                                                                                                                                                       |
 
 The other `axios` imports in the renderer are `axios.isAxiosError` for error shape, not a second
 client.
@@ -108,8 +110,8 @@ Mounted order surfaces lazily run that enumeration and render one shared
 [`PendingOrderItemEdits`](../../frontend/src/components/orders/PendingOrderItemEdits.tsx) notice above
 their item lists (both the card and the detail layouts, outside the active/inactive line filter, so
 history-hidden superseded lines still surface their unresolved attempt). The notice renders for saved
-records, storage warnings, or outstanding resolution notices. The browser sends nothing until staff click *Resolve pending
-edit*. Resolving re-reads the record under the attempt's Web Locks critical section, verifies the
+records, storage warnings, or outstanding resolution notices. The browser sends nothing until staff click _Resolve pending
+edit_. Resolving re-reads the record under the attempt's Web Locks critical section, verifies the
 re-read still matches the offered operation, then replays the stored path, frozen body, and
 idempotency key through the axios client. Because the idempotency key is reused, a replay of an edit
 that already committed is a no-op refresh, not a second mutation.
@@ -131,15 +133,28 @@ Scoped native custom events
 (`flo.orders.item-edit.attempt.changed`) refresh mounted notices in the current tab after the edit
 modal persists or resolves an attempt, and the browser `storage` event covers other tabs.
 An identity change during an item-edit commit closes the stale editor and refreshes the current
-order or table context without installing the returned order from the previous identity.
+order or table context without installing the returned order from the previous identity. Recovery
+notices, inline issues, refresh errors, storage warnings, and in-flight resolution handlers are
+scoped to the selected `(tenantId, actorId, orderId)` so switching orders or identities clears
+transient notices and ignores late-settling responses from another order.
 
 ### Split-check availability is a state, not a hidden button
 
-The POS payment modal derives split-check availability through explicit states rather than a boolean
-that silently hid the control. The feature setting (`split_checks_enabled`) lookup reports loading,
-ready, and failed states: while loading the section stays hidden, on failure it
-replaces the section with an error and a retry action, and a `settings.view` denial explains the
-account cannot check availability. Only a successfully read `false` removes the section.
+The POS payment modal consolidates equal-amount shares and item-based check splitting into a unified
+Split card inside the tender column of the three-column checkout workspace, rather than splitting
+controls across separate panels. It derives
+item-based split-check availability through explicit states rather than a boolean that silently hid the
+control. The feature setting (`split_checks_enabled`) lookup reports loading, ready, and error states:
+while loading the item-split panel stays hidden, on failure it displays an inline error with a retry
+action, and a `settings.view` denial explains the account cannot check availability. When enabled, a
+two-tab mode switcher toggles between item-based check splitting and equal-amount shares. A successfully
+read `false` removes the item-split mode switcher and controls, leaving only the equal-amount share
+calculator when a balance remains.
+
+Both equal-amount sharing and [`SplitCheckModal`](../../frontend/src/components/pos/SplitCheckModal.tsx)
+provide `-` / `+` steppers for numeric values. Equal-share payer counts also have quick presets
+(`2`, `3`, `4`). In table mode, check allocators rebalance quantities across checks or reset evenly
+in a single tap without over-allocating.
 
 Eligibility resolves in a fixed order so staff always see the same reason for the same bill:
 billing permissions, an unresolved payment or split in progress, anything other than an untouched
@@ -234,6 +249,42 @@ parameter. The in-dashboard KDS polls `GET /api/kitchen/orders`; `/kds-standalon
 The frames, the handshake, and the server-side conditions live in
 [the API reference](../reference/api.md#kds-websocket-kds).
 
+### The audit screen and record history
+
+`/audit` requires `audit.view`. Its search, filters, and sort order live in the URL, so a view can be
+reloaded or linked. Saved views are stored per user on the device. Export needs `audit.export`, and
+the prune control also requires the owner role. Action, entity, and category names are translated
+from the ids in [`shared/audit.ts`](../../shared/audit.ts).
+
+`HistoryButton` in `components/audit/EntityHistory.tsx` opens the history of one record in a side
+sheet on order, staff, customer, and product screens. It renders nothing without `audit.view`.
+
+### Delete, archive, and restore
+
+Screens do not decide what a record allows. `components/removal/RemovalDialog.tsx` loads the impact
+from `/api/removal`, shows history, affected settings, and blockers, and offers only the returned
+actions. `ArchivedButton` lists archived records with restore and delete, `BulkRemovalDialog` serves
+product, category, and customer selections and CSV import batches, `ClearCatalogButton` empties an unsold menu,
+and `ExpenseCategoriesButton` is the expense category manager.
+
+### Sound alerts
+
+`SoundAlertCenter` is mounted in the dashboard, the KDS views, and the standalone Server App.
+[`shared/sound-alerts.ts`](../../shared/sound-alerts.ts) declares the alerts, the built-in presets,
+the permissions that hear each alert, and the upload limits. Presets are synthesized with Web Audio.
+Uploaded sounds are downloaded and decoded ahead of time, and an alert whose sound is missing or
+cannot be decoded plays its preset.
+
+- Order-taking surfaces poll the alert feed every 4 seconds and refresh the library every 60
+  seconds. The first poll, and the first poll after a failed one, only sets the position, so a reload
+  or a reconnect replays nothing.
+- Kitchen displays derive their alerts by comparing successive order snapshots. The first snapshot
+  after connecting is the baseline and is silent.
+- A browser plays nothing until the user has interacted with the page. Until then the control shows an
+  enable button. Banners appear with or without sound.
+- Volume and mute are stored per device. The alert configuration and the sound library are store
+  settings, edited in Settings.
+
 ## The permission model
 
 ### Two catalogs, and which one you are looking at
@@ -241,17 +292,19 @@ The frames, the handshake, and the server-side conditions live in
 The codebase holds two different tables about who may do what. Confusing them is the main way a
 permission change goes to the wrong place.
 
-| | `shared/role-permissions.ts` | `shared/permissions.ts` |
-| --- | --- | --- |
-| Holds | the five role identities in `ROLE_DEFINITIONS`, the named role groups in `ROLE_ACCESS`, and the capability table `PERMISSION_CAPABILITIES` | `PERMISSION_DEFINITIONS`, one entry per runtime permission id, with its area, shipped default roles, `configurable` flag, and risk tier |
-| Owner-editable | no, the identity list is a constant in the module | the grants are editable; the ids are not, because they are persistence keys |
-| Who reads it | backend route middleware imports `ROLE_ACCESS` and `hasRole` | the backend resolves the effective set from SQLite on every protected action |
+|                | `shared/role-permissions.ts`                                                                                                               | `shared/permissions.ts`                                                                                                                 |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Holds          | the five role identities in `ROLE_DEFINITIONS`, the named role groups in `ROLE_ACCESS`, and the capability table `PERMISSION_CAPABILITIES` | `PERMISSION_DEFINITIONS`, one entry per runtime permission id, with its area, shipped default roles, `configurable` flag, and risk tier |
+| Owner-editable | no, the identity list is a constant in the module                                                                                          | the grants are editable; the ids are not, because they are persistence keys                                                             |
+| Who reads it   | backend route middleware imports `ROLE_ACCESS` and `hasRole`                                                                               | the backend resolves the effective set from SQLite on every protected action                                                            |
 
 What an owner can change is the grants, not the shape. From **Staff > Role permissions** the owner
-edits role defaults and per-user exceptions. Two entries in `PERMISSION_DEFINITIONS` carry
-`configurable: false` and are protected: `authorization.manage`, which decides who can reach that
-editor at all, and `staff.privileged.manage`, which decides who can modify an owner or manager
-account. Both always resolve to the active owner, with no override able to take them away. See
+edits role defaults and per-user exceptions. Entries marked `configurable: false` in
+`PERMISSION_DEFINITIONS` cannot be overridden and stay with the owner (see
+[Source of truth](../reference/roles-and-permissions.md#source-of-truth)). Two of them also have a
+hard-coded protected rule: `authorization.manage`, which decides who can reach that editor at all,
+and `staff.privileged.manage`, which decides who can modify an owner or manager account. Both always
+resolve to the active owner, with no override able to take them away. See
 [Resolution model](../reference/roles-and-permissions.md#resolution-model) for the precedence
 order and [Owner-configurable permissions with fixed context policy](../decisions/0005-owner-configurable-permissions-with-fixed-context-policy.md)
 for why the split exists.
@@ -262,8 +315,9 @@ than being an owner-editable id. The renderer does not read it. Reach for
 
 ### The administrative floor and the two refusals
 
-Being protected and being administrative are different things. `configurable: false` marks the two
-permissions that always resolve to the active owner. Separately, the backend refuses a save that
+Being protected and being administrative are different things. `configurable: false` marks the
+non-configurable owner-only permissions (including the two protected-rule entries that always
+resolve to the active owner). Separately, the backend refuses a save that
 would leave no account able to manage staff, permissions, or store settings, using
 `ADMINISTRATIVE_PERMISSION_IDS` in
 [`main/services/authorization.ts`](../../main/services/authorization.ts):
@@ -280,10 +334,10 @@ row when a pending change would take one of the four away from the actor who is 
 warning, not a block: the save goes out, and the server applies two separate guards that need to be
 told apart.
 
-| Guard | Refuses | Status | Can a PIN satisfy it |
-| --- | --- | --- | --- |
-| `assertAdministrationReachable` | a write that would leave the install with no account that can administer it | 400 `administration_unreachable` | no, nothing rescues a stranded store |
-| `assertActorKeepsOwnAdministration` | a write that would take any of the four away from the actor making it | 428 `self_privilege_change_requires_factor`, 403 if the factor is wrong, 409 if the actor has no PIN set | yes |
+| Guard                               | Refuses                                                                     | Status                                                                                                   | Can a PIN satisfy it                 |
+| ----------------------------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| `assertAdministrationReachable`     | a write that would leave the install with no account that can administer it | 400 `administration_unreachable`                                                                         | no, nothing rescues a stranded store |
+| `assertActorKeepsOwnAdministration` | a write that would take any of the four away from the actor making it       | 428 `self_privilege_change_requires_factor`, 403 if the factor is wrong, 409 if the actor has no PIN set | yes                                  |
 
 The second guard's factor is the **actor's own staff PIN**, verified against `users.pin_hash` from
 the request body's `override_pin` and rate-limited per client IP. It is not the Master PIN, and the
@@ -300,7 +354,7 @@ both before the write, so a refusal stores nothing.
 [`frontend/src/lib/permissions.ts`](../../frontend/src/lib/permissions.ts) exposes one function:
 
 ```ts
-tenantCan(tenant, permissionId)
+tenantCan(tenant, permissionId);
 ```
 
 It returns `false` when there is no tenant. When the tenant payload carries a `permission_ids`
@@ -320,7 +374,9 @@ Route gating lives in `AuthGuard`:
 - `getLandingPage` returns the first page in a fixed list the tenant can reach. The list is ordered,
   not role-aware: `pos.use` is checked before `dashboard.view`, and `pos.use` ships to owners, so
   an owner lands on the POS like anyone else. The list is a fallback order for whichever surfaces
-  are available, not a statement about what a role prefers.
+  are available, not a statement about what a role prefers. When `/auth/login` carries a
+  `?redirect=` query parameter, `resolveSafeRedirect` accepts only a normalized same-origin internal
+  path outside `/auth` and `/setup`; any other value falls back to `getLandingPage`.
 - `PAGE_PERMISSIONS` maps a guarded route to the single permission id it needs. `/staff` and
   `/settings` are the two exceptions and carry an any-of list instead, because either screen
   aggregates several permissions. Adding a route means adding it to one of those three; a route in
@@ -328,7 +384,8 @@ Route gating lives in `AuthGuard`:
 - `PUBLIC_PATHS` holds the unauthenticated surfaces: `/kds`, `/kds-standalone`,
   `/server-standalone`, `/customer-display`, `/auth/login`, `/auth/register`, `/auth/recover`, and
   `/setup`. The standalone KDS, Server App, and paired customer display pages run their own session
-  and skip the shared auth store, so loading it there would clear their token.
+  and skip the shared auth store, so loading it there would clear their token; `/kds` loads the
+  shared store only when both `token` and `tenant` are already in `localStorage`.
 - Once a user and tenant are resolved, the guard refreshes the auth context on window focus, every
   30 seconds, and on `flo:authorization-denied`.
 
@@ -363,43 +420,49 @@ for the channel list and the absence assertions; argument and return-type change
 presence-only member need a look at both files.
 
 Every privileged channel in [`main/ipc.ts`](../../main/ipc.ts) is registered through the `handle`
-wrapper, which calls `isTrustedSender` before the listener runs and returns
-`{ error: 'Unauthorized sender' }` to anything else. `isTrustedSender` requires the calling
-frame's URL to be `http:` on `localhost` or `127.0.0.1`. That establishes **which window is
-calling**. It does not establish **who is signed in**, and the single POS window serves every role
-from chef to owner. Everything else in this section follows from that gap.
+wrapper, which calls `isTrustedMainWindowSender` before the listener runs and returns
+`{ error: 'Unauthorized sender' }` to anything else. `isTrustedMainWindowSender` requires the caller
+to be the active main `BrowserWindow`, its current top-level `mainFrame`, and `http:` on `localhost`
+or `127.0.0.1` at the active Express server port. That establishes **which window is calling**. To
+establish **who is signed in** for renderer mutations, privileged IPC channels (`set-setting`,
+`updates:set-auto-check`, `updates:set-beta-channel`) receive the caller's JWT forwarded from
+renderer storage via [`main/preload.ts`](../../main/preload.ts) and authorize it through
+`authorizeRendererPermission` in [`main/security/ipc-auth.ts`](../../main/security/ipc-auth.ts),
+checking active status, revocation, staleness, and permissions against the database.
 
 Registering a privileged channel with a bare `ipcMain.handle` skips the check. All privileged
 channels in [`main/ipc.ts`](../../main/ipc.ts) go through the `handle` wrapper, and direct update
 and status handlers in [`main/update-ipc.ts`](../../main/update-ipc.ts) go through
-`registerDirectUpdateIpcHandlers` using `isTrustedMainWindowSender`; any new channel must enforce
-sender validation.
+`registerDirectUpdateIpcHandlers`, both using `isTrustedMainWindowSender`; any new channel must
+enforce sender validation.
 
 ### What the settings channel may write
 
-One key. `set-setting` checks the key against `ALLOWED_IPC_KEYS`, which contains `theme_mode` and
-nothing else, and rejects a value that is not one of `light`, `dark`, or `system`. Every other
-setting is written over a permission-gated HTTP route, where the acting user is known. The read
-side, `get-settings`, masks `jwt_secret`, `cloud_api_key`, `cloud_device_secret`,
-`cloud_deletion_status_token`, and `cloud_last_error`, and collapses `cloud_last_error` to a
-generic string.
+`set-setting` checks the key against `ALLOWED_IPC_KEYS`, which contains `theme_mode` (accepted
+values: `light`, `dark`, `system`) and `orders_layout` (accepted values: `split`, `cards`). Writes
+require `settings.manage` via `authorizeRendererPermission`. Before initial setup creates any users,
+unauthenticated writes are allowed for `theme_mode` only (`allowPreSetup: true`) so initial theme
+preference can be applied; once users exist, `settings.manage` is strictly enforced. Desktop update
+settings written via IPC (`updates:set-auto-check` and `updates:set-beta-channel` in
+[`main/update-ipc.ts`](../../main/update-ipc.ts)) similarly require sender validation and
+`settings.manage` authorization.
 
-The renderer writes the theme over HTTP too, with `PUT /api/settings/theme_mode`, which requires
-`settings.manage`. The IPC settings channel exists with the theme key allowed; no renderer code
-calls it today. Widening `ALLOWED_IPC_KEYS` means moving an authorization decision from a
-permission-gated route onto a window-origin check, which is a different and weaker boundary.
+Every other setting is written over a permission-gated HTTP route, where the acting user is known.
+The read side, `get-settings`, masks `jwt_secret`, `auth_clock_high_water_ms`, `cloud_api_key`,
+`cloud_device_secret`, `cloud_deletion_status_token`, and `cloud_last_error`, and collapses
+`cloud_last_error` to a generic string.
 
 ### The database channels
 
 Five channels do database work, and they are gated two different ways on purpose.
 
-| Channel | Gate |
-| --- | --- |
-| `db-health-check` | sender check only; it reports, it does not write |
-| `db-apply-safe-fixes` | sender check, then `authorizeMasterPin(pin, 'ipc:apply-safe-fixes')`, failing closed on a missing or wrong PIN |
-| `backup-database` | sender check, then `authorizeMasterPin(pin, 'ipc:backup')` |
-| `restore-backup` | sender check, then `authorizeMasterPin(pin, 'ipc:restore')` |
-| `db-initialize` | sender check, then `authorizeMasterPin(pin, 'ipc:initialize')` **and** the exact confirmation phrase `INITIALIZE` |
+| Channel               | Gate                                                                                                              |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `db-health-check`     | sender check only; it reports, it does not write                                                                  |
+| `db-apply-safe-fixes` | sender check, then `authorizeMasterPin(pin, 'ipc:apply-safe-fixes')`, failing closed on a missing or wrong PIN    |
+| `backup-database`     | sender check, then `authorizeMasterPin(pin, 'ipc:backup')`                                                        |
+| `restore-backup`      | sender check, then `authorizeMasterPin(pin, 'ipc:restore')`                                                       |
+| `db-initialize`       | sender check, then `authorizeMasterPin(pin, 'ipc:initialize')` **and** the exact confirmation phrase `INITIALIZE` |
 
 `pick-restore-file` is the odd one out and is deliberately not Master-PIN gated. It opens the
 native file picker and returns a path bound to a single-use token; it performs no destructive step.
@@ -407,21 +470,23 @@ The restore that path feeds is authorised over HTTP by a session holding `databa
 origin check is the right gate for the picker and adding a PIN prompt to it would be theatre.
 
 The HTTP twins of those repairs are gated separately, and not uniformly, by
-[`main/routes/database-tools.ts`](../../main/routes/database-tools.ts). Every one of its nine routes
-requires `database.manage`. Three of them add `requireMasterPin` on a `master_pin` body field:
+[`main/routes/database-tools.ts`](../../main/routes/database-tools.ts). Every one of its ten routes
+requires `database.manage`. Four of them add `requireMasterPin` (reading `master_pin` from the
+request body or `x-master-pin` header):
 
-| Route | Extra requirement |
-| --- | --- |
-| `POST /api/db-tools/initialize` | the Master PIN, then the `INITIALIZE` phrase |
-| `POST /api/db-tools/currency-reset` | the Master PIN |
-| `POST /api/db-tools/backups/:fileName/delete` | the Master PIN |
+| Route                                         | Extra requirement                                     |
+| --------------------------------------------- | ----------------------------------------------------- |
+| `POST /api/db-tools/initialize`               | the Master PIN, then the `INITIALIZE` phrase          |
+| `POST /api/db-tools/currency-reset`           | the Master PIN                                        |
+| `POST /api/db-tools/backups/:fileName/delete` | the Master PIN                                        |
+| `POST /api/db-tools/master-pin/reset`         | the current Master PIN when one is already configured |
 
 Of the remaining six, one matters here because its IPC twin is gated the other way:
 
-| Interface | Gate |
-| --- | --- |
-| `db-apply-safe-fixes` over IPC | sender check, then the Master PIN, failing closed without it |
-| `POST /api/db-tools/apply-safe-fixes` over HTTP | `database.manage`, and no PIN of any kind |
+| Interface                                       | Gate                                                         |
+| ----------------------------------------------- | ------------------------------------------------------------ |
+| `db-apply-safe-fixes` over IPC                  | sender check, then the Master PIN, failing closed without it |
+| `POST /api/db-tools/apply-safe-fixes` over HTTP | `database.manage`, and no PIN of any kind                    |
 
 A caller holding `database.manage` can run the repair over HTTP with no second factor, and cannot
 run it over IPC without one. Neither gate implies the other; do not reason about one from the
@@ -440,23 +505,30 @@ reopen.
 Write it on the HTTP settings route, gated on the same permission as its neighbours, and read it
 through `api`. Use the IPC settings channel for nothing. A genuinely new native capability needs
 three things together: a `contextBridge` entry in `preload.ts`, a `handle` wrapper in `ipc.ts` so
-`isTrustedSender` applies, and a matching entry in `ElectronAPI`. If it is a privileged write, it
-also needs an authorization step that can see the signed-in user, because the origin check cannot.
+`isTrustedMainWindowSender` applies, and a matching entry in `ElectronAPI`. If it is a privileged
+write, it also needs an authorization step that verifies the signed-in user against the backend
+permission model via `authorizeRendererPermission` in
+[`main/security/ipc-auth.ts`](../../main/security/ipc-auth.ts), because the window-origin check
+establishes only the calling window.
 
 ## State stores
 
-Zustand holds the renderer's client state. Five stores live in
-[`frontend/src/store/`](../../frontend/src/store), and the printer store lives with the printer
-hook because it carries the transport:
+Zustand holds the renderer's client state. Eight stores live in
+[`frontend/src/store/`](../../frontend/src/store) (alongside
+[`session-events.ts`](../../frontend/src/store/session-events.ts) for session-boundary reset
+notifications), and the printer store lives with the printer hook because it carries the transport:
 
-| Store | Holds | Persistence |
-| --- | --- | --- |
-| [`auth.ts`](../../frontend/src/store/auth.ts) | `user`, `token`, `tenants`, `currentTenant`, `loading`, and the locales that failed to warm at bootstrap | token and tenant in `localStorage`; throws `StorageUnavailableError` when storage is unavailable |
-| [`cart.ts`](../../frontend/src/store/cart.ts) | cart items with their addons, instructions and selected product variant, order type, table, customer, guest count, delivery details, and the subtotal and item count selectors | none |
-| [`held-orders.ts`](../../frontend/src/store/held-orders.ts) | suspended orders keyed by table, and the fetch, hold, restore, remove, and lookup actions over `/held-orders` | none |
-| [`pos-settings.ts`](../../frontend/src/store/pos-settings.ts) | the tenant's POS configuration, printer defaults, bill template and provenance, receipt and kitchen-ticket language policy | `persist` under the `pos-settings` key, version 5; `partialize` excludes `whatsappEnabled`, `billLanguagePolicy`, and `kotLanguagePolicy` |
-| [`theme.ts`](../../frontend/src/store/theme.ts) | `mode` and whether this session made an explicit choice | none; `useThemeModeToggle` writes through the API and rolls the store back when the write fails |
-| [`usePrinterStore`](../../frontend/src/hooks/usePrinter.ts) | connection status, the hardware and WebUSB printer records, the print method, the last emitted bytes, and the print actions: `printBill`, `printTaxBill`, `printKot`, `printDeliverySlip` | `persist` |
+| Store                                                           | Holds                                                                                                                                                                                                                                    | Persistence                                                                                                                                                                                                                                       |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`auth.ts`](../../frontend/src/store/auth.ts)                   | `user`, `token`, `tenants`, `currentTenant`, `loading`, `isLocked`, and the locales that failed to warm at bootstrap                                                                                                                     | token and tenant in `localStorage`; throws `StorageUnavailableError` when storage is unavailable                                                                                                                                                  |
+| [`cart.ts`](../../frontend/src/store/cart.ts)                   | cart items with their addons, instructions and selected product variant, order type, table, customer, guest count, delivery details, and the subtotal and item count selectors                                                           | none                                                                                                                                                                                                                                              |
+| [`charges.ts`](../../frontend/src/store/charges.ts)             | `charges`, `loading`, `error`, and the `load` and `save` actions over `/settings/charges`                                                                                                                                                | none in the store (persisted via `PUT /api/settings/charges`)                                                                                                                                                                                     |
+| [`cloud-attention.ts`](../../frontend/src/store/cloud-attention.ts) | per-tenant `emailNeedsAttention`, `deletionNeedsAttention`, and `anyNeedsAttention` indicators shared by the sidebar Settings badge and Settings sub-navigation (`Account`, `Privacy`), derived from `/settings/cloud/account` and `/settings/cloud` | none (reset on session boundaries via `session-events.ts`)                                                                                                                                                                                        |
+| [`held-orders.ts`](../../frontend/src/store/held-orders.ts)     | suspended orders keyed by table, and the fetch, hold, restore, remove, and lookup actions over `/held-orders`                                                                                                                            | none                                                                                                                                                                                                                                              |
+| [`orders-layout.ts`](../../frontend/src/store/orders-layout.ts) | `layout` (`'split'` or `'cards'`) and the `userSelected` session guard                                                                                                                                                                   | none in the store (persisted via `PUT /api/settings/orders_layout`)                                                                                                                                                                               |
+| [`pos-settings.ts`](../../frontend/src/store/pos-settings.ts)   | the tenant's POS configuration, printer defaults, bill template and provenance, receipt and kitchen-ticket language policy, and idle `autoLockMinutes`                                                                                   | `persist` under the `pos-settings` key, version 6; `partialize` excludes `whatsappEnabled`, `billLanguagePolicy`, `kotLanguagePolicy`, and `autoLockMinutes`                                                                                      |
+| [`theme.ts`](../../frontend/src/store/theme.ts)                 | `mode`, whether this session made an explicit choice, and whether server theme info has synced                                                                                                                                           | none in the store; `useThemeModeToggle` and Settings write `PUT /api/settings/theme_mode` (clearing `flo-kds-theme-override` after a successful save, while a failed save rolls back the mode and keeps the override; `useThemeModeToggle` also clears the override when the selected mode is already active), and the KDS header toggle persists a local override under `flo-kds-theme-override` |
+| [`usePrinterStore`](../../frontend/src/hooks/usePrinter.ts)     | connection status, the hardware and WebUSB printer records, the print method, the last emitted bytes, and the print actions: `printBill`, `printTaxBill`, `printKot`, `printDeliverySlip`                                                | `persist`                                                                                                                                                                                                                                         |
 
 `held-orders.ts` exports `createHeldOrdersStore(apiClient)`, so a test can pass its own client
 instead of the shared one.
@@ -465,7 +537,14 @@ instead of the shared one.
 
 The renderer's print surface is a decision tree, not a single path. All of it lives in
 [`usePrinterStore`](../../frontend/src/hooks/usePrinter.ts), and the shared kernel, renderers, and
-transports are described in [Printing architecture](printing.md).
+transports are described in [Printing architecture](printing.md). Before dispatching a bill or tax
+bill, `usePrinterStore` awaits tenant-scoped receipt settings hydration
+(`ensureReceiptSettingsLoaded(expectedTenantId)`, backed by
+[`useReceiptSettingsSync`](../../frontend/src/hooks/useReceiptSettingsSync.ts)) so storefront
+branding and receipt metadata are loaded into `pos-settings.ts` from `GET /api/settings/business`
+before rendering. Switching `currentTenant` invalidates cached hydration and forces an immediate
+re-sync (bypassing the 60-second focus throttle), and any in-flight bill or tax-bill print whose
+active tenant changes aborts with `PrintCancelledOnTenantChangeError`.
 
 For a bill or a kitchen ticket, in the order the store tries them:
 
@@ -487,7 +566,8 @@ For a bill or a kitchen ticket, in the order the store tries them:
 
 ### The courier slip takes a shorter path
 
-`printDeliverySlip` is the fourth print action, and it has no raster path. A delivery slip carries
+`printDeliverySlip` is the fourth print action, and it skips step 2's main-process raster IPC. A
+delivery slip carries
 the address, the full contact block, payment/collection status, and order lines, and it resolves
 through three routes:
 
@@ -508,7 +588,8 @@ rule that a renderer consumes a document does not hold for the WebUSB and browse
 The projection carries the order and delivery notes, and the summary from
 `GET /api/printers/delivery-slip-payment/:orderId` carries the expected collection method, which
 all three paths word through `deliverySlipExpectedPaymentText` in `shared/print/document.ts`. The
-cart records both delivery details beside the delivery address, and only for delivery orders.
+cart records both delivery details and the delivery address in its order-details summary and drawer,
+and only for delivery orders.
 
 The action is reachable on an unpaid delivery order, because that is the workflow: the courier
 leaves before the customer settles. `OrderCard` renders it outside the payment branches, limited to
@@ -524,10 +605,10 @@ encoder, and the backend bill route in
 [`main/routes/printers.ts`](../../main/routes/printers.ts). The slip paths each re-implement the
 rule inline instead, with no call into the kernel:
 
-| Path | How it decides |
-| --- | --- |
+| Path                                                                                            | How it decides                                                   |
+| ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | renderer slip, `printDeliverySlip` in [`usePrinter.ts`](../../frontend/src/hooks/usePrinter.ts) | `billDeliveryShowCustomerPhoneAlways \|\| billShowCustomerPhone` |
-| backend slip, `main/routes/printers.ts` | the same boolean, read from the settings table directly |
+| backend slip, `main/routes/printers.ts`                                                         | the same boolean, read from the settings table directly          |
 
 The two agree today because the rule is two settings wide. They are separate code, so a change to
 one does not reach the other, and this is the duplication that let a slip lose the number when the
@@ -539,17 +620,17 @@ Warnings travel with every result. `hasFinancialPrintWarning` refuses the whole 
 print a total the printer cannot represent, which is why a capability failure is a thrown error and
 not a toast.
 
-Print locales are warmed at authentication, not lazily at render time. `syncPrintPoliciesAtBootstrap`
-applies the tenant's receipt and kitchen-ticket language policy and loads the bundles it selects,
-and the auth store keeps the languages that failed. Every print action calls
-`ensurePrintLanguagesLoaded` again before it encodes, and a locale that still will not load becomes
-a receipt warning saying English labels were used. A receipt that renders in the wrong language is
-a financial document, not a cosmetic bug.
+Print locales are warmed at authentication and gated behind the active tenant's bootstrap barrier
+before any print resolves or encodes labels; see
+[warming print locales at bootstrap](internationalization.md#warming-print-locales-at-bootstrap).
+The auth store keeps any languages that failed to warm, and a locale that still will not load
+becomes a receipt warning saying English labels were used. A receipt that renders in the wrong
+language is a financial document, not a cosmetic bug.
 
-## Internationalization: 24 locales
+## Internationalization: 32 locales
 
 [`frontend/src/lib/i18n/languages.ts`](../../frontend/src/lib/i18n/languages.ts) is the renderer's
-registry. It holds 24 entries, and
+registry. It holds 32 entries, and
 [`frontend/src/lib/i18n/messages/`](../../frontend/src/lib/i18n/messages) holds one JSON file per
 entry. Each registry entry carries the BCP-47 locale tag, the native name, the text direction, the
 `selectable` flag, and a dynamic chunk loader.
@@ -576,16 +657,34 @@ against `en.json`, the derived print-label table, and a `tsc` pass over the fron
 
 ## Customer display
 
-`/customer-display` is a signed-in order-status board. It polls `GET /orders` and shows active
-orders in a Preparing column (`pending`, `preparing`) and a Ready column (`ready`). It re-reads
-`GET /settings/customer-display` on every poll, so changes made in Settings > Kitchen Display apply
-without reloading the board. The tenant-wide config sets which statuses show, the refresh interval,
-and whether the last-updated time is shown. At desktop widths, each column renders complete bill or
-order numbers in readable rows and independently rotates measured pages every ten seconds when
-needed. Newly ready orders take priority on the next rotation, interleaved with existing pages. At
-narrow widths the rows remain in one scrollable flow. A failed poll retains the last successful
-orders and reports that the feed is stale. The same settings card shows the display URL with copy
-and open actions. Strings come from the `customerDisplay` message namespace.
+`/customer-display` is a signed-in order-status board. Without a paired display token it loads the
+staff session from storage and redirects to `/auth/login?redirect=/customer-display` (or adds
+`select_tenant=true` when a user is signed in without a selected tenant) so signing in returns to
+`/customer-display`. Once signed in, it pages through `GET /orders` with
+`view=active`, `board_status` set to the configured statuses, and `type` set to the configured
+`order_types` via `before_id` cursor pagination (100 orders per page, up to 50 pages) so effective
+board status and order-type eligibility apply in SQL before pagination, projects effective board
+status from `order.items` for settled `completed` orders via `projectBoardStatusFromItems` in
+[`shared/order-item-status.ts`](../../shared/order-item-status.ts) (see
+[Order lifecycle](order-lifecycle.md#order-status)), and shows eligible orders in a Preparing
+column (`pending`, `preparing`) and a Ready column (`ready`).
+It re-reads `GET /settings/customer-display` on every poll cycle, so changes made in Settings >
+Kitchen Display apply without reloading the board. The tenant-wide config sets which statuses show
+(`statuses`, defaulting to `['pending', 'preparing', 'ready']`), which order types show
+(`order_types`, defaulting to `['takeaway']` so Dine-in, Online, and Delivery orders stay off the
+pickup screen unless enabled), the refresh interval (`refresh_seconds`), and whether the
+last-updated time is shown (`show_updated`). Deduplicated orders are sorted oldest first and
+applied atomically once all pages complete in a cycle, preserving the ten-second TV
+visual page rotation. At desktop widths, each column renders complete bill or order numbers in
+readable rows and independently rotates measured pages every ten seconds when needed, showing a
+multi-page indicator (`1 / N`, page dots, and a `+count` overflow pill) and a ten-second progress
+bar in the column header when orders span multiple pages. Newly ready
+orders take priority on the next rotation, interleaved with existing pages. At narrow widths the rows
+remain in one scrollable flow. A failed poll retains the last successful orders and reports that the
+feed is stale. Multi-page poll cycles automatically pace their interval above the configured refresh
+time when necessary to stay within the 120 requests per minute API limit. The same settings card
+shows the display URL with copy and open actions. Strings come from the `customerDisplay` message
+namespace.
 
 An owner or manager can also pair a standalone device (a TV or tablet browser) from the same card.
 The card loads the POS server's LAN addresses and uses the selected address for both the display URL
@@ -594,32 +693,37 @@ clearly labelled local preview can be selected before pairing. Switching address
 one-time link without creating another token. If no LAN address is available, the card says so and
 offers only the local preview; if address lookup fails, it shows an error and retry action. The board
 moves the token from the URL fragment into `localStorage` and polls
-`GET /api/customer-display/feed` with it instead of using a staff session, so it needs no login and
-can read nothing but order numbers and statuses. When the feed answers `401` (the token was
-revoked), the board clears the stored token and orders, then shows an unpaired screen.
+`GET /api/customer-display/feed` ([API reference](../reference/api.md#customer-display-feed)) with
+it instead of using a staff session, so it needs no login and can read nothing but order numbers and
+statuses. It follows `next_cursor` across pages (100 orders
+per page, up to 50 pages) to display the complete eligible queue, deduplicating orders and updating
+the board state atomically per poll cycle. When the feed answers `401` (the token was revoked),
+in-flight requests abort immediately, the board clears the stored token and orders, and shows an
+unpaired screen.
 
 ## Tech stack
 
-| Layer | Technology |
-| --- | --- |
-| Framework | Next.js 16 App Router |
-| UI runtime | React 19 |
-| State | Zustand 5 |
-| Styling | Tailwind CSS v4 |
-| Components | shadcn/ui primitives vendored in `src/components/ui`, built on `radix-ui` |
-| Icons | lucide-react |
-| API client | axios |
-| Notifications | react-hot-toast |
-| Messages | use-intl |
-| Drag and drop | `@dnd-kit/react` and `@dnd-kit/dom` |
-| Drawer | vaul |
+| Layer            | Technology                                                                         |
+| ---------------- | ---------------------------------------------------------------------------------- |
+| Framework        | Next.js 16 App Router                                                              |
+| UI runtime       | React 19                                                                           |
+| State            | Zustand 5                                                                          |
+| Styling          | Tailwind CSS v4                                                                    |
+| Components       | shadcn/ui primitives vendored in `src/components/ui`, built on `radix-ui`          |
+| Icons            | lucide-react                                                                       |
+| API client       | axios                                                                              |
+| Notifications    | react-hot-toast                                                                    |
+| Messages         | use-intl                                                                           |
+| Drag and drop    | `@dnd-kit/react` and `@dnd-kit/dom`                                                |
+| Drawer           | vaul                                                                               |
 | Receipt encoding | `@point-of-sale/receipt-printer-encoder`, plus the shared kernel in `shared/print` |
-| Device I/O | WebUSB (`navigator.usb`) and the `window.electronAPI` bridge |
-| Image handling | react-dropzone, react-easy-crop |
-| Phone numbers | libphonenumber-js |
+| Device I/O       | WebUSB (`navigator.usb`) and the `window.electronAPI` bridge                       |
+| Image handling   | react-dropzone, react-easy-crop                                                    |
+| Phone numbers    | libphonenumber-js                                                                  |
 
-The `shadcn` CLI is a development dependency used to add primitives; the primitives themselves are
-committed under `src/components/ui` and are edited in place.
+The `shadcn` CLI can be invoked on demand via `npx shadcn` to add primitives; the primitives under
+`src/components/ui` and the Tailwind utilities in `src/app/shadcn-tailwind.css` are vendored in the
+repository and edited in place.
 
 ## Project structure
 
@@ -628,7 +732,7 @@ frontend/src/
 ├── app/                        App Router routes
 │   ├── (dashboard)/            Authenticated shell: AuthGuard, title bar, sidebar, status bar
 │   │   ├── addon-groups/  customers/  dashboard/  inventory/  kds/
-│   │   ├── order-history-demo/  orders/  pos/  print-test/  products/
+│   │   ├── audit/  order-history-demo/  orders/  pos/  print-test/  products/
 │   │   ├── settings/  staff/  support/  tables/  whatsapp/
 │   ├── auth/                   login, register, recover
 │   ├── customer-display/       Customer-facing order-status board
@@ -636,49 +740,57 @@ frontend/src/
 │   ├── server-standalone/      Standalone Server App, on the :3003 base port
 │   └── setup/                  First-run setup wizard
 ├── components/
+│   ├── audit/                  Audit filters, entry drawer, prune dialog, record history
 │   ├── dashboard/              Cash close, cash drawer movement, shift open and close
 │   ├── kds/                    Kitchen display, login, tabs and kanban views
 │   ├── layout/                 Title bar, sidebar, status bar, auth guard, theme sync
 │   ├── orders/                 Order card, history grid, refund modal
-│   ├── pos/                    Cart, product grid, payment, number pad, checkout modals
+│   ├── pos/                    Cart, product grid, payment, number pad, checkout modals,
+│   │                           payment queue drawer, payment ticket modal
 │   ├── products/               Product image uploader
 │   ├── providers/              I18nProvider
+│   ├── removal/                Delete, archive, and restore dialogs
+│   ├── sound/                  Alert banners and the per-device sound control
 │   ├── settings/               The settings screen's building blocks:
-│   │   BetaChannelToggle, ChargesSettingsCard, CurrencyResetDialog, DatabaseSettingsTab,
-│   │   GeneralSettingsTab, HealthCheckDialog,
-│   │   InitializeDatabaseDialog, LocalePreferencesPanel, MasterPinPrompt,
-│   │   PaymentMethodsSettings, PermissionAuditLog, PermissionMatrix,
-│   │   PrintersSettingsTab, SettingsTabShell, TaxConfigurationPanel,
-│   │   Toggle, WhatsAppEnableCard
+│   │   BetaChannelToggle, ChargesSettingsCard, CountersSettingsTab,
+│   │   CurrencyResetDialog, DatabaseSettingsTab, GeneralSettingsTab,
+│   │   HealthCheckDialog, InitializeDatabaseDialog, LocalePreferencesPanel,
+│   │   MasterPinPrompt, PaymentMethodsSettings, PermissionAuditLog,
+│   │   SoundsSettingsTab,
+│   │   PermissionMatrix, PrintersSettingsTab, SettingsTabShell,
+│   │   TaxConfigurationPanel, Toggle, WhatsAppEnableCard
 │   ├── support/                The support hub: SupportTicketForm, DiagnosticsPanel
 │   ├── tables/                 Floorplan editor, table move modal, table turnover badge
 │   ├── ui/                     shadcn/ui primitives
 │   └── updates/                Update download prompt and install guard dialog
-├── hooks/                      Printer, KDS, theme, update, cash, and formatting hooks
+├── hooks/                      Printer, KDS, theme, update, cash, approver, and formatting hooks
 ├── lib/
-│   ├── i18n/                   Language registry, loader, and the 24 message files
+│   ├── i18n/                   Language registry, loader, and the 32 message files
 │   ├── printer/                Encoders, document builders, warnings, WebUSB bridge,
 │   │                           and the delivery-slip encoder and browser renderer
+│   ├── sound/                  Alert controller, audio engine, kitchen snapshot diff
 │   ├── updates/                Beta channel, auto-check, and restart-and-install helpers
 │   ├── api.ts                  The shared axios client for the authenticated pages
 │   ├── api-error.ts            Localized text for a backend error
 │   └── permissions.ts          tenantCan
-├── store/                      auth, cart, held-orders, pos-settings, theme
+├── store/                      auth, cart, charges, cloud-attention, held-orders,
+│                               orders-layout, pos-settings, session-events, theme
 └── types/                      Electron bridge declarations and the type-level contract
 ```
 
 ## Verification
 
-| Change | Check |
-| --- | --- |
-| Any renderer change | `npm run lint` and `npm run build:frontend` |
-| A message key, a new locale, or a changed label | `npm run i18n:check` |
-| A permission the renderer gates on | `npm run test:authorization-permissions` and `npm run test:auth-ui-deterministic` |
-| A new or renamed IPC channel | `npm run test:electron-api-contract` and `npm run test:printer-ipc` |
-| The sender check on a database channel | `npm run test:kds-window-hardening`, which drives `pick-restore-file`, `backup-database`, `restore-backup`, and `db-initialize` from an untrusted sender |
-| A print path, template, or column width | `npm run test:receipt-column-oracle` |
-| The courier slip | `npm run test:delivery-slip` |
-| A user-facing flow | `npm run test:e2e:browser` from the repository root |
+| Change                                          | Check                                                                                                                                                    |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Any renderer change                             | `npm run lint` and `npm run build:frontend`                                                                                                              |
+| A message key, a new locale, or a changed label | `npm run i18n:check`                                                                                                                                     |
+| A permission the renderer gates on              | `npm run test:authorization-permissions` and `npm run test:auth-ui-deterministic`                                                                        |
+| A new or renamed IPC channel                    | `npm run test:electron-api-contract` and `npm run test:printer-ipc`                                                                                      |
+| An IPC permission or settings authorization gate | `npm run test:settings-ipc-rbac` and `npm run test:update-ipc-sender-validation`                                                                         |
+| The sender check on a database channel          | `npm run test:kds-window-hardening`, which drives `pick-restore-file`, `backup-database`, `restore-backup`, and `db-initialize` from an untrusted sender |
+| A print path, template, or column width         | `npm run test:receipt-column-oracle`                                                                                                                     |
+| The courier slip                                | `npm run test:delivery-slip`                                                                                                                             |
+| A user-facing flow                              | `npm run test:e2e:browser` from the repository root                                                                                                      |
 
 `npm run build:frontend` is the check that catches a server-side construct: it is the only build
 that switches the export target on, so run it rather than a bare `next dev`.

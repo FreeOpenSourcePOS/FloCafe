@@ -33,7 +33,13 @@ const request = require('supertest');
 const { initDatabase, getDatabase, closeDatabase, now } = require('../main/db');
 const { printerRoutes } = require('../main/routes/printers');
 const { kitchenStationRoutes } = require('../main/routes/kitchen-stations');
-const { printReceipt, printReceiptDetailed } = require('../main/printers/thermal');
+const {
+  printReceipt,
+  printReceiptDetailed,
+  printViaNetwork,
+  validateNetworkPrinterTarget,
+} = require('../main/printers/thermal');
+const { setServerPort } = require('../main/server-state');
 const { cloudSync } = require('../main/services/cloud-sync');
 const { printerService } = require('../frontend/src/lib/printer/PrinterService');
 
@@ -86,7 +92,9 @@ getDatabase()
 const app = express();
 app.use(express.json());
 let currentUserId = 'owner-1';
-app.use((req: any, _res: any, next: any) => {
+let lastResLocals: Record<string, any> | undefined;
+app.use((req: any, res: any, next: any) => {
+  lastResLocals = res.locals;
   req.user = {
     userId: currentUserId,
     email: currentUserId === 'server-1' ? 'server@flo.local' : 'owner@flo.local',
@@ -155,7 +163,7 @@ function makeWebUsbTestDevice(productName: string, vendorId: number) {
     releaseInterface: async () => {},
     transferOut: async (_endpoint: number, data: ArrayBuffer) => {
       sent.push(Array.from(new Uint8Array(data)));
-      return { status: 'ok' };
+      return { status: 'ok', bytesWritten: data.byteLength };
     },
   };
   return { device, sent };
@@ -316,10 +324,65 @@ async function runTests() {
     }
     const onlyDefault = defaultId();
     assert(onlyDefault !== undefined, 'one printer remains and is default');
-    const refused = await request(app).delete(`/api/printers/${onlyDefault}`);
+
+    const originalConsoleError = console.error;
+    const loggedErrors: string[] = [];
+    console.error = (...args: any[]) => {
+      loggedErrors.push(args.map(String).join(' '));
+    };
+    let refused: any;
+    let unsetRefused: any;
+    let deletePostHogError: unknown;
+    let putPostHogError: unknown;
+    let deleteLoggedErrors: string[] = [];
+    let putLoggedErrors: string[] = [];
+    try {
+      refused = await request(app).delete(`/api/printers/${onlyDefault}`);
+      deletePostHogError = lastResLocals?.postHogError;
+      deleteLoggedErrors = [...loggedErrors];
+
+      loggedErrors.length = 0;
+      unsetRefused = await request(app)
+        .put(`/api/printers/${onlyDefault}`)
+        .send({ is_default: false });
+      putPostHogError = lastResLocals?.postHogError;
+      putLoggedErrors = [...loggedErrors];
+    } finally {
+      console.error = originalConsoleError;
+    }
+
     assert(
       refused.status === 409,
       `deleting the only default printer is refused (got ${refused.status})`,
+    );
+    assert(
+      refused.body?.error === 'Cannot delete the only default printer',
+      'deleting the only default printer returns the expected 409 reason',
+    );
+    assert(
+      deletePostHogError === undefined,
+      'deleting the only default printer does not set res.locals.postHogError',
+    );
+    assert(
+      !deleteLoggedErrors.some((msg) => msg.includes('[API] Internal error')),
+      'expected 409 on DELETE does not log [API] Internal error',
+    );
+
+    assert(
+      unsetRefused.status === 409,
+      `unsetting the only default printer is refused (got ${unsetRefused.status})`,
+    );
+    assert(
+      unsetRefused.body?.error === 'At least one printer must remain default',
+      'unsetting the only default printer returns the expected 409 reason',
+    );
+    assert(
+      putPostHogError === undefined,
+      'unsetting the only default printer does not set res.locals.postHogError',
+    );
+    assert(
+      !putLoggedErrors.some((msg) => msg.includes('[API] Internal error')),
+      'expected 409 on PUT does not log [API] Internal error',
     );
   }
 
@@ -661,6 +724,7 @@ async function runTests() {
     const webusbRes = await request(app).post('/api/printers').send({
       name: 'Counter WebUSB Printer',
       connection_type: 'webusb',
+      text_size: 'extra_large',
       is_default: true,
     });
     assert(
@@ -678,10 +742,11 @@ async function runTests() {
         serverPrintersRes.body.printers[0].name === 'Counter WebUSB Printer' &&
         serverPrintersRes.body.printers[0].connection_type === 'webusb' &&
         serverPrintersRes.body.printers[0].is_default === 1 &&
+        serverPrintersRes.body.printers[0].text_size === 'extra_large' &&
         serverPrintersRes.body.printers[0].readiness_state === 'configured' &&
         Object.keys(serverPrintersRes.body.printers[0]).sort().join(',') ===
-          'connection_type,id,is_default,name,readiness_state',
-      'printing.execute receives only default-printer readiness fields',
+          'connection_type,id,is_default,name,readiness_state,text_size',
+      'printing.execute receives only default-printer readiness fields including text_size',
     );
 
     const deniedKickRes = await request(app).post('/api/printers/kick-drawer');
@@ -844,6 +909,121 @@ async function runTests() {
       } else {
         delete (globalThis as any).navigator;
       }
+    }
+  }
+
+  // ── Test 11: compatibility-preserving network printer target hardening ──
+  console.log('\nTest 11: compatibility-preserving network printer target hardening');
+  {
+    const blockedTargets = [
+      { ip: '169.254.169.254', port: 80, label: 'IPv4 cloud metadata' },
+      { ip: '169.254.43518', port: 80, label: 'shorthand 3-part IPv4 cloud metadata' },
+      { ip: '::ffff:169.254.169.254', port: 9100, label: 'IPv4-mapped cloud metadata' },
+      { ip: 'fd00:ec2::254', port: 80, label: 'AWS IPv6 metadata' },
+      { ip: 'metadata.google.internal', port: 80, label: 'GCP metadata hostname' },
+      { ip: 'metadata.google.internal.', port: 80, label: 'GCP metadata FQDN with trailing dot' },
+      { ip: 'metadata', port: 80, label: 'metadata short hostname' },
+      { ip: 'instance-data', port: 80, label: 'instance-data short hostname' },
+      { ip: '...', port: 9100, label: 'dot-only hostname' },
+      { ip: '0.0.0.0', port: 9100, label: 'IPv4 unspecified' },
+      { ip: '0', port: 9100, label: 'single-integer IPv4 unspecified' },
+      { ip: '0.0', port: 9100, label: 'shorthand 2-part IPv4 unspecified' },
+      { ip: '255.255.255.255', port: 9100, label: 'IPv4 broadcast' },
+      { ip: '::', port: 9100, label: 'IPv6 unspecified' },
+      { ip: '127.0.0.1', port: 3001, label: 'loopback API port 3001' },
+      { ip: '127.1', port: 3001, label: 'shorthand 2-part loopback API port 3001' },
+      { ip: '127.0.1', port: 3002, label: 'shorthand 3-part loopback KDS port 3002' },
+      { ip: '2130706433', port: 3003, label: 'decimal integer loopback Server App port 3003' },
+      { ip: '0177.0.0.1', port: 3001, label: 'octal loopback API port 3001' },
+      { ip: '0x7f.0.0.1', port: 3001, label: 'hexadecimal loopback API port 3001' },
+      { ip: 'localhost', port: 3002, label: 'localhost KDS port 3002' },
+      { ip: 'localhost.', port: 3002, label: 'localhost FQDN KDS port 3002' },
+      { ip: '::1', port: 3003, label: 'IPv6 loopback Server App port 3003' },
+      { ip: '::ffff:127.0.0.1', port: 3001, label: 'IPv4-mapped loopback port 3001' },
+    ];
+
+    for (const target of blockedTargets) {
+      const createRes = await request(app)
+        .post('/api/printers')
+        .send({
+          name: `Blocked ${target.label}`,
+          connection_type: 'network',
+          ip_address: target.ip,
+          port: target.port,
+        });
+      assert(
+        createRes.status === 400,
+        `POST rejects ${target.label} (${target.ip}:${target.port}) with 400 (got ${createRes.status})`,
+      );
+      const dispatchRes = await printViaNetwork(target.ip, target.port, Buffer.from('test'));
+      assert(
+        dispatchRes.ok === false && typeof dispatchRes.detail === 'string',
+        `printViaNetwork rejects ${target.label} at dispatch (${dispatchRes.detail})`,
+      );
+    }
+
+    const allowedTargets = [
+      { ip: '192.168.1.50', port: 9100, label: 'LAN IPv4 printer' },
+      { ip: '192.168.1.50', port: 3001, label: 'Remote LAN host on custom port 3001' },
+      { ip: '100.64.0.25', port: 9100, label: 'Tailscale CGNAT printer' },
+      { ip: '169.254.10.20', port: 9100, label: 'Legitimate IPv4 link-local printer' },
+      { ip: 'fe80::1', port: 9100, label: 'Legitimate IPv6 link-local printer' },
+      { ip: 'printer.local', port: 9100, label: 'mDNS hostname printer' },
+      { ip: '127.0.0.1', port: 9100, label: 'Loopback non-FloCafe printer port' },
+    ];
+
+    for (const target of allowedTargets) {
+      assert(
+        validateNetworkPrinterTarget(target.ip, target.port) === null,
+        `validateNetworkPrinterTarget allows ${target.label} (${target.ip}:${target.port})`,
+      );
+    }
+
+    const validNetRes = await request(app).post('/api/printers').send({
+      name: 'Valid Local Mock Printer',
+      connection_type: 'network',
+      ip_address: '127.0.0.1',
+      port: 9100,
+    });
+    assert(validNetRes.status === 201, 'POST allows loopback printer on port 9100');
+    const validNetId = validNetRes.body.printer.id;
+
+    // Partial PUT updating port to FloCafe's own server port on loopback must be rejected
+    const putBadPort = await request(app).put(`/api/printers/${validNetId}`).send({ port: 3001 });
+    assert(
+      putBadPort.status === 400,
+      `partial PUT changing port to 3001 on 127.0.0.1 printer is rejected (got ${putBadPort.status})`,
+    );
+
+    // Move printer to remote IP on port 3001 (allowed), then try partial PUT changing IP to 127.0.0.1
+    const putRemotePort = await request(app)
+      .put(`/api/printers/${validNetId}`)
+      .send({ ip_address: '192.168.1.50', port: 3001 });
+    assert(
+      putRemotePort.status === 200,
+      `PUT allows remote LAN printer on port 3001 (got ${putRemotePort.status})`,
+    );
+    const putBadIp = await request(app)
+      .put(`/api/printers/${validNetId}`)
+      .send({ ip_address: '127.0.0.1' });
+    assert(
+      putBadIp.status === 400,
+      `partial PUT changing ip_address to 127.0.0.1 when port is 3001 is rejected (got ${putBadIp.status})`,
+    );
+
+    // When active server port moves to 4301, 127.0.0.1:4301 is blocked and 127.0.0.1:3001 is allowed
+    setServerPort(4301);
+    try {
+      assert(
+        validateNetworkPrinterTarget('127.0.0.1', 4301) !== null,
+        'validateNetworkPrinterTarget blocks 127.0.0.1:4301 when setServerPort(4301) is active',
+      );
+      assert(
+        validateNetworkPrinterTarget('127.0.0.1', 3001) === null,
+        'validateNetworkPrinterTarget allows 127.0.0.1:3001 when server port moved to 4301',
+      );
+    } finally {
+      setServerPort(3001);
     }
   }
 

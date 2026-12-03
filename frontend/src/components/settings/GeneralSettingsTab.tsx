@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Building2, Hash, CreditCard, Lock, Upload, Trash2 } from 'lucide-react';
 import { useTranslations, useLocale } from 'use-intl';
-import { processReceiptLogoFile } from '@/lib/printer/logo-processor';
+import { getThermalPreviewDataUrl, processReceiptLogoFile } from '@/lib/printer/logo-processor';
 import { Ltr } from '@/components/layout/Ltr';
 import { Toggle } from '@/components/settings/Toggle';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
@@ -20,11 +20,12 @@ import {
   type CalendarMode,
 } from '@/lib/countries';
 import { dialCodeFor } from '@/lib/phone';
-import { usePosSettingsStore } from '@/store/pos-settings';
+import { applyServiceModelChange, usePosSettingsStore } from '@/store/pos-settings';
 import { useAuthStore } from '@/store/auth';
 import { LANGUAGES, TENANT_STATUS_LABEL_KEYS, type Language } from '@/lib/i18n';
 import api from '@/lib/api';
 import toast from 'react-hot-toast';
+import { isInstagramUsernameInput } from '@shared/instagram';
 
 const SELECTABLE_LANGUAGES: Language[] = (Object.keys(LANGUAGES) as Language[]).filter(
   (lang) => LANGUAGES[lang].selectable,
@@ -69,6 +70,7 @@ export interface BusinessForm {
   numberDigits: DigitMode;
   calendar: CalendarMode;
   billingType: 'postpaid' | 'prepaid';
+  serviceModel: 'qsr' | 'finedine' | 'hybrid';
   tablesRequired: boolean;
   taxRegistered: boolean;
   taxRegistrationNumber: string;
@@ -126,6 +128,7 @@ export interface GeneralSettingsTabProps {
   setOrderNumberForm: React.Dispatch<React.SetStateAction<OrderNumberForm>>;
   markHydrationTouched: (field: string) => void;
   onRequestCurrencyChange: (currency: string) => void;
+  onLogoUploaded?: () => void;
 }
 
 export function GeneralSettingsTab({
@@ -139,6 +142,7 @@ export function GeneralSettingsTab({
   setOrderNumberForm,
   markHydrationTouched,
   onRequestCurrencyChange,
+  onLogoUploaded,
 }: GeneralSettingsTabProps) {
   const t = useTranslations('settings');
   const tCommon = useTranslations('common');
@@ -156,6 +160,10 @@ export function GeneralSettingsTab({
   );
 
   const sortedCountries = useMemo(() => sortCountriesByLocalizedName(COUNTRIES, locale), [locale]);
+  const thermalLogoPreview = useMemo(
+    () => getThermalPreviewDataUrl(form.receiptLogoRaster),
+    [form.receiptLogoRaster],
+  );
   const [sampleOrderDate] = useState(() => new Date().toISOString().slice(0, 10).replace(/-/g, ''));
 
   const TAX_ID_WARNING_MAX_LENGTH = 24;
@@ -173,7 +181,10 @@ export function GeneralSettingsTab({
   return (
     <SettingsTabShell>
       {/* Store Details - editable for admin, readonly otherwise */}
-      <div className="lg:col-span-2 bg-card rounded-xl border border-border p-6">
+      <div
+        data-setting-section="store-details"
+        className="lg:col-span-2 bg-card rounded-xl border border-border p-6"
+      >
         <div className="flex items-center gap-2 mb-4">
           <Building2 size={20} className="text-muted-foreground" />
           <h2 className="font-semibold text-foreground">{t('storeDetails')}</h2>
@@ -204,7 +215,7 @@ export function GeneralSettingsTab({
             )}
           </div>
           {/* Country, Timezone, Currency in single line with individual headings */}
-          <div className="md:col-span-2 space-y-2">
+          <div data-setting-section="store-currency" className="md:col-span-2 space-y-2 rounded-lg">
             {/* Headings */}
             <div className="grid grid-cols-3 gap-2">
               <label className="text-sm text-muted-foreground">{t('country')}</label>
@@ -308,7 +319,10 @@ export function GeneralSettingsTab({
           </div>
 
           {/* Business Day Start Time */}
-          <div className="md:col-span-2 space-y-1.5">
+          <div
+            data-setting-section="store-business-day"
+            className="md:col-span-2 space-y-1.5 rounded-lg"
+          >
             <label htmlFor="business-day-start-time" className="text-sm text-muted-foreground">
               {t('businessDayStartTime')}
             </label>
@@ -359,46 +373,89 @@ export function GeneralSettingsTab({
             }}
           />
           <div>
-            <label className="block text-sm text-muted-foreground mb-1">{t('billingType')}</label>
+            <label className="block text-sm text-muted-foreground mb-1">{t('serviceModel')}</label>
             {isAdmin ? (
               <select
-                value={form.billingType}
+                value={form.serviceModel}
                 onChange={(e) => {
-                  markHydrationTouched('billingType');
-                  setForm((p) => ({ ...p, billingType: e.target.value as 'postpaid' | 'prepaid' }));
+                  const nextModel = e.target.value as BusinessForm['serviceModel'];
+                  const { touchedFields } = applyServiceModelChange(form, nextModel);
+                  for (const field of touchedFields) {
+                    markHydrationTouched(field);
+                  }
+                  setForm((p) => applyServiceModelChange(p, nextModel).nextForm);
                 }}
                 className="w-full px-3 py-2 text-sm border border-border rounded-lg outline-none focus:ring-2 focus:ring-brand bg-card"
               >
-                <option value="postpaid">{t('billingTypePostpaid')}</option>
-                <option value="prepaid">{t('billingTypePrepaid')}</option>
-              </select>
-            ) : (
-              <p className="font-medium text-foreground capitalize">{form.billingType}</p>
-            )}
-          </div>
-          <div>
-            <label className="block text-sm text-muted-foreground mb-1">
-              {t('tablesRequired')}
-            </label>
-            {isAdmin ? (
-              <select
-                value={form.tablesRequired ? 'yes' : 'no'}
-                onChange={(e) => {
-                  markHydrationTouched('tablesRequired');
-                  setForm((p) => ({ ...p, tablesRequired: e.target.value === 'yes' }));
-                }}
-                className="w-full px-3 py-2 text-sm border border-border rounded-lg outline-none focus:ring-2 focus:ring-brand bg-card"
-              >
-                <option value="yes">{t('tablesRequiredYes')}</option>
-                <option value="no">{t('tablesRequiredNo')}</option>
+                <option value="qsr">{t('serviceModelQsr')}</option>
+                <option value="finedine">{t('serviceModelFinedine')}</option>
+                <option value="hybrid">{t('serviceModelHybrid')}</option>
               </select>
             ) : (
               <p className="font-medium text-foreground">
-                {form.tablesRequired ? t('yes') : t('no')}
+                {t(
+                  form.serviceModel === 'qsr'
+                    ? 'serviceModelQsr'
+                    : form.serviceModel === 'hybrid'
+                      ? 'serviceModelHybrid'
+                      : 'serviceModelFinedine',
+                )}
               </p>
             )}
+            {form.serviceModel === 'hybrid' && (
+              <p className="text-xs text-muted-foreground mt-1">{t('serviceModelHybridHint')}</p>
+            )}
           </div>
-          <div>
+          {form.serviceModel !== 'hybrid' && (
+            <>
+              <div>
+                <label className="block text-sm text-muted-foreground mb-1">
+                  {t('billingType')}
+                </label>
+                {isAdmin ? (
+                  <select
+                    value={form.billingType}
+                    onChange={(e) => {
+                      markHydrationTouched('billingType');
+                      setForm((p) => ({
+                        ...p,
+                        billingType: e.target.value as 'postpaid' | 'prepaid',
+                      }));
+                    }}
+                    className="w-full px-3 py-2 text-sm border border-border rounded-lg outline-none focus:ring-2 focus:ring-brand bg-card"
+                  >
+                    <option value="postpaid">{t('billingTypePostpaid')}</option>
+                    <option value="prepaid">{t('billingTypePrepaid')}</option>
+                  </select>
+                ) : (
+                  <p className="font-medium text-foreground capitalize">{form.billingType}</p>
+                )}
+              </div>
+              <div>
+                <label className="block text-sm text-muted-foreground mb-1">
+                  {t('tablesRequired')}
+                </label>
+                {isAdmin ? (
+                  <select
+                    value={form.tablesRequired ? 'yes' : 'no'}
+                    onChange={(e) => {
+                      markHydrationTouched('tablesRequired');
+                      setForm((p) => ({ ...p, tablesRequired: e.target.value === 'yes' }));
+                    }}
+                    className="w-full px-3 py-2 text-sm border border-border rounded-lg outline-none focus:ring-2 focus:ring-brand bg-card"
+                  >
+                    <option value="yes">{t('tablesRequiredYes')}</option>
+                    <option value="no">{t('tablesRequiredNo')}</option>
+                  </select>
+                ) : (
+                  <p className="font-medium text-foreground">
+                    {form.tablesRequired ? t('yes') : t('no')}
+                  </p>
+                )}
+              </div>
+            </>
+          )}
+          <div data-setting-section="store-tax-id" className="rounded-lg">
             <label className="block text-sm text-muted-foreground mb-1">{t('taxRegistered')}</label>
             {isAdmin ? (
               <select
@@ -497,9 +554,16 @@ export function GeneralSettingsTab({
                 type="text"
                 value={form.instagramHandle}
                 onChange={(e) => {
+                  const next = e.target.value;
+                  // Shortening stays allowed so an older invalid value can be edited out.
+                  if (!isInstagramUsernameInput(next) && next.length >= form.instagramHandle.length)
+                    return;
                   markHydrationTouched('instagramHandle');
-                  setForm((p) => ({ ...p, instagramHandle: e.target.value }));
+                  setForm((p) => ({ ...p, instagramHandle: next }));
                 }}
+                dir="ltr"
+                autoCapitalize="none"
+                spellCheck={false}
                 placeholder={t('instagramPlaceholder')}
                 className="w-full px-3 py-2 text-sm border border-border rounded-lg outline-none focus:ring-2 focus:ring-brand"
               />
@@ -510,7 +574,10 @@ export function GeneralSettingsTab({
           </div>
 
           {/* Receipt Store Logo */}
-          <div className="md:col-span-2 pt-4 border-t border-border">
+          <div
+            data-setting-section="store-logo"
+            className="md:col-span-2 pt-4 border-t border-border rounded-lg"
+          >
             <label className="block text-sm font-medium text-foreground mb-1">
               {t('storeLogo')}
             </label>
@@ -518,7 +585,7 @@ export function GeneralSettingsTab({
             {isAdmin ? (
               <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
                 {form.receiptLogo ? (
-                  <div className="flex items-center gap-4">
+                  <div className="flex flex-wrap items-center gap-4">
                     <div className="p-2 border border-border rounded-lg bg-white dark:bg-zinc-900 shadow-sm">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
@@ -527,6 +594,16 @@ export function GeneralSettingsTab({
                         className="max-h-16 max-w-[200px] object-contain"
                       />
                     </div>
+                    {thermalLogoPreview ? (
+                      <div className="p-2 border border-dashed border-border rounded-lg bg-white shadow-sm">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={thermalLogoPreview}
+                          alt={`${t('storeLogo')} (1-bit)`}
+                          className="max-h-16 max-w-[200px] object-contain"
+                        />
+                      </div>
+                    ) : null}
                     <button
                       type="button"
                       onClick={() => {
@@ -547,7 +624,7 @@ export function GeneralSettingsTab({
                       <span>{t('uploadLogo')}</span>
                       <input
                         type="file"
-                        accept="image/png,image/jpeg,image/webp"
+                        accept="image/*,.bmp,.svg,.webp,.png,.jpg,.jpeg,.gif,.avif"
                         className="hidden"
                         onChange={async (e) => {
                           const file = e.target.files?.[0];
@@ -562,6 +639,7 @@ export function GeneralSettingsTab({
                               receiptLogo: originalDataUrl,
                               receiptLogoRaster: rasterJson,
                             }));
+                            onLogoUploaded?.();
                             toast.success(t('logoUploaded'));
                           } catch (err) {
                             const msg =
@@ -593,7 +671,10 @@ export function GeneralSettingsTab({
       </div>
 
       {/* Number Formats */}
-      <div className="bg-card rounded-xl border border-border p-6">
+      <div
+        data-setting-section="order-number-format"
+        className="bg-card rounded-xl border border-border p-6"
+      >
         <div className="flex items-center gap-2 mb-4">
           <Hash size={20} className="text-muted-foreground" />
           <h2 className="font-semibold text-foreground">{t('orderNumberFormat')}</h2>
@@ -637,7 +718,7 @@ export function GeneralSettingsTab({
               <Ltr>
                 {[
                   orderNumberForm.prefix,
-                  orderNumberForm.includeDate ? sampleOrderDate : '',
+                  orderNumberForm.includeDate || orderNumberForm.resetDaily ? sampleOrderDate : '',
                   '0001',
                 ]
                   .filter(Boolean)
@@ -648,24 +729,27 @@ export function GeneralSettingsTab({
         </div>
 
         <div className="mt-5 pt-5 border-t border-border space-y-3">
-          <div className="flex items-center justify-between py-2">
-            <div>
-              <span className="text-sm text-foreground">{t('orderNumberIncludeDate')}</span>
-              <p className="text-xs text-muted-foreground">{t('orderNumberIncludeDateHint')}</p>
+          {!orderNumberForm.resetDaily && (
+            <div className="flex items-center justify-between py-2">
+              <div>
+                <span className="text-sm text-foreground">{t('orderNumberIncludeDate')}</span>
+                <p className="text-xs text-muted-foreground">{t('orderNumberIncludeDateHint')}</p>
+              </div>
+              <Toggle
+                value={orderNumberForm.includeDate}
+                label={t('orderNumberIncludeDate')}
+                disabled={!isAdmin}
+                onChange={
+                  isAdmin
+                    ? (v) => {
+                        markHydrationTouched('includeDate');
+                        setOrderNumberForm((p) => ({ ...p, includeDate: v }));
+                      }
+                    : () => {}
+                }
+              />
             </div>
-            <Toggle
-              value={orderNumberForm.includeDate}
-              label={t('orderNumberIncludeDate')}
-              onChange={
-                isAdmin
-                  ? (v) => {
-                      markHydrationTouched('includeDate');
-                      setOrderNumberForm((p) => ({ ...p, includeDate: v }));
-                    }
-                  : () => {}
-              }
-            />
-          </div>
+          )}
           <div className="flex items-center justify-between py-2">
             <div>
               <span className="text-sm text-foreground">{t('orderNumberResetDaily')}</span>
@@ -674,6 +758,7 @@ export function GeneralSettingsTab({
             <Toggle
               value={orderNumberForm.resetDaily}
               label={t('orderNumberResetDaily')}
+              disabled={!isAdmin}
               onChange={
                 isAdmin
                   ? (v) => {
@@ -722,7 +807,8 @@ export function GeneralSettingsTab({
                 <Ltr>
                   {[
                     orderNumberForm.invoicePrefix,
-                    orderNumberForm.invoiceIncludePeriod
+                    orderNumberForm.invoiceIncludePeriod ||
+                    orderNumberForm.invoiceResetPeriod !== 'never'
                       ? invoicePreviewSegment(
                           orderNumberForm.invoiceResetPeriod,
                           orderNumberForm.invoiceFinancialYearStartMonth,
@@ -809,33 +895,39 @@ export function GeneralSettingsTab({
             )}
           </div>
 
-          <div className="mt-5 pt-5 border-t border-border">
-            <div className="flex items-center justify-between py-2">
-              <div>
-                <span className="text-sm text-foreground">{t('invoiceNumberIncludePeriod')}</span>
-                <p className="text-xs text-muted-foreground">
-                  {t('invoiceNumberIncludePeriodHint')}
-                </p>
+          {orderNumberForm.invoiceResetPeriod === 'never' && (
+            <div className="mt-5 pt-5 border-t border-border">
+              <div className="flex items-center justify-between py-2">
+                <div>
+                  <span className="text-sm text-foreground">{t('invoiceNumberIncludePeriod')}</span>
+                  <p className="text-xs text-muted-foreground">
+                    {t('invoiceNumberIncludePeriodHint')}
+                  </p>
+                </div>
+                <Toggle
+                  value={orderNumberForm.invoiceIncludePeriod}
+                  label={t('invoiceNumberIncludePeriod')}
+                  disabled={!isAdmin}
+                  onChange={
+                    isAdmin
+                      ? (v) => {
+                          markHydrationTouched('invoiceIncludePeriod');
+                          setOrderNumberForm((p) => ({ ...p, invoiceIncludePeriod: v }));
+                        }
+                      : () => {}
+                  }
+                />
               </div>
-              <Toggle
-                value={orderNumberForm.invoiceIncludePeriod}
-                label={t('invoiceNumberIncludePeriod')}
-                onChange={
-                  isAdmin
-                    ? (v) => {
-                        markHydrationTouched('invoiceIncludePeriod');
-                        setOrderNumberForm((p) => ({ ...p, invoiceIncludePeriod: v }));
-                      }
-                    : () => {}
-                }
-              />
             </div>
-          </div>
+          )}
         </div>
       </div>
 
       {/* Subscription */}
-      <div className="bg-card rounded-xl border border-border p-6">
+      <div
+        data-setting-section="subscription"
+        className="bg-card rounded-xl border border-border p-6"
+      >
         <div className="flex items-center gap-2 mb-4">
           <CreditCard size={20} className="text-muted-foreground" />
           <h2 className="font-semibold text-foreground">{t('subscription')}</h2>
@@ -861,7 +953,9 @@ export function GeneralSettingsTab({
             <p className="text-sm text-muted-foreground mb-1">{t('languages')}</p>
             <select
               value={language}
+              disabled={!isAdmin}
               onChange={(e) => {
+                if (!isAdmin) return;
                 const lang = e.target.value as Language;
                 const prev = usePosSettingsStore.getState().language;
                 const requestId = ++languageRequestId.current;
@@ -876,7 +970,7 @@ export function GeneralSettingsTab({
                   }
                 });
               }}
-              className="block w-full rounded-md border-border shadow-sm focus:border-brand focus:ring-brand sm:text-sm px-3 py-2 border"
+              className="block w-full rounded-md border-border shadow-sm focus:border-brand focus:ring-brand sm:text-sm px-3 py-2 border disabled:bg-muted disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {SELECTABLE_LANGUAGES.map((lang) => (
                 <option key={lang} value={lang}>

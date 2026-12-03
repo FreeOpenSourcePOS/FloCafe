@@ -2,12 +2,15 @@ import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import Database from 'better-sqlite3';
 
 const nativeFs = require('node:fs') as typeof import('node:fs');
 
 const Module = require('module');
 const originalLoad = Module._load;
 const testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-production-restore-'));
+
+let safeStorageAvailable = false;
 
 Module._load = function (request: string, parent: unknown, isMain: boolean) {
   if (request === 'electron') {
@@ -17,13 +20,24 @@ Module._load = function (request: string, parent: unknown, isMain: boolean) {
         getPath: () => testDir,
         getVersion: () => 'test',
       },
+      safeStorage: {
+        isEncryptionAvailable: () => safeStorageAvailable,
+        encryptString: (value: string) =>
+          Buffer.from('enc:' + Buffer.from(value, 'utf8').toString('base64')),
+        decryptString: (value: Buffer) => {
+          const text = value.toString();
+          if (!text.startsWith('enc:')) throw new Error('not decryptable');
+          return Buffer.from(text.slice(4), 'base64').toString('utf8');
+        },
+      },
     };
   }
   return originalLoad.apply(this, arguments as any);
 };
 
-import Database from 'better-sqlite3';
-import {
+const {
+  autoRepairSchemaDrift,
+  getSchemaVersionFromBackup,
   closeDatabase,
   createBackup,
   beginDatabaseReplacementJournal,
@@ -32,10 +46,15 @@ import {
   getDatabase,
   getDbPath,
   initDatabase,
+  listBackups,
   restoreBackup,
   validateInventoryLedgerDatabase,
-} from '../main/db';
-import { adjustProductStock } from '../main/services/inventory';
+  buildIdealSchemaDb,
+} = require('../main/db') as typeof import('../main/db');
+const { adjustProductStock } =
+  require('../main/services/inventory') as typeof import('../main/services/inventory');
+const { clearJWTSecretCache, getJWTSecret, JWT_SECRET_SAFE_STORAGE_MARKER } =
+  require('../main/security/jwt-secret') as typeof import('../main/security/jwt-secret');
 
 function assertNoRestoreAttachment(): void {
   const attached = getDatabase().prepare('PRAGMA database_list').all() as { name: string }[];
@@ -124,6 +143,297 @@ async function run() {
     const currentVersion = getCurrentSchemaVersion();
     const { path: sameSchemaBackup } = await createBackup();
 
+    for (const missing of ['table', 'row'] as const) {
+      const legacyPath = path.join(testDir, `same-schema-without-meta-${missing}.db`);
+      fs.copyFileSync(sameSchemaBackup, legacyPath);
+      const legacyDb = new Database(legacyPath);
+      if (missing === 'table') legacyDb.exec('DROP TABLE _flo_meta');
+      else legacyDb.prepare("DELETE FROM _flo_meta WHERE key = 'schema_version'").run();
+      legacyDb.close();
+      const originalBytes = fs.readFileSync(legacyPath);
+      assert.equal(
+        getSchemaVersionFromBackup(legacyPath),
+        currentVersion,
+        'SQLite user_version identifies a backup without a metadata stamp',
+      );
+      const restoredLegacy = restoreBackup(legacyPath, true);
+      assert.equal(
+        restoredLegacy.success,
+        true,
+        `same-version backup without metadata ${missing} restores`,
+      );
+      assert.ok(
+        getDatabase().prepare("SELECT id FROM products WHERE id = 'restore-product'").get(),
+        'restored business data survives',
+      );
+      assert.deepEqual(
+        fs.readFileSync(legacyPath),
+        originalBytes,
+        'the selected backup is not modified',
+      );
+    }
+
+    const malformedMetadata = path.join(testDir, 'malformed-schema-metadata.db');
+    fs.copyFileSync(sameSchemaBackup, malformedMetadata);
+    {
+      const malformedDb = new Database(malformedMetadata);
+      malformedDb
+        .prepare("UPDATE _flo_meta SET value = ? WHERE key = 'schema_version'")
+        .run(`${currentVersion}invalid`);
+      malformedDb.close();
+    }
+    assert.equal(
+      getSchemaVersionFromBackup(malformedMetadata),
+      null,
+      'malformed metadata is not replaced by the SQLite version',
+    );
+    assert.equal(
+      restoreBackup(malformedMetadata, true).success,
+      false,
+      'malformed metadata cannot be restored',
+    );
+
+    const zeroMetadata = path.join(testDir, 'zero-schema-metadata.db');
+    fs.copyFileSync(sameSchemaBackup, zeroMetadata);
+    {
+      const zeroDb = new Database(zeroMetadata);
+      zeroDb.prepare("UPDATE _flo_meta SET value = '0' WHERE key = 'schema_version'").run();
+      zeroDb.close();
+    }
+    assert.equal(
+      getSchemaVersionFromBackup(zeroMetadata),
+      null,
+      'zero metadata version is rejected instead of passing preflight or falling back',
+    );
+    assert.equal(
+      restoreBackup(zeroMetadata, true).success,
+      false,
+      'zero metadata version cannot be restored',
+    );
+
+    const conflictingMetadata = path.join(testDir, 'conflicting-schema-metadata.db');
+    fs.copyFileSync(sameSchemaBackup, conflictingMetadata);
+    {
+      const conflictingDb = new Database(conflictingMetadata);
+      conflictingDb.pragma(`user_version = ${currentVersion - 1}`);
+      conflictingDb.close();
+    }
+    assert.equal(
+      restoreBackup(conflictingMetadata, false).success,
+      false,
+      'conflicting metadata and header versions cannot be restored',
+    );
+
+    const newerWithoutMetadata = path.join(testDir, 'newer-without-metadata.db');
+    fs.copyFileSync(sameSchemaBackup, newerWithoutMetadata);
+    {
+      const newerDb = new Database(newerWithoutMetadata);
+      newerDb.exec('DROP TABLE _flo_meta');
+      newerDb.pragma(`user_version = ${currentVersion + 1}`);
+      newerDb.close();
+    }
+    assert.equal(
+      getSchemaVersionFromBackup(newerWithoutMetadata),
+      currentVersion + 1,
+      'the newer SQLite version is detected without metadata',
+    );
+    assert.equal(
+      restoreBackup(newerWithoutMetadata, true).success,
+      false,
+      'a newer backup is not restored',
+    );
+    const unrelatedDatabase = path.join(testDir, 'unrelated-database.db');
+    {
+      const unrelatedDb = new Database(unrelatedDatabase);
+      unrelatedDb.pragma(`user_version = ${currentVersion}`);
+      unrelatedDb.exec('CREATE TABLE unrelated (id INTEGER PRIMARY KEY)');
+      unrelatedDb.close();
+    }
+    assert.equal(
+      getSchemaVersionFromBackup(unrelatedDatabase),
+      currentVersion,
+      'a positive SQLite version can be read before full validation',
+    );
+    assert.equal(
+      restoreBackup(unrelatedDatabase, true).success,
+      false,
+      'a versioned non-Flo database fails the existing schema checks',
+    );
+    assert.ok(
+      getDatabase().prepare("SELECT id FROM products WHERE id = 'restore-product'").get(),
+      'rejected backups do not replace the live database',
+    );
+
+    const walLegacyDir = path.join(testDir, 'wal-legacy-source');
+    fs.mkdirSync(walLegacyDir, { recursive: true });
+    const walLegacyPath = path.join(walLegacyDir, 'wal-legacy.db');
+    fs.copyFileSync(sameSchemaBackup, walLegacyPath);
+    {
+      const walLegacyDb = new Database(walLegacyPath);
+      walLegacyDb.pragma('journal_mode = WAL');
+      walLegacyDb.exec('DROP TABLE _flo_meta');
+      walLegacyDb.pragma('wal_checkpoint(TRUNCATE)');
+      walLegacyDb.close();
+    }
+    assert.equal(
+      fs.existsSync(`${walLegacyPath}-wal`),
+      false,
+      'WAL legacy fixture has no WAL file',
+    );
+    assert.equal(
+      fs.existsSync(`${walLegacyPath}-shm`),
+      false,
+      'WAL legacy fixture has no SHM file',
+    );
+    const walLegacyBytes = fs.readFileSync(walLegacyPath);
+    fs.chmodSync(walLegacyDir, 0o500);
+    try {
+      assert.equal(
+        getSchemaVersionFromBackup(walLegacyPath),
+        currentVersion,
+        'probing a WAL-mode backup without _flo_meta reads positive user_version',
+      );
+      assert.equal(
+        fs.existsSync(`${walLegacyPath}-wal`),
+        false,
+        'probing WAL-mode backup leaves no WAL sidecar',
+      );
+      assert.equal(
+        fs.existsSync(`${walLegacyPath}-shm`),
+        false,
+        'probing WAL-mode backup leaves no SHM sidecar',
+      );
+      assert.deepEqual(
+        fs.readFileSync(walLegacyPath),
+        walLegacyBytes,
+        'probing WAL-mode backup does not mutate source bytes',
+      );
+      assert.equal(
+        restoreBackup(walLegacyPath, true).success,
+        true,
+        'restoring a WAL-mode backup without _flo_meta succeeds from read-only dir',
+      );
+      assert.equal(
+        fs.existsSync(`${walLegacyPath}-wal`),
+        false,
+        'restoring WAL-mode backup leaves no WAL sidecar',
+      );
+      assert.equal(
+        fs.existsSync(`${walLegacyPath}-shm`),
+        false,
+        'restoring WAL-mode backup leaves no SHM sidecar',
+      );
+    } finally {
+      fs.chmodSync(walLegacyDir, 0o700);
+    }
+
+    const managedWalLegacyName = 'flo-backup-2026-08-15T00-00-00-000Z-wallegacy.db';
+    const managedWalLegacyPath = path.join(testDir, 'backups', managedWalLegacyName);
+    fs.copyFileSync(walLegacyPath, managedWalLegacyPath);
+    const listedWalLegacy = listBackups().find((entry) => entry.fileName === managedWalLegacyName);
+    assert.equal(
+      listedWalLegacy?.schemaVersion,
+      currentVersion,
+      'listBackups reads positive user_version for managed WAL-mode backups without _flo_meta',
+    );
+    assert.equal(
+      fs.existsSync(`${managedWalLegacyPath}-wal`),
+      false,
+      'listing a managed WAL-mode backup creates no WAL sidecar',
+    );
+    assert.equal(
+      fs.existsSync(`${managedWalLegacyPath}-shm`),
+      false,
+      'listing a managed WAL-mode backup creates no SHM sidecar',
+    );
+    assert.equal(
+      restoreBackup(managedWalLegacyPath, true).success,
+      true,
+      'managed WAL-mode backup remains restorable after listing',
+    );
+    fs.unlinkSync(managedWalLegacyPath);
+
+    const walSidecarSource = path.join(testDir, 'wal-sidecar-source.db');
+    const walSidecarTarget = path.join(testDir, 'wal-sidecar-probed.db');
+    fs.copyFileSync(sameSchemaBackup, walSidecarSource);
+    const walSourceDb = new Database(walSidecarSource);
+    try {
+      walSourceDb.pragma('journal_mode = WAL');
+      walSourceDb.pragma('wal_autocheckpoint = 0');
+      walSourceDb.exec('DROP TABLE _flo_meta');
+      walSourceDb.pragma(`user_version = ${currentVersion - 1}`);
+      fs.copyFileSync(walSidecarSource, walSidecarTarget);
+      fs.copyFileSync(`${walSidecarSource}-wal`, `${walSidecarTarget}-wal`);
+    } finally {
+      walSourceDb.close();
+    }
+    const walTargetBytes = fs.readFileSync(walSidecarTarget);
+    const walTargetSidecarBytes = fs.readFileSync(`${walSidecarTarget}-wal`);
+    assert.equal(
+      getSchemaVersionFromBackup(walSidecarTarget),
+      currentVersion - 1,
+      'probing a WAL-mode backup with an uncheckpointed -wal sidecar reads committed version',
+    );
+    assert.equal(
+      fs.existsSync(`${walSidecarTarget}-shm`),
+      false,
+      'probing a -wal sidecar source creates no -shm sidecar beside the source',
+    );
+    assert.deepEqual(
+      fs.readFileSync(walSidecarTarget),
+      walTargetBytes,
+      'probing a -wal sidecar source leaves the .db bytes untouched',
+    );
+    assert.deepEqual(
+      fs.readFileSync(`${walSidecarTarget}-wal`),
+      walTargetSidecarBytes,
+      'probing a -wal sidecar source leaves the -wal bytes untouched',
+    );
+
+    const preLedgerLegacyPath = path.join(testDir, 'pre-v85-stocked-legacy.db');
+    fs.copyFileSync(
+      path.join(__dirname, 'fixtures/upgrade-snapshots/schema-v56-pre-tax-registration-rename.db'),
+      preLedgerLegacyPath,
+    );
+    {
+      const preLedgerDb = new Database(preLedgerLegacyPath);
+      preLedgerDb
+        .prepare(
+          "INSERT INTO users (id, name, email, password, role) VALUES ('pre-v85-owner', 'Legacy Owner', 'pre-v85@test.local', 'test-hash', 'owner')",
+        )
+        .run();
+      preLedgerDb
+        .prepare("INSERT INTO categories (id, name) VALUES ('pre-v85-cat', 'Pre-v85 Category')")
+        .run();
+      preLedgerDb
+        .prepare(
+          "INSERT INTO products (id, category_id, name, price, track_inventory, stock_quantity) VALUES ('pre-v85-stocked', 'pre-v85-cat', 'Pre-v85 Stocked', 120, 1, 7)",
+        )
+        .run();
+      preLedgerDb.close();
+    }
+    const preLedgerRestore = restoreBackup(preLedgerLegacyPath, false);
+    assert.equal(
+      preLedgerRestore.success,
+      true,
+      `metadata-free pre-v85 backup with positive stock_quantity restores (${preLedgerRestore.error || ''})`,
+    );
+    assert.equal(
+      (
+        getDatabase()
+          .prepare("SELECT stock_quantity FROM products WHERE id = 'pre-v85-stocked'")
+          .get() as { stock_quantity: number } | undefined
+      )?.stock_quantity,
+      7,
+      'pre-v85 stocked product survives forward migration',
+    );
+    assert.ok(
+      getDatabase()
+        .prepare("SELECT id FROM inventory_movements WHERE product_id = 'pre-v85-stocked'")
+        .get(),
+      'forward migration backfills inventory_movements for pre-v85 stocked product',
+    );
+
     // The selected source directory may be read-only (USB/image/network
     // mounts). Restore stages bytes in an application-owned temp directory and
     // must not require write access beside the backup itself.
@@ -142,6 +452,16 @@ async function run() {
     } finally {
       fs.chmodSync(readOnlySourceDir, 0o700);
     }
+
+    const uninitializedBackup = path.join(testDir, 'uninitialized-backup.db');
+    {
+      const blank = new Database(uninitializedBackup);
+      blank.exec('CREATE TABLE _flo_meta (key TEXT PRIMARY KEY, value TEXT)');
+      blank.close();
+    }
+    const uninitializedRestore = restoreBackup(uninitializedBackup, true);
+    assert.equal(uninitializedRestore.success, false, 'uninitialized backup is rejected');
+    assert.match(uninitializedRestore.error ?? '', /initialized/);
 
     const enabledKdsBackup = path.join(testDir, 'enabled-kds-backup.db');
     copyAndStamp(sameSchemaBackup, enabledKdsBackup, currentVersion);
@@ -189,16 +509,27 @@ async function run() {
           value: string;
         }
       ).value,
-      'false',
-      'direct restore preserves the current disabled KDS setting',
+      'true',
+      'direct restore uses the KDS setting from the selected backup',
     );
+    const rotatedJwtAfterRestore = (
+      getDatabase().prepare('SELECT value FROM settings WHERE key = ?').get('jwt_secret') as {
+        value: string;
+      }
+    ).value;
+    assert.match(
+      rotatedJwtAfterRestore,
+      /^[0-9a-f]{64}$/,
+      'direct restore rotates jwt_secret to a fresh 32-byte hex secret',
+    );
+    assert.notEqual(rotatedJwtAfterRestore, 'backup-jwt');
+    assert.notEqual(rotatedJwtAfterRestore, 'current-jwt');
     for (const [key, expected] of [
-      ['jwt_secret', 'current-jwt'],
-      ['cloud_api_key', 'current-cloud-key'],
-      ['cloud_device_secret', 'current-device-secret'],
-      ['cloud_pos_hash', 'current-pos-hash'],
-      ['telemetry_enabled', 'false'],
-      ['diagnostics_consent', 'false'],
+      ['cloud_api_key', 'backup-cloud-key'],
+      ['cloud_device_secret', 'backup-device-secret'],
+      ['cloud_pos_hash', 'backup-pos-hash'],
+      ['telemetry_enabled', 'true'],
+      ['diagnostics_consent', 'true'],
     ]) {
       assert.equal(
         (
@@ -207,8 +538,75 @@ async function run() {
           }
         ).value,
         expected,
-        `direct restore preserves current ${key}`,
+        `direct restore uses backup ${key}`,
       );
+    }
+
+    const safeStorageMarkerBackup = path.join(testDir, 'safe-storage-marker-backup.db');
+    copyAndStamp(sameSchemaBackup, safeStorageMarkerBackup, currentVersion);
+    const safeStorageMarkerDb = new Database(safeStorageMarkerBackup);
+    safeStorageMarkerDb.pragma('foreign_keys = OFF');
+    safeStorageMarkerDb
+      .prepare("UPDATE settings SET value = ? WHERE key = 'jwt_secret'")
+      .run(JWT_SECRET_SAFE_STORAGE_MARKER);
+    safeStorageMarkerDb.close();
+    const safeStorageMarkerRestore = restoreBackup(safeStorageMarkerBackup, true);
+    assert.equal(
+      safeStorageMarkerRestore.success,
+      true,
+      'restore succeeds when backup stores safe-storage:v1 marker',
+    );
+    const rotatedFromMarker = (
+      getDatabase().prepare('SELECT value FROM settings WHERE key = ?').get('jwt_secret') as {
+        value: string;
+      }
+    ).value;
+    assert.match(
+      rotatedFromMarker,
+      /^[0-9a-f]{64}$/,
+      'restore rotates safe-storage:v1 marker to a fresh 64-char hex secret',
+    );
+    clearJWTSecretCache();
+    assert.equal(
+      getJWTSecret(),
+      rotatedFromMarker,
+      'getJWTSecret succeeds after restoring a safe-storage:v1 backup without OS safeStorage',
+    );
+
+    const preRestoreEncryptedSecret = 'f'.repeat(64);
+    fs.writeFileSync(
+      path.join(testDir, 'jwt-secret.enc'),
+      Buffer.from('enc:' + Buffer.from(preRestoreEncryptedSecret, 'utf8').toString('base64')),
+      { mode: 0o600 },
+    );
+    safeStorageAvailable = true;
+    try {
+      const safeStorageEnabledRestore = restoreBackup(safeStorageMarkerBackup, true);
+      assert.equal(
+        safeStorageEnabledRestore.success,
+        true,
+        'restore succeeds when OS safeStorage is available',
+      );
+      clearJWTSecretCache();
+      const postRestoreSecret = getJWTSecret();
+      assert.match(postRestoreSecret, /^[0-9a-f]{64}$/);
+      assert.notEqual(
+        postRestoreSecret,
+        preRestoreEncryptedSecret,
+        'restore rotates jwt_secret instead of reusing pre-restore jwt-secret.enc when OS safeStorage is available',
+      );
+      assert.equal(
+        (
+          getDatabase().prepare('SELECT value FROM settings WHERE key = ?').get('jwt_secret') as {
+            value: string;
+          }
+        ).value,
+        JWT_SECRET_SAFE_STORAGE_MARKER,
+        'getJWTSecret migrates rotated secret into OS safeStorage',
+      );
+    } finally {
+      safeStorageAvailable = false;
+      fs.rmSync(path.join(testDir, 'jwt-secret.enc'), { force: true });
     }
 
     assert.equal(
@@ -232,13 +630,11 @@ async function run() {
     const currentOnlyRestore = restoreBackup(enabledKdsBackup, true);
     assert.equal(currentOnlyRestore.success, true, 'restore succeeds with a current-only user');
     assert.equal(
-      (
-        getDatabase()
-          .prepare('SELECT is_active FROM users WHERE id = ?')
-          .get('restore-current-only-user') as { is_active: number }
-      ).is_active,
-      1,
-      'current-only users survive restore',
+      getDatabase()
+        .prepare('SELECT is_active FROM users WHERE id = ?')
+        .get('restore-current-only-user'),
+      undefined,
+      'current-only users do not override the selected backup',
     );
 
     const missingStationBackup = path.join(testDir, 'missing-current-station.db');
@@ -252,19 +648,25 @@ async function run() {
       .prepare('DELETE FROM kitchen_stations WHERE id = ?')
       .run('restore-station-current');
     missingStationDb.close();
-    assert.throws(
-      () => restoreBackup(missingStationBackup, true),
-      /cannot preserve current (?:kitchen )?station/i,
-      'restore rejects a backup that cannot preserve current station assignments',
+    const missingStationRestore = restoreBackup(missingStationBackup, true);
+    assert.equal(
+      missingStationRestore.success,
+      true,
+      'restore accepts a valid backup without the current kitchen station',
     );
     assert.equal(
-      (
-        getDatabase()
-          .prepare('SELECT station_id FROM station_users WHERE user_id = ?')
-          .get('restore-station-chef') as { station_id: string }
-      ).station_id,
-      'restore-station-current',
-      'failed station-assignment restore leaves the current restriction intact',
+      getDatabase()
+        .prepare('SELECT station_id FROM station_users WHERE user_id = ?')
+        .get('restore-station-chef'),
+      undefined,
+      'station assignments absent from the backup remain absent',
+    );
+    assert.equal(
+      getDatabase()
+        .prepare('SELECT id FROM kitchen_stations WHERE id = ?')
+        .get('restore-station-current'),
+      undefined,
+      'kitchen stations absent from the backup remain absent',
     );
 
     const changedStationBackup = path.join(testDir, 'changed-station-security.db');
@@ -279,20 +681,20 @@ async function run() {
     assert.equal(
       changedStationRestore.success,
       true,
-      'restore preserves current station security configuration',
+      'restore accepts the station security configuration from the backup',
     );
     const restoredStationSecurity = getDatabase()
       .prepare('SELECT is_active, category_ids FROM kitchen_stations WHERE id = ?')
       .get('restore-station-current') as { is_active: number; category_ids: string };
     assert.equal(
       restoredStationSecurity.is_active,
-      1,
-      'restore preserves the current station active state',
+      0,
+      'restore uses the station active state from the backup',
     );
     assert.equal(
       restoredStationSecurity.category_ids,
-      '[]',
-      'restore preserves the current station categories',
+      '["different-category"]',
+      'restore uses the station categories from the backup',
     );
 
     const backupOnlyUserBackup = path.join(testDir, 'backup-only-user.db');
@@ -314,8 +716,44 @@ async function run() {
           .prepare('SELECT is_active FROM users WHERE id = ?')
           .get('restore-backup-only-chef') as { is_active: number }
       ).is_active,
-      0,
-      'backup-only users remain disabled after restore',
+      1,
+      'backup-only users keep their backed-up active state',
+    );
+
+    // An older-schema (data-only) restore must not abort because the live database has a
+    // kitchen station, or a station assignment, that the backup never knew about.
+    const liveOnlyStationBackup = path.join(testDir, 'older-without-live-station.db');
+    copyAndStamp(sameSchemaBackup, liveOnlyStationBackup, currentVersion - 1);
+    getDatabase()
+      .prepare(
+        `INSERT OR REPLACE INTO kitchen_stations (id, name, category_ids, is_active, created_at, updated_at)
+         VALUES ('restore-station-live-only', 'Live Only Station', '[]', 1, datetime('now'), datetime('now'))`,
+      )
+      .run();
+    getDatabase()
+      .prepare(
+        "INSERT OR REPLACE INTO station_users (user_id, station_id, created_at) VALUES ('restore-station-chef', 'restore-station-live-only', datetime('now'))",
+      )
+      .run();
+    const liveOnlyStationRestore = restoreBackup(liveOnlyStationBackup, false);
+    assert.equal(
+      liveOnlyStationRestore.success,
+      true,
+      `data-only restore accepts a backup without a live-only station: ${liveOnlyStationRestore.error}`,
+    );
+    assert.equal(
+      getDatabase()
+        .prepare('SELECT id FROM kitchen_stations WHERE id = ?')
+        .get('restore-station-live-only'),
+      undefined,
+      'a station absent from the backup stays absent',
+    );
+    assert.equal(
+      getDatabase()
+        .prepare('SELECT 1 FROM station_users WHERE station_id = ?')
+        .get('restore-station-live-only'),
+      undefined,
+      'assignments to an absent station are dropped',
     );
 
     // Make the backup appear to be an older schema while retaining real linked data.
@@ -367,8 +805,8 @@ async function run() {
     const zeroResetRestore = restoreBackup(olderBackup, false);
     assert.equal(
       zeroResetRestore.success,
-      false,
-      'data-only restore rejects an unaudited stock reset',
+      true,
+      'restore accepts the internally consistent inventory state from the selected backup',
     );
     assert.equal(
       (
@@ -376,8 +814,8 @@ async function run() {
           .prepare('SELECT stock_quantity FROM products WHERE id = ?')
           .get('restore-product') as { stock_quantity: number }
       ).stock_quantity,
-      5,
-      'rejected stock-reset restore leaves the live stock cache unchanged',
+      0,
+      'restore uses the stock quantity from the selected backup',
     );
     assert.equal(
       (
@@ -385,8 +823,8 @@ async function run() {
           .prepare('SELECT COUNT(*) AS count FROM inventory_movements WHERE product_id = ?')
           .get('restore-product') as { count: number }
       ).count,
-      1,
-      'rejected stock-reset restore leaves movement history unchanged',
+      0,
+      'restore removes movement history that is absent from the selected backup',
     );
 
     getDatabase()
@@ -434,7 +872,7 @@ async function run() {
           .prepare('SELECT COUNT(*) AS count FROM inventory_movements WHERE product_id = ?')
           .get('restore-product') as { count: number }
       ).count,
-      2,
+      1,
       'rejected partial restore preserves zero-ending movement history',
     );
     getDatabase()
@@ -468,12 +906,10 @@ async function run() {
     assert.equal(
       (
         getDatabase()
-          .prepare(
-            'SELECT stock_after FROM inventory_movements WHERE product_id = ? ORDER BY id DESC LIMIT 1',
-          )
-          .get('restore-product') as { stock_after: number }
-      ).stock_after,
-      5,
+          .prepare('SELECT COUNT(*) AS count FROM inventory_movements WHERE product_id = ?')
+          .get('restore-product') as { count: number }
+      ).count,
+      0,
       'rejected merged-state restore leaves the live movement history unchanged',
     );
 
@@ -526,7 +962,7 @@ async function run() {
         }
       ).value,
       'false',
-      'data-only restore preserves the current disabled KDS setting',
+      'older-backup restore uses the backed-up KDS setting',
     );
     assertNoRestoreAttachment();
 
@@ -579,6 +1015,158 @@ async function run() {
       ).name,
       'Restore Category',
       'live data remains unchanged after incomplete-schema rejection',
+    );
+
+    // Upgraded installs carry rebuilt/ALTERed tables whose CREATE text differs
+    // from a fresh install while the structure is identical.
+    const rebuiltTextBackup = path.join(testDir, 'rebuilt-text-schema.db');
+    copyAndStamp(sameSchemaBackup, rebuiltTextBackup, currentVersion);
+    const rebuiltTextDb = new Database(rebuiltTextBackup);
+    rebuiltTextDb.pragma('foreign_keys = OFF');
+    rebuiltTextDb.exec(
+      'ALTER TABLE categories RENAME TO categories_rebuilt; ALTER TABLE categories_rebuilt RENAME TO categories;',
+    );
+    rebuiltTextDb.close();
+    const rebuiltText = restoreBackup(rebuiltTextBackup, true);
+    assert.equal(
+      rebuiltText.success,
+      true,
+      `direct restore accepts a structurally identical backup with different CREATE text: ${rebuiltText.error}`,
+    );
+
+    // A backup stamped with the current version but missing pieces a skipped
+    // migration should have added is repaired in the staged copy and restores.
+    const driftedBackup = path.join(testDir, 'drifted-schema.db');
+    copyAndStamp(sameSchemaBackup, driftedBackup, currentVersion);
+    const driftedDb = new Database(driftedBackup);
+    driftedDb.pragma('foreign_keys = OFF');
+    driftedDb.exec(
+      'DROP TRIGGER clear_table_reservation_customer_on_status_change; ALTER TABLE tables DROP COLUMN reservation_customer_id;',
+    );
+    driftedDb.close();
+    const drifted = restoreBackup(driftedBackup, true);
+    assert.equal(
+      drifted.success,
+      true,
+      `direct restore repairs a drifted same-version backup: ${drifted.error}`,
+    );
+    const repairedDb = getDatabase();
+    assert.ok(
+      (repairedDb.prepare('PRAGMA table_info(tables)').all() as { name: string }[]).some(
+        (column) => column.name === 'reservation_customer_id',
+      ),
+      'the missing column was added back',
+    );
+    assert.ok(
+      repairedDb
+        .prepare("SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = ?")
+        .get('clear_table_reservation_customer_on_status_change'),
+      'the missing trigger was added back',
+    );
+    assert.equal(
+      (
+        repairedDb.prepare('SELECT name FROM categories WHERE id = ?').get('restore-category') as {
+          name: string;
+        }
+      ).name,
+      'Restore Category',
+      'repair kept the backup data',
+    );
+
+    // An older-version backup that migrates forward to currentVersion and has additive
+    // schema drift from an earlier skipped migration is repaired after forward migration.
+    const driftedOlderBackup = path.join(testDir, 'drifted-older-schema.db');
+    copyAndStamp(sameSchemaBackup, driftedOlderBackup, currentVersion - 1);
+    const driftedOlderDb = new Database(driftedOlderBackup);
+    driftedOlderDb.pragma('foreign_keys = OFF');
+    driftedOlderDb.exec(
+      'DROP TRIGGER clear_table_reservation_customer_on_status_change; ALTER TABLE tables DROP COLUMN reservation_customer_id;',
+    );
+    driftedOlderDb.close();
+    const driftedOlder = restoreBackup(driftedOlderBackup, true);
+    assert.equal(
+      driftedOlder.success,
+      true,
+      `direct restore repairs a drifted older-version backup after forward migration: ${driftedOlder.error}`,
+    );
+    const repairedOlderDb = getDatabase();
+    assert.ok(
+      (repairedOlderDb.prepare('PRAGMA table_info(tables)').all() as { name: string }[]).some(
+        (column) => column.name === 'reservation_customer_id',
+      ),
+      'the missing column was added back after forward migration',
+    );
+
+    // A drifted live database yields clean backups, and is healed silently on the next start.
+    const liveDriftDb = getDatabase();
+    liveDriftDb.pragma('foreign_keys = OFF');
+    liveDriftDb.exec(
+      'DROP TRIGGER IF EXISTS clear_table_reservation_customer_on_status_change; ALTER TABLE tables DROP COLUMN reservation_customer_id;',
+    );
+    const cleanBackup = await createBackup();
+    const cleanBackupDb = new Database(cleanBackup.path, { readonly: true });
+    assert.ok(
+      (cleanBackupDb.prepare('PRAGMA table_info(tables)').all() as { name: string }[]).some(
+        (column) => column.name === 'reservation_customer_id',
+      ),
+      'a backup of a drifted database carries the repaired column',
+    );
+    cleanBackupDb.close();
+    autoRepairSchemaDrift();
+    assert.ok(
+      (getDatabase().prepare('PRAGMA table_info(tables)').all() as { name: string }[]).some(
+        (column) => column.name === 'reservation_customer_id',
+      ),
+      'startup silently restores the missing column',
+    );
+    const repairSnapshots = fs
+      .readdirSync(path.join(testDir, 'backups'))
+      .filter((name) => name.endsWith('-schema-repair.db'));
+    assert.ok(
+      repairSnapshots.length > 0,
+      'startup repair keeps a snapshot of what it started from',
+    );
+    assert.equal(
+      getSchemaVersionFromBackup(path.join(testDir, 'backups', repairSnapshots[0])),
+      currentVersion,
+      'the repair snapshot is stamped, so it can be restored',
+    );
+
+    // A backup that lost a UNIQUE constraint must not pass as the same structure.
+    const looseUniqueBackup = path.join(testDir, 'loose-unique-schema.db');
+    copyAndStamp(sameSchemaBackup, looseUniqueBackup, currentVersion);
+    const looseUniqueDb = new Database(looseUniqueBackup);
+    looseUniqueDb.pragma('foreign_keys = OFF');
+    const tablesSql = (
+      looseUniqueDb.prepare("SELECT sql FROM sqlite_master WHERE name = 'tables'").get() as {
+        sql: string;
+      }
+    ).sql;
+    assert.ok(tablesSql.includes('number TEXT NOT NULL UNIQUE'), 'fixture has the UNIQUE column');
+    looseUniqueDb.exec(
+      tablesSql
+        .replace('number TEXT NOT NULL UNIQUE', 'number TEXT NOT NULL')
+        .replace(/CREATE TABLE\s+"?tables"?/, 'CREATE TABLE tables_rebuilt'),
+    );
+    looseUniqueDb.exec(
+      'INSERT INTO tables_rebuilt SELECT * FROM tables; DROP TABLE tables; ALTER TABLE tables_rebuilt RENAME TO tables;',
+    );
+    looseUniqueDb.close();
+    assert.equal(
+      restoreBackup(looseUniqueBackup, true).success,
+      false,
+      'direct restore rejects a backup that dropped a UNIQUE constraint',
+    );
+
+    const extraColumnBackup = path.join(testDir, 'extra-column-schema.db');
+    copyAndStamp(sameSchemaBackup, extraColumnBackup, currentVersion);
+    const extraColumnDb = new Database(extraColumnBackup);
+    extraColumnDb.exec('ALTER TABLE categories ADD COLUMN unexpected_column TEXT');
+    extraColumnDb.close();
+    assert.equal(
+      restoreBackup(extraColumnBackup, true).success,
+      false,
+      'direct restore rejects a backup whose table structure differs',
     );
 
     // forceDirect must reject a newer backup before closing or replacing the live DB.
@@ -899,9 +1487,92 @@ async function run() {
       } finally {
         (nativeFs as any).writeFileSync = originalWriteFileSync;
       }
+
+      // 5. Failed materialization descriptor close (e.g. closeSync error): temp dir is cleaned up immediately, no leak
+      const originalCloseSync = nativeFs.closeSync;
+      const failedCloseStart = trackedRestoreDirs.length;
+      let injectCloseSyncFailure = false;
+      (nativeFs as any).closeSync = (fd: any) => {
+        if (injectCloseSyncFailure) {
+          originalCloseSync(fd);
+          throw new Error('injected snapshot closeSync failure');
+        }
+        return originalCloseSync(fd);
+      };
+      try {
+        injectCloseSyncFailure = true;
+        const failedClose = restoreBackup(sameSchemaBackup, true);
+        assert.equal(
+          failedClose.success,
+          false,
+          'restore fails gracefully on materialization closeSync failure',
+        );
+        assert.match(
+          failedClose.error ?? '',
+          /injected snapshot closeSync failure/,
+          'error matches injected failure',
+        );
+        const failedDirs = trackedRestoreDirs.slice(failedCloseStart);
+        assert.equal(
+          failedDirs.length,
+          1,
+          'materialize created a temp directory before closeSync failure',
+        );
+        assert.equal(
+          fs.existsSync(failedDirs[0]),
+          false,
+          'failed materialization closeSync cleaned up its temp directory',
+        );
+      } finally {
+        injectCloseSyncFailure = false;
+        (nativeFs as any).closeSync = originalCloseSync;
+      }
     } finally {
       (nativeFs as any).mkdtempSync = originalMkdtempSync;
     }
+
+    // ── 6. Interrupted restore recovery across schema versions ───────────
+    console.log('Testing interrupted restore recovery across historical schema versions...');
+    closeDatabase();
+
+    const historicalRecoveryId = 'hist-v114-recovery';
+    const backupDir = path.join(testDir, 'backups');
+    fs.mkdirSync(backupDir, { recursive: true });
+
+    const v114DbPath = path.join(backupDir, `flo-restore-recovery-${historicalRecoveryId}.db`);
+    const v114IdealDb = buildIdealSchemaDb(114);
+    try {
+      await v114IdealDb.backup(v114DbPath);
+    } finally {
+      v114IdealDb.close();
+    }
+
+    const journalPath = path.join(backupDir, `flo-restore-recovery-${historicalRecoveryId}.json`);
+    const liveDbPath = getDbPath();
+    const journalData = {
+      phase: 'prepared',
+      recoveryPath: v114DbPath,
+      dbPath: liveDbPath,
+    };
+    fs.writeFileSync(journalPath, JSON.stringify(journalData));
+    fs.writeFileSync(liveDbPath, 'corrupted data from interrupted write');
+
+    initDatabase();
+    assert.equal(
+      getCurrentSchemaVersion(),
+      currentVersion,
+      'interrupted v114 replacement recovered and migrated to the current schema',
+    );
+    assert.equal(
+      fs.existsSync(journalPath),
+      false,
+      'recovery journal cleaned up after successful recovery',
+    );
+    assert.equal(
+      fs.existsSync(v114DbPath),
+      false,
+      'recovery snapshot cleaned up after successful recovery',
+    );
 
     console.log('✅ Production database restore tests passed');
   } finally {

@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import expressRateLimit from 'express-rate-limit';
+import { isAllowedPrivateIp } from '../middleware/security';
 import { getDatabase, now, withTxn, getSettingValue } from '../db';
 import { randomUUID } from 'crypto';
 import { hasPermission, requirePermission } from '../services/authorization';
@@ -7,6 +8,7 @@ import { cloudSync } from '../services/cloud-sync';
 import { serializeOperationFailure } from '../lib/operation-failure';
 import { adjustProductStock } from '../services/inventory';
 import { getActiveCountryPack, hasConfiguredTaxCategories } from '../services/tax';
+import { recordAudit } from '../services/audit-log';
 
 const VALID_TAX_BEHAVIORS = ['country_default', 'inclusive', 'exclusive', 'exempt'];
 
@@ -41,12 +43,21 @@ const addonGroupReadRateLimit = expressRateLimit({
   limit: 120,
   standardHeaders: true,
   legacyHeaders: false,
+  skip: (req: Request) => isAllowedPrivateIp(req.ip || req.socket.remoteAddress || ''),
 });
+const configuredAddonGroupWriteLimit = Number.parseInt(
+  process.env.FLO_ADDON_GROUP_WRITE_RATE_LIMIT_MAX || '',
+  10,
+);
 const addonGroupWriteRateLimit = expressRateLimit({
   windowMs: 60 * 1000,
-  limit: 60,
+  limit:
+    Number.isFinite(configuredAddonGroupWriteLimit) && configuredAddonGroupWriteLimit > 0
+      ? configuredAddonGroupWriteLimit
+      : 60,
   standardHeaders: true,
   legacyHeaders: false,
+  skip: (req: Request) => isAllowedPrivateIp(req.ip || req.socket.remoteAddress || ''),
 });
 
 type FieldErrors = Record<string, string[]>;
@@ -242,15 +253,23 @@ function invalidTaxCategory(addons: any[] | undefined): string | null {
   return null;
 }
 
+export function effectiveMinSelection(isRequired: boolean | number, minSelection: number): number {
+  const min = Number(minSelection) || 0;
+  return Boolean(isRequired) ? Math.max(1, min) : min;
+}
+
 function validateSelectionBounds(
   minSelection: number,
   maxSelection: number,
   activeAddonCount: number,
+  isRequired: boolean | number = false,
+  options: { checkActiveAddonCount?: boolean } = {},
 ): Record<string, string[]> | null {
-  if (minSelection > maxSelection) {
+  const requiredMin = effectiveMinSelection(isRequired, minSelection);
+  if (requiredMin > maxSelection) {
     return { min_selection: ['Minimum selection cannot exceed maximum selection'] };
   }
-  if (minSelection > activeAddonCount) {
+  if (options.checkActiveAddonCount !== false && requiredMin > activeAddonCount) {
     return {
       min_selection: [
         `Minimum selection cannot exceed the number of active add-ons (${activeAddonCount})`,
@@ -260,15 +279,15 @@ function validateSelectionBounds(
   return null;
 }
 
-// Guards against deactivating/deleting the last addon(s) that a group's min_selection depends on.
-function wouldBreakMinSelection(
+// Guards against deactivating/deleting the last addon(s) that a group's effective min_selection depends on.
+export function wouldBreakMinSelection(
   db: ReturnType<typeof getDatabase>,
   groupId: string,
   excludeAddonId: string,
 ): Record<string, string[]> | null {
-  const group = db.prepare('SELECT * FROM addon_groups WHERE id = ?').get(groupId) as
-    | { min_selection: number }
-    | undefined;
+  const group = db
+    .prepare('SELECT is_required, min_selection FROM addon_groups WHERE id = ?')
+    .get(groupId) as { is_required: number; min_selection: number } | undefined;
   if (!group) return null;
 
   const remaining = (
@@ -279,10 +298,11 @@ function wouldBreakMinSelection(
       .get(groupId, excludeAddonId) as { count: number }
   ).count;
 
-  if (remaining < group.min_selection) {
+  const requiredMin = effectiveMinSelection(group.is_required, group.min_selection);
+  if (remaining < requiredMin) {
     return {
       min_selection: [
-        `Cannot remove this addon — only ${remaining} would remain active, below the group's minimum selection of ${group.min_selection}. Lower the minimum selection first.`,
+        `Cannot remove this addon — only ${remaining} would remain active, below the group's minimum selection of ${requiredMin}. Lower the minimum selection first.`,
       ],
     };
   }
@@ -319,6 +339,7 @@ router.get(
 
       res.json({ addon_groups: groupsWithAddons });
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -342,11 +363,18 @@ router.get(
         .all(req.params.id);
       res.json({ addon_group: serializeAddonGroup({ ...(group as any), addons }) });
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
   },
 );
+
+function auditAddonSnapshot(db: ReturnType<typeof getDatabase>, groupId: string) {
+  return db
+    .prepare('SELECT id, name, price, is_active FROM addons WHERE addon_group_id = ? ORDER BY id')
+    .all(groupId) as { id: string; name: string; price: number; is_active: number }[];
+}
 
 router.post(
   '/',
@@ -399,9 +427,10 @@ router.post(
           })
         : [];
       const activeAddonCount = normalizedAddons.filter((a: any) => a.is_active).length;
+      const isRequired = normalizeBoolean(is_required, false);
       const validationResponse = validationErrorResponse(res, errors);
       if (validationResponse) return validationResponse;
-      const boundsError = validateSelectionBounds(min, max, activeAddonCount);
+      const boundsError = validateSelectionBounds(min, max, activeAddonCount, isRequired);
       if (boundsError) {
         captureSelectionBoundsRejection();
         return res.status(400).json({ errors: boundsError });
@@ -474,6 +503,13 @@ router.post(
           });
         }
 
+        recordAudit({
+          action: 'addon_group.created',
+          entityId: groupId,
+          entityName: groupName,
+          details: { addons: auditAddonSnapshot(db, groupId) },
+        });
+
         return {
           group: db.prepare('SELECT * FROM addon_groups WHERE id = ?').get(groupId),
           groupAddons: db.prepare('SELECT * FROM addons WHERE addon_group_id = ?').all(groupId),
@@ -484,6 +520,7 @@ router.post(
         addon_group: serializeAddonGroup(Object.assign({}, group, { addons: groupAddons })),
       });
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -588,7 +625,20 @@ router.put(
               )
               .get(req.params.id) as { count: number }
           ).count;
-      const boundsError = validateSelectionBounds(effectiveMin, effectiveMax, activeAddonCount);
+      const groupFlags = group as { is_required: number; is_active: number };
+      const nextRequired =
+        is_required === undefined
+          ? Boolean(groupFlags.is_required)
+          : normalizeBoolean(is_required, false);
+      const nextActive =
+        is_active === undefined ? Boolean(groupFlags.is_active) : normalizeBoolean(is_active, true);
+      const boundsError = validateSelectionBounds(
+        effectiveMin,
+        effectiveMax,
+        activeAddonCount,
+        nextRequired,
+        { checkActiveAddonCount: nextActive },
+      );
       if (boundsError) {
         captureSelectionBoundsRejection();
         return res.status(400).json({ errors: boundsError });
@@ -627,6 +677,7 @@ router.put(
       );
 
       const { updated, updatedAddons } = withTxn(() => {
+        const addonsBefore = auditAddonSnapshot(db, String(req.params.id));
         db.prepare(`
         UPDATE addon_groups SET name = COALESCE(?, name), description = CASE WHEN ? = 1 THEN ? ELSE description END,
           is_required = COALESCE(?, is_required), min_selection = COALESCE(?, min_selection),
@@ -699,6 +750,28 @@ router.put(
           }
         }
 
+        const saved = db.prepare('SELECT * FROM addon_groups WHERE id = ?').get(req.params.id) as {
+          name: string;
+        };
+        const addonsAfter = auditAddonSnapshot(db, String(req.params.id));
+        const addonsChanged = JSON.stringify(addonsBefore) !== JSON.stringify(addonsAfter);
+        const priceChanged = addonsAfter.some((addon) =>
+          addonsBefore.some(
+            (previous) => previous.id === addon.id && previous.price !== addon.price,
+          ),
+        );
+        recordAudit({
+          action: priceChanged ? 'addon.price_changed' : 'addon_group.updated',
+          entityId: String(req.params.id),
+          entityName: saved.name,
+          before: {
+            ...(group as Record<string, unknown>),
+            ...(addonsChanged ? { addons: addonsBefore } : {}),
+          },
+          after: { ...saved, ...(addonsChanged ? { addons: addonsAfter } : {}) },
+          events: priceChanged ? ['menu.addon_group.updated'] : undefined,
+        });
+
         return {
           updated: db.prepare('SELECT * FROM addon_groups WHERE id = ?').get(req.params.id),
           updatedAddons: db
@@ -711,6 +784,7 @@ router.put(
         addon_group: serializeAddonGroup(Object.assign({}, updated, { addons: updatedAddons })),
       });
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -730,12 +804,20 @@ router.delete(
       }
 
       // Soft delete to avoid dangling references in historical records.
-      db.prepare('UPDATE addon_groups SET is_active = 0, updated_at = ? WHERE id = ?').run(
-        now(),
-        req.params.id,
-      );
+      withTxn(() => {
+        db.prepare('UPDATE addon_groups SET is_active = 0, updated_at = ? WHERE id = ?').run(
+          now(),
+          req.params.id,
+        );
+        recordAudit({
+          action: 'addon_group.archived',
+          entityId: String(req.params.id),
+          entityName: (group as { name: string }).name,
+        });
+      });
       res.json({ message: 'Addon group deleted' });
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -805,6 +887,7 @@ router.post(
           (group as any).min_selection,
           (group as any).max_selection,
           activeAddonCount,
+          (group as { is_required: number }).is_required,
         );
         if (boundsError) {
           captureSelectionBoundsRejection();
@@ -844,11 +927,19 @@ router.post(
             'opening_balance',
           );
         }
+        recordAudit({
+          action: 'addon.created',
+          entityId: addonId,
+          entityName: addonName,
+          details: { addon_group_id: req.params.groupId, price: addonPrice },
+          eventData: { addon_group_id: req.params.groupId },
+        });
       });
 
       const addon = db.prepare('SELECT * FROM addons WHERE id = ?').get(addonId);
       res.status(201).json({ addon: serializeAddon(addon) });
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -965,6 +1056,21 @@ router.put(
             'manual_adjustment',
           );
         }
+        const saved = db.prepare('SELECT * FROM addons WHERE id = ?').get(req.params.addonId) as {
+          name: string;
+          price: number;
+        };
+        recordAudit({
+          action:
+            Number((addon as { price?: number }).price) !== Number(saved.price)
+              ? 'addon.price_changed'
+              : 'addon.updated',
+          entityId: String(req.params.addonId),
+          entityName: saved.name,
+          before: addon as unknown as Record<string, unknown>,
+          after: saved,
+          eventData: { addon_group_id: req.params.groupId },
+        });
         return true;
       });
       if (updatedAtomically !== true) {
@@ -976,6 +1082,7 @@ router.put(
       const updated = db.prepare('SELECT * FROM addons WHERE id = ?').get(req.params.addonId);
       res.json({ addon: serializeAddon(updated) });
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -1018,6 +1125,12 @@ router.delete(
           now(),
           req.params.addonId,
         );
+        recordAudit({
+          action: 'addon.archived',
+          entityId: String(req.params.addonId),
+          entityName: (addon as { name?: string }).name,
+          eventData: { addon_group_id: req.params.groupId },
+        });
         return true;
       });
       if (deletedAtomically !== true) {
@@ -1027,6 +1140,7 @@ router.delete(
       }
       res.json({ message: 'Addon deleted' });
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }

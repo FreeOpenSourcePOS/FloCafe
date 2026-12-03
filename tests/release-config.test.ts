@@ -99,7 +99,7 @@ function executeWorkflowStep(
 
     // GitHub Actions runs these steps under bash on every OS, including the
     // windows-latest matrix lane. Resolve bash from PATH there (Git Bash is
-    // installed and already on PATH for the repo's own run-test.sh wrapper);
+    // installed and already on PATH for the repo's CI scripts);
     // a hardcoded /bin/bash only exists on POSIX systems.
     const bashExecutable = process.platform === 'win32' ? 'bash' : '/bin/bash';
     const result = childProcess.spawnSync(
@@ -184,8 +184,22 @@ function run() {
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '../package.json'), 'utf8'));
   const build = pkg.build;
   const releaseVerifier = require('../scripts/verify-release-assets.cjs');
+  const { resolveElectronAbi } = require('../scripts/verify-electron-runtime.cjs');
+  const electronPkg = JSON.parse(
+    fs.readFileSync(path.join(__dirname, '../node_modules/electron/package.json'), 'utf8'),
+  );
 
   assert.equal(pkg.engines?.node, '>=22.12.0', 'root Node engine must match Electron 43 minimum');
+  assert.ok(
+    typeof pkg.devDependencies?.['node-abi'] === 'string' &&
+      pkg.devDependencies['node-abi'] === pkg.overrides?.['node-abi'],
+    'node-abi must be declared in both devDependencies and overrides to stay aligned on Electron bumps',
+  );
+  assert.match(
+    resolveElectronAbi(electronPkg.version),
+    /^\d+$/,
+    `installed node-abi must resolve ABI for Electron ${electronPkg.version}`,
+  );
   assert.equal(
     pkg.scripts?.['verify:electron'],
     'node scripts/verify-electron-runtime.cjs',
@@ -1206,10 +1220,76 @@ exit 1
   assert.equal(matrixJob.name, 'build-${{ matrix.name }}');
   assert.deepEqual(
     matrixJob.strategy.matrix.include.map((entry: any) => entry.name).sort(),
-    ['linux-x64', 'macos-arm64', 'macos-x64', 'windows-x64'].sort(),
+    ['linux-x64', 'macos', 'windows-x64'].sort(),
   );
+  const captureNpxArgs = `#!/bin/sh
+printf '%s\\n' "$@" >> "$RELEASE_TEST_LOG"
+`;
+  const genericPackage = findStep(matrixJob, 'Package (unpacked directory, no installer)');
+  assert.equal(genericPackage.if, "matrix.name != 'macos'");
+  const expectedGenericTargets: Record<string, string> = {
+    'linux-x64': '--linux',
+    'windows-x64': '--win',
+  };
+  for (const [laneName, expectedTarget] of Object.entries(expectedGenericTargets)) {
+    const lane = matrixJob.strategy.matrix.include.find((entry: any) => entry.name === laneName);
+    assert.ok(lane, `matrix must include ${laneName}`);
+    const genericPackageExecution = executeWorkflowStep(genericPackage, {
+      expressions: { 'matrix.target': lane.target },
+      fakeCommands: { npx: captureNpxArgs },
+    });
+    assert.equal(genericPackageExecution.status, 0, genericPackageExecution.stderr);
+    assert.deepEqual(genericPackageExecution.log.trim().split(/\r?\n/), [
+      'electron-builder',
+      expectedTarget,
+      '--dir',
+      '--publish',
+      'never',
+    ]);
+  }
   const matrixUpload = findStep(matrixJob, 'Upload build artifacts');
+  assert.equal(matrixUpload.if, "matrix.name != 'macos'");
   assert.equal(matrixUpload.with.name, 'flocafe-build-${{ matrix.name }}');
+  assert.equal(matrixUpload.with.path, 'release/');
+
+  const macosLanes = [
+    {
+      arch: 'x64',
+      packageStepName: 'Package macOS x64 (unpacked directory, no installer)',
+      uploadStepName: 'Upload macOS x64 build artifacts',
+      outputDir: 'release/macos-x64',
+      artifactName: 'flocafe-build-macos-x64',
+    },
+    {
+      arch: 'arm64',
+      packageStepName: 'Package macOS arm64 (unpacked directory, no installer)',
+      uploadStepName: 'Upload macOS arm64 build artifacts',
+      outputDir: 'release/macos-arm64',
+      artifactName: 'flocafe-build-macos-arm64',
+    },
+  ];
+  for (const lane of macosLanes) {
+    const packageStep = findStep(matrixJob, lane.packageStepName);
+    assert.equal(packageStep.if, "matrix.name == 'macos'");
+    const packageExecution = executeWorkflowStep(packageStep, {
+      fakeCommands: { npx: captureNpxArgs },
+    });
+    assert.equal(packageExecution.status, 0, packageExecution.stderr);
+    assert.deepEqual(packageExecution.log.trim().split(/\r?\n/), [
+      'electron-builder',
+      '--mac',
+      `--${lane.arch}`,
+      '--dir',
+      '--publish',
+      'never',
+      `--config.directories.output=${lane.outputDir}`,
+    ]);
+
+    const uploadStep = findStep(matrixJob, lane.uploadStepName);
+    assert.equal(uploadStep.if, "matrix.name == 'macos'");
+    assert.equal(uploadStep.with.name, lane.artifactName);
+    assert.equal(uploadStep.with.path, `${lane.outputDir}/`);
+  }
 
   const ciWorkflow = loadWorkflow('ci.yml');
   const requiredGateJob = ciWorkflow.jobs['required-checks-gate'];
@@ -1502,6 +1582,32 @@ cat "$CI_TEST_RUNS_FIXTURE"
   } finally {
     fs.writeFileSync(metaFilePath, originalMetaContent);
     if (fs.existsSync(testNotesPath)) fs.unlinkSync(testNotesPath);
+  }
+
+  // Windows has no POSIX mode bits to assert on.
+  if (process.platform !== 'win32') {
+    const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-mas-profile-'));
+    try {
+      const profile = path.join(profileDir, 'test.provisionprofile');
+      fs.writeFileSync(profile, 'test', { mode: 0o600 });
+      void require('../scripts/afterPack.js')({
+        electronPlatformName: 'mas',
+        arch: 4,
+        appOutDir: profileDir,
+        packager: {
+          platform: { name: 'mac' },
+          projectDir: profileDir,
+          config: { mas: { provisioningProfile: 'test.provisionprofile' } },
+        },
+      });
+      assert.equal(
+        fs.statSync(profile).mode & 0o777,
+        0o644,
+        'MAS packaging must make the provisioning profile readable by non-root users',
+      );
+    } finally {
+      fs.rmSync(profileDir, { recursive: true, force: true });
+    }
   }
 
   console.log('✅ Release config + workflow integrity checks passed');

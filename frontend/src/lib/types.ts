@@ -6,6 +6,7 @@ export interface User {
   id: number;
   name: string;
   email: string;
+  has_pin?: boolean;
   phone: string | null;
   country_code: string;
   is_active: boolean;
@@ -17,7 +18,7 @@ export interface Tenant {
   slug: string;
   database_name: string;
   business_type: 'restaurant';
-  service_model?: 'qsr' | 'finedine';
+  service_model?: 'qsr' | 'finedine' | 'hybrid';
   country: string;
   currency: string;
   timezone: string;
@@ -99,6 +100,8 @@ export interface Product {
   barcode: string | null;
   sale_unit: 'each' | 'kg' | 'g' | 'lb' | 'ml' | 'cl' | 'l' | 'fl oz' | 'oz';
   allow_fractional_quantity: boolean;
+  /** False for ready-made items that never reach the kitchen. Absent on older payloads, meaning true. */
+  requires_kitchen?: boolean;
   weight_precision: number;
   inventory_product_id?: string | null;
   inventory_deduction_quantity?: number | null;
@@ -228,6 +231,12 @@ export interface Order {
   external_order_id?: string | null;
   created_by: number;
   created_at: string;
+  scheduled_for?: string | null;
+  release_status?: 'scheduled' | 'released' | 'blocked';
+  released_at?: string | null;
+  release_blocked_reason?: string | null;
+  checkout_stage?: 'building' | 'awaiting_payment' | 'paid';
+  dispatch_policy?: 'immediate' | 'on_payment';
   cancelled_at?: string | null;
   cancellation_reason?: string | null;
   items?: OrderItem[];
@@ -251,6 +260,8 @@ export interface OrderItem {
   subtotal: number;
   tax_amount: number;
   total: number;
+  refundable_amount?: number;
+  refundable_amount_cents?: number;
   tax_breakdown?: { title: string; rate: number; amount: number }[] | null;
   tax_snapshot?: TaxSnapshot | null;
   addons: { id?: number | string | null; name: string; price?: number; quantity?: number }[] | null;
@@ -259,6 +270,10 @@ export interface OrderItem {
   status: 'pending' | 'preparing' | 'ready' | 'served' | 'cancelled' | 'voided' | 'void_adjustment';
   superseded?: boolean;
   edit_version?: number;
+  price_overridden?: number | boolean;
+  requires_kitchen?: number | boolean;
+  original_unit_price?: number | null;
+  price_override_reason?: string | null;
 }
 
 export interface Bill {
@@ -279,7 +294,13 @@ export interface Bill {
   total: number;
   paid_amount: number;
   balance: number;
-  payment_status: 'unpaid' | 'partial' | 'paid' | 'refunded' | 'partially_refunded';
+  payment_status:
+    | 'unpaid'
+    | 'partial'
+    | 'partially_paid'
+    | 'paid'
+    | 'refunded'
+    | 'partially_refunded';
   payment_details:
     | {
         method: string;
@@ -291,6 +312,11 @@ export interface Bill {
         transaction_id?: string;
       }[]
     | null;
+  payment_method_correction?: {
+    correctable: boolean;
+    reason: string | null;
+    lines: Array<{ index: number; correctable: boolean; reason: string | null }>;
+  };
   split_group_id?: string | null;
   split_label?: string | null;
   /** Itemised unified engine charges; null on bills created before the engine. */
@@ -443,6 +469,18 @@ export interface CartItem {
   addons: Addon[];
   special_instructions: string;
   variant?: ProductVariant | null;
+  /** Owner-set selling price for this line, sent to the server when the order is placed. */
+  price_override?: { price: number; reason: string } | null;
   /** Guest seat this line is billed to; absent for a whole-table line. */
   guest_number?: number | null;
+}
+
+export interface Counter {
+  id: string;
+  name: string;
+  role: 'ordering' | 'payment' | 'combined';
+  is_active: number | boolean;
+  sort_order: number;
+  created_at?: string;
+  updated_at?: string;
 }

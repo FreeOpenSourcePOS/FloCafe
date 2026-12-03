@@ -1,5 +1,7 @@
 /** WebUSB ESC/POS thermal printer driver with browser print fallback. */
 
+import { captureDemoPrintAsync, loadDemoMode, sendVirtualPrint } from '@/lib/demo';
+
 export type PrinterStatus = 'disconnected' | 'connecting' | 'connected' | 'error';
 
 export type PrintMode = 'escpos' | 'browser';
@@ -16,6 +18,50 @@ type StatusListener = (status: PrinterStatus, info?: PrinterInfo) => void;
 
 const ESCPOS_USB_CLASS = 0x07;
 const PRINTER_INTERFACE = 0;
+const LAST_PRINTER_KEY = 'flo-last-usb-printer';
+
+interface RememberedPrinter {
+  vendorId: number;
+  productId: number;
+  serialNumber?: string;
+}
+
+function readRememberedPrinter(): RememberedPrinter | null {
+  try {
+    const raw = localStorage.getItem(LAST_PRINTER_KEY);
+    return raw ? (JSON.parse(raw) as RememberedPrinter) : null;
+  } catch {
+    return null;
+  }
+}
+
+function rememberPrinter(device: USBDevice): void {
+  try {
+    const value: RememberedPrinter = {
+      vendorId: device.vendorId,
+      productId: device.productId,
+      serialNumber: device.serialNumber ?? undefined,
+    };
+    localStorage.setItem(LAST_PRINTER_KEY, JSON.stringify(value));
+  } catch {
+    // Storage unavailable; reconnect falls back to the only granted device.
+  }
+}
+
+function describeUsbError(err: unknown): string {
+  const error = err as { name?: string; message?: string };
+  const detail = error.message ?? String(err);
+  if (error.name === 'SecurityError' || /access denied/i.test(detail)) {
+    return `Could not connect to printer: access denied. On Windows, install the WinUSB driver for this printer (for example with Zadig) instead of the vendor driver. (${detail})`;
+  }
+  if (error.name === 'NetworkError' || /unable to claim|in use|busy/i.test(detail)) {
+    return `Could not connect to printer: it is in use by another tab or application, or its driver owns the USB interface. Close other apps using it, or switch it to the WinUSB driver. (${detail})`;
+  }
+  if (error.name === 'NotFoundError') {
+    return `Could not connect to printer: the device was unplugged or is no longer available. (${detail})`;
+  }
+  return `Could not connect to printer: ${detail}`;
+}
 
 class PrinterService {
   private device: USBDevice | null = null;
@@ -25,6 +71,9 @@ class PrinterService {
   private _status: PrinterStatus = 'disconnected';
   private _printMode: PrintMode = 'escpos';
   private listeners: Set<StatusListener> = new Set();
+  private connectionEpoch = 0;
+  private pendingDisconnects = 0;
+  private activeTransfer: { device: USBDevice; abort: () => void } | null = null;
 
   get isConnected(): boolean {
     return this._status === 'connected';
@@ -81,21 +130,45 @@ class PrinterService {
     { vendorId: 0x0922 },
   ];
 
+  private isBrowserMode(): boolean {
+    return this._printMode === 'browser';
+  }
+
   /** Opens (or re-opens) a device and claims its ESC/POS interface. */
   private async openDevice(device: USBDevice): Promise<void> {
+    if (this.pendingDisconnects > 0) {
+      throw new Error('Printer is disconnecting.');
+    }
     if (this.device) {
       if (this.isSameDevice(this.device, device)) {
+        if (this._status !== 'connected') {
+          this.setStatus('connected', this.deviceInfo ?? undefined);
+        }
         return;
       }
       // Release claim/interface on the previously connected device before switching.
-      await this.disconnect();
+      await this.disconnectUnlocked();
+      if (this.pendingDisconnects > 0) {
+        throw new Error('Printer is disconnecting.');
+      }
     }
+    this.connectionEpoch += 1;
+    this.setStatus('connecting');
     this.device = device;
     try {
       await this.device.open();
 
       if (this.device.configuration === null) {
         await this.device.selectConfiguration(1);
+      }
+
+      if (this.pendingDisconnects > 0) {
+        throw new Error('Printer is disconnecting.');
+      }
+
+      if (this.isBrowserMode()) {
+        await this.disconnectUnlocked();
+        return;
       }
 
       for (const iface of this.device.configurations[0]?.interfaces ?? []) {
@@ -114,16 +187,37 @@ class PrinterService {
       }
 
       if (!this.interfaceClaimed) {
+        if (this.pendingDisconnects > 0) {
+          throw new Error('Printer is disconnecting.');
+        }
+        if (this.isBrowserMode()) {
+          await this.disconnectUnlocked();
+          return;
+        }
         await this.device.claimInterface(PRINTER_INTERFACE);
         this.interfaceClaimed = true;
         this.claimedInterface = PRINTER_INTERFACE;
       }
     } catch (err) {
-      await this.disconnect();
+      await this.disconnectUnlocked();
+      if (this.pendingDisconnects > 0) {
+        throw new Error('Printer is disconnecting.');
+      }
       this.setStatus('error');
-      throw new Error(`Could not connect to printer: ${(err as Error).message}`);
+      throw new Error(describeUsbError(err));
     }
 
+    if (this.pendingDisconnects > 0) {
+      await this.disconnectUnlocked();
+      throw new Error('Printer is disconnecting.');
+    }
+
+    if (this.isBrowserMode()) {
+      await this.disconnectUnlocked();
+      return;
+    }
+
+    rememberPrinter(this.device);
     this.setStatus('connected', this.deviceInfo ?? undefined);
     navigator.usb.addEventListener('disconnect', this.handleDisconnect);
   }
@@ -138,13 +232,14 @@ class PrinterService {
   }
 
   private async findUniqueConfiguredDevice(productName: string): Promise<USBDevice | null> {
+    const wanted = productName.trim().toLowerCase();
     const matches = (await navigator.usb!.getDevices()).filter(
-      (device) => device.productName === productName,
+      (device) => (device.productName ?? '').trim().toLowerCase() === wanted,
     );
     return matches.length === 1 ? matches[0] : null;
   }
 
-  // Serializes openDevice() to prevent concurrent mutations of device/interface state.
+  // Serializes WebUSB device lifecycle and transfer operations to prevent state races or interleaved writes.
   private connectLock: Promise<unknown> = Promise.resolve();
 
   private async runExclusive<T>(fn: () => Promise<T>): Promise<T> {
@@ -161,10 +256,17 @@ class PrinterService {
     }
 
     if (!navigator.usb) {
+      if (typeof window !== 'undefined' && !window.isSecureContext) {
+        throw new Error(
+          'WebUSB needs a secure connection. Open Comida a la Vista over HTTPS or on localhost, or have an administrator mark this address as secure in Chrome (chrome://flags/#unsafely-treat-insecure-origin-as-secure).',
+        );
+      }
       throw new Error('WebUSB API is not supported in this browser. Use Chrome or Edge 89+.');
     }
 
-    this.setStatus('connecting');
+    if (!this.device) {
+      this.setStatus('connecting');
+    }
 
     let device: USBDevice;
     try {
@@ -191,17 +293,31 @@ class PrinterService {
       return false;
     }
     this.reconnectPromise = this.runExclusive(async () => {
+      if (this.pendingDisconnects > 0) return false;
       // Re-check after acquiring the lock: a concurrent connect() may have
       // already opened a device while this call was waiting its turn.
       if (this.device) return true;
       try {
         const devices = await navigator.usb!.getDevices();
-        const previouslyGranted = devices[0];
-        if (!previouslyGranted) return false;
+        const remembered = readRememberedPrinter();
+        const previouslyGranted = remembered
+          ? devices.find(
+              (d) =>
+                d.vendorId === remembered.vendorId &&
+                d.productId === remembered.productId &&
+                (d.serialNumber ?? undefined) === remembered.serialNumber,
+            )
+          : devices.length === 1
+            ? devices[0]
+            : undefined;
+        if (!previouslyGranted || this._printMode === 'browser' || this.pendingDisconnects > 0) {
+          return false;
+        }
         this.setStatus('connecting');
         await this.openDevice(previouslyGranted);
-        return true;
+        return this.isConnected;
       } catch (err) {
+        if (this.pendingDisconnects > 0) return false;
         console.warn('[PrinterService] Silent reconnect failed:', err);
         this.setStatus('disconnected');
         return false;
@@ -215,6 +331,7 @@ class PrinterService {
   async isConfiguredDeviceReady(productName: string): Promise<boolean> {
     if (
       this._printMode === 'browser' ||
+      this.pendingDisconnects > 0 ||
       !this.isConnected ||
       !this.device ||
       typeof navigator === 'undefined' ||
@@ -225,12 +342,18 @@ class PrinterService {
 
     return this.runExclusive(async () => {
       const activeDevice = this.device;
-      if (this._printMode === 'browser' || this._status !== 'connected' || !activeDevice) {
+      if (
+        this._printMode === 'browser' ||
+        this.pendingDisconnects > 0 ||
+        this._status !== 'connected' ||
+        !activeDevice
+      ) {
         return false;
       }
       const configuredDevice = await this.findUniqueConfiguredDevice(productName);
       return (
         configuredDevice !== null &&
+        this.pendingDisconnects === 0 &&
         this._status === 'connected' &&
         this.device === activeDevice &&
         this.isSameDevice(activeDevice, configuredDevice)
@@ -239,6 +362,10 @@ class PrinterService {
   }
 
   async printToConfiguredDevice(data: Uint8Array, productName: string): Promise<void> {
+    if (await loadDemoMode()) {
+      await sendVirtualPrint(data, productName);
+      return;
+    }
     if (this._printMode === 'browser') {
       throw new Error('Browser print mode is active. Use window.print() instead.');
     }
@@ -250,12 +377,18 @@ class PrinterService {
       if (this._printMode === 'browser') {
         throw new Error('Browser print mode is active. Use window.print() instead.');
       }
+      if (this.pendingDisconnects > 0) {
+        throw new Error('Printer is disconnecting.');
+      }
       const configuredDevice = await this.findUniqueConfiguredDevice(productName);
+      if (this.pendingDisconnects > 0) {
+        throw new Error('Printer is disconnecting.');
+      }
       if (!configuredDevice) {
         throw new Error('Configured WebUSB printer does not match one available device.');
       }
       await this.openDevice(configuredDevice);
-      await this.print(data);
+      await this.printUnlocked(data);
     });
   }
 
@@ -264,46 +397,133 @@ class PrinterService {
     if (this.reconnectPromise) await this.reconnectPromise;
   }
 
-  async disconnect(): Promise<void> {
+  private async disconnectUnlocked(): Promise<void> {
     navigator.usb?.removeEventListener('disconnect', this.handleDisconnect);
+    this.connectionEpoch += 1;
 
-    if (this.device) {
+    const activeDevice = this.device;
+    if (activeDevice) {
       try {
         if (this.interfaceClaimed && this.claimedInterface !== null) {
-          await this.device.releaseInterface(this.claimedInterface).catch(() => {});
+          await activeDevice.releaseInterface(this.claimedInterface).catch(() => {});
         }
       } catch {}
 
       try {
-        await this.device.close();
+        await activeDevice.close();
       } catch {}
 
-      this.device = null;
-      this.interfaceClaimed = false;
-      this.claimedInterface = null;
-      this.endpointOut = 0x01;
+      if (this.device === activeDevice) {
+        this.device = null;
+        this.interfaceClaimed = false;
+        this.claimedInterface = null;
+        this.endpointOut = 0x01;
+      }
     }
 
     this.setStatus('disconnected');
   }
 
+  async disconnect(): Promise<void> {
+    this.pendingDisconnects += 1;
+    const pendingTransfer = this.activeTransfer;
+    if (pendingTransfer) {
+      pendingTransfer.abort();
+      void pendingTransfer.device.close().catch(() => {});
+    }
+    await this.runExclusive(async () => {
+      try {
+        await this.disconnectUnlocked();
+      } finally {
+        this.pendingDisconnects -= 1;
+      }
+    });
+  }
+
+  private transferOutAbortable(
+    device: USBDevice,
+    endpointOut: number,
+    buf: ArrayBuffer,
+  ): Promise<USBOutTransferResult> {
+    return new Promise<USBOutTransferResult>((resolve, reject) => {
+      let settled = false;
+
+      const finish = (cb: () => void) => {
+        if (settled) return;
+        settled = true;
+        if (this.activeTransfer === transferHandle) {
+          this.activeTransfer = null;
+        }
+        cb();
+      };
+
+      const transferHandle = {
+        device,
+        abort: () => finish(() => reject(new Error('Printer disconnected during transfer.'))),
+      };
+      this.activeTransfer = transferHandle;
+
+      const transferPromise = device.transferOut(endpointOut, buf);
+      // Prevent unhandled rejection if abort settles before the USB promise rejects.
+      transferPromise.catch(() => {});
+      transferPromise.then(
+        (result) => finish(() => resolve(result)),
+        (err) => finish(() => reject(err)),
+      );
+    });
+  }
+
+  private async printUnlocked(data: Uint8Array): Promise<void> {
+    if (this._printMode === 'browser') {
+      throw new Error('Browser print mode is active. Use window.print() instead.');
+    }
+    if (this.pendingDisconnects > 0) {
+      throw new Error('Printer is disconnecting.');
+    }
+
+    const activeDevice = this.device;
+    const activeEpoch = this.connectionEpoch;
+    if (!activeDevice || this._status !== 'connected') {
+      throw new Error('Printer is not connected. Call connect() first.');
+    }
+
+    const endpointOut = this.endpointOut;
+    try {
+      // Copy to fresh ArrayBuffer to avoid subarray view issues.
+      const buf = new Uint8Array(data).buffer as ArrayBuffer;
+      const result = await this.transferOutAbortable(activeDevice, endpointOut, buf);
+      if (!result || result.status !== 'ok') {
+        if (result?.status === 'stall') {
+          await activeDevice.clearHalt?.('out', endpointOut).catch(() => {});
+        }
+        throw new Error(
+          `WebUSB transfer status "${result?.status ?? 'unknown'}" (${result?.bytesWritten ?? 0}/${buf.byteLength} bytes written)`,
+        );
+      }
+      if (this.device !== activeDevice || this.connectionEpoch !== activeEpoch) {
+        throw new Error('Printer disconnected during transfer.');
+      }
+      if (result.bytesWritten !== buf.byteLength) {
+        throw new Error(
+          `Incomplete WebUSB transfer: ${result.bytesWritten}/${buf.byteLength} bytes written`,
+        );
+      }
+    } catch (err) {
+      throw new Error(`Print failed: ${(err as Error).message}`);
+    }
+  }
+
   /** Send raw ESC/POS bytes to the printer via WebUSB. */
   async print(data: Uint8Array): Promise<void> {
+    if (await loadDemoMode()) {
+      await sendVirtualPrint(data, 'USB printer');
+      return;
+    }
     if (this._printMode === 'browser') {
       throw new Error('Browser print mode is active. Use window.print() instead.');
     }
 
-    if (!this.device || this._status !== 'connected') {
-      throw new Error('Printer is not connected. Call connect() first.');
-    }
-
-    try {
-      // Copy to fresh ArrayBuffer to avoid subarray view issues.
-      const buf = new Uint8Array(data).buffer as ArrayBuffer;
-      await this.device.transferOut(this.endpointOut, buf);
-    } catch (err) {
-      throw new Error(`Print failed: ${(err as Error).message}`);
-    }
+    await this.runExclusive(() => this.printUnlocked(data));
   }
 
   /** Print using browser's print dialog with thermal-optimized styles. */
@@ -322,55 +542,75 @@ class PrinterService {
       throw new Error('Please allow popups to print');
     }
 
-    const mmWidth = paperWidth === 58 ? '58mm' : '80mm';
+    const closeWindow = () => {
+      if (!printWindow.closed) printWindow.close();
+    };
+    try {
+      const mmWidth = paperWidth === 58 ? '58mm' : '80mm';
 
-    const style = printWindow.document.createElement('style');
-    style.textContent = `
+      const style = printWindow.document.createElement('style');
+      style.textContent = `
       @page { size: ${mmWidth} auto; margin: 0; }
       * { margin: 0; padding: 0; box-sizing: border-box; }
       body {
-        font-family: 'Courier New', 'Noto Sans Devanagari', 'Nirmala UI', 'Kohinoor Devanagari', 'Devanagari Sangam MN', 'Noto Sans Thai', 'Leelawadee UI', Thonburi, monospace;
-        font-size: 12px;
-        line-height: 1.2;
+        font-family: 'Courier New', 'Noto Sans Devanagari', 'Nirmala UI', 'Kohinoor Devanagari', 'Devanagari Sangam MN', 'Noto Sans Gurmukhi', 'Raavi', 'Kohinoor Gurmukhi', 'Gurmukhi Sangam MN', 'Noto Sans Telugu', 'Kohinoor Telugu', 'Telugu Sangam MN', 'Noto Sans Thai', 'Leelawadee UI', Thonburi, monospace;
+        font-size: 13px;
+        font-weight: 600;
+        color: #000;
+        background: #fff;
+        line-height: 1.3;
         width: ${mmWidth};
         max-width: ${mmWidth};
         margin: 0 auto;
         padding: 4px;
         text-align: left;
       }
+      body * {
+        color: #000 !important;
+        background: transparent !important;
+        border-color: #000 !important;
+      }
       @media print {
-        body { width: ${mmWidth} !important; max-width: ${mmWidth} !important; }
+        body { width: ${mmWidth} !important; max-width: ${mmWidth} !important; color: #000 !important; background: #fff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        body * { color: #000 !important; background: transparent !important; border-color: #000 !important; }
         @page { size: ${mmWidth} auto; margin: 0; }
       }
     `;
-    printWindow.document.head.appendChild(style);
+      printWindow.document.head.appendChild(style);
 
-    // Parse receipt markup and strip executable/script nodes before printing.
-    const parsed = new DOMParser().parseFromString(htmlContent, 'text/html');
-    parsed
-      .querySelectorAll('script, link, meta, base, iframe, object, embed, form')
-      .forEach((node) => node.remove());
-    parsed.querySelectorAll('*').forEach((element) => {
-      for (const attribute of Array.from(element.attributes)) {
-        const name = attribute.name.toLowerCase();
-        if (name.startsWith('on')) {
-          element.removeAttribute(attribute.name);
-        } else if (
-          ['href', 'src', 'action'].includes(name) &&
-          /^(?:javascript|data):/i.test(attribute.value.trim())
-        ) {
-          element.removeAttribute(attribute.name);
+      // Parse receipt markup and strip executable/script nodes before printing.
+      const parsed = new DOMParser().parseFromString(htmlContent, 'text/html');
+      parsed
+        .querySelectorAll('script, link, meta, base, iframe, object, embed, form')
+        .forEach((node) => node.remove());
+      parsed.querySelectorAll('*').forEach((element) => {
+        for (const attribute of Array.from(element.attributes)) {
+          const name = attribute.name.toLowerCase();
+          if (name.startsWith('on')) {
+            element.removeAttribute(attribute.name);
+          } else if (
+            ['href', 'src', 'action'].includes(name) &&
+            /^(?:javascript|data):/i.test(attribute.value.trim())
+          ) {
+            element.removeAttribute(attribute.name);
+          }
         }
-      }
-    });
-    printWindow.document.body.replaceChildren(
-      ...Array.from(parsed.body.childNodes).map((node) =>
-        printWindow.document.importNode(node, true),
-      ),
-    );
-    printWindow.document.close();
-    printWindow.print();
-    printWindow.close();
+      });
+      printWindow.document.body.replaceChildren(
+        ...Array.from(parsed.body.childNodes).map((node) =>
+          printWindow.document.importNode(node, true),
+        ),
+      );
+      printWindow.document.close();
+      printWindow.addEventListener?.('afterprint', closeWindow);
+      if (await captureDemoPrintAsync(printWindow, 'Browser print')) return;
+      if (printWindow.closed) return;
+      printWindow.print();
+      setTimeout(closeWindow, 60_000);
+    } catch (error) {
+      closeWindow();
+      throw error;
+    }
   }
 
   private setStatus(status: PrinterStatus, info?: PrinterInfo): void {
@@ -384,9 +624,21 @@ class PrinterService {
     });
   }
 
+  /** Re-attaches the remembered printer when it is plugged back in or powered on. */
+  watchReplug(): void {
+    if (typeof navigator === 'undefined' || !navigator.usb) return;
+    navigator.usb.addEventListener('connect', () => {
+      if (this._printMode === 'escpos' && !this.device) void this.tryReconnect();
+    });
+  }
+
   private handleDisconnect = (event: Event): void => {
     const e = event as USBConnectionEvent;
     if (e.device === this.device) {
+      this.connectionEpoch += 1;
+      if (this.activeTransfer?.device === e.device) {
+        this.activeTransfer.abort();
+      }
       this.device = null;
       this.interfaceClaimed = false;
       this.claimedInterface = null;
@@ -396,3 +648,5 @@ class PrinterService {
 }
 
 export const printerService = new PrinterService();
+
+printerService.watchReplug();

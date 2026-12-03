@@ -14,13 +14,24 @@ FloCafe prints receipts and kitchen order tickets from the desktop app. Configur
 | Type | Use it for | What you need |
 | --- | --- | --- |
 | Network | Receipt or kitchen printers on the local network | Printer IP address and port; most ESC/POS printers use port `9100` |
-| USB / OS Queue | Direct USB printers and OS-managed print queues | A direct USB connection or a configured OS print queue (Windows Spooler or CUPS) |
+| USB / OS Queue | Direct USB printers and OS-managed print queues | A configured OS print queue (Windows Spooler, or CUPS via **System Settings > Printers & Scanners** on macOS including Mac App Store builds) |
 | WebUSB | A browser-connected printer | A compatible browser and a user-selected device; the browser sends the print bytes |
 
-Set the paper width to match the printer, either 58 mm or 80 mm. The first configured printer
+Set the printer profile and printable columns to match the hardware (see
+[printer profiles and paper width](#printer-profiles-and-paper-width)). The first configured printer
 becomes the default; choose a different default in Settings when another printer should receive
-ordinary receipts. If no hardware printer is configured, FloCafe falls back to system print when
+ordinary receipts. Keep **Print Method** set to **ESCPOS (USB / Network Thermal Printer)** for
+USB, Network, and WebUSB receipt printers; **Browser Print (any printer)** opens the browser print
+dialog instead. If no hardware printer is configured, FloCafe falls back to system print when
 printing bills.
+
+Set **Text size** per printer to Normal, Large, or Extra large when printed text is hard to read.
+It applies to the kitchen tickets, delivery slips, and bills sent to that printer across ESC/POS
+(USB, Network, and WebUSB) and Browser Print. On ESC/POS, Large doubles the character height and
+keeps the same number of characters per line, while Extra large doubles height and width so lines
+hold half as many characters and wrap sooner; on Browser Print, Large and Extra large scale the
+thermal receipt, kitchen-ticket, and delivery-slip font sizes and weights. Existing printers stay on
+Normal, which prints as before.
 
 Enable **Open cash drawer on checkout** on a receipt printer only when a till is connected to that
 printer's drawer-kick port. When enabled, FloCafe appends the standard ESC/POS drawer pulse to
@@ -28,11 +39,23 @@ printed receipt jobs for that printer, and only for payment methods on the drawe
 
 ## Receipt logos
 
-Upload a PNG, JPEG, or WebP image under **Settings > General > Store Logo**. The source file can be
-up to 5 MB. FloCafe processes it in the browser and creates a monochrome raster for ESC/POS output.
-In **Settings > Printers > Bill Content**, enable **Store Logo** to include the logo on supported
-bill print paths. The setting is off by default. Browser bills center the logo above the business
-header. See the [printing architecture](architecture/printing.md) for the renderer details.
+Upload a browser-supported image (PNG, JPEG, WebP, BMP, GIF, SVG, AVIF, or ICO, up to 5 MB) under
+**Settings > General > Store Logo**. FloCafe trims surrounding margins, normalizes contrast, builds
+a monochrome thermal preview alongside the uploaded logo, and enables **Store Logo** automatically
+when you save. You can toggle **Store Logo** independently in **Settings > Printers > Bill Content**.
+Browser bills center the logo above the business header. See the
+[printing architecture](architecture/printing.md#receipt-logos) for the renderer details.
+
+## Order number banners
+
+In **Settings > Printers > Bill Content**, the **Large Bold Order Number** toggle controls whether
+customer receipts and kitchen order tickets (KOT) print a prominent, bold order number banner
+(`#<number>` on both customer receipts and KOTs) for order pickup and handover
+verification. The toggle is enabled by default. Signed compliance-pack receipts omit the callout
+banner even when the toggle is enabled. On KDS order cards (both Kanban and Tabs views), order
+numbers are always displayed in prominent bold text to assist kitchen staff and expediters. See the
+[printing architecture](architecture/printing.md#order-number-banners) for renderer layout and wrapping
+details.
 
 ## Menu printing
 
@@ -43,37 +66,42 @@ From **Products** or **POS**, open **Print Menu** and choose a destination befor
 - **Paper** opens the system print dialog for A4 or Letter paper.
 - **PDF** saves a structured PDF through the desktop save dialog. In a browser, use **Save as PDF**
   in the system print dialog instead.
+- **Publish to QR Menu** generates a customer-facing PDF and replaces the store's existing public
+  Google Drive menu without changing its QR link.
 
-The dialog also lets you filter which products and details appear. See the
+Paper, PDF, and QR output support Mobile-First Cafe, Classic Bistro, and Standard templates plus an
+optional product-photo toggle. The dialog also lets you filter which products and details appear.
+The QR Menu tab in Settings can instead upload a custom PDF, pause or resume public sharing,
+download a 1024 px QR PNG, and print an A5 tabletop card. See the
 [printing architecture](architecture/printing.md#menu-catalog-printing) for how each destination is
 rendered.
 
+## Table QR codes
+
+Settings → Online ordering → Table QR codes lists a code for each table and one for the counter.
+Choose the codes, change the design and preview it, then print a slip on a receipt printer (58 mm or
+80 mm), print an A6 card or A4 or Letter sheets, or save PDF, PNG or SVG files. A connected domain is
+needed before codes can be printed. Replacing a code makes the one already printed stop working.
+[Printing architecture](architecture/printing.md#table-qr-slips) explains how the slip is made.
+
 ## Printer profiles and paper width
 
-FloCafe resolves a printer to a capability profile in three steps, in order:
+When adding or editing a printer in **Settings > Printers**, choose a **Printer Type / Profile** or
+leave it on **Auto-detect from printer name**, and set the printable column width (`32`, `36`, `40`,
+`42`, `44`, or `48` columns). Selecting a profile sets its default column width unless you override
+it manually.
+The `76mm Impact / Dot-Matrix (Epson TM-U220, Bixolon SRP-275)` profile (`escpos-impact-76`) uses
+32-column text mode and omits bitmap logos, QR graphics, and raster bands.
 
-1. An explicitly selected profile id on the configured printer, if one is set.
-2. A match against the printer's name, make, or model. Matching is a case-insensitive substring
-   test against each profile's make, model, and alias list, in profile order.
-3. The paper width, which selects a generic profile: `58mm` selects the 58 mm generic, anything
-   else selects the 80 mm generic.
+When **Settings > Printers** detects OS queues that do not accept raw ESC/POS commands (such as Star
+`TSP100` / `TSP143` / `SP700` / `mC-Print`, Epson `EcoTank` / `WorkForce` / `Stylus` inkjets, label
+printers, and PDF queues), it marks them **Driver / Browser print only** and offers a **Use Browser
+Print** button instead of adding them as raw thermal printers.
 
-Four profiles ship. Detection does **not** return the generic profile for everything: a name
-containing an Xprinter XP-V320M or XP-V330M, or a string containing `v320m` or `v330m`, resolves
-to the Xprinter profile. A name containing `epson tm`, `tm-t88`, `tm-t82`, `tm-t20`, or `tm-m30`
-resolves to the Epson TM series profile. Only a name that matches nothing falls through to the
-generic profile chosen by paper width.
-
-The generic profiles are the conservative ones. They are ASCII-only, with no text shaping, and
-they skip unsupported non-financial text with a warning but **refuse** a receipt whose financial
-rows contain unsupported text, reporting `Receipt not printed: a financial row contains unsupported
-printer text`. The Xprinter and Epson profiles add the Latin code pages and Latin script
-representability on top of that. All four shipped profiles enable the capability-gated raster
-path; what differs is encoding and script coverage.
-
-If a receipt is refused because of unsupported text in a financial row, check the resolved profile
-before changing anything else. A printer set to the generic profile when it should be an Xprinter
-or Epson is the usual cause.
+For the shipped profile table, profile resolution order, native code-page vs.
+[raster printing](architecture/printing.md#raster-printing) capabilities, and
+[financial-row refusal](architecture/printing.md#capabilities-and-refusal), see
+[printer profiles](architecture/printing.md#printer-profiles).
 
 ## Arabic-script text
 
@@ -87,18 +115,18 @@ A validated printer profile may also enable the capability-gated raster path, wh
 isolated Chromium renderer and bundled local fonts for content the printer cannot shape itself.
 Profile capability is what enables it; a locale never does.
 
-On the document-driven thermal and browser paths, unsupported non-financial text is skipped with a
-warning, while an unsupported item row or financial row refuses the receipt before transport with
-an explicit operator warning. The exact warning contract and the direct-write exceptions are in
-[the printing architecture](architecture/printing.md).
+When neither firmware shaping nor raster rendering is available, unsupported non-financial text is
+skipped with a warning and an unsupported financial row refuses the receipt before transport; see
+[capabilities and refusal](architecture/printing.md#capabilities-and-refusal).
 
 ## Receipt and kitchen-ticket languages
 
 Receipt labels (invoice title, bill number, date, totals, payment methods) and kitchen-ticket labels
-are resolved from the tenant's language configuration. During authenticated POS bootstrap, FloCafe
-loads the bundles selected by the receipt and kitchen-ticket policies before releasing the
-dashboard, so the first print does not depend on visiting Settings. If a bundle cannot load, the
-app surfaces an actionable error and the print warning reports any English fallback explicitly.
+are resolved from the tenant's language configuration. During authenticated POS and KDS bootstrap,
+FloCafe loads the receipt and kitchen-ticket policies and their selected locale bundles before any
+first print resolves labels, so the first print does not depend on visiting Settings or racing
+session startup. If a bundle cannot load, the app surfaces an actionable error and the print
+warning reports any English fallback explicitly.
 
 - **Receipts** on the document-driven thermal and browser paths follow the tenant **language**
   setting combined with the stored `bill_language_policy`.
@@ -118,15 +146,22 @@ FloCafe can print kitchen order tickets to the default printer or route items to
 stations. Configure stations under **Settings > Operations > Kitchen Stations**, whether or not KDS
 is enabled. Each category can belong to only one active station, and the station editor separates
 categories selected for the current station, categories still available, and categories assigned
-elsewhere. Selecting a category from another station moves it to the current station when saved.
-Each station maps its categories to any configured FloCafe printer.
+elsewhere, with an **All categories (including new ones)** toggle (`category_ids: []`) when no
+specific categories are selected. Selecting a category from another station moves it to the current
+station when saved. Each station maps its categories to any configured FloCafe printer, and `routeItemsToStations` in
+`main/routes/printers.ts` resolves each item's station in precedence order: first an active station
+explicitly assigned to the item's category/subcategory, second an active station assigned to the
+item's parent category, and third the first active unrestricted station (`category_ids: []`) with a
+configured non-WebUSB printer.
 
-When KDS is enabled, a station can be assigned to multiple active chef accounts for shift coverage.
-An assigned chef's KDS view is limited to their assigned stations and categories. A Chef account
-can be linked to one or more stations from the Staff form. A chef created without a station remains
-unrestricted by station.
+When KDS is enabled, a station can be assigned to multiple active chef accounts for shift coverage,
+and leaving a station's category selection empty makes that station unrestricted on KDS; see
+[KDS category and station scoping](reference/api.md#kds-category-and-station-scoping). A Chef
+account can be linked to one or more stations from the Staff form, and a chef created without a
+station remains unrestricted by station.
 
-Items in categories without a station use the read-only **DEFAULT > Printer Name** route shown with
+Items that do not match an explicit category station, an inherited parent category station, or an
+unrestricted station with a printer use the read-only **DEFAULT > Printer Name** route shown with
 the station list, and print on the default kitchen printer.
 
 KOT printing can be disabled for the business. When it is disabled, neither automatic nor manual KOT
@@ -138,13 +173,14 @@ print requests are sent.
 
 1. Use **Settings > Printers > Test Print** to verify printer connectivity before live service.
 2. Keep FloCafe's local API and network printers confined to your private business network. The
-   local API is unencrypted; see
+   plain-HTTP local API is unencrypted; see
    [authentication and authorization](architecture/authentication-and-authorization.md).
 
 ### Adding a printer manually by name
 
-FloCafe dispatches USB and OS-queue print jobs by sending the printer's exact name to the OS
-(`lp -d <name>` on macOS and Linux, `OpenPrinterW` on Windows). There is no fuzzy matching. If a
+FloCafe dispatches USB and OS-queue print jobs by sending the printer's exact queue name to the OS
+(CUPS on macOS and Linux, or the Windows Print Spooler; see
+[Transports](architecture/printing.md#transports)). There is no fuzzy matching. If a
 printer is not found by **Settings > Printers > Detect**, use **Add Manually**, but the name must
 match the OS print queue identifier exactly, not just the printer's name on your desktop.
 
@@ -182,6 +218,18 @@ processors or reject raw byte streams. If prints fail or come out garbled:
 
 ### macOS and Linux CUPS printers
 
+- On macOS (including the Mac App Store build), USB receipt printers must first be added in
+  **System Settings > Printers & Scanners** before FloCafe can detect or print to them. Connect the
+  USB printer, click **Add Printer, Scanner, or Fax...**, and select the manufacturer's driver or a
+  generic queue (**Generic PostScript Printer** or **Generic PCL Printer**); FloCafe sends raw
+  ESC/POS bytes through CUPS and bypasses macOS page filters (see
+  [Transports](architecture/printing.md#transports)). Once the queue is added in macOS, click
+  **Detect** in **Settings > Printers** and select the detected queue so the printer name in FloCafe
+  matches the CUPS queue name.
+- When no matching CUPS queue exists (for example, before the USB printer is added in **System
+  Settings > Printers & Scanners** or when a manual name does not match the CUPS queue identifier),
+  CUPS returns `client-error-not-found` (`0x0406`) and FloCafe reports `Printer queue "<name>" was
+  not found in macOS Printers & Scanners` (`failureClass: not_configured`).
 - If a printer was unplugged, the CUPS print queue may be in a disabled or paused state. Re-enable
   the queue in your operating system printer settings; FloCafe resumes sending print jobs once the
   queue is active.
@@ -201,9 +249,33 @@ WebUSB printers are paired through the POS toolbar's **Connect** button, in the 
 supported browser. The saved printer entry retains formatting preferences, but browser permissions,
 or Electron permissions in the desktop app, control physical device access. If more than one matching
 USB device is connected at once, the desktop app connects to the first one it finds, so a single USB
-thermal printer per terminal is the supported configuration. The connection is re-established
-automatically on the next app start once granted. If the printer is not detected after a fresh
-install or a permissions reset, click **Connect** again to re-grant access.
+thermal printer per terminal is the supported configuration. In a browser, the last connected
+printer is re-attached on reload and when it is plugged back in; with no remembered printer it
+reconnects only if exactly one granted device exists. In a browser terminal, a WebUSB printer connected
+in that browser takes priority over the host's configured printer for receipts and delivery slips.
+These local prints do not send the cash drawer pulse. Kitchen tickets keep using the host's printers
+and kitchen stations, and the desktop app always uses the host's printers.
+If the printer is not detected after a fresh install or a permissions reset, click **Connect** again
+to re-grant access.
+
+Browsers expose WebUSB only on secure origins (HTTPS or `localhost`). A terminal reaches the host
+over HTTPS through **Settings > Server App > Secure Network**, which shows the HTTPS address (for
+example `https://flo.local`, with the numeric address as a fallback). Each terminal must trust the
+FloCafe certificate once, by following the setup guide at `/trust`; no browser flag is needed and you
+should not click through a certificate warning. Sessions, print settings, and USB permissions are
+stored per origin, so `localhost`, the host's IP address, its `.local` name, and the HTTP and HTTPS
+forms of each are separate sessions: grant the printer again after you move a terminal to the HTTPS
+address, and again if the host's IP address changes and the terminal uses the numeric address.
+Network thermal printers on port `9100` are unrelated to the HTTPS ports.
+
+On Windows, a printer whose vendor driver owns the USB interface cannot be claimed by the browser;
+switch it to the WinUSB driver.
+
+### Browser Print
+
+Browser Print shows the browser's print dialog for each job. Start Chrome with `--kiosk-printing`
+to print silently to the default printer. If the popup is blocked, bills fall back to a hidden
+in-page frame, and popup windows close after printing.
 
 ### Diagnostic logs
 
@@ -211,7 +283,9 @@ If printing still fails:
 
 1. Open **Help > Open Logs Folder**, or check `main.log`.
 2. Search for lines starting with `[Printer]` around the time of the failure to find the exact error
-   code or stage.
+   code or stage (for example, `[Printer] IPP print queued for "<name>" (job <id>)` or
+   `[Printer] IPP print failed for "<name>"`). On macOS and Linux, also check `/var/log/cups/error_log`
+   and `/var/log/cups/access_log` for CUPS daemon diagnostics.
 3. If you are opening an issue, include the `[Printer]` log snippet, your OS, printer make and model,
    connection type, and paper width.
 

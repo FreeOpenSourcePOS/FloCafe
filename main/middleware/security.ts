@@ -1,7 +1,18 @@
 import { Request, Response, NextFunction } from 'express';
-import expressRateLimit from 'express-rate-limit';
+import expressRateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { createHash } from 'node:crypto';
-import { getDatabase, isKdsEnabled, now, parseDbTimestamp } from '../db';
+import { isIP } from 'node:net';
+import {
+  getDatabase,
+  isKdsEnabled,
+  nextTokenIatSeconds,
+  nextTokensValidAfterTimestamp,
+  now,
+  parseDbTimestamp,
+  resetAuthClockForTests,
+} from '../db';
+
+export { nextTokenIatSeconds, nextTokensValidAfterTimestamp, resetAuthClockForTests };
 
 interface RateLimitRecord {
   count: number;
@@ -23,7 +34,46 @@ const DEFAULT_MAX = 100;
 /** Canonicalizes an IP address for rate-limit bucketing so equivalent forms share budget. */
 export function normalizeIpForRateLimit(ip: string): string {
   const lower = ip.toLowerCase();
-  return lower.startsWith('::ffff:') ? lower.substring(7) : lower;
+  const stripped = lower.startsWith('::ffff:') ? lower.substring(7) : lower;
+  return stripped === '::1' || stripped === '0:0:0:0:0:0:0:1' ? '127.0.0.1' : stripped;
+}
+
+function expandIpv6Hextets(addr: string): string[] {
+  const expandPart = (part: string): string[] => {
+    if (!part) return [];
+    const tokens = part.split(':');
+    const last = tokens[tokens.length - 1];
+    if (last && last.includes('.')) {
+      const octets = last.split('.').map((n) => Number.parseInt(n, 10));
+      tokens.pop();
+      tokens.push(
+        ((octets[0] << 8) | octets[1]).toString(16),
+        ((octets[2] << 8) | octets[3]).toString(16),
+      );
+    }
+    return tokens;
+  };
+  if (addr.includes('::')) {
+    const [leftRaw, rightRaw] = addr.split('::');
+    const left = expandPart(leftRaw);
+    const right = expandPart(rightRaw);
+    const missing = Math.max(0, 8 - (left.length + right.length));
+    return [...left, ...Array<string>(missing).fill('0'), ...right];
+  }
+  return expandPart(addr);
+}
+
+/** Normalizes a client IP for PIN lockout bucketing, collapsing non-loopback IPv6 addresses to `/64`. */
+export function normalizeIpForPinRateLimit(ip: string): string {
+  const canonicalIp = normalizeIpForRateLimit(ip).split('%')[0];
+  if (isIP(canonicalIp) === 6 && canonicalIp !== '::1') {
+    const prefix = expandIpv6Hextets(canonicalIp)
+      .slice(0, 4)
+      .map((group) => group.padStart(4, '0').toLowerCase())
+      .join(':');
+    return `${prefix}::/64`;
+  }
+  return canonicalIp;
 }
 
 /** In-memory rate limiter for local Express API keyed by canonicalized IP. */
@@ -117,17 +167,49 @@ export function resetSharedLoginAuthRateLimiter(): void {
   sharedLoginAuthRateLimiterEnvMax = undefined;
 }
 
+/** Resets the shared login volume rate-limit bucket for a client IP after verified recovery. */
+export function resetLoginAuthRateLimitForIp(reqOrIp: Request | string): void {
+  if (!sharedLoginAuthRateLimiter) return;
+  const rawIp =
+    typeof reqOrIp === 'string' ? reqOrIp : reqOrIp.ip || reqOrIp.socket?.remoteAddress || '';
+  if (!rawIp) return;
+  sharedLoginAuthRateLimiter.resetKey(ipKeyGenerator(rawIp));
+  if (normalizeIpForRateLimit(rawIp) === '127.0.0.1') {
+    sharedLoginAuthRateLimiter.resetKey('127.0.0.1');
+    sharedLoginAuthRateLimiter.resetKey(ipKeyGenerator('::1'));
+  }
+}
+
 /** Stricter rate limiter for authentication endpoints; private/LAN IPs are not exempt. */
-export function authRateLimit(options: { max?: number } = {}) {
+export function authRateLimit(
+  options: {
+    max?: number;
+    skipSuccessfulRequests?: boolean;
+    onRateLimited?: (req: Request, res: Response) => void;
+  } = {},
+) {
   const envMax = process.env.FLO_AUTH_RATE_LIMIT_MAX
     ? parseInt(process.env.FLO_AUTH_RATE_LIMIT_MAX, 10)
     : undefined;
   return expressRateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
     limit: options.max ?? (Number.isFinite(envMax) ? envMax : 10),
+    skipSuccessfulRequests: options.skipSuccessfulRequests ?? false,
     standardHeaders: true,
     legacyHeaders: false,
     message: { error: 'Too many authentication attempts. Please try again later.' },
+    ...(options.onRateLimited
+      ? {
+          handler: (req: Request, res: Response, _next: NextFunction, rateLimitOptions) => {
+            try {
+              options.onRateLimited?.(req, res);
+            } catch {
+              // Ignore audit errors in rate-limit handler
+            }
+            res.status(rateLimitOptions.statusCode).send(rateLimitOptions.message);
+          },
+        }
+      : {}),
   });
 }
 
@@ -173,6 +255,72 @@ export function resetSuccessfulLogin(ip: string): void {
 
 export function clearLoginRateLimits(): void {
   loginAttempts.clear();
+}
+
+// ── Shared Manager PIN Rate Limiting & Concurrency Accounting ─────────────────
+export const PIN_MAX_ATTEMPTS = 5;
+export const PIN_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+
+const pinAttempts = new Map<string, { count: number; resetAt: number }>();
+const pinVerificationLocks = new Map<string, Promise<void>>();
+
+export function checkPinRateLimit(key: string): boolean {
+  const nowMs = Date.now();
+  if (pinAttempts.size > 500) {
+    for (const [k, v] of pinAttempts.entries()) {
+      if (nowMs > v.resetAt) pinAttempts.delete(k);
+    }
+  }
+  const entry = pinAttempts.get(key);
+  if (!entry || nowMs > entry.resetAt) {
+    pinAttempts.set(key, { count: 1, resetAt: nowMs + PIN_WINDOW_MS });
+    return true;
+  }
+  if (entry.count >= PIN_MAX_ATTEMPTS) return false;
+  entry.count++;
+  return true;
+}
+
+export function isPinRateLimited(key: string): boolean {
+  const entry = pinAttempts.get(key);
+  if (!entry || Date.now() > entry.resetAt) {
+    pinAttempts.delete(key);
+    return false;
+  }
+  return entry.count >= PIN_MAX_ATTEMPTS;
+}
+
+export function clearPinRateLimit(key: string): void {
+  pinAttempts.delete(key);
+}
+
+export function resetPinRateLimitForTests(): void {
+  pinAttempts.clear();
+  pinVerificationLocks.clear();
+}
+
+/**
+ * Serializes PIN verification for the given rateLimitKey to ensure that
+ * simultaneous invalid requests do not execute redundant bcrypt computations
+ * in parallel before the failure counter is updated.
+ */
+export async function withPinVerificationLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const previous = pinVerificationLocks.get(key) || Promise.resolve();
+  let resolveCurrent!: () => void;
+  const current = new Promise<void>((resolve) => {
+    resolveCurrent = resolve;
+  });
+  pinVerificationLocks.set(key, current);
+
+  try {
+    await previous.catch(() => {});
+    return await fn();
+  } finally {
+    resolveCurrent();
+    if (pinVerificationLocks.get(key) === current) {
+      pinVerificationLocks.delete(key);
+    }
+  }
 }
 
 /** Shared rate limiter for static/SPA file serving with private IP bypass. */
@@ -258,15 +406,19 @@ export function clearUserAuthCache(): void {
   lastUserAuthCachePruneAt = 0;
 }
 
-/** True if token iat predates user tokens_valid_after (e.g. after password/PIN change). */
+/** True if token iat predates or coincides with user tokens_valid_after (e.g. after password/PIN change). */
 export function isTokenStale(
   iat: number | undefined,
   tokensValidAfter: string | null | undefined,
 ): boolean {
-  if (!tokensValidAfter || typeof iat !== 'number') return false;
-  // tokens_valid_after is stored in UTC; compare at second resolution.
-  const tokensValidAfterSeconds = Math.floor(parseDbTimestamp(tokensValidAfter).getTime() / 1000);
-  return iat < tokensValidAfterSeconds;
+  if (!tokensValidAfter || typeof iat !== 'number' || !Number.isFinite(iat)) return false;
+  const validAfterMs = parseDbTimestamp(tokensValidAfter).getTime();
+  if (!Number.isFinite(validAfterMs)) return false;
+  // Legacy integer-second JWTs and whole-second timestamps compare at second resolution with <=.
+  if (Number.isInteger(iat) || !/\.\d+/.test(tokensValidAfter)) {
+    return Math.floor(iat) <= Math.floor(validAfterMs / 1000);
+  }
+  return iat <= validAfterMs / 1000;
 }
 
 // In-memory fallback and persistent hash store for token revocations.
@@ -489,30 +641,40 @@ export function isBlockedSsrfTarget(ip: string): boolean {
   return true; // unparseable — fail closed
 }
 
+export function isAllowedOrigin(origin: string | undefined): boolean {
+  if (!origin) return true;
+
+  try {
+    const parsedOrigin = new URL(origin);
+    const rawHostname = parsedOrigin.hostname.toLowerCase();
+    const hostname =
+      rawHostname.startsWith('[') && rawHostname.endsWith(']')
+        ? rawHostname.slice(1, -1)
+        : rawHostname;
+
+    return hostname === 'localhost' || hostname.endsWith('.local') || isAllowedPrivateIp(hostname);
+  } catch {
+    return false;
+  }
+}
+
 export const corsOptions = {
   origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
     if (!origin) return callback(null, true);
 
     try {
-      const parsedOrigin = new URL(origin);
-      const hostname = parsedOrigin.hostname;
-
-      if (hostname === 'localhost' || hostname.endsWith('.local') || isAllowedPrivateIp(hostname)) {
-        return callback(null, true);
-      }
-
-      callback(new Error('Not allowed by CORS'));
-    } catch (err) {
-      callback(new Error('Invalid origin format'));
+      new URL(origin);
+    } catch {
+      return callback(new Error('Invalid origin format'));
     }
+
+    if (isAllowedOrigin(origin)) {
+      return callback(null, true);
+    }
+
+    callback(new Error('Not allowed by CORS'));
   },
 };
 
-/** Validates password complexity: >= 8 chars with uppercase, lowercase, and digit. */
-export function validatePassword(password: string): boolean {
-  if (!password || password.length < 8) return false;
-  if (!/[A-Z]/.test(password)) return false;
-  if (!/[a-z]/.test(password)) return false;
-  if (!/[0-9]/.test(password)) return false;
-  return true;
-}
+/** The single password policy shared by backend routes and frontend forms. */
+export { validatePassword } from '../../shared/password-policy';

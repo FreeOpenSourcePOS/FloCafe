@@ -1,0 +1,728 @@
+// The customer ordering page. It talks only to /api/v1 on its own domain and holds no secrets.
+// Prices and totals shown come from the store's menu and from /api/v1/quote, never from this script.
+(() => {
+  'use strict';
+
+  const LANGUAGES = [
+    'ar', 'bn', 'de', 'en', 'es', 'fa', 'fil', 'fr', 'ha', 'hi', 'id', 'it', 'ja', 'jv', 'ko', 'mr',
+    'ne', 'nl', 'pa', 'pt', 'ru', 'sq', 'sw', 'ta', 'te', 'th', 'tr', 'uk', 'ur', 'vi', 'zh', 'zh-tw',
+  ];
+  const RTL = ['ar', 'fa', 'ur'];
+  const STEPS = ['received', 'accepted', 'preparing', 'ready', 'completed'];
+  const ENDED = ['completed', 'rejected', 'expired', 'cancelled'];
+  const app = document.getElementById('app');
+
+  /** @type {Record<string,string>} */
+  let strings = {};
+  let english = {};
+  let language = 'en';
+  let menu = null;
+  let table = null;
+  let token = '';
+  let cart = { ref: '', lines: [], note: '', name: '', phone: '' };
+  let quote = null;
+  let quoteTimer = 0;
+  let quoteSeq = 0;
+  let query = '';
+  let category = '';
+  let timer = 0;
+
+  const t = (key, vars) => {
+    let text = strings[key] ?? english[key] ?? key;
+    for (const name in vars || {}) text = text.replace(`{${name}}`, String(vars[name]));
+    return text;
+  };
+
+  const h = (tag, props, ...kids) => {
+    const node = document.createElement(tag);
+    for (const name in props || {}) {
+      const value = props[name];
+      if (value === undefined || value === null || value === false) continue;
+      if (name.startsWith('on')) node.addEventListener(name.slice(2), value);
+      else if (name === 'class') node.className = value;
+      else if (name === 'value') node.value = value;
+      else node.setAttribute(name, value === true ? '' : String(value));
+    }
+    for (const kid of kids.flat()) {
+      if (kid === undefined || kid === null || kid === false) continue;
+      node.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+    }
+    return node;
+  };
+
+  /** Replaces a node's children, leaving out the false and empty values a condition leaves behind. */
+  const put = (parent, ...kids) =>
+    parent.replaceChildren(
+      ...kids.flat().filter((kid) => kid !== false && kid !== null && kid !== undefined && kid !== ''),
+    );
+
+  const store = () => localStorage;
+  const read = (key, fallback) => {
+    try {
+      return JSON.parse(store().getItem(key) || '') ?? fallback;
+    } catch {
+      return fallback;
+    }
+  };
+  const write = (key, value) => {
+    try {
+      store().setItem(key, JSON.stringify(value));
+    } catch {
+      /* private mode: the cart simply is not kept */
+    }
+  };
+
+  async function call(method, path, body) {
+    try {
+      const response = await fetch(path, {
+        method,
+        credentials: 'omit',
+        headers: body ? { 'Content-Type': 'application/json' } : undefined,
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      const data = await response.json().catch(() => ({}));
+      return { ok: response.ok, status: response.status, data };
+    } catch {
+      return { ok: false, status: 0, data: {} };
+    }
+  }
+
+  const ERRORS = {
+    ordering_paused: 'paused',
+    ordering_unavailable: 'paused',
+    paused: 'paused',
+    closed: 'paused',
+    pos_offline: 'offline',
+    pos_timeout: 'offline',
+    offline: 'offline',
+    menu_unavailable: 'offline',
+    menu_only: 'menu_only',
+    table_busy: 'busy',
+    inbox_full: 'busy',
+    slow_down: 'busy',
+    rate_limited: 'busy',
+    product_unavailable: 'item',
+    invalid_items: 'item',
+    contact_required: 'contact',
+    unknown_code: 'code',
+    table_unavailable: 'code',
+    unknown_order: 'order',
+    assist_unavailable: 'assist',
+  };
+  const errorKey = (code) => `err.${ERRORS[code] || 'generic'}`;
+  const errorText = (result) => {
+    if (result.status === 0) return t('err.network');
+    return t(errorKey(result.data && result.data.error && result.data.error.code));
+  };
+
+  // ── Language ───────────────────────────────────────────────────────────────
+
+  function match(tag) {
+    const lower = String(tag || '').toLowerCase();
+    if (/^zh-(tw|hk|mo|hant)/.test(lower)) return 'zh-tw';
+    if (lower === 'tl' || lower.startsWith('tl-')) return 'fil';
+    if (LANGUAGES.includes(lower)) return lower;
+    const base = lower.split('-')[0];
+    return LANGUAGES.includes(base) ? base : null;
+  }
+
+  async function loadStrings(code) {
+    const get = async (name) => {
+      const response = await fetch(`/assets/i18n/${name}.json`, { credentials: 'omit' });
+      return response.ok ? response.json() : {};
+    };
+    english = await get('en').catch(() => ({}));
+    strings = code === 'en' ? english : await get(code).catch(() => ({}));
+    language = code;
+    document.documentElement.lang = code;
+    document.documentElement.dir = RTL.includes(code) ? 'rtl' : 'ltr';
+  }
+
+  function chooseLanguage(storeLanguage) {
+    const saved = match(store().getItem('flo:lang'));
+    if (saved) return saved;
+    for (const tag of navigator.languages || [navigator.language]) {
+      const found = match(tag);
+      if (found) return found;
+    }
+    return match(storeLanguage) || 'en';
+  }
+
+  // ── Money ──────────────────────────────────────────────────────────────────
+
+  function money(amount) {
+    const { currency, fraction_digits: digits } = menu.store;
+    try {
+      return new Intl.NumberFormat(language, {
+        style: 'currency',
+        currency,
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+      }).format(amount);
+    } catch {
+      return `${Number(amount).toFixed(digits)} ${currency}`;
+    }
+  }
+
+  // ── Cart ───────────────────────────────────────────────────────────────────
+
+  const cartKey = () => `flo:cart:${token || 'browse'}`;
+  const newRef = () => {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  };
+  const saveCart = () => write(cartKey(), cart);
+  const count = () => cart.lines.reduce((sum, line) => sum + line.quantity, 0);
+  const orderable = () => Boolean(table && !table.closed);
+
+  const products = () => new Map(menu.products.map((p) => [p.id, p]));
+  const groups = () => new Map(menu.addon_groups.map((g) => [g.id, g]));
+
+  function lineTitle(line) {
+    const product = products().get(line.product_id);
+    if (!product) return t('itemGone');
+    const variant = product.variants.find((v) => v.id === line.variant_id);
+    return variant ? `${product.name} (${variant.name})` : product.name;
+  }
+
+  function lineAddons(line) {
+    const known = new Map();
+    for (const group of menu.addon_groups) for (const addon of group.addons) known.set(addon.id, addon);
+    return line.addons
+      .map((a) => `${a.quantity > 1 ? `${a.quantity}× ` : ''}${known.get(a.id)?.name ?? ''}`)
+      .filter(Boolean)
+      .join(', ');
+  }
+
+  function scheduleQuote() {
+    clearTimeout(quoteTimer);
+    quote = null;
+    if (!cart.lines.length || !orderable()) return refreshCart();
+    quoteTimer = setTimeout(async () => {
+      const seq = ++quoteSeq;
+      const result = await call('POST', '/api/v1/quote', { token, items: itemsPayload() });
+      if (seq !== quoteSeq) return;
+      quote = result.ok ? result.data : { error: errorText(result) };
+      refreshCart();
+    }, 350);
+    refreshCart();
+  }
+
+  const itemsPayload = () =>
+    cart.lines.map((line) => ({
+      product_id: line.product_id,
+      variant_id: line.variant_id || null,
+      quantity: line.quantity,
+      special_instructions: line.note || null,
+      addons: line.addons.map((a) => ({ id: a.id, quantity: a.quantity })),
+    }));
+
+  // ── Views ──────────────────────────────────────────────────────────────────
+
+  function languagePicker() {
+    const names = new Intl.DisplayNames([language], { type: 'language' });
+    const select = h(
+      'select',
+      {
+        'aria-label': t('language'),
+        onchange: async (event) => {
+          store().setItem('flo:lang', event.target.value);
+          await loadStrings(event.target.value);
+          route();
+        },
+      },
+      LANGUAGES.map((code) => {
+        let label = code;
+        try {
+          label = names.of(code) || code;
+        } catch {
+          /* unsupported tag */
+        }
+        return h('option', { value: code, selected: code === language }, label);
+      }),
+    );
+    return select;
+  }
+
+  function closedNotice() {
+    if (!table) return null;
+    if (table.closed) return h('p', { class: 'notice warn', role: 'status' }, t(errorKey(table.closed)));
+    return null;
+  }
+
+  function header() {
+    const where =
+      table && table.kind === 'table'
+        ? t('table', { name: table.label })
+        : table && table.kind === 'counter'
+          ? t('counter')
+          : null;
+    return h(
+      'header',
+      { class: 'head' },
+      h('h1', {}, menu.store.name || t('menu')),
+      where && h('span', { class: 'badge' }, where),
+      h('div', {}, languagePicker()),
+    );
+  }
+
+  function menuView() {
+    document.title = menu.store.name || t('menu');
+    const root = h('div', { class: 'wrap' }, header(), closedNotice());
+    if (!table && token === '' && menu.store.ordering.mode !== 'menu_only') {
+      root.append(h('p', { class: 'notice' }, t('scanToOrder')));
+    }
+    const search = h('input', {
+      type: 'search',
+      value: query,
+      placeholder: t('search'),
+      'aria-label': t('search'),
+      oninput: (event) => {
+        query = event.target.value;
+        renderList();
+      },
+    });
+    const tabs = h('div', { class: 'tabs', role: 'group', 'aria-label': t('categories') });
+    const list = h('div', {});
+    root.append(h('div', { class: 'tools' }, search, tabs), list);
+
+    const names = new Map(menu.categories.map((c) => [c.id, c]));
+    const label = (c) => (c.parent_id && names.get(c.parent_id) ? `${names.get(c.parent_id).name} · ${c.name}` : c.name);
+
+    function renderList() {
+      tabs.replaceChildren(
+        ...[{ id: '', name: t('all') }, ...menu.categories].map((c) =>
+          h('button', {
+            type: 'button',
+            'aria-pressed': String(category === c.id),
+            onclick: () => {
+              category = c.id;
+              renderList();
+            },
+          }, c.id ? label(c) : c.name),
+        ),
+      );
+      const needle = query.trim().toLowerCase();
+      const shown = menu.products.filter(
+        (p) =>
+          (!category || p.category_id === category) &&
+          (!needle || `${p.name} ${p.description || ''}`.toLowerCase().includes(needle)),
+      );
+      const out = [];
+      const order = [...menu.categories.map((c) => c.id), null];
+      for (const id of order) {
+        const items = shown.filter((p) => (p.category_id && names.has(p.category_id) ? p.category_id : null) === id);
+        if (!items.length) continue;
+        out.push(h('h2', { class: 'cat' }, id ? label(names.get(id)) : t('other')));
+        for (const product of items) out.push(productCard(product));
+      }
+      list.replaceChildren(...(out.length ? out : [h('p', { class: 'notice' }, t('noResults'))]));
+    }
+    renderList();
+    app.replaceChildren(root);
+    root.append(cartBar());
+  }
+
+  function priceOf(product) {
+    const live = product.variants.filter((v) => v.available);
+    if (!live.length) return money(product.price);
+    const lowest = Math.min(...live.map((v) => v.price));
+    return live.length > 1 ? t('from', { price: money(lowest) }) : money(lowest);
+  }
+
+  function productCard(product) {
+    const usable = product.available && (!product.variants.length || product.variants.some((v) => v.available));
+    const open = () => productDialog(product);
+    return h(
+      'button',
+      { type: 'button', class: 'item', disabled: !usable || !orderable() ? true : null, onclick: open },
+      product.has_image &&
+        h('img', {
+          src: `/api/v1/images/${encodeURIComponent(product.id)}?v=${product.image_version}`,
+          alt: '',
+          loading: 'lazy',
+          width: 84,
+          height: 84,
+        }),
+      h(
+        'span',
+        { class: 'body' },
+        h('div', { class: 'name' }, product.name),
+        product.description && h('div', { class: 'desc' }, product.description),
+        h('div', {}, [...product.dietary_tags, ...product.tags].slice(0, 4).map((x) => h('span', { class: 'tag' }, x))),
+        h('div', { class: 'price' }, usable ? priceOf(product) : t('soldOut')),
+      ),
+    );
+  }
+
+  function cartBar() {
+    if (!orderable()) return h('span', { id: 'cartbar' });
+    const bar = h(
+      'div',
+      { class: 'bar', id: 'cartbar' },
+      h(
+        'button',
+        { type: 'button', class: 'btn primary', disabled: count() ? null : true, onclick: cartDialog },
+        count() ? t('viewOrder', { count: count() }) : t('emptyCart'),
+      ),
+    );
+    return bar;
+  }
+
+  function refreshCart() {
+    const bar = document.getElementById('cartbar');
+    if (bar) bar.replaceWith(cartBar());
+    const open = document.getElementById('cartdlg');
+    if (open) fillCart(open.querySelector('.dlg'));
+  }
+
+  function dialog(id, build) {
+    document.getElementById(id)?.remove();
+    const body = h('div', { class: 'dlg' });
+    const node = h('dialog', { id, 'aria-labelledby': `${id}-title` }, body);
+    node.addEventListener('close', () => node.remove());
+    document.body.append(node);
+    build(body, node);
+    node.showModal();
+    return node;
+  }
+
+  function productDialog(product) {
+    const allGroups = groups();
+    const available = product.variants.filter((v) => v.available);
+    let variantId = available.length === 1 ? available[0].id : product.variants.length ? '' : null;
+    let quantity = 1;
+    const picked = new Map();
+    let note = '';
+    dialog('productdlg', (body, node) => {
+      const draw = () => {
+        const problems = [];
+        if (variantId === '') problems.push(t('chooseSize'));
+        const sections = [];
+        if (product.variants.length) {
+          sections.push(
+            h(
+              'fieldset',
+              {},
+              h('legend', {}, t('size'), ' ', h('small', {}, t('required'))),
+              product.variants.map((v) =>
+                h(
+                  'label',
+                  { class: 'opt' },
+                  h('input', {
+                    type: 'radio',
+                    name: 'variant',
+                    checked: variantId === v.id ? true : null,
+                    disabled: v.available ? null : true,
+                    onchange: () => {
+                      variantId = v.id;
+                      draw();
+                    },
+                  }),
+                  h('span', { class: 'grow' }, v.name, v.available ? '' : ` — ${t('soldOut')}`),
+                  h('span', {}, money(v.price)),
+                ),
+              ),
+            ),
+          );
+        }
+        for (const id of product.addon_group_ids) {
+          const group = allGroups.get(id);
+          if (!group || !group.addons.length) continue;
+          const min = group.required ? Math.max(1, group.min_selection) : group.min_selection;
+          const max = group.max_selection;
+          const chosen = group.addons.reduce((sum, a) => sum + (picked.get(a.id) || 0), 0);
+          if (chosen < min) problems.push(t('chooseAtLeast', { count: min, name: group.name }));
+          if (max !== null && chosen > max) problems.push(t('chooseAtMost', { count: max, name: group.name }));
+          const single = max === 1 && !group.allow_multiple_quantities;
+          sections.push(
+            h(
+              'fieldset',
+              {},
+              h(
+                'legend',
+                {},
+                group.name,
+                ' ',
+                h('small', {}, min > 0 ? t('required') : t('optional'), max ? ` · ${t('upTo', { count: max })}` : ''),
+              ),
+              group.addons.map((addon) =>
+                h(
+                  'label',
+                  { class: 'opt' },
+                  h('input', {
+                    type: single ? 'radio' : 'checkbox',
+                    name: single ? `g-${group.id}` : null,
+                    checked: picked.get(addon.id) ? true : null,
+                    disabled: addon.available ? null : true,
+                    onchange: (event) => {
+                      if (single) for (const other of group.addons) picked.delete(other.id);
+                      if (event.target.checked) picked.set(addon.id, 1);
+                      else picked.delete(addon.id);
+                      draw();
+                    },
+                  }),
+                  h('span', { class: 'grow' }, addon.name, addon.available ? '' : ` — ${t('soldOut')}`),
+                  addon.price ? h('span', {}, `+${money(addon.price)}`) : null,
+                ),
+              ),
+            ),
+          );
+        }
+        put(body, 
+          h('h2', { id: 'productdlg-title' }, product.name),
+          product.description && h('p', { class: 'sub' }, product.description),
+          ...sections,
+          h('label', { class: 'field' }, h('span', {}, t('instructions')), h('textarea', {
+            rows: 2,
+            maxlength: 500,
+            placeholder: t('instructionsHint'),
+            value: note,
+            oninput: (event) => {
+              note = event.target.value;
+            },
+          })),
+          h(
+            'div',
+            { class: 'row' },
+            h('span', {}, t('quantity')),
+            h(
+              'span',
+              { class: 'stepper' },
+              h('button', { type: 'button', 'aria-label': t('less'), onclick: () => { quantity = Math.max(1, quantity - 1); draw(); } }, '−'),
+              h('output', { 'aria-live': 'polite' }, quantity),
+              h('button', { type: 'button', 'aria-label': t('more'), onclick: () => { quantity = Math.min(99, quantity + 1); draw(); } }, '+'),
+            ),
+          ),
+          problems.length > 0 && h('p', { class: 'notice warn', role: 'status' }, problems[0]),
+          h(
+            'div',
+            { class: 'actions' },
+            h('button', {
+              type: 'button',
+              class: 'btn primary',
+              disabled: problems.length ? true : null,
+              onclick: () => {
+                cart.lines.push({
+                  product_id: product.id,
+                  variant_id: variantId || null,
+                  quantity,
+                  note: note.trim(),
+                  addons: [...picked].map(([id, amount]) => ({ id, quantity: amount })),
+                });
+                saveCart();
+                node.close();
+                scheduleQuote();
+              },
+            }, t('addToOrder')),
+            h('button', { type: 'button', class: 'btn', onclick: () => node.close() }, t('close')),
+          ),
+        );
+      };
+      draw();
+    });
+  }
+
+  function cartDialog() {
+    dialog('cartdlg', (body) => fillCart(body));
+  }
+
+  function fillCart(body) {
+    const lines = cart.lines.map((line, index) => {
+      const priced = quote && quote.lines ? quote.lines[index] : null;
+      return h(
+        'div',
+        { class: 'row' },
+        h('div', {}, h('div', {}, `${line.quantity} × ${lineTitle(line)}`), h('div', { class: 'sub' }, [lineAddons(line), line.note].filter(Boolean).join(' · '))),
+        h(
+          'div',
+          {},
+          priced ? money(priced.line_total) : '…',
+          ' ',
+          h('button', {
+            type: 'button',
+            class: 'btn',
+            'aria-label': t('remove'),
+            onclick: () => {
+              cart.lines.splice(index, 1);
+              saveCart();
+              if (!cart.lines.length) document.getElementById('cartdlg')?.close();
+              scheduleQuote();
+            },
+          }, '✕'),
+        ),
+      );
+    });
+    const asks = table || {};
+    const sending = body.dataset.sending === '1';
+    const totals = quote && quote.total !== undefined
+      ? h('div', { class: 'totals' },
+          h('div', {}, h('span', {}, t('subtotal')), h('span', {}, money(quote.subtotal))),
+          quote.tax ? h('div', {}, h('span', {}, t('tax')), h('span', {}, money(quote.tax))) : null,
+          h('div', { class: 'grand' }, h('span', {}, t('total')), h('span', {}, money(quote.total))),
+        )
+      : h('p', { class: 'sub' }, quote && quote.error ? quote.error : t('pricing'));
+    const keep = {
+      name: body.querySelector('[name=name]')?.value ?? cart.name,
+      phone: body.querySelector('[name=phone]')?.value ?? cart.phone,
+      note: body.querySelector('[name=note]')?.value ?? cart.note,
+    };
+    put(body, 
+      h('h2', { id: 'cartdlg-title' }, t('yourOrder')),
+      ...lines,
+      totals,
+      (asks.ask_name || asks.name_required) && h('label', { class: 'field' }, h('span', {}, t('name'), asks.name_required ? '' : ` (${t('optional')})`), h('input', { name: 'name', maxlength: 80, autocomplete: 'name', value: keep.name, required: asks.name_required ? true : null })),
+      (asks.ask_phone || asks.phone_required) && h('label', { class: 'field' }, h('span', {}, t('phone'), asks.phone_required ? '' : ` (${t('optional')})`), h('input', { name: 'phone', type: 'tel', maxlength: 30, autocomplete: 'tel', value: keep.phone, required: asks.phone_required ? true : null })),
+      h('label', { class: 'field' }, h('span', {}, t('orderNote')), h('textarea', { name: 'note', rows: 2, maxlength: 500, value: keep.note })),
+      h('p', { class: 'sub' }, asks.pay_note || t('payLater')),
+      h('p', { class: 'notice error', id: 'carterr', hidden: true, role: 'alert' }),
+      h(
+        'div',
+        { class: 'actions' },
+        h('button', {
+          type: 'button',
+          class: 'btn primary',
+          disabled: sending || !cart.lines.length || !quote || quote.error ? true : null,
+          onclick: () => submit(body),
+        }, sending ? t('sending') : t('placeOrder')),
+        h('button', { type: 'button', class: 'btn', onclick: () => document.getElementById('cartdlg')?.close() }, t('keepBrowsing')),
+      ),
+    );
+  }
+
+  async function submit(body) {
+    const field = (name) => body.querySelector(`[name=${name}]`)?.value.trim() ?? '';
+    cart.name = field('name');
+    cart.phone = field('phone');
+    cart.note = field('note');
+    if (table.name_required && !cart.name) return showError(t('err.contact'));
+    if (table.phone_required && !cart.phone) return showError(t('err.contact'));
+    if (!cart.ref) cart.ref = newRef();
+    saveCart();
+    body.dataset.sending = '1';
+    fillCart(body);
+    const result = await call('POST', '/api/v1/orders', {
+      token,
+      client_ref: cart.ref,
+      items: itemsPayload(),
+      customer: { name: cart.name || null, phone: cart.phone || null },
+      note: cart.note || null,
+    });
+    body.dataset.sending = '0';
+    if (!result.ok) {
+      fillCart(body);
+      return showError(errorText(result));
+    }
+    const placed = result.data.order_token;
+    sessionStorage.setItem('flo:table', token);
+    cart = { ref: '', lines: [], note: '', name: cart.name, phone: cart.phone };
+    saveCart();
+    document.getElementById('cartdlg')?.close();
+    history.pushState({}, '', `/o/${placed}`);
+    route();
+  }
+
+  function showError(message) {
+    const node = document.getElementById('carterr');
+    if (!node) return;
+    node.textContent = message;
+    node.hidden = false;
+  }
+
+  // ── Tracking ───────────────────────────────────────────────────────────────
+
+  async function trackView(orderToken) {
+    clearTimeout(timer);
+    const back = sessionStorage.getItem('flo:table');
+    const view = h('div', { class: 'wrap' });
+    app.replaceChildren(view);
+    const started = Date.now();
+    let notice = '';
+
+    const say = (message) => {
+      notice = message;
+      const node = view.querySelector('#assistmsg');
+      if (node) {
+        node.textContent = message;
+        node.hidden = false;
+      }
+    };
+
+    const draw = (state) => {
+      document.title = menu ? menu.store.name : t('menu');
+      const reached = Math.max(0, STEPS.indexOf(state.status));
+      const failed = ['rejected', 'expired', 'cancelled'].includes(state.status);
+      const ordering = menu ? menu.store.ordering : {};
+      put(view, 
+        h('header', { class: 'head' }, h('h1', {}, menu ? menu.store.name : t('menu')), h('div', {}, languagePicker())),
+        state.display_number && h('p', {}, t('orderNumber'), ' ', h('span', { class: 'number' }, state.order_number || state.display_number)),
+        failed
+          ? h('p', { class: 'notice error', role: 'status' }, t(`status.${state.status}`), state.reason ? ` — ${t(`reason.${state.reason}`)}` : '')
+          : h('ol', { class: 'steps', 'aria-label': t('progress') }, STEPS.map((step, index) =>
+              h('li', { class: index < reached ? 'done' : index === reached ? 'now' : '', 'aria-current': index === reached ? 'step' : null }, t(`status.${step}`)))),
+        !state.connected && !ENDED.includes(state.status) && h('p', { class: 'notice' }, t('trackingOffline')),
+        state.can_assist && (ordering.call_waiter || ordering.request_bill) && h('div', { class: 'actions' },
+          ordering.call_waiter && h('button', { type: 'button', class: 'btn', onclick: () => assist(orderToken, 'call_waiter', say) }, t('callWaiter')),
+          ordering.request_bill && h('button', { type: 'button', class: 'btn', onclick: () => assist(orderToken, 'request_bill', say) }, t('requestBill'))),
+        h('p', { class: 'notice', id: 'assistmsg', hidden: !notice, role: 'status' }, notice),
+        back && h('div', { class: 'actions' }, h('a', { class: 'btn', href: `/t/${back}`, onclick: (event) => { event.preventDefault(); history.pushState({}, '', `/t/${back}`); route(); } }, t('orderMore'))),
+      );
+    };
+
+    const poll = async () => {
+      const result = await call('GET', `/api/v1/orders/${orderToken}`);
+      if (!result.ok && result.status === 404) {
+        put(view, h('p', { class: 'notice error' }, t('err.order')));
+        return;
+      }
+      if (result.ok) draw(result.data);
+      if (result.ok && ENDED.includes(result.data.status)) return;
+      const age = Date.now() - started;
+      timer = setTimeout(poll, age < 120_000 ? 4000 : 15_000);
+    };
+    await poll();
+  }
+
+  async function assist(orderToken, kind, say) {
+    const result = await call('POST', `/api/v1/orders/${orderToken}/assist`, { kind });
+    say(result.ok ? t('assistSent') : errorText(result));
+  }
+
+  // ── Start ──────────────────────────────────────────────────────────────────
+
+  async function route() {
+    clearTimeout(timer);
+    const path = location.pathname;
+    const tracking = /^\/o\/([A-Za-z0-9_-]{22})$/.exec(path);
+    const code = /^\/t\/([A-Za-z0-9_-]{22})$/.exec(path);
+    token = code ? code[1] : '';
+    if (!menu) {
+      const result = await call('GET', '/api/v1/menu');
+      if (!result.ok) {
+        await loadStrings(chooseLanguage('en'));
+        app.replaceChildren(h('div', { class: 'wrap' }, h('p', { class: 'notice' }, t('unavailable'))));
+        return;
+      }
+      menu = result.data.menu;
+      await loadStrings(chooseLanguage(menu.store.language));
+    }
+    if (tracking) return trackView(tracking[1]);
+    table = null;
+    if (token) {
+      const result = await call('GET', `/api/v1/table/${token}`);
+      if (!result.ok) {
+        app.replaceChildren(h('div', { class: 'wrap' }, header(), h('p', { class: 'notice error' }, t('err.code'))));
+        return;
+      }
+      table = result.data;
+    }
+    cart = read(cartKey(), { ref: '', lines: [], note: '', name: '', phone: '' });
+    const known = products();
+    cart.lines = cart.lines.filter((line) => known.has(line.product_id));
+    menuView();
+    if (cart.lines.length) scheduleQuote();
+  }
+
+  window.addEventListener('popstate', route);
+  void route();
+})();

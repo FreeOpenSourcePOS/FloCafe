@@ -1,6 +1,10 @@
 import { WebSocketServer, WebSocket } from 'ws';
 import {
+  ACTIVE_RELEASED_KDS_ORDER_IDS_SQL,
+  completeSettledReleasedOrderIfServed,
+  expandCategoryIdsWithSubcategories,
   getDatabase,
+  getKdsItemParentOrderState,
   getKdsStationCategoryIds,
   getKdsStationRoutingScope,
   getUserKdsStationIds,
@@ -16,17 +20,27 @@ import {
   projectKdsItem,
   projectKdsOrder,
   registerDatabaseMaintenanceStartListener,
+  UNRELEASED_KDS_ORDER_ITEM_ERROR,
   withTxn,
 } from '../db';
 import * as jwt from 'jsonwebtoken';
 import { getJWTSecret } from '../security/jwt-secret';
 import { parseCategoryIds } from '../routes/auth';
-import { getUserAuthStatus, isTokenRevoked, isTokenStale } from '../middleware/security';
+import {
+  getUserAuthStatus,
+  isAllowedOrigin,
+  isTokenRevoked,
+  isTokenStale,
+  normalizeIpForRateLimit,
+} from '../middleware/security';
 import { ROLE_ACCESS, hasRole } from '../../shared/role-permissions';
 import { hasPermission } from './authorization';
+import { reconcileActiveOrderStatusFromItems, recordItemStatusChange } from './orders';
+import { cloudSync } from './cloud-sync';
 
 interface KdsClient {
   ws: WebSocket;
+  ip: string;
   userId: string | null;
   userName: string | null;
   role: string | null;
@@ -45,9 +59,84 @@ interface KdsClient {
 export const KDS_AUTH_TIMEOUT_MS = 5_000;
 export const MAX_KDS_CLIENTS = 100;
 export const MAX_UNAUTHENTICATED_KDS_CLIENTS = 25;
+export const MAX_UNAUTHENTICATED_KDS_CLIENTS_PER_IP = 5;
 const clients: Map<WebSocket, KdsClient> = new Map();
 let activeWebSocketServers = 0;
 let heartbeat: NodeJS.Timeout | null = null;
+
+function getKdsRequestIp(req?: { socket?: { remoteAddress?: string | null } } | null): string {
+  const rawIp = req?.socket?.remoteAddress;
+  return typeof rawIp === 'string' && rawIp.trim()
+    ? normalizeIpForRateLimit(rawIp.trim())
+    : 'unknown';
+}
+
+function pruneClosedKdsClients(): void {
+  clients.forEach((client, ws) => {
+    if (ws.readyState === WebSocket.CLOSING || ws.readyState === WebSocket.CLOSED) {
+      clearClientAuthTimeout(client);
+      clients.delete(ws);
+    }
+  });
+}
+
+export type KdsWebSocketAdmission =
+  | { allowed: true; ip: string }
+  | {
+      allowed: false;
+      statusCode: number;
+      statusText: string;
+      closeCode: number;
+      reason: string;
+    };
+
+export function checkKdsWebSocketAdmission(
+  req?: {
+    headers?: { origin?: string | string[] };
+    socket?: { remoteAddress?: string | null };
+  } | null,
+): KdsWebSocketAdmission {
+  pruneClosedKdsClients();
+  const rawOrigin = req?.headers?.origin;
+  const origin = Array.isArray(rawOrigin) ? rawOrigin[0] : rawOrigin;
+  if (!isAllowedOrigin(origin)) {
+    return {
+      allowed: false,
+      statusCode: 403,
+      statusText: 'Forbidden',
+      closeCode: 1008,
+      reason: 'Origin not allowed',
+    };
+  }
+
+  const ip = getKdsRequestIp(req);
+  let unauthenticatedClients = 0;
+  let unauthenticatedForIp = 0;
+  clients.forEach((client) => {
+    if (!client.userId) {
+      unauthenticatedClients += 1;
+      if (client.ip === ip) {
+        unauthenticatedForIp += 1;
+      }
+    }
+  });
+
+  if (
+    clients.size >= MAX_KDS_CLIENTS ||
+    unauthenticatedClients >= MAX_UNAUTHENTICATED_KDS_CLIENTS ||
+    unauthenticatedForIp >= MAX_UNAUTHENTICATED_KDS_CLIENTS_PER_IP
+  ) {
+    return {
+      allowed: false,
+      statusCode: 429,
+      statusText: 'Too Many Requests',
+      closeCode: 1013,
+      reason: 'KDS connection capacity reached',
+    };
+  }
+
+  return { allowed: true, ip };
+}
 
 function clearClientAuthTimeout(client: KdsClient): void {
   if (client.authTimeout) {
@@ -131,7 +220,10 @@ function isKdsClientAuthorized(client: KdsClient): boolean {
     if (!currentUser) return false;
     const nextCategoryIds = hasRole(status.role, ROLE_ACCESS.ownerManager)
       ? []
-      : parseCategoryIds(currentUser.category_ids);
+      : expandCategoryIdsWithSubcategories(
+          getDatabase(),
+          parseCategoryIds(currentUser.category_ids),
+        );
     const nextStationIds = getUserKdsStationIds(getDatabase(), client.userId);
     const nextStationCategoryIds = nextStationIds
       ? getKdsStationCategoryIds(getDatabase(), nextStationIds)
@@ -169,15 +261,12 @@ export function setupKdsWebSocket(wss: WebSocketServer): void {
     clients.forEach((client) => closeKdsClient(client, 'Database maintenance in progress'));
   });
   wss.once('close', unregisterMaintenanceListener);
-  wss.on('connection', (ws: WebSocket, _req) => {
-    const unauthenticatedClients = Array.from(clients.values()).filter(
-      (client) => !client.userId,
-    ).length;
-    if (
-      clients.size >= MAX_KDS_CLIENTS ||
-      unauthenticatedClients >= MAX_UNAUTHENTICATED_KDS_CLIENTS
-    ) {
-      ws.close(1013, 'KDS connection capacity reached');
+  wss.on('connection', (ws: WebSocket, req) => {
+    const admission = checkKdsWebSocketAdmission(req);
+    if (!admission.allowed) {
+      try {
+        ws.close(admission.closeCode, admission.reason);
+      } catch {}
       return;
     }
 
@@ -185,6 +274,7 @@ export function setupKdsWebSocket(wss: WebSocketServer): void {
 
     const client: KdsClient = {
       ws,
+      ip: admission.ip,
       userId: null,
       userName: null,
       role: null,
@@ -301,9 +391,13 @@ export function setupKdsWebSocket(wss: WebSocketServer): void {
   }
   wss.once('close', () => {
     activeWebSocketServers = Math.max(0, activeWebSocketServers - 1);
-    if (activeWebSocketServers === 0 && heartbeat) {
-      clearInterval(heartbeat);
-      heartbeat = null;
+    if (activeWebSocketServers === 0) {
+      clients.forEach((client) => clearClientAuthTimeout(client));
+      clients.clear();
+      if (heartbeat) {
+        clearInterval(heartbeat);
+        heartbeat = null;
+      }
     }
   });
 
@@ -379,7 +473,7 @@ function handleAuth(ws: WebSocket, client: KdsClient, message: any): void {
 
     const categoryIds = hasRole(user.role, ROLE_ACCESS.ownerManager)
       ? []
-      : parseCategoryIds(user.category_ids);
+      : expandCategoryIdsWithSubcategories(db, parseCategoryIds(user.category_ids));
     const stationIds = getUserKdsStationIds(getDatabase(), user.id);
     const stationAssignmentsConfigured = hasUserKdsStationAssignments(getDatabase(), user.id);
     if (!stationIds || stationAssignmentsConfigured === null)
@@ -442,6 +536,7 @@ function handleStatusUpdate(client: KdsClient, message: any): void {
     client.ws.send(JSON.stringify({ type: 'error', message: 'Insufficient permissions' }));
     return;
   }
+  const actorUserId = client.userId;
 
   const { order_item_id, status, expected_status: expectedStatus } = message;
 
@@ -473,6 +568,7 @@ function handleStatusUpdate(client: KdsClient, message: any): void {
 
   try {
     const db = getDatabase();
+    let autoCompletedOrderId: string | null = null;
 
     const result = withTxn(() => {
       const existingItem = db
@@ -500,6 +596,14 @@ function handleStatusUpdate(client: KdsClient, message: any): void {
         existingItem.status === 'refunded'
       ) {
         return { error: 'This terminal item cannot be updated from KDS' };
+      }
+
+      const parentOrderState = getKdsItemParentOrderState(db, existingItem.order_id);
+      if (parentOrderState === 'missing') {
+        return { error: 'Order item is not attached to an order' };
+      }
+      if (parentOrderState === 'unreleased') {
+        return { error: UNRELEASED_KDS_ORDER_ITEM_ERROR };
       }
 
       if (client.stationIds.length > 0) {
@@ -535,24 +639,45 @@ function handleStatusUpdate(client: KdsClient, message: any): void {
       if (client.categoryIds.length > 0 && !client.categoryIds.includes(existingItem.category_id)) {
         return { error: 'Not authorized to update this item' };
       }
+      if (Number(existingItem.requires_kitchen ?? 1) === 0) {
+        return {
+          error: 'Ready-made items do not go through the kitchen and cannot be updated from KDS',
+        };
+      }
 
+      const updatedAt = now();
       const updateResult =
         expectedStatus === undefined
           ? db
               .prepare(
                 "UPDATE order_items SET status = ?, updated_at = ? WHERE id = ? AND status NOT IN ('voided', 'void_adjustment', 'completed', 'cancelled', 'refunded')",
               )
-              .run(status, now(), order_item_id)
+              .run(status, updatedAt, order_item_id)
           : db
               .prepare(
                 'UPDATE order_items SET status = ?, updated_at = ? WHERE id = ? AND status = ?',
               )
-              .run(status, now(), order_item_id, expectedStatus);
+              .run(status, updatedAt, order_item_id, expectedStatus);
       if (updateResult.changes !== 1) {
         return { error: 'Item status changed; refresh and try again' };
       }
+      recordItemStatusChange(db, { item: existingItem, status, actorUserId });
 
-      return { success: true };
+      const reconcile = reconcileActiveOrderStatusFromItems(db, existingItem.order_id, actorUserId);
+      if (
+        status === 'served' &&
+        completeSettledReleasedOrderIfServed(db, existingItem.order_id, updatedAt)
+      ) {
+        autoCompletedOrderId = String(existingItem.order_id);
+      }
+
+      return {
+        success: true,
+        reconciledEvent:
+          reconcile.changed && reconcile.status
+            ? { orderId: String(existingItem.order_id), status: reconcile.status }
+            : null,
+      };
     });
 
     if (result.error) {
@@ -560,7 +685,19 @@ function handleStatusUpdate(client: KdsClient, message: any): void {
       return;
     }
 
+    if (result.reconciledEvent) {
+      try {
+        cloudSync.recordOrderChanged(
+          result.reconciledEvent.orderId,
+          `order.${result.reconciledEvent.status}`,
+        );
+      } catch {}
+    }
+
     broadcastOrderUpdate();
+    if (autoCompletedOrderId) {
+      cloudSync.recordOrderChanged(autoCompletedOrderId, 'order.completed');
+    }
 
     client.ws.send(
       JSON.stringify({
@@ -571,21 +708,21 @@ function handleStatusUpdate(client: KdsClient, message: any): void {
     );
   } catch (error: any) {
     console.error('[KDS] Status update error:', error);
-    client.ws.send(JSON.stringify({ type: 'error', message: 'Could not update item status' }));
+    client.ws.send(
+      JSON.stringify({
+        type: 'error',
+        message: error?.statusCode === 409 ? error.message : 'Could not update item status',
+      }),
+    );
   }
 }
 
 /** Returns SQL condition for orders needing kitchen attention or unserved items. */
 function activeOrdersCondition(): string {
-  if (!isKdsEnabled()) return `o.status NOT IN ('completed', 'cancelled')`;
+  if (!isKdsEnabled())
+    return `o.release_status = 'released' AND o.status NOT IN ('completed', 'cancelled')`;
   // Fast indexed CTE query matching active orders or unserved items.
-  return `o.id IN (
-    SELECT id FROM orders WHERE status IN ('pending','preparing','ready','served')
-    UNION
-    SELECT o2.id FROM orders o2
-    JOIN order_items oi2 ON oi2.order_id = o2.id AND oi2.status NOT IN ('served','cancelled')
-    WHERE o2.status NOT IN ('pending','preparing','ready','served','cancelled')
-  )`;
+  return `o.id IN (${ACTIVE_RELEASED_KDS_ORDER_IDS_SQL})`;
 }
 
 function sendActiveOrders(
@@ -594,9 +731,27 @@ function sendActiveOrders(
   stationIds: string[] = [],
   restrictedPayload = categoryIds.length > 0,
 ): void {
+  sendSerializedSnapshot(ws, buildActiveOrdersSnapshot(categoryIds, stationIds, restrictedPayload));
+}
+
+function sendSerializedSnapshot(ws: WebSocket, serialized: string): void {
+  if (ws.bufferedAmount > 1_000_000) {
+    ws.close(1013, 'KDS client is too slow');
+    return;
+  }
+  ws.send(serialized);
+}
+
+/** Queries and serializes the snapshot for one filter signature; identical for every client sharing it. */
+export function buildActiveOrdersSnapshot(
+  categoryIds: string[],
+  stationIds: string[] = [],
+  restrictedPayload = categoryIds.length > 0,
+): string {
   const db = getDatabase();
+  const expandedCategoryIds = expandCategoryIdsWithSubcategories(db, categoryIds);
   const stationCategoryIds = getKdsStationCategoryIds(db, stationIds);
-  const stationScope = getKdsStationRoutingScope(db, stationIds, categoryIds);
+  const stationScope = getKdsStationRoutingScope(db, stationIds, expandedCategoryIds);
   const stationRoutingCategoryIds = stationScope?.tablelessCategoryIds;
   if (!stationCategoryIds || !stationScope || !stationRoutingCategoryIds)
     throw new Error('Could not load station permissions');
@@ -613,7 +768,7 @@ function sendActiveOrders(
     const stationPlaceholders = stationIds.map(() => '?').join(',');
     const categoryRoute =
       stationRoutingCategoryIds.length > 0
-        ? ` OR EXISTS (SELECT 1 FROM order_items routed_oi JOIN products routed_p ON routed_p.id = routed_oi.product_id WHERE routed_oi.order_id = o.id AND t.kitchen_station_id IS NULL AND routed_p.category_id IN (${stationRoutingCategoryIds.map(() => '?').join(',')}))`
+        ? ` OR EXISTS (SELECT 1 FROM order_items routed_oi JOIN products routed_p ON routed_p.id = routed_oi.product_id WHERE routed_oi.order_id = o.id AND routed_oi.requires_kitchen = 1 AND t.kitchen_station_id IS NULL AND routed_p.category_id IN (${stationRoutingCategoryIds.map(() => '?').join(',')}))`
         : '';
     query += ` AND (t.kitchen_station_id IN (${stationPlaceholders})${categoryRoute}${stationScope.hasUnrestrictedStation ? ' OR t.kitchen_station_id IS NULL' : ''})`;
     orderParams.push(...stationIds, ...stationRoutingCategoryIds);
@@ -624,12 +779,12 @@ function sendActiveOrders(
 
   // Pre-fetch allowed product IDs once if category restrictions apply to eliminate N+1 queries
   let allowedProductIds: Set<string> | null = null;
-  if (categoryIds.length > 0) {
+  if (expandedCategoryIds.length > 0) {
     const productRows = db
       .prepare(`
-      SELECT id FROM products WHERE category_id IN (${categoryIds.map(() => '?').join(',')})
+      SELECT id FROM products WHERE category_id IN (${expandedCategoryIds.map(() => '?').join(',')})
     `)
-      .all(...categoryIds) as { id: string }[];
+      .all(...expandedCategoryIds) as { id: string }[];
     allowedProductIds = new Set(productRows.map((p) => p.id));
   }
 
@@ -643,7 +798,7 @@ function sendActiveOrders(
       .prepare(`
       SELECT oi.*, p.category_id
       FROM order_items oi LEFT JOIN products p ON p.id = oi.product_id
-      WHERE oi.order_id IN (${placeholders}) ORDER BY oi.order_id, oi.id
+      WHERE oi.order_id IN (${placeholders}) AND oi.requires_kitchen = 1 ORDER BY oi.order_id, oi.id
     `)
       .all(...orderIds) as any[];
     for (const item of rawItems) {
@@ -652,6 +807,9 @@ function sendActiveOrders(
     }
   }
 
+  const orderById = new Map(
+    (orders as Array<{ id: string; kitchen_station_id?: string | null }>).map((o) => [o.id, o]),
+  );
   const allVisibleItems = (orders as any[])
     .flatMap((o: any) => itemsByOrder[o.id] || [])
     .filter(
@@ -662,13 +820,11 @@ function sendActiveOrders(
         isKdsStationItemAllowed(
           stationIds,
           stationRoutingCategoryIds,
-          (orders as any[]).find((order) => order.id === i.order_id)?.kitchen_station_id,
+          orderById.get(i.order_id)?.kitchen_station_id,
           i.category_id,
-          (orders as any[]).find((order) => order.id === i.order_id)?.kitchen_station_id
+          orderById.get(i.order_id)?.kitchen_station_id
             ? stationScope.categoryIdsByStation[
-                String(
-                  (orders as any[]).find((order) => order.id === i.order_id)?.kitchen_station_id,
-                )
+                String(orderById.get(i.order_id)?.kitchen_station_id)
               ]
             : undefined,
           stationScope.hasUnrestrictedStation,
@@ -726,6 +882,7 @@ function sendActiveOrders(
     LEFT JOIN tables t ON o.table_id = t.id
     WHERE ${activeOrdersCondition()}
       AND oi.status NOT IN ('completed', 'cancelled', 'void_adjustment', 'refunded')
+      AND oi.requires_kitchen = 1
       AND (oi.status != 'voided' OR oi.voided_at IS NULL OR oi.voided_at > ?)
   `;
   const countParams: any[] = [voidedCutoff];
@@ -753,9 +910,9 @@ function sendActiveOrders(
     if (stationScope.hasUnrestrictedStation) stationRoutes.push('t.kitchen_station_id IS NULL');
     countsQuery += ` AND (${stationRoutes.length > 0 ? stationRoutes.join(' OR ') : '0'})`;
   }
-  if (categoryIds.length > 0) {
-    countsQuery += ` AND p.category_id IN (${categoryIds.map(() => '?').join(',')})`;
-    countParams.push(...categoryIds);
+  if (expandedCategoryIds.length > 0) {
+    countsQuery += ` AND p.category_id IN (${expandedCategoryIds.map(() => '?').join(',')})`;
+    countParams.push(...expandedCategoryIds);
   }
 
   countsQuery += ' GROUP BY oi.status';
@@ -767,17 +924,11 @@ function sendActiveOrders(
     countMap[c.status] = c.count;
   });
 
-  if (ws.bufferedAmount > 1_000_000) {
-    ws.close(1013, 'KDS client is too slow');
-    return;
-  }
-  ws.send(
-    JSON.stringify({
-      type: 'initial_data',
-      orders: ordersWithItems,
-      counts: countMap,
-    }),
-  );
+  return JSON.stringify({
+    type: 'initial_data',
+    orders: ordersWithItems,
+    counts: countMap,
+  });
 }
 
 let broadcastQueued = false;
@@ -791,6 +942,9 @@ function broadcastOrderUpdate(): void {
   // The voided-item expiry marker is global, not per-client — compute it once
   // and share it across every client in this broadcast.
   const sharedExpiredVoidMarker = getExpiredVoidMarker();
+  // Clients sharing a filter signature receive the same snapshot: query and
+  // serialize once per signature, then fan the string out.
+  const groups = new Map<string, KdsClient[]>();
   clients.forEach((client) => {
     if (client.ws.readyState !== WebSocket.OPEN) {
       clients.delete(client.ws);
@@ -799,8 +953,8 @@ function broadcastOrderUpdate(): void {
     }
     // A socket still inside its connect-to-auth window is not a revoked
     // session — its lifecycle belongs to the KDS_AUTH_TIMEOUT_MS timer, the
-    // same way the heartbeat below treats it. Skip it before sendActiveOrders
-    // so no order snapshot can reach an unauthenticated socket.
+    // same way the heartbeat below treats it. Skip it before building any
+    // snapshot so no order snapshot can reach an unauthenticated socket.
     if (!client.userId) {
       return;
     }
@@ -808,20 +962,45 @@ function broadcastOrderUpdate(): void {
       closeKdsClient(client, 'Session expired or revoked');
       return;
     }
-    try {
-      sendActiveOrders(
-        client.ws,
-        client.categoryIds,
-        client.stationIds,
-        client.role === 'chef' || client.categoryIds.length > 0 || client.stationIds.length > 0,
-      );
-      client.categoryIdsChanged = false;
-      client.stationIdsChanged = false;
-      client.lastExpiredVoidMarker = sharedExpiredVoidMarker;
-    } catch (err) {
-      console.error('[KDS] Broadcast error for client:', err);
-    }
+    const signature = kdsFilterSignature(client);
+    const group = groups.get(signature);
+    if (group) group.push(client);
+    else groups.set(signature, [client]);
   });
+  for (const group of groups.values()) {
+    const [first] = group;
+    try {
+      const serialized = buildActiveOrdersSnapshot(
+        first.categoryIds,
+        first.stationIds,
+        kdsRestrictedPayload(first),
+      );
+      for (const client of group) {
+        try {
+          sendSerializedSnapshot(client.ws, serialized);
+          client.categoryIdsChanged = false;
+          client.stationIdsChanged = false;
+          client.lastExpiredVoidMarker = sharedExpiredVoidMarker;
+        } catch (err) {
+          console.error('[KDS] Broadcast error for client:', err);
+        }
+      }
+    } catch (err) {
+      console.error('[KDS] Broadcast error for client group:', err);
+    }
+  }
+}
+
+function kdsRestrictedPayload(client: KdsClient): boolean {
+  return client.role === 'chef' || client.categoryIds.length > 0 || client.stationIds.length > 0;
+}
+
+function kdsFilterSignature(client: KdsClient): string {
+  return JSON.stringify([
+    [...client.categoryIds].sort(),
+    [...client.stationIds].sort(),
+    kdsRestrictedPayload(client),
+  ]);
 }
 
 export function notifyKdsUpdate(): void {

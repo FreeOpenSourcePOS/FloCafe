@@ -6,30 +6,97 @@ import {
   generateBillNumber,
   getDatabase,
   getSettingValue,
+  isOrderSettledAndNonRefunded,
+  localDateInTimezone,
   now,
+  parseDbTimestamp,
   parseItemJson,
   parseRowJson,
   recordOrderAudit,
+  tenantBusinessDayStartTime,
   utcTodayDate,
   verifyPin,
   verifyPinAsync,
   withTxn,
 } from '../db';
 import { asyncHandler } from '../middleware/async-handler';
+import { billRetentionRoutes } from './bill-retention';
 import { notifyKdsUpdate, notifyOrderUpdated } from '../services/kds';
 import { printReceipt } from '../services/receipt';
+import { isOrderPrepaidById } from '../services/service-model';
 import { cloudSync } from '../services/cloud-sync';
+import * as whatsapp from '../services/whatsapp';
 import { hasPermission, requirePermission } from '../services/authorization';
 import { ROLE_ACCESS, hasRole } from '../../shared/role-permissions';
 import {
+  assertScheduledOrderUnpaidForEdit,
+  hasRecordedOrderPayment,
+  isScheduledOrderRow,
+  isUnreleasedOrderRow,
+  releaseScheduledOrder,
+} from '../services/scheduled-orders';
+import {
   getOpenSession,
   isCashTender,
+  isPerStaffShiftsEnabled,
   NO_CASH_SESSION_ID,
   requireOpenSessionForCashTender,
 } from '../services/shift-session-gate';
+import { closedDayExists, tenantTimezone } from '../services/cash-drawer-movements';
+import { RegionalNotConfiguredError } from '../countries';
+import {
+  checkPinRateLimit,
+  isPinRateLimited,
+  clearPinRateLimit,
+  resetPinRateLimitForTests,
+  withPinVerificationLock,
+  normalizeIpForRateLimit,
+  PIN_MAX_ATTEMPTS,
+  PIN_WINDOW_MS,
+} from '../middleware/security';
+
+export {
+  checkPinRateLimit,
+  isPinRateLimited,
+  clearPinRateLimit,
+  resetPinRateLimitForTests,
+  withPinVerificationLock,
+  PIN_MAX_ATTEMPTS,
+  PIN_WINDOW_MS,
+};
 import { getActiveCountryPack, scaleTaxSnapshots, type Customer } from '../services/tax';
+import {
+  allocateMinorUnits,
+  allocateSignedMinorUnits,
+  applyPersistedChildTaxBreakdowns,
+  childAllocationsForBills,
+  formatSnapshotMinorAmount,
+  getOrdersWithItemsForBills,
+  getPersistedChildTaxBreakdowns,
+  getTaxDiscountRatio,
+  hasSnapshotLines,
+  parseTaxSnapshot,
+  projectOrderItems,
+  reconcileSnapshotAllocations,
+  snapshotMinorAmount,
+  taxBreakdownMinorTotal,
+  type ChildItemAllocation,
+} from '../services/bill-item-projection';
+
+export {
+  allocateMinorUnits,
+  allocateSignedMinorUnits,
+  getOrdersWithItemsForBills,
+  projectOrderItems,
+  reconcileSnapshotAllocations,
+};
 import { applyPayableRounding } from '../services/tax-engine';
-import { calculateOrderTotals, recomputeOrderTotals } from '../services/orders';
+import {
+  calculateOrderTotals,
+  recomputeOrderTotals,
+  releaseTableIfUnoccupied,
+} from '../services/orders';
+import { computeBillItemRefundAllocations, type RefundBillRecord } from '../services/refund';
 import {
   chargeIdsAfterToggle,
   getChargeDefinitions,
@@ -51,6 +118,13 @@ interface ChargeBillRow {
   charges_breakdown: string | null;
 }
 
+interface BillDiscountRow extends ChargeBillRow {
+  customer_id: string | null;
+  service_charge: number | null;
+  packaging_charge: number | null;
+  delivery_charge: number | null;
+}
+
 interface ChargeOrderRow {
   status: string;
   id: number | string;
@@ -66,16 +140,25 @@ interface ChargeOrderRow {
   service_charge: number | null;
   packaging_charge: number | null;
   charges_breakdown: string | null;
+  scheduled_for?: string | null;
+  release_status?: string | null;
 }
 import { sendEvent } from '../services/telemetry';
-import { isOperationReference, serializeOperationFailure } from '../lib/operation-failure';
+import {
+  classifySqlitePersistenceFailure,
+  isOperationReference,
+  serializeOperationFailure,
+} from '../lib/operation-failure';
 import {
   getCurrencyFractionDigits,
   getCurrencyMinorUnitFactor,
   resolveTenantCurrency,
 } from '../countries';
+import { recordAudit } from '../services/audit-log';
+import { emitDomainEvent } from '../services/domain-events';
 
 const router = Router();
+router.use(billRetentionRoutes);
 
 function structuredBillFailure(
   req: Request,
@@ -83,14 +166,19 @@ function structuredBillFailure(
   error: string,
   displayCode?: string,
   outcome: 'not_applied' | 'applied' | 'unknown' = 'not_applied',
+  facts?: Record<string, string | number>,
 ): Record<string, unknown> {
   const header = req.get('x-operation-id');
   const correlationId = isOperationReference(header) ? header : randomUUID();
+  const mergedFacts = {
+    ...(displayCode ? { display_code: displayCode } : {}),
+    ...(facts ?? {}),
+  };
   const failure = serializeOperationFailure({
     capture_point: capturePoint,
     outcome,
     correlation_id: correlationId,
-    ...(displayCode ? { facts: { display_code: displayCode } } : {}),
+    ...(Object.keys(mergedFacts).length > 0 ? { facts: mergedFacts } : {}),
   });
   if (!failure) return { error };
   (req as Request & { diagnosticsCaptured?: boolean }).diagnosticsCaptured = true;
@@ -99,6 +187,11 @@ function structuredBillFailure(
   } catch {
     /* Diagnostics must not affect billing. */
   }
+  const responseDisplayCode =
+    capturePoint === 'fc.backend.payment.create.validation' &&
+    displayCode === 'card_transaction_id_required'
+      ? displayCode
+      : failure.facts.display_code;
   return {
     error,
     reason_code: failure.reason_code,
@@ -107,7 +200,10 @@ function structuredBillFailure(
     classification: failure.classification,
     outcome: failure.outcome,
     correlation_id: failure.correlation_id,
-    ...(failure.facts.display_code ? { display_code: failure.facts.display_code } : {}),
+    ...(responseDisplayCode ? { display_code: responseDisplayCode } : {}),
+    ...(failure.facts.failure_class
+      ? { facts: { failure_class: failure.facts.failure_class } }
+      : {}),
   };
 }
 
@@ -123,11 +219,13 @@ export async function preVerifyKitchenDeliveryPin(
   db: ReturnType<typeof getDatabase>,
   overridePin: unknown,
   clientIp = 'unknown',
+  approverId?: unknown,
 ): Promise<{ id: string; verifiedPinHash: string } | null> {
   if (overridePin === undefined || overridePin === null || overridePin === '') {
     return null;
   }
-  const rateLimitKey = `pin:${clientIp}:kitchen-delivery`;
+  const canonicalIp = normalizeIpForRateLimit(clientIp);
+  const rateLimitKey = `pin:${canonicalIp}:kitchen-delivery`;
   if (isPinRateLimited(rateLimitKey)) {
     throw Object.assign(new Error('Too many PIN attempts. Try again in 15 minutes.'), {
       statusCode: 429,
@@ -138,28 +236,67 @@ export async function preVerifyKitchenDeliveryPin(
     throw Object.assign(new Error('Invalid manager PIN'), { statusCode: 403 });
   }
 
-  const managers = db
-    .prepare('SELECT id, role, pin_hash FROM users WHERE pin_hash IS NOT NULL AND is_active = 1')
-    .all() as { id: string; role: string; pin_hash: string }[];
-  for (const user of managers) {
-    if (hasRole(user.role, ROLE_ACCESS.ownerManager)) {
-      if (await verifyPinAsync(user.pin_hash, overridePin)) {
-        return { id: user.id, verifiedPinHash: user.pin_hash };
+  const explicitApproverId =
+    approverId !== undefined && approverId !== null && String(approverId).trim() !== ''
+      ? String(approverId).trim()
+      : null;
+
+  return withPinVerificationLock(rateLimitKey, async () => {
+    if (isPinRateLimited(rateLimitKey)) {
+      throw Object.assign(new Error('Too many PIN attempts. Try again in 15 minutes.'), {
+        statusCode: 429,
+      });
+    }
+
+    if (explicitApproverId) {
+      const candidate = db
+        .prepare(
+          "SELECT id, role, pin_hash, is_active FROM users WHERE id = ? AND role IN ('owner', 'manager') AND is_active = 1 AND pin_hash IS NOT NULL",
+        )
+        .get(explicitApproverId) as
+        | { id: string; role: string; pin_hash: string | null; is_active: number }
+        | undefined;
+      if (
+        !candidate ||
+        candidate.is_active !== 1 ||
+        !candidate.pin_hash ||
+        !hasRole(candidate.role, ROLE_ACCESS.ownerManager) ||
+        !(await verifyPinAsync(candidate.pin_hash, overridePin))
+      ) {
+        checkPinRateLimit(rateLimitKey);
+        throw Object.assign(new Error('Invalid manager PIN'), { statusCode: 403 });
+      }
+      clearPinRateLimit(rateLimitKey);
+      return { id: candidate.id, verifiedPinHash: candidate.pin_hash };
+    }
+
+    const managers = db
+      .prepare(
+        "SELECT id, role, pin_hash FROM users WHERE role IN ('owner', 'manager') AND pin_hash IS NOT NULL AND is_active = 1",
+      )
+      .all() as { id: string; role: string; pin_hash: string }[];
+    for (const user of managers) {
+      if (hasRole(user.role, ROLE_ACCESS.ownerManager)) {
+        if (await verifyPinAsync(user.pin_hash, overridePin)) {
+          clearPinRateLimit(rateLimitKey);
+          return { id: user.id, verifiedPinHash: user.pin_hash };
+        }
       }
     }
-  }
 
-  checkPinRateLimit(rateLimitKey);
-  throw Object.assign(new Error('Invalid manager PIN'), { statusCode: 403 });
+    checkPinRateLimit(rateLimitKey);
+    throw Object.assign(new Error('Invalid manager PIN'), { statusCode: 403 });
+  });
 }
 
-function checkKitchenDeliveryStatus(
+export function checkKitchenDeliveryStatus(
   db: ReturnType<typeof getDatabase>,
   orderId: string | number,
   overridePin?: unknown,
   clientIp = 'unknown',
   billId?: string | number,
   preVerifiedManager?: { id: string; verifiedPinHash: string } | null,
+  approverId?: unknown,
 ): {
   allowed: boolean;
   count: number;
@@ -173,14 +310,18 @@ function checkKitchenDeliveryStatus(
   const kdsEnabled = db.prepare("SELECT value FROM settings WHERE key = 'kds_enabled'").get() as
     | { value: string }
     | undefined;
-  const billingType = db.prepare("SELECT value FROM settings WHERE key = 'billing_type'").get() as
-    | { value: string }
-    | undefined;
   if (
     setting?.value !== 'true' ||
     kdsEnabled?.value === 'false' ||
-    billingType?.value === 'prepaid'
+    isOrderPrepaidById(db, orderId)
   ) {
+    return { allowed: true, count: 0, items: [] };
+  }
+
+  const orderReleaseRow = db
+    .prepare('SELECT release_status FROM orders WHERE id = ?')
+    .get(orderId) as { release_status?: string | null } | undefined;
+  if (isUnreleasedOrderRow(orderReleaseRow)) {
     return { allowed: true, count: 0, items: [] };
   }
 
@@ -208,7 +349,8 @@ function checkKitchenDeliveryStatus(
   if (overridePin === undefined || overridePin === null || overridePin === '') {
     return { allowed: false, count: items.length, items };
   }
-  const rateLimitKey = `pin:${clientIp}:kitchen-delivery`;
+  const canonicalIp = normalizeIpForRateLimit(clientIp);
+  const rateLimitKey = `pin:${canonicalIp}:kitchen-delivery`;
   if (isPinRateLimited(rateLimitKey)) {
     throw Object.assign(new Error('Too many PIN attempts. Try again in 15 minutes.'), {
       statusCode: 429,
@@ -219,24 +361,51 @@ function checkKitchenDeliveryStatus(
     throw Object.assign(new Error('Invalid manager PIN'), { statusCode: 403 });
   }
 
+  const explicitApproverId =
+    approverId !== undefined && approverId !== null && String(approverId).trim() !== ''
+      ? String(approverId).trim()
+      : null;
+
   let manager: { id: string } | undefined;
   if (preVerifiedManager) {
+    if (!explicitApproverId || String(preVerifiedManager.id) === explicitApproverId) {
+      const candidate = db
+        .prepare(
+          "SELECT id, role, pin_hash, is_active FROM users WHERE id = ? AND role IN ('owner', 'manager') AND is_active = 1 AND pin_hash IS NOT NULL",
+        )
+        .get(preVerifiedManager.id) as
+        | { id: string; role: string; pin_hash: string | null; is_active: number }
+        | undefined;
+      if (
+        candidate &&
+        candidate.is_active === 1 &&
+        hasRole(candidate.role, ROLE_ACCESS.ownerManager) &&
+        candidate.pin_hash === preVerifiedManager.verifiedPinHash
+      ) {
+        manager = candidate;
+      }
+    }
+  } else if (explicitApproverId) {
     const candidate = db
-      .prepare('SELECT id, role, pin_hash, is_active FROM users WHERE id = ?')
-      .get(preVerifiedManager.id) as
+      .prepare(
+        "SELECT id, role, pin_hash, is_active FROM users WHERE id = ? AND role IN ('owner', 'manager') AND is_active = 1 AND pin_hash IS NOT NULL",
+      )
+      .get(explicitApproverId) as
       | { id: string; role: string; pin_hash: string | null; is_active: number }
       | undefined;
     if (
       candidate &&
       candidate.is_active === 1 &&
       hasRole(candidate.role, ROLE_ACCESS.ownerManager) &&
-      candidate.pin_hash === preVerifiedManager.verifiedPinHash
+      verifyPin(candidate.pin_hash, overridePin)
     ) {
       manager = candidate;
     }
   } else {
     const managers = db
-      .prepare('SELECT id, role, pin_hash FROM users WHERE pin_hash IS NOT NULL AND is_active = 1')
+      .prepare(
+        "SELECT id, role, pin_hash FROM users WHERE role IN ('owner', 'manager') AND pin_hash IS NOT NULL AND is_active = 1",
+      )
       .all() as { id: string; role: string; pin_hash: string }[];
     manager = managers.find(
       (user) =>
@@ -248,7 +417,7 @@ function checkKitchenDeliveryStatus(
     checkPinRateLimit(rateLimitKey);
     throw Object.assign(new Error('Invalid manager PIN'), { statusCode: 403 });
   }
-  pinAttempts.delete(rateLimitKey);
+  clearPinRateLimit(rateLimitKey);
   return { allowed: true, count: items.length, items, overridden: true, managerUserId: manager.id };
 }
 
@@ -303,206 +472,6 @@ export function addBillLoyaltyFields(
     points_redeemed: Number(redeemed.total) || 0,
     points_balance: pointsBalance,
   };
-}
-
-function scaleTaxBreakdown(
-  raw: unknown,
-  ratio: number,
-  ownerWeights?: number[],
-  childIndex = 0,
-  sourceTaxMinor?: number,
-  minorFactor = 100,
-): unknown {
-  if (ownerWeights && ownerWeights.length > 0) {
-    return allocateTaxBreakdownForChild(raw, ownerWeights, childIndex, sourceTaxMinor, minorFactor);
-  }
-  if (raw === null || raw === undefined || ratio === 1) return raw;
-  const wasString = typeof raw === 'string';
-  let parsed = raw;
-  if (wasString) {
-    try {
-      parsed = JSON.parse(raw as string);
-    } catch {
-      return raw;
-    }
-  }
-
-  const scale = (value: any): any => {
-    if (Array.isArray(value)) return value.map(scale);
-    if (!value || typeof value !== 'object') return value;
-    const result = { ...value };
-    if (Object.prototype.hasOwnProperty.call(result, 'amount')) {
-      const amount = Number(result.amount);
-      if (Number.isFinite(amount)) {
-        const scaled = Number((amount * ratio).toFixed(Math.log10(minorFactor)));
-        result.amount =
-          typeof value.amount === 'string' ? scaled.toFixed(Math.log10(minorFactor)) : scaled;
-      }
-    }
-    return result;
-  };
-
-  const scaled = scale(parsed);
-  return wasString ? JSON.stringify(scaled) : scaled;
-}
-
-type ChildItemAllocation = { weights: number[]; index: number };
-
-function getTaxDiscountRatio(subtotal: unknown, discountAmount: unknown): number {
-  const base = Number(subtotal || 0);
-  if (!Number.isFinite(base) || base <= 0) return 1;
-  const discount = Math.max(0, Number(discountAmount || 0));
-  return Math.max(0, Math.min(1, (base - discount) / base));
-}
-
-export function projectOrderItems(
-  order: any,
-  rawItemRows: any[],
-  allocations: any[] = [],
-  childItemAllocations = new Map<number, ChildItemAllocation>(),
-  minorFactor = 100,
-): any[] {
-  const allocated = new Map(
-    allocations.map((row) => [Number(row.order_item_id), Number(row.quantity)]),
-  );
-  const taxDiscountRatio = getTaxDiscountRatio(order.subtotal, order.discount_amount);
-  const decimals = Math.log10(minorFactor);
-  return rawItemRows
-    .filter((item) => allocations.length === 0 || allocated.has(Number(item.id)))
-    .map((item) => {
-      const quantity = allocated.get(Number(item.id));
-      const originalQuantity = Number(item.quantity);
-      const quantityRatio =
-        quantity === undefined || originalQuantity <= 0 ? 1 : quantity / originalQuantity;
-      const ownerAllocation = childItemAllocations.get(Number(item.id));
-      const sourceTaxMinor = Math.round(
-        Number(item.tax_amount || 0) * taxDiscountRatio * minorFactor,
-      );
-      const taxMinor = ownerAllocation
-        ? allocateSignedMinorUnits(sourceTaxMinor, ownerAllocation.weights)[ownerAllocation.index]
-        : Math.round(sourceTaxMinor * quantityRatio);
-      const hasSnapshot = hasSnapshotLines(item.tax_snapshot);
-      const scaledBreakdown = hasSnapshot
-        ? item.tax_breakdown
-        : scaleTaxBreakdown(
-            item.tax_breakdown,
-            taxDiscountRatio,
-            undefined,
-            0,
-            undefined,
-            minorFactor,
-          );
-      const taxBreakdown = ownerAllocation
-        ? scaleTaxBreakdown(
-            scaledBreakdown,
-            1,
-            ownerAllocation.weights,
-            ownerAllocation.index,
-            sourceTaxMinor,
-            minorFactor,
-          )
-        : scaleTaxBreakdown(scaledBreakdown, quantityRatio, undefined, 0, undefined, minorFactor);
-      const taxSnapshot =
-        ownerAllocation || !hasSnapshot || (taxDiscountRatio === 1 && quantityRatio === 1)
-          ? item.tax_snapshot
-          : scaleTaxSnapshots(
-              [item.tax_snapshot],
-              taxDiscountRatio * quantityRatio,
-              minorFactor,
-            )[0] || null;
-      if (quantity === undefined && taxDiscountRatio === 1 && !ownerAllocation) return item;
-      return {
-        ...item,
-        ...(quantity === undefined ? {} : { quantity }),
-        subtotal: Number((Number(item.subtotal) * quantityRatio).toFixed(decimals)),
-        tax_amount: taxMinor / minorFactor,
-        tax_breakdown: taxBreakdown,
-        tax_snapshot: taxSnapshot,
-        total: Number((Number(item.total) * quantityRatio).toFixed(decimals)),
-      };
-    });
-}
-
-function childAllocationsForBills(
-  bills: any[],
-  billItems: any[],
-  billId: number,
-): Map<number, ChildItemAllocation> {
-  const childIds = bills.map((bill) => Number(bill.id));
-  const childIdSet = new Set(childIds);
-  const index = childIds.indexOf(billId);
-  if (index === -1) return new Map();
-  const quantities = new Map<number, number[]>();
-  for (const row of billItems.filter((row) => childIdSet.has(Number(row.bill_id)))) {
-    const itemId = Number(row.order_item_id);
-    const weights = quantities.get(itemId) || new Array(childIds.length).fill(0);
-    weights[childIds.indexOf(Number(row.bill_id))] = Number(row.quantity);
-    quantities.set(itemId, weights);
-  }
-  return new Map(
-    Array.from(quantities.entries()).map(([itemId, weights]) => [itemId, { weights, index }]),
-  );
-}
-
-function getPersistedChildTaxBreakdowns(sourceRaw: unknown, sourceItems: any[]): Map<number, any> {
-  const parsed = parseTaxSnapshot(sourceRaw);
-  if (!Array.isArray(parsed) || !Array.isArray(parsed[0])) return new Map();
-  const result = new Map<number, any>();
-  let itemIndex = 0;
-  for (const breakdown of parsed) {
-    while (itemIndex < sourceItems.length) {
-      const item = sourceItems[itemIndex++];
-      if (['cancelled', 'voided', 'void_adjustment', 'refunded'].includes(item.status)) continue;
-      const itemBreakdown = parseTaxSnapshot(item.tax_breakdown);
-      if (!Array.isArray(itemBreakdown) || itemBreakdown.length === 0) continue;
-      result.set(Number(item.id), breakdown);
-      break;
-    }
-  }
-  return result;
-}
-
-function taxBreakdownMinorTotal(raw: unknown, minorFactor = 100): number {
-  const parsed = parseTaxSnapshot(raw);
-  const entries = Array.isArray(parsed) ? parsed : [parsed];
-  return entries.reduce((sum, entry) => {
-    if (Array.isArray(entry)) return sum + taxBreakdownMinorTotal(entry, minorFactor);
-    const amount = Number((entry as any)?.amount);
-    return Number.isFinite(amount) ? sum + Math.round(amount * minorFactor) : sum;
-  }, 0);
-}
-
-function applyPersistedChildTaxBreakdowns(
-  projectedItems: any[],
-  sourceItems: any[],
-  sourceRaw: unknown,
-  minorFactor = 100,
-): any[] {
-  const childBreakdowns = getPersistedChildTaxBreakdowns(sourceRaw, sourceItems);
-  if (childBreakdowns.size === 0) return projectedItems;
-  return projectedItems.map((item) => {
-    if (hasSnapshotLines(item.tax_snapshot)) return item;
-    const breakdown = childBreakdowns.get(Number(item.id));
-    if (breakdown === undefined) return item;
-    return {
-      ...item,
-      tax_breakdown: [breakdown],
-      tax_amount: taxBreakdownMinorTotal(breakdown, minorFactor) / minorFactor,
-    };
-  });
-}
-
-function selectRowsByIds<T>(
-  db: ReturnType<typeof getDatabase>,
-  ids: any[],
-  queryForCount: (count: number) => string,
-): T[] {
-  const rows: T[] = [];
-  for (let offset = 0; offset < ids.length; offset += 400) {
-    const chunk = ids.slice(offset, offset + 400);
-    rows.push(...(db.prepare(queryForCount(chunk.length)).all(...chunk) as T[]));
-  }
-  return rows;
 }
 
 export function getOrderWithItems(
@@ -571,154 +540,9 @@ export function getOrderWithItems(
   };
 }
 
-export function getOrdersWithItemsForBills(
-  db: ReturnType<typeof getDatabase>,
-  bills: any[],
-): Map<number, any> {
-  const result = new Map<number, any>();
-  if (bills.length === 0) return result;
-  const orderIds = Array.from(new Set(bills.map((bill) => Number(bill.order_id))));
-  const orderRows = selectRowsByIds<any>(
-    db,
-    orderIds,
-    (count) => `SELECT * FROM orders WHERE id IN (${new Array(count).fill('?').join(',')})`,
-  );
-  const orders = new Map(orderRows.map((row) => [Number(row.id), parseRowJson(row)]));
-  const itemRows = selectRowsByIds<any>(
-    db,
-    orderIds,
-    (count) =>
-      `SELECT * FROM order_items WHERE order_id IN (${new Array(count).fill('?').join(',')}) ORDER BY id`,
-  );
-  const itemsByOrder = new Map<number, any[]>();
-  for (const item of itemRows) {
-    const items = itemsByOrder.get(Number(item.order_id)) || [];
-    items.push(item);
-    itemsByOrder.set(Number(item.order_id), items);
-  }
-
-  const billIds = bills.map((bill) => Number(bill.id));
-  const reportBillItems = selectRowsByIds<any>(
-    db,
-    billIds,
-    (count) =>
-      `SELECT bill_id, order_item_id, quantity FROM bill_items WHERE bill_id IN (${new Array(count).fill('?').join(',')})`,
-  );
-  const splitGroupIds = Array.from(
-    new Set(bills.map((bill) => bill.split_group_id).filter(Boolean)),
-  );
-  const siblingBills =
-    splitGroupIds.length === 0
-      ? []
-      : selectRowsByIds<any>(
-          db,
-          splitGroupIds,
-          (count) =>
-            `SELECT id, order_id, split_group_id FROM bills WHERE split_group_id IN (${new Array(count).fill('?').join(',')}) ORDER BY split_group_id, id`,
-        );
-  const allBillIds = Array.from(
-    new Set([...billIds, ...siblingBills.map((bill) => Number(bill.id))]),
-  );
-  const allBillItems = selectRowsByIds<any>(
-    db,
-    allBillIds,
-    (count) =>
-      `SELECT bill_id, order_item_id, quantity FROM bill_items WHERE bill_id IN (${new Array(count).fill('?').join(',')})`,
-  );
-  const billItemsByBill = new Map<number, any[]>();
-  for (const row of reportBillItems) {
-    const rows = billItemsByBill.get(Number(row.bill_id)) || [];
-    rows.push(row);
-    billItemsByBill.set(Number(row.bill_id), rows);
-  }
-  const siblingsByGroup = new Map<string, any[]>();
-  for (const bill of siblingBills) {
-    const groupBills = siblingsByGroup.get(String(bill.split_group_id)) || [];
-    groupBills.push(bill);
-    siblingsByGroup.set(String(bill.split_group_id), groupBills);
-  }
-
-  const projected = new Map<number, any>();
-  const addonItems = new Map<number, any>();
-  for (const bill of bills) {
-    const order = orders.get(Number(bill.order_id));
-    if (!order) continue;
-    const groupBills = bill.split_group_id
-      ? siblingsByGroup.get(String(bill.split_group_id)) || []
-      : [];
-    const allocations = billItemsByBill.get(Number(bill.id)) || [];
-    const itemAllocations =
-      groupBills.length > 0
-        ? childAllocationsForBills(groupBills, allBillItems, Number(bill.id))
-        : new Map<number, ChildItemAllocation>();
-    const rawItems = itemsByOrder.get(Number(bill.order_id)) || [];
-    const minorFactor = getCurrencyMinorUnitFactor(getTenantCurrency());
-    const projectedItems = projectOrderItems(
-      order,
-      rawItems,
-      allocations,
-      itemAllocations,
-      minorFactor,
-    );
-    const items = applyPersistedChildTaxBreakdowns(
-      projectedItems,
-      rawItems,
-      bill.tax_breakdown,
-      minorFactor,
-    ).map(parseItemJson);
-    items.forEach((item) => addonItems.set(Number(item.id), item));
-    projected.set(Number(bill.id), { ...order, items });
-  }
-  const hydratedAddons = attachEffectiveAddons(db, Array.from(addonItems.values()));
-  const addonsByItem = new Map(hydratedAddons.map((item) => [Number(item.id), item.addons]));
-  for (const [billId, order] of projected) {
-    order.items = order.items.map((item: any) => ({
-      ...item,
-      addons: addonsByItem.get(Number(item.id)) || [],
-    }));
-    result.set(billId, order);
-  }
-  return result;
-}
-
 // Loyalty points are 1:1 with currency units — earning and redemption both
 // use this rate so a customer's point balance always equals its currency value.
 const LOYALTY_REDEMPTION_RATE = 1;
-
-// Rate limiting for PIN validation (simple in-memory)
-const pinAttempts = new Map<string, { count: number; resetAt: number }>();
-const PIN_MAX_ATTEMPTS = 5;
-const PIN_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
-
-function checkPinRateLimit(key: string): boolean {
-  const nowMs = Date.now();
-  if (pinAttempts.size > 500) {
-    for (const [k, v] of pinAttempts.entries()) {
-      if (nowMs > v.resetAt) pinAttempts.delete(k);
-    }
-  }
-  const entry = pinAttempts.get(key);
-  if (!entry || nowMs > entry.resetAt) {
-    pinAttempts.set(key, { count: 1, resetAt: nowMs + PIN_WINDOW_MS });
-    return true;
-  }
-  if (entry.count >= PIN_MAX_ATTEMPTS) return false;
-  entry.count++;
-  return true;
-}
-
-function isPinRateLimited(key: string): boolean {
-  const entry = pinAttempts.get(key);
-  if (!entry || Date.now() > entry.resetAt) {
-    pinAttempts.delete(key);
-    return false;
-  }
-  return entry.count >= PIN_MAX_ATTEMPTS;
-}
-
-export function resetPinRateLimitForTests(): void {
-  pinAttempts.clear();
-}
 
 function parsePaginationInteger(value: unknown, defaultValue: number): number | null {
   if (value === undefined || value === null || value === '') return defaultValue;
@@ -731,9 +555,25 @@ function parsePaginationInteger(value: unknown, defaultValue: number): number | 
 router.get('/', requirePermission('bills.read'), (req: Request, res: Response) => {
   try {
     const db = getDatabase();
-    let query = 'SELECT * FROM bills WHERE 1=1';
-    let countQuery = 'SELECT COUNT(*) as count FROM bills WHERE 1=1';
+    const archived = req.query.archived === 'true';
+    if (
+      archived &&
+      !hasPermission(
+        String((req as Request & { user?: { userId?: string } }).user?.userId ?? ''),
+        'bills.delete',
+      )
+    ) {
+      return res.sendStatus(403);
+    }
+    const filter = archived ? 'archived_at IS NOT NULL' : 'archived_at IS NULL';
+    let query = `SELECT * FROM bills WHERE ${filter}`;
+    let countQuery = `SELECT COUNT(*) as count FROM bills WHERE ${filter}`;
     const params: any[] = [];
+    if (typeof req.query.number === 'string' && req.query.number.trim()) {
+      query += ' AND instr(lower(bill_number), lower(?)) > 0';
+      countQuery += ' AND instr(lower(bill_number), lower(?)) > 0';
+      params.push(req.query.number.trim());
+    }
 
     if (req.query.status) {
       query += ' AND payment_status = ?';
@@ -789,10 +629,37 @@ router.get('/', requirePermission('bills.read'), (req: Request, res: Response) =
       },
     });
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[API] Internal error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });
+
+function attachItemRefundAllocations<T>(
+  db: ReturnType<typeof getDatabase>,
+  bill: RefundBillRecord,
+  order: T,
+): T {
+  if (!order || typeof order !== 'object' || !Array.isArray((order as { items?: unknown }).items)) {
+    return order;
+  }
+  const itemRefundAllocations = computeBillItemRefundAllocations(db, bill);
+  const billMinorFactor = getCurrencyMinorUnitFactor(getTenantCurrency());
+  const typedOrder = order as T & { items: Record<string, unknown>[] };
+  return {
+    ...typedOrder,
+    items: typedOrder.items.map((orderItem) => {
+      const allocatedCents = itemRefundAllocations.get(Number(orderItem.id));
+      return allocatedCents === undefined
+        ? orderItem
+        : {
+            ...orderItem,
+            refundable_amount_cents: allocatedCents,
+            refundable_amount: allocatedCents / billMinorFactor,
+          };
+    }),
+  };
+}
 
 router.get('/:id', requirePermission('bills.read'), (req: Request, res: Response) => {
   try {
@@ -805,13 +672,28 @@ router.get('/:id', requirePermission('bills.read'), (req: Request, res: Response
       return res.status(404).json({ error: 'Bill not found' });
     }
 
-    const order = getOrderWithItems(db, (bill as any).order_id, Number((bill as any).id));
+    const order = attachItemRefundAllocations(
+      db,
+      bill as unknown as RefundBillRecord,
+      getOrderWithItems(db, (bill as any).order_id, Number((bill as any).id)),
+    );
     const customer = (bill as any).customer_id
       ? db.prepare('SELECT * FROM customers WHERE id = ?').get((bill as any).customer_id)
       : null;
 
-    res.json({ bill: { ...bill, order, customer } });
+    res.json({
+      bill: {
+        ...bill,
+        order,
+        customer,
+        payment_method_correction: paymentMethodCorrectionEligibility(
+          db,
+          bill as unknown as CorrectionBill,
+        ),
+      },
+    });
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[API] Internal error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
@@ -833,13 +715,28 @@ router.get('/order/:orderId', requirePermission('bills.read'), (req: Request, re
       return res.status(404).json({ error: 'Bill not found for this order' });
     }
 
-    const order = getOrderWithItems(db, (bill as any).order_id, Number((bill as any).id));
+    const order = attachItemRefundAllocations(
+      db,
+      bill as unknown as RefundBillRecord,
+      getOrderWithItems(db, (bill as any).order_id, Number((bill as any).id)),
+    );
     const customer = (bill as any).customer_id
       ? db.prepare('SELECT * FROM customers WHERE id = ?').get((bill as any).customer_id)
       : null;
 
-    res.json({ bill: { ...bill, order, customer } });
+    res.json({
+      bill: {
+        ...bill,
+        order,
+        customer,
+        payment_method_correction: paymentMethodCorrectionEligibility(
+          db,
+          bill as unknown as CorrectionBill,
+        ),
+      },
+    });
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[API] Internal error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
@@ -889,16 +786,23 @@ router.post('/generate', requirePermission('bills.generate'), (req: Request, res
           currency,
         );
 
+        const isSyncableStatus = ['unpaid', 'partial', 'partially_paid'].includes(
+          existingBill.payment_status,
+        );
         const totalsChanged =
-          existingBill.payment_status !== 'paid' &&
+          isSyncableStatus &&
           (existingBill.discount_amount !== orderDiscountAmt ||
             existingBill.subtotal !== orderSubtotal ||
+            existingBill.tax_amount !== orderTaxAmount ||
+            existingBill.delivery_charge !== orderDelivery ||
+            existingBill.packaging_charge !== orderPackaging ||
             existingBill.service_charge !== orderService ||
             existingBill.charges_breakdown !== (order.charges_breakdown ?? null) ||
             existingBill.total !== roundedOrderTotal);
 
+        const paidAmount = Number(existingBill.paid_amount || 0);
         if (totalsChanged) {
-          const newBalance = Math.max(0, roundedOrderTotal - (existingBill.paid_amount || 0));
+          const newBalance = Math.max(0, roundedOrderTotal - paidAmount);
           db.prepare(`
             UPDATE bills
             SET subtotal       = ?,
@@ -938,16 +842,48 @@ router.post('/generate', requirePermission('bills.generate'), (req: Request, res
             existingBill.id,
           );
 
+          if (newBalance === 0 && paidAmount > 0 && roundedOrderTotal === paidAmount) {
+            const settled = completeExactBalanceSettlement(
+              db,
+              existingBill.id,
+              roundedOrderTotal,
+              currency,
+              now(),
+            );
+            if (settled) return { bill: settled, isNew: false };
+          }
+
           const updated = parseRowJson(
             db.prepare('SELECT * FROM bills WHERE id = ?').get(existingBill.id),
           );
           return { bill: updated, isNew: false };
         }
 
+        if (
+          isSyncableStatus &&
+          existingBill.payment_status !== 'unpaid' &&
+          paidAmount > 0 &&
+          roundedOrderTotal === paidAmount
+        ) {
+          const settled = completeExactBalanceSettlement(
+            db,
+            existingBill.id,
+            roundedOrderTotal,
+            currency,
+            now(),
+          );
+          if (settled) return { bill: settled, isNew: false };
+        }
+
         return { bill: parseRowJson(existingBill), isNew: false };
       }
 
       // Generate bill number inside transaction to prevent race conditions
+      if (order.status === 'cancelled') {
+        throw Object.assign(new Error('Cannot generate a bill for a cancelled order'), {
+          statusCode: 409,
+        });
+      }
       const billNumber = generateBillNumber();
       const subtotal = order.subtotal || 0;
       const taxAmount = order.tax_amount || 0;
@@ -997,14 +933,24 @@ router.post('/generate', requirePermission('bills.generate'), (req: Request, res
       const newBill = parseRowJson(
         db.prepare('SELECT * FROM bills WHERE id = ?').get(runResult.lastInsertRowid),
       );
+      recordAudit({
+        action: 'bill.generated',
+        entityId: Number(runResult.lastInsertRowid),
+        entityName: billNumber,
+        amount: total,
+        details: { order_id },
+        eventData: { order_id: String(order_id), total },
+      });
       return { bill: newBill, isNew: true };
     });
     operationCommitted = true;
+    flushPendingExactBalanceAutomations();
 
     notifyOrderUpdated();
     const orderWithItems = getOrderWithItems(db, order_id, Number(result.bill.id));
     res.status(result.isNew ? 201 : 200).json({ bill: { ...result.bill, order: orderWithItems } });
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[API] Internal error:', error);
     const statusCode = error.statusCode || 500;
     return res
@@ -1018,77 +964,91 @@ router.post('/generate', requirePermission('bills.generate'), (req: Request, res
           error.statusCode ? error.message : 'Internal server error',
           undefined,
           operationCommitted ? 'applied' : 'unknown',
+          operationCommitted
+            ? undefined
+            : { failure_class: classifySqlitePersistenceFailure(error) },
         ),
       );
   }
 });
 
-export function allocateMinorUnits(sourceMinor: number, weights: number[]): number[] {
-  const n = weights.length;
-  if (n === 0) return [];
-  const totalWeight = weights.reduce((sum, w) => sum + w, 0);
-  const effectiveWeights = totalWeight === 0 ? Array(n).fill(1) : weights;
-  const effectiveTotalWeight = effectiveWeights.reduce((sum, w) => sum + w, 0);
+export function createOrSyncBillForOrder(
+  db: ReturnType<typeof getDatabase>,
+  orderId: number | string,
+): any {
+  const existingBill = db
+    .prepare('SELECT * FROM bills WHERE order_id = ? ORDER BY id ASC LIMIT 1')
+    .get(orderId) as any;
 
-  const base: number[] = new Array(n);
-  const remainders: { index: number; remainder: number }[] = new Array(n);
-  let used = 0;
-
-  for (let i = 0; i < n; i++) {
-    const exact = (sourceMinor * effectiveWeights[i]) / effectiveTotalWeight;
-    const b = Math.floor(exact);
-    base[i] = b;
-    used += b;
-    remainders[i] = { index: i, remainder: exact - b };
+  if (existingBill) {
+    return parseRowJson(existingBill);
   }
 
-  let left = sourceMinor - used;
-  remainders.sort((a, b) => {
-    if (Math.abs(b.remainder - a.remainder) > 1e-9) {
-      return b.remainder - a.remainder;
-    }
-    return a.index - b.index;
+  const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId) as any;
+  if (!order) {
+    throw Object.assign(new Error(`Order ${orderId} not found`), { statusCode: 404 });
+  }
+  if (order.status === 'cancelled') {
+    throw Object.assign(new Error('Cannot generate a bill for a cancelled order'), {
+      statusCode: 409,
+    });
+  }
+
+  const billNumber = generateBillNumber();
+  const subtotal = order.subtotal || 0;
+  const taxAmount = order.tax_amount || 0;
+  const discountAmount = order.discount_amount || 0;
+  const deliveryCharge = order.delivery_charge || 0;
+  const packagingCharge = order.packaging_charge || 0;
+  const serviceCharge = order.service_charge || 0;
+  const currency = getTenantCurrency();
+  const pack = getActiveCountryPack(getSettingValue('country') || '');
+  const { total, adjustment: roundOff } = applyPayableRounding(order.total || 0, pack, currency);
+
+  const runResult = db
+    .prepare(`
+    INSERT INTO bills (bill_number, order_id, customer_id, subtotal, tax_amount, tax_breakdown, tax_snapshot,
+      discount_amount, discount_type, discount_value, discount_reason,
+      delivery_charge, packaging_charge, service_charge, charges_breakdown, round_off, total, paid_amount, balance, payment_status, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unpaid', ?, ?)
+  `)
+    .run(
+      billNumber,
+      orderId,
+      order.customer_id,
+      subtotal,
+      taxAmount,
+      order.tax_breakdown,
+      order.tax_snapshot,
+      discountAmount,
+      order.discount_type,
+      order.discount_value,
+      order.discount_reason,
+      deliveryCharge,
+      packagingCharge,
+      serviceCharge,
+      order.charges_breakdown ?? null,
+      roundOff,
+      total,
+      0,
+      total,
+      now(),
+      now(),
+    );
+
+  // The caller's order operation is audited; this only announces the bill.
+  emitDomainEvent('bill.created', {
+    entity_type: 'bill',
+    entity_id: String(runResult.lastInsertRowid),
+    order_id: String(orderId),
+    total,
   });
-
-  for (let i = 0; i < left; i++) {
-    base[remainders[i].index] += 1;
-  }
-
-  return base;
-}
-
-// Allocate signed tax adjustments preserving sign with largest-remainder ordering.
-export function allocateSignedMinorUnits(sourceMinor: number, weights: number[]): number[] {
-  const sign = sourceMinor < 0 ? -1 : 1;
-  return allocateMinorUnits(Math.abs(sourceMinor), weights).map((minor) => minor * sign);
+  return parseRowJson(
+    db.prepare('SELECT * FROM bills WHERE id = ?').get(runResult.lastInsertRowid),
+  );
 }
 
 const SPLIT_TAX_SNAPSHOT_VERSION = 'minor-unit-v1';
-
-function parseTaxSnapshot(raw: unknown): unknown {
-  if (typeof raw !== 'string') return raw;
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
-}
-
-function snapshotMinorAmount(value: unknown, minorFactor = 100): number | null {
-  if (typeof value !== 'string' && typeof value !== 'number') return null;
-  const amount = Number(value);
-  if (!Number.isFinite(amount)) return null;
-  return Math.round(amount * minorFactor);
-}
-
-function formatSnapshotMinorAmount(
-  original: unknown,
-  minor: number,
-  minorFactor = 100,
-): string | number {
-  const amount = minor / minorFactor;
-  return typeof original === 'string' ? amount.toFixed(Math.log10(minorFactor)) : amount;
-}
 
 /** Allocates tax snapshot components in integer minor units across child checks. */
 interface SnapshotTaxAllocation {
@@ -1101,126 +1061,6 @@ interface TaxSnapshotAllocationResult {
   snapshots: (string | null)[];
   taxMinors: number[] | null;
   exclusiveTaxMinors: number[] | null;
-}
-
-function reconcileSnapshotAllocations(
-  entries: Array<{ allocations: number[] }>,
-  targets: number[],
-): void {
-  if (entries.length === 0 || targets.length === 0) return;
-  const sums = targets.map((_, index) =>
-    entries.reduce((sum, entry) => sum + entry.allocations[index], 0),
-  );
-  const deltas = targets.map((target, index) => target - sums[index]);
-
-  while (true) {
-    const deficitIndex = deltas.findIndex((delta) => delta > 0);
-    const excessIndex = deltas.findIndex((delta) => delta < 0);
-    if (deficitIndex === -1 || excessIndex === -1) return;
-
-    const positiveEntry = entries.find((entry) => entry.allocations[excessIndex] > 0);
-    if (positiveEntry) {
-      positiveEntry.allocations[excessIndex] -= 1;
-      positiveEntry.allocations[deficitIndex] += 1;
-    } else {
-      const negativeEntry = entries.find((entry) => entry.allocations[deficitIndex] < 0);
-      if (!negativeEntry) return;
-      negativeEntry.allocations[deficitIndex] += 1;
-      negativeEntry.allocations[excessIndex] -= 1;
-    }
-
-    deltas[excessIndex] += 1;
-    deltas[deficitIndex] -= 1;
-  }
-}
-
-function allocateTaxBreakdownForChild(
-  raw: unknown,
-  weights: number[],
-  childIndex: number,
-  sourceTaxMinor?: number,
-  minorFactor = 100,
-): string | unknown {
-  const parsed =
-    typeof raw === 'string'
-      ? (() => {
-          try {
-            return JSON.parse(raw);
-          } catch {
-            return null;
-          }
-        })()
-      : raw;
-  if (!Array.isArray(parsed) || parsed.length === 0) return raw;
-  const isNested = Array.isArray(parsed[0]);
-  const entries: Array<{
-    outerIndex?: number;
-    innerIndex: number;
-    original: unknown;
-    allocations: number[];
-  }> = [];
-  if (isNested) {
-    parsed.forEach((outer: any, outerIndex: number) => {
-      if (!Array.isArray(outer)) return;
-      outer.forEach((component: any, innerIndex: number) => {
-        const amount = snapshotMinorAmount(component?.amount, minorFactor);
-        if (amount !== null)
-          entries.push({
-            outerIndex,
-            innerIndex,
-            original: component.amount,
-            allocations: allocateSignedMinorUnits(amount, weights),
-          });
-      });
-    });
-  } else {
-    parsed.forEach((component: any, innerIndex: number) => {
-      const amount = snapshotMinorAmount(component?.amount, minorFactor);
-      if (amount !== null)
-        entries.push({
-          innerIndex,
-          original: component.amount,
-          allocations: allocateSignedMinorUnits(amount, weights),
-        });
-    });
-  }
-  if (entries.length === 0) return raw;
-
-  const target =
-    sourceTaxMinor === undefined
-      ? entries.reduce((sum, entry) => sum + snapshotMinorAmount(entry.original, minorFactor)!, 0)
-      : sourceTaxMinor;
-  reconcileSnapshotAllocations(entries, allocateSignedMinorUnits(target, weights));
-  const cloned = JSON.parse(JSON.stringify(parsed));
-  if (isNested) {
-    cloned.forEach((outer: any[], outerIndex: number) => {
-      if (!Array.isArray(outer)) return;
-      outer.forEach((component: any, innerIndex: number) => {
-        const entry = entries.find(
-          (candidate) => candidate.outerIndex === outerIndex && candidate.innerIndex === innerIndex,
-        );
-        if (entry)
-          component.amount = formatSnapshotMinorAmount(
-            entry.original,
-            entry.allocations[childIndex],
-            minorFactor,
-          );
-      });
-    });
-  } else {
-    cloned.forEach((component: any, innerIndex: number) => {
-      const entry = entries.find(
-        (candidate) => candidate.outerIndex === undefined && candidate.innerIndex === innerIndex,
-      );
-      if (entry)
-        component.amount = formatSnapshotMinorAmount(
-          entry.original,
-          entry.allocations[childIndex],
-          minorFactor,
-        );
-    });
-  }
-  return typeof raw === 'string' ? JSON.stringify(cloned) : cloned;
 }
 
 function allocateTaxSnapshotsWithTax(
@@ -1803,14 +1643,6 @@ function allocateLegacyTaxContribution(
   return { legacySourceTaxMinor, legacyTaxMinors, legacyExclusiveTaxMinors };
 }
 
-function hasSnapshotLines(raw: unknown): boolean {
-  const parsed = parseTaxSnapshot(raw);
-  return (Array.isArray(parsed) ? parsed : [parsed]).some(
-    (snapshot) =>
-      snapshot && typeof snapshot === 'object' && Array.isArray((snapshot as any).lines),
-  );
-}
-
 function getSplitBillAllocationWeights(
   db: ReturnType<typeof getDatabase>,
   orderId: number | string,
@@ -2016,10 +1848,11 @@ export function syncUnpaidBillsForOrder(
       statusCode: 409,
     });
   }
-  const unpaidBills = bills.filter(
-    (bill) => bill.payment_status !== 'paid' || Number(bill.paid_amount || 0) === 0,
+  const unpaidBills = bills.filter((bill) =>
+    ['unpaid', 'partial', 'partially_paid'].includes(bill.payment_status),
   );
-  if (unpaidBills.length === 0) return;
+  if (!splitBills && unpaidBills.length === 0) return;
+  if (splitBills && bills.length === 0) return;
 
   const tenantCurrency = getTenantCurrency();
   const pack = getActiveCountryPack(country);
@@ -2037,10 +1870,12 @@ export function syncUnpaidBillsForOrder(
       WHERE id = ?
     `);
     for (const bill of unpaidBills) {
+      const paidAmount = Number(bill.paid_amount || 0);
+      const newBalance = Math.max(0, billTotal - paidAmount);
       update.run(
         source.subtotal,
         billTotal,
-        Math.max(0, billTotal - Number(bill.paid_amount || 0)),
+        newBalance,
         source.taxAmount,
         source.taxBreakdown,
         source.taxSnapshot,
@@ -2053,6 +1888,14 @@ export function syncUnpaidBillsForOrder(
         now(),
         bill.id,
       );
+      if (
+        newBalance === 0 &&
+        paidAmount > 0 &&
+        billTotal === paidAmount &&
+        bill.payment_status !== 'paid'
+      ) {
+        completeExactBalanceSettlement(db, bill.id, billTotal, tenantCurrency, now());
+      }
     }
     return;
   }
@@ -2171,7 +2014,8 @@ export function syncUnpaidBillsForOrder(
     const total = allocations.total[index];
     const balance = Math.max(0, total - Number(bill.paid_amount || 0));
     const zeroClosed = bill.payment_status === 'paid' && Number(bill.paid_amount || 0) === 0;
-    if (bill.payment_status === 'paid' && !zeroClosed) return;
+    if (!['unpaid', 'partial', 'partially_paid'].includes(bill.payment_status) && !zeroClosed)
+      return;
     update.run(
       allocations.subtotal[index],
       allocations.taxAmount[index],
@@ -2598,6 +2442,19 @@ router.post(
           );
           for (const entry of check.items) insertItem.run(billId, entry.item.id, entry.quantity);
         });
+        recordAudit({
+          action: 'bill.split',
+          entityId: txnSource.id,
+          entityName: txnSource.bill_number,
+          amount: txnSource.total,
+          details: {
+            order_id: txnSource.order_id,
+            bill_ids: billIds,
+            split_group_id: groupId,
+            check_count: billIds.length,
+          },
+          eventData: { order_id: String(txnSource.order_id), bill_ids: billIds },
+        });
         return billIds.map((id) =>
           parseRowJson(db.prepare('SELECT * FROM bills WHERE id = ?').get(id)),
         );
@@ -2610,6 +2467,7 @@ router.post(
       notifyOrderUpdated();
       res.status(201).json({ bills: result });
     } catch (error: any) {
+      res.locals.postHogError = error;
       res.status(error.statusCode || 500).json({ error: error.message || 'Unable to split check' });
     }
   },
@@ -2734,16 +2592,26 @@ function validatePaymentFields(payment: PaymentInput, index: number, currency: s
     ['notes', 1024],
   ] as const) {
     const value = payment[field];
-    if (
-      value !== undefined &&
-      (typeof value !== 'string' ||
-        value.length > maxLength ||
-        (field === 'transaction_id' && value.trim() === ''))
-    ) {
+    if (value === undefined) continue;
+    if (typeof value !== 'string' || value.length > maxLength) {
+      throw paymentValidationError(`${field} is invalid or too long`, 'payment_input_invalid');
+    }
+    if (field === 'transaction_id' && value.trim() === '') {
+      if (payment.method === 'card' && getSettingValue('card_transaction_id_required') === 'true') {
+        throw paymentValidationError(
+          `Card transaction_id is required at line ${index + 1}`,
+          'card_transaction_id_required',
+        );
+      }
       throw paymentValidationError(`${field} is invalid or too long`, 'payment_input_invalid');
     }
   }
-  if (payment.amount !== undefined && payment.amount !== null) {
+  if (
+    payment.amount !== undefined &&
+    payment.amount !== null &&
+    payment.amount !== 0 &&
+    payment.amount !== '0'
+  ) {
     try {
       paymentAmountMinorUnits(payment.amount, currency);
     } catch (error) {
@@ -2833,8 +2701,12 @@ function preparePaymentBatch(
   const currency = getTenantCurrency();
   const minorFactor = getCurrencyMinorUnitFactor(currency);
   payments.forEach((payment, index) => validatePaymentFields(payment, index, currency));
-  const resolvedPayments = payments.map((payment, index) => {
-    if (PAYMENT_METHODS.has(payment.method)) return payment;
+  const resolvedPayments = payments.map((payment, index): PaymentInput => {
+    if (PAYMENT_METHODS.has(payment.method)) {
+      if (payment.payment_method_id === undefined) return payment;
+      const { payment_method_id: _ignored, ...builtInPayment } = payment;
+      return builtInPayment;
+    }
     const configured =
       payment.method === 'custom'
         ? (db
@@ -2953,7 +2825,7 @@ function preparePaymentBatch(
       if (
         payment.method === 'card' &&
         payment.payment_method_id === undefined &&
-        payment.transaction_id === undefined
+        (typeof payment.transaction_id !== 'string' || payment.transaction_id.trim() === '')
       ) {
         throw paymentValidationError(
           `Card transaction_id is required at line ${index + 1}`,
@@ -2976,13 +2848,25 @@ function preparePaymentBatch(
   if (bill.payment_status === 'refunded' || bill.payment_status === 'partially_refunded') {
     throw paymentValidationError('Cannot accept payment on a refunded bill', 'bill_refunded', 409);
   }
-  if (bill.payment_status === 'paid')
-    throw paymentValidationError('Bill is already paid', 'bill_already_paid');
   const remainingCents = Math.max(
     0,
     Math.round((Number(bill.total) - Number(bill.paid_amount || 0)) * minorFactor),
   );
+  const hasPositiveAmount = resolvedPayments.some((p) => {
+    if (p.amount === null || p.amount === undefined) return false;
+    const num = Number(p.amount);
+    return !Number.isNaN(num) && num > 0;
+  });
+  if (bill.payment_status === 'paid') {
+    if (hasPositiveAmount) {
+      throw paymentValidationError('Bill is already paid', 'bill_already_paid');
+    }
+    return { bill, prepared: [], existingPayments, effectiveCustomerId };
+  }
   if (remainingCents <= 0) {
+    if (hasPositiveAmount) {
+      throw paymentValidationError('Payment exceeds remaining balance', 'payment_exceeds_balance');
+    }
     return { bill, prepared: [], existingPayments, effectiveCustomerId };
   }
   const raw = resolvedPayments.map((payment) => {
@@ -3129,6 +3013,272 @@ function calculateCashback(
   return Math.floor(fullOrderCashback * splitRatio);
 }
 
+const pendingExactBalanceAutomations = new Map<
+  number,
+  { db: ReturnType<typeof getDatabase>; pointsEarned: number }
+>();
+let exactBalanceFlushScheduled = false;
+
+export function flushPendingExactBalanceAutomations(): void {
+  for (const [billId, entry] of pendingExactBalanceAutomations.entries()) {
+    if (entry.db.inTransaction) continue;
+    pendingExactBalanceAutomations.delete(billId);
+    let isPaid = false;
+    try {
+      const current = entry.db
+        .prepare('SELECT payment_status FROM bills WHERE id = ?')
+        .get(billId) as { payment_status?: string } | undefined;
+      isPaid = current?.payment_status === 'paid';
+    } catch {
+      isPaid = false;
+    }
+    if (isPaid) {
+      void whatsapp
+        .triggerBillPaidAutomation(billId, { pointsEarned: entry.pointsEarned })
+        .catch(() => {});
+    }
+  }
+}
+
+function queueExactBalanceAutomation(
+  db: ReturnType<typeof getDatabase>,
+  billId: number,
+  pointsEarned: number,
+): void {
+  if (!Number.isFinite(billId) || billId <= 0) return;
+  pendingExactBalanceAutomations.set(billId, { db, pointsEarned });
+  if (!db.inTransaction) {
+    flushPendingExactBalanceAutomations();
+    return;
+  }
+  if (!exactBalanceFlushScheduled) {
+    exactBalanceFlushScheduled = true;
+    queueMicrotask(() => {
+      exactBalanceFlushScheduled = false;
+      flushPendingExactBalanceAutomations();
+    });
+  }
+}
+
+export async function handlePostPaymentRelease(
+  db: ReturnType<typeof getDatabase>,
+  orderId: string | number,
+  actorUserId?: string | null,
+): Promise<void> {
+  const order = db
+    .prepare(
+      'SELECT id, release_status, dispatch_policy, checkout_stage, scheduled_for FROM orders WHERE id = ?',
+    )
+    .get(orderId) as any;
+  if (!order || order.dispatch_policy !== 'on_payment' || order.checkout_stage !== 'paid') {
+    return;
+  }
+  if (order.release_status !== 'scheduled') {
+    return;
+  }
+  if (order.scheduled_for) {
+    const scheduledTime = parseDbTimestamp(order.scheduled_for).getTime();
+    if (scheduledTime > Date.now()) {
+      return;
+    }
+  }
+  try {
+    await releaseScheduledOrder(db, order.id, {
+      trigger: 'payment',
+      actorUserId: actorUserId || null,
+    });
+  } catch (err) {
+    console.error(`[MultiCounter] Post-payment release failed for order ${order.id}:`, err);
+  }
+}
+
+export function queuePostPaymentRelease(
+  db: ReturnType<typeof getDatabase>,
+  orderId: number | string,
+  actorUserId?: string | null,
+): void {
+  if (!orderId) return;
+  if (!db.inTransaction) {
+    void handlePostPaymentRelease(db, orderId, actorUserId);
+    return;
+  }
+  queueMicrotask(() => {
+    try {
+      void handlePostPaymentRelease(db, orderId, actorUserId);
+    } catch (err) {
+      console.error(`[MultiCounter] Queued post-payment release failed for order ${orderId}:`, err);
+    }
+  });
+}
+
+export function reconcileOrderSettlement(
+  db: ReturnType<typeof getDatabase>,
+  orderId: number | string,
+  changedAt: string = now(),
+  actorUserId?: string | null,
+): { orderFullyPaid: boolean; orderRow: any } {
+  const orderRow = db
+    .prepare(
+      'SELECT id, status, table_id, customer_id, release_status, dispatch_policy, checkout_stage, scheduled_for FROM orders WHERE id = ?',
+    )
+    .get(orderId) as any;
+  if (!orderRow) return { orderFullyPaid: false, orderRow: null };
+
+  let orderFullyPaid = false;
+
+  if (orderRow.dispatch_policy === 'on_payment') {
+    if (isOrderSettledAndNonRefunded(db, orderRow.id)) {
+      orderFullyPaid = true;
+      if (orderRow.checkout_stage === 'awaiting_payment') {
+        db.prepare("UPDATE orders SET checkout_stage = 'paid', updated_at = ? WHERE id = ?").run(
+          changedAt,
+          orderRow.id,
+        );
+        orderRow.checkout_stage = 'paid';
+      }
+      queuePostPaymentRelease(db, orderRow.id, actorUserId);
+    }
+  } else {
+    const unpaidSibling = db
+      .prepare(
+        `SELECT 1 FROM bills WHERE order_id = ? AND payment_status NOT IN ('paid', 'refunded', 'partially_refunded') LIMIT 1`,
+      )
+      .get(orderRow.id);
+    orderFullyPaid = !unpaidSibling;
+    if (orderFullyPaid) {
+      if (orderRow.checkout_stage === 'awaiting_payment') {
+        db.prepare("UPDATE orders SET checkout_stage = 'paid', updated_at = ? WHERE id = ?").run(
+          changedAt,
+          orderRow.id,
+        );
+        orderRow.checkout_stage = 'paid';
+      }
+      const canComplete =
+        !['cancelled', 'completed'].includes(orderRow.status) && !isUnreleasedOrderRow(orderRow);
+      if (canComplete) {
+        db.prepare(
+          "UPDATE orders SET status = 'completed', completed_at = ?, updated_at = ? WHERE id = ?",
+        ).run(changedAt, changedAt, orderRow.id);
+        emitDomainEvent('order.completed', {
+          entity_type: 'order',
+          entity_id: String(orderRow.id),
+        });
+        if (orderRow.table_id) {
+          const nextTableStatus = releaseTableIfUnoccupied(db, orderRow.table_id, changedAt);
+          if (nextTableStatus) {
+            emitDomainEvent('table.status_changed', {
+              entity_type: 'table',
+              entity_id: String(orderRow.table_id),
+              status: nextTableStatus,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  return { orderFullyPaid, orderRow };
+}
+
+function emitBillPaid(bill: { id: number | string; order_id: number | string }): void {
+  emitDomainEvent('bill.paid', {
+    entity_type: 'bill',
+    entity_id: String(bill.id),
+    order_id: String(bill.order_id),
+  });
+}
+
+export function completeExactBalanceSettlement(
+  db: ReturnType<typeof getDatabase>,
+  billId: string | number,
+  newTotal: number,
+  currency: string,
+  changedAt: string = now(),
+  overridePin?: unknown,
+  clientIp = 'unknown',
+  preVerifiedManager?: { id: string; verifiedPinHash: string } | null,
+  approverId?: unknown,
+): any {
+  const bill = db.prepare('SELECT * FROM bills WHERE id = ?').get(billId) as any;
+  if (!bill) return null;
+
+  const kitchenStatus = checkKitchenDeliveryStatus(
+    db,
+    bill.order_id,
+    overridePin,
+    clientIp,
+    bill.id,
+    preVerifiedManager,
+    approverId,
+  );
+  if (!kitchenStatus.allowed) {
+    return parseRowJson(bill);
+  }
+
+  const orderBefore = db.prepare('SELECT status FROM orders WHERE id = ?').get(bill.order_id) as
+    | { status?: string }
+    | undefined;
+  const wasAlreadySettled = bill.payment_status === 'paid' && orderBefore?.status === 'completed';
+
+  db.prepare(
+    `UPDATE bills SET payment_status = 'paid', paid_at = COALESCE(paid_at, ?), balance = 0, updated_at = ? WHERE id = ?`,
+  ).run(changedAt, changedAt, billId);
+
+  const updatedBill = db.prepare('SELECT * FROM bills WHERE id = ?').get(billId) as any;
+  if (!updatedBill) return null;
+
+  const { orderRow } = reconcileOrderSettlement(
+    db,
+    bill.order_id,
+    changedAt,
+    approverId ? String(approverId) : undefined,
+  );
+
+  const effectiveCustomerId = bill.customer_id || orderRow?.customer_id;
+  const cashback = calculateCashback(db, bill, effectiveCustomerId);
+  const alreadyCredited = db
+    .prepare(`SELECT id FROM loyalty_ledger WHERE bill_id = ? AND type = 'credit'`)
+    .get(bill.id);
+  let loyaltyPointsEarned = 0;
+  if (cashback > 0 && !alreadyCredited) {
+    let existingPayments: any[] = [];
+    try {
+      existingPayments = JSON.parse(bill.payment_details || '[]');
+    } catch {
+      existingPayments = [];
+    }
+    const minorFactor = getCurrencyMinorUnitFactor(currency);
+    const walletCents = existingPayments
+      .filter((p: any) => p.method === 'wallet')
+      .reduce((sum: number, p: any) => sum + Math.round(Number(p.amount || 0) * minorFactor), 0);
+    const totalCents = Math.round(Number(newTotal) * minorFactor);
+    const finalCashback = Math.floor(
+      cashback * (1 - Math.min(1, walletCents / Math.max(1, totalCents))),
+    );
+    if (finalCashback > 0) {
+      loyaltyPointsEarned = finalCashback;
+      db.prepare(
+        `INSERT INTO loyalty_ledger (customer_id, bill_id, type, amount, description, created_at, updated_at) VALUES (?, ?, 'credit', ?, ?, ?, ?)`,
+      ).run(
+        effectiveCustomerId,
+        bill.id,
+        finalCashback,
+        `Cashback on bill ${bill.bill_number}`,
+        changedAt,
+        changedAt,
+      );
+    }
+  }
+
+  if (bill.payment_status !== 'paid') emitBillPaid(updatedBill);
+
+  if (!wasAlreadySettled) {
+    queueExactBalanceAutomation(db, Number(bill.id), loyaltyPointsEarned);
+  }
+
+  return parseRowJson(db.prepare('SELECT * FROM bills WHERE id = ?').get(billId));
+}
+
 function applyPaymentBatch(
   db: ReturnType<typeof getDatabase>,
   billId: string,
@@ -3141,10 +3291,12 @@ function applyPaymentBatch(
   overridePin?: unknown,
   clientIp = 'unknown',
   preVerifiedKitchenManager?: { id: string; verifiedPinHash: string } | null,
+  approverId?: unknown,
 ): {
   bill: any;
   walletDebited: boolean;
   loyaltyPointsEarned: number;
+  orderFullyPaid?: boolean;
   kitchenDeliveryOverridden?: boolean;
 } {
   if (idempotencyKey && idempotencyUserId) {
@@ -3184,6 +3336,32 @@ function applyPaymentBatch(
       loyaltyPointsEarned: 0,
     };
   }
+  const wasAlreadyPaid = bill.payment_status === 'paid';
+  if (wasAlreadyPaid && prepared.length === 0) {
+    const result = {
+      bill: parseRowJson(bill),
+      walletDebited: false,
+      loyaltyPointsEarned: 0,
+    };
+    if (idempotencyKey && requestHash && idempotencyUserId) {
+      const existing = db
+        .prepare('SELECT 1 FROM payment_idempotency WHERE user_id = ? AND idempotency_key = ?')
+        .get(idempotencyUserId, idempotencyKey);
+      if (!existing) {
+        db.prepare(
+          'INSERT INTO payment_idempotency (user_id, idempotency_key, bill_id, request_hash, response_json, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        ).run(
+          idempotencyUserId,
+          idempotencyKey,
+          billId,
+          requestHash,
+          JSON.stringify(result),
+          now(),
+        );
+      }
+    }
+    return result;
+  }
   const kitchenStatus = checkKitchenDeliveryStatus(
     db,
     bill.order_id,
@@ -3191,6 +3369,7 @@ function applyPaymentBatch(
     clientIp,
     bill.id,
     preVerifiedKitchenManager,
+    approverId,
   );
   if (!kitchenStatus.allowed) {
     throw Object.assign(new Error('Kitchen items must be delivered before billing'), {
@@ -3212,13 +3391,102 @@ function applyPaymentBatch(
       },
     });
   }
+  if (prepared.length === 0) {
+    const changedAt = now();
+    if (!bill.customer_id && effectiveCustomerId) {
+      db.prepare('UPDATE bills SET customer_id = ?, updated_at = ? WHERE id = ?').run(
+        effectiveCustomerId,
+        changedAt,
+        billId,
+      );
+    }
+    if (bill.payment_status !== 'paid') {
+      db.prepare(
+        `UPDATE bills SET payment_status = 'paid', paid_at = COALESCE(paid_at, ?), balance = 0, updated_at = ? WHERE id = ?`,
+      ).run(changedAt, changedAt, billId);
+      recordAudit({
+        action: 'bill.payment_recorded',
+        entityId: bill.id,
+        entityName: bill.bill_number,
+        amount: 0,
+        details: { order_id: bill.order_id, methods: [], payment_status: 'paid' },
+        eventData: { order_id: String(bill.order_id), amount: 0 },
+      });
+      emitBillPaid(bill);
+    }
+    const settlementResult = reconcileOrderSettlement(
+      db,
+      bill.order_id,
+      changedAt,
+      idempotencyUserId,
+    );
+    const orderFullyPaid = settlementResult.orderFullyPaid;
+    const freshBill = db.prepare('SELECT * FROM bills WHERE id = ?').get(billId) as any;
+    const effectiveCustId = freshBill.customer_id;
+    const cashback = calculateCashback(db, freshBill, effectiveCustId);
+    const alreadyCredited = db
+      .prepare(`SELECT id FROM loyalty_ledger WHERE bill_id = ? AND type = 'credit'`)
+      .get(freshBill.id);
+    let loyaltyPointsEarned = 0;
+    if (cashback > 0 && !alreadyCredited) {
+      let existingList: any[] = [];
+      try {
+        existingList = JSON.parse(freshBill.payment_details || '[]');
+      } catch {
+        existingList = [];
+      }
+      const currency = getTenantCurrency();
+      const minorFactor = getCurrencyMinorUnitFactor(currency);
+      const totalCents = Math.round(Number(freshBill.total || 0) * minorFactor);
+      const walletCents = existingList
+        .filter((p: any) => p.method === 'wallet')
+        .reduce((sum: number, p: any) => sum + Math.round(Number(p.amount || 0) * minorFactor), 0);
+      const finalCashback = Math.floor(
+        cashback * (1 - Math.min(1, walletCents / Math.max(1, totalCents))),
+      );
+      if (finalCashback > 0) {
+        db.prepare(
+          `INSERT INTO loyalty_ledger (customer_id, bill_id, type, amount, description, created_at, updated_at) VALUES (?, ?, 'credit', ?, ?, ?, ?)`,
+        ).run(
+          effectiveCustId,
+          freshBill.id,
+          finalCashback,
+          `Cashback on bill ${freshBill.bill_number}`,
+          changedAt,
+          changedAt,
+        );
+        loyaltyPointsEarned = finalCashback;
+      }
+    }
+    const result = {
+      bill: parseRowJson(freshBill),
+      walletDebited: false,
+      loyaltyPointsEarned,
+      orderFullyPaid,
+      ...(kitchenStatus.overridden ? { kitchenDeliveryOverridden: true } : {}),
+    };
+    if (idempotencyKey && requestHash && idempotencyUserId) {
+      db.prepare(
+        'INSERT INTO payment_idempotency (user_id, idempotency_key, bill_id, request_hash, response_json, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      ).run(
+        idempotencyUserId,
+        idempotencyKey,
+        billId,
+        requestHash,
+        JSON.stringify(result),
+        changedAt,
+      );
+    }
+    return result;
+  }
   // Shift enforcement (#279) runs after replay detection: retrying an already
   // recorded payment must succeed even if its shift has since closed.
   requireOpenSessionForCashTender(
     db,
     prepared.map((line) => line.payment),
+    idempotencyUserId,
   );
-  const activeSessionId = getOpenSession(db)?.id ?? NO_CASH_SESSION_ID;
+  const activeSessionId = getOpenSession(db, idempotencyUserId)?.id ?? NO_CASH_SESSION_ID;
   const currency = getTenantCurrency();
   const minorFactor = getCurrencyMinorUnitFactor(currency);
   const totalAppliedCents = prepared.reduce((sum, line) => sum + line.amountCents, 0);
@@ -3289,31 +3557,36 @@ function applyPaymentBatch(
     changedAt,
     billId,
   );
+  const recordedAmount = prepared.reduce((sum, line) => sum + line.amountCents, 0) / minorFactor;
+  const methods = prepared.map((line) => ({
+    method: line.payment.method,
+    payment_method_id: line.payment.payment_method_id,
+    amount: line.amountCents / minorFactor,
+  }));
+  recordAudit({
+    action: 'bill.payment_recorded',
+    entityId: bill.id,
+    entityName: bill.bill_number,
+    amount: recordedAmount,
+    details: { order_id: bill.order_id, methods, payment_status: paymentStatus },
+    eventData: {
+      order_id: String(bill.order_id),
+      amount: recordedAmount,
+      payment_status: paymentStatus,
+    },
+  });
+  if (paymentStatus === 'paid') emitBillPaid(bill);
+
   let loyaltyPointsEarned = 0;
+  let orderFullyPaid = false;
   if (paymentStatus === 'paid') {
-    const unpaidSibling = db
-      .prepare(
-        `SELECT 1 FROM bills WHERE order_id = ? AND id != ? AND payment_status NOT IN ('paid', 'refunded', 'partially_refunded') LIMIT 1`,
-      )
-      .get(bill.order_id, bill.id);
-    const orderFullyPaid = !unpaidSibling;
-    if (orderFullyPaid) {
-      // Payment must not resurrect terminal orders (VALID_TRANSITIONS.cancelled = []).
-      const order = db
-        .prepare('SELECT status, table_id FROM orders WHERE id = ?')
-        .get(bill.order_id) as any;
-      const canComplete = order && !['cancelled', 'completed'].includes(order.status);
-      if (canComplete) {
-        db.prepare(
-          "UPDATE orders SET status = 'completed', completed_at = ?, updated_at = ? WHERE id = ?",
-        ).run(changedAt, changedAt, bill.order_id);
-        if (order.table_id)
-          db.prepare("UPDATE tables SET status = 'available', updated_at = ? WHERE id = ?").run(
-            changedAt,
-            order.table_id,
-          );
-      }
-    }
+    const settlementResult = reconcileOrderSettlement(
+      db,
+      bill.order_id,
+      changedAt,
+      idempotencyUserId,
+    );
+    orderFullyPaid = settlementResult.orderFullyPaid;
     const cashback = calculateCashback(db, bill, effectiveCustomerId);
     const alreadyCredited = db
       .prepare(`SELECT id FROM loyalty_ledger WHERE bill_id = ? AND type = 'credit'`)
@@ -3344,6 +3617,7 @@ function applyPaymentBatch(
     bill: parseRowJson(db.prepare('SELECT * FROM bills WHERE id = ?').get(billId)),
     walletDebited,
     loyaltyPointsEarned,
+    orderFullyPaid,
     ...(kitchenStatus.overridden ? { kitchenDeliveryOverridden: true } : {}),
   };
   if (idempotencyKey && requestHash && idempotencyUserId) {
@@ -3361,11 +3635,21 @@ function applyPaymentBatch(
   return result;
 }
 
+interface InFlightPaymentAttempt {
+  billId: string;
+  requestHash: string;
+  promise: Promise<unknown>;
+}
+const inFlightPaymentAttempts = new Map<string, InFlightPaymentAttempt>();
+
 router.post(
   '/:id/payment',
   requirePermission('payments.take'),
   asyncHandler(async (req: Request, res: Response) => {
     let operationCommitted = false;
+    let inFlightKey: string | null = null;
+    let resolveAttempt: ((val: unknown) => void) | undefined;
+    let rejectAttempt: ((err: unknown) => void) | undefined;
     try {
       const payment = req.body;
       if (!payment || typeof payment !== 'object' || Array.isArray(payment)) {
@@ -3382,40 +3666,204 @@ router.post(
       }
       const db = getDatabase();
       const { override_pin, ...paymentLine } = payment;
-      const requestHash = paymentRequestHash(
-        req.params.id as string,
-        [paymentLine],
-        paymentLine.customer_id,
-      );
+      const explicitApproverId =
+        (payment as any).approver_id ||
+        (payment as any).manager_id ||
+        (payment as any).user_id ||
+        req.body.approver_id ||
+        req.body.manager_id ||
+        req.body.user_id;
+      const billId = req.params.id as string;
+      const idempotencyKey = paymentIdempotencyKey(req);
+      const authUser = (req as Request & { user?: { userId?: string } }).user;
+      const idempotencyUserId = String(authUser?.userId || '');
+      const requestHash = paymentRequestHash(billId, [paymentLine], paymentLine.customer_id);
+
+      // Check idempotency prior to any PIN verification
+      if (idempotencyKey && idempotencyUserId) {
+        const inFlightAttemptKey = `${idempotencyUserId}:${idempotencyKey}`;
+        const prior = db
+          .prepare(`
+          SELECT bill_id, request_hash, response_json
+          FROM payment_idempotency
+          WHERE (user_id = ? OR user_id = 'legacy') AND idempotency_key = ?
+          ORDER BY CASE WHEN user_id = ? THEN 0 ELSE 1 END
+          LIMIT 1
+        `)
+          .get(idempotencyUserId, idempotencyKey, idempotencyUserId) as
+          | { bill_id: string; request_hash: string; response_json: string }
+          | undefined;
+        if (prior) {
+          if (String(prior.bill_id) !== String(billId) || prior.request_hash !== requestHash) {
+            throw paymentValidationError(
+              'Idempotency-Key was already used for a different payment request',
+              'idempotency_conflict',
+              409,
+            );
+          }
+          try {
+            return res.json(JSON.parse(prior.response_json));
+          } catch {
+            throw Object.assign(new Error('Stored payment response is invalid'), {
+              statusCode: 500,
+            });
+          }
+        }
+
+        while (true) {
+          const existingInFlight = inFlightPaymentAttempts.get(inFlightAttemptKey);
+          if (existingInFlight) {
+            if (
+              existingInFlight.billId !== String(billId) ||
+              existingInFlight.requestHash !== requestHash
+            ) {
+              throw paymentValidationError(
+                'Idempotency-Key was already used for a different payment request',
+                'idempotency_conflict',
+                409,
+              );
+            }
+            try {
+              const sharedResult = await existingInFlight.promise;
+              return res.json(sharedResult);
+            } catch {
+              const committed = db
+                .prepare(`
+                SELECT bill_id, request_hash, response_json
+                FROM payment_idempotency
+                WHERE (user_id = ? OR user_id = 'legacy') AND idempotency_key = ?
+                ORDER BY CASE WHEN user_id = ? THEN 0 ELSE 1 END
+                LIMIT 1
+              `)
+                .get(idempotencyUserId, idempotencyKey, idempotencyUserId) as
+                | { bill_id: string; request_hash: string; response_json: string }
+                | undefined;
+              if (committed) {
+                if (
+                  String(committed.bill_id) !== String(billId) ||
+                  committed.request_hash !== requestHash
+                ) {
+                  throw paymentValidationError(
+                    'Idempotency-Key was already used for a different payment request',
+                    'idempotency_conflict',
+                    409,
+                  );
+                }
+                try {
+                  return res.json(JSON.parse(committed.response_json));
+                } catch {
+                  throw Object.assign(new Error('Stored payment response is invalid'), {
+                    statusCode: 500,
+                  });
+                }
+              }
+              // Payment was not committed by rejected attempt: loop to await newly claimed in-flight attempt or claim it
+              continue;
+            }
+          }
+
+          inFlightKey = inFlightAttemptKey;
+          const attemptPromise = new Promise((resolve, reject) => {
+            resolveAttempt = resolve;
+            rejectAttempt = reject;
+          });
+          attemptPromise.catch(() => {});
+          inFlightPaymentAttempts.set(inFlightKey, {
+            billId: String(billId),
+            requestHash,
+            promise: attemptPromise,
+          });
+          break;
+        }
+      }
+
       const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
-      const preVerifiedKitchenManager = await preVerifyKitchenDeliveryPin(
-        db,
-        override_pin,
-        clientIp,
-      );
+      let preVerifiedKitchenManager = null;
+      const billRow = db
+        .prepare('SELECT id, order_id, payment_status FROM bills WHERE id = ?')
+        .get(billId) as { id: string; order_id: string; payment_status: string } | undefined;
+      const isAlreadyPaidNoOp =
+        billRow?.payment_status === 'paid' && Number(paymentLine.amount ?? 0) <= 0;
+      const initialKitchenStatus =
+        billRow && !isAlreadyPaidNoOp
+          ? checkKitchenDeliveryStatus(db, billRow.order_id, undefined, clientIp, billRow.id)
+          : { allowed: true, count: 0, items: [] };
+
+      if (!initialKitchenStatus.allowed && override_pin) {
+        try {
+          preVerifiedKitchenManager = await preVerifyKitchenDeliveryPin(
+            db,
+            override_pin,
+            clientIp,
+            explicitApproverId,
+          );
+        } catch (pinErr: unknown) {
+          if (idempotencyKey && idempotencyUserId) {
+            const committed = db
+              .prepare(`
+              SELECT bill_id, request_hash, response_json
+              FROM payment_idempotency
+              WHERE (user_id = ? OR user_id = 'legacy') AND idempotency_key = ?
+              ORDER BY CASE WHEN user_id = ? THEN 0 ELSE 1 END
+              LIMIT 1
+            `)
+              .get(idempotencyUserId, idempotencyKey, idempotencyUserId) as
+              | { bill_id: string; request_hash: string; response_json: string }
+              | undefined;
+            if (
+              committed &&
+              String(committed.bill_id) === String(billId) &&
+              committed.request_hash === requestHash
+            ) {
+              const parsed = JSON.parse(committed.response_json);
+              resolveAttempt?.(parsed);
+              return res.json(parsed);
+            }
+          }
+          throw pinErr;
+        }
+      }
       const result = withTxn(() =>
         applyPaymentBatch(
           db,
-          req.params.id as string,
+          billId,
           [paymentLine],
           paymentLine.customer_id,
           true,
-          paymentIdempotencyKey(req),
+          idempotencyKey,
           requestHash,
-          String((req as any).user.userId),
+          idempotencyUserId,
           override_pin,
           clientIp,
           preVerifiedKitchenManager,
+          explicitApproverId,
         ),
       );
       operationCommitted = true;
+      resolveAttempt?.(result);
 
-      const billStatus = (result.bill as any)?.payment_status;
-      if (billStatus === 'paid') notifyKdsUpdate();
-      else notifyOrderUpdated();
+      if (result.orderFullyPaid) {
+        await handlePostPaymentRelease(db, result.bill.order_id, idempotencyUserId);
+      }
+
+      const billStatus = (result.bill as { payment_status?: string } | undefined)?.payment_status;
+      if (billStatus === 'paid') {
+        notifyKdsUpdate();
+        if (billRow?.payment_status !== 'paid') {
+          void whatsapp
+            .triggerBillPaidAutomation(Number(billId), {
+              pointsEarned: result.loyaltyPointsEarned,
+            })
+            .catch(() => {});
+        }
+      } else {
+        notifyOrderUpdated();
+      }
 
       res.json(result);
     } catch (error: any) {
+      res.locals.postHogError = error;
+      rejectAttempt?.(error);
       const statusCode = error.statusCode || 500;
       console.error('[API] Bill payment failed:', error);
       return res.status(statusCode).json({
@@ -3438,6 +3886,10 @@ router.post(
             }
           : {}),
       });
+    } finally {
+      if (inFlightKey) {
+        inFlightPaymentAttempts.delete(inFlightKey);
+      }
     }
   }),
 );
@@ -3448,6 +3900,9 @@ router.post(
   requirePermission('payments.take'),
   asyncHandler(async (req: Request, res: Response) => {
     let operationCommitted = false;
+    let inFlightKey: string | null = null;
+    let resolveAttempt: ((val: unknown) => void) | undefined;
+    let rejectAttempt: ((err: unknown) => void) | undefined;
     try {
       const body = req.body;
       if (!body || typeof body !== 'object' || Array.isArray(body)) {
@@ -3463,6 +3918,13 @@ router.post(
           );
       }
       const { payments, customer_id: bodyCustomerId, override_pin } = body;
+      const explicitApproverId =
+        body.approver_id ||
+        body.manager_id ||
+        body.user_id ||
+        req.body.approver_id ||
+        req.body.manager_id ||
+        req.body.user_id;
       if (!Array.isArray(payments) || payments.length === 0) {
         return res
           .status(400)
@@ -3477,36 +3939,197 @@ router.post(
       }
 
       const db = getDatabase();
-      const requestHash = paymentRequestHash(req.params.id as string, payments, bodyCustomerId);
+      const billId = req.params.id as string;
+      const idempotencyKey = paymentIdempotencyKey(req);
+      const authUser = (req as Request & { user?: { userId?: string } }).user;
+      const idempotencyUserId = String(authUser?.userId || '');
+      const requestHash = paymentRequestHash(billId, payments, bodyCustomerId);
+
+      // Check idempotency prior to any PIN verification
+      if (idempotencyKey && idempotencyUserId) {
+        const inFlightAttemptKey = `${idempotencyUserId}:${idempotencyKey}`;
+        const prior = db
+          .prepare(`
+          SELECT bill_id, request_hash, response_json
+          FROM payment_idempotency
+          WHERE (user_id = ? OR user_id = 'legacy') AND idempotency_key = ?
+          ORDER BY CASE WHEN user_id = ? THEN 0 ELSE 1 END
+          LIMIT 1
+        `)
+          .get(idempotencyUserId, idempotencyKey, idempotencyUserId) as
+          | { bill_id: string; request_hash: string; response_json: string }
+          | undefined;
+        if (prior) {
+          if (String(prior.bill_id) !== String(billId) || prior.request_hash !== requestHash) {
+            throw paymentValidationError(
+              'Idempotency-Key was already used for a different payment request',
+              'idempotency_conflict',
+              409,
+            );
+          }
+          try {
+            return res.json(JSON.parse(prior.response_json));
+          } catch {
+            throw Object.assign(new Error('Stored payment response is invalid'), {
+              statusCode: 500,
+            });
+          }
+        }
+
+        while (true) {
+          const existingInFlight = inFlightPaymentAttempts.get(inFlightAttemptKey);
+          if (existingInFlight) {
+            if (
+              existingInFlight.billId !== String(billId) ||
+              existingInFlight.requestHash !== requestHash
+            ) {
+              throw paymentValidationError(
+                'Idempotency-Key was already used for a different payment request',
+                'idempotency_conflict',
+                409,
+              );
+            }
+            try {
+              const sharedResult = await existingInFlight.promise;
+              return res.json(sharedResult);
+            } catch {
+              const committed = db
+                .prepare(`
+                SELECT bill_id, request_hash, response_json
+                FROM payment_idempotency
+                WHERE (user_id = ? OR user_id = 'legacy') AND idempotency_key = ?
+                ORDER BY CASE WHEN user_id = ? THEN 0 ELSE 1 END
+                LIMIT 1
+              `)
+                .get(idempotencyUserId, idempotencyKey, idempotencyUserId) as
+                | { bill_id: string; request_hash: string; response_json: string }
+                | undefined;
+              if (committed) {
+                if (
+                  String(committed.bill_id) !== String(billId) ||
+                  committed.request_hash !== requestHash
+                ) {
+                  throw paymentValidationError(
+                    'Idempotency-Key was already used for a different payment request',
+                    'idempotency_conflict',
+                    409,
+                  );
+                }
+                try {
+                  return res.json(JSON.parse(committed.response_json));
+                } catch {
+                  throw Object.assign(new Error('Stored payment response is invalid'), {
+                    statusCode: 500,
+                  });
+                }
+              }
+              // Payment was not committed by rejected attempt: loop to await newly claimed in-flight attempt or claim it
+              continue;
+            }
+          }
+
+          inFlightKey = inFlightAttemptKey;
+          const attemptPromise = new Promise((resolve, reject) => {
+            resolveAttempt = resolve;
+            rejectAttempt = reject;
+          });
+          attemptPromise.catch(() => {});
+          inFlightPaymentAttempts.set(inFlightKey, {
+            billId: String(billId),
+            requestHash,
+            promise: attemptPromise,
+          });
+          break;
+        }
+      }
+
       const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
-      const preVerifiedKitchenManager = await preVerifyKitchenDeliveryPin(
-        db,
-        override_pin,
-        clientIp,
-      );
+      let preVerifiedKitchenManager = null;
+      const billRow = db
+        .prepare('SELECT id, order_id, payment_status FROM bills WHERE id = ?')
+        .get(billId) as { id: string; order_id: string; payment_status: string } | undefined;
+      const isAlreadyPaidNoOp =
+        billRow?.payment_status === 'paid' && !payments.some((p) => Number(p?.amount ?? 0) > 0);
+      const initialKitchenStatus =
+        billRow && !isAlreadyPaidNoOp
+          ? checkKitchenDeliveryStatus(db, billRow.order_id, undefined, clientIp, billRow.id)
+          : { allowed: true, count: 0, items: [] };
+
+      if (!initialKitchenStatus.allowed && override_pin) {
+        try {
+          preVerifiedKitchenManager = await preVerifyKitchenDeliveryPin(
+            db,
+            override_pin,
+            clientIp,
+            explicitApproverId,
+          );
+        } catch (pinErr: unknown) {
+          if (idempotencyKey && idempotencyUserId) {
+            const committed = db
+              .prepare(`
+              SELECT bill_id, request_hash, response_json
+              FROM payment_idempotency
+              WHERE (user_id = ? OR user_id = 'legacy') AND idempotency_key = ?
+              ORDER BY CASE WHEN user_id = ? THEN 0 ELSE 1 END
+              LIMIT 1
+            `)
+              .get(idempotencyUserId, idempotencyKey, idempotencyUserId) as
+              | { bill_id: string; request_hash: string; response_json: string }
+              | undefined;
+            if (
+              committed &&
+              String(committed.bill_id) === String(billId) &&
+              committed.request_hash === requestHash
+            ) {
+              const parsed = JSON.parse(committed.response_json);
+              resolveAttempt?.(parsed);
+              return res.json(parsed);
+            }
+          }
+          throw pinErr;
+        }
+      }
       const result = withTxn(() =>
         applyPaymentBatch(
           db,
-          req.params.id as string,
+          billId,
           payments,
           bodyCustomerId,
           false,
-          paymentIdempotencyKey(req),
+          idempotencyKey,
           requestHash,
-          String((req as any).user.userId),
+          idempotencyUserId,
           override_pin,
           clientIp,
           preVerifiedKitchenManager,
+          explicitApproverId,
         ),
       );
       operationCommitted = true;
+      resolveAttempt?.(result);
 
-      const billStatus = (result.bill as any)?.payment_status;
-      if (billStatus === 'paid') notifyKdsUpdate();
-      else notifyOrderUpdated();
+      if (result.orderFullyPaid) {
+        await handlePostPaymentRelease(db, result.bill.order_id, idempotencyUserId);
+      }
+
+      const billStatus = (result.bill as { payment_status?: string } | undefined)?.payment_status;
+      if (billStatus === 'paid') {
+        notifyKdsUpdate();
+        if (billRow?.payment_status !== 'paid') {
+          void whatsapp
+            .triggerBillPaidAutomation(Number(billId), {
+              pointsEarned: result.loyaltyPointsEarned,
+            })
+            .catch(() => {});
+        }
+      } else {
+        notifyOrderUpdated();
+      }
 
       res.json(result);
     } catch (error: any) {
+      res.locals.postHogError = error;
+      rejectAttempt?.(error);
       const statusCode = error.statusCode || 500;
       console.error('[API] Batch bill payment failed:', error);
       return res.status(statusCode).json({
@@ -3529,17 +4152,28 @@ router.post(
             }
           : {}),
       });
+    } finally {
+      if (inFlightKey) {
+        inFlightPaymentAttempts.delete(inFlightKey);
+      }
     }
   }),
 );
 
 router.post(
-  '/:id/applyDiscount',
+  ['/:id/applyDiscount', '/:id/discount'],
   requirePermission('bills.discount.apply'),
   asyncHandler(async (req: Request, res: Response) => {
     let operationCommitted = false;
     try {
-      const { type, value, reason } = req.body;
+      const { type, value, reason, override_pin, approver_id, user_id, manager_id } = req.body;
+      const suppliedApproverIds = [approver_id, manager_id, user_id]
+        .filter((val) => val !== undefined && val !== null && String(val).trim() !== '')
+        .map((val) => String(val).trim());
+      if (new Set(suppliedApproverIds).size > 1) {
+        return res.status(400).json({ error: 'Conflicting approver identifiers' });
+      }
+      const explicitApproverId = suppliedApproverIds[0];
 
       if (!type || !['percentage', 'amount'].includes(type)) {
         return res
@@ -3573,9 +4207,31 @@ router.post(
       }
 
       const db = getDatabase();
-      const bill = db.prepare('SELECT * FROM bills WHERE id = ?').get(req.params.id) as any;
+      const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+      const bill = db.prepare('SELECT * FROM bills WHERE id = ?').get(req.params.id) as
+        | ChargeBillRow
+        | undefined;
       if (!bill) {
         return res.status(404).json({ error: 'Bill not found' });
+      }
+
+      const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(bill.order_id) as
+        | ChargeOrderRow
+        | undefined;
+      if (!order) {
+        return res.status(404).json({ error: 'Order not found' });
+      }
+
+      if (isScheduledOrderRow(order) && hasRecordedOrderPayment(db, order.id)) {
+        return res.status(409).json({
+          ...structuredBillFailure(
+            req,
+            'fc.backend.bill.discount.validation',
+            'Item and financial edits are locked after payment is recorded on a scheduled order. Use the refund or payment correction flow instead.',
+            'paid',
+          ),
+          code: 'SCHEDULED_ORDER_PAID',
+        });
       }
 
       if (bill.payment_status === 'refunded' || bill.payment_status === 'partially_refunded') {
@@ -3614,10 +4270,6 @@ router.post(
             ),
           );
       }
-      const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(bill.order_id) as any;
-      if (!order) {
-        return res.status(404).json({ error: 'Order not found' });
-      }
 
       if (['completed', 'cancelled'].includes(order.status)) {
         return res
@@ -3643,47 +4295,92 @@ router.post(
             .status(403)
             .json({ error: 'Manager PIN required for discounts', requiresApproval: true });
         }
-        const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
-        const rateLimitKey = `pin:${clientIp}:bill-discount`;
+        const canonicalIp = normalizeIpForRateLimit(clientIp);
+        const rateLimitKey = `pin:${canonicalIp}:bill-discount`;
         if (isPinRateLimited(rateLimitKey)) {
           return res.status(429).json({ error: 'Too many PIN attempts. Try again in 15 minutes.' });
         }
-        const managerId = req.body.manager_id || req.body.user_id || req.body.approver_id;
-        let user: any = null;
-        if (managerId) {
-          const candidate = db
-            .prepare('SELECT * FROM users WHERE id = ? AND pin_hash IS NOT NULL AND is_active = 1')
-            .get(managerId) as any;
-          if (
-            candidate &&
-            hasRole(candidate.role, ROLE_ACCESS.ownerManager) &&
-            hasPermission(candidate.id, 'bills.discount.apply') &&
-            (await verifyPinAsync(candidate.pin_hash, override_pin))
-          ) {
-            user = candidate;
-          }
-        } else {
-          const managers = db
-            .prepare('SELECT * FROM users WHERE pin_hash IS NOT NULL AND is_active = 1')
-            .all() as any[];
-          for (const u of managers) {
-            if (
-              hasRole(u.role, ROLE_ACCESS.ownerManager) &&
-              hasPermission(u.id, 'bills.discount.apply') &&
-              (await verifyPinAsync(u.pin_hash, override_pin))
-            ) {
-              user = u;
-              break;
-            }
-          }
-        }
-        if (!user) {
+        if (typeof override_pin !== 'string' || !/^\d{4,6}$/.test(override_pin)) {
           checkPinRateLimit(rateLimitKey);
           return res.status(403).json({ error: 'Invalid manager PIN' });
         }
-        pinAttempts.delete(rateLimitKey);
-        approvedByUserId = user.id;
-        preVerifiedPinHash = user.pin_hash;
+        const managerId = explicitApproverId;
+        type ManagerCandidate = { id: string; role: string; pin_hash: string | null };
+        const verifiedResult = await withPinVerificationLock(rateLimitKey, async () => {
+          if (isPinRateLimited(rateLimitKey)) {
+            return { rateLimited: true };
+          }
+          let user: ManagerCandidate | null = null;
+          if (managerId) {
+            const candidate = db
+              .prepare(
+                "SELECT id, role, pin_hash FROM users WHERE id = ? AND role IN ('owner', 'manager') AND pin_hash IS NOT NULL AND is_active = 1",
+              )
+              .get(managerId) as ManagerCandidate | undefined;
+            if (
+              candidate &&
+              hasRole(candidate.role, ROLE_ACCESS.ownerManager) &&
+              hasPermission(candidate.id, 'bills.discount.apply') &&
+              candidate.pin_hash &&
+              (await verifyPinAsync(candidate.pin_hash, override_pin))
+            ) {
+              user = candidate;
+            }
+          } else {
+            const managers = db
+              .prepare(
+                "SELECT id, role, pin_hash FROM users WHERE role IN ('owner', 'manager') AND pin_hash IS NOT NULL AND is_active = 1",
+              )
+              .all() as ManagerCandidate[];
+            for (const u of managers) {
+              if (
+                hasRole(u.role, ROLE_ACCESS.ownerManager) &&
+                hasPermission(u.id, 'bills.discount.apply') &&
+                u.pin_hash &&
+                (await verifyPinAsync(u.pin_hash, override_pin))
+              ) {
+                user = u;
+                break;
+              }
+            }
+          }
+          if (!user) {
+            checkPinRateLimit(rateLimitKey);
+            return { user: null };
+          }
+          clearPinRateLimit(rateLimitKey);
+          return { user };
+        });
+
+        if (verifiedResult.rateLimited) {
+          return res.status(429).json({ error: 'Too many PIN attempts. Try again in 15 minutes.' });
+        }
+        if (!verifiedResult.user) {
+          return res.status(403).json({ error: 'Invalid manager PIN' });
+        }
+        approvedByUserId = verifiedResult.user.id;
+        preVerifiedPinHash = verifiedResult.user.pin_hash ?? undefined;
+      }
+
+      let preVerifiedKitchenManager: { id: string; verifiedPinHash: string } | null = null;
+      if (approvedByUserId && preVerifiedPinHash) {
+        preVerifiedKitchenManager = { id: approvedByUserId, verifiedPinHash: preVerifiedPinHash };
+      } else if (override_pin) {
+        const initialKitchenStatus = checkKitchenDeliveryStatus(
+          db,
+          bill.order_id,
+          undefined,
+          clientIp,
+          bill.id,
+        );
+        if (!initialKitchenStatus.allowed) {
+          preVerifiedKitchenManager = await preVerifyKitchenDeliveryPin(
+            db,
+            override_pin,
+            clientIp,
+            explicitApproverId,
+          );
+        }
       }
 
       // Check discount mode
@@ -3756,94 +4453,23 @@ router.post(
         }
       }
 
-      // An unpaid, unsplit bill's items are the order's active items, so the fresh
-      // sum is the only basis: the tax it rescales is a sum over those same items.
-      // The read and the recomputation below sit outside `withTxn` on purpose, and
-      // are safe only because no `await` separates them: adding one opens a window
-      // where the items change between what was summed and what is written.
-      const totals = calculateOrderTotals(db, bill.order_id);
-      let discountAmount = 0;
-      if (type === 'percentage') {
-        discountAmount = (totals.subtotal * Number(value)) / 100;
-      } else {
-        discountAmount = Number(value);
-      }
       const currency = getTenantCurrency();
       const decimals = getCurrencyFractionDigits(currency);
-      discountAmount = Math.min(discountAmount, totals.subtotal);
-      discountAmount = Number(discountAmount.toFixed(decimals));
-
-      // Derive undiscounted tax basis directly from active items to prevent compounding discounts.
       const tenantInfo = {
         country: getSettingValue('country') || '',
         business_type: getSettingValue('business_type') || 'restaurant',
         state_code: getSettingValue('state_code') || '',
-        currency: getTenantCurrency(),
+        currency,
         taxes_enabled: getSettingValue('taxes_enabled') === 'true',
       };
-      const customer = bill.customer_id
-        ? (db.prepare('SELECT * FROM customers WHERE id = ?').get(bill.customer_id) as any)
-        : null;
-      const resolvedCharges = resolveOrderCharges({
-        definitions: getChargeDefinitions(),
-        orderType: order.type,
-        subtotal: totals.subtotal,
-        discountAmount,
-        currency,
-        existingBreakdown: bill.charges_breakdown ?? order.charges_breakdown,
-      });
-      const appliedCharges = resolvedCharges.configured ? resolvedCharges.charges : undefined;
-      const serviceCharge = resolvedCharges.ownsServiceChargeColumn
-        ? resolvedCharges.columns.service_charge
-        : Number(bill.service_charge) || 0;
-      const packagingCharge = resolvedCharges.ownsPackagingChargeColumn
-        ? resolvedCharges.columns.packaging_charge
-        : Number(bill.packaging_charge) || 0;
-      const chargesBreakdown = resolvedCharges.configured
-        ? serializeAppliedCharges(resolvedCharges.charges)
-        : (bill.charges_breakdown ?? order.charges_breakdown ?? null);
-      // The bill is the settlement boundary: it rounds the tax even with no discount
-      // applied, which is why this site passes 'always'. Payable rounding is applied
-      // once, below, to the bill total only.
-      const { taxRollup, total: exactTotal } = recomputeOrderTotals({
-        tenantInfo,
-        chargeContext: {
-          ...order,
-          packaging_charge: packagingCharge,
-          delivery_charge: bill.delivery_charge || 0,
-          service_charge: serviceCharge,
-        },
-        customer,
-        totals,
-        discountAmount,
-        taxScaling: 'always',
-        appliedCharges,
-      });
-      const taxBreakdownJson = JSON.stringify(taxRollup.breakdowns);
       const pack = getActiveCountryPack(tenantInfo.country);
-      const { total: newTotal, adjustment: newRoundOff } = applyPayableRounding(
-        exactTotal,
-        pack,
-        currency,
-      );
-      if ((bill.paid_amount || 0) > 0 && newTotal < bill.paid_amount) {
-        return res
-          .status(409)
-          .json(
-            structuredBillFailure(
-              req,
-              'fc.backend.bill.discount.validation',
-              'Discount cannot reduce bill total below collected payments',
-              'below_collected_funds',
-            ),
-          );
-      }
-      const newBalance = Math.max(0, newTotal - (bill.paid_amount || 0));
 
       const updatedBill = withTxn(() => {
         if (approvedByUserId && preVerifiedPinHash) {
           const approver = db
-            .prepare('SELECT id, role, pin_hash, is_active FROM users WHERE id = ?')
+            .prepare(
+              "SELECT id, role, pin_hash, is_active FROM users WHERE id = ? AND role IN ('owner', 'manager')",
+            )
             .get(approvedByUserId) as
             | { id: string; role: string; pin_hash: string | null; is_active: number }
             | undefined;
@@ -3857,27 +4483,163 @@ router.post(
             throw Object.assign(new Error('Invalid manager PIN'), { statusCode: 403 });
           }
         }
+
+        // Re-read current bill and order under transaction lock to prevent financial state races
+        const currentBill = db.prepare('SELECT * FROM bills WHERE id = ?').get(req.params.id) as
+          | BillDiscountRow
+          | undefined;
+        if (!currentBill) {
+          throw Object.assign(new Error('Bill not found'), { statusCode: 404 });
+        }
+        const currentOrder = db
+          .prepare('SELECT * FROM orders WHERE id = ?')
+          .get(currentBill.order_id) as ChargeOrderRow | undefined;
+        if (!currentOrder) {
+          throw Object.assign(new Error('Order not found'), { statusCode: 404 });
+        }
+        if (isScheduledOrderRow(currentOrder) && hasRecordedOrderPayment(db, currentOrder.id)) {
+          throw Object.assign(
+            new Error(
+              'Item and financial edits are locked after payment is recorded on a scheduled order. Use the refund or payment correction flow instead.',
+            ),
+            {
+              statusCode: 409,
+              diagnosticCode: 'paid',
+              code: 'SCHEDULED_ORDER_PAID',
+            },
+          );
+        }
+        if (
+          currentBill.payment_status === 'refunded' ||
+          currentBill.payment_status === 'partially_refunded'
+        ) {
+          throw Object.assign(new Error('Cannot apply discount to a refunded bill'), {
+            statusCode: 409,
+            diagnosticCode: 'refunded',
+          });
+        }
+        if (currentBill.payment_status === 'paid') {
+          throw Object.assign(new Error('Cannot apply discount to a paid bill'), {
+            statusCode: 400,
+            diagnosticCode: 'paid',
+          });
+        }
+        if (currentBill.split_group_id) {
+          throw Object.assign(new Error('Apply discounts before splitting a bill'), {
+            statusCode: 409,
+            diagnosticCode: 'split_check',
+          });
+        }
+        if (['completed', 'cancelled'].includes(currentOrder.status)) {
+          throw Object.assign(
+            new Error(`Discounts cannot be changed on a ${currentOrder.status} order`),
+            { statusCode: 409, diagnosticCode: 'order_not_discountable' },
+          );
+        }
+        assertScheduledOrderUnpaidForEdit(db, currentBill.order_id, currentOrder);
+
+        const freshTotals = calculateOrderTotals(db, currentBill.order_id);
+        let freshDiscountAmount: number;
+        if (type === 'percentage') {
+          freshDiscountAmount = (freshTotals.subtotal * value) / 100;
+        } else {
+          freshDiscountAmount = Math.min(value, freshTotals.subtotal);
+        }
+        freshDiscountAmount = Number(freshDiscountAmount.toFixed(decimals));
+
+        const freshCustomer = currentBill.customer_id
+          ? ((db.prepare('SELECT * FROM customers WHERE id = ?').get(currentBill.customer_id) as
+              | Customer
+              | undefined) ?? null)
+          : null;
+        const freshResolvedCharges = resolveOrderCharges({
+          definitions: getChargeDefinitions(),
+          orderType: currentOrder.type,
+          subtotal: freshTotals.subtotal,
+          discountAmount: freshDiscountAmount,
+          currency,
+          existingBreakdown: currentBill.charges_breakdown ?? currentOrder.charges_breakdown,
+        });
+        const freshAppliedCharges = freshResolvedCharges.configured
+          ? freshResolvedCharges.charges
+          : undefined;
+        const freshServiceCharge = freshResolvedCharges.ownsServiceChargeColumn
+          ? freshResolvedCharges.columns.service_charge
+          : Number(currentBill.service_charge) || 0;
+        const freshPackagingCharge = freshResolvedCharges.ownsPackagingChargeColumn
+          ? freshResolvedCharges.columns.packaging_charge
+          : Number(currentBill.packaging_charge) || 0;
+        const freshChargesBreakdown = freshResolvedCharges.configured
+          ? serializeAppliedCharges(freshResolvedCharges.charges)
+          : (currentBill.charges_breakdown ?? currentOrder.charges_breakdown ?? null);
+
+        const { taxRollup: freshTaxRollup, total: freshExactTotal } = recomputeOrderTotals({
+          tenantInfo,
+          chargeContext: {
+            ...currentOrder,
+            packaging_charge: freshPackagingCharge,
+            delivery_charge: currentBill.delivery_charge || 0,
+            service_charge: freshServiceCharge,
+          },
+          customer: freshCustomer,
+          totals: freshTotals,
+          discountAmount: freshDiscountAmount,
+          taxScaling: 'always',
+          appliedCharges: freshAppliedCharges,
+        });
+        const freshTaxBreakdownJson = JSON.stringify(freshTaxRollup.breakdowns);
+        const { total: freshNewTotal, adjustment: freshNewRoundOff } = applyPayableRounding(
+          freshExactTotal,
+          pack,
+          currency,
+        );
+
+        const freshPaidAmount = Number(currentBill.paid_amount || 0);
+        if (freshPaidAmount > 0 && freshNewTotal < freshPaidAmount) {
+          throw Object.assign(
+            new Error('Discount cannot reduce bill total below collected payments'),
+            { statusCode: 409, diagnosticCode: 'below_collected_funds' },
+          );
+        }
+        const freshNewBalance = Math.max(0, freshNewTotal - freshPaidAmount);
+        const kitchenStatus = checkKitchenDeliveryStatus(
+          db,
+          currentBill.order_id,
+          override_pin,
+          clientIp,
+          currentBill.id,
+          preVerifiedKitchenManager,
+          explicitApproverId,
+        );
+        const isNowPaid = freshPaidAmount > 0 && freshNewBalance === 0 && kitchenStatus.allowed;
+
         db.prepare(`
         UPDATE bills SET subtotal = ?, discount_amount = ?, discount_type = ?, discount_value = ?,
           discount_reason = ?, tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?,
           service_charge = ?, packaging_charge = ?, charges_breakdown = ?,
-          total = ?, round_off = ?, balance = ?, updated_at = ?
+          total = ?, round_off = ?, balance = ?,
+          payment_status = CASE WHEN ? = 1 THEN 'paid' ELSE payment_status END,
+          paid_at = CASE WHEN ? = 1 THEN COALESCE(paid_at, ?) ELSE paid_at END,
+          updated_at = ?
         WHERE id = ?
       `).run(
-          totals.subtotal,
-          discountAmount,
+          freshTotals.subtotal,
+          freshDiscountAmount,
           type,
           value,
           reason || null,
-          taxRollup.taxAmount,
-          taxBreakdownJson,
-          taxRollup.snapshotJson,
-          serviceCharge,
-          packagingCharge,
-          chargesBreakdown,
-          newTotal,
-          newRoundOff,
-          newBalance,
+          freshTaxRollup.taxAmount,
+          freshTaxBreakdownJson,
+          freshTaxRollup.snapshotJson,
+          freshServiceCharge,
+          freshPackagingCharge,
+          freshChargesBreakdown,
+          freshNewTotal,
+          freshNewRoundOff,
+          freshNewBalance,
+          isNowPaid ? 1 : 0,
+          isNowPaid ? 1 : 0,
+          now(),
           now(),
           req.params.id,
         );
@@ -3891,25 +4653,53 @@ router.post(
           total = ?, round_off = ?, updated_at = ?
         WHERE id = ?
       `).run(
-          totals.subtotal,
-          discountAmount,
+          freshTotals.subtotal,
+          freshDiscountAmount,
           type,
           value,
           reason || null,
-          taxRollup.taxAmount,
-          taxBreakdownJson,
-          taxRollup.snapshotJson,
-          serviceCharge,
-          packagingCharge,
-          chargesBreakdown,
-          exactTotal,
+          freshTaxRollup.taxAmount,
+          freshTaxBreakdownJson,
+          freshTaxRollup.snapshotJson,
+          freshServiceCharge,
+          freshPackagingCharge,
+          freshChargesBreakdown,
+          freshExactTotal,
           0,
           now(),
-          bill.order_id,
+          currentBill.order_id,
         );
 
+        if (isNowPaid) {
+          completeExactBalanceSettlement(
+            db,
+            String(req.params.id),
+            freshNewTotal,
+            currency,
+            now(),
+            override_pin,
+            clientIp,
+            preVerifiedKitchenManager,
+            explicitApproverId,
+          );
+        }
+
+        if (kitchenStatus.overridden && isNowPaid) {
+          recordOrderAudit(db, {
+            orderId: String(currentBill.order_id),
+            actorUserId: String(
+              (req as Request & { user?: { userId?: string } }).user?.userId || '',
+            ),
+            action: 'kitchen_delivery_override',
+            details: {
+              manager_user_id: kitchenStatus.managerUserId,
+              undelivered_count: kitchenStatus.count,
+            },
+          });
+        }
+
         recordOrderAudit(db, {
-          orderId: String(bill.order_id),
+          orderId: String(currentBill.order_id),
           actorUserId: String((req as Request & { user?: { userId?: string } }).user?.userId || ''),
           action: 'order_discount_applied',
           details: {
@@ -3922,10 +4712,12 @@ router.post(
         return parseRowJson(db.prepare('SELECT * FROM bills WHERE id = ?').get(req.params.id));
       });
       operationCommitted = true;
+      flushPendingExactBalanceAutomations();
 
       notifyOrderUpdated();
       res.json({ bill: updatedBill });
     } catch (error: any) {
+      res.locals.postHogError = error;
       const statusCode = error.statusCode || 500;
       console.error('[API] Bill discount failed:', error);
       const message = statusCode >= 500 ? 'Internal server error' : error.message;
@@ -3936,17 +4728,16 @@ router.post(
         : statusCode >= 500
           ? 'fc.backend.bill.discount.persistence'
           : 'fc.backend.bill.discount.validation';
-      return res
-        .status(statusCode)
-        .json(
-          structuredBillFailure(
-            req,
-            point,
-            message,
-            operationCommitted ? undefined : error.diagnosticCode,
-            operationCommitted ? 'applied' : 'not_applied',
-          ),
-        );
+      return res.status(statusCode).json({
+        ...structuredBillFailure(
+          req,
+          point,
+          message,
+          operationCommitted ? undefined : error.diagnosticCode,
+          operationCommitted ? 'applied' : 'not_applied',
+        ),
+        ...(error.code ? { code: error.code } : {}),
+      });
     }
   }),
 );
@@ -3963,7 +4754,7 @@ router.post(
 router.patch(
   '/:id/charges',
   requirePermission('bills.discount.apply'),
-  (req: Request, res: Response) => {
+  asyncHandler(async (req: Request, res: Response) => {
     let operationCommitted = false;
     let transactionBodyCompleted = false;
     try {
@@ -3999,6 +4790,34 @@ router.patch(
             ),
           );
       }
+      const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(bill.order_id) as
+        | ChargeOrderRow
+        | undefined;
+      if (!order) {
+        return res
+          .status(404)
+          .json(
+            structuredBillFailure(
+              req,
+              'fc.backend.bill.charge.validation',
+              'Order not found',
+              'order_not_found',
+            ),
+          );
+      }
+
+      if (isScheduledOrderRow(order) && hasRecordedOrderPayment(db, order.id)) {
+        return res.status(409).json({
+          ...structuredBillFailure(
+            req,
+            'fc.backend.bill.charge.validation',
+            'Item and financial edits are locked after payment is recorded on a scheduled order. Use the refund or payment correction flow instead.',
+            'bill_paid',
+          ),
+          code: 'SCHEDULED_ORDER_PAID',
+        });
+      }
+
       if (bill.split_group_id) {
         return res
           .status(409)
@@ -4032,22 +4851,6 @@ router.patch(
               'fc.backend.bill.charge.validation',
               'Charges cannot be changed on a refunded bill',
               'bill_refunded',
-            ),
-          );
-      }
-
-      const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(bill.order_id) as
-        | ChargeOrderRow
-        | undefined;
-      if (!order) {
-        return res
-          .status(404)
-          .json(
-            structuredBillFailure(
-              req,
-              'fc.backend.bill.charge.validation',
-              'Order not found',
-              'order_not_found',
             ),
           );
       }
@@ -4155,43 +4958,213 @@ router.patch(
           );
       }
 
-      const existingBreakdown = bill.charges_breakdown ?? order.charges_breakdown;
-      const toggleIds = chargeIdsAfterToggle({
-        existingBreakdown,
-        definitions,
-        toggle: {
-          chargeId,
-          waived: waivedRequested as boolean | undefined,
-          applied: appliedRequested as boolean | undefined,
-        },
-      });
-      const resolved = resolveOrderCharges({
-        definitions,
-        orderType: order.type,
-        subtotal: order.subtotal || 0,
-        discountAmount: order.discount_amount || 0,
-        currency: getTenantCurrency(),
-        existingBreakdown,
-        waivedIds: toggleIds.waivedIds,
-        optedInIds: toggleIds.optedInIds,
-      });
-      const nextCharges = resolved.charges;
-      const decimals = getCurrencyFractionDigits(getTenantCurrency());
-      const rawColumns = toStandardChargeColumns(nextCharges, decimals);
-      const serviceCharge = resolved.ownsServiceChargeColumn
-        ? rawColumns.service_charge
-        : Number(order.service_charge || 0);
-      const packagingCharge = resolved.ownsPackagingChargeColumn
-        ? rawColumns.packaging_charge
-        : Number(order.packaging_charge || 0);
-      const chargesJson = serializeAppliedCharges(nextCharges);
+      const { override_pin, approver_id, manager_id, user_id } = req.body || {};
+      const suppliedApproverIds = [approver_id, manager_id, user_id]
+        .filter((val) => val !== undefined && val !== null && String(val).trim() !== '')
+        .map((val) => String(val).trim());
+      if (new Set(suppliedApproverIds).size > 1) {
+        return res.status(400).json({ error: 'Conflicting approver identifiers' });
+      }
+      const explicitApproverId = suppliedApproverIds[0];
+      const callerRole = String((req as Request & { user?: { role?: string } }).user?.role || '');
+      const requiresChargeApproval =
+        override_pin !== undefined ||
+        (waivedRequested === true && !hasRole(callerRole, ROLE_ACCESS.ownerManager));
+      let approvedByUserId: string | undefined;
+      let preVerifiedChargePinHash: string | undefined;
+      if (requiresChargeApproval) {
+        if (!override_pin) {
+          return res
+            .status(403)
+            .json({ error: 'Manager PIN required to waive charges', requiresApproval: true });
+        }
+        const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+        const canonicalIp = normalizeIpForRateLimit(clientIp);
+        const rateLimitKey = `pin:${canonicalIp}:bill-charge-waiver`;
+        if (isPinRateLimited(rateLimitKey)) {
+          return res.status(429).json({ error: 'Too many PIN attempts. Try again in 15 minutes.' });
+        }
+        if (typeof override_pin !== 'string' || !/^\d{4,6}$/.test(override_pin)) {
+          checkPinRateLimit(rateLimitKey);
+          return res.status(403).json({ error: 'Invalid manager PIN' });
+        }
+        type ManagerCandidate = { id: string; role: string; pin_hash: string | null };
+        const verifiedResult = await withPinVerificationLock(rateLimitKey, async () => {
+          if (isPinRateLimited(rateLimitKey)) {
+            return { rateLimited: true };
+          }
+          let user: ManagerCandidate | null = null;
+          if (explicitApproverId) {
+            const candidate = db
+              .prepare(
+                "SELECT id, role, pin_hash FROM users WHERE id = ? AND role IN ('owner', 'manager') AND pin_hash IS NOT NULL AND is_active = 1",
+              )
+              .get(explicitApproverId) as ManagerCandidate | undefined;
+            if (
+              candidate &&
+              hasRole(candidate.role, ROLE_ACCESS.ownerManager) &&
+              hasPermission(candidate.id, 'bills.discount.apply') &&
+              candidate.pin_hash &&
+              (await verifyPinAsync(candidate.pin_hash, override_pin))
+            ) {
+              user = candidate;
+            }
+          } else {
+            const managers = db
+              .prepare(
+                "SELECT id, role, pin_hash FROM users WHERE role IN ('owner', 'manager') AND pin_hash IS NOT NULL AND is_active = 1",
+              )
+              .all() as ManagerCandidate[];
+            for (const u of managers) {
+              if (
+                hasRole(u.role, ROLE_ACCESS.ownerManager) &&
+                hasPermission(u.id, 'bills.discount.apply') &&
+                u.pin_hash &&
+                (await verifyPinAsync(u.pin_hash, override_pin))
+              ) {
+                user = u;
+                break;
+              }
+            }
+          }
+          if (!user) {
+            checkPinRateLimit(rateLimitKey);
+            return { user: null };
+          }
+          clearPinRateLimit(rateLimitKey);
+          return { user };
+        });
+
+        if (verifiedResult.rateLimited) {
+          return res.status(429).json({ error: 'Too many PIN attempts. Try again in 15 minutes.' });
+        }
+        if (!verifiedResult.user) {
+          return res.status(403).json({ error: 'Invalid manager PIN' });
+        }
+        approvedByUserId = verifiedResult.user.id;
+        preVerifiedChargePinHash = verifiedResult.user.pin_hash ?? undefined;
+      }
 
       const updated = withTxn(() => {
-        const totals = calculateOrderTotals(db, order.id);
-        const customer = order.customer_id
+        if (approvedByUserId && preVerifiedChargePinHash) {
+          const approver = db
+            .prepare(
+              "SELECT id, role, pin_hash, is_active FROM users WHERE id = ? AND role IN ('owner', 'manager')",
+            )
+            .get(approvedByUserId) as
+            | { id: string; role: string; pin_hash: string | null; is_active: number }
+            | undefined;
+          if (
+            !approver ||
+            approver.is_active !== 1 ||
+            !hasRole(approver.role, ROLE_ACCESS.ownerManager) ||
+            !hasPermission(approver.id, 'bills.discount.apply') ||
+            approver.pin_hash !== preVerifiedChargePinHash
+          ) {
+            throw Object.assign(new Error('Invalid manager PIN'), { statusCode: 403 });
+          }
+        }
+
+        const currentBill = db.prepare('SELECT * FROM bills WHERE id = ?').get(bill.id) as
+          | ChargeBillRow
+          | undefined;
+        if (!currentBill) {
+          throw Object.assign(new Error('Bill not found'), {
+            statusCode: 404,
+            diagnosticCode: 'bill_not_found',
+          });
+        }
+        const currentOrder = db
+          .prepare('SELECT * FROM orders WHERE id = ?')
+          .get(currentBill.order_id) as ChargeOrderRow | undefined;
+        if (!currentOrder) {
+          throw Object.assign(new Error('Order not found'), {
+            statusCode: 404,
+            diagnosticCode: 'order_not_found',
+          });
+        }
+        if (isScheduledOrderRow(currentOrder) && hasRecordedOrderPayment(db, currentOrder.id)) {
+          throw Object.assign(
+            new Error(
+              'Item and financial edits are locked after payment is recorded on a scheduled order. Use the refund or payment correction flow instead.',
+            ),
+            {
+              statusCode: 409,
+              diagnosticCode: 'bill_paid',
+              code: 'SCHEDULED_ORDER_PAID',
+            },
+          );
+        }
+        if (currentBill.split_group_id) {
+          throw Object.assign(new Error('Charges on a split check cannot be changed'), {
+            statusCode: 409,
+            diagnosticCode: 'split_check',
+          });
+        }
+        if (currentBill.payment_status === 'paid' || Number(currentBill.paid_amount || 0) > 0) {
+          throw Object.assign(new Error('Charges cannot be changed on a paid bill'), {
+            statusCode: 409,
+            diagnosticCode: 'bill_paid',
+          });
+        }
+        if (
+          currentBill.payment_status === 'refunded' ||
+          currentBill.payment_status === 'partially_refunded'
+        ) {
+          throw Object.assign(new Error('Charges cannot be changed on a refunded bill'), {
+            statusCode: 409,
+            diagnosticCode: 'bill_refunded',
+          });
+        }
+        if (currentOrder.status === 'cancelled') {
+          throw Object.assign(new Error('Charges cannot be changed on a cancelled order'), {
+            statusCode: 409,
+            diagnosticCode: 'order_cancelled',
+          });
+        }
+        if (!definition.order_types.includes(currentOrder.type)) {
+          throw Object.assign(new Error('Charge does not apply to this order type'), {
+            statusCode: 409,
+            diagnosticCode: 'order_type_unsupported',
+          });
+        }
+
+        const totals = calculateOrderTotals(db, currentOrder.id);
+        const existingBreakdown = currentBill.charges_breakdown ?? currentOrder.charges_breakdown;
+        const toggleIds = chargeIdsAfterToggle({
+          existingBreakdown,
+          definitions,
+          toggle: {
+            chargeId,
+            waived: waivedRequested as boolean | undefined,
+            applied: appliedRequested as boolean | undefined,
+          },
+        });
+        const resolved = resolveOrderCharges({
+          definitions,
+          orderType: currentOrder.type,
+          subtotal: totals.subtotal,
+          discountAmount: currentOrder.discount_amount || 0,
+          currency: getTenantCurrency(),
+          existingBreakdown,
+          waivedIds: toggleIds.waivedIds,
+          optedInIds: toggleIds.optedInIds,
+        });
+        const nextCharges = resolved.charges;
+        const decimals = getCurrencyFractionDigits(getTenantCurrency());
+        const rawColumns = toStandardChargeColumns(nextCharges, decimals);
+        const serviceCharge = resolved.ownsServiceChargeColumn
+          ? rawColumns.service_charge
+          : Number(currentOrder.service_charge || 0);
+        const packagingCharge = resolved.ownsPackagingChargeColumn
+          ? rawColumns.packaging_charge
+          : Number(currentOrder.packaging_charge || 0);
+        const chargesJson = serializeAppliedCharges(nextCharges);
+
+        const customer = currentOrder.customer_id
           ? (db
               .prepare('SELECT * FROM customers WHERE id = ?')
-              .get(order.customer_id) as Customer | null)
+              .get(currentOrder.customer_id) as Customer | null)
           : null;
         const { taxRollup, total } = recomputeOrderTotals({
           tenantInfo: {
@@ -4202,13 +5175,13 @@ router.patch(
             taxes_enabled: getSettingValue('taxes_enabled') === 'true',
           },
           chargeContext: {
-            ...order,
+            ...currentOrder,
             service_charge: serviceCharge,
             packaging_charge: packagingCharge,
           },
           customer,
           totals,
-          discountAmount: order.discount_amount || 0,
+          discountAmount: currentOrder.discount_amount || 0,
           taxScaling: 'when-discounted',
           appliedCharges: nextCharges,
         });
@@ -4223,32 +5196,37 @@ router.patch(
           taxRollup.taxAmount,
           JSON.stringify(taxRollup.breakdowns),
           taxRollup.snapshotJson,
-          order.discount_amount || 0,
+          currentOrder.discount_amount || 0,
           serviceCharge,
           packagingCharge,
           chargesJson,
           total,
           now(),
-          order.id,
+          currentOrder.id,
         );
 
         recordOrderAudit(db, {
-          orderId: String(order.id),
+          orderId: String(currentOrder.id),
           actorUserId: String((req as Request & { user?: { userId?: string } }).user?.userId || ''),
           action: 'order_charge_updated',
-          details: { charge_id: chargeId, waived: waivedRequested, applied: appliedRequested },
+          details: {
+            charge_id: chargeId,
+            waived: waivedRequested,
+            applied: appliedRequested,
+            ...(approvedByUserId ? { approved_by_user_id: approvedByUserId } : {}),
+          },
         });
 
         syncUnpaidBillsForOrder(
           db,
-          order.id,
+          currentOrder.id,
           {
             subtotal: totals.subtotal,
             taxAmount: taxRollup.taxAmount,
             taxBreakdown: JSON.stringify(taxRollup.breakdowns),
             taxSnapshot: taxRollup.snapshotJson,
-            discountAmount: order.discount_amount || 0,
-            deliveryCharge: order.delivery_charge || 0,
+            discountAmount: currentOrder.discount_amount || 0,
+            deliveryCharge: currentOrder.delivery_charge || 0,
             packagingCharge,
             serviceCharge,
             chargesBreakdown: chargesJson,
@@ -4258,39 +5236,46 @@ router.patch(
         );
 
         const updatedBill = parseRowJson(
-          db.prepare('SELECT * FROM bills WHERE id = ?').get(bill.id),
+          db.prepare('SELECT * FROM bills WHERE id = ?').get(currentBill.id),
         );
         transactionBodyCompleted = true;
         return updatedBill;
       });
       operationCommitted = true;
+      flushPendingExactBalanceAutomations();
 
       notifyOrderUpdated();
       res.json({ bill: updated });
     } catch (error) {
+      res.locals.postHogError = error;
       const statusCode = (error as { statusCode?: number }).statusCode || 500;
+      const diagnosticCode = (error as { diagnosticCode?: string }).diagnosticCode;
+      if (statusCode === 403 && !diagnosticCode) {
+        return res.status(403).json({ error: (error as Error).message });
+      }
       console.error('[API] Bill charge update failed:', error);
       const outcome = operationCommitted
         ? 'applied'
         : transactionBodyCompleted
           ? 'unknown'
           : 'not_applied';
-      const capturePoint = operationCommitted
-        ? 'fc.backend.bill.charge.completion'
-        : 'fc.backend.bill.charge.persistence';
-      res
-        .status(statusCode)
-        .json(
-          structuredBillFailure(
-            req,
-            capturePoint,
-            statusCode >= 500 ? 'Internal server error' : (error as Error).message,
-            undefined,
-            outcome,
-          ),
-        );
+      const capturePoint = diagnosticCode
+        ? 'fc.backend.bill.charge.validation'
+        : operationCommitted
+          ? 'fc.backend.bill.charge.completion'
+          : 'fc.backend.bill.charge.persistence';
+      res.status(statusCode).json({
+        ...structuredBillFailure(
+          req,
+          capturePoint,
+          statusCode >= 500 ? 'Internal server error' : (error as Error).message,
+          diagnosticCode,
+          outcome,
+        ),
+        ...((error as { code?: string })?.code ? { code: (error as { code?: string }).code } : {}),
+      });
     }
-  },
+  }),
 );
 
 router.post('/:id/markPrinted', requirePermission('bills.print'), (req: Request, res: Response) => {
@@ -4312,6 +5297,7 @@ router.post('/:id/markPrinted', requirePermission('bills.print'), (req: Request,
     );
     res.json({ bill: updatedBill });
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[API] Internal error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
@@ -4336,6 +5322,7 @@ router.post(
       res.json(result);
     } catch (error: any) {
       // Return 404 for "Bill not found", 500 for other errors
+      res.locals.postHogError = error;
       const statusCode = error.message?.includes('Bill not found') ? 404 : 500;
       console.error('[API] Receipt printing failed:', error);
       res
@@ -4361,9 +5348,998 @@ router.get('/:id/print-history', requirePermission('bills.read'), (req: Request,
 
     res.json({ prints });
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[API] Internal error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });
+
+function resolveBillBusinessDate(
+  db: ReturnType<typeof getDatabase>,
+  timestampRaw?: unknown,
+): string {
+  let tz = 'UTC';
+  try {
+    tz = tenantTimezone();
+  } catch (error) {
+    if (error instanceof RegionalNotConfiguredError) {
+      tz = getSettingValue('timezone') || 'UTC';
+    } else {
+      throw error;
+    }
+  }
+  const startTime = tenantBusinessDayStartTime(db);
+  if (typeof timestampRaw === 'string' && timestampRaw.trim()) {
+    const parsed = parseDbTimestamp(timestampRaw);
+    if (Number.isFinite(parsed.getTime())) {
+      return localDateInTimezone(parsed, tz, startTime);
+    }
+  }
+  return localDateInTimezone(new Date(), tz, startTime);
+}
+
+type CorrectionLine = Record<string, unknown> & {
+  method?: unknown;
+  amount?: unknown;
+  refunded?: unknown;
+  status?: unknown;
+  timestamp?: unknown;
+  cash_session_id?: unknown;
+};
+type CorrectionBill = Record<string, unknown> & {
+  id: string;
+  payment_status: string;
+  payment_details: string | unknown[] | Record<string, unknown> | null;
+  paid_at?: string | null;
+  created_at?: string | null;
+  split_group_id?: string | null;
+};
+
+function correctionPayments(value: CorrectionBill['payment_details']): CorrectionLine[] {
+  if (!value) return [];
+  try {
+    const parsed = typeof value === 'string' ? JSON.parse(value) : value;
+    return (Array.isArray(parsed) ? parsed : [parsed]) as CorrectionLine[];
+  } catch {
+    return [];
+  }
+}
+
+function parseExplicitLineSessionId(raw: unknown): number | null {
+  if (typeof raw === 'number') {
+    return Number.isInteger(raw) && raw >= 0 ? raw : null;
+  }
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!/^\d+$/.test(trimmed)) return null;
+    const parsed = Number(trimmed);
+    return Number.isSafeInteger(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+function withPaymentMethodCorrection<T extends Record<string, unknown>>(
+  db: ReturnType<typeof getDatabase>,
+  bill: T,
+) {
+  return {
+    ...bill,
+    payment_method_correction: paymentMethodCorrectionEligibility(
+      db,
+      bill as unknown as CorrectionBill,
+    ),
+  };
+}
+
+export function paymentMethodCorrectionEligibility(
+  db: ReturnType<typeof getDatabase>,
+  bill: CorrectionBill,
+) {
+  const payments = correctionPayments(bill.payment_details);
+  if (bill.payment_status !== 'paid') {
+    const reason =
+      bill.payment_status === 'refunded' || bill.payment_status === 'partially_refunded'
+        ? 'bill_refunded'
+        : 'bill_not_paid';
+    return {
+      correctable: false,
+      reason,
+      lines: payments.map((_, index) => ({ index, correctable: false, reason })),
+    };
+  }
+  const hasRefund = Boolean(
+    db.prepare('SELECT 1 FROM refunds WHERE bill_id = ? LIMIT 1').get(bill.id),
+  );
+  if (hasRefund) {
+    return {
+      correctable: false,
+      reason: 'bill_refunded',
+      lines: payments.map((_, index) => ({ index, correctable: false, reason: 'bill_refunded' })),
+    };
+  }
+  const siblings = bill.split_group_id
+    ? (db
+        .prepare(
+          `SELECT bills.*, EXISTS(SELECT 1 FROM refunds WHERE refunds.bill_id = bills.id) AS has_refund
+                  FROM bills WHERE split_group_id = ? AND id != ?`,
+        )
+        .all(bill.split_group_id, bill.id) as Array<CorrectionBill & { has_refund: number }>)
+    : [];
+  const siblingLines = siblings.map((sibling) => ({
+    sibling,
+    lines: correctionPayments(sibling.payment_details),
+  }));
+  const sessionIds = Array.from(
+    new Set(
+      [...payments, ...siblingLines.flatMap((entry) => entry.lines)]
+        .filter((line) => line && typeof line === 'object')
+        .map((line) => parseExplicitLineSessionId(line.cash_session_id))
+        .filter((id): id is number => id !== null && id > 0),
+    ),
+  );
+  const sessions = sessionIds.length
+    ? (db
+        .prepare(
+          `SELECT id, status FROM cash_sessions WHERE id IN (${sessionIds.map(() => '?').join(',')})`,
+        )
+        .all(...sessionIds) as Array<{ id: number; status: string }>)
+    : [];
+  const sessionsById = new Map(sessions.map((session) => [session.id, session]));
+  const perStaff = isPerStaffShiftsEnabled(db);
+  const openSession = perStaff ? undefined : getOpenSession(db);
+  const today = resolveBillBusinessDate(db);
+  const closedDates = new Map<string, boolean>();
+  const isClosed = (date: string) => {
+    if (!closedDates.has(date)) closedDates.set(date, closedDayExists(db, date));
+    return closedDates.get(date);
+  };
+  const isLineSessionEligible = (
+    rawSessionId: unknown,
+    lineTimestamp: unknown,
+    fallbackPaidAt: unknown,
+    fallbackCreatedAt: unknown,
+  ): boolean => {
+    const sid = parseExplicitLineSessionId(rawSessionId);
+    if (sid === null) return false;
+    if (
+      isClosed(resolveBillBusinessDate(db, lineTimestamp || fallbackPaidAt || fallbackCreatedAt)) ||
+      isClosed(today)
+    ) {
+      return false;
+    }
+    if (sid === NO_CASH_SESSION_ID) return true;
+    const s = sessionsById.get(sid);
+    return Boolean(s && s.status === 'open' && (perStaff || s.id === openSession?.id));
+  };
+  const lines = payments.map((line, index) => {
+    if (!line || typeof line !== 'object') {
+      return { index, correctable: false, reason: 'payment_line_not_found' };
+    }
+    let reason: string | null = null;
+    if (line.refunded === true || line.status === 'refunded') reason = 'payment_line_refunded';
+    if (
+      !reason &&
+      (isClosed(resolveBillBusinessDate(db, line.timestamp || bill.paid_at || bill.created_at)) ||
+        isClosed(today))
+    )
+      reason = 'day_closed';
+    if (
+      !reason &&
+      !isLineSessionEligible(line.cash_session_id, line.timestamp, bill.paid_at, bill.created_at)
+    )
+      reason = 'shift_closed';
+    if (!reason) {
+      for (const entry of siblingLines) {
+        if (
+          entry.sibling.payment_status === 'refunded' ||
+          entry.sibling.payment_status === 'partially_refunded' ||
+          entry.sibling.has_refund
+        ) {
+          reason = 'split_sibling_refunded';
+          break;
+        }
+        for (const item of entry.lines) {
+          if (!item || typeof item !== 'object') continue;
+          if (item.refunded === true || item.status === 'refunded') {
+            reason = 'split_sibling_refunded';
+            break;
+          }
+          if (
+            !isLineSessionEligible(
+              item.cash_session_id,
+              item.timestamp,
+              entry.sibling.paid_at,
+              entry.sibling.created_at,
+            )
+          ) {
+            reason = 'split_sibling_shift_closed';
+            break;
+          }
+        }
+        if (reason) break;
+      }
+    }
+    if (!reason && String(line.method || '').toLowerCase() === 'wallet')
+      reason = 'wallet_method_immutable';
+    return { index, correctable: !reason, reason };
+  });
+  const correctable = lines.some((line) => line.correctable);
+  return {
+    correctable,
+    reason: correctable ? null : lines[0]?.reason || 'payment_line_not_found',
+    lines,
+  };
+}
+
+// PATCH /api/bills/:id/payments/:index/method - Correct payment method on a paid bill while its shift (if any) and business day are open
+router.patch(
+  '/:id/payments/:index/method',
+  requirePermission('payments.take'),
+  asyncHandler(async (req: Request, res: Response) => {
+    try {
+      const db = getDatabase();
+      const callerUser = (
+        req as Request & { user?: { userId?: string; id?: string; role?: string } }
+      ).user;
+      const rawActorUserId = String(callerUser?.userId || callerUser?.id || '').trim();
+      const callerRow = rawActorUserId
+        ? (db
+            .prepare(
+              "SELECT id, role, is_active FROM users WHERE id = ? AND role IN ('owner', 'manager') AND is_active = 1",
+            )
+            .get(rawActorUserId) as { id: string; role: string; is_active: number } | undefined)
+        : undefined;
+      if (
+        !callerRow ||
+        callerRow.is_active !== 1 ||
+        !hasRole(callerRow.role, ROLE_ACCESS.ownerManager) ||
+        (callerUser?.role !== undefined && !hasRole(callerUser.role, ROLE_ACCESS.ownerManager))
+      ) {
+        return res.status(403).json({
+          error: 'Only owners and managers can correct payment methods',
+          reason: 'insufficient_role_permissions',
+          code: 'insufficient_role_permissions',
+        });
+      }
+
+      const billId = String(req.params.id);
+      const indexRaw = String(req.params.index ?? '').trim();
+      if (!/^\d+$/.test(indexRaw)) {
+        return res.status(400).json({
+          error: 'Invalid payment line index',
+          reason: 'invalid_payment_index',
+          code: 'invalid_payment_index',
+        });
+      }
+      const paymentIndex = Number(indexRaw);
+      if (!Number.isSafeInteger(paymentIndex) || paymentIndex < 0) {
+        return res.status(400).json({
+          error: 'Invalid payment line index',
+          reason: 'invalid_payment_index',
+          code: 'invalid_payment_index',
+        });
+      }
+
+      if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+        return res.status(400).json({
+          error: 'Request body must be a JSON object',
+          reason: 'payment_input_invalid',
+          code: 'payment_input_invalid',
+        });
+      }
+
+      const idempotencyKey = paymentIdempotencyKey(req);
+
+      const {
+        method,
+        payment_method_id,
+        transaction_id,
+        reason,
+        override_pin,
+        approver_id,
+        manager_id,
+        user_id,
+        amount: requestedAmount,
+      } = req.body;
+
+      const suppliedApproverIds = [approver_id, manager_id, user_id]
+        .filter((val) => val !== undefined && val !== null && String(val).trim() !== '')
+        .map((val) => String(val).trim());
+      if (new Set(suppliedApproverIds).size > 1) {
+        return res.status(400).json({
+          error: 'Conflicting approver identifiers',
+          reason: 'conflicting_approver_ids',
+          code: 'conflicting_approver_ids',
+        });
+      }
+      const explicitApproverId = suppliedApproverIds[0];
+
+      if (reason !== undefined && reason !== null) {
+        if (typeof reason !== 'string' || reason.trim().length > 500) {
+          return res.status(400).json({
+            error: 'Reason must be a string up to 500 characters',
+            reason: 'invalid_reason',
+            code: 'invalid_reason',
+          });
+        }
+      }
+      const normalizedReason = typeof reason === 'string' && reason.trim() ? reason.trim() : null;
+
+      if (typeof override_pin !== 'string' || !/^\d{4,6}$/.test(override_pin)) {
+        return res.status(403).json({
+          error: 'Owner or manager approval PIN is required',
+          reason: 'pin_required',
+          code: 'pin_required',
+        });
+      }
+
+      const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+      const canonicalIp = normalizeIpForRateLimit(clientIp);
+      const rateLimitKey = `pin:${canonicalIp}:payment-method-correction`;
+      if (isPinRateLimited(rateLimitKey)) {
+        return res.status(429).json({
+          error: 'Too many PIN attempts. Try again in 15 minutes.',
+          reason: 'pin_rate_limited',
+          code: 'pin_rate_limited',
+        });
+      }
+
+      type ApproverRow = { id: string; role: string; pin_hash: string | null; is_active: number };
+      const preVerifiedResult = await withPinVerificationLock(rateLimitKey, async () => {
+        if (isPinRateLimited(rateLimitKey)) {
+          return { rateLimited: true as const };
+        }
+
+        const candidates = explicitApproverId
+          ? (db
+              .prepare(
+                "SELECT id, role, pin_hash, is_active FROM users WHERE id = ? AND role IN ('owner', 'manager') AND is_active = 1 AND pin_hash IS NOT NULL",
+              )
+              .all(explicitApproverId) as ApproverRow[])
+          : (db
+              .prepare(
+                "SELECT id, role, pin_hash, is_active FROM users WHERE role IN ('owner', 'manager') AND is_active = 1 AND pin_hash IS NOT NULL",
+              )
+              .all() as ApproverRow[]);
+
+        for (const candidate of candidates) {
+          if (
+            candidate.is_active === 1 &&
+            hasRole(candidate.role, ROLE_ACCESS.ownerManager) &&
+            candidate.pin_hash &&
+            (await verifyPinAsync(candidate.pin_hash, override_pin))
+          ) {
+            clearPinRateLimit(rateLimitKey);
+            return {
+              approver: { id: candidate.id, verifiedPinHash: candidate.pin_hash },
+            };
+          }
+        }
+
+        checkPinRateLimit(rateLimitKey);
+        return { approver: null };
+      });
+
+      if ('rateLimited' in preVerifiedResult && preVerifiedResult.rateLimited) {
+        return res.status(429).json({
+          error: 'Too many PIN attempts. Try again in 15 minutes.',
+          reason: 'pin_rate_limited',
+          code: 'pin_rate_limited',
+        });
+      }
+      if (!preVerifiedResult.approver) {
+        return res.status(403).json({
+          error: 'Invalid manager or owner approval PIN',
+          reason: 'invalid_pin',
+          code: 'invalid_pin',
+        });
+      }
+      const preVerifiedApprover = preVerifiedResult.approver;
+
+      const result = withTxn(() => {
+        const liveCaller = db
+          .prepare(
+            "SELECT id, role, is_active FROM users WHERE id = ? AND role IN ('owner', 'manager') AND is_active = 1",
+          )
+          .get(rawActorUserId) as { id: string; role: string; is_active: number } | undefined;
+        if (
+          !liveCaller ||
+          liveCaller.is_active !== 1 ||
+          !hasRole(liveCaller.role, ROLE_ACCESS.ownerManager) ||
+          !hasPermission(liveCaller.id, 'payments.take')
+        ) {
+          throw paymentValidationError(
+            'Only owners and managers can correct payment methods',
+            'insufficient_role_permissions',
+            403,
+          );
+        }
+
+        const verifiedApprover = db
+          .prepare(
+            "SELECT id, role, pin_hash, is_active FROM users WHERE id = ? AND role IN ('owner', 'manager') AND is_active = 1 AND pin_hash IS NOT NULL",
+          )
+          .get(preVerifiedApprover.id) as ApproverRow | undefined;
+        if (
+          !verifiedApprover ||
+          verifiedApprover.is_active !== 1 ||
+          !hasRole(verifiedApprover.role, ROLE_ACCESS.ownerManager) ||
+          verifiedApprover.pin_hash !== preVerifiedApprover.verifiedPinHash
+        ) {
+          throw paymentValidationError('Invalid manager or owner approval PIN', 'invalid_pin', 403);
+        }
+
+        type BillCorrectionRow = Record<string, unknown> & {
+          id: string;
+          bill_number: string;
+          order_id: string;
+          payment_status: string;
+          payment_details: string | unknown[] | Record<string, unknown> | null;
+          paid_at?: string | null;
+          created_at?: string | null;
+          split_group_id?: string | null;
+        };
+        type PaymentLineRecord = Record<string, unknown> & {
+          method?: unknown;
+          payment_method_id?: unknown;
+          transaction_id?: unknown;
+          amount?: unknown;
+          refunded?: unknown;
+          status?: unknown;
+          timestamp?: unknown;
+          cash_session_id?: unknown;
+        };
+
+        const bill = db.prepare('SELECT * FROM bills WHERE id = ?').get(billId) as
+          | BillCorrectionRow
+          | undefined;
+        if (!bill) {
+          throw paymentValidationError('Bill not found', 'bill_not_found', 404);
+        }
+
+        const effectiveActorUserId = liveCaller.id;
+        const idempotencyUserId = liveCaller.id;
+        const normalizedReqMethod = typeof method === 'string' ? method.trim().toLowerCase() : '';
+        const normalizedReqPaymentMethodId =
+          payment_method_id !== undefined &&
+          payment_method_id !== null &&
+          Number.isSafeInteger(Number(payment_method_id))
+            ? Number(payment_method_id)
+            : null;
+        const normalizedReqTxId =
+          typeof transaction_id === 'string' && transaction_id.trim() !== ''
+            ? transaction_id.trim()
+            : null;
+        const requestHash = idempotencyKey
+          ? createHash('sha256')
+              .update(
+                canonicalizePaymentRequest({
+                  action: 'bill.payment_method.corrected',
+                  billId: String(bill.id),
+                  paymentIndex,
+                  method: normalizedReqMethod,
+                  payment_method_id: normalizedReqPaymentMethodId,
+                  transaction_id: normalizedReqTxId,
+                  reason: normalizedReason,
+                }),
+              )
+              .digest('hex')
+          : null;
+
+        if (idempotencyKey && requestHash) {
+          const existingIdem = db
+            .prepare(
+              'SELECT bill_id, request_hash, response_json FROM payment_idempotency WHERE user_id = ? AND idempotency_key = ?',
+            )
+            .get(idempotencyUserId, idempotencyKey) as
+            | { bill_id: string; request_hash: string; response_json: string }
+            | undefined;
+          if (existingIdem) {
+            if (
+              String(existingIdem.bill_id) !== String(bill.id) ||
+              existingIdem.request_hash !== requestHash
+            ) {
+              throw paymentValidationError(
+                'Idempotency-Key has already been used for a different payment request',
+                'idempotency_key_conflict',
+                409,
+              );
+            }
+            const cached = JSON.parse(existingIdem.response_json);
+            const refreshedBill =
+              cached?.bill && typeof cached.bill === 'object'
+                ? withPaymentMethodCorrection(db, parseRowJson(bill))
+                : cached?.bill;
+            return {
+              ...cached,
+              ...(refreshedBill !== undefined ? { bill: refreshedBill } : {}),
+              idempotentReplay: true,
+            };
+          }
+        }
+
+        const existingPayments = correctionPayments(bill.payment_details);
+        const eligibility = paymentMethodCorrectionEligibility(db, bill);
+        const lineEligibility = eligibility.lines[paymentIndex];
+        const earlyReason =
+          eligibility.reason === 'bill_refunded' || eligibility.reason === 'bill_not_paid'
+            ? eligibility.reason
+            : !lineEligibility
+              ? 'payment_line_not_found'
+              : lineEligibility.reason === 'payment_line_refunded' ||
+                  lineEligibility.reason === 'payment_line_not_found'
+                ? lineEligibility.reason
+                : null;
+        const correctionErrors: Record<string, [string, number]> = {
+          bill_refunded: ['Cannot correct payment method on a refunded bill', 409],
+          bill_not_paid: ['Payment method can only be corrected on a paid bill', 409],
+          payment_line_not_found: ['Payment line not found', 404],
+          payment_line_refunded: ['Cannot correct payment method on a refunded payment line', 409],
+          day_closed: ['Cannot correct payment method: business day is already closed', 409],
+          shift_closed: [
+            'Cannot correct payment method: the shift for this payment is closed',
+            409,
+          ],
+          split_sibling_refunded: [
+            'Cannot correct payment method: a split sibling check has been refunded',
+            409,
+          ],
+          split_sibling_shift_closed: [
+            'Cannot correct payment method: a split sibling check was settled in a closed or different shift',
+            409,
+          ],
+          wallet_method_immutable: ['Cannot correct payment method on a wallet payment line', 409],
+          cash_session_required: ['Open a cash shift before correcting a payment to cash', 409],
+        };
+        const rejectCorrection = (reason: string) => {
+          const [message, status] = correctionErrors[reason];
+          throw paymentValidationError(message, reason, status);
+        };
+        if (earlyReason) rejectCorrection(earlyReason);
+        const targetLine = existingPayments[paymentIndex];
+        if (requestedAmount !== undefined && requestedAmount !== null) {
+          const currency = getTenantCurrency();
+          const minorFactor = getCurrencyMinorUnitFactor(currency);
+          const reqNum = Number(requestedAmount);
+          const lineCents = Math.round(Number(targetLine.amount || 0) * minorFactor);
+          const reqCents = Math.round(reqNum * minorFactor);
+          if (!Number.isFinite(reqNum) || reqCents !== lineCents) {
+            throw paymentValidationError(
+              'Payment amount cannot be changed when correcting payment method',
+              'amount_immutable',
+              400,
+            );
+          }
+        }
+        if (lineEligibility.reason) rejectCorrection(lineEligibility.reason);
+        const lineSessionId = parseExplicitLineSessionId(targetLine.cash_session_id);
+        if (lineSessionId === null) {
+          rejectCorrection('shift_closed');
+        }
+
+        const rawMethod = typeof method === 'string' ? method.trim() : '';
+        if (!rawMethod || rawMethod.length > 60) {
+          throw paymentValidationError('Payment method is required', 'payment_input_invalid', 400);
+        }
+        if (rawMethod.toLowerCase() === 'wallet') {
+          throw paymentValidationError(
+            'Cannot change payment method to wallet',
+            'wallet_method_immutable',
+            400,
+          );
+        }
+
+        let resolvedMethod: string;
+        let resolvedPaymentMethodId: number | undefined;
+        if (
+          (rawMethod === 'cash' || rawMethod === 'card') &&
+          (payment_method_id === undefined || payment_method_id === null)
+        ) {
+          resolvedMethod = rawMethod;
+          resolvedPaymentMethodId = undefined;
+        } else if (rawMethod === 'custom') {
+          if (
+            payment_method_id === undefined ||
+            payment_method_id === null ||
+            !Number.isSafeInteger(Number(payment_method_id))
+          ) {
+            throw paymentValidationError(
+              'Custom payment method id is required',
+              'payment_method_unavailable',
+              400,
+            );
+          }
+          const configured = db
+            .prepare('SELECT id, name, is_active FROM payment_methods WHERE id = ?')
+            .get(Number(payment_method_id)) as
+            | { id: number; name: string; is_active: number }
+            | undefined;
+          if (!configured) {
+            throw paymentValidationError(
+              'Unsupported custom payment method',
+              'payment_method_unavailable',
+              400,
+            );
+          }
+          if (configured.is_active !== 1) {
+            throw paymentValidationError(
+              'Custom payment method is inactive',
+              'payment_method_inactive',
+              409,
+            );
+          }
+          resolvedMethod = configured.name;
+          resolvedPaymentMethodId = Number(configured.id);
+        } else if (payment_method_id !== undefined && payment_method_id !== null) {
+          if (!Number.isSafeInteger(Number(payment_method_id))) {
+            throw paymentValidationError(
+              'Invalid custom payment method id',
+              'payment_method_unavailable',
+              400,
+            );
+          }
+          const configured = db
+            .prepare('SELECT id, name, is_active FROM payment_methods WHERE id = ?')
+            .get(Number(payment_method_id)) as
+            | { id: number; name: string; is_active: number }
+            | undefined;
+          if (!configured || configured.name.toLowerCase() !== rawMethod.toLowerCase()) {
+            throw paymentValidationError(
+              'Unsupported custom payment method',
+              'payment_method_unavailable',
+              400,
+            );
+          }
+          if (configured.is_active !== 1) {
+            throw paymentValidationError(
+              'Custom payment method is inactive',
+              'payment_method_inactive',
+              409,
+            );
+          }
+          resolvedMethod = configured.name;
+          resolvedPaymentMethodId = Number(configured.id);
+        } else {
+          const configured = db
+            .prepare('SELECT id, name, is_active FROM payment_methods WHERE lower(name) = lower(?)')
+            .get(rawMethod) as { id: number; name: string; is_active: number } | undefined;
+          if (!configured) {
+            throw paymentValidationError(
+              'Unsupported payment method',
+              'payment_method_unavailable',
+              400,
+            );
+          }
+          if (configured.is_active !== 1) {
+            throw paymentValidationError(
+              'Custom payment method is inactive',
+              'payment_method_inactive',
+              409,
+            );
+          }
+          resolvedMethod = configured.name;
+          resolvedPaymentMethodId = Number(configured.id);
+        }
+
+        let newTxId: string | undefined;
+        if (transaction_id !== undefined && transaction_id !== null) {
+          if (typeof transaction_id !== 'string' || transaction_id.length > 256) {
+            throw paymentValidationError(
+              'transaction_id is invalid or too long',
+              'payment_input_invalid',
+              400,
+            );
+          }
+          const trimmed = transaction_id.trim();
+          if (trimmed.length > 0) {
+            newTxId = trimmed;
+          }
+        }
+        if (
+          resolvedMethod === 'card' &&
+          resolvedPaymentMethodId === undefined &&
+          getSettingValue('card_transaction_id_required') === 'true' &&
+          !newTxId
+        ) {
+          throw paymentValidationError(
+            'Card transaction_id is required',
+            'card_transaction_id_required',
+            400,
+          );
+        }
+
+        const oldMethod = String(targetLine.method || '');
+        const oldPaymentMethodId =
+          targetLine.payment_method_id !== undefined && targetLine.payment_method_id !== null
+            ? Number(targetLine.payment_method_id)
+            : undefined;
+        const oldTxId =
+          typeof targetLine.transaction_id === 'string' && targetLine.transaction_id.trim() !== ''
+            ? targetLine.transaction_id.trim()
+            : undefined;
+
+        const isSameMethod =
+          oldMethod === resolvedMethod &&
+          (oldPaymentMethodId ?? null) === (resolvedPaymentMethodId ?? null) &&
+          (oldTxId ?? null) === (newTxId ?? null);
+
+        if (isSameMethod) {
+          const latestAuditRow = db
+            .prepare(
+              `SELECT id, actor_user_id, action, details_json, created_at
+               FROM order_audit_log
+               WHERE order_id = ?
+                 AND action = 'bill.payment_method.corrected'
+                 AND json_extract(details_json, '$.bill_id') = ?
+                 AND json_extract(details_json, '$.payment_index') = ?
+               ORDER BY id DESC
+               LIMIT 1`,
+            )
+            .get(bill.order_id, bill.id, paymentIndex) as
+            | {
+                id: number;
+                actor_user_id: string;
+                action: string;
+                details_json: string | null;
+                created_at: string;
+              }
+            | undefined;
+          let parsedAuditDetails: Record<string, unknown> = {};
+          if (latestAuditRow?.details_json) {
+            try {
+              parsedAuditDetails = JSON.parse(latestAuditRow.details_json);
+            } catch {
+              parsedAuditDetails = {};
+            }
+          }
+          const replayPayload = {
+            bill: withPaymentMethodCorrection(db, parseRowJson(bill)),
+            audit: latestAuditRow
+              ? {
+                  id: latestAuditRow.id,
+                  order_id: bill.order_id,
+                  bill_id: bill.id,
+                  actor_user_id: latestAuditRow.actor_user_id,
+                  action: latestAuditRow.action,
+                  ...parsedAuditDetails,
+                  created_at: latestAuditRow.created_at,
+                }
+              : null,
+            idempotentReplay: true,
+          };
+          if (idempotencyKey && requestHash) {
+            db.prepare(
+              'INSERT INTO payment_idempotency (user_id, idempotency_key, bill_id, request_hash, response_json, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+            ).run(
+              idempotencyUserId,
+              idempotencyKey,
+              String(bill.id),
+              requestHash,
+              JSON.stringify(replayPayload),
+              now(),
+            );
+          }
+          return replayPayload;
+        }
+
+        const oldMethodKey =
+          oldPaymentMethodId === undefined ? oldMethod : `custom:${oldPaymentMethodId}`;
+        const newMethodKey =
+          resolvedPaymentMethodId === undefined
+            ? resolvedMethod
+            : `custom:${resolvedPaymentMethodId}`;
+
+        if (newTxId) {
+          const existingRef = db
+            .prepare(
+              'SELECT bill_id FROM payment_transaction_refs WHERE method = ? AND transaction_id = ?',
+            )
+            .get(newMethodKey, newTxId) as { bill_id: string } | undefined;
+          if (existingRef && String(existingRef.bill_id) !== String(bill.id)) {
+            throw paymentValidationError(
+              'Payment transaction_id has already been used for another bill',
+              'transaction_reference_used',
+              409,
+            );
+          }
+          const duplicateOnSameBill = existingPayments.some((line, idx) => {
+            if (idx === paymentIndex || !line || typeof line !== 'object') return false;
+            const lineMethodKey =
+              line.payment_method_id === undefined || line.payment_method_id === null
+                ? String(line.method || '')
+                : `custom:${Number(line.payment_method_id)}`;
+            return lineMethodKey === newMethodKey && line.transaction_id === newTxId;
+          });
+          if (duplicateOnSameBill) {
+            throw paymentValidationError(
+              'Payment transaction_id has already been used for this bill',
+              'transaction_reference_reused',
+              409,
+            );
+          }
+        }
+
+        const oldIsCash = isCashTender(db, {
+          method: oldMethod,
+          payment_method_id: oldPaymentMethodId,
+        });
+        const newIsCash = isCashTender(db, {
+          method: resolvedMethod,
+          payment_method_id: resolvedPaymentMethodId,
+        });
+
+        let effectiveSessionId = lineSessionId as number;
+        if (lineSessionId === NO_CASH_SESSION_ID && !oldIsCash && newIsCash) {
+          const actorOpenSession = getOpenSession(db, effectiveActorUserId);
+          if (actorOpenSession) {
+            const lineBusinessDate = resolveBillBusinessDate(
+              db,
+              targetLine.timestamp || bill.paid_at || bill.created_at,
+            );
+            const sessionBusinessDate = resolveBillBusinessDate(db, actorOpenSession.opened_at);
+            if (sessionBusinessDate !== lineBusinessDate) {
+              rejectCorrection('shift_closed');
+            }
+            effectiveSessionId = actorOpenSession.id;
+          } else if (getSettingValue('require_open_shift') === 'true') {
+            rejectCorrection('cash_session_required');
+          }
+        }
+
+        const changedAt = now();
+        const updatedLine: Record<string, unknown> = {
+          ...targetLine,
+          method: resolvedMethod,
+          cash_session_id: effectiveSessionId,
+        };
+        if (resolvedPaymentMethodId !== undefined) {
+          updatedLine.payment_method_id = resolvedPaymentMethodId;
+        } else {
+          delete updatedLine.payment_method_id;
+        }
+        if (newTxId !== undefined) {
+          updatedLine.transaction_id = newTxId;
+        } else {
+          delete updatedLine.transaction_id;
+        }
+
+        if (newIsCash) {
+          updatedLine.tendered_amount = Number(targetLine.amount);
+          updatedLine.change_amount = 0;
+          updatedLine.requested_amount = Number(targetLine.amount);
+        } else {
+          delete updatedLine.tendered_amount;
+          delete updatedLine.change_amount;
+          updatedLine.requested_amount = Number(targetLine.amount);
+        }
+
+        const updatedPayments = existingPayments.map((line, idx) =>
+          idx === paymentIndex ? updatedLine : line,
+        );
+
+        if (oldTxId) {
+          const stillUsedOnSameBill = updatedPayments.some((line, idx) => {
+            if (idx === paymentIndex || !line || typeof line !== 'object') return false;
+            const lineMethodKey =
+              line.payment_method_id === undefined || line.payment_method_id === null
+                ? String(line.method || '')
+                : `custom:${Number(line.payment_method_id)}`;
+            return lineMethodKey === oldMethodKey && line.transaction_id === oldTxId;
+          });
+          if (!stillUsedOnSameBill) {
+            db.prepare(
+              'DELETE FROM payment_transaction_refs WHERE method = ? AND transaction_id = ? AND bill_id = ?',
+            ).run(oldMethodKey, oldTxId, String(bill.id));
+          }
+        }
+
+        if (newTxId) {
+          db.prepare(
+            'INSERT OR REPLACE INTO payment_transaction_refs (method, transaction_id, bill_id, created_at) VALUES (?, ?, ?, ?)',
+          ).run(newMethodKey, newTxId, String(bill.id), changedAt);
+        }
+
+        db.prepare('UPDATE bills SET payment_details = ?, updated_at = ? WHERE id = ?').run(
+          JSON.stringify(updatedPayments),
+          changedAt,
+          bill.id,
+        );
+
+        const auditDetails = {
+          bill_id: bill.id,
+          bill_number: bill.bill_number,
+          order_id: bill.order_id,
+          payment_index: paymentIndex,
+          amount: Number(targetLine.amount),
+          old_method: oldMethod,
+          old_payment_method_id: oldPaymentMethodId ?? null,
+          old_transaction_id: oldTxId ?? null,
+          new_method: resolvedMethod,
+          new_payment_method_id: resolvedPaymentMethodId ?? null,
+          new_transaction_id: newTxId ?? null,
+          actor_id: rawActorUserId || effectiveActorUserId,
+          approver_id: verifiedApprover.id,
+          approved_by: verifiedApprover.id,
+          reason: normalizedReason,
+          old_cash_session_id: lineSessionId,
+          cash_session_id: effectiveSessionId,
+          idempotency_key: idempotencyKey ?? null,
+          timestamp: changedAt,
+        };
+
+        recordOrderAudit(db, {
+          orderId: bill.order_id,
+          actorUserId: effectiveActorUserId,
+          action: 'bill.payment_method.corrected',
+          details: auditDetails,
+        });
+
+        const insertedAudit = db
+          .prepare(
+            `SELECT id, created_at FROM order_audit_log WHERE order_id = ? AND action = 'bill.payment_method.corrected' ORDER BY id DESC LIMIT 1`,
+          )
+          .get(bill.order_id) as { id: number; created_at: string } | undefined;
+
+        const updatedBill = withPaymentMethodCorrection(
+          db,
+          parseRowJson(db.prepare('SELECT * FROM bills WHERE id = ?').get(bill.id)),
+        );
+        const responsePayload = {
+          bill: updatedBill,
+          audit: {
+            id: insertedAudit?.id ?? null,
+            actor_user_id: effectiveActorUserId,
+            action: 'bill.payment_method.corrected',
+            ...auditDetails,
+            created_at: insertedAudit?.created_at ?? changedAt,
+          },
+        };
+
+        if (idempotencyKey && requestHash) {
+          db.prepare(
+            'INSERT INTO payment_idempotency (user_id, idempotency_key, bill_id, request_hash, response_json, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+          ).run(
+            idempotencyUserId,
+            idempotencyKey,
+            String(bill.id),
+            requestHash,
+            JSON.stringify(responsePayload),
+            changedAt,
+          );
+        }
+
+        return responsePayload;
+      });
+
+      notifyOrderUpdated();
+      return res.json(result);
+    } catch (error: unknown) {
+      res.locals.postHogError = error;
+      const err = error as {
+        statusCode?: unknown;
+        displayCode?: unknown;
+        message?: unknown;
+      } | null;
+      const statusCode =
+        typeof err?.statusCode === 'number' && err.statusCode >= 400 && err.statusCode < 600
+          ? err.statusCode
+          : 500;
+      const reasonCode =
+        typeof err?.displayCode === 'string' && err.displayCode
+          ? err.displayCode
+          : statusCode >= 500
+            ? 'internal_error'
+            : 'validation_failed';
+      if (statusCode >= 500) {
+        console.error('[API] Payment method correction failed:', error);
+      }
+      return res.status(statusCode).json({
+        error: statusCode >= 500 ? 'Internal server error' : String(err?.message ?? ''),
+        reason: reasonCode,
+        code: reasonCode,
+      });
+    }
+  }),
+);
 
 export const billRoutes = router;

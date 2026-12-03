@@ -5,12 +5,14 @@ import './globals.css';
 import MenuActionHandler from '@/components/layout/MenuActionHandler';
 import AuthGuard from '@/components/layout/AuthGuard';
 import { HtmlLangSync } from '@/components/layout/HtmlLangSync';
+import { AccentTheme } from '@/components/layout/AccentTheme';
 import { ThemeSync } from '@/components/layout/ThemeSync';
 import { NumberInputWheelGuard } from '@/components/layout/NumberInputWheelGuard';
 import { DirectionalToaster } from '@/components/layout/DirectionalToaster';
 import DesktopDragSurface from '@/components/layout/DesktopDragSurface';
 import { I18nProvider } from '@/components/providers/I18nProvider';
 import { PostHogBootstrap } from '@/components/analytics/PostHogBootstrap';
+import { DemoBanner } from '@/components/demo/DemoBanner';
 
 const geistSans = Geist({
   variable: '--font-geist-sans',
@@ -82,8 +84,10 @@ export default function RootLayout({
           <MenuActionHandler />
           <HtmlLangSync />
           <ThemeSync />
+          <AccentTheme />
           <NumberInputWheelGuard />
           <AuthGuard>{children}</AuthGuard>
+          <DemoBanner />
           <DirectionalToaster />
         </I18nProvider>
         <script

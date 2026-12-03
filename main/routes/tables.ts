@@ -1,9 +1,19 @@
 import { Router, Request, Response } from 'express';
-import { getDatabase, now, parseRowJson, withTxn } from '../db';
+import {
+  attachEffectiveAddons,
+  getDatabase,
+  now,
+  parseItemJson,
+  parseRowJson,
+  releaseTableIfUnoccupied,
+  withTxn,
+} from '../db';
 import { randomUUID } from 'crypto';
 import { hasPermission, requirePermission } from '../services/authorization';
 import { notifyKdsUpdate } from '../services/kds';
 import { cloudSync } from '../services/cloud-sync';
+import { recordAudit } from '../services/audit-log';
+import { revokeTableCode } from '../services/table-qr';
 
 const router = Router();
 
@@ -13,6 +23,7 @@ function activeOrderForTable(
   db: ReturnType<typeof getDatabase>,
   tableId: string,
   orderId?: number | string,
+  options: { includeItems?: boolean } = {},
 ) {
   const whereOrder = orderId ? ' AND id = ?' : '';
   const params = orderId ? [tableId, orderId] : [tableId];
@@ -25,10 +36,26 @@ function activeOrderForTable(
   `)
       .get(...params) as any,
   );
-  if (!order?.customer_id) return order;
+  if (!order) return order;
 
-  const customer = db.prepare('SELECT * FROM customers WHERE id = ?').get(order.customer_id);
-  return { ...order, customer: customer || null };
+  const hydratedOrder = options.includeItems
+    ? {
+        ...order,
+        items: attachEffectiveAddons(
+          db,
+          db
+            .prepare('SELECT * FROM order_items WHERE order_id = ?')
+            .all(order.id)
+            .map(parseItemJson) as Array<{ id: number; [key: string]: unknown }>,
+        ),
+      }
+    : order;
+  if (!hydratedOrder.customer_id) return hydratedOrder;
+
+  const customer = db
+    .prepare('SELECT * FROM customers WHERE id = ?')
+    .get(hydratedOrder.customer_id);
+  return { ...hydratedOrder, customer: customer || null };
 }
 
 function reservationCustomerShape(
@@ -128,16 +155,48 @@ router.get('/', requirePermission('tables.view'), (req: Request, res: Response) 
     query += ' ORDER BY number';
 
     const rows = db.prepare(query).all(...params);
-    const includeReservationCustomer = hasPermission(
-      (req as Request & { user?: { userId?: string } }).user?.userId || '',
-      'customers.view',
-    );
+    const userId = (req as Request & { user?: { userId?: string } }).user?.userId || '';
+    const includeReservationCustomer = hasPermission(userId, 'customers.view');
+    const includeOrderItems =
+      (req.query.include_items === '1' || req.query.include_items === 'true') &&
+      hasPermission(userId, 'orders.read');
+    const activeOrdersByTableId = new Map<string, any>();
+    for (const t of rows as any[]) {
+      const activeOrder = activeOrderForTable(db, t.id, undefined, { includeItems: false });
+      if (activeOrder) activeOrdersByTableId.set(t.id, activeOrder);
+    }
+    if (includeOrderItems && activeOrdersByTableId.size > 0) {
+      const orderIds = Array.from(
+        new Set(Array.from(activeOrdersByTableId.values()).map((order) => order.id)),
+      );
+      const placeholders = orderIds.map(() => '?').join(', ');
+      const hydratedItems = attachEffectiveAddons(
+        db,
+        db
+          .prepare(`SELECT * FROM order_items WHERE order_id IN (${placeholders})`)
+          .all(...orderIds)
+          .map(parseItemJson) as Array<{ id: number; order_id: number; [key: string]: unknown }>,
+      );
+      const itemsByOrderId = new Map<number, Array<Record<string, unknown>>>();
+      for (const item of hydratedItems) {
+        const list = itemsByOrderId.get(Number(item.order_id)) || [];
+        list.push(item);
+        itemsByOrderId.set(Number(item.order_id), list);
+      }
+      for (const [tableId, activeOrder] of activeOrdersByTableId.entries()) {
+        activeOrdersByTableId.set(tableId, {
+          ...activeOrder,
+          items: itemsByOrderId.get(Number(activeOrder.id)) || [],
+        });
+      }
+    }
     // Normalize: frontend expects `name`, schema column is `number`
     const tables = rows.map((t: any) =>
-      tableShape(db, t, activeOrderForTable(db, t.id), includeReservationCustomer),
+      tableShape(db, t, activeOrdersByTableId.get(t.id) || null, includeReservationCustomer),
     );
     res.json({ tables });
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[API] Internal error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
@@ -151,15 +210,16 @@ router.get('/:id', requirePermission('tables.view'), (req: Request, res: Respons
       return res.status(404).json({ error: 'Table not found' });
     }
 
-    const activeOrder = activeOrderForTable(db, req.params.id as string);
-    const includeReservationCustomer = hasPermission(
-      (req as Request & { user?: { userId?: string } }).user?.userId || '',
-      'customers.view',
-    );
+    const userId = (req as Request & { user?: { userId?: string } }).user?.userId || '';
+    const activeOrder = activeOrderForTable(db, req.params.id as string, undefined, {
+      includeItems: hasPermission(userId, 'orders.read'),
+    });
+    const includeReservationCustomer = hasPermission(userId, 'customers.view');
 
     // Normalize: frontend expects `name`, schema column is `number`
     res.json({ table: tableShape(db, table as any, activeOrder, includeReservationCustomer) });
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[API] Internal error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
@@ -182,15 +242,29 @@ router.patch('/floors/:name', requirePermission('tables.manage'), (req: Request,
     }
 
     const db = getDatabase();
-    const result = db
-      .prepare(`
-      UPDATE tables SET floor = ?, updated_at = ?
-      WHERE floor = ?
-    `)
-      .run(newName, now(), oldName);
+    const result = withTxn(() => {
+      const outcome = db
+        .prepare(`
+        UPDATE tables SET floor = ?, updated_at = ?
+        WHERE floor = ?
+      `)
+        .run(newName, now(), oldName);
+      if (outcome.changes > 0) {
+        recordAudit({
+          action: 'floor.updated',
+          entityId: newName,
+          entityName: newName,
+          before: { floor: oldName },
+          after: { floor: newName },
+          details: { table_count: outcome.changes },
+        });
+      }
+      return outcome;
+    });
 
     res.json({ floor: newName, previousFloor: oldName, affected: result.changes });
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[API] Floor rename failed:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
@@ -211,15 +285,27 @@ router.delete(
       }
 
       const db = getDatabase();
-      const result = db
-        .prepare(`
-      UPDATE tables SET floor = NULL, updated_at = ?
-      WHERE floor = ?
-    `)
-        .run(now(), name);
+      const result = withTxn(() => {
+        const outcome = db
+          .prepare(`
+          UPDATE tables SET floor = NULL, position_x = NULL, position_y = NULL, updated_at = ?
+          WHERE floor = ?
+        `)
+          .run(now(), name);
+        if (outcome.changes > 0) {
+          recordAudit({
+            action: 'floor.deleted',
+            entityId: name,
+            entityName: name,
+            details: { table_count: outcome.changes },
+          });
+        }
+        return outcome;
+      });
 
       res.json({ floor: null, removedFloor: name, affected: result.changes });
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[API] Floor delete failed:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -278,12 +364,11 @@ router.post('/', requirePermission('tables.manage'), (req: Request, res: Respons
     }
 
     const tableId = `tbl-${randomUUID().slice(0, 8)}`;
-    const result = db
-      .prepare(`
-      INSERT INTO tables (id, number, capacity, floor, section, position_x, position_y, kitchen_station_id, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `)
-      .run(
+    withTxn(() => {
+      db.prepare(`
+        INSERT INTO tables (id, number, capacity, floor, section, position_x, position_y, kitchen_station_id, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
         tableId,
         tableNumber,
         normalizedCapacity,
@@ -295,10 +380,18 @@ router.post('/', requirePermission('tables.manage'), (req: Request, res: Respons
         now(),
         now(),
       );
+      recordAudit({
+        action: 'table.created',
+        entityId: tableId,
+        entityName: tableNumber,
+        details: { capacity: normalizedCapacity, floor: normalizedFloor },
+      });
+    });
 
     const table = db.prepare('SELECT * FROM tables WHERE id = ?').get(tableId);
     res.status(201).json({ table });
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[API] Internal error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
@@ -357,10 +450,17 @@ router.patch('/positions', requirePermission('tables.manage'), (req: Request, re
       for (const u of updates) {
         stmt.run(u.position_x, u.position_y, currentTime, u.id);
       }
+      if (updates.length > 0) {
+        recordAudit({
+          action: 'table.moved',
+          details: { table_ids: updates.map((u) => u.id), table_count: updates.length },
+        });
+      }
     });
 
     res.json({ success: true, count: updates.length });
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[API] Internal error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
@@ -422,34 +522,47 @@ router.put('/:id', requirePermission('tables.manage'), (req: Request, res: Respo
       }
     }
 
-    db.prepare(`
-      UPDATE tables SET
-        number = ?,
-        capacity = ?,
-        floor = ?,
-        section = ?,
-        position_x = ?,
-        position_y = ?,
-        kitchen_station_id = ?,
-        updated_at = ?
-      WHERE id = ?
-    `).run(
-      hasTableNumber ? tableNumber : table.number,
-      normalizedCapacity,
-      normalizedFloor,
-      normalizedSection,
-      normalizedX,
-      normalizedY,
-      has('kitchen_station_id') ? kitchen_station_id : table.kitchen_station_id,
-      now(),
-      req.params.id,
-    );
-
-    const updated = db.prepare('SELECT * FROM tables WHERE id = ?').get(req.params.id);
+    const updated = withTxn(() => {
+      db.prepare(`
+        UPDATE tables SET
+          number = ?,
+          capacity = ?,
+          floor = ?,
+          section = ?,
+          position_x = ?,
+          position_y = ?,
+          kitchen_station_id = ?,
+          updated_at = ?
+        WHERE id = ?
+      `).run(
+        hasTableNumber ? tableNumber : table.number,
+        normalizedCapacity,
+        normalizedFloor,
+        normalizedSection,
+        normalizedX,
+        normalizedY,
+        has('kitchen_station_id') ? kitchen_station_id : table.kitchen_station_id,
+        now(),
+        req.params.id,
+      );
+      const saved = db.prepare('SELECT * FROM tables WHERE id = ?').get(req.params.id) as Record<
+        string,
+        unknown
+      >;
+      recordAudit({
+        action: 'table.updated',
+        entityId: String(req.params.id),
+        entityName: String(saved.number ?? ''),
+        before: table,
+        after: saved,
+      });
+      return saved;
+    });
     res.json({
       table: tableShape(db, updated as any, activeOrderForTable(db, req.params.id as string)),
     });
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[API] Internal error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
@@ -478,13 +591,22 @@ router.post(
         return res.status(400).json({ error: 'Cannot deactivate table with active orders' });
       }
 
-      db.prepare('UPDATE tables SET is_active = 0, updated_at = ? WHERE id = ?').run(
-        now(),
-        req.params.id,
-      );
+      withTxn(() => {
+        db.prepare('UPDATE tables SET is_active = 0, updated_at = ? WHERE id = ?').run(
+          now(),
+          req.params.id,
+        );
+        recordAudit({
+          action: 'table.archived',
+          entityId: String(req.params.id),
+          entityName: table.number,
+        });
+        revokeTableCode(String(req.params.id));
+      });
       const updated = db.prepare('SELECT * FROM tables WHERE id = ?').get(req.params.id);
       res.json({ table: tableShape(db, updated as any) });
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -505,13 +627,21 @@ router.post(
         return res.status(400).json({ error: 'Already active' });
       }
 
-      db.prepare('UPDATE tables SET is_active = 1, updated_at = ? WHERE id = ?').run(
-        now(),
-        req.params.id,
-      );
+      withTxn(() => {
+        db.prepare('UPDATE tables SET is_active = 1, updated_at = ? WHERE id = ?').run(
+          now(),
+          req.params.id,
+        );
+        recordAudit({
+          action: 'table.restored',
+          entityId: String(req.params.id),
+          entityName: table.number,
+        });
+      });
       const updated = db.prepare('SELECT * FROM tables WHERE id = ?').get(req.params.id);
       res.json({ table: tableShape(db, updated as any) });
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -606,14 +736,24 @@ router.post(
           nowStr,
           order.id,
         );
-        db.prepare("UPDATE tables SET status = 'available', updated_at = ? WHERE id = ?").run(
-          nowStr,
-          sourceTableId,
-        );
+        releaseTableIfUnoccupied(db, sourceTableId, nowStr);
         db.prepare("UPDATE tables SET status = 'occupied', updated_at = ? WHERE id = ?").run(
           nowStr,
           target_table_id,
         );
+
+        recordAudit({
+          action: 'table.order_moved',
+          entityId: String(target_table_id),
+          entityName: targetTable.number,
+          details: {
+            order_id: order.id,
+            order_number: order.order_number,
+            from_table: sourceTable.number,
+            to_table: targetTable.number,
+          },
+          eventData: { source_table_id: sourceTableId, order_id: order.id },
+        });
 
         const updatedOrder = parseRowJson(
           db.prepare('SELECT * FROM orders WHERE id = ?').get(order.id) as any,
@@ -646,6 +786,7 @@ router.post(
         targetTable: moved.targetTable,
       });
     } catch (error: any) {
+      res.locals.postHogError = error;
       const statusCode = error.status || 500;
       console.error('[API] Table move failed:', error);
       res
@@ -699,25 +840,37 @@ router.patch('/:id/status', requirePermission('tables.manage'), (req: Request, r
       }
     }
 
-    if (status === 'reserved') {
-      db.prepare(
-        'UPDATE tables SET status = ?, reservation_customer_id = ?, updated_at = ? WHERE id = ?',
-      ).run(status, normalizedReservationCustomerId, now(), req.params.id);
-    } else {
-      db.prepare('UPDATE tables SET status = ?, updated_at = ? WHERE id = ?').run(
-        status,
-        now(),
-        req.params.id,
-      );
-    }
-
-    const updated = db.prepare('SELECT * FROM tables WHERE id = ?').get(req.params.id) as {
-      status: string;
-      reservation_customer_id?: string | null;
-      [key: string]: unknown;
-    };
+    const updated = withTxn(() => {
+      if (status === 'reserved') {
+        db.prepare(
+          'UPDATE tables SET status = ?, reservation_customer_id = ?, updated_at = ? WHERE id = ?',
+        ).run(status, normalizedReservationCustomerId, now(), req.params.id);
+      } else {
+        db.prepare('UPDATE tables SET status = ?, updated_at = ? WHERE id = ?').run(
+          status,
+          now(),
+          req.params.id,
+        );
+      }
+      const saved = db.prepare('SELECT * FROM tables WHERE id = ?').get(req.params.id) as {
+        status: string;
+        number?: string;
+        reservation_customer_id?: string | null;
+        [key: string]: unknown;
+      };
+      recordAudit({
+        action: 'table.status_changed',
+        entityId: String(req.params.id),
+        entityName: saved.number,
+        before: table as Record<string, unknown>,
+        after: saved,
+        eventData: { status },
+      });
+      return saved;
+    });
     res.json({ table: { ...updated, ...reservationCustomerShape(db, updated) } });
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[API] Internal error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }

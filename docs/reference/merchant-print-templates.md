@@ -74,6 +74,11 @@ validation on write and import and at render time.
 
 ## Storage and lifecycle
 
+In **Settings > Printers > Bill Template**, open **Design invoice** to create a
+layout, reorder sections, change optional section visibility, and edit labels against a sample
+preview. Save and activate the layout to make it available in the bill template selector. The
+selected layout applies to thermal receipt printing through the backend.
+
 Table `merchant_print_templates`, introduced by migration v72, with stored payloads normalized by
 migration v73:
 

@@ -2,13 +2,17 @@ import * as net from 'net';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import crypto from 'crypto';
 import { exec, execFile } from 'child_process';
 import { promisify } from 'util';
 import { getDatabase, getSettingValue, parseDbTimestamp } from '../db';
+import { getKdsPort, getServerPort } from '../server-state';
+import { getServerAppPort } from '../server-app-state';
 import {
   PrinterCutMode,
   resolvePrinterProfile,
   matchSupportedPrinterProfile,
+  getSupportedPrinterProfiles,
   getPrinterCapabilities,
   SupportedPrinterProfile,
   dotsForPaperWidth,
@@ -22,6 +26,7 @@ import {
   resolveTenantCurrency,
   type CurrencyDisplay,
   type DigitMode,
+  type RegionalSnapshot,
 } from '../countries';
 import { resolveTaxComponents } from '../services/tax-components';
 import {
@@ -31,7 +36,19 @@ import {
 import { renderMerchantReceiptViaDocument } from './document-merchant';
 import { correlationId, type FloErrorCode } from '../errors';
 import { cloudSync } from '../services/cloud-sync';
+import { capturePostHogPrintFailure, capturePostHogPrintRecovered } from '../services/posthog';
 import { printLabel } from '../print/print-labels.generated';
+import { findDbProfile, findDbProfileById } from './capability-db';
+import { withNetworkPortLock } from './network-port-lock';
+import { DLE_EOT } from './escpos-status';
+import { withWindowsQueueBypass } from './windows-queue-bypass';
+import {
+  cupsQueuePort,
+  printFailureFacts,
+  recoveredFacts,
+  windowsQueuePort,
+  type QueuePort,
+} from './print-failure-facts';
 import { receiptChargeLines } from '../../shared/charges';
 import { isExcludedFromBillReceipt } from '../../shared/order-item-status';
 import type { PrintConceptId } from '../../shared/print/concepts';
@@ -57,6 +74,7 @@ import {
   type DeliverySlipOrderRow,
 } from './document-delivery-slip';
 import { renderMenuViaDocument, type MenuDocument } from './document-menu';
+import { qrRasterBytes, slipTextLines, type TableQrSlip } from './document-table-qr';
 import type { DeliverySlipAddressSource } from '../../shared/print';
 import {
   isThermalTextRepresentable,
@@ -75,8 +93,18 @@ import {
   encodeRasterUnits,
   rasterCapabilityEnabled,
 } from '../../shared/print/raster';
-import type { RasterSemanticLineGroup } from '../../shared/print/raster';
+import type { RasterSemanticLineGroup, RasterTextLayout } from '../../shared/print/raster';
 import type { PrintDocument } from '../../shared/print/document';
+import {
+  layoutColumnsForTextSize,
+  normalizePrinterTextSize,
+  physicalColumnsForTextSize,
+  type PrinterTextSize,
+} from '../../shared/print/text-size';
+import {
+  hasFinancialPrintWarning,
+  makeFinancialPrintRefusalMessage,
+} from '../../shared/print/warnings';
 import {
   columnsForPaperWidth as columnsForConfiguredPaperWidth,
   displayCellWidth,
@@ -100,6 +128,7 @@ import {
 import {
   type PrintWarning,
   type RasterLineUnit,
+  assertFinancialValueFitsColumns,
   itemNameWidth,
   itemAmountWidth,
   itemRows,
@@ -115,11 +144,13 @@ import {
   pushCenteredWrapped,
   appendPoweredByFooter,
   normalizeThermalText,
+  safePrinterText,
   resolveCurrencyPrefix,
   appendCashDrawerPulse,
   buildEscPos,
   parseAddons,
 } from './formatting-helpers';
+import { isDemoMode } from '../demo/runtime';
 
 export {
   type PrintWarning,
@@ -144,14 +175,7 @@ export {
   buildEscPos,
 };
 
-export function hasFinancialPrintWarning(warnings: readonly PrintWarning[]): boolean {
-  return warnings.some((warning) => warning.kind === 'financial');
-}
-
-export function makeFinancialPrintRefusalMessage(warnings: readonly PrintWarning[]): string {
-  const row = warnings.find((warning) => warning.kind === 'financial');
-  return `Receipt not printed: a financial row contains unsupported printer text${row?.text ? `: ${row.text}` : '.'} Use a supported printer profile or system/browser printing.`;
-}
+export { hasFinancialPrintWarning, makeFinancialPrintRefusalMessage };
 
 export type PrintResult = {
   ok: boolean;
@@ -159,6 +183,8 @@ export type PrintResult = {
   correlationId: string;
   stage: 'prepare' | 'dispatch';
   detail?: string;
+  transport?: 'direct_tcp_fallback';
+  queuePort?: QueuePort;
   failureClass?: PrintFailureClass;
   platformErrorCode?: number;
   jobId?: number;
@@ -177,6 +203,11 @@ export type DispatchResult = {
   driverName?: string;
   printerStatus?: number;
   warnings?: PrintWarning[];
+  bytes?: number[] | Buffer;
+  preview?: boolean;
+  connection_type?: string;
+  transport?: 'direct_tcp_fallback';
+  queuePort?: QueuePort;
 };
 
 export type PrintFailureClass =
@@ -253,6 +284,7 @@ export function classifyPrintFailure(detail?: string): PrintFailureClass {
   if (
     value.includes('lp: no such file or directory') ||
     value.includes('printer or class does not exist') ||
+    value.includes('not found in macos printers') ||
     value.includes('no default destination')
   )
     return 'not_configured';
@@ -303,11 +335,15 @@ function extractPlatformErrorCode(detail?: string): number | undefined {
   return Number.isSafeInteger(code) ? code : undefined;
 }
 
-const isMasBuild =
-  process.env.MAS_BUILD === '1' || (process as NodeJS.Process & { mas?: boolean }).mas === true;
+export function isMasRuntime(): boolean {
+  return (
+    process.env.MAS_BUILD === '1' || (process as NodeJS.Process & { mas?: boolean }).mas === true
+  );
+}
 const PRINTER_DETECTION_TIMEOUT_MS = 10_000;
 
 export type PrinterColumnWidth = 36 | 42 | 48;
+export type PrinterCompatibility = 'escpos_thermal' | 'escpos_impact' | 'driver_only';
 
 export interface PrinterInfo {
   name: string;
@@ -322,21 +358,115 @@ export interface PrinterInfo {
   port?: number;
   paperWidth?: string;
   profileId?: string;
+  compatibility?: PrinterCompatibility;
 }
 
-function guessPaperWidth(name: string, model: string): string {
-  const profile = matchSupportedPrinterProfile(name, model);
+export function isKnownDriverOnlyPrinter(info: {
+  name?: string | null;
+  make?: string | null;
+  model?: string | null;
+  driver?: string | null;
+  deviceUri?: string | null;
+}): boolean {
+  const haystack = [info.name, info.make, info.model, info.driver, info.deviceUri]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase()
+    .replace(/[_]+/g, '-');
+
+  return (
+    /\b(?:star|tsp100|tsp143|tsp650|tsp700|tsp800|sp700|mc-print|mcp20|mcp30|mcp31)\b/.test(
+      haystack,
+    ) ||
+    /\b(?:ecotank|workforce|stylus|expression|inkjet|laserjet|deskjet|officejet|pixma|maxify|imageclass)\b/.test(
+      haystack,
+    ) ||
+    /\b(?:et-\d\w*|wf-\d\w*|l3\d*|l4\d*|tm[-\s]?l\d*)\b/.test(haystack) ||
+    /\b(?:zebra|zd\d|gk420|gx420|zp450|zt\d|dymo|labelwriter|rollo|brother|ql-\d|td-\d|bixolon\s+slp|label)\b/.test(
+      haystack,
+    ) ||
+    /\b(?:canon|hewlett|hp\b|lexmark|ricoh|kyocera|xerox|konica|minolta|pantum)\b/.test(haystack) ||
+    /\b(?:pdf\w*|xps|onenote|fax|microsoft\s+print|send\s+to|save\s+as|cups-pdf)\b/.test(haystack)
+  );
+}
+
+export function classifyDetectedPrinterCompatibility(info: {
+  name?: string | null;
+  make?: string | null;
+  model?: string | null;
+  driver?: string | null;
+  deviceUri?: string | null;
+  profileId?: string | null;
+}): PrinterCompatibility {
+  const haystack = [info.name, info.make, info.model, info.driver, info.deviceUri]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase()
+    .replace(/[_]+/g, '-');
+
+  if (info.profileId === 'escpos-impact-76') return 'escpos_impact';
+
+  if (isKnownDriverOnlyPrinter(info)) {
+    return 'driver_only';
+  }
+
+  const matchedProfile = info.profileId
+    ? (getSupportedPrinterProfiles().find((p) => p.id === info.profileId) ??
+      findDbProfileById(info.profileId) ??
+      null)
+    : (matchSupportedPrinterProfile(info.name, info.make, info.model, info.driver) ??
+      findDbProfile([info.name, info.make, info.model, info.driver].filter(Boolean).join(' ')));
+
+  if (matchedProfile?.id === 'escpos-impact-76') return 'escpos_impact';
+  if (matchedProfile) return 'escpos_thermal';
+
+  if (
+    /\b(?:escpos|esc\/pos|thermal|pos-?\d+|xp-\d+|srp-\d+|ct-[se]\d+|mp-4200|tm[-\s]?[tmph]\d*|tm\s+series|epson\s+tm\b|58mm|80mm)\b/.test(
+      haystack,
+    )
+  ) {
+    return 'escpos_thermal';
+  }
+
+  return 'driver_only';
+}
+
+export function guessPaperWidth(name: string, model: string): string {
+  const profile =
+    matchSupportedPrinterProfile(name, model) ??
+    findDbProfile([name, model].filter(Boolean).join(' '));
   if (profile) return profile.defaultPaperWidth;
   const s = (name + ' ' + model).toLowerCase();
-  if (s.includes('58')) return 'cols-32';
+  if (s.includes('58') || s.includes('tm-u') || s.includes('u220') || s.includes('76mm')) {
+    return 'cols-32';
+  }
   return 'cols-42';
 }
 
-function annotateProfile(info: Omit<PrinterInfo, 'profileId'>): PrinterInfo {
-  const profile = matchSupportedPrinterProfile(info.name, info.make, info.model);
+export function annotateProfile(
+  info: Omit<PrinterInfo, 'profileId' | 'compatibility'>,
+): PrinterInfo {
+  const profile =
+    matchSupportedPrinterProfile(info.name, info.make, info.model, info.driver) ??
+    findDbProfile([info.name, info.make, info.model, info.driver].filter(Boolean).join(' '));
+  const compatibility = classifyDetectedPrinterCompatibility({
+    ...info,
+    profileId: profile?.id,
+  });
+  if (compatibility === 'driver_only') {
+    return { ...info, compatibility };
+  }
   return profile
-    ? { ...info, profileId: profile.id, paperWidth: info.paperWidth || profile.defaultPaperWidth }
-    : info;
+    ? {
+        ...info,
+        profileId: profile.id,
+        paperWidth:
+          profile.id === 'escpos-impact-76'
+            ? profile.defaultPaperWidth
+            : info.paperWidth || profile.defaultPaperWidth,
+        compatibility,
+      }
+    : { ...info, compatibility };
 }
 
 function parseDeviceUri(uri: string): { ip?: string; port?: number } {
@@ -355,8 +485,8 @@ export async function detectConnectedPrinters(signal?: AbortSignal): Promise<Pri
     return printers;
   }
 
-  if (isMasBuild) {
-    // In sandboxed MAS build, access local CUPS daemon via loopback IPP
+  if (isMasRuntime()) {
+    // In sandboxed MAS build, access local CUPS daemon via IPP
     // instead of shelling out to lpstat/lpoptions.
     return process.platform === 'darwin' ? await detectPrintersViaIpp(signal) : printers;
   }
@@ -508,83 +638,61 @@ async function getMacOSPrinterStatus(
   }
 }
 
-async function getMacOSPrinterDetails(
+function isNonTmEpsonPrinter(text: string): boolean {
+  const lower = text.toLowerCase().replace(/[_]+/g, '-');
+  return /\b(?:ecotank|et-|l3\d*|l4\d*|workforce|wf-|stylus|expression)/.test(lower);
+}
+
+export function extractEpsonModel(name: string, info: string = ''): string {
+  const combined = `${name} ${info}`.toLowerCase().replace(/[_]+/g, '-');
+  if (
+    /\btm[-\s]?u(?:\b|\d)/.test(combined) ||
+    combined.includes('u220') ||
+    combined.includes('u230')
+  ) {
+    return 'TM-U Series';
+  }
+  if (isNonTmEpsonPrinter(combined)) {
+    return 'Epson Inkjet';
+  }
+  if (/\btm[-\s]?m30/.test(combined)) return 'TM-m30';
+  if (/\btm[-\s]?t88/.test(combined)) return 'TM-T88';
+  if (/\btm[-\s]?t82/.test(combined)) return 'TM-T82';
+  if (/\btm[-\s]?t20/.test(combined)) return 'TM-T20';
+  if (/\btm[-\s]?t60/.test(combined)) return 'TM-T60';
+  if (/\btm[-\s]?t100/.test(combined)) return 'TM-T100';
+  if (/\btm[-\s]?l90/.test(combined)) return 'TM-L90';
+  if (/\btm[-\s]?l(?:\b|\d)/.test(combined)) return 'TM-L Series';
+  if (/\btm[-\s]?h600/.test(combined)) return 'TM-H600';
+  if (/\btm(?:[-\s]|$)/.test(combined)) return 'TM Series';
+  return 'Epson Printer';
+}
+
+export async function getMacOSPrinterDetails(
   name: string,
   signal?: AbortSignal,
 ): Promise<{ make: string; model: string }> {
-  let make = 'Unknown';
-  let model = 'Thermal Printer';
-
+  let info = '';
   try {
-    const { stdout: info } = await execFileAsync('lpoptions', ['-p', name, '-l'], {
+    const { stdout } = await execFileAsync('lpoptions', ['-p', name, '-l'], {
       encoding: 'utf8',
       timeout: PRINTER_DETECTION_TIMEOUT_MS,
       signal,
       maxBuffer: 10 * 1024 * 1024,
     });
-
-    const lower = info.toLowerCase();
-
-    if (lower.includes('epson') || name.toLowerCase().includes('tm-')) {
-      make = 'Epson';
-      model = extractEpsonModel(name, info);
-    } else if (lower.includes('xprinter') || name.toLowerCase().includes('xprinter')) {
-      make = 'Xprinter';
-      model = name.includes('80') ? 'Xprinter 80mm' : 'Xprinter 58mm';
-    } else if (lower.includes('star') || name.toLowerCase().includes('tsp')) {
-      make = 'Star';
-      model = 'TSP Thermal';
-    } else if (lower.includes('zjiang') || name.toLowerCase().includes('zj')) {
-      make = 'Zjiang';
-      model = '58mm Thermal';
-    } else if (lower.includes('zebra')) {
-      make = 'Zebra';
-      model = 'Zebra Thermal';
-    } else if (lower.includes('brother')) {
-      make = 'Brother';
-      model = 'Brother Thermal';
-    } else if (lower.includes('canon')) {
-      make = 'Canon';
-      model = 'Canon Printer';
-    } else if (lower.includes('hp') || lower.includes('hewlett')) {
-      make = 'HP';
-      model = 'HP Printer';
-    } else {
-      const nameLower = name.toLowerCase();
-      if (nameLower.includes('58') || nameLower.includes('thermal')) {
-        make = 'Generic';
-        model = '58mm Thermal Printer';
-      } else if (nameLower.includes('80')) {
-        make = 'Generic';
-        model = '80mm Thermal Printer';
-      }
-    }
+    info = stdout;
   } catch {
-    const nameLower = name.toLowerCase();
-    if (nameLower.includes('epson') || nameLower.includes('tm-')) {
-      make = 'Epson';
-      model = 'TM Series';
-    } else if (nameLower.includes('xprinter')) {
-      make = 'Xprinter';
-      model = nameLower.includes('80') ? 'Xprinter 80mm' : 'Xprinter 58mm';
-    }
+    info = '';
   }
 
-  return { make, model };
-}
-
-function extractEpsonModel(name: string, info: string): string {
-  const lower = name.toLowerCase();
-  if (lower.includes('tm-m30')) return 'TM-m30';
-  if (lower.includes('tm-t88')) return 'TM-T88';
-  if (lower.includes('tm-t82')) return 'TM-T82';
-  if (lower.includes('tm-t20')) return 'TM-T20';
-  if (lower.includes('tm-t60')) return 'TM-T60';
-  if (lower.includes('tm-l90')) return 'TM-L90';
-  if (lower.includes('tm-h600')) return 'TM-H600';
-  if (lower.includes('tm-u')) return 'TM-U Series';
-  if (lower.includes('tm-')) return 'TM Series';
-  return 'Epson Thermal';
+  const detected = detectWindowsMakeModel(name, info);
+  if (detected.make === 'Generic' && detected.model === '58mm Thermal') {
+    return { make: 'Generic', model: '58mm Thermal Printer' };
+  }
+  if (detected.make === 'Generic' && detected.model === '80mm Thermal') {
+    return { make: 'Generic', model: '80mm Thermal Printer' };
+  }
+  return detected;
 }
 
 async function isMacOSDefaultPrinter(name: string, signal?: AbortSignal): Promise<boolean> {
@@ -634,11 +742,11 @@ function windowsPowerShellCommandArgs(script: string): string[] {
 }
 
 // Enumerate printers via Get-CimInstance (Win32_Printer) using -EncodedCommand.
-const DETECT_WINDOWS_PRINTERS_SCRIPT = `
+export const DETECT_WINDOWS_PRINTERS_SCRIPT = `
 $ErrorActionPreference = 'Stop'
 try {
-  Get-CimInstance -ClassName Win32_Printer -Property Name,Default,PrinterStatus,DriverName |
-    Select-Object Name,Default,PrinterStatus,DriverName |
+  Get-CimInstance -ClassName Win32_Printer -Property Name,Default,PrinterStatus,WorkOffline,DriverName |
+    Select-Object Name,Default,PrinterStatus,WorkOffline,DriverName |
     ConvertTo-Json -Compress
 } catch {
   [Console]::Error.WriteLine($_.Exception.Message)
@@ -648,10 +756,14 @@ try {
 `;
 
 // Win32_Printer.PrinterStatus: 1=Other, 2=Unknown, 3=Idle, 4=Printing, 5=Warming Up, 6=Stopped Printing, 7=Offline.
-function mapWindowsPrinterStatus(printerStatus: unknown): 'idle' | 'printing' | 'offline' {
-  if (printerStatus === 3 || printerStatus === 5) return 'idle';
-  if (printerStatus === 4) return 'printing';
-  return 'offline';
+// USB queues often report Other or Unknown while ready, so only explicit offline signals count.
+export function mapWindowsPrinterStatus(entry: {
+  PrinterStatus?: unknown;
+  WorkOffline?: unknown;
+}): 'idle' | 'printing' | 'offline' {
+  const { PrinterStatus: status, WorkOffline: workOffline } = entry;
+  if (workOffline === true || status === 6 || status === 7) return 'offline';
+  return status === 4 ? 'printing' : 'idle';
 }
 
 async function detectWindowsPrinters(signal?: AbortSignal): Promise<PrinterInfo[]> {
@@ -690,7 +802,7 @@ async function detectWindowsPrinters(signal?: AbortSignal): Promise<PrinterInfo[
             connectionType: 'usb',
             deviceUri: name,
             driver,
-            status: mapWindowsPrinterStatus(entry.PrinterStatus),
+            status: mapWindowsPrinterStatus(entry),
             isDefault: entry.Default === true,
             paperWidth: guessPaperWidth(name, makeModel.model),
           }),
@@ -711,30 +823,43 @@ async function detectWindowsPrinters(signal?: AbortSignal): Promise<PrinterInfo[
   return printers;
 }
 
-function detectWindowsMakeModel(name: string, driver: string): { make: string; model: string } {
+export function detectWindowsMakeModel(
+  name: string,
+  driver: string = '',
+): { make: string; model: string } {
   let make = 'Unknown';
   let model = 'Thermal Printer';
 
-  const lower = (name + ' ' + driver).toLowerCase();
+  const lower = `${name} ${driver}`.toLowerCase().replace(/[_]+/g, '-');
+  const nameLower = name.toLowerCase().replace(/[_]+/g, '-');
 
-  if (lower.includes('epson') || name.toLowerCase().includes('tm-')) {
+  if (lower.includes('epson') || /\btm[-\s]/.test(nameLower) || lower.includes('u220')) {
     make = 'Epson';
-    model = name.includes('TM-m30')
-      ? 'TM-m30'
-      : name.includes('TM-T88')
-        ? 'TM-T88'
-        : name.includes('TM-T82')
-          ? 'TM-T82'
-          : name.includes('TM-T20')
-            ? 'TM-T20'
-            : 'TM Series';
-  } else if (lower.includes('xprinter')) {
+    model = extractEpsonModel(name, driver);
+  } else if (lower.includes('bixolon') || lower.includes('srp-')) {
+    make = 'Bixolon';
+    model = lower.includes('srp-275') || lower.includes('srp-270') ? 'SRP-275' : 'SRP Series';
+  } else if (lower.includes('xprinter') || lower.includes('xp-')) {
     make = 'Xprinter';
-    model = lower.includes('80') ? 'Xprinter 80mm' : 'Xprinter 58mm';
-  } else if (lower.includes('star') || lower.includes('tsp')) {
+    model =
+      lower.includes('xp-76') || lower.includes('xp-c76')
+        ? 'XP-76'
+        : lower.includes('80')
+          ? 'Xprinter 80mm'
+          : 'Xprinter 58mm';
+  } else if (
+    lower.includes('star') ||
+    lower.includes('tsp') ||
+    lower.includes('sp700') ||
+    lower.includes('mc-print')
+  ) {
     make = 'Star';
-    model = 'TSP Thermal';
-  } else if (lower.includes('zjiang')) {
+    model = lower.includes('sp700')
+      ? 'SP700'
+      : lower.includes('mc-print')
+        ? 'mC-Print'
+        : 'TSP Thermal';
+  } else if (lower.includes('zjiang') || nameLower.includes('zj')) {
     make = 'Zjiang';
     model = '58mm Thermal';
   } else if (lower.includes('zebra')) {
@@ -743,6 +868,12 @@ function detectWindowsMakeModel(name: string, driver: string): { make: string; m
   } else if (lower.includes('brother')) {
     make = 'Brother';
     model = 'Brother Thermal';
+  } else if (lower.includes('canon')) {
+    make = 'Canon';
+    model = 'Canon Printer';
+  } else if (lower.includes('hp') || lower.includes('hewlett')) {
+    make = 'HP';
+    model = 'HP Printer';
   } else if (lower.includes('58') || lower.includes('thermal')) {
     make = 'Generic';
     model = '58mm Thermal';
@@ -1110,9 +1241,14 @@ export async function printKOT(
 
     const warnings: PrintWarning[] = [];
     const nativeCapabilities = nativeFallbackCapabilities(capabilities);
+    const showLargeOrderNumber =
+      typeof order?.show_large_order_number === 'boolean'
+        ? order.show_large_order_number
+        : getSettingValue('bill_show_large_order_number') !== 'false';
+    const kotOrder = { ...order, show_large_order_number: showLargeOrderNumber };
     let data: Buffer;
     if (rasterCapabilityEnabled(capabilities)) {
-      const documentResult = renderKotViaDocument(order, items, stationName, {
+      const documentResult = renderKotViaDocument(kotOrder, items, stationName, {
         columns: cols,
         language: normalizePrintLanguage(language ?? biz?.language),
         locale,
@@ -1122,7 +1258,7 @@ export async function printKOT(
         cutMode: profile.cutMode,
         capabilities,
       });
-      const nativeResult = renderKotViaDocument(order, items, stationName, {
+      const nativeResult = renderKotViaDocument(kotOrder, items, stationName, {
         columns: cols,
         language: normalizePrintLanguage(language ?? biz?.language),
         locale,
@@ -1152,7 +1288,7 @@ export async function printKOT(
       warnings.push(...rasterized.warnings);
     } else {
       data = formatKOT(
-        order,
+        kotOrder,
         items,
         stationName,
         cols,
@@ -1313,7 +1449,13 @@ export async function printDeliverySlipDetailed(
   try {
     const dispatch = await printDeliverySlip(...args);
     const result: PrintResult = dispatch.ok
-      ? { ok: true, correlationId: id, stage: 'dispatch', warnings: dispatch.warnings }
+      ? {
+          ok: true,
+          correlationId: id,
+          stage: 'dispatch',
+          warnings: dispatch.warnings,
+          ...recoveredFacts(dispatch),
+        }
       : {
           ok: false,
           code: 'print.delivery_slip.failed',
@@ -1325,10 +1467,12 @@ export async function printDeliverySlipDetailed(
             dispatch.platformErrorCode || extractPlatformErrorCode(dispatch.detail),
           jobId: dispatch.jobId,
           driverName: dispatch.driverName,
+          queuePort: dispatch.queuePort,
           printerStatus: dispatch.printerStatus,
           warnings: dispatch.warnings,
         };
-    if (!result.ok) reportPrintFailure('delivery_slip', result);
+    if (!result.ok) reportPrintFailure('delivery_slip', result, args[4]);
+    else capturePostHogPrintRecovered({ kind: 'delivery_slip', ...result });
     return result;
   } catch (error) {
     const detail = (error as Error).message;
@@ -1341,7 +1485,399 @@ export async function printDeliverySlipDetailed(
       failureClass: classifyPrintFailure(detail),
       platformErrorCode: extractPlatformErrorCode(detail),
     };
-    reportPrintFailure('delivery_slip', result);
+    reportPrintFailure('delivery_slip', result, args[4]);
+    return result;
+  }
+}
+
+export function buildEscPosQrCode(payload: string): Buffer {
+  const payloadBytes = Buffer.from(payload, 'utf8');
+  const pL = (payloadBytes.length + 3) & 0xff;
+  const pH = ((payloadBytes.length + 3) >> 8) & 0xff;
+
+  return Buffer.concat([
+    Buffer.from([0x1b, 0x61, 0x01]),
+    Buffer.from([0x1d, 0x28, 0x6b, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00]),
+    Buffer.from([0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x43, 0x06]),
+    Buffer.from([0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x45, 0x31]),
+    Buffer.from([0x1d, 0x28, 0x6b, pL, pH, 0x31, 0x50, 0x30]),
+    payloadBytes,
+    Buffer.from([0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x51, 0x30]),
+    Buffer.from([0x1b, 0x61, 0x00]),
+  ]);
+}
+
+export interface PaymentTicketOrder {
+  readonly id: number | string;
+  readonly order_number: string;
+  readonly type: string;
+  readonly table_id?: number | string | null;
+  readonly table_name?: string | null;
+  readonly customer_name?: string | null;
+  readonly total: number;
+  readonly created_at?: string;
+  readonly scheduled_for?: string | null;
+}
+
+export interface PaymentTicketItem {
+  readonly product_name: string;
+  readonly quantity: number;
+  readonly unit_price?: number;
+  readonly total?: number;
+}
+
+export async function printPaymentTicket(
+  order: PaymentTicketOrder,
+  items: readonly PaymentTicketItem[],
+  options: {
+    balance?: number;
+    useUnicode?: boolean;
+    targetPrinter?: any;
+    signal?: AbortSignal;
+    preview?: boolean;
+    settings?: Record<string, string>;
+  } = {},
+): Promise<DispatchResult> {
+  try {
+    if (options.signal?.aborted) return { ok: false, detail: 'Print cancelled during shutdown' };
+    const printer = options.targetPrinter || getPrinterConfig();
+    if (!printer && !options.preview) {
+      return { ok: false, detail: 'No printer configured' };
+    }
+
+    const {
+      profile,
+      columns: cols,
+      capabilities,
+    } = resolvePrinterContext(printer || { paper_width: '80mm' });
+    const readSetting = (key: string): string | null =>
+      options.settings !== undefined ? (options.settings[key] ?? null) : getSettingValue(key);
+    const storeName = readSetting('business_name') || 'FloCafe';
+    const snapshot = resolveRegionalSnapshot({
+      country: readSetting('country') || undefined,
+      currency: readSetting('currency') || undefined,
+      timezone: readSetting('timezone') || undefined,
+    });
+    const currency = snapshot.currency;
+    const fractionDigits = snapshot.currencyFractionDigits;
+    const locale = snapshot.locale;
+    const tz = snapshot.timezone;
+    const useUnicode = options.useUnicode ?? false;
+
+    const localTime = (iso: string): string => {
+      try {
+        const d = parseDbTimestamp(iso);
+        if (isNaN(d.getTime())) return iso;
+        return d.toLocaleString('en-US-u-nu-latn', { timeZone: tz });
+      } catch {
+        return iso;
+      }
+    };
+
+    const balance = options.balance ?? order.total;
+    const qrPayload = `FLOCAFE-TICKET:${order.order_number}`;
+    const qrBytes = rasterCapabilityEnabled(capabilities) ? buildEscPosQrCode(qrPayload) : null;
+
+    const buildTicketDocument = (
+      caps: ThermalPrinterCapabilities,
+    ): { lines: string[]; rasterGroups: RasterSemanticLineGroup[] } => {
+      const prefix = resolveCurrencyPrefix(
+        snapshot.currencySymbol || currency,
+        useUnicode,
+        caps,
+        false,
+        currency,
+      );
+      const formatAmount = (val: number): string =>
+        formatCurrency(val, prefix, locale, false, fractionDigits);
+
+      const storeNameLines = wrapText(
+        normalizeThermalText(safePrinterText(storeName), caps),
+        cols,
+      ).map((line) => `{CENTER}{BOLD}${line}{/BOLD}{/CENTER}`);
+
+      const lines: string[] = [
+        '{INIT}',
+        ...storeNameLines,
+        '{CENTER}{BOLD}PAYMENT TICKET{/BOLD}{/CENTER}',
+        `{CENTER}Ticket #: ${normalizeThermalText(safePrinterText(String(order.order_number)), caps)}{/CENTER}`,
+        '-'.repeat(cols),
+        `Type: ${order.type === 'dine_in' ? 'Dine In' : 'Takeaway'}`,
+      ];
+      const rasterGroups: RasterSemanticLineGroup[] = [];
+
+      if (order.table_name) {
+        lines.push(`Table: ${normalizeThermalText(safePrinterText(order.table_name), caps)}`);
+      }
+      if (order.created_at) {
+        lines.push(`Date: ${localTime(order.created_at)}`);
+      }
+      if (order.scheduled_for) {
+        lines.push(`Scheduled For: ${localTime(order.scheduled_for)}`);
+      }
+
+      lines.push('-'.repeat(cols));
+      for (const [itemIndex, item] of items.entries()) {
+        const quantity = `${item.quantity}x `;
+        const amount =
+          item.total !== undefined
+            ? normalizeThermalText(formatAmount(Number(item.total)), caps)
+            : '';
+        const quantityWidth = displayCellWidth(quantity);
+        const amountWidth = displayCellWidth(amount);
+        assertFinancialValueFitsColumns(quantity, cols, 'payment ticket item quantity');
+        if (amount) assertFinancialValueFitsColumns(amount, cols, 'payment ticket item amount');
+        const inlineAmount = !amount || quantityWidth + amountWidth + 1 <= cols;
+        const nameWidth = Math.max(
+          1,
+          cols - quantityWidth - (amount && inlineAmount ? amountWidth + 1 : 0),
+        );
+        const normalizedProductName = normalizeThermalText(
+          safePrinterText(item.product_name),
+          caps,
+        );
+        const nameLines = wrapText(normalizedProductName, nameWidth);
+        const firstLine = quantity + (nameLines.shift() || '');
+        const financialTag = amount ? '{FINANCIAL}' : '';
+        const lineIndex = lines.length;
+        const fullItemLabel = `${quantity}${normalizedProductName}`;
+        let formattedLine: string;
+        if (amount && inlineAmount && nameLines.length === 0) {
+          formattedLine = firstLine + rightAlign(amount, cols - displayCellWidth(firstLine));
+          lines.push(`${financialTag}${formattedLine}`);
+        } else {
+          if (amount && inlineAmount) {
+            lines.push(
+              `${financialTag}${firstLine}${rightAlign(amount, cols - displayCellWidth(firstLine))}`,
+            );
+          } else {
+            lines.push(`${financialTag}${firstLine}`);
+          }
+          lines.push(
+            ...nameLines.map((line) => `${financialTag}${' '.repeat(quantityWidth)}${line}`),
+          );
+          if (amount && !inlineAmount) {
+            lines.push(`${financialTag}${padToDisplayCells(amount, cols, 'right')}`);
+          }
+          formattedLine = amount ? `${fullItemLabel} ${amount}` : fullItemLabel;
+        }
+        rasterGroups.push({
+          groupId: `payment-ticket-item-${itemIndex}`,
+          lineIndex,
+          lineCount: lines.length - lineIndex,
+          sourceLines: [formattedLine],
+          sourceControlLines: [lines[lineIndex]],
+          ...(amount
+            ? {
+                financial: true,
+                financialSourceLines: [true],
+                sourceLayouts: [
+                  {
+                    kind: 'financial-summary',
+                    columns: [
+                      { text: fullItemLabel, align: 'left' },
+                      { text: amount, align: 'right' },
+                    ],
+                  },
+                ],
+              }
+            : {}),
+        });
+      }
+
+      lines.push('-'.repeat(cols));
+      const totalAmount = normalizeThermalText(formatAmount(Number(order.total)), caps);
+      const balanceAmount = normalizeThermalText(formatAmount(Number(balance)), caps);
+      const pushSummaryAmount = (label: string, amount: string, field: string, groupId: string) => {
+        assertFinancialValueFitsColumns(amount, cols, field);
+        const labelWidth = displayCellWidth(label);
+        const lineIndex = lines.length;
+        let formattedLine: string;
+        if (labelWidth + 1 + displayCellWidth(amount) <= cols) {
+          formattedLine = `${label}${rightAlign(amount, cols - labelWidth)}`;
+          lines.push(`{FINANCIAL}${formattedLine}`);
+        } else {
+          lines.push(
+            ...wrapText(label, cols).map((line) => `{FINANCIAL}${padToDisplayCells(line, cols)}`),
+          );
+          lines.push(`{FINANCIAL}${padToDisplayCells(amount, cols, 'right')}`);
+          formattedLine = `${label} ${amount}`;
+        }
+        rasterGroups.push({
+          groupId,
+          lineIndex,
+          lineCount: lines.length - lineIndex,
+          sourceLines: [formattedLine],
+          sourceControlLines: [lines[lineIndex]],
+          financial: true,
+          financialSourceLines: [true],
+          sourceLayouts: [
+            {
+              kind: 'financial-summary',
+              columns: [
+                { text: label, align: 'left' },
+                { text: amount, align: 'right' },
+              ],
+            },
+          ],
+        });
+      };
+      pushSummaryAmount('Total:', totalAmount, 'payment ticket total', 'payment-ticket-total');
+      pushSummaryAmount(
+        'Balance Due:',
+        balanceAmount,
+        'payment ticket balance',
+        'payment-ticket-balance',
+      );
+      lines.push('-'.repeat(cols));
+      lines.push('{CENTER}Please pay at the payment counter{/CENTER}');
+      lines.push('{CENTER}Scan or enter ticket number to pay:{/CENTER}');
+      if (qrBytes) {
+        lines.push(`{RAW_BYTES:${qrBytes.toString('base64')}}`);
+      }
+      lines.push(`{CENTER}${qrPayload}{/CENTER}`);
+      lines.push('');
+      lines.push('{CUT}');
+      return { lines, rasterGroups };
+    };
+
+    const warnings: PrintWarning[] = [];
+    const nativeCapabilities = nativeFallbackCapabilities(capabilities);
+    let data: Buffer;
+    if (rasterCapabilityEnabled(capabilities)) {
+      const documentResult = buildTicketDocument(capabilities);
+      const nativeDoc = buildTicketDocument(nativeCapabilities);
+      const nativeWarnings: PrintWarning[] = [];
+      const nativeData = buildEscPos(
+        nativeDoc.lines,
+        useUnicode,
+        {
+          cutMode: profile.cutMode,
+          columns: cols,
+          capabilities: nativeCapabilities,
+        },
+        nativeWarnings,
+      );
+      const rasterized = await rasterizeDocumentLines(
+        documentResult.lines,
+        [],
+        {
+          useUnicode,
+          cutMode: profile.cutMode,
+          arabicShaping: capabilities.shaping.arabic,
+          columns: cols,
+          language: 'en',
+          capabilities,
+          requestPrefix: 'payment-ticket',
+        },
+        documentResult.rasterGroups,
+      );
+      if (rasterized.rasterSelected && !rasterized.rasterFailed) {
+        data = rasterized.data;
+        warnings.push(...rasterized.warnings);
+      } else {
+        data = nativeData;
+        warnings.push(...nativeWarnings, ...rasterized.warnings);
+      }
+    } else {
+      const nativeDoc = buildTicketDocument(capabilities);
+      data = buildEscPos(
+        nativeDoc.lines,
+        useUnicode,
+        {
+          cutMode: profile.cutMode,
+          columns: cols,
+          capabilities,
+        },
+        warnings,
+      );
+    }
+
+    if (hasFinancialPrintWarning(warnings)) {
+      return {
+        ok: false,
+        detail: makeFinancialPrintRefusalMessage(warnings),
+        failureClass: 'unsupported',
+        warnings,
+      };
+    }
+
+    if (options.preview) {
+      return { ok: true, preview: true, bytes: Array.from(data), warnings };
+    }
+
+    if (printer?.connection_type === 'webusb') {
+      return {
+        ok: true,
+        bytes: Array.from(data),
+        connection_type: 'webusb',
+        warnings,
+      };
+    }
+
+    const dispatch = await dispatchPrint(printer, data, options.signal);
+    return warnings.length > 0 ? { ...dispatch, warnings } : dispatch;
+  } catch (error: unknown) {
+    console.error('[Printer] Payment ticket print error:', error);
+    return { ok: false, detail: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+export type PaymentTicketPrintResult = PrintResult & {
+  bytes?: number[] | Buffer;
+  preview?: boolean;
+  connection_type?: string;
+};
+
+export async function printPaymentTicketDetailed(
+  ...args: Parameters<typeof printPaymentTicket>
+): Promise<PaymentTicketPrintResult> {
+  const id = correlationId();
+  try {
+    const dispatch = await printPaymentTicket(...args);
+    const stage =
+      !dispatch.ok && hasFinancialPrintWarning(dispatch.warnings || []) ? 'prepare' : 'dispatch';
+    const result: PaymentTicketPrintResult = dispatch.ok
+      ? {
+          ok: true,
+          correlationId: id,
+          stage: 'dispatch',
+          warnings: dispatch.warnings,
+          bytes: dispatch.bytes,
+          preview: dispatch.preview,
+          connection_type: dispatch.connection_type,
+          ...recoveredFacts(dispatch),
+        }
+      : {
+          ok: false,
+          code: 'print.payment_ticket.failed',
+          correlationId: id,
+          stage,
+          detail: dispatch.detail,
+          failureClass: dispatch.failureClass || classifyPrintFailure(dispatch.detail),
+          platformErrorCode:
+            dispatch.platformErrorCode || extractPlatformErrorCode(dispatch.detail),
+          jobId: dispatch.jobId,
+          driverName: dispatch.driverName,
+          queuePort: dispatch.queuePort,
+          printerStatus: dispatch.printerStatus,
+          warnings: dispatch.warnings,
+        };
+    if (!result.ok) reportPrintFailure('payment_ticket', result, args[2]?.targetPrinter);
+    else capturePostHogPrintRecovered({ kind: 'payment_ticket', ...result });
+    return result;
+  } catch (error) {
+    const detail = (error as Error).message;
+    const result: PrintResult = {
+      ok: false,
+      code: 'print.payment_ticket.failed',
+      correlationId: id,
+      stage: 'dispatch',
+      detail,
+      failureClass: classifyPrintFailure(detail),
+      platformErrorCode: extractPlatformErrorCode(detail),
+    };
+    reportPrintFailure('payment_ticket', result, args[2]?.targetPrinter);
     return result;
   }
 }
@@ -1349,10 +1885,18 @@ export async function printDeliverySlipDetailed(
 /**
  * Report print failure via telemetry tiers (best-effort, non-blocking).
  */
-function reportPrintFailure(kind: 'receipt' | 'kot' | 'delivery_slip', result: PrintResult): void {
+function reportPrintFailure(
+  kind: 'receipt' | 'kot' | 'delivery_slip' | 'payment_ticket',
+  result: PrintResult,
+  printerOverride?: { connection_type?: unknown; name?: unknown } | null,
+): void {
   let connectionType = 'unknown';
+  let printerName: string | undefined;
   try {
-    const configured = getPrinterConfig()?.connection_type;
+    const config = getPrinterConfig();
+    const name = printerOverride?.name ?? config?.name;
+    printerName = typeof name === 'string' ? name : undefined;
+    const configured = printerOverride?.connection_type ?? config?.connection_type;
     if (configured === 'network' || configured === 'usb' || configured === 'webusb')
       connectionType = configured;
   } catch {
@@ -1361,11 +1905,30 @@ function reportPrintFailure(kind: 'receipt' | 'kot' | 'delivery_slip', result: P
 
   const failureClass = result.failureClass || classifyPrintFailure(result.detail);
   const pointStage = failureClass === 'timeout' ? 'timeout' : 'queue';
+  const diagnostics = printFailureFacts({
+    detail: result.detail,
+    connectionType,
+    platformErrorCode: result.platformErrorCode,
+    driverName: result.driverName,
+    queuePort: result.queuePort,
+  });
   cloudSync.captureOperationFailure({
     capture_point: `fc.backend.printer.${kind}.${pointStage}`,
     outcome: result.stage === 'prepare' ? 'not_applied' : 'unknown',
     correlation_id: result.correlationId,
-    facts: { connection_type: connectionType, failure_class: failureClass, kind },
+    facts: { connection_type: connectionType, failure_class: failureClass, kind, ...diagnostics },
+  });
+  capturePostHogPrintFailure({
+    kind,
+    connection_type: connectionType,
+    failure_class: failureClass,
+    correlation_id: result.correlationId,
+    diagnostics,
+    detail:
+      result.warnings && hasFinancialPrintWarning(result.warnings)
+        ? makeFinancialPrintRefusalMessage(result.warnings, false)
+        : result.detail,
+    printer_name: printerName,
   });
 }
 
@@ -1379,7 +1942,13 @@ export async function printReceiptDetailed(
     const stage =
       !dispatch.ok && hasFinancialPrintWarning(dispatch.warnings || []) ? 'prepare' : 'dispatch';
     const result: PrintResult = dispatch.ok
-      ? { ok: true, correlationId: id, stage: 'dispatch', warnings: dispatch.warnings }
+      ? {
+          ok: true,
+          correlationId: id,
+          stage: 'dispatch',
+          warnings: dispatch.warnings,
+          ...recoveredFacts(dispatch),
+        }
       : {
           ok: false,
           code: 'print.receipt.failed',
@@ -1391,10 +1960,12 @@ export async function printReceiptDetailed(
             dispatch.platformErrorCode || extractPlatformErrorCode(dispatch.detail),
           jobId: dispatch.jobId,
           driverName: dispatch.driverName,
+          queuePort: dispatch.queuePort,
           printerStatus: dispatch.printerStatus,
           warnings: dispatch.warnings,
         };
     if (!result.ok) reportPrintFailure('receipt', result);
+    else capturePostHogPrintRecovered({ kind: 'receipt', ...result });
     return result;
   } catch (error) {
     const detail = (error as Error).message;
@@ -1417,7 +1988,13 @@ export async function printKOTDetailed(...args: Parameters<typeof printKOT>): Pr
   try {
     const dispatch = await printKOT(...args);
     const result: PrintResult = dispatch.ok
-      ? { ok: true, correlationId: id, stage: 'dispatch', warnings: dispatch.warnings }
+      ? {
+          ok: true,
+          correlationId: id,
+          stage: 'dispatch',
+          warnings: dispatch.warnings,
+          ...recoveredFacts(dispatch),
+        }
       : {
           ok: false,
           code: 'print.kot.failed',
@@ -1429,10 +2006,12 @@ export async function printKOTDetailed(...args: Parameters<typeof printKOT>): Pr
             dispatch.platformErrorCode || extractPlatformErrorCode(dispatch.detail),
           jobId: dispatch.jobId,
           driverName: dispatch.driverName,
+          queuePort: dispatch.queuePort,
           printerStatus: dispatch.printerStatus,
           warnings: dispatch.warnings,
         };
-    if (!result.ok) reportPrintFailure('kot', result);
+    if (!result.ok) reportPrintFailure('kot', result, args[4]);
+    else capturePostHogPrintRecovered({ kind: 'kot', ...result });
     return result;
   } catch (error) {
     const detail = (error as Error).message;
@@ -1445,7 +2024,7 @@ export async function printKOTDetailed(...args: Parameters<typeof printKOT>): Pr
       failureClass: classifyPrintFailure(detail),
       platformErrorCode: extractPlatformErrorCode(detail),
     };
-    reportPrintFailure('kot', result);
+    reportPrintFailure('kot', result, args[4]);
     return result;
   }
 }
@@ -1477,18 +2056,23 @@ export interface PrinterContext {
   capabilities: ThermalPrinterCapabilities;
 }
 
-/** Resolves profile, column count, and capabilities aligned with printer paper_width. */
+/**
+ * Resolves profile, layout column count, and capabilities aligned with printer paper_width and
+ * text_size. `columns` is the width document layout must target; extra large text halves it.
+ */
 export function resolvePrinterContext(
   printer: any,
   arabicShapingOverride?: boolean,
 ): PrinterContext {
   const profile = resolvePrinterProfile(printer);
-  const columns = getColumnsForPrinter(printer, profile);
-  const capabilities = capabilitiesForPrinter(
+  const textSize = normalizePrinterTextSize(printer?.text_size);
+  const columns = layoutColumnsForTextSize(getColumnsForPrinter(printer, profile), textSize);
+  const baseCapabilities = capabilitiesForPrinter(
     profile,
     printer?.paper_width || profile.defaultPaperWidth,
     arabicShapingOverride,
   );
+  const capabilities = textSize === 'normal' ? baseCapabilities : { ...baseCapabilities, textSize };
   return { profile, columns, capabilities };
 }
 
@@ -1501,14 +2085,11 @@ async function dispatchPrint(
     case 'network':
       return await printViaNetwork(printer.ip_address, printer.port || 9100, data, signal);
     case 'usb':
-      if (isMasBuild) {
-        if (process.platform === 'darwin') {
-          return await printViaLocalIpp(data, printer.name, signal);
-        }
+      if (isMasRuntime() && process.platform !== 'darwin') {
         const detail =
           'USB printers are not supported in the App Store build. Use a network printer.';
         console.log(`[Printer] ${detail}`);
-        return { ok: false, detail };
+        return { ok: false, detail, failureClass: classifyPrintFailure(detail) };
       }
       return await printViaUSB(data, printer.name, signal);
     case 'webusb':
@@ -1600,6 +2181,86 @@ export async function printMenuDocument(
   }
 }
 
+/** Prints one slip per table: text, a raster QR code centered on the paper, text, then a cut. */
+export async function printTableQrDocument(
+  slips: readonly TableQrSlip[],
+  signal?: AbortSignal,
+  targetPrinter?: unknown,
+): Promise<DispatchResult & { bytes?: Buffer; connection_type?: string }> {
+  try {
+    if (signal?.aborted) return { ok: false, detail: 'Print cancelled during shutdown' };
+    const printer = targetPrinter || getPrinterConfig();
+    if (!printer) return { ok: false, detail: 'No printer configured' };
+    const { profile, columns, capabilities } = resolvePrinterContext(printer);
+    const dots = dotsForPaperWidth(String(printer.paper_width || profile.defaultPaperWidth)) ?? 384;
+    const segment = async (lines: string[], language: string) => {
+      const warnings: PrintWarning[] = [];
+      const data = buildEscPos(
+        lines,
+        false,
+        {
+          cutMode: profile.cutMode,
+          arabicShaping: capabilities.shaping.arabic,
+          columns,
+          language,
+          capabilities,
+        },
+        warnings,
+      );
+      if (!rasterCapabilityEnabled(capabilities)) return { data, warnings, failed: false };
+      const raster = await rasterizeDocumentLines(lines, warnings, {
+        useUnicode: false,
+        cutMode: profile.cutMode,
+        arabicShaping: capabilities.shaping.arabic,
+        columns,
+        language,
+        capabilities,
+        requestPrefix: 'table-qr',
+      });
+      return { data: raster.data, warnings: raster.warnings, failed: raster.rasterFailed };
+    };
+
+    const parts: Buffer[] = [];
+    const warnings: PrintWarning[] = [];
+    for (const slip of slips) {
+      const text = slipTextLines(slip, columns, capabilities);
+      const before = await segment(text.before, slip.language);
+      const after = await segment(text.after, slip.language);
+      if (before.failed || after.failed) {
+        return {
+          ok: false,
+          detail: 'Table code raster rendering failed',
+          warnings: [...before.warnings, ...after.warnings],
+        };
+      }
+      warnings.push(...before.warnings, ...after.warnings);
+      parts.push(
+        before.data,
+        Buffer.from([0x1b, 0x61, 0x00]),
+        Buffer.from(qrRasterBytes(slip, dots).bytes),
+        after.data,
+      );
+    }
+    if (warnings.length > 0) {
+      return {
+        ok: false,
+        detail: 'Table code text is not supported by the selected printer',
+        warnings,
+      };
+    }
+    const data = Buffer.concat(parts);
+    if (printer.connection_type === 'webusb') {
+      return { ok: true, bytes: data, connection_type: 'webusb' };
+    }
+    const result = await dispatchPrint(printer, data, signal);
+    return { ...result, bytes: data, connection_type: printer.connection_type };
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    console.error('[Printer] Table code print failed:', detail);
+    return { ok: false, detail };
+  }
+}
+
 export function prepareReceipt(
   order: any,
   bill: any,
@@ -1627,7 +2288,6 @@ export function prepareReceipt(
 
   const { profile, columns, capabilities } = resolvePrinterContext(printer, arabicShapingOverride);
   const warnings: PrintWarning[] = [];
-  const nativeCapabilities = nativeFallbackCapabilities(capabilities);
   const data = formatReceipt(
     order,
     bill,
@@ -1638,10 +2298,10 @@ export function prepareReceipt(
     isReprint,
     profile.cutMode,
     warnings,
-    nativeCapabilities.shaping.arabic,
+    capabilities.shaping.arabic,
     language,
     additionalLanguage,
-    nativeCapabilities,
+    capabilities,
   );
   return { printer, data, warnings, columns };
 }
@@ -1650,6 +2310,8 @@ type RasterDocumentLines = {
   lines: string[];
   warnings: PrintWarning[];
   rasterGroups?: readonly RasterSemanticLineGroup[];
+  /** Width the lines were laid out for when it differs from the printer's. */
+  columns?: number;
 };
 type RasterBusinessInput = Record<string, unknown> | null | undefined;
 
@@ -1678,16 +2340,61 @@ export function receiptDocumentLines(
   };
   const rasterBiz = { ...biz };
   const selection = parseBillTemplateSelection(template);
-  if (selection?.source === 'pack' || selection?.source === 'merchant') return null;
-  const normalizedTemplate = normalizeReceiptTemplate(
-    selection?.source === 'core' ? selection.id : template,
-  );
+  if (selection?.source === 'merchant') {
+    const result = renderMerchantReceiptViaDocument(
+      order as Record<string, unknown>,
+      bill as Record<string, unknown>,
+      rasterBiz,
+      selection.id,
+      {
+        columns,
+        language,
+        ...(additionalLanguage !== undefined ? { additionalLanguage } : {}),
+        isReprint,
+        useUnicode,
+        arabicShaping,
+        cutMode,
+        capabilities,
+      },
+    );
+    return { lines: result.lines, warnings: result.warnings, rasterGroups: result.rasterGroups };
+  }
+  const installedPack =
+    selection?.source === 'pack' ? loadInstalledPrintTemplate(selection.id) : null;
+  if (installedPack) {
+    const warnings: PrintWarning[] = [];
+    const result = pluginReceiptLines(
+      installedPack,
+      order,
+      bill,
+      rasterBiz,
+      columns,
+      useUnicode,
+      isReprint,
+      warnings,
+      arabicShaping,
+      language,
+      capabilities,
+    );
+    return {
+      lines: result.lines,
+      warnings,
+      rasterGroups: result.rasterGroups,
+      columns: result.columns,
+    };
+  }
+  // A missing pack template prints the classic layout without the second language, as natively.
+  const normalizedTemplate =
+    selection?.source === 'pack'
+      ? 'classic'
+      : normalizeReceiptTemplate(selection?.source === 'core' ? selection.id : template);
+  const rasterLanguage = selection?.source === 'pack' ? undefined : additionalLanguage;
   const result =
     normalizedTemplate === 'compact'
       ? renderCompactReceiptViaDocument(order, bill, rasterBiz, {
           columns,
           language,
-          ...(additionalLanguage !== undefined ? { additionalLanguage } : {}),
+          ...(rasterLanguage !== undefined ? { additionalLanguage: rasterLanguage } : {}),
           isReprint,
           useUnicode,
           arabicShaping,
@@ -1699,7 +2406,7 @@ export function receiptDocumentLines(
       : renderClassicReceiptViaDocument(order, bill, rasterBiz, {
           columns,
           language,
-          ...(additionalLanguage !== undefined ? { additionalLanguage } : {}),
+          ...(rasterLanguage !== undefined ? { additionalLanguage: rasterLanguage } : {}),
           isReprint,
           useUnicode,
           arabicShaping,
@@ -1730,16 +2437,30 @@ async function rasterizeDocumentLines(
   rasterSelected: boolean;
   rasterFailed: boolean;
 }> {
-  const financialRasterContent = (rasterGroups ?? []).some((group) => {
-    const sourceLines =
-      group.sourceLines ?? lines.slice(group.lineIndex, group.lineIndex + group.lineCount);
-    return sourceLines.some((line, index) => {
-      const financial = group.financialSourceLines?.[index] ?? group.financial === true;
-      return (
-        financial && line.length > 0 && !isThermalTextRepresentable(line, options.capabilities)
+  let financialRasterText = '';
+  const financialRasterContent =
+    (rasterGroups ?? []).some((group) => {
+      const sourceLines =
+        group.sourceLines ?? lines.slice(group.lineIndex, group.lineIndex + group.lineCount);
+      return sourceLines.some((line, index) => {
+        const financial = group.financialSourceLines?.[index] ?? group.financial === true;
+        const unsupported =
+          financial && line.length > 0 && !isThermalTextRepresentable(line, options.capabilities);
+        if (unsupported) financialRasterText = line;
+        return unsupported;
+      });
+    }) ||
+    lines.some((line) => {
+      if (!line.includes('{FINANCIAL}')) return false;
+      const text = line.replace(
+        /\{(?:\/?(?:CENTER|BOLD|DOUBLE_HEIGHT|DOUBLE_WIDTH|FONT_B)|INIT|CUT|FEED|STORE_NAME|FINANCIAL)\}/g,
+        '',
       );
+      const unsupported =
+        text.length > 0 && !isThermalTextRepresentable(text, options.capabilities);
+      if (unsupported && !financialRasterText) financialRasterText = text;
+      return unsupported;
     });
-  });
   let selectedFinancial = financialRasterContent;
   const failureResult = (error: unknown) => {
     const message = error instanceof Error ? error.message : String(error);
@@ -1749,7 +2470,7 @@ async function rasterizeDocumentLines(
     );
     warnings.push({
       field: financial ? 'financial row' : 'raster renderer',
-      text: '',
+      text: financial ? financialRasterText : '',
       message: `Raster rendering failed: ${message}`,
       kind: financial ? 'financial' : 'line',
     });
@@ -1758,15 +2479,32 @@ async function rasterizeDocumentLines(
   let renderer: Pick<import('./raster-renderer').ChromiumRasterRenderer, 'render'> | undefined;
   let result = failureResult(new Error('Raster renderer was not initialized'));
   try {
-    const { getSharedRasterRenderer, renderUnsupportedRasterLines } =
-      await import('./raster-renderer');
-    renderer = getSharedRasterRenderer();
-    const raster = await renderUnsupportedRasterLines(
-      renderer,
+    const {
+      getSharedRasterRenderer,
+      renderUnsupportedRasterLines,
+      whenRasterRendererReady,
+      applyTextSizeToRasterInput,
+    } = await import('./raster-renderer');
+    const lazyRenderer: Pick<import('./raster-renderer').ChromiumRasterRenderer, 'render'> = {
+      render: async (request) => {
+        if (!renderer) {
+          await whenRasterRendererReady();
+          renderer = getSharedRasterRenderer();
+        }
+        return await renderer.render(request);
+      },
+    };
+    const enlarged = applyTextSizeToRasterInput(
       lines,
+      rasterGroups,
+      options.capabilities.textSize ?? 'normal',
+    );
+    const raster = await renderUnsupportedRasterLines(
+      lazyRenderer,
+      enlarged.lines,
       options.capabilities,
       options.requestPrefix,
-      rasterGroups,
+      enlarged.groups,
     );
     selectedFinancial =
       raster.units.some((unit) => unit.unit.financial) ||
@@ -1824,6 +2562,7 @@ export async function rasterizePrintDocumentForWebUsb(
     useUnicode: boolean;
     arabicShaping: boolean;
     timezone?: string;
+    textSize?: PrinterTextSize;
   },
 ): Promise<
   | {
@@ -1836,11 +2575,14 @@ export async function rasterizePrintDocumentForWebUsb(
   | { ok: false; error: string }
 > {
   const profile = resolvePrinterProfile({ profile_id: profileId });
-  const capabilities = capabilitiesForPrinter(
+  const textSize = normalizePrinterTextSize(options.textSize);
+  const baseCapabilities = capabilitiesForPrinter(
     profile,
     `cols-${options.columns}`,
     options.arabicShaping,
   );
+  const capabilities = textSize === 'normal' ? baseCapabilities : { ...baseCapabilities, textSize };
+  const layoutColumns = layoutColumnsForTextSize(options.columns, textSize);
   if (!rasterCapabilityEnabled(capabilities, 'mixed'))
     return { ok: false, error: 'Raster output is not enabled for this printer profile' };
   const rasterGroups: RasterSemanticLineGroup[] = [];
@@ -1848,6 +2590,7 @@ export async function rasterizePrintDocumentForWebUsb(
     template === 'compact'
       ? renderBillDocumentToCompactLines(document, {
           ...options,
+          columns: layoutColumns,
           preserveCurrencySymbol: true,
           cutMode: profile.cutMode,
           capabilities,
@@ -1856,6 +2599,7 @@ export async function rasterizePrintDocumentForWebUsb(
         })
       : renderBillDocumentToClassicLines(document, {
           ...options,
+          columns: layoutColumns,
           preserveCurrencySymbol: true,
           cutMode: profile.cutMode,
           capabilities,
@@ -1867,6 +2611,7 @@ export async function rasterizePrintDocumentForWebUsb(
     [],
     {
       ...options,
+      columns: layoutColumns,
       cutMode: profile.cutMode,
       capabilities,
       requestPrefix: 'webusb-receipt',
@@ -1880,7 +2625,7 @@ export async function rasterizePrintDocumentForWebUsb(
     ok: true,
     data: result.data,
     warnings: result.warnings,
-    rasterSelected: result.rasterSelected,
+    rasterSelected: result.rasterSelected || lines.some((line) => line.startsWith('{RAW_BYTES:')),
     rasterFailed: result.rasterFailed,
   };
 }
@@ -1895,6 +2640,7 @@ export async function rasterizeKotDocumentForWebUsb(
     timezone?: string;
     useUnicode: boolean;
     arabicShaping: boolean;
+    textSize?: PrinterTextSize;
   },
 ): Promise<
   | {
@@ -1907,16 +2653,20 @@ export async function rasterizeKotDocumentForWebUsb(
   | { ok: false; error: string }
 > {
   const profile = resolvePrinterProfile({ profile_id: profileId });
-  const capabilities = capabilitiesForPrinter(
+  const textSize = normalizePrinterTextSize(options.textSize);
+  const baseCapabilities = capabilitiesForPrinter(
     profile,
     `cols-${options.columns}`,
     options.arabicShaping,
   );
+  const capabilities = textSize === 'normal' ? baseCapabilities : { ...baseCapabilities, textSize };
+  const layoutColumns = layoutColumnsForTextSize(options.columns, textSize);
   if (!rasterCapabilityEnabled(capabilities, 'mixed'))
     return { ok: false, error: 'Raster output is not enabled for this printer profile' };
   const rasterGroups: RasterSemanticLineGroup[] = [];
   const lines = renderKotDocumentToLines(document, {
     ...options,
+    columns: layoutColumns,
     cutMode: profile.cutMode,
     capabilities,
     rasterGroups,
@@ -1926,6 +2676,7 @@ export async function rasterizeKotDocumentForWebUsb(
     [],
     {
       ...options,
+      columns: layoutColumns,
       cutMode: profile.cutMode,
       capabilities,
       requestPrefix: 'webusb-kot',
@@ -1980,7 +2731,7 @@ async function rasterizeReceiptIfEnabled(
       useUnicode,
       cutMode: profile.cutMode,
       arabicShaping: capabilities.shaping.arabic,
-      columns: prepared.columns,
+      columns: document.columns ?? prepared.columns,
       language: normalizePrintLanguage(language),
       capabilities,
       requestPrefix: 'receipt',
@@ -1990,7 +2741,7 @@ async function rasterizeReceiptIfEnabled(
   if (result.rasterFailed) {
     return { ...prepared, warnings: [...prepared.warnings, ...result.warnings] };
   }
-  return result.rasterSelected
+  return result.rasterSelected || document.lines.some((line) => line.startsWith('{RAW_BYTES:'))
     ? { ...prepared, data: result.data, warnings: result.warnings }
     : prepared;
 }
@@ -2029,10 +2780,6 @@ export function formatReceipt(
   };
   // Merchant templates resolve through document pipeline; pack templates use compliance renderer.
   const selection = parseBillTemplateSelection(template);
-  const templateCapabilities =
-    selection?.source === 'pack' || selection?.source === 'merchant'
-      ? capabilities && { ...capabilities, raster: { ...capabilities.raster, enabled: false } }
-      : capabilities;
   if (selection?.source === 'pack') {
     return renderPluginReceipt(
       loadInstalledPrintTemplate(selection.id),
@@ -2046,7 +2793,7 @@ export function formatReceipt(
       warnings,
       arabicShaping,
       lang,
-      templateCapabilities,
+      capabilities,
     );
   }
   if (selection?.source === 'merchant') {
@@ -2060,7 +2807,7 @@ export function formatReceipt(
       useUnicode,
       arabicShaping,
       cutMode,
-      capabilities: templateCapabilities,
+      capabilities,
     });
     if (warnings && result.warnings.length > 0) warnings.push(...result.warnings);
     return result.data;
@@ -2114,7 +2861,7 @@ export function normalizeReceiptTemplate(template?: string): 'classic' | 'compac
   return 'classic';
 }
 
-function renderPluginReceipt(
+export function renderPluginReceipt(
   template: ReturnType<typeof loadInstalledPrintTemplate>,
   order: any,
   bill: any,
@@ -2143,6 +2890,55 @@ function renderPluginReceipt(
       undefined,
       capabilities,
     );
+  const nativeCapabilities = capabilities ? nativeFallbackCapabilities(capabilities) : undefined;
+  const rendered = pluginReceiptLines(
+    template,
+    order,
+    bill,
+    biz,
+    cols,
+    useUnicode,
+    isReprint,
+    warnings,
+    arabicShaping,
+    lang,
+    nativeCapabilities,
+  );
+  return buildEscPos(
+    rendered.lines,
+    useUnicode,
+    {
+      cutMode,
+      arabicShaping,
+      columns: rendered.columns,
+      language: lang,
+      capabilities: nativeCapabilities,
+      financialLineRanges: rendered.financialLineRanges,
+    },
+    warnings,
+  );
+}
+
+type PluginReceiptLines = {
+  lines: string[];
+  columns: number;
+  financialLineRanges: Array<{ lineIndex: number; lineCount: number }>;
+  rasterGroups: RasterSemanticLineGroup[];
+};
+
+export function pluginReceiptLines(
+  template: NonNullable<ReturnType<typeof loadInstalledPrintTemplate>>,
+  order: unknown,
+  bill: unknown,
+  biz: unknown,
+  cols: number,
+  useUnicode: boolean,
+  isReprint: boolean,
+  warnings?: PrintWarning[],
+  arabicShaping: boolean = false,
+  lang: string = 'en',
+  capabilities?: ThermalPrinterCapabilities,
+): PluginReceiptLines {
   const renderer = parseJson(template.renderer_json, {}) as { id?: string; version?: number };
   const payload = parseJson(template.template_payload_json, {}) as any;
   if (
@@ -2152,8 +2948,13 @@ function renderPluginReceipt(
   ) {
     throw new Error(`Unsupported receipt plugin renderer for template ${template.template_id}`);
   }
-  const profile = selectTemplateWidthProfile(payload, cols, warnings);
-  return renderEscposLineTemplateV1(
+  const profile = selectTemplateRenderProfile(
+    payload,
+    cols,
+    capabilities?.textSize ?? 'normal',
+    warnings,
+  );
+  return escposLineTemplateV1Lines(
     payload,
     profile,
     order,
@@ -2161,8 +2962,6 @@ function renderPluginReceipt(
     biz,
     useUnicode,
     isReprint,
-    cutMode,
-    warnings,
     arabicShaping,
     lang,
     capabilities,
@@ -2175,6 +2974,211 @@ function parseJson(raw: string, fallback: unknown): unknown {
   } catch {
     return fallback;
   }
+}
+
+/**
+ * Picks the pack width profile by physical paper width, then reflows its layout when enlarged text
+ * narrows the target column count.
+ */
+export function selectTemplateRenderProfile(
+  payload: any,
+  layoutColumns: number,
+  textSize: PrinterTextSize,
+  warnings?: PrintWarning[],
+): { columns: number; layout: any } {
+  const selected = selectTemplateWidthProfile(
+    payload,
+    physicalColumnsForTextSize(layoutColumns, textSize),
+    warnings,
+  );
+  const columns = layoutColumnsForTextSize(selected.columns, textSize);
+  if (columns >= selected.columns) {
+    return { ...selected, columns };
+  }
+  return {
+    ...selected,
+    columns,
+    layout: reflowTemplateLayout(selected.layout, columns),
+  };
+}
+
+function compactPluginColumnFloor(key: string | undefined, width: number): number {
+  switch (key) {
+    case 'quantity':
+      return Math.min(width, 3);
+    case 'taxRate':
+      return Math.min(width, 4);
+    case 'rate':
+    case 'amount':
+      return Math.min(width, 6);
+    default:
+      return Math.min(width, 6);
+  }
+}
+
+function reflowPluginLineItems(
+  lineItems: Record<string, unknown>,
+  targetColumns: number,
+): Record<string, unknown> {
+  const configured = lineItems?.columns as PluginLineColumn[] | undefined;
+  if (!Array.isArray(configured) || configured.length === 0) return lineItems;
+  const validIndices: number[] = [];
+  for (let i = 0; i < configured.length; i += 1) {
+    const col = configured[i];
+    if (col?.key && Number.isInteger(Number(col?.width)) && Number(col?.width) > 0) {
+      validIndices.push(i);
+    }
+  }
+  if (validIndices.length === 0) return lineItems;
+
+  const rawGap = Number(lineItems?.gap);
+  const configuredGap = Number.isInteger(rawGap) && rawGap >= 0 && rawGap <= 4 ? rawGap : 0;
+  const origWidths = validIndices.map((index) => Number(configured[index].width));
+  const currentTotal =
+    origWidths.reduce((sum, width) => sum + width, 0) +
+    configuredGap * Math.max(0, validIndices.length - 1);
+  if (currentTotal <= targetColumns) return lineItems;
+
+  const gap =
+    validIndices.length <= 1 || configuredGap === 0 || targetColumns < validIndices.length * 2
+      ? 0
+      : 1;
+  const available = Math.max(
+    validIndices.length,
+    targetColumns - gap * Math.max(0, validIndices.length - 1),
+  );
+  const widths = validIndices.map((index, pos) =>
+    compactPluginColumnFloor(configured[index]?.key, origWidths[pos]),
+  );
+  const sum = widths.reduce((acc, width) => acc + width, 0);
+
+  if (sum < available) {
+    let extra = available - sum;
+    const itemPos = validIndices.findIndex((index) => isPluginItemColumn(configured[index]));
+    const minItemShare =
+      itemPos >= 0 ? Math.min(origWidths[itemPos], Math.ceil(available * 0.45)) : 0;
+    if (itemPos >= 0 && widths[itemPos] < minItemShare) {
+      const add = Math.min(extra, minItemShare - widths[itemPos]);
+      widths[itemPos] += add;
+      extra -= add;
+    }
+    for (const key of ['amount', 'rate', 'quantity', 'taxRate']) {
+      if (extra <= 0) break;
+      const pos = validIndices.findIndex((index) => configured[index]?.key === key);
+      if (pos < 0) continue;
+      const cap =
+        key === 'amount'
+          ? Math.min(origWidths[pos], 9)
+          : key === 'rate'
+            ? Math.min(origWidths[pos], 7)
+            : Math.min(origWidths[pos], 4);
+      if (widths[pos] < cap) {
+        const add = Math.min(extra, cap - widths[pos]);
+        widths[pos] += add;
+        extra -= add;
+      }
+    }
+    if (extra > 0) {
+      const targetPos = itemPos >= 0 ? itemPos : 0;
+      widths[targetPos] += extra;
+    }
+  } else if (sum > available) {
+    let deficit = sum - available;
+    const shrinkOrder: Array<{ match: (col: PluginLineColumn) => boolean; minWidth: number }> = [
+      { match: (col) => isPluginItemColumn(col), minWidth: 4 },
+      { match: (col) => col?.key === 'quantity', minWidth: 2 },
+      { match: (col) => col?.key === 'rate' || col?.key === 'taxRate', minWidth: 4 },
+      { match: (col) => col?.key !== 'amount', minWidth: 1 },
+      { match: () => true, minWidth: 1 },
+    ];
+    for (const rule of shrinkOrder) {
+      for (let pos = 0; pos < validIndices.length && deficit > 0; pos += 1) {
+        const col = configured[validIndices[pos]];
+        if (!rule.match(col)) continue;
+        const reducible = Math.max(0, widths[pos] - rule.minWidth);
+        if (reducible > 0) {
+          const take = Math.min(deficit, reducible);
+          widths[pos] -= take;
+          deficit -= take;
+        }
+      }
+    }
+  }
+
+  const nextColumns = configured.map((col) => ({ ...col }));
+  validIndices.forEach((colIndex, pos) => {
+    const col = nextColumns[colIndex];
+    const origWidth = origWidths[pos];
+    const nextWidth = widths[pos];
+    col.width = nextWidth;
+    if (
+      isPluginItemColumn(col) &&
+      col.wrap === true &&
+      nextWidth < origWidth &&
+      typeof col.maxLines === 'number' &&
+      Number.isInteger(col.maxLines) &&
+      col.maxLines > 0
+    ) {
+      col.maxLines = Math.ceil((col.maxLines * origWidth) / nextWidth);
+    }
+  });
+
+  return {
+    ...lineItems,
+    ...(Number.isInteger(rawGap) ? { gap } : {}),
+    columns: nextColumns,
+  };
+}
+
+function reflowTemplateLayout(layout: unknown, targetColumns: number): unknown {
+  if (!layout || typeof layout !== 'object' || targetColumns <= 0) return layout;
+  const layoutRecord = layout as Record<string, unknown>;
+  const rawLineItems =
+    layoutRecord.lineItems && typeof layoutRecord.lineItems === 'object'
+      ? (layoutRecord.lineItems as Record<string, unknown>)
+      : undefined;
+  const nextLineItems = rawLineItems
+    ? reflowPluginLineItems(rawLineItems, targetColumns)
+    : layoutRecord.lineItems;
+
+  const rawTaxSummary =
+    layoutRecord.taxSummary && typeof layoutRecord.taxSummary === 'object'
+      ? (layoutRecord.taxSummary as Record<string, unknown>)
+      : undefined;
+  let nextTaxSummary: unknown = layoutRecord.taxSummary;
+  const labelWidth = Number(rawTaxSummary?.labelWidth);
+  const amountWidth = Number(rawTaxSummary?.amountWidth);
+  if (
+    rawTaxSummary &&
+    Number.isInteger(labelWidth) &&
+    Number.isInteger(amountWidth) &&
+    labelWidth > 0 &&
+    amountWidth > 0
+  ) {
+    const gap = targetColumns >= 3 ? 1 : 0;
+    if (labelWidth + amountWidth + gap > targetColumns) {
+      const minLabel = Math.min(
+        labelWidth,
+        Math.min(8, Math.max(1, Math.floor(targetColumns / 2))),
+      );
+      const nextAmountWidth = Math.max(1, Math.min(amountWidth, targetColumns - gap - minLabel));
+      const nextLabelWidth = Math.max(1, targetColumns - gap - nextAmountWidth);
+      nextTaxSummary = {
+        ...rawTaxSummary,
+        labelWidth: nextLabelWidth,
+        amountWidth: nextAmountWidth,
+      };
+    }
+  }
+
+  if (nextLineItems === layoutRecord.lineItems && nextTaxSummary === layoutRecord.taxSummary) {
+    return layout;
+  }
+  return {
+    ...layoutRecord,
+    ...(nextLineItems !== layoutRecord.lineItems ? { lineItems: nextLineItems } : {}),
+    ...(nextTaxSummary !== layoutRecord.taxSummary ? { taxSummary: nextTaxSummary } : {}),
+  };
 }
 
 function selectTemplateWidthProfile(
@@ -2218,7 +3222,7 @@ const TEMPLATE_ROW_TO_CHARGE_ID: Partial<Record<TemplateChargeRowId, string>> = 
   packagingCharge: 'packaging_charge',
 };
 
-function renderEscposLineTemplateV1(
+function escposLineTemplateV1Lines(
   payload: any,
   profile: { columns: number; layout: any },
   order: any,
@@ -2226,18 +3230,47 @@ function renderEscposLineTemplateV1(
   biz: any,
   useUnicode: boolean,
   isReprint: boolean,
-  cutMode: PrinterCutMode,
-  warnings?: PrintWarning[],
   arabicShaping: boolean = false,
   lang: string = 'en',
   capabilities?: ThermalPrinterCapabilities,
-): Buffer {
+): PluginReceiptLines {
   const lines: string[] = [];
   const financialLineRanges: Array<{ lineIndex: number; lineCount: number }> = [];
-  const pushFinancialLines = (financialLines: string[]): void => {
+  const rasterGroups: RasterSemanticLineGroup[] = [];
+  // The layout lets a raster fallback render the full row with its amount right-aligned.
+  const pushFinancialLines = (financialLines: string[], layout?: RasterTextLayout): void => {
     if (financialLines.length === 0) return;
-    financialLineRanges.push({ lineIndex: lines.length, lineCount: financialLines.length });
+    const lineIndex = lines.length;
+    financialLineRanges.push({ lineIndex, lineCount: financialLines.length });
+    rasterGroups.push({
+      groupId: `pack-financial-${lineIndex}`,
+      lineIndex,
+      lineCount: financialLines.length,
+      financial: true,
+      ...(layout
+        ? {
+            sourceLines: [layout.columns.map((column) => column.text).join(' ')],
+            sourceControlLines: [financialLines[0]],
+            sourceLayouts: [layout],
+            financialSourceLines: [true],
+          }
+        : {}),
+    });
     lines.push(...financialLines);
+  };
+  const summaryLayout = (label: string, value: string): RasterTextLayout => ({
+    kind: 'financial-summary',
+    columns: [
+      { text: label, align: 'left' },
+      { text: value.trimStart(), align: 'right' },
+    ],
+  });
+  const pushFinancialRow = (label: string, value: string, bold = false): void => {
+    const rows = financialRows(label, value, cols, lang, capabilities);
+    pushFinancialLines(
+      bold ? rows.map((line) => `{BOLD}${line}{/BOLD}`) : rows,
+      summaryLayout(label, value),
+    );
   };
   const cols = profile.columns;
   const layout = profile.layout || {};
@@ -2355,6 +3388,8 @@ function renderEscposLineTemplateV1(
   lines.push(dash);
 
   if (order.items) {
+    const amtLen = itemAmountWidth(order, prefix, locale, trimDecimals, cols, fractionDigits);
+    const itemNameLen = itemNameWidth(cols, amtLen);
     for (const item of order.items) {
       if (isExcludedFromBillReceipt(item.status)) continue;
       pushFinancialLines(
@@ -2369,23 +3404,47 @@ function renderEscposLineTemplateV1(
           lang,
           capabilities,
         ),
+        pluginItemLayout(
+          item,
+          layout,
+          cols,
+          prefix,
+          locale,
+          trimDecimals,
+          fractionDigits,
+          lang,
+          capabilities,
+        ),
       );
       if (pluginDetailLines(layout).includes('addons')) {
         for (const addon of parseAddons(item.addons)) {
-          const addonLines: string[] = [];
-          pushWrapped(
-            addonLines,
-            '  + ' +
-              addon.name +
-              (addon.price
-                ? ' ' + formatCurrency(addon.price, prefix, locale, trimDecimals, fractionDigits)
-                : ''),
-            cols,
-            lang,
-            capabilities,
-          );
-          if (addon.price) pushFinancialLines(addonLines);
-          else lines.push(...addonLines);
+          const quantitySuffix =
+            typeof addon.quantity === 'number' && addon.quantity > 1 ? ` x${addon.quantity}` : '';
+          const addonLabel = '  + ' + addon.name + quantitySuffix;
+          if (addon.price) {
+            const addonAmount = formatCurrency(
+              addon.price,
+              prefix,
+              locale,
+              trimDecimals,
+              fractionDigits,
+            );
+            const addonLines = addonRows(
+              addon,
+              itemNameLen,
+              amtLen,
+              cols,
+              prefix,
+              locale,
+              trimDecimals,
+              lang,
+              fractionDigits,
+              capabilities,
+            );
+            pushFinancialLines(addonLines, summaryLayout(addonLabel, addonAmount));
+          } else {
+            pushWrapped(lines, addonLabel, cols, lang, capabilities);
+          }
         }
       }
       if (pluginDetailLines(layout).includes('specialInstructions') && item.special_instructions) {
@@ -2408,14 +3467,9 @@ function renderEscposLineTemplateV1(
       normalize(resolveTemplateLabel(payload?.labels, 'subtotal', lang)),
       rowLabelWidth,
     );
-    pushFinancialLines(
-      financialRows(
-        label,
-        formatCurrency(bill.subtotal, prefix, locale, trimDecimals, fractionDigits),
-        cols,
-        lang,
-        capabilities,
-      ),
+    pushFinancialRow(
+      label,
+      formatCurrency(bill.subtotal, prefix, locale, trimDecimals, fractionDigits),
     );
   }
   if (Number(bill.discount_amount) > 0 && payload?.totals?.showDiscount !== false) {
@@ -2423,44 +3477,34 @@ function renderEscposLineTemplateV1(
       normalize(resolveTemplateLabel(payload?.labels, 'discount', lang)),
       rowLabelWidth,
     );
-    pushFinancialLines(
-      financialRows(
-        label,
-        '-' + formatCurrency(bill.discount_amount, prefix, locale, trimDecimals, fractionDigits),
-        cols,
-        lang,
-        capabilities,
-      ),
+    pushFinancialRow(
+      label,
+      '-' + formatCurrency(bill.discount_amount, prefix, locale, trimDecimals, fractionDigits),
     );
   }
   if (biz.show_tax_breakdown !== false && taxComponents.length > 0) {
     for (const tax of taxComponents) {
       if (tax.amount === 0) continue;
-      const rawLabel = tax.rate === null ? tax.title : `${tax.title} @${tax.rate}%`;
-      pushFinancialLines([
-        pluginSummaryRow(
-          rawLabel,
-          formatCurrency(tax.amount, prefix, locale, trimDecimals, fractionDigits),
-          layout,
-          cols,
-          lang,
-          capabilities,
-        ),
-      ]);
+      const hasRate = tax.rate !== null && tax.rate !== undefined && String(tax.rate).trim() !== '';
+      const rateToken = hasRate ? `@${String(tax.rate).trim()}%` : '';
+      if (hasRate) {
+        assertFinancialValueFitsColumns(rateToken, cols, 'tax rate');
+      }
+      const rawLabel = hasRate ? `${tax.title} ${rateToken}` : tax.title;
+      const taxAmount = formatCurrency(tax.amount, prefix, locale, trimDecimals, fractionDigits);
+      pushFinancialLines(
+        pluginSummaryRow(rawLabel, taxAmount, layout, cols, lang, capabilities),
+        summaryLayout(normalize(rawLabel), taxAmount),
+      );
     }
   } else if (Number(bill.tax_amount) !== 0) {
     const label = fitTemplateLabel(
       normalize(resolveTemplateLabel(payload?.labels, 'tax', lang)),
       rowLabelWidth,
     );
-    pushFinancialLines(
-      financialRows(
-        label,
-        formatCurrency(bill.tax_amount, prefix, locale, trimDecimals, fractionDigits),
-        cols,
-        lang,
-        capabilities,
-      ),
+    pushFinancialRow(
+      label,
+      formatCurrency(bill.tax_amount, prefix, locale, trimDecimals, fractionDigits),
     );
   }
   // chargeRows capability declaration preserves stable country/legal row order.
@@ -2482,27 +3526,14 @@ function renderEscposLineTemplateV1(
       normalize(resolveTemplateLabel(payload?.labels, row, lang)),
       rowLabelWidth,
     );
-    pushFinancialLines(
-      financialRows(
-        label,
-        formatCurrency(amount, prefix, locale, trimDecimals, fractionDigits),
-        cols,
-        lang,
-        capabilities,
-      ),
-    );
+    pushFinancialRow(label, formatCurrency(amount, prefix, locale, trimDecimals, fractionDigits));
   }
   // Merchant-named surcharges have no catalog label; the configured name is the
   // label, so only the amount needs formatting.
   for (const charge of itemisedCharges) {
-    pushFinancialLines(
-      financialRows(
-        charge.name,
-        formatCurrency(charge.amount, prefix, locale, trimDecimals, fractionDigits),
-        cols,
-        lang,
-        capabilities,
-      ),
+    pushFinancialRow(
+      charge.name,
+      formatCurrency(charge.amount, prefix, locale, trimDecimals, fractionDigits),
     );
   }
   lines.push(bar);
@@ -2513,14 +3544,10 @@ function renderEscposLineTemplateV1(
       normalize(resolveTemplateLabel(payload?.labels, 'total', lang)),
       rowLabelWidth,
     );
-  pushFinancialLines(
-    financialRows(
-      totalLabel,
-      formatCurrency(bill.total, prefix, locale, trimDecimals, fractionDigits),
-      cols,
-      lang,
-      capabilities,
-    ).map((line) => `{BOLD}${line}{/BOLD}`),
+  pushFinancialRow(
+    totalLabel,
+    formatCurrency(bill.total, prefix, locale, trimDecimals, fractionDigits),
+    true,
   );
 
   if (bill.payment_details) {
@@ -2540,14 +3567,9 @@ function renderEscposLineTemplateV1(
               lang,
               capabilities,
             );
-            pushFinancialLines(
-              financialRows(
-                methodLabel,
-                formatCurrency(amount, prefix, locale, trimDecimals, fractionDigits),
-                cols,
-                lang,
-                capabilities,
-              ),
+            pushFinancialRow(
+              methodLabel,
+              formatCurrency(amount, prefix, locale, trimDecimals, fractionDigits),
             );
             const tender = projectCashTender({
               method: String(payment.method),
@@ -2562,14 +3584,9 @@ function renderEscposLineTemplateV1(
                 lang,
                 capabilities,
               );
-              pushFinancialLines(
-                financialRows(
-                  tenderedLabel,
-                  formatCurrency(tender.tendered, prefix, locale, trimDecimals, fractionDigits),
-                  cols,
-                  lang,
-                  capabilities,
-                ),
+              pushFinancialRow(
+                tenderedLabel,
+                formatCurrency(tender.tendered, prefix, locale, trimDecimals, fractionDigits),
               );
               if (tender.change > 0) {
                 const changeLabel = truncate(
@@ -2578,14 +3595,9 @@ function renderEscposLineTemplateV1(
                   lang,
                   capabilities,
                 );
-                pushFinancialLines(
-                  financialRows(
-                    changeLabel,
-                    formatCurrency(tender.change, prefix, locale, trimDecimals, fractionDigits),
-                    cols,
-                    lang,
-                    capabilities,
-                  ),
+                pushFinancialRow(
+                  changeLabel,
+                  formatCurrency(tender.change, prefix, locale, trimDecimals, fractionDigits),
                 );
               }
             }
@@ -2641,12 +3653,7 @@ function renderEscposLineTemplateV1(
   if (payload?.footer?.includePoweredByFloPOS !== false) appendPoweredByFooter(lines, cols);
   lines.push('{CUT}');
 
-  return buildEscPos(
-    lines,
-    useUnicode,
-    { cutMode, arabicShaping, columns: cols, language: lang, capabilities, financialLineRanges },
-    warnings,
-  );
+  return { lines, columns: cols, financialLineRanges, rasterGroups };
 }
 
 /** Compact thermal receipt: builds PrintDocument and renders via document-compact pipeline. */
@@ -2718,6 +3725,12 @@ type PluginLineColumn = {
   ellipsis?: boolean;
 };
 
+const PLUGIN_FINANCIAL_COLUMN_KEYS = new Set(['quantity', 'rate', 'taxRate', 'amount']);
+
+function isPluginFinancialColumn(column: PluginLineColumn | undefined): boolean {
+  return Boolean(column?.key && PLUGIN_FINANCIAL_COLUMN_KEYS.has(column.key));
+}
+
 function pluginLineItemColumns(
   layout: any,
   cols: number,
@@ -2727,30 +3740,37 @@ function pluginLineItemColumns(
   const configured = layout?.lineItems?.columns;
   if (Array.isArray(configured) && configured.length > 0) {
     const columns = configured
-      .map((column: any) => ({
-        key: typeof column?.key === 'string' ? column.key : undefined,
-        label:
-          typeof column?.label === 'string'
-            ? normalizeThermalText(column.label, capabilities)
-            : undefined,
-        width: Number(column?.width),
-        align: column?.align === 'right' || column?.align === 'center' ? column.align : 'left',
-        wrap: column?.wrap === true,
-        maxLines:
-          Number.isInteger(column?.maxLines) && column.maxLines > 0 ? column.maxLines : undefined,
-        ellipsis: column?.ellipsis !== false,
-      }))
+      .map((column: any) => {
+        const key = typeof column?.key === 'string' ? column.key : undefined;
+        const financial = Boolean(key && PLUGIN_FINANCIAL_COLUMN_KEYS.has(key));
+        return {
+          key,
+          label:
+            typeof column?.label === 'string'
+              ? normalizeThermalText(column.label, capabilities)
+              : undefined,
+          width: Number(column?.width),
+          align: (column?.align === 'right' || column?.align === 'center'
+            ? column.align
+            : 'left') as PluginColumnAlign,
+          wrap: !financial && column?.wrap === true,
+          maxLines:
+            Number.isInteger(column?.maxLines) && column.maxLines > 0 ? column.maxLines : undefined,
+          ellipsis: financial ? false : column?.ellipsis !== false,
+        };
+      })
       .filter(
         (column: PluginLineColumn) =>
           column.key && Number.isInteger(column.width) && Number(column.width) > 0,
       );
     if (columns.length > 0) return columns;
   }
+  const gap = pluginLineGap(layout);
   return [
     {
       key: 'item',
       label: normalizeThermalText(printLabel(lang, 'receipt.item'), capabilities),
-      width: itemNameWidth(cols, 10),
+      width: Math.max(1, itemNameWidth(cols, 10) - gap * 2),
       align: 'left',
       wrap: true,
       maxLines: 2,
@@ -2772,6 +3792,8 @@ function pluginLineItemColumns(
 }
 
 function pluginLineGap(layout: any): number {
+  const configured = layout?.lineItems?.columns;
+  if (!Array.isArray(configured) || configured.length === 0) return 1;
   const gap = Number(layout?.lineItems?.gap);
   return Number.isInteger(gap) && gap >= 0 && gap <= 4 ? gap : 0;
 }
@@ -2798,6 +3820,74 @@ function pluginItemHeader(
   );
 }
 
+function isPluginItemColumn(column: PluginLineColumn | undefined): boolean {
+  if (!column || isPluginFinancialColumn(column)) return false;
+  return column.wrap === true || column.key === 'item';
+}
+
+function fitPluginRowColumns<T extends PluginLineColumn & { value: string }>(
+  columns: T[],
+  gap: number = 1,
+): T[] {
+  const widths = columns.map((column) => Number(column.width));
+  for (let i = columns.length - 1; i >= 0; i -= 1) {
+    if (isPluginItemColumn(columns[i])) continue;
+    const minSep = gap === 0 && i > 0 ? 1 : 0;
+    const needed = displayCellWidth(columns[i].value) + minSep;
+    if (needed <= widths[i]) continue;
+    let deficit = needed - widths[i];
+    for (let j = 0; j < columns.length && deficit > 0; j += 1) {
+      if (j === i || isPluginItemColumn(columns[j])) continue;
+      const minFloor = Math.max(
+        1,
+        displayCellWidth(columns[j].value) + (gap === 0 && j > 0 ? 1 : 0),
+      );
+      const spare = Math.max(0, widths[j] - minFloor);
+      if (spare > 0) {
+        const take = Math.min(deficit, spare);
+        widths[j] -= take;
+        widths[i] += take;
+        deficit -= take;
+      }
+    }
+    for (let j = 0; j < columns.length && deficit > 0; j += 1) {
+      if (j === i || !isPluginItemColumn(columns[j])) continue;
+      const spare = Math.max(0, widths[j] - 4);
+      if (spare > 0) {
+        const take = Math.min(deficit, spare);
+        widths[j] -= take;
+        widths[i] += take;
+        deficit -= take;
+      }
+    }
+  }
+  return columns.map((column, index) =>
+    widths[index] === column.width ? column : { ...column, width: widths[index] },
+  );
+}
+
+function wrapPluginItemColumn(
+  column: PluginLineColumn & { value: string },
+  width: number,
+): string[] {
+  const targetWidth = Math.max(1, width);
+  const maxLines = column.wrap ? column.maxLines || 2 : column.maxLines || 1;
+  const wrapped = column.wrap ? wrapText(column.value, targetWidth) : [column.value];
+  const limited = wrapped.slice(0, maxLines);
+  if (
+    (wrapped.length > maxLines ||
+      displayCellWidth(limited[limited.length - 1] || '') > targetWidth) &&
+    limited.length > 0
+  ) {
+    limited[limited.length - 1] = truncateCell(
+      limited[limited.length - 1],
+      targetWidth,
+      column.ellipsis !== false,
+    );
+  }
+  return limited.length > 0 ? limited : [''];
+}
+
 function pluginItemRows(
   item: any,
   layout: any,
@@ -2811,43 +3901,171 @@ function pluginItemRows(
 ): string[] {
   const columns = pluginLineItemColumns(layout, cols, lang, capabilities);
   const gap = pluginLineGap(layout);
-  const values = columns.map((column) => ({
-    ...column,
-    value: normalizeThermalText(
+  const preparedColumns = columns.map((column) => {
+    const rawValue = normalizeThermalText(
       pluginItemColumnValue(column.key || '', item, prefix, locale, trimDecimals, fractionDigits),
       capabilities,
-    ),
-  }));
-  const wrappedValues = values.map((column) => {
-    if (!column.wrap)
-      return [truncateCell(column.value, Number(column.width), column.ellipsis !== false)];
-    const maxLines = column.maxLines || 2;
-    const wrapped = wrapText(column.value, Number(column.width));
-    const limited = wrapped.slice(0, maxLines);
-    if (wrapped.length > maxLines && limited.length > 0 && column.ellipsis !== false) {
-      limited[limited.length - 1] = truncateCell(
-        limited[limited.length - 1],
+    );
+    const value = isPluginItemColumn(column)
+      ? column.align === 'right'
+        ? rawValue.trimStart()
+        : rawValue
+      : rawValue.trim();
+    if (!isPluginItemColumn(column)) {
+      assertFinancialValueFitsColumns(value, cols, `item ${column.key || 'financial'} column`);
+    }
+    return {
+      ...column,
+      value,
+    };
+  });
+  const values = fitPluginRowColumns(preparedColumns, gap);
+  const totalSingleLineWidth =
+    values.reduce((sum, column) => sum + Number(column.width), 0) +
+    gap * Math.max(0, values.length - 1);
+  const wrappedValues = values.map((column, columnIndex) => {
+    if (!isPluginItemColumn(column)) return [column.value];
+    const reserveTrailingSpace =
+      gap === 0 && columnIndex < values.length - 1 && values[columnIndex + 1]?.align !== 'right';
+    const itemTextWidth = Math.max(1, Number(column.width) - (reserveTrailingSpace ? 1 : 0));
+    return wrapPluginItemColumn(column, itemTextWidth);
+  });
+  const firstLineCells = values.map((column, columnIndex) =>
+    alignCell(
+      truncateCell(
+        wrappedValues[columnIndex][0] || '',
         Number(column.width),
-        true,
+        isPluginItemColumn(column) ? column.ellipsis !== false : false,
+      ),
+      Number(column.width),
+      column.align || 'left',
+      isPluginItemColumn(column) ? column.ellipsis !== false : false,
+    ),
+  );
+  const hasColumnSeparation =
+    gap >= 1 ||
+    firstLineCells.every(
+      (cell, idx) =>
+        idx === 0 ||
+        (wrappedValues[idx - 1][0] || '').length === 0 ||
+        (wrappedValues[idx][0] || '').length === 0 ||
+        firstLineCells[idx - 1].endsWith(' ') ||
+        cell.startsWith(' '),
+    );
+  const allFinancialColumnsFit =
+    totalSingleLineWidth <= cols &&
+    hasColumnSeparation &&
+    values.every((column) =>
+      isPluginItemColumn(column)
+        ? Number(column.width) >= 4
+        : displayCellWidth(column.value) <= Number(column.width),
+    );
+  if (allFinancialColumnsFit) {
+    const lineCount = Math.max(1, ...wrappedValues.map((value) => value.length));
+    const rows: string[] = [];
+    for (let index = 0; index < lineCount; index++) {
+      rows.push(
+        composePluginColumns(
+          values.map((column, columnIndex) => ({
+            ...column,
+            ellipsis: isPluginItemColumn(column) ? column.ellipsis : false,
+            value: wrappedValues[columnIndex][index] || '',
+          })),
+          gap,
+          cols,
+        ),
       );
     }
-    return limited.length > 0 ? limited : [''];
-  });
-  const lineCount = Math.max(1, ...wrappedValues.map((value) => value.length));
+    return rows;
+  }
+
   const rows: string[] = [];
-  for (let index = 0; index < lineCount; index++) {
-    rows.push(
-      composePluginColumns(
-        values.map((column, columnIndex) => ({
-          ...column,
-          value: wrappedValues[columnIndex][index] || '',
-        })),
-        gap,
-        cols,
-      ),
-    );
+  for (const column of preparedColumns) {
+    if (!isPluginItemColumn(column)) continue;
+    for (const line of wrapPluginItemColumn(column, cols)) {
+      rows.push(padToDisplayCells(line, cols, column.align || 'left'));
+    }
+  }
+  const financialValues = preparedColumns
+    .filter((column) => !isPluginItemColumn(column) && column.value.length > 0)
+    .map((column) => column.value);
+  const gapSpace = Math.max(1, gap);
+  const separator = ' '.repeat(gapSpace);
+  let currentGroup: string[] = [];
+  let currentWidth = 0;
+  for (const val of financialValues) {
+    const valWidth = displayCellWidth(val);
+    const nextWidth = currentGroup.length === 0 ? valWidth : currentWidth + gapSpace + valWidth;
+    if (currentGroup.length > 0 && nextWidth > cols) {
+      rows.push(padToDisplayCells(currentGroup.join(separator), cols, 'right'));
+      currentGroup = [val];
+      currentWidth = valWidth;
+    } else {
+      currentGroup.push(val);
+      currentWidth = nextWidth;
+    }
+  }
+  if (currentGroup.length > 0) {
+    rows.push(padToDisplayCells(currentGroup.join(separator), cols, 'right'));
   }
   return rows;
+}
+
+function pluginItemLayout(
+  item: unknown,
+  layout: unknown,
+  cols: number,
+  prefix: string,
+  locale: string,
+  trimDecimals: boolean,
+  fractionDigits: number,
+  lang: string = 'en',
+  capabilities?: ThermalPrinterCapabilities,
+): RasterTextLayout | undefined {
+  const configured = fitPluginRowColumns(
+    pluginLineItemColumns(layout, cols, lang, capabilities).map((column) => ({
+      ...column,
+      value: normalizeThermalText(
+        pluginItemColumnValue(column.key || '', item, prefix, locale, trimDecimals, fractionDigits),
+        capabilities,
+      ).trim(),
+    })),
+    pluginLineGap(layout),
+  ).map((column) => ({
+    text: column.value,
+    align: (column.align === 'right' ? 'right' : 'left') as 'left' | 'right',
+    width: Math.max(1, Number(column.width) || 1),
+  }));
+  if (configured.length < 2) return undefined;
+  const columns =
+    configured.length <= 4
+      ? configured
+      : [
+          configured[0],
+          {
+            text: configured
+              .slice(1, -2)
+              .map((column) => column.text)
+              .filter(Boolean)
+              .join(' '),
+            align: configured[1].align,
+            width: configured.slice(1, -2).reduce((sum, column) => sum + column.width, 0),
+          },
+          configured[configured.length - 2],
+          configured[configured.length - 1],
+        ];
+  const totalWidth = Math.max(
+    cols,
+    columns.reduce((sum, column) => sum + column.width, 0),
+  );
+  return {
+    kind: 'financial-item',
+    columns: columns.map((column) => ({
+      text: column.text,
+      align: column.align,
+      widthRatio: column.width / totalWidth,
+    })),
+  };
 }
 
 function pluginItemColumnValue(
@@ -2894,29 +4112,53 @@ function pluginSummaryRow(
   amount: string,
   layout: any,
   cols: number,
-  lang: string = 'en',
+  _lang: string = 'en',
   capabilities?: ThermalPrinterCapabilities,
-): string {
+): string[] {
   const normalizedLabel = normalizeThermalText(label, capabilities);
+  const trimmedAmount = String(amount ?? '').trimStart();
+  const rateMatch = normalizedLabel.match(/(?:^|\s)(@\S+%)$/);
+  if (rateMatch) {
+    assertFinancialValueFitsColumns(rateMatch[1], cols, 'tax rate');
+  }
+  assertFinancialValueFitsColumns(trimmedAmount, cols, 'tax summary amount');
   const labelWidth = Number(layout?.taxSummary?.labelWidth);
   const amountWidth = Number(layout?.taxSummary?.amountWidth);
+  const gap = cols >= 3 ? 1 : 0;
+  const labelCells = displayCellWidth(normalizedLabel);
+  const amountCells = displayCellWidth(trimmedAmount);
+  if (labelCells + gap + amountCells > cols) {
+    return [
+      ...wrapText(normalizedLabel, cols).map((line) => padToDisplayCells(line, cols)),
+      padToDisplayCells(trimmedAmount, cols, 'right'),
+    ];
+  }
   if (
     Number.isInteger(labelWidth) &&
     Number.isInteger(amountWidth) &&
     labelWidth > 0 &&
     amountWidth > 0
   ) {
-    return composePluginColumns(
-      [
-        { value: normalizedLabel, width: labelWidth, align: 'left', ellipsis: true },
-        { value: amount, width: amountWidth, align: 'right', ellipsis: true },
-      ],
-      Math.max(0, cols - labelWidth - amountWidth),
-      cols,
+    const effectiveAmountWidth = Math.min(
+      Math.max(1, cols - gap - Math.max(1, labelCells)),
+      Math.max(amountWidth, amountCells),
     );
+    const effectiveLabelWidth =
+      labelWidth + effectiveAmountWidth <= cols && labelWidth >= labelCells
+        ? labelWidth
+        : Math.max(labelCells, cols - gap - effectiveAmountWidth);
+    return [
+      composePluginColumns(
+        [
+          { value: normalizedLabel, width: effectiveLabelWidth, align: 'left', ellipsis: true },
+          { value: trimmedAmount, width: effectiveAmountWidth, align: 'right', ellipsis: false },
+        ],
+        Math.max(0, cols - effectiveLabelWidth - effectiveAmountWidth),
+        cols,
+      ),
+    ];
   }
-  const safeLabel = truncate(normalizedLabel, cols - 12, lang, capabilities);
-  return safeLabel + rightAlign(amount, cols - displayCellWidth(safeLabel));
+  return [normalizedLabel + rightAlign(trimmedAmount, cols - labelCells)];
 }
 
 function composePluginColumns(
@@ -2931,14 +4173,20 @@ function composePluginColumns(
         truncateCell(column.value, Number(column.width), column.ellipsis !== false),
         Number(column.width),
         column.align || 'left',
+        column.ellipsis !== false,
       ),
     )
     .join(separator);
   return padToDisplayCells(truncateCell(line, cols, false), cols);
 }
 
-function alignCell(value: string, width: number, align: PluginColumnAlign): string {
-  return padToDisplayCells(truncateCell(value, width, true), width, align);
+function alignCell(
+  value: string,
+  width: number,
+  align: PluginColumnAlign,
+  ellipsis: boolean = true,
+): string {
+  return padToDisplayCells(truncateCell(value, width, ellipsis), width, align);
 }
 
 function truncateCell(text: string, length: number, ellipsis: boolean): string {
@@ -3001,17 +4249,16 @@ export function formatKOT(
   return result.data;
 }
 
-export function buildTestPage(
+function buildTestPageLines(
   paperWidth: string = '80mm',
-  cutMode: PrinterCutMode = 'full',
   language?: string,
   timezone?: string,
   capabilities?: ThermalPrinterCapabilities,
-): Buffer {
+): { width: number; lang: string; lines: string[] } {
   const width = columnsForPaperWidth(paperWidth) || 48;
   const lang = normalizePrintLanguage(language);
   const label = (concept: PrintConceptId): string =>
-    normalizeThermalText(printLabel(lang, concept));
+    normalizeThermalText(printLabel(lang, concept), capabilities);
   const bar = '='.repeat(width);
   const ruler = Array.from({ length: width }, (_, i) => String((i + 1) % 10)).join('');
   const edgeProbe = 'X'.repeat(width);
@@ -3035,6 +4282,22 @@ export function buildTestPage(
     bar,
     '{CUT}',
   ];
+  return { width, lang, lines };
+}
+
+export function buildTestPage(
+  paperWidth: string = '80mm',
+  cutMode: PrinterCutMode = 'full',
+  language?: string,
+  timezone?: string,
+  capabilities?: ThermalPrinterCapabilities,
+): Buffer {
+  const { width, lang, lines } = buildTestPageLines(
+    paperWidth,
+    language,
+    timezone,
+    capabilities ? nativeFallbackCapabilities(capabilities) : undefined,
+  );
   if (!capabilities || !rasterCapabilityEnabled(capabilities))
     return buildEscPos(lines, false, { cutMode, language: lang, columns: width });
   // Explicit shaping capability prevents raster profile passing unshaped Arabic to text.
@@ -3066,35 +4329,88 @@ export function buildTestPage(
   ]);
 }
 
-/**
- * Build the ESC/POS bytes for a Z-report (cierre de caja) from a stored
- * `cash_closures` row. Day-close, no bill — sections in spec print order:
- * header → Z number + business date + period → opening float → cash
- * movements → sales by payment method → refunds → tax breakdown → staff
- * sales → expected / counted / variance (variance emphasized) → operator +
- * signature → footer.
- * The byte builder never touches the drawer pulse; that is appended by
- * `printZReport` (the route layer) so the byte form is reusable for the
- * WebUSB `bytes: number[]` branch where the renderer dispatches.
- */
-export function buildZReportBody(
+export async function renderTestPage(
+  paperWidth: string = '80mm',
+  cutMode: PrinterCutMode = 'full',
+  language?: string,
+  timezone?: string,
+  capabilities?: ThermalPrinterCapabilities,
+  options?: { rasterProbe?: boolean },
+): Promise<Buffer> {
+  const fallback = buildTestPage(
+    paperWidth,
+    cutMode,
+    language,
+    timezone,
+    options?.rasterProbe ? capabilities : undefined,
+  );
+  if (!capabilities || !rasterCapabilityEnabled(capabilities)) return fallback;
+  const { width, lang, lines } = buildTestPageLines(paperWidth, language, timezone, capabilities);
+  const targetLines = options?.rasterProbe ? lines.slice(0, -1) : lines;
+  const rasterized = await rasterizeDocumentLines(targetLines, [], {
+    useUnicode: false,
+    cutMode,
+    arabicShaping: capabilities.shaping.arabic,
+    columns: width,
+    language: lang,
+    capabilities,
+    requestPrefix: 'test-page',
+  });
+  if (!rasterized.rasterSelected || rasterized.rasterFailed) return fallback;
+  if (!options?.rasterProbe) return rasterized.data;
+  const rasterData = encodeRasterUnits(
+    [
+      {
+        unitId: 'diagnostic-test-page',
+        financial: false,
+        complete: true,
+        bands: buildRasterDiagnosticBands(
+          capabilities.raster.widthDots,
+          capabilities.raster.maxBandHeight,
+        ),
+      },
+    ],
+    capabilities,
+  );
+  return Buffer.concat([
+    rasterized.data,
+    Buffer.from(rasterData),
+    Buffer.from(encodeRasterFeedAndCut(cutMode)),
+  ]);
+}
+
+function buildZReportDocumentLines(
   z: any,
   language?: string,
-  printer?: { columns?: number; capabilities?: ThermalPrinterCapabilities },
-  warnings?: PrintWarning[],
-): Buffer {
+  printer?: {
+    columns?: number;
+    cutMode?: PrinterCutMode;
+    capabilities?: ThermalPrinterCapabilities;
+    settings?: Record<string, string>;
+  },
+): {
+  lines: string[];
+  rasterGroups: RasterSemanticLineGroup[];
+  language: string;
+  columns: number;
+  cutMode: PrinterCutMode;
+} {
   const cols = printer?.columns || columnsForPaperWidth('80mm') || 48;
+  const cutMode = printer?.cutMode ?? 'full';
   const lang = normalizePrintLanguage(language ?? z?.__language);
   const additionalLanguage = z?.__additionalLanguage
     ? normalizePrintLanguage(z.__additionalLanguage)
     : undefined;
-  const settingsRows = getDatabase().prepare('SELECT key, value FROM settings').all() as {
-    key: string;
-    value: string;
-  }[];
-  const settings: Record<string, string> = Object.fromEntries(
-    settingsRows.map((r) => [r.key, r.value]),
-  );
+  const settings: Record<string, string> =
+    printer?.settings ??
+    Object.fromEntries(
+      (
+        getDatabase().prepare('SELECT key, value FROM settings').all() as {
+          key: string;
+          value: string;
+        }[]
+      ).map((r) => [r.key, r.value]),
+    );
   // Single resolution for currency/locale/timezone — resolves the stored
   // timezone through the country profile when missing or invalid, instead of
   // leaving it undefined (which would use the server's own host timezone,
@@ -3105,7 +4421,13 @@ export function buildZReportBody(
   const factor = 10 ** fractionDigits;
   const locale = snapshot.locale;
   const tz = snapshot.timezone;
-  const prefix = resolveCurrencyPrefix(getCurrencySymbol(currency, locale), false);
+  const prefix = resolveCurrencyPrefix(
+    getCurrencySymbol(currency, locale),
+    false,
+    printer?.capabilities,
+    false,
+    currency,
+  );
   const trimDecimals = false;
   const centsToAmount = (cents: number): number => (Number(cents) || 0) / factor;
   const formatAmount = (cents: number): string =>
@@ -3169,6 +4491,7 @@ export function buildZReportBody(
   const bar = '='.repeat(cols);
   const dash = '-'.repeat(cols);
   const sections: string[] = [];
+  const rasterGroups: RasterSemanticLineGroup[] = [];
   sections.push('{INIT}');
   if (zDocument.header.businessName)
     pushCenteredWrapped(
@@ -3214,7 +4537,7 @@ export function buildZReportBody(
 
   sections.push(bar);
   for (const row of zDocument.period)
-    pushZReportLabelValue(sections, row.label, row.value.text, zContext);
+    pushZReportLabelValue(sections, row.label, row.value.text, zContext, false, rasterGroups);
   sections.push(bar);
   sections.push('');
 
@@ -3228,18 +4551,24 @@ export function buildZReportBody(
     zDocument.cashMovements.payIn.label,
     formatAmount(zDocument.cashMovements.payIn.cents),
     zContext,
+    true,
+    rasterGroups,
   );
   pushZReportLabelValue(
     sections,
     zDocument.cashMovements.payOut.label,
     formatAmount(zDocument.cashMovements.payOut.cents),
     zContext,
+    true,
+    rasterGroups,
   );
   pushZReportLabelValue(
     sections,
     zDocument.cashMovements.safeDrop.label,
     formatAmount(zDocument.cashMovements.safeDrop.cents),
     zContext,
+    true,
+    rasterGroups,
   );
   sections.push('');
 
@@ -3259,6 +4588,7 @@ export function buildZReportBody(
       },
       formatAmount(row.totalCents),
       zContext,
+      rasterGroups,
     );
   }
   sections.push('');
@@ -3269,6 +4599,8 @@ export function buildZReportBody(
     zDocument.refunds.countLabel,
     String(zDocument.refunds.count),
     zContext,
+    false,
+    rasterGroups,
   );
   pushZReportLabelValue(
     sections,
@@ -3276,6 +4608,7 @@ export function buildZReportBody(
     formatAmount(zDocument.refunds.totalCents),
     zContext,
     true,
+    rasterGroups,
   );
   sections.push('');
 
@@ -3287,6 +4620,7 @@ export function buildZReportBody(
       row.label,
       formatCurrency(row.amount, prefix, locale, trimDecimals, fractionDigits),
       zContext,
+      rasterGroups,
     );
   sections.push('');
 
@@ -3305,6 +4639,7 @@ export function buildZReportBody(
       },
       formatAmount(row.totalCents),
       zContext,
+      rasterGroups,
     );
   }
   sections.push('');
@@ -3371,10 +4706,47 @@ export function buildZReportBody(
   );
   sections.push('{CUT}');
 
+  return {
+    lines: sections,
+    rasterGroups,
+    language: lang,
+    columns: cols,
+    cutMode,
+  };
+}
+
+/**
+ * Build the ESC/POS bytes for a Z-report (cierre de caja) from a stored
+ * `cash_closures` row. Day-close, no bill — sections in spec print order:
+ * header → Z number + business date + period → opening float → cash
+ * movements → sales by payment method → refunds → tax breakdown → staff
+ * sales → expected / counted / variance (variance emphasized) → operator +
+ * signature → footer.
+ * The byte builder never touches the drawer pulse; that is appended by
+ * `printZReport` (the route layer) so the byte form is reusable for the
+ * WebUSB `bytes: number[]` branch where the renderer dispatches.
+ */
+export function buildZReportBody(
+  z: any,
+  language?: string,
+  printer?: {
+    columns?: number;
+    cutMode?: PrinterCutMode;
+    capabilities?: ThermalPrinterCapabilities;
+    settings?: Record<string, string>;
+  },
+  warnings?: PrintWarning[],
+): Buffer {
+  const doc = buildZReportDocumentLines(z, language, printer);
   return buildEscPos(
-    sections,
+    doc.lines,
     false,
-    { cutMode: 'full', language: lang, columns: cols, capabilities: printer?.capabilities },
+    {
+      cutMode: doc.cutMode,
+      language: doc.language,
+      columns: doc.columns,
+      capabilities: printer?.capabilities,
+    },
     warnings,
   );
 }
@@ -3441,25 +4813,62 @@ function pushZReportLabelValue(
   value: string,
   context: ThermalLayoutContext,
   financial = false,
+  rasterGroups?: RasterSemanticLineGroup[],
 ): void {
   const columns = context.logicalColumns;
   const normalizedValue = normalizeThermalText(value, context.capabilities);
   const labelLines = zLaidOutLabel(label, context);
+  const normalizedFirstLabel =
+    labelLines.length === 1 ? normalizeThermalText(labelLines[0], context.capabilities) : '';
+  const lineIndex = lines.length;
+  const leftText =
+    labelLines.length === 1
+      ? normalizedFirstLabel
+      : zLabelVariants(label, columns)
+          .map((variant) => normalizeThermalText(variant, context.capabilities))
+          .join('  ');
+  let formattedLine: string;
   if (
     labelLines.length === 1 &&
-    thermalDisplayWidth(labelLines[0]) + 1 + thermalDisplayWidth(normalizedValue) <= columns
+    thermalDisplayWidth(normalizedFirstLabel) + 1 + thermalDisplayWidth(normalizedValue) <= columns
   ) {
-    lines.push(
-      (financial ? '{FINANCIAL}' : '') +
-        normalizeThermalText(labelLines[0], context.capabilities) +
-        rightAlign(normalizedValue, columns - thermalDisplayWidth(labelLines[0])),
-    );
-    return;
+    formattedLine =
+      normalizedFirstLabel +
+      rightAlign(normalizedValue, columns - thermalDisplayWidth(normalizedFirstLabel));
+    lines.push((financial ? '{FINANCIAL}' : '') + formattedLine);
+  } else {
+    for (const line of labelLines)
+      lines.push(
+        (financial ? '{FINANCIAL}' : '') + normalizeThermalText(line, context.capabilities),
+      );
+    for (const line of wrapText(normalizedValue, columns))
+      lines.push((financial ? '{FINANCIAL}' : '') + rightAlign(line, columns));
+    formattedLine = `${leftText} ${normalizedValue}`;
   }
-  for (const line of labelLines)
-    lines.push((financial ? '{FINANCIAL}' : '') + normalizeThermalText(line, context.capabilities));
-  for (const line of wrapText(normalizedValue, columns))
-    lines.push((financial ? '{FINANCIAL}' : '') + rightAlign(line, columns));
+  if (rasterGroups && lines.length > lineIndex) {
+    rasterGroups.push({
+      groupId: `z-label-value-${lineIndex}`,
+      lineIndex,
+      lineCount: lines.length - lineIndex,
+      sourceLines: [formattedLine],
+      sourceControlLines: [lines[lineIndex]],
+      sourceLayouts: [
+        {
+          kind: 'financial-summary',
+          columns: [
+            { text: leftText, align: 'left' },
+            { text: normalizedValue, align: 'right' },
+          ],
+        },
+      ],
+      ...(financial
+        ? {
+            financial: true,
+            financialSourceLines: [true],
+          }
+        : {}),
+    });
+  }
 }
 
 function pushZReportTextValue(
@@ -3482,29 +4891,66 @@ function pushZReportRow(
   label: SemanticLabel,
   value: string,
   context: ThermalLayoutContext,
+  rasterGroups?: RasterSemanticLineGroup[],
 ): void {
   const prefix = '  ';
   const columns = context.logicalColumns;
   const normalizedValue = normalizeThermalText(value, context.capabilities);
   const labelContext = { ...context, logicalColumns: Math.max(1, columns - prefix.length) };
   const labelLines = zLaidOutLabel(label, labelContext);
+  const normalizedFirstLabel =
+    labelLines.length === 1 ? normalizeThermalText(labelLines[0], context.capabilities) : '';
+  const lineIndex = lines.length;
+  const leftText =
+    prefix +
+    (labelLines.length === 1
+      ? normalizedFirstLabel
+      : zLabelVariants(label, labelContext.logicalColumns)
+          .map((variant) => normalizeThermalText(variant, context.capabilities))
+          .join('  '));
+  let formattedLine: string;
   if (
     labelLines.length === 1 &&
-    prefix.length + thermalDisplayWidth(labelLines[0]) + 1 + thermalDisplayWidth(normalizedValue) <=
+    prefix.length +
+      thermalDisplayWidth(normalizedFirstLabel) +
+      1 +
+      thermalDisplayWidth(normalizedValue) <=
       columns
   ) {
-    lines.push(
-      '{FINANCIAL}' +
-        prefix +
-        labelLines[0] +
-        rightAlign(normalizedValue, columns - prefix.length - thermalDisplayWidth(labelLines[0])),
-    );
-    return;
+    formattedLine =
+      leftText +
+      rightAlign(
+        normalizedValue,
+        columns - prefix.length - thermalDisplayWidth(normalizedFirstLabel),
+      );
+    lines.push('{FINANCIAL}' + formattedLine);
+  } else {
+    for (const line of labelLines)
+      lines.push('{FINANCIAL}' + prefix + normalizeThermalText(line, context.capabilities));
+    for (const line of wrapText(normalizedValue, columns))
+      lines.push('{FINANCIAL}' + rightAlign(line, columns));
+    formattedLine = `${leftText} ${normalizedValue}`;
   }
-  for (const line of labelLines)
-    lines.push('{FINANCIAL}' + prefix + normalizeThermalText(line, context.capabilities));
-  for (const line of wrapText(normalizedValue, columns))
-    lines.push('{FINANCIAL}' + rightAlign(line, columns));
+  if (rasterGroups && lines.length > lineIndex) {
+    rasterGroups.push({
+      groupId: `z-row-${lineIndex}`,
+      lineIndex,
+      lineCount: lines.length - lineIndex,
+      sourceLines: [formattedLine],
+      sourceControlLines: [lines[lineIndex]],
+      financial: true,
+      financialSourceLines: [true],
+      sourceLayouts: [
+        {
+          kind: 'financial-summary',
+          columns: [
+            { text: leftText, align: 'left' },
+            { text: normalizedValue, align: 'right' },
+          ],
+        },
+      ],
+    });
+  }
 }
 
 /**
@@ -3517,6 +4963,7 @@ export async function printZReport(
   z: any,
   signal?: AbortSignal,
   targetPrinter?: any,
+  settings?: Record<string, string>,
 ): Promise<DispatchResult & { bytes?: Buffer; connection_type?: string }> {
   try {
     if (signal?.aborted) return { ok: false, detail: 'Print cancelled during shutdown' };
@@ -3529,12 +4976,56 @@ export async function printZReport(
     // F3: resolve the printer's profile so `buildZReportBody` can use the
     // right columns and capabilities (58mm/36/42 cols, profile-specific
     // code pages, etc.). Same pattern as `prepareReceipt` (`:1043-1056`).
-    const { profile, columns, capabilities } = resolvePrinterContext(printer, false);
+    const { profile, columns, capabilities } = resolvePrinterContext(printer);
     const zWithMarker = { ...z, __isReprint: !!z?.__isReprint };
     // The route carries the resolved Z-report language policy in the snapshot;
     // direct callers retain the English store-language default.
     const warnings: PrintWarning[] = [];
-    const baseBody = buildZReportBody(zWithMarker, undefined, { columns, capabilities }, warnings);
+    const nativeCapabilities = nativeFallbackCapabilities(capabilities);
+    let baseBody: Buffer;
+    if (rasterCapabilityEnabled(capabilities)) {
+      const documentResult = buildZReportDocumentLines(zWithMarker, undefined, {
+        columns,
+        cutMode: profile.cutMode,
+        capabilities,
+        settings,
+      });
+      const nativeWarnings: PrintWarning[] = [];
+      const nativeBody = buildZReportBody(
+        zWithMarker,
+        undefined,
+        { columns, cutMode: profile.cutMode, capabilities: nativeCapabilities, settings },
+        nativeWarnings,
+      );
+      const rasterized = await rasterizeDocumentLines(
+        documentResult.lines,
+        [],
+        {
+          useUnicode: false,
+          cutMode: profile.cutMode,
+          arabicShaping: capabilities.shaping.arabic,
+          columns,
+          language: documentResult.language,
+          capabilities,
+          requestPrefix: 'z-report',
+        },
+        documentResult.rasterGroups,
+      );
+      if (rasterized.rasterSelected && !rasterized.rasterFailed) {
+        baseBody = rasterized.data;
+        warnings.push(...rasterized.warnings);
+      } else {
+        baseBody = nativeBody;
+        warnings.push(...nativeWarnings, ...rasterized.warnings);
+      }
+    } else {
+      baseBody = buildZReportBody(
+        zWithMarker,
+        undefined,
+        { columns, cutMode: profile.cutMode, capabilities, settings },
+        warnings,
+      );
+    }
     if (hasFinancialPrintWarning(warnings)) {
       return { ok: false, detail: makeFinancialPrintRefusalMessage(warnings), warnings };
     }
@@ -3609,6 +5100,10 @@ export function escPosToText(data: Buffer | Uint8Array): string {
       }
       continue;
     }
+    if (byte === 0x1d && bytes[i + 1] === 0x21) {
+      i += 3;
+      continue;
+    }
     if (byte === 0x1d && bytes[i + 1] === 0x56) {
       flushLine();
       const mode = bytes[i + 2];
@@ -3666,8 +5161,163 @@ function decodeThermalPreviewBytes(bytes: number[], codePage: ThermalCodePage | 
     .join('');
 }
 
+async function printVirtually(data: Buffer, target: string): Promise<DispatchResult> {
+  // Loaded on demand: the virtual printer reads this module's preview decoder.
+  const { recordVirtualPrint } = await import('../demo/virtual-printer');
+  recordVirtualPrint(data, target);
+  return { ok: true };
+}
+
 export const NETWORK_PRINT_CHUNK_SIZE = 4096;
 export const NETWORK_PRINT_CHUNK_DELAY_MS = 10;
+export const NETWORK_PRINT_DRAIN_TIMEOUT_MS = 600;
+
+function expandPrinterIpv6Groups(ip: string): number[] | null {
+  let text = ip.toLowerCase();
+  const lastColon = text.lastIndexOf(':');
+  if (lastColon !== -1 && text.includes('.', lastColon + 1)) {
+    const octets = text.slice(lastColon + 1).split('.');
+    if (octets.length !== 4 || octets.some((part) => !/^\d{1,3}$/.test(part))) return null;
+    const nums = octets.map(Number);
+    if (nums.some((n) => n > 255)) return null;
+    const hi = ((nums[0] << 8) | nums[1]).toString(16);
+    const lo = ((nums[2] << 8) | nums[3]).toString(16);
+    text = `${text.slice(0, lastColon + 1)}${hi}:${lo}`;
+  }
+  const halves = text.split('::');
+  if (halves.length > 2) return null;
+  const parseSide = (side: string): number[] | null => {
+    if (side === '') return [];
+    const groups: number[] = [];
+    for (const piece of side.split(':')) {
+      if (!/^[0-9a-f]{1,4}$/.test(piece)) return null;
+      groups.push(parseInt(piece, 16));
+    }
+    return groups;
+  };
+  const left = parseSide(halves[0]);
+  const right = parseSide(halves[1] ?? '');
+  if (left === null || right === null) return null;
+  const explicit = left.length + right.length;
+  if (explicit > 8) return null;
+  if (halves.length === 1) return explicit === 8 ? left : null;
+  return [...left, ...Array(8 - explicit).fill(0), ...right];
+}
+
+function isLocalInterfaceIp(canonicalIp: string, targetGroups: number[] | null): boolean {
+  try {
+    const interfaces = os.networkInterfaces();
+    for (const name of Object.keys(interfaces)) {
+      for (const alias of interfaces[name] ?? []) {
+        const addr = String(alias.address || '')
+          .split('%')[0]
+          .trim()
+          .toLowerCase();
+        if (!addr) continue;
+        if (addr === canonicalIp) return true;
+        if (targetGroups && net.isIP(addr) === 6) {
+          const aliasGroups = expandPrinterIpv6Groups(addr);
+          if (aliasGroups && aliasGroups.every((g, idx) => g === targetGroups[idx])) {
+            return true;
+          }
+        }
+      }
+    }
+  } catch {
+    // Ignore interface enumeration failures
+  }
+  return false;
+}
+
+export function validateNetworkPrinterTarget(rawHost: string, port: number): string | null {
+  if (typeof rawHost !== 'string') return 'ip_address is required for network printers';
+  const trimmed = rawHost.trim();
+  if (!trimmed) return 'ip_address is required for network printers';
+
+  const unbracketed =
+    trimmed.startsWith('[') && trimmed.endsWith(']') ? trimmed.slice(1, -1).trim() : trimmed;
+  if (!unbracketed || /[\s\x00-\x1f\x7f]/.test(unbracketed)) {
+    return 'Invalid printer host or IP address';
+  }
+
+  const lowerHost = unbracketed.toLowerCase();
+  let hostEnd = lowerHost.length;
+  while (hostEnd > 0 && lowerHost.charCodeAt(hostEnd - 1) === 46) {
+    hostEnd -= 1;
+  }
+  const host = lowerHost.slice(0, hostEnd);
+  if (!host) {
+    return 'Invalid printer host or IP address';
+  }
+  if (host === 'metadata.google.internal' || host === 'metadata' || host === 'instance-data') {
+    return 'Printer address cannot target a cloud metadata service';
+  }
+
+  const ipCandidate = host.split('%')[0];
+  let effectiveIpv4: string | null = net.isIP(ipCandidate) === 4 ? ipCandidate : null;
+  const ipv6Groups: number[] | null =
+    net.isIP(ipCandidate) === 6 ? expandPrinterIpv6Groups(ipCandidate) : null;
+  if (effectiveIpv4 === null && ipv6Groups === null && !ipCandidate.includes(':')) {
+    try {
+      const parsedHost = new URL(`http://${ipCandidate}`).hostname;
+      if (net.isIP(parsedHost) === 4) {
+        effectiveIpv4 = parsedHost;
+      }
+    } catch {
+      // Non-URL host candidates fall through to hostname checks.
+    }
+  }
+
+  if (ipv6Groups) {
+    const isZeros = (from: number, to: number) => ipv6Groups.slice(from, to).every((g) => g === 0);
+    if (isZeros(0, 8)) {
+      return 'Printer address cannot be an unspecified or broadcast address';
+    }
+    if (
+      ipv6Groups[0] === 0xfd00 &&
+      ipv6Groups[1] === 0x0ec2 &&
+      isZeros(2, 7) &&
+      ipv6Groups[7] === 0x0254
+    ) {
+      return 'Printer address cannot target a cloud metadata service';
+    }
+    const ipv4Mapped = isZeros(0, 5) && ipv6Groups[5] === 0xffff;
+    const ipv4Compatible = isZeros(0, 6) && (ipv6Groups[6] !== 0 || ipv6Groups[7] > 1);
+    const nat64 = ipv6Groups[0] === 0x64 && ipv6Groups[1] === 0xff9b && isZeros(2, 6);
+    if (ipv4Mapped || ipv4Compatible || nat64) {
+      effectiveIpv4 = `${ipv6Groups[6] >> 8}.${ipv6Groups[6] & 0xff}.${ipv6Groups[7] >> 8}.${ipv6Groups[7] & 0xff}`;
+    }
+  }
+
+  if (effectiveIpv4) {
+    if (effectiveIpv4 === '169.254.169.254') {
+      return 'Printer address cannot target a cloud metadata service';
+    }
+    if (effectiveIpv4 === '0.0.0.0' || effectiveIpv4 === '255.255.255.255') {
+      return 'Printer address cannot be an unspecified or broadcast address';
+    }
+  }
+
+  const isLoopback =
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    (effectiveIpv4 !== null && effectiveIpv4.startsWith('127.')) ||
+    (ipv6Groups !== null && ipv6Groups.slice(0, 7).every((g) => g === 0) && ipv6Groups[7] === 1);
+
+  const isLocalHost =
+    isLoopback ||
+    (effectiveIpv4 !== null && isLocalInterfaceIp(effectiveIpv4, null)) ||
+    (ipv6Groups !== null && isLocalInterfaceIp(ipCandidate, ipv6Groups));
+
+  if (isLocalHost) {
+    const ownPorts = new Set<number>([getServerPort(), getKdsPort(), getServerAppPort()]);
+    if (ownPorts.has(port)) {
+      return 'Printer address cannot target a local Comida a la Vista server port';
+    }
+  }
+
+  return null;
+}
 
 export async function printViaNetwork(
   ip: string,
@@ -3675,92 +5325,226 @@ export async function printViaNetwork(
   data: Buffer,
   signal?: AbortSignal,
 ): Promise<DispatchResult> {
-  return new Promise((resolve) => {
-    const client = new net.Socket();
-    let settled = false;
-    let connected = false;
-    let timer: NodeJS.Timeout | null = null;
-
-    const onAbort = (): void => {
-      if (timer) clearTimeout(timer);
-      client.destroy();
-      finish({ ok: false, detail: 'Print cancelled during shutdown' });
+  if (isDemoMode()) return printVirtually(data, `${ip}:${port}`);
+  const targetError = validateNetworkPrinterTarget(ip, port);
+  if (targetError) {
+    return {
+      ok: false,
+      detail: targetError,
+      failureClass: classifyPrintFailure(targetError),
     };
-    const finish = (result: DispatchResult): void => {
-      if (settled) return;
-      settled = true;
-      if (timer) clearTimeout(timer);
-      signal?.removeEventListener('abort', onAbort);
-      resolve(result);
-    };
+  }
+  const trimmedIp = ip.trim();
+  const connectHost =
+    trimmedIp.startsWith('[') && trimmedIp.endsWith(']')
+      ? trimmedIp.slice(1, -1).trim()
+      : trimmedIp;
 
-    client.connect(port, ip, () => {
-      connected = true;
-      // For small payloads (typical text receipts <4KB), write directly in a single pass.
-      if (data.length <= NETWORK_PRINT_CHUNK_SIZE) {
-        client.write(data, () => {
-          client.end();
-          finish({ ok: true });
-        });
-        return;
-      }
+  try {
+    return await withNetworkPortLock(
+      connectHost,
+      port,
+      () =>
+        new Promise<DispatchResult>((resolve) => {
+          const client = new net.Socket();
+          let settled = false;
+          let connected = false;
+          let draining = false;
+          let ending = false;
+          let peerEnded = false;
+          let socketClosed = false;
+          let timer: NodeJS.Timeout | null = null;
+          let drainTimer: NodeJS.Timeout | null = null;
+          let closeTimer: NodeJS.Timeout | null = null;
+          let cleanupDrainListeners: (() => void) | null = null;
 
-      // For large payloads (e.g. raster graphics, multi-language bitmaps), chunk to avoid overrunning
-      // small microcontroller receive buffers on budget thermal printers.
-      let offset = 0;
-      const sendNextChunk = (): void => {
-        if (settled) return;
-        if (offset >= data.length) {
-          client.end();
-          finish({ ok: true });
-          return;
-        }
+          client.on('end', () => {
+            peerEnded = true;
+          });
+          client.on('close', () => {
+            socketClosed = true;
+          });
 
-        const chunk = data.subarray(offset, offset + NETWORK_PRINT_CHUNK_SIZE);
-        offset += chunk.length;
-
-        const scheduleNext = (): void => {
-          if (settled) return;
-          if (offset < data.length) {
-            timer = setTimeout(sendNextChunk, NETWORK_PRINT_CHUNK_DELAY_MS);
-          } else {
+          const onAbort = (): void => {
+            if (timer) clearTimeout(timer);
+            if (drainTimer) clearTimeout(drainTimer);
+            if (closeTimer) clearTimeout(closeTimer);
+            cleanupDrainListeners?.();
+            client.destroy();
+            finish({ ok: false, detail: 'Print cancelled during shutdown' });
+          };
+          const finish = (result: DispatchResult): void => {
+            if (settled) return;
+            settled = true;
+            if (timer) clearTimeout(timer);
+            if (drainTimer) clearTimeout(drainTimer);
+            if (closeTimer) clearTimeout(closeTimer);
+            cleanupDrainListeners?.();
+            signal?.removeEventListener('abort', onAbort);
+            resolve(result);
+          };
+          const endAndWaitForClose = (): void => {
+            if (settled || ending) return;
+            ending = true;
+            client.setTimeout(0);
+            if (socketClosed || client.destroyed) {
+              finish({ ok: true });
+              return;
+            }
+            client.once('close', () => {
+              finish({ ok: true });
+            });
+            closeTimer = setTimeout(() => {
+              client.destroy();
+              finish({ ok: true });
+            }, 500);
+            closeTimer.unref?.();
             client.end();
-            finish({ ok: true });
-          }
-        };
+          };
+          const drainAndClose = (): void => {
+            if (settled || draining || ending) return;
+            draining = true;
 
-        const canContinue = client.write(chunk, () => {
-          if (canContinue) {
-            scheduleNext();
-          }
-        });
+            if (socketClosed || client.destroyed || client.writableEnded || peerEnded) {
+              endAndWaitForClose();
+              return;
+            }
 
-        if (!canContinue) {
-          client.once('drain', scheduleNext);
-        }
-      };
+            let drainSettled = false;
+            const proceedToClose = (): void => {
+              if (drainSettled || settled || ending) return;
+              drainSettled = true;
+              if (drainTimer) {
+                clearTimeout(drainTimer);
+                drainTimer = null;
+              }
+              cleanupDrainListeners?.();
+              endAndWaitForClose();
+            };
+            const onDrainData = (chunk: Buffer): void => {
+              if (chunk.length > 0) proceedToClose();
+            };
+            const onDrainEnd = (): void => {
+              peerEnded = true;
+              proceedToClose();
+            };
+            const onDrainClose = (): void => {
+              socketClosed = true;
+              proceedToClose();
+            };
+            cleanupDrainListeners = () => {
+              client.removeListener('data', onDrainData);
+              client.removeListener('end', onDrainEnd);
+              client.removeListener('close', onDrainClose);
+              cleanupDrainListeners = null;
+            };
 
-      sendNextChunk();
-    });
+            client.on('data', onDrainData);
+            client.once('end', onDrainEnd);
+            client.once('close', onDrainClose);
 
-    client.on('error', (err) => {
-      console.error(`[Printer] Network error: ${err.message}`);
-      client.destroy();
-      finish({ ok: false, detail: `Network error: ${err.message}` });
-    });
+            drainTimer = setTimeout(() => {
+              proceedToClose();
+            }, NETWORK_PRINT_DRAIN_TIMEOUT_MS);
+            drainTimer.unref?.();
 
-    client.setTimeout(5000, () => {
-      client.destroy();
-      finish({
-        ok: false,
-        detail: connected
-          ? `Timed out writing to ${ip}:${port}`
-          : `Timed out connecting to ${ip}:${port}`,
-      });
-    });
-    signal?.addEventListener('abort', onAbort, { once: true });
-    if (signal?.aborted) onAbort();
-  });
+            // ESC/POS real-time status inquiry keeps slow printer MCUs draining trailing commands
+            // before FIN; silent printers fall through after NETWORK_PRINT_DRAIN_TIMEOUT_MS without failing.
+            client.write(DLE_EOT[1]);
+          };
+
+          client.connect(port, connectHost, () => {
+            connected = true;
+            // For small payloads (typical text receipts <4KB), write directly in a single pass.
+            if (data.length <= NETWORK_PRINT_CHUNK_SIZE) {
+              client.write(data, (err) => {
+                if (err) {
+                  client.destroy();
+                  finish({ ok: false, detail: `Network error: ${err.message}` });
+                  return;
+                }
+                drainAndClose();
+              });
+              return;
+            }
+
+            // For large payloads (e.g. raster graphics, multi-language bitmaps), chunk to avoid overrunning
+            // small microcontroller receive buffers on budget thermal printers.
+            let offset = 0;
+            const sendNextChunk = (): void => {
+              if (settled) return;
+              if (offset >= data.length) {
+                drainAndClose();
+                return;
+              }
+              if (socketClosed || client.destroyed || client.writableEnded || peerEnded) {
+                client.destroy();
+                finish({
+                  ok: false,
+                  detail: `Network error: Connection closed while writing to ${ip}:${port}`,
+                });
+                return;
+              }
+
+              const chunk = data.subarray(offset, offset + NETWORK_PRINT_CHUNK_SIZE);
+              offset += chunk.length;
+
+              const scheduleNext = (): void => {
+                if (settled) return;
+                if (offset < data.length) {
+                  timer = setTimeout(sendNextChunk, NETWORK_PRINT_CHUNK_DELAY_MS);
+                } else {
+                  drainAndClose();
+                }
+              };
+
+              const canContinue = client.write(chunk, (err) => {
+                if (err) {
+                  client.destroy();
+                  finish({ ok: false, detail: `Network error: ${err.message}` });
+                  return;
+                }
+                if (canContinue) {
+                  scheduleNext();
+                }
+              });
+
+              if (!canContinue) {
+                client.once('drain', scheduleNext);
+              }
+            };
+
+            sendNextChunk();
+          });
+
+          client.on('error', (err) => {
+            if (ending && peerEnded) {
+              client.destroy();
+              finish({ ok: true });
+              return;
+            }
+            console.error(`[Printer] Network error: ${err.message}`);
+            client.destroy();
+            finish({ ok: false, detail: `Network error: ${err.message}` });
+          });
+
+          client.setTimeout(5000, () => {
+            client.destroy();
+            finish({
+              ok: false,
+              detail: connected
+                ? `Timed out writing to ${ip}:${port}`
+                : `Timed out connecting to ${ip}:${port}`,
+            });
+          });
+          signal?.addEventListener('abort', onAbort, { once: true });
+          if (signal?.aborted) onAbort();
+        }),
+      signal,
+    );
+  } catch {
+    return { ok: false, detail: 'Print cancelled during shutdown' };
+  }
 }
 
 export async function printViaUSB(
@@ -3768,10 +5552,17 @@ export async function printViaUSB(
   printerName?: string,
   signal?: AbortSignal,
 ): Promise<DispatchResult> {
+  if (isDemoMode()) return printVirtually(data, printerName || 'USB printer');
   console.log('[Printer] printViaUSB called, platform:', process.platform, 'printer:', printerName);
 
+  if (process.platform === 'darwin' && isMasRuntime()) {
+    return await printViaLocalIpp(data, printerName, signal);
+  }
+
   if (process.platform === 'darwin' || process.platform === 'linux') {
-    return await printViaCups(data, printerName, signal);
+    const result = await printViaCups(data, printerName, signal);
+    if (result.ok) return result;
+    return { ...result, queuePort: await cupsQueuePort(printerName, { signal }) };
   }
 
   if (process.platform === 'win32') {
@@ -3779,7 +5570,8 @@ export async function printViaUSB(
   }
 
   console.warn('[Printer] Unsupported platform:', process.platform);
-  return { ok: false, detail: `Unsupported platform: ${process.platform}` };
+  const detail = `Unsupported platform: ${process.platform}`;
+  return { ok: false, detail, failureClass: classifyPrintFailure(detail) };
 }
 
 // MAS-build counterpart to printViaCups: submits raw bytes to CUPS via local IPP.
@@ -3789,19 +5581,32 @@ async function printViaLocalIpp(
   signal?: AbortSignal,
 ): Promise<DispatchResult> {
   if (!printerName) {
-    return { ok: false, detail: 'No printer configured' };
+    const detail = 'No printer configured';
+    return { ok: false, detail, failureClass: classifyPrintFailure(detail) };
   }
 
   try {
     const attrs = await ippGetPrinterAttributes(printerName, signal);
+    if (!attrs.exists && attrs.detail) {
+      return {
+        ok: false,
+        detail: attrs.detail,
+        failureClass: classifyPrintFailure(attrs.detail),
+      };
+    }
     if (attrs.state === 5) {
-      return { ok: false, detail: 'print queue is disabled' };
+      const detail = 'print queue is disabled';
+      return { ok: false, detail, failureClass: classifyPrintFailure(detail) };
     }
     if (attrs.isAcceptingJobs === false) {
-      return { ok: false, detail: 'print queue is not accepting jobs' };
+      const detail = 'print queue is not accepting jobs';
+      return { ok: false, detail, failureClass: classifyPrintFailure(detail) };
     }
   } catch (err) {
-    if (signal?.aborted) return { ok: false, detail: 'Print cancelled during shutdown' };
+    if (signal?.aborted) {
+      const detail = 'Print cancelled during shutdown';
+      return { ok: false, detail, failureClass: classifyPrintFailure(detail) };
+    }
     // Mirrors describeCupsQueueProblem: unreachable queue check does not block print.
     console.log(`[Printer] IPP pre-flight check failed for "${printerName}":`, err);
   }
@@ -3809,17 +5614,19 @@ async function printViaLocalIpp(
   try {
     const result = await ippPrintRaw(printerName, data, signal);
     if (!result.ok) {
-      console.error(`[Printer] IPP print failed for "${printerName}": ${result.detail}`);
-      return { ok: false, detail: result.detail || `IPP print failed for "${printerName}"` };
+      const detail = result.detail || `IPP print failed for "${printerName}"`;
+      console.error(`[Printer] IPP print failed for "${printerName}": ${detail}`);
+      return { ok: false, detail, failureClass: classifyPrintFailure(detail) };
     }
     console.log(
       `[Printer] IPP print queued for "${printerName}" (job ${result.jobId ?? 'unknown'})`,
     );
     return { ok: true, jobId: result.jobId };
-  } catch (err: any) {
-    const detail = String(err?.message || err || '').trim();
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : err;
+    const detail = String(message || '').trim() || `IPP print failed for "${printerName}"`;
     console.error(`[Printer] IPP print failed for "${printerName}": ${detail}`);
-    return { ok: false, detail: detail || `IPP print failed for "${printerName}"` };
+    return { ok: false, detail, failureClass: classifyPrintFailure(detail) };
   }
 }
 
@@ -3872,10 +5679,22 @@ async function printViaCups(
     return { ok: false, detail: problem };
   }
 
-  const tmpFile = path.join(os.tmpdir(), `flo_print_${process.pid}_${Date.now()}.bin`);
+  const tmpFile = path.join(
+    os.tmpdir(),
+    `flo_print_${process.pid}_${Date.now()}_${crypto.randomUUID()}.bin`,
+  );
+  let tmpFileCreated = false;
 
   try {
-    fs.writeFileSync(tmpFile, data);
+    const fd = fs.openSync(tmpFile, 'wx', 0o600);
+    tmpFileCreated = true;
+    try {
+      fs.writeFileSync(fd, data);
+    } finally {
+      try {
+        fs.closeSync(fd);
+      } catch {}
+    }
 
     const args = printerName ? ['-d', printerName, '-o', 'raw', tmpFile] : ['-o', 'raw', tmpFile];
     const { stdout } = await execFileAsync('lp', args, {
@@ -3891,15 +5710,17 @@ async function printViaCups(
     console.error(`[Printer] CUPS print failed for "${label}": ${detail}`);
     return { ok: false, detail: detail || `CUPS print failed for "${label}"` };
   } finally {
-    try {
-      fs.unlinkSync(tmpFile);
-    } catch {}
+    if (tmpFileCreated) {
+      try {
+        fs.unlinkSync(tmpFile);
+      } catch {}
+    }
   }
 }
 
 // Write raw ESC/POS directly to Windows spooler via runtime-compiled C# (Add-Type).
 // NOTE: no backslash escapes, backticks, or template expressions allowed in source.
-const WINSPOOL_HELPER_SOURCE = `
+export const WINSPOOL_HELPER_SOURCE = `
 using System;
 using System.Runtime.InteropServices;
 
@@ -3963,19 +5784,20 @@ public static class FloRawPrinter {
     private const uint PRINTER_ATTRIBUTE_WORK_OFFLINE = 0x00000400;
 
     private static string DescribeBlockingState(uint status, uint attributes) {
-        if ((attributes & PRINTER_ATTRIBUTE_WORK_OFFLINE) != 0) return "printer is set to 'Use Printer Offline' in Windows";
-        if ((status & 0x00000080) != 0) return "printer is offline";
-        if ((status & 0x00001000) != 0) return "printer is not available";
+        // Physical faults first: an offline flag set with them must not let the TCP bypass print to a printer that cannot.
         if ((status & 0x00000010) != 0) return "printer is out of paper";
         if ((status & 0x00000008) != 0) return "printer has a paper jam";
         if ((status & 0x00400000) != 0) return "printer cover is open";
+        if ((attributes & PRINTER_ATTRIBUTE_WORK_OFFLINE) != 0) return "printer is set to 'Use Printer Offline' in Windows";
+        if ((status & 0x00000080) != 0) return "printer is offline";
+        if ((status & 0x00001000) != 0) return "printer is not available";
         if ((status & 0x00100000) != 0) return "printer needs attention";
-        if ((status & 0x00000002) != 0) return "printer reported an error";
+        // The generic error flag (0x2) is not checked: Windows still prints with it set.
         return null;
     }
 
-    // OpenPrinter succeeds against the queue even when the device is unplugged,
-    // so without this the job would silently spool and we would report success.
+    // OpenPrinter succeeds against the queue even when the device is unplugged, so refuse
+    // on offline or fault flags rather than spool silently and report success.
     private static void EnsureReady(IntPtr hPrinter) {
         uint needed = 0;
         GetPrinter(hPrinter, 2, IntPtr.Zero, 0, out needed);
@@ -4045,11 +5867,21 @@ try {
   # Best-effort metadata for Tier-2 diagnostics. This is never included in the
   # anonymous telemetry payload and must not prevent the raw print attempt.
   try {
-    $printerInfo = Get-CimInstance -ClassName Win32_Printer -Property Name,PrinterStatus,DriverName |
+    $printerInfo = Get-CimInstance -ClassName Win32_Printer -Property Name,PrinterStatus,DriverName,PortName |
       Where-Object { $_.Name -eq $name } |
-      Select-Object -First 1 Name,PrinterStatus,DriverName
+      Select-Object -First 1 Name,PrinterStatus,DriverName,PortName
     if ($printerInfo) {
       Write-Output ('FLO_PRINTER_INFO=' + ($printerInfo | ConvertTo-Json -Compress))
+      # Lets a pre-spool refusal print straight to the queue's TCP/IP port.
+      try {
+        $portName = $printerInfo.PortName
+        $tcpPort = Get-CimInstance -ClassName Win32_TCPIPPrinterPort -Property Name,HostAddress,PortNumber,Protocol,SNMPEnabled |
+          Where-Object { $_.Name -eq $portName } |
+          Select-Object -First 1 HostAddress,PortNumber,Protocol,SNMPEnabled
+        if ($tcpPort) {
+          Write-Output ('FLO_PRINTER_PORT=' + ($tcpPort | ConvertTo-Json -Compress))
+        }
+      } catch { }
     }
   } catch { }
 
@@ -4180,10 +6012,22 @@ async function printViaUSBWindows(
   }
 
   // %TEMP%, not C:\Windows\Temp — the latter is not writable by a standard user.
-  const tmpFile = path.join(os.tmpdir(), `flo_print_${process.pid}_${Date.now()}.bin`);
+  const tmpFile = path.join(
+    os.tmpdir(),
+    `flo_print_${process.pid}_${Date.now()}_${crypto.randomUUID()}.bin`,
+  );
+  let tmpFileCreated = false;
 
   try {
-    fs.writeFileSync(tmpFile, data);
+    const fd = fs.openSync(tmpFile, 'wx', 0o600);
+    tmpFileCreated = true;
+    try {
+      fs.writeFileSync(fd, data);
+    } finally {
+      try {
+        fs.closeSync(fd);
+      } catch {}
+    }
 
     const { stdout } = await execFileAsync(
       'powershell',
@@ -4201,21 +6045,29 @@ async function printViaUSBWindows(
     console.log(
       `[Printer] Windows raw print accepted for "${printerName}" (${String(stdout).trim()})`,
     );
-    return { ok: true, ...metadata };
+    return { ok: true, ...metadata, queuePort: windowsQueuePort(stdout) };
   } catch (err: any) {
     const detail = describeWindowsRawPrintFailure(err, { payloadPath: tmpFile, printerName });
     console.error(`[Printer] Windows raw print failed for "${printerName}": ${detail}`);
-    return {
-      ok: false,
-      detail,
-      failureClass: classifyPrintFailure(detail),
-      platformErrorCode: extractPlatformErrorCode(detail),
-      ...parseWindowsPrintOutput(err.stdout),
-    };
+    return withWindowsQueueBypass(
+      {
+        ok: false,
+        detail,
+        failureClass: classifyPrintFailure(detail),
+        platformErrorCode: extractPlatformErrorCode(detail),
+        ...parseWindowsPrintOutput(err.stdout),
+        queuePort: windowsQueuePort(err.stdout),
+      },
+      err.stdout,
+      data,
+      { printerName, signal, printViaNetwork },
+    );
   } finally {
-    try {
-      fs.unlinkSync(tmpFile);
-    } catch {}
+    if (tmpFileCreated) {
+      try {
+        fs.unlinkSync(tmpFile);
+      } catch {}
+    }
   }
 }
 

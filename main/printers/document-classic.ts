@@ -18,6 +18,7 @@ import {
 import {
   concatBytes,
   encodeGsV0Band,
+  rasterCapabilityEnabled,
   type RasterSemanticLineGroup,
   type RasterTextLayout,
 } from '../../shared/print/raster';
@@ -44,6 +45,7 @@ import {
   pushCenteredWrapped,
   pushWrapped,
   resolveCurrencyPrefix,
+  taxBreakdownRows,
   truncate,
   truncateShapedLine,
   type PrintWarning,
@@ -203,6 +205,9 @@ export function buildBillPrintData(
       showTableNumber: business?.show_table_number !== false,
       showCustomerName: business?.show_customer_name !== false,
       showCustomerPhone: business?.show_customer_phone !== false,
+      ...(typeof business?.show_large_order_number === 'boolean'
+        ? { showLargeOrderNumber: business.show_large_order_number }
+        : {}),
       showLogo: business?.show_logo === true,
       receiptLogo: typeof business?.receipt_logo === 'string' ? business.receipt_logo : '',
       receiptLogoRaster:
@@ -261,6 +266,7 @@ export interface ClassicDocumentRenderOptions {
   readonly preserveCurrencySymbol?: boolean;
   readonly cutMode: PrinterCutMode;
   readonly capabilities?: ThermalPrinterCapabilities;
+  readonly logoCapabilities?: ThermalPrinterCapabilities;
   readonly maskCustomerPhone?: boolean;
   readonly rasterGroups?: RasterSemanticLineGroup[];
   readonly financialLineRanges?: Array<{ lineIndex: number; lineCount: number }>;
@@ -525,15 +531,17 @@ export function renderBillDocumentToClassicLines(
     switch (block.kind) {
       case 'business-header': {
         const segment = segmentOf('business-header');
-        if (block.logoRaster) {
-          const widthDots = options.capabilities?.raster?.widthDots ?? (cols <= 32 ? 384 : 576);
-          const maxBandHeight = options.capabilities?.raster?.maxBandHeight ?? 200;
+        const logoCapabilities = options.logoCapabilities ?? options.capabilities;
+        if (
+          block.logoRaster &&
+          (logoCapabilities === undefined || rasterCapabilityEnabled(logoCapabilities))
+        ) {
+          const widthDots = logoCapabilities?.raster?.widthDots ?? (cols <= 32 ? 384 : 576);
+          const maxBandHeight = logoCapabilities?.raster?.maxBandHeight ?? 200;
           const bands = getLogoRasterBands(block.logoRaster, widthDots, maxBandHeight);
           if (bands.length > 0) {
             const rawBytes = concatBytes(bands.map((band) => encodeGsV0Band(band, maxBandHeight)));
             segment.main.push(`{RAW_BYTES:${Buffer.from(rawBytes).toString('base64')}}`);
-            segment.sourceLines.main.push('[Logo]');
-            segment.sourceControlLines.main.push(segment.main.at(-1) ?? '');
           }
         }
         if (block.name) {
@@ -656,6 +664,28 @@ export function renderBillDocumentToClassicLines(
         segment.main.push(dash);
         segment.sourceLines.main.push(dash);
         segment.sourceControlLines.main.push(dash);
+        const cleanOrderNumber = block.orderNumber?.text.trim().replace(/^#/, '') ?? '';
+        if (block.showLargeOrderNumber === true && cleanOrderNumber.length > 0) {
+          const orderBannerText = `#${cleanOrderNumber}`;
+          const layout = layoutStyledUnit(
+            { text: orderBannerText, widthMultiplier: 2, field: 'order number banner' },
+            {
+              logicalColumns: cols,
+              direction: 'ltr',
+              languages: document.languages,
+              capabilities: options.capabilities,
+            },
+          );
+          const widthToken = layout.widthMultiplier === 2 ? '{DOUBLE_WIDTH}' : '';
+          const closeWidthToken = layout.widthMultiplier === 2 ? '{/DOUBLE_WIDTH}' : '';
+          for (const bannerLine of layout.lines) {
+            segment.main.push(
+              `{CENTER}{BOLD}{DOUBLE_HEIGHT}${widthToken}${normalize(bannerLine)}${closeWidthToken}{/DOUBLE_HEIGHT}{/BOLD}{/CENTER}`,
+            );
+            segment.sourceLines.main.push(bannerLine);
+            segment.sourceControlLines.main.push(segment.main.at(-1) ?? '');
+          }
+        }
         const defaultTitle =
           block.title.conceptId === 'print.taxInvoiceTitle'
             ? printLabel(options.language, 'print.taxInvoiceTitle')
@@ -862,7 +892,6 @@ export function renderBillDocumentToClassicLines(
         for (const line of block.lines) {
           const rateSuffix = line.rate === null ? '' : ` @${line.rate}%`;
           const rawLabel = labelOf(line.label) + rateSuffix;
-          const label = truncate(rawLabel, cols - 12, options.language, options.capabilities);
           const value = formatCurrency(
             line.amount,
             prefix,
@@ -872,7 +901,14 @@ export function renderBillDocumentToClassicLines(
           );
           appendFinancial(
             segment,
-            financialRows(label, value, cols, options.language, options.capabilities),
+            taxBreakdownRows(
+              labelOf(line.label),
+              line.rate,
+              value,
+              cols,
+              options.language,
+              options.capabilities,
+            ),
             false,
             rawLabel,
             value,
@@ -1153,7 +1189,15 @@ export function renderBillDocumentToClassicLines(
           lineCount: range.count,
         });
     }
-    if (options.rasterGroups && segment[part].length > 0) {
+    let rawPrefixCount = 0;
+    while (
+      rawPrefixCount < segment[part].length &&
+      segment[part][rawPrefixCount].startsWith('{RAW_BYTES:')
+    ) {
+      rawPrefixCount += 1;
+    }
+    const textLineCount = segment[part].length - rawPrefixCount;
+    if (options.rasterGroups && textLineCount > 0) {
       if (part === 'main' && segment.groups.length > 0) {
         for (const group of segment.groups) {
           options.rasterGroups.push({
@@ -1173,8 +1217,8 @@ export function renderBillDocumentToClassicLines(
         const financial = kind === 'totals' || kind === 'tax-breakdown' || kind === 'payments';
         options.rasterGroups.push({
           groupId: kind,
-          lineIndex: start,
-          lineCount: segment[part].length,
+          lineIndex: start + rawPrefixCount,
+          lineCount: textLineCount,
           sourceLines: segment.sourceLines[part],
           sourceControlLines: segment.sourceControlLines[part],
           ...(segment.sourceLayouts[part].length > 0
@@ -1265,7 +1309,7 @@ export function renderClassicReceiptViaDocument(
   const warnings: PrintWarning[] = [];
   const rasterGroups: RasterSemanticLineGroup[] = [];
   const financialLineRanges: Array<{ lineIndex: number; lineCount: number }> = [];
-  const lines = renderBillDocumentToClassicLines(document, {
+  const baseRenderOptions = {
     columns: opts.columns,
     language: printContext.languages[0],
     locale: printContext.locale,
@@ -1276,14 +1320,31 @@ export function renderClassicReceiptViaDocument(
     useUnicode: opts.useUnicode,
     arabicShaping: opts.arabicShaping,
     cutMode: opts.cutMode,
-    capabilities: opts.capabilities,
     maskCustomerPhone: false,
     preserveCurrencySymbol: opts.preserveCurrencySymbol,
+  };
+  const lines = renderBillDocumentToClassicLines(document, {
+    ...baseRenderOptions,
+    capabilities: opts.capabilities,
     rasterGroups,
     financialLineRanges,
   });
+  let nativeLines = lines;
+  let nativeFinancialLineRanges = financialLineRanges;
+  if (opts.capabilities?.raster.enabled === true) {
+    nativeFinancialLineRanges = [];
+    nativeLines = renderBillDocumentToClassicLines(document, {
+      ...baseRenderOptions,
+      capabilities: {
+        ...opts.capabilities,
+        raster: { ...opts.capabilities.raster, enabled: false },
+      },
+      logoCapabilities: opts.capabilities,
+      financialLineRanges: nativeFinancialLineRanges,
+    });
+  }
   const data = buildEscPos(
-    lines,
+    nativeLines,
     opts.useUnicode,
     {
       cutMode: opts.cutMode,
@@ -1291,7 +1352,7 @@ export function renderClassicReceiptViaDocument(
       columns: opts.columns,
       language: opts.language,
       capabilities: opts.capabilities,
-      financialLineRanges,
+      financialLineRanges: nativeFinancialLineRanges,
     },
     warnings,
   );

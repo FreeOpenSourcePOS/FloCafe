@@ -10,6 +10,7 @@ test('POS product grid has no horizontal clipping and touchable product cards', 
   await page.locator('#email').fill('manager@flo.local');
   await page.locator('#password').fill('E2ePass123!');
   await page.locator('button[type="submit"]').click();
+  await page.waitForURL((url) => !url.pathname.startsWith('/auth/login'), { timeout: 20000 });
 
   // The LAN/browser build must not render Electron-only title-bar markup.
   expect(await page.evaluate(() => Boolean(window.electronAPI))).toBe(false);
@@ -542,8 +543,33 @@ async function removeSyntheticMenu(api: APIRequestContext, menu: SyntheticMenu):
 }
 
 async function loginAsManager(page: Page): Promise<void> {
+  const pinUsersFetched = page
+    .waitForResponse((res) => res.url().includes('/api/auth/pin-users'), { timeout: 5000 })
+    .catch(() => null);
   await page.goto(`${BASE}/auth/login`);
+  await pinUsersFetched;
+  const passwordTab = page.getByTestId('signin-mode-password');
+  if (await passwordTab.isVisible()) {
+    await passwordTab.click();
+  }
   await page.locator('#email').fill('manager@flo.local');
+  await page.locator('#password').fill(E2E_PASSWORD);
+  await page.locator('button[type="submit"]').click();
+  await page.waitForURL(/\/(pos|orders)/, { timeout: 20000 });
+  await setLanguage(page, 'en');
+}
+
+async function loginAsOwner(page: Page): Promise<void> {
+  const pinUsersFetched = page
+    .waitForResponse((res) => res.url().includes('/api/auth/pin-users'), { timeout: 5000 })
+    .catch(() => null);
+  await page.goto(`${BASE}/auth/login`);
+  await pinUsersFetched;
+  const passwordTab = page.getByTestId('signin-mode-password');
+  if (await passwordTab.isVisible()) {
+    await passwordTab.click();
+  }
+  await page.locator('#email').fill('owner@flo.local');
   await page.locator('#password').fill(E2E_PASSWORD);
   await page.locator('button[type="submit"]').click();
   await page.waitForURL(/\/(pos|orders)/, { timeout: 20000 });
@@ -601,11 +627,11 @@ test.describe('checkout controls stay visible while catalog and cart content scr
       page.getByTestId('pos-product-card').filter({ hasText: SYNTHETIC_PRODUCT_PREFIX }).first(),
     ).toBeVisible();
 
-    const cashControl = page.getByTitle('Cash movement');
+    const cashControl = page.getByRole('button', { name: 'More actions' });
     const searchInput = page.getByTestId('pos-product-grid').locator('input[type="text"]').first();
     const categoryRow = page.getByTestId('pos-category-row');
     const pinned = {
-      cash: await elementTop(cashControl, 'cash movement control'),
+      cash: await elementTop(cashControl, 'more actions control'),
       search: await elementTop(searchInput, 'product search'),
       categories: await elementTop(categoryRow, 'category chips'),
     };
@@ -624,9 +650,9 @@ test.describe('checkout controls stay visible while catalog and cart content scr
     ).toBeGreaterThan(0);
 
     expectPinned(
-      await elementTop(cashControl, 'cash movement control'),
+      await elementTop(cashControl, 'more actions control'),
       pinned.cash,
-      'cash movement control',
+      'more actions control',
     );
     expectPinned(await elementTop(searchInput, 'product search'), pinned.search, 'product search');
     expectPinned(
@@ -742,7 +768,7 @@ test.describe('checkout controls stay visible while catalog and cart content scr
     expect(
       cartScrollBox!.height,
       'cart items container maintains usable height on 1024x600 display',
-    ).toBeGreaterThanOrEqual(120);
+    ).toBeGreaterThanOrEqual(300);
 
     const placeOrder = page.getByRole('button', { name: 'Place Order' });
     const viewport = page.viewportSize();
@@ -775,8 +801,8 @@ test.describe('checkout controls stay visible while catalog and cart content scr
     expect(deliveryCartScrollBox, 'delivery cart items container has bounds').not.toBeNull();
     expect(
       deliveryCartScrollBox!.height,
-      'cart items container maintains usable height with taller Delivery header on 1024x600 display',
-    ).toBeGreaterThanOrEqual(120);
+      'cart items container maintains usable height with compact Delivery header on 1024x600 display',
+    ).toBeGreaterThanOrEqual(300);
 
     await cartShell.evaluate((element) => {
       element.scrollTop = element.scrollHeight;
@@ -851,6 +877,132 @@ test.describe('checkout controls stay visible while catalog and cart content scr
       )
       .toBeLessThanOrEqual(viewport!.height + 1);
   });
+
+  test('POS cart item controls have non-overlapping touch targets and edge clicks do not trigger neighbors (#1471)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${BASE}/auth/login`);
+    await page.locator('#email').fill('owner@flo.local');
+    await page.locator('#password').fill(E2E_PASSWORD);
+    await page.locator('button[type="submit"]').click();
+    await page.waitForURL(/\/(pos|orders)/, { timeout: 20000 });
+    await setLanguage(page, 'en');
+    await page.goto(`${BASE}/pos`);
+
+    await addSyntheticItemsToCart(page, 1);
+
+    const cartShell = page.getByTestId('cart-shell');
+    const cartItem = cartShell.getByTestId('cart-item').first();
+    await expect(cartItem).toBeVisible();
+
+    const removeBtn = cartItem.getByTestId('cart-item-remove-btn');
+    const overrideBtn = cartItem.getByRole('button', { name: 'Override price' });
+    const editBtn = cartItem.getByRole('button', { name: 'Edit' });
+    const minusBtn = cartItem.locator(
+      'button[aria-label="Remove"]:not([data-testid="cart-item-remove-btn"])',
+    );
+    const plusBtn = cartItem.getByRole('button', { name: 'Add Items' });
+    const decreasePaxBtn = cartShell.getByRole('button', { name: 'Decrease pax' });
+    const increasePaxBtn = cartShell.getByRole('button', { name: 'Increase pax' });
+
+    for (const [label, locator] of [
+      ['remove', removeBtn],
+      ['override price', overrideBtn],
+      ['edit', editBtn],
+      ['minus', minusBtn],
+      ['plus', plusBtn],
+      ['decrease pax', decreasePaxBtn],
+      ['increase pax', increasePaxBtn],
+    ] as const) {
+      await expect(locator, `${label} button is visible`).toBeVisible();
+      const box = await locator.boundingBox();
+      expect(box, `${label} button has bounds`).not.toBeNull();
+      expect(box!.width, `${label} button width >= 28px`).toBeGreaterThanOrEqual(28);
+      expect(box!.height, `${label} button height >= 28px`).toBeGreaterThanOrEqual(28);
+    }
+
+    const overrideBox = (await overrideBtn.boundingBox())!;
+    const editBox = (await editBtn.boundingBox())!;
+    const minusBox = (await minusBtn.boundingBox())!;
+    const plusBox = (await plusBtn.boundingBox())!;
+
+    expect(
+      editBox.x - (overrideBox.x + overrideBox.width),
+      'Override price and Edit have non-overlapping horizontal separation',
+    ).toBeGreaterThanOrEqual(4);
+    expect(
+      minusBox.x - (editBox.x + editBox.width),
+      'Edit and Minus have non-overlapping horizontal separation',
+    ).toBeGreaterThanOrEqual(6);
+    expect(
+      plusBox.x - (minusBox.x + minusBox.width),
+      'Minus and Plus have non-overlapping horizontal separation',
+    ).toBeGreaterThanOrEqual(20);
+
+    const assertNoHitOverlap = async (dir: 'ltr' | 'rtl') =>
+      cartItem.evaluate((row, targetDir) => {
+        const html = document.documentElement;
+        const prevDir = html.getAttribute('dir');
+        try {
+          html.setAttribute('dir', targetDir);
+          const buttons = Array.from(row.querySelectorAll<HTMLButtonElement>('button'));
+          const mismatches: string[] = [];
+          for (const btn of buttons) {
+            const rect = btn.getBoundingClientRect();
+            const label =
+              btn.getAttribute('data-testid') || btn.getAttribute('aria-label') || 'button';
+            const samplePoints = [
+              { name: 'left-edge', x: rect.left + 1.5, y: rect.top + rect.height / 2 },
+              { name: 'right-edge', x: rect.right - 1.5, y: rect.top + rect.height / 2 },
+              { name: 'top-edge', x: rect.left + rect.width / 2, y: rect.top + 1.5 },
+              { name: 'bottom-edge', x: rect.left + rect.width / 2, y: rect.bottom - 1.5 },
+              { name: 'center', x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 },
+            ];
+            for (const pt of samplePoints) {
+              const hit = document.elementFromPoint(pt.x, pt.y);
+              if (!hit || !btn.contains(hit)) {
+                const hitDesc =
+                  hit?.closest('button')?.getAttribute('aria-label') || hit?.tagName || 'null';
+                mismatches.push(`${label}@${pt.name} hit ${hitDesc}`);
+              }
+            }
+          }
+          return mismatches;
+        } finally {
+          if (prevDir === null) html.removeAttribute('dir');
+          else html.setAttribute('dir', prevDir);
+        }
+      }, dir);
+
+    expect(
+      await assertNoHitOverlap('ltr'),
+      'every edge point inside a cart button hits that button in LTR',
+    ).toEqual([]);
+    expect(
+      await assertNoHitOverlap('rtl'),
+      'every edge point inside a cart button hits that button in RTL',
+    ).toEqual([]);
+
+    await overrideBtn.click({
+      position: { x: Math.max(1, overrideBox.width - 2), y: overrideBox.height / 2 },
+    });
+    const overrideDialog = page.getByRole('dialog');
+    await expect(overrideDialog).toBeVisible();
+    await overrideDialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(overrideDialog).toBeHidden();
+    await expect(cartShell.getByTestId('cart-item')).toHaveCount(1);
+
+    await editBtn.click({
+      position: { x: Math.max(1, editBox.width - 2), y: editBox.height / 2 },
+    });
+    await expect(
+      cartShell.getByTestId('cart-item'),
+      'clicking near the right edge of Edit does not trigger Minus to remove the item',
+    ).toHaveCount(1);
+    const saveChangesBtn = page.getByRole('button', { name: /Save Changes/i });
+    await expect(saveChangesBtn).toBeVisible();
+  });
 });
 
 /**
@@ -907,6 +1059,7 @@ interface SyntheticInventory {
   /** Supplies created by this invocation; the cleanup owns exactly these. */
   supplyIds: string[];
   recipeProductIds: string[];
+  visibleSupplyName?: string;
 }
 
 /** Supplies fill the Supplies tab, one movement per supply fills Movements,
@@ -925,6 +1078,7 @@ async function seedSyntheticInventory(
   const seededSupplyIds = seededSupplies.map((supply) => supply.id);
   const existingSupplyNames = new Set(supplies.map((supply) => supply.name));
   const supplyIds: string[] = [];
+  const createdSupplyNames: string[] = [];
   let nextSupplyIndex = 1;
   let movementsResponse = await api.get(`${BASE}/api/supplies/movements?per_page=50`, { headers });
   expect(movementsResponse.status(), 'movements are readable for seeding').toBe(200);
@@ -964,6 +1118,7 @@ async function seedSyntheticInventory(
       expect(created.status(), `synthetic supply ${name} is created`).toBe(201);
       const createdId = (await created.json()).supply.id as string;
       supplyIds.push(createdId);
+      createdSupplyNames.push(name);
       seededSupplyIds.push(createdId);
     }
 
@@ -991,7 +1146,12 @@ async function seedSyntheticInventory(
     expect(saved.status(), 'synthetic recipe is saved').toBe(200);
   }
 
-  return { supplyIds, recipeProductIds };
+  const visibleSupplyName =
+    createdSupplyNames[0] ??
+    seededSupplies[0]?.name ??
+    supplies[0]?.name ??
+    'Scroll Layout Supply 01';
+  return { supplyIds, recipeProductIds, visibleSupplyName };
 }
 
 async function removeSyntheticRecipes(api: APIRequestContext, productIds: string[]): Promise<void> {
@@ -1066,6 +1226,32 @@ test.describe('management lists keep their controls visible while records scroll
     }
   });
 
+  const MANAGEMENT_VIEWPORTS = [
+    { width: 1024, height: 768 },
+    { width: 1366, height: 768 },
+    { width: 1440, height: 900 },
+  ] as const;
+
+  async function expectNoHorizontalOverflow(page: Page, label: string) {
+    const docOverflow = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
+    }));
+    expect(
+      docOverflow.scrollWidth,
+      `${label}: document has no horizontal overflow`,
+    ).toBeLessThanOrEqual(docOverflow.clientWidth);
+
+    const shellOverflow = await page.locator('.dashboard-scroll-shell').evaluate((element) => ({
+      scrollWidth: element.scrollWidth,
+      clientWidth: element.clientWidth,
+    }));
+    expect(
+      shellOverflow.scrollWidth,
+      `${label}: dashboard scroll shell has no horizontal overflow`,
+    ).toBeLessThanOrEqual(shellOverflow.clientWidth);
+  }
+
   test('products keeps the title, tabs and product actions visible while the rows scroll', async ({
     page,
   }) => {
@@ -1076,6 +1262,10 @@ test.describe('management lists keep their controls visible while records scroll
     const region = page.getByTestId('products-list-scroll');
     await expect(region, 'the product list region renders').toBeVisible();
     await expect(
+      region.locator('tbody tr').first(),
+      'the product list rows are loaded',
+    ).toBeVisible();
+    await expect(
       page.getByText(`${SYNTHETIC_PRODUCT_PREFIX} 024`, { exact: true }),
       'the seeded product catalog is loaded',
     ).toBeVisible();
@@ -1083,35 +1273,136 @@ test.describe('management lists keep their controls visible while records scroll
     const title = page.getByRole('heading', { name: 'Products', level: 1 });
     const tabs = page.getByRole('tablist');
     const addProduct = page.getByRole('button', { name: 'Add Product' });
+    const search = page.getByLabel('Search');
+    const assignTax = page.getByRole('button', { name: 'Assign tax category' });
     const csv = page.getByRole('button', { name: 'CSV' });
-    const pinned = {
-      title: await elementTop(title, 'products title'),
-      tabs: await elementTop(tabs, 'products tabs'),
-      addProduct: await elementTop(addProduct, 'add product'),
-      csv: await elementTop(csv, 'product CSV action'),
-    };
+    const printMenu = page.getByRole('button', { name: 'Print Menu' });
 
-    const scrolled = await scrollToEnd(region);
-    expect(scrolled.scrollTop, 'the product list region owns the scroll').toBeGreaterThan(0);
+    for (const vp of MANAGEMENT_VIEWPORTS) {
+      await page.setViewportSize(vp);
+      await region.evaluate((el) => {
+        el.scrollTop = 0;
+      });
+      const vpLabel = `products (${vp.width}x${vp.height})`;
+      const titleBox = await title.boundingBox();
+      const addBox = await addProduct.boundingBox();
+      const tabsBox = await tabs.boundingBox();
+      const searchBox = await search.boundingBox();
+      const assignTaxBox = await assignTax.boundingBox();
+      const csvBox = await csv.boundingBox();
+      const printMenuBox = await printMenu.boundingBox();
+      const currentRegionBox = await region.boundingBox();
 
-    expectPinned(await elementTop(title, 'products title'), pinned.title, 'products title');
-    expectPinned(await elementTop(tabs, 'products tabs'), pinned.tabs, 'products tabs');
-    expectPinned(await elementTop(addProduct, 'add product'), pinned.addProduct, 'add product');
-    expectPinned(await elementTop(csv, 'product CSV action'), pinned.csv, 'product CSV action');
+      expect(titleBox, `${vpLabel}: title has bounds`).not.toBeNull();
+      expect(addBox, `${vpLabel}: Add Product has bounds`).not.toBeNull();
+      expect(tabsBox, `${vpLabel}: tablist has bounds`).not.toBeNull();
+      expect(searchBox, `${vpLabel}: #products-search has bounds`).not.toBeNull();
+      expect(assignTaxBox, `${vpLabel}: Assign tax category has bounds`).not.toBeNull();
+      expect(csvBox, `${vpLabel}: CSV has bounds`).not.toBeNull();
+      expect(printMenuBox, `${vpLabel}: Print Menu has bounds`).not.toBeNull();
+      expect(currentRegionBox, `${vpLabel}: scroll region has bounds`).not.toBeNull();
 
-    const regionBox = await region.boundingBox();
-    const lastRowBox = await region.locator('tbody tr').last().boundingBox();
-    expect(regionBox, 'the product list region has bounds').not.toBeNull();
-    expect(lastRowBox, 'the last product row has bounds').not.toBeNull();
-    expect(
-      lastRowBox!.y + lastRowBox!.height,
-      'the last product row is reachable',
-    ).toBeLessThanOrEqual(regionBox!.y + regionBox!.height + 1);
+      // Row 1: heading on the left, primary Add CTA on the right.
+      expect(
+        Math.abs(titleBox!.y + titleBox!.height / 2 - (addBox!.y + addBox!.height / 2)),
+        `${vpLabel}: title and Add Product share Row 1`,
+      ).toBeLessThanOrEqual(12);
+      expect(addBox!.x, `${vpLabel}: Add Product sits to the right of the title`).toBeGreaterThan(
+        titleBox!.x + titleBox!.width,
+      );
+
+      // Row 2: tablist below Row 1.
+      expect(tabsBox!.y, `${vpLabel}: tablist is below the page title`).toBeGreaterThan(
+        titleBox!.y + titleBox!.height - 4,
+      );
+      expect(tabsBox!.y, `${vpLabel}: tablist is below Add Product`).toBeGreaterThan(
+        addBox!.y + addBox!.height - 4,
+      );
+
+      // Row 3: search and contextual secondary actions below tablist and above scroll region.
+      for (const [controlName, box] of [
+        ['search', searchBox!],
+        ['Assign tax category', assignTaxBox!],
+        ['CSV', csvBox!],
+        ['Print Menu', printMenuBox!],
+      ] as const) {
+        expect(box.y, `${vpLabel}: ${controlName} is below tablist`).toBeGreaterThanOrEqual(
+          tabsBox!.y + tabsBox!.height - 4,
+        );
+        expect(
+          currentRegionBox!.y,
+          `${vpLabel}: scroll region is below ${controlName}`,
+        ).toBeGreaterThanOrEqual(box.y + box.height - 4);
+      }
+      await expect(search).toHaveAttribute('id', 'products-search');
+
+      await expectNoHorizontalOverflow(page, vpLabel);
+
+      const pinned = {
+        title: await elementTop(title, `${vpLabel}: products title`),
+        tabs: await elementTop(tabs, `${vpLabel}: products tabs`),
+        addProduct: await elementTop(addProduct, `${vpLabel}: add product`),
+        search: await elementTop(search, `${vpLabel}: products search`),
+        assignTax: await elementTop(assignTax, `${vpLabel}: assign tax category action`),
+        csv: await elementTop(csv, `${vpLabel}: product CSV action`),
+        printMenu: await elementTop(printMenu, `${vpLabel}: print menu action`),
+      };
+
+      const scrolled = await scrollToEnd(region);
+      expect(
+        scrolled.scrollTop,
+        `${vpLabel}: the product list region owns the scroll`,
+      ).toBeGreaterThan(0);
+
+      expectPinned(
+        await elementTop(title, `${vpLabel}: products title`),
+        pinned.title,
+        `${vpLabel}: products title`,
+      );
+      expectPinned(
+        await elementTop(tabs, `${vpLabel}: products tabs`),
+        pinned.tabs,
+        `${vpLabel}: products tabs`,
+      );
+      expectPinned(
+        await elementTop(addProduct, `${vpLabel}: add product`),
+        pinned.addProduct,
+        `${vpLabel}: add product`,
+      );
+      expectPinned(
+        await elementTop(search, `${vpLabel}: products search`),
+        pinned.search,
+        `${vpLabel}: products search`,
+      );
+      expectPinned(
+        await elementTop(assignTax, `${vpLabel}: assign tax category action`),
+        pinned.assignTax,
+        `${vpLabel}: assign tax category action`,
+      );
+      expectPinned(
+        await elementTop(csv, `${vpLabel}: product CSV action`),
+        pinned.csv,
+        `${vpLabel}: product CSV action`,
+      );
+      expectPinned(
+        await elementTop(printMenu, `${vpLabel}: print menu action`),
+        pinned.printMenu,
+        `${vpLabel}: print menu action`,
+      );
+
+      const regionBox = await region.boundingBox();
+      const lastRowBox = await region.locator('tbody tr').last().boundingBox();
+      expect(regionBox, `${vpLabel}: the product list region has bounds`).not.toBeNull();
+      expect(lastRowBox, `${vpLabel}: the last product row has bounds`).not.toBeNull();
+      expect(
+        lastRowBox!.y + lastRowBox!.height,
+        `${vpLabel}: the last product row is reachable`,
+      ).toBeLessThanOrEqual(regionBox!.y + regionBox!.height + 1);
+    }
 
     // Tab and Shift+Tab must not land on a control that scrolled out of view.
     const viewport = page.viewportSize();
     expect(viewport, 'viewport is set').not.toBeNull();
-    const search = page.getByLabel('Search');
     const assertFocusVisible = async (label: string) => {
       const focused = await page.evaluate(() => {
         const element = document.activeElement as HTMLElement | null;
@@ -1152,33 +1443,113 @@ test.describe('management lists keep their controls visible while records scroll
       await page.getByRole('tab', { name: entry.tab }).click();
       const region = page.getByTestId(entry.region);
       await expect(region, `${entry.tab}: the list region renders`).toBeVisible();
+      await expect(
+        region.locator('tbody tr').first(),
+        `${entry.tab}: the list rows are loaded`,
+      ).toBeVisible();
+      const title = page.getByRole('heading', { name: 'Products', level: 1 });
       const tabs = page.getByRole('tablist');
       const action = page.getByRole('button', { name: entry.action });
-      const pinned = {
-        tabs: await elementTop(tabs, 'products tabs'),
-        action: await elementTop(action, `${entry.action} action`),
-      };
+      const search = page.getByLabel('Search');
+      const csv = page.getByRole('button', { name: 'CSV' });
 
-      const scrolled = await scrollToEnd(region);
-      expect(scrolled.scrollTop, `${entry.tab}: the list region owns the scroll`).toBeGreaterThan(
-        0,
-      );
+      for (const vp of MANAGEMENT_VIEWPORTS) {
+        await page.setViewportSize(vp);
+        await region.evaluate((el) => {
+          el.scrollTop = 0;
+        });
+        const vpLabel = `products/${entry.tab} (${vp.width}x${vp.height})`;
+        const titleBox = await title.boundingBox();
+        const actionBox = await action.boundingBox();
+        const tabsBox = await tabs.boundingBox();
+        const searchBox = await search.boundingBox();
+        const csvBox = await csv.boundingBox();
+        const currentRegionBox = await region.boundingBox();
 
-      expectPinned(await elementTop(tabs, 'products tabs'), pinned.tabs, 'products tabs');
-      expectPinned(
-        await elementTop(action, `${entry.action} action`),
-        pinned.action,
-        `${entry.action} action`,
-      );
+        expect(titleBox, `${vpLabel}: title has bounds`).not.toBeNull();
+        expect(actionBox, `${vpLabel}: ${entry.action} has bounds`).not.toBeNull();
+        expect(tabsBox, `${vpLabel}: tablist has bounds`).not.toBeNull();
+        expect(searchBox, `${vpLabel}: #products-search has bounds`).not.toBeNull();
+        expect(csvBox, `${vpLabel}: CSV has bounds`).not.toBeNull();
+        expect(currentRegionBox, `${vpLabel}: scroll region has bounds`).not.toBeNull();
 
-      const regionBox = await region.boundingBox();
-      const lastRowBox = await region.locator('tbody tr').last().boundingBox();
-      expect(regionBox, `${entry.tab}: the list region has bounds`).not.toBeNull();
-      expect(lastRowBox, `${entry.tab}: the last row has bounds`).not.toBeNull();
-      expect(
-        lastRowBox!.y + lastRowBox!.height,
-        `${entry.tab}: the last row is reachable`,
-      ).toBeLessThanOrEqual(regionBox!.y + regionBox!.height + 1);
+        expect(
+          Math.abs(titleBox!.y + titleBox!.height / 2 - (actionBox!.y + actionBox!.height / 2)),
+          `${vpLabel}: title and ${entry.action} share Row 1`,
+        ).toBeLessThanOrEqual(12);
+        expect(
+          actionBox!.x,
+          `${vpLabel}: ${entry.action} sits to the right of the title`,
+        ).toBeGreaterThan(titleBox!.x + titleBox!.width);
+        expect(tabsBox!.y, `${vpLabel}: tablist is below the header row`).toBeGreaterThan(
+          actionBox!.y + actionBox!.height - 4,
+        );
+        expect(searchBox!.y, `${vpLabel}: search is below tablist`).toBeGreaterThanOrEqual(
+          tabsBox!.y + tabsBox!.height - 4,
+        );
+        expect(csvBox!.y, `${vpLabel}: CSV is below tablist`).toBeGreaterThanOrEqual(
+          tabsBox!.y + tabsBox!.height - 4,
+        );
+        expect(
+          currentRegionBox!.y,
+          `${vpLabel}: scroll region is below search`,
+        ).toBeGreaterThanOrEqual(searchBox!.y + searchBox!.height - 4);
+        expect(
+          currentRegionBox!.y,
+          `${vpLabel}: scroll region is below CSV`,
+        ).toBeGreaterThanOrEqual(csvBox!.y + csvBox!.height - 4);
+        await expect(search).toHaveAttribute('id', 'products-search');
+
+        await expectNoHorizontalOverflow(page, vpLabel);
+
+        const pinned = {
+          title: await elementTop(title, `${vpLabel}: products title`),
+          tabs: await elementTop(tabs, `${vpLabel}: products tabs`),
+          action: await elementTop(action, `${vpLabel}: ${entry.action} action`),
+          search: await elementTop(search, `${vpLabel}: products search`),
+          csv: await elementTop(csv, `${vpLabel}: ${entry.tab} CSV action`),
+        };
+
+        const scrolled = await scrollToEnd(region);
+        expect(scrolled.scrollTop, `${vpLabel}: the list region owns the scroll`).toBeGreaterThan(
+          0,
+        );
+
+        expectPinned(
+          await elementTop(title, `${vpLabel}: products title`),
+          pinned.title,
+          `${vpLabel}: products title`,
+        );
+        expectPinned(
+          await elementTop(tabs, `${vpLabel}: products tabs`),
+          pinned.tabs,
+          `${vpLabel}: products tabs`,
+        );
+        expectPinned(
+          await elementTop(action, `${vpLabel}: ${entry.action} action`),
+          pinned.action,
+          `${vpLabel}: ${entry.action} action`,
+        );
+        expectPinned(
+          await elementTop(search, `${vpLabel}: products search`),
+          pinned.search,
+          `${vpLabel}: products search`,
+        );
+        expectPinned(
+          await elementTop(csv, `${vpLabel}: ${entry.tab} CSV action`),
+          pinned.csv,
+          `${vpLabel}: ${entry.tab} CSV action`,
+        );
+
+        const regionBox = await region.boundingBox();
+        const lastRowBox = await region.locator('tbody tr').last().boundingBox();
+        expect(regionBox, `${vpLabel}: the list region has bounds`).not.toBeNull();
+        expect(lastRowBox, `${vpLabel}: the last row has bounds`).not.toBeNull();
+        expect(
+          lastRowBox!.y + lastRowBox!.height,
+          `${vpLabel}: the last row is reachable`,
+        ).toBeLessThanOrEqual(regionBox!.y + regionBox!.height + 1);
+      }
 
       // Radix unmounts the inactive tab, so a previous tab cannot leave a
       // stale scroller or toolbar behind.
@@ -1197,45 +1568,105 @@ test.describe('management lists keep their controls visible while records scroll
     await page.goto(`${BASE}/inventory`);
 
     const cases = [
-      { tab: 'Supplies', region: 'inventory-supplies-scroll' },
-      { tab: 'Recipes', region: 'inventory-recipes-scroll' },
-      { tab: 'Movements', region: 'inventory-movements-scroll' },
+      { tab: 'Supplies', region: 'inventory-supplies-scroll', action: 'Add supply' },
+      { tab: 'Recipes', region: 'inventory-recipes-scroll', action: 'Create recipe' },
+      { tab: 'Movements', region: 'inventory-movements-scroll', action: null },
     ];
     for (const entry of cases) {
       await page.getByRole('tab', { name: entry.tab }).click();
       const region = page.getByTestId(entry.region);
       await expect(region, `${entry.tab}: the list region renders`).toBeVisible();
+      await expect(
+        region.locator('tbody tr').first(),
+        `${entry.tab}: the list rows are loaded`,
+      ).toBeVisible();
 
       const title = page.getByRole('heading', { name: 'Inventory', level: 1 });
       const tabs = page.getByRole('tablist');
       const search = page.getByPlaceholder('Search').first();
-      const pinned = {
-        title: await elementTop(title, 'inventory title'),
-        tabs: await elementTop(tabs, 'inventory tabs'),
-        search: await elementTop(search, `${entry.tab} search`),
-      };
+      const action = entry.action ? page.getByRole('button', { name: entry.action }) : null;
 
-      const scrolled = await scrollToEnd(region);
-      expect(scrolled.scrollTop, `${entry.tab}: the list region owns the scroll`).toBeGreaterThan(
-        0,
-      );
+      for (const vp of MANAGEMENT_VIEWPORTS) {
+        await page.setViewportSize(vp);
+        await region.evaluate((el) => {
+          el.scrollTop = 0;
+        });
+        const vpLabel = `inventory/${entry.tab} (${vp.width}x${vp.height})`;
+        const titleBox = await title.boundingBox();
+        const tabsBox = await tabs.boundingBox();
+        const searchBox = await search.boundingBox();
+        const currentRegionBox = await region.boundingBox();
 
-      expectPinned(await elementTop(title, 'inventory title'), pinned.title, 'inventory title');
-      expectPinned(await elementTop(tabs, 'inventory tabs'), pinned.tabs, 'inventory tabs');
-      expectPinned(
-        await elementTop(search, `${entry.tab} search`),
-        pinned.search,
-        `${entry.tab} search`,
-      );
+        expect(titleBox, `${vpLabel}: title has bounds`).not.toBeNull();
+        expect(tabsBox, `${vpLabel}: tablist has bounds`).not.toBeNull();
+        expect(searchBox, `${vpLabel}: search has bounds`).not.toBeNull();
+        expect(currentRegionBox, `${vpLabel}: scroll region has bounds`).not.toBeNull();
 
-      const regionBox = await region.boundingBox();
-      const lastRowBox = await region.locator('tbody tr').last().boundingBox();
-      expect(regionBox, `${entry.tab}: the list region has bounds`).not.toBeNull();
-      expect(lastRowBox, `${entry.tab}: the last row has bounds`).not.toBeNull();
-      expect(
-        lastRowBox!.y + lastRowBox!.height,
-        `${entry.tab}: the last row is reachable`,
-      ).toBeLessThanOrEqual(regionBox!.y + regionBox!.height + 1);
+        if (action) {
+          const actionBox = await action.boundingBox();
+          expect(actionBox, `${vpLabel}: ${entry.action} has bounds`).not.toBeNull();
+          expect(
+            Math.abs(titleBox!.y + titleBox!.height / 2 - (actionBox!.y + actionBox!.height / 2)),
+            `${vpLabel}: title and ${entry.action} share Row 1`,
+          ).toBeLessThanOrEqual(12);
+          expect(
+            actionBox!.x,
+            `${vpLabel}: ${entry.action} sits to the right of the title`,
+          ).toBeGreaterThan(titleBox!.x + titleBox!.width);
+          expect(tabsBox!.y, `${vpLabel}: tablist is below ${entry.action}`).toBeGreaterThan(
+            actionBox!.y + actionBox!.height - 4,
+          );
+        }
+
+        expect(tabsBox!.y, `${vpLabel}: tablist is below the page title`).toBeGreaterThan(
+          titleBox!.y + titleBox!.height - 4,
+        );
+        expect(searchBox!.y, `${vpLabel}: search is below tablist`).toBeGreaterThanOrEqual(
+          tabsBox!.y + tabsBox!.height - 4,
+        );
+        expect(
+          currentRegionBox!.y,
+          `${vpLabel}: scroll region is below search`,
+        ).toBeGreaterThanOrEqual(searchBox!.y + searchBox!.height - 4);
+
+        await expectNoHorizontalOverflow(page, vpLabel);
+
+        const pinned = {
+          title: await elementTop(title, `${vpLabel}: inventory title`),
+          tabs: await elementTop(tabs, `${vpLabel}: inventory tabs`),
+          search: await elementTop(search, `${vpLabel}: ${entry.tab} search`),
+        };
+
+        const scrolled = await scrollToEnd(region);
+        expect(scrolled.scrollTop, `${vpLabel}: the list region owns the scroll`).toBeGreaterThan(
+          0,
+        );
+
+        expectPinned(
+          await elementTop(title, `${vpLabel}: inventory title`),
+          pinned.title,
+          `${vpLabel}: inventory title`,
+        );
+        expectPinned(
+          await elementTop(tabs, `${vpLabel}: inventory tabs`),
+          pinned.tabs,
+          `${vpLabel}: inventory tabs`,
+        );
+        expectPinned(
+          await elementTop(search, `${vpLabel}: ${entry.tab} search`),
+          pinned.search,
+          `${vpLabel}: ${entry.tab} search`,
+        );
+
+        const regionBox = await region.boundingBox();
+        const lastRowBox = await region.locator('tbody tr').last().boundingBox();
+        expect(regionBox, `${vpLabel}: the list region has bounds`).not.toBeNull();
+        expect(lastRowBox, `${vpLabel}: the last row has bounds`).not.toBeNull();
+        expect(
+          lastRowBox!.y + lastRowBox!.height,
+          `${vpLabel}: the last row is reachable`,
+        ).toBeLessThanOrEqual(regionBox!.y + regionBox!.height + 1);
+      }
 
       for (const other of cases.filter((candidate) => candidate.region !== entry.region)) {
         await expect(
@@ -1251,14 +1682,23 @@ test.describe('management lists keep their controls visible while records scroll
     await loginAsManager(page);
     await page.goto(`${BASE}/inventory`);
 
+    const targetSupplyName = inventory?.visibleSupplyName ?? 'Scroll Layout Supply 01';
     const region = page.getByTestId('inventory-supplies-scroll');
     await expect(region).toBeVisible();
+    await expect(
+      region.locator('tbody tr').first(),
+      'the supply list rows are loaded',
+    ).toBeVisible();
+    await expect(
+      page.getByText(targetSupplyName, { exact: true }),
+      'the seeded supply inventory is loaded',
+    ).toBeVisible();
     const scrolled = await scrollToEnd(region);
     expect(scrolled.scrollTop, 'the supply list region owns the scroll').toBeGreaterThan(0);
 
     // The pinned search keeps filtering the scrolled list.
     const search = page.getByPlaceholder('Search').first();
-    await search.fill('Scroll Layout Supply 01');
+    await search.fill(targetSupplyName);
     await expect(region.locator('tbody tr'), 'the pinned search filters the list').toHaveCount(1);
     await search.fill('');
     await expect
@@ -1296,6 +1736,10 @@ test.describe('management lists keep their controls visible while records scroll
     const region = page.getByTestId('customers-list-scroll');
     await expect(region, 'the customer list region renders').toBeVisible();
     await expect(
+      region.locator('tbody tr').first(),
+      'the customer list rows are loaded',
+    ).toBeVisible();
+    await expect(
       page.getByText(`${SYNTHETIC_CUSTOMER_PREFIX} 030`, { exact: true }),
       'the seeded customer directory is loaded',
     ).toBeVisible();
@@ -1303,27 +1747,80 @@ test.describe('management lists keep their controls visible while records scroll
     const title = page.getByRole('heading', { name: 'Customers', level: 1 });
     const addCustomer = page.getByRole('button', { name: 'Add Customer' });
     const search = page.getByPlaceholder('Search by name, phone, or email…');
-    const pinned = {
-      title: await elementTop(title, 'customers title'),
-      add: await elementTop(addCustomer, 'add customer'),
-      search: await elementTop(search, 'customer search'),
-    };
 
-    const scrolled = await scrollToEnd(region);
-    expect(scrolled.scrollTop, 'the customer list region owns the scroll').toBeGreaterThan(0);
+    for (const vp of MANAGEMENT_VIEWPORTS) {
+      await page.setViewportSize(vp);
+      await region.evaluate((el) => {
+        el.scrollTop = 0;
+      });
+      const vpLabel = `customers (${vp.width}x${vp.height})`;
+      const titleBox = await title.boundingBox();
+      const addBox = await addCustomer.boundingBox();
+      const searchBox = await search.boundingBox();
+      const currentRegionBox = await region.boundingBox();
 
-    expectPinned(await elementTop(title, 'customers title'), pinned.title, 'customers title');
-    expectPinned(await elementTop(addCustomer, 'add customer'), pinned.add, 'add customer');
-    expectPinned(await elementTop(search, 'customer search'), pinned.search, 'customer search');
+      expect(titleBox, `${vpLabel}: title has bounds`).not.toBeNull();
+      expect(addBox, `${vpLabel}: Add Customer has bounds`).not.toBeNull();
+      expect(searchBox, `${vpLabel}: search has bounds`).not.toBeNull();
+      expect(currentRegionBox, `${vpLabel}: scroll region has bounds`).not.toBeNull();
 
-    const regionBox = await region.boundingBox();
-    const lastRowBox = await region.locator('tbody tr').last().boundingBox();
-    expect(regionBox, 'the customer list region has bounds').not.toBeNull();
-    expect(lastRowBox, 'the last customer row has bounds').not.toBeNull();
-    expect(
-      lastRowBox!.y + lastRowBox!.height,
-      'the last customer row is reachable',
-    ).toBeLessThanOrEqual(regionBox!.y + regionBox!.height + 1);
+      expect(
+        Math.abs(titleBox!.y + titleBox!.height / 2 - (addBox!.y + addBox!.height / 2)),
+        `${vpLabel}: title and Add Customer share Row 1`,
+      ).toBeLessThanOrEqual(12);
+      expect(addBox!.x, `${vpLabel}: Add Customer sits to the right of the title`).toBeGreaterThan(
+        titleBox!.x + titleBox!.width,
+      );
+      expect(searchBox!.y, `${vpLabel}: search is below the header row`).toBeGreaterThan(
+        titleBox!.y + titleBox!.height - 4,
+      );
+      expect(searchBox!.y, `${vpLabel}: search is below Add Customer`).toBeGreaterThan(
+        addBox!.y + addBox!.height - 4,
+      );
+      expect(
+        currentRegionBox!.y,
+        `${vpLabel}: scroll region is below search`,
+      ).toBeGreaterThanOrEqual(searchBox!.y + searchBox!.height - 4);
+
+      await expectNoHorizontalOverflow(page, vpLabel);
+
+      const pinned = {
+        title: await elementTop(title, `${vpLabel}: customers title`),
+        add: await elementTop(addCustomer, `${vpLabel}: add customer`),
+        search: await elementTop(search, `${vpLabel}: customer search`),
+      };
+
+      const scrolled = await scrollToEnd(region);
+      expect(
+        scrolled.scrollTop,
+        `${vpLabel}: the customer list region owns the scroll`,
+      ).toBeGreaterThan(0);
+
+      expectPinned(
+        await elementTop(title, `${vpLabel}: customers title`),
+        pinned.title,
+        `${vpLabel}: customers title`,
+      );
+      expectPinned(
+        await elementTop(addCustomer, `${vpLabel}: add customer`),
+        pinned.add,
+        `${vpLabel}: add customer`,
+      );
+      expectPinned(
+        await elementTop(search, `${vpLabel}: customer search`),
+        pinned.search,
+        `${vpLabel}: customer search`,
+      );
+
+      const regionBox = await region.boundingBox();
+      const lastRowBox = await region.locator('tbody tr').last().boundingBox();
+      expect(regionBox, `${vpLabel}: the customer list region has bounds`).not.toBeNull();
+      expect(lastRowBox, `${vpLabel}: the last customer row has bounds`).not.toBeNull();
+      expect(
+        lastRowBox!.y + lastRowBox!.height,
+        `${vpLabel}: the last customer row is reachable`,
+      ).toBeLessThanOrEqual(regionBox!.y + regionBox!.height + 1);
+    }
 
     // The pinned search still filters the scrolled list.
     await search.fill(SYNTHETIC_CUSTOMER_PREFIX);
@@ -1805,6 +2302,9 @@ test.describe('customer display wraps full receipt numbers and pages on TV', () 
     await page.clock.runFor(3000);
     await updatedFeed;
     await page.clock.runFor(0);
+    const readySection = ready.locator('..');
+    const readyIndicator = readySection.getByTestId('customer-display-page-indicator');
+    await expect(readyIndicator).toContainText(/^1 \/ \d+/);
     expect(
       await updatedAt.textContent(),
       'the changed feed is accepted before the current page expires',
@@ -1824,6 +2324,8 @@ test.describe('customer display wraps full receipt numbers and pages on TV', () 
       ready.locator('[data-order-id="display-ready-new-1"]:visible'),
       'the first rotation prioritizes newly ready orders',
     ).toBeVisible();
+    const priorityIndicatorText = (await readyIndicator.textContent()) ?? '';
+    expect(priorityIndicatorText).toMatch(/^(\d+) \/ \1/);
     expectPinned(
       await elementTop(page.locator('header'), 'display header'),
       pinned.header,
@@ -1842,8 +2344,10 @@ test.describe('customer display wraps full receipt numbers and pages on TV', () 
     await page.clock.runFor(3000);
     await nextFeedUpdate;
     await page.clock.runFor(0);
+    await expect(ready.locator('[data-order-id="display-ready-new-2"]')).toBeAttached();
     await page.clock.runFor(7000);
     await expect.poll(readReadyIds).not.toEqual(firstOrdinaryPage);
+    await expect(readyIndicator).toContainText(/^2 \/ \d+/);
     const secondOrdinaryPage = await readReadyIds();
     expect(
       secondOrdinaryPage.length,
@@ -1864,7 +2368,13 @@ test.describe('customer display wraps full receipt numbers and pages on TV', () 
       'ready heading',
     );
 
-    await page.clock.runFor(20_000);
+    await page.clock.runFor(10_000);
+    await expect(
+      ready.locator('[data-order-id="display-ready-new-2"]:visible'),
+      'continued arrivals show the next priority page before rotating back to ordinary pages',
+    ).toBeVisible();
+    await page.clock.runFor(10_000);
+    await expect(ready.locator('[data-order-id="display-ready-new-2"]:visible')).toHaveCount(0);
     const laterOrdinaryPage = await readReadyIds();
     expect(
       laterOrdinaryPage.length,
@@ -2042,8 +2552,40 @@ test.describe('customer display wraps full receipt numbers and pages on TV', () 
     expect(firstPreparingPage.length, 'preparing has multiple pages').toBeLessThan(30);
     expect(readyPage).toEqual(['display-ready-1', 'display-ready-2']);
 
+    const preparingSection = preparing.locator('..');
+    const readySection = ready.locator('..');
+    const preparingIndicator = preparingSection.getByTestId('customer-display-page-indicator');
+    await expect(
+      preparingIndicator,
+      'multi-page preparing column shows page indicator',
+    ).toBeVisible();
+    await expect(preparingIndicator).toContainText(/^1 \/ \d+/);
+    await expect(preparingSection.getByTestId('customer-display-overflow-count')).toHaveText(
+      `+${30 - firstPreparingPage.length}`,
+    );
+    const preparingDots = preparingSection.getByTestId('customer-display-page-dot');
+    expect(await preparingDots.count()).toBeGreaterThan(1);
+    await expect(preparingDots.nth(0)).toHaveAttribute('data-active', 'true');
+    await expect(preparingDots.nth(1)).toHaveAttribute('data-active', 'false');
+    await expect(
+      preparingSection.getByTestId('customer-display-page-timer'),
+      'multi-page preparing column shows 10s switch timer',
+    ).toBeVisible();
+    await expect(preparingSection.getByTestId('customer-display-page-timer-bar')).toBeVisible();
+    await expect(
+      readySection.getByTestId('customer-display-page-indicator'),
+      'single-page ready column omits page indicator',
+    ).toHaveCount(0);
+    await expect(
+      readySection.getByTestId('customer-display-page-timer'),
+      'single-page ready column omits page timer',
+    ).toHaveCount(0);
+
     await page.clock.runFor(10_000);
     await expect.poll(() => readIds(preparing)).not.toEqual(firstPreparingPage);
+    await expect(preparingIndicator).toContainText(/^2 \/ \d+/);
+    await expect(preparingDots.nth(0)).toHaveAttribute('data-active', 'false');
+    await expect(preparingDots.nth(1)).toHaveAttribute('data-active', 'true');
     expect(await readIds(ready), 'the single ready page does not rotate').toEqual(readyPage);
 
     feed.replace(displayOrders(30, 3));
@@ -2070,6 +2612,8 @@ test.describe('customer display wraps full receipt numbers and pages on TV', () 
         .locator('[data-order-id]:visible')
         .evaluateAll((rows) => rows.map((row) => row.getAttribute('data-order-id')));
     await expect(preparing.locator('[data-order-id="display-preparing-1"]:visible')).toBeVisible();
+    const preparingSection = preparing.locator('..');
+    await expect(preparingSection.getByTestId('customer-display-page-timer-bar')).toBeVisible();
     await page.clock.pauseAt(new Date(Date.now() + 1000));
     const currentPage = await readIds();
     expect(currentPage.length).toBeGreaterThan(0);
@@ -2079,6 +2623,10 @@ test.describe('customer display wraps full receipt numbers and pages on TV', () 
       document.dispatchEvent(new Event('visibilitychange'));
     });
     await page.clock.runFor(0);
+    await expect(
+      preparingSection.getByTestId('customer-display-page-timer-bar'),
+      'hidden tab unmounts the timer bar',
+    ).toHaveCount(0);
     await page.clock.runFor(20_000);
     expect(await readIds(), 'hidden time does not advance the board').toEqual(currentPage);
 
@@ -2087,6 +2635,10 @@ test.describe('customer display wraps full receipt numbers and pages on TV', () 
       document.dispatchEvent(new Event('visibilitychange'));
     });
     await page.clock.runFor(0);
+    await expect(
+      preparingSection.getByTestId('customer-display-page-timer-bar'),
+      'resuming mounts a fresh timer bar',
+    ).toBeVisible();
     await page.clock.runFor(9500);
     expect(await readIds(), 'resuming starts a fresh page interval').toEqual(currentPage);
     await page.clock.runFor(700);
@@ -2202,6 +2754,14 @@ test.describe('customer display wraps full receipt numbers and pages on TV', () 
       12,
     );
     await expect(ready.locator('[data-order-id^="display-ready-"]:visible')).toHaveCount(12);
+    await expect(
+      page.getByTestId('customer-display-page-indicator'),
+      'narrow viewport omits page indicator',
+    ).toHaveCount(0);
+    await expect(
+      page.getByTestId('customer-display-page-timer'),
+      'narrow viewport omits page timer bar',
+    ).toHaveCount(0);
 
     const widths = await page.evaluate(() => ({
       clientWidth: document.documentElement.clientWidth,
@@ -2268,6 +2828,598 @@ test.describe('customer display wraps full receipt numbers and pages on TV', () 
       page.getByText('No orders currently being prepared'),
       'the sections survive the error state',
     ).toBeVisible();
+  });
+
+  test('drains multiple cursor pages, deduplicates overlapping orders, removes completed orders, and clears on follow-up page 401', async ({
+    page,
+    browser,
+    request,
+  }) => {
+    const created = await request.post(`${BASE}/api/settings/customer-display/tokens`, {
+      headers: { Authorization: `Bearer ${getE2eToken()}` },
+      data: { label: 'Paginated Queue TV' },
+    });
+    expect(created.status(), 'the test display token is created').toBe(201);
+    const { id: displayTokenId, token: displayToken } = (await created.json()) as {
+      id: string;
+      token: string;
+    };
+
+    const displayContext = await browser.newContext();
+    try {
+      const displayPage = await displayContext.newPage();
+      await displayPage.setViewportSize({ width: 1920, height: 1080 });
+      await displayPage.clock.install();
+
+      const allOrders = displayOrders(114, 6);
+      const preparingOrders = allOrders.filter((o) => o.status !== 'ready');
+      const readyOrders = allOrders.filter((o) => o.status === 'ready');
+
+      const toFeedItem = (order: DisplayOrder) => ({
+        id: order.id,
+        number: order.bill.bill_number || order.order_number,
+        status: order.status,
+      });
+
+      // Page 1 (newest 100): preparing 18..114 (97) + ready 4..6 (3) = 100
+      const page1Items = [
+        ...preparingOrders.slice(17, 114).map(toFeedItem),
+        ...readyOrders.slice(3, 6).map(toFeedItem),
+      ];
+      // Page 2 (older 20 + 2 overlapping boundary orders): preparing 1..18 (18) + ready 1..4 (4)
+      let page2Items = [
+        ...preparingOrders.slice(0, 18).map(toFeedItem),
+        ...readyOrders.slice(0, 4).map(toFeedItem),
+      ];
+      let revokeOnSecondPage = false;
+      const requestedCursors: Array<string | null> = [];
+
+      await displayPage.route(
+        (url) => url.pathname === '/api/customer-display/feed',
+        async (route) => {
+          const cursor = new URL(route.request().url()).searchParams.get('cursor');
+          requestedCursors.push(cursor);
+          if (!cursor) {
+            await route.fulfill({
+              status: 200,
+              contentType: 'application/json',
+              body: JSON.stringify({
+                business_name: 'Flo Cafe',
+                config: {
+                  statuses: ['pending', 'preparing', 'ready'],
+                  refresh_seconds: 3,
+                  show_updated: true,
+                },
+                orders: page1Items,
+                next_cursor: 'cursor-older-page-2',
+                has_more: true,
+              }),
+            });
+            return;
+          }
+          if (revokeOnSecondPage) {
+            await route.fulfill({
+              status: 401,
+              contentType: 'application/json',
+              body: JSON.stringify({ error: 'Display not paired' }),
+            });
+            return;
+          }
+          await route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              business_name: 'Flo Cafe',
+              config: {
+                statuses: ['pending', 'preparing', 'ready'],
+                refresh_seconds: 3,
+                show_updated: true,
+              },
+              orders: page2Items,
+              next_cursor: null,
+              has_more: false,
+            }),
+          });
+        },
+      );
+
+      await displayPage.goto(`${BASE}/customer-display/#token=${displayToken}`);
+      await displayPage.clock.runFor(1);
+
+      const preparing = displayPage.getByTestId('customer-display-preparing-scroll');
+      const ready = displayPage.getByTestId('customer-display-ready-scroll');
+
+      await expect.poll(() => requestedCursors.slice(0, 2)).toEqual([null, 'cursor-older-page-2']);
+
+      // Ready column shows orders from both Page 2 (1..4) and Page 1 (4..6) with overlapping #4 deduplicated
+      const readVisibleIds = (board: typeof preparing) =>
+        board
+          .locator('[data-order-id]:visible')
+          .evaluateAll((rows) => rows.map((row) => row.getAttribute('data-order-id')));
+
+      await expect
+        .poll(() => readVisibleIds(ready))
+        .toEqual([
+          'display-ready-1',
+          'display-ready-2',
+          'display-ready-3',
+          'display-ready-4',
+          'display-ready-5',
+          'display-ready-6',
+        ]);
+
+      // Preparing column starts with the oldest orders from Page 2 and deduplicates overlapping display-preparing-18
+      await expect(
+        preparing.locator('[data-order-id="display-preparing-1"]:visible'),
+      ).toBeVisible();
+      const preparingProbeStats = await preparing.evaluate((el) => {
+        const probe = el.querySelector('[aria-hidden="true"]');
+        const rows = probe
+          ? [...probe.querySelectorAll('[data-testid="customer-display-order-row"]')]
+          : [];
+        const ids = rows.map((r) => r.getAttribute('data-order-id'));
+        return {
+          total: ids.length,
+          duplicate18Count: ids.filter((id) => id === 'display-preparing-18').length,
+        };
+      });
+      expect(preparingProbeStats.total, 'all 114 unique preparing orders are merged').toBe(114);
+      expect(
+        preparingProbeStats.duplicate18Count,
+        'overlapping order across pages is deduplicated',
+      ).toBe(1);
+
+      const checkNoOverflow = async () => {
+        for (const [name, board] of [
+          ['preparing', preparing],
+          ['ready', ready],
+        ] as const) {
+          const layout = await board.evaluate((element) => {
+            const boardBounds = element.getBoundingClientRect();
+            const style = getComputedStyle(element);
+            const usableTop = boardBounds.top + Number.parseFloat(style.paddingTop);
+            const usableBottom = boardBounds.bottom - Number.parseFloat(style.paddingBottom);
+            const visibleRows = [
+              ...element.querySelectorAll('[data-testid="customer-display-order-row"]'),
+            ]
+              .filter((row) => getComputedStyle(row).visibility === 'visible')
+              .map((row) => {
+                const bounds = row.getBoundingClientRect();
+                return { top: bounds.top, bottom: bounds.bottom };
+              });
+            return {
+              clientWidth: element.clientWidth,
+              scrollWidth: element.scrollWidth,
+              usableTop,
+              usableBottom,
+              visibleRows,
+            };
+          });
+          expect(
+            layout.scrollWidth,
+            `${name} board has no horizontal overflow`,
+          ).toBeLessThanOrEqual(layout.clientWidth);
+          expect(
+            layout.visibleRows.every(
+              (row) => row.top >= layout.usableTop - 1 && row.bottom <= layout.usableBottom + 1,
+            ),
+            `${name} rows fit vertically inside the column`,
+          ).toBe(true);
+        }
+      };
+
+      await checkNoOverflow();
+
+      // Rotate through 10-second TV visual pages until orders from Page 1 (display-preparing-19+) are shown
+      const firstPreparingVisualPage = await readVisibleIds(preparing);
+      await displayPage.clock.runFor(10_000);
+      await expect.poll(() => readVisibleIds(preparing)).not.toEqual(firstPreparingVisualPage);
+      await displayPage.clock.runFor(10_000);
+      const laterPreparingVisualPage = await readVisibleIds(preparing);
+      expect(
+        laterPreparingVisualPage.some((id) => {
+          const n = Number(id?.replace('display-preparing-', ''));
+          return Number.isFinite(n) && n >= 19;
+        }),
+        'TV rotation reaches newer orders from Page 1 after displaying older orders from Page 2',
+      ).toBe(true);
+      await checkNoOverflow();
+
+      // Completing orders removes them from the board on the next poll
+      page2Items = page2Items.filter(
+        (item) => item.id !== 'display-ready-1' && item.id !== 'display-preparing-1',
+      );
+      await displayPage.clock.runFor(3000);
+      await expect
+        .poll(() => readVisibleIds(ready))
+        .toEqual([
+          'display-ready-2',
+          'display-ready-3',
+          'display-ready-4',
+          'display-ready-5',
+          'display-ready-6',
+        ]);
+      await expect(preparing.locator('[data-order-id="display-preparing-1"]')).toHaveCount(0);
+
+      // A 401 on a follow-up cursor page immediately aborts pagination, clears stored token and orders, and shows unpaired state
+      revokeOnSecondPage = true;
+      await displayPage.clock.runFor(3000);
+      await expect(
+        displayPage.getByRole('heading', { name: 'This display is not paired', exact: true }),
+      ).toBeVisible();
+      await expect(displayPage.getByTestId('customer-display-order-row')).toHaveCount(0);
+      const storedTokenAfter401 = await displayPage.evaluate(() =>
+        window.localStorage.getItem('flo.customerDisplayToken'),
+      );
+      expect(storedTokenAfter401).toBeNull();
+      await displayPage.close();
+
+      // Signed-in staff fallback mode also drains multiple /api/orders cursor pages via before_id and deduplicates
+      await page.setViewportSize({ width: 1920, height: 1080 });
+      await loginAsManager(page);
+      await page.clock.install();
+      const staffBeforeIds: Array<string | null> = [];
+      const staffViews: Array<string | null> = [];
+      const staffBoardStatuses: Array<string | null> = [];
+      const staffPerPages: Array<string | null> = [];
+      let staffSettingsMode: 'all' | 'ready-only' | 'preparing-only' | 'fail' = 'all';
+      let staffOrdersFail = false;
+      await page.route(
+        (url) => url.pathname === '/api/settings/customer-display',
+        (route) => {
+          if (staffSettingsMode === 'fail') {
+            return route.fulfill({ status: 500, contentType: 'application/json', body: '{}' });
+          }
+          const statuses =
+            staffSettingsMode === 'ready-only'
+              ? ['ready']
+              : staffSettingsMode === 'preparing-only'
+                ? ['preparing']
+                : ['pending', 'preparing', 'ready'];
+          return route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              statuses,
+              refresh_seconds: 3,
+              show_updated: true,
+            }),
+          });
+        },
+      );
+      await page.route(
+        (url) => url.pathname === '/api/orders',
+        (route) => {
+          if (staffOrdersFail) {
+            return route.fulfill({ status: 500, contentType: 'application/json', body: '{}' });
+          }
+          const params = new URL(route.request().url()).searchParams;
+          const beforeId = params.get('before_id');
+          staffBeforeIds.push(beforeId);
+          staffViews.push(params.get('view'));
+          staffBoardStatuses.push(params.get('board_status'));
+          staffPerPages.push(params.get('per_page'));
+          if (!beforeId) {
+            return route.fulfill({
+              status: 200,
+              contentType: 'application/json',
+              body: JSON.stringify({
+                orders: [...preparingOrders.slice(17, 114), ...readyOrders.slice(3, 6)],
+                nextCursor: 'staff-cursor-2',
+              }),
+            });
+          }
+          return route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              orders: [...preparingOrders.slice(0, 18), ...readyOrders.slice(0, 4)],
+              nextCursor: null,
+            }),
+          });
+        },
+      );
+      await page.goto(`${BASE}/customer-display`);
+      await page.clock.runFor(1);
+      const staffReady = page.getByTestId('customer-display-ready-scroll');
+      await expect.poll(() => staffBeforeIds.slice(0, 2)).toEqual([null, 'staff-cursor-2']);
+      expect(staffViews[0]).toBe('active');
+      expect(staffBoardStatuses.slice(0, 2)).toEqual([
+        'pending,preparing,ready',
+        'pending,preparing,ready',
+      ]);
+      expect(staffPerPages[0]).toBe('100');
+      await expect
+        .poll(() => readVisibleIds(staffReady))
+        .toEqual([
+          'display-ready-1',
+          'display-ready-2',
+          'display-ready-3',
+          'display-ready-4',
+          'display-ready-5',
+          'display-ready-6',
+        ]);
+
+      // Switch staff display to ready-only on a successful poll
+      staffSettingsMode = 'ready-only';
+      await page.clock.runFor(3000);
+      await expect(page.getByTestId('customer-display-preparing-scroll')).toHaveCount(0);
+      expect(staffBoardStatuses).toContain('ready');
+      await expect(staffReady.locator('[data-order-id="display-ready-1"]:visible')).toBeVisible();
+
+      // Next poll reads preparing-only settings, but /api/orders fails; then settings fails while /api/orders succeeds.
+      // configRef and config state must stay aligned so fetched orders never disappear behind mismatched column visibility.
+      staffSettingsMode = 'preparing-only';
+      staffOrdersFail = true;
+      await page.clock.runFor(3000);
+      await expect(
+        page.getByText('Connection lost. Showing the last available orders.'),
+      ).toBeVisible();
+
+      staffSettingsMode = 'fail';
+      staffOrdersFail = false;
+      await page.clock.runFor(3000);
+      await expect(
+        page.getByText('Connection lost. Showing the last available orders.'),
+      ).toHaveCount(0);
+      await expect(staffReady.locator('[data-order-id="display-ready-1"]:visible')).toBeVisible();
+
+      // Multi-page drain whose total time (3 x 4000ms = 12000ms) exceeds the 10000ms per-request timeout succeeds
+      // when each individual page responds within 10000ms, and 5-page polling at refresh_seconds: 2 stays within 120 req/min
+      const budgetPage = await displayContext.newPage();
+      await budgetPage.setViewportSize({ width: 1920, height: 1080 });
+      const initialClockMs = Date.now();
+      await budgetPage.clock.install({ time: initialClockMs - 60_000 });
+      await budgetPage.clock.pauseAt(initialClockMs);
+      let slowMode = true;
+      let rateWindowRequests = 0;
+      let hit429 = false;
+      let notifySlowPageRequest: (() => void) | null = null;
+      let releaseSlowPageResponse: (() => void) | null = null;
+
+      await budgetPage.route(
+        (url) => url.pathname === '/api/customer-display/feed',
+        async (route) => {
+          const cursor = new URL(route.request().url()).searchParams.get('cursor');
+          if (slowMode) {
+            await new Promise<void>((resolve) => {
+              releaseSlowPageResponse = resolve;
+              notifySlowPageRequest?.();
+            });
+            const pageMap: Record<
+              string,
+              { items: ReturnType<typeof toFeedItem>[]; next: string | null; more: boolean }
+            > = {
+              first: { items: [toFeedItem(readyOrders[2])], next: 'slow-2', more: true },
+              'slow-2': { items: [toFeedItem(readyOrders[1])], next: 'slow-3', more: true },
+              'slow-3': { items: [toFeedItem(readyOrders[0])], next: null, more: false },
+            };
+            const entry = pageMap[cursor ?? 'first'];
+            await route.fulfill({
+              status: 200,
+              contentType: 'application/json',
+              body: JSON.stringify({
+                business_name: 'Flo Cafe',
+                config: {
+                  statuses: ['pending', 'preparing', 'ready'],
+                  refresh_seconds: 2,
+                  show_updated: true,
+                },
+                orders: entry.items,
+                next_cursor: entry.next,
+                has_more: entry.more,
+              }),
+            });
+            return;
+          }
+
+          rateWindowRequests += 1;
+          if (rateWindowRequests > 120) {
+            hit429 = true;
+            await route.fulfill({
+              status: 429,
+              contentType: 'application/json',
+              body: JSON.stringify({ error: 'Too many requests' }),
+            });
+            return;
+          }
+          const pageIndex = cursor ? Number(cursor.replace('rate-page-', '')) : 1;
+          const hasMore = pageIndex < 5;
+          await route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              business_name: 'Flo Cafe',
+              config: {
+                statuses: ['pending', 'preparing', 'ready'],
+                refresh_seconds: 2,
+                show_updated: true,
+              },
+              orders: [toFeedItem(readyOrders[5 - pageIndex])],
+              next_cursor: hasMore ? `rate-page-${pageIndex + 1}` : null,
+              has_more: hasMore,
+            }),
+          });
+        },
+      );
+
+      const waitForNextSlowPage = () =>
+        new Promise<void>((resolve) => {
+          notifySlowPageRequest = resolve;
+        });
+
+      const slowPage1Arrived = waitForNextSlowPage();
+      await budgetPage.goto(`${BASE}/customer-display/#token=${displayToken}`);
+      await expect
+        .poll(async () => {
+          await budgetPage.clock.runFor(1);
+          return budgetPage.locator('header').count();
+        })
+        .toBe(1);
+      await budgetPage.clock.runFor(1);
+      await expect(budgetPage.locator('header')).toBeVisible();
+      await budgetPage.clock.runFor(1);
+      await slowPage1Arrived;
+
+      const slowPage2Arrived = waitForNextSlowPage();
+      await budgetPage.clock.runFor(4000);
+      releaseSlowPageResponse!();
+      await slowPage2Arrived;
+
+      const slowPage3Arrived = waitForNextSlowPage();
+      await budgetPage.clock.runFor(4000);
+      releaseSlowPageResponse!();
+      await slowPage3Arrived;
+
+      // Total elapsed time in this single poll is now 12000ms (> 10000ms single-request timeout),
+      // but each individual page only took 4000ms so page 3 must NOT abort.
+      await budgetPage.clock.runFor(4000);
+      releaseSlowPageResponse!();
+
+      const budgetReady = budgetPage.getByTestId('customer-display-ready-scroll');
+      await expect
+        .poll(() => readVisibleIds(budgetReady))
+        .toEqual(['display-ready-1', 'display-ready-2', 'display-ready-3']);
+
+      // Switch to 5-page fast responses at refresh_seconds: 2 and verify the 5-page poll budget
+      slowMode = false;
+      rateWindowRequests = 0;
+      hit429 = false;
+      // Trigger one poll so the client observes a 5-page queue at refresh_seconds: 2
+      await budgetPage.clock.runFor(2000);
+      await expect.poll(() => rateWindowRequests).toBe(5);
+
+      // Starting a 60-second rate-limit window with the initial 5-page poll (5 requests used):
+      // advancing 2000ms (configured refresh_seconds: 2) must NOT fire a new poll yet because 5 pages require 2609ms spacing
+      await budgetPage.clock.runFor(2000);
+      expect(
+        rateWindowRequests,
+        '2-second configured refresh is throttled to stay within 120 reads/min for a 5-page queue',
+      ).toBe(5);
+
+      // Advancing to the 5-page budget floor (2609ms) triggers the next 5-page poll, and repeating across 60s stays <= 120 requests
+      await budgetPage.clock.runFor(609);
+      await expect.poll(() => rateWindowRequests).toBe(10);
+      for (let elapsed = 2609; elapsed + 2609 < 60_000; elapsed += 2609) {
+        const expectedNext = rateWindowRequests + 5;
+        await budgetPage.clock.runFor(2609);
+        await expect.poll(() => rateWindowRequests).toBe(expectedNext);
+      }
+      expect(hit429, '5-page polling at 2s refresh never exceeds 120 req/min').toBe(false);
+      expect(rateWindowRequests).toBe(115);
+      await expect
+        .poll(() => readVisibleIds(budgetReady))
+        .toEqual([
+          'display-ready-1',
+          'display-ready-2',
+          'display-ready-3',
+          'display-ready-4',
+          'display-ready-5',
+        ]);
+    } finally {
+      await displayContext.close();
+      await request
+        .delete(`${BASE}/api/settings/customer-display/tokens/${displayTokenId}`, {
+          headers: { Authorization: `Bearer ${getE2eToken()}` },
+        })
+        .catch(() => {});
+    }
+  });
+
+  test('keeps a large 550-order feed bounded at 1024x600 without page dots expanding the header', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1024, height: 600 });
+    await loginAsManager(page);
+    await page.clock.install();
+    await mockDisplayOrders(page, displayOrders(350, 200));
+    await page.goto(`${BASE}/customer-display`);
+
+    const preparing = page.getByTestId('customer-display-preparing-scroll');
+    const ready = page.getByTestId('customer-display-ready-scroll');
+    await expect(
+      preparing.locator('[data-order-id^="display-preparing-"]:visible').first(),
+    ).toBeVisible();
+    await expect(ready.locator('[data-order-id^="display-ready-"]:visible').first()).toBeVisible();
+    await page.clock.pauseAt(new Date(Date.now() + 1000));
+
+    const preparingSection = preparing.locator('..');
+    const readySection = ready.locator('..');
+    for (const [name, section, scroll] of [
+      ['preparing', preparingSection, preparing],
+      ['ready', readySection, ready],
+    ] as const) {
+      const indicator = section.getByTestId('customer-display-page-indicator');
+      await expect(indicator, `${name} shows numeric page indicator`).toContainText(/^1 \/ \d+/);
+      const dots = section.getByTestId('customer-display-page-dot');
+      expect(
+        await dots.count(),
+        `${name} caps rendered dots to a sliding window`,
+      ).toBeLessThanOrEqual(7);
+      await expect(dots.nth(0)).toHaveAttribute('data-active', 'true');
+
+      const dotRowHeight = await dots
+        .first()
+        .evaluate((dot) => dot.parentElement?.getBoundingClientRect().height ?? 0);
+      expect(dotRowHeight, `${name} dot row remains single-line bounded`).toBeLessThanOrEqual(12);
+
+      const layout = await scroll.evaluate((element) => {
+        const bounds = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        const usableTop = bounds.top + Number.parseFloat(style.paddingTop);
+        const usableBottom = bounds.bottom - Number.parseFloat(style.paddingBottom);
+        const visibleRows = [
+          ...element.querySelectorAll('[data-testid="customer-display-order-row"]'),
+        ]
+          .filter((row) => getComputedStyle(row).visibility === 'visible')
+          .map((row) => {
+            const rect = row.getBoundingClientRect();
+            return { top: rect.top, bottom: rect.bottom };
+          });
+        return {
+          clientHeight: element.clientHeight,
+          usableTop,
+          usableBottom,
+          visibleRows,
+        };
+      });
+      expect(layout.clientHeight, `${name} order scroll stays visible at 1024x600`).toBeGreaterThan(
+        100,
+      );
+      expect(
+        layout.visibleRows.length,
+        `${name} renders visible order rows on page 1`,
+      ).toBeGreaterThan(0);
+      expect(
+        layout.visibleRows.every(
+          (row) => row.top >= layout.usableTop - 1 && row.bottom <= layout.usableBottom + 1,
+        ),
+        `${name} rows remain within the viewport scroll area`,
+      ).toBe(true);
+    }
+
+    const headerTopBefore = await page
+      .locator('header')
+      .evaluate((el) => el.getBoundingClientRect().top);
+    await page.clock.runFor(10_000);
+    await expect(preparingSection.getByTestId('customer-display-page-indicator')).toContainText(
+      /^2 \/ \d+/,
+    );
+    await expect(preparingSection.getByTestId('customer-display-page-dot').nth(1)).toHaveAttribute(
+      'data-active',
+      'true',
+    );
+    const headerTopAfter = await page
+      .locator('header')
+      .evaluate((el) => el.getBoundingClientRect().top);
+    expect(
+      Math.abs(headerTopAfter - headerTopBefore),
+      'header does not oscillate vertically',
+    ).toBeLessThanOrEqual(1);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1),
+      'customer display does not overflow viewport vertically at 1024x600',
+    ).toBe(true);
   });
 });
 
@@ -2500,7 +3652,7 @@ test('staff modals close on Escape, ignore non-Escape keys, restore trigger focu
     ).__getActiveKeydownListenerCount = () => activeKeydownListeners.size;
   });
 
-  await loginAsManager(page);
+  await loginAsOwner(page);
   await page.goto(`${BASE}/staff`);
 
   const getListenerCount = () =>
@@ -2731,7 +3883,7 @@ test.describe('POS collapse rows and cart table control', () => {
     }
   });
 
-  test('the dine-in table control moves into the cart beside Pax', async ({ page }) => {
+  test('the dine-in table control sits in the top bar', async ({ page }) => {
     const token = getE2eToken('e2e-manager', 'manager@flo.local', 'manager');
     const businessResponse = await page.request.get(`${BASE}/api/settings/business`, {
       headers: { Authorization: `Bearer ${token}` },
@@ -2747,11 +3899,10 @@ test.describe('POS collapse rows and cart table control', () => {
 
       await page.setViewportSize({ width: 1366, height: 768 });
       await loginAsManager(page);
-      const cart = page.getByTestId('cart-shell');
-      await expect(cart).toBeVisible();
+      await expect(page.getByTestId('cart-shell')).toBeVisible();
 
       await page.getByRole('button', { name: 'Dine in' }).first().click();
-      await expect(cart.getByRole('button', { name: /Select Table|Table / })).toBeVisible();
+      await expect(page.getByTestId('cart-table-button')).toBeVisible();
     } finally {
       await page.request.put(`${BASE}/api/settings/business`, {
         headers: { Authorization: `Bearer ${token}` },
@@ -2760,7 +3911,7 @@ test.describe('POS collapse rows and cart table control', () => {
     }
   });
 
-  test('the cart table control opens the picker from the mobile drawer too', async ({ page }) => {
+  test('the top bar table control stays reachable on mobile', async ({ page }) => {
     const token = getE2eToken('e2e-manager', 'manager@flo.local', 'manager');
     const businessResponse = await page.request.get(`${BASE}/api/settings/business`, {
       headers: { Authorization: `Bearer ${token}` },
@@ -2781,7 +3932,8 @@ test.describe('POS collapse rows and cart table control', () => {
       const drawerCart = page.getByTestId('cart-shell').last();
       await expect(drawerCart).toBeVisible();
       await drawerCart.getByRole('button', { name: 'Dine in' }).first().click();
-      await expect(drawerCart.getByRole('button', { name: /Select Table|Table / })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('cart-table-button')).toBeVisible();
     } finally {
       await page.request.put(`${BASE}/api/settings/business`, {
         headers: { Authorization: `Bearer ${token}` },

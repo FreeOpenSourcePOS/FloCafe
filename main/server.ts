@@ -11,6 +11,8 @@ import * as path from 'path';
 import * as fs from 'fs';
 import jwt from 'jsonwebtoken';
 import { registerRoutes } from './routes';
+import { integrationErrorHandler, isIntegrationApiRoute } from './routes/integration-api';
+import { malformedOrderBodyPayload } from './routes/orders';
 import { getJWTSecret } from './security/jwt-secret';
 import {
   databaseMaintenanceMiddleware,
@@ -18,7 +20,7 @@ import {
   isDatabaseMaintenanceActive,
   isKdsEnabled,
 } from './db';
-import { setupKdsWebSocket } from './services/kds';
+import { checkKdsWebSocketAdmission, setupKdsWebSocket } from './services/kds';
 import expressRateLimit from 'express-rate-limit';
 import {
   staticRouteRateLimit,
@@ -29,11 +31,15 @@ import {
   isTokenStale,
 } from './middleware/security';
 import { initFromDb as initWhatsAppFromDb } from './services/whatsapp';
-import { postHogApiFailureMiddleware } from './services/posthog';
+import { startScheduledOrderSweep, stopScheduledOrderSweep } from './services/scheduled-orders';
+import { postHogApiFailureMiddleware, apiSlowRequestMiddleware } from './services/posthog';
 import { API_JSON_BODY_LIMIT } from './http-limits';
 import { buildCspHeader } from './csp';
 import { resolveContainedPath } from './lib/path-containment';
 import { setServerPort } from './server-state';
+import { changeContextMiddleware, setRefusalObserver } from './services/change-context';
+import { observeApprovalRefusal } from './services/approval-audit';
+import { isDemoMode } from './demo/runtime';
 export { getServerPort, getLocalIP, getAllLocalIPs } from './server-state';
 
 let server: http.Server | null = null;
@@ -75,6 +81,21 @@ export function requireAuth(req: Request, res: Response, next: NextFunction): vo
   // Paired display devices authenticate with their own scoped token in the handler.
   // Exact path and method, so no lookalike path can skip auth.
   if (req.method === 'GET' && reqPath === '/api/customer-display/feed') {
+    next();
+    return;
+  }
+  // Outside systems present an API key, which the integration router checks.
+  if (isIntegrationApiRoute(req.method, reqPath)) {
+    next();
+    return;
+  }
+  // Public CA certificate for device trust onboarding. Exact paths and GET only; nothing here is secret.
+  if (
+    req.method === 'GET' &&
+    (reqPath === '/api/secure-network/ca.cer' ||
+      reqPath === '/api/secure-network/ca.pem' ||
+      reqPath === '/api/secure-network/trust-info')
+  ) {
     next();
     return;
   }
@@ -134,6 +155,11 @@ export function requireAuth(req: Request, res: Response, next: NextFunction): vo
   }
 }
 
+/** The live HTTP listener, so the HTTPS front can reuse its request and upgrade handlers. */
+export function getHttpServer(): http.Server | null {
+  return server;
+}
+
 export function isServerRunning(): boolean {
   return server !== null;
 }
@@ -188,6 +214,8 @@ export function resolveStaticPage(frontendDir: string, reqPath: string): string 
   return fs.existsSync(candidate) ? candidate : path.join(frontendDir, 'index.html');
 }
 
+setRefusalObserver(observeApprovalRefusal);
+
 export function startServer(): Promise<void> {
   stopPromise = null;
   stopping = false;
@@ -196,16 +224,23 @@ export function startServer(): Promise<void> {
     app = express();
 
     app.use(cors(corsOptions));
+    app.use(apiSlowRequestMiddleware);
     app.use(postHogApiFailureMiddleware);
     // Scope the anonymous pre-login route to a body limit far below the
     // general API import limit, so it can't force a large allocation.
     app.use('/api/support-ticket/pre-login', express.json({ limit: '300kb' }));
+    // A 1 MB sound is about 1.37 MB as base64.
+    app.use('/api/sounds', express.json({ limit: '1500kb' }));
+    app.use('/api/demo/virtual-prints', express.json({ limit: '1500kb' }));
+    app.use('/api/integrations', express.json({ limit: '200kb' }), integrationErrorHandler);
     app.use(express.json({ limit: API_JSON_BODY_LIMIT }));
     app.use((error: any, req: Request, res: Response, next: NextFunction) => {
       if (error?.type === 'entity.too.large') {
         res.status(413).json({
           error:
-            req.path === '/api/support-ticket/pre-login'
+            req.path === '/api/support-ticket/pre-login' ||
+            req.path.startsWith('/api/sounds') ||
+            req.path.startsWith('/api/demo/virtual-prints')
               ? 'Request body is too large.'
               : `Request body is too large. JSON imports are limited to ${API_JSON_BODY_LIMIT}; use Backup/Restore for full database migration.`,
         });
@@ -243,6 +278,7 @@ export function startServer(): Promise<void> {
 
     // ── Auth middleware (skips /api/health and /api/auth) ─────────────
     app.use(requireAuth);
+    app.use(changeContextMiddleware('pos'));
 
     // ── API health check ───────────────────────────────────────────────
     app.get('/api/health', (_req: Request, res: Response) => {
@@ -251,6 +287,7 @@ export function startServer(): Promise<void> {
         status: db.ok ? 'ok' : 'error',
         db: db.ok ? 'ok' : db.error,
         service: 'Flo Local API',
+        demo: isDemoMode(),
         version: process.env.npm_package_version || '2.4.7',
         timestamp: new Date().toISOString(),
       });
@@ -308,12 +345,14 @@ export function startServer(): Promise<void> {
     app.use(
       (
         err: Error & { status?: number; type?: string },
-        _req: Request,
+        req: Request,
         res: Response,
         _next: NextFunction,
       ) => {
         if (err.type === 'entity.parse.failed') {
-          return res.status(400).json({ error: 'Malformed JSON request body' });
+          return res
+            .status(400)
+            .json(malformedOrderBodyPayload(req) ?? { error: 'Malformed JSON request body' });
         }
         const status =
           typeof err.status === 'number' && err.status >= 400 && err.status < 500
@@ -321,6 +360,8 @@ export function startServer(): Promise<void> {
             : 500;
         if (status >= 500) {
           console.error('[Server] Error:', err);
+          // The failure middleware reads it to report the thrown error with its own stack.
+          res.locals.postHogError = err;
         }
         res
           .status(status)
@@ -385,6 +426,15 @@ export function startServer(): Promise<void> {
               return;
             }
 
+            const admission = checkKdsWebSocketAdmission(request);
+            if (!admission.allowed) {
+              socket.write(
+                `HTTP/1.1 ${admission.statusCode} ${admission.statusText}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`,
+              );
+              socket.destroy();
+              return;
+            }
+
             try {
               websocketServer.handleUpgrade(request, socket, head, (ws) => {
                 websocketServer.emit('connection', ws, request);
@@ -405,6 +455,8 @@ export function startServer(): Promise<void> {
           console.error('[Server] WhatsApp startup initialization failed:', error);
         }
 
+        startScheduledOrderSweep();
+
         resolve();
       };
 
@@ -416,6 +468,7 @@ export function startServer(): Promise<void> {
           if (attempts >= 10) {
             const errorMsg = `[Server] Failed to bind to any port after 10 attempts starting from ${basePort}`;
             console.error(errorMsg);
+            if (server === listeningServer) server = null;
             reject(new Error(errorMsg));
             return;
           }
@@ -424,6 +477,7 @@ export function startServer(): Promise<void> {
           tryListen();
           return;
         }
+        if (server === listeningServer) server = null;
         reject(err);
       };
 
@@ -440,6 +494,7 @@ export function stopServer(): Promise<void> {
   if (stopPromise) return stopPromise;
 
   stopping = true;
+  stopScheduledOrderSweep();
   const rejectStart = startReject;
   startReject = null;
   rejectStart?.(createShutdownCancellationError('Main server'));

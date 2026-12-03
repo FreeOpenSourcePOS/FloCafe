@@ -118,6 +118,7 @@ async function main() {
     normalizeIpForRateLimit,
     clearInMemoryRevokedTokens,
     loginAuthRateLimit,
+    resetLoginAuthRateLimitForIp,
     authRateLimit,
   } = await import('../main/middleware/security');
   const { startServer, stopServer, getServerPort } = await import('../main/server');
@@ -413,6 +414,53 @@ async function main() {
       '403 permission denial did not increment failed login attempts',
     );
 
+    // Verify that 403 permission denial does NOT reset previously accumulated failed attempts
+    // Record a 2nd failed attempt (leaving 3 attempts remaining):
+    const fail2 = await postJson(mainBaseUrl, '/api/auth/login', {
+      email: 'owner@test.com',
+      password: 'badPassword2',
+    });
+    assert.equal(fail2.status, 401);
+    assert.equal(fail2.body.attempts_remaining, 3, 'Accumulated 2 failures, 3 remaining');
+
+    // Trigger 403 on KDS with valid credentials for 'server'
+    const serverOnKds2 = await postJson(kdsBaseUrl, '/api/auth/login', {
+      email: 'server@test.com',
+      password: 'CorrectPassword123!',
+    });
+    assert.equal(serverOnKds2.status, 403, 'KDS returns 403');
+
+    // Next bad password must be the 3rd failure (2 remaining), NOT reset to 4 remaining!
+    const checkAfterKds403 = await postJson(mainBaseUrl, '/api/auth/login', {
+      email: 'owner@test.com',
+      password: 'badPassword3',
+    });
+    assert.equal(checkAfterKds403.status, 401);
+    assert.equal(
+      checkAfterKds403.body.attempts_remaining,
+      2,
+      '403 on KDS preserved accumulated failures and did not reset the failure counter',
+    );
+
+    // Trigger 403 on Server App with valid credentials for 'chef'
+    const chefOnServerApp2 = await postJson(serverAppBaseUrl, '/api/auth/login', {
+      email: 'chef@test.com',
+      password: 'CorrectPassword123!',
+    });
+    assert.equal(chefOnServerApp2.status, 403, 'Server App returns 403');
+
+    // Next bad password must be the 4th failure (1 remaining)
+    const checkAfterServer403 = await postJson(serverAppBaseUrl, '/api/auth/login', {
+      email: 'server@test.com',
+      password: 'badPassword4',
+    });
+    assert.equal(checkAfterServer403.status, 401);
+    assert.equal(
+      checkAfterServer403.body.attempts_remaining,
+      1,
+      '403 on Server App preserved accumulated failures and did not reset the failure counter',
+    );
+
     clearLoginRateLimits();
 
     // 2. Server App requires 'server-app.use' permission.
@@ -519,6 +567,40 @@ async function main() {
     // Token must now be rejected on Server App
     const serverMeAfter = await getJson(serverAppBaseUrl, '/api/auth/me', serverAppToken);
     assert.equal(serverMeAfter.status, 401, 'Revoked token rejected on Server App with 401');
+
+    // ── Part 7: Shared Login Volume Limiter Reset For Recovery ───────────────
+    console.log('Testing resetLoginAuthRateLimitForIp across shared listeners...');
+    clearLoginRateLimits();
+    const beforeResetRes = await fetch(`${kdsBaseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'owner@test.com', password: 'WrongPassword1' }),
+    });
+    const remainingBefore = Number(beforeResetRes.headers.get('ratelimit-remaining'));
+    assert(
+      Number.isFinite(remainingBefore) && remainingBefore < 99,
+      `shared loginAuthRateLimit decremented remaining budget across prior tests (${remainingBefore})`,
+    );
+
+    resetLoginAuthRateLimitForIp('127.0.0.1');
+    clearLoginRateLimits();
+
+    const afterResetRes = await fetch(`${serverAppBaseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'owner@test.com', password: 'CorrectPassword123!' }),
+    });
+    assert.equal(
+      afterResetRes.status,
+      200,
+      'login succeeds on Server App after volume budget reset',
+    );
+    const remainingAfter = Number(afterResetRes.headers.get('ratelimit-remaining'));
+    assert.equal(
+      remainingAfter,
+      99,
+      'resetLoginAuthRateLimitForIp restored full shared loginAuthRateLimit budget',
+    );
 
     console.log('All cross-server login rate limit & security checks passed successfully!');
   } finally {

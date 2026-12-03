@@ -29,9 +29,11 @@ const isLinux = os.platform() === 'linux';
 // In dev: `electron .` with app.name = 'flo-desktop'
 // Packaged:
 //   - Linux: executableName "flocafe" (snap/AppImage/deb binary path)
-//   - Mac/Windows: productName "Comida a la Vista"
+//   - Mac/Windows: productName "Comida a la Vista" ("Flo Cafe" before the rename)
 const FLO_PATTERNS = [
   /(?:^|[\s\\/])flocafe(?:\.exe)?(?:$|\s)/i,
+  /(?:^|[\s\\/])Flo[\s_\-]*Cafe(?:\.exe)?(?:$|\s)/i,
+  /(?:^|[\s\\/])Flo Cafe\.app(?:[\\/]Contents[\\/]MacOS[\\/]Flo Cafe)?(?:$|\s)/i,
   /(?:^|[\s\\/])Comida[\s_\-]*a[\s_\-]*la[\s_\-]*Vista(?:\.exe)?(?:$|\s)/i,
   /(?:^|[\s\\/])Comida a la Vista\.app(?:[\\/]Contents[\\/]MacOS[\\/]Comida a la Vista)?(?:$|\s)/i,
   /(?:^|\s)com\.flo\.desktop(?:\.\S*)?(?:$|\s)/i,

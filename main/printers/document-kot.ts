@@ -10,6 +10,8 @@ import {
   buildEscPos,
   formatVariantItemHeading,
   parseVariantSelection,
+  pushWrapped,
+  pushWrappedShapedLine,
   truncate,
   truncateShapedLine,
   type PrintWarning,
@@ -26,6 +28,7 @@ import { displayCellWidth } from '../../shared/print/width';
 import {
   buildKotDocument,
   isKotItemPending,
+  layoutStyledUnit,
   type DirectionalText,
   type KotDocument,
   type KotDocumentBlock,
@@ -45,12 +48,19 @@ export function buildKotPrintData(order: any, items: any[], stationName: string)
     : [];
   return {
     stationName: String(stationName ?? ''),
+    ...(typeof order?.show_large_order_number === 'boolean'
+      ? { showLargeOrderNumber: order.show_large_order_number }
+      : {}),
     order: {
       orderNumber: String(order?.order_number ?? ''),
       createdAt: String(order?.created_at ?? ''),
       tableName: String(order?.table?.name ?? ''),
       orderType: String(order?.type ?? '').trim(),
       customerName: String(order?.customer?.name ?? order?.customer_name ?? '').trim(),
+      orderNotes:
+        [order?.special_instructions, order?.order_notes, order?.orderNotes, order?.notes]
+          .find((val: unknown) => typeof val === 'string' && val.trim().length > 0)
+          ?.trim() ?? '',
     },
     items: ticketItems.map((item: any) => ({
       productName: formatVariantItemHeading(
@@ -273,6 +283,44 @@ function kotHeaderLines(
   );
   sourceLines?.push(labelOf(header.banner));
   sourceControlLines?.push(lines.at(-1) ?? '');
+  const showLargeOrderNumber = header.showLargeOrderNumber !== false;
+  const cleanOrderNumber = header.orderNumber.text.trim().replace(/^#/, '');
+  if (showLargeOrderNumber && cleanOrderNumber.length > 0) {
+    const safeLargeOrderNum = thermalSafeMetadataValue(
+      cleanOrderNumber,
+      options.language,
+      options.arabicShaping,
+      options.capabilities,
+    );
+    if (safeLargeOrderNum && safeLargeOrderNum !== UNSUPPORTED_METADATA_PLACEHOLDER) {
+      const largeBannerText = `#${safeLargeOrderNum}`;
+      const layout = layoutStyledUnit(
+        { text: largeBannerText, widthMultiplier: 2, field: 'order number banner' },
+        {
+          logicalColumns: cols,
+          direction: 'ltr',
+          languages: [options.language],
+          capabilities: options.capabilities,
+        },
+      );
+      const widthToken = layout.widthMultiplier === 2 ? '{DOUBLE_WIDTH}' : '';
+      const closeWidthToken = layout.widthMultiplier === 2 ? '{/DOUBLE_WIDTH}' : '';
+      for (const bannerLine of layout.lines) {
+        const renderedBannerLine = truncateShapedLine(
+          bannerLine,
+          cols,
+          options.arabicShaping,
+          options.language,
+          options.capabilities,
+        );
+        lines.push(
+          `{CENTER}{BOLD}{DOUBLE_HEIGHT}${widthToken}${renderedBannerLine}${closeWidthToken}{/DOUBLE_HEIGHT}{/BOLD}{/CENTER}`,
+        );
+        sourceLines?.push(bannerLine);
+        sourceControlLines?.push(lines.at(-1) ?? '');
+      }
+    }
+  }
   lines.push('');
   sourceLines?.push('');
   sourceControlLines?.push('');
@@ -361,6 +409,28 @@ function kotHeaderLines(
   );
   sourceLines?.push(`${labelOf(header.timeLabel)}: ${time}`);
   sourceControlLines?.push(lines.at(-1) ?? '');
+  if (header.orderNotes) {
+    const noteLabel = thermalSafeText(
+      labelOf(header.orderNotes.label),
+      'Note',
+      options.language,
+      options.arabicShaping,
+      options.capabilities,
+    );
+    const noteText = `${noteLabel}: ${header.orderNotes.text.text}`;
+    const wrapped: string[] = [];
+    pushWrapped(wrapped, noteText, Math.max(1, cols - 6), options.language, options.capabilities);
+    lines.push('');
+    sourceLines?.push('');
+    sourceControlLines?.push(lines.at(-1) ?? '');
+    wrapped.forEach((text, index) => {
+      lines.push(
+        '{DOUBLE_HEIGHT}{BOLD}' + (index === 0 ? '!! ' : '   ') + text + '{/BOLD}{/DOUBLE_HEIGHT}',
+      );
+      sourceLines?.push((index === 0 ? '!! ' : '   ') + text);
+      sourceControlLines?.push(lines.at(-1) ?? '');
+    });
+  }
   return lines;
 }
 
@@ -370,21 +440,28 @@ function kotItemLines(
   arabicShaping: boolean,
   language: string,
   capabilities?: ThermalPrinterCapabilities,
+  sourceLines?: string[],
+  sourceControlLines?: string[],
 ): string[] {
   const lines: string[] = [];
   const itemPrefix = row.quantity + 'x  ';
-  lines.push(
-    '{DOUBLE_HEIGHT}{BOLD}' +
-      itemPrefix +
-      truncateShapedLine(
-        row.name.text,
-        Math.max(1, cols - displayCellWidth(itemPrefix)),
-        arabicShaping,
-        language,
-        capabilities,
-      ) +
+  const itemIndent = ' '.repeat(displayCellWidth(itemPrefix));
+  const nameStart = lines.length;
+  pushWrappedShapedLine(
+    lines,
+    row.name.text,
+    Math.max(1, cols - displayCellWidth(itemPrefix)),
+    arabicShaping,
+    language,
+    capabilities,
+    (segment, index) =>
+      '{DOUBLE_HEIGHT}{BOLD}' +
+      (index === 0 ? itemPrefix : itemIndent) +
+      segment +
       '{/BOLD}{/DOUBLE_HEIGHT}',
   );
+  sourceLines?.push(`${row.quantity}x  ${row.name.text}`);
+  sourceControlLines?.push(lines[nameStart] ?? '');
   for (const addon of row.addons) {
     const quantity = addon.quantity ?? 1;
     const quantitySuffix = quantity > 1 ? ` x${quantity}` : '';
@@ -394,30 +471,32 @@ function kotItemLines(
       language,
       capabilities,
     );
-    lines.push('  + ' + name + quantitySuffix);
+    const addonLine = '  + ' + name + quantitySuffix;
+    lines.push(addonLine);
+    sourceLines?.push(`  + ${addon.text}${quantitySuffix}`);
+    sourceControlLines?.push(addonLine);
   }
   if (row.specialInstructions) {
-    lines.push(
-      '  >> ' +
-        truncateShapedLine(
-          row.specialInstructions.text,
-          Math.max(1, cols - 8),
-          arabicShaping,
-          language,
-          capabilities,
-        ),
+    const commentStart = lines.length;
+    pushWrappedShapedLine(
+      lines,
+      row.specialInstructions.text,
+      Math.max(1, cols - 5),
+      arabicShaping,
+      language,
+      capabilities,
+      (segment, index) => (index === 0 ? '  >> ' : '     ') + segment,
     );
+    sourceLines?.push('  >> ' + row.specialInstructions.text);
+    sourceControlLines?.push(lines[commentStart] ?? '');
   }
   if (row.guest) {
-    lines.push(
-      truncateShapedLine(kotGuestLine(row.guest), cols, arabicShaping, language, capabilities),
-    );
+    const guestLine = `  [${labelOf(row.guest.label)} ${row.guest.number}]`;
+    lines.push(truncateShapedLine(guestLine, cols, arabicShaping, language, capabilities));
+    sourceLines?.push(guestLine);
+    sourceControlLines?.push(lines.at(-1) ?? '');
   }
   return lines;
-}
-
-function kotGuestLine(guest: NonNullable<KotItemsBlock['rows'][number]['guest']>): string {
-  return `  [${labelOf(guest.label)} ${guest.number}]`;
 }
 
 function addonName(addon: DirectionalText): string {
@@ -456,32 +535,18 @@ export function renderKotDocumentToLines(
   if (items) {
     for (const [rowIndex, row] of items.rows.entries()) {
       const rowStart = lines.length;
+      const sourceLines: string[] = [];
+      const sourceControlLines: string[] = [];
       const rowLines = kotItemLines(
         row,
         cols,
         options.arabicShaping,
         options.language,
         options.capabilities,
+        sourceLines,
+        sourceControlLines,
       );
       lines.push(...rowLines);
-      const sourceLines = [`${row.quantity}x  ${row.name.text}`];
-      const sourceControlLines = [rowLines[0] ?? ''];
-      let rowLineOffset = 1;
-      for (const addon of row.addons) {
-        const quantitySuffix = (addon.quantity ?? 1) > 1 ? ` x${addon.quantity}` : '';
-        sourceLines.push(`  + ${addon.text}${quantitySuffix}`);
-        sourceControlLines.push(rowLines[rowLineOffset] ?? '');
-        rowLineOffset += 1;
-      }
-      if (row.specialInstructions) {
-        sourceLines.push('  >> ' + row.specialInstructions.text);
-        sourceControlLines.push(rowLines[rowLineOffset] ?? '');
-        rowLineOffset += 1;
-      }
-      if (row.guest) {
-        sourceLines.push(kotGuestLine(row.guest));
-        sourceControlLines.push(rowLines[rowLineOffset] ?? '');
-      }
       if (options.rasterGroups) {
         const group = {
           groupId: `kot-items-row-${rowIndex}`,

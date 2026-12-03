@@ -1,5 +1,11 @@
+import {
+  assertOnlineAllowed,
+  getOfflineModeAbortSignal,
+  isOfflineMode,
+  OfflineModeError,
+} from '../services/offline-mode';
 import { Router, Request, Response } from 'express';
-import { getDatabase, now, generateShortId, getSettingValue } from '../db';
+import { getDatabase, now, generateShortId, getSettingValue, withTxn } from '../db';
 import { isBlockedSsrfTarget } from '../middleware/security';
 import { hasPermission, requirePermission } from '../services/authorization';
 import { getHttpRequestSignal } from '../shutdown';
@@ -12,8 +18,13 @@ import * as dns from 'dns';
 import * as https from 'https';
 import * as net from 'net';
 import { asyncHandler } from '../middleware/async-handler';
+import { ACTIVE_CATEGORIES_CTE_CLAUSES } from './categories';
+import { recordAudit } from '../services/audit-log';
+import type { DomainEventType } from '../../shared/domain-events';
 
 const MAX_FETCH_BYTES = 10 * 1024 * 1024;
+export const MAX_IMAGE_DATA_URI_LENGTH = 50_000;
+export const MAX_IMAGE_BYTES = 37_500;
 
 function captureProductValidation(
   capturePoint: 'fc.backend.product.create.validation' | 'fc.backend.product.update.validation',
@@ -136,20 +147,56 @@ async function resolvePublicHostname(hostname: string, signal: AbortSignal): Pro
   return addresses[0].address;
 }
 
-function fetchPinnedHttps(
+export function fetchPinnedHttps(
   rawUrl: string,
   resolvedAddress: string,
-  signal: AbortSignal,
+  signal?: AbortSignal,
 ): Promise<{ status: number; headers: Headers; body: Buffer }> {
+  try {
+    assertOnlineAllowed('Image import');
+  } catch (error) {
+    return Promise.reject(error);
+  }
   const parsedUrl = new URL(rawUrl);
+  const offlineSignal = getOfflineModeAbortSignal();
+  const effectiveSignal = signal ? AbortSignal.any([signal, offlineSignal]) : offlineSignal;
+  if (effectiveSignal.aborted) {
+    if (isOfflineMode() || offlineSignal.aborted) {
+      return Promise.reject(new OfflineModeError('Image import'));
+    }
+    const abortError = new Error('The operation was aborted');
+    abortError.name = 'AbortError';
+    return Promise.reject(abortError);
+  }
 
   return new Promise((resolve, reject) => {
     let settled = false;
     const finish = (error?: Error, result?: { status: number; headers: Headers; body: Buffer }) => {
       if (settled) return;
       settled = true;
-      if (error) reject(error);
-      else resolve(result!);
+      effectiveSignal.removeEventListener('abort', onAbort);
+      if (error) {
+        if (isOfflineMode() || offlineSignal.aborted) {
+          reject(new OfflineModeError('Image import'));
+        } else {
+          reject(error);
+        }
+      } else if (isOfflineMode() || offlineSignal.aborted) {
+        reject(new OfflineModeError('Image import'));
+      } else {
+        resolve(result!);
+      }
+    };
+
+    const onAbort = () => {
+      request.destroy();
+      if (isOfflineMode() || offlineSignal.aborted) {
+        finish(new OfflineModeError('Image import'));
+        return;
+      }
+      const abortError = new Error('The operation was aborted');
+      abortError.name = 'AbortError';
+      finish(abortError);
     };
 
     const request = https.request(
@@ -160,7 +207,7 @@ function fetchPinnedHttps(
         method: 'GET',
         headers: { 'User-Agent': 'FloCafe-ImageProxy/1.0' },
         servername: parsedUrl.hostname,
-        signal,
+        signal: effectiveSignal,
         lookup: ((_hostname, options, callback) => {
           const family = net.isIP(resolvedAddress);
           // Restrict lookup strictly to the verified SSRF-safe address.
@@ -176,6 +223,12 @@ function fetchPinnedHttps(
         let totalBytes = 0;
 
         response.on('data', (chunk: Buffer) => {
+          if (isOfflineMode() || offlineSignal.aborted) {
+            response.destroy();
+            request.destroy();
+            finish(new OfflineModeError('Image import'));
+            return;
+          }
           totalBytes += chunk.length;
           if (totalBytes > MAX_FETCH_BYTES) {
             response.destroy();
@@ -197,12 +250,17 @@ function fetchPinnedHttps(
     );
 
     request.on('error', (error) => finish(error));
+    if (effectiveSignal.aborted) {
+      onAbort();
+      return;
+    }
+    effectiveSignal.addEventListener('abort', onAbort, { once: true });
     request.end();
   });
 }
 
 /** Validates image data URI format (webp/png/jpeg) and length limit. */
-function validateImageUrl(imageUrl: any): { valid: boolean; error?: string } {
+export function validateImageUrl(imageUrl: any): { valid: boolean; error?: string } {
   if (imageUrl === null || imageUrl === undefined) {
     return { valid: true }; // null means "clear the image"
   }
@@ -216,7 +274,7 @@ function validateImageUrl(imageUrl: any): { valid: boolean; error?: string } {
   if (!formatMatch) {
     return { valid: false, error: 'Invalid image format. Supported: webp, png, jpeg' };
   }
-  if (imageUrl.length > 50_000) {
+  if (imageUrl.length > MAX_IMAGE_DATA_URI_LENGTH) {
     return { valid: false, error: 'Image too large (max 50,000 characters)' };
   }
   return { valid: true };
@@ -315,7 +373,7 @@ export function loadProductRelationsBatch(
   // 7. Load variants for these products in one query
   const variantRows = db
     .prepare(
-      `SELECT * FROM product_variants WHERE product_id IN (${placeholders})${options.includeInactiveVariants ? '' : ' AND is_active = 1'}
+      `SELECT * FROM product_variants WHERE product_id IN (${placeholders}) AND archived_at IS NULL${options.includeInactiveVariants ? '' : ' AND is_active = 1'}
      ORDER BY product_id, sort_order, name`,
     )
     .all(...productIds);
@@ -436,6 +494,9 @@ function serializeProduct(product: any): any {
     is_active: toBoolean(product.is_active),
     track_inventory: toBoolean(product.track_inventory),
     allow_fractional_quantity: toBoolean(product.allow_fractional_quantity),
+    ...(product.requires_kitchen !== undefined && {
+      requires_kitchen: product.requires_kitchen !== 0 && product.requires_kitchen !== false,
+    }),
     has_image: toBoolean(product.has_image),
     dietary_tags: parseTags(product.dietary_tags),
     category: serializeCategory(product.category),
@@ -983,7 +1044,8 @@ function writeProductVariants(
     UPDATE product_variants SET
       name = ?, sku = ?, barcode = ?, price = ?, online_price = ?, cost_price = ?,
       track_inventory = ?, low_stock_threshold = ?, inventory_product_id = ?,
-      inventory_deduction_quantity = ?, recipe_multiplier = ?, is_active = ?, sort_order = ?, updated_at = ?
+      inventory_deduction_quantity = ?, recipe_multiplier = ?, is_active = ?, sort_order = ?, updated_at = ?,
+      archived_at = CASE WHEN ? THEN NULL ELSE archived_at END
     WHERE id = ? AND product_id = ?
   `);
 
@@ -1006,6 +1068,7 @@ function writeProductVariants(
         variant.is_active,
         variant.sort_order,
         timestamp,
+        variant.is_active,
         variantId,
         productId,
       );
@@ -1065,13 +1128,34 @@ function writeProductVariants(
   }
 }
 
-function validateCategoryId(db: any, categoryId: unknown): string | null {
+function validateCategoryId(
+  db: ReturnType<typeof getDatabase>,
+  categoryId: unknown,
+  retainedCategoryId?: string | null,
+): string | null {
   if (categoryId === null || categoryId === undefined || categoryId === '') return null;
   if (typeof categoryId !== 'string') return 'category_id must be a string or null';
-  const category = db
-    .prepare('SELECT id FROM categories WHERE id = ? AND deleted_at IS NULL AND is_active = 1')
-    .get(categoryId);
+  const normalizedCategoryId = categoryId.trim();
+  if (!normalizedCategoryId) return null;
+  const selectCategory = db.prepare(
+    'SELECT id, is_active, parent_id FROM categories WHERE id = ? AND deleted_at IS NULL',
+  );
+  const category = selectCategory.get(normalizedCategoryId) as
+    | { id: string; is_active: number | boolean; parent_id: string | null }
+    | undefined;
   if (!category) return 'Category not found or inactive';
+  if (normalizedCategoryId === (retainedCategoryId ?? null)) return null;
+  if (!category.is_active) return 'Category not found or inactive';
+  const seen = new Set<string>([category.id]);
+  let nextParentId = category.parent_id ? category.parent_id.trim() || null : null;
+  while (nextParentId && !seen.has(nextParentId)) {
+    seen.add(nextParentId);
+    const ancestor = selectCategory.get(nextParentId) as
+      | { id: string; is_active: number | boolean; parent_id: string | null }
+      | undefined;
+    if (!ancestor || !ancestor.is_active) return 'Category not found or inactive';
+    nextParentId = ancestor.parent_id ? ancestor.parent_id.trim() || null : null;
+  }
   return null;
 }
 
@@ -1124,14 +1208,16 @@ router.get('/', requirePermission('catalog.view'), (req: Request, res: Response)
   try {
     const db = getDatabase();
     const includeInactiveVariants = wantsInactiveVariants(req);
-    let query = `SELECT p.id, p.category_id, p.name, p.description, p.price, p.cost, p.sku, p.barcode,
-      p.sale_unit, p.allow_fractional_quantity, p.weight_precision,
+    const activeOnly = req.query.active === 'true' || req.query.active === '1';
+    const ctePrefix = activeOnly ? `WITH RECURSIVE ${ACTIVE_CATEGORIES_CTE_CLAUSES} ` : '';
+    let query = `${ctePrefix}SELECT p.id, p.category_id, p.name, p.description, p.price, p.cost, p.sku, p.barcode,
+      p.sale_unit, p.allow_fractional_quantity, p.weight_precision, p.requires_kitchen,
       p.inventory_product_id, p.inventory_deduction_quantity,
       p.is_active, p.sort_order, p.track_inventory, p.stock_quantity, p.low_stock_threshold,
       p.tax_type, p.tax_rate, p.tax_category_id, p.tax_behavior, p.cb_percent, p.tags, p.dietary_tags, p.deleted_at, p.created_at, p.updated_at,
       CASE WHEN p.image_url IS NULL OR p.image_url = '' THEN 0 ELSE 1 END AS has_image
-      FROM products p 
-      LEFT JOIN categories c ON p.category_id = c.id
+      FROM products p
+      LEFT JOIN categories c ON p.category_id = c.id AND c.deleted_at IS NULL
       WHERE p.deleted_at IS NULL`;
     const params: any[] = [];
 
@@ -1139,8 +1225,9 @@ router.get('/', requirePermission('catalog.view'), (req: Request, res: Response)
       query += ' AND p.category_id = ?';
       params.push(req.query.category_id);
     }
-    if (req.query.active === 'true' || req.query.active === '1') {
-      query += ' AND p.is_active = 1 AND (c.id IS NULL OR c.is_active = 1)';
+    if (activeOnly) {
+      query +=
+        " AND p.is_active = 1 AND (NULLIF(TRIM(p.category_id), '') IS NULL OR c.id IN (SELECT id FROM active_categories))";
     }
     if (req.query.search) {
       query += ' AND (p.name LIKE ? OR p.sku LIKE ?)';
@@ -1186,6 +1273,7 @@ router.get('/', requirePermission('catalog.view'), (req: Request, res: Response)
 
     res.json({ products: productsWithRelations });
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[API] Internal error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
@@ -1220,9 +1308,12 @@ router.get(
 
       const contentType = match[1]; // e.g., "image/webp"
       const base64Data = match[3]; // group 2 is the extension, group 3 is the base64 data
-
-      const buffer = Buffer.from(base64Data, 'base64');
-      if (buffer.length === 0) {
+      const maxEncodedLength = Math.ceil((MAX_IMAGE_BYTES * 4) / 3) + 4;
+      if (
+        imageUrl.length > MAX_IMAGE_DATA_URI_LENGTH ||
+        base64Data.length > maxEncodedLength ||
+        base64Data.replace(/[\r\n=]/g, '').length < 2
+      ) {
         return res.status(404).json({ error: 'No image' });
       }
 
@@ -1230,9 +1321,14 @@ router.get(
       // avoids future "why MD5?" questions in code review)
       const etag = crypto.createHash('sha256').update(base64Data).digest('hex');
 
-      // If client already has this version, return 304
+      // If client already has this version, return 304 before decoding Base64
       if (req.headers['if-none-match'] === `"${etag}"`) {
         return res.status(304).end();
+      }
+
+      const buffer = Buffer.from(base64Data, 'base64');
+      if (buffer.length === 0 || buffer.length > MAX_IMAGE_BYTES) {
+        return res.status(404).json({ error: 'No image' });
       }
 
       res.set({
@@ -1243,6 +1339,7 @@ router.get(
       });
       res.send(buffer);
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -1281,6 +1378,7 @@ router.get('/:id', requirePermission('catalog.view'), (req: Request, res: Respon
       }),
     });
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[API] Internal error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
@@ -1297,6 +1395,9 @@ router.post(
       if (!url || typeof url !== 'string') {
         return res.status(400).json({ error: 'URL is required' });
       }
+      if (isOfflineMode()) {
+        return res.status(503).json({ error: 'offline_mode' });
+      }
 
       // HTTPS only — prevents MITM and mixed-content issues
       if (!url.startsWith('https://')) {
@@ -1310,13 +1411,20 @@ router.post(
       let response: { status: number; headers: Headers; body: Buffer } | undefined;
       const controller = new AbortController();
       const requestSignal = getHttpRequestSignal(req);
+      const offlineSignal = getOfflineModeAbortSignal();
       const abortForShutdown = () => controller.abort();
-      if (requestSignal?.aborted) controller.abort();
-      else requestSignal?.addEventListener('abort', abortForShutdown, { once: true });
+      if (requestSignal?.aborted || offlineSignal.aborted) controller.abort();
+      else {
+        requestSignal?.addEventListener('abort', abortForShutdown, { once: true });
+        offlineSignal.addEventListener('abort', abortForShutdown, { once: true });
+      }
       const timeout = setTimeout(() => controller.abort(), 15_000); // 15s timeout
 
       try {
         for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+          if (isOfflineMode() || offlineSignal.aborted) {
+            return res.status(503).json({ error: 'offline_mode' });
+          }
           let parsedUrl: URL;
           try {
             parsedUrl = new URL(currentUrl);
@@ -1337,6 +1445,10 @@ router.post(
           try {
             resolvedAddress = await resolvePublicHostname(parsedUrl.hostname, controller.signal);
           } catch (error: any) {
+            res.locals.postHogError = error;
+            if (error?.code === 'offline_mode' || isOfflineMode() || offlineSignal.aborted) {
+              return res.status(503).json({ error: 'offline_mode' });
+            }
             if (error?.name === 'AbortError') {
               return res.status(504).json({ error: 'Request timed out' });
             }
@@ -1346,10 +1458,18 @@ router.post(
             return res.status(400).json({ error: 'URL is not allowed' });
           }
 
+          if (isOfflineMode() || offlineSignal.aborted) {
+            return res.status(503).json({ error: 'offline_mode' });
+          }
+
           let hopResponse: { status: number; headers: Headers; body: Buffer };
           try {
             hopResponse = await fetchPinnedHttps(currentUrl, resolvedAddress, controller.signal);
           } catch (fetchError: any) {
+            res.locals.postHogError = fetchError;
+            if (fetchError?.code === 'offline_mode' || isOfflineMode() || offlineSignal.aborted) {
+              return res.status(503).json({ error: 'offline_mode' });
+            }
             if (fetchError.name === 'AbortError') {
               return res.status(504).json({ error: 'Request timed out' });
             }
@@ -1375,6 +1495,10 @@ router.post(
 
           response = hopResponse;
           break;
+        }
+
+        if (isOfflineMode() || offlineSignal.aborted) {
+          return res.status(503).json({ error: 'offline_mode' });
         }
 
         if (!response) {
@@ -1404,19 +1528,128 @@ router.post(
           const dataUri = `data:${detectedType};base64,${base64}`;
 
           res.json({ data: dataUri });
-        } catch {
+        } catch (error) {
+          res.locals.postHogError = error;
           return res.status(502).json({ error: 'Could not fetch the image' });
         }
       } finally {
         clearTimeout(timeout);
         requestSignal?.removeEventListener('abort', abortForShutdown);
+        offlineSignal.removeEventListener('abort', abortForShutdown);
       }
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
   }),
 );
+
+function auditVariantSnapshot(db: ReturnType<typeof getDatabase>, productId: string) {
+  return db
+    .prepare(
+      'SELECT id, name, price, is_active FROM product_variants WHERE product_id = ? ORDER BY id',
+    )
+    .all(productId) as { id: string; name: string; price: number; is_active: number }[];
+}
+
+/** One audit entry per product save, named after the most consequential change. */
+function recordProductUpdate(
+  db: ReturnType<typeof getDatabase>,
+  productId: string,
+  before: Record<string, unknown>,
+  variantsBefore: ReturnType<typeof auditVariantSnapshot> | null,
+  addonGroupIds: string[] | undefined,
+): void {
+  const after = db.prepare('SELECT * FROM products WHERE id = ?').get(productId) as Record<
+    string,
+    unknown
+  >;
+  const variantsAfter = variantsBefore ? auditVariantSnapshot(db, productId) : null;
+  const variantsChanged = JSON.stringify(variantsBefore) !== JSON.stringify(variantsAfter);
+  const variantPriceChanged =
+    variantsChanged &&
+    (variantsAfter || []).some((variant) =>
+      (variantsBefore || []).some(
+        (previous) => previous.id === variant.id && previous.price !== variant.price,
+      ),
+    );
+  const priceChanged = Number(before.price) !== Number(after.price) || variantPriceChanged;
+  const availabilityChanged = Number(before.is_active) !== Number(after.is_active);
+  const events: DomainEventType[] = ['menu.product.updated'];
+  if (priceChanged) events.push('menu.product.price_changed');
+  if (availabilityChanged) events.push('menu.product.availability_changed');
+  recordAudit({
+    action: priceChanged
+      ? 'product.price_changed'
+      : availabilityChanged
+        ? 'product.availability_changed'
+        : 'product.updated',
+    entityId: productId,
+    entityName: String(after.name ?? ''),
+    before: variantsChanged ? { ...before, variants: variantsBefore } : before,
+    after: variantsChanged ? { ...after, variants: variantsAfter } : after,
+    details: addonGroupIds !== undefined ? { addon_group_ids: addonGroupIds } : undefined,
+    events,
+    eventData: { price: after.price, is_active: Boolean(after.is_active) },
+  });
+}
+
+/** Updates price and/or availability of a single variant without touching sibling variants. */
+export function updateSingleProductVariant(
+  db: ReturnType<typeof getDatabase>,
+  input: { productId: string; variantId: string; price?: number; isActive?: boolean },
+): void {
+  const { productId, variantId, price, isActive } = input;
+  db.transaction(() => {
+    const product = db
+      .prepare('SELECT * FROM products WHERE id = ? AND deleted_at IS NULL')
+      .get(productId) as Record<string, unknown> | undefined;
+    if (!product) {
+      throw Object.assign(new Error('Product not found'), {
+        statusCode: 404,
+        code: 'product_not_found',
+      });
+    }
+    const variant = db
+      .prepare(
+        'SELECT * FROM product_variants WHERE id = ? AND product_id = ? AND archived_at IS NULL',
+      )
+      .get(variantId, productId) as
+      | { id: string; barcode: string | null; is_active: number }
+      | undefined;
+    if (!variant) {
+      throw Object.assign(new Error('Variant not found'), {
+        statusCode: 404,
+        code: 'variant_not_found',
+      });
+    }
+    if (isActive === true && variant.is_active !== 1 && variant.barcode) {
+      const barcodeError = validateCatalogBarcodes(db, {
+        productId,
+        productBarcode: normalizeBarcode(product.barcode),
+        variantBarcodes: [variant.barcode],
+        payloadVariantIds: [variantId],
+        deactivatedVariantIds: [],
+      });
+      if (barcodeError) {
+        throw Object.assign(new Error(barcodeError), { statusCode: 400, code: 'barcode_conflict' });
+      }
+    }
+    const variantsBefore = auditVariantSnapshot(db, productId);
+    const nextActive = isActive === undefined ? null : isActive ? 1 : 0;
+    const timestamp = now();
+    db.prepare(
+      `UPDATE product_variants
+       SET price = COALESCE(?, price),
+           is_active = COALESCE(?, is_active),
+           updated_at = ?
+       WHERE id = ? AND product_id = ? AND archived_at IS NULL`,
+    ).run(price ?? null, nextActive, timestamp, variantId, productId);
+    db.prepare('UPDATE products SET updated_at = ? WHERE id = ?').run(timestamp, productId);
+    recordProductUpdate(db, productId, product, variantsBefore, undefined);
+  })();
+}
 
 router.post('/', requirePermission('catalog.manage'), (req: Request, res: Response) => {
   try {
@@ -1430,6 +1663,7 @@ router.post('/', requirePermission('catalog.manage'), (req: Request, res: Respon
       cost_price,
       sale_unit,
       allow_fractional_quantity,
+      requires_kitchen,
       weight_precision,
       inventory_product_id,
       inventory_deduction_quantity,
@@ -1448,6 +1682,9 @@ router.post('/', requirePermission('catalog.manage'), (req: Request, res: Respon
       addon_group_ids,
       reason,
     } = req.body;
+    if (requires_kitchen !== undefined && typeof requires_kitchen !== 'boolean') {
+      return res.status(400).json({ error: 'requires_kitchen must be a boolean' });
+    }
     const normalizedBarcode = normalizeBarcode(barcode);
     const productName = normalizeRequiredName(name);
 
@@ -1558,11 +1795,11 @@ router.post('/', requirePermission('catalog.manage'), (req: Request, res: Respon
     const insertProduct = db.transaction(() => {
       db.prepare(`
         INSERT INTO products (id, category_id, name, sku, barcode, description, price, cost,
-          sale_unit, allow_fractional_quantity, weight_precision,
+          sale_unit, allow_fractional_quantity, requires_kitchen, weight_precision,
           inventory_product_id, inventory_deduction_quantity,
           tax_type, tax_rate, tax_category_id, tax_behavior, track_inventory, stock_quantity, low_stock_threshold,
           is_active, image_url, sort_order, cb_percent, tags, dietary_tags, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         id,
         normalizeNullableString(category_id),
@@ -1574,6 +1811,7 @@ router.post('/', requirePermission('catalog.manage'), (req: Request, res: Respon
         cost_price || 0,
         normalizeSaleUnit(sale_unit),
         allow_fractional_quantity ? 1 : 0,
+        requires_kitchen === false ? 0 : 1,
         weight_precision ?? 3,
         inventory_product_id || null,
         inventory_product_id
@@ -1630,6 +1868,13 @@ router.post('/', requirePermission('catalog.manage'), (req: Request, res: Respon
           stockReason(reason, 'Variant opening balance'),
         );
       }
+      recordAudit({
+        action: 'product.created',
+        entityId: id,
+        entityName: productName,
+        details: { price, category_id: normalizeNullableString(category_id) },
+        eventData: { price },
+      });
     });
     insertProduct();
 
@@ -1642,6 +1887,7 @@ router.post('/', requirePermission('catalog.manage'), (req: Request, res: Respon
       }),
     });
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[API] Internal error:', error);
     const statusCode = Number.isInteger(error?.statusCode) ? error.statusCode : 500;
     res
@@ -1657,6 +1903,7 @@ router.put('/:id', requirePermission('catalog.manage'), (req: Request, res: Resp
       .prepare('SELECT * FROM products WHERE id = ? AND deleted_at IS NULL')
       .get(req.params.id) as
       | {
+          category_id?: string | null;
           sale_unit?: string;
           allow_fractional_quantity?: number;
           stock_quantity?: number;
@@ -1676,6 +1923,7 @@ router.put('/:id', requirePermission('catalog.manage'), (req: Request, res: Resp
       cost_price,
       sale_unit,
       allow_fractional_quantity,
+      requires_kitchen,
       weight_precision,
       inventory_product_id,
       inventory_deduction_quantity,
@@ -1693,6 +1941,9 @@ router.put('/:id', requirePermission('catalog.manage'), (req: Request, res: Resp
       variants,
       addon_group_ids,
     } = req.body;
+    if (requires_kitchen !== undefined && typeof requires_kitchen !== 'boolean') {
+      return res.status(400).json({ error: 'requires_kitchen must be a boolean' });
+    }
     const normalizedBarcode = normalizeBarcode(barcode);
     const hasName = hasOwn(req.body, 'name');
     const productName = hasName ? normalizeRequiredName(name) : null;
@@ -1745,7 +1996,11 @@ router.put('/:id', requirePermission('catalog.manage'), (req: Request, res: Resp
       return res.status(400).json({ error: taxCategoryError });
     }
     if (hasOwn(req.body, 'category_id')) {
-      const categoryError = validateCategoryId(db, category_id);
+      const categoryError = validateCategoryId(
+        db,
+        category_id,
+        normalizeNullableString(product.category_id),
+      );
       if (categoryError) {
         captureProductValidation('fc.backend.product.update.validation', 'category_invalid');
         return res.status(400).json({ error: categoryError });
@@ -1828,6 +2083,7 @@ router.put('/:id', requirePermission('catalog.manage'), (req: Request, res: Resp
     const hasDietaryTags = hasOwn(req.body, 'dietary_tags');
     const hasSaleUnit = hasOwn(req.body, 'sale_unit');
     const hasAllowFractionalQuantity = hasOwn(req.body, 'allow_fractional_quantity');
+    const hasRequiresKitchen = hasOwn(req.body, 'requires_kitchen');
     const hasWeightPrecision = hasOwn(req.body, 'weight_precision');
     const hasInventoryProductId = hasOwn(req.body, 'inventory_product_id');
     const hasInventoryDeductionQuantity = hasOwn(req.body, 'inventory_deduction_quantity');
@@ -1861,6 +2117,7 @@ router.put('/:id', requirePermission('catalog.manage'), (req: Request, res: Resp
 
     // Update product fields and add-on links atomically.
     const updateProduct = db.transaction(() => {
+      const variantsBefore = hasVariants ? auditVariantSnapshot(db, String(req.params.id)) : null;
       db.prepare(`
         UPDATE products SET
           category_id = CASE WHEN @has_category_id = 1 THEN @category_id ELSE category_id END,
@@ -1869,6 +2126,7 @@ router.put('/:id', requirePermission('catalog.manage'), (req: Request, res: Resp
           barcode = CASE WHEN @has_barcode = 1 THEN @barcode ELSE barcode END,
           sale_unit = CASE WHEN @has_sale_unit = 1 THEN @sale_unit ELSE sale_unit END,
           allow_fractional_quantity = CASE WHEN @has_allow_fractional_quantity = 1 THEN @allow_fractional_quantity ELSE allow_fractional_quantity END,
+          requires_kitchen = CASE WHEN @has_requires_kitchen = 1 THEN @requires_kitchen ELSE requires_kitchen END,
           weight_precision = CASE WHEN @has_weight_precision = 1 THEN @weight_precision ELSE weight_precision END,
           inventory_product_id = CASE WHEN @has_inventory_product_id = 1 THEN @inventory_product_id ELSE inventory_product_id END,
           inventory_deduction_quantity = CASE WHEN @has_inventory_deduction_quantity = 1 THEN @inventory_deduction_quantity ELSE inventory_deduction_quantity END,
@@ -1902,6 +2160,8 @@ router.put('/:id', requirePermission('catalog.manage'), (req: Request, res: Resp
         sale_unit: normalizeSaleUnit(sale_unit),
         has_allow_fractional_quantity: hasAllowFractionalQuantity ? 1 : 0,
         allow_fractional_quantity: allow_fractional_quantity ? 1 : 0,
+        has_requires_kitchen: hasRequiresKitchen ? 1 : 0,
+        requires_kitchen: requires_kitchen === false ? 0 : 1,
         has_weight_precision: hasWeightPrecision ? 1 : 0,
         weight_precision: weight_precision ?? null,
         has_inventory_product_id: hasInventoryProductId ? 1 : 0,
@@ -1979,6 +2239,13 @@ router.put('/:id', requirePermission('catalog.manage'), (req: Request, res: Resp
           stockAdjustmentReason,
         );
       }
+      recordProductUpdate(
+        db,
+        String(req.params.id),
+        product as Record<string, unknown>,
+        variantsBefore,
+        normalizedAddonGroupIds,
+      );
     });
     updateProduct();
 
@@ -1991,6 +2258,7 @@ router.put('/:id', requirePermission('catalog.manage'), (req: Request, res: Resp
       }),
     });
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[API] Internal error:', error);
     const statusCode = Number.isInteger(error?.statusCode) ? error.statusCode : 500;
     res
@@ -2037,9 +2305,19 @@ router.delete('/:id', requirePermission('catalog.manage'), (req: Request, res: R
       });
     }
 
-    db.prepare('UPDATE products SET deleted_at = ? WHERE id = ?').run(now(), req.params.id);
+    withTxn(() => {
+      db.prepare('UPDATE products SET deleted_at = ? WHERE id = ?').run(now(), req.params.id);
+      const removed = product as { name?: string; price?: number; sku?: string | null };
+      recordAudit({
+        action: 'product.archived',
+        entityId: String(req.params.id),
+        entityName: removed.name,
+        details: { price: removed.price, sku: removed.sku },
+      });
+    });
     res.json({ message: 'Product deleted' });
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[API] Internal error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
@@ -2048,6 +2326,9 @@ router.delete('/:id', requirePermission('catalog.manage'), (req: Request, res: R
 router.post('/:id/stock', requirePermission('inventory.manage'), (req: Request, res: Response) => {
   try {
     const { action, quantity } = req.body;
+    const rawVariantId = req.body.variant_id;
+    const variantId =
+      typeof rawVariantId === 'string' && rawVariantId.trim() ? rawVariantId.trim() : null;
 
     if (!action || quantity === undefined) {
       captureProductStockValidation('action_required');
@@ -2076,6 +2357,62 @@ router.post('/:id/stock', requirePermission('inventory.manage'), (req: Request, 
       (req as Request & { user?: { userId?: string } }).user?.userId || '',
     );
     const updated = db.transaction(() => {
+      if (variantId) {
+        const currentVariant = db
+          .prepare(
+            'SELECT id, name, stock_quantity FROM product_variants WHERE id = ? AND product_id = ? AND archived_at IS NULL',
+          )
+          .get(variantId, req.params.id) as
+          | { id: string; name?: string; stock_quantity?: number }
+          | undefined;
+        if (!currentVariant) {
+          throw Object.assign(new Error('Variant not found'), {
+            statusCode: 404,
+            code: 'variant_not_found',
+          });
+        }
+        const currentStock = Number(currentVariant.stock_quantity ?? 0);
+        const quantityDelta =
+          action === 'set' ? quantity - currentStock : action === 'increase' ? quantity : -quantity;
+        if (quantityDelta !== 0) {
+          const timestamp = now();
+          adjustProductStock(db, {
+            productId: String(req.params.id),
+            variantId,
+            quantityDelta,
+            movementType: 'adjustment',
+            referenceType: 'manual_adjustment',
+            referenceId: `${req.params.id}:${variantId}:${timestamp}`,
+            reason: adjustmentReason,
+            actorUserId,
+            createdAt: timestamp,
+          });
+          db.prepare('UPDATE products SET updated_at = ? WHERE id = ?').run(
+            timestamp,
+            req.params.id,
+          );
+        }
+        const savedVariant = db
+          .prepare('SELECT stock_quantity FROM product_variants WHERE id = ? AND product_id = ?')
+          .get(variantId, req.params.id) as { stock_quantity?: number };
+        const savedProduct = db
+          .prepare('SELECT * FROM products WHERE id = ?')
+          .get(req.params.id) as {
+          name?: string;
+        };
+        if (quantityDelta !== 0) {
+          recordAudit({
+            action: 'product.stock_adjusted',
+            entityId: String(req.params.id),
+            entityName: savedProduct.name,
+            before: { stock_quantity: currentStock },
+            after: { stock_quantity: savedVariant.stock_quantity },
+            details: { reason: adjustmentReason, variant_id: variantId },
+          });
+        }
+        return savedProduct;
+      }
+
       const current = db
         .prepare('SELECT stock_quantity FROM products WHERE id = ? AND deleted_at IS NULL')
         .get(req.params.id) as { stock_quantity?: number } | undefined;
@@ -2094,15 +2431,31 @@ router.post('/:id/stock', requirePermission('inventory.manage'), (req: Request, 
           actorUserId,
         });
       }
-      return db.prepare('SELECT * FROM products WHERE id = ?').get(req.params.id);
+      const saved = db.prepare('SELECT * FROM products WHERE id = ?').get(req.params.id) as {
+        name?: string;
+        stock_quantity?: number;
+      };
+      if (quantityDelta !== 0) {
+        recordAudit({
+          action: 'product.stock_adjusted',
+          entityId: String(req.params.id),
+          entityName: saved.name,
+          before: { stock_quantity: currentStock },
+          after: { stock_quantity: saved.stock_quantity },
+          details: { reason: adjustmentReason },
+        });
+      }
+      return saved;
     })();
     res.json({ product: serializeProduct(updated) });
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[API] Internal error:', error);
     const statusCode = Number.isInteger(error?.statusCode) ? error.statusCode : 500;
-    res
-      .status(statusCode)
-      .json({ error: statusCode >= 500 ? 'Internal server error' : error.message });
+    res.status(statusCode).json({
+      error: statusCode >= 500 ? 'Internal server error' : error.message,
+      ...(statusCode < 500 && typeof error?.code === 'string' ? { code: error.code } : {}),
+    });
   }
 });
 
@@ -2119,6 +2472,7 @@ router.get(
         .get() as { count: number };
       res.json({ count: row.count });
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -2130,13 +2484,23 @@ router.post(
   requirePermission('catalog.manage'),
   (_req: Request, res: Response) => {
     try {
-      const result = getDatabase()
-        .prepare(
-          'UPDATE products SET cb_percent = NULL, updated_at = ? WHERE cb_percent = 0 AND deleted_at IS NULL',
-        )
-        .run(now());
-      res.json({ updated: result.changes });
+      const updated = withTxn(() => {
+        const changes = getDatabase()
+          .prepare(
+            'UPDATE products SET cb_percent = NULL, updated_at = ? WHERE cb_percent = 0 AND deleted_at IS NULL',
+          )
+          .run(now()).changes;
+        if (changes > 0) {
+          recordAudit({
+            action: 'product.bulk_updated',
+            details: { field: 'cb_percent', product_count: changes },
+          });
+        }
+        return changes;
+      });
+      res.json({ updated });
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }

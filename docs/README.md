@@ -40,7 +40,9 @@ How the system is put together and why its boundaries sit where they do.
 | [regional-settings.md](architecture/regional-settings.md) | How country and currency become a regional snapshot, and who consumes it. |
 | [taxation.md](architecture/taxation.md) | The single tax calculation path, category resolution, rounding, and pack activation. |
 | [order-lifecycle.md](architecture/order-lifecycle.md) | Held carts, order pricing, discounts, bill generation, payments, settlement, and refunds. |
-| [cloud-integrations.md](architecture/cloud-integrations.md) | The optional network features, what each talks to, and how each degrades offline. |
+| [cloud-integrations.md](architecture/cloud-integrations.md) | The optional network features, including the integration API and webhooks, what each talks to, and how each degrades offline. |
+| [demo-mode.md](architecture/demo-mode.md) | The training environment: how it is selected, what it switches off, its data, and its marking. |
+| [ai-assistant.md](architecture/ai-assistant.md) | Provider isolation, permissions, proposals, attachments, voice, history, and backup exclusions for the optional assistant. |
 
 ## Reference
 
@@ -49,6 +51,7 @@ Contracts a caller must satisfy. Looked up, not read through.
 | Page | Subject |
 | --- | --- |
 | [api.md](reference/api.md) | Endpoint reference for the three servers, and the KDS WebSocket contract. |
+| [gateway-protocol.md](reference/gateway-protocol.md) | The wire contract between a POS and an ordering gateway: enrollment, frames, messages and the relay allow-list. |
 | [product-invariants.md](reference/product-invariants.md) | The deliberate product rules, each with where it is enforced and how to verify it. |
 | [roles-and-permissions.md](reference/roles-and-permissions.md) | The in-app UI capability matrix. Not the authorization reference; see the architecture page. |
 | [tax-packs.md](reference/tax-packs.md) | The `CountryPack` schema, the trust model, and the install path. |
@@ -65,6 +68,8 @@ Recurring procedures with an outcome.
 | --- | --- |
 | [adding-a-language.md](guides/adding-a-language.md) | Adding a locale, from scaffolding to the verification commands. |
 | [adding-a-tax-pack.md](guides/adding-a-tax-pack.md) | Authoring and shipping a country tax pack. |
+| [code-search.md](guides/code-search.md) | Setting up optional local indexed code search for agents and contributors. |
+| [hosting-the-gateway.md](guides/hosting-the-gateway.md) | Running the ordering gateway as a free hosted service, with a paid plan, or for yourself. |
 | [showcase-recording.md](guides/showcase-recording.md) | Capturing and transcoding automated visual feature showcase assets. |
 | [testing-printers.md](guides/testing-printers.md) | Validating a physical printer against the print pipeline. |
 

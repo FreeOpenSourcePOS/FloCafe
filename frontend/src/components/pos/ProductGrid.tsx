@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef } from 'react';
-import { Search, SlidersHorizontal } from 'lucide-react';
+import { Search, SlidersHorizontal, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import type { Category, Product, ProductVariant } from '@/lib/types';
 import { useCartStore } from '@/store/cart';
@@ -16,6 +16,12 @@ import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { resolveScannedProduct } from '@/lib/scale-barcode';
 import { subscribeToQuickSearch } from '@/lib/quick-search';
 import { parseQuantitySearch } from '@/lib/quantity-search';
+import {
+  sortCategories,
+  sortProducts,
+  type PosCategorySort,
+  type PosItemSort,
+} from '@/lib/pos-sort';
 import CollapsiblePosChoices from './CollapsiblePosChoices';
 
 /** The category chip shared by both category row modes. */
@@ -24,18 +30,20 @@ function CategoryChip({
   categoryColor,
   isSelected,
   onSelect,
+  wrap = false,
 }: {
   categoryName: string;
   categoryColor: string | null;
   isSelected: boolean;
   onSelect: () => void;
+  wrap?: boolean;
 }) {
   const colorClasses = getCategoryColorClasses(categoryColor);
   return (
     <button
       onClick={onSelect}
       title={categoryName}
-      className={`max-w-56 truncate px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
+      className={`${wrap ? `${isSelected ? 'max-w-80' : 'max-w-56'} shrink-0 line-clamp-2 break-words text-start leading-tight` : 'max-w-56 truncate whitespace-nowrap'} px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
         isSelected
           ? colorClasses
             ? `${colorClasses.activeBg} ${colorClasses.activeText}`
@@ -93,8 +101,9 @@ function CategoryRow({
         <CategoryChip
           categoryName={cat.name}
           categoryColor={cat.color}
-          isSelected={selectedCategory === cat.id}
+          isSelected={selectedCategory != null && String(selectedCategory) === String(cat.id)}
           onSelect={() => setSelectedCategory(cat.id)}
+          wrap={!collapse}
         />
       ),
     }));
@@ -107,7 +116,9 @@ function CategoryRow({
       >
         {allChip}
         {categoryChips.map((chip) => (
-          <div key={chip.key}>{chip.render()}</div>
+          <div key={chip.key} className="shrink-0">
+            {chip.render()}
+          </div>
         ))}
       </div>
     );
@@ -137,6 +148,21 @@ function isValidProductQuantity(product: Product, quantity: number): boolean {
   if (Number.isInteger(quantity)) return true;
   const step = fractionalQuantityStep(product);
   return step !== null && Math.abs(quantity / step - Math.round(quantity / step)) <= 1e-8;
+}
+
+function filterProductsByCategoryAndQuery(
+  products: Product[],
+  filterCategoryId: string | null,
+  query: string,
+): Product[] {
+  const normalizedQuery = query.toLowerCase();
+  return products.filter((p) => {
+    const matchCat =
+      filterCategoryId === null ||
+      (p.category_id != null && String(p.category_id) === filterCategoryId);
+    const matchSearch = !normalizedQuery || p.name.toLowerCase().includes(normalizedQuery);
+    return matchCat && matchSearch;
+  });
 }
 
 const CATEGORY_COLORS: Record<
@@ -297,6 +323,8 @@ interface Props {
   disabled?: boolean;
   /** Cashier-POS opt-in: measured collapsed category row with a toggle. */
   collapseCategories?: boolean;
+  categorySort?: PosCategorySort;
+  itemSort?: PosItemSort;
 }
 
 export default function ProductGrid({
@@ -317,12 +345,15 @@ export default function ProductGrid({
   searchPlaceholder,
   disabled = false,
   collapseCategories = false,
+  categorySort = 'saved',
+  itemSort = 'saved',
 }: Props) {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const cart = useCartStore();
   const { showProductImages: showProductImagesSetting } = usePosSettingsStore();
   const showProductImages = showImages ?? showProductImagesSetting;
   const t = useTranslations('pos');
+  const tCommon = useTranslations('common');
   const validateSelectionQuantity = (product: Product, quantity: number) => {
     if (isValidProductQuantity(product, quantity)) return true;
     toast.error(t('orderQuantityInvalid'));
@@ -349,11 +380,42 @@ export default function ProductGrid({
   const parsedSearch = useMemo(() => parseQuantitySearch(search), [search]);
   const activeQuery = parsedSearch ? parsedSearch.query : search;
 
-  const filtered = products.filter((p) => {
-    const matchCat = !selectedCategory || p.category_id === selectedCategory;
-    const matchSearch = !activeQuery || p.name.toLowerCase().includes(activeQuery.toLowerCase());
-    return matchCat && matchSearch;
-  });
+  const categoryById = useMemo(
+    () => new Map(categories.map((cat) => [String(cat.id), cat])),
+    [categories],
+  );
+  const rootCategories = useMemo(
+    () => categories.filter((cat) => cat.is_active !== false && !cat.parent_id),
+    [categories],
+  );
+  const sortedCategories = useMemo(
+    () => sortCategories(rootCategories, categorySort),
+    [rootCategories, categorySort],
+  );
+  const selectedCategoryObj = selectedCategory ? categoryById.get(String(selectedCategory)) : null;
+  const activeRootId = selectedCategoryObj
+    ? selectedCategoryObj.parent_id && categoryById.has(String(selectedCategoryObj.parent_id))
+      ? String(selectedCategoryObj.parent_id)
+      : String(selectedCategoryObj.id)
+    : selectedCategory;
+  const activeSubcategoryId =
+    selectedCategoryObj?.parent_id && categoryById.has(String(selectedCategoryObj.parent_id))
+      ? String(selectedCategoryObj.id)
+      : null;
+
+  const activeSubcategories = useMemo(() => {
+    if (!activeRootId) return [];
+    const children = categories.filter(
+      (cat) => cat.is_active !== false && String(cat.parent_id) === String(activeRootId),
+    );
+    return sortCategories(children, categorySort);
+  }, [categories, activeRootId, categorySort]);
+
+  const filterCategoryId = selectedCategory ? activeSubcategoryId || String(activeRootId) : null;
+
+  const sortedProducts = useMemo(() => sortProducts(products, itemSort), [products, itemSort]);
+
+  const filtered = filterProductsByCategoryAndQuery(sortedProducts, filterCategoryId, activeQuery);
 
   return (
     <div
@@ -379,13 +441,21 @@ export default function ProductGrid({
               ) {
                 return;
               }
+              const currentSearch =
+                typeof e.currentTarget?.value === 'string' ? e.currentTarget.value : search;
+              if (e.key === 'Escape' && currentSearch) {
+                e.stopPropagation?.();
+                setSearch('');
+                return;
+              }
               if (e.key !== 'Enter' || disabled) return;
               // Typed or pasted barcode, or multiplier search (e.g. 3*latte)
-              const trimmed = search.trim();
+              const trimmed = currentSearch.trim();
               if (!trimmed) return;
               const rawMatch = resolveScannedProduct(trimmed, products);
               const parsedQty = rawMatch ? null : parseQuantitySearch(trimmed);
               const targetCode = parsedQty ? parsedQty.query : trimmed;
+              if (!targetCode) return;
               const quantityToAdd = parsedQty ? parsedQty.quantity : 1;
               const match = rawMatch ?? resolveScannedProduct(targetCode, products);
               if (match) {
@@ -404,9 +474,13 @@ export default function ProductGrid({
                 return;
               }
 
+              const liveFiltered =
+                currentSearch === search
+                  ? filtered
+                  : filterProductsByCategoryAndQuery(sortedProducts, filterCategoryId, targetCode);
               const matchedProduct =
-                filtered.find((p) => p.name.toLowerCase() === targetCode.toLowerCase()) ||
-                (filtered.length === 1 ? filtered[0] : null);
+                liveFiltered.find((p) => p.name.toLowerCase() === targetCode.toLowerCase()) ||
+                (liveFiltered.length === 1 ? liveFiltered[0] : null);
 
               if (matchedProduct) {
                 if (!validateSelectionQuantity(matchedProduct, quantityToAdd)) return;
@@ -416,9 +490,22 @@ export default function ProductGrid({
             }}
             placeholder={searchPlaceholder ?? `${t('searchProducts')} [/]`}
             data-testid="pos-product-search"
-            className="w-full ps-9 pe-8 py-2 bg-card border border-border rounded-xl focus:border-brand outline-none transition-colors text-sm"
+            className="w-full ps-9 pe-9 py-2 bg-card border border-border rounded-xl focus:border-brand outline-none transition-colors text-sm"
           />
-          {!search && (
+          {search ? (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch('');
+                searchInputRef.current?.focus();
+              }}
+              aria-label={tCommon('clear')}
+              data-testid="pos-product-search-clear"
+              className="absolute end-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+            >
+              <X size={14} />
+            </button>
+          ) : (
             <kbd className="hidden sm:inline-flex absolute end-3 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded border border-border bg-muted text-[10px] font-mono text-muted-foreground pointer-events-none">
               /
             </kbd>
@@ -427,8 +514,8 @@ export default function ProductGrid({
         <CategoryRow
           className="pb-1"
           collapse={collapseCategories}
-          categories={categories}
-          selectedCategory={selectedCategory}
+          categories={sortedCategories}
+          selectedCategory={activeRootId}
           setSelectedCategory={setSelectedCategory}
           allLabel={t('allCategories')}
           resetKey={
@@ -439,6 +526,27 @@ export default function ProductGrid({
               : null
           }
         />
+        {activeSubcategories.length > 0 && (
+          <div
+            data-testid="pos-subcategory-row"
+            className="mt-1.5 flex flex-nowrap gap-2 overflow-x-auto pb-1"
+          >
+            {activeSubcategories.map((sub) => (
+              <CategoryChip
+                key={sub.id}
+                categoryName={sub.name}
+                categoryColor={sub.color}
+                isSelected={activeSubcategoryId === String(sub.id)}
+                wrap
+                onSelect={() =>
+                  setSelectedCategory(
+                    activeSubcategoryId === String(sub.id) ? activeRootId : String(sub.id),
+                  )
+                }
+              />
+            ))}
+          </div>
+        )}
       </div>
 
       {/* min-h-0 overrides the content-based automatic minimum size, so a long
@@ -521,6 +629,11 @@ export default function ProductGrid({
                 <h3 className="font-medium text-foreground text-sm line-clamp-2 leading-snug">
                   {product.name}
                 </h3>
+                {product.requires_kitchen === false && (
+                  <p className="text-[11px] text-muted-foreground leading-snug">
+                    {t('readyMadeNoKitchen')}
+                  </p>
+                )}
                 <div className="flex items-center justify-between mt-1">
                   <p className="text-brand font-bold">{fmt(Number(product.price))}</p>
                   <div className="flex items-center gap-1 shrink-0">

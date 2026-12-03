@@ -1,13 +1,14 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-@import "shadcn/tailwind.css";
+@import "./shadcn-tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --font-sans: "Geist", "Noto Sans Devanagari", "Nirmala UI", "Kohinoor Devanagari", "Devanagari Sangam MN", system-ui, sans-serif;
+  --font-sans: "Geist", "Noto Sans Devanagari", "Nirmala UI", "Kohinoor Devanagari", "Devanagari Sangam MN", "Noto Sans Gurmukhi", "Raavi", "Kohinoor Gurmukhi", "Gurmukhi Sangam MN", "Noto Sans Telugu", "Kohinoor Telugu", "Telugu Sangam MN", system-ui, sans-serif;
   --font-mono: "Geist Mono", monospace;
   --radius: 0.625rem;
+  --flo-brand-surface: var(--flo-accent-tint, #e8ebff);
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -30,7 +31,7 @@
    * utilities. Existing raw-color usage migrates only when that page is
    * already being touched, not as a standalone sweep. */
   --panel: var(--card);
-  --selected-row: #e8ebff;
+  --selected-row: var(--flo-accent-tint, #e8ebff);
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
@@ -38,12 +39,12 @@
   --chart-5: oklch(0.769 0.188 70.08);
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: #3248FF;
+  --sidebar-primary: var(--flo-accent-solid, #3248FF);
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: #e8ebff;
-  --sidebar-accent-foreground: #3248FF;
+  --sidebar-accent: var(--flo-accent-tint, #e8ebff);
+  --sidebar-accent-foreground: var(--flo-accent-solid, #3248FF);
   --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: #3248FF;
+  --sidebar-ring: var(--flo-accent-solid, #3248FF);
 
   /* Hoisted to :root so fixed app chrome can offset below the title bar;
    * consumed by both .flo-title-bar and the sidebar inset rules below. */
@@ -79,7 +80,7 @@ input[type="number"] {
     touch-action: manipulation;
   }
 
-  /* The brand logo's navy lettering needs a soft halo to read on dark surfaces. */
+  /* The navy lettering needs a soft halo to read on dark surfaces. */
   .dark .brand-logo {
     filter: drop-shadow(0 0 1px rgb(255 255 255 / 0.55)) drop-shadow(0 0 6px rgb(255 255 255 / 0.18));
   }
@@ -87,7 +88,7 @@ input[type="number"] {
 
 /* Short viewports: the cart column becomes the single scroll owner, so order
  * type, totals and checkout stay reachable however long the item list is. */
-@media (max-height: 680px) {
+@media (max-height: 500px) {
   .pos-cart-shell {
     overflow-y: auto;
   }
@@ -150,13 +151,15 @@ html[data-flo-window-focused='false'] .flo-title-bar {
   padding-inline: 0.75rem;
 }
 
-/* macOS uses native traffic lights on the top-left (occupying ~68px).
- * Traffic lights stay physically on the left even in RTL locales.
- * Safe area spans full width with 96px left padding (leaving 28px gap after green light) and 0.75rem right padding. */
+/* macOS reserves 96px leading space for traffic lights only when windowed;
+ * in native fullscreen traffic lights hide and safe-area padding reverts to normal. */
 html[data-flo-platform='darwin'] .flo-title-bar__safe-area {
   left: 0;
   right: 0;
   inline-size: 100%;
+}
+
+html[data-flo-platform='darwin']:not([data-flo-window-fullscreen='true']) .flo-title-bar__safe-area {
   padding-left: 96px;
   padding-right: 0.75rem;
 }
@@ -279,6 +282,17 @@ html[data-flo-desktop-titlebar='true'] {
   --flo-sidebar-block-start: var(--flo-titlebar-height);
 }
 
+[data-testid='scheduled-orders-drawer'],
+[data-testid='payment-queue-drawer'],
+[data-slot='sheet-overlay'],
+[data-slot='sheet-content'],
+[data-slot='drawer-overlay'],
+[data-slot='drawer-content'],
+[role='dialog'] {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
 /* Modern minimalist toast styling (Linear / Sonner aesthetic) */
 .flo-toast-card {
   position: relative !important;
@@ -316,6 +330,29 @@ html[data-flo-desktop-titlebar='true'] {
   to {
     transform: scaleX(0);
   }
+}
+
+@keyframes flo-display-page-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.flo-display-page-timer-bar {
+  inline-size: 100%;
+  block-size: 100%;
+  transform-origin: left center;
+  animation-name: flo-display-page-progress;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+  pointer-events: none;
+}
+
+html[dir='rtl'] .flo-display-page-timer-bar {
+  transform-origin: right center;
 }
 
 .flo-toast-drain {
@@ -417,10 +454,10 @@ div:hover > .flo-toast-drain,
   --color-sidebar-ring: var(--sidebar-ring);
 
   /* Brand colors */
-  --color-brand: #3248FF;
-  --color-brand-light: #e8ebff;
-  --color-brand-hover: #2538d4;
-  --color-brand-ring: #3248FF80;
+  --color-brand: var(--flo-accent-solid, #3248FF);
+  --color-brand-light: var(--flo-brand-surface);
+  --color-brand-hover: var(--flo-accent-hover, #2538d4);
+  --color-brand-ring: var(--flo-accent-ring, #3248FF80);
   --color-success: #00cc61;
   --color-success-light: #dcfce7;
   --color-success-hover: #00b355;
@@ -446,7 +483,7 @@ div:hover > .flo-toast-drain,
   --input: oklch(1 0 0 / 18%);
   --ring: oklch(0.556 0 0);
   --panel: var(--card);
-  --selected-row: oklch(0.24 0.03 264);
+  --selected-row: var(--flo-accent-dark-tint, oklch(0.24 0.03 264));
   --chart-1: oklch(0.488 0.243 264.376);
   --chart-2: oklch(0.696 0.17 162.48);
   --chart-3: oklch(0.769 0.188 70.08);
@@ -454,17 +491,17 @@ div:hover > .flo-toast-drain,
   --chart-5: oklch(0.645 0.246 16.439);
   --sidebar: oklch(0.205 0 0);
   --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: #6366f1;
+  --sidebar-primary: var(--flo-accent-solid, #6366f1);
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.28 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-accent: var(--flo-accent-dark-tint, oklch(0.28 0 0));
+  --sidebar-accent-foreground: var(--flo-accent-dark-text, oklch(0.985 0 0));
   --sidebar-border: oklch(1 0 0 / 12%);
-  --sidebar-ring: #6366f1;
+  --sidebar-ring: var(--flo-accent-dark-text, #6366f1);
 
   /* Brand surface for bg-brand-light in dark mode. Note: text-brand (#3248FF)
    * has limited contrast on this surface; components using bg-brand-light with
    * text-brand should add dark:text-indigo-300 for legibility. */
-  --color-brand-light: oklch(0.20 0.03 270);
+  --flo-brand-surface: var(--flo-accent-dark-tint, oklch(0.20 0.03 270));
 }
 
 html.dark::-webkit-scrollbar-thumb,
@@ -484,8 +521,15 @@ html.dark::-webkit-scrollbar-thumb:hover,
   body {
     @apply bg-background text-foreground;
   }
-  select {
+  select,
+  input[type="date"],
+  input[type="datetime-local"],
+  input[type="month"],
+  input[type="week"],
+  input[type="time"] {
     color-scheme: light;
+  }
+  select {
     background-color: var(--card);
     color: var(--card-foreground);
   }
@@ -494,7 +538,12 @@ html.dark::-webkit-scrollbar-thumb:hover,
     background-color: var(--card);
     color: var(--card-foreground);
   }
-  .dark select {
+  .dark select,
+  .dark input[type="date"],
+  .dark input[type="datetime-local"],
+  .dark input[type="month"],
+  .dark input[type="week"],
+  .dark input[type="time"] {
     color-scheme: dark;
   }
 }
@@ -542,4 +591,14 @@ html.dark::-webkit-scrollbar-thumb:hover,
 
 [dir="rtl"] .rtl-flip {
   transform: scaleX(-1);
+}
+
+/* Demo mode frames every surface so training can never be mistaken for service. */
+html[data-demo='true'] body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  border: 3px solid #a21caf;
+  pointer-events: none;
+  z-index: 1999;
 }

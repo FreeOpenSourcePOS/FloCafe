@@ -1,7 +1,11 @@
 /** Thermal receipt formatting helpers and ESC/POS builder. Pure leaf module with no dependencies on document formatters. */
 
 import CodepageEncoder from '@point-of-sale/codepage-encoder';
-import { CURRENCY_ASCII_MAP, normalizeCurrencyToAscii } from '../../shared/print/currency';
+import {
+  normalizeCurrencyToAscii,
+  resolveAsciiCurrencyFallback,
+  stripCurrencyTokens,
+} from '../../shared/print/currency';
 import {
   displayCellWidth,
   fitThermalLine,
@@ -19,6 +23,7 @@ import {
   type ThermalPrinterCapabilities,
 } from '../../shared/print/thermal-capabilities';
 import { thermalDisplayWidth, type PrintWarning } from '../../shared/print';
+import { applyTextSizeToLines, physicalColumnsForTextSize } from '../../shared/print/text-size';
 import {
   encodeRasterUnits,
   rasterCapabilityEnabled,
@@ -31,14 +36,6 @@ import type { PrinterCutMode } from './profiles';
 export type { PrintWarning };
 
 const RECEIPT_BRANDING = 'Powered by FloPOS (flopos.com)';
-
-const CURRENCY_TOKEN_RE = new RegExp(
-  Object.keys(CURRENCY_ASCII_MAP)
-    .sort((left, right) => right.length - left.length)
-    .map((value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-    .join('|'),
-  'g',
-);
 
 const ESC_POS_CONTROL_TOKEN_RE =
   /\{\/?(?:CENTER|BOLD|DOUBLE_HEIGHT|DOUBLE_WIDTH|FONT_B)\}|\{(?:CUT|FEED|INIT|STORE_NAME|FINANCIAL)\}/g;
@@ -104,6 +101,30 @@ export function itemAmountWidth(
   return Math.min(width, Math.max(1, cols - 5));
 }
 
+function normalizeFinancialValue(raw: string): string {
+  return String(raw ?? '')
+    .trim()
+    .replace(/^-\s+/, '-');
+}
+
+export function assertFinancialValueFitsColumns(
+  value: string,
+  cols: number,
+  field: string = 'financial value',
+): void {
+  const normalized = normalizeFinancialValue(value);
+  if (!normalized) return;
+  const tokens = normalized.split(/\s+/).filter(Boolean);
+  if (
+    displayCellWidth(normalized) > cols ||
+    tokens.some((token) => displayCellWidth(token) > cols)
+  ) {
+    throw new Error(
+      `Receipt ${field} "${normalized}" (${displayCellWidth(normalized)} cells) overflows available line width (${cols} columns)`,
+    );
+  }
+}
+
 export function itemRows(
   item: any,
   nameLen: number,
@@ -119,24 +140,63 @@ export function itemRows(
   const qtyW = 4;
   const productName = normalizeThermalText(String(item.product_name ?? ''), capabilities);
   const amount = formatCurrency(item.total, prefix, locale, trimDecimals, fractionDigits);
-  const qty = padToDisplayCells(String(item.quantity), qtyW);
+  const trimmedAmount = normalizeFinancialValue(amount);
+  const rawQty = String(item.quantity ?? '').trim();
+  assertFinancialValueFitsColumns(rawQty, cols, 'item quantity');
+  assertFinancialValueFitsColumns(trimmedAmount, cols, 'item amount');
+
+  const qty = padToDisplayCells(rawQty, qtyW);
   const maxLine1Name = Math.max(1, nameLen - 1);
+  const inlineFits =
+    nameLen >= 2 &&
+    displayCellWidth(rawQty) <= qtyW &&
+    nameLen + displayCellWidth(qty) + 1 + displayCellWidth(trimmedAmount) <= cols;
 
-  if (displayCellWidth(productName) <= maxLine1Name) {
-    const label = padToDisplayCells(productName, nameLen) + qty;
-    return [label + rightAlign(amount, cols - displayCellWidth(label))];
+  if (inlineFits) {
+    const inlineAmount =
+      nameLen + displayCellWidth(qty) + 1 + displayCellWidth(amount) <= cols
+        ? amount
+        : trimmedAmount;
+    if (displayCellWidth(productName) <= maxLine1Name) {
+      const label = padToDisplayCells(productName, nameLen) + qty;
+      return [label + rightAlign(inlineAmount, cols - displayCellWidth(label))];
+    }
+
+    const nameLines = wrapText(productName, maxLine1Name);
+    const firstLineName = padToDisplayCells(nameLines[0] || '', nameLen);
+    const firstRowLabel = firstLineName + qty;
+    const firstRow =
+      firstRowLabel + rightAlign(inlineAmount, cols - displayCellWidth(firstRowLabel));
+
+    const result = [firstRow];
+    for (let i = 1; i < nameLines.length; i++) {
+      result.push(nameLines[i]);
+    }
+    return result;
   }
 
-  const nameLines = wrapText(productName, maxLine1Name);
-  const firstLineName = padToDisplayCells(nameLines[0] || '', nameLen);
-  const firstRowLabel = firstLineName + qty;
-  const firstRow = firstRowLabel + rightAlign(amount, cols - displayCellWidth(firstRowLabel));
-
-  const result = [firstRow];
-  for (let i = 1; i < nameLines.length; i++) {
-    result.push(nameLines[i]);
+  const qtyColWidth = Math.max(qtyW, displayCellWidth(rawQty) + 1);
+  if (cols - qtyColWidth >= 2) {
+    const stackedNameLen = cols - qtyColWidth;
+    const stackedMaxLine1Name = Math.max(1, stackedNameLen - 1);
+    const nameLines =
+      displayCellWidth(productName) <= stackedMaxLine1Name
+        ? [productName]
+        : wrapText(productName, stackedMaxLine1Name);
+    const firstLineName = padToDisplayCells(nameLines[0] || '', stackedNameLen);
+    const firstRow = firstLineName + padToDisplayCells(rawQty, qtyColWidth);
+    return [firstRow, ...nameLines.slice(1), padToDisplayCells(trimmedAmount, cols, 'right')];
   }
-  return result;
+
+  const nameLines = wrapText(productName, cols);
+  if (displayCellWidth(rawQty) + 1 + displayCellWidth(trimmedAmount) <= cols) {
+    return [...nameLines, rawQty + rightAlign(trimmedAmount, cols - displayCellWidth(rawQty))];
+  }
+  return [
+    ...nameLines,
+    padToDisplayCells(rawQty, cols, 'right'),
+    padToDisplayCells(trimmedAmount, cols, 'right'),
+  ];
 }
 
 export function addonRows(
@@ -162,21 +222,37 @@ export function addonRows(
   }
 
   const price = formatCurrency(addon.price, prefix, locale, trimDecimals, fractionDigits);
+  const trimmedPrice = normalizeFinancialValue(price);
+  assertFinancialValueFitsColumns(trimmedPrice, cols, 'addon price');
 
-  if (displayCellWidth(fullName) <= nameLen) {
-    const label = padToDisplayCells(fullName, nameLen);
-    return [label + rightAlign(price, cols - displayCellWidth(label))];
+  if (nameLen >= 1 && nameLen + 1 + displayCellWidth(trimmedPrice) <= cols) {
+    const inlinePrice = nameLen + 1 + displayCellWidth(price) <= cols ? price : trimmedPrice;
+    if (displayCellWidth(fullName) <= nameLen) {
+      const label = padToDisplayCells(fullName, nameLen);
+      return [label + rightAlign(inlinePrice, cols - displayCellWidth(label))];
+    }
+
+    if (nameLen >= 6 && nameLen <= cols - 4) {
+      const nameLines = wrapText(fullName, nameLen);
+      const firstLine = padToDisplayCells(nameLines[0] || '', nameLen);
+      const firstRow = firstLine + rightAlign(inlinePrice, cols - displayCellWidth(firstLine));
+
+      const result = [firstRow];
+      for (let i = 1; i < nameLines.length; i++) {
+        result.push('    ' + nameLines[i]);
+      }
+      return result;
+    }
   }
 
-  const nameLines = wrapText(fullName, nameLen);
-  const firstLine = padToDisplayCells(nameLines[0] || '', nameLen);
-  const firstRow = firstLine + rightAlign(price, cols - displayCellWidth(firstLine));
-
-  const result = [firstRow];
-  for (let i = 1; i < nameLines.length; i++) {
-    result.push('    ' + nameLines[i]);
+  if (displayCellWidth(fullName) + 1 + displayCellWidth(trimmedPrice) <= cols) {
+    const inlinePrice =
+      displayCellWidth(fullName) + 1 + displayCellWidth(price) <= cols ? price : trimmedPrice;
+    return [fullName + rightAlign(inlinePrice, cols - displayCellWidth(fullName))];
   }
-  return result;
+
+  const nameLines = wrapText(fullName, cols);
+  return [...nameLines, padToDisplayCells(trimmedPrice, cols, 'right')];
 }
 
 export function financialRows(
@@ -186,22 +262,73 @@ export function financialRows(
   _language: string = 'en',
   capabilities?: ThermalPrinterCapabilities,
 ): string[] {
+  const trimmedStartValue = String(value ?? '').trimStart();
+  const compactValue = normalizeFinancialValue(value);
+  assertFinancialValueFitsColumns(compactValue, cols, 'financial amount');
   const normalizedLabel = normalizeThermalText(label, capabilities);
   const safeLabel =
     capabilities?.raster.enabled === true &&
     !isThermalTextRepresentable(normalizedLabel, capabilities)
       ? normalizedLabel
-      : truncateToDisplayCells(normalizedLabel, Math.max(1, cols - 1));
+      : truncateToDisplayCells(normalizedLabel, Math.max(1, cols));
   const labelWidth = displayCellWidth(safeLabel);
-  const inlineWidth = Math.max(1, cols - labelWidth - 1);
-  if (displayCellWidth(value) <= inlineWidth) {
+  const inlineWidth = Math.max(0, cols - labelWidth - 1);
+  if (inlineWidth > 0 && displayCellWidth(value) <= inlineWidth) {
     return [safeLabel + rightAlign(value, cols - labelWidth)];
   }
-  return [safeLabel, ...wrapValue(value, cols)];
+  if (inlineWidth > 0 && displayCellWidth(trimmedStartValue) <= inlineWidth) {
+    return [safeLabel + rightAlign(trimmedStartValue, cols - labelWidth)];
+  }
+  if (inlineWidth > 0 && displayCellWidth(compactValue) <= inlineWidth) {
+    return [safeLabel + rightAlign(compactValue, cols - labelWidth)];
+  }
+  const stackedValue =
+    displayCellWidth(trimmedStartValue) <= cols ? trimmedStartValue : compactValue;
+  return [safeLabel, padToDisplayCells(stackedValue, cols, 'right')];
 }
 
-function wrapValue(value: string, cols: number): string[] {
-  return wrapToDisplayCells(value, cols);
+export function taxBreakdownRows(
+  title: string,
+  rate: number | string | null | undefined,
+  value: string,
+  cols: number,
+  language: string = 'en',
+  capabilities?: ThermalPrinterCapabilities,
+): string[] {
+  const hasRate = rate !== null && rate !== undefined && String(rate).trim() !== '';
+  const rateToken = hasRate ? `@${String(rate).trim()}%` : '';
+  const rateSuffix = hasRate ? ` ${rateToken}` : '';
+  if (hasRate) {
+    assertFinancialValueFitsColumns(rateToken, cols, 'tax rate');
+  }
+  const rawLabel = title + rateSuffix;
+  const normalizedRawLabel = normalizeThermalText(rawLabel, capabilities);
+  const trimmedValueWidth = displayCellWidth(String(value ?? '').trimStart());
+  if (displayCellWidth(normalizedRawLabel) + 1 + trimmedValueWidth <= cols) {
+    return financialRows(rawLabel, value, cols, language, capabilities);
+  }
+  if (hasRate) {
+    const normalizedTitle = normalizeThermalText(title, capabilities);
+    const titleWidth = displayCellWidth(normalizedTitle);
+    const rateSuffixWidth = displayCellWidth(rateSuffix);
+    const inlineTitleBudget = cols - 1 - trimmedValueWidth - rateSuffixWidth;
+    if (inlineTitleBudget >= Math.min(titleWidth, 6)) {
+      const label = truncate(title, inlineTitleBudget, language, capabilities) + rateSuffix;
+      return financialRows(label, value, cols, language, capabilities);
+    }
+    const stackedTitleBudget = cols - 1 - rateSuffixWidth;
+    if (stackedTitleBudget >= Math.min(titleWidth, 6)) {
+      const label = truncate(title, stackedTitleBudget, language, capabilities) + rateSuffix;
+      return financialRows(label, value, cols, language, capabilities);
+    }
+    const titleLine = truncate(title, Math.max(1, cols - 1), language, capabilities);
+    return [titleLine, ...financialRows(rateToken, value, cols, language, capabilities)];
+  }
+  const inlineBudget = cols - 1 - trimmedValueWidth;
+  const budget =
+    inlineBudget >= 1 ? Math.min(Math.max(1, cols - 12), inlineBudget) : Math.max(1, cols - 1);
+  const label = truncate(rawLabel, budget, language, capabilities);
+  return financialRows(label, value, cols, language, capabilities);
 }
 
 export function parseAddons(addons: any): any[] {
@@ -288,9 +415,10 @@ export function truncate(
     !isThermalTextRepresentable(normalizedText, capabilities)
   )
     return normalizedText;
-  return displayCellWidth(normalizedText) > length
-    ? truncateToDisplayCells(normalizedText, Math.max(1, length - 2)) + '..'
-    : normalizedText;
+  if (length <= 0) return '';
+  if (displayCellWidth(normalizedText) <= length) return normalizedText;
+  if (length <= 2) return truncateToDisplayCells(normalizedText, length);
+  return truncateToDisplayCells(normalizedText, length - 2) + '..';
 }
 
 export function truncateShapedLine(
@@ -304,6 +432,27 @@ export function truncateShapedLine(
   return arabicShaping && hasArabicScript(normalizedText)
     ? truncate(normalizedText, Math.max(1, length), language, capabilities)
     : normalizedText;
+}
+
+export function pushWrappedShapedLine(
+  lines: string[],
+  text: string,
+  cols: number,
+  arabicShaping: boolean,
+  language: string = 'en',
+  capabilities?: ThermalPrinterCapabilities,
+  formatLine: (line: string, index: number) => string = (line) => line,
+): void {
+  const safeCols = Math.max(1, cols);
+  const normalizedText = normalizeThermalText(text, capabilities);
+  if (arabicShaping && hasArabicScript(normalizedText)) {
+    lines.push(formatLine(truncate(normalizedText, safeCols, language, capabilities), 0));
+    return;
+  }
+  const wrapped = wrapText(normalizedText, safeCols);
+  wrapped.forEach((line, index) => {
+    lines.push(formatLine(line, index));
+  });
 }
 
 export function normalizePrintLanguage(language?: string): string {
@@ -386,10 +535,11 @@ export function resolveCurrencyPrefix(
     ? normalizeThermalTextByCapabilities(normalizedSymbol, capabilities)
     : normalizedSymbol;
   const fallbackCurrency = currencyCode || normalizedSymbol.slice(0, 3).toUpperCase() || 'Rs';
-  const mappedFallback =
-    normalizedSymbol === '¥' && currencyCode && currencyCode !== 'JPY'
-      ? fallbackCurrency
-      : CURRENCY_ASCII_MAP[normalizedSymbol] || fallbackCurrency;
+  const candidateFallback =
+    resolveAsciiCurrencyFallback(normalizedSymbol, currencyCode) || fallbackCurrency;
+  const mappedFallback = /^[\x00-\x7F]*$/.test(candidateFallback)
+    ? candidateFallback
+    : currencyCode || '';
   const rawPrefix = capabilities
     ? normalizedSymbol.trim().length > 0 &&
       selectThermalCodePage(normalizedForCapabilities, capabilities) !== null
@@ -429,6 +579,12 @@ export function buildEscPos(
   warnings?: PrintWarning[],
 ): Buffer<ArrayBuffer> {
   const buf: number[] = [];
+  const textSize = options.capabilities?.textSize ?? 'normal';
+  const fitColumns =
+    Number.isInteger(options.columns) && (options.columns as number) > 0
+      ? physicalColumnsForTextSize(options.columns as number, textSize)
+      : undefined;
+  if (textSize !== 'normal') lines = applyTextSizeToLines(lines, textSize);
   const useLegacyUnicode = options.capabilities === undefined && _useUnicode;
   const capabilities = mergeThermalCapabilities(options.capabilities, options.arabicShaping);
   const hasNativeCodePage = capabilities.encoding.codePages.some(
@@ -498,10 +654,12 @@ export function buildEscPos(
   }
   if (financialRasterFailure) return Buffer.alloc(0);
 
+  let activeBold = false;
   const resetAllStyles = () => {
     buf.push(0x1b, 0x45, 0x00);
     buf.push(0x1b, 0x21, 0x00);
     buf.push(0x1b, 0x61, 0x00);
+    activeBold = false;
   };
 
   for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
@@ -562,7 +720,12 @@ export function buildEscPos(
     }
 
     if (!useLegacyUnicode && !hasNativeCodePage) line = normalizeCurrencyToAscii(line);
-    line = normalizeThermalTextByCapabilities(line, capabilities);
+    line = normalizeThermalTextByCapabilities(
+      line,
+      capabilities.raster.enabled
+        ? { ...capabilities, raster: { ...capabilities.raster, enabled: false } }
+        : capabilities,
+    );
 
     const isStoreName = line.includes('{STORE_NAME}');
     const isFinancial =
@@ -588,9 +751,9 @@ export function buildEscPos(
     let lineDW = line.includes('{DOUBLE_WIDTH}');
     const lineFontB = line.includes('{FONT_B}');
     const center = line.startsWith('{CENTER}') && line.includes('{/CENTER}');
-    if (lineDW && Number.isInteger(options.columns) && (options.columns as number) > 0) {
-      const styleText = printableLine.replace(CURRENCY_TOKEN_RE, '');
-      const columns = options.columns as number;
+    if (lineDW && fitColumns !== undefined) {
+      const styleText = stripCurrencyTokens(printableLine);
+      const columns = fitColumns;
       if (
         thermalDisplayWidth(styleText) > Math.floor(columns / 2) &&
         thermalDisplayWidth(styleText) <= columns
@@ -600,7 +763,7 @@ export function buildEscPos(
         printableLine = line.replace(ESC_POS_CONTROL_TOKEN_RE, '');
       }
     }
-    const textWithoutSupportedCurrency = printableLine.replace(CURRENCY_TOKEN_RE, '');
+    const textWithoutSupportedCurrency = stripCurrencyTokens(printableLine);
     const selectedCodePage = selectThermalCodePage(textWithoutSupportedCurrency, capabilities);
     if (/[^\x00-\x7F]/.test(textWithoutSupportedCurrency)) {
       const arabicOnly =
@@ -629,17 +792,15 @@ export function buildEscPos(
         continue;
       }
       printableLine = line.replace(ESC_POS_CONTROL_TOKEN_RE, '');
-      if (Number.isInteger(options.columns) && (options.columns as number) > 0) {
-        const maxCols = lineDW
-          ? Math.floor((options.columns as number) / 2)
-          : (options.columns as number);
+      if (fitColumns !== undefined) {
+        const maxCols = lineDW ? Math.floor(fitColumns / 2) : fitColumns;
         line = truncate(printableLine, Math.max(1, maxCols), options.language, capabilities);
       }
     }
 
     line = line.replace(ESC_POS_CONTROL_TOKEN_RE, '');
-    if (Number.isInteger(options.columns) && (options.columns as number) > 0) {
-      line = fitThermalLine(line, options.columns as number, lineDW);
+    if (fitColumns !== undefined) {
+      line = fitThermalLine(line, fitColumns, lineDW);
     }
 
     buf.push(0x1b, 0x61, center ? 0x01 : 0x00);
@@ -657,6 +818,10 @@ export function buildEscPos(
 
     if (lineBold) {
       buf.push(0x1b, 0x45, 0x01);
+      activeBold = true;
+    } else if (activeBold) {
+      buf.push(0x1b, 0x45, 0x00);
+      activeBold = false;
     }
 
     const encodedText =

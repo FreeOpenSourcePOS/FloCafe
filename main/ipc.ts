@@ -15,6 +15,7 @@ import {
 } from './db';
 import { clearInMemoryRevokedTokens, clearUserAuthCache } from './middleware/security';
 import { getLocalIP } from './server';
+import { getServerPort } from './server-state';
 import { clearJWTSecretCache } from './security/jwt-secret';
 import { getKdsPort } from './kds-server';
 import { authorizeMasterPin, isMasterPinAvailable, isMasterPinSet } from './services/master-pin';
@@ -40,28 +41,40 @@ import { isOrdersLayout } from './routes/settings';
 import { googleDrive } from './services/google-drive';
 import { rasterizeKotDocumentForWebUsb, rasterizePrintDocumentForWebUsb } from './printers/thermal';
 import { isKotDocument, isPrintDocument } from '../shared/print/document';
+import { isPrinterTextSize } from '../shared/print/text-size';
 import { isSafeWhatsAppShareUrl } from './security/url-allowlist';
+import { authorizeRendererPermission } from './security/ipc-auth';
 import log from 'electron-log/main';
 import { randomUUID } from 'crypto';
 import { cloudSync } from './services/cloud-sync';
+import {
+  isLocalBackupEnabled,
+  retainBackupLocally,
+  setLocalBackupEnabled,
+} from './services/local-backup';
 import { readPostHogBootstrap } from './services/posthog';
+import { MAX_PDF_HTML_BYTES, renderHtmlToPdfBuffer } from './services/html-to-pdf';
+import { sanitizeLogTail } from './lib/log-sanitizer';
+import { recordStandaloneAudit } from './services/audit-log';
+import jwt from 'jsonwebtoken';
+import { auditedSettings } from './services/settings-audit';
+import { DEMO_FILE_PREFIX, DEMO_TITLE_PREFIX } from '../shared/demo';
+import { DemoModeError, isDemoMode } from './demo/runtime';
 
 // Cap on the log content attached to a support ticket (most recent bytes only).
 const LOG_TAIL_MAX_BYTES = 200_000;
-// Cap on renderer-built print HTML accepted for PDF export.
-const MAX_PDF_HTML_BYTES = 2_000_000;
 // Prefer excluding log lines older than this from a support-ticket attachment.
 const LOG_TAIL_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 // Matches electron-log's default line prefix, e.g. "[2026-09-13 10:15:30.123] [info] ...".
 const LOG_LINE_TIMESTAMP_RE = /^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})/;
 
-// Settings keys the renderer may write without a permission check.
-// Everything else (currency, country, tax_scheme, business profile, ...) is
-// permission-gated on the HTTP API and must stay there.
+// Settings keys exposed via Electron IPC; writes require `settings.manage`
+// once setup has completed.
 const ALLOWED_IPC_KEYS = new Set(['theme_mode', 'orders_layout']);
 
 const SENSITIVE_SETTING_KEYS = new Set([
   'jwt_secret',
+  'auth_clock_high_water_ms',
   'cloud_api_key',
   'cloud_device_secret',
   'cloud_deletion_status_token',
@@ -123,11 +136,23 @@ export function isTrustedSender(event: Pick<Electron.IpcMainInvokeEvent, 'sender
   }
 }
 
+type MainWindowGetter = () => BrowserWindow | null;
+type IpcHandler<Args extends unknown[] = unknown[]> = (
+  event: Electron.IpcMainInvokeEvent,
+  ...args: Args
+) => unknown | Promise<unknown>;
+
+let activeMainWindowGetter: MainWindowGetter | undefined;
+
 /** Verifies that IPC sender is the active main BrowserWindow, current top-level frame, and exact local app origin. */
 export function isTrustedMainWindowSender(
   event: Pick<Electron.IpcMainInvokeEvent, 'sender' | 'senderFrame'>,
-  mainWindowOrGetter: BrowserWindow | null | (() => BrowserWindow | null),
-  port: number,
+  mainWindowOrGetter:
+    | BrowserWindow
+    | null
+    | (() => BrowserWindow | null)
+    | undefined = activeMainWindowGetter,
+  port: number = getServerPort(),
   browserWindowClass: {
     fromWebContents: (sender: Electron.WebContents) => BrowserWindow | null;
   } = BrowserWindow,
@@ -179,12 +204,6 @@ export function isTrustedMainWindowSender(
   return true;
 }
 
-type MainWindowGetter = () => BrowserWindow | null;
-type IpcHandler<Args extends unknown[] = unknown[]> = (
-  event: Electron.IpcMainInvokeEvent,
-  ...args: Args
-) => unknown | Promise<unknown>;
-
 /** Preload origin check before Chromium has committed localhost URL. */
 function isEarlyMainWindowSender(
   event: Pick<Electron.IpcMainEvent, 'sender'>,
@@ -207,7 +226,7 @@ function isEarlyMainWindowSender(
 
 function handle<Args extends unknown[]>(channel: string, listener: IpcHandler<Args>): void {
   ipcMain.handle(channel, (event: Electron.IpcMainInvokeEvent, ...args: Args) => {
-    if (!isTrustedSender(event)) return { error: 'Unauthorized sender' };
+    if (!isTrustedMainWindowSender(event)) return { error: 'Unauthorized sender' };
     return listener(event, ...args);
   });
 }
@@ -218,6 +237,7 @@ export function registerIpcHandlers(
   showMainWindow: (window: BrowserWindow) => boolean = () => false,
   getCurrentEffectiveIsDark?: () => boolean,
 ): void {
+  activeMainWindowGetter = getMainWindow;
   ipcMain.on('window-document', (event, documentNonce: unknown) => {
     let currentFrame: Electron.WebFrameMain | null = null;
     try {
@@ -244,6 +264,7 @@ export function registerIpcHandlers(
   // database.manage, so this handler performs no destructive step and is not
   // Master-PIN gated. The picked path is bound to a single-use token.
   handle('pick-restore-file', async () => {
+    if (isDemoMode()) return { success: false, error: new DemoModeError('Restore').message };
     const result = await dialog.showOpenDialog({
       filters: [{ name: 'SQLite Database', extensions: ['db'] }],
       properties: ['openFile'],
@@ -255,15 +276,21 @@ export function registerIpcHandlers(
 
   // Database backup/restore
   handle('backup-database', async (event, pin?: string) => {
-    const auth = authorizeMasterPin(pin, 'ipc:backup');
-    if (!auth.ok) return { success: false, error: auth.error };
+    // Demo has no Master PIN and holds only training data.
+    if (!isDemoMode()) {
+      const auth = authorizeMasterPin(pin, 'ipc:backup');
+      if (!auth.ok) return { success: false, error: auth.error };
+    }
 
     try {
       console.log('[IPC] backup-database: Starting...');
 
       const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
       const result = await dialog.showSaveDialog({
-        defaultPath: path.join(app.getPath('documents'), `flo-backup-${timestamp}.db`),
+        defaultPath: path.join(
+          app.getPath('documents'),
+          `${isDemoMode() ? DEMO_FILE_PREFIX : ''}flo-backup-${timestamp}.db`,
+        ),
         filters: [{ name: 'SQLite Database', extensions: ['db'] }],
       });
 
@@ -277,6 +304,12 @@ export function registerIpcHandlers(
       );
 
       console.log('[IPC] backup-database: Complete:', backupPath);
+      recordStandaloneAudit({
+        action: 'backup.created',
+        entityName: path.basename(backupPath),
+        source: 'pos',
+        details: { destination: 'file', kind: 'manual' },
+      });
       return {
         success: true,
         path: backupPath,
@@ -291,6 +324,8 @@ export function registerIpcHandlers(
 
   handle('restore-backup', async (event, pin?: string, presetBackupPath?: string) => {
     clearRestoreFileSelection();
+    // Restoring would copy live records into the training database.
+    if (isDemoMode()) return { success: false, error: new DemoModeError('Restore').message };
     const auth = authorizeMasterPin(pin, 'ipc:restore');
     if (!auth.ok) return { success: false, error: auth.error };
 
@@ -311,7 +346,10 @@ export function registerIpcHandlers(
       } else if (!fs.existsSync(backupPath)) {
         return { success: false, error: 'Backup file no longer exists' };
       } else if (!isManagedBackupFile(backupPath)) {
-        return { success: false, error: 'Restore source must be a Comida a la Vista backup file' };
+        return {
+          success: false,
+          error: 'Restore source must be a Comida a la Vista-managed backup file',
+        };
       }
 
       const backupVersion = getSchemaVersionFromBackup(backupPath);
@@ -324,16 +362,17 @@ export function registerIpcHandlers(
         };
       }
 
-      const versionMismatch = backupVersion !== getCurrentSchemaVersion();
+      const currentVersion = getCurrentSchemaVersion();
+      const versionMismatch = backupVersion !== currentVersion;
 
-      if (versionMismatch) {
+      if (backupVersion < currentVersion) {
         const confirmResult = await dialog.showMessageBox({
           type: 'warning',
           buttons: ['Restore Anyway', 'Cancel'],
           defaultId: 1,
           title: 'Schema Version Mismatch',
           message: `Backup was created with Schema v${backupVersion}`,
-          detail: `Current database uses Schema v${getCurrentSchemaVersion()}.\n\nRestoring will import data only (common fields) to preserve new database structure.\n\nDo you want to continue?`,
+          detail: `Current database uses Schema v${currentVersion}.\n\nRestoring will replace the current database with this backup and migrate its schema to v${currentVersion}.\n\nDo you want to continue?`,
         });
 
         if (confirmResult.response !== 0) {
@@ -343,39 +382,21 @@ export function registerIpcHandlers(
 
       await googleDrive.prepareForDatabaseRestore();
       try {
-        if (versionMismatch) {
-          const restoreResult = await withDatabaseMaintenanceLock(
-            (signal) => restoreBackup(backupPath, false, signal),
-            shutdownSignal,
-          );
-          const cleanup = restoreResult.success ? googleDrive.completeDatabaseRestore() : null;
-          clearUserAuthCache();
-          clearInMemoryRevokedTokens();
-          clearJWTSecretCache();
-          const cleanupPending =
-            restoreResult.cleanupPending === true || cleanup?.cleanupPending === true;
-          return {
-            success: restoreResult.success,
-            mode: restoreResult.mode,
-            backupVersion,
-            currentVersion: getCurrentSchemaVersion(),
-            tablesRestored: restoreResult.tablesRestored,
-            message: restoreResult.success
-              ? `Restored ${restoreResult.tablesRestored} tables (data-only mode due to version mismatch)`
-              : `Restore failed: ${restoreResult.error}`,
-            error: restoreResult.error,
-            cleanupPending,
-          };
-        }
-
         const restoreResult = await withDatabaseMaintenanceLock(
-          (signal) => restoreBackup(backupPath, true, signal),
+          (signal) => restoreBackup(backupPath, !versionMismatch, signal),
           shutdownSignal,
         );
         const cleanup = restoreResult.success ? googleDrive.completeDatabaseRestore() : null;
         clearUserAuthCache();
         clearInMemoryRevokedTokens();
         clearJWTSecretCache();
+        if (restoreResult.success) {
+          recordStandaloneAudit({
+            action: 'database.restored',
+            source: 'pos',
+            details: { source: 'desktop', backup_schema_version: backupVersion },
+          });
+        }
         const cleanupPending =
           restoreResult.cleanupPending === true || cleanup?.cleanupPending === true;
         return {
@@ -415,7 +436,13 @@ export function registerIpcHandlers(
     if (!auth.ok) return { success: false, error: auth.error };
     return withDatabaseRequest(async () => {
       try {
-        return applySafeFixes(findingIds);
+        const outcome = applySafeFixes(findingIds);
+        recordStandaloneAudit({
+          action: 'database.repaired',
+          source: 'pos',
+          details: { finding_ids: findingIds, applied: outcome.applied?.length },
+        });
+        return outcome;
       } catch (error: unknown) {
         return { applied: [], skipped: [], errors: [{ id: 'all', error: getErrorMessage(error) }] };
       }
@@ -429,6 +456,10 @@ export function registerIpcHandlers(
   handle(
     'db-initialize',
     async (event, { pin, confirmationPhrase }: { pin?: string; confirmationPhrase?: string }) => {
+      // Demo data is reset from its own seed, never through the live reset path.
+      if (isDemoMode()) {
+        return { success: false, error: new DemoModeError('Database initialization').message };
+      }
       const auth = authorizeMasterPin(pin, 'ipc:initialize');
       if (!auth.ok) return { success: false, error: auth.error };
       if (confirmationPhrase !== 'INITIALIZE') {
@@ -441,12 +472,25 @@ export function registerIpcHandlers(
         // never resolve on its own; the reset invalidates Drive state either way.
         await googleDrive.prepareForDatabaseRestore({ discardUnresolvedBoundary: true });
         restorePrepared = true;
+        const keepLocalBackup = isLocalBackupEnabled();
         const { backupPath } = await resetDatabaseWithBackup(shutdownSignal);
+        let localBackupFailed = false;
+        if (keepLocalBackup) {
+          localBackupFailed = retainBackupLocally(backupPath) === null;
+        } else {
+          setLocalBackupEnabled(false);
+        }
         const cleanup = googleDrive.completeDatabaseRestore();
         clearUserAuthCache();
         clearInMemoryRevokedTokens();
         clearJWTSecretCache();
-        return { success: true, backupPath, cleanupPending: cleanup.cleanupPending };
+        recordStandaloneAudit({ action: 'database.initialized', source: 'pos' });
+        return {
+          success: true,
+          backupPath,
+          cleanupPending: cleanup.cleanupPending,
+          localBackupFailed,
+        };
       } catch (error: unknown) {
         console.error('[IPC] db-initialize: Error:', error);
         return { success: false, error: getErrorMessage(error) };
@@ -476,9 +520,7 @@ export function registerIpcHandlers(
 
   handle('open-application-menu', (event, key: unknown, x: unknown, y: unknown) => {
     if (process.platform === 'darwin') return { error: 'Application menu is native on macOS' };
-    // The popup is a privileged native surface on the main window, so bind it
-    // to that window's own current renderer frame. The trusted-sender check
-    // alone also admits the KDS window, which is served from localhost too.
+    // Bind the popup to the main window's own current renderer frame.
     let currentFrame: Electron.WebFrameMain | null = null;
     try {
       currentFrame = event.sender.mainFrame;
@@ -548,9 +590,15 @@ export function registerIpcHandlers(
     });
   });
 
-  handle('set-setting', async (event, key: string, value: string) => {
+  handle('set-setting', async (event, key: string, value: string, authToken?: unknown) => {
     return withDatabaseRequest(async () => {
       try {
+        const auth = await authorizeRendererPermission(event, authToken, 'settings.manage', {
+          allowPreSetup: key === 'theme_mode',
+        });
+        if (!auth.ok) {
+          return { success: false, error: auth.error || 'Insufficient permissions' };
+        }
         if (typeof key !== 'string' || typeof value !== 'string' || value.length > 10_000) {
           return { success: false, error: 'Invalid setting value' };
         }
@@ -564,10 +612,22 @@ export function registerIpcHandlers(
           return { success: false, error: 'orders_layout must be "split" or "cards"' };
         }
         const db = getDatabase();
-        db.prepare('INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)').run(
+        // The token was verified above; before setup there is none.
+        const decoded =
+          typeof authToken === 'string' ? (jwt.decode(authToken) as { userId?: string }) : null;
+        auditedSettings(
           key,
-          value,
-          now(),
+          () =>
+            db
+              .prepare('INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)')
+              .run(key, value, now()),
+          'settings.updated',
+          {
+            source: 'pos',
+            actor: decoded?.userId
+              ? { type: 'staff', id: decoded.userId }
+              : { type: 'system', id: null },
+          },
         );
         return { success: true };
       } catch (error: unknown) {
@@ -588,6 +648,7 @@ export function registerIpcHandlers(
   );
 
   handle('whatsapp-open-share', async (_event, rawUrl: unknown) => {
+    if (isDemoMode()) return { success: false, error: new DemoModeError('WhatsApp').message };
     if (typeof rawUrl !== 'string' || !isSafeWhatsAppShareUrl(rawUrl)) {
       return { success: false, error: 'Invalid WhatsApp share URL' };
     }
@@ -623,10 +684,21 @@ export function registerIpcHandlers(
     }
 
     const port = getKdsPort();
-    const localIP = getLocalIP();
-    const kdsOrigin = `http://${localIP}:${port}`;
+    const kdsHost = isDemoMode() ? '127.0.0.1' : getLocalIP();
+    const kdsOrigin = `http://${kdsHost}:${port}`;
 
     activeKdsWindow = createKdsWindow(BrowserWindow);
+
+    if (isDemoMode()) {
+      const kdsWindow = activeKdsWindow;
+      kdsWindow.on('page-title-updated', (event, title) => {
+        event.preventDefault();
+        kdsWindow.setTitle(
+          title.startsWith(DEMO_TITLE_PREFIX) ? title : `${DEMO_TITLE_PREFIX}${title}`,
+        );
+      });
+      kdsWindow.setTitle(`${DEMO_TITLE_PREFIX}Comida a la Vista - Kitchen Display`);
+    }
 
     activeKdsWindow.on('closed', () => {
       activeKdsWindow = null;
@@ -687,10 +759,12 @@ export function registerIpcHandlers(
       const filteredText = filtered.join('\n');
 
       // Byte cap stays as a backstop in case even the time-windowed content
-      // is still large (e.g. a very chatty week).
-      const buffer = Buffer.from(filteredText, 'utf8');
+      // is still large (e.g. a very chatty week). Sanitize before slicing so a
+      // credential crossing the truncation boundary cannot lose its prefix.
+      const sanitizedText = sanitizeLogTail(filteredText);
+      const buffer = Buffer.from(sanitizedText, 'utf8');
       const overCap = buffer.length > LOG_TAIL_MAX_BYTES;
-      const text = overCap ? buffer.subarray(-LOG_TAIL_MAX_BYTES).toString('utf8') : filteredText;
+      const text = overCap ? buffer.subarray(-LOG_TAIL_MAX_BYTES).toString('utf8') : sanitizedText;
       return { text, truncated: overCap || cutIndex > 0 };
     } catch (error: unknown) {
       return { error: getErrorMessage(error) };
@@ -747,7 +821,8 @@ export function registerIpcHandlers(
     }
     const resolvedPageSize = pageSize === 'Letter' ? 'Letter' : 'A4';
     const requestedName = typeof defaultFileName === 'string' ? defaultFileName.trim() : '';
-    const baseName = requestedName.replace(/[^\w.\- ]+/g, '-').slice(0, 80) || 'document.pdf';
+    const safeName = requestedName.replace(/[^\w.\- ]+/g, '-').slice(0, 80) || 'document.pdf';
+    const baseName = isDemoMode() ? `${DEMO_FILE_PREFIX}${safeName}` : safeName;
     const saveResult = await dialog.showSaveDialog({
       defaultPath: path.join(
         app.getPath('documents'),
@@ -757,27 +832,12 @@ export function registerIpcHandlers(
     });
     if (saveResult.canceled || !saveResult.filePath) return { success: false, canceled: true };
 
-    const pdfWindow = new BrowserWindow({
-      show: false,
-      webPreferences: {
-        contextIsolation: true,
-        nodeIntegration: false,
-        sandbox: true,
-        javascript: false,
-      },
-    });
     try {
-      await pdfWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
-      const pdfData = await pdfWindow.webContents.printToPDF({
-        printBackground: true,
-        pageSize: resolvedPageSize,
-      });
+      const pdfData = await renderHtmlToPdfBuffer({ html, pageSize: resolvedPageSize });
       await fs.promises.writeFile(saveResult.filePath, pdfData);
       return { success: true, path: saveResult.filePath };
     } catch (error) {
       return { success: false, error: getErrorMessage(error) };
-    } finally {
-      if (!pdfWindow.isDestroyed()) pdfWindow.destroy();
     }
   });
 
@@ -810,7 +870,8 @@ export function registerIpcHandlers(
       typeof options.trimDecimals !== 'boolean' ||
       typeof options.useUnicode !== 'boolean' ||
       typeof options.arabicShaping !== 'boolean' ||
-      (options.timezone !== undefined && typeof options.timezone !== 'string')
+      (options.timezone !== undefined && typeof options.timezone !== 'string') ||
+      (options.textSize !== undefined && !isPrinterTextSize(options.textSize))
     ) {
       return { ok: false, error: 'Invalid raster document options' };
     }
@@ -849,6 +910,7 @@ export function registerIpcHandlers(
       typeof options.language !== 'string' ||
       typeof options.locale !== 'string' ||
       (options.timezone !== undefined && typeof options.timezone !== 'string') ||
+      (options.textSize !== undefined && !isPrinterTextSize(options.textSize)) ||
       typeof options.useUnicode !== 'boolean' ||
       typeof options.arabicShaping !== 'boolean'
     ) {

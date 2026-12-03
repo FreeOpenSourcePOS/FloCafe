@@ -19,8 +19,12 @@ import type {
   ResolvedPrintLanguages,
 } from '@print/types';
 import { createTranslator } from 'use-intl/core';
-import { getCachedMessages, loadLocaleMessages } from '@/lib/i18n/loader';
+import { getCachedMessages } from '@/lib/i18n/loader';
 import { LANGUAGES, getLanguageDirection, type Language } from '@/lib/i18n/languages';
+import {
+  awaitPrintPolicyBootstrap,
+  loadPrintLocaleWithDeadline,
+} from '@/lib/print-policy-bootstrap';
 import { usePosSettingsStore } from '@/store/pos-settings';
 import { getCountryByCode, getCurrencySymbol, resolveTenantCurrency } from '@countries';
 import { resolveTaxComponents } from './tax-components';
@@ -52,6 +56,7 @@ export interface BillBusinessOptions {
   showCustomerPhone?: boolean;
   deliveryShowCustomerPhoneAlways?: boolean;
   showTableNumber?: boolean;
+  showLargeOrderNumber?: boolean;
   isReprint?: boolean;
 }
 
@@ -82,6 +87,14 @@ export function resolveBillPrintLanguages(uiLanguage?: Language): ResolvedPrintL
   return resolveReceiptLanguages(policy, resolveActiveUiLanguage(uiLanguage));
 }
 
+/** Waits for any in-flight auth print-policy bootstrap before resolving receipt languages. */
+export async function resolveReadyBillPrintLanguages(
+  uiLanguage?: Language,
+): Promise<ResolvedPrintLanguages> {
+  await awaitPrintPolicyBootstrap();
+  return resolveBillPrintLanguages(uiLanguage);
+}
+
 /** Synchronous per-language translator backed by the shared loader cache. */
 function translatorFor(language: Language | string): ((key: string) => string) | null {
   const lang = (Object.keys(LANGUAGES) as Language[]).includes(language as Language)
@@ -110,9 +123,11 @@ export const printLabelResolver: LabelResolver = (conceptId: string, language: s
 /** Loads requested receipt language message bundles into memory before building documents. */
 export async function ensurePrintLanguagesLoaded(
   languages: ResolvedPrintLanguages,
+  timeoutMs?: number,
 ): Promise<PrintLanguageCode[]> {
+  await awaitPrintPolicyBootstrap();
   const outcomes = await Promise.allSettled(
-    languages.map((language) => loadLocaleMessages(language as Language)),
+    languages.map((language) => loadPrintLocaleWithDeadline(language as Language, timeoutMs)),
   );
   return languages.filter((_, index) => outcomes[index].status === 'rejected');
 }
@@ -230,6 +245,9 @@ export function buildBillPrintData(bill: Bill, opts: BillBusinessOptions = {}): 
       showTaxId: showTaxId ? 'force' : 'never',
       showTaxBreakdown: opts.showTaxBreakdown === true,
       showTableNumber: opts.showTableNumber !== false,
+      ...(opts.showLargeOrderNumber !== undefined
+        ? { showLargeOrderNumber: opts.showLargeOrderNumber === true }
+        : {}),
       showCustomerName: opts.showCustomerName !== false,
       showCustomerPhone: shouldShowCustomerNumber({
         showOnReceipts: opts.showCustomerPhone !== false,
@@ -292,6 +310,10 @@ export function buildFrontendBillDocument(
   return buildBillDocument(printData, printContext);
 }
 
+/**
+ * Build a KotDocument v1 for frontend rasterization, normalizing order metadata,
+ * pending items, and any order-level notes into the ticket header.
+ */
 export function buildFrontendKotDocument(
   order: Order,
   opts: {
@@ -300,6 +322,7 @@ export function buildFrontendKotDocument(
     columns: number;
     language: string;
     timezone?: string;
+    showLargeOrderNumber?: boolean;
   },
 ): KotDocument {
   const orderShape = order as Order & {
@@ -307,6 +330,9 @@ export function buildFrontendKotDocument(
     tableName?: unknown;
     customer_name?: unknown;
     customerName?: unknown;
+    order_notes?: unknown;
+    orderNotes?: unknown;
+    notes?: unknown;
   };
   const firstText = (...values: unknown[]): string => {
     for (const value of values) {
@@ -335,6 +361,9 @@ export function buildFrontendKotDocument(
   const items = opts.items ?? order.items ?? [];
   const printData: KotPrintData = {
     stationName: String(opts.stationName ?? ''),
+    ...(typeof opts.showLargeOrderNumber === 'boolean'
+      ? { showLargeOrderNumber: opts.showLargeOrderNumber }
+      : {}),
     order: {
       orderNumber: String(order.order_number ?? ''),
       createdAt: String(order.created_at ?? ''),
@@ -345,6 +374,12 @@ export function buildFrontendKotDocument(
         orderShape.customer_name,
         orderShape.customerName,
       ),
+      orderNotes: firstText(
+        order.special_instructions,
+        orderShape.order_notes,
+        orderShape.orderNotes,
+        orderShape.notes,
+      ).trim(),
     },
     items: items
       .filter((item) => isKotItemPending(item.status))

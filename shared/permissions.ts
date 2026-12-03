@@ -103,6 +103,13 @@ export const PERMISSION_DEFINITIONS = [
     risk: 'sensitive',
   },
   {
+    id: 'orders.item.price_override',
+    area: 'orders',
+    defaultRoles: OWNER,
+    configurable: false,
+    risk: 'sensitive',
+  },
+  {
     id: 'orders.item.restore',
     area: 'orders',
     defaultRoles: OWNER_MANAGER,
@@ -154,6 +161,13 @@ export const PERMISSION_DEFINITIONS = [
     risk: 'sensitive',
   },
   {
+    id: 'bills.delete',
+    area: 'payments',
+    defaultRoles: OWNER,
+    configurable: false,
+    risk: 'destructive',
+  },
+  {
     id: 'payments.take',
     area: 'payments',
     defaultRoles: OWNER_MANAGER_CASHIER,
@@ -170,7 +184,7 @@ export const PERMISSION_DEFINITIONS = [
   {
     id: 'bills.print',
     area: 'payments',
-    defaultRoles: OWNER_MANAGER,
+    defaultRoles: OWNER_MANAGER_CASHIER,
     configurable: true,
     risk: 'standard',
   },
@@ -410,6 +424,13 @@ export const PERMISSION_DEFINITIONS = [
     configurable: true,
     risk: 'sensitive',
   },
+  {
+    id: 'reports.customer-sales.export',
+    area: 'reports',
+    defaultRoles: OWNER,
+    configurable: true,
+    risk: 'sensitive',
+  },
 
   {
     id: 'staff.view',
@@ -422,6 +443,13 @@ export const PERMISSION_DEFINITIONS = [
     id: 'staff.operational.manage',
     area: 'staff',
     defaultRoles: OWNER_MANAGER,
+    configurable: true,
+    risk: 'sensitive',
+  },
+  {
+    id: 'staff.credentials.reset',
+    area: 'staff',
+    defaultRoles: OWNER,
     configurable: true,
     risk: 'sensitive',
   },
@@ -542,6 +570,34 @@ export const PERMISSION_DEFINITIONS = [
   },
 
   {
+    id: 'offline-mode.manage',
+    area: 'system',
+    defaultRoles: OWNER,
+    configurable: false,
+    risk: 'sensitive',
+  },
+  {
+    id: 'demo-mode.manage',
+    area: 'system',
+    defaultRoles: OWNER,
+    configurable: false,
+    risk: 'sensitive',
+  },
+  {
+    id: 'channel-orders.manage',
+    area: 'orders',
+    defaultRoles: OWNER_MANAGER_CASHIER,
+    configurable: true,
+    risk: 'standard',
+  },
+  {
+    id: 'integrations.manage',
+    area: 'integrations',
+    defaultRoles: OWNER,
+    configurable: true,
+    risk: 'sensitive',
+  },
+  {
     id: 'database.manage',
     area: 'system',
     defaultRoles: OWNER,
@@ -555,6 +611,42 @@ export const PERMISSION_DEFINITIONS = [
     configurable: true,
     risk: 'sensitive',
   },
+  {
+    id: 'audit.view',
+    area: 'system',
+    defaultRoles: OWNER_MANAGER,
+    configurable: true,
+    risk: 'standard',
+  },
+  {
+    id: 'audit.security.view',
+    area: 'system',
+    defaultRoles: OWNER,
+    configurable: false,
+    risk: 'sensitive',
+  },
+  {
+    id: 'audit.export',
+    area: 'system',
+    defaultRoles: OWNER,
+    configurable: true,
+    risk: 'sensitive',
+  },
+  {
+    id: 'ai.use',
+    area: 'system',
+    defaultRoles: OWNER_MANAGER,
+    configurable: true,
+    risk: 'standard',
+  },
+  {
+    id: 'ai.manage',
+    area: 'system',
+    defaultRoles: OWNER,
+    configurable: false,
+    risk: 'sensitive',
+  },
+
   {
     id: 'server-app.use',
     area: 'apps',

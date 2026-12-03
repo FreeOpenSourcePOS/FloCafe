@@ -38,6 +38,8 @@ import {
   ClipboardList,
   Bike,
   Pencil,
+  Tag,
+  CheckCircle2,
 } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import type { Order, OrderItem, Bill, Customer } from '@/lib/types';
@@ -46,9 +48,22 @@ import { Ltr } from '@/components/layout/Ltr';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { useFormatDate } from '@/hooks/useFormatDate';
 import { parseDbTimestamp } from '@/lib/utils';
+import { useAuthStore } from '@/store/auth';
 import { formatItemHeading } from '@/lib/printer/item-heading';
 import { isTerminalItemStatus } from '../../../../shared/order-item-status';
+import { ROLE_ACCESS, hasRole } from '../../../../shared/role-permissions';
+import {
+  canCheckoutOrder,
+  getOrderBills,
+  getRefundEligibleBills,
+  isBillPayableForCheckout,
+  isOrderCustomerEditLocked,
+  isOrderItemEditLocked,
+  orderHasCollectedFunds,
+  resolveOrderPaymentStatus,
+} from '@/lib/order-payment-state';
 import PendingOrderItemEdits from './PendingOrderItemEdits';
+import { getPaymentCorrectionUnavailableMessage } from './CorrectPaymentMethodModal';
 import {
   orderStatusBadge,
   paymentStatusBadge,
@@ -56,6 +71,7 @@ import {
   whatsappReceiptStatusBadge,
   ORDER_TYPE_KEYS,
 } from './OrderCard';
+import { HistoryButton } from '@/components/audit/EntityHistory';
 
 /** Callbacks the Orders page already owns; the panel composes them and never
  * reimplements billing, checkout, cancel or refund behaviour. */
@@ -63,10 +79,16 @@ export interface OrderDetailPanelProps {
   order: Order | null;
   orderNotInCurrentList?: boolean;
   orderMissing?: boolean;
+  settledTransition?: 'completed' | 'cancelled' | null;
+  hasRemainingOrdersInTab?: boolean;
+  onAdvanceAfterSettle?: () => void;
+  onViewInCompleted?: () => void;
   now: number;
   canCancelItems: boolean;
   canEditItems?: boolean;
   onEditItem?: (order: Order, item: OrderItem) => void;
+  canOverridePrice?: boolean;
+  onOverridePrice?: (order: Order, item: OrderItem) => void;
   canRestoreItems: boolean;
   canRefund: boolean;
   isWhatsAppReady: boolean;
@@ -89,6 +111,7 @@ export interface OrderDetailPanelProps {
   onPayBill?: (bill: Bill) => void;
   onAddItems: (order: Order) => void;
   onRefund: (order: Order, bills: Bill[]) => void;
+  onCorrectPaymentMethod?: (order: Order, bills: Bill[]) => void;
   onConvertToTakeaway: (order: Order) => void;
   onCancelOrder: (order: Order) => void;
   onPrint: (billId: number) => void;
@@ -108,12 +131,28 @@ export interface OrderDetailPanelProps {
   onItemEditResolved?: (orderId: number) => Promise<boolean> | void;
 }
 
+type PaymentDetailLine = NonNullable<Bill['payment_details']>[number];
+
+export function normalizeBillPaymentDetails(raw: unknown): PaymentDetailLine[] {
+  if (Array.isArray(raw)) {
+    return raw.filter(
+      (line): line is PaymentDetailLine => Boolean(line) && typeof line === 'object',
+    );
+  }
+  if (raw && typeof raw === 'object') {
+    return [raw as PaymentDetailLine];
+  }
+  return [];
+}
+
 function OrderDetailContent({
   order,
   now,
   canCancelItems,
   canEditItems = false,
   onEditItem,
+  canOverridePrice = false,
+  onOverridePrice,
   canRestoreItems,
   canRefund,
   isWhatsAppReady,
@@ -132,6 +171,7 @@ function OrderDetailContent({
   onPayBill,
   onAddItems,
   onRefund,
+  onCorrectPaymentMethod,
   onConvertToTakeaway,
   onCancelOrder,
   onPrint,
@@ -171,42 +211,49 @@ function OrderDetailContent({
 
   const bill = order.bill;
   const isPaid = bill?.payment_status === 'paid';
-  const payStatus: 'paid' | 'partial' | 'unpaid' | null = (() => {
-    if (order.status === 'cancelled') return null;
-    if (bill?.payment_status === 'paid') return 'paid';
-    if (bill?.payment_status === 'partial') return 'partial';
-    return 'unpaid';
-  })();
+  const payStatus = resolveOrderPaymentStatus(order);
   const payBadge = payStatus ? paymentStatusBadge[payStatus] : null;
 
-  const orderBills = order.bills && order.bills.length > 0 ? order.bills : bill ? [bill] : [];
+  const orderBills = getOrderBills(order);
   const splitBills = orderBills.filter((candidate) => Boolean(candidate.split_group_id));
   const paymentReferences = orderBills.flatMap((candidate) =>
-    Array.isArray(candidate.payment_details)
-      ? candidate.payment_details.filter((line) => Boolean(line.transaction_id))
-      : [],
+    normalizeBillPaymentDetails(candidate.payment_details).filter((line) =>
+      Boolean(line.transaction_id),
+    ),
   );
-  const canPaySplitBill = (candidate: Bill) =>
-    candidate.payment_status === 'unpaid' || candidate.payment_status === 'partial';
+  const canPaySplitBill = isBillPayableForCheckout;
   const hasUnpaidSplitBills = splitBills.some(canPaySplitBill);
-  const paidBills = orderBills.filter(
-    (b) => Number(b.paid_amount) > 0 && b.payment_status !== 'refunded',
+  const paidBills = getRefundEligibleBills(order);
+  const storeRole = useAuthStore(
+    (s) => s.currentTenant?.role ?? (s.user as { role?: string } | null)?.role,
   );
+  const authRole =
+    storeRole ??
+    useAuthStore.getState?.()?.currentTenant?.role ??
+    (useAuthStore.getState?.()?.user as { role?: string } | null)?.role;
+  const correctablePaidBills = orderBills.filter((b) => b.payment_status === 'paid');
+  const canCorrectPaymentMethod =
+    Boolean(onCorrectPaymentMethod) &&
+    hasRole(authRole, ROLE_ACCESS.ownerManager) &&
+    correctablePaidBills.length > 0;
+  const hasCorrectablePayment = correctablePaidBills.some(
+    (b) => b.payment_method_correction?.correctable === true,
+  );
+  const primaryCorrectionUnavailableReason =
+    correctablePaidBills.find(
+      (b) => b.payment_method_correction && !b.payment_method_correction.correctable,
+    )?.payment_method_correction?.reason ?? null;
+  const correctionUnavailableText = !hasCorrectablePayment
+    ? getPaymentCorrectionUnavailableMessage(tOrders, primaryCorrectionUnavailableReason)
+    : undefined;
   const hasEligibleRefund = paidBills.length > 0;
-  const hasCollectedFunds = orderBills.some((candidate) => {
-    const status = String(candidate.payment_status || '');
-    const paidAmount = Number(candidate.paid_amount || 0);
-    const total = Number(candidate.total || 0);
-    const detailsCount = Array.isArray(candidate.payment_details)
-      ? candidate.payment_details.length
-      : 0;
-    return (
-      (paidAmount > 0 && status !== 'refunded') ||
-      status === 'partial' ||
-      status === 'partially_refunded' ||
-      (status === 'paid' && (total > 0 || detailsCount > 0))
-    );
-  });
+  const hasCollectedFunds = orderHasCollectedFunds(order);
+  const customerEditLocked = isOrderCustomerEditLocked(order);
+  const itemEditLocked = isOrderItemEditLocked(order);
+  const canCheckout = canCheckoutOrder(order);
+  const canAddItems = !isPaid && !itemEditLocked;
+  const canSendWhatsAppReceipt =
+    (isPaid || order.status === 'completed') && isWhatsAppReady && Boolean(order.customer?.phone);
   const cancelRequiresPin =
     order.status !== 'pending' ||
     Boolean(
@@ -290,6 +337,20 @@ function OrderDetailContent({
                 {tOrders(statusBadgeInfo.labelKey)}
               </span>
             )}
+            {order.status !== 'cancelled' &&
+              (order.release_status === 'scheduled' || order.release_status === 'blocked') && (
+                <span
+                  className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                    order.release_status === 'blocked'
+                      ? 'bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-300'
+                      : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300'
+                  }`}
+                >
+                  {order.release_status === 'blocked'
+                    ? tOrders('releaseBlocked')
+                    : tOrders('releaseScheduled')}
+                </span>
+              )}
             {payBadge && (
               <span
                 className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${payBadge.bg} ${payBadge.text}`}
@@ -297,6 +358,12 @@ function OrderDetailContent({
                 {tOrders(payBadge.labelKey)}
               </span>
             )}
+            <HistoryButton
+              entityType="order"
+              entityId={order.id}
+              name={order.order_number}
+              iconOnly
+            />
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             {(bill ||
@@ -329,7 +396,7 @@ function OrderDetailContent({
                   <MoreHorizontal size={17} />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-52">
+              <DropdownMenuContent align="end" className="w-60">
                 {order.type === 'dine_in' && !['completed', 'cancelled'].includes(order.status) && (
                   <DropdownMenuItem
                     onClick={() => onConvertToTakeaway(order)}
@@ -341,7 +408,7 @@ function OrderDetailContent({
                       : tOrders('convertToTakeaway')}
                   </DropdownMenuItem>
                 )}
-                {!['completed', 'cancelled'].includes(order.status) && (
+                {!customerEditLocked && (
                   <DropdownMenuItem onClick={() => onLinkCustomer(order.id)}>
                     <User size={14} className="me-2" />
                     {order.customer ? tOrders('changeCustomer') : tOrders('linkCustomer')}
@@ -351,6 +418,24 @@ function OrderDetailContent({
                   <DropdownMenuItem onClick={() => onDownloadPrintPreview(bill.id)}>
                     <Download size={14} className="me-2" />
                     {tOrders('downloadPrintPreview')}
+                  </DropdownMenuItem>
+                )}
+                {canCorrectPaymentMethod && onCorrectPaymentMethod && (
+                  <DropdownMenuItem
+                    data-testid="correct-payment-method-menu-item"
+                    disabled={!hasCorrectablePayment}
+                    title={correctionUnavailableText}
+                    onClick={() => onCorrectPaymentMethod(order, correctablePaidBills)}
+                  >
+                    <CreditCard size={14} className="me-2" />
+                    <span>
+                      {tOrders('correctPaymentMethod')}
+                      {!hasCorrectablePayment && (
+                        <span className="block text-xs text-muted-foreground whitespace-normal">
+                          {correctionUnavailableText}
+                        </span>
+                      )}
+                    </span>
                   </DropdownMenuItem>
                 )}
                 {!['completed', 'cancelled'].includes(order.status) && (
@@ -421,7 +506,7 @@ function OrderDetailContent({
         )}
 
         {/* Customer card */}
-        {isLinkingCustomer ? (
+        {isLinkingCustomer && !customerEditLocked ? (
           <div className="px-4 py-2.5 bg-blue-50/80 dark:bg-blue-950/40 border-b border-blue-100 dark:border-blue-900/40 space-y-2">
             <div className="flex items-center gap-2">
               <input
@@ -517,7 +602,7 @@ function OrderDetailContent({
                 <span>{tOrders('newOrder')}</span>
               </button>
             )}
-            {!order.customer && !['completed', 'cancelled'].includes(order.status) && (
+            {!order.customer && !customerEditLocked && (
               <button
                 type="button"
                 onClick={() => onLinkCustomer(order.id)}
@@ -559,6 +644,7 @@ function OrderDetailContent({
         {/* Items — every line is visible here, no truncation chip. */}
         <div className="px-4 py-3 space-y-2">
           <PendingOrderItemEdits
+            key={order.id}
             orderId={order.id}
             items={order.items}
             // Recovery is permission- and identity-gated; a paid or terminal order
@@ -590,6 +676,7 @@ function OrderDetailContent({
                     {canEditItems &&
                       onEditItem &&
                       !isPaid &&
+                      !itemEditLocked &&
                       !['completed', 'cancelled'].includes(order.status) &&
                       !itemEditBlocked(item.id) && (
                         <button
@@ -601,8 +688,25 @@ function OrderDetailContent({
                           <Pencil size={14} />
                         </button>
                       )}
+                    {canOverridePrice &&
+                      onOverridePrice &&
+                      !isPaid &&
+                      !itemEditLocked &&
+                      !['completed', 'cancelled'].includes(order.status) &&
+                      !['cancelled', 'voided', 'void_adjustment'].includes(item.status) &&
+                      !itemEditBlocked(item.id) && (
+                        <button
+                          type="button"
+                          onClick={() => onOverridePrice(order, item)}
+                          className="size-8 flex items-center justify-center text-muted-foreground hover:text-foreground active:scale-95 rounded-md hover:bg-muted transition-colors touch-manipulation"
+                          title={tOrders('overridePrice')}
+                        >
+                          <Tag size={14} />
+                        </button>
+                      )}
                     {canCancelItems &&
                       !isPaid &&
+                      !itemEditLocked &&
                       !['completed', 'cancelled'].includes(order.status) &&
                       !itemEditBlocked(item.id) && (
                         <div className="flex items-center gap-1 ms-1">
@@ -631,6 +735,13 @@ function OrderDetailContent({
                       )}
                   </div>
                 </div>
+                {Boolean(item.price_overridden) && (
+                  <div className="ps-6 mt-0.5 text-xs text-amber-600 dark:text-amber-400">
+                    {tOrders('priceOverriddenMenu', {
+                      price: fmt(Number(item.original_unit_price ?? 0)),
+                    })}
+                  </div>
+                )}
                 {item.addons && item.addons.length > 0 && (
                   <div className="ps-6 mt-0.5 text-xs text-muted-foreground">
                     {item.addons
@@ -676,6 +787,7 @@ function OrderDetailContent({
                   </span>
                   {cItem.status === 'cancelled' &&
                     !isPaid &&
+                    !itemEditLocked &&
                     !['completed', 'cancelled'].includes(order.status) &&
                     onRestoreItem && (
                       <button
@@ -835,6 +947,12 @@ function OrderDetailContent({
                     · {splitBill.payment_status === 'paid' ? tOrders('paid') : tOrders('balance')}
                   </p>
                 </div>
+                <HistoryButton
+                  entityType="bill"
+                  entityId={splitBill.id}
+                  name={splitBill.bill_number}
+                  iconOnly
+                />
                 {canPaySplitBill(splitBill) && onPayBill && (
                   <Button
                     size="sm"
@@ -857,7 +975,7 @@ function OrderDetailContent({
               </Button>
             )}
           </div>
-        ) : isPaid || order.status === 'completed' ? (
+        ) : !canCheckout ? (
           <div className="flex items-center gap-2">
             {bill && (
               <Button
@@ -874,7 +992,7 @@ function OrderDetailContent({
                 {printCount > 0 ? tCommon('reprint') : tCommon('print')}
               </Button>
             )}
-            {isWhatsAppReady && order.customer?.phone && (
+            {canSendWhatsAppReceipt && (
               <Button
                 variant="outline"
                 onClick={() => onSendWhatsApp(order)}
@@ -887,6 +1005,17 @@ function OrderDetailContent({
                   <Send size={15} className="me-1.5" />
                 )}
                 {tOrders('sendReceipt')}
+              </Button>
+            )}
+            {canCorrectPaymentMethod && hasCorrectablePayment && onCorrectPaymentMethod && (
+              <Button
+                variant="outline"
+                data-testid="correct-payment-method-button"
+                onClick={() => onCorrectPaymentMethod(order, correctablePaidBills)}
+                className="flex-1 h-10 border-border text-foreground hover:bg-muted font-semibold text-xs"
+              >
+                <CreditCard size={15} className="me-1.5 text-muted-foreground" />
+                {tOrders('correctPaymentMethod')}
               </Button>
             )}
             {canRefund && hasEligibleRefund && (
@@ -914,14 +1043,26 @@ function OrderDetailContent({
               <CreditCard size={15} className="me-1.5" />
               {checkoutButtonLabel}
             </Button>
-            <Button
-              variant="outline"
-              onClick={() => onAddItems(order)}
-              className="flex-1 h-10 border-green-300 text-green-600 hover:bg-green-50 hover:text-green-700 dark:hover:bg-green-950/40 dark:border-green-800 font-semibold text-xs"
-            >
-              <Plus size={15} className="me-1.5" />
-              {tOrders('addItem')}
-            </Button>
+            {canAddItems && (
+              <Button
+                variant="outline"
+                onClick={() => onAddItems(order)}
+                className="flex-1 h-10 border-green-300 text-green-600 hover:bg-green-50 hover:text-green-700 dark:hover:bg-green-950/40 dark:border-green-800 font-semibold text-xs"
+              >
+                <Plus size={15} className="me-1.5" />
+                {tOrders('addItem')}
+              </Button>
+            )}
+            {canRefund && hasEligibleRefund && (
+              <Button
+                variant="outline"
+                onClick={() => onRefund(order, paidBills)}
+                className="flex-1 h-10 border-border text-foreground hover:bg-muted font-semibold text-xs"
+              >
+                <RotateCcw size={15} className="me-1.5 text-muted-foreground" />
+                {tOrders('refundButton')}
+              </Button>
+            )}
           </div>
         )}
 
@@ -965,13 +1106,68 @@ export function OrderDetailPanel({ onBack, ...props }: OrderDetailPanelProps) {
           {tCommon('back')}
         </button>
       )}
-      {props.order && props.orderNotInCurrentList && (
+      {props.order && props.settledTransition === 'completed' ? (
+        <div
+          data-testid="order-settled-banner"
+          className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-emerald-200 bg-emerald-50 px-4 py-2.5 dark:border-emerald-800/50 dark:bg-emerald-950/40"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <CheckCircle2 size={16} className="shrink-0 text-emerald-600 dark:text-emerald-400" />
+            <span className="text-sm font-medium text-emerald-900 dark:text-emerald-100">
+              {tOrders('orderSettledBanner')}
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {props.onViewInCompleted && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="view-in-completed-button"
+                onClick={props.onViewInCompleted}
+                className="min-h-[36px] text-xs"
+              >
+                {tOrders('viewInCompleted')}
+              </Button>
+            )}
+            {props.onAdvanceAfterSettle && (
+              <Button
+                type="button"
+                size="sm"
+                data-testid="next-active-order-button"
+                onClick={props.onAdvanceAfterSettle}
+                className="min-h-[36px] bg-emerald-600 hover:bg-emerald-700 text-white text-xs"
+              >
+                {props.hasRemainingOrdersInTab ? tOrders('nextActiveOrder') : tCommon('done')}
+              </Button>
+            )}
+          </div>
+        </div>
+      ) : props.order && props.settledTransition === 'cancelled' ? (
+        <div
+          data-testid="order-cancelled-transition-bar"
+          className="shrink-0 flex items-center justify-end gap-2 border-b border-border bg-muted/40 px-4 py-2"
+        >
+          {props.onAdvanceAfterSettle && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-testid="next-active-order-button"
+              onClick={props.onAdvanceAfterSettle}
+              className="min-h-[36px] text-xs"
+            >
+              {props.hasRemainingOrdersInTab ? tOrders('nextActiveOrder') : tCommon('done')}
+            </Button>
+          )}
+        </div>
+      ) : props.order && props.orderNotInCurrentList ? (
         <div className="shrink-0 border-b border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800/40 dark:bg-amber-950/40 dark:text-amber-100">
           {tOrders('orderNotInCurrentList')}
         </div>
-      )}
+      ) : null}
       {props.order ? (
-        <OrderDetailContent {...props} order={props.order} />
+        <OrderDetailContent key={props.order.id} {...props} order={props.order} />
       ) : (
         <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-3 text-center p-6 text-muted-foreground bg-card rounded-xl border border-dashed border-border">
           <ClipboardList size={40} className="opacity-40" />

@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { E2E_BASE_URL as BASE, E2E_KDS_BASE_URL } from './helpers/urls';
 import {
+  emitFixtureWindowState,
   injectElectronFixture,
   readFixtureActions,
   readOpenedMenuEntries,
@@ -241,8 +242,10 @@ test('browser Electron fixture exposes the complete renderer API and explicit in
     'getSettings',
     'getStatus',
     'getUpdateStatus',
+    'getWindowState',
     'onMenuAction',
     'onUpdateStatus',
+    'onWindowStateChanged',
     'openApplicationMenu',
     'openKdsWindow',
     'openWhatsAppShare',
@@ -447,4 +450,162 @@ test('macOS keeps the native application menu and renders no title-bar menu row'
 
   await expect(page.getByTestId('desktop-title-bar')).toBeVisible();
   await expect(page.getByTestId('desktop-application-menu')).toHaveCount(0);
+});
+
+test('macOS native fullscreen removes traffic-light inset and restores on exit (#1153)', async ({
+  page,
+}) => {
+  await injectElectronFixture(page, {
+    platform: 'darwin',
+    focused: true,
+    windowState: { isMaximized: false, isFullScreen: true },
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${BASE}/auth/login`);
+  await page.locator('#email').fill('owner@flo.local');
+  await page.locator('#password').fill('E2ePass123!');
+  await page.locator('button[type="submit"]').click();
+  await page.waitForURL(/\/pos/, { timeout: 20000 });
+
+  const titleBar = page.getByTestId('desktop-title-bar');
+  await expect(titleBar).toBeVisible();
+  const safeArea = titleBar.locator('.flo-title-bar__safe-area');
+  await expect(safeArea).toBeVisible();
+
+  await expect(page.locator('html')).toHaveAttribute('data-flo-window-fullscreen', 'true');
+  const fullscreenInitialPadding = await safeArea.evaluate(
+    (el) => getComputedStyle(el).paddingLeft,
+  );
+  expect(fullscreenInitialPadding, 'initial fullscreen padding is 12px').toBe('12px');
+
+  await emitFixtureWindowState(page, { isFullScreen: false, isMaximized: false });
+  await expect(page.locator('html')).toHaveAttribute('data-flo-window-fullscreen', 'false');
+  const windowedPadding = await safeArea.evaluate((el) => getComputedStyle(el).paddingLeft);
+  expect(windowedPadding, 'normal windowed padding restores 96px inset').toBe('96px');
+
+  await emitFixtureWindowState(page, { isFullScreen: false, isMaximized: true });
+  await expect(page.locator('html')).toHaveAttribute('data-flo-window-fullscreen', 'false');
+  const maximizedPadding = await safeArea.evaluate((el) => getComputedStyle(el).paddingLeft);
+  expect(maximizedPadding, 'maximized macOS window retains 96px inset').toBe('96px');
+
+  await emitFixtureWindowState(page, { isFullScreen: true, isMaximized: false });
+  await expect(page.locator('html')).toHaveAttribute('data-flo-window-fullscreen', 'true');
+  const reenteredFullscreenPadding = await safeArea.evaluate(
+    (el) => getComputedStyle(el).paddingLeft,
+  );
+  expect(reenteredFullscreenPadding, 're-entering fullscreen removes 96px inset').toBe('12px');
+
+  await emitFixtureWindowState(page, { isFullScreen: false, isMaximized: false });
+  await expect(page.locator('html')).toHaveAttribute('data-flo-window-fullscreen', 'false');
+  const reexitedPadding = await safeArea.evaluate((el) => getComputedStyle(el).paddingLeft);
+  expect(reexitedPadding, 'exiting fullscreen restores 96px inset').toBe('96px');
+
+  for (const nonMacPlatform of ['win32', 'linux'] as const) {
+    const [winPadding, fullPadding] = await page.evaluate((platform) => {
+      const html = document.documentElement;
+      const testHeader = document.createElement('header');
+      testHeader.className = 'flo-title-bar';
+      const testSafeArea = document.createElement('div');
+      testSafeArea.className = 'flo-title-bar__safe-area';
+      testHeader.appendChild(testSafeArea);
+      document.body.appendChild(testHeader);
+      try {
+        html.dataset.floPlatform = platform;
+        html.dataset.floWindowFullscreen = 'false';
+        const pWindowed = getComputedStyle(testSafeArea).paddingLeft;
+        html.dataset.floWindowFullscreen = 'true';
+        const pFullscreen = getComputedStyle(testSafeArea).paddingLeft;
+        return [pWindowed, pFullscreen];
+      } finally {
+        html.dataset.floPlatform = 'darwin';
+        html.dataset.floWindowFullscreen = 'false';
+        testHeader.remove();
+      }
+    }, nonMacPlatform);
+    expect(winPadding, `${nonMacPlatform} windowed padding is 12px`).toBe('12px');
+    expect(fullPadding, `${nonMacPlatform} fullscreen padding is 12px`).toBe('12px');
+  }
+});
+
+test('setup page exposes top Restore Backup callout across steps, top menu bar on non-macOS, and Ctrl+Shift+R shortcut (#1455)', async ({
+  page,
+}) => {
+  await injectElectronFixture(page, { platform: 'win32', focused: true });
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await page.route('**/api/auth/setup/status', (route) => {
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ needsSetup: true, masterPinAvailable: true }),
+    });
+  });
+
+  await page.goto(`${BASE}/setup`);
+
+  // 1. ApplicationMenuRow renders inside DesktopDragSurface's safe area on /setup for non-macOS Electron
+  const dragSurface = page.getByTestId('desktop-drag-surface');
+  const menu = page.getByTestId('desktop-application-menu');
+  await expect(dragSurface).toBeVisible();
+  await expect(menu).toBeVisible();
+  await expect(menu.locator('button')).toHaveText([
+    'File',
+    'Edit',
+    'Orders',
+    'Reports',
+    'Settings',
+    'Window',
+    'Help',
+    'Developer',
+  ]);
+  expect(
+    await menu.evaluate((element) => Boolean(element.closest('.flo-title-bar__safe-area'))),
+  ).toBe(true);
+
+  const fileButton = menu.getByRole('menuitem', { name: 'File' });
+  await fileButton.click();
+  await expect
+    .poll(async () => (await readOpenedMenuEntries(page)).map((entry) => entry.key))
+    .toEqual(['0']);
+
+  // 2. Prominent Restore Backup callout card is visible at the top of /setup above the main wizard Card on Step 1
+  const callout = page.getByTestId('setup-restore-backup-callout');
+  const restoreButton = page.getByTestId('setup-restore-backup-button');
+  const wizardCard = page.locator('[data-slot="card"]').first();
+  await expect(callout).toBeVisible();
+  await expect(restoreButton).toBeVisible();
+  await expect(restoreButton).toContainText('Ctrl+Shift+R');
+  await expect(wizardCard).toBeVisible();
+
+  const [calloutBox, cardBox] = await Promise.all([
+    callout.boundingBox(),
+    wizardCard.boundingBox(),
+  ]);
+  expect(calloutBox).not.toBeNull();
+  expect(cardBox).not.toBeNull();
+  expect(
+    calloutBox!.y + calloutBox!.height,
+    'Restore Backup callout sits above the setup wizard Card',
+  ).toBeLessThanOrEqual(cardBox!.y);
+
+  if (process.env.FLO_SETUP_RESTORE_SCREENSHOT) {
+    await page.screenshot({ path: process.env.FLO_SETUP_RESTORE_SCREENSHOT });
+  }
+
+  // 3. Clicking setup-restore-backup-button and pressing Ctrl+Shift+R invoke window.electronAPI.pickRestoreFile
+  expect(await page.evaluate(() => window.__floPickerCalls ?? 0)).toBe(0);
+  await restoreButton.click();
+  await expect.poll(() => page.evaluate(() => window.__floPickerCalls ?? 0)).toBe(1);
+
+  await page.keyboard.press('Control+Shift+R');
+  await expect.poll(() => page.evaluate(() => window.__floPickerCalls ?? 0)).toBe(2);
+
+  // 4. Advancing to Step 2 keeps the Restore Backup callout visible above the wizard Card
+  await page.locator('.max-h-72 button').first().click();
+  await page
+    .locator('button', { hasText: /Continue/ })
+    .first()
+    .click();
+  await expect(page.locator('#master-pin')).toBeVisible();
+  await expect(callout).toBeVisible();
+  await expect(restoreButton).toBeVisible();
 });

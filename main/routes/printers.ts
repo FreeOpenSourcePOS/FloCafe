@@ -13,15 +13,25 @@ import { randomUUID } from 'node:crypto';
 import {
   printViaNetwork,
   printViaUSB,
-  buildTestPage,
+  renderTestPage,
   printReceiptDetailed,
   printKOTDetailed,
   printDeliverySlipDetailed,
+  printPaymentTicketDetailed,
   detectConnectedPrinters,
   prepareReceipt,
   escPosToText,
   printMenuDocument,
+  validateNetworkPrinterTarget,
 } from '../printers/thermal';
+import {
+  discoverHandler,
+  invalidatePrinterDetectCache,
+  printerStatusHandler,
+  testPrintCause,
+  testPrintFailureClass,
+  isPhysicalFault,
+} from './printer-diagnostics';
 import {
   buildDeliverySlipPrintData,
   type DeliverySlipOrderRow,
@@ -29,6 +39,8 @@ import {
 import { buildMenuDocument } from '../printers/document-menu';
 import { detectPrintLanguageDirection } from '../printers/document-classic';
 import type { DeliverySlipPaymentBill } from '../../shared/print';
+import { PRINTER_TEXT_SIZES, normalizePrinterTextSize } from '../../shared/print/text-size';
+import { isKitchenItem, isTerminalItemStatus } from '../../shared/order-item-status';
 import {
   BILL_LANGUAGE_POLICY_KEY,
   KOT_LANGUAGE_POLICY_KEY,
@@ -46,9 +58,11 @@ import {
   getSupportedPrinterProfiles,
   resolvePrinterProfile,
   capabilitiesForPrinter,
+  isValidPrinterProfileId,
 } from '../printers/profiles';
+import { findDbProfileById } from '../printers/capability-db';
 import { hasPermission, requirePermission, requireAnyPermission } from '../services/authorization';
-import { getOpenSession } from '../services/shift-session-gate';
+import { getOpenSession, listOpenSessions } from '../services/shift-session-gate';
 import {
   formatCurrencyForTenant,
   formatDateForTenant,
@@ -60,8 +74,51 @@ import {
 } from '../countries';
 import { asyncHandler } from '../middleware/async-handler';
 import { getHttpRequestSignal } from '../shutdown';
+import { recordAudit, recordStandaloneAudit } from '../services/audit-log';
+import { emitDomainEvent } from '../services/domain-events';
+import { isDemoMode } from '../demo/runtime';
 
 const router = Router();
+
+const PRINT_DOCUMENT_ROUTES: Readonly<Record<string, string>> = {
+  '/print-kot': 'kot',
+  '/print-bill': 'bill',
+  '/print-menu': 'menu',
+  '/print-delivery-slip': 'delivery_slip',
+  '/print-payment-ticket': 'payment_ticket',
+  '/test-active': 'test',
+  '/kick-drawer': 'drawer',
+};
+
+// One observation point for every print outcome, so a new print route only needs
+// an entry above to raise printer alerts.
+router.use((req: Request, res: Response, next) => {
+  const document =
+    PRINT_DOCUMENT_ROUTES[req.path] ?? (req.path.endsWith('/test') ? 'test' : undefined);
+  if (req.method !== 'POST' || !document) return next();
+  res.once('finish', () => {
+    const printed = document === 'kot' && res.statusCode === 200;
+    if (res.statusCode !== 502 && !printed) return;
+    const user = (req as Request & { user?: { userId?: string; role?: string } }).user;
+    try {
+      emitDomainEvent(
+        printed ? 'kitchen.ticket_printed' : 'printer.failed',
+        {
+          document,
+          ...(printed && req.body?.orderId ? { order_id: String(req.body.orderId) } : {}),
+        },
+        {
+          actor: user?.userId
+            ? { type: 'staff', id: user.userId, role: user.role ?? null }
+            : { type: 'system', id: null, role: null },
+        },
+      );
+    } catch (error) {
+      console.warn('[Printers] Could not record the print event:', error);
+    }
+  });
+  next();
+});
 
 // Allows standard OS printer queue characters while rejecting control characters.
 const PRINTER_NAME_REGEX = /^[^\x00-\x1f\x7f]{1,128}$/;
@@ -104,15 +161,41 @@ function validatePrinterFields(body: any, existing?: any): string | null {
   if (body.paper_width !== undefined && !PRINTER_COLUMN_WIDTHS.includes(body.paper_width)) {
     return 'paper_width must be cols-32, cols-36, cols-40, cols-42, cols-44, or cols-48';
   }
+  if (body.text_size !== undefined && !PRINTER_TEXT_SIZES.includes(body.text_size)) {
+    return 'text_size must be normal, large, or extra_large';
+  }
+  if (
+    body.profile_id !== undefined &&
+    body.profile_id !== null &&
+    body.profile_id !== '' &&
+    !isValidPrinterProfileId(body.profile_id) &&
+    !(
+      existing?.profile_id &&
+      body.profile_id === existing.profile_id &&
+      Boolean(findDbProfileById(body.profile_id))
+    )
+  ) {
+    return 'profile_id must be a supported printer profile ID';
+  }
 
   const connectionType =
     body.connection_type !== undefined ? body.connection_type : existing?.connection_type;
   const ipAddress = body.ip_address !== undefined ? body.ip_address : existing?.ip_address;
+  const effectivePort = body.port !== undefined ? body.port : (existing?.port ?? 9100);
   if (
     connectionType === 'network' &&
     (typeof ipAddress !== 'string' || ipAddress.trim().length === 0)
   ) {
     return 'ip_address is required for network printers';
+  }
+  if (
+    connectionType === 'network' &&
+    typeof ipAddress === 'string' &&
+    ipAddress.trim().length > 0 &&
+    isValidPort(effectivePort)
+  ) {
+    const targetError = validateNetworkPrinterTarget(ipAddress, effectivePort);
+    if (targetError) return targetError;
   }
   return null;
 }
@@ -146,13 +229,14 @@ function getDeliverySlipBills(
     : [latestBill];
 }
 
-function printerShape(printer: any) {
+export function printerShape(printer: any) {
   if (!printer) return printer;
   const profile = resolvePrinterProfile(printer);
-  const capabilities = capabilitiesForPrinter(
-    profile,
-    printer.paper_width || profile.defaultPaperWidth,
-  );
+  const textSize = normalizePrinterTextSize(printer.text_size);
+  const capabilities = {
+    ...capabilitiesForPrinter(profile, printer.paper_width || profile.defaultPaperWidth),
+    textSize,
+  };
   return {
     id: printer.id,
     name: printer.name,
@@ -162,8 +246,10 @@ function printerShape(printer: any) {
     is_default: printer.is_default,
     cash_drawer_pulse_enabled: printer.cash_drawer_pulse_enabled,
     paper_width: printer.paper_width,
+    text_size: textSize,
     created_at: printer.created_at,
     updated_at: printer.updated_at,
+    configured_profile_id: printer.profile_id ?? null,
     profile_id: profile.id,
     profile_name: `${profile.make} ${profile.model}`,
     capabilities,
@@ -178,6 +264,7 @@ interface DefaultPrinter {
   port: number | null;
   is_default: number;
   paper_width: string | null;
+  text_size?: string | null;
 }
 
 function printerReadinessShape(printer: DefaultPrinter) {
@@ -186,6 +273,7 @@ function printerReadinessShape(printer: DefaultPrinter) {
     name: printer.name,
     connection_type: printer.connection_type,
     is_default: printer.is_default,
+    text_size: normalizePrinterTextSize(printer.text_size),
     readiness_state: 'configured',
   };
 }
@@ -224,6 +312,7 @@ router.get(
       const defaultPrinter = getDefaultPrinter(db);
       res.json({ printers: defaultPrinter ? [printerReadinessShape(defaultPrinter)] : [] });
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -236,10 +325,16 @@ router.get(
   requirePermission('printers.manage'),
   asyncHandler(async (req: Request, res: Response) => {
     try {
+      if (isDemoMode()) {
+        res.json({ printers: [] });
+        return;
+      }
+      invalidatePrinterDetectCache();
       const printers = await detectConnectedPrinters(getHttpRequestSignal(req));
       console.log('[Printer] Detected printers:', printers);
       res.json({ printers });
     } catch (error: any) {
+      res.locals.postHogError = error;
       if (getHttpRequestSignal(req)?.aborted) {
         if (!res.headersSent) res.status(503).end();
         else if (!res.writableEnded) res.destroy();
@@ -257,6 +352,12 @@ router.get('/supported', requirePermission('printers.manage'), (_req: Request, r
   res.json({ printers: getSupportedPrinterProfiles() });
 });
 
+// GET /api/printers/discover — LAN scan; must stay above /:id
+router.get('/discover', requirePermission('printers.manage'), asyncHandler(discoverHandler));
+
+// GET /api/printers/:id/status
+router.get('/:id/status', requirePermission('printers.manage'), asyncHandler(printerStatusHandler));
+
 // GET /api/printers/:id
 router.get('/:id', requirePermission('printers.manage'), (req: Request, res: Response) => {
   try {
@@ -265,6 +366,7 @@ router.get('/:id', requirePermission('printers.manage'), (req: Request, res: Res
     if (!printer) return res.status(404).json({ error: 'Printer not found' });
     res.json({ printer: printerShape(printer) });
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[API] Internal error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
@@ -278,6 +380,8 @@ router.post('/', requirePermission('printers.manage'), (req: Request, res: Respo
       ip_address,
       port,
       paper_width,
+      text_size,
+      profile_id,
       is_default,
       cash_drawer_pulse_enabled,
     } = req.body;
@@ -305,6 +409,36 @@ router.post('/', requirePermission('printers.manage'), (req: Request, res: Respo
 
     const db = getDatabase();
     const id = randomUUID();
+    const model =
+      typeof req.body.model === 'string' && req.body.model.trim().length > 0
+        ? req.body.model.trim()
+        : undefined;
+    const normalizedProfileId =
+      typeof profile_id === 'string' && profile_id.trim().length > 0 ? profile_id.trim() : null;
+    const resolvedProfile = resolvePrinterProfile({
+      name,
+      model,
+      profile_id: normalizedProfileId,
+    });
+    let persistedProfileId = normalizedProfileId;
+    if (
+      !persistedProfileId &&
+      model &&
+      resolvedProfile.id !== 'generic-escpos-80' &&
+      resolvedProfile.id !== 'generic-escpos-58'
+    ) {
+      const nameOnlyProfile = resolvePrinterProfile({ name });
+      if (nameOnlyProfile.id !== resolvedProfile.id) {
+        persistedProfileId = resolvedProfile.id;
+      }
+    }
+    const resolvedPaperWidth = paper_width ?? resolvedProfile.defaultPaperWidth ?? 'cols-42';
+    const normalizedIp =
+      connection_type === 'network' &&
+      typeof ip_address === 'string' &&
+      ip_address.trim().length > 0
+        ? ip_address.trim()
+        : null;
 
     db.transaction(() => {
       const existingPrinters = db.prepare('SELECT COUNT(*) as count FROM printers').get() as any;
@@ -312,26 +446,35 @@ router.post('/', requirePermission('printers.manage'), (req: Request, res: Respo
       const shouldBeDefault = Boolean(is_default) || isFirstPrinter;
       if (shouldBeDefault) db.prepare('UPDATE printers SET is_default = 0').run();
       db.prepare(`
-        INSERT INTO printers (id, name, connection_type, ip_address, port, paper_width, is_default, cash_drawer_pulse_enabled, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO printers (id, name, connection_type, ip_address, port, paper_width, text_size, profile_id, is_default, cash_drawer_pulse_enabled, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         id,
         name,
         connection_type,
-        ip_address ?? null,
+        normalizedIp,
         port ?? 9100,
-        paper_width ?? 'cols-42',
+        resolvedPaperWidth,
+        text_size ?? 'normal',
+        persistedProfileId,
         shouldBeDefault ? 1 : 0,
         cash_drawer_pulse_enabled === true ? 1 : 0,
         now(),
         now(),
       );
       ensureDefaultPrinter(db);
+      recordAudit({
+        action: 'printer.created',
+        entityId: id,
+        entityName: name,
+        details: { connection_type, paper_width: resolvedPaperWidth, ip_address: normalizedIp },
+      });
     })();
 
     const printer = db.prepare('SELECT * FROM printers WHERE id = ?').get(id);
     res.status(201).json({ printer: printerShape(printer) });
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[API] Internal error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
@@ -349,6 +492,8 @@ router.put('/:id', requirePermission('printers.manage'), (req: Request, res: Res
       ip_address,
       port,
       paper_width,
+      text_size,
+      profile_id,
       is_default,
       cash_drawer_pulse_enabled,
     } = req.body;
@@ -360,19 +505,32 @@ router.put('/:id', requirePermission('printers.manage'), (req: Request, res: Res
     db.transaction(() => {
       const updatedConnectionType =
         connection_type !== undefined ? connection_type : existing.connection_type;
-      const updatedIpAddress = ip_address !== undefined ? ip_address : existing.ip_address;
+      const rawUpdatedIp = ip_address !== undefined ? ip_address : existing.ip_address;
+      const trimmedUpdatedIp =
+        typeof rawUpdatedIp === 'string' && rawUpdatedIp.trim().length > 0
+          ? rawUpdatedIp.trim()
+          : null;
+      const updatedIpAddress = updatedConnectionType === 'network' ? trimmedUpdatedIp : null;
+      const updatedProfileId =
+        profile_id !== undefined
+          ? typeof profile_id === 'string' && profile_id.trim().length > 0
+            ? profile_id.trim()
+            : null
+          : (existing.profile_id ?? null);
       const becameDefault = is_default === true;
       db.prepare(`
         UPDATE printers SET
           name = ?, connection_type = ?, ip_address = ?, port = ?,
-          paper_width = ?, is_default = ?, cash_drawer_pulse_enabled = ?, updated_at = ?
+          paper_width = ?, text_size = ?, profile_id = ?, is_default = ?, cash_drawer_pulse_enabled = ?, updated_at = ?
         WHERE id = ?
       `).run(
         name !== undefined ? name : existing.name,
         updatedConnectionType,
-        updatedIpAddress === undefined ? null : updatedIpAddress,
+        updatedIpAddress,
         port !== undefined ? port : existing.port,
         paper_width !== undefined ? paper_width : existing.paper_width,
+        text_size !== undefined ? text_size : existing.text_size,
+        updatedProfileId,
         becameDefault ? 1 : is_default === false ? 0 : existing.is_default,
         cash_drawer_pulse_enabled !== undefined
           ? cash_drawer_pulse_enabled
@@ -398,11 +556,25 @@ router.put('/:id', requirePermission('printers.manage'), (req: Request, res: Res
         );
       }
       ensureDefaultPrinter(db);
+      const saved = db.prepare('SELECT * FROM printers WHERE id = ?').get(req.params.id) as {
+        name: string;
+      };
+      recordAudit({
+        action: 'printer.updated',
+        entityId: String(req.params.id),
+        entityName: saved.name,
+        before: existing,
+        after: saved,
+      });
     })();
 
     const printer = db.prepare('SELECT * FROM printers WHERE id = ?').get(req.params.id);
     res.json({ printer: printerShape(printer) });
   } catch (error: any) {
+    if (error?.statusCode && error.statusCode >= 400 && error.statusCode < 500) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    res.locals.postHogError = error;
     console.error('[API] Internal error:', error);
     if (error?.statusCode) return res.status(error.statusCode).json({ error: error.message });
     res.status(500).json({ error: 'Internal server error' });
@@ -434,9 +606,19 @@ router.delete('/:id', requirePermission('printers.manage'), (req: Request, res: 
             replacement.id,
           );
       }
+      recordAudit({
+        action: 'printer.deleted',
+        entityId: String(req.params.id),
+        entityName: printer.name,
+        details: { connection_type: printer.connection_type, was_default: printer.is_default },
+      });
     })();
     res.json({ message: 'Printer deleted' });
   } catch (error: any) {
+    if (error?.statusCode && error.statusCode >= 400 && error.statusCode < 500) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    res.locals.postHogError = error;
     console.error('[API] Internal error:', error);
     if (error?.statusCode) return res.status(error.statusCode).json({ error: error.message });
     res.status(500).json({ error: 'Internal server error' });
@@ -459,10 +641,16 @@ router.post(
           now(),
           req.params.id,
         );
+        recordAudit({
+          action: 'printer.default_changed',
+          entityId: String(req.params.id),
+          entityName: (printer as { name: string }).name,
+        });
       })();
 
       res.json({ message: 'Default printer set' });
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -490,14 +678,15 @@ router.post(
         profile,
         printer.paper_width || profile.defaultPaperWidth,
       );
-      const testData = buildTestPage(
+      const testData = await renderTestPage(
         printer.paper_width || profile.defaultPaperWidth,
         profile.cutMode,
         tenantLanguage(db),
         timezone,
-        req.body?.rasterProbe === true ? capabilities : undefined,
+        capabilities,
+        { rasterProbe: req.body?.rasterProbe === true },
       );
-      let result: { ok: boolean; detail?: string } = { ok: false };
+      let result: { ok: boolean; detail?: string; failureClass?: string } = { ok: false };
 
       switch (printer.connection_type) {
         case 'network':
@@ -512,22 +701,34 @@ router.post(
           break;
         case 'usb':
           result = await printViaUSB(testData, printer.name, getHttpRequestSignal(req));
+          invalidatePrinterDetectCache();
           break;
         case 'webusb':
           // WebUSB is handled entirely in the browser; return the bytes for the frontend to send
-          return res.json({ success: true, webusb: true, bytes: Array.from(testData) });
+          return res.json({
+            success: true,
+            webusb: true,
+            printerName: printer.name,
+            bytes: Array.from(testData),
+          });
       }
 
-      if (result.ok) {
+      // A network printer that answers with a fault that drops bytes did not print.
+      const cause = await testPrintCause(printer, getHttpRequestSignal(req));
+
+      if (result.ok && !isPhysicalFault(cause)) {
         res.json({ success: true });
       } else {
         // Surface the specific printer failure reason rather than a generic message.
         res.status(502).json({
           error: result.detail || 'Printer did not respond or print failed',
           detail: result.detail,
+          failure_class: testPrintFailureClass(result, cause),
+          cause,
         });
       }
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -541,7 +742,13 @@ router.post(
   asyncHandler(async (req: Request, res: Response) => {
     try {
       const db = getDatabase();
-      if (!getOpenSession(db)) {
+      const actorUser = (req as Request & { user?: { userId?: string; role?: string } }).user;
+      const actorUserId = String(actorUser?.userId || '');
+      const actorRole = String(actorUser?.role || '');
+      const hasOpenShift =
+        Boolean(getOpenSession(db, actorUserId)) ||
+        ((actorRole === 'owner' || actorRole === 'manager') && listOpenSessions(db).length > 0);
+      if (!hasOpenShift) {
         return res.status(409).json({ error: 'open_cash_shift_required' });
       }
       const printer = getDefaultPrinter(db);
@@ -569,6 +776,7 @@ router.post(
           result = await printViaUSB(drawerPulseBytes, printer.name, getHttpRequestSignal(req));
           break;
         case 'webusb':
+          recordStandaloneAudit({ action: 'cash_drawer.opened', entityId: printer.id });
           return res.json({
             success: true,
             webusb: true,
@@ -580,6 +788,11 @@ router.post(
       }
 
       if (result.ok) {
+        recordStandaloneAudit({
+          action: 'cash_drawer.opened',
+          entityId: printer.id,
+          entityName: printer.name,
+        });
         res.json({ success: true });
       } else {
         console.error(
@@ -589,6 +802,7 @@ router.post(
         res.status(502).json({ error: 'Cash drawer kick failed' });
       }
     } catch (error: unknown) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -610,13 +824,18 @@ router.post(
       if (!timezone) return res.status(409).json({ error: 'regional_not_configured' });
 
       const profile = resolvePrinterProfile(printer);
-      const testData = buildTestPage(
+      const capabilities = capabilitiesForPrinter(
+        profile,
+        printer.paper_width || profile.defaultPaperWidth,
+      );
+      const testData = await renderTestPage(
         printer.paper_width || profile.defaultPaperWidth,
         profile.cutMode,
         tenantLanguage(db),
         timezone,
+        capabilities,
       );
-      let result: { ok: boolean; detail?: string } = { ok: false };
+      let result: { ok: boolean; detail?: string; failureClass?: string } = { ok: false };
 
       switch (printer.connection_type) {
         case 'network':
@@ -631,6 +850,7 @@ router.post(
           break;
         case 'usb':
           result = await printViaUSB(testData, printer.name, getHttpRequestSignal(req));
+          invalidatePrinterDetectCache();
           break;
         case 'webusb':
           return res.json({
@@ -643,16 +863,23 @@ router.post(
           return res.status(400).json({ error: 'Unsupported printer connection type' });
       }
 
-      if (result.ok) {
+      const cause = await testPrintCause(printer, getHttpRequestSignal(req));
+
+      if (result.ok && !isPhysicalFault(cause)) {
         res.json({ success: true });
       } else {
         console.error(
           '[Printer] Active test print failed:',
-          result.detail || 'Printer did not respond or print failed',
+          result.detail || cause || 'Printer did not respond or print failed',
         );
-        res.status(502).json({ error: 'Test print failed' });
+        res.status(502).json({
+          error: 'Test print failed',
+          failure_class: testPrintFailureClass(result, cause),
+          cause,
+        });
       }
     } catch (error: unknown) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -692,7 +919,7 @@ router.post(
       const categories = (
         db
           .prepare(`
-      SELECT id, name, is_active, sort_order
+      SELECT id, name, parent_id, is_active, sort_order
       FROM categories
       WHERE deleted_at IS NULL
       ORDER BY sort_order, name
@@ -700,12 +927,17 @@ router.post(
           .all() as Array<{
           id: string | number;
           name: string | null;
+          parent_id: string | number | null;
           is_active: number;
           sort_order: number | null;
         }>
       ).map((category) => ({
         id: String(category.id),
         name: String(category.name ?? ''),
+        parentId:
+          category.parent_id !== null && category.parent_id !== undefined
+            ? String(category.parent_id)
+            : null,
         isActive: category.is_active === 1,
         sortOrder: Number(category.sort_order) || 0,
       }));
@@ -876,6 +1108,7 @@ router.post(
         warnings: result.warnings || [],
       });
     } catch (error) {
+      res.locals.postHogError = error;
       if (error instanceof RegionalNotConfiguredError) {
         return res.status(409).json({ error: 'regional_not_configured' });
       }
@@ -896,6 +1129,7 @@ router.post(
       return res.status(403).json({
         error:
           'Bill printing is disabled for the server role. An owner or manager can enable it in Settings.',
+        code: 'BILL_PRINTING_DISABLED',
       });
     }
     try {
@@ -1084,6 +1318,7 @@ router.post(
         show_tax_breakdown: settings.bill_show_tax_breakdown !== 'false',
         show_customer_name: settings.bill_show_customer_name !== 'false',
         show_table_number: settings.bill_show_table_number !== 'false',
+        show_large_order_number: settings.bill_show_large_order_number !== 'false',
         show_logo: settings.bill_show_logo === 'true',
         receipt_logo: settings.receipt_logo || '',
         receipt_logo_raster: settings.receipt_logo_raster || '',
@@ -1144,10 +1379,19 @@ router.post(
       if (result.ok) {
         res.json({ success: true, warnings: result.warnings || [] });
       } else {
+        const rawConnectionType = (printer as { connection_type?: unknown } | null | undefined)
+          ?.connection_type;
+        const connectionType =
+          rawConnectionType === 'network' ||
+          rawConnectionType === 'usb' ||
+          rawConnectionType === 'webusb'
+            ? rawConnectionType
+            : 'unknown';
         res.status(502).json({
           error: result.detail || 'Print failed. Check printer connection and settings.',
           detail: result.detail,
           failure_class: result.failureClass,
+          connection_type: connectionType,
           code: result.code,
           correlation_id: result.correlationId,
           stage: result.stage,
@@ -1155,6 +1399,7 @@ router.post(
         });
       }
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[Print Bill] Error:', error);
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
@@ -1168,18 +1413,24 @@ export function routeItemsToStations(
   orderItems: any[],
 ): { stationName: string; printer: any; items: any[] }[] {
   const rawStations = db
-    .prepare(
-      `SELECT * FROM kitchen_stations WHERE is_active = 1 AND printer_id IS NOT NULL AND category_ids IS NOT NULL AND category_ids != ''`,
-    )
+    .prepare(`SELECT * FROM kitchen_stations WHERE is_active = 1 AND printer_id IS NOT NULL`)
     .all() as any[];
 
   const stations = rawStations
     .map((s) => {
       let categoryIds: string[] = [];
-      try {
-        categoryIds = JSON.parse(s.category_ids) || [];
-      } catch {
-        categoryIds = [];
+      let validCategories = true;
+      if (s.category_ids != null && String(s.category_ids).trim() !== '') {
+        try {
+          const parsed = JSON.parse(s.category_ids);
+          if (Array.isArray(parsed)) {
+            categoryIds = parsed.filter((id) => id != null && String(id).trim() !== '').map(String);
+          } else {
+            validCategories = false;
+          }
+        } catch {
+          validCategories = false;
+        }
       }
       const printer = db
         .prepare(
@@ -1187,25 +1438,36 @@ export function routeItemsToStations(
          WHERE id = ? AND connection_type != 'webusb'`,
         )
         .get(s.printer_id);
-      return { ...s, categoryIds, printer };
+      return { ...s, categoryIds, validCategories, printer };
     })
-    .filter((s) => s.categoryIds.length > 0 && s.printer);
+    .filter((s) => s.validCategories && s.printer);
 
   if (stations.length === 0) {
     return [{ stationName: 'Kitchen', printer: null, items: orderItems }];
   }
+
+  const restrictedStations = stations.filter((s) => s.categoryIds.length > 0);
+  const unrestrictedStation = stations.find((s) => s.categoryIds.length === 0);
 
   const groups = new Map<string, { stationName: string; printer: any; items: any[] }>();
   const unrouted: any[] = [];
 
   for (const item of orderItems) {
     const product: any = item.product_id
-      ? db.prepare('SELECT category_id FROM products WHERE id = ?').get(item.product_id)
+      ? db
+          .prepare(
+            'SELECT p.category_id, c.parent_id FROM products p LEFT JOIN categories c ON c.id = p.category_id WHERE p.id = ?',
+          )
+          .get(item.product_id)
       : null;
-    const categoryId = product?.category_id;
-    const matched = categoryId
-      ? stations.find((s) => s.categoryIds.includes(categoryId))
-      : undefined;
+    const categoryId = product?.category_id != null ? String(product.category_id) : null;
+    const parentId = product?.parent_id != null ? String(product.parent_id) : null;
+    const matched =
+      (categoryId
+        ? restrictedStations.find((s) => s.categoryIds.includes(categoryId))
+        : undefined) ??
+      (parentId ? restrictedStations.find((s) => s.categoryIds.includes(parentId)) : undefined) ??
+      unrestrictedStation;
     if (matched) {
       if (!groups.has(matched.id)) {
         groups.set(matched.id, { stationName: matched.name, printer: matched.printer, items: [] });
@@ -1231,7 +1493,10 @@ router.post(
   asyncHandler(async (req: Request, res: Response) => {
     // Enforce master KOT printing toggle for all automatic and manual print requests.
     if (!isKotPrintingEnabled()) {
-      return res.status(403).json({ error: 'KOT printing is disabled for this business' });
+      return res.status(403).json({
+        error: 'KOT printing is disabled for this business',
+        code: 'KOT_PRINTING_DISABLED',
+      });
     }
     try {
       const { orderId, stationName, items, useUnicode = false } = req.body;
@@ -1244,6 +1509,30 @@ router.post(
       }
 
       const db = getDatabase();
+      const order: any = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId);
+      if (order?.release_status && order.release_status !== 'released') {
+        return res.status(409).json({
+          error: 'Cannot print KOT for a scheduled order before it is released to the kitchen',
+        });
+      }
+
+      const orderItems: any[] = order ? getEffectiveOrderItems(db, orderId) : [];
+      const storedItemsById = new Map<string, Record<string, unknown>>(
+        orderItems
+          .filter((row) => row?.id !== undefined && row?.id !== null)
+          .map((row) => [String(row.id), row]),
+      );
+      const kotSourceItems = (Array.isArray(items) ? items : orderItems).filter((item: any) => {
+        const stored =
+          item?.id !== undefined && item?.id !== null
+            ? storedItemsById.get(String(item.id))
+            : undefined;
+        return isKitchenItem(stored ?? item) && isKotItemPending(item?.status);
+      });
+      if (order && kotSourceItems.length === 0) {
+        return res.json({ success: true, skipped: true, warnings: [] });
+      }
+
       const printer = db
         .prepare(
           `SELECT * FROM printers
@@ -1259,15 +1548,11 @@ router.post(
           .json({ error: 'No default printer configured. Add a printer in Settings.' });
       }
 
-      const order: any = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId);
       if (!order) {
         return res.status(404).json({ error: 'Order not found' });
       }
 
       const kotLanguage = resolveTenantKotLanguage(db);
-
-      // Fetch order items from database
-      const orderItems: any[] = getEffectiveOrderItems(db, orderId);
 
       // Fetch table/customer info if available so backend KOT metadata matches
       // the browser and WebUSB paths.
@@ -1283,14 +1568,14 @@ router.post(
           .get(order.customer_id) as { name: string } | null;
         if (customer) order.customer = { name: customer.name };
       }
+      order.show_large_order_number =
+        tenantSettingValue(db, 'bill_show_large_order_number') !== 'false';
 
       // Specific station prints one ticket; unassigned item overrides route by station.
       let success = true;
       const warnings: NonNullable<Awaited<ReturnType<typeof printKOTDetailed>>['warnings']> = [];
       let failure: Awaited<ReturnType<typeof printKOTDetailed>> | null = null;
-      const kotSourceItems = (Array.isArray(items) ? items : orderItems).filter((item: any) =>
-        isKotItemPending(item?.status),
-      );
+      let failedPrinter: any = printer;
 
       if (stationName) {
         const station = stationName || 'Kitchen';
@@ -1324,23 +1609,34 @@ router.post(
           );
           success = success && result.ok;
           warnings.push(...(result.warnings || []));
-          if (!result.ok && !failure) failure = result;
+          if (!result.ok && !failure) {
+            failure = result;
+            failedPrinter = group.printer || printer;
+          }
         }
       }
 
       if (success) {
         res.json({ success: true, warnings });
       } else {
+        const connectionType =
+          failedPrinter?.connection_type === 'network' ||
+          failedPrinter?.connection_type === 'usb' ||
+          failedPrinter?.connection_type === 'webusb'
+            ? failedPrinter.connection_type
+            : 'unknown';
         res.status(502).json({
           error: failure?.detail || 'KOT print failed. Check printer connection.',
           detail: failure?.detail,
           failure_class: failure?.failureClass,
+          connection_type: connectionType,
           code: failure?.code,
           correlation_id: failure?.correlationId,
           stage: failure?.stage,
         });
       }
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[Print KOT] Error:', error);
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
@@ -1381,6 +1677,7 @@ router.get(
       );
       return res.json({ payment });
     } catch (error: unknown) {
+      res.locals.postHogError = error;
       console.error('[Delivery Slip Payment] Error:', error);
       return res.status(500).json({ error: 'Internal server error' });
     }
@@ -1484,8 +1781,164 @@ router.post(
       if (result.ok) {
         return res.json({ success: true, warnings: result.warnings || [] });
       }
+      const connectionType =
+        (printer as any)?.connection_type === 'network' ||
+        (printer as any)?.connection_type === 'usb' ||
+        (printer as any)?.connection_type === 'webusb'
+          ? (printer as any).connection_type
+          : 'unknown';
       return res.status(502).json({
         error: result.detail || 'Delivery slip print failed. Check printer connection.',
+        detail: result.detail,
+        failure_class: result.failureClass,
+        connection_type: connectionType,
+        code: result.code,
+        correlation_id: result.correlationId,
+        stage: result.stage,
+      });
+    } catch (error: unknown) {
+      res.locals.postHogError = error;
+      console.error('[Print Delivery Slip] Error:', error);
+      console.error('[API] Internal error:', error);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  }),
+);
+
+router.post(
+  '/print-payment-ticket',
+  requirePermission('printing.execute'),
+  asyncHandler(async (req: Request, res: Response) => {
+    try {
+      const orderId = req.body.orderId || req.body.order_id;
+      const printerId = req.body.printerId || req.body.printer_id;
+      const { useUnicode = false, preview = false } = req.body;
+      if (!orderId) {
+        return res.status(400).json({ error: 'orderId is required' });
+      }
+
+      const db = getDatabase();
+      let printer = printerId
+        ? db.prepare('SELECT * FROM printers WHERE id = ?').get(printerId)
+        : db
+            .prepare(
+              `SELECT * FROM printers
+               WHERE connection_type != 'webusb'
+               ORDER BY is_default DESC, name
+               LIMIT 1`,
+            )
+            .get() ||
+          db
+            .prepare(
+              `SELECT * FROM printers
+               WHERE connection_type = 'webusb'
+               ORDER BY is_default DESC, name
+               LIMIT 1`,
+            )
+            .get();
+
+      if (!printer && preview === true) {
+        printer = { id: 0, name: 'Default 80mm Preview', paper_width: '80mm' };
+      }
+
+      if (!printer) {
+        return res
+          .status(400)
+          .json({ error: 'No default printer configured. Add a printer in Settings.' });
+      }
+
+      const order = getOrderWithItems(db, Number(orderId));
+      if (!order) {
+        return res.status(404).json({ error: 'Order not found' });
+      }
+
+      let tableName: string | null = null;
+      if (order.table_id) {
+        const tableRow = db
+          .prepare('SELECT number FROM tables WHERE id = ?')
+          .get(order.table_id) as { number: string } | undefined;
+        tableName = tableRow?.number ?? null;
+      }
+
+      const rawItems = (order.items || []) as Array<{
+        status?: string;
+        product_name?: string;
+        quantity?: number;
+        unit_price?: number;
+        total?: number;
+      }>;
+      const items = rawItems
+        .filter((item) => !isTerminalItemStatus(item.status))
+        .map((item) => ({
+          product_name: item.product_name || '',
+          quantity: item.quantity || 1,
+          unit_price: item.unit_price || 0,
+          total: item.total || 0,
+        }));
+      const refundedItemsTotal = rawItems
+        .filter((item) => item.status === 'refunded')
+        .reduce((sum, item) => sum + Number(item.total || 0), 0);
+      const ticketTotal =
+        items.length === 0
+          ? 0
+          : Math.max(0, Number((Number(order.total || 0) - refundedItemsTotal).toFixed(4)));
+
+      const balanceRow = db
+        .prepare(
+          `SELECT COALESCE(SUM(CASE WHEN payment_status != 'refunded' THEN balance ELSE 0 END), 0) AS total_balance,
+                  COUNT(*) AS bill_count
+           FROM bills
+           WHERE order_id = ?`,
+        )
+        .get(order.id) as { total_balance: number; bill_count: number } | undefined;
+      const balance =
+        balanceRow && balanceRow.bill_count > 0 ? Number(balanceRow.total_balance) : ticketTotal;
+
+      const result = await printPaymentTicketDetailed(
+        {
+          id: order.id,
+          order_number: order.order_number,
+          type: order.type,
+          table_id: order.table_id,
+          table_name: tableName,
+          total: ticketTotal,
+          created_at: order.created_at,
+          scheduled_for: order.scheduled_for,
+        },
+        items,
+        {
+          balance: Number(balance),
+          useUnicode,
+          targetPrinter: printer,
+          signal: getHttpRequestSignal(req),
+          preview: Boolean(preview),
+        },
+      );
+
+      if (preview && result.ok) {
+        return res.json({
+          success: true,
+          preview: true,
+          bytes: result.bytes || [],
+          warnings: result.warnings || [],
+        });
+      }
+
+      if (result.ok && result.connection_type === 'webusb') {
+        return res.json({
+          success: true,
+          webusb: true,
+          bytes: Array.from(result.bytes || []),
+          printerName: (printer as { name?: string }).name,
+          warnings: result.warnings || [],
+        });
+      }
+
+      if (result.ok) {
+        return res.json({ success: true, warnings: result.warnings || [] });
+      }
+      return res.status(502).json({
+        error: result.detail || 'Payment ticket print failed. Check printer connection.',
         detail: result.detail,
         failure_class: result.failureClass,
         code: result.code,
@@ -1493,7 +1946,8 @@ router.post(
         stage: result.stage,
       });
     } catch (error: unknown) {
-      console.error('[Print Delivery Slip] Error:', error);
+      res.locals.postHogError = error;
+      console.error('[Print Payment Ticket] Error:', error);
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -1547,4 +2001,90 @@ function resolveTenantKotLanguage(db: ReturnType<typeof getDatabase>): string {
     tenantSettingValue(db, KOT_LANGUAGE_POLICY_KEY),
   ) as KotLanguagePolicy;
   return resolveKotLanguage(policy, tenantLanguage(db));
+}
+
+/**
+ * Automatically prints KOT tickets via configured backend printers when a
+ * scheduled order is released to the kitchen and `auto_print_kot` is enabled.
+ */
+export async function autoPrintReleasedOrderKot(
+  db: ReturnType<typeof getDatabase>,
+  orderId: string | number,
+  itemIds?: ReadonlySet<number>,
+): Promise<boolean> {
+  try {
+    if (!isKotPrintingEnabled()) return false;
+    if (tenantSettingValue(db, 'auto_print_kot') !== 'true') return false;
+
+    const printer = db
+      .prepare(
+        `SELECT * FROM printers
+         WHERE connection_type != 'webusb'
+         ORDER BY is_default DESC, name
+         LIMIT 1`,
+      )
+      .get();
+    if (!printer) return false;
+
+    const order = db
+      .prepare("SELECT * FROM orders WHERE id = ? AND release_status = 'released'")
+      .get(orderId) as
+      | (Record<string, unknown> & {
+          table_id?: string | number | null;
+          customer_id?: string | number | null;
+        })
+      | undefined;
+    if (!order) return false;
+
+    if (order.table_id) {
+      const table = db.prepare('SELECT number FROM tables WHERE id = ?').get(order.table_id) as
+        | { number: string }
+        | undefined;
+      if (table) order.table = { name: table.number };
+    }
+    if (order.customer_id) {
+      const customer = db
+        .prepare('SELECT name FROM customers WHERE id = ?')
+        .get(order.customer_id) as { name: string } | undefined;
+      if (customer) order.customer = { name: customer.name };
+    }
+    order.show_large_order_number =
+      tenantSettingValue(db, 'bill_show_large_order_number') !== 'false';
+
+    const kotLanguage = resolveTenantKotLanguage(db);
+    const useUnicode = tenantSettingValue(db, 'printer_use_unicode') === 'true';
+    const arabicShapingSetting = tenantSettingValue(db, 'printer_arabic_shaping');
+    const arabicShapingOverride =
+      arabicShapingSetting !== undefined ? arabicShapingSetting === 'true' : undefined;
+
+    const kotSourceItems = getEffectiveOrderItems(db, String(orderId)).filter(
+      (item) =>
+        (!itemIds || itemIds.has(Number(item.id))) &&
+        isKitchenItem(item) &&
+        isKotItemPending(item?.status),
+    );
+    if (kotSourceItems.length === 0) return false;
+
+    const groups = routeItemsToStations(db, kotSourceItems).filter((g) => g.items.length > 0);
+    let anyPrinted = false;
+    for (const group of groups) {
+      const result = await printKOTDetailed(
+        order as Parameters<typeof printKOTDetailed>[0],
+        group.items,
+        group.stationName,
+        useUnicode,
+        group.printer || undefined,
+        undefined,
+        arabicShapingOverride,
+        kotLanguage,
+      );
+      if (result.ok) anyPrinted = true;
+      else emitDomainEvent('printer.failed', { document: 'kot', order_id: String(orderId) });
+    }
+    if (anyPrinted) emitDomainEvent('kitchen.ticket_printed', { order_id: String(orderId) });
+    return anyPrinted;
+  } catch (error) {
+    console.error('[Scheduled Release KOT] Automatic KOT print failed:', error);
+    return false;
+  }
 }

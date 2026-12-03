@@ -42,7 +42,11 @@ const { authRoutes } = require('../main/routes/auth');
 
 function count(table: string): number {
   const db = getDatabase();
-  return (db.prepare(`SELECT COUNT(*) as count FROM ${table}`).get() as { count: number }).count;
+  return (
+    db.prepare(`SELECT COUNT(*) as count FROM ${table}`).get() as {
+      count: number;
+    }
+  ).count;
 }
 
 function setting(key: string): string | null {
@@ -362,7 +366,7 @@ async function main() {
         country: 'CA',
         currency: 'cad',
         timezone: 'America/Vancouver',
-        instagram_handle: '@'.repeat(150),
+        instagram_handle: 'first.cafe_1',
         // Deliberately sent as false: first-run setup no longer asks about
         // telemetry, it discloses it. The route must ignore this field
         // entirely rather than let a stale client switch telemetry off.
@@ -376,7 +380,10 @@ async function main() {
     assert.equal(count('users'), 1, 'setup creates the first owner');
     const ownerRow = getDatabase()
       .prepare('SELECT terms_accepted_at, pin_hash FROM users WHERE email = ?')
-      .get('owner@example.com') as { terms_accepted_at: string | null; pin_hash: string | null };
+      .get('owner@example.com') as {
+      terms_accepted_at: string | null;
+      pin_hash: string | null;
+    };
     assert.ok(
       ownerRow.terms_accepted_at,
       'terms acceptance is stamped with a timestamp on the owner record',
@@ -400,8 +407,8 @@ async function main() {
     );
     assert.equal(
       setting('instagram_handle'),
-      '@'.repeat(100),
-      'setup truncates overlong Instagram handles to 100 characters',
+      'first.cafe_1',
+      'setup persists the Instagram username',
     );
     assert.equal(setting('billing_type'), 'prepaid');
     assert.equal(setting('tables_required'), 'false');

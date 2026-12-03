@@ -31,7 +31,7 @@ moduleApi._resolveFilename = function (
 };
 
 const { generateCartItemId } = require('../frontend/src/lib/cart-identity');
-const { cartItemToOrderItem } = require('../frontend/src/lib/cart-order-item');
+const { cartItemToOrderItem, cartOrderItems } = require('../frontend/src/lib/cart-order-item');
 const { SHARED_GUEST, useCartStore } = require('../frontend/src/store/cart');
 
 const burger = { id: 'prod-burger', name: 'Burger', price: 10 } as any;
@@ -43,12 +43,12 @@ const guestsOf = () =>
 
 assert.equal(
   generateCartItemId('prod-1', null, [], ''),
-  generateCartItemId('prod-1', null, [], '', null),
+  generateCartItemId('prod-1', null, [], '', null, null),
   'a whole-table line keeps its existing identity',
 );
 assert.notEqual(
-  generateCartItemId('prod-1', null, [], '', 1),
-  generateCartItemId('prod-1', null, [], '', 2),
+  generateCartItemId('prod-1', null, [], '', null, 1),
+  generateCartItemId('prod-1', null, [], '', null, 2),
   'the same product for two guests is two lines',
 );
 
@@ -104,9 +104,28 @@ assert.deepEqual(
   'moving a line onto a guest merges it with that guest’s equal line',
 );
 
+const overridden = cart().items.find((item: any) => item.guest_number === 1);
+cart().setItemPriceOverride(overridden.id, { price: 8, reason: 'Regular' });
+assert.deepEqual(
+  guestsOf(),
+  [
+    ['prod-burger', 1, null],
+    ['prod-burger', 3, 1],
+  ],
+  'a price override keeps the line with its guest',
+);
+cart().clearPriceOverrides();
+assert.deepEqual(
+  guestsOf(),
+  [
+    ['prod-burger', 1, null],
+    ['prod-burger', 3, 1],
+  ],
+  'clearing overrides does not merge lines of different guests',
+);
+
 const payloadGuests = () =>
-  cart()
-    .orderItems()
+  cartOrderItems(cart())
     .map((item: any) => [item.quantity, item.guest_number ?? null])
     .sort();
 
@@ -145,9 +164,7 @@ assert.deepEqual(
 
 cart().setOrderType('takeaway');
 assert.equal(
-  cart()
-    .orderItems()
-    .every((item: any) => !('guest_number' in item)),
+  cartOrderItems(cart()).every((item: any) => !('guest_number' in item)),
   true,
   'a takeaway cart sends no guests',
 );

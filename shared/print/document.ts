@@ -29,6 +29,7 @@
  * by #449.
  */
 
+import { formatInstagramHandle } from '../instagram';
 import type { BilingualLabel } from './bilingual';
 import type { DirectionSpec } from './direction';
 import { resolveDirectionSpec, resolveValueDirection } from './direction';
@@ -191,6 +192,7 @@ export interface BusinessSnapshot {
   readonly showTableNumber: boolean;
   readonly showCustomerName: boolean;
   readonly showCustomerPhone: boolean;
+  readonly showLargeOrderNumber?: boolean;
   readonly showLogo?: boolean;
   readonly receiptLogo?: string;
   readonly receiptLogoRaster?: string;
@@ -274,6 +276,10 @@ export interface DocumentMetaBlock {
   /** Date label for layouts that print a labeled date line (e.g. compact). */
   readonly dateLabel: SemanticLabel;
   readonly invoiceNumber: DirectionalText;
+  /** Underlying order number preserved even when billNumber is a distinct INV-... sequence. */
+  readonly orderNumber?: DirectionalText | null;
+  /** Whether the customer receipt should render a large bold order number callout banner. */
+  readonly showLargeOrderNumber?: boolean;
   /** Canonical stored timestamp; presentation formatting is a renderer duty. */
   readonly timestamp: DirectionalText;
   /** Table reference with its (uninterpolated) label concept. */
@@ -602,7 +608,7 @@ export function buildBillDocument(printData: PrintData, printContext: PrintConte
     name: business.showName ? optionalDirectional(business.name, base) : null,
     address: business.showAddress ? optionalDirectional(business.address, base) : null,
     phone: business.showPhone ? optionalDirectional(business.phone, base) : null,
-    instagramHandle: optionalDirectional(business.instagramHandle, base),
+    instagramHandle: optionalDirectional(formatInstagramHandle(business.instagramHandle), base),
     taxId: showTaxIdLine
       ? Object.freeze({
           label: literalLabel(business.taxIdLabel.length > 0 ? business.taxIdLabel : 'Tax ID'),
@@ -615,6 +621,7 @@ export function buildBillDocument(printData: PrintData, printContext: PrintConte
         : null,
   });
 
+  const rawOrderNumber = order.orderNumber.trim();
   const meta: DocumentMetaBlock = Object.freeze({
     kind: 'document-meta',
     direction: base,
@@ -626,6 +633,8 @@ export function buildBillDocument(printData: PrintData, printContext: PrintConte
       bill.billNumber.length > 0 ? bill.billNumber : order.orderNumber,
       base,
     ),
+    orderNumber: rawOrderNumber.length > 0 ? directionalText(rawOrderNumber, base) : null,
+    showLargeOrderNumber: business.showLargeOrderNumber === true,
     timestamp: directionalText(order.createdAt, base),
     table:
       business.showTableNumber && order.tableName.length > 0
@@ -870,6 +879,8 @@ export interface KotOrderSnapshot {
   readonly orderType: string;
   /** Customer display name, when the order carries one. */
   readonly customerName?: string;
+  /** Order-level notes (allergy alerts, packing instructions), when present. */
+  readonly orderNotes?: string;
 }
 
 /**
@@ -880,6 +891,7 @@ export interface KotPrintData {
   readonly stationName: string;
   readonly order: KotOrderSnapshot;
   readonly items: readonly KotItemSnapshot[];
+  readonly showLargeOrderNumber?: boolean;
 }
 
 /** Ticket header: banner, station, order number, table, type, optional customer, time. */
@@ -891,6 +903,8 @@ export interface KotHeaderBlock {
   readonly stationName: DirectionalText;
   readonly orderNumberLabel: SemanticLabel;
   readonly orderNumber: DirectionalText;
+  /** Whether the KOT header should render a large bold order number callout banner. */
+  readonly showLargeOrderNumber?: boolean;
   /** Table reference with its (uninterpolated) label concept. */
   readonly table: { readonly label: SemanticLabel; readonly name: DirectionalText } | null;
   readonly orderType: {
@@ -902,6 +916,8 @@ export interface KotHeaderBlock {
   readonly timeLabel: SemanticLabel;
   /** Canonical stored timestamp; presentation formatting is a renderer duty. */
   readonly timestamp: DirectionalText;
+  /** Order-level notes rendered as a highlighted banner above the items. */
+  readonly orderNotes?: { readonly label: SemanticLabel; readonly text: DirectionalText } | null;
 }
 
 /** Ordered kitchen item rows with addons and preparation instructions. */
@@ -1376,6 +1392,9 @@ function isPrintDocumentBlock(value: unknown): value is PrintDocumentBlock {
         isSemanticLabel(value.billNumberLabel) &&
         isSemanticLabel(value.dateLabel) &&
         isDirectionalText(value.invoiceNumber) &&
+        (value.orderNumber === undefined || isOptionalDirectionalText(value.orderNumber)) &&
+        (value.showLargeOrderNumber === undefined ||
+          typeof value.showLargeOrderNumber === 'boolean') &&
         isDirectionalText(value.timestamp) &&
         (value.table === null ||
           (isRecord(value.table) &&
@@ -1528,6 +1547,8 @@ function isKotDocumentBlock(value: unknown): value is KotDocumentBlock {
       isDirectionalText(value.stationName) &&
       isSemanticLabel(value.orderNumberLabel) &&
       isDirectionalText(value.orderNumber) &&
+      (value.showLargeOrderNumber === undefined ||
+        typeof value.showLargeOrderNumber === 'boolean') &&
       (value.table === null ||
         (isRecord(value.table) &&
           isSemanticLabel(value.table.label) &&
@@ -1542,7 +1563,12 @@ function isKotDocumentBlock(value: unknown): value is KotDocumentBlock {
           isSemanticLabel(value.customer.label) &&
           isDirectionalText(value.customer.name))) &&
       isSemanticLabel(value.timeLabel) &&
-      isDirectionalText(value.timestamp)
+      isDirectionalText(value.timestamp) &&
+      (value.orderNotes === undefined ||
+        value.orderNotes === null ||
+        (isRecord(value.orderNotes) &&
+          isSemanticLabel(value.orderNotes.label) &&
+          isDirectionalText(value.orderNotes.text)))
     );
   }
   if (value.kind !== 'kot-items' || !Array.isArray(value.rows)) return false;
@@ -1603,6 +1629,9 @@ export function buildKotDocument(printData: KotPrintData, printContext: PrintCon
     stationName: directionalText(String(printData.stationName ?? ''), base),
     orderNumberLabel: resolveSemanticLabel(labels, 'pos.orderNumber'),
     orderNumber: directionalText(String(printData.order?.orderNumber ?? ''), base),
+    ...(typeof printData.showLargeOrderNumber === 'boolean'
+      ? { showLargeOrderNumber: printData.showLargeOrderNumber }
+      : {}),
     table:
       typeof printData.order?.tableName === 'string' && printData.order.tableName.length > 0
         ? Object.freeze({
@@ -1627,6 +1656,14 @@ export function buildKotDocument(printData: KotPrintData, printContext: PrintCon
         : null,
     timeLabel: resolveSemanticLabel(labels, 'print.time'),
     timestamp: directionalText(String(printData.order?.createdAt ?? ''), base),
+    orderNotes:
+      typeof printData.order?.orderNotes === 'string' &&
+      printData.order.orderNotes.trim().length > 0
+        ? Object.freeze({
+            label: resolveSemanticLabel(labels, 'print.note'),
+            text: directionalText(printData.order.orderNotes.trim(), base),
+          })
+        : null,
   });
 
   const items: KotItemsBlock = Object.freeze({

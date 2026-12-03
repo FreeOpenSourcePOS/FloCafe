@@ -3,13 +3,17 @@
 import axios, { AxiosInstance } from 'axios';
 import toast from 'react-hot-toast';
 import {
+  ArrowRightLeft,
   Bell,
   CheckCircle2,
   ChefHat,
   Circle,
+  Delete,
   Flame,
+  KeyRound,
   LayoutGrid,
   LogOut,
+  Mail,
   Minus,
   Plus,
   RefreshCw,
@@ -21,23 +25,29 @@ import {
   UserRound,
 } from 'lucide-react';
 import { Drawer, DrawerContent, DrawerTrigger } from '@/components/ui/drawer';
-import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { parsePhone } from '@/lib/phone';
-import { getLanguageDirection, getLanguageLocale, useSyncServerLanguage } from '@/lib/i18n';
+import { useSyncServerLanguage } from '@/lib/i18n';
 import { useTranslations, type AppConfig } from 'use-intl';
 import { Ltr } from '@/components/layout/Ltr';
 import { toastApiError } from '@/lib/api-error';
+import { parseLoginFailure } from '@/lib/login-errors';
 import { formatCurrencyForTenant } from '@/lib/countries';
 import { createPaymentIdempotencyKey } from '@/lib/payment-idempotency';
 import { formatItemHeading } from '@/lib/printer/item-heading';
-import { usePosSettingsStore } from '@/store/pos-settings';
-import { printerService } from '@/lib/printer/PrinterService';
 import { generateCartItemId } from '@/lib/cart-identity';
 import { productNeedsCustomizer, scannedVariantNeedsCustomizer } from '@/lib/product-variants';
 import AddonModal from '@/components/pos/AddonModal';
 import ProductGrid from '@/components/pos/ProductGrid';
+import type { PosCategorySort, PosItemSort } from '@/lib/pos-sort';
+import MoveTableModal from '@/components/tables/MoveTableModal';
+import { AccountCredentialsDialog } from '@/components/auth/AccountCredentialsDialog';
+import { ROLE_LABEL_KEYS } from '@/lib/i18n-enums';
+import { tenantCan } from '@/lib/permissions';
 import type {
-  Order as FullOrder,
+  Table as FullTable,
+  Tenant,
   Product,
   Addon,
   CartItem,
@@ -45,8 +55,18 @@ import type {
   ProductVariant,
 } from '@/lib/types';
 import { cartItemToOrderItem } from '@/lib/cart-order-item';
+import { SoundAlertCenter } from '@/components/sound/SoundAlertCenter';
+import { soundTransport } from '@/lib/sound/client';
 
-type User = { id: string; name: string; email: string; role: string };
+type User = {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  has_pin?: boolean;
+  permission_ids?: string[];
+};
+type PinUser = { id: string; name: string; role: string };
 type Table = {
   id: string;
   name?: string;
@@ -78,6 +98,8 @@ type ServerAppInfo = {
   currency_symbol: string;
   currency_position: 'prefix' | 'suffix';
   currency_fraction_digits: number;
+  category_sort?: PosCategorySort;
+  item_sort?: PosItemSort;
 };
 
 type ServerAppKey = keyof AppConfig['Messages']['serverApp'];
@@ -88,7 +110,7 @@ function createApi(): AxiosInstance {
   const api = axios.create({ baseURL: window.location.origin, timeout: 10000 });
   api.interceptors.request.use((config) => {
     const token = localStorage.getItem(TOKEN_KEY);
-    if (token) config.headers.Authorization = `Bearer ${token}`;
+    if (token && !config.headers.Authorization) config.headers.Authorization = `Bearer ${token}`;
     return config;
   });
   api.interceptors.response.use(
@@ -149,6 +171,7 @@ function money(value: number | string, regional: ServerAppInfo | null) {
 
 type SendSnapshot = {
   tableId: string;
+  requestTableId?: string;
   tableName: string | undefined;
   orderId: number | null;
   orderCustomer: Order['customer'] | null;
@@ -173,7 +196,6 @@ function sendAttemptSignature(
 export default function ServerStandalonePage() {
   // Syncs tenant language preference from /api/server-app/info.
   useSyncServerLanguage('/api/server-app/info');
-  const language = usePosSettingsStore((state) => state.language);
   const t = useTranslations('serverApp');
   const tAuth = useTranslations('auth');
   const tTables = useTranslations('tables');
@@ -181,15 +203,26 @@ export default function ServerStandalonePage() {
   const tNav = useTranslations('nav');
   const tPos = useTranslations('pos');
   const tSettings = useTranslations('settings');
+  const tStaff = useTranslations('staff');
 
   // Fall back to caller-supplied localized message for server-app errors without dotted error codes.
   const apiErrorT = (key: string): string => key;
   const api = useMemo(() => (typeof window !== 'undefined' ? createApi() : null), []);
+  const soundClient = useMemo(() => (api ? soundTransport(api, '/api') : null), [api]);
   const [loading, setLoading] = useState(true);
   const [loginLoading, setLoginLoading] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
+  const [pinRoster, setPinRoster] = useState<
+    { status: 'loading' | 'error' } | { status: 'ready'; users: PinUser[] }
+  >({ status: 'loading' });
+  const [pinRosterAttempt, setPinRosterAttempt] = useState(0);
+  const pinUsers = pinRoster.status === 'ready' ? pinRoster.users : [];
+  const [selectedPinUser, setSelectedPinUser] = useState<PinUser | null>(null);
+  const [pin, setPin] = useState('');
+  const [pinError, setPinError] = useState('');
+  const [signInMode, setSignInMode] = useState<'pin' | 'password' | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [disabled, setDisabled] = useState(false);
   const [regional, setRegional] = useState<ServerAppInfo | null>(null);
@@ -209,6 +242,8 @@ export default function ServerStandalonePage() {
   const [addonModalVariant, setAddonModalVariant] = useState<ProductVariant | null>(null);
   const [editingDraftLine, setEditingDraftLine] = useState<DraftLine | null>(null);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
+  const [moveTableModalOpen, setMoveTableModalOpen] = useState(false);
+  const [credentialsOpen, setCredentialsOpen] = useState(false);
   const [currentOrder, setCurrentOrder] = useState<Order | null>(null);
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
@@ -236,15 +271,76 @@ export default function ServerStandalonePage() {
   const orderLoadedTableIdRef = useRef('');
   const orderLookupFailedRef = useRef(false);
   const orderLoadSeqRef = useRef(0);
+  const authSessionSeqRef = useRef(0);
+  const activeUserIdRef = useRef<string | null>(null);
+  const [autoLockMinutes, setAutoLockMinutes] = useState(0);
+  const lastActivityRef = useRef(0);
+  const liveDraftRef = useRef({
+    tableId: '',
+    draft: [] as DraftLine[],
+    customerName: '',
+    customerPhone: '',
+    orderNotes: '',
+  });
+  const suspendedDraftRef = useRef<
+    | (typeof liveDraftRef.current & {
+        ownerId: string;
+        attempt: typeof sendAttemptRef.current;
+      })
+    | null
+  >(null);
+
+  useEffect(() => {
+    liveDraftRef.current = {
+      tableId: selectedTableId,
+      draft,
+      customerName,
+      customerPhone,
+      orderNotes,
+    };
+  }, [selectedTableId, draft, customerName, customerPhone, orderNotes]);
+
+  const loadUser = useCallback(async () => {
+    if (!api || sendInFlightRef.current) return;
+    const requestToken = localStorage.getItem(TOKEN_KEY);
+    if (!requestToken) return;
+    const sessionSeq = authSessionSeqRef.current;
+    const res = await api.get('/api/auth/me');
+    if (
+      sendInFlightRef.current ||
+      sessionSeq !== authSessionSeqRef.current ||
+      localStorage.getItem(TOKEN_KEY) !== requestToken ||
+      !res.data?.user
+    ) {
+      return;
+    }
+    const nextUser: User = res.data.user;
+    setUser((prev) => {
+      if (!prev || prev.id !== nextUser.id) return prev;
+      if (
+        prev.role === nextUser.role &&
+        prev.name === nextUser.name &&
+        prev.email === nextUser.email &&
+        prev.has_pin === nextUser.has_pin &&
+        (prev.permission_ids || []).join(',') === (nextUser.permission_ids || []).join(',')
+      ) {
+        return prev;
+      }
+      return nextUser;
+    });
+  }, [api]);
 
   async function loadAll(options?: { allowWhileSending?: boolean }) {
     if (!api) return;
     if (sendInFlightRef.current && !options?.allowWhileSending) return;
+    const session = authSessionSeqRef.current;
+    const token = localStorage.getItem(TOKEN_KEY);
     const [categoriesRes, productsRes, tablesRes] = await Promise.all([
       api.get('/api/categories', { params: { active: 'true' } }),
       api.get('/api/products', { params: { active: 'true' } }),
       api.get('/api/tables', { params: { active: 'true' } }),
     ]);
+    if (session !== authSessionSeqRef.current || token !== localStorage.getItem(TOKEN_KEY)) return;
     if (sendInFlightRef.current && !options?.allowWhileSending) return;
     setCategories(categoriesRes.data.categories || []);
     setProducts(productsRes.data.products || []);
@@ -277,7 +373,7 @@ export default function ServerStandalonePage() {
         params: {
           table_id: tableId,
           type: 'dine_in',
-          status: 'pending,preparing,ready',
+          status: 'pending,preparing,ready,served',
           per_page: 1,
         },
       });
@@ -290,10 +386,13 @@ export default function ServerStandalonePage() {
       }
       const order = res.data.orders?.[0] || null;
       setCurrentOrder(order);
+      const suspended = suspendedDraftRef.current;
       const pendingAttempt =
         sendAttemptRef.current?.snapshot.tableId === tableId
           ? sendAttemptRef.current.snapshot
-          : null;
+          : suspended?.ownerId === activeUserIdRef.current && suspended.tableId === tableId
+            ? suspended
+            : null;
       if (pendingAttempt) {
         setCustomerName(pendingAttempt.customerName);
         setCustomerPhone(pendingAttempt.customerPhone);
@@ -304,6 +403,7 @@ export default function ServerStandalonePage() {
         setCustomerName('');
         setCustomerPhone('');
       }
+      if (suspended && !sendInFlightRef.current) suspendedDraftRef.current = null;
       setCustomerMatch(null);
       setCustomerSearched(false);
       orderLoadedTableIdRef.current = tableId;
@@ -347,8 +447,136 @@ export default function ServerStandalonePage() {
     };
   }, [api]);
 
+  const userId = user?.id;
+
   useEffect(() => {
-    if (!user || !api) return;
+    activeUserIdRef.current = userId ?? null;
+  }, [userId]);
+
+  useEffect(() => {
+    if (!api || user || disabled || loading) return;
+    let cancelled = false;
+    api
+      .get('/api/auth/pin-users')
+      .then((res) => {
+        if (cancelled) return;
+        setPinRoster(
+          Array.isArray(res.data?.users)
+            ? { status: 'ready', users: res.data.users }
+            : { status: 'error' },
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setPinRoster({ status: 'error' });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [api, user, disabled, loading, pinRosterAttempt]);
+
+  useEffect(() => {
+    if (!api || !userId) return;
+    let cancelled = false;
+    const session = authSessionSeqRef.current;
+    const token = localStorage.getItem(TOKEN_KEY);
+    const refresh = () => {
+      api
+        .get('/api/settings/auto_lock_minutes')
+        .then((response) => {
+          if (
+            cancelled ||
+            session !== authSessionSeqRef.current ||
+            token !== localStorage.getItem(TOKEN_KEY)
+          )
+            return;
+          const minutes = Number(response.data?.setting?.value);
+          if ([0, 1, 5, 15, 30].includes(minutes)) setAutoLockMinutes(minutes);
+        })
+        .catch(() => {});
+    };
+    lastActivityRef.current = Date.now();
+    refresh();
+    window.addEventListener('focus', refresh);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('focus', refresh);
+    };
+  }, [api, userId]);
+
+  useEffect(() => {
+    if (!api || !userId || autoLockMinutes <= 0) return;
+    const timeout = autoLockMinutes * 60_000;
+    let timer: ReturnType<typeof setTimeout>;
+    let locked = false;
+    const lock = () => {
+      if (locked) return;
+      locked = true;
+      const token = localStorage.getItem(TOKEN_KEY);
+      suspendedDraftRef.current = {
+        ...liveDraftRef.current,
+        ownerId: userId,
+        attempt: sendAttemptRef.current,
+      };
+      authSessionSeqRef.current += 1;
+      orderLoadSeqRef.current += 1;
+      sendSeqRef.current += 1;
+      cancelPendingCustomerLookup();
+      localStorage.removeItem(TOKEN_KEY);
+      sendAttemptRef.current = null;
+      selectedTableIdRef.current = '';
+      orderLoadedTableIdRef.current = '';
+      activeUserIdRef.current = null;
+      setUser(null);
+      setEmail('');
+      setPassword('');
+      setDraft([]);
+      setOrderNotes('');
+      setCustomerName('');
+      setCustomerPhone('');
+      setCustomerMatch(null);
+      setCustomerSearched(false);
+      setSelectedTableId('');
+      setOrderLoadedTableId('');
+      setCurrentOrder(null);
+      setAddonModalProduct(null);
+      setEditingDraftLine(null);
+      setMoveTableModalOpen(false);
+      setMobileCartOpen(false);
+      setAutoLockMinutes(0);
+      if (token)
+        void api
+          .post('/api/auth/logout', {}, { headers: { Authorization: `Bearer ${token}` } })
+          .catch(() => {});
+    };
+    const check = () => {
+      const remaining = timeout - (Date.now() - lastActivityRef.current);
+      if (remaining <= 0) lock();
+      else timer = setTimeout(check, remaining);
+    };
+    const activity = () => {
+      lastActivityRef.current = Date.now();
+      clearTimeout(timer);
+      timer = setTimeout(check, timeout);
+    };
+    const visible = () => {
+      if (document.visibilityState === 'visible') {
+        clearTimeout(timer);
+        check();
+      }
+    };
+    const events = ['pointerdown', 'keydown', 'touchstart', 'wheel', 'mousemove'] as const;
+    events.forEach((event) => window.addEventListener(event, activity, { passive: true }));
+    document.addEventListener('visibilitychange', visible);
+    check();
+    return () => {
+      clearTimeout(timer);
+      events.forEach((event) => window.removeEventListener(event, activity));
+      document.removeEventListener('visibilitychange', visible);
+    };
+  }, [api, userId, autoLockMinutes]);
+
+  useEffect(() => {
+    if (!userId || !api) return;
     let cancelled = false;
     Promise.all([
       api.get('/api/categories', { params: { active: 'true' } }),
@@ -371,10 +599,10 @@ export default function ServerStandalonePage() {
     return () => {
       cancelled = true;
     };
-  }, [api, selectedTableId, user, t]);
+  }, [api, selectedTableId, userId, t]);
 
   useEffect(() => {
-    if (!selectedTableId || !user || !api) return;
+    if (!selectedTableId || !userId || !api) return;
     let cancelled = false;
     const loadSeq = ++orderLoadSeqRef.current;
     const targetTableId = selectedTableId;
@@ -386,7 +614,7 @@ export default function ServerStandalonePage() {
         params: {
           table_id: targetTableId,
           type: 'dine_in',
-          status: 'pending,preparing,ready',
+          status: 'pending,preparing,ready,served',
           per_page: 1,
         },
       })
@@ -401,10 +629,13 @@ export default function ServerStandalonePage() {
         }
         const order = res.data.orders?.[0] || null;
         setCurrentOrder(order);
+        const suspended = suspendedDraftRef.current;
         const pendingAttempt =
           sendAttemptRef.current?.snapshot.tableId === targetTableId
             ? sendAttemptRef.current.snapshot
-            : null;
+            : suspended?.ownerId === activeUserIdRef.current && suspended.tableId === targetTableId
+              ? suspended
+              : null;
         if (pendingAttempt) {
           setCustomerName(pendingAttempt.customerName);
           setCustomerPhone(pendingAttempt.customerPhone);
@@ -415,6 +646,7 @@ export default function ServerStandalonePage() {
           setCustomerName('');
           setCustomerPhone('');
         }
+        if (suspended && !sendInFlightRef.current) suspendedDraftRef.current = null;
         setCustomerMatch(null);
         setCustomerSearched(false);
         orderLoadedTableIdRef.current = targetTableId;
@@ -436,7 +668,18 @@ export default function ServerStandalonePage() {
     return () => {
       cancelled = true;
     };
-  }, [api, selectedTableId, user]);
+  }, [api, selectedTableId, userId]);
+
+  useEffect(() => {
+    if (!userId || !api) return;
+    const onFocus = () => {
+      loadUser().catch(() => {});
+    };
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [api, loadUser, userId]);
 
   useEffect(() => {
     return () => {
@@ -510,6 +753,7 @@ export default function ServerStandalonePage() {
       return;
     }
     selectedTableIdRef.current = tableId;
+    setMoveTableModalOpen(false);
     orderLookupFailedRef.current = false;
     orderLoadedTableIdRef.current = '';
     setOrderLoadedTableId('');
@@ -528,8 +772,8 @@ export default function ServerStandalonePage() {
   function handleRefresh() {
     if (sendInFlightRef.current) return;
     const tableId = selectedTableIdRef.current;
-    Promise.all([loadAll(), tableId ? loadOrder(tableId) : Promise.resolve()]).catch(() =>
-      toast.error(t('refreshFailed')),
+    Promise.all([loadUser(), loadAll(), tableId ? loadOrder(tableId) : Promise.resolve()]).catch(
+      () => toast.error(t('refreshFailed')),
     );
   }
 
@@ -551,6 +795,38 @@ export default function ServerStandalonePage() {
     setEditingDraftLine(line);
   }
 
+  function applyAuthenticatedSession(accessToken: string, loggedInUser: User) {
+    authSessionSeqRef.current += 1;
+    localStorage.setItem(TOKEN_KEY, accessToken);
+    const suspended = suspendedDraftRef.current;
+    if (suspended && suspended.ownerId === loggedInUser.id) {
+      selectedTableIdRef.current = suspended.tableId;
+      setSelectedTableId(suspended.tableId);
+      setDraft(suspended.draft);
+      setCustomerName(suspended.customerName);
+      setCustomerPhone(suspended.customerPhone);
+      setOrderNotes(suspended.orderNotes);
+      sendAttemptRef.current = suspended.attempt;
+    } else if (suspended) {
+      const hadDraft =
+        suspended.draft.length > 0 ||
+        Boolean(suspended.attempt) ||
+        Boolean(suspended.orderNotes.trim()) ||
+        Boolean(suspended.customerName.trim()) ||
+        Boolean(suspended.customerPhone.trim());
+      suspendedDraftRef.current = null;
+      if (hadDraft) {
+        toast(t('draftDiscardedOnUserChange'));
+      }
+    }
+    setSelectedPinUser(null);
+    setPin('');
+    setPinError('');
+    activeUserIdRef.current = loggedInUser.id;
+    setPinRoster({ status: 'loading' });
+    setUser(loggedInUser);
+  }
+
   async function handleLogin(event: FormEvent) {
     event.preventDefault();
     if (!api) return;
@@ -561,8 +837,7 @@ export default function ServerStandalonePage() {
         password,
         remember_me: rememberMe,
       });
-      localStorage.setItem(TOKEN_KEY, res.data.access_token);
-      setUser(res.data.user);
+      applyAuthenticatedSession(res.data.access_token, res.data.user);
     } catch (error: unknown) {
       toastApiError(error, t('signInFailed'), apiErrorT);
     } finally {
@@ -570,7 +845,59 @@ export default function ServerStandalonePage() {
     }
   }
 
+  function appendPinDigit(digit: string) {
+    setPinError('');
+    setPin((prev) => (prev.length < 6 ? prev + digit : prev));
+  }
+
+  function backspacePin() {
+    setPinError('');
+    setPin((prev) => prev.slice(0, -1));
+  }
+
+  function clearPin() {
+    setPinError('');
+    setPin('');
+  }
+
+  async function handlePinLogin(event?: FormEvent) {
+    event?.preventDefault();
+    if (!api || !selectedPinUser || pin.length < 4 || loginLoading) return;
+    setPinError('');
+    setLoginLoading(true);
+    try {
+      const res = await api.post('/api/auth/pin-login', {
+        user_id: selectedPinUser.id,
+        pin,
+        remember_me: rememberMe,
+      });
+      applyAuthenticatedSession(res.data.access_token, res.data.user);
+    } catch (error: unknown) {
+      const failure = parseLoginFailure(error);
+      let msg = failure.message || t('signInFailed');
+      if (failure.status === 401) {
+        const remaining = failure.attemptsRemaining;
+        if (remaining === 0) {
+          msg = tAuth('lockedOut', { minutes: failure.lockoutMinutes ?? 15 });
+        } else if (typeof remaining === 'number' && remaining < 4) {
+          msg = `${tAuth('invalidCredentials')} ${tAuth('attemptsRemaining', { count: remaining })}`;
+        } else {
+          msg = tAuth('invalidCredentials');
+        }
+      } else if (failure.status === 429) {
+        msg = tAuth('lockedOut', { minutes: failure.lockoutMinutes ?? 15 });
+      } else if (failure.status === undefined) {
+        msg = tAuth('connectionFailed');
+      }
+      setPinError(msg);
+      setPin('');
+    } finally {
+      setLoginLoading(false);
+    }
+  }
+
   async function logout() {
+    authSessionSeqRef.current += 1;
     try {
       await api?.post('/api/auth/logout');
     } catch {}
@@ -686,6 +1013,8 @@ export default function ServerStandalonePage() {
   async function ensureCustomer(
     submittedName: string,
     submittedPhone: string,
+    token: string,
+    isCurrent: () => boolean,
   ): Promise<string | null> {
     if (!api) return null;
     const name = submittedName.trim();
@@ -698,87 +1027,78 @@ export default function ServerStandalonePage() {
       try {
         const lookup = await api.get('/api/crm/lookup', {
           params: { phone: normalizedPhone },
+          headers: { Authorization: `Bearer ${token}` },
         });
+        if (!isCurrent()) throw new Error('Session changed');
         if (lookup.data.found && lookup.data.customer?.id) return lookup.data.customer.id;
-      } catch {}
+      } catch {
+        if (!isCurrent()) throw new Error('Session changed');
+      }
     }
+    if (!isCurrent()) throw new Error('Session changed');
     const fallbackName = name || t('guestFallbackName', { last4: rawPhone.slice(-4) });
-    const res = await api.post('/api/customers', {
-      name: fallbackName,
-      phone: normalizedPhone || undefined,
-    });
+    const res = await api.post(
+      '/api/customers',
+      {
+        name: fallbackName,
+        phone: normalizedPhone || undefined,
+      },
+      { headers: { Authorization: `Bearer ${token}` } },
+    );
+    if (!isCurrent()) throw new Error('Session changed');
     return res.data.customer?.id || null;
   }
 
-  // Falls back to this device's browser print dialog when no hardware printer is configured (400).
-  async function printKotForOrder(orderId: number, orderForPrint: Record<string, unknown>) {
-    if (!api) return;
+  // Stays quiet on 400 (no hardware printer configured) so tableside devices never open window.print().
+  async function printKotForOrder(
+    orderId: number,
+    orderForPrint: Record<string, unknown>,
+    token: string,
+    isCurrent: () => boolean,
+  ) {
+    if (!api || !isCurrent()) return;
     try {
-      await api.post('/api/printers/print-kot', {
-        orderId,
-        items: orderForPrint.items,
-      });
-      return;
+      await api.post(
+        '/api/printers/print-kot',
+        {
+          orderId,
+          items: orderForPrint.items,
+        },
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
     } catch (printError: unknown) {
+      if (!isCurrent()) return;
       const status = axios.isAxiosError(printError) ? printError.response?.status : undefined;
-      if (status !== 400) {
-        toastApiError(printError, t('kotPrintFailed'), apiErrorT);
-        return;
-      }
-    }
-    try {
-      const { generateKotHtml, resolveKotTicketLanguage } =
-        await import('@/lib/printer/kot-web-print');
-      const html = generateKotHtml(orderForPrint as unknown as FullOrder, {
-        paperWidth: 80,
-        language: resolveKotTicketLanguage(),
-        stationName: t('kitchen'),
-      });
-      await printerService.printViaBrowser(html, 80);
-    } catch (fallbackError: unknown) {
-      toastApiError(fallbackError, t('kotPrintFailed'), apiErrorT);
+      const errorCode = axios.isAxiosError(printError)
+        ? (printError.response?.data as { code?: unknown } | undefined)?.code
+        : undefined;
+      if (status === 400 || (status === 403 && errorCode === 'KOT_PRINTING_DISABLED')) return;
+      toastApiError(printError, t('kotPrintFailed'), apiErrorT);
     }
   }
 
-  // Same browser-print fallback as KOT above on 400; stays quiet on 403 (owner hasn't enabled server bill printing).
-  async function printOrderSlip(orderId: number, orderForPrint: Record<string, unknown>) {
-    if (!api) return;
+  // Stays quiet on 400 (no hardware printer configured) and 403 (owner hasn't enabled server bill printing).
+  async function printOrderSlip(
+    orderId: number,
+    _orderForPrint: Record<string, unknown>,
+    token: string,
+    isCurrent: () => boolean,
+  ) {
+    if (!api || !isCurrent()) return;
     try {
-      await api.post('/api/printers/print-bill', { orderId });
-      return;
-    } catch (printError: unknown) {
-      const status = axios.isAxiosError(printError) ? printError.response?.status : undefined;
-      if (status === 403) return;
-      if (status !== 400) {
-        toastApiError(printError, t('billPrintFailed'), apiErrorT);
-        return;
-      }
-    }
-    try {
-      const { generateOrderSlipHtml } = await import('@/lib/printer/order-slip-web-print');
-      const html = generateOrderSlipHtml(
-        orderForPrint as unknown as FullOrder,
-        {
-          title: t('orderSlipTitle'),
-          subtotal: t('orderSlipSubtotal'),
-          discount: t('orderSlipDiscount'),
-          serviceCharge: t('orderSlipServiceCharge'),
-          deliveryCharge: t('orderSlipDeliveryCharge'),
-          packagingCharge: t('orderSlipPackagingCharge'),
-          tax: t('orderSlipTax'),
-          total: t('orderSlipTotal'),
-        },
-        {
-          paperWidth: 80,
-          country: regional?.country,
-          currency: regional?.currency,
-          locale: getLanguageLocale(language),
-          direction: getLanguageDirection(language),
-        },
+      await api.post(
+        '/api/printers/print-bill',
+        { orderId },
+        { headers: { Authorization: `Bearer ${token}` } },
       );
-      await printerService.printViaBrowser(html, 80);
-    } catch (fallbackError: unknown) {
-      toastApiError(fallbackError, t('billPrintFailed'), apiErrorT);
+    } catch (printError: unknown) {
+      if (!isCurrent()) return;
+      const status = axios.isAxiosError(printError) ? printError.response?.status : undefined;
+      const errorCode = axios.isAxiosError(printError)
+        ? (printError.response?.data as { code?: unknown } | undefined)?.code
+        : undefined;
+      if (status === 400 || (status === 403 && errorCode === 'BILL_PRINTING_DISABLED')) return;
+      toastApiError(printError, t('billPrintFailed'), apiErrorT);
     }
   }
 
@@ -792,6 +1112,13 @@ export default function ServerStandalonePage() {
     ) {
       return;
     }
+    const requestToken = localStorage.getItem(TOKEN_KEY);
+    const requestSession = authSessionSeqRef.current;
+    const requestOwner = user?.id;
+    if (!requestToken || !requestOwner) return;
+    const isCurrent = () =>
+      authSessionSeqRef.current === requestSession &&
+      localStorage.getItem(TOKEN_KEY) === requestToken;
     const snapshotTable = tables.find((table) => table.id === selectedTableId) || null;
     const candidateSnapshot: SendSnapshot = {
       tableId: selectedTableId,
@@ -824,14 +1151,21 @@ export default function ServerStandalonePage() {
       };
     }
     const { nonce, snapshot } = sendAttemptRef.current;
-    const idempotencyKey = `server-app-${snapshot.tableId}-${nonce}`;
+    const requestTableId = snapshot.requestTableId ?? snapshot.tableId;
+    const idempotencyKey = `server-app-${requestTableId}-${nonce}`;
     sendSeqRef.current += 1;
     orderLoadSeqRef.current += 1;
     cancelPendingCustomerLookup();
     sendInFlightRef.current = true;
     setSending(true);
     try {
-      const customerId = await ensureCustomer(snapshot.customerName, snapshot.customerPhone);
+      const customerId = await ensureCustomer(
+        snapshot.customerName,
+        snapshot.customerPhone,
+        requestToken,
+        isCurrent,
+      );
+      if (!isCurrent()) return;
       const items = snapshot.draftLines.map((line) => cartItemToOrderItem(line));
       const specialInstructions = snapshot.orderNotes.trim() || undefined;
       let orderId: number;
@@ -842,20 +1176,23 @@ export default function ServerStandalonePage() {
           `/api/orders/${snapshot.orderId}/items`,
           { items, special_instructions: specialInstructions },
           {
-            headers: { 'Idempotency-Key': idempotencyKey },
+            headers: { 'Idempotency-Key': idempotencyKey, Authorization: `Bearer ${requestToken}` },
           },
         );
         orderId = data.order.id;
         rawOrder = data.order;
         // Print only what this call added — omitting items reprints every pending item on the order.
-        newItems = (data.order.items || []).filter(
-          (item: OrderItem) => !snapshot.existingItemIds.has(item.id),
-        );
+        newItems =
+          Array.isArray(data.added_items) && data.added_items.length > 0
+            ? data.added_items
+            : (data.order.items || []).filter(
+                (item: OrderItem) => !snapshot.existingItemIds.has(item.id),
+              );
       } else {
         const { data } = await api.post(
           '/api/orders',
           {
-            table_id: snapshot.tableId,
+            table_id: requestTableId,
             customer_id: customerId,
             type: 'dine_in',
             special_instructions: specialInstructions,
@@ -866,6 +1203,26 @@ export default function ServerStandalonePage() {
         orderId = data.order.id;
         rawOrder = data.order;
         newItems = data.order.items || [];
+      }
+      if (!isCurrent()) {
+        const suspended = suspendedDraftRef.current;
+        if (suspended?.ownerId === requestOwner && suspended.attempt?.nonce === nonce) {
+          const submitted = new Map(snapshot.draftLines.map((line) => [line.id, line.quantity]));
+          const remaining = suspended.draft.flatMap((line) => {
+            const count = submitted.get(line.id);
+            if (count === undefined) return [line];
+            return line.quantity > count ? [{ ...line, quantity: line.quantity - count }] : [];
+          });
+          suspended.draft = remaining;
+          if (suspended.orderNotes === snapshot.orderNotes) suspended.orderNotes = '';
+          suspended.attempt = null;
+          if (activeUserIdRef.current === requestOwner) {
+            setDraft(remaining);
+            setOrderNotes(suspended.orderNotes);
+            if (sendAttemptRef.current?.nonce === nonce) sendAttemptRef.current = null;
+          }
+        }
+        return;
       }
       if (sendAttemptRef.current?.signature === signature) {
         sendAttemptRef.current = null;
@@ -890,6 +1247,7 @@ export default function ServerStandalonePage() {
         loadAll({ allowWhileSending: true }),
         loadOrder(snapshot.tableId, { allowWhileSending: true }),
       ]).catch(() => {});
+      if (!isCurrent()) return;
       toast.success(t('orderSent'));
       // rawOrder only has table_id/customer_id; the KOT/slip renderers need the nested table/customer for display.
       const enrichedOrder = {
@@ -902,11 +1260,16 @@ export default function ServerStandalonePage() {
       // Backgrounded so an unreachable printer can't block Send; sequenced (not concurrent)
       // since KOT and bill can share a default printer and race its socket connection.
       void (async () => {
-        await printKotForOrder(orderId, { ...enrichedOrder, items: newItems });
-        await printOrderSlip(orderId, enrichedOrder);
+        await printKotForOrder(
+          orderId,
+          { ...enrichedOrder, items: newItems },
+          requestToken,
+          isCurrent,
+        );
+        if (isCurrent()) await printOrderSlip(orderId, enrichedOrder, requestToken, isCurrent);
       })();
     } catch (error: unknown) {
-      toastApiError(error, t('couldNotSendOrder'), apiErrorT);
+      if (isCurrent()) toastApiError(error, t('couldNotSendOrder'), apiErrorT);
     } finally {
       sendInFlightRef.current = false;
       setSending(false);
@@ -914,6 +1277,7 @@ export default function ServerStandalonePage() {
   }
 
   const activeTable = tables.find((table) => table.id === selectedTableId) || null;
+  const canMoveTable = tenantCan(user as unknown as Tenant, 'tables.orders.move');
   const draftTotal = draft.reduce((sum, line) => {
     const addonTotal = line.addons.reduce(
       (addonSum, addon) => addonSum + Number(addon.price || 0) * (addon.quantity || 1),
@@ -951,60 +1315,319 @@ export default function ServerStandalonePage() {
   }
 
   if (!user) {
+    const activeSignInMode =
+      pinUsers.length > 0 && (signInMode ?? 'pin') === 'pin' && !email && !password
+        ? 'pin'
+        : 'password';
     return (
       <div className="flex min-h-screen items-center justify-center bg-background p-4">
-        <form
-          onSubmit={handleLogin}
-          className="w-full max-w-sm rounded-xl border border-border bg-card p-6 shadow-sm"
-        >
+        <div className="w-full max-w-sm rounded-xl border border-border bg-card p-6 shadow-sm">
           <div className="mb-6 text-center">
             <UserRound size={42} className="mx-auto mb-3 text-brand" />
             <h1 className="text-2xl font-bold text-foreground">{t('title')}</h1>
             <p className="mt-1 text-sm text-muted-foreground">{t('loginSubtitle')}</p>
           </div>
-          <div className="space-y-3">
-            <input
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              type="email"
-              dir="ltr"
-              placeholder={t('emailPlaceholder')}
-              required
-              className="h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
-            />
-            <input
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              type="password"
-              placeholder={tAuth('password')}
-              required
-              className="h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
-            />
-            <label className="flex items-center gap-2 text-sm text-muted-foreground">
-              <input
-                type="checkbox"
-                checked={rememberMe}
-                onChange={(event) => setRememberMe(event.target.checked)}
-                className="rounded border-border text-brand focus:ring-brand"
-              />
-              {tAuth('rememberMe')}
-            </label>
-            <button
-              disabled={loginLoading}
-              className="h-11 w-full rounded-lg bg-brand font-semibold text-white disabled:opacity-60"
+
+          {pinUsers.length > 0 && (
+            <div
+              data-testid="signin-mode-toggle"
+              role="tablist"
+              aria-label={tAuth('signIn')}
+              className="mb-5 grid grid-cols-2 gap-1 rounded-xl border border-border bg-muted p-1"
             >
-              {loginLoading ? tAuth('signingIn') : tAuth('signIn')}
-            </button>
-          </div>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeSignInMode === 'pin'}
+                data-testid="signin-mode-pin"
+                onClick={() => {
+                  setSignInMode('pin');
+                  setEmail('');
+                  setPassword('');
+                  setPinError('');
+                }}
+                className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-all ${
+                  activeSignInMode === 'pin'
+                    ? 'bg-card text-foreground shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <KeyRound className="size-4 shrink-0" />
+                <span className="truncate">{tAuth('quickSwitchTitle')}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeSignInMode === 'password'}
+                data-testid="signin-mode-password"
+                onClick={() => {
+                  setSignInMode('password');
+                  setSelectedPinUser(null);
+                  setPin('');
+                  setPinError('');
+                }}
+                className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-all ${
+                  activeSignInMode === 'password'
+                    ? 'bg-card text-foreground shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <Mail className="size-4 shrink-0" />
+                <span className="truncate">{tAuth('password')}</span>
+              </button>
+            </div>
+          )}
+
+          {activeSignInMode === 'pin' ? (
+            <div data-testid="pin-user-picker" className="space-y-4">
+              <div className="flex items-center gap-2">
+                <KeyRound size={18} className="text-brand" />
+                <div>
+                  <h2 className="text-sm font-semibold text-foreground">
+                    {tAuth('quickSwitchTitle')}
+                  </h2>
+                  <p className="text-xs text-muted-foreground">{tAuth('quickSwitchSubtitle')}</p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                {pinUsers.map((u) => {
+                  const isSelected = selectedPinUser?.id === u.id;
+                  const roleKey = ROLE_LABEL_KEYS[u.role];
+                  const roleLabel = roleKey ? tStaff(roleKey) : u.role;
+                  return (
+                    <button
+                      key={u.id}
+                      type="button"
+                      data-testid={`pin-user-tile-${u.id}`}
+                      onClick={() => {
+                        setSelectedPinUser(u);
+                        setPin('');
+                        setPinError('');
+                      }}
+                      className={`flex items-center gap-2.5 rounded-xl border p-2.5 text-start transition-all ${
+                        isSelected
+                          ? 'border-brand bg-brand-light dark:bg-[var(--color-brand-light)] ring-2 ring-brand/30'
+                          : 'border-border hover:border-brand/50 hover:bg-muted/60'
+                      }`}
+                    >
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand/15 text-brand dark:text-indigo-300">
+                        <UserRound size={16} />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium text-foreground">{u.name}</p>
+                        <p className="truncate text-xs text-slate-700 dark:text-slate-300">
+                          {roleLabel}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {selectedPinUser && (
+                <form
+                  onSubmit={handlePinLogin}
+                  data-testid="pin-login-form"
+                  className="space-y-3 border-t border-border pt-3"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-muted-foreground">
+                      {tAuth('enterPinFor', { name: selectedPinUser.name })}
+                    </span>
+                    <span className="font-mono text-xs text-muted-foreground">{pin.length}/6</span>
+                  </div>
+
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    pattern="\d*"
+                    maxLength={6}
+                    dir="ltr"
+                    autoFocus
+                    data-testid="pin-login-input"
+                    value={pin}
+                    onChange={(e) => {
+                      setPinError('');
+                      setPin(e.target.value.replace(/\D/g, '').slice(0, 6));
+                    }}
+                    placeholder="••••"
+                    className="h-11 w-full rounded-lg border border-input bg-card px-3 text-center font-mono text-lg tracking-[0.5em] text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                  />
+
+                  <div className="grid grid-cols-3 gap-2" dir="ltr">
+                    {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => (
+                      <button
+                        key={digit}
+                        type="button"
+                        data-testid={`pin-pad-digit-${digit}`}
+                        onClick={() => appendPinDigit(digit)}
+                        className="h-11 rounded-lg border border-border bg-muted/50 text-base font-semibold text-foreground transition-colors hover:bg-muted"
+                      >
+                        {digit}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      data-testid="pin-pad-clear"
+                      onClick={clearPin}
+                      className="h-11 rounded-lg border border-border bg-muted/50 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted"
+                    >
+                      {tCommon('clear')}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="pin-pad-digit-0"
+                      onClick={() => appendPinDigit('0')}
+                      className="h-11 rounded-lg border border-border bg-muted/50 text-base font-semibold text-foreground transition-colors hover:bg-muted"
+                    >
+                      0
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="pin-pad-backspace"
+                      onClick={backspacePin}
+                      aria-label={tCommon('delete')}
+                      className="flex h-11 items-center justify-center rounded-lg border border-border bg-muted/50 text-muted-foreground transition-colors hover:bg-muted"
+                    >
+                      <Delete size={16} />
+                    </button>
+                  </div>
+
+                  {pinError && (
+                    <p
+                      role="alert"
+                      data-testid="pin-login-error"
+                      className="text-center text-xs font-medium text-destructive"
+                    >
+                      {pinError}
+                    </p>
+                  )}
+
+                  <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <input
+                      type="checkbox"
+                      checked={rememberMe}
+                      onChange={(event) => setRememberMe(event.target.checked)}
+                      className="rounded border-border text-brand focus:ring-brand"
+                    />
+                    {tAuth('rememberMe')}
+                  </label>
+
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      data-testid="pin-login-cancel"
+                      onClick={() => {
+                        setSelectedPinUser(null);
+                        setPin('');
+                        setPinError('');
+                      }}
+                      className="flex-1 rounded-lg border border-border py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
+                    >
+                      {tCommon('cancel')}
+                    </button>
+                    <button
+                      type="submit"
+                      data-testid="pin-login-submit"
+                      disabled={loginLoading || pin.length < 4}
+                      className="flex-1 rounded-lg bg-brand py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand/90 disabled:opacity-50"
+                    >
+                      {loginLoading ? tAuth('signingIn') : tAuth('signIn')}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          ) : (
+            <form onSubmit={handleLogin} className="space-y-3">
+              <input
+                value={email}
+                onFocus={() => setSignInMode('password')}
+                onChange={(event) => setEmail(event.target.value)}
+                type="email"
+                dir="ltr"
+                placeholder={t('emailPlaceholder')}
+                required
+                className="h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+              />
+              <input
+                value={password}
+                onFocus={() => setSignInMode('password')}
+                onChange={(event) => setPassword(event.target.value)}
+                type="password"
+                placeholder={tAuth('password')}
+                required
+                className="h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+              />
+              <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(event) => setRememberMe(event.target.checked)}
+                  className="rounded border-border text-brand focus:ring-brand"
+                />
+                {tAuth('rememberMe')}
+              </label>
+              <button
+                disabled={loginLoading}
+                className="h-11 w-full rounded-lg bg-brand font-semibold text-white disabled:opacity-60"
+              >
+                {loginLoading ? tAuth('signingIn') : tAuth('signIn')}
+              </button>
+            </form>
+          )}
+
+          {pinUsers.length === 0 && (
+            <div className="mt-4 space-y-2 text-center text-xs text-muted-foreground">
+              <p role="status">
+                {pinRoster.status === 'loading'
+                  ? tCommon('loading')
+                  : pinRoster.status === 'error'
+                    ? tStaff('failedToLoad')
+                    : t('pinRosterEmpty')}
+              </p>
+              {pinRoster.status === 'error' && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setPinRoster({ status: 'loading' });
+                    setPinRosterAttempt((attempt) => attempt + 1);
+                  }}
+                >
+                  {tSettings('retry')}
+                </Button>
+              )}
+              {pinRoster.status === 'ready' && <p>{tStaff('pinHint')}</p>}
+            </div>
+          )}
           <p className="mt-4 text-center text-xs text-muted-foreground">{t('loginHint')}</p>
-        </form>
+        </div>
       </div>
     );
   }
 
   const ticketPanelBody = (
     <>
-      <h2 className="text-sm font-semibold">{t('currentTicket')}</h2>
+      <div className="flex items-center justify-between">
+        <h2 className="text-sm font-semibold">{t('currentTicket')}</h2>
+        {currentOrder && activeTable && canMoveTable && (
+          <button
+            type="button"
+            disabled={sending}
+            onClick={() => {
+              if (sendInFlightRef.current) return;
+              setMobileCartOpen(false);
+              setMoveTableModalOpen(true);
+            }}
+            className="flex items-center gap-1 text-xs font-medium text-brand hover:underline disabled:opacity-50"
+          >
+            <ArrowRightLeft size={13} />
+            {tTables('moveTable')}
+          </button>
+        )}
+      </div>
       <div className="mt-3 grid grid-cols-2 gap-2">
         <input
           value={customerPhone}
@@ -1176,6 +1799,7 @@ export default function ServerStandalonePage() {
 
   return (
     <div className="min-h-screen bg-background text-foreground">
+      {soundClient && <SoundAlertCenter key={user.id} surface="pos" transport={soundClient} />}
       <header className="sticky top-0 z-20 border-b border-border bg-card/95 px-3 py-2 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand text-white">
@@ -1198,6 +1822,17 @@ export default function ServerStandalonePage() {
             className="flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-border p-2 text-muted-foreground disabled:opacity-50"
           >
             <RefreshCw size={17} />
+          </button>
+          <button
+            type="button"
+            data-testid="server-app-change-credentials-button"
+            disabled={sending}
+            onClick={() => setCredentialsOpen(true)}
+            aria-label={tAuth('changePasswordAndPin')}
+            title={tAuth('changePasswordAndPin')}
+            className="flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-border p-2 text-muted-foreground disabled:opacity-50"
+          >
+            <KeyRound size={17} />
           </button>
           <button
             onClick={logout}
@@ -1253,6 +1888,8 @@ export default function ServerStandalonePage() {
               search={query}
               setSearch={setQuery}
               currency={regional?.currency || ''}
+              categorySort={regional?.category_sort}
+              itemSort={regional?.item_sort}
               disabled={sending}
               onProductClick={(product, quantity) => {
                 if (sendInFlightRef.current) return;
@@ -1341,6 +1978,75 @@ export default function ServerStandalonePage() {
             updateDraftLine(editingDraftLine.id, quantity, addons, instructions, variant);
           }}
           onClose={() => setEditingDraftLine(null)}
+        />
+      )}
+
+      {moveTableModalOpen && activeTable && currentOrder && canMoveTable && (
+        <MoveTableModal
+          sourceTable={
+            {
+              ...activeTable,
+              activeOrder: currentOrder,
+            } as unknown as FullTable
+          }
+          apiClient={api || undefined}
+          formatPrice={(amount) => money(amount, regional)}
+          onClose={() => setMoveTableModalOpen(false)}
+          onSuccess={async (movedData) => {
+            const sourceTableId = String(
+              (movedData.sourceTable as Table | undefined)?.id ?? activeTable.id,
+            );
+            const targetTable = movedData.targetTable as Table;
+            const targetTableId = String(targetTable.id);
+            const targetTableName = targetTable.name || targetTable.number;
+            if (sendAttemptRef.current?.snapshot.tableId === sourceTableId) {
+              const prevAttempt = sendAttemptRef.current;
+              const nextSnapshot: SendSnapshot = {
+                ...prevAttempt.snapshot,
+                tableId: targetTableId,
+                requestTableId: prevAttempt.snapshot.requestTableId ?? prevAttempt.snapshot.tableId,
+                tableName: targetTableName ?? prevAttempt.snapshot.tableName,
+              };
+              sendAttemptRef.current = {
+                signature: sendAttemptSignature(
+                  targetTableId,
+                  nextSnapshot.draftLines,
+                  nextSnapshot.customerName,
+                  nextSnapshot.customerPhone,
+                  nextSnapshot.orderNotes,
+                ),
+                nonce: prevAttempt.nonce,
+                snapshot: nextSnapshot,
+              };
+            }
+            setMoveTableModalOpen(false);
+            if (selectedTableIdRef.current === sourceTableId) {
+              selectTable(targetTableId);
+            }
+            await loadAll().catch(() => {});
+          }}
+        />
+      )}
+      {api && (
+        <AccountCredentialsDialog
+          open={credentialsOpen}
+          onOpenChange={setCredentialsOpen}
+          apiClient={api}
+          endpoints={{
+            me: '/api/auth/me',
+            passwordChange: '/api/auth/password/change',
+            pinChange: '/api/auth/pin/change',
+          }}
+          initialHasPin={user.has_pin}
+          userId={user.id}
+          getSessionToken={() => localStorage.getItem(TOKEN_KEY)}
+          onSessionUpdated={({ token: freshToken, hasPin }) => {
+            if (!localStorage.getItem(TOKEN_KEY)) return;
+            localStorage.setItem(TOKEN_KEY, freshToken);
+            setUser((prev) =>
+              prev ? { ...prev, ...(hasPin !== undefined ? { has_pin: hasPin } : {}) } : prev,
+            );
+          }}
         />
       )}
     </div>

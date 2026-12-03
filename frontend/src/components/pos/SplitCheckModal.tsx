@@ -1,7 +1,7 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
-import { Minus, Plus, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Minus, Plus, RotateCcw, X } from 'lucide-react';
 import api from '@/lib/api';
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/button';
@@ -9,6 +9,12 @@ import { useTranslations } from 'use-intl';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import type { Bill, Order, OrderItem } from '@/lib/types';
 import { isTerminalItemStatus } from '../../../../shared/order-item-status';
+import {
+  CHECKOUT_PRIMARY_CTA_CLASS,
+  CheckoutHeaderChips,
+  CheckoutQtyBadge,
+  type CheckoutHeaderChipItem,
+} from './checkout-ui';
 
 type SplitMode = 'table' | 'guest';
 
@@ -38,6 +44,52 @@ function clampLabel(value: string, fallback: string): string {
   return value.trim().slice(0, MAX_LABEL_LENGTH) || fallback.slice(0, MAX_LABEL_LENGTH);
 }
 
+export function buildEvenAllocations(
+  items: OrderItem[],
+  checkCount: number,
+): Record<number, number[]> {
+  let nextSlot = 0;
+  return Object.fromEntries(
+    items.map((item) => {
+      const slots = Array(checkCount).fill(0);
+      for (let unit = 0; unit < Number(item.quantity); unit++) slots[nextSlot++ % checkCount]++;
+      return [item.id, slots];
+    }),
+  );
+}
+
+/**
+ * Updates one check's item count and pulls any excess from other checks so a
+ * single tap transfers units cleanly without leaving the row over-allocated.
+ */
+export function rebalanceRowAllocation(
+  slots: number[],
+  targetIndex: number,
+  nextValue: number,
+  itemQuantity: number,
+): number[] {
+  const maxQty = Math.max(0, Math.trunc(Number(itemQuantity) || 0));
+  const clamped = Math.max(
+    0,
+    Math.min(maxQty, Number.isFinite(nextValue) ? Math.trunc(nextValue) : 0),
+  );
+  const nextSlots = slots.map((qty, idx) => (idx === targetIndex ? clamped : qty));
+  let excess = nextSlots.reduce((sum, qty) => sum + qty, 0) - maxQty;
+  while (excess > 0) {
+    let donorIndex = -1;
+    for (let idx = 0; idx < nextSlots.length; idx++) {
+      if (idx === targetIndex || nextSlots[idx] <= 0) continue;
+      if (donorIndex === -1 || nextSlots[idx] >= nextSlots[donorIndex]) {
+        donorIndex = idx;
+      }
+    }
+    if (donorIndex === -1) break;
+    nextSlots[donorIndex] -= 1;
+    excess -= 1;
+  }
+  return nextSlots;
+}
+
 /**
  * Divides one unpaid check. The cashier either spreads the whole check across a
  * number of evenly shared checks, or picks the quantities the leaving guest is
@@ -50,11 +102,13 @@ export function SplitCheckModal({
   order,
   onClose,
   onSplit,
+  onSubmittingChange,
 }: {
   bill: Bill;
   order: Order;
   onClose: () => void;
   onSplit: (bills: Bill[], departingBill: Bill | null) => void;
+  onSubmittingChange?: (submitting: boolean) => void;
 }) {
   const t = useTranslations('pos');
   const tCommon = useTranslations('common');
@@ -92,19 +146,23 @@ export function SplitCheckModal({
       : Array.from({ length: initialCount }, (_, i) => `Guest ${i + 1}`),
   );
   const [allocations, setAllocations] = useState<Record<number, number[]>>(() => {
-    let nextSlot = 0;
-    return Object.fromEntries(
-      items.map((item) => {
-        const slots = Array(initialCount).fill(0);
-        const seatSlot = guestSeats.indexOf(Number(item.guest_number) || 0);
-        if (seatSlot >= 0) {
-          slots[seatSlot] = item.quantity;
-        } else {
-          for (let unit = 0; unit < item.quantity; unit++) slots[nextSlot++ % initialCount]++;
-        }
-        return [item.id, slots];
-      }),
-    );
+    const isSeated = (item: OrderItem) => guestSeats.includes(Number(item.guest_number));
+    return {
+      ...buildEvenAllocations(
+        items.filter((item) => !isSeated(item)),
+        initialCount,
+      ),
+      ...Object.fromEntries(
+        items
+          .filter(isSeated)
+          .map((item) => [
+            item.id,
+            guestSeats.map((seat) =>
+              seat === Number(item.guest_number) ? Number(item.quantity) : 0,
+            ),
+          ]),
+      ),
+    };
   });
   const [selected, setSelected] = useState<Record<number, number>>({});
   const [guestLabel, setGuestLabel] = useState(() =>
@@ -114,6 +172,11 @@ export function SplitCheckModal({
     (bill.split_label || t('remainingCheckLabel')).slice(0, MAX_LABEL_LENGTH),
   );
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    onSubmittingChange?.(saving);
+    return () => onSubmittingChange?.(false);
+  }, [saving, onSubmittingChange]);
 
   const resize = (next: number) => {
     if (!canSplitTable) return;
@@ -134,6 +197,21 @@ export function SplitCheckModal({
     setCount(next);
   };
 
+  const distributeEvenly = () => {
+    if (!canSplitTable || saving) return;
+    setAllocations(buildEvenAllocations(items, count));
+  };
+
+  const updateTableCell = (item: OrderItem, checkIndex: number, value: number) => {
+    setAllocations((old) => {
+      const currentSlots = Array.from({ length: count }, (_, idx) => old[item.id]?.[idx] || 0);
+      return {
+        ...old,
+        [item.id]: rebalanceRowAllocation(currentSlots, checkIndex, value, Number(item.quantity)),
+      };
+    });
+  };
+
   const totals = useMemo(
     () =>
       Array.from({ length: count }, (_, checkIndex) =>
@@ -148,6 +226,24 @@ export function SplitCheckModal({
 
   const selectedUnits = items.reduce((sum, item) => sum + (selected[item.id] || 0), 0);
   const remainingUnits = availableUnits - selectedUnits;
+  const unassignedUnits = items.reduce(
+    (sum, item) =>
+      sum +
+      Math.max(
+        0,
+        Number(item.quantity) -
+          (allocations[item.id] || []).reduce((total, value) => total + value, 0),
+      ),
+    0,
+  );
+  const invalidTableAllocation =
+    items.some(
+      (item) =>
+        (allocations[item.id] || []).reduce((sum, value) => sum + value, 0) !== item.quantity,
+    ) ||
+    Array.from({ length: count }, (_, check) =>
+      items.every((item) => !(allocations[item.id]?.[check] > 0)),
+    ).some(Boolean);
   const guestEstimate = items.reduce(
     (sum, item) => sum + (Number(item.total) * (selected[item.id] || 0)) / Number(item.quantity),
     0,
@@ -199,15 +295,7 @@ export function SplitCheckModal({
   }, [bill.id, count]);
 
   const submitAllItems = async () => {
-    const invalid =
-      items.some(
-        (item) =>
-          (allocations[item.id] || []).reduce((sum, value) => sum + value, 0) !== item.quantity,
-      ) ||
-      Array.from({ length: count }, (_, check) =>
-        items.every((item) => !(allocations[item.id]?.[check] > 0)),
-      ).some(Boolean);
-    if (invalid) return toast.error(t('allocateAllItems'));
+    if (invalidTableAllocation) return toast.error(t('allocateAllItems'));
     setSaving(true);
     try {
       const checks = Array.from({ length: count }, (_, checkIndex) => ({
@@ -262,76 +350,170 @@ export function SplitCheckModal({
   };
 
   const allSelected = selectedUnits > 0 && remainingUnits === 0;
+  const stepperBtnClass =
+    'size-11 min-h-11 min-w-11 rounded-lg border border-border bg-card text-foreground shadow-2xs flex items-center justify-center transition-[color,background-color,border-color,box-shadow,transform] hover:border-brand/40 hover:bg-brand-light/25 active:scale-[0.98] disabled:opacity-40 dark:border-white/10 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] dark:hover:border-indigo-400/45 dark:hover:bg-[var(--color-brand-light)]';
+
+  const headerChips: CheckoutHeaderChipItem[] = [
+    { key: 'bill', label: t('billNumber', { number: bill.bill_number }) },
+    ...(bill.split_label
+      ? [{ key: 'split', label: bill.split_label, variant: 'brand' as const }]
+      : []),
+    ...(order?.order_number
+      ? [{ key: 'order', label: t('orderNumber', { number: order.order_number }) }]
+      : []),
+  ];
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[70] p-4">
-      <div className="bg-card rounded-2xl w-full max-w-5xl max-h-[90vh] flex flex-col">
-        <div className="p-5 border-b flex items-center justify-between">
-          <div>
-            <h2 className="text-lg font-bold">{t('splitCheck')}</h2>
-            <p className="text-sm text-muted-foreground">
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[70] p-0 sm:p-4">
+      <div className="bg-card border border-border/80 shadow-xl flex h-[100dvh] w-full max-w-[1400px] flex-col overflow-hidden sm:h-[95dvh] sm:rounded-2xl dark:border-white/10">
+        <div className="px-5 py-4 border-b border-border/80 bg-card flex items-start justify-between gap-3 dark:border-white/10">
+          <div className="min-w-0">
+            <h2 className="text-lg font-bold tracking-tight text-foreground">{t('splitCheck')}</h2>
+            <CheckoutHeaderChips chips={headerChips} className="mt-1.5" />
+            <p className="mt-1.5 text-xs text-muted-foreground">
               {mode === 'guest' ? t('selectItemsHint') : t('splitCheckHint')}
             </p>
           </div>
-          <button onClick={onClose} disabled={saving} aria-label={tCommon('close')}>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={saving}
+            aria-label={tCommon('close')}
+            className="touch-target shrink-0 rounded-xl border border-border/75 bg-muted/40 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50 dark:border-white/10"
+          >
             <X size={20} />
           </button>
         </div>
-        <div className="p-5 border-b flex flex-wrap items-center gap-2">
-          <Button
-            variant={mode === 'guest' ? 'default' : 'outline'}
-            size="sm"
-            onClick={() => setMode('guest')}
-            disabled={saving}
-          >
-            {t('splitModeSelected')}
-          </Button>
-          <Button
-            variant={mode === 'table' ? 'default' : 'outline'}
-            size="sm"
-            onClick={() => setMode('table')}
-            disabled={saving || !canSplitTable}
-          >
-            {t('splitModeAll')}
-          </Button>
+        <div className="px-5 py-3.5 border-b border-border/80 bg-muted/30 flex flex-wrap items-center gap-3 dark:border-white/10 dark:bg-muted/15">
+          <div className="inline-flex rounded-xl border border-border/80 bg-muted/60 p-1 dark:border-white/10 dark:bg-muted/35">
+            <Button
+              variant={mode === 'guest' ? 'default' : 'ghost'}
+              size="sm"
+              className={
+                mode === 'guest'
+                  ? 'min-h-11 rounded-lg bg-brand text-white shadow-xs hover:bg-brand-hover'
+                  : 'min-h-11 rounded-lg text-muted-foreground hover:text-foreground'
+              }
+              onClick={() => setMode('guest')}
+              disabled={saving}
+            >
+              {t('splitModeSelected')}
+            </Button>
+            <Button
+              variant={mode === 'table' ? 'default' : 'ghost'}
+              size="sm"
+              className={
+                mode === 'table'
+                  ? 'min-h-11 rounded-lg bg-brand text-white shadow-xs hover:bg-brand-hover'
+                  : 'min-h-11 rounded-lg text-muted-foreground hover:text-foreground'
+              }
+              onClick={() => setMode('table')}
+              disabled={saving || !canSplitTable}
+            >
+              {t('splitModeAll')}
+            </Button>
+          </div>
           {mode === 'table' ? (
-            <div className="flex items-center gap-3 ms-auto">
-              <span className="text-sm text-muted-foreground">{t('numberOfChecks')}</span>
-              <button
-                onClick={() => resize(count - 1)}
-                disabled={saving || count <= MIN_CHECKS}
-                className="size-7 rounded-full bg-muted flex items-center justify-center disabled:opacity-50"
+            <div className="flex flex-wrap items-center gap-2 ms-auto">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="min-h-11 rounded-lg bg-card dark:border-white/10"
+                onClick={distributeEvenly}
+                disabled={saving || !canSplitTable || items.length === 0}
+                data-testid="split-distribute-evenly"
               >
-                <Minus size={13} />
-              </button>
-              <strong>{count}</strong>
-              <button
-                onClick={() => resize(count + 1)}
-                disabled={saving || count >= maxTableChecks}
-                className="size-7 rounded-full bg-muted flex items-center justify-center disabled:opacity-50"
-              >
-                <Plus size={13} />
-              </button>
+                <RotateCcw size={14} className="me-1.5" />
+                {t('distributeEvenly')}
+              </Button>
+              <span className="text-sm font-medium text-muted-foreground ms-1">
+                {t('numberOfChecks')}
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  aria-label={t('decreasePax')}
+                  data-testid="split-check-count-decrement"
+                  onClick={() => resize(count - 1)}
+                  disabled={saving || count <= MIN_CHECKS}
+                  className={stepperBtnClass}
+                >
+                  <Minus size={15} />
+                </button>
+                <input
+                  type="number"
+                  min={MIN_CHECKS}
+                  max={maxTableChecks}
+                  step={1}
+                  inputMode="numeric"
+                  aria-label={t('numberOfChecks')}
+                  data-testid="split-check-count"
+                  disabled={saving || !canSplitTable}
+                  value={count}
+                  onChange={(e) => {
+                    const parsed = Number(e.target.value);
+                    if (Number.isFinite(parsed) && parsed >= MIN_CHECKS) resize(Math.trunc(parsed));
+                  }}
+                  className="min-h-11 w-14 rounded-lg border border-border bg-card px-2 py-1 text-center font-semibold tabular-nums text-foreground shadow-2xs outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand/20 dark:border-white/10"
+                />
+                <button
+                  type="button"
+                  aria-label={t('increasePax')}
+                  data-testid="split-check-count-increment"
+                  onClick={() => resize(count + 1)}
+                  disabled={saving || count >= maxTableChecks}
+                  className={stepperBtnClass}
+                >
+                  <Plus size={15} />
+                </button>
+              </div>
             </div>
           ) : (
-            <div className="flex items-center gap-3 ms-auto text-sm">
-              <span className="text-muted-foreground">{t('selectedQuantity')}</span>
-              <strong>{selectedUnits}</strong>
-              <span className="text-muted-foreground">{t('remainingQuantity')}</span>
-              <strong>{remainingUnits}</strong>
+            <div className="flex flex-wrap items-center gap-2.5 ms-auto text-sm tabular-nums">
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium ${
+                  selectedUnits > 0
+                    ? 'border-brand/30 bg-brand-light text-brand dark:border-indigo-400/40 dark:bg-[var(--color-brand-light)] dark:text-indigo-300'
+                    : 'border-border/80 bg-card text-muted-foreground dark:border-white/10'
+                }`}
+              >
+                <span>{t('selectedQuantity')}</span>
+                <strong className="font-bold">{selectedUnits}</strong>
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-border/80 bg-card px-2.5 py-1.5 text-xs font-medium text-muted-foreground dark:border-white/10">
+                <span>{t('remainingQuantity')}</span>
+                <strong className="font-bold text-foreground">{remainingUnits}</strong>
+              </span>
+              {selectedUnits > 0 && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="min-h-11 rounded-lg"
+                  onClick={() => setSelected({})}
+                  disabled={saving}
+                  data-testid="guest-split-clear"
+                >
+                  {tCommon('clear')}
+                </Button>
+              )}
             </div>
           )}
         </div>
         {mode === 'table' ? (
-          <div className="overflow-auto p-5">
+          <div className="min-h-0 flex-1 overflow-auto p-5">
             <table className="w-full text-sm">
               <thead>
                 <tr>
-                  <th className="text-start p-2 sticky start-0 bg-card">{t('items')}</th>
+                  <th className="text-start p-2.5 text-xs font-semibold text-muted-foreground sticky start-0 z-10 bg-card">
+                    {t('items')}
+                  </th>
                   {Array.from({ length: count }, (_, i) => (
-                    <th key={i} className="p-2 min-w-28">
+                    <th key={i} className="p-2 min-w-36">
                       <input
                         value={labels[i]}
+                        disabled={saving}
                         onChange={(e) =>
                           setLabels((old) =>
                             old.map((label, n) =>
@@ -339,50 +521,102 @@ export function SplitCheckModal({
                             ),
                           )
                         }
-                        className="w-full text-center border rounded px-2 py-1"
+                        className="min-h-11 w-full rounded-lg border border-border bg-card px-2.5 py-1 text-center font-medium text-foreground shadow-2xs outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand/20 dark:border-white/10"
                       />
                     </th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {items.map((item: OrderItem) => (
-                  <tr key={item.id} className="border-t">
-                    <td className="p-2 sticky start-0 bg-card">
-                      <div className="font-medium">{item.product_name}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {item.quantity} × {fmt(Number(item.total) / item.quantity)}
-                      </div>
-                    </td>
-                    {Array.from({ length: count }, (_, i) => (
-                      <td key={i} className="p-2">
-                        <input
-                          type="number"
-                          min="0"
-                          max={item.quantity}
-                          value={allocations[item.id]?.[i] || 0}
-                          onChange={(e) => {
-                            const value = Math.min(
-                              item.quantity,
-                              Math.max(0, Number(e.target.value) || 0),
-                            );
-                            setAllocations((old) => ({
-                              ...old,
-                              [item.id]: old[item.id].map((qty, n) => (n === i ? value : qty)),
-                            }));
-                          }}
-                          className="w-full text-center border rounded px-2 py-1"
-                        />
+                {items.map((item: OrderItem) => {
+                  const maxItemQty = Number(item.quantity);
+                  const rowAssigned = (allocations[item.id] || []).reduce(
+                    (sum, value) => sum + value,
+                    0,
+                  );
+                  const rowUnassigned = maxItemQty - rowAssigned;
+                  return (
+                    <tr key={item.id} className="border-t border-border/80 dark:border-white/10">
+                      <td className="p-2.5 sticky start-0 z-10 bg-card">
+                        <div className="flex items-center gap-2">
+                          <CheckoutQtyBadge>{item.quantity}</CheckoutQtyBadge>
+                          <span className="font-semibold text-foreground">{item.product_name}</span>
+                        </div>
+                        <div className="mt-0.5 ps-7 text-xs tabular-nums text-muted-foreground">
+                          {item.quantity} × {fmt(Number(item.total) / item.quantity)}
+                        </div>
+                        {rowUnassigned > 0 && (
+                          <div className="mt-1.5 ps-7">
+                            <span
+                              data-testid={`split-row-unassigned-${item.id}`}
+                              className="inline-flex items-center rounded-full border border-amber-500/35 bg-amber-500/12 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:text-amber-300"
+                            >
+                              {t('remainingCount', { count: rowUnassigned })}
+                            </span>
+                          </div>
+                        )}
                       </td>
-                    ))}
-                  </tr>
-                ))}
+                      {Array.from({ length: count }, (_, i) => {
+                        const cellQty = allocations[item.id]?.[i] || 0;
+                        return (
+                          <td key={i} className="p-2">
+                            <div className="flex items-center justify-center gap-1.5">
+                              <button
+                                type="button"
+                                aria-label={t('decreaseQuantity')}
+                                data-testid={`split-cell-dec-${item.id}-${i}`}
+                                disabled={saving || cellQty <= 0}
+                                onClick={() => updateTableCell(item, i, cellQty - 1)}
+                                className={stepperBtnClass}
+                              >
+                                <Minus size={15} />
+                              </button>
+                              <input
+                                type="number"
+                                min="0"
+                                max={maxItemQty}
+                                step={1}
+                                inputMode="numeric"
+                                disabled={saving}
+                                aria-label={`${item.product_name} - ${labels[i] || `Guest ${i + 1}`}`}
+                                value={cellQty}
+                                onChange={(e) =>
+                                  updateTableCell(item, i, Number(e.target.value) || 0)
+                                }
+                                className={`min-h-11 w-12 rounded-lg border px-1 py-1 text-center font-semibold tabular-nums outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand/20 ${
+                                  cellQty > 0
+                                    ? 'border-brand/40 bg-brand-light/35 text-brand dark:border-indigo-400/45 dark:bg-[var(--color-brand-light)] dark:text-indigo-300'
+                                    : 'border-border bg-card text-foreground dark:border-white/10'
+                                }`}
+                              />
+                              <button
+                                type="button"
+                                aria-label={t('increaseQuantity')}
+                                data-testid={`split-cell-inc-${item.id}-${i}`}
+                                disabled={saving || cellQty >= maxItemQty}
+                                onClick={() => updateTableCell(item, i, cellQty + 1)}
+                                className={stepperBtnClass}
+                              >
+                                <Plus size={15} />
+                              </button>
+                            </div>
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  );
+                })}
               </tbody>
               <tfoot>
-                <tr className="border-t font-semibold">
-                  <td className="p-2">{t('estimatedItemsTotal')}</td>
+                <tr className="border-t-2 border-border bg-card font-semibold dark:border-white/15">
+                  <td className="sticky start-0 z-10 bg-card p-3 text-foreground">
+                    {t('estimatedItemsTotal')}
+                  </td>
                   {totals.map((total, i) => (
-                    <td key={i} className="p-2 text-center">
+                    <td
+                      key={i}
+                      className="p-3 text-center tabular-nums text-brand dark:text-indigo-300"
+                    >
                       {fmt(total)}
                     </td>
                   ))}
@@ -391,61 +625,104 @@ export function SplitCheckModal({
             </table>
           </div>
         ) : (
-          <div className="overflow-auto p-5">
+          <div className="min-h-0 flex-1 overflow-auto p-5">
             {items.length === 0 ? (
               <p className="text-sm text-muted-foreground">{t('noSplitCheckItems')}</p>
             ) : (
               <table className="w-full text-sm">
                 <thead>
                   <tr>
-                    <th className="text-start p-2 sticky start-0 bg-card">{t('items')}</th>
-                    <th className="p-2 min-w-28">{t('sourceQuantity')}</th>
-                    <th className="p-2 min-w-40">{t('selectedQuantity')}</th>
-                    <th className="p-2 min-w-28">{t('remainingQuantity')}</th>
+                    <th className="text-start p-2.5 text-xs font-semibold text-muted-foreground sticky start-0 z-10 bg-card">
+                      {t('items')}
+                    </th>
+                    <th className="p-2.5 min-w-28 text-xs font-semibold text-muted-foreground">
+                      {t('sourceQuantity')}
+                    </th>
+                    <th className="p-2.5 min-w-44 text-xs font-semibold text-muted-foreground">
+                      {t('selectedQuantity')}
+                    </th>
+                    <th className="p-2.5 min-w-28 text-xs font-semibold text-muted-foreground">
+                      {t('remainingQuantity')}
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
-                  {items.map((item: OrderItem) => (
-                    <tr key={item.id} className="border-t">
-                      <td className="p-2 sticky start-0 bg-card">
-                        <div className="font-medium">{item.product_name}</div>
-                        <div className="text-xs text-muted-foreground">
-                          {item.quantity} × {fmt(Number(item.total) / item.quantity)}
-                        </div>
-                      </td>
-                      <td className="p-2 text-center">{item.quantity}</td>
-                      <td className="p-2">
-                        <div className="flex items-center justify-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setQuantity(item, (selected[item.id] || 0) - 1)}
-                            className="size-7 rounded-full bg-muted flex items-center justify-center"
-                          >
-                            <Minus size={13} />
-                          </button>
-                          <input
-                            type="number"
-                            min="0"
-                            max={item.quantity}
-                            aria-label={t('selectedQuantity')}
-                            value={selected[item.id] || 0}
-                            onChange={(e) => setQuantity(item, Number(e.target.value))}
-                            className="w-16 text-center border rounded px-2 py-1"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setQuantity(item, (selected[item.id] || 0) + 1)}
-                            className="size-7 rounded-full bg-muted flex items-center justify-center"
-                          >
-                            <Plus size={13} />
-                          </button>
-                        </div>
-                      </td>
-                      <td className="p-2 text-center">
-                        {Number(item.quantity) - (selected[item.id] || 0)}
-                      </td>
-                    </tr>
-                  ))}
+                  {items.map((item: OrderItem) => {
+                    const selectedQty = selected[item.id] || 0;
+                    const maxItemQty = Number(item.quantity);
+                    return (
+                      <tr
+                        key={item.id}
+                        className={`border-t border-border/80 transition-colors dark:border-white/10 ${
+                          selectedQty > 0 ? 'bg-brand-light dark:bg-[var(--color-brand-light)]' : ''
+                        }`}
+                      >
+                        <td
+                          className={`p-2.5 sticky start-0 z-10 transition-colors ${
+                            selectedQty > 0
+                              ? 'bg-brand-light dark:bg-[var(--color-brand-light)]'
+                              : 'bg-card'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <CheckoutQtyBadge>{item.quantity}</CheckoutQtyBadge>
+                            <span className="font-semibold text-foreground">
+                              {item.product_name}
+                            </span>
+                          </div>
+                          <div className="mt-0.5 ps-7 text-xs tabular-nums text-muted-foreground">
+                            {item.quantity} × {fmt(Number(item.total) / item.quantity)}
+                          </div>
+                        </td>
+                        <td className="p-2.5 text-center font-medium tabular-nums">
+                          {item.quantity}
+                        </td>
+                        <td className="p-2.5">
+                          <div className="flex items-center justify-center gap-1.5">
+                            <button
+                              type="button"
+                              aria-label={t('decreaseQuantity')}
+                              data-testid={`guest-item-dec-${item.id}`}
+                              disabled={saving || selectedQty <= 0}
+                              onClick={() => setQuantity(item, selectedQty - 1)}
+                              className={stepperBtnClass}
+                            >
+                              <Minus size={15} />
+                            </button>
+                            <input
+                              type="number"
+                              min="0"
+                              max={item.quantity}
+                              step={1}
+                              inputMode="numeric"
+                              disabled={saving}
+                              aria-label={t('selectedQuantity')}
+                              value={selectedQty}
+                              onChange={(e) => setQuantity(item, Number(e.target.value))}
+                              className={`min-h-11 w-16 rounded-lg border px-2 py-1 text-center font-semibold tabular-nums outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand/20 ${
+                                selectedQty > 0
+                                  ? 'border-brand/40 bg-brand-light/35 text-brand dark:border-indigo-400/45 dark:bg-[var(--color-brand-light)] dark:text-indigo-300'
+                                  : 'border-border bg-card text-foreground dark:border-white/10'
+                              }`}
+                            />
+                            <button
+                              type="button"
+                              aria-label={t('increaseQuantity')}
+                              data-testid={`guest-item-inc-${item.id}`}
+                              disabled={saving || selectedQty >= maxItemQty}
+                              onClick={() => setQuantity(item, selectedQty + 1)}
+                              className={stepperBtnClass}
+                            >
+                              <Plus size={15} />
+                            </button>
+                          </div>
+                        </td>
+                        <td className="p-2.5 text-center font-medium tabular-nums">
+                          {maxItemQty - selectedQty}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             )}
@@ -456,61 +733,84 @@ export function SplitCheckModal({
               <p className="mt-3 text-sm text-muted-foreground">{t('allItemsSelected')}</p>
             )}
             {items.length > 0 && (
-              <div className="mt-4 grid gap-2 sm:grid-cols-2">
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 <label className="text-sm">
-                  <span className="block text-muted-foreground mb-1">{t('leavingGuestLabel')}</span>
+                  <span className="block text-xs font-medium text-muted-foreground mb-1.5">
+                    {t('leavingGuestLabel')}
+                  </span>
                   <input
                     value={guestLabel}
                     maxLength={MAX_LABEL_LENGTH}
                     onChange={(e) => setGuestLabel(e.target.value)}
-                    className="w-full border rounded px-2 py-1"
+                    className="min-h-11 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground shadow-2xs outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand/20 dark:border-white/10"
                   />
                 </label>
                 <label className="text-sm">
-                  <span className="block text-muted-foreground mb-1">
+                  <span className="block text-xs font-medium text-muted-foreground mb-1.5">
                     {t('remainingCheckLabel')}
                   </span>
                   <input
                     value={remainderLabel}
                     maxLength={MAX_LABEL_LENGTH}
                     onChange={(e) => setRemainderLabel(e.target.value)}
-                    className="w-full border rounded px-2 py-1"
+                    className="min-h-11 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground shadow-2xs outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand/20 dark:border-white/10"
                   />
                 </label>
               </div>
             )}
             {items.length > 0 && (
-              <div className="mt-4 space-y-1 border-t pt-3 text-sm">
-                <div className="flex justify-between">
+              <div className="mt-4 space-y-1.5 rounded-xl border border-border bg-muted/35 p-3.5 text-sm tabular-nums dark:border-white/10 dark:bg-muted/20">
+                <div className="flex justify-between font-semibold text-foreground">
                   <span>{t('estimatedLeavingGuestTotal')}</span>
-                  <strong>{fmt(guestEstimate)}</strong>
+                  <strong className="text-brand dark:text-indigo-300">{fmt(guestEstimate)}</strong>
                 </div>
                 <div className="flex justify-between text-muted-foreground">
                   <span>{t('remainingCheckLabel')}</span>
-                  <span>{fmt(remainingEstimate)}</span>
+                  <span className="font-medium text-foreground">{fmt(remainingEstimate)}</span>
                 </div>
-                <p className="text-xs text-muted-foreground">{t('estimateDisclaimer')}</p>
+                <p className="pt-0.5 text-xs text-muted-foreground">{t('estimateDisclaimer')}</p>
               </div>
             )}
           </div>
         )}
-        <div className="p-5 border-t flex justify-end gap-2">
-          <Button variant="outline" onClick={onClose} disabled={saving}>
+        <div className="shrink-0 px-5 py-4 border-t border-border/80 bg-muted/25 flex justify-end gap-2.5 dark:border-white/10 dark:bg-muted/15">
+          {mode === 'table' && unassignedUnits > 0 && (
+            <span
+              data-testid="split-unassigned-total"
+              className="me-auto inline-flex items-center self-center rounded-full border border-amber-500/35 bg-amber-500/12 px-3 py-1 text-xs font-semibold text-amber-800 dark:text-amber-300"
+              aria-live="polite"
+            >
+              {t('remainingCount', { count: unassignedUnits })}
+            </span>
+          )}
+          <Button
+            variant="outline"
+            onClick={onClose}
+            disabled={saving}
+            className="min-h-11 rounded-xl bg-card dark:border-white/10"
+          >
             {tCommon('cancel')}
           </Button>
           {mode === 'table' ? (
             <Button
+              className={`min-h-11 rounded-xl font-semibold ${CHECKOUT_PRIMARY_CTA_CLASS}`}
+              data-testid="split-create-checks"
               onClick={submitAllItems}
-              disabled={saving || !canSplitTable || items.length === 0}
+              disabled={saving || !canSplitTable || items.length === 0 || invalidTableAllocation}
             >
               {saving ? tCommon('saving') : t('createChecks')}
             </Button>
           ) : allSelected ? (
-            <Button onClick={onClose} disabled={saving}>
+            <Button
+              onClick={onClose}
+              disabled={saving}
+              className={`min-h-11 rounded-xl font-semibold ${CHECKOUT_PRIMARY_CTA_CLASS}`}
+            >
               {t('payThisCheck')}
             </Button>
           ) : (
             <Button
+              className={`min-h-11 rounded-xl font-semibold ${CHECKOUT_PRIMARY_CTA_CLASS}`}
               onClick={submitLeavingGuest}
               disabled={saving || selectedUnits === 0 || items.length === 0}
             >

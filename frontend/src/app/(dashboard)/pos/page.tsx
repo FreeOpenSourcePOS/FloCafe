@@ -1,11 +1,13 @@
 'use client';
 
+import { classifyTransportFailure } from '@/lib/transport-failure';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import api from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
+import { getSessionBoundaryEpoch } from '@/store/session-events';
 import { useCartStore } from '@/store/cart';
 import { useHeldOrdersStore } from '@/store/held-orders';
-import { usePosSettingsStore } from '@/store/pos-settings';
+import { isPrepaidBilling, normalizeServiceModel, usePosSettingsStore } from '@/store/pos-settings';
 import { useSidebar } from '@/components/ui/sidebar';
 import toast from 'react-hot-toast';
 import { ShoppingCart, X } from 'lucide-react';
@@ -19,6 +21,7 @@ import type {
   Order,
   CartItem,
 } from '@/lib/types';
+import { cartOrderItems } from '@/lib/cart-order-item';
 import { useConfirm } from '@/hooks/use-confirm';
 import { Drawer, DrawerContent, DrawerTrigger } from '@/components/ui/drawer';
 
@@ -34,14 +37,23 @@ import PrepaidCheckoutModal, {
   type PrepaidDiscount,
 } from '@/components/pos/PrepaidCheckoutModal';
 import PosTopbar from '@/components/pos/PosTopbar';
+import ScheduledOrdersDrawer from '@/components/pos/ScheduledOrdersDrawer';
+import { PaymentQueueDrawer } from '@/components/pos/PaymentQueueDrawer';
+import { PaymentTicketConfirmationModal } from '@/components/pos/PaymentTicketConfirmationModal';
+import type { Counter } from '@/lib/types';
+import { canPayScheduledOrder, isPayableBill } from '@/lib/order-payment-state';
+import RefundModal from '@/components/orders/RefundModal';
+import { formatScheduledInstantForDisplay, parseScheduledForInput } from '@/lib/scheduled-time';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { ShiftOpenModal } from '@/components/dashboard/ShiftOpenModal';
 import { ShiftCloseModal } from '@/components/dashboard/ShiftCloseModal';
 import { useCashSession } from '@/hooks/useCashSession';
+import { usePosSortPreference } from '@/hooks/usePosSort';
 import { tenantCan } from '@/lib/permissions';
 import { CashDrawerMovementModal } from '@/components/dashboard/CashDrawerMovementModal';
 import { useCashDrawerMovements } from '@/hooks/useCashDrawerMovements';
-import { usePrinterStore } from '@/hooks/usePrinter';
+import { isPrintCancelledOnTenantChangeError, usePrinterStore } from '@/hooks/usePrinter';
 import { printerService } from '@/lib/printer/PrinterService';
 import { showPrintWarningsToast } from '@/lib/printer/warnings-toast';
 import { formatKotErrorToast, formatReceiptErrorToast } from '@/lib/printer/warnings';
@@ -81,11 +93,31 @@ import {
   OrderAttemptStorageError,
   classifyOrderRequestFailure,
   clearOrderAttempt,
+  doesAttemptMatchStore,
+  fingerprintsMatchAcrossScheduleToggle,
   getPrepaidOrderAttemptStorageKey,
+  getScheduleRejectionCode,
+  isDefinitiveScheduleRejection,
   isSupportedFailureOperation,
+  normalizeAttemptStoreId,
+  parseStoredAttemptScheduledFor,
   persistOrderAttempt,
   readOrderAttempt,
+  resolveCartScheduledForAfterSettingRead,
+  resolveRetryScheduledFor,
+  buildCartFingerprintFromState,
 } from '@/lib/order-attempt';
+import {
+  buildPosSupportTicketRequestBody,
+  buildPrinterOperationFailureSupportPayload,
+  isOperationReference,
+  isSupportErrorContextCurrent,
+  readBoundedSupportLogTail,
+  resolvePosFailureSupportMetadata,
+  resolvePosValidationAction,
+  type PosFailureSupportMetadata,
+  type SupportErrorContextSnapshot,
+} from '@/lib/operation-failure';
 
 // Loaded on demand: the menu printer pulls the thermal print kernel in, which the
 // POS has no use for until the merchant opens the dialog.
@@ -97,6 +129,7 @@ const POSTPAID_ATTEMPT_STORAGE_KEY = 'flo.postpaid.order.attempt';
 
 interface PostpaidAttempt {
   userId: string;
+  storeId?: string;
   fingerprint: string;
   idempotencyKey: string;
   operationId?: string;
@@ -105,6 +138,7 @@ interface PostpaidAttempt {
 
 interface PrepaidAttempt {
   userId: string;
+  storeId?: string;
   cartFingerprint: string;
   paymentFingerprint: string;
   discount: PrepaidDiscount | null;
@@ -129,14 +163,23 @@ type SupportOperationFailure = {
   capture_point: string;
   operation_id: string;
   outcome: string;
-  facts?: { display_code?: string; failure_class?: string };
+  facts?: {
+    display_code?: string;
+    failure_class?: string;
+    kind?: string;
+    connection_type?: string;
+    stock_scope?: string;
+    stock_shortfall?: string;
+  };
 };
 
-const OPERATION_REFERENCE_V4 =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const STRUCTURED_HELP_CAPTURE_POINTS: Record<string, string> = {
   'order.create:validation:order.quantity_invalid': 'fc.backend.order.create.quantity_validation',
   'order.create:validation:order.stock_insufficient': 'fc.backend.order.create.stock_validation',
+  'order.create:validation:order.addon_selection_required':
+    'fc.backend.order.create.addon_group_validation',
+  'order.create:validation:order.addon_unavailable':
+    'fc.backend.order.create.addon_item_validation',
   'order.create:validation:validation.rejected': 'fc.backend.order.create.other_validation',
   'order.create:persistence:persistence.failed': 'fc.backend.order.create.persistence',
   'order.create:persistence:server.internal_error': 'fc.backend.order.create.server_error',
@@ -233,8 +276,47 @@ const parsePrepaidPaymentRequest = (serialized: string): PrepaidPaymentRequest |
   }
 };
 
+const fetchScheduledOrdersSnapshot = async (
+  signal?: AbortSignal,
+): Promise<{
+  loadedOrders: Order[];
+  nextCursor: string | null;
+  scheduledCount: number;
+  blockedCount: number;
+} | null> => {
+  try {
+    const { data } = await api.get('/orders/scheduled', signal ? { signal } : undefined);
+    const loadedOrders = (data.orders as Order[]) || [];
+    return {
+      loadedOrders,
+      nextCursor: data.next_cursor || null,
+      scheduledCount:
+        typeof data.scheduled_count === 'number'
+          ? data.scheduled_count
+          : loadedOrders.filter((o) => o.release_status === 'scheduled').length,
+      blockedCount:
+        typeof data.blocked_count === 'number'
+          ? data.blocked_count
+          : loadedOrders.filter((o) => o.release_status === 'blocked').length,
+    };
+  } catch {
+    return null;
+  }
+};
+
+const fetchPaymentQueueCounts = async (): Promise<{ total: number; blocked: number } | null> => {
+  try {
+    const { data } = await api.get('/orders/awaiting-payment', { params: { limit: '1' } });
+    const awaiting = Number(data.awaiting_count) || 0;
+    const blocked = Number(data.blocked_count) || 0;
+    return { total: awaiting + blocked, blocked };
+  } catch {
+    return null;
+  }
+};
+
 export default function POSPage() {
-  const { currentTenant, user } = useAuthStore();
+  const { currentTenant, user, token } = useAuthStore();
   const isRestaurant = (currentTenant?.business_type ?? 'restaurant') === 'restaurant';
   const cart = useCartStore();
   const heldOrders = useHeldOrdersStore();
@@ -243,16 +325,23 @@ export default function POSPage() {
     autoPrintKot,
     autoPrintBill,
     billingType,
+    serviceModel,
     tablesRequired,
     kotPrintingEnabled,
     setBillingType,
+    setServiceModel,
     setTablesRequired,
     setKotPrintingEnabled,
+    setAutoPrintKot,
+    setPrinterUseUnicode,
+    setPrinterArabicShaping,
   } = usePosSettingsStore();
   const { open: leftSidebarOpen } = useSidebar();
   const t = useTranslations('pos');
+  const tSettings = useTranslations('settings');
   const tExpenses = useTranslations('expenses');
   const tCommon = useTranslations('common');
+  const tOrders = useTranslations('orders');
   const tSupport = useTranslations('support');
   const currencyFmt = useFormatCurrency();
   const { confirm, ConfirmDialog, isConfirmOpen } = useConfirm();
@@ -262,6 +351,7 @@ export default function POSPage() {
   // backend route gates (backend still enforces; this only hides the entry).
   const canUseShift = tenantCan(currentTenant, 'cash.shifts.view');
 
+  const { categorySort, itemSort } = usePosSortPreference();
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [tables, setTables] = useState<Table[]>([]);
@@ -274,6 +364,7 @@ export default function POSPage() {
 
   // Modal state
   const [showTablePicker, setShowTablePicker] = useState(false);
+  const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
   const [addonProduct, setAddonProduct] = useState<Product | null>(null);
   const [addonInitialQuantity, setAddonInitialQuantity] = useState(1);
   // The variant a scanned barcode named, preselected in the customizer.
@@ -283,9 +374,63 @@ export default function POSPage() {
   const [paymentBill, setPaymentBill] = useState<Bill | null>(null);
   const [checkoutOverridePin, setCheckoutOverridePin] = useState<string | undefined>();
   const [showCustomerPrompt, setShowCustomerPrompt] = useState(false);
+  const [topbarCustomerModalOpen, setTopbarCustomerModalOpen] = useState(false);
+  const [promptCustomerModalOpen, setPromptCustomerModalOpen] = useState(false);
+  const customerModalOpen = topbarCustomerModalOpen || promptCustomerModalOpen;
+  const [cartPanelModalOpen, setCartPanelModalOpen] = useState(false);
   const [showPrepaidCheckout, setShowPrepaidCheckout] = useState(false);
+  const [prepaidRecovery, setPrepaidRecovery] = useState<{
+    message: string;
+    statusChecked: boolean;
+    terminal?: boolean;
+    nextStep?: string;
+    details: {
+      operation: string;
+      stage: string;
+      outcome: string;
+      reasonCode?: string | null;
+      correlationId?: string | null;
+      httpStatus: number | null;
+    };
+  } | null>(null);
+  const [prepaidFailure, setPrepaidFailure] = useState<typeof prepaidRecovery>(null);
+  const [prepaidModalAttempt, setPrepaidModalAttempt] = useState<PrepaidAttempt | null>(null);
+  const [cardTransactionIdRequired, setCardTransactionIdRequired] = useState(false);
   const [showKeyboardShortcutsModal, setShowKeyboardShortcutsModal] = useState(false);
   const [pendingOrder, setPendingOrder] = useState<Order | null>(null);
+  const [storeTimezone, setStoreTimezone] = useState<string>(currentTenant?.timezone || 'UTC');
+  const [scheduledOrders, setScheduledOrders] = useState<Order[]>([]);
+  const [nextScheduledCursor, setNextScheduledCursor] = useState<string | null>(null);
+  const [scheduledCount, setScheduledCount] = useState<number>(0);
+  const [blockedScheduledCount, setBlockedScheduledCount] = useState<number>(0);
+  const [loadingMoreScheduled, setLoadingMoreScheduled] = useState(false);
+  const [showScheduledOrders, setShowScheduledOrders] = useState(false);
+  const [scheduledOrdersEnabled, setScheduledOrdersEnabled] = useState(false);
+  const [refundModalTarget, setRefundModalTarget] = useState<{
+    order: Order;
+    bills: Bill[];
+  } | null>(null);
+
+  // Multi-counter ordering states
+  const [multiCounterEnabled, setMultiCounterEnabled] = useState(false);
+  const [counters, setCounters] = useState<Counter[]>([]);
+  const [activeCounter, setActiveCounter] = useState<Counter | null>(null);
+  const [showPaymentQueue, setShowPaymentQueue] = useState(false);
+  const [paymentQueueCount, setPaymentQueueCount] = useState(0);
+  const [paymentQueueBlockedCount, setPaymentQueueBlockedCount] = useState(0);
+  const [paymentQueueRefreshKey, setPaymentQueueRefreshKey] = useState(0);
+  const [showTicketModal, setShowTicketModal] = useState(false);
+  const [ticketModalOrder, setTicketModalOrder] = useState<Order | null>(null);
+  const [ticketModalQrDataUrl, setTicketModalQrDataUrl] = useState<string | null>(null);
+  const [ticketModalQrPayload, setTicketModalQrPayload] = useState<string | null>(null);
+  const isSendingToPaymentRef = useRef(false);
+  const [syncedTenantTimezone, setSyncedTenantTimezone] = useState(currentTenant?.timezone);
+  if (currentTenant?.timezone !== syncedTenantTimezone) {
+    setSyncedTenantTimezone(currentTenant?.timezone);
+    if (currentTenant?.timezone) {
+      setStoreTimezone(currentTenant.timezone);
+    }
+  }
   const [supportError, setSupportError] = useState<{
     title: string;
     subject: string;
@@ -297,17 +442,223 @@ export default function POSPage() {
     outcome: string;
     classification?: string;
     reasonCode?: string;
+    displayCode?: string;
     correlationId?: string;
     operationFailure?: SupportOperationFailure;
     ticketCorrelationId: string;
     clientTicketId: string;
+    failureKey?: string;
+    context: SupportErrorContextSnapshot;
+    presentation: PosFailureSupportMetadata;
     payload: Record<string, unknown>;
   } | null>(null);
+  const [attachLog, setAttachLog] = useState(true);
+  const supportLogSnapshotRef = useRef<{
+    clientTicketId: string;
+    logTail: string | undefined;
+  } | null>(null);
   const [supportSubmitting, setSupportSubmitting] = useState(false);
-  const supportSubmittingRef = useRef(false);
+  const supportSubmitTokenRef = useRef<symbol | null>(null);
+  const currentSupportTicketRef = useRef<string | null>(null);
+  const supportTicketsRef = useRef(
+    new Map<string, { id: string; status: 'draft' | 'submitting' | 'queued' }>(),
+  );
   const [sentTicketId, setSentTicketId] = useState<string | null>(null);
   const delivery = useSupportTicketStatus(sentTicketId);
   const activeUserId = user?.id == null ? null : String(user.id);
+  const activeToken = token ?? null;
+  const currentStoreId = currentTenant?.id || 'default';
+  const currentStoreIdRef = useRef(currentStoreId);
+  const initialStoreIdRef = useRef<string | number>(currentStoreId);
+  const previousStoreIdRef = useRef(currentStoreId);
+  const readLiveStoreId = () =>
+    typeof useAuthStore.getState === 'function'
+      ? useAuthStore.getState().currentTenant?.id || 'default'
+      : currentStoreIdRef.current;
+  useEffect(() => {
+    currentStoreIdRef.current = currentStoreId;
+    if (initialStoreIdRef.current === 'default' && currentTenant?.id != null) {
+      initialStoreIdRef.current = currentTenant.id;
+    }
+  }, [currentStoreId, currentTenant?.id]);
+  const sessionEpochRef = useRef(0);
+  const lastActiveSessionRef = useRef<{
+    userId: string | null;
+    token: string | null;
+    boundaryEpoch: number;
+  }>({
+    userId: activeUserId,
+    token: activeToken,
+    boundaryEpoch: getSessionBoundaryEpoch(),
+  });
+  const activeSubmissionTokenRef = useRef<symbol | null>(null);
+  const prepaidSubmissionTokenRef = useRef<symbol | null>(null);
+  const prepaidRecoveryRef = useRef<typeof prepaidRecovery>(null);
+  const prepaidFailureRef = useRef<typeof prepaidFailure>(null);
+
+  const readStoredAuthToken = (): string | null => {
+    try {
+      return typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null;
+    } catch {
+      return null;
+    }
+  };
+  const readLiveSupportContext = () => {
+    const authState =
+      typeof useAuthStore.getState === 'function'
+        ? useAuthStore.getState()
+        : { currentTenant, user, token };
+    const liveTenantId = authState.currentTenant?.id ?? currentTenant?.id;
+    if (initialStoreIdRef.current === 'default' && liveTenantId != null) {
+      initialStoreIdRef.current = liveTenantId;
+    }
+    const liveUserId = authState.user?.id == null ? null : String(authState.user.id);
+    const liveToken = authState.token ?? readStoredAuthToken();
+    return {
+      storeId: String(liveTenantId || currentStoreId),
+      initialStoreId: initialStoreIdRef.current,
+      userId: liveUserId,
+      token: liveToken,
+      sessionEpoch: sessionEpochRef.current + getSessionBoundaryEpoch(),
+    };
+  };
+  const clearSupportErrorState = () => {
+    currentSupportTicketRef.current = null;
+    supportSubmitTokenRef.current = null;
+    setSupportSubmitting(false);
+    setSupportError(null);
+    setSentTicketId(null);
+    supportLogSnapshotRef.current = null;
+  };
+
+  useEffect(() => {
+    const currentBoundaryEpoch = getSessionBoundaryEpoch();
+    if (
+      lastActiveSessionRef.current.userId === activeUserId &&
+      lastActiveSessionRef.current.token === activeToken &&
+      lastActiveSessionRef.current.boundaryEpoch === currentBoundaryEpoch
+    ) {
+      return;
+    }
+    const sameAuthenticatedUser =
+      Boolean(activeUserId) &&
+      lastActiveSessionRef.current.userId === activeUserId &&
+      Boolean(lastActiveSessionRef.current.token) &&
+      Boolean(activeToken) &&
+      lastActiveSessionRef.current.boundaryEpoch === currentBoundaryEpoch;
+    lastActiveSessionRef.current = {
+      userId: activeUserId,
+      token: activeToken,
+      boundaryEpoch: currentBoundaryEpoch,
+    };
+    if (sameAuthenticatedUser) {
+      return;
+    }
+    sessionEpochRef.current += 1;
+    activeSubmissionTokenRef.current = null;
+    prepaidSubmissionTokenRef.current = null;
+    prepaidRecoveryRef.current = null;
+    prepaidFailureRef.current = null;
+    setPrepaidRecovery(null);
+    setPrepaidFailure(null);
+    isSendingToPaymentRef.current = false;
+    setSubmitting(false);
+    currentSupportTicketRef.current = null;
+    supportTicketsRef.current.clear();
+    supportSubmitTokenRef.current = null;
+    setSupportSubmitting(false);
+    setSupportError(null);
+    setSentTicketId(null);
+    supportLogSnapshotRef.current = null;
+
+    setCheckoutOverridePin(undefined);
+    setPaymentBill(null);
+    setCheckoutTable(null);
+    setPendingOrder(null);
+    setShowPrepaidCheckout(false);
+    setPrepaidModalAttempt(null);
+    setShowScheduledOrders(false);
+    setRefundModalTarget(null);
+    cashDrawer.setOpen(false);
+    shift.setOpenModalOpen(false);
+    shift.setCloseModalOpen(false);
+  }, [activeUserId, activeToken, cashDrawer, shift]);
+
+  // Reset store-scoped state synchronously during render when switching stores.
+  // Keep supportError across the initial 'default' -> hydrated tenant transition.
+  const [syncedStoreId, setSyncedStoreId] = useState(currentStoreId);
+  if (syncedStoreId !== currentStoreId) {
+    const switchedRealStore = syncedStoreId !== 'default';
+    setSyncedStoreId(currentStoreId);
+    setActiveCounter(null);
+    setShowPaymentQueue(false);
+    setCounters([]);
+    setScheduledOrdersEnabled(false);
+    setShowScheduledOrders(false);
+    setScheduledOrders([]);
+    setNextScheduledCursor(null);
+    setScheduledCount(0);
+    setBlockedScheduledCount(0);
+    if (switchedRealStore) {
+      setSupportSubmitting(false);
+      setSupportError(null);
+      setSentTicketId(null);
+    }
+  }
+
+  useEffect(() => {
+    const prevStoreId = previousStoreIdRef.current;
+    previousStoreIdRef.current = currentStoreId;
+    if (prevStoreId !== 'default' && prevStoreId !== currentStoreId) {
+      currentSupportTicketRef.current = null;
+      supportSubmitTokenRef.current = null;
+      supportLogSnapshotRef.current = null;
+    }
+  }, [currentStoreId]);
+
+  const pinnedAuthHeaders = (authToken: string | null): Record<string, string> =>
+    authToken ? { Authorization: `Bearer ${authToken}` } : {};
+  const liveAuthHeadersFor = (
+    originContext: SupportErrorContextSnapshot,
+  ): Record<string, string> => {
+    const liveContext = readLiveSupportContext();
+    const tokenToUse =
+      checkSessionCurrent(originContext) && liveContext.token
+        ? liveContext.token
+        : originContext.token;
+    return pinnedAuthHeaders(tokenToUse);
+  };
+  const checkSessionCurrent = (originContext: SupportErrorContextSnapshot): boolean => {
+    const liveContext = readLiveSupportContext();
+    const tokenMatchesOrRotated =
+      (originContext.token ?? null) === (liveContext.token ?? null) ||
+      (Boolean(originContext.token) && Boolean(liveContext.token));
+    if (!tokenMatchesOrRotated) return false;
+    return isSupportErrorContextCurrent(
+      { ...originContext, token: liveContext.token },
+      liveContext,
+    );
+  };
+  const paymentModalDismissRef = useRef<(() => boolean) | undefined>(undefined);
+  const registerPaymentModalDismiss = useCallback((handler: (() => boolean) | undefined) => {
+    paymentModalDismissRef.current = handler;
+  }, []);
+  const prepaidModalDismissRef = useRef<(() => boolean) | undefined>(undefined);
+  const registerPrepaidModalDismiss = useCallback((handler: (() => boolean) | undefined) => {
+    prepaidModalDismissRef.current = handler;
+  }, []);
+  const tableCheckoutDismissRef = useRef<(() => boolean) | undefined>(undefined);
+  const registerTableCheckoutDismiss = useCallback((handler: (() => boolean) | undefined) => {
+    tableCheckoutDismissRef.current = handler;
+  }, []);
+  const scheduledOrdersDismissRef = useRef<(() => boolean) | undefined>(undefined);
+  const registerScheduledOrdersDismiss = useCallback((handler: (() => boolean) | undefined) => {
+    scheduledOrdersDismissRef.current = handler;
+  }, []);
+  const refundModalDismissRef = useRef<(() => boolean) | undefined>(undefined);
+  const registerRefundModalDismiss = useCallback((handler: (() => boolean) | undefined) => {
+    refundModalDismissRef.current = handler;
+  }, []);
   const prepaidAttemptRef = useRef<PrepaidAttempt | null>(null);
   const prepaidAttemptKeyRef = useRef<string | null>(null);
   const postpaidAttemptRef = useRef<PostpaidAttempt | null>(null);
@@ -338,31 +689,53 @@ export default function POSPage() {
     return appendAttemptStorageRef.current;
   };
 
-  const readPostpaidAttempt = () => {
+  const createFreshAppendAttemptStorage = (): AppendAttemptStorage => {
+    let browserStorage: AppendAttemptStorage | null = null;
+    let sessionStorage: AppendAttemptStorage | null = null;
+    try {
+      if (typeof window !== 'undefined') browserStorage = window.localStorage;
+    } catch {
+      // Private/restricted renderers may throw while reading localStorage.
+    }
+    try {
+      if (typeof window !== 'undefined') sessionStorage = window.sessionStorage;
+    } catch {
+      // Session storage may also be restricted.
+    }
+    return createSafeAppendAttemptStorage(browserStorage, sessionStorage);
+  };
+
+  const readPostpaidAttempt = (targetUserId?: string | null) => {
     if (typeof window === 'undefined') return null;
+    const effectiveUserId = targetUserId || activeUserId;
     const storage = getAppendAttemptStorage();
     let sharedLegacyAppendRetained = false;
     try {
       const migratedAppend = migrateLegacyAppendAttempt(storage, {
-        userId: activeUserId || undefined,
+        userId: effectiveUserId || undefined,
       });
       sharedLegacyAppendRetained =
         migratedAppend !== null && storage.getItem(LEGACY_POSTPAID_ATTEMPT_STORAGE_KEY) !== null;
     } catch {
       throw new OrderAttemptStorageError();
     }
-    if (postpaidAttemptRef.current?.userId === activeUserId) return postpaidAttemptRef.current;
-    postpaidAttemptRef.current = null;
-    postpaidAttemptKeyRef.current = null;
-    postpaidAttemptWasLegacyRef.current = false;
-    if (activeUserId) {
-      const userStorageKey = getPostpaidOrderAttemptStorageKey(activeUserId);
-      const scoped = readOrderAttempt<PostpaidAttempt>(storage, userStorageKey, activeUserId, {
+    if (effectiveUserId === activeUserId && postpaidAttemptRef.current?.userId === activeUserId)
+      return postpaidAttemptRef.current;
+    if (effectiveUserId === activeUserId) {
+      postpaidAttemptRef.current = null;
+      postpaidAttemptKeyRef.current = null;
+      postpaidAttemptWasLegacyRef.current = false;
+    }
+    if (effectiveUserId) {
+      const userStorageKey = getPostpaidOrderAttemptStorageKey(effectiveUserId);
+      const scoped = readOrderAttempt<PostpaidAttempt>(storage, userStorageKey, effectiveUserId, {
         isValid: isUsablePostpaidAttempt,
       });
       if (scoped) {
-        postpaidAttemptRef.current = scoped;
-        postpaidAttemptKeyRef.current = userStorageKey;
+        if (effectiveUserId === activeUserId) {
+          postpaidAttemptRef.current = scoped;
+          postpaidAttemptKeyRef.current = userStorageKey;
+        }
         return scoped;
       }
     }
@@ -371,44 +744,63 @@ export default function POSPage() {
       : readOrderAttempt<PostpaidAttempt>(
           storage,
           POSTPAID_ATTEMPT_STORAGE_KEY,
-          activeUserId || '',
+          effectiveUserId || '',
           {
             sharedKey: true,
             isValid: isUsablePostpaidAttempt,
           },
         );
     if (legacy) {
-      postpaidAttemptRef.current = legacy;
-      postpaidAttemptKeyRef.current = POSTPAID_ATTEMPT_STORAGE_KEY;
-      postpaidAttemptWasLegacyRef.current = true;
+      if (effectiveUserId === activeUserId) {
+        postpaidAttemptRef.current = legacy;
+        postpaidAttemptKeyRef.current = POSTPAID_ATTEMPT_STORAGE_KEY;
+        postpaidAttemptWasLegacyRef.current = true;
+      }
+      return legacy;
     }
-    return postpaidAttemptRef.current;
+    return null;
   };
   /** Only advance the in-memory attempt after a verified write: keys that never
    * reached a backend must not be executed from memory either. */
-  const savePostpaidAttempt = (attempt: PostpaidAttempt): boolean => {
+  const savePostpaidAttempt = (attempt: PostpaidAttempt, targetUserId?: string | null): boolean => {
     const previous = postpaidAttemptRef.current;
-    if (!activeUserId) return false;
-    const storageKey = getPostpaidOrderAttemptStorageKey(activeUserId);
+    const effectiveUserId = targetUserId || attempt.userId || activeUserId;
+    if (!effectiveUserId) return false;
+    const storageKey = getPostpaidOrderAttemptStorageKey(effectiveUserId);
+    const attemptWithStore: PostpaidAttempt = {
+      ...attempt,
+      storeId: normalizeAttemptStoreId(attempt.storeId) || String(currentStoreIdRef.current),
+    };
     try {
-      persistOrderAttempt(getAppendAttemptStorage(), storageKey, attempt);
+      persistOrderAttempt(getAppendAttemptStorage(), storageKey, attemptWithStore);
     } catch {
-      postpaidAttemptRef.current = previous;
+      if (effectiveUserId === activeUserId) {
+        postpaidAttemptRef.current = previous;
+      }
       return false;
     }
-    postpaidAttemptRef.current = attempt;
-    postpaidAttemptKeyRef.current = storageKey;
+    if (effectiveUserId === activeUserId) {
+      postpaidAttemptRef.current = attemptWithStore;
+      postpaidAttemptKeyRef.current = storageKey;
+    }
     return true;
   };
-  const clearPostpaidAttempt = () => {
-    const completedAttempt = postpaidAttemptRef.current;
+  const clearPostpaidAttempt = (targetUserId?: string | null) => {
+    const effectiveUserId = targetUserId || activeUserId;
+    const completedAttempt =
+      (effectiveUserId === activeUserId ? postpaidAttemptRef.current : null) ||
+      readPostpaidAttempt(effectiveUserId);
     const storageKeys = [
-      postpaidAttemptKeyRef.current,
-      postpaidAttemptWasLegacyRef.current ? POSTPAID_ATTEMPT_STORAGE_KEY : null,
+      effectiveUserId ? getPostpaidOrderAttemptStorageKey(effectiveUserId) : null,
+      (effectiveUserId === activeUserId && postpaidAttemptWasLegacyRef.current) || !effectiveUserId
+        ? POSTPAID_ATTEMPT_STORAGE_KEY
+        : null,
     ];
     if (!completedAttempt) {
-      postpaidAttemptKeyRef.current = null;
-      postpaidAttemptWasLegacyRef.current = false;
+      if (effectiveUserId === activeUserId) {
+        postpaidAttemptKeyRef.current = null;
+        postpaidAttemptWasLegacyRef.current = false;
+      }
       return true;
     }
     const storage = getAppendAttemptStorage();
@@ -421,7 +813,7 @@ export default function POSPage() {
         cleared = false;
       }
     }
-    if (cleared) {
+    if (cleared && effectiveUserId === activeUserId) {
       postpaidAttemptRef.current = null;
       postpaidAttemptKeyRef.current = null;
       postpaidAttemptWasLegacyRef.current = false;
@@ -430,27 +822,34 @@ export default function POSPage() {
   };
 
   const stripPrepaidDiscountPin = (attempt: PrepaidAttempt): PrepaidAttempt => {
-    if (!attempt.discount || !('override_pin' in attempt.discount)) return attempt;
+    if (!attempt.discount) return attempt;
+    if (!('override_pin' in attempt.discount) && !('approver_id' in attempt.discount))
+      return attempt;
     const safeDiscount = { ...attempt.discount };
     delete safeDiscount.override_pin;
+    delete safeDiscount.approver_id;
     return { ...attempt, discount: safeDiscount };
   };
 
-  const readPrepaidAttempt = (): PrepaidAttempt | null => {
-    if (prepaidAttemptRef.current?.userId === activeUserId) return prepaidAttemptRef.current;
-    prepaidAttemptRef.current = null;
-    prepaidAttemptKeyRef.current = null;
-    if (typeof window === 'undefined' || !activeUserId) return null;
+  const readPrepaidAttempt = (targetUserId?: string | null): PrepaidAttempt | null => {
+    const effectiveUserId = targetUserId || activeUserId;
+    if (effectiveUserId === activeUserId && prepaidAttemptRef.current?.userId === activeUserId)
+      return prepaidAttemptRef.current;
+    if (effectiveUserId === activeUserId) {
+      prepaidAttemptRef.current = null;
+      prepaidAttemptKeyRef.current = null;
+    }
+    if (typeof window === 'undefined' || !effectiveUserId) return null;
     const storage = getAppendAttemptStorage();
-    const scopedKey = getPrepaidOrderAttemptStorageKey(activeUserId);
-    const scoped = readOrderAttempt<PrepaidAttempt>(storage, scopedKey, activeUserId, {
+    const scopedKey = getPrepaidOrderAttemptStorageKey(effectiveUserId);
+    const scoped = readOrderAttempt<PrepaidAttempt>(storage, scopedKey, effectiveUserId, {
       isValid: isUsablePrepaidAttempt,
     });
     if (scoped) {
       const safeAttempt = stripPrepaidDiscountPin(scoped);
       if (safeAttempt !== scoped) {
-        if (!savePrepaidAttempt(safeAttempt)) throw new OrderAttemptStorageError();
-      } else {
+        if (!savePrepaidAttempt(safeAttempt, effectiveUserId)) throw new OrderAttemptStorageError();
+      } else if (effectiveUserId === activeUserId) {
         prepaidAttemptRef.current = safeAttempt;
         prepaidAttemptKeyRef.current = scopedKey;
       }
@@ -463,7 +862,7 @@ export default function POSPage() {
     const legacy = readOrderAttempt<PrepaidAttempt>(
       storage,
       PREPAID_ATTEMPT_STORAGE_KEY,
-      activeUserId,
+      effectiveUserId,
       {
         sharedKey: true,
         isValid: isUsablePrepaidAttempt,
@@ -471,36 +870,53 @@ export default function POSPage() {
     );
     if (!legacy) return null;
     const migrated = stripPrepaidDiscountPin(legacy);
-    if (!savePrepaidAttempt(migrated)) throw new OrderAttemptStorageError();
+    if (!savePrepaidAttempt(migrated, effectiveUserId)) throw new OrderAttemptStorageError();
     clearOrderAttempt(storage, PREPAID_ATTEMPT_STORAGE_KEY, migrated);
     return migrated;
   };
-  const savePrepaidAttempt = (attempt: PrepaidAttempt): boolean => {
+  const savePrepaidAttempt = (attempt: PrepaidAttempt, targetUserId?: string | null): boolean => {
     const previous = prepaidAttemptRef.current;
-    if (!activeUserId) return false;
-    const storageKey = getPrepaidOrderAttemptStorageKey(activeUserId);
-    const safeAttempt = stripPrepaidDiscountPin(attempt);
+    const effectiveUserId = targetUserId || attempt.userId || activeUserId;
+    if (!effectiveUserId) return false;
+    const storageKey = getPrepaidOrderAttemptStorageKey(effectiveUserId);
+    const safeAttempt: PrepaidAttempt = {
+      ...stripPrepaidDiscountPin(attempt),
+      storeId: normalizeAttemptStoreId(attempt.storeId) || String(currentStoreIdRef.current),
+    };
     try {
       persistOrderAttempt(getAppendAttemptStorage(), storageKey, safeAttempt);
     } catch {
-      prepaidAttemptRef.current = previous;
+      if (effectiveUserId === activeUserId) {
+        prepaidAttemptRef.current = previous;
+      }
       return false;
     }
-    prepaidAttemptRef.current = safeAttempt;
-    prepaidAttemptKeyRef.current = storageKey;
+    if (effectiveUserId === activeUserId) {
+      prepaidAttemptRef.current = safeAttempt;
+      prepaidAttemptKeyRef.current = storageKey;
+      setPrepaidModalAttempt(safeAttempt);
+    }
     return true;
   };
   /** Intermediate prepaid states are persisted too: a request that runs under a
    * key the next run cannot replay can capture the same payment twice. */
-  const requirePrepaidAttemptSaved = (attempt: PrepaidAttempt) => {
-    if (!savePrepaidAttempt(attempt)) throw new OrderAttemptStorageError();
+  const requirePrepaidAttemptSaved = (attempt: PrepaidAttempt, targetUserId?: string | null) => {
+    if (!savePrepaidAttempt(attempt, targetUserId)) throw new OrderAttemptStorageError();
   };
-  const clearPrepaidAttempt = () => {
-    const completedAttempt = prepaidAttemptRef.current;
-    const storageKey = prepaidAttemptKeyRef.current;
+  const clearPrepaidAttempt = (targetUserId?: string | null) => {
+    const effectiveUserId = targetUserId || activeUserId;
+    const completedAttempt =
+      (effectiveUserId === activeUserId ? prepaidAttemptRef.current : null) ||
+      (effectiveUserId ? readPrepaidAttempt(effectiveUserId) : null);
+    const storageKey = effectiveUserId
+      ? getPrepaidOrderAttemptStorageKey(effectiveUserId)
+      : prepaidAttemptKeyRef.current;
     if (!completedAttempt || !storageKey) {
-      prepaidAttemptRef.current = null;
-      prepaidAttemptKeyRef.current = null;
+      if (effectiveUserId === activeUserId) {
+        prepaidAttemptRef.current = null;
+        prepaidAttemptKeyRef.current = null;
+        setPrepaidModalAttempt(null);
+      }
       return true;
     }
     // The payment is already captured: report a cleanup problem without turning
@@ -509,8 +925,11 @@ export default function POSPage() {
       console.error('Failed to close the prepaid retry attempt after the payment was captured');
       return false;
     }
-    prepaidAttemptRef.current = null;
-    prepaidAttemptKeyRef.current = null;
+    if (effectiveUserId === activeUserId) {
+      prepaidAttemptRef.current = null;
+      prepaidAttemptKeyRef.current = null;
+      setPrepaidModalAttempt(null);
+    }
     return true;
   };
 
@@ -527,18 +946,112 @@ export default function POSPage() {
     outcome: string;
     classification?: string;
     reasonCode?: string | null;
+    displayCode?: string | null;
     correlationId?: string | null;
     operationFailure?: SupportOperationFailure;
+    category?: string;
+    subject?: string;
+    extraDiagnostics?: Record<string, unknown>;
+    suppressToast?: boolean;
+    originContext?: SupportErrorContextSnapshot;
   }) => {
-    const correlationId =
-      entry.correlationId && OPERATION_REFERENCE_V4.test(entry.correlationId)
-        ? entry.correlationId
-        : undefined;
+    const liveContext = readLiveSupportContext();
+    const originContext = entry.originContext || liveContext;
+    if (!checkSessionCurrent(originContext)) {
+      return;
+    }
+    if (
+      entry.outcome === 'unknown' &&
+      prepaidSubmissionTokenRef.current &&
+      prepaidSubmissionTokenRef.current === activeSubmissionTokenRef.current
+    ) {
+      const recovery = {
+        message: entry.message,
+        statusChecked: false,
+        details: {
+          operation: entry.operation,
+          stage: entry.stage,
+          outcome: entry.outcome,
+          reasonCode: entry.reasonCode,
+          correlationId: entry.correlationId,
+          httpStatus: entry.status,
+        },
+      };
+      prepaidRecoveryRef.current = recovery;
+      setPrepaidRecovery(recovery);
+    }
+    if (
+      entry.outcome === 'not_applied' &&
+      prepaidSubmissionTokenRef.current &&
+      prepaidSubmissionTokenRef.current === activeSubmissionTokenRef.current &&
+      !['bill_refunded', 'bill_already_paid', 'idempotency_conflict'].includes(
+        entry.displayCode || '',
+      )
+    ) {
+      const failure = {
+        message: entry.message,
+        statusChecked: false,
+        nextStep: entry.nextStep,
+        details: {
+          operation: entry.operation,
+          stage: entry.stage,
+          outcome: entry.outcome,
+          reasonCode: entry.reasonCode,
+          correlationId: entry.correlationId,
+          httpStatus: entry.status,
+        },
+      };
+      prepaidFailureRef.current = failure;
+      setPrepaidFailure(failure);
+    }
+    const correlationId = isOperationReference(entry.correlationId)
+      ? entry.correlationId
+      : undefined;
     const ticketCorrelationId = correlationId || createOperationReference() || '';
-    const clientTicketId = createOperationReference() || '';
+    const failureKey = correlationId
+      ? JSON.stringify([
+          liveContext.storeId,
+          liveContext.userId,
+          liveContext.sessionEpoch,
+          correlationId,
+          entry.operation,
+          entry.reasonCode || entry.code,
+          entry.displayCode,
+          entry.operationFailure?.capture_point,
+        ])
+      : undefined;
+    const existingTicket = failureKey ? supportTicketsRef.current.get(failureKey) : undefined;
+    const clientTicketId = existingTicket?.id || createOperationReference() || '';
+    if (failureKey && clientTicketId && !existingTicket) {
+      supportTicketsRef.current.set(failureKey, { id: clientTicketId, status: 'draft' });
+    }
+    const presentation = resolvePosFailureSupportMetadata({
+      operation: entry.operation,
+      classification: entry.classification,
+      outcome: entry.outcome,
+      reasonCode: entry.reasonCode,
+      displayCode: entry.displayCode,
+      code: entry.code,
+      message: entry.message,
+      detail: entry.detail,
+    });
+    const subject = entry.subject || presentation.subject;
+    const category = entry.category || presentation.category;
+    const matchedOperationFailure =
+      correlationId && entry.operationFailure?.operation_id === correlationId
+        ? entry.operationFailure
+        : undefined;
+    if (currentSupportTicketRef.current !== clientTicketId) {
+      supportSubmitTokenRef.current = null;
+      setSupportSubmitting(existingTicket?.status === 'submitting');
+      setAttachLog(true);
+      supportLogSnapshotRef.current = null;
+      currentSupportTicketRef.current = clientTicketId;
+    }
+    setSentTicketId(existingTicket?.status === 'queued' ? clientTicketId : null);
     setSupportError({
       title: entry.title,
-      subject: 'Comida a la Vista order problem',
+      subject,
       code: entry.code,
       message: entry.message,
       nextStep: entry.nextStep,
@@ -547,15 +1060,23 @@ export default function POSPage() {
       outcome: entry.outcome,
       classification: entry.classification,
       reasonCode: entry.reasonCode || undefined,
+      displayCode: entry.displayCode || undefined,
       correlationId,
-      operationFailure:
-        entry.operationFailure?.operation_id === correlationId ? entry.operationFailure : undefined,
+      operationFailure: matchedOperationFailure,
       ticketCorrelationId,
       clientTicketId,
+      failureKey,
+      context: {
+        storeId: liveContext.storeId,
+        userId: liveContext.userId,
+        token: liveContext.token,
+        sessionEpoch: liveContext.sessionEpoch,
+      },
+      presentation,
       payload: {
         event_code: entry.code,
         message: entry.detail,
-        category: 'bug',
+        category,
         diagnostics: {
           operation: entry.operation,
           stage: entry.stage,
@@ -564,19 +1085,21 @@ export default function POSPage() {
           reason_code: entry.reasonCode || entry.code,
           correlation_id: correlationId,
           http_status: entry.status,
+          ...(entry.extraDiagnostics || {}),
         },
-        ...(entry.operationFailure?.operation_id === correlationId
-          ? { operation_failure: entry.operationFailure }
-          : {}),
+        ...(matchedOperationFailure ? { operation_failure: matchedOperationFailure } : {}),
       },
     });
-    toast.error(entry.message);
+    if (!entry.suppressToast) {
+      toast.error(entry.message);
+    }
   };
 
   const reportOrderStorageFailure = (
     title: string,
     operation: 'order.create' | 'payment.create' | 'order.append' = 'order.create',
     correlationId: string | null = null,
+    originContext?: SupportErrorContextSnapshot,
   ) => {
     if (correlationId)
       void captureClientOperationFailure({ operation, phase: 'retry_storage', correlationId });
@@ -609,6 +1132,7 @@ export default function POSPage() {
             outcome: 'not_applied',
           }
         : undefined,
+      originContext,
     });
   };
 
@@ -618,6 +1142,7 @@ export default function POSPage() {
     operation: string,
     stage: string,
     correlationId: string | null,
+    originContext?: SupportErrorContextSnapshot,
   ) => {
     const registeredOperation = isSupportedFailureOperation(operation) ? operation : 'order.create';
     const expectedReference = operation === registeredOperation ? correlationId || '' : '';
@@ -635,18 +1160,7 @@ export default function POSPage() {
       operation === 'order.create' ||
       operation === 'payment.create' ||
       operation === 'order.append';
-    const failureClass = (() => {
-      const code = (error as { code?: unknown } | null)?.code;
-      return code === 'ECONNABORTED' || code === 'ETIMEDOUT'
-        ? 'timeout'
-        : code === 'ENOTFOUND' || code === 'EAI_AGAIN'
-          ? 'dns'
-          : code === 'ECONNREFUSED'
-            ? 'connection_refused'
-            : typeof navigator !== 'undefined' && !navigator.onLine
-              ? 'offline'
-              : 'unreachable';
-    })();
+    const failureClass = classifyTransportFailure(error);
     const clientFailurePhase =
       operation === 'order.append' && stage === 'recovery' ? 'recovery' : 'transport';
     const clientCapturePoint = `fc.frontend.pos.${operation}.${clientFailurePhase}`;
@@ -673,7 +1187,13 @@ export default function POSPage() {
               capture_point: helpCapturePoint,
               operation_id: failure.correlationId,
               outcome: failure.outcome || 'unknown',
-              ...(failure.displayCode ? { facts: { display_code: failure.displayCode } } : {}),
+              ...(failure.displayCode
+                ? { facts: { display_code: failure.displayCode } }
+                : failure.failureClass
+                  ? { facts: { failure_class: failure.failureClass } }
+                  : failure.stockRefusal
+                    ? { facts: failure.stockRefusal }
+                    : {}),
             }
           : undefined;
     const reasonMessages: Record<string, string> = {
@@ -716,6 +1236,9 @@ export default function POSPage() {
       card_transaction_id_required: t('cardTransactionIdMissing'),
     };
     const confirmedNotApplied = failure.trusted && failure.outcome === 'not_applied';
+    if (confirmedNotApplied && failure.displayCode === 'card_transaction_id_required') {
+      setCardTransactionIdRequired(true);
+    }
     const expectedRejection =
       confirmedNotApplied && failure.classification === 'expected_rejection';
     const confirmedNotSaved =
@@ -741,6 +1264,7 @@ export default function POSPage() {
     const isAddonOrGeneralValidation =
       failure.reasonCode === 'order.addon_selection_required' ||
       failure.reasonCode === 'order.addon_unavailable' ||
+      failure.reasonCode === 'order.stock_insufficient' ||
       failure.reasonCode === 'validation.rejected';
     const rejectionMessage =
       isAddonOrGeneralValidation && failure.serverError
@@ -758,7 +1282,7 @@ export default function POSPage() {
           ? paymentMessages[failure.displayCode] || t('paymentValidationRejected')
           : t('paymentValidationRejected')
         : expectedRejection && failure.reasonCode
-          ? failure.displayCode
+          ? failure.reasonCode === 'discount.rejected' && failure.displayCode
             ? discountMessages[failure.displayCode] || t('operationOutcomeUnknown')
             : rejectionMessage
           : confirmedNotSaved
@@ -788,8 +1312,10 @@ export default function POSPage() {
       outcome: failure.outcome || 'unknown',
       classification: failure.classification || undefined,
       reasonCode: failure.reasonCode,
+      displayCode: failure.displayCode,
       correlationId,
       operationFailure: helpOperationFailure,
+      originContext,
     });
   };
   const newIdempotencyKey = () =>
@@ -802,10 +1328,15 @@ export default function POSPage() {
     getCountryByCode(currentTenant?.country ?? '')?.locale,
   );
   const { printBill, printBills, printKot } = usePrinterStore();
-  const billingIsPrepaid = billingType === 'prepaid';
+  const billingIsPrepaid = isPrepaidBilling(billingType, serviceModel, cart.orderType);
   const shouldTakePaymentNow = billingIsPrepaid;
 
-  const printKotIfEnabled = async (order: Order) => {
+  const printKotIfEnabled = async (order: Order, originContext?: SupportErrorContextSnapshot) => {
+    const origin = originContext || readLiveSupportContext();
+    if (order.release_status && order.release_status !== 'released') return;
+    if (!checkSessionCurrent(origin)) {
+      return;
+    }
     // Master kot_printing_enabled check gates both manual and automatic prints.
     if (!kotPrintingEnabled) return;
     if (!autoPrintKot) return;
@@ -814,21 +1345,52 @@ export default function POSPage() {
       const printWarnings = await printKot(order, order.items ? { items: order.items } : undefined);
       showPrintWarningsToast(printWarnings);
     } catch (err) {
+      if (isPrintCancelledOnTenantChangeError(err)) return;
+      if (!checkSessionCurrent(origin)) return;
       console.error('[POS] KOT print failed:', err);
-      const code = 'printer.queue_failed';
-      reportOrderFailure({
-        code,
-        title: t('printingFailed'),
-        message: t('saleCompletePrintFailed'),
-        nextStep: t('saleCompleteReprintNextStep'),
-        detail: 'Kitchen ticket printing failed after the order was created',
-        status: null,
-        operation: 'printer.print',
-        stage: 'printing',
-        outcome: 'unknown',
-        reasonCode: code,
+      const printFailure = buildPrinterOperationFailureSupportPayload(err, {
+        kind: 'kot',
+        fallbackDetail: 'Kitchen ticket printing failed after the order was created',
       });
-      toast.error(formatKotErrorToast(t('kotPrintFailed'), t('saleCompletePrintFailed')));
+      const fallbackKotLabel = t('kotPrintFailed');
+      const userMessage = printFailure.hasSpecificDetail
+        ? formatKotErrorToast(printFailure.detail, t('saleCompletePrintFailed'), {
+            failureClass: printFailure.failure_class,
+            connectionType: printFailure.connection_type,
+          })
+        : t('saleCompletePrintFailed');
+      reportOrderFailure({
+        code: printFailure.code,
+        title: t('printingFailed'),
+        message: userMessage,
+        nextStep: t('saleCompleteReprintNextStep'),
+        detail: printFailure.detail,
+        status: printFailure.status,
+        operation: 'printer.print',
+        stage: printFailure.stage,
+        outcome: printFailure.outcome,
+        classification: 'unexpected_failure',
+        reasonCode: printFailure.reasonCode,
+        correlationId: printFailure.correlation_id,
+        operationFailure: printFailure.operation_failure,
+        category: 'printer',
+        extraDiagnostics: {
+          failure_class: printFailure.failure_class,
+          connection_type: printFailure.connection_type,
+        },
+        suppressToast: true,
+        originContext: origin,
+      });
+      toast.error(
+        formatKotErrorToast(
+          printFailure.hasSpecificDetail ? printFailure.detail : fallbackKotLabel,
+          t('saleCompletePrintFailed'),
+          {
+            failureClass: printFailure.failure_class,
+            connectionType: printFailure.connection_type,
+          },
+        ),
+      );
     }
   };
 
@@ -892,8 +1454,10 @@ export default function POSPage() {
     bill: Bill | Bill[],
     force = false,
     reservedWindow?: Window | null,
+    originContext?: SupportErrorContextSnapshot,
   ) => {
-    if (!currentTenant || (!force && !autoPrintBill)) {
+    const origin = originContext || readLiveSupportContext();
+    if (!currentTenant || !checkSessionCurrent(origin) || (!force && !autoPrintBill)) {
       if (reservedWindow && !reservedWindow.closed) reservedWindow.close();
       return;
     }
@@ -904,38 +1468,150 @@ export default function POSPage() {
         : await printBill(bill, currentTenant, undefined, reservedWindow);
       showPrintWarningsToast(printWarnings);
     } catch (err) {
+      if (isPrintCancelledOnTenantChangeError(err)) return;
+      if (!checkSessionCurrent(origin)) return;
       // Non-fatal: print failure should not block the checkout flow.
-      const code = 'print.receipt.failed';
       console.error('[POS] Receipt print failed:', err);
-      reportOrderFailure({
-        code,
-        title: t('printingFailed'),
-        message: t('saleCompletePrintFailed'),
-        nextStep: t('saleCompleteReprintNextStep'),
-        detail: 'Receipt printing failed after payment was completed',
-        status: null,
-        operation: 'printer.print',
-        stage: 'printing',
-        outcome: 'unknown',
-        reasonCode: code,
+      const printFailure = buildPrinterOperationFailureSupportPayload(err, {
+        kind: 'receipt',
+        fallbackDetail: 'Receipt printing failed after payment was completed',
       });
-      toast.error(formatReceiptErrorToast(t('receiptPrintFailed'), t('saleCompletePrintFailed')));
+      const fallbackReceiptLabel = t('receiptPrintFailed');
+      const userMessage = printFailure.hasSpecificDetail
+        ? formatReceiptErrorToast(printFailure.detail, t('saleCompletePrintFailed'), {
+            failureClass: printFailure.failure_class,
+            connectionType: printFailure.connection_type,
+          })
+        : t('saleCompletePrintFailed');
+      reportOrderFailure({
+        code: printFailure.code,
+        title: t('printingFailed'),
+        message: userMessage,
+        nextStep: t('saleCompleteReprintNextStep'),
+        detail: printFailure.detail,
+        status: printFailure.status,
+        operation: 'printer.print',
+        stage: printFailure.stage,
+        outcome: printFailure.outcome,
+        classification: 'unexpected_failure',
+        reasonCode: printFailure.reasonCode,
+        correlationId: printFailure.correlation_id,
+        operationFailure: printFailure.operation_failure,
+        category: 'printer',
+        extraDiagnostics: {
+          failure_class: printFailure.failure_class,
+          connection_type: printFailure.connection_type,
+        },
+        suppressToast: true,
+        originContext: origin,
+      });
+      toast.error(
+        formatReceiptErrorToast(
+          printFailure.hasSpecificDetail ? printFailure.detail : fallbackReceiptLabel,
+          t('saleCompletePrintFailed'),
+          {
+            failureClass: printFailure.failure_class,
+            connectionType: printFailure.connection_type,
+          },
+        ),
+      );
     }
   };
 
   const refreshTables = async () => {
     if (!isRestaurant || !tablesRequired) return;
     try {
-      const { data } = await api.get('/tables?active=1');
+      const { data } = await api.get('/tables?active=1&include_items=1');
       setTables(data.tables || []);
     } catch {
       /* ignore */
     }
   };
 
+  const canReadOrders = tenantCan(currentTenant, 'orders.read');
+  const [syncedCanReadOrders, setSyncedCanReadOrders] = useState(canReadOrders);
+  if (syncedCanReadOrders !== canReadOrders) {
+    setSyncedCanReadOrders(canReadOrders);
+    if (!canReadOrders) {
+      setScheduledOrders([]);
+      setNextScheduledCursor(null);
+      setScheduledCount(0);
+      setBlockedScheduledCount(0);
+    }
+  }
+
+  const refreshScheduledOrders = useCallback(async () => {
+    const originStoreId = readLiveStoreId();
+    if (!canReadOrders) return;
+    const snapshot = await fetchScheduledOrdersSnapshot();
+    if (!snapshot || readLiveStoreId() !== originStoreId) return;
+    setScheduledOrders(snapshot.loadedOrders);
+    setNextScheduledCursor(snapshot.nextCursor);
+    setScheduledCount(snapshot.scheduledCount);
+    setBlockedScheduledCount(snapshot.blockedCount);
+  }, [canReadOrders]);
+
+  const handleLoadMoreScheduledOrders = async () => {
+    if (!nextScheduledCursor || loadingMoreScheduled) return;
+    const originStoreId = readLiveStoreId();
+    setLoadingMoreScheduled(true);
+    try {
+      const { data } = await api.get('/orders/scheduled', {
+        params: { cursor: nextScheduledCursor },
+      });
+      if (readLiveStoreId() !== originStoreId) return;
+      const moreOrders = (data.orders as Order[]) || [];
+      setScheduledOrders((prev) => {
+        const seen = new Set(prev.map((o) => o.id));
+        return [...prev, ...moreOrders.filter((o) => !seen.has(o.id))];
+      });
+      setNextScheduledCursor(data.next_cursor || null);
+      if (typeof data.scheduled_count === 'number') {
+        setScheduledCount(data.scheduled_count);
+      }
+      if (typeof data.blocked_count === 'number') {
+        setBlockedScheduledCount(data.blocked_count);
+      }
+    } catch {
+      /* ignore load more failures */
+    } finally {
+      if (readLiveStoreId() === originStoreId) {
+        setLoadingMoreScheduled(false);
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (!canReadOrders) return;
+    const controller = new AbortController();
+    const loadScheduledOrders = async () => {
+      const originStoreId = currentStoreId;
+      const snapshot = await fetchScheduledOrdersSnapshot(controller.signal);
+      if (controller.signal.aborted || !snapshot || readLiveStoreId() !== originStoreId) return;
+      setScheduledOrders(snapshot.loadedOrders);
+      setNextScheduledCursor(snapshot.nextCursor);
+      setScheduledCount(snapshot.scheduledCount);
+      setBlockedScheduledCount(snapshot.blockedCount);
+    };
+    void loadScheduledOrders();
+    const interval = setInterval(() => {
+      void loadScheduledOrders();
+    }, 10000);
+    const onFocus = () => {
+      void loadScheduledOrders();
+    };
+    window.addEventListener('focus', onFocus);
+    return () => {
+      controller.abort();
+      clearInterval(interval);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [canReadOrders, currentStoreId]);
+
   // Replay persisted append attempt on reload to recover lost in-flight responses.
   useEffect(() => {
     if (!activeUserId || appendRecoveryStartedUsersRef.current.has(activeUserId)) return;
+    const originContext = readLiveSupportContext();
 
     let pendingAttempt: AppendAttempt | null = null;
     try {
@@ -947,6 +1623,7 @@ export default function POSPage() {
             t('addItemsFailed'),
             'order.append',
             createOperationReference(),
+            originContext,
           ),
         0,
       );
@@ -964,7 +1641,13 @@ export default function POSPage() {
         );
       } catch {
         window.setTimeout(
-          () => reportOrderStorageFailure(t('addItemsFailed'), 'order.append', operationId),
+          () =>
+            reportOrderStorageFailure(
+              t('addItemsFailed'),
+              'order.append',
+              operationId,
+              originContext,
+            ),
           0,
         );
         return;
@@ -1013,6 +1696,7 @@ export default function POSPage() {
             outcome: 'applied',
             reasonCode: 'order.append.retry_state.cleanup_failed',
             correlationId: pendingAttempt!.operationId,
+            originContext,
           });
         }
         refreshTables();
@@ -1024,6 +1708,7 @@ export default function POSPage() {
           'order.append',
           'recovery',
           pendingAttempt!.operationId || null,
+          originContext,
         );
       });
     // Runs once per user session to recover persisted append state.
@@ -1033,16 +1718,60 @@ export default function POSPage() {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        // 1. Fetch business settings first
-        const settingsRes = await api.get('/settings/business');
-        const d = settingsRes.data;
-        setBillingType(d.billing_type === 'prepaid' ? 'prepaid' : 'postpaid');
-        const isTablesRequired = typeof d.tables_required === 'boolean' ? d.tables_required : true;
-        setTablesRequired(isTablesRequired);
+        // Fetch settings and menu catalog in parallel so product search/shortcuts
+        // do not wait on a serial settings round-trip before hydrating products.
+        const settingsPromise = api.get('/settings/business').then((settingsRes) => {
+          const d = settingsRes.data;
+          if (typeof d.timezone === 'string' && d.timezone.trim()) {
+            setStoreTimezone(d.timezone.trim());
+          }
+          setBillingType(d.billing_type === 'prepaid' ? 'prepaid' : 'postpaid');
+          setServiceModel(normalizeServiceModel(d.service_model));
+          const isTablesRequired =
+            typeof d.tables_required === 'boolean' ? d.tables_required : true;
+          setTablesRequired(isTablesRequired);
+          return isTablesRequired;
+        });
 
         api
           .get('/settings/kot_printing_enabled')
           .then((res) => setKotPrintingEnabled(res.data.setting?.value !== 'false'))
+          .catch(() => {});
+        api
+          .get('/settings/auto_print_kot')
+          .then((res) => {
+            const setting = res.data.setting;
+            if (
+              setting?.updated_at != null &&
+              (setting.value === 'true' || setting.value === 'false')
+            ) {
+              setAutoPrintKot(setting.value === 'true');
+            }
+          })
+          .catch(() => {});
+        api
+          .get('/settings/printer_use_unicode')
+          .then((res) => {
+            const setting = res.data.setting;
+            if (
+              setting?.updated_at != null &&
+              (setting.value === 'true' || setting.value === 'false')
+            ) {
+              setPrinterUseUnicode(setting.value === 'true');
+            }
+          })
+          .catch(() => {});
+        api
+          .get('/settings/printer_arabic_shaping')
+          .then((res) => {
+            const setting = res.data.setting;
+            if (
+              setting?.updated_at != null &&
+              (setting.value === 'true' || setting.value === 'false')
+            ) {
+              setPrinterArabicShaping(setting.value === 'true');
+            }
+          })
           .catch(() => {});
         api
           .get('/settings/split_checks_enabled')
@@ -1051,17 +1780,14 @@ export default function POSPage() {
           )
           .catch(() => {});
 
-        // 2. Fetch other menu data
-        const requests: Promise<{ data: Record<string, unknown> }>[] = [
+        const [isTablesRequired, catRes, prodRes, tableRes] = await Promise.all([
+          settingsPromise,
           api.get('/categories?active=1'),
           api.get('/products?active=1'),
-        ];
-
-        if (isRestaurant && isTablesRequired) {
-          requests.push(api.get('/tables?active=1'));
-        }
-
-        const [catRes, prodRes, tableRes] = await Promise.all(requests);
+          settingsPromise.then((tablesReq) =>
+            isRestaurant && tablesReq ? api.get('/tables?active=1&include_items=1') : null,
+          ),
+        ]);
         setCategories((catRes.data.categories as Category[]) || []);
         setProducts((prodRes.data.products as Product[]) || []);
 
@@ -1081,7 +1807,250 @@ export default function POSPage() {
     };
     fetchData();
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [isRestaurant, setBillingType, setTablesRequired, setKotPrintingEnabled]);
+  }, [
+    isRestaurant,
+    setBillingType,
+    setServiceModel,
+    setTablesRequired,
+    setKotPrintingEnabled,
+    setAutoPrintKot,
+    setPrinterUseUnicode,
+    setPrinterArabicShaping,
+  ]);
+
+  const getPreservedAttemptScheduledFor = (
+    cartState: Parameters<typeof buildCartFingerprintFromState>[0] = useCartStore.getState(),
+    targetStoreId: string | number = useAuthStore.getState().currentTenant?.id ?? currentStoreId,
+  ): string | undefined => {
+    const currentAuthUser = useAuthStore.getState().user;
+    const effectiveUserId =
+      activeUserId || (currentAuthUser?.id == null ? null : String(currentAuthUser.id));
+    if (!effectiveUserId) return undefined;
+
+    const orderItems = cartOrderItems(cartState);
+    const unscheduledCartFingerprint = buildCartFingerprintFromState(
+      { ...cartState, scheduledFor: '' },
+      orderItems,
+    );
+    const unscheduledPostpaidOrderFingerprint = JSON.stringify({
+      table_id: cartState.tableId,
+      customer_id: cartState.customerId,
+      type: cartState.orderType,
+      guest_count: cartState.guestCount,
+      special_instructions: cartState.orderNotes || undefined,
+      online_platform:
+        cartState.orderType === 'online' ? cartState.onlinePlatform || undefined : undefined,
+      external_order_id:
+        cartState.orderType === 'online' ? cartState.externalOrderId || undefined : undefined,
+      delivery_address:
+        cartState.orderType === 'delivery' ? cartState.deliveryAddress || undefined : undefined,
+      expected_payment_method:
+        cartState.orderType === 'delivery'
+          ? cartState.expectedPaymentMethod || undefined
+          : undefined,
+      expected_payment_method_id:
+        cartState.orderType === 'delivery'
+          ? (cartState.expectedPaymentMethodId ?? undefined)
+          : undefined,
+      delivery_note:
+        cartState.orderType === 'delivery' ? cartState.deliveryNote || undefined : undefined,
+      scheduled_for: undefined,
+      waived_charge_ids: Array.from(cartState.waivedChargeIds),
+      opted_in_charge_ids: Array.from(cartState.optedInChargeIds),
+      items: orderItems,
+    });
+
+    const matchesStoredSchedule = (storedFingerprint: string | undefined): string | undefined => {
+      const storedScheduledFor = parseStoredAttemptScheduledFor(storedFingerprint);
+      if (!storedScheduledFor) return undefined;
+      const currentScheduledFor = cartState.scheduledFor?.trim() || '';
+      if (currentScheduledFor && currentScheduledFor !== storedScheduledFor) return undefined;
+      if (
+        fingerprintsMatchAcrossScheduleToggle(storedFingerprint, unscheduledCartFingerprint) ||
+        fingerprintsMatchAcrossScheduleToggle(
+          storedFingerprint,
+          unscheduledPostpaidOrderFingerprint,
+        )
+      ) {
+        return storedScheduledFor;
+      }
+      return undefined;
+    };
+
+    try {
+      const postpaidAttempt = readPostpaidAttempt(effectiveUserId);
+      const postpaidScheduledFor =
+        postpaidAttempt?.userId === effectiveUserId &&
+        doesAttemptMatchStore(postpaidAttempt, targetStoreId, initialStoreIdRef.current)
+          ? matchesStoredSchedule(postpaidAttempt.fingerprint)
+          : undefined;
+      if (postpaidScheduledFor) return postpaidScheduledFor;
+    } catch {
+      return cartState.scheduledFor?.trim() || undefined;
+    }
+
+    try {
+      const prepaidAttempt = readPrepaidAttempt(effectiveUserId);
+      const prepaidScheduledFor =
+        prepaidAttempt?.userId === effectiveUserId &&
+        doesAttemptMatchStore(prepaidAttempt, targetStoreId, initialStoreIdRef.current)
+          ? matchesStoredSchedule(prepaidAttempt.cartFingerprint)
+          : undefined;
+      if (prepaidScheduledFor) return prepaidScheduledFor;
+    } catch {
+      return cartState.scheduledFor?.trim() || undefined;
+    }
+
+    return undefined;
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+
+    api
+      .get('/settings/multi_counter_enabled')
+      .then((res) => {
+        if (cancelled) return;
+        const isEnabled = res.data.setting?.value === 'true';
+        setMultiCounterEnabled(isEnabled);
+        if (isEnabled) {
+          api
+            .get('/counters?is_active=true')
+            .then((cRes) => {
+              if (cancelled) return;
+              const activeList: Counter[] = cRes.data.counters || [];
+              setCounters(activeList);
+              const savedId =
+                typeof window !== 'undefined'
+                  ? localStorage.getItem(`flocafe_active_counter_${currentStoreId}`)
+                  : null;
+              if (savedId) {
+                const matched = activeList.find((c) => c.id === savedId);
+                if (matched) {
+                  setActiveCounter(matched);
+                  if (matched.role === 'payment') {
+                    setShowPaymentQueue(true);
+                  }
+                } else {
+                  setActiveCounter(null);
+                  setShowPaymentQueue(false);
+                }
+              } else {
+                setActiveCounter(null);
+                setShowPaymentQueue(false);
+              }
+            })
+            .catch(() => {});
+        } else {
+          setActiveCounter(null);
+          setShowPaymentQueue(false);
+          setCounters([]);
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setMultiCounterEnabled(false);
+        setActiveCounter(null);
+        setShowPaymentQueue(false);
+        setCounters([]);
+      });
+
+    const syncCartScheduledForWithSetting = (
+      settingReadSucceeded: boolean,
+      isScheduledEnabled: boolean,
+    ) => {
+      const currentCart = useCartStore.getState();
+      const nextScheduledFor = resolveCartScheduledForAfterSettingRead({
+        settingReadSucceeded,
+        scheduledOrdersEnabled: isScheduledEnabled,
+        cartScheduledFor: currentCart.scheduledFor,
+        preservedScheduledFor: getPreservedAttemptScheduledFor(currentCart, currentStoreId),
+      });
+      if (currentCart.scheduledFor !== nextScheduledFor) {
+        currentCart.setScheduledFor(nextScheduledFor);
+      }
+    };
+
+    api
+      .get('/settings/scheduled_orders_enabled')
+      .then((res) => {
+        if (cancelled) return;
+        const isScheduledEnabled = res.data.setting?.value === 'true';
+        setScheduledOrdersEnabled(isScheduledEnabled);
+        syncCartScheduledForWithSetting(true, isScheduledEnabled);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setScheduledOrdersEnabled(false);
+        syncCartScheduledForWithSetting(false, false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentStoreId]);
+
+  const handleSelectCounter = (counter: Counter | null) => {
+    setActiveCounter(counter);
+    if (multiCounterEnabled && counter?.role === 'payment') {
+      setShowPaymentQueue(true);
+    }
+    if (typeof window !== 'undefined') {
+      if (counter) {
+        localStorage.setItem(`flocafe_active_counter_${currentStoreId}`, counter.id);
+      } else {
+        localStorage.removeItem(`flocafe_active_counter_${currentStoreId}`);
+      }
+    }
+  };
+
+  const refreshPaymentQueueCounts = async () => {
+    const counts = await fetchPaymentQueueCounts();
+    if (counts) {
+      setPaymentQueueCount(counts.total);
+      setPaymentQueueBlockedCount(counts.blocked);
+    }
+  };
+
+  useEffect(() => {
+    if (!multiCounterEnabled) return;
+    let cancelled = false;
+    const loadCounts = async () => {
+      const counts = await fetchPaymentQueueCounts();
+      if (!cancelled && counts) {
+        setPaymentQueueCount(counts.total);
+        setPaymentQueueBlockedCount(counts.blocked);
+      }
+    };
+    void loadCounts();
+    const interval = setInterval(() => {
+      void loadCounts();
+    }, 15000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [multiCounterEnabled]);
+
+  const handleLookupAndPayTicket = useCallback(
+    async (ticket: string) => {
+      try {
+        const { data } = await api.get(`/orders/by-ticket/${encodeURIComponent(ticket)}`);
+        if (data?.bill) {
+          setPaymentBill(data.bill as Bill);
+          toast.success(t('ticketLoaded', { number: data.order?.order_number || ticket }));
+        } else if (data?.order) {
+          await handlePayScheduledOrder(data.order as Order);
+        }
+      } catch (err: unknown) {
+        const errData = (err as { response?: { data?: { error?: string } } })?.response?.data;
+        toast.error(errData?.error || t('ticketNotFound'));
+      }
+    },
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+    [t],
+  );
 
   const handleProductClick = (product: Product, quantity = 1) => {
     if (!productNeedsCustomizer(product)) {
@@ -1126,22 +2095,39 @@ export default function POSPage() {
 
   // A modal already open means the scan (if one lands) isn't meant for the
   // product grid — e.g. it could be a barcode field inside that modal.
-  const anyOtherModalOpen =
+  const anyOtherModalOpenExcludingPaymentQueue =
     !!addonProduct ||
     !!editingCartItem ||
     !!checkoutTable ||
     !!paymentBill ||
     showCustomerPrompt ||
+    customerModalOpen ||
+    cartPanelModalOpen ||
     showPrepaidCheckout ||
     cashDrawer.open ||
     shift.openModalOpen ||
     shift.closeModalOpen ||
     showPrintMenuModal ||
     showKeyboardShortcutsModal ||
-    isConfirmOpen;
+    showScheduledOrders ||
+    showTicketModal ||
+    !!refundModalTarget ||
+    actionsMenuOpen ||
+    Boolean(isConfirmOpen);
+  const anyOtherModalOpen = anyOtherModalOpenExcludingPaymentQueue || showPaymentQueue;
   const anyModalOpen = showTablePicker || anyOtherModalOpen;
+  const anyModalOpenExcludingPaymentQueue = Boolean(
+    showTablePicker || anyOtherModalOpenExcludingPaymentQueue,
+  );
 
   useBarcodeScanner((code) => {
+    if (code.startsWith('FLOCAFE-TICKET:')) {
+      void handleLookupAndPayTicket(code);
+      return;
+    }
+    if (showPaymentQueue) {
+      return;
+    }
     const scan = resolveScannedProduct(code, products);
     if (scan) {
       if (scan.scaleBarcode) cart.addItem(scan.product, scan.quantity);
@@ -1150,44 +2136,154 @@ export default function POSPage() {
     } else {
       toast.error(t('barcodeNotFound', { code }));
     }
-  }, !anyModalOpen);
+  }, !anyModalOpenExcludingPaymentQueue);
+
+  const tablesLoaded = tables.length > 0;
+  useEffect(() => {
+    if (cart.orderType !== 'dine_in') {
+      if (cart.tableId && !pendingOrder) cart.setTableId(null);
+      return;
+    }
+    if (!isRestaurant || !tablesRequired || !tablesLoaded) return;
+    const selected = tables.find((tbl) => tbl.id === cart.tableId);
+    const staleSelection =
+      !!selected &&
+      selected.status === 'occupied' &&
+      cart.items.length === 0 &&
+      !pendingOrder &&
+      !checkoutTable;
+    if (cart.tableId && !staleSelection) return;
+    const next = tables.find(
+      (tbl) => tbl.status === 'available' && !heldOrders.hasHeldOrder(tbl.id),
+    );
+    if (next) cart.setTableId(next.id);
+    else if (staleSelection) cart.setTableId(null);
+  }, [
+    isRestaurant,
+    tablesRequired,
+    tablesLoaded,
+    tables,
+    cart,
+    heldOrders,
+    pendingOrder,
+    checkoutTable,
+  ]);
 
   const validateOrderPreflight = () => {
     if (cart.items.length === 0) {
       toast.error(t('cartEmpty'));
       return false;
     }
-    if (customerMandatory && !cart.customerId) {
+    if (!pendingOrder && customerMandatory && !cart.customerId) {
       setShowCustomerPrompt(true);
       return false;
     }
-    if (isRestaurant && cart.orderType === 'dine_in' && tablesRequired && !cart.tableId) {
+    if (
+      !pendingOrder &&
+      isRestaurant &&
+      cart.orderType === 'dine_in' &&
+      tablesRequired &&
+      !cart.tableId
+    ) {
       setShowTablePicker(true);
       return false;
+    }
+    if (
+      scheduledOrdersEnabled &&
+      !pendingOrder &&
+      (cart.orderType === 'takeaway' || cart.orderType === 'delivery') &&
+      cart.scheduledFor.trim().length > 0 &&
+      getPreservedAttemptScheduledFor(cart) !== cart.scheduledFor.trim()
+    ) {
+      const check = parseScheduledForInput({
+        input: cart.scheduledFor,
+        timezone: storeTimezone || currentTenant?.timezone || 'UTC',
+        nowMs: Date.now(),
+      });
+      if (!check.ok) {
+        const tz = storeTimezone || currentTenant?.timezone || 'UTC';
+        const msg =
+          check.code === 'PAST_SCHEDULED_TIME'
+            ? t('scheduledPastTimeError', { timezone: tz })
+            : check.code === 'DST_NONEXISTENT_TIME'
+              ? t('scheduledDstSkippedError', { timezone: tz })
+              : check.code === 'DST_AMBIGUOUS_TIME'
+                ? t('scheduledDstAmbiguousError', { timezone: tz })
+                : t('scheduledInvalidTimeError', { timezone: tz });
+        toast.error(msg);
+        return false;
+      }
     }
     return true;
   };
 
+  const buildCartFingerprint = (
+    cartState: Parameters<typeof buildCartFingerprintFromState>[0],
+    orderItems?: Parameters<typeof buildCartFingerprintFromState>[1],
+  ) =>
+    buildCartFingerprintFromState(
+      {
+        ...cartState,
+        scheduledFor: scheduledOrdersEnabled ? cartState.scheduledFor : '',
+      },
+      orderItems,
+    );
+
+  const buildCurrentCartFingerprint = (orderItems = cartOrderItems(cart)) =>
+    buildCartFingerprint(cart, orderItems);
+
   const handlePlaceOrder = async () => {
     if (!validateOrderPreflight()) return;
 
+    const cartFingerprint = buildCurrentCartFingerprint();
     // Prepaid stores collect payment before finishing the order.
-    if (shouldTakePaymentNow) {
+    if (shouldTakePaymentNow && !pendingOrder) {
+      let matchingAttempt: PrepaidAttempt | null = null;
+      try {
+        const storedAttempt = readPrepaidAttempt();
+        if (
+          storedAttempt &&
+          storedAttempt.userId === activeUserId &&
+          doesAttemptMatchStore(storedAttempt, currentStoreId, initialStoreIdRef.current) &&
+          fingerprintsMatchAcrossScheduleToggle(storedAttempt.cartFingerprint, cartFingerprint) &&
+          storedAttempt.orderIdempotencyKey &&
+          storedAttempt.paymentIdempotencyKey
+        ) {
+          matchingAttempt = storedAttempt;
+        }
+      } catch {
+        // Storage failures are reported when checkout is confirmed.
+      }
+      prepaidRecoveryRef.current = null;
+      prepaidFailureRef.current = null;
+      setPrepaidRecovery(null);
+      setPrepaidFailure(null);
+      setPrepaidModalAttempt(matchingAttempt);
       setShowPrepaidCheckout(true);
       return;
     }
 
     // Postpaid store / unpaid order → place order, kitchen gets the ticket, payment collected later
     setSubmitting(true);
+    const originContext = readLiveSupportContext();
+    const originUserId = originContext.userId;
+    const originStoreId = originContext.storeId;
+    const submissionToken = Symbol('pos-place-order');
+    activeSubmissionTokenRef.current = submissionToken;
+
+    const isSessionCurrent = () => checkSessionCurrent(originContext);
+
     let failureOperation = pendingOrder ? 'order.append' : 'order.create';
     let failureStage = 'submission';
     let failureCorrelationId: string | null = null;
+    let attemptedScheduledFor: string | undefined;
     try {
       let orderForKot: Order;
+      let postpaidOperationId: string | null = null;
 
       if (pendingOrder) {
         // Add new items to an existing order with a durable retry key.
-        const newItems = cart.orderItems();
+        const newItems = cartOrderItems(cart);
         const specialInstructions = cart.orderNotes || undefined;
         const itemFingerprint = buildAppendItemsFingerprint(
           pendingOrder.id,
@@ -1198,7 +2294,7 @@ export default function POSPage() {
         const candidateOperationId = createOperationReference() || undefined;
         failureCorrelationId = candidateOperationId || null;
         let itemAttempt = getOrCreateAppendAttempt(storage, {
-          userId: activeUserId || '',
+          userId: originUserId || '',
           orderId: pendingOrder.id,
           fingerprint: itemFingerprint,
           createKey: newIdempotencyKey,
@@ -1222,24 +2318,35 @@ export default function POSPage() {
           }
         }
         failureCorrelationId = itemAttempt.operationId || null;
-        addItemsAttemptRef.current = itemAttempt;
+        if (originUserId === activeUserId) {
+          addItemsAttemptRef.current = itemAttempt;
+        }
         failureStage = 'append_items';
         const { data } = await api.post(
           `/orders/${pendingOrder.id}/items`,
           { items: newItems, special_instructions: specialInstructions },
           {
             headers: {
+              ...liveAuthHeadersFor(originContext),
               'Idempotency-Key': itemAttempt.idempotencyKey,
               ...operationHeaders(itemAttempt.operationId),
             },
           },
         );
+        if (!isSessionCurrent()) {
+          // Item append succeeded on server while session changed. Stop before mutating state.
+          if (buildCartFingerprint(useCartStore.getState()) === cartFingerprint) {
+            useCartStore.getState().clearCart();
+          }
+          return;
+        }
         toast.success(t('itemsAddedToOrder', { number: pendingOrder.order_number }));
         const updatedOrder = data.order as Order;
         const existingItemIds = new Set((pendingOrder.items || []).map((item) => Number(item.id)));
-        const appendedItems = (updatedOrder.items || []).filter(
-          (item) => !existingItemIds.has(Number(item.id)),
-        );
+        const appendedItems =
+          Array.isArray(data.added_items) && data.added_items.length > 0
+            ? data.added_items
+            : (updatedOrder.items || []).filter((item) => !existingItemIds.has(Number(item.id)));
         orderForKot =
           appendedItems.length > 0 ? { ...updatedOrder, items: appendedItems } : updatedOrder;
         if (!clearAppendAttempt(storage, itemAttempt)) {
@@ -1261,11 +2368,19 @@ export default function POSPage() {
             outcome: 'applied',
             reasonCode: 'order.append.retry_state.cleanup_failed',
             correlationId: itemAttempt.operationId,
+            originContext,
           });
         }
         addItemsAttemptRef.current = null;
         setPendingOrder(null);
       } else {
+        const priorOrderAttempt = readPostpaidAttempt(originUserId);
+        const priorPostpaidMatchesStore =
+          priorOrderAttempt?.userId === originUserId &&
+          doesAttemptMatchStore(priorOrderAttempt, originStoreId, initialStoreIdRef.current);
+        const preservedPostpaidScheduledFor = priorPostpaidMatchesStore
+          ? parseStoredAttemptScheduledFor(priorOrderAttempt.fingerprint)
+          : undefined;
         const orderPayload = {
           table_id: cart.tableId,
           customer_id: cart.customerId,
@@ -1283,17 +2398,64 @@ export default function POSPage() {
           expected_payment_method_id:
             cart.orderType === 'delivery' ? (cart.expectedPaymentMethodId ?? undefined) : undefined,
           delivery_note: cart.orderType === 'delivery' ? cart.deliveryNote || undefined : undefined,
+          scheduled_for: resolveRetryScheduledFor({
+            orderType: cart.orderType,
+            scheduledOrdersEnabled,
+            cartScheduledFor: cart.scheduledFor,
+          }),
           waived_charge_ids: Array.from(cart.waivedChargeIds),
           opted_in_charge_ids: Array.from(cart.optedInChargeIds),
-          items: cart.orderItems(),
+          items: cartOrderItems(cart),
         };
-        const orderFingerprint = JSON.stringify(orderPayload);
-        const priorOrderAttempt = readPostpaidAttempt();
+        const baseOrderFingerprint = JSON.stringify(orderPayload);
+        const matchesPriorPostpaidOrderAttempt =
+          priorPostpaidMatchesStore &&
+          fingerprintsMatchAcrossScheduleToggle(
+            priorOrderAttempt.fingerprint,
+            baseOrderFingerprint,
+          );
+        if (matchesPriorPostpaidOrderAttempt) {
+          orderPayload.scheduled_for = resolveRetryScheduledFor({
+            orderType: cart.orderType,
+            scheduledOrdersEnabled,
+            cartScheduledFor: cart.scheduledFor,
+            preservedScheduledFor: preservedPostpaidScheduledFor,
+          });
+        }
+        attemptedScheduledFor = orderPayload.scheduled_for;
+        const orderFingerprint = matchesPriorPostpaidOrderAttempt
+          ? priorOrderAttempt.fingerprint
+          : baseOrderFingerprint;
         if (
-          priorOrderAttempt?.userId === activeUserId &&
-          priorOrderAttempt.fingerprint === orderFingerprint &&
-          priorOrderAttempt.order
+          priorPostpaidMatchesStore &&
+          fingerprintsMatchAcrossScheduleToggle(priorOrderAttempt.fingerprint, cartFingerprint)
         ) {
+          const completedOrder = priorOrderAttempt.order;
+          reportOrderFailure({
+            code: completedOrder ? 'order.retry_state.cleanup_failed' : 'order.retry_state.pending',
+            title: completedOrder
+              ? t('orderPlaced', { number: completedOrder.order_number })
+              : t('placeOrderFailed'),
+            message: completedOrder ? t('saleCompleteCleanupFailed') : t('operationOutcomeUnknown'),
+            nextStep: completedOrder
+              ? t('saleCompleteCheckOrders')
+              : t('operationCheckBeforeRetry'),
+            detail: completedOrder
+              ? 'This matching order attempt already has a confirmed order and cannot be reused for a new sale'
+              : 'A send-to-payment attempt for this cart is unresolved and cannot be replaced with a different checkout request',
+            status: null,
+            operation: 'order.create',
+            stage: completedOrder ? 'cleanup' : 'retry_state',
+            outcome: completedOrder ? 'applied' : 'unknown',
+            reasonCode: completedOrder
+              ? 'order.retry_state.cleanup_failed'
+              : 'order.retry_state.pending',
+            correlationId: priorOrderAttempt.operationId,
+            originContext,
+          });
+          return;
+        }
+        if (matchesPriorPostpaidOrderAttempt && priorOrderAttempt.order) {
           reportOrderFailure({
             code: 'order.retry_state.cleanup_failed',
             title: t('orderPlaced', { number: priorOrderAttempt.order.order_number }),
@@ -1307,27 +2469,27 @@ export default function POSPage() {
             outcome: 'applied',
             reasonCode: 'order.retry_state.cleanup_failed',
             correlationId: priorOrderAttempt.operationId,
+            originContext,
           });
           return;
         }
         failureOperation = 'order.create';
         failureStage = 'order_submission';
-        const orderAttempt: PostpaidAttempt =
-          priorOrderAttempt?.userId === activeUserId &&
-          priorOrderAttempt.fingerprint === orderFingerprint
-            ? priorOrderAttempt
-            : {
-                userId: activeUserId || '',
-                fingerprint: orderFingerprint,
-                idempotencyKey: newIdempotencyKey(),
-                operationId: createOperationReference() || undefined,
-              };
+        const orderAttempt: PostpaidAttempt = matchesPriorPostpaidOrderAttempt
+          ? priorOrderAttempt
+          : {
+              userId: originUserId || '',
+              fingerprint: orderFingerprint,
+              idempotencyKey: newIdempotencyKey(),
+              operationId: createOperationReference() || undefined,
+            };
         const operationId = orderAttempt.operationId || createOperationReference();
+        postpaidOperationId = operationId || null;
         failureCorrelationId = operationId;
         const attemptWithOperationId = operationId
           ? { ...orderAttempt, operationId }
           : orderAttempt;
-        if (!savePostpaidAttempt(attemptWithOperationId)) {
+        if (!savePostpaidAttempt(attemptWithOperationId, originUserId)) {
           if (operationId)
             void captureClientOperationFailure({
               operation: 'order.create',
@@ -1340,14 +2502,17 @@ export default function POSPage() {
           ? { data: { order: attemptWithOperationId.order } }
           : await api.post('/orders', orderPayload, {
               headers: {
+                ...liveAuthHeadersFor(originContext),
                 'Idempotency-Key': attemptWithOperationId.idempotencyKey,
                 ...operationHeaders(operationId),
               },
             });
         const confirmedAttempt = { ...attemptWithOperationId, order: data.order as Order };
-        if (!attemptWithOperationId.order && !savePostpaidAttempt(confirmedAttempt)) {
+        if (!attemptWithOperationId.order && !savePostpaidAttempt(confirmedAttempt, originUserId)) {
           console.error('The confirmed order could not be copied into retry storage');
-          postpaidAttemptRef.current = confirmedAttempt;
+          if (originUserId === activeUserId) {
+            postpaidAttemptRef.current = confirmedAttempt;
+          }
           if (operationId)
             void captureClientOperationFailure({
               operation: 'order.create',
@@ -1355,29 +2520,29 @@ export default function POSPage() {
               correlationId: operationId,
             });
         }
-        toast.success(t('orderPlaced', { number: data.order.order_number }));
-        orderForKot = data.order as Order;
-        if (!clearPostpaidAttempt()) {
-          if (operationId)
-            void captureClientOperationFailure({
-              operation: 'order.create',
-              phase: 'retry_cleanup',
-              correlationId: operationId,
-            });
-          reportOrderFailure({
-            code: 'order.retry_state.cleanup_failed',
-            title: t('orderPlaced', { number: data.order.order_number }),
-            message: t('saleCompleteCleanupFailed'),
-            nextStep: t('saleCompleteCheckOrders'),
-            detail: 'The order was created but local retry state could not be cleared',
-            status: null,
-            operation: 'order.create',
-            stage: 'cleanup',
-            outcome: 'applied',
-            reasonCode: 'order.retry_state.cleanup_failed',
-            correlationId: operationId,
-          });
+        if (!isSessionCurrent()) {
+          // Critical recovery invariant: order succeeded on server while session changed.
+          // Originating user's recovery attempt is saved under getPostpaidOrderAttemptStorageKey(originUserId).
+          // If the shared cart still matches the submitted cart, clear it so the new session doesn't double-order.
+          if (buildCartFingerprint(useCartStore.getState()) === cartFingerprint) {
+            useCartStore.getState().clearCart();
+          }
+          return;
         }
+        if (data.order.release_status === 'scheduled' && data.order.scheduled_for) {
+          toast.success(
+            t('scheduledOrderPlaced', {
+              number: data.order.order_number,
+              time: formatScheduledInstantForDisplay(
+                data.order.scheduled_for,
+                storeTimezone || currentTenant?.timezone || 'UTC',
+              ),
+            }),
+          );
+        } else {
+          toast.success(t('orderPlaced', { number: data.order.order_number }));
+        }
+        orderForKot = data.order as Order;
       }
 
       if (cart.tableId) {
@@ -1386,7 +2551,7 @@ export default function POSPage() {
             cart.tableId,
             cart.heldOrderId || undefined,
           );
-          if (!deleted) await heldOrders.fetchHeldOrders();
+          if (!deleted && isSessionCurrent()) await heldOrders.fetchHeldOrders();
         } catch (heldOrderError) {
           // The order has already been placed. Do not turn a cleanup failure
           // into a failed sale or leave an unhandled promise in the console.
@@ -1421,32 +2586,359 @@ export default function POSPage() {
                     outcome: 'applied',
                   }
                 : undefined,
+            originContext,
           });
         }
       }
+      if (!isSessionCurrent()) {
+        if (buildCartFingerprint(useCartStore.getState()) === cartFingerprint) {
+          useCartStore.getState().clearCart();
+        }
+        return;
+      }
       cart.clearCart();
+      if (!pendingOrder && !clearPostpaidAttempt(originUserId)) {
+        if (postpaidOperationId)
+          void captureClientOperationFailure({
+            operation: 'order.create',
+            phase: 'retry_cleanup',
+            correlationId: postpaidOperationId,
+          });
+        reportOrderFailure({
+          code: 'order.retry_state.cleanup_failed',
+          title: t('orderPlaced', { number: orderForKot.order_number }),
+          message: t('saleCompleteCleanupFailed'),
+          nextStep: t('saleCompleteCheckOrders'),
+          detail: 'The order was created but local retry state could not be cleared',
+          status: null,
+          operation: 'order.create',
+          stage: 'cleanup',
+          outcome: 'applied',
+          reasonCode: 'order.retry_state.cleanup_failed',
+          correlationId: postpaidOperationId,
+          originContext,
+        });
+      }
       setMobileCartOpen(false);
       await refreshTables();
+      void refreshScheduledOrders();
 
-      await printKotIfEnabled(orderForKot);
+      if (!isSessionCurrent()) return;
+      await printKotIfEnabled(orderForKot, originContext);
     } catch (error) {
+      if (!isSessionCurrent()) return;
       if (error instanceof OrderAttemptStorageError)
         reportOrderStorageFailure(
           t('placeOrderFailed'),
           failureOperation === 'order.append' ? 'order.append' : 'order.create',
           failureCorrelationId,
+          originContext,
         );
-      else
+      else {
+        if (
+          !pendingOrder &&
+          failureOperation === 'order.create' &&
+          attemptedScheduledFor &&
+          isDefinitiveScheduleRejection(error, failureCorrelationId)
+        ) {
+          clearPostpaidAttempt(originUserId);
+          if (
+            !scheduledOrdersEnabled ||
+            getScheduleRejectionCode(error) === 'SCHEDULED_ORDERS_DISABLED'
+          ) {
+            setScheduledOrdersEnabled(false);
+            if (useCartStore.getState().scheduledFor.trim()) {
+              useCartStore.getState().setScheduledFor('');
+            }
+          }
+        }
         reportOrderRequestFailure(
           error,
           t('placeOrderFailed'),
           failureOperation,
           failureStage,
           failureCorrelationId,
+          originContext,
         );
+      }
     } finally {
-      setSubmitting(false);
+      if (isSessionCurrent() && activeSubmissionTokenRef.current === submissionToken) {
+        setSubmitting(false);
+        activeSubmissionTokenRef.current = null;
+      }
     }
+  };
+
+  const handleSendToPayment = async () => {
+    if (pendingOrder) {
+      void handlePlaceOrder();
+      return;
+    }
+    if (isSendingToPaymentRef.current) return;
+    if (cart.orderType !== 'takeaway' && cart.orderType !== 'dine_in') {
+      toast.error(
+        cart.orderType === 'delivery' ? t('sendToPaymentDeliveryError') : t('placeOrderFailed'),
+      );
+      return;
+    }
+    if (!validateOrderPreflight()) return;
+
+    isSendingToPaymentRef.current = true;
+    setSubmitting(true);
+    const originContext = readLiveSupportContext();
+    const originUserId = originContext.userId;
+    const submissionToken = Symbol('pos-send-to-payment');
+    activeSubmissionTokenRef.current = submissionToken;
+    const isOriginSessionCurrent = () => checkSessionCurrent(originContext);
+
+    let sendToPaymentOperationId: string | null = null;
+    let attemptedScheduledFor: string | undefined;
+    try {
+      if (!originUserId) throw new OrderAttemptStorageError();
+
+      const orderItems = cartOrderItems(cart);
+      const cartFingerprint = buildCurrentCartFingerprint(orderItems);
+      const storage = getAppendAttemptStorage();
+      const storedAttempt = readPostpaidAttempt(originUserId);
+      const storedAttemptMatchesCart =
+        storedAttempt?.userId === originUserId &&
+        doesAttemptMatchStore(storedAttempt, originContext.storeId, initialStoreIdRef.current) &&
+        fingerprintsMatchAcrossScheduleToggle(storedAttempt.fingerprint, cartFingerprint);
+      if (storedAttemptMatchesCart && storedAttempt.order) {
+        reportOrderFailure({
+          code: 'order.retry_state.cleanup_failed',
+          title: t('orderSentToPaymentSuccess', { number: storedAttempt.order.order_number }),
+          message: t('saleCompleteCleanupFailed'),
+          nextStep: t('saleCompleteCheckOrders'),
+          detail: 'This matching order attempt already has a confirmed ticket and cannot be reused',
+          status: null,
+          operation: 'order.create',
+          stage: 'cleanup',
+          outcome: 'applied',
+          reasonCode: 'order.retry_state.cleanup_failed',
+          correlationId: storedAttempt.operationId,
+          originContext,
+        });
+        return;
+      }
+      const attemptOperationId =
+        (storedAttemptMatchesCart ? storedAttempt.operationId : undefined) ||
+        createOperationReference() ||
+        undefined;
+      sendToPaymentOperationId = attemptOperationId || null;
+      const attempt: PostpaidAttempt = storedAttemptMatchesCart
+        ? {
+            ...storedAttempt,
+            ...(attemptOperationId ? { operationId: attemptOperationId } : {}),
+          }
+        : {
+            userId: originUserId,
+            fingerprint: cartFingerprint,
+            idempotencyKey: newIdempotencyKey(),
+            operationId: attemptOperationId,
+          };
+      const preservedScheduledFor = storedAttemptMatchesCart
+        ? parseStoredAttemptScheduledFor(storedAttempt.fingerprint)
+        : undefined;
+      const storageKey = getPostpaidOrderAttemptStorageKey(originUserId);
+      if (!savePostpaidAttempt(attempt, originUserId)) throw new OrderAttemptStorageError();
+
+      const orderPayload = {
+        type: cart.orderType,
+        table_id: cart.orderType === 'dine_in' ? cart.tableId : undefined,
+        customer_id: cart.customerId || undefined,
+        guest_count: cart.orderType === 'dine_in' ? cart.guestCount : undefined,
+        special_instructions: cart.orderNotes || undefined,
+        scheduled_for:
+          cart.orderType === 'takeaway'
+            ? resolveRetryScheduledFor({
+                orderType: cart.orderType,
+                scheduledOrdersEnabled,
+                cartScheduledFor: cart.scheduledFor,
+                preservedScheduledFor,
+              })
+            : undefined,
+        dispatch_policy: 'on_payment',
+        waived_charge_ids: Array.from(cart.waivedChargeIds),
+        opted_in_charge_ids: Array.from(cart.optedInChargeIds),
+        items: orderItems,
+      };
+      attemptedScheduledFor = orderPayload.scheduled_for;
+
+      const { data } = await api.post('/orders', orderPayload, {
+        headers: {
+          ...liveAuthHeadersFor(originContext),
+          'Idempotency-Key': attempt.idempotencyKey,
+          ...operationHeaders(attempt.operationId),
+        },
+      });
+      const createdOrder = data.order as Order;
+
+      let isLatestAttempt = false;
+      let cleanupFailed = false;
+      try {
+        const currentAttempt = readOrderAttempt<PostpaidAttempt>(
+          createFreshAppendAttemptStorage(),
+          storageKey,
+          originUserId,
+          { isValid: isUsablePostpaidAttempt },
+        );
+        isLatestAttempt =
+          currentAttempt?.fingerprint === attempt.fingerprint &&
+          currentAttempt.idempotencyKey === attempt.idempotencyKey &&
+          currentAttempt.operationId === attempt.operationId;
+      } catch {
+        if (!isOriginSessionCurrent()) return;
+        setShowPaymentQueue(true);
+        reportOrderFailure({
+          code: 'order.retry_state.read_failed',
+          title: t('orderSentToPaymentSuccess', { number: createdOrder.order_number }),
+          message: t('saleCompleteCleanupFailed'),
+          nextStep: t('saleCompleteCheckOrders'),
+          detail:
+            'The order was created but local retry state could not be read; confirm it in the payment queue before retrying',
+          status: null,
+          operation: 'order.create',
+          stage: 'recovery',
+          outcome: 'applied',
+          reasonCode: 'order.retry_state.read_failed',
+          correlationId: attempt.operationId || null,
+          originContext,
+        });
+        return;
+      }
+      if (!isLatestAttempt) return;
+
+      const confirmedAttempt = { ...attempt, order: createdOrder };
+      if (!savePostpaidAttempt(confirmedAttempt, originUserId)) {
+        if (originUserId === activeUserId) {
+          postpaidAttemptRef.current = confirmedAttempt;
+          postpaidAttemptKeyRef.current = storageKey;
+        }
+        if (attempt.operationId)
+          void captureClientOperationFailure({
+            operation: 'order.create',
+            phase: 'retry_state_update',
+            correlationId: attempt.operationId,
+          });
+      }
+      if (!isOriginSessionCurrent()) {
+        if (buildCartFingerprint(useCartStore.getState()) === cartFingerprint) {
+          useCartStore.getState().clearCart();
+        }
+        return;
+      }
+
+      if (!clearOrderAttempt(storage, storageKey, confirmedAttempt)) {
+        cleanupFailed = true;
+      } else if (postpaidAttemptRef.current?.idempotencyKey === attempt.idempotencyKey) {
+        postpaidAttemptRef.current = null;
+        postpaidAttemptKeyRef.current = null;
+        postpaidAttemptWasLegacyRef.current = false;
+      }
+      if (!isLatestAttempt || !isOriginSessionCurrent()) return;
+
+      if (buildCartFingerprint(useCartStore.getState()) === cartFingerprint) {
+        useCartStore.getState().clearCart();
+      }
+      setTicketModalOrder(createdOrder);
+      setTicketModalQrDataUrl(data.qr_data_url || null);
+      setTicketModalQrPayload(data.qr_payload || null);
+      setShowTicketModal(true);
+      void refreshTables();
+      void refreshPaymentQueueCounts();
+      if (cleanupFailed) {
+        reportOrderFailure({
+          code: 'order.retry_state.cleanup_failed',
+          title: t('orderSentToPaymentSuccess', { number: createdOrder.order_number }),
+          message: t('saleCompleteCleanupFailed'),
+          nextStep: t('saleCompleteCheckOrders'),
+          detail: 'The order was created but local retry state could not be cleared',
+          status: null,
+          operation: 'order.create',
+          stage: 'cleanup',
+          outcome: 'applied',
+          reasonCode: 'order.retry_state.cleanup_failed',
+          correlationId: attempt.operationId || null,
+          originContext,
+        });
+      } else {
+        toast.success(t('orderSentToPaymentSuccess', { number: createdOrder.order_number }));
+      }
+    } catch (err: unknown) {
+      if (!isOriginSessionCurrent()) return;
+      if (err instanceof OrderAttemptStorageError) {
+        reportOrderStorageFailure(t('placeOrderFailed'), 'order.create', null, originContext);
+      } else {
+        if (attemptedScheduledFor && isDefinitiveScheduleRejection(err, sendToPaymentOperationId)) {
+          clearPostpaidAttempt(originUserId);
+          if (
+            !scheduledOrdersEnabled ||
+            getScheduleRejectionCode(err) === 'SCHEDULED_ORDERS_DISABLED'
+          ) {
+            setScheduledOrdersEnabled(false);
+            if (useCartStore.getState().scheduledFor.trim()) {
+              useCartStore.getState().setScheduledFor('');
+            }
+          }
+        }
+        const errData = (err as { response?: { data?: { error?: string; code?: string } } })
+          ?.response?.data;
+        toast.error(
+          errData?.code === 'MULTI_COUNTER_DISABLED'
+            ? tSettings('multiCounterDisabled')
+            : errData?.error || t('placeOrderFailed'),
+        );
+      }
+    } finally {
+      if (isOriginSessionCurrent() && activeSubmissionTokenRef.current === submissionToken) {
+        isSendingToPaymentRef.current = false;
+        setSubmitting(false);
+        activeSubmissionTokenRef.current = null;
+      }
+    }
+  };
+
+  const closePrepaidCheckoutModal = () => {
+    prepaidRecoveryRef.current = null;
+    prepaidFailureRef.current = null;
+    setPrepaidRecovery(null);
+    setPrepaidFailure(null);
+    setPrepaidModalAttempt(null);
+    setShowPrepaidCheckout(false);
+  };
+
+  const resolveTerminalPrepaidBill = (
+    terminalBill: Pick<Bill, 'payment_status' | 'order'>,
+    userId: string | null,
+    correlationId: string | null | undefined,
+  ): boolean => {
+    const isRefunded =
+      terminalBill.payment_status === 'refunded' ||
+      terminalBill.payment_status === 'partially_refunded';
+    const isCancelled = terminalBill.order?.status === 'cancelled';
+    if (!isRefunded && !isCancelled) return false;
+    clearPrepaidAttempt(userId);
+    setPrepaidModalAttempt(null);
+    prepaidRecoveryRef.current = null;
+    setPrepaidRecovery(null);
+    const terminalFailure = {
+      message: isCancelled ? tOrders('noFurtherActions') : t('paymentBillRefunded'),
+      statusChecked: true,
+      terminal: true,
+      nextStep: undefined,
+      details: {
+        operation: 'payment.create',
+        stage: 'recovery',
+        outcome: 'not_applied',
+        reasonCode: isCancelled ? 'order_cancelled' : 'bill_refunded',
+        correlationId: correlationId ?? null,
+        httpStatus: null,
+      },
+    };
+    prepaidFailureRef.current = terminalFailure;
+    setPrepaidFailure(terminalFailure);
+    return true;
   };
 
   // Handle prepaid checkout - place order and pay in one step
@@ -1455,10 +2947,16 @@ export default function POSPage() {
     walletAmount: number,
     discount: PrepaidDiscount | null,
   ) => {
-    const isPrepaidCheckout = shouldTakePaymentNow;
-    setShowPrepaidCheckout(false);
     setSubmitting(true);
-    const orderItems = cart.orderItems();
+    const originContext = readLiveSupportContext();
+    const originUserId = originContext.userId;
+    const submissionToken = Symbol('pos-prepaid-checkout');
+    activeSubmissionTokenRef.current = submissionToken;
+    prepaidSubmissionTokenRef.current = submissionToken;
+
+    const isSessionCurrent = () => checkSessionCurrent(originContext);
+
+    const orderItems = cartOrderItems(cart);
     let paymentLines = payments
       .filter((p) => p.amount > 0)
       .map((p) => ({
@@ -1469,67 +2967,61 @@ export default function POSPage() {
       }));
     if (walletAmount > 0) paymentLines.push({ method: 'wallet', amount: walletAmount });
     const paymentCustomerId: string | number | null = cart.customerId ?? null;
+    const receiptCustomer = cart.customer
+      ? { phone: cart.customer.phone, country_code: cart.customer.country_code }
+      : null;
     let paymentFingerprint = JSON.stringify({
       payments: paymentLines,
       customer_id: paymentCustomerId,
     });
-    const cartFingerprint = JSON.stringify({
-      table_id: cart.tableId,
-      customer_id: cart.customerId,
-      type: cart.orderType,
-      guest_count: cart.guestCount,
-      special_instructions: cart.orderNotes,
-      online_platform: cart.orderType === 'online' ? cart.onlinePlatform : undefined,
-      external_order_id: cart.orderType === 'online' ? cart.externalOrderId : undefined,
-      delivery_address:
-        cart.orderType === 'delivery' ? cart.deliveryAddress || undefined : undefined,
-      expected_payment_method:
-        cart.orderType === 'delivery' ? cart.expectedPaymentMethod || undefined : undefined,
-      expected_payment_method_id:
-        cart.orderType === 'delivery' ? (cart.expectedPaymentMethodId ?? undefined) : undefined,
-      delivery_note: cart.orderType === 'delivery' ? cart.deliveryNote || undefined : undefined,
-      items: orderItems,
-      waived_charge_ids: Array.from(cart.waivedChargeIds),
-      opted_in_charge_ids: Array.from(cart.optedInChargeIds),
-    });
+    const cartFingerprint = buildCurrentCartFingerprint(orderItems);
     let storedAttempt: PrepaidAttempt | null;
     try {
-      storedAttempt = readPrepaidAttempt();
+      storedAttempt = readPrepaidAttempt(originUserId);
     } catch (error) {
       // An unreadable attempt cannot be safely replaced with a fresh key.
       if (!(error instanceof OrderAttemptStorageError)) throw error;
-      reportOrderStorageFailure(t('processOrderFailed'));
-      setSubmitting(false);
+      if (isSessionCurrent()) {
+        reportOrderStorageFailure(t('processOrderFailed'), 'order.create', null, originContext);
+        setSubmitting(false);
+      }
       return;
     }
     const existingAttempt =
       storedAttempt &&
-      storedAttempt.userId === activeUserId &&
-      storedAttempt.cartFingerprint === cartFingerprint &&
+      storedAttempt.userId === originUserId &&
+      doesAttemptMatchStore(storedAttempt, currentStoreId, initialStoreIdRef.current) &&
+      fingerprintsMatchAcrossScheduleToggle(storedAttempt.cartFingerprint, cartFingerprint) &&
       storedAttempt.orderIdempotencyKey &&
       storedAttempt.paymentIdempotencyKey
         ? storedAttempt
         : null;
+    const preservedPrepaidScheduledFor = existingAttempt
+      ? parseStoredAttemptScheduledFor(existingAttempt.cartFingerprint)
+      : undefined;
     const savedPaymentRequest =
       existingAttempt?.bill && existingAttempt.paymentFingerprint
         ? parsePrepaidPaymentRequest(existingAttempt.paymentFingerprint)
         : null;
     if (existingAttempt?.bill && existingAttempt.paymentFingerprint && !savedPaymentRequest) {
-      reportOrderFailure({
-        code: 'request.outcome_unknown',
-        title: t('processOrderFailed'),
-        message: t('operationOutcomeUnknown'),
-        nextStep: t('operationCheckBeforeRetry'),
-        detail:
-          'The saved payment request could not be validated, so no replacement payment was submitted',
-        status: null,
-        operation: 'payment.create',
-        stage: 'recovery',
-        outcome: 'unknown',
-        reasonCode: 'request.outcome_unknown',
-        correlationId: existingAttempt.operationId,
-      });
-      setSubmitting(false);
+      if (isSessionCurrent()) {
+        reportOrderFailure({
+          code: 'request.outcome_unknown',
+          title: t('processOrderFailed'),
+          message: t('operationOutcomeUnknown'),
+          nextStep: t('operationCheckBeforeRetry'),
+          detail:
+            'The saved payment request could not be validated, so no replacement payment was submitted',
+          status: null,
+          operation: 'payment.create',
+          stage: 'recovery',
+          outcome: 'unknown',
+          reasonCode: 'request.outcome_unknown',
+          correlationId: existingAttempt.operationId,
+          originContext,
+        });
+        setSubmitting(false);
+      }
       return;
     }
     if (savedPaymentRequest && existingAttempt) {
@@ -1540,12 +3032,24 @@ export default function POSPage() {
       const recoveryOperationId = existingAttempt.operationId || createOperationReference();
       try {
         const { data } = await api.get(`/bills/${existingAttempt.bill.id}`, {
-          headers: operationHeaders(recoveryOperationId),
+          headers: {
+            ...liveAuthHeadersFor(originContext),
+            ...operationHeaders(recoveryOperationId),
+          },
         });
+        if (!isSessionCurrent()) return;
+        if (
+          data?.bill &&
+          resolveTerminalPrepaidBill(data.bill, originUserId, recoveryOperationId)
+        ) {
+          setSubmitting(false);
+          return;
+        }
         if (!data?.bill || !['paid', 'partial', 'unpaid'].includes(data.bill.payment_status)) {
           throw new Error('Bill status unavailable');
         }
       } catch (recoveryError) {
+        if (!isSessionCurrent()) return;
         if (!(recoveryError as { response?: unknown } | null)?.response && recoveryOperationId) {
           void captureClientOperationFailure({
             operation: 'payment.create',
@@ -1565,11 +3069,13 @@ export default function POSPage() {
           outcome: 'unknown',
           reasonCode: 'request.outcome_unknown',
           correlationId: recoveryOperationId,
+          originContext,
         });
         setSubmitting(false);
         return;
       }
     }
+    if (!isSessionCurrent()) return;
     const currentDiscount = savedPaymentRequest
       ? existingAttempt?.discount || null
       : discount && discount.value > 0
@@ -1595,7 +3101,7 @@ export default function POSPage() {
               : newIdempotencyKey(),
         }
       : {
-          userId: activeUserId || '',
+          userId: originUserId || '',
           cartFingerprint,
           paymentFingerprint,
           discount: discount && discount.value > 0 ? discount : null,
@@ -1607,8 +3113,14 @@ export default function POSPage() {
     if (operationId && attempt.operationId !== operationId) attempt = { ...attempt, operationId };
     // Persist the keys before the first order mutation. The server replays the
     // order response if this renderer loses the response or restarts.
-    if (!savePrepaidAttempt(attempt)) {
-      reportOrderStorageFailure(t('processOrderFailed'), 'order.create', operationId || null);
+    if (!savePrepaidAttempt(attempt, originUserId)) {
+      if (!isSessionCurrent()) return;
+      reportOrderStorageFailure(
+        t('processOrderFailed'),
+        'order.create',
+        operationId || null,
+        originContext,
+      );
       setSubmitting(false);
       return;
     }
@@ -1618,17 +3130,25 @@ export default function POSPage() {
     let failureStage = 'submission';
     let failureCorrelationId: string | null = null;
     let committedOrder: Order | null = attempt.order || null;
+    let attemptedScheduledFor: string | undefined;
     try {
       failureCorrelationId = operationId;
       if (operationId && attempt.operationId !== operationId) {
         attempt = { ...attempt, operationId };
-        requirePrepaidAttemptSaved(attempt);
+        requirePrepaidAttemptSaved(attempt, originUserId);
       }
       if (attempt.order) {
         orderData = { order: attempt.order };
       } else {
         failureOperation = 'order.create';
         failureStage = 'submission';
+        const resolvedPrepaidScheduledFor = resolveRetryScheduledFor({
+          orderType: cart.orderType,
+          scheduledOrdersEnabled,
+          cartScheduledFor: cart.scheduledFor,
+          preservedScheduledFor: preservedPrepaidScheduledFor,
+        });
+        attemptedScheduledFor = resolvedPrepaidScheduledFor;
         const { data } = await api.post(
           '/orders',
           {
@@ -1651,12 +3171,14 @@ export default function POSPage() {
                 : undefined,
             delivery_note:
               cart.orderType === 'delivery' ? cart.deliveryNote || undefined : undefined,
+            scheduled_for: resolvedPrepaidScheduledFor,
             waived_charge_ids: Array.from(cart.waivedChargeIds),
             opted_in_charge_ids: Array.from(cart.optedInChargeIds),
             items: orderItems,
           },
           {
             headers: {
+              ...liveAuthHeadersFor(originContext),
               'Idempotency-Key': attempt.orderIdempotencyKey,
               ...operationHeaders(operationId),
             },
@@ -1664,7 +3186,15 @@ export default function POSPage() {
         );
         orderData = data;
         committedOrder = data.order as Order;
-        requirePrepaidAttemptSaved({ ...attempt, order: data.order });
+        requirePrepaidAttemptSaved({ ...attempt, order: data.order }, originUserId);
+        if (!isSessionCurrent()) {
+          // Order succeeded on the server while session changed.
+          // Recovery record is preserved under originUserId. Stop before generating/paying bill under new user.
+          if (buildCartFingerprint(useCartStore.getState()) === cartFingerprint) {
+            useCartStore.getState().clearCart();
+          }
+          return;
+        }
       }
       if (!orderData) throw new Error('Order result unavailable');
       const order = orderData.order;
@@ -1676,7 +3206,11 @@ export default function POSPage() {
         effectiveDiscount &&
         currentDiscount &&
         discountFingerprint(effectiveDiscount) === discountFingerprint(currentDiscount)
-          ? { ...effectiveDiscount, override_pin: currentDiscount.override_pin }
+          ? {
+              ...effectiveDiscount,
+              override_pin: currentDiscount.override_pin,
+              approver_id: currentDiscount.approver_id,
+            }
           : effectiveDiscount;
       let discountAlreadyApplied = false;
       if (
@@ -1686,8 +3220,12 @@ export default function POSPage() {
       ) {
         try {
           const { data: currentOrderData } = await api.get(`/orders/${orderId}`, {
-            headers: operationHeaders(operationId),
+            headers: {
+              ...liveAuthHeadersFor(originContext),
+              ...operationHeaders(operationId),
+            },
           });
+          if (!isSessionCurrent()) return;
           const serverDiscount =
             currentOrderData.order?.discount_type &&
             Number(currentOrderData.order.discount_value) > 0
@@ -1704,6 +3242,7 @@ export default function POSPage() {
           // an approval PIN may be required to reapply an uncertain discount.
         }
       }
+      if (!isSessionCurrent()) return;
       if (
         !attempt.bill &&
         !discountAlreadyApplied &&
@@ -1718,9 +3257,16 @@ export default function POSPage() {
             discount_value: discountForRequest?.value || 0,
             discount_reason: discountForRequest?.reason,
             override_pin: discountForRequest?.override_pin,
+            approver_id: discountForRequest?.approver_id,
           },
-          { headers: operationHeaders(operationId) },
+          {
+            headers: {
+              ...liveAuthHeadersFor(originContext),
+              ...operationHeaders(operationId),
+            },
+          },
         );
+        if (!isSessionCurrent()) return;
       }
 
       if (attempt.bill) {
@@ -1731,9 +3277,24 @@ export default function POSPage() {
         const { data: generatedBill } = await api.post(
           '/bills/generate',
           { order_id: orderId },
-          { headers: operationHeaders(operationId) },
+          {
+            headers: {
+              ...liveAuthHeadersFor(originContext),
+              ...operationHeaders(operationId),
+            },
+          },
         );
         billData = generatedBill;
+        if (!isSessionCurrent()) {
+          // Bill was generated on server while session changed. Stop here.
+          if (generatedBill?.bill) {
+            savePrepaidAttempt({ ...attempt, order, bill: generatedBill.bill }, originUserId);
+          }
+          if (buildCartFingerprint(useCartStore.getState()) === cartFingerprint) {
+            useCartStore.getState().clearCart();
+          }
+          return;
+        }
       }
       if (!billData) throw new Error('Bill result unavailable');
       const bill = billData.bill;
@@ -1748,8 +3309,9 @@ export default function POSPage() {
         failureOperation = attempt.bill ? 'payment.create' : 'bill.generate';
         failureStage = 'retry_state';
         attempt = { ...attempt, order, bill, paymentFingerprint: exactPaymentFingerprint };
-        requirePrepaidAttemptSaved(attempt);
+        requirePrepaidAttemptSaved(attempt, originUserId);
       }
+      if (!isSessionCurrent()) return;
 
       // Record every split in one atomic request. The persisted bill/key pair
       // makes a lost response safe to retry without creating a second order.
@@ -1757,6 +3319,7 @@ export default function POSPage() {
       failureStage = 'payment_submission';
       const paymentResponse = await api.post(`/bills/${bill.id}/payments`, paymentRequest, {
         headers: {
+          ...liveAuthHeadersFor(originContext),
           'Idempotency-Key': attempt.paymentIdempotencyKey,
           ...operationHeaders(operationId),
         },
@@ -1767,16 +3330,27 @@ export default function POSPage() {
           ? paymentResponse.data.loyaltyPointsEarned
           : 0;
 
+      if (!isSessionCurrent()) {
+        savePrepaidAttempt({ ...attempt, order, bill: paidBill }, originUserId);
+        if (buildCartFingerprint(useCartStore.getState()) === cartFingerprint) {
+          useCartStore.getState().clearCart();
+        }
+        return;
+      }
+
       if (paidBill.payment_status !== 'paid') {
         const incompleteMessage = t('paymentIncomplete', {
           amount: currencyFmt(Number(paidBill.balance) || 0),
         });
-        savePrepaidAttempt({
-          ...attempt,
-          bill: paidBill,
-          paymentFingerprint: '',
-          paymentIdempotencyKey: newIdempotencyKey(),
-        });
+        savePrepaidAttempt(
+          {
+            ...attempt,
+            bill: paidBill,
+            paymentFingerprint: '',
+            paymentIdempotencyKey: newIdempotencyKey(),
+          },
+          originUserId,
+        );
         reportOrderFailure({
           code: 'payment.incomplete',
           title: incompleteMessage,
@@ -1789,15 +3363,18 @@ export default function POSPage() {
           outcome: 'partial',
           reasonCode: 'payment.incomplete',
           correlationId: operationId,
+          originContext,
         });
         return;
       }
 
       const completedAttempt = { ...attempt, order, bill: paidBill };
-      if (!savePrepaidAttempt(completedAttempt)) {
+      if (!savePrepaidAttempt(completedAttempt, originUserId)) {
         // Payment is confirmed. Keep that fact in memory and never turn a
         // local retry-state write failure into advice to charge again.
-        prepaidAttemptRef.current = stripPrepaidDiscountPin(completedAttempt);
+        if (originUserId === activeUserId) {
+          prepaidAttemptRef.current = stripPrepaidDiscountPin(completedAttempt);
+        }
         if (operationId)
           void captureClientOperationFailure({
             operation: 'payment.create',
@@ -1824,6 +3401,7 @@ export default function POSPage() {
                 outcome: 'applied',
               }
             : undefined,
+          originContext,
         });
       }
 
@@ -1838,7 +3416,7 @@ export default function POSPage() {
             cart.tableId,
             cart.heldOrderId || undefined,
           );
-          if (!deleted) await heldOrders.fetchHeldOrders();
+          if (!deleted && isSessionCurrent()) await heldOrders.fetchHeldOrders();
         } catch (heldOrderError) {
           // The payment is complete; clearing the held-order record is cleanup.
           console.error('Failed to clear held order after payment', heldOrderError);
@@ -1849,31 +3427,40 @@ export default function POSPage() {
               correlationId: operationId,
             });
           }
-          reportOrderFailure({
-            code: 'order.held_state.cleanup_failed',
-            title: t('orderPaid', { number: order.order_number }),
-            message: t('saleCompleteCleanupFailed'),
-            nextStep: t('saleCompleteCheckOrders'),
-            detail: 'Payment completed but its held-order record could not be refreshed',
-            status: null,
-            operation: 'payment.create',
-            stage: 'cleanup',
-            outcome: 'applied',
-            reasonCode: 'order.held_state.cleanup_failed',
-            correlationId: operationId,
-            operationFailure:
-              !(heldOrderError as { response?: unknown } | null)?.response && !!operationId
-                ? {
-                    capture_point: 'fc.frontend.pos.payment.create.held_cleanup',
-                    operation_id: operationId,
-                    outcome: 'applied',
-                  }
-                : undefined,
-          });
+          if (isSessionCurrent()) {
+            reportOrderFailure({
+              code: 'order.held_state.cleanup_failed',
+              title: t('orderPaid', { number: order.order_number }),
+              message: t('saleCompleteCleanupFailed'),
+              nextStep: t('saleCompleteCheckOrders'),
+              detail: 'Payment completed but its held-order record could not be refreshed',
+              status: null,
+              operation: 'payment.create',
+              stage: 'cleanup',
+              outcome: 'applied',
+              reasonCode: 'order.held_state.cleanup_failed',
+              correlationId: operationId,
+              operationFailure:
+                !(heldOrderError as { response?: unknown } | null)?.response && !!operationId
+                  ? {
+                      capture_point: 'fc.frontend.pos.payment.create.held_cleanup',
+                      operation_id: operationId,
+                      outcome: 'applied',
+                    }
+                  : undefined,
+              originContext,
+            });
+          }
         }
       }
+      if (!isSessionCurrent()) {
+        if (buildCartFingerprint(useCartStore.getState()) === cartFingerprint) {
+          useCartStore.getState().clearCart();
+        }
+        return;
+      }
       cart.clearCart();
-      if (!clearPrepaidAttempt()) {
+      if (!clearPrepaidAttempt(originUserId)) {
         if (operationId)
           void captureClientOperationFailure({
             operation: 'payment.create',
@@ -1892,15 +3479,35 @@ export default function POSPage() {
           outcome: 'applied',
           reasonCode: 'payment.retry_state.cleanup_failed',
           correlationId: operationId,
+          originContext,
         });
       }
       setMobileCartOpen(false);
       await refreshTables();
+      void refreshScheduledOrders();
+      if (!isSessionCurrent()) return;
 
-      await printKotIfEnabled(order);
+      await printKotIfEnabled(order, originContext);
+      if (!isSessionCurrent()) return;
 
-      await printBillForTenant(paidBill, isPrepaidCheckout);
+      await printBillForTenant(
+        { ...paidBill, order: paidBill.order ?? bill.order ?? order },
+        false,
+        undefined,
+        originContext,
+      );
+      if (!isSessionCurrent()) return;
+      return {
+        bill: { ...paidBill, order: paidBill.order ?? bill.order ?? order },
+        customer:
+          paymentCustomerId != null &&
+          String(paidBill.customer_id ?? order.customer_id) === String(paymentCustomerId)
+            ? receiptCustomer
+            : null,
+        pointsEarned,
+      };
     } catch (error) {
+      if (!isSessionCurrent()) return;
       if (error instanceof OrderAttemptStorageError && committedOrder) {
         if (
           failureOperation === 'payment.create' &&
@@ -1961,33 +3568,69 @@ export default function POSPage() {
                   outcome: 'applied',
                 }
               : undefined,
+          originContext,
         });
       } else if (error instanceof OrderAttemptStorageError)
         reportOrderStorageFailure(
           t('processOrderFailed'),
           failureOperation === 'payment.create' ? 'payment.create' : 'order.create',
           failureCorrelationId,
+          originContext,
         );
-      else
+      else {
+        if (
+          failureOperation === 'order.create' &&
+          !committedOrder &&
+          attemptedScheduledFor &&
+          isDefinitiveScheduleRejection(error, failureCorrelationId)
+        ) {
+          clearPrepaidAttempt(originUserId);
+          setPrepaidModalAttempt(null);
+          if (
+            !scheduledOrdersEnabled ||
+            getScheduleRejectionCode(error) === 'SCHEDULED_ORDERS_DISABLED'
+          ) {
+            setScheduledOrdersEnabled(false);
+            if (useCartStore.getState().scheduledFor.trim()) {
+              useCartStore.getState().setScheduledFor('');
+            }
+          }
+        }
+        if (failureOperation === 'payment.create' && attempt.bill) {
+          const failure = classifyOrderRequestFailure(error, {
+            operation: 'payment.create',
+            correlationId: failureCorrelationId || '',
+          });
+          if (
+            failure.trusted &&
+            failure.outcome === 'not_applied' &&
+            failure.displayCode !== 'idempotency_conflict'
+          ) {
+            savePrepaidAttempt(
+              {
+                ...attempt,
+                paymentFingerprint: '',
+                paymentIdempotencyKey: newIdempotencyKey(),
+              },
+              originUserId,
+            );
+          }
+        }
         reportOrderRequestFailure(
           error,
           t('processOrderFailed'),
           failureOperation,
           failureStage,
           failureCorrelationId,
+          originContext,
         );
+      }
     } finally {
-      setSubmitting(false);
+      if (isSessionCurrent() && activeSubmissionTokenRef.current === submissionToken) {
+        setSubmitting(false);
+        activeSubmissionTokenRef.current = null;
+      }
     }
-  };
-
-  // Releasing the table also leaves add-items mode, so the cart cannot append to
-  // the previous table's order.
-  const handleClearTable = () => {
-    const cartCustomerWasInherited = cart.customerSource === 'reservation';
-    cart.setTableId(null);
-    if (cartCustomerWasInherited) cart.setCustomer(null);
-    setPendingOrder(null);
   };
 
   const handleSelectAvailableTable = (
@@ -2110,14 +3753,22 @@ export default function POSPage() {
       return;
     }
     setSubmitting(true);
+    const originContext = readLiveSupportContext();
+    const originUserId = originContext.userId;
+    const submissionToken = Symbol('pos-add-cart-to-order');
+    activeSubmissionTokenRef.current = submissionToken;
+
+    const isSessionCurrent = () => checkSessionCurrent(originContext);
+
     const operationId = createOperationReference();
     try {
-      const items = cart.orderItems();
+      const cartFingerprint = buildCurrentCartFingerprint();
+      const items = cartOrderItems(cart);
       const specialInstructions = order.special_instructions || undefined;
       const fingerprint = buildAppendItemsFingerprint(order.id, items, specialInstructions);
       const storage = getAppendAttemptStorage();
       const itemAttempt = getOrCreateAppendAttempt(storage, {
-        userId: activeUserId || '',
+        userId: originUserId || '',
         orderId: order.id,
         fingerprint,
         createKey: newIdempotencyKey,
@@ -2126,7 +3777,9 @@ export default function POSPage() {
         orderNumber: order.order_number,
         operationId: operationId || undefined,
       });
-      addItemsAttemptRef.current = itemAttempt;
+      if (originUserId === activeUserId) {
+        addItemsAttemptRef.current = itemAttempt;
+      }
       const { data } = await api.post(
         `/orders/${order.id}/items`,
         {
@@ -2135,11 +3788,19 @@ export default function POSPage() {
         },
         {
           headers: {
+            ...liveAuthHeadersFor(originContext),
             'Idempotency-Key': itemAttempt.idempotencyKey,
             ...operationHeaders(itemAttempt.operationId),
           },
         },
       );
+      if (!isSessionCurrent()) {
+        // Items append succeeded on server while session changed. Stop before mutating state.
+        if (buildCartFingerprint(useCartStore.getState()) === cartFingerprint) {
+          useCartStore.getState().clearCart();
+        }
+        return;
+      }
       // A resolved response is the confirmation boundary. Keep the durable
       // attempt through all network errors so a lost response can replay it.
       const cleared = clearAppendAttempt(storage, itemAttempt);
@@ -2161,24 +3822,34 @@ export default function POSPage() {
           outcome: 'applied',
           reasonCode: 'order.append.retry_state.cleanup_failed',
           correlationId: itemAttempt.operationId,
+          originContext,
         });
       }
       addItemsAttemptRef.current = null;
       toast.success(t('itemsAddedToOrder', { number: order.order_number }));
       const updatedOrder = data.order as Order;
       const existingItemIds = new Set((order.items || []).map((item) => Number(item.id)));
-      const appendedItems = (updatedOrder.items || []).filter(
-        (item) => !existingItemIds.has(Number(item.id)),
-      );
+      const appendedItems =
+        Array.isArray(data.added_items) && data.added_items.length > 0
+          ? data.added_items
+          : (updatedOrder.items || []).filter((item) => !existingItemIds.has(Number(item.id)));
       await printKotIfEnabled(
         appendedItems.length > 0 ? { ...updatedOrder, items: appendedItems } : updatedOrder,
+        originContext,
       );
+      if (!isSessionCurrent()) {
+        if (buildCartFingerprint(useCartStore.getState()) === cartFingerprint) {
+          useCartStore.getState().clearCart();
+        }
+        return;
+      }
       cart.clearCart();
       setCheckoutTable(null);
       refreshTables();
     } catch (error) {
+      if (!isSessionCurrent()) return;
       if (error instanceof OrderAttemptStorageError)
-        reportOrderStorageFailure(t('addItemsFailed'), 'order.append', operationId);
+        reportOrderStorageFailure(t('addItemsFailed'), 'order.append', operationId, originContext);
       else
         reportOrderRequestFailure(
           error,
@@ -2186,37 +3857,131 @@ export default function POSPage() {
           'order.append',
           'append_items',
           operationId,
+          originContext,
         );
     } finally {
-      setSubmitting(false);
+      if (isSessionCurrent() && activeSubmissionTokenRef.current === submissionToken) {
+        setSubmitting(false);
+        activeSubmissionTokenRef.current = null;
+      }
     }
   };
 
   const handlePaymentComplete = async () => {
+    const originContext = readLiveSupportContext();
+    const isSessionCurrent = () => checkSessionCurrent(originContext);
+
     const bill = paymentBill; // capture before clearing state
     setPaymentBill(null);
     setCheckoutOverridePin(undefined);
     setCheckoutTable(null);
     refreshTables();
+    void refreshScheduledOrders();
+    void refreshPaymentQueueCounts();
+    setPaymentQueueRefreshKey((k) => k + 1);
 
     if (bill) {
       try {
-        await printBillForTenant(await fetchLatestBill(bill.id));
+        const latestBill = await fetchLatestBill(bill.id);
+        if (!isSessionCurrent()) return;
+        await printBillForTenant(
+          { ...latestBill, order: latestBill.order ?? bill.order },
+          false,
+          undefined,
+          originContext,
+        );
       } catch {
-        toast.error(t('receiptPrintFailed'));
+        if (isSessionCurrent()) {
+          toast.error(t('receiptPrintFailed'));
+        }
       }
     }
   };
+
+  const handleAddItemsToScheduledOrder = (order: Order) => {
+    setShowScheduledOrders(false);
+    setCheckoutTable(null);
+    cart.setTableId(null);
+    cart.setOrderType(order.type);
+    cart.setScheduledFor('');
+    cart.setDeliveryAddress('');
+    cart.setExpectedPaymentMethod('', null);
+    cart.setDeliveryNote('');
+    cart.setOrderNotes(order.special_instructions || '');
+    setPendingOrder(order);
+    toast(`${t('addingItemsToOrder', { number: order.order_number })} ${t('placeOrderReady')}`, {
+      icon: 'ℹ️',
+    });
+  };
+
+  const handlePayScheduledOrder = async (order: Order) => {
+    if (!canPayScheduledOrder(order)) return;
+    try {
+      const existingBills =
+        order.bills && order.bills.length > 0 ? order.bills : order.bill ? [order.bill] : [];
+      const payableBill = existingBills.find(isPayableBill);
+      let billToPay: Bill;
+      if (payableBill) {
+        billToPay = await fetchLatestBill(payableBill.id);
+      } else {
+        const { data } = await api.post('/bills/generate', { order_id: order.id });
+        billToPay = data.bill as Bill;
+      }
+      if (!isPayableBill(billToPay)) {
+        await refreshScheduledOrders();
+        return;
+      }
+      setCheckoutOverridePin(undefined);
+      setPaymentBill(billToPay);
+      void refreshScheduledOrders();
+    } catch (err: unknown) {
+      const errData = (err as { response?: { data?: { error?: string } } })?.response?.data;
+      toast.error(errData?.error || t('billOutcomeUnknown'));
+    }
+  };
+
+  const handleScheduledOrderReleased = async (releasedOrder: Order, kotAutoPrinted: boolean) => {
+    await refreshScheduledOrders();
+    if (!kotAutoPrinted) {
+      const originContext = readLiveSupportContext();
+      await printKotIfEnabled({ ...releasedOrder, release_status: 'released' }, originContext);
+    }
+  };
+
+  const totalActiveScheduled = Math.max(
+    scheduledCount + blockedScheduledCount,
+    scheduledOrders.filter(
+      (o) =>
+        o.status !== 'cancelled' &&
+        o.status !== 'completed' &&
+        (o.release_status === 'scheduled' || o.release_status === 'blocked'),
+    ).length,
+  );
+  const totalBlockedScheduled = Math.max(
+    blockedScheduledCount,
+    scheduledOrders.filter(
+      (o) => o.status !== 'cancelled' && o.status !== 'completed' && o.release_status === 'blocked',
+    ).length,
+  );
 
   const cartPanelProps = {
     tables,
     currency,
     submitting,
     onPlaceOrder: handlePlaceOrder,
-    onShowTablePicker: () => setShowTablePicker(true),
-    onClearTable: handleClearTable,
+    onSendToPayment: handleSendToPayment,
+    onOpenPaymentQueue: () => setShowPaymentQueue(true),
+    counterRole: activeCounter?.role || null,
+    multiCounterEnabled,
+    scheduledOrdersEnabled,
     onEditItem: setEditingCartItem,
+    onModalOpenChange: setCartPanelModalOpen,
     existingOrder: pendingOrder,
+    storeTimezone,
+    onCancelExistingOrderMode: () => {
+      setPendingOrder(null);
+      cart.clearCart();
+    },
   };
 
   const itemCount = cart.itemCount();
@@ -2228,7 +3993,17 @@ export default function POSPage() {
       },
       onTender: () => {
         if (!submitting && cart.items.length > 0) {
-          void handlePlaceOrder();
+          if (pendingOrder) {
+            void handlePlaceOrder();
+          } else if (
+            multiCounterEnabled &&
+            activeCounter?.role === 'ordering' &&
+            (cart.orderType === 'takeaway' || cart.orderType === 'dine_in')
+          ) {
+            void handleSendToPayment();
+          } else {
+            void handlePlaceOrder();
+          }
         }
       },
       onToggleTables: () => {
@@ -2237,6 +4012,20 @@ export default function POSPage() {
         }
       },
       onOpenCheckout: () => {
+        if (pendingOrder) {
+          if (!submitting && cart.items.length > 0) void handlePlaceOrder();
+          return;
+        }
+        if (
+          multiCounterEnabled &&
+          activeCounter?.role === 'ordering' &&
+          (cart.orderType === 'takeaway' || cart.orderType === 'dine_in')
+        ) {
+          if (!submitting && cart.items.length > 0) {
+            void handleSendToPayment();
+          }
+          return;
+        }
         if (
           shouldTakePaymentNow ||
           !isRestaurant ||
@@ -2259,9 +4048,17 @@ export default function POSPage() {
         cashDrawer.openModal();
       },
       onFocusCustomer: () => {
-        const input = document.getElementById('customer-phone-search') as HTMLInputElement | null;
-        input?.focus();
-        input?.select();
+        const input = document.querySelector<HTMLInputElement>(
+          '[data-testid="pos-customer-search-input"]',
+        );
+        if (input) {
+          input.focus();
+          input.select();
+          return;
+        }
+        document
+          .querySelector<HTMLButtonElement>('[data-testid="pos-customer-select-btn"]')
+          ?.click();
       },
       onHoldOrder: () => {
         if (
@@ -2269,7 +4066,7 @@ export default function POSPage() {
           cart.orderType === 'dine_in' &&
           cart.tableId &&
           cart.items.length > 0 &&
-          billingType === 'postpaid'
+          !billingIsPrepaid
         ) {
           const tableName = tables.find((t) => t.id === cart.tableId)?.name || cart.tableId;
           heldOrders
@@ -2299,10 +4096,8 @@ export default function POSPage() {
           setShowKeyboardShortcutsModal(false);
           return true;
         }
-        const activeEl = document.activeElement as HTMLElement | null;
-        if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA')) {
-          activeEl.blur();
-          return true;
+        if (customerModalOpen || cartPanelModalOpen) {
+          return false;
         }
         if (showTablePicker) {
           setShowTablePicker(false);
@@ -2322,19 +4117,53 @@ export default function POSPage() {
           return true;
         }
         if (showPrepaidCheckout) {
-          setShowPrepaidCheckout(false);
-          return true;
-        }
-        if (checkoutTable) {
-          setCheckoutTable(null);
+          if (prepaidModalDismissRef.current) {
+            return prepaidModalDismissRef.current();
+          }
+          if (!submitting && !prepaidRecovery) {
+            closePrepaidCheckoutModal();
+          }
           return true;
         }
         if (paymentBill) {
+          if (paymentModalDismissRef.current) {
+            return paymentModalDismissRef.current();
+          }
           setPaymentBill(null);
           return true;
         }
+        if (checkoutTable) {
+          if (tableCheckoutDismissRef.current) {
+            return tableCheckoutDismissRef.current();
+          }
+          setCheckoutTable(null);
+          return true;
+        }
+        if (refundModalTarget) {
+          if (refundModalDismissRef.current) {
+            return refundModalDismissRef.current();
+          }
+          setRefundModalTarget(null);
+          return true;
+        }
+        if (showScheduledOrders) {
+          if (scheduledOrdersDismissRef.current) {
+            return scheduledOrdersDismissRef.current();
+          }
+          setShowScheduledOrders(false);
+          return true;
+        }
+        if (showPaymentQueue) {
+          setShowPaymentQueue(false);
+          setTimeout(() => {
+            document.querySelector<HTMLElement>('[data-testid="pos-payment-queue-btn"]')?.focus();
+          }, 0);
+          return true;
+        }
         if (cashDrawer.open) {
-          cashDrawer.setOpen(false);
+          if (!cashDrawer.submitting) {
+            cashDrawer.setOpen(false);
+          }
           return true;
         }
         if (showPrintMenuModal) {
@@ -2343,6 +4172,11 @@ export default function POSPage() {
         }
         if (mobileCartOpen) {
           setMobileCartOpen(false);
+          return true;
+        }
+        const activeEl = document.activeElement as HTMLElement | null;
+        if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA')) {
+          activeEl.blur();
           return true;
         }
         return false;
@@ -2392,13 +4226,46 @@ export default function POSPage() {
     },
   );
 
+  const reserveModalPrintWindow = () => {
+    const printer = usePrinterStore.getState();
+    const expectedBrowserPrint =
+      printer.printMethod === 'browser' ||
+      (printer.printMethod === 'escpos' &&
+        !printer.hardwarePrinter &&
+        !printerService.isConnected &&
+        printer.status !== 'connecting');
+    return expectedBrowserPrint ? printerService.reserveBrowserPrintWindow() : undefined;
+  };
+
+  const handleModalPrintBill = async (bill: Bill | Bill[], reservedWindow?: Window | null) => {
+    const originContext = readLiveSupportContext();
+    await printBillForTenant(bill, true, reservedWindow, originContext);
+  };
+
   return (
     <>
-      {supportError && (
-        <div className="fixed bottom-4 start-4 z-50 w-[min(28rem,calc(100vw-2rem))] rounded-xl border border-red-200 bg-card p-4 shadow-xl">
+      {supportError && !(showPrepaidCheckout && (prepaidRecovery || prepaidFailure)) && (
+        <div
+          data-testid="pos-support-error-panel"
+          data-classification={supportError.classification || 'unexpected_failure'}
+          data-variant={supportError.presentation.variant}
+          className={`fixed bottom-4 start-4 z-50 w-[min(28rem,calc(100vw-2rem))] rounded-xl border bg-card p-4 shadow-xl ${
+            supportError.presentation.variant === 'validation'
+              ? 'border-amber-300 dark:border-amber-700'
+              : 'border-red-200'
+          }`}
+        >
           {sentTicketId ? (
             <>
-              <p className="font-semibold text-red-800">{tSupport('requestQueued')}</p>
+              <p
+                className={`font-semibold ${
+                  supportError.presentation.variant === 'validation'
+                    ? 'text-amber-900 dark:text-amber-200'
+                    : 'text-red-800'
+                }`}
+              >
+                {tSupport('requestQueued')}
+              </p>
               {delivery.status === 'delivered' && delivery.supportCode ? (
                 <>
                   <p className="mt-1 text-sm font-semibold text-foreground">
@@ -2421,10 +4288,7 @@ export default function POSPage() {
               <div className="mt-3">
                 <button
                   className="rounded border px-3 py-2 text-sm"
-                  onClick={() => {
-                    setSupportError(null);
-                    setSentTicketId(null);
-                  }}
+                  onClick={clearSupportErrorState}
                 >
                   {tSupport('dismiss')}
                 </button>
@@ -2432,9 +4296,95 @@ export default function POSPage() {
             </>
           ) : (
             <>
-              <p className="font-semibold text-red-800">{supportError.title}</p>
+              <p
+                className={`font-semibold ${
+                  supportError.presentation.variant === 'validation'
+                    ? 'text-amber-900 dark:text-amber-200'
+                    : 'text-red-800'
+                }`}
+              >
+                {supportError.title}
+              </p>
               <p className="mt-1 text-sm text-muted-foreground">{supportError.message}</p>
               <p className="mt-1 text-sm text-muted-foreground">{supportError.nextStep}</p>
+              {(() => {
+                const rejectionKind = supportError.presentation.rejectionKind;
+                const correctiveGuidance =
+                  rejectionKind === 'stock_insufficient'
+                    ? supportError.presentation.affectedItem
+                      ? t('validationStockGuidanceItem', {
+                          item: supportError.presentation.affectedItem,
+                        })
+                      : t('validationStockGuidance')
+                    : rejectionKind === 'shift_required'
+                      ? t('validationShiftRequiredGuidance')
+                      : rejectionKind === 'closed_books'
+                        ? t('validationClosedBooksGuidance')
+                        : null;
+                const correctiveAction = resolvePosValidationAction(rejectionKind, {
+                  canManageCatalog: tenantCan(currentTenant, 'catalog.manage'),
+                  canUseShift,
+                });
+                const evidenceHint =
+                  rejectionKind === 'stock_insufficient'
+                    ? t('validationStockEvidenceHint')
+                    : rejectionKind === 'shift_required'
+                      ? t('validationShiftEvidenceHint')
+                      : rejectionKind === 'closed_books'
+                        ? t('validationClosedBooksEvidenceHint')
+                        : supportError.presentation.isExpectedRejection
+                          ? t('validationGenericEvidenceHint')
+                          : null;
+                return (
+                  <>
+                    {correctiveGuidance && (
+                      <div className="mt-2 rounded-md border border-amber-200 bg-amber-50/70 p-2 text-xs text-amber-950 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-100">
+                        <p>{correctiveGuidance}</p>
+                        {correctiveAction?.kind === 'link' && (
+                          <Link
+                            href={correctiveAction.href}
+                            className="mt-1 inline-block font-medium text-brand underline"
+                          >
+                            {correctiveAction.href === '/products'
+                              ? t('validationOpenProducts')
+                              : t('validationOpenInventory')}
+                          </Link>
+                        )}
+                        {correctiveAction?.kind === 'open_shift' && (
+                          <button
+                            type="button"
+                            onClick={() => shift.setOpenModalOpen(true)}
+                            className="mt-1 inline-block text-start font-medium text-brand underline"
+                          >
+                            {t('validationOpenShiftAction')}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    {evidenceHint && (
+                      <p className="mt-1.5 text-xs text-muted-foreground">{evidenceHint}</p>
+                    )}
+                  </>
+                );
+              })()}
+              <div className="mt-2.5 flex items-start gap-2">
+                <input
+                  id="pos-support-attach-log"
+                  type="checkbox"
+                  checked={attachLog}
+                  onChange={(e) => setAttachLog(e.target.checked)}
+                  className="mt-0.5 rounded border-border"
+                />
+                <div>
+                  <label
+                    htmlFor="pos-support-attach-log"
+                    className="cursor-pointer text-xs font-medium text-foreground"
+                  >
+                    {tSupport('attachLog')}
+                  </label>
+                  <p className="text-[11px] text-muted-foreground">{tSupport('attachLogHint')}</p>
+                </div>
+              </div>
               <details className="mt-2 text-xs text-muted-foreground">
                 <summary className="cursor-pointer">{tSupport('showPayload')}</summary>
                 <Ltr as="pre" className="mt-2 max-h-32 overflow-auto rounded bg-muted p-2">
@@ -2444,6 +4394,7 @@ export default function POSPage() {
                       subject: supportError.subject,
                       correlation_id: supportError.ticketCorrelationId,
                       client_ticket_id: supportError.clientTicketId,
+                      ...(attachLog ? { log_tail: `[${tSupport('attachLogHint')}]` } : {}),
                     },
                     null,
                     2,
@@ -2459,23 +4410,96 @@ export default function POSPage() {
                     !supportError.ticketCorrelationId
                   }
                   onClick={async () => {
-                    if (supportSubmittingRef.current) return;
-                    supportSubmittingRef.current = true;
+                    if (supportSubmitTokenRef.current !== null) return;
+                    const targetError = supportError;
+                    if (!checkSessionCurrent(targetError.context)) {
+                      clearSupportErrorState();
+                      return;
+                    }
+                    const submitToken = Symbol('pos-support-submit');
+                    const ticket = targetError.failureKey
+                      ? supportTicketsRef.current.get(targetError.failureKey)
+                      : undefined;
+                    if (ticket && ticket.status !== 'draft') return;
+                    supportSubmitTokenRef.current = submitToken;
                     setSupportSubmitting(true);
                     try {
-                      await api.post('/support-ticket', {
-                        ...supportError.payload,
-                        subject: supportError.subject,
-                        correlation_id: supportError.ticketCorrelationId,
-                        client_ticket_id: supportError.clientTicketId,
+                      let logTail: string | undefined;
+                      if (attachLog) {
+                        if (
+                          supportLogSnapshotRef.current?.clientTicketId ===
+                            targetError.clientTicketId &&
+                          supportLogSnapshotRef.current.logTail !== undefined
+                        ) {
+                          logTail = supportLogSnapshotRef.current.logTail;
+                        } else {
+                          const fetchedLogTail = await readBoundedSupportLogTail(
+                            true,
+                            typeof window !== 'undefined'
+                              ? window.electronAPI?.getLogTail
+                              : undefined,
+                          );
+                          if (!checkSessionCurrent(targetError.context)) {
+                            if (supportSubmitTokenRef.current === submitToken) {
+                              clearSupportErrorState();
+                            }
+                            return;
+                          }
+                          if (supportSubmitTokenRef.current !== submitToken) {
+                            return;
+                          }
+                          logTail = fetchedLogTail;
+                          supportLogSnapshotRef.current = {
+                            clientTicketId: targetError.clientTicketId,
+                            logTail: fetchedLogTail,
+                          };
+                        }
+                        if (!checkSessionCurrent(targetError.context)) {
+                          if (supportSubmitTokenRef.current === submitToken)
+                            clearSupportErrorState();
+                          return;
+                        }
+                      }
+                      const requestBody = buildPosSupportTicketRequestBody({
+                        payload: targetError.payload,
+                        subject: targetError.subject,
+                        ticketCorrelationId: targetError.ticketCorrelationId,
+                        clientTicketId: targetError.clientTicketId,
+                        attachLog,
+                        logTail,
                       });
+                      if (ticket) ticket.status = 'submitting';
+                      await api.post('/support-ticket', requestBody, {
+                        headers: liveAuthHeadersFor(targetError.context),
+                      });
+                      if (!checkSessionCurrent(targetError.context)) {
+                        if (supportSubmitTokenRef.current === submitToken) clearSupportErrorState();
+                        return;
+                      }
+                      if (ticket) ticket.status = 'queued';
+                      if (currentSupportTicketRef.current === targetError.clientTicketId) {
+                        setSentTicketId(targetError.clientTicketId);
+                      }
+                      if (supportSubmitTokenRef.current !== submitToken) {
+                        return;
+                      }
                       toast.success(tSupport('queued'));
-                      setSentTicketId(supportError.clientTicketId);
                     } catch {
-                      toast.error(t('supportRequestQueueFailed'));
+                      if (!checkSessionCurrent(targetError.context)) {
+                        if (supportSubmitTokenRef.current === submitToken) clearSupportErrorState();
+                        return;
+                      }
+                      if (supportSubmitTokenRef.current === submitToken) {
+                        toast.error(t('supportRequestQueueFailed'));
+                      }
                     } finally {
-                      supportSubmittingRef.current = false;
-                      setSupportSubmitting(false);
+                      if (ticket?.status === 'submitting') ticket.status = 'draft';
+                      if (supportSubmitTokenRef.current === submitToken) {
+                        supportSubmitTokenRef.current = null;
+                      }
+                      if (currentSupportTicketRef.current === targetError.clientTicketId) {
+                        setSupportSubmitting(false);
+                      }
                     }
                   }}
                 >
@@ -2510,7 +4534,7 @@ export default function POSPage() {
                 ))}
                 <button
                   className="rounded border px-3 py-2 text-sm"
-                  onClick={() => setSupportError(null)}
+                  onClick={clearSupportErrorState}
                 >
                   {tSupport('dismiss')}
                 </button>
@@ -2522,6 +4546,10 @@ export default function POSPage() {
       <PosTopbar
         products={products}
         onTopItemSelect={handleProductClick}
+        showTableButton={isRestaurant && cart.orderType === 'dine_in' && tablesRequired}
+        tableName={tables.find((tbl) => tbl.id === cart.tableId)?.name ?? null}
+        onShowTablePicker={() => setShowTablePicker(true)}
+        onActionsMenuOpenChange={setActionsMenuOpen}
         onShowCashMovement={cashDrawer.openModal}
         // Re-fetch on entry: the mount snapshot can be hours stale on a
         // multi-terminal POS (backend still guards stale operations). On a
@@ -2536,6 +4564,19 @@ export default function POSPage() {
           if (result.session) shift.setCloseModalOpen(true);
           else shift.setOpenModalOpen(true);
         }}
+        onShowCloseStaffShift={
+          !shift.session && shift.openSessions.length > 0
+            ? async () => {
+                const result = await shift.refresh();
+                if (result.status !== 'ok') return;
+                if (result.error) {
+                  toast.error(result.error || shift.shiftLoadFailedMessage);
+                  return;
+                }
+                if (result.openSessions.length > 0) shift.setCloseModalOpen(true);
+              }
+            : undefined
+        }
         shiftHasOpenSession={!!shift.session}
         shiftLoading={shift.loading}
         shiftError={shift.error}
@@ -2543,10 +4584,33 @@ export default function POSPage() {
         onShowPrintMenu={() => setShowPrintMenuModal(true)}
         fullscreen={fullscreen}
         onToggleFullscreen={toggleFullscreen}
+        onCustomerModalOpenChange={setTopbarCustomerModalOpen}
+        scheduledOrderCount={totalActiveScheduled}
+        blockedScheduledCount={totalBlockedScheduled}
+        scheduledOrdersEnabled={scheduledOrdersEnabled}
+        multiCounterEnabled={multiCounterEnabled}
+        counters={counters}
+        activeCounter={activeCounter}
+        onSelectCounter={handleSelectCounter}
+        paymentQueueCount={paymentQueueCount}
+        paymentQueueBlockedCount={paymentQueueBlockedCount}
+        onShowPaymentQueue={() => setShowPaymentQueue(true)}
+        onShowScheduledOrders={() => {
+          void refreshScheduledOrders();
+          api
+            .get('/settings/business')
+            .then((res) => {
+              if (typeof res.data?.timezone === 'string' && res.data.timezone.trim()) {
+                setStoreTimezone(res.data.timezone.trim());
+              }
+            })
+            .catch(() => {});
+          setShowScheduledOrders(true);
+        }}
       />
 
       {/* Main content area */}
-      <div className="flex flex-1 min-h-0 overflow-hidden p-4 gap-4">
+      <div className="flex flex-1 min-h-0 overflow-hidden px-3 py-2 sm:px-4 sm:py-2.5 gap-3 sm:gap-4">
         {/* Product Grid — full width on mobile, flex-1 on desktop */}
         <div className="flex-1 min-w-0 h-full flex flex-col">
           <ProductGrid
@@ -2561,6 +4625,8 @@ export default function POSPage() {
             onScannedVariant={handleScannedVariant}
             onScaledProduct={(product, quantity) => cart.addItem(product, quantity)}
             sidebarOpen={leftSidebarOpen}
+            categorySort={categorySort}
+            itemSort={itemSort}
             collapseCategories
           />
         </div>
@@ -2651,32 +4717,26 @@ export default function POSPage() {
           tables={tables}
           currency={currency}
           cartItemCount={cart.itemCount()}
+          onRegisterDismissHandler={registerTableCheckoutDismiss}
           onClose={() => {
             setCheckoutTable(null);
             refreshTables();
           }}
           onAddItems={handleAddItemsToOrder}
-          onPrintBill={async (bill, reservedWindow) => {
-            await printBillForTenant(bill, true, reservedWindow);
-          }}
-          reservePrintWindow={() => {
-            const printer = usePrinterStore.getState();
-            const expectedBrowserPrint =
-              printer.printMethod === 'browser' ||
-              (printer.printMethod === 'escpos' &&
-                !printer.hardwarePrinter &&
-                !printerService.isConnected &&
-                printer.status !== 'connecting');
-            return expectedBrowserPrint ? printerService.reserveBrowserPrintWindow() : undefined;
-          }}
+          onPrintBill={handleModalPrintBill}
+          reservePrintWindow={reserveModalPrintWindow}
           canGenerateBill={tenantCan(currentTenant, 'bills.generate')}
           canReadBills={tenantCan(currentTenant, 'bills.read')}
           onPayment={(bill, overridePin) => {
+            if (!checkoutTable) return;
             setCheckoutTable(null);
             setPaymentBill(bill);
             setCheckoutOverridePin(overridePin);
           }}
-          onAddCartToOrder={handleAddCartToOrder}
+          onAddCartToOrder={(table, order) => {
+            if (!checkoutTable) return;
+            handleAddCartToOrder(table, order);
+          }}
           onOrderMoved={({ sourceTable, targetTable }) => {
             if (cart.tableId === sourceTable.id) {
               cart.setTableId(targetTable.id);
@@ -2685,12 +4745,66 @@ export default function POSPage() {
         />
       )}
 
+      <ScheduledOrdersDrawer
+        open={showScheduledOrders}
+        orders={scheduledOrders}
+        storeTimezone={storeTimezone}
+        onClose={() => setShowScheduledOrders(false)}
+        onRefresh={refreshScheduledOrders}
+        onOrderReleased={handleScheduledOrderReleased}
+        onAddItemsToOrder={handleAddItemsToScheduledOrder}
+        onPayOrder={handlePayScheduledOrder}
+        onRefundOrder={(order, bills) => setRefundModalTarget({ order, bills })}
+        onRegisterDismissHandler={registerScheduledOrdersDismiss}
+        hasMore={Boolean(nextScheduledCursor)}
+        loadingMore={loadingMoreScheduled}
+        onLoadMore={handleLoadMoreScheduledOrders}
+        totalScheduledCount={totalActiveScheduled}
+      />
+
+      <PaymentQueueDrawer
+        open={showPaymentQueue}
+        suspended={anyModalOpenExcludingPaymentQueue}
+        onClose={() => setShowPaymentQueue(false)}
+        onPayOrder={handlePayScheduledOrder}
+        onScanTicket={handleLookupAndPayTicket}
+        refreshKey={paymentQueueRefreshKey}
+        onRefundOrder={(order, bills) => {
+          setShowPaymentQueue(false);
+          setRefundModalTarget({ order, bills });
+        }}
+        onCountsChanged={(awaiting, blocked) => {
+          setPaymentQueueCount(awaiting + blocked);
+          setPaymentQueueBlockedCount(blocked);
+        }}
+        onQueueChanged={() => {
+          void refreshPaymentQueueCounts();
+          void refreshScheduledOrders();
+        }}
+      />
+
+      <PaymentTicketConfirmationModal
+        open={showTicketModal}
+        order={ticketModalOrder}
+        qrDataUrl={ticketModalQrDataUrl}
+        qrPayload={ticketModalQrPayload}
+        onClose={() => {
+          setShowTicketModal(false);
+          setTicketModalOrder(null);
+          setTicketModalQrDataUrl(null);
+          setTicketModalQrPayload(null);
+        }}
+      />
+
       {paymentBill && (
         <PaymentModal
           key={paymentBill.id}
           bill={paymentBill}
           currency={currency}
           initialOverridePin={checkoutOverridePin}
+          onRegisterDismissHandler={registerPaymentModalDismiss}
+          onPrintBill={handleModalPrintBill}
+          reservePrintWindow={reserveModalPrintWindow}
           onClose={() => {
             setPaymentBill(null);
             setCheckoutOverridePin(undefined);
@@ -2703,15 +4817,39 @@ export default function POSPage() {
               // pay against the remainder source bill during the fetch window.
               setPaymentBill(null);
               setCheckoutOverridePin(undefined);
+              const originEpoch = sessionEpochRef.current + getSessionBoundaryEpoch();
               void api
                 .get(`/bills/${departingBill.id}`)
-                .then(({ data }) => setPaymentBill((data?.bill as Bill) ?? departingBill))
-                .catch(() => setPaymentBill(departingBill));
+                .then(({ data }) => {
+                  if (sessionEpochRef.current + getSessionBoundaryEpoch() === originEpoch) {
+                    setPaymentBill((data?.bill as Bill) ?? departingBill);
+                  }
+                })
+                .catch(() => {
+                  if (sessionEpochRef.current + getSessionBoundaryEpoch() === originEpoch) {
+                    setPaymentBill(departingBill);
+                  }
+                });
             } else {
               setPaymentBill(null);
               setCheckoutOverridePin(undefined);
             }
             refreshTables();
+          }}
+        />
+      )}
+
+      {refundModalTarget && (
+        <RefundModal
+          order={refundModalTarget.order}
+          bills={refundModalTarget.bills}
+          onRegisterDismissHandler={registerRefundModalDismiss}
+          onClose={() => setRefundModalTarget(null)}
+          onRefunded={() => {
+            setRefundModalTarget(null);
+            void refreshScheduledOrders();
+            void refreshPaymentQueueCounts();
+            setPaymentQueueRefreshKey((k) => k + 1);
           }}
         />
       )}
@@ -2730,7 +4868,10 @@ export default function POSPage() {
               </button>
             </div>
             <p className="text-sm text-muted-foreground mb-4">{t('customerRequiredBeforeOrder')}</p>
-            <CustomerSearch onSelected={() => setShowCustomerPrompt(false)} />
+            <CustomerSearch
+              onSelected={() => setShowCustomerPrompt(false)}
+              onModalOpenChange={setPromptCustomerModalOpen}
+            />
           </div>
         </div>
       )}
@@ -2743,8 +4884,110 @@ export default function POSPage() {
       {showPrepaidCheckout && (
         <PrepaidCheckoutModal
           currency={currency}
-          onClose={() => setShowPrepaidCheckout(false)}
-          onConfirm={handlePrepaidCheckout}
+          initialCardTransactionIdRequired={cardTransactionIdRequired}
+          initialDiscount={prepaidModalAttempt?.discount ?? null}
+          discountCommitted={Boolean(prepaidModalAttempt?.bill)}
+          orderCommitted={Boolean(prepaidModalAttempt?.order || prepaidModalAttempt?.bill)}
+          recovery={prepaidRecovery}
+          failure={prepaidFailure}
+          onRegisterDismissHandler={registerPrepaidModalDismiss}
+          onPrintBill={handleModalPrintBill}
+          reservePrintWindow={reserveModalPrintWindow}
+          onCheckRecovery={async () => {
+            const originContext = readLiveSupportContext();
+            try {
+              const attempt = readPrepaidAttempt(originContext.userId);
+              if (!attempt?.orderIdempotencyKey || !attempt.paymentIdempotencyKey) {
+                throw new Error('Saved checkout attempt unavailable');
+              }
+              if (attempt.bill) {
+                const { data } = await api.get(`/bills/${attempt.bill.id}`, {
+                  headers: {
+                    ...liveAuthHeadersFor(originContext),
+                    ...operationHeaders(attempt.operationId),
+                  },
+                });
+                if (!checkSessionCurrent(originContext)) return;
+                if (
+                  data?.bill &&
+                  resolveTerminalPrepaidBill(
+                    data.bill,
+                    originContext.userId,
+                    attempt.operationId ?? null,
+                  )
+                ) {
+                  return;
+                }
+                if (
+                  !data?.bill ||
+                  !['paid', 'partial', 'unpaid'].includes(data.bill.payment_status)
+                ) {
+                  throw new Error('Bill status unavailable');
+                }
+              }
+              if (!checkSessionCurrent(originContext) || !prepaidRecoveryRef.current) return;
+              const recovery = {
+                ...prepaidRecoveryRef.current,
+                message: t('paymentStatusUnconfirmed'),
+                statusChecked: true,
+              };
+              prepaidRecoveryRef.current = recovery;
+              setPrepaidRecovery(recovery);
+            } catch {
+              if (!checkSessionCurrent(originContext) || !prepaidRecoveryRef.current) return;
+              const recovery = {
+                ...prepaidRecoveryRef.current,
+                message: t('operationOutcomeUnknown'),
+                statusChecked: false,
+              };
+              prepaidRecoveryRef.current = recovery;
+              setPrepaidRecovery(recovery);
+            }
+          }}
+          onClose={closePrepaidCheckoutModal}
+          onConfirm={(...args) => {
+            const originContext = readLiveSupportContext();
+            if (prepaidRecovery || prepaidFailure) clearSupportErrorState();
+            prepaidRecoveryRef.current = null;
+            prepaidFailureRef.current = null;
+            setPrepaidRecovery(null);
+            setPrepaidFailure(null);
+            const submission = handlePrepaidCheckout(...args);
+            const submissionToken = prepaidSubmissionTokenRef.current;
+            let completed = false;
+            return submission
+              .then((result) => {
+                completed = Boolean(result);
+                return result;
+              })
+              .catch(() => {
+                if (!checkSessionCurrent(originContext)) return;
+                const recovery = prepaidRecoveryRef.current || {
+                  message: t('operationOutcomeUnknown'),
+                  statusChecked: false,
+                  details: {
+                    operation: 'checkout',
+                    stage: 'unexpected',
+                    outcome: 'unknown',
+                    httpStatus: null,
+                  },
+                };
+                prepaidRecoveryRef.current = recovery;
+                setPrepaidRecovery(recovery);
+              })
+              .finally(() => {
+                if (prepaidSubmissionTokenRef.current === submissionToken) {
+                  prepaidSubmissionTokenRef.current = null;
+                }
+                if (!checkSessionCurrent(originContext)) return;
+                if (!prepaidRecoveryRef.current) {
+                  setPrepaidRecovery(null);
+                  if (!prepaidFailureRef.current && !completed) {
+                    setShowPrepaidCheckout(false);
+                  }
+                }
+              });
+          }}
         />
       )}
 

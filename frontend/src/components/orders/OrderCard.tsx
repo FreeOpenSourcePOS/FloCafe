@@ -36,6 +36,7 @@ import {
   Download,
   Loader2,
   Pencil,
+  Tag,
 } from 'lucide-react';
 import type { Order, OrderItem, Bill, Customer } from '@/lib/types';
 import { receiptChargeLines } from '@/lib/charges';
@@ -46,6 +47,15 @@ import { useFormatDate } from '@/hooks/useFormatDate';
 import { parseDbTimestamp } from '@/lib/utils';
 import { formatItemHeading } from '@/lib/printer/item-heading';
 import { isTerminalItemStatus } from '../../../../shared/order-item-status';
+import {
+  canCheckoutOrder,
+  getRefundEligibleBills,
+  isOrderCustomerEditLocked,
+  isOrderItemEditLocked,
+  orderHasCollectedFunds,
+  resolveOrderPaymentStatus,
+  type OrderPaymentBadgeStatus,
+} from '@/lib/order-payment-state';
 import PendingOrderItemEdits from './PendingOrderItemEdits';
 
 type OrdersKey = keyof AppConfig['Messages']['orders'];
@@ -84,7 +94,7 @@ export const orderStatusBadge: Record<
 };
 
 export const paymentStatusBadge: Record<
-  'paid' | 'partial' | 'unpaid',
+  OrderPaymentBadgeStatus,
   { bg: string; text: string; labelKey: OrdersKey }
 > = {
   paid: {
@@ -96,6 +106,16 @@ export const paymentStatusBadge: Record<
     bg: 'bg-amber-100 dark:bg-amber-950/40',
     text: 'text-amber-700 dark:text-amber-300',
     labelKey: 'partiallyPaid',
+  },
+  partially_refunded: {
+    bg: 'bg-amber-100 dark:bg-amber-950/40',
+    text: 'text-amber-700 dark:text-amber-300',
+    labelKey: 'partiallyRefunded',
+  },
+  refunded: {
+    bg: 'bg-muted',
+    text: 'text-muted-foreground',
+    labelKey: 'refunded',
   },
   unpaid: {
     bg: 'bg-red-100 dark:bg-red-950/40',
@@ -187,6 +207,8 @@ interface OrderCardProps {
   onDownloadPrintPreview?: (billId: number) => void;
   canEditItems?: boolean;
   onEditItem?: (order: Order, item: OrderItem) => void;
+  canOverridePrice?: boolean;
+  onOverridePrice?: (order: Order, item: OrderItem) => void;
   onItemEditResolved?: (orderId: number) => Promise<boolean> | void;
   onDeleteItem?: (orderId: number, itemId: number) => void;
   onVoidItem?: (orderId: number, itemId: number, productName: string) => void;
@@ -229,6 +251,8 @@ export function OrderCard({
   onDownloadPrintPreview,
   canEditItems = false,
   onEditItem,
+  canOverridePrice = false,
+  onOverridePrice,
   onDeleteItem,
   onVoidItem,
   onRestoreItem,
@@ -256,12 +280,7 @@ export function OrderCard({
 
   const bill = order.bill;
   const isPaid = bill?.payment_status === 'paid';
-  const payStatus: 'paid' | 'partial' | 'unpaid' | null = (() => {
-    if (order.status === 'cancelled') return null;
-    if (bill?.payment_status === 'paid') return 'paid';
-    if (bill?.payment_status === 'partial') return 'partial';
-    return 'unpaid';
-  })();
+  const payStatus = resolveOrderPaymentStatus(order);
 
   const payBadge = payStatus ? paymentStatusBadge[payStatus] : null;
 
@@ -294,29 +313,15 @@ export function OrderCard({
     bill ? bill.charges_breakdown : order.charges_breakdown,
   ).filter((charge) => charge.id !== 'service_charge' && charge.id !== 'packaging_charge');
 
-  const orderBills = (() => {
-    if (order.bills && order.bills.length > 0) return order.bills;
-    if (order.bill) return [order.bill];
-    return [];
-  })();
-  const paidBills = orderBills.filter(
-    (b) => Number(b.paid_amount) > 0 && b.payment_status !== 'refunded',
-  );
+  const paidBills = getRefundEligibleBills(order);
   const hasEligibleRefund = paidBills.length > 0;
-  const hasCollectedFunds = orderBills.some((candidate) => {
-    const status = String(candidate.payment_status || '');
-    const paidAmount = Number(candidate.paid_amount || 0);
-    const total = Number(candidate.total || 0);
-    const detailsCount = Array.isArray(candidate.payment_details)
-      ? candidate.payment_details.length
-      : 0;
-    return (
-      (paidAmount > 0 && status !== 'refunded') ||
-      status === 'partial' ||
-      status === 'partially_refunded' ||
-      (status === 'paid' && (total > 0 || detailsCount > 0))
-    );
-  });
+  const hasCollectedFunds = orderHasCollectedFunds(order);
+  const customerEditLocked = isOrderCustomerEditLocked(order);
+  const itemEditLocked = isOrderItemEditLocked(order);
+  const canCheckout = canCheckoutOrder(order);
+  const canAddItems = !isPaid && !itemEditLocked;
+  const canSendWhatsAppReceipt =
+    (isPaid || order.status === 'completed') && isWhatsAppReady && Boolean(order.customer?.phone);
   const cancelRequiresPin =
     order.status !== 'pending' ||
     Boolean(
@@ -382,6 +387,20 @@ export function OrderCard({
                 {tOrders(statusBadgeInfo.labelKey)}
               </span>
             )}
+            {order.status !== 'cancelled' &&
+              (order.release_status === 'scheduled' || order.release_status === 'blocked') && (
+                <span
+                  className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                    order.release_status === 'blocked'
+                      ? 'bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-300'
+                      : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300'
+                  }`}
+                >
+                  {order.release_status === 'blocked'
+                    ? tOrders('releaseBlocked')
+                    : tOrders('releaseScheduled')}
+                </span>
+              )}
             {payBadge && (
               <span
                 className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${payBadge.bg} ${payBadge.text}`}
@@ -436,7 +455,7 @@ export function OrderCard({
                   </DropdownMenuItem>
                 )}
 
-                {!['completed', 'cancelled'].includes(order.status) && (
+                {!customerEditLocked && (
                   <DropdownMenuItem onClick={() => onLinkCustomer(order.id)}>
                     <User size={14} className="me-2" />
                     {order.customer ? tOrders('changeCustomer') : tOrders('linkCustomer')}
@@ -522,7 +541,7 @@ export function OrderCard({
       )}
 
       {/* ── CUSTOMER STRIP ───────────────────────────────────────────────────── */}
-      {isLinkingCustomer ? (
+      {isLinkingCustomer && !customerEditLocked ? (
         <div className="px-4 py-2.5 bg-blue-50/80 dark:bg-blue-950/40 border-b border-blue-100 dark:border-blue-900/40 space-y-2">
           <div className="flex items-center gap-2">
             <input
@@ -623,7 +642,7 @@ export function OrderCard({
             </button>
           )}
 
-          {!order.customer && !['completed', 'cancelled'].includes(order.status) && (
+          {!order.customer && !customerEditLocked && (
             <button
               type="button"
               onClick={() => onLinkCustomer(order.id)}
@@ -707,6 +726,7 @@ export function OrderCard({
                     {canEditItems &&
                       onEditItem &&
                       !isPaid &&
+                      !itemEditLocked &&
                       !['completed', 'cancelled'].includes(order.status) &&
                       !itemEditBlocked(item.id) && (
                         <button
@@ -718,9 +738,26 @@ export function OrderCard({
                           <Pencil size={14} />
                         </button>
                       )}
+                    {canOverridePrice &&
+                      onOverridePrice &&
+                      !isPaid &&
+                      !itemEditLocked &&
+                      !['completed', 'cancelled'].includes(order.status) &&
+                      !['cancelled', 'voided', 'void_adjustment'].includes(item.status) &&
+                      !itemEditBlocked(item.id) && (
+                        <button
+                          type="button"
+                          onClick={() => onOverridePrice(order, item)}
+                          className="size-8 flex items-center justify-center text-muted-foreground hover:text-foreground active:scale-95 rounded-md hover:bg-muted transition-colors touch-manipulation"
+                          title={tOrders('overridePrice')}
+                        >
+                          <Tag size={14} />
+                        </button>
+                      )}
                     {/* Touchscreen-accessible item actions for Manager */}
                     {canCancelItems &&
                       !isPaid &&
+                      !itemEditLocked &&
                       !['completed', 'cancelled'].includes(order.status) &&
                       !itemEditBlocked(item.id) && (
                         <div className="flex items-center gap-1 ms-1 shrink-0">
@@ -751,6 +788,13 @@ export function OrderCard({
                 </div>
 
                 {/* Add-ons subline */}
+                {Boolean(item.price_overridden) && (
+                  <div className="ps-6 mt-0.5 text-xs text-amber-600 dark:text-amber-400">
+                    {tOrders('priceOverriddenMenu', {
+                      price: fmt(Number(item.original_unit_price ?? 0)),
+                    })}
+                  </div>
+                )}
                 {item.addons && item.addons.length > 0 && (
                   <div className="ps-4 mt-0.5 text-[11px] text-muted-foreground truncate">
                     {item.addons
@@ -826,6 +870,7 @@ export function OrderCard({
                   </span>
                   {cItem.status === 'cancelled' &&
                     !isPaid &&
+                    !itemEditLocked &&
                     !['completed', 'cancelled'].includes(order.status) &&
                     onRestoreItem && (
                       <button
@@ -959,7 +1004,7 @@ export function OrderCard({
             <Info size={14} className="shrink-0 text-muted-foreground" />
             <span>{tOrders('noFurtherActions')}</span>
           </div>
-        ) : isPaid || order.status === 'completed' ? (
+        ) : !canCheckout ? (
           <div className="flex items-center gap-2">
             {/* Primary receipt action on POS: Print Thermal Receipt */}
             {bill && (
@@ -979,7 +1024,7 @@ export function OrderCard({
             )}
 
             {/* WhatsApp button: ONLY when WhatsApp IS ready/configured AND customer has a phone */}
-            {isWhatsAppReady && order.customer?.phone && (
+            {canSendWhatsAppReceipt && (
               <Button
                 variant="outline"
                 onClick={() => onSendWhatsApp(order)}
@@ -1040,14 +1085,27 @@ export function OrderCard({
               {checkoutButtonLabel}
             </Button>
 
-            <Button
-              variant="outline"
-              onClick={() => onAddItems(order)}
-              className="flex-1 h-10 justify-center border-green-300 text-green-600 hover:bg-green-50 hover:text-green-700 dark:hover:bg-green-950/40 dark:border-green-800 active:scale-95 touch-manipulation font-semibold text-xs"
-            >
-              <Plus size={15} className="me-1.5" />
-              {tOrders('addItem')}
-            </Button>
+            {canAddItems && (
+              <Button
+                variant="outline"
+                onClick={() => onAddItems(order)}
+                className="flex-1 h-10 justify-center border-green-300 text-green-600 hover:bg-green-50 hover:text-green-700 dark:hover:bg-green-950/40 dark:border-green-800 active:scale-95 touch-manipulation font-semibold text-xs"
+              >
+                <Plus size={15} className="me-1.5" />
+                {tOrders('addItem')}
+              </Button>
+            )}
+
+            {canRefund && hasEligibleRefund && (
+              <Button
+                variant="outline"
+                onClick={() => onRefund(order, paidBills)}
+                className="flex-1 h-10 border-border text-foreground hover:bg-muted active:scale-95 touch-manipulation font-semibold text-xs"
+              >
+                <RotateCcw size={15} className="me-1.5 text-muted-foreground" />
+                {tOrders('refundButton')}
+              </Button>
+            )}
           </div>
         )}
 

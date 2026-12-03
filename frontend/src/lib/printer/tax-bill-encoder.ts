@@ -1,7 +1,12 @@
 /** Detailed tax billing receipt encoder for ESC/POS thermal printers. */
 import ReceiptPrinterEncoder from '@point-of-sale/receipt-printer-encoder';
 import type { Bill, Tenant } from '@/lib/types';
-import { normalizeCurrencyToAscii, normalizeThermalText, padCurrencyPrefix } from './unicode';
+import {
+  normalizeCurrencyToAscii,
+  normalizeThermalText,
+  padCurrencyPrefix,
+  resolveAsciiCurrencyFallback,
+} from './unicode';
 import {
   columnsForReceiptPaperSize,
   displayCellWidth,
@@ -11,6 +16,11 @@ import {
   truncateToDisplayCellsFromEnd,
 } from '@print/width';
 import {
+  configureEncoderTextSize,
+  layoutColumnsForTextSize,
+  normalizePrinterTextSize,
+} from '@print/text-size';
+import {
   getCountryByCode,
   getCurrencyFractionDigits,
   getCurrencySymbol,
@@ -18,6 +28,7 @@ import {
 } from '@/lib/countries';
 import { formatDate } from './format-date';
 import { shouldShowCustomerNumber } from '@print/document';
+import { layoutStyledUnit } from '@print/layout';
 import { formatTaxComponentLabel, resolveTaxComponents } from './tax-components';
 import {
   hasUnsupportedPrinterChars,
@@ -35,6 +46,7 @@ import {
   selectThermalCodePage,
   type ThermalPrinterCapabilities,
 } from '@print/thermal-capabilities';
+import { rasterCapabilityEnabled } from '@print/raster';
 import { isExcludedFromBillReceipt } from '../../../../shared/order-item-status';
 
 export interface TaxBillOptions {
@@ -61,6 +73,8 @@ export interface TaxBillOptions {
   deliveryShowCustomerPhoneAlways?: boolean;
   /** Show the table number when available. Default: true */
   showTableNumber?: boolean;
+  /** Print the Order Number in a large bold callout banner on customer receipts. */
+  showLargeOrderNumber?: boolean;
   /** State code for tax calculation */
   stateCode?: string;
   /** If false (default), replace ₹/€/£/etc. with ASCII (Rs, EUR, GBP…). */
@@ -109,13 +123,9 @@ function resolveEncoderCurrency(
   capabilities?: ThermalPrinterCapabilities,
 ): string {
   const normalizedCurrency = rawCurrency === 'ریال' ? 'IRR' : rawCurrency;
-  const asciiFallback = normalizeCurrencyToAscii(normalizedCurrency);
-  const fallbackCurrency =
-    normalizedCurrency === '¥' && currencyCode !== 'JPY'
-      ? currencyCode
-      : /^[\x00-\x7F]+$/.test(asciiFallback)
-        ? asciiFallback
-        : currencyCode;
+  const mappedFallback = resolveAsciiCurrencyFallback(normalizedCurrency, currencyCode);
+  const asciiFallback = mappedFallback ?? normalizeCurrencyToAscii(normalizedCurrency);
+  const fallbackCurrency = /^[\x00-\x7F]+$/.test(asciiFallback) ? asciiFallback : currencyCode;
   const hasSymbol = normalizedCurrency.trim().length > 0;
   if (capabilities) {
     const normalizedForCapabilities = normalizeThermalText(normalizedCurrency, capabilities);
@@ -217,7 +227,9 @@ export function buildTaxBillBytes(
     language = 'en',
   } = opts;
   const labelFor = (key: string): string => printLabelResolver(key, language);
-  const cols = opts.columns ?? CHARS[paperWidth];
+  const textSize = normalizePrinterTextSize(opts.capabilities?.textSize);
+  const physicalCols = opts.columns ?? CHARS[paperWidth];
+  const cols = layoutColumnsForTextSize(physicalCols, textSize);
   const safePrinterText = safePrinterTextForLanguage(language, useUnicode, opts.capabilities);
   const padRow = (left: string, right: string, _columns?: number): string => {
     void _columns;
@@ -243,7 +255,7 @@ export function buildTaxBillBytes(
     Number(bill.tax_amount) !== 0 ||
     taxComponents.some((component) => Number(component.amount) !== 0);
 
-  const enc = new ReceiptPrinterEncoder({ columns: cols });
+  const enc = new ReceiptPrinterEncoder({ columns: physicalCols });
   const safeFinancialRows = (left: string, right: string): string[] => {
     const rawFinancialRow = `${left}${right}`;
     const normalizedFinancialRow = normalizeThermalText(rawFinancialRow, opts.capabilities);
@@ -254,7 +266,11 @@ export function buildTaxBillBytes(
         : normalizeCurrencyToAscii(normalizedFinancialRow);
     return hasUnsupportedPrinterChars(printerFinancialRow) &&
       !(arabicShaping && isArabicShapingSafeLine(printerFinancialRow))
-      ? [rawFinancialRow]
+      ? [
+          rasterCapabilityEnabled(opts.capabilities, 'mixed')
+            ? `${left}  ${right}`
+            : rawFinancialRow,
+        ]
       : padRowsForLanguage(left, right, cols, opts.capabilities);
   };
   const writeSafeFinancialRow = (left: string, right: string): void => {
@@ -274,7 +290,9 @@ export function buildTaxBillBytes(
   };
 
   // ── Header ────────────────────────────────────────────────────────────────
-  enc.initialize().align('center');
+  enc.initialize();
+  configureEncoderTextSize(enc, textSize);
+  enc.align('center');
   if (showBusinessName && tenant.business_name) {
     enc.bold(true).width(2).height(2);
     safePrinterText(
@@ -283,7 +301,7 @@ export function buildTaxBillBytes(
       warnings,
       true,
       arabicShaping,
-      Math.floor(cols / 2),
+      Math.floor(physicalCols / 2),
       undefined,
       language,
     );
@@ -331,6 +349,39 @@ export function buildTaxBillBytes(
   enc.newline();
 
   // ── Bill Details ─────────────────────────────────────────────────────────
+  if (opts.showLargeOrderNumber === true && order?.order_number) {
+    const cleanOrderNum = String(order.order_number).trim().replace(/^#/, '');
+    if (cleanOrderNum.length > 0) {
+      const bannerText = `#${cleanOrderNum}`;
+      const layout = layoutStyledUnit(
+        {
+          text: bannerText,
+          widthMultiplier: 2,
+          field: 'order number banner',
+        },
+        {
+          logicalColumns: cols,
+          direction: 'ltr',
+          languages: [language ?? 'en'],
+          capabilities: opts.capabilities,
+        },
+      );
+      enc.align('center').bold(true).width(layout.widthMultiplier).height(2);
+      for (const line of layout.lines) {
+        safePrinterText(
+          enc,
+          line,
+          warnings,
+          false,
+          arabicShaping,
+          cols,
+          undefined,
+          language,
+        ).newline();
+      }
+      enc.width(1).height(1).bold(false).align('left');
+    }
+  }
   enc.align('left');
   safePrinterText(
     enc,

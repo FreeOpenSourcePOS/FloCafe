@@ -1,13 +1,13 @@
 # Internationalization
 
-FloCafe supports 23 UI languages. This page describes how a language is declared, loaded, and
+FloCafe supports 32 UI languages. This page describes how a language is declared, loaded, and
 validated, and how the UI language stays separate from a store's regional settings.
 
 ## Source of truth and the parity rule
 
-`frontend/src/lib/i18n/messages/en.json` is the canonical message catalogue. It holds 30
-top-level namespaces and 2,639 non-empty string leaves. Every other catalogue under
-`frontend/src/lib/i18n/messages/` must match it exactly: zero missing keys and zero orphan keys.
+`frontend/src/lib/i18n/messages/en.json` is the canonical message catalogue. Every other catalogue
+under `frontend/src/lib/i18n/messages/` must match its top-level namespaces and non-empty string
+leaves exactly: zero missing keys and zero orphan keys.
 
 Exact parity is a hard gate rather than a fallback, because there is no per-key English fallback in
 the runtime. A missing key does not render the English string; it renders nothing, and the
@@ -15,22 +15,22 @@ translation test fails. `npm run i18n:check` runs `tests/translations.test.ts`, 
 registry and file consistency, key parity, ICU validity, placeholder and tag parity, per-language
 completeness, and frontend key safety.
 
-The 23 committed catalogues are: `ar`, `bn`, `de`, `en`, `es`, `fa`, `fil`, `fr`, `hi`, `id`, `it`,
-`ja`, `ko`, `nl`, `pt`, `ru`, `sq`, `th`, `tr`, `ur`, `vi`, `zh`, `zh-tw`.
+The 32 committed catalogues are: `ar`, `bn`, `de`, `en`, `es`, `fa`, `fil`, `fr`, `ha`, `hi`, `id`,
+`it`, `ja`, `jv`, `ko`, `mr`, `ne`, `nl`, `pa`, `pt`, `ru`, `sq`, `sw`, `ta`, `te`, `th`, `tr`, `uk`, `ur`, `vi`, `zh`, `zh-tw`.
 
 ## The registry
 
 `frontend/src/lib/i18n/languages.ts` exports `LANGUAGES`, the single source for everything about a
 language. Each entry carries:
 
-| Field | Meaning |
-| --- | --- |
-| key | The object key in `LANGUAGES`, and the language code used in settings, print policies, and message filenames. |
-| `locale` | The canonical BCP-47 tag passed to `Intl`. It is the tag, not the key: `de` has locale `de-DE`, `pt` has `pt-BR`. |
-| `nativeName` | The endonym shown in the language picker. It is written in the language itself. |
-| `direction` | `ltr` or `rtl`. |
-| `selectable` | Whether the language may be chosen by an end user. |
-| `load` | A lazy dynamic import returning that language's message catalogue. |
+| Field        | Meaning                                                                                                           |
+| ------------ | ----------------------------------------------------------------------------------------------------------------- |
+| key          | The object key in `LANGUAGES`, and the language code used in settings, print policies, and message filenames.     |
+| `locale`     | The canonical BCP-47 tag passed to `Intl`. It is the tag, not the key: `de` has locale `de-DE`, `pt` has `pt-BR`. |
+| `nativeName` | The endonym shown in the language picker. It is written in the language itself.                                   |
+| `direction`  | `ltr` or `rtl`.                                                                                                   |
+| `selectable` | Whether the language may be chosen by an end user.                                                                |
+| `load`       | A lazy dynamic import returning that language's message catalogue.                                                |
 
 Because the registry is the only place a language is declared, adding a language means adding an
 entry here and nothing else structural. The registry also exports `isLanguage()`,
@@ -132,8 +132,10 @@ Print output has its own language settings, separate from both; see
 ## Derived print labels
 
 The main process cannot import the frontend's message loaders, but it needs the same label text for
-thermal printing. `main/print/print-labels.generated.ts` is a committed, generated TypeScript view of
-the canonical catalogues for exactly that purpose. It is produced by
+thermal printing and backend plain-text WhatsApp reports (`formatDailySalesWhatsAppMessage` in
+`main/services/daily-sales-export.ts` and `formatStoredZReportWhatsAppMessage` in
+`main/services/whatsapp.ts`). `main/print/print-labels.generated.ts` is a committed, generated
+TypeScript view of the canonical catalogues for those main-process consumers. It is produced by
 `scripts/generate-print-labels.cjs`, which extracts the `print.*` namespace plus an explicit manifest
 of borrowed keys from other namespaces, for every committed language, in registry order.
 
@@ -153,9 +155,16 @@ Printing can happen before any user interaction, so the locales a store's print 
 loaded during authenticated bootstrap. `syncPrintPoliciesAtBootstrap()` in
 `frontend/src/lib/print-policy-bootstrap.ts` parses the tenant's `bill_language_policy` and
 `kot_language_policy`, resolves the receipt and KOT languages, loads that set with
-`Promise.allSettled`, and returns the languages whose load rejected. The caller surfaces those
-failures. It does not silently substitute English, because a receipt printed in the wrong language is
-a worse outcome than a visible error.
+`Promise.allSettled`, applies the parsed policies to the settings store, and returns the languages
+whose load rejected. The caller surfaces those failures. It does not silently substitute English,
+because a receipt printed in the wrong language is a worse outcome than a visible error.
+
+Auth paths register that promise with `registerPrintPolicyBootstrap()`, and
+`awaitPrintPolicyBootstrap()` gates `resolveReadyBillPrintLanguages()`,
+`resolveReadyKotTicketLanguage()`, and `ensurePrintLanguagesLoaded()` so even a session that marks
+auth ready synchronously (such as KDS sign-in via `syncAuthenticatedSession()`) waits for the active
+tenant's policies and locales before the first print resolves labels. `clearPrintPolicyBootstrap()`
+releases the barrier on lock, logout, or when no tenant is selected.
 
 An unparseable or missing print policy is not an error: it resolves to the default policy, which
 falls back to the store language.

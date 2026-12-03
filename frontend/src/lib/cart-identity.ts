@@ -1,4 +1,5 @@
 import type { Addon, CartItem } from './types';
+import { normalizeOverridePrice } from './cart-price';
 
 /** Serializes cart identity into a typed, sorted canonical representation. */
 function canonicalize(value: unknown): string {
@@ -62,6 +63,7 @@ export function generateCartItemId(
   variantId: string | null,
   addons: Addon[],
   specialInstructions: string,
+  priceOverride?: { price: number; reason: string } | null,
   guestNumber: number | null = null,
 ): string {
   const normalizedAddons = addons.map((addon) => ({
@@ -76,29 +78,36 @@ export function generateCartItemId(
     return 0;
   });
 
-  // A whole-table line keeps the identity it had before guest billing existed.
-  const identity = guestNumber
-    ? { productId, variantId, addons: sortedAddons, specialInstructions, guestNumber }
-    : { productId, variantId, addons: sortedAddons, specialInstructions };
-  return `cart-v3:${lineDigest(canonicalize(identity))}`;
+  return `cart-v3:${lineDigest(canonicalize({ productId, variantId, addons: sortedAddons, specialInstructions, ...(priceOverride ? { priceOverride: { price: normalizeOverridePrice(priceOverride.price), reason: priceOverride.reason } } : {}), ...(guestNumber ? { guestNumber } : {}) }))}`;
 }
 
 /** Normalize persisted/held cart lines to the current identity format. */
 export function normalizeCartItems(items: CartItem[]): CartItem[] {
   const normalized: CartItem[] = [];
   for (const item of items) {
+    const normalizedOverride = item.price_override
+      ? {
+          price: normalizeOverridePrice(item.price_override.price),
+          reason: item.price_override.reason,
+        }
+      : item.price_override;
     const id = generateCartItemId(
       item.product.id,
       item.variant?.id ?? null,
       item.addons || [],
       item.special_instructions || '',
+      normalizedOverride,
       item.guest_number ?? null,
     );
     const existing = normalized.find((candidate) => candidate.id === id);
     if (existing) {
       existing.quantity += item.quantity;
     } else {
-      normalized.push({ ...item, id });
+      normalized.push({
+        ...item,
+        ...(normalizedOverride !== undefined ? { price_override: normalizedOverride } : {}),
+        id,
+      });
     }
   }
   return normalized;

@@ -1,7 +1,6 @@
 /**
- * Order item status rules shared by the backend and the renderer: the two
- * tax-components implementations keep separate numeric policies, but they must
- * not disagree about which items count on a printed document.
+ * Order item status rules shared by backend and renderer: keeps tax-components
+ * item exclusion aligned across print paths and derives KDS/board order status.
  */
 
 /** Item statuses excluded from active order calculations and printed tax. */
@@ -23,4 +22,90 @@ export function isTerminalItemStatus(status: unknown): boolean {
  */
 export function isExcludedFromBillReceipt(status: unknown): boolean {
   return status !== 'refunded' && isTerminalItemStatus(status);
+}
+
+export type DerivedOrderKdsStatus = 'pending' | 'preparing' | 'ready' | 'served';
+export type CustomerDisplayProjectedStatus = 'pending' | 'preparing' | 'ready';
+
+export interface OrderItemStatusLike {
+  status?: unknown;
+  quantity?: unknown;
+  requires_kitchen?: unknown;
+}
+
+/** Lines that never reach the kitchen (ready-made items) carry `requires_kitchen = 0`. */
+export function isKitchenItem(item: { requires_kitchen?: unknown } | null | undefined): boolean {
+  return item != null && Number(item.requires_kitchen ?? 1) !== 0;
+}
+
+const DELIVERED_ITEM_STATUSES = new Set(['served', 'completed']);
+const READY_OR_DELIVERED_ITEM_STATUSES = new Set(['ready', 'served', 'completed']);
+const STARTED_ITEM_STATUSES = new Set(['preparing', 'ready', 'served', 'completed']);
+
+export function deriveOrderStatusFromItems(
+  items: readonly OrderItemStatusLike[] | null | undefined,
+): DerivedOrderKdsStatus | null {
+  if (!Array.isArray(items) || items.length === 0) return null;
+
+  const liveItems = items.filter(
+    (item) =>
+      item != null &&
+      isKitchenItem(item) &&
+      !isTerminalItemStatus(item.status) &&
+      Number(item.quantity) > 0,
+  );
+  if (liveItems.length === 0) return null;
+
+  if (
+    liveItems.every(
+      (item) => typeof item.status === 'string' && DELIVERED_ITEM_STATUSES.has(item.status),
+    )
+  ) {
+    return 'served';
+  }
+  if (
+    liveItems.every(
+      (item) =>
+        typeof item.status === 'string' && READY_OR_DELIVERED_ITEM_STATUSES.has(item.status),
+    ) &&
+    liveItems.some((item) => item.status === 'ready')
+  ) {
+    return 'ready';
+  }
+  if (
+    liveItems.some(
+      (item) => typeof item.status === 'string' && STARTED_ITEM_STATUSES.has(item.status),
+    )
+  ) {
+    return 'preparing';
+  }
+  return 'pending';
+}
+
+export function projectBoardStatusFromItems(
+  items: readonly OrderItemStatusLike[] | null | undefined,
+): CustomerDisplayProjectedStatus | null {
+  const derived = deriveOrderStatusFromItems(items);
+  if (derived === null || derived === 'served') return null;
+  return derived;
+}
+
+export const COMPLETED_KDS_PROJECTION_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+export function completedKdsProjectionCutoff(nowMs: number = Date.now()): string {
+  return new Date(nowMs - COMPLETED_KDS_PROJECTION_WINDOW_MS)
+    .toISOString()
+    .replace('T', ' ')
+    .replace(/\..*$/, '');
+}
+
+export function isWithinCompletedKdsProjectionWindow(
+  createdAt: string | null | undefined,
+  nowMs: number = Date.now(),
+): boolean {
+  if (typeof createdAt !== 'string' || createdAt.trim().length === 0) {
+    return true;
+  }
+  const normalized = createdAt.trim().replace('T', ' ').replace(/\..*$/, '').replace(/Z$/, '');
+  return normalized >= completedKdsProjectionCutoff(nowMs);
 }

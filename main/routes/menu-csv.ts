@@ -1,7 +1,18 @@
 import { Router, Request, Response } from 'express';
 import { getDatabase, now, generateShortId, getSettingValue } from '../db';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import type {
+  MenuImportCategory,
+  MenuImportIssue,
+  MenuImportReview,
+} from '../../shared/menu-import';
+import {
+  loadMenuImportCategories,
+  menuCategoryKey,
+  parseMenuCategoryChanges,
+} from '../lib/menu-import-categories';
 import { requirePermission } from '../services/authorization';
+import { effectiveMinSelection } from './addon-groups';
 import { adjustProductStock } from '../services/inventory';
 import { cloudSync } from '../services/cloud-sync';
 import { serializeOperationFailure } from '../lib/operation-failure';
@@ -13,23 +24,31 @@ import {
   resolveRegionalSnapshot,
   type RegionalSnapshot,
 } from '../countries';
+import { CURRENCY_ASCII_MAP } from '../../shared/print/currency';
+import { listSupportedCurrencyCodes } from '../../shared/currencies';
 import {
+  CsvImportError,
+  parseCSV,
   FLO_CSV_ENCODING_COLUMN,
   FLO_CSV_ENCODING_QUOTE_V1,
   decodeLegacyProvenField,
   decodeQuoteV1Field,
   toQuoteV1CsvRow,
 } from '../lib/csv';
+import { recordAudit } from '../services/audit-log';
+import { emitDomainEvent } from '../services/domain-events';
 
 const router = Router();
 
 const TEXT_HEADER_FIELDS = new Set([
   'name',
+  'parent',
   'description',
   'color',
   'icon',
   'sku',
   'category',
+  'category_parent',
   'tags',
   'group_name',
   'addon_name',
@@ -106,128 +125,98 @@ function currentRegionalSnapshot(): RegionalSnapshot {
 
 // Keep CSV imports below Express' default 100 KiB JSON body limit while also
 // bounding the parser's work when it is mounted outside the production server.
-const MAX_CSV_BYTES = 100_000;
-const MAX_CSV_ROWS = 10_000;
-const MAX_CSV_COLUMNS = 64;
-const MAX_CSV_CELL_LENGTH = 10_000;
 const NUMBER_TOKEN = /^[+-]?(?:(?:\d+(?:\.\d*)?)|(?:\.\d+))(?:[eE][+-]?\d+)?$/;
+const STANDARD_GROUPED_NUMBER_RE = /^[+-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/;
+const SPREADSHEET_EDGE_PADDING_RE =
+  /^[\s\u00A0\u202F\u200E\u200F\u200B]+|[\s\u00A0\u202F\u200E\u200F\u200B]+$/g;
+const LEADING_SPREADSHEET_PADDING_RE = /^[\s\u00A0\u202F\u200E\u200F\u200B]/;
+const ISO_PREFIX_RE = /^([A-Z]{3})[\s\u00A0\u202F\u200E\u200F\u200B]+/;
+const ISO_DOLLAR_PREFIX_RE = /^([A-Z]{3})[\s\u00A0\u202F\u200E\u200F\u200B]*\$/;
+const ISO_SUFFIX_RE = /[\s\u00A0\u202F\u200E\u200F\u200B]+([A-Z]{3})$/;
 
-class CsvImportError extends Error {
-  readonly statusCode = 400;
+// Dollar/peso ISO 4217 currencies where "<ISO>$" / "<ISO> $" is an unambiguous single marker.
+const DOLLAR_PESO_ISO_CODES: ReadonlySet<string> = new Set([
+  'USD',
+  'CAD',
+  'AUD',
+  'NZD',
+  'HKD',
+  'SGD',
+  'TWD',
+  'MXN',
+  'ARS',
+  'CLP',
+  'COP',
+  'UYU',
+  'DOP',
+  'BBD',
+  'BMD',
+  'BND',
+  'BSD',
+  'BZD',
+  'FJD',
+  'GYD',
+  'JMD',
+  'KYD',
+  'LRD',
+  'NAD',
+  'SBD',
+  'SRD',
+  'TTD',
+  'XCD',
+]);
 
-  constructor(message: string) {
-    super(message);
-    this.name = 'CsvImportError';
-  }
-}
+const VALID_ISO_CURRENCY_CODES: ReadonlySet<string> = new Set(listSupportedCurrencyCodes());
 
-// ─── CSV helpers ─────────────────────────────────────────────────────────────
+// Curated multi-character currency tokens sorted longest-first so prefixes/suffixes
+// like "د.إ.", "ر.س.", "US$", and "Rs." strip cleanly as a single token.
+const MULTI_CHAR_CURRENCY_TOKENS: readonly string[] = Array.from(
+  new Set([
+    ...Object.keys(CURRENCY_ASCII_MAP).filter(
+      (token) => Array.from(token).length > 1 || !/^\p{Sc}$/u.test(token),
+    ),
+    'د.إ',
+    'ر.س',
+    'ل.س',
+    'ج.م',
+    'د.ب',
+    'د.ج',
+    'د.ع',
+    'د.أ',
+    'د.ك',
+    'ل.ل',
+    'د.ل',
+    'د.م',
+    'أ.م',
+    'ر.ع',
+    'ر.ق',
+    'ج.س',
+    'د.ت',
+    'ر.ي',
+    'US$',
+    'CA$',
+    'AU$',
+    'NZ$',
+    'HK$',
+    'SG$',
+    'NT$',
+    'MX$',
+    'Mex$',
+    'S$',
+    'A$',
+    'C$',
+    'R$',
+    'N$',
+    'Rs.',
+    'Rs',
+  ]),
+).sort((a, b) => b.length - a.length);
 
-function parseCSV(text: string): string[][] {
-  if (typeof text !== 'string') throw new CsvImportError('CSV data must be a string');
-  if (Buffer.byteLength(text, 'utf8') > MAX_CSV_BYTES) {
-    throw new CsvImportError(`CSV exceeds the ${MAX_CSV_BYTES}-byte size limit`);
-  }
+const TRUTHY_TOKENS = new Set(['true', 'yes', '1']);
+const FALSY_TOKENS = new Set(['false', 'no', '0']);
 
-  const rows: string[][] = [];
-  let fields: string[] = [];
-  let field = '';
-  let inQuotes = false;
-  let afterClosingQuote = false;
-  let lineNumber = 1;
-
-  const append = (value: string) => {
-    field += value;
-    if (field.length > MAX_CSV_CELL_LENGTH) {
-      throw new CsvImportError(
-        `CSV cell on row ${lineNumber} exceeds the ${MAX_CSV_CELL_LENGTH}-character length limit`,
-      );
-    }
-  };
-
-  const pushField = () => {
-    if (fields.length >= MAX_CSV_COLUMNS) {
-      throw new CsvImportError(`CSV row ${lineNumber} exceeds the ${MAX_CSV_COLUMNS}-cell limit`);
-    }
-    fields.push(field);
-    field = '';
-  };
-
-  const pushRow = () => {
-    pushField();
-    if (fields.some((value) => value.trim())) {
-      rows.push(fields);
-      if (rows.length > MAX_CSV_ROWS) {
-        throw new CsvImportError(`CSV exceeds the ${MAX_CSV_ROWS}-row limit`);
-      }
-    }
-    fields = [];
-    field = '';
-  };
-
-  for (let i = 0; i < text.length; i++) {
-    const char = text[i];
-
-    if (inQuotes) {
-      if (char === '"' && text[i + 1] === '"') {
-        append('"');
-        i++;
-      } else if (char === '"') {
-        inQuotes = false;
-        afterClosingQuote = true;
-      } else {
-        append(char);
-        if (char === '\n') lineNumber++;
-        else if (char === '\r') {
-          if (text[i + 1] === '\n') {
-            append('\n');
-            i++;
-          }
-          lineNumber++;
-        }
-      }
-      continue;
-    }
-
-    if (afterClosingQuote) {
-      if (char === ',') {
-        pushField();
-        afterClosingQuote = false;
-      } else if (char === '\n' || char === '\r') {
-        pushRow();
-        if (char === '\r' && text[i + 1] === '\n') i++;
-        lineNumber++;
-        afterClosingQuote = false;
-      } else {
-        throw new CsvImportError(
-          `Malformed CSV: unexpected character after closing quote on row ${lineNumber}`,
-        );
-      }
-      continue;
-    }
-
-    if (char === '"') {
-      if (field.length !== 0) {
-        throw new CsvImportError(`Malformed CSV: unexpected quote on row ${lineNumber}`);
-      }
-      inQuotes = true;
-    } else if (char === ',') {
-      pushField();
-    } else if (char === '\n' || char === '\r') {
-      pushRow();
-      if (char === '\r' && text[i + 1] === '\n') i++;
-      lineNumber++;
-    } else {
-      append(char);
-    }
-  }
-
-  if (inQuotes) {
-    throw new CsvImportError(`Malformed CSV: unterminated quoted field on row ${lineNumber}`);
-  }
-  if (field.length > 0 || fields.length > 0 || afterClosingQuote) pushRow();
-
-  return rows;
+function trimSpreadsheetEdge(value: string): string {
+  return value.replace(SPREADSHEET_EDGE_PADDING_RE, '');
 }
 
 function toObjects(rows: string[][]): Record<string, string>[] {
@@ -252,6 +241,116 @@ function toObjects(rows: string[][]): Record<string, string>[] {
 }
 
 type NumericParseResult = { ok: true; value: number } | { ok: false; error: string };
+type BooleanParseResult = { ok: true; value: boolean } | { ok: false; error: string };
+type LocalizedCsvAmountFormat = Pick<
+  RegionalSnapshot,
+  'decimalSeparator' | 'groupSeparator' | 'currencySymbol' | 'locale'
+> & { currency?: string };
+
+function isAllowedIsoCurrency(code: string, storeCurrency?: string): boolean {
+  return VALID_ISO_CURRENCY_CODES.has(code) || (Boolean(storeCurrency) && code === storeCurrency);
+}
+
+function finalizeStrippedCurrencyBody(remaining: string, sign: string): string | null {
+  const stripped = trimSpreadsheetEdge(remaining);
+  if (!stripped || (sign && (stripped[0] === '+' || stripped[0] === '-'))) {
+    return null;
+  }
+  return sign + stripped;
+}
+
+function stripCurrencyAffix(raw: string, format: LocalizedCsvAmountFormat): string | null {
+  const trimmed = trimSpreadsheetEdge(raw);
+  if (!trimmed) return null;
+
+  let sign = '';
+  let body = trimmed;
+  if (body[0] === '+' || body[0] === '-') {
+    sign = body[0];
+    body = body.slice(1);
+    if (!body || LEADING_SPREADSHEET_PADDING_RE.test(body)) {
+      return null;
+    }
+  }
+
+  const storeSym = format.currencySymbol ? trimSpreadsheetEdge(format.currencySymbol) : '';
+  const candidates =
+    storeSym && !MULTI_CHAR_CURRENCY_TOKENS.includes(storeSym)
+      ? [storeSym, ...MULTI_CHAR_CURRENCY_TOKENS].sort((a, b) => b.length - a.length)
+      : MULTI_CHAR_CURRENCY_TOKENS;
+
+  for (const token of candidates) {
+    if (body.startsWith(token)) {
+      const after = body.slice(token.length);
+      if (/\p{L}$/u.test(token) && /^\p{L}/u.test(after)) continue;
+      return finalizeStrippedCurrencyBody(after, sign);
+    }
+  }
+
+  if (/^\p{Sc}/u.test(body)) {
+    const firstChar = Array.from(body)[0];
+    return finalizeStrippedCurrencyBody(body.slice(firstChar.length), sign);
+  }
+
+  const isoDollarPrefix = body.match(ISO_DOLLAR_PREFIX_RE);
+  if (
+    isoDollarPrefix &&
+    DOLLAR_PESO_ISO_CODES.has(isoDollarPrefix[1]) &&
+    isAllowedIsoCurrency(isoDollarPrefix[1], format.currency)
+  ) {
+    return finalizeStrippedCurrencyBody(body.slice(isoDollarPrefix[0].length), sign);
+  }
+
+  const isoPrefix = body.match(ISO_PREFIX_RE);
+  if (isoPrefix && isAllowedIsoCurrency(isoPrefix[1], format.currency)) {
+    return finalizeStrippedCurrencyBody(body.slice(isoPrefix[0].length), sign);
+  }
+
+  for (const token of candidates) {
+    if (body.endsWith(token)) {
+      const before = body.slice(0, body.length - token.length);
+      if (/^\p{L}/u.test(token) && /\p{L}$/u.test(before)) continue;
+      return finalizeStrippedCurrencyBody(before, sign);
+    }
+  }
+
+  const chars = Array.from(body);
+  const lastChar = chars[chars.length - 1];
+  if (lastChar && /^\p{Sc}$/u.test(lastChar)) {
+    return finalizeStrippedCurrencyBody(body.slice(0, body.length - lastChar.length), sign);
+  }
+
+  const isoSuffix = body.match(ISO_SUFFIX_RE);
+  if (isoSuffix && isAllowedIsoCurrency(isoSuffix[1], format.currency)) {
+    return finalizeStrippedCurrencyBody(body.slice(0, body.length - isoSuffix[0].length), sign);
+  }
+
+  return sign + body;
+}
+
+function canonicalizeCsvLocalizedAmount(
+  raw: string,
+  format: LocalizedCsvAmountFormat,
+): string | null {
+  const withoutCurrency = stripCurrencyAffix(raw, format);
+  if (!withoutCurrency) return null;
+
+  const localized = canonicalizeLocalizedAmount(withoutCurrency, {
+    ...format,
+    currencySymbol: '',
+  });
+  if (localized !== null) return localized;
+
+  if (STANDARD_GROUPED_NUMBER_RE.test(withoutCurrency)) {
+    return withoutCurrency.replace(/,/g, '');
+  }
+
+  if (NUMBER_TOKEN.test(withoutCurrency)) {
+    return withoutCurrency;
+  }
+
+  return null;
+}
 
 function parseNumericField(
   raw: string | undefined | null,
@@ -262,20 +361,17 @@ function parseNumericField(
     integer?: boolean;
     min?: number;
     max?: number;
-    localized?: Pick<
-      RegionalSnapshot,
-      'decimalSeparator' | 'groupSeparator' | 'currencySymbol' | 'locale'
-    >;
+    localized?: LocalizedCsvAmountFormat;
   } = {},
 ): NumericParseResult {
   const rawValue = raw ?? '';
-  const trimmed = rawValue.trim();
+  const trimmed = trimSpreadsheetEdge(rawValue);
   if (trimmed === '') {
     if (options.optional) return { ok: true, value: options.defaultValue ?? 0 };
     return { ok: false, error: `invalid ${fieldName} "${rawValue}"` };
   }
   const value = options.localized
-    ? (canonicalizeLocalizedAmount(trimmed, options.localized) ?? '')
+    ? (canonicalizeCsvLocalizedAmount(trimmed, options.localized) ?? '')
     : trimmed;
   if (!value || !NUMBER_TOKEN.test(value))
     return { ok: false, error: `invalid ${fieldName} "${rawValue}"` };
@@ -316,8 +412,23 @@ function csvImportErrorResponse(res: Response, error: unknown): Response {
   return res.status(500).json({ error: 'Menu CSV import failed' });
 }
 
-function isTruthy(v: string) {
-  return ['yes', 'true', '1'].includes((v || '').toLowerCase());
+function parseBooleanField(
+  raw: string | undefined | null,
+  fieldName: string,
+  defaultValue: boolean,
+): BooleanParseResult {
+  const rawValue = raw ?? '';
+  const normalized = trimSpreadsheetEdge(rawValue).toLowerCase();
+  if (normalized === '') {
+    return { ok: true, value: defaultValue };
+  }
+  if (TRUTHY_TOKENS.has(normalized)) {
+    return { ok: true, value: true };
+  }
+  if (FALSY_TOKENS.has(normalized)) {
+    return { ok: true, value: false };
+  }
+  return { ok: false, error: `invalid ${fieldName} "${rawValue}"` };
 }
 
 // An imported stock figure is a catalog write, so it moves through the ledger
@@ -352,21 +463,22 @@ function applyImportedAddonStock(
 
 const TEMPLATES: Record<string, string> = {
   categories: [
-    'name,description,color,icon,sort_order',
-    'Beverages,Hot and cold drinks,blue,☕,1',
-    'Food,Snacks and meals,green,🍔,2',
-    'Desserts,Sweet treats,pink,🍰,3',
-    'Combos,Meal deals and bundles,amber,🎁,4',
+    'name,parent,description,color,icon,sort_order',
+    'Beverages,,Hot and cold drinks,blue,☕,1',
+    'Hot Drinks,Beverages,Freshly brewed coffee and tea,amber,☕,1',
+    'Food,,Snacks and meals,green,🍔,2',
+    'Desserts,,Sweet treats,pink,🍰,3',
+    'Combos,,Meal deals and bundles,amber,🎁,4',
   ].join('\n'),
 
   products: [
-    'id,sku,name,category,price,description,cost,tax_category,tax_behavior,cashback_percent,tags,is_active',
-    ',,Cappuccino,Beverages,150,Rich espresso with steamed milk,50,,,,"veg,bestseller",yes',
-    ',,Espresso,Beverages,100,,40,,,,veg,yes',
-    ',,Cold Coffee,Beverages,130,Chilled blended coffee,45,,,,"veg,new_arrival",yes',
-    ',,Classic Burger,Food,250,Juicy patty with lettuce and tomato,100,,,,non_veg,yes',
-    ',,Veg Sandwich,Food,180,Fresh vegetables in toasted bread,60,,,,"veg,new_arrival",yes',
-    ',,Chocolate Cake,Desserts,120,Rich chocolate slice,,,,,veg,yes',
+    'id,sku,name,category,category_parent,price,description,cost,tax_category,tax_behavior,cashback_percent,tags,is_active',
+    ',,Cappuccino,Beverages,,150,Rich espresso with steamed milk,50,,,,"veg,bestseller",yes',
+    ',,Espresso,Beverages,,100,,40,,,,veg,yes',
+    ',,Cold Coffee,Beverages,,130,Chilled blended coffee,45,,,,"veg,new_arrival",yes',
+    ',,Classic Burger,Food,,250,Juicy patty with lettuce and tomato,100,,,,non_veg,yes',
+    ',,Veg Sandwich,Food,,180,Fresh vegetables in toasted bread,60,,,,"veg,new_arrival",yes',
+    ',,Chocolate Cake,Desserts,,120,Rich chocolate slice,,,,,veg,yes',
   ].join('\n'),
 
   addons: [
@@ -406,13 +518,20 @@ router.get(
     try {
       const db = getDatabase();
       const rows = db
-        .prepare('SELECT * FROM categories WHERE deleted_at IS NULL ORDER BY sort_order, name')
+        .prepare(
+          `SELECT c.*, p.name AS parent_name
+           FROM categories c
+           LEFT JOIN categories p ON c.parent_id = p.id AND p.deleted_at IS NULL
+           WHERE c.deleted_at IS NULL
+           ORDER BY CASE WHEN c.parent_id IS NULL THEN 0 ELSE 1 END, COALESCE(p.sort_order, c.sort_order), c.sort_order, c.name`,
+        )
         .all() as any[];
-      const lines = [`name,description,color,icon,sort_order,${FLO_CSV_ENCODING_COLUMN}`];
+      const lines = [`name,parent,description,color,icon,sort_order,${FLO_CSV_ENCODING_COLUMN}`];
       for (const c of rows)
         lines.push(
           toQuoteV1CsvRow([
             c.name,
+            c.parent_name ?? '',
             c.description,
             c.color,
             c.icon,
@@ -424,6 +543,7 @@ router.get(
       res.setHeader('Content-Disposition', 'attachment; filename="categories-export.csv"');
       res.send(lines.join('\n'));
     } catch (err: any) {
+      res.locals.postHogError = err;
       console.error('[API] Menu CSV export failed:', err);
       res.status(500).json({ error: 'Menu CSV export failed' });
     }
@@ -439,15 +559,16 @@ router.get(
       const db = getDatabase();
       const rows = db
         .prepare(
-          `SELECT p.*, c.name AS category_name
+          `SELECT p.*, c.name AS category_name, cp.name AS category_parent_name
          FROM products p
          LEFT JOIN categories c ON p.category_id = c.id
+         LEFT JOIN categories cp ON c.parent_id = cp.id AND cp.deleted_at IS NULL
          WHERE p.deleted_at IS NULL
-         ORDER BY c.sort_order, p.sort_order, p.name`,
+         ORDER BY COALESCE(cp.sort_order, c.sort_order), c.sort_order, p.sort_order, p.name`,
         )
         .all() as any[];
       const lines = [
-        `id,sku,name,category,price,description,cost,tax_category,tax_behavior,cashback_percent,tags,is_active,${FLO_CSV_ENCODING_COLUMN}`,
+        `id,sku,name,category,category_parent,price,description,cost,tax_category,tax_behavior,cashback_percent,tags,is_active,${FLO_CSV_ENCODING_COLUMN}`,
       ];
       for (const p of rows) {
         const tags = formatProductTagsForCsv(p.tags);
@@ -457,6 +578,7 @@ router.get(
             p.sku,
             p.name,
             p.category_name,
+            p.category_parent_name ?? '',
             formatAmountForCsv(p.price, regionalSnapshot),
             p.description,
             formatAmountForCsv(p.cost || 0, regionalSnapshot),
@@ -473,6 +595,7 @@ router.get(
       res.setHeader('Content-Disposition', 'attachment; filename="products-export.csv"');
       res.send(lines.join('\n'));
     } catch (err: any) {
+      res.locals.postHogError = err;
       if (err instanceof RegionalNotConfiguredError)
         return res.status(409).json({ error: 'regional_not_configured' });
       console.error('[API] Menu CSV export failed:', err);
@@ -520,6 +643,7 @@ router.get(
       res.setHeader('Content-Disposition', 'attachment; filename="addons-export.csv"');
       res.send(lines.join('\n'));
     } catch (err: any) {
+      res.locals.postHogError = err;
       if (err instanceof RegionalNotConfiguredError)
         return res.status(409).json({ error: 'regional_not_configured' });
       console.error('[API] Menu CSV export failed:', err);
@@ -541,28 +665,47 @@ router.post(
         return res.status(400).json({ error: 'No CSV data provided' });
       }
 
-      const rows = toObjects(parseCSV(csv));
+      const parsedCsv = parseCSV(csv);
+      const headers = new Set((parsedCsv[0] || []).map((header) => header.trim().toLowerCase()));
+      const hasParentColumn = headers.has('parent');
+      const rows = toObjects(parsedCsv);
       if (!rows.length) {
         captureInvalidMenuCsvInput();
         return res.status(400).json({ error: 'CSV has no data rows' });
       }
 
       const db = getDatabase();
+      const updated = 0,
+        reactivated = 0;
       let created = 0,
-        updated = 0,
-        reactivated = 0,
         skipped = 0,
         failed = 0,
         changedRows = 0;
-      const errors: string[] = [];
+      const errorsByRow: Array<{ index: number; message: string }> = [];
+      const failRow = (index: number, message: string) => {
+        failed++;
+        errorsByRow.push({ index, message });
+      };
 
       db.transaction(() => {
+        type ParsedCategoryRow = {
+          index: number;
+          rowNum: number;
+          r: Record<string, string>;
+          nameNorm: string;
+          parentRaw: string;
+          parentNorm: string;
+          sortOrder: number;
+          rejected: boolean;
+        };
+
+        const parsedRows: ParsedCategoryRow[] = [];
         for (let i = 0; i < rows.length; i++) {
           const rawRow = rows[i];
+          const rowNum = i + 2;
           const encoding = resolveCsvRowEncoding(rawRow);
           if (!encoding.ok) {
-            failed++;
-            errors.push(`Row ${i + 2}: ${encoding.error}`);
+            failRow(i, `Row ${rowNum}: ${encoding.error}`);
             continue;
           }
           const r: Record<string, string> =
@@ -570,14 +713,14 @@ router.post(
               ? {
                   ...rawRow,
                   name: decodeQuoteV1Field(rawRow.name ?? ''),
+                  parent: decodeQuoteV1Field(rawRow.parent ?? ''),
                   description: decodeQuoteV1Field(rawRow.description ?? ''),
                   color: decodeQuoteV1Field(rawRow.color ?? ''),
                   icon: decodeQuoteV1Field(rawRow.icon ?? ''),
                 }
               : rawRow;
-          if (!r.name) {
-            failed++;
-            errors.push(`Row ${i + 2}: missing name`);
+          if (!r.name || !r.name.trim()) {
+            failRow(i, `Row ${rowNum}: missing name`);
             continue;
           }
 
@@ -587,42 +730,332 @@ router.post(
             integer: true,
           });
           if (!sortOrder.ok) {
-            failed++;
-            errors.push(`Row ${i + 2} (${r.name}): ${sortOrder.error}`);
+            failRow(i, `Row ${rowNum} (${r.name}): ${sortOrder.error}`);
             continue;
           }
 
-          const exists = db
-            .prepare('SELECT id FROM categories WHERE name = ? AND deleted_at IS NULL')
-            .get(r.name);
-          if (exists) {
+          const nameNorm = r.name.trim().toLowerCase();
+          const parentRaw = (r.parent ?? '').trim();
+          const parentNorm = parentRaw.toLowerCase();
+
+          parsedRows.push({
+            index: i,
+            rowNum,
+            r,
+            nameNorm,
+            parentRaw,
+            parentNorm,
+            sortOrder: sortOrder.value,
+            rejected: false,
+          });
+        }
+
+        const rawDbCategories = db
+          .prepare('SELECT id, name, parent_id, is_active FROM categories WHERE deleted_at IS NULL')
+          .all() as Array<{
+          id: string;
+          name: string;
+          parent_id: string | null;
+          is_active: number;
+        }>;
+        const liveCategoryIds = new Set(rawDbCategories.map((c) => c.id));
+        const dbCategories = rawDbCategories.map((c) => {
+          const rawParentId = c.parent_id ? c.parent_id.trim() || null : null;
+          const effectiveParentId =
+            rawParentId && liveCategoryIds.has(rawParentId) ? rawParentId : null;
+          return {
+            id: c.id,
+            name: c.name,
+            parent_id: effectiveParentId,
+            has_dangling_parent: Boolean(rawParentId && !liveCategoryIds.has(rawParentId)),
+            is_active: c.is_active,
+          };
+        });
+
+        const csvChildParentNorms = new Map<string, Set<string>>();
+        const csvRootNorms = new Set<string>();
+        for (const item of parsedRows) {
+          if (item.parentNorm) {
+            const set = csvChildParentNorms.get(item.nameNorm) || new Set<string>();
+            set.add(item.parentNorm);
+            csvChildParentNorms.set(item.nameNorm, set);
+          } else {
+            csvRootNorms.add(item.nameNorm);
+          }
+        }
+
+        const isRootNorm = (norm: string): boolean =>
+          csvRootNorms.has(norm) ||
+          dbCategories.some((c) => c.parent_id === null && c.name.trim().toLowerCase() === norm);
+
+        const hasCycleTo = (startParentNorm: string, targetNorm: string): boolean => {
+          const queue = [startParentNorm];
+          const visited = new Set<string>();
+          while (queue.length > 0) {
+            const current = queue.shift()!;
+            if (isRootNorm(current)) continue;
+            if (current === targetNorm) return true;
+            if (visited.has(current)) continue;
+            visited.add(current);
+            for (const next of csvChildParentNorms.get(current) || []) {
+              if (!isRootNorm(next)) queue.push(next);
+            }
+            for (const dbCat of dbCategories) {
+              if (dbCat.name.trim().toLowerCase() === current && dbCat.parent_id) {
+                const parentCat = dbCategories.find((c) => c.id === dbCat.parent_id);
+                if (parentCat && parentCat.parent_id !== null) {
+                  const parentNorm = parentCat.name.trim().toLowerCase();
+                  if (!isRootNorm(parentNorm)) queue.push(parentNorm);
+                }
+              }
+            }
+          }
+          return false;
+        };
+
+        for (const item of parsedRows) {
+          if (!item.parentNorm || isRootNorm(item.parentNorm)) continue;
+          if (item.parentNorm === item.nameNorm) {
+            failRow(
+              item.index,
+              `Row ${item.rowNum} (${item.r.name}): category cannot be its own parent`,
+            );
+            item.rejected = true;
+            continue;
+          }
+          if (hasCycleTo(item.parentNorm, item.nameNorm)) {
+            failRow(
+              item.index,
+              `Row ${item.rowNum} (${item.r.name}): parent category "${item.parentRaw}" creates a cycle`,
+            );
+            item.rejected = true;
+            continue;
+          }
+          if (csvChildParentNorms.has(item.parentNorm)) {
+            failRow(
+              item.index,
+              `Row ${item.rowNum} (${item.r.name}): parent category "${item.parentRaw}" is a subcategory (maximum 2 levels supported)`,
+            );
+            item.rejected = true;
+          }
+        }
+
+        const seenSiblings = new Set<string>();
+
+        // Pass 1: root category rows (no parent specified)
+        for (const item of parsedRows) {
+          if (item.rejected || item.parentNorm) continue;
+          const siblingKey = `ROOT::${item.nameNorm}`;
+          if (seenSiblings.has(siblingKey)) {
+            failRow(
+              item.index,
+              `Row ${item.rowNum} (${item.r.name}): duplicate sibling category name "${item.r.name}"`,
+            );
+            item.rejected = true;
+            continue;
+          }
+
+          if (!hasParentColumn) {
+            const allMatches = dbCategories.filter(
+              (c) => c.name.trim().toLowerCase() === item.nameNorm,
+            );
+            if (allMatches.length > 1) {
+              failRow(
+                item.index,
+                `Row ${item.rowNum} (${item.r.name}): category "${item.r.name}" is ambiguous; specify parent`,
+              );
+              item.rejected = true;
+              continue;
+            }
+          }
+
+          const rootMatches = dbCategories.filter(
+            (c) => c.parent_id === null && c.name.trim().toLowerCase() === item.nameNorm,
+          );
+          const targetMatches =
+            !hasParentColumn && rootMatches.length === 0
+              ? dbCategories.filter((c) => c.name.trim().toLowerCase() === item.nameNorm)
+              : rootMatches;
+
+          if (targetMatches.length > 1) {
+            failRow(
+              item.index,
+              `Row ${item.rowNum} (${item.r.name}): category "${item.r.name}" is ambiguous`,
+            );
+            item.rejected = true;
+            continue;
+          }
+
+          if (targetMatches.length === 1) {
+            const existing = targetMatches[0];
+            if (existing.name !== item.r.name) {
+              failRow(
+                item.index,
+                `Row ${item.rowNum} (${item.r.name}): duplicate sibling category name "${item.r.name}"`,
+              );
+              item.rejected = true;
+              continue;
+            }
+            seenSiblings.add(siblingKey);
             skipped++;
             continue;
           }
 
-          const slug = r.name
+          const id = randomUUID();
+          const slug = item.r.name
             .toLowerCase()
             .replace(/[^a-z0-9]+/g, '-')
             .replace(/(^-|-$)/g, '');
           db.prepare(
-            `INSERT INTO categories (id, name, slug, description, color, icon, sort_order, is_active, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+            `INSERT INTO categories (id, name, slug, description, parent_id, color, icon, sort_order, is_active, created_at, updated_at)
+             VALUES (?, ?, ?, ?, NULL, ?, ?, ?, 1, ?, ?)`,
           ).run(
-            randomUUID(),
-            r.name,
+            id,
+            item.r.name,
             slug,
-            r.description || null,
-            r.color || null,
-            r.icon || null,
-            sortOrder.value,
+            item.r.description || null,
+            item.r.color || null,
+            item.r.icon || null,
+            item.sortOrder,
             now(),
             now(),
           );
+          dbCategories.push({
+            id,
+            name: item.r.name,
+            parent_id: null,
+            has_dangling_parent: false,
+            is_active: 1,
+          });
+          seenSiblings.add(siblingKey);
           created++;
           changedRows++;
         }
+
+        // Pass 2: child category rows (parent specified)
+        for (const item of parsedRows) {
+          if (item.rejected || !item.parentNorm) continue;
+
+          const rootParents = dbCategories.filter(
+            (c) => c.parent_id === null && c.name.trim().toLowerCase() === item.parentNorm,
+          );
+          if (rootParents.length > 1) {
+            failRow(
+              item.index,
+              `Row ${item.rowNum} (${item.r.name}): parent category "${item.parentRaw}" is ambiguous`,
+            );
+            item.rejected = true;
+            continue;
+          }
+          if (rootParents.length === 0) {
+            const nonRootMatch = dbCategories.some(
+              (c) => c.parent_id !== null && c.name.trim().toLowerCase() === item.parentNorm,
+            );
+            failRow(
+              item.index,
+              nonRootMatch
+                ? `Row ${item.rowNum} (${item.r.name}): parent category "${item.parentRaw}" is a subcategory (maximum 2 levels supported)`
+                : `Row ${item.rowNum} (${item.r.name}): parent category "${item.parentRaw}" not found`,
+            );
+            item.rejected = true;
+            continue;
+          }
+
+          const parentCat = rootParents[0];
+          const siblingKey = `${parentCat.id}::${item.nameNorm}`;
+          if (seenSiblings.has(siblingKey)) {
+            failRow(
+              item.index,
+              `Row ${item.rowNum} (${item.r.name}): duplicate sibling category name "${item.r.name}" under "${item.parentRaw}"`,
+            );
+            item.rejected = true;
+            continue;
+          }
+
+          const childMatches = dbCategories.filter(
+            (c) => c.parent_id === parentCat.id && c.name.trim().toLowerCase() === item.nameNorm,
+          );
+          if (childMatches.length > 1) {
+            failRow(
+              item.index,
+              `Row ${item.rowNum} (${item.r.name}): category "${item.r.name}" under "${item.parentRaw}" is ambiguous`,
+            );
+            item.rejected = true;
+            continue;
+          }
+
+          if (childMatches.length === 1) {
+            const existingChild = childMatches[0];
+            if (existingChild.name !== item.r.name) {
+              failRow(
+                item.index,
+                `Row ${item.rowNum} (${item.r.name}): duplicate sibling category name "${item.r.name}" under "${item.parentRaw}"`,
+              );
+              item.rejected = true;
+              continue;
+            }
+            seenSiblings.add(siblingKey);
+            skipped++;
+            continue;
+          }
+
+          if (parentCat.has_dangling_parent) {
+            failRow(
+              item.index,
+              `Row ${item.rowNum} (${item.r.name}): parent category "${item.parentRaw}" is a subcategory (maximum 2 levels supported)`,
+            );
+            item.rejected = true;
+            continue;
+          }
+          if (!parentCat.is_active) {
+            failRow(
+              item.index,
+              `Row ${item.rowNum} (${item.r.name}): parent category "${item.parentRaw}" is inactive`,
+            );
+            item.rejected = true;
+            continue;
+          }
+
+          const id = randomUUID();
+          const slug = item.r.name
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/(^-|-$)/g, '');
+          db.prepare(
+            `INSERT INTO categories (id, name, slug, description, parent_id, color, icon, sort_order, is_active, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+          ).run(
+            id,
+            item.r.name,
+            slug,
+            item.r.description || null,
+            parentCat.id,
+            item.r.color || null,
+            item.r.icon || null,
+            item.sortOrder,
+            now(),
+            now(),
+          );
+          dbCategories.push({
+            id,
+            name: item.r.name,
+            parent_id: parentCat.id,
+            has_dangling_parent: false,
+            is_active: 1,
+          });
+          seenSiblings.add(siblingKey);
+          created++;
+          changedRows++;
+        }
+        if (changedRows > 0) {
+          recordAudit({
+            action: 'category.imported',
+            details: { created, updated, reactivated, skipped, failed },
+          });
+        }
       })();
 
+      const errors = errorsByRow.sort((a, b) => a.index - b.index).map((entry) => entry.message);
       captureMenuCsvRowRejections(failed, changedRows);
       res.json({ created, updated, reactivated, skipped, failed, errors });
     } catch (err: any) {
@@ -636,7 +1069,16 @@ router.post(
   requirePermission('catalog.import-export'),
   (req: Request, res: Response) => {
     try {
-      const { csv } = req.body as { csv: string };
+      const { csv, mode, categoryChanges, reviewToken } = req.body ?? {};
+      if (
+        (mode !== undefined && mode !== 'preview' && mode !== 'confirm') ||
+        (mode === 'confirm' && typeof reviewToken !== 'string') ||
+        (mode === undefined && categoryChanges !== undefined)
+      ) {
+        throw new CsvImportError('Invalid menu import mode');
+      }
+      const reviewed = mode !== undefined;
+      const changes = parseMenuCategoryChanges(categoryChanges);
       if (typeof csv !== 'string' || !csv) {
         captureInvalidMenuCsvInput();
         return res.status(400).json({ error: 'No CSV data provided' });
@@ -644,6 +1086,7 @@ router.post(
 
       const parsedCsv = parseCSV(csv);
       const headers = new Set((parsedCsv[0] || []).map((header) => header.trim().toLowerCase()));
+      const hasCategoryParentColumn = headers.has('category_parent');
       const hasTaxCategoryColumn = headers.has('tax_category');
       const hasTaxBehaviorColumn = headers.has('tax_behavior');
       const rows = toObjects(parsedCsv);
@@ -653,12 +1096,6 @@ router.post(
       }
 
       const db = getDatabase();
-
-      const catRows = db
-        .prepare('SELECT id, name FROM categories WHERE deleted_at IS NULL')
-        .all() as any[];
-      const catMap: Record<string, string> = {};
-      for (const c of catRows) catMap[c.name.toLowerCase()] = c.id;
 
       const country = getSettingValue('country') || '';
       const businessType = getSettingValue('business_type') || 'restaurant';
@@ -676,13 +1113,26 @@ router.post(
       const errors: string[] = [];
 
       const findExistingProduct = db.prepare(
-        `SELECT p.id, p.name, p.sku, p.description, p.tags, p.is_active, c.name AS category_name
+        `SELECT p.id, p.category_id, p.name, p.sku, p.description, p.tags, p.is_active,
+                c.name AS category_name, cp.name AS category_parent_name
          FROM products p
          LEFT JOIN categories c ON p.category_id = c.id
+         LEFT JOIN categories cp ON c.parent_id = cp.id AND cp.deleted_at IS NULL
          WHERE p.id = ? AND p.deleted_at IS NULL`,
       );
 
-      db.transaction(() => {
+      const findDuplicateProduct = db.prepare(
+        'SELECT id FROM products WHERE name = ? AND category_id IS ? AND deleted_at IS NULL',
+      );
+
+      const categoryGroups = new Map<string, MenuImportCategory>();
+      const categoryIssues = new Map<string, MenuImportIssue>();
+      const actions: Array<[number, string]> = [];
+      const updatedProductIds = new Set<string>();
+      const rollback = new Error('Discard unconfirmed menu import');
+      let review: MenuImportReview | undefined;
+      const applyImport = db.transaction(() => {
+        const catalog = loadMenuImportCategories(db);
         for (let i = 0; i < rows.length; i++) {
           const rawRow = rows[i];
           const encoding = resolveCsvRowEncoding(rawRow);
@@ -696,12 +1146,14 @@ router.post(
           let existingProduct:
             | {
                 id: string;
+                category_id: string | null;
                 name: string;
                 sku: string | null;
                 description: string | null;
                 tags: string | null;
                 is_active: number;
                 category_name: string | null;
+                category_parent_name: string | null;
               }
             | undefined;
 
@@ -712,6 +1164,7 @@ router.post(
               sku: decodeQuoteV1Field(rawRow.sku ?? ''),
               name: decodeQuoteV1Field(rawRow.name ?? ''),
               category: decodeQuoteV1Field(rawRow.category ?? ''),
+              category_parent: decodeQuoteV1Field(rawRow.category_parent ?? ''),
               description: decodeQuoteV1Field(rawRow.description ?? ''),
               tax_category: decodeQuoteV1Field(rawRow.tax_category ?? ''),
               tax_behavior: decodeQuoteV1Field(rawRow.tax_behavior ?? ''),
@@ -734,6 +1187,10 @@ router.post(
                   rawRow.category ?? '',
                   existingProduct.category_name,
                 ),
+                category_parent: decodeLegacyProvenField(
+                  rawRow.category_parent ?? '',
+                  existingProduct.category_parent_name,
+                ),
                 description: decodeLegacyProvenField(
                   rawRow.description ?? '',
                   existingProduct.description,
@@ -748,7 +1205,7 @@ router.post(
             }
           }
 
-          if (!r.name) {
+          if (!r.name || !r.name.trim()) {
             failed++;
             errors.push(`Row ${i + 2}: missing name`);
             continue;
@@ -778,16 +1235,38 @@ router.post(
           }
           const cost = costResult.value;
 
-          let categoryId: string | null = null;
-          if (r.category) {
-            categoryId = catMap[r.category.toLowerCase()] ?? null;
-            if (!categoryId) {
-              failed++;
-              errors.push(
-                `Row ${i + 2} (${r.name}): category "${r.category}" not found — import categories first`,
-              );
-              continue;
+          const sourceName = (r.category ?? '').trim();
+          const sourceParent = (r.category_parent ?? '').trim();
+          const key = menuCategoryKey(sourceName, sourceParent);
+          const change = changes.get(key);
+          if (change && !categoryGroups.has(key)) {
+            categoryGroups.set(key, {
+              key,
+              sourceName,
+              sourceParent,
+              name: change.name,
+              parent: change.parent,
+              count: 0,
+            });
+          }
+          const resolution = catalog.resolve({
+            name: change?.name ?? sourceName,
+            parent: change?.parent ?? sourceParent,
+            hasParentColumn: hasCategoryParentColumn || Boolean(change),
+            createMissing: reviewed,
+            retainedCategoryId: existingProduct?.category_id?.trim(),
+            mappedId: change?.categoryId,
+          });
+          if ('error' in resolution) {
+            failed++;
+            if (reviewed) {
+              const group = categoryIssues.get(key) ?? { message: resolution.error, rows: [] };
+              group.rows.push({ row: i + 2, item: r.name });
+              categoryIssues.set(key, group);
+            } else {
+              errors.push(`Row ${i + 2} (${r.name}): ${resolution.error}`);
             }
+            continue;
           }
 
           let tagsJson: string | null = null;
@@ -801,7 +1280,13 @@ router.post(
             if (arr.length) tagsJson = JSON.stringify(arr);
           }
 
-          const isActive = !r.is_active || isTruthy(r.is_active) ? 1 : 0;
+          const isActiveResult = parseBooleanField(r.is_active, 'is_active', true);
+          if (!isActiveResult.ok) {
+            failed++;
+            errors.push(`Row ${i + 2} (${r.name}): ${isActiveResult.error}`);
+            continue;
+          }
+          const isActive = isActiveResult.value ? 1 : 0;
           let cbPercent: number | null = null;
           if (
             r.cashback_percent !== undefined &&
@@ -851,6 +1336,37 @@ router.post(
             taxBehavior = r.tax_behavior;
           }
 
+          if (reviewed && existingProduct && updatedProductIds.has(existingProduct.id)) {
+            failed++;
+            errors.push(`Row ${i + 2} (${r.name}): duplicate product ID "${existingProduct.id}"`);
+            continue;
+          }
+
+          const { target, pending } = resolution;
+          const categoryId = target?.id ?? null;
+          if (!existingProduct && !pending.length && findDuplicateProduct.get(r.name, categoryId)) {
+            skipped++;
+            continue;
+          }
+
+          catalog.save(pending);
+          if (existingProduct) updatedProductIds.add(existingProduct.id);
+          if (reviewed) {
+            actions.push([i + 2, existingProduct?.id ?? '']);
+            const parent = catalog.byId.get(target?.parent_id ?? '');
+            if (target && (change || catalog.createdIds.has(target.id))) {
+              const group = categoryGroups.get(key);
+              categoryGroups.set(key, {
+                key,
+                sourceName: group?.sourceName ?? sourceName,
+                sourceParent: group?.sourceParent ?? sourceParent,
+                name: target.name,
+                parent: parent?.name ?? '',
+                count: (group?.count ?? 0) + 1,
+              });
+            }
+          }
+
           // If an id is provided and matches an existing product, update it.
           if (existingProduct) {
             db.prepare(
@@ -885,17 +1401,6 @@ router.post(
             continue;
           }
 
-          // No id or unrecognized id — insert as new, skip if name+category duplicate.
-          const exists = db
-            .prepare(
-              'SELECT id FROM products WHERE name = ? AND category_id IS ? AND deleted_at IS NULL',
-            )
-            .get(r.name, categoryId);
-          if (exists) {
-            skipped++;
-            continue;
-          }
-
           db.prepare(
             `INSERT INTO products (id, name, category_id, price, description, cost, tax_type, tax_rate,
          tax_category_id, tax_behavior, cb_percent, tags, is_active, sku, sort_order, created_at, updated_at)
@@ -921,10 +1426,67 @@ router.post(
           created++;
           changedRows++;
         }
-      })();
+        if (reviewed) {
+          const result = {
+            created,
+            updated,
+            reactivated,
+            skipped,
+            failed,
+            errors,
+            categoriesCreated: catalog.createdIds.size,
+            categories: [...categoryGroups.values()],
+            newCategories: [...catalog.createdIds].map((id) => {
+              const category = catalog.byId.get(id)!;
+              return {
+                name: category.name,
+                parent: catalog.byId.get(category.parent_id ?? '')?.name ?? '',
+              };
+            }),
+            choices: catalog.choices(),
+            categoryIssues: [...categoryIssues.values()],
+          };
+          const token = createHash('sha256')
+            .update(
+              JSON.stringify([
+                csv,
+                [...changes.values()],
+                catalog.entries,
+                regionalSnapshot,
+                actions,
+                result,
+              ]),
+            )
+            .digest('hex');
+          review = { ...result, reviewToken: token };
+          // Use the same writes for review and confirmation, then roll back unapproved changes.
+          if (mode === 'preview' || reviewToken !== token) throw rollback;
+        }
+        if (changedRows > 0) {
+          recordAudit({
+            action: 'product.imported',
+            details: { created, updated, reactivated, skipped, failed },
+            events: null,
+          });
+          for (const productId of updatedProductIds) {
+            emitDomainEvent('menu.product.updated', {
+              entity_type: 'product',
+              entity_id: String(productId),
+            });
+          }
+        }
+      });
+
+      try {
+        applyImport.immediate();
+      } catch (error) {
+        if (error !== rollback || !review) throw error;
+        if (mode === 'preview') return res.json(review);
+        return res.status(409).json({ error: 'menu_import_changed', review });
+      }
 
       captureMenuCsvRowRejections(failed, changedRows);
-      res.json({ created, updated, reactivated, skipped, failed, errors });
+      return res.json(review ?? { created, updated, reactivated, skipped, failed, errors });
     } catch (err: any) {
       return csvImportErrorResponse(res, err);
     }
@@ -965,12 +1527,13 @@ router.post(
         groupsUpdated = 0,
         addonsCreated = 0;
       let groupsReactivated = 0,
-        addonsReactivated = 0;
+        addonsReactivated = 0,
+        addonsUpdated = 0;
       let skipped = 0,
         failed = 0,
         changedRows = 0;
       const errors: string[] = [];
-      const groupCache: Record<string, string> = {};
+      const groupCache = new Map<string, string>();
 
       const findExistingAddon = db.prepare(
         `SELECT a.id, a.name AS addon_name, a.addon_group_id, g.name AS group_name
@@ -1039,6 +1602,7 @@ router.post(
         activeAddonNames: Set<string>;
         activeAddonCount: number;
         importedAddonNames: Set<string>;
+        isRequired: boolean;
         minSelection: number;
         maxSelection: number;
         boundsError: string | null;
@@ -1047,7 +1611,7 @@ router.post(
 
       for (const { encodingError, row } of preparedRows) {
         if (encodingError) continue;
-        if (!row.group_name || !row.addon_name) continue;
+        if (!row.group_name?.trim() || !row.addon_name?.trim()) continue;
 
         const priceResult = parseNumericField(row.price, 'price', {
           min: 0,
@@ -1075,16 +1639,24 @@ router.post(
           defaultValue: 0,
           min: 0,
         });
+        const trackInventoryResult = parseBooleanField(
+          row.track_inventory,
+          'track_inventory',
+          false,
+        );
+        const groupRequiredResult = parseBooleanField(row.group_required, 'group_required', false);
         if (
           !priceResult.ok ||
           !minResult.ok ||
           !maxResult.ok ||
           !stockResult.ok ||
-          !thresholdResult.ok
+          !thresholdResult.ok ||
+          !trackInventoryResult.ok ||
+          !groupRequiredResult.ok
         )
           continue;
 
-        const key = row.group_name.toLowerCase();
+        const key = row.group_name;
         let plan = groupPlans.get(key);
         if (!plan) {
           const existing = db
@@ -1097,14 +1669,18 @@ router.post(
                 .prepare('SELECT name FROM addons WHERE addon_group_id = ? AND is_active = 1')
                 .all(existing.id) as { name: string }[])
             : [];
+          const isRequired = hasGroupRequiredColumn
+            ? groupRequiredResult.value
+            : Boolean(existing?.is_required);
           const minSelection = hasGroupMinColumn ? minResult.value : (existing?.min_selection ?? 0);
           const maxSelection = hasGroupMaxColumn ? maxResult.value : (existing?.max_selection ?? 1);
-          if (minSelection > maxSelection) continue;
+          if (effectiveMinSelection(isRequired, minSelection) > maxSelection) continue;
           plan = {
             existing,
             activeAddonNames: new Set(activeAddons.map((addon) => addon.name)),
             activeAddonCount: activeAddons.length,
             importedAddonNames: new Set(),
+            isRequired,
             minSelection,
             maxSelection,
             boundsError: null,
@@ -1112,13 +1688,16 @@ router.post(
           groupPlans.set(key, plan);
         }
 
+        const rowIsRequired = hasGroupRequiredColumn
+          ? groupRequiredResult.value
+          : Boolean(plan.existing?.is_required);
         const rowMinSelection = hasGroupMinColumn
           ? minResult.value
           : (plan.existing?.min_selection ?? 0);
         const rowMaxSelection = hasGroupMaxColumn
           ? maxResult.value
           : (plan.existing?.max_selection ?? 1);
-        if (rowMinSelection > rowMaxSelection) continue;
+        if (effectiveMinSelection(rowIsRequired, rowMinSelection) > rowMaxSelection) continue;
         plan.importedAddonNames.add(row.addon_name);
       }
 
@@ -1126,9 +1705,10 @@ router.post(
         const finalActiveAddonCount =
           plan.activeAddonCount +
           [...plan.importedAddonNames].filter((name) => !plan.activeAddonNames.has(name)).length;
-        if (plan.minSelection > plan.maxSelection) {
+        const requiredMin = effectiveMinSelection(plan.isRequired, plan.minSelection);
+        if (requiredMin > plan.maxSelection) {
           plan.boundsError = 'group_min_select must not exceed group_max_select';
-        } else if (plan.minSelection > finalActiveAddonCount) {
+        } else if (requiredMin > finalActiveAddonCount) {
           plan.boundsError = `group_min_select cannot exceed the final number of active add-ons (${finalActiveAddonCount})`;
         }
       }
@@ -1142,7 +1722,7 @@ router.post(
             continue;
           }
           let rowChanged = false;
-          if (!r.group_name || !r.addon_name) {
+          if (!r.group_name?.trim() || !r.addon_name?.trim()) {
             failed++;
             errors.push(`Row ${i + 2}: missing group_name or addon_name`);
             continue;
@@ -1203,17 +1783,49 @@ router.post(
             continue;
           }
           const lowStockThreshold = thresholdResult.value;
-          const trackInventory = isTruthy(r.track_inventory) ? 1 : 0;
+          const trackInventoryResult = parseBooleanField(
+            r.track_inventory,
+            'track_inventory',
+            false,
+          );
+          if (!trackInventoryResult.ok) {
+            failed++;
+            errors.push(
+              `Row ${i + 2} (${r.group_name}/${r.addon_name}): ${trackInventoryResult.error}`,
+            );
+            continue;
+          }
+          const trackInventory = trackInventoryResult.value ? 1 : 0;
 
-          const key = r.group_name.toLowerCase();
+          const groupRequiredResult = parseBooleanField(r.group_required, 'group_required', false);
+          if (!groupRequiredResult.ok) {
+            failed++;
+            errors.push(
+              `Row ${i + 2} (${r.group_name}/${r.addon_name}): ${groupRequiredResult.error}`,
+            );
+            continue;
+          }
+
+          const key = r.group_name;
           const groupPlan = groupPlans.get(key);
-          const effectiveMinSelection = hasGroupMinColumn
-            ? minResult.value
-            : (groupPlan?.existing?.min_selection ?? 0);
+          const existingPlanGroup = groupPlan
+            ? groupPlan.existing
+            : (db
+                .prepare(
+                  'SELECT id, is_active, is_required, min_selection, max_selection FROM addon_groups WHERE name = ?',
+                )
+                .get(r.group_name) as AddonGroupImportPlan['existing']);
+          const rowIsRequired = hasGroupRequiredColumn
+            ? groupRequiredResult.value
+            : Boolean(existingPlanGroup?.is_required);
+          const effectiveMinSelectionValue = effectiveMinSelection(
+            rowIsRequired,
+            hasGroupMinColumn ? minResult.value : (existingPlanGroup?.min_selection ?? 0),
+          );
           const effectiveMaxSelection = hasGroupMaxColumn
             ? maxResult.value
-            : (groupPlan?.existing?.max_selection ?? 1);
-          if (effectiveMinSelection > effectiveMaxSelection) {
+            : (existingPlanGroup?.max_selection ?? 1);
+          if (effectiveMinSelectionValue > effectiveMaxSelection) {
             failed++;
             errors.push(
               `Row ${i + 2} (${r.group_name}/${r.addon_name}): group_min_select must not exceed group_max_select`,
@@ -1226,7 +1838,7 @@ router.post(
             continue;
           }
 
-          let groupId = groupCache[key];
+          let groupId = groupCache.get(key);
           if (!groupId) {
             const existing = db
               .prepare(
@@ -1244,7 +1856,7 @@ router.post(
             if (existing) {
               groupId = existing.id;
               const isRequired = hasGroupRequiredColumn
-                ? isTruthy(r.group_required)
+                ? groupRequiredResult.value
                   ? 1
                   : 0
                 : existing.is_required;
@@ -1275,7 +1887,7 @@ router.post(
               ).run(
                 groupId,
                 r.group_name,
-                hasGroupRequiredColumn && isTruthy(r.group_required) ? 1 : 0,
+                hasGroupRequiredColumn && groupRequiredResult.value ? 1 : 0,
                 hasGroupMinColumn ? minResult.value : 0,
                 hasGroupMaxColumn ? maxResult.value : 1,
                 now(),
@@ -1284,12 +1896,22 @@ router.post(
               groupsCreated++;
               rowChanged = true;
             }
-            groupCache[key] = groupId;
+            groupCache.set(key, groupId);
           }
 
           const addonExists = db
-            .prepare('SELECT id, is_active FROM addons WHERE addon_group_id = ? AND name = ?')
-            .get(groupId, r.addon_name) as { id: string; is_active: number } | undefined;
+            .prepare(
+              'SELECT id, is_active, price, track_inventory, low_stock_threshold FROM addons WHERE addon_group_id = ? AND name = ?',
+            )
+            .get(groupId, r.addon_name) as
+            | {
+                id: string;
+                is_active: number;
+                price: number;
+                track_inventory: number;
+                low_stock_threshold: number;
+              }
+            | undefined;
           if (addonExists) {
             if (addonExists.is_active === 0) {
               // A pre-inventory spreadsheet carries neither inventory column, so
@@ -1321,7 +1943,47 @@ router.post(
                 );
               }
             } else {
-              skipped++;
+              const nextTrackInventory = hasTrackInventoryColumn
+                ? trackInventory
+                : addonExists.track_inventory;
+              const nextThreshold = hasLowStockThresholdColumn
+                ? lowStockThreshold
+                : Number(addonExists.low_stock_threshold ?? 0);
+              const detailsChanged =
+                Number(addonExists.price) !== price ||
+                addonExists.track_inventory !== nextTrackInventory ||
+                Number(addonExists.low_stock_threshold ?? 0) !== nextThreshold;
+              if (detailsChanged) {
+                db.prepare(
+                  `UPDATE addons SET price = ?, track_inventory = ?, low_stock_threshold = ?, updated_at = ? WHERE id = ?`,
+                ).run(price, nextTrackInventory, nextThreshold, now(), addonExists.id);
+              }
+              const stockBefore = hasStockQuantityColumn
+                ? Number(
+                    (
+                      db
+                        .prepare('SELECT stock_quantity FROM addons WHERE id = ?')
+                        .get(addonExists.id) as { stock_quantity: number }
+                    ).stock_quantity ?? 0,
+                  )
+                : 0;
+              const stockChanged = hasStockQuantityColumn && stockBefore !== stockQuantity;
+              if (stockChanged) {
+                applyImportedAddonStock(
+                  db,
+                  addonExists.id,
+                  stockQuantity,
+                  'manual_adjustment',
+                  addonExists.id,
+                  actorUserId,
+                );
+              }
+              if (detailsChanged || stockChanged) {
+                addonsUpdated++;
+                rowChanged = true;
+              } else {
+                skipped++;
+              }
             }
             if (rowChanged) changedRows++;
             continue;
@@ -1354,6 +2016,12 @@ router.post(
           addonsCreated++;
           changedRows++;
         }
+        if (changedRows > 0) {
+          recordAudit({
+            action: 'addon.imported',
+            details: { groups_created: groupsCreated, addons_created: addonsCreated, failed },
+          });
+        }
       })();
 
       captureMenuCsvRowRejections(failed, changedRows);
@@ -1361,13 +2029,14 @@ router.post(
       const reactivated = groupsReactivated + addonsReactivated;
       res.json({
         created,
-        updated: groupsUpdated,
+        updated: groupsUpdated + addonsUpdated,
         reactivated,
         skipped,
         failed,
         groups_created: groupsCreated,
         groups_updated: groupsUpdated,
         addons_created: addonsCreated,
+        addons_updated: addonsUpdated,
         groups_reactivated: groupsReactivated,
         addons_reactivated: addonsReactivated,
         errors,

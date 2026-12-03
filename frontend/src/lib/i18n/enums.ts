@@ -77,6 +77,7 @@ export const PERMISSION_LABEL_KEYS = {
   'orders.item.void': 'orderItemVoid',
   'orders.item.restore': 'orderItemRestore',
   'orders.item.edit': 'orderItemEdit',
+  'orders.item.price_override': 'orderItemPriceOverride',
   'held-orders.manage': 'heldOrders',
 
   'tables.view': 'tablesView',
@@ -85,6 +86,7 @@ export const PERMISSION_LABEL_KEYS = {
 
   'bills.read': 'billsPayments',
   'bills.generate': 'billsPayments',
+  'bills.delete': 'billsDelete',
   'payments.take': 'billsPayments',
   'bills.print': 'billsPayments',
   'bills.discount.apply': 'billDiscounts',
@@ -128,9 +130,11 @@ export const PERMISSION_LABEL_KEYS = {
   'reports.view': 'reports',
   'reports.financial.view': 'reports',
   'reports.daily-sales.export': 'reportsDailySalesExport',
+  'reports.customer-sales.export': 'reportsCustomerSalesExport',
 
   'staff.view': 'staffViewManage',
   'staff.operational.manage': 'operationalStaff',
+  'staff.credentials.reset': 'staffCredentialsReset',
   'staff.privileged.manage': 'staffOwnerManager',
 
   'authorization.manage': 'authorizationManage',
@@ -152,11 +156,20 @@ export const PERMISSION_LABEL_KEYS = {
   'cloud.manage': 'cloudDrive',
   'cloud.account.manage': 'cloudAccountData',
   'google-drive.manage': 'googleDrive',
+  'offline-mode.manage': 'offlineMode',
+  'demo-mode.manage': 'demoMode',
+  'integrations.manage': 'integrationsManage',
+  'channel-orders.manage': 'channelOrdersManage',
 
   'database.manage': 'databaseTools',
   'mobile-access.manage': 'mobileAccessManage',
 
   'server-app.use': 'serverApp',
+  'ai.use': 'aiUse',
+  'ai.manage': 'aiManage',
+  'audit.view': 'auditView',
+  'audit.security.view': 'auditSecurityView',
+  'audit.export': 'auditExport',
   'support.use': 'support',
 } as const satisfies Record<PermissionId, PermissionMatrixCapabilityKey>;
 

@@ -1,7 +1,10 @@
 import { randomUUID } from 'crypto';
 import { Router, Request, Response } from 'express';
 import {
+  completeSettledReleasedOrderIfServed,
+  expandCategoryIdsWithSubcategories,
   getDatabase,
+  getKdsItemParentOrderState,
   getKdsStationCategoryIds,
   getKdsStationRoutingScope,
   getUserKdsStationIds,
@@ -13,9 +16,11 @@ import {
   isVoidedItemKdsVisible,
   projectKdsItem,
   projectKdsOrder,
+  UNRELEASED_KDS_ORDER_ITEM_ERROR,
   withTxn,
 } from '../db';
 import { notifyKdsUpdate } from '../services/kds';
+import { reconcileActiveOrderStatusFromItems, recordItemStatusChange } from '../services/orders';
 import { parseCategoryIds } from './auth';
 import { requireKdsEnabled, isTokenRevoked, isTokenStale } from '../middleware/security';
 import { hasPermission, requirePermission } from '../services/authorization';
@@ -62,6 +67,7 @@ interface OrderItemRow {
   order_id: number | string;
   status: string;
   category_id?: string | null;
+  requires_kitchen?: number | null;
 }
 
 // PATCH /api/order-items/:id/status — update a single item's kitchen status
@@ -144,7 +150,7 @@ router.patch(
         });
       let categoryIds = hasRole(currentUser.role, ROLE_ACCESS.ownerManager)
         ? []
-        : parseCategoryIds(currentUser.category_ids);
+        : expandCategoryIdsWithSubcategories(db, parseCategoryIds(currentUser.category_ids));
       const loadedStationIds = getUserKdsStationIds(db, userId);
       const hasStationAssignments = hasUserKdsStationAssignments(db, userId);
       if (!loadedStationIds || hasStationAssignments === null)
@@ -190,7 +196,9 @@ router.patch(
       let stationRoutingCategoryIds = stationScope!.tablelessCategoryIds;
       let restrictedKdsPayload =
         currentUser.role === 'chef' || categoryIds.length > 0 || stationIds.length > 0;
+      let reconciledEvent: { orderId: string; status: string } | null = null;
 
+      let autoCompletedOrderId: string | null = null;
       const orderData = withTxn(() => {
         const liveUser = db
           .prepare(
@@ -214,7 +222,7 @@ router.patch(
         }
         categoryIds = hasRole(liveUser.role, ROLE_ACCESS.ownerManager)
           ? []
-          : parseCategoryIds(liveUser.category_ids);
+          : expandCategoryIdsWithSubcategories(db, parseCategoryIds(liveUser.category_ids));
         const liveStationIds = getUserKdsStationIds(db, userId);
         const liveAssignments = hasUserKdsStationAssignments(db, userId);
         if (!liveStationIds || liveAssignments === null)
@@ -273,10 +281,14 @@ router.patch(
             diagnosticCode: 'category_scope_denied',
           });
         }
-        const parentOrder = db.prepare('SELECT id FROM orders WHERE id = ?').get(item.order_id);
-        if (!parentOrder)
+        const parentOrderState = getKdsItemParentOrderState(db, item.order_id);
+        if (parentOrderState === 'missing')
           throw Object.assign(new Error('ORPHANED_ORDER_ITEM'), {
             diagnosticCode: 'orphaned_order',
+          });
+        if (parentOrderState === 'unreleased')
+          throw Object.assign(new Error('UNRELEASED_ORDER_ITEM'), {
+            diagnosticCode: 'order_unreleased',
           });
         let orderStationId: string | null | undefined;
         if (stationIds.length > 0) {
@@ -305,21 +317,43 @@ router.patch(
             });
           }
         }
+        if (Number(item.requires_kitchen ?? 1) === 0) {
+          throw Object.assign(new Error('NON_KITCHEN_KDS_ITEM'), {
+            diagnosticCode: 'item_immutable',
+          });
+        }
 
+        const updatedAt = now();
         const updateResult =
           expectedStatus === undefined
             ? db
                 .prepare(
                   "UPDATE order_items SET status = ?, updated_at = ? WHERE id = ? AND status NOT IN ('voided', 'void_adjustment', 'completed', 'cancelled', 'refunded')",
                 )
-                .run(status, now(), itemId)
+                .run(status, updatedAt, itemId)
             : db
                 .prepare(
                   'UPDATE order_items SET status = ?, updated_at = ? WHERE id = ? AND status = ?',
                 )
-                .run(status, now(), itemId, expectedStatus);
+                .run(status, updatedAt, itemId, expectedStatus);
         if (updateResult.changes !== 1)
           throw Object.assign(new Error('STATUS_CONFLICT'), { diagnosticCode: 'status_conflict' });
+        recordItemStatusChange(db, {
+          item,
+          status,
+          actorUserId: String((req as Request & { user: { userId: unknown } }).user.userId),
+        });
+
+        const reconcile = reconcileActiveOrderStatusFromItems(db, item.order_id, userId);
+        if (reconcile.changed && reconcile.status) {
+          reconciledEvent = { orderId: String(item.order_id), status: reconcile.status };
+        }
+        if (
+          status === 'served' &&
+          completeSettledReleasedOrderIfServed(db, item.order_id, updatedAt)
+        ) {
+          autoCompletedOrderId = String(item.order_id);
+        }
 
         const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(item.order_id) as any;
 
@@ -328,7 +362,7 @@ router.patch(
         SELECT oi.*, p.category_id
         FROM order_items oi
         LEFT JOIN products p ON p.id = oi.product_id
-        WHERE oi.order_id = ?
+        WHERE oi.order_id = ? AND oi.requires_kitchen = 1
       `)
           .all(item.order_id) as any[];
         const visibleItems = rawItems
@@ -389,10 +423,22 @@ router.patch(
       }
 
       operationCommitted = true;
+      if (reconciledEvent) {
+        try {
+          cloudSync.recordOrderChanged(
+            (reconciledEvent as { orderId: string; status: string }).orderId,
+            `order.${(reconciledEvent as { orderId: string; status: string }).status}`,
+          );
+        } catch {}
+      }
       notifyKdsUpdate();
+      if (autoCompletedOrderId) {
+        cloudSync.recordOrderChanged(autoCompletedOrderId, 'order.completed');
+      }
 
       res.json({ order: orderData });
     } catch (error: any) {
+      res.locals.postHogError = error;
       const diagnosticCode =
         typeof error?.diagnosticCode === 'string' ? error.diagnosticCode : null;
       if (diagnosticCode) {
@@ -434,10 +480,20 @@ router.patch(
           return res
             .status(400)
             .json({ error: 'This terminal item cannot be updated from KDS', ...diagnostic });
+        if (error.message === 'NON_KITCHEN_KDS_ITEM')
+          return res.status(400).json({
+            error: 'Ready-made items do not go through the kitchen and cannot be updated from KDS',
+            ...diagnostic,
+          });
         if (error.message === 'ORPHANED_ORDER_ITEM')
           return res
             .status(404)
             .json({ error: 'Order item is not attached to an order', ...diagnostic });
+        if (error.message === 'UNRELEASED_ORDER_ITEM')
+          return res.status(409).json({
+            error: UNRELEASED_KDS_ORDER_ITEM_ERROR,
+            ...diagnostic,
+          });
         if (error.message === 'STATUS_CONFLICT')
           return res
             .status(409)
@@ -460,11 +516,22 @@ router.patch(
       if (error.message === 'TERMINAL_KDS_ITEM') {
         return res.status(400).json({ error: 'This terminal item cannot be updated from KDS' });
       }
+      if (error.message === 'NON_KITCHEN_KDS_ITEM') {
+        return res.status(400).json({
+          error: 'Ready-made items do not go through the kitchen and cannot be updated from KDS',
+        });
+      }
       if (error.message === 'ORPHANED_ORDER_ITEM') {
         return res.status(404).json({ error: 'Order item is not attached to an order' });
       }
+      if (error.message === 'UNRELEASED_ORDER_ITEM') {
+        return res.status(409).json({ error: UNRELEASED_KDS_ORDER_ITEM_ERROR });
+      }
       if (error.message === 'STATUS_CONFLICT') {
         return res.status(409).json({ error: 'Item status changed; refresh and try again' });
+      }
+      if (error?.statusCode === 409) {
+        return res.status(409).json({ error: error.message });
       }
       const capturePoint = operationCommitted
         ? 'fc.backend.kds.item.status.completion'

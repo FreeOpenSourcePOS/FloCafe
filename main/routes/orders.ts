@@ -1,5 +1,6 @@
 import { createHash } from 'crypto';
 import { Router, Request, Response } from 'express';
+import QRCode from 'qrcode';
 import {
   getDatabase,
   generateOrderNumber,
@@ -7,7 +8,6 @@ import {
   parseItemJson,
   parseRowJson,
   withTxn,
-  verifyPin,
   verifyPinAsync,
   getSettingValue,
   insertOrderItemAddons,
@@ -17,21 +17,43 @@ import {
   recordOrderAudit,
   isKdsEnabled,
   registerOrderSearchFunctions,
+  expandCategoryIdsWithSubcategories,
+  getKdsStationRoutingScope,
+  getUserKdsStationIds,
+  hasUserKdsStationAssignments,
+  isKdsStationItemAllowed,
 } from '../db';
+import type { OrderCreateDisplayCode } from '../lib/order-create-display-codes';
+import { orderCreateDisplayCodeFromError } from '../lib/order-create-display-codes';
 import { asyncHandler } from '../middleware/async-handler';
 import {
-  calculateConfiguredChargeTaxes,
+  calculateDocumentTaxes,
   calculateItemTax,
   combineItemAndChargeTaxes,
   getActiveCountryPack,
   getConfiguredChargeTaxCategories,
+  getCountryPackByVersion,
   invertTaxBreakdown,
   invertTaxSnapshot,
   normalizeChargeAmount,
   type Customer,
 } from '../services/tax';
 import { applyPayableRounding } from '../services/tax-engine';
-import { calculateOrderTotals, recomputeOrderTotals } from '../services/orders';
+import {
+  calculateOrderTotals,
+  completedKdsProjectionCutoff,
+  recomputeOrderTotals,
+  reconcileActiveOrderStatusFromItems,
+  releaseTableIfUnoccupied,
+} from '../services/orders';
+import {
+  collectProjectedCompletedOrderIds,
+  parseBoardOrderTypes,
+  parseBoardStatuses,
+  selectBoardEligibleOrderPage,
+  type DisplayFeedCursor,
+} from '../services/customer-display-tokens';
+import { CUSTOMER_DISPLAY_ORDER_TYPES } from '../services/customer-display-config';
 import {
   buildAppliedCharges,
   ChargeValidationError,
@@ -40,6 +62,7 @@ import {
 import {
   adjustProductStock,
   InventoryServiceError,
+  describeStockRefusal,
   resolveInventoryDeduction,
 } from '../services/inventory';
 import {
@@ -47,8 +70,22 @@ import {
   variantUnitPrice,
   type ProductVariant,
 } from '../services/product-variants';
-import { applyRecipeSnapshot, buildRecipeSnapshot, parseRecipeSnapshot } from '../services/recipes';
+import {
+  applyRecipeSnapshot,
+  buildRecipeSnapshot,
+  extractOrderItemCostFromSnapshot,
+  parseRecipeSnapshot,
+  scaleRecipeSnapshot,
+} from '../services/recipes';
+import {
+  carryPriceOverride,
+  ITEM_PRICE_OVERRIDE_PERMISSION,
+  markItemPriceOverridden,
+  parsePriceOverrideInput,
+  type PriceOverrideInput,
+} from '../services/item-price-override';
 import { notifyKdsUpdate, notifyOrderUpdated } from '../services/kds';
+import { isOrderPrepaid } from '../services/service-model';
 import { cloudSync } from '../services/cloud-sync';
 import {
   validateOrderNotes,
@@ -60,27 +97,72 @@ import {
   resolveExpectedPaymentMethodIdentity,
   resolveGuestNumber,
 } from './orders-validation';
-import { hasPermission, requirePermission } from '../services/authorization';
+import { hasPermission, requireAnyPermission, requirePermission } from '../services/authorization';
+import {
+  assertScheduledOrderUnpaidForEdit,
+  decodeScheduledOrdersCursor,
+  encodeScheduledOrdersCursor,
+  isScheduledOrderRow,
+  isUnreleasedOrderRow,
+  releaseScheduledOrder,
+  ScheduledOrderError,
+  validateScheduledOrderRequest,
+} from '../services/scheduled-orders';
 import { ROLE_ACCESS, hasRole } from '../../shared/role-permissions';
 import { isTerminalItemStatus } from '../../shared/order-item-status';
+import { parseCategoryIds } from './auth';
 import { getCurrencyFractionDigits, getCurrencyMinorUnitFactor } from '../countries';
-import { getTenantCurrency, syncUnpaidBillsForOrder } from './bills';
+import {
+  checkKitchenDeliveryStatus,
+  completeExactBalanceSettlement,
+  createOrSyncBillForOrder,
+  getTenantCurrency,
+  paymentMethodCorrectionEligibility,
+  preVerifyKitchenDeliveryPin,
+  syncUnpaidBillsForOrder,
+} from './bills';
 import expressRateLimit from 'express-rate-limit';
 import { randomUUID } from 'crypto';
-import { isAllowedPrivateIp } from '../middleware/security';
-import { isOperationReference, serializeOperationFailure } from '../lib/operation-failure';
+import {
+  isAllowedPrivateIp,
+  checkPinRateLimit,
+  isPinRateLimited,
+  clearPinRateLimit,
+  resetPinRateLimitForTests,
+  withPinVerificationLock,
+  normalizeIpForRateLimit,
+  PIN_MAX_ATTEMPTS,
+  PIN_WINDOW_MS,
+} from '../middleware/security';
+
+export {
+  checkPinRateLimit,
+  isPinRateLimited,
+  clearPinRateLimit,
+  resetPinRateLimitForTests,
+  withPinVerificationLock,
+  PIN_MAX_ATTEMPTS,
+  PIN_WINDOW_MS,
+};
+import {
+  classifySqlitePersistenceFailure,
+  isOperationReference,
+  serializeOperationFailure,
+} from '../lib/operation-failure';
+import { recordAudit } from '../services/audit-log';
+import { emitDomainEvent } from '../services/domain-events';
 
 type PinApproverCandidate = { id: string; role: string; pin_hash: string };
 
 const registeredSearchDatabases = new WeakSet<object>();
 
-function ensureOrderSearchFunctions(dbInstance: any): void {
+function ensureOrderSearchFunctions(dbInstance: ReturnType<typeof getDatabase>): void {
   if (registeredSearchDatabases.has(dbInstance)) return;
   registerOrderSearchFunctions(dbInstance);
   registeredSearchDatabases.add(dbInstance);
 }
 
-function isSearchIndexAvailable(dbInstance: any): boolean {
+function isSearchIndexAvailable(dbInstance: ReturnType<typeof getDatabase>): boolean {
   try {
     const row = dbInstance
       .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'orders_search_fts'")
@@ -109,11 +191,25 @@ export function shouldSkipOrderWriteRateLimit(req: Request): boolean {
   return isAllowedPrivateIp(req.socket?.remoteAddress || '');
 }
 
+const configuredOrderReadLimit = Number.parseInt(
+  process.env.FLO_ORDER_READ_RATE_LIMIT_MAX || '',
+  10,
+);
 const orderReadRateLimit = expressRateLimit({
   windowMs: 60 * 1000,
-  limit: 120,
+  limit:
+    Number.isFinite(configuredOrderReadLimit) && configuredOrderReadLimit > 0
+      ? configuredOrderReadLimit
+      : 120,
   standardHeaders: true,
   legacyHeaders: false,
+});
+const scheduledOrderReadRateLimit = expressRateLimit({
+  windowMs: 60 * 1000,
+  limit: 240,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: ORDER_WRITE_RATE_LIMIT_ERROR,
 });
 const orderWriteRateLimit = expressRateLimit({
   windowMs: 60 * 1000,
@@ -137,27 +233,37 @@ const orderItemCancelRateLimit = expressRateLimit({
 const MAX_ORDER_IDEMPOTENCY_KEY_LENGTH = 128;
 const MAX_ORDER_ITEMS = 200;
 
-function structuredOperationFailure(
+export function structuredOperationFailure(
   req: Request,
   capturePoint: string,
   outcome: 'not_applied' | 'applied',
   error: string,
   displayCode?: string,
+  facts?: Record<string, string | number>,
+  options: { capture?: boolean } = {},
 ): Record<string, unknown> {
   const header = req.get('x-operation-id');
   const correlationId = isOperationReference(header) ? header : randomUUID();
+  const mergedFacts = {
+    ...(displayCode ? { display_code: displayCode } : {}),
+    ...(facts ?? {}),
+  };
   const failure = serializeOperationFailure({
     capture_point: capturePoint,
     outcome,
     correlation_id: correlationId,
-    ...(displayCode ? { facts: { display_code: displayCode } } : {}),
+    ...(Object.keys(mergedFacts).length > 0 ? { facts: mergedFacts } : {}),
   });
   if (!failure) return { error };
-  (req as Request & { diagnosticsCaptured?: boolean }).diagnosticsCaptured = true;
-  try {
-    cloudSync.captureOperationFailure(failure);
-  } catch {
-    /* Diagnostics must not affect order handling. */
+  const responseFacts = { ...failure.facts };
+  delete responseFacts.display_code;
+  if (options.capture !== false) {
+    (req as Request & { diagnosticsCaptured?: boolean }).diagnosticsCaptured = true;
+    try {
+      cloudSync.captureOperationFailure(failure);
+    } catch {
+      /* Diagnostics must not affect order handling. */
+    }
   }
   return {
     error,
@@ -168,7 +274,48 @@ function structuredOperationFailure(
     outcome: failure.outcome,
     correlation_id: failure.correlation_id,
     ...(failure.facts.display_code ? { display_code: failure.facts.display_code } : {}),
+    ...(Object.keys(responseFacts).length > 0 ? { facts: responseFacts } : {}),
   };
+}
+
+/** Answers an unparseable order-write body in the shape the client reads. Not captured: the request is unauthenticated. */
+export function malformedOrderBodyPayload(req: Request): Record<string, unknown> | null {
+  if (req.method !== 'POST') return null;
+  const pathname = req.originalUrl.split('?')[0].replace(/\/+$/, '').toLowerCase();
+  let capturePoint: string;
+  let displayCode: OrderCreateDisplayCode | undefined;
+  if (pathname === '/api/orders') {
+    capturePoint = 'fc.backend.order.create.other_validation';
+    displayCode = 'malformed_body';
+  } else if (/^\/api\/orders\/[^/]+\/items$/.test(pathname)) {
+    capturePoint = 'fc.backend.order.append.validation';
+  } else return null;
+  return structuredOperationFailure(
+    req,
+    capturePoint,
+    'not_applied',
+    'Malformed JSON request body',
+    displayCode,
+    undefined,
+    { capture: false },
+  );
+}
+
+/** Only an unclassified refusal carries a code from the thrown error. */
+const otherValidationCode = (point: string, error: unknown) =>
+  point === 'fc.backend.order.create.other_validation'
+    ? orderCreateDisplayCodeFromError(error)
+    : undefined;
+
+/** A pre-storage order refusal: the closed code says which check refused it. */
+function orderRefusal(req: Request, message: string, displayCode: OrderCreateDisplayCode) {
+  return structuredOperationFailure(
+    req,
+    'fc.backend.order.create.other_validation',
+    'not_applied',
+    message,
+    displayCode,
+  );
 }
 
 /**
@@ -260,7 +407,7 @@ function getStoredOrderReplay(
   if (prior.request_hash !== requestHash) {
     throw Object.assign(
       new Error('Idempotency-Key was already used for a different order request'),
-      { statusCode: 409 },
+      { statusCode: 409, diagnosticCode: 'IDEMPOTENCY_KEY_REUSED' },
     );
   }
   try {
@@ -270,52 +417,14 @@ function getStoredOrderReplay(
   }
 }
 
-// Rate limiting for PIN validation (simple in-memory)
-const pinAttempts = new Map<string, { count: number; resetAt: number }>();
-const PIN_MAX_ATTEMPTS = 5;
-const PIN_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
-
-export function checkPinRateLimit(key: string): boolean {
-  const now = Date.now();
-  // Sweep expired rate limit entries when map grows beyond threshold.
-  if (pinAttempts.size > 500) {
-    for (const [k, v] of pinAttempts.entries()) {
-      if (now > v.resetAt) pinAttempts.delete(k);
-    }
-  }
-  const entry = pinAttempts.get(key);
-  if (!entry || now > entry.resetAt) {
-    pinAttempts.set(key, { count: 1, resetAt: now + PIN_WINDOW_MS });
-    return true;
-  }
-  if (entry.count >= PIN_MAX_ATTEMPTS) return false;
-  entry.count++;
-  return true;
-}
-
-export function isPinRateLimited(key: string): boolean {
-  const entry = pinAttempts.get(key);
-  if (!entry || Date.now() > entry.resetAt) {
-    pinAttempts.delete(key);
-    return false;
-  }
-  return entry.count >= PIN_MAX_ATTEMPTS;
-}
-
-export function clearPinRateLimit(key: string): void {
-  pinAttempts.delete(key);
-}
-
-export function resetPinRateLimitForTests(): void {
-  pinAttempts.clear();
-}
-
 function syncCustomerTagCounts(
-  db: any,
+  db: ReturnType<typeof getDatabase>,
   customerId: string,
   items: { product_id: string; quantity: number }[],
 ) {
-  const row = db.prepare('SELECT tag_counts FROM customers WHERE id = ?').get(customerId) as any;
+  const row = db.prepare('SELECT tag_counts FROM customers WHERE id = ?').get(customerId) as
+    | { tag_counts?: string | null }
+    | undefined;
   if (!row) return;
   let counts: Record<string, number> = {};
   try {
@@ -324,9 +433,9 @@ function syncCustomerTagCounts(
     counts = {};
   }
   for (const item of items) {
-    const product = db
-      .prepare('SELECT tags FROM products WHERE id = ?')
-      .get(item.product_id) as any;
+    const product = db.prepare('SELECT tags FROM products WHERE id = ?').get(item.product_id) as
+      | { tags?: string | null }
+      | undefined;
     if (!product?.tags) continue;
     let tags: string[] = [];
     try {
@@ -421,11 +530,10 @@ function moveOrderItemAddonStock(
       const pool = db.prepare('SELECT stock_quantity FROM addons WHERE id = ?').get(addon.id) as
         | { stock_quantity: number }
         | undefined;
-      throw Object.assign(
-        new Error(
-          `Add-on "${addon.name}" is out of stock (requested ${quantity}, available ${Number(pool?.stock_quantity ?? 0)})`,
-        ),
-        { statusCode: 400 },
+      throw new InventoryServiceError(
+        400,
+        `Add-on "${addon.name}" is out of stock (requested ${quantity}, available ${Number(pool?.stock_quantity ?? 0)})`,
+        describeStockRefusal('addon', Number(pool?.stock_quantity ?? 0)),
       );
     }
   }
@@ -446,11 +554,12 @@ function orderItemAddonStockLines(
 }
 
 /** Resolves and validates item add-ons against catalog to enforce authoritative pricing. */
-function resolveItemAddons(
+export function resolveItemAddons(
   db: ReturnType<typeof getDatabase>,
   productId: string,
   addons: any[] | null | undefined,
   itemQuantity: unknown,
+  options?: { deferStockDeduction?: boolean },
 ): {
   id: string;
   name: string;
@@ -485,6 +594,7 @@ function resolveItemAddons(
     inventory_deducted_quantity: number;
   }[] = [];
   const groupSelections = new Map<string, { totalQty: number; hasMultiQty: boolean }>();
+  const addonQuantities = new Map<string, number>();
 
   for (const addon of addonInputs) {
     if (!addon) continue;
@@ -525,7 +635,10 @@ function resolveItemAddons(
 
     const quantity = addon.quantity ?? 1;
     if (typeof quantity !== 'number' || !Number.isInteger(quantity) || quantity <= 0) {
-      throw new Error(`Invalid add-on quantity for "${catalog.name}": must be a positive integer`);
+      throw Object.assign(
+        new Error(`Invalid add-on quantity for "${catalog.name}": must be a positive integer`),
+        { statusCode: 400, diagnosticCode: 'ADDON_QUANTITY_INVALID' },
+      );
     }
 
     // One tracked add-on on a line consumes a whole item's worth: three burgers
@@ -535,13 +648,15 @@ function resolveItemAddons(
     const unitCount = Number(itemQuantity);
     const requirement = Number.isFinite(unitCount) && unitCount > 0 ? unitCount * quantity : 0;
     let inventoryDeductedQuantity = 0;
-    if (Number(catalog.track_inventory) === 1) {
+    if (Number(catalog.track_inventory) === 1 && !options?.deferStockDeduction) {
       const available = Number(catalog.stock_quantity ?? 0);
       // Refusing is the point: a tracked add-on with nothing left must not be
       // silently substituted, so there is no variant-style fallback here.
       if (requirement - available > 1e-8) {
-        throw new Error(
+        throw new InventoryServiceError(
+          400,
           `Add-on "${catalog.name}" is out of stock (requested ${requirement}, available ${available})`,
+          describeStockRefusal('addon', available),
         );
       }
       inventoryDeductedQuantity = requirement;
@@ -556,10 +671,12 @@ function resolveItemAddons(
     });
 
     const qty = Math.max(1, Math.floor(quantity));
+    const addonTotalQty = (addonQuantities.get(catalog.id) || 0) + qty;
+    addonQuantities.set(catalog.id, addonTotalQty);
     const current = groupSelections.get(addonGroupId) || { totalQty: 0, hasMultiQty: false };
     groupSelections.set(addonGroupId, {
       totalQty: current.totalQty + qty,
-      hasMultiQty: current.hasMultiQty || qty > 1,
+      hasMultiQty: current.hasMultiQty || addonTotalQty > 1,
     });
   }
 
@@ -568,7 +685,16 @@ function resolveItemAddons(
   for (const groupId of linkedGroupIds) {
     const group = db
       .prepare('SELECT * FROM addon_groups WHERE id = ? AND is_active = 1')
-      .get(groupId) as any;
+      .get(groupId) as
+      | {
+          id: string;
+          name: string;
+          allow_multiple_quantities: number;
+          max_selection: number | null;
+          is_required: number;
+          min_selection: number | null;
+        }
+      | undefined;
     if (!group) continue;
     const selection = groupSelections.get(groupId) || { totalQty: 0, hasMultiQty: false };
 
@@ -607,27 +733,47 @@ router.get(
     try {
       const db = getDatabase();
       const wheres: string[] = [];
-      const params: any[] = [];
+      const params: unknown[] = [];
       const view = typeof req.query.view === 'string' ? req.query.view : 'all';
       if (!['all', 'active', 'unpaid'].includes(view)) {
         return res.status(400).json({ error: 'Invalid view parameter.' });
       }
-      const activeOrderPredicate = `(
-        (orders.status NOT IN ('cancelled', 'completed'))
-        OR (
-          orders.status = 'completed'
-          AND ? = 1
-          AND EXISTS (
-            SELECT 1 FROM order_items AS active_item
-            WHERE active_item.order_id = orders.id
-              AND active_item.status IN ('pending', 'preparing', 'ready')
-          )
-        )
-      )`;
-      if (view === 'active') {
-        wheres.push(activeOrderPredicate);
-        params.push(isKdsEnabled() ? 1 : 0);
-      } else if (view === 'unpaid') {
+      const boardStatuses =
+        req.query.board_status !== undefined ? parseBoardStatuses(req.query.board_status) : null;
+      if (req.query.board_status !== undefined && boardStatuses === null) {
+        return res.status(400).json({ error: 'Invalid board_status parameter.' });
+      }
+      const boardOrderTypes =
+        boardStatuses !== null
+          ? req.query.type !== undefined
+            ? parseBoardOrderTypes(req.query.type)
+            : CUSTOMER_DISPLAY_ORDER_TYPES
+          : null;
+      if (boardStatuses !== null && boardOrderTypes === null) {
+        return res.status(400).json({ error: 'Invalid type parameter.' });
+      }
+      const statusQuery = typeof req.query.status === 'string' ? req.query.status : '';
+      const statuses = statusQuery ? statusQuery.split(',') : [];
+      const statusIsActive = statuses.length === 1 && statuses[0] === 'active';
+      if (boardStatuses === null && (view === 'active' || statusIsActive)) {
+        wheres.push(`orders.id IN (
+          SELECT ao.id FROM orders AS ao
+          WHERE ao.status IN ('pending', 'preparing', 'ready', 'served')
+          UNION ALL
+          SELECT co.id FROM orders AS co
+          WHERE ? = 1
+            AND +co.status = 'completed'
+            AND co.created_at >= ?
+            AND EXISTS (
+              SELECT 1 FROM order_items AS active_item
+              WHERE active_item.order_id = co.id
+                AND active_item.status IN ('pending', 'preparing', 'ready')
+                AND active_item.quantity > 0
+            )
+        )`);
+        params.push(isKdsEnabled() ? 1 : 0, completedKdsProjectionCutoff());
+      }
+      if (view === 'unpaid') {
         wheres.push("orders.status != 'cancelled'");
         wheres.push(`(
           NOT EXISTS (SELECT 1 FROM bills AS existing_bill WHERE existing_bill.order_id = orders.id)
@@ -640,12 +786,8 @@ router.get(
         )`);
       }
 
-      if (typeof req.query.status === 'string' && req.query.status) {
-        const statuses = req.query.status.split(',');
-        if (statuses.length === 1 && statuses[0] === 'active') {
-          wheres.push(activeOrderPredicate);
-          params.push(isKdsEnabled() ? 1 : 0);
-        } else if (statuses.length === 1) {
+      if (statuses.length > 0 && !statusIsActive) {
+        if (statuses.length === 1) {
           wheres.push('orders.status = ?');
           params.push(statuses[0]);
         } else {
@@ -653,9 +795,19 @@ router.get(
           params.push(...statuses);
         }
       }
-      if (req.query.type) {
-        wheres.push('orders.type = ?');
-        params.push(req.query.type);
+      if (boardStatuses === null && req.query.type) {
+        const typeValues =
+          typeof req.query.type === 'string' ? req.query.type.split(',').filter(Boolean) : [];
+        if (typeValues.length === 1) {
+          wheres.push('orders.type = ?');
+          params.push(typeValues[0]);
+        } else if (typeValues.length > 1) {
+          wheres.push(`orders.type IN (${typeValues.map(() => '?').join(',')})`);
+          params.push(...typeValues);
+        } else {
+          wheres.push('orders.type = ?');
+          params.push(req.query.type);
+        }
       }
       const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
       if (search) {
@@ -676,19 +828,20 @@ router.get(
         )
       )`;
 
-        const isEligible = [...search].length >= 3 && (!isPhoneSearch || phoneDigits.length >= 3);
+        const isPrintableAscii = /^[\x20-\x7E]+$/.test(search) && !/[iI]$/.test(search);
+        const isEligible = isPrintableAscii && search.length >= 3;
         const hasFts = isEligible && isSearchIndexAvailable(db);
 
         if (hasFts) {
           let candidateClause: string;
-          const candidateParams: any[] = [];
+          const candidateParams: unknown[] = [];
+          const ftsSearch = '"' + search.replace(/"/g, '""') + '"';
 
           if (isPhoneSearch) {
             // For phone searches, customer phone strings may contain varied formatting
             // (e.g. "+1/555 ext 0199"). Querying customers table with digit UDF efficiently
             // identifies matching customer IDs across the small customers table, avoiding a
             // full orders scan while preserving full parity across phone formats.
-            const ftsSearch = '"' + phoneDigits.replace(/"/g, '""') + '"';
             candidateClause = `(
               orders.id IN (SELECT rowid FROM orders_search_fts WHERE orders_search_fts MATCH ?)
               OR orders.customer_id IN (
@@ -700,7 +853,6 @@ router.get(
             )`;
             candidateParams.push(ftsSearch, phoneDigits, phoneDigits, search);
           } else {
-            const ftsSearch = '"' + search.replace(/"/g, '""') + '"';
             candidateClause = `(
               orders.id IN (SELECT rowid FROM orders_search_fts WHERE orders_search_fts MATCH ?)
               OR orders.customer_id IN (
@@ -751,6 +903,7 @@ router.get(
       }
       // Cursor pagination: `before` / `after` are ORDER BY keys (created_at),
       // composed with `id` to break ties when many orders share a second.
+      let beforeCursor: DisplayFeedCursor | null = null;
       if (typeof req.query.before_id === 'string' && /^\d+$/.test(req.query.before_id)) {
         const oid = parseInt(req.query.before_id, 10);
         if (Number.isSafeInteger(oid) && oid > 0) {
@@ -758,13 +911,11 @@ router.get(
             | { created_at: string }
             | undefined;
           if (ref) {
-            wheres.push('(orders.created_at, orders.id) < (?, ?)');
-            params.push(ref.created_at, oid);
+            beforeCursor = { created_at: ref.created_at, id: oid };
           }
         }
       }
 
-      const whereSql = wheres.length > 0 ? `WHERE ${wheres.join(' AND ')}` : '';
       // Limit per-page items with default 50 and maximum 500.
       const requestedPerPage = req.query.per_page
         ? parseInt(req.query.per_page as string, 10)
@@ -773,6 +924,70 @@ router.get(
         Number.isInteger(requestedPerPage) && requestedPerPage > 0
           ? Math.min(requestedPerPage, 500)
           : 50;
+
+      if (boardStatuses !== null && boardOrderTypes !== null && wheres.length === 0) {
+        const { pageRows, hasMore } = selectBoardEligibleOrderPage(db, {
+          statuses: boardStatuses,
+          orderTypes: boardOrderTypes,
+          cursor: beforeCursor,
+          limit: perPage,
+        });
+        if (pageRows.length === 0) {
+          return res.json({ orders: [] });
+        }
+        const idPlaceholders = pageRows.map(() => '?').join(',');
+        type OrderRow = { id: number } & Record<string, unknown>;
+        const fetchedOrders = db
+          .prepare(`SELECT orders.* FROM orders WHERE orders.id IN (${idPlaceholders})`)
+          .all(...pageRows.map((row) => row.id)) as OrderRow[];
+        const orderById = new Map(fetchedOrders.map((order) => [Number(order.id), order]));
+        const pageOrders = pageRows
+          .map((row) => orderById.get(row.id))
+          .filter((order): order is OrderRow => order !== undefined);
+        const nextCursor =
+          hasMore && pageOrders.length > 0 ? pageOrders[pageOrders.length - 1].id : null;
+        const ordersWithRelations = batchHydrateOrders(db, pageOrders);
+        return res.json({
+          orders: ordersWithRelations,
+          ...(nextCursor !== null && { nextCursor }),
+        });
+      }
+
+      if (boardStatuses !== null && boardOrderTypes !== null) {
+        const boardPlaceholders = boardStatuses.map(() => '?').join(',');
+        const boardOrderTypePlaceholders = boardOrderTypes.map(() => '?').join(',');
+        const projectedCompletedIds = collectProjectedCompletedOrderIds(
+          db,
+          boardStatuses,
+          beforeCursor,
+          boardOrderTypes,
+        );
+        if (projectedCompletedIds.length > 0) {
+          wheres.push(`orders.id IN (
+            SELECT ao.id FROM orders AS ao
+            WHERE ao.status IN (${boardPlaceholders})
+              AND ao.release_status = 'released'
+              AND +ao.type IN (${boardOrderTypePlaceholders})
+            UNION ALL
+            SELECT CAST(value AS INTEGER) FROM json_each(?)
+          )`);
+          params.push(...boardStatuses, ...boardOrderTypes, JSON.stringify(projectedCompletedIds));
+        } else {
+          wheres.push(`orders.id IN (
+            SELECT ao.id FROM orders AS ao
+            WHERE ao.status IN (${boardPlaceholders})
+              AND ao.release_status = 'released'
+              AND +ao.type IN (${boardOrderTypePlaceholders})
+          )`);
+          params.push(...boardStatuses, ...boardOrderTypes);
+        }
+      }
+      if (beforeCursor) {
+        wheres.push('(orders.created_at, orders.id) < (?, ?)');
+        params.push(beforeCursor.created_at, beforeCursor.id);
+      }
+
+      const whereSql = wheres.length > 0 ? `WHERE ${wheres.join(' AND ')}` : '';
       const perPagePlusOne = perPage + 1;
 
       const orders = db
@@ -795,7 +1010,8 @@ router.get(
         orders: ordersWithRelations,
         ...(nextCursor !== null && { nextCursor }),
       });
-    } catch (error: any) {
+    } catch (error: unknown) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -823,7 +1039,12 @@ type ProductRow = TaxProductRow & {
   name: string;
   sku: string | null;
   price: string | number;
+  requires_kitchen?: number | null;
 };
+
+function productRequiresKitchen(product: { requires_kitchen?: number | null }): boolean {
+  return product.requires_kitchen !== 0;
+}
 
 interface OrderItemInput {
   product_id: string;
@@ -834,6 +1055,8 @@ interface OrderItemInput {
   variant_selection?: unknown;
   modifier_selection?: unknown;
   special_instructions?: string | null;
+  /** Owner-only manual selling price, applied instead of the menu price. */
+  price_override?: { price?: unknown; reason?: unknown } | null;
   guest_number?: number | null;
   recipe_snapshot?: unknown;
   inventory_deducted_quantity?: number;
@@ -850,6 +1073,29 @@ interface OrderItemInput {
     | null;
 }
 
+function assertProductAvailableForSale(product: {
+  id: string;
+  name?: string | null;
+  deleted_at?: string | null;
+  is_active?: number | boolean | null;
+}): void {
+  const label = product.name || product.id;
+  if (product.deleted_at) {
+    throw Object.assign(new Error(`Product "${label}" is no longer available in the catalog.`), {
+      statusCode: 409,
+      code: 'PRODUCT_UNAVAILABLE',
+      diagnosticCode: 'PRODUCT_UNAVAILABLE',
+    });
+  }
+  if (Number(product.is_active) !== 1) {
+    throw Object.assign(new Error(`Product "${label}" is currently inactive.`), {
+      statusCode: 409,
+      code: 'PRODUCT_INACTIVE',
+      diagnosticCode: 'PRODUCT_INACTIVE',
+    });
+  }
+}
+
 function insertOrderItems(
   db: ReturnType<typeof getDatabase>,
   orderId: string | number,
@@ -861,8 +1107,12 @@ function insertOrderItems(
     actorUserId: string;
     initialStatus?: string;
     preserveUnitPrice?: boolean;
+    /** Whether the actor may apply `price_override` to new lines. */
+    canOverridePrice?: boolean;
     /** Quantity reductions keep the stored variant/add-on selections verbatim. */
     preserveSelections?: boolean;
+    /** Scheduled orders defer product/add-on/recipe stock depletion until release. */
+    deferStockDeduction?: boolean;
   },
 ): (number | bigint)[] {
   const { tenantInfo, customer, isOnlineOrder, actorUserId } = context;
@@ -870,8 +1120,8 @@ function insertOrderItems(
   const insertItem = db.prepare(`
   INSERT INTO order_items (order_id, product_id, variant_id, product_name, product_sku, unit_price, quantity, inventory_deducted_quantity, inventory_product_id, inventory_variant_id,
     subtotal, tax_amount, tax_breakdown, tax_snapshot, tax_type, discount_amount, total, variant_selection,
-    modifier_selection, special_instructions, guest_number, recipe_snapshot, status, created_at, updated_at)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    modifier_selection, special_instructions, guest_number, recipe_snapshot, ingredient_cost, ingredient_cost_known, status, created_at, updated_at, requires_kitchen)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `);
 
   const insertedItemIds: (number | bigint)[] = [];
@@ -883,6 +1133,9 @@ function insertOrderItems(
       throw Object.assign(new Error(`Product ${item.product_id} not found`), {
         statusCode: 404,
       });
+    }
+    if (!context.preserveSelections) {
+      assertProductAvailableForSale(product);
     }
     const quantity = item.quantity;
     // Item discounts are applied via dedicated discount routes, not creation;
@@ -905,13 +1158,28 @@ function insertOrderItems(
       allowInactive: !!context.preserveSelections,
       allowUnselected: !!context.preserveSelections,
     });
-    const unitPrice = context.preserveUnitPrice
+    let unitPrice = context.preserveUnitPrice
       ? Number(item.unit_price)
       : variant
         ? variantUnitPrice(variant, isOnlineOrder)
         : parseFloat(String(product.price));
-    const deduction =
-      context.preserveSelections && typeof item.inventory_deducted_quantity === 'number'
+    const menuUnitPrice = unitPrice;
+    let priceOverride: PriceOverrideInput | null = null;
+    if (item.price_override !== undefined && item.price_override !== null) {
+      if (!context.canOverridePrice) {
+        throw Object.assign(new Error('Only the owner can override item prices'), {
+          statusCode: 403,
+        });
+      }
+      priceOverride = parsePriceOverrideInput(
+        item.price_override,
+        getCurrencyFractionDigits(getTenantCurrency()),
+      );
+      unitPrice = priceOverride.price;
+    }
+    const deduction = context.deferStockDeduction
+      ? null
+      : context.preserveSelections && typeof item.inventory_deducted_quantity === 'number'
         ? item.inventory_deducted_quantity > 0
           ? {
               productId: item.inventory_target_product_id ?? product.id,
@@ -962,10 +1230,13 @@ function insertOrderItems(
       : null;
 
     const itemCreatedAt = now();
-    const recipeSnapshot =
-      context.preserveSelections && item.recipe_snapshot !== undefined
+    const recipeSnapshot = context.deferStockDeduction
+      ? null
+      : context.preserveSelections && item.recipe_snapshot !== undefined
         ? (item.recipe_snapshot as ReturnType<typeof buildRecipeSnapshot>)
         : buildRecipeSnapshot(db, product.id, quantity, variant?.recipe_multiplier ?? 1);
+    const { ingredientCost, ingredientCostKnown } =
+      extractOrderItemCostFromSnapshot(recipeSnapshot);
     const insertItemResult = insertItem.run(
       orderId,
       product.id,
@@ -993,39 +1264,63 @@ function insertOrderItems(
       item.special_instructions || null,
       resolveGuestNumber(item.guest_number),
       recipeSnapshot ? JSON.stringify(recipeSnapshot) : null,
-      initialStatus,
+      ingredientCost,
+      ingredientCostKnown,
+      productRequiresKitchen(product) ? initialStatus : 'served',
       itemCreatedAt,
       itemCreatedAt,
+      productRequiresKitchen(product) ? 1 : 0,
     );
     insertOrderItemAddons(db, insertItemResult.lastInsertRowid, item.addons, itemCreatedAt);
     insertedItemIds.push(insertItemResult.lastInsertRowid);
-
-    if (deduction) {
-      adjustProductStock(db, {
-        productId: deduction.productId,
-        variantId: deduction.variantId ?? null,
-        quantityDelta: -deduction.deductedQuantity,
-        movementType: 'sale',
-        referenceType: 'order_item',
-        referenceId: String(insertItemResult.lastInsertRowid),
-        actorUserId: actorUserId,
-        createdAt: itemCreatedAt,
+    if (priceOverride) {
+      markItemPriceOverridden(db, insertItemResult.lastInsertRowid, {
+        originalUnitPrice: menuUnitPrice,
+        reason: priceOverride.reason,
+        actorUserId,
+        at: itemCreatedAt,
+      });
+      recordOrderAudit(db, {
+        orderId,
+        orderItemId: Number(insertItemResult.lastInsertRowid),
+        actorUserId,
+        action: 'item_price_overridden',
+        details: {
+          original_unit_price: menuUnitPrice,
+          new_unit_price: priceOverride.price,
+          reason: priceOverride.reason,
+        },
       });
     }
-    moveOrderItemAddonStock(db, (item.addons ?? []) as AddonStockLine[], {
-      direction: 'deplete',
-      actorUserId: actorUserId,
-      referenceId: String(insertItemResult.lastInsertRowid),
-      createdAt: itemCreatedAt,
-    });
 
-    if (recipeSnapshot) {
-      applyRecipeSnapshot(db, recipeSnapshot, {
+    if (!context.deferStockDeduction) {
+      if (deduction) {
+        adjustProductStock(db, {
+          productId: deduction.productId,
+          variantId: deduction.variantId ?? null,
+          quantityDelta: -deduction.deductedQuantity,
+          movementType: 'sale',
+          referenceType: 'order_item',
+          referenceId: String(insertItemResult.lastInsertRowid),
+          actorUserId: actorUserId,
+          createdAt: itemCreatedAt,
+        });
+      }
+      moveOrderItemAddonStock(db, (item.addons ?? []) as AddonStockLine[], {
         direction: 'deplete',
         actorUserId: actorUserId,
         referenceId: String(insertItemResult.lastInsertRowid),
         createdAt: itemCreatedAt,
       });
+
+      if (recipeSnapshot) {
+        applyRecipeSnapshot(db, recipeSnapshot, {
+          direction: 'deplete',
+          actorUserId: actorUserId,
+          referenceId: String(insertItemResult.lastInsertRowid),
+          createdAt: itemCreatedAt,
+        });
+      }
     }
   }
   return insertedItemIds;
@@ -1040,6 +1335,44 @@ interface EditableOrderRow extends EngineChargeOrderRow {
   discount_type: string | null;
   discount_value: number | null;
   delivery_charge: number | null;
+  scheduled_for?: string | null;
+  release_status?: string | null;
+  released_at?: string | null;
+  release_blocked_reason?: string | null;
+}
+
+function resolveOrderLevelDiscountAmount(
+  order: {
+    subtotal?: number | null;
+    discount_amount?: number | null;
+    discount_type?: string | null;
+    discount_value?: number | null;
+  },
+  subtotal: number,
+  decimals: number,
+): number {
+  if (subtotal <= 0) return 0;
+  const existingDiscountAmount = Number(order.discount_amount || 0);
+  const configuredValue = Number(order.discount_value || 0);
+  if (order.discount_type === 'percentage') {
+    if (configuredValue > 0) {
+      return Math.min(subtotal, Number(((subtotal * configuredValue) / 100).toFixed(decimals)));
+    }
+    const previousSubtotal = Number(order.subtotal || 0);
+    if (existingDiscountAmount > 0 && previousSubtotal > 0) {
+      return Math.min(
+        subtotal,
+        Number((existingDiscountAmount * (subtotal / previousSubtotal)).toFixed(decimals)),
+      );
+    }
+    return 0;
+  }
+  const flatDiscount =
+    order.discount_type === 'amount' && configuredValue > 0
+      ? configuredValue
+      : existingDiscountAmount;
+  if (flatDiscount <= 0) return 0;
+  return Math.min(subtotal, Number(flatDiscount.toFixed(decimals)));
 }
 
 interface OrderItemRow {
@@ -1064,12 +1397,16 @@ function cancelOrderItemAndRestoreStock(
   currentItem: OrderItemRow,
   actorId: string,
   reason: string | undefined,
+  options?: { skipStockRestore?: boolean },
 ): void {
   // Cancel the item and restore the inventory quantity recorded when it was added.
   db.prepare("UPDATE order_items SET status = 'cancelled', updated_at = ? WHERE id = ?").run(
     now(),
     currentItem.id,
   );
+  if (options?.skipStockRestore) {
+    return;
+  }
 
   const inventoryTarget =
     currentItem.inventory_deducted_quantity > 0 ? orderItemInventoryTarget(db, currentItem) : null;
@@ -1144,6 +1481,7 @@ function batchHydrateOrders(db: ReturnType<typeof getDatabase>, orders: any[]) {
     .all(...ids) as any[];
   for (const b of billRows) {
     const parsed = parseRowJson(b);
+    parsed.payment_method_correction = paymentMethodCorrectionEligibility(db, parsed);
     const siblings = billsByOrderId.get(parsed.order_id) || [];
     siblings.push(parsed);
     billsByOrderId.set(parsed.order_id, siblings);
@@ -1266,6 +1604,332 @@ function batchHydrateOrders(db: ReturnType<typeof getDatabase>, orders: any[]) {
 }
 
 router.get(
+  '/scheduled',
+  scheduledOrderReadRateLimit,
+  requirePermission('orders.read'),
+  (req: Request, res: Response) => {
+    try {
+      const db = getDatabase();
+
+      let limit = 200;
+      const rawLimit = req.query.limit;
+      if (typeof rawLimit === 'string') {
+        const parsedLimit = parseInt(rawLimit, 10);
+        if (Number.isFinite(parsedLimit) && parsedLimit > 0) {
+          limit = Math.min(parsedLimit, 200);
+        }
+      }
+
+      let cursor: ReturnType<typeof decodeScheduledOrdersCursor> = null;
+      if (typeof req.query.cursor === 'string' && req.query.cursor.trim()) {
+        cursor = decodeScheduledOrdersCursor(req.query.cursor.trim());
+        if (!cursor) {
+          return res.status(400).json({ error: 'Invalid cursor', code: 'INVALID_CURSOR' });
+        }
+      }
+
+      const countRow = db
+        .prepare(
+          `SELECT
+             COUNT(CASE WHEN release_status = 'scheduled' THEN 1 END) AS scheduled_count,
+             COUNT(CASE WHEN release_status = 'blocked' THEN 1 END) AS blocked_count
+           FROM orders
+           WHERE release_status IN ('scheduled', 'blocked')
+             AND scheduled_for IS NOT NULL
+             AND status NOT IN ('cancelled', 'completed')`,
+        )
+        .get() as { scheduled_count: number; blocked_count: number } | undefined;
+
+      const scheduled_count = countRow?.scheduled_count ?? 0;
+      const blocked_count = countRow?.blocked_count ?? 0;
+
+      let sql = `SELECT * FROM orders
+                 WHERE release_status IN ('scheduled', 'blocked')
+                   AND scheduled_for IS NOT NULL
+                   AND status NOT IN ('cancelled', 'completed')`;
+      const params: unknown[] = [];
+
+      if (cursor) {
+        sql += ` AND (
+          (CASE WHEN release_status = 'blocked' THEN 0 ELSE 1 END > ?)
+          OR (
+            (CASE WHEN release_status = 'blocked' THEN 0 ELSE 1 END = ?)
+            AND (
+              (COALESCE(scheduled_for, '') > ?)
+              OR (COALESCE(scheduled_for, '') = ? AND id > ?)
+            )
+          )
+        )`;
+        params.push(
+          cursor.rank,
+          cursor.rank,
+          cursor.scheduled_for,
+          cursor.scheduled_for,
+          cursor.id,
+        );
+      }
+
+      sql += ` ORDER BY CASE WHEN release_status = 'blocked' THEN 0 ELSE 1 END ASC,
+                        scheduled_for ASC,
+                        id ASC
+               LIMIT ?`;
+      params.push(limit + 1);
+
+      const rows = (db.prepare(sql).all(...params) as Record<string, unknown>[]).map(parseRowJson);
+      const hasMore = rows.length > limit;
+      const pageRows = hasMore ? rows.slice(0, limit) : rows;
+      const next_cursor =
+        hasMore && pageRows.length > 0
+          ? encodeScheduledOrdersCursor({
+              rank: pageRows[pageRows.length - 1].release_status === 'blocked' ? 0 : 1,
+              scheduled_for: String(pageRows[pageRows.length - 1].scheduled_for || ''),
+              id: Number(pageRows[pageRows.length - 1].id),
+            })
+          : null;
+
+      const orders = batchHydrateOrders(db, pageRows);
+      res.json({
+        orders,
+        next_cursor,
+        scheduled_count,
+        blocked_count,
+      });
+    } catch (error: unknown) {
+      res.locals.postHogError = error;
+      console.error('[API] Internal error:', error);
+      res.status(500).json({ error: 'Failed to load scheduled orders' });
+    }
+  },
+);
+
+router.get(
+  '/awaiting-payment',
+  orderReadRateLimit,
+  requirePermission('orders.read'),
+  (req: Request, res: Response) => {
+    try {
+      const db = getDatabase();
+
+      let limit = 50;
+      const rawLimit = req.query.limit;
+      if (typeof rawLimit === 'string') {
+        const parsedLimit = parseInt(rawLimit, 10);
+        if (Number.isFinite(parsedLimit) && parsedLimit > 0) {
+          limit = Math.min(parsedLimit, 200);
+        }
+      }
+
+      const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+
+      let cursor: { rank: number; created_at: string; id: number } | null = null;
+      if (typeof req.query.cursor === 'string' && req.query.cursor.trim()) {
+        try {
+          const decoded = JSON.parse(
+            Buffer.from(req.query.cursor.trim(), 'base64').toString('utf8'),
+          );
+          if (
+            typeof decoded.rank === 'number' &&
+            typeof decoded.created_at === 'string' &&
+            typeof decoded.id === 'number'
+          ) {
+            cursor = decoded;
+          }
+        } catch {
+          return res.status(400).json({ error: 'Invalid cursor', code: 'INVALID_CURSOR' });
+        }
+      }
+
+      const countRow = db
+        .prepare(
+          `SELECT
+             COUNT(CASE WHEN o.checkout_stage = 'awaiting_payment' THEN 1 END) AS awaiting_count,
+             COUNT(CASE WHEN o.release_status = 'blocked' AND o.dispatch_policy = 'on_payment' THEN 1 END) AS blocked_count
+           FROM orders o
+           WHERE (o.checkout_stage = 'awaiting_payment' OR (o.release_status = 'blocked' AND o.dispatch_policy = 'on_payment'))
+             AND o.status NOT IN ('cancelled', 'completed')`,
+        )
+        .get() as { awaiting_count: number; blocked_count: number } | undefined;
+
+      const awaiting_count = countRow?.awaiting_count ?? 0;
+      const blocked_count = countRow?.blocked_count ?? 0;
+      const total_count = awaiting_count + blocked_count;
+
+      let sql = `
+        SELECT
+          o.id,
+          o.order_number,
+          o.type,
+          o.table_id,
+          t.number AS table_name,
+          o.customer_id,
+          c.name AS customer_name,
+          c.phone AS customer_phone,
+          o.scheduled_for,
+          o.total,
+          o.total AS total_amount,
+          o.round_off,
+          o.checkout_stage,
+          o.dispatch_policy,
+          o.release_status,
+          o.release_blocked_reason,
+          o.created_at,
+          o.updated_at,
+          b.id AS bill_id,
+          b.bill_number,
+          COALESCE(b.paid_amount, 0) AS paid_amount,
+          COALESCE(b.balance, o.total) AS balance,
+          COALESCE(b.payment_status, 'unpaid') AS bill_payment_status
+        FROM orders o
+        LEFT JOIN tables t ON t.id = o.table_id
+        LEFT JOIN customers c ON c.id = o.customer_id
+        LEFT JOIN bills b ON b.id = COALESCE(
+          (SELECT id FROM bills WHERE order_id = o.id AND payment_status NOT IN ('paid', 'refunded') ORDER BY id ASC LIMIT 1),
+          (SELECT id FROM bills WHERE order_id = o.id ORDER BY id ASC LIMIT 1)
+        )
+        WHERE (o.checkout_stage = 'awaiting_payment' OR (o.release_status = 'blocked' AND o.dispatch_policy = 'on_payment'))
+          AND o.status NOT IN ('cancelled', 'completed')
+      `;
+      const params: unknown[] = [];
+
+      if (search) {
+        const searchPattern = `%${search.replace(/[\\%_]/g, '\\$&')}%`;
+        sql += ` AND (o.order_number LIKE ? ESCAPE '\\' OR t.number LIKE ? ESCAPE '\\' OR c.name LIKE ? ESCAPE '\\' OR c.phone LIKE ? ESCAPE '\\')`;
+        params.push(searchPattern, searchPattern, searchPattern, searchPattern);
+      }
+
+      if (cursor) {
+        sql += ` AND (
+          (CASE WHEN o.release_status = 'blocked' THEN 0 ELSE 1 END > ?)
+          OR (
+            (CASE WHEN o.release_status = 'blocked' THEN 0 ELSE 1 END = ?)
+            AND (
+              (o.created_at > ?)
+              OR (o.created_at = ? AND o.id > ?)
+            )
+          )
+        )`;
+        params.push(cursor.rank, cursor.rank, cursor.created_at, cursor.created_at, cursor.id);
+      }
+
+      sql += ` ORDER BY CASE WHEN o.release_status = 'blocked' THEN 0 ELSE 1 END ASC,
+                        o.created_at ASC,
+                        o.id ASC
+               LIMIT ?`;
+      params.push(limit + 1);
+
+      const rows = (db.prepare(sql).all(...params) as Record<string, unknown>[]).map(parseRowJson);
+      const hasMore = rows.length > limit;
+      const pageRows = hasMore ? rows.slice(0, limit) : rows;
+      const next_cursor =
+        hasMore && pageRows.length > 0
+          ? Buffer.from(
+              JSON.stringify({
+                rank: pageRows[pageRows.length - 1].release_status === 'blocked' ? 0 : 1,
+                created_at: String(pageRows[pageRows.length - 1].created_at || ''),
+                id: Number(pageRows[pageRows.length - 1].id),
+              }),
+              'utf8',
+            ).toString('base64')
+          : null;
+      const tickets = pageRows.map((order) => {
+        const paymentTotals = evaluateOrderStatusPaymentBlock(
+          db,
+          order.id,
+          order.total,
+          order.round_off,
+        );
+        return {
+          ...order,
+          ticket_balance: paymentTotals.totalOutstandingMinor / paymentTotals.minorFactor,
+          ticket_paid_amount: paymentTotals.totalCollectedMinor / paymentTotals.minorFactor,
+        };
+      });
+
+      res.json({
+        orders: tickets,
+        tickets,
+        next_cursor,
+        has_more: hasMore,
+        awaiting_count,
+        blocked_count,
+        total_count,
+        counts: {
+          awaiting_count,
+          blocked_count,
+          total_count,
+        },
+      });
+    } catch (error: unknown) {
+      res.locals.postHogError = error;
+      console.error('[API] Awaiting payment queue error:', error);
+      res.status(500).json({ error: 'Failed to load awaiting payment queue' });
+    }
+  },
+);
+
+router.get(
+  '/by-ticket/:ticket',
+  orderReadRateLimit,
+  requirePermission('orders.read'),
+  (req: Request, res: Response) => {
+    try {
+      const db = getDatabase();
+      const rawTicket = String(req.params.ticket || '').trim();
+      const cleanTicket = rawTicket.replace(/^FLOCAFE-TICKET:/i, '').trim();
+
+      if (!cleanTicket) {
+        return res.status(400).json({ error: 'Ticket number is required' });
+      }
+
+      const byParam = String(req.query.by || '').trim();
+      const loadById = byParam === 'id' && /^\d+$/.test(cleanTicket);
+
+      const orderRow = db
+        .prepare(
+          `SELECT * FROM orders
+           WHERE ${loadById ? 'id = ?' : 'order_number = ?'}
+             AND status NOT IN ('cancelled', 'completed')
+             AND checkout_stage = 'awaiting_payment'`,
+        )
+        .get(loadById ? Number(cleanTicket) : cleanTicket) as any;
+
+      if (!orderRow) {
+        return res.status(404).json({ error: 'Ticket not found or already paid' });
+      }
+
+      const [hydrated] = batchHydrateOrders(db, [parseRowJson(orderRow)]);
+      const bills = (
+        db
+          .prepare('SELECT * FROM bills WHERE order_id = ? ORDER BY id ASC')
+          .all(orderRow.id) as any[]
+      ).map(parseRowJson);
+
+      const payableBill = bills.find(
+        (b: any) => b.payment_status !== 'paid' && Number(b.balance || 0) > 0,
+      );
+      const primaryBill = payableBill || bills[0] || null;
+
+      const allBillsSettled =
+        bills.length > 0 &&
+        bills.every((b: any) => b.payment_status === 'paid' && Number(b.balance || 0) <= 0);
+      if (allBillsSettled) {
+        return res.status(404).json({ error: 'Ticket not found or already paid' });
+      }
+
+      res.json({
+        order: hydrated,
+        bill: primaryBill,
+        bills,
+      });
+    } catch (error: unknown) {
+      res.locals.postHogError = error;
+      console.error('[API] Ticket lookup error:', error);
+      res.status(500).json({ error: 'Failed to lookup ticket' });
+    }
+  },
+);
+
+router.get(
   '/:id',
   orderReadRateLimit,
   requirePermission('orders.read'),
@@ -1282,7 +1946,8 @@ router.get(
       // Hydrate relations using batchHydrateOrders.
       const [hydrated] = batchHydrateOrders(db, [order]);
       res.json({ order: hydrated });
-    } catch (error: any) {
+    } catch (error: unknown) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -1293,7 +1958,7 @@ router.post(
   '/',
   orderWriteRateLimit,
   requirePermission('orders.create'),
-  (req: Request, res: Response) => {
+  asyncHandler(async (req: Request, res: Response) => {
     let operationCommitted = false;
     try {
       const body = req.body || {};
@@ -1315,6 +1980,8 @@ router.post(
         delivery_note,
         waived_charge_ids,
         opted_in_charge_ids,
+        dispatch_policy,
+        checkout_stage,
       } = body;
       // Carries optional service charge without automatic calculation policy.
       const idempotencyKey = orderIdempotencyKey(req);
@@ -1326,26 +1993,16 @@ router.post(
       const authenticatedUserId = (req as any).user.userId;
 
       if (!Array.isArray(items) || items.length === 0) {
-        return res
-          .status(400)
-          .json(
-            structuredOperationFailure(
-              req,
-              'fc.backend.order.create.other_validation',
-              'not_applied',
-              'At least one item is required',
-            ),
-          );
+        return res.status(400).json(orderRefusal(req, 'At least one item is required', 'no_items'));
       }
       if (items.length > MAX_ORDER_ITEMS) {
         return res
           .status(400)
           .json(
-            structuredOperationFailure(
+            orderRefusal(
               req,
-              'fc.backend.order.create.other_validation',
-              'not_applied',
               `A maximum of ${MAX_ORDER_ITEMS} items is allowed per request`,
+              'too_many_items',
             ),
           );
       }
@@ -1354,13 +2011,69 @@ router.post(
         return res
           .status(400)
           .json(
-            structuredOperationFailure(
+            orderRefusal(
               req,
-              'fc.backend.order.create.other_validation',
-              'not_applied',
               'Valid type is required (dine_in, takeaway, delivery, online)',
+              'invalid_type',
             ),
           );
+      }
+
+      if (
+        dispatch_policy !== undefined &&
+        dispatch_policy !== null &&
+        !['immediate', 'on_payment'].includes(dispatch_policy)
+      ) {
+        return res
+          .status(400)
+          .json(
+            orderRefusal(
+              req,
+              'Valid dispatch_policy is required (immediate, on_payment)',
+              'invalid_dispatch_policy',
+            ),
+          );
+      }
+      const isOnPayment = dispatch_policy === 'on_payment';
+      if (isOnPayment && type === 'delivery') {
+        return res
+          .status(400)
+          .json(
+            orderRefusal(
+              req,
+              'Multi-counter payment flow is not supported for delivery orders',
+              'dispatch_policy_unsupported',
+            ),
+          );
+      }
+      if (isOnPayment && !['takeaway', 'dine_in'].includes(type)) {
+        return res
+          .status(400)
+          .json(
+            orderRefusal(
+              req,
+              'Multi-counter payment flow is only supported for takeaway and dine-in orders',
+              'dispatch_policy_unsupported',
+            ),
+          );
+      }
+
+      const derivedCheckoutStage = isOnPayment ? 'awaiting_payment' : 'paid';
+      if (checkout_stage !== undefined && checkout_stage !== null) {
+        if (
+          !['building', 'awaiting_payment', 'paid'].includes(checkout_stage) ||
+          checkout_stage !== derivedCheckoutStage
+        ) {
+          return res
+            .status(400)
+            .json(
+              orderRefusal(
+                req,
+                `Invalid checkout_stage: expected '${derivedCheckoutStage}' for dispatch_policy '${isOnPayment ? 'on_payment' : 'immediate'}'`,
+                'invalid_checkout_stage',
+              ),
+            );
+        }
       }
       if (
         guest_count !== undefined &&
@@ -1370,11 +2083,10 @@ router.post(
         return res
           .status(400)
           .json(
-            structuredOperationFailure(
+            orderRefusal(
               req,
-              'fc.backend.order.create.other_validation',
-              'not_applied',
               'guest_count must be a whole number between 1 and 99',
+              'invalid_guest_count',
             ),
           );
       }
@@ -1387,6 +2099,7 @@ router.post(
         delCharge = normalizeChargeAmount(delivery_charge, 'delivery');
         serviceCharge = normalizeChargeAmount(service_charge, 'service_charge');
       } catch (error: unknown) {
+        res.locals.postHogError = error;
         const statusCode =
           typeof error === 'object' &&
           error !== null &&
@@ -1395,16 +2108,7 @@ router.post(
             ? error.statusCode
             : 400;
         const message = error instanceof Error ? error.message : 'Invalid charge amount';
-        return res
-          .status(statusCode)
-          .json(
-            structuredOperationFailure(
-              req,
-              'fc.backend.order.create.other_validation',
-              'not_applied',
-              message,
-            ),
-          );
+        return res.status(statusCode).json(orderRefusal(req, message, 'invalid_charge_amount'));
       }
 
       // Cashier charge decisions taken in the cart travel with the order, so the
@@ -1420,11 +2124,10 @@ router.post(
         return res
           .status(400)
           .json(
-            structuredOperationFailure(
+            orderRefusal(
               req,
-              'fc.backend.order.create.other_validation',
-              'not_applied',
               'waived_charge_ids and opted_in_charge_ids must be arrays of charge ids',
+              'invalid_charge_selection',
             ),
           );
       }
@@ -1438,14 +2141,7 @@ router.post(
       ) {
         return res
           .status(400)
-          .json(
-            structuredOperationFailure(
-              req,
-              'fc.backend.order.create.other_validation',
-              'not_applied',
-              'online_platform must be a string',
-            ),
-          );
+          .json(orderRefusal(req, 'online_platform must be a string', 'invalid_online_platform'));
       }
       if (
         external_order_id !== undefined &&
@@ -1455,12 +2151,7 @@ router.post(
         return res
           .status(400)
           .json(
-            structuredOperationFailure(
-              req,
-              'fc.backend.order.create.other_validation',
-              'not_applied',
-              'external_order_id must be a string',
-            ),
+            orderRefusal(req, 'external_order_id must be a string', 'invalid_external_order_id'),
           );
       }
       if (
@@ -1470,14 +2161,7 @@ router.post(
       ) {
         return res
           .status(400)
-          .json(
-            structuredOperationFailure(
-              req,
-              'fc.backend.order.create.other_validation',
-              'not_applied',
-              'delivery_address must be a string',
-            ),
-          );
+          .json(orderRefusal(req, 'delivery_address must be a string', 'invalid_delivery_address'));
       }
       const deliveryAddress =
         typeof delivery_address === 'string' ? delivery_address.trim() || null : null;
@@ -1488,14 +2172,7 @@ router.post(
       ) {
         return res
           .status(400)
-          .json(
-            structuredOperationFailure(
-              req,
-              'fc.backend.order.create.other_validation',
-              'not_applied',
-              'delivery_note must be a string',
-            ),
-          );
+          .json(orderRefusal(req, 'delivery_note must be a string', 'invalid_delivery_note'));
       }
       // Courier-only details: other order types never store them.
       const isDelivery = type === 'delivery';
@@ -1515,11 +2192,53 @@ router.post(
           idempotencyUserId,
           idempotencyKey,
           requestHash,
-        ) as { order: any } | null;
+        ) as { order: any; qr_payload?: string | null; qr_data_url?: string | null } | null;
         if (replayed) {
-          return res.status(200).json({ order: replayed.order });
+          const replayedOrder = replayed.order;
+          const qrPayload =
+            replayed.qr_payload ??
+            (replayedOrder?.dispatch_policy === 'on_payment'
+              ? `FLOCAFE-TICKET:${replayedOrder.order_number}`
+              : null);
+          let qrDataUrl = replayed.qr_data_url ?? null;
+          if (qrPayload && !qrDataUrl) {
+            qrDataUrl = await QRCode.toDataURL(qrPayload, {
+              errorCorrectionLevel: 'M',
+              width: 256,
+            });
+          }
+          return res.status(200).json({
+            order: replayedOrder,
+            ...(qrPayload ? { qr_payload: qrPayload, qr_data_url: qrDataUrl } : {}),
+          });
         }
       }
+
+      let scheduledOrderMeta: { scheduledForUtc: string; timezone: string } | null = null;
+      try {
+        scheduledOrderMeta = validateScheduledOrderRequest(db, {
+          orderType: type,
+          scheduledForInput: body.scheduled_for,
+        });
+      } catch (err: unknown) {
+        res.locals.postHogError = err;
+        const statusCode = err instanceof ScheduledOrderError ? err.statusCode : 400;
+        const message =
+          err instanceof Error ? err.message : 'Invalid scheduled kitchen release time';
+        const code = err instanceof ScheduledOrderError ? err.code : undefined;
+        return res.status(statusCode).json({
+          ...structuredOperationFailure(
+            req,
+            'fc.backend.order.create.other_validation',
+            'not_applied',
+            message,
+            'invalid_scheduled_release',
+          ),
+          ...(code ? { code } : {}),
+        });
+      }
+      const isScheduledCreation = Boolean(scheduledOrderMeta);
+      const shouldDeferRelease = isScheduledCreation || isOnPayment;
 
       // Free text that ends up printed on a courier slip, so it is capped and
       // validated the same way order notes are, at this boundary.
@@ -1551,11 +2270,10 @@ router.post(
         return res
           .status(400)
           .json(
-            structuredOperationFailure(
+            orderRefusal(
               req,
-              'fc.backend.order.create.other_validation',
-              'not_applied',
               err instanceof Error ? err.message : 'Invalid delivery details',
+              orderCreateDisplayCodeFromError(err) ?? 'invalid_delivery_details',
             ),
           );
       }
@@ -1564,10 +2282,13 @@ router.post(
         validateOrderNotes(db, special_instructions);
         for (const item of items) {
           validateItemNotes(db, item.special_instructions);
-          item.addons = resolveItemAddons(db, item.product_id, item.addons, item.quantity);
+          item.addons = resolveItemAddons(db, item.product_id, item.addons, item.quantity, {
+            deferStockDeduction: shouldDeferRelease,
+          });
         }
-      } catch (err: any) {
-        const msg = err?.message || 'Item validation failed';
+      } catch (err: unknown) {
+        if (err instanceof InventoryServiceError) throw err;
+        const msg = err instanceof Error ? err.message : 'Item validation failed';
         const isRequiredGroup =
           typeof msg === 'string' &&
           (msg.includes('requires at least') ||
@@ -1575,15 +2296,23 @@ router.post(
             msg.includes('does not allow multiple'));
         const isAddonUnavailable =
           typeof msg === 'string' &&
-          (msg.includes('is not available') ||
-            msg.includes('was not found') ||
-            msg.includes('is out of stock'));
+          (msg.includes('is not available') || msg.includes('was not found'));
         const point = isRequiredGroup
           ? 'fc.backend.order.create.addon_group_validation'
           : isAddonUnavailable
             ? 'fc.backend.order.create.addon_item_validation'
             : 'fc.backend.order.create.other_validation';
-        return res.status(400).json(structuredOperationFailure(req, point, 'not_applied', msg));
+        return res
+          .status(400)
+          .json(
+            structuredOperationFailure(
+              req,
+              point,
+              'not_applied',
+              msg,
+              otherValidationCode(point, err),
+            ),
+          );
       }
       const result = withTxn(() => {
         if (idempotencyKey) {
@@ -1602,7 +2331,7 @@ router.post(
             if (prior.request_hash !== requestHash) {
               throw Object.assign(
                 new Error('Idempotency-Key was already used for a different order request'),
-                { statusCode: 409 },
+                { statusCode: 409, diagnosticCode: 'IDEMPOTENCY_KEY_REUSED' },
               );
             }
             try {
@@ -1617,6 +2346,28 @@ router.post(
                 statusCode: 500,
               });
             }
+          }
+        }
+        if (isOnPayment) {
+          const setting = db
+            .prepare("SELECT value FROM settings WHERE key = 'multi_counter_enabled'")
+            .get() as { value: string } | undefined;
+          if (setting?.value !== 'true') {
+            throw Object.assign(new Error('Multi-counter ordering is disabled.'), {
+              statusCode: 409,
+              code: 'MULTI_COUNTER_DISABLED',
+            });
+          }
+        }
+        if (isScheduledCreation) {
+          const setting = db
+            .prepare("SELECT value FROM settings WHERE key = 'scheduled_orders_enabled'")
+            .get() as { value: string } | undefined;
+          if (setting?.value !== 'true') {
+            throw Object.assign(new Error('Scheduled orders are disabled.'), {
+              statusCode: 409,
+              code: 'SCHEDULED_ORDERS_DISABLED',
+            });
           }
         }
         // Generate order number inside transaction to prevent race conditions
@@ -1647,28 +2398,104 @@ router.post(
           service_charge_tax_category_id: chargeCategories.service_charge?.categoryId || null,
         };
 
-        const reservedCustomerId =
-          type === 'dine_in' && table_id
-            ? (
-                db
-                  .prepare(
-                    "SELECT reservation_customer_id FROM tables WHERE id = ? AND status = 'reserved'",
-                  )
-                  .get(table_id) as { reservation_customer_id: string | null } | undefined
-              )?.reservation_customer_id || null
+        const normalizedTableId =
+          table_id !== undefined && table_id !== null && String(table_id).trim() !== ''
+            ? String(table_id).trim()
             : null;
-        const orderCustomerId = customer_id || reservedCustomerId || null;
+        const normalizedCustomerId =
+          customer_id !== undefined && customer_id !== null && String(customer_id).trim() !== ''
+            ? String(customer_id).trim()
+            : null;
+
+        let tableRow:
+          | {
+              id: string;
+              is_active: number;
+              status: string | null;
+              reservation_customer_id: string | null;
+            }
+          | undefined;
+        if (normalizedTableId) {
+          tableRow = db
+            .prepare(
+              'SELECT id, is_active, status, reservation_customer_id FROM tables WHERE id = ?',
+            )
+            .get(normalizedTableId) as
+            | {
+                id: string;
+                is_active: number;
+                status: string | null;
+                reservation_customer_id: string | null;
+              }
+            | undefined;
+          if (!tableRow || Number(tableRow.is_active) !== 1) {
+            throw Object.assign(new Error('Selected table is no longer available'), {
+              statusCode: 409,
+              code: 'table_unavailable',
+            });
+          }
+          if (type === 'dine_in') {
+            const existingActiveOrder = db
+              .prepare(
+                "SELECT id FROM orders WHERE table_id = ? AND status NOT IN ('completed', 'cancelled') LIMIT 1",
+              )
+              .get(tableRow.id) as { id: number } | undefined;
+            if (existingActiveOrder) {
+              throw Object.assign(new Error('Table already has an active order'), {
+                statusCode: 409,
+                code: 'table_occupied',
+                existing_order_id: existingActiveOrder.id,
+              });
+            }
+          }
+        }
+        const orderTableId = tableRow?.id ?? null;
+
+        let validCustomer: { id: string } | undefined;
+        if (normalizedCustomerId) {
+          validCustomer = db
+            .prepare(
+              'SELECT id FROM customers WHERE id = ? AND is_active = 1 AND anonymized_at IS NULL',
+            )
+            .get(normalizedCustomerId) as { id: string } | undefined;
+          if (!validCustomer) {
+            throw Object.assign(new Error('Selected customer is no longer available'), {
+              statusCode: 409,
+              code: 'customer_unavailable',
+            });
+          }
+        }
+
+        let reservedCustomerId: string | null = null;
+        if (
+          !validCustomer &&
+          type === 'dine_in' &&
+          tableRow &&
+          tableRow.status === 'reserved' &&
+          tableRow.reservation_customer_id
+        ) {
+          const validReservedCustomer = db
+            .prepare(
+              'SELECT id FROM customers WHERE id = ? AND is_active = 1 AND anonymized_at IS NULL',
+            )
+            .get(tableRow.reservation_customer_id) as { id: string } | undefined;
+          reservedCustomerId = validReservedCustomer ? validReservedCustomer.id : null;
+        }
+        const orderCustomerId = validCustomer?.id ?? reservedCustomerId ?? null;
 
         const orderResult = db
           .prepare(`
         INSERT INTO orders (order_number, table_id, customer_id, user_id, type, delivery_address, expected_payment_method, expected_payment_method_id, delivery_note, guest_count, special_instructions,
           packaging_charge, delivery_charge, packaging_tax_category_id, delivery_tax_category_id,
-          service_charge, service_charge_tax_category_id, online_platform, external_order_id, status, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)
+          service_charge, service_charge_tax_category_id, online_platform, external_order_id,
+          scheduled_for, release_status, released_at, release_blocked_reason,
+          checkout_stage, dispatch_policy,
+          status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, 'pending', ?, ?)
       `)
           .run(
             orderNumber,
-            table_id || null,
+            orderTableId,
             orderCustomerId,
             authenticatedUserId,
             type,
@@ -1686,6 +2513,10 @@ router.post(
             chargeContext.service_charge_tax_category_id,
             onlinePlatform || null,
             externalOrderId || null,
+            scheduledOrderMeta ? scheduledOrderMeta.scheduledForUtc : null,
+            shouldDeferRelease ? 'scheduled' : 'released',
+            derivedCheckoutStage,
+            isOnPayment ? 'on_payment' : dispatch_policy || 'immediate',
             now(),
             now(),
           );
@@ -1704,19 +2535,35 @@ router.post(
         const insertItem = db.prepare(`
         INSERT INTO order_items (order_id, product_id, variant_id, product_name, product_sku, unit_price, quantity, inventory_deducted_quantity, inventory_product_id, inventory_variant_id,
           subtotal, tax_amount, tax_breakdown, tax_snapshot, tax_type, discount_amount, total, variant_selection,
-          modifier_selection, special_instructions, guest_number, recipe_snapshot, status, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)
+          modifier_selection, special_instructions, guest_number, recipe_snapshot, ingredient_cost, ingredient_cost_known, status, created_at, updated_at, requires_kitchen)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
 
-        for (const item of items) {
+        const validatedItems: Array<{
+          item: any;
+          product: ProductRow;
+          quantity: number;
+          variant: ReturnType<typeof resolveOrderItemVariant>;
+          unitPrice: number;
+          menuUnitPrice: number;
+          priceOverride: PriceOverrideInput | null;
+          deduction: ReturnType<typeof resolveInventoryDeduction>;
+          itemSubtotal: number;
+          itemId: string;
+        }> = [];
+
+        for (let idx = 0; idx < items.length; idx++) {
+          const item = items[idx];
           const product = db
             .prepare('SELECT * FROM products WHERE id = ?')
             .get(item.product_id) as any;
           if (!product) {
             throw Object.assign(new Error(`Product ${item.product_id} not found`), {
               statusCode: 404,
+              diagnosticCode: 'PRODUCT_NOT_FOUND',
             });
           }
+          assertProductAvailableForSale(product);
 
           const quantity = item.quantity;
           // Item discounts are applied via dedicated discount routes, not creation.
@@ -1725,14 +2572,31 @@ router.post(
           // Validate quantity and price
           validateProductQuantity(product, quantity);
           const variant = resolveOrderItemVariant(db, product, item, isOnlineOrder);
-          const unitPrice = variant
+          let unitPrice = variant
             ? variantUnitPrice(variant, isOnlineOrder)
             : parseFloat(product.price);
-          const deduction = resolveInventoryDeduction(product, quantity, variant);
+          const menuUnitPrice = unitPrice;
+          let priceOverride: PriceOverrideInput | null = null;
+          if (item.price_override !== undefined && item.price_override !== null) {
+            if (!hasPermission(authenticatedUserId, ITEM_PRICE_OVERRIDE_PERMISSION)) {
+              throw Object.assign(new Error('Only the owner can override item prices'), {
+                statusCode: 403,
+                diagnosticCode: 'PRICE_OVERRIDE_FORBIDDEN',
+              });
+            }
+            priceOverride = parsePriceOverrideInput(
+              item.price_override,
+              getCurrencyFractionDigits(getTenantCurrency()),
+            );
+            unitPrice = priceOverride.price;
+          }
+          const deduction = shouldDeferRelease
+            ? null
+            : resolveInventoryDeduction(product, quantity, variant);
           if (unitPrice < 0 || !Number.isFinite(unitPrice)) {
             throw Object.assign(
               new Error(`Invalid price for ${product.name}: must be a non-negative number`),
-              { statusCode: 400 },
+              { statusCode: 400, diagnosticCode: 'PRICE_INVALID' },
             );
           }
 
@@ -1750,7 +2614,7 @@ router.post(
                     new Error(
                       `Invalid add-on quantity for ${addon.name || 'addon'}: must be a positive integer`,
                     ),
-                    { statusCode: 400 },
+                    { statusCode: 400, diagnosticCode: 'ADDON_QUANTITY_INVALID' },
                   );
                 }
               }
@@ -1760,102 +2624,31 @@ router.post(
           }
           itemSubtotal = Math.max(0, itemSubtotal - itemDiscount);
 
-          const taxResult = calculateItemTax(tenantInfo, product, itemSubtotal, customer);
-
-          totalTax += taxResult.tax_amount;
-          if (taxResult.tax_type !== 'inclusive') {
-            exclusiveTax += taxResult.tax_amount;
-          }
-          if (taxResult.tax_breakdown) {
-            allTaxBreakdowns.push(taxResult.tax_breakdown);
-          }
-          const itemTaxSnapshotJson = taxResult.tax_snapshot
-            ? JSON.stringify(taxResult.tax_snapshot)
-            : null;
-          allTaxSnapshots.push(itemTaxSnapshotJson);
-
-          const itemTotal =
-            itemSubtotal + (taxResult.tax_type === 'inclusive' ? 0 : taxResult.tax_amount);
-          subtotal += itemSubtotal;
-
-          const itemCreatedAt = now();
-          const recipeSnapshot = buildRecipeSnapshot(
-            db,
-            product.id,
+          const itemId = String(item.id || item.product_id || idx + 1);
+          validatedItems.push({
+            item,
+            product,
             quantity,
-            variant?.recipe_multiplier ?? 1,
-          );
-          const insertItemResult = insertItem.run(
-            orderId,
-            product.id,
-            variant ? variant.id : null,
-            product.name,
-            product.sku,
+            variant,
             unitPrice,
-            quantity,
-            deduction ? deduction.deductedQuantity : 0,
-            deduction ? deduction.productId : null,
-            deduction?.variantId ?? null,
+            menuUnitPrice,
+            priceOverride,
+            deduction,
             itemSubtotal,
-            taxResult.tax_amount,
-            JSON.stringify(taxResult.tax_breakdown),
-            itemTaxSnapshotJson,
-            taxResult.tax_type,
-            itemDiscount,
-            itemTotal,
-            variant
-              ? variantSelectionSnapshot(variant)
-              : JSON.stringify(item.variant_selection || null),
-            JSON.stringify(item.modifier_selection || null),
-            item.special_instructions || null,
-            resolveGuestNumber(item.guest_number),
-            recipeSnapshot ? JSON.stringify(recipeSnapshot) : null,
-            itemCreatedAt,
-            itemCreatedAt,
-          );
-          insertOrderItemAddons(db, insertItemResult.lastInsertRowid, item.addons, itemCreatedAt);
-
-          if (deduction) {
-            adjustProductStock(db, {
-              productId: deduction.productId,
-              variantId: deduction.variantId ?? null,
-              quantityDelta: -deduction.deductedQuantity,
-              movementType: 'sale',
-              referenceType: 'order_item',
-              referenceId: String(insertItemResult.lastInsertRowid),
-              actorUserId: authenticatedUserId,
-              createdAt: itemCreatedAt,
-            });
-          }
-          moveOrderItemAddonStock(db, item.addons, {
-            direction: 'deplete',
-            actorUserId: authenticatedUserId,
-            referenceId: String(insertItemResult.lastInsertRowid),
-            createdAt: itemCreatedAt,
+            itemId,
           });
-
-          if (recipeSnapshot) {
-            applyRecipeSnapshot(db, recipeSnapshot, {
-              direction: 'deplete',
-              actorUserId: authenticatedUserId,
-              referenceId: String(insertItemResult.lastInsertRowid),
-              createdAt: itemCreatedAt,
-            });
-          }
         }
+
+        const itemsSubtotal = validatedItems.reduce((acc, v) => acc + v.itemSubtotal, 0);
 
         const currency = getTenantCurrency();
         const decimals = getCurrencyFractionDigits(currency);
         const minorFactor = getCurrencyMinorUnitFactor(currency);
 
-        // Unified charges & fees engine. Charges the merchant configured for this
-        // order type are applied here and the standard ids are projected onto the
-        // dedicated columns. Manually entered amounts survive when no configured
-        // or retained charge owns the corresponding standard column.
         const resolvedCharges = buildAppliedCharges({
           currency,
           orderType: type,
-          subtotal,
+          subtotal: itemsSubtotal,
           discountAmount: 0,
           waivedIds: waivedChargeIds,
           optedInIds: optedInChargeIds,
@@ -1874,11 +2667,139 @@ router.post(
           packaging_charge: appliedPackagingCharge,
         };
 
-        const chargeTaxes = calculateConfiguredChargeTaxes(
+        const { itemResults: documentTaxResults, chargeTaxes } = calculateDocumentTaxes(
           tenantInfo,
-          appliedChargeContext,
-          customer,
+          {
+            items: validatedItems.map((v, idx) => ({
+              lineId: `line-${String(idx + 1).padStart(4, '0')}:${v.itemId}`,
+              product: v.product,
+              taxableAmount: v.itemSubtotal,
+            })),
+            chargeContext: appliedChargeContext,
+            customer,
+          },
         );
+
+        for (let idx = 0; idx < validatedItems.length; idx++) {
+          const {
+            item,
+            product,
+            quantity,
+            variant,
+            unitPrice,
+            menuUnitPrice,
+            priceOverride,
+            deduction,
+            itemSubtotal,
+          } = validatedItems[idx];
+          const taxResult = documentTaxResults[idx];
+
+          totalTax += taxResult.tax_amount;
+          if (taxResult.tax_type !== 'inclusive') {
+            exclusiveTax += taxResult.tax_amount;
+          }
+          if (taxResult.tax_breakdown) {
+            allTaxBreakdowns.push(taxResult.tax_breakdown);
+          }
+          const itemTaxSnapshotJson = taxResult.tax_snapshot
+            ? JSON.stringify(taxResult.tax_snapshot)
+            : null;
+          allTaxSnapshots.push(itemTaxSnapshotJson);
+
+          const itemTotal =
+            itemSubtotal + (taxResult.tax_type === 'inclusive' ? 0 : taxResult.tax_amount);
+          subtotal += itemSubtotal;
+
+          const itemCreatedAt = now();
+          const recipeSnapshot = shouldDeferRelease
+            ? null
+            : buildRecipeSnapshot(db, product.id, quantity, variant?.recipe_multiplier ?? 1);
+          const { ingredientCost, ingredientCostKnown } =
+            extractOrderItemCostFromSnapshot(recipeSnapshot);
+          const insertItemResult = insertItem.run(
+            orderId,
+            product.id,
+            variant ? variant.id : null,
+            product.name,
+            product.sku,
+            unitPrice,
+            quantity,
+            deduction ? deduction.deductedQuantity : 0,
+            deduction ? deduction.productId : null,
+            deduction?.variantId ?? null,
+            itemSubtotal,
+            taxResult.tax_amount,
+            JSON.stringify(taxResult.tax_breakdown),
+            itemTaxSnapshotJson,
+            taxResult.tax_type,
+            0,
+            itemTotal,
+            variant
+              ? variantSelectionSnapshot(variant)
+              : JSON.stringify(item.variant_selection || null),
+            JSON.stringify(item.modifier_selection || null),
+            item.special_instructions || null,
+            resolveGuestNumber(item.guest_number),
+            recipeSnapshot ? JSON.stringify(recipeSnapshot) : null,
+            ingredientCost,
+            ingredientCostKnown,
+            productRequiresKitchen(product) ? 'pending' : 'served',
+            itemCreatedAt,
+            itemCreatedAt,
+            productRequiresKitchen(product) ? 1 : 0,
+          );
+          insertOrderItemAddons(db, insertItemResult.lastInsertRowid, item.addons, itemCreatedAt);
+          if (priceOverride) {
+            markItemPriceOverridden(db, insertItemResult.lastInsertRowid, {
+              originalUnitPrice: menuUnitPrice,
+              reason: priceOverride.reason,
+              actorUserId: authenticatedUserId,
+              at: itemCreatedAt,
+            });
+            recordOrderAudit(db, {
+              orderId: Number(orderId),
+              orderItemId: Number(insertItemResult.lastInsertRowid),
+              actorUserId: authenticatedUserId,
+              action: 'item_price_overridden',
+              details: {
+                original_unit_price: menuUnitPrice,
+                new_unit_price: priceOverride.price,
+                reason: priceOverride.reason,
+              },
+            });
+          }
+
+          if (!shouldDeferRelease) {
+            if (deduction) {
+              adjustProductStock(db, {
+                productId: deduction.productId,
+                variantId: deduction.variantId ?? null,
+                quantityDelta: -deduction.deductedQuantity,
+                movementType: 'sale',
+                referenceType: 'order_item',
+                referenceId: String(insertItemResult.lastInsertRowid),
+                actorUserId: authenticatedUserId,
+                createdAt: itemCreatedAt,
+              });
+            }
+            moveOrderItemAddonStock(db, item.addons, {
+              direction: 'deplete',
+              actorUserId: authenticatedUserId,
+              referenceId: String(insertItemResult.lastInsertRowid),
+              createdAt: itemCreatedAt,
+            });
+
+            if (recipeSnapshot) {
+              applyRecipeSnapshot(db, recipeSnapshot, {
+                direction: 'deplete',
+                actorUserId: authenticatedUserId,
+                referenceId: String(insertItemResult.lastInsertRowid),
+                createdAt: itemCreatedAt,
+              });
+            }
+          }
+        }
+
         const taxRollup = combineItemAndChargeTaxes({
           itemTaxAmount: totalTax,
           itemExclusiveTaxAmount: exclusiveTax,
@@ -1918,11 +2839,36 @@ router.post(
           orderId,
         );
 
-        if (table_id && type === 'dine_in') {
+        if (orderTableId && type === 'dine_in') {
           db.prepare("UPDATE tables SET status = 'occupied', updated_at = ? WHERE id = ?").run(
             now(),
-            table_id,
+            orderTableId,
           );
+        }
+
+        if (isScheduledCreation && scheduledOrderMeta) {
+          recordOrderAudit(db, {
+            orderId: Number(orderId),
+            actorUserId: authenticatedUserId,
+            action: 'order_scheduled',
+            details: {
+              scheduled_for: scheduledOrderMeta.scheduledForUtc,
+              timezone: scheduledOrderMeta.timezone,
+            },
+          });
+        }
+
+        if (isOnPayment) {
+          createOrSyncBillForOrder(db, Number(orderId));
+          recordOrderAudit(db, {
+            orderId: Number(orderId),
+            actorUserId: authenticatedUserId,
+            action: 'order_sent_to_payment',
+            details: {
+              dispatch_policy: 'on_payment',
+              checkout_stage: 'awaiting_payment',
+            },
+          });
         }
 
         const order = parseRowJson(
@@ -1935,6 +2881,38 @@ router.post(
             .all(orderId)
             .map(parseItemJson) as any[],
         );
+        const createdData = {
+          order_number: order.order_number,
+          type: order.type,
+          table_id: order.table_id ?? null,
+          release_status: order.release_status,
+          item_count: orderItems.length,
+        };
+        // Scheduled and prepaid orders already have their order_audit_log entry.
+        if (isScheduledCreation || isOnPayment) {
+          emitDomainEvent('order.created', {
+            entity_type: 'order',
+            entity_id: String(orderId),
+            ...createdData,
+          });
+        } else {
+          recordAudit({
+            action: 'order.created',
+            entityId: Number(orderId),
+            entityName: order.order_number,
+            amount: order.total,
+            details: createdData,
+            eventData: createdData,
+          });
+        }
+        if (order.table_id && order.type === 'dine_in') {
+          emitDomainEvent('table.status_changed', {
+            entity_type: 'table',
+            entity_id: String(order.table_id),
+            status: 'occupied',
+          });
+        }
+
         const response = { order: Object.assign({}, order, { items: orderItems }) };
         if (idempotencyKey && requestHash) {
           db.prepare(
@@ -1946,8 +2924,19 @@ router.post(
       operationCommitted = true;
 
       if (!result.idempotentReplay) {
-        notifyKdsUpdate();
-        cloudSync.recordOrderChanged(result.order.id, 'order.created');
+        if (shouldDeferRelease) {
+          notifyOrderUpdated();
+        } else {
+          notifyKdsUpdate();
+        }
+        cloudSync.recordOrderChanged(
+          result.order.id,
+          isOnPayment
+            ? 'order.sent_to_payment'
+            : isScheduledCreation
+              ? 'order.scheduled'
+              : 'order.created',
+        );
 
         if (result.order.customer_id) {
           try {
@@ -1958,10 +2947,42 @@ router.post(
         }
       }
 
-      res
-        .status(result.idempotentReplay ? 200 : 201)
-        .json({ order: Object.assign({}, result.order, { items: result.orderItems }) });
+      const qrPayload =
+        result.order?.dispatch_policy === 'on_payment'
+          ? `FLOCAFE-TICKET:${result.order.order_number}`
+          : null;
+      let qrDataUrl: string | null = null;
+      if (qrPayload) {
+        qrDataUrl = await QRCode.toDataURL(qrPayload, {
+          errorCorrectionLevel: 'M',
+          width: 256,
+        });
+      }
+
+      if (idempotencyKey && requestHash && qrPayload) {
+        try {
+          db.prepare(
+            'UPDATE order_idempotency SET response_json = ? WHERE user_id = ? AND idempotency_key = ?',
+          ).run(
+            JSON.stringify({
+              order: Object.assign({}, result.order, { items: result.orderItems }),
+              qr_payload: qrPayload,
+              qr_data_url: qrDataUrl,
+            }),
+            idempotencyUserId,
+            idempotencyKey,
+          );
+        } catch {
+          // ignore cache update error
+        }
+      }
+
+      res.status(result.idempotentReplay ? 200 : 201).json({
+        order: Object.assign({}, result.order, { items: result.orderItems }),
+        ...(qrPayload ? { qr_payload: qrPayload, qr_data_url: qrDataUrl } : {}),
+      });
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[Orders] Create error:', error);
       console.error('[API] Internal error:', error);
       const statusCode = error.statusCode || 500;
@@ -1974,18 +2995,175 @@ router.post(
             : statusCode >= 500
               ? 'fc.backend.order.create.persistence'
               : 'fc.backend.order.create.other_validation';
+      return res.status(statusCode).json({
+        ...structuredOperationFailure(
+          req,
+          point,
+          operationCommitted ? 'applied' : 'not_applied',
+          error.statusCode ? error.message : 'Internal server error',
+          otherValidationCode(point, error),
+          point === 'fc.backend.order.create.persistence'
+            ? { failure_class: classifySqlitePersistenceFailure(error) }
+            : point === 'fc.backend.order.create.stock_validation' && error.refusal
+              ? { ...error.refusal }
+              : undefined,
+        ),
+        ...(error.statusCode && typeof error.code === 'string' ? { code: error.code } : {}),
+        ...(error.statusCode && error.existing_order_id !== undefined
+          ? { existing_order_id: error.existing_order_id }
+          : {}),
+      });
+    }
+  }),
+);
+
+router.patch(
+  '/:id/schedule',
+  orderWriteRateLimit,
+  requireAnyPermission('orders.create', 'orders.status.update'),
+  (req: Request, res: Response) => {
+    try {
+      const db = getDatabase();
+      const actorId = String((req as Request & { user?: { userId?: string } }).user?.userId || '');
+      if (!actorId) {
+        return res.status(401).json({ error: 'Authentication required' });
+      }
+      const rawScheduledFor = req.body?.scheduled_for;
+      if (rawScheduledFor === undefined || rawScheduledFor === null || rawScheduledFor === '') {
+        return res.status(400).json({
+          error:
+            'scheduled_for is required. Use Release now to send the order to the kitchen immediately.',
+          code: 'INVALID_FORMAT',
+        });
+      }
+
+      const updatedOrderRow = withTxn(() => {
+        const currentOrder = db.prepare('SELECT * FROM orders WHERE id = ?').get(req.params.id) as
+          | {
+              id: number | string;
+              status: string;
+              type: string;
+              scheduled_for: string | null;
+              release_status: string | null;
+            }
+          | undefined;
+        if (!currentOrder) {
+          throw new ScheduledOrderError(404, 'Order not found', 'ORDER_NOT_FOUND');
+        }
+        if (['completed', 'cancelled'].includes(currentOrder.status)) {
+          throw new ScheduledOrderError(
+            409,
+            `Cannot reschedule a ${currentOrder.status} order`,
+            'INVALID_ORDER_STATUS',
+          );
+        }
+        if (!currentOrder.release_status || currentOrder.release_status === 'released') {
+          throw new ScheduledOrderError(
+            409,
+            'Order has already been released to the kitchen and can no longer be rescheduled.',
+            'ALREADY_RELEASED',
+          );
+        }
+
+        const scheduledMeta = validateScheduledOrderRequest(db, {
+          orderType: currentOrder.type,
+          scheduledForInput: rawScheduledFor,
+        });
+        if (!scheduledMeta) {
+          throw new ScheduledOrderError(400, 'scheduled_for is required.', 'INVALID_FORMAT');
+        }
+
+        const changedAt = now();
+        const isBlocked = currentOrder.release_status === 'blocked';
+        if (isBlocked) {
+          db.prepare(
+            `UPDATE orders
+             SET scheduled_for = ?,
+                 updated_at = ?
+             WHERE id = ?`,
+          ).run(scheduledMeta.scheduledForUtc, changedAt, currentOrder.id);
+        } else {
+          db.prepare(
+            `UPDATE orders
+             SET scheduled_for = ?,
+                 release_status = 'scheduled',
+                 release_blocked_reason = NULL,
+                 updated_at = ?
+             WHERE id = ?`,
+          ).run(scheduledMeta.scheduledForUtc, changedAt, currentOrder.id);
+        }
+
+        recordOrderAudit(db, {
+          orderId: String(currentOrder.id),
+          actorUserId: actorId,
+          action: 'schedule_updated',
+          details: {
+            previous_scheduled_for: currentOrder.scheduled_for,
+            scheduled_for: scheduledMeta.scheduledForUtc,
+            previous_release_status: currentOrder.release_status,
+            release_status: isBlocked ? 'blocked' : 'scheduled',
+            timezone: scheduledMeta.timezone,
+          },
+        });
+
+        return db.prepare('SELECT * FROM orders WHERE id = ?').get(currentOrder.id);
+      });
+
+      const [hydrated] = batchHydrateOrders(db, [updatedOrderRow]);
+      notifyOrderUpdated();
+      cloudSync.recordOrderChanged(String(req.params.id), 'order.schedule_updated');
+      return res.json({ order: hydrated });
+    } catch (error: unknown) {
+      res.locals.postHogError = error;
+      if (error instanceof ScheduledOrderError) {
+        return res.status(error.statusCode).json({ error: error.message, code: error.code });
+      }
+      const errObj = error as { statusCode?: number; message?: string };
+      console.error('[Orders] Schedule update error:', error);
       return res
-        .status(statusCode)
-        .json(
-          structuredOperationFailure(
-            req,
-            point,
-            operationCommitted ? 'applied' : 'not_applied',
-            error.statusCode ? error.message : 'Internal server error',
-          ),
-        );
+        .status(errObj.statusCode || 500)
+        .json({ error: errObj.statusCode ? errObj.message : 'Internal server error' });
     }
   },
+);
+
+router.post(
+  '/:id/release',
+  orderWriteRateLimit,
+  requireAnyPermission('orders.create', 'orders.status.update'),
+  asyncHandler(async (req: Request, res: Response) => {
+    try {
+      const db = getDatabase();
+      const actorId = String((req as Request & { user?: { userId?: string } }).user?.userId || '');
+      const result = await releaseScheduledOrder(db, String(req.params.id), {
+        trigger: 'manual',
+        actorUserId: actorId || null,
+      });
+      const [hydrated] = batchHydrateOrders(db, [result.order]);
+      if (result.outcome === 'blocked') {
+        return res.status(409).json({
+          error: result.reason || 'Order release blocked due to stock or catalog availability.',
+          code: 'RELEASE_BLOCKED',
+          order: hydrated,
+        });
+      }
+      return res.json({
+        order: hydrated,
+        already_released: result.outcome === 'already_released',
+        kot_auto_printed: result.kotAutoPrinted,
+      });
+    } catch (error: unknown) {
+      res.locals.postHogError = error;
+      if (error instanceof ScheduledOrderError) {
+        return res.status(error.statusCode).json({ error: error.message, code: error.code });
+      }
+      const errObj = error as { statusCode?: number; message?: string };
+      console.error('[Orders] Release error:', error);
+      return res
+        .status(errObj.statusCode || 500)
+        .json({ error: errObj.statusCode ? errObj.message : 'Internal server error' });
+    }
+  }),
 );
 
 router.post(
@@ -2083,6 +3261,8 @@ router.post(
           if (replayResponse) return { replayResponse };
         }
 
+        assertScheduledOrderUnpaidForEdit(db, req.params.id as string, currentOrder);
+
         if (
           db
             .prepare(
@@ -2109,11 +3289,14 @@ router.post(
             statusCode: 409,
           });
         }
+        const deferUnreleased = isUnreleasedOrderRow(currentOrder);
 
         try {
           for (const item of items) {
             validateItemNotes(db, item.special_instructions);
-            item.addons = resolveItemAddons(db, item.product_id, item.addons, item.quantity);
+            item.addons = resolveItemAddons(db, item.product_id, item.addons, item.quantity, {
+              deferStockDeduction: deferUnreleased,
+            });
           }
           if (special_instructions !== undefined) {
             validateOrderNotes(db, special_instructions);
@@ -2137,6 +3320,8 @@ router.post(
           customer,
           isOnlineOrder,
           actorUserId: idempotencyUserId,
+          canOverridePrice: hasPermission(idempotencyUserId, ITEM_PRICE_OVERRIDE_PERMISSION),
+          deferStockDeduction: deferUnreleased,
         });
 
         // BUG #3 FIX: Filter out terminal items from total recalculation.
@@ -2146,15 +3331,7 @@ router.post(
         // BUG #12 FIX: Preserve order-level discount (scale percentage proportionally)
         const currency = getTenantCurrency();
         const decimals = getCurrencyFractionDigits(currency);
-        const existingDiscountAmount = currentOrder.discount_amount || 0;
-        let newDiscountAmount = existingDiscountAmount;
-        if (existingDiscountAmount > 0 && currentOrder.subtotal > 0) {
-          if (currentOrder.discount_type === 'percentage') {
-            const pct = currentOrder.discount_value || 0;
-            newDiscountAmount = Number(((subtotal * pct) / 100).toFixed(decimals));
-          }
-          // amount type: keep same value
-        }
+        const newDiscountAmount = resolveOrderLevelDiscountAmount(currentOrder, subtotal, decimals);
 
         const engineCharges = resolveEngineCharges(currentOrder, subtotal, newDiscountAmount);
         const { taxRollup, total, roundOff } = recomputeOrderTotals({
@@ -2254,6 +3431,8 @@ router.post(
           details: { item_ids: insertedItemIds },
         });
 
+        reconcileActiveOrderStatusFromItems(db, req.params.id as string, idempotencyUserId);
+
         const updatedOrder = parseRowJson(
           db.prepare('SELECT * FROM orders WHERE id = ?').get(req.params.id),
         ) as any;
@@ -2264,22 +3443,32 @@ router.post(
             .all(req.params.id)
             .map(parseItemJson) as any[],
         );
-        const response = { order: Object.assign({}, updatedOrder, { items: updatedItems }) };
+        const addedItems = updatedItems.filter((item) => insertedItemIds.includes(Number(item.id)));
+        const response = {
+          order: Object.assign({}, updatedOrder, { items: updatedItems }),
+          added_item_ids: insertedItemIds,
+          added_items: addedItems,
+        };
         if (idempotencyKey && requestHash) {
           db.prepare(
             'INSERT INTO order_idempotency (user_id, idempotency_key, request_hash, response_json, created_at) VALUES (?, ?, ?, ?, ?)',
           ).run(idempotencyUserId, idempotencyKey, requestHash, JSON.stringify(response), now());
         }
-        return { updatedOrder, updatedItems, replayResponse: null };
+        return { updatedOrder, updatedItems, response, replayResponse: null };
       });
       operationCommitted = true;
 
       if (result.replayResponse) return res.json(result.replayResponse);
       cloudSync.recordOrderChanged(req.params.id as string, 'order.updated');
-      notifyKdsUpdate();
+      if (isUnreleasedOrderRow(result.updatedOrder)) {
+        notifyOrderUpdated();
+      } else {
+        notifyKdsUpdate();
+      }
 
-      res.json({ order: Object.assign({}, result.updatedOrder, { items: result.updatedItems }) });
+      res.json(result.response);
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
       const statusCode = error.statusCode || 500;
       const message = error.statusCode ? error.message : 'Internal server error';
@@ -2290,19 +3479,174 @@ router.post(
         : statusCode >= 500
           ? 'fc.backend.order.append.persistence'
           : 'fc.backend.order.append.validation';
-      return res
-        .status(statusCode)
-        .json(
-          structuredOperationFailure(
-            req,
-            point,
-            operationCommitted ? 'applied' : 'not_applied',
-            message,
-          ),
-        );
+      return res.status(statusCode).json({
+        ...structuredOperationFailure(
+          req,
+          point,
+          operationCommitted ? 'applied' : 'not_applied',
+          message,
+        ),
+        ...(error.code ? { code: error.code } : {}),
+      });
     }
   },
 );
+
+function evaluateOrderStatusPaymentBlock(
+  db: ReturnType<typeof getDatabase>,
+  orderId: string | number | unknown,
+  orderTotal: unknown,
+  orderRoundOff: unknown,
+): {
+  minorFactor: number;
+  roundCurrency: (amount: number) => number;
+  evaluatedBills: Array<{
+    id: string;
+    paymentStatus: string;
+    totalMinor: number;
+    unroundedTotalMinor: number;
+    recordedPaidMinor: number;
+    effectiveCollectedMinor: number;
+    hasCollectedFunds: boolean;
+    isPayable: boolean;
+    unpaidBalanceMinor: number;
+    isSettled: boolean;
+  }>;
+  orderTotalMinor: number;
+  payableBills: Array<{
+    id: string;
+    paymentStatus: string;
+    totalMinor: number;
+    unroundedTotalMinor: number;
+    recordedPaidMinor: number;
+    effectiveCollectedMinor: number;
+    hasCollectedFunds: boolean;
+    isPayable: boolean;
+    unpaidBalanceMinor: number;
+    isSettled: boolean;
+  }>;
+  totalOutstandingMinor: number;
+  totalCollectedMinor: number;
+  paymentBlocksCompletion: boolean;
+} {
+  const tenantCurrency = getTenantCurrency();
+  const minorFactor = getCurrencyMinorUnitFactor(tenantCurrency);
+  const fractionDigits = getCurrencyFractionDigits(tenantCurrency);
+  const roundCurrency = (amount: number): number =>
+    fractionDigits === 0 ? Math.round(amount) : Number(amount.toFixed(fractionDigits));
+
+  const billRows = db
+    .prepare(`
+      SELECT b.*,
+             COALESCE((SELECT SUM(r.amount_cents) FROM refunds r WHERE r.bill_id = b.id), 0) AS refunded_cents
+      FROM bills b
+      WHERE b.order_id = ?
+      ORDER BY b.id ASC
+    `)
+    .all(String(orderId)) as Array<{
+    id: string;
+    total?: number | null;
+    round_off?: number | null;
+    paid_amount?: number | null;
+    refunded_cents?: number | null;
+    balance?: number | null;
+    payment_details?: unknown;
+    payment_status?: string | null;
+  }>;
+
+  const evaluatedBills = billRows.map((b) => {
+    const totalMinor = Math.max(0, Math.round(Number(b.total || 0) * minorFactor));
+    const roundOffMinor = Math.round(Number(b.round_off || 0) * minorFactor);
+    const unroundedTotalMinor = Math.max(0, totalMinor - roundOffMinor);
+    const paidMinor = Math.max(0, Math.round(Number(b.paid_amount || 0) * minorFactor));
+    const refundedMinor = Math.max(0, Math.round(Number(b.refunded_cents || 0)));
+    const fallbackBalance = Math.max(0, Number(b.total || 0) - Number(b.paid_amount || 0));
+    const storedBalanceMinor = Math.max(
+      0,
+      Math.round(Number(b.balance ?? fallbackBalance) * minorFactor),
+    );
+    let parsedPaymentDetails: Array<{ amount?: unknown }> = [];
+    if (typeof b.payment_details === 'string' && b.payment_details.trim()) {
+      try {
+        const parsed = JSON.parse(b.payment_details);
+        if (Array.isArray(parsed)) parsedPaymentDetails = parsed;
+      } catch {
+        parsedPaymentDetails = [];
+      }
+    } else if (Array.isArray(b.payment_details)) {
+      parsedPaymentDetails = b.payment_details as Array<{ amount?: unknown }>;
+    }
+    const detailsPaidMinor = parsedPaymentDetails.reduce(
+      (sum, entry) => sum + Math.max(0, Math.round(Number(entry?.amount || 0) * minorFactor)),
+      0,
+    );
+    const recordedPaidMinor = Math.max(paidMinor, detailsPaidMinor);
+    const netCollectedMinor = Math.max(0, recordedPaidMinor - refundedMinor);
+    const paymentStatus = String(b.payment_status || '');
+    const effectiveCollectedMinor = Math.max(
+      netCollectedMinor,
+      paymentStatus === 'paid' ? Math.max(0, totalMinor - refundedMinor) : 0,
+    );
+    const hasCollectedFunds =
+      effectiveCollectedMinor > 0 ||
+      (recordedPaidMinor > 0 && paymentStatus !== 'refunded') ||
+      paymentStatus === 'partial' ||
+      paymentStatus === 'partially_refunded' ||
+      (paymentStatus === 'paid' && (totalMinor > 0 || parsedPaymentDetails.length > 0));
+    const isPayable = totalMinor > 0 || storedBalanceMinor > 0;
+    const unpaidBalanceMinor = isPayable
+      ? Math.max(storedBalanceMinor, Math.max(0, totalMinor - recordedPaidMinor))
+      : 0;
+    const isSettled =
+      !isPayable ||
+      (paymentStatus === 'paid' && unpaidBalanceMinor === 0 && recordedPaidMinor >= totalMinor);
+    return {
+      id: b.id,
+      paymentStatus,
+      totalMinor,
+      unroundedTotalMinor,
+      recordedPaidMinor,
+      effectiveCollectedMinor,
+      hasCollectedFunds,
+      isPayable,
+      unpaidBalanceMinor,
+      isSettled,
+    };
+  });
+
+  const orderTotalMinor = Math.max(0, Math.round(Number(orderTotal || 0) * minorFactor));
+  const orderRoundOffMinor = Math.round(Number(orderRoundOff || 0) * minorFactor);
+  const orderUnroundedTotalMinor = Math.max(0, orderTotalMinor - orderRoundOffMinor);
+  const effectiveOrderTargetMinor = Math.min(orderTotalMinor, orderUnroundedTotalMinor);
+  const payableBills = evaluatedBills.filter((b) => b.isPayable);
+  const billedCoverageMinor = evaluatedBills.reduce(
+    (sum, b) => sum + Math.max(b.totalMinor, b.unroundedTotalMinor),
+    0,
+  );
+  const unbilledMinor =
+    payableBills.length === 0
+      ? orderTotalMinor
+      : Math.max(0, effectiveOrderTargetMinor - billedCoverageMinor);
+  const totalOutstandingMinor =
+    payableBills.reduce((sum, b) => sum + b.unpaidBalanceMinor, 0) + unbilledMinor;
+  const totalCollectedMinor = evaluatedBills.reduce((sum, b) => sum + b.effectiveCollectedMinor, 0);
+
+  const paymentBlocksCompletion =
+    totalOutstandingMinor > 0 ||
+    (orderTotalMinor > 0 && payableBills.length === 0) ||
+    payableBills.some((b) => !b.isSettled);
+
+  return {
+    minorFactor,
+    roundCurrency,
+    evaluatedBills,
+    orderTotalMinor,
+    payableBills,
+    totalOutstandingMinor,
+    totalCollectedMinor,
+    paymentBlocksCompletion,
+  };
+}
 
 router.patch(
   '/:id/status',
@@ -2325,9 +3669,36 @@ router.patch(
 
       const db = getDatabase();
       // Validate order existence before beginning authoritative transaction.
-      const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(req.params.id);
+      const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(req.params.id) as
+        | {
+            total?: number | null;
+            round_off?: number | null;
+            scheduled_for?: string | null;
+            release_status?: string | null;
+          }
+        | undefined;
       if (!order) {
         return res.status(404).json({ error: 'Order not found' });
+      }
+      if (isUnreleasedOrderRow(order) && status !== 'cancelled') {
+        return res.status(409).json({
+          error: 'Scheduled order must be released to the kitchen before updating kitchen status.',
+          code: 'ORDER_NOT_RELEASED',
+        });
+      }
+      if (status === 'cancelled' && isScheduledOrderRow(order)) {
+        const preCancelPaymentCheck = evaluateOrderStatusPaymentBlock(
+          db,
+          req.params.id,
+          order.total,
+          order.round_off,
+        );
+        if (preCancelPaymentCheck.evaluatedBills.some((b) => b.hasCollectedFunds)) {
+          return res.status(409).json({
+            error: 'Collected payment must be fully refunded before cancelling a scheduled order.',
+            code: 'REFUND_REQUIRED_BEFORE_CANCEL',
+          });
+        }
       }
 
       let preVerifiedStatusApprover: { id: string; verifiedPinHash: string } | null = null;
@@ -2337,44 +3708,70 @@ router.patch(
         typeof override_pin === 'string'
       ) {
         const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+        const canonicalIp = normalizeIpForRateLimit(clientIp);
         const rateLimitKey =
           status === 'cancelled'
-            ? `pin:${clientIp}:order-cancel`
-            : `pin:${clientIp}:order-complete`;
+            ? `pin:${canonicalIp}:order-cancel`
+            : `pin:${canonicalIp}:order-complete`;
         if (isPinRateLimited(rateLimitKey)) {
           return res.status(429).json({ error: 'Too many PIN attempts. Try again in 15 minutes.' });
         }
-        if (/^\d{4,6}$/.test(override_pin)) {
-          const explicitApproverId =
-            req.body.approver_id || req.body.manager_id || req.body.user_id;
-          const candidateUsers = explicitApproverId
-            ? (db
-                .prepare(
-                  'SELECT id, role, pin_hash FROM users WHERE id = ? AND is_active = 1 AND pin_hash IS NOT NULL',
-                )
-                .all(explicitApproverId) as PinApproverCandidate[])
-            : (db
-                .prepare(
-                  'SELECT id, role, pin_hash FROM users WHERE is_active = 1 AND pin_hash IS NOT NULL',
-                )
-                .all() as PinApproverCandidate[]);
+        if (!/^\d{4,6}$/.test(override_pin)) {
+          checkPinRateLimit(rateLimitKey);
+          return res.status(403).json({ error: 'Invalid manager PIN' });
+        }
 
+        const preVerificationRequiresPayment =
+          status === 'completed' &&
+          evaluateOrderStatusPaymentBlock(db, req.params.id, order.total, order.round_off)
+            .paymentBlocksCompletion;
+
+        const explicitApproverId = req.body.approver_id || req.body.manager_id || req.body.user_id;
+        const candidateUsers = explicitApproverId
+          ? (db
+              .prepare(
+                "SELECT id, role, pin_hash FROM users WHERE id = ? AND is_active = 1 AND role IN ('owner', 'manager') AND pin_hash IS NOT NULL",
+              )
+              .all(explicitApproverId) as PinApproverCandidate[])
+          : (db
+              .prepare(
+                "SELECT id, role, pin_hash FROM users WHERE is_active = 1 AND role IN ('owner', 'manager') AND pin_hash IS NOT NULL",
+              )
+              .all() as PinApproverCandidate[]);
+
+        const preVerifiedCandidate = await withPinVerificationLock(rateLimitKey, async () => {
+          if (isPinRateLimited(rateLimitKey)) {
+            return { rateLimited: true };
+          }
           for (const candidate of candidateUsers) {
             if (
               hasRole(candidate.role, ROLE_ACCESS.ownerManager) &&
               hasPermission(candidate.id, 'orders.status.update') &&
-              (status !== 'cancelled' || hasPermission(candidate.id, 'orders.item.cancel'))
+              (status !== 'cancelled' || hasPermission(candidate.id, 'orders.item.cancel')) &&
+              (!preVerificationRequiresPayment || hasPermission(candidate.id, 'payments.take'))
             ) {
               if (await verifyPinAsync(candidate.pin_hash, override_pin)) {
-                preVerifiedStatusApprover = {
-                  id: candidate.id,
-                  verifiedPinHash: candidate.pin_hash,
+                clearPinRateLimit(rateLimitKey);
+                return {
+                  approver: {
+                    id: candidate.id,
+                    verifiedPinHash: candidate.pin_hash,
+                  },
                 };
-                break;
               }
             }
           }
+          checkPinRateLimit(rateLimitKey);
+          return { approver: null };
+        });
+
+        if (preVerifiedCandidate.rateLimited) {
+          return res.status(429).json({ error: 'Too many PIN attempts. Try again in 15 minutes.' });
         }
+        if (!preVerifiedCandidate.approver) {
+          return res.status(403).json({ error: 'Invalid manager PIN' });
+        }
+        preVerifiedStatusApprover = preVerifiedCandidate.approver;
       }
 
       const nowStr = now();
@@ -2390,6 +3787,94 @@ router.patch(
         const authUser = (req as any).user;
         if (!authUser?.userId || !hasPermission(authUser.userId, 'orders.status.update')) {
           throw Object.assign(new Error('Insufficient permissions'), { statusCode: 403 });
+        }
+
+        const liveUser = db
+          .prepare('SELECT role, category_ids FROM users WHERE id = ? AND is_active = 1')
+          .get(authUser.userId) as { role: string; category_ids: string | null } | undefined;
+        if (!liveUser) {
+          throw Object.assign(new Error('Insufficient permissions'), { statusCode: 403 });
+        }
+        const categoryIds = hasRole(liveUser.role, ROLE_ACCESS.ownerManager)
+          ? []
+          : expandCategoryIdsWithSubcategories(db, parseCategoryIds(liveUser.category_ids));
+        const stationIds = getUserKdsStationIds(db, authUser.userId);
+        const hasStationAssignments = hasUserKdsStationAssignments(db, authUser.userId);
+        if (!stationIds || hasStationAssignments === null) {
+          throw Object.assign(new Error('Insufficient permissions'), { statusCode: 403 });
+        }
+        if (hasStationAssignments && stationIds.length === 0) {
+          throw Object.assign(new Error('Insufficient permissions'), { statusCode: 403 });
+        }
+        if (categoryIds.length > 0 || stationIds.length > 0) {
+          const stationScope = getKdsStationRoutingScope(db, stationIds, categoryIds);
+          if (!stationScope) {
+            throw Object.assign(new Error('Insufficient permissions'), { statusCode: 403 });
+          }
+          const orderStationRow = currentOrder.table_id
+            ? (db
+                .prepare('SELECT kitchen_station_id FROM tables WHERE id = ?')
+                .get(currentOrder.table_id) as { kitchen_station_id: string | null } | undefined)
+            : undefined;
+          const orderStationId = orderStationRow?.kitchen_station_id;
+          if (
+            stationIds.length > 0 &&
+            orderStationId &&
+            !stationIds.includes(String(orderStationId))
+          ) {
+            throw Object.assign(new Error('Insufficient permissions'), { statusCode: 403 });
+          }
+          const activeItemCategories = db
+            .prepare(`
+              SELECT oi.id, p.category_id
+              FROM order_items oi
+              LEFT JOIN products p ON p.id = oi.product_id
+              WHERE oi.order_id = ?
+                AND oi.status NOT IN ('cancelled', 'voided', 'void_adjustment', 'refunded')
+                AND oi.quantity > 0
+            `)
+            .all(req.params.id) as Array<{ id: number; category_id: string | null }>;
+          if (activeItemCategories.length === 0) {
+            if (
+              categoryIds.length > 0 ||
+              (stationIds.length > 0 &&
+                !isKdsStationItemAllowed(
+                  stationIds,
+                  stationScope.tablelessCategoryIds,
+                  orderStationId,
+                  null,
+                  orderStationId
+                    ? stationScope.categoryIdsByStation[String(orderStationId)]
+                    : undefined,
+                  stationScope.hasUnrestrictedStation,
+                ))
+            ) {
+              throw Object.assign(new Error('Insufficient permissions'), { statusCode: 403 });
+            }
+          }
+          for (const item of activeItemCategories) {
+            if (
+              categoryIds.length > 0 &&
+              (!item.category_id || !categoryIds.includes(String(item.category_id)))
+            ) {
+              throw Object.assign(new Error('Insufficient permissions'), { statusCode: 403 });
+            }
+            if (
+              stationIds.length > 0 &&
+              !isKdsStationItemAllowed(
+                stationIds,
+                stationScope.tablelessCategoryIds,
+                orderStationId,
+                item.category_id,
+                orderStationId
+                  ? stationScope.categoryIdsByStation[String(orderStationId)]
+                  : undefined,
+                stationScope.hasUnrestrictedStation,
+              )
+            ) {
+              throw Object.assign(new Error('Insufficient permissions'), { statusCode: 403 });
+            }
+          }
         }
 
         if (currentOrder.status === status) {
@@ -2431,6 +3916,14 @@ router.patch(
             { statusCode: 400 },
           );
         }
+        if (isUnreleasedOrderRow(currentOrder) && status !== 'cancelled') {
+          throw Object.assign(
+            new Error(
+              'Scheduled order must be released to the kitchen before updating kitchen status.',
+            ),
+            { statusCode: 409, code: 'ORDER_NOT_RELEASED' },
+          );
+        }
 
         // Evaluate item progress, kitchen delivery policy, and bill/payment state
         // inside the authoritative transaction.
@@ -2445,121 +3938,20 @@ router.patch(
         const statusOrder = ['pending', 'preparing', 'ready', 'served', 'completed'];
         const currentStatusIndex = statusOrder.indexOf(currentOrder.status);
 
-        const tenantCurrency = getTenantCurrency();
-        const minorFactor = getCurrencyMinorUnitFactor(tenantCurrency);
-        const fractionDigits = getCurrencyFractionDigits(tenantCurrency);
-        const roundCurrency = (amount: number): number =>
-          fractionDigits === 0 ? Math.round(amount) : Number(amount.toFixed(fractionDigits));
-
-        const billRows = db
-          .prepare(`
-            SELECT b.*,
-                   COALESCE((SELECT SUM(r.amount_cents) FROM refunds r WHERE r.bill_id = b.id), 0) AS refunded_cents
-            FROM bills b
-            WHERE b.order_id = ?
-            ORDER BY b.id ASC
-          `)
-          .all(req.params.id) as Array<{
-          id: string;
-          total?: number | null;
-          round_off?: number | null;
-          paid_amount?: number | null;
-          refunded_cents?: number | null;
-          balance?: number | null;
-          payment_details?: unknown;
-          payment_status?: string | null;
-        }>;
-
-        const evaluatedBills = billRows.map((b) => {
-          const totalMinor = Math.max(0, Math.round(Number(b.total || 0) * minorFactor));
-          const roundOffMinor = Math.round(Number(b.round_off || 0) * minorFactor);
-          const unroundedTotalMinor = Math.max(0, totalMinor - roundOffMinor);
-          const paidMinor = Math.max(0, Math.round(Number(b.paid_amount || 0) * minorFactor));
-          const refundedMinor = Math.max(0, Math.round(Number(b.refunded_cents || 0)));
-          const fallbackBalance = Math.max(0, Number(b.total || 0) - Number(b.paid_amount || 0));
-          const storedBalanceMinor = Math.max(
-            0,
-            Math.round(Number(b.balance ?? fallbackBalance) * minorFactor),
-          );
-          let parsedPaymentDetails: Array<{ amount?: unknown }> = [];
-          if (typeof b.payment_details === 'string' && b.payment_details.trim()) {
-            try {
-              const parsed = JSON.parse(b.payment_details);
-              if (Array.isArray(parsed)) parsedPaymentDetails = parsed;
-            } catch {
-              parsedPaymentDetails = [];
-            }
-          } else if (Array.isArray(b.payment_details)) {
-            parsedPaymentDetails = b.payment_details as Array<{ amount?: unknown }>;
-          }
-          const detailsPaidMinor = parsedPaymentDetails.reduce(
-            (sum, entry) => sum + Math.max(0, Math.round(Number(entry?.amount || 0) * minorFactor)),
-            0,
-          );
-          const recordedPaidMinor = Math.max(paidMinor, detailsPaidMinor);
-          const netCollectedMinor = Math.max(0, recordedPaidMinor - refundedMinor);
-          const paymentStatus = String(b.payment_status || '');
-          const effectiveCollectedMinor = Math.max(
-            netCollectedMinor,
-            paymentStatus === 'paid' ? Math.max(0, totalMinor - refundedMinor) : 0,
-          );
-          const hasCollectedFunds =
-            effectiveCollectedMinor > 0 ||
-            (recordedPaidMinor > 0 && paymentStatus !== 'refunded') ||
-            paymentStatus === 'partial' ||
-            paymentStatus === 'partially_refunded' ||
-            (paymentStatus === 'paid' && (totalMinor > 0 || parsedPaymentDetails.length > 0));
-          const isPayable = totalMinor > 0 || storedBalanceMinor > 0;
-          const unpaidBalanceMinor = isPayable
-            ? Math.max(storedBalanceMinor, Math.max(0, totalMinor - recordedPaidMinor))
-            : 0;
-          const isSettled =
-            !isPayable ||
-            (paymentStatus === 'paid' &&
-              unpaidBalanceMinor === 0 &&
-              recordedPaidMinor >= totalMinor);
-          return {
-            id: b.id,
-            paymentStatus,
-            totalMinor,
-            unroundedTotalMinor,
-            recordedPaidMinor,
-            effectiveCollectedMinor,
-            hasCollectedFunds,
-            isPayable,
-            unpaidBalanceMinor,
-            isSettled,
-          };
-        });
-
-        const orderTotalMinor = Math.max(
-          0,
-          Math.round(Number(currentOrder.total || 0) * minorFactor),
+        const {
+          minorFactor,
+          roundCurrency,
+          evaluatedBills,
+          totalOutstandingMinor,
+          totalCollectedMinor,
+          paymentBlocksCompletion: rawPaymentBlocksCompletion,
+        } = evaluateOrderStatusPaymentBlock(
+          db,
+          req.params.id,
+          currentOrder.total,
+          currentOrder.round_off,
         );
-        const orderRoundOffMinor = Math.round(Number(currentOrder.round_off || 0) * minorFactor);
-        const orderUnroundedTotalMinor = Math.max(0, orderTotalMinor - orderRoundOffMinor);
-        const effectiveOrderTargetMinor = Math.min(orderTotalMinor, orderUnroundedTotalMinor);
-        const payableBills = evaluatedBills.filter((b) => b.isPayable);
-        const billedCoverageMinor = evaluatedBills.reduce(
-          (sum, b) => sum + Math.max(b.totalMinor, b.unroundedTotalMinor),
-          0,
-        );
-        const unbilledMinor =
-          payableBills.length === 0
-            ? orderTotalMinor
-            : Math.max(0, effectiveOrderTargetMinor - billedCoverageMinor);
-        const totalOutstandingMinor =
-          payableBills.reduce((sum, b) => sum + b.unpaidBalanceMinor, 0) + unbilledMinor;
-        const totalCollectedMinor = evaluatedBills.reduce(
-          (sum, b) => sum + b.effectiveCollectedMinor,
-          0,
-        );
-
-        const paymentBlocksCompletion =
-          status === 'completed' &&
-          (totalOutstandingMinor > 0 ||
-            (orderTotalMinor > 0 && payableBills.length === 0) ||
-            payableBills.some((b) => !b.isSettled));
+        const paymentBlocksCompletion = status === 'completed' && rawPaymentBlocksCompletion;
 
         const requireKitchenDelivered = db
           .prepare(
@@ -2569,13 +3961,10 @@ router.patch(
         const kdsEnabled = db
           .prepare("SELECT value FROM settings WHERE key = 'kds_enabled'")
           .get() as { value: string } | undefined;
-        const billingType = db
-          .prepare("SELECT value FROM settings WHERE key = 'billing_type'")
-          .get() as { value: string } | undefined;
         const kitchenPolicyApplies =
           requireKitchenDelivered?.value === 'true' &&
           kdsEnabled?.value !== 'false' &&
-          billingType?.value !== 'prepaid';
+          !isOrderPrepaid(db, currentOrder.type);
         const undeliveredKitchenItems =
           status === 'completed' && kitchenPolicyApplies
             ? (db
@@ -2590,6 +3979,18 @@ router.patch(
 
         const orderInProgressForCancel = currentStatusIndex > 0 || hasItemsInProgress;
         const hasCollectedFundsOnOrder = evaluatedBills.some((b) => b.hasCollectedFunds);
+        if (
+          status === 'cancelled' &&
+          isScheduledOrderRow(currentOrder) &&
+          hasCollectedFundsOnOrder
+        ) {
+          throw Object.assign(
+            new Error(
+              'Collected payment must be fully refunded before cancelling a scheduled order.',
+            ),
+            { statusCode: 409, code: 'REFUND_REQUIRED_BEFORE_CANCEL' },
+          );
+        }
         const requiresCancelOverride =
           status === 'cancelled' && (orderInProgressForCancel || hasCollectedFundsOnOrder);
         const requiresCompleteOverride =
@@ -2626,10 +4027,11 @@ router.patch(
           }
 
           const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+          const canonicalIp = normalizeIpForRateLimit(clientIp);
           const rateLimitKey =
             status === 'cancelled'
-              ? `pin:${clientIp}:order-cancel`
-              : `pin:${clientIp}:order-complete`;
+              ? `pin:${canonicalIp}:order-cancel`
+              : `pin:${canonicalIp}:order-complete`;
           if (isPinRateLimited(rateLimitKey)) {
             throw Object.assign(new Error('Too many PIN attempts. Try again in 15 minutes.'), {
               statusCode: 429,
@@ -2642,7 +4044,9 @@ router.patch(
           let user: PinApproverCandidate | undefined;
           if (preVerifiedStatusApprover) {
             const candidate = db
-              .prepare('SELECT id, role, pin_hash, is_active FROM users WHERE id = ?')
+              .prepare(
+                "SELECT id, role, pin_hash, is_active FROM users WHERE id = ? AND role IN ('owner', 'manager')",
+              )
               .get(preVerifiedStatusApprover.id) as
               | { id: string; role: string; pin_hash: string | null; is_active: number }
               | undefined;
@@ -2664,7 +4068,7 @@ router.patch(
             checkPinRateLimit(rateLimitKey);
             throw Object.assign(new Error('Invalid manager PIN'), { statusCode: 403 });
           }
-          pinAttempts.delete(rateLimitKey);
+          clearPinRateLimit(rateLimitKey);
           approvedByUserId = user.id;
         }
 
@@ -2696,21 +4100,30 @@ router.patch(
             WHERE order_id = ? AND status IN ('pending', 'preparing', 'ready')
           `).run(nowStr, req.params.id);
             if (currentOrder.table_id) {
-              db.prepare("UPDATE tables SET status = 'available', updated_at = ? WHERE id = ?").run(
-                nowStr,
-                currentOrder.table_id,
-              );
+              releaseTableIfUnoccupied(db, currentOrder.table_id, nowStr);
             }
             break;
 
           case 'cancelled': {
-            // Restore stock only for items still pending; prepared/in-progress items use void/waste semantics.
-            const eligibleItems = db
-              .prepare(`
+            // Never restore stock on unreleased scheduled orders since stock was never deducted.
+            const eligibleItems = isUnreleasedOrderRow(currentOrder)
+              ? []
+              : (db
+                  .prepare(`
             SELECT * FROM order_items
             WHERE order_id = ? AND status = 'pending'
           `)
-              .all(req.params.id) as any[];
+                  .all(req.params.id) as Array<{
+                  id: number;
+                  product_id: string;
+                  variant_id: string | null;
+                  quantity?: number;
+                  inventory_product_id: string | null;
+                  inventory_variant_id: string | null;
+                  inventory_deducted_quantity: number;
+                  recipe_snapshot: string | null;
+                  updated_at: string;
+                }>);
 
             for (const item of eligibleItems) {
               const inventoryTarget =
@@ -2753,10 +4166,7 @@ router.patch(
             ).run(status, nowStr, reason, nowStr, req.params.id);
             // Only free table if explicitly requested (default: true for backward compatibility)
             if (currentOrder.table_id && free_table !== false) {
-              db.prepare("UPDATE tables SET status = 'available', updated_at = ? WHERE id = ?").run(
-                nowStr,
-                currentOrder.table_id,
-              );
+              releaseTableIfUnoccupied(db, currentOrder.table_id, nowStr);
             }
             break;
           }
@@ -2808,15 +4218,21 @@ router.patch(
 
       if (changed) {
         cloudSync.recordOrderChanged(req.params.id as string, `order.${status}`);
-        notifyKdsUpdate();
+        if (isUnreleasedOrderRow(updatedOrder)) {
+          notifyOrderUpdated();
+        } else {
+          notifyKdsUpdate();
+        }
       }
 
       res.json({ order: Object.assign({}, updatedOrder, { items: orderItems, table }) });
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
-      res
-        .status(error.statusCode || 500)
-        .json({ error: error.statusCode ? error.message : 'Internal server error' });
+      res.status(error.statusCode || 500).json({
+        error: error.statusCode ? error.message : 'Internal server error',
+        ...(error.code ? { code: error.code } : {}),
+      });
     }
   }),
 );
@@ -2837,24 +4253,295 @@ router.patch(
 
       // Validate customer exists if providing one
       if (customer_id) {
-        const customer = db.prepare('SELECT * FROM customers WHERE id = ?').get(customer_id);
+        const customer = db
+          .prepare(
+            'SELECT * FROM customers WHERE id = ? AND is_active = 1 AND anonymized_at IS NULL',
+          )
+          .get(customer_id);
         if (!customer) {
           return res.status(404).json({ error: 'Customer not found' });
         }
       }
 
       const nowStr = now();
+      const actorId = String((req as Request & { user?: { userId?: string } }).user?.userId || '');
       const updatedOrder = withTxn(() => {
-        db.prepare('UPDATE orders SET customer_id = ?, updated_at = ? WHERE id = ?').run(
-          customer_id || null,
+        const currentOrder = db.prepare('SELECT * FROM orders WHERE id = ?').get(req.params.id) as
+          | EditableOrderRow
+          | undefined;
+        if (!currentOrder) {
+          throw Object.assign(new Error('Order not found'), { statusCode: 404 });
+        }
+        if (['completed', 'cancelled'].includes(currentOrder.status)) {
+          throw Object.assign(
+            new Error('Cannot update customer on a completed or cancelled order'),
+            { statusCode: 400 },
+          );
+        }
+        assertScheduledOrderUnpaidForEdit(db, req.params.id as string, currentOrder);
+
+        const blockingBill = db
+          .prepare(
+            `SELECT id FROM bills
+             WHERE order_id = ?
+               AND (
+                 split_group_id IS NOT NULL
+                 OR payment_status IN ('paid', 'partial', 'partially_paid', 'partially_refunded', 'refunded')
+                 OR COALESCE(paid_amount, 0) > 0
+               )
+             LIMIT 1`,
+          )
+          .get(req.params.id);
+        if (blockingBill) {
+          throw Object.assign(
+            new Error('Cannot change customer once a bill has payments, a split, or a refund'),
+            { statusCode: 409 },
+          );
+        }
+
+        const oldCustomer = currentOrder.customer_id
+          ? ((db.prepare('SELECT * FROM customers WHERE id = ?').get(currentOrder.customer_id) as
+              | Customer
+              | undefined) ?? null)
+          : null;
+        const customer = customer_id
+          ? ((db
+              .prepare(
+                'SELECT * FROM customers WHERE id = ? AND is_active = 1 AND anonymized_at IS NULL',
+              )
+              .get(customer_id) as (Customer & { id: string }) | undefined) ?? null)
+          : null;
+        if (customer_id && !customer) {
+          throw Object.assign(new Error('Customer not found'), { statusCode: 404 });
+        }
+
+        const tenantInfo = {
+          country: getSettingValue('country') || '',
+          business_type: getSettingValue('business_type') || 'restaurant',
+          state_code: getSettingValue('state_code') || '',
+          currency: getTenantCurrency(),
+          taxes_enabled: getSettingValue('taxes_enabled') === 'true',
+        };
+
+        if (tenantInfo.taxes_enabled) {
+          const oldRegNum =
+            oldCustomer?.taxRegistrationNumber || oldCustomer?.tax_registration_number;
+          const oldCustomerState = oldCustomer?.customer_state_code ?? undefined;
+          const oldIsB2B = Boolean(oldRegNum && oldCustomerState);
+          const newRegNum = customer?.taxRegistrationNumber || customer?.tax_registration_number;
+          const newCustomerState = customer?.customer_state_code ?? undefined;
+          const newIsB2B = Boolean(newRegNum && newCustomerState);
+          const customerTaxContextUnchanged =
+            oldIsB2B === newIsB2B && (oldCustomerState ?? null) === (newCustomerState ?? null);
+
+          const itemRows = db
+            .prepare('SELECT * FROM order_items WHERE order_id = ? ORDER BY rowid ASC')
+            .all(req.params.id) as Array<{
+            id: number;
+            product_id: string | null;
+            subtotal: number | null;
+            status: string | null;
+            tax_snapshot: string | null;
+          }>;
+          const activeItemRows = itemRows.filter(
+            (item) =>
+              item.status === null ||
+              item.status === undefined ||
+              !isTerminalItemStatus(item.status),
+          );
+          const allActiveItemsHaveValidTaxSnapshot =
+            activeItemRows.length > 0 &&
+            activeItemRows.every((item) => {
+              if (!item.tax_snapshot) return false;
+              try {
+                const parsed =
+                  typeof item.tax_snapshot === 'string'
+                    ? JSON.parse(item.tax_snapshot)
+                    : item.tax_snapshot;
+                return Boolean(
+                  parsed &&
+                  typeof parsed === 'object' &&
+                  Array.isArray(parsed.lines) &&
+                  parsed.lines[0]?.categoryId,
+                );
+              } catch {
+                return false;
+              }
+            });
+
+          if (!(customerTaxContextUnchanged && allActiveItemsHaveValidTaxSnapshot)) {
+            const updateItemTax = db.prepare(
+              `UPDATE order_items
+               SET tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?, tax_type = ?, total = ?, updated_at = ?
+               WHERE id = ?`,
+            );
+            for (const item of activeItemRows) {
+              if (!item.tax_snapshot) continue;
+              let savedSnapshot: {
+                packId?: string;
+                packVersion?: string;
+                lines?: Array<{
+                  categoryId?: string | null;
+                  categorySource?: string;
+                  taxBehavior?: 'exclusive' | 'inclusive' | 'exempt';
+                }>;
+                merchantOverridesApplied?: unknown[];
+              } | null = null;
+              try {
+                savedSnapshot =
+                  typeof item.tax_snapshot === 'string'
+                    ? JSON.parse(item.tax_snapshot)
+                    : item.tax_snapshot;
+              } catch {
+                continue;
+              }
+              const savedLine = Array.isArray(savedSnapshot?.lines) ? savedSnapshot.lines[0] : null;
+              const itemPack = getCountryPackByVersion(
+                savedSnapshot?.packId,
+                savedSnapshot?.packVersion,
+                tenantInfo.country,
+              );
+              if (
+                !savedLine?.categoryId ||
+                !itemPack ||
+                (savedSnapshot?.packId && itemPack.id !== savedSnapshot.packId) ||
+                !itemPack.categories.some((cat) => cat.id === savedLine.categoryId)
+              ) {
+                continue;
+              }
+              const effectiveProduct: Parameters<typeof calculateItemTax>[1] = {
+                tax_type: 'exclusive',
+                tax_rate: 0,
+                tax_category_id: savedLine.categoryId,
+                tax_category: savedLine.categoryId,
+                tax_behavior: savedLine.taxBehavior || 'country_default',
+              };
+              const itemSubtotal = Number(item.subtotal || 0);
+              const taxResult = calculateItemTax(
+                tenantInfo,
+                effectiveProduct,
+                itemSubtotal,
+                customer,
+                itemPack,
+              );
+              if (
+                taxResult.tax_snapshot &&
+                Array.isArray((taxResult.tax_snapshot as { lines?: unknown[] }).lines) &&
+                (taxResult.tax_snapshot as { lines: Array<Record<string, unknown>> }).lines[0]
+              ) {
+                if (savedLine.categorySource) {
+                  (
+                    taxResult.tax_snapshot as { lines: Array<Record<string, unknown>> }
+                  ).lines[0].categorySource = savedLine.categorySource;
+                }
+                if (Array.isArray(savedSnapshot?.merchantOverridesApplied)) {
+                  (taxResult.tax_snapshot as Record<string, unknown>).merchantOverridesApplied =
+                    savedSnapshot.merchantOverridesApplied;
+                }
+              }
+              const itemTotal =
+                itemSubtotal + (taxResult.tax_type === 'inclusive' ? 0 : taxResult.tax_amount);
+              const itemTaxSnapshotJson = taxResult.tax_snapshot
+                ? JSON.stringify(taxResult.tax_snapshot)
+                : null;
+              updateItemTax.run(
+                taxResult.tax_amount,
+                JSON.stringify(taxResult.tax_breakdown),
+                itemTaxSnapshotJson,
+                taxResult.tax_type,
+                itemTotal,
+                nowStr,
+                item.id,
+              );
+            }
+          }
+        }
+
+        const totals = calculateOrderTotals(db, req.params.id as string);
+        const decimals = getCurrencyFractionDigits(tenantInfo.currency);
+        const discountAmount = resolveOrderLevelDiscountAmount(
+          currentOrder,
+          totals.subtotal,
+          decimals,
+        );
+
+        const engineCharges = resolveEngineCharges(currentOrder, totals.subtotal, discountAmount);
+        const { taxRollup, total, roundOff } = recomputeOrderTotals({
+          tenantInfo,
+          chargeContext: currentOrder,
+          customer,
+          totals,
+          discountAmount,
+          taxScaling: 'when-discounted',
+          appliedCharges: engineCharges ? engineCharges.appliedCharges : null,
+          chargeColumnOverrides: engineCharges?.chargeColumnOverrides,
+        });
+        const syncedServiceCharge = engineCharges
+          ? engineCharges.columns.service_charge
+          : Number(currentOrder.service_charge || 0);
+        const syncedPackagingCharge = engineCharges
+          ? engineCharges.columns.packaging_charge
+          : Number(currentOrder.packaging_charge || 0);
+        const syncedChargesJson = engineCharges
+          ? engineCharges.chargesJson
+          : (currentOrder.charges_breakdown ?? null);
+
+        db.prepare(
+          `UPDATE orders
+           SET customer_id = ?, subtotal = ?, tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?,
+               discount_amount = ?, service_charge = ?, packaging_charge = ?, charges_breakdown = ?,
+               total = ?, round_off = ?, updated_at = ?
+           WHERE id = ?`,
+        ).run(
+          customer?.id ?? null,
+          totals.subtotal,
+          taxRollup.taxAmount,
+          JSON.stringify(taxRollup.breakdowns),
+          taxRollup.snapshotJson,
+          discountAmount,
+          syncedServiceCharge,
+          syncedPackagingCharge,
+          syncedChargesJson,
+          total,
+          roundOff,
           nowStr,
           req.params.id,
         );
 
         // Keep every unpaid guest check attached to the same customer.
         db.prepare(
-          "UPDATE bills SET customer_id = ?, updated_at = ? WHERE order_id = ? AND payment_status != 'paid'",
-        ).run(customer_id || null, nowStr, req.params.id);
+          "UPDATE bills SET customer_id = ?, updated_at = ? WHERE order_id = ? AND payment_status IN ('unpaid', 'partial', 'partially_paid')",
+        ).run(customer?.id ?? null, nowStr, req.params.id);
+
+        syncUnpaidBillsForOrder(
+          db,
+          req.params.id as string,
+          {
+            subtotal: totals.subtotal,
+            taxAmount: taxRollup.taxAmount,
+            taxBreakdown: JSON.stringify(taxRollup.breakdowns),
+            taxSnapshot: taxRollup.snapshotJson,
+            discountAmount,
+            deliveryCharge: Number(currentOrder.delivery_charge || 0),
+            packagingCharge: syncedPackagingCharge,
+            serviceCharge: syncedServiceCharge,
+            chargesBreakdown: syncedChargesJson,
+            total,
+          },
+          tenantInfo.country,
+        );
+
+        if (actorId) {
+          recordOrderAudit(db, {
+            orderId: req.params.id as string,
+            actorUserId: actorId,
+            action: 'customer_updated',
+            details: {
+              previous_customer_id: currentOrder.customer_id || null,
+              customer_id: customer?.id ?? null,
+            },
+          });
+        }
 
         return parseRowJson(
           db.prepare('SELECT * FROM orders WHERE id = ?').get(req.params.id),
@@ -2869,9 +4556,14 @@ router.patch(
       notifyOrderUpdated();
 
       res.json({ order: { ...updatedOrder, customer } });
-    } catch (error: any) {
-      console.error('[API] Internal error:', error);
-      res.status(500).json({ error: 'Internal server error' });
+    } catch (error: unknown) {
+      res.locals.postHogError = error;
+      const err = error as { statusCode?: number; message?: string; code?: string };
+      console.error('[API] Internal error:', err);
+      res.status(err.statusCode || 500).json({
+        error: err.statusCode ? err.message : 'Internal server error',
+        ...(err.code ? { code: err.code } : {}),
+      });
     }
   },
 );
@@ -2884,6 +4576,7 @@ router.patch(
     try {
       const db = getDatabase();
       const nowStr = now();
+      const actorId = String((req as Request & { user?: { userId?: string } }).user?.userId || '');
 
       withTxn(() => {
         const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(req.params.id) as any;
@@ -2900,14 +4593,27 @@ router.patch(
             statusCode: 400,
           });
         }
+        const bills = db
+          .prepare('SELECT * FROM bills WHERE order_id = ? ORDER BY id')
+          .all(req.params.id) as Array<{
+          id: number;
+          split_group_id: string | null;
+          payment_status: string;
+          paid_amount: number | null;
+        }>;
         if (
-          db
-            .prepare(
-              'SELECT 1 FROM bills WHERE order_id = ? AND split_group_id IS NOT NULL LIMIT 1',
-            )
-            .get(req.params.id)
+          bills.some((bill) => bill.split_group_id !== null && bill.split_group_id !== undefined)
         ) {
           throw Object.assign(new Error('A split dine-in check cannot be converted to takeaway'), {
+            statusCode: 409,
+          });
+        }
+        if (
+          bills.some((bill) =>
+            ['paid', 'partially_refunded', 'refunded'].includes(bill.payment_status),
+          )
+        ) {
+          throw Object.assign(new Error('Cannot convert an order with a paid or refunded bill'), {
             statusCode: 409,
           });
         }
@@ -2958,6 +4664,19 @@ router.patch(
           chargeColumnOverrides: engineCharges?.chargeColumnOverrides,
         });
 
+        const { total: roundedOrderTotal } = applyPayableRounding(
+          total,
+          getActiveCountryPack(tenantInfo.country),
+          tenantInfo.currency,
+        );
+        const collected = bills.reduce((sum, bill) => sum + Number(bill.paid_amount || 0), 0);
+        if (roundedOrderTotal < collected) {
+          throw Object.assign(
+            new Error('Cannot convert order below already collected payment amount'),
+            { statusCode: 409, diagnosticCode: 'below_collected_funds' },
+          );
+        }
+
         db.prepare(`
         UPDATE orders SET type = 'takeaway', table_id = NULL, subtotal = ?, tax_amount = ?, tax_breakdown = ?,
           tax_snapshot = ?, service_charge = ?, packaging_charge = ?, charges_breakdown = ?,
@@ -2994,11 +4713,21 @@ router.patch(
           tenantInfo.country,
         );
 
+        if (actorId) {
+          recordOrderAudit(db, {
+            orderId: req.params.id as string,
+            actorUserId: actorId,
+            action: 'converted_to_takeaway',
+            details: {
+              from_type: order.type,
+              to_type: 'takeaway',
+              ...(order.table_id ? { previous_table_id: order.table_id } : {}),
+            },
+          });
+        }
+
         if (order.table_id) {
-          db.prepare("UPDATE tables SET status = 'available', updated_at = ? WHERE id = ?").run(
-            nowStr,
-            order.table_id,
-          );
+          releaseTableIfUnoccupied(db, order.table_id, nowStr);
         }
         return order.table_id;
       });
@@ -3019,132 +4748,192 @@ router.patch(
 
       res.json({ order: Object.assign({}, updatedOrder, { items: orderItems, table: null }) });
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[API] Internal error:', error);
-      res
-        .status(error.statusCode || 500)
-        .json({ error: error.statusCode ? error.message : 'Internal server error' });
+      res.status(error.statusCode || 500).json({
+        error: error.statusCode ? error.message : 'Internal server error',
+        ...(error.diagnosticCode
+          ? { code: error.diagnosticCode, display_code: error.diagnosticCode }
+          : {}),
+      });
     }
   },
 );
 
-router.patch(
-  '/:id/discount',
-  orderWriteRateLimit,
-  requirePermission('orders.discount.apply'),
-  asyncHandler(async (req: Request, res: Response) => {
-    let operationCommitted = false;
+const handleOrderDiscount = asyncHandler(async (req: Request, res: Response) => {
+  let operationCommitted = false;
+  try {
+    const db = getDatabase();
+    const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(req.params.id) as any;
+    if (!order) {
+      return res.status(404).json({ error: 'Order not found' });
+    }
     try {
-      const db = getDatabase();
-      const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(req.params.id) as any;
-      if (!order) {
-        return res.status(404).json({ error: 'Order not found' });
-      }
-      if (
-        db
-          .prepare('SELECT 1 FROM bills WHERE order_id = ? AND split_group_id IS NOT NULL LIMIT 1')
-          .get(req.params.id)
-      ) {
-        return res
-          .status(409)
-          .json(
-            structuredOperationFailure(
+      assertScheduledOrderUnpaidForEdit(db, req.params.id as string, order);
+    } catch (err: unknown) {
+      res.locals.postHogError = err;
+      const typedErr = err as { statusCode?: number; message?: string };
+      return res.status(typedErr.statusCode || 409).json({
+        ...structuredOperationFailure(
+          req,
+          'fc.backend.order.discount.validation',
+          'not_applied',
+          typedErr.message || 'Scheduled order edit locked after payment',
+          'paid',
+        ),
+        code: 'SCHEDULED_ORDER_PAID',
+      });
+    }
+    if (
+      db
+        .prepare('SELECT 1 FROM bills WHERE order_id = ? AND split_group_id IS NOT NULL LIMIT 1')
+        .get(req.params.id)
+    ) {
+      return res
+        .status(409)
+        .json(
+          structuredOperationFailure(
+            req,
+            'fc.backend.order.discount.validation',
+            'not_applied',
+            'Discounts cannot be changed after a check has been split',
+            'split_check',
+          ),
+        );
+    }
+
+    // Cannot apply discount to completed or cancelled orders
+    if (['completed', 'cancelled'].includes(order.status)) {
+      return res
+        .status(400)
+        .json(
+          structuredOperationFailure(
+            req,
+            'fc.backend.order.discount.validation',
+            'not_applied',
+            'Cannot apply discount to a completed or cancelled order',
+            'order_not_discountable',
+          ),
+        );
+    }
+
+    const {
+      discount_type,
+      discount_value,
+      discount_reason,
+      override_pin,
+      approver_id,
+      user_id,
+      manager_id,
+    } = req.body || {};
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+
+    // Validate discount_type
+    if (
+      discount_value !== 0 &&
+      (!discount_type || !['percentage', 'amount'].includes(discount_type))
+    ) {
+      return res
+        .status(400)
+        .json(
+          structuredOperationFailure(
+            req,
+            'fc.backend.order.discount.validation',
+            'not_applied',
+            'discount_type must be "percentage" or "amount"',
+            'invalid_type',
+          ),
+        );
+    }
+
+    // Validate discount_value is a non-negative finite number
+    if (
+      discount_value === undefined ||
+      discount_value === null ||
+      typeof discount_value !== 'number' ||
+      discount_value < 0 ||
+      !Number.isFinite(discount_value)
+    ) {
+      return res
+        .status(400)
+        .json(
+          structuredOperationFailure(
+            req,
+            'fc.backend.order.discount.validation',
+            'not_applied',
+            'discount_value must be a non-negative number',
+            'invalid_value',
+          ),
+        );
+    }
+
+    // Check if approval is required
+    const suppliedApproverIds = [approver_id, manager_id, user_id]
+      .filter((val) => val !== undefined && val !== null && String(val).trim() !== '')
+      .map((val) => String(val).trim());
+    if (new Set(suppliedApproverIds).size > 1) {
+      return res.status(400).json({ error: 'Conflicting approver identifiers' });
+    }
+    const explicitApproverId = suppliedApproverIds[0];
+    let approvedByUserId: string | undefined;
+    let preVerifiedOrderDiscountPinHash: string | undefined;
+    if (discount_value > 0) {
+      const requiresApproval = getSettingValue('discount_requires_approval') === 'true';
+      if (requiresApproval) {
+        if (!override_pin) {
+          return res.status(403).json({
+            ...structuredOperationFailure(
               req,
               'fc.backend.order.discount.validation',
               'not_applied',
-              'Discounts cannot be changed after a check has been split',
-              'split_check',
+              'Manager PIN required for discounts',
             ),
-          );
-      }
+            requiresApproval: true,
+          });
+        }
+        const canonicalIp = normalizeIpForRateLimit(clientIp);
+        const rateLimitKey = `pin:${canonicalIp}:discount`;
+        if (isPinRateLimited(rateLimitKey)) {
+          return res
+            .status(429)
+            .json(
+              structuredOperationFailure(
+                req,
+                'fc.backend.order.discount.validation',
+                'not_applied',
+                'Too many PIN attempts. Try again in 15 minutes.',
+              ),
+            );
+        }
+        if (typeof override_pin !== 'string' || !/^\d{4,6}$/.test(override_pin)) {
+          checkPinRateLimit(rateLimitKey);
+          return res
+            .status(403)
+            .json(
+              structuredOperationFailure(
+                req,
+                'fc.backend.order.discount.validation',
+                'not_applied',
+                'Invalid manager PIN',
+              ),
+            );
+        }
+        const candidateUsers = explicitApproverId
+          ? (db
+              .prepare(
+                "SELECT id, role, pin_hash FROM users WHERE id = ? AND is_active = 1 AND role IN ('owner', 'manager') AND pin_hash IS NOT NULL",
+              )
+              .all(explicitApproverId) as PinApproverCandidate[])
+          : (db
+              .prepare(
+                "SELECT id, role, pin_hash FROM users WHERE is_active = 1 AND role IN ('owner', 'manager') AND pin_hash IS NOT NULL",
+              )
+              .all() as PinApproverCandidate[]);
 
-      // Cannot apply discount to completed or cancelled orders
-      if (['completed', 'cancelled'].includes(order.status)) {
-        return res
-          .status(400)
-          .json(
-            structuredOperationFailure(
-              req,
-              'fc.backend.order.discount.validation',
-              'not_applied',
-              'Cannot apply discount to a completed or cancelled order',
-              'order_not_discountable',
-            ),
-          );
-      }
-
-      const { discount_type, discount_value, discount_reason } = req.body || {};
-
-      // Validate discount_type
-      if (
-        discount_value !== 0 &&
-        (!discount_type || !['percentage', 'amount'].includes(discount_type))
-      ) {
-        return res
-          .status(400)
-          .json(
-            structuredOperationFailure(
-              req,
-              'fc.backend.order.discount.validation',
-              'not_applied',
-              'discount_type must be "percentage" or "amount"',
-              'invalid_type',
-            ),
-          );
-      }
-
-      // Validate discount_value is a non-negative finite number
-      if (
-        discount_value === undefined ||
-        discount_value === null ||
-        typeof discount_value !== 'number' ||
-        discount_value < 0 ||
-        !Number.isFinite(discount_value)
-      ) {
-        return res
-          .status(400)
-          .json(
-            structuredOperationFailure(
-              req,
-              'fc.backend.order.discount.validation',
-              'not_applied',
-              'discount_value must be a non-negative number',
-              'invalid_value',
-            ),
-          );
-      }
-
-      // Check if approval is required
-      let approvedByUserId: string | undefined;
-      let preVerifiedOrderDiscountPinHash: string | undefined;
-      if (discount_value > 0) {
-        const requiresApproval = getSettingValue('discount_requires_approval') === 'true';
-        if (requiresApproval) {
-          const { override_pin } = req.body || {};
-          if (!override_pin) {
-            return res
-              .status(403)
-              .json({ error: 'Manager PIN required for discounts', requiresApproval: true });
-          }
-          const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
-          const rateLimitKey = `pin:${clientIp}:discount`;
+        const verifiedResult = await withPinVerificationLock(rateLimitKey, async () => {
           if (isPinRateLimited(rateLimitKey)) {
-            return res
-              .status(429)
-              .json({ error: 'Too many PIN attempts. Try again in 15 minutes.' });
+            return { rateLimited: true };
           }
-          const explicitApproverId =
-            req.body.approver_id || req.body.manager_id || req.body.user_id;
-          const candidateUsers = explicitApproverId
-            ? (db
-                .prepare(
-                  'SELECT id, role, pin_hash FROM users WHERE id = ? AND is_active = 1 AND pin_hash IS NOT NULL',
-                )
-                .all(explicitApproverId) as PinApproverCandidate[])
-            : (db
-                .prepare(
-                  'SELECT id, role, pin_hash FROM users WHERE is_active = 1 AND pin_hash IS NOT NULL',
-                )
-                .all() as PinApproverCandidate[]);
           let user: PinApproverCandidate | undefined;
           for (const candidate of candidateUsers) {
             if (
@@ -3158,198 +4947,331 @@ router.patch(
           }
           if (!user) {
             checkPinRateLimit(rateLimitKey);
-            return res.status(403).json({ error: 'Invalid manager PIN' });
+            return { user: null };
           }
-          pinAttempts.delete(rateLimitKey);
-          approvedByUserId = user.id;
-          preVerifiedOrderDiscountPinHash = user.pin_hash;
-        }
-      }
-
-      // Check discount mode
-      if (discount_value > 0) {
-        const discountMode = getSettingValue('discount_mode') || 'percentage';
-        if (discountMode === 'none') {
-          return res
-            .status(400)
-            .json(
-              structuredOperationFailure(
-                req,
-                'fc.backend.order.discount.validation',
-                'not_applied',
-                'Discounts are disabled',
-                'disabled',
-              ),
-            );
-        }
-        if (discountMode === 'flat' && discount_type === 'percentage') {
-          return res
-            .status(400)
-            .json(
-              structuredOperationFailure(
-                req,
-                'fc.backend.order.discount.validation',
-                'not_applied',
-                'Percentage discounts are disabled',
-                'type_disabled',
-              ),
-            );
-        }
-        if (discountMode === 'percentage' && discount_type === 'amount') {
-          return res
-            .status(400)
-            .json(
-              structuredOperationFailure(
-                req,
-                'fc.backend.order.discount.validation',
-                'not_applied',
-                'Flat amount discounts are disabled',
-                'type_disabled',
-              ),
-            );
-        }
-      }
-
-      // Check against limits from settings (0 = no limit)
-      if (discount_value > 0) {
-        if (discount_type === 'percentage') {
-          const maxPercentage = parseFloat(getSettingValue('discount_max_percentage') || '25');
-          if (maxPercentage > 0 && discount_value > maxPercentage) {
-            return res
-              .status(400)
-              .json(
-                structuredOperationFailure(
-                  req,
-                  'fc.backend.order.discount.validation',
-                  'not_applied',
-                  `discount_value exceeds maximum percentage of ${maxPercentage}`,
-                  'limit_exceeded',
-                ),
-              );
-          }
-        } else if (discount_type === 'amount') {
-          const maxAmount = parseFloat(getSettingValue('discount_max_amount') || '0');
-          if (maxAmount > 0 && discount_value > maxAmount) {
-            return res
-              .status(400)
-              .json(
-                structuredOperationFailure(
-                  req,
-                  'fc.backend.order.discount.validation',
-                  'not_applied',
-                  `discount_value exceeds maximum amount of ${maxAmount}`,
-                  'limit_exceeded',
-                ),
-              );
-          }
-        }
-      }
-      const tenantInfo = {
-        country: getSettingValue('country') || '',
-        business_type: getSettingValue('business_type') || 'restaurant',
-        state_code: getSettingValue('state_code') || '',
-        currency: getTenantCurrency(),
-        taxes_enabled: getSettingValue('taxes_enabled') === 'true',
-      };
-      // Wrap discount, tax recalculation, and bill sync in transaction.
-      const result = withTxn(() => {
-        if (approvedByUserId && preVerifiedOrderDiscountPinHash) {
-          const approver = db
-            .prepare('SELECT id, role, pin_hash, is_active FROM users WHERE id = ?')
-            .get(approvedByUserId) as
-            | { id: string; role: string; pin_hash: string | null; is_active: number }
-            | undefined;
-          if (
-            !approver ||
-            approver.is_active !== 1 ||
-            !hasRole(approver.role, ROLE_ACCESS.ownerManager) ||
-            !hasPermission(approver.id, 'orders.discount.apply') ||
-            approver.pin_hash !== preVerifiedOrderDiscountPinHash
-          ) {
-            throw Object.assign(new Error('Invalid manager PIN'), { statusCode: 403 });
-          }
-        }
-
-        // Re-fetch and re-validate under transaction lock to prevent races with concurrent edits.
-        const currentOrder = db
-          .prepare('SELECT * FROM orders WHERE id = ?')
-          .get(req.params.id) as any;
-        if (!currentOrder) {
-          throw Object.assign(new Error('Order not found'), { statusCode: 404 });
-        }
-        if (['completed', 'cancelled'].includes(currentOrder.status)) {
-          throw Object.assign(
-            new Error('Cannot apply discount to a completed or cancelled order'),
-            { statusCode: 400, diagnosticCode: 'order_not_discountable' },
-          );
-        }
-        const refundedBill = db
-          .prepare(
-            `SELECT 1 FROM bills WHERE order_id = ? AND payment_status IN ('refunded', 'partially_refunded') LIMIT 1`,
-          )
-          .get(req.params.id);
-        if (refundedBill) {
-          throw Object.assign(new Error('Cannot apply discount to a refunded bill'), {
-            statusCode: 409,
-            diagnosticCode: 'refunded',
-          });
-        }
-
-        const customer = currentOrder.customer_id
-          ? (db
-              .prepare('SELECT * FROM customers WHERE id = ?')
-              .get(currentOrder.customer_id) as any)
-          : null;
-        const currency = getTenantCurrency();
-        const decimals = getCurrencyFractionDigits(currency);
-
-        // Recalculate tax from item-level data to avoid compounding on repeated discount edits.
-        // The fresh item sum is the only basis: it describes exactly the items the
-        // tax is summed over, and the write below heals the stored column to match.
-        const totals = calculateOrderTotals(db, req.params.id as string);
-
-        // Calculate discount amount
-        let discountAmount = 0;
-        if (discount_value > 0) {
-          if (discount_type === 'percentage') {
-            discountAmount = (totals.subtotal * discount_value) / 100;
-          } else {
-            discountAmount = Math.min(discount_value, totals.subtotal);
-          }
-          discountAmount = Number(discountAmount.toFixed(decimals));
-        }
-
-        const engineCharges = resolveEngineCharges(currentOrder, totals.subtotal, discountAmount);
-        const {
-          taxRollup,
-          total: newTotal,
-          roundOff,
-        } = recomputeOrderTotals({
-          tenantInfo,
-          chargeContext: currentOrder,
-          customer,
-          totals,
-          discountAmount,
-          taxScaling: 'when-discounted',
-          appliedCharges: engineCharges ? engineCharges.appliedCharges : null,
-          chargeColumnOverrides: engineCharges?.chargeColumnOverrides,
+          clearPinRateLimit(rateLimitKey);
+          return { user };
         });
 
-        const syncedServiceCharge = engineCharges
-          ? engineCharges.columns.service_charge
-          : currentOrder.service_charge || 0;
-        const syncedPackagingCharge = engineCharges
-          ? engineCharges.columns.packaging_charge
-          : currentOrder.packaging_charge || 0;
-        const syncedChargesJson = engineCharges
-          ? engineCharges.chargesJson
-          : (currentOrder.charges_breakdown ?? null);
+        if (verifiedResult.rateLimited) {
+          return res
+            .status(429)
+            .json(
+              structuredOperationFailure(
+                req,
+                'fc.backend.order.discount.validation',
+                'not_applied',
+                'Too many PIN attempts. Try again in 15 minutes.',
+              ),
+            );
+        }
+        if (!verifiedResult.user) {
+          return res
+            .status(403)
+            .json(
+              structuredOperationFailure(
+                req,
+                'fc.backend.order.discount.validation',
+                'not_applied',
+                'Invalid manager PIN',
+              ),
+            );
+        }
+        approvedByUserId = verifiedResult.user.id;
+        preVerifiedOrderDiscountPinHash = verifiedResult.user.pin_hash;
+      }
+    }
 
-        db.prepare(`
+    let preVerifiedKitchenManager: { id: string; verifiedPinHash: string } | null = null;
+    if (approvedByUserId && preVerifiedOrderDiscountPinHash) {
+      preVerifiedKitchenManager = {
+        id: approvedByUserId,
+        verifiedPinHash: preVerifiedOrderDiscountPinHash,
+      };
+    } else if (override_pin) {
+      const existingBill = db
+        .prepare('SELECT id FROM bills WHERE order_id = ? AND payment_status != ?')
+        .get(req.params.id, 'paid') as { id: string | number } | undefined;
+      const initialKitchenStatus = checkKitchenDeliveryStatus(
+        db,
+        String(req.params.id),
+        undefined,
+        clientIp,
+        existingBill?.id,
+      );
+      if (!initialKitchenStatus.allowed) {
+        preVerifiedKitchenManager = await preVerifyKitchenDeliveryPin(
+          db,
+          override_pin,
+          clientIp,
+          explicitApproverId,
+        );
+      }
+    }
+
+    // Check discount mode
+    if (discount_value > 0) {
+      const discountMode = getSettingValue('discount_mode') || 'percentage';
+      if (discountMode === 'none') {
+        return res
+          .status(400)
+          .json(
+            structuredOperationFailure(
+              req,
+              'fc.backend.order.discount.validation',
+              'not_applied',
+              'Discounts are disabled',
+              'disabled',
+            ),
+          );
+      }
+      if (discountMode === 'flat' && discount_type === 'percentage') {
+        return res
+          .status(400)
+          .json(
+            structuredOperationFailure(
+              req,
+              'fc.backend.order.discount.validation',
+              'not_applied',
+              'Percentage discounts are disabled',
+              'type_disabled',
+            ),
+          );
+      }
+      if (discountMode === 'percentage' && discount_type === 'amount') {
+        return res
+          .status(400)
+          .json(
+            structuredOperationFailure(
+              req,
+              'fc.backend.order.discount.validation',
+              'not_applied',
+              'Flat amount discounts are disabled',
+              'type_disabled',
+            ),
+          );
+      }
+    }
+
+    // Check against limits from settings (0 = no limit)
+    if (discount_value > 0) {
+      if (discount_type === 'percentage') {
+        const maxPercentage = parseFloat(getSettingValue('discount_max_percentage') || '25');
+        if (maxPercentage > 0 && discount_value > maxPercentage) {
+          return res
+            .status(400)
+            .json(
+              structuredOperationFailure(
+                req,
+                'fc.backend.order.discount.validation',
+                'not_applied',
+                `discount_value exceeds maximum percentage of ${maxPercentage}`,
+                'limit_exceeded',
+              ),
+            );
+        }
+      } else if (discount_type === 'amount') {
+        const maxAmount = parseFloat(getSettingValue('discount_max_amount') || '0');
+        if (maxAmount > 0 && discount_value > maxAmount) {
+          return res
+            .status(400)
+            .json(
+              structuredOperationFailure(
+                req,
+                'fc.backend.order.discount.validation',
+                'not_applied',
+                `discount_value exceeds maximum amount of ${maxAmount}`,
+                'limit_exceeded',
+              ),
+            );
+        }
+      }
+    }
+    const tenantInfo = {
+      country: getSettingValue('country') || '',
+      business_type: getSettingValue('business_type') || 'restaurant',
+      state_code: getSettingValue('state_code') || '',
+      currency: getTenantCurrency(),
+      taxes_enabled: getSettingValue('taxes_enabled') === 'true',
+    };
+    // Wrap discount, tax recalculation, and bill sync in transaction.
+    const result = withTxn(() => {
+      if (approvedByUserId && preVerifiedOrderDiscountPinHash) {
+        const approver = db
+          .prepare(
+            "SELECT id, role, pin_hash, is_active FROM users WHERE id = ? AND role IN ('owner', 'manager')",
+          )
+          .get(approvedByUserId) as
+          | { id: string; role: string; pin_hash: string | null; is_active: number }
+          | undefined;
+        if (
+          !approver ||
+          approver.is_active !== 1 ||
+          !hasRole(approver.role, ROLE_ACCESS.ownerManager) ||
+          !hasPermission(approver.id, 'orders.discount.apply') ||
+          approver.pin_hash !== preVerifiedOrderDiscountPinHash
+        ) {
+          throw Object.assign(new Error('Invalid manager PIN'), { statusCode: 403 });
+        }
+      }
+
+      // Re-fetch and re-validate under transaction lock to prevent races with concurrent edits.
+      const currentOrder = db.prepare('SELECT * FROM orders WHERE id = ?').get(req.params.id) as
+        | EditableOrderRow
+        | undefined;
+      if (!currentOrder) {
+        throw Object.assign(new Error('Order not found'), { statusCode: 404 });
+      }
+      try {
+        assertScheduledOrderUnpaidForEdit(db, req.params.id as string, currentOrder);
+      } catch (err: unknown) {
+        const typedErr = err as { statusCode?: number; message?: string };
+        throw Object.assign(
+          new Error(typedErr.message || 'Scheduled order edit locked after payment'),
+          {
+            statusCode: typedErr.statusCode || 409,
+            diagnosticCode: 'paid',
+            code: 'SCHEDULED_ORDER_PAID',
+          },
+        );
+      }
+      if (['completed', 'cancelled'].includes(currentOrder.status)) {
+        throw Object.assign(new Error('Cannot apply discount to a completed or cancelled order'), {
+          statusCode: 400,
+          diagnosticCode: 'order_not_discountable',
+        });
+      }
+      const splitBill = db
+        .prepare('SELECT 1 FROM bills WHERE order_id = ? AND split_group_id IS NOT NULL LIMIT 1')
+        .get(req.params.id);
+      if (splitBill) {
+        throw Object.assign(new Error('Discounts cannot be changed after a check has been split'), {
+          statusCode: 409,
+          diagnosticCode: 'split_check',
+        });
+      }
+      const refundedBill = db
+        .prepare(
+          `SELECT 1 FROM bills WHERE order_id = ? AND payment_status IN ('refunded', 'partially_refunded') LIMIT 1`,
+        )
+        .get(req.params.id);
+      if (refundedBill) {
+        throw Object.assign(new Error('Cannot apply discount to a refunded bill'), {
+          statusCode: 409,
+          diagnosticCode: 'refunded',
+        });
+      }
+
+      const customer = currentOrder.customer_id
+        ? ((db.prepare('SELECT * FROM customers WHERE id = ?').get(currentOrder.customer_id) as
+            | Customer
+            | undefined) ?? null)
+        : null;
+      const currency = getTenantCurrency();
+      const decimals = getCurrencyFractionDigits(currency);
+
+      // Recalculate tax from item-level data to avoid compounding on repeated discount edits.
+      // The fresh item sum is the only basis: it describes exactly the items the
+      // tax is summed over, and the write below heals the stored column to match.
+      const totals = calculateOrderTotals(db, req.params.id as string);
+
+      // Calculate discount amount
+      let discountAmount = 0;
+      if (discount_value > 0) {
+        if (discount_type === 'percentage') {
+          discountAmount = (totals.subtotal * discount_value) / 100;
+        } else {
+          discountAmount = Math.min(discount_value, totals.subtotal);
+        }
+        discountAmount = Number(discountAmount.toFixed(decimals));
+      }
+
+      const engineCharges = resolveEngineCharges(currentOrder, totals.subtotal, discountAmount);
+      const {
+        taxRollup,
+        total: newTotal,
+        roundOff,
+      } = recomputeOrderTotals({
+        tenantInfo,
+        chargeContext: currentOrder,
+        customer,
+        totals,
+        discountAmount,
+        taxScaling: 'when-discounted',
+        appliedCharges: engineCharges ? engineCharges.appliedCharges : null,
+        chargeColumnOverrides: engineCharges?.chargeColumnOverrides,
+      });
+
+      const syncedServiceCharge = engineCharges
+        ? engineCharges.columns.service_charge
+        : currentOrder.service_charge || 0;
+      const syncedPackagingCharge = engineCharges
+        ? engineCharges.columns.packaging_charge
+        : currentOrder.packaging_charge || 0;
+      const syncedChargesJson = engineCharges
+        ? engineCharges.chargesJson
+        : (currentOrder.charges_breakdown ?? null);
+
+      db.prepare(`
         UPDATE orders SET subtotal = ?, discount_amount = ?, discount_type = ?, discount_value = ?,
           discount_reason = ?, tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?, total = ?,
           service_charge = ?, packaging_charge = ?, charges_breakdown = ?, round_off = ?, updated_at = ? WHERE id = ?
       `).run(
+        totals.subtotal,
+        discountAmount,
+        discount_value > 0 ? discount_type : null,
+        discount_value > 0 ? discount_value : null,
+        discount_value > 0 ? discount_reason || null : null,
+        taxRollup.taxAmount,
+        JSON.stringify(taxRollup.breakdowns),
+        taxRollup.snapshotJson,
+        newTotal,
+        syncedServiceCharge,
+        syncedPackagingCharge,
+        syncedChargesJson,
+        roundOff,
+        now(),
+        req.params.id,
+      );
+
+      // Sync discount to bill if it exists and is unpaid
+      const existingBill = db
+        .prepare('SELECT * FROM bills WHERE order_id = ? AND payment_status != ?')
+        .get(req.params.id, 'paid') as any;
+      if (existingBill) {
+        const pack = getActiveCountryPack(tenantInfo.country);
+        const { total: billTotal, adjustment: billRoundOff } = applyPayableRounding(
+          newTotal,
+          pack,
+          currency,
+        );
+        const billPaidAmount = Number(existingBill.paid_amount || 0);
+        if (billPaidAmount > 0 && billTotal < billPaidAmount) {
+          throw Object.assign(
+            new Error('Discount cannot reduce bill total below collected payments'),
+            { statusCode: 409, diagnosticCode: 'below_collected_funds' },
+          );
+        }
+        const newBillBalance = Math.max(0, billTotal - billPaidAmount);
+        const kitchenStatus = checkKitchenDeliveryStatus(
+          db,
+          String(req.params.id),
+          override_pin,
+          clientIp,
+          existingBill.id,
+          preVerifiedKitchenManager,
+          explicitApproverId,
+        );
+        const isBillNowPaid = billPaidAmount > 0 && newBillBalance === 0 && kitchenStatus.allowed;
+        db.prepare(`
+          UPDATE bills SET subtotal = ?, discount_amount = ?, discount_type = ?, discount_value = ?,
+            discount_reason = ?, tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?, total = ?, balance = ?,
+            service_charge = ?, packaging_charge = ?, charges_breakdown = ?, round_off = ?,
+            payment_status = CASE WHEN ? = 1 THEN 'paid' ELSE payment_status END,
+            paid_at = CASE WHEN ? = 1 THEN COALESCE(paid_at, ?) ELSE paid_at END,
+            updated_at = ?
+          WHERE id = ?
+        `).run(
           totals.subtotal,
           discountAmount,
           discount_value > 0 ? discount_type : null,
@@ -3358,197 +5280,218 @@ router.patch(
           taxRollup.taxAmount,
           JSON.stringify(taxRollup.breakdowns),
           taxRollup.snapshotJson,
-          newTotal,
+          billTotal,
+          newBillBalance,
           syncedServiceCharge,
           syncedPackagingCharge,
           syncedChargesJson,
-          roundOff,
+          billRoundOff,
+          isBillNowPaid ? 1 : 0,
+          isBillNowPaid ? 1 : 0,
           now(),
-          req.params.id,
+          now(),
+          existingBill.id,
         );
-
-        // Sync discount to bill if it exists and is unpaid
-        const existingBill = db
-          .prepare('SELECT * FROM bills WHERE order_id = ? AND payment_status != ?')
-          .get(req.params.id, 'paid') as any;
-        if (existingBill) {
-          const pack = getActiveCountryPack(tenantInfo.country);
-          const { total: billTotal, adjustment: billRoundOff } = applyPayableRounding(
-            newTotal,
-            pack,
-            currency,
-          );
-          if ((existingBill.paid_amount || 0) > 0 && billTotal < existingBill.paid_amount) {
-            throw Object.assign(
-              new Error('Discount cannot reduce bill total below collected payments'),
-              { statusCode: 409, diagnosticCode: 'below_collected_funds' },
-            );
-          }
-          const newBillBalance = Math.max(0, billTotal - (existingBill.paid_amount || 0));
-          db.prepare(`
-          UPDATE bills SET subtotal = ?, discount_amount = ?, discount_type = ?, discount_value = ?,
-            discount_reason = ?, tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?, total = ?, balance = ?,
-            service_charge = ?, packaging_charge = ?, charges_breakdown = ?, round_off = ?, updated_at = ?
-          WHERE id = ?
-        `).run(
-            totals.subtotal,
-            discountAmount,
-            discount_value > 0 ? discount_type : null,
-            discount_value > 0 ? discount_value : null,
-            discount_value > 0 ? discount_reason || null : null,
-            taxRollup.taxAmount,
-            JSON.stringify(taxRollup.breakdowns),
-            taxRollup.snapshotJson,
-            billTotal,
-            newBillBalance,
-            syncedServiceCharge,
-            syncedPackagingCharge,
-            syncedChargesJson,
-            billRoundOff,
-            now(),
+        if (isBillNowPaid) {
+          completeExactBalanceSettlement(
+            db,
             existingBill.id,
+            billTotal,
+            currency,
+            now(),
+            override_pin,
+            clientIp,
+            preVerifiedKitchenManager,
+            explicitApproverId,
           );
         }
+        if (kitchenStatus.overridden && isBillNowPaid) {
+          recordOrderAudit(db, {
+            orderId: req.params.id as string,
+            actorUserId: (req as any).user.userId,
+            action: 'kitchen_delivery_override',
+            details: {
+              manager_user_id: kitchenStatus.managerUserId,
+              undelivered_count: kitchenStatus.count,
+            },
+          });
+        }
+      }
 
-        recordOrderAudit(db, {
-          orderId: req.params.id as string,
-          actorUserId: (req as any).user.userId,
-          action: 'order_discount_applied',
-          details: {
-            discount_type,
-            discount_value,
-            ...(approvedByUserId && { approved_by: approvedByUserId }),
-          },
-        });
-
-        const updatedOrder = parseRowJson(
-          db.prepare('SELECT * FROM orders WHERE id = ?').get(req.params.id),
-        ) as any;
-        return updatedOrder;
+      recordOrderAudit(db, {
+        orderId: req.params.id as string,
+        actorUserId: (req as any).user.userId,
+        action: 'order_discount_applied',
+        details: {
+          discount_type,
+          discount_value,
+          ...(approvedByUserId && { approved_by: approvedByUserId }),
+        },
       });
-      operationCommitted = true;
 
-      notifyOrderUpdated();
-      res.json({ order: result });
-    } catch (error: any) {
-      console.error('[API] Internal error:', error);
-      const statusCode = error.statusCode || 500;
-      const message = error.statusCode ? error.message : 'Internal server error';
-      if (statusCode === 404 && !operationCommitted)
-        return res.status(statusCode).json({ error: message });
-      const point = operationCommitted
-        ? 'fc.backend.order.discount.completion'
-        : statusCode >= 500
-          ? 'fc.backend.order.discount.persistence'
-          : 'fc.backend.order.discount.validation';
-      return res
-        .status(statusCode)
-        .json(
-          structuredOperationFailure(
-            req,
-            point,
-            operationCommitted ? 'applied' : 'not_applied',
-            message,
-            operationCommitted ? undefined : error.diagnosticCode,
-          ),
-        );
-    }
-  }),
-);
+      const updatedOrder = parseRowJson(
+        db.prepare('SELECT * FROM orders WHERE id = ?').get(req.params.id),
+      ) as any;
+      return updatedOrder;
+    });
+    operationCommitted = true;
+
+    notifyOrderUpdated();
+    res.json({ order: result });
+  } catch (error: any) {
+    res.locals.postHogError = error;
+    console.error('[API] Internal error:', error);
+    const statusCode = error.statusCode || 500;
+    const message = error.statusCode ? error.message : 'Internal server error';
+    if (statusCode === 404 && !operationCommitted)
+      return res.status(statusCode).json({ error: message });
+    const point = operationCommitted
+      ? 'fc.backend.order.discount.completion'
+      : statusCode >= 500
+        ? 'fc.backend.order.discount.persistence'
+        : 'fc.backend.order.discount.validation';
+    return res.status(statusCode).json({
+      ...structuredOperationFailure(
+        req,
+        point,
+        operationCommitted ? 'applied' : 'not_applied',
+        message,
+        operationCommitted ? undefined : error.diagnosticCode,
+      ),
+      ...(error.code ? { code: error.code } : {}),
+    });
+  }
+});
 
 router.patch(
-  '/:id/items/:itemId/discount',
+  '/:id/discount',
   orderWriteRateLimit,
   requirePermission('orders.discount.apply'),
-  asyncHandler(async (req: Request, res: Response) => {
+  handleOrderDiscount,
+);
+router.post(
+  '/:id/discount',
+  orderWriteRateLimit,
+  requirePermission('orders.discount.apply'),
+  handleOrderDiscount,
+);
+
+const handleItemDiscount = asyncHandler(async (req: Request, res: Response) => {
+  try {
+    const db = getDatabase();
+    const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(req.params.id) as any;
+    if (!order) {
+      return res.status(404).json({ error: 'Order not found' });
+    }
     try {
-      const db = getDatabase();
-      const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(req.params.id) as any;
-      if (!order) {
-        return res.status(404).json({ error: 'Order not found' });
-      }
-      if (
-        db
-          .prepare('SELECT 1 FROM bills WHERE order_id = ? AND split_group_id IS NOT NULL LIMIT 1')
-          .get(req.params.id)
-      ) {
+      assertScheduledOrderUnpaidForEdit(db, req.params.id as string, order);
+    } catch (err: unknown) {
+      res.locals.postHogError = err;
+      const typedErr = err as { statusCode?: number; message?: string; code?: string };
+      return res.status(typedErr.statusCode || 409).json({
+        error:
+          typedErr.message ||
+          'Item and financial edits are locked after payment is recorded on a scheduled order.',
+        code: typedErr.code || 'SCHEDULED_ORDER_PAID',
+      });
+    }
+    if (
+      db
+        .prepare('SELECT 1 FROM bills WHERE order_id = ? AND split_group_id IS NOT NULL LIMIT 1')
+        .get(req.params.id)
+    ) {
+      return res
+        .status(409)
+        .json({ error: 'Discounts cannot be changed after a check has been split' });
+    }
+
+    const refundedBill = db
+      .prepare(
+        `SELECT 1 FROM bills WHERE order_id = ? AND payment_status IN ('refunded', 'partially_refunded') LIMIT 1`,
+      )
+      .get(req.params.id);
+    if (refundedBill) {
+      return res.status(409).json({ error: 'Cannot apply discount to a refunded bill' });
+    }
+    // Cannot apply discount to completed or cancelled orders
+    if (['completed', 'cancelled'].includes(order.status)) {
+      return res
+        .status(400)
+        .json({ error: 'Cannot apply discount to a completed or cancelled order' });
+    }
+
+    const item = db
+      .prepare('SELECT * FROM order_items WHERE id = ? AND order_id = ?')
+      .get(req.params.itemId, req.params.id) as any;
+    if (!item) {
+      return res.status(404).json({ error: 'Item not found' });
+    }
+    if (['cancelled', 'voided', 'void_adjustment', 'refunded'].includes(item.status)) {
+      return res
+        .status(400)
+        .json({ error: 'Cannot apply discount to a cancelled, voided, or refunded item' });
+    }
+
+    const { discount_type, discount_value, override_pin, approver_id, user_id } = req.body;
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+
+    // Validate discount_type
+    if (!discount_type || !['percentage', 'amount'].includes(discount_type)) {
+      return res.status(400).json({ error: 'discount_type must be "percentage" or "amount"' });
+    }
+
+    // Validate discount_value is a positive number
+    if (
+      discount_value === undefined ||
+      discount_value === null ||
+      typeof discount_value !== 'number' ||
+      discount_value <= 0
+    ) {
+      return res.status(400).json({ error: 'discount_value must be a positive number' });
+    }
+
+    // Check if approval is required
+    const suppliedApproverIds = [approver_id, req.body.manager_id, user_id]
+      .filter((val) => val !== undefined && val !== null && String(val).trim() !== '')
+      .map((val) => String(val).trim());
+    if (new Set(suppliedApproverIds).size > 1) {
+      return res.status(400).json({ error: 'Conflicting approver identifiers' });
+    }
+    const explicitApproverId = suppliedApproverIds[0];
+    let approvedByUserId: string | undefined;
+    let preVerifiedItemDiscountPinHash: string | undefined;
+    const requiresApproval = getSettingValue('discount_requires_approval') === 'true';
+    if (requiresApproval) {
+      if (!override_pin) {
         return res
-          .status(409)
-          .json({ error: 'Discounts cannot be changed after a check has been split' });
+          .status(403)
+          .json({ error: 'Manager PIN required for discounts', requiresApproval: true });
       }
+      const canonicalIp = normalizeIpForRateLimit(clientIp);
+      const rateLimitKey = `pin:${canonicalIp}:item-discount`;
+      if (isPinRateLimited(rateLimitKey)) {
+        return res.status(429).json({ error: 'Too many PIN attempts. Try again in 15 minutes.' });
+      }
+      if (typeof override_pin !== 'string' || !/^\d{4,6}$/.test(override_pin)) {
+        checkPinRateLimit(rateLimitKey);
+        return res.status(403).json({ error: 'Invalid manager PIN' });
+      }
+      const candidateUsers = explicitApproverId
+        ? (db
+            .prepare(
+              "SELECT id, role, pin_hash FROM users WHERE id = ? AND is_active = 1 AND role IN ('owner', 'manager') AND pin_hash IS NOT NULL",
+            )
+            .all(explicitApproverId) as PinApproverCandidate[])
+        : (db
+            .prepare(
+              "SELECT id, role, pin_hash FROM users WHERE is_active = 1 AND role IN ('owner', 'manager') AND pin_hash IS NOT NULL",
+            )
+            .all() as PinApproverCandidate[]);
 
-      const refundedBill = db
-        .prepare(
-          `SELECT 1 FROM bills WHERE order_id = ? AND payment_status IN ('refunded', 'partially_refunded') LIMIT 1`,
-        )
-        .get(req.params.id);
-      if (refundedBill) {
-        return res.status(409).json({ error: 'Cannot apply discount to a refunded bill' });
-      }
-      // Cannot apply discount to completed or cancelled orders
-      if (['completed', 'cancelled'].includes(order.status)) {
-        return res
-          .status(400)
-          .json({ error: 'Cannot apply discount to a completed or cancelled order' });
-      }
-
-      const item = db
-        .prepare('SELECT * FROM order_items WHERE id = ? AND order_id = ?')
-        .get(req.params.itemId, req.params.id) as any;
-      if (!item) {
-        return res.status(404).json({ error: 'Item not found' });
-      }
-      if (['cancelled', 'voided', 'void_adjustment', 'refunded'].includes(item.status)) {
-        return res
-          .status(400)
-          .json({ error: 'Cannot apply discount to a cancelled, voided, or refunded item' });
-      }
-
-      const { discount_type, discount_value } = req.body;
-
-      // Validate discount_type
-      if (!discount_type || !['percentage', 'amount'].includes(discount_type)) {
-        return res.status(400).json({ error: 'discount_type must be "percentage" or "amount"' });
-      }
-
-      // Validate discount_value is a positive number
-      if (
-        discount_value === undefined ||
-        discount_value === null ||
-        typeof discount_value !== 'number' ||
-        discount_value <= 0
-      ) {
-        return res.status(400).json({ error: 'discount_value must be a positive number' });
-      }
-
-      // Check if approval is required
-      let approvedByUserId: string | undefined;
-      let preVerifiedItemDiscountPinHash: string | undefined;
-      const requiresApproval = getSettingValue('discount_requires_approval') === 'true';
-      if (requiresApproval) {
-        const { override_pin } = req.body;
-        if (!override_pin) {
-          return res
-            .status(403)
-            .json({ error: 'Manager PIN required for discounts', requiresApproval: true });
-        }
-        const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
-        const rateLimitKey = `pin:${clientIp}:item-discount`;
+      const verifiedResult = await withPinVerificationLock(rateLimitKey, async () => {
         if (isPinRateLimited(rateLimitKey)) {
-          return res.status(429).json({ error: 'Too many PIN attempts. Try again in 15 minutes.' });
+          return { rateLimited: true };
         }
-        const explicitApproverId = req.body.approver_id || req.body.manager_id || req.body.user_id;
-        const candidateUsers = explicitApproverId
-          ? (db
-              .prepare(
-                'SELECT id, role, pin_hash FROM users WHERE id = ? AND is_active = 1 AND pin_hash IS NOT NULL',
-              )
-              .all(explicitApproverId) as PinApproverCandidate[])
-          : (db
-              .prepare(
-                'SELECT id, role, pin_hash FROM users WHERE is_active = 1 AND pin_hash IS NOT NULL',
-              )
-              .all() as PinApproverCandidate[]);
         let user: PinApproverCandidate | undefined;
         for (const candidate of candidateUsers) {
           if (
@@ -3562,76 +5505,198 @@ router.patch(
         }
         if (!user) {
           checkPinRateLimit(rateLimitKey);
-          return res.status(403).json({ error: 'Invalid manager PIN' });
+          return { user: null };
         }
-        pinAttempts.delete(rateLimitKey);
-        approvedByUserId = user.id;
-        preVerifiedItemDiscountPinHash = user.pin_hash;
+        clearPinRateLimit(rateLimitKey);
+        return { user };
+      });
+
+      if (verifiedResult.rateLimited) {
+        return res.status(429).json({ error: 'Too many PIN attempts. Try again in 15 minutes.' });
+      }
+      if (!verifiedResult.user) {
+        return res.status(403).json({ error: 'Invalid manager PIN' });
+      }
+      approvedByUserId = verifiedResult.user.id;
+      preVerifiedItemDiscountPinHash = verifiedResult.user.pin_hash;
+    }
+
+    let preVerifiedKitchenManager: { id: string; verifiedPinHash: string } | null = null;
+    if (approvedByUserId && preVerifiedItemDiscountPinHash) {
+      preVerifiedKitchenManager = {
+        id: approvedByUserId,
+        verifiedPinHash: preVerifiedItemDiscountPinHash,
+      };
+    } else if (override_pin) {
+      const existingBill = db
+        .prepare('SELECT id FROM bills WHERE order_id = ? AND payment_status != ?')
+        .get(req.params.id, 'paid') as { id: string | number } | undefined;
+      const initialKitchenStatus = checkKitchenDeliveryStatus(
+        db,
+        String(req.params.id),
+        undefined,
+        clientIp,
+        existingBill?.id,
+      );
+      if (!initialKitchenStatus.allowed) {
+        preVerifiedKitchenManager = await preVerifyKitchenDeliveryPin(
+          db,
+          override_pin,
+          clientIp,
+          explicitApproverId,
+        );
+      }
+    }
+
+    // Check discount mode
+    const discountMode = getSettingValue('discount_mode') || 'percentage';
+    if (discountMode === 'none') {
+      return res.status(400).json({ error: 'Discounts are disabled' });
+    }
+    if (discountMode === 'flat' && discount_type === 'percentage') {
+      return res.status(400).json({ error: 'Percentage discounts are disabled' });
+    }
+    if (discountMode === 'percentage' && discount_type === 'amount') {
+      return res.status(400).json({ error: 'Flat amount discounts are disabled' });
+    }
+
+    // BUG #14 FIX: Check item-level discount against max settings (0 = no limit)
+    if (discount_type === 'percentage') {
+      const maxPercentage = parseFloat(getSettingValue('discount_max_percentage') || '25');
+      if (maxPercentage > 0 && discount_value > maxPercentage) {
+        return res
+          .status(400)
+          .json({ error: `discount_value exceeds maximum percentage of ${maxPercentage}` });
+      }
+    } else if (discount_type === 'amount') {
+      const maxAmount = parseFloat(getSettingValue('discount_max_amount') || '0');
+      if (maxAmount > 0 && discount_value > maxAmount) {
+        return res
+          .status(400)
+          .json({ error: `discount_value exceeds maximum amount of ${maxAmount}` });
+      }
+    }
+
+    const currency = getTenantCurrency();
+    const decimals = getCurrencyFractionDigits(currency);
+
+    const updatedItem = withTxn(() => {
+      if (approvedByUserId && preVerifiedItemDiscountPinHash) {
+        const approver = db
+          .prepare(
+            "SELECT id, role, pin_hash, is_active FROM users WHERE id = ? AND role IN ('owner', 'manager')",
+          )
+          .get(approvedByUserId) as
+          | { id: string; role: string; pin_hash: string | null; is_active: number }
+          | undefined;
+        if (
+          !approver ||
+          approver.is_active !== 1 ||
+          !hasRole(approver.role, ROLE_ACCESS.ownerManager) ||
+          !hasPermission(approver.id, 'orders.discount.apply') ||
+          approver.pin_hash !== preVerifiedItemDiscountPinHash
+        ) {
+          throw Object.assign(new Error('Invalid manager PIN'), { statusCode: 403 });
+        }
       }
 
-      // Check discount mode
-      const discountMode = getSettingValue('discount_mode') || 'percentage';
-      if (discountMode === 'none') {
-        return res.status(400).json({ error: 'Discounts are disabled' });
+      // Re-read current order and item under transaction lock to prevent financial state races
+      const currentOrder = db.prepare('SELECT * FROM orders WHERE id = ?').get(req.params.id) as
+        | EditableOrderRow
+        | undefined;
+      if (!currentOrder) {
+        throw Object.assign(new Error('Order not found'), { statusCode: 404 });
       }
-      if (discountMode === 'flat' && discount_type === 'percentage') {
-        return res.status(400).json({ error: 'Percentage discounts are disabled' });
+      try {
+        assertScheduledOrderUnpaidForEdit(db, req.params.id as string, currentOrder);
+      } catch (err: unknown) {
+        const typedErr = err as { statusCode?: number; message?: string; code?: string };
+        throw Object.assign(
+          new Error(typedErr.message || 'Scheduled order edit locked after payment'),
+          {
+            statusCode: typedErr.statusCode || 409,
+            code: typedErr.code || 'SCHEDULED_ORDER_PAID',
+          },
+        );
       }
-      if (discountMode === 'percentage' && discount_type === 'amount') {
-        return res.status(400).json({ error: 'Flat amount discounts are disabled' });
-      }
-
-      // BUG #14 FIX: Check item-level discount against max settings (0 = no limit)
-      if (discount_type === 'percentage') {
-        const maxPercentage = parseFloat(getSettingValue('discount_max_percentage') || '25');
-        if (maxPercentage > 0 && discount_value > maxPercentage) {
-          return res
-            .status(400)
-            .json({ error: `discount_value exceeds maximum percentage of ${maxPercentage}` });
-        }
-      } else if (discount_type === 'amount') {
-        const maxAmount = parseFloat(getSettingValue('discount_max_amount') || '0');
-        if (maxAmount > 0 && discount_value > maxAmount) {
-          return res
-            .status(400)
-            .json({ error: `discount_value exceeds maximum amount of ${maxAmount}` });
-        }
+      if (['completed', 'cancelled'].includes(currentOrder.status)) {
+        throw Object.assign(new Error('Cannot apply discount to a completed or cancelled order'), {
+          statusCode: 400,
+        });
       }
 
-      // Calculate item discount amount (include addon prices)
+      const splitBill = db
+        .prepare('SELECT 1 FROM bills WHERE order_id = ? AND split_group_id IS NOT NULL LIMIT 1')
+        .get(req.params.id);
+      if (splitBill) {
+        throw Object.assign(new Error('Discounts cannot be changed after a check has been split'), {
+          statusCode: 409,
+        });
+      }
+
+      const refundedBill = db
+        .prepare(
+          `SELECT 1 FROM bills WHERE order_id = ? AND payment_status IN ('refunded', 'partially_refunded') LIMIT 1`,
+        )
+        .get(req.params.id);
+      if (refundedBill) {
+        throw Object.assign(new Error('Cannot apply discount to a refunded bill'), {
+          statusCode: 409,
+        });
+      }
+
+      const currentItem = db
+        .prepare('SELECT * FROM order_items WHERE id = ? AND order_id = ?')
+        .get(req.params.itemId, req.params.id) as OrderItemRow | undefined;
+      if (!currentItem) {
+        throw Object.assign(new Error('Item not found'), { statusCode: 404 });
+      }
+      if (['cancelled', 'voided', 'void_adjustment', 'refunded'].includes(currentItem.status)) {
+        throw Object.assign(
+          new Error('Cannot apply discount to a cancelled, voided, or refunded item'),
+          { statusCode: 400 },
+        );
+      }
+
+      // Calculate item discount amount using fresh quantity and addons
       const addonRows = db
         .prepare('SELECT price, quantity FROM order_item_addons WHERE order_item_id = ?')
-        .all(item.id) as { price: number; quantity?: number }[];
+        .all(currentItem.id) as { price: number; quantity?: number }[];
       const addonTotal = addonRows.reduce(
-        (sum, addon) => sum + (addon.price || 0) * (addon.quantity || 1) * item.quantity,
+        (sum, addon) => sum + (addon.price || 0) * (addon.quantity || 1) * currentItem.quantity,
         0,
       );
-      const itemBaseTotal = item.unit_price * item.quantity + addonTotal;
-      const currency = getTenantCurrency();
-      const decimals = getCurrencyFractionDigits(currency);
+      const freshItemBaseTotal = currentItem.unit_price * currentItem.quantity + addonTotal;
 
       let discountAmount: number;
       if (discount_type === 'percentage') {
-        discountAmount = (itemBaseTotal * discount_value) / 100;
+        discountAmount = (freshItemBaseTotal * discount_value) / 100;
       } else {
-        discountAmount = Math.min(discount_value, itemBaseTotal);
+        discountAmount = Math.min(discount_value, freshItemBaseTotal);
       }
       discountAmount = Number(discountAmount.toFixed(decimals));
 
       // Recalculate item subtotal after discount
-      const newSubtotal = Math.max(0, itemBaseTotal - discountAmount);
+      const newSubtotal = Math.max(0, freshItemBaseTotal - discountAmount);
 
       // Recalculate tax on discounted subtotal
-      const product = db.prepare('SELECT * FROM products WHERE id = ?').get(item.product_id) as any;
-      const customer = order.customer_id
-        ? (db.prepare('SELECT * FROM customers WHERE id = ?').get(order.customer_id) as any)
+      const product = db
+        .prepare('SELECT * FROM products WHERE id = ?')
+        .get(currentItem.product_id) as ProductRow | undefined;
+      if (!product) {
+        throw Object.assign(new Error('Product not found'), { statusCode: 404 });
+      }
+      const customer = currentOrder.customer_id
+        ? ((db.prepare('SELECT * FROM customers WHERE id = ?').get(currentOrder.customer_id) as
+            | Customer
+            | undefined) ?? null)
         : null;
       const settings = db
         .prepare(
-          "SELECT * FROM settings WHERE key IN ('country', 'business_type', 'state_code', 'taxes_enabled')",
+          "SELECT key, value FROM settings WHERE key IN ('country', 'business_type', 'state_code', 'taxes_enabled')",
         )
-        .all() as any[];
-      const settingsMap = Object.fromEntries(settings.map((s: any) => [s.key, s.value]));
+        .all() as { key: string; value: string }[];
+      const settingsMap = Object.fromEntries(settings.map((s) => [s.key, s.value]));
       const tenantInfo = {
         country: settingsMap.country || '',
         business_type: settingsMap.business_type || 'restaurant',
@@ -3648,169 +5713,468 @@ router.patch(
 
       const newTotal = newSubtotal + (taxResult.tax_type === 'inclusive' ? 0 : newTaxAmount);
 
-      const updatedItem = withTxn(() => {
-        if (approvedByUserId && preVerifiedItemDiscountPinHash) {
-          const approver = db
-            .prepare('SELECT id, role, pin_hash, is_active FROM users WHERE id = ?')
-            .get(approvedByUserId) as
-            | { id: string; role: string; pin_hash: string | null; is_active: number }
-            | undefined;
-          if (
-            !approver ||
-            approver.is_active !== 1 ||
-            !hasRole(approver.role, ROLE_ACCESS.ownerManager) ||
-            !hasPermission(approver.id, 'orders.discount.apply') ||
-            approver.pin_hash !== preVerifiedItemDiscountPinHash
-          ) {
-            throw Object.assign(new Error('Invalid manager PIN'), { statusCode: 403 });
-          }
-        }
-
-        // Update item with recalculated tax
-        db.prepare(`
+      // Update item with recalculated tax
+      db.prepare(`
         UPDATE order_items SET discount_amount = ?,
           subtotal = ?, tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?, tax_type = ?,
           total = ?, updated_at = ? WHERE id = ?
       `).run(
-          discountAmount,
-          newSubtotal,
-          newTaxAmount,
-          JSON.stringify(newTaxBreakdown),
-          newTaxSnapshotJson,
-          taxResult.tax_type,
-          newTotal,
-          now(),
-          req.params.itemId,
-        );
+        discountAmount,
+        newSubtotal,
+        newTaxAmount,
+        JSON.stringify(newTaxBreakdown),
+        newTaxSnapshotJson,
+        taxResult.tax_type,
+        newTotal,
+        now(),
+        req.params.itemId,
+      );
 
-        // Update order totals excluding terminal items.
-        const orderTotals = calculateOrderTotals(db, req.params.id as string);
+      // Update order totals excluding terminal items.
+      const orderTotals = calculateOrderTotals(db, req.params.id as string);
 
-        // Recalculate order-level discount proportionally on new subtotal
-        const existingDiscountAmount = order.discount_amount || 0;
-        let newOrderDiscount = existingDiscountAmount;
-        if (existingDiscountAmount > 0 && order.subtotal > 0) {
-          // Scale discount proportionally to new subtotal
-          newOrderDiscount = Number(
-            (existingDiscountAmount * (orderTotals.subtotal / order.subtotal)).toFixed(decimals),
-          );
-        }
+      // Recalculate order-level discount on new subtotal (scale percentage; clamp flat amount)
+      const newOrderDiscount = resolveOrderLevelDiscountAmount(
+        currentOrder,
+        orderTotals.subtotal,
+        decimals,
+      );
 
-        // Recalculate tax on discounted subtotal
-        const engineCharges = resolveEngineCharges(order, orderTotals.subtotal, newOrderDiscount);
-        const {
-          taxRollup,
-          total: orderTotal,
-          roundOff,
-        } = recomputeOrderTotals({
-          tenantInfo,
-          chargeContext: order,
-          customer,
-          totals: orderTotals,
-          discountAmount: newOrderDiscount,
-          taxScaling: 'when-discounted',
-          appliedCharges: engineCharges ? engineCharges.appliedCharges : null,
-          chargeColumnOverrides: engineCharges?.chargeColumnOverrides,
-        });
+      // Recalculate tax on discounted subtotal
+      const engineCharges = resolveEngineCharges(
+        currentOrder,
+        orderTotals.subtotal,
+        newOrderDiscount,
+      );
+      const {
+        taxRollup,
+        total: orderTotal,
+        roundOff,
+      } = recomputeOrderTotals({
+        tenantInfo,
+        chargeContext: currentOrder,
+        customer,
+        totals: orderTotals,
+        discountAmount: newOrderDiscount,
+        taxScaling: 'when-discounted',
+        appliedCharges: engineCharges ? engineCharges.appliedCharges : null,
+        chargeColumnOverrides: engineCharges?.chargeColumnOverrides,
+      });
 
-        const syncedServiceCharge = engineCharges
-          ? engineCharges.columns.service_charge
-          : order.service_charge || 0;
-        const syncedPackagingCharge = engineCharges
-          ? engineCharges.columns.packaging_charge
-          : order.packaging_charge || 0;
-        const syncedChargesJson = engineCharges
-          ? engineCharges.chargesJson
-          : (order.charges_breakdown ?? null);
+      const syncedServiceCharge = engineCharges
+        ? engineCharges.columns.service_charge
+        : currentOrder.service_charge || 0;
+      const syncedPackagingCharge = engineCharges
+        ? engineCharges.columns.packaging_charge
+        : currentOrder.packaging_charge || 0;
+      const syncedChargesJson = engineCharges
+        ? engineCharges.chargesJson
+        : (currentOrder.charges_breakdown ?? null);
 
-        db.prepare(`
+      db.prepare(`
         UPDATE orders SET subtotal = ?, tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?, discount_amount = ?, total = ?,
           service_charge = ?, packaging_charge = ?, charges_breakdown = ?, round_off = ?, updated_at = ? WHERE id = ?
       `).run(
+        orderTotals.subtotal,
+        taxRollup.taxAmount,
+        JSON.stringify(taxRollup.breakdowns),
+        taxRollup.snapshotJson,
+        newOrderDiscount,
+        orderTotal,
+        syncedServiceCharge,
+        syncedPackagingCharge,
+        syncedChargesJson,
+        roundOff,
+        now(),
+        req.params.id,
+      );
+
+      // BUG #15 FIX: Sync item-level discount to bill
+      const existingBill = db
+        .prepare("SELECT * FROM bills WHERE order_id = ? AND payment_status != 'paid'")
+        .get(req.params.id) as any;
+      if (existingBill) {
+        const pack = getActiveCountryPack(tenantInfo.country);
+        const { total: billTotal, adjustment: billRoundOff } = applyPayableRounding(
+          orderTotal,
+          pack,
+          currency,
+        );
+        const billPaidAmount = Number(existingBill.paid_amount || 0);
+        if (billPaidAmount > 0 && billTotal < billPaidAmount) {
+          throw Object.assign(
+            new Error('Discount cannot reduce bill total below collected payments'),
+            { statusCode: 409, diagnosticCode: 'below_collected_funds' },
+          );
+        }
+        const newBillBalance = Math.max(0, billTotal - billPaidAmount);
+        const kitchenStatus = checkKitchenDeliveryStatus(
+          db,
+          String(req.params.id),
+          override_pin,
+          clientIp,
+          existingBill.id,
+          preVerifiedKitchenManager,
+          explicitApproverId,
+        );
+        const isBillNowPaid = billPaidAmount > 0 && newBillBalance === 0 && kitchenStatus.allowed;
+        db.prepare(
+          `UPDATE bills SET subtotal = ?, total = ?, balance = ?, tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?, discount_amount = ?, service_charge = ?, packaging_charge = ?, charges_breakdown = ?, round_off = ?,
+            payment_status = CASE WHEN ? = 1 THEN 'paid' ELSE payment_status END,
+            paid_at = CASE WHEN ? = 1 THEN COALESCE(paid_at, ?) ELSE paid_at END,
+            updated_at = ? WHERE id = ?`,
+        ).run(
           orderTotals.subtotal,
+          billTotal,
+          newBillBalance,
           taxRollup.taxAmount,
           JSON.stringify(taxRollup.breakdowns),
           taxRollup.snapshotJson,
           newOrderDiscount,
-          orderTotal,
           syncedServiceCharge,
           syncedPackagingCharge,
           syncedChargesJson,
-          roundOff,
+          billRoundOff,
+          isBillNowPaid ? 1 : 0,
+          isBillNowPaid ? 1 : 0,
           now(),
-          req.params.id,
+          now(),
+          existingBill.id,
         );
-
-        // BUG #15 FIX: Sync item-level discount to bill
-        const existingBill = db
-          .prepare("SELECT * FROM bills WHERE order_id = ? AND payment_status != 'paid'")
-          .get(req.params.id) as any;
-        if (existingBill) {
-          const pack = getActiveCountryPack(tenantInfo.country);
-          const { total: billTotal, adjustment: billRoundOff } = applyPayableRounding(
-            orderTotal,
-            pack,
-            currency,
-          );
-          if ((existingBill.paid_amount || 0) > 0 && billTotal < existingBill.paid_amount) {
-            throw Object.assign(
-              new Error('Discount cannot reduce bill total below collected payments'),
-              { statusCode: 409, diagnosticCode: 'below_collected_funds' },
-            );
-          }
-          const newBillBalance = Math.max(0, billTotal - (existingBill.paid_amount || 0));
-          db.prepare(
-            `UPDATE bills SET subtotal = ?, total = ?, balance = ?, tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?, discount_amount = ?, service_charge = ?, packaging_charge = ?, charges_breakdown = ?, round_off = ?, updated_at = ? WHERE id = ?`,
-          ).run(
-            orderTotals.subtotal,
-            billTotal,
-            newBillBalance,
-            taxRollup.taxAmount,
-            JSON.stringify(taxRollup.breakdowns),
-            taxRollup.snapshotJson,
-            newOrderDiscount,
-            syncedServiceCharge,
-            syncedPackagingCharge,
-            syncedChargesJson,
-            billRoundOff,
-            now(),
+        if (isBillNowPaid) {
+          completeExactBalanceSettlement(
+            db,
             existingBill.id,
+            billTotal,
+            currency,
+            now(),
+            override_pin,
+            clientIp,
+            preVerifiedKitchenManager,
+            explicitApproverId,
           );
         }
+        if (kitchenStatus.overridden && isBillNowPaid) {
+          recordOrderAudit(db, {
+            orderId: req.params.id as string,
+            orderItemId: req.params.itemId as string,
+            actorUserId: (req as any).user.userId,
+            action: 'kitchen_delivery_override',
+            details: {
+              manager_user_id: kitchenStatus.managerUserId,
+              undelivered_count: kitchenStatus.count,
+            },
+          });
+        }
+      }
 
-        recordOrderAudit(db, {
-          orderId: req.params.id as string,
-          orderItemId: req.params.itemId as string,
-          actorUserId: (req as any).user.userId,
-          action: 'item_discount_applied',
-          details: {
-            discount_type,
-            discount_value,
-            ...(approvedByUserId && { approved_by: approvedByUserId }),
-          },
-        });
-
-        const updatedRow = db
-          .prepare('SELECT * FROM order_items WHERE id = ?')
-          .get(req.params.itemId) as Record<string, unknown>;
-        return {
-          ...updatedRow,
-          edit_version: getOrderItemEditVersion(
-            db,
-            req.params.id as string,
-            req.params.itemId as string,
-          ),
-        };
+      recordOrderAudit(db, {
+        orderId: req.params.id as string,
+        orderItemId: req.params.itemId as string,
+        actorUserId: (req as any).user.userId,
+        action: 'item_discount_applied',
+        details: {
+          discount_type,
+          discount_value,
+          ...(approvedByUserId && { approved_by: approvedByUserId }),
+        },
       });
 
-      res.json({ item: updatedItem });
-    } catch (error: any) {
-      console.error('[API] Internal error:', error);
-      res
-        .status(error.statusCode || 500)
-        .json({ error: error.statusCode ? error.message : 'Internal server error' });
-    }
-  }),
+      const updatedRow = db
+        .prepare('SELECT * FROM order_items WHERE id = ?')
+        .get(req.params.itemId) as Record<string, unknown>;
+      return {
+        ...updatedRow,
+        edit_version: getOrderItemEditVersion(
+          db,
+          req.params.id as string,
+          req.params.itemId as string,
+        ),
+      };
+    });
+
+    res.json({ item: updatedItem });
+  } catch (error: any) {
+    res.locals.postHogError = error;
+    console.error('[API] Internal error:', error);
+    res.status(error.statusCode || 500).json({
+      error: error.statusCode ? error.message : 'Internal server error',
+      ...(error.code ? { code: error.code } : {}),
+    });
+  }
+});
+
+router.patch(
+  '/:id/items/:itemId/discount',
+  orderWriteRateLimit,
+  requirePermission('orders.discount.apply'),
+  handleItemDiscount,
+);
+router.post(
+  '/:id/items/:itemId/discount',
+  orderWriteRateLimit,
+  requirePermission('orders.discount.apply'),
+  handleItemDiscount,
+);
+
+const handleItemPriceOverride = asyncHandler(async (req: Request, res: Response) => {
+  try {
+    const db = getDatabase();
+    const currency = getTenantCurrency();
+    const decimals = getCurrencyFractionDigits(currency);
+    const override = parsePriceOverrideInput(req.body, decimals);
+    const actorId = (req as Request & { user: { userId: string } }).user.userId;
+
+    const updatedItem = withTxn(() => {
+      const currentOrder = db.prepare('SELECT * FROM orders WHERE id = ?').get(req.params.id) as
+        | EditableOrderRow
+        | undefined;
+      if (!currentOrder) {
+        throw Object.assign(new Error('Order not found'), { statusCode: 404 });
+      }
+      if (['completed', 'cancelled'].includes(currentOrder.status)) {
+        throw Object.assign(new Error('Cannot override prices on a completed or cancelled order'), {
+          statusCode: 400,
+        });
+      }
+      assertScheduledOrderUnpaidForEdit(db, req.params.id as string, currentOrder);
+
+      const blockingBill = db
+        .prepare(
+          `SELECT payment_status, split_group_id, COALESCE(paid_amount, 0) AS paid_amount
+           FROM bills WHERE order_id = ?
+             AND (split_group_id IS NOT NULL
+                  OR payment_status IN ('paid', 'partial', 'refunded', 'partially_refunded')
+                  OR COALESCE(paid_amount, 0) > 0)
+           LIMIT 1`,
+        )
+        .get(req.params.id);
+      if (blockingBill) {
+        throw Object.assign(
+          new Error('Prices cannot be overridden once a bill has payments, a split, or a refund'),
+          { statusCode: 409 },
+        );
+      }
+
+      const currentItem = db
+        .prepare('SELECT * FROM order_items WHERE id = ? AND order_id = ?')
+        .get(req.params.itemId, req.params.id) as
+        | (OrderItemRow & {
+            price_overridden: number;
+            original_unit_price: number | null;
+            discount_amount: number | null;
+          })
+        | undefined;
+      if (!currentItem) {
+        throw Object.assign(new Error('Item not found'), { statusCode: 404 });
+      }
+      if (['cancelled', 'voided', 'void_adjustment', 'refunded'].includes(currentItem.status)) {
+        throw Object.assign(new Error('Cannot override the price of a cancelled or voided item'), {
+          statusCode: 400,
+        });
+      }
+      const product = db
+        .prepare('SELECT * FROM products WHERE id = ?')
+        .get(currentItem.product_id) as ProductRow | undefined;
+      if (!product) {
+        throw Object.assign(new Error('Product not found'), { statusCode: 404 });
+      }
+
+      const addonRows = db
+        .prepare('SELECT price, quantity FROM order_item_addons WHERE order_item_id = ?')
+        .all(currentItem.id) as { price: number; quantity?: number }[];
+      const addonTotal = addonRows.reduce(
+        (sum, addon) => sum + (addon.price || 0) * (addon.quantity || 1) * currentItem.quantity,
+        0,
+      );
+      const baseTotal = override.price * currentItem.quantity + addonTotal;
+      // An existing item discount stays, capped so the line never goes negative.
+      const itemDiscount = Number(
+        Math.min(Number(currentItem.discount_amount || 0), baseTotal).toFixed(decimals),
+      );
+      const newSubtotal = Math.max(0, Number((baseTotal - itemDiscount).toFixed(decimals)));
+
+      const customer = currentOrder.customer_id
+        ? ((db.prepare('SELECT * FROM customers WHERE id = ?').get(currentOrder.customer_id) as
+            | Customer
+            | undefined) ?? null)
+        : null;
+      const settingsMap = Object.fromEntries(
+        (
+          db
+            .prepare(
+              "SELECT key, value FROM settings WHERE key IN ('country', 'business_type', 'state_code', 'taxes_enabled')",
+            )
+            .all() as { key: string; value: string }[]
+        ).map((s) => [s.key, s.value]),
+      );
+      const tenantInfo = {
+        country: settingsMap.country || '',
+        business_type: settingsMap.business_type || 'restaurant',
+        state_code: settingsMap.state_code || '',
+        currency,
+        taxes_enabled: settingsMap.taxes_enabled === 'true',
+      };
+      const taxResult = calculateItemTax(tenantInfo, product, newSubtotal, customer);
+      const newTotal =
+        newSubtotal + (taxResult.tax_type === 'inclusive' ? 0 : taxResult.tax_amount);
+      const at = now();
+      const originalUnitPrice = currentItem.price_overridden
+        ? Number(currentItem.original_unit_price ?? currentItem.unit_price)
+        : Number(currentItem.unit_price);
+
+      db.prepare(
+        `UPDATE order_items SET unit_price = ?, discount_amount = ?, subtotal = ?, tax_amount = ?,
+           tax_breakdown = ?, tax_snapshot = ?, tax_type = ?, total = ?, updated_at = ? WHERE id = ?`,
+      ).run(
+        override.price,
+        itemDiscount,
+        newSubtotal,
+        taxResult.tax_amount,
+        JSON.stringify(taxResult.tax_breakdown),
+        taxResult.tax_snapshot ? JSON.stringify(taxResult.tax_snapshot) : null,
+        taxResult.tax_type,
+        newTotal,
+        at,
+        currentItem.id,
+      );
+      markItemPriceOverridden(db, currentItem.id, {
+        originalUnitPrice,
+        reason: override.reason,
+        actorUserId: actorId,
+        at,
+      });
+
+      const orderTotals = calculateOrderTotals(db, req.params.id as string);
+      const newOrderDiscount = resolveOrderLevelDiscountAmount(
+        currentOrder,
+        orderTotals.subtotal,
+        decimals,
+      );
+      const engineCharges = resolveEngineCharges(
+        currentOrder,
+        orderTotals.subtotal,
+        newOrderDiscount,
+      );
+      const {
+        taxRollup,
+        total: orderTotal,
+        roundOff,
+      } = recomputeOrderTotals({
+        tenantInfo,
+        chargeContext: currentOrder,
+        customer,
+        totals: orderTotals,
+        discountAmount: newOrderDiscount,
+        taxScaling: 'when-discounted',
+        appliedCharges: engineCharges ? engineCharges.appliedCharges : null,
+        chargeColumnOverrides: engineCharges?.chargeColumnOverrides,
+      });
+      const syncedServiceCharge = engineCharges
+        ? engineCharges.columns.service_charge
+        : currentOrder.service_charge || 0;
+      const syncedPackagingCharge = engineCharges
+        ? engineCharges.columns.packaging_charge
+        : currentOrder.packaging_charge || 0;
+      const syncedChargesJson = engineCharges
+        ? engineCharges.chargesJson
+        : (currentOrder.charges_breakdown ?? null);
+
+      db.prepare(
+        `UPDATE orders SET subtotal = ?, tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?, discount_amount = ?, total = ?,
+           service_charge = ?, packaging_charge = ?, charges_breakdown = ?, round_off = ?, updated_at = ? WHERE id = ?`,
+      ).run(
+        orderTotals.subtotal,
+        taxRollup.taxAmount,
+        JSON.stringify(taxRollup.breakdowns),
+        taxRollup.snapshotJson,
+        newOrderDiscount,
+        orderTotal,
+        syncedServiceCharge,
+        syncedPackagingCharge,
+        syncedChargesJson,
+        roundOff,
+        at,
+        req.params.id,
+      );
+
+      // No payments exist (checked above), so an open bill simply takes the new total.
+      const existingBill = db
+        .prepare("SELECT id FROM bills WHERE order_id = ? AND payment_status != 'paid'")
+        .get(req.params.id) as { id: number } | undefined;
+      if (existingBill) {
+        const pack = getActiveCountryPack(tenantInfo.country);
+        const { total: billTotal, adjustment: billRoundOff } = applyPayableRounding(
+          orderTotal,
+          pack,
+          currency,
+        );
+        db.prepare(
+          `UPDATE bills SET subtotal = ?, total = ?, balance = ?, tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?,
+             discount_amount = ?, service_charge = ?, packaging_charge = ?, charges_breakdown = ?, round_off = ?,
+             updated_at = ? WHERE id = ?`,
+        ).run(
+          orderTotals.subtotal,
+          billTotal,
+          billTotal,
+          taxRollup.taxAmount,
+          JSON.stringify(taxRollup.breakdowns),
+          taxRollup.snapshotJson,
+          newOrderDiscount,
+          syncedServiceCharge,
+          syncedPackagingCharge,
+          syncedChargesJson,
+          billRoundOff,
+          at,
+          existingBill.id,
+        );
+      }
+
+      recordOrderAudit(db, {
+        orderId: req.params.id as string,
+        orderItemId: req.params.itemId as string,
+        actorUserId: actorId,
+        action: 'item_price_overridden',
+        details: {
+          original_unit_price: originalUnitPrice,
+          previous_unit_price: Number(currentItem.unit_price),
+          new_unit_price: override.price,
+          reason: override.reason,
+        },
+      });
+
+      const updatedRow = db
+        .prepare('SELECT * FROM order_items WHERE id = ?')
+        .get(req.params.itemId) as Record<string, unknown>;
+      return {
+        ...updatedRow,
+        edit_version: getOrderItemEditVersion(
+          db,
+          req.params.id as string,
+          req.params.itemId as string,
+        ),
+      };
+    });
+
+    cloudSync.recordOrderChanged(req.params.id as string, 'order.updated');
+    notifyOrderUpdated();
+    res.json({ item: updatedItem });
+  } catch (error: unknown) {
+    res.locals.postHogError = error;
+    console.error('[API] Internal error:', error);
+    const failure = error as { statusCode?: number; message?: string; code?: string };
+    res.status(failure.statusCode || 500).json({
+      error: failure.statusCode ? failure.message : 'Internal server error',
+      ...(failure.code ? { code: failure.code } : {}),
+    });
+  }
+});
+
+router.patch(
+  '/:id/items/:itemId/price',
+  orderWriteRateLimit,
+  requirePermission(ITEM_PRICE_OVERRIDE_PERMISSION),
+  handleItemPriceOverride,
 );
 
 function getOrderItemEditVersion(
@@ -3986,45 +6350,72 @@ router.patch(
         return res.status(404).json({ error: 'Item not found in this order' });
       }
 
-      const isItemVoidInProgress = ['preparing', 'ready'].includes(item.status);
+      const isItemVoidInProgress =
+        !isUnreleasedOrderRow(order) && ['preparing', 'ready', 'served'].includes(item.status);
+      const suppliedApproverIds = [req.body.approver_id, req.body.manager_id, req.body.user_id]
+        .filter((val) => val !== undefined && val !== null && String(val).trim() !== '')
+        .map((val) => String(val).trim());
+      const managerId = suppliedApproverIds[0];
       let preVerifiedVoidApprover: { id: string; verifiedPinHash: string } | null = null;
       if (isItemVoidInProgress && override_pin && typeof override_pin === 'string') {
         const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
-        const rateLimitKey = `pin:${clientIp}:item-void`;
+        const canonicalIp = normalizeIpForRateLimit(clientIp);
+        const rateLimitKey = `pin:${canonicalIp}:item-void`;
         if (isPinRateLimited(rateLimitKey)) {
           return res.status(429).json({ error: 'Too many PIN attempts. Try again in 15 minutes.' });
         }
-        if (/^\d{4,6}$/.test(override_pin)) {
-          const managerId = req.body.manager_id || req.body.user_id || req.body.approver_id;
-          const candidateUsers = managerId
-            ? (db
-                .prepare(
-                  'SELECT id, role, pin_hash, is_active FROM users WHERE id = ? AND pin_hash IS NOT NULL AND is_active = 1',
-                )
-                .all(managerId) as {
-                id: string;
-                role: string;
-                pin_hash: string;
-                is_active: number;
-              }[])
-            : (db
-                .prepare(
-                  'SELECT id, role, pin_hash, is_active FROM users WHERE pin_hash IS NOT NULL AND is_active = 1',
-                )
-                .all() as { id: string; role: string; pin_hash: string; is_active: number }[]);
+        if (!/^\d{4,6}$/.test(override_pin)) {
+          checkPinRateLimit(rateLimitKey);
+          return res.status(403).json({ error: 'Invalid manager PIN' });
+        }
+        if (new Set(suppliedApproverIds).size > 1) {
+          return res.status(400).json({ error: 'Conflicting approver identifiers' });
+        }
+        const candidateUsers = managerId
+          ? (db
+              .prepare(
+                "SELECT id, role, pin_hash, is_active FROM users WHERE id = ? AND role IN ('owner', 'manager') AND pin_hash IS NOT NULL AND is_active = 1",
+              )
+              .all(managerId) as {
+              id: string;
+              role: string;
+              pin_hash: string;
+              is_active: number;
+            }[])
+          : (db
+              .prepare(
+                "SELECT id, role, pin_hash, is_active FROM users WHERE role IN ('owner', 'manager') AND pin_hash IS NOT NULL AND is_active = 1",
+              )
+              .all() as { id: string; role: string; pin_hash: string; is_active: number }[]);
 
+        const preVerifiedCandidate = await withPinVerificationLock(rateLimitKey, async () => {
+          if (isPinRateLimited(rateLimitKey)) {
+            return { rateLimited: true };
+          }
           for (const candidate of candidateUsers) {
             if (
               hasRole(candidate.role, ROLE_ACCESS.ownerManager) &&
               hasPermission(candidate.id, 'orders.item.void')
             ) {
               if (await verifyPinAsync(candidate.pin_hash, override_pin)) {
-                preVerifiedVoidApprover = { id: candidate.id, verifiedPinHash: candidate.pin_hash };
-                break;
+                clearPinRateLimit(rateLimitKey);
+                return {
+                  approver: { id: candidate.id, verifiedPinHash: candidate.pin_hash },
+                };
               }
             }
           }
+          checkPinRateLimit(rateLimitKey);
+          return { approver: null };
+        });
+
+        if (preVerifiedCandidate.rateLimited) {
+          return res.status(429).json({ error: 'Too many PIN attempts. Try again in 15 minutes.' });
         }
+        if (!preVerifiedCandidate.approver) {
+          return res.status(403).json({ error: 'Invalid manager PIN' });
+        }
+        preVerifiedVoidApprover = preVerifiedCandidate.approver;
       }
 
       // Wrap item cancel and total recalculation in transaction.
@@ -4066,6 +6457,8 @@ router.patch(
           };
         }
 
+        assertScheduledOrderUnpaidForEdit(db, orderId, currentOrder);
+
         if (
           db
             .prepare(`
@@ -4094,8 +6487,10 @@ router.patch(
           });
         }
 
-        // Voiding items in preparation requires manager PIN and records a void adjustment line.
-        const isItemVoid = ['preparing', 'ready'].includes(currentItem.status);
+        // Voiding items in preparation or already served requires manager PIN and records a void adjustment line.
+        const isItemVoid =
+          !isUnreleasedOrderRow(currentOrder) &&
+          ['preparing', 'ready', 'served'].includes(currentItem.status);
         const requiredPermission = isItemVoid ? 'orders.item.void' : 'orders.item.cancel';
         if (!hasPermission(actorId, requiredPermission)) {
           throw Object.assign(new Error('Only owner or manager can cancel this item'), {
@@ -4112,19 +6507,21 @@ router.patch(
           }
 
           const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+          const canonicalIp = normalizeIpForRateLimit(clientIp);
           // Rate-limit attempts per client rather than per item to prevent brute force attacks.
-          const rateLimitKey = `pin:${clientIp}:item-void`;
+          const rateLimitKey = `pin:${canonicalIp}:item-void`;
           if (isPinRateLimited(rateLimitKey)) {
             throw Object.assign(new Error('Too many PIN attempts. Try again in 15 minutes.'), {
               statusCode: 429,
             });
           }
 
-          const managerId = req.body.manager_id || req.body.user_id || req.body.approver_id;
           let pinUser: any = null;
           if (preVerifiedVoidApprover) {
             const candidate = db
-              .prepare('SELECT id, role, pin_hash, is_active FROM users WHERE id = ?')
+              .prepare(
+                "SELECT id, role, pin_hash, is_active FROM users WHERE id = ? AND role IN ('owner', 'manager')",
+              )
               .get(preVerifiedVoidApprover.id) as any;
             if (
               candidate &&
@@ -4141,7 +6538,7 @@ router.patch(
             checkPinRateLimit(rateLimitKey);
             throw Object.assign(new Error('Invalid manager PIN'), { statusCode: 403 });
           }
-          pinAttempts.delete(rateLimitKey);
+          clearPinRateLimit(rateLimitKey);
           approvedByUserId = pinUser.id;
         }
 
@@ -4151,8 +6548,8 @@ router.patch(
           INSERT INTO order_items (
             order_id, product_id, product_name, product_sku, unit_price, quantity,
             subtotal, tax_amount, tax_breakdown, tax_snapshot, tax_type, discount_amount, total,
-            variant_selection, modifier_selection, status, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'void_adjustment', ?, ?)
+            variant_selection, modifier_selection, requires_kitchen, status, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'void_adjustment', ?, ?)
         `).run(
             orderId,
             currentItem.product_id,
@@ -4177,7 +6574,9 @@ router.patch(
             "UPDATE order_items SET status = 'voided', voided_at = ?, updated_at = ? WHERE id = ?",
           ).run(now(), now(), itemId);
         } else {
-          cancelOrderItemAndRestoreStock(db, currentItem, actorId, reason);
+          cancelOrderItemAndRestoreStock(db, currentItem, actorId, reason, {
+            skipStockRestore: isUnreleasedOrderRow(currentOrder),
+          });
         }
 
         // Recalculate order totals excluding terminal items.
@@ -4186,15 +6585,7 @@ router.patch(
         // BUG #13 FIX: Preserve order-level discount (scale percentage proportionally)
         const currency = getTenantCurrency();
         const decimals = getCurrencyFractionDigits(currency);
-        const existingDiscountAmount = currentOrder.discount_amount || 0;
-        let newDiscountAmount = existingDiscountAmount;
-        if (existingDiscountAmount > 0 && currentOrder.subtotal > 0) {
-          if (currentOrder.discount_type === 'percentage') {
-            const pct = currentOrder.discount_value || 0;
-            newDiscountAmount = Number(((subtotal * pct) / 100).toFixed(decimals));
-          }
-          // amount type: keep same value
-        }
+        const newDiscountAmount = resolveOrderLevelDiscountAmount(currentOrder, subtotal, decimals);
 
         const tenantInfo = {
           country: getSettingValue('country') || '',
@@ -4209,7 +6600,7 @@ router.patch(
               .get(currentOrder.customer_id) as any)
           : null;
         // BUG #5 FIX: Correct round-off formula; BUG #24 FIX: include delivery_charge (was missing, causing total mismatch with bill generation)
-        const engineCharges = resolveEngineCharges(order, subtotal, newDiscountAmount);
+        const engineCharges = resolveEngineCharges(currentOrder, subtotal, newDiscountAmount);
         const orderCancelled = activeItems.length === 0 && currentOrder.status !== 'cancelled';
         const chargeColumnOverrides =
           engineCharges && orderCancelled
@@ -4233,17 +6624,17 @@ router.patch(
         const syncedServiceCharge =
           orderCancelled && engineCharges?.ownsServiceChargeColumn
             ? 0
-            : (engineCharges?.columns.service_charge ?? (order.service_charge || 0));
+            : (engineCharges?.columns.service_charge ?? (currentOrder.service_charge || 0));
         const syncedPackagingCharge =
           orderCancelled && engineCharges?.ownsPackagingChargeColumn
             ? 0
-            : (engineCharges?.columns.packaging_charge ?? (order.packaging_charge || 0));
+            : (engineCharges?.columns.packaging_charge ?? (currentOrder.packaging_charge || 0));
         const syncedChargesJson =
           orderCancelled && engineCharges
             ? '[]'
             : engineCharges
               ? engineCharges.chargesJson
-              : (order.charges_breakdown ?? null);
+              : (currentOrder.charges_breakdown ?? null);
 
         // Cancelling the last active item marks the entire order cancelled and frees table.
 
@@ -4269,10 +6660,7 @@ router.patch(
             orderId,
           );
           if (currentOrder.table_id) {
-            db.prepare("UPDATE tables SET status = 'available', updated_at = ? WHERE id = ?").run(
-              now(),
-              currentOrder.table_id,
-            );
+            releaseTableIfUnoccupied(db, currentOrder.table_id, now());
           }
         } else {
           db.prepare(`
@@ -4303,7 +6691,7 @@ router.patch(
             taxBreakdown: JSON.stringify(taxRollup.breakdowns),
             taxSnapshot: taxRollup.snapshotJson,
             discountAmount: newDiscountAmount,
-            deliveryCharge: order.delivery_charge || 0,
+            deliveryCharge: currentOrder.delivery_charge || 0,
             packagingCharge: syncedPackagingCharge,
             serviceCharge: syncedServiceCharge,
             chargesBreakdown: syncedChargesJson,
@@ -4319,6 +6707,10 @@ router.patch(
           action: isItemVoid ? 'item_voided' : 'item_cancelled',
           details: { ...(approvedByUserId && { approved_by: approvedByUserId }) },
         });
+
+        if (!orderCancelled) {
+          reconcileActiveOrderStatusFromItems(db, orderId, actorId);
+        }
 
         const updatedOrder = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId) as any;
         const items = attachEffectiveAddons(
@@ -4342,15 +6734,21 @@ router.patch(
 
       if (result.eventType) {
         cloudSync.recordOrderChanged(orderId, result.eventType);
-        notifyKdsUpdate();
+        if (isUnreleasedOrderRow(result.updatedOrder)) {
+          notifyOrderUpdated();
+        } else {
+          notifyKdsUpdate();
+        }
       }
       res.json({ order: { ...result.updatedOrder, items: result.items } });
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[Orders] Cancel item error:', error);
       console.error('[API] Internal error:', error);
-      res
-        .status(error.statusCode || 500)
-        .json({ error: error.statusCode ? error.message : 'Internal server error' });
+      res.status(error.statusCode || 500).json({
+        error: error.statusCode ? error.message : 'Internal server error',
+        ...(error.code ? { code: error.code } : {}),
+      });
     }
   }),
 );
@@ -4455,6 +6853,8 @@ router.patch(
             statusCode: 400,
           });
         }
+        assertScheduledOrderUnpaidForEdit(db, orderId, currentOrder);
+
         const bills = db.prepare('SELECT * FROM bills WHERE order_id = ?').all(orderId) as {
           split_group_id: string | null;
           payment_status: string;
@@ -4474,6 +6874,7 @@ router.patch(
             statusCode: 409,
           });
         }
+        const deferUnreleased = isUnreleasedOrderRow(currentOrder);
 
         const tenantInfo = {
           country: getSettingValue('country') || '',
@@ -4567,12 +6968,21 @@ router.patch(
           // stock returning to available when a back-to-pending line is edited).
           const heldRatio = newQuantity / oldQuantity;
           const heldRecipeSnapshot = parseRecipeSnapshot(oldItem.recipe_snapshot);
+          const scaledRecipeSnapshot = heldRecipeSnapshot
+            ? scaleRecipeSnapshot(heldRecipeSnapshot, heldRatio, decimals)
+            : null;
+          const {
+            ingredientCost: scaledIngredientCost,
+            ingredientCostKnown: scaledIngredientCostKnown,
+          } = extractOrderItemCostFromSnapshot(scaledRecipeSnapshot);
 
           db.prepare(`
             UPDATE order_items
             SET quantity = ?,
                 inventory_deducted_quantity = ?,
                 recipe_snapshot = ?,
+                ingredient_cost = ?,
+                ingredient_cost_known = ?,
                 subtotal = ?,
                 tax_amount = ?,
                 tax_breakdown = ?,
@@ -4585,15 +6995,9 @@ router.patch(
           `).run(
             newQuantity,
             Number((Number(oldItem.inventory_deducted_quantity) * heldRatio).toFixed(6)),
-            heldRecipeSnapshot
-              ? JSON.stringify({
-                  ...heldRecipeSnapshot,
-                  components: heldRecipeSnapshot.components.map((component) => ({
-                    ...component,
-                    quantity: Number((component.quantity * heldRatio).toFixed(6)),
-                  })),
-                })
-              : oldItem.recipe_snapshot,
+            scaledRecipeSnapshot ? JSON.stringify(scaledRecipeSnapshot) : oldItem.recipe_snapshot,
+            scaledIngredientCost,
+            scaledIngredientCostKnown,
             itemSubtotal,
             taxResult.tax_amount,
             JSON.stringify(taxResult.tax_breakdown),
@@ -4648,7 +7052,9 @@ router.patch(
           if (isStartedQuantityIncrease) {
             superseded = false;
           } else if (isPendingLine) {
-            cancelOrderItemAndRestoreStock(db, oldItem, actorId, reason);
+            cancelOrderItemAndRestoreStock(db, oldItem, actorId, reason, {
+              skipStockRestore: deferUnreleased,
+            });
             superseded = true;
           } else {
             // Started replacement: void original line without restoring stock.
@@ -4677,13 +7083,7 @@ router.patch(
               }));
               const heldRecipeSnapshot = parseRecipeSnapshot(oldItem.recipe_snapshot);
               newItem.recipe_snapshot = heldRecipeSnapshot
-                ? {
-                    ...heldRecipeSnapshot,
-                    components: heldRecipeSnapshot.components.map((component) => ({
-                      ...component,
-                      quantity: Number((component.quantity * heldRatio).toFixed(6)),
-                    })),
-                  }
+                ? scaleRecipeSnapshot(heldRecipeSnapshot, heldRatio, decimals)
                 : null;
               const oldTarget = orderItemInventoryTarget(db, oldItem);
               newItem.inventory_deducted_quantity = Number(
@@ -4697,6 +7097,7 @@ router.patch(
                 newItem.product_id,
                 newItem.addons,
                 newItem.quantity,
+                { deferStockDeduction: deferUnreleased },
               );
               if (preserveUnitPrice && Array.isArray(resolved)) {
                 const originalPrice = new Map(oldAddons.map((a) => [a.addon_id, a.price]));
@@ -4742,8 +7143,10 @@ router.patch(
             initialStatus: 'pending',
             preserveUnitPrice,
             preserveSelections: preserveStoredSelections,
+            deferStockDeduction: deferUnreleased,
           });
           newItemId = insertedId;
+          if (preserveUnitPrice) carryPriceOverride(db, oldItem.id, insertedId);
           if (
             carriedDiscountDetails &&
             Number(newItem.discount_amount || 0) > 0 &&
@@ -4761,16 +7164,7 @@ router.patch(
 
         const orderTotals = calculateOrderTotals(db, orderId);
         const { subtotal } = orderTotals;
-        let newDiscountAmount = currentOrder.discount_amount || 0;
-        if (newDiscountAmount > 0 && currentOrder.subtotal > 0) {
-          if (currentOrder.discount_type === 'percentage') {
-            newDiscountAmount = Number(
-              ((subtotal * (currentOrder.discount_value || 0)) / 100).toFixed(decimals),
-            );
-          } else {
-            newDiscountAmount = Math.min(subtotal, Number(newDiscountAmount.toFixed(decimals)));
-          }
-        }
+        const newDiscountAmount = resolveOrderLevelDiscountAmount(currentOrder, subtotal, decimals);
         const engineCharges = resolveEngineCharges(currentOrder, subtotal, newDiscountAmount);
         const { taxRollup, total, roundOff } = recomputeOrderTotals({
           tenantInfo,
@@ -4859,6 +7253,8 @@ router.patch(
           },
         });
 
+        reconcileActiveOrderStatusFromItems(db, orderId, actorId);
+
         const updatedOrder = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId) as Record<
           string,
           unknown
@@ -4879,89 +7275,248 @@ router.patch(
 
       if (!result.idempotentReplay) {
         cloudSync.recordOrderChanged(orderId, 'order.item_edited');
-        notifyKdsUpdate();
+        if (isUnreleasedOrderRow(result.order as { release_status?: unknown })) {
+          notifyOrderUpdated();
+        } else {
+          notifyKdsUpdate();
+        }
       }
       res.json({ order: result.order });
     } catch (err) {
-      const error = err as { statusCode?: number; message?: string };
+      res.locals.postHogError = err;
+      const error = err as { statusCode?: number; message?: string; code?: string };
       console.error('[Orders] Edit item error:', error);
-      res
-        .status(error.statusCode || 500)
-        .json({ error: error.statusCode ? error.message : 'Internal server error' });
+      res.status(error.statusCode || 500).json({
+        error: error.statusCode ? error.message : 'Internal server error',
+        ...(error.code ? { code: error.code } : {}),
+      });
     }
   },
 );
 
 // Restore cancelled order item (frontend calls this)
-router.patch('/:orderId/items/:itemId/restore', (req: Request, res: Response) => {
-  try {
-    const orderId = String(req.params.orderId);
-    const itemId = String(req.params.itemId);
+router.patch(
+  '/:orderId/items/:itemId/restore',
+  orderWriteRateLimit,
+  (req: Request, res: Response) => {
+    try {
+      const orderId = String(req.params.orderId);
+      const itemId = String(req.params.itemId);
 
-    // requireAuth (main/server.ts) already verified the token and attached
-    // the user's current DB role to req.user — use that, not the JWT claim.
-    const actorId = String((req as any).user?.userId || '');
-    if (!actorId) return res.status(403).json({ error: 'Authentication required' });
+      // requireAuth (main/server.ts) already verified the token and attached
+      // the user's current DB role to req.user — use that, not the JWT claim.
+      const actorId = String((req as any).user?.userId || '');
+      if (!actorId) return res.status(403).json({ error: 'Authentication required' });
 
-    const db = getDatabase();
-    // Keep these lookups only for the inexpensive not-found response. The
-    // transaction repeats all mutable state and policy checks authoritatively.
-    const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId) as any;
-    if (!order) {
-      return res.status(404).json({ error: 'Order not found' });
-    }
+      const db = getDatabase();
+      // Keep these lookups only for the inexpensive not-found response. The
+      // transaction repeats all mutable state and policy checks authoritatively.
+      const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId) as any;
+      if (!order) {
+        return res.status(404).json({ error: 'Order not found' });
+      }
 
-    const item = db
-      .prepare('SELECT * FROM order_items WHERE id = ? AND order_id = ?')
-      .get(itemId, orderId) as any;
-    if (!item) {
-      return res.status(404).json({ error: 'Item not found in this order' });
-    }
-
-    // BUG #17 FIX: Wrap restore + total recalc in transaction
-    const result = withTxn(() => {
-      const currentOrder = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId) as any;
-      const currentItem = db
+      const item = db
         .prepare('SELECT * FROM order_items WHERE id = ? AND order_id = ?')
         .get(itemId, orderId) as any;
-      if (!currentItem || !currentOrder) {
-        throw Object.assign(new Error('Item or order not found'), { statusCode: 404 });
-      }
-      const actor = db
-        .prepare('SELECT id FROM users WHERE id = ? AND is_active = 1')
-        .get(actorId) as { id: string } | undefined;
-      if (!actor || !hasPermission(actorId, 'orders.item.restore')) {
-        throw Object.assign(new Error('Only owner or manager can restore items'), {
-          statusCode: 403,
-        });
+      if (!item) {
+        return res.status(404).json({ error: 'Item not found in this order' });
       }
 
-      if (['completed', 'cancelled'].includes(currentOrder.status)) {
-        throw Object.assign(new Error('Cannot restore items on completed or cancelled orders'), {
-          statusCode: 400,
-        });
-      }
-      if (
-        db
-          .prepare(
-            "SELECT id FROM bills WHERE order_id = ? AND payment_status IN ('paid', 'partial') AND COALESCE(paid_amount, 0) > 0",
-          )
-          .get(orderId)
-      ) {
-        throw Object.assign(new Error('Cannot restore items on a paid order'), { statusCode: 400 });
-      }
+      // BUG #17 FIX: Wrap restore + total recalc in transaction
+      const result = withTxn(() => {
+        const currentOrder = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId) as any;
+        const currentItem = db
+          .prepare('SELECT * FROM order_items WHERE id = ? AND order_id = ?')
+          .get(itemId, orderId) as any;
+        if (!currentItem || !currentOrder) {
+          throw Object.assign(new Error('Item or order not found'), { statusCode: 404 });
+        }
+        const actor = db
+          .prepare('SELECT id FROM users WHERE id = ? AND is_active = 1')
+          .get(actorId) as { id: string } | undefined;
+        if (!actor || !hasPermission(actorId, 'orders.item.restore')) {
+          throw Object.assign(new Error('Only owner or manager can restore items'), {
+            statusCode: 403,
+          });
+        }
 
-      if (
-        currentItem.status === 'cancelled' &&
-        isOrderItemSuperseded(db, orderId, currentItem.id)
-      ) {
-        throw Object.assign(new Error('Superseded order items cannot be restored'), {
-          statusCode: 400,
-        });
-      }
+        if (['completed', 'cancelled'].includes(currentOrder.status)) {
+          throw Object.assign(new Error('Cannot restore items on completed or cancelled orders'), {
+            statusCode: 400,
+          });
+        }
+        assertScheduledOrderUnpaidForEdit(db, orderId, currentOrder);
+        if (
+          db
+            .prepare(
+              `SELECT id FROM bills
+               WHERE order_id = ?
+                 AND (
+                   payment_status IN ('partial', 'partially_paid', 'partially_refunded', 'refunded')
+                   OR COALESCE(paid_amount, 0) > 0
+                   OR (payment_status = 'paid' AND (split_group_id IS NULL OR COALESCE(total, 0) > 0))
+                 )
+               LIMIT 1`,
+            )
+            .get(orderId)
+        ) {
+          throw Object.assign(new Error('Cannot restore items on a paid order'), {
+            statusCode: 400,
+          });
+        }
 
-      // Only cancelled items can be restored; ignore if already active or voided
-      if (currentItem.status !== 'cancelled') {
+        if (
+          currentItem.status === 'cancelled' &&
+          isOrderItemSuperseded(db, orderId, currentItem.id)
+        ) {
+          throw Object.assign(new Error('Superseded order items cannot be restored'), {
+            statusCode: 400,
+          });
+        }
+
+        // Only cancelled items can be restored; ignore if already active or voided
+        if (currentItem.status !== 'cancelled') {
+          const items = attachEffectiveAddons(
+            db,
+            db
+              .prepare('SELECT * FROM order_items WHERE order_id = ?')
+              .all(orderId)
+              .map(parseItemJson) as any[],
+          );
+          return { updatedOrder: currentOrder, items, changed: false };
+        }
+
+        if (!isUnreleasedOrderRow(currentOrder)) {
+          // Re-deduct the inventory quantity originally consumed by the item
+          const inventoryTarget =
+            currentItem.inventory_deducted_quantity > 0
+              ? orderItemInventoryTarget(db, currentItem)
+              : null;
+          if (inventoryTarget) {
+            adjustProductStock(db, {
+              productId: inventoryTarget.productId,
+              variantId: inventoryTarget.variantId,
+              quantityDelta: -currentItem.inventory_deducted_quantity,
+              movementType: 'cancel_restore',
+              referenceType: 'order_item',
+              referenceId: `${currentItem.id}:${currentItem.updated_at}`,
+              reason: 'Cancelled item restored',
+              actorUserId: actorId,
+            });
+          }
+          // The add-on snapshot, not a recomputation from the current catalog: the
+          // merchant may have changed the add-on since the order was placed.
+          moveOrderItemAddonStock(db, orderItemAddonStockLines(db, currentItem.id), {
+            direction: 'deplete',
+            actorUserId: actorId,
+            referenceId: `${currentItem.id}:${currentItem.updated_at}`,
+            reason: 'Cancelled item restored',
+          });
+          const recipeSnapshot = parseRecipeSnapshot(currentItem.recipe_snapshot);
+          if (recipeSnapshot) {
+            applyRecipeSnapshot(db, recipeSnapshot, {
+              direction: 'deplete',
+              actorUserId: actorId,
+              referenceId: `${currentItem.id}:${currentItem.updated_at}`,
+            });
+          }
+        }
+
+        // Restore - mark as pending
+        db.prepare(
+          "UPDATE order_items SET status = CASE WHEN requires_kitchen = 0 THEN 'served' ELSE 'pending' END, updated_at = ? WHERE id = ?",
+        ).run(now(), itemId);
+
+        // Recalculate order totals
+        const orderTotals = calculateOrderTotals(db, orderId);
+        const { subtotal } = orderTotals;
+        // BUG #13 FIX: Preserve order-level discount (scale percentage proportionally)
+        const currency = getTenantCurrency();
+        const decimals = getCurrencyFractionDigits(currency);
+        const newDiscountAmount = resolveOrderLevelDiscountAmount(currentOrder, subtotal, decimals);
+
+        const tenantInfo = {
+          country: getSettingValue('country') || '',
+          business_type: getSettingValue('business_type') || 'restaurant',
+          state_code: getSettingValue('state_code') || '',
+          currency: getTenantCurrency(),
+          taxes_enabled: getSettingValue('taxes_enabled') === 'true',
+        };
+        const customer = currentOrder.customer_id
+          ? (db
+              .prepare('SELECT * FROM customers WHERE id = ?')
+              .get(currentOrder.customer_id) as any)
+          : null;
+        // BUG #5 FIX: Correct round-off formula; BUG #24 FIX: include delivery_charge (was missing, causing total mismatch with bill generation)
+        const engineCharges = resolveEngineCharges(order, subtotal, newDiscountAmount);
+        const { taxRollup, total, roundOff } = recomputeOrderTotals({
+          tenantInfo,
+          chargeContext: currentOrder,
+          customer,
+          totals: orderTotals,
+          discountAmount: newDiscountAmount,
+          taxScaling: 'when-discounted',
+          appliedCharges: engineCharges ? engineCharges.appliedCharges : null,
+          chargeColumnOverrides: engineCharges?.chargeColumnOverrides,
+        });
+
+        const syncedServiceCharge = engineCharges
+          ? engineCharges.columns.service_charge
+          : order.service_charge || 0;
+        const syncedPackagingCharge = engineCharges
+          ? engineCharges.columns.packaging_charge
+          : order.packaging_charge || 0;
+        const syncedChargesJson = engineCharges
+          ? engineCharges.chargesJson
+          : (order.charges_breakdown ?? null);
+
+        db.prepare(`
+        UPDATE orders SET subtotal = ?, tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?, discount_amount = ?, total = ?,
+          service_charge = ?, packaging_charge = ?, charges_breakdown = ?, round_off = ?, updated_at = ? WHERE id = ?
+      `).run(
+          subtotal,
+          taxRollup.taxAmount,
+          JSON.stringify(taxRollup.breakdowns),
+          taxRollup.snapshotJson,
+          newDiscountAmount,
+          total,
+          syncedServiceCharge,
+          syncedPackagingCharge,
+          syncedChargesJson,
+          roundOff,
+          now(),
+          orderId,
+        );
+
+        syncUnpaidBillsForOrder(
+          db,
+          orderId,
+          {
+            subtotal,
+            taxAmount: taxRollup.taxAmount,
+            taxBreakdown: JSON.stringify(taxRollup.breakdowns),
+            taxSnapshot: taxRollup.snapshotJson,
+            discountAmount: newDiscountAmount,
+            deliveryCharge: order.delivery_charge || 0,
+            packagingCharge: syncedPackagingCharge,
+            serviceCharge: syncedServiceCharge,
+            chargesBreakdown: syncedChargesJson,
+            total,
+          },
+          tenantInfo.country,
+        );
+
+        recordOrderAudit(db, {
+          orderId,
+          orderItemId: itemId,
+          actorUserId: actorId,
+          action: 'item_restored',
+        });
+
+        reconcileActiveOrderStatusFromItems(db, orderId, actorId);
+
+        const updatedOrder = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId) as any;
         const items = attachEffectiveAddons(
           db,
           db
@@ -4969,164 +7524,28 @@ router.patch('/:orderId/items/:itemId/restore', (req: Request, res: Response) =>
             .all(orderId)
             .map(parseItemJson) as any[],
         );
-        return { updatedOrder: currentOrder, items, changed: false };
-      }
-
-      // Re-deduct the inventory quantity originally consumed by the item
-      const inventoryTarget =
-        currentItem.inventory_deducted_quantity > 0
-          ? orderItemInventoryTarget(db, currentItem)
-          : null;
-      if (inventoryTarget) {
-        adjustProductStock(db, {
-          productId: inventoryTarget.productId,
-          variantId: inventoryTarget.variantId,
-          quantityDelta: -currentItem.inventory_deducted_quantity,
-          movementType: 'cancel_restore',
-          referenceType: 'order_item',
-          referenceId: `${currentItem.id}:${currentItem.updated_at}`,
-          reason: 'Cancelled item restored',
-          actorUserId: actorId,
-        });
-      }
-      // The add-on snapshot, not a recomputation from the current catalog: the
-      // merchant may have changed the add-on since the order was placed.
-      moveOrderItemAddonStock(db, orderItemAddonStockLines(db, currentItem.id), {
-        direction: 'deplete',
-        actorUserId: actorId,
-        referenceId: `${currentItem.id}:${currentItem.updated_at}`,
-        reason: 'Cancelled item restored',
+        return { updatedOrder, items, changed: true };
       });
-      const recipeSnapshot = parseRecipeSnapshot(currentItem.recipe_snapshot);
-      if (recipeSnapshot) {
-        applyRecipeSnapshot(db, recipeSnapshot, {
-          direction: 'deplete',
-          actorUserId: actorId,
-          referenceId: `${currentItem.id}:${currentItem.updated_at}`,
-        });
-      }
 
-      // Restore - mark as pending
-      db.prepare("UPDATE order_items SET status = 'pending', updated_at = ? WHERE id = ?").run(
-        now(),
-        itemId,
-      );
-
-      // Recalculate order totals
-      const orderTotals = calculateOrderTotals(db, orderId);
-      const { subtotal } = orderTotals;
-      // BUG #13 FIX: Preserve order-level discount (scale percentage proportionally)
-      const currency = getTenantCurrency();
-      const decimals = getCurrencyFractionDigits(currency);
-      const existingDiscountAmount = currentOrder.discount_amount || 0;
-      let newDiscountAmount = existingDiscountAmount;
-      if (existingDiscountAmount > 0 && currentOrder.subtotal > 0) {
-        if (currentOrder.discount_type === 'percentage') {
-          const pct = currentOrder.discount_value || 0;
-          newDiscountAmount = Number(((subtotal * pct) / 100).toFixed(decimals));
+      if (result.changed) {
+        cloudSync.recordOrderChanged(orderId, 'order.item_restored');
+        if (isUnreleasedOrderRow(result.updatedOrder)) {
+          notifyOrderUpdated();
+        } else {
+          notifyKdsUpdate();
         }
-        // amount type: keep same value
       }
-
-      const tenantInfo = {
-        country: getSettingValue('country') || '',
-        business_type: getSettingValue('business_type') || 'restaurant',
-        state_code: getSettingValue('state_code') || '',
-        currency: getTenantCurrency(),
-        taxes_enabled: getSettingValue('taxes_enabled') === 'true',
-      };
-      const customer = currentOrder.customer_id
-        ? (db.prepare('SELECT * FROM customers WHERE id = ?').get(currentOrder.customer_id) as any)
-        : null;
-      // BUG #5 FIX: Correct round-off formula; BUG #24 FIX: include delivery_charge (was missing, causing total mismatch with bill generation)
-      const engineCharges = resolveEngineCharges(order, subtotal, newDiscountAmount);
-      const { taxRollup, total, roundOff } = recomputeOrderTotals({
-        tenantInfo,
-        chargeContext: currentOrder,
-        customer,
-        totals: orderTotals,
-        discountAmount: newDiscountAmount,
-        taxScaling: 'when-discounted',
-        appliedCharges: engineCharges ? engineCharges.appliedCharges : null,
-        chargeColumnOverrides: engineCharges?.chargeColumnOverrides,
+      res.json({ order: { ...result.updatedOrder, items: result.items } });
+    } catch (error: any) {
+      res.locals.postHogError = error;
+      console.error('[Orders] Restore item error:', error);
+      console.error('[API] Internal error:', error);
+      res.status(error.statusCode || 500).json({
+        error: error.statusCode ? error.message : 'Internal server error',
+        ...(error.code ? { code: error.code } : {}),
       });
-
-      const syncedServiceCharge = engineCharges
-        ? engineCharges.columns.service_charge
-        : order.service_charge || 0;
-      const syncedPackagingCharge = engineCharges
-        ? engineCharges.columns.packaging_charge
-        : order.packaging_charge || 0;
-      const syncedChargesJson = engineCharges
-        ? engineCharges.chargesJson
-        : (order.charges_breakdown ?? null);
-
-      db.prepare(`
-        UPDATE orders SET subtotal = ?, tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?, discount_amount = ?, total = ?,
-          service_charge = ?, packaging_charge = ?, charges_breakdown = ?, round_off = ?, updated_at = ? WHERE id = ?
-      `).run(
-        subtotal,
-        taxRollup.taxAmount,
-        JSON.stringify(taxRollup.breakdowns),
-        taxRollup.snapshotJson,
-        newDiscountAmount,
-        total,
-        syncedServiceCharge,
-        syncedPackagingCharge,
-        syncedChargesJson,
-        roundOff,
-        now(),
-        orderId,
-      );
-
-      syncUnpaidBillsForOrder(
-        db,
-        orderId,
-        {
-          subtotal,
-          taxAmount: taxRollup.taxAmount,
-          taxBreakdown: JSON.stringify(taxRollup.breakdowns),
-          taxSnapshot: taxRollup.snapshotJson,
-          discountAmount: newDiscountAmount,
-          deliveryCharge: order.delivery_charge || 0,
-          packagingCharge: syncedPackagingCharge,
-          serviceCharge: syncedServiceCharge,
-          chargesBreakdown: syncedChargesJson,
-          total,
-        },
-        tenantInfo.country,
-      );
-
-      recordOrderAudit(db, {
-        orderId,
-        orderItemId: itemId,
-        actorUserId: actorId,
-        action: 'item_restored',
-      });
-
-      const updatedOrder = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId) as any;
-      const items = attachEffectiveAddons(
-        db,
-        db
-          .prepare('SELECT * FROM order_items WHERE order_id = ?')
-          .all(orderId)
-          .map(parseItemJson) as any[],
-      );
-      return { updatedOrder, items, changed: true };
-    });
-
-    if (result.changed) {
-      cloudSync.recordOrderChanged(orderId, 'order.item_restored');
-      notifyKdsUpdate();
     }
-    res.json({ order: { ...result.updatedOrder, items: result.items } });
-  } catch (error: any) {
-    console.error('[Orders] Restore item error:', error);
-    console.error('[API] Internal error:', error);
-    res
-      .status(error.statusCode || 500)
-      .json({ error: error.statusCode ? error.message : 'Internal server error' });
-  }
-});
+  },
+);
 
 export const orderRoutes = router;

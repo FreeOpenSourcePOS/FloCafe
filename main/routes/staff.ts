@@ -2,8 +2,9 @@
 import { Router, Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import { randomUUID } from 'node:crypto';
-import { getDatabase, now } from '../db';
+import { getDatabase, nextTokensValidAfterTimestamp, now } from '../db';
 import { validatePassword, authRateLimit, invalidateUserAuthCache } from '../middleware/security';
+import { PASSWORD_POLICY_MESSAGE } from '../../shared/password-policy';
 import { hasPermission, requireAnyPermission, requirePermission } from '../services/authorization';
 import {
   AdministrationUnreachableError,
@@ -12,8 +13,10 @@ import {
 import { cloudSync } from '../services/cloud-sync';
 import { syncPostHogIdentity } from '../services/posthog';
 import { serializeOperationFailure } from '../lib/operation-failure';
-import { isValidEmail } from './auth';
+import { isValidEmail, signFreshSessionToken } from './auth';
 import { ROLE_ACCESS, ROLE_KEYS, OPERATIONAL_ROLES, hasRole } from '../../shared/role-permissions';
+import { recordAudit } from '../services/audit-log';
+import { revokeApiKeysByCreator } from '../services/integrations/keys';
 
 const router = Router();
 
@@ -72,7 +75,7 @@ function captureStaffTargetAccessDenied(action: string): void {
   }
 }
 
-function canModifyTargetStaff(requesterId: string, targetRole: string): boolean {
+export function canModifyTargetStaff(requesterId: string, targetRole: string): boolean {
   if (hasRole(targetRole, ROLE_ACCESS.ownerManager)) {
     return hasPermission(requesterId, 'staff.privileged.manage');
   }
@@ -95,6 +98,52 @@ function normalizeStaffEmail(email: unknown): string {
   return String(email || '')
     .trim()
     .toLowerCase();
+}
+
+export function syncRegisteredOwnerEmail(
+  db: ReturnType<typeof getDatabase>,
+  previousOwnerEmail?: string,
+  nextOwnerEmail?: string,
+): boolean {
+  const currentSettingRow = db.prepare("SELECT value FROM settings WHERE key = 'email'").get() as
+    | { value: string | null }
+    | undefined;
+  const currentSettingEmail = normalizeStaffEmail(currentSettingRow?.value);
+  const normalizedPrev = normalizeStaffEmail(previousOwnerEmail);
+  const normalizedNext = normalizeStaffEmail(nextOwnerEmail);
+
+  let targetEmail = '';
+  if (normalizedNext && (!currentSettingEmail || currentSettingEmail === normalizedPrev)) {
+    targetEmail = normalizedNext;
+  } else {
+    const matchesActiveOwner = currentSettingEmail
+      ? Boolean(
+          db
+            .prepare(
+              "SELECT 1 FROM users WHERE lower(email) = ? AND role = 'owner' AND is_active = 1 LIMIT 1",
+            )
+            .get(currentSettingEmail),
+        )
+      : false;
+    if (matchesActiveOwner) return false;
+    if (normalizedNext) {
+      targetEmail = normalizedNext;
+    } else {
+      const fallbackOwner = db
+        .prepare(
+          "SELECT email FROM users WHERE role = 'owner' AND is_active = 1 AND email IS NOT NULL AND trim(email) != '' ORDER BY created_at ASC, id ASC LIMIT 1",
+        )
+        .get() as { email: string } | undefined;
+      targetEmail = normalizeStaffEmail(fallbackOwner?.email);
+    }
+  }
+
+  if (!targetEmail || targetEmail === currentSettingEmail) return false;
+  db.prepare(`
+    INSERT INTO settings (key, value, updated_at) VALUES ('email', ?, ?)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+  `).run(targetEmail, now());
+  return true;
 }
 
 function normalizeStationIds(value: unknown): string[] | null {
@@ -136,10 +185,49 @@ router.get('/', requirePermission('staff.view'), (req: Request, res: Response) =
     const staff = db.prepare(query).all(...params);
     res.json({ staff });
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[API] Internal error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });
+
+// ── Approvers directory (minimal projection for operational modals) ─────────
+
+router.get(
+  '/approvers',
+  requireAnyPermission(
+    'staff.view',
+    'pos.use',
+    'orders.read',
+    'orders.create',
+    'orders.status.update',
+    'orders.discount.apply',
+    'orders.item.void',
+    'orders.item.cancel',
+    'payments.take',
+    'bills.discount.apply',
+    'refunds.initiate',
+    'refunds.view',
+  ),
+  (req: Request, res: Response) => {
+    try {
+      const db = getDatabase();
+      const approvers = db
+        .prepare(`
+          SELECT id, name, role, is_active, CASE WHEN pin_hash IS NOT NULL THEN 1 ELSE 0 END as has_pin
+          FROM users
+          WHERE is_active = 1 AND role IN ('owner', 'manager') AND pin_hash IS NOT NULL
+          ORDER BY name ASC
+        `)
+        .all();
+      res.json({ approvers, staff: approvers });
+    } catch (error: any) {
+      res.locals.postHogError = error;
+      console.error('[API] Internal error:', error);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  },
+);
 
 // ── Get one ───────────────────────────────────────────────────────────────────
 
@@ -164,10 +252,16 @@ router.get('/:id', requirePermission('staff.view'), (req: Request, res: Response
 
     res.json({ staff: { ...member, performance } });
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[API] Internal error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });
+
+function auditStaffFields(member: Record<string, unknown>) {
+  const { name, email, role, password, pin_hash } = member;
+  return { name, email, role, password, pin_hash };
+}
 
 // ── Create ────────────────────────────────────────────────────────────────────
 
@@ -188,8 +282,7 @@ router.post('/', requireStaffWrite, authRateLimit(), (req: Request, res: Respons
     if (!validatePassword(password)) {
       captureStaffValidation('fc.backend.staff.create.validation', 'password_policy');
       return res.status(400).json({
-        error:
-          'Password must be at least 8 characters long and contain at least one uppercase letter, one lowercase letter, and one number.',
+        error: PASSWORD_POLICY_MESSAGE,
       });
     }
 
@@ -228,10 +321,6 @@ router.post('/', requireStaffWrite, authRateLimit(), (req: Request, res: Respons
       });
     }
 
-    if (isOperationalRole(role) && hasNonEmptyPin(pin)) {
-      captureStaffValidation('fc.backend.staff.create.validation', 'pin_role_mismatch');
-      return res.status(400).json({ error: 'PINs are only permitted for owner and manager roles' });
-    }
     if (hasNonEmptyPin(pin) && !isValidPin(pin)) {
       captureStaffValidation('fc.backend.staff.create.validation', 'pin_invalid');
       return res.status(400).json({ error: 'PIN must be between 4 and 6 numeric digits' });
@@ -293,6 +382,12 @@ router.post('/', requireStaffWrite, authRateLimit(), (req: Request, res: Respons
         );
         for (const stationId of normalizedStationIds) insertAssignment.run(id, stationId, now());
       }
+      recordAudit({
+        action: 'staff.created',
+        entityId: id,
+        entityName: String(name),
+        details: { role, station_ids: normalizedStationIds },
+      });
     });
     createStaff();
 
@@ -305,6 +400,7 @@ router.post('/', requireStaffWrite, authRateLimit(), (req: Request, res: Respons
       },
     });
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[API] Internal error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
@@ -339,6 +435,16 @@ router.put('/:id', requireStaffWrite, authRateLimit(), (req: Request, res: Respo
         .json({ error: 'This account cannot modify privileged staff accounts' });
     }
 
+    const resettingCredentials =
+      (password !== undefined && password !== null && password !== '') || pin !== undefined;
+    if (resettingCredentials && !hasPermission(requesterId, 'staff.credentials.reset')) {
+      return res.status(403).json({
+        error: 'Insufficient permissions',
+        code: 'permission_denied',
+        permission: 'staff.credentials.reset',
+      });
+    }
+
     if (role !== undefined) {
       if (!VALID_ROLES.includes(role)) {
         captureStaffValidation('fc.backend.staff.update.validation', 'role_invalid');
@@ -351,10 +457,6 @@ router.put('/:id', requireStaffWrite, authRateLimit(), (req: Request, res: Respo
     }
 
     const targetRole = role ?? member.role;
-    if (isOperationalRole(targetRole) && hasNonEmptyPin(pin)) {
-      captureStaffValidation('fc.backend.staff.update.validation', 'pin_role_mismatch');
-      return res.status(400).json({ error: 'PINs are only permitted for owner and manager roles' });
-    }
     if (hasNonEmptyPin(pin) && !isValidPin(pin)) {
       captureStaffValidation('fc.backend.staff.update.validation', 'pin_invalid');
       return res.status(400).json({ error: 'PIN must be between 4 and 6 numeric digits' });
@@ -389,8 +491,7 @@ router.put('/:id', requireStaffWrite, authRateLimit(), (req: Request, res: Respo
     if (password && !validatePassword(password)) {
       captureStaffValidation('fc.backend.staff.update.validation', 'password_policy');
       return res.status(400).json({
-        error:
-          'Password must be at least 8 characters long and contain at least one uppercase letter, one lowercase letter, and one number.',
+        error: PASSWORD_POLICY_MESSAGE,
       });
     }
 
@@ -399,16 +500,14 @@ router.put('/:id', requireStaffWrite, authRateLimit(), (req: Request, res: Respo
     );
     const hashedPassword = passwordChanged ? bcrypt.hashSync(password, 10) : member.password;
 
-    const pinChanged = isOperationalRole(targetRole)
-      ? Boolean(member.pin_hash)
-      : pin !== undefined &&
-        (hasNonEmptyPin(pin)
-          ? !member.pin_hash || !bcrypt.compareSync(String(pin), member.pin_hash)
-          : Boolean(member.pin_hash));
+    const pinChanged =
+      pin !== undefined &&
+      (hasNonEmptyPin(pin)
+        ? !member.pin_hash || !bcrypt.compareSync(String(pin), member.pin_hash)
+        : Boolean(member.pin_hash));
 
-    const hashedPin = isOperationalRole(targetRole)
-      ? null
-      : pin !== undefined
+    const hashedPin =
+      pin !== undefined
         ? hasNonEmptyPin(pin)
           ? pinChanged
             ? bcrypt.hashSync(String(pin), 10)
@@ -418,7 +517,9 @@ router.put('/:id', requireStaffWrite, authRateLimit(), (req: Request, res: Respo
 
     // Revoke outstanding sessions only when credentials actually change.
     const credentialsChanged = passwordChanged || pinChanged;
-    const tokensValidAfter = credentialsChanged ? now() : member.tokens_valid_after;
+    const tokensValidAfter = credentialsChanged
+      ? nextTokensValidAfterTimestamp()
+      : member.tokens_valid_after;
 
     const demotesActiveOwner =
       member.role === 'owner' && member.is_active === 1 && targetRole !== 'owner';
@@ -428,33 +529,68 @@ router.put('/:id', requireStaffWrite, authRateLimit(), (req: Request, res: Respo
       role: targetRole,
       isActive: member.is_active === 1,
     });
-    const result = db
-      .prepare(`
-      UPDATE users SET
-        name       = COALESCE(?, name),
-        email      = COALESCE(?, email),
-        password   = ?,
-        role       = COALESCE(?, role),
-        pin_hash   = ?,
-        tokens_valid_after = ?,
-        updated_at = ?
-      WHERE id = ?
-        AND (
-          ? = 0
-          OR (SELECT COUNT(*) FROM users WHERE role = 'owner' AND is_active = 1) > 1
-        )
-    `)
-      .run(
-        name || null,
-        normalizedEmail || null,
-        hashedPassword,
-        role || null,
-        hashedPin,
-        tokensValidAfter,
-        now(),
-        req.params.id,
-        demotesActiveOwner ? 1 : 0,
-      );
+    let ownerEmailSynced = false;
+    const result = db.transaction(() => {
+      const updateResult = db
+        .prepare(`
+        UPDATE users SET
+          name       = COALESCE(?, name),
+          email      = COALESCE(?, email),
+          password   = ?,
+          role       = COALESCE(?, role),
+          pin_hash   = ?,
+          tokens_valid_after = ?,
+          updated_at = ?
+        WHERE id = ?
+          AND (
+            ? = 0
+            OR (SELECT COUNT(*) FROM users WHERE role = 'owner' AND is_active = 1) > 1
+          )
+      `)
+        .run(
+          name || null,
+          normalizedEmail || null,
+          hashedPassword,
+          role || null,
+          hashedPin,
+          tokensValidAfter,
+          now(),
+          req.params.id,
+          demotesActiveOwner ? 1 : 0,
+        );
+      if (
+        updateResult.changes > 0 &&
+        member.is_active === 1 &&
+        (member.role === 'owner' || targetRole === 'owner')
+      ) {
+        ownerEmailSynced = syncRegisteredOwnerEmail(
+          db,
+          member.role === 'owner' ? member.email : undefined,
+          targetRole === 'owner' ? normalizedEmail || member.email : undefined,
+        );
+      }
+      if (updateResult.changes > 0) {
+        const saved = db.prepare('SELECT * FROM users WHERE id = ?').get(req.params.id) as Record<
+          string,
+          unknown
+        >;
+        const profileChanged = saved.name !== member.name || saved.email !== member.email;
+        recordAudit({
+          action:
+            saved.role !== member.role
+              ? 'staff.role_changed'
+              : credentialsChanged && !profileChanged
+                ? 'staff.credentials_changed'
+                : 'staff.updated',
+          entityId: String(req.params.id),
+          entityName: String(saved.name ?? ''),
+          before: auditStaffFields(member),
+          after: auditStaffFields(saved),
+          details: { password_changed: passwordChanged, pin_changed: pinChanged },
+        });
+      }
+      return updateResult;
+    })();
     if (result.changes === 0) {
       captureAdministrationAccessGuard();
       return res.status(400).json({
@@ -464,13 +600,26 @@ router.put('/:id', requireStaffWrite, authRateLimit(), (req: Request, res: Respo
     }
     invalidateUserAuthCache(req.params.id as string);
     syncPostHogIdentity();
+    if (ownerEmailSynced) {
+      try {
+        cloudSync.refreshRegistrationProfile();
+      } catch {
+        // Cloud profile refresh is best-effort and must not fail staff updates.
+      }
+    }
 
     const updated = db
       .prepare(`SELECT ${STAFF_SELECT_FIELDS} FROM users WHERE id = ?`)
-      .get(req.params.id);
+      .get(req.params.id) as any;
 
-    res.json({ staff: updated });
+    const freshSelfToken =
+      credentialsChanged && updated && String(requesterId) === String(req.params.id)
+        ? signFreshSessionToken(updated, ((req as any).user as Record<string, unknown>) || {})
+        : undefined;
+
+    res.json({ staff: updated, ...(freshSelfToken ? { token: freshSelfToken } : {}) });
   } catch (error: any) {
+    res.locals.postHogError = error;
     if (error instanceof AdministrationUnreachableError) {
       captureAdministrationAccessGuard();
       return res.status(400).json({ error: error.message, code: 'administration_unreachable' });
@@ -496,29 +645,54 @@ router.post('/:id/deactivate', requireStaffWrite, (req: Request, res: Response) 
     }
 
     const changedAt = now();
+    const tokensValidAfter = nextTokensValidAfterTimestamp();
     assertAdministrationReachable(db, {
       kind: 'user_state',
       userId: String(req.params.id),
       role: member.role,
       isActive: false,
     });
-    const result = db
-      .prepare(`
-      UPDATE users SET is_active = 0, tokens_valid_after = ?, updated_at = ?
-      WHERE id = ? AND is_active = 1
-        AND (role != 'owner' OR (SELECT COUNT(*) FROM users WHERE role = 'owner' AND is_active = 1) > 1)
-    `)
-      .run(changedAt, changedAt, req.params.id);
+    let ownerEmailSynced = false;
+    const result = db.transaction(() => {
+      const updateResult = db
+        .prepare(`
+        UPDATE users SET is_active = 0, tokens_valid_after = ?, updated_at = ?
+        WHERE id = ? AND is_active = 1
+          AND (role != 'owner' OR (SELECT COUNT(*) FROM users WHERE role = 'owner' AND is_active = 1) > 1)
+      `)
+        .run(tokensValidAfter, changedAt, req.params.id);
+      if (updateResult.changes > 0 && member.role === 'owner') {
+        ownerEmailSynced = syncRegisteredOwnerEmail(db);
+      }
+      if (updateResult.changes > 0) {
+        revokeApiKeysByCreator(String(req.params.id), db);
+        recordAudit({
+          action: 'staff.archived',
+          entityId: String(req.params.id),
+          entityName: member.name,
+          details: { role: member.role },
+        });
+      }
+      return updateResult;
+    })();
     if (result.changes === 0) {
       captureAdministrationAccessGuard();
       return res.status(400).json({ error: 'Cannot deactivate the last owner account' });
     }
     invalidateUserAuthCache(req.params.id as string);
+    if (ownerEmailSynced) {
+      try {
+        cloudSync.refreshRegistrationProfile();
+      } catch {
+        // Cloud profile refresh is best-effort and must not fail staff deactivation.
+      }
+    }
     const updated = db
       .prepare(`SELECT ${STAFF_SELECT_FIELDS} FROM users WHERE id = ?`)
       .get(req.params.id);
     res.json({ staff: updated });
   } catch (error: any) {
+    res.locals.postHogError = error;
     if (error instanceof AdministrationUnreachableError) {
       captureAdministrationAccessGuard();
       return res.status(400).json({ error: error.message, code: 'administration_unreachable' });
@@ -542,16 +716,25 @@ router.post('/:id/reactivate', requireStaffWrite, (req: Request, res: Response) 
         .json({ error: 'This account cannot deactivate or reactivate privileged staff accounts' });
     }
 
-    db.prepare('UPDATE users SET is_active = 1, updated_at = ? WHERE id = ?').run(
-      now(),
-      req.params.id,
-    );
+    db.transaction(() => {
+      db.prepare('UPDATE users SET is_active = 1, updated_at = ? WHERE id = ?').run(
+        now(),
+        req.params.id,
+      );
+      recordAudit({
+        action: 'staff.restored',
+        entityId: String(req.params.id),
+        entityName: member.name,
+        details: { role: member.role },
+      });
+    })();
     invalidateUserAuthCache(req.params.id as string);
     const updated = db
       .prepare(`SELECT ${STAFF_SELECT_FIELDS} FROM users WHERE id = ?`)
       .get(req.params.id);
     res.json({ staff: updated });
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[API] Internal error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }

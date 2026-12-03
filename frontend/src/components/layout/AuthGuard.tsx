@@ -7,13 +7,14 @@ import { useAuthStore } from '@/store/auth';
 import api from '@/lib/api';
 import { showPrintLanguageLoadErrorsToast } from '@/lib/printer/warnings-toast';
 import { tenantCan } from '@/lib/permissions';
-import { normalizePathname } from '@/lib/utils';
+import { clearStaleBodyPointerEvents, normalizePathname } from '@/lib/utils';
 import type { Tenant } from '@/lib/types';
 
 export const LANDING_PAGE_CANDIDATES = [
   ['pos.use', '/pos'],
   ['dashboard.view', '/dashboard'],
   ['orders.read', '/orders'],
+  ['channel-orders.manage', '/channel-orders'],
   ['kitchen.use', '/kds'],
   ['tables.view', '/tables'],
   ['whatsapp.use', '/whatsapp'],
@@ -23,7 +24,9 @@ export const LANDING_PAGE_CANDIDATES = [
   ['customers.view', '/customers'],
   ['staff.view', '/staff'],
   ['settings.view', '/settings'],
+  ['audit.view', '/audit'],
   ['support.use', '/support'],
+  ['printers.manage', '/print-test'],
 ] as const;
 
 export function getLandingPage(tenant?: Tenant | null): string {
@@ -33,11 +36,45 @@ export function getLandingPage(tenant?: Tenant | null): string {
   );
 }
 
+export function resolveSafeRedirect(raw: string | null | undefined): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//')) {
+    return null;
+  }
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const code = trimmed.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f || trimmed[i] === '\\') {
+      return null;
+    }
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed, 'http://localhost');
+  } catch {
+    return null;
+  }
+  if (parsed.origin !== 'http://localhost') {
+    return null;
+  }
+  const normalized = normalizePathname(parsed.pathname);
+  if (
+    !normalized.startsWith('/') ||
+    normalized.startsWith('//') ||
+    normalized.startsWith('/auth') ||
+    normalized.startsWith('/setup')
+  ) {
+    return null;
+  }
+  return normalized;
+}
+
 const PUBLIC_PATHS = [
   '/kds',
   '/kds-standalone',
   '/server-standalone',
   '/customer-display',
+  '/trust',
   '/auth/login',
   '/auth/register',
   '/auth/recover',
@@ -47,6 +84,8 @@ const PUBLIC_PATHS = [
 export const PAGE_PERMISSIONS = [
   ['/pos', 'pos.use'],
   ['/dashboard', 'dashboard.view'],
+  ['/order-history-demo', 'dashboard.view'],
+  ['/channel-orders', 'channel-orders.manage'],
   ['/orders', 'orders.read'],
   ['/products', 'catalog.manage'],
   ['/addon-groups', 'catalog.manage'],
@@ -56,7 +95,12 @@ export const PAGE_PERMISSIONS = [
   ['/customers', 'customers.view'],
   ['/whatsapp', 'whatsapp.use'],
   ['/support', 'support.use'],
+  ['/print-test', 'printers.manage'],
+  ['/audit', 'audit.view'],
 ] as const;
+
+const SETUP_STATUS_MAX_RETRIES = 2;
+const SETUP_STATUS_RETRY_DELAY_MS = 400;
 
 export default function AuthGuard({ children }: { children: React.ReactNode }) {
   const t = useTranslations('common');
@@ -76,13 +120,33 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
     pathname?.startsWith('/server-standalone') ||
     pathname === '/customer-display' ||
     pathname?.startsWith('/customer-display/');
+  const isDashboardKdsPath = pathname === '/kds';
+
+  useEffect(() => {
+    clearStaleBodyPointerEvents();
+  }, [pathname, user]);
 
   useEffect(() => {
     // Standalone KDS, Server App, and paired customer display pages manage their own
-    // auth sessions; skip loading shared POS auth store to avoid clearing their tokens.
-    if (isStandalonePath) return;
-    loadFromStorage();
-  }, [isStandalonePath, loadFromStorage]);
+    // auth sessions; skip loading shared POS auth store unless a dashboard tenant session
+    // is present on the in-dashboard /kds route.
+    const authState = typeof useAuthStore.getState === 'function' ? useAuthStore.getState() : null;
+    if (isStandalonePath) {
+      if (
+        isDashboardKdsPath &&
+        (!authState?.user || !authState?.currentTenant) &&
+        typeof window !== 'undefined' &&
+        Boolean(window.localStorage.getItem('token')) &&
+        Boolean(window.localStorage.getItem('tenant'))
+      ) {
+        loadFromStorage();
+      }
+      return;
+    }
+    if (!authState?.user || !authState?.currentTenant) {
+      loadFromStorage();
+    }
+  }, [isDashboardKdsPath, isStandalonePath, loadFromStorage]);
 
   useEffect(() => {
     if (isStandalonePath || !user || !currentTenant) return;
@@ -111,23 +175,36 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
     if (!isStandalonePath && needsSetup === null) {
       const controller = new AbortController();
       let active = true;
-      api
-        .get('/auth/setup/status', { signal: controller.signal })
-        .then(({ data }) => {
-          if (active) setNeedsSetup(data.needsSetup);
-        })
-        .catch((err) => {
-          if (
-            !active ||
-            (err instanceof Error && (err.name === 'CanceledError' || err.name === 'AbortError'))
-          )
-            return;
-          console.error('[AuthGuard] Failed to check setup status:', err);
-          // Fail closed: do not allow normal app routes when setup state is unknown.
-          setNeedsSetup(true);
-        });
+      let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+      const checkSetupStatus = (attempt: number) => {
+        api
+          .get('/auth/setup/status', { signal: controller.signal })
+          .then(({ data }) => {
+            if (active) setNeedsSetup(Boolean(data?.needsSetup));
+          })
+          .catch((err) => {
+            if (
+              !active ||
+              (err instanceof Error && (err.name === 'CanceledError' || err.name === 'AbortError'))
+            )
+              return;
+            if (attempt < SETUP_STATUS_MAX_RETRIES) {
+              retryTimer = setTimeout(() => {
+                if (active) checkSetupStatus(attempt + 1);
+              }, SETUP_STATUS_RETRY_DELAY_MS);
+              return;
+            }
+            console.error('[AuthGuard] Failed to check setup status:', err);
+            // Fall back to normal auth routing rather than sending an initialized store to /setup.
+            setNeedsSetup(false);
+          });
+      };
+
+      checkSetupStatus(0);
       return () => {
         active = false;
+        if (retryTimer !== null) clearTimeout(retryTimer);
         controller.abort();
       }; // wait for the result before redirecting
     }

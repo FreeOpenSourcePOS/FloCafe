@@ -21,6 +21,7 @@ import { kitchenRoutes } from './kitchen';
 import { customerRoutes, parseCustomer, getWalletBalance } from './customers';
 import { staffRoutes } from './staff';
 import { settingsRoutes } from './settings';
+import { diagnosticsPromptRoutes } from './diagnostics-prompt';
 import { paymentMethodRoutes } from './payment-methods';
 import { reportRoutes } from './reports';
 import { kdsRoutes } from './kds';
@@ -28,9 +29,12 @@ import { customerDisplayFeedRoutes } from './customer-display-feed';
 import { kdsInfoRoutes } from './kds-info';
 import { posInfoRoutes } from './pos-info';
 import { serverAppInfoRoutes } from './server-app-info';
+import { secureNetworkRoutes } from './secure-network';
 import { moreAppsRoutes } from './more-apps';
 import { printerRoutes } from './printers';
 import { databaseRoutes } from './database';
+import { gatewayRoutes } from './gateway';
+import { tableQrRoutes } from './table-qr';
 import { databaseToolsRoutes } from './database-tools';
 import { menuCsvRoutes } from './menu-csv';
 import { taxPackRoutes } from './tax-packs';
@@ -40,6 +44,7 @@ import { whatsappRoutes } from './whatsapp';
 import { supportTicketRoutes } from './support-ticket';
 import { diagnosticsRoutes } from './diagnostics';
 import { authorizationRoutes } from './authorization';
+import { counterRoutes } from './counters';
 import { getDatabase, getSettingValue, getCachedPairingCode, setCachedPairingCode } from '../db';
 
 import { getActiveCountryPack } from '../services/tax';
@@ -49,6 +54,17 @@ import { parsePhoneE164, stripPhoneDigits } from '../lib/phone';
 import QRCode from 'qrcode';
 import { asyncHandler } from '../middleware/async-handler';
 import expressRateLimit from 'express-rate-limit';
+import { isAllowedPrivateIp } from '../middleware/security';
+import { recordStandaloneAudit } from '../services/audit-log';
+import { auditRoutes } from './audit';
+import { soundRoutes } from './sounds';
+import { removalRoutes } from './removal';
+import { demoModeGuard } from '../demo/guard';
+import { demoRoutes } from './demo';
+import { integrationApiRoutes } from './integration-api';
+import { channelOrderRoutes } from './channel-orders';
+import { integrationRoutes } from './integrations';
+import { aiRoutes } from './ai';
 
 // Distinguish unregistered store error from cloud connectivity failure.
 function isUnregisteredCloudError(error: any): boolean {
@@ -71,6 +87,7 @@ const inlineCustomerLookupRateLimit = expressRateLimit({
   limit: 120,
   standardHeaders: true,
   legacyHeaders: false,
+  skip: (req: Request) => isAllowedPrivateIp(req.ip || req.socket.remoteAddress || ''),
 });
 
 export function registerRoutes(app: Express): void {
@@ -103,6 +120,8 @@ export function registerRoutes(app: Express): void {
     next();
   });
 
+  app.use(demoModeGuard);
+
   // Auth routes
   app.use('/api/auth', authRoutes);
 
@@ -126,6 +145,8 @@ export function registerRoutes(app: Express): void {
   app.use('/api/customers', customerRoutes);
   app.use('/api/staff', staffRoutes); // users with POS roles
   app.use('/api/users', staffRoutes); // same router, dual-mounted
+  // Registered before the settings wildcard, which would otherwise swallow it.
+  app.use('/api/settings/diagnostics-prompt', diagnosticsPromptRoutes);
   app.use('/api/settings', settingsRoutes);
   app.use('/api/payment-methods', paymentMethodRoutes);
   app.use('/api/reports', reportRoutes);
@@ -134,9 +155,12 @@ export function registerRoutes(app: Express): void {
   app.use('/api/kds-info', kdsInfoRoutes);
   app.use('/api/pos-info', posInfoRoutes);
   app.use('/api/server-app-info', serverAppInfoRoutes);
+  app.use('/api/secure-network', secureNetworkRoutes);
   app.use('/api/more-apps', moreAppsRoutes);
   app.use('/api/printers', printerRoutes);
   app.use('/api/db', databaseRoutes);
+  app.use('/api/gateway', gatewayRoutes);
+  app.use('/api/table-qr', tableQrRoutes);
   app.use('/api/db-tools', databaseToolsRoutes);
   app.use('/api/menu-csv', menuCsvRoutes);
   app.use('/api/tax-packs', taxPackRoutes);
@@ -146,6 +170,15 @@ export function registerRoutes(app: Express): void {
   app.use('/api/support-ticket', supportTicketRoutes);
   app.use('/api/diagnostics', diagnosticsRoutes);
   app.use('/api/authorization', authorizationRoutes);
+  app.use('/api/counters', counterRoutes);
+  app.use('/api/audit', auditRoutes);
+  app.use('/api/sounds', soundRoutes);
+  app.use('/api/removal', removalRoutes);
+  app.use('/api/demo', demoRoutes);
+  app.use('/api/integrations/v1', integrationApiRoutes);
+  app.use('/api/integrations', integrationRoutes);
+  app.use('/api/channel-orders', channelOrderRoutes);
+  app.use('/api/ai', aiRoutes);
 
   // Tax preview. Priced on every cart change in the prepaid checkout modal, so it
   // has to admit every role that can run a sale; `tax-packs.view-test` (owner and
@@ -193,6 +226,7 @@ export function registerRoutes(app: Express): void {
           unclassified_category_id: pack.unclassifiedCategoryId,
         });
       } catch (error: any) {
+        res.locals.postHogError = error;
         console.error('[API] Internal error:', error);
         res.status(500).json({ error: 'Internal server error' });
       }
@@ -224,6 +258,7 @@ export function registerRoutes(app: Express): void {
           qr_data_url: await QRCode.toDataURL(code, { errorCorrectionLevel: 'M', width: 256 }),
         });
       } catch (error: any) {
+        res.locals.postHogError = error;
         res
           .status(mobilePairingErrorStatus(error))
           .json({ error: mobilePairingErrorMessage(error) });
@@ -239,12 +274,14 @@ export function registerRoutes(app: Express): void {
       try {
         const { code, expires_at } = await cloudSync.generatePairingCode(true);
         setCachedPairingCode(code, expires_at);
+        recordStandaloneAudit({ action: 'mobile_access.rotated' });
         res.json({
           pairing_code: code,
           expires_at,
           qr_data_url: await QRCode.toDataURL(code, { errorCorrectionLevel: 'M', width: 256 }),
         });
       } catch (error: any) {
+        res.locals.postHogError = error;
         res
           .status(mobilePairingErrorStatus(error))
           .json({ error: mobilePairingErrorMessage(error) });
@@ -261,6 +298,7 @@ export function registerRoutes(app: Express): void {
         const devices = await cloudSync.listPairedDevices();
         res.json({ devices });
       } catch (error: any) {
+        res.locals.postHogError = error;
         console.error('[API] FloAdmin request failed:', error);
         res.status(502).json({ error: 'Could not reach FloAdmin' });
       }
@@ -309,6 +347,7 @@ export function registerRoutes(app: Express): void {
 
         res.json(results);
       } catch (error: any) {
+        res.locals.postHogError = error;
         console.error('[API] Internal error:', error);
         res.status(500).json({ error: 'Internal server error' });
       }
@@ -343,6 +382,7 @@ export function registerRoutes(app: Express): void {
           res.json({ found: false, customer: null });
         }
       } catch (error: any) {
+        res.locals.postHogError = error;
         console.error('[API] Internal error:', error);
         res.status(500).json({ error: 'Internal server error' });
       }

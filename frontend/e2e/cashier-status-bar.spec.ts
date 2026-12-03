@@ -265,6 +265,108 @@ test.describe('Clean Cashier Status Bar & Telemetry Drawer', () => {
     await expect(drawerToggleBtn).toBeFocused();
   });
 
+  test('shift-close modal shows unpaid carry-over warning and closes shift while carrying over unpaid bill', async ({
+    page,
+  }) => {
+    await injectElectronFixture(page, { api: true, platform: 'darwin' });
+
+    // Login as owner/cashier
+    await page.goto(`${BASE}/auth/login`);
+    await page.locator('#email').fill('owner@flo.local');
+    await page.locator('#password').fill('E2ePass123!');
+    await page.locator('button[type="submit"]').click();
+    await page.waitForURL(/\/pos/, { timeout: 20000 });
+
+    const token = await page.evaluate(() => localStorage.getItem('token'));
+    expect(token).toBeTruthy();
+    const authHeaders = { Authorization: `Bearer ${token}` };
+
+    // Ensure a shift is currently open
+    const currentShiftRes = await page.request.get(`${BASE}/api/cash-sessions/current`, {
+      headers: authHeaders,
+    });
+    let shiftData = await currentShiftRes.json();
+    if (!shiftData || shiftData.status !== 'open') {
+      const openRes = await page.request.post(`${BASE}/api/cash-sessions/open`, {
+        headers: authHeaders,
+        data: { opening_float_cents: 1000 },
+      });
+      expect(openRes.ok()).toBeTruthy();
+      const afterOpen = await page.request.get(`${BASE}/api/cash-sessions/current`, {
+        headers: authHeaders,
+      });
+      shiftData = await afterOpen.json();
+    }
+    expect(shiftData?.status).toBe('open');
+
+    // Create a new takeaway order and generate an unpaid bill
+    const orderRes = await page.request.post(`${BASE}/api/orders`, {
+      headers: authHeaders,
+      data: { type: 'takeaway', items: [{ product_id: 'e2e-product', quantity: 1 }] },
+    });
+    expect(orderRes.ok()).toBeTruthy();
+    const orderJson = await orderRes.json();
+    const orderId = orderJson.order.id;
+
+    const billRes = await page.request.post(`${BASE}/api/bills/generate`, {
+      headers: authHeaders,
+      data: { order_id: orderId },
+    });
+    expect(billRes.ok()).toBeTruthy();
+
+    try {
+      // Reload POS page to ensure state is fresh
+      await page.reload();
+      await page.waitForURL(/\/pos/, { timeout: 20000 });
+
+      // Open shift close modal by clicking the shift action in topbar
+      await page.getByRole('button', { name: 'More actions' }).click();
+      const shiftButton = page.getByRole('menuitem', { name: /close shift/i });
+      await expect(shiftButton).toBeVisible();
+      await shiftButton.click();
+
+      // Verify ShiftCloseModal is visible and shows the unpaid carry-over warning banner
+      const modalTitle = page.getByRole('heading', { name: /close shift/i });
+      await expect(modalTitle).toBeVisible();
+      const carryOverBanner = page.getByTestId('shift-close-unpaid-warning');
+      await expect(carryOverBanner).toBeVisible({ timeout: 10000 });
+
+      // Fill in counted cash (0)
+      const countedInput = page.locator('#shift-counted-cash');
+      await expect(countedInput).toBeVisible();
+      await countedInput.fill('0');
+
+      // Close shift while unpaid bill exists (carries over to next shift without blocking)
+      const submitCloseBtn = page
+        .locator('button')
+        .filter({ hasText: /close shift/i })
+        .last();
+      await expect(submitCloseBtn).toBeEnabled();
+
+      const closeResponsePromise = page.waitForResponse(
+        (res) =>
+          res.url().includes('/api/cash-sessions/') &&
+          res.url().endsWith('/close') &&
+          res.status() === 200,
+      );
+      await submitCloseBtn.click();
+      await closeResponsePromise;
+
+      // Verify close succeeds: carry-over banner disappears and closed-summary print control is visible
+      await expect(carryOverBanner).not.toBeVisible();
+      await expect(page.getByRole('button', { name: /print/i })).toBeVisible();
+    } finally {
+      if (orderId) {
+        await page.request
+          .patch(`${BASE}/api/orders/${orderId}/status`, {
+            headers: authHeaders,
+            data: { status: 'cancelled' },
+          })
+          .catch(() => {});
+      }
+    }
+  });
+
   test.afterAll(async ({ request }) => {
     try {
       const loginRes = await request.post(`${BASE}/api/auth/login`, {

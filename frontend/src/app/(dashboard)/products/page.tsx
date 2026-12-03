@@ -22,6 +22,7 @@ import {
   AlertCircle,
   AlertTriangle,
   Printer,
+  QrCode,
   ChevronUp,
   ChevronDown,
   Search,
@@ -39,6 +40,9 @@ import {
 import TagBadge, { tagLabel } from '@/components/pos/DietaryBadge';
 import { parseDbTimestamp } from '@/lib/utils';
 import ImageUploader from '@/components/products/ImageUploader';
+import MenuImportReviewPanel, { MenuImportIssues } from '@/components/products/MenuImportReview';
+import type { MenuCategoryChange, MenuImportReview } from '@shared/menu-import';
+import { isAxiosError } from 'axios';
 import dynamic from 'next/dynamic';
 import { getCurrencySymbol, getCountryByCode, getCurrencyUnitAdapter } from '@/lib/countries';
 import { roundCurrencyValue } from '@/lib/currency-input';
@@ -49,6 +53,12 @@ import { useConfirm } from '@/hooks/use-confirm';
 import { nameToColor } from '@/lib/image-utils';
 import { useTranslations, type AppConfig } from 'use-intl';
 import { tenantCan } from '@/lib/permissions';
+import { isMenuCategoryVisible } from '@/lib/printer/menu-web-print';
+import { HistoryButton } from '@/components/audit/EntityHistory';
+import { ArchivedButton } from '@/components/removal/ArchivedButton';
+import { BulkRemovalDialog, type BulkSelection } from '@/components/removal/BulkRemovalDialog';
+import { ClearCatalogButton } from '@/components/removal/ClearCatalogButton';
+import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalDialog';
 
 type PosKey = keyof AppConfig['Messages']['pos'];
 type ProductsKey = keyof AppConfig['Messages']['products'];
@@ -143,6 +153,7 @@ function taxCategoryOptionLabel(tc: { label: string; rate_percent?: number | nul
 export default function ProductsPage() {
   const t = useTranslations('products');
   const tCommon = useTranslations('common');
+  const tQr = useTranslations('qrMenu');
   const tPos = useTranslations('pos');
 
   // Translate a raw tag string: known tags go through the `pos` namespace;
@@ -168,8 +179,10 @@ export default function ProductsPage() {
   const [editingAddonGroup, setEditingAddonGroup] = useState<AddonGroup | null>(null);
   const [categoryForm, setCategoryForm] = useState({
     name: '',
+    parent_id: '',
     description: '',
     color: '',
+    sort_order: 0,
     is_active: true,
     addon_group_ids: [] as string[],
   });
@@ -195,6 +208,7 @@ export default function ProductsPage() {
     barcode: '',
     sale_unit: 'each' as Product['sale_unit'],
     allow_fractional_quantity: false,
+    requires_kitchen: true,
     weight_precision: '3',
     inventory_product_id: '',
     inventory_deduction_quantity: '1',
@@ -219,15 +233,17 @@ export default function ProductsPage() {
   const [showPrintMenuModal, setShowPrintMenuModal] = useState(false);
   const [csvType, setCsvType] = useState<'categories' | 'products' | 'addons'>('categories');
   const [csvFile, setCsvFile] = useState<File | null>(null);
+  const [menuReview, setMenuReview] = useState<MenuImportReview | null>(null);
+  const [menuChanges, setMenuChanges] = useState<Record<string, MenuCategoryChange>>({});
+  const [menuReviewDirty, setMenuReviewDirty] = useState(false);
+  const [menuReviewChanged, setMenuReviewChanged] = useState(false);
   const [csvResult, setCsvResult] = useState<Record<string, unknown> | null>(null);
   const [csvUploading, setCsvUploading] = useState(false);
-  const [catDeleteModal, setCatDeleteModal] = useState<{
-    open: boolean;
-    id: string | null;
-    name: string;
-    productCount: number;
-  }>({ open: false, id: null, name: '', productCount: 0 });
-  const [catReassignTo, setCatReassignTo] = useState<string>('');
+  const [removal, setRemoval] = useState<(RemovalTarget & { after?: () => void }) | null>(null);
+  const [selectedProducts, setSelectedProducts] = useState<ReadonlySet<string>>(new Set());
+  const [bulkSelection, setBulkSelection] = useState<BulkSelection | null>(null);
+  const [selectedCategories, setSelectedCategories] = useState<ReadonlySet<string>>(new Set());
+  const tRemoval = useTranslations('removal');
 
   const [taxCategories, setTaxCategories] = useState<
     { id: string; label: string; rate_percent?: number | null; rate_label?: string | null }[]
@@ -238,6 +254,8 @@ export default function ProductsPage() {
   const [bulkTaxApplying, setBulkTaxApplying] = useState(false);
   const [savingAddonGroup, setSavingAddonGroup] = useState(false);
   const addonGroupSaveInFlight = useRef(false);
+  const [reorderingCategories, setReorderingCategories] = useState(false);
+  const categoryReorderInFlight = useRef(false);
 
   const router = useRouter();
   const currency = getCurrencySymbol(
@@ -332,10 +350,18 @@ export default function ProductsPage() {
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const selectCsvFile = (file: File | null) => {
+    setCsvFile(file);
+    setCsvResult(null);
+    setMenuReview(null);
+    setMenuChanges({});
+    setMenuReviewDirty(false);
+    setMenuReviewChanged(false);
+  };
+
   const openCsvModal = (type: 'categories' | 'products' | 'addons') => {
     setCsvType(type);
-    setCsvFile(null);
-    setCsvResult(null);
+    selectCsvFile(null);
     setShowCsvModal(true);
   };
 
@@ -383,17 +409,51 @@ export default function ProductsPage() {
     }
   };
 
+  const reviewRequired = !menuReview || menuReviewDirty;
+  const menuHasChanges =
+    menuReview && menuReview.created + menuReview.updated + menuReview.reactivated > 0;
+  const invalidMenuChange = Object.values(menuChanges).some(
+    ({ categoryId, name }) => !categoryId && !name.trim(),
+  );
+
   const handleCsvUpload = async () => {
     if (!csvFile) return;
     setCsvUploading(true);
     setCsvResult(null);
+    setMenuReviewChanged(false);
     try {
-      const text = await csvFile.text();
-      const res = await api.post(`/menu-csv/import/${csvType}`, { csv: text });
-      setCsvResult(res.data);
+      const csv = await csvFile.text();
+      if (csvType === 'products') {
+        const mode = reviewRequired ? 'preview' : 'confirm';
+        const { data } = await api.post<MenuImportReview>('/menu-csv/import/products', {
+          csv,
+          mode,
+          categoryChanges: Object.values(menuChanges),
+          reviewToken: mode === 'confirm' ? menuReview?.reviewToken : undefined,
+        });
+        if (mode === 'preview') {
+          setMenuReview(data);
+          setMenuReviewDirty(false);
+          return;
+        }
+        setCsvResult(data);
+        setMenuReview(null);
+      } else {
+        const { data } = await api.post(`/menu-csv/import/${csvType}`, { csv });
+        setCsvResult(data);
+      }
       fetchData();
-    } catch {
-      toast.error(tCommon('importFailed'));
+    } catch (error) {
+      if (
+        isAxiosError<{ error: string; review?: MenuImportReview }>(error) &&
+        error.response?.data?.error === 'menu_import_changed' &&
+        error.response.data.review
+      ) {
+        setMenuReview(error.response.data.review);
+        setMenuReviewChanged(true);
+      } else {
+        toast.error(tCommon('importFailed'));
+      }
     } finally {
       setCsvUploading(false);
     }
@@ -412,6 +472,7 @@ export default function ProductsPage() {
       barcode: '',
       sale_unit: 'each',
       allow_fractional_quantity: false,
+      requires_kitchen: true,
       weight_precision: '3',
       inventory_product_id: '',
       inventory_deduction_quantity: '1',
@@ -475,6 +536,7 @@ export default function ProductsPage() {
       barcode: product.barcode || '',
       sale_unit: product.sale_unit || 'each',
       allow_fractional_quantity: !!product.allow_fractional_quantity,
+      requires_kitchen: product.requires_kitchen !== false,
       weight_precision: String(product.weight_precision ?? 3),
       inventory_product_id: product.inventory_product_id || '',
       inventory_deduction_quantity: String(product.inventory_deduction_quantity ?? 1),
@@ -516,11 +578,16 @@ export default function ProductsPage() {
       variants: moveVariantRow(prev.variants, idx, offset),
     }));
 
-  const dropVariantRow = (idx: number) =>
-    setForm((prev) => ({
-      ...prev,
-      variants: removeVariantRow(prev.variants, idx),
-    }));
+  const dropVariantRow = (idx: number) => {
+    const id = form.variants[idx]?.id;
+    const drop = () =>
+      setForm((prev) => ({
+        ...prev,
+        variants: removeVariantRow(prev.variants, idx),
+      }));
+    if (id) setRemoval({ entity: 'product_variant', id, after: drop });
+    else drop();
+  };
 
   // The editor loads deactivated variants so the row can be switched back on;
   // make stopping sales explicit before taking it.
@@ -589,6 +656,7 @@ export default function ProductsPage() {
         barcode: form.barcode || null,
         sale_unit: form.sale_unit,
         allow_fractional_quantity: form.allow_fractional_quantity,
+        requires_kitchen: form.requires_kitchen,
         weight_precision: Number(form.weight_precision),
         ...(form.inventory_product_id
           ? {
@@ -635,24 +703,28 @@ export default function ProductsPage() {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (
-      !(await confirm(t('deleteConfirm'), { destructive: true, confirmLabel: tCommon('delete') }))
-    )
-      return;
-    try {
-      await api.delete(`/products/${id}`);
-      toast.success(t('deleted'));
-      fetchData();
-    } catch {
-      toast.error(tCommon('failedToDelete'));
-    }
-  };
+  const handleDelete = (id: string) => setRemoval({ entity: 'product', id });
+
+  const toggleProductSelection = (id: string, selected: boolean) =>
+    setSelectedProducts((current) => {
+      const next = new Set(current);
+      if (selected) next.add(id);
+      else next.delete(id);
+      return next;
+    });
 
   const resetCategoryForm = () => {
     editRequestId.current += 1;
     setProductInactiveAddonGroups([]);
-    setCategoryForm({ name: '', description: '', color: '', is_active: true, addon_group_ids: [] });
+    setCategoryForm({
+      name: '',
+      parent_id: '',
+      description: '',
+      color: '',
+      sort_order: 0,
+      is_active: true,
+      addon_group_ids: [],
+    });
     setCategoryAddonGroups([]);
     setEditingCategory(null);
     setShowForm(false);
@@ -681,8 +753,10 @@ export default function ProductsPage() {
     setEditingCategory(cat);
     setCategoryForm({
       name: cat.name,
+      parent_id: cat.parent_id ? String(cat.parent_id) : '',
       description: cat.description || '',
       color: cat.color || '',
+      sort_order: Number(cat.sort_order ?? 0),
       is_active: cat.is_active,
       addon_group_ids: addonGroupIds,
     });
@@ -694,8 +768,10 @@ export default function ProductsPage() {
     try {
       const payload = {
         name: categoryForm.name,
+        parent_id: categoryForm.parent_id ? categoryForm.parent_id : null,
         description: categoryForm.description || null,
         color: categoryForm.color || null,
+        sort_order: Number(categoryForm.sort_order) || 0,
         is_active: categoryForm.is_active,
         addon_group_ids: categoryForm.addon_group_ids,
       };
@@ -708,62 +784,22 @@ export default function ProductsPage() {
       }
       resetCategoryForm();
       fetchData();
-    } catch (err) {
-      console.error('[Category] Save error:', err);
-      toast.error(t('failedToSaveCategory'));
-    }
-  };
-
-  const handleCategoryDelete = async (id: string, name: string) => {
-    const productCount = products.filter((p) => p.category_id === id).length;
-    if (productCount > 0) {
-      setCatReassignTo('');
-      setCatDeleteModal({ open: true, id, name, productCount });
-      return;
-    }
-
-    try {
-      await api.delete(`/categories/${id}`);
-      toast.success(t('categoryDeleted'));
-      fetchData();
     } catch (err: unknown) {
-      const e = err as {
-        response?: { status?: number; data?: { error?: string; productCount?: number } };
-      };
-      if (e?.response?.status === 400 && e?.response?.data?.productCount) {
-        setCatReassignTo('');
-        setCatDeleteModal({ open: true, id, name, productCount: e.response.data.productCount });
-      } else {
-        toast.error(tCommon('failedToDelete'));
-      }
+      console.error('[Category] Save error:', err);
+      const message = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;
+      toast.error(message || t('failedToSaveCategory'));
     }
   };
 
-  const handleCategoryReassignDelete = async () => {
-    if (!catDeleteModal.id || !catReassignTo) return;
-    try {
-      await api.delete(
-        `/categories/${catDeleteModal.id}?action=reassign&reassign_to=${catReassignTo}`,
-      );
-      toast.success(t('reassignAndDelete'));
-      setCatDeleteModal({ open: false, id: null, name: '', productCount: 0 });
-      fetchData();
-    } catch {
-      toast.error(tCommon('failedToDelete'));
-    }
-  };
+  const handleCategoryDelete = (id: string) => setRemoval({ entity: 'category', id });
 
-  const handleCategoryForceDelete = async () => {
-    if (!catDeleteModal.id) return;
-    try {
-      await api.delete(`/categories/${catDeleteModal.id}?action=delete_all`);
-      toast.success(t('categoryAndProductsDeleted'));
-      setCatDeleteModal({ open: false, id: null, name: '', productCount: 0 });
-      fetchData();
-    } catch {
-      toast.error(tCommon('failedToDelete'));
-    }
-  };
+  const toggleCategorySelection = (id: string, selected: boolean) =>
+    setSelectedCategories((current) => {
+      const next = new Set(current);
+      if (selected) next.add(id);
+      else next.delete(id);
+      return next;
+    });
 
   const resetAddonForm = () => {
     if (savingAddonGroup) return;
@@ -781,14 +817,15 @@ export default function ProductsPage() {
   };
 
   const openEditAddonGroup = (group: AddonGroup) => {
+    const isRequired = Boolean(group.is_required);
     setEditingAddonGroup(group);
     setAddonForm({
       name: group.name,
       description: group.description || '',
-      is_required: Boolean(group.is_required),
+      is_required: isRequired,
       allow_multiple_quantities: Boolean(group.allow_multiple_quantities),
-      min_selection: group.min_selection,
-      max_selection: group.max_selection,
+      min_selection: isRequired ? Math.max(1, group.min_selection) : group.min_selection,
+      max_selection: isRequired ? Math.max(1, group.max_selection) : group.max_selection,
     });
     setAddonList(
       group.addons?.map((a) => ({
@@ -858,22 +895,7 @@ export default function ProductsPage() {
     }
   };
 
-  const handleAddonGroupDelete = async (id: number | string) => {
-    if (
-      !(await confirm(t('deleteAddonGroupConfirm'), {
-        destructive: true,
-        confirmLabel: tCommon('delete'),
-      }))
-    )
-      return;
-    try {
-      await api.delete(`/addon-groups/${id}`);
-      toast.success(t('addonGroupDeleted'));
-      fetchData();
-    } catch {
-      toast.error(tCommon('failedToDelete'));
-    }
-  };
+  const handleAddonGroupDelete = (id: number | string) => setRemoval({ entity: 'addon_group', id });
 
   const addAddonItem = () =>
     setAddonList((prev) => [
@@ -894,7 +916,167 @@ export default function ProductsPage() {
     setAddonList((prev) =>
       prev.map((a, i) => (i === idx ? { ...a, stock_quantity: value, stock_edited: true } : a)),
     );
-  const removeAddonItem = (idx: number) => setAddonList((prev) => prev.filter((_, i) => i !== idx));
+  const removeAddonItem = (idx: number) => {
+    const id = addonList[idx]?.id;
+    const drop = () => setAddonList((prev) => prev.filter((_, i) => i !== idx));
+    if (id) setRemoval({ entity: 'addon', id, after: drop });
+    else drop();
+  };
+
+  const categoryById = new Map(categories.map((cat) => [String(cat.id), cat]));
+  const formatCategoryLabel = (cat: Category): string => {
+    const chain: string[] = [cat.name];
+    let currentParentId = cat.parent_id ? String(cat.parent_id) : null;
+    const seen = new Set<string>([String(cat.id)]);
+    while (currentParentId && categoryById.has(currentParentId) && !seen.has(currentParentId)) {
+      seen.add(currentParentId);
+      const parent = categoryById.get(currentParentId)!;
+      chain.unshift(parent.name);
+      currentParentId = parent.parent_id ? String(parent.parent_id) : null;
+    }
+    return chain.join(' › ');
+  };
+  const sortCategorySiblings = (list: Category[]) =>
+    list
+      .slice()
+      .sort(
+        (a, b) =>
+          (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0) || a.name.localeCompare(b.name),
+      );
+  const rootCategories = sortCategorySiblings(
+    categories.filter(
+      (cat) =>
+        !cat.parent_id ||
+        !categoryById.has(String(cat.parent_id)) ||
+        String(cat.parent_id) === String(cat.id),
+    ),
+  );
+  const childrenByParentId = new Map<string, Category[]>();
+  for (const cat of categories) {
+    if (
+      cat.parent_id &&
+      categoryById.has(String(cat.parent_id)) &&
+      String(cat.parent_id) !== String(cat.id)
+    ) {
+      const pid = String(cat.parent_id);
+      const list = childrenByParentId.get(pid) || [];
+      list.push(cat);
+      childrenByParentId.set(pid, list);
+    }
+  }
+  for (const [pid, list] of childrenByParentId.entries()) {
+    childrenByParentId.set(pid, sortCategorySiblings(list));
+  }
+  const getCategoryParentKey = (c: Category) => (c.parent_id ? String(c.parent_id).trim() : '');
+  const siblingsByParentKey = new Map<string, Category[]>();
+  for (const cat of categories) {
+    const key = getCategoryParentKey(cat);
+    const list = siblingsByParentKey.get(key) || [];
+    list.push(cat);
+    siblingsByParentKey.set(key, list);
+  }
+  for (const [key, list] of siblingsByParentKey.entries()) {
+    siblingsByParentKey.set(key, sortCategorySiblings(list));
+  }
+  const getSiblingPosition = (c: Category) => {
+    const list = siblingsByParentKey.get(getCategoryParentKey(c)) || [c];
+    const idx = list.findIndex((item) => String(item.id) === String(c.id));
+    return { siblingIndex: idx >= 0 ? idx : 0, siblingCount: list.length };
+  };
+
+  const orderedCategoryTreeRows: Array<{
+    category: Category;
+    depth: 0 | 1;
+    parentName: string | null;
+    siblingIndex: number;
+    siblingCount: number;
+  }> = [];
+  const visitedCategoryIds = new Set<string>();
+  const visitCategoryDescendants = (parent: Category) => {
+    const children = childrenByParentId.get(String(parent.id)) || [];
+    children.forEach((child) => {
+      const childId = String(child.id);
+      if (visitedCategoryIds.has(childId)) return;
+      visitedCategoryIds.add(childId);
+      const { siblingIndex, siblingCount } = getSiblingPosition(child);
+      orderedCategoryTreeRows.push({
+        category: child,
+        depth: 1,
+        parentName: parent.name,
+        siblingIndex,
+        siblingCount,
+      });
+      visitCategoryDescendants(child);
+    });
+  };
+  rootCategories.forEach((root) => {
+    visitedCategoryIds.add(String(root.id));
+    const { siblingIndex, siblingCount } = getSiblingPosition(root);
+    orderedCategoryTreeRows.push({
+      category: root,
+      depth: 0,
+      parentName: null,
+      siblingIndex,
+      siblingCount,
+    });
+    visitCategoryDescendants(root);
+  });
+  for (const cat of categories) {
+    if (!visitedCategoryIds.has(String(cat.id))) {
+      const { siblingIndex, siblingCount } = getSiblingPosition(cat);
+      orderedCategoryTreeRows.push({
+        category: cat,
+        depth: cat.parent_id ? 1 : 0,
+        parentName: cat.parent_id ? (categoryById.get(String(cat.parent_id))?.name ?? null) : null,
+        siblingIndex,
+        siblingCount,
+      });
+    }
+  }
+  const orderedCategories = orderedCategoryTreeRows.map((row) => row.category);
+  const editingCategoryHasChildren = editingCategory
+    ? (childrenByParentId.get(String(editingCategory.id))?.length ?? 0) > 0
+    : false;
+  const retainedCategoryParentId = String(editingCategory?.parent_id ?? '');
+  const availableParentCategories = orderedCategories.filter(
+    (c) =>
+      String(c.id) !== String(editingCategory?.id ?? '') &&
+      ((!c.parent_id && c.is_active) || String(c.id) === retainedCategoryParentId),
+  );
+  const retainedProductCategoryId = String(
+    editingProduct?.category_id || editingProduct?.category?.id || '',
+  );
+  const availableProductCategories = orderedCategories.filter(
+    (c) => isMenuCategoryVisible(categoryById, c.id) || String(c.id) === retainedProductCategoryId,
+  );
+
+  const handleMoveCategory = async (cat: Category, direction: -1 | 1) => {
+    if (categoryReorderInFlight.current) return;
+    const parentKey = getCategoryParentKey(cat);
+    const siblings = siblingsByParentKey.get(parentKey) || [];
+    const index = siblings.findIndex((c) => String(c.id) === String(cat.id));
+    const targetIndex = index + direction;
+    if (index < 0 || targetIndex < 0 || targetIndex >= siblings.length) return;
+    const reordered = siblings.slice();
+    const [moved] = reordered.splice(index, 1);
+    reordered.splice(targetIndex, 0, moved);
+    categoryReorderInFlight.current = true;
+    setReorderingCategories(true);
+    try {
+      await api.post('/categories/reorder', {
+        parent_id: parentKey || null,
+        category_ids: reordered.map((sibling) => String(sibling.id)),
+      });
+      await fetchData();
+    } catch (err: unknown) {
+      const message = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;
+      toast.error(message || t('failedToSaveCategory'));
+      await fetchData();
+    } finally {
+      categoryReorderInFlight.current = false;
+      setReorderingCategories(false);
+    }
+  };
 
   // One search box filters whichever list the active tab shows; every list is
   // already fully loaded, so the filter never stops at a first page.
@@ -917,10 +1099,18 @@ export default function ProductsPage() {
             )?.name,
           ]),
         );
-  const visibleCategories =
+  const visibleCategoryRows =
     normalizedSearch === ''
-      ? categories
-      : categories.filter((category) => matchesSearch([category.name, category.description]));
+      ? orderedCategoryTreeRows
+      : orderedCategoryTreeRows.filter(({ category, parentName }) =>
+          matchesSearch([category.name, category.description, parentName]),
+        );
+  const visibleSelectedProductIds = visibleProducts
+    .map((product) => String(product.id))
+    .filter((id) => selectedProducts.has(id));
+  const visibleSelectedCategoryIds = visibleCategoryRows
+    .map((row) => String(row.category.id))
+    .filter((id) => selectedCategories.has(id));
   const visibleAddonGroups =
     normalizedSearch === ''
       ? addonGroups
@@ -950,32 +1140,33 @@ export default function ProductsPage() {
   return (
     <div className="dashboard-scroll-shell flex h-full min-h-0 flex-col">
       {tabQuerySync}
-      <div className="mb-6 flex shrink-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="mb-6 flex shrink-0 flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold text-foreground">{t('title')}</h1>
-        <div className="relative w-full sm:max-w-xs">
-          <Search
-            size={16}
-            className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground"
-          />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={tCommon('search')}
-            aria-label={tCommon('search')}
-            className="w-full rounded-lg border border-border bg-card py-2 ps-9 pe-9 text-sm outline-none focus:ring-2 focus:ring-brand"
-          />
-          {search !== '' && (
-            <button
-              type="button"
-              onClick={() => setSearch('')}
-              aria-label={tCommon('clear')}
-              className="absolute end-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted-foreground hover:text-foreground"
-            >
-              <X size={14} />
-            </button>
-          )}
-        </div>
+        {activeTab === 'products' && (
+          <Button onClick={openCreate}>
+            <Plus size={16} className="me-1" /> {t('addProduct')}
+          </Button>
+        )}
+        {activeTab === 'categories' && (
+          <Button
+            onClick={() => {
+              resetCategoryForm();
+              setShowForm(true);
+            }}
+          >
+            <Plus size={16} className="me-1" /> {t('addCategory')}
+          </Button>
+        )}
+        {activeTab === 'addons' && canManageAddons && (
+          <Button
+            onClick={() => {
+              resetAddonForm();
+              setShowAddonModal(true);
+            }}
+          >
+            <Plus size={16} className="me-1" /> {t('addAddonGroup')}
+          </Button>
+        )}
       </div>
 
       <Tabs
@@ -983,7 +1174,7 @@ export default function ProductsPage() {
         onValueChange={handleTabChange}
         className="dashboard-scroll-frame flex min-h-0 flex-1 flex-col"
       >
-        <TabsList className="mb-6 shrink-0">
+        <TabsList className="mb-4 self-start shrink-0">
           <TabsTrigger value="products">
             <Package size={16} /> {t('tabProducts')}
           </TabsTrigger>
@@ -997,12 +1188,68 @@ export default function ProductsPage() {
           )}
         </TabsList>
 
-        <TabsContent
-          value="products"
-          className="dashboard-scroll-pane flex min-h-0 flex-1 flex-col"
-        >
-          <div className="flex shrink-0 justify-end gap-2 mb-4">
-            {isOwnerOrManager && taxCategories.length > 0 && (
+        <div className="mb-4 flex shrink-0 flex-wrap items-center justify-between gap-3">
+          <div className="relative w-full sm:max-w-xs">
+            <Search
+              size={16}
+              className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+            />
+            <input
+              id="products-search"
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={tCommon('search')}
+              aria-label={tCommon('search')}
+              className={`w-full rounded-lg border border-border bg-card py-2 ps-9 ${
+                search !== '' ? 'pe-9' : 'pe-3'
+              } text-sm outline-none focus:ring-2 focus:ring-brand`}
+            />
+            {search !== '' && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                aria-label={tCommon('clear')}
+                className="absolute end-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted-foreground hover:text-foreground"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {activeTab === 'products' && visibleSelectedProductIds.length > 0 && (
+              <Button
+                variant="destructive"
+                onClick={() =>
+                  setBulkSelection({ entity: 'product', ids: visibleSelectedProductIds })
+                }
+              >
+                {tRemoval('removeSelected')} ({visibleSelectedProductIds.length})
+              </Button>
+            )}
+            {activeTab === 'categories' && visibleSelectedCategoryIds.length > 0 && (
+              <Button
+                variant="destructive"
+                onClick={() =>
+                  setBulkSelection({ entity: 'category', ids: visibleSelectedCategoryIds })
+                }
+              >
+                {tRemoval('removeSelected')} ({visibleSelectedCategoryIds.length})
+              </Button>
+            )}
+            <ArchivedButton
+              key={activeTab}
+              entities={
+                activeTab === 'products'
+                  ? ['product', 'product_variant']
+                  : activeTab === 'categories'
+                    ? ['category']
+                    : ['addon_group', 'addon']
+              }
+              onChanged={() => void fetchData()}
+            />
+            {activeTab === 'products' && <ClearCatalogButton onCleared={() => void fetchData()} />}
+            {activeTab === 'products' && isOwnerOrManager && taxCategories.length > 0 && (
               <Button
                 variant="outline"
                 onClick={() => {
@@ -1013,17 +1260,28 @@ export default function ProductsPage() {
                 {t('assignTaxCategory')}
               </Button>
             )}
-            <Button variant="outline" onClick={() => openCsvModal('products')}>
+            <Button variant="outline" onClick={() => openCsvModal(activeTab)}>
               <FileSpreadsheet size={16} className="me-1" /> CSV
             </Button>
-            <Button variant="outline" onClick={() => setShowPrintMenuModal(true)}>
-              <Printer size={16} className="me-1" /> {t('printMenu')}
-            </Button>
-            <Button onClick={openCreate}>
-              <Plus size={16} className="me-1" /> {t('addProduct')}
-            </Button>
+            {activeTab === 'products' && (
+              <>
+                {isOwnerOrManager && (
+                  <Button variant="outline" onClick={() => router.push('/settings?tab=qr-menu')}>
+                    <QrCode size={16} className="me-1" /> {tQr('title')}
+                  </Button>
+                )}
+                <Button variant="outline" onClick={() => setShowPrintMenuModal(true)}>
+                  <Printer size={16} className="me-1" /> {t('printMenu')}
+                </Button>
+              </>
+            )}
           </div>
+        </div>
 
+        <TabsContent
+          value="products"
+          className="dashboard-scroll-pane flex min-h-0 flex-1 flex-col"
+        >
           {/* Product Table */}
           <div
             data-testid="products-list-scroll"
@@ -1033,7 +1291,29 @@ export default function ProductsPage() {
               <thead className="bg-muted">
                 <tr>
                   <th className="text-start p-4 text-xs font-medium text-muted-foreground uppercase">
-                    {t('columnProduct')}
+                    <span className="flex items-center gap-3">
+                      <input
+                        type="checkbox"
+                        aria-label={tRemoval('removeSelected')}
+                        checked={
+                          visibleProducts.length > 0 &&
+                          visibleSelectedProductIds.length === visibleProducts.length
+                        }
+                        onChange={(event) => {
+                          const visibleIds = visibleProducts.map((p) => String(p.id));
+                          setSelectedProducts((current) => {
+                            const next = new Set(current);
+                            for (const id of visibleIds) {
+                              if (event.target.checked) next.add(id);
+                              else next.delete(id);
+                            }
+                            return next;
+                          });
+                        }}
+                        className="rounded border-gray-300 dark:border-border"
+                      />
+                      {t('columnProduct')}
+                    </span>
                   </th>
                   <th className="text-start p-4 text-xs font-medium text-muted-foreground uppercase">
                     {t('columnCategory')}
@@ -1065,10 +1345,10 @@ export default function ProductsPage() {
               </thead>
               <tbody className="divide-y divide-border">
                 {visibleProducts.map((product) => {
-                  const parentCat = categories.find(
-                    (c) => String(c.id) === String(product.category_id || product.category?.id),
+                  const isCategoryInactive = !isMenuCategoryVisible(
+                    categoryById,
+                    product.category_id ?? product.category?.id ?? null,
                   );
-                  const isCategoryInactive = Boolean(parentCat && !parentCat.is_active);
                   const matchedTaxCategory = taxCategories.find(
                     (tc) => tc.id === product.tax_category_id,
                   );
@@ -1081,6 +1361,15 @@ export default function ProductsPage() {
                     <tr key={product.id} className="hover:bg-muted">
                       <td className="p-4 max-w-[220px]">
                         <div className="flex items-center gap-3">
+                          <input
+                            type="checkbox"
+                            aria-label={tRemoval('selectRecord', { name: product.name })}
+                            checked={selectedProducts.has(String(product.id))}
+                            onChange={(event) =>
+                              toggleProductSelection(String(product.id), event.target.checked)
+                            }
+                            className="shrink-0 rounded border-gray-300 dark:border-border"
+                          />
                           <div className="w-10 h-10 rounded-lg overflow-hidden shrink-0 relative flex items-center justify-center">
                             <div
                               className="absolute inset-0 flex items-center justify-center"
@@ -1232,6 +1521,12 @@ export default function ProductsPage() {
                               >
                                 <Trash2 size={16} />
                               </button>
+                              <HistoryButton
+                                entityType="product"
+                                entityId={product.id}
+                                name={product.name}
+                                iconOnly
+                              />
                             </>
                           )}
                         </div>
@@ -1326,9 +1621,9 @@ export default function ProductsPage() {
                           required
                         >
                           <option value="">{t('selectPlaceholder')}</option>
-                          {categories.map((c) => (
+                          {availableProductCategories.map((c) => (
                             <option key={c.id} value={c.id}>
-                              {c.name}
+                              {formatCategoryLabel(c)}
                             </option>
                           ))}
                         </select>
@@ -1358,6 +1653,24 @@ export default function ProductsPage() {
                       />
                       <p className="text-xs text-gray-400 mt-1">{t('fieldBarcodeHint')}</p>
                     </div>
+                    {isRestaurant && (
+                      <div>
+                        <label className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={form.requires_kitchen}
+                            onChange={(e) =>
+                              setForm({ ...form, requires_kitchen: e.target.checked })
+                            }
+                            className="rounded border-gray-300 dark:border-border text-brand focus:ring-brand"
+                          />
+                          <span className="text-sm font-medium text-foreground">
+                            {t('fieldGoesToKitchen')}
+                          </span>
+                        </label>
+                        <p className="text-xs text-gray-400 mt-1">{t('fieldGoesToKitchenHint')}</p>
+                      </div>
+                    )}
                     <div className="grid grid-cols-3 gap-4">
                       <div>
                         <label className="block text-sm font-medium text-foreground mb-1">
@@ -1982,19 +2295,6 @@ export default function ProductsPage() {
           value="categories"
           className="dashboard-scroll-pane flex min-h-0 flex-1 flex-col"
         >
-          <div className="flex shrink-0 justify-end gap-2 mb-4">
-            <Button variant="outline" onClick={() => openCsvModal('categories')}>
-              <FileSpreadsheet size={16} className="me-1" /> CSV
-            </Button>
-            <Button
-              onClick={() => {
-                resetCategoryForm();
-                setShowForm(true);
-              }}
-            >
-              <Plus size={16} className="me-1" /> {t('addCategory')}
-            </Button>
-          </div>
           <div
             data-testid="categories-list-scroll"
             className="bg-card rounded-xl border border-border flex-1 min-h-0 overflow-x-hidden overflow-y-auto"
@@ -2003,7 +2303,31 @@ export default function ProductsPage() {
               <thead className="bg-muted">
                 <tr>
                   <th className="text-start p-4 text-xs font-medium text-muted-foreground uppercase">
-                    {t('categoryName')}
+                    <span className="flex items-center gap-3">
+                      <input
+                        type="checkbox"
+                        aria-label={tRemoval('removeSelected')}
+                        checked={
+                          visibleCategoryRows.length > 0 &&
+                          visibleSelectedCategoryIds.length === visibleCategoryRows.length
+                        }
+                        onChange={(event) => {
+                          const visibleIds = visibleCategoryRows.map((row) =>
+                            String(row.category.id),
+                          );
+                          setSelectedCategories((current) => {
+                            const next = new Set(current);
+                            for (const id of visibleIds) {
+                              if (event.target.checked) next.add(id);
+                              else next.delete(id);
+                            }
+                            return next;
+                          });
+                        }}
+                        className="rounded border-gray-300 dark:border-border"
+                      />
+                      {t('categoryName')}
+                    </span>
                   </th>
                   <th className="text-center p-4 text-xs font-medium text-muted-foreground uppercase">
                     {t('fieldAddonGroups')}
@@ -2020,11 +2344,37 @@ export default function ProductsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {visibleCategories.map((cat) => {
+                {visibleCategoryRows.map(({ category: cat, depth, siblingIndex, siblingCount }) => {
                   const colorObj = CATEGORY_COLORS.find((c) => c.key === cat.color);
                   return (
-                    <tr key={cat.id} className="hover:bg-muted">
-                      <td className="p-4 font-medium text-foreground">{cat.name}</td>
+                    <tr
+                      key={cat.id}
+                      data-category-id={cat.id}
+                      data-category-depth={depth}
+                      data-parent-id={cat.parent_id || ''}
+                      className="hover:bg-muted"
+                    >
+                      <td
+                        className={`p-4 font-medium text-foreground ${depth === 1 ? 'ps-10' : ''}`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            aria-label={tRemoval('selectRecord', { name: cat.name })}
+                            checked={selectedCategories.has(String(cat.id))}
+                            onChange={(event) =>
+                              toggleCategorySelection(String(cat.id), event.target.checked)
+                            }
+                            className="shrink-0 rounded border-gray-300 dark:border-border"
+                          />
+                          {depth === 1 && (
+                            <span className="text-muted-foreground select-none" aria-hidden="true">
+                              ↳
+                            </span>
+                          )}
+                          <span>{cat.name}</span>
+                        </div>
+                      </td>
                       <td className="p-4 text-center">
                         {cat.addon_group_ids?.length ? (
                           <span className="inline-flex px-2 py-1 rounded-full bg-muted text-xs font-medium text-muted-foreground">
@@ -2049,8 +2399,13 @@ export default function ProductsPage() {
                         <span
                           className={`px-2 py-1 rounded-full text-xs font-medium ${cat.is_active ? 'bg-green-100 text-green-800' : 'bg-muted text-muted-foreground'}`}
                         >
-                          {cat.is_active ? 'Active' : 'Inactive'}
+                          {cat.is_active ? tCommon('active') : tCommon('inactive')}
                         </span>
+                        {cat.is_active && !isMenuCategoryVisible(categoryById, cat.id) && (
+                          <span className="text-[10px] text-amber-600 font-medium block mt-1">
+                            {t('hiddenOnPos')}
+                          </span>
+                        )}
                       </td>
                       <td className="p-4 text-end">
                         <div className="flex gap-2 justify-end">
@@ -2065,13 +2420,39 @@ export default function ProductsPage() {
                                 <Pencil size={16} />
                               </button>
                               <button
-                                onClick={() => handleCategoryDelete(cat.id, cat.name)}
+                                onClick={() => handleCategoryDelete(cat.id)}
                                 aria-label={tCommon('delete')}
                                 title={tCommon('delete')}
                                 className="p-1.5 text-gray-400 hover:text-red-600"
                               >
                                 <Trash2 size={16} />
                               </button>
+                              {normalizedSearch === '' && siblingCount > 1 && (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={reorderingCategories || siblingIndex === 0}
+                                    onClick={() => handleMoveCategory(cat, -1)}
+                                    aria-label={t('variantMoveUp')}
+                                    title={t('variantMoveUp')}
+                                    className="p-1.5 text-gray-400 hover:text-foreground disabled:opacity-30"
+                                  >
+                                    <ChevronUp size={16} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={
+                                      reorderingCategories || siblingIndex === siblingCount - 1
+                                    }
+                                    onClick={() => handleMoveCategory(cat, 1)}
+                                    aria-label={t('variantMoveDown')}
+                                    title={t('variantMoveDown')}
+                                    className="p-1.5 text-gray-400 hover:text-foreground disabled:opacity-30"
+                                  >
+                                    <ChevronDown size={16} />
+                                  </button>
+                                </>
+                              )}
                             </>
                           )}
                         </div>
@@ -2081,7 +2462,7 @@ export default function ProductsPage() {
                 })}
               </tbody>
             </table>
-            {visibleCategories.length === 0 && (
+            {visibleCategoryRows.length === 0 && (
               <p className="text-center text-muted-foreground py-12">
                 {normalizedSearch === '' ? t('categoryEmpty') : tCommon('noResults')}
               </p>
@@ -2116,6 +2497,31 @@ export default function ProductsPage() {
                       className="w-full px-3 py-2 border border-gray-300 dark:border-border rounded-lg focus:ring-2 focus:ring-brand outline-none"
                       required
                     />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="category-parent-select"
+                      className="block text-sm font-medium text-foreground mb-1"
+                    >
+                      {t('parentCategory')}
+                    </label>
+                    <select
+                      id="category-parent-select"
+                      aria-label={t('parentCategory')}
+                      value={categoryForm.parent_id}
+                      disabled={editingCategoryHasChildren}
+                      onChange={(e) =>
+                        setCategoryForm({ ...categoryForm, parent_id: e.target.value })
+                      }
+                      className="w-full px-3 py-2 border border-gray-300 dark:border-border rounded-lg focus:ring-2 focus:ring-brand outline-none disabled:opacity-50"
+                    >
+                      <option value="">{t('parentCategoryNone')}</option>
+                      {availableParentCategories.map((rootCat) => (
+                        <option key={rootCat.id} value={String(rootCat.id)}>
+                          {rootCat.name}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-foreground mb-1">
@@ -2204,19 +2610,6 @@ export default function ProductsPage() {
         </TabsContent>
 
         <TabsContent value="addons" className="dashboard-scroll-pane flex min-h-0 flex-1 flex-col">
-          <div className="flex shrink-0 justify-end gap-2 mb-4">
-            <Button variant="outline" onClick={() => openCsvModal('addons')}>
-              <FileSpreadsheet size={16} className="me-1" /> CSV
-            </Button>
-            <Button
-              onClick={() => {
-                resetAddonForm();
-                setShowAddonModal(true);
-              }}
-            >
-              <Plus size={16} className="me-1" /> {t('addAddonGroup')}
-            </Button>
-          </div>
           <div
             data-testid="addons-list-scroll"
             className="bg-card rounded-xl border border-border flex-1 min-h-0 overflow-x-hidden overflow-y-auto"
@@ -2346,7 +2739,7 @@ export default function ProductsPage() {
                         </label>
                         <input
                           type="number"
-                          min="0"
+                          min={addonForm.is_required ? 1 : 0}
                           value={addonForm.min_selection}
                           onChange={(e) =>
                             setAddonForm({ ...addonForm, min_selection: Number(e.target.value) })
@@ -2360,7 +2753,7 @@ export default function ProductsPage() {
                         </label>
                         <input
                           type="number"
-                          min="0"
+                          min={addonForm.is_required ? 1 : 0}
                           value={addonForm.max_selection}
                           onChange={(e) =>
                             setAddonForm({ ...addonForm, max_selection: Number(e.target.value) })
@@ -2373,9 +2766,19 @@ export default function ProductsPage() {
                       <input
                         type="checkbox"
                         checked={addonForm.is_required}
-                        onChange={(e) =>
-                          setAddonForm({ ...addonForm, is_required: e.target.checked })
-                        }
+                        onChange={(e) => {
+                          const isRequired = e.target.checked;
+                          setAddonForm({
+                            ...addonForm,
+                            is_required: isRequired,
+                            min_selection: isRequired
+                              ? Math.max(1, addonForm.min_selection)
+                              : addonForm.min_selection,
+                            max_selection: isRequired
+                              ? Math.max(1, addonForm.max_selection)
+                              : addonForm.max_selection,
+                          });
+                        }}
                         className="rounded border-gray-300 dark:border-border text-brand focus:ring-brand"
                       />
                       <span className="text-sm text-foreground">{t('addonRequired')}</span>
@@ -2567,20 +2970,23 @@ export default function ProductsPage() {
 
       {showCsvModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-card rounded-2xl p-6 w-full max-w-lg">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="catalog-csv-title"
+            className="bg-card rounded-2xl p-6 w-full max-w-lg max-h-[90dvh] overflow-y-auto"
+          >
             <div className="flex justify-between items-center mb-5">
-              <h2 className="text-lg font-bold">
-                {t('csvModalTitle', {
-                  type:
-                    csvType === 'categories'
-                      ? t('tabCategories')
-                      : csvType === 'products'
-                        ? t('tabProducts')
-                        : t('tabAddonGroups'),
-                })}
+              <h2 id="catalog-csv-title" className="text-lg font-bold">
+                {csvType === 'products'
+                  ? t('csvMenuTitle')
+                  : t('csvModalTitle', {
+                      type: csvType === 'categories' ? t('tabCategories') : t('tabAddonGroups'),
+                    })}
               </h2>
               <button
                 onClick={() => setShowCsvModal(false)}
+                disabled={csvUploading}
                 aria-label={tCommon('close')}
                 className="text-gray-400 hover:text-muted-foreground"
               >
@@ -2611,7 +3017,10 @@ export default function ProductsPage() {
                   </button>
                 </div>
                 {csvType === 'products' && (
-                  <p className="text-xs text-muted-foreground">{t('csvProductsHelp')}</p>
+                  <>
+                    <p className="text-sm text-muted-foreground">{t('csvMenuHelp')}</p>
+                    <p className="text-xs text-muted-foreground">{t('csvProductsHelp')}</p>
+                  </>
                 )}
                 {csvType === 'categories' && (
                   <p className="text-xs text-muted-foreground">{t('csvCategoriesHelp')}</p>
@@ -2633,18 +3042,47 @@ export default function ProductsPage() {
                     type="file"
                     accept=".csv,text/csv"
                     className="hidden"
-                    onChange={(e) => {
-                      setCsvFile(e.target.files?.[0] ?? null);
-                      setCsvResult(null);
-                    }}
+                    disabled={csvUploading}
+                    onChange={(e) => selectCsvFile(e.target.files?.[0] ?? null)}
                   />
                 </label>
-                {csvFile && (
-                  <Button onClick={handleCsvUpload} disabled={csvUploading} className="w-full">
-                    {csvUploading ? t('csvImporting') : tCommon('import')}
-                  </Button>
-                )}
               </div>
+              {menuReviewChanged && (
+                <p role="alert" className="text-sm">
+                  {t('csvReviewChanged')}
+                </p>
+              )}
+              {menuReview && (
+                <MenuImportReviewPanel
+                  review={menuReview}
+                  changes={menuChanges}
+                  busy={csvUploading}
+                  onChange={(change) => {
+                    setMenuChanges((previous) => ({ ...previous, [change.key]: change }));
+                    setMenuReviewDirty(true);
+                    setMenuReviewChanged(false);
+                  }}
+                />
+              )}
+              {csvFile && (csvType !== 'products' || !csvResult) && (
+                <Button
+                  onClick={handleCsvUpload}
+                  disabled={
+                    csvUploading ||
+                    (csvType === 'products' &&
+                      (invalidMenuChange || (!reviewRequired && !menuHasChanges)))
+                  }
+                  className="w-full"
+                >
+                  {csvUploading
+                    ? t('csvImporting')
+                    : csvType !== 'products'
+                      ? tCommon('import')
+                      : reviewRequired
+                        ? t(menuReview ? 'csvReviewAgain' : 'csvReview')
+                        : t('csvConfirm')}
+                </Button>
+              )}
 
               {/* Result */}
               {csvResult && (
@@ -2656,7 +3094,24 @@ export default function ProductsPage() {
                     </span>
                   </div>
                   <div className="px-4 py-3 text-sm text-foreground space-y-1">
-                    {csvType === 'addons' ? (
+                    {csvType === 'products' ? (
+                      <>
+                        <p>
+                          {t('csvMenuSummary', {
+                            created: Number(csvResult.created ?? 0),
+                            updated:
+                              Number(csvResult.updated ?? 0) + Number(csvResult.reactivated ?? 0),
+                            skipped: Number(csvResult.skipped ?? 0),
+                            failed: Number(csvResult.failed ?? 0),
+                          })}
+                        </p>
+                        <p>
+                          {t('csvNewCategories', {
+                            count: Number(csvResult.categoriesCreated ?? 0),
+                          })}
+                        </p>
+                      </>
+                    ) : csvType === 'addons' ? (
                       <>
                         <p>
                           {t('csvGroupsCreated')}{' '}
@@ -2677,10 +3132,12 @@ export default function ProductsPage() {
                         <span className="font-medium">{String(csvResult.created ?? 0)}</span>
                       </p>
                     )}
-                    <p>
-                      {tCommon('skipped')}{' '}
-                      <span className="font-medium">{String(csvResult.skipped ?? 0)}</span>
-                    </p>
+                    {csvType !== 'products' && (
+                      <p>
+                        {tCommon('skipped')}{' '}
+                        <span className="font-medium">{String(csvResult.skipped ?? 0)}</span>
+                      </p>
+                    )}
                   </div>
                   {Array.isArray(csvResult.warnings) &&
                     (csvResult.warnings as string[]).length > 0 && (
@@ -2700,103 +3157,56 @@ export default function ProductsPage() {
                         </ul>
                       </div>
                     )}
-                  {Array.isArray(csvResult.errors) && (csvResult.errors as string[]).length > 0 && (
-                    <div className="px-4 py-3 border-t border-border">
-                      <div className="flex items-center gap-2 mb-2">
-                        <AlertCircle size={14} className="text-red-500" />
-                        <span className="text-xs font-medium text-red-700">
-                          {t('csvSkippedErrors')}
-                        </span>
-                      </div>
-                      <ul className="space-y-1">
-                        {(csvResult.errors as string[]).map((e, i) => (
-                          <li key={i} className="text-xs text-muted-foreground">
-                            {e}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
+                  {csvType === 'products' && (
+                    <MenuImportIssues
+                      categoryIssues={(csvResult as MenuImportReview).categoryIssues}
+                      errors={(csvResult as MenuImportReview).errors}
+                    />
                   )}
+                  {csvType !== 'products' &&
+                    Array.isArray(csvResult.errors) &&
+                    (csvResult.errors as string[]).length > 0 && (
+                      <div className="px-4 py-3 border-t border-border">
+                        <div className="flex items-center gap-2 mb-2">
+                          <AlertCircle size={14} className="text-red-500" />
+                          <span className="text-xs font-medium text-red-700">
+                            {t('csvSkippedErrors')}
+                          </span>
+                        </div>
+                        <ul className="space-y-1">
+                          {(csvResult.errors as string[]).map((e, i) => (
+                            <li key={i} className="text-xs text-muted-foreground">
+                              {e}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                 </div>
               )}
             </div>
           </div>
         </div>
       )}
-      {catDeleteModal.open && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-card rounded-2xl p-6 w-full max-w-md">
-            <div className="flex justify-between items-center mb-4">
-              <h2 className="text-lg font-bold text-foreground">{t('deleteCategoryTitle')}</h2>
-              <button
-                onClick={() =>
-                  setCatDeleteModal({ open: false, id: null, name: '', productCount: 0 })
-                }
-                aria-label={tCommon('close')}
-                className="text-gray-400 hover:text-muted-foreground"
-              >
-                <X size={20} />
-              </button>
-            </div>
-            <p className="text-sm text-foreground mb-5">
-              {t('deleteCategoryBody', {
-                name: catDeleteModal.name,
-                count: catDeleteModal.productCount,
-              })}
-            </p>
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-foreground mb-1">
-                  {t('moveProductsTo')}
-                </label>
-                <select
-                  value={catReassignTo}
-                  onChange={(e) => setCatReassignTo(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-border rounded-lg focus:ring-2 focus:ring-brand outline-none"
-                >
-                  <option value="">{t('selectCategoryPlaceholder')}</option>
-                  {categories
-                    .filter(
-                      (c) => c.name.toLowerCase() === 'uncategorized' && c.id !== catDeleteModal.id,
-                    )
-                    .map((c) => (
-                      <option key={c.id} value={String(c.id)}>
-                        {t('defaultCategoryTag', { name: c.name })}
-                      </option>
-                    ))}
-                  {categories
-                    .filter(
-                      (c) => c.name.toLowerCase() !== 'uncategorized' && c.id !== catDeleteModal.id,
-                    )
-                    .map((c) => (
-                      <option key={c.id} value={String(c.id)}>
-                        {c.name}
-                      </option>
-                    ))}
-                </select>
-              </div>
-              <Button
-                onClick={handleCategoryReassignDelete}
-                disabled={!catReassignTo}
-                className="w-full"
-              >
-                {t('moveAndDelete')}
-              </Button>
-              <div className="relative flex items-center">
-                <div className="flex-grow border-t border-border" />
-                <span className="mx-3 text-xs text-gray-400">{tCommon('or')}</span>
-                <div className="flex-grow border-t border-border" />
-              </div>
-              <button
-                onClick={handleCategoryForceDelete}
-                className="w-full px-4 py-2 text-sm font-medium bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors"
-              >
-                {t('deleteCategoryAndProducts')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <RemovalDialog
+        target={removal}
+        onClose={() => setRemoval(null)}
+        onDone={() => {
+          removal?.after?.();
+          setSelectedProducts(new Set());
+          setSelectedCategories(new Set());
+          void fetchData();
+        }}
+      />
+      <BulkRemovalDialog
+        selection={bulkSelection}
+        onClose={() => setBulkSelection(null)}
+        onDone={() => {
+          setSelectedProducts(new Set());
+          setSelectedCategories(new Set());
+          void fetchData();
+        }}
+      />
       <PrintMenuModal open={showPrintMenuModal} onOpenChange={setShowPrintMenuModal} />
       {ConfirmDialog}
     </div>

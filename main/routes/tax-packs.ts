@@ -1045,6 +1045,7 @@ router.get('/', requirePermission('tax-packs.view-test'), (_req: Request, res: R
     });
     res.json({ store_country: storeCountry, packs });
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[Tax Packs] List failed:', error);
     res.status(500).json({ error: 'Could not load tax packs' });
   }
@@ -1068,6 +1069,7 @@ router.get('/audit', requirePermission('tax-packs.view-test'), (req: Request, re
       })),
     });
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[Tax Packs] Audit load failed:', error);
     res.status(500).json({ error: 'Could not load tax audit history' });
   }
@@ -1092,6 +1094,7 @@ router.get(
         ),
       });
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[Tax Packs] Catalog fetch failed:', error);
       res.status(502).json({ error: error.message || 'Could not check the tax pack catalog' });
     }
@@ -1123,6 +1126,7 @@ router.get(
       );
       res.json({ checked_at: now(), release_tag: remote.releaseTag, updates });
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[Tax Packs] Update check failed:', error);
       res.status(502).json({ error: error.message || 'Could not check for tax plugin updates' });
     }
@@ -1170,13 +1174,11 @@ router.post(
             right.version.localeCompare(left.version, undefined, { numeric: true }),
           )[0];
         if (!entry)
-          return res
-            .status(404)
-            .json({
-              plugin_available: false,
-              country,
-              error: `Tax support for ${country} is not available yet`,
-            });
+          return res.status(404).json({
+            plugin_available: false,
+            country,
+            error: `Tax support for ${country} is not available yet`,
+          });
         const installed = await installCatalogEntry(entry, {
           actorUserId: actorUserId(req),
           signal: requestSignal,
@@ -1225,6 +1227,7 @@ router.post(
         tax_id_format: resolveTaxIdFormat(country),
       });
     } catch (error: any) {
+      res.locals.postHogError = error;
       const statusCode = error.statusCode || 502;
       return res
         .status(statusCode)
@@ -1569,6 +1572,7 @@ router.post(
         validation,
       });
     } catch (error: any) {
+      res.locals.postHogError = error;
       const statusCode = error.statusCode || 500;
       return res
         .status(statusCode)
@@ -1600,6 +1604,7 @@ router.post(
       });
       res.status(201).json({ installed });
     } catch (error: any) {
+      res.locals.postHogError = error;
       const statusCode = error.statusCode || 502;
       res.status(statusCode).json({
         error: error.message || 'Could not install tax pack version',
@@ -1668,6 +1673,7 @@ router.post(
         },
       });
     } catch (error: any) {
+      res.locals.postHogError = error;
       const statusCode = error.statusCode || 400;
       res.status(statusCode).json({ error: error.message || 'Tax test calculation failed' });
     }
@@ -1711,12 +1717,11 @@ router.post('/overrides', requirePermission('tax-packs.manage'), (req: Request, 
         categoryId: target.categoryId,
       });
     });
-    res
-      .status(201)
-      .json({
-        override: getDatabase().prepare('SELECT * FROM tax_overrides WHERE id = ?').get(id),
-      });
+    res.status(201).json({
+      override: getDatabase().prepare('SELECT * FROM tax_overrides WHERE id = ?').get(id),
+    });
   } catch (error: any) {
+    res.locals.postHogError = error;
     const statusCode = error.statusCode || 500;
     res.status(statusCode).json({
       error:
@@ -1791,6 +1796,7 @@ router.put(
         override: db.prepare('SELECT * FROM tax_overrides WHERE id = ?').get(existing.id),
       });
     } catch (error: any) {
+      res.locals.postHogError = error;
       const statusCode = error.statusCode || 500;
       res.status(statusCode).json({
         error:
@@ -1837,6 +1843,7 @@ router.delete(
       });
       res.json({ message: 'Override reset to the official pack value' });
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[Tax Packs] Override reset failed:', error);
       res.status(500).json({ error: 'Could not reset override' });
     }
@@ -1884,6 +1891,7 @@ router.post(
       }
       res.json({ changed: true, active_version_id: version.id, validation });
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[Tax Packs] Activation failed:', error);
       res.status(500).json({ error: 'Could not activate pack version' });
     }
@@ -1907,6 +1915,7 @@ router.post(
       );
       res.json({ reinstalled: result });
     } catch (error: any) {
+      res.locals.postHogError = error;
       const statusCode = error.statusCode || 502;
       res.status(statusCode).json({
         error: error.message || 'Could not reinstall tax plugin version',
@@ -1973,6 +1982,7 @@ router.post(
       });
       res.json({ active_version_id: target.id, validation });
     } catch (error: any) {
+      res.locals.postHogError = error;
       console.error('[Tax Packs] Rollback failed:', error);
       res.status(500).json({ error: 'Could not roll back tax pack' });
     }
@@ -2067,6 +2077,7 @@ router.get('/:packId', requirePermission('tax-packs.view-test'), (req: Request, 
       targets,
     });
   } catch (error: any) {
+    res.locals.postHogError = error;
     console.error('[Tax Packs] Detail load failed:', error);
     res.status(500).json({ error: 'Could not load tax pack details' });
   }

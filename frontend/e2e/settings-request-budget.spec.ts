@@ -96,12 +96,7 @@ test('Store Settings does not hydrate inactive tabs', async ({ page }) => {
       '/api/settings/kds_enabled',
       '/api/settings/server_app_enabled',
       '/api/settings/kot_printing_enabled',
-      '/api/settings/printer_trim_decimals',
-      '/api/settings/cash_drawer_pulse_enabled',
-      '/api/settings/cash_drawer_pulse_methods',
-      '/api/settings/bill_language_policy',
-      '/api/settings/kot_language_policy',
-      '/api/settings/z_report_language_policy',
+      '/api/settings/printing',
       '/api/settings/bill-templates',
       '/api/settings/bill_template',
       '/api/settings/bill_footer_message',
@@ -463,7 +458,7 @@ test('Failed KDS and Data hydration retries when revisiting the tab', async ({ p
     }
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({}) });
   });
-  await page.route('**/api/db-tools/backups', async (route) => {
+  await page.route('**/api/db-tools/backups*', async (route) => {
     backupAttempts += 1;
     if (backupAttempts === 1) {
       await route.fulfill({
@@ -616,7 +611,7 @@ test('Google Drive retention-pending backup shows a pending warning', async ({ p
       body: JSON.stringify({ destinations: [] }),
     });
   });
-  await page.route('**/api/settings/google-drive/backups', async (route) => {
+  await page.route('**/api/settings/google-drive/backups*', async (route) => {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -678,7 +673,7 @@ test('Google Drive cancelled transfer shows automatic retry state', async ({ pag
       body: JSON.stringify({ destinations: [] }),
     });
   });
-  await page.route('**/api/settings/google-drive/backups', async (route) => {
+  await page.route('**/api/settings/google-drive/backups*', async (route) => {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -938,6 +933,115 @@ test('Save All preserves order numbering edits during hydration', async ({ page 
   expect(savedOrder?.invoice_number_reset_period).toBe('financial_year');
 });
 
+test('Editing only order numbering marks Settings dirty and saves or discards cleanly', async ({
+  page,
+}) => {
+  await startMockedSettingsSession(page);
+  let persistedOrderPrefix = 'ORD';
+  let savedOrder: Record<string, unknown> | undefined;
+  await page.route('**/api/settings/order-numbering', async (route) => {
+    if (route.request().method() === 'PUT') {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      savedOrder = body;
+      persistedOrderPrefix = String(body.order_number_prefix ?? '');
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          order_number_prefix: persistedOrderPrefix,
+          order_number_include_date: true,
+          order_number_reset_daily: true,
+          invoice_number_prefix: 'INV',
+          invoice_number_include_period: true,
+          invoice_number_reset_period: 'daily',
+          invoice_financial_year_start_month: 4,
+          invoice_financial_year_start_day: 1,
+        }),
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        order_number_prefix: persistedOrderPrefix,
+        order_number_include_date: true,
+        order_number_reset_daily: true,
+        invoice_number_prefix: 'INV',
+        invoice_number_include_period: true,
+        invoice_number_reset_period: 'daily',
+        invoice_financial_year_start_month: 4,
+        invoice_financial_year_start_day: 1,
+      }),
+    });
+  });
+
+  await page.goto(`${BASE}/settings?tab=store`);
+  await expect(page.getByRole('heading', { name: 'Store Details', exact: true })).toBeVisible();
+
+  const orderPrefix = page.locator('input[placeholder="ORD"]');
+  const invoicePrefix = page.locator('input[placeholder="INV"]');
+  const saveButton = page.getByRole('button', { name: 'Save Changes', exact: true });
+  const discardButton = page.getByRole('button', { name: 'Discard', exact: true });
+
+  await expect(orderPrefix).toHaveValue('ORD');
+  await expect(invoicePrefix).toHaveValue('INV');
+  await expect(saveButton).toHaveCount(0);
+  await expect(discardButton).toHaveCount(0);
+
+  await orderPrefix.fill('POS');
+  await expect(saveButton).toBeVisible();
+  await expect(discardButton).toBeVisible();
+
+  await discardButton.click();
+  await expect(orderPrefix).toHaveValue('ORD');
+  await expect(saveButton).toHaveCount(0);
+  await expect(discardButton).toHaveCount(0);
+
+  await invoicePrefix.fill('BILL');
+  await expect(saveButton).toBeVisible();
+  await expect(discardButton).toBeVisible();
+
+  await discardButton.click();
+  await expect(invoicePrefix).toHaveValue('INV');
+  await expect(saveButton).toHaveCount(0);
+  await expect(discardButton).toHaveCount(0);
+
+  await orderPrefix.fill('CAFE');
+  await expect(saveButton).toBeVisible();
+  await expect(discardButton).toBeVisible();
+
+  await saveButton.click();
+  await expect.poll(() => savedOrder?.order_number_prefix, { timeout: 10000 }).toBe('CAFE');
+  await expect(orderPrefix).toHaveValue('CAFE');
+  await expect(saveButton).toHaveCount(0);
+  await expect(discardButton).toHaveCount(0);
+});
+
+test('Save All with an invalid business phone writes nothing and does not report success', async ({
+  page,
+}) => {
+  await startMockedSettingsSession(page);
+  const writes: string[] = [];
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (request.method() === 'PUT' && path.startsWith('/api/settings')) writes.push(path);
+  });
+
+  await page.goto(`${BASE}/settings?tab=store`);
+  await expect(page.getByRole('heading', { name: 'Store Details', exact: true })).toBeVisible();
+  await page.locator('input[type="text"]').first().fill('Changed Store');
+  await page.locator('div:has(> label:text-is("Phone")) input').fill('12');
+
+  const saveButton = page.getByRole('button', { name: 'Save Changes', exact: true });
+  await saveButton.click();
+
+  await expect(page.getByText('Invalid phone number format', { exact: true })).toBeVisible();
+  await expect(saveButton).toBeEnabled();
+  await expect(page.getByText('Settings saved', { exact: true })).toHaveCount(0);
+  expect(writes).toEqual([]);
+});
+
 test('Save All preserves printing edits during business hydration', async ({ page }) => {
   await startMockedSettingsSession(page);
   const savedPrintingRequests: Record<string, unknown>[] = [];
@@ -961,6 +1065,9 @@ test('Save All preserves printing edits during business hydration', async ({ pag
 
   await expect.poll(() => savedPrintingRequests.length, { timeout: 10000 }).toBe(1);
   expect(savedPrintingRequests[0]).toEqual({
+    auto_print_kot: false,
+    printer_use_unicode: false,
+    printer_arabic_shaping: false,
     printer_trim_decimals: true,
     bill_language_policy: { primary: { mode: 'inherit' }, additional: [] },
     kot_language_policy: { primary: { mode: 'inherit' }, additional: [] },
@@ -973,7 +1080,60 @@ test('Save All preserves printing edits during business hydration', async ({ pag
     bill_show_customer_name: true,
     bill_show_customer_phone: true,
     bill_show_table_number: true,
+    bill_show_large_order_number: true,
     bill_delivery_show_customer_phone_always: true,
+  });
+});
+
+test('Printers tab hydrates KOT/Unicode/shaping flags and writes false', async ({ page }) => {
+  await startMockedSettingsSession(page);
+  const savedPrintingRequests: Record<string, unknown>[] = [];
+  await page.route('**/api/settings/printing', async (route) => {
+    if (route.request().method() === 'GET') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          auto_print_kot: true,
+          printer_use_unicode: true,
+          printer_arabic_shaping: true,
+        }),
+      });
+      return;
+    }
+    await route.fallback();
+  });
+  page.on('request', (request) => {
+    if (
+      request.method() === 'PUT' &&
+      new URL(request.url()).pathname === '/api/settings/printing'
+    ) {
+      savedPrintingRequests.push(request.postDataJSON());
+    }
+  });
+
+  await page.goto(`${BASE}/settings?tab=receipts-printers`);
+  const autoKotSwitch = page.getByRole('switch', { name: 'Auto-print KOT', exact: true });
+  const utfSwitch = page.getByRole('switch', { name: 'Printer supports Unicode', exact: true });
+  const shapingSwitch = page.getByRole('switch', {
+    name: 'Printer supports Arabic/Persian shaping',
+    exact: true,
+  });
+
+  await expect(autoKotSwitch).toHaveAttribute('aria-checked', 'true');
+  await expect(utfSwitch).toHaveAttribute('aria-checked', 'true');
+  await expect(shapingSwitch).toHaveAttribute('aria-checked', 'true');
+
+  await autoKotSwitch.click();
+  await utfSwitch.click();
+  await shapingSwitch.click();
+  await page.getByRole('button', { name: 'Save Changes', exact: true }).click();
+
+  await expect.poll(() => savedPrintingRequests.length, { timeout: 10000 }).toBe(1);
+  expect(savedPrintingRequests[0]).toMatchObject({
+    auto_print_kot: false,
+    printer_use_unicode: false,
+    printer_arabic_shaping: false,
   });
 });
 
@@ -1071,8 +1231,7 @@ test('Save All hydrates settings before writing and skips mobile status requests
   expect(firstWrite).toBeGreaterThan(-1);
   for (const path of [
     '/api/settings/business',
-    '/api/settings/printer_trim_decimals',
-    '/api/settings/z_report_language_policy',
+    '/api/settings/printing',
     '/api/settings/loyalty',
     '/api/settings/discount',
     '/api/settings/cloud',
@@ -1129,7 +1288,7 @@ test('Save All stops when printing hydration fails', async ({ page }) => {
     const path = new URL(request.url()).pathname;
     if (request.method() === 'PUT' && path.startsWith('/api/settings/')) writes.push(path);
   });
-  await page.route('**/api/settings/z_report_language_policy', async (route) => {
+  await page.route('**/api/settings/printing', async (route) => {
     await printingHydrationHeld;
     await route.fulfill({
       status: 503,
@@ -1155,15 +1314,17 @@ test('Save All persists when a settings read is rate limited', async ({ page }) 
   let throttledAttempts = 0;
   // A 429 is throttling, not unavailability, so the read must be retried. Treating it
   // as a failed hydration used to make Save Changes discard the whole edit set.
-  await page.route('**/api/settings/z_report_language_policy', async (route) => {
-    throttledAttempts += 1;
-    if (throttledAttempts === 1) {
-      await route.fulfill({
-        status: 429,
-        contentType: 'application/json',
-        body: JSON.stringify({ error: 'Too many requests' }),
-      });
-      return;
+  await page.route('**/api/settings/printing', async (route) => {
+    if (route.request().method() === 'GET') {
+      throttledAttempts += 1;
+      if (throttledAttempts === 1) {
+        await route.fulfill({
+          status: 429,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'Too many requests' }),
+        });
+        return;
+      }
     }
     await route.fallback();
   });
@@ -2812,4 +2973,268 @@ test('Switching from KDS to Printers while KDS save is pending preserves success
       kdsEnabled: false,
       kotPrintingEnabled: false,
     });
+});
+
+test('Refreshing local or Drive backup history while Load more is in flight ignores stale older-page responses', async ({
+  page,
+}) => {
+  await startMockedSettingsSession(page);
+
+  const encodeCursor = (createdAt: string, id: string) =>
+    Buffer.from(JSON.stringify({ createdAt, id }), 'utf8').toString('base64url');
+  const decodeCursor = (raw: string) =>
+    JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')) as {
+      createdAt: string;
+      id: string;
+    };
+
+  const allLocalBackups = Array.from({ length: 25 }, (_, index) => {
+    const rank = 25 - index;
+    const day = String(rank).padStart(2, '0');
+    const createdAt = `2026-03-${day}T12:00:00.000Z`;
+    const fileName = `flo-backup-local-${day}.db`;
+    return {
+      fileName,
+      path: `/tmp/backups/${fileName}`,
+      sizeBytes: 120_000 + rank * 1024,
+      createdAt,
+      kind: 'manual' as const,
+      schemaVersion: 85,
+    };
+  });
+
+  const allRemoteBackups = Array.from({ length: 25 }, (_, index) => {
+    const rank = 25 - index;
+    const day = String(rank).padStart(2, '0');
+    const created_at = `2026-03-${day}T12:00:00.000Z`;
+    return {
+      id: `drive-file-${day}`,
+      name: `flo-backup-drive-${day}.db`,
+      created_at,
+      bytes: 220_000 + rank * 1024,
+      kind: 'manual' as const,
+      schema_version: 85,
+      app_version: '3.13.0',
+      sha256: 'a'.repeat(64),
+      installation_id: 'install-e2e-1',
+      compatible: true,
+      incompatible_reason: null,
+    };
+  });
+
+  let holdNextLocalCursor = false;
+  let releaseHeldLocalCursor: () => void = () => {};
+  let heldLocalCursorPromise = new Promise<void>((resolve) => {
+    releaseHeldLocalCursor = resolve;
+  });
+  let signalLocalCursorStarted: () => void = () => {};
+  let localCursorStarted = new Promise<void>((resolve) => {
+    signalLocalCursorStarted = resolve;
+  });
+
+  let holdNextRemoteCursor = false;
+  let releaseHeldRemoteCursor: () => void = () => {};
+  let heldRemoteCursorPromise = new Promise<void>((resolve) => {
+    releaseHeldRemoteCursor = resolve;
+  });
+  let signalRemoteCursorStarted: () => void = () => {};
+  let remoteCursorStarted = new Promise<void>((resolve) => {
+    signalRemoteCursorStarted = resolve;
+  });
+
+  await page.route('**/api/settings/google-drive', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        configured: true,
+        auth_state: 'connected',
+        secure_storage_available: true,
+        connected: true,
+        account_email: 'owner@flocafe.test',
+        frequency: 'daily',
+        retention_count: 7,
+        destination_folder_id: 'folder-e2e-1',
+        destination_folder_name: 'FloCafe Backups',
+        warning_acknowledged: true,
+        warning_required: false,
+      }),
+    });
+  });
+
+  await page.route('**/api/db-tools/backups*', async (route) => {
+    const url = new URL(route.request().url());
+    const limit = Number(url.searchParams.get('limit') || '25');
+    const cursorParam = url.searchParams.get('cursor');
+    if (cursorParam && holdNextLocalCursor) {
+      holdNextLocalCursor = false;
+      signalLocalCursorStarted();
+      await heldLocalCursorPromise;
+    }
+    let candidates = [...allLocalBackups];
+    if (cursorParam) {
+      const cursor = decodeCursor(cursorParam);
+      candidates = candidates.filter(
+        (entry) =>
+          entry.createdAt < cursor.createdAt ||
+          (entry.createdAt === cursor.createdAt && entry.fileName < cursor.id),
+      );
+    }
+    const slice = candidates.slice(0, limit);
+    const hasMore = candidates.length > limit;
+    const last = slice[slice.length - 1];
+    const nextCursor = hasMore && last ? encodeCursor(last.createdAt, last.fileName) : null;
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ backups: slice, nextCursor, hasMore }),
+    });
+  });
+
+  await page.route('**/api/settings/google-drive/backups*', async (route) => {
+    const url = new URL(route.request().url());
+    const limit = Number(url.searchParams.get('limit') || '25');
+    const cursorParam = url.searchParams.get('cursor');
+    if (cursorParam && holdNextRemoteCursor) {
+      holdNextRemoteCursor = false;
+      signalRemoteCursorStarted();
+      await heldRemoteCursorPromise;
+    }
+    let candidates = [...allRemoteBackups];
+    if (cursorParam) {
+      const cursor = decodeCursor(cursorParam);
+      candidates = candidates.filter(
+        (entry) =>
+          entry.created_at < cursor.createdAt ||
+          (entry.created_at === cursor.createdAt && entry.id < cursor.id),
+      );
+    }
+    const slice = candidates.slice(0, limit);
+    const hasMore = candidates.length > limit;
+    const last = slice[slice.length - 1];
+    const nextCursor = hasMore && last ? encodeCursor(last.created_at, last.id) : null;
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ backups: slice, nextCursor, hasMore }),
+    });
+  });
+
+  await page.goto(`${BASE}/settings?tab=data`);
+  const localRows = page.getByTestId('local-backup-row');
+  const remoteRows = page.getByTestId('remote-backup-row');
+  const localLoadMore = page.getByTestId('local-backups-load-more');
+  const remoteLoadMore = page.getByTestId('remote-backups-load-more');
+
+  await expect(localRows).toHaveCount(5);
+  await expect(remoteRows).toHaveCount(5);
+
+  // Load rows 6-15 (indices 5..14) for both Local and Drive
+  await localLoadMore.click();
+  await expect(localRows).toHaveCount(15);
+  await remoteLoadMore.click();
+  await expect(remoteRows).toHaveCount(15);
+
+  // Local: start Load more for rows 16-25 (indices 15..24), then Refresh before it completes
+  heldLocalCursorPromise = new Promise<void>((resolve) => {
+    releaseHeldLocalCursor = resolve;
+  });
+  localCursorStarted = new Promise<void>((resolve) => {
+    signalLocalCursorStarted = resolve;
+  });
+  holdNextLocalCursor = true;
+
+  await localLoadMore.click();
+  await localCursorStarted;
+
+  const localRefreshDone = page.waitForResponse((res) => {
+    const url = new URL(res.url());
+    return (
+      url.pathname === '/api/db-tools/backups' &&
+      url.searchParams.get('limit') === '5' &&
+      !url.searchParams.has('cursor')
+    );
+  });
+  await page.locator('button[title="Refresh"]').click();
+  await localRefreshDone;
+  await expect(localRows).toHaveCount(5);
+
+  const staleLocalLoadMoreDone = page.waitForResponse((res) => {
+    const url = new URL(res.url());
+    return url.pathname === '/api/db-tools/backups' && url.searchParams.has('cursor');
+  });
+  releaseHeldLocalCursor();
+  await staleLocalLoadMoreDone;
+
+  // Stale response for rows 16-25 must be ignored; clicking Load more fetches rows 6-15 contiguously
+  await expect(localRows).toHaveCount(5);
+  await expect(localRows.nth(4)).toHaveAttribute(
+    'data-backup-filename',
+    allLocalBackups[4].fileName,
+  );
+  await localLoadMore.click();
+  await expect(localRows).toHaveCount(15);
+  await expect(localRows.nth(5)).toHaveAttribute(
+    'data-backup-filename',
+    allLocalBackups[5].fileName,
+  );
+  await expect(localRows.nth(14)).toHaveAttribute(
+    'data-backup-filename',
+    allLocalBackups[14].fileName,
+  );
+
+  // Drive: start Load more for rows 16-25 (indices 15..24), then Refresh before it completes
+  heldRemoteCursorPromise = new Promise<void>((resolve) => {
+    releaseHeldRemoteCursor = resolve;
+  });
+  remoteCursorStarted = new Promise<void>((resolve) => {
+    signalRemoteCursorStarted = resolve;
+  });
+  holdNextRemoteCursor = true;
+
+  await remoteLoadMore.click();
+  await remoteCursorStarted;
+
+  const remoteRefreshDone = page.waitForResponse((res) => {
+    const url = new URL(res.url());
+    return (
+      url.pathname === '/api/settings/google-drive/backups' &&
+      url.searchParams.get('limit') === '5' &&
+      !url.searchParams.has('cursor')
+    );
+  });
+  await page.getByRole('button', { name: 'Refresh', exact: true }).nth(1).click();
+  await remoteRefreshDone;
+  await expect(remoteRows).toHaveCount(5);
+
+  const staleRemoteLoadMoreDone = page.waitForResponse((res) => {
+    const url = new URL(res.url());
+    return url.pathname === '/api/settings/google-drive/backups' && url.searchParams.has('cursor');
+  });
+  releaseHeldRemoteCursor();
+  await staleRemoteLoadMoreDone;
+
+  // Stale response for rows 16-25 must be ignored; clicking Load more fetches rows 6-15 contiguously
+  await expect(remoteRows).toHaveCount(5);
+  await expect(remoteRows.nth(4)).toHaveAttribute('data-backup-id', allRemoteBackups[4].id);
+  await remoteLoadMore.click();
+  await expect(remoteRows).toHaveCount(15);
+  await expect(remoteRows.nth(5)).toHaveAttribute('data-backup-id', allRemoteBackups[5].id);
+  await expect(remoteRows.nth(14)).toHaveAttribute('data-backup-id', allRemoteBackups[14].id);
+});
+
+test('Counters tab reports a failed counters load instead of showing an empty list', async ({
+  page,
+}) => {
+  await startMockedSettingsSession(page);
+  await page.route('**/api/counters**', async (route) => {
+    await route.fulfill({
+      status: 500,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: 'unavailable' }),
+    });
+  });
+
+  await page.goto(`${BASE}/settings?tab=counters`);
+  await expect(page.getByText('Failed to load counters.', { exact: true }).first()).toBeVisible();
 });

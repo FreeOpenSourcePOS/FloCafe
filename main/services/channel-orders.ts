@@ -175,12 +175,18 @@ function lines(items: ChannelOrderItem[]): ChannelOrderLine[] {
   const db = getDatabase();
   const product = db.prepare('SELECT name FROM products WHERE id = ?');
   const variant = db.prepare('SELECT name FROM product_variants WHERE id = ?');
+  const addon = db.prepare('SELECT name FROM addons WHERE id = ?');
   return items.map((item) => ({
     ...item,
     name: (product.get(item.product_id) as { name: string } | undefined)?.name ?? item.product_id,
     variant_name: item.variant_id
       ? ((variant.get(item.variant_id) as { name: string } | undefined)?.name ?? null)
       : null,
+    addons: (item.addons ?? []).map((entry) => ({
+      id: entry.id,
+      name: (addon.get(entry.id) as { name: string } | undefined)?.name ?? entry.id,
+      quantity: entry.quantity ?? 1,
+    })),
   }));
 }
 
@@ -574,7 +580,14 @@ function applyEdits(items: ChannelOrderItem[], edits: ChannelOrderEdit[]): Chann
   const next = items.map((item) => ({ ...item }));
   const removed = new Set<number>();
   for (const edit of edits) {
-    if (!Number.isInteger(edit.index) || edit.index < 0 || edit.index >= next.length) {
+    if (
+      !edit ||
+      typeof edit !== 'object' ||
+      Array.isArray(edit) ||
+      !Number.isInteger(edit.index) ||
+      edit.index < 0 ||
+      edit.index >= next.length
+    ) {
       throw new ChannelOrderError(400, 'invalid_edit', 'An edit names a line that does not exist');
     }
     if (edit.remove === true) {
@@ -752,13 +765,14 @@ export async function acceptChannelOrder(
 
     const accepted = withTxn(() => {
       const edited = edits.length > 0;
+      const subtotal = edited ? estimate(items) : Number(row.estimated_subtotal);
       const updated = getDatabase()
         .prepare(
           `UPDATE channel_orders SET status = 'accepted', order_id = ?, payload_json = ?,
-             edited = ?, last_error = NULL, decided_at = ?, decided_by = ?
+             estimated_subtotal = ?, edited = ?, last_error = NULL, decided_at = ?, decided_by = ?
            WHERE id = ? AND status = 'pending_review'`,
         )
-        .run(orderId, JSON.stringify(items), edited ? 1 : 0, now(), actor.userId, id);
+        .run(orderId, JSON.stringify(items), subtotal, edited ? 1 : 0, now(), actor.userId, id);
       if (updated.changes !== 1) {
         throw new ChannelOrderError(409, 'not_pending', 'This order was already decided');
       }

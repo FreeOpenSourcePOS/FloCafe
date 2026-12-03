@@ -69,7 +69,17 @@ export type ChannelOrderSubmission = {
   items: ChannelOrderItem[];
 };
 
-export type ChannelOrderLine = ChannelOrderItem & { name: string; variant_name: string | null };
+export type ChannelOrderLineAddon = {
+  id: string;
+  name: string;
+  quantity: number;
+};
+
+export type ChannelOrderLine = Omit<ChannelOrderItem, 'addons'> & {
+  name: string;
+  variant_name: string | null;
+  addons?: ChannelOrderLineAddon[];
+};
 
 export type ChannelOrder = {
   id: string;

@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import axios from 'axios';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
 import type { ChannelOrder } from '@shared/channel-orders';
@@ -13,6 +14,7 @@ import api from '@/lib/api';
 import { useChannelOrderStore } from '@/store/channel-orders';
 
 const POLL_MS = 5_000;
+const POLL_TIMEOUT_MS = 15_000;
 
 export default function ChannelOrdersPage() {
   const t = useTranslations('channelOrders');
@@ -23,27 +25,57 @@ export default function ChannelOrdersPage() {
   const summary = useChannelOrderStore((s) => s.summary);
   const refreshSummary = useChannelOrderStore((s) => s.refresh);
 
+  const requestSeqRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
+  const inFlightRef = useRef(false);
+
   const load = useCallback(
-    () =>
-      Promise.all([
-        api.get('/channel-orders', { params: { status: tab } }),
-        api.get('/channel-orders/assists'),
-        refreshSummary(),
+    (options?: { skipIfInFlight?: boolean }) => {
+      if (options?.skipIfInFlight && inFlightRef.current) return Promise.resolve();
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+      inFlightRef.current = true;
+      const seq = (requestSeqRef.current += 1);
+      return Promise.all([
+        api.get('/channel-orders', {
+          params: { status: tab },
+          signal: controller.signal,
+          timeout: POLL_TIMEOUT_MS,
+        }),
+        api.get('/channel-orders/assists', {
+          signal: controller.signal,
+          timeout: POLL_TIMEOUT_MS,
+        }),
+        refreshSummary({ force: !options?.skipIfInFlight }),
       ])
         .then(([{ data }, { data: help }]) => {
+          if (controller.signal.aborted || seq !== requestSeqRef.current) return;
           setOrders(data.orders);
           setAssists(help.assists as TableAssist[]);
         })
         .catch((error) => {
+          if (controller.signal.aborted || seq !== requestSeqRef.current || axios.isCancel(error)) {
+            return;
+          }
           toast.error(errorMessage(error, t('failed')));
-        }),
+        })
+        .finally(() => {
+          if (seq === requestSeqRef.current) inFlightRef.current = false;
+        });
+    },
     [tab, refreshSummary, t],
   );
 
   useEffect(() => {
     void load();
-    const timer = window.setInterval(() => void load(), POLL_MS);
-    return () => window.clearInterval(timer);
+    const timer = window.setInterval(() => void load({ skipIfInFlight: true }), POLL_MS);
+    return () => {
+      window.clearInterval(timer);
+      abortRef.current?.abort();
+      inFlightRef.current = false;
+      requestSeqRef.current += 1;
+    };
   }, [load]);
 
   const pause = async (paused: boolean) => {
@@ -52,7 +84,7 @@ export default function ChannelOrdersPage() {
     } catch (error) {
       toast.error(errorMessage(error, t('failed')));
     }
-    await refreshSummary();
+    await refreshSummary({ force: true });
   };
 
   const simulate = async () => {
@@ -109,7 +141,7 @@ export default function ChannelOrdersPage() {
                 onClick={() =>
                   void api
                     .post(`/channel-orders/assists/${assist.id}/resolve`)
-                    .then(load)
+                    .then(() => load())
                     .catch((error) => {
                       toast.error(errorMessage(error, t('failed')));
                     })

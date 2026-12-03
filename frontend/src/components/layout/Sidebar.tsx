@@ -214,13 +214,16 @@ export default function AppSidebar() {
 
   const channelSummary = useChannelOrderStore((s) => s.summary);
   const refreshChannelOrders = useChannelOrderStore((s) => s.refresh);
+  const clearChannelOrders = useChannelOrderStore((s) => s.clear);
   const canUseChannelOrders = tenantCan(currentTenant, 'channel-orders.manage');
   useEffect(() => {
+    clearChannelOrders();
     if (!canUseChannelOrders) return;
     void refreshChannelOrders();
     const timer = window.setInterval(() => void refreshChannelOrders(), 15_000);
     return () => window.clearInterval(timer);
-  }, [canUseChannelOrders, refreshChannelOrders]);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [canUseChannelOrders, clearChannelOrders, currentTenant?.id, refreshChannelOrders, user?.id]);
 
   const businessType = currentTenant?.business_type || 'restaurant';
   const navItems = ALL_NAV_ITEMS.filter((item) => {

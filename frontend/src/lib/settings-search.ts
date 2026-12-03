@@ -1514,13 +1514,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
     tabLabelKey: 'loyalty',
     titleKey: 'loyaltyProgram',
     hintKey: 'loyaltyHint',
-    extraKeys: [
-      'loyalty',
-      'enableLoyaltyProgram',
-      'globalLoyaltyRate',
-      'globalLoyaltyRateHint',
-      'applyGlobalRateTitle',
-    ],
+    extraKeys: ['loyalty', 'enableLoyalty'],
     keywords: [
       'loyalty',
       'loyalty program',
@@ -1528,7 +1522,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
       'points',
       'reward points',
       'rewards',
-      'global earning rate',
+      'puntoclub',
       'loyalty wallet',
       'customer points',
       'redeem points',

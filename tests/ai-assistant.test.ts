@@ -1784,6 +1784,52 @@ async function main() {
       'budget lock is released before provider network call so concurrent requests execute in parallel',
     );
 
+    providerMode = 'normal';
+    db.prepare('DELETE FROM ai_usage').run();
+    const setupHistoryFailBudget = await request(appServer)
+      .put('/api/ai/settings')
+      .send({ ai_monthly_budget_micros: '1000', ai_request_budget_micros: '0' });
+    assertEqualOrThrow(
+      setupHistoryFailBudget.status,
+      200,
+      'setup full-budget reservation test succeeds',
+    );
+    const historyFailConvId = 'conv-history-query-fail';
+    db.prepare(
+      "INSERT INTO ai_conversations (id,user_id,title,created_at,updated_at) VALUES (?,?,?,datetime('now'),datetime('now'))",
+    ).run(historyFailConvId, owner.userId, 'History fail test');
+    const origPrepare = db.prepare.bind(db);
+    let injectedHistoryFailure = false;
+    db.prepare = ((sql: string) => {
+      if (!injectedHistoryFailure && sql.includes('SELECT role, content FROM ai_messages')) {
+        injectedHistoryFailure = true;
+        throw new Error('simulated history query failure');
+      }
+      return origPrepare(sql);
+    }) as typeof db.prepare;
+    let failedHistoryRes;
+    try {
+      failedHistoryRes = await request(appServer)
+        .post('/api/ai/chat')
+        .send({ message: 'Trigger history query error', conversationId: historyFailConvId });
+    } finally {
+      db.prepare = origPrepare;
+    }
+    assertOrThrow(injectedHistoryFailure, 'history query failure was triggered after admission');
+    assertEqualOrThrow(
+      failedHistoryRes.status,
+      500,
+      'history query failure returns 500 error response',
+    );
+    const afterHistoryFail = await request(appServer)
+      .post('/api/ai/chat')
+      .send({ message: 'Subsequent chat after failed history read' });
+    assertEqualOrThrow(
+      afterHistoryFail.status,
+      200,
+      'failed history query releases budget reservation for subsequent chats',
+    );
+
     // Revoking consent immediately blocks subsequent chat admission
     providerMode = 'normal';
     const revokeConsent = await request(appServer)

@@ -615,21 +615,21 @@ router.post('/chat', requirePermission('ai.use'), limiter, async (req, res) => {
         };
       });
 
-      const priorMessages = requestedConversationId
-        ? (
-            getDatabase()
-              .prepare(
-                'SELECT role, content FROM ai_messages m JOIN ai_conversations c ON c.id = m.conversation_id WHERE m.conversation_id = ? AND c.user_id = ? ORDER BY m.created_at DESC, m.rowid DESC LIMIT ?',
-              )
-              .all(requestedConversationId, actorId, MAX_HISTORY_TURNS) as {
-              role: string;
-              content: string;
-            }[]
-          ).reverse()
-        : [];
-
       let result;
       try {
+        const priorMessages = requestedConversationId
+          ? (
+              getDatabase()
+                .prepare(
+                  'SELECT role, content FROM ai_messages m JOIN ai_conversations c ON c.id = m.conversation_id WHERE m.conversation_id = ? AND c.user_id = ? ORDER BY m.created_at DESC, m.rowid DESC LIMIT ?',
+                )
+                .all(requestedConversationId, actorId, MAX_HISTORY_TURNS) as {
+                role: string;
+                content: string;
+              }[]
+            ).reverse()
+          : [];
+
         result = await admission.provider.chat({
           messages: [
             { role: 'system', content: SYSTEM_PROMPT },
@@ -878,6 +878,7 @@ router.post('/transcribe', requirePermission('ai.use'), limiter, async (req, res
         const liveProvider = resolveProviderForRequest(liveProviderKind);
         const liveRequestCap = Math.max(0, Number(setting('ai_request_budget_micros', '0')) || 0);
         const liveMonthlyCap = Math.max(0, Number(setting('ai_monthly_budget_micros', '0')) || 0);
+        const liveModel = setting('ai_transcription_model', 'default');
         const spent = liveMonthlyCap > 0 ? currentMonthSpendMicros() : 0;
         if (liveMonthlyCap > 0 && spent + inFlightBudgetReservedMicros >= liveMonthlyCap) {
           throw new AiError(400, 'The monthly AI budget has been reached');
@@ -895,7 +896,7 @@ router.post('/transcribe', requirePermission('ai.use'), limiter, async (req, res
         inFlightBudgetReservedMicros += reserved;
         return {
           provider: liveProvider,
-          model: setting('ai_transcription_model', 'default'),
+          model: liveModel,
           reserved,
         };
       });

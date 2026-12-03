@@ -879,6 +879,63 @@ async function main() {
     'multi-field undo restores product description',
   );
 
+  // Undoing a partial apply on an entity must refresh expectedUpdatedAt on remaining pending fields
+  const partialUndoRow = db
+    .prepare('SELECT name, description, updated_at FROM products WHERE id=?')
+    .get('ai-product');
+  const pPartialUndo = createProposal(owner.userId, {
+    modelId: 'flo-demo',
+    changes: [
+      {
+        id: 'chg-partial-name',
+        tool: 'catalog.propose',
+        entityType: 'product',
+        entityId: 'ai-product',
+        field: 'name',
+        before: partialUndoRow.name,
+        after: 'Seasonal Latte',
+        expectedUpdatedAt: partialUndoRow.updated_at,
+      },
+      {
+        id: 'chg-partial-desc',
+        tool: 'catalog.describe',
+        entityType: 'product',
+        entityId: 'ai-product',
+        field: 'description',
+        before: partialUndoRow.description,
+        after: 'Steamed milk over espresso.',
+        expectedUpdatedAt: partialUndoRow.updated_at,
+      },
+    ],
+  });
+  let undoRefreshTick = 10;
+  Date.prototype.toISOString = function () {
+    undoRefreshTick += 1;
+    return origToIsoString.call(new Date(Date.UTC(2026, 5, 1, 12, 1, undoRefreshTick)));
+  };
+  let batchPartialDesc: string;
+  try {
+    const batchPartialName = applyProposal(owner.userId, pPartialUndo, ['chg-partial-name']);
+    undoBatch(owner.userId, batchPartialName);
+    batchPartialDesc = applyProposal(owner.userId, pPartialUndo, ['chg-partial-desc']);
+  } finally {
+    Date.prototype.toISOString = origToIsoString;
+  }
+  const afterPartialUndoApply = db
+    .prepare('SELECT name, description FROM products WHERE id=?')
+    .get('ai-product');
+  assertEqualOrThrow(
+    afterPartialUndoApply.name,
+    partialUndoRow.name,
+    'undone field stays restored after applying remaining pending field',
+  );
+  assertEqualOrThrow(
+    afterPartialUndoApply.description,
+    'Steamed milk over espresso.',
+    'remaining pending field applies cleanly after undoing another field on the same entity',
+  );
+  undoBatch(owner.userId, batchPartialDesc);
+
   assertOrThrow(
     containsUnsupportedClaim('100% vegan latte', ['Not suitable for vegans']),
     '"Not suitable for vegans" does not authorize "vegan" claim',
@@ -1056,6 +1113,32 @@ async function main() {
   assertOrThrow(
     !containsUnsupportedClaim('1,000 calories', ['1,000 calories']),
     'comma-formatted calorie count is preserved as one clause',
+  );
+  assertOrThrow(
+    !containsUnsupportedClaim('Contains organic ingredients and fresh herbs', [
+      'Contains organic ingredients',
+    ]),
+    '"Contains organic ingredients" supports organic claim in description',
+  );
+  assertOrThrow(
+    !containsUnsupportedClaim('A delicious vegan dessert', ['Vegan, no added sugar']),
+    '"Vegan, no added sugar" supports vegan claim despite unrelated comma-separated "no"',
+  );
+  assertOrThrow(
+    !containsUnsupportedClaim('High protein breakfast bowl', ['Contains 20g protein']),
+    '"Contains 20g protein" supports protein claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Organic', ['Organic, no certification']),
+    '"Organic, no certification" disqualifies organic claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Vegan', ['Vegan: no']),
+    'same-subclause "Vegan: no" still disqualifies vegan claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Gluten-free cookie', ['Contains gluten-free oats']),
+    'partial-ingredient "Contains gluten-free oats" does not authorize whole-item gluten-free claim',
   );
 
   const savedLatteDesc = db

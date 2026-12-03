@@ -85,6 +85,13 @@ const CLAIM_TERMS = [
 ] as const;
 
 const NEGATIVE_ATTRIBUTE_CLAIMS: ReadonlySet<string> = new Set(['allergen', 'allergy', 'calorie']);
+const POSITIVE_ATTRIBUTE_CLAIMS: ReadonlySet<string> = new Set([
+  'protein',
+  'nutrition',
+  'healthy',
+  'organic',
+  'locally sourced',
+]);
 
 const NEGATION_PREFIX_RE =
   /\b(?:not|non|no|never|without|isn't|aren't|doesn't|don't|isn’t|aren’t|doesn’t|don’t)(?:\s+(?:contain(?:s|ing)?|have|has|having|include(?:s|ing)?|suitable\s+for))?(?:\s+(?:any|all|known|common|major|added|a|an|the|top[\s-]?\d+)){0,2}[\s-]*$/i;
@@ -99,7 +106,7 @@ const NEGATION_FACT_CLAUSE_RE =
   /\b(?:not|no|non|never|without|isn't|aren't|doesn't|don't|isn’t|aren’t|doesn’t|don’t)\b/i;
 
 const DISQUALIFYING_FACT_SENTENCE_RE =
-  /\b(?:not|no|non|never|without|unsuitable|may\s+contain|traces|trace\s+of|avoid|except|warning|caution|unsafe|isn't|aren't|doesn't|don't|isn’t|aren’t|doesn’t|don’t)\b/i;
+  /\b(?:not|non|never|no\s+(?:guarantee|certification|certified|assurance|warranty|verification|verified)|unsuitable|may\s+contain|traces|trace\s+of|avoid|except|warning|caution|unsafe|isn't|aren't|doesn't|don't|isn’t|aren’t|doesn’t|don’t)\b/i;
 
 const CONTAINS_SUBCLAUSE_RE = /\bcontains\b/i;
 
@@ -168,19 +175,18 @@ function factSupportsClaim(
   let affirmative = false;
   let negated = false;
   const isNegativeAttribute = NEGATIVE_ATTRIBUTE_CLAIMS.has(claim);
-  const subclauseDisqualifier = isNegativeAttribute
-    ? NEGATION_FACT_CLAUSE_RE
-    : CONTAINS_SUBCLAUSE_RE;
+  const rejectContainsInSubclause = !isNegativeAttribute && !POSITIVE_ATTRIBUTE_CLAIMS.has(claim);
   for (const sentence of sentences) {
     const mentions = inspectClaimMentions(sentence, claim);
     if (
       mentions.affirmative &&
-      (isNegativeAttribute || !DISQUALIFYING_FACT_SENTENCE_RE.test(sentence))
+      (isNegativeAttribute || (!mentions.negated && !DISQUALIFYING_FACT_SENTENCE_RE.test(sentence)))
     ) {
       for (const subclause of splitBy(sentence, SUBCLAUSE_SPLIT_RE)) {
         if (
           inspectClaimMentions(subclause, claim).affirmative &&
-          !subclauseDisqualifier.test(subclause)
+          !NEGATION_FACT_CLAUSE_RE.test(subclause) &&
+          (!rejectContainsInSubclause || !CONTAINS_SUBCLAUSE_RE.test(subclause))
         ) {
           affirmative = true;
           break;

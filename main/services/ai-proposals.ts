@@ -636,6 +636,42 @@ export function applyProposal(userId: string, proposalId: string, selectedIds?: 
   })();
 }
 
+function refreshPendingProposalTimestamps(
+  db: ReturnType<typeof getDatabase>,
+  priorUpdatedAtByEntity: ReadonlyMap<string, string | null>,
+  nextUpdatedAt: string,
+): void {
+  if (priorUpdatedAtByEntity.size === 0) return;
+  const pendingRows = db
+    .prepare("SELECT id, changes_json FROM ai_proposals WHERE status = 'pending'")
+    .all() as Pick<ProposalRow, 'id' | 'changes_json'>[];
+  const updateStmt = db.prepare('UPDATE ai_proposals SET changes_json = ? WHERE id = ?');
+  for (const pending of pendingRows) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(pending.changes_json);
+    } catch {
+      continue;
+    }
+    if (!Array.isArray(parsed)) continue;
+    let changed = false;
+    const updated = (parsed as AiProposalChange[]).map((change) => {
+      const key = entityVersionKey(change);
+      if (
+        priorUpdatedAtByEntity.has(key) &&
+        change.expectedUpdatedAt === priorUpdatedAtByEntity.get(key)
+      ) {
+        changed = true;
+        return { ...change, expectedUpdatedAt: nextUpdatedAt };
+      }
+      return change;
+    });
+    if (changed) {
+      updateStmt.run(JSON.stringify(updated), pending.id);
+    }
+  }
+}
+
 export function undoBatch(userId: string, batchId: string): void {
   const db = getDatabase();
   db.transaction(() => {
@@ -644,6 +680,7 @@ export function undoBatch(userId: string, batchId: string): void {
       .get(batchId, userId) as BatchRow | undefined;
     if (!row || row.undone_at) throw new AiError(400, 'AI batch is not available to undo');
     const inverse = JSON.parse(row.inverse_json) as InverseProposalChange[];
+    const preUndoUpdatedAt = new Map<string, string | null>();
     for (const change of inverse) {
       assertChangeAllowed(userId, change);
       const actual = current(change);
@@ -656,6 +693,7 @@ export function undoBatch(userId: string, batchId: string): void {
           `Cannot undo: ${change.entityType} ${change.entityId} changed afterwards`,
         );
       }
+      preUndoUpdatedAt.set(entityVersionKey(change), actual.updatedAt);
     }
     const batchTs = now();
     for (const change of inverse) {
@@ -665,6 +703,7 @@ export function undoBatch(userId: string, batchId: string): void {
         recordVersion: false,
       });
     }
+    refreshPendingProposalTimestamps(db, preUndoUpdatedAt, batchTs);
     db.prepare('UPDATE ai_batches SET undone_at=? WHERE id=?').run(batchTs, batchId);
   })();
 }

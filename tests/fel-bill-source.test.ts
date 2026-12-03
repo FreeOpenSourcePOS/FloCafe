@@ -42,7 +42,7 @@ const { orderRoutes } = require('../main/routes/orders');
 const { billRoutes } = require('../main/routes/bills');
 const { refundRoutes } = require('../main/routes/refunds');
 const { settingsRoutes } = require('../main/routes/settings');
-const { loadFelSourceBill } = require('../main/services/fel/bill-source');
+const { loadFelSourceBillWithResidue } = require('../main/services/fel/bill-source');
 const { buildDocElectronico } = require('../main/services/fel/document-builder');
 const flatRatePack = require('./fixtures/synthetic-flat-rate-pack.json');
 
@@ -180,6 +180,53 @@ async function main() {
     );
   };
 
+  /** Loads the source and requires that no rounding residue was moved onto a line. */
+  const loadSource = (billId: number, opts?: { afterRefunds?: boolean }) => {
+    const { source, residueCents } = loadFelSourceBillWithResidue(db, billId, opts);
+    assertEqualOrThrow(residueCents, 0, `bill ${billId}: no rounding residue was absorbed`);
+    return source;
+  };
+
+  /** Item gross recomputed from order_items: subtotal plus exclusive tax, scaled to the bill's quantity. */
+  const independentItemGross = (billId: number): number[] => {
+    const bill = billRow(billId);
+    const rows = (
+      bill.split_group_id
+        ? db
+            .prepare(
+              `SELECT oi.subtotal, oi.tax_amount, oi.tax_type, oi.quantity, bi.quantity AS bill_quantity
+               FROM bill_items bi JOIN order_items oi ON oi.id = bi.order_item_id
+               WHERE bi.bill_id = ? AND oi.status NOT IN ('cancelled', 'voided', 'void_adjustment')
+               ORDER BY oi.id`,
+            )
+            .all(billId)
+        : db
+            .prepare(
+              `SELECT subtotal, tax_amount, tax_type, quantity, quantity AS bill_quantity
+               FROM order_items
+               WHERE order_id = ? AND status NOT IN ('cancelled', 'voided', 'void_adjustment')
+               ORDER BY id`,
+            )
+            .all(bill.order_id)
+    ) as any[];
+    return rows.map((row) => {
+      const gross =
+        Number(row.subtotal) + (row.tax_type === 'inclusive' ? 0 : Number(row.tax_amount || 0));
+      return Math.round((gross * Number(row.bill_quantity) * 100) / Number(row.quantity));
+    });
+  };
+
+  const assertItemGross = (source: any, label: string) => {
+    assertEqualOrThrow(
+      source.lines
+        .filter((line: any) => line.kind === 'B')
+        .map((line: any) => line.grossCents)
+        .join(','),
+      independentItemGross(source.billId).join(','),
+      `${label}: each item gross matches order_items`,
+    );
+  };
+
   try {
     console.log('\n1. taxes disabled, two items, service charge 10%');
     const charges = await api(baseUrl, '/api/settings/charges', {
@@ -219,7 +266,7 @@ async function main() {
       cents(billRow(serviceBill.id).service_charge) > 0,
       'bill carries a service charge',
     );
-    const serviceSource = loadFelSourceBill(db, serviceBill.id);
+    const serviceSource = loadSource(serviceBill.id);
     assertEqualOrThrow(serviceSource.billId, serviceBill.id, 'billId is the loaded bill');
     assertEqualOrThrow(serviceSource.lines.length, 2, 'only the two items become lines');
     assertOrThrow(
@@ -234,6 +281,7 @@ async function main() {
     assertEqualOrThrow(friesLine.code, 'prod-fries', 'code falls back to the product id');
     assertEqualOrThrow(friesLine.grossCents, 1575, 'fries gross includes the priced add-on once');
     assertEqualOrThrow(serviceSource.billDiscountCents, 0, 'no bill discount');
+    assertItemGross(serviceSource, 'service charge');
     assertInvariant(serviceSource, 'service charge');
     await api(baseUrl, '/api/settings/charges', {
       method: 'PUT',
@@ -261,13 +309,14 @@ async function main() {
     const inclusiveBill = await generateBill(inclusiveOrder.id);
     await applyBillDiscount(inclusiveBill.id, 10);
     await payBill(inclusiveBill.id);
-    const inclusiveSource = loadFelSourceBill(db, inclusiveBill.id);
+    const inclusiveSource = loadSource(inclusiveBill.id);
     assertEqualOrThrow(
       inclusiveSource.lines.map((line: any) => line.grossCents).join(','),
       '7500,1850',
       'inclusive gross is the shelf price',
     );
     assertEqualOrThrow(inclusiveSource.billDiscountCents, 935, 'bill discount is 10% of 93.50');
+    assertItemGross(inclusiveSource, 'inclusive tax');
     assertInvariant(inclusiveSource, 'inclusive tax');
 
     console.log('\n3. exclusive tax pack');
@@ -287,7 +336,7 @@ async function main() {
       ],
     });
     const exclusivePlain = await generateBill(exclusiveOrder.id);
-    const plainSource = loadFelSourceBill(db, exclusivePlain.id);
+    const plainSource = loadSource(exclusivePlain.id);
     const sandwichItem = db
       .prepare(
         "SELECT subtotal, tax_amount FROM order_items WHERE order_id = ? AND product_id = 'prod-sandwich'",
@@ -298,10 +347,24 @@ async function main() {
       cents(sandwichItem.subtotal) + cents(sandwichItem.tax_amount),
       'exclusive gross adds the item tax',
     );
+    assertItemGross(plainSource, 'exclusive tax without discount');
+    assertEqualOrThrow(plainSource.billDiscountCents, 0, 'no discount before it is applied');
     assertInvariant(plainSource, 'exclusive tax without discount');
     await applyBillDiscount(exclusivePlain.id, 10);
     await payBill(exclusivePlain.id);
-    const exclusiveSource = loadFelSourceBill(db, exclusivePlain.id);
+    const exclusiveSource = loadSource(exclusivePlain.id);
+    assertItemGross(exclusiveSource, 'exclusive tax with bill discount');
+    assertEqualOrThrow(
+      exclusiveSource.lines.map((line: any) => line.grossCents).join(','),
+      '11199,870',
+      'exclusive gross is 3 × 33.33 + 12% and 7.77 + 12%',
+    );
+    assertEqualOrThrow(cents(billRow(exclusivePlain.id).discount_amount), 1078, 'nominal discount');
+    assertEqualOrThrow(
+      exclusiveSource.billDiscountCents,
+      1207,
+      'discount carries the exclusive tax it removed (10.78 + 1.29)',
+    );
     assertInvariant(exclusiveSource, 'exclusive tax with bill discount');
 
     console.log('\n4. delivery and packaging charges become kind S lines');
@@ -316,7 +379,7 @@ async function main() {
     });
     const deliveryBill = await generateBill(deliveryOrder.id);
     await payBill(deliveryBill.id);
-    const deliverySource = loadFelSourceBill(db, deliveryBill.id);
+    const deliverySource = loadSource(deliveryBill.id);
     const serviceLines = deliverySource.lines.filter((line: any) => line.kind === 'S');
     assertEqualOrThrow(serviceLines.length, 2, 'delivery and packaging are two S lines');
     assertEqualOrThrow(
@@ -333,6 +396,13 @@ async function main() {
       serviceLines[1].grossCents >= cents(deliveryRow.packaging_charge),
       'packaging line carries the packaging charge',
     );
+    assertItemGross(deliverySource, 'delivery and packaging');
+    assertEqualOrThrow(
+      serviceLines.map((line: any) => `${line.code}:${line.grossCents}`).join(','),
+      'ENVIO:1500,EMPAQUE:500',
+      'untaxed delivery and packaging lines carry exactly their charges',
+    );
+    assertEqualOrThrow(deliverySource.billDiscountCents, 0, 'no discount on the delivery bill');
     assertInvariant(deliverySource, 'delivery and packaging');
 
     db.prepare(
@@ -352,11 +422,17 @@ async function main() {
     });
     const taxedDeliveryBill = await generateBill(taxedDeliveryOrder.id);
     await payBill(taxedDeliveryBill.id);
-    const taxedDeliverySource = loadFelSourceBill(db, taxedDeliveryBill.id);
+    const taxedDeliverySource = loadSource(taxedDeliveryBill.id);
     const taxedDeliveryLine = taxedDeliverySource.lines.find((line: any) => line.kind === 'S');
     assertOrThrow(
       !!taxedDeliveryLine && taxedDeliveryLine.grossCents >= 1500,
       'a taxed delivery charge stays one S line carrying its tax',
+    );
+    assertItemGross(taxedDeliverySource, 'taxed delivery charge');
+    assertEqualOrThrow(
+      taxedDeliveryLine.grossCents,
+      1500,
+      'the inclusive delivery tax is already inside the 15.00 charge',
     );
     assertInvariant(taxedDeliverySource, 'taxed delivery charge');
     db.prepare("DELETE FROM tax_overrides WHERE id = 'ovr-delivery'").run();
@@ -398,17 +474,26 @@ async function main() {
     const [guestOne, guestTwo] = splitRes.data.bills;
     await payBill(guestOne.id);
     await payBill(guestTwo.id);
-    const guestOneSource = loadFelSourceBill(db, guestOne.id);
+    const guestOneSource = loadSource(guestOne.id);
     assertEqualOrThrow(guestOneSource.lines.length, 1, 'guest 1 has only the café line');
     assertEqualOrThrow(guestOneSource.lines[0].quantity, '2', 'guest 1 has two cafés');
     assertEqualOrThrow(guestOneSource.lines[0].grossCents, 5000, 'guest 1 café gross is 2 × 25');
+    assertItemGross(guestOneSource, 'split guest 1');
+    assertEqualOrThrow(guestOneSource.billDiscountCents, 0, 'guest 1 has no discount');
     assertInvariant(guestOneSource, 'split guest 1');
-    const guestTwoSource = loadFelSourceBill(db, guestTwo.id);
+    const guestTwoSource = loadSource(guestTwo.id);
     assertEqualOrThrow(
       guestTwoSource.lines.map((line: any) => `${line.description}×${line.quantity}`).join(','),
       'Café×1,Pastel×1',
       'guest 2 has one café and the pastel',
     );
+    assertItemGross(guestTwoSource, 'split guest 2');
+    assertEqualOrThrow(
+      guestTwoSource.lines.map((line: any) => line.grossCents).join(','),
+      '2500,1850',
+      'guest 2 gross is one café and the pastel',
+    );
+    assertEqualOrThrow(guestTwoSource.billDiscountCents, 0, 'guest 2 has no discount');
     assertInvariant(guestTwoSource, 'split guest 2');
 
     console.log(
@@ -456,11 +541,12 @@ async function main() {
       `amount refund (${JSON.stringify(amountRefund.data?.error)})`,
     );
 
-    const originalSource = loadFelSourceBill(db, refundBill.id);
+    const originalSource = loadSource(refundBill.id);
     assertEqualOrThrow(originalSource.lines.length, 2, 'the original document keeps both lines');
+    assertItemGross(originalSource, 'refunded bill, original document');
     assertInvariant(originalSource, 'refunded bill, original document');
 
-    const refundedSource = loadFelSourceBill(db, refundBill.id, {
+    const refundedSource = loadSource(refundBill.id, {
       afterRefunds: true,
     });
     assertEqualOrThrow(refundedSource.lines.length, 1, 'the refunded item line is dropped');
@@ -486,6 +572,76 @@ async function main() {
     );
     const { totalCents } = buildDocElectronico(refundedSource, buyer, emitter, buildOpts);
     assertEqualOrThrow(totalCents, 4050, 'after refunds the builder total is 45.50 − 5.00');
+
+    console.log('\n7. refunds on a discounted bill move the dropped line discount share');
+    const discountedRefundOrder = await createOrder({
+      type: 'takeaway',
+      items: [
+        { product_id: 'prod-burger', quantity: 1 },
+        { product_id: 'prod-fries', quantity: 1 },
+      ],
+    });
+    const discountedRefundBill = await generateBill(discountedRefundOrder.id);
+    await applyBillDiscount(discountedRefundBill.id, 10);
+    await payBill(discountedRefundBill.id);
+    const discountedRow = billRow(discountedRefundBill.id);
+    assertEqualOrThrow(cents(discountedRow.discount_amount), 578, 'bill discount is 10% of 57.75');
+    assertEqualOrThrow(cents(discountedRow.total), 5197, 'bill total is 57.75 − 5.78');
+    const discountedFries = discountedRefundOrder.items.find(
+      (item: any) => item.product_id === 'prod-fries',
+    );
+    const discountedItemRefund = await api(baseUrl, '/api/refunds', {
+      method: 'POST',
+      body: { ...refundBody, bill_id: discountedRefundBill.id, order_item_id: discountedFries.id },
+      headers: managerAuth,
+    });
+    assertEqualOrThrow(
+      discountedItemRefund.status,
+      201,
+      `discounted item refund (${JSON.stringify(discountedItemRefund.data?.error)})`,
+    );
+    const discountedAmountRefund = await api(baseUrl, '/api/refunds', {
+      method: 'POST',
+      body: { ...refundBody, bill_id: discountedRefundBill.id, amount: 5 },
+      headers: managerAuth,
+    });
+    assertEqualOrThrow(
+      discountedAmountRefund.status,
+      201,
+      `discounted amount refund (${JSON.stringify(discountedAmountRefund.data?.error)})`,
+    );
+    const friesRefundCents = (
+      db
+        .prepare('SELECT amount_cents FROM refunds WHERE bill_id = ? AND order_item_id = ?')
+        .get(discountedRefundBill.id, discountedFries.id) as any
+    ).amount_cents;
+    assertEqualOrThrow(friesRefundCents, 1102, 'fries refund is its net share of 51.97');
+    const friesDiscountShare = 1225 - friesRefundCents;
+    assertEqualOrThrow(friesDiscountShare, 123, 'fries carried 1.23 of the bill discount');
+
+    const discountedOriginal = loadSource(discountedRefundBill.id);
+    assertItemGross(discountedOriginal, 'discounted refunded bill, original document');
+    assertEqualOrThrow(discountedOriginal.billDiscountCents, 578, 'original document discount');
+    assertInvariant(discountedOriginal, 'discounted refunded bill, original document');
+
+    const discountedAfter = loadSource(discountedRefundBill.id, { afterRefunds: true });
+    assertEqualOrThrow(
+      discountedAfter.lines.map((line: any) => `${line.description}:${line.grossCents}`).join(','),
+      'Hamburguesa:4550',
+      'only the burger line remains at its full gross',
+    );
+    assertEqualOrThrow(
+      discountedAfter.billDiscountCents,
+      578 - friesDiscountShare + 500,
+      'discount loses the fries share and gains the amount refund (9.55)',
+    );
+    assertEqualOrThrow(
+      discountedAfter.expectedTotalCents,
+      5197 - 1102 - 500,
+      'expected total drops by both refunds (35.95)',
+    );
+    const discountedAfterDoc = buildDocElectronico(discountedAfter, buyer, emitter, buildOpts);
+    assertEqualOrThrow(discountedAfterDoc.totalCents, 3595, 'builder total after refunds is 35.95');
 
     console.log('\nAll FEL bill source checks passed');
   } finally {

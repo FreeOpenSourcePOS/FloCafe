@@ -4,10 +4,13 @@ import { getOrderWithItems } from '../../routes/bills';
 import { parseVariantSelection } from '../../printers/formatting-helpers';
 import { isTerminalItemStatus } from '../../../shared/order-item-status';
 import { parseAppliedCharges } from '../../../shared/charges';
-import { parseTaxSnapshot, snapshotMinorAmount } from '../bill-item-projection';
+import { parseTaxSnapshot } from '../bill-item-projection';
+import { sumExclusiveTaxFromSnapshotLines } from '../refund';
 import { FelBuildError, type FelSourceBill, type FelSourceLine } from './types';
 
 type Db = Database.Database;
+
+const CENTS_PER_UNIT = 100;
 
 /** Largest per-document gap attributed to minor-unit rounding before refusing the bill. */
 const ROUNDING_TOLERANCE_CENTS = 2;
@@ -35,7 +38,7 @@ function toCents(value: unknown): number {
   const amount = Number(value ?? 0);
   if (!Number.isFinite(amount)) return 0;
   return new Decimal(String(value ?? 0))
-    .times(100)
+    .times(CENTS_PER_UNIT)
     .toDecimalPlaces(0, Decimal.ROUND_HALF_UP)
     .toNumber();
 }
@@ -62,19 +65,7 @@ function chargeExclusiveTaxCents(taxSnapshot: unknown): Map<string, number> {
       lines?: unknown;
     };
     if (typeof chargeKind !== 'string' || !Array.isArray(lines)) continue;
-    let tax = 0;
-    for (const line of lines) {
-      if (!line || typeof line !== 'object') continue;
-      const { taxBehavior, components, taxAmount } = line as Record<string, unknown>;
-      if (taxBehavior === 'inclusive' || taxBehavior === 'exempt') continue;
-      if (Array.isArray(components) && components.length > 0) {
-        for (const component of components) {
-          tax += snapshotMinorAmount((component as { amount?: unknown })?.amount) ?? 0;
-        }
-      } else {
-        tax += snapshotMinorAmount(taxAmount) ?? 0;
-      }
-    }
+    const tax = sumExclusiveTaxFromSnapshotLines(lines, CENTS_PER_UNIT);
     result.set(chargeKind, (result.get(chargeKind) ?? 0) + tax);
   }
   return result;
@@ -96,6 +87,15 @@ export function loadFelSourceBill(
   billId: number,
   opts: { afterRefunds?: boolean } = {},
 ): FelSourceBill {
+  return loadFelSourceBillWithResidue(db, billId, opts).source;
+}
+
+/** Same as loadFelSourceBill, also reporting the rounding residue moved onto the largest line. */
+export function loadFelSourceBillWithResidue(
+  db: Db,
+  billId: number,
+  opts: { afterRefunds?: boolean } = {},
+): { source: FelSourceBill; residueCents: number } {
   const bill = db.prepare('SELECT * FROM bills WHERE id = ?').get(billId) as BillRow | undefined;
   if (!bill)
     throw Object.assign(new Error(`Bill ${billId} not found`), {
@@ -159,6 +159,7 @@ export function loadFelSourceBill(
     (chargeTax.get('service_charge') ?? 0) -
     toCents(bill.round_off);
 
+  let residueCents = 0;
   if (lines.length > 0) {
     const residue =
       expectedTotalCents -
@@ -172,6 +173,7 @@ export function loadFelSourceBill(
         );
       }
       target.grossCents += residue;
+      residueCents = residue;
     }
   }
 
@@ -207,9 +209,12 @@ export function loadFelSourceBill(
   }
 
   return {
-    billId: Number(bill.id),
-    lines: lines.map(({ orderItemId: _orderItemId, ...line }) => line),
-    billDiscountCents,
-    expectedTotalCents,
+    source: {
+      billId: Number(bill.id),
+      lines: lines.map(({ orderItemId: _orderItemId, ...line }) => line),
+      billDiscountCents,
+      expectedTotalCents,
+    },
+    residueCents,
   };
 }

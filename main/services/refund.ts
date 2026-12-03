@@ -148,7 +148,7 @@ export function getRefundableBalance(
   return { paidCents, refundedCents, refundableCents: paidCents - refundedCents };
 }
 
-function sumExclusiveTaxFromSnapshotLines(lines: unknown[], minorFactor: number): number {
+export function sumExclusiveTaxFromSnapshotLines(lines: unknown[], minorFactor: number): number {
   let totalMinor = 0;
   for (const line of lines) {
     if (!line || typeof line !== 'object') continue;

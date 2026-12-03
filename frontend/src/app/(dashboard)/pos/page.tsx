@@ -1,7 +1,7 @@
 'use client';
 
 import { classifyTransportFailure } from '@/lib/transport-failure';
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import api from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
 import { getSessionBoundaryEpoch } from '@/store/session-events';
@@ -10,7 +10,7 @@ import { useHeldOrdersStore } from '@/store/held-orders';
 import { isPrepaidBilling, normalizeServiceModel, usePosSettingsStore } from '@/store/pos-settings';
 import { useSidebar } from '@/components/ui/sidebar';
 import toast from 'react-hot-toast';
-import { ShoppingCart, X } from 'lucide-react';
+import { ArrowLeft, ShoppingCart, X } from 'lucide-react';
 import type {
   Addon,
   Category,
@@ -29,8 +29,19 @@ import ProductGrid from '@/components/pos/ProductGrid';
 import CartPanel from '@/components/pos/CartPanel';
 import AddonModal from '@/components/pos/AddonModal';
 import CustomerSearch from '@/components/pos/CustomerSearch';
-import TablePickerModal from '@/components/pos/TablePickerModal';
+import TablePickerModal, { posTableStatus } from '@/components/pos/TablePickerModal';
 import TableCheckoutModal from '@/components/pos/TableCheckoutModal';
+import TableFloorView from '@/components/pos/TableFloorView';
+import {
+  decideInitialPosView,
+  evaluateFloorTargetTransition,
+  normalizePosFloorLayout,
+  normalizePosHomeView,
+  readTerminalHomeOverride,
+  releaseSubmissionToken,
+  resolvePosHomeView,
+  runWithSubmissionToken,
+} from '@/lib/pos-home-view';
 import PaymentModal from '@/components/pos/PaymentModal';
 import PrepaidCheckoutModal, {
   type PrepaidPayment,
@@ -327,10 +338,14 @@ export default function POSPage() {
     billingType,
     serviceModel,
     tablesRequired,
+    posHomeView,
+    posFloorLayout,
     kotPrintingEnabled,
     setBillingType,
     setServiceModel,
     setTablesRequired,
+    setPosHomeView,
+    setPosFloorLayout,
     setKotPrintingEnabled,
     setAutoPrintKot,
     setPrinterUseUnicode,
@@ -341,6 +356,7 @@ export default function POSPage() {
   const tSettings = useTranslations('settings');
   const tExpenses = useTranslations('expenses');
   const tCommon = useTranslations('common');
+  const tNav = useTranslations('nav');
   const tOrders = useTranslations('orders');
   const tSupport = useTranslations('support');
   const currencyFmt = useFormatCurrency();
@@ -415,6 +431,10 @@ export default function POSPage() {
   const [multiCounterEnabled, setMultiCounterEnabled] = useState(false);
   const [counters, setCounters] = useState<Counter[]>([]);
   const [activeCounter, setActiveCounter] = useState<Counter | null>(null);
+  const [posView, setPosView] = useState<'floor' | 'menu'>('menu');
+  const [homeViewDecidedFor, setHomeViewDecidedFor] = useState<string | null>(null);
+  const [homeSettingsLoadedFor, setHomeSettingsLoadedFor] = useState<string | null>(null);
+  const [userNavigatedPosView, setUserNavigatedPosView] = useState(false);
   const [showPaymentQueue, setShowPaymentQueue] = useState(false);
   const [paymentQueueCount, setPaymentQueueCount] = useState(0);
   const [paymentQueueBlockedCount, setPaymentQueueBlockedCount] = useState(0);
@@ -599,7 +619,11 @@ export default function POSPage() {
     setNextScheduledCursor(null);
     setScheduledCount(0);
     setBlockedScheduledCount(0);
+    setHomeSettingsLoadedFor(null);
+    setHomeViewDecidedFor(null);
+    setUserNavigatedPosView(false);
     if (switchedRealStore) {
+      setTables([]);
       setSupportSubmitting(false);
       setSupportError(null);
       setSentTicketId(null);
@@ -1516,15 +1540,85 @@ export default function POSPage() {
     }
   };
 
-  const refreshTables = async () => {
+  const refreshTables = async ({ withItems = true }: { withItems?: boolean } = {}) => {
     if (!isRestaurant || !tablesRequired) return;
     try {
-      const { data } = await api.get('/tables?active=1&include_items=1');
+      const { data } = await api.get(
+        withItems ? '/tables?active=1&include_items=1' : '/tables?active=1',
+      );
       setTables(data.tables || []);
     } catch {
       /* ignore */
     }
   };
+
+  const refreshTablesIfTableTaken = (error: unknown) => {
+    const data = (error as { response?: { data?: { display_code?: unknown; code?: unknown } } })
+      ?.response?.data;
+    if (data?.display_code === 'table_has_active_order' || data?.code === 'table_occupied') {
+      void refreshTables();
+    }
+  };
+
+  const terminalHomeOverride = useMemo(
+    () => readTerminalHomeOverride(String(currentStoreId)),
+    [currentStoreId],
+  );
+  const posHome = resolvePosHomeView({
+    isRestaurant,
+    tablesRequired,
+    activeTableCount: tables.length,
+    canViewTables: tenantCan(currentTenant, 'tables.view'),
+    canCreateOrders: tenantCan(currentTenant, 'orders.create'),
+    multiCounterEnabled,
+    counterRole: activeCounter?.role ?? null,
+    terminalOverride: terminalHomeOverride,
+    storeDefault: posHomeView,
+  });
+  const tableFirst = posHome.view === 'tables';
+  const showFloor = posView === 'floor' && tableFirst;
+
+  // Decide the home screen once per store after settings and tables load; never pull an order in progress off the menu.
+  const homeStoreKey = String(currentStoreId);
+  const initialHomeDecision = decideInitialPosView({
+    storeKey: homeStoreKey,
+    decidedFor: homeViewDecidedFor,
+    settingsLoadedFor: homeSettingsLoadedFor,
+    hasTenant: currentTenant !== null,
+    activeTableCount: tables.length,
+    resolvedView: posHome.view,
+    hasOrderInProgress: cart.items.length > 0 || pendingOrder !== null || checkoutTable !== null,
+    userHasNavigated: userNavigatedPosView,
+  });
+  if (initialHomeDecision) {
+    setHomeViewDecidedFor(initialHomeDecision.decidedFor);
+    if (initialHomeDecision.nextView !== null) {
+      setPosView(initialHomeDecision.nextView);
+    }
+  }
+
+  const returnToFloorAfterOrder = () => {
+    if (posHome.view === 'tables') setPosView('floor');
+  };
+
+  const refreshTablesRef = useRef(refreshTables);
+  useEffect(() => {
+    refreshTablesRef.current = refreshTables;
+  });
+  useEffect(() => {
+    if (!showFloor) return;
+    const tick = () => {
+      if (document.visibilityState === 'visible')
+        void refreshTablesRef.current({ withItems: false });
+    };
+    tick();
+    const interval = setInterval(tick, 10000);
+    window.addEventListener('focus', tick);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', tick);
+    };
+  }, [showFloor]);
 
   const canReadOrders = tenantCan(currentTenant, 'orders.read');
   const [syncedCanReadOrders, setSyncedCanReadOrders] = useState(canReadOrders);
@@ -1714,11 +1808,14 @@ export default function POSPage() {
   }, [activeUserId]);
 
   useEffect(() => {
+    let cancelled = false;
+    const fetchStoreKey = String(currentStoreId);
     const fetchData = async () => {
       try {
         // Fetch settings and menu catalog in parallel so product search/shortcuts
         // do not wait on a serial settings round-trip before hydrating products.
         const settingsPromise = api.get('/settings/business').then((settingsRes) => {
+          if (cancelled) return false;
           const d = settingsRes.data;
           if (typeof d.timezone === 'string' && d.timezone.trim()) {
             setStoreTimezone(d.timezone.trim());
@@ -1728,16 +1825,22 @@ export default function POSPage() {
           const isTablesRequired =
             typeof d.tables_required === 'boolean' ? d.tables_required : true;
           setTablesRequired(isTablesRequired);
+          setPosHomeView(normalizePosHomeView(d.pos_home_view));
+          setPosFloorLayout(normalizePosFloorLayout(d.pos_floor_layout));
+          setHomeSettingsLoadedFor(fetchStoreKey);
           return isTablesRequired;
         });
 
         api
           .get('/settings/kot_printing_enabled')
-          .then((res) => setKotPrintingEnabled(res.data.setting?.value !== 'false'))
+          .then((res) => {
+            if (!cancelled) setKotPrintingEnabled(res.data.setting?.value !== 'false');
+          })
           .catch(() => {});
         api
           .get('/settings/auto_print_kot')
           .then((res) => {
+            if (cancelled) return;
             const setting = res.data.setting;
             if (
               setting?.updated_at != null &&
@@ -1750,6 +1853,7 @@ export default function POSPage() {
         api
           .get('/settings/printer_use_unicode')
           .then((res) => {
+            if (cancelled) return;
             const setting = res.data.setting;
             if (
               setting?.updated_at != null &&
@@ -1762,6 +1866,7 @@ export default function POSPage() {
         api
           .get('/settings/printer_arabic_shaping')
           .then((res) => {
+            if (cancelled) return;
             const setting = res.data.setting;
             if (
               setting?.updated_at != null &&
@@ -1777,9 +1882,12 @@ export default function POSPage() {
           api.get('/categories?active=1'),
           api.get('/products?active=1'),
           settingsPromise.then((tablesReq) =>
-            isRestaurant && tablesReq ? api.get('/tables?active=1&include_items=1') : null,
+            !cancelled && isRestaurant && tablesReq
+              ? api.get('/tables?active=1&include_items=1')
+              : null,
           ),
         ]);
+        if (cancelled) return;
         setCategories((catRes.data.categories as Category[]) || []);
         setProducts((prodRes.data.products as Product[]) || []);
 
@@ -1794,16 +1902,22 @@ export default function POSPage() {
           await heldOrders.fetchHeldOrders();
         }
       } catch {
-        toast.error(t('menuLoadFailed'));
+        if (!cancelled) toast.error(t('menuLoadFailed'));
       }
     };
     fetchData();
+    return () => {
+      cancelled = true;
+    };
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [
+    currentStoreId,
     isRestaurant,
     setBillingType,
     setServiceModel,
     setTablesRequired,
+    setPosHomeView,
+    setPosFloorLayout,
     setKotPrintingEnabled,
     setAutoPrintKot,
     setPrinterUseUnicode,
@@ -2140,13 +2254,13 @@ export default function POSPage() {
     const selected = tables.find((tbl) => tbl.id === cart.tableId);
     const staleSelection =
       !!selected &&
-      selected.status === 'occupied' &&
+      posTableStatus(selected) === 'occupied' &&
       cart.items.length === 0 &&
       !pendingOrder &&
       !checkoutTable;
     if (cart.tableId && !staleSelection) return;
     const next = tables.find(
-      (tbl) => tbl.status === 'available' && !heldOrders.hasHeldOrder(tbl.id),
+      (tbl) => posTableStatus(tbl) === 'available' && !heldOrders.hasHeldOrder(tbl.id),
     );
     if (next) cart.setTableId(next.id);
     else if (staleSelection) cart.setTableId(null);
@@ -2612,6 +2726,7 @@ export default function POSPage() {
         });
       }
       setMobileCartOpen(false);
+      returnToFloorAfterOrder();
       await refreshTables();
       void refreshScheduledOrders();
 
@@ -2644,6 +2759,7 @@ export default function POSPage() {
             }
           }
         }
+        refreshTablesIfTableTaken(error);
         reportOrderRequestFailure(
           error,
           t('placeOrderFailed'),
@@ -2654,9 +2770,8 @@ export default function POSPage() {
         );
       }
     } finally {
-      if (isSessionCurrent() && activeSubmissionTokenRef.current === submissionToken) {
+      if (releaseSubmissionToken(activeSubmissionTokenRef, submissionToken)) {
         setSubmitting(false);
-        activeSubmissionTokenRef.current = null;
       }
     }
   };
@@ -2837,6 +2952,7 @@ export default function POSPage() {
       setTicketModalQrDataUrl(data.qr_data_url || null);
       setTicketModalQrPayload(data.qr_payload || null);
       setShowTicketModal(true);
+      returnToFloorAfterOrder();
       void refreshTables();
       void refreshPaymentQueueCounts();
       if (cleanupFailed) {
@@ -2876,6 +2992,7 @@ export default function POSPage() {
         }
         const errData = (err as { response?: { data?: { error?: string; code?: string } } })
           ?.response?.data;
+        refreshTablesIfTableTaken(err);
         toast.error(
           errData?.code === 'MULTI_COUNTER_DISABLED'
             ? tSettings('multiCounterDisabled')
@@ -2883,15 +3000,22 @@ export default function POSPage() {
         );
       }
     } finally {
-      if (isOriginSessionCurrent() && activeSubmissionTokenRef.current === submissionToken) {
+      if (releaseSubmissionToken(activeSubmissionTokenRef, submissionToken)) {
         isSendingToPaymentRef.current = false;
         setSubmitting(false);
-        activeSubmissionTokenRef.current = null;
       }
     }
   };
 
   const closePrepaidCheckoutModal = () => {
+    if (
+      !submitting &&
+      prepaidSubmissionTokenRef.current &&
+      activeSubmissionTokenRef.current === prepaidSubmissionTokenRef.current
+    ) {
+      activeSubmissionTokenRef.current = null;
+      prepaidSubmissionTokenRef.current = null;
+    }
     prepaidRecoveryRef.current = null;
     prepaidFailureRef.current = null;
     setPrepaidRecovery(null);
@@ -2934,18 +3058,13 @@ export default function POSPage() {
   };
 
   // Handle prepaid checkout - place order and pay in one step
-  const handlePrepaidCheckout = async (
+  const executePrepaidCheckout = async (
     payments: PrepaidPayment[],
     walletAmount: number,
     discount: PrepaidDiscount | null,
+    originContext: SupportErrorContextSnapshot,
   ) => {
-    setSubmitting(true);
-    const originContext = readLiveSupportContext();
     const originUserId = originContext.userId;
-    const submissionToken = Symbol('pos-prepaid-checkout');
-    activeSubmissionTokenRef.current = submissionToken;
-    prepaidSubmissionTokenRef.current = submissionToken;
-
     const isSessionCurrent = () => checkSessionCurrent(originContext);
 
     const orderItems = cart.items.map(cartItemToOrderItem);
@@ -2975,7 +3094,6 @@ export default function POSPage() {
       if (!(error instanceof OrderAttemptStorageError)) throw error;
       if (isSessionCurrent()) {
         reportOrderStorageFailure(t('processOrderFailed'), 'order.create', null, originContext);
-        setSubmitting(false);
       }
       return;
     }
@@ -3012,7 +3130,6 @@ export default function POSPage() {
           correlationId: existingAttempt.operationId,
           originContext,
         });
-        setSubmitting(false);
       }
       return;
     }
@@ -3034,7 +3151,6 @@ export default function POSPage() {
           data?.bill &&
           resolveTerminalPrepaidBill(data.bill, originUserId, recoveryOperationId)
         ) {
-          setSubmitting(false);
           return;
         }
         if (!data?.bill || !['paid', 'partial', 'unpaid'].includes(data.bill.payment_status)) {
@@ -3063,7 +3179,6 @@ export default function POSPage() {
           correlationId: recoveryOperationId,
           originContext,
         });
-        setSubmitting(false);
         return;
       }
     }
@@ -3113,7 +3228,6 @@ export default function POSPage() {
         operationId || null,
         originContext,
       );
-      setSubmitting(false);
       return;
     }
     let orderData: { order: Order } | null = null;
@@ -3475,6 +3589,7 @@ export default function POSPage() {
         });
       }
       setMobileCartOpen(false);
+      returnToFloorAfterOrder();
       await refreshTables();
       void refreshScheduledOrders();
       if (!isSessionCurrent()) return;
@@ -3570,6 +3685,7 @@ export default function POSPage() {
           originContext,
         );
       else {
+        if (failureOperation === 'order.create') refreshTablesIfTableTaken(error);
         if (
           failureOperation === 'order.create' &&
           !committedOrder &&
@@ -3617,12 +3733,27 @@ export default function POSPage() {
           originContext,
         );
       }
-    } finally {
-      if (isSessionCurrent() && activeSubmissionTokenRef.current === submissionToken) {
-        setSubmitting(false);
-        activeSubmissionTokenRef.current = null;
-      }
     }
+  };
+
+  const handlePrepaidCheckout = (
+    payments: PrepaidPayment[],
+    walletAmount: number,
+    discount: PrepaidDiscount | null,
+  ) => {
+    const originContext = readLiveSupportContext();
+    const submissionToken = Symbol('pos-prepaid-checkout');
+    prepaidSubmissionTokenRef.current = submissionToken;
+    setSubmitting(true);
+    return runWithSubmissionToken(
+      activeSubmissionTokenRef,
+      submissionToken,
+      () => executePrepaidCheckout(payments, walletAmount, discount, originContext),
+      (wasOwner) => {
+        if (wasOwner) setSubmitting(false);
+        releaseSubmissionToken(prepaidSubmissionTokenRef, submissionToken);
+      },
+    );
   };
 
   const handleSelectAvailableTable = (
@@ -3647,7 +3778,11 @@ export default function POSPage() {
     setShowTablePicker(false);
   };
 
+  const isOrderSubmitInFlight = () =>
+    submitting || activeSubmissionTokenRef.current !== null || isSendingToPaymentRef.current;
+
   const handleSelectOccupiedTable = async (table: Table) => {
+    if (isOrderSubmitInFlight()) return;
     const activeOrder = table.current_order || table.activeOrder || null;
     const activeCustomerId = activeOrder?.customer_id;
     const activeCustomerName = activeOrder?.customer?.name || t('anotherCustomer');
@@ -3665,7 +3800,7 @@ export default function POSPage() {
         },
       );
 
-      if (!shouldProceed) return;
+      if (!shouldProceed || isOrderSubmitInFlight()) return;
     }
 
     setShowTablePicker(false);
@@ -3726,13 +3861,92 @@ export default function POSPage() {
     }
   };
 
-  const handleAddItemsToOrder = (table: Table, order: Order) => {
+  /** Switching to another table or order type from the floor never carries unsent items or add-items mode along. */
+  const leaveOrderForFloorTarget = async (
+    orderType: 'dine_in' | 'takeaway' | 'delivery' | 'online',
+    tableId: string | null,
+    options?: {
+      replacesCart?: boolean;
+      targetPendingOrderId?: string | number | null;
+    },
+  ) => {
+    const transition = evaluateFloorTargetTransition({
+      currentOrderType: cart.orderType,
+      currentTableId: cart.tableId,
+      currentPendingOrderId: pendingOrder?.id ?? null,
+      currentCartItemCount: cart.items.length,
+      targetOrderType: orderType,
+      targetTableId: tableId,
+      targetPendingOrderId: options?.targetPendingOrderId ?? null,
+      replacesCart: options?.replacesCart ?? false,
+      submitting: isOrderSubmitInFlight(),
+    });
+    if (transition.blocked) return false;
+    if (!transition.shouldReset) return true;
+    if (transition.needsConfirm) {
+      const discard = await confirm(t('floorDiscardMessage', { count: cart.itemCount() }), {
+        title: t('floorDiscardTitle'),
+        confirmLabel: t('floorDiscardConfirm'),
+        destructive: true,
+      });
+      if (!discard || isOrderSubmitInFlight()) return false;
+    }
+    setPendingOrder(null);
+    cart.clearCart();
+    return true;
+  };
+
+  const handleFloorSelectFree = async (table: Table) => {
+    if (isOrderSubmitInFlight()) return;
+    if (!(await leaveOrderForFloorTarget('dine_in', table.id))) return;
+    if (cart.orderType !== 'dine_in') cart.setOrderType('dine_in');
+    const reservedCustomer =
+      table.status === 'reserved' && table.reservation_customer_id
+        ? {
+            id: table.reservation_customer_id,
+            name: table.reservation_customer_name ?? '',
+            phone: table.reservation_customer_phone ?? '',
+          }
+        : null;
+    handleSelectAvailableTable(table.id, reservedCustomer);
+    setUserNavigatedPosView(true);
+    setPosView('menu');
+  };
+
+  const handleFloorSelectHeld = async (tableId: string) => {
+    if (isOrderSubmitInFlight()) return;
+    if (!(await leaveOrderForFloorTarget('dine_in', tableId, { replacesCart: true }))) return;
+    await handleSelectHeldTable(tableId);
+    setUserNavigatedPosView(true);
+    setPosView('menu');
+  };
+
+  const handleFloorStartOrderType = async (orderType: 'takeaway' | 'delivery' | 'online') => {
+    if (isOrderSubmitInFlight()) return;
+    if (!(await leaveOrderForFloorTarget(orderType, null))) return;
+    cart.setOrderType(orderType);
+    cart.setTableId(null);
+    setUserNavigatedPosView(true);
+    setPosView('menu');
+  };
+
+  const handleAddItemsToOrder = async (table: Table, order: Order) => {
+    if (isOrderSubmitInFlight()) return;
+    if (
+      !(await leaveOrderForFloorTarget('dine_in', table.id, {
+        targetPendingOrderId: order.id,
+      }))
+    ) {
+      return;
+    }
     setCheckoutTable(null);
     cart.setTableId(table.id);
     cart.setOrderType('dine_in');
     cart.setGuestCount(order.guest_count || 1);
     cart.setOrderNotes(order.special_instructions || '');
     setPendingOrder(order);
+    setUserNavigatedPosView(true);
+    setPosView('menu');
     toast(`${t('addingItemsToOrder', { number: order.order_number })} ${t('placeOrderReady')}`, {
       icon: 'ℹ️',
     });
@@ -3852,9 +4066,8 @@ export default function POSPage() {
           originContext,
         );
     } finally {
-      if (isSessionCurrent() && activeSubmissionTokenRef.current === submissionToken) {
+      if (releaseSubmissionToken(activeSubmissionTokenRef, submissionToken)) {
         setSubmitting(false);
-        activeSubmissionTokenRef.current = null;
       }
     }
   };
@@ -3891,6 +4104,7 @@ export default function POSPage() {
   };
 
   const handleAddItemsToScheduledOrder = (order: Order) => {
+    if (isOrderSubmitInFlight()) return;
     setShowScheduledOrders(false);
     setCheckoutTable(null);
     cart.setTableId(null);
@@ -3901,6 +4115,8 @@ export default function POSPage() {
     cart.setDeliveryNote('');
     cart.setOrderNotes(order.special_instructions || '');
     setPendingOrder(order);
+    setUserNavigatedPosView(true);
+    setPosView('menu');
     toast(`${t('addingItemsToOrder', { number: order.order_number })} ${t('placeOrderReady')}`, {
       icon: 'ℹ️',
     });
@@ -3957,6 +4173,7 @@ export default function POSPage() {
   );
 
   const cartPanelProps = {
+    hideOrderTypeTabs: tableFirst,
     tables,
     currency,
     submitting,
@@ -4538,7 +4755,9 @@ export default function POSPage() {
       <PosTopbar
         products={products}
         onTopItemSelect={handleProductClick}
-        showTableButton={isRestaurant && cart.orderType === 'dine_in' && tablesRequired}
+        showTableButton={
+          isRestaurant && cart.orderType === 'dine_in' && tablesRequired && !tableFirst
+        }
         tableName={tables.find((tbl) => tbl.id === cart.tableId)?.name ?? null}
         onShowTablePicker={() => setShowTablePicker(true)}
         onActionsMenuOpenChange={setActionsMenuOpen}
@@ -4601,33 +4820,91 @@ export default function POSPage() {
         }}
       />
 
-      {/* Main content area */}
-      <div className="flex flex-1 min-h-0 overflow-hidden px-3 py-2 sm:px-4 sm:py-2.5 gap-3 sm:gap-4">
-        {/* Product Grid — full width on mobile, flex-1 on desktop */}
-        <div className="flex-1 min-w-0 h-full flex flex-col">
-          <ProductGrid
-            categories={categories}
-            products={products}
-            selectedCategory={selectedCategory}
-            setSelectedCategory={setSelectedCategory}
-            search={search}
-            setSearch={setSearch}
-            currency={currency}
-            onProductClick={handleProductClick}
-            onScannedVariant={handleScannedVariant}
-            onScaledProduct={(product, quantity) => cart.addItem(product, quantity)}
-            sidebarOpen={leftSidebarOpen}
-            categorySort={categorySort}
-            itemSort={itemSort}
-            collapseCategories
+      {tableFirst && !showFloor && (
+        <div className="flex items-center gap-3 px-3 pt-2 sm:px-4 animate-in fade-in slide-in-from-top-1 duration-200">
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={() => {
+              if (isOrderSubmitInFlight()) return;
+              setUserNavigatedPosView(true);
+              setPosView('floor');
+            }}
+            className="touch-target inline-flex items-center gap-2 rounded-xl border border-border bg-card px-3.5 text-sm font-medium text-foreground transition-colors hover:border-brand hover:text-brand disabled:opacity-50 disabled:pointer-events-none"
+          >
+            <ArrowLeft size={16} className="rtl-flip" />
+            {tNav('tables')}
+          </button>
+          <span
+            data-testid="pos-order-context"
+            className="inline-flex items-center gap-2 rounded-xl bg-brand/10 px-3.5 py-2 text-sm font-semibold text-brand"
+          >
+            {cart.orderType === 'dine_in'
+              ? `${tables.find((tbl) => tbl.id === cart.tableId)?.name ?? ''} · ${t('orderTypeDineIn')}`.replace(
+                  /^ · /,
+                  '',
+                )
+              : cart.orderType === 'delivery'
+                ? t('orderTypeDelivery')
+                : cart.orderType === 'online'
+                  ? t('orderTypeOnline')
+                  : t('orderTypeTakeaway')}
+          </span>
+        </div>
+      )}
+
+      {showFloor ? (
+        <div className="flex flex-1 min-h-0 overflow-hidden px-3 py-2 sm:px-4 sm:py-2.5">
+          <TableFloorView
+            tables={tables}
+            unsentItemCount={cart.itemCount()}
+            unsentTableName={
+              cart.orderType === 'dine_in'
+                ? (tables.find((tbl) => tbl.id === cart.tableId)?.name ?? null)
+                : null
+            }
+            onSelectFree={handleFloorSelectFree}
+            onSelectOccupied={handleSelectOccupiedTable}
+            onSelectHeld={handleFloorSelectHeld}
+            onStartTakeaway={() => handleFloorStartOrderType('takeaway')}
+            onStartDelivery={() => handleFloorStartOrderType('delivery')}
+            onStartOnline={() => handleFloorStartOrderType('online')}
+            layout={posFloorLayout}
+            onContinueOrder={() => {
+              if (isOrderSubmitInFlight()) return;
+              setUserNavigatedPosView(true);
+              setPosView('menu');
+            }}
           />
         </div>
+      ) : (
+        <div className="flex flex-1 min-h-0 overflow-hidden px-3 py-2 sm:px-4 sm:py-2.5 gap-3 sm:gap-4">
+          {/* Product Grid — full width on mobile, flex-1 on desktop */}
+          <div className="flex-1 min-w-0 h-full flex flex-col">
+            <ProductGrid
+              categories={categories}
+              products={products}
+              selectedCategory={selectedCategory}
+              setSelectedCategory={setSelectedCategory}
+              search={search}
+              setSearch={setSearch}
+              currency={currency}
+              onProductClick={handleProductClick}
+              onScannedVariant={handleScannedVariant}
+              onScaledProduct={(product, quantity) => cart.addItem(product, quantity)}
+              sidebarOpen={leftSidebarOpen}
+              categorySort={categorySort}
+              itemSort={itemSort}
+              collapseCategories
+            />
+          </div>
 
-        {/* Desktop Cart — always open, hidden on mobile */}
-        <div className="hidden md:flex md:w-80 md:shrink-0 h-full">
-          <CartPanel {...cartPanelProps} />
+          {/* Desktop Cart — always open, hidden on mobile */}
+          <div className="hidden md:flex md:w-80 md:shrink-0 h-full">
+            <CartPanel {...cartPanelProps} />
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Mobile: Floating Cart Button + Bottom Sheet — outside flex container */}
       <Drawer open={mobileCartOpen} onOpenChange={setMobileCartOpen}>

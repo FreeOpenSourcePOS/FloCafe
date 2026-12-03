@@ -291,6 +291,8 @@ function businessShape(s: Record<string, string>) {
     billing_type: s.billing_type || 'postpaid',
     service_model: s.service_model || 'finedine',
     tables_required: s.tables_required !== 'false',
+    pos_home_view: s.pos_home_view === 'tables' ? 'tables' : 'menu',
+    pos_floor_layout: s.pos_floor_layout === 'floorplan' ? 'floorplan' : 'grid',
     tax_registered: s.tax_registered === 'true' || s.tax_registered === '1',
     bill_show_name: s.bill_show_name !== 'false',
     bill_show_address: s.bill_show_address !== 'false',
@@ -385,6 +387,8 @@ router.put('/business', requirePermission('settings.manage'), (req: Request, res
       billing_type,
       service_model,
       tables_required,
+      pos_home_view,
+      pos_floor_layout,
       tax_registered,
       bill_show_name,
       bill_show_address,
@@ -410,6 +414,16 @@ router.put('/business', requirePermission('settings.manage'), (req: Request, res
 
     if (service_model !== undefined && !VALID_SERVICE_MODELS.has(service_model)) {
       return res.status(400).json({ error: 'Invalid service model' });
+    }
+    if (pos_home_view !== undefined && pos_home_view !== 'tables' && pos_home_view !== 'menu') {
+      return res.status(400).json({ error: 'Invalid POS home screen' });
+    }
+    if (
+      pos_floor_layout !== undefined &&
+      pos_floor_layout !== 'grid' &&
+      pos_floor_layout !== 'floorplan'
+    ) {
+      return res.status(400).json({ error: 'Invalid POS table layout' });
     }
 
     let normalizedReceiptLogo: string | undefined = undefined;
@@ -547,6 +561,8 @@ router.put('/business', requirePermission('settings.manage'), (req: Request, res
         billing_type,
         service_model,
         tables_required: effectiveServiceModel === 'hybrid' ? true : tables_required,
+        pos_home_view,
+        pos_floor_layout,
         tax_registered,
         bill_show_name,
         bill_show_address,

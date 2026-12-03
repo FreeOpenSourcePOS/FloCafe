@@ -138,6 +138,39 @@ notices, inline issues, refresh errors, storage warnings, and in-flight resoluti
 scoped to the selected `(tenantId, actorId, orderId)` so switching orders or identities clears
 transient notices and ignores late-settling responses from another order.
 
+### The POS opens on the table floor or the menu
+
+The store setting `pos_home_view` (`tables` or `menu`; a missing value reads as `menu`, so an
+upgraded install keeps the classic screen) chooses where `/pos` opens. Each device can override it
+under Settings → General → "This terminal"; the override lives in `localStorage` per store
+(`flocafe_pos_home_view_<storeId>`) and is never synced to the server.
+[`resolvePosHomeView()`](../../frontend/src/lib/pos-home-view.ts) applies a capability gate before
+either choice: a non-restaurant, `tables_required` off, no active tables, or a user without
+`tables.view` and `orders.create` always gets the menu, and a multi-counter `payment` counter opens
+the menu even when this terminal prefers tables.
+
+The floor ([`TableFloorView`](../../frontend/src/components/pos/TableFloorView.tsx)) is a view state
+inside `/pos`, not a route. The store setting `pos_floor_layout` picks how it draws tables: `grid`
+(the default, also used for a missing value) shows one card per table with a small seat drawing, a
+status pill, seats, seated time and the open order total; `floorplan` uses the same shapes, chairs
+and status colours as the Tables page floor plan
+([`floorplan-geometry.ts`](../../frontend/src/components/tables/floorplan-geometry.ts)), keeping saved
+positions and arranging unplaced tables automatically. Tapping a free or reserved table selects it
+for a dine-in order and opens the menu; tapping an occupied table opens the existing
+`TableCheckoutModal`; Takeaway, Delivery and Online start those order types. Picking a different
+table or order type than the one in the cart starts a fresh cart: it drops the cart's table and
+any "add items" target, and asks before discarding unsent items. While an order is open in
+table-first mode, the order-type tabs and the top-bar table button are hidden and a "← Tables"
+header names the table or order type, because the type was chosen on the floor. After an order is
+placed, sent to payment, or paid at prepaid checkout, the POS returns to the floor. When the
+resolved home is the menu, `/pos` shows the classic screen with no floor controls. The home screen is
+chosen once per store, after tables load, and stays on the menu when the cart already holds an
+order, so neither a slow table load nor a later settings sync moves the cashier away from an open
+order. While the floor is visible and the window is focused, the POS refreshes tables every ten
+seconds without order items, which the floor does not show. The floor and the table picker share
+`posTableStatus()`, so a table with an open order shows as occupied, and its checkout stays
+reachable, whatever its stored status, including `cleaning`.
+
 ### Split-check availability is a state, not a hidden button
 
 The POS payment modal consolidates equal-amount shares and item-based check splitting into a unified

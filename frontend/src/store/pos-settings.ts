@@ -3,6 +3,12 @@ import { persist } from 'zustand/middleware';
 import type { Language } from '@/lib/i18n';
 import { defaultPrintLanguagePolicy } from '@print/policy';
 import type { KotLanguagePolicy, ReceiptLanguagePolicy } from '@print/types';
+import {
+  normalizePosFloorLayout,
+  normalizePosHomeView,
+  type PosFloorLayout,
+  type PosHomeView,
+} from '@/lib/pos-home-view';
 
 export type PaperSize = 'thermal58' | 'thermal80';
 export type PrinterPrintMode = 'escpos' | 'browser';
@@ -66,6 +72,8 @@ export interface PosSettingsState {
   billingType: 'postpaid' | 'prepaid';
   serviceModel: ServiceModel;
   tablesRequired: boolean;
+  posHomeView: PosHomeView;
+  posFloorLayout: PosFloorLayout;
   // UI language synced from tenant on auth load with browser default fallback.
   language: Language;
   // Printer settings
@@ -148,6 +156,8 @@ export interface PosSettingsState {
   setBillingType: (v: 'postpaid' | 'prepaid') => void;
   setServiceModel: (v: ServiceModel) => void;
   setTablesRequired: (v: boolean) => void;
+  setPosHomeView: (v: PosHomeView) => void;
+  setPosFloorLayout: (v: PosFloorLayout) => void;
   setPrinterUseUnicode: (v: boolean) => void;
   setPrinterArabicShaping: (v: boolean) => void;
   setPrinterTrimDecimals: (v: boolean) => void;
@@ -199,6 +209,8 @@ export interface ReceiptSettingsHydrationData {
   serviceModel?: string | null;
   tables_required?: boolean | string | null;
   tablesRequired?: boolean | string | null;
+  pos_home_view?: string | null;
+  pos_floor_layout?: string | null;
   auto_lock_minutes?: number | string | null;
   autoLockMinutes?: number | string | null;
 }
@@ -212,6 +224,8 @@ export const usePosSettingsStore = create<PosSettingsState>()(
       billingType: 'postpaid',
       serviceModel: 'finedine',
       tablesRequired: true,
+      posHomeView: 'menu',
+      posFloorLayout: 'grid',
       language: 'en',
       // Printer defaults
       printerPaperSize: 'thermal58',
@@ -292,6 +306,8 @@ export const usePosSettingsStore = create<PosSettingsState>()(
       setBillingType: (v) => set({ billingType: v }),
       setServiceModel: (v) => set({ serviceModel: v }),
       setTablesRequired: (v) => set({ tablesRequired: v }),
+      setPosHomeView: (v) => set({ posHomeView: v }),
+      setPosFloorLayout: (v) => set({ posFloorLayout: v }),
       setPrinterUseUnicode: (v) => set({ printerUseUnicode: v }),
       setPrinterArabicShaping: (v) => set({ printerArabicShaping: v }),
       setPrinterTrimDecimals: (v) => set({ printerTrimDecimals: v }),
@@ -407,6 +423,12 @@ export const usePosSettingsStore = create<PosSettingsState>()(
           if (tablesReq !== undefined && tablesReq !== null) {
             updates.tablesRequired =
               typeof tablesReq === 'boolean' ? tablesReq : tablesReq !== 'false';
+          }
+          if (d.pos_home_view !== undefined && d.pos_home_view !== null) {
+            updates.posHomeView = normalizePosHomeView(d.pos_home_view);
+          }
+          if (d.pos_floor_layout !== undefined && d.pos_floor_layout !== null) {
+            updates.posFloorLayout = normalizePosFloorLayout(d.pos_floor_layout);
           }
           const autoLock = d.auto_lock_minutes ?? d.autoLockMinutes;
           if (autoLock !== undefined && autoLock !== null) {

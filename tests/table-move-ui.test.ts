@@ -42,6 +42,7 @@ const authState = {
   user: { id: 'usr-1', name: 'Staff' },
 };
 
+const heldTableIds = new Set<string>();
 const mocks: Record<string, unknown> = {
   'use-intl': {
     useTranslations:
@@ -82,6 +83,9 @@ const mocks: Record<string, unknown> = {
     List: () => null,
     ShoppingCart: () => null,
     Printer: () => null,
+    Bike: () => null,
+    Globe: () => null,
+    ShoppingBag: () => null,
   },
   '@/lib/api': {
     __esModule: true,
@@ -95,6 +99,9 @@ const mocks: Record<string, unknown> = {
         return { data: { success: true } };
       },
     },
+  },
+  '@/store/held-orders': {
+    useHeldOrdersStore: () => ({ hasHeldOrder: (id: string) => heldTableIds.has(id) }),
   },
   '@/store/auth': {
     useAuthStore: (selector?: (state: typeof authState) => unknown) =>
@@ -117,6 +124,8 @@ moduleApi._load = function (request: string, parent: any, isMain: boolean) {
 
 const MoveTableModalModule = require('../frontend/src/components/tables/MoveTableModal');
 const MoveTableModal = MoveTableModalModule.default;
+const TablePickerModalModule = require('../frontend/src/components/pos/TablePickerModal');
+const TableFloorViewModule = require('../frontend/src/components/pos/TableFloorView');
 
 function mockTable(
   id: string,
@@ -298,12 +307,166 @@ function testServerStandaloneMoveTableSafeguards() {
   console.log('  ✓ MoveTableModal custom formatPrice and apiClient rendering verified');
 }
 
+function testTablePickerTreatsOpenOrderAsOccupied() {
+  const { posTableStatus } = TablePickerModalModule;
+  const TablePickerModal = TablePickerModalModule.default;
+  const openOrder = { id: 7, order_number: 'ORD-OPEN-7' };
+  const freedWithOrder = {
+    ...mockTable('tbl-freed', 'T9', 'available'),
+    current_order: openOrder,
+  };
+  assert.equal(
+    posTableStatus(freedWithOrder),
+    'occupied',
+    'a free-marked table with an open order is occupied',
+  );
+  assert.equal(
+    posTableStatus({ ...mockTable('tbl-res', 'T8', 'reserved'), activeOrder: openOrder }),
+    'occupied',
+    'a reserved-marked table with an open order is occupied',
+  );
+  assert.equal(
+    posTableStatus(mockTable('tbl-free', 'T7', 'available')),
+    'available',
+    'a free table stays available',
+  );
+  assert.equal(
+    posTableStatus({ ...mockTable('tbl-clean', 'T6', 'cleaning'), current_order: openOrder }),
+    'occupied',
+    'a cleaning-marked table with an open order is occupied, so its checkout stays reachable',
+  );
+  assert.equal(
+    posTableStatus(mockTable('tbl-clean-empty', 'T5', 'cleaning')),
+    'cleaning',
+    'a cleaning table with no order stays cleaning',
+  );
+
+  const selected: string[] = [];
+  const element = TablePickerModal({
+    tables: [freedWithOrder],
+    selectedTableId: null,
+    onSelectAvailable: () => selected.push('available'),
+    onSelectOccupied: () => selected.push('occupied'),
+    onSelectHeld: () => selected.push('held'),
+    onPlaceOrder: () => undefined,
+    onHoldTable: () => undefined,
+    onClose: () => undefined,
+  });
+  const markup = ReactDOMServer.renderToStaticMarkup(element);
+  assert.ok(markup.includes('pos.tableOccupied'), 'the picker badges the table as occupied');
+  assert.ok(markup.includes('#ORD-OPEN-7'), 'the picker shows the open order number');
+
+  const findButton = (node: any): any => {
+    if (!node || typeof node !== 'object') return null;
+    if (node.type === 'button' && node.key === 'tbl-freed') return node;
+    const children = node.props?.children;
+    for (const child of Array.isArray(children) ? children.flat(Infinity) : [children]) {
+      const found = findButton(child);
+      if (found) return found;
+    }
+    return null;
+  };
+  findButton(element).props.onClick();
+  assert.deepEqual(selected, ['occupied'], 'tapping the table opens its existing order');
+
+  console.log('  ✓ TablePickerModal treats a table with an open order as occupied');
+}
+
+function testTableFloorViewOccupiedPrecedenceAndFloorplanScale() {
+  const TableFloorView = TableFloorViewModule.default;
+  const occupiedWithHeld = {
+    ...mockTable('tbl-both', 'T1', 'occupied', 'Main', 4, {
+      id: 21,
+      order_number: 'ORD-21',
+      total: 42.5,
+    }),
+    position_x: 25,
+    position_y: 40,
+  };
+  const heldOnly = {
+    ...mockTable('tbl-held', 'T2', 'available', 'Main', 4),
+    position_x: 65,
+    position_y: 40,
+  };
+  heldTableIds.clear();
+  heldTableIds.add('tbl-both');
+  heldTableIds.add('tbl-held');
+
+  try {
+    const gridMarkup = ReactDOMServer.renderToStaticMarkup(
+      React.createElement(TableFloorView, {
+        tables: [occupiedWithHeld, heldOnly],
+        unsentItemCount: 0,
+        unsentTableName: null,
+        onSelectFree: () => undefined,
+        onSelectOccupied: () => undefined,
+        onSelectHeld: () => undefined,
+        onStartTakeaway: () => undefined,
+        onStartDelivery: () => undefined,
+        onStartOnline: () => undefined,
+        onContinueOrder: () => undefined,
+        layout: 'grid',
+      }),
+    );
+
+    assert.ok(
+      gridMarkup.includes('aria-label="T1 — tables.statusOccupied"'),
+      'table with both open order and local held draft renders as occupied',
+    );
+    assert.ok(
+      gridMarkup.includes('$42.50'),
+      'occupied table with local held draft still displays its open order total',
+    );
+    assert.ok(
+      gridMarkup.includes('aria-label="T2 — tables.statusHeld"'),
+      'table with only a local held draft renders as held',
+    );
+
+    const floorplanMarkup = ReactDOMServer.renderToStaticMarkup(
+      React.createElement(TableFloorView, {
+        tables: [occupiedWithHeld, heldOnly],
+        unsentItemCount: 0,
+        unsentTableName: null,
+        onSelectFree: () => undefined,
+        onSelectOccupied: () => undefined,
+        onSelectHeld: () => undefined,
+        onStartTakeaway: () => undefined,
+        onStartDelivery: () => undefined,
+        onStartOnline: () => undefined,
+        onContinueOrder: () => undefined,
+        layout: 'floorplan',
+      }),
+    );
+
+    assert.ok(
+      floorplanMarkup.includes('width:1000px'),
+      'floorplan layout renders placed tables in the 1000-unit virtual coordinate space',
+    );
+    assert.ok(
+      floorplanMarkup.includes('width:96px;height:96px'),
+      'placed 4-seat table uses base 1x geometry inside the scaled virtual canvas instead of fixed 1.3x',
+    );
+    assert.ok(
+      !floorplanMarkup.includes('width:124.8px'),
+      'placed tables no longer use the fixed 1.3 scale',
+    );
+  } finally {
+    heldTableIds.clear();
+  }
+
+  console.log(
+    '  ✓ TableFloorView prioritizes occupied over held and scales placed tables via virtual canvas',
+  );
+}
+
 async function main() {
   console.log('Table Move UI tests');
   try {
     testMoveTableModalRendering();
     testMoveTableModalFilteringAndEdgeCases();
     testServerStandaloneMoveTableSafeguards();
+    testTablePickerTreatsOpenOrderAsOccupied();
+    testTableFloorViewOccupiedPrecedenceAndFloorplanScale();
   } finally {
     moduleApi._load = originalLoad;
     moduleApi._resolveFilename = originalResolveFilename;

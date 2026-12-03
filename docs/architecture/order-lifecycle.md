@@ -76,7 +76,12 @@ Order numbers are allocated inside the transaction. Request replay follows the
 Soft-deleted or inactive products, missing or inactive tables, dine-in tables that already have an
 active order, and missing, inactive, or anonymized customers are rejected (`409`).
 The order starts `pending` with its totals snapshotted, and a `dine_in` order with a table marks the
-table `occupied`.
+table `occupied`. A table holds one open order: creating another `dine_in` order for a table that
+already has an active (not `completed` or `cancelled`) order returns `409` with code `table_occupied`
+and display code `table_has_active_order`, naming the open order, checked inside the same
+transaction, so a second terminal adds items to the open order instead. The POS table picker treats
+any table with an open order as occupied, whatever its stored status, so it opens the existing order
+instead of offering the table as free.
 
 ## Scheduled orders and kitchen release
 

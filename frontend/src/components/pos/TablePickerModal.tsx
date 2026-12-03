@@ -5,11 +5,17 @@ import type { Table } from '@/lib/types';
 import { useHeldOrdersStore } from '@/store/held-orders';
 import { useTranslations, type AppConfig } from 'use-intl';
 import { TableTurnoverBadge } from '@/components/tables/TableTurnoverBadge';
+import { posTableStatus } from '@/lib/pos-home-view';
+
+export { posTableStatus };
 
 interface Props {
   tables: Table[];
   selectedTableId: string | null;
-  onSelectAvailable: (tableId: string, customer?: { id: string; name: string; phone: string } | null) => void;
+  onSelectAvailable: (
+    tableId: string,
+    customer?: { id: string; name: string; phone: string } | null,
+  ) => void;
   onSelectOccupied: (table: Table) => void;
   onSelectHeld: (tableId: string) => void;
   onPlaceOrder: () => void;
@@ -19,16 +25,42 @@ interface Props {
 
 type PosKey = keyof AppConfig['Messages']['pos'];
 
-const statusStyles: Record<string, { border: string; badge: string; badgeKey: PosKey | null }> = {
+export const statusStyles: Record<
+  string,
+  { border: string; badge: string; badgeKey: PosKey | null }
+> = {
   available: { border: 'border-border hover:border-brand/40', badge: '', badgeKey: null },
-  occupied: { border: 'border-orange-300 dark:border-orange-800/40 bg-orange-50 dark:bg-orange-950/40', badge: 'bg-orange-500', badgeKey: 'tableOccupied' },
-  reserved: { border: 'border-yellow-300 dark:border-yellow-800/40 bg-yellow-50 dark:bg-yellow-950/40', badge: 'bg-yellow-500', badgeKey: 'tableReserved' },
-  cleaning: { border: 'border-gray-300 dark:border-border bg-muted', badge: 'bg-gray-500', badgeKey: 'tableCleaning' },
-  held: { border: 'border-blue-400 dark:border-blue-800/40 bg-blue-50 dark:bg-blue-950/40', badge: 'bg-blue-500', badgeKey: 'tableHeld' },
+  occupied: {
+    border: 'border-orange-300 dark:border-orange-800/40 bg-orange-50 dark:bg-orange-950/40',
+    badge: 'bg-orange-500',
+    badgeKey: 'tableOccupied',
+  },
+  reserved: {
+    border: 'border-yellow-300 dark:border-yellow-800/40 bg-yellow-50 dark:bg-yellow-950/40',
+    badge: 'bg-yellow-500',
+    badgeKey: 'tableReserved',
+  },
+  cleaning: {
+    border: 'border-gray-300 dark:border-border bg-muted',
+    badge: 'bg-gray-500',
+    badgeKey: 'tableCleaning',
+  },
+  held: {
+    border: 'border-blue-400 dark:border-blue-800/40 bg-blue-50 dark:bg-blue-950/40',
+    badge: 'bg-blue-500',
+    badgeKey: 'tableHeld',
+  },
 };
 
 export default function TablePickerModal({
-  tables, selectedTableId, onSelectAvailable, onSelectOccupied, onSelectHeld, onPlaceOrder, onHoldTable, onClose,
+  tables,
+  selectedTableId,
+  onSelectAvailable,
+  onSelectOccupied,
+  onSelectHeld,
+  onPlaceOrder,
+  onHoldTable,
+  onClose,
 }: Props) {
   const heldOrders = useHeldOrdersStore();
   const t = useTranslations('pos');
@@ -38,14 +70,20 @@ export default function TablePickerModal({
       onSelectHeld(table.id);
       return;
     }
-    if (table.status === 'occupied') {
+    const status = posTableStatus(table);
+    if (status === 'occupied') {
       onSelectOccupied(table);
       return;
     }
-    if (table.status === 'available' || table.status === 'reserved') {
-      const customer = table.status === 'reserved' && table.reservation_customer_id
-        ? { id: table.reservation_customer_id, name: table.reservation_customer_name ?? '', phone: table.reservation_customer_phone ?? '' }
-        : null;
+    if (status === 'available' || status === 'reserved') {
+      const customer =
+        status === 'reserved' && table.reservation_customer_id
+          ? {
+              id: table.reservation_customer_id,
+              name: table.reservation_customer_name ?? '',
+              phone: table.reservation_customer_phone ?? '',
+            }
+          : null;
       onSelectAvailable(table.id, customer);
       return;
     }
@@ -56,7 +94,11 @@ export default function TablePickerModal({
       <div className="bg-card rounded-2xl p-6 w-full max-w-lg max-h-[80vh] overflow-y-auto">
         <div className="flex justify-between items-center mb-4">
           <h2 className="text-lg font-bold">{t('selectTable')}</h2>
-          <button onClick={onClose} className="touch-target rounded-full text-gray-400 hover:text-muted-foreground active:bg-muted" aria-label={t('close')}>
+          <button
+            onClick={onClose}
+            className="touch-target rounded-full text-gray-400 hover:text-muted-foreground active:bg-muted"
+            aria-label={t('close')}
+          >
             <X size={20} />
           </button>
         </div>
@@ -65,8 +107,9 @@ export default function TablePickerModal({
           {tables.map((table) => {
             const isHeld = heldOrders.hasHeldOrder(table.id);
             const isSelected = selectedTableId === table.id;
-            const style = statusStyles[table.status] || statusStyles.available;
-            const isDisabled = table.status === 'cleaning';
+            const status = posTableStatus(table);
+            const style = statusStyles[status] || statusStyles.available;
+            const isDisabled = status === 'cleaning';
 
             return (
               <button
@@ -87,19 +130,25 @@ export default function TablePickerModal({
                   </span>
                 )}
                 {!isHeld && style.badgeKey && (
-                  <span className={`absolute -top-2 -end-2 ${style.badge} text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold`}>
+                  <span
+                    className={`absolute -top-2 -end-2 ${style.badge} text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold`}
+                  >
                     {t(style.badgeKey)}
                   </span>
                 )}
                 <p className="font-bold text-foreground">{table.name}</p>
-                <p className="text-xs text-muted-foreground">{t('tableSeats', { count: table.capacity })}</p>
-                {table.status === 'occupied' && (table.current_order || table.activeOrder) && (
+                <p className="text-xs text-muted-foreground">
+                  {t('tableSeats', { count: table.capacity })}
+                </p>
+                {status === 'occupied' && (table.current_order || table.activeOrder) && (
                   <p className="text-xs text-orange-600 font-medium mt-1">
                     #{(table.current_order || table.activeOrder)?.order_number}
                   </p>
                 )}
-                {table.status === 'occupied' && table.seated_at && (
-                  <div className="mt-1"><TableTurnoverBadge seatedAt={table.seated_at} /></div>
+                {status === 'occupied' && table.seated_at && (
+                  <div className="mt-1">
+                    <TableTurnoverBadge seatedAt={table.seated_at} />
+                  </div>
                 )}
               </button>
             );

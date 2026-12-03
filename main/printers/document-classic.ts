@@ -62,6 +62,8 @@ import {
   type TaxBreakdownBlock,
   type TextDirection,
   type TotalsBlock,
+  felThermalText,
+  layoutFelBlock,
   layoutStyledUnit,
   optionalPaymentAmount,
   paymentDisplayRows,
@@ -180,6 +182,7 @@ export function buildBillPrintData(
         business?.points_balance === null || business?.points_balance === undefined
           ? null
           : Number(business.points_balance) || 0,
+      ...(bill?.fel?.print ? { fel: bill.fel.print } : {}),
     },
     business: {
       name: String(business?.name ?? ''),
@@ -1092,6 +1095,33 @@ export function renderBillDocumentToClassicLines(
         }
         break;
       }
+      case 'fel': {
+        const segment = segmentOf('fel');
+        segment.main.push(dash);
+        segment.sourceLines.main.push(dash);
+        segment.sourceControlLines.main.push(dash);
+        segment.sourceLayouts.main.push(undefined);
+        for (const paragraph of layoutFelBlock(block.snapshot, cols)) {
+          const start = segment.main.length;
+          const bold = paragraph.style === 'title';
+          for (const line of paragraph.lines) {
+            const text = felThermalText(line, options.capabilities);
+            segment.main.push(
+              paragraph.style === 'left'
+                ? text
+                : `{CENTER}${bold ? '{BOLD}' : ''}${text}${bold ? '{/BOLD}' : ''}{/CENTER}`,
+            );
+          }
+          segment.sourceLines.main.push(paragraph.source);
+          segment.sourceControlLines.main.push(segment.main[start] ?? '');
+          segment.sourceLayouts.main.push(undefined);
+        }
+        segment.main.push(dash);
+        segment.sourceLines.main.push(dash);
+        segment.sourceControlLines.main.push(dash);
+        segment.sourceLayouts.main.push(undefined);
+        break;
+      }
       case 'message': {
         const segment = segmentOf('message');
         if (block.reprintBanner) {
@@ -1164,6 +1194,7 @@ export function renderBillDocumentToClassicLines(
     'item-table',
     'totals',
     'tax-breakdown',
+    'fel',
     'payments',
     'message',
   ];
@@ -1238,6 +1269,7 @@ export function renderBillDocumentToClassicLines(
     emit('item-table', 'main');
     emit('totals', 'main');
     emit('tax-breakdown', 'main');
+    emit('fel', 'main');
     emit('payments', 'main');
     emit('message', 'main');
     emit('totals', 'post');

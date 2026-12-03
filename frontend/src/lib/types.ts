@@ -1,6 +1,7 @@
 import type { Language } from '@/lib/i18n';
 import type { CurrencyDisplay, DigitMode, CalendarMode } from '@/lib/countries';
 import type { PermissionId } from '../../../shared/permissions';
+import type { FelPrintSnapshot } from '@print/document';
 
 export interface User {
   id: number;
@@ -324,6 +325,8 @@ export interface Bill {
   tax_breakdown?: { title: string; rate: number; amount: number }[] | null;
   tax_snapshot?: TaxSnapshot[] | TaxSnapshot | null;
   order?: Order;
+  /** FEL (Guatemala) view from GET /api/bills/:id; only `print` is read by receipts. */
+  fel?: { print?: FelPrintSnapshot | null } | null;
   /** Loyalty points credited for this bill when supplied by a bill/order API. */
   points_earned?: number;
   /** Loyalty points debited for this bill when supplied by a bill/order API. */

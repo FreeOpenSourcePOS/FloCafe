@@ -18,10 +18,13 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 import {
+  applyMerchantTemplate,
   buildBillDocument,
   bilingualLabel,
   directionalText,
   getBlock,
+  isPrintDocument,
+  layoutFelBlock,
   optionalPaymentAmount,
   paymentDisplayRows,
   projectCashTender,
@@ -37,6 +40,7 @@ import {
 import { renderBillDocumentToCompactLines } from '../main/printers/document-compact';
 import { receiptDocumentLines } from '../main/printers/thermal';
 import { GENERIC_THERMAL_CAPABILITIES } from '../shared/print/thermal-capabilities';
+import { displayCellWidth } from '../shared/print/width';
 import { buildParityFixtures } from './print-parity.test';
 
 // ---------------------------------------------------------------------------
@@ -1477,6 +1481,102 @@ console.log('\n▶ Large bold Order Number banner on customer receipts');
     'generateBillHtml omits .order-number-banner when showLargeOrderNumber is false',
   );
   ok('frontend thermal encoders and browser HTML receipt render/omit large bold # banner');
+}
+
+console.log('\n▶ FEL block');
+{
+  const snapshot = {
+    mode: 'certified' as const,
+    title: 'FACTURA',
+    emitter: {
+      nombreComercial: 'Cafe Flo',
+      razonSocial: 'Flo Cafe, S.A.',
+      nit: '1234567K',
+      direccion: 'Zona 1',
+    },
+    rows: [
+      { label: 'Serie', value: 'A1B2C3D4' },
+      { label: 'Autorización', value: '3F2504E0-4F89-41D3-9A0C-0305E82C3301' },
+    ],
+    phrases: ['Certificador: Ainnova / GuateFacturas'],
+    legend: null,
+    tipNote: null,
+  };
+  const withFel = buildBillDocument(makePrintData({ bill: { fel: snapshot } }), makeContext());
+  const kinds = withFel.blocks.map((block) => block.kind);
+  assert(kinds.indexOf('fel') > kinds.indexOf('totals'), 'fel block follows totals');
+  assert(kinds.indexOf('fel') < kinds.indexOf('payments'), 'fel block precedes payments');
+  assert.deepEqual(
+    blockOf(withFel, 'fel').snapshot,
+    snapshot,
+    'fel snapshot passes through verbatim',
+  );
+  assert(isPrintDocument(withFel), 'a document carrying a fel block validates');
+  ok('buildBillDocument places fel block after totals when bill.fel present');
+
+  const withoutFel = buildBillDocument(makePrintData(), makeContext());
+  assert(!withoutFel.blocks.some((block) => block.kind === 'fel'), 'no fel block without bill.fel');
+  assert.equal(
+    withoutFel.blocks.length,
+    8,
+    'document without FEL keeps the eight canonical blocks',
+  );
+  assert(isPrintDocument(withoutFel), 'a document without fel still validates');
+  ok('no fel block when absent');
+
+  const merchantDoc = applyMerchantTemplate(withFel, {
+    blocks: [{ kind: 'item-table' }, { kind: 'totals' }, { kind: 'message' }],
+  } as any);
+  assert.deepEqual(
+    merchantDoc.blocks.map((block) => block.kind),
+    ['item-table', 'totals', 'fel', 'message'],
+    'a merchant template cannot drop the legal fel block',
+  );
+  ok('merchant templates keep the fel block after totals');
+
+  const uuid = snapshot.rows[1].value;
+  for (const cols of [32, 48]) {
+    const paragraphs = layoutFelBlock(snapshot, cols);
+    const lines = paragraphs.flatMap((paragraph) => paragraph.lines);
+    assert(
+      lines.every((line) => displayCellWidth(line) <= cols),
+      `fel lines fit ${cols} columns`,
+    );
+    const authorization = paragraphs.find((paragraph) =>
+      paragraph.source.startsWith('Autorización'),
+    );
+    assert(authorization, 'authorization paragraph present');
+    assert.equal(
+      authorization.lines.join('').replace(/\s+/g, '').replace('Autorización:', ''),
+      uuid,
+      `uuid survives wrapping at ${cols} columns untruncated`,
+    );
+    if (cols === 32)
+      assert.equal(authorization.lines.length, 2, 'uuid wraps onto two lines at 32 columns');
+  }
+  ok('layoutFelBlock wraps the 36-char authorization without truncation');
+
+  const contingency = {
+    ...snapshot,
+    mode: 'contingency' as const,
+    title: 'DOCUMENTO EN CONTINGENCIA',
+    rows: [{ label: 'No. de Acceso', value: '123456789' }],
+    legend:
+      'Emisión en contingencia, obtenga su DTE certificado en: https://portal.sat.gob.gt/portal/verificador-integrado/',
+  };
+  const text = layoutFelBlock(contingency, 32)
+    .flatMap((paragraph) => paragraph.lines)
+    .join('\n');
+  assert(text.includes('No. de Acceso: 123456789'), 'contingency prints the access number');
+  assert(
+    text.replace(/\s+/g, '').includes(contingency.legend.replace(/\s+/g, '')),
+    'legend printed whole',
+  );
+  assert(
+    !text.includes('Serie') && !text.includes('Autorización'),
+    'contingency has no serie/autorizacion',
+  );
+  ok('contingency snapshot has No. de Acceso and legend, no serie/autorizacion');
 }
 
 console.log(`\nPrintDocument unit tests: ${passed} checks passed.`);

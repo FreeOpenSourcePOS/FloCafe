@@ -224,6 +224,7 @@ export function buildBillPrintData(bill: Bill, opts: BillBusinessOptions = {}): 
       pointsBalance: Object.prototype.hasOwnProperty.call(bill || {}, 'points_balance')
         ? Number(bill?.points_balance) || 0
         : null,
+      ...(bill?.fel?.print ? { fel: bill.fel.print } : {}),
     },
     business: {
       name: String(opts.businessName ?? ''),

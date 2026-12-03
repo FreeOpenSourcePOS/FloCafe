@@ -48,6 +48,8 @@ import {
   type BusinessHeaderBlock,
   type CustomerBlock,
   type DocumentMetaBlock,
+  type FelBlock,
+  type FelPrintSnapshot,
   type ItemTableBlock,
   type MessageBlock,
   type PaymentsBlock,
@@ -58,6 +60,7 @@ import {
   paymentDisplayRows,
 } from '@print/document';
 import { layoutStyledUnit } from '@print/layout';
+import { felThermalText, layoutFelBlock } from '@print/fel-layout';
 import type { ResolvedPrintLanguages } from '@print/types';
 import { getLogoRasterBands } from '@print/image-raster';
 import { concatBytes, encodeGsV0Band, rasterCapabilityEnabled } from '@print/raster';
@@ -116,6 +119,34 @@ export interface ReceiptOptions {
   languages?: ResolvedPrintLanguages;
   /** Selected thermal text capabilities; defaults to generic ESC/POS safety. */
   capabilities?: ThermalPrinterCapabilities;
+}
+
+type SafePrinterText = ReturnType<typeof safePrinterTextForLanguage>;
+
+/** Prints the legal FEL block; rows stay left-aligned, title/emitter/phrases centered. */
+function printFelBlock(
+  enc: ReceiptPrinterEncoder,
+  snapshot: FelPrintSnapshot,
+  cols: number,
+  safePrinterText: SafePrinterText,
+  warnings: PrintWarning[] | undefined,
+  arabicShaping: boolean,
+  capabilities?: ThermalPrinterCapabilities,
+): void {
+  for (const paragraph of layoutFelBlock(snapshot, cols)) {
+    enc.align(paragraph.style === 'left' ? 'left' : 'center').bold(paragraph.style === 'title');
+    for (const line of paragraph.lines) {
+      safePrinterText(
+        enc,
+        felThermalText(line, capabilities),
+        warnings,
+        false,
+        arabicShaping,
+      ).newline();
+    }
+  }
+  enc.bold(false).align('left');
+  enc.rule({ style: 'single' });
 }
 
 function printReprintBanner(
@@ -303,6 +334,7 @@ interface DocumentBlocks {
   totals: TotalsBlock | undefined;
   payments: PaymentsBlock | undefined;
   messages: MessageBlock | undefined;
+  fel: FelBlock | undefined;
   languages: ResolvedPrintLanguages;
 }
 
@@ -434,6 +466,7 @@ function buildReceiptEnvironment(
     totals: getBlock(document, 'totals'),
     payments: getBlock(document, 'payments'),
     messages: getBlock(document, 'message'),
+    fel: getBlock(document, 'fel'),
     languages,
   };
 }
@@ -616,7 +649,8 @@ export function buildClassicReceiptBytes(
   const fractionDigits = getCurrencyFractionDigits(currencyCode);
   const locale = getCountryByCode(tenant.country)?.locale ?? 'en-US';
   const env = buildReceiptEnvironment(bill, tenant, opts, cols);
-  const { header, meta, customer, items, breakdown, totals, payments, messages, languages } = env;
+  const { header, meta, customer, items, breakdown, totals, payments, messages, fel, languages } =
+    env;
   const primaryLang = languages[0];
   const safePrinterText = safePrinterTextForLanguage(primaryLang, useUnicode, opts.capabilities);
   const padRow = (left: string, right: string, _columns?: number): string => {
@@ -1020,6 +1054,17 @@ export function buildClassicReceiptBytes(
     enc.rule({ style: 'single' });
   }
 
+  if (fel)
+    printFelBlock(
+      enc,
+      fel.snapshot,
+      cols,
+      safePrinterText,
+      warnings,
+      arabicShaping,
+      opts.capabilities,
+    );
+
   // Payment methods
   for (const line of payments?.lines ?? []) {
     for (const row of paymentDisplayRows(line)) {
@@ -1171,7 +1216,8 @@ export function buildCompactReceiptBytes(
   // Business/show flags flow into the document via `opts`; the renderer only
   // sees resolved blocks.
   const env = buildReceiptEnvironment(bill, tenant, opts, cols);
-  const { header, meta, customer, items, breakdown, totals, payments, messages, languages } = env;
+  const { header, meta, customer, items, breakdown, totals, payments, messages, fel, languages } =
+    env;
   const primaryLang = languages[0];
   const safePrinterText = safePrinterTextForLanguage(primaryLang, useUnicode, opts.capabilities);
   const padRow = (left: string, right: string, _columns?: number): string => {
@@ -1528,6 +1574,17 @@ export function buildCompactReceiptBytes(
     );
     enc.bold(false).newline();
   }
+
+  if (fel)
+    printFelBlock(
+      enc,
+      fel.snapshot,
+      cols,
+      safePrinterText,
+      warnings,
+      arabicShaping,
+      opts.capabilities,
+    );
 
   for (const line of payments?.lines ?? []) {
     for (const row of paymentDisplayRows(line)) {
@@ -1912,6 +1969,18 @@ export function buildDetailedReceiptBytes(
   );
   enc.bold(false).newline();
   enc.rule({ style: 'single' });
+
+  if (bill.fel?.print) {
+    printFelBlock(
+      enc,
+      bill.fel.print,
+      cols,
+      safePrinterText,
+      warnings,
+      arabicShaping,
+      opts.capabilities,
+    );
+  }
 
   // Payment methods
   if (bill.payment_details && bill.payment_details.length > 0) {

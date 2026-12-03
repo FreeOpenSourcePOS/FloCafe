@@ -53,6 +53,8 @@ import {
   type SemanticLabel,
   type TaxBreakdownBlock,
   type TotalsBlock,
+  felThermalText,
+  layoutFelBlock,
   layoutStyledUnit,
   paymentDisplayRows,
   type ThermalLayoutContext,
@@ -152,6 +154,7 @@ export function renderBillDocumentToCompactLines(
   const totals = getBlock(document, 'totals') as TotalsBlock | undefined;
   const payments = getBlock(document, 'payments') as PaymentsBlock | undefined;
   const messages = getBlock(document, 'message') as MessageBlock | undefined;
+  const fel = getBlock(document, 'fel');
 
   const prefix = resolveCurrencyPrefix(
     options.currencySymbol,
@@ -738,6 +741,28 @@ export function renderBillDocumentToCompactLines(
     true,
     totalsSourceLayouts,
   );
+
+  if (fel) {
+    const felStart = lines.length;
+    const felSourceLines: string[] = [dash];
+    const felSourceControlLines: string[] = [dash];
+    lines.push(dash);
+    for (const paragraph of layoutFelBlock(fel.snapshot, cols)) {
+      const start = lines.length;
+      const bold = paragraph.style === 'title';
+      for (const line of paragraph.lines) {
+        const text = felThermalText(line, options.capabilities);
+        lines.push(
+          paragraph.style === 'left'
+            ? text
+            : `{CENTER}${bold ? '{BOLD}' : ''}${text}${bold ? '{/BOLD}' : ''}{/CENTER}`,
+        );
+      }
+      felSourceLines.push(paragraph.source);
+      felSourceControlLines.push(lines[start] ?? '');
+    }
+    markGroup('fel', felStart, felSourceLines, felSourceControlLines);
+  }
 
   // Payments.
   const paymentsStart = lines.length;

@@ -31,6 +31,7 @@ import {
   type CustomerBlock,
   type DirectionalText,
   type DocumentMetaBlock,
+  type FelPrintSnapshot,
   type ItemTableBlock,
   type MessageBlock,
   type PaymentsBlock,
@@ -429,6 +430,7 @@ function renderBillPage(
   const totals = getBlock(document, 'totals') as TotalsBlock | undefined;
   const payments = getBlock(document, 'payments') as PaymentsBlock | undefined;
   const messages = getBlock(document, 'message') as MessageBlock | undefined;
+  const fel = getBlock(document, 'fel');
 
   // Presentation labels come from the document or fallback to shared catalog.
   const metaTableLabel = documentLabel(meta?.table?.label, 'pos.tableLabel', lang);
@@ -578,6 +580,8 @@ function renderBillPage(
       }
     </table>
 
+    ${fel ? felBlockHtml(fel.snapshot) : ''}
+
     <!-- Payments -->
     ${
       payments && payments.lines.length > 0
@@ -619,6 +623,32 @@ function renderBillPage(
     container,
     printLabel: L.printBill,
   };
+}
+
+/** Legal FEL text is Spanish, direction-isolated, and wraps long values instead of truncating. */
+function felBlockHtml(snapshot: FelPrintSnapshot): string {
+  const { emitter } = snapshot;
+  const centered = (text: string, extra = ''): string =>
+    text.trim() ? `<p style="text-align: center;${extra}">${escapeHtml(text)}</p>` : '';
+  return `
+    <div class="fel-block" dir="ltr" lang="es" style="border-top: 1px solid #000; margin-bottom: 12px; padding-top: 8px;">
+      ${centered(snapshot.title, ' font-weight: 700; font-size: 15px;')}
+      ${centered(emitter.nombreComercial)}
+      ${centered(emitter.razonSocial)}
+      ${emitter.nit.trim() ? centered(`NIT: ${emitter.nit}`) : ''}
+      ${centered(emitter.direccion)}
+      <table style="width: 100%; border-collapse: collapse; margin: 6px 0;">
+        ${snapshot.rows
+          .map(
+            (row) =>
+              `<tr><td style="padding: 2px 6px 2px 0; vertical-align: top;">${escapeHtml(row.label)}:</td><td style="padding: 2px 0; overflow-wrap: anywhere; word-break: break-all;">${escapeHtml(row.value)}</td></tr>`,
+          )
+          .join('')}
+      </table>
+      ${snapshot.phrases.map((phrase) => centered(phrase)).join('')}
+      ${snapshot.legend ? centered(snapshot.legend, ' overflow-wrap: anywhere;') : ''}
+      ${snapshot.tipNote ? `<p>${escapeHtml(snapshot.tipNote)}</p>` : ''}
+    </div>`;
 }
 
 // Helpers

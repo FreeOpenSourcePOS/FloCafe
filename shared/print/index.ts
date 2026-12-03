@@ -18,4 +18,5 @@ export * from './raster';
 export * from './raster-canvas';
 export * from './warnings';
 export * from './layout';
+export * from './fel-layout';
 export * from './z-report';

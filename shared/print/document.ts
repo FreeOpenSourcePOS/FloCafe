@@ -173,6 +173,8 @@ export interface BillSnapshot {
   readonly pointsEarned: number;
   readonly pointsRedeemed: number;
   readonly pointsBalance: number | null;
+  /** Legal FEL text composed by the backend; absent when the bill has no FEL document. */
+  readonly fel?: FelPrintSnapshot;
 }
 
 /**
@@ -432,6 +434,13 @@ export interface MessageBlock {
   readonly taxIncluded: SemanticLabel;
 }
 
+/** Legal FEL (Guatemala) block: Spanish text composed by the backend, never translated. */
+export interface FelBlock {
+  readonly kind: 'fel';
+  readonly direction: TextDirection;
+  readonly snapshot: FelPrintSnapshot;
+}
+
 /** Ordered union of every PrintDocument v1 block kind. */
 export type PrintDocumentBlock =
   | BusinessHeaderBlock
@@ -441,7 +450,8 @@ export type PrintDocumentBlock =
   | TaxBreakdownBlock
   | TotalsBlock
   | PaymentsBlock
-  | MessageBlock;
+  | MessageBlock
+  | FelBlock;
 
 /**
  * Renderer-independent semantic receipt document, version 1. Blocks appear
@@ -789,6 +799,10 @@ export function buildBillDocument(printData: PrintData, printContext: PrintConte
         : null,
   });
 
+  const felBlock: FelBlock | null = bill.fel
+    ? Object.freeze({ kind: 'fel', direction: base, snapshot: bill.fel })
+    : null;
+
   const payments: PaymentsBlock = Object.freeze({
     kind: 'payments',
     direction: base,
@@ -851,6 +865,7 @@ export function buildBillDocument(printData: PrintData, printContext: PrintConte
       items,
       totals,
       breakdown,
+      ...(felBlock ? [felBlock] : []),
       payments,
       messages,
     ] as readonly PrintDocumentBlock[]),
@@ -1518,9 +1533,31 @@ function isPrintDocumentBlock(value: unknown): value is PrintDocumentBlock {
         (value.thankYou === null || isSemanticLabel(value.thankYou)) &&
         isSemanticLabel(value.taxIncluded)
       );
+    case 'fel':
+      return isFelPrintSnapshot(value.snapshot);
     default:
       return false;
   }
+}
+
+function isFelPrintSnapshot(value: unknown): value is FelPrintSnapshot {
+  return (
+    isRecord(value) &&
+    (value.mode === 'certified' || value.mode === 'contingency') &&
+    typeof value.title === 'string' &&
+    isRecord(value.emitter) &&
+    ['nombreComercial', 'razonSocial', 'nit', 'direccion'].every(
+      (key) => typeof (value.emitter as Record<string, unknown>)[key] === 'string',
+    ) &&
+    Array.isArray(value.rows) &&
+    value.rows.every(
+      (row) => isRecord(row) && typeof row.label === 'string' && typeof row.value === 'string',
+    ) &&
+    Array.isArray(value.phrases) &&
+    value.phrases.every((phrase) => typeof phrase === 'string') &&
+    (value.legend === null || typeof value.legend === 'string') &&
+    (value.tipNote === null || typeof value.tipNote === 'string')
+  );
 }
 
 export function isPrintDocument(value: unknown): value is PrintDocument {
@@ -1534,6 +1571,13 @@ export function isPrintDocument(value: unknown): value is PrintDocument {
     'payments',
     'message',
   ]);
+  if (
+    isRecord(value) &&
+    Array.isArray(value.blocks) &&
+    value.blocks.some((block) => isRecord(block) && block.kind === 'fel')
+  ) {
+    blockKinds.add('fel');
+  }
   return (
     isRecord(value) &&
     value.version === 1 &&

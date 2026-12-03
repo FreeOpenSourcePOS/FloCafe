@@ -337,17 +337,22 @@ export function certifyBill(
 }
 
 /** Sends a stored document again with its own payload and referencia. */
-export function attemptCertification(docId: number, actor: AuditActor): Promise<FelBillView> {
+export function attemptCertification(
+  docId: number,
+  actor: AuditActor,
+  signal?: AbortSignal,
+): Promise<FelBillView> {
   const db = getDatabase();
   const row = db.prepare('SELECT * FROM fel_documents WHERE id = ?').get(docId) as
     | FelDocumentRow
     | undefined;
   if (!row) return Promise.reject(new FelServiceError(404, 'not_found', 'FEL document not found'));
-  return withBillLock(row.bill_id, () => sendStoredDocument(row.id, actor));
+  return withBillLock(row.bill_id, () => sendStoredDocument(row.id, actor, signal));
 }
 
-function retryAt(attempts: number): string {
-  const minutes = RETRY_MINUTES[Math.min(Math.max(0, attempts - 1), RETRY_MINUTES.length - 1)];
+/** Each round sends twice (one immediate retry), so callers pass the number of rounds. */
+function retryAt(rounds: number): string {
+  const minutes = RETRY_MINUTES[Math.min(Math.max(0, rounds - 1), RETRY_MINUTES.length - 1)];
   return new Date(Date.now() + minutes * 60_000)
     .toISOString()
     .replace('T', ' ')
@@ -367,7 +372,7 @@ function holdForReview(
   referencia: string,
   sequence: number,
   receptorNit: string,
-  error: FelBuildError,
+  code: string,
   actor: AuditActor,
 ): void {
   const documentTotal = cents(bill.total) - cents(bill.service_charge) - cents(bill.round_off);
@@ -395,7 +400,7 @@ function holdForReview(
     db.prepare(
       `UPDATE fel_documents SET status = 'rejected', last_error = ?, needs_review = 1,
          next_attempt_at = NULL, updated_at = ? WHERE id = ?`,
-    ).run(`internal:${error.code}`, stamp, row.id);
+    ).run(`internal:${code}`, stamp, row.id);
     recordAudit({
       action: 'fel.rejected',
       entityId: row.id,
@@ -403,7 +408,7 @@ function holdForReview(
       details: {
         bill_id: billId,
         referencia: row.referencia,
-        code: `internal:${error.code}`,
+        code: `internal:${code}`,
       },
       outcome: 'failure',
       actor,
@@ -459,7 +464,17 @@ function buildPayload(
       if (receiverError && !holdReceiverErrors) {
         throw new FelServiceError(400, error.code, error.message);
       }
-      holdForReview(db, billId, bill, settings, referencia, sequence, receiver.nit, error, actor);
+      holdForReview(
+        db,
+        billId,
+        bill,
+        settings,
+        referencia,
+        sequence,
+        receiver.nit,
+        error.code,
+        actor,
+      );
       return null;
     }
     if ((error as { statusCode?: number }).statusCode === 404) {
@@ -583,18 +598,35 @@ export function createPendingDocument(billId: number, actor: AuditActor): boolea
   const settings = getFelSettings(db);
   const receiver = normalizeReceiverInput(null);
   const { sequence, referencia } = referenciaFor(db, billId, undefined);
-  const built = buildPayload(
-    db,
-    billId,
-    bill,
-    settings,
-    undefined,
-    receiver,
-    referencia,
-    sequence,
-    actor,
-    true,
-  );
+  let built: BuiltDocument | null;
+  try {
+    built = buildPayload(
+      db,
+      billId,
+      bill,
+      settings,
+      undefined,
+      receiver,
+      referencia,
+      sequence,
+      actor,
+      true,
+    );
+  } catch {
+    // A bill that cannot be read as FEL lines goes to the review list instead of being rescanned.
+    holdForReview(
+      db,
+      billId,
+      bill,
+      settings,
+      referencia,
+      sequence,
+      receiver.nit,
+      'fel_source_unreadable',
+      actor,
+    );
+    return true;
+  }
   if (built) withTxn(() => storeBuilt(db, billId, sequence, referencia, settings, receiver, built));
   return true;
 }
@@ -694,9 +726,18 @@ function issueContingencyUnlocked(
 
     let event = db
       .prepare(
-        'SELECT id FROM fel_contingency_events WHERE establecimiento = ? AND ended_at IS NULL ORDER BY id LIMIT 1',
+        'SELECT id, started_at FROM fel_contingency_events WHERE establecimiento = ? AND ended_at IS NULL ORDER BY id LIMIT 1',
       )
-      .get(settings.establecimiento) as { id: number } | undefined;
+      .get(settings.establecimiento) as { id: number; started_at: string } | undefined;
+    const recoveredAt = event ? firstCertificationSince(db, event.started_at) : null;
+    if (event && recoveredAt) {
+      // Certification worked again since this outage began, so this is a new outage.
+      db.prepare('UPDATE fel_contingency_events SET ended_at = ? WHERE id = ?').run(
+        recoveredAt,
+        event.id,
+      );
+      event = undefined;
+    }
     if (!event) {
       const created = db
         .prepare(
@@ -704,7 +745,7 @@ function issueContingencyUnlocked(
            VALUES (?, ?, ?, 0)`,
         )
         .run(settings.establecimiento, stamp, input.motivo);
-      event = { id: Number(created.lastInsertRowid) };
+      event = { id: Number(created.lastInsertRowid), started_at: stamp };
     }
     db.prepare(
       'UPDATE fel_contingency_events SET document_count = document_count + 1 WHERE id = ?',
@@ -733,28 +774,34 @@ function issueContingencyUnlocked(
   return getBillFelView(db, billId);
 }
 
-/** Closes each open event once none of its access-numbered documents is left uncertified. */
+function firstCertificationSince(db: Db, startedAt: string): string | null {
+  const row = db
+    .prepare('SELECT MIN(certified_at) AS t FROM fel_documents WHERE certified_at > ?')
+    .get(startedAt) as { t: string | null };
+  return row.t;
+}
+
+/**
+ * Closes each open event once none of its documents is still waiting to be sent. The event ends at
+ * the first successful certification after it began; a rejected document keeps its event id for
+ * the report but does not hold the event open.
+ */
 export function closeFinishedContingencyEvents(db: Db = getDatabase()): number {
-  const open = db.prepare('SELECT id FROM fel_contingency_events WHERE ended_at IS NULL').all() as {
-    id: number;
-  }[];
+  const open = db
+    .prepare('SELECT id, started_at FROM fel_contingency_events WHERE ended_at IS NULL')
+    .all() as { id: number; started_at: string }[];
   let closed = 0;
-  for (const { id } of open) {
-    const blocking = db
+  for (const { id, started_at } of open) {
+    const waiting = db
       .prepare(
         `SELECT 1 FROM fel_documents WHERE contingency_event_id = ? AND numero_acceso IS NOT NULL
-           AND status IN ('pending', 'certifying', 'rejected') LIMIT 1`,
+           AND status IN ('pending', 'certifying') LIMIT 1`,
       )
       .get(id);
-    if (blocking) continue;
-    const first = db
-      .prepare(
-        'SELECT MIN(certified_at) AS t FROM fel_documents WHERE contingency_event_id = ? AND certified_at IS NOT NULL',
-      )
-      .get(id) as { t: string | null };
+    if (waiting) continue;
     db.prepare(
       'UPDATE fel_contingency_events SET ended_at = ? WHERE id = ? AND ended_at IS NULL',
-    ).run(first.t ?? now(), id);
+    ).run(firstCertificationSince(db, started_at) ?? now(), id);
     closed += 1;
   }
   return closed;
@@ -765,7 +812,7 @@ function markPending(db: Db, docId: number, error: string): void {
   db.prepare(
     `UPDATE fel_documents SET status = 'pending', last_error = ?, next_attempt_at = ?,
        updated_at = ? WHERE id = ?`,
-  ).run(error, retryAt(Math.max(1, row.attempts)), now(), docId);
+  ).run(error, retryAt(Math.ceil(row.attempts / 2)), now(), docId);
 }
 
 /** Counted before the request leaves, so a crash mid-send still reads as sent. */
@@ -776,7 +823,11 @@ function markSending(db: Db, docId: number): void {
   ).run(now(), docId);
 }
 
-async function sendStoredDocument(docId: number, actor: AuditActor): Promise<FelBillView> {
+async function sendStoredDocument(
+  docId: number,
+  actor: AuditActor,
+  signal?: AbortSignal,
+): Promise<FelBillView> {
   const db = getDatabase();
   const row = readDocument(db, docId);
   if (!['pending', 'certifying'].includes(row.status) || !row.payload_json) {
@@ -813,10 +864,10 @@ async function sendStoredDocument(docId: number, actor: AuditActor): Promise<Fel
   };
   const send = () => {
     markSending(db, docId);
-    return generaDte(felServiceUrl(), auth, headers, doc, felRequestTimeoutMs());
+    return generaDte(felServiceUrl(), auth, headers, doc, felRequestTimeoutMs(), signal);
   };
   let result: AinnovaResult<GeneraOk> = await send();
-  if (result.kind === 'unavailable') result = await send();
+  if (result.kind === 'unavailable' && !signal?.aborted) result = await send();
 
   if (result.kind === 'unavailable') {
     markPending(db, docId, result.message);

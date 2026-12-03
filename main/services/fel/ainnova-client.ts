@@ -46,9 +46,13 @@ async function post(
   headers: Record<string, string>,
   body: string,
   timeoutMs: number,
+  signal?: AbortSignal,
 ): Promise<AinnovaResult<unknown>> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const cancel = () => controller.abort();
+  if (signal?.aborted) cancel();
+  else signal?.addEventListener('abort', cancel, { once: true });
   try {
     const response = await fetch(url, {
       method: 'POST',
@@ -80,10 +84,15 @@ async function post(
     const aborted = error instanceof Error && error.name === 'AbortError';
     return {
       kind: 'unavailable',
-      message: aborted ? 'Ainnova request timed out' : 'Ainnova unreachable',
+      message: signal?.aborted
+        ? 'Ainnova request cancelled'
+        : aborted
+          ? 'Ainnova request timed out'
+          : 'Ainnova unreachable',
     };
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', cancel);
   }
 }
 
@@ -106,6 +115,7 @@ export async function generaDte(
   h: { nitEmisor: string; establecimiento: number; tipoDoc: number; maquina: string },
   doc: DocElectronico,
   timeoutMs: number,
+  signal?: AbortSignal,
 ): Promise<AinnovaResult<GeneraOk>> {
   const res = await post(
     url,
@@ -120,6 +130,7 @@ export async function generaDte(
     },
     JSON.stringify({ DocElectronico: doc }),
     timeoutMs,
+    signal,
   );
   if (res.kind !== 'ok') return res;
   const r = res.value;

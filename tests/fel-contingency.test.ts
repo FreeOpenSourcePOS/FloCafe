@@ -189,6 +189,9 @@ async function main() {
     db.prepare('SELECT * FROM fel_contingency_events WHERE ended_at IS NULL').all() as any[];
   const offline = (on: boolean) => setSetting('offline_mode', on ? 'true' : 'false');
 
+  // Timestamps have one-second resolution; the pauses keep each step in its own second.
+  const nextSecond = () => new Promise((resolve) => setTimeout(resolve, 1100));
+
   try {
     console.log('\n0. setup: settings, credentials and an access range through the API');
     const creds = await call('PUT', '/api/fel/credentials', {
@@ -362,6 +365,7 @@ async function main() {
 
     console.log('\n5. contingency refused for rejected and certified documents');
     offline(false);
+    await nextSecond();
     fake.requests = [];
     const billR = await paidBill();
     const rejected = await certify(billR, { receptor: '9999' });
@@ -434,8 +438,8 @@ async function main() {
     const closed = db.prepare('SELECT * FROM fel_contingency_events WHERE id = ?').get(event[0].id);
     assertOrThrow(closed.ended_at, 'event closed');
     const firstCertified = db
-      .prepare('SELECT MIN(certified_at) AS t FROM fel_documents WHERE contingency_event_id = ?')
-      .get(event[0].id).t;
+      .prepare('SELECT MIN(certified_at) AS t FROM fel_documents WHERE certified_at > ?')
+      .get(closed.started_at).t;
     assertEqualOrThrow(closed.ended_at, firstCertified, 'ended_at is the first certification');
     assertEqualOrThrow(closed.document_count, 31, 'document_count counts every issuance');
 
@@ -482,12 +486,15 @@ async function main() {
     assertEqualOrThrow(docOf(billBefore), undefined, 'pre-activation bill ignored');
     assertEqualOrThrow(docOf(billRecent), undefined, 'a just-paid bill is left to the cashier');
 
-    console.log('\n10. rejected contingency document needs review and blocks the event');
+    console.log('\n10. event windows: a lingering rejected document does not hold the event open');
+    await nextSecond();
     offline(true);
     const billBad = await paidBill();
     const cBad = await contingency(billBad, { receptor: '9999' });
     assertEqualOrThrow(cBad.status, 200, `contingency with NIT ${why(cBad)}`);
     assertEqualOrThrow(cBad.data.receptorNit, '9999', 'receiver stored');
+    const billGood = await paidBill();
+    await contingency(billGood);
     const event2 = openEvents();
     assertEqualOrThrow(event2.length, 1, 'a new event opens');
     assertOrThrow(event2[0].id !== event[0].id, 'not the closed event');
@@ -497,11 +504,56 @@ async function main() {
       'default motivo',
     );
     offline(false);
+    await nextSecond();
     await runFelSweep(Date.now());
     const badRow = docOf(billBad);
     assertEqualOrThrow(badRow.status, 'rejected', 'rejected by Ainnova');
     assertEqualOrThrow(badRow.needs_review, 1, 'needs review');
-    assertEqualOrThrow(openEvents().length, 1, 'event stays open while rejected');
+    assertEqualOrThrow(badRow.contingency_event_id, event2[0].id, 'keeps its event for the report');
+    const closed2 = db
+      .prepare('SELECT * FROM fel_contingency_events WHERE id = ?')
+      .get(event2[0].id);
+    assertEqualOrThrow(
+      closed2.ended_at,
+      docOf(billGood).certified_at,
+      'event ends at the first certification despite the rejected document',
+    );
+    assertEqualOrThrow(closed2.document_count, 2, 'second event counts two documents');
+
+    offline(true);
+    const billNext = await paidBill();
+    await contingency(billNext);
+    const event3 = openEvents();
+    assertEqualOrThrow(event3.length, 1, 'a second outage opens its own event');
+    assertOrThrow(event3[0].id !== event2[0].id, 'not folded into the earlier event');
+    assertEqualOrThrow(
+      docOf(billNext).contingency_event_id,
+      event3[0].id,
+      'linked to the new event',
+    );
+    offline(false);
+    await nextSecond();
+    const billOnline = await paidBill();
+    const onlineCert = await certify(billOnline);
+    assertEqualOrThrow(onlineCert.data.status, 'certified', 'online certification works again');
+    offline(true);
+    const billNext2 = await paidBill();
+    await contingency(billNext2);
+    const ended3 = db
+      .prepare('SELECT * FROM fel_contingency_events WHERE id = ?')
+      .get(event3[0].id);
+    assertOrThrow(ended3.ended_at, 'an outage after recovery closes the previous event');
+    assertEqualOrThrow(
+      ended3.ended_at,
+      docOf(billOnline).certified_at,
+      'ended at the first certification after it began',
+    );
+    assertOrThrow(
+      docOf(billNext2).contingency_event_id !== event3[0].id,
+      'the new outage gets a new event',
+    );
+    assertEqualOrThrow(openEvents().length, 1, 'one open event');
+    offline(false);
     const badPayload = JSON.parse(badRow.payload_json);
     badPayload.Encabezado.InfoDoc.Fecha = localFecha(5 * DAY);
     db.prepare('UPDATE fel_documents SET payload_json = ? WHERE id = ?').run(
@@ -524,16 +576,22 @@ async function main() {
     assertEqualOrThrow(infoDoc(fake.requests[0]).NumeroAcceso, String(FIRST + 101), 'same number');
     assertEqualOrThrow(infoDoc(fake.requests[0]).Fecha, localFecha(5 * DAY), 'same issue date');
     await runFelSweep(Date.now());
-    assertEqualOrThrow(openEvents().length, 0, 'event closes once the rejection is fixed');
-    const closed2 = db
-      .prepare('SELECT * FROM fel_contingency_events WHERE id = ?')
-      .get(event2[0].id);
-    assertEqualOrThrow(closed2.document_count, 1, 'second event counts one document');
+    assertEqualOrThrow(
+      openEvents().length,
+      0,
+      'remaining events close once their documents certify',
+    );
+    assertEqualOrThrow(
+      db.prepare('SELECT ended_at FROM fel_contingency_events WHERE id = ?').get(event2[0].id)
+        .ended_at,
+      closed2.ended_at,
+      'a closed event keeps its end time',
+    );
 
     console.log('\n11. contingency events report and mark as reported');
     const events = await call('GET', '/api/fel/contingency-events');
     assertEqualOrThrow(events.status, 200, 'events listed');
-    assertEqualOrThrow(events.data.events.length, 2, 'two events');
+    assertEqualOrThrow(events.data.events.length, 4, 'four events');
     const deniedEvents = await call('GET', '/api/fel/contingency-events', undefined, serverAuth);
     assertEqualOrThrow(deniedEvents.status, 403, 'server cannot list events');
     const reported = await call('POST', `/api/fel/contingency-events/${event[0].id}/reported`);
@@ -575,8 +633,83 @@ async function main() {
     const online = await runFelSweep(Date.now());
     assertEqualOrThrow(online.created, 1, 'backfill resumes online');
     assertEqualOrThrow(docOf(billQueued).status, 'certified', 'queued document certifies online');
+
+    console.log('\n13. backfill is not stalled by 101 non-invoiceable paid bills');
+    const template = await paidBill();
+    const columns = (db.prepare('PRAGMA table_info(bills)').all() as { name: string }[])
+      .map((c) => c.name)
+      .filter((name) => name !== 'id');
+    const overrides: Record<string, string> = {
+      bill_number: "bill_number || '-zero-' || ?",
+      total: '0',
+      service_charge: '0',
+      round_off: '0',
+      paid_at: '?',
+    };
+    const clone = db.prepare(
+      `INSERT INTO bills (${columns.join(', ')})
+       SELECT ${columns.map((c) => overrides[c] ?? c).join(', ')} FROM bills WHERE id = ?`,
+    );
+    for (let i = 0; i < 101; i++) clone.run(String(i), sqlTime(10 * 60_000), template);
+    db.prepare('UPDATE bills SET paid_at = ? WHERE id = ?').run(sqlTime(10 * 60_000), template);
+    const billNewer = await paidBill();
+    db.prepare('UPDATE bills SET paid_at = ? WHERE id = ?').run(sqlTime(10 * 60_000), billNewer);
+    const stall = await runFelSweep(Date.now());
+    assertEqualOrThrow(stall.created, 2, 'only invoiceable bills are backfilled');
+    assertEqualOrThrow(docOf(billNewer).status, 'certified', 'the newer bill is backfilled');
+
+    console.log('\n14. retry backoff is 1, 2, 5, 10, 30 then every 30 minutes per round');
+    fake.mode = 'timeout';
+    const billBack = await paidBill();
+    const delays: number[] = [];
+    const delayOf = () => {
+      const row = docOf(billBack);
+      const at = (t: string) => new Date(`${t.replace(' ', 'T')}Z`).getTime();
+      return Math.round((at(row.next_attempt_at) - at(row.updated_at)) / 60_000);
+    };
+    await certify(billBack);
+    delays.push(delayOf());
+    for (let round = 0; round < 5; round++) {
+      db.prepare('UPDATE fel_documents SET next_attempt_at = ? WHERE bill_id = ?').run(
+        sqlTime(1000),
+        billBack,
+      );
+      await runFelSweep(Date.now());
+      delays.push(delayOf());
+    }
+    assertEqualOrThrow(delays.join(','), '1,2,5,10,30,30', 'backoff schedule');
+    assertEqualOrThrow(docOf(billBack).attempts, 12, 'two sends per round');
+
+    console.log('\n15. stopping the sweeper cancels a hanging send');
+    process.env.FLO_FEL_TIMEOUT_MS = '8000';
+    db.prepare('UPDATE fel_documents SET next_attempt_at = ? WHERE bill_id = ?').run(
+      sqlTime(1000),
+      billBack,
+    );
+    fake.requests = [];
     startFelSweeper();
-    stopFelSweeper();
+    const hanging = runFelSweep(Date.now());
+    for (let i = 0; i < 100 && fake.requests.length === 0; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    assertEqualOrThrow(fake.requests.length, 1, 'a send is hanging');
+    const stopStarted = Date.now();
+    await stopFelSweeper();
+    const stopMs = Date.now() - stopStarted;
+    assertOrThrow(stopMs < 1000, `stop resolved in ${stopMs} ms`);
+    const stopped = await hanging;
+    assertEqualOrThrow(stopped.attempted, 1, 'one document attempted');
+    assertEqualOrThrow(fake.requests.length, 1, 'no immediate retry after cancel');
+    assertEqualOrThrow(docOf(billBack).status, 'pending', 'left pending for the next run');
+    assertEqualOrThrow(docOf(billBack).last_error, 'Ainnova request cancelled', 'cancel recorded');
+    process.env.FLO_FEL_TIMEOUT_MS = '300';
+    fake.mode = 'ok';
+    db.prepare('UPDATE fel_documents SET next_attempt_at = ? WHERE bill_id = ?').run(
+      sqlTime(1000),
+      billBack,
+    );
+    const resumed = await runFelSweep(Date.now());
+    assertEqualOrThrow(resumed.certified, 1, 'a later run works after stop');
 
     console.log('\nAll FEL contingency tests passed');
   } finally {

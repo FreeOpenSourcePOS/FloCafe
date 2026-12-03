@@ -18,6 +18,10 @@ const SWEEP_ACTOR: AuditActor = { type: 'system', id: null };
 
 let timer: NodeJS.Timeout | null = null;
 let working: Promise<unknown> | null = null;
+let stopping = new AbortController();
+const activeRuns = new Set<Promise<unknown>>();
+// Bills above this id are scanned next, so bills that stay unbillable never block newer ones.
+let backfillCursor = 0;
 
 function sqlTime(ms: number): string {
   return new Date(ms).toISOString().replace('T', ' ').replace(/\..*$/, '');
@@ -30,11 +34,21 @@ function logFailure(stage: string, id: number, error: unknown): void {
   );
 }
 
-export async function runFelSweep(
+export function runFelSweep(
   nowMs: number = Date.now(),
 ): Promise<{ created: number; attempted: number; certified: number }> {
+  const run = sweep(nowMs, stopping.signal);
+  activeRuns.add(run);
+  void run.finally(() => activeRuns.delete(run)).catch(() => undefined);
+  return run;
+}
+
+async function sweep(
+  nowMs: number,
+  signal: AbortSignal,
+): Promise<{ created: number; attempted: number; certified: number }> {
   const result = { created: 0, attempted: 0, certified: 0 };
-  if (isOfflineMode()) return result;
+  if (isOfflineMode() || signal.aborted) return result;
   const db = getDatabase();
   const settings = getFelSettings(db);
   if (!settings.enabled) return result;
@@ -42,11 +56,16 @@ export async function runFelSweep(
   const unbilled = db
     .prepare(
       `SELECT b.id FROM bills b
-       WHERE b.payment_status = 'paid' AND b.paid_at IS NOT NULL AND b.paid_at >= ? AND b.paid_at <= ?
+       WHERE b.id > ? AND b.payment_status = 'paid' AND b.paid_at IS NOT NULL
+         AND b.paid_at >= ? AND b.paid_at <= ?
+         AND ROUND((b.total - COALESCE(b.service_charge, 0) - COALESCE(b.round_off, 0)) * 100) > 0
          AND NOT EXISTS (SELECT 1 FROM fel_documents f WHERE f.bill_id = b.id)
        ORDER BY b.id LIMIT ?`,
     )
-    .all(settings.enabledAt ?? '', sqlTime(nowMs - BACKFILL_GRACE_MS), BATCH) as { id: number }[];
+    .all(backfillCursor, settings.enabledAt ?? '', sqlTime(nowMs - BACKFILL_GRACE_MS), BATCH) as {
+    id: number;
+  }[];
+  backfillCursor = unbilled.length === BATCH ? unbilled[unbilled.length - 1].id : 0;
   for (const { id } of unbilled) {
     try {
       if (createPendingDocument(id, SWEEP_ACTOR)) result.created += 1;
@@ -68,10 +87,10 @@ export async function runFelSweep(
       id: number;
     }[];
     for (const { id } of due) {
-      if (isOfflineMode()) break;
+      if (isOfflineMode() || signal.aborted) break;
       result.attempted += 1;
       try {
-        const view = await attemptCertification(id, SWEEP_ACTOR);
+        const view = await attemptCertification(id, SWEEP_ACTOR, signal);
         if (view.status === 'certified') result.certified += 1;
       } catch (error) {
         logFailure('certification', id, error);
@@ -99,8 +118,11 @@ export function startFelSweeper(): void {
   timer.unref?.();
 }
 
+/** Cancels the request in flight, so shutdown is not held up by an unreachable Ainnova. */
 export async function stopFelSweeper(): Promise<void> {
   if (timer) clearInterval(timer);
   timer = null;
-  await working;
+  stopping.abort();
+  await Promise.allSettled([working, ...activeRuns]);
+  stopping = new AbortController();
 }

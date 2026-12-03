@@ -64,6 +64,7 @@ export function generateCartItemId(
   addons: Addon[],
   specialInstructions: string,
   priceOverride?: { price: number; reason: string } | null,
+  guestNumber: number | null = null,
 ): string {
   const normalizedAddons = addons.map((addon) => ({
     ...addon,
@@ -77,7 +78,7 @@ export function generateCartItemId(
     return 0;
   });
 
-  return `cart-v3:${lineDigest(canonicalize({ productId, variantId, addons: sortedAddons, specialInstructions, ...(priceOverride ? { priceOverride: { price: normalizeOverridePrice(priceOverride.price), reason: priceOverride.reason } } : {}) }))}`;
+  return `cart-v3:${lineDigest(canonicalize({ productId, variantId, addons: sortedAddons, specialInstructions, ...(priceOverride ? { priceOverride: { price: normalizeOverridePrice(priceOverride.price), reason: priceOverride.reason } } : {}), ...(guestNumber ? { guestNumber } : {}) }))}`;
 }
 
 /** Normalize persisted/held cart lines to the current identity format. */
@@ -96,6 +97,7 @@ export function normalizeCartItems(items: CartItem[]): CartItem[] {
       item.addons || [],
       item.special_instructions || '',
       normalizedOverride,
+      item.guest_number ?? null,
     );
     const existing = normalized.find((candidate) => candidate.id === id);
     if (existing) {

@@ -1347,7 +1347,10 @@
     "validationClosedBooksGuidance": "Sarado na ang araw ng negosyo ngayon at hindi na maaaring buksan muli. Magpapatuloy ang mga bagong order at galaw ng pera sa susunod na araw ng negosyo.",
     "validationClosedBooksEvidenceHint": "Makipag-ugnayan lang sa support kung lumalabas na sarado ang araw ng negosyo sa maling petsa o timezone ng tindahan.",
     "validationGenericEvidenceHint": "Makipag-ugnayan lang sa support kung naniniwala kang tinanggihan ng pagsusuring ito ang isang wastong kahilingan.",
-    "readyMadeNoKitchen": "Handa na, walang kusina"
+    "readyMadeNoKitchen": "Handa na, walang kusina",
+    "guestNumber": "Bisita {number}",
+    "sharedGuest": "Pinagsasaluhan",
+    "billToGuest": "Singilin kay"
   },
   "printTest": {
     "amt": "Halaga",
@@ -1456,7 +1459,8 @@
       "station": "Istasyon",
       "type": "Uri",
       "noPendingItems": "Walang mga nakabinbing item",
-      "end": "WAKAS"
+      "end": "WAKAS",
+      "guest": "Bisita"
     },
     "deliverySlip": {
       "title": "SLIP NG DELIVERY",

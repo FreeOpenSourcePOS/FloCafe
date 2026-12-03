@@ -23,13 +23,20 @@ export interface OrderItemPayload {
   addons: OrderItemAddonPayload[] | null;
   special_instructions: string | null;
   price_override?: { price: number; reason: string };
+  guest_number?: number | null;
 }
 
 /** The cart-item fields a payload is built from; callers holding a staged or
  * draft line pass the same shape without a cart identity. */
 export type OrderItemSource = Pick<
   CartItem,
-  'product' | 'quantity' | 'addons' | 'special_instructions' | 'variant' | 'price_override'
+  | 'product'
+  | 'quantity'
+  | 'addons'
+  | 'special_instructions'
+  | 'variant'
+  | 'price_override'
+  | 'guest_number'
 >;
 
 export function cartItemToOrderItem(item: OrderItemSource): OrderItemPayload {
@@ -55,5 +62,42 @@ export function cartItemToOrderItem(item: OrderItemSource): OrderItemPayload {
           },
         }
       : {}),
+    ...(item.guest_number ? { guest_number: item.guest_number } : {}),
   };
+}
+
+export interface GuestBillingState {
+  orderType: string;
+  guestCount: number;
+  /** Mirrors the tenant's split-checks setting; guest billing needs it. */
+  guestBillingEnabled?: boolean;
+}
+
+/** Dine-in with two or more guests and split checks enabled. */
+export function isGuestBilling(state: GuestBillingState): boolean {
+  return (
+    Boolean(state.guestBillingEnabled) && state.orderType === 'dine_in' && state.guestCount >= 2
+  );
+}
+
+/**
+ * The guest a line is billed to right now. Assignments are kept while the guest
+ * count or order type is edited, so a seat that no longer exists reads as shared.
+ */
+export function effectiveGuestNumber(
+  state: GuestBillingState,
+  item: Pick<CartItem, 'guest_number'>,
+): number | null {
+  return isGuestBilling(state) && item.guest_number && item.guest_number <= state.guestCount
+    ? item.guest_number
+    : null;
+}
+
+/** Payload lines of a whole cart, each carrying the guest it is billed to right now. */
+export function cartOrderItems(
+  state: GuestBillingState & { items: OrderItemSource[] },
+): OrderItemPayload[] {
+  return state.items.map((item) =>
+    cartItemToOrderItem({ ...item, guest_number: effectiveGuestNumber(state, item) }),
+  );
 }

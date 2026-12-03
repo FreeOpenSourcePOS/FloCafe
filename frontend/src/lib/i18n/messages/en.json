@@ -1347,7 +1347,10 @@
     "validationClosedBooksGuidance": "Today's business day is closed and cannot be reopened. New orders and cash activity resume on the next business day.",
     "validationClosedBooksEvidenceHint": "Only contact support if today's business day appears closed at the wrong store date or timezone.",
     "validationGenericEvidenceHint": "Only contact support if you believe this validation check rejected a valid request.",
-    "readyMadeNoKitchen": "Ready-made, no kitchen"
+    "readyMadeNoKitchen": "Ready-made, no kitchen",
+    "guestNumber": "Guest {number}",
+    "sharedGuest": "Shared",
+    "billToGuest": "Bill to"
   },
   "printTest": {
     "amt": "Amt",
@@ -1456,7 +1459,8 @@
       "station": "Station",
       "type": "Type",
       "noPendingItems": "No pending items",
-      "end": "END"
+      "end": "END",
+      "guest": "Guest"
     },
     "deliverySlip": {
       "title": "DELIVERY SLIP",

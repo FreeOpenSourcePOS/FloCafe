@@ -1347,7 +1347,10 @@
     "validationClosedBooksGuidance": "O dia comercial de hoje está fechado e não pode ser reaberto. Novos pedidos e movimentações em dinheiro retornam no próximo dia comercial.",
     "validationClosedBooksEvidenceHint": "Entre em contato com o suporte apenas se o dia comercial de hoje parecer fechado na data ou fuso horário incorretos da loja.",
     "validationGenericEvidenceHint": "Entre em contato com o suporte apenas se acreditar que esta validação recusou uma solicitação válida.",
-    "readyMadeNoKitchen": "Pronto, sem cozinha"
+    "readyMadeNoKitchen": "Pronto, sem cozinha",
+    "guestNumber": "Cliente {number}",
+    "sharedGuest": "Compartilhado",
+    "billToGuest": "Cobrar de"
   },
   "printTest": {
     "amt": "Total",
@@ -1456,7 +1459,8 @@
       "station": "Estação",
       "type": "Tipo",
       "noPendingItems": "Sem itens pendentes",
-      "end": "FIM"
+      "end": "FIM",
+      "guest": "Cliente"
     },
     "deliverySlip": {
       "title": "COMPROVANTE DE ENTREGA",

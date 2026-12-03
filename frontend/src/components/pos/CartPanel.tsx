@@ -25,7 +25,8 @@ import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import api from '@/lib/api';
 import type { CustomPaymentMethod } from '@/lib/payment-methods';
-import { useCartStore } from '@/store/cart';
+import { SHARED_GUEST, useCartStore } from '@/store/cart';
+import { effectiveGuestNumber } from '@/lib/cart-order-item';
 import { useHeldOrdersStore } from '@/store/held-orders';
 import { useAuthStore } from '@/store/auth';
 import { isPrepaidBilling, usePosSettingsStore } from '@/store/pos-settings';
@@ -464,6 +465,25 @@ export default function CartPanel({
   };
 
   const isDrawer = variant === 'drawer';
+  const guestBilling = cart.guestBilling();
+  const onlineSelected = cart.orderType === 'online' && cart.onlinePlatform.trim().length > 0;
+  const effectiveUnitPriceOf = (item: CartItem) =>
+    cartLineUnitPrice(item, onlineSelected) +
+    item.addons.reduce((sum, a) => sum + Number(a.price) * (a.quantity || 1), 0);
+  const guestLabel = (guest: number) =>
+    guest === SHARED_GUEST ? t('sharedGuest') : t('guestNumber', { number: guest });
+  const seatOf = (item: CartItem) => effectiveGuestNumber(cart, item) ?? SHARED_GUEST;
+  const selectedGuest = Math.min(cart.activeGuest, cart.guestCount);
+  const guestOptions = guestBilling
+    ? [...Array.from({ length: cart.guestCount }, (_, index) => index + 1), SHARED_GUEST]
+    : [];
+  const orderedItems = guestBilling
+    ? guestOptions.flatMap((guest) => cart.items.filter((item) => seatOf(item) === guest))
+    : cart.items;
+  const guestSubtotal = (guest: number) =>
+    cart.items
+      .filter((item) => seatOf(item) === guest)
+      .reduce((sum, item) => sum + effectiveUnitPriceOf(item) * item.quantity, 0);
 
   const expectedPaymentSummaryLabel =
     cart.expectedPaymentMethodId !== null
@@ -639,6 +659,31 @@ export default function CartPanel({
                 <ChevronRight size={12} className="rtl-flip" />
               </button>
             </div>
+          </div>
+        )}
+
+        {guestBilling && (
+          <div
+            data-testid="cart-guest-tabs"
+            role="group"
+            aria-label={t('billToGuest')}
+            className="flex gap-1 overflow-x-auto"
+          >
+            {guestOptions.map((guest) => (
+              <button
+                key={guest}
+                type="button"
+                aria-pressed={selectedGuest === guest}
+                onClick={() => cart.setActiveGuest(guest)}
+                className={`h-7 shrink-0 rounded-full border px-2.5 text-xs font-medium transition-colors ${
+                  selectedGuest === guest
+                    ? 'border-brand bg-brand text-white'
+                    : 'border-border bg-card text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {guestLabel(guest)}
+              </button>
+            ))}
           </div>
         )}
 
@@ -892,6 +937,7 @@ export default function CartPanel({
                     <div key={item.id} className="flex justify-between items-center">
                       <span className="text-xs text-muted-foreground">
                         {item.quantity}× {item.product_name}
+                        {item.guest_number ? ` · ${guestLabel(item.guest_number)}` : ''}
                       </span>
                       <span className="text-xs text-muted-foreground tabular-nums">
                         {fmt(Number(item.total))}
@@ -911,19 +957,24 @@ export default function CartPanel({
           </div>
         ) : (
           <div className="divide-y divide-border/60">
-            {cart.items.map((item) => {
-              const onlineSelected =
-                cart.orderType === 'online' && cart.onlinePlatform.trim().length > 0;
-              const unitPrice = cartLineUnitPrice(item, onlineSelected);
-              const addonUnitTotal = item.addons.reduce(
-                (sum, a) => sum + Number(a.price) * (a.quantity || 1),
-                0,
-              );
-              const effectiveUnitPrice = unitPrice + addonUnitTotal;
+            {orderedItems.map((item, index) => {
+              const seat = seatOf(item);
+              const startsGuest =
+                guestBilling && (index === 0 || seatOf(orderedItems[index - 1]) !== seat);
+              const effectiveUnitPrice = effectiveUnitPriceOf(item);
               const lineTotal = effectiveUnitPrice * item.quantity;
               const hasSubtext = item.addons.length > 0 || Boolean(item.special_instructions);
               return (
                 <div key={item.id} data-testid="cart-item" className="py-1.5 first:pt-0 last:pb-0">
+                  {startsGuest && (
+                    <div
+                      data-testid="cart-guest-group"
+                      className="mb-1 flex items-center justify-between rounded-md bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground"
+                    >
+                      <span>{guestLabel(seat)}</span>
+                      <span className="tabular-nums">{fmt(guestSubtotal(seat))}</span>
+                    </div>
+                  )}
                   <div className="flex items-center justify-between gap-2">
                     <button
                       type="button"
@@ -987,6 +1038,20 @@ export default function CartPanel({
                       )}
                     </div>
                     <div className="ms-auto flex items-center gap-1.5 shrink-0">
+                      {guestBilling && (
+                        <select
+                          aria-label={t('billToGuest')}
+                          value={seat}
+                          onChange={(e) => cart.moveItemToGuest(item.id, Number(e.target.value))}
+                          className="h-7 max-w-24 rounded-md border border-border bg-card px-1 text-xs"
+                        >
+                          {guestOptions.map((guest) => (
+                            <option key={guest} value={guest}>
+                              {guestLabel(guest)}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                       {canOverridePrice && (
                         <button
                           type="button"

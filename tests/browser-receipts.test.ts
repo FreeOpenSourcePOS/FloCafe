@@ -61,7 +61,7 @@ const {
   i18n,
   countries,
 } = loadFrontendModules();
-const { generateBillHtml, getPaperStyles } = webPrint;
+const { generateBillHtml, generateBillsHtml, getPaperStyles } = webPrint;
 const { generateKotHtml } = kotWebPrint;
 const { generateOrderSlipHtml } = orderSlipWebPrint;
 const { generateDeliverySlipHtml } = deliverySlipWebPrint;
@@ -277,6 +277,26 @@ async function run() {
     assert(
       'Waived zero-amount charges stay off the receipt',
       !html.includes('<td>Waived Fee</td>'),
+    );
+  }
+
+  console.log('Test Suite 0: one document holds a page per guest bill');
+  {
+    const guestBills = [
+      { ...testIranBill, id: 9101, bill_number: 'GUEST-A' },
+      { ...testIranBill, id: 9102, bill_number: 'GUEST-B' },
+    ];
+    const html = generateBillsHtml(guestBills, baseIranTenant, { language: 'en' });
+    assert('Every bill renders once', (html.match(/class="bill-container"/g) || []).length === 2);
+    assert(
+      'Each bill is its own page',
+      (html.match(/class="bill-page"/g) || []).length === 2 &&
+        html.includes('.bill-page + .bill-page { break-before: page; page-break-before: always; }'),
+    );
+    assert('Both bill numbers print', html.includes('GUEST-A') && html.includes('GUEST-B'));
+    assert(
+      'A single bill keeps the one-bill document',
+      !generateBillHtml(guestBills[0], baseIranTenant, { language: 'en' }).includes('bill-page'),
     );
   }
 

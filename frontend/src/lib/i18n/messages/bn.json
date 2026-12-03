@@ -1347,7 +1347,10 @@
     "validationClosedBooksGuidance": "আজকের ব্যবসায়িক দিন বন্ধ হয়ে গেছে এবং তা পুনরায় খোলা যাবে না। পরবর্তী ব্যবসায়িক দিনে নতুন অর্ডার ও নগদ লেনদেন শুরু হবে।",
     "validationClosedBooksEvidenceHint": "দোকানের ভুল তারিখ বা টাইমজোনে আজকের ব্যবসায়িক দিন বন্ধ দেখালে তবেই সাপোর্টে যোগাযোগ করুন।",
     "validationGenericEvidenceHint": "আপনি যদি মনে করেন এই যাচাইকরণটি একটি বৈধ অনুরোধ প্রত্যাখ্যান করেছে, তবেই সাপোর্টে যোগাযোগ করুন।",
-    "readyMadeNoKitchen": "তৈরি, রান্নাঘর লাগে না"
+    "readyMadeNoKitchen": "তৈরি, রান্নাঘর লাগে না",
+    "guestNumber": "অতিথি {number}",
+    "sharedGuest": "ভাগ করা",
+    "billToGuest": "বিল করুন"
   },
   "printTest": {
     "amt": "এএমটি",
@@ -1456,7 +1459,8 @@
       "station": "স্টেশন",
       "type": "টাইপ",
       "noPendingItems": "কোন মুলতুবি আইটেম",
-      "end": "শেষ"
+      "end": "শেষ",
+      "guest": "অতিথি"
     },
     "deliverySlip": {
       "title": "ডেলিভারি স্লিপ",

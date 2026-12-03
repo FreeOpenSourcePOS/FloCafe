@@ -220,6 +220,7 @@ export function generateKotHtml(order: Order, opts: KotWebPrintOptions = {}): st
       specialInstructions: item.special_instructions
         ? directionalText(String(item.special_instructions), base)
         : null,
+      guestNumber: item.guest_number ?? null,
     }));
 
   const itemRows =
@@ -238,6 +239,7 @@ export function generateKotHtml(order: Order, opts: KotWebPrintOptions = {}): st
             })
             .join('')}
           ${item.specialInstructions ? `<div style="padding-inline-start:1em;margin-top:2px;line-height:1.4;font-style:italic;">&gt;&gt; ${directionalValue(item.specialInstructions, base)}</div>` : ''}
+          ${item.guestNumber ? `<div style="padding-inline-start:1em;">[${escapeHtml(`${tr('print.kot.guest')} ${item.guestNumber}`)}]</div>` : ''}
         </div>
       `,
           )

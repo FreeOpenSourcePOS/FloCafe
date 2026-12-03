@@ -1347,7 +1347,10 @@
     "validationClosedBooksGuidance": "오늘 영업일은 마감되었으며 다시 열 수 없습니다. 새 주문과 현금 거래는 다음 영업일에 재개됩니다.",
     "validationClosedBooksEvidenceHint": "매장 날짜나 시간대가 잘못되어 오늘 영업일이 마감된 것으로 표시되는 경우에만 지원팀에 문의하세요.",
     "validationGenericEvidenceHint": "이 유효성 검사가 정상적인 요청을 거부했다고 판단되는 경우에만 지원팀에 문의하세요.",
-    "readyMadeNoKitchen": "완제품, 주방 없음"
+    "readyMadeNoKitchen": "완제품, 주방 없음",
+    "guestNumber": "손님 {number}",
+    "sharedGuest": "공유",
+    "billToGuest": "청구 대상"
   },
   "printTest": {
     "amt": "금액",
@@ -1456,7 +1459,8 @@
       "station": "스테이션",
       "type": "유형",
       "noPendingItems": "대기 항목 없음",
-      "end": "종료"
+      "end": "종료",
+      "guest": "손님"
     },
     "deliverySlip": {
       "title": "배달전표",

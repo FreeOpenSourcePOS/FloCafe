@@ -1268,6 +1268,20 @@ async function main() {
     '"Organic, no certification" disqualifies organic claim',
   );
   assertOrThrow(
+    containsUnsupportedClaim('Organic', ['Organic, without certification']),
+    '"Organic, without certification" disqualifies organic claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('A delicious vegan dessert', ['Vegan, no longer suitable for vegans']),
+    '"Vegan, no longer suitable for vegans" disqualifies vegan claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('A delicious vegan dessert', [
+      'Vegan. No longer suitable for vegans.',
+    ]),
+    'later sentence "No longer suitable for vegans." disqualifies earlier "Vegan." claim',
+  );
+  assertOrThrow(
     containsUnsupportedClaim('Vegan', ['Vegan: no']),
     'same-subclause "Vegan: no" still disqualifies vegan claim',
   );

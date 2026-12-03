@@ -91,7 +91,7 @@ const POSITIVE_ATTRIBUTE_CLAIMS: ReadonlySet<string> = new Set([
 ]);
 
 const NEGATION_PREFIX_RE =
-  /\b(?:not|non|no|never|without|isn't|aren't|doesn't|don't|isn’t|aren’t|doesn’t|don’t)(?:\s+(?:contain(?:s|ing)?|have|has|having|include(?:s|ing)?|suitable\s+for))?(?:\s+(?:any|all|known|common|major|added|a|an|the|top[\s-]?\d+)){0,2}[\s-]*$/i;
+  /\b(?:not|non|no|never|without|isn't|aren't|doesn't|don't|isn’t|aren’t|doesn’t|don’t)(?:\s+longer)?(?:\s+(?:contain(?:s|ing)?|have|has|having|include(?:s|ing)?|suitable\s+for|certified|verified|guaranteed))?(?:\s+(?:any|all|known|common|major|added|a|an|the|top[\s-]?\d+)){0,2}[\s-]*$/i;
 
 const ABSENCE_PREFIX_RE =
   /(?:(?<![a-z0-9.,])0+(?:[.,]0+)?(?![0-9.,])|\b(?:zero|free\s+(?:of|from)))(?:\s+(?:any|all|known|common|major|added|a|an|the|top[\s-]?\d+)){0,2}[\s-]*$/i;
@@ -103,7 +103,7 @@ const NEGATION_FACT_CLAUSE_RE =
   /\b(?:not|no|non|never|without|isn't|aren't|doesn't|don't|isn’t|aren’t|doesn’t|don’t)\b/i;
 
 const DISQUALIFYING_FACT_SENTENCE_RE =
-  /\b(?:not|non|never|no\s+(?:guarantee|certification|certified|assurance|warranty|verification|verified)|unsuitable|may\s+contain|traces|trace\s+of|avoid|except|warning|caution|unsafe|isn't|aren't|doesn't|don't|isn’t|aren’t|doesn’t|don’t)\b/i;
+  /\b(?:not|non|never|no\s+longer|(?:no|without)\s+(?:guarantee|certification|certified|assurance|warranty|verification|verified)|unsuitable|may\s+contain|traces|trace\s+of|avoid|except|warning|caution|unsafe|isn't|aren't|doesn't|don't|isn’t|aren’t|doesn’t|don’t)\b/i;
 
 const CONTAINS_SUBCLAUSE_RE = /\bcontains\b/i;
 
@@ -183,10 +183,14 @@ function factSupportsClaim(
 ): { affirmative: boolean; negated: boolean } {
   let affirmative = false;
   let negated = false;
+  let anyNegatedMention = false;
   const isNegativeAttribute = NEGATIVE_ATTRIBUTE_CLAIMS.has(claim);
   const rejectContainsInSubclause = !isNegativeAttribute && !POSITIVE_ATTRIBUTE_CLAIMS.has(claim);
   for (const sentence of sentences) {
     const mentions = inspectClaimMentions(sentence, claim);
+    if (mentions.negated) {
+      anyNegatedMention = true;
+    }
     if (
       mentions.affirmative &&
       (isNegativeAttribute || (!mentions.negated && !DISQUALIFYING_FACT_SENTENCE_RE.test(sentence)))
@@ -205,6 +209,9 @@ function factSupportsClaim(
     if (mentions.negated && !WARNING_FACT_SENTENCE_RE.test(sentence)) {
       negated = true;
     }
+  }
+  if (!isNegativeAttribute && anyNegatedMention) {
+    affirmative = false;
   }
   return { affirmative, negated };
 }

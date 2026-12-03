@@ -266,6 +266,7 @@ export interface OrderItem {
   tax_snapshot?: TaxSnapshot | null;
   addons: { id?: number | string | null; name: string; price?: number; quantity?: number }[] | null;
   special_instructions: string | null;
+  guest_number?: number | null;
   status: 'pending' | 'preparing' | 'ready' | 'served' | 'cancelled' | 'voided' | 'void_adjustment';
   superseded?: boolean;
   edit_version?: number;
@@ -470,6 +471,8 @@ export interface CartItem {
   variant?: ProductVariant | null;
   /** Owner-set selling price for this line, sent to the server when the order is placed. */
   price_override?: { price: number; reason: string } | null;
+  /** Guest seat this line is billed to; absent for a whole-table line. */
+  guest_number?: number | null;
 }
 
 export interface Counter {

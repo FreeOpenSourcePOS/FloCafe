@@ -1347,7 +1347,10 @@
     "validationClosedBooksGuidance": "Hari bisnis hari ini sudah ditutup dan tidak dapat dibuka kembali. Pesanan baru dan transaksi tunai dilanjutkan pada hari bisnis berikutnya.",
     "validationClosedBooksEvidenceHint": "Hubungi dukungan hanya jika hari bisnis hari ini tampak tertutup pada tanggal atau zona waktu toko yang salah.",
     "validationGenericEvidenceHint": "Hubungi dukungan hanya jika Anda yakin pemeriksaan validasi ini menolak permintaan yang sah.",
-    "readyMadeNoKitchen": "Siap jual, tanpa dapur"
+    "readyMadeNoKitchen": "Siap jual, tanpa dapur",
+    "guestNumber": "Tamu {number}",
+    "sharedGuest": "Bersama",
+    "billToGuest": "Tagihkan ke"
   },
   "printTest": {
     "amt": "Jml",
@@ -1456,7 +1459,8 @@
       "station": "Stasiun",
       "type": "Jenis",
       "noPendingItems": "Tidak ada item tertunda",
-      "end": "AKHIR"
+      "end": "AKHIR",
+      "guest": "Tamu"
     },
     "deliverySlip": {
       "title": "SLIP PENGANTARAN",

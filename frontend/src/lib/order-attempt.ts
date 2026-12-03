@@ -1,10 +1,6 @@
 import type { AppendAttemptStorage } from './append-attempt';
 import { ORDER_CREATE_DISPLAY_CODES } from '../../../shared/order-create-display-codes';
-import {
-  cartItemToOrderItem,
-  type OrderItemPayload,
-  type OrderItemSource,
-} from './cart-order-item';
+import { cartOrderItems, type OrderItemPayload, type OrderItemSource } from './cart-order-item';
 
 export { ORDER_CREATE_DISPLAY_CODES };
 
@@ -116,6 +112,7 @@ export interface CartStateForFingerprint {
   customerId: number | string | null;
   orderType: string;
   guestCount: number;
+  guestBillingEnabled?: boolean;
   orderNotes?: string | null;
   scheduledFor?: string | null;
   onlinePlatform?: string | null;
@@ -131,7 +128,7 @@ export interface CartStateForFingerprint {
 
 export function buildCartFingerprintFromState(
   cartState: CartStateForFingerprint,
-  orderItems: OrderItemPayload[] = cartState.items.map(cartItemToOrderItem),
+  orderItems: OrderItemPayload[] = cartOrderItems(cartState),
 ): string {
   return JSON.stringify({
     table_id: cartState.tableId,

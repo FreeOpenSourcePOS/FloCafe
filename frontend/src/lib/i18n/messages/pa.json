@@ -1347,7 +1347,10 @@
     "validationClosedBooksGuidance": "ਅੱਜ ਦਾ ਕਾਰੋਬਾਰੀ ਦਿਨ ਬੰਦ ਹੋ ਚੁੱਕਾ ਹੈ ਅਤੇ ਦੁਬਾਰਾ ਨਹੀਂ ਖੋਲ੍ਹਿਆ ਜਾ ਸਕਦਾ। ਨਵੇਂ ਆਰਡਰ ਅਤੇ ਨਕਦ ਲੈਣ-ਦੇਣ ਅਗਲੇ ਕਾਰੋਬਾਰੀ ਦਿਨ ਮੁੜ ਸ਼ੁਰੂ ਹੋਣਗੇ।",
     "validationClosedBooksEvidenceHint": "ਜੇ ਅੱਜ ਦਾ ਕਾਰੋਬਾਰੀ ਦਿਨ ਗਲਤ ਸਟੋਰ ਮਿਤੀ ਜਾਂ ਸਮਾਂ ਖੇਤਰ ਤੇ ਬੰਦ ਦਿਖਾਈ ਦੇਵੇ ਤਾਂ ਹੀ ਸਹਾਇਤਾ ਨਾਲ ਸੰਪਰਕ ਕਰੋ।",
     "validationGenericEvidenceHint": "ਜੇ ਤੁਹਾਨੂੰ ਲੱਗਦਾ ਹੈ ਕਿ ਇਸ ਜਾਂਚ ਨੇ ਕਿਸੇ ਵੈਧ ਬੇਨਤੀ ਨੂੰ ਰੱਦ ਕੀਤਾ ਹੈ ਤਾਂ ਹੀ ਸਹਾਇਤਾ ਨਾਲ ਸੰਪਰਕ ਕਰੋ।",
-    "readyMadeNoKitchen": "ਤਿਆਰ, ਰਸੋਈ ਨਹੀਂ"
+    "readyMadeNoKitchen": "ਤਿਆਰ, ਰਸੋਈ ਨਹੀਂ",
+    "guestNumber": "ਮਹਿਮਾਨ {number}",
+    "sharedGuest": "ਸਾਂਝਾ",
+    "billToGuest": "ਬਿੱਲ ਕਿਸ ਨੂੰ"
   },
   "printTest": {
     "amt": "ਰਕਮ",
@@ -1456,7 +1459,8 @@
       "station": "ਸਟੇਸ਼ਨ",
       "type": "ਕਿਸਮ",
       "noPendingItems": "ਕੋਈ ਬਕਾਇਆ ਆਈਟਮ ਨਹੀਂ",
-      "end": "ਸਮਾਪਤ"
+      "end": "ਸਮਾਪਤ",
+      "guest": "ਮਹਿਮਾਨ"
     },
     "deliverySlip": {
       "title": "ਡਿਲੀਵਰੀ ਸਲਿੱਪ",

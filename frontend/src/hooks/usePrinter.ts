@@ -265,6 +265,15 @@ interface PrinterState {
     tenant: ReceiptTenant,
     opts?: ReceiptOptions,
     reservedWindow?: Window | null,
+    /** Printed as one document when the browser path is taken, which sets `printed`. */
+    browserBatch?: { bills: Bill[]; printed: boolean },
+  ) => Promise<PrintWarning[]>;
+  /** Prints each bill: one browser document with a page per bill, or one ticket each. */
+  printBills: (
+    bills: Bill[],
+    tenant: ReceiptTenant,
+    opts?: ReceiptOptions,
+    reservedWindow?: Window | null,
   ) => Promise<PrintWarning[]>;
   printTaxBill: (
     bill: Bill,
@@ -347,7 +356,7 @@ export const usePrinterStore = create<PrinterState>()(
         await printerService.disconnect();
       },
 
-      printBill: async (bill, tenant, opts, reservedWindow) => {
+      printBill: async (bill, tenant, opts, reservedWindow, browserBatch) => {
         set({ lastError: null });
         let windowTransferred = false;
         let activeConnectionType = 'unknown';
@@ -423,13 +432,13 @@ export const usePrinterStore = create<PrinterState>()(
           const rasterBillTemplate = resolveCoreBillTemplate(billTemplate, billTemplateSource);
 
           const executeBrowserPrint = async (): Promise<PrintWarning[]> => {
-            const { printWebBill } = await import('@/lib/printer/web-print');
+            const { printWebBills } = await import('@/lib/printer/web-print');
             throwIfTenantChanged();
             const languages = opts?.languages ?? (await resolveReadyBillPrintLanguages());
             throwIfTenantChanged();
             windowTransferred = true;
-            const browserWarnings = await printWebBill(
-              bill,
+            const browserWarnings = await printWebBills(
+              browserBatch?.bills ?? [bill],
               tenant,
               {
                 paperSize: printerPaperSize,
@@ -461,6 +470,7 @@ export const usePrinterStore = create<PrinterState>()(
               },
               reservedWindow,
             );
+            if (browserBatch) browserBatch.printed = true;
             return billTemplateWarning
               ? [...browserWarnings, billTemplateWarning]
               : browserWarnings;
@@ -700,6 +710,25 @@ export const usePrinterStore = create<PrinterState>()(
           set({ lastError: printerErr.message });
           throw printerErr;
         }
+      },
+
+      printBills: async (bills, tenant, opts, reservedWindow) => {
+        if (bills.length <= 1) {
+          if (bills.length === 1) return get().printBill(bills[0], tenant, opts, reservedWindow);
+          if (reservedWindow && !reservedWindow.closed) reservedWindow.close();
+          return [];
+        }
+        const tenantIdAtStart = useAuthStore.getState().currentTenant?.id ?? null;
+        const batch = { bills, printed: false };
+        const warnings = await get().printBill(bills[0], tenant, opts, reservedWindow, batch);
+        if (batch.printed) return warnings;
+        for (const bill of bills.slice(1)) {
+          if ((useAuthStore.getState().currentTenant?.id ?? null) !== tenantIdAtStart) {
+            throw new PrintCancelledOnTenantChangeError();
+          }
+          warnings.push(...(await get().printBill(bill, tenant, opts)));
+        }
+        return warnings;
       },
 
       printTaxBill: async (bill, tenant, opts) => {

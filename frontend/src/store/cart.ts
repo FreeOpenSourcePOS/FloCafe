@@ -2,11 +2,15 @@ import { create } from 'zustand';
 import type { Customer, Product, Addon, CartItem, ProductVariant } from '@/lib/types';
 import { generateCartItemId, normalizeCartItems } from '@/lib/cart-identity';
 import { cartLineUnitPrice, normalizeOverridePrice } from '@/lib/cart-price';
+import { isGuestBilling } from '@/lib/cart-order-item';
 import { onSessionBoundary } from './session-events';
 
 export { generateCartItemId, normalizeCartItems } from '@/lib/cart-identity';
 
 export type CartOrderType = 'dine_in' | 'takeaway' | 'delivery' | 'online';
+
+/** `activeGuest` value for lines the whole table shares. */
+export const SHARED_GUEST = 0;
 
 interface CartState {
   items: CartItem[];
@@ -27,6 +31,10 @@ interface CartState {
   externalOrderId: string;
   orderNotes: string;
   scheduledFor: string;
+  /** Mirrors the tenant's split-checks setting; guest billing needs it. */
+  guestBillingEnabled: boolean;
+  /** Guest seat new lines are billed to, or SHARED_GUEST. */
+  activeGuest: number;
 
   addItem: (
     product: Product,
@@ -74,6 +82,11 @@ interface CartState {
   setExternalOrderId: (id: string) => void;
   setOrderNotes: (notes: string) => void;
   setScheduledFor: (value: string) => void;
+  setGuestBillingEnabled: (enabled: boolean) => void;
+  setActiveGuest: (guest: number) => void;
+  moveItemToGuest: (cartItemId: string, guest: number) => void;
+  /** Dine-in with two or more guests and split checks enabled. */
+  guestBilling: () => boolean;
   /** Charge ids the cashier has waived in this cart. */
   waivedChargeIds: Set<string>;
   /** Opt-in (not default-active) charges the cashier has added to this cart. */
@@ -103,6 +116,8 @@ export const useCartStore = create<CartState>((set, get) => ({
   externalOrderId: '',
   orderNotes: '',
   scheduledFor: '',
+  guestBillingEnabled: false,
+  activeGuest: 1,
   waivedChargeIds: new Set<string>(),
   optedInChargeIds: new Set<string>(),
 
@@ -128,8 +143,18 @@ export const useCartStore = create<CartState>((set, get) => ({
     set({ waivedChargeIds: new Set<string>(), optedInChargeIds: new Set<string>() }),
 
   addItem: (product, quantity = 1, addons = [], specialInstructions = '', variant = null) => {
-    const items = get().items;
-    const itemId = generateCartItemId(product.id, variant?.id ?? null, addons, specialInstructions);
+    const state = get();
+    const items = state.items;
+    const seat = Math.min(state.activeGuest, state.guestCount);
+    const guestNumber = isGuestBilling(state) && seat > 0 ? seat : null;
+    const itemId = generateCartItemId(
+      product.id,
+      variant?.id ?? null,
+      addons,
+      specialInstructions,
+      null,
+      guestNumber,
+    );
     const existing = items.find((i) => i.id === itemId);
 
     if (existing) {
@@ -147,6 +172,7 @@ export const useCartStore = create<CartState>((set, get) => ({
             addons,
             special_instructions: specialInstructions,
             variant,
+            ...(guestNumber ? { guest_number: guestNumber } : {}),
           },
         ],
       });
@@ -166,6 +192,7 @@ export const useCartStore = create<CartState>((set, get) => ({
       addons,
       specialInstructions,
       target.price_override,
+      target.guest_number ?? null,
     );
     if (newId === cartItemId) {
       set({
@@ -227,6 +254,7 @@ export const useCartStore = create<CartState>((set, get) => ({
       target.addons,
       target.special_instructions,
       nextOverride,
+      target.guest_number,
     );
     const updated = { ...target, id: newId, price_override: nextOverride };
     const collision = items.find((i) => i.id === newId && i.id !== cartItemId);
@@ -252,6 +280,7 @@ export const useCartStore = create<CartState>((set, get) => ({
         item.addons,
         item.special_instructions,
         null,
+        item.guest_number,
       );
       const existing = merged.find((m) => m.id === cleanId);
       if (existing) {
@@ -285,6 +314,7 @@ export const useCartStore = create<CartState>((set, get) => ({
       customer: null,
       customerSource: null,
       guestCount: 1,
+      activeGuest: 1,
       orderType: 'dine_in',
       deliveryAddress: '',
       expectedPaymentMethod: '',
@@ -316,6 +346,7 @@ export const useCartStore = create<CartState>((set, get) => ({
       customerId,
       customerSource: customerId == null ? null : 'explicit',
       guestCount,
+      activeGuest: 1,
       orderNotes: orderNotes || '',
       scheduledFor: '',
       // Independent Sets: a resumed cart must not alias the arrays it came from.
@@ -363,6 +394,17 @@ export const useCartStore = create<CartState>((set, get) => ({
   setExternalOrderId: (id) => set({ externalOrderId: id }),
   setOrderNotes: (notes) => set({ orderNotes: notes }),
   setScheduledFor: (value) => set({ scheduledFor: value }),
+  setGuestBillingEnabled: (enabled) => set({ guestBillingEnabled: enabled }),
+  setActiveGuest: (guest) => set({ activeGuest: guest }),
+  moveItemToGuest: (cartItemId, guest) =>
+    set((state) => ({
+      items: normalizeCartItems(
+        state.items.map((item) =>
+          item.id === cartItemId ? { ...item, guest_number: guest > 0 ? guest : null } : item,
+        ),
+      ),
+    })),
+  guestBilling: () => isGuestBilling(get()),
 
   subtotal: () => {
     const state = get();

@@ -1347,7 +1347,10 @@
     "validationClosedBooksGuidance": "Der heutige Geschäftstag ist abgeschlossen und kann nicht wieder geöffnet werden. Neue Bestellungen und Bargeldbewegungen sind am nächsten Geschäftstag wieder möglich.",
     "validationClosedBooksEvidenceHint": "Kontaktieren Sie den Support nur, wenn der heutige Geschäftstag zum falschen Geschäftsdatum oder in der falschen Zeitzone als geschlossen angezeigt wird.",
     "validationGenericEvidenceHint": "Kontaktieren Sie den Support nur, wenn diese Prüfung Ihrer Ansicht nach eine gültige Anfrage abgelehnt hat.",
-    "readyMadeNoKitchen": "Fertigprodukt, keine Küche"
+    "readyMadeNoKitchen": "Fertigprodukt, keine Küche",
+    "guestNumber": "Gast {number}",
+    "sharedGuest": "Geteilt",
+    "billToGuest": "Abrechnen an"
   },
   "printTest": {
     "amt": "Betrag",
@@ -1456,7 +1459,8 @@
       "station": "Station",
       "type": "Typ",
       "noPendingItems": "Keine ausstehenden Artikel",
-      "end": "ENDE"
+      "end": "ENDE",
+      "guest": "Gast"
     },
     "deliverySlip": {
       "title": "LIEFERSCHEIN",

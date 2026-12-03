@@ -1347,7 +1347,10 @@
     "validationClosedBooksGuidance": "La journée comptable d'aujourd'hui est clôturée et ne peut pas être rouverte. Les nouvelles commandes et opérations espèces reprendront à la prochaine journée comptable.",
     "validationClosedBooksEvidenceHint": "Contactez l'assistance uniquement si la journée d'aujourd'hui apparaît clôturée à une date ou un fuseau horaire erronés.",
     "validationGenericEvidenceHint": "Contactez l'assistance uniquement si vous pensez que ce contrôle de validation a rejeté une demande valide.",
-    "readyMadeNoKitchen": "Prêt, sans cuisine"
+    "readyMadeNoKitchen": "Prêt, sans cuisine",
+    "guestNumber": "Convive {number}",
+    "sharedGuest": "Partagé",
+    "billToGuest": "Facturer à"
   },
   "printTest": {
     "amt": "Montant",
@@ -1456,7 +1459,8 @@
       "station": "Poste",
       "type": "Type",
       "noPendingItems": "Aucun article en attente",
-      "end": "FIN"
+      "end": "FIN",
+      "guest": "Convive"
     },
     "deliverySlip": {
       "title": "BON DE LIVRAISON",

@@ -1347,7 +1347,10 @@
     "validationClosedBooksGuidance": "Siku ya biashara ya leo imefungwa na haiwezi kufunguliwa tena. Oda mpya na shughuli za pesa taslimu zitaendelea siku inayofuata ya biashara.",
     "validationClosedBooksEvidenceHint": "Wasiliana na usaidizi tu ikiwa siku ya biashara ya leo inaonekana imefungwa kwa tarehe au saa za eneo zisizo sahihi za duka.",
     "validationGenericEvidenceHint": "Wasiliana na usaidizi tu ikiwa unaamini ukaguzi huu umekataa ombi halali.",
-    "readyMadeNoKitchen": "Tayari, bila jikoni"
+    "readyMadeNoKitchen": "Tayari, bila jikoni",
+    "guestNumber": "Mgeni {number}",
+    "sharedGuest": "Ya pamoja",
+    "billToGuest": "Mlipaji"
   },
   "printTest": {
     "amt": "Kiasi",
@@ -1456,7 +1459,8 @@
       "station": "Kituo",
       "type": "Aina",
       "noPendingItems": "Hakuna bidhaa zinazosubiri",
-      "end": "MWISHO"
+      "end": "MWISHO",
+      "guest": "Mgeni"
     },
     "deliverySlip": {
       "title": "KARATASI YA UWASILISHAJI",

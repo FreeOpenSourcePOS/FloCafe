@@ -1347,7 +1347,10 @@
     "validationClosedBooksGuidance": "La jornada comercial de hoy está cerrada y no se puede reabrir. Los nuevos pedidos y movimientos de efectivo se reanudan en la siguiente jornada comercial.",
     "validationClosedBooksEvidenceHint": "Contacte a soporte solo si la jornada comercial de hoy aparece cerrada con una fecha o zona horaria incorrecta.",
     "validationGenericEvidenceHint": "Contacte a soporte solo si cree que esta validación rechazó una solicitud válida.",
-    "readyMadeNoKitchen": "Listo, sin cocina"
+    "readyMadeNoKitchen": "Listo, sin cocina",
+    "guestNumber": "Comensal {number}",
+    "sharedGuest": "Compartido",
+    "billToGuest": "Facturar a"
   },
   "printTest": {
     "amt": "Total",
@@ -1456,7 +1459,8 @@
       "station": "Estación",
       "type": "Tipo",
       "noPendingItems": "Sin pendientes",
-      "end": "FIN"
+      "end": "FIN",
+      "guest": "Comensal"
     },
     "deliverySlip": {
       "title": "COMPROBANTE DE ENTREGA",

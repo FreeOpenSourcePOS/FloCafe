@@ -418,6 +418,19 @@ export function buildKotBytes(
       }
     }
 
+    if (item.guest_number) {
+      safePrinterText(
+        enc,
+        `   [${label('print.kot.guest')} ${item.guest_number}]`,
+        warnings,
+        false,
+        arabicShaping,
+        undefined,
+        cols,
+        language,
+      ).newline();
+    }
+
     enc.newline();
   }
 

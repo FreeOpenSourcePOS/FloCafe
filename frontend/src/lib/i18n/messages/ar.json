@@ -1347,7 +1347,10 @@
     "validationClosedBooksGuidance": "تم إغلاق يوم العمل الحالي ولا يمكن إعادة فتحه. تُستأنف الطلبات الجديدة وحركة النقد في يوم العمل التالي.",
     "validationClosedBooksEvidenceHint": "لا تتواصل مع الدعم إلا إذا ظهر يوم العمل الحالي مغلقًا في تاريخ أو منطقة زمنية خاطئة للمتجر.",
     "validationGenericEvidenceHint": "لا تتواصل مع الدعم إلا إذا كنت تعتقد أن فحص التحقق هذا رفض طلبًا صالحًا.",
-    "readyMadeNoKitchen": "جاهز، دون مطبخ"
+    "readyMadeNoKitchen": "جاهز، دون مطبخ",
+    "guestNumber": "الضيف {number}",
+    "sharedGuest": "مشترك",
+    "billToGuest": "الفاتورة إلى"
   },
   "printTest": {
     "amt": "المبلغ",
@@ -1456,7 +1459,8 @@
       "station": "المحطة",
       "type": "النوع",
       "noPendingItems": "لا توجد بنود معلقة",
-      "end": "النهاية"
+      "end": "النهاية",
+      "guest": "الضيف"
     },
     "deliverySlip": {
       "title": "قسيمة التوصيل",

@@ -77,6 +77,7 @@ export function buildKotPrintData(order: any, items: any[], stationName: string)
           : {}),
       })),
       specialInstructions: String(item?.special_instructions ?? ''),
+      guestNumber: item?.guest_number == null ? null : Number(item.guest_number),
     })),
   };
 }
@@ -488,6 +489,12 @@ function kotItemLines(
     );
     sourceLines?.push('  >> ' + row.specialInstructions.text);
     sourceControlLines?.push(lines[commentStart] ?? '');
+  }
+  if (row.guest) {
+    const guestLine = `  [${labelOf(row.guest.label)} ${row.guest.number}]`;
+    lines.push(truncateShapedLine(guestLine, cols, arabicShaping, language, capabilities));
+    sourceLines?.push(guestLine);
+    sourceControlLines?.push(lines.at(-1) ?? '');
   }
   return lines;
 }

@@ -21,7 +21,7 @@ import type {
   Order,
   CartItem,
 } from '@/lib/types';
-import { cartItemToOrderItem } from '@/lib/cart-order-item';
+import { cartOrderItems } from '@/lib/cart-order-item';
 import { useConfirm } from '@/hooks/use-confirm';
 import { Drawer, DrawerContent, DrawerTrigger } from '@/components/ui/drawer';
 
@@ -1327,7 +1327,7 @@ export default function POSPage() {
     currentTenant?.currency || '',
     getCountryByCode(currentTenant?.country ?? '')?.locale,
   );
-  const { printBill, printKot } = usePrinterStore();
+  const { printBill, printBills, printKot } = usePrinterStore();
   const billingIsPrepaid = isPrepaidBilling(billingType, serviceModel, cart.orderType);
   const shouldTakePaymentNow = billingIsPrepaid;
 
@@ -1451,7 +1451,7 @@ export default function POSPage() {
   };
 
   const printBillForTenant = async (
-    bill: Bill,
+    bill: Bill | Bill[],
     force = false,
     reservedWindow?: Window | null,
     originContext?: SupportErrorContextSnapshot,
@@ -1463,7 +1463,9 @@ export default function POSPage() {
     }
 
     try {
-      const printWarnings = await printBill(bill, currentTenant, undefined, reservedWindow);
+      const printWarnings = Array.isArray(bill)
+        ? await printBills(bill, currentTenant, undefined, reservedWindow)
+        : await printBill(bill, currentTenant, undefined, reservedWindow);
       showPrintWarningsToast(printWarnings);
     } catch (err) {
       if (isPrintCancelledOnTenantChangeError(err)) return;
@@ -1771,6 +1773,12 @@ export default function POSPage() {
             }
           })
           .catch(() => {});
+        api
+          .get('/settings/split_checks_enabled')
+          .then((res) =>
+            useCartStore.getState().setGuestBillingEnabled(res.data.setting?.value === 'true'),
+          )
+          .catch(() => {});
 
         const [isTablesRequired, catRes, prodRes, tableRes] = await Promise.all([
           settingsPromise,
@@ -1819,7 +1827,7 @@ export default function POSPage() {
       activeUserId || (currentAuthUser?.id == null ? null : String(currentAuthUser.id));
     if (!effectiveUserId) return undefined;
 
-    const orderItems = cartState.items.map(cartItemToOrderItem);
+    const orderItems = cartOrderItems(cartState);
     const unscheduledCartFingerprint = buildCartFingerprintFromState(
       { ...cartState, scheduledFor: '' },
       orderItems,
@@ -2221,7 +2229,7 @@ export default function POSPage() {
       orderItems,
     );
 
-  const buildCurrentCartFingerprint = (orderItems = cart.items.map(cartItemToOrderItem)) =>
+  const buildCurrentCartFingerprint = (orderItems = cartOrderItems(cart)) =>
     buildCartFingerprint(cart, orderItems);
 
   const handlePlaceOrder = async () => {
@@ -2275,7 +2283,7 @@ export default function POSPage() {
 
       if (pendingOrder) {
         // Add new items to an existing order with a durable retry key.
-        const newItems = cart.items.map(cartItemToOrderItem);
+        const newItems = cartOrderItems(cart);
         const specialInstructions = cart.orderNotes || undefined;
         const itemFingerprint = buildAppendItemsFingerprint(
           pendingOrder.id,
@@ -2397,7 +2405,7 @@ export default function POSPage() {
           }),
           waived_charge_ids: Array.from(cart.waivedChargeIds),
           opted_in_charge_ids: Array.from(cart.optedInChargeIds),
-          items: cart.items.map(cartItemToOrderItem),
+          items: cartOrderItems(cart),
         };
         const baseOrderFingerprint = JSON.stringify(orderPayload);
         const matchesPriorPostpaidOrderAttempt =
@@ -2688,7 +2696,7 @@ export default function POSPage() {
     try {
       if (!originUserId) throw new OrderAttemptStorageError();
 
-      const orderItems = cart.items.map(cartItemToOrderItem);
+      const orderItems = cartOrderItems(cart);
       const cartFingerprint = buildCurrentCartFingerprint(orderItems);
       const storage = getAppendAttemptStorage();
       const storedAttempt = readPostpaidAttempt(originUserId);
@@ -2948,7 +2956,7 @@ export default function POSPage() {
 
     const isSessionCurrent = () => checkSessionCurrent(originContext);
 
-    const orderItems = cart.items.map(cartItemToOrderItem);
+    const orderItems = cartOrderItems(cart);
     let paymentLines = payments
       .filter((p) => p.amount > 0)
       .map((p) => ({
@@ -3755,7 +3763,7 @@ export default function POSPage() {
     const operationId = createOperationReference();
     try {
       const cartFingerprint = buildCurrentCartFingerprint();
-      const items = cart.items.map(cartItemToOrderItem);
+      const items = cartOrderItems(cart);
       const specialInstructions = order.special_instructions || undefined;
       const fingerprint = buildAppendItemsFingerprint(order.id, items, specialInstructions);
       const storage = getAppendAttemptStorage();
@@ -4229,7 +4237,7 @@ export default function POSPage() {
     return expectedBrowserPrint ? printerService.reserveBrowserPrintWindow() : undefined;
   };
 
-  const handleModalPrintBill = async (bill: Bill, reservedWindow?: Window | null) => {
+  const handleModalPrintBill = async (bill: Bill | Bill[], reservedWindow?: Window | null) => {
     const originContext = readLiveSupportContext();
     await printBillForTenant(bill, true, reservedWindow, originContext);
   };

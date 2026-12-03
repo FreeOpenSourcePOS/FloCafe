@@ -1347,7 +1347,10 @@
     "validationClosedBooksGuidance": "Bugünün iş günü kapatılmıştır ve yeniden açılamaz. Yeni siparişler ve nakit işlemleri bir sonraki iş gününde devam eder.",
     "validationClosedBooksEvidenceHint": "Yalnızca bugünün iş günü yanlış mağaza tarihi veya saat diliminde kapalı görünüyorsa destekle iletişime geçin.",
     "validationGenericEvidenceHint": "Yalnızca bu doğrulama kontrolünün geçerli bir isteği reddettiğini düşünüyorsanız destekle iletişime geçin.",
-    "readyMadeNoKitchen": "Hazır, mutfak yok"
+    "readyMadeNoKitchen": "Hazır, mutfak yok",
+    "guestNumber": "Misafir {number}",
+    "sharedGuest": "Ortak",
+    "billToGuest": "Faturalanacak"
   },
   "printTest": {
     "amt": "Tutar",
@@ -1456,7 +1459,8 @@
       "station": "İstasyon",
       "type": "Tür",
       "noPendingItems": "Bekleyen ürün yok",
-      "end": "SON"
+      "end": "SON",
+      "guest": "Misafir"
     },
     "deliverySlip": {
       "title": "TESLİMAT MAKBUZU",

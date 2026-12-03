@@ -5,6 +5,7 @@ import { getDatabase, now, withTxn } from '../db';
 import { requirePermission } from '../services/authorization';
 import { randomUUID } from 'crypto';
 import {
+  resolveGuestNumber,
   validateItemNotes,
   validateOrderNotes,
   validateProductQuantity,
@@ -102,6 +103,7 @@ function validateHeldOrderItem(item: unknown, db: any): void {
     throw new Error('Item special instructions must be a string');
   }
   validateItemNotes(db, item.special_instructions);
+  resolveGuestNumber(item.guest_number);
 }
 
 /**

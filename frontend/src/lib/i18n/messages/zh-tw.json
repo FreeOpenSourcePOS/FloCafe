@@ -1347,7 +1347,10 @@
     "validationClosedBooksGuidance": "今日營業日已關帳且無法重新開啟。新訂單與現金作業將於下一個營業日恢復。",
     "validationClosedBooksEvidenceHint": "僅在今日營業日因門市日期或時區錯誤而顯示為已關帳時才聯繫支援。",
     "validationGenericEvidenceHint": "僅在您認為此驗證檢查拒絕了有效請求時才聯繫支援。",
-    "readyMadeNoKitchen": "現成品，無需廚房"
+    "readyMadeNoKitchen": "現成品，無需廚房",
+    "guestNumber": "客人 {number}",
+    "sharedGuest": "共享",
+    "billToGuest": "帳單歸屬"
   },
   "printTest": {
     "amt": "金額",
@@ -1456,7 +1459,8 @@
       "station": "工作站",
       "type": "類型",
       "noPendingItems": "沒有待處理項目",
-      "end": "結束"
+      "end": "結束",
+      "guest": "客人"
     },
     "deliverySlip": {
       "title": "外送單",

@@ -1347,7 +1347,10 @@
     "validationClosedBooksGuidance": "De werkdag van vandaag is afgesloten en kan niet worden heropend. Nieuwe bestellingen en contante betalingen worden op de volgende werkdag hervat.",
     "validationClosedBooksEvidenceHint": "Neem alleen contact op met support als de werkdag van vandaag op een verkeerde winkeldatum of tijdzone als gesloten wordt weergegeven.",
     "validationGenericEvidenceHint": "Neem alleen contact op met support als u denkt dat deze validatiecontrole een geldig verzoek heeft geweigerd.",
-    "readyMadeNoKitchen": "Kant-en-klaar, geen keuken"
+    "readyMadeNoKitchen": "Kant-en-klaar, geen keuken",
+    "guestNumber": "Gast {number}",
+    "sharedGuest": "Gedeeld",
+    "billToGuest": "Factureren aan"
   },
   "printTest": {
     "amt": "Bedrag",
@@ -1456,7 +1459,8 @@
       "station": "Keukenstation",
       "type": "Type",
       "noPendingItems": "Geen openstaande artikelen",
-      "end": "EINDE"
+      "end": "EINDE",
+      "guest": "Gast"
     },
     "deliverySlip": {
       "title": "BEZORGbon",

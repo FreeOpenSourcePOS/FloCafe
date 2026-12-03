@@ -1347,7 +1347,10 @@
     "validationClosedBooksGuidance": "Ngày kinh doanh hôm nay đã chốt và không thể mở lại. Đơn hàng mới và giao dịch tiền mặt sẽ tiếp tục vào ngày kinh doanh tiếp theo.",
     "validationClosedBooksEvidenceHint": "Chỉ liên hệ hỗ trợ nếu ngày kinh doanh hôm nay hiển thị đã chốt sai ngày hoặc sai múi giờ của cửa hàng.",
     "validationGenericEvidenceHint": "Chỉ liên hệ hỗ trợ nếu bạn cho rằng bước kiểm tra này đã từ chối một yêu cầu hợp lệ.",
-    "readyMadeNoKitchen": "Làm sẵn, không qua bếp"
+    "readyMadeNoKitchen": "Làm sẵn, không qua bếp",
+    "guestNumber": "Khách {number}",
+    "sharedGuest": "Dùng chung",
+    "billToGuest": "Tính tiền cho"
   },
   "printTest": {
     "amt": "Số tiền",
@@ -1456,7 +1459,8 @@
       "station": "Khu vực",
       "type": "Loại",
       "noPendingItems": "Không có món đang chờ",
-      "end": "KẾT THÚC"
+      "end": "KẾT THÚC",
+      "guest": "Khách"
     },
     "deliverySlip": {
       "title": "PHIẾU GIAO HÀNG",

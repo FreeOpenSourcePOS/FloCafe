@@ -1347,7 +1347,10 @@
     "validationClosedBooksGuidance": "An rufe ranar kasuwanci ta yau kuma ba za a iya sake buɗe ta ba. Sabbin ododi da hada-hadar tsabar kuɗi za su ci gaba a ranar kasuwanci ta gaba.",
     "validationClosedBooksEvidenceHint": "Tuntuɓi tallafi kawai idan ranar kasuwanci ta yau ta nuna a rufe a kwanan wata ko yankin lokaci marar daidai.",
     "validationGenericEvidenceHint": "Tuntuɓi tallafi kawai idan kuna ganin wannan tantancewar ta ƙi amsar ingantacciyar buƙata.",
-    "readyMadeNoKitchen": "An shirya, babu kicin"
+    "readyMadeNoKitchen": "An shirya, babu kicin",
+    "guestNumber": "Baƙo {number}",
+    "sharedGuest": "Na kowa",
+    "billToGuest": "Caji ga"
   },
   "printTest": {
     "amt": "Kuɗi",
@@ -1456,7 +1459,8 @@
       "station": "Tasha",
       "type": "Nau'i",
       "noPendingItems": "Babu kayayyaki masu jira",
-      "end": "KARSHEN ODA"
+      "end": "KARSHEN ODA",
+      "guest": "Baƙo"
     },
     "deliverySlip": {
       "title": "TAKARDAR ISARWA",

@@ -107,6 +107,7 @@ const PRINT_NAMESPACE_KEYS = [
   'print.kot.type',
   'print.kot.noPendingItems',
   'print.kot.end',
+  'print.kot.guest',
   'print.deliverySlip.title',
   'print.deliverySlip.banner',
   'print.deliverySlip.address',

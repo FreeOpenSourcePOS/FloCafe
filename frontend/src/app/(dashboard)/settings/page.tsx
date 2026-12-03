@@ -125,7 +125,11 @@ import { Ltr } from '@/components/layout/Ltr';
 import { useFormatDate } from '@/hooks/useFormatDate';
 import { useUpdateStatus } from '@/hooks/useUpdateStatus';
 import { tenantCan } from '@/lib/permissions';
-import { searchSettingsCatalog, type SettingsSearchResult } from '@/lib/settings-search';
+import {
+  searchSettingsCatalog,
+  type SettingsSearchResult,
+  type SettingsTabValue,
+} from '@/lib/settings-search';
 import SoundsSettingsTab from '@/components/settings/SoundsSettingsTab';
 import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalDialog';
 import { ArchivedButton } from '@/components/removal/ArchivedButton';
@@ -254,6 +258,16 @@ function waitBeforeRetryRead(signal: AbortSignal, baseMs: number): Promise<void>
 function sanitizeStoredNumberPrefix(value: string | null | undefined): string {
   return (value ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 }
+
+// Tabs without a menu entry; search must not surface them either.
+const HIDDEN_SETTINGS_TABS: ReadonlySet<SettingsTabValue> = new Set<SettingsTabValue>([
+  'mobile-access',
+  'integrations',
+  'orderflow',
+  'privacy',
+  'updates',
+  'about',
+]);
 
 function SettingsNavItem({
   label,
@@ -473,7 +487,6 @@ export default function SettingsPage() {
   const canUseWhatsapp = tenantCan(currentTenant, 'whatsapp.use');
   const cloudAttentionTenantId = useCloudAttentionStore((s) => s.tenantId);
   const storeEmailNeedsAttention = useCloudAttentionStore((s) => s.emailNeedsAttention);
-  const storeDeletionNeedsAttention = useCloudAttentionStore((s) => s.deletionNeedsAttention);
   const syncCloudAttentionAccount = useCloudAttentionStore((s) => s.syncAccount);
   const syncCloudAttentionStatus = useCloudAttentionStore((s) => s.syncCloudStatus);
   const hasStoreAttentionForTenant =
@@ -740,7 +753,7 @@ export default function SettingsPage() {
           canImportCustomers,
           canManageIntegrations,
         },
-      )
+      ).filter((result) => !HIDDEN_SETTINGS_TABS.has(result.tab))
     : [];
   const activeSearchIndex =
     searchResults.length > 0 ? Math.min(selectedSearchIndex, searchResults.length - 1) : 0;
@@ -4793,49 +4806,21 @@ export default function SettingsPage() {
             />
 
             {/* Integrations group (formerly "Data") */}
-            <div className="hidden md:block px-3 pt-4 pb-2 mt-3 mb-1 border-b border-border">
-              <p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
-                {t('navGroupData')}
-              </p>
-            </div>
-            {canManageMobileAccess && (
-              <SettingsNavItem
-                label={t('tabMobileAccess')}
-                value="mobile-access"
-                active={activeTab}
-                onClick={handleSettingsTabChange}
-              />
-            )}
             {canManageDatabase && (
-              <SettingsNavItem
-                label={t('tabBackupData')}
-                value="data"
-                active={activeTab}
-                onClick={handleSettingsTabChange}
-              />
+              <>
+                <div className="hidden md:block px-3 pt-4 pb-2 mt-3 mb-1 border-b border-border">
+                  <p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
+                    {t('navGroupData')}
+                  </p>
+                </div>
+                <SettingsNavItem
+                  label={t('tabBackupData')}
+                  value="data"
+                  active={activeTab}
+                  onClick={handleSettingsTabChange}
+                />
+              </>
             )}
-            {canManageIntegrations && (
-              <SettingsNavItem
-                label={t('tabIntegrations')}
-                value="integrations"
-                active={activeTab}
-                onClick={handleSettingsTabChange}
-              />
-            )}
-            {canManageAi && (
-              <SettingsNavItem
-                label={t('tabAi')}
-                value="ai"
-                active={activeTab}
-                onClick={handleSettingsTabChange}
-              />
-            )}
-            <SettingsNavItem
-              label={t('tabOrderflow')}
-              value="orderflow"
-              active={activeTab}
-              onClick={handleSettingsTabChange}
-            />
 
             {/* Account group */}
             <div className="hidden md:block px-3 pt-4 pb-2 mt-3 mb-1 border-b border-border">
@@ -4855,30 +4840,6 @@ export default function SettingsPage() {
                   : cloudAccountAvailable &&
                     Boolean(cloudAccount?.email && !cloudAccount?.verified))
               }
-            />
-            <SettingsNavItem
-              label={t('privacy')}
-              value="privacy"
-              active={activeTab}
-              onClick={handleSettingsTabChange}
-              attention={
-                isOwner &&
-                (hasStoreAttentionForTenant
-                  ? storeDeletionNeedsAttention
-                  : cloudDeletionNeedsAction)
-              }
-            />
-            <SettingsNavItem
-              label={t('tabUpdates')}
-              value="updates"
-              active={activeTab}
-              onClick={handleSettingsTabChange}
-            />
-            <SettingsNavItem
-              label={t('tabAbout')}
-              value="about"
-              active={activeTab}
-              onClick={handleSettingsTabChange}
             />
           </nav>
         </div>

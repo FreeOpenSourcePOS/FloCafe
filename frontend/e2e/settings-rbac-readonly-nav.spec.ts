@@ -269,11 +269,15 @@ test.describe('Settings RBAC read-only enforcement & unsaved-changes navigation 
     await page.getByRole('link', { name: 'POS', exact: true }).click();
     await page.waitForURL(/\/pos/, { timeout: 15_000 });
 
-    // 4. Customers -> Loyalty (hydrates without 403 and disables Loyalty switch)
+    // 4. Customers -> Loyalty (informational only, links to puntoclub)
     await page.goto(`${BASE}/settings?tab=loyalty`);
     const loyaltySection = page.locator('[data-setting-section="loyalty-program"]');
     await expect(loyaltySection).toBeVisible({ timeout: 20_000 });
-    await expect(loyaltySection.getByRole('switch')).toBeDisabled();
+    await expect(loyaltySection.getByRole('switch')).toHaveCount(0);
+    await expect(loyaltySection.getByRole('link')).toHaveAttribute(
+      'href',
+      'https://www.puntoclub.app',
+    );
 
     // 5. POS Workflow, KDS, Server App, Printers, Payments, Counters, OrderFlow, Privacy
     await page.goto(`${BASE}/settings?tab=pos`);

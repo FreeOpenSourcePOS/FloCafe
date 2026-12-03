@@ -7058,7 +7058,7 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
     version: 6,
     name: 'add_loyalty_settings',
     up: () => {
-      insertSettingIfMissing('loyalty_enabled', 'true');
+      insertSettingIfMissing('loyalty_enabled', 'false');
       insertSettingIfMissing('loyalty_points_per_currency', '1');
       insertSettingIfMissing('loyalty_redemption_rate', '100');
       insertSettingIfMissing('loyalty_max_balance_enabled', '0');

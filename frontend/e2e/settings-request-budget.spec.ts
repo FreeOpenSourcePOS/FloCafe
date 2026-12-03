@@ -1232,7 +1232,6 @@ test('Save All hydrates settings before writing and skips mobile status requests
   for (const path of [
     '/api/settings/business',
     '/api/settings/printing',
-    '/api/settings/loyalty',
     '/api/settings/discount',
     '/api/settings/cloud',
   ]) {

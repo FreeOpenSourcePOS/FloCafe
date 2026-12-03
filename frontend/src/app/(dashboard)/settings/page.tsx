@@ -443,6 +443,8 @@ function KdsDefaultViewCard({ canManage = true }: { canManage?: boolean } = {}) 
   );
 }
 
+const PUNTOCLUB_URL = 'https://www.puntoclub.app';
+
 export default function SettingsPage() {
   const router = useRouter();
   const { currentTenant, user, updateCurrentTenant } = useAuthStore();
@@ -493,15 +495,6 @@ export default function SettingsPage() {
     currentTenant?.id != null && cloudAttentionTenantId === currentTenant.id;
   const { confirm, ConfirmDialog } = useConfirm();
   const [stationRemoval, setStationRemoval] = useState<RemovalTarget | null>(null);
-
-  const [loyaltyEnabled, setLoyaltyEnabled] = useState(false);
-  const [savedLoyaltyEnabled, setSavedLoyaltyEnabled] = useState(false);
-  const [globalCashbackPercent, setGlobalCashbackPercent] = useState('0');
-  const [savedGlobalCashbackPercent, setSavedGlobalCashbackPercent] = useState('0');
-  const loyaltyFormRef = useRef({ loyaltyEnabled, globalCashbackPercent });
-  const [globalRateCandidates, setGlobalRateCandidates] = useState(0);
-  const [applyingGlobalRate, setApplyingGlobalRate] = useState(false);
-  const [savingLoyalty, setSavingLoyalty] = useState(false);
 
   // Discount settings
   const normalizeDiscountPercentage = (value: unknown) =>
@@ -2209,7 +2202,6 @@ export default function SettingsPage() {
   }, [currentTenant?.id]);
 
   useEffect(() => {
-    loyaltyFormRef.current = { loyaltyEnabled, globalCashbackPercent };
     discountFormRef.current = {
       discountMaxPct,
       discountMaxAmount,
@@ -2223,8 +2215,6 @@ export default function SettingsPage() {
     cloudSettingsRef.current = cloudSettings;
     orderNumberFormRef.current = orderNumberForm;
   }, [
-    loyaltyEnabled,
-    globalCashbackPercent,
     discountMaxPct,
     discountMaxAmount,
     discountMode,
@@ -2258,9 +2248,8 @@ export default function SettingsPage() {
 
   const resetBusiness = async () => {
     try {
-      const [businessRes, loyaltyRes, discountRes, orderNumberingRes] = await Promise.all([
+      const [businessRes, discountRes, orderNumberingRes] = await Promise.all([
         api.get('/settings/business'),
-        api.get('/settings/loyalty'),
         api.get('/settings/discount'),
         api.get('/settings/order-numbering'),
       ]);
@@ -2327,11 +2316,6 @@ export default function SettingsPage() {
         ...d,
         ...billDisplay,
       });
-
-      setLoyaltyEnabled(!!loyaltyRes.data.loyalty_enabled);
-      setSavedLoyaltyEnabled(!!loyaltyRes.data.loyalty_enabled);
-      setGlobalCashbackPercent(String(loyaltyRes.data.global_cashback_percent ?? 0));
-      setSavedGlobalCashbackPercent(String(loyaltyRes.data.global_cashback_percent ?? 0));
 
       if (discountRes.data.discount_max_percentage !== undefined) {
         const value = normalizeDiscountPercentage(discountRes.data.discount_max_percentage);
@@ -3197,32 +3181,6 @@ export default function SettingsPage() {
         }
         return;
       }
-      if (tab === 'loyalty') {
-        const loyaltyAtHydrationStart = { ...loyaltyFormRef.current };
-        const [loyaltyResponse, candidatesResponse] = await Promise.all([
-          get('/settings/loyalty'),
-          canManageCatalog
-            ? get('/products/loyalty/global-rate-candidates')
-            : Promise.resolve({ data: { count: 0 } }),
-        ]);
-        if (!active()) return;
-        const loadedLoyalty = {
-          loyaltyEnabled: !!loyaltyResponse.data.loyalty_enabled,
-          globalCashbackPercent: String(loyaltyResponse.data.global_cashback_percent ?? 0),
-        };
-        const mergedLoyalty = mergeHydratedValues(
-          loyaltyFormRef.current,
-          loyaltyAtHydrationStart,
-          loadedLoyalty,
-          hydrationTouchSnapshot,
-        );
-        setLoyaltyEnabled(mergedLoyalty.loyaltyEnabled);
-        setSavedLoyaltyEnabled(loadedLoyalty.loyaltyEnabled);
-        setGlobalCashbackPercent(mergedLoyalty.globalCashbackPercent);
-        setSavedGlobalCashbackPercent(loadedLoyalty.globalCashbackPercent);
-        setGlobalRateCandidates(Number(candidatesResponse.data.count) || 0);
-        return;
-      }
       if (tab === 'discounts') {
         const discountAtHydrationStart = { ...discountFormRef.current };
         const { data } = await get('/settings/discount');
@@ -4079,42 +4037,6 @@ export default function SettingsPage() {
     }
   };
 
-  const saveLoyalty = async (silent = false) => {
-    if (!isAdmin) return;
-    setSavingLoyalty(true);
-    try {
-      const parsedRate = Math.min(100, Math.max(0, parseFloat(globalCashbackPercent) || 0));
-      await api.put('/settings/loyalty', {
-        loyalty_enabled: loyaltyEnabled,
-        global_cashback_percent: parsedRate,
-      });
-      setSavedLoyaltyEnabled(loyaltyEnabled);
-      setGlobalCashbackPercent(String(parsedRate));
-      setSavedGlobalCashbackPercent(String(parsedRate));
-      if (!silent) toast.success(t('loyaltySaved'));
-    } catch (err) {
-      if (!silent) toast.error(t('saveFailed'));
-      throw err;
-    } finally {
-      setSavingLoyalty(false);
-    }
-  };
-
-  const applyGlobalRateToProducts = async () => {
-    if (!canManageCatalog) return;
-    setApplyingGlobalRate(true);
-    try {
-      const res = await api.post('/products/loyalty/apply-global-rate');
-      const updated = Number(res.data.updated) || 0;
-      setGlobalRateCandidates(0);
-      toast.success(t('applyGlobalRateDone', { count: updated }));
-    } catch {
-      toast.error(t('saveFailed'));
-    } finally {
-      setApplyingGlobalRate(false);
-    }
-  };
-
   const saveDiscount = async (silent = false) => {
     if (!isAdmin) return;
     setSavingDiscount(true);
@@ -4343,8 +4265,6 @@ export default function SettingsPage() {
       await resetBusiness();
     } else {
       setForm(savedBusiness);
-      setLoyaltyEnabled(savedLoyaltyEnabled);
-      setGlobalCashbackPercent(savedGlobalCashbackPercent);
       setDiscountMaxPct(savedDiscountMaxPct);
       setDiscountMaxAmount(savedDiscountMaxAmount);
       setDiscountMode(savedDiscountMode);
@@ -4362,7 +4282,7 @@ export default function SettingsPage() {
       const tabsToHydrate = [
         ...(isAdmin ? ['store'] : []),
         ...(isAdmin || canManagePrinters ? ['receipts-printers'] : []),
-        ...(isAdmin ? ['loyalty', 'discounts'] : []),
+        ...(isAdmin ? ['discounts'] : []),
         ...(canManageCloud ? ['mobile-access'] : []),
       ];
       await Promise.all(
@@ -4392,7 +4312,6 @@ export default function SettingsPage() {
         }
         await Promise.all([
           isAdmin ? saveBusinessInfo(true) : Promise.resolve(),
-          isAdmin ? saveLoyalty(true) : Promise.resolve(),
           isAdmin ? saveDiscount(true) : Promise.resolve(),
           canManageCloud ? saveCloud(true) : Promise.resolve(),
           isAdmin ? saveOrderNumbering(true) : Promise.resolve(),
@@ -4459,8 +4378,6 @@ export default function SettingsPage() {
     isAdmin &&
     (JSON.stringify(form) !== JSON.stringify(savedBusiness) ||
       JSON.stringify(billForm) !== JSON.stringify(savedBillForm) ||
-      loyaltyEnabled !== savedLoyaltyEnabled ||
-      globalCashbackPercent !== savedGlobalCashbackPercent ||
       discountMaxPct !== savedDiscountMaxPct ||
       discountMaxAmount !== savedDiscountMaxAmount ||
       discountMode !== savedDiscountMode ||
@@ -4507,6 +4424,8 @@ export default function SettingsPage() {
       document.removeEventListener('click', handleClick, { capture: true });
     };
   }, [hasSaveableDirtyChanges, t]);
+
+  const [loyaltyHintBefore, loyaltyHintAfter] = t('loyaltyHint').split(PUNTOCLUB_URL);
 
   return (
     <div className="md:h-full md:min-h-0">
@@ -6352,88 +6271,19 @@ export default function SettingsPage() {
                   <Gift size={20} className="text-muted-foreground" />
                   <h2 className="font-semibold text-foreground">{t('loyaltyProgram')}</h2>
                 </div>
-                <div className="space-y-5">
-                  {/* Enable toggle */}
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="font-medium text-foreground">{t('enableLoyalty')}</p>
-                      <p className="text-sm text-muted-foreground">{t('loyaltyHint')}</p>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={loyaltyEnabled}
-                      aria-label={t('enableLoyalty')}
-                      disabled={!isAdmin}
-                      onClick={() => {
-                        if (!isAdmin) return;
-                        markHydrationTouched('loyaltyEnabled');
-                        setLoyaltyEnabled(!loyaltyEnabled);
-                      }}
-                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
-                        loyaltyEnabled ? 'bg-brand' : 'bg-gray-200 dark:bg-input'
-                      }`}
-                    >
-                      <span
-                        className={`inline-block h-4 w-4 transform rounded-full bg-card transition-transform ${
-                          loyaltyEnabled
-                            ? 'translate-x-6 rtl:-translate-x-6'
-                            : 'translate-x-1 rtl:-translate-x-1'
-                        }`}
-                      />
-                    </button>
-                  </div>
-                  {/* Global Cashback Input */}
-                  {loyaltyEnabled && (
-                    <div className="pt-4 border-t border-border flex items-center justify-between">
-                      <div>
-                        <p className="font-medium text-foreground">{t('globalLoyaltyRate')}</p>
-                        <p className="text-sm text-muted-foreground">
-                          {t('globalLoyaltyRateHint')}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="number"
-                          min="0"
-                          max="100"
-                          step="0.1"
-                          disabled={!isAdmin}
-                          value={globalCashbackPercent}
-                          onChange={(e) => {
-                            if (!isAdmin) return;
-                            markHydrationTouched('globalCashbackPercent');
-                            setGlobalCashbackPercent(e.target.value);
-                          }}
-                          placeholder="0"
-                          className="w-20 px-3 py-2 border border-gray-300 dark:border-border rounded-lg focus:ring-2 focus:ring-brand focus:border-brand transition-shadow text-end disabled:bg-muted disabled:cursor-not-allowed"
-                        />
-                        <span className="text-muted-foreground font-medium">%</span>
-                      </div>
-                    </div>
-                  )}
-                  {/* Products upgraded from before the tri-state all sit at 0%
-                    ("earns nothing"), so the global rate does nothing for them
-                    until the owner explicitly opts them in. */}
-                  {canManageCatalog && loyaltyEnabled && globalRateCandidates > 0 && (
-                    <div className="pt-4 border-t border-border">
-                      <p className="font-medium text-foreground">{t('applyGlobalRateTitle')}</p>
-                      <p className="text-sm text-muted-foreground mt-1">
-                        {t('applyGlobalRateHint', { count: globalRateCandidates })}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={applyGlobalRateToProducts}
-                        disabled={!canManageCatalog || applyingGlobalRate}
-                        className="mt-3 px-4 py-2 text-sm font-medium rounded-lg border border-gray-300 dark:border-border hover:bg-muted disabled:opacity-50"
-                      >
-                        {applyingGlobalRate
-                          ? t('applyGlobalRateWorking')
-                          : t('applyGlobalRateAction', { count: globalRateCandidates })}
-                      </button>
-                    </div>
-                  )}
-                </div>
+                <p className="font-medium text-foreground">{t('enableLoyalty')}</p>
+                <p className="text-sm text-muted-foreground">
+                  {loyaltyHintBefore}
+                  <a
+                    href={PUNTOCLUB_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-brand hover:underline"
+                  >
+                    {PUNTOCLUB_URL}
+                  </a>
+                  {loyaltyHintAfter}
+                </p>
               </div>
             </SettingsTabShell>
           </TabsContent>
@@ -7927,7 +7777,6 @@ export default function SettingsPage() {
                 onClick={resetAllSettings}
                 disabled={
                   savingBusiness ||
-                  savingLoyalty ||
                   savingDiscount ||
                   savingCloud ||
                   savingOrderNumbering ||
@@ -7942,7 +7791,6 @@ export default function SettingsPage() {
                 onClick={saveAllSettings}
                 disabled={
                   savingBusiness ||
-                  savingLoyalty ||
                   savingDiscount ||
                   savingCloud ||
                   savingOrderNumbering ||
@@ -7952,7 +7800,6 @@ export default function SettingsPage() {
                 className="px-4 py-1.5 text-sm bg-brand hover:opacity-90 rounded-full font-medium transition-colors disabled:opacity-50 text-white"
               >
                 {savingBusiness ||
-                savingLoyalty ||
                 savingDiscount ||
                 savingCloud ||
                 savingOrderNumbering ||

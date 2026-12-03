@@ -1467,6 +1467,78 @@ async function main() {
     !containsUnsupportedClaim('Gluten-free cookie', ['gluten_free', 'Contains gluten-free oats']),
     'partial-ingredient mention does not contest explicit gluten_free tag',
   );
+  assertOrThrow(
+    containsUnsupportedClaim('Zero calories', ['Zero calories: no']),
+    'colon-no on prefixed zero calories retracts absence claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Zero calories', ['Zero calories: false']),
+    'colon-false on prefixed zero calories retracts absence claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Zero calories', ['0 calories: no']),
+    'colon-no on 0 calories retracts absence claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Allergen-free', ['Free of allergens: false']),
+    'colon-false on free of allergens retracts absence claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Allergen-free', ['No allergens: no']),
+    'colon-no on no allergens retracts absence claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Allergen-free', ['No allergens: false']),
+    'colon-false on no allergens retracts absence claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Vegan', ['Vegan: false']),
+    'colon-false disqualifies vegan claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Gluten-free', ['Gluten-free: false']),
+    'colon-false disqualifies gluten-free claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Gluten-free', ['gluten_free', 'Gluten-free: false']),
+    'cross-field colon-false contests gluten_free tag',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Dairy-free', ['dairy_free: false']),
+    'underscore colon-false disqualifies dairy-free claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Halal', ['halal: false']),
+    'colon-false disqualifies halal claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Organic', ['organic: false']),
+    'colon-false disqualifies organic claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Contains allergens', ['Allergens: false']),
+    'allergens false does not authorize affirmative allergen claim',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Allergens: no', ['Allergens: dairy']),
+    'generated allergens no claim is rejected when stored facts list allergens',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Allergens: false', ['Allergens: dairy']),
+    'generated allergens false claim is rejected when stored facts list allergens',
+  );
+  assertOrThrow(
+    containsUnsupportedClaim('Allergen-free', ['Allergens: no nuts']),
+    'partial allergen negation does not authorize whole-item allergen-free claim',
+  );
+  assertOrThrow(
+    !containsUnsupportedClaim('Vegan: no', ['Contains dairy']),
+    'generated vegan no disclaimer is allowed',
+  );
+  assertOrThrow(
+    !containsUnsupportedClaim('Vegan: false', ['Contains dairy']),
+    'generated vegan false disclaimer is allowed',
+  );
 
   const savedLatteDesc = db
     .prepare('SELECT description, updated_at FROM products WHERE id=?')

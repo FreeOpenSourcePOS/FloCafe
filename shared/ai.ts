@@ -96,10 +96,11 @@ const NEGATION_PREFIX_RE =
 const ABSENCE_PREFIX_RE =
   /(?:(?<![a-z0-9.,])0+(?:[.,]0+)?(?![0-9.,])|\b(?:zero|free\s+(?:of|from)))(?:\s+(?:any|all|known|common|major|added|a|an|the|top[\s-]?\d+)){0,2}[\s-]*$/i;
 
-const ABSENCE_SUFFIX_RE =
-  /^s?(?:(?:-|\s+)free\b|:\s*(?:(?:none|zero)\b|0+(?:[.,]0+)?(?![0-9.,])))/i;
+const FREE_SUFFIX_RE = /^s?(?:-|\s+)free\b/i;
 
-const RETRACTED_ABSENCE_SUFFIX_RE = /^s?(?:-|\s+)free\s*:\s*(?:no|false)\b/i;
+const ZERO_VALUE_SUFFIX_RE = /^s?\s*:\s*(?:(?:none|zero)\b|0+(?:[.,]0+)?(?![0-9.,]))/i;
+
+const COLON_NEGATION_SUFFIX_RE = /^\s*:\s*(?:false\b|no\b(?!\s+[a-z0-9]))/i;
 
 const NEGATION_FACT_CLAUSE_RE =
   /\b(?:not|no|non|never|without|isn't|aren't|doesn't|don't|isn’t|aren’t|doesn’t|don’t)\b/i;
@@ -154,17 +155,24 @@ function inspectClaimMentions(
     while ((match = re.exec(clause)) !== null) {
       const prefix = clause.slice(Math.max(0, match.index - 48), match.index);
       const suffix = clause.slice(match.index + match[0].length);
-      const hasRetractedAbsenceSuffix = RETRACTED_ABSENCE_SUFFIX_RE.test(suffix);
-      const hasAbsenceSuffix = !hasRetractedAbsenceSuffix && ABSENCE_SUFFIX_RE.test(suffix);
+      const freeSuffixMatch = FREE_SUFFIX_RE.exec(suffix);
+      const suffixAfterClaim = freeSuffixMatch
+        ? suffix.slice(freeSuffixMatch[0].length)
+        : suffix.replace(/^s(?=\s*:)/i, '');
+      const hasAbsenceSuffix = Boolean(freeSuffixMatch) || ZERO_VALUE_SUFFIX_RE.test(suffix);
+      const hasNegationSuffix = COLON_NEGATION_SUFFIX_RE.test(suffixAfterClaim);
       const absencePrefixMatch = ABSENCE_PREFIX_RE.exec(prefix);
       const prefixBeforeAbsence = absencePrefixMatch
         ? prefix.slice(0, absencePrefixMatch.index)
         : prefix;
       const hasNegationPrefix = NEGATION_PREFIX_RE.test(prefixBeforeAbsence);
       const hasAbsenceForm = hasAbsenceSuffix || Boolean(absencePrefixMatch);
-      if (hasRetractedAbsenceSuffix || (hasAbsenceForm && hasNegationPrefix)) {
+      if (
+        (hasAbsenceForm && (hasNegationPrefix || hasNegationSuffix)) ||
+        (hasNegationPrefix && hasNegationSuffix)
+      ) {
         retracted = true;
-      } else if (hasAbsenceForm || hasNegationPrefix) {
+      } else if (hasAbsenceForm || hasNegationPrefix || hasNegationSuffix) {
         negated = true;
       } else {
         affirmative = true;

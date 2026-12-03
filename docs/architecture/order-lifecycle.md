@@ -484,7 +484,7 @@ first. The service is
   subtotal only; the POS prices and taxes the order when it is accepted.
 - **Acceptance.** Accepting runs the same handlers as a staff order, so tax, stock, the kitchen, KOT
   printing, audit and numbering behave the same, and the accepting staff member owns the order.
-  Before accepting, staff may lower quantities or remove lines but not add lines or change prices. A
+  Before accepting, staff may adjust quantities or remove lines but not add lines or change prices. A
   refusal (for example no stock) leaves the order waiting.
 - **Dine-in orders for a table that is still being served** are added to that table's open order,
   which is the most recent order not yet paid. Once any payment exists on it, a new order is made.

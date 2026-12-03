@@ -34,7 +34,6 @@ import {
   type Country,
 } from '@/lib/countries';
 import { TimeZoneSelect } from '@/components/TimeZoneSelect';
-import type { ProductAnalyticsLevel } from '@/components/analytics/ProductAnalyticsDialog';
 import { CurrencySelect } from '@/components/CurrencySelect';
 import { useLocale, useTranslations, type AppConfig } from 'use-intl';
 import { LANGUAGES, getBrowserLanguage, type Language } from '@/lib/i18n';
@@ -129,10 +128,6 @@ export default function SetupPage() {
     business_name: '',
     instagram_handle: '',
   });
-  const [termsAccepted, setTermsAccepted] = useState(false);
-  const [productUpdates, setProductUpdates] = useState(false);
-  const [marketing, setMarketing] = useState(false);
-  const [analyticsLevel, setAnalyticsLevel] = useState<ProductAnalyticsLevel | null>(null);
   const passwordsEntered = form.password.length > 0 && form.confirmPassword.length > 0;
   const passwordsMatch = !passwordsEntered || form.password === form.confirmPassword;
   const ownerEmail = form.email.trim().toLowerCase();
@@ -156,7 +151,6 @@ export default function SetupPage() {
   const isPasswordValid = validatePassword;
   const passwordMeetsRequirements = form.password.length === 0 || isPasswordValid(form.password);
   const t = useTranslations('setup');
-  const tAnalytics = useTranslations('productAnalytics');
   const tSettings = useTranslations('settings');
   const tRestore = useTranslations('restore');
   const tCommon = useTranslations('common');
@@ -306,12 +300,8 @@ export default function SetupPage() {
       toast.error(t('errorPasswordMismatch'));
       return false;
     }
-    if (!termsAccepted) {
-      toast.error(t('errorTermsRequired'));
-      return false;
-    }
-    if (!analyticsLevel) {
-      toast.error(tAnalytics('choiceRequired'));
+    if (!form.business_name.trim()) {
+      toast.error(t('errorNameRequired'));
       return false;
     }
     return true;
@@ -389,15 +379,12 @@ export default function SetupPage() {
         instagram_handle: form.instagram_handle || undefined,
         setup_profile: profile,
         service_model: serviceModel,
-        terms_accepted: termsAccepted,
+        terms_accepted: true,
         master_pin: masterPinAvailable ? masterPin : undefined,
         owner_approval_pin: ownerApprovalPin,
         owner_approval_pin_confirmation: ownerApprovalPinConfirm,
         cloud_sync_enabled: true,
         cloud_server_url: cloudServerUrl.trim() || DEFAULT_CLOUD_SERVER_URL,
-        email_product_updates: productUpdates,
-        email_marketing: marketing,
-        product_analytics_level: analyticsLevel ?? undefined,
         ...countryPayload,
       });
       completeSetup();
@@ -907,6 +894,7 @@ export default function SetupPage() {
                       value={form.business_name}
                       onChange={(e) => setForm({ ...form, business_name: e.target.value })}
                       placeholder={t('businessNamePlaceholder')}
+                      required
                     />
                   </div>
                   <div className="space-y-2">
@@ -928,130 +916,15 @@ export default function SetupPage() {
                     </p>
                   </div>
 
-                  <label className="flex items-start gap-2 text-sm text-muted-foreground">
-                    <input
-                      type="checkbox"
-                      checked={termsAccepted}
-                      onChange={(e) => setTermsAccepted(e.target.checked)}
-                      className="mt-0.5 h-4 w-4 rounded border-gray-300"
-                      required
-                    />
-                    <span>
-                      {t('termsIntro')}{' '}
-                      <a
-                        href="https://flopos.com/terms"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-primary underline"
-                      >
-                        {t('terms')}
-                      </a>
-                      ,{' '}
-                      <a
-                        href="https://flopos.com/privacy"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-primary underline"
-                      >
-                        {t('privacy')}
-                      </a>
-                      , {t('termsAnd')}{' '}
-                      <a
-                        href="https://flopos.com/disclaimer"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-primary underline"
-                      >
-                        {t('disclaimer')}
-                      </a>
-                      .
-                    </span>
-                  </label>
-
-                  <fieldset
-                    className="space-y-3 rounded-lg border border-border px-3 py-3 text-sm"
-                    data-testid="setup-analytics-choice"
-                  >
-                    <legend className="px-1 font-medium text-foreground">
-                      {tAnalytics('title')}
-                    </legend>
-                    <p className="text-muted-foreground">{tAnalytics('intro')}</p>
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      {(['full', 'anonymous'] as const).map((level) => (
-                        <label
-                          key={level}
-                          className={`cursor-pointer rounded-lg border p-3 focus-within:ring-2 focus-within:ring-brand ${
-                            analyticsLevel === level ? 'border-brand bg-brand/5' : 'border-border'
-                          }`}
-                        >
-                          <input
-                            type="radio"
-                            name="setup-analytics-level"
-                            value={level}
-                            checked={analyticsLevel === level}
-                            onChange={() => setAnalyticsLevel(level)}
-                            className="sr-only"
-                          />
-                          <span className="block font-medium text-foreground">
-                            {tAnalytics(level === 'full' ? 'linkEmail' : 'keepAnonymous')}
-                          </span>
-                          <span className="mt-1 block text-xs text-muted-foreground">
-                            {tAnalytics(level === 'full' ? 'fullHint' : 'anonymousHint')}
-                          </span>
-                        </label>
-                      ))}
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      <span className="font-medium text-foreground">
-                        {tAnalytics('errorsTitle')}:
-                      </span>{' '}
-                      {tAnalytics('errorsBody')}
-                    </p>
-                    <p className="text-xs text-muted-foreground">{tAnalytics('neverSee')}</p>
-                    <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer">
-                      <input
-                        type="radio"
-                        name="setup-analytics-level"
-                        value="off"
-                        checked={analyticsLevel === 'off'}
-                        onChange={() => setAnalyticsLevel('off')}
-                        className="h-3.5 w-3.5"
-                      />
-                      {tAnalytics('dontShare')}
-                    </label>
-                    <p className="text-xs text-muted-foreground">{tAnalytics('changeLater')}</p>
-                  </fieldset>
-
-                  <div className="space-y-3 rounded-lg border border-border px-3 py-3 text-sm">
-                    <p className="font-medium text-foreground">{t('emailCommunicationTitle')}</p>
-                    <p className="text-muted-foreground">{t('emailCommunicationDescription')}</p>
-                    <label className="flex items-start gap-2">
-                      <input
-                        type="checkbox"
-                        checked={productUpdates}
-                        onChange={(e) => setProductUpdates(e.target.checked)}
-                        className="mt-0.5 h-4 w-4 rounded border-gray-300"
-                      />
-                      <span>{t('productUpdatesOptional')}</span>
-                    </label>
-                    <label className="flex items-start gap-2">
-                      <input
-                        type="checkbox"
-                        checked={marketing}
-                        onChange={(e) => setMarketing(e.target.checked)}
-                        className="mt-0.5 h-4 w-4 rounded border-gray-300"
-                      />
-                      <span>{t('marketingOptional')}</span>
-                    </label>
-                  </div>
-
                   <Button
                     type="submit"
                     disabled={
+                      !form.name.trim() ||
+                      !ownerEmailEntered ||
                       ownerEmailInvalid ||
                       !passwordsMatch ||
-                      !termsAccepted ||
-                      !analyticsLevel ||
+                      !form.confirmPassword ||
+                      !form.business_name.trim() ||
                       !isPasswordValid(form.password)
                     }
                     className="w-full"

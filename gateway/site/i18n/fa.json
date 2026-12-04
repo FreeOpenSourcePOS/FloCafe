@@ -72,5 +72,7 @@
   "reason.kitchen_busy": "آشپزخانه شلوغ است",
   "reason.closed": "ما بسته‌ایم",
   "reason.invalid_order": "مشکلی در سفارش بود",
-  "reason.other": "لطفاً از کارکنان بپرسید"
+  "reason.other": "لطفاً از کارکنان بپرسید",
+  "addonMaximum": "حداکثر افزودنی: {count}",
+  "groupMaximum": "گروه افزودنی‌ها پر است"
 }

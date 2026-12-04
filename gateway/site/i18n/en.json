@@ -72,5 +72,7 @@
   "reason.kitchen_busy": "The kitchen is busy",
   "reason.closed": "We are closed",
   "reason.invalid_order": "There was a problem with the order",
-  "reason.other": "Please ask a member of staff"
+  "reason.other": "Please ask a member of staff",
+  "addonMaximum": "Add-on maximum: {count}",
+  "groupMaximum": "The add-on group is full"
 }

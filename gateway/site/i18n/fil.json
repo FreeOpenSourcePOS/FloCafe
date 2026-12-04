@@ -72,5 +72,7 @@
   "reason.kitchen_busy": "Abala ang kusina",
   "reason.closed": "Sarado kami",
   "reason.invalid_order": "May problema sa order",
-  "reason.other": "Magtanong sa staff"
+  "reason.other": "Magtanong sa staff",
+  "addonMaximum": "Pinakamaraming add-on: {count}",
+  "groupMaximum": "Puno na ang grupo ng add-on"
 }

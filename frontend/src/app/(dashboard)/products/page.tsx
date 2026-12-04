@@ -117,6 +117,7 @@ interface AddonEditorRow {
   id?: number | string;
   name: string;
   price: number;
+  max_quantity: string;
   is_active?: boolean;
   track_inventory: boolean;
   stock_quantity: string;
@@ -832,6 +833,7 @@ export default function ProductsPage() {
         id: a.id,
         name: a.name,
         price: a.price,
+        max_quantity: a.max_quantity == null ? '' : String(a.max_quantity),
         is_active: Boolean(a.is_active),
         track_inventory: Boolean(a.track_inventory),
         stock_quantity: String(a.stock_quantity ?? 0),
@@ -862,6 +864,8 @@ export default function ProductsPage() {
           id: addon.id,
           name: addon.name,
           price: roundCurrencyValue(Number(addon.price), unitAdapter.maxDecimals),
+          max_quantity:
+            addon.max_quantity.trim() === '' ? null : Math.max(1, Number(addon.max_quantity) || 1),
           is_active: addon.is_active,
           track_inventory: addon.track_inventory,
           low_stock_threshold: Math.max(0, Number(addon.low_stock_threshold) || 0),
@@ -903,6 +907,7 @@ export default function ProductsPage() {
       {
         name: '',
         price: 0,
+        max_quantity: '',
         track_inventory: false,
         stock_quantity: '0',
         low_stock_threshold: '0',
@@ -2646,10 +2651,25 @@ export default function ProductsPage() {
                       </span>
                     </td>
                     <td className="p-4 text-center text-sm text-muted-foreground">
-                      {t('addonSelectionRange', {
-                        min: group.min_selection,
-                        max: group.max_selection,
-                      })}
+                      <div className="flex flex-col items-center gap-1">
+                        <span>
+                          {t('addonSelectionRange', {
+                            min: group.min_selection,
+                            max: group.max_selection,
+                          })}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                            group.allow_multiple_quantities
+                              ? 'bg-brand-light text-brand'
+                              : 'bg-muted text-muted-foreground'
+                          }`}
+                        >
+                          {group.allow_multiple_quantities
+                            ? t('addonQuantityOn')
+                            : t('addonQuantityOff')}
+                        </span>
+                      </div>
                     </td>
                     <td className="p-4 text-center text-sm text-muted-foreground">
                       {group.addons?.length || 0}
@@ -2797,6 +2817,9 @@ export default function ProductsPage() {
                       />
                       <span className="text-sm text-foreground">
                         {t('addonAllowMultipleQuantities')}
+                        <span className="block text-xs text-muted-foreground">
+                          {t('addonAllowMultipleQuantitiesHint')}
+                        </span>
                       </span>
                     </label>
                     <div>
@@ -2813,14 +2836,15 @@ export default function ProductsPage() {
                         </button>
                       </div>
                       <div className="space-y-2">
-                        <div className="grid grid-cols-[minmax(0,1fr)_6rem_1.5rem] gap-2 px-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                        <div className="grid grid-cols-[minmax(0,1fr)_6rem_6rem_1.5rem] gap-2 px-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
                           <span>{t('nameLabel')}</span>
                           <span>{t('columnPrice')}</span>
+                          <span>{t('addonMaxQuantity')}</span>
                           <span aria-hidden="true" />
                         </div>
                         {addonList.map((addon, idx) => (
                           <div key={idx} className="flex flex-wrap items-center gap-2">
-                            <div className="grid grid-cols-[minmax(0,1fr)_6rem_1.5rem] gap-2 items-center grow">
+                            <div className="grid grid-cols-[minmax(0,1fr)_6rem_6rem_1.5rem] gap-2 items-center grow">
                               <input
                                 type="text"
                                 value={addon.name}
@@ -2836,6 +2860,18 @@ export default function ProductsPage() {
                                 }
                                 placeholder={tCommon('pricePlaceholder')}
                                 aria-label={t('columnPrice')}
+                                className="w-24 px-3 py-2 text-sm border border-gray-300 dark:border-border rounded-lg focus:ring-2 focus:ring-brand outline-none"
+                              />
+                              <input
+                                type="number"
+                                min="1"
+                                step="1"
+                                value={addon.max_quantity}
+                                onChange={(e) =>
+                                  updateAddonItem(idx, { max_quantity: e.target.value })
+                                }
+                                placeholder={t('addonNoMaximum')}
+                                aria-label={t('addonMaxQuantity')}
                                 className="w-24 px-3 py-2 text-sm border border-gray-300 dark:border-border rounded-lg focus:ring-2 focus:ring-brand outline-none"
                               />
                               <button

@@ -1352,7 +1352,14 @@
     "floorContinueOrder": "Reprendre la commande",
     "floorDiscardTitle": "Commencer une nouvelle commande ?",
     "floorDiscardMessage": "{count} articles non envoyés seront retirés. Pour les garder, revenez et envoyez ou mettez en attente cette commande d’abord.",
-    "floorDiscardConfirm": "Supprimer les articles"
+    "floorDiscardConfirm": "Supprimer les articles",
+    "addonMaximumReached": "Cet extra est limité à {count, number}",
+    "addonLimitedByStock": "Limité par le stock disponible",
+    "addonLimitedByMaximum": "Maximum de l'extra : {count, number}",
+    "addonLimitedByGroup": "Le groupe d'extras est complet",
+    "addonRunningPrice": "{name} ×{count, number} (+{price})",
+    "decreaseAddonQuantity": "Diminuer la quantité de {name}",
+    "increaseAddonQuantity": "Augmenter la quantité de {name}"
   },
   "printTest": {
     "amt": "Montant",
@@ -1758,7 +1765,12 @@
     "parentCategory": "Catégorie parente",
     "parentCategoryNone": "Aucune (niveau principal)",
     "fieldGoesToKitchen": "Va en cuisine",
-    "fieldGoesToKitchenHint": "Désactivez pour les produits prêts comme les boissons en bouteille. Ils sont vendus, taxés et ticketés comme d'habitude, mais n'apparaissent jamais sur l'écran ni sur les bons de cuisine."
+    "fieldGoesToKitchenHint": "Désactivez pour les produits prêts comme les boissons en bouteille. Ils sont vendus, taxés et ticketés comme d'habitude, mais n'apparaissent jamais sur l'écran ni sur les bons de cuisine.",
+    "addonAllowMultipleQuantitiesHint": "Exemple : permettre au personnel de choisir 3 shots supplémentaires sans ajouter trois fois la même option.",
+    "addonMaxQuantity": "Maximum par article",
+    "addonNoMaximum": "Aucune limite",
+    "addonQuantityOn": "Quantité activée",
+    "addonQuantityOff": "Quantité désactivée"
   },
   "productAnalytics": {
     "title": "Aidez-nous à décider quoi construire ensuite",
@@ -4559,5 +4571,25 @@
     "transcriptionUnavailable": "La transcription est indisponible. Vous pouvez modifier ce texte avant l'envoi.",
     "voice": "Enregistrer la voix",
     "showMeHow": "Montre-moi comment"
+  },
+  "supportFloCafe": {
+    "donate": "Faire un don",
+    "title": "Gardons FloCafe gratuit pour tous les cafés.",
+    "promise": "FloCafe restera toujours gratuit. C'est une promesse, et non un hasard : le garder gratuit demande de l'argent et des personnes réelles.",
+    "whyTitle": "Pourquoi c'est important",
+    "whyBody": "Un petit café vit avec des marges minces. Une caisse facturée par terminal, par mois ou par fonctionnalité peut discrètement engloutir le bénéfice qui paie un barista. FloCafe existe pour qu'un propriétaire n'ait jamais à faire ce choix.",
+    "paysTitle": "Ce que finance votre soutien",
+    "paysBody": "Un logiciel gratuit a quand même des factures : du temps pour corriger les bogues et publier des mises à jour, des certificats de signature de code et des frais de boutique, l'infrastructure de compilation et de publication, des tests sur de vraies imprimantes et du matériel, des traductions en {count, number} langues, des audits de sécurité, de la documentation et de l'aide pendant un service chargé.",
+    "howFarTitle": "Jusqu'où cela va",
+    "howFarBody": "La plupart des utilisateurs de FloCafe ne donnent jamais rien, et ce n'est pas un problème. Mais quelques personnes qui donnent un peu font vivre le projet pour tous. Si FloCafe vous fait gagner du temps ou de l'argent, pensez à donner en retour, même une seule fois, même une petite somme.",
+    "thanks": "Merci de faire tourner votre café avec un outil conçu pour être partagé.",
+    "cardTitle": "Soutenir FloCafe",
+    "cardDescription": "Aidez à financer le travail qui garde FloCafe gratuit, sûr, traduit et testé.",
+    "learnMore": "En savoir plus",
+    "openFailed": "Impossible d'ouvrir le lien de soutien",
+    "updateThanksTitle": "Merci d'avoir mis à jour FloCafe",
+    "updateThanksBody": "Cette mise à jour a été rendue possible par des personnes qui soutiennent les logiciels libres pour les cafés.",
+    "maybeLater": "Peut-être plus tard",
+    "dontRemind": "Ne plus me le rappeler"
   }
 }

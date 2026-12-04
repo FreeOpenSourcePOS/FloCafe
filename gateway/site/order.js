@@ -547,6 +547,7 @@
                     const current = picked.get(addon.id) || 0;
                     const chosen = group.addons.reduce((sum, a) => sum + (picked.get(a.id) || 0), 0);
                     if (current >= 99 || (max !== null && chosen >= max)) return;
+                    if (addon.max_quantity != null && current >= addon.max_quantity) return;
                     picked.set(addon.id, current + 1);
                     sync();
                   },
@@ -653,7 +654,12 @@
           const chosen = groupCounts.get(item.group.id) || 0;
           item.qtyOut.textContent = String(qty);
           setDisabled(item.lessBtn, !item.addon.available || qty <= 0);
-          setDisabled(item.moreBtn, !item.addon.available || qty >= 99 || (item.max !== null && chosen >= item.max));
+          const atAddonCap = item.addon.max_quantity != null && qty >= item.addon.max_quantity;
+          const atGroupCap = item.max !== null && chosen >= item.max;
+          setDisabled(item.moreBtn, !item.addon.available || qty >= 99 || atGroupCap || atAddonCap);
+          if (atAddonCap) item.moreBtn.setAttribute('title', t('addonMaximum', { count: item.addon.max_quantity }));
+          else if (atGroupCap) item.moreBtn.setAttribute('title', t('groupMaximum'));
+          else item.moreBtn.removeAttribute('title');
         }
         qtyOut.textContent = String(quantity);
         setDisabled(qtyLess, quantity <= 1);

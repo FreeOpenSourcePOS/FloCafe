@@ -1352,7 +1352,14 @@
     "floorContinueOrder": "Terusake pesenan",
     "floorDiscardTitle": "Miwiti pesenan anyar?",
     "floorDiscardMessage": "{count} item sing durung dikirim bakal dibusak. Kanggo nyimpen, bali lan kirim utawa tahan pesenan iki dhisik.",
-    "floorDiscardConfirm": "Buang item"
+    "floorDiscardConfirm": "Buang item",
+    "addonMaximumReached": "Tambahan iki diwatesi nganti {count, number}",
+    "addonLimitedByStock": "Diwatesi dening stok sing kasedhiya",
+    "addonLimitedByMaximum": "Maksimum tambahan: {count, number}",
+    "addonLimitedByGroup": "Klompok tambahan wis kebak",
+    "addonRunningPrice": "{name} ×{count, number} (+{price})",
+    "decreaseAddonQuantity": "Kurangi jumlah {name}",
+    "increaseAddonQuantity": "Tambah jumlah {name}"
   },
   "printTest": {
     "amt": "Gng",
@@ -1758,7 +1765,12 @@
     "parentCategory": "Kategori Babon",
     "parentCategoryNone": "Ora ana (Tataran dhuwur)",
     "fieldGoesToKitchen": "Menyang pawon",
-    "fieldGoesToKitchenHint": "Pateni kanggo barang siap adol kaya omben-omben botol. Tetep didol, dipajegi, lan dicithak struk kaya biasane, nanging ora tau metu ing layar utawa tiket pawon."
+    "fieldGoesToKitchenHint": "Pateni kanggo barang siap adol kaya omben-omben botol. Tetep didol, dipajegi, lan dicithak struk kaya biasane, nanging ora tau metu ing layar utawa tiket pawon.",
+    "addonAllowMultipleQuantitiesHint": "Conto: ayo staf milih 3 shot tambahan tanpa nambah pilihan sing padha kaping telu.",
+    "addonMaxQuantity": "Maksimum saben item",
+    "addonNoMaximum": "Tanpa watesan",
+    "addonQuantityOn": "Jumlah urip",
+    "addonQuantityOff": "Jumlah mati"
   },
   "productAnalytics": {
     "title": "Bantu kita nemtokake apa sing digawe sabanjure",
@@ -4559,5 +4571,25 @@
     "transcriptionUnavailable": "Transkripsi ora kasedhiya. Sampeyan bisa ngowahi teks iki sadurunge ngirim.",
     "voice": "Rekam swara",
     "showMeHow": "Tuduhna carane"
+  },
+  "supportFloCafe": {
+    "donate": "Nyumbang",
+    "title": "Ayo tetep gratis FloCafe kanggo saben kafe.",
+    "promise": "FloCafe bakal tansah gratis. Iku janji, dudu kebetulan: njaga supaya tetep gratis butuh dhuwit nyata lan wong nyata.",
+    "whyTitle": "Kenapa iki penting",
+    "whyBody": "Kafe cilik mlaku nganggo bathi tipis. POS sing narik biaya saben terminal, saben wulan, utawa saben fitur bisa meneng-meneng mangan bathi sing kanggo mbayar barista. FloCafe ana supaya pemilik ora kudu milih kaya ngono.",
+    "paysTitle": "Dukungan sampeyan dienggo apa",
+    "paysBody": "Piranti lunak gratis uga ana biayane: wektu ndandani bug lan ngrilis pembaruan, sertifikat tandha tangan kode lan biaya toko, infrastruktur build lan rilis, uji coba ing printer lan hardware nyata, terjemahan menyang {count, number} basa, tinjauan keamanan, dokumentasi, lan bantuan nalika layanan sibuk.",
+    "howFarTitle": "Sepira adohe",
+    "howFarBody": "Umume wong sing nggunakake FloCafe ora tau menehi apa-apa, lan iku ora masalah. Nanging sawetara wong sing menehi sithik njaga supaya tetep mlaku kanggo kabeh wong. Yen FloCafe ngirit wektu utawa dhuwit sampeyan, coba pikirake kanggo males budi, sanajan mung sepisan, sanajan mung sithik.",
+    "thanks": "Matur nuwun wis ngoperasikake kafe sampeyan nganggo samubarang sing digawe kanggo dienggo bareng.",
+    "cardTitle": "Dukung FloCafe",
+    "cardDescription": "Bantu mbiayai pakaryan sing njaga FloCafe tetep gratis, aman, diterjemahake, lan diuji.",
+    "learnMore": "Sinau luwih lengkap",
+    "openFailed": "Pranala dukungan ora bisa dibukak",
+    "updateThanksTitle": "Matur nuwun wis nganyari FloCafe",
+    "updateThanksBody": "Pembaruan iki bisa kelakon amarga wong-wong sing ndhukung piranti lunak gratis kanggo kafe.",
+    "maybeLater": "Mengko wae",
+    "dontRemind": "Aja ngelingake maneh"
   }
 }

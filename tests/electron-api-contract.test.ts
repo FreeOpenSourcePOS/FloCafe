@@ -102,6 +102,7 @@ async function run(): Promise<void> {
       'onWindowStateChanged',
       'openApplicationMenu',
       'openKdsWindow',
+      'openSupportLink',
       'openWhatsAppShare',
       'pickRestoreFile',
       'platform',
@@ -162,6 +163,7 @@ async function run(): Promise<void> {
   await call('windowAction', 'minimize');
   await call('getWindowState');
   await call('openWhatsAppShare', 'https://wa.me/15555550100?text=test');
+  await call('openSupportLink', 'https://github.com/sponsors/FreeOpenSourcePOS');
   await call('reportRendererError', {
     message: 'boom',
     stack: 'stack',
@@ -222,6 +224,7 @@ async function run(): Promise<void> {
     { channel: 'window-action', args: ['minimize'] },
     { channel: 'get-window-state', args: [] },
     { channel: 'whatsapp-open-share', args: ['https://wa.me/15555550100?text=test'] },
+    { channel: 'support-open-link', args: ['https://github.com/sponsors/FreeOpenSourcePOS'] },
     {
       channel: 'report-renderer-error',
       args: [{ message: 'boom', stack: 'stack', digest: 'd1', route: '/dashboard' }],

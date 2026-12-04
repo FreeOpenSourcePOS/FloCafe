@@ -1352,7 +1352,14 @@
     "floorContinueOrder": "Continua l'ordine",
     "floorDiscardTitle": "Iniziare un nuovo ordine?",
     "floorDiscardMessage": "{count} articoli non inviati verranno rimossi. Per tenerli, torna indietro e invia o sospendi prima questo ordine.",
-    "floorDiscardConfirm": "Scarta articoli"
+    "floorDiscardConfirm": "Scarta articoli",
+    "addonMaximumReached": "Questa aggiunta è limitata a {count, number}",
+    "addonLimitedByStock": "Limitato dalla disponibilità di magazzino",
+    "addonLimitedByMaximum": "Massimo dell'aggiunta: {count, number}",
+    "addonLimitedByGroup": "Il gruppo di aggiunte è completo",
+    "addonRunningPrice": "{name} ×{count, number} (+{price})",
+    "decreaseAddonQuantity": "Diminuisci quantità di {name}",
+    "increaseAddonQuantity": "Aumenta quantità di {name}"
   },
   "printTest": {
     "amt": "Importo",
@@ -1758,7 +1765,12 @@
     "parentCategory": "Categoria principale",
     "parentCategoryNone": "Nessuna (livello principale)",
     "fieldGoesToKitchen": "Va in cucina",
-    "fieldGoesToKitchenHint": "Disattiva per i prodotti pronti, come le bevande in bottiglia. Si vendono, tassano e scontrinano come sempre, ma non compaiono mai sul display né sulle comande di cucina."
+    "fieldGoesToKitchenHint": "Disattiva per i prodotti pronti, come le bevande in bottiglia. Si vendono, tassano e scontrinano come sempre, ma non compaiono mai sul display né sulle comande di cucina.",
+    "addonAllowMultipleQuantitiesHint": "Esempio: permetti al personale di scegliere 3 shot extra senza aggiungere la stessa opzione tre volte.",
+    "addonMaxQuantity": "Massimo per ciascuna",
+    "addonNoMaximum": "Nessun limite",
+    "addonQuantityOn": "Quantità attiva",
+    "addonQuantityOff": "Quantità disattiva"
   },
   "productAnalytics": {
     "title": "Aiutaci a decidere cosa costruire dopo",
@@ -4559,5 +4571,25 @@
     "transcriptionUnavailable": "La trascrizione non è disponibile. Puoi modificare questo testo prima dell'invio.",
     "voice": "Registra voce",
     "showMeHow": "Mostrami come"
+  },
+  "supportFloCafe": {
+    "donate": "Dona",
+    "title": "Manteniamo FloCafe gratuito per ogni caffè.",
+    "promise": "FloCafe sarà sempre gratuito. È una promessa, non un caso: mantenerlo gratuito richiede denaro vero e persone vere.",
+    "whyTitle": "Perché è importante",
+    "whyBody": "Un piccolo caffè vive di margini sottili. Un POS che si paga per terminale, per mese o per funzione può erodere in silenzio il profitto che paga un barista. FloCafe esiste perché un titolare non debba mai fare questa scelta.",
+    "paysTitle": "Cosa finanzia il tuo sostegno",
+    "paysBody": "Anche il software gratuito ha dei costi: tempo per correggere bug e rilasciare aggiornamenti, certificati di firma del codice e commissioni degli store, infrastruttura di build e rilascio, test su stampanti e hardware reali, traduzioni in {count, number} lingue, verifiche di sicurezza, documentazione e assistenza durante un servizio intenso.",
+    "howFarTitle": "Fin dove arriva",
+    "howFarBody": "La maggior parte di chi usa FloCafe non dà mai nulla, e va bene così. Ma poche persone che danno un po' lo mantengono vivo per tutti. Se FloCafe ti fa risparmiare tempo o denaro, valuta di ricambiare, anche una volta sola, anche con poco.",
+    "thanks": "Grazie di gestire il tuo caffè con qualcosa nato per essere condiviso.",
+    "cardTitle": "Sostieni FloCafe",
+    "cardDescription": "Aiuta a finanziare il lavoro che mantiene FloCafe gratuito, sicuro, tradotto e testato.",
+    "learnMore": "Scopri di più",
+    "openFailed": "Impossibile aprire il link di sostegno",
+    "updateThanksTitle": "Grazie per aver aggiornato FloCafe",
+    "updateThanksBody": "Questo aggiornamento è stato reso possibile da chi sostiene il software libero per i caffè.",
+    "maybeLater": "Forse più tardi",
+    "dontRemind": "Non ricordarmelo più"
   }
 }

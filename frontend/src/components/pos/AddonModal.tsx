@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { X, Plus, Minus } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/button';
@@ -33,6 +33,37 @@ interface Props {
   mode?: 'add' | 'edit';
   /** Quote the variant's online platform price, matching the order this line becomes. */
   onlinePlatformSelected?: boolean;
+}
+
+function RepeatButton({
+  onStep,
+  ...props
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { onStep: () => void }) {
+  const delayRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const repeatRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const stop = () => {
+    if (delayRef.current) clearTimeout(delayRef.current);
+    if (repeatRef.current) clearInterval(repeatRef.current);
+    delayRef.current = null;
+    repeatRef.current = null;
+  };
+  useEffect(() => stop, []);
+  return (
+    <button
+      {...props}
+      onClick={onStep}
+      onPointerDown={(event) => {
+        props.onPointerDown?.(event);
+        if (props.disabled || event.button !== 0) return;
+        delayRef.current = setTimeout(() => {
+          repeatRef.current = setInterval(onStep, 120);
+        }, 400);
+      }}
+      onPointerUp={stop}
+      onPointerCancel={stop}
+      onPointerLeave={stop}
+    />
+  );
 }
 
 function groupInitialAddons(addons: Addon[]): Record<string | number, Addon[]> {
@@ -159,6 +190,11 @@ export default function AddonModal({
       const max = group.max_selection || 999;
       if (delta > 0 && newGroupTotal > max) {
         toast.error(t('maxSelectionReached', { count: max }));
+        return;
+      }
+
+      if (delta > 0 && addon.max_quantity != null && newQty > addon.max_quantity) {
+        toast.error(t('addonMaximumReached', { count: addon.max_quantity }));
         return;
       }
 
@@ -348,7 +384,17 @@ export default function AddonModal({
                     // the group cap, and an untracked add-on is never limited.
                     const atStockCeiling = stockCeiling != null && addonQty >= stockCeiling;
                     const atGroupCap = Boolean(group.max_selection && count >= group.max_selection);
-                    const plusDisabled = soldOut || atStockCeiling || atGroupCap;
+                    const atAddonMaximum =
+                      addon.max_quantity != null && addonQty >= addon.max_quantity;
+                    const plusDisabled = soldOut || atStockCeiling || atAddonMaximum || atGroupCap;
+                    const limitReason =
+                      soldOut || atStockCeiling
+                        ? t('addonLimitedByStock')
+                        : atAddonMaximum
+                          ? t('addonLimitedByMaximum', { count: addon.max_quantity ?? 0 })
+                          : atGroupCap
+                            ? t('addonLimitedByGroup')
+                            : undefined;
                     const priceTone = isSel
                       ? 'text-brand dark:text-indigo-300 font-semibold'
                       : 'text-muted-foreground';
@@ -366,42 +412,75 @@ export default function AddonModal({
                           className={`w-full min-h-14 flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg border text-sm transition-colors ${addonRowClassName(isSel, soldOut)}`}
                         >
                           <div className="flex items-center gap-2">
-                            <span className="font-medium text-foreground">{addon.name}</span>
+                            <span className="font-medium text-foreground">
+                              {addonQty > 0
+                                ? t('addonRunningPrice', {
+                                    name: addon.name,
+                                    count: addonQty,
+                                    price: fmt(Number(addon.price) * addonQty),
+                                  })
+                                : addon.name}
+                            </span>
                             <span className={`text-xs ${priceTone}`}>
-                              {Number(addon.price) === 0
-                                ? t('freeAddon')
-                                : `+${fmt(Number(addon.price))}`}
+                              {addonQty > 0
+                                ? null
+                                : Number(addon.price) === 0
+                                  ? t('freeAddon')
+                                  : `+${fmt(Number(addon.price))}`}
                             </span>
                             {badges}
                           </div>
                           <div className="flex items-center gap-2">
                             {isSel ? (
                               <div className="flex items-center gap-1.5 bg-card border border-brand rounded-lg p-0.5">
-                                <button
+                                <RepeatButton
                                   type="button"
-                                  onClick={() => updateAddonQuantity(group, addon, -1)}
+                                  onStep={() => updateAddonQuantity(group, addon, -1)}
                                   className={counterButton}
+                                  aria-label={t('decreaseAddonQuantity', { name: addon.name })}
                                 >
                                   <Minus size={14} />
-                                </button>
-                                <span className="text-sm font-bold w-5 text-center text-brand dark:text-indigo-300 tabular-nums">
+                                </RepeatButton>
+                                <span
+                                  tabIndex={0}
+                                  role="spinbutton"
+                                  aria-valuenow={addonQty}
+                                  aria-valuemin={0}
+                                  aria-valuemax={
+                                    addon.max_quantity ?? group.max_selection ?? undefined
+                                  }
+                                  onKeyDown={(event) => {
+                                    if (event.key === '+' || event.key === '=') {
+                                      event.preventDefault();
+                                      if (!plusDisabled) updateAddonQuantity(group, addon, 1);
+                                    } else if (event.key === '-') {
+                                      event.preventDefault();
+                                      updateAddonQuantity(group, addon, -1);
+                                    }
+                                  }}
+                                  className="text-sm font-bold w-7 text-center text-brand dark:text-indigo-300 tabular-nums outline-none focus:ring-2 focus:ring-brand/40 rounded"
+                                >
                                   {addonQty}
                                 </span>
-                                <button
+                                <RepeatButton
                                   type="button"
                                   disabled={plusDisabled}
-                                  onClick={() => updateAddonQuantity(group, addon, 1)}
+                                  onStep={() => updateAddonQuantity(group, addon, 1)}
                                   className={`${counterButton} disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent`}
+                                  aria-label={t('increaseAddonQuantity', { name: addon.name })}
+                                  title={limitReason}
                                 >
                                   <Plus size={14} />
-                                </button>
+                                </RepeatButton>
                               </div>
                             ) : (
                               <button
                                 type="button"
                                 disabled={plusDisabled}
                                 onClick={() => updateAddonQuantity(group, addon, 1)}
+                                aria-label={t('increaseAddonQuantity', { name: addon.name })}
                                 className={`touch-target rounded-full bg-muted flex items-center justify-center text-muted-foreground hover:bg-muted active:bg-muted disabled:cursor-not-allowed disabled:opacity-50`}
+                                title={limitReason}
                               >
                                 <Plus size={14} />
                               </button>

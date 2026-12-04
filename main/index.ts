@@ -159,6 +159,7 @@ import { isDemoMode, realUserDataDirectory } from './demo/runtime';
 import { startChannelOrderSweep, stopChannelOrderSweep } from './services/channel-orders';
 import { gatewayConnector } from './services/gateway/connector';
 import { startWebhooks, stopWebhooks } from './services/integrations/webhooks';
+import { isStoreBuild as detectStoreBuild } from './build-flavor';
 import { applyDemoSeed } from './demo/seed';
 import { fallBackToLive, modeSwitchArguments } from './demo/startup';
 
@@ -167,17 +168,8 @@ if (process.platform === 'win32') {
   app.commandLine.appendSwitch('disable-gpu-sandbox');
 }
 
-// Mac App Store builds: Electron sets process.mas = true inside the MAS sandbox.
-// MAS_BUILD=1 is the build-time fallback (dev/CI).
-const isMasBuild =
-  process.env.MAS_BUILD === '1' || (process as NodeJS.Process & { mas?: boolean }).mas === true;
-
-// MSIX apps install under WindowsApps; check path for runtime detection.
-const isMsixBuild =
-  process.platform === 'win32' && process.execPath.toLowerCase().includes('windowsapps');
-
 // Either store build: skip third-party auto-updater entirely.
-const isStoreBuild = isMasBuild || isMsixBuild;
+const isStoreBuild = detectStoreBuild();
 const UNPACKED_DEV_MARKER = 'flo-unpacked-dev.marker';
 
 log.initialize();

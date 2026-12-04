@@ -1352,7 +1352,14 @@
     "floorContinueOrder": "Ituloy ang order",
     "floorDiscardTitle": "Magsimula ng bagong order?",
     "floorDiscardMessage": "Aalisin ang {count} item na hindi pa naipadala. Para itago ang mga ito, bumalik at ipadala o i-hold muna ang order na ito.",
-    "floorDiscardConfirm": "Itapon ang mga item"
+    "floorDiscardConfirm": "Itapon ang mga item",
+    "addonMaximumReached": "Limitado sa {count, number} ang add-on na ito",
+    "addonLimitedByStock": "Limitado ng available na stock",
+    "addonLimitedByMaximum": "Pinakamataas ng add-on: {count, number}",
+    "addonLimitedByGroup": "Puno na ang grupo ng add-on",
+    "addonRunningPrice": "{name} ×{count, number} (+{price})",
+    "decreaseAddonQuantity": "Bawasan ang dami ng {name}",
+    "increaseAddonQuantity": "Dagdagan ang dami ng {name}"
   },
   "printTest": {
     "amt": "Halaga",
@@ -1758,7 +1765,12 @@
     "parentCategory": "Pangunahing Kategorya",
     "parentCategoryNone": "Wala (Nangungunang antas)",
     "fieldGoesToKitchen": "Pupunta sa kusina",
-    "fieldGoesToKitchenHint": "I-off para sa handa nang produkto tulad ng nakabotelyang inumin. Ibinebenta, binubuwisan at nire-resibo ito gaya ng dati, pero hindi lalabas sa display o ticket ng kusina."
+    "fieldGoesToKitchenHint": "I-off para sa handa nang produkto tulad ng nakabotelyang inumin. Ibinebenta, binubuwisan at nire-resibo ito gaya ng dati, pero hindi lalabas sa display o ticket ng kusina.",
+    "addonAllowMultipleQuantitiesHint": "Halimbawa: hayaang pumili ang staff ng 3 dagdag na shot nang hindi tatlong beses idinaragdag ang parehong opsyon.",
+    "addonMaxQuantity": "Pinakamataas bawat isa",
+    "addonNoMaximum": "Walang limitasyon",
+    "addonQuantityOn": "Naka-on ang dami",
+    "addonQuantityOff": "Naka-off ang dami"
   },
   "productAnalytics": {
     "title": "Tulungan kaming magpasya kung ano ang susunod naming gagawin",
@@ -4559,5 +4571,25 @@
     "transcriptionUnavailable": "Hindi available ang transcription. Maaari mong i-edit ang tekstong ito bago ipadala.",
     "voice": "Mag-record ng boses",
     "showMeHow": "Ipakita kung paano"
+  },
+  "supportFloCafe": {
+    "donate": "Mag-donate",
+    "title": "Panatilihing libre ang FloCafe para sa bawat café.",
+    "promise": "Laging libre ang FloCafe. Pangako iyan at hindi aksidente: ang pananatiling libre nito ay nangangailangan ng totoong pera at totoong tao.",
+    "whyTitle": "Bakit mahalaga ito",
+    "whyBody": "Manipis ang kita ng maliit na café. Ang POS na naniningil kada terminal, kada buwan o kada feature ay tahimik na makakaubos ng kitang pambayad sa isang barista. Umiiral ang FloCafe para hindi na kailanganing pumili ang may-ari.",
+    "paysTitle": "Saan napupunta ang suporta mo",
+    "paysBody": "May gastos din ang libreng software: oras sa pag-aayos ng bug at pag-release ng update, code-signing certificate at bayad sa store, build at release infrastructure, pagsubok sa totoong printer at hardware, pagsasalin sa {count, number} wika, security review, dokumentasyon, at tulong tuwing abala ang serbisyo.",
+    "howFarTitle": "Hanggang saan ito aabot",
+    "howFarBody": "Karamihan ng gumagamit ng FloCafe ay hindi nagbibigay ng kahit ano, at ayos lang iyon. Pero ang ilang taong nagbibigay ng kaunti ay nagpapanatili nito para sa lahat. Kung nakatipid sa iyo ng oras o pera ang FloCafe, pag-isipang magbigay pabalik, kahit minsan lang, kahit maliit.",
+    "thanks": "Salamat sa pagpapatakbo ng café mo gamit ang bagay na ginawa para ibahagi.",
+    "cardTitle": "Suportahan ang FloCafe",
+    "cardDescription": "Tumulong sa pagpopondo ng gawaing nagpapanatiling libre, ligtas, isinalin, at nasubukan ang FloCafe.",
+    "learnMore": "Alamin pa",
+    "openFailed": "Hindi mabuksan ang link ng suporta",
+    "updateThanksTitle": "Salamat sa pag-update ng FloCafe",
+    "updateThanksBody": "Naging posible ang update na ito dahil sa mga taong sumusuporta sa libreng software para sa mga café.",
+    "maybeLater": "Mamaya na lang",
+    "dontRemind": "Huwag nang ipaalala"
   }
 }

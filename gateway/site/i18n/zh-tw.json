@@ -72,5 +72,7 @@
   "reason.kitchen_busy": "廚房正忙",
   "reason.closed": "我們已打烊",
   "reason.invalid_order": "訂單發生問題",
-  "reason.other": "請詢問店員"
+  "reason.other": "請詢問店員",
+  "addonMaximum": "加購項目上限：{count}",
+  "groupMaximum": "加購項目群組已滿"
 }

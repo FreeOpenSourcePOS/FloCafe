@@ -712,7 +712,7 @@ async function runCatalogSaveBoundaryTests() {
         if (stateCall === 15 && options?.addonForm) return [options.addonForm, () => undefined];
         if (stateCall === 16) return [activeTab === 'addons', () => undefined];
         if (stateCall === 17)
-          return [options?.addonList ?? [{ name: 'Extra Sauce', price: 1.5 }], () => undefined];
+          return [options?.addonList ?? [{ name: 'Extra Sauce', price: 1.5, max_quantity: '' }], () => undefined];
         if (stateCall === 18)
           return [
             {
@@ -794,6 +794,7 @@ async function runCatalogSaveBoundaryTests() {
       id: 'addon-1',
       name: 'Old Sauce',
       price: '1.5',
+      max_quantity: '',
       is_active: true,
       track_inventory: true,
       stock_quantity: '10',

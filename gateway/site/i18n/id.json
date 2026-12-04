@@ -72,5 +72,7 @@
   "reason.kitchen_busy": "Dapur sedang sibuk",
   "reason.closed": "Kami sedang tutup",
   "reason.invalid_order": "Ada masalah dengan pesanan",
-  "reason.other": "Silakan tanya staf"
+  "reason.other": "Silakan tanya staf",
+  "addonMaximum": "Maksimum tambahan: {count}",
+  "groupMaximum": "Grup tambahan sudah penuh"
 }

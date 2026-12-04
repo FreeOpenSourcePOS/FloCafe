@@ -72,5 +72,7 @@
   "reason.kitchen_busy": "ครัวกำลังยุ่ง",
   "reason.closed": "เราปิดแล้ว",
   "reason.invalid_order": "ออเดอร์มีปัญหา",
-  "reason.other": "โปรดสอบถามพนักงาน"
+  "reason.other": "โปรดสอบถามพนักงาน",
+  "addonMaximum": "จำนวนส่วนเสริมสูงสุด: {count}",
+  "groupMaximum": "กลุ่มส่วนเสริมเต็มแล้ว"
 }

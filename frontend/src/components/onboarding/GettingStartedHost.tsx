@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   CheckCircle2,
@@ -56,7 +57,7 @@ export default function GettingStartedHost() {
   );
   const [tourOpen, setTourOpen] = useState(false);
   const [dialogBlocking, setDialogBlocking] = useState(false);
-  const [expandedOnSettings, setExpandedOnSettings] = useState(false);
+  const [expandedForPath, setExpandedForPath] = useState<string | null>(null);
 
   const mode: OnboardingMode = demoMode ? 'demo' : 'live';
   const eligible = isOnboardingEligible({
@@ -93,6 +94,7 @@ export default function GettingStartedHost() {
       const nextDemo = typeof detail?.demo === 'boolean' ? detail.demo : isDemoMode();
       setDemoMode(nextDemo);
       setGuideState(readOnboardingState(nextDemo ? 'demo' : 'live'));
+      setExpandedForPath(null);
       setTourOpen(false);
     };
     window.addEventListener(ONBOARDING_EVENT_DEMO_MODE_CHANGED, handleDemoChange);
@@ -122,7 +124,7 @@ export default function GettingStartedHost() {
       setDemoMode(currentMode === 'demo');
       setGuideState(readOnboardingState(currentMode));
       setDialogBlocking(hasOpenBlockingDialog(document));
-      setExpandedOnSettings(true);
+      setExpandedForPath(normalizePathname(window.location.pathname));
       setTourOpen(false);
     };
     const handleStartTour = () => {
@@ -140,15 +142,6 @@ export default function GettingStartedHost() {
       window.removeEventListener(ONBOARDING_EVENT_START_TOUR, handleStartTour);
     };
   }, []);
-
-  // Reset Settings-specific expansion when leaving /settings so visiting Settings starts compact.
-  useEffect(() => {
-    if (pathname !== '/settings') {
-      // Syncing route-scoped panel collapse on navigation.
-      // oxlint-disable-next-line react-hooks/set-state-in-effect
-      setExpandedOnSettings(false);
-    }
-  }, [pathname]);
 
   // Demo Mode interactive signal listeners (zero polling, client-side events only).
   useEffect(() => {
@@ -224,17 +217,14 @@ export default function GettingStartedHost() {
 
   const doneCount = steps.filter((step) => guideState.completedSteps.includes(step.id)).length;
   const isPos = pathname === '/pos';
-  const isSettings = pathname === '/settings';
-  // On Settings pages, collapse to the slim pill by default so end-aligned switches stay clear
-  // unless the user explicitly expands the card or clicks "Show Getting Started Guide".
-  const effectiveCollapsed = guideState.collapsed || (isSettings && !expandedOnSettings);
+  // On non-POS routes, collapse into the StatusBar pill by default so tables, detail panels,
+  // switches, and page actions stay unobstructed unless explicitly expanded for that route.
+  const effectiveCollapsed = guideState.collapsed || (!isPos && expandedForPath !== pathname);
   // On desktop POS, dock to the inline-start of CartPanel so checkout actions stay 100% unobstructed.
   // On mobile POS, lift above the floating cart button (bottom-5 end-5 w-14 h-14) and StatusBar.
   const dockPositionClass = isPos
     ? 'fixed bottom-24 end-4 md:bottom-11 md:end-[22.5rem] z-30'
-    : effectiveCollapsed
-      ? 'fixed bottom-9 end-4 z-30'
-      : 'fixed bottom-12 end-4 z-30';
+    : 'fixed bottom-12 end-4 z-30';
 
   const handleStepClick = (step: ChecklistStepDefinition) => {
     if (!demoMode) {
@@ -245,19 +235,21 @@ export default function GettingStartedHost() {
       return;
     }
     if (step.href) {
+      const targetPath = normalizePathname(step.href.split('?')[0]);
+      if (targetPath && targetPath !== '/pos') {
+        setExpandedForPath(targetPath);
+      }
       router.push(step.href);
     }
   };
 
   const handleDismiss = () => {
-    setExpandedOnSettings(false);
+    setExpandedForPath(null);
     persistState((prev) => ({ ...prev, dismissed: true, collapsed: false }));
   };
 
   const handleCollapseToggle = (collapsed: boolean) => {
-    if (isSettings) {
-      setExpandedOnSettings(!collapsed);
-    }
+    setExpandedForPath(collapsed ? null : pathname);
     persistState((prev) => ({ ...prev, collapsed }));
   };
 
@@ -269,33 +261,47 @@ export default function GettingStartedHost() {
   };
 
   const showCard = !guideState.dismissed && !tourOpen && !dialogBlocking;
+  const statusBarSlot =
+    showCard && effectiveCollapsed && typeof document !== 'undefined'
+      ? document.getElementById('status-bar-onboarding-slot')
+      : null;
 
   return (
     <>
       {showCard &&
         (effectiveCollapsed ? (
-          <div className={dockPositionClass} data-onboarding-ui="pill">
-            <button
-              type="button"
-              data-testid="onboarding-pill"
-              onClick={() => handleCollapseToggle(false)}
-              aria-label={t('expandGuide')}
-              className="inline-flex min-h-9 items-center gap-2 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-semibold text-foreground shadow-lg transition-colors hover:bg-accent"
-            >
-              {demoMode ? (
-                <Compass
-                  className="size-4 shrink-0 text-fuchsia-600 dark:text-fuchsia-400"
-                  aria-hidden="true"
-                />
-              ) : (
-                <Sparkles className="size-4 shrink-0 text-brand" aria-hidden="true" />
-              )}
-              <span>{demoMode ? t('demoCardTitle') : t('cardTitle')}</span>
-              <span className="rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand tabular-nums">
-                {doneCount}/{steps.length}
-              </span>
-            </button>
-          </div>
+          statusBarSlot ? (
+            createPortal(
+              <>
+                <div className="h-3 w-px bg-border/70 shrink-0" aria-hidden="true" />
+                <button
+                  type="button"
+                  data-onboarding-ui="pill"
+                  data-testid="onboarding-pill"
+                  onClick={() => handleCollapseToggle(false)}
+                  aria-label={t('expandGuide')}
+                  title={demoMode ? t('demoCardTitle') : t('cardTitle')}
+                  className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full border border-border/80 bg-card px-2 text-[11px] font-semibold text-foreground transition-colors hover:bg-accent"
+                >
+                  {demoMode ? (
+                    <Compass
+                      className="size-3.5 shrink-0 text-fuchsia-600 dark:text-fuchsia-400"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Sparkles className="size-3.5 shrink-0 text-brand" aria-hidden="true" />
+                  )}
+                  <span className="hidden lg:inline">
+                    {demoMode ? t('demoCardTitle') : t('cardTitle')}
+                  </span>
+                  <span className="rounded-full bg-brand/10 px-1.5 text-[10px] font-semibold text-brand tabular-nums">
+                    {doneCount}/{steps.length}
+                  </span>
+                </button>
+              </>,
+              statusBarSlot,
+            )
+          ) : null
         ) : (
           <aside
             role="region"

@@ -322,8 +322,10 @@ and storage helpers from [`frontend/src/lib/onboarding.ts`](../../frontend/src/l
   explicit user action, walks four stops (`sidebar-nav`, `pos-workspace`, `settings-nav`, and
   `help-status` in live mode or `demo-banner` in Demo mode) using `popover="manual"` and
   viewport-clamped LTR/RTL placement, closes on Escape, and yields automatically whenever another
-  non-onboarding dialog is open (`hasOpenBlockingDialog`). On `/settings`, the card collapses to a
-  pill by default unless expanded.
+  non-onboarding dialog is open (`hasOpenBlockingDialog`). On non-`/pos` routes, the card collapses
+  by default into a compact pill inside [`StatusBar`](../../frontend/src/components/layout/StatusBar.tsx)
+  so tables, detail panels, forms, and settings switches stay unobstructed unless the user expands
+  it, follows a checklist step link, or reopens it from Settings or Support.
 - **Persistence and replay.** State is stored per mode in device-local `localStorage` only (no
   database table): `flo-onboarding-live-v1` for live mode and `flo-onboarding-demo-v1` for Demo
   mode. Leaving Demo mode (`setDemoMode(false)` in

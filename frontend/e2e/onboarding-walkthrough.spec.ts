@@ -333,10 +333,18 @@ test('Owner first login shows non-blocking Getting Started card and does not blo
   await page.getByText('Espresso', { exact: true }).first().click();
   await expect(page.getByText('$3.50').first()).toBeVisible();
 
-  // Collapsing to pill and expanding back works cleanly.
+  // Collapsing to pill in StatusBar and expanding back works cleanly.
   await page.getByTestId('onboarding-collapse-btn').click();
-  await expect(page.getByTestId('onboarding-pill')).toBeVisible();
-  await page.getByTestId('onboarding-pill').click();
+  const statusBar = page.locator('footer').filter({ has: page.getByTestId('status-bar-cashier') });
+  await expect(statusBar.getByTestId('onboarding-pill')).toBeVisible();
+  await statusBar.getByTestId('onboarding-pill').click();
+  await expect(card).toBeVisible();
+
+  // Direct navigation to non-POS routes starts collapsed in StatusBar so page actions stay clear.
+  await page.goto(`${BASE}/products`);
+  await expect(card).toHaveCount(0);
+  await expect(statusBar.getByTestId('onboarding-pill')).toBeVisible();
+  await statusBar.getByTestId('onboarding-pill').click();
   await expect(card).toBeVisible();
 });
 

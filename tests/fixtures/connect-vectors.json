@@ -125,7 +125,7 @@
     "aad_hex": "00000004726570310000001830313233343536373839616263646566303132333435363700000010666564636261393837363534333231300000000b3767634c4b55414246653400000016304e4853303954563174665932647262334e33653377000000207c7f65f441da6e4f02aeb86a960d37a6ab5050760ace68814d41c689832fe267",
     "k_dev_hex": "707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f",
     "nonce": "4OHi4-Tl5ufo6err",
-    "plaintext": "{\"result\":{\"report_contract_version\":1,\"basis\":\"daily-sales-export\",\"generated_at\":\"2026-12-04T10:00:00.000Z\",\"total\":1234.5}}",
-    "ct": "LgWLaWGIxa2tbWBJoTwRGPbTzItT95o0yT9HQoPTFTByL9XYgLhkMpJQBhRDLBpI_29WjVpxR1OqpkLjRC9RDtxNa9ke5zRuPHK2C-hGik7WvURFdobz0mhdXsyFLcZxUbFP_5hU-8G9lVprv_vnBQvBJhlxDTngTC8r6W1hUL6xcykA6E_F3kQa8bsTpw"
+    "plaintext": "{\"result\":{\"report_contract_version\":1,\"basis\":\"daily-sales-export\",\"meta\":{\"generated_at\":\"2026-12-04T10:00:00.000Z\"},\"total\":1234.5}}",
+    "ct": "LgWLaWGIxa2tbWBJoTwRGPbTzItT95o0yT9HQoPTFTByL9XYgLhkMpJQBhRDLBpI_29WjVpxR1OqpkLjRC9RDtxNa9ke7TR0OCLtBK9FsEHH7R8TIdKehTFOVsOHKaB2TLpN4pJQn969n1oBp-f1X1SFdy9xSiTwC3RxvXw-Ru9zJhBi_CECUv1UqqYthFTSXOmDDT6_gw"
   }
 }

@@ -67,6 +67,39 @@ export type ChannelOrderSubmission = {
   customer?: { name?: string | null; phone?: string | null } | null;
   note?: string | null;
   items: ChannelOrderItem[];
+  payment_intent?: 'pay_later' | 'pay_now';
+  /** With `pay_now`: pay through this owner-configured Manual-confirm method instead of the provider. */
+  manual_method_id?: string;
+};
+
+export const MANUAL_QR_KINDS = ['none', 'upi', 'pix', 'promptpay'] as const;
+export type ManualQrKind = (typeof MANUAL_QR_KINDS)[number];
+
+export const MANUAL_REFERENCE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9 ._:/#-]{2,63}$/;
+
+/** What the customer sees after choosing a Manual-confirm method; the order is never paid by this alone. */
+export type ManualPaymentInstructions = {
+  method_id: string;
+  name: string;
+  instructions: string;
+  payment_url: string | null;
+  /** SVG of the standard QR with the exact amount, base64, or null when the method has none. */
+  qr_svg_base64: string | null;
+  amount: string;
+  currency: string;
+  expires_at: string;
+  /** The reference the customer entered, once they said they paid. */
+  claimed_reference: string | null;
+};
+
+export type ChannelOrderManualPayment = {
+  method_name: string;
+  amount: string;
+  currency: string;
+  /** Null until the customer says they paid. */
+  reference: string | null;
+  claimed_at: string | null;
+  state: 'awaiting_customer' | 'customer_says_paid' | 'confirmed' | 'declined' | 'expired';
 };
 
 export type ChannelOrderLineAddon = {
@@ -99,6 +132,7 @@ export type ChannelOrder = {
   reason: string | null;
   last_error: string | null;
   payment_state: ChannelPaymentState;
+  manual_payment: ChannelOrderManualPayment | null;
   order_id: number | null;
   order_number: string | null;
   edited: boolean;

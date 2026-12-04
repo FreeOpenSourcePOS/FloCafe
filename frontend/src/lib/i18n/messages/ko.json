@@ -3093,7 +3093,8 @@
       "integrationsManage": "API 키와 웹훅 관리",
       "channelOrdersManage": "채널 주문 관리",
       "aiUse": "AI 어시스턴트 사용",
-      "aiManage": "AI 어시스턴트와 제공업체 키 설정"
+      "aiManage": "AI 어시스턴트와 제공업체 키 설정",
+      "onlinePaymentsManage": "온라인 결제 설정"
     },
     "editorSubtitle": "역할 기본값을 구성하거나 특정 직원에 대한 예외를 만드세요. 변경 사항은 다음 작업부터 적용됩니다.",
     "roleDefaultsTab": "역할 기본값",
@@ -3964,7 +3965,8 @@
       "channel_order_settings": "채널 주문 설정",
       "gateway": "온라인 주문 게이트웨이",
       "table_qr": "테이블 QR 코드",
-      "table_assist": "고객 요청"
+      "table_assist": "고객 요청",
+      "online_payment": "온라인 결제"
     },
     "verb": {
       "created": "생성됨",
@@ -4407,7 +4409,17 @@
     "autoTypes": "자동 수락 대상",
     "expiry": "응답 없는 주문이 만료되기까지(분)",
     "expiryHint": "주문이 만료되면 고객에게 알려 줍니다.",
-    "saved": "저장됨"
+    "saved": "저장됨",
+    "payVerify": "고객이 결제했다고 합니다. 확인하세요",
+    "payAwaiting": "고객이 {method}(으)로 결제하기를 기다리는 중",
+    "payConfirmed": "결제 완료: 결제 확인됨({method})",
+    "payDeclined": "결제가 확인되지 않았습니다",
+    "payExpired": "결제 가능 시간이 만료되었습니다",
+    "payReference": "참조 번호: {reference}",
+    "payConfirm": "입금 확인",
+    "payDecline": "입금 안 됨",
+    "payConfirmedToast": "결제가 확인되었습니다",
+    "payDeclinedToast": "미입금으로 표시했습니다"
   },
   "gateway": {
     "title": "온라인 주문 주소",
@@ -4559,5 +4571,31 @@
     "transcriptionUnavailable": "전사를 사용할 수 없습니다. 보내기 전에 이 텍스트를 편집할 수 있습니다.",
     "voice": "음성 녹음",
     "showMeHow": "방법 보기"
+  },
+  "onlinePayments": {
+    "allowPayNow": "'지금 결제' 허용",
+    "autoAcceptPaid": "결제된 주문 자동 수락",
+    "expiry": "결제 만료 시간(분)",
+    "hint": "검증된 제공업체를 설정하기 전까지 호스팅 결제는 꺼져 있습니다.",
+    "manualAdd": "수단 추가",
+    "manualDeleted": "수단이 삭제되었습니다",
+    "manualEmpty": "아직 수동 결제 수단이 없습니다",
+    "manualEnabled": "고객에게 제공",
+    "manualHint": "고객이 FloCafe 밖에서 결제하고 참조 번호를 보냅니다. 모든 결제는 계산원이 확인해야 하며, 자동으로 결제 완료 처리되지 않습니다.",
+    "manualInstructions": "고객 안내 사항",
+    "manualLink": "결제 링크(https, 선택 사항)",
+    "manualName": "고객에게 표시되는 이름",
+    "manualOff": "끔",
+    "manualQr": "정확한 금액이 담긴 표준 QR 코드",
+    "manualQrAccount": "UPI 주소, PIX 키 또는 PromptPay 번호",
+    "manualQrNone": "QR 코드 없음",
+    "manualQrPayee": "수취인 이름",
+    "manualTitle": "수동 확인 결제 수단",
+    "provider": "제공업체",
+    "saved": "저장됨",
+    "secretKey": "비밀 키 (쓰기 전용)",
+    "title": "온라인 결제",
+    "unverified": "미검증 - 활성화할 수 없음",
+    "webhookSecret": "웹훅 서명 비밀 (쓰기 전용)"
   }
 }

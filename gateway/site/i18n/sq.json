@@ -72,5 +72,19 @@
   "reason.kitchen_busy": "Kuzhina është e zënë",
   "reason.closed": "Jemi të mbyllur",
   "reason.invalid_order": "Pati një problem me porosinë",
-  "reason.other": "Pyet një anëtar të stafit"
+  "reason.other": "Pyet një anëtar të stafit",
+  "payNow": "Paguaj tani",
+  "paymentChoice": "Pagesa",
+  "payLaterChoice": "Paguaj më vonë në restorant",
+  "manualChoice": "{name} (konfirmohet nga restoranti)",
+  "manualTitle": "Paguaj {amount}",
+  "manualHint": "Paguaj me të dhënat e mësipërme, pastaj shkruaj referencën e pagesës. Restoranti e kontrollon para se porosia të llogaritet e paguar.",
+  "manualOpenLink": "Hap lidhjen e pagesës",
+  "manualQrAlt": "Kodi QR i pagesës",
+  "manualReference": "Referenca e pagesës",
+  "manualSend": "Kam paguar",
+  "manualSent": "Faleminderit. Restoranti do ta kontrollojë referencën e pagesës {reference}.",
+  "err.reference": "Shkruaj referencën e pagesës sate (3 deri në 64 shkronja ose shifra).",
+  "err.reference_used": "Kjo referencë është përdorur tashmë.",
+  "err.payment_closed": "Kjo pagesë nuk është më e hapur. Pyet stafin."
 }

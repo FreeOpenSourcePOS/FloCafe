@@ -13,6 +13,8 @@ import { getDatabase, getSettingValue } from '../../db';
 import { money } from '../integrations/read';
 import { ForwardError } from './api-forward';
 import { publicCodeHashes, readOrderingSite } from '../table-qr';
+import { publicManualMethods } from '../online-payments/manual';
+import { readOnlinePaymentSettings } from '../online-payments/settings';
 
 type Row = Record<string, any>;
 
@@ -120,6 +122,7 @@ export function buildPublicMenu(): PublicMenu {
   }));
 
   const { currency, fraction_digits } = money();
+  const payments = readOnlinePaymentSettings();
   return {
     store: {
       name: getSettingValue('business_name') ?? '',
@@ -135,6 +138,11 @@ export function buildPublicMenu(): PublicMenu {
         ask_name: site.ask_name,
         ask_phone: site.ask_phone,
         counter: site.counter_ordering && codes.counter !== null,
+      },
+      payments: {
+        pay_now: payments.allowPayNow,
+        provider_id: payments.allowPayNow ? payments.providerId : null,
+        manual_methods: publicManualMethods(),
       },
       counter_token_hash: site.counter_ordering ? codes.counter : null,
     },

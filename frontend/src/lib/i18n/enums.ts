@@ -160,6 +160,7 @@ export const PERMISSION_LABEL_KEYS = {
   'demo-mode.manage': 'demoMode',
   'integrations.manage': 'integrationsManage',
   'channel-orders.manage': 'channelOrdersManage',
+  'online-payments.manage': 'onlinePaymentsManage',
 
   'database.manage': 'databaseTools',
   'mobile-access.manage': 'mobileAccessManage',

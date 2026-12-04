@@ -3093,7 +3093,8 @@
       "integrationsManage": "Kudhibiti funguo za API na webhook",
       "channelOrdersManage": "Dhibiti maagizo ya vituo",
       "aiUse": "Tumia msaidizi wa AI",
-      "aiManage": "Sanidi msaidizi wa AI na ufunguo wa mtoa huduma wake"
+      "aiManage": "Sanidi msaidizi wa AI na ufunguo wa mtoa huduma wake",
+      "onlinePaymentsManage": "Sanidi malipo ya mtandaoni"
     },
     "editorSubtitle": "Sanidi chaguomsingi za majukumu au weka ubaguzi kwa mfanyakazi mmoja. Mabadiliko yanatumika kwa hatua yake inayofuata.",
     "roleDefaultsTab": "Chaguomsingi za jukumu",
@@ -3964,7 +3965,8 @@
       "channel_order_settings": "Mipangilio ya maagizo ya vituo",
       "gateway": "Lango la oda mtandaoni",
       "table_qr": "Msimbo wa QR wa meza",
-      "table_assist": "Ombi la mteja"
+      "table_assist": "Ombi la mteja",
+      "online_payment": "Malipo ya mtandaoni"
     },
     "verb": {
       "created": "Imeundwa",
@@ -4407,7 +4409,17 @@
     "autoTypes": "Kubali kiotomatiki kwa",
     "expiry": "Maagizo yasiyojibiwa yanaisha muda baada ya (dakika)",
     "expiryHint": "Mteja anaarifiwa agizo linapoisha muda.",
-    "saved": "Imehifadhiwa"
+    "saved": "Imehifadhiwa",
+    "payVerify": "Mteja anasema amelipa, thibitisha",
+    "payAwaiting": "Inasubiri mteja alipe kwa {method}",
+    "payConfirmed": "IMELIPWA: malipo yamethibitishwa ({method})",
+    "payDeclined": "Malipo hayakupokelewa",
+    "payExpired": "Muda wa malipo umeisha",
+    "payReference": "Kumbukumbu: {reference}",
+    "payConfirm": "Malipo yamepokelewa",
+    "payDecline": "Hayajapokelewa",
+    "payConfirmedToast": "Malipo yamethibitishwa",
+    "payDeclinedToast": "Imewekwa alama ya haijapokelewa"
   },
   "gateway": {
     "title": "Anwani ya oda mtandaoni",
@@ -4559,5 +4571,31 @@
     "transcriptionUnavailable": "Unukuzi haupatikani. Unaweza kuhariri maandishi haya kabla ya kutuma.",
     "voice": "Rekodi sauti",
     "showMeHow": "Nionyeshe jinsi"
+  },
+  "onlinePayments": {
+    "allowPayNow": "Ruhusu Lipa sasa",
+    "autoAcceptPaid": "Kubali kiotomatiki oda zilizolipwa",
+    "expiry": "Muda wa kuisha kwa malipo (dakika)",
+    "hint": "Malipo yaliyohifadhiwa nje yamezimwa hadi mtoa huduma aliyethibitishwa asanidiwe.",
+    "manualAdd": "Ongeza njia",
+    "manualDeleted": "Njia imeondolewa",
+    "manualEmpty": "Bado hakuna njia za mkono",
+    "manualEnabled": "Hutolewa kwa wateja",
+    "manualHint": "Wateja hulipa nje ya FloCafe na kukutumia kumbukumbu. Mhudumu wa malipo lazima athibitishe kila malipo; hayawekwi alama ya yamelipwa kiotomatiki kamwe.",
+    "manualInstructions": "Maelekezo kwa mteja",
+    "manualLink": "Kiungo cha malipo (https, si lazima)",
+    "manualName": "Jina wanaloliona wateja",
+    "manualOff": "Imezimwa",
+    "manualQr": "Msimbo wa QR wa kawaida wenye kiasi kamili",
+    "manualQrAccount": "Anwani ya UPI, ufunguo wa PIX au nambari ya PromptPay",
+    "manualQrNone": "Hakuna msimbo wa QR",
+    "manualQrPayee": "Jina la mpokeaji",
+    "manualTitle": "Njia za malipo zinazothibitishwa kwa mkono",
+    "provider": "Mtoa huduma",
+    "saved": "Imehifadhiwa",
+    "secretKey": "Ufunguo wa siri (kuandika tu)",
+    "title": "Malipo ya mtandaoni",
+    "unverified": "Haijathibitishwa - haiwezi kuwashwa",
+    "webhookSecret": "Siri ya kusaini webhook (kuandika tu)"
   }
 }

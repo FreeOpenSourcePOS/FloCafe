@@ -65,6 +65,7 @@ import { integrationApiRoutes } from './integration-api';
 import { channelOrderRoutes } from './channel-orders';
 import { integrationRoutes } from './integrations';
 import { aiRoutes } from './ai';
+import { onlinePaymentRoutes } from './online-payments';
 
 // Distinguish unregistered store error from cloud connectivity failure.
 function isUnregisteredCloudError(error: any): boolean {
@@ -179,6 +180,7 @@ export function registerRoutes(app: Express): void {
   app.use('/api/integrations', integrationRoutes);
   app.use('/api/channel-orders', channelOrderRoutes);
   app.use('/api/ai', aiRoutes);
+  app.use('/api/online-payments', onlinePaymentRoutes);
 
   // Tax preview. Priced on every cart change in the prepaid checkout modal, so it
   // has to admit every role that can run a sale; `tax-packs.view-test` (owner and

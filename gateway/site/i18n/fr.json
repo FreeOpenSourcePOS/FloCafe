@@ -72,5 +72,19 @@
   "reason.kitchen_busy": "La cuisine est occupée",
   "reason.closed": "Nous sommes fermés",
   "reason.invalid_order": "Il y a eu un problème avec la commande",
-  "reason.other": "Demandez à un membre du personnel"
+  "reason.other": "Demandez à un membre du personnel",
+  "payNow": "Payer maintenant",
+  "paymentChoice": "Paiement",
+  "payLaterChoice": "Payer plus tard au restaurant",
+  "manualChoice": "{name} (confirmé par le restaurant)",
+  "manualTitle": "Payez {amount}",
+  "manualHint": "Payez avec les informations ci-dessus, puis saisissez votre référence de paiement. Le restaurant la vérifie avant de considérer la commande comme payée.",
+  "manualOpenLink": "Ouvrir le lien de paiement",
+  "manualQrAlt": "Code QR de paiement",
+  "manualReference": "Référence de paiement",
+  "manualSend": "J'ai payé",
+  "manualSent": "Merci. Le restaurant vérifiera la référence de paiement {reference}.",
+  "err.reference": "Saisissez la référence de votre paiement (3 à 64 lettres ou chiffres).",
+  "err.reference_used": "Cette référence a déjà été utilisée.",
+  "err.payment_closed": "Ce paiement n'est plus ouvert. Veuillez demander au personnel."
 }

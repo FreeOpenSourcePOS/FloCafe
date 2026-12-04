@@ -1155,6 +1155,63 @@ async function main() {
   reply = await gateway.hub.request(record.id, 'order.quote', { order_type: 'nope', items: [] });
   assertEqualOrThrow(reply.error?.code, 'invalid_order_type', 'a bad order type');
 
+  // Manual-confirm payment: instructions, a claim, and no automatic payment.
+  const manualMethod = require('../main/services/online-payments/manual').saveManualMethod({
+    name: 'Bank transfer',
+    instructions: 'Send to IBAN 1',
+  });
+  const manualOrder = submission({
+    gateway_order_id: 'manual-gw-1',
+    source: 'orderflow:uber-eats',
+    order_type: 'takeaway',
+    table_id: null,
+    payment_intent: 'pay_now',
+    manual_method_id: manualMethod.id,
+  });
+  reply = await gateway.hub.request(record.id, 'order.submit', manualOrder);
+  assertEqualOrThrow(reply.ok, true, `manual submit: ${JSON.stringify(reply)}`);
+  assertEqualOrThrow(
+    reply.payload.manual_payment.name,
+    'Bank transfer',
+    'the customer gets the instructions',
+  );
+  assertEqualOrThrow(reply.payload.checkout_url, undefined, 'and no provider checkout');
+  assertEqualOrThrow(
+    (await buildPublicMenu()).store.payments.manual_methods[0].id,
+    manualMethod.id,
+    'the public menu lists the method',
+  );
+  reply = await gateway.hub.request(record.id, 'payment.claim', {
+    gateway_order_id: 'manual-gw-1',
+    reference: 'x',
+  });
+  assertEqualOrThrow(reply.error?.code, 'invalid_reference', 'a bad reference is refused');
+  const billsBeforeClaim = one('SELECT COUNT(*) AS n FROM bills').n;
+  reply = await gateway.hub.request(record.id, 'payment.claim', {
+    gateway_order_id: 'manual-gw-1',
+    reference: 'GW-REF-0001',
+  });
+  assertEqualOrThrow(reply.ok, true, `claim: ${JSON.stringify(reply)}`);
+  const manualRow = one(`SELECT * FROM channel_orders WHERE gateway_order_id = 'manual-gw-1'`);
+  assertEqualOrThrow(
+    manualRow.payment_state,
+    'pay_now_pending',
+    'a claim never marks the order paid',
+  );
+  assertEqualOrThrow(
+    one(
+      `SELECT customer_reference AS r FROM online_payment_attempts WHERE channel_order_id = ?`,
+      manualRow.id,
+    ).r,
+    'GW-REF-0001',
+    'it only records the reference for staff',
+  );
+  assertEqualOrThrow(
+    one('SELECT COUNT(*) AS n FROM bills').n,
+    billsBeforeClaim,
+    'no bill was created',
+  );
+
   // API relay: off until the owner opens it.
   const store = { port, host: DOMAIN };
   const relay = (
@@ -1513,7 +1570,13 @@ async function main() {
   }
 
   // Restore via backup invalidates enrollment and closes connection.
+  db_.upsertSettings({ online_payment_enabled: '1' });
   db().transaction(() => db_.invalidateIntegrationCredentials(db()))();
+  assertEqualOrThrow(
+    one(`SELECT value FROM settings WHERE key = 'online_payment_enabled'`).value,
+    '0',
+    'a restore switches Pay now off',
+  );
   assertEqualOrThrow(readGatewaySettings().storeId, null, 'a restore clears the enrollment');
   gatewayConnector.reconcile();
   await until('and the connection closes', () => !gateway.hub.connected(newStoreId));

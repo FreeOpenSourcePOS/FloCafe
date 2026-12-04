@@ -1,0 +1,117 @@
+# Online payments
+
+Online payments are an optional extension of customer ordering. They are disabled by default and
+do not sit on the POS, billing, kitchen, or printing paths. The provider catalogue and its
+verification state are in the generated [payment provider registry](../reference/payment-providers.md).
+
+## Trust boundaries
+
+FloCafe uses hosted checkout. Card details go from the customer's browser to the provider and do
+not pass through the POS or reference gateway. The POS computes the amount and currency and remains
+the payment authority. A provider webhook is only a notification: an adapter verifies it,
+deduplicates its event id, and fetches provider status before a payment may be recorded.
+
+Provider secret keys and webhook signing secrets are encrypted with Electron `safeStorage` in
+`online-payment-credentials.bin` under the app's `userData` directory. Reads expose only the last
+four characters. Database export does not include the file. Diagnostic log sanitization covers the
+credential field names and known provider key prefixes.
+
+## Provider availability
+
+An automated provider is usable only when its registry entry has status `verified` and names a
+recorded conformance run. The Wave 1 adapters remain `unverified`, hidden in packaged builds, and
+cannot be enabled. `FLO_SHOW_UNVERIFIED_PAYMENT_PROVIDERS=1` makes their metadata visible for
+adapter development but does not bypass the enablement check.
+
+Demo mode exposes only the simulator. Manual-confirm methods never claim automatic verification:
+staff verify the customer-supplied reference outside FloCafe before recording it through the normal
+payment path.
+
+## Money representation
+
+Provider boundaries use decimal strings. `main/services/online-payments/money.ts` converts with
+`decimal.js` and rejects values with more fractional digits than the ISO currency permits. It
+handles zero-decimal and three-decimal currencies explicitly.
+
+## Stored state and configuration
+
+Migration `add_online_payments` adds attempts, provider-event deduplication, and manual methods.
+Attempts retain the quoted amount and currency, provider reference, expiry, the manual customer
+reference and claim time, and reconciliation state. Manual methods carry their QR fields and sort
+order. Provider fees are not represented.
+
+`GET` and `PUT /api/online-payments` require `online-payments.manage`, which ships owner-only. The
+Online ordering settings page shows provider status, write-only credential inputs, Pay now and
+auto-accept switches, and checkout expiry. An unverified provider cannot turn Pay now on.
+
+## Payment lifecycle
+
+`main/services/online-payments/lifecycle.ts` owns the flow. Pay now creates one checkout per inbox
+entry for the quote the POS computed. A webhook is verified by the adapter, deduplicated by provider
+event id, and never trusted directly: the adapter then fetches the provider's status for the stored
+provider reference. A paid status whose amount or currency differs from the quote moves the attempt
+and inbox entry to `needs_attention` and never auto-accepts. A paid attempt is not downgraded by a
+late pending, failed, or expired event.
+
+Accepting the inbox entry records the payment through the normal bill payment route with the managed
+"Online payment" method, the provider reference as `transaction_id`, and a channel actor. If the
+accepted bill total no longer equals the paid amount, acceptance is refused. Rejecting a paid entry
+refunds through the provider, or flags a manual refund when the adapter cannot refund. A
+reconciliation sweep expires abandoned checkouts and re-fetches open references. It runs at
+startup, when the gateway connects, and every five minutes alongside the inbox sweep, so a lost
+webhook does not strand a payment.
+
+Online payments are an ordinary named payment method, so the payment-method breakdown and Z-report
+list "Online payment" separately. It is not classified as cash and does not affect the drawer.
+
+## Adapters
+
+`main/services/online-payments/adapters/` holds plain-`fetch` adapters for the Wave 1 providers
+behind the `PaymentProvider` interface. Each takes an injected `fetch`, so tests replay the fixtures
+in `tests/fixtures/online-payment-adapters.ts` and CI never contacts a provider. Provider error
+messages carry only the HTTP status. Runtime resolution in `providers.ts` stays fail-closed: an
+adapter becomes callable only after a maintainer verifies it against the provider sandbox, records
+the run in the registry, and wires it in. Fixtures and signature schemes follow each provider's
+public documentation and are not sandbox-verified.
+
+`runProviderConformance` is the shared kit. It accepts `idOnlyPing` for providers whose webhook
+carries no signature (Mollie) and `unsigned` for providers whose signature travels in the body
+(Adyen). Adyen cannot refund from a payment link, so its adapter reports no refund capability.
+
+## Manual-confirm payments
+
+A Manual-confirm method is the honest option for a payment FloCafe cannot verify. It never
+marks anything paid by itself. The owner configures any number of methods beside the one
+automated provider: a name, instructions, an optional https payment link, and an optional standard
+QR (UPI for INR, PIX for BRL, PromptPay for THB) that carries the exact amount. Methods live in
+`manual_payment_methods`; `main/services/online-payments/manual.ts` owns the flow and
+`/api/online-payments/manual-methods` configures it. A QR format is refused unless the store
+currency matches, and Demo mode offers no manual method.
+
+1. The customer chooses a method with Pay now. The POS quotes the order, opens one attempt with
+   provider id `manual:<method id>`, and returns the instructions, link and a QR image generated
+   from `shared/payment-qr.ts`. The attempt is pending and the order stays in the inbox.
+2. The customer pays outside FloCafe and enters a reference. `payment.claim` stores it on the
+   attempt and extends the order's expiry. A reference that another payment or open claim already
+   uses is refused (a partial unique index and `payment_transaction_refs`).
+3. The inbox shows "Customer says paid, verify" with the reference. A cashier with
+   `channel-orders.manage` and `payments.take` chooses Payment received or Not received.
+   Receiving marks the attempt succeeded and the entry paid; the payment is then recorded through
+   the normal bill payment route as "Online payment" with the reference as `transaction_id`, the
+   attempt id as the idempotency key, and the audit actor `channel:manual`. When the order is
+   already accepted it is recorded immediately, provided its bill exists. Not received closes the
+   attempt and the order continues as pay later.
+
+Rejecting or expiring an order closes an open manual attempt and charges nothing. Rejecting an
+order whose payment was already confirmed flags a manual refund; no provider is called. The
+provider reconciliation sweep and the webhook route ignore manual attempts.
+
+The audit actions are `online_payment.manual_started`, `manual_claimed`, `manual_confirmed` and
+`manual_declined`; the confirmation emits `payment.online.succeeded`. Customer pages carry the
+payment choice in the order submission, so a resent submission shows the same checkout or
+instructions. The integration API cannot submit a Pay now order.
+
+## Manual-confirm QR payloads
+
+`shared/payment-qr.ts` builds the text for UPI deep links, PIX static BR Codes, and PromptPay
+credit-transfer QR codes, each with the amount. It produces a payload only.

@@ -3093,7 +3093,8 @@
       "integrationsManage": "API-Schlüssel und Webhooks verwalten",
       "channelOrdersManage": "Kanalbestellungen verwalten",
       "aiUse": "KI-Assistent verwenden",
-      "aiManage": "KI-Assistent und dessen Anbieterschlüssel konfigurieren"
+      "aiManage": "KI-Assistent und dessen Anbieterschlüssel konfigurieren",
+      "onlinePaymentsManage": "Online-Zahlungen konfigurieren"
     },
     "editorSubtitle": "Konfigurieren Sie Rollenvorgaben oder legen Sie eine Ausnahme für ein Teammitglied fest. Änderungen gelten ab der nächsten Aktion.",
     "roleDefaultsTab": "Rollenvorgaben",
@@ -3964,7 +3965,8 @@
       "channel_order_settings": "Einstellungen für Kanalbestellungen",
       "gateway": "Gateway für Online-Bestellungen",
       "table_qr": "Tisch-QR-Code",
-      "table_assist": "Kundenanfrage"
+      "table_assist": "Kundenanfrage",
+      "online_payment": "Online-Zahlungen"
     },
     "verb": {
       "created": "Erstellt",
@@ -4407,7 +4409,17 @@
     "autoTypes": "Automatisch annehmen für",
     "expiry": "Unbeantwortete Bestellungen verfallen nach (Minuten)",
     "expiryHint": "Der Kunde erfährt, wenn eine Bestellung verfällt.",
-    "saved": "Gespeichert"
+    "saved": "Gespeichert",
+    "payVerify": "Kunde sagt, bezahlt zu haben – bitte prüfen",
+    "payAwaiting": "Warten auf die Zahlung des Kunden mit {method}",
+    "payConfirmed": "BEZAHLT: Zahlung bestätigt ({method})",
+    "payDeclined": "Die Zahlung ist nicht eingegangen",
+    "payExpired": "Die Zahlungsfrist ist abgelaufen",
+    "payReference": "Referenz: {reference}",
+    "payConfirm": "Zahlung eingegangen",
+    "payDecline": "Nicht eingegangen",
+    "payConfirmedToast": "Zahlung bestätigt",
+    "payDeclinedToast": "Als nicht eingegangen markiert"
   },
   "gateway": {
     "title": "Adresse für Online-Bestellungen",
@@ -4559,5 +4571,31 @@
     "transcriptionUnavailable": "Die Transkription ist nicht verfügbar. Sie können diesen Text vor dem Senden bearbeiten.",
     "voice": "Sprache aufnehmen",
     "showMeHow": "Zeig mir, wie"
+  },
+  "onlinePayments": {
+    "allowPayNow": "„Jetzt bezahlen“ erlauben",
+    "autoAcceptPaid": "Bezahlte Bestellungen automatisch annehmen",
+    "expiry": "Ablauf des Checkouts (Minuten)",
+    "hint": "Der gehostete Checkout ist deaktiviert, bis ein verifizierter Anbieter konfiguriert ist.",
+    "manualAdd": "Zahlungsart hinzufügen",
+    "manualDeleted": "Zahlungsart entfernt",
+    "manualEmpty": "Noch keine manuellen Zahlungsarten",
+    "manualEnabled": "Kunden angeboten",
+    "manualHint": "Kunden zahlen außerhalb von FloCafe und senden Ihnen eine Referenz. Jede Zahlung muss von der Kasse bestätigt werden; sie wird nie automatisch als bezahlt markiert.",
+    "manualInstructions": "Anweisungen für den Kunden",
+    "manualLink": "Zahlungslink (https, optional)",
+    "manualName": "Name, den Kunden sehen",
+    "manualOff": "Aus",
+    "manualQr": "Standard-QR-Code mit dem genauen Betrag",
+    "manualQrAccount": "UPI-Adresse, PIX-Schlüssel oder PromptPay-Nummer",
+    "manualQrNone": "Kein QR-Code",
+    "manualQrPayee": "Name des Zahlungsempfängers",
+    "manualTitle": "Zahlungsarten mit manueller Bestätigung",
+    "provider": "Anbieter",
+    "saved": "Gespeichert",
+    "secretKey": "Geheimer Schlüssel (nur schreibbar)",
+    "title": "Online-Zahlungen",
+    "unverified": "Nicht verifiziert – kann nicht aktiviert werden",
+    "webhookSecret": "Webhook-Signaturgeheimnis (nur schreibbar)"
   }
 }

@@ -3093,7 +3093,8 @@
       "integrationsManage": "Gérer les clés d’API et les webhooks",
       "channelOrdersManage": "Gérer les commandes des canaux",
       "aiUse": "Utiliser l'assistant IA",
-      "aiManage": "Configurer l'assistant IA et la clé de son fournisseur"
+      "aiManage": "Configurer l'assistant IA et la clé de son fournisseur",
+      "onlinePaymentsManage": "Configurer les paiements en ligne"
     },
     "editorSubtitle": "Configurez les permissions par défaut d'un rôle ou créez une exception pour un membre du personnel. Les modifications s'appliquent à sa prochaine action.",
     "roleDefaultsTab": "Permissions du rôle",
@@ -3964,7 +3965,8 @@
       "channel_order_settings": "Réglages des commandes de canal",
       "gateway": "Passerelle des commandes en ligne",
       "table_qr": "Code QR de table",
-      "table_assist": "Demande client"
+      "table_assist": "Demande client",
+      "online_payment": "Paiements en ligne"
     },
     "verb": {
       "created": "Créé",
@@ -4407,7 +4409,17 @@
     "autoTypes": "Accepter automatiquement pour",
     "expiry": "Les commandes sans réponse expirent après (minutes)",
     "expiryHint": "Le client est prévenu lorsqu’une commande expire.",
-    "saved": "Enregistré"
+    "saved": "Enregistré",
+    "payVerify": "Le client dit avoir payé, à vérifier",
+    "payAwaiting": "En attente du paiement du client avec {method}",
+    "payConfirmed": "PAYÉ : paiement confirmé ({method})",
+    "payDeclined": "Le paiement n'a pas été reçu",
+    "payExpired": "Le délai de paiement a expiré",
+    "payReference": "Référence : {reference}",
+    "payConfirm": "Paiement reçu",
+    "payDecline": "Non reçu",
+    "payConfirmedToast": "Paiement confirmé",
+    "payDeclinedToast": "Marqué comme non reçu"
   },
   "gateway": {
     "title": "Adresse des commandes en ligne",
@@ -4559,5 +4571,31 @@
     "transcriptionUnavailable": "La transcription est indisponible. Vous pouvez modifier ce texte avant l'envoi.",
     "voice": "Enregistrer la voix",
     "showMeHow": "Montre-moi comment"
+  },
+  "onlinePayments": {
+    "allowPayNow": "Autoriser Payer maintenant",
+    "autoAcceptPaid": "Accepter automatiquement les commandes payées",
+    "expiry": "Expiration du paiement (minutes)",
+    "hint": "Le paiement hébergé est désactivé tant qu'un fournisseur vérifié n'est pas configuré.",
+    "manualAdd": "Ajouter un mode",
+    "manualDeleted": "Mode supprimé",
+    "manualEmpty": "Aucun mode manuel pour le moment",
+    "manualEnabled": "Proposé aux clients",
+    "manualHint": "Les clients paient en dehors de FloCafe et vous envoient une référence. Un caissier doit confirmer chaque paiement ; il n'est jamais marqué payé automatiquement.",
+    "manualInstructions": "Instructions pour le client",
+    "manualLink": "Lien de paiement (https, facultatif)",
+    "manualName": "Nom affiché aux clients",
+    "manualOff": "Désactivé",
+    "manualQr": "Code QR standard avec le montant exact",
+    "manualQrAccount": "Adresse UPI, clé PIX ou numéro PromptPay",
+    "manualQrNone": "Pas de code QR",
+    "manualQrPayee": "Nom du bénéficiaire",
+    "manualTitle": "Modes de paiement à confirmation manuelle",
+    "provider": "Fournisseur",
+    "saved": "Enregistré",
+    "secretKey": "Clé secrète (écriture seule)",
+    "title": "Paiements en ligne",
+    "unverified": "Non vérifié - activation impossible",
+    "webhookSecret": "Secret de signature du webhook (écriture seule)"
   }
 }

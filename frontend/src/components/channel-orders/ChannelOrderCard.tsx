@@ -198,6 +198,51 @@ export function ChannelOrderCard({
       <p className="text-muted-foreground">
         {t('subtotal', { amount: formatCurrency(order.estimated_subtotal) })}
       </p>
+      {order.manual_payment && (
+        <div
+          className="space-y-2 rounded-lg border border-border bg-muted/40 p-3"
+          data-testid="manual-payment"
+        >
+          {order.manual_payment.state === 'customer_says_paid' && (
+            <p className="font-semibold text-foreground">{t('payVerify')}</p>
+          )}
+          {order.manual_payment.state === 'awaiting_customer' && (
+            <p>{t('payAwaiting', { method: order.manual_payment.method_name })}</p>
+          )}
+          {order.manual_payment.state === 'confirmed' && (
+            <p className="font-semibold text-foreground">
+              {t('payConfirmed', { method: order.manual_payment.method_name })}
+            </p>
+          )}
+          {order.manual_payment.state === 'declined' && <p>{t('payDeclined')}</p>}
+          {order.manual_payment.state === 'expired' && <p>{t('payExpired')}</p>}
+          <p className="text-muted-foreground">
+            {order.manual_payment.method_name} ·{' '}
+            {formatCurrency(Number(order.manual_payment.amount))}
+            {order.manual_payment.reference &&
+              ` · ${t('payReference', { reference: `\u2068${order.manual_payment.reference}\u2069` })}`}
+          </p>
+          {order.manual_payment.state === 'customer_says_paid' &&
+            order.status !== 'rejected' &&
+            order.status !== 'expired' && (
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  disabled={busy}
+                  onClick={() => void act('payment/confirm', {}, t('payConfirmedToast'))}
+                >
+                  {t('payConfirm')}
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => void act('payment/decline', {}, t('payDeclinedToast'))}
+                >
+                  {t('payDecline')}
+                </Button>
+              </div>
+            )}
+        </div>
+      )}
       {order.last_error && pending && (
         <p role="alert" className="text-destructive">
           {t('autoError', { error: order.last_error })}

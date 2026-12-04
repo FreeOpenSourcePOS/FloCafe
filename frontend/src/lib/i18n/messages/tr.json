@@ -3093,7 +3093,8 @@
       "integrationsManage": "API anahtarlarını ve webhook’ları yönetme",
       "channelOrdersManage": "Kanal siparişlerini yönet",
       "aiUse": "Yapay zekâ asistanını kullan",
-      "aiManage": "Yapay zekâ asistanını ve sağlayıcı anahtarını yapılandır"
+      "aiManage": "Yapay zekâ asistanını ve sağlayıcı anahtarını yapılandır",
+      "onlinePaymentsManage": "Çevrimiçi ödemeleri yapılandır"
     },
     "editorSubtitle": "Rol varsayılanlarını yapılandırın veya tek bir personel için istisna oluşturun. Değişiklikler bir sonraki işlemlerinde geçerli olur.",
     "roleDefaultsTab": "Rol varsayılanları",
@@ -3964,7 +3965,8 @@
       "channel_order_settings": "Kanal siparişi ayarları",
       "gateway": "Çevrimiçi sipariş geçidi",
       "table_qr": "Masa QR kodu",
-      "table_assist": "Müşteri isteği"
+      "table_assist": "Müşteri isteği",
+      "online_payment": "Çevrimiçi ödemeler"
     },
     "verb": {
       "created": "Oluşturuldu",
@@ -4407,7 +4409,17 @@
     "autoTypes": "Şunlar için otomatik kabul et",
     "expiry": "Yanıtsız siparişler şu süre sonra sona erer (dakika)",
     "expiryHint": "Sipariş süresi dolunca müşteri bilgilendirilir.",
-    "saved": "Kaydedildi"
+    "saved": "Kaydedildi",
+    "payVerify": "Müşteri ödediğini söylüyor, doğrulayın",
+    "payAwaiting": "Müşterinin {method} ile ödemesi bekleniyor",
+    "payConfirmed": "ÖDENDİ: ödeme onaylandı ({method})",
+    "payDeclined": "Ödeme alınmadı",
+    "payExpired": "Ödeme süresi doldu",
+    "payReference": "Referans: {reference}",
+    "payConfirm": "Ödeme alındı",
+    "payDecline": "Alınmadı",
+    "payConfirmedToast": "Ödeme onaylandı",
+    "payDeclinedToast": "Alınmadı olarak işaretlendi"
   },
   "gateway": {
     "title": "Çevrimiçi sipariş adresi",
@@ -4559,5 +4571,31 @@
     "transcriptionUnavailable": "Yazıya dökme kullanılamıyor. Göndermeden önce bu metni düzenleyebilirsiniz.",
     "voice": "Ses kaydet",
     "showMeHow": "Bana nasıl yapıldığını göster"
+  },
+  "onlinePayments": {
+    "allowPayNow": "Şimdi öde seçeneğine izin ver",
+    "autoAcceptPaid": "Ödenen siparişleri otomatik kabul et",
+    "expiry": "Ödeme sayfası süresi (dakika)",
+    "hint": "Doğrulanmış bir sağlayıcı yapılandırılana kadar barındırılan ödeme sayfası kapalıdır.",
+    "manualAdd": "Yöntem ekle",
+    "manualDeleted": "Yöntem kaldırıldı",
+    "manualEmpty": "Henüz elle onaylanan yöntem yok",
+    "manualEnabled": "Müşterilere sunulur",
+    "manualHint": "Müşteriler FloCafe dışında öder ve size bir referans gönderir. Her ödemeyi bir kasiyer onaylamalıdır; hiçbir zaman otomatik olarak ödendi işaretlenmez.",
+    "manualInstructions": "Müşteri için talimatlar",
+    "manualLink": "Ödeme bağlantısı (https, isteğe bağlı)",
+    "manualName": "Müşterilere gösterilen ad",
+    "manualOff": "Kapalı",
+    "manualQr": "Tam tutarı içeren standart QR kod",
+    "manualQrAccount": "UPI adresi, PIX anahtarı veya PromptPay numarası",
+    "manualQrNone": "QR kod yok",
+    "manualQrPayee": "Alıcı adı",
+    "manualTitle": "Elle onaylanan ödeme yöntemleri",
+    "provider": "Sağlayıcı",
+    "saved": "Kaydedildi",
+    "secretKey": "Gizli anahtar (yalnızca yazma)",
+    "title": "Çevrimiçi ödemeler",
+    "unverified": "Doğrulanmadı - etkinleştirilemez",
+    "webhookSecret": "Webhook imza sırrı (yalnızca yazma)"
   }
 }

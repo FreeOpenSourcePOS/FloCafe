@@ -274,6 +274,7 @@ const EVENT_ALERTS: Readonly<
   'order.status_changed': (data) => (data.to === 'ready' ? 'order_ready' : null),
   'order.item.status_changed': (data) => (data.to === 'ready' ? 'order_ready' : null),
   'bill.payment_recorded': () => 'payment_received',
+  'payment.online.succeeded': () => 'payment_received',
   'inventory.low_stock': () => 'low_stock',
   'printer.failed': () => 'printer_failed',
   'backup.failed': () => 'backup_failed',

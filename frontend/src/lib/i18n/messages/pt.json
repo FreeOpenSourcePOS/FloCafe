@@ -3093,7 +3093,8 @@
       "integrationsManage": "Gerenciar chaves de API e webhooks",
       "channelOrdersManage": "Gerenciar pedidos de canais",
       "aiUse": "Usar o assistente de IA",
-      "aiManage": "Configurar o assistente de IA e a chave do provedor"
+      "aiManage": "Configurar o assistente de IA e a chave do provedor",
+      "onlinePaymentsManage": "Configurar pagamentos online"
     },
     "editorSubtitle": "Configure os padrões da função ou crie uma exceção para um funcionário. As alterações se aplicam na próxima ação dele.",
     "roleDefaultsTab": "Padrões da função",
@@ -3964,7 +3965,8 @@
       "channel_order_settings": "Configurações de pedidos de canais",
       "gateway": "Gateway de pedidos online",
       "table_qr": "Código QR da mesa",
-      "table_assist": "Pedido do cliente"
+      "table_assist": "Pedido do cliente",
+      "online_payment": "Pagamentos online"
     },
     "verb": {
       "created": "Criado",
@@ -4407,7 +4409,17 @@
     "autoTypes": "Aceitar automaticamente para",
     "expiry": "Pedidos sem resposta expiram após (minutos)",
     "expiryHint": "O cliente é avisado quando um pedido expira.",
-    "saved": "Salvo"
+    "saved": "Salvo",
+    "payVerify": "O cliente diz que pagou, verifique",
+    "payAwaiting": "Aguardando o cliente pagar com {method}",
+    "payConfirmed": "PAGO: pagamento confirmado ({method})",
+    "payDeclined": "O pagamento não foi recebido",
+    "payExpired": "O prazo de pagamento expirou",
+    "payReference": "Referência: {reference}",
+    "payConfirm": "Pagamento recebido",
+    "payDecline": "Não recebido",
+    "payConfirmedToast": "Pagamento confirmado",
+    "payDeclinedToast": "Marcado como não recebido"
   },
   "gateway": {
     "title": "Endereço de pedidos online",
@@ -4559,5 +4571,31 @@
     "transcriptionUnavailable": "A transcrição não está disponível. Você pode editar este texto antes de enviar.",
     "voice": "Gravar voz",
     "showMeHow": "Mostre-me como"
+  },
+  "onlinePayments": {
+    "allowPayNow": "Permitir Pagar agora",
+    "autoAcceptPaid": "Aceitar automaticamente pedidos pagos",
+    "expiry": "Expiração do checkout (minutos)",
+    "hint": "O checkout hospedado fica desativado até que um provedor verificado seja configurado.",
+    "manualAdd": "Adicionar um método",
+    "manualDeleted": "Método removido",
+    "manualEmpty": "Ainda não há métodos manuais",
+    "manualEnabled": "Oferecido aos clientes",
+    "manualHint": "Os clientes pagam fora do FloCafe e enviam uma referência. Um caixa deve confirmar cada pagamento; ele nunca é marcado como pago automaticamente.",
+    "manualInstructions": "Instruções para o cliente",
+    "manualLink": "Link de pagamento (https, opcional)",
+    "manualName": "Nome mostrado aos clientes",
+    "manualOff": "Desativado",
+    "manualQr": "QR code padrão com o valor exato",
+    "manualQrAccount": "Endereço UPI, chave PIX ou número PromptPay",
+    "manualQrNone": "Sem QR code",
+    "manualQrPayee": "Nome do beneficiário",
+    "manualTitle": "Métodos de pagamento com confirmação manual",
+    "provider": "Provedor",
+    "saved": "Salvo",
+    "secretKey": "Chave secreta (somente gravação)",
+    "title": "Pagamentos online",
+    "unverified": "Não verificado: não pode ser ativado",
+    "webhookSecret": "Segredo de assinatura do webhook (somente gravação)"
   }
 }

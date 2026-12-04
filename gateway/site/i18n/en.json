@@ -72,5 +72,19 @@
   "reason.kitchen_busy": "The kitchen is busy",
   "reason.closed": "We are closed",
   "reason.invalid_order": "There was a problem with the order",
-  "reason.other": "Please ask a member of staff"
+  "reason.other": "Please ask a member of staff",
+  "payNow": "Pay now",
+  "paymentChoice": "Payment",
+  "payLaterChoice": "Pay later at the restaurant",
+  "manualChoice": "{name} (the restaurant confirms it)",
+  "manualTitle": "Pay {amount}",
+  "manualHint": "Pay with the details above, then enter your payment reference. The restaurant checks it before your order counts as paid.",
+  "manualOpenLink": "Open payment link",
+  "manualQrAlt": "Payment QR code",
+  "manualReference": "Payment reference",
+  "manualSend": "I have paid",
+  "manualSent": "Thanks. The restaurant will check payment reference {reference}.",
+  "err.reference": "Enter the reference from your payment (3 to 64 letters or numbers).",
+  "err.reference_used": "This reference has already been used.",
+  "err.payment_closed": "This payment is no longer open. Please ask a member of staff."
 }

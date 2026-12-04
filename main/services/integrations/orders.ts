@@ -352,6 +352,13 @@ export async function submitChannelOrder(context: WriteContext, body: unknown) {
         `source must be omitted or "${boundSource}"`,
       );
     }
+    if (raw.payment_intent === 'pay_now' || raw.manual_method_id !== undefined) {
+      throw new IntegrationError(
+        400,
+        'invalid_payment_intent',
+        'Online payment is available only on the ordering page',
+      );
+    }
     raw.source = boundSource;
     payload = raw;
   }

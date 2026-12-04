@@ -699,7 +699,7 @@ the gateway when it can be reached and always clears this computer.
 it. Where secure storage is unavailable, enrolling is refused. The settings that name the store sit in
 the `settings` table under `gateway_*`; the credential file is ignored, and deleted, when they are
 missing or name another store. `invalidateIntegrationCredentials` clears them on every restore and
-import, so the owner connects again. The log sanitizer redacts credentials and
+import, so the owner connects again, and switches Pay now off. The log sanitizer redacts credentials and
 setup codes.
 
 **What the POS sends.** The public menu (no costs, stock counts, SKUs or staff), whether it is taking
@@ -727,7 +727,10 @@ and tracking. The totals come from `order.quote`, which prices with the till's t
 The owner's Settings → Online ordering → Customer ordering page choose between **Browse and order**
 and **Browse the menu only**, the note about paying, the Call waiter and Request bill buttons, a
 counter or takeaway code that asks for a name, and whether a name or phone is asked at a table.
-Payment is always at the counter or to the server; the page has no card fields.
+Payment is at the counter or to the server unless the owner enabled online payment: then the page
+offers Pay now, which hands the customer to the provider's hosted checkout (the page has no card
+fields), and any Manual-confirm methods the owner configured, which only record a reference for staff
+to verify. See [online payments](online-payments.md).
 
 **Table codes.** Each active table has a code with a 128-bit token, and so does the counter. The POS
 keeps the token so it can print it again, and tells the gateway only its SHA-256, so the gateway
@@ -753,7 +756,9 @@ each photo from the POS when a customer first needs it, keeps it by version, and
 the product no longer has.
 
 **Offline behaviour.** The connection closes and the public site shows the last menu with ordering
-off. Queuing orders while the POS is away is not offered.
+off. Queuing orders while the POS is away is not offered. Provider webhooks that arrive meanwhile are queued
+on the gateway and delivered in order on reconnect; the POS also asks the provider about every open
+checkout when it reconnects.
 
 **Demo mode.** Nothing connects, and enrolling is refused.
 

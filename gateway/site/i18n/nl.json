@@ -72,5 +72,19 @@
   "reason.kitchen_busy": "De keuken is druk",
   "reason.closed": "We zijn gesloten",
   "reason.invalid_order": "Er was een probleem met de bestelling",
-  "reason.other": "Vraag het aan een medewerker"
+  "reason.other": "Vraag het aan een medewerker",
+  "payNow": "Nu betalen",
+  "paymentChoice": "Betaling",
+  "payLaterChoice": "Later betalen in het restaurant",
+  "manualChoice": "{name} (bevestigd door het restaurant)",
+  "manualTitle": "Betaal {amount}",
+  "manualHint": "Betaal met de gegevens hierboven en vul daarna uw betalingsreferentie in. Het restaurant controleert die voordat de bestelling als betaald geldt.",
+  "manualOpenLink": "Betaallink openen",
+  "manualQrAlt": "QR-code voor betaling",
+  "manualReference": "Betalingsreferentie",
+  "manualSend": "Ik heb betaald",
+  "manualSent": "Bedankt. Het restaurant controleert betalingsreferentie {reference}.",
+  "err.reference": "Vul de referentie van uw betaling in (3 tot 64 letters of cijfers).",
+  "err.reference_used": "Deze referentie is al gebruikt.",
+  "err.payment_closed": "Deze betaling staat niet meer open. Vraag het personeel."
 }

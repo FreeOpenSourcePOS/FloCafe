@@ -1086,6 +1086,23 @@ Router: `main/routes/channel-orders.ts`. Full path: `/api/channel-orders`. Rate 
 | `POST` | `/:id/reject` | `channel-orders.manage` | path: `id`; body: `reason`, `note`                                           | `{ order }`. `400` `invalid_reason`; `409` `not_pending` or `in_progress`.                                                                                    |
 | `GET`  | `/assists`    | `channel-orders.manage` | none | `{ assists }`: open customer requests for the waiter or the bill, oldest first. |
 | `POST` | `/assists/:id/resolve` | `channel-orders.manage` | path: `id` | `{ assist }`. `404` `not_found`. |
+| `POST` | `/:id/payment/confirm` | `channel-orders.manage` + `payments.take` | path: `id` | `{ order }`. Confirms the customer's Manual-confirm payment; when the order was already accepted the payment is recorded at once. `409` `no_claim`, `payment_not_open`, `bill_not_ready`. |
+| `POST` | `/:id/payment/decline` | `channel-orders.manage` | path: `id` | `{ order }`. The money did not arrive; the order continues as pay later. `409` `no_claim`, `payment_not_open`. |
+
+### Online payments
+
+Router: `main/routes/online-payments.ts`. Full path: `/api/online-payments`. Every route needs
+`online-payments.manage` (owner only) and shares a limit of 60 requests a minute. See
+[online payments](../architecture/online-payments.md).
+
+| Method   | Path                  | Parameters                                                                                                    | Response                                                                                                         |
+| -------- | --------------------- | ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `GET`    | `/`                   | none                                                                                                          | `{ settings, providers }`. Secrets appear only as their last four characters.                                    |
+| `PUT`    | `/`                   | body: `providerId`, `allowPayNow`, `autoAcceptPaid`, `expiryMinutes`, `secretKey`, `webhookSecret`            | `{ settings }`. `403` in Demo mode; `400` or `409` for an unavailable or unverified provider.                    |
+| `GET`    | `/manual-methods`     | none                                                                                                          | `{ methods }`.                                                                                                   |
+| `POST`   | `/manual-methods`     | body: `name`, `instructions`, `paymentUrl` (https), `enabled`, `qrKind` (`none`, `upi`, `pix`, `promptpay`), `qrAccount`, `qrPayeeName` | `201` `{ method }`. `400` `name_required`, `invalid_payment_url`, `nothing_to_show`, `qr_currency_mismatch`, `invalid_qr_account`; `403` `demo_mode`. |
+| `PUT`    | `/manual-methods/:id` | the same fields; omitted fields keep their value                                                              | `{ method }`. `404` `method_not_found`.                                                                          |
+| `DELETE` | `/manual-methods/:id` | path: `id`                                                                                                    | `{ deleted: true }`. `409` `method_in_use` while an order still waits on the method.                             |
 
 ### Table QR codes
 

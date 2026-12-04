@@ -23,6 +23,7 @@ import {
   type GatewayStatus,
   type HelloPayload,
   type HelloReply,
+  type PaymentClaimPayload,
   type ImageRequest,
   type PublicMenu,
   type QuoteRequest,
@@ -30,6 +31,7 @@ import {
   type RequestFrame,
   type StoreStatus,
   type TrackingStatus,
+  type WebhookForwardPayload,
 } from '../../../shared/gateway-protocol';
 import type { ChannelOrderSubmission } from '../../../shared/channel-orders';
 import { getDatabase, onDatabaseReplaced, withDatabaseRequest } from '../../db';
@@ -50,6 +52,13 @@ import { deleteCredential, readCredential, secureStorageAvailable } from './cred
 import { buildPublicMenu, diffMenu, readProductImage } from './menu';
 import { quoteChannelOrder } from './quote';
 import { readGatewaySettings } from './settings';
+import {
+  createOnlineCheckout,
+  onlinePaymentSummary,
+  processOnlinePaymentWebhook,
+  reconcileOnlinePayments,
+} from '../online-payments/lifecycle';
+import { claimManualPayment, startManualPayment } from '../online-payments/manual';
 
 const WATCH_MS = 30_000;
 const MENU_DEBOUNCE_MS = 2_000;
@@ -380,6 +389,7 @@ export class GatewayConnector {
       await this.pushMenu();
       await this.pushStatus(true);
       await this.syncOrders();
+      await reconcileOnlinePayments();
     });
   }
 
@@ -477,7 +487,74 @@ export class GatewayConnector {
             checkNewOrder: source === 'qr' ? checkQrSubmission : undefined,
           }),
         );
+        if (submission.payment_intent === 'pay_now' && submission.manual_method_id) {
+          const manual = await runAsChannel(source, 'Online ordering payment', () =>
+            startManualPayment(order.id, submission.manual_method_id as string),
+          );
+          return {
+            status: order.status,
+            duplicate,
+            manual_payment: manual,
+            expires_at: manual.expires_at,
+          };
+        }
+        if (submission.payment_intent === 'pay_now') {
+          const domain = readGatewaySettings().domain;
+          const returnUrl = domain ? `https://${domain}/o/${order.gateway_order_id}` : undefined;
+          const checkout = duplicate
+            ? onlinePaymentSummary(order.id)
+            : await runAsChannel(source, 'Online ordering payment', () =>
+                createOnlineCheckout(
+                  order.id,
+                  returnUrl ? { returnUrl, cancelUrl: returnUrl } : undefined,
+                ),
+              );
+          if (!checkout)
+            throw new ChannelOrderError(409, 'checkout_unavailable', 'Checkout is unavailable');
+          let checkoutUrl = checkout.checkoutUrl;
+          if (checkoutUrl?.startsWith('flocafe-simulator:') && domain) {
+            const reference = decodeURIComponent(
+              new URL(checkoutUrl).pathname.split('/').pop() ?? '',
+            );
+            checkoutUrl = `https://${domain}/simulator/checkout/${encodeURIComponent(reference)}?order=${encodeURIComponent(order.gateway_order_id)}`;
+          }
+          return {
+            status: order.status,
+            duplicate,
+            checkout_url: checkoutUrl,
+            expires_at: checkout.expiresAt,
+          };
+        }
         return { status: order.status, duplicate };
+      }
+      case 'webhook.forward': {
+        const payload = request.payload as WebhookForwardPayload;
+        if (
+          !payload ||
+          typeof payload.provider_id !== 'string' ||
+          typeof payload.body_base64 !== 'string' ||
+          !payload.headers ||
+          typeof payload.headers !== 'object'
+        ) {
+          throw new ChannelOrderError(400, 'invalid_webhook', 'Webhook payload is invalid');
+        }
+        const rawBody = Buffer.from(payload.body_base64, 'base64');
+        if (rawBody.length > 256 * 1024) {
+          throw new ChannelOrderError(413, 'webhook_too_large', 'Webhook payload is too large');
+        }
+        return runAsChannel(`payment:${payload.provider_id}`, 'Online payment webhook', () =>
+          processOnlinePaymentWebhook({
+            providerId: payload.provider_id,
+            rawBody,
+            headers: payload.headers,
+          }),
+        );
+      }
+      case 'payment.claim': {
+        const claim = request.payload as PaymentClaimPayload;
+        return runAsChannel('manual', 'Customer payment claim', () =>
+          claimManualPayment(String(claim?.gateway_order_id ?? ''), claim?.reference),
+        );
       }
       case 'table.assist':
         return receiveAssist(request.payload as AssistRequest);

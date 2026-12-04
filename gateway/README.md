@@ -93,6 +93,7 @@ and certificate as ready and starts serving the store.
 | Order and quote body | 64 KiB, JSON only |
 | API requests | 300 a minute per client address; 10 failed authentications a minute stop forwarding |
 | API request body | 256 KiB |
+| Provider webhook (`POST /webhooks/<provider>/<store id>`) | 256 KiB; up to 1000 queued per store while the POS is away, delivered in order on reconnect |
 | Frame from a POS | 8 MiB |
 | POS silent | closed after 70 seconds |
 

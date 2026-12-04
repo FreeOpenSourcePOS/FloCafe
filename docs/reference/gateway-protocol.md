@@ -136,9 +136,11 @@ learns nothing about the customer from it.
 
 | Type | Payload | Reply |
 | --- | --- | --- |
-| `order.submit` | an order: `gateway_order_id`, `source`, `order_type`, `table_id`, `customer`, `note`, `items` | `{ status, duplicate }` once the order is written to the inbox |
+| `order.submit` | an order: `gateway_order_id`, `source`, `order_type`, `table_id`, `customer`, `note`, `items`, optional `payment_intent` (`pay_later` or `pay_now`) and, with `pay_now`, optional `manual_method_id` | `{ status, duplicate }` once the order is written to the inbox, plus `checkout_url` and `expires_at` for a provider checkout or `manual_payment` for a Manual-confirm method |
 | `order.quote` | `order_type`, `items` | `{ currency, fraction_digits, subtotal, tax, total, lines }` |
 | `api.request` | `method`, `path`, `query`, `headers`, `body_base64`, optional `client_id` | `{ status, headers, body_base64 }` |
+| `payment.claim` | `gateway_order_id`, `reference` | `{ claimed, reference, expires_at }`; refusals `invalid_reference`, `unknown_order`, `payment_not_open`, `reference_already_sent`, `reference_in_use` |
+| `webhook.forward` | `provider_id`, `body_base64`, `headers` (the raw provider webhook) | `{ duplicate, status }` after the POS verifies the signature and re-fetches the payment |
 | `table.assist` | `request_id`, `kind` (`call_waiter` or `request_bill`), `table_id` | `{ duplicate }`; refusals `assist_disabled`, `table_unavailable`, `inbox_full` |
 | `image.get` | `product_id`, `version` | `{ version, content_type, data_base64 }`: a photo of at most 400 KiB as `webp`, `png` or `jpeg`; `404` `not_found` |
 | `ping` | `{}` | `{}` |
@@ -156,6 +158,25 @@ for that table; the counter code makes a `takeaway` order and must carry a name 
 when the owner asks for one). The POS refuses a `qr` order when the code is off, the page is menu-only,
 ordering is paused, or the table is not available, with `ordering_unavailable`, `ordering_paused`,
 `table_unavailable` or `contact_required`.
+
+**Provider checkout.** With `payment_intent` `pay_now` and no `manual_method_id` the POS creates a hosted
+checkout for the amount it computed and answers with `checkout_url` and `expires_at`; the customer
+page redirects to it. The gateway serves `POST /webhooks/<provider>/<store id>` on a store's domain,
+queues the raw body and headers (at most 256 KiB each, 1000 queued per store) and forwards them in
+order as `webhook.forward` whenever the POS is connected. A forward is removed from the queue only
+after the POS accepts it. The POS verifies the signature and re-fetches the payment from the provider;
+the gateway never holds a provider secret. The simulator provider, available in Demo mode and
+development builds, uses `GET` and `POST /simulator/checkout/<reference>` on the store domain.
+
+**Manual-confirm payment.** With `payment_intent` `pay_now` and a `manual_method_id` the POS answers
+with `manual_payment`: the method `name`, `instructions`, an https `payment_url`, a base64 SVG of the
+standard QR with the exact amount (UPI, PIX or PromptPay, only when the store currency matches), the
+`amount`, `currency` and `expires_at`. `payment.claim` stores the customer's reference for staff and
+extends the order's expiry; it never marks anything paid. Only a cashier's confirmation in the inbox
+does that, and the payment is then recorded through the normal payment path with the reference as
+`transaction_id`. A reference another payment or claim already uses is refused. The public menu lists
+the offered methods as `store.payments.manual_methods` (`id`, `name`) and the provider as
+`store.payments.pay_now` and `provider_id`.
 
 **Asking for help.** `table.assist` makes one open request per table and kind; a repeat, or a request
 already open, answers `duplicate: true` and changes nothing. Staff hear the `table_assist` alert and
@@ -204,8 +225,9 @@ management paths do not exist on a store's domain.
 | `GET /api/v1/table/<code>` | `{ kind, label, closed, call_waiter, request_bill, ask_name, ask_phone, name_required, phone_required, pay_note }`. `closed` is `null`, `menu_only`, `offline`, `paused` or `closed`. `404` `unknown_code`. |
 | `GET /api/v1/images/<product>?v=<version>` | The photo, fetched from the POS once per version and cached by the gateway (64 MiB in all). |
 | `POST /api/v1/quote` | `{ token, items }` → the POS's `order.quote` reply. |
-| `POST /api/v1/orders` | `{ token, client_ref, items, customer?, note? }` → `201` `{ order_token, status, duplicate }`. The same `client_ref` with the same request returns the same order; a different request answers `409` `client_ref_conflict`. |
-| `GET /api/v1/orders/<order>` | `{ status, reason, display_number, order_number, updated_at, connected, can_assist }`. |
+| `POST /api/v1/orders` | `{ token, client_ref, items, customer?, note?, payment_intent?, manual_method_id? }` → `201` `{ order_token, status, duplicate, checkout_url?, expires_at?, manual_payment? }`. The same `client_ref` with the same request returns the same order and payment details; a different request, payment choice included, answers `409` `client_ref_conflict`. `manual_method_id` must be one the menu offers and needs `pay_now`; `pay_now` without a method needs the store to offer Pay now (`409` `pay_now_unavailable`). |
+| `GET /api/v1/orders/<order>` | `{ status, reason, display_number, order_number, updated_at, connected, can_assist, manual_payment? }`. The gateway keeps the most recent 500 `manual_payment` instructions in memory so a reload can show them again. |
+| `POST /api/v1/orders/<order>/payment` | `{ reference }` → `payment.claim`. `reference` is 3 to 64 letters, digits, spaces or any of `.`, `_`, `:`, `/`, `#`, `-`. Limited to 10 requests a minute per address. |
 | `POST /api/v1/assist`, `POST /api/v1/orders/<order>/assist` | `{ token, kind }` or `{ kind }` → `table.assist`. |
 | `/api/integrations/v1/*` | Relayed as `api.request`. Answers `404` `api_disabled` unless the POS advertised `api`, `503` `pos_offline` when it is away. |
 

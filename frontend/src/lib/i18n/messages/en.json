@@ -3093,7 +3093,8 @@
       "integrationsManage": "Manage API keys and webhooks",
       "channelOrdersManage": "Manage channel orders",
       "aiUse": "Use the AI assistant",
-      "aiManage": "Configure the AI assistant and its provider key"
+      "aiManage": "Configure the AI assistant and its provider key",
+      "onlinePaymentsManage": "Configure online payments"
     },
     "editorSubtitle": "Configure role defaults or make an exception for one staff member. Changes apply to their next action.",
     "roleDefaultsTab": "Role defaults",
@@ -4034,7 +4035,8 @@
       "channel_order_settings": "Channel order settings",
       "gateway": "Online ordering gateway",
       "table_qr": "Table QR code",
-      "table_assist": "Customer request"
+      "table_assist": "Customer request",
+      "online_payment": "Online payments"
     },
     "verb": {
       "created": "Created",
@@ -4407,7 +4409,17 @@
     "autoTypes": "Accept automatically for",
     "expiry": "Unanswered orders expire after (minutes)",
     "expiryHint": "The customer is told when an order expires.",
-    "saved": "Saved"
+    "saved": "Saved",
+    "payVerify": "Customer says paid, verify",
+    "payAwaiting": "Waiting for the customer to pay with {method}",
+    "payConfirmed": "PAID: payment confirmed ({method})",
+    "payDeclined": "The payment was not received",
+    "payExpired": "The payment window expired",
+    "payReference": "Reference: {reference}",
+    "payConfirm": "Payment received",
+    "payDecline": "Not received",
+    "payConfirmedToast": "Payment confirmed",
+    "payDeclinedToast": "Marked as not received"
   },
   "gateway": {
     "title": "Online ordering address",
@@ -4559,5 +4571,31 @@
     "transcriptionUnavailable": "Transcription is unavailable. You can edit this text before sending.",
     "voice": "Record voice",
     "showMeHow": "Show me how"
+  },
+  "onlinePayments": {
+    "allowPayNow": "Allow Pay now",
+    "autoAcceptPaid": "Auto-accept paid orders",
+    "expiry": "Checkout expiry (minutes)",
+    "hint": "Hosted checkout is off until a verified provider is configured.",
+    "manualAdd": "Add a method",
+    "manualDeleted": "Method removed",
+    "manualEmpty": "No manual methods yet",
+    "manualEnabled": "Offered to customers",
+    "manualHint": "Customers pay outside FloCafe and send you a reference. A cashier must confirm each payment; it is never marked paid automatically.",
+    "manualInstructions": "Instructions for the customer",
+    "manualLink": "Payment link (https, optional)",
+    "manualName": "Name shown to customers",
+    "manualOff": "Off",
+    "manualQr": "Standard QR code with the exact amount",
+    "manualQrAccount": "UPI address, PIX key or PromptPay number",
+    "manualQrNone": "No QR code",
+    "manualQrPayee": "Payee name",
+    "manualTitle": "Manual-confirm methods",
+    "provider": "Provider",
+    "saved": "Saved",
+    "secretKey": "Secret key (write-only)",
+    "title": "Online payments",
+    "unverified": "Unverified - cannot be enabled",
+    "webhookSecret": "Webhook signing secret (write-only)"
   }
 }

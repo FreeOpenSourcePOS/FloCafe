@@ -694,6 +694,90 @@ async function main() {
     () => replica().orders.get(second.gateway_order_id)?.status === 'rejected',
   );
 
+  // ── Manual-confirm payment through the public page ────────────────────────
+  const manualMethod = require('../main/services/online-payments/manual').saveManualMethod({
+    name: 'Bank transfer',
+    instructions: 'Send to IBAN 1',
+  });
+  clock.time += 120_000;
+  await until(
+    'the manual method reaches the page',
+    () => (replica().menu.store.payments?.manual_methods ?? []).length === 1,
+  );
+  const billsBefore = one(`SELECT COUNT(*) AS n FROM bills`).n;
+  const manualBody = (overrides: Record<string, unknown> = {}) => ({
+    token: counterCode.token,
+    client_ref: 'manual_reference_0001',
+    items: [{ product_id: 'p1', quantity: 1 }],
+    customer: { name: 'Mia', phone: null },
+    payment_intent: 'pay_now',
+    manual_method_id: manualMethod.id,
+    ...overrides,
+  });
+  clock.time += 20_000;
+  result = await post('/api/v1/orders', manualBody({ manual_method_id: 'nope' }));
+  assertEqualOrThrow(
+    result.status,
+    400,
+    `a method the store does not offer is refused at the gateway ${JSON.stringify(result.body)}`,
+  );
+  assertEqualOrThrow(
+    (await post('/api/v1/orders', manualBody({ payment_intent: 'pay_later' }))).status,
+    400,
+    'a method needs Pay now',
+  );
+  assertEqualOrThrow(
+    (await post('/api/v1/orders', manualBody({ manual_method_id: undefined }))).status,
+    409,
+    'Pay now with no provider and no method is refused',
+  );
+  result = await post('/api/v1/orders', manualBody());
+  assertEqualOrThrow(result.status, 201, `manual order: ${JSON.stringify(result.body)}`);
+  assertEqualOrThrow(
+    result.body.manual_payment.name,
+    'Bank transfer',
+    'the page gets the instructions',
+  );
+  const manualToken = result.body.order_token;
+  result = await post('/api/v1/orders', manualBody());
+  assertEqualOrThrow(
+    result.body.manual_payment?.name,
+    'Bank transfer',
+    'a resent order shows the same instructions',
+  );
+  result = await asStore('GET', `/api/v1/orders/${manualToken}`);
+  assertEqualOrThrow(
+    result.body.manual_payment.instructions,
+    'Send to IBAN 1',
+    'and can reopen them',
+  );
+  assertEqualOrThrow(
+    (await post(`/api/v1/orders/${manualToken}/payment`, { reference: 'x' })).status,
+    400,
+    'a short reference is refused',
+  );
+  assertEqualOrThrow(
+    (await post(`/api/v1/orders/${'D'.repeat(22)}/payment`, { reference: 'REF-PAGE-0001' })).status,
+    404,
+    'an unknown order cannot claim',
+  );
+  result = await post(`/api/v1/orders/${manualToken}/payment`, { reference: 'REF-PAGE-0001' });
+  assertEqualOrThrow(result.status, 200, `claim: ${JSON.stringify(result.body)}`);
+  result = await asStore('GET', `/api/v1/orders/${manualToken}`);
+  assertEqualOrThrow(
+    result.body.manual_payment.claimed_reference,
+    'REF-PAGE-0001',
+    'the page remembers the reference',
+  );
+  const manualInbox = one(`SELECT * FROM channel_orders WHERE gateway_order_id = ?`, manualToken);
+  assertEqualOrThrow(manualInbox.payment_state, 'pay_now_pending', 'but the order is not paid');
+  assertEqualOrThrow(one(`SELECT COUNT(*) AS n FROM bills`).n, billsBefore, 'and no bill was made');
+  assertEqualOrThrow(
+    (await post(`/api/v1/orders/${manualToken}/payment`, { reference: 'REF-PAGE-0002' })).status,
+    409,
+    'a different reference cannot replace it',
+  );
+
   // ── Asking for help ───────────────────────────────────────────────────────
   const seqBefore = readAlertFeed(owner.userId, null).latest_seq;
   result = await post('/api/v1/assist', { token: token1, kind: 'call_waiter' });

@@ -1,0 +1,385 @@
+import type { Request } from 'express';
+import { getDatabase, now, withTxn } from '../../db';
+import { billRoutes } from '../../routes/bills';
+import { recordAudit } from '../audit-log';
+import { runAsChannel } from '../change-context';
+import { quoteChannelOrder } from '../gateway/quote';
+import { readGatewaySettings } from '../gateway/settings';
+import { accountableUserId } from '../integrations/keys';
+import { expectSuccess, invokeRoute, routeHandler } from '../integrations/invoke';
+import { fromMinorUnits, toMinorUnits } from './money';
+import { paymentProvider } from './providers';
+import { readOnlinePaymentSettings } from './settings';
+import type { PaymentStatus } from './types';
+
+type AttemptRow = {
+  id: string;
+  channel_order_id: string;
+  provider_id: string;
+  provider_reference: string;
+  provider_event_id: string | null;
+  amount_minor: string;
+  currency: string;
+  status: PaymentStatus['state'] | 'needs_attention';
+  checkout_url: string | null;
+  expires_at: string;
+  refund_reference: string | null;
+  last_error: string | null;
+  customer_reference: string | null;
+};
+
+type ChannelRow = {
+  id: string;
+  gateway_order_id: string;
+  order_type: 'dine_in' | 'takeaway' | 'delivery';
+  payload_json: string;
+  status: string;
+  payment_state: string;
+  order_id: number | null;
+  display_number: string;
+};
+
+const utc = (value: string) => `${value.replace(' ', 'T')}Z`;
+const sqliteTime = (value: Date) => value.toISOString().slice(0, 19).replace('T', ' ');
+
+function channel(id: string): ChannelRow {
+  const row = getDatabase().prepare('SELECT * FROM channel_orders WHERE id = ?').get(id) as
+    | ChannelRow
+    | undefined;
+  if (!row) throw Object.assign(new Error('channel_order_not_found'), { statusCode: 404 });
+  return row;
+}
+
+function attemptForChannel(id: string): AttemptRow | null {
+  return (
+    (getDatabase()
+      .prepare(
+        'SELECT * FROM online_payment_attempts WHERE channel_order_id = ? ORDER BY created_at DESC LIMIT 1',
+      )
+      .get(id) as AttemptRow | undefined) ?? null
+  );
+}
+
+export async function createOnlineCheckout(
+  channelOrderId: string,
+  urls?: { returnUrl: string; cancelUrl: string },
+): Promise<{ checkoutUrl: string; expiresAt: string }> {
+  const order = channel(channelOrderId);
+  const previous = attemptForChannel(channelOrderId);
+  if (previous?.checkout_url && previous.status === 'pending') {
+    return { checkoutUrl: previous.checkout_url, expiresAt: utc(previous.expires_at) };
+  }
+  if (order.status !== 'pending_review') {
+    throw Object.assign(new Error('channel_order_not_pending'), { statusCode: 409 });
+  }
+  const settings = readOnlinePaymentSettings();
+  if (!settings.allowPayNow || !settings.providerId) {
+    throw Object.assign(new Error('pay_now_unavailable'), { statusCode: 409 });
+  }
+  const provider = paymentProvider(settings.providerId);
+  const quote = await quoteChannelOrder({
+    order_type: order.order_type,
+    items: JSON.parse(order.payload_json),
+  });
+  const reference = `flo-${channelOrderId}`;
+  const expires = new Date(Date.now() + settings.expiryMinutes * 60_000);
+  const domain = readGatewaySettings().domain;
+  const fallback = domain ? `https://${domain}/o/${order.gateway_order_id}` : 'https://localhost/';
+  const checkout = await provider.createCheckout({
+    reference,
+    amountMinor: toMinorUnits(String(quote.total), quote.currency),
+    currency: quote.currency,
+    description: `Order ${order.display_number}`,
+    returnUrl: urls?.returnUrl ?? fallback,
+    cancelUrl: urls?.cancelUrl ?? fallback,
+    expiresAt: expires.toISOString(),
+    metadata: { channel_order_id: order.id },
+  });
+  withTxn(() => {
+    const timestamp = now();
+    getDatabase()
+      .prepare(
+        `INSERT INTO online_payment_attempts
+           (id, channel_order_id, provider_id, provider_reference, amount_minor, currency,
+            status, checkout_url, expires_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET checkout_url = excluded.checkout_url,
+           provider_reference = excluded.provider_reference, updated_at = excluded.updated_at`,
+      )
+      .run(
+        reference,
+        order.id,
+        provider.id,
+        checkout.providerReference,
+        toMinorUnits(String(quote.total), quote.currency),
+        quote.currency,
+        checkout.url,
+        sqliteTime(expires),
+        timestamp,
+        timestamp,
+      );
+    getDatabase()
+      .prepare("UPDATE channel_orders SET payment_state = 'pay_now_pending' WHERE id = ?")
+      .run(order.id);
+    recordAudit({
+      action: 'online_payment.checkout_created',
+      entityId: reference,
+      details: { channel_order_id: order.id, provider_id: provider.id },
+      eventData: { channel_order_id: order.id, provider_id: provider.id },
+    });
+  });
+  return { checkoutUrl: checkout.url, expiresAt: expires.toISOString() };
+}
+
+function applyProviderStatus(attempt: AttemptRow, status: PaymentStatus, eventId?: string): void {
+  if (attempt.status === 'refunded') return;
+  if (
+    attempt.status === 'succeeded' &&
+    (status.state === 'pending' || status.state === 'failed' || status.state === 'expired')
+  ) {
+    return;
+  }
+  const mismatch =
+    status.state === 'succeeded' &&
+    (status.amountMinor !== attempt.amount_minor || status.currency !== attempt.currency);
+  const next = mismatch ? 'needs_attention' : status.state;
+  withTxn(() => {
+    const timestamp = now();
+    getDatabase()
+      .prepare(
+        `UPDATE online_payment_attempts SET status = ?, provider_event_id = COALESCE(?, provider_event_id),
+           last_checked_at = ?, updated_at = ?, last_error = ? WHERE id = ?`,
+      )
+      .run(
+        next,
+        eventId ?? null,
+        timestamp,
+        timestamp,
+        mismatch ? 'amount_or_currency_mismatch' : null,
+        attempt.id,
+      );
+    getDatabase()
+      .prepare('UPDATE channel_orders SET payment_state = ? WHERE id = ?')
+      .run(
+        next === 'succeeded'
+          ? 'paid'
+          : next === 'needs_attention'
+            ? 'needs_attention'
+            : 'pay_now_pending',
+        attempt.channel_order_id,
+      );
+    if (eventId) {
+      getDatabase()
+        .prepare(
+          'UPDATE online_payment_events SET processed_at = ? WHERE provider_id = ? AND event_id = ?',
+        )
+        .run(timestamp, attempt.provider_id, eventId);
+    }
+    const action = mismatch
+      ? 'online_payment.mismatch'
+      : next === 'succeeded'
+        ? 'online_payment.verified'
+        : next === 'failed'
+          ? 'online_payment.failed'
+          : next === 'expired'
+            ? 'online_payment.expired'
+            : null;
+    if (action) {
+      recordAudit({
+        action,
+        entityId: attempt.id,
+        details: { channel_order_id: attempt.channel_order_id, provider_id: attempt.provider_id },
+        eventData: { channel_order_id: attempt.channel_order_id, provider_id: attempt.provider_id },
+      });
+    }
+  });
+}
+
+export async function processOnlinePaymentWebhook(input: {
+  providerId: string;
+  rawBody: Buffer;
+  headers: Record<string, string | string[] | undefined>;
+}): Promise<{ duplicate: boolean; status: string }> {
+  const provider = paymentProvider(input.providerId);
+  const verified = await provider.verifyWebhook(input.rawBody, input.headers);
+  const inserted = withTxn(
+    () =>
+      getDatabase()
+        .prepare(
+          'INSERT OR IGNORE INTO online_payment_events (provider_id, event_id, received_at) VALUES (?, ?, ?)',
+        )
+        .run(input.providerId, verified.eventId, now()).changes,
+  );
+  const attempt = getDatabase()
+    .prepare(
+      'SELECT * FROM online_payment_attempts WHERE provider_id = ? AND (provider_reference = ? OR id = ?)',
+    )
+    .get(input.providerId, verified.reference, verified.reference) as AttemptRow | undefined;
+  if (!attempt) throw Object.assign(new Error('payment_reference_not_found'), { statusCode: 404 });
+  if (!inserted) {
+    const prior = getDatabase()
+      .prepare(
+        'SELECT processed_at FROM online_payment_events WHERE provider_id = ? AND event_id = ?',
+      )
+      .get(input.providerId, verified.eventId) as { processed_at: string | null };
+    if (prior.processed_at) return { duplicate: true, status: attempt.status };
+  }
+  const status = await provider.fetchStatus(attempt.provider_reference);
+  applyProviderStatus(attempt, status, verified.eventId);
+  return { duplicate: inserted === 0, status: status.state };
+}
+
+export async function reconcileOnlinePayments(): Promise<number> {
+  const rows = getDatabase()
+    .prepare(
+      "SELECT * FROM online_payment_attempts WHERE status = 'pending' AND provider_id NOT LIKE 'manual:%' ORDER BY created_at LIMIT 100",
+    )
+    .all() as AttemptRow[];
+  let checked = 0;
+  for (const attempt of rows) {
+    if (attempt.expires_at <= now()) {
+      applyProviderStatus(attempt, {
+        reference: attempt.provider_reference,
+        state: 'expired',
+        amountMinor: attempt.amount_minor,
+        currency: attempt.currency,
+      });
+      checked += 1;
+      continue;
+    }
+    try {
+      const status = await paymentProvider(attempt.provider_id).fetchStatus(
+        attempt.provider_reference,
+      );
+      applyProviderStatus(attempt, status);
+      checked += 1;
+    } catch {
+      // A transient provider failure leaves the attempt open for the next sweep.
+    }
+  }
+  return checked;
+}
+
+function onlinePaymentMethodId(): number {
+  const db = getDatabase();
+  db.prepare(
+    `INSERT INTO payment_methods (name, is_active, sort_order, created_at, updated_at)
+     VALUES ('Online payment', 1, 900, ?, ?)
+     ON CONFLICT(name) DO UPDATE SET is_active = 1, updated_at = excluded.updated_at`,
+  ).run(now(), now());
+  return Number(
+    (
+      db
+        .prepare("SELECT id FROM payment_methods WHERE name = 'Online payment' COLLATE NOCASE")
+        .get() as { id: number }
+    ).id,
+  );
+}
+
+export async function settleAcceptedOnlinePayment(
+  channelOrderId: string,
+  orderId: number,
+  sourceRequest: Request,
+  actorUserId: string | null,
+): Promise<void> {
+  const attempt = attemptForChannel(channelOrderId);
+  if (!attempt || attempt.status !== 'succeeded') return;
+  const bill = getDatabase()
+    .prepare('SELECT id, total FROM bills WHERE order_id = ? ORDER BY created_at LIMIT 1')
+    .get(orderId) as { id: string; total: number } | undefined;
+  if (!bill) throw Object.assign(new Error('online_payment_bill_not_found'), { statusCode: 409 });
+  if (toMinorUnits(String(bill.total), attempt.currency) !== attempt.amount_minor) {
+    withTxn(() => {
+      getDatabase()
+        .prepare(
+          "UPDATE online_payment_attempts SET status = 'needs_attention', last_error = 'accepted_total_mismatch', updated_at = ? WHERE id = ?",
+        )
+        .run(now(), attempt.id);
+      getDatabase()
+        .prepare("UPDATE channel_orders SET payment_state = 'needs_attention' WHERE id = ?")
+        .run(channelOrderId);
+      recordAudit({
+        action: 'online_payment.mismatch',
+        entityId: attempt.id,
+        details: { channel_order_id: channelOrderId, order_id: orderId },
+      });
+    });
+    throw Object.assign(new Error('online_payment_total_mismatch'), { statusCode: 409 });
+  }
+  const userId = actorUserId ?? accountableUserId(null);
+  if (!userId)
+    throw Object.assign(new Error('online_payment_actor_unavailable'), { statusCode: 409 });
+  const manual = attempt.provider_id.startsWith('manual:');
+  const result = await runAsChannel(
+    manual ? 'manual' : attempt.provider_id,
+    `Online payment: ${manual ? 'manual' : attempt.provider_id}`,
+    () =>
+      invokeRoute(routeHandler(billRoutes, 'post', '/:id/payment'), sourceRequest, {
+        method: 'post',
+        path: `/${bill.id}/payment`,
+        params: { id: String(bill.id) },
+        body: {
+          method: 'custom',
+          payment_method_id: onlinePaymentMethodId(),
+          amount: fromMinorUnits(attempt.amount_minor, attempt.currency),
+          transaction_id: attempt.customer_reference ?? attempt.provider_reference,
+        },
+        headers: { 'Idempotency-Key': attempt.provider_event_id ?? `online-${attempt.id}` },
+        userId,
+      }),
+  );
+  expectSuccess(result, 'online_payment_recording_failed');
+}
+
+export async function refundOnlinePayment(
+  channelOrderId: string,
+): Promise<'refunded' | 'manual_required' | 'none'> {
+  const attempt = attemptForChannel(channelOrderId);
+  if (!attempt || attempt.status !== 'succeeded') return 'none';
+  const provider = attempt.provider_id.startsWith('manual:')
+    ? null
+    : paymentProvider(attempt.provider_id);
+  if (!provider || !provider.capabilities().refunds) {
+    withTxn(() => {
+      getDatabase()
+        .prepare(
+          "UPDATE online_payment_attempts SET status = 'needs_attention', last_error = 'manual_refund_required', updated_at = ? WHERE id = ?",
+        )
+        .run(now(), attempt.id);
+      getDatabase()
+        .prepare("UPDATE channel_orders SET payment_state = 'needs_attention' WHERE id = ?")
+        .run(channelOrderId);
+    });
+    return 'manual_required';
+  }
+  const refunded = await provider.refund(attempt.provider_reference);
+  withTxn(() => {
+    getDatabase()
+      .prepare(
+        "UPDATE online_payment_attempts SET status = 'refunded', refund_reference = ?, updated_at = ? WHERE id = ?",
+      )
+      .run(refunded.refundReference, now(), attempt.id);
+    recordAudit({
+      action: 'online_payment.refunded',
+      entityId: attempt.id,
+      details: { channel_order_id: channelOrderId, provider_id: attempt.provider_id },
+      eventData: { channel_order_id: channelOrderId, provider_id: attempt.provider_id },
+    });
+  });
+  return 'refunded';
+}
+
+export function onlinePaymentSummary(channelOrderId: string) {
+  const attempt = attemptForChannel(channelOrderId);
+  return attempt
+    ? {
+        providerId: attempt.provider_id,
+        status: attempt.status,
+        amount: fromMinorUnits(attempt.amount_minor, attempt.currency),
+        currency: attempt.currency,
+        checkoutUrl: attempt.checkout_url,
+        expiresAt: utc(attempt.expires_at),
+        lastError: attempt.last_error,
+      }
+    : null;
+}

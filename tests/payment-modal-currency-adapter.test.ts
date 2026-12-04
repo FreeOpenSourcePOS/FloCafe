@@ -712,7 +712,10 @@ async function runCatalogSaveBoundaryTests() {
         if (stateCall === 15 && options?.addonForm) return [options.addonForm, () => undefined];
         if (stateCall === 16) return [activeTab === 'addons', () => undefined];
         if (stateCall === 17)
-          return [options?.addonList ?? [{ name: 'Extra Sauce', price: 1.5, max_quantity: '' }], () => undefined];
+          return [
+            options?.addonList ?? [{ name: 'Extra Sauce', price: 1.5, max_quantity: '' }],
+            () => undefined,
+          ];
         if (stateCall === 18)
           return [
             {

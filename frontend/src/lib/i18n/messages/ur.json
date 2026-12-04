@@ -4026,7 +4026,9 @@
       "contingency_issued": "ہنگامی حالت میں جاری",
       "reissued": "دوبارہ جاری",
       "settings_updated": "ترتیبات اپ ڈیٹ ہو گئیں",
-      "contingency_reported": "ہنگامی حالت کی اطلاع دی گئی"
+      "contingency_reported": "ہنگامی حالت کی اطلاع دی گئی",
+      "external_marked": "باہر انوائس شدہ کے طور پر نشان زد",
+      "external_unmarked": "باہر انوائس کا نشان ہٹا دیا گیا"
     },
     "title": "آڈٹ لاگ",
     "subtitle": "کس نے کیا کیا، کب اور کہاں سے۔",

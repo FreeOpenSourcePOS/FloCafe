@@ -4026,7 +4026,9 @@
       "contingency_issued": "आपत्कालीन स्थितीत जारी",
       "reissued": "पुन्हा जारी",
       "settings_updated": "सेटिंग्ज अपडेट केल्या",
-      "contingency_reported": "आपत्कालीन स्थिती नोंदवली"
+      "contingency_reported": "आपत्कालीन स्थिती नोंदवली",
+      "external_marked": "बाहेर बीजक केले म्हणून चिन्हांकित",
+      "external_unmarked": "बाहेरील बीजक चिन्ह काढले"
     },
     "title": "ऑडिट नोंद",
     "subtitle": "कोणी काय केले, कधी आणि कुठून.",

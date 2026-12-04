@@ -4026,7 +4026,9 @@
       "contingency_issued": "आपतकालीन अवस्थामा जारी",
       "reissued": "पुनः जारी",
       "settings_updated": "सेटिङहरू अपडेट गरियो",
-      "contingency_reported": "आपतकालीन अवस्था रिपोर्ट गरियो"
+      "contingency_reported": "आपतकालीन अवस्था रिपोर्ट गरियो",
+      "external_marked": "बाहिर बिजक गरिएको रूपमा चिन्ह लगाइयो",
+      "external_unmarked": "बाहिरी बिजक चिन्ह हटाइयो"
     },
     "title": "अडिट लग",
     "subtitle": "कसले के गर्यो, कहिले र कहाँबाट।",

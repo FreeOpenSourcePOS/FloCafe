@@ -82,6 +82,7 @@ function throws(fn: () => void): boolean {
 
 function run(): void {
   const { MIGRATIONS } = dbModule;
+  const latest = MIGRATIONS[MIGRATIONS.length - 1].version;
 
   // Upgrade path: stop at v138, add a bill, then apply v139.
   const felIndex = MIGRATIONS.findIndex((m: { version: number }) => m.version === 139);
@@ -104,7 +105,7 @@ function run(): void {
     1,
     'upgrade from 138 keeps bills',
   );
-  assertEqualOrThrow(db.pragma('user_version', { simple: true }), 139, 'user_version is 139');
+  assertEqualOrThrow(db.pragma('user_version', { simple: true }), latest, 'user_version is latest');
   for (const t of FEL_TABLES) assertOrThrow(tableExists(t), `${t} exists after upgrade`);
   console.log('ok - upgrade from 138 keeps bills and adds fel tables');
 
@@ -116,11 +117,11 @@ function run(): void {
   dbModule.initDatabase();
   assertEqualOrThrow(
     dbModule.getDatabase().pragma('user_version', { simple: true }),
-    139,
-    'fresh database at user_version 139',
+    latest,
+    'fresh database at the latest user_version',
   );
   for (const t of FEL_TABLES) assertOrThrow(tableExists(t), `${t} exists on fresh database`);
-  console.log('ok - fresh database has fel tables at user_version 139');
+  console.log('ok - fresh database has fel tables at the latest user_version');
 
   const billId = insertBill();
   insertFelDocument(billId);

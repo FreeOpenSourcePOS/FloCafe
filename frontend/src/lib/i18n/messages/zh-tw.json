@@ -4026,7 +4026,9 @@
       "contingency_issued": "應急開立",
       "reissued": "已重新開立",
       "settings_updated": "設定已更新",
-      "contingency_reported": "已回報應急情況"
+      "contingency_reported": "已回報應急情況",
+      "external_marked": "已標記為外部開立發票",
+      "external_unmarked": "已移除外部開立發票標記"
     },
     "title": "稽核日誌",
     "subtitle": "誰在何時何地做了什麼。",

@@ -4026,7 +4026,9 @@
       "contingency_issued": "ออกในโหมดฉุกเฉิน",
       "reissued": "ออกใหม่",
       "settings_updated": "อัปเดตการตั้งค่าแล้ว",
-      "contingency_reported": "รายงานโหมดฉุกเฉินแล้ว"
+      "contingency_reported": "รายงานโหมดฉุกเฉินแล้ว",
+      "external_marked": "ทำเครื่องหมายว่าออกใบกำกับภายนอก",
+      "external_unmarked": "นำเครื่องหมายออกใบกำกับภายนอกออกแล้ว"
     },
     "title": "บันทึกการตรวจสอบ",
     "subtitle": "ใครทำอะไร เมื่อใด และจากที่ใด",

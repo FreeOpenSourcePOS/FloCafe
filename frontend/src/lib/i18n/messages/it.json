@@ -4026,7 +4026,9 @@
       "contingency_issued": "Emessa in contingenza",
       "reissued": "Riemessa",
       "settings_updated": "Impostazioni aggiornate",
-      "contingency_reported": "Contingenza segnalata"
+      "contingency_reported": "Contingenza segnalata",
+      "external_marked": "Segnata come fatturata esternamente",
+      "external_unmarked": "Segno di fatturazione esterna rimosso"
     },
     "title": "Registro di controllo",
     "subtitle": "Chi ha fatto cosa, quando e da dove.",

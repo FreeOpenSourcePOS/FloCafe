@@ -4026,7 +4026,9 @@
       "contingency_issued": "비상 모드로 발행",
       "reissued": "재발행",
       "settings_updated": "설정 업데이트됨",
-      "contingency_reported": "비상 상황 보고됨"
+      "contingency_reported": "비상 상황 보고됨",
+      "external_marked": "외부 발행으로 표시됨",
+      "external_unmarked": "외부 발행 표시 해제됨"
     },
     "title": "감사 로그",
     "subtitle": "누가, 무엇을, 언제, 어디에서 했는지.",

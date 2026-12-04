@@ -4026,7 +4026,9 @@
       "contingency_issued": "صدرت في حالة طوارئ",
       "reissued": "أعيد إصدارها",
       "settings_updated": "تم تحديث الإعدادات",
-      "contingency_reported": "تم الإبلاغ عن الطوارئ"
+      "contingency_reported": "تم الإبلاغ عن الطوارئ",
+      "external_marked": "تم وضع علامة كمفوترة خارجيًا",
+      "external_unmarked": "تمت إزالة علامة الفوترة الخارجية"
     },
     "title": "سجل التدقيق",
     "subtitle": "من فعل ماذا ومتى ومن أين.",

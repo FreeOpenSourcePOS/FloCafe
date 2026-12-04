@@ -4026,7 +4026,9 @@
       "contingency_issued": "आकस्मिक स्थिति में जारी",
       "reissued": "फिर से जारी",
       "settings_updated": "सेटिंग्स अपडेट की गईं",
-      "contingency_reported": "आकस्मिक स्थिति की सूचना दी गई"
+      "contingency_reported": "आकस्मिक स्थिति की सूचना दी गई",
+      "external_marked": "बाहर इनवॉइस के रूप में चिह्नित",
+      "external_unmarked": "बाहरी इनवॉइस का चिह्न हटाया गया"
     },
     "title": "ऑडिट लॉग",
     "subtitle": "किसने क्या किया, कब और कहाँ से।",

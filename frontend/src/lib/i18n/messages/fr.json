@@ -4026,7 +4026,9 @@
       "contingency_issued": "Émise en contingence",
       "reissued": "Réémise",
       "settings_updated": "Paramètres mis à jour",
-      "contingency_reported": "Contingence déclarée"
+      "contingency_reported": "Contingence déclarée",
+      "external_marked": "Marquée comme facturée en dehors",
+      "external_unmarked": "Marque de facturation externe retirée"
     },
     "title": "Journal d’audit",
     "subtitle": "Qui a fait quoi, quand et d’où.",

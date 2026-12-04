@@ -95,6 +95,8 @@ export const AUDIT_ACTIONS = {
   'fel.voided': action('payments', 'critical'),
   'fel.reissued': action('payments', 'notable'),
   'fel.contingency_reported': action('payments', 'notable'),
+  'fel.external_marked': action('payments', 'notable'),
+  'fel.external_unmarked': action('payments', 'notable'),
   'fel.settings_updated': action('settings', 'notable'),
   'payment_method.created': action('settings', 'notable'),
   'payment_method.updated': action('settings', 'notable'),

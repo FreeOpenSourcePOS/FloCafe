@@ -4026,7 +4026,9 @@
       "contingency_issued": "ਐਮਰਜੈਂਸੀ ਵਿੱਚ ਜਾਰੀ",
       "reissued": "ਮੁੜ ਜਾਰੀ",
       "settings_updated": "ਸੈਟਿੰਗਾਂ ਅੱਪਡੇਟ ਕੀਤੀਆਂ",
-      "contingency_reported": "ਐਮਰਜੈਂਸੀ ਦੀ ਰਿਪੋਰਟ ਕੀਤੀ"
+      "contingency_reported": "ਐਮਰਜੈਂਸੀ ਦੀ ਰਿਪੋਰਟ ਕੀਤੀ",
+      "external_marked": "ਬਾਹਰ ਇਨਵੌਇਸ ਵਜੋਂ ਨਿਸ਼ਾਨਬੱਧ",
+      "external_unmarked": "ਬਾਹਰੀ ਇਨਵੌਇਸ ਨਿਸ਼ਾਨ ਹਟਾਇਆ"
     },
     "title": "ਆਡਿਟ ਲੌਗ",
     "subtitle": "ਕਿਸ ਨੇ ਕੀ ਕੀਤਾ, ਕਦੋਂ ਅਤੇ ਕਿੱਥੋਂ।",

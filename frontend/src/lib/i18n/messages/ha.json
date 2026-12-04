@@ -4026,7 +4026,9 @@
       "contingency_issued": "An bayar a lokacin gaggawa",
       "reissued": "An sake bayarwa",
       "settings_updated": "An sabunta saituna",
-      "contingency_reported": "An bayar da rahoton gaggawa"
+      "contingency_reported": "An bayar da rahoton gaggawa",
+      "external_marked": "An yi alama an yi daftari a waje",
+      "external_unmarked": "An cire alamar daftari a waje"
     },
     "title": "Rajistar bincike",
     "subtitle": "Wane ne ya yi me, yaushe, kuma daga ina.",

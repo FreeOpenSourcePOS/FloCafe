@@ -4026,7 +4026,9 @@
       "contingency_issued": "Imetolewa wakati wa dharura",
       "reissued": "Imetolewa upya",
       "settings_updated": "Mipangilio imesasishwa",
-      "contingency_reported": "Dharura imeripotiwa"
+      "contingency_reported": "Dharura imeripotiwa",
+      "external_marked": "Imewekwa alama kuwa ankara nje",
+      "external_unmarked": "Alama ya ankara nje imeondolewa"
     },
     "title": "Kumbukumbu ya ukaguzi",
     "subtitle": "Nani alifanya nini, lini, na kutoka wapi.",

@@ -4026,7 +4026,9 @@
       "contingency_issued": "Diterbitkan dalam kondisi darurat",
       "reissued": "Diterbitkan ulang",
       "settings_updated": "Pengaturan diperbarui",
-      "contingency_reported": "Kondisi darurat dilaporkan"
+      "contingency_reported": "Kondisi darurat dilaporkan",
+      "external_marked": "Ditandai difakturkan di luar",
+      "external_unmarked": "Tanda faktur di luar dihapus"
     },
     "title": "Log audit",
     "subtitle": "Siapa melakukan apa, kapan, dan dari mana.",

@@ -4026,7 +4026,9 @@
       "contingency_issued": "Phát hành khi sự cố",
       "reissued": "Phát hành lại",
       "settings_updated": "Đã cập nhật cài đặt",
-      "contingency_reported": "Đã báo cáo sự cố"
+      "contingency_reported": "Đã báo cáo sự cố",
+      "external_marked": "Đã đánh dấu xuất hóa đơn bên ngoài",
+      "external_unmarked": "Đã bỏ đánh dấu xuất hóa đơn bên ngoài"
     },
     "title": "Nhật ký kiểm tra",
     "subtitle": "Ai đã làm gì, khi nào và từ đâu.",

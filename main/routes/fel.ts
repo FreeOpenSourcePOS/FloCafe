@@ -22,6 +22,8 @@ import {
   getBillFelView,
   isNearContingencyDeadline,
   issueContingency,
+  markBillExternal,
+  unmarkBillExternal,
 } from '../services/fel/fel-service';
 import {
   accessRangeNeedsReview,
@@ -185,6 +187,45 @@ router.post('/bills/:billId/contingency', requirePermission('payments.take'), as
   }
 });
 
+router.post('/bills/:billId/external', requirePermission('payments.take'), async (req, res) => {
+  try {
+    res.json(await markBillExternal(billIdParam(req), actorOf(req)));
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+router.delete('/bills/:billId/external', requirePermission('payments.take'), async (req, res) => {
+  try {
+    res.json(await unmarkBillExternal(billIdParam(req), actorOf(req)));
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+function externalSalesResponse() {
+  const rows = getDatabase()
+    .prepare(
+      `SELECT e.bill_id, b.bill_number, b.total, e.marked_by, u.name AS marked_by_name, e.marked_at
+       FROM fel_external_sales e
+       JOIN bills b ON b.id = e.bill_id
+       LEFT JOIN users u ON u.id = e.marked_by
+       ORDER BY e.marked_at DESC, e.bill_id DESC LIMIT 500`,
+    )
+    .all() as Record<string, unknown>[];
+  return {
+    documents: [],
+    externalSales: rows.map((row) => ({
+      billId: row.bill_id,
+      billNumber: row.bill_number,
+      total: row.total,
+      markedBy: row.marked_by,
+      markedByName: row.marked_by_name ?? null,
+      markedAt: row.marked_at,
+    })),
+  };
+}
+
 router.post(
   '/bills/:billId/correct-receiver',
   requirePermission('refunds.initiate'),
@@ -217,6 +258,10 @@ router.get('/bills/:billId', requirePermission('bills.read'), (req, res) => {
 router.get('/documents', requirePermission('settings.view'), (req, res) => {
   try {
     const status = typeof req.query.status === 'string' ? req.query.status : '';
+    if (status === 'external') {
+      res.json(externalSalesResponse());
+      return;
+    }
     if (
       status &&
       status !== 'needs_review' &&

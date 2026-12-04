@@ -4026,7 +4026,9 @@
       "contingency_issued": "Emitida en contingencia",
       "reissued": "Reemitida",
       "settings_updated": "Configuración actualizada",
-      "contingency_reported": "Contingencia reportada"
+      "contingency_reported": "Contingencia reportada",
+      "external_marked": "Marcada como facturada por fuera",
+      "external_unmarked": "Marca de facturada por fuera retirada"
     },
     "title": "Registro de auditoría",
     "subtitle": "Quién hizo qué, cuándo y desde dónde.",

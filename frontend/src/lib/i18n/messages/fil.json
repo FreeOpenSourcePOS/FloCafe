@@ -4026,7 +4026,9 @@
       "contingency_issued": "Inisyu sa contingency",
       "reissued": "Muling inisyu",
       "settings_updated": "Na-update ang mga setting",
-      "contingency_reported": "Naiulat ang contingency"
+      "contingency_reported": "Naiulat ang contingency",
+      "external_marked": "Minarkahang na-invoice sa labas",
+      "external_unmarked": "Tinanggal ang marka ng invoice sa labas"
     },
     "title": "Talaan ng audit",
     "subtitle": "Sino ang gumawa ng ano, kailan, at mula saan.",

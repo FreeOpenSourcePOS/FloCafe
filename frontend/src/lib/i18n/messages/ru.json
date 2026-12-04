@@ -4026,7 +4026,9 @@
       "contingency_issued": "Выпущен в аварийном режиме",
       "reissued": "Перевыпущен",
       "settings_updated": "Настройки обновлены",
-      "contingency_reported": "Аварийный режим заявлен"
+      "contingency_reported": "Аварийный режим заявлен",
+      "external_marked": "Отмечено как выставленное вне системы",
+      "external_unmarked": "Отметка о внешнем счёте снята"
     },
     "title": "Журнал аудита",
     "subtitle": "Кто, что, когда и откуда сделал.",

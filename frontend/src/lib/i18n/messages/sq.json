@@ -4026,7 +4026,9 @@
       "contingency_issued": "Lëshuar në emergjencë",
       "reissued": "Rilëshuar",
       "settings_updated": "Cilësimet u përditësuan",
-      "contingency_reported": "Emergjenca u raportua"
+      "contingency_reported": "Emergjenca u raportua",
+      "external_marked": "Shënuar si e faturuar jashtë",
+      "external_unmarked": "Shenja e faturimit jashtë u hoq"
     },
     "title": "Regjistri i auditimit",
     "subtitle": "Kush bëri çfarë, kur dhe nga ku.",

@@ -4026,7 +4026,9 @@
       "contingency_issued": "در وضعیت اضطراری صادر شد",
       "reissued": "دوباره صادر شد",
       "settings_updated": "تنظیمات به‌روزرسانی شد",
-      "contingency_reported": "وضعیت اضطراری گزارش شد"
+      "contingency_reported": "وضعیت اضطراری گزارش شد",
+      "external_marked": "به‌عنوان فاکتورشده در خارج علامت‌گذاری شد",
+      "external_unmarked": "علامت فاکتور خارجی برداشته شد"
     },
     "title": "گزارش حسابرسی",
     "subtitle": "چه کسی چه کاری را، کی و از کجا انجام داد.",

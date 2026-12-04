@@ -4096,7 +4096,9 @@
       "contingency_issued": "Issued in contingency",
       "reissued": "Reissued",
       "settings_updated": "Settings updated",
-      "contingency_reported": "Contingency reported"
+      "contingency_reported": "Contingency reported",
+      "external_marked": "Marked as invoiced outside",
+      "external_unmarked": "Invoiced-outside mark removed"
     }
   },
   "sounds": {

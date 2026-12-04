@@ -62,7 +62,10 @@ async function sweep(
        WHERE b.id > ? AND b.payment_status IN ('paid', 'partially_refunded') AND b.paid_at IS NOT NULL
          AND b.paid_at >= ? AND b.paid_at <= ?
          AND ROUND((b.total - COALESCE(b.service_charge, 0) - COALESCE(b.round_off, 0)) * 100) > 0
-         AND NOT EXISTS (SELECT 1 FROM fel_documents f WHERE f.bill_id = b.id)
+         AND NOT EXISTS (SELECT 1 FROM fel_external_sales e WHERE e.bill_id = b.id)
+         AND NOT EXISTS (
+           SELECT 1 FROM fel_documents f WHERE f.bill_id = b.id
+             AND NOT (f.status = 'voided' AND f.void_reason = 'superseded_external'))
        ORDER BY b.id LIMIT ?`,
     )
     .all(backfillCursor, settings.enabledAt ?? '', sqlTime(nowMs - BACKFILL_GRACE_MS), BATCH) as {
@@ -136,6 +139,7 @@ function flagVoidsWithoutRefund(db: ReturnType<typeof getDatabase>): void {
     .prepare(
       `SELECT f.id, f.bill_id FROM fel_documents f
        WHERE f.status = 'voided' AND f.needs_review = 0 AND f.voided_at IS NOT NULL
+         AND COALESCE(f.void_reason, '') <> 'superseded_external'
          AND NOT EXISTS (SELECT 1 FROM fel_documents n WHERE n.bill_id = f.bill_id AND n.sequence > f.sequence)
          AND NOT EXISTS (SELECT 1 FROM refunds r WHERE r.bill_id = f.bill_id AND r.created_at >= f.voided_at)`,
     )

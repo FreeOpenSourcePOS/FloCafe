@@ -10644,7 +10644,23 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
     name: 'add_fel_schema',
     up: () => createFelSchema(db),
   },
+  {
+    version: 140,
+    name: 'add_fel_external_sales',
+    up: () => createFelExternalSalesSchema(db),
+  },
 ];
+
+/** Bills the restaurant invoiced on the SAT portal, so FloCafe never certifies them. */
+function createFelExternalSalesSchema(target: Database.Database): void {
+  target.exec(`
+    CREATE TABLE IF NOT EXISTS fel_external_sales (
+      bill_id INTEGER PRIMARY KEY REFERENCES bills(id),
+      marked_by TEXT NOT NULL,
+      marked_at TEXT NOT NULL
+    );
+  `);
+}
 
 /** Guatemala FEL: certified documents, offline access-number ranges and contingency events. */
 function createFelSchema(target: Database.Database): void {

@@ -4026,7 +4026,9 @@
       "contingency_issued": "应急开具",
       "reissued": "已重新开具",
       "settings_updated": "设置已更新",
-      "contingency_reported": "已报告应急情况"
+      "contingency_reported": "已报告应急情况",
+      "external_marked": "已标记为外部开具发票",
+      "external_unmarked": "已移除外部开具发票标记"
     },
     "title": "审计日志",
     "subtitle": "谁在何时何地做了什么。",

@@ -4026,7 +4026,9 @@
       "contingency_issued": "Diterbitake nalika darurat",
       "reissued": "Diterbitake maneh",
       "settings_updated": "Setelan dianyari",
-      "contingency_reported": "Darurat dilaporake"
+      "contingency_reported": "Darurat dilaporake",
+      "external_marked": "Ditandhani wis difaktur ing njaba",
+      "external_unmarked": "Tandha faktur ing njaba dibusak"
     },
     "title": "Cathetan audit",
     "subtitle": "Sapa nindakake apa, kapan, lan saka ngendi.",

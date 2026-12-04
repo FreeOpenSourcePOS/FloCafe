@@ -4026,7 +4026,9 @@
       "contingency_issued": "Im Notfallbetrieb ausgestellt",
       "reissued": "Neu ausgestellt",
       "settings_updated": "Einstellungen aktualisiert",
-      "contingency_reported": "Notfallbetrieb gemeldet"
+      "contingency_reported": "Notfallbetrieb gemeldet",
+      "external_marked": "Als extern fakturiert markiert",
+      "external_unmarked": "Markierung extern fakturiert entfernt"
     },
     "title": "Prüfprotokoll",
     "subtitle": "Wer hat was getan, wann und von wo.",

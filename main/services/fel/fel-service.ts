@@ -23,7 +23,7 @@ import { FelBuildError, type DocElectronico, type FelDocStatus } from './types';
 type Db = Database.Database;
 
 export interface FelBillView {
-  status: FelDocStatus | 'none' | 'not_required';
+  status: FelDocStatus | 'none' | 'not_required' | 'external';
   documentId: number | null;
   serie: string | null;
   preimpreso: string | null;
@@ -58,6 +58,7 @@ export interface FelDocumentRow {
   autorizacion: string | null;
   certified_at: string | null;
   numero_acceso: number | null;
+  void_reason: string | null;
   contingency_event_id: number | null;
   needs_review: number;
   last_error: string | null;
@@ -72,6 +73,8 @@ interface BillRow {
   round_off: number | null;
   payment_status: string | null;
   paid_at: string | null;
+  /** 1 when the sale was invoiced on the SAT portal instead. */
+  external: number;
 }
 
 export const FEL_STATUSES: readonly FelDocStatus[] = [
@@ -129,7 +132,9 @@ function quetzales(totalCents: number): string {
 function loadBill(db: Db, billId: number): BillRow | undefined {
   return db
     .prepare(
-      'SELECT id, total, service_charge, round_off, payment_status, paid_at FROM bills WHERE id = ?',
+      `SELECT id, total, service_charge, round_off, payment_status, paid_at,
+         EXISTS (SELECT 1 FROM fel_external_sales e WHERE e.bill_id = bills.id) AS external
+       FROM bills WHERE id = ?`,
     )
     .get(billId) as BillRow | undefined;
 }
@@ -140,11 +145,33 @@ export function currentFelDocument(db: Db, billId: number): FelDocumentRow | und
     .get(billId) as FelDocumentRow | undefined;
 }
 
+const EXTERNAL_SUPERSEDED_REASON = 'superseded_external';
+
+function isSupersededExternal(row: FelDocumentRow | undefined): boolean {
+  return row?.status === 'voided' && row.void_reason === EXTERNAL_SUPERSEDED_REASON;
+}
+
+/** The current document, unless an external mark retired it; a new one then takes the next sequence. */
+function liveFelDocument(
+  db: Db,
+  billId: number,
+): { existing: FelDocumentRow | undefined; nextSequence?: number } {
+  const row = currentFelDocument(db, billId);
+  return row && isSupersededExternal(row)
+    ? { existing: undefined, nextSequence: row.sequence + 1 }
+    : { existing: row };
+}
+
+function externalNotAllowed(message: string): FelServiceError {
+  return new FelServiceError(409, 'fel_external_not_allowed', message);
+}
+
 const INVOICED_PAYMENT_STATUSES = new Set(['paid', 'partially_refunded']);
 
 /** Paid after activation with something to invoice; the tip and rounding stay off the document. */
 function requiresFel(bill: BillRow, settings: FelSettings): boolean {
   if (
+    bill.external ||
     !settings.enabled ||
     !INVOICED_PAYMENT_STATUSES.has(bill.payment_status ?? '') ||
     !bill.paid_at
@@ -288,26 +315,31 @@ export function getBillFelViewSafe(db: Db, billId: number): FelBillView | null {
   }
 }
 
+function emptyView(status: 'none' | 'not_required' | 'external'): FelBillView {
+  return {
+    status,
+    documentId: null,
+    serie: null,
+    preimpreso: null,
+    autorizacion: null,
+    certifiedAt: null,
+    numeroAcceso: null,
+    receptorNit: null,
+    receptorNombre: null,
+    lastError: null,
+    needsReview: false,
+    contingencyAgeHours: null,
+    print: null,
+  };
+}
+
 export function getBillFelView(db: Db, billId: number): FelBillView {
   const bill = loadBill(db, billId);
-  const row = currentFelDocument(db, billId);
+  if (bill?.external) return emptyView('external');
+  const { existing: row } = liveFelDocument(db, billId);
   if (!row) {
     const required = bill ? requiresFel(bill, getFelSettings(db)) : false;
-    return {
-      status: required ? 'none' : 'not_required',
-      documentId: null,
-      serie: null,
-      preimpreso: null,
-      autorizacion: null,
-      certifiedAt: null,
-      numeroAcceso: null,
-      receptorNit: null,
-      receptorNombre: null,
-      lastError: null,
-      needsReview: false,
-      contingencyAgeHours: null,
-      print: null,
-    };
+    return emptyView(required ? 'none' : 'not_required');
   }
   const contingencyOpen = row.numero_acceso !== null && UNCERTIFIED_STATUSES.has(row.status);
   return {
@@ -654,7 +686,7 @@ async function certifyBillUnlocked(
   const bill = loadBill(db, billId);
   if (!bill) throw new FelServiceError(404, 'not_found', 'Bill not found');
   const settings = getFelSettings(db);
-  const existing = currentFelDocument(db, billId);
+  const { existing, nextSequence } = liveFelDocument(db, billId);
   if (
     !requiresFel(bill, settings) ||
     (existing && !['pending', 'certifying', 'rejected'].includes(existing.status))
@@ -665,7 +697,7 @@ async function certifyBillUnlocked(
   const receiver = normalizeReceiverInput(
     input.receptor === undefined ? (existing?.receptor_nit ?? null) : input.receptor,
   );
-  const { sequence, referencia } = referenciaFor(db, billId, existing);
+  const { sequence, referencia } = referenciaFor(db, billId, existing, nextSequence);
   assertReceiverChangeAllowed(existing, receiver);
   const reuseStored =
     existing &&
@@ -696,11 +728,11 @@ async function certifyBillUnlocked(
 export function createPendingDocument(billId: number, actor: AuditActor): boolean {
   const db = getDatabase();
   const bill = loadBill(db, billId);
-  if (!bill || !requiresFel(bill, getFelSettings(db)) || currentFelDocument(db, billId))
-    return false;
+  const { existing, nextSequence } = liveFelDocument(db, billId);
+  if (!bill || !requiresFel(bill, getFelSettings(db)) || existing) return false;
   const settings = getFelSettings(db);
   const receiver = normalizeReceiverInput(null);
-  const { sequence, referencia } = referenciaFor(db, billId, undefined);
+  const { sequence, referencia } = referenciaFor(db, billId, undefined, nextSequence);
   let built: BuiltDocument | null;
   try {
     built = buildPayload(
@@ -759,9 +791,14 @@ function issueContingencyUnlocked(
   const db = getDatabase();
   const bill = loadBill(db, billId);
   if (!bill) throw new FelServiceError(404, 'not_found', 'Bill not found');
+  if (bill.external) {
+    throw externalNotAllowed(
+      'Esta venta se facturó por fuera (portal SAT); no se emite en contingencia.',
+    );
+  }
   const settings = getFelSettings(db);
   if (!requiresFel(bill, settings)) return getBillFelView(db, billId);
-  const existing = currentFelDocument(db, billId);
+  const { existing, nextSequence } = liveFelDocument(db, billId);
   if (existing && !['pending', 'certifying'].includes(existing.status)) {
     throw new FelServiceError(
       409,
@@ -776,7 +813,7 @@ function issueContingencyUnlocked(
   const receiver = normalizeReceiverInput(
     input.receptor === undefined ? (existing?.receptor_nit ?? null) : input.receptor,
   );
-  const { sequence, referencia } = referenciaFor(db, billId, existing);
+  const { sequence, referencia } = referenciaFor(db, billId, existing, nextSequence);
   assertReceiverChangeAllowed(existing, receiver);
   let built: BuiltDocument | null = null;
   if (!existing?.payload_json || existing.receptor_nit !== receiver.nit) {
@@ -1213,7 +1250,16 @@ async function reissueUnlocked(
   const db = getDatabase();
   const voided = currentFelDocument(db, billId);
   const bill = loadBill(db, billId);
-  if (!bill || !voided || voided.status !== 'voided') return getBillFelView(db, billId);
+  // An external mark's retired document is not a lost invoice; the sale needs no reissue here.
+  if (
+    !bill ||
+    bill.external ||
+    !voided ||
+    voided.status !== 'voided' ||
+    isSupersededExternal(voided)
+  ) {
+    return getBillFelView(db, billId);
+  }
   const remainingCents = (() => {
     try {
       return loadFelSourceBill(db, billId, { afterRefunds: true }).expectedTotalCents;
@@ -1339,8 +1385,12 @@ export function correctReceiver(
 ): Promise<FelBillView> {
   return withExclusiveBillLock(billId, async () => {
     const db = getDatabase();
-    if (!loadBill(db, billId)) throw new FelServiceError(404, 'not_found', 'Bill not found');
-    const row = currentFelDocument(db, billId);
+    const bill = loadBill(db, billId);
+    if (!bill) throw new FelServiceError(404, 'not_found', 'Bill not found');
+    if (bill.external) {
+      throw externalNotAllowed('Esta venta se facturó por fuera (portal SAT).');
+    }
+    const { existing: row } = liveFelDocument(db, billId);
     if (row && row.numero_acceso !== null && UNCERTIFIED_STATUSES.has(row.status)) {
       throw contingencyPendingError();
     }
@@ -1367,5 +1417,79 @@ export function correctReceiver(
     }
     if (row.status !== 'voided') await voidCertified(db, row, CORRECTION_MOTIVO, actor);
     return reissueUnlocked(billId, actor, receiver);
+  });
+}
+
+/**
+ * A document FloCafe may still have turned into an invoice blocks the mark. A never-sent pending
+ * document or a rejection without an access number never can, so the mark retires it.
+ */
+function documentRetiredByMark(row: FelDocumentRow | undefined): FelDocumentRow | null {
+  if (!row || isSupersededExternal(row)) return null;
+  if (row.numero_acceso === null) {
+    if (row.status === 'rejected') return row;
+    if (row.status === 'pending' && row.attempts === 0) return row;
+  }
+  throw externalNotAllowed(
+    'FloCafe ya emitió o envió una factura para esta cuenta; no se puede marcar como facturada por fuera.',
+  );
+}
+
+/** Records that the sale was invoiced on the SAT portal, so FloCafe never certifies it. */
+export function markBillExternal(billId: number, actor: AuditActor): Promise<FelBillView> {
+  return withExclusiveBillLock(billId, async () => {
+    const db = getDatabase();
+    withTxn(() => {
+      const bill = loadBill(db, billId);
+      if (!bill) throw new FelServiceError(404, 'not_found', 'Bill not found');
+      if (bill.external) return;
+      if (!requiresFel(bill, getFelSettings(db))) {
+        throw externalNotAllowed('Esta cuenta no requiere factura electrónica.');
+      }
+      const retired = documentRetiredByMark(currentFelDocument(db, billId));
+      const stamp = now();
+      if (retired) {
+        db.prepare(
+          `UPDATE fel_documents SET status = 'voided', voided_at = ?, void_reason = ?,
+             needs_review = 0, next_attempt_at = NULL, updated_at = ? WHERE id = ?`,
+        ).run(stamp, EXTERNAL_SUPERSEDED_REASON, stamp, retired.id);
+      }
+      db.prepare(
+        'INSERT INTO fel_external_sales (bill_id, marked_by, marked_at) VALUES (?, ?, ?)',
+      ).run(billId, actor.id ?? actor.type, stamp);
+      recordAudit({
+        action: 'fel.external_marked',
+        entityId: billId,
+        details: {
+          bill_id: billId,
+          superseded_document_id: retired?.id ?? null,
+          superseded_referencia: retired?.referencia ?? null,
+        },
+        actor,
+        db,
+      });
+    });
+    return getBillFelView(db, billId);
+  });
+}
+
+/** Removes the mark; the sale is then certified like any other. */
+export function unmarkBillExternal(billId: number, actor: AuditActor): Promise<FelBillView> {
+  return withExclusiveBillLock(billId, async () => {
+    const db = getDatabase();
+    withTxn(() => {
+      const bill = loadBill(db, billId);
+      if (!bill) throw new FelServiceError(404, 'not_found', 'Bill not found');
+      if (!bill.external) return;
+      db.prepare('DELETE FROM fel_external_sales WHERE bill_id = ?').run(billId);
+      recordAudit({
+        action: 'fel.external_unmarked',
+        entityId: billId,
+        details: { bill_id: billId },
+        actor,
+        db,
+      });
+    });
+    return getBillFelView(db, billId);
   });
 }

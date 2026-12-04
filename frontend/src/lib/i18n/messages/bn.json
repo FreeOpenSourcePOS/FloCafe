@@ -4026,7 +4026,9 @@
       "contingency_issued": "জরুরি অবস্থায় ইস্যু করা হয়েছে",
       "reissued": "পুনরায় ইস্যু করা হয়েছে",
       "settings_updated": "সেটিংস আপডেট হয়েছে",
-      "contingency_reported": "জরুরি অবস্থা জানানো হয়েছে"
+      "contingency_reported": "জরুরি অবস্থা জানানো হয়েছে",
+      "external_marked": "বাইরে ইনভয়েস হিসেবে চিহ্নিত",
+      "external_unmarked": "বাইরের ইনভয়েস চিহ্ন সরানো হয়েছে"
     },
     "title": "অডিট লগ",
     "subtitle": "কে কী করেছেন, কখন এবং কোথা থেকে।",

@@ -4026,7 +4026,9 @@
       "contingency_issued": "Acil durumda düzenlendi",
       "reissued": "Yeniden düzenlendi",
       "settings_updated": "Ayarlar güncellendi",
-      "contingency_reported": "Acil durum bildirildi"
+      "contingency_reported": "Acil durum bildirildi",
+      "external_marked": "Dışarıda faturalandı olarak işaretlendi",
+      "external_unmarked": "Dışarıda faturalandı işareti kaldırıldı"
     },
     "title": "Denetim günlüğü",
     "subtitle": "Kim, neyi, ne zaman ve nereden yaptı.",

@@ -4026,7 +4026,9 @@
       "contingency_issued": "Uitgegeven in noodmodus",
       "reissued": "Opnieuw uitgegeven",
       "settings_updated": "Instellingen bijgewerkt",
-      "contingency_reported": "Noodmodus gemeld"
+      "contingency_reported": "Noodmodus gemeld",
+      "external_marked": "Gemarkeerd als extern gefactureerd",
+      "external_unmarked": "Markering extern gefactureerd verwijderd"
     },
     "title": "Controlelogboek",
     "subtitle": "Wie deed wat, wanneer en vanaf waar.",

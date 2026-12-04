@@ -43,6 +43,7 @@ type Attempt = {
   nb: Bytes;
   ctx: Bytes;
   deadline: number;
+  revealing?: boolean;
   revealed?: { pka: Bytes; t: Bytes; sas: string };
 };
 
@@ -182,7 +183,7 @@ export class PosPairing {
     naB64: unknown,
   ): Promise<{ pkb: string; nb: string }> {
     const attempt = this.liveAttempt();
-    if (!attempt || attempt.attemptId !== attemptId || attempt.revealed) {
+    if (!attempt || attempt.attemptId !== attemptId || attempt.revealing || attempt.revealed) {
       throw new PairingError('pair_unavailable', 409, 'No pairing request is waiting');
     }
     let pka: Bytes;
@@ -199,8 +200,13 @@ export class PosPairing {
       this.attempt = null;
       throw new PairingError('bad_request', 400, 'Invalid pairing key');
     }
+    attempt.revealing = true;
     const t = await transcriptHash(attempt.ctx, pka, attempt.pkb, na, attempt.nb);
-    attempt.revealed = { pka, t, sas: await sas(t) };
+    const digits = await sas(t);
+    if (this.attempt !== attempt) {
+      throw new PairingError('pair_unavailable', 409, 'No pairing request is waiting');
+    }
+    attempt.revealed = { pka, t, sas: digits };
     return { pkb: b64u(attempt.pkb), nb: b64u(attempt.nb) };
   }
 
@@ -215,14 +221,15 @@ export class PosPairing {
     if (!attempt || attempt.attemptId !== attemptId || !attempt.revealed) {
       throw new PairingError('pair_unavailable', 409, 'No pairing request is ready to approve');
     }
+    const { revealed } = attempt;
+    this.burn();
     const wrapped = await wrapForManual({
       storeId: this.storeId,
       deviceId: attempt.deviceId,
       ecdh: attempt.ecdh,
-      pka: attempt.revealed.pka,
-      t: attempt.revealed.t,
+      pka: revealed.pka,
+      t: revealed.t,
     });
-    this.burn();
     return { deviceId: attempt.deviceId, ...wrapped };
   }
 

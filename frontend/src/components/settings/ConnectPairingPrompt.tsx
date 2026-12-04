@@ -32,6 +32,8 @@ export default function ConnectPairingPrompt() {
   const status = useConnectStore((s) => s.status);
   const setStatus = useConnectStore((s) => s.setStatus);
   const refresh = useConnectStore((s) => s.refresh);
+  const stale = useConnectStore((s) => s.stale);
+  const [dismissed, setDismissed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const polling = allowed && isPairingActive(status);
 
@@ -62,18 +64,30 @@ export default function ConnectPairingPrompt() {
   };
 
   return (
-    <Dialog open={attempt !== null}>
+    <Dialog
+      open={attempt !== null && dismissed !== attempt.attempt_id}
+      onOpenChange={(open) => {
+        if (!open && stale && attempt) setDismissed(attempt.attempt_id);
+      }}
+    >
       <DialogContent
-        showCloseButton={false}
-        onEscapeKeyDown={(event) => event.preventDefault()}
-        onInteractOutside={(event) => event.preventDefault()}
+        showCloseButton={stale}
+        onEscapeKeyDown={(event) => {
+          if (!stale) event.preventDefault();
+        }}
+        onInteractOutside={(event) => {
+          if (!stale) event.preventDefault();
+        }}
         data-testid="connect-pairing-prompt"
       >
         <DialogHeader>
           <DialogTitle>{tc('request.title')}</DialogTitle>
           <DialogDescription>
             {attempt
-              ? tc('request.from', { name: attempt.device_name, platform: attempt.platform })
+              ? tc('request.from', {
+                  name: attempt.device_name,
+                  platform: attempt.platform,
+                })
               : ''}
           </DialogDescription>
         </DialogHeader>

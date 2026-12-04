@@ -50,7 +50,12 @@ function audit(
 ): void {
   try {
     withTxn(() => {
-      recordAudit({ action, entityId: 'connect', entityName: 'FloConnect', details });
+      recordAudit({
+        action,
+        entityId: 'connect',
+        entityName: 'FloConnect',
+        details,
+      });
     });
   } catch (error) {
     console.warn('[Connect] Failed to record audit:', (error as Error)?.message);
@@ -112,24 +117,37 @@ export async function setConnectServer(input: unknown): Promise<ConnectStatus> {
   }
   const before = readConnectSettings();
   if (parsed.origin === before.serverUrl) return connectStatus();
+  if (before.enabled) requireOnline();
   withTxn(() => {
     clearConnectEnrollment();
     setConnectServerUrl(parsed.origin);
   });
   forgetEnrollment();
-  audit('connect.server_changed', { from: before.serverUrl, to: parsed.origin });
+  audit('connect.server_changed', {
+    from: before.serverUrl,
+    to: parsed.origin,
+  });
   connectConnector.settingsChanged();
   if (before.enabled) {
-    requireOnline();
     await enrollNow().catch(() => undefined);
     connectConnector.settingsChanged();
   }
   return connectStatus();
 }
 
-export function openConnectPairing(revokeAll: unknown) {
-  return connectConnector.openPairing(revokeAll === true);
+export async function openConnectPairing(revokeAll: unknown) {
+  const pairing = await connectConnector.openPairing(revokeAll === true);
+  if (revokeAll === true) audit('connect.device_revoked', { all: true, via: 'pair_open' });
+  return pairing;
 }
+
+connectConnector.onQrPaired = (device) => {
+  audit('connect.device_paired', {
+    device_name: typeof device.name === 'string' ? device.name : undefined,
+    platform: typeof device.platform === 'string' ? device.platform : undefined,
+    route: 'qr',
+  });
+};
 
 export async function decideConnectPairing(
   attemptId: unknown,
@@ -165,7 +183,9 @@ export async function revokeConnectDevice(input: {
   if (typeof input.deviceId !== 'string') {
     throw new ConnectError('bad_request', 400, 'device_id is required');
   }
-  const revoked = await connectConnector.revokeDevice({ deviceId: input.deviceId });
+  const revoked = await connectConnector.revokeDevice({
+    deviceId: input.deviceId,
+  });
   audit('connect.device_revoked', { device_id: input.deviceId, revoked });
   return { revoked };
 }

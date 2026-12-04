@@ -78,7 +78,10 @@ export class ConnectError extends Error {
   }
 }
 
-type Pending = { resolve: (reply: ConnectReply) => void; timer: NodeJS.Timeout };
+type Pending = {
+  resolve: (reply: ConnectReply) => void;
+  timer: NodeJS.Timeout;
+};
 
 export function connectSocketUrl(origin: string): string {
   const url = new URL('/v1/pos/connect', origin);
@@ -105,11 +108,19 @@ export class ConnectConnector {
 
   private pairing: PosPairing | null = null;
   private pairingFor = '';
-  private session: { code: string; qr: string; expiresAt: number; keyId: string } | null = null;
+  private session: {
+    code: string;
+    qr: string;
+    expiresAt: number;
+    keyId: string;
+  } | null = null;
   private keys: StoredKeys | null = null;
   private requestTimes: number[] = [];
   private pairOpenTokens: number = LIMITS.pairOpenBurst;
   private pairOpenStamp = 0;
+  /** Set by the service to audit phones that paired through the QR code. */
+  onQrPaired: ((device: { device_id: string; name?: unknown; platform?: unknown }) => void) | null =
+    null;
   private deviceCache: { at: number; devices: DeviceInfo[] } | null = null;
 
   /** Starts watching for the conditions to connect. Nothing connects until the owner turns FloConnect on. */
@@ -300,7 +311,11 @@ export class ConnectConnector {
 
   private stopFor(code: 'update_required' | 'blocked'): void {
     this.lastError = code;
-    writeConnectStop({ until: Date.now() + STOP_MS, code, version: app.getVersion() });
+    writeConnectStop({
+      until: Date.now() + STOP_MS,
+      code,
+      version: app.getVersion(),
+    });
   }
 
   private fail(code: string): void {
@@ -575,28 +590,54 @@ export class ConnectConnector {
   }
 
   private onDeviceEvent(payload: unknown): void {
-    const p = payload as { kind?: unknown; device?: Record<string, unknown> } | null;
+    const p = payload as {
+      kind?: unknown;
+      device?: Record<string, unknown>;
+    } | null;
     const device = p?.device;
     if (!device || typeof device.device_id !== 'string' || !HEX16.test(device.device_id)) return;
     this.deviceCache = null;
     const keys = this.loadKeys();
     if (p?.kind === 'revoked') {
-      if (!keys.devices[device.device_id]) return;
+      if (!Object.hasOwn(keys.devices, device.device_id)) return;
       delete keys.devices[device.device_id];
       this.saveKeys(keys);
       return;
     }
-    if (p?.kind === 'paired' && typeof device.key_id === 'string') {
-      const pending = keys.pending[device.key_id];
-      if (!pending) return;
-      delete keys.pending[device.key_id];
-      keys.devices[device.device_id] = { k: pending.k, keyId: pending.keyId, at: Date.now() };
+    if (
+      p?.kind === 'paired' &&
+      this.bindPending(keys, { ...device, device_id: device.device_id })
+    ) {
       this.saveKeys(keys);
       if (this.session?.keyId === device.key_id) {
         this.session = null;
         this.pairing?.burn();
       }
     }
+  }
+
+  /** Moves a pending QR key to the phone the server says used it. */
+  private bindPending(
+    keys: StoredKeys,
+    device: {
+      device_id: string;
+      key_id?: unknown;
+      name?: unknown;
+      platform?: unknown;
+    },
+  ): boolean {
+    const deviceId = device.device_id;
+    const keyId = device.key_id;
+    if (!isB64uLen(keyId, 8) || !Object.hasOwn(keys.pending, keyId)) return false;
+    const pending = keys.pending[keyId];
+    delete keys.pending[keyId];
+    keys.devices[deviceId] = {
+      k: pending.k,
+      keyId: pending.keyId,
+      at: Date.now(),
+    };
+    this.onQrPaired?.(device);
+    return true;
   }
 
   /** Shows a new code and QR. `revokeAll` first revokes every paired phone. */
@@ -627,21 +668,34 @@ export class ConnectConnector {
     if (!reply.ok) throw this.fromReply(reply.error);
     const answer = reply.payload as PairOpenReply;
     const code = typeof answer?.code === 'string' ? normalizeCode(answer.code) : null;
-    let valid = false;
+    let qrBase: string | null = null;
     try {
       const qr = new URL(String(answer?.qr));
-      valid =
+      const keys = [...qr.searchParams.keys()].sort().join(',');
+      if (
         qr.protocol === 'flo:' &&
+        qr.host === 'pair' &&
+        qr.pathname === '' &&
+        qr.hash === '' &&
+        keys === 'h,p,s' &&
         qr.searchParams.get('s') === settings.storeId &&
         qr.searchParams.get('h') === normalized.host &&
-        isB64uLen(qr.searchParams.get('p'), 16) &&
-        !qr.searchParams.has('k');
+        isB64uLen(qr.searchParams.get('p'), 16)
+      ) {
+        qrBase = `flo://pair?s=${settings.storeId}&p=${qr.searchParams.get('p')}&h=${normalized.host}`;
+      }
     } catch {
-      valid = false;
+      qrBase = null;
     }
-    if (!code || !valid || !Number.isFinite(answer.expires_at) || answer.expires_at <= Date.now()) {
+    if (
+      !code ||
+      !qrBase ||
+      !Number.isFinite(answer.expires_at) ||
+      answer.expires_at <= Date.now()
+    ) {
       throw new ConnectError('bad_reply', 502, 'The server sent an invalid pairing code');
     }
+    const expiresAt = Math.min(answer.expires_at, Date.now() + LIMITS.pairTtlMs);
 
     const keys = this.loadKeys();
     keys.pending = {
@@ -649,20 +703,20 @@ export class ConnectConnector {
         k: b64u(wrap.kDev),
         keyId: wrap.keyId,
         at: Date.now(),
-        expiresAt: answer.expires_at + PENDING_KEY_GRACE_MS,
+        expiresAt: expiresAt + PENDING_KEY_GRACE_MS,
       },
     };
     if (revokeAll) keys.devices = {};
     this.saveKeys(keys);
     this.deviceCache = null;
-    this.posPairing().sessionOpened(code, answer.expires_at);
+    this.posPairing().sessionOpened(code, expiresAt);
     this.session = {
       code,
-      qr: `${answer.qr}&k=${b64u(wrap.p)}`,
-      expiresAt: answer.expires_at,
+      qr: `${qrBase}&k=${b64u(wrap.p)}`,
+      expiresAt,
       keyId: wrap.keyId,
     };
-    return { code, qr: this.session.qr, expires_at: answer.expires_at };
+    return { code, qr: this.session.qr, expires_at: expiresAt };
   }
 
   /** Approve or reject the phone that is waiting. Approve is allowed only once the number is shown. */
@@ -673,14 +727,21 @@ export class ConnectConnector {
     if (!approve) {
       pairing.reject(attemptId);
       this.session = null;
-      await this.ask('pair.decision', { attempt_id: attemptId, approve: false });
+      await this.ask('pair.decision', {
+        attempt_id: attemptId,
+        approve: false,
+      });
       await this.openPairing(false).catch(() => undefined);
       return;
     }
     const result = await pairing.approve(attemptId);
     this.session = null;
     const keys = this.loadKeys();
-    keys.devices[result.deviceId] = { k: b64u(result.kDev), keyId: result.keyId, at: Date.now() };
+    keys.devices[result.deviceId] = {
+      k: b64u(result.kDev),
+      keyId: result.keyId,
+      at: Date.now(),
+    };
     this.saveKeys(keys);
     this.deviceCache = null;
     const reply = await this.ask('pair.decision', {
@@ -710,6 +771,11 @@ export class ConnectConnector {
     const keys = this.loadKeys();
     const known = new Set(devices.map((d) => d.device_id));
     let changed = false;
+    for (const device of devices) {
+      if (!Object.hasOwn(keys.devices, device.device_id) && this.bindPending(keys, device)) {
+        changed = true;
+      }
+    }
     for (const [id, key] of Object.entries(keys.devices)) {
       if (!known.has(id) && now - key.at > UNBOUND_KEY_GRACE_MS) {
         delete keys.devices[id];
@@ -754,10 +820,17 @@ export class ConnectConnector {
   }
 
   private fromReply(error: { code: ErrorCode; message: string; status?: number }): ConnectError {
+    const status = error.status;
+    const safe =
+      Number.isInteger(status) &&
+      status! >= 400 &&
+      status! < 600 &&
+      status !== 401 &&
+      status !== 403;
     return new ConnectError(
       error.code,
-      error.status && error.status < 600 ? error.status : 502,
-      error.message,
+      safe ? status! : 502,
+      String(error.message ?? '').slice(0, 200),
     );
   }
 

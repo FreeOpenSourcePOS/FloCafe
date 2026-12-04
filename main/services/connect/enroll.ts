@@ -17,7 +17,7 @@ import {
   saveCredential,
   secureStorageAvailable,
 } from './credential';
-import { readConnectSettings, saveConnectEnrollment } from './settings';
+import { readConnectSettings, saveConnectEnrollment, writeConnectStop } from './settings';
 
 const TIMEOUT_MS = 15_000;
 const MAX_REPLY_BYTES = 8 * 1024;
@@ -142,12 +142,26 @@ export function enrollNow(): Promise<void> {
       const now = readConnectSettings();
       if (!now.enabled || now.serverUrl !== origin) return;
       deleteKeys();
-      saveCredential({ storeId: reply.store_id, credential: reply.credential, origin });
+      saveCredential({
+        storeId: reply.store_id,
+        credential: reply.credential,
+        origin,
+      });
       withTxn(() => saveConnectEnrollment(reply.store_id, origin));
       failure = null;
     } catch (error) {
       if (error instanceof EnrollError) {
-        failure = { code: error.code, retryAt: Date.now() + error.retryAfterMs };
+        failure = {
+          code: error.code,
+          retryAt: Date.now() + error.retryAfterMs,
+        };
+        if (error.code === 'update_required') {
+          writeConnectStop({
+            until: Date.now() + RETRY_MAX_MS,
+            code: 'update_required',
+            version: app.getVersion(),
+          });
+        }
       }
       throw error;
     }

@@ -830,8 +830,8 @@ async function main() {
   }
   assertEqualOrThrow(
     one(`SELECT COUNT(*) AS n FROM audit_log WHERE action = 'connect.device_paired'`).n,
-    1,
-    'the pairing is audited',
+    2,
+    'both the manual and the QR pairing are audited',
   );
   assertEqualOrThrow(server.opens, 3, 'three codes were opened');
   result = await staff('POST', '/api/connect/pairing', owner.token, { revoke_all: true });
@@ -923,6 +923,72 @@ async function main() {
     true,
     'revocations are audited',
   );
+
+  {
+    const before = JSON.stringify(credential.readKeys(storeId));
+    server.event({
+      kind: 'paired',
+      device: { device_id: 'bbbbbbbbbbbbbbbb', name: 'Evil', platform: 'ios', key_id: 'toString' },
+    });
+    await sleep(200);
+    assertEqualOrThrow(
+      JSON.stringify(credential.readKeys(storeId)),
+      before,
+      'a key_id that is not a pending key binds nothing',
+    );
+  }
+
+  // ── Pairing races ─────────────────────────────────────────────────────────
+  {
+    const { PosPairing } = require('../main/services/connect/pairing');
+    const raceStore = hex(12);
+    const makePairing = async () => {
+      const pairing = new PosPairing(raceStore, 'flo.example', { read: () => [], write: () => {} });
+      pairing.sessionOpened('ABCD2345', Date.now() + 60_000);
+      const attemptId = raceStore + hex(8);
+      await pairing.onClaim({
+        attemptId,
+        deviceId: hex(8),
+        deviceName: 'Racer',
+        platform: 'ios',
+      });
+      const ecdh = createECDH('prime256v1');
+      ecdh.generateKeys();
+      const pka = b64u(new Uint8Array(ecdh.getPublicKey()));
+      const na = b64u(new Uint8Array(randomBytes(shared.SIZES.nonceSas)));
+      return { pairing, attemptId, pka, na };
+    };
+    const first = await makePairing();
+    const reveals = await Promise.allSettled([
+      first.pairing.onReveal(first.attemptId, first.pka, first.na),
+      first.pairing.onReveal(first.attemptId, first.pka, first.na),
+    ]);
+    assertEqualOrThrow(
+      reveals.filter((r) => r.status === 'fulfilled').length,
+      1,
+      'two pipelined reveals: only the first is answered',
+    );
+    const approvals = await Promise.allSettled([
+      first.pairing.approve(first.attemptId),
+      first.pairing.approve(first.attemptId),
+    ]);
+    assertEqualOrThrow(
+      approvals.filter((r) => r.status === 'fulfilled').length,
+      1,
+      'two concurrent approvals: only one K_dev is made',
+    );
+    const second = await makePairing();
+    await second.pairing.onReveal(second.attemptId, second.pka, second.na);
+    const racing = second.pairing.approve(second.attemptId);
+    let rejected = false;
+    try {
+      second.pairing.reject(second.attemptId);
+    } catch {
+      rejected = true;
+    }
+    await racing;
+    assertEqualOrThrow(rejected, true, 'a reject cannot undo an approval that has started');
+  }
 
   // ── Close codes ───────────────────────────────────────────────────────────
   const connectionsBefore = server.connections;

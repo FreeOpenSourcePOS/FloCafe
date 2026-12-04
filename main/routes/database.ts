@@ -72,6 +72,13 @@ const EXPORT_SETTINGS_REDACT = new Set([
   'cloud_pos_hash',
   'mobile_pairing_code',
   'mobile_pairing_code_expires_at',
+  // FloConnect identity belongs to one installation; its credential lives in this computer's secure storage.
+  'connect_enabled',
+  'connect_server_url',
+  'connect_store_id',
+  'connect_enrolled_origin',
+  'connect_claim_log',
+  'connect_stop',
   // Token used to poll pending cloud account-deletion requests.
   'cloud_deletion_status_token',
   // Redact legacy error strings from exported settings.

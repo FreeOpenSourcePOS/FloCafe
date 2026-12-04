@@ -2020,7 +2020,6 @@
     "cloudUnavailableBadge": "Unavailable",
     "cloudVerificationHint": "Verification is important for product service notices, security updates, and other account communication.",
     "cloudVerified": "Verified",
-    "codeExpires": "Expires {date}",
     "codeGenerated": "Generated {date}",
     "comingSoon": "Coming soon",
     "configuredPrinters": "Configured Printers",
@@ -2093,7 +2092,6 @@
     "devModeDisabled": "Update checking is disabled in development mode.",
     "directIp": "Direct IP (recommended)",
     "discard": "Discard",
-    "disconnectDevicesWarning": "Generating a new code will disconnect all currently paired devices.",
     "discountBoth": "Both (% and flat)",
     "discountFlatOnly": "Flat amount only",
     "discountLimits": "Discount Limits",
@@ -2133,7 +2131,6 @@
     "exportToJson": "Export to JSON",
     "financialYearStartDay": "FY start day",
     "financialYearStartMonth": "FY start month",
-    "firstPaired": "Paired {date}",
     "fixesApplied": "{count, plural, one {# fix applied} other {# fixes applied}}",
     "fixesAppliedPartial": "{applied} fix(es) applied, {failed} failed",
     "floadminSalesReporting": "FloAdmin — Sales Reporting",
@@ -2142,8 +2139,6 @@
     "footerMessageHint": "Printed at the bottom of every bill",
     "footerMessagePlaceholder": "e.g. Thank you for visiting!",
     "general": "General",
-    "generateNewCode": "Generate new code",
-    "generatePairingCode": "Generate Pairing Code",
     "generating": "Generating...",
     "globalLoyaltyRate": "Global Earning Rate",
     "globalLoyaltyRateHint": "Default rate applied to products that don't have a custom rate set.",
@@ -2302,10 +2297,7 @@
     "languageFa": "Persian (FA)",
     "languagePt": "Português (PT)",
     "languages": "Languages",
-    "lastActive": "Last active {date}",
     "lastSync": "Last sync: {time}",
-    "liveChannel": "Live channel: {mode}",
-    "liveChannelHeartbeat": "Live channel: {mode} · last heartbeat {time}",
     "loadFailed": "Could not load payment settings",
     "loadKdsInfo": "Load KDS Info",
     "loadPosInfo": "Load POS Info",
@@ -2335,9 +2327,6 @@
     "mergeHistory": "Merge history",
     "mergeInto": "Merge into",
     "mergePaymentMethodConfirm": "Merge this method and all its past payments into the selected method? This cannot be undone.",
-    "mobileApp": "App Code",
-    "mobileAppHint": "Enter this code in the RevFlo app to pair it with your account.",
-    "mobilePairingNeedsCloud": "Initialize cloud services above first — pairing codes are issued by FloAdmin.",
     "moreApps": "More Apps",
     "moreAppsHint": "Companion apps for the Flo POS family. Scan a QR code with your phone to download.",
     "name": "Name",
@@ -2358,7 +2347,6 @@
     "noCloudContactEmail": "No cloud contact email",
     "noInstalledPrinters": "No installed printers found. Install your printer via system settings, then click Refresh — or use Add Manually for a network printer.",
     "noNetworkPrinters": "No printers found on the network.",
-    "noPairedDevices": "No devices paired yet.",
     "noPrintersConfigured": "No printers configured yet.",
     "noStaffYet": "No staff logins yet.",
     "noStationsYet": "No kitchen stations yet — every ticket prints to the default printer.",
@@ -2378,11 +2366,6 @@
     "orderNumbers": "Order numbers",
     "orderflowOnlineOrders": "OrderFlow — Online Orders",
     "orderflowOnlineOrdersHint": "Receive orders from Zomato, Swiggy, and other platforms directly in this POS",
-    "pairedDevices": "Paired devices",
-    "pairingCodeFailed": "Failed to generate code",
-    "pairingCodeRotated": "New pairing code generated",
-    "pairingCodeSingleUse": "This code can pair one RevFlo device only. Generate a new code for another device.",
-    "pairingQrAlt": "RevFlo pairing QR code",
     "paperSize": "Paper Size",
     "paperSize58": "2.5\" (58mm)",
     "paperSize80": "3.5\" (80mm)",
@@ -2623,7 +2606,6 @@
     "trimDecimals": "Trim decimals",
     "trimDecimalsHint": "Hide trailing .00 on printed receipts. Values with cents still print decimals.",
     "unicode": "Unicode",
-    "unknownPlatform": "Unknown device",
     "unsavedChanges": "You have unsaved changes",
     "unsavedChangesPrompt": "You have unsaved changes. Are you sure you want to leave?",
     "upToDate": "You're running the latest version!",
@@ -4052,7 +4034,8 @@
       "gateway": "Online ordering gateway",
       "table_qr": "Table QR code",
       "table_assist": "Customer request",
-      "dropbox": "Dropbox backup"
+      "dropbox": "Dropbox backup",
+      "connect": "FloConnect live reports"
     },
     "verb": {
       "created": "Created",
@@ -4125,7 +4108,12 @@
       "received": "Received",
       "accepted": "Accepted",
       "rejected": "Rejected",
-      "expired": "Expired"
+      "expired": "Expired",
+      "enabled": "Turned on",
+      "disabled": "Turned off",
+      "server_changed": "Server changed",
+      "device_paired": "Phone paired",
+      "device_revoked": "Phone access revoked"
     }
   },
   "sounds": {
@@ -4475,6 +4463,63 @@
     "planFree": "Free plan, limited traffic",
     "planPaid": "Paid plan",
     "errDomainTaken": "That domain is already in use."
+  },
+  "connect": {
+    "title": "FloConnect live reports",
+    "hint": "See live sales from this POS in the RevFlo phone app. Reports are encrypted on this computer and sent only when the app asks.",
+    "enable": "Share live reports with phones",
+    "enableHint": "Off by default. When on, this POS keeps one outbound connection open so paired phones can request reports. The server stores no report data.",
+    "ownerOnly": "Only the store owner can change these settings.",
+    "status": {
+      "connected": "Connected",
+      "connecting": "Connecting…",
+      "disconnected": "Not connected. Trying again automatically.",
+      "offlineMode": "Offline mode is on, so FloConnect is paused.",
+      "demo": "FloConnect is not available in Demo mode.",
+      "secureStorage": "This computer has no secure storage for the FloConnect credential, so FloConnect cannot run.",
+      "notEnrolled": "Registering this POS with the server…",
+      "updateRequired": "Please update FloCafe to keep using FloConnect.",
+      "blocked": "The server has blocked this store. Contact support.",
+      "nextAttempt": "Next attempt at {time}"
+    },
+    "pair": {
+      "title": "Pair a phone",
+      "start": "Show pairing code",
+      "scan": "In RevFlo, scan this QR code.",
+      "orCode": "Or type this code in the app:",
+      "expires": "Expires at {time}. It can be used once."
+    },
+    "request": {
+      "title": "Pairing request",
+      "from": "{name} ({platform}) wants to pair with this POS.",
+      "waiting": "Waiting for the phone to show its number…",
+      "compare": "Approve only if the phone shows exactly this number.",
+      "approve": "Approve",
+      "reject": "Reject"
+    },
+    "devices": {
+      "title": "Paired phones",
+      "none": "No phones are paired.",
+      "pairedOn": "Paired {date}",
+      "lastUsed": "Last used {date}",
+      "revoke": "Revoke",
+      "revokeAll": "Revoke all",
+      "confirmOne": "Revoke {name}? It will stop receiving reports right away.",
+      "confirmAll": "Revoke every paired phone? They will all need to pair again.",
+      "revoked": "Phone access revoked"
+    },
+    "advanced": {
+      "title": "Advanced",
+      "serverUrl": "Server URL",
+      "serverHint": "Change this only if you run your own FloConnect server.",
+      "warning": "Changing the server registers this POS again. Every paired phone must be paired again.",
+      "save": "Save server",
+      "confirm": "Switch to {url}? Paired phones will stop working and must pair again.",
+      "invalid": "Enter a bare https address, for example https://connect.example.com."
+    },
+    "errors": {
+      "action": "That did not work. Try again."
+    }
   },
   "tableQr": {
     "accent": "Accent colour",

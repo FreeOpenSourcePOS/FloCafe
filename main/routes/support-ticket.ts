@@ -112,7 +112,6 @@ export function buildSystemDiagnostics(req: Request, category: string) {
       return {
         registration_status: status.cloud_registration_status,
         connected: status.cloud_connected,
-        relay_mode: status.cloud_relay_mode,
         last_error: String(status.cloud_last_error || '').slice(0, 500) || null,
         pending_events: status.outbox_pending,
         failed_events: status.outbox_failed,

@@ -11,6 +11,7 @@ import TitleBar from '@/components/layout/TitleBar';
 import UpdateAvailableDialog from '@/components/updates/UpdateAvailableDialog';
 import ProductAnalyticsDialog from '@/components/analytics/ProductAnalyticsDialog';
 import DiagnosticsPromptCard from '@/components/support/DiagnosticsPromptCard';
+import ConnectPairingPrompt from '@/components/settings/ConnectPairingPrompt';
 import { usePrinterStatusSync } from '@/hooks/usePrinter';
 import { useReceiptSettingsSync } from '@/hooks/useReceiptSettingsSync';
 import { normalizePathname } from '@/lib/utils';
@@ -129,6 +130,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <UpdateAvailableDialog />
         {!isPos && <ProductAnalyticsDialog />}
         <DiagnosticsPromptCard />
+        <ConnectPairingPrompt />
       </SidebarProvider>
     </AuthGuard>
   );

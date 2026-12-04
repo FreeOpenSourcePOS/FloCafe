@@ -5,7 +5,6 @@ import * as os from 'os';
 import type BetterSqlite3 from 'better-sqlite3';
 import { app } from 'electron';
 import log from 'electron-log';
-import { WebSocket, type RawData } from 'ws';
 import { readCountryProvenance } from './country-provenance';
 import { getInstallSource, getRunMode } from './telemetry';
 import {
@@ -63,13 +62,6 @@ function throwIfRequestAborted(signal?: AbortSignal): void {
   if (!signal?.aborted) return;
   throw signal.reason instanceof Error ? signal.reason : new Error('Cloud request cancelled');
 }
-
-// Live-relay channel (commands + heartbeat): WSS primary, HTTP poll/POST fallback.
-// See specs/architecture.md § Realtime channel and specs/floadmin.md § WSS /api/pos/relay.
-const RELAY_PING_INTERVAL_MS = 25_000;
-const RELAY_RECONNECT_BASE_MS = 1_000;
-const RELAY_RECONNECT_MAX_MS = 60_000;
-const RELAY_FALLBACK_THRESHOLD = 5;
 
 // Zero-touch registration creates the live store immediately.
 const AUTO_REGISTER_MAX_BACKOFF_MS = 30 * 60_000;
@@ -844,16 +836,6 @@ function endpoint(serverUrl: string, pathname: string): URL {
   return base;
 }
 
-function relayEndpoint(serverUrl: string): string {
-  const base = new URL(serverUrl);
-  base.protocol = base.protocol === 'https:' ? 'wss:' : 'ws:';
-  const basePath = base.pathname.replace(/\/+$/g, '');
-  base.pathname = `${basePath}/api/pos/relay`.replace(/\/{2,}/g, '/');
-  base.hash = '';
-  base.search = '';
-  return base.toString();
-}
-
 function safeJsonParse(value: string | null | undefined): unknown {
   if (!value) return null;
   try {
@@ -935,15 +917,6 @@ export class CloudSyncService {
   private outboxFlushPromise: Promise<void> | null = null;
   private pollingCommands = false;
 
-  // Live-relay channel state (commands + heartbeat) — see § Realtime channel in specs.
-  private relaySocket: WebSocket | null = null;
-  private relayPingTimer: ReturnType<typeof setInterval> | null = null;
-  private relayAwaitingPong = false;
-  private relayHeartbeatFrameTimer: ReturnType<typeof setInterval> | null = null;
-  private relayReconnectTimer: ReturnType<typeof setTimeout> | null = null;
-  private relayReconnectAttempts = 0;
-  private httpFallbackActive = false;
-  private relayMode: 'websocket' | 'http_fallback' | 'disconnected' = 'disconnected';
   private supportFlushing = false;
   private supportFlushPromise: Promise<void> | null = null;
   private diagnosticsFlushing = false;
@@ -952,7 +925,6 @@ export class CloudSyncService {
   private cloudNetworkOperations = 0;
   private cloudNetworkIdleWaiters: (() => void)[] = [];
   private backgroundPromises = new Set<Promise<unknown>>();
-  private relayCommandPromises = new Set<Promise<unknown>>();
   private commandPollPromises = new Set<Promise<unknown>>();
   private commandPollAbortController: AbortController | null = null;
   private shutdownPromise: Promise<void> | null = null;
@@ -1005,7 +977,7 @@ export class CloudSyncService {
     }
     this.refreshDiagnosticsOutbox(cfg);
 
-    this.maybeStartRelay();
+    this.startPolling();
     if (cfg.api_key || cfg.cloud_registration_status !== 'unregistered') {
       log.info('[CloudSync] started', {
         server: cfg.server_url,
@@ -1073,8 +1045,6 @@ export class CloudSyncService {
       clearTimeout(this.autoRegisterTimer);
       this.autoRegisterTimer = null;
     }
-    this.httpFallbackActive = false;
-    this.teardownRelay();
   }
 
   shutdown(): Promise<void> {
@@ -1088,12 +1058,10 @@ export class CloudSyncService {
       this.supportFlushPromise,
       this.diagnosticsFlushPromise,
     ].filter((promise): promise is Promise<void> => promise !== null);
-    const activeRelayCommands = [...this.relayCommandPromises];
     const activeCommandPolls = [...this.commandPollPromises];
     const activeBackground = [...this.backgroundPromises];
     this.shutdownPromise = Promise.allSettled([
       ...activeFlushes,
-      ...activeRelayCommands,
       ...activeCommandPolls,
       ...activeBackground,
     ])
@@ -1117,33 +1085,6 @@ export class CloudSyncService {
       ? AbortSignal.any([this.shutdownController.signal, requestSignal])
       : this.shutdownController.signal;
     return withDatabaseRequest(operation, signal);
-  }
-
-  private teardownRelay() {
-    if (this.relayReconnectTimer) {
-      clearTimeout(this.relayReconnectTimer);
-      this.relayReconnectTimer = null;
-    }
-    if (this.relayPingTimer) {
-      clearInterval(this.relayPingTimer);
-      this.relayPingTimer = null;
-    }
-    if (this.relayHeartbeatFrameTimer) {
-      clearInterval(this.relayHeartbeatFrameTimer);
-      this.relayHeartbeatFrameTimer = null;
-    }
-    if (this.relaySocket) {
-      const socket = this.relaySocket;
-      this.relaySocket = null;
-      socket.removeAllListeners();
-      // Swallow errors while terminating a connecting socket after listeners were removed.
-      socket.on('error', () => {});
-      if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING) {
-        socket.terminate();
-      }
-    }
-    this.relayReconnectAttempts = 0;
-    this.relayMode = 'disconnected';
   }
 
   /** Returns whether cloud account features are available and enabled by the user. */
@@ -1186,7 +1127,6 @@ export class CloudSyncService {
       cloud_deletion_status: refreshed.cloud_deletion_status || '',
       cloud_deletion_outcome: refreshed.cloud_deletion_outcome || '',
       cloud_deletion_blocked: isCloudDeletionBlocking(refreshed.cloud_deletion_status),
-      cloud_relay_mode: this.relayMode,
       outbox_pending: this.countOutbox('pending'),
       outbox_failed: this.countOutbox('failed'),
       loaded: Boolean(s),
@@ -2878,27 +2818,6 @@ export class CloudSyncService {
       WHERE event_id = ?`).run(attempts, nextAttemptAt, reason, now(), eventId);
   }
 
-  /** Generate or rotate the RevFlo pairing code for this store. */
-  async generatePairingCode(revoke: boolean): Promise<{ code: string; expires_at: string }> {
-    const res = await this.signedFetch('/api/pos/pairing-code', {
-      method: 'POST',
-      body: JSON.stringify({ revoke_devices: revoke }),
-    });
-    const data = (await res.json().catch(() => ({}))) as { code?: string; expires_at?: string };
-    if (!res.ok) throw new Error(`Pairing code request failed (${res.status})`);
-    return data as { code: string; expires_at: string };
-  }
-
-  /** Devices (RevFlo installs) currently paired to this store. */
-  async listPairedDevices(): Promise<Record<string, unknown>[]> {
-    const res = await this.signedFetch('/api/pos/devices', { method: 'GET' });
-    const data = (await res.json().catch(() => ({ devices: [] }))) as {
-      devices?: Record<string, unknown>[];
-    };
-    if (!res.ok) throw new Error(`Device list request failed (${res.status})`);
-    return Array.isArray(data.devices) ? data.devices : [];
-  }
-
   // Customer PII is never pushed to the cloud.
   recordOrderChanged(orderId: number | string, eventType = 'order.updated') {
     try {
@@ -2951,7 +2870,6 @@ export class CloudSyncService {
     };
   }
 
-  /** HTTP fallback path — used only while the WSS relay is unavailable. */
   private async sendHeartbeat() {
     return this.withDatabaseRequest(async () => {
       if (this.cloudDeletionInProgress || this.shutdownRequested) return;
@@ -2972,27 +2890,6 @@ export class CloudSyncService {
           cloud_last_heartbeat: new Date().toISOString(),
         });
         this.applyFeatures(data.features);
-      } catch (err) {
-        this.markError((err as Error).message);
-      }
-    });
-  }
-
-  /** Primary path — heartbeat carried as a frame on the open relay connection. */
-  private async sendRelayHeartbeat() {
-    return this.withDatabaseRequest(async () => {
-      if (this.cloudDeletionInProgress || this.shutdownRequested) return;
-      const cfg = this.settings;
-      if (!cfg?.sync_enabled || !cfg.api_key || this.relaySocket?.readyState !== WebSocket.OPEN)
-        return;
-      try {
-        const payload = this.buildHeartbeatPayload(cfg);
-        this.relaySocket.send(JSON.stringify({ type: 'heartbeat', ...payload }));
-        this.upsertSettings({
-          cloud_connected: 'true',
-          cloud_last_error: '',
-          cloud_last_heartbeat: new Date().toISOString(),
-        });
       } catch (err) {
         this.markError((err as Error).message);
       }
@@ -3200,46 +3097,6 @@ export class CloudSyncService {
     if (!res.ok) throw new Error(`command result failed (${res.status})`);
   }
 
-  /** Same as executeCommand, but for a command pushed over the relay socket — result goes back as a frame, not a POST. */
-  private async executeRelayCommand(command: CloudCommand) {
-    return this.withDatabaseRequest(async () => {
-      if (this.cloudDeletionInProgress || this.shutdownRequested) return;
-      let body: Record<string, unknown>;
-      try {
-        const result = this.runCommand(command);
-        body = {
-          version: 1,
-          correlation_id: command.correlation_id || command.id,
-          ok: true,
-          result,
-          completed_at: new Date().toISOString(),
-        };
-      } catch (err) {
-        body = {
-          version: 1,
-          correlation_id: command.correlation_id || command.id,
-          ok: false,
-          error: (err as Error).message,
-          completed_at: new Date().toISOString(),
-        };
-      }
-      if (
-        !this.cloudDeletionInProgress &&
-        !this.shutdownRequested &&
-        this.relaySocket?.readyState === WebSocket.OPEN
-      ) {
-        this.relaySocket.send(JSON.stringify({ type: 'result', id: command.id, ...body }));
-      }
-    });
-  }
-
-  private trackRelayCommand(command: Promise<unknown>): void {
-    let tracked: Promise<unknown>;
-    tracked = command.finally(() => this.relayCommandPromises.delete(tracked));
-    this.relayCommandPromises.add(tracked);
-    this.runBackground(tracked, 'relay command');
-  }
-
   private trackCommandPoll(poll: Promise<unknown>): void {
     let tracked: Promise<unknown>;
     tracked = poll.finally(() => this.commandPollPromises.delete(tracked));
@@ -3325,166 +3182,10 @@ export class CloudSyncService {
     );
   }
 
-  // --- Live-relay connection (WSS primary, HTTP fallback) ---------------------------------
-
-  private maybeStartRelay() {
+  private startPolling() {
     if (this.cloudDeletionInProgress || this.shutdownRequested) return;
     const cfg = this.settings;
-    if (!cfg?.api_key || !(cfg.sync_enabled || cfg.command_polling_enabled)) {
-      this.teardownRelay();
-      this.stopHttpFallback();
-      return;
-    }
-    this.connectRelay();
-  }
-
-  private connectRelay() {
-    if (this.cloudDeletionInProgress || this.shutdownRequested) return;
-    const cfg = this.settings;
-    if (!cfg?.api_key || !(cfg.sync_enabled || cfg.command_polling_enabled)) return;
-    if (
-      this.relaySocket &&
-      (this.relaySocket.readyState === WebSocket.OPEN ||
-        this.relaySocket.readyState === WebSocket.CONNECTING)
-    ) {
-      return;
-    }
-
-    let socket: WebSocket;
-    try {
-      const url = relayEndpoint(cfg.server_url);
-      const headers = this.buildSignedHeaders(
-        cfg.api_key,
-        cfg.pos_hash,
-        'GET',
-        '/api/pos/relay',
-        '',
-      );
-      socket = new WebSocket(url, { headers, handshakeTimeout: REQUEST_TIMEOUT_MS });
-    } catch (err) {
-      log.warn('[CloudSync] relay connect failed', (err as Error).message);
-      this.scheduleRelayReconnect();
-      return;
-    }
-
-    this.relaySocket = socket;
-    socket.on('open', () => this.onRelayOpen());
-    socket.on('message', (data) => this.onRelayMessage(data));
-    socket.on('pong', () => {
-      this.relayAwaitingPong = false;
-    });
-    socket.on('close', () => this.onRelayClosed());
-    socket.on('error', (err) => log.warn('[CloudSync] relay error', (err as Error).message));
-  }
-
-  private onRelayOpen() {
-    if (this.cloudDeletionInProgress || this.shutdownRequested) {
-      this.teardownRelay();
-      return;
-    }
-    this.relayReconnectAttempts = 0;
-    this.relayMode = 'websocket';
-    this.stopHttpFallback();
-
-    this.relayAwaitingPong = false;
-    this.relayPingTimer = setInterval(() => {
-      if (!this.relaySocket || this.relaySocket.readyState !== WebSocket.OPEN) return;
-      if (this.relayAwaitingPong) {
-        log.warn('[CloudSync] relay missed pong, reconnecting');
-        this.relaySocket.terminate();
-        return;
-      }
-      this.relayAwaitingPong = true;
-      this.relaySocket.ping();
-    }, RELAY_PING_INTERVAL_MS);
-
-    const cfg = this.settings;
-    if (cfg?.sync_enabled) {
-      this.runBackground(this.sendRelayHeartbeat(), 'relay heartbeat');
-      this.relayHeartbeatFrameTimer = setInterval(
-        () => this.runBackground(this.sendRelayHeartbeat(), 'relay heartbeat'),
-        HEARTBEAT_INTERVAL_MS,
-      );
-    }
-
-    this.upsertSettings({
-      cloud_connected: 'true',
-      cloud_last_error: '',
-      cloud_last_heartbeat: new Date().toISOString(),
-    });
-    log.info('[CloudSync] relay connected');
-  }
-
-  private onRelayMessage(data: RawData) {
-    if (this.cloudDeletionInProgress || this.shutdownRequested) return;
-    let frame: any;
-    try {
-      frame = JSON.parse(data.toString());
-    } catch {
-      return;
-    }
-
-    if (frame?.type === 'command' && frame.id && frame.cmd) {
-      const envelope = frame.payload && typeof frame.payload === 'object' ? frame.payload : {};
-      const commandPayload =
-        envelope.version === 1 && envelope.payload && typeof envelope.payload === 'object'
-          ? envelope.payload
-          : envelope;
-      this.trackRelayCommand(
-        this.executeRelayCommand({
-          id: frame.id,
-          type: frame.cmd,
-          payload: commandPayload,
-          correlation_id:
-            typeof envelope.correlation_id === 'string' ? envelope.correlation_id : frame.id,
-        }),
-      );
-    } else if (frame?.type === 'heartbeat_ack') {
-      this.applyFeatures(frame.features);
-    }
-  }
-
-  private onRelayClosed() {
-    if (this.relayPingTimer) {
-      clearInterval(this.relayPingTimer);
-      this.relayPingTimer = null;
-    }
-    if (this.relayHeartbeatFrameTimer) {
-      clearInterval(this.relayHeartbeatFrameTimer);
-      this.relayHeartbeatFrameTimer = null;
-    }
-    this.relaySocket = null;
-    this.relayMode = 'disconnected';
-    this.markError('relay connection closed');
-    this.scheduleRelayReconnect();
-  }
-
-  private scheduleRelayReconnect() {
-    if (this.shutdownRequested) return;
-    const cfg = this.settings;
-    if (!cfg?.api_key || !(cfg.sync_enabled || cfg.command_polling_enabled)) return;
-
-    this.relayReconnectAttempts += 1;
-    if (this.relayReconnectAttempts >= RELAY_FALLBACK_THRESHOLD && !this.httpFallbackActive) {
-      this.startHttpFallback();
-    }
-
-    const backoff = Math.min(
-      RELAY_RECONNECT_MAX_MS,
-      RELAY_RECONNECT_BASE_MS * 2 ** this.relayReconnectAttempts,
-    );
-    const jitter = backoff * (0.8 + Math.random() * 0.4);
-    if (this.relayReconnectTimer) clearTimeout(this.relayReconnectTimer);
-    this.relayReconnectTimer = setTimeout(() => this.connectRelay(), jitter);
-  }
-
-  /** Degraded mode — same HTTP command-poll/heartbeat behavior the POS shipped with before the relay existed. */
-  private startHttpFallback() {
-    if (this.cloudDeletionInProgress || this.shutdownRequested) return;
-    const cfg = this.settings;
-    if (!cfg?.api_key || this.httpFallbackActive) return;
-    this.httpFallbackActive = true;
-    this.relayMode = 'http_fallback';
+    if (!cfg?.api_key) return;
 
     if (cfg.sync_enabled && !this.heartbeatTimer) {
       this.runBackground(this.sendHeartbeat(), 'heartbeat');
@@ -3500,23 +3201,9 @@ export class CloudSyncService {
         COMMAND_POLL_INTERVAL_MS,
       );
     }
-    log.warn('[CloudSync] relay unavailable, falling back to HTTP polling');
   }
 
-  private stopHttpFallback() {
-    if (!this.httpFallbackActive) return;
-    this.httpFallbackActive = false;
-    if (this.heartbeatTimer) {
-      clearInterval(this.heartbeatTimer);
-      this.heartbeatTimer = null;
-    }
-    if (this.commandTimer) {
-      clearInterval(this.commandTimer);
-      this.commandTimer = null;
-    }
-  }
-
-  /** Apply feature flags only when values changed to avoid relay reconnect storms. */
+  /** Apply feature flags only when values changed. */
   private applyFeatures(features: unknown) {
     if (!features || typeof features !== 'object') return;
     const f = features as Record<string, unknown>;
@@ -3629,7 +3316,6 @@ export class CloudSyncService {
     return liveReports.paymentsReport(payload, nowInstant);
   }
 
-
   private buildOrderSnapshot(orderId: number | string) {
     const db = getDatabase();
     const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId) as
@@ -3729,7 +3415,7 @@ export class CloudSyncService {
     });
   }
 
-  /** Shared HMAC signing used by every signed HTTP call and the relay WS handshake — see floadmin.md § Identity & request signing. */
+  /** Shared HMAC signing used by every signed HTTP call — see floadmin.md § Identity & request signing. */
   private buildSignedHeaders(
     apiKey: string,
     posHash: string,

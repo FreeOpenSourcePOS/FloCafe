@@ -1029,6 +1029,35 @@ async function main() {
     'no credential secret is in the database or the audit log',
   );
 
+  // ── Backup export and restore never carry the identity of this installation ──
+  db_.upsertSettings({
+    connect_enabled: '1',
+    connect_server_url: 'https://connect.example.com',
+    connect_store_id: 'store-from-another-machine',
+    connect_enrolled_origin: 'https://connect.example.com',
+    connect_claim_log: '[1]',
+    connect_stop: '',
+  });
+  const exported = await staff('GET', '/api/db/export', owner.token);
+  assertEqualOrThrow(exported.status, 200, 'the owner exports the database');
+  assertOrThrow(
+    !JSON.stringify(exported.body).includes('store-from-another-machine'),
+    'the export carries no FloConnect store id',
+  );
+  db().transaction(() => db_.invalidateIntegrationCredentials(db()))();
+  assertEqualOrThrow(
+    db()
+      .prepare("SELECT COUNT(*) AS n FROM settings WHERE key LIKE 'connect\\_%' ESCAPE '\\'")
+      .get().n,
+    0,
+    'a restore leaves no half-configured FloConnect state',
+  );
+  const afterRestore = connectConnector.status();
+  assertOrThrow(
+    !afterRestore.enabled && afterRestore.store_id === null,
+    'after a restore FloConnect is off and not enrolled until the owner turns it on',
+  );
+
   connectConnector.stop();
   await stopServer();
   db_.closeDatabase();

@@ -13,6 +13,7 @@ import {
   getBackupMetadata,
   getCurrentSchemaVersion,
   getDatabase,
+  isDatabaseOpen,
   now,
   restoreBackup,
   upsertSettings,
@@ -742,6 +743,7 @@ class DropboxService {
     this.connectController?.abort();
     this.activeController?.abort();
     await this.activeJob;
+    this.refreshPromise = null;
   }
 
   suspendForOfflineMode(): void {
@@ -871,6 +873,7 @@ class DropboxService {
       const usage = await client.getSpaceUsage(effectiveSignal);
       if (effectiveSignal.aborted) throw dropboxError('cancelled');
       if (this.restorePending || this.disconnecting) throw dropboxError('conflict');
+      this.refreshPromise = null;
       writeTokens(token);
       upsertSettings({
         [DROPBOX_WARNING_SETTING]: 'true',
@@ -908,6 +911,7 @@ class DropboxService {
           }
         }
       }
+      this.refreshPromise = null;
       deleteTokens();
       upsertSettings({
         dropbox_enabled: 'false',
@@ -984,11 +988,14 @@ class DropboxService {
       if (entry['.tag'] !== 'file') continue;
       const remotePath = normalizeRemoteEntryPath(entry);
       if (!remotePath) continue;
-      if (remotePath.endsWith('.db')) existingDatabasePaths.add(remotePath.toLowerCase());
-      else if (remotePath.endsWith('.manifest.json')) manifestPaths.push(remotePath);
+      const lowerPath = remotePath.toLowerCase();
+      if (lowerPath.endsWith('.db')) existingDatabasePaths.add(lowerPath);
+      else if (lowerPath.endsWith('.db.manifest.json')) manifestPaths.push(remotePath);
     }
     const manifests: DropboxRemoteBackup[] = [];
     for (const remotePath of manifestPaths) {
+      const lowerRemotePath = remotePath.toLowerCase();
+      if (!existingDatabasePaths.has(lowerRemotePath.slice(0, -'.manifest.json'.length))) continue;
       let content: Buffer;
       try {
         content = await client.download(remotePath, signal);
@@ -997,7 +1004,12 @@ class DropboxService {
         throw error;
       }
       const manifest = parseManifest(content);
-      if (!manifest || !existingDatabasePaths.has(manifest.database_path.toLowerCase())) continue;
+      if (
+        !manifest ||
+        lowerRemotePath !== `${manifest.database_path}.manifest.json`.toLowerCase() ||
+        !existingDatabasePaths.has(manifest.database_path.toLowerCase())
+      )
+        continue;
       const comparison = compareVersions(manifest.app_version, app.getVersion());
       manifests.push({
         id: manifest.database_path,
@@ -1076,12 +1088,14 @@ class DropboxService {
   async prepareForDatabaseRestore(): Promise<void> {
     if (this.restorePending) throw dropboxError('conflict');
     this.restorePending = true;
+    this.refreshPromise = null;
     this.connectController?.abort();
     this.activeController?.abort();
     await this.activeJob;
   }
 
   completeDatabaseRestore(): { committed: true; cleanupPending: boolean } {
+    this.refreshPromise = null;
     let cleanupPending = false;
     try {
       deleteTokens();
@@ -1326,6 +1340,7 @@ class DropboxService {
       });
       if (this.restorePending) throw dropboxError('conflict');
       this.restorePending = true;
+      this.refreshPromise = null;
       prepared = true;
       await googleDrive.prepareForDatabaseRestore();
       drivePrepared = true;
@@ -1441,6 +1456,17 @@ class DropboxService {
     });
   }
 
+  private isActiveAccountRefresh(accountId: string, refreshTask: Promise<StoredTokens>): boolean {
+    return (
+      this.refreshPromise === refreshTask &&
+      !this.disconnecting &&
+      !this.restorePending &&
+      isDatabaseOpen() &&
+      readTokens()?.account_id === accountId &&
+      readSettings().dropbox_account_id === accountId
+    );
+  }
+
   private async authorizedClient(signal?: AbortSignal): Promise<DropboxClient> {
     assertNetworkAllowed();
     if (signal?.aborted) throw dropboxError('cancelled');
@@ -1452,7 +1478,8 @@ class DropboxService {
     let current = tokens;
     if (!tokens.access_token || tokens.expires_at < Date.now() + 60_000) {
       if (!this.refreshPromise) {
-        const refreshTask = (async () => {
+        let refreshTask!: Promise<StoredTokens>;
+        refreshTask = (async () => {
           const refreshed = await exchangeToken(
             new URLSearchParams({
               grant_type: 'refresh_token',
@@ -1460,8 +1487,12 @@ class DropboxService {
               client_id: appKey,
             }),
           ).catch((error) => {
-            if (getDropboxErrorCode(error) === 'reauth_required' && !this.disconnecting)
+            if (
+              getDropboxErrorCode(error) === 'reauth_required' &&
+              this.isActiveAccountRefresh(tokens.account_id, refreshTask)
+            ) {
               upsertSettings({ dropbox_last_error_code: 'reauth_required' });
+            }
             throw error;
           });
           const updated: StoredTokens = {
@@ -1469,11 +1500,7 @@ class DropboxService {
             refresh_token: refreshed.refresh_token || tokens.refresh_token,
             account_id: tokens.account_id,
           };
-          if (
-            !this.disconnecting &&
-            !this.restorePending &&
-            readTokens()?.account_id === tokens.account_id
-          ) {
+          if (this.isActiveAccountRefresh(tokens.account_id, refreshTask)) {
             writeTokens(updated);
           }
           return updated;
@@ -1522,6 +1549,10 @@ class DropboxService {
       const redirectUri = DROPBOX_REDIRECT_URI;
       let settled = false;
       const handleRequest = (request: http.IncomingMessage, response: http.ServerResponse) => {
+        if (settled) {
+          response.writeHead(409, { Connection: 'close' }).end();
+          return;
+        }
         let requestUrl: URL;
         try {
           requestUrl = new URL(request.url || '/', 'http://127.0.0.1');
@@ -1554,6 +1585,7 @@ class DropboxService {
           code && stateMatches
             ? () => resolve({ code, redirectUri, verifier: pkce.verifier })
             : () => reject(dropboxError('reauth_required')),
+          false,
         );
       };
       const server = http.createServer(handleRequest);
@@ -1563,22 +1595,28 @@ class DropboxService {
         OAUTH_TIMEOUT_MS,
       );
       const onAbort = () => finish(() => reject(dropboxError('cancelled')));
-      const finish = (complete: () => void) => {
+      const finish = (complete: () => void, forceClose = true) => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
         signal?.removeEventListener('abort', onAbort);
         server.close();
-        server.closeAllConnections?.();
+        if (forceClose) server.closeAllConnections?.();
+        else server.closeIdleConnections?.();
         if (ipv6Server) {
           ipv6Server.close();
-          ipv6Server.closeAllConnections?.();
+          if (forceClose) ipv6Server.closeAllConnections?.();
+          else ipv6Server.closeIdleConnections?.();
         }
         complete();
       };
       signal?.addEventListener('abort', onAbort, { once: true });
       server.on('error', () => finish(() => reject(dropboxError('conflict'))));
       server.listen(DROPBOX_REDIRECT_PORT, '127.0.0.1', () => {
+        if (settled) {
+          server.close();
+          return;
+        }
         // Best-effort IPv6 loopback listener so http://localhost works when resolved to ::1 first.
         const optionalIpv6 = http.createServer(handleRequest);
         optionalIpv6.on('error', () => {
@@ -1586,7 +1624,9 @@ class DropboxService {
           if (ipv6Server === optionalIpv6) ipv6Server = null;
         });
         ipv6Server = optionalIpv6;
-        optionalIpv6.listen({ host: '::1', port: DROPBOX_REDIRECT_PORT, ipv6Only: true });
+        optionalIpv6.listen({ host: '::1', port: DROPBOX_REDIRECT_PORT, ipv6Only: true }, () => {
+          if (settled) optionalIpv6.close();
+        });
         const authorization = new URL('https://www.dropbox.com/oauth2/authorize');
         authorization.search = new URLSearchParams({
           client_id: appKey,

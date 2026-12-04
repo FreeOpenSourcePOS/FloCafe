@@ -418,8 +418,14 @@ async function hardeningCases(tokenDir: string): Promise<void> {
       }),
     ),
   );
+  const conflictedManifest = '/FloCafe Backups/flo-manual-valid (conflicted copy).manifest.json';
+  const mismatchedDb = '/FloCafe Backups/flo-manual-other.db';
+  const mismatchedManifest = `${mismatchedDb}.manifest.json`;
   remote.set(validDb, Buffer.from('db-bytes'));
   remote.set(validManifest, validManifestPayload);
+  remote.set(conflictedManifest, validManifestPayload);
+  remote.set(mismatchedDb, Buffer.from('other-db'));
+  remote.set(mismatchedManifest, validManifestPayload);
   client.listFolder = async () => [
     {
       '.tag': 'file',
@@ -442,6 +448,27 @@ async function hardeningCases(tokenDir: string): Promise<void> {
       size: validManifestPayload.byteLength,
       server_modified: new Date().toISOString(),
     },
+    {
+      '.tag': 'file',
+      name: path.posix.basename(conflictedManifest),
+      path_lower: conflictedManifest.toLowerCase(),
+      size: validManifestPayload.byteLength,
+      server_modified: new Date().toISOString(),
+    },
+    {
+      '.tag': 'file',
+      name: path.posix.basename(mismatchedDb),
+      path_lower: mismatchedDb.toLowerCase(),
+      size: 8,
+      server_modified: new Date().toISOString(),
+    },
+    {
+      '.tag': 'file',
+      name: path.posix.basename(mismatchedManifest),
+      path_lower: mismatchedManifest.toLowerCase(),
+      size: validManifestPayload.byteLength,
+      server_modified: new Date().toISOString(),
+    },
   ];
   const originalDownload = client.download;
   client.download = async (remotePath: string) => {
@@ -451,7 +478,11 @@ async function hardeningCases(tokenDir: string): Promise<void> {
     throw Object.assign(new Error('missing'), { status: 404 });
   };
   const filteredList = await dropbox.listRemoteBackupsPage();
-  assertEqualOrThrow(filteredList.backups.length, 1, 'orphan manifest is filtered out');
+  assertEqualOrThrow(
+    filteredList.backups.length,
+    1,
+    'orphan, conflicted, and path-mismatched manifests are filtered out',
+  );
   assertEqualOrThrow(filteredList.backups[0].id, validDb, 'lowercase path_lower entry is matched');
   client.listFolder = listFolder;
   client.download = originalDownload;
@@ -684,16 +715,155 @@ async function hardeningCases(tokenDir: string): Promise<void> {
     client.upload = upload;
   }
 
-  // Invalid timezone in settings does not crash schedule evaluation.
-  setSetting('timezone', 'Invalid/Zone_Name');
-  setSetting('cloud_backup_schedule_type', 'daily');
-  setSetting('dropbox_last_backup_at', new Date().toISOString());
-  const dueResult = (dropbox as any).scheduleDue({
+  const dueNow = (dropbox as any).scheduleDue({
     timezone: 'Invalid/Zone_Name',
     cloud_backup_schedule_type: 'daily',
+    cloud_backup_daily_time: '00:00',
     dropbox_last_backup_at: new Date().toISOString(),
   });
-  assertEqualOrThrow(typeof dueResult, 'boolean', 'invalid timezone falls back to UTC cleanly');
+  assertEqualOrThrow(
+    dueNow,
+    false,
+    'invalid timezone falls back to UTC and respects daily cooldown for recent backup',
+  );
+  const dueOverdue = (dropbox as any).scheduleDue({
+    timezone: 'Invalid/Zone_Name',
+    cloud_backup_schedule_type: 'daily',
+    cloud_backup_daily_time: '00:00',
+    dropbox_last_backup_at: new Date(Date.now() - 25 * 60 * 60_000).toISOString(),
+  });
+  assertEqualOrThrow(
+    dueOverdue,
+    true,
+    'invalid timezone falls back to UTC and marks backup older than 24h due',
+  );
+
+  // Detached refresh failure after disconnect must not write stale reauth_required.
+  const prevFetch = global.fetch;
+  try {
+    bindAccount(tokenDir, 0);
+    let releaseRefresh!: () => void;
+    const refreshPending = new Promise<void>((resolve) => {
+      releaseRefresh = resolve;
+    });
+    global.fetch = (async () => {
+      await refreshPending;
+      return new Response('{"error":"invalid_grant"}', { status: 400 });
+    }) as typeof fetch;
+    const callerAbort = new AbortController();
+    const listPromise = dropbox.listRemoteBackupsPage({}, callerAbort.signal);
+    await new Promise((r) => setTimeout(r, 10));
+    callerAbort.abort();
+    const abortedCode = await listPromise.then(
+      () => null,
+      (error: unknown) => getDropboxErrorCode(error),
+    );
+    assertEqualOrThrow(abortedCode, 'cancelled', 'aborted caller detaches from refresh');
+    const disconnectAbort = new AbortController();
+    disconnectAbort.abort();
+    await dropbox.disconnect(disconnectAbort.signal);
+    releaseRefresh();
+    await new Promise((r) => setTimeout(r, 20));
+    assertEqualOrThrow(
+      dropbox.getStatus().last_error,
+      null,
+      'detached refresh failure does not write stale reauth_required after disconnect',
+    );
+    assertEqualOrThrow(
+      dropbox.getStatus().auth_state,
+      'disconnected',
+      'disconnected state stays disconnected after detached refresh fails',
+    );
+
+    // OAuth loopback callback flushes its 200 HTML response cleanly without resetting the socket.
+    let callbackStatus = 0;
+    let callbackBody = '';
+    let callbackDone: Promise<void> = Promise.resolve();
+    const prevOpenExternal = openExternal;
+    try {
+      openExternal = async (authUrl: string) => {
+        const state = new URL(authUrl).searchParams.get('state') || '';
+        callbackDone = (async () => {
+          const callbackUrl = `http://127.0.0.1:53134/oauth2callback?code=auth-code&state=${encodeURIComponent(state)}`;
+          const response = await prevFetch(callbackUrl);
+          callbackStatus = response.status;
+          callbackBody = await response.text();
+        })();
+        await callbackDone;
+      };
+      global.fetch = (async () =>
+        new Response(
+          JSON.stringify({
+            access_token: 'connected-access',
+            refresh_token: 'connected-refresh',
+            expires_in: 3600,
+            account_id: 'dbid:test',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )) as typeof fetch;
+      const connectedStatus = await dropbox.connect(undefined, true);
+      await callbackDone;
+      assertEqualOrThrow(connectedStatus.connected, true, 'OAuth loopback connect succeeds');
+      assertEqualOrThrow(callbackStatus, 200, 'OAuth callback returns HTTP 200');
+      assertOrThrow(
+        callbackBody.includes('Dropbox connected'),
+        'OAuth callback HTML response flushes intact to the browser',
+      );
+      await dropbox.disconnect();
+
+      // Aborting connect while server.listen is pending must not open external URL or leak port 53134.
+      let openedAfterAbort = false;
+      openExternal = async () => {
+        openedAfterAbort = true;
+      };
+      const connectAbort = new AbortController();
+      const abortedConnect = dropbox.connect(connectAbort.signal, true).then(
+        () => null,
+        (error: unknown) => getDropboxErrorCode(error),
+      );
+      connectAbort.abort();
+      assertEqualOrThrow(
+        await abortedConnect,
+        'cancelled',
+        'aborting pending loopback connect rejects with cancelled',
+      );
+      await new Promise((r) => setTimeout(r, 20));
+      assertEqualOrThrow(
+        openedAfterAbort,
+        false,
+        'aborted loopback connect does not invoke openExternal',
+      );
+
+      // Verify port 53134 is still free after the aborted connect.
+      let rebindStatus = 0;
+      let rebindDone: Promise<void> = Promise.resolve();
+      openExternal = async () => {
+        rebindDone = (async () => {
+          const response = await prevFetch(
+            'http://127.0.0.1:53134/oauth2callback?code=x&state=bad',
+          );
+          rebindStatus = response.status;
+          await response.text();
+        })();
+        await rebindDone;
+      };
+      const badStateCode = await dropbox.connect(undefined, true).then(
+        () => null,
+        (error: unknown) => getDropboxErrorCode(error),
+      );
+      await rebindDone;
+      assertEqualOrThrow(
+        badStateCode,
+        'reauth_required',
+        'subsequent connect binds port 53134 cleanly after aborted connect',
+      );
+      assertEqualOrThrow(rebindStatus, 200, 'error callback also flushes HTTP 200 cleanly');
+    } finally {
+      openExternal = prevOpenExternal;
+    }
+  } finally {
+    global.fetch = prevFetch;
+  }
 }
 
 async function main() {

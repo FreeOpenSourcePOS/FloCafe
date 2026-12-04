@@ -4515,7 +4515,7 @@
       "warning": "Cambiare server registra di nuovo questa cassa. Tutti i telefoni associati dovranno essere associati di nuovo.",
       "save": "Salva server",
       "confirm": "Passare a {url}? I telefoni associati smetteranno di funzionare e dovranno essere associati di nuovo.",
-      "invalid": "Inserisci un indirizzo https semplice, ad esempio https://connect.example.com."
+      "invalid": "Inserisci un indirizzo https semplice, ad esempio connect.example.com."
     },
     "errors": {
       "action": "Non ha funzionato. Riprova."

@@ -4515,7 +4515,7 @@
       "warning": "變更伺服器會重新註冊這台 POS。所有已配對的手機都必須重新配對。",
       "save": "儲存伺服器",
       "confirm": "切換到 {url}？已配對的手機將停止運作，必須重新配對。",
-      "invalid": "請輸入不含路徑的 https 位址，例如 https://connect.example.com。"
+      "invalid": "請輸入不含路徑的 https 位址，例如 connect.example.com。"
     },
     "errors": {
       "action": "操作未成功。請再試一次。"

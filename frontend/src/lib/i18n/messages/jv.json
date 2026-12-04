@@ -4515,7 +4515,7 @@
       "warning": "Ngganti server bakal ndaftarake maneh POS iki. Kabeh telpon sing kasambung kudu disambung maneh.",
       "save": "Simpen server",
       "confirm": "Pindhah menyang {url}? Telpon sing kasambung bakal mandheg bisa digunakake lan kudu disambung maneh.",
-      "invalid": "Lebokna alamat https polos, contone https://connect.example.com."
+      "invalid": "Lebokna alamat https polos, contone connect.example.com."
     },
     "errors": {
       "action": "Ora kasil. Coba maneh."

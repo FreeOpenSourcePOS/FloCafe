@@ -4515,7 +4515,7 @@
       "warning": "Canza sabar yana sake yi wa wannan POS rajista. Dole a sake haɗa duk wayoyin da aka haɗa.",
       "save": "Ajiye sabar",
       "confirm": "A koma {url}? Wayoyin da aka haɗa za su daina aiki kuma dole a sake haɗa su.",
-      "invalid": "Shigar da adireshin https mai sauƙi, misali https://connect.example.com."
+      "invalid": "Shigar da adireshin https mai sauƙi, misali connect.example.com."
     },
     "errors": {
       "action": "Bai yi aiki ba. Sake gwadawa."

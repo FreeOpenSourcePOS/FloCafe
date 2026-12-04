@@ -4515,7 +4515,7 @@
       "warning": "Sunucuyu değiştirmek bu kasayı yeniden kaydeder. Eşleşmiş tüm telefonların yeniden eşleşmesi gerekir.",
       "save": "Sunucuyu kaydet",
       "confirm": "{url} adresine geçilsin mi? Eşleşmiş telefonlar çalışmayı bırakır ve yeniden eşleşmelidir.",
-      "invalid": "Yol içermeyen bir https adresi girin, örneğin https://connect.example.com."
+      "invalid": "Yol içermeyen bir https adresi girin, örneğin connect.example.com."
     },
     "errors": {
       "action": "Olmadı. Lütfen tekrar deneyin."

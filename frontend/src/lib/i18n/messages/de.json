@@ -4515,7 +4515,7 @@
       "warning": "Beim Wechsel des Servers wird diese Kasse neu registriert. Alle gekoppelten Telefone müssen erneut gekoppelt werden.",
       "save": "Server speichern",
       "confirm": "Zu {url} wechseln? Gekoppelte Telefone funktionieren dann nicht mehr und müssen erneut gekoppelt werden.",
-      "invalid": "Geben Sie eine einfache https-Adresse ein, zum Beispiel https://connect.example.com."
+      "invalid": "Geben Sie eine einfache https-Adresse ein, zum Beispiel connect.example.com."
     },
     "errors": {
       "action": "Das hat nicht funktioniert. Versuchen Sie es erneut."

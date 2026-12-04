@@ -4515,7 +4515,7 @@
       "warning": "Mengganti server akan mendaftarkan ulang POS ini. Semua ponsel yang terhubung harus dihubungkan lagi.",
       "save": "Simpan server",
       "confirm": "Beralih ke {url}? Ponsel yang terhubung akan berhenti berfungsi dan harus dihubungkan lagi.",
-      "invalid": "Masukkan alamat https polos, misalnya https://connect.example.com."
+      "invalid": "Masukkan alamat https polos, misalnya connect.example.com."
     },
     "errors": {
       "action": "Tidak berhasil. Coba lagi."

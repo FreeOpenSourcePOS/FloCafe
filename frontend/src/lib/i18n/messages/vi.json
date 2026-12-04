@@ -4515,7 +4515,7 @@
       "warning": "Đổi máy chủ sẽ đăng ký lại máy POS này. Mọi điện thoại đã ghép nối phải ghép nối lại.",
       "save": "Lưu máy chủ",
       "confirm": "Chuyển sang {url}? Các điện thoại đã ghép nối sẽ ngừng hoạt động và phải ghép nối lại.",
-      "invalid": "Nhập địa chỉ https đơn giản, ví dụ https://connect.example.com."
+      "invalid": "Nhập địa chỉ https đơn giản, ví dụ connect.example.com."
     },
     "errors": {
       "action": "Không thành công. Hãy thử lại."

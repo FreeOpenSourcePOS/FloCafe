@@ -4515,7 +4515,7 @@
       "warning": "Door de server te wijzigen wordt deze kassa opnieuw geregistreerd. Alle gekoppelde telefoons moeten opnieuw koppelen.",
       "save": "Server opslaan",
       "confirm": "Overschakelen naar {url}? Gekoppelde telefoons werken dan niet meer en moeten opnieuw koppelen.",
-      "invalid": "Voer een kaal https-adres in, bijvoorbeeld https://connect.example.com."
+      "invalid": "Voer een kaal https-adres in, bijvoorbeeld connect.example.com."
     },
     "errors": {
       "action": "Dat is niet gelukt. Probeer het opnieuw."

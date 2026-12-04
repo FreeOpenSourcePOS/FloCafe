@@ -4515,7 +4515,7 @@
       "warning": "Trocar o servidor registra este PDV novamente. Todos os celulares pareados precisarão parear de novo.",
       "save": "Salvar servidor",
       "confirm": "Trocar para {url}? Os celulares pareados deixarão de funcionar e precisarão parear de novo.",
-      "invalid": "Informe um endereço https simples, por exemplo https://connect.example.com."
+      "invalid": "Informe um endereço https simples, por exemplo connect.example.com."
     },
     "errors": {
       "action": "Não funcionou. Tente novamente."

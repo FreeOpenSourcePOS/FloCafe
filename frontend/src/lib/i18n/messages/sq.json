@@ -4515,7 +4515,7 @@
       "warning": "Ndryshimi i serverit e regjistron përsëri këtë POS. Të gjithë telefonat e çiftuar duhet të çiftohen përsëri.",
       "save": "Ruaj serverin",
       "confirm": "Të kalohet te {url}? Telefonat e çiftuar do të ndalojnë së punuari dhe do të duhet të çiftohen përsëri.",
-      "invalid": "Fut një adresë të thjeshtë https, për shembull https://connect.example.com."
+      "invalid": "Fut një adresë të thjeshtë https, për shembull connect.example.com."
     },
     "errors": {
       "action": "Nuk funksionoi. Provo përsëri."

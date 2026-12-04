@@ -4515,7 +4515,7 @@
       "warning": "Al cambiar el servidor, este TPV se registra de nuevo. Todos los teléfonos vinculados deberán vincularse otra vez.",
       "save": "Guardar servidor",
       "confirm": "¿Cambiar a {url}? Los teléfonos vinculados dejarán de funcionar y deberán vincularse de nuevo.",
-      "invalid": "Introduce una dirección https sin ruta, por ejemplo https://connect.example.com."
+      "invalid": "Introduce una dirección https sin ruta, por ejemplo connect.example.com."
     },
     "errors": {
       "action": "No funcionó. Inténtalo de nuevo."

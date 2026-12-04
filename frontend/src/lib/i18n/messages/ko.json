@@ -4515,7 +4515,7 @@
       "warning": "서버를 변경하면 이 POS가 다시 등록됩니다. 페어링된 모든 휴대폰을 다시 페어링해야 합니다.",
       "save": "서버 저장",
       "confirm": "{url} 서버로 전환할까요? 페어링된 휴대폰은 작동하지 않게 되며 다시 페어링해야 합니다.",
-      "invalid": "경로 없는 https 주소를 입력하세요. 예: https://connect.example.com"
+      "invalid": "경로 없는 https 주소를 입력하세요. 예: connect.example.com"
     },
     "errors": {
       "action": "작동하지 않았습니다. 다시 시도하세요."

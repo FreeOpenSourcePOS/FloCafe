@@ -4515,7 +4515,7 @@
       "warning": "更改服务器会重新注册这台 POS。所有已配对的手机都必须重新配对。",
       "save": "保存服务器",
       "confirm": "切换到 {url}？已配对的手机将停止工作，必须重新配对。",
-      "invalid": "请输入不含路径的 https 地址，例如 https://connect.example.com。"
+      "invalid": "请输入不含路径的 https 地址，例如 connect.example.com。"
     },
     "errors": {
       "action": "操作未成功。请重试。"

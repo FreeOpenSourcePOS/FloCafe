@@ -4515,7 +4515,7 @@
       "warning": "Kapag nagpalit ng server, muling ire-rehistro ang POS na ito. Kailangang ipares muli ang lahat ng naipares na telepono.",
       "save": "I-save ang server",
       "confirm": "Lumipat sa {url}? Titigil sa paggana ang mga naipares na telepono at kailangang ipares muli.",
-      "invalid": "Maglagay ng simpleng https address, halimbawa https://connect.example.com."
+      "invalid": "Maglagay ng simpleng https address, halimbawa connect.example.com."
     },
     "errors": {
       "action": "Hindi gumana. Subukan ulit."

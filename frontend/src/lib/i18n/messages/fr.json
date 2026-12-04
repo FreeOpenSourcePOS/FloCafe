@@ -4515,7 +4515,7 @@
       "warning": "Changer de serveur réenregistre cette caisse. Tous les téléphones associés devront être associés de nouveau.",
       "save": "Enregistrer le serveur",
       "confirm": "Passer à {url} ? Les téléphones associés cesseront de fonctionner et devront être associés de nouveau.",
-      "invalid": "Saisissez une adresse https simple, par exemple https://connect.example.com."
+      "invalid": "Saisissez une adresse https simple, par exemple connect.example.com."
     },
     "errors": {
       "action": "Cela n’a pas fonctionné. Réessayez."

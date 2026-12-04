@@ -4515,7 +4515,7 @@
       "warning": "Changing the server registers this POS again. Every paired phone must be paired again.",
       "save": "Save server",
       "confirm": "Switch to {url}? Paired phones will stop working and must pair again.",
-      "invalid": "Enter a bare https address, for example https://connect.example.com."
+      "invalid": "Enter a bare https address, for example connect.example.com."
     },
     "errors": {
       "action": "That did not work. Try again."

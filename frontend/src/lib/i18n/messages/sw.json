@@ -4515,7 +4515,7 @@
       "warning": "Kubadilisha seva kunasajili POS hii upya. Simu zote zilizooanishwa lazima ziooanishwe upya.",
       "save": "Hifadhi seva",
       "confirm": "Badilisha kwenda {url}? Simu zilizooanishwa zitaacha kufanya kazi na lazima ziooanishwe upya.",
-      "invalid": "Weka anwani rahisi ya https, kwa mfano https://connect.example.com."
+      "invalid": "Weka anwani rahisi ya https, kwa mfano connect.example.com."
     },
     "errors": {
       "action": "Haikufanya kazi. Jaribu tena."

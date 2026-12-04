@@ -748,6 +748,7 @@ async function main() {
           }
           return [states[idx], setters[idx]];
         },
+        useCallback: (fn: any) => fn,
         useEffect: (effect: () => any, deps?: any[]) => {
           const idx = effectIdx++;
           const prev = effectEntries[idx];

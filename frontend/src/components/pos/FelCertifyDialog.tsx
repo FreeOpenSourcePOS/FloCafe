@@ -29,6 +29,8 @@ const RECEIVER_ERRORS = new Set<FelErrorCode>([
 /** Mounted once in the dashboard layout; shows the oldest bill waiting for certification. */
 export default function FelCertifyDialog() {
   const prompt = useFelPromptStore((state) => state.queue[0] ?? null);
+  const attachHost = useFelPromptStore((state) => state.attachHost);
+  useEffect(() => attachHost(), [attachHost]);
   if (!prompt) return null;
   return (
     <FelCertifyPrompt

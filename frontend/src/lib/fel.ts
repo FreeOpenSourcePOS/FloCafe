@@ -106,12 +106,20 @@ interface FelPrompt {
 
 interface FelPromptState {
   queue: FelPrompt[];
+  /** Mounted FelCertifyDialog hosts; with none, a prompt could never be answered. */
+  hosts: number;
+  attachHost: () => () => void;
   enqueue: (prompt: FelPrompt) => void;
   settle: (id: number, result: FelPrintCheck) => void;
 }
 
 export const useFelPromptStore = create<FelPromptState>()((set, get) => ({
   queue: [],
+  hosts: 0,
+  attachHost: () => {
+    set({ hosts: get().hosts + 1 });
+    return () => set({ hosts: Math.max(0, get().hosts - 1) });
+  },
   enqueue: (prompt) => set({ queue: [...get().queue, prompt] }),
   settle: (id, result) => {
     const prompt = get().queue.find((entry) => entry.id === id);
@@ -168,6 +176,10 @@ async function readFelView(bill: Bill): Promise<FelLookup> {
 }
 
 function prompt(bill: Bill, view: FelBillView, receptor: string | null, seed: FelPromptSeed) {
+  // Without a dialog host the bill cannot be certified here, so nothing is printed.
+  if (useFelPromptStore.getState().hosts === 0) {
+    return Promise.resolve<FelPrintCheck>({ bill: { ...bill, fel: view }, proceed: false });
+  }
   return new Promise<FelPrintCheck>((resolve) => {
     useFelPromptStore
       .getState()

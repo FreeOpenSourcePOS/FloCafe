@@ -1811,7 +1811,11 @@ async function run() {
       }
       return { data: {} };
     },
-    get: async () => ({ data: {} }),
+    // A tenant without FEL: the paid bill needs no electronic invoice before printing.
+    get: async (url: string) =>
+      url.startsWith('/fel/bills/')
+        ? { data: { status: 'not_required', numeroAcceso: null } }
+        : { data: {} },
   };
   mockPosSettingsStore.state.autoPrintBill = true;
   renderPOSPage(POSPage);

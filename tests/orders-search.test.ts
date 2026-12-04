@@ -189,6 +189,13 @@ test('OrdersPage renders Load More and fetches the next page when search is empt
   });
 
   const mocks: Record<string, unknown> = {
+    // These suites cover search and print plumbing on a tenant without FEL; the
+    // certify-before-print flow is covered by frontend/e2e/fel-checkout.spec.ts.
+    '@/lib/fel': {
+      ensureFelBeforePrint: async (bill: unknown) => ({ bill, proceed: true }),
+      certifyPaidBill: async () => undefined,
+      useFelErrorMessage: () => () => null,
+    },
     react: reactHooks,
     'react/jsx-runtime': {
       jsx: jsxElement,
@@ -607,6 +614,13 @@ test('FloorplanEditor View order navigates to /orders?table=<id> and OrdersPage 
   });
 
   const mocks: Record<string, unknown> = {
+    // These suites cover search and print plumbing on a tenant without FEL; the
+    // certify-before-print flow is covered by frontend/e2e/fel-checkout.spec.ts.
+    '@/lib/fel': {
+      ensureFelBeforePrint: async (bill: unknown) => ({ bill, proceed: true }),
+      certifyPaidBill: async () => undefined,
+      useFelErrorMessage: () => () => null,
+    },
     react: reactHooks,
     'react/jsx-runtime': {
       jsx: jsxElement,
@@ -1313,6 +1327,13 @@ test('OrdersPage unified tabs, conditional table filter, clear filters, cross-ta
   });
 
   const mocks: Record<string, unknown> = {
+    // These suites cover search and print plumbing on a tenant without FEL; the
+    // certify-before-print flow is covered by frontend/e2e/fel-checkout.spec.ts.
+    '@/lib/fel': {
+      ensureFelBeforePrint: async (bill: unknown) => ({ bill, proceed: true }),
+      certifyPaidBill: async () => undefined,
+      useFelErrorMessage: () => () => null,
+    },
     react: reactHooks,
     'react/jsx-runtime': {
       jsx: jsxElement,
@@ -2382,6 +2403,13 @@ test('OrdersPage.handlePrint fetches GET /bills/:id when order is absent from ac
   });
 
   const mocks: Record<string, unknown> = {
+    // These suites cover search and print plumbing on a tenant without FEL; the
+    // certify-before-print flow is covered by frontend/e2e/fel-checkout.spec.ts.
+    '@/lib/fel': {
+      ensureFelBeforePrint: async (bill: unknown) => ({ bill, proceed: true }),
+      certifyPaidBill: async () => undefined,
+      useFelErrorMessage: () => () => null,
+    },
     react: reactHooks,
     'react/jsx-runtime': {
       jsx: jsxElement,

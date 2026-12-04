@@ -2958,6 +2958,7 @@ export default function POSPage() {
     payments: PrepaidPayment[],
     walletAmount: number,
     discount: PrepaidDiscount | null,
+    felReceptor: string | null = null,
   ) => {
     setSubmitting(true);
     const originContext = readLiveSupportContext();
@@ -3507,6 +3508,7 @@ export default function POSPage() {
         false,
         undefined,
         originContext,
+        felReceptor,
       );
       if (!isSessionCurrent()) return;
       return {

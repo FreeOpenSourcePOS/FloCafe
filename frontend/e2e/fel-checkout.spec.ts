@@ -167,8 +167,15 @@ async function installPrintProbe(page: Page): Promise<void> {
   });
 }
 
-/** FEL flag, plus the paid bill read reporting that an invoice is still required. */
-async function simulateFel(page: Page, enabled: boolean): Promise<void> {
+/**
+ * FEL flag, plus the paid bill read reporting `paidFel` (by default: an invoice is
+ * still required; `null` is what the backend answers when its FEL lookup fails).
+ */
+async function simulateFel(
+  page: Page,
+  enabled: boolean,
+  paidFel: FelView | null = felView(),
+): Promise<void> {
   await page.route('**/api/settings/fel_enabled', (route) =>
     route.fulfill({
       json: { setting: { key: 'fel_enabled', value: enabled ? 'true' : 'false' } },
@@ -180,7 +187,7 @@ async function simulateFel(page: Page, enabled: boolean): Promise<void> {
       if (route.request().method() !== 'GET') return route.fallback();
       const response = await route.fetch();
       const body = await response.json();
-      if (enabled && body?.bill?.payment_status === 'paid') body.bill.fel = felView();
+      if (enabled && body?.bill?.payment_status === 'paid') body.bill.fel = paidFel;
       await route.fulfill({ response, json: body });
     },
   );
@@ -246,6 +253,18 @@ async function payInCash(page: Page): Promise<void> {
   if (await confirm.count()) await confirm.click();
   expect((await paid).status()).toBe(200);
   await page.getByRole('button', { name: 'Done', exact: true }).click();
+}
+
+async function setBillingType(request: APIRequestContext, billingType: string): Promise<string> {
+  const current = await request.get(`${BASE}/api/settings/business`, { headers: managerHeaders });
+  expect(current.ok()).toBeTruthy();
+  const business = await current.json();
+  const updated = await request.put(`${BASE}/api/settings/business`, {
+    headers: managerHeaders,
+    data: { ...business, billing_type: billingType },
+  });
+  expect(updated.ok()).toBeTruthy();
+  return business.billing_type as string;
 }
 
 function printedTickets(page: Page): Promise<string[]> {
@@ -388,6 +407,117 @@ test.describe('FEL checkout', () => {
     await dialog.getByTestId('fel-cancel').click();
     await expect(dialog).toHaveCount(0);
     expect(await printedTickets(page)).toEqual([]);
+  });
+
+  test('unreadable FEL state is certified before printing', async ({ page, request }) => {
+    const order = await createOrder(request, productId, 'FEL lookup failed');
+    await simulateFel(page, true, null);
+    const certify = felEndpoint(page, 'certify', [certifiedView('CF', 'Consumidor Final')]);
+    const releaseCertify = certify.hold(0);
+
+    await login(page);
+    await openCheckout(page, order.order_number);
+    await payInCash(page);
+
+    await expect.poll(() => certify.bodies.length).toBe(1);
+    expect(await printedTickets(page), 'no plain receipt while the state is unknown').toEqual([]);
+    releaseCertify();
+    await expect.poll(async () => (await printedTickets(page)).length).toBe(1);
+    expect((await printedTickets(page))[0]).toContain('E2E-AUTH-0001');
+    expect(certify.bodies).toEqual([{}]);
+    await expect(page.getByTestId('fel-certify-dialog')).toHaveCount(0);
+  });
+
+  test('unreadable FEL state on a tenant without FEL prints normally', async ({
+    page,
+    request,
+  }) => {
+    const order = await createOrder(request, productId, 'FEL lookup failed, not required');
+    await simulateFel(page, true, null);
+    const certify = felEndpoint(page, 'certify', [felView({ status: 'not_required' })]);
+    const releaseCertify = certify.hold(0);
+
+    await login(page);
+    await openCheckout(page, order.order_number);
+    await payInCash(page);
+
+    await expect.poll(() => certify.bodies.length).toBe(1);
+    await expect(page.getByTestId('fel-certify-dialog')).toHaveCount(0);
+    releaseCertify();
+    await expect.poll(async () => (await printedTickets(page)).length).toBe(1);
+    const [ticket] = await printedTickets(page);
+    expect(ticket).not.toContain('FACTURA');
+    expect(ticket).not.toContain('DOCUMENTO EN CONTINGENCIA');
+    await expect(page.getByTestId('fel-certify-dialog')).toHaveCount(0);
+  });
+
+  test('unreachable certifier after an unreadable state prints only in contingency', async ({
+    page,
+    request,
+  }) => {
+    const order = await createOrder(request, productId, 'FEL lookup failed, certify down');
+    await simulateFel(page, true, null);
+    let certifyCalls = 0;
+    await page.route('**/api/fel/bills/*/certify', (route) => {
+      certifyCalls += 1;
+      return route.fulfill({ status: 503, json: { error: 'Service unavailable' } });
+    });
+    const contingency = felEndpoint(page, 'contingency', [contingencyView]);
+
+    await login(page);
+    await openCheckout(page, order.order_number);
+    await payInCash(page);
+
+    const dialog = page.getByTestId('fel-certify-dialog');
+    await expect(dialog).toHaveAttribute('data-phase', 'pending');
+    await expect(dialog.getByTestId('fel-error')).toBeVisible();
+    expect(certifyCalls).toBe(1);
+    expect(await printedTickets(page)).toEqual([]);
+
+    await dialog.getByTestId('fel-retry').click();
+    await expect.poll(() => certifyCalls).toBe(2);
+    await expect(dialog).toHaveAttribute('data-phase', 'pending');
+    expect(await printedTickets(page)).toEqual([]);
+
+    await dialog.getByTestId('fel-contingency').click();
+    await expect.poll(async () => (await printedTickets(page)).length).toBe(1);
+    expect((await printedTickets(page))[0]).toContain('DOCUMENTO EN CONTINGENCIA');
+    expect(contingency.bodies).toEqual([{}]);
+    await expect(dialog).toHaveCount(0);
+  });
+
+  test('prepaid checkout sends the typed NIT and prints the invoice', async ({ page, request }) => {
+    const billingBefore = await setBillingType(request, 'prepaid');
+    try {
+      await simulateFel(page, true);
+      await page.route(
+        (url) => /^\/api\/fel\/bills\/\d+$/.test(url.pathname),
+        (route) =>
+          route.request().method() === 'GET'
+            ? route.fulfill({ json: felView() })
+            : route.fallback(),
+      );
+      const certify = felEndpoint(page, 'certify', [certifiedView('7654321', 'CLIENTE PREPAGO')]);
+
+      await login(page);
+      await page.goto(`${BASE}/pos`);
+      await page.getByTestId('pos-product-card').first().click();
+      const addToCart = page.getByRole('button', { name: /Add to Cart/ });
+      if (await addToCart.count()) await addToCart.click();
+      await page.getByRole('button', { name: 'Place Order' }).click();
+      const checkout = page.getByTestId('prepaid-checkout-modal');
+      await expect(checkout.getByRole('button', { name: /^Tax / })).toBeVisible();
+      await checkout.getByTestId('fel-nit-input').fill('7654321');
+      await checkout.getByRole('button', { name: 'Cash', exact: true }).click();
+      await checkout.getByRole('button', { name: /Confirm Payment/ }).click();
+
+      await expect.poll(async () => (await printedTickets(page)).length).toBe(1);
+      expect(certify.bodies).toEqual([{ receptor: '7654321' }]);
+      expect((await printedTickets(page))[0]).toContain('CLIENTE PREPAGO');
+      await expect(page.getByTestId('fel-certify-dialog')).toHaveCount(0);
+    } finally {
+      await setBillingType(request, billingBefore);
+    }
   });
 
   test('NIT field hidden when FEL disabled', async ({ page, request }) => {

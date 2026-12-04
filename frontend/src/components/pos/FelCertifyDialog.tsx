@@ -14,6 +14,7 @@ import {
   useFelErrorText,
   useFelPromptStore,
   type FelErrorCode,
+  type FelPromptSeed,
 } from '@/lib/fel';
 import type { Bill, FelBillView } from '@/lib/types';
 
@@ -35,6 +36,7 @@ export default function FelCertifyDialog() {
       id={prompt.id}
       bill={prompt.bill}
       receptor={prompt.receptor}
+      seed={prompt.seed}
     />
   );
 }
@@ -44,31 +46,50 @@ function initialNit(view: FelBillView, receptor: string | null): string {
   return nit.toUpperCase() === 'CF' ? '' : nit;
 }
 
+function initialState(
+  view: FelBillView,
+  seed: FelPromptSeed,
+  errorText: (code: FelErrorCode | null) => string,
+): { phase: Phase; message: string | null } {
+  if (seed.kind === 'failed') {
+    const code = felErrorCode(seed.error);
+    return {
+      phase: code && RECEIVER_ERRORS.has(code) ? 'rejected' : 'pending',
+      message: errorText(code),
+    };
+  }
+  if (view.status === 'rejected') {
+    return (view.lastError ?? '').startsWith('internal:')
+      ? { phase: 'review', message: null }
+      : { phase: 'rejected', message: view.lastError };
+  }
+  return { phase: seed.kind === 'certified' ? 'pending' : 'certifying', message: null };
+}
+
 function FelCertifyPrompt({
   id,
   bill,
   receptor,
+  seed,
 }: {
   id: number;
   bill: Bill & { fel: FelBillView };
   receptor: string | null;
+  seed: FelPromptSeed;
 }) {
   const tFel = useTranslations('fel');
   const settle = useFelPromptStore((state) => state.settle);
   const titleId = useId();
   const nitId = useId();
-  const startsRejected = bill.fel.status === 'rejected';
-  const startsInReview = startsRejected && (bill.fel.lastError ?? '').startsWith('internal:');
-  const [phase, setPhase] = useState<Phase>(
-    startsInReview ? 'review' : startsRejected ? 'rejected' : 'certifying',
-  );
-  const [message, setMessage] = useState<string | null>(
-    startsRejected && !startsInReview ? bill.fel.lastError : null,
-  );
+  const errorText = useFelErrorText();
+  const [initial] = useState(() => initialState(bill.fel, seed, errorText));
+  const [phase, setPhase] = useState<Phase>(initial.phase);
+  const [message, setMessage] = useState<string | null>(initial.message);
   const [nit, setNit] = useState(() => initialNit(bill.fel, receptor));
   // `undefined` keeps the receiver already stored on the document.
   const receptorArg = useRef<string | null | undefined>(receptor ?? undefined);
-  const started = useRef(false);
+  // Only a prompt that opens in `certifying` sends on its own; later sends are clicks.
+  const started = useRef(initial.phase !== 'certifying');
   const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -81,8 +102,6 @@ function FelCertifyPrompt({
     },
     [bill, id, settle],
   );
-
-  const errorText = useFelErrorText();
 
   const applyView = useCallback(
     (view: FelBillView) => {

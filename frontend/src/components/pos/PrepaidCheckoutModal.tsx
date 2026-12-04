@@ -51,6 +51,7 @@ import {
 } from '@/lib/discount-settings';
 import { ApproverSelect } from '@/components/ApproverSelect';
 import { useManagerApprovers } from '@/hooks/useManagerApprovers';
+import { FEL_CF_LIMIT, ensureFelBeforePrint, felReceptorFromInput, useFelEnabled } from '@/lib/fel';
 
 interface LoyaltySettings {
   loyalty_enabled: boolean;
@@ -110,13 +111,19 @@ interface Props {
   } | null;
   onCheckRecovery?: () => Promise<void>;
   onRegisterDismissHandler?: (handler?: () => boolean) => void;
-  onPrintBill?: (bill: Bill, reservedWindow?: Window | null) => Promise<void> | void;
+  onPrintBill?: (
+    bill: Bill,
+    reservedWindow?: Window | null,
+    felReceptor?: string | null,
+  ) => Promise<void> | void;
   reservePrintWindow?: () => Window | null | undefined;
   onClose: () => void;
+  /** `felReceptor` is the NIT typed at checkout (null = Consumidor Final). */
   onConfirm: (
     payments: PrepaidPayment[],
     walletAmount: number,
     discount: PrepaidDiscount | null,
+    felReceptor: string | null,
   ) => Promise<PrepaidSuccess | void> | void;
 }
 
@@ -172,6 +179,10 @@ export default function PrepaidCheckoutModal({
   const t = useTranslations('pos');
   const tCommon = useTranslations('common');
   const tOrders = useTranslations('orders');
+  const tFel = useTranslations('fel');
+  const felEnabled = useFelEnabled();
+  const [felNit, setFelNit] = useState('');
+  const felReceptor = felEnabled ? felReceptorFromInput(felNit) : null;
   const locale = useLocale();
   const currencyFmt = useFormatCurrency();
   const fmtNum = useFormatNumber();
@@ -203,7 +214,9 @@ export default function PrepaidCheckoutModal({
   const [printingReceipt, setPrintingReceipt] = useState(false);
   const doneButtonRef = useRef<HTMLButtonElement>(null);
   const inFlightRef = useRef(false);
-  const lastSubmissionRef = useRef<[PrepaidPayment[], number, PrepaidDiscount | null] | null>(null);
+  const lastSubmissionRef = useRef<
+    [PrepaidPayment[], number, PrepaidDiscount | null, string | null] | null
+  >(null);
   const locked = processing || Boolean(recovery);
   const [customMethods, setCustomMethods] = useState<CustomPaymentMethod[]>([]);
   const [cardTransactionIdRequired, setCardTransactionIdRequired] = useState(
@@ -828,10 +841,11 @@ export default function PrepaidCheckoutModal({
           }
         : null;
 
-    const submission: [PrepaidPayment[], number, PrepaidDiscount | null] = [
+    const submission: [PrepaidPayment[], number, PrepaidDiscount | null, string | null] = [
       splitLines,
       walletAmt,
       finalDiscount,
+      felReceptor,
     ];
     lastSubmissionRef.current = submission;
     Promise.resolve(onConfirm(...submission))
@@ -890,18 +904,20 @@ export default function PrepaidCheckoutModal({
     const reservedWindow = reservePrintWindow?.();
     setPrintingReceipt(true);
     try {
+      const receptor = lastSubmissionRef.current?.[3] ?? felReceptor;
       if (onPrintBill) {
-        await onPrintBill(success.bill, reservedWindow);
+        await onPrintBill(success.bill, reservedWindow, receptor);
         return;
       }
-      if (!currentTenant) {
+      const fel = currentTenant ? await ensureFelBeforePrint(success.bill, receptor) : null;
+      if (!currentTenant || !fel?.proceed) {
         if (reservedWindow && !reservedWindow.closed) reservedWindow.close();
         return;
       }
       const { usePrinterStore } = await import('@/hooks/usePrinter');
       await usePrinterStore
         .getState()
-        .printBill(success.bill, currentTenant, undefined, reservedWindow);
+        .printBill(fel.bill, currentTenant, undefined, reservedWindow);
       toast.success(tOrders('printReceipt'));
     } catch {
       toast.error(tOrders('printReceiptFailed'));
@@ -2167,6 +2183,34 @@ export default function PrepaidCheckoutModal({
               }}
               statusBanner={stationStatusBanner}
             >
+              {felEnabled && (
+                <div className="shrink-0 space-y-1">
+                  <label
+                    htmlFor="prepaid-fel-nit-input"
+                    className="block text-xs font-medium text-muted-foreground"
+                  >
+                    {tFel('nitPaymentLabel')}
+                  </label>
+                  <input
+                    id="prepaid-fel-nit-input"
+                    data-testid="fel-nit-input"
+                    value={felNit}
+                    maxLength={20}
+                    autoComplete="off"
+                    disabled={processing || Boolean(success)}
+                    onChange={(event) => setFelNit(event.target.value)}
+                    className="min-h-10 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 disabled:opacity-60"
+                  />
+                  {!felNit.trim() && remaining >= FEL_CF_LIMIT && (
+                    <p
+                      data-testid="fel-nit-required-hint"
+                      className="text-xs text-amber-700 dark:text-amber-300"
+                    >
+                      {tFel('nitRequiredHint')}
+                    </p>
+                  )}
+                </div>
+              )}
               <Button
                 onClick={handlePrimarySubmit}
                 disabled={confirmDisabled}

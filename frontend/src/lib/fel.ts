@@ -87,10 +87,20 @@ export interface FelPrintCheck {
   proceed: boolean;
 }
 
+/**
+ * How the dialog starts: `lookup` certifies (or shows a stored rejection) itself;
+ * `certified` and `failed` carry the outcome of a certify call already made.
+ */
+export type FelPromptSeed =
+  | { kind: 'lookup' }
+  | { kind: 'certified' }
+  | { kind: 'failed'; error: unknown };
+
 interface FelPrompt {
   id: number;
   bill: Bill & { fel: FelBillView };
   receptor: string | null;
+  seed: FelPromptSeed;
   resolve: (result: FelPrintCheck) => void;
 }
 
@@ -112,34 +122,93 @@ export const useFelPromptStore = create<FelPromptState>()((set, get) => ({
 
 let nextPromptId = 1;
 
-async function readFelView(bill: Bill): Promise<FelBillView | null> {
-  if (bill.fel !== undefined) return bill.fel;
-  if (bill.payment_status && !INVOICED_PAYMENT_STATUSES.has(bill.payment_status)) return null;
-  try {
-    const { data } = await api.get(`/fel/bills/${bill.id}`);
-    return data && typeof data.status === 'string' ? (data as FelBillView) : null;
-  } catch {
-    // A failed lookup must not stop the receipt; the backend reads stay fail-safe too.
-    return null;
+/** A placeholder for a paid bill whose FEL state could not be read. */
+export function unknownFelView(): FelBillView {
+  return {
+    status: 'none',
+    documentId: null,
+    serie: null,
+    preimpreso: null,
+    autorizacion: null,
+    certifiedAt: null,
+    numeroAcceso: null,
+    receptorNit: null,
+    receptorNombre: null,
+    lastError: null,
+    needsReview: false,
+    contingencyAgeHours: null,
+    print: null,
+  };
+}
+
+function asFelView(data: unknown): FelBillView | null {
+  return data && typeof (data as FelBillView).status === 'string' ? (data as FelBillView) : null;
+}
+
+function httpStatus(error: unknown): number | null {
+  const status = (error as { response?: { status?: unknown } } | null)?.response?.status;
+  return typeof status === 'number' ? status : null;
+}
+
+type FelLookup = { kind: 'view'; view: FelBillView } | { kind: 'absent' } | { kind: 'unknown' };
+
+async function readFelView(bill: Bill): Promise<FelLookup> {
+  if (bill.fel) return { kind: 'view', view: bill.fel };
+  if (bill.fel === undefined) {
+    try {
+      const { data } = await api.get(`/fel/bills/${bill.id}`);
+      const view = asFelView(data);
+      if (view) return { kind: 'view', view };
+    } catch (error) {
+      // A bill the backend does not know cannot carry an invoice.
+      if (httpStatus(error) === 404) return { kind: 'absent' };
+    }
   }
+  return { kind: 'unknown' };
+}
+
+function prompt(bill: Bill, view: FelBillView, receptor: string | null, seed: FelPromptSeed) {
+  return new Promise<FelPrintCheck>((resolve) => {
+    useFelPromptStore
+      .getState()
+      .enqueue({ id: nextPromptId++, bill: { ...bill, fel: view }, receptor, seed, resolve });
+  });
 }
 
 /**
  * Certifies a paid bill before its ticket is printed. Certified, contingency and
  * not-required bills return at once; otherwise FelCertifyDialog takes over and
- * `proceed` is false when the cashier closes it.
+ * `proceed` is false when the cashier closes it. A paid bill whose FEL state cannot
+ * be read asks the certify endpoint, which is authoritative, and never prints plain.
  */
 export async function ensureFelBeforePrint(
   bill: Bill,
   receptor: string | null,
 ): Promise<FelPrintCheck> {
-  const view = await readFelView(bill);
-  if (!view) return { bill, proceed: true };
-  const withView = { ...bill, fel: view };
-  if (!felNeedsCertification(view)) return { bill: withView, proceed: true };
-  return new Promise<FelPrintCheck>((resolve) => {
-    useFelPromptStore.getState().enqueue({ id: nextPromptId++, bill: withView, receptor, resolve });
-  });
+  if (bill.payment_status && !INVOICED_PAYMENT_STATUSES.has(bill.payment_status)) {
+    return { bill, proceed: true };
+  }
+  const lookup = await readFelView(bill);
+  if (lookup.kind === 'absent') return { bill, proceed: true };
+  if (lookup.kind === 'view') {
+    if (!felNeedsCertification(lookup.view)) {
+      return { bill: { ...bill, fel: lookup.view }, proceed: true };
+    }
+    return prompt(bill, lookup.view, receptor, { kind: 'lookup' });
+  }
+  let view: FelBillView | null = null;
+  try {
+    const { data } = await api.post(
+      `/fel/bills/${bill.id}/certify`,
+      receptor === null ? {} : { receptor },
+    );
+    view = asFelView(data);
+  } catch (error) {
+    return prompt(bill, unknownFelView(), receptor, { kind: 'failed', error });
+  }
+  if (!view) return prompt(bill, unknownFelView(), receptor, { kind: 'failed', error: null });
+  if (!felNeedsCertification(view)) return { bill: { ...bill, fel: view }, proceed: true };
+  return prompt(bill, view, receptor, { kind: 'certified' });
 }
 
 /** Runs ensureFelBeforePrint over one bill or a batch; any cancelled bill stops the print. */

@@ -15,7 +15,7 @@ endpoint, and the settings API rejects any other environment.
 
 | Part | Source | Responsibility |
 | --- | --- | --- |
-| HTTP client | [`ainnova-client.ts`](../../main/services/fel/ainnova-client.ts) | `GeneraDTERest` and `AnulaDTE` calls, Basic auth, timeout, parsing of `Resultado`. No business logic. |
+| HTTP client | [`ainnova-client.ts`](../../main/services/fel/ainnova-client.ts) | `GeneraDTERest` and `AnulaDTE` calls: `POST` with Basic auth and every service parameter (including the service user and password) in one `PARAMETROS` header of `<Name>value</Name>` pairs; timeout and parsing of `Resultado`. No business logic. |
 | Document builder | [`document-builder.ts`](../../main/services/fel/document-builder.ts) | Pure function from a bill source to the `DocElectronico` JSON, with `decimal.js` amounts. |
 | Bill source | [`bill-source.ts`](../../main/services/fel/bill-source.ts) | Reads persisted bill lines, charges, discount, and refunds into FEL lines. |
 | Service | [`fel-service.ts`](../../main/services/fel/fel-service.ts) | State machine, certify, contingency, void, reissue, receiver correction, print snapshots. |

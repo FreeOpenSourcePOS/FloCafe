@@ -27,6 +27,7 @@ Module._load = function (request: string, parent: unknown, isMain: boolean) {
   return originalLoad.apply(this, [request, parent, isMain]);
 };
 process.env.NODE_ENV = 'test';
+const { withAinnovaParams } = require('./helpers/ainnova-fake');
 process.env.FLO_E2E_DB_PATH = path.join(userData, 'upgrade.db');
 process.env.FLO_FEL_TIMEOUT_MS = '300';
 delete process.env.FLO_MATRIX_OFFLINE;
@@ -64,14 +65,14 @@ function startFakeAinnova(): Promise<{ url: string; server: any }> {
     req.on('data', (chunk: Buffer) => (raw += chunk));
     req.on('end', () => {
       const body = raw ? JSON.parse(raw) : null;
-      fake.requests.push({ service: req.headers.servicio, body });
+      fake.requests.push({ service: withAinnovaParams(req.headers).servicio, body });
       if (fake.mode === 'timeout') return;
       const reply = (payload: unknown) =>
         setTimeout(() => {
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify(payload));
         }, fake.delayMs);
-      if (req.headers.servicio === 'AnulaDTE') {
+      if (withAinnovaParams(req.headers).servicio === 'AnulaDTE') {
         reply({ Resultado: 'ANULADO' });
         return;
       }

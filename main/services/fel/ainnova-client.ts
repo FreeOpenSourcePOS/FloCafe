@@ -36,6 +36,17 @@ function toHeaderValue(value: string): string {
     .replace(/[^\x20-\x7e]/g, '?');
 }
 
+function xmlText(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/** Ainnova reads every service parameter from one PARAMETROS header of `<Name>value</Name>` pairs. */
+function parametros(entries: Array<[string, string]>): string {
+  return entries
+    .map(([name, value]) => `<${name}>${xmlText(toHeaderValue(value))}</${name}>`)
+    .join('');
+}
+
 function str(value: unknown): string {
   return typeof value === 'string' ? value : value == null ? '' : String(value);
 }
@@ -43,7 +54,7 @@ function str(value: unknown): string {
 async function post(
   url: string,
   auth: AinnovaAuth,
-  headers: Record<string, string>,
+  params: Array<[string, string]>,
   body: string,
   timeoutMs: number,
   signal?: AbortSignal,
@@ -60,11 +71,9 @@ async function post(
       redirect: 'error',
       signal: controller.signal,
       headers: {
-        'Content-Type': 'application/json',
+        'Content-Type': 'text/plain; charset=utf-8',
         Authorization: `Basic ${Buffer.from(`${auth.basicUser}:${auth.basicPass}`).toString('base64')}`,
-        Usuario: toHeaderValue(auth.wsUser),
-        Clave: toHeaderValue(auth.wsPass),
-        ...headers,
+        PARAMETROS: parametros(params),
       },
       body,
     });
@@ -111,6 +120,12 @@ function rejectionFrom(resultado: unknown): AinnovaResult<never> {
   return { kind: 'unavailable', message: 'Unexpected Ainnova result' };
 }
 
+function referenciaOf(doc: DocElectronico): string {
+  type WithHeader = { Encabezado?: { InfoDoc?: { Referencia?: unknown } } };
+  const inner = ((doc as { DocElectronico?: WithHeader }).DocElectronico ?? doc) as WithHeader;
+  return str(inner.Encabezado?.InfoDoc?.Referencia);
+}
+
 export async function generaDte(
   url: string,
   auth: AinnovaAuth,
@@ -122,14 +137,18 @@ export async function generaDte(
   const res = await post(
     url,
     auth,
-    {
-      Servicio: 'GeneraDTERest',
-      NitEmisor: toHeaderValue(h.nitEmisor),
-      Establecimiento: String(h.establecimiento),
-      TipoDoc: String(h.tipoDoc),
-      Maquina: toHeaderValue(h.maquina || '1'),
-      TipoRespuesta: 'R',
-    },
+    [
+      ['Servicio', 'GeneraDTERest'],
+      ['Usuario', auth.wsUser],
+      ['Clave', auth.wsPass],
+      ['TipoDoc', String(h.tipoDoc)],
+      ['NitEmisor', h.nitEmisor],
+      ['Establecimiento', String(h.establecimiento)],
+      ['Referencia', referenciaOf(doc)],
+      ['Maquina', h.maquina || '1'],
+      ['TipoRespuesta', 'R'],
+      ['OPCION', 'GeneraDTE'],
+    ],
     JSON.stringify({ DocElectronico: doc }),
     timeoutMs,
     signal,
@@ -173,15 +192,17 @@ export async function anulaDte(
   const res = await post(
     url,
     auth,
-    {
-      Servicio: 'AnulaDTE',
-      NitEmisor: toHeaderValue(p.nitEmisor),
-      Serie: toHeaderValue(p.serie),
-      Preimpreso: toHeaderValue(p.preimpreso),
-      NitComprador: toHeaderValue(p.nitComprador),
-      FechaAnulacion: toHeaderValue(p.fechaAnulacion),
-      MotivoAnulacion: toHeaderValue(p.motivo).slice(0, MOTIVO_MAX),
-    },
+    [
+      ['Servicio', 'AnulaDTE'],
+      ['Usuario', auth.wsUser],
+      ['Clave', auth.wsPass],
+      ['NitEmisor', p.nitEmisor],
+      ['Serie', p.serie],
+      ['Preimpreso', p.preimpreso],
+      ['NitComprador', p.nitComprador],
+      ['FechaAnulacion', p.fechaAnulacion],
+      ['MotivoAnulacion', toHeaderValue(p.motivo).slice(0, MOTIVO_MAX)],
+    ],
     '',
     timeoutMs,
   );

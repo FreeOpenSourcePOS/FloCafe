@@ -6,6 +6,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { assertEqualOrThrow, assertOrThrow } from './helpers/test-setup';
+import { withAinnovaParams } from './helpers/ainnova-fake';
 import {
   anulaDte,
   generaDte,
@@ -21,7 +22,9 @@ const auth: AinnovaAuth = {
   wsPass: 'ws-p',
 };
 const header = { nitEmisor: '1234567', establecimiento: 1, tipoDoc: 1, maquina: '1' };
-const doc = { Encabezado: { fake: true } } as unknown as DocElectronico;
+const doc = {
+  Encabezado: { InfoDoc: { Referencia: 'FC-abc12345-7-0' } },
+} as unknown as DocElectronico;
 const anulaParams = {
   nitEmisor: '1234567',
   serie: 'S1',
@@ -67,7 +70,19 @@ async function main(): Promise<void> {
 
   respond = (res) => json(res, okBody);
   const ok = await generaDte(url, auth, header, doc, 2000);
-  const h = captured!.headers;
+  const raw = captured!.headers;
+  assertEqualOrThrow(
+    raw.parametros,
+    '<Servicio>GeneraDTERest</Servicio><Usuario>ws-u</Usuario><Clave>ws-p</Clave><TipoDoc>1</TipoDoc>' +
+      '<NitEmisor>1234567</NitEmisor><Establecimiento>1</Establecimiento>' +
+      '<Referencia>FC-abc12345-7-0</Referencia><Maquina>1</Maquina><TipoRespuesta>R</TipoRespuesta>' +
+      '<OPCION>GeneraDTE</OPCION>',
+    'all service parameters travel in the single PARAMETROS header',
+  );
+  for (const name of ['servicio', 'usuario', 'clave', 'nitemisor']) {
+    assertEqualOrThrow(raw[name], undefined, `no separate ${name} header`);
+  }
+  const h = withAinnovaParams(raw);
   assertEqualOrThrow(
     h.authorization,
     `Basic ${Buffer.from('basic-u:basic-p').toString('base64')}`,
@@ -82,9 +97,9 @@ async function main(): Promise<void> {
   assertEqualOrThrow(h.tipodoc, '1', 'TipoDoc header');
   assertEqualOrThrow(h.maquina, '1', 'Maquina header');
   assertEqualOrThrow(
-    String(h['content-type']).startsWith('application/json'),
+    String(h['content-type']).startsWith('text/plain'),
     true,
-    'json content type',
+    'raw text content type, as Ainnova documents for the body',
   );
   assertEqualOrThrow(
     captured!.body,
@@ -132,11 +147,30 @@ async function main(): Promise<void> {
     json(res, { Resultado: { ERROR: 'NO EXISTE EL DOCUMENTO QUE SE DESEA ANULAR' } });
   const anuRej = await anulaDte(url, auth, anulaParams, 2000);
   assertOrThrow(anuRej.kind === 'rejected', 'anula ERROR object is rejected');
-  assertEqualOrThrow(captured!.headers.servicio, 'AnulaDTE', 'anula Servicio header');
-  assertEqualOrThrow(captured!.headers.serie, 'S1', 'Serie header');
-  assertEqualOrThrow(captured!.headers.preimpreso, '99', 'Preimpreso header');
-  assertEqualOrThrow(captured!.headers.nitcomprador, 'CF', 'NitComprador header');
-  assertEqualOrThrow(captured!.headers.fechaanulacion, '20250717', 'FechaAnulacion header');
+  assertEqualOrThrow(
+    captured!.headers.parametros,
+    '<Servicio>AnulaDTE</Servicio><Usuario>ws-u</Usuario><Clave>ws-p</Clave><NitEmisor>1234567</NitEmisor>' +
+      '<Serie>S1</Serie><Preimpreso>99</Preimpreso><NitComprador>CF</NitComprador>' +
+      '<FechaAnulacion>20250717</FechaAnulacion><MotivoAnulacion>Error de captura</MotivoAnulacion>',
+    'anula parameters travel in the single PARAMETROS header',
+  );
+  assertEqualOrThrow(
+    withAinnovaParams(captured!.headers).servicio,
+    'AnulaDTE',
+    'anula Servicio header',
+  );
+  assertEqualOrThrow(withAinnovaParams(captured!.headers).serie, 'S1', 'Serie header');
+  assertEqualOrThrow(withAinnovaParams(captured!.headers).preimpreso, '99', 'Preimpreso header');
+  assertEqualOrThrow(
+    withAinnovaParams(captured!.headers).nitcomprador,
+    'CF',
+    'NitComprador header',
+  );
+  assertEqualOrThrow(
+    withAinnovaParams(captured!.headers).fechaanulacion,
+    '20250717',
+    'FechaAnulacion header',
+  );
 
   respond = (res) => json(res, { Resultado: '\nDOCUMENTO ANULADO\n' });
   assertEqualOrThrow(
@@ -202,7 +236,7 @@ async function main(): Promise<void> {
 
   respond = (res) => json(res, { Resultado: '\nDOCUMENTO ANULADO\n' });
   await anulaDte(url, auth, { ...anulaParams, motivo: 'á'.repeat(300) }, 2000);
-  const motivo = String(captured!.headers.motivoanulacion);
+  const motivo = String(withAinnovaParams(captured!.headers).motivoanulacion);
   assertEqualOrThrow(motivo.length, 200, 'motivo truncated to 200');
   assertEqualOrThrow(motivo, 'a'.repeat(200), 'motivo accents stripped');
 

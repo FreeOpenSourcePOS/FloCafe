@@ -31,6 +31,7 @@ Module._load = function (request: string, parent: unknown, isMain: boolean) {
   return originalLoad.apply(this, [request, parent, isMain]);
 };
 process.env.NODE_ENV = 'test';
+const { withAinnovaParams } = require('./helpers/ainnova-fake');
 process.env.FLO_E2E_DB_PATH = path.join(userData, 'flo.db');
 process.env.FLO_FEL_TIMEOUT_MS = '300';
 delete process.env.FLO_MATRIX_OFFLINE;
@@ -72,9 +73,9 @@ function startFakeAinnova(): Promise<{ url: string; server: any }> {
     let raw = '';
     req.on('data', (chunk: Buffer) => (raw += chunk));
     req.on('end', () => {
-      const service = String(req.headers.servicio);
+      const service = String(withAinnovaParams(req.headers).servicio);
       const body = raw ? JSON.parse(raw) : null;
-      fake.requests.push({ service, headers: req.headers, body });
+      fake.requests.push({ service, headers: withAinnovaParams(req.headers), body });
       const reply = (payload: unknown) => {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify(payload));

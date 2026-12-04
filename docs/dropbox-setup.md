@@ -19,7 +19,8 @@ FloCafe's Master PIN is not a portable encryption key.
 5. Copy the app key. Do not add an app secret: a desktop application cannot keep one confidential.
 
 6. Under **OAuth 2 > Redirect URIs**, add `http://localhost:53134/oauth2callback`. Dropbox accepts
-   only an exactly registered URI, so FloCafe always listens on that port (`127.0.0.1` only).
+   only an exactly registered URI, so FloCafe always listens on loopback port `53134` (`127.0.0.1`,
+   plus a best-effort `::1` listener when IPv6 loopback is available).
 
 ## Configure the build
 

@@ -384,7 +384,8 @@ async function session(seedKind: 'copy' | 'sample') {
   db_.closeDatabase();
   clearJWTSecretCache();
   assertEqualOrThrow(
-    fs.existsSync(path.join(liveDir, 'flo.db-wal')) || fs.existsSync(path.join(liveDir, 'flo.db-shm')),
+    fs.existsSync(path.join(liveDir, 'flo.db-wal')) ||
+      fs.existsSync(path.join(liveDir, 'flo.db-shm')),
     false,
     'closing live database leaves no active WAL/SHM sidecars',
   );

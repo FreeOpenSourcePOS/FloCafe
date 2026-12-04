@@ -156,7 +156,7 @@ export function CloudBackupCard({ canManageDropbox }: { canManageDropbox: boolea
                   }}
                   className="rounded-lg bg-brand px-3 py-2 text-xs font-medium text-white disabled:opacity-50"
                 >
-                  {t('googleDriveBackupNow')}
+                  {t('createBackup')}
                 </button>
                 <button
                   type="button"

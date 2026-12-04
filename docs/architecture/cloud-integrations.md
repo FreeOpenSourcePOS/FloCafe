@@ -98,8 +98,8 @@ FloCafe version. Restore downloads both files and validates all four before usin
 database replacement path. Uploads larger than 8 MiB use Dropbox upload sessions. Retention removes
 only older automatic backups; manual backups are retained until explicitly deleted. A failed upload
 removes its database file when Dropbox is reachable, and neither a cancelled run nor a retention
-error counts as a failed backup. Disconnect stops any running job first and clears the local tokens
-even when Dropbox is unreachable. `dropbox_*` settings are not readable through the settings API.
+error counts as a failed backup. Disconnect stops any running connect flow or job first and clears the local tokens
+even when Dropbox is unreachable or remote revocation fails. `dropbox_*` settings are not readable through the settings API.
 
 The shared schedule supports an hourly interval, a store-local daily time, or a chosen weekday. It
 drives Dropbox only; Google Drive keeps its own frequency. Automatic triggers can run after day

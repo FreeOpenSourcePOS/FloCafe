@@ -25,11 +25,7 @@ import { clearJWTSecretCache } from '../security/jwt-secret';
 import { isDemoMode } from '../demo/runtime';
 import { getOfflineModeAbortSignal, isOfflineMode } from './offline-mode';
 import { recordStandaloneAudit, type AuditActor } from './audit-log';
-import {
-  createPkcePair,
-  googleDrive,
-  registerDatabaseRestoreParticipant,
-} from './google-drive';
+import { createPkcePair, googleDrive, registerDatabaseRestoreParticipant } from './google-drive';
 
 export const DROPBOX_RESTORE_CONFIRMATION = 'RESTORE DROPBOX BACKUP';
 export const DROPBOX_WARNING_SETTING = 'dropbox_warning_acknowledged';
@@ -841,7 +837,12 @@ class DropboxService {
   async connect(signal?: AbortSignal, warningAcknowledged = false): Promise<DropboxStatus> {
     if (!isDropboxConfigured()) throw dropboxError('configuration_unavailable');
     if (!secureStorageAvailable()) throw dropboxError('secure_storage_unavailable');
-    if (this.connectController || this.activeController || this.restorePending || this.disconnecting)
+    if (
+      this.connectController ||
+      this.activeController ||
+      this.restorePending ||
+      this.disconnecting
+    )
       throw dropboxError('conflict');
     if (!warningAcknowledged && readSettings()[DROPBOX_WARNING_SETTING] !== 'true')
       throw dropboxError('warning_acknowledgement_required');
@@ -935,7 +936,12 @@ class DropboxService {
   }
 
   startBackupJob(kind: DropboxBackupKind = 'manual', warningAcknowledged = false): DropboxStatus {
-    if (this.restorePending || this.disconnecting || this.connectController || this.activeController)
+    if (
+      this.restorePending ||
+      this.disconnecting ||
+      this.connectController ||
+      this.activeController
+    )
       throw dropboxError('conflict');
     const status = this.getStatus();
     if (!warningAcknowledged && !status.warning_acknowledged)
@@ -1070,7 +1076,12 @@ class DropboxService {
         (typeof input.expectedSha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(input.expectedSha256)))
     )
       throw dropboxError('restore_validation_failed');
-    if (this.restorePending || this.disconnecting || this.connectController || this.activeController)
+    if (
+      this.restorePending ||
+      this.disconnecting ||
+      this.connectController ||
+      this.activeController
+    )
       throw dropboxError('conflict');
     if (!this.getStatus().connected) throw dropboxError('not_connected');
     const job: DropboxJob = {

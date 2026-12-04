@@ -1934,10 +1934,7 @@ router.post(
   requirePermission('dropbox.manage'),
   asyncHandler(async (req: Request, res: Response) => {
     try {
-      const status = await trackHttpRequestWork(
-        req,
-        dropbox.disconnect(getHttpRequestSignal(req)),
-      );
+      const status = await trackHttpRequestWork(req, dropbox.disconnect(getHttpRequestSignal(req)));
       recordStandaloneAudit({ action: 'dropbox.disconnected' });
       return res.json(status);
     } catch (error) {

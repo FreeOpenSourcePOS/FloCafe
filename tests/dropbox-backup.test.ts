@@ -657,7 +657,11 @@ async function hardeningCases(tokenDir: string): Promise<void> {
         return new Response(JSON.stringify({ session_id: 'sess-1' }), { status: 200 });
       }
       return new Response(
-        JSON.stringify({ '.tag': 'file', name: 'café.db', path_display: '/FloCafe Backups/café.db' }),
+        JSON.stringify({
+          '.tag': 'file',
+          name: 'café.db',
+          path_display: '/FloCafe Backups/café.db',
+        }),
         { status: 200 },
       );
     }) as typeof fetch;

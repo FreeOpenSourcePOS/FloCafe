@@ -82,6 +82,34 @@ error code is persisted so the settings screen can explain the failure after a r
 
 **Demo mode.** The service is not started. Connecting, backing up, restoring and disconnecting are refused.
 
+## Unified backups and Dropbox
+
+Settings → Backup & Data begins with one Backups card showing local, Google Drive and Dropbox status.
+`GET /api/settings/cloud-backup` returns that combined status and the shared schedule. Local safety
+copies used for upload staging, migrations and restore recovery stay on the POS computer.
+
+Dropbox is optional and off by default. It uses OAuth 2.0 PKCE with a fixed-port loopback redirect,
+requests only the account and file scopes needed by an **App Folder** application, and stores refresh
+tokens in a separate `safeStorage`-encrypted file under `userData/dropbox/`. The build supplies only
+`DROPBOX_APP_KEY`; provisioning is documented in [Dropbox setup](../dropbox-setup.md).
+
+Each upload is paired with a manifest containing its byte count, SHA-256 digest, schema version and
+FloCafe version. Restore downloads both files and validates all four before using the ordinary
+database replacement path. Uploads larger than 8 MiB use Dropbox upload sessions. Retention removes
+only older automatic backups; manual backups are retained until explicitly deleted.
+
+The shared schedule supports an hourly interval, a store-local daily time, or a chosen weekday. It
+drives Dropbox only; Google Drive keeps its own frequency. Automatic triggers can run after day
+close, after a debounced domain change, and during graceful quit. Google Drive joins a trigger only
+when the owner has saved that trigger as on. The minimum interval counts failed attempts too, so a
+failing provider is not retried continuously. The schedule is set through the API; the settings card
+shows status, connect, back up now and disconnect. Both providers may be connected together. Three consecutive failures raise the backup banner, and a failed run emits the
+`backup.failed` domain event and sound alert.
+
+Offline mode cancels in-flight provider work. Demo mode starts neither provider and refuses network
+operations. Database restore prepares, completes, and releases both providers through the unified
+restore hooks, so transient credentials cannot survive replacement.
+
 ## Google Drive QR menu
 
 Settings → QR Menu publishes a customer-facing PDF from the catalog or replaces it with a merchant

@@ -182,6 +182,10 @@ a scope also needs the matching staff permission, and the key loses the scope if
 person loses that permission. See
 [the integration API](../architecture/cloud-integrations.md#integration-api).
 
+**Dropbox backups.** `dropbox.manage` is owner-only by default and controls connection, backup,
+retention, deletion and restore. A restore additionally requires the Master PIN and the exact
+confirmation phrase. `database.manage` continues to control local backup and database tools.
+
 **Demo mode.** Starting also needs the Master PIN, and every change is accepted from the POS
 computer only. See [Demo mode](../architecture/demo-mode.md#entering-and-leaving).
 

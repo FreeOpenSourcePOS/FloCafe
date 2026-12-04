@@ -2839,7 +2839,23 @@
     "tabOnlineOrdering": "آن لائن آرڈرنگ",
     "onlineOrderingTitle": "آن لائن آرڈرنگ",
     "onlineOrderingHint": "منتخب کریں کہ کاؤنٹر سے باہر سے آنے والے آرڈر کیسے لیے جائیں۔",
-    "tabAi": "AI اسسٹنٹ"
+    "tabAi": "AI اسسٹنٹ",
+    "cloudBackupConnected": "منسلک",
+    "cloudBackupDisconnected": "منسلک نہیں",
+    "cloudBackupFailureBanner": "کلاؤڈ بیک اپ بار بار ناکام ہوئے ہیں اور توجہ درکار ہے۔",
+    "cloudBackupJobState": "بیک اپ جاب: {state}",
+    "cloudBackupLoadFailed": "بیک اپ کی کیفیت لوڈ نہیں ہو سکی",
+    "cloudBackupLocalSafetyCopies": "عارضی اپ لوڈ فائلیں اور منتقلی و بحالی سے پہلے کی حفاظتی کاپیاں ہمیشہ اسی کمپیوٹر پر رہتی ہیں۔",
+    "cloudBackupsHint": "مقامی، Google Drive اور Dropbox بیک اپ کی کیفیت ایک جگہ۔",
+    "cloudBackupsTitle": "بیک اپس",
+    "cloudBackupUnencryptedWarning": "یہ آپ کے ڈیٹا بیس کی مکمل کاپی ہے اور FloCafe اسے خفیہ نہیں کرتا۔ کلاؤڈ اکاؤنٹ تک رسائی رکھنے والا کوئی بھی شخص گاہکوں، عملے اور ترتیبات کا ڈیٹا پڑھ سکتا ہے۔",
+    "dropboxBackupQueued": "Dropbox بیک اپ قطار میں ہے",
+    "dropboxAppFolderHint": "صرف FloCafe کا Dropbox ایپ فولڈر استعمال کرتا ہے۔ بیک اپ کلائنٹ کی طرف سے خفیہ نہیں کیے جاتے۔",
+    "dropboxConnect": "Dropbox کنیکٹ کریں",
+    "dropboxConnected": "Dropbox منسلک ہے",
+    "dropboxDisconnect": "منقطع کریں",
+    "dropboxDisconnected": "Dropbox منقطع ہے",
+    "dropboxNotConfigured": "اس بلڈ کے لیے Dropbox ترتیب نہیں دیا گیا۔"
   },
   "setup": {
     "alreadyCompleted": "اس انسٹال کا سیٹ اپ پہلے ہی مکمل ہو چکا ہے۔ سائن ان پر بھیج رہا ہے…",
@@ -3093,7 +3109,8 @@
       "integrationsManage": "API کلیدوں اور ویب ہکس کا انتظام",
       "channelOrdersManage": "چینل کے آرڈرز کا انتظام کریں",
       "aiUse": "AI اسسٹنٹ استعمال کریں",
-      "aiManage": "AI اسسٹنٹ اور اس کی فراہم کنندہ کلید ترتیب دیں"
+      "aiManage": "AI اسسٹنٹ اور اس کی فراہم کنندہ کلید ترتیب دیں",
+      "dropboxManage": "Dropbox بیک اپ کنیکٹ اور منظم کریں"
     },
     "editorSubtitle": "کردار کی طے شدہ ترتیبات ترتیب دیں یا ایک ملازم کے لیے استثنیٰ کریں۔ تبدیلیاں اس کے اگلے عمل پر لاگو ہوں گی۔",
     "roleDefaultsTab": "کردار کی طے شدہ ترتیبات",
@@ -3964,7 +3981,8 @@
       "channel_order_settings": "چینل آرڈر ترتیبات",
       "gateway": "آن لائن آرڈر گیٹ وے",
       "table_qr": "میز کا QR کوڈ",
-      "table_assist": "گاہک کی درخواست"
+      "table_assist": "گاہک کی درخواست",
+      "dropbox": "Dropbox بیک اپ"
     },
     "verb": {
       "created": "بنایا گیا",

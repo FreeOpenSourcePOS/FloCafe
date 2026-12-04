@@ -2839,7 +2839,23 @@
     "tabOnlineOrdering": "Online-Bestellung",
     "onlineOrderingTitle": "Online-Bestellung",
     "onlineOrderingHint": "Legen Sie fest, wie Bestellungen von außerhalb der Kasse angenommen werden.",
-    "tabAi": "KI-Assistent"
+    "tabAi": "KI-Assistent",
+    "cloudBackupConnected": "Verbunden",
+    "cloudBackupDisconnected": "Nicht verbunden",
+    "cloudBackupFailureBanner": "Cloud-Sicherungen schlagen wiederholt fehl und benötigen Aufmerksamkeit.",
+    "cloudBackupJobState": "Sicherungsauftrag: {state}",
+    "cloudBackupLoadFailed": "Sicherungsstatus konnte nicht geladen werden",
+    "cloudBackupLocalSafetyCopies": "Temporäre Upload-Dateien sowie Sicherheitskopien vor Migration und vor Wiederherstellung bleiben immer auf diesem Computer.",
+    "cloudBackupsHint": "Status der lokalen, Google-Drive- und Dropbox-Sicherungen an einem Ort.",
+    "cloudBackupsTitle": "Sicherungen",
+    "cloudBackupUnencryptedWarning": "Dies ist eine vollständige Kopie Ihrer Datenbank, die FloCafe nicht verschlüsselt. Jeder mit Zugriff auf das Cloud-Konto kann Kunden-, Personal- und Einstellungsdaten lesen.",
+    "dropboxBackupQueued": "Dropbox-Sicherung eingereiht",
+    "dropboxAppFolderHint": "Verwendet nur den Dropbox-App-Ordner von FloCafe. Sicherungen sind nicht clientseitig verschlüsselt.",
+    "dropboxConnect": "Dropbox verbinden",
+    "dropboxConnected": "Dropbox verbunden",
+    "dropboxDisconnect": "Trennen",
+    "dropboxDisconnected": "Dropbox getrennt",
+    "dropboxNotConfigured": "Dropbox ist für diese Version nicht konfiguriert."
   },
   "setup": {
     "alreadyCompleted": "Die Ersteinrichtung wurde bereits abgeschlossen. Weiterleitung zur Anmeldung…",
@@ -3093,7 +3109,8 @@
       "integrationsManage": "API-Schlüssel und Webhooks verwalten",
       "channelOrdersManage": "Kanalbestellungen verwalten",
       "aiUse": "KI-Assistent verwenden",
-      "aiManage": "KI-Assistent und dessen Anbieterschlüssel konfigurieren"
+      "aiManage": "KI-Assistent und dessen Anbieterschlüssel konfigurieren",
+      "dropboxManage": "Dropbox-Sicherungen verbinden und verwalten"
     },
     "editorSubtitle": "Konfigurieren Sie Rollenvorgaben oder legen Sie eine Ausnahme für ein Teammitglied fest. Änderungen gelten ab der nächsten Aktion.",
     "roleDefaultsTab": "Rollenvorgaben",
@@ -3964,7 +3981,8 @@
       "channel_order_settings": "Einstellungen für Kanalbestellungen",
       "gateway": "Gateway für Online-Bestellungen",
       "table_qr": "Tisch-QR-Code",
-      "table_assist": "Kundenanfrage"
+      "table_assist": "Kundenanfrage",
+      "dropbox": "Dropbox-Sicherung"
     },
     "verb": {
       "created": "Erstellt",

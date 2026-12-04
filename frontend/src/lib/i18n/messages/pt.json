@@ -2839,7 +2839,23 @@
     "tabOnlineOrdering": "Pedidos online",
     "onlineOrderingTitle": "Pedidos online",
     "onlineOrderingHint": "Escolha como os pedidos que chegam de fora do caixa são aceitos.",
-    "tabAi": "Assistente de IA"
+    "tabAi": "Assistente de IA",
+    "cloudBackupConnected": "Conectado",
+    "cloudBackupDisconnected": "Não conectado",
+    "cloudBackupFailureBanner": "Os backups na nuvem falharam repetidamente e precisam de atenção.",
+    "cloudBackupJobState": "Tarefa de backup: {state}",
+    "cloudBackupLoadFailed": "Não foi possível carregar o status dos backups",
+    "cloudBackupLocalSafetyCopies": "Os arquivos temporários de upload e as cópias de segurança anteriores à migração e à restauração sempre permanecem neste computador.",
+    "cloudBackupsHint": "Status dos backups locais, do Google Drive e do Dropbox em um só lugar.",
+    "cloudBackupsTitle": "Backups",
+    "cloudBackupUnencryptedWarning": "Esta é uma cópia completa do seu banco de dados e o FloCafe não a criptografa. Qualquer pessoa com acesso à conta na nuvem pode ler dados de clientes, equipe e configurações.",
+    "dropboxBackupQueued": "Backup no Dropbox na fila",
+    "dropboxAppFolderHint": "Usa somente a pasta de aplicativo do FloCafe no Dropbox. Os backups não são criptografados no cliente.",
+    "dropboxConnect": "Conectar ao Dropbox",
+    "dropboxConnected": "Dropbox conectado",
+    "dropboxDisconnect": "Desconectar",
+    "dropboxDisconnected": "Dropbox desconectado",
+    "dropboxNotConfigured": "O Dropbox não está configurado nesta versão."
   },
   "setup": {
     "alreadyCompleted": "A configuração já foi concluída nesta instalação. Redirecionando para o login…",
@@ -3093,7 +3109,8 @@
       "integrationsManage": "Gerenciar chaves de API e webhooks",
       "channelOrdersManage": "Gerenciar pedidos de canais",
       "aiUse": "Usar o assistente de IA",
-      "aiManage": "Configurar o assistente de IA e a chave do provedor"
+      "aiManage": "Configurar o assistente de IA e a chave do provedor",
+      "dropboxManage": "Conectar e gerenciar os backups do Dropbox"
     },
     "editorSubtitle": "Configure os padrões da função ou crie uma exceção para um funcionário. As alterações se aplicam na próxima ação dele.",
     "roleDefaultsTab": "Padrões da função",
@@ -3964,7 +3981,8 @@
       "channel_order_settings": "Configurações de pedidos de canais",
       "gateway": "Gateway de pedidos online",
       "table_qr": "Código QR da mesa",
-      "table_assist": "Pedido do cliente"
+      "table_assist": "Pedido do cliente",
+      "dropbox": "Backup no Dropbox"
     },
     "verb": {
       "created": "Criado",

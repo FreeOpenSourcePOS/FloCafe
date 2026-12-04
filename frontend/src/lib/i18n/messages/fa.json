@@ -2839,7 +2839,23 @@
     "tabOnlineOrdering": "سفارش آنلاین",
     "onlineOrderingTitle": "سفارش آنلاین",
     "onlineOrderingHint": "مشخص کنید سفارش‌هایی که از بیرون صندوق می‌رسند چگونه پذیرفته شوند.",
-    "tabAi": "دستیار هوش مصنوعی"
+    "tabAi": "دستیار هوش مصنوعی",
+    "cloudBackupConnected": "متصل",
+    "cloudBackupDisconnected": "متصل نیست",
+    "cloudBackupFailureBanner": "پشتیبان‌گیری ابری بارها ناموفق بوده و نیاز به بررسی دارد.",
+    "cloudBackupJobState": "وظیفه پشتیبان‌گیری: {state}",
+    "cloudBackupLoadFailed": "بارگیری وضعیت پشتیبان‌گیری ممکن نشد",
+    "cloudBackupLocalSafetyCopies": "فایل‌های موقت بارگذاری و نسخه‌های ایمنی پیش از مهاجرت و پیش از بازیابی همیشه روی همین رایانه می‌مانند.",
+    "cloudBackupsHint": "وضعیت پشتیبان‌گیری محلی، گوگل درایو و دراپ‌باکس در یک جا.",
+    "cloudBackupsTitle": "پشتیبان‌ها",
+    "cloudBackupUnencryptedWarning": "این یک نسخهٔ کامل از پایگاه دادهٔ شماست و FloCafe آن را رمزگذاری نمی‌کند. هر کسی که به حساب ابری دسترسی داشته باشد می‌تواند داده‌های مشتریان، کارکنان و تنظیمات را بخواند.",
+    "dropboxBackupQueued": "پشتیبان‌گیری Dropbox در صف قرار گرفت",
+    "dropboxAppFolderHint": "فقط از پوشه برنامه FloCafe در دراپ‌باکس استفاده می‌کند. پشتیبان‌ها در سمت کاربر رمزگذاری نمی‌شوند.",
+    "dropboxConnect": "اتصال دراپ‌باکس",
+    "dropboxConnected": "دراپ‌باکس متصل شد",
+    "dropboxDisconnect": "قطع اتصال",
+    "dropboxDisconnected": "اتصال دراپ‌باکس قطع شد",
+    "dropboxNotConfigured": "دراپ‌باکس برای این نسخه پیکربندی نشده است."
   },
   "setup": {
     "alreadyCompleted": "راه‌اندازی در این نصب پیش‌تر انجام شده است. در حال بازگشت به ورود…",
@@ -3093,7 +3109,8 @@
       "integrationsManage": "مدیریت کلیدهای API و وب‌هوک‌ها",
       "channelOrdersManage": "مدیریت سفارش‌های کانال‌ها",
       "aiUse": "استفاده از دستیار هوش مصنوعی",
-      "aiManage": "پیکربندی دستیار هوش مصنوعی و کلید ارائه‌دهنده"
+      "aiManage": "پیکربندی دستیار هوش مصنوعی و کلید ارائه‌دهنده",
+      "dropboxManage": "اتصال و مدیریت پشتیبان‌گیری دراپ‌باکس"
     },
     "editorSubtitle": "پیش‌فرض‌های نقش را پیکربندی کنید یا برای یک کارمند استثنا ایجاد کنید. تغییرات در اقدام بعدی او اعمال می‌شود.",
     "roleDefaultsTab": "پیش‌فرض‌های نقش",
@@ -3964,7 +3981,8 @@
       "channel_order_settings": "تنظیمات سفارش‌های کانال‌ها",
       "gateway": "دروازه سفارش آنلاین",
       "table_qr": "کد QR میز",
-      "table_assist": "درخواست مشتری"
+      "table_assist": "درخواست مشتری",
+      "dropbox": "پشتیبان Dropbox"
     },
     "verb": {
       "created": "ساخته‌شده",

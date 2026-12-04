@@ -2839,7 +2839,23 @@
     "tabOnlineOrdering": "الطلب عبر الإنترنت",
     "onlineOrderingTitle": "الطلب عبر الإنترنت",
     "onlineOrderingHint": "اختر كيف تُقبل الطلبات الواردة من خارج الصندوق.",
-    "tabAi": "مساعد الذكاء الاصطناعي"
+    "tabAi": "مساعد الذكاء الاصطناعي",
+    "cloudBackupConnected": "متصل",
+    "cloudBackupDisconnected": "غير متصل",
+    "cloudBackupFailureBanner": "فشلت النسخ الاحتياطية السحابية مراراً وتحتاج إلى انتباه.",
+    "cloudBackupJobState": "مهمة النسخ الاحتياطي: {state}",
+    "cloudBackupLoadFailed": "تعذّر تحميل حالة النسخ الاحتياطية",
+    "cloudBackupLocalSafetyCopies": "تبقى ملفات الرفع المؤقتة ونسخ الأمان السابقة للترحيل والاستعادة دائماً على هذا الكمبيوتر.",
+    "cloudBackupsHint": "حالة النسخ الاحتياطية المحلية وعلى Google Drive وDropbox في مكان واحد.",
+    "cloudBackupsTitle": "النسخ الاحتياطية",
+    "cloudBackupUnencryptedWarning": "هذه نسخة كاملة من قاعدة بياناتك ولا يقوم FloCafe بتشفيرها. يمكن لأي شخص يملك حق الوصول إلى الحساب السحابي قراءة بيانات العملاء والموظفين والإعدادات.",
+    "dropboxBackupQueued": "تمت إضافة نسخة Dropbox الاحتياطية إلى قائمة الانتظار",
+    "dropboxAppFolderHint": "يستخدم مجلد تطبيق FloCafe في Dropbox فقط. النسخ الاحتياطية غير مشفّرة من جهة العميل.",
+    "dropboxConnect": "ربط Dropbox",
+    "dropboxConnected": "Dropbox متصل",
+    "dropboxDisconnect": "قطع الاتصال",
+    "dropboxDisconnected": "Dropbox غير متصل",
+    "dropboxNotConfigured": "لم يتم إعداد Dropbox لهذا الإصدار."
   },
   "setup": {
     "alreadyCompleted": "تم الانتهاء من عملية الإعداد في هذا التثبيت. يتم إعادة التوجيه إلى صفحة تسجيل الدخول…",
@@ -3093,7 +3109,8 @@
       "integrationsManage": "إدارة مفاتيح API وإشعارات الويب",
       "channelOrdersManage": "إدارة طلبات القنوات",
       "aiUse": "استخدام مساعد الذكاء الاصطناعي",
-      "aiManage": "إعداد مساعد الذكاء الاصطناعي ومفتاح مزوّده"
+      "aiManage": "إعداد مساعد الذكاء الاصطناعي ومفتاح مزوّده",
+      "dropboxManage": "ربط النسخ الاحتياطية على Dropbox وإدارتها"
     },
     "editorSubtitle": "قم بتكوين إعدادات الأدوار الافتراضية أو أنشئ استثناءً لموظف واحد. يتم تطبيق التغييرات على إجراءاته التالية.",
     "roleDefaultsTab": "إعدادات الدور",
@@ -3964,7 +3981,8 @@
       "channel_order_settings": "إعدادات طلبات القنوات",
       "gateway": "بوابة الطلبات عبر الإنترنت",
       "table_qr": "رمز QR للطاولة",
-      "table_assist": "طلب زبون"
+      "table_assist": "طلب زبون",
+      "dropbox": "نسخة Dropbox الاحتياطية"
     },
     "verb": {
       "created": "تم إنشاؤه",

@@ -2839,7 +2839,23 @@
     "tabOnlineOrdering": "Yin odar ta intanet",
     "onlineOrderingTitle": "Yin odar ta intanet",
     "onlineOrderingHint": "Zaɓi yadda ake karɓar odar da ke zuwa daga wajen mai karɓar kuɗi.",
-    "tabAi": "Mataimakin AI"
+    "tabAi": "Mataimakin AI",
+    "cloudBackupConnected": "An haɗa",
+    "cloudBackupDisconnected": "Ba a haɗa ba",
+    "cloudBackupFailureBanner": "Ajiyar madadi ta gajimare ta gaza akai-akai kuma tana buƙatar kulawa.",
+    "cloudBackupJobState": "Aikin ajiyar madadi: {state}",
+    "cloudBackupLoadFailed": "Ba a iya loda matsayin ajiyar madadi ba",
+    "cloudBackupLocalSafetyCopies": "Fayilolin loda na wucin gadi da kwafin tsaro kafin ƙaura da kafin maidowa suna zama a wannan kwamfutar koyaushe.",
+    "cloudBackupsHint": "Matsayin ajiyar madadi na gida, Google Drive, da Dropbox a wuri guda.",
+    "cloudBackupsTitle": "Ajiyar madadi",
+    "cloudBackupUnencryptedWarning": "Wannan cikakken kwafin bayanan ku ne kuma FloCafe ba ya ɓoye shi. Duk wanda ke da damar shiga asusun gajimare zai iya karanta bayanan abokan ciniki, ma'aikata da saituna.",
+    "dropboxBackupQueued": "An saka ajiyar Dropbox a layi",
+    "dropboxAppFolderHint": "Yana amfani da Babban Fayil na Manhaja na Dropbox na FloCafe kawai. Ba a ɓoye ajiyar madadi a gefen abokin ciniki.",
+    "dropboxConnect": "Haɗa Dropbox",
+    "dropboxConnected": "An haɗa Dropbox",
+    "dropboxDisconnect": "Cire haɗi",
+    "dropboxDisconnected": "An cire haɗin Dropbox",
+    "dropboxNotConfigured": "Ba a saita Dropbox don wannan sigar ba."
   },
   "setup": {
     "alreadyCompleted": "An riga an kammala saitin farko a wannan manhajar da aka girka. Ana turawa zuwa shafin shiga…",
@@ -3093,7 +3109,8 @@
       "integrationsManage": "Sarrafa makullan API da webhook",
       "channelOrdersManage": "Sarrafa odar tashoshi",
       "aiUse": "Yi amfani da mataimakin AI",
-      "aiManage": "Saita mataimakin AI da makullin mai samar da shi"
+      "aiManage": "Saita mataimakin AI da makullin mai samar da shi",
+      "dropboxManage": "Haɗa da sarrafa ajiyar madadi ta Dropbox"
     },
     "editorSubtitle": "Saita izinin asali na matsayi ko yi keɓancewa ga ma'aikaci ɗaya. Sauye-sauye suna aiki a matakinsu na gaba.",
     "roleDefaultsTab": "Asalin matsayi",
@@ -3964,7 +3981,8 @@
       "channel_order_settings": "Saitunan odar tashoshi",
       "gateway": "Ƙofar odar ta yanar gizo",
       "table_qr": "Lambar QR ta tebur",
-      "table_assist": "Buƙatar abokin ciniki"
+      "table_assist": "Buƙatar abokin ciniki",
+      "dropbox": "Ajiyar Dropbox"
     },
     "verb": {
       "created": "An ƙirƙira",

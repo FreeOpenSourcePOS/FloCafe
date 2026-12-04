@@ -2839,7 +2839,23 @@
     "tabOnlineOrdering": "Онлайн-замовлення",
     "onlineOrderingTitle": "Онлайн-замовлення",
     "onlineOrderingHint": "Виберіть, як приймаються замовлення, що надходять не з каси.",
-    "tabAi": "ШІ-асистент"
+    "tabAi": "ШІ-асистент",
+    "cloudBackupConnected": "Підключено",
+    "cloudBackupDisconnected": "Не підключено",
+    "cloudBackupFailureBanner": "Хмарні резервні копії неодноразово завершувалися помилкою і потребують уваги.",
+    "cloudBackupJobState": "Завдання резервного копіювання: {state}",
+    "cloudBackupLoadFailed": "Не вдалося завантажити стан резервних копій",
+    "cloudBackupLocalSafetyCopies": "Тимчасові файли завантаження, а також копії безпеки перед міграцією та перед відновленням завжди залишаються на цьому комп'ютері.",
+    "cloudBackupsHint": "Стан локальних копій, Google Drive і Dropbox в одному місці.",
+    "cloudBackupsTitle": "Резервні копії",
+    "cloudBackupUnencryptedWarning": "Це повна копія вашої бази даних, і FloCafe її не шифрує. Будь-хто з доступом до хмарного облікового запису може читати дані клієнтів, персоналу та налаштування.",
+    "dropboxBackupQueued": "Резервне копіювання в Dropbox поставлено в чергу",
+    "dropboxAppFolderHint": "Використовується лише папка застосунку FloCafe в Dropbox. Резервні копії не шифруються на стороні клієнта.",
+    "dropboxConnect": "Підключити Dropbox",
+    "dropboxConnected": "Dropbox підключено",
+    "dropboxDisconnect": "Відключити",
+    "dropboxDisconnected": "Dropbox відключено",
+    "dropboxNotConfigured": "Dropbox не налаштовано для цієї збірки."
   },
   "setup": {
     "alreadyCompleted": "Налаштування на цьому пристрої вже завершено. Перенаправлення на екран входу…",
@@ -3093,7 +3109,8 @@
       "integrationsManage": "Керування ключами API та вебхуками",
       "channelOrdersManage": "Керування замовленнями з каналів",
       "aiUse": "Використання ШІ-асистента",
-      "aiManage": "Налаштування ШІ-асистента та ключа його провайдера"
+      "aiManage": "Налаштування ШІ-асистента та ключа його провайдера",
+      "dropboxManage": "Підключення та керування резервними копіями Dropbox"
     },
     "editorSubtitle": "Налаштуйте типові дозволи ролі або створіть виняток для окремого співробітника. Зміни застосовуються з наступної дії.",
     "roleDefaultsTab": "Типові дозволи ролі",
@@ -3964,7 +3981,8 @@
       "channel_order_settings": "Налаштування замовлень із каналів",
       "gateway": "Шлюз онлайн-замовлень",
       "table_qr": "QR-код столу",
-      "table_assist": "Запит гостя"
+      "table_assist": "Запит гостя",
+      "dropbox": "Копія в Dropbox"
     },
     "verb": {
       "created": "Створено",

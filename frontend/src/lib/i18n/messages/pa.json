@@ -2839,7 +2839,23 @@
     "tabOnlineOrdering": "ਆਨਲਾਈਨ ਆਰਡਰਿੰਗ",
     "onlineOrderingTitle": "ਆਨਲਾਈਨ ਆਰਡਰਿੰਗ",
     "onlineOrderingHint": "ਚੁਣੋ ਕਿ ਕਾਊਂਟਰ ਤੋਂ ਬਾਹਰੋਂ ਆਉਂਦੇ ਆਰਡਰ ਕਿਵੇਂ ਲਏ ਜਾਣ।",
-    "tabAi": "AI ਸਹਾਇਕ"
+    "tabAi": "AI ਸਹਾਇਕ",
+    "cloudBackupConnected": "ਜੁੜਿਆ ਹੋਇਆ",
+    "cloudBackupDisconnected": "ਜੁੜਿਆ ਨਹੀਂ",
+    "cloudBackupFailureBanner": "ਕਲਾਊਡ ਬੈਕਅੱਪ ਵਾਰ-ਵਾਰ ਅਸਫਲ ਹੋਏ ਹਨ ਅਤੇ ਧਿਆਨ ਦੀ ਲੋੜ ਹੈ।",
+    "cloudBackupJobState": "ਬੈਕਅੱਪ ਕੰਮ: {state}",
+    "cloudBackupLoadFailed": "ਬੈਕਅੱਪ ਸਥਿਤੀ ਲੋਡ ਨਹੀਂ ਹੋ ਸਕੀ",
+    "cloudBackupLocalSafetyCopies": "ਅਸਥਾਈ ਅੱਪਲੋਡ ਫਾਈਲਾਂ ਅਤੇ ਮਾਈਗ੍ਰੇਸ਼ਨ ਤੇ ਰੀਸਟੋਰ ਤੋਂ ਪਹਿਲਾਂ ਦੀਆਂ ਸੁਰੱਖਿਆ ਕਾਪੀਆਂ ਹਮੇਸ਼ਾ ਇਸੇ ਕੰਪਿਊਟਰ 'ਤੇ ਰਹਿੰਦੀਆਂ ਹਨ।",
+    "cloudBackupsHint": "ਸਥਾਨਕ, Google Drive ਅਤੇ Dropbox ਬੈਕਅੱਪ ਦੀ ਸਥਿਤੀ ਇੱਕੋ ਥਾਂ।",
+    "cloudBackupsTitle": "ਬੈਕਅੱਪ",
+    "cloudBackupUnencryptedWarning": "ਇਹ ਤੁਹਾਡੇ ਡੇਟਾਬੇਸ ਦੀ ਪੂਰੀ ਕਾਪੀ ਹੈ ਅਤੇ FloCafe ਇਸਨੂੰ ਐਨਕ੍ਰਿਪਟ ਨਹੀਂ ਕਰਦਾ। ਕਲਾਊਡ ਖਾਤੇ ਤੱਕ ਪਹੁੰਚ ਵਾਲਾ ਕੋਈ ਵੀ ਵਿਅਕਤੀ ਗਾਹਕ, ਸਟਾਫ਼ ਅਤੇ ਸੈਟਿੰਗਾਂ ਦਾ ਡੇਟਾ ਪੜ੍ਹ ਸਕਦਾ ਹੈ।",
+    "dropboxBackupQueued": "Dropbox ਬੈਕਅੱਪ ਕਤਾਰ ਵਿੱਚ ਹੈ",
+    "dropboxAppFolderHint": "ਸਿਰਫ਼ FloCafe ਦਾ Dropbox ਐਪ ਫੋਲਡਰ ਵਰਤਦਾ ਹੈ। ਬੈਕਅੱਪ ਕਲਾਇੰਟ-ਸਾਈਡ 'ਤੇ ਐਨਕ੍ਰਿਪਟ ਨਹੀਂ ਹੁੰਦੇ।",
+    "dropboxConnect": "Dropbox ਕਨੈਕਟ ਕਰੋ",
+    "dropboxConnected": "Dropbox ਜੁੜਿਆ ਹੈ",
+    "dropboxDisconnect": "ਡਿਸਕਨੈਕਟ ਕਰੋ",
+    "dropboxDisconnected": "Dropbox ਡਿਸਕਨੈਕਟ ਹੈ",
+    "dropboxNotConfigured": "ਇਸ ਬਿਲਡ ਲਈ Dropbox ਸੰਰਚਿਤ ਨਹੀਂ ਹੈ।"
   },
   "setup": {
     "alreadyCompleted": "ਇਸ ਇੰਸਟਾਲ ਉੱਤੇ ਸੈੱਟਅੱਪ ਪਹਿਲਾਂ ਹੀ ਪੂਰਾ ਹੋ ਚੁੱਕਾ ਹੈ। ਲੌਗਇਨ ਉੱਤੇ ਭੇਜਿਆ ਜਾ ਰਿਹਾ ਹੈ…",
@@ -3093,7 +3109,8 @@
       "integrationsManage": "API ਕੁੰਜੀਆਂ ਅਤੇ ਵੈੱਬਹੁੱਕ ਪ੍ਰਬੰਧਨ",
       "channelOrdersManage": "ਚੈਨਲ ਦੇ ਆਰਡਰ ਪ੍ਰਬੰਧਿਤ ਕਰੋ",
       "aiUse": "AI ਸਹਾਇਕ ਵਰਤੋ",
-      "aiManage": "AI ਸਹਾਇਕ ਅਤੇ ਉਸਦੀ ਪ੍ਰਦਾਤਾ ਕੁੰਜੀ ਸੰਰਚਿਤ ਕਰੋ"
+      "aiManage": "AI ਸਹਾਇਕ ਅਤੇ ਉਸਦੀ ਪ੍ਰਦਾਤਾ ਕੁੰਜੀ ਸੰਰਚਿਤ ਕਰੋ",
+      "dropboxManage": "Dropbox ਬੈਕਅੱਪ ਕਨੈਕਟ ਅਤੇ ਪ੍ਰਬੰਧਿਤ ਕਰੋ"
     },
     "editorSubtitle": "ਭੂਮਿਕਾ ਦੀਆਂ ਡਿਫੌਲਟ ਸੈਟਿੰਗਾਂ ਕੌਂਫਿਗਰ ਕਰੋ ਜਾਂ ਕਿਸੇ ਇੱਕ ਸਟਾਫ ਮੈਂਬਰ ਲਈ ਛੋਟ ਬਣਾਓ। ਬਦਲਾਅ ਉਹਨਾਂ ਦੀ ਅਗਲੀ ਕਾਰਵਾਈ ਉੱਤੇ ਲਾਗੂ ਹੁੰਦੇ ਹਨ।",
     "roleDefaultsTab": "ਭੂਮਿਕਾ ਡਿਫੌਲਟ",
@@ -3964,7 +3981,8 @@
       "channel_order_settings": "ਚੈਨਲ ਆਰਡਰ ਸੈਟਿੰਗਾਂ",
       "gateway": "ਆਨਲਾਈਨ ਆਰਡਰ ਗੇਟਵੇ",
       "table_qr": "ਮੇਜ਼ ਦਾ QR ਕੋਡ",
-      "table_assist": "ਗਾਹਕ ਦੀ ਬੇਨਤੀ"
+      "table_assist": "ਗਾਹਕ ਦੀ ਬੇਨਤੀ",
+      "dropbox": "Dropbox ਬੈਕਅੱਪ"
     },
     "verb": {
       "created": "ਬਣਾਇਆ ਗਿਆ",

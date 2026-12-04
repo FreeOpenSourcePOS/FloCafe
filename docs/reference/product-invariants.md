@@ -110,7 +110,7 @@ localhost and the LAN must keep working.
 does not merge users, staff activation, kitchen stations, station assignments, settings, inventory
 history, or other operational records from the database being replaced. Older backups migrate
 forward after replacement. Restore invalidates sessions and temporary pairing credentials, clears
-the Google Drive device binding, and retains an automatic pre-restore recovery copy.
+the Google Drive and Dropbox device bindings, and retains an automatic pre-restore recovery copy.
 
 **Reason:** Backup restore is a deliberate disaster-recovery action. The operator expects the café
 to return to the selected snapshot after a machine failure. Merging the failed installation with

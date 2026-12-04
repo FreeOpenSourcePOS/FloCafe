@@ -21,6 +21,10 @@ type CloudBackupStatus = {
   failure_banner: boolean;
 };
 
+function isActiveBackupJob(job: ProviderStatus['job'] | null | undefined): boolean {
+  return Boolean(job?.state && !['failed', 'succeeded', 'cancelled'].includes(job.state));
+}
+
 export function CloudBackupCard({ canManageDropbox }: { canManageDropbox: boolean }) {
   const t = useTranslations('settings');
   const [status, setStatus] = useState<CloudBackupStatus | null>(null);
@@ -62,8 +66,7 @@ export function CloudBackupCard({ canManageDropbox }: { canManageDropbox: boolea
     };
   }, [t]);
 
-  const jobState = status?.providers?.dropbox?.job?.state;
-  const jobActive = Boolean(jobState && !['failed', 'succeeded', 'cancelled'].includes(jobState));
+  const jobActive = isActiveBackupJob(status?.providers?.dropbox?.job);
 
   useEffect(() => {
     if (!jobActive) return;
@@ -77,13 +80,21 @@ export function CloudBackupCard({ canManageDropbox }: { canManageDropbox: boolea
       confirmLabel: t('googleDriveAcknowledge'),
     });
 
-  const run = async (request: () => Promise<unknown>, success: string) => {
+  const run = async (request: () => Promise<{ data?: ProviderStatus }>, success: string) => {
     setBusy(true);
     try {
-      await request();
+      const response = await request();
       if (!mountedRef.current) return;
+      const updatedDropbox = response?.data;
+      if (updatedDropbox && typeof updatedDropbox === 'object') {
+        setStatus((prev) =>
+          prev ? { ...prev, providers: { ...prev.providers, dropbox: updatedDropbox } } : prev,
+        );
+      }
       toast.success(success);
-      await refresh();
+      if (!isActiveBackupJob(updatedDropbox?.job)) {
+        await refresh();
+      }
     } catch {
       if (mountedRef.current) toast.error(t('actionFailed'));
     } finally {

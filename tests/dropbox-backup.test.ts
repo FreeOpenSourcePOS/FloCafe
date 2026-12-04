@@ -754,7 +754,11 @@ async function hardeningCases(tokenDir: string): Promise<void> {
       'start,append_v2,finish',
       'three-chunk uploadSession calls start, append_v2, then finish',
     );
-    assertEqualOrThrow(endpoints[1].arg.cursor.offset, 8 * 1024 * 1024, 'append_v2 uses 8 MiB offset');
+    assertEqualOrThrow(
+      endpoints[1].arg.cursor.offset,
+      8 * 1024 * 1024,
+      'append_v2 uses 8 MiB offset',
+    );
     assertEqualOrThrow(endpoints[1].bodyLen, 8 * 1024 * 1024, 'append_v2 sends 8 MiB chunk');
     assertEqualOrThrow(
       endpoints[2].arg.cursor.offset,
@@ -807,7 +811,11 @@ async function hardeningCases(tokenDir: string): Promise<void> {
     };
     try {
       const revokedStatus = await dropbox.disconnect();
-      assertEqualOrThrow(revokedStatus.connected, false, 'disconnect succeeds with empty revoke body');
+      assertEqualOrThrow(
+        revokedStatus.connected,
+        false,
+        'disconnect succeeds with empty revoke body',
+      );
       assertEqualOrThrow(
         revokeUrl,
         'https://api.dropboxapi.com/2/auth/token/revoke',
@@ -878,7 +886,11 @@ async function hardeningCases(tokenDir: string): Promise<void> {
       assertEqualOrThrow(decryptCalls, 0, 'basic_text never calls safeStorage.decryptString');
       assertEqualOrThrow(encryptCalls, 0, 'basic_text never calls safeStorage.encryptString');
       assertEqualOrThrow(basicTextFetchCalls, 0, 'basic_text never calls token refresh fetch');
-      assertEqualOrThrow(clientCalls, callsBeforeBasicText, 'basic_text never invokes Dropbox client');
+      assertEqualOrThrow(
+        clientCalls,
+        callsBeforeBasicText,
+        'basic_text never invokes Dropbox client',
+      );
       const disconnectedUnderBasicText = await dropbox.disconnect();
       assertEqualOrThrow(
         disconnectedUnderBasicText.connected,

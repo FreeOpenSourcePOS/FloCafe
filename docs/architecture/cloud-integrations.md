@@ -112,8 +112,11 @@ shows status, connect, back up now and disconnect. Both providers may be connect
 `backup.failed` domain event and sound alert.
 
 Offline mode cancels in-flight provider work. Demo mode starts neither provider and refuses network
-operations. Database restore prepares, completes, and releases both providers through the unified
-restore hooks, so transient credentials cannot survive replacement.
+operations. Database restore (local, Google Drive, or Dropbox) prepares, completes, and releases
+both providers through the unified restore hooks and Google Drive's restore-participant hook, so
+transient credentials cannot survive replacement. If post-restore Dropbox credential cleanup fails,
+a `userData/dropbox/restore-cleanup-pending` marker keeps Dropbox blocked until cleanup succeeds on
+retry.
 
 ## Google Drive QR menu
 
@@ -887,6 +890,7 @@ For support-ticket correlation, see
 ```sh
 npm run test:offline-mode
 npm run test:google-drive
+npm run test:dropbox-backup
 npm run test:telemetry
 npm run test:support-ticket
 npm run test:cloud-account-status

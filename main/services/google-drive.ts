@@ -3037,6 +3037,7 @@ class GoogleDriveService {
   ): Promise<GoogleDriveStatus> {
     let stagingPath = '';
     let restoreInvalidationStarted = false;
+    const preparedParticipants: DatabaseRestoreParticipant[] = [];
     let committedJob: GoogleDriveJob | null = null;
     let statusFallback: GoogleDriveStatus | null = null;
     try {
@@ -3093,11 +3094,18 @@ class GoogleDriveService {
       const forceDirect = remoteSchema === getCurrentSchemaVersion();
       await this.beginDatabaseRestoreInvalidation(jobId);
       restoreInvalidationStarted = true;
+      for (const participant of databaseRestoreParticipants) {
+        await participant.prepareForDatabaseRestore();
+        preparedParticipants.push(participant);
+      }
       const restoreResult = await withDatabaseMaintenanceLock(async (maintenanceSignal) => {
         const result = restoreBackup(stagingPath, forceDirect, maintenanceSignal);
         if (result.success) {
           const cleanup = this.completeDatabaseRestore();
           if (!cleanup.cleanupPending) restoreInvalidationStarted = false;
+          for (const participant of preparedParticipants.splice(0)) {
+            participant.completeDatabaseRestore();
+          }
         }
         return result;
       }, signal);
@@ -3160,6 +3168,13 @@ class GoogleDriveService {
         });
       return this.getStatus();
     } finally {
+      for (const participant of preparedParticipants.splice(0)) {
+        try {
+          participant.releaseDatabaseRestore();
+        } catch (cleanupError) {
+          console.error('[Google Drive] Restore participant release failed:', cleanupError);
+        }
+      }
       if (restoreInvalidationStarted) {
         try {
           this.clearDatabaseRestoreInvalidation();
@@ -4108,6 +4123,18 @@ async function hashStagedFile(filePath: string): Promise<{ sha256: string; byteC
     stream.destroy();
   }
   return { sha256: hash.digest('hex'), byteCount };
+}
+
+export type DatabaseRestoreParticipant = {
+  prepareForDatabaseRestore(): Promise<void>;
+  completeDatabaseRestore(): { committed: true; cleanupPending: boolean };
+  releaseDatabaseRestore(): void;
+};
+
+const databaseRestoreParticipants = new Set<DatabaseRestoreParticipant>();
+
+export function registerDatabaseRestoreParticipant(participant: DatabaseRestoreParticipant): void {
+  databaseRestoreParticipants.add(participant);
 }
 
 export const googleDrive = new GoogleDriveService();

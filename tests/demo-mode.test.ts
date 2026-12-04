@@ -206,6 +206,8 @@ async function guards() {
   for (const url of [
     '/api/whatsapp/send',
     '/API/Settings/Google-Drive/backup-now',
+    '/api/settings/dropbox/backup-now',
+    '/api/settings/cloud-backup',
     '/api//settings/cloud/register',
     '/api/db/restore',
     '/api/db-tools/initialize',
@@ -235,7 +237,13 @@ async function guards() {
     'both filename and filename* parameters are marked',
   );
   assertEqualOrThrow(watermarkForDemo('<body></body>'), '<body></body>', 'live PDFs are unmarked');
-  for (const key of ['cloud_api_key', 'jwt_secret', 'whatsapp_enabled', 'google_drive_tokens']) {
+  for (const key of [
+    'cloud_api_key',
+    'jwt_secret',
+    'whatsapp_enabled',
+    'google_drive_tokens',
+    'dropbox_account_id',
+  ]) {
     assertEqualOrThrow(isCopiedSetting(key), false, `${key} never reaches the seed`);
   }
   assertEqualOrThrow(isCopiedSetting('currency'), true, 'regional settings are copied');
@@ -375,6 +383,11 @@ async function session(seedKind: 'copy' | 'sample') {
   }
   db_.closeDatabase();
   clearJWTSecretCache();
+  assertEqualOrThrow(
+    fs.existsSync(path.join(liveDir, 'flo.db-wal')) || fs.existsSync(path.join(liveDir, 'flo.db-shm')),
+    false,
+    'closing live database leaves no active WAL/SHM sidecars',
+  );
   const before = snapshot(liveDir);
 
   // ── Demo process ──────────────────────────────────────────────────────────
@@ -534,6 +547,7 @@ async function session(seedKind: 'copy' | 'sample') {
   assertEqualOrThrow(await localBackup.backupForSession(0), true, 'a local backup is written');
   for (const url of [
     '/api/settings/google-drive/backup-now',
+    '/api/settings/dropbox/backup-now',
     '/api/settings/cloud/register',
     '/api/whatsapp/connect',
     '/api/db/restore',

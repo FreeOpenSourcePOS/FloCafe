@@ -342,6 +342,360 @@ async function debounceCase(): Promise<void> {
   }
 }
 
+async function hardeningCases(tokenDir: string): Promise<void> {
+  const { updateCloudBackupSchedule } = require('../main/services/cloud-backup');
+  const { upload, listFolder, revoke } = client;
+
+  // Empty numeric settings must report null, not 0.
+  bindAccount(tokenDir);
+  setSetting('dropbox_used_bytes', '');
+  setSetting('dropbox_allocated_bytes', '');
+  assertEqualOrThrow(dropbox.getStatus().used_bytes, null, 'empty used_bytes is null');
+  assertEqualOrThrow(dropbox.getStatus().allocated_bytes, null, 'empty allocated_bytes is null');
+
+  // Unconfigured or unavailable secureStorage must report connected: false.
+  const originalKey = process.env.DROPBOX_APP_KEY;
+  delete process.env.DROPBOX_APP_KEY;
+  assertEqualOrThrow(dropbox.getStatus().connected, false, 'unconfigured cannot be connected');
+  assertEqualOrThrow(
+    dropbox.getStatus().auth_state,
+    'configuration_unavailable',
+    'unconfigured auth_state matches connected: false',
+  );
+  process.env.DROPBOX_APP_KEY = originalKey;
+
+  const originalEnc = mockSafeStorage.isEncryptionAvailable;
+  mockSafeStorage.isEncryptionAvailable = () => false;
+  assertEqualOrThrow(dropbox.getStatus().connected, false, 'missing storage cannot be connected');
+  assertEqualOrThrow(
+    dropbox.getStatus().auth_state,
+    'storage_unavailable',
+    'storage_unavailable auth_state matches connected: false',
+  );
+  mockSafeStorage.isEncryptionAvailable = originalEnc;
+
+  // Brand-new App Folder (path/not_found 409) lists as empty instead of failing.
+  client.listFolder = async () => {
+    const err = new Error('{"error_summary":"path/not_found/..."}') as Error & { status: number };
+    err.status = 409;
+    throw err;
+  };
+  const emptyList = await dropbox.listRemoteBackupsPage();
+  assertEqualOrThrow(emptyList.backups.length, 0, 'missing App Folder returns empty backup list');
+  assertEqualOrThrow(emptyList.hasMore, false, 'empty list hasMore is false');
+  client.listFolder = listFolder;
+
+  // Orphan manifest without its .db file is skipped; case-insensitive path_lower is accepted.
+  const orphanDb = '/FloCafe Backups/flo-manual-orphan.db';
+  const orphanManifest = `${orphanDb}.manifest.json`;
+  const validDb = '/FloCafe Backups/flo-manual-valid.db';
+  const validManifest = `${validDb}.manifest.json`;
+  const validManifestPayload = Buffer.from(
+    JSON.stringify({
+      version: 1,
+      kind: 'manual',
+      database_path: validDb,
+      created_at: new Date().toISOString(),
+      bytes: 123,
+      sha256: 'a'.repeat(64),
+      schema_version: 1,
+      app_version: '3.14.12',
+    }),
+  );
+  remote.clear();
+  remote.set(
+    orphanManifest,
+    Buffer.from(
+      JSON.stringify({
+        version: 1,
+        kind: 'manual',
+        database_path: orphanDb,
+        created_at: new Date().toISOString(),
+        bytes: 123,
+        sha256: 'b'.repeat(64),
+        schema_version: 1,
+        app_version: '3.14.12',
+      }),
+    ),
+  );
+  remote.set(validDb, Buffer.from('db-bytes'));
+  remote.set(validManifest, validManifestPayload);
+  client.listFolder = async () => [
+    {
+      '.tag': 'file',
+      name: path.posix.basename(orphanManifest),
+      path_lower: orphanManifest.toLowerCase(),
+      size: 100,
+      server_modified: new Date().toISOString(),
+    },
+    {
+      '.tag': 'file',
+      name: path.posix.basename(validDb),
+      path_lower: validDb.toLowerCase(),
+      size: 8,
+      server_modified: new Date().toISOString(),
+    },
+    {
+      '.tag': 'file',
+      name: path.posix.basename(validManifest),
+      path_lower: validManifest.toLowerCase(),
+      size: validManifestPayload.byteLength,
+      server_modified: new Date().toISOString(),
+    },
+  ];
+  const originalDownload = client.download;
+  client.download = async (remotePath: string) => {
+    for (const [k, v] of remote.entries()) {
+      if (k.toLowerCase() === remotePath.toLowerCase()) return Buffer.from(v);
+    }
+    throw Object.assign(new Error('missing'), { status: 404 });
+  };
+  const filteredList = await dropbox.listRemoteBackupsPage();
+  assertEqualOrThrow(filteredList.backups.length, 1, 'orphan manifest is filtered out');
+  assertEqualOrThrow(filteredList.backups[0].id, validDb, 'lowercase path_lower entry is matched');
+  client.listFolder = listFolder;
+  client.download = originalDownload;
+
+  // Strict preference & schedule validation: non-numbers must be rejected.
+  let threw = false;
+  try {
+    dropbox.updatePreferences({ retention_count: '' as unknown as number });
+  } catch (e) {
+    threw = getDropboxErrorCode(e) === 'preferences_invalid';
+  }
+  assertOrThrow(threw, 'empty string retention_count is rejected');
+
+  threw = false;
+  try {
+    updateCloudBackupSchedule({ interval_hours: '' as unknown as number });
+  } catch (e: any) {
+    threw = e?.message === 'preferences_invalid';
+  }
+  assertOrThrow(threw, 'empty string interval_hours is rejected');
+
+  threw = false;
+  try {
+    updateCloudBackupSchedule({ daily_time: 123 as unknown as string });
+  } catch (e: any) {
+    threw = e?.message === 'preferences_invalid';
+  }
+  assertOrThrow(threw, 'non-string daily_time is rejected');
+
+  // Invalid updatePreferences with warning_acknowledged must not partially persist acknowledgement.
+  setSetting('dropbox_warning_acknowledged', 'false');
+  threw = false;
+  try {
+    dropbox.updatePreferences({ warning_acknowledged: true, retention_count: 999 });
+  } catch (e) {
+    threw = getDropboxErrorCode(e) === 'preferences_invalid';
+  }
+  assertOrThrow(threw, 'invalid retention_count throws');
+  assertEqualOrThrow(
+    dropbox.getStatus().warning_acknowledged,
+    false,
+    'failed updatePreferences does not persist warning_acknowledged',
+  );
+
+  // Automatic backup must not silently acknowledge the unencrypted warning.
+  setSetting('dropbox_enabled', 'true');
+  assertEqualOrThrow(
+    await dropbox.runAutomaticBackup('schedule'),
+    false,
+    'automatic backup does not run before warning is acknowledged',
+  );
+  assertEqualOrThrow(
+    dropbox.getStatus().warning_acknowledged,
+    false,
+    'automatic backup does not silently set warning_acknowledged',
+  );
+
+  // startBackupJob must not persist warning_acknowledged if rejected (e.g. disconnected).
+  await dropbox.disconnect();
+  setSetting('dropbox_warning_acknowledged', 'false');
+  threw = false;
+  try {
+    dropbox.startBackupJob('manual', true);
+  } catch (e) {
+    threw = getDropboxErrorCode(e) === 'not_connected';
+  }
+  assertOrThrow(threw, 'disconnected backup throws not_connected');
+  assertEqualOrThrow(
+    dropbox.getStatus().warning_acknowledged,
+    false,
+    'rejected startBackupJob does not persist warning_acknowledged',
+  );
+
+  // startRestoreJob requires .db suffix, valid expectedSha256, and connected status.
+  bindAccount(tokenDir);
+  threw = false;
+  try {
+    dropbox.startRestoreJob({
+      path: '/FloCafe Backups/not-a-db.manifest.json',
+      confirmation: DROPBOX_RESTORE_CONFIRMATION,
+    });
+  } catch (e) {
+    threw = getDropboxErrorCode(e) === 'restore_validation_failed';
+  }
+  assertOrThrow(threw, 'startRestoreJob rejects non-.db paths');
+
+  threw = false;
+  try {
+    dropbox.startRestoreJob({
+      path: '/FloCafe Backups/flo.db',
+      expectedSha256: 'not-a-sha',
+      confirmation: DROPBOX_RESTORE_CONFIRMATION,
+    });
+  } catch (e) {
+    threw = getDropboxErrorCode(e) === 'restore_validation_failed';
+  }
+  assertOrThrow(threw, 'startRestoreJob rejects malformed expectedSha256');
+
+  // Disconnect clears all stale telemetry/quota/failure settings and succeeds even if remote revoke 500s.
+  setSetting('dropbox_used_bytes', '5000');
+  setSetting('dropbox_allocated_bytes', '10000');
+  setSetting('dropbox_last_backup_at', '2026-01-01T00:00:00.000Z');
+  setSetting('dropbox_last_backup_status', 'error');
+  setSetting('dropbox_consecutive_failures', '5');
+  client.revoke = async () => {
+    const err = new Error('internal_error') as Error & { status: number };
+    err.status = 500;
+    throw err;
+  };
+  const disconnectedStatus = await dropbox.disconnect();
+  assertEqualOrThrow(disconnectedStatus.connected, false, 'disconnect succeeds even on 500 revoke');
+  assertEqualOrThrow(disconnectedStatus.used_bytes, null, 'disconnect clears used_bytes');
+  assertEqualOrThrow(disconnectedStatus.allocated_bytes, null, 'disconnect clears allocated_bytes');
+  assertEqualOrThrow(disconnectedStatus.last_backup_at, null, 'disconnect clears last_backup_at');
+  assertEqualOrThrow(
+    disconnectedStatus.last_backup_status,
+    null,
+    'disconnect clears last_backup_status',
+  );
+  assertEqualOrThrow(
+    disconnectedStatus.consecutive_failures,
+    0,
+    'disconnect resets consecutive_failures',
+  );
+  client.revoke = revoke;
+
+  // shouldRunDriveAutomatically checks saved trigger setting for change and quit too.
+  setSetting('cloud_backup_automatic_on_change', 'false');
+  setSetting('cloud_backup_automatic_on_quit', 'false');
+  assertEqualOrThrow(
+    shouldRunDriveAutomatically('change'),
+    false,
+    'Drive does not join change trigger without saved choice',
+  );
+  assertEqualOrThrow(
+    shouldRunDriveAutomatically('quit'),
+    false,
+    'Drive does not join quit trigger without saved choice',
+  );
+
+  // Concurrent token refresh coalesces into a single /oauth2/token network call.
+  const originalFetch = global.fetch;
+  try {
+    bindAccount(tokenDir, 0);
+    let tokenCalls = 0;
+    global.fetch = (async () => {
+      tokenCalls += 1;
+      await new Promise((r) => setTimeout(r, 30));
+      return new Response(
+        JSON.stringify({ access_token: 'fresh-access', expires_in: 3600, account_id: 'dbid:test' }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }) as typeof fetch;
+    remote.clear();
+    await Promise.all([dropbox.listRemoteBackupsPage(), dropbox.listRemoteBackupsPage()]);
+    assertEqualOrThrow(tokenCalls, 1, 'concurrent refreshes coalesce into one token exchange');
+
+    // HttpDropboxClient.uploadSession handles <= 1 chunk via upload() and ASCII-escapes Dropbox-API-Arg.
+    setDropboxClientFactoryForTests(null);
+    const endpoints: Array<{ url: string; rawArg: string | undefined; arg: any; bodyLen: number }> =
+      [];
+    global.fetch = (async (input: any, init: any) => {
+      const url = String(input);
+      const argHeader = init?.headers?.['Dropbox-API-Arg'];
+      endpoints.push({
+        url,
+        rawArg: argHeader,
+        arg: argHeader ? JSON.parse(argHeader) : null,
+        bodyLen: init?.body ? Buffer.byteLength(init.body) : 0,
+      });
+      if (url.endsWith('/upload_session/start')) {
+        return new Response(JSON.stringify({ session_id: 'sess-1' }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({ '.tag': 'file', name: 'café.db', path_display: '/FloCafe Backups/café.db' }),
+        { status: 200 },
+      );
+    }) as typeof fetch;
+    const tempFile = path.join(testDir, 'single-chunk.db');
+    fs.writeFileSync(tempFile, Buffer.from('small-payload'));
+    const authClient = await (dropbox as any).authorizedClient();
+    await authClient.uploadSession(
+      '/FloCafe Backups/café.db',
+      tempFile,
+      13,
+      new AbortController().signal,
+      () => {},
+    );
+    assertEqualOrThrow(
+      endpoints.map((e) => path.posix.basename(e.url)).join(','),
+      'upload',
+      'single-chunk uploadSession completes cleanly via upload',
+    );
+    assertOrThrow(
+      /^[\x00-\x7f]*$/.test(endpoints[0].rawArg || '') &&
+        (endpoints[0].rawArg || '').includes('\\u00e9'),
+      'Dropbox-API-Arg header escapes non-ASCII characters',
+    );
+    assertEqualOrThrow(endpoints[0].bodyLen, 13, 'single-chunk upload sends full payload');
+
+    // Multi-chunk uploadSession (> 8 MiB) runs start -> finish with exact offsets.
+    endpoints.length = 0;
+    const multiSize = 8 * 1024 * 1024 + 5;
+    const multiFile = path.join(testDir, 'multi-chunk.db');
+    fs.writeFileSync(multiFile, Buffer.alloc(multiSize, 0x41));
+    await authClient.uploadSession(
+      '/FloCafe Backups/multi.db',
+      multiFile,
+      multiSize,
+      new AbortController().signal,
+      () => {},
+    );
+    assertEqualOrThrow(
+      endpoints.map((e) => path.posix.basename(e.url)).join(','),
+      'start,finish',
+      'two-chunk uploadSession calls start then finish',
+    );
+    assertEqualOrThrow(endpoints[0].bodyLen, 8 * 1024 * 1024, 'first chunk is 8 MiB');
+    assertEqualOrThrow(
+      endpoints[1].arg.cursor.offset,
+      8 * 1024 * 1024,
+      'finish chunk uses exact previous offset',
+    );
+    assertEqualOrThrow(endpoints[1].bodyLen, 5, 'finish chunk carries final 5 bytes');
+    fs.rmSync(tempFile, { force: true });
+    fs.rmSync(multiFile, { force: true });
+    setDropboxClientFactoryForTests(() => client);
+  } finally {
+    global.fetch = originalFetch;
+    client.upload = upload;
+  }
+
+  // Invalid timezone in settings does not crash schedule evaluation.
+  setSetting('timezone', 'Invalid/Zone_Name');
+  setSetting('cloud_backup_schedule_type', 'daily');
+  setSetting('dropbox_last_backup_at', new Date().toISOString());
+  const dueResult = (dropbox as any).scheduleDue({
+    timezone: 'Invalid/Zone_Name',
+    cloud_backup_schedule_type: 'daily',
+    dropbox_last_backup_at: new Date().toISOString(),
+  });
+  assertEqualOrThrow(typeof dueResult, 'boolean', 'invalid timezone falls back to UTC cleanly');
+}
+
 async function main() {
   console.log('FloCafe Dropbox backup tests');
   // A promise that never settles must not let the process exit green.
@@ -500,6 +854,7 @@ async function main() {
   await failureCases(tokenDir);
   await settingsRouteCases();
   await debounceCase();
+  await hardeningCases(tokenDir);
 
   setDropboxClientFactoryForTests(null);
   closeDatabase();

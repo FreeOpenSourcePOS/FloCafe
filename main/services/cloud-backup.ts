@@ -71,13 +71,14 @@ export function updateCloudBackupSchedule(
   ];
   for (const [field, key, min, max] of integers) {
     if (input[field] === undefined) continue;
-    const value = Number(input[field]);
-    if (!Number.isInteger(value) || value < min || value > max)
+    const value = input[field];
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max)
       throw new Error('preferences_invalid');
     updates[key] = String(value);
   }
   if (input.daily_time !== undefined) {
-    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(input.daily_time)) throw new Error('preferences_invalid');
+    if (typeof input.daily_time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(input.daily_time))
+      throw new Error('preferences_invalid');
     updates.cloud_backup_daily_time = input.daily_time;
   }
   for (const [field, key] of [
@@ -89,7 +90,7 @@ export function updateCloudBackupSchedule(
     if (typeof input[field] !== 'boolean') throw new Error('preferences_invalid');
     updates[key] = String(input[field]);
   }
-  upsertSettings(updates);
+  if (Object.keys(updates).length > 0) upsertSettings(updates);
   return getCloudBackupSchedule();
 }
 
@@ -135,11 +136,13 @@ export function shouldRunDriveAutomatically(
   reason: 'change' | 'day_close' | 'quit',
   now = Date.now(),
 ): boolean {
-  if (
-    reason === 'day_close' &&
-    getSettingValue('cloud_backup_automatic_after_day_close') !== 'true'
-  )
-    return false;
+  const triggerSettingKey =
+    reason === 'day_close'
+      ? 'cloud_backup_automatic_after_day_close'
+      : reason === 'change'
+        ? 'cloud_backup_automatic_on_change'
+        : 'cloud_backup_automatic_on_quit';
+  if (getSettingValue(triggerSettingKey) !== 'true') return false;
   const drive = safeDriveStatus();
   if (!drive?.connected) return false;
   const last = Date.parse(drive.last_attempt_at || drive.last_backup_at || '');
@@ -182,12 +185,18 @@ export function startCloudBackup(): void {
 export async function backupCloudOnGracefulQuit(timeoutMs = 7_000): Promise<void> {
   if (!isDatabaseOpen()) return;
   if (!getCloudBackupSchedule().automatic_on_quit || isDemoMode() || isOfflineMode()) return;
-  await Promise.race([
-    runAutomatic('quit'),
-    new Promise<void>((resolve) => {
-      setTimeout(resolve, timeoutMs).unref?.();
-    }),
-  ]);
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  try {
+    await Promise.race([
+      runAutomatic('quit'),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, timeoutMs);
+        timer.unref?.();
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 export async function stopCloudBackup(): Promise<void> {

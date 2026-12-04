@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Cloud, HardDrive, RefreshCw } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import api from '@/lib/api';
@@ -11,6 +11,7 @@ type ProviderStatus = {
   configured: boolean;
   connected: boolean;
   account_email: string | null;
+  warning_acknowledged?: boolean;
   job: { id: string; state: string } | null;
 };
 
@@ -24,16 +25,27 @@ export function CloudBackupCard({ canManageDropbox }: { canManageDropbox: boolea
   const t = useTranslations('settings');
   const [status, setStatus] = useState<CloudBackupStatus | null>(null);
   const [busy, setBusy] = useState(false);
+  const mountedRef = useRef(true);
   const { confirm, ConfirmDialog } = useConfirm();
 
-  const refresh = useCallback(async () => {
-    try {
-      const response = await api.get('/settings/cloud-backup');
-      setStatus(response.data);
-    } catch {
-      toast.error(t('cloudBackupLoadFailed'));
-    }
-  }, [t]);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const refresh = useCallback(
+    async (silent = false) => {
+      try {
+        const response = await api.get('/settings/cloud-backup');
+        if (mountedRef.current) setStatus(response.data);
+      } catch {
+        if (mountedRef.current && !silent) toast.error(t('cloudBackupLoadFailed'));
+      }
+    },
+    [t],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -55,7 +67,7 @@ export function CloudBackupCard({ canManageDropbox }: { canManageDropbox: boolea
 
   useEffect(() => {
     if (!jobActive) return;
-    const timer = window.setInterval(() => void refresh(), 2_000);
+    const timer = window.setInterval(() => void refresh(true), 2_000);
     return () => window.clearInterval(timer);
   }, [jobActive, refresh]);
 
@@ -69,12 +81,13 @@ export function CloudBackupCard({ canManageDropbox }: { canManageDropbox: boolea
     setBusy(true);
     try {
       await request();
+      if (!mountedRef.current) return;
       toast.success(success);
       await refresh();
     } catch {
-      toast.error(t('actionFailed'));
+      if (mountedRef.current) toast.error(t('actionFailed'));
     } finally {
-      setBusy(false);
+      if (mountedRef.current) setBusy(false);
     }
   };
 
@@ -134,7 +147,7 @@ export function CloudBackupCard({ canManageDropbox }: { canManageDropbox: boolea
                   type="button"
                   disabled={busy || jobActive}
                   onClick={async () => {
-                    if (!(await acknowledgeUnencrypted())) return;
+                    if (!dropbox.warning_acknowledged && !(await acknowledgeUnencrypted())) return;
                     await run(
                       () =>
                         api.post('/settings/dropbox/backup-now', { warning_acknowledged: true }),
@@ -164,7 +177,7 @@ export function CloudBackupCard({ canManageDropbox }: { canManageDropbox: boolea
                 type="button"
                 disabled={busy}
                 onClick={async () => {
-                  if (!(await acknowledgeUnencrypted())) return;
+                  if (!dropbox.warning_acknowledged && !(await acknowledgeUnencrypted())) return;
                   await run(
                     () => api.post('/settings/dropbox/connect', { warning_acknowledged: true }),
                     t('dropboxConnected'),

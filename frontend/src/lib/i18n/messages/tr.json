@@ -2851,7 +2851,23 @@
     "tabOnlineOrdering": "Çevrimiçi sipariş",
     "onlineOrderingTitle": "Çevrimiçi sipariş",
     "onlineOrderingHint": "Kasa dışından gelen siparişlerin nasıl alınacağını seçin.",
-    "tabAi": "Yapay zekâ asistanı"
+    "tabAi": "Yapay zekâ asistanı",
+    "cloudBackupConnected": "Bağlı",
+    "cloudBackupDisconnected": "Bağlı değil",
+    "cloudBackupFailureBanner": "Bulut yedeklemeleri art arda başarısız oldu ve ilgilenmeniz gerekiyor.",
+    "cloudBackupJobState": "Yedekleme işi: {state}",
+    "cloudBackupLoadFailed": "Yedek durumu yüklenemedi",
+    "cloudBackupLocalSafetyCopies": "Geçici yükleme dosyaları ile geçiş öncesi ve geri yükleme öncesi güvenlik kopyaları her zaman bu bilgisayarda kalır.",
+    "cloudBackupsHint": "Yerel, Google Drive ve Dropbox yedek durumu tek yerde.",
+    "cloudBackupsTitle": "Yedekler",
+    "cloudBackupUnencryptedWarning": "Bu, veritabanınızın tam bir kopyasıdır ve FloCafe bunu şifrelemez. Bulut hesabına erişimi olan herkes müşteri, personel ve ayar verilerini okuyabilir.",
+    "dropboxBackupQueued": "Dropbox yedeği sıraya alındı",
+    "dropboxAppFolderHint": "Yalnızca FloCafe'nin Dropbox Uygulama Klasörü kullanılır. Yedekler istemci tarafında şifrelenmez.",
+    "dropboxConnect": "Dropbox'a bağlan",
+    "dropboxConnected": "Dropbox bağlandı",
+    "dropboxDisconnect": "Bağlantıyı kes",
+    "dropboxDisconnected": "Dropbox bağlantısı kesildi",
+    "dropboxNotConfigured": "Dropbox bu sürüm için yapılandırılmamış."
   },
   "setup": {
     "alreadyCompleted": "Kurulum bu cihazda zaten tamamlandı. Giriş ekranına yönlendiriliyorsunuz…",
@@ -3105,7 +3121,8 @@
       "integrationsManage": "API anahtarlarını ve webhook’ları yönetme",
       "channelOrdersManage": "Kanal siparişlerini yönet",
       "aiUse": "Yapay zekâ asistanını kullan",
-      "aiManage": "Yapay zekâ asistanını ve sağlayıcı anahtarını yapılandır"
+      "aiManage": "Yapay zekâ asistanını ve sağlayıcı anahtarını yapılandır",
+      "dropboxManage": "Dropbox yedeklerini bağla ve yönet"
     },
     "editorSubtitle": "Rol varsayılanlarını yapılandırın veya tek bir personel için istisna oluşturun. Değişiklikler bir sonraki işlemlerinde geçerli olur.",
     "roleDefaultsTab": "Rol varsayılanları",
@@ -3976,7 +3993,8 @@
       "channel_order_settings": "Kanal siparişi ayarları",
       "gateway": "Çevrimiçi sipariş geçidi",
       "table_qr": "Masa QR kodu",
-      "table_assist": "Müşteri isteği"
+      "table_assist": "Müşteri isteği",
+      "dropbox": "Dropbox yedeği"
     },
     "verb": {
       "created": "Oluşturuldu",

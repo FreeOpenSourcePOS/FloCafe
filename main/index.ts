@@ -46,7 +46,11 @@ import { cloudSync } from './services/cloud-sync';
 import { isOfflineMode, onOfflineModeEnabled } from './services/offline-mode';
 import { telemetry } from './services/telemetry';
 import { capturePostHogException, startPostHog, stopPostHog } from './services/posthog';
-import { googleDrive } from './services/google-drive';
+import {
+  backupCloudOnGracefulQuit,
+  startCloudBackup,
+  stopCloudBackup,
+} from './services/cloud-backup';
 import { localBackup, SESSION_BACKUP_MIN_AGE_MS } from './services/local-backup';
 import {
   closeStatus,
@@ -1675,7 +1679,7 @@ async function initialize(): Promise<void> {
         cloudSync.start();
         telemetry.start();
         startPostHog();
-        googleDrive.start();
+        startCloudBackup();
         startWebhooks();
       }
       // Local only, so it runs in Demo mode too.
@@ -2024,7 +2028,8 @@ const cleanupCoordinator = createShutdownCoordinator(
     { name: 'webhooks', run: () => stopWebhooks(), blocksDatabase: true },
     { name: 'telemetry', run: () => telemetry.stop(), blocksDatabase: true },
     { name: 'posthog', run: () => stopPostHog(), blocksDatabase: true },
-    { name: 'Google Drive', run: () => googleDrive.stop(), blocksDatabase: true },
+    { name: 'cloud backup on quit', run: () => backupCloudOnGracefulQuit(), blocksDatabase: true },
+    { name: 'cloud backup', run: () => stopCloudBackup(), blocksDatabase: true },
     { name: 'local backup', run: () => localBackup.stop(), blocksDatabase: true },
     { name: 'WhatsApp', run: () => shutdownWhatsApp(), blocksDatabase: true },
     { name: 'shutdown backup', run: () => backupOnShutdown(), blocksDatabase: true },

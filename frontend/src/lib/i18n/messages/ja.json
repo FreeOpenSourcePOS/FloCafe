@@ -2851,7 +2851,23 @@
     "tabOnlineOrdering": "オンライン注文",
     "onlineOrderingTitle": "オンライン注文",
     "onlineOrderingHint": "レジ以外から届く注文の受け方を選びます。",
-    "tabAi": "AIアシスタント"
+    "tabAi": "AIアシスタント",
+    "cloudBackupConnected": "接続済み",
+    "cloudBackupDisconnected": "未接続",
+    "cloudBackupFailureBanner": "クラウドバックアップが繰り返し失敗しています。確認が必要です。",
+    "cloudBackupJobState": "バックアップジョブ: {state}",
+    "cloudBackupLoadFailed": "バックアップ状況を読み込めませんでした",
+    "cloudBackupLocalSafetyCopies": "一時アップロードファイルと、移行前・復元前の安全コピーは常にこのコンピューターに残ります。",
+    "cloudBackupsHint": "ローカル、Google Drive、Dropboxのバックアップ状況をまとめて表示します。",
+    "cloudBackupsTitle": "バックアップ",
+    "cloudBackupUnencryptedWarning": "これはデータベースの完全なコピーで、FloCafeは暗号化しません。クラウドアカウントにアクセスできる人は、顧客、スタッフ、設定のデータを読み取れます。",
+    "dropboxBackupQueued": "Dropboxバックアップをキューに追加しました",
+    "dropboxAppFolderHint": "FloCafe専用のDropboxアプリフォルダーのみを使用します。バックアップはクライアント側で暗号化されません。",
+    "dropboxConnect": "Dropboxに接続",
+    "dropboxConnected": "Dropboxに接続済み",
+    "dropboxDisconnect": "切断",
+    "dropboxDisconnected": "Dropboxから切断済み",
+    "dropboxNotConfigured": "このビルドではDropboxが設定されていません。"
   },
   "setup": {
     "alreadyCompleted": "このインストールではセットアップが完了しています。ログインへ移動します…",
@@ -3105,7 +3121,8 @@
       "integrationsManage": "APIキーとWebhookの管理",
       "channelOrdersManage": "チャネル注文を管理",
       "aiUse": "AIアシスタントを使用",
-      "aiManage": "AIアシスタントとプロバイダーキーを設定"
+      "aiManage": "AIアシスタントとプロバイダーキーを設定",
+      "dropboxManage": "Dropboxバックアップの接続と管理"
     },
     "editorSubtitle": "役割の既定値を設定するか、特定のスタッフの例外を作成します。変更は次の操作から適用されます。",
     "roleDefaultsTab": "役割の既定値",
@@ -3976,7 +3993,8 @@
       "channel_order_settings": "チャネル注文の設定",
       "gateway": "オンライン注文ゲートウェイ",
       "table_qr": "テーブルQRコード",
-      "table_assist": "お客様のリクエスト"
+      "table_assist": "お客様のリクエスト",
+      "dropbox": "Dropbox のバックアップ"
     },
     "verb": {
       "created": "作成済み",

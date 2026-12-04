@@ -601,6 +601,29 @@ export const GOOGLE_DRIVE_PRIVATE_SETTING_KEYS = [
   'google_drive_menu_web_view_link',
 ];
 
+export const DROPBOX_PRIVATE_SETTING_KEYS = [
+  'dropbox_account_id',
+  'dropbox_account_email',
+  'dropbox_account_name',
+  'dropbox_used_bytes',
+  'dropbox_allocated_bytes',
+  'dropbox_last_attempt_at',
+  'dropbox_last_backup_at',
+  'dropbox_last_backup_status',
+  'dropbox_last_error_code',
+  'dropbox_consecutive_failures',
+  'dropbox_job',
+  'dropbox_last_automatic_reason',
+];
+
+export function clearDropboxRestoreBinding(dbInstance: Database.Database = db): void {
+  const placeholders = DROPBOX_PRIVATE_SETTING_KEYS.map(() => '?').join(', ');
+  dbInstance
+    .prepare(`DELETE FROM settings WHERE key IN (${placeholders})`)
+    .run(...DROPBOX_PRIVATE_SETTING_KEYS);
+  settingsRevision += 1;
+}
+
 export function clearGoogleDriveRestoreBinding(dbInstance: Database.Database = db): void {
   const placeholders = GOOGLE_DRIVE_PRIVATE_SETTING_KEYS.map(() => '?').join(', ');
   dbInstance
@@ -2957,6 +2980,10 @@ function autoRepairDefaultPrinter(): void {
   }
 }
 
+export function isDatabaseOpen(): boolean {
+  return Boolean(db);
+}
+
 export function getDatabase(): Database.Database {
   if (databaseShutdownRequested) throw createDatabaseShutdownError();
   if (!db) throw new Error('Database not initialized');
@@ -4696,6 +4723,7 @@ export function restoreCompatibleBackupForDowngrade(
         }
         invalidateIntegrationCredentials(freshDb);
         clearGoogleDriveRestoreBinding(freshDb);
+        clearDropboxRestoreBinding(freshDb);
         const rotatedJwtSecret = crypto.randomBytes(32).toString('hex');
         const credentialTimestamp = now();
         freshDb
@@ -6594,6 +6622,7 @@ export function restoreBackup(
           .prepare("DELETE FROM settings WHERE key LIKE 'mobile\\_pairing\\_code%' ESCAPE '\\'")
           .run();
         clearGoogleDriveRestoreBinding(freshDb);
+        clearDropboxRestoreBinding(freshDb);
         executeSequenceRepair(freshDb);
         freshDb
           .prepare(`

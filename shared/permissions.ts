@@ -568,6 +568,13 @@ export const PERMISSION_DEFINITIONS = [
     configurable: true,
     risk: 'destructive',
   },
+  {
+    id: 'dropbox.manage',
+    area: 'integrations',
+    defaultRoles: OWNER,
+    configurable: true,
+    risk: 'destructive',
+  },
 
   {
     id: 'offline-mode.manage',

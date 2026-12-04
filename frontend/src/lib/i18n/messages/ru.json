@@ -2851,7 +2851,23 @@
     "tabOnlineOrdering": "Онлайн-заказы",
     "onlineOrderingTitle": "Онлайн-заказы",
     "onlineOrderingHint": "Выберите, как принимаются заказы, поступающие не с кассы.",
-    "tabAi": "ИИ-ассистент"
+    "tabAi": "ИИ-ассистент",
+    "cloudBackupConnected": "Подключено",
+    "cloudBackupDisconnected": "Не подключено",
+    "cloudBackupFailureBanner": "Облачные резервные копии неоднократно завершались ошибкой и требуют внимания.",
+    "cloudBackupJobState": "Задание резервного копирования: {state}",
+    "cloudBackupLoadFailed": "Не удалось загрузить состояние резервных копий",
+    "cloudBackupLocalSafetyCopies": "Временные файлы загрузки, а также копии безопасности перед миграцией и перед восстановлением всегда остаются на этом компьютере.",
+    "cloudBackupsHint": "Состояние локальных копий, Google Drive и Dropbox в одном месте.",
+    "cloudBackupsTitle": "Резервные копии",
+    "cloudBackupUnencryptedWarning": "Это полная копия вашей базы данных, и FloCafe её не шифрует. Любой, у кого есть доступ к облачной учётной записи, может прочитать данные клиентов, персонала и настройки.",
+    "dropboxBackupQueued": "Резервное копирование в Dropbox поставлено в очередь",
+    "dropboxAppFolderHint": "Используется только папка приложения FloCafe в Dropbox. Резервные копии не шифруются на стороне клиента.",
+    "dropboxConnect": "Подключить Dropbox",
+    "dropboxConnected": "Dropbox подключён",
+    "dropboxDisconnect": "Отключить",
+    "dropboxDisconnected": "Dropbox отключён",
+    "dropboxNotConfigured": "Dropbox не настроен для этой сборки."
   },
   "setup": {
     "alreadyCompleted": "Настройка этой установки уже завершена. Перенаправление на вход…",
@@ -3105,7 +3121,8 @@
       "integrationsManage": "Управление ключами API и вебхуками",
       "channelOrdersManage": "Управление заказами из каналов",
       "aiUse": "Использование ИИ-ассистента",
-      "aiManage": "Настройка ИИ-ассистента и ключа его провайдера"
+      "aiManage": "Настройка ИИ-ассистента и ключа его провайдера",
+      "dropboxManage": "Подключение и управление резервными копиями Dropbox"
     },
     "editorSubtitle": "Настройте значения по умолчанию для роли или сделайте исключение для одного сотрудника. Изменения применяются к его следующему действию.",
     "roleDefaultsTab": "Значения роли по умолчанию",
@@ -3976,7 +3993,8 @@
       "channel_order_settings": "Настройки заказов из каналов",
       "gateway": "Шлюз онлайн-заказов",
       "table_qr": "QR-код стола",
-      "table_assist": "Запрос гостя"
+      "table_assist": "Запрос гостя",
+      "dropbox": "Копия в Dropbox"
     },
     "verb": {
       "created": "Создано",

@@ -2851,7 +2851,23 @@
     "tabOnlineOrdering": "ऑनलाइन ऑर्डरिंग",
     "onlineOrderingTitle": "ऑनलाइन ऑर्डरिंग",
     "onlineOrderingHint": "काउंटरबाहेरून येणाऱ्या ऑर्डर कशा घ्यायच्या ते निवडा.",
-    "tabAi": "AI सहाय्यक"
+    "tabAi": "AI सहाय्यक",
+    "cloudBackupConnected": "कनेक्ट केलेले",
+    "cloudBackupDisconnected": "कनेक्ट केलेले नाही",
+    "cloudBackupFailureBanner": "क्लाउड बॅकअप वारंवार अयशस्वी झाले आहेत आणि लक्ष देणे आवश्यक आहे.",
+    "cloudBackupJobState": "बॅकअप जॉब: {state}",
+    "cloudBackupLoadFailed": "बॅकअप स्थिती लोड करता आली नाही",
+    "cloudBackupLocalSafetyCopies": "तात्पुरत्या अपलोड फाइल्स आणि स्थलांतर व रिस्टोअरपूर्वीच्या सुरक्षा प्रती नेहमी याच संगणकावर राहतात.",
+    "cloudBackupsHint": "स्थानिक, Google Drive आणि Dropbox बॅकअपची स्थिती एकाच ठिकाणी.",
+    "cloudBackupsTitle": "बॅकअप",
+    "cloudBackupUnencryptedWarning": "ही तुमच्या डेटाबेसची पूर्ण प्रत आहे आणि FloCafe ती एन्क्रिप्ट करत नाही. क्लाउड खात्याचा प्रवेश असलेली कोणतीही व्यक्ती ग्राहक, कर्मचारी आणि सेटिंग्जचा डेटा वाचू शकते.",
+    "dropboxBackupQueued": "Dropbox बॅकअप रांगेत आहे",
+    "dropboxAppFolderHint": "फक्त FloCafe चा Dropbox अॅप फोल्डर वापरतो. बॅकअप क्लायंट-साइडला एन्क्रिप्ट केलेले नसतात.",
+    "dropboxConnect": "Dropbox कनेक्ट करा",
+    "dropboxConnected": "Dropbox जोडले गेले",
+    "dropboxDisconnect": "डिस्कनेक्ट करा",
+    "dropboxDisconnected": "Dropbox डिस्कनेक्ट झाले",
+    "dropboxNotConfigured": "या बिल्डसाठी Dropbox कॉन्फिगर केलेले नाही."
   },
   "setup": {
     "alreadyCompleted": "या इन्स्टॉलवर सेटअप आधीच पूर्ण झाला आहे. लॉगिनवर रीडायरेक्ट करत आहे…",
@@ -3105,7 +3121,8 @@
       "integrationsManage": "API की आणि वेबहुक व्यवस्थापित करणे",
       "channelOrdersManage": "चॅनेलवरील ऑर्डर व्यवस्थापित करा",
       "aiUse": "AI सहाय्यक वापरा",
-      "aiManage": "AI सहाय्यक आणि त्याची प्रदाता की कॉन्फिगर करा"
+      "aiManage": "AI सहाय्यक आणि त्याची प्रदाता की कॉन्फिगर करा",
+      "dropboxManage": "Dropbox बॅकअप कनेक्ट करा आणि व्यवस्थापित करा"
     },
     "editorSubtitle": "भूमिका डीफॉल्ट कॉन्फिगर करा किंवा एका कर्मचाऱ्यासाठी अपवाद करा. बदल त्यांच्या पुढील कृतीवर लागू होतील.",
     "roleDefaultsTab": "भूमिका डीफॉल्ट",
@@ -3976,7 +3993,8 @@
       "channel_order_settings": "चॅनेल ऑर्डर सेटिंग्ज",
       "gateway": "ऑनलाइन ऑर्डर गेटवे",
       "table_qr": "टेबल QR कोड",
-      "table_assist": "ग्राहकाची विनंती"
+      "table_assist": "ग्राहकाची विनंती",
+      "dropbox": "Dropbox बॅकअप"
     },
     "verb": {
       "created": "तयार केलेले",

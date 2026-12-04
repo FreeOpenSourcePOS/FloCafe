@@ -2851,7 +2851,23 @@
     "tabOnlineOrdering": "Ordini online",
     "onlineOrderingTitle": "Ordini online",
     "onlineOrderingHint": "Scegli come vengono presi gli ordini che arrivano da fuori dalla cassa.",
-    "tabAi": "Assistente IA"
+    "tabAi": "Assistente IA",
+    "cloudBackupConnected": "Connesso",
+    "cloudBackupDisconnected": "Non connesso",
+    "cloudBackupFailureBanner": "I backup cloud falliscono ripetutamente e richiedono attenzione.",
+    "cloudBackupJobState": "Processo di backup: {state}",
+    "cloudBackupLoadFailed": "Impossibile caricare lo stato dei backup",
+    "cloudBackupLocalSafetyCopies": "I file di caricamento temporanei e le copie di sicurezza pre-migrazione e pre-ripristino restano sempre su questo computer.",
+    "cloudBackupsHint": "Stato dei backup locali, Google Drive e Dropbox in un unico posto.",
+    "cloudBackupsTitle": "Backup",
+    "cloudBackupUnencryptedWarning": "È una copia completa del database e FloCafe non la cifra. Chiunque abbia accesso all’account cloud può leggere i dati di clienti, personale e impostazioni.",
+    "dropboxBackupQueued": "Backup su Dropbox in coda",
+    "dropboxAppFolderHint": "Usa solo la cartella app Dropbox di FloCafe. I backup non sono cifrati lato client.",
+    "dropboxConnect": "Connetti Dropbox",
+    "dropboxConnected": "Dropbox connesso",
+    "dropboxDisconnect": "Disconnetti",
+    "dropboxDisconnected": "Dropbox disconnesso",
+    "dropboxNotConfigured": "Dropbox non è configurato per questa versione."
   },
   "setup": {
     "alreadyCompleted": "La configurazione è già stata completata su questa installazione. Reindirizzamento all'accesso…",
@@ -3105,7 +3121,8 @@
       "integrationsManage": "Gestire chiavi API e webhook",
       "channelOrdersManage": "Gestisci ordini dai canali",
       "aiUse": "Usare l'assistente IA",
-      "aiManage": "Configurare l'assistente IA e la chiave del suo provider"
+      "aiManage": "Configurare l'assistente IA e la chiave del suo provider",
+      "dropboxManage": "Connettere e gestire i backup Dropbox"
     },
     "editorSubtitle": "Configura le impostazioni predefinite del ruolo o crea un'eccezione per un membro dello staff. Le modifiche si applicano alla prossima azione.",
     "roleDefaultsTab": "Impostazioni ruolo",
@@ -3976,7 +3993,8 @@
       "channel_order_settings": "Impostazioni ordini dai canali",
       "gateway": "Gateway degli ordini online",
       "table_qr": "Codice QR del tavolo",
-      "table_assist": "Richiesta del cliente"
+      "table_assist": "Richiesta del cliente",
+      "dropbox": "Backup su Dropbox"
     },
     "verb": {
       "created": "Creato",

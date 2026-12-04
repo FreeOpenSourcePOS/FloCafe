@@ -2851,7 +2851,23 @@
     "tabOnlineOrdering": "Online na pag-order",
     "onlineOrderingTitle": "Online na pag-order",
     "onlineOrderingHint": "Piliin kung paano tatanggapin ang mga order mula sa labas ng kahera.",
-    "tabAi": "Katulong na AI"
+    "tabAi": "Katulong na AI",
+    "cloudBackupConnected": "Nakakonekta",
+    "cloudBackupDisconnected": "Hindi nakakonekta",
+    "cloudBackupFailureBanner": "Paulit-ulit na pumapalya ang mga cloud backup at kailangan ng atensyon.",
+    "cloudBackupJobState": "Gawain sa backup: {state}",
+    "cloudBackupLoadFailed": "Hindi ma-load ang status ng backup",
+    "cloudBackupLocalSafetyCopies": "Ang mga pansamantalang upload file at mga safety copy bago ang migration at bago ang restore ay laging nananatili sa computer na ito.",
+    "cloudBackupsHint": "Status ng lokal, Google Drive, at Dropbox na backup sa iisang lugar.",
+    "cloudBackupsTitle": "Mga backup",
+    "cloudBackupUnencryptedWarning": "Ito ay buong kopya ng iyong database at hindi ito ine-encrypt ng FloCafe. Mababasa ng sinumang may access sa cloud account ang data ng mga customer, staff at settings.",
+    "dropboxBackupQueued": "Nakapila na ang backup sa Dropbox",
+    "dropboxAppFolderHint": "Gumagamit lang ng App Folder ng FloCafe sa Dropbox. Hindi naka-encrypt sa panig ng client ang mga backup.",
+    "dropboxConnect": "Ikonekta ang Dropbox",
+    "dropboxConnected": "Nakakonekta ang Dropbox",
+    "dropboxDisconnect": "Idiskonekta",
+    "dropboxDisconnected": "Nadiskonekta ang Dropbox",
+    "dropboxNotConfigured": "Hindi naka-configure ang Dropbox para sa build na ito."
   },
   "setup": {
     "alreadyCompleted": "Nakumpleto na ang setup sa installation na ito. Nireredirect sa pag-login…",
@@ -3105,7 +3121,8 @@
       "integrationsManage": "Pamahalaan ang mga susi ng API at webhook",
       "channelOrdersManage": "Pamahalaan ang mga order mula sa mga channel",
       "aiUse": "Gamitin ang AI assistant",
-      "aiManage": "I-configure ang AI assistant at ang key ng provider nito"
+      "aiManage": "I-configure ang AI assistant at ang key ng provider nito",
+      "dropboxManage": "Ikonekta at pamahalaan ang mga Dropbox backup"
     },
     "editorSubtitle": "I-configure ang mga default ng tungkulin o gumawa ng eksepsiyon para sa isang miyembro ng staff. Magkakabisa ang mga pagbabago sa susunod nilang aksyon.",
     "roleDefaultsTab": "Mga default ng tungkulin",
@@ -3976,7 +3993,8 @@
       "channel_order_settings": "Setting ng mga order sa channel",
       "gateway": "Gateway para sa online na order",
       "table_qr": "QR code ng mesa",
-      "table_assist": "Kahilingan ng customer"
+      "table_assist": "Kahilingan ng customer",
+      "dropbox": "Backup sa Dropbox"
     },
     "verb": {
       "created": "Nagawa",

@@ -2851,7 +2851,23 @@
     "tabOnlineOrdering": "Kuagiza mtandaoni",
     "onlineOrderingTitle": "Kuagiza mtandaoni",
     "onlineOrderingHint": "Chagua jinsi maagizo yanayotoka nje ya kaunta yanavyokubaliwa.",
-    "tabAi": "Msaidizi wa AI"
+    "tabAi": "Msaidizi wa AI",
+    "cloudBackupConnected": "Imeunganishwa",
+    "cloudBackupDisconnected": "Haijaunganishwa",
+    "cloudBackupFailureBanner": "Nakala rudufu za wingu zimeshindwa mara kwa mara na zinahitaji uangalizi.",
+    "cloudBackupJobState": "Kazi ya nakala rudufu: {state}",
+    "cloudBackupLoadFailed": "Haikuweza kupakia hali ya nakala rudufu",
+    "cloudBackupLocalSafetyCopies": "Faili za muda za kupakia na nakala za usalama kabla ya uhamishaji na kabla ya kurejesha hubaki kwenye kompyuta hii daima.",
+    "cloudBackupsHint": "Hali ya nakala rudufu za ndani, Google Drive na Dropbox mahali pamoja.",
+    "cloudBackupsTitle": "Nakala rudufu",
+    "cloudBackupUnencryptedWarning": "Hii ni nakala kamili ya hifadhidata yako na FloCafe haiifichi kwa njia fiche. Yeyote mwenye ufikiaji wa akaunti ya wingu anaweza kusoma data ya wateja, wafanyakazi na mipangilio.",
+    "dropboxBackupQueued": "Nakala ya Dropbox imewekwa kwenye foleni",
+    "dropboxAppFolderHint": "Hutumia Folda ya Programu ya Dropbox ya FloCafe pekee. Nakala rudufu hazifichwi upande wa mteja.",
+    "dropboxConnect": "Unganisha Dropbox",
+    "dropboxConnected": "Dropbox imeunganishwa",
+    "dropboxDisconnect": "Tenganisha",
+    "dropboxDisconnected": "Dropbox imetenganishwa",
+    "dropboxNotConfigured": "Dropbox haijasanidiwa kwa toleo hili."
   },
   "setup": {
     "alreadyCompleted": "Usanidi tayari umekamilishwa kwenye usakinishaji huu. Inaelekeza kwenye kuingia…",
@@ -3105,7 +3121,8 @@
       "integrationsManage": "Kudhibiti funguo za API na webhook",
       "channelOrdersManage": "Dhibiti maagizo ya vituo",
       "aiUse": "Tumia msaidizi wa AI",
-      "aiManage": "Sanidi msaidizi wa AI na ufunguo wa mtoa huduma wake"
+      "aiManage": "Sanidi msaidizi wa AI na ufunguo wa mtoa huduma wake",
+      "dropboxManage": "Unganisha na simamia nakala rudufu za Dropbox"
     },
     "editorSubtitle": "Sanidi chaguomsingi za majukumu au weka ubaguzi kwa mfanyakazi mmoja. Mabadiliko yanatumika kwa hatua yake inayofuata.",
     "roleDefaultsTab": "Chaguomsingi za jukumu",
@@ -3976,7 +3993,8 @@
       "channel_order_settings": "Mipangilio ya maagizo ya vituo",
       "gateway": "Lango la oda mtandaoni",
       "table_qr": "Msimbo wa QR wa meza",
-      "table_assist": "Ombi la mteja"
+      "table_assist": "Ombi la mteja",
+      "dropbox": "Nakala ya Dropbox"
     },
     "verb": {
       "created": "Imeundwa",

@@ -3153,7 +3153,7 @@ test('Refreshing local or Drive backup history while Load more is in flight igno
       !url.searchParams.has('cursor')
     );
   });
-  await page.locator('button[title="Refresh"]').click();
+  await page.locator('[data-setting-section="backup-history"] button[title="Refresh"]').click();
   await localRefreshDone;
   await expect(localRows).toHaveCount(5);
 
@@ -3201,7 +3201,10 @@ test('Refreshing local or Drive backup history while Load more is in flight igno
       !url.searchParams.has('cursor')
     );
   });
-  await page.getByRole('button', { name: 'Refresh', exact: true }).nth(1).click();
+  await page
+    .locator('[data-setting-section="google-drive-backup"]')
+    .getByRole('button', { name: 'Refresh', exact: true })
+    .click();
   await remoteRefreshDone;
   await expect(remoteRows).toHaveCount(5);
 

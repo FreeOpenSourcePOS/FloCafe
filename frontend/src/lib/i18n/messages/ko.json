@@ -2851,7 +2851,23 @@
     "tabOnlineOrdering": "온라인 주문",
     "onlineOrderingTitle": "온라인 주문",
     "onlineOrderingHint": "계산대 밖에서 들어오는 주문을 받는 방식을 선택하세요.",
-    "tabAi": "AI 어시스턴트"
+    "tabAi": "AI 어시스턴트",
+    "cloudBackupConnected": "연결됨",
+    "cloudBackupDisconnected": "연결 안 됨",
+    "cloudBackupFailureBanner": "클라우드 백업이 반복해서 실패하여 확인이 필요합니다.",
+    "cloudBackupJobState": "백업 작업: {state}",
+    "cloudBackupLoadFailed": "백업 상태를 불러올 수 없습니다",
+    "cloudBackupLocalSafetyCopies": "임시 업로드 파일과 마이그레이션 전·복원 전 안전 사본은 항상 이 컴퓨터에 남습니다.",
+    "cloudBackupsHint": "로컬, Google Drive, Dropbox 백업 상태를 한곳에서 확인합니다.",
+    "cloudBackupsTitle": "백업",
+    "cloudBackupUnencryptedWarning": "데이터베이스 전체 사본이며 FloCafe는 이를 암호화하지 않습니다. 클라우드 계정에 접근할 수 있는 사람은 누구나 고객, 직원, 설정 데이터를 읽을 수 있습니다.",
+    "dropboxBackupQueued": "Dropbox 백업이 대기열에 추가되었습니다",
+    "dropboxAppFolderHint": "FloCafe의 Dropbox 앱 폴더만 사용합니다. 백업은 클라이언트 측에서 암호화되지 않습니다.",
+    "dropboxConnect": "Dropbox 연결",
+    "dropboxConnected": "Dropbox 연결됨",
+    "dropboxDisconnect": "연결 해제",
+    "dropboxDisconnected": "Dropbox 연결 끊김",
+    "dropboxNotConfigured": "이 빌드에는 Dropbox가 설정되어 있지 않습니다."
   },
   "setup": {
     "alreadyCompleted": "이 설치에서는 초기 설정이 이미 완료되었습니다. 로그인으로 이동합니다…",
@@ -3105,7 +3121,8 @@
       "integrationsManage": "API 키와 웹훅 관리",
       "channelOrdersManage": "채널 주문 관리",
       "aiUse": "AI 어시스턴트 사용",
-      "aiManage": "AI 어시스턴트와 제공업체 키 설정"
+      "aiManage": "AI 어시스턴트와 제공업체 키 설정",
+      "dropboxManage": "Dropbox 백업 연결 및 관리"
     },
     "editorSubtitle": "역할 기본값을 구성하거나 특정 직원에 대한 예외를 만드세요. 변경 사항은 다음 작업부터 적용됩니다.",
     "roleDefaultsTab": "역할 기본값",
@@ -3976,7 +3993,8 @@
       "channel_order_settings": "채널 주문 설정",
       "gateway": "온라인 주문 게이트웨이",
       "table_qr": "테이블 QR 코드",
-      "table_assist": "고객 요청"
+      "table_assist": "고객 요청",
+      "dropbox": "Dropbox 백업"
     },
     "verb": {
       "created": "생성됨",

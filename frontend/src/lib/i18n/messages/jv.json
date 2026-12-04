@@ -2851,7 +2851,23 @@
     "tabOnlineOrdering": "Pesenan online",
     "onlineOrderingTitle": "Pesenan online",
     "onlineOrderingHint": "Pilih carane pesenan saka njaba kasir ditampa.",
-    "tabAi": "Asisten AI"
+    "tabAi": "Asisten AI",
+    "cloudBackupConnected": "Disambungake",
+    "cloudBackupDisconnected": "Ora disambungake",
+    "cloudBackupFailureBanner": "Serep awan kaping pirang-pirang gagal lan butuh perhatian.",
+    "cloudBackupJobState": "Tugas serep: {state}",
+    "cloudBackupLoadFailed": "Status serep ora bisa dimuat",
+    "cloudBackupLocalSafetyCopies": "Berkas unggahan sauntara lan salinan keamanan sadurunge migrasi lan sadurunge pemulihan tansah tetep ing komputer iki.",
+    "cloudBackupsHint": "Status serep lokal, Google Drive, lan Dropbox ing sak panggonan.",
+    "cloudBackupsTitle": "Serep",
+    "cloudBackupUnencryptedWarning": "Iki salinan lengkap database sampeyan lan FloCafe ora ngenkripsi. Sapa wae sing duwe akses menyang akun cloud bisa maca data pelanggan, staf lan setelan.",
+    "dropboxBackupQueued": "Cadangan Dropbox mlebu antrian",
+    "dropboxAppFolderHint": "Mung nggunakake Folder Aplikasi Dropbox FloCafe. Serep ora dienkripsi ing sisih klien.",
+    "dropboxConnect": "Sambungake Dropbox",
+    "dropboxConnected": "Dropbox disambungake",
+    "dropboxDisconnect": "Pedhot",
+    "dropboxDisconnected": "Dropbox diputus",
+    "dropboxNotConfigured": "Dropbox durung disetel kanggo build iki."
   },
   "setup": {
     "alreadyCompleted": "Pangaturan wiwitan wis rampung ditindakake ing pamasangan iki. Ngalihake menyang layar mlebu…",
@@ -3105,7 +3121,8 @@
       "integrationsManage": "Ngatur kunci API lan webhook",
       "channelOrdersManage": "Ngatur pesenan saluran",
       "aiUse": "Gunakake asisten AI",
-      "aiManage": "Setel asisten AI lan kunci panyedhiyane"
+      "aiManage": "Setel asisten AI lan kunci panyedhiyane",
+      "dropboxManage": "Sambungake lan kelola serep Dropbox"
     },
     "editorSubtitle": "Konfigurasi default peran utawa gawe pambebasan kanggo siji staf. Owah-owahan lumaku ing tumindak sabanjure.",
     "roleDefaultsTab": "Default peran",
@@ -3976,7 +3993,8 @@
       "channel_order_settings": "Setelan pesenan saluran",
       "gateway": "Gerbang pesenan online",
       "table_qr": "Kode QR meja",
-      "table_assist": "Panyuwunan pelanggan"
+      "table_assist": "Panyuwunan pelanggan",
+      "dropbox": "Serep Dropbox"
     },
     "verb": {
       "created": "Digawe",

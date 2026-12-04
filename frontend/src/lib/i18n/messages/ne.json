@@ -2851,7 +2851,23 @@
     "tabOnlineOrdering": "अनलाइन अर्डर",
     "onlineOrderingTitle": "अनलाइन अर्डर",
     "onlineOrderingHint": "काउन्टरबाहिरबाट आउने अर्डर कसरी लिने भनी छान्नुहोस्।",
-    "tabAi": "AI सहायक"
+    "tabAi": "AI सहायक",
+    "cloudBackupConnected": "जोडिएको",
+    "cloudBackupDisconnected": "जोडिएको छैन",
+    "cloudBackupFailureBanner": "क्लाउड ब्याकअप बारम्बार असफल भएका छन् र ध्यान दिनु आवश्यक छ।",
+    "cloudBackupJobState": "ब्याकअप कार्य: {state}",
+    "cloudBackupLoadFailed": "ब्याकअप स्थिति लोड गर्न सकिएन",
+    "cloudBackupLocalSafetyCopies": "अस्थायी अपलोड फाइल तथा माइग्रेसन र पुनर्स्थापनाअघिका सुरक्षा प्रतिलिपिहरू सधैं यही कम्प्युटरमा रहन्छन्।",
+    "cloudBackupsHint": "स्थानीय, Google Drive र Dropbox ब्याकअपको स्थिति एकै ठाउँमा।",
+    "cloudBackupsTitle": "ब्याकअप",
+    "cloudBackupUnencryptedWarning": "यो तपाईंको डाटाबेसको पूर्ण प्रतिलिपि हो र FloCafe ले यसलाई इन्क्रिप्ट गर्दैन। क्लाउड खातामा पहुँच भएको जोकोहीले ग्राहक, कर्मचारी र सेटिङको डाटा पढ्न सक्छ।",
+    "dropboxBackupQueued": "Dropbox ब्याकअप लाइनमा छ",
+    "dropboxAppFolderHint": "FloCafe को Dropbox एप फोल्डर मात्र प्रयोग गर्छ। ब्याकअप क्लाइन्ट-साइडमा एन्क्रिप्ट गरिँदैन।",
+    "dropboxConnect": "Dropbox जोड्नुहोस्",
+    "dropboxConnected": "Dropbox जोडियो",
+    "dropboxDisconnect": "विच्छेद गर्नुहोस्",
+    "dropboxDisconnected": "Dropbox विच्छेद भयो",
+    "dropboxNotConfigured": "यो बिल्डका लागि Dropbox कन्फिगर गरिएको छैन।"
   },
   "setup": {
     "alreadyCompleted": "यस स्थापनामा सेटअप पहिले नै पूरा भइसकेको छ। लगइन गर्न रिडिरेक्ट गर्दै...",
@@ -3105,7 +3121,8 @@
       "integrationsManage": "API कुञ्जी र वेबहुक व्यवस्थापन",
       "channelOrdersManage": "च्यानलका अर्डरहरू व्यवस्थापन गर्नुहोस्",
       "aiUse": "AI सहायक प्रयोग गर्नुहोस्",
-      "aiManage": "AI सहायक र यसको प्रदायक कुञ्जी कन्फिगर गर्नुहोस्"
+      "aiManage": "AI सहायक र यसको प्रदायक कुञ्जी कन्फिगर गर्नुहोस्",
+      "dropboxManage": "Dropbox ब्याकअप जोड्नुहोस् र व्यवस्थापन गर्नुहोस्"
     },
     "editorSubtitle": "भूमिकाका पूर्वनिर्धारित सेटिङ कन्फिगर गर्नुहोस् वा एक कर्मचारीका लागि अपवाद बनाउनुहोस्। परिवर्तनहरू उनको अर्को कार्यमा लागू हुनेछन्।",
     "roleDefaultsTab": "भूमिका पूर्वनिर्धारित",
@@ -3976,7 +3993,8 @@
       "channel_order_settings": "च्यानल अर्डर सेटिङ",
       "gateway": "अनलाइन अर्डर गेटवे",
       "table_qr": "टेबल QR कोड",
-      "table_assist": "ग्राहकको अनुरोध"
+      "table_assist": "ग्राहकको अनुरोध",
+      "dropbox": "Dropbox ब्याकअप"
     },
     "verb": {
       "created": "सिर्जना गरियो",

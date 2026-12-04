@@ -2851,7 +2851,23 @@
     "tabOnlineOrdering": "অনলাইন অর্ডারিং",
     "onlineOrderingTitle": "অনলাইন অর্ডারিং",
     "onlineOrderingHint": "ক্যাশ কাউন্টারের বাইরে থেকে আসা অর্ডার কীভাবে নেবেন তা বেছে নিন।",
-    "tabAi": "AI সহকারী"
+    "tabAi": "AI সহকারী",
+    "cloudBackupConnected": "সংযুক্ত",
+    "cloudBackupDisconnected": "সংযুক্ত নয়",
+    "cloudBackupFailureBanner": "ক্লাউড ব্যাকআপ বারবার ব্যর্থ হয়েছে এবং মনোযোগ প্রয়োজন।",
+    "cloudBackupJobState": "ব্যাকআপ কাজ: {state}",
+    "cloudBackupLoadFailed": "ব্যাকআপের অবস্থা লোড করা যায়নি",
+    "cloudBackupLocalSafetyCopies": "অস্থায়ী আপলোড ফাইল এবং মাইগ্রেশনের আগে ও রিস্টোরের আগের নিরাপত্তা কপি সবসময় এই কম্পিউটারেই থাকে।",
+    "cloudBackupsHint": "স্থানীয়, Google Drive ও Dropbox ব্যাকআপের অবস্থা এক জায়গায়।",
+    "cloudBackupsTitle": "ব্যাকআপ",
+    "cloudBackupUnencryptedWarning": "এটি আপনার ডাটাবেসের সম্পূর্ণ কপি এবং FloCafe এটি এনক্রিপ্ট করে না। ক্লাউড অ্যাকাউন্টে অ্যাক্সেস থাকা যে কেউ গ্রাহক, কর্মী ও সেটিংসের তথ্য পড়তে পারবেন।",
+    "dropboxBackupQueued": "Dropbox ব্যাকআপ সারিতে যোগ হয়েছে",
+    "dropboxAppFolderHint": "শুধু FloCafe-এর Dropbox অ্যাপ ফোল্ডার ব্যবহার করে। ব্যাকআপ ক্লায়েন্ট-সাইডে এনক্রিপ্ট করা হয় না।",
+    "dropboxConnect": "Dropbox সংযুক্ত করুন",
+    "dropboxConnected": "Dropbox সংযুক্ত",
+    "dropboxDisconnect": "বিচ্ছিন্ন করুন",
+    "dropboxDisconnected": "Dropbox বিচ্ছিন্ন",
+    "dropboxNotConfigured": "এই বিল্ডের জন্য Dropbox কনফিগার করা নেই।"
   },
   "setup": {
     "alreadyCompleted": "এই ইনস্টলে সেটআপ ইতিমধ্যেই সম্পন্ন হয়েছে। লগইন করার জন্য পুনঃনির্দেশ করা হচ্ছে...",
@@ -3105,7 +3121,8 @@
       "integrationsManage": "API কী ও ওয়েবহুক পরিচালনা",
       "channelOrdersManage": "চ্যানেলের অর্ডার পরিচালনা করুন",
       "aiUse": "AI সহকারী ব্যবহার করুন",
-      "aiManage": "AI সহকারী ও তার প্রদানকারীর কী কনফিগার করুন"
+      "aiManage": "AI সহকারী ও তার প্রদানকারীর কী কনফিগার করুন",
+      "dropboxManage": "Dropbox ব্যাকআপ সংযুক্ত ও পরিচালনা করুন"
     },
     "editorSubtitle": "ভূমিকার ডিফল্ট সেটিংস কনফিগার করুন বা একজন স্টাফের জন্য ব্যতিক্রম তৈরি করুন। পরিবর্তনগুলো তার পরবর্তী কাজে প্রযোজ্য হবে।",
     "roleDefaultsTab": "ভূমিকার ডিফল্ট",
@@ -3976,7 +3993,8 @@
       "channel_order_settings": "চ্যানেল অর্ডার সেটিংস",
       "gateway": "অনলাইন অর্ডার গেটওয়ে",
       "table_qr": "টেবিল QR কোড",
-      "table_assist": "গ্রাহকের অনুরোধ"
+      "table_assist": "গ্রাহকের অনুরোধ",
+      "dropbox": "Dropbox ব্যাকআপ"
     },
     "verb": {
       "created": "তৈরি হয়েছে",

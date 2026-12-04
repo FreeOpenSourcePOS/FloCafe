@@ -2851,7 +2851,23 @@
     "tabOnlineOrdering": "Online ordering",
     "onlineOrderingTitle": "Online ordering",
     "onlineOrderingHint": "Choose how orders from outside the till are taken.",
-    "tabAi": "AI assistant"
+    "tabAi": "AI assistant",
+    "cloudBackupConnected": "Connected",
+    "cloudBackupDisconnected": "Not connected",
+    "cloudBackupFailureBanner": "Cloud backups have failed repeatedly and need attention.",
+    "cloudBackupJobState": "Backup job: {state}",
+    "cloudBackupLoadFailed": "Could not load backup status",
+    "cloudBackupLocalSafetyCopies": "Temporary upload files and pre-migration and pre-restore safety copies always stay on this computer.",
+    "cloudBackupsHint": "Local, Google Drive, and Dropbox backup status in one place.",
+    "cloudBackupsTitle": "Backups",
+    "cloudBackupUnencryptedWarning": "This is a full copy of your database and FloCafe does not encrypt it. Anyone with access to the cloud account can read customer, staff and settings data.",
+    "dropboxBackupQueued": "Dropbox backup queued",
+    "dropboxAppFolderHint": "Uses only FloCafe's Dropbox App Folder. Backups are not client-side encrypted.",
+    "dropboxConnect": "Connect Dropbox",
+    "dropboxConnected": "Dropbox connected",
+    "dropboxDisconnect": "Disconnect",
+    "dropboxDisconnected": "Dropbox disconnected",
+    "dropboxNotConfigured": "Dropbox is not configured for this build."
   },
   "setup": {
     "alreadyCompleted": "Setup has already been completed on this install. Redirecting to login…",
@@ -3105,7 +3121,8 @@
       "integrationsManage": "Manage API keys and webhooks",
       "channelOrdersManage": "Manage channel orders",
       "aiUse": "Use the AI assistant",
-      "aiManage": "Configure the AI assistant and its provider key"
+      "aiManage": "Configure the AI assistant and its provider key",
+      "dropboxManage": "Connect and manage Dropbox backups"
     },
     "editorSubtitle": "Configure role defaults or make an exception for one staff member. Changes apply to their next action.",
     "roleDefaultsTab": "Role defaults",
@@ -4046,7 +4063,8 @@
       "channel_order_settings": "Channel order settings",
       "gateway": "Online ordering gateway",
       "table_qr": "Table QR code",
-      "table_assist": "Customer request"
+      "table_assist": "Customer request",
+      "dropbox": "Dropbox backup"
     },
     "verb": {
       "created": "Created",

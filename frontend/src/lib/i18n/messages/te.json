@@ -2851,7 +2851,23 @@
     "tabOnlineOrdering": "ఆన్లైన్ ఆర్డరింగ్",
     "onlineOrderingTitle": "ఆన్లైన్ ఆర్డరింగ్",
     "onlineOrderingHint": "కౌంటర్ బయట నుండి వచ్చే ఆర్డర్లను ఎలా తీసుకోవాలో ఎంచుకోండి.",
-    "tabAi": "AI సహాయకుడు"
+    "tabAi": "AI సహాయకుడు",
+    "cloudBackupConnected": "కనెక్ట్ అయింది",
+    "cloudBackupDisconnected": "కనెక్ట్ కాలేదు",
+    "cloudBackupFailureBanner": "క్లౌడ్ బ్యాకప్లు పదే పదే విఫలమయ్యాయి, శ్రద్ధ అవసరం.",
+    "cloudBackupJobState": "బ్యాకప్ జాబ్: {state}",
+    "cloudBackupLoadFailed": "బ్యాకప్ స్థితిని లోడ్ చేయడం సాధ్యం కాలేదు",
+    "cloudBackupLocalSafetyCopies": "తాత్కాలిక అప్లోడ్ ఫైళ్లు, మైగ్రేషన్కు ముందు, రీస్టోర్కు ముందు భద్రతా కాపీలు ఎల్లప్పుడూ ఈ కంప్యూటర్లోనే ఉంటాయి.",
+    "cloudBackupsHint": "స్థానిక, Google Drive, Dropbox బ్యాకప్ల స్థితి ఒకే చోట.",
+    "cloudBackupsTitle": "బ్యాకప్లు",
+    "cloudBackupUnencryptedWarning": "ఇది మీ డేటాబేస్ యొక్క పూర్తి కాపీ, FloCafe దీన్ని ఎన్క్రిప్ట్ చేయదు. క్లౌడ్ ఖాతాకు యాక్సెస్ ఉన్న ఎవరైనా కస్టమర్, సిబ్బంది మరియు సెట్టింగ్ల డేటాను చదవగలరు.",
+    "dropboxBackupQueued": "Dropbox బ్యాకప్ క్యూలో ఉంది",
+    "dropboxAppFolderHint": "FloCafe యొక్క Dropbox యాప్ ఫోల్డర్ను మాత్రమే ఉపయోగిస్తుంది. బ్యాకప్లు క్లయింట్ వైపు ఎన్క్రిప్ట్ చేయబడవు.",
+    "dropboxConnect": "Dropbox కనెక్ట్ చేయండి",
+    "dropboxConnected": "Dropbox కనెక్ట్ అయింది",
+    "dropboxDisconnect": "డిస్కనెక్ట్ చేయండి",
+    "dropboxDisconnected": "Dropbox డిస్కనెక్ట్ అయింది",
+    "dropboxNotConfigured": "ఈ బిల్డ్ కోసం Dropbox కాన్ఫిగర్ చేయబడలేదు."
   },
   "setup": {
     "alreadyCompleted": "ఈ ఇన్స్టాల్లో సెటప్ ఇప్పటికే పూర్తయింది. లాగిన్కు మళ్లిస్తోంది…",
@@ -3105,7 +3121,8 @@
       "integrationsManage": "API కీలు, వెబ్హుక్లు నిర్వహించడం",
       "channelOrdersManage": "ఛానల్ ఆర్డర్లను నిర్వహించండి",
       "aiUse": "AI సహాయకుడిని ఉపయోగించండి",
-      "aiManage": "AI సహాయకుడిని, దాని ప్రొవైడర్ కీని కాన్ఫిగర్ చేయండి"
+      "aiManage": "AI సహాయకుడిని, దాని ప్రొవైడర్ కీని కాన్ఫిగర్ చేయండి",
+      "dropboxManage": "Dropbox బ్యాకప్లను కనెక్ట్ చేసి నిర్వహించండి"
     },
     "editorSubtitle": "పాత్ర డిఫాల్ట్లను కాన్ఫిగర్ చేయండి లేదా ఒక సిబ్బంది సభ్యుని కోసం మినహాయింపు ఇవ్వండి. మార్పులు వారి తదుపరి చర్యకు వర్తిస్తాయి.",
     "roleDefaultsTab": "పాత్ర డిఫాల్ట్లు",
@@ -3976,7 +3993,8 @@
       "channel_order_settings": "ఛానల్ ఆర్డర్ సెట్టింగ్లు",
       "gateway": "ఆన్లైన్ ఆర్డర్ గేట్వే",
       "table_qr": "టేబుల్ QR కోడ్",
-      "table_assist": "కస్టమర్ అభ్యర్థన"
+      "table_assist": "కస్టమర్ అభ్యర్థన",
+      "dropbox": "Dropbox బ్యాకప్"
     },
     "verb": {
       "created": "సృష్టించబడింది",

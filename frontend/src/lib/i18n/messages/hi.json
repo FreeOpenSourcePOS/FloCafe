@@ -2851,7 +2851,23 @@
     "tabOnlineOrdering": "ऑनलाइन ऑर्डरिंग",
     "onlineOrderingTitle": "ऑनलाइन ऑर्डरिंग",
     "onlineOrderingHint": "चुनें कि काउंटर के बाहर से आने वाले ऑर्डर कैसे लिए जाएँ।",
-    "tabAi": "AI सहायक"
+    "tabAi": "AI सहायक",
+    "cloudBackupConnected": "जुड़ा हुआ",
+    "cloudBackupDisconnected": "जुड़ा नहीं है",
+    "cloudBackupFailureBanner": "क्लाउड बैकअप बार-बार विफल हुए हैं और ध्यान देने की ज़रूरत है।",
+    "cloudBackupJobState": "बैकअप जॉब: {state}",
+    "cloudBackupLoadFailed": "बैकअप स्थिति लोड नहीं हो सकी",
+    "cloudBackupLocalSafetyCopies": "अस्थायी अपलोड फ़ाइलें और माइग्रेशन व रिस्टोर से पहले की सुरक्षा प्रतियाँ हमेशा इसी कंप्यूटर पर रहती हैं।",
+    "cloudBackupsHint": "स्थानीय, Google Drive और Dropbox बैकअप की स्थिति एक जगह।",
+    "cloudBackupsTitle": "बैकअप",
+    "cloudBackupUnencryptedWarning": "यह आपके डेटाबेस की पूरी प्रति है और FloCafe इसे एन्क्रिप्ट नहीं करता। क्लाउड खाते तक पहुंच रखने वाला कोई भी व्यक्ति ग्राहक, स्टाफ़ और सेटिंग डेटा पढ़ सकता है।",
+    "dropboxBackupQueued": "Dropbox बैकअप कतार में है",
+    "dropboxAppFolderHint": "केवल FloCafe के Dropbox ऐप फ़ोल्डर का उपयोग करता है। बैकअप क्लाइंट-साइड एन्क्रिप्टेड नहीं हैं।",
+    "dropboxConnect": "Dropbox कनेक्ट करें",
+    "dropboxConnected": "Dropbox जुड़ा है",
+    "dropboxDisconnect": "डिस्कनेक्ट करें",
+    "dropboxDisconnected": "Dropbox डिस्कनेक्ट है",
+    "dropboxNotConfigured": "इस बिल्ड के लिए Dropbox कॉन्फ़िगर नहीं है।"
   },
   "setup": {
     "alreadyCompleted": "इस इंस्टाल पर सेटअप पहले ही पूरा हो चुका है. लॉगिन करने के लिए पुनः निर्देशित किया जा रहा है...",
@@ -3105,7 +3121,8 @@
       "integrationsManage": "API कुंजियाँ और वेबहुक प्रबंधित करना",
       "channelOrdersManage": "चैनल के ऑर्डर प्रबंधित करें",
       "aiUse": "AI सहायक का उपयोग करें",
-      "aiManage": "AI सहायक और उसकी प्रदाता कुंजी कॉन्फ़िगर करें"
+      "aiManage": "AI सहायक और उसकी प्रदाता कुंजी कॉन्फ़िगर करें",
+      "dropboxManage": "Dropbox बैकअप कनेक्ट और प्रबंधित करें"
     },
     "editorSubtitle": "भूमिका की डिफ़ॉल्ट सेटिंग्स कॉन्फ़िगर करें या एक कर्मचारी के लिए अपवाद बनाएँ। बदलाव उनके अगले कार्य पर लागू होंगे।",
     "roleDefaultsTab": "भूमिका डिफ़ॉल्ट",
@@ -3976,7 +3993,8 @@
       "channel_order_settings": "चैनल ऑर्डर सेटिंग",
       "gateway": "ऑनलाइन ऑर्डर गेटवे",
       "table_qr": "टेबल QR कोड",
-      "table_assist": "ग्राहक का अनुरोध"
+      "table_assist": "ग्राहक का अनुरोध",
+      "dropbox": "Dropbox बैकअप"
     },
     "verb": {
       "created": "बनाया गया",

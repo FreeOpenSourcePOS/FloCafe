@@ -2851,7 +2851,23 @@
     "tabOnlineOrdering": "Online bestellen",
     "onlineOrderingTitle": "Online bestellen",
     "onlineOrderingHint": "Kies hoe bestellingen van buiten de kassa worden aangenomen.",
-    "tabAi": "AI-assistent"
+    "tabAi": "AI-assistent",
+    "cloudBackupConnected": "Verbonden",
+    "cloudBackupDisconnected": "Niet verbonden",
+    "cloudBackupFailureBanner": "Cloudback-ups mislukken herhaaldelijk en hebben aandacht nodig.",
+    "cloudBackupJobState": "Back-uptaak: {state}",
+    "cloudBackupLoadFailed": "Back-upstatus kon niet worden geladen",
+    "cloudBackupLocalSafetyCopies": "Tijdelijke uploadbestanden en veiligheidskopieën van vóór migratie en vóór herstel blijven altijd op deze computer.",
+    "cloudBackupsHint": "Status van lokale, Google Drive- en Dropbox-back-ups op één plek.",
+    "cloudBackupsTitle": "Back-ups",
+    "cloudBackupUnencryptedWarning": "Dit is een volledige kopie van uw database en FloCafe versleutelt deze niet. Iedereen met toegang tot het cloudaccount kan klant-, personeels- en instellingsgegevens lezen.",
+    "dropboxBackupQueued": "Dropbox-back-up in de wachtrij geplaatst",
+    "dropboxAppFolderHint": "Gebruikt alleen de Dropbox-appmap van FloCafe. Back-ups zijn niet aan clientzijde versleuteld.",
+    "dropboxConnect": "Dropbox verbinden",
+    "dropboxConnected": "Dropbox verbonden",
+    "dropboxDisconnect": "Loskoppelen",
+    "dropboxDisconnected": "Dropbox losgekoppeld",
+    "dropboxNotConfigured": "Dropbox is niet geconfigureerd voor deze build."
   },
   "setup": {
     "alreadyCompleted": "De installatie is bij deze installatie al voltooid. Omleiden naar inloggen…",
@@ -3105,7 +3121,8 @@
       "integrationsManage": "API-sleutels en webhooks beheren",
       "channelOrdersManage": "Kanaalbestellingen beheren",
       "aiUse": "De AI-assistent gebruiken",
-      "aiManage": "De AI-assistent en de sleutel van de provider configureren"
+      "aiManage": "De AI-assistent en de sleutel van de provider configureren",
+      "dropboxManage": "Dropbox-back-ups verbinden en beheren"
     },
     "editorSubtitle": "Standaardinstellingen per rol configureren of een uitzondering maken voor één medewerker. Wijzigingen gelden vanaf diens volgende actie.",
     "roleDefaultsTab": "Rolstandaarden",
@@ -3976,7 +3993,8 @@
       "channel_order_settings": "Instellingen voor kanaalbestellingen",
       "gateway": "Gateway voor online bestellen",
       "table_qr": "Tafel-QR-code",
-      "table_assist": "Verzoek van gast"
+      "table_assist": "Verzoek van gast",
+      "dropbox": "Back-up in Dropbox"
     },
     "verb": {
       "created": "Gemaakt",

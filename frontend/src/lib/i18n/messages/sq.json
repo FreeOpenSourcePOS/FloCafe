@@ -2851,7 +2851,23 @@
     "tabOnlineOrdering": "Porositë online",
     "onlineOrderingTitle": "Porositë online",
     "onlineOrderingHint": "Zgjidhni si pranohen porositë që vijnë nga jashtë arkës.",
-    "tabAi": "Asistenti AI"
+    "tabAi": "Asistenti AI",
+    "cloudBackupConnected": "I lidhur",
+    "cloudBackupDisconnected": "Jo i lidhur",
+    "cloudBackupFailureBanner": "Kopjet rezervë në re kanë dështuar vazhdimisht dhe kërkojnë vëmendje.",
+    "cloudBackupJobState": "Puna e kopjes rezervë: {state}",
+    "cloudBackupLoadFailed": "Gjendja e kopjeve rezervë nuk u ngarkua",
+    "cloudBackupLocalSafetyCopies": "Skedarët e përkohshëm të ngarkimit dhe kopjet e sigurisë para migrimit dhe para rikthimit qëndrojnë gjithmonë në këtë kompjuter.",
+    "cloudBackupsHint": "Gjendja e kopjeve rezervë lokale, të Google Drive dhe Dropbox në një vend.",
+    "cloudBackupsTitle": "Kopjet rezervë",
+    "cloudBackupUnencryptedWarning": "Kjo është një kopje e plotë e bazës suaj të të dhënave dhe FloCafe nuk e enkripton. Kushdo me qasje në llogarinë cloud mund të lexojë të dhënat e klientëve, stafit dhe cilësimeve.",
+    "dropboxBackupQueued": "Kopja rezervë në Dropbox u vendos në radhë",
+    "dropboxAppFolderHint": "Përdor vetëm Dosjen e Aplikacionit Dropbox të FloCafe. Kopjet rezervë nuk enkriptohen nga ana e klientit.",
+    "dropboxConnect": "Lidh Dropbox",
+    "dropboxConnected": "Dropbox u lidh",
+    "dropboxDisconnect": "Shkëput",
+    "dropboxDisconnected": "Dropbox u shkëput",
+    "dropboxNotConfigured": "Dropbox nuk është konfiguruar për këtë version."
   },
   "setup": {
     "alreadyCompleted": "Konfigurimi në këtë instalim është përfunduar. Po ridrejtohemi te hyrja...",
@@ -3105,7 +3121,8 @@
       "integrationsManage": "Menaxhimi i çelësave API dhe webhook",
       "channelOrdersManage": "Menaxho porositë nga kanalet",
       "aiUse": "Përdor asistentin AI",
-      "aiManage": "Konfiguro asistentin AI dhe çelësin e ofruesit të tij"
+      "aiManage": "Konfiguro asistentin AI dhe çelësin e ofruesit të tij",
+      "dropboxManage": "Lidh dhe menaxho kopjet rezervë të Dropbox"
     },
     "editorSubtitle": "Konfiguroni vlerat e parazgjedhura të rolit ose bëni një përjashtim për një staf. Ndryshimet zbatohen në veprimin e tij të ardhshëm.",
     "roleDefaultsTab": "Vlerat e parazgjedhura të rolit",
@@ -3976,7 +3993,8 @@
       "channel_order_settings": "Cilësimet e porosive nga kanalet",
       "gateway": "Porta e porosive në internet",
       "table_qr": "Kodi QR i tavolinës",
-      "table_assist": "Kërkesë e klientit"
+      "table_assist": "Kërkesë e klientit",
+      "dropbox": "Kopja në Dropbox"
     },
     "verb": {
       "created": "Krijuar",

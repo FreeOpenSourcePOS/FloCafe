@@ -1,0 +1,4 @@
+# Qodo reviews on request only, to stay inside its rate limits: comment /agentic_review on the PR.
+[github_app]
+pr_commands = []
+handle_push_trigger = false

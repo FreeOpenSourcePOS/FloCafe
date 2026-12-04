@@ -3153,9 +3153,7 @@ test('Refreshing local or Drive backup history while Load more is in flight igno
       !url.searchParams.has('cursor')
     );
   });
-  await page
-    .locator('[data-setting-section="backup-history"] button[title="Refresh"]')
-    .click();
+  await page.locator('[data-setting-section="backup-history"] button[title="Refresh"]').click();
   await localRefreshDone;
   await expect(localRows).toHaveCount(5);
 

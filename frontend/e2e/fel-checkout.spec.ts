@@ -437,6 +437,51 @@ test.describe('FEL checkout', () => {
     expect(certify.bodies).toEqual([{}]);
   });
 
+  for (const choice of ['retry', 'invoice'] as const) {
+    test(`a failed outside mark asks the cashier and never certifies on its own (${choice})`, async ({
+      page,
+      request,
+    }) => {
+      const order = await createOrder(request, productId, `FEL external failed ${choice}`);
+      await simulateFel(page, true);
+      const certify = felEndpoint(page, 'certify', [certifiedView('CF', 'Consumidor Final')]);
+      let markCalls = 0;
+      await page.route('**/api/fel/bills/*/external', (route) => {
+        markCalls += 1;
+        return markCalls === 1
+          ? route.fulfill({ status: 500, json: { error: 'Internal error' } })
+          : route.fulfill({ json: externalView });
+      });
+
+      await login(page);
+      await openCheckout(page, order.order_number);
+      await page.getByTestId('fel-invoice-external').click();
+      await payInCash(page);
+
+      const dialog = page.getByTestId('fel-certify-dialog');
+      await expect(dialog).toHaveAttribute('data-phase', 'markFailed');
+      await expect(dialog).toContainText('could not be marked as invoiced outside');
+      expect(markCalls).toBe(1);
+      expect(certify.bodies, 'a failed mark is never followed by certification').toEqual([]);
+      expect(await printedTickets(page)).toEqual([]);
+
+      if (choice === 'retry') {
+        await dialog.getByTestId('fel-retry-mark').click();
+        await expect.poll(async () => (await printedTickets(page)).length).toBe(1);
+        expect((await printedTickets(page))[0]).toContain('COMPROBANTE NO FISCAL');
+        expect(markCalls).toBe(2);
+        expect(certify.bodies).toEqual([]);
+      } else {
+        await dialog.getByTestId('fel-invoice-here-instead').click();
+        await expect.poll(async () => (await printedTickets(page)).length).toBe(1);
+        expect((await printedTickets(page))[0]).toContain('E2E-AUTH-0001');
+        expect(markCalls).toBe(1);
+        expect(certify.bodies).toEqual([{}]);
+      }
+      await expect(dialog).toHaveCount(0);
+    });
+  }
+
   test('pending shows retry then contingency and prints contingency ticket', async ({
     page,
     request,

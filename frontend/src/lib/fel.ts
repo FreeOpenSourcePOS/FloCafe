@@ -127,7 +127,8 @@ export interface FelPrintCheck {
 export type FelPromptSeed =
   | { kind: 'lookup' }
   | { kind: 'certified' }
-  | { kind: 'failed'; error: unknown };
+  | { kind: 'failed'; error: unknown }
+  | { kind: 'markFailed' };
 
 interface FelPrompt {
   id: number;
@@ -139,9 +140,9 @@ interface FelPrompt {
 
 interface FelPromptState {
   queue: FelPrompt[];
-  /** A failed outside mark for the mounted host to show; `null` code means a generic failure. */
-  notice: { id: number; code: FelErrorCode | null } | null;
-  notify: (code: FelErrorCode | null) => void;
+  /** A refused outside mark for the mounted host to show; certification then goes on. */
+  notice: { id: number; code: FelErrorCode } | null;
+  notify: (code: FelErrorCode) => void;
   /** Mounted FelCertifyDialog hosts; with none, a prompt could never be answered. */
   hosts: number;
   attachHost: () => () => void;
@@ -230,20 +231,20 @@ type ExternalMark = { kind: 'marked'; view: FelBillView } | { kind: 'refused' | 
 
 /**
  * Marks the bill as invoiced on the SAT portal. A refusal is shown and the bill is certified
- * as usual; any other failure stops here, since certifying could duplicate the portal invoice.
+ * as usual; any other failure is left to the cashier, since certifying could duplicate the
+ * portal invoice.
  */
 async function markExternal(bill: Bill): Promise<ExternalMark> {
-  const { notify } = useFelPromptStore.getState();
   try {
     const { data } = await api.post(`/fel/bills/${bill.id}/external`);
     const view = asFelView(data);
     if (view && !felNeedsCertification(view)) return { kind: 'marked', view };
   } catch (error) {
-    const code = felErrorCode(error);
-    notify(code);
-    return { kind: code === 'fel_external_not_allowed' ? 'refused' : 'failed' };
+    if (felErrorCode(error) === 'fel_external_not_allowed') {
+      useFelPromptStore.getState().notify('fel_external_not_allowed');
+      return { kind: 'refused' };
+    }
   }
-  notify(null);
   return { kind: 'failed' };
 }
 
@@ -270,7 +271,10 @@ export async function ensureFelBeforePrint(
   if (intent.external) {
     const mark = await markExternal(bill);
     if (mark.kind === 'marked') return { bill: { ...bill, fel: mark.view }, proceed: true };
-    if (mark.kind === 'failed') return { bill, proceed: false };
+    if (mark.kind === 'failed') {
+      const view = lookup.kind === 'view' ? lookup.view : unknownFelView();
+      return prompt(bill, view, receptor, { kind: 'markFailed' });
+    }
   }
   if (lookup.kind === 'view') return prompt(bill, lookup.view, receptor, { kind: 'lookup' });
   let view: FelBillView | null = null;

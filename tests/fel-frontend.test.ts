@@ -190,7 +190,7 @@ async function main(): Promise<void> {
       'certification follows the refusal',
     );
 
-    console.log('\n4e. a failed mark neither certifies nor prints');
+    console.log('\n4e. without a dialog host a failed mark neither certifies nor prints');
     fel.useFelPromptStore.setState({ notice: null });
     externalReply = { status: 500, data: { error: 'boom' } };
     calls.length = 0;
@@ -201,7 +201,11 @@ async function main(): Promise<void> {
       '/fel/bills/41/external',
       'no certify call',
     );
-    assertEqualOrThrow(fel.useFelPromptStore.getState().notice?.code, null, 'a generic notice');
+    assertEqualOrThrow(
+      fel.useFelPromptStore.getState().notice,
+      null,
+      'a failed mark is not reported as a refusal',
+    );
 
     console.log('\n5. an unpaid bill is sent without a FEL lookup');
     calls.length = 0;

@@ -20,7 +20,15 @@ import {
 } from '@/lib/fel';
 import type { Bill, FelBillView } from '@/lib/types';
 
-type Phase = 'certifying' | 'contingency' | 'pending' | 'rejected' | 'review' | 'voiding';
+type Phase =
+  | 'certifying'
+  | 'contingency'
+  | 'pending'
+  | 'rejected'
+  | 'review'
+  | 'voiding'
+  | 'markFailed'
+  | 'marking';
 
 const RECEIVER_ERRORS = new Set<FelErrorCode>([
   'fel_nit_required',
@@ -76,6 +84,7 @@ function initialState(
   seed: FelPromptSeed,
   errorText: ErrorText,
 ): { phase: Phase; message: string | null } {
+  if (seed.kind === 'markFailed') return { phase: 'markFailed', message: null };
   if (seed.kind === 'failed') {
     const code = felErrorCode(seed.error);
     return {
@@ -159,13 +168,31 @@ function FelCertifyPrompt({
     [applyView, bill.id, errorText],
   );
 
+  // Retries only the outside mark; a refusal or failure leaves the choice to the cashier.
+  const markAgain = useCallback(async () => {
+    setPhase('marking');
+    setMessage(null);
+    try {
+      const { data } = await api.post(`/fel/bills/${bill.id}/external`);
+      const view = data as FelBillView;
+      if (view?.status === 'external') {
+        finish(true, view);
+        return;
+      }
+    } catch (error) {
+      const code = felErrorCode(error);
+      setMessage(code ? errorText(code) : null);
+    }
+    setPhase('markFailed');
+  }, [bill.id, errorText, finish]);
+
   useEffect(() => {
     if (started.current || phase !== 'certifying') return;
     started.current = true;
     void send('certify');
   }, [phase, send]);
 
-  const busy = phase === 'certifying' || phase === 'contingency';
+  const busy = phase === 'certifying' || phase === 'contingency' || phase === 'marking';
   const total = Number(bill.total) || 0;
 
   const retryWithNit = () => {
@@ -210,7 +237,11 @@ function FelCertifyPrompt({
             className="flex items-center justify-center gap-2 py-6 text-sm text-muted-foreground"
           >
             <Loader2 size={18} className="animate-spin" />
-            {phase === 'certifying' ? tFel('certifying') : tFel('issuingContingency')}
+            {phase === 'certifying'
+              ? tFel('certifying')
+              : phase === 'marking'
+                ? tFel('marking')
+                : tFel('issuingContingency')}
           </div>
         )}
 
@@ -225,6 +256,13 @@ function FelCertifyPrompt({
           <div className="space-y-2">
             <p className="font-medium text-foreground">{tFel('rejectedTitle')}</p>
             <p className="text-sm text-muted-foreground">{tFel('rejectedBody')}</p>
+          </div>
+        )}
+
+        {phase === 'markFailed' && (
+          <div className="space-y-2">
+            <p className="font-medium text-foreground">{tFel('markFailedTitle')}</p>
+            <p className="text-sm text-muted-foreground">{tFel('markFailedBody')}</p>
           </div>
         )}
 
@@ -291,6 +329,25 @@ function FelCertifyPrompt({
               >
                 {tFel('retry')}
               </Button>
+            )}
+            {phase === 'markFailed' && (
+              <>
+                <Button
+                  data-testid="fel-retry-mark"
+                  className="min-h-11 flex-1 rounded-xl font-semibold"
+                  onClick={() => void markAgain()}
+                >
+                  {tFel('retryMark')}
+                </Button>
+                <Button
+                  data-testid="fel-invoice-here-instead"
+                  variant="outline"
+                  className="min-h-11 flex-1 rounded-xl font-semibold"
+                  onClick={() => void send('certify')}
+                >
+                  {tFel('invoiceInFloCafe')}
+                </Button>
+              </>
             )}
             {phase === 'pending' && (
               <>

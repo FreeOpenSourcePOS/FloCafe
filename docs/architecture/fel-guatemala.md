@@ -178,8 +178,9 @@ invoice number is not stored.
   receipt.
 
 At checkout the renderer marks the paid bill before printing. When the mark is refused, the cashier
-sees the reason and the bill is certified as usual; any other failure prints nothing and certifies
-nothing, so FloCafe never duplicates the portal invoice. The order detail panel offers **Mark as
+sees the reason and the bill is certified as usual. Any other failure opens the FEL dialog, which
+warns that the sweeper will certify the sale if it stays unmarked and offers to retry the mark,
+invoice the sale in FloCafe, or close without printing; it never certifies on its own. The order detail panel offers **Mark as
 invoiced outside** on an uncertified bill and **Invoice in FloCafe** on a marked one, which removes
 the mark and certifies with the NIT entered. Settings lists marked bills under the **Invoiced
 outside** filter (`GET /api/fel/documents?status=external`, newest first, up to 500).

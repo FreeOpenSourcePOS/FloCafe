@@ -8,6 +8,7 @@ import api from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import {
   FEL_CF_LIMIT,
+  FEL_RECEIVER_HOLDS,
   felErrorCode,
   felNeedsCertification,
   felReceptorFromInput,
@@ -18,7 +19,7 @@ import {
 } from '@/lib/fel';
 import type { Bill, FelBillView } from '@/lib/types';
 
-type Phase = 'certifying' | 'contingency' | 'pending' | 'rejected' | 'review';
+type Phase = 'certifying' | 'contingency' | 'pending' | 'rejected' | 'review' | 'voiding';
 
 const RECEIVER_ERRORS = new Set<FelErrorCode>([
   'fel_nit_required',
@@ -48,10 +49,26 @@ function initialNit(view: FelBillView, receptor: string | null): string {
   return nit.toUpperCase() === 'CF' ? '' : nit;
 }
 
+type ErrorText = (code: FelErrorCode | null) => string;
+
+/** A missing or invalid NIT is fixed here; any other internal hold needs a manager. */
+function stoppedState(
+  view: FelBillView,
+  errorText: ErrorText,
+): { phase: Phase; message: string | null } {
+  if (view.status === 'voiding') return { phase: 'voiding', message: null };
+  const lastError = view.lastError ?? '';
+  const receiverHold = FEL_RECEIVER_HOLDS[lastError];
+  if (receiverHold) return { phase: 'rejected', message: errorText(receiverHold) };
+  return lastError.startsWith('internal:')
+    ? { phase: 'review', message: null }
+    : { phase: 'rejected', message: view.lastError };
+}
+
 function initialState(
   view: FelBillView,
   seed: FelPromptSeed,
-  errorText: (code: FelErrorCode | null) => string,
+  errorText: ErrorText,
 ): { phase: Phase; message: string | null } {
   if (seed.kind === 'failed') {
     const code = felErrorCode(seed.error);
@@ -60,11 +77,7 @@ function initialState(
       message: errorText(code),
     };
   }
-  if (view.status === 'rejected') {
-    return (view.lastError ?? '').startsWith('internal:')
-      ? { phase: 'review', message: null }
-      : { phase: 'rejected', message: view.lastError };
-  }
+  if (view.status === 'rejected' || view.status === 'voiding') return stoppedState(view, errorText);
   return { phase: seed.kind === 'certified' ? 'pending' : 'certifying', message: null };
 }
 
@@ -111,16 +124,16 @@ function FelCertifyPrompt({
         finish(true, view);
         return;
       }
-      if (view.status === 'rejected') {
-        const internal = (view.lastError ?? '').startsWith('internal:');
-        setPhase(internal ? 'review' : 'rejected');
-        setMessage(internal ? null : view.lastError);
+      if (view.status === 'rejected' || view.status === 'voiding') {
+        const next = stoppedState(view, errorText);
+        setPhase(next.phase);
+        setMessage(next.message);
         return;
       }
       setPhase('pending');
       setMessage(null);
     },
-    [finish],
+    [errorText, finish],
   );
 
   const send = useCallback(
@@ -213,6 +226,13 @@ function FelCertifyPrompt({
           <div className="space-y-2">
             <p className="font-medium text-foreground">{tFel('reviewTitle')}</p>
             <p className="text-sm text-muted-foreground">{tFel('reviewBody')}</p>
+          </div>
+        )}
+
+        {phase === 'voiding' && (
+          <div className="space-y-2">
+            <p className="font-medium text-foreground">{tFel('voidingTitle')}</p>
+            <p className="text-sm text-muted-foreground">{tFel('voidingBody')}</p>
           </div>
         )}
 

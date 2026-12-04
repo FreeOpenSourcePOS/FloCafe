@@ -393,6 +393,54 @@ test.describe('FEL checkout', () => {
     await expect(dialog).toHaveCount(0);
   });
 
+  test('a NIT hold asks for the NIT instead of a manager review', async ({ page, request }) => {
+    const order = await createOrder(request, productId, 'FEL NIT hold');
+    await simulateFel(page, true);
+    const certify = felEndpoint(page, 'certify', [
+      felView({
+        status: 'rejected',
+        documentId: 1,
+        receptorNit: 'CF',
+        lastError: 'internal:fel_nit_required',
+        needsReview: true,
+      }),
+      certifiedView('1234567K', 'CLIENTE IDENTIFICADO'),
+    ]);
+
+    await login(page);
+    await openCheckout(page, order.order_number);
+    await payInCash(page);
+
+    const dialog = page.getByTestId('fel-certify-dialog');
+    await expect(dialog).toHaveAttribute('data-phase', 'rejected');
+    await expect(dialog.getByTestId('fel-error')).toContainText('NIT');
+    await dialog.getByTestId('fel-dialog-nit').fill('1234567K');
+    await dialog.getByTestId('fel-retry').click();
+
+    await expect.poll(async () => (await printedTickets(page)).length).toBe(1);
+    expect(certify.bodies).toEqual([{}, { receptor: '1234567K' }]);
+    await expect(dialog).toHaveCount(0);
+  });
+
+  test('a document being voided is not printed', async ({ page, request }) => {
+    const order = await createOrder(request, productId, 'FEL voiding');
+    await simulateFel(page, true, felView({ status: 'voiding', documentId: 1, receptorNit: 'CF' }));
+    const certify = felEndpoint(page, 'certify', [pendingView]);
+
+    await login(page);
+    await openCheckout(page, order.order_number);
+    await payInCash(page);
+
+    const dialog = page.getByTestId('fel-certify-dialog');
+    await expect(dialog).toHaveAttribute('data-phase', 'voiding');
+    await expect(dialog.getByTestId('fel-contingency')).toHaveCount(0);
+    await expect(dialog.getByTestId('fel-retry')).toHaveCount(0);
+    await dialog.getByTestId('fel-cancel').click();
+    await expect(dialog).toHaveCount(0);
+    expect(await printedTickets(page)).toEqual([]);
+    expect(certify.bodies).toEqual([]);
+  });
+
   test('closing the dialog prints nothing', async ({ page, request }) => {
     const order = await createOrder(request, productId, 'FEL dialog cancelled');
     await simulateFel(page, true);

@@ -8,7 +8,9 @@ import api from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Toggle } from './Toggle';
 import { SettingsTabShell } from './SettingsTabShell';
-import { felServerMessage } from '@/lib/fel';
+import { felErrorCode, felReceptorFromInput, felServerMessage, useFelErrorText } from '@/lib/fel';
+import { tenantCan } from '@/lib/permissions';
+import { useAuthStore } from '@/store/auth';
 import { useFormatDate } from '@/hooks/useFormatDate';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import type { FelBillView } from '@/lib/types';
@@ -111,14 +113,23 @@ export default function FelSettings({ isActive }: { isActive: boolean }) {
   const [hints, setHints] = useState<CredentialHints | null>(null);
   const [credentials, setCredentials] = useState(EMPTY_CREDENTIALS);
   const [range, setRange] = useState<AccessRange | null>(null);
+  const [rangeNeedsReview, setRangeNeedsReview] = useState(false);
+  const canResend = tenantCan(
+    useAuthStore((state) => state.currentTenant),
+    'payments.take',
+  );
+  const errorText = useFelErrorText();
+  const [resend, setResend] = useState<{ docId: number; nit: string } | null>(null);
+  const [documentsVersion, setDocumentsVersion] = useState(0);
   const [rangeForm, setRangeForm] = useState({ from: '', to: '' });
   const [filter, setFilter] = useState<DocumentFilter>('pending');
   const [documents, setDocuments] = useState<FelDocumentRow[] | null>(null);
   const [events, setEvents] = useState<ContingencyEvent[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
-  const applyRange = (next: AccessRange | null) => {
+  const applyRange = (next: AccessRange | null, needsReview: boolean) => {
     setRange(next);
+    setRangeNeedsReview(needsReview);
     setRangeForm(next ? { from: String(next.from), to: String(next.to) } : { from: '', to: '' });
   };
 
@@ -157,7 +168,7 @@ export default function FelSettings({ isActive }: { isActive: boolean }) {
       .then(([settingsRes, rangeRes]) => {
         if (!active) return;
         applySettings(settingsRes.data);
-        applyRange(rangeRes.data.range as AccessRange | null);
+        applyRange(rangeRes.data.range as AccessRange | null, rangeRes.data.needsReview === true);
       })
       .catch(() => {
         if (active) toast.error(tFel('settings.actionFailed'));
@@ -189,7 +200,7 @@ export default function FelSettings({ isActive }: { isActive: boolean }) {
     return () => {
       active = false;
     };
-  }, [isActive, filter]);
+  }, [isActive, filter, documentsVersion]);
 
   const run = async (key: string, action: () => Promise<void>) => {
     if (busy) return;
@@ -234,7 +245,7 @@ export default function FelSettings({ isActive }: { isActive: boolean }) {
           from: Number(rangeForm.from),
           to: Number(rangeForm.to),
         });
-        applyRange(data.range as AccessRange | null);
+        applyRange(data.range as AccessRange | null, data.needsReview === true);
         toast.success(tFel('settings.accessRangeSaved'));
       } catch (error) {
         failureToast(tFel('settings.actionFailed'), error);
@@ -257,6 +268,22 @@ export default function FelSettings({ isActive }: { isActive: boolean }) {
           );
       } catch (error) {
         failureToast(tFel('settings.testFailed'), error);
+      }
+    });
+
+  const resendDocument = (billId: number) =>
+    run(`resend-${billId}`, async () => {
+      if (!resend) return;
+      try {
+        const { data } = await api.post(`/fel/bills/${billId}/certify`, {
+          receptor: felReceptorFromInput(resend.nit),
+        });
+        setResend(null);
+        if ((data as FelBillView).status === 'certified') toast.success(tFel('resendCertified'));
+        else toast.error(tFel('resendNotCertified'));
+        setDocumentsVersion((version) => version + 1);
+      } catch (error) {
+        toast.error(errorText(felErrorCode(error)));
       }
     });
 
@@ -425,6 +452,15 @@ export default function FelSettings({ isActive }: { isActive: boolean }) {
           <h2 className="font-semibold text-foreground">{tFel('settings.accessRangeTitle')}</h2>
           <p className="text-sm text-muted-foreground">{tFel('settings.accessRangeHint')}</p>
         </div>
+        {rangeNeedsReview && (
+          <div
+            data-testid="fel-access-review"
+            className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200"
+          >
+            <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+            <span>{tFel('settings.accessRangeNeedsReview')}</span>
+          </div>
+        )}
         {range?.lowWarning && (
           <div
             data-testid="fel-access-low"
@@ -544,7 +580,57 @@ export default function FelSettings({ isActive }: { isActive: boolean }) {
                         </span>
                       )}
                     </td>
-                    <td className="p-2 text-xs text-muted-foreground">{doc.lastError ?? ''}</td>
+                    <td className="space-y-2 p-2 text-xs text-muted-foreground">
+                      <span className="block">{doc.lastError ?? ''}</span>
+                      {canResend && doc.status === 'rejected' && resend?.docId !== doc.id && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          data-testid="fel-document-resend"
+                          disabled={busy !== null}
+                          onClick={() => setResend({ docId: doc.id, nit: '' })}
+                        >
+                          {tFel('resendWithNit')}
+                        </Button>
+                      )}
+                      {resend?.docId === doc.id && (
+                        <div className="space-y-2">
+                          <p>{tFel('resendHint')}</p>
+                          <input
+                            aria-label={tFel('nitLabel')}
+                            data-testid="fel-document-resend-nit"
+                            className={INPUT_CLASS}
+                            value={resend.nit}
+                            maxLength={20}
+                            autoComplete="off"
+                            placeholder="CF"
+                            onChange={(event) =>
+                              setResend({ docId: doc.id, nit: event.target.value })
+                            }
+                          />
+                          <div className="flex gap-2">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={busy !== null}
+                              onClick={() => setResend(null)}
+                            >
+                              {tFel('cancel')}
+                            </Button>
+                            <Button
+                              size="sm"
+                              disabled={busy !== null}
+                              onClick={() => void resendDocument(doc.billId)}
+                            >
+                              {busy === `resend-${doc.billId}` && (
+                                <Loader2 size={14} className="me-1.5 animate-spin" />
+                              )}
+                              {tFel('resendSubmit')}
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

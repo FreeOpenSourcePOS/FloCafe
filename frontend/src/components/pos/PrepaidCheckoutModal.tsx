@@ -1126,9 +1126,12 @@ export default function PrepaidCheckoutModal({
     const shareReceipt = async () => {
       if (!success.customer?.phone) return;
       try {
+        const receptor = lastSubmissionRef.current?.[3] ?? felReceptor;
+        const fel = felEnabled ? await ensureFelBeforePrint(success.bill, receptor) : null;
+        if (fel && !fel.proceed) return;
         const { shareBillViaWhatsApp } = await import('@/lib/whatsapp-share');
         const opened = await shareBillViaWhatsApp(
-          success.bill,
+          fel?.bill ?? success.bill,
           { phone: success.customer.phone, country_code: success.customer.country_code || '' },
           {
             business_name: currentTenant?.business_name || tCommon('businessNameFallback'),

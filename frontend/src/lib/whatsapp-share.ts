@@ -5,6 +5,7 @@ import { getCountryByCode, getCurrencyFractionDigits } from '@/lib/countries';
 import { formatDate } from './printer/format-date';
 import api from './api';
 import toast from 'react-hot-toast';
+import { ensureFelBeforePrint } from './fel';
 
 export interface WhatsAppShareOptions {
   /** Points earned from this bill (cashback) */
@@ -13,6 +14,8 @@ export interface WhatsAppShareOptions {
   walletBalance?: number;
   /** Business phone for WhatsApp business account */
   businessPhone?: string;
+  /** NIT typed at checkout, used if the paid bill still has to be certified (null = CF). */
+  felReceptor?: string | null;
 }
 
 interface CashCloseReportBase {
@@ -243,6 +246,7 @@ export function getWhatsAppShareUrl(
   }
   lines.push(``);
   lines.push(`*Total: ${formatAmount(bill.total, currency, locale)}*`);
+  lines.push(...felMessageLines(bill));
 
   if (pointsEarned > 0) {
     lines.push(``);
@@ -316,6 +320,7 @@ export function getWhatsAppMessage(
   }
   lines.push(``);
   lines.push(`Total: ${formatAmount(bill.total, currency, locale)}`);
+  lines.push(...felMessageLines(bill));
 
   if (pointsEarned > 0) {
     lines.push(``);
@@ -333,6 +338,25 @@ export function getWhatsAppMessage(
 }
 
 // Helpers
+
+/** The legal FEL identifiers, in the Spanish the printed invoice uses. */
+function felMessageLines(bill: Bill): string[] {
+  const fel = bill.fel;
+  if (!fel) return [];
+  if (fel.status === 'certified' && fel.serie) {
+    return [
+      ``,
+      `Factura electrónica (FEL)`,
+      `Serie: ${fel.serie}`,
+      `Número: ${fel.preimpreso ?? ''}`,
+      `Autorización: ${fel.autorizacion ?? ''}`,
+    ];
+  }
+  if (fel.numeroAcceso !== null && fel.numeroAcceso !== undefined) {
+    return [``, `Documento en contingencia`, `No. de Acceso: ${fel.numeroAcceso}`];
+  }
+  return [];
+}
 
 function formatAmount(value: number | string, currencyCode: string, locale: string): string {
   const amount = Number(value);
@@ -398,7 +422,10 @@ export async function sendBillViaFlo(
   opts: WhatsAppShareOptions = {},
   localeOverride?: string,
 ): Promise<void> {
-  const message = getWhatsAppMessage(bill, tenant, opts, localeOverride);
+  // A paid bill goes out only once it is certified or issued in contingency, as when printing.
+  const fel = await ensureFelBeforePrint(bill, opts.felReceptor ?? null);
+  if (!fel.proceed) return;
+  const message = getWhatsAppMessage(fel.bill, tenant, opts, localeOverride);
   try {
     const { data } = await api.post('/whatsapp/send', {
       bill_id: bill.id,

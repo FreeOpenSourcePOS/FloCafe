@@ -101,15 +101,24 @@ unavailable and is retried; anything else is a rejection.
 
 A request that changes the receiver of a document that was already sent without a confirmed answer
 fails with `fel_send_unresolved`, because the earlier send may already be a valid invoice for the
-old receiver. Retry with the same NIT, or wait for the answer.
+old receiver. Retry with the same NIT, or wait for the answer. A request that changes the receiver
+of a contingency document (one with an access number) fails with `fel_contingency_receiver_locked`
+unless the document is `rejected`, because the customer already holds it with that receiver.
+
+A `rejected` document is sent again through the same certify endpoint with a corrected receiver.
+The service rebuilds the payload with the stored `referencia`; a contingency document also keeps its
+access number and issue date. The checkout dialog asks for the NIT when Ainnova rejects the data or
+when the document is held with `internal:fel_nit_required` or `internal:fel_invalid_nit`; any other
+`internal:` hold shows a review message. The order detail panel and the Settings document list offer
+**Correct NIT and resend** on `rejected` documents to staff with `payments.take`.
 
 ### Amounts
 
 The builder works from the persisted bill lines, not from the tax engine.
 
 - Each active item is a line of kind `B`; delivery and packaging charges are lines of kind `S`.
-- The tip (`service_charge`) and rounding are excluded from the document and printed as an
-  informational note.
+- The tip (`service_charge`) and rounding (`round_off`) are excluded from the document. The receipt
+  prints a note for the tip only; rounding has no note.
 - The bill discount is allocated across lines in proportion to gross, in cents, with a deterministic
   residue.
 - General regime, per line, prices include VAT: net is `(gross - discount) / 1.12` and VAT is
@@ -146,6 +155,10 @@ requests it with `POST /api/fel/bills/:billId/contingency` after a certification
   none is open). A number is never reused, even if the document is later annulled.
 - No range configured returns `409 fel_access_range_missing`. An exhausted range returns
   `409 fel_access_range_exhausted` and consumes nothing.
+- After a database restore or import, contingency returns `409 fel_access_range_needs_review` and
+  consumes nothing until the owner saves the range again with `PUT /api/fel/access-range`, which
+  clears the flag. Settings shows a warning while the flag is set. The restored counter may be
+  behind numbers already given to customers, so the owner checks the range before reuse.
 - `PUT /api/fel/access-range` accepts `from` and `to` between `100000000` and `999999999`. A range
   that starts at or after the next number moves ahead; otherwise the range must still contain the
   next number. `GET` reports `remaining`, `total`, and `lowWarning`, which is true below 10 percent
@@ -155,8 +168,9 @@ requests it with `POST /api/fel/bills/:billId/contingency` after a certification
 - The sweeper certifies contingency documents first. The stored issue date is kept when the document
   is sent, because Ainnova refuses dates older than five days. Documents older than 96 hours since the
   issue date (`CONTINGENCY_DEADLINE_HOURS`) are flagged `nearDeadline` in the document list.
-- A contingency document that Ainnova rejects stays `rejected` with `needs_review = 1`. The
-  manager corrects the receiver and certifies again with the same access number.
+- A contingency document that Ainnova rejects stays `rejected` with `needs_review = 1`. Staff
+  correct the receiver with **Correct NIT and resend** and it is certified again with the same access
+  number and issue date.
 - An event closes when none of its documents is still `pending` or `certifying`. `ended_at` is the
   first successful certification after `started_at`, or the close time when none exists. A new
   contingency request after certification has recovered starts a new event.
@@ -273,11 +287,17 @@ to the system actor for sweeper work.
 - With Offline mode or Demo mode on, no request reaches Ainnova. Sends mark the document `pending`
   with `last_error` `offline`, and the sweeper does not start in Demo mode. `settings/test` answers
   `reason: "offline"`.
-- Checkout never waits on FEL beyond the request timeout, and a failed certification does not undo
-  the payment.
+- Checkout waits for at most two certify requests (the send and its immediate retry), each with an
+  eight-second timeout, so about 16 seconds. A failed certification does not undo the payment.
 - Refunds of invoiced bills need the certifier (the void comes first), so they fail with
   `fel_void_failed` while offline.
 - Pending documents survive restarts and backups, and are sent with the same `referencia`.
+- A database restore or import removes `fel_installation_id`, so documents created afterwards get a
+  new installation id in their `referencia` and cannot repeat one from before the restore. Stored
+  documents keep their `referencia`. Contingency is held as described under Contingency.
+- A paid bill is shared over WhatsApp only after the same check as printing: it must be certified,
+  issued in contingency, or not need an invoice. The message adds the serie, number, and
+  authorization, or the access number.
 
 ## Error codes
 
@@ -295,7 +315,9 @@ Spanish.
 | `fel_send_unresolved` | 409 | Receiver change, or refund, while an earlier send is unconfirmed. |
 | `fel_contingency_not_allowed` | 409 | Contingency on a rejected, certified, or voided document. |
 | `fel_contingency_pending` | 409 | Refund or correction while a contingency document is uncertified. |
+| `fel_contingency_receiver_locked` | 409 | Receiver change on a contingency document that is not `rejected`. |
 | `fel_access_range_missing`, `fel_access_range_exhausted` | 409 | No range, or no numbers left. |
+| `fel_access_range_needs_review` | 409 | Contingency after a database restore, before the range is saved again. |
 | `fel_void_month_closed` | 409 | Void of a document from an earlier month. |
 | `fel_not_certified` | 409 | Receiver correction without a certified document. |
 | `fel_reissue_unavailable` | 409 | The corrected document cannot be built. |
@@ -303,7 +325,9 @@ Spanish.
 
 Internal hold reasons are stored in `last_error` with the prefix `internal:`
 (`fel_total_mismatch`, `fel_empty_document`, `fel_invalid_line`, `fel_source_unreadable`,
-`voided_without_refund`, `void_unconfirmed`, `reissue_failed`) and listed with `needs_review`.
+`fel_nit_required`, `fel_invalid_nit`, `voided_without_refund`, `void_unconfirmed`,
+`reissue_failed`) and listed with `needs_review`. While a document is `voiding`, the ticket is not
+printed or shared; the checkout dialog says the invoice is being voided.
 
 ## Verification
 
@@ -316,6 +340,7 @@ npm run test:fel-client
 npm run test:fel-service
 npm run test:fel-contingency
 npm run test:fel-refunds
+npm run test:fel-frontend
 ```
 
 `npm run test:script-coverage` fails when a FEL suite is not wired into `npm test`.

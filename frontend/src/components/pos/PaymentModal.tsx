@@ -2228,7 +2228,7 @@ export default function PaymentModal({
         phone,
         tenantForShare,
         whatsappSendT,
-        { pointsEarned },
+        { pointsEarned, felReceptor },
         locale,
       );
     } finally {
@@ -2242,8 +2242,10 @@ export default function PaymentModal({
       return;
     }
     try {
+      const fel = felEnabled ? await ensureFelBeforePrint(completionBill, felReceptor) : null;
+      if (fel && !fel.proceed) return;
       const opened = await shareBillViaWhatsApp(
-        completionBill,
+        fel?.bill ?? completionBill,
         { phone: cartCustomer.phone, country_code: cartCustomer.country_code },
         tenantForShare,
         { pointsEarned },

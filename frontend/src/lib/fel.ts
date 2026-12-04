@@ -12,7 +12,9 @@ export const FEL_ERROR_CODES = [
   'fel_send_unresolved',
   'fel_access_range_missing',
   'fel_access_range_exhausted',
+  'fel_access_range_needs_review',
   'fel_contingency_not_allowed',
+  'fel_contingency_receiver_locked',
   'fel_contingency_pending',
   'fel_void_failed',
   'fel_void_month_closed',
@@ -29,7 +31,9 @@ const FEL_ERROR_KEYS = {
   fel_send_unresolved: 'errors.fel_send_unresolved',
   fel_access_range_missing: 'errors.fel_access_range_missing',
   fel_access_range_exhausted: 'errors.fel_access_range_exhausted',
+  fel_access_range_needs_review: 'errors.fel_access_range_needs_review',
   fel_contingency_not_allowed: 'errors.fel_contingency_not_allowed',
+  fel_contingency_receiver_locked: 'errors.fel_contingency_receiver_locked',
   fel_contingency_pending: 'errors.fel_contingency_pending',
   fel_void_failed: 'errors.fel_void_failed',
   fel_void_month_closed: 'errors.fel_void_month_closed',
@@ -45,7 +49,6 @@ const INVOICED_PAYMENT_STATUSES = new Set(['paid', 'partially_refunded']);
 const PRINTABLE_STATUSES = new Set<FelBillView['status']>([
   'not_required',
   'certified',
-  'voiding',
   'voided',
   'void_rejected',
 ]);
@@ -70,11 +73,19 @@ export function felServerMessage(error: unknown): string | null {
 
 /**
  * A ticket may be handed over once the document is certified, issued in contingency
- * (it carries an access number), or no invoice is required.
+ * (it carries an access number), or no invoice is required; never while a void may
+ * still be annulling the invoice it would print.
  */
 export function felNeedsCertification(view: FelBillView): boolean {
+  if (view.status === 'voiding') return true;
   return !PRINTABLE_STATUSES.has(view.status) && view.numeroAcceso === null;
 }
+
+/** Holds raised while building a document that the cashier fixes by entering a NIT. */
+export const FEL_RECEIVER_HOLDS: Record<string, FelErrorCode> = {
+  'internal:fel_nit_required': 'fel_nit_required',
+  'internal:fel_invalid_nit': 'fel_invalid_nit',
+};
 
 /** Empty input means Consumidor Final. */
 export function felReceptorFromInput(value: string): string | null {
@@ -178,6 +189,7 @@ async function readFelView(bill: Bill): Promise<FelLookup> {
 function prompt(bill: Bill, view: FelBillView, receptor: string | null, seed: FelPromptSeed) {
   // Without a dialog host the bill cannot be certified here, so nothing is printed.
   if (useFelPromptStore.getState().hosts === 0) {
+    console.warn('[FEL] No certification dialog is mounted; nothing was printed or sent.');
     return Promise.resolve<FelPrintCheck>({ bill: { ...bill, fel: view }, proceed: false });
   }
   return new Promise<FelPrintCheck>((resolve) => {

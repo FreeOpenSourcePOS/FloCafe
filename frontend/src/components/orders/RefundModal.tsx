@@ -138,6 +138,7 @@ export default function RefundModal({
   const t = useTranslations('orders');
   const tCommon = useTranslations('common');
   const tPos = useTranslations('pos');
+  const tFel = useTranslations('fel');
   const felErrorMessage = useFelErrorMessage();
   const { user, currentTenant } = useAuthStore();
   const currencyCode =
@@ -486,7 +487,9 @@ export default function RefundModal({
       onClose();
     } catch (error) {
       const felMessage = felErrorMessage(error);
-      if (felMessage) {
+      if (felErrorCode(error) === 'fel_send_unresolved') {
+        toast.error(tFel('refundSendUnresolved'));
+      } else if (felMessage) {
         const detail = felErrorCode(error) === 'fel_void_failed' ? felServerMessage(error) : null;
         toast.error(detail ? `${felMessage} ${detail}` : felMessage);
       } else {

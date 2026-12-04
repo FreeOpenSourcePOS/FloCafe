@@ -7,6 +7,8 @@ import { FileCheck2, Loader2 } from 'lucide-react';
 import api from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { felErrorCode, felReceptorFromInput, useFelEnabled, useFelErrorText } from '@/lib/fel';
+import { tenantCan } from '@/lib/permissions';
+import { useAuthStore } from '@/store/auth';
 import type { Bill, FelBillView } from '@/lib/types';
 
 const STATUS_KEYS = {
@@ -21,7 +23,7 @@ const STATUS_KEYS = {
   void_rejected: 'status.void_rejected',
 } as const satisfies Record<FelBillView['status'], string>;
 
-/** FEL state of an order's paid bills, with the receiver correction for certified ones. */
+/** FEL state of an order's paid bills, with receiver correction (certified) and resend (rejected). */
 export function FelBillPanel({ bills, canCorrect }: { bills: Bill[]; canCorrect: boolean }) {
   const enabled = useFelEnabled();
   if (!enabled || bills.length === 0) return null;
@@ -34,11 +36,17 @@ export function FelBillPanel({ bills, canCorrect }: { bills: Bill[]; canCorrect:
   );
 }
 
+type EditMode = 'correct' | 'resend';
+
 function FelBillRow({ bill, canCorrect }: { bill: Bill; canCorrect: boolean }) {
   const tFel = useTranslations('fel');
   const errorText = useFelErrorText();
+  const canResend = tenantCan(
+    useAuthStore((state) => state.currentTenant),
+    'payments.take',
+  );
   const [view, setView] = useState<FelBillView | null>(null);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<EditMode | null>(null);
   const [nit, setNit] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -60,16 +68,20 @@ function FelBillRow({ bill, canCorrect }: { bill: Bill; canCorrect: boolean }) {
   if (!view || view.status === 'not_required') return null;
 
   const submit = async () => {
-    if (saving) return;
+    if (saving || !editing) return;
     setSaving(true);
     try {
-      const { data } = await api.post(`/fel/bills/${bill.id}/correct-receiver`, {
+      const action = editing === 'correct' ? 'correct-receiver' : 'certify';
+      const { data } = await api.post(`/fel/bills/${bill.id}/${action}`, {
         receptor: felReceptorFromInput(nit),
       });
-      setView(data as FelBillView);
-      setEditing(false);
+      const next = data as FelBillView;
+      setView(next);
+      setEditing(null);
       setNit('');
-      toast.success(tFel('correctReceiverDone'));
+      if (editing === 'correct') toast.success(tFel('correctReceiverDone'));
+      else if (next.status === 'certified') toast.success(tFel('resendCertified'));
+      else toast.error(tFel('resendNotCertified'));
     } catch (error) {
       toast.error(errorText(felErrorCode(error)));
     } finally {
@@ -108,15 +120,28 @@ function FelBillRow({ bill, canCorrect }: { bill: Bill; canCorrect: boolean }) {
             variant="outline"
             className="h-8 shrink-0 text-xs"
             data-testid="fel-correct-receiver"
-            onClick={() => setEditing(true)}
+            onClick={() => setEditing('correct')}
           >
             {tFel('correctReceiver')}
+          </Button>
+        )}
+        {canResend && view.status === 'rejected' && !editing && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-8 shrink-0 text-xs"
+            data-testid="fel-resend-receiver"
+            onClick={() => setEditing('resend')}
+          >
+            {tFel('resendWithNit')}
           </Button>
         )}
       </div>
       {editing && (
         <div className="mt-2 space-y-2">
-          <p className="text-muted-foreground">{tFel('correctReceiverHint')}</p>
+          <p className="text-muted-foreground">
+            {tFel(editing === 'correct' ? 'correctReceiverHint' : 'resendHint')}
+          </p>
           <input
             aria-label={tFel('nitLabel')}
             data-testid="fel-correct-receiver-nit"
@@ -133,13 +158,13 @@ function FelBillRow({ bill, canCorrect }: { bill: Bill; canCorrect: boolean }) {
               variant="outline"
               className="flex-1"
               disabled={saving}
-              onClick={() => setEditing(false)}
+              onClick={() => setEditing(null)}
             >
               {tFel('cancel')}
             </Button>
             <Button size="sm" className="flex-1" disabled={saving} onClick={() => void submit()}>
               {saving && <Loader2 size={14} className="me-1.5 animate-spin" />}
-              {tFel('correctReceiverSubmit')}
+              {tFel(editing === 'correct' ? 'correctReceiverSubmit' : 'resendSubmit')}
             </Button>
           </div>
         </div>

@@ -43,6 +43,7 @@ How the system is put together and why its boundaries sit where they do.
 | [cloud-integrations.md](architecture/cloud-integrations.md) | The optional network features, including the integration API and webhooks, what each talks to, and how each degrades offline. |
 | [demo-mode.md](architecture/demo-mode.md) | The training environment: how it is selected, what it switches off, its data, and its marking. |
 | [ai-assistant.md](architecture/ai-assistant.md) | Provider isolation, permissions, proposals, attachments, voice, history, and backup exclusions for the optional assistant. |
+| [fel-guatemala.md](architecture/fel-guatemala.md) | Guatemala electronic invoicing: document states, checkout, contingency, refunds, sweeper, and the receipt block. |
 
 ## Reference
 

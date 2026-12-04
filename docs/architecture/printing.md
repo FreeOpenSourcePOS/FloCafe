@@ -55,7 +55,8 @@ checks the consumer boundary from outside the kernel; it does not close this gap
 `PrintDocument` v1 is a renderer-independent receipt: an ordered list of blocks, each carrying its
 own resolved direction, plus the ordered languages the labels were resolved in. The block
 vocabulary is `business-header`, `document-meta`, `customer`, `item-table`, `tax-breakdown`,
-`totals`, `payments`, and `message`.
+`totals`, `payments`, and `message`. A bill that carries Guatemala FEL data adds a ninth block,
+`fel`, with Spanish legal text composed by the backend ([FEL](fel-guatemala.md#receipt-block)).
 
 `KotDocument` v1 is the same shape for a kitchen ticket, with a reduced block vocabulary:
 `kot-header` (carrying station and order metadata, an optional large bold order number callout banner,

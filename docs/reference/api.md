@@ -142,7 +142,7 @@ on `429`.
 
 ## Main API (`:3001`)
 
-`registerRoutes` in [`main/routes/index.ts`](../../main/routes/index.ts) mounts 49 routers under 50
+`registerRoutes` in [`main/routes/index.ts`](../../main/routes/index.ts) mounts 50 routers under 51
 paths. `staffRoutes` is the same router mounted at both `/api/staff` and `/api/users`, so the two
 prefixes expose an identical surface. Seven further endpoints are registered inline on `app` in that
 same file, outside any router, and are listed under
@@ -498,8 +498,35 @@ Router: `main/routes/refunds.ts`. Full path: `/api/refunds`.
 
 | Method | Path | Authorization                     | Parameters                                                                                                                                         | Response                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | ------ | ---- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST` | `/`  | `ROLE_ACCESS.ownerManager`        | body: `bill_id`, `order_item_id`, `amount`, `reason`, `approver_id`, `manager_id`, `method`, `shift_id`, `override_pin`; header: `Idempotency-Key` | Creates a refund against `bill_id`, or a single `order_item_id`. For single-item refunds, the refundable amount is computed deterministically via largest-remainder allocation of the bill's net item total (accounting for order/bill discounts, taxes, rounding, and split quantities while excluding non-item charges and their exclusive tax); a supplied `amount` must match that allocation (`400`). Approval tiers and manager window rules are documented in [product invariants](product-invariants.md#refunds-and-staff-approval-pins). Honours `Idempotency-Key` (replaying a committed refund returns its stored `201` response without re-verifying PINs or incrementing rate limits, including for queued retries; reusing the key with a different request returns `409 idempotency_conflict`). |
+| `POST` | `/`  | `ROLE_ACCESS.ownerManager`        | body: `bill_id`, `order_item_id`, `amount`, `reason`, `approver_id`, `manager_id`, `method`, `shift_id`, `override_pin`; header: `Idempotency-Key` | Creates a refund against `bill_id`, or a single `order_item_id`. When the bill has a Guatemala FEL document, the document is annulled before the refund is recorded and the remainder is reissued afterwards ([FEL](#fel)). For single-item refunds, the refundable amount is computed deterministically via largest-remainder allocation of the bill's net item total (accounting for order/bill discounts, taxes, rounding, and split quantities while excluding non-item charges and their exclusive tax); a supplied `amount` must match that allocation (`400`). Approval tiers and manager window rules are documented in [product invariants](product-invariants.md#refunds-and-staff-approval-pins). Honours `Idempotency-Key` (replaying a committed refund returns its stored `201` response without re-verifying PINs or incrementing rate limits, including for queued retries; reusing the key with a different request returns `409 idempotency_conflict`). |
 | `GET`  | `/`  | `ROLE_ACCESS.ownerManagerCashier` | query: `?bill_id`, `?limit`, `?offset`                                                                                                             | Refund rows, newest first.                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+
+### FEL
+
+Router: `main/routes/fel.ts`. Full path: `/api/fel`. Document states, the certification flow, and
+contingency are described in [Guatemala electronic invoicing](../architecture/fel-guatemala.md).
+Errors answer `{ "error", "code" }`; the codes are listed in
+[Error codes](../architecture/fel-guatemala.md#error-codes).
+
+| Method | Path | Authorization | Parameters | Response |
+| ------ | ---- | ------------- | ---------- | -------- |
+| `POST` | `/bills/:billId/certify` | `payments.take` | path: `billId`; body: optional `receptor` (NIT, `CF`, or `null`, up to 20 characters) | The bill's FEL view: `status`, `serie`, `preimpreso`, `autorizacion`, `certifiedAt`, `numeroAcceso`, `receptorNit`, `receptorNombre`, `lastError`, `needsReview`, `contingencyAgeHours`, and `print` (the receipt snapshot when certified or in contingency). Concurrent calls for one bill share one result. `400` `fel_nit_required` or `fel_invalid_nit`, `409` `fel_send_unresolved`. |
+| `POST` | `/bills/:billId/contingency` | `payments.take` | path: `billId`; body: optional `receptor`, optional `motivo` (up to 200 characters) | The FEL view with the assigned `numeroAcceso`. `409` `fel_access_range_missing`, `fel_access_range_exhausted`, `fel_contingency_not_allowed`. |
+| `POST` | `/bills/:billId/correct-receiver` | `refunds.initiate` | path: `billId`; body: `receptor` (required) | Voids the certified document and reissues it to the new receiver; returns the FEL view. `409` `fel_not_certified`, `fel_contingency_pending`, `fel_void_month_closed`, `fel_reissue_unavailable`; `502` `fel_void_failed`. |
+| `GET` | `/bills/:billId` | `bills.read` | path: `billId` | The FEL view; `status` is `none` or `not_required` when there is no document. `404` for an unknown bill. |
+| `GET` | `/documents` | `settings.view` | query: optional `?status` (a document state, or `needs_review`) | `{ documents }`, newest first, up to 500, each with `id`, `billId`, `sequence`, `referencia`, `status`, receiver, `total`, `serie`, `preimpreso`, `autorizacion`, `certifiedAt`, `numeroAcceso`, `needsReview`, `lastError`, `attempts`, `nextAttemptAt`, `contingencyAgeHours`, `nearDeadline`. |
+| `GET` | `/settings` | `settings.manage` | none | `{ settings, credentials }`; `credentials` is `null` or the two usernames and the last four characters of the service password. |
+| `PUT` | `/settings` | `settings.manage` | body: any of `enabled`, `regime` (`general` or `pequeno`), `nitEmisor`, `establecimiento`, `maquina`, `nombreComercial`, `razonSocial`, `direccionEmisor`, `contingencyLegend`, `environment` (only `pruebas`) | Same shape as `GET`. Unknown keys answer `400` `invalid_settings`; enabling without a NIT answers `400` `fel_settings_incomplete`. Audited. |
+| `PUT` | `/credentials` | `settings.manage` | body: `basicUser`, `basicPass`, `wsUser`, `wsPass` (all non-empty strings) | Same shape as `GET /settings`. `400` `invalid_credentials`, including when secure storage is unavailable. |
+| `POST` | `/settings/test` | `settings.manage` | none | `{ ok, reason, message }`; `reason` is `offline`, `credentials_missing`, `unexpected`, `rejected`, or `unavailable` when `ok` is false. |
+| `GET` | `/access-range` | `settings.manage` | none | `{ range }`: `establecimiento`, `from`, `to`, `nextValue`, `remaining`, `total`, `lowWarning`; `null` when none is set. |
+| `PUT` | `/access-range` | `settings.manage` | body: `from`, `to` (numbers from `100000000` to `999999999`) | Same shape as `GET`. `400` `invalid_access_range`. |
+| `GET` | `/contingency-events` | `settings.manage` | none | `{ events }`, newest first, up to 500: `id`, `establecimiento`, `startedAt`, `endedAt`, `motivo`, `documentCount`, `reportedAt`, `reportedBy`. |
+| `POST` | `/contingency-events/:id/reported` | `settings.manage` | path: `id` | `{ event }` with `reportedAt` set; repeating the call changes nothing. `404` `not_found`. |
+
+`POST /api/refunds` also voids and reissues the bill's FEL document. Its `201` body carries a `fel`
+object (the FEL view of the reissued document) when a document was voided. `GET /api/bills/:id`
+returns the FEL view as `bill.fel`.
 
 ### Expenses
 
@@ -1560,17 +1587,17 @@ documents only the two routes.
 
 ## Coverage
 
-This page lists 403 HTTP route registrations across 402 distinct rows, and one WebSocket contract:
+This page lists 416 HTTP route registrations across 415 distinct rows, and one WebSocket contract:
 
-- `359` on the main API: 351 router registrations, 7 inline registrations in `main/routes/index.ts`,
+- `372` on the main API: 364 router registrations, 7 inline registrations in `main/routes/index.ts`,
   and `GET /api/health` in `main/server.ts`.
 - `15` REST routes on the KDS server, plus 3 static handlers.
 - `29` route registrations on the Server App, of which 17 forward to the main API. Two of those 29
   are mutually exclusive `GET /` handlers under one path, which is why 29 registrations render as 28
   rows.
 
-Every one of the 402 rows is listed with its method, path, authorization gate, and the parameters
-its handler reads. The **Response** column carries a note for 268 of them: 225 main-API endpoints,
+Every one of the 415 rows is listed with its method, path, authorization gate, and the parameters
+its handler reads. The **Response** column carries a note for 281 of them: 238 main-API endpoints,
 all 15 KDS-server routes, and the 28 Server App routes. The remaining 134 main-API endpoints are
 listed with method, path, gate, and parameters only, and this page asserts nothing about what they
 return. Those rows are complete as a route inventory and silent as a contract; the handler in

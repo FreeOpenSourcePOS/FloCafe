@@ -40,7 +40,9 @@ depends on every row tracing to a verified pack version.
 - `blocks` is the complete composition: render order follows array order, and a block absent from
   the list is not rendered. Allowed kinds mirror the PrintDocument v1 vocabulary exactly:
   `business-header`, `document-meta`, `customer`, `item-table`, `tax-breakdown`, `totals`,
-  `payments`, `message`.
+  `payments`, `message`. The `fel` block is not selectable: a template cannot list, hide, or
+  reorder it, and a receipt with FEL data always prints it after the last `totals` or
+  `tax-breakdown` block ([FEL](../architecture/fel-guatemala.md#receipt-block)).
 - `visible: false` hides an entry without removing it from the ordered list.
 - `labels` maps stable semantic field identifiers of a block (for example `grandTotal` or
   `invoiceNumber`) to merchant literal text. The literal replaces the resolved label text for

@@ -12,10 +12,11 @@ const os = require('os');
 const path = require('path');
 const { createHmac } = require('crypto');
 const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-online-payments-'));
+const electronApp = { isPackaged: false, getPath: () => userData, getVersion: () => 'test' };
 Module._load = function (request: string, parent: unknown, isMain: boolean) {
   if (request === 'electron')
     return {
-      app: { isPackaged: true, getPath: () => userData, getVersion: () => 'test' },
+      app: electronApp,
       safeStorage: {
         isEncryptionAvailable: () => true,
         encryptString: (value: string) => Buffer.from(value, 'utf8'),
@@ -27,7 +28,7 @@ Module._load = function (request: string, parent: unknown, isMain: boolean) {
 process.env.NODE_ENV = 'test';
 process.env.PORT = String(20_000 + Math.floor(Math.random() * 20_000));
 delete process.env.JWT_SECRET;
-delete process.env.FLO_E2E_DB_PATH;
+process.env.FLO_E2E_DB_PATH = path.join(userData, 'flo.db');
 
 const {
   seedOwnerUser,
@@ -286,6 +287,295 @@ async function main() {
       'and never count as drawer cash',
     );
   }
+
+  // ── A paid order that expires unattended is refunded; a closed order never keeps a live checkout ──
+  const simulator = require('../main/services/online-payments/providers').paymentProvider(
+    'simulator',
+  );
+  const paidIdle = await payNow();
+  await pay(paidIdle, 'evt-idle');
+  run(`UPDATE channel_orders SET expires_at = '2000-01-01 00:00:00' WHERE id = ?`, paidIdle);
+  channel.sweepChannelOrders();
+  assertEqualOrThrow(
+    one('SELECT status FROM channel_orders WHERE id = ?', paidIdle).status,
+    'expired',
+    'a paid order that nobody decided expires like any other',
+  );
+  await lifecycle.retryPendingRefunds();
+  assertEqualOrThrow(attempt(paidIdle).status, 'refunded', 'and is refunded through the provider');
+  assertOrThrow(auditCount('online_payment.refund_requested') >= 1, 'with an audit entry');
+  result.status = (
+    await call('POST', `/api/channel-orders/${paidIdle}/accept`, manager.token, {})
+  ).status;
+  assertEqualOrThrow(result.status, 409, 'an expired order can no longer be accepted');
+
+  const crashed = await payNow();
+  await pay(crashed, 'evt-crash');
+  const realRefund = simulator.refund.bind(simulator);
+  let providerCalls = 0;
+  simulator.refund = async (...args: unknown[]) => {
+    providerCalls += 1;
+    if (providerCalls === 1) throw new Error('provider_offline');
+    return realRefund(...args);
+  };
+  await channel.rejectChannelOrder(crashed, manager.userId, { reason: 'closed' });
+  assertEqualOrThrow(
+    one('SELECT status FROM channel_orders WHERE id = ?', crashed).status,
+    'rejected',
+    'an offline provider does not block rejecting',
+  );
+  assertEqualOrThrow(attempt(crashed).last_error, 'refund_pending', 'the refund stays queued');
+  assertEqualOrThrow(paymentState(crashed), 'needs_attention', 'and is shown to staff meanwhile');
+  assertOrThrow(channel.channelSummary().payments_attention >= 1, 'the inbox summary counts it');
+  await lifecycle.reconcileOnlinePayments();
+  assertEqualOrThrow(attempt(crashed).status, 'refunded', 'the sweep completes it once online');
+  assertEqualOrThrow(paymentState(crashed), 'paid', 'and the warning clears');
+  await lifecycle.reconcileOnlinePayments();
+  assertEqualOrThrow(providerCalls, 2, 'a refunded payment is never refunded twice');
+  simulator.refund = realRefund;
+
+  const alreadyRefunded = await payNow();
+  await pay(alreadyRefunded, 'evt-provider-refunded');
+  run(
+    `UPDATE online_payment_attempts SET status = 'needs_attention', last_error = 'refund_pending' WHERE channel_order_id = ?`,
+    alreadyRefunded,
+  );
+  await realRefund(`flo-${alreadyRefunded}`);
+  simulator.refund = async () => {
+    throw new Error('must_not_refund_twice');
+  };
+  await lifecycle.retryPendingRefunds();
+  assertEqualOrThrow(
+    attempt(alreadyRefunded).status,
+    'refunded',
+    'a refund the provider made before a crash is recorded, not repeated',
+  );
+  simulator.refund = realRefund;
+
+  const manualOnly = await payNow();
+  await pay(manualOnly, 'evt-manual-refund');
+  run(
+    `UPDATE online_payment_attempts SET provider_id = 'manual:test' WHERE channel_order_id = ?`,
+    manualOnly,
+  );
+  run(`UPDATE channel_orders SET expires_at = '2000-01-01 00:00:00' WHERE id = ?`, manualOnly);
+  channel.sweepChannelOrders();
+  assertEqualOrThrow(
+    attempt(manualOnly).last_error,
+    'manual_refund_required',
+    'an adapter that cannot refund marks it manual refund required',
+  );
+  assertEqualOrThrow(paymentState(manualOnly), 'needs_attention', 'visible to staff');
+  const listed = channel.listChannelOrders('recent').find((entry: any) => entry.id === manualOnly);
+  assertEqualOrThrow(listed.payment_state, 'needs_attention', 'on the expired order in the list');
+  assertOrThrow(auditCount('online_payment.manual_refund_required') >= 1, 'and is audited');
+
+  const abandonedOnReject = await payNow();
+  await channel.rejectChannelOrder(abandonedOnReject, manager.userId, { reason: 'closed' });
+  assertEqualOrThrow(
+    attempt(abandonedOnReject).status,
+    'expired',
+    'rejecting closes the live checkout',
+  );
+  await pay(abandonedOnReject, 'evt-after-reject');
+  assertEqualOrThrow(
+    attempt(abandonedOnReject).status,
+    'refunded',
+    'a payment after rejection is refunded, not marked paid',
+  );
+
+  const expiredOpen = await payNow();
+  run(`UPDATE channel_orders SET expires_at = '2000-01-01 00:00:00' WHERE id = ?`, expiredOpen);
+  channel.sweepChannelOrders();
+  await pay(expiredOpen, 'evt-after-expiry');
+  assertEqualOrThrow(
+    attempt(expiredOpen).status,
+    'refunded',
+    'a payment after the order expired is refunded',
+  );
+
+  const lostWebhook = await payNow();
+  run(`UPDATE channel_orders SET expires_at = '2000-01-01 00:00:00' WHERE id = ?`, lostWebhook);
+  channel.sweepChannelOrders();
+  simulator.states.set(`flo-${lostWebhook}`, {
+    ...simulator.states.get(`flo-${lostWebhook}`),
+    state: 'succeeded',
+  });
+  await lifecycle.reconcileOnlinePayments();
+  assertEqualOrThrow(
+    attempt(lostWebhook).status,
+    'refunded',
+    'a payment found only by the sweep on a closed order is refunded',
+  );
+
+  // ── A payment that lands after acceptance is settled or flagged ───────────
+  const acceptedFirst = await payNow();
+  result.status = (
+    await call('POST', `/api/channel-orders/${acceptedFirst}/accept`, manager.token, {})
+  ).status;
+  assertEqualOrThrow(result.status, 200, 'an order can be accepted while its checkout is open');
+  const lateOrder = one('SELECT order_id AS o FROM channel_orders WHERE id = ?', acceptedFirst).o;
+  await call('POST', '/api/bills/generate', manager.token, { order_id: lateOrder });
+  await pay(acceptedFirst, 'evt-late-settle');
+  assertEqualOrThrow(
+    one('SELECT payment_status AS s FROM bills WHERE order_id = ?', lateOrder).s,
+    'paid',
+    'the late payment settles the bill',
+  );
+  assertEqualOrThrow(attempt(acceptedFirst).status, 'succeeded', 'and stays verified');
+  const noBill = await payNow();
+  await call('POST', `/api/channel-orders/${noBill}/accept`, manager.token, {});
+  await pay(noBill, 'evt-late-nobill');
+  assertEqualOrThrow(
+    attempt(noBill).status,
+    'needs_attention',
+    'a late payment that cannot be recorded is flagged for staff',
+  );
+
+  // ── Reject cannot overlap another decision or a second refund ─────────────
+  const racing = await payNow();
+  await pay(racing, 'evt-race');
+  const firstReject = channel.rejectChannelOrder(racing, manager.userId, { reason: 'closed' });
+  let overlap = '';
+  try {
+    await channel.rejectChannelOrder(racing, manager.userId, { reason: 'closed' });
+  } catch (error: any) {
+    overlap = error.code;
+  }
+  assertEqualOrThrow(overlap, 'in_progress', 'a second reject waits for the first');
+  try {
+    await channel.acceptChannelOrder(racing, { userId: manager.userId });
+  } catch (error: any) {
+    overlap = error.code;
+  }
+  assertEqualOrThrow(overlap, 'not_pending', 'accept finds the order already decided');
+  await firstReject;
+  assertEqualOrThrow(attempt(racing).status, 'refunded', 'the money is refunded exactly once');
+
+  // ── Retry after a failed attempt starts a clean one ───────────────────────
+  const retried = await payNow();
+  await lifecycle.processOnlinePaymentWebhook(webhook(`flo-${retried}`, 'evt-fail', 'failed'));
+  assertEqualOrThrow(attempt(retried).status, 'failed', 'the first checkout failed');
+  run(`UPDATE products SET price = 5 WHERE id = 'p1'`);
+  const second = await lifecycle.createOnlineCheckout(retried);
+  const attempts = db()
+    .prepare('SELECT * FROM online_payment_attempts WHERE channel_order_id = ? ORDER BY rowid')
+    .all(retried) as any[];
+  assertEqualOrThrow(attempts.length, 2, 'a retry records a new attempt');
+  assertEqualOrThrow(attempts[1].status, 'pending', 'which is open');
+  assertEqualOrThrow(attempts[1].amount_minor, '1000', 'at the current quote');
+  assertEqualOrThrow(second.checkoutUrl, attempts[1].checkout_url, 'with its own checkout');
+  assertEqualOrThrow(
+    lifecycle.onlinePaymentSummary(retried).status,
+    'pending',
+    'and the summary shows the live attempt',
+  );
+  await lifecycle.processOnlinePaymentWebhook(
+    webhook(attempts[1].provider_reference, 'evt-retry-paid', 'succeeded'),
+  );
+  assertEqualOrThrow(
+    paymentState(retried),
+    'paid',
+    'the retried attempt is judged on its own amount',
+  );
+  const concurrent = (await receive()).order.id as string;
+  const [one1, two2] = await Promise.all([
+    lifecycle.createOnlineCheckout(concurrent),
+    lifecycle.createOnlineCheckout(concurrent),
+  ]);
+  assertEqualOrThrow(one1.checkoutUrl, two2.checkoutUrl, 'concurrent requests share a checkout');
+  assertEqualOrThrow(
+    one('SELECT COUNT(*) AS n FROM online_payment_attempts WHERE channel_order_id = ?', concurrent)
+      .n,
+    1,
+    'and open one attempt',
+  );
+  run(`UPDATE products SET price = 4.5 WHERE id = 'p1'`);
+
+  // ── The simulator exists only in Demo mode or an unpackaged build ─────────
+  electronApp.isPackaged = true;
+  assertOrThrow(
+    (() => {
+      try {
+        require('../main/services/online-payments/providers').paymentProvider('simulator');
+        return false;
+      } catch {
+        return true;
+      }
+    })(),
+    'a packaged build cannot resolve the simulator',
+  );
+  let simulatorWebhook = 0;
+  try {
+    await lifecycle.processOnlinePaymentWebhook(
+      webhook(`flo-${first}`, 'evt-sim-prod', 'succeeded'),
+    );
+  } catch (error: any) {
+    simulatorWebhook = error.statusCode;
+  }
+  assertEqualOrThrow(simulatorWebhook, 409, 'and a simulator webhook is refused');
+  assertEqualOrThrow(
+    paymentSettings.readOnlinePaymentSettings().allowPayNow,
+    false,
+    'a restored simulator setting does not advertise Pay now',
+  );
+  assertOrThrow(
+    !paymentSettings.onlinePaymentProviders().some((provider: any) => provider.id === 'simulator'),
+    'and it is not offered',
+  );
+  let unavailable = 0;
+  try {
+    paymentSettings.updateOnlinePaymentSettings({ providerId: 'simulator', allowPayNow: true });
+  } catch (error: any) {
+    unavailable = error.statusCode;
+  }
+  assertEqualOrThrow(unavailable, 400, 'and cannot be selected');
+  electronApp.isPackaged = false;
+
+  // ── Pay now needs a hosted checkout ───────────────────────────────────────
+  run(`UPDATE settings SET value = 'manual-payment-link' WHERE key = 'online_payment_provider'`);
+  let noHosted = 0;
+  try {
+    lifecycle.assertHostedCheckoutAvailable();
+  } catch (error: any) {
+    noHosted = error.statusCode;
+  }
+  assertEqualOrThrow(noHosted, 409, 'a provider without hosted checkout is refused up front');
+  run(`UPDATE settings SET value = 'simulator' WHERE key = 'online_payment_provider'`);
+
+  // ── Credentials stay with their provider; the prepaid header is internal ──
+  paymentSettings.updateOnlinePaymentSettings({
+    providerId: 'stripe',
+    secretKey: 'sk_test_aaaa1111',
+    webhookSecret: 'whsec_bbbb2222',
+  });
+  assertEqualOrThrow(
+    paymentSettings.readOnlinePaymentSettings().keyLastFour,
+    '1111',
+    'the provider shows its stored key',
+  );
+  paymentSettings.updateOnlinePaymentSettings({ providerId: 'mercado-pago' });
+  assertEqualOrThrow(
+    paymentSettings.readOnlinePaymentSettings().keyLastFour,
+    null,
+    'switching provider does not carry the old secrets over',
+  );
+  run(`UPDATE settings SET value = 'simulator' WHERE key = 'online_payment_provider'`);
+  const spoofed = await fetch(`${base}/api/orders`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${manager.token}`,
+      'X-Flo-Channel-Prepaid': '1',
+    },
+    body: JSON.stringify({
+      type: 'takeaway',
+      items: [{ product_id: 'p1', quantity: 1 }],
+      dispatch_policy: 'on_payment',
+      checkout_stage: 'awaiting_payment',
+    }),
+  });
+  assertEqualOrThrow(spoofed.status, 409, 'a staff client cannot bypass the counter setting');
 
   // ── Demo forces the simulator ─────────────────────────────────────────────
   run(`UPDATE settings SET value = 'stripe' WHERE key = 'online_payment_provider'`);

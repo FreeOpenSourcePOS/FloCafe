@@ -4392,6 +4392,7 @@
     "emptyRecent": "Wala pang nadesisyunan",
     "pause": "I-pause ang pagtanggap ng order",
     "pausedNotice": "Naka-pause ang pag-order. Tinatanggihan ang mga bagong order.",
+    "paymentAttention": "May bayad na online order na kailangang tingnan. Kung hindi ito awtomatikong na-refund, i-refund ito sa iyong payment provider.",
     "simulate": "Gayahin ang order ng customer",
     "simulated": "May dumating na pagsubok na order",
     "table": "Mesa {table}",

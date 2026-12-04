@@ -440,6 +440,20 @@ async function main() {
     );
     assert.ok(viewText.includes('+ ad-deleted'), 'view mode falls back to addon.id if name empty');
 
+    assert.ok(!viewText.includes('paymentAttention'), 'no refund warning on an ordinary order');
+    currentOrder = sampleOrder({ status: 'expired', payment_state: 'needs_attention' });
+    await React.act(async () => {
+      rerenderCard();
+    });
+    assert.ok(
+      container.textContent.includes('paymentAttention'),
+      'an expired order with a payment needing a manual refund shows the warning',
+    );
+    currentOrder = sampleOrder();
+    await React.act(async () => {
+      rerenderCard();
+    });
+
     const buttonByText = (text: string) =>
       findNodes(container, (node) => node.tagName === 'BUTTON' && node.textContent === text)[0];
 

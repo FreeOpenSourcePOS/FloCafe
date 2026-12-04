@@ -5,20 +5,25 @@ import { isDemoMode } from '../../demo/runtime';
 import { recordAudit } from '../audit-log';
 import { credentialLastFour, readPaymentCredentials, savePaymentCredentials } from './credentials';
 import { readGatewaySettings } from '../gateway/settings';
+import { simulatorAllowed } from './providers';
 
 const developer = () =>
   !app.isPackaged || process.env.FLO_SHOW_UNVERIFIED_PAYMENT_PROVIDERS === '1';
 
 export function readOnlinePaymentSettings() {
-  const credentials = isDemoMode() ? null : readPaymentCredentials();
   const providerId = isDemoMode()
     ? 'simulator'
     : getSettingValue('online_payment_provider') || null;
+  const stored = isDemoMode() ? null : readPaymentCredentials();
+  const credentials = stored?.providerId === providerId ? stored : null;
   const gateway = readGatewaySettings();
   const secret = credentials?.secretKey ?? '';
   return {
     providerId,
-    allowPayNow: isDemoMode() || getSettingValue('online_payment_enabled') === '1',
+    allowPayNow:
+      isDemoMode() ||
+      (getSettingValue('online_payment_enabled') === '1' &&
+        (providerId !== 'simulator' || simulatorAllowed())),
     autoAcceptPaid: getSettingValue('online_payment_auto_accept') === '1',
     expiryMinutes: Math.min(
       120,
@@ -54,7 +59,7 @@ export function onlinePaymentProviders() {
       },
     ];
   return [
-    ...(developer()
+    ...(simulatorAllowed()
       ? [
           {
             id: 'simulator',
@@ -76,7 +81,7 @@ export function updateOnlinePaymentSettings(input: Record<string, unknown>) {
     throw Object.assign(new Error('Demo mode uses the simulator'), { statusCode: 403 });
   const providerId = typeof input.providerId === 'string' ? input.providerId : '';
   const provider =
-    providerId === 'simulator' && developer()
+    providerId === 'simulator' && simulatorAllowed()
       ? { id: 'simulator', status: 'verified' as const }
       : PAYMENT_PROVIDERS.find((entry) => entry.id === providerId);
   if (!provider || (!developer() && provider.status !== 'verified'))
@@ -87,7 +92,8 @@ export function updateOnlinePaymentSettings(input: Record<string, unknown>) {
   const expiry = Number(input.expiryMinutes ?? 30);
   if (!Number.isInteger(expiry) || expiry < 5 || expiry > 120)
     throw Object.assign(new Error('Expiry must be 5 to 120 minutes'), { statusCode: 400 });
-  const current = readPaymentCredentials();
+  const stored = readPaymentCredentials();
+  const current = stored?.providerId === providerId ? stored : null;
   const secretKey =
     typeof input.secretKey === 'string' && input.secretKey ? input.secretKey : current?.secretKey;
   const webhookSecret =

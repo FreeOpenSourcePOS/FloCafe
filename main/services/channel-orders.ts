@@ -38,8 +38,12 @@ import { expectSuccess, invokeRoute, routeHandler } from './integrations/invoke'
 import { accountableUserId } from './integrations/keys';
 import { getTenantCurrency } from './refund';
 import {
+  closeHostedPaymentFor,
+  flagUnsettledPayment,
   reconcileOnlinePayments,
   refundOnlinePayment,
+  requestRefund,
+  retryPendingRefunds,
   settleAcceptedOnlinePayment,
 } from './online-payments/lifecycle';
 import {
@@ -176,6 +180,11 @@ export function channelSummary(): ChannelOrderSummary {
         .get() as { n: number }
     ).n,
     paused: readChannelSettings().paused,
+    payments_attention: (
+      getDatabase()
+        .prepare(`SELECT COUNT(*) AS n FROM channel_orders WHERE payment_state = 'needs_attention'`)
+        .get() as { n: number }
+    ).n,
     simulate_available: simulateAvailable(),
   };
 }
@@ -803,7 +812,7 @@ export async function acceptChannelOrder(
       }
     }
 
-    await settleAcceptedOnlinePayment(id, orderId, request, actor.userId);
+    const settled = await settleAcceptedOnlinePayment(id, orderId, request, actor.userId);
 
     const accepted = withTxn(() => {
       const edited = edits.length > 0;
@@ -818,6 +827,7 @@ export async function acceptChannelOrder(
       if (updated.changes !== 1) {
         throw new ChannelOrderError(409, 'not_pending', 'This order was already decided');
       }
+      if (!settled) flagUnsettledPayment(id);
       const data = {
         source: row.source,
         order_id: String(orderId),
@@ -859,48 +869,57 @@ export async function rejectChannelOrder(
   if (accepting.has(id)) {
     throw new ChannelOrderError(409, 'in_progress', 'This order is being accepted');
   }
-  const note =
-    typeof input.note === 'string' && input.note.trim() ? input.note.trim().slice(0, 200) : null;
-  const pending = load(id);
-  if (pending.status !== 'pending_review') {
-    throw new ChannelOrderError(409, 'not_pending', 'This order was already decided');
-  }
-  if (pending.payment_state === 'paid') await refundOnlinePayment(id);
-  return withTxn(() => {
-    const row = load(id);
-    if (row.status !== 'pending_review') {
+  accepting.add(id);
+  try {
+    const note =
+      typeof input.note === 'string' && input.note.trim() ? input.note.trim().slice(0, 200) : null;
+    const pending = load(id);
+    if (pending.status !== 'pending_review') {
       throw new ChannelOrderError(409, 'not_pending', 'This order was already decided');
     }
-    closeManualPaymentFor(id);
-    getDatabase()
-      .prepare(
-        `UPDATE channel_orders SET status = 'rejected', reason = ?, reason_note = ?,
-           decided_at = ?, decided_by = ? WHERE id = ?`,
-      )
-      .run(input.reason, note, now(), userId, id);
-    const data = { source: row.source, display_number: row.display_number, reason: input.reason };
-    recordAudit({
-      action: 'channel_order.rejected',
-      entityId: id,
-      entityName: row.display_number,
-      details: data,
-      eventData: data,
+    withTxn(() => {
+      const row = load(id);
+      if (row.status !== 'pending_review') {
+        throw new ChannelOrderError(409, 'not_pending', 'This order was already decided');
+      }
+      requestRefund(id, 'order_rejected');
+      closeManualPaymentFor(id);
+      closeHostedPaymentFor(id);
+      getDatabase()
+        .prepare(
+          `UPDATE channel_orders SET status = 'rejected', reason = ?, reason_note = ?,
+             decided_at = ?, decided_by = ? WHERE id = ?`,
+        )
+        .run(input.reason, note, now(), userId, id);
+      const data = { source: row.source, display_number: row.display_number, reason: input.reason };
+      recordAudit({
+        action: 'channel_order.rejected',
+        entityId: id,
+        entityName: row.display_number,
+        details: data,
+        eventData: data,
+      });
     });
+    await refundOnlinePayment(id);
     return model(load(id));
-  });
+  } finally {
+    accepting.delete(id);
+  }
 }
 
 function expire(id: string): void {
   if (accepting.has(id)) return;
-  withTxn(() => {
+  const refundRecorded = withTxn(() => {
     const row = getDatabase().prepare('SELECT * FROM channel_orders WHERE id = ?').get(id) as
       | Row
       | undefined;
-    if (!row || row.status !== 'pending_review') return;
+    if (!row || row.status !== 'pending_review') return false;
     getDatabase()
       .prepare(`UPDATE channel_orders SET status = 'expired', decided_at = ? WHERE id = ?`)
       .run(now(), id);
     closeManualPaymentFor(id);
+    closeHostedPaymentFor(id);
+    const refund = requestRefund(id, 'order_expired');
     const data = { source: row.source, display_number: row.display_number };
     recordAudit({
       action: 'channel_order.expired',
@@ -909,7 +928,9 @@ function expire(id: string): void {
       details: data,
       eventData: data,
     });
+    return refund !== null;
   });
+  if (refundRecorded) void retryPendingRefunds().catch(() => undefined);
 }
 
 /** Expires unattended orders and erases the contact details of old decisions. */

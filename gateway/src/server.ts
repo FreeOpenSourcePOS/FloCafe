@@ -37,6 +37,7 @@ const API_PATH = /^[A-Za-z0-9/_.-]+$/;
 const API_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
 const FORWARDED_REPLY_HEADERS = ['content-type', 'retry-after', 'etag'];
 const VERIFY_INTERVAL_MS = 10_000;
+const WEBHOOK_TTL_MS = 24 * 3_600_000;
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
 export type GatewayDeps = {
@@ -87,7 +88,12 @@ export class Gateway {
   private timer: NodeJS.Timeout | null = null;
   private readonly webhookQueue = new Map<
     string,
-    { provider_id: string; body_base64: string; headers: Record<string, string | string[]> }[]
+    {
+      provider_id: string;
+      body_base64: string;
+      headers: Record<string, string | string[]>;
+      queuedAt: number;
+    }[]
   >();
 
   constructor(
@@ -151,13 +157,23 @@ export class Gateway {
     }
   }
 
-  /** Delivers queued provider webhooks in arrival order; one that the POS did not accept stays queued. */
+  /**
+   * Delivers queued provider webhooks in arrival order. A webhook the POS refuses for good (a
+   * bad signature, an unknown reference) or that outlived its TTL is dropped; one the POS could
+   * not be asked about, or failed to process, stays queued.
+   */
   private async flushWebhooks(storeId: string): Promise<void> {
     const queue = this.webhookQueue.get(storeId);
     if (!queue?.length || !this.hub.connected(storeId)) return;
     while (queue.length && this.hub.connected(storeId)) {
-      const reply = await this.hub.request(storeId, 'webhook.forward', queue[0]).catch(() => null);
-      if (!reply?.ok) return;
+      if (Date.now() - queue[0].queuedAt > WEBHOOK_TTL_MS) {
+        queue.shift();
+        continue;
+      }
+      const { queuedAt: _queuedAt, ...payload } = queue[0];
+      const reply = await this.hub.request(storeId, 'webhook.forward', payload).catch(() => null);
+      const status = reply?.error?.status ?? 0;
+      if (!reply?.ok && !(status >= 400 && status < 500)) return;
       queue.shift();
     }
     if (queue.length === 0) this.webhookQueue.delete(storeId);
@@ -505,13 +521,20 @@ export class Gateway {
       }
       const queue = this.webhookQueue.get(store.id) ?? [];
       if (queue.length >= 1_000) return fail(response, 503, 'webhook_queue_full');
-      queue.push({ provider_id: webhook[1], body_base64: body.toString('base64'), headers });
+      queue.push({
+        provider_id: webhook[1],
+        body_base64: body.toString('base64'),
+        headers,
+        queuedAt: Date.now(),
+      });
       this.webhookQueue.set(store.id, queue);
       await this.flushWebhooks(store.id);
       return send(response, 202, { accepted: true });
     }
 
-    const simulator = /^\/simulator\/checkout\/([A-Za-z0-9_-]{1,100})$/.exec(url.pathname);
+    const simulator = this.config.allowSimulator
+      ? /^\/simulator\/checkout\/([A-Za-z0-9_-]{1,100})$/.exec(url.pathname)
+      : null;
     if (simulator && method === 'GET') {
       const order = url.searchParams.get('order') ?? '';
       const html = Buffer.from(

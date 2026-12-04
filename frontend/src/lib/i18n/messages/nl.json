@@ -4392,6 +4392,7 @@
     "emptyRecent": "Nog niets afgehandeld",
     "pause": "Bestellen pauzeren",
     "pausedNotice": "Bestellen is gepauzeerd. Nieuwe bestellingen worden geweigerd.",
+    "paymentAttention": "Een online betaalde bestelling heeft aandacht nodig. Is die niet automatisch terugbetaald, betaal hem dan terug bij je betaalprovider.",
     "simulate": "Klantbestelling simuleren",
     "simulated": "Er is een testbestelling binnengekomen",
     "table": "Tafel {table}",

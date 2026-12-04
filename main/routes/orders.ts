@@ -2355,7 +2355,10 @@ router.post(
             }
           }
         }
-        if (isOnPayment && req.get('X-Flo-Channel-Prepaid') !== '1') {
+        const prepaid =
+          (req as { internalInvocation?: boolean }).internalInvocation === true &&
+          req.get('X-Flo-Channel-Prepaid') === '1';
+        if (isOnPayment && !prepaid) {
           const setting = db
             .prepare("SELECT value FROM settings WHERE key = 'multi_counter_enabled'")
             .get() as { value: string } | undefined;

@@ -53,6 +53,7 @@ import { buildPublicMenu, diffMenu, readProductImage } from './menu';
 import { quoteChannelOrder } from './quote';
 import { readGatewaySettings } from './settings';
 import {
+  assertHostedCheckoutAvailable,
   createOnlineCheckout,
   onlinePaymentSummary,
   processOnlinePaymentWebhook,
@@ -481,6 +482,13 @@ export class GatewayConnector {
         if (!SOURCES_FROM_GATEWAY.test(source)) {
           throw new ChannelOrderError(400, 'invalid_source', 'source is not valid');
         }
+        if (submission.payment_intent === 'pay_now' && !submission.manual_method_id) {
+          try {
+            assertHostedCheckoutAvailable();
+          } catch {
+            throw new ChannelOrderError(409, 'pay_now_unavailable', 'Pay now is unavailable');
+          }
+        }
         const { order, duplicate } = await runAsChannel(source, 'Online ordering', () =>
           receiveChannelOrder(submission, {
             viaGateway: true,
@@ -501,14 +509,24 @@ export class GatewayConnector {
         if (submission.payment_intent === 'pay_now') {
           const domain = readGatewaySettings().domain;
           const returnUrl = domain ? `https://${domain}/o/${order.gateway_order_id}` : undefined;
-          const checkout = duplicate
-            ? onlinePaymentSummary(order.id)
+          const existing = duplicate ? onlinePaymentSummary(order.id) : null;
+          const reusable =
+            existing && existing.status !== 'failed' && existing.status !== 'expired';
+          const checkout = reusable
+            ? existing
             : await runAsChannel(source, 'Online ordering payment', () =>
                 createOnlineCheckout(
                   order.id,
                   returnUrl ? { returnUrl, cancelUrl: returnUrl } : undefined,
                 ),
-              );
+              ).catch((error) => {
+                getDatabase()
+                  .prepare(
+                    "UPDATE channel_orders SET payment_state = 'pay_later' WHERE id = ? AND payment_state = 'pay_now_pending'",
+                  )
+                  .run(order.id);
+                throw error;
+              });
           if (!checkout)
             throw new ChannelOrderError(409, 'checkout_unavailable', 'Checkout is unavailable');
           let checkoutUrl = checkout.checkoutUrl;
@@ -548,7 +566,13 @@ export class GatewayConnector {
             rawBody,
             headers: payload.headers,
           }),
-        );
+        ).catch((error) => {
+          const status = (error as { statusCode?: number }).statusCode;
+          if (status && status >= 400 && status < 500) {
+            throw new ChannelOrderError(status, 'webhook_refused', 'The webhook was refused');
+          }
+          throw error;
+        });
       }
       case 'payment.claim': {
         const claim = request.payload as PaymentClaimPayload;

@@ -4392,6 +4392,7 @@
     "emptyRecent": "Henüz karara bağlanan yok",
     "pause": "Siparişi duraklat",
     "pausedNotice": "Sipariş alma duraklatıldı. Yeni siparişler geri çevriliyor.",
+    "paymentAttention": "Çevrimiçi ödenmiş bir sipariş ilgi bekliyor. Otomatik iade edilmediyse ödeme sağlayıcınızdan iade edin.",
     "simulate": "Müşteri siparişini taklit et",
     "simulated": "Bir test siparişi geldi",
     "table": "Masa {table}",

@@ -4392,6 +4392,7 @@
     "emptyRecent": "Noch nichts entschieden",
     "pause": "Bestellannahme pausieren",
     "pausedNotice": "Die Bestellannahme ist pausiert. Neue Bestellungen werden abgewiesen.",
+    "paymentAttention": "Eine online bezahlte Bestellung braucht Aufmerksamkeit. Wurde sie nicht automatisch erstattet, erstatten Sie sie bei Ihrem Zahlungsanbieter.",
     "simulate": "Kundenbestellung simulieren",
     "simulated": "Eine Testbestellung ist eingegangen",
     "table": "Tisch {table}",

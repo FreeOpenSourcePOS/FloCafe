@@ -163,10 +163,14 @@ ordering is paused, or the table is not available, with `ordering_unavailable`, 
 checkout for the amount it computed and answers with `checkout_url` and `expires_at`; the customer
 page redirects to it. The gateway serves `POST /webhooks/<provider>/<store id>` on a store's domain,
 queues the raw body and headers (at most 256 KiB each, 1000 queued per store) and forwards them in
-order as `webhook.forward` whenever the POS is connected. A forward is removed from the queue only
-after the POS accepts it. The POS verifies the signature and re-fetches the payment from the provider;
-the gateway never holds a provider secret. The simulator provider, available in Demo mode and
-development builds, uses `GET` and `POST /simulator/checkout/<reference>` on the store domain.
+order as `webhook.forward` whenever the POS is connected. A forward is removed from the queue after
+the POS accepts it or refuses it with a `4xx` (bad signature, unknown reference); an offline POS or
+a `5xx` keeps it queued, and an entry older than 24 hours is dropped. The POS verifies the signature
+and re-fetches the payment from the provider; the gateway never holds a provider secret. A `pay_now`
+submission is answered `409` `pay_now_unavailable` before any inbox order exists when the POS has no
+usable hosted checkout. The simulator provider is for Demo and unpackaged developer builds only: the
+gateway serves `GET` and `POST /simulator/checkout/<reference>` only when `GATEWAY_ALLOW_SIMULATOR` is
+`true`, and the POS resolves the simulator only in those builds.
 
 **Manual-confirm payment.** With `payment_intent` `pay_now` and a `manual_method_id` the POS answers
 with `manual_payment`: the method `name`, `instructions`, an https `payment_url`, a base64 SVG of the

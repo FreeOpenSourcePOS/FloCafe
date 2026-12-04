@@ -4392,6 +4392,7 @@
     "emptyRecent": "Belum ada yang diputuskan",
     "pause": "Jeda penerimaan pesanan",
     "pausedNotice": "Pesanan sedang dijeda. Pesanan baru ditolak.",
+    "paymentAttention": "Pesanan yang dibayar online perlu diperhatikan. Jika belum dikembalikan dananya secara otomatis, kembalikan melalui penyedia pembayaran Anda.",
     "simulate": "Simulasikan pesanan pelanggan",
     "simulated": "Pesanan uji masuk",
     "table": "Meja {table}",

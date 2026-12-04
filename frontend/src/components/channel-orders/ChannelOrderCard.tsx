@@ -243,6 +243,11 @@ export function ChannelOrderCard({
             )}
         </div>
       )}
+      {order.payment_state === 'needs_attention' && (
+        <p role="alert" className="font-semibold text-destructive" data-testid="payment-attention">
+          {t('paymentAttention')}
+        </p>
+      )}
       {order.last_error && pending && (
         <p role="alert" className="text-destructive">
           {t('autoError', { error: order.last_error })}

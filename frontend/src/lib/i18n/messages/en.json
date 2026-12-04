@@ -4392,6 +4392,7 @@
     "emptyRecent": "Nothing has been decided yet",
     "pause": "Pause ordering",
     "pausedNotice": "Ordering is paused. New orders are turned away.",
+    "paymentAttention": "A paid online order needs attention. If it was not refunded automatically, refund it in your payment provider.",
     "simulate": "Simulate a customer order",
     "simulated": "A test order arrived",
     "table": "Table {table}",

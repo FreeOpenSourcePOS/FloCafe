@@ -1155,6 +1155,48 @@ async function main() {
   reply = await gateway.hub.request(record.id, 'order.quote', { order_type: 'nope', items: [] });
   assertEqualOrThrow(reply.error?.code, 'invalid_order_type', 'a bad order type');
 
+  // Pay now without a usable checkout is refused before an inbox order exists.
+  const inboxBefore = one('SELECT COUNT(*) AS n FROM channel_orders').n;
+  reply = await gateway.hub.request(
+    record.id,
+    'order.submit',
+    submission({
+      gateway_order_id: 'hosted-gw-1',
+      order_type: 'takeaway',
+      table_id: null,
+      payment_intent: 'pay_now',
+    }),
+  );
+  assertEqualOrThrow(
+    reply.error?.code,
+    'pay_now_unavailable',
+    'an unavailable checkout is refused',
+  );
+  assertEqualOrThrow(
+    one('SELECT COUNT(*) AS n FROM channel_orders').n,
+    inboxBefore,
+    'and leaves no inbox order behind',
+  );
+
+  // A webhook the POS refuses for good cannot block the queue; the simulator is not served.
+  const junk = await asStore('POST', `/webhooks/simulator/${record.id}`, {
+    headers: { 'x-flo-simulator-signature': 'bad' },
+    body: { id: 'evt-junk', reference: 'flo-none', state: 'succeeded' },
+  });
+  assertEqualOrThrow(junk.status, 202, 'a webhook is accepted for delivery');
+  assertEqualOrThrow(
+    (gateway as any).webhookQueue.get(record.id)?.length ?? 0,
+    0,
+    'a webhook the POS refused is not kept',
+  );
+  const simulatorPage = await asStore('GET', '/simulator/checkout/flo-none?order=x');
+  assertOrThrow(
+    simulatorPage.status !== 200 && !String(simulatorPage.body).includes('Simulator checkout'),
+    'the public gateway does not serve the simulator unless it is enabled',
+  );
+  const simulatorPay = await asStore('POST', '/simulator/checkout/flo-none');
+  assertOrThrow(simulatorPay.status !== 303, 'and the simulator cannot be paid through it');
+
   // Manual-confirm payment: instructions, a claim, and no automatic payment.
   const manualMethod = require('../main/services/online-payments/manual').saveManualMethod({
     name: 'Bank transfer',

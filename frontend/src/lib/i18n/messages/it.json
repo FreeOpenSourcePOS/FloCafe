@@ -4392,6 +4392,7 @@
     "emptyRecent": "Non è stato ancora deciso nulla",
     "pause": "Metti in pausa gli ordini",
     "pausedNotice": "Gli ordini sono in pausa. I nuovi ordini vengono rifiutati.",
+    "paymentAttention": "Un ordine pagato online richiede attenzione. Se non è stato rimborsato automaticamente, rimborsalo dal tuo provider di pagamento.",
     "simulate": "Simula un ordine cliente",
     "simulated": "È arrivato un ordine di prova",
     "table": "Tavolo {table}",

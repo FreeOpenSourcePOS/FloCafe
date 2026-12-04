@@ -4392,6 +4392,7 @@
     "emptyRecent": "Chưa xử lý đơn nào",
     "pause": "Tạm dừng nhận đơn",
     "pausedNotice": "Đang tạm dừng nhận đơn. Đơn mới bị từ chối.",
+    "paymentAttention": "Một đơn hàng đã thanh toán trực tuyến cần được xử lý. Nếu chưa được hoàn tiền tự động, hãy hoàn tiền qua nhà cung cấp thanh toán của bạn.",
     "simulate": "Giả lập đơn của khách",
     "simulated": "Có một đơn thử vừa đến",
     "table": "Bàn {table}",

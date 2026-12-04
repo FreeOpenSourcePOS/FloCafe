@@ -23,7 +23,10 @@ recorded conformance run. The Wave 1 adapters remain `unverified`, hidden in pac
 cannot be enabled. `FLO_SHOW_UNVERIFIED_PAYMENT_PROVIDERS=1` makes their metadata visible for
 adapter development but does not bypass the enablement check.
 
-Demo mode exposes only the simulator. Manual-confirm methods never claim automatic verification:
+Demo mode exposes only the simulator. The simulator signs with a public secret, so
+`paymentProvider('simulator')` resolves only in Demo mode or an unpackaged build; a restored
+`simulator` setting in a packaged build neither advertises Pay now nor accepts its webhooks. Changing
+provider never reuses the previous provider's stored secrets. Manual-confirm methods never claim automatic verification:
 staff verify the customer-supplied reference outside FloCafe before recording it through the normal
 payment path.
 
@@ -46,18 +49,50 @@ auto-accept switches, and checkout expiry. An unverified provider cannot turn Pa
 
 ## Payment lifecycle
 
-`main/services/online-payments/lifecycle.ts` owns the flow. Pay now creates one checkout per inbox
-entry for the quote the POS computed. A webhook is verified by the adapter, deduplicated by provider
+`main/services/online-payments/lifecycle.ts` owns the flow. Money that was verified as received is
+always settled on a bill, refunded, or flagged `needs_attention`; no path may leave it unaccounted for.
+Pay now first requires a usable hosted checkout (`pay_now_unavailable` otherwise, before any inbox
+order exists). It creates one open checkout per inbox entry for the quote the POS computed; concurrent
+requests share it. A retry after a failed or expired attempt is a new attempt with its own reference
+(`flo-<id>`, `flo-<id>-2`, ...), quote, expiry and status, and a late payment on an older attempt is
+still matched to its row. A webhook is verified by the adapter, deduplicated by provider
 event id, and never trusted directly: the adapter then fetches the provider's status for the stored
 provider reference. A paid status whose amount or currency differs from the quote moves the attempt
 and inbox entry to `needs_attention` and never auto-accepts. A paid attempt is not downgraded by a
-late pending, failed, or expired event.
+late pending, failed, or expired event. Statuses are applied with the row re-read inside the same
+transaction. A verified payment on an order that was rejected or expired is refunded (see Refunds); one
+that repeats another paid attempt, or whose amount differs, is flagged `needs_attention`.
 
 Accepting the inbox entry records the payment through the normal bill payment route with the managed
 "Online payment" method, the provider reference as `transaction_id`, and a channel actor. If the
-accepted bill total no longer equals the paid amount, acceptance is refused. Rejecting a paid entry
-refunds through the provider, or flags a manual refund when the adapter cannot refund. A
-reconciliation sweep expires abandoned checkouts and re-fetches open references. It runs at
+accepted bill total no longer equals the paid amount, acceptance is refused. An order may be accepted
+while its checkout is open; a payment verified afterwards is recorded on its bill, or flagged when
+that fails (for example no bill exists yet), and accept flags any payment that landed unsettled while
+it ran. Rejecting holds the order's decision lock, so accept and a second reject return `in_progress`.
+Rejecting or expiring an order closes its open hosted checkout. An abandoned checkout expires with no
+charge. A paid order expires like any other when staff do not decide in time.
+
+### Refunds
+
+Rejecting or expiring a paid order, and a payment verified on an order that is already rejected or
+expired, refund the money. The intent is recorded first and synchronously, in the same transaction as
+the decision: the attempt becomes `needs_attention` with `last_error` `refund_pending` (the adapter
+can refund) or `manual_refund_required` (it cannot, or the provider is not available), with an audit
+entry (`online_payment.refund_requested` or `online_payment.manual_refund_required`). No transaction
+spans the provider call. The refund then runs once per attempt at a time: the provider status is read
+first, so a refund the provider already made before a crash is recorded instead of repeated. Success
+sets the attempt `refunded` and audits `online_payment.refunded`. A provider failure or an offline
+provider leaves `refund_pending`, audits `online_payment.refund_failed` once, and the
+reconciliation sweep retries it. The sweep also keeps polling attempts closed in the last day, so a
+payment whose webhook was lost is found and refunded. Rejecting never waits on or fails because of the
+provider.
+
+Staff see `manual_refund_required` and a failing refund as the order's `payment_state`
+`needs_attention`: a red warning on the order's card, including under Recent for rejected and expired
+orders, and on top of the inbox page while any order needs attention (`payments_attention` in the
+summary). The warning clears when the refund completes.
+
+A reconciliation sweep expires abandoned checkouts and re-fetches open references. It runs at
 startup, when the gateway connects, and every five minutes alongside the inbox sweep, so a lost
 webhook does not strand a payment.
 

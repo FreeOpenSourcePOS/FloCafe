@@ -1,14 +1,19 @@
+import { app } from 'electron';
+import { isDemoMode } from '../../demo/runtime';
 import type { PaymentProvider } from './types';
 import { SimulatorPaymentProvider } from './simulator';
 
 const simulator = new SimulatorPaymentProvider();
 
+export const simulatorAllowed = () => isDemoMode() || app?.isPackaged === false;
+
 /**
  * Runtime provider resolution is fail-closed. Wave 1 metadata is available for
  * adapter development, but no external adapter is callable before conformance.
+ * The simulator signs with a public secret, so it exists only in Demo mode or an unpackaged build.
  */
 export function paymentProvider(id: string): PaymentProvider {
-  if (id === 'simulator') return simulator;
+  if (id === 'simulator' && simulatorAllowed()) return simulator;
   throw Object.assign(new Error('provider_unverified'), { statusCode: 409 });
 }
 

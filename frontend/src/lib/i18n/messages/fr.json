@@ -4392,6 +4392,7 @@
     "emptyRecent": "Rien n’a encore été traité",
     "pause": "Suspendre les commandes",
     "pausedNotice": "Les commandes sont suspendues. Les nouvelles sont refusées.",
+    "paymentAttention": "Une commande payée en ligne nécessite votre attention. Si elle n'a pas été remboursée automatiquement, remboursez-la chez votre prestataire de paiement.",
     "simulate": "Simuler une commande client",
     "simulated": "Une commande de test est arrivée",
     "table": "Table n° {table}",

@@ -4392,6 +4392,7 @@
     "emptyRecent": "尚未處理任何訂單",
     "pause": "暫停接單",
     "pausedNotice": "目前暫停接單，新訂單會被拒絕。",
+    "paymentAttention": "有一筆線上已付款訂單需要處理。若未自動退款，請在您的支付服務商處退款。",
     "simulate": "模擬顧客訂單",
     "simulated": "收到一筆測試訂單",
     "table": "桌號 {table}",

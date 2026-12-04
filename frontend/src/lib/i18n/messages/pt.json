@@ -4392,6 +4392,7 @@
     "emptyRecent": "Nada foi decidido ainda",
     "pause": "Pausar os pedidos",
     "pausedNotice": "Os pedidos estão pausados. Os novos são recusados.",
+    "paymentAttention": "Um pedido pago online precisa de atenção. Se não foi reembolsado automaticamente, reembolse-o no seu provedor de pagamento.",
     "simulate": "Simular um pedido de cliente",
     "simulated": "Chegou um pedido de teste",
     "table": "Mesa {table}",

@@ -147,6 +147,8 @@ export type ChannelOrderSummary = {
   /** Customers waiting for the waiter or the bill. */
   assists: number;
   paused: boolean;
+  /** Orders whose online payment needs a manual refund or review. */
+  payments_attention: number;
   simulate_available: boolean;
 };
 

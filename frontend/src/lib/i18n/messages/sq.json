@@ -4392,6 +4392,7 @@
     "emptyRecent": "Ende nuk është vendosur asgjë",
     "pause": "Pezullo marrjen e porosive",
     "pausedNotice": "Marrja e porosive është pezulluar. Porositë e reja refuzohen.",
+    "paymentAttention": "Një porosi e paguar online kërkon vëmendje. Nëse nuk u rimbursua automatikisht, rimbursojeni te ofruesi juaj i pagesave.",
     "simulate": "Simulo një porosi klienti",
     "simulated": "Erdhi një porosi prove",
     "table": "Tavolina {table}",

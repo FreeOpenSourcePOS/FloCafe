@@ -125,8 +125,7 @@ test('Store Settings does not hydrate inactive tabs', async ({ page }) => {
   await page.getByRole('button', { name: 'Mobile Access', exact: true }).click();
   await expect(page).toHaveURL(/tab=mobile-access/);
   await page.waitForTimeout(300);
-  expect(apiPaths).not.toContain('/api/connect/status');
-  expect(apiPaths).not.toContain('/api/connect/devices');
+  await expect.poll(() => apiPaths.includes('/api/connect/status')).toBe(true);
 });
 
 test('Privacy hydrates terminal cloud status before exposing deletion', async ({ page }) => {

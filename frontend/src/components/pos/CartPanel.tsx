@@ -44,6 +44,7 @@ import { chargesForOrderType, useChargesStore } from '@/store/charges';
 import { getCurrencyFractionDigits } from '@countries';
 import { isTerminalItemStatus } from '../../../../shared/order-item-status';
 import { formatScheduledInstantForDisplay, parseScheduledForInput } from '@/lib/scheduled-time';
+import { addonStockCeiling } from '@/lib/addon-inventory';
 
 interface Props {
   tables: Table[];
@@ -274,6 +275,58 @@ export default function CartPanel({
     takeaway: t('orderTypeTakeaway'),
     delivery: t('orderTypeDelivery'),
     online: t('orderTypeOnline'),
+  };
+
+  const addonMinusBlocked = (
+    item: CartItem,
+    group: NonNullable<CartItem['product']['addon_groups']>[number],
+  ) => {
+    const requiredMin = group.is_required
+      ? Math.max(1, group.min_selection || 1)
+      : group.min_selection || 0;
+    const groupTotal = item.addons
+      .filter((entry) => entry.addon_group_id === group.id)
+      .reduce((sum, entry) => sum + (entry.quantity || 1), 0);
+    return groupTotal - 1 < requiredMin;
+  };
+
+  const stepCartAddon = (item: CartItem, addonId: string, delta: 1 | -1) => {
+    const addon = item.addons.find((entry) => entry.id === addonId);
+    if (!addon) return;
+    const group = item.product.addon_groups?.find((entry) => entry.id === addon.addon_group_id);
+    if (!group?.allow_multiple_quantities) return;
+    const current = addon.quantity || 1;
+    const next = current + delta;
+    if (delta < 0 && addonMinusBlocked(item, group)) return;
+    if (next <= 0) {
+      cart.updateItemDetails(
+        item.id,
+        item.quantity,
+        item.addons.filter((entry) => entry.id !== addonId),
+        item.special_instructions,
+        item.variant,
+      );
+      return;
+    }
+    const groupTotal = item.addons
+      .filter((entry) => entry.addon_group_id === group.id)
+      .reduce((sum, entry) => sum + (entry.quantity || 1), 0);
+    const stock = addonStockCeiling(addon);
+    if (
+      delta > 0 &&
+      ((group.max_selection && groupTotal >= group.max_selection) ||
+        (addon.max_quantity != null && current >= addon.max_quantity) ||
+        (stock != null && next * item.quantity > stock))
+    ) {
+      return;
+    }
+    cart.updateItemDetails(
+      item.id,
+      item.quantity,
+      item.addons.map((entry) => (entry.id === addonId ? { ...entry, quantity: next } : entry)),
+      item.special_instructions,
+      item.variant,
+    );
   };
   const visibleOrderTypes = ORDER_TYPES.filter((type) => isRestaurant || type !== 'dine_in');
   const orderTypeMeasureKey = `${isRestaurant ? '1' : '0'}:${visibleOrderTypes.map((type) => orderTypeLabels[type]).join('|')}`;
@@ -971,24 +1024,62 @@ export default function CartPanel({
                         </p>
                       )}
                       {hasSubtext && (
-                        <p className="text-xs text-muted-foreground leading-snug break-words">
-                          {item.addons.map((a, idx) => (
-                            <span key={a.id}>
-                              {idx > 0 && ' · '}
-                              {`+ ${a.name}${(a.quantity || 1) > 1 ? ` ×${a.quantity}` : ''}${
-                                Number(a.price) > 0
-                                  ? ` (${fmt(Number(a.price) * (a.quantity || 1))})`
-                                  : ''
-                              }`}
-                            </span>
-                          ))}
+                        <div className="space-y-0.5 text-xs text-muted-foreground leading-snug break-words">
+                          {item.addons.map((a) => {
+                            const group = item.product.addon_groups?.find(
+                              (entry) => entry.id === a.addon_group_id,
+                            );
+                            const multiple = Boolean(group?.allow_multiple_quantities);
+                            const current = a.quantity || 1;
+                            const groupTotal = item.addons
+                              .filter((entry) => entry.addon_group_id === group?.id)
+                              .reduce((sum, entry) => sum + (entry.quantity || 1), 0);
+                            const stock = addonStockCeiling(a);
+                            const plusDisabled =
+                              Boolean(group?.max_selection && groupTotal >= group.max_selection) ||
+                              (a.max_quantity != null && current >= a.max_quantity) ||
+                              (stock != null && (current + 1) * item.quantity > stock);
+                            return (
+                              <div key={a.id} className="flex items-center gap-1.5">
+                                <span className="min-w-0 flex-1">
+                                  {`+ ${a.name}${current > 1 ? ` ×${current}` : ''}${
+                                    Number(a.price) > 0
+                                      ? ` (${fmt(Number(a.price) * current)})`
+                                      : ''
+                                  }`}
+                                </span>
+                                {multiple && (
+                                  <span className="inline-flex shrink-0 items-center rounded border border-border bg-card">
+                                    <button
+                                      type="button"
+                                      className="touch-target min-h-7 min-w-7 disabled:opacity-40"
+                                      disabled={group ? addonMinusBlocked(item, group) : false}
+                                      onClick={() => stepCartAddon(item, a.id, -1)}
+                                      aria-label={t('decreaseAddonQuantity', { name: a.name })}
+                                    >
+                                      <Minus size={12} className="mx-auto" />
+                                    </button>
+                                    <span className="min-w-5 text-center font-semibold tabular-nums">
+                                      {current}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      className="touch-target min-h-7 min-w-7 disabled:opacity-40"
+                                      disabled={plusDisabled}
+                                      onClick={() => stepCartAddon(item, a.id, 1)}
+                                      aria-label={t('increaseAddonQuantity', { name: a.name })}
+                                    >
+                                      <Plus size={12} className="mx-auto" />
+                                    </button>
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          })}
                           {item.special_instructions && (
-                            <>
-                              {item.addons.length > 0 && ' · '}
-                              <span className="italic">{item.special_instructions}</span>
-                            </>
+                            <span className="block italic">{item.special_instructions}</span>
                           )}
-                        </p>
+                        </div>
                       )}
                     </div>
                     <div className="ms-auto flex items-center gap-1.5 shrink-0">

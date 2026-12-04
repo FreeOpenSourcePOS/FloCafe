@@ -72,5 +72,7 @@
   "reason.kitchen_busy": "باورچی خانہ مصروف ہے",
   "reason.closed": "ہم بند ہیں",
   "reason.invalid_order": "آرڈر میں مسئلہ پیش آیا",
-  "reason.other": "براہ کرم عملے سے پوچھیں"
+  "reason.other": "براہ کرم عملے سے پوچھیں",
+  "addonMaximum": "ایڈ آن کی زیادہ سے زیادہ تعداد: {count}",
+  "groupMaximum": "ایڈ آن گروپ بھر چکا ہے"
 }

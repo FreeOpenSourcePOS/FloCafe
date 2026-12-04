@@ -149,6 +149,7 @@ export interface Addon {
   name: string;
   price: number;
   quantity?: number;
+  max_quantity?: number | null;
   // Always emitted by the addon serializer: never null, never absent.
   track_inventory: boolean;
   stock_quantity: number;

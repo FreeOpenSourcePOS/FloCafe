@@ -1352,7 +1352,14 @@
     "floorContinueOrder": "Vazhdo porosinë",
     "floorDiscardTitle": "Të fillojmë një porosi të re?",
     "floorDiscardMessage": "{count} artikuj të padërguar do të hiqen. Për t’i mbajtur, kthehu dhe dërgo ose mbaj në pritje këtë porosi fillimisht.",
-    "floorDiscardConfirm": "Hiq artikujt"
+    "floorDiscardConfirm": "Hiq artikujt",
+    "addonMaximumReached": "Ky shtesë është i kufizuar në {count, number}",
+    "addonLimitedByStock": "I kufizuar nga stoku i disponueshëm",
+    "addonLimitedByMaximum": "Maksimumi i shtesës: {count, number}",
+    "addonLimitedByGroup": "Grupi i shtesave është plot",
+    "addonRunningPrice": "{name} ×{count, number} (+{price})",
+    "decreaseAddonQuantity": "Zvogëlo sasinë e {name}",
+    "increaseAddonQuantity": "Rrit sasinë e {name}"
   },
   "printTest": {
     "amt": "Shuma",
@@ -1758,7 +1765,13 @@
     "parentCategory": "Kategoria prind",
     "parentCategoryNone": "Asnjë (niveli kryesor)",
     "fieldGoesToKitchen": "Shkon në kuzhinë",
-    "fieldGoesToKitchenHint": "Çaktivizoje për produkte të gatshme si pijet në shishe. Shiten, tatohen dhe faturohen si zakonisht, por nuk shfaqen kurrë në ekranin ose biletat e kuzhinës."
+    "fieldGoesToKitchenHint": "Çaktivizoje për produkte të gatshme si pijet në shishe. Shiten, tatohen dhe faturohen si zakonisht, por nuk shfaqen kurrë në ekranin ose biletat e kuzhinës.",
+    "addonAllowMultipleQuantitiesHint": "Shembull: lejoni stafin të zgjedhë 3 shote shtesë pa e shtuar të njëjtën opsion tri herë.",
+    "addonMaxQuantity": "Maksimumi për secilën",
+    "addonNoMaximum": "Pa kufi",
+    "addonMaxQuantityInvalid": "Maksimumi për secilin duhet të jetë numër i plotë 1 ose më shumë, ose lëreni bosh për pa kufi.",
+    "addonQuantityOn": "Sasia aktive",
+    "addonQuantityOff": "Sasia joaktive"
   },
   "productAnalytics": {
     "title": "Na ndihmoni të vendosim çfarë të ndërtojmë më pas",
@@ -4577,5 +4590,25 @@
     "transcriptionUnavailable": "Transkriptimi nuk është i disponueshëm. Mund ta redaktoni këtë tekst para dërgimit.",
     "voice": "Regjistro zërin",
     "showMeHow": "Më trego si"
+  },
+  "supportFloCafe": {
+    "donate": "Dhuro",
+    "title": "Mbaje FloCafe falas për çdo kafene.",
+    "promise": "FloCafe do të jetë gjithmonë falas. Është një premtim dhe jo rastësi: mbajtja falas kërkon para të vërteta dhe njerëz të vërtetë.",
+    "whyTitle": "Pse ka rëndësi",
+    "whyBody": "Një kafene e vogël funksionon me marzhe të holla. Një POS që tarifon për terminal, për muaj ose për funksion mund të hajë në heshtje fitimin që paguan një barista. FloCafe ekziston që pronari të mos e bëjë kurrë këtë zgjedhje.",
+    "paysTitle": "Për çfarë shërben mbështetja juaj",
+    "paysBody": "Softueri falas ka gjithsesi shpenzime: kohë për të rregulluar defekte dhe për të nxjerrë përditësime, certifikata nënshkrimi kodi dhe tarifa dyqanesh, infrastrukturë ndërtimi dhe publikimi, teste në printerë dhe pajisje reale, përkthime në {count, number} gjuhë, rishikime sigurie, dokumentim dhe ndihmë gjatë shërbimit të ngarkuar.",
+    "howFarTitle": "Sa larg shkon",
+    "howFarBody": "Shumica e atyre që përdorin FloCafe nuk japin asgjë, dhe është në rregull. Por disa vetë që japin pak e mbajnë gjallë për të gjithë. Nëse FloCafe ju kursen kohë ose para, merrni parasysh të ktheni diçka, edhe një herë, edhe një shumë të vogël.",
+    "thanks": "Faleminderit që e drejtoni kafenenë tuaj me diçka të ndërtuar për t'u ndarë.",
+    "cardTitle": "Mbështet FloCafe",
+    "cardDescription": "Ndihmoni të financohet puna që e mban FloCafe falas, të sigurt, të përkthyer dhe të testuar.",
+    "learnMore": "Mëso më shumë",
+    "openFailed": "Lidhja e mbështetjes nuk u hap",
+    "updateThanksTitle": "Faleminderit që përditësuat FloCafe",
+    "updateThanksBody": "Ky përditësim u bë i mundur nga njerëz që mbështesin softuerin falas për kafenetë.",
+    "maybeLater": "Ndoshta më vonë",
+    "dontRemind": "Mos ma kujto më"
   }
 }

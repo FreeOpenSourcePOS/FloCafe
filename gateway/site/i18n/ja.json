@@ -72,5 +72,7 @@
   "reason.kitchen_busy": "厨房が混み合っています",
   "reason.closed": "閉店しています",
   "reason.invalid_order": "注文に問題がありました",
-  "reason.other": "スタッフにお尋ねください"
+  "reason.other": "スタッフにお尋ねください",
+  "addonMaximum": "アドオンの上限: {count}",
+  "groupMaximum": "アドオングループは上限に達しています"
 }

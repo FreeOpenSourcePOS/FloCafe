@@ -72,5 +72,7 @@
   "reason.kitchen_busy": "रसोई व्यस्त है",
   "reason.closed": "हम बंद हैं",
   "reason.invalid_order": "ऑर्डर में कोई समस्या थी",
-  "reason.other": "कृपया स्टाफ़ से पूछें"
+  "reason.other": "कृपया स्टाफ़ से पूछें",
+  "addonMaximum": "ऐड-ऑन की अधिकतम संख्या: {count}",
+  "groupMaximum": "ऐड-ऑन समूह भर गया है"
 }

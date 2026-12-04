@@ -72,5 +72,7 @@
   "reason.kitchen_busy": "Pawon lagi sibuk",
   "reason.closed": "Kita tutup",
   "reason.invalid_order": "Ana masalah karo pesenan",
-  "reason.other": "Mangga takon staf"
+  "reason.other": "Mangga takon staf",
+  "addonMaximum": "Maksimal tambahan: {count}",
+  "groupMaximum": "Grup tambahan wis kebak"
 }

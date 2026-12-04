@@ -10712,6 +10712,16 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
       `);
     },
   },
+  {
+    version: 138,
+    name: 'add_addon_max_quantity',
+    up: () => {
+      const columns = db.prepare('PRAGMA table_info(addons)').all() as { name: string }[];
+      if (!columns.some((column) => column.name === 'max_quantity')) {
+        db.exec('ALTER TABLE addons ADD COLUMN max_quantity INTEGER DEFAULT NULL');
+      }
+    },
+  },
 ];
 
 /** Printed table codes, and customers asking staff for help from the ordering page. */
@@ -11273,6 +11283,7 @@ function createSchema(): void {
       addon_group_id TEXT NOT NULL,
       name TEXT NOT NULL,
       price REAL NOT NULL DEFAULT 0,
+      max_quantity INTEGER DEFAULT NULL,
       tax_category_id TEXT DEFAULT NULL,
       tax_behavior TEXT DEFAULT 'country_default',
       inherit_parent_tax_category INTEGER DEFAULT 1,

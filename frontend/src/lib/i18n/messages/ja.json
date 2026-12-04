@@ -1352,7 +1352,14 @@
     "floorContinueOrder": "注文を続ける",
     "floorDiscardTitle": "新しい注文を始めますか？",
     "floorDiscardMessage": "未送信の{count}品目が削除されます。残すには、戻ってこの注文を先に送信または保留してください。",
-    "floorDiscardConfirm": "品目を破棄"
+    "floorDiscardConfirm": "品目を破棄",
+    "addonMaximumReached": "このアドオンは {count, number} 個までに制限されています",
+    "addonLimitedByStock": "在庫の範囲に制限されています",
+    "addonLimitedByMaximum": "アドオンの上限: {count, number}",
+    "addonLimitedByGroup": "アドオングループは上限に達しました",
+    "addonRunningPrice": "{name} ×{count, number}（+{price}）",
+    "decreaseAddonQuantity": "{name} の数量を減らす",
+    "increaseAddonQuantity": "{name} の数量を増やす"
   },
   "printTest": {
     "amt": "金額",
@@ -1758,7 +1765,13 @@
     "parentCategory": "親カテゴリー",
     "parentCategoryNone": "なし（最上位）",
     "fieldGoesToKitchen": "キッチンに送る",
-    "fieldGoesToKitchenHint": "瓶入り飲料などの既製品はオフにしてください。通常どおり販売・課税・レシート発行されますが、キッチンディスプレイや厨房伝票には表示されません。"
+    "fieldGoesToKitchenHint": "瓶入り飲料などの既製品はオフにしてください。通常どおり販売・課税・レシート発行されますが、キッチンディスプレイや厨房伝票には表示されません。",
+    "addonAllowMultipleQuantitiesHint": "例: 同じオプションを3回追加せずに、スタッフが追加ショットを3つ選べるようにします。",
+    "addonMaxQuantity": "各アドオンの上限",
+    "addonNoMaximum": "上限なし",
+    "addonMaxQuantityInvalid": "各アドオンの上限は1以上の整数にするか、上限なしの場合は空欄にしてください。",
+    "addonQuantityOn": "数量指定オン",
+    "addonQuantityOff": "数量指定オフ"
   },
   "productAnalytics": {
     "title": "次に何を作るか、一緒に決めてください",
@@ -4577,5 +4590,25 @@
     "transcriptionUnavailable": "文字起こしは利用できません。送信前にこのテキストを編集できます。",
     "voice": "音声を録音",
     "showMeHow": "やり方を見る"
+  },
+  "supportFloCafe": {
+    "donate": "寄付する",
+    "title": "FloCafeをすべてのカフェで無料のままに。",
+    "promise": "FloCafeは今後もずっと無料です。これは偶然ではなく約束です。無料を保つには、実際の資金と実際の人手が必要です。",
+    "whyTitle": "なぜ大切なのか",
+    "whyBody": "小さなカフェの利益は薄いものです。端末ごと、月ごと、機能ごとに課金するPOSは、バリスタの給料になるはずの利益をひっそり奪いかねません。FloCafeは、オーナーがそんな選択をしなくて済むために存在します。",
+    "paysTitle": "ご支援の使い道",
+    "paysBody": "無料のソフトウェアにも費用はかかります。不具合の修正やアップデートの提供にかかる時間、コード署名証明書とストア手数料、ビルドとリリースの基盤、実際のプリンターや機器でのテスト、{count, number}言語への翻訳、セキュリティレビュー、ドキュメント、忙しい営業中のサポートなどです。",
+    "howFarTitle": "どこまで届くか",
+    "howFarBody": "FloCafeを使う人のほとんどは何も寄付しませんが、それで構いません。ただ、少しずつ寄付してくれる数人のおかげで、全員が使い続けられます。FloCafeが時間やお金の節約になっているなら、一度だけでも少額でも、恩返しをご検討ください。",
+    "thanks": "共有するために作られたものでカフェを運営していただき、ありがとうございます。",
+    "cardTitle": "FloCafeを支援",
+    "cardDescription": "FloCafeを無料・安全・多言語・十分にテストされた状態に保つ活動を支援してください。",
+    "learnMore": "詳しく見る",
+    "openFailed": "支援リンクを開けませんでした",
+    "updateThanksTitle": "FloCafeを更新いただきありがとうございます",
+    "updateThanksBody": "このアップデートは、カフェ向けの無料ソフトウェアを支援してくださる方々のおかげで実現しました。",
+    "maybeLater": "あとで",
+    "dontRemind": "今後表示しない"
   }
 }

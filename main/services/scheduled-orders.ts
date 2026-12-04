@@ -616,6 +616,7 @@ export async function releaseScheduledOrder(
           quantity: number;
         }>;
         const groupSelections = new Map<string, { totalQty: number; hasMultiQty: boolean }>();
+        const addonTotals = new Map<string, number>();
 
         for (const addonRow of addonRows) {
           if (!addonRow.addon_id) {
@@ -637,6 +638,7 @@ export async function releaseScheduledOrder(
                 name: string;
                 is_active: number;
                 addon_group_is_active: number | null;
+                max_quantity: number | null;
                 track_inventory: number | null;
                 stock_quantity: number | null;
               }
@@ -673,6 +675,16 @@ export async function releaseScheduledOrder(
             totalQty: currentSel.totalQty + qtyInt,
             hasMultiQty: currentSel.hasMultiQty || qtyInt > 1,
           });
+          const addonTotal = (addonTotals.get(catalogAddon.id) || 0) + qtyInt;
+          addonTotals.set(catalogAddon.id, addonTotal);
+          if (
+            catalogAddon.max_quantity !== null &&
+            addonTotal > Number(catalogAddon.max_quantity)
+          ) {
+            throw new ReleaseHoldError(
+              `Add-on "${catalogAddon.name}" on "${product.name}" exceeds its maximum quantity (${catalogAddon.max_quantity}).`,
+            );
+          }
           const requirement = Number((unitCount * addonQty).toFixed(8));
 
           if (Number(catalogAddon.track_inventory) === 1 && requirement > 0) {

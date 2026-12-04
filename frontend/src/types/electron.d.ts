@@ -50,6 +50,7 @@ export interface ElectronAPI {
 
   // App info
   getAppInfo: () => Promise<ElectronAppInfo | ElectronIpcError>;
+  openSupportLink?: (url: string) => Promise<ElectronActionResult | ElectronIpcError>;
   // Tail of the current session's log file, for attaching to support tickets.
   getLogTail: () => Promise<{ text: string; truncated: boolean } | ElectronIpcError>;
 
@@ -172,6 +173,7 @@ export interface ElectronAppInfo {
   electron: string;
   node: string;
   platform: string;
+  isStoreBuild: boolean;
 }
 
 export interface ElectronStatus {

@@ -1352,7 +1352,14 @@
     "floorContinueOrder": "Bestelling hervatten",
     "floorDiscardTitle": "Nieuwe bestelling starten?",
     "floorDiscardMessage": "{count} niet-verzonden artikelen worden verwijderd. Ga terug en verstuur of parkeer deze bestelling eerst om ze te houden.",
-    "floorDiscardConfirm": "Artikelen verwijderen"
+    "floorDiscardConfirm": "Artikelen verwijderen",
+    "addonMaximumReached": "Deze extra is beperkt tot {count, number}",
+    "addonLimitedByStock": "Beperkt door beschikbare voorraad",
+    "addonLimitedByMaximum": "Maximum voor extra: {count, number}",
+    "addonLimitedByGroup": "De extragroep is vol",
+    "addonRunningPrice": "{name} ×{count, number} (+{price})",
+    "decreaseAddonQuantity": "Aantal {name} verlagen",
+    "increaseAddonQuantity": "Aantal {name} verhogen"
   },
   "printTest": {
     "amt": "Bedrag",
@@ -1758,7 +1765,13 @@
     "parentCategory": "Bovenliggende categorie",
     "parentCategoryNone": "Geen (hoofdniveau)",
     "fieldGoesToKitchen": "Gaat naar de keuken",
-    "fieldGoesToKitchenHint": "Zet uit voor kant-en-klare producten zoals flesjes drinken. Ze worden gewoon verkocht, belast en gekassabonneerd, maar verschijnen nooit op het keukenscherm of de keukenbonnen."
+    "fieldGoesToKitchenHint": "Zet uit voor kant-en-klare producten zoals flesjes drinken. Ze worden gewoon verkocht, belast en gekassabonneerd, maar verschijnen nooit op het keukenscherm of de keukenbonnen.",
+    "addonAllowMultipleQuantitiesHint": "Voorbeeld: laat medewerkers 3 extra shots kiezen zonder dezelfde optie drie keer toe te voegen.",
+    "addonMaxQuantity": "Maximum per stuk",
+    "addonNoMaximum": "Geen limiet",
+    "addonMaxQuantityInvalid": "Het maximum per extra moet een geheel getal van 1 of hoger zijn, of leeg blijven voor geen limiet.",
+    "addonQuantityOn": "Aantal aan",
+    "addonQuantityOff": "Aantal uit"
   },
   "productAnalytics": {
     "title": "Help ons bepalen wat we hierna bouwen",
@@ -4577,5 +4590,25 @@
     "transcriptionUnavailable": "Transcriptie is niet beschikbaar. U kunt deze tekst bewerken voordat u verzendt.",
     "voice": "Spraak opnemen",
     "showMeHow": "Laat zien hoe"
+  },
+  "supportFloCafe": {
+    "donate": "Doneren",
+    "title": "Houd FloCafe gratis voor elk café.",
+    "promise": "FloCafe blijft altijd gratis. Dat is een belofte en geen toeval: het gratis houden kost echt geld en echte mensen.",
+    "whyTitle": "Waarom het ertoe doet",
+    "whyBody": "Een klein café draait op dunne marges. Een kassasysteem dat per terminal, per maand of per functie rekent, kan stilletjes de winst opeten waarmee een barista wordt betaald. FloCafe bestaat zodat een eigenaar nooit die keuze hoeft te maken.",
+    "paysTitle": "Waarvoor uw steun wordt gebruikt",
+    "paysBody": "Gratis software heeft ook rekeningen: tijd om bugs op te lossen en updates uit te brengen, codesigneringscertificaten en winkelkosten, build- en releaseinfrastructuur, testen op echte printers en hardware, vertalingen in {count, number} talen, beveiligingsreviews, documentatie en hulp tijdens een drukke service.",
+    "howFarTitle": "Hoe ver het reikt",
+    "howFarBody": "De meeste mensen die FloCafe gebruiken geven nooit iets, en dat is prima. Maar een paar mensen die een beetje geven, houden het voor iedereen draaiende. Bespaart FloCafe u tijd of geld, overweeg dan iets terug te geven, al is het eenmalig en een klein bedrag.",
+    "thanks": "Bedankt dat u uw café runt op iets dat gemaakt is om te delen.",
+    "cardTitle": "Steun FloCafe",
+    "cardDescription": "Help het werk te financieren dat FloCafe gratis, veilig, vertaald en getest houdt.",
+    "learnMore": "Meer informatie",
+    "openFailed": "De steunlink kon niet worden geopend",
+    "updateThanksTitle": "Bedankt voor het updaten van FloCafe",
+    "updateThanksBody": "Deze update is mogelijk gemaakt door mensen die gratis software voor cafés steunen.",
+    "maybeLater": "Misschien later",
+    "dontRemind": "Herinner me er niet meer aan"
   }
 }

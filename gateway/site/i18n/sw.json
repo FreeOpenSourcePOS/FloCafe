@@ -72,5 +72,7 @@
   "reason.kitchen_busy": "Jikoni kuna shughuli nyingi",
   "reason.closed": "Tumefunga",
   "reason.invalid_order": "Kulikuwa na tatizo kwenye agizo",
-  "reason.other": "Tafadhali uliza mfanyakazi"
+  "reason.other": "Tafadhali uliza mfanyakazi",
+  "addonMaximum": "Kiwango cha juu cha nyongeza: {count}",
+  "groupMaximum": "Kundi la nyongeza limejaa"
 }

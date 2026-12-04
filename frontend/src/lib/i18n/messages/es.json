@@ -1352,7 +1352,14 @@
     "floorContinueOrder": "Continuar pedido",
     "floorDiscardTitle": "¿Empezar un pedido nuevo?",
     "floorDiscardMessage": "Se quitarán {count} artículos sin enviar. Para conservarlos, vuelve y envía o retén este pedido primero.",
-    "floorDiscardConfirm": "Descartar artículos"
+    "floorDiscardConfirm": "Descartar artículos",
+    "addonMaximumReached": "Este complemento está limitado a {count, number}",
+    "addonLimitedByStock": "Limitado por el stock disponible",
+    "addonLimitedByMaximum": "Máximo del complemento: {count, number}",
+    "addonLimitedByGroup": "El grupo de complementos está lleno",
+    "addonRunningPrice": "{name} ×{count, number} (+{price})",
+    "decreaseAddonQuantity": "Reducir la cantidad de {name}",
+    "increaseAddonQuantity": "Aumentar la cantidad de {name}"
   },
   "printTest": {
     "amt": "Total",
@@ -1758,7 +1765,13 @@
     "parentCategory": "Categoría principal",
     "parentCategoryNone": "Ninguna (nivel superior)",
     "fieldGoesToKitchen": "Va a la cocina",
-    "fieldGoesToKitchenHint": "Desactívalo para productos listos como bebidas embotelladas. Se venden, gravan y facturan como siempre, pero nunca aparecen en la pantalla ni en los tickets de cocina."
+    "fieldGoesToKitchenHint": "Desactívalo para productos listos como bebidas embotelladas. Se venden, gravan y facturan como siempre, pero nunca aparecen en la pantalla ni en los tickets de cocina.",
+    "addonAllowMultipleQuantitiesHint": "Ejemplo: permite que el personal elija 3 shots extra sin añadir la misma opción tres veces.",
+    "addonMaxQuantity": "Máximo por cada uno",
+    "addonNoMaximum": "Sin límite",
+    "addonMaxQuantityInvalid": "El máximo por complemento debe ser un número entero de 1 o más, o dejarse vacío para no tener límite.",
+    "addonQuantityOn": "Cantidad activada",
+    "addonQuantityOff": "Cantidad desactivada"
   },
   "productAnalytics": {
     "title": "Ayúdanos a decidir qué construir después",
@@ -4577,5 +4590,25 @@
     "transcriptionUnavailable": "La transcripción no está disponible. Puedes editar este texto antes de enviarlo.",
     "voice": "Grabar voz",
     "showMeHow": "Muéstrame cómo"
+  },
+  "supportFloCafe": {
+    "donate": "Donar",
+    "title": "Mantén FloCafe gratis para todas las cafeterías.",
+    "promise": "FloCafe será siempre gratis. Es una promesa, y no es casualidad: mantenerlo gratis requiere dinero real y personas reales.",
+    "whyTitle": "Por qué importa",
+    "whyBody": "Una cafetería pequeña trabaja con márgenes ajustados. Un TPV que cobra por terminal, por mes o por función puede comerse en silencio el beneficio que paga a un barista. FloCafe existe para que un dueño nunca tenga que elegir entre ambas cosas.",
+    "paysTitle": "Qué financia tu apoyo",
+    "paysBody": "El software gratuito también tiene gastos: tiempo para corregir errores y publicar actualizaciones, certificados de firma de código y tarifas de las tiendas, infraestructura de compilación y publicación, pruebas con impresoras y equipos reales, traducciones a {count, number} idiomas, revisiones de seguridad, documentación y ayuda durante un servicio con mucho trabajo.",
+    "howFarTitle": "Hasta dónde llega",
+    "howFarBody": "La mayoría de las personas que usan FloCafe nunca aportan nada, y está bien. Pero unas pocas personas que dan un poco lo mantienen vivo para todos. Si FloCafe te ahorra tiempo o dinero, considera devolver algo, aunque sea una vez y una cantidad pequeña.",
+    "thanks": "Gracias por llevar tu cafetería con algo creado para compartirse.",
+    "cardTitle": "Apoya FloCafe",
+    "cardDescription": "Ayuda a financiar el trabajo que mantiene FloCafe gratuito, seguro, traducido y probado.",
+    "learnMore": "Más información",
+    "openFailed": "No se pudo abrir el enlace de apoyo",
+    "updateThanksTitle": "Gracias por actualizar FloCafe",
+    "updateThanksBody": "Esta actualización fue posible gracias a las personas que apoyan el software libre para cafeterías.",
+    "maybeLater": "Quizá más tarde",
+    "dontRemind": "No volver a recordármelo"
   }
 }

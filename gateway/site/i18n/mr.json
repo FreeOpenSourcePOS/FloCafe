@@ -72,5 +72,7 @@
   "reason.kitchen_busy": "स्वयंपाकघर व्यस्त आहे",
   "reason.closed": "आम्ही बंद आहोत",
   "reason.invalid_order": "ऑर्डरमध्ये समस्या आली",
-  "reason.other": "कृपया कर्मचाऱ्यांना विचारा"
+  "reason.other": "कृपया कर्मचाऱ्यांना विचारा",
+  "addonMaximum": "ॲड-ऑनची कमाल संख्या: {count}",
+  "groupMaximum": "ॲड-ऑन गट पूर्ण भरला आहे"
 }

@@ -72,5 +72,7 @@
   "reason.kitchen_busy": "Kicin yana da aiki",
   "reason.closed": "Mun rufe",
   "reason.invalid_order": "An sami matsala da odar",
-  "reason.other": "Da fatan a tambayi ma’aikaci"
+  "reason.other": "Da fatan a tambayi ma’aikaci",
+  "addonMaximum": "Mafi yawan add-on: {count}",
+  "groupMaximum": "Rukunin add-on ya cika"
 }

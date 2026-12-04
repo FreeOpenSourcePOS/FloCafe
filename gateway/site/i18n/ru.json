@@ -72,5 +72,7 @@
   "reason.kitchen_busy": "Кухня занята",
   "reason.closed": "Мы закрыты",
   "reason.invalid_order": "Возникла проблема с заказом",
-  "reason.other": "Обратитесь к персоналу"
+  "reason.other": "Обратитесь к персоналу",
+  "addonMaximum": "Максимум добавок: {count}",
+  "groupMaximum": "Группа добавок заполнена"
 }

@@ -72,5 +72,7 @@
   "reason.kitchen_busy": "주방이 바쁩니다",
   "reason.closed": "영업이 끝났습니다",
   "reason.invalid_order": "주문에 문제가 있었습니다",
-  "reason.other": "직원에게 문의하세요"
+  "reason.other": "직원에게 문의하세요",
+  "addonMaximum": "추가 옵션 최대 수량: {count}",
+  "groupMaximum": "추가 옵션 그룹이 가득 찼습니다"
 }

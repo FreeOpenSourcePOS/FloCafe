@@ -72,5 +72,7 @@
   "reason.kitchen_busy": "De keuken is druk",
   "reason.closed": "We zijn gesloten",
   "reason.invalid_order": "Er was een probleem met de bestelling",
-  "reason.other": "Vraag het aan een medewerker"
+  "reason.other": "Vraag het aan een medewerker",
+  "addonMaximum": "Maximaal aantal extra's: {count}",
+  "groupMaximum": "De extra's-groep is vol"
 }

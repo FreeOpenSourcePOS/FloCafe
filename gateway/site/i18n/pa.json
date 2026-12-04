@@ -72,5 +72,7 @@
   "reason.kitchen_busy": "ਰਸੋਈ ਰੁੱਝੀ ਹੋਈ ਹੈ",
   "reason.closed": "ਅਸੀਂ ਬੰਦ ਹਾਂ",
   "reason.invalid_order": "ਆਰਡਰ ਵਿੱਚ ਕੋਈ ਸਮੱਸਿਆ ਆਈ",
-  "reason.other": "ਕਿਰਪਾ ਕਰਕੇ ਸਟਾਫ਼ ਨੂੰ ਪੁੱਛੋ"
+  "reason.other": "ਕਿਰਪਾ ਕਰਕੇ ਸਟਾਫ਼ ਨੂੰ ਪੁੱਛੋ",
+  "addonMaximum": "ਐਡ-ਆਨ ਦੀ ਵੱਧ ਤੋਂ ਵੱਧ ਗਿਣਤੀ: {count}",
+  "groupMaximum": "ਐਡ-ਆਨ ਸਮੂਹ ਭਰ ਗਿਆ ਹੈ"
 }

@@ -72,5 +72,7 @@
   "reason.kitchen_busy": "রান্নাঘর ব্যস্ত",
   "reason.closed": "আমরা বন্ধ",
   "reason.invalid_order": "অর্ডারে একটি সমস্যা হয়েছিল",
-  "reason.other": "অনুগ্রহ করে কর্মীকে জিজ্ঞেস করুন"
+  "reason.other": "অনুগ্রহ করে কর্মীকে জিজ্ঞেস করুন",
+  "addonMaximum": "অ্যাড-অনের সর্বোচ্চ সংখ্যা: {count}",
+  "groupMaximum": "অ্যাড-অন গ্রুপ পূর্ণ"
 }

@@ -24,6 +24,7 @@ export const ORDER_CREATE_DISPLAY_CODES = [
   'price_invalid',
   'price_override_forbidden',
   'addon_quantity_invalid',
+  'addon_max_quantity_exceeded',
   'idempotency_key_reused',
   'multi_counter_disabled',
   'scheduled_orders_disabled',

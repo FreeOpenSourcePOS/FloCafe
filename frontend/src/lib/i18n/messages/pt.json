@@ -1352,7 +1352,14 @@
     "floorContinueOrder": "Continuar pedido",
     "floorDiscardTitle": "Começar um novo pedido?",
     "floorDiscardMessage": "{count} itens não enviados serão removidos. Para mantê-los, volte e envie ou retenha este pedido primeiro.",
-    "floorDiscardConfirm": "Descartar itens"
+    "floorDiscardConfirm": "Descartar itens",
+    "addonMaximumReached": "Este adicional está limitado a {count, number}",
+    "addonLimitedByStock": "Limitado pelo estoque disponível",
+    "addonLimitedByMaximum": "Máximo do adicional: {count, number}",
+    "addonLimitedByGroup": "O grupo de adicionais está cheio",
+    "addonRunningPrice": "{name} ×{count, number} (+{price})",
+    "decreaseAddonQuantity": "Diminuir a quantidade de {name}",
+    "increaseAddonQuantity": "Aumentar a quantidade de {name}"
   },
   "printTest": {
     "amt": "Total",
@@ -1758,7 +1765,13 @@
     "parentCategory": "Categoria principal",
     "parentCategoryNone": "Nenhuma (nível principal)",
     "fieldGoesToKitchen": "Vai para a cozinha",
-    "fieldGoesToKitchenHint": "Desative para produtos prontos, como bebidas engarrafadas. Eles são vendidos, tributados e emitem recibo como sempre, mas nunca aparecem no monitor nem nas comandas da cozinha."
+    "fieldGoesToKitchenHint": "Desative para produtos prontos, como bebidas engarrafadas. Eles são vendidos, tributados e emitem recibo como sempre, mas nunca aparecem no monitor nem nas comandas da cozinha.",
+    "addonAllowMultipleQuantitiesHint": "Exemplo: permita que a equipe escolha 3 doses extras sem adicionar a mesma opção três vezes.",
+    "addonMaxQuantity": "Máximo de cada um",
+    "addonNoMaximum": "Sem limite",
+    "addonMaxQuantityInvalid": "O máximo por adicional deve ser um número inteiro igual ou superior a 1, ou ficar vazio para não haver limite.",
+    "addonQuantityOn": "Quantidade ativada",
+    "addonQuantityOff": "Quantidade desativada"
   },
   "productAnalytics": {
     "title": "Ajude-nos a decidir o que construir a seguir",
@@ -4577,5 +4590,25 @@
     "transcriptionUnavailable": "A transcrição não está disponível. Você pode editar este texto antes de enviar.",
     "voice": "Gravar voz",
     "showMeHow": "Mostre-me como"
+  },
+  "supportFloCafe": {
+    "donate": "Doar",
+    "title": "Mantenha o FloCafe gratuito para todas as cafeterias.",
+    "promise": "O FloCafe será sempre gratuito. É uma promessa, e não é por acaso: mantê-lo gratuito exige dinheiro de verdade e pessoas de verdade.",
+    "whyTitle": "Por que isso importa",
+    "whyBody": "Uma cafeteria pequena opera com margens apertadas. Um PDV que cobra por terminal, por mês ou por recurso pode consumir em silêncio o lucro que paga um barista. O FloCafe existe para que o dono nunca precise fazer essa escolha.",
+    "paysTitle": "O que o seu apoio financia",
+    "paysBody": "Software gratuito também tem contas: tempo para corrigir erros e lançar atualizações, certificados de assinatura de código e taxas das lojas, infraestrutura de build e lançamento, testes em impressoras e equipamentos reais, traduções para {count, number} idiomas, revisões de segurança, documentação e ajuda durante um serviço movimentado.",
+    "howFarTitle": "Até onde vai",
+    "howFarBody": "A maioria das pessoas que usam o FloCafe nunca contribui, e tudo bem. Mas algumas pessoas dando um pouco o mantêm vivo para todos. Se o FloCafe poupa seu tempo ou dinheiro, considere retribuir, nem que seja uma vez e um valor pequeno.",
+    "thanks": "Obrigado por administrar sua cafeteria com algo feito para ser compartilhado.",
+    "cardTitle": "Apoie o FloCafe",
+    "cardDescription": "Ajude a financiar o trabalho que mantém o FloCafe gratuito, seguro, traduzido e testado.",
+    "learnMore": "Saiba mais",
+    "openFailed": "Não foi possível abrir o link de apoio",
+    "updateThanksTitle": "Obrigado por atualizar o FloCafe",
+    "updateThanksBody": "Esta atualização foi possível graças às pessoas que apoiam software livre para cafeterias.",
+    "maybeLater": "Talvez mais tarde",
+    "dontRemind": "Não me lembrar novamente"
   }
 }

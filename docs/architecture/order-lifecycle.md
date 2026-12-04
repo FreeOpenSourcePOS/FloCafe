@@ -122,7 +122,7 @@ Lifecycle rules before and at release:
   release execute the same SQLite transaction with an atomic compare-and-check on `release_status`
   so concurrent sweeps and retries never deduct stock twice, plus an optional `checkPreconditions`
   hook for gating release on payment stage. At release time, every non-terminal item re-validates
-  required catalog entries (active product, variant, add-on group rules, and add-ons) and deducts
+  required catalog entries (active product, variant, add-on group rules, add-ons, and each add-on's `max_quantity`, summed per add-on across the line's rows; a total above it blocks the release; `POST /api/orders` instead answers `400` `ADDON_MAX_QUANTITY_EXCEEDED`) and deducts
   product, variant, and add-on stock plus the recipe then in effect (preserving negative recipe
   supply stock) while saving actual `inventory_deducted_quantity` and `recipe_snapshot` values on
   each line. Saved prices, discounts, charges, taxes, and totals are never repriced. If any tracked

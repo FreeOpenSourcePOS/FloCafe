@@ -1352,7 +1352,14 @@
     "floorContinueOrder": "Endelea na oda",
     "floorDiscardTitle": "Anza oda mpya?",
     "floorDiscardMessage": "Bidhaa {count} ambazo hazijatumwa zitaondolewa. Ili kuzihifadhi, rudi na utume au ushikilie oda hii kwanza.",
-    "floorDiscardConfirm": "Tupa bidhaa"
+    "floorDiscardConfirm": "Tupa bidhaa",
+    "addonMaximumReached": "Nyongeza hii imewekewa kikomo cha {count, number}",
+    "addonLimitedByStock": "Imewekewa kikomo na akiba iliyopo",
+    "addonLimitedByMaximum": "Upeo wa nyongeza: {count, number}",
+    "addonLimitedByGroup": "Kundi la nyongeza limejaa",
+    "addonRunningPrice": "{name} ×{count, number} (+{price})",
+    "decreaseAddonQuantity": "Punguza idadi ya {name}",
+    "increaseAddonQuantity": "Ongeza idadi ya {name}"
   },
   "printTest": {
     "amt": "Kiasi",
@@ -1758,7 +1765,13 @@
     "parentCategory": "Kategoria Kuu",
     "parentCategoryNone": "Hakuna (Kiwango cha juu)",
     "fieldGoesToKitchen": "Huenda jikoni",
-    "fieldGoesToKitchenHint": "Zima kwa bidhaa zilizo tayari kama vinywaji vya chupa. Huuzwa, hutozwa kodi na kupewa risiti kama kawaida, lakini hazionekani kwenye skrini wala tiketi za jikoni."
+    "fieldGoesToKitchenHint": "Zima kwa bidhaa zilizo tayari kama vinywaji vya chupa. Huuzwa, hutozwa kodi na kupewa risiti kama kawaida, lakini hazionekani kwenye skrini wala tiketi za jikoni.",
+    "addonAllowMultipleQuantitiesHint": "Mfano: waruhusu wafanyakazi wachague shoti 3 za ziada bila kuongeza chaguo hilo hilo mara tatu.",
+    "addonMaxQuantity": "Upeo kwa kila moja",
+    "addonNoMaximum": "Hakuna kikomo",
+    "addonMaxQuantityInvalid": "Kiwango cha juu kwa kila kimoja lazima kiwe nambari kamili 1 au zaidi, au kiachwe wazi kama hakuna kikomo.",
+    "addonQuantityOn": "Idadi imewashwa",
+    "addonQuantityOff": "Idadi imezimwa"
   },
   "productAnalytics": {
     "title": "Tusaidie kuamua cha kujenga kinachofuata",
@@ -4577,5 +4590,25 @@
     "transcriptionUnavailable": "Unukuzi haupatikani. Unaweza kuhariri maandishi haya kabla ya kutuma.",
     "voice": "Rekodi sauti",
     "showMeHow": "Nionyeshe jinsi"
+  },
+  "supportFloCafe": {
+    "donate": "Changia",
+    "title": "Tuweke FloCafe bila malipo kwa kila mkahawa.",
+    "promise": "FloCafe itakuwa bure daima. Hiyo ni ahadi, si ajali: kuiweka bure kunahitaji pesa halisi na watu halisi.",
+    "whyTitle": "Kwa nini ni muhimu",
+    "whyBody": "Mkahawa mdogo huendeshwa kwa faida finyu. POS inayotoza kwa kila terminali, kwa mwezi au kwa kipengele inaweza kula kimyakimya faida inayomlipa barista. FloCafe ipo ili mmiliki asilazimike kufanya uchaguzi huo.",
+    "paysTitle": "Msaada wako unalipia nini",
+    "paysBody": "Programu ya bure bado ina gharama: muda wa kurekebisha hitilafu na kutoa masasisho, vyeti vya kusaini msimbo na ada za maduka, miundombinu ya ujenzi na utoaji, majaribio kwenye printa na vifaa halisi, tafsiri katika lugha {count, number}, ukaguzi wa usalama, nyaraka, na msaada wakati wa huduma yenye shughuli nyingi.",
+    "howFarTitle": "Unafika umbali gani",
+    "howFarBody": "Watu wengi wanaotumia FloCafe hawatoi chochote, na hilo ni sawa. Lakini watu wachache wanaotoa kidogo huifanya iendelee kwa wote. Ikiwa FloCafe inakuokolea muda au pesa, fikiria kurudisha shukrani, hata mara moja, hata kiasi kidogo.",
+    "thanks": "Asante kwa kuendesha mkahawa wako kwa kitu kilichojengwa ili kushirikiwa.",
+    "cardTitle": "Saidia FloCafe",
+    "cardDescription": "Saidia kufadhili kazi inayoifanya FloCafe iwe bure, salama, ifasiriwe na ijaribiwe.",
+    "learnMore": "Jifunze zaidi",
+    "openFailed": "Haikuweza kufungua kiungo cha msaada",
+    "updateThanksTitle": "Asante kwa kusasisha FloCafe",
+    "updateThanksBody": "Sasisho hili limewezekana na watu wanaosaidia programu ya bure kwa mikahawa.",
+    "maybeLater": "Labda baadaye",
+    "dontRemind": "Usinikumbushe"
   }
 }

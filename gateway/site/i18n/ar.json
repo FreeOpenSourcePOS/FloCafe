@@ -72,5 +72,7 @@
   "reason.kitchen_busy": "المطبخ مشغول",
   "reason.closed": "نحن مغلقون",
   "reason.invalid_order": "حدثت مشكلة في الطلب",
-  "reason.other": "اسأل أحد الموظفين"
+  "reason.other": "اسأل أحد الموظفين",
+  "addonMaximum": "الحد الأقصى للإضافات: {count}",
+  "groupMaximum": "مجموعة الإضافات ممتلئة"
 }

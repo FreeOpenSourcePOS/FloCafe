@@ -65,6 +65,9 @@ import jwt from 'jsonwebtoken';
 import { auditedSettings } from './services/settings-audit';
 import { DEMO_FILE_PREFIX, DEMO_TITLE_PREFIX } from '../shared/demo';
 import { DemoModeError, isDemoMode } from './demo/runtime';
+import { isSafeSupportUrl } from '../shared/support-links';
+import { isStoreBuild } from './build-flavor';
+import { isOfflineMode } from './services/offline-mode';
 
 // Cap on the log content attached to a support ticket (most recent bytes only).
 const LOG_TAIL_MAX_BYTES = 200_000;
@@ -734,7 +737,33 @@ export function registerIpcHandlers(
       electron: process.versions.electron,
       node: process.versions.node,
       platform: process.platform,
+      isStoreBuild: isStoreBuild(),
     };
+  });
+
+  handle('support-open-link', async (event, rawUrl: unknown, authToken?: unknown) => {
+    return withDatabaseRequest(async () => {
+      if (isStoreBuild()) return { success: false, error: 'Support links are unavailable' };
+      if (isDemoMode())
+        return { success: false, error: new DemoModeError('Support links').message };
+      if (
+        isOfflineMode() ||
+        process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK === '1' ||
+        process.env.FLO_MATRIX_OFFLINE === '1'
+      ) {
+        return { success: false, error: 'Support links are unavailable while offline' };
+      }
+      const auth = await authorizeRendererPermission(event, authToken, 'settings.manage');
+      if (!auth.ok) return { success: false, error: auth.error || 'Insufficient permissions' };
+      if (!isSafeSupportUrl(rawUrl)) return { success: false, error: 'Invalid support URL' };
+      try {
+        await shell.openExternal(rawUrl);
+        return { success: true };
+      } catch (error) {
+        console.error('[IPC] Support link open failed:', sanitizeLogText(error));
+        return { success: false, error: 'Failed to open support link' };
+      }
+    });
   });
 
   // Tail of the current session's log file, for attaching to support tickets.

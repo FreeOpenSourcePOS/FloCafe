@@ -169,7 +169,8 @@ export function startCloudBackup(): void {
       return;
     }
     if (!schedule.automatic_on_change) return;
-    if (changeTimer) clearTimeout(changeTimer);
+    // Not restarted by later events, or a busy store would never reach the backup.
+    if (changeTimer) return;
     changeTimer = setTimeout(() => {
       changeTimer = null;
       void runAutomatic('change');

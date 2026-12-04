@@ -50,7 +50,7 @@ export function CloudBackupCard({ canManageDropbox }: { canManageDropbox: boolea
     };
   }, [t]);
 
-  const jobState = status?.providers.dropbox?.job?.state;
+  const jobState = status?.providers?.dropbox?.job?.state;
   const jobActive = Boolean(jobState && !['failed', 'succeeded', 'cancelled'].includes(jobState));
 
   useEffect(() => {
@@ -78,7 +78,7 @@ export function CloudBackupCard({ canManageDropbox }: { canManageDropbox: boolea
     }
   };
 
-  const dropbox = status?.providers.dropbox;
+  const dropbox = status?.providers?.dropbox;
   return (
     <section
       data-setting-section="cloud-backups"
@@ -107,11 +107,11 @@ export function CloudBackupCard({ canManageDropbox }: { canManageDropbox: boolea
         </div>
       )}
       <div className="grid gap-3 md:grid-cols-3">
-        <Provider label={t('localBackupTitle')} connected={Boolean(status?.local.enabled)} />
+        <Provider label={t('localBackupTitle')} connected={Boolean(status?.local?.enabled)} />
         <Provider
           label={t('googleDrive')}
-          connected={Boolean(status?.providers.google_drive?.connected)}
-          detail={status?.providers.google_drive?.account_email || undefined}
+          connected={Boolean(status?.providers?.google_drive?.connected)}
+          detail={status?.providers?.google_drive?.account_email || undefined}
         />
         <Provider
           label="Dropbox"

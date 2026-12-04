@@ -96,12 +96,15 @@ tokens in a separate `safeStorage`-encrypted file under `userData/dropbox/`. The
 Each upload is paired with a manifest containing its byte count, SHA-256 digest, schema version and
 FloCafe version. Restore downloads both files and validates all four before using the ordinary
 database replacement path. Uploads larger than 8 MiB use Dropbox upload sessions. Retention removes
-only older automatic backups; manual backups are retained until explicitly deleted.
+only older automatic backups; manual backups are retained until explicitly deleted. A failed upload
+removes its database file when Dropbox is reachable, and neither a cancelled run nor a retention
+error counts as a failed backup. Disconnect stops any running job first and clears the local tokens
+even when Dropbox is unreachable. `dropbox_*` settings are not readable through the settings API.
 
 The shared schedule supports an hourly interval, a store-local daily time, or a chosen weekday. It
 drives Dropbox only; Google Drive keeps its own frequency. Automatic triggers can run after day
-close, after a debounced domain change, and during graceful quit. Google Drive joins a trigger only
-when the owner has saved that trigger as on. The minimum interval counts failed attempts too, so a
+close, a fixed delay after the first unsaved domain change, and during graceful quit. Google Drive joins a trigger only
+when the owner has saved that trigger as on. Changing the shared schedule requires `database.manage`. The minimum interval counts failed attempts too, so a
 failing provider is not retried continuously. The schedule is set through the API; the settings card
 shows status, connect, back up now and disconnect. Both providers may be connected together. Three consecutive failures raise the backup banner, and a failed run emits the
 `backup.failed` domain event and sound alert.

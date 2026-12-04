@@ -105,7 +105,7 @@ import {
   getChargeDefinitions,
   normalizeChargeDefinitions,
 } from '../services/charges';
-import { recordAudit, recordStandaloneAudit } from '../services/audit-log';
+import { captureAuditActor, recordAudit, recordStandaloneAudit } from '../services/audit-log';
 import { auditedSettings } from '../services/settings-audit';
 
 const router = Router();
@@ -179,8 +179,8 @@ const SENSITIVE_SETTING_KEYS = new Set([
   'posthog_host',
 ]);
 
-function isGoogleDriveSettingKey(key: string): boolean {
-  return key.startsWith('google_drive_');
+function isCloudProviderSettingKey(key: string): boolean {
+  return key.startsWith('google_drive_') || key.startsWith('dropbox_');
 }
 
 const OPTIONAL_SETTING_DEFAULTS: Record<string, string> = {
@@ -247,7 +247,7 @@ function maskSetting(key: string, value: string): string {
 function publicSettingsShape(settings: Record<string, string>): Record<string, string> {
   const publicSettings: Record<string, string> = {};
   for (const [key, value] of Object.entries(settings)) {
-    if (isGoogleDriveSettingKey(key) || key === 'auth_clock_high_water_ms') continue;
+    if (isCloudProviderSettingKey(key) || key === 'auth_clock_high_water_ms') continue;
     publicSettings[key] = maskSetting(key, value);
   }
   if (publicSettings.bill_show_large_order_number === undefined) {
@@ -1874,7 +1874,7 @@ router.get('/cloud-backup', requireCloudBackupPermission, (_req: Request, res: R
   }
 });
 
-router.put('/cloud-backup', requireCloudBackupPermission, (req: Request, res: Response) => {
+router.put('/cloud-backup', requirePermission('database.manage'), (req: Request, res: Response) => {
   try {
     const schedule = updateCloudBackupSchedule(req.body || {});
     recordStandaloneAudit({
@@ -2016,6 +2016,7 @@ router.post(
         path: req.body?.path,
         expectedSha256: req.body?.expected_sha256,
         confirmation: req.body.confirmation,
+        actor: captureAuditActor((req as Request & { user?: { userId?: string } }).user?.userId),
       });
       recordStandaloneAudit({
         action: 'database.restored',
@@ -2689,7 +2690,7 @@ router.get(
     try {
       if (
         SENSITIVE_SETTING_KEYS.has(req.params.key as string) ||
-        isGoogleDriveSettingKey(req.params.key as string)
+        isCloudProviderSettingKey(req.params.key as string)
       ) {
         return res
           .status(403)

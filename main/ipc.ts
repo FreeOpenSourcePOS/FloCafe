@@ -39,7 +39,11 @@ import {
 } from './window-readiness';
 import { isThemeMode, appendThemeQueryParam } from './title-bar-theme';
 import { isOrdersLayout } from './routes/settings';
-import { googleDrive } from './services/google-drive';
+import {
+  completeCloudBackupDatabaseRestore,
+  prepareCloudBackupForDatabaseRestore,
+  releaseCloudBackupDatabaseRestore,
+} from './services/cloud-backup';
 import { rasterizeKotDocumentForWebUsb, rasterizePrintDocumentForWebUsb } from './printers/thermal';
 import { isKotDocument, isPrintDocument } from '../shared/print/document';
 import { isPrinterTextSize } from '../shared/print/text-size';
@@ -378,13 +382,13 @@ export function registerIpcHandlers(
         }
       }
 
-      await googleDrive.prepareForDatabaseRestore();
+      await prepareCloudBackupForDatabaseRestore();
       try {
         const restoreResult = await withDatabaseMaintenanceLock(
           (signal) => restoreBackup(backupPath, !versionMismatch, signal),
           shutdownSignal,
         );
-        const cleanup = restoreResult.success ? googleDrive.completeDatabaseRestore() : null;
+        const cleanup = restoreResult.success ? completeCloudBackupDatabaseRestore() : null;
         clearUserAuthCache();
         clearInMemoryRevokedTokens();
         clearJWTSecretCache();
@@ -410,7 +414,7 @@ export function registerIpcHandlers(
           cleanupPending,
         };
       } finally {
-        googleDrive.releaseDatabaseRestore();
+        releaseCloudBackupDatabaseRestore();
       }
     } catch (error: unknown) {
       console.error('[IPC] restore-backup: Error:', error);
@@ -468,7 +472,7 @@ export function registerIpcHandlers(
       try {
         // The owner's typed INITIALIZE may discard a Drive restore boundary that can
         // never resolve on its own; the reset invalidates Drive state either way.
-        await googleDrive.prepareForDatabaseRestore({ discardUnresolvedBoundary: true });
+        await prepareCloudBackupForDatabaseRestore({ discardUnresolvedBoundary: true });
         restorePrepared = true;
         const keepLocalBackup = isLocalBackupEnabled();
         const { backupPath } = await resetDatabaseWithBackup(shutdownSignal);
@@ -478,7 +482,7 @@ export function registerIpcHandlers(
         } else {
           setLocalBackupEnabled(false);
         }
-        const cleanup = googleDrive.completeDatabaseRestore();
+        const cleanup = completeCloudBackupDatabaseRestore();
         clearUserAuthCache();
         clearInMemoryRevokedTokens();
         clearJWTSecretCache();
@@ -494,7 +498,7 @@ export function registerIpcHandlers(
         console.error('[IPC] db-initialize: Error:', error);
         return { success: false, error: getErrorMessage(error) };
       } finally {
-        if (restorePrepared) googleDrive.releaseDatabaseRestore();
+        if (restorePrepared) releaseCloudBackupDatabaseRestore();
       }
     },
   );

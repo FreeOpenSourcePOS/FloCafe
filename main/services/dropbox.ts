@@ -470,7 +470,8 @@ class HttpDropboxClient implements DropboxClient {
       error.status = response.status;
       throw error;
     }
-    return (await response.json()) as T;
+    const text = await response.text();
+    return (text.trim() ? JSON.parse(text) : undefined) as T;
   }
 
   async getCurrentAccount(signal?: AbortSignal) {
@@ -589,14 +590,20 @@ class HttpDropboxClient implements DropboxClient {
           error.status = response.status;
           throw error;
         }
-        const result = (await response.json()) as DropboxEntry & { session_id?: string };
+        let finishedEntry: DropboxEntry | null = null;
         if (!sessionId) {
-          if (!result.session_id) throw dropboxError('upload_failed');
+          const result = (await response.json()) as { session_id?: string } | null;
+          if (!result?.session_id) throw dropboxError('upload_failed');
           sessionId = result.session_id;
+        } else if (last) {
+          finishedEntry = (await response.json()) as DropboxEntry | null;
+          if (!finishedEntry) throw dropboxError('upload_failed');
+        } else {
+          await response.text();
         }
         offset += read;
         onProgress(offset);
-        if (last) return result;
+        if (finishedEntry) return finishedEntry;
       }
       throw dropboxError('upload_failed');
     } finally {
@@ -632,6 +639,7 @@ class HttpDropboxClient implements DropboxClient {
 }
 
 function readTokens(): StoredTokens | null {
+  if (!secureStorageAvailable()) return null;
   try {
     const file = tokenPath();
     if (!fs.existsSync(file)) return null;
@@ -643,6 +651,7 @@ function readTokens(): StoredTokens | null {
 }
 
 function writeTokens(tokens: StoredTokens): void {
+  if (!secureStorageAvailable()) throw dropboxError('secure_storage_unavailable');
   const file = tokenPath();
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const temp = `${file}.tmp-${crypto.randomBytes(4).toString('hex')}`;
@@ -696,12 +705,12 @@ async function exchangeToken(body: URLSearchParams, signal?: AbortSignal): Promi
     throw error;
   }
   const data = (await response.json()) as {
-    access_token: string;
+    access_token?: string;
     refresh_token?: string;
     expires_in?: number;
     account_id?: string;
-  };
-  if (!data.access_token) throw dropboxError('reauth_required');
+  } | null;
+  if (!data?.access_token) throw dropboxError('reauth_required');
   return {
     access_token: data.access_token,
     refresh_token: data.refresh_token || '',
@@ -957,7 +966,7 @@ class DropboxService {
       await this.activeJob;
       if (readTokens() && !networkDisabled()) {
         try {
-          const client = await this.authorizedClient(signal);
+          const client = await this.authorizedClient(signal, { allowWhileDisconnecting: true });
           await client.revoke(signal);
         } catch (error) {
           const code = getDropboxErrorCode(error);
@@ -1543,18 +1552,24 @@ class DropboxService {
       !this.disconnecting &&
       !this.restoreInProgress &&
       !this.hasPendingRestoreCleanup() &&
+      secureStorageAvailable() &&
       isDatabaseOpen() &&
       readTokens()?.account_id === accountId &&
       readSettings().dropbox_account_id === accountId
     );
   }
 
-  private async authorizedClient(signal?: AbortSignal): Promise<DropboxClient> {
+  private async authorizedClient(
+    signal?: AbortSignal,
+    options: { allowWhileDisconnecting?: boolean } = {},
+  ): Promise<DropboxClient> {
     assertNetworkAllowed();
     if (signal?.aborted) throw dropboxError('cancelled');
-    if (this.isRestoreGuardActive()) throw dropboxError('conflict');
+    if (this.isRestoreGuardActive() || (!options.allowWhileDisconnecting && this.disconnecting))
+      throw dropboxError('conflict');
     const appKey = configuredAppKey();
     if (!appKey) throw dropboxError('configuration_unavailable');
+    if (!secureStorageAvailable()) throw dropboxError('secure_storage_unavailable');
     const tokens = readTokens();
     if (!tokens?.refresh_token || tokens.account_id !== readSettings().dropbox_account_id)
       throw dropboxError('not_connected');

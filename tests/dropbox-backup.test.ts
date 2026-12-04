@@ -711,9 +711,240 @@ async function hardeningCases(tokenDir: string): Promise<void> {
       'finish chunk uses exact previous offset',
     );
     assertEqualOrThrow(endpoints[1].bodyLen, 5, 'finish chunk carries final 5 bytes');
+
+    // Three-chunk uploadSession (> 16 MiB) handles empty 200 OK body on append_v2.
+    endpoints.length = 0;
+    const threeChunkSize = 16 * 1024 * 1024 + 7;
+    const threeChunkFile = path.join(testDir, 'three-chunk.db');
+    fs.writeFileSync(threeChunkFile, Buffer.alloc(threeChunkSize, 0x42));
+    const progressMarks: number[] = [];
+    global.fetch = (async (input: any, init: any) => {
+      const url = String(input);
+      const argHeader = init?.headers?.['Dropbox-API-Arg'];
+      endpoints.push({
+        url,
+        rawArg: argHeader,
+        arg: argHeader ? JSON.parse(argHeader) : null,
+        bodyLen: init?.body ? Buffer.byteLength(init.body) : 0,
+      });
+      if (url.endsWith('/upload_session/start')) {
+        return new Response(JSON.stringify({ session_id: 'sess-3' }), { status: 200 });
+      }
+      if (url.endsWith('/upload_session/append_v2')) {
+        return new Response(null, { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          '.tag': 'file',
+          name: 'three-chunk.db',
+          path_display: '/FloCafe Backups/three-chunk.db',
+        }),
+        { status: 200 },
+      );
+    }) as typeof fetch;
+    const threeChunkEntry = await authClient.uploadSession(
+      '/FloCafe Backups/three-chunk.db',
+      threeChunkFile,
+      threeChunkSize,
+      new AbortController().signal,
+      (sent: number) => progressMarks.push(sent),
+    );
+    assertEqualOrThrow(
+      endpoints.map((e) => path.posix.basename(e.url)).join(','),
+      'start,append_v2,finish',
+      'three-chunk uploadSession calls start, append_v2, then finish',
+    );
+    assertEqualOrThrow(endpoints[1].arg.cursor.offset, 8 * 1024 * 1024, 'append_v2 uses 8 MiB offset');
+    assertEqualOrThrow(endpoints[1].bodyLen, 8 * 1024 * 1024, 'append_v2 sends 8 MiB chunk');
+    assertEqualOrThrow(
+      endpoints[2].arg.cursor.offset,
+      16 * 1024 * 1024,
+      'finish chunk uses 16 MiB offset',
+    );
+    assertEqualOrThrow(endpoints[2].bodyLen, 7, 'finish chunk carries final 7 bytes');
+    assertEqualOrThrow(
+      progressMarks.join(','),
+      `${8 * 1024 * 1024},${16 * 1024 * 1024},${threeChunkSize}`,
+      'three-chunk upload reports monotonic progress',
+    );
+    assertEqualOrThrow(
+      threeChunkEntry.path_display,
+      '/FloCafe Backups/three-chunk.db',
+      'three-chunk upload returns finished DropboxEntry',
+    );
+
+    // Null JSON body from upload_session/start fails with typed upload_failed, not TypeError.
+    global.fetch = (async () => new Response('null', { status: 200 })) as typeof fetch;
+    const nullStartCode = await authClient
+      .uploadSession(
+        '/FloCafe Backups/null-start.db',
+        multiFile,
+        multiSize,
+        new AbortController().signal,
+        () => {},
+      )
+      .then(
+        () => null,
+        (error: unknown) => getDropboxErrorCode(error),
+      );
+    assertEqualOrThrow(
+      nullStartCode,
+      'upload_failed',
+      'null JSON body on upload_session/start throws upload_failed',
+    );
+
+    // HttpDropboxClient.revoke succeeds on empty 200 OK body without spurious disconnect warnings.
+    bindAccount(tokenDir);
+    let revokeUrl = '';
+    global.fetch = (async (input: any) => {
+      revokeUrl = String(input);
+      return new Response(null, { status: 200 });
+    }) as typeof fetch;
+    const originalWarn = console.warn;
+    const warnings: unknown[][] = [];
+    console.warn = (...args: unknown[]) => {
+      warnings.push(args);
+    };
+    try {
+      const revokedStatus = await dropbox.disconnect();
+      assertEqualOrThrow(revokedStatus.connected, false, 'disconnect succeeds with empty revoke body');
+      assertEqualOrThrow(
+        revokeUrl,
+        'https://api.dropboxapi.com/2/auth/token/revoke',
+        'disconnect calls Dropbox auth/token/revoke endpoint',
+      );
+      assertEqualOrThrow(
+        warnings.length,
+        0,
+        'empty 200 OK revoke response logs no remote revocation warning',
+      );
+    } finally {
+      console.warn = originalWarn;
+    }
+
     fs.rmSync(tempFile, { force: true });
     fs.rmSync(multiFile, { force: true });
+    fs.rmSync(threeChunkFile, { force: true });
     setDropboxClientFactoryForTests(() => client);
+
+    // basic_text safeStorage backend is rejected by authorizedClient callers without touching safeStorage or Dropbox.
+    const originalBackend = mockSafeStorage.getSelectedStorageBackend;
+    const originalDecrypt = mockSafeStorage.decryptString;
+    const originalEncrypt = mockSafeStorage.encryptString;
+    bindAccount(tokenDir, 0);
+    let decryptCalls = 0;
+    let encryptCalls = 0;
+    let basicTextFetchCalls = 0;
+    const callsBeforeBasicText = clientCalls;
+    mockSafeStorage.getSelectedStorageBackend = () => 'basic_text';
+    mockSafeStorage.decryptString = (value: Buffer) => {
+      decryptCalls += 1;
+      return originalDecrypt(value);
+    };
+    mockSafeStorage.encryptString = (value: string) => {
+      encryptCalls += 1;
+      return originalEncrypt(value);
+    };
+    global.fetch = (async () => {
+      basicTextFetchCalls += 1;
+      return new Response('{}', { status: 200 });
+    }) as typeof fetch;
+    try {
+      assertEqualOrThrow(
+        dropbox.getStatus().auth_state,
+        'storage_unavailable',
+        'basic_text backend reports storage_unavailable',
+      );
+      const basicTextListCode = await dropbox.listRemoteBackupsPage().then(
+        () => null,
+        (error: unknown) => getDropboxErrorCode(error),
+      );
+      assertEqualOrThrow(
+        basicTextListCode,
+        'secure_storage_unavailable',
+        'listRemoteBackupsPage rejects basic_text safeStorage',
+      );
+      const basicTextDeleteCode = await dropbox
+        .deleteRemoteBackup('/FloCafe Backups/flo-manual.db')
+        .then(
+          () => null,
+          (error: unknown) => getDropboxErrorCode(error),
+        );
+      assertEqualOrThrow(
+        basicTextDeleteCode,
+        'secure_storage_unavailable',
+        'deleteRemoteBackup rejects basic_text safeStorage',
+      );
+      assertEqualOrThrow(decryptCalls, 0, 'basic_text never calls safeStorage.decryptString');
+      assertEqualOrThrow(encryptCalls, 0, 'basic_text never calls safeStorage.encryptString');
+      assertEqualOrThrow(basicTextFetchCalls, 0, 'basic_text never calls token refresh fetch');
+      assertEqualOrThrow(clientCalls, callsBeforeBasicText, 'basic_text never invokes Dropbox client');
+      const disconnectedUnderBasicText = await dropbox.disconnect();
+      assertEqualOrThrow(
+        disconnectedUnderBasicText.connected,
+        false,
+        'disconnect still clears local state under basic_text',
+      );
+      assertEqualOrThrow(
+        fs.existsSync(path.join(tokenDir, 'tokens.enc')),
+        false,
+        'disconnect deletes tokens.enc under basic_text',
+      );
+      assertEqualOrThrow(decryptCalls, 0, 'disconnect under basic_text does not decrypt tokens');
+    } finally {
+      mockSafeStorage.getSelectedStorageBackend = originalBackend;
+      mockSafeStorage.decryptString = originalDecrypt;
+      mockSafeStorage.encryptString = originalEncrypt;
+    }
+
+    // Concurrent listRemoteBackupsPage and deleteRemoteBackup are rejected with conflict while disconnect is active.
+    bindAccount(tokenDir);
+    let revokeStarted!: () => void;
+    let releaseRevoke!: () => void;
+    const revokePending = new Promise<void>((resolve) => {
+      revokeStarted = resolve;
+    });
+    const revokeGate = new Promise<void>((resolve) => {
+      releaseRevoke = resolve;
+    });
+    client.revoke = async () => {
+      revokeStarted();
+      await revokeGate;
+    };
+    try {
+      const disconnectPromise = dropbox.disconnect();
+      await revokePending;
+      const callsWhileDisconnecting = clientCalls;
+      const concurrentListCode = await dropbox.listRemoteBackupsPage().then(
+        () => null,
+        (error: unknown) => getDropboxErrorCode(error),
+      );
+      const concurrentDeleteCode = await dropbox
+        .deleteRemoteBackup('/FloCafe Backups/flo-manual.db')
+        .then(
+          () => null,
+          (error: unknown) => getDropboxErrorCode(error),
+        );
+      assertEqualOrThrow(
+        concurrentListCode,
+        'conflict',
+        'listRemoteBackupsPage rejects with conflict while disconnecting',
+      );
+      assertEqualOrThrow(
+        concurrentDeleteCode,
+        'conflict',
+        'deleteRemoteBackup rejects with conflict while disconnecting',
+      );
+      assertEqualOrThrow(
+        clientCalls,
+        callsWhileDisconnecting,
+        'concurrent operations during disconnect make no Dropbox client calls',
+      );
+      releaseRevoke();
+      assertEqualOrThrow((await disconnectPromise).connected, false, 'disconnect finishes cleanly');
+    } finally {
+      client.revoke = revoke;
+    }
   } finally {
     global.fetch = originalFetch;
     client.upload = upload;

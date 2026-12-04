@@ -2557,20 +2557,6 @@ export function ensureCloudIdentity(): { posHash: string; deviceSecret: string }
   return { posHash, deviceSecret };
 }
 
-/** Locally-cached RevFlo pairing code (plaintext) — FloAdmin only ever returns it once. */
-export function getCachedPairingCode(): { code: string; expiresAt: string } | null {
-  const code = getSettingValue('mobile_pairing_code');
-  const expiresAt = getSettingValue('mobile_pairing_code_expires_at');
-  if (!code || !expiresAt) return null;
-  if (new Date(expiresAt).getTime() <= Date.now()) return null;
-  return { code, expiresAt };
-}
-
-export function setCachedPairingCode(code: string, expiresAt: string): void {
-  upsertSetting('mobile_pairing_code', code);
-  upsertSetting('mobile_pairing_code_expires_at', expiresAt);
-}
-
 /** Random UUID, generated once and persisted — never derived from store/device identity. */
 export function ensureTelemetryAnonId(): string {
   let anonId = getSettingValue('telemetry_anon_id');
@@ -10983,6 +10969,7 @@ export function invalidateIntegrationCredentials(target: Database.Database): voi
     target.prepare("DELETE FROM settings WHERE key LIKE 'gateway\\_%' ESCAPE '\\'").run();
     // Pay now stays off until the owner confirms the provider keys on this installation.
     target.prepare("UPDATE settings SET value = '0' WHERE key = 'online_payment_enabled'").run();
+    target.prepare("DELETE FROM settings WHERE key LIKE 'connect\\_%' ESCAPE '\\'").run();
   }
   for (const table of ['api_keys', 'integration_idempotency', 'webhook_deliveries']) {
     if (tables.has(table)) target.prepare(`DELETE FROM ${table}`).run();

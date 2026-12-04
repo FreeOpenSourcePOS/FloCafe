@@ -146,7 +146,7 @@ An owner can flip any configurable cell for a role, or for one user, from the in
 | System       | Export the audit log                                       |   ✓   |    —    |    —    |   —    |  —   |
 | System       | Turn Offline mode on or off                                |   ✓   |    —    |    —    |   —    |  —   |
 | System       | Start Demo mode and delete demo data                       |   ✓   |    —    |    —    |   —    |  —   |
-| System       | Manage mobile access (FloAdmin sync and device pairing)    |   ✓   |    —    |    —    |   —    |  —   |
+| System       | Manage mobile access (FloConnect device pairing)           |   ✓   |    —    |    —    |   —    |  —   |
 | System       | Use the optional AI assistant                              |   ✓   |    ✓    |    —    |   —    |  —   |
 | System       | Configure AI assistant provider, credentials, and budgets  |   ✓   |    —    |    —    |   —    |  —   |
 | Orders       | Use the standalone Server App                              |   ✓   |    ✓    |    —    |   ✓    |  —   |

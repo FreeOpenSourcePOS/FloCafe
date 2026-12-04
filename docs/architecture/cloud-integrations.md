@@ -595,25 +595,31 @@ store that has asked for deletion is not holding queued payload for it.
 
 **Demo mode.** Not started, and account and sync changes are refused.
 
-## RevFlo pairing
+## FloConnect
 
-RevFlo is the mobile companion app, and pairing happens through a pairing code the store issues and
-the phone redeems.
+FloConnect is the optional link between the POS and the RevFlo phone app. The owner enables it in
+Settings → Mobile Access, and it is off until then. The wire contract, pairing flows, limits and
+settings API are in the [FloConnect protocol](../reference/connect-protocol.md); the code is
+`main/services/connect/`.
 
-`getCachedPairingCode()` and `setCachedPairingCode()` in
-[`main/db.ts`](../../main/db.ts) keep the code locally under the `mobile_pairing_code` and
-`mobile_pairing_code_expires_at` settings, with an expiry. The code is stored in plaintext: the
-cloud returns it exactly once, so the local copy is the only one, and the code is short-lived and
-useless without the store's API key. Both settings are cleared as part of the cloud data deletion
-path.
+The POS dials out to a relay server and holds one WebSocket, so nothing listens for the phone. A
+phone is paired with a QR scan or a typed code, and the owner approves a typed code after comparing
+a six-digit number. Reports are encrypted with a per-phone key that only the POS and that phone
+hold, so the server relays them without reading them.
 
-Issuing a pairing code is the endpoint that returns the stale claim message described above, and
-its failure is reported as HTTP 409 for an unregistered store and HTTP 502 for any other cloud
-failure, so a connectivity problem is distinguishable from a registration problem.
+**Offline and degraded states.** Without internet the connector retries with a growing delay and
+the settings page shows `disconnected` and the next attempt time. Offline mode and demo mode do not
+start it. When the operating system's secure storage is unavailable it does not start either, and
+the page says so. A server that requires a newer protocol stops the connector for an hour and the
+page asks for an update. Orders, billing, KDS and printing do not depend on it.
 
-**Live relay reports.** `CloudSyncService.runCommand()` in
+**Backup and restore.** The credential and phone keys are in secure storage, not the database.
+A restore deletes every `connect_*` setting, so the restored store starts disabled and unenrolled
+and the phones are paired again.
+
+**Live reports.** `CloudSyncService.runCommand()` in
 [`main/services/cloud-sync.ts`](../../main/services/cloud-sync.ts) serves five live report commands
-for RevFlo (`report.dashboard`, `report.hourly`, `report.sales`, `report.items`, `report.payments`),
+for FloAdmin commands and, through the same builders, FloConnect (`report.dashboard`, `report.hourly`, `report.sales`, `report.items`, `report.payments`),
 emitting `meta.report_contract_version: 1` payloads on `meta.basis: 'daily-sales-export'`. Store
 `currency`, optional `currency_symbol`, `fraction_digits`, and `timezone` come from
 `resolveRegionalSnapshot()` (see [regional settings](regional-settings.md)), and day bounds use
@@ -625,8 +631,6 @@ on `sales` and `sort_by` (`revenue`, `qty`) and `limit` (`1` to `100`, default `
 `dashboard`, `sales`, `items`, and `payments` share `buildDailySalesExportDataset()` (see
 [daily sales export](../reference/daily-sales-export.md)), while `hourly` aggregates paid `bills`
 and `refunds` across the day's `[start, end)` UTC window bucketed by store-local hour.
-
-**Demo mode.** Pairing is refused.
 
 ## Integration API
 

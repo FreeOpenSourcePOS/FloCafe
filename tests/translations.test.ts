@@ -858,7 +858,6 @@ const FIL_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.loyaltyProgram',
   'settings.masterPin',
   'settings.mdnsAlwaysStable',
-  'settings.mobileApp',
   'settings.navGroupAccount',
   'settings.orderNumberPrefix',
   'settings.orderNumberPreview',

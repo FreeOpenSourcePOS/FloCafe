@@ -5,15 +5,11 @@ import * as os from 'os';
 import type BetterSqlite3 from 'better-sqlite3';
 import { app } from 'electron';
 import log from 'electron-log';
-import { WebSocket, type RawData } from 'ws';
 import { readCountryProvenance } from './country-provenance';
 import { getInstallSource, getRunMode } from './telemetry';
-import Decimal from 'decimal.js';
 import {
-  dayBoundsInTimezone,
   getDatabase,
   now,
-  parseDbTimestamp,
   parseItemJson,
   attachEffectiveAddons,
   ensureCloudIdentity,
@@ -23,7 +19,6 @@ import {
   isDatabaseMaintenanceActive,
   registerDatabaseMaintenanceEndListener,
   registerDatabaseMaintenanceStartListener,
-  tenantBusinessDayStartTime,
   utcDayBounds,
   utcTodayDate,
   withDatabaseRequest,
@@ -35,9 +30,8 @@ import {
 } from '../lib/diagnostic-signature';
 import { isOperationReference, serializeOperationFailure } from '../lib/operation-failure';
 import { getTenantCurrency } from './refund';
-import { getCurrencyMinorUnitFactor, resolveRegionalSnapshot } from '../countries';
-import { businessDateForInstant } from '../../shared/business-date';
-import { buildDailySalesExportDataset, type DailySalesExportItemRow } from './daily-sales-export';
+import { getCurrencyMinorUnitFactor } from '../countries';
+import * as liveReports from './live-reports';
 import { assertOnlineAllowed, isOfflineMode } from './offline-mode';
 import { normalizeSupportedCurrencyCode } from '../../shared/currencies';
 
@@ -68,14 +62,6 @@ function throwIfRequestAborted(signal?: AbortSignal): void {
   if (!signal?.aborted) return;
   throw signal.reason instanceof Error ? signal.reason : new Error('Cloud request cancelled');
 }
-const MAX_COMMAND_RANGE_DAYS = 370;
-
-// Live-relay channel (commands + heartbeat): WSS primary, HTTP poll/POST fallback.
-// See specs/architecture.md § Realtime channel and specs/floadmin.md § WSS /api/pos/relay.
-const RELAY_PING_INTERVAL_MS = 25_000;
-const RELAY_RECONNECT_BASE_MS = 1_000;
-const RELAY_RECONNECT_MAX_MS = 60_000;
-const RELAY_FALLBACK_THRESHOLD = 5;
 
 // Zero-touch registration creates the live store immediately.
 const AUTO_REGISTER_MAX_BACKOFF_MS = 30 * 60_000;
@@ -850,341 +836,6 @@ function endpoint(serverUrl: string, pathname: string): URL {
   return base;
 }
 
-function relayEndpoint(serverUrl: string): string {
-  const base = new URL(serverUrl);
-  base.protocol = base.protocol === 'https:' ? 'wss:' : 'ws:';
-  const basePath = base.pathname.replace(/\/+$/g, '');
-  base.pathname = `${basePath}/api/pos/relay`.replace(/\/{2,}/g, '/');
-  base.hash = '';
-  base.search = '';
-  return base.toString();
-}
-
-const LIVE_REPORT_CONTRACT_VERSION = 1;
-const LIVE_REPORT_BASIS = 'daily-sales-export' as const;
-const LIVE_REPORT_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
-const LIVE_REPORT_UNSAFE_SYMBOL_RE = /[<>'"&\u0000-\u001f\u007f]/;
-const LIVE_REPORT_MAX_SYMBOL_LENGTH = 6;
-const LIVE_REPORT_DEFAULT_ITEMS_LIMIT = 50;
-const LIVE_REPORT_MIN_ITEMS_LIMIT = 1;
-const LIVE_REPORT_MAX_ITEMS_LIMIT = 100;
-const LIVE_REPORT_DAY_MS = 86_400_000;
-
-type LiveReportSingleDayView = 'dashboard' | 'hourly';
-type LiveReportRangeView = 'sales' | 'items' | 'payments';
-type LiveReportView = LiveReportSingleDayView | LiveReportRangeView;
-type LiveSalesGroupBy = 'day' | 'week' | 'month';
-type LiveItemsSortBy = 'revenue' | 'qty';
-
-type LiveReportContext = {
-  currency: string;
-  currencySymbol?: string;
-  fractionDigits: number;
-  timezone: string;
-  businessDayStart: string;
-  currentBusinessDate: string;
-  currentBusinessDayEndsAt: string;
-  generatedAt: string;
-};
-
-type LiveReportBaseMeta = {
-  report_contract_version: typeof LIVE_REPORT_CONTRACT_VERSION;
-  basis: typeof LIVE_REPORT_BASIS;
-  view: LiveReportView;
-  currency: string;
-  currency_symbol?: string;
-  fraction_digits: number;
-  timezone: string;
-  business_day_start: string;
-  current_business_date: string;
-  current_business_day_ends_at: string;
-  from: string;
-  to: string;
-  generated_at: string;
-};
-
-function reportDaysInMonth(year: number, month: number): number {
-  if (month === 2) {
-    const isLeap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
-    return isLeap ? 29 : 28;
-  }
-  if (month === 4 || month === 6 || month === 9 || month === 11) return 30;
-  return 31;
-}
-
-function isValidReportCalendarDate(value: unknown): value is string {
-  if (typeof value !== 'string') return false;
-  const match = LIVE_REPORT_DATE_RE.exec(value);
-  if (!match) return false;
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  if (year < 1970 || year > 9999) return false;
-  if (month < 1 || month > 12) return false;
-  if (day < 1 || day > reportDaysInMonth(year, month)) return false;
-  return true;
-}
-
-function reportDateToUtcMs(dateStr: string): number {
-  const match = LIVE_REPORT_DATE_RE.exec(dateStr)!;
-  return Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-}
-
-function addReportCalendarDays(dateStr: string, days: number): string {
-  return new Date(reportDateToUtcMs(dateStr) + days * LIVE_REPORT_DAY_MS)
-    .toISOString()
-    .slice(0, 10);
-}
-
-function inclusiveReportDayCount(fromStr: string, toStr: string): number {
-  return (
-    Math.round((reportDateToUtcMs(toStr) - reportDateToUtcMs(fromStr)) / LIVE_REPORT_DAY_MS) + 1
-  );
-}
-
-function sanitizeReportCurrencySymbol(symbol: unknown): string | undefined {
-  if (typeof symbol !== 'string') return undefined;
-  const trimmed = symbol.trim();
-  if (
-    trimmed.length === 0 ||
-    trimmed.length > LIVE_REPORT_MAX_SYMBOL_LENGTH ||
-    LIVE_REPORT_UNSAFE_SYMBOL_RE.test(trimmed)
-  ) {
-    return undefined;
-  }
-  return trimmed;
-}
-
-function resolveLiveReportContext(
-  db: BetterSqlite3.Database,
-  settings: Record<string, string>,
-  nowInstant: Date = new Date(),
-): LiveReportContext {
-  const snapshot = resolveRegionalSnapshot({
-    country: settings.country,
-    currency: settings.currency,
-    timezone: settings.timezone?.trim(),
-  });
-  const currency = snapshot.currency.trim().toUpperCase();
-  const timezone = snapshot.timezone;
-  const currencySymbol = sanitizeReportCurrencySymbol(snapshot.currencySymbol);
-  const fractionDigits = Number.isInteger(snapshot.currencyFractionDigits)
-    ? Math.min(4, Math.max(0, snapshot.currencyFractionDigits))
-    : 2;
-  const businessDayStart = tenantBusinessDayStartTime(db);
-  const currentBusinessDate = businessDateForInstant({
-    instant: nowInstant,
-    timezone,
-    startTime: businessDayStart,
-  });
-  const currentBusinessDayEndsAt = parseDbTimestamp(
-    dayBoundsInTimezone(currentBusinessDate, timezone, businessDayStart)[1],
-  ).toISOString();
-  return {
-    currency,
-    ...(currencySymbol !== undefined ? { currencySymbol } : {}),
-    fractionDigits,
-    timezone,
-    businessDayStart,
-    currentBusinessDate,
-    currentBusinessDayEndsAt,
-    generatedAt: nowInstant.toISOString(),
-  };
-}
-
-function buildLiveReportBaseMeta(
-  view: LiveReportView,
-  from: string,
-  to: string,
-  ctx: LiveReportContext,
-): LiveReportBaseMeta {
-  return {
-    report_contract_version: LIVE_REPORT_CONTRACT_VERSION,
-    basis: LIVE_REPORT_BASIS,
-    view,
-    currency: ctx.currency,
-    ...(ctx.currencySymbol !== undefined ? { currency_symbol: ctx.currencySymbol } : {}),
-    fraction_digits: ctx.fractionDigits,
-    timezone: ctx.timezone,
-    business_day_start: ctx.businessDayStart,
-    current_business_date: ctx.currentBusinessDate,
-    current_business_day_ends_at: ctx.currentBusinessDayEndsAt,
-    from,
-    to,
-    generated_at: ctx.generatedAt,
-  };
-}
-
-function assertReportPayloadObject(
-  view: LiveReportView,
-  payload: unknown,
-): Record<string, unknown> {
-  if (payload === undefined || payload === null) return {};
-  if (typeof payload !== 'object' || Array.isArray(payload)) {
-    throw new Error(`Invalid report payload for ${view}`);
-  }
-  const record = payload as Record<string, unknown>;
-  if (!isOmittedParam(record.view) && record.view !== view) {
-    throw new Error(`Report view mismatch: expected ${view}, received ${String(record.view)}`);
-  }
-  return record;
-}
-
-function isOmittedParam(value: unknown): boolean {
-  return value === undefined || value === null || value === '';
-}
-
-function resolveSingleDayReportMeta(
-  view: LiveReportSingleDayView,
-  payload: unknown,
-  ctx: LiveReportContext,
-): LiveReportBaseMeta {
-  const opts = assertReportPayloadObject(view, payload);
-  if (
-    !isOmittedParam(opts.from) ||
-    !isOmittedParam(opts.to) ||
-    !isOmittedParam(opts.group_by) ||
-    !isOmittedParam(opts.sort_by) ||
-    !isOmittedParam(opts.limit)
-  ) {
-    throw new Error(`Disallowed range or sort parameters for single-day ${view} report`);
-  }
-  const hasDate = !isOmittedParam(opts.date);
-  const hasRange = !isOmittedParam(opts.range);
-  if (hasDate && hasRange) {
-    throw new Error('Cannot combine range with explicit date parameter');
-  }
-
-  let targetDate: string;
-  if (hasDate) {
-    if (!isValidReportCalendarDate(opts.date)) {
-      throw new Error('Invalid date; expected a valid YYYY-MM-DD calendar date');
-    }
-    targetDate = opts.date;
-  } else if (hasRange) {
-    if (opts.range !== 'today' && opts.range !== 'yesterday') {
-      throw new Error(`Single-day ${view} report only supports today or yesterday range`);
-    }
-    targetDate =
-      opts.range === 'yesterday'
-        ? addReportCalendarDays(ctx.currentBusinessDate, -1)
-        : ctx.currentBusinessDate;
-  } else {
-    targetDate = ctx.currentBusinessDate;
-  }
-
-  return buildLiveReportBaseMeta(view, targetDate, targetDate, ctx);
-}
-
-function resolveRangeReportBounds(
-  view: LiveReportRangeView,
-  opts: Record<string, unknown>,
-  ctx: LiveReportContext,
-): { from: string; to: string } {
-  if (!isOmittedParam(opts.date)) {
-    throw new Error(`Parameter date is not allowed on range view ${view}`);
-  }
-  const hasFrom = !isOmittedParam(opts.from);
-  const hasTo = !isOmittedParam(opts.to);
-  const hasRange = !isOmittedParam(opts.range);
-
-  if (hasRange && (hasFrom || hasTo)) {
-    throw new Error('Cannot combine range with explicit from/to dates');
-  }
-
-  if (hasFrom || hasTo) {
-    if (!hasFrom || !hasTo) {
-      throw new Error('Both from and to dates (YYYY-MM-DD) are required');
-    }
-    if (!isValidReportCalendarDate(opts.from) || !isValidReportCalendarDate(opts.to)) {
-      throw new Error('Invalid from or to date; expected valid YYYY-MM-DD calendar dates');
-    }
-    if (opts.from > opts.to) {
-      throw new Error('Invalid date range: from must not be after to');
-    }
-    const daySpan = inclusiveReportDayCount(opts.from, opts.to);
-    if (daySpan > MAX_COMMAND_RANGE_DAYS) {
-      throw new Error(`Report range cannot exceed ${MAX_COMMAND_RANGE_DAYS} days`);
-    }
-    return { from: opts.from, to: opts.to };
-  }
-
-  const preset = hasRange ? opts.range : 'last7';
-  if (preset === 'today') {
-    return { from: ctx.currentBusinessDate, to: ctx.currentBusinessDate };
-  }
-  if (preset === 'yesterday') {
-    const yesterday = addReportCalendarDays(ctx.currentBusinessDate, -1);
-    return { from: yesterday, to: yesterday };
-  }
-  if (preset === 'last7') {
-    return {
-      from: addReportCalendarDays(ctx.currentBusinessDate, -6),
-      to: ctx.currentBusinessDate,
-    };
-  }
-  if (preset === 'last30') {
-    return {
-      from: addReportCalendarDays(ctx.currentBusinessDate, -29),
-      to: ctx.currentBusinessDate,
-    };
-  }
-  throw new Error(`Unsupported report range: ${String(preset)}`);
-}
-
-function parseReportItemsLimit(value: unknown): number {
-  if (isOmittedParam(value)) return LIVE_REPORT_DEFAULT_ITEMS_LIMIT;
-  let parsed: number;
-  if (typeof value === 'number') {
-    parsed = value;
-  } else if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
-    parsed = Number(value.trim());
-  } else {
-    throw new Error('Items limit must be an integer between 1 and 100');
-  }
-  if (
-    !Number.isInteger(parsed) ||
-    parsed < LIVE_REPORT_MIN_ITEMS_LIMIT ||
-    parsed > LIVE_REPORT_MAX_ITEMS_LIMIT
-  ) {
-    throw new Error('Items limit must be an integer between 1 and 100');
-  }
-  return parsed;
-}
-
-function compareStringsCodePoint(a: string, b: string): number {
-  if (a < b) return -1;
-  if (a > b) return 1;
-  return 0;
-}
-
-function sortDailySalesItems(
-  items: DailySalesExportItemRow[],
-  sortBy: LiveItemsSortBy,
-): DailySalesExportItemRow[] {
-  return [...items].sort((a, b) => {
-    const primary =
-      sortBy === 'qty' ? b.quantity - a.quantity : b.net_item_sales - a.net_item_sales;
-    if (primary !== 0) return primary;
-    const secondary =
-      sortBy === 'qty' ? b.net_item_sales - a.net_item_sales : b.quantity - a.quantity;
-    if (secondary !== 0) return secondary;
-    const nameA = String(a.product_name || 'Unknown').trim() || 'Unknown';
-    const nameB = String(b.product_name || 'Unknown').trim() || 'Unknown';
-    const byName = compareStringsCodePoint(nameA, nameB);
-    if (byName !== 0) return byName;
-    const byId = compareStringsCodePoint(String(a.product_id || ''), String(b.product_id || ''));
-    if (byId !== 0) return byId;
-    return compareStringsCodePoint(String(a.product_sku ?? ''), String(b.product_sku ?? ''));
-  });
-}
-
-function isoWeekMonday(dateStr: string): string {
-  const utcDay = new Date(reportDateToUtcMs(dateStr)).getUTCDay();
-  const offsetToMonday = utcDay === 0 ? -6 : 1 - utcDay;
-  return addReportCalendarDays(dateStr, offsetToMonday);
-}
-
 function safeJsonParse(value: string | null | undefined): unknown {
   if (!value) return null;
   try {
@@ -1266,15 +917,6 @@ export class CloudSyncService {
   private outboxFlushPromise: Promise<void> | null = null;
   private pollingCommands = false;
 
-  // Live-relay channel state (commands + heartbeat) — see § Realtime channel in specs.
-  private relaySocket: WebSocket | null = null;
-  private relayPingTimer: ReturnType<typeof setInterval> | null = null;
-  private relayAwaitingPong = false;
-  private relayHeartbeatFrameTimer: ReturnType<typeof setInterval> | null = null;
-  private relayReconnectTimer: ReturnType<typeof setTimeout> | null = null;
-  private relayReconnectAttempts = 0;
-  private httpFallbackActive = false;
-  private relayMode: 'websocket' | 'http_fallback' | 'disconnected' = 'disconnected';
   private supportFlushing = false;
   private supportFlushPromise: Promise<void> | null = null;
   private diagnosticsFlushing = false;
@@ -1283,7 +925,6 @@ export class CloudSyncService {
   private cloudNetworkOperations = 0;
   private cloudNetworkIdleWaiters: (() => void)[] = [];
   private backgroundPromises = new Set<Promise<unknown>>();
-  private relayCommandPromises = new Set<Promise<unknown>>();
   private commandPollPromises = new Set<Promise<unknown>>();
   private commandPollAbortController: AbortController | null = null;
   private shutdownPromise: Promise<void> | null = null;
@@ -1336,7 +977,7 @@ export class CloudSyncService {
     }
     this.refreshDiagnosticsOutbox(cfg);
 
-    this.maybeStartRelay();
+    this.startPolling();
     if (cfg.api_key || cfg.cloud_registration_status !== 'unregistered') {
       log.info('[CloudSync] started', {
         server: cfg.server_url,
@@ -1404,8 +1045,6 @@ export class CloudSyncService {
       clearTimeout(this.autoRegisterTimer);
       this.autoRegisterTimer = null;
     }
-    this.httpFallbackActive = false;
-    this.teardownRelay();
   }
 
   shutdown(): Promise<void> {
@@ -1419,12 +1058,10 @@ export class CloudSyncService {
       this.supportFlushPromise,
       this.diagnosticsFlushPromise,
     ].filter((promise): promise is Promise<void> => promise !== null);
-    const activeRelayCommands = [...this.relayCommandPromises];
     const activeCommandPolls = [...this.commandPollPromises];
     const activeBackground = [...this.backgroundPromises];
     this.shutdownPromise = Promise.allSettled([
       ...activeFlushes,
-      ...activeRelayCommands,
       ...activeCommandPolls,
       ...activeBackground,
     ])
@@ -1448,33 +1085,6 @@ export class CloudSyncService {
       ? AbortSignal.any([this.shutdownController.signal, requestSignal])
       : this.shutdownController.signal;
     return withDatabaseRequest(operation, signal);
-  }
-
-  private teardownRelay() {
-    if (this.relayReconnectTimer) {
-      clearTimeout(this.relayReconnectTimer);
-      this.relayReconnectTimer = null;
-    }
-    if (this.relayPingTimer) {
-      clearInterval(this.relayPingTimer);
-      this.relayPingTimer = null;
-    }
-    if (this.relayHeartbeatFrameTimer) {
-      clearInterval(this.relayHeartbeatFrameTimer);
-      this.relayHeartbeatFrameTimer = null;
-    }
-    if (this.relaySocket) {
-      const socket = this.relaySocket;
-      this.relaySocket = null;
-      socket.removeAllListeners();
-      // Swallow errors while terminating a connecting socket after listeners were removed.
-      socket.on('error', () => {});
-      if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING) {
-        socket.terminate();
-      }
-    }
-    this.relayReconnectAttempts = 0;
-    this.relayMode = 'disconnected';
   }
 
   /** Returns whether cloud account features are available and enabled by the user. */
@@ -1517,7 +1127,6 @@ export class CloudSyncService {
       cloud_deletion_status: refreshed.cloud_deletion_status || '',
       cloud_deletion_outcome: refreshed.cloud_deletion_outcome || '',
       cloud_deletion_blocked: isCloudDeletionBlocking(refreshed.cloud_deletion_status),
-      cloud_relay_mode: this.relayMode,
       outbox_pending: this.countOutbox('pending'),
       outbox_failed: this.countOutbox('failed'),
       loaded: Boolean(s),
@@ -3209,27 +2818,6 @@ export class CloudSyncService {
       WHERE event_id = ?`).run(attempts, nextAttemptAt, reason, now(), eventId);
   }
 
-  /** Generate or rotate the RevFlo pairing code for this store. */
-  async generatePairingCode(revoke: boolean): Promise<{ code: string; expires_at: string }> {
-    const res = await this.signedFetch('/api/pos/pairing-code', {
-      method: 'POST',
-      body: JSON.stringify({ revoke_devices: revoke }),
-    });
-    const data = (await res.json().catch(() => ({}))) as { code?: string; expires_at?: string };
-    if (!res.ok) throw new Error(`Pairing code request failed (${res.status})`);
-    return data as { code: string; expires_at: string };
-  }
-
-  /** Devices (RevFlo installs) currently paired to this store. */
-  async listPairedDevices(): Promise<Record<string, unknown>[]> {
-    const res = await this.signedFetch('/api/pos/devices', { method: 'GET' });
-    const data = (await res.json().catch(() => ({ devices: [] }))) as {
-      devices?: Record<string, unknown>[];
-    };
-    if (!res.ok) throw new Error(`Device list request failed (${res.status})`);
-    return Array.isArray(data.devices) ? data.devices : [];
-  }
-
   // Customer PII is never pushed to the cloud.
   recordOrderChanged(orderId: number | string, eventType = 'order.updated') {
     try {
@@ -3282,7 +2870,6 @@ export class CloudSyncService {
     };
   }
 
-  /** HTTP fallback path — used only while the WSS relay is unavailable. */
   private async sendHeartbeat() {
     return this.withDatabaseRequest(async () => {
       if (this.cloudDeletionInProgress || this.shutdownRequested) return;
@@ -3303,27 +2890,6 @@ export class CloudSyncService {
           cloud_last_heartbeat: new Date().toISOString(),
         });
         this.applyFeatures(data.features);
-      } catch (err) {
-        this.markError((err as Error).message);
-      }
-    });
-  }
-
-  /** Primary path — heartbeat carried as a frame on the open relay connection. */
-  private async sendRelayHeartbeat() {
-    return this.withDatabaseRequest(async () => {
-      if (this.cloudDeletionInProgress || this.shutdownRequested) return;
-      const cfg = this.settings;
-      if (!cfg?.sync_enabled || !cfg.api_key || this.relaySocket?.readyState !== WebSocket.OPEN)
-        return;
-      try {
-        const payload = this.buildHeartbeatPayload(cfg);
-        this.relaySocket.send(JSON.stringify({ type: 'heartbeat', ...payload }));
-        this.upsertSettings({
-          cloud_connected: 'true',
-          cloud_last_error: '',
-          cloud_last_heartbeat: new Date().toISOString(),
-        });
       } catch (err) {
         this.markError((err as Error).message);
       }
@@ -3531,46 +3097,6 @@ export class CloudSyncService {
     if (!res.ok) throw new Error(`command result failed (${res.status})`);
   }
 
-  /** Same as executeCommand, but for a command pushed over the relay socket — result goes back as a frame, not a POST. */
-  private async executeRelayCommand(command: CloudCommand) {
-    return this.withDatabaseRequest(async () => {
-      if (this.cloudDeletionInProgress || this.shutdownRequested) return;
-      let body: Record<string, unknown>;
-      try {
-        const result = this.runCommand(command);
-        body = {
-          version: 1,
-          correlation_id: command.correlation_id || command.id,
-          ok: true,
-          result,
-          completed_at: new Date().toISOString(),
-        };
-      } catch (err) {
-        body = {
-          version: 1,
-          correlation_id: command.correlation_id || command.id,
-          ok: false,
-          error: (err as Error).message,
-          completed_at: new Date().toISOString(),
-        };
-      }
-      if (
-        !this.cloudDeletionInProgress &&
-        !this.shutdownRequested &&
-        this.relaySocket?.readyState === WebSocket.OPEN
-      ) {
-        this.relaySocket.send(JSON.stringify({ type: 'result', id: command.id, ...body }));
-      }
-    });
-  }
-
-  private trackRelayCommand(command: Promise<unknown>): void {
-    let tracked: Promise<unknown>;
-    tracked = command.finally(() => this.relayCommandPromises.delete(tracked));
-    this.relayCommandPromises.add(tracked);
-    this.runBackground(tracked, 'relay command');
-  }
-
   private trackCommandPoll(poll: Promise<unknown>): void {
     let tracked: Promise<unknown>;
     tracked = poll.finally(() => this.commandPollPromises.delete(tracked));
@@ -3656,166 +3182,10 @@ export class CloudSyncService {
     );
   }
 
-  // --- Live-relay connection (WSS primary, HTTP fallback) ---------------------------------
-
-  private maybeStartRelay() {
+  private startPolling() {
     if (this.cloudDeletionInProgress || this.shutdownRequested) return;
     const cfg = this.settings;
-    if (!cfg?.api_key || !(cfg.sync_enabled || cfg.command_polling_enabled)) {
-      this.teardownRelay();
-      this.stopHttpFallback();
-      return;
-    }
-    this.connectRelay();
-  }
-
-  private connectRelay() {
-    if (this.cloudDeletionInProgress || this.shutdownRequested) return;
-    const cfg = this.settings;
-    if (!cfg?.api_key || !(cfg.sync_enabled || cfg.command_polling_enabled)) return;
-    if (
-      this.relaySocket &&
-      (this.relaySocket.readyState === WebSocket.OPEN ||
-        this.relaySocket.readyState === WebSocket.CONNECTING)
-    ) {
-      return;
-    }
-
-    let socket: WebSocket;
-    try {
-      const url = relayEndpoint(cfg.server_url);
-      const headers = this.buildSignedHeaders(
-        cfg.api_key,
-        cfg.pos_hash,
-        'GET',
-        '/api/pos/relay',
-        '',
-      );
-      socket = new WebSocket(url, { headers, handshakeTimeout: REQUEST_TIMEOUT_MS });
-    } catch (err) {
-      log.warn('[CloudSync] relay connect failed', (err as Error).message);
-      this.scheduleRelayReconnect();
-      return;
-    }
-
-    this.relaySocket = socket;
-    socket.on('open', () => this.onRelayOpen());
-    socket.on('message', (data) => this.onRelayMessage(data));
-    socket.on('pong', () => {
-      this.relayAwaitingPong = false;
-    });
-    socket.on('close', () => this.onRelayClosed());
-    socket.on('error', (err) => log.warn('[CloudSync] relay error', (err as Error).message));
-  }
-
-  private onRelayOpen() {
-    if (this.cloudDeletionInProgress || this.shutdownRequested) {
-      this.teardownRelay();
-      return;
-    }
-    this.relayReconnectAttempts = 0;
-    this.relayMode = 'websocket';
-    this.stopHttpFallback();
-
-    this.relayAwaitingPong = false;
-    this.relayPingTimer = setInterval(() => {
-      if (!this.relaySocket || this.relaySocket.readyState !== WebSocket.OPEN) return;
-      if (this.relayAwaitingPong) {
-        log.warn('[CloudSync] relay missed pong, reconnecting');
-        this.relaySocket.terminate();
-        return;
-      }
-      this.relayAwaitingPong = true;
-      this.relaySocket.ping();
-    }, RELAY_PING_INTERVAL_MS);
-
-    const cfg = this.settings;
-    if (cfg?.sync_enabled) {
-      this.runBackground(this.sendRelayHeartbeat(), 'relay heartbeat');
-      this.relayHeartbeatFrameTimer = setInterval(
-        () => this.runBackground(this.sendRelayHeartbeat(), 'relay heartbeat'),
-        HEARTBEAT_INTERVAL_MS,
-      );
-    }
-
-    this.upsertSettings({
-      cloud_connected: 'true',
-      cloud_last_error: '',
-      cloud_last_heartbeat: new Date().toISOString(),
-    });
-    log.info('[CloudSync] relay connected');
-  }
-
-  private onRelayMessage(data: RawData) {
-    if (this.cloudDeletionInProgress || this.shutdownRequested) return;
-    let frame: any;
-    try {
-      frame = JSON.parse(data.toString());
-    } catch {
-      return;
-    }
-
-    if (frame?.type === 'command' && frame.id && frame.cmd) {
-      const envelope = frame.payload && typeof frame.payload === 'object' ? frame.payload : {};
-      const commandPayload =
-        envelope.version === 1 && envelope.payload && typeof envelope.payload === 'object'
-          ? envelope.payload
-          : envelope;
-      this.trackRelayCommand(
-        this.executeRelayCommand({
-          id: frame.id,
-          type: frame.cmd,
-          payload: commandPayload,
-          correlation_id:
-            typeof envelope.correlation_id === 'string' ? envelope.correlation_id : frame.id,
-        }),
-      );
-    } else if (frame?.type === 'heartbeat_ack') {
-      this.applyFeatures(frame.features);
-    }
-  }
-
-  private onRelayClosed() {
-    if (this.relayPingTimer) {
-      clearInterval(this.relayPingTimer);
-      this.relayPingTimer = null;
-    }
-    if (this.relayHeartbeatFrameTimer) {
-      clearInterval(this.relayHeartbeatFrameTimer);
-      this.relayHeartbeatFrameTimer = null;
-    }
-    this.relaySocket = null;
-    this.relayMode = 'disconnected';
-    this.markError('relay connection closed');
-    this.scheduleRelayReconnect();
-  }
-
-  private scheduleRelayReconnect() {
-    if (this.shutdownRequested) return;
-    const cfg = this.settings;
-    if (!cfg?.api_key || !(cfg.sync_enabled || cfg.command_polling_enabled)) return;
-
-    this.relayReconnectAttempts += 1;
-    if (this.relayReconnectAttempts >= RELAY_FALLBACK_THRESHOLD && !this.httpFallbackActive) {
-      this.startHttpFallback();
-    }
-
-    const backoff = Math.min(
-      RELAY_RECONNECT_MAX_MS,
-      RELAY_RECONNECT_BASE_MS * 2 ** this.relayReconnectAttempts,
-    );
-    const jitter = backoff * (0.8 + Math.random() * 0.4);
-    if (this.relayReconnectTimer) clearTimeout(this.relayReconnectTimer);
-    this.relayReconnectTimer = setTimeout(() => this.connectRelay(), jitter);
-  }
-
-  /** Degraded mode — same HTTP command-poll/heartbeat behavior the POS shipped with before the relay existed. */
-  private startHttpFallback() {
-    if (this.cloudDeletionInProgress || this.shutdownRequested) return;
-    const cfg = this.settings;
-    if (!cfg?.api_key || this.httpFallbackActive) return;
-    this.httpFallbackActive = true;
-    this.relayMode = 'http_fallback';
+    if (!cfg?.api_key) return;
 
     if (cfg.sync_enabled && !this.heartbeatTimer) {
       this.runBackground(this.sendHeartbeat(), 'heartbeat');
@@ -3831,23 +3201,9 @@ export class CloudSyncService {
         COMMAND_POLL_INTERVAL_MS,
       );
     }
-    log.warn('[CloudSync] relay unavailable, falling back to HTTP polling');
   }
 
-  private stopHttpFallback() {
-    if (!this.httpFallbackActive) return;
-    this.httpFallbackActive = false;
-    if (this.heartbeatTimer) {
-      clearInterval(this.heartbeatTimer);
-      this.heartbeatTimer = null;
-    }
-    if (this.commandTimer) {
-      clearInterval(this.commandTimer);
-      this.commandTimer = null;
-    }
-  }
-
-  /** Apply feature flags only when values changed to avoid relay reconnect storms. */
+  /** Apply feature flags only when values changed. */
   private applyFeatures(features: unknown) {
     if (!features || typeof features !== 'object') return;
     const f = features as Record<string, unknown>;
@@ -3941,296 +3297,23 @@ export class CloudSyncService {
   }
 
   private salesReport(payload?: Record<string, unknown>, nowInstant: Date = new Date()) {
-    const db = getDatabase();
-    const ctx = resolveLiveReportContext(db, this.readSettings(db), nowInstant);
-    const opts = assertReportPayloadObject('sales', payload);
-    if (!isOmittedParam(opts.sort_by) || !isOmittedParam(opts.limit)) {
-      throw new Error('Parameters sort_by and limit are not allowed on sales report');
-    }
-    const rawGroupBy = isOmittedParam(opts.group_by) ? 'day' : opts.group_by;
-    if (rawGroupBy !== 'day' && rawGroupBy !== 'week' && rawGroupBy !== 'month') {
-      throw new Error(`Unsupported sales group_by: ${String(rawGroupBy)}`);
-    }
-    const groupBy: LiveSalesGroupBy = rawGroupBy;
-    const { from, to } = resolveRangeReportBounds('sales', opts, ctx);
-    const meta = {
-      ...buildLiveReportBaseMeta('sales', from, to, ctx),
-      group_by: groupBy,
-    };
-
-    const dataset = buildDailySalesExportDataset({ from, to }, db, {
-      maxRangeDays: MAX_COMMAND_RANGE_DAYS,
-    });
-    const { summary } = dataset;
-
-    let data: Array<{ period: string; total: number; bill_count: number }>;
-    if (groupBy === 'day') {
-      data = dataset.daily.map((day) => ({
-        period: day.business_date,
-        total: day.net_collected,
-        bill_count: day.paid_bill_count,
-      }));
-    } else {
-      const buckets = new Map<string, { period: string; total: Decimal; bill_count: number }>();
-      for (const day of dataset.daily) {
-        const rawBucketStart =
-          groupBy === 'week'
-            ? isoWeekMonday(day.business_date)
-            : `${day.business_date.slice(0, 7)}-01`;
-        const clampedPeriod = rawBucketStart < from ? from : rawBucketStart;
-        const existing = buckets.get(clampedPeriod);
-        if (existing) {
-          existing.total = existing.total.plus(day.net_collected);
-          existing.bill_count += day.paid_bill_count;
-        } else {
-          buckets.set(clampedPeriod, {
-            period: clampedPeriod,
-            total: new Decimal(day.net_collected),
-            bill_count: day.paid_bill_count,
-          });
-        }
-      }
-      data = Array.from(buckets.values()).map((bucket) => ({
-        period: bucket.period,
-        total: bucket.total.toDecimalPlaces(6, Decimal.ROUND_HALF_UP).toNumber(),
-        bill_count: bucket.bill_count,
-      }));
-    }
-
-    const avgOrderValue =
-      summary.paid_bill_count > 0
-        ? new Decimal(summary.net_collected)
-            .div(summary.paid_bill_count)
-            .toDecimalPlaces(ctx.fractionDigits, Decimal.ROUND_HALF_UP)
-            .toNumber()
-        : 0;
-
-    const topItems = sortDailySalesItems(dataset.items, 'revenue')
-      .slice(0, 20)
-      .map((item) => {
-        const name = String(item.product_name || 'Unknown').trim() || 'Unknown';
-        return {
-          product_id: item.product_id,
-          product_name: name,
-          name,
-          quantity: item.quantity,
-          qty: item.quantity,
-          total: item.net_item_sales,
-          revenue: item.net_item_sales,
-        };
-      });
-
-    return {
-      meta,
-      range: { from, to },
-      totals: {
-        bill_count: summary.paid_bill_count,
-        total_sales: summary.net_collected,
-        gross_sales: summary.gross_collected,
-        paid_amount: summary.net_collected,
-        refunds_issued: summary.refunds_issued,
-        tax_amount: summary.tax_total,
-        total_tax: summary.tax_total,
-        discount_amount: summary.discount_total,
-        total_discount: summary.discount_total,
-        avg_order_value: avgOrderValue,
-      },
-      data,
-      top_items: topItems,
-    };
+    return liveReports.salesReport(payload, nowInstant);
   }
 
   private dashboardReport(payload?: Record<string, unknown>, nowInstant: Date = new Date()) {
-    const db = getDatabase();
-    const ctx = resolveLiveReportContext(db, this.readSettings(db), nowInstant);
-    const meta = resolveSingleDayReportMeta('dashboard', payload, ctx);
-    const dataset = buildDailySalesExportDataset(meta.from, db, {
-      maxRangeDays: MAX_COMMAND_RANGE_DAYS,
-    });
-    const { summary } = dataset;
-
-    const avgOrderValue =
-      summary.paid_bill_count > 0
-        ? new Decimal(summary.net_collected)
-            .div(summary.paid_bill_count)
-            .toDecimalPlaces(ctx.fractionDigits, Decimal.ROUND_HALF_UP)
-            .toNumber()
-        : 0;
-
-    const paymentMap = new Map<string, Decimal>();
-    for (const row of summary.payment_methods) {
-      const key = String(row.method || 'unknown').trim() || 'unknown';
-      paymentMap.set(key, (paymentMap.get(key) ?? new Decimal(0)).plus(row.total));
-    }
-    const paymentBreakdown: Record<string, number> = {};
-    for (const [method, amount] of paymentMap.entries()) {
-      paymentBreakdown[method] = amount.toDecimalPlaces(6, Decimal.ROUND_HALF_UP).toNumber();
-    }
-
-    const topItems = sortDailySalesItems(dataset.items, 'revenue')
-      .slice(0, 5)
-      .map((item) => {
-        const name = String(item.product_name || 'Unknown').trim() || 'Unknown';
-        const price =
-          item.quantity > 0
-            ? new Decimal(item.net_item_sales)
-                .div(item.quantity)
-                .toDecimalPlaces(ctx.fractionDigits, Decimal.ROUND_HALF_UP)
-                .toNumber()
-            : 0;
-        return {
-          name,
-          qty: item.quantity,
-          revenue: item.net_item_sales,
-          price,
-        };
-      });
-
-    return {
-      meta,
-      total_sales: summary.net_collected,
-      bill_count: summary.paid_bill_count,
-      avg_order_value: avgOrderValue,
-      total_tax: summary.tax_total,
-      total_discount: summary.discount_total,
-      payment_breakdown: paymentBreakdown,
-      top_items: topItems,
-    };
+    return liveReports.dashboardReport(payload, nowInstant);
   }
 
   private hourlyReport(payload?: Record<string, unknown>, nowInstant: Date = new Date()) {
-    const db = getDatabase();
-    const ctx = resolveLiveReportContext(db, this.readSettings(db), nowInstant);
-    const meta = resolveSingleDayReportMeta('hourly', payload, ctx);
-    const [dayStartUtc, dayEndUtc] = dayBoundsInTimezone(
-      meta.from,
-      ctx.timezone,
-      ctx.businessDayStart,
-    );
-    const minorFactor = getCurrencyMinorUnitFactor(ctx.currency);
-
-    const billRows = db
-      .prepare('SELECT paid_at, paid_amount FROM bills WHERE paid_at >= ? AND paid_at < ?')
-      .all(dayStartUtc, dayEndUtc) as Array<{ paid_at: string; paid_amount: number | null }>;
-    const refundRows = db
-      .prepare(
-        'SELECT created_at, CAST(amount_cents AS REAL) AS amount_cents FROM refunds WHERE created_at >= ? AND created_at < ?',
-      )
-      .all(dayStartUtc, dayEndUtc) as Array<{ created_at: string; amount_cents: number | null }>;
-
-    const hourFormatter = new Intl.DateTimeFormat('en-US', {
-      timeZone: ctx.timezone,
-      hour: '2-digit',
-      hourCycle: 'h23',
-    });
-    const localHourOf = (stored: string): number => {
-      const instant = parseDbTimestamp(stored);
-      const hourPart = hourFormatter.formatToParts(instant).find((p) => p.type === 'hour')?.value;
-      const parsed = Number(hourPart === '24' ? '0' : hourPart);
-      return Number.isInteger(parsed) && parsed >= 0 && parsed <= 23 ? parsed : 0;
-    };
-
-    const slotSales = Array.from({ length: 24 }, () => new Decimal(0));
-    const slotBills = Array.from({ length: 24 }, () => 0);
-
-    for (const row of billRows) {
-      const hour = localHourOf(row.paid_at);
-      slotSales[hour] = slotSales[hour].plus(Number(row.paid_amount || 0));
-      slotBills[hour] += 1;
-    }
-    for (const row of refundRows) {
-      const hour = localHourOf(row.created_at);
-      slotSales[hour] = slotSales[hour].minus(
-        new Decimal(Number(row.amount_cents || 0)).div(minorFactor),
-      );
-    }
-
-    return {
-      meta,
-      hours: Array.from({ length: 24 }, (_, hour) => ({
-        hour: `${String(hour).padStart(2, '0')}:00`,
-        sales: slotSales[hour].toDecimalPlaces(6, Decimal.ROUND_HALF_UP).toNumber(),
-        bills: slotBills[hour],
-      })),
-    };
+    return liveReports.hourlyReport(payload, nowInstant);
   }
 
   private itemsReport(payload?: Record<string, unknown>, nowInstant: Date = new Date()) {
-    const db = getDatabase();
-    const ctx = resolveLiveReportContext(db, this.readSettings(db), nowInstant);
-    const opts = assertReportPayloadObject('items', payload);
-    if (!isOmittedParam(opts.group_by)) {
-      throw new Error('Parameter group_by is not allowed on items report');
-    }
-    const rawSortBy = isOmittedParam(opts.sort_by) ? 'revenue' : opts.sort_by;
-    if (rawSortBy !== 'revenue' && rawSortBy !== 'qty') {
-      throw new Error(`Unsupported items sort_by: ${String(rawSortBy)}`);
-    }
-    const sortBy: LiveItemsSortBy = rawSortBy;
-    const limit = parseReportItemsLimit(opts.limit);
-    const { from, to } = resolveRangeReportBounds('items', opts, ctx);
-    const meta = {
-      ...buildLiveReportBaseMeta('items', from, to, ctx),
-      sort_by: sortBy,
-      limit,
-    };
-
-    const dataset = buildDailySalesExportDataset({ from, to }, db, {
-      maxRangeDays: MAX_COMMAND_RANGE_DAYS,
-    });
-    const items = sortDailySalesItems(dataset.items, sortBy)
-      .slice(0, limit)
-      .map((item) => ({
-        name: String(item.product_name || 'Unknown').trim() || 'Unknown',
-        qty_sold: item.quantity,
-        revenue: item.net_item_sales,
-      }));
-
-    return { meta, items };
+    return liveReports.itemsReport(payload, nowInstant);
   }
 
   private paymentsReport(payload?: Record<string, unknown>, nowInstant: Date = new Date()) {
-    const db = getDatabase();
-    const ctx = resolveLiveReportContext(db, this.readSettings(db), nowInstant);
-    const opts = assertReportPayloadObject('payments', payload);
-    if (
-      !isOmittedParam(opts.group_by) ||
-      !isOmittedParam(opts.sort_by) ||
-      !isOmittedParam(opts.limit)
-    ) {
-      throw new Error('Parameters group_by, sort_by, and limit are not allowed on payments report');
-    }
-    const { from, to } = resolveRangeReportBounds('payments', opts, ctx);
-    const meta = buildLiveReportBaseMeta('payments', from, to, ctx);
-
-    const dataset = buildDailySalesExportDataset({ from, to }, db, {
-      maxRangeDays: MAX_COMMAND_RANGE_DAYS,
-    });
-    const total = dataset.summary.net_collected;
-    const breakdown = dataset.summary.payment_methods.map((row) => {
-      const method = String(row.method || 'unknown').trim() || 'unknown';
-      const amount = row.total;
-      const percent =
-        total !== 0
-          ? new Decimal(amount)
-              .div(total)
-              .mul(100)
-              .toDecimalPlaces(2, Decimal.ROUND_HALF_UP)
-              .toNumber()
-          : 0;
-      return {
-        method,
-        amount,
-        count: row.count,
-        percent,
-      };
-    });
-
-    return {
-      meta,
-      total,
-      breakdown,
-    };
+    return liveReports.paymentsReport(payload, nowInstant);
   }
 
   private buildOrderSnapshot(orderId: number | string) {
@@ -4332,7 +3415,7 @@ export class CloudSyncService {
     });
   }
 
-  /** Shared HMAC signing used by every signed HTTP call and the relay WS handshake — see floadmin.md § Identity & request signing. */
+  /** Shared HMAC signing used by every signed HTTP call — see floadmin.md § Identity & request signing. */
   private buildSignedHeaders(
     apiKey: string,
     posHash: string,

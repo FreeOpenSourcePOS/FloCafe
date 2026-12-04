@@ -6,6 +6,8 @@ back over the connection it opened. The reference gateway is in [`gateway/`](../
 is `main/services/gateway/`; the shared types are
 [`shared/gateway-protocol.ts`](../../shared/gateway-protocol.ts). For the surrounding behaviour
 (Offline mode, Demo mode, restore) see [Cloud integrations](../architecture/cloud-integrations.md#ordering-gateway).
+The phone link for live reports is a separate connection with its own server, described in the
+[FloConnect protocol](connect-protocol.md).
 
 ## Roles
 

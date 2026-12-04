@@ -24,7 +24,13 @@ import PaymentModal from '@/components/pos/PaymentModal';
 import CreateCustomerModal from '@/components/pos/CreateCustomerModal';
 import AddonModal from '@/components/pos/AddonModal';
 import RefundModal from '@/components/orders/RefundModal';
-import { certifyPaidBill, ensureFelBeforePrint, useFelErrorMessage } from '@/lib/fel';
+import {
+  FEL_INVOICE_HERE,
+  certifyPaidBill,
+  ensureFelBeforePrint,
+  useFelErrorMessage,
+  type FelIntent,
+} from '@/lib/fel';
 import { sendBillViaFlo } from '@/lib/whatsapp-share';
 import { useConfirm } from '@/hooks/use-confirm';
 import type { Table, Product, ProductVariant, Customer, Addon } from '@/lib/types';
@@ -1423,8 +1429,8 @@ export default function OrdersPage() {
     setPaymentBill(billToPay);
   };
 
-  const handlePaymentComplete = async (result?: { felReceptor: string | null }) => {
-    const felReceptor = result?.felReceptor ?? null;
+  const handlePaymentComplete = async (result?: { felIntent: FelIntent }) => {
+    const felIntent = result?.felIntent ?? FEL_INVOICE_HERE;
     const bill = paymentBill; // capture before clearing state
     const paidOrderId = bill?.order_id != null ? Number(bill.order_id) : null;
     setPaymentBill(null);
@@ -1471,7 +1477,7 @@ export default function OrdersPage() {
     }
 
     if (bill && !autoPrintBill) {
-      await certifyPaidBill(bill.id, felReceptor);
+      await certifyPaidBill(bill.id, felIntent);
     }
     if (bill && autoPrintBill) {
       const tenantIdAtStart = currentTenant?.id ?? null;
@@ -1489,7 +1495,7 @@ export default function OrdersPage() {
         }
         const fel = await ensureFelBeforePrint(
           preferChildScopedBill(fetchedBill, fallbackOrder),
-          felReceptor,
+          felIntent,
         );
         if (!fel.proceed) return;
         if ((useAuthStore.getState().currentTenant?.id ?? null) !== tenantIdAtStart) {
@@ -1539,7 +1545,7 @@ export default function OrdersPage() {
 
   const handlePrint = async (
     billId: number,
-    options?: { fallbackBill?: Bill; reservedWindow?: Window | null; felReceptor?: string | null },
+    options?: { fallbackBill?: Bill; reservedWindow?: Window | null; felIntent?: FelIntent },
   ) => {
     const reservedWindow = options?.reservedWindow;
     let windowTransferred = false;
@@ -1579,7 +1585,7 @@ export default function OrdersPage() {
       }
       const fel = await ensureFelBeforePrint(
         preferChildScopedBill(rawBill, order ?? options?.fallbackBill?.order),
-        options?.felReceptor ?? null,
+        options?.felIntent,
       );
       if (!fel.proceed || (useAuthStore.getState().currentTenant?.id ?? null) !== tenantIdAtStart) {
         return;
@@ -2708,8 +2714,8 @@ export default function OrdersPage() {
           key={paymentBill.id}
           bill={paymentBill}
           currency={currency}
-          onPrintBill={async (b, reservedWindow, felReceptor) => {
-            await handlePrint(b.id, { fallbackBill: b, reservedWindow, felReceptor });
+          onPrintBill={async (b, reservedWindow, felIntent) => {
+            await handlePrint(b.id, { fallbackBill: b, reservedWindow, felIntent });
           }}
           reservePrintWindow={reservePrintWindowForModal}
           onClose={() => setPaymentBill(null)}

@@ -95,18 +95,20 @@ import { useManagerApprovers } from '@/hooks/useManagerApprovers';
 import {
   FEL_CF_LIMIT,
   ensureFelBeforePrint,
-  felReceptorFromInput,
+  felCheckoutIntent,
   useFelEnabled,
   useFelErrorMessage,
+  type FelIntent,
 } from '@/lib/fel';
+import { FelCheckoutFields } from '@/components/pos/FelCheckoutFields';
 
 interface Props {
   bill: Bill;
   currency: string;
   initialOverridePin?: string;
   onClose: () => void;
-  /** `felReceptor` is the NIT typed at checkout (null = Consumidor Final). */
-  onPaid: (result?: { felReceptor: string | null }) => void;
+  /** `felIntent` is the FEL choice made at checkout. */
+  onPaid: (result?: { felIntent: FelIntent }) => void;
   onBillUpdate?: (bill: Bill) => void;
   /**
    * Runs after the check is split. When the cashier split off a leaving guest's
@@ -118,7 +120,7 @@ interface Props {
   onPrintBill?: (
     bill: Bill,
     reservedWindow?: Window | null,
-    felReceptor?: string | null,
+    felIntent?: FelIntent,
   ) => Promise<void> | void;
   reservePrintWindow?: () => Window | null | undefined;
 }
@@ -244,12 +246,12 @@ export default function PaymentModal({
   const tOrders = useTranslations('orders');
   const tReceipt = useTranslations('receipt');
   const tWhatsappSend = useTranslations('whatsapp.send');
-  const tFel = useTranslations('fel');
   const felLockedMessage = useFelErrorMessage();
   const felEnabled = useFelEnabled();
   const [felNit, setFelNit] = useState('');
-  const felReceptor = felEnabled ? felReceptorFromInput(felNit) : null;
-  const finishPaid = () => onPaid({ felReceptor });
+  const [felExternal, setFelExternal] = useState(false);
+  const felIntent = felCheckoutIntent(felEnabled, felExternal, felNit);
+  const finishPaid = () => onPaid({ felIntent });
 
   // sendBillViaFlo (shared with OrdersPage) takes a translator callback;
   // bridge the typed `whatsapp.send` namespace to that contract.
@@ -2228,7 +2230,7 @@ export default function PaymentModal({
         phone,
         tenantForShare,
         whatsappSendT,
-        { pointsEarned, felReceptor },
+        { pointsEarned, fel: felIntent },
         locale,
       );
     } finally {
@@ -2242,7 +2244,7 @@ export default function PaymentModal({
       return;
     }
     try {
-      const fel = felEnabled ? await ensureFelBeforePrint(completionBill, felReceptor) : null;
+      const fel = felEnabled ? await ensureFelBeforePrint(completionBill, felIntent) : null;
       if (fel && !fel.proceed) return;
       const opened = await shareBillViaWhatsApp(
         fel?.bill ?? completionBill,
@@ -2264,10 +2266,10 @@ export default function PaymentModal({
     setPrintingReceipt(true);
     try {
       if (onPrintBill) {
-        await onPrintBill(targetBill, reservedWindow, felReceptor);
+        await onPrintBill(targetBill, reservedWindow, felIntent);
         return;
       }
-      const fel = currentTenant ? await ensureFelBeforePrint(targetBill, felReceptor) : null;
+      const fel = currentTenant ? await ensureFelBeforePrint(targetBill, felIntent) : null;
       if (!currentTenant || !fel?.proceed) {
         if (reservedWindow && !reservedWindow.closed) reservedWindow.close();
         return;
@@ -4058,32 +4060,15 @@ export default function PaymentModal({
                 statusBanner={stationStatusBanner}
               >
                 {felEnabled && (
-                  <div className="shrink-0 space-y-1">
-                    <label
-                      htmlFor="fel-nit-input"
-                      className="block text-xs font-medium text-muted-foreground"
-                    >
-                      {tFel('nitPaymentLabel')}
-                    </label>
-                    <input
-                      id="fel-nit-input"
-                      data-testid="fel-nit-input"
-                      value={felNit}
-                      maxLength={20}
-                      autoComplete="off"
-                      disabled={processing || attemptLocked}
-                      onChange={(event) => setFelNit(event.target.value)}
-                      className="min-h-10 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 disabled:opacity-60"
-                    />
-                    {!felNit.trim() && Number(bill.total) >= FEL_CF_LIMIT && (
-                      <p
-                        data-testid="fel-nit-required-hint"
-                        className="text-xs text-amber-700 dark:text-amber-300"
-                      >
-                        {tFel('nitRequiredHint')}
-                      </p>
-                    )}
-                  </div>
+                  <FelCheckoutFields
+                    nitInputId="fel-nit-input"
+                    nit={felNit}
+                    onNitChange={setFelNit}
+                    external={felExternal}
+                    onExternalChange={setFelExternal}
+                    disabled={processing || attemptLocked}
+                    nitRequired={Number(bill.total) >= FEL_CF_LIMIT}
+                  />
                 )}
                 <Button
                   onClick={handlePay}

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useTranslations } from 'use-intl';
+import toast from 'react-hot-toast';
 import { AlertTriangle, FileCheck2, Loader2 } from 'lucide-react';
 import api from '@/lib/api';
 import { Button } from '@/components/ui/button';
@@ -31,7 +32,12 @@ const RECEIVER_ERRORS = new Set<FelErrorCode>([
 export default function FelCertifyDialog() {
   const prompt = useFelPromptStore((state) => state.queue[0] ?? null);
   const attachHost = useFelPromptStore((state) => state.attachHost);
+  const notice = useFelPromptStore((state) => state.notice);
+  const errorText = useFelErrorText();
   useEffect(() => attachHost(), [attachHost]);
+  useEffect(() => {
+    if (notice) toast.error(errorText(notice.code), { id: `fel-notice-${notice.id}` });
+  }, [notice, errorText]);
   if (!prompt) return null;
   return (
     <FelCertifyPrompt

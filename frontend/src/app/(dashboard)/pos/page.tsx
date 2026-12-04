@@ -73,7 +73,7 @@ import {
 } from '@/lib/api';
 import { getCurrencySymbol, getCountryByCode } from '@/lib/countries';
 import { resolveScannedProduct } from '@/lib/scale-barcode';
-import { ensureFelForPrint } from '@/lib/fel';
+import { FEL_INVOICE_HERE, ensureFelForPrint, type FelIntent } from '@/lib/fel';
 import { productNeedsCustomizer, scannedVariantNeedsCustomizer } from '@/lib/product-variants';
 import { fractionalQuantityStep, roundToQuantityPrecision } from '@/lib/utils';
 import {
@@ -1457,7 +1457,7 @@ export default function POSPage() {
     force = false,
     reservedWindow?: Window | null,
     originContext?: SupportErrorContextSnapshot,
-    felReceptor: string | null = null,
+    felIntent: FelIntent = FEL_INVOICE_HERE,
   ) => {
     const origin = originContext || readLiveSupportContext();
     const closeReservedWindow = () => {
@@ -1467,7 +1467,7 @@ export default function POSPage() {
       closeReservedWindow();
       return;
     }
-    const fel = await ensureFelForPrint(target, felReceptor);
+    const fel = await ensureFelForPrint(target, felIntent);
     if (!fel.proceed || !checkSessionCurrent(origin) || (!force && !autoPrintBill)) {
       closeReservedWindow();
       return;
@@ -2958,7 +2958,7 @@ export default function POSPage() {
     payments: PrepaidPayment[],
     walletAmount: number,
     discount: PrepaidDiscount | null,
-    felReceptor: string | null = null,
+    felIntent: FelIntent = FEL_INVOICE_HERE,
   ) => {
     setSubmitting(true);
     const originContext = readLiveSupportContext();
@@ -3508,7 +3508,7 @@ export default function POSPage() {
         false,
         undefined,
         originContext,
-        felReceptor,
+        felIntent,
       );
       if (!isSessionCurrent()) return;
       return {
@@ -3881,7 +3881,7 @@ export default function POSPage() {
     }
   };
 
-  const handlePaymentComplete = async (result?: { felReceptor: string | null }) => {
+  const handlePaymentComplete = async (result?: { felIntent: FelIntent }) => {
     const originContext = readLiveSupportContext();
     const isSessionCurrent = () => checkSessionCurrent(originContext);
 
@@ -3903,7 +3903,7 @@ export default function POSPage() {
           false,
           undefined,
           originContext,
-          result?.felReceptor ?? null,
+          result?.felIntent,
         );
       } catch {
         if (isSessionCurrent()) {
@@ -4255,10 +4255,10 @@ export default function POSPage() {
   const handleModalPrintBill = async (
     bill: Bill | Bill[],
     reservedWindow?: Window | null,
-    felReceptor: string | null = null,
+    felIntent: FelIntent = FEL_INVOICE_HERE,
   ) => {
     const originContext = readLiveSupportContext();
-    await printBillForTenant(bill, true, reservedWindow, originContext, felReceptor);
+    await printBillForTenant(bill, true, reservedWindow, originContext, felIntent);
   };
 
   return (

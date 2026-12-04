@@ -21,9 +21,13 @@ const STATUS_KEYS = {
   voiding: 'status.voiding',
   voided: 'status.voided',
   void_rejected: 'status.void_rejected',
-} as const satisfies Record<Exclude<FelBillView['status'], 'external'>, string>;
+  external: 'status.external',
+} as const satisfies Record<FelBillView['status'], string>;
 
-/** FEL state of an order's paid bills, with receiver correction (certified) and resend (rejected). */
+/**
+ * FEL state of an order's paid bills, with receiver correction (certified), resend (rejected),
+ * and the outside-invoice mark (set on an uncertified bill, removed to certify it here).
+ */
 export function FelBillPanel({ bills, canCorrect }: { bills: Bill[]; canCorrect: boolean }) {
   const enabled = useFelEnabled();
   if (!enabled || bills.length === 0) return null;
@@ -36,7 +40,13 @@ export function FelBillPanel({ bills, canCorrect }: { bills: Bill[]; canCorrect:
   );
 }
 
-type EditMode = 'correct' | 'resend';
+type EditMode = 'correct' | 'resend' | 'invoice';
+
+const EDIT_TEXT = {
+  correct: { hint: 'correctReceiverHint', submit: 'correctReceiverSubmit' },
+  resend: { hint: 'resendHint', submit: 'resendSubmit' },
+  invoice: { hint: 'invoiceInFloCafeHint', submit: 'invoiceInFloCafe' },
+} as const satisfies Record<EditMode, { hint: string; submit: string }>;
 
 function FelBillRow({ bill, canCorrect }: { bill: Bill; canCorrect: boolean }) {
   const tFel = useTranslations('fel');
@@ -65,12 +75,35 @@ function FelBillRow({ bill, canCorrect }: { bill: Bill; canCorrect: boolean }) {
     };
   }, [bill.id]);
 
-  if (!view || view.status === 'not_required' || view.status === 'external') return null;
+  if (!view || view.status === 'not_required') return null;
+
+  const canMarkExternal =
+    canResend &&
+    view.numeroAcceso === null &&
+    (view.status === 'none' || view.status === 'pending' || view.status === 'rejected');
+
+  const markExternal = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const { data } = await api.post(`/fel/bills/${bill.id}/external`);
+      setView(data as FelBillView);
+      toast.success(tFel('markExternalDone'));
+    } catch (error) {
+      toast.error(errorText(felErrorCode(error)));
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const submit = async () => {
     if (saving || !editing) return;
     setSaving(true);
     try {
+      if (editing === 'invoice') {
+        const { data } = await api.delete(`/fel/bills/${bill.id}/external`);
+        setView(data as FelBillView);
+      }
       const action = editing === 'correct' ? 'correct-receiver' : 'certify';
       const { data } = await api.post(`/fel/bills/${bill.id}/${action}`, {
         receptor: felReceptorFromInput(nit),
@@ -125,6 +158,29 @@ function FelBillRow({ bill, canCorrect }: { bill: Bill; canCorrect: boolean }) {
             {tFel('correctReceiver')}
           </Button>
         )}
+        {canResend && view.status === 'external' && !editing && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-8 shrink-0 text-xs"
+            data-testid="fel-invoice-in-flocafe"
+            onClick={() => setEditing('invoice')}
+          >
+            {tFel('invoiceInFloCafe')}
+          </Button>
+        )}
+        {canMarkExternal && !editing && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-8 shrink-0 text-xs"
+            data-testid="fel-mark-external"
+            disabled={saving}
+            onClick={() => void markExternal()}
+          >
+            {tFel('markExternal')}
+          </Button>
+        )}
         {canResend && view.status === 'rejected' && !editing && (
           <Button
             size="sm"
@@ -139,9 +195,7 @@ function FelBillRow({ bill, canCorrect }: { bill: Bill; canCorrect: boolean }) {
       </div>
       {editing && (
         <div className="mt-2 space-y-2">
-          <p className="text-muted-foreground">
-            {tFel(editing === 'correct' ? 'correctReceiverHint' : 'resendHint')}
-          </p>
+          <p className="text-muted-foreground">{tFel(EDIT_TEXT[editing].hint)}</p>
           <input
             aria-label={tFel('nitLabel')}
             data-testid="fel-correct-receiver-nit"
@@ -162,9 +216,15 @@ function FelBillRow({ bill, canCorrect }: { bill: Bill; canCorrect: boolean }) {
             >
               {tFel('cancel')}
             </Button>
-            <Button size="sm" className="flex-1" disabled={saving} onClick={() => void submit()}>
+            <Button
+              size="sm"
+              className="flex-1"
+              data-testid="fel-edit-submit"
+              disabled={saving}
+              onClick={() => void submit()}
+            >
               {saving && <Loader2 size={14} className="me-1.5 animate-spin" />}
-              {tFel(editing === 'correct' ? 'correctReceiverSubmit' : 'resendSubmit')}
+              {tFel(EDIT_TEXT[editing].submit)}
             </Button>
           </div>
         </div>

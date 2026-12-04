@@ -5,7 +5,7 @@ import { getCountryByCode, getCurrencyFractionDigits } from '@/lib/countries';
 import { formatDate } from './printer/format-date';
 import api from './api';
 import toast from 'react-hot-toast';
-import { ensureFelBeforePrint } from './fel';
+import { ensureFelBeforePrint, type FelIntent } from './fel';
 
 export interface WhatsAppShareOptions {
   /** Points earned from this bill (cashback) */
@@ -14,8 +14,8 @@ export interface WhatsAppShareOptions {
   walletBalance?: number;
   /** Business phone for WhatsApp business account */
   businessPhone?: string;
-  /** NIT typed at checkout, used if the paid bill still has to be certified (null = CF). */
-  felReceptor?: string | null;
+  /** The checkout's FEL choice, used if the paid bill still has to be certified or marked. */
+  fel?: FelIntent;
 }
 
 interface CashCloseReportBase {
@@ -424,7 +424,7 @@ export async function sendBillViaFlo(
   localeOverride?: string,
 ): Promise<void> {
   // A paid bill goes out only once it is certified or issued in contingency, as when printing.
-  const fel = await ensureFelBeforePrint(bill, opts.felReceptor ?? null);
+  const fel = await ensureFelBeforePrint(bill, opts.fel);
   if (!fel.proceed) return;
   const message = getWhatsAppMessage(fel.bill, tenant, opts, localeOverride);
   try {

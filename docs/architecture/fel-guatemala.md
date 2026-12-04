@@ -4,7 +4,8 @@ FloCafe can certify each paid bill as a Guatemalan electronic invoice (FEL, Fact
 Linea) through the Ainnova (GuateFacturas) certifier. FEL is an optional network feature: the
 register keeps selling without it, and a sale that cannot be certified is retried in the background
 or handed to the customer as a contingency document. This page covers the document state machine,
-the checkout and contingency flows, refunds, the print block, and where configuration lives.
+the checkout and contingency flows, sales invoiced outside FloCafe, refunds, the print block, and
+where configuration lives.
 
 Only the Ainnova test environment is wired. `felServiceUrl()` in
 [`main/services/fel/fel-settings.ts`](../../main/services/fel/fel-settings.ts) returns the test
@@ -35,6 +36,10 @@ Migration 139 (`add_fel_schema` in [`main/db.ts`](../../main/db.ts)) adds three 
 | `fel_documents` | One row per document. `UNIQUE (bill_id, sequence)` and `UNIQUE (nit_emisor, referencia)`; a partial unique index on `(nit_emisor, numero_acceso)`. Stores the exact `payload_json` sent, the receiver, the certifier answer (`serie`, `preimpreso`, `autorizacion`, `certified_at`), void data, `needs_review`, `last_error`, `attempts`, and `next_attempt_at`. |
 | `fel_access_number_ranges` | One row per establishment: `range_from`, `range_to`, `next_value`. Bounds are `100000000` to `999999999`. |
 | `fel_contingency_events` | One row per outage: `started_at`, `ended_at`, `motivo`, `document_count`, `reported_at`, `reported_by`. |
+
+Migration 140 (`add_fel_external_sales`) adds `fel_external_sales`: one row per bill invoiced outside
+FloCafe (`bill_id` primary key, `marked_by`, `marked_at`). See
+[Sales invoiced outside FloCafe](#sales-invoiced-outside-flocafe).
 
 Non-secret settings live in `settings` under `fel_*` keys, including `fel_installation_id`, an
 eight-character identifier generated once. `referencia` is
@@ -73,14 +78,19 @@ stateDiagram-v2
 | `void_rejected` | Accepted by the schema and by `VOIDABLE_STATUSES`; the service does not write it. A failed void returns the document to `certified`. |
 
 A bill needs FEL when FEL is enabled, the bill is `paid` or `partially_refunded` with a `paid_at`
-at or after the activation time, and `total - service_charge - round_off` is greater than zero.
-Bills below that threshold, or paid before activation, report `not_required`.
+at or after the activation time, `total - service_charge - round_off` is greater than zero, and the
+bill is not marked as invoiced outside FloCafe. Bills below that threshold, or paid before
+activation, report `not_required`; marked bills report `external`.
 
 ## Checkout and certification
 
-1. The cashier pays the bill as usual. Payment logic does not change.
+1. The cashier pays the bill as usual. Payment logic does not change. With FEL enabled, the
+   payment screens (normal and prepaid) offer **Invoice here** (the default, with the NIT field)
+   or **Invoiced outside (SAT portal)**, which hides the NIT field.
 2. The renderer calls `POST /api/fel/bills/:billId/certify` with the optional receiver NIT, before
-   it prints, on every screen that completes a payment.
+   it prints, on every screen that completes a payment. When the cashier chose **Invoiced outside**,
+   it calls `POST /api/fel/bills/:billId/external` instead, as described in
+   [Sales invoiced outside FloCafe](#sales-invoiced-outside-flocafe).
 3. `certifyBill` takes a per-bill lock, so two simultaneous requests for one bill (double click, two
    terminals) share one result and one `referencia`.
 4. The receiver is normalized: upper case, spaces and hyphens removed. An empty value, `CF`, and
@@ -142,6 +152,42 @@ discount and charge changes with `409 fel_bill_locked`. The guard covers the bil
 every bill of an order, `PATCH /api/orders/:id/discount` and `PATCH /api/orders/:id/convert-to-takeaway`.
 A refund is the only way to change a certified sale.
 
+## Sales invoiced outside FloCafe
+
+A restaurant may invoice some sales itself on the SAT portal. Marking such a bill keeps FloCafe from
+issuing a second invoice for it. The mark records only who marked the bill and when; the portal
+invoice number is not stored.
+
+- `POST /api/fel/bills/:billId/external` marks the bill and `DELETE` on the same path removes the
+  mark. Both need `payments.take`, take the per-bill lock, answer with the FEL view, and change
+  nothing when the bill is already in the requested state. They are audited as
+  `fel.external_marked` and `fel.external_unmarked`.
+- The mark is refused with `409 fel_external_not_allowed` when FloCafe may already have issued an
+  invoice: the current document is `certified` or `voiding`, carries an access number, or was sent
+  without a confirmed answer (`attempts` above zero, not `rejected`). A bill that does not need FEL
+  is refused the same way.
+- A `pending` document that was never sent, or a `rejected` one without an access number, is retired
+  by the mark: it becomes `voided` with `void_reason` `superseded_external`, without calling
+  Ainnova. Unmarking and certifying later builds the next sequence.
+- While marked, certify returns the `external` view without calling Ainnova; contingency and
+  receiver correction answer `fel_external_not_allowed`; the sweeper never backfills the bill;
+  discounts and charges stay editable; refunds are recorded without calling Ainnova. Each part of a
+  split check is marked separately.
+- The ticket prints the title `COMPROBANTE NO FISCAL` with no serie, authorization, access number,
+  or FEL phrases, plus the tip note when there is a tip. A WhatsApp share sends the same non-fiscal
+  receipt.
+
+At checkout the renderer marks the paid bill before printing. When the mark is refused, the cashier
+sees the reason and the bill is certified as usual; any other failure prints nothing and certifies
+nothing, so FloCafe never duplicates the portal invoice. The order detail panel offers **Mark as
+invoiced outside** on an uncertified bill and **Invoice in FloCafe** on a marked one, which removes
+the mark and certifies with the NIT entered. Settings lists marked bills under the **Invoiced
+outside** filter (`GET /api/fel/documents?status=external`, newest first, up to 500).
+
+Marks live in the database. Restoring a backup taken before a mark loses that mark, and the sweeper
+then certifies a sale that was already invoiced on the SAT portal. After a restore, the owner should
+review recent sales and mark the ones invoiced outside FloCafe again.
+
 ## Contingency
 
 Contingency covers connectivity and certifier availability, never data rejection. The cashier
@@ -185,11 +231,11 @@ The sweeper in `fel-sweeper.ts` runs every 60 seconds from startup and stops on 
 any request in flight. Each run does nothing while Offline mode or Demo mode is on or FEL is
 disabled.
 
-1. **Backfill.** Paid bills that need FEL and have no document become `pending` CF documents, in
-   batches of 100 ordered by bill id with a cursor. A bill must have been paid at least five minutes
-   earlier, which leaves a just-paid bill to the cashier, who may still enter the customer's NIT. A
-   bill that cannot be read as FEL lines becomes `rejected` with `needs_review` and
-   `internal:fel_source_unreadable`.
+1. **Backfill.** Paid bills that need FEL, are not marked as invoiced outside FloCafe, and have no
+   live document become `pending` CF documents, in batches of 100 ordered by bill id with a cursor.
+   A bill must have been paid at least five minutes earlier, which leaves a just-paid bill to the
+   cashier, who may still enter the customer's NIT. A bill that cannot be read as FEL lines becomes
+   `rejected` with `needs_review` and `internal:fel_source_unreadable`.
 2. **Send.** With credentials present, it sends `pending` documents whose `next_attempt_at` is empty
    or due, and `certifying` documents untouched for two minutes (an interrupted send). It reuses the
    stored payload and `referencia`, so a document that already reached Ainnova comes back certified
@@ -246,6 +292,8 @@ print route attaches it. `buildBillDocument` turns it into a `fel` block
   certifier phrase.
 - Contingency title: `DOCUMENTO EN CONTINGENCIA`. Rows: access number, issue date, receiver NIT
   and name. The configured legend is printed after the phrases.
+- External title: `COMPROBANTE NO FISCAL`, with no rows, phrases, or legend, for a bill invoiced
+  outside FloCafe.
 - A tip note, `Propina (no incluida en la factura)`, appears when the bill has a tip.
 - The text is Spanish, composed by the backend, and not translated.
 - The block is not selectable in merchant templates, which cannot hide it. It is always printed after
@@ -279,7 +327,7 @@ Without credentials, sending leaves documents `pending` with `last_error` `crede
 answer `NO EXISTE EL DOCUMENTO` as proof that URL and credentials work.
 
 Settings and credential changes, certifications, rejections, voids, reissues, contingency issues,
-and SAT report marks are written to the audit log, attributed to the authenticated staff member, or
+SAT report marks, and outside-invoice marks are written to the audit log, attributed to the authenticated staff member, or
 to the system actor for sweeper work.
 
 ## Offline and demo behavior
@@ -296,8 +344,8 @@ to the system actor for sweeper work.
   new installation id in their `referencia` and cannot repeat one from before the restore. Stored
   documents keep their `referencia`. Contingency is held as described under Contingency.
 - A paid bill is shared over WhatsApp only after the same check as printing: it must be certified,
-  issued in contingency, or not need an invoice. The message adds the serie, number, and
-  authorization, or the access number.
+  issued in contingency, marked as invoiced outside FloCafe, or not need an invoice. The message
+  adds the serie, number, and authorization, the access number, or `COMPROBANTE NO FISCAL`.
 
 ## Error codes
 
@@ -321,6 +369,7 @@ Spanish.
 | `fel_void_month_closed` | 409 | Void of a document from an earlier month. |
 | `fel_not_certified` | 409 | Receiver correction without a certified document. |
 | `fel_reissue_unavailable` | 409 | The corrected document cannot be built. |
+| `fel_external_not_allowed` | 409 | Marking a bill FloCafe may already have invoiced, or one that needs no invoice; contingency or receiver correction on a marked bill. |
 | `fel_void_failed` | 502 | `AnulaDTE` failed, offline, or no credentials. |
 
 Internal hold reasons are stored in `last_error` with the prefix `internal:`
@@ -340,6 +389,7 @@ npm run test:fel-client
 npm run test:fel-service
 npm run test:fel-contingency
 npm run test:fel-refunds
+npm run test:fel-external
 npm run test:fel-frontend
 ```
 

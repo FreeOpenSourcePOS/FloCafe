@@ -10,6 +10,7 @@ import { assertEqualOrThrow, assertOrThrow } from './helpers/test-setup';
 type Call = { method: 'get' | 'post'; url: string; body?: unknown };
 const calls: Call[] = [];
 let felView: Record<string, unknown> = {};
+let externalReply: { status: number; data: unknown } = { status: 200, data: {} };
 
 const apiStub = {
   get: async (url: string) => {
@@ -21,6 +22,14 @@ const apiStub = {
     calls.push({ method: 'post', url, body });
     if (url === '/whatsapp/send') return { data: { ok: true } };
     if (url.endsWith('/certify')) return { data: felView };
+    if (url.endsWith('/external')) {
+      if (externalReply.status !== 200) {
+        throw Object.assign(new Error('external refused'), {
+          response: { status: externalReply.status, data: externalReply.data },
+        });
+      }
+      return { data: externalReply.data };
+    }
     throw new Error(`unexpected POST ${url}`);
   },
 };
@@ -68,7 +77,7 @@ async function main(): Promise<void> {
   try {
     console.log('\n1. without a dialog host a pending bill is neither printed nor sent');
     felView = view({ status: 'pending', documentId: 1, receptorNit: 'CF' });
-    const check = await fel.ensureFelBeforePrint({ ...paidBill }, null);
+    const check = await fel.ensureFelBeforePrint({ ...paidBill });
     assertEqualOrThrow(check.proceed, false, 'nothing proceeds without a host');
     assertEqualOrThrow(warnings.length, 1, 'one warning');
     assertEqualOrThrow(warnings[0].length, 1, 'the warning carries no payload');
@@ -89,7 +98,7 @@ async function main(): Promise<void> {
       assertEqualOrThrow(fel.felNeedsCertification(voiding), true, 'voiding blocks the print');
       felView = voiding;
       assertEqualOrThrow(
-        (await fel.ensureFelBeforePrint({ ...paidBill }, null)).proceed,
+        (await fel.ensureFelBeforePrint({ ...paidBill })).proceed,
         false,
         'voiding does not proceed',
       );
@@ -114,7 +123,7 @@ async function main(): Promise<void> {
       '+50255555555',
       tenant,
       t,
-      { felReceptor: '1234567' },
+      { fel: { receptor: '1234567', external: false } },
       'es-GT',
     );
     const sent = calls.find((call) => call.url === '/whatsapp/send');
@@ -148,6 +157,51 @@ async function main(): Promise<void> {
       false,
       'external prints',
     );
+
+    console.log('\n4c. invoiced outside: the bill is marked, never certified');
+    const outside = { receptor: null, external: true };
+    felView = view({ status: 'none' });
+    externalReply = { status: 200, data: view({ status: 'external' }) };
+    calls.length = 0;
+    const marked = await fel.ensureFelBeforePrint({ ...paidBill }, outside);
+    assertEqualOrThrow(marked.proceed, true, 'a marked bill prints');
+    assertEqualOrThrow(marked.bill.fel.status, 'external', 'the print uses the external view');
+    assertEqualOrThrow(
+      calls.map((call) => `${call.method} ${call.url}`).join(','),
+      'get /fel/bills/41,post /fel/bills/41/external',
+      'the mark replaces certification',
+    );
+
+    console.log('\n4d. a refused mark is reported and the bill is certified as usual');
+    fel.useFelPromptStore.setState({ notice: null });
+    externalReply = { status: 409, data: { code: 'fel_external_not_allowed' } };
+    felView = view({ status: 'certified', documentId: 1, serie: 'S', autorizacion: 'A' });
+    calls.length = 0;
+    const refused = await fel.ensureFelBeforePrint({ ...paidBill, fel: null }, outside);
+    assertEqualOrThrow(refused.proceed, true, 'the certified bill prints');
+    assertEqualOrThrow(
+      fel.useFelPromptStore.getState().notice?.code,
+      'fel_external_not_allowed',
+      'the refusal is shown',
+    );
+    assertEqualOrThrow(
+      calls.map((call) => call.url).join(','),
+      '/fel/bills/41/external,/fel/bills/41/certify',
+      'certification follows the refusal',
+    );
+
+    console.log('\n4e. a failed mark neither certifies nor prints');
+    fel.useFelPromptStore.setState({ notice: null });
+    externalReply = { status: 500, data: { error: 'boom' } };
+    calls.length = 0;
+    const failed = await fel.ensureFelBeforePrint({ ...paidBill, fel: null }, outside);
+    assertEqualOrThrow(failed.proceed, false, 'nothing prints');
+    assertEqualOrThrow(
+      calls.map((call) => call.url).join(','),
+      '/fel/bills/41/external',
+      'no certify call',
+    );
+    assertEqualOrThrow(fel.useFelPromptStore.getState().notice?.code, null, 'a generic notice');
 
     console.log('\n5. an unpaid bill is sent without a FEL lookup');
     calls.length = 0;

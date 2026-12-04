@@ -81,6 +81,19 @@ function certifiedView(receptorNit: string, receptorNombre: string): FelView {
   });
 }
 
+const externalView = felView({
+  status: 'external',
+  print: {
+    mode: 'external',
+    title: 'COMPROBANTE NO FISCAL',
+    emitter,
+    rows: [],
+    phrases: [],
+    legend: null,
+    tipNote: null,
+  },
+});
+
 const pendingView = felView({ status: 'pending', documentId: 1, receptorNit: 'CF' });
 
 const contingencyView = felView({
@@ -194,10 +207,11 @@ async function simulateFel(
 }
 
 /** Answers each certify/contingency call with the next queued view, recording the bodies. */
-function felEndpoint(page: Page, action: 'certify' | 'contingency', views: FelView[]) {
+function felEndpoint(page: Page, action: 'certify' | 'contingency' | 'external', views: FelView[]) {
   const bodies: unknown[] = [];
   const gates: Array<Promise<void> | undefined> = [];
   void page.route(`**/api/fel/bills/*/${action}`, async (route: Route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
     const index = bodies.length;
     bodies.push(route.request().postDataJSON());
     await gates[index];
@@ -238,6 +252,45 @@ async function openCheckout(page: Page, orderNumber: string): Promise<void> {
     .first()
     .click();
   await expect(page.getByRole('heading', { name: 'Payment' })).toBeVisible();
+}
+
+async function payViaApi(request: APIRequestContext, orderId: number): Promise<void> {
+  const generated = await request.post(`${BASE}/api/bills/generate`, {
+    headers: managerHeaders,
+    data: { order_id: orderId },
+  });
+  expect(generated.status()).toBe(201);
+  const bill = (await generated.json()).bill as { id: number; total: number };
+  const paid = await request.post(`${BASE}/api/bills/${bill.id}/payment`, {
+    headers: managerHeaders,
+    data: { method: 'cash', amount: Number(bill.total) },
+  });
+  expect(paid.ok(), await paid.text()).toBeTruthy();
+}
+
+/** The FEL panel of a paid order reads `views` in turn (one per GET of the bill's FEL state). */
+function felStateReads(page: Page, views: FelView[]): { reads: number } {
+  const state = { reads: 0 };
+  void page.route(
+    (url) => /^\/api\/fel\/bills\/\d+$/.test(url.pathname),
+    (route) => {
+      if (route.request().method() !== 'GET') return route.fallback();
+      const view = views[Math.min(state.reads, views.length - 1)];
+      state.reads += 1;
+      return route.fulfill({ json: view });
+    },
+  );
+  return state;
+}
+
+async function openOrder(page: Page, orderNumber: string): Promise<void> {
+  await page.goto(`${BASE}/orders`);
+  const row = page
+    .getByRole('button')
+    .filter({ hasText: `#${orderNumber}` })
+    .first();
+  await expect(row).toBeVisible();
+  await row.click();
 }
 
 /** Pays the balance in cash and leaves the completion screen with Done. */
@@ -329,6 +382,59 @@ test.describe('FEL checkout', () => {
     expect(certify.bodies).toEqual([{ receptor: '12345678' }]);
     await expect(dialog).toHaveCount(0);
     await expect(page.getByTestId('fel-retry')).toHaveCount(0);
+  });
+
+  test('invoiced outside at checkout marks the bill and prints a non-fiscal ticket', async ({
+    page,
+    request,
+  }) => {
+    const order = await createOrder(request, productId, 'FEL external checkout');
+    await simulateFel(page, true);
+    const certify = felEndpoint(page, 'certify', [certifiedView('CF', 'Consumidor Final')]);
+    const external = felEndpoint(page, 'external', [externalView]);
+
+    await login(page);
+    await openCheckout(page, order.order_number);
+    await expect(page.getByTestId('fel-invoice-here')).toHaveAttribute('aria-checked', 'true');
+    await page.getByTestId('fel-invoice-external').click();
+    await expect(page.getByTestId('fel-invoice-external')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('fel-nit-input')).toHaveCount(0);
+    await payInCash(page);
+
+    await expect.poll(async () => (await printedTickets(page)).length).toBe(1);
+    const [ticket] = await printedTickets(page);
+    expect(ticket).toContain('COMPROBANTE NO FISCAL');
+    expect(ticket).not.toContain('FACTURA');
+    expect(external.bodies).toHaveLength(1);
+    expect(certify.bodies).toEqual([]);
+    await expect(page.getByTestId('fel-certify-dialog')).toHaveCount(0);
+  });
+
+  test('a refused outside mark explains why and certifies normally', async ({ page, request }) => {
+    const order = await createOrder(request, productId, 'FEL external refused');
+    await simulateFel(page, true);
+    const certify = felEndpoint(page, 'certify', [certifiedView('CF', 'Consumidor Final')]);
+    let externalCalls = 0;
+    await page.route('**/api/fel/bills/*/external', (route) => {
+      externalCalls += 1;
+      return route.fulfill({
+        status: 409,
+        json: { code: 'fel_external_not_allowed', error: 'No se puede marcar' },
+      });
+    });
+
+    await login(page);
+    await openCheckout(page, order.order_number);
+    await page.getByTestId('fel-invoice-external').click();
+    await payInCash(page);
+
+    await expect(
+      page.getByText('cannot be marked as invoiced outside FloCafe', { exact: false }),
+    ).toBeVisible();
+    await expect.poll(async () => (await printedTickets(page)).length).toBe(1);
+    expect((await printedTickets(page))[0]).toContain('E2E-AUTH-0001');
+    expect(externalCalls).toBe(1);
+    expect(certify.bodies).toEqual([{}]);
   });
 
   test('pending shows retry then contingency and prints contingency ticket', async ({
@@ -568,6 +674,97 @@ test.describe('FEL checkout', () => {
     }
   });
 
+  test('prepaid checkout invoiced outside prints a non-fiscal ticket', async ({
+    page,
+    request,
+  }) => {
+    const billingBefore = await setBillingType(request, 'prepaid');
+    try {
+      await simulateFel(page, true);
+      await page.route(
+        (url) => /^\/api\/fel\/bills\/\d+$/.test(url.pathname),
+        (route) =>
+          route.request().method() === 'GET'
+            ? route.fulfill({ json: felView() })
+            : route.fallback(),
+      );
+      const certify = felEndpoint(page, 'certify', [certifiedView('CF', 'Consumidor Final')]);
+      const external = felEndpoint(page, 'external', [externalView]);
+
+      await login(page);
+      await page.goto(`${BASE}/pos`);
+      await page.getByTestId('pos-product-card').first().click();
+      const addToCart = page.getByRole('button', { name: /Add to Cart/ });
+      if (await addToCart.count()) await addToCart.click();
+      await page.getByRole('button', { name: 'Place Order' }).click();
+      const checkout = page.getByTestId('prepaid-checkout-modal');
+      await expect(checkout.getByRole('button', { name: /^Tax / })).toBeVisible();
+      await checkout.getByTestId('fel-invoice-external').click();
+      await expect(checkout.getByTestId('fel-nit-input')).toHaveCount(0);
+      await checkout.getByRole('button', { name: 'Cash', exact: true }).click();
+      await checkout.getByRole('button', { name: /Confirm Payment/ }).click();
+
+      await expect.poll(async () => (await printedTickets(page)).length).toBe(1);
+      expect((await printedTickets(page))[0]).toContain('COMPROBANTE NO FISCAL');
+      expect(external.bodies).toHaveLength(1);
+      expect(certify.bodies).toEqual([]);
+      await expect(page.getByTestId('fel-certify-dialog')).toHaveCount(0);
+    } finally {
+      await setBillingType(request, billingBefore);
+    }
+  });
+
+  test('order panel unmarks an outside sale and certifies it in FloCafe', async ({
+    page,
+    request,
+  }) => {
+    const order = await createOrder(request, productId, 'FEL panel unmark');
+    await payViaApi(request, order.id);
+    await simulateFel(page, true);
+    felStateReads(page, [externalView]);
+    const requests: string[] = [];
+    await page.route('**/api/fel/bills/*/external', (route) => {
+      requests.push(route.request().method());
+      return route.fulfill({ json: felView() });
+    });
+    const certify = felEndpoint(page, 'certify', [certifiedView('1234567K', 'CLIENTE PANEL')]);
+    await page.route('**/api/fel/bills/*/certify', (route) => {
+      requests.push('CERTIFY');
+      return route.fallback();
+    });
+
+    await login(page);
+    await openOrder(page, order.order_number);
+    const row = page.getByTestId('fel-bill-row');
+    await expect(row).toContainText('Invoiced outside');
+    await expect(row.getByTestId('fel-mark-external')).toHaveCount(0);
+    await row.getByTestId('fel-invoice-in-flocafe').click();
+    await row.getByTestId('fel-correct-receiver-nit').fill('1234567K');
+    await row.getByTestId('fel-edit-submit').click();
+
+    await expect(row).toContainText('Certified');
+    expect(requests).toEqual(['DELETE', 'CERTIFY']);
+    expect(certify.bodies).toEqual([{ receptor: '1234567K' }]);
+  });
+
+  test('order panel marks an uncertified sale as invoiced outside', async ({ page, request }) => {
+    const order = await createOrder(request, productId, 'FEL panel mark');
+    await payViaApi(request, order.id);
+    await simulateFel(page, true);
+    felStateReads(page, [pendingView]);
+    const external = felEndpoint(page, 'external', [externalView]);
+
+    await login(page);
+    await openOrder(page, order.order_number);
+    const row = page.getByTestId('fel-bill-row');
+    await expect(row).toContainText('Pending');
+    await row.getByTestId('fel-mark-external').click();
+
+    await expect(row).toContainText('Invoiced outside');
+    expect(external.bodies).toHaveLength(1);
+    await expect(row.getByTestId('fel-invoice-in-flocafe')).toBeVisible();
+  });
+
   test('NIT field hidden when FEL disabled', async ({ page, request }) => {
     const order = await createOrder(request, productId, 'FEL disabled');
     await simulateFel(page, false);
@@ -580,6 +777,7 @@ test.describe('FEL checkout', () => {
     await login(page);
     await openCheckout(page, order.order_number);
     await expect(page.getByTestId('fel-nit-input')).toHaveCount(0);
+    await expect(page.getByTestId('fel-invoice-choice')).toHaveCount(0);
     await payInCash(page);
 
     await expect.poll(async () => (await printedTickets(page)).length).toBe(1);

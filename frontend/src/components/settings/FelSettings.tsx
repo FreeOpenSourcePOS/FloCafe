@@ -65,7 +65,15 @@ interface ContingencyEvent {
   reportedAt: string | null;
 }
 
-type DocumentFilter = 'pending' | 'rejected' | 'needs_review';
+interface ExternalSaleRow {
+  billId: number;
+  billNumber: string;
+  total: string | number;
+  markedByName: string | null;
+  markedAt: string;
+}
+
+type DocumentFilter = 'pending' | 'rejected' | 'needs_review' | 'external';
 
 const EMPTY_FORM: FelSettingsForm = {
   enabled: false,
@@ -95,6 +103,7 @@ const FILTER_KEYS = {
   pending: 'settings.filterPending',
   rejected: 'settings.filterRejected',
   needs_review: 'settings.filterReview',
+  external: 'settings.filterExternal',
 } as const satisfies Record<DocumentFilter, string>;
 
 const INPUT_CLASS =
@@ -124,6 +133,7 @@ export default function FelSettings({ isActive }: { isActive: boolean }) {
   const [rangeForm, setRangeForm] = useState({ from: '', to: '' });
   const [filter, setFilter] = useState<DocumentFilter>('pending');
   const [documents, setDocuments] = useState<FelDocumentRow[] | null>(null);
+  const [externalSales, setExternalSales] = useState<ExternalSaleRow[]>([]);
   const [events, setEvents] = useState<ContingencyEvent[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -192,10 +202,14 @@ export default function FelSettings({ isActive }: { isActive: boolean }) {
     api
       .get('/fel/documents', { params: { status: filter } })
       .then(({ data }) => {
-        if (active) setDocuments(data.documents as FelDocumentRow[]);
+        if (!active) return;
+        setExternalSales((data.externalSales as ExternalSaleRow[] | undefined) ?? []);
+        setDocuments(data.documents as FelDocumentRow[]);
       })
       .catch(() => {
-        if (active) setDocuments([]);
+        if (!active) return;
+        setExternalSales([]);
+        setDocuments([]);
       });
     return () => {
       active = false;
@@ -536,6 +550,37 @@ export default function FelSettings({ isActive }: { isActive: boolean }) {
         </div>
         {documents === null ? (
           <Loader2 size={16} className="animate-spin text-muted-foreground" />
+        ) : filter === 'external' ? (
+          externalSales.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{tFel('settings.noDocuments')}</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-start text-sm">
+                <thead className="text-xs text-muted-foreground">
+                  <tr>
+                    <th className="p-2 text-start">{tFel('settings.colBill')}</th>
+                    <th className="p-2 text-end">{tFel('settings.colTotal')}</th>
+                    <th className="p-2 text-start">{tFel('settings.colMarkedBy')}</th>
+                    <th className="p-2 text-start">{tFel('settings.colMarkedAt')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {externalSales.map((sale) => (
+                    <tr
+                      key={sale.billId}
+                      data-testid="fel-external-sale-row"
+                      className="border-t border-border"
+                    >
+                      <td className="p-2">#{sale.billNumber}</td>
+                      <td className="p-2 text-end tabular-nums">{fmt(Number(sale.total))}</td>
+                      <td className="p-2">{sale.markedByName ?? ''}</td>
+                      <td className="p-2">{formatDateTime(sale.markedAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
         ) : documents.length === 0 ? (
           <p className="text-sm text-muted-foreground">{tFel('settings.noDocuments')}</p>
         ) : (

@@ -21,6 +21,7 @@ export const FEL_ERROR_CODES = [
   'fel_bill_locked',
   'fel_not_certified',
   'fel_reissue_unavailable',
+  'fel_external_not_allowed',
 ] as const;
 export type FelErrorCode = (typeof FEL_ERROR_CODES)[number];
 
@@ -40,6 +41,7 @@ const FEL_ERROR_KEYS = {
   fel_bill_locked: 'errors.fel_bill_locked',
   fel_not_certified: 'errors.fel_not_certified',
   fel_reissue_unavailable: 'errors.fel_reissue_unavailable',
+  fel_external_not_allowed: 'errors.fel_external_not_allowed',
 } as const satisfies Record<FelErrorCode, string>;
 
 /** Above this total a customer must be identified by NIT (Consumidor Final is refused). */
@@ -88,10 +90,29 @@ export const FEL_RECEIVER_HOLDS: Record<string, FelErrorCode> = {
   'internal:fel_invalid_nit': 'fel_invalid_nit',
 };
 
+/**
+ * The cashier's FEL choice at checkout: certify here for `receptor` (null = Consumidor
+ * Final), or `external` when the sale was invoiced on the SAT portal.
+ */
+export interface FelIntent {
+  receptor: string | null;
+  external: boolean;
+}
+
+export const FEL_INVOICE_HERE: FelIntent = { receptor: null, external: false };
+
 /** Empty input means Consumidor Final. */
 export function felReceptorFromInput(value: string): string | null {
   const trimmed = value.trim();
   return trimmed ? trimmed : null;
+}
+
+/** The intent behind the checkout's FEL fields; with FEL off nothing is chosen. */
+export function felCheckoutIntent(enabled: boolean, external: boolean, nit: string): FelIntent {
+  if (!enabled) return FEL_INVOICE_HERE;
+  return external
+    ? { receptor: null, external: true }
+    : { receptor: felReceptorFromInput(nit), external: false };
 }
 
 export interface FelPrintCheck {
@@ -118,6 +139,9 @@ interface FelPrompt {
 
 interface FelPromptState {
   queue: FelPrompt[];
+  /** A failed outside mark for the mounted host to show; `null` code means a generic failure. */
+  notice: { id: number; code: FelErrorCode | null } | null;
+  notify: (code: FelErrorCode | null) => void;
   /** Mounted FelCertifyDialog hosts; with none, a prompt could never be answered. */
   hosts: number;
   attachHost: () => () => void;
@@ -125,8 +149,12 @@ interface FelPromptState {
   settle: (id: number, result: FelPrintCheck) => void;
 }
 
+let nextPromptId = 1;
+
 export const useFelPromptStore = create<FelPromptState>()((set, get) => ({
   queue: [],
+  notice: null,
+  notify: (code) => set({ notice: { id: nextPromptId++, code } }),
   hosts: 0,
   attachHost: () => {
     set({ hosts: get().hosts + 1 });
@@ -139,8 +167,6 @@ export const useFelPromptStore = create<FelPromptState>()((set, get) => ({
     prompt?.resolve(result);
   },
 }));
-
-let nextPromptId = 1;
 
 /** A placeholder for a paid bill whose FEL state could not be read. */
 export function unknownFelView(): FelBillView {
@@ -200,27 +226,53 @@ function prompt(bill: Bill, view: FelBillView, receptor: string | null, seed: Fe
   });
 }
 
+type ExternalMark = { kind: 'marked'; view: FelBillView } | { kind: 'refused' | 'failed' };
+
 /**
- * Certifies a paid bill before its ticket is printed. Certified, contingency and
- * not-required bills return at once; otherwise FelCertifyDialog takes over and
- * `proceed` is false when the cashier closes it. A paid bill whose FEL state cannot
- * be read asks the certify endpoint, which is authoritative, and never prints plain.
+ * Marks the bill as invoiced on the SAT portal. A refusal is shown and the bill is certified
+ * as usual; any other failure stops here, since certifying could duplicate the portal invoice.
+ */
+async function markExternal(bill: Bill): Promise<ExternalMark> {
+  const { notify } = useFelPromptStore.getState();
+  try {
+    const { data } = await api.post(`/fel/bills/${bill.id}/external`);
+    const view = asFelView(data);
+    if (view && !felNeedsCertification(view)) return { kind: 'marked', view };
+  } catch (error) {
+    const code = felErrorCode(error);
+    notify(code);
+    return { kind: code === 'fel_external_not_allowed' ? 'refused' : 'failed' };
+  }
+  notify(null);
+  return { kind: 'failed' };
+}
+
+/**
+ * Certifies a paid bill before its ticket is printed (or marks it as invoiced outside
+ * when the cashier chose so). Certified, contingency, external and not-required bills
+ * return at once; otherwise FelCertifyDialog takes over and `proceed` is false when the
+ * cashier closes it. A paid bill whose FEL state cannot be read asks the certify
+ * endpoint, which is authoritative, and never prints plain.
  */
 export async function ensureFelBeforePrint(
   bill: Bill,
-  receptor: string | null,
+  intent: FelIntent = FEL_INVOICE_HERE,
 ): Promise<FelPrintCheck> {
   if (bill.payment_status && !INVOICED_PAYMENT_STATUSES.has(bill.payment_status)) {
     return { bill, proceed: true };
   }
+  const { receptor } = intent;
   const lookup = await readFelView(bill);
   if (lookup.kind === 'absent') return { bill, proceed: true };
-  if (lookup.kind === 'view') {
-    if (!felNeedsCertification(lookup.view)) {
-      return { bill: { ...bill, fel: lookup.view }, proceed: true };
-    }
-    return prompt(bill, lookup.view, receptor, { kind: 'lookup' });
+  if (lookup.kind === 'view' && !felNeedsCertification(lookup.view)) {
+    return { bill: { ...bill, fel: lookup.view }, proceed: true };
   }
+  if (intent.external) {
+    const mark = await markExternal(bill);
+    if (mark.kind === 'marked') return { bill: { ...bill, fel: mark.view }, proceed: true };
+    if (mark.kind === 'failed') return { bill, proceed: false };
+  }
+  if (lookup.kind === 'view') return prompt(bill, lookup.view, receptor, { kind: 'lookup' });
   let view: FelBillView | null = null;
   try {
     const { data } = await api.post(
@@ -239,15 +291,15 @@ export async function ensureFelBeforePrint(
 /** Runs ensureFelBeforePrint over one bill or a batch; any cancelled bill stops the print. */
 export async function ensureFelForPrint<T extends Bill | Bill[]>(
   target: T,
-  receptor: string | null,
+  intent: FelIntent = FEL_INVOICE_HERE,
 ): Promise<{ bill: T; proceed: boolean }> {
   if (!Array.isArray(target)) {
-    const result = await ensureFelBeforePrint(target, receptor);
+    const result = await ensureFelBeforePrint(target, intent);
     return { bill: result.bill as T, proceed: result.proceed };
   }
   const checked: Bill[] = [];
   for (const bill of target) {
-    const result = await ensureFelBeforePrint(bill, null);
+    const result = await ensureFelBeforePrint(bill);
     if (!result.proceed) return { bill: target, proceed: false };
     checked.push(result.bill);
   }
@@ -255,10 +307,10 @@ export async function ensureFelForPrint<T extends Bill | Bill[]>(
 }
 
 /** Certification belongs to the checkout even when no ticket is printed afterwards. */
-export async function certifyPaidBill(billId: number, receptor: string | null): Promise<void> {
+export async function certifyPaidBill(billId: number, intent: FelIntent): Promise<void> {
   try {
     const { data } = await api.get(`/bills/${billId}`);
-    if (data?.bill) await ensureFelBeforePrint(data.bill as Bill, receptor);
+    if (data?.bill) await ensureFelBeforePrint(data.bill as Bill, intent);
   } catch {
     // The background sweep certifies anything left behind.
   }

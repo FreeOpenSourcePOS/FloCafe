@@ -194,7 +194,11 @@ function run(): void {
   const ownerDemoExplore = onboarding
     .getChecklistSteps(true, makeTenant('owner'))
     .find((step) => step.id === 'demo_explore_settings');
-  assert.equal(ownerDemoExplore?.href, '/products', 'owner routes demo_explore_settings to /products');
+  assert.equal(
+    ownerDemoExplore?.href,
+    '/products',
+    'owner routes demo_explore_settings to /products',
+  );
   const managerDemoExplore = onboarding
     .getChecklistSteps(true, makeTenant('manager'))
     .find((step) => step.id === 'demo_explore_settings');
@@ -467,7 +471,10 @@ function run(): void {
   for (const [label, offscreenRect] of [
     ['below viewport', { top: 760, left: 12, width: 200, height: 36, right: 212, bottom: 796 }],
     ['above viewport', { top: -60, left: 12, width: 200, height: 36, right: 212, bottom: -24 }],
-    ['right of viewport', { top: 100, left: 1300, width: 200, height: 36, right: 1500, bottom: 136 }],
+    [
+      'right of viewport',
+      { top: 100, left: 1300, width: 200, height: 36, right: 1500, bottom: 136 },
+    ],
     ['left of viewport', { top: 100, left: -240, width: 200, height: 36, right: -40, bottom: 136 }],
   ] as const) {
     const pos = onboarding.computeTourPopoverPosition({

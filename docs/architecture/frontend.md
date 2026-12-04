@@ -298,6 +298,43 @@ cannot be decoded plays its preset.
 - Volume and mute are stored per device. The alert configuration and the sound library are store
   settings, edited in Settings.
 
+### Getting Started walkthrough
+
+[`GettingStartedHost`](../../frontend/src/components/onboarding/GettingStartedHost.tsx) mounts once
+in the authenticated dashboard shell (`frontend/src/app/(dashboard)/layout.tsx`) and reads its rules
+and storage helpers from [`frontend/src/lib/onboarding.ts`](../../frontend/src/lib/onboarding.ts).
+
+- **Visibility and eligibility.** `isOnboardingEligible` requires a signed-in `user` and
+  `currentTenant`, blocks `/kds`, `/kds-standalone`, `/customer-display`, `/server-standalone`,
+  `/auth`, `/setup`, and `/trust` (and their subpaths, after `normalizePathname`), and in live mode
+  requires `tenant.role === 'owner'` with `demo-mode.manage`. In [Demo mode](demo-mode.md), any
+  signed-in staff role on an eligible dashboard route sees the Demo Mode Guide.
+- **Live vs. Demo checklist.** Live mode shows four non-destructive navigation steps (`/pos`,
+  `/products`, `/settings?tab=receipts-printers`, `/settings?tab=demo`) marked complete on click
+  without writing live store data. Demo mode shows four interactive steps tracked client-side:
+  adding an item to the cart (`useCartStore`), completing checkout (`flo:onboarding-demo-signal`
+  from POS or `PaymentModal`), inspecting a virtual receipt in
+  [`DemoBanner`](../../frontend/src/components/demo/DemoBanner.tsx) (directly or via
+  `flo:demo-open-prints`), and visiting `/products`, `/settings`, or `/orders` (linking to
+  `/products` when `catalog.manage` is granted, otherwise `/orders`).
+- **Spotlight tour and stacking.**
+  [`SpotlightTour`](../../frontend/src/components/onboarding/SpotlightTour.tsx) launches only on
+  explicit user action, walks four stops (`sidebar-nav`, `pos-workspace`, `settings-nav`, and
+  `help-status` in live mode or `demo-banner` in Demo mode) using `popover="manual"` and
+  viewport-clamped LTR/RTL placement, closes on Escape, and yields automatically whenever another
+  non-onboarding dialog is open (`hasOpenBlockingDialog`). On `/settings`, the card collapses to a
+  pill by default unless expanded.
+- **Persistence and replay.** State is stored per mode in device-local `localStorage` only (no
+  database table): `flo-onboarding-live-v1` for live mode and `flo-onboarding-demo-v1` for Demo
+  mode. Leaving Demo mode (`setDemoMode(false)` in
+  [`frontend/src/lib/demo.ts`](../../frontend/src/lib/demo.ts)) or exiting, resetting, or deleting
+  it from [`DemoSettingsTab`](../../frontend/src/components/settings/DemoSettingsTab.tsx) clears
+  `flo-onboarding-demo-v1` so re-entering Demo mode starts fresh.
+  [`OnboardingReplayCard`](../../frontend/src/components/onboarding/OnboardingReplayCard.tsx) in
+  Settings → General and Support reopens the guide (`flo:onboarding-open`) or restarts the tour
+  (`flo:onboarding-start-tour`) for eligible users. Strings come from the `onboarding` message
+  namespace.
+
 ## The permission model
 
 ### Two catalogs, and which one you are looking at
@@ -771,6 +808,7 @@ frontend/src/
 │   ├── dashboard/              Cash close, cash drawer movement, shift open and close
 │   ├── kds/                    Kitchen display, login, tabs and kanban views
 │   ├── layout/                 Title bar, sidebar, status bar, auth guard, theme sync
+│   ├── onboarding/             Getting Started checklist host, spotlight tour, and replay card
 │   ├── orders/                 Order card, history grid, refund modal
 │   ├── pos/                    Cart, product grid, payment, number pad, checkout modals,
 │   │                           payment queue drawer, payment ticket modal
@@ -799,6 +837,7 @@ frontend/src/
 │   ├── updates/                Beta channel, auto-check, and restart-and-install helpers
 │   ├── api.ts                  The shared axios client for the authenticated pages
 │   ├── api-error.ts            Localized text for a backend error
+│   ├── onboarding.ts           Onboarding eligibility, checklists, tour layout, and storage
 │   └── permissions.ts          tenantCan
 ├── store/                      auth, cart, charges, cloud-attention, held-orders,
 │                               orders-layout, pos-settings, session-events, theme
@@ -817,6 +856,7 @@ frontend/src/
 | The sender check on a database channel          | `npm run test:kds-window-hardening`, which drives `pick-restore-file`, `backup-database`, `restore-backup`, and `db-initialize` from an untrusted sender |
 | A print path, template, or column width         | `npm run test:receipt-column-oracle`                                                                                                                     |
 | The courier slip                                | `npm run test:delivery-slip`                                                                                                                             |
+| The Getting Started walkthrough or tour         | `npm run test:onboarding-walkthrough`                                                                                                                    |
 | A user-facing flow                              | `npm run test:e2e:browser` from the repository root                                                                                                      |
 
 `npm run build:frontend` is the check that catches a server-side construct: it is the only build

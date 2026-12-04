@@ -3098,13 +3098,15 @@ class GoogleDriveService {
         await participant.prepareForDatabaseRestore();
         preparedParticipants.push(participant);
       }
+      let participantCleanupPending = false;
       const restoreResult = await withDatabaseMaintenanceLock(async (maintenanceSignal) => {
         const result = restoreBackup(stagingPath, forceDirect, maintenanceSignal);
         if (result.success) {
           const cleanup = this.completeDatabaseRestore();
           if (!cleanup.cleanupPending) restoreInvalidationStarted = false;
           for (const participant of preparedParticipants.splice(0)) {
-            participant.completeDatabaseRestore();
+            const participantCleanup = participant.completeDatabaseRestore();
+            if (participantCleanup.cleanupPending) participantCleanupPending = true;
           }
         }
         return result;
@@ -3120,7 +3122,10 @@ class GoogleDriveService {
         return this.getStatus();
       }
       committedJob = { id: jobId, operation: 'restore', state: 'succeeded', updated_at: now() };
-      const cleanupPending = restoreResult.cleanupPending === true || restoreInvalidationStarted;
+      const cleanupPending =
+        restoreResult.cleanupPending === true ||
+        restoreInvalidationStarted ||
+        participantCleanupPending;
       if (cleanupPending) persistRestoreJobResult(committedJob);
       try {
         clearUserAuthCache();

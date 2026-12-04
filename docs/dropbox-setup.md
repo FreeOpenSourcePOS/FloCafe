@@ -40,7 +40,9 @@ app key. With no key, the UI reports that Dropbox is unavailable and no Dropbox 
 - Tokens are encrypted in `userData/dropbox/tokens.enc` with Electron `safeStorage`; connection is
   refused when secure storage is unavailable.
 - The App Folder boundary means the token cannot browse the rest of the account.
-- Disconnect asks Dropbox to revoke the token and clears its local copy.
+- Disconnect asks Dropbox to revoke the token and clears its local copy. If Dropbox is unreachable
+  or revocation fails, disconnect still succeeds locally and logs the failure; the owner can revoke
+  the app's access directly in Dropbox account settings if required.
 - Restore, database replacement, Offline mode, and Demo mode invalidate or stop provider work.
 - Each database upload has a SHA-256 manifest. Restore verifies the byte count, digest, schema, and
   application version before replacing the database.

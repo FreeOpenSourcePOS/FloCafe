@@ -870,6 +870,219 @@ async function hardeningCases(tokenDir: string): Promise<void> {
   }
 }
 
+async function codeRabbitRegressionCases(tokenDir: string): Promise<void> {
+  // 1. Retention counts only validated backup pairs: a newer mismatched manifest must not displace an older valid automatic backup.
+  bindAccount(tokenDir);
+  dropbox.updatePreferences({ enabled: true, retention_count: 1 });
+  remote.clear();
+  const validOldDb = '/FloCafe Backups/flo-automatic-2026-01-01T00-00-00-000Z-valid-old.db';
+  const validOldManifest = `${validOldDb}.manifest.json`;
+  const invalidNewDb = '/FloCafe Backups/flo-automatic-2099-01-01T00-00-00-000Z-invalid-new.db';
+  const invalidNewManifest = `${invalidNewDb}.manifest.json`;
+  remote.set(validOldDb, Buffer.from('old-valid-db'));
+  remote.set(
+    validOldManifest,
+    Buffer.from(
+      JSON.stringify({
+        version: 1,
+        kind: 'automatic',
+        database_path: validOldDb,
+        created_at: '2026-01-01T00:00:00.000Z',
+        bytes: 12,
+        sha256: 'a'.repeat(64),
+        schema_version: 1,
+        app_version: '3.14.12',
+      }),
+    ),
+  );
+  remote.set(invalidNewDb, Buffer.from('corrupt-or-mismatched'));
+  remote.set(
+    invalidNewManifest,
+    Buffer.from(
+      JSON.stringify({
+        version: 1,
+        kind: 'automatic',
+        database_path: '/FloCafe Backups/flo-automatic-other-file.db',
+        created_at: '2099-01-01T00:00:00.000Z',
+        bytes: 21,
+        sha256: 'b'.repeat(64),
+        schema_version: 1,
+        app_version: '3.14.12',
+      }),
+    ),
+  );
+  await (dropbox as any).applyRetention(client, new AbortController().signal);
+  assertOrThrow(
+    remote.has(validOldDb) && remote.has(validOldManifest),
+    'mismatched newer manifest does not displace the only valid automatic backup',
+  );
+
+  // When a second valid automatic pair exists, retention prunes the older valid pair.
+  const validNewDb = '/FloCafe Backups/flo-automatic-2026-06-01T00-00-00-000Z-valid-new.db';
+  const validNewManifest = `${validNewDb}.manifest.json`;
+  remote.set(validNewDb, Buffer.from('new-valid-db'));
+  remote.set(
+    validNewManifest,
+    Buffer.from(
+      JSON.stringify({
+        version: 1,
+        kind: 'automatic',
+        database_path: validNewDb,
+        created_at: '2026-06-01T00:00:00.000Z',
+        bytes: 12,
+        sha256: 'c'.repeat(64),
+        schema_version: 1,
+        app_version: '3.14.12',
+      }),
+    ),
+  );
+  await (dropbox as any).applyRetention(client, new AbortController().signal);
+  assertEqualOrThrow(
+    remote.has(validOldDb),
+    false,
+    'older valid automatic backup is pruned once two valid pairs exist',
+  );
+  assertOrThrow(
+    remote.has(validNewDb) && remote.has(validNewManifest),
+    'newer valid automatic backup is retained',
+  );
+
+  // 2. Restore succeeds with stale reauth_required when the bound refresh token still works,
+  // and refreshing clears the stale error code.
+  const prevFetch = global.fetch;
+  try {
+    remote.clear();
+    bindAccount(tokenDir);
+    dropbox.startBackupJob('manual');
+    assertEqualOrThrow((await waitForTerminalJob()).state, 'succeeded', 'seed backup for restore');
+    const [backup] = (await dropbox.listRemoteBackupsPage()).backups;
+    assertOrThrow(Boolean(backup), 'seeded backup listed');
+
+    bindAccount(tokenDir, 0);
+    setSetting('dropbox_last_error_code', 'reauth_required');
+    assertEqualOrThrow(
+      dropbox.getStatus().auth_state,
+      'reauth_required',
+      'stale error shows reauth_required before refresh',
+    );
+    global.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          access_token: 'refreshed-access',
+          expires_in: 3600,
+          account_id: 'dbid:test',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )) as typeof fetch;
+    // Listing refreshes and clears stale reauth_required.
+    const listedAfterRefresh = await dropbox.listRemoteBackupsPage();
+    assertEqualOrThrow(listedAfterRefresh.backups.length, 1, 'refresh lists backups');
+    assertEqualOrThrow(
+      dropbox.getStatus().connected,
+      true,
+      'successful refresh clears stale reauth_required',
+    );
+
+    // Even when stale reauth_required is still stored, startRestoreJob permits refreshable restore.
+    bindAccount(tokenDir, 0);
+    setSetting('dropbox_last_error_code', 'reauth_required');
+    dropbox.startRestoreJob({
+      path: backup.id,
+      expectedSha256: backup.sha256,
+      confirmation: DROPBOX_RESTORE_CONFIRMATION,
+    });
+    assertEqualOrThrow(
+      (await waitForTerminalJob()).state,
+      'succeeded',
+      'restore succeeds when stale reauth_required refreshes cleanly',
+    );
+
+    // An unbound account still refuses restore with not_connected.
+    let unboundCode = '';
+    try {
+      dropbox.startRestoreJob({
+        path: backup.id,
+        expectedSha256: backup.sha256,
+        confirmation: DROPBOX_RESTORE_CONFIRMATION,
+      });
+    } catch (e) {
+      unboundCode = getDropboxErrorCode(e);
+    }
+    assertEqualOrThrow(unboundCode, 'not_connected', 'unbound account still refuses restore');
+  } finally {
+    global.fetch = prevFetch;
+  }
+
+  // 3. Failed post-restore cleanup persists across restarts, blocks credential use until retried,
+  // and automatically recovers without locking out Dropbox once the filesystem error clears.
+  const tokenFile = path.join(tokenDir, 'tokens.enc');
+  const markerFile = path.join(tokenDir, 'restore-cleanup-pending');
+  bindAccount(tokenDir);
+  await dropbox.prepareForDatabaseRestore();
+  // Replace tokens.enc with a directory so real fs.unlinkSync fails natively (EISDIR/EPERM).
+  fs.unlinkSync(tokenFile);
+  fs.mkdirSync(tokenFile);
+  try {
+    const failedCleanup = dropbox.completeDatabaseRestore();
+    assertEqualOrThrow(
+      failedCleanup.cleanupPending,
+      true,
+      'failed token deletion reports cleanupPending: true',
+    );
+    assertOrThrow(fs.existsSync(markerFile), 'failed cleanup writes durable pending marker');
+    assertEqualOrThrow(
+      dropbox.getStatus().connected,
+      false,
+      'connected stays false while cleanup is pending',
+    );
+    const blockedListCode = await dropbox.listRemoteBackupsPage().then(
+      () => null,
+      (error: unknown) => getDropboxErrorCode(error),
+    );
+    assertEqualOrThrow(
+      blockedListCode,
+      'conflict',
+      'authorizedClient refuses credential use while post-restore cleanup is pending',
+    );
+
+    // Simulate restart (clear in-memory flag while marker + directory lock + binding remain).
+    (dropbox as any).restoreCleanupPending = false;
+    setSetting('dropbox_account_id', 'dbid:test');
+    const stillBlockedAfterRestart = await dropbox.listRemoteBackupsPage().then(
+      () => null,
+      (error: unknown) => getDropboxErrorCode(error),
+    );
+    assertEqualOrThrow(
+      stillBlockedAfterRestart,
+      'conflict',
+      'persisted marker keeps stale credentials blocked after restart while unlink still fails',
+    );
+
+    // Once the filesystem block clears and a stale token file remains, retry completes cleanup.
+    fs.rmdirSync(tokenFile);
+    bindAccount(tokenDir);
+    dropbox.start();
+    await dropbox.stop();
+    assertEqualOrThrow(fs.existsSync(tokenFile), false, 'retry deletes stale tokens.enc');
+    assertEqualOrThrow(fs.existsSync(markerFile), false, 'retry removes pending cleanup marker');
+    assertEqualOrThrow(
+      getDatabase().prepare("SELECT value FROM settings WHERE key = 'dropbox_account_id'").get(),
+      undefined,
+      'retry clears restored dropbox_account_id binding',
+    );
+    // Dropbox is unlocked (disconnect succeeds rather than rejecting with conflict).
+    const postRecovery = await dropbox.disconnect();
+    assertEqualOrThrow(
+      postRecovery.connected,
+      false,
+      'Dropbox is no longer locked out once pending cleanup succeeds',
+    );
+  } finally {
+    fs.rmSync(tokenFile, { recursive: true, force: true });
+    fs.rmSync(markerFile, { force: true });
+  }
+}
+
 async function main() {
   console.log('FloCafe Dropbox backup tests');
   // A promise that never settles must not let the process exit green.
@@ -1029,6 +1242,7 @@ async function main() {
   await settingsRouteCases();
   await debounceCase();
   await hardeningCases(tokenDir);
+  await codeRabbitRegressionCases(tokenDir);
 
   setDropboxClientFactoryForTests(null);
   closeDatabase();

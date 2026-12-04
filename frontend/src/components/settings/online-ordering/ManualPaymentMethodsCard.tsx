@@ -110,9 +110,7 @@ export function ManualPaymentMethodsCard({ isActive }: { isActive: boolean }) {
 
   const field = 'block space-y-1';
   return (
-    <section
-      className="space-y-4 rounded-xl border border-border bg-card p-6 text-sm"
-    >
+    <section className="space-y-4 rounded-xl border border-border bg-card p-6 text-sm">
       <div>
         <h2 className="font-semibold text-foreground">{t('manualTitle')}</h2>
         <p className="text-muted-foreground">{t('manualHint')}</p>
@@ -146,13 +144,9 @@ export function ManualPaymentMethodsCard({ isActive }: { isActive: boolean }) {
       </ul>
 
       {editing === null ? (
-        <Button onClick={() => open()}>
-          {t('manualAdd')}
-        </Button>
+        <Button onClick={() => open()}>{t('manualAdd')}</Button>
       ) : (
-        <div
-          className="space-y-3 rounded-lg border border-border p-4"
-        >
+        <div className="space-y-3 rounded-lg border border-border p-4">
           <label className={field}>
             <span className="font-medium">{t('manualName')}</span>
             <input

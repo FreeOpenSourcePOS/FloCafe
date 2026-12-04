@@ -1,6 +1,7 @@
 import type { Tenant, User } from '@/lib/types';
 import { tenantCan } from '@/lib/permissions';
 import { DEMO_MODE_CHANGED_EVENT, DEMO_ONBOARDING_KEY, isDemoMode } from '@/lib/demo';
+import { normalizePathname } from '@/lib/utils';
 
 export type OnboardingMode = 'live' | 'demo';
 
@@ -113,6 +114,17 @@ export const DEMO_CHECKLIST_STEPS: readonly ChecklistStepDefinition<DemoStepId>[
   },
 ];
 
+export function getChecklistSteps(
+  demoMode: boolean,
+  tenant?: Tenant | null,
+): readonly ChecklistStepDefinition[] {
+  if (!demoMode) return LIVE_CHECKLIST_STEPS;
+  const exploreHref = tenantCan(tenant, 'catalog.manage') ? '/products' : '/orders';
+  return DEMO_CHECKLIST_STEPS.map((step) =>
+    step.id === 'demo_explore_settings' ? { ...step, href: exploreHref } : step,
+  );
+}
+
 export type TourTargetId =
   | 'sidebar-nav'
   | 'pos-workspace'
@@ -171,16 +183,8 @@ export function getTourStops(demoMode: boolean): readonly TourStopDefinition[] {
   ];
 }
 
-export function normalizeOnboardingPath(pathname: string | null | undefined): string {
-  if (!pathname) return '';
-  if (pathname.length > 1 && pathname.endsWith('/')) {
-    return pathname.slice(0, -1);
-  }
-  return pathname;
-}
-
 export function isBlockedOnboardingPath(pathname: string | null | undefined): boolean {
-  const normalized = normalizeOnboardingPath(pathname);
+  const normalized = normalizePathname(pathname);
   if (!normalized) return true;
   return BLOCKED_ONBOARDING_PATHS.some(
     (blocked) => normalized === blocked || normalized.startsWith(`${blocked}/`),
@@ -189,7 +193,7 @@ export function isBlockedOnboardingPath(pathname: string | null | undefined): bo
 
 export function isOwnerOrAdminTenant(tenant: Tenant | null | undefined): boolean {
   if (!tenant) return false;
-  return tenant.role === 'owner' || tenantCan(tenant, 'settings.manage');
+  return tenant.role === 'owner' && tenantCan(tenant, 'demo-mode.manage');
 }
 
 export function isOnboardingEligible(params: {
@@ -267,20 +271,6 @@ export function writeOnboardingState(
   }
 }
 
-export function resetOnboardingState(
-  mode: OnboardingMode,
-  storage?: StorageLike | null,
-): OnboardingModeState {
-  const fresh: OnboardingModeState = {
-    dismissed: false,
-    collapsed: false,
-    completedSteps: [],
-    tourCompleted: false,
-  };
-  writeOnboardingState(mode, fresh, storage);
-  return fresh;
-}
-
 export function reopenOnboardingGuide(
   mode: OnboardingMode,
   storage?: StorageLike | null,
@@ -299,8 +289,9 @@ export function markOnboardingStepDone(
   mode: OnboardingMode,
   stepId: OnboardingStepId,
   storage?: StorageLike | null,
+  currentState?: OnboardingModeState,
 ): OnboardingModeState {
-  const current = readOnboardingState(mode, storage);
+  const current = currentState ?? readOnboardingState(mode, storage);
   if (current.completedSteps.includes(stepId)) return current;
   const next: OnboardingModeState = {
     ...current,

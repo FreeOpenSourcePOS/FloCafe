@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   CheckCircle2,
@@ -18,39 +18,25 @@ import { useCartStore } from '@/store/cart';
 import { isDemoMode } from '@/lib/demo';
 import { normalizePathname } from '@/lib/utils';
 import {
-  DEMO_CHECKLIST_STEPS,
-  LIVE_CHECKLIST_STEPS,
   ONBOARDING_EVENT_DEMO_MODE_CHANGED,
   ONBOARDING_EVENT_DEMO_SIGNAL,
   ONBOARDING_EVENT_OPEN,
   ONBOARDING_EVENT_START_TOUR,
   dispatchDemoOpenPrints,
+  getChecklistSteps,
   hasOpenBlockingDialog,
   isOnboardingEligible,
+  markOnboardingStepDone,
   readOnboardingState,
   writeOnboardingState,
   type ChecklistStepDefinition,
   type DemoStepId,
   type OnboardingMode,
   type OnboardingModeState,
-  type OnboardingStepId,
 } from '@/lib/onboarding';
 import { SpotlightTour } from '@/components/onboarding/SpotlightTour';
 
 type OnboardingKey = keyof AppConfig['Messages']['onboarding'];
-
-function applyCompletedStep(
-  mode: OnboardingMode,
-  stepId: OnboardingStepId,
-  setGuideState: Dispatch<SetStateAction<OnboardingModeState>>,
-): void {
-  setGuideState((prev) => {
-    if (prev.completedSteps.includes(stepId)) return prev;
-    const next = { ...prev, completedSteps: [...prev.completedSteps, stepId] };
-    writeOnboardingState(mode, next);
-    return next;
-  });
-}
 
 export default function GettingStartedHost() {
   const t = useTranslations('onboarding');
@@ -169,7 +155,9 @@ export default function GettingStartedHost() {
     if (!hydrated || !demoMode || !eligible) return;
     const handleDemoSignal = (event: Event) => {
       const step = (event as CustomEvent<{ step?: DemoStepId }>).detail?.step;
-      if (step) applyCompletedStep('demo', step, setGuideState);
+      if (step) {
+        setGuideState((prev) => markOnboardingStepDone('demo', step, undefined, prev));
+      }
     };
     window.addEventListener(ONBOARDING_EVENT_DEMO_SIGNAL, handleDemoSignal);
     return () => window.removeEventListener(ONBOARDING_EVENT_DEMO_SIGNAL, handleDemoSignal);
@@ -181,7 +169,7 @@ export default function GettingStartedHost() {
     if (cartItemCount > 0) {
       // Syncing interactive checklist state from Zustand cart store.
       // oxlint-disable-next-line react-hooks/set-state-in-effect
-      applyCompletedStep('demo', 'demo_add_item', setGuideState);
+      setGuideState((prev) => markOnboardingStepDone('demo', 'demo_add_item', undefined, prev));
     }
   }, [cartItemCount, demoMode, eligible, hydrated]);
 
@@ -191,7 +179,9 @@ export default function GettingStartedHost() {
     if (pathname === '/products' || pathname === '/settings' || pathname === '/orders') {
       // Syncing interactive checklist state from route navigation.
       // oxlint-disable-next-line react-hooks/set-state-in-effect
-      applyCompletedStep('demo', 'demo_explore_settings', setGuideState);
+      setGuideState((prev) =>
+        markOnboardingStepDone('demo', 'demo_explore_settings', undefined, prev),
+      );
     }
   }, [demoMode, eligible, hydrated, pathname]);
 
@@ -226,8 +216,8 @@ export default function GettingStartedHost() {
   }, [eligible, guideState.dismissed, hydrated, tourOpen]);
 
   const steps: readonly ChecklistStepDefinition[] = useMemo(
-    () => (demoMode ? DEMO_CHECKLIST_STEPS : LIVE_CHECKLIST_STEPS),
-    [demoMode],
+    () => getChecklistSteps(demoMode, currentTenant),
+    [currentTenant, demoMode],
   );
 
   if (!hydrated || !eligible) return null;
@@ -248,7 +238,7 @@ export default function GettingStartedHost() {
 
   const handleStepClick = (step: ChecklistStepDefinition) => {
     if (!demoMode) {
-      applyCompletedStep('live', step.id, setGuideState);
+      setGuideState((prev) => markOnboardingStepDone('live', step.id, undefined, prev));
     }
     if (step.action === 'open-virtual-printer') {
       dispatchDemoOpenPrints();

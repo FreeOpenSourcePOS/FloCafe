@@ -87,15 +87,35 @@ function run(): void {
   );
   assert.equal(
     onboarding.isOnboardingEligible({
+      pathname: '/pos//',
+      user: fakeUser,
+      currentTenant: makeTenant('owner'),
+      demoMode: false,
+    }),
+    true,
+    'multiple trailing slashes on /pos// normalize cleanly via normalizePathname',
+  );
+  assert.equal(
+    onboarding.isOnboardingEligible({
       pathname: '/settings',
       user: fakeUser,
       currentTenant: makeTenant('manager', ['settings.manage']),
       demoMode: false,
     }),
-    true,
-    'admin with settings.manage is eligible',
+    false,
+    'manager with settings.manage is NOT eligible on live store (owner-only)',
   );
-  for (const role of ['cashier', 'server', 'chef']) {
+  assert.equal(
+    onboarding.isOnboardingEligible({
+      pathname: '/pos',
+      user: fakeUser,
+      currentTenant: makeTenant('owner', []),
+      demoMode: false,
+    }),
+    false,
+    'owner lacking demo-mode.manage is NOT eligible on live store',
+  );
+  for (const role of ['manager', 'cashier', 'server', 'chef']) {
     assert.equal(
       onboarding.isOnboardingEligible({
         pathname: '/pos',
@@ -122,6 +142,7 @@ function run(): void {
   const blockedSamples = [
     '/kds',
     '/kds/',
+    '/kds///',
     '/kds-standalone',
     '/kds-standalone/board',
     '/customer-display',
@@ -168,6 +189,30 @@ function run(): void {
     true,
     'demo mode on /pos is eligible',
   );
+
+  // Demo Mode step 4 routes to /products with catalog.manage and falls back to /orders without it.
+  const ownerDemoExplore = onboarding
+    .getChecklistSteps(true, makeTenant('owner'))
+    .find((step) => step.id === 'demo_explore_settings');
+  assert.equal(ownerDemoExplore?.href, '/products', 'owner routes demo_explore_settings to /products');
+  const managerDemoExplore = onboarding
+    .getChecklistSteps(true, makeTenant('manager'))
+    .find((step) => step.id === 'demo_explore_settings');
+  assert.equal(
+    managerDemoExplore?.href,
+    '/products',
+    'manager with catalog.manage routes demo_explore_settings to /products',
+  );
+  for (const role of ['cashier', 'server']) {
+    const staffDemoExplore = onboarding
+      .getChecklistSteps(true, makeTenant(role))
+      .find((step) => step.id === 'demo_explore_settings');
+    assert.equal(
+      staffDemoExplore?.href,
+      '/orders',
+      `${role} without catalog.manage falls back to /orders for demo_explore_settings`,
+    );
+  }
   console.log('✓ role, surface, and demo-mode gating verified');
 
   // 2. localStorage persistence, mode isolation, and error resilience
@@ -200,6 +245,24 @@ function run(): void {
 
   const afterDemoStep = onboarding.markOnboardingStepDone('demo', 'demo_add_item');
   assert.deepEqual(afterDemoStep.completedSteps, ['demo_add_item']);
+  const unchangedRef = onboarding.markOnboardingStepDone(
+    'demo',
+    'demo_add_item',
+    undefined,
+    afterDemoStep,
+  );
+  assert.equal(
+    unchangedRef,
+    afterDemoStep,
+    'markOnboardingStepDone preserves state reference when step is already complete',
+  );
+  const afterSecondDemoStep = onboarding.markOnboardingStepDone(
+    'demo',
+    'demo_complete_payment',
+    undefined,
+    afterDemoStep,
+  );
+  assert.deepEqual(afterSecondDemoStep.completedSteps, ['demo_add_item', 'demo_complete_payment']);
   onboarding.clearDemoOnboardingState();
   assert.deepEqual(onboarding.readOnboardingState('demo').completedSteps, []);
   assert.deepEqual(onboarding.readOnboardingState('live').completedSteps, ['explore_pos']);

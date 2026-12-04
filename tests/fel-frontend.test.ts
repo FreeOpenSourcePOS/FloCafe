@@ -163,13 +163,35 @@ async function main(): Promise<void> {
     felView = view({ status: 'none' });
     externalReply = { status: 200, data: view({ status: 'external' }) };
     calls.length = 0;
-    const marked = await fel.ensureFelBeforePrint({ ...paidBill }, outside);
+    const marked = await fel.ensureFelBeforePrint({ ...paidBill, id: 42 }, outside);
     assertEqualOrThrow(marked.proceed, true, 'a marked bill prints');
     assertEqualOrThrow(marked.bill.fel.status, 'external', 'the print uses the external view');
     assertEqualOrThrow(
       calls.map((call) => `${call.method} ${call.url}`).join(','),
-      'get /fel/bills/41,post /fel/bills/41/external',
+      'get /fel/bills/42,post /fel/bills/42/external',
       'the mark replaces certification',
+    );
+
+    console.log('\n4c2. later prints of a marked checkout reuse the mark');
+    calls.length = 0;
+    const stale = { ...paidBill, id: 42, fel: view({ status: 'pending', documentId: 1 }) };
+    const reprint = await fel.ensureFelBeforePrint(stale, outside);
+    assertEqualOrThrow(reprint.proceed, true, 'the reprint goes ahead');
+    assertEqualOrThrow(reprint.bill.fel.status, 'external', 'the reprint uses the mark');
+    assertEqualOrThrow(calls.length, 0, 'no second mark or certify');
+
+    console.log('\n4c3. a print while the mark is in flight joins it');
+    felView = view({ status: 'none' });
+    calls.length = 0;
+    const [first, second] = await Promise.all([
+      fel.ensureFelBeforePrint({ ...paidBill, id: 45 }, outside),
+      fel.ensureFelBeforePrint({ ...paidBill, id: 45 }, outside),
+    ]);
+    assertEqualOrThrow(first.proceed && second.proceed, true, 'both go ahead');
+    assertEqualOrThrow(
+      calls.filter((call) => call.url === '/fel/bills/45/external').length,
+      1,
+      'one mark only',
     );
 
     console.log('\n4d. a refused mark is reported and the bill is certified as usual');
@@ -177,7 +199,7 @@ async function main(): Promise<void> {
     externalReply = { status: 409, data: { code: 'fel_external_not_allowed' } };
     felView = view({ status: 'certified', documentId: 1, serie: 'S', autorizacion: 'A' });
     calls.length = 0;
-    const refused = await fel.ensureFelBeforePrint({ ...paidBill, fel: null }, outside);
+    const refused = await fel.ensureFelBeforePrint({ ...paidBill, id: 43, fel: null }, outside);
     assertEqualOrThrow(refused.proceed, true, 'the certified bill prints');
     assertEqualOrThrow(
       fel.useFelPromptStore.getState().notice?.code,
@@ -186,7 +208,7 @@ async function main(): Promise<void> {
     );
     assertEqualOrThrow(
       calls.map((call) => call.url).join(','),
-      '/fel/bills/41/external,/fel/bills/41/certify',
+      '/fel/bills/43/external,/fel/bills/43/certify',
       'certification follows the refusal',
     );
 
@@ -194,13 +216,17 @@ async function main(): Promise<void> {
     fel.useFelPromptStore.setState({ notice: null });
     externalReply = { status: 500, data: { error: 'boom' } };
     calls.length = 0;
-    const failed = await fel.ensureFelBeforePrint({ ...paidBill, fel: null }, outside);
+    const failed = await fel.ensureFelBeforePrint({ ...paidBill, id: 44, fel: null }, outside);
     assertEqualOrThrow(failed.proceed, false, 'nothing prints');
     assertEqualOrThrow(
       calls.map((call) => call.url).join(','),
-      '/fel/bills/41/external',
+      '/fel/bills/44/external',
       'no certify call',
     );
+    calls.length = 0;
+    const again = await fel.ensureFelBeforePrint({ ...paidBill, id: 44, fel: null }, outside);
+    assertEqualOrThrow(again.proceed, false, 'still nothing prints');
+    assertEqualOrThrow(calls.length, 0, 'a closed failure is not marked again on its own');
     assertEqualOrThrow(
       fel.useFelPromptStore.getState().notice,
       null,

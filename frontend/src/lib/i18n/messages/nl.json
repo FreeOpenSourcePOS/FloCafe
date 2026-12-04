@@ -4593,6 +4593,8 @@
     "markFailedBody": "Zonder markering certificeert FloCafe de verkoop over enkele minuten automatisch. Probeer opnieuw te markeren of factureer de verkoop in FloCafe.",
     "retryMark": "Opnieuw markeren",
     "marking": "Markeren…",
+    "alreadyMarkedExternal": "Deze verkoop was al gemarkeerd als buiten FloCafe gefactureerd; er wordt een niet-fiscale bon afgedrukt.",
+    "unmarkedCertifyFailed": "De markering extern gefactureerd is verwijderd, maar de certificering is mislukt. FloCafe certificeert de verkoop automatisch.",
     "refundSendUnresolved": "Terugbetalen niet mogelijk: de vorige verzending van de factuur is nog niet bevestigd. Probeer het opnieuw zodra er verbinding is.",
     "cancel": "Annuleren",
     "pendingCloseWarning": "Elektronische facturen die wachten op certificering: {count}. Ze worden automatisch verzonden; u kunt de kassa toch afsluiten.",
@@ -4613,6 +4615,7 @@
       "fel_not_certified": "Deze rekening heeft geen gecertificeerde factuur om te corrigeren.",
       "fel_reissue_unavailable": "De factuur van deze rekening kon niet opnieuw worden uitgegeven. Vraag een manager haar te beoordelen.",
       "fel_external_not_allowed": "Deze verkoop kan niet als buiten FloCafe gefactureerd worden gemarkeerd: hier is al een factuur uitgegeven of verzonden, of de verkoop heeft er geen nodig.",
+      "fel_bill_external": "Deze verkoop is gemarkeerd als buiten FloCafe gefactureerd (SAT-portaal).",
       "generic": "Het verzoek aan de certificeerder is mislukt. Controleer de verbinding en probeer opnieuw."
     },
     "status": {

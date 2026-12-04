@@ -4593,6 +4593,8 @@
     "markFailedBody": "Yen ora ditandhani, FloCafe bakal nyertifikasi kanthi otomatis ing sawetara menit. Coba tandhani maneh utawa tagih dodolan ing FloCafe.",
     "retryMark": "Coba tandhani maneh",
     "marking": "Nandhani…",
+    "alreadyMarkedExternal": "Dodolan iki wis ditandhani minangka ditagih ing njaba FloCafe; struk non-fiskal dicithak.",
+    "unmarkedCertifyFailed": "Tandha ditagih ing njaba wis dibusak, nanging sertifikasi gagal. FloCafe bakal nyertifikasi dodolan kanthi otomatis.",
     "refundSendUnresolved": "Ora bisa mbalekake dhuwit: kiriman faktur sadurunge durung dikonfirmasi. Coba maneh yen ana sambungan.",
     "cancel": "Batal",
     "pendingCloseWarning": "Faktur elektronik sing ngenteni sertifikasi: {count}. Faktur dikirim otomatis; kasir isih bisa ditutup.",
@@ -4613,6 +4615,7 @@
       "fel_not_certified": "Tagihan iki ora duwé faktur sing wis disertifikasi kanggo dibènèrké.",
       "fel_reissue_unavailable": "Faktur tagihan iki ora bisa diterbitaké manèh. Jaluk manajer mriksa.",
       "fel_external_not_allowed": "Dodolan iki ora bisa ditandhani minangka ditagih ing njaba FloCafe: faktur wis diterbitake utawa dikirim ing kene, utawa dodolan ora mbutuhake.",
+      "fel_bill_external": "Dodolan iki ditandhani minangka ditagih ing njaba FloCafe (portal SAT).",
       "generic": "Panjaluk menyang pihak sertifikasi gagal. Priksa sambungan banjur coba maneh."
     },
     "status": {

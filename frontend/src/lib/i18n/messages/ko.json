@@ -4593,6 +4593,8 @@
     "markFailedBody": "표시하지 않으면 FloCafe가 몇 분 후 자동으로 인증합니다. 표시를 다시 시도하거나 FloCafe에서 청구서를 발행하세요.",
     "retryMark": "표시 다시 시도",
     "marking": "표시 중…",
+    "alreadyMarkedExternal": "이 판매는 이미 FloCafe 외부에서 청구됨으로 표시되어 있었습니다. 비과세 영수증이 인쇄됩니다.",
+    "unmarkedCertifyFailed": "외부 청구 표시는 해제되었지만 인증에 실패했습니다. FloCafe가 판매를 자동으로 인증합니다.",
     "refundSendUnresolved": "환불할 수 없습니다: 청구서의 이전 전송이 아직 확인되지 않았습니다. 연결되면 다시 시도하세요.",
     "cancel": "취소",
     "pendingCloseWarning": "인증 대기 중인 전자 인보이스: {count}건. 자동으로 전송되며, 그래도 계산대를 마감할 수 있습니다.",
@@ -4613,6 +4615,7 @@
       "fel_not_certified": "이 계산서에는 수정할 인증된 인보이스가 없습니다.",
       "fel_reissue_unavailable": "이 계산서의 인보이스를 재발행할 수 없습니다. 매니저에게 검토를 요청하세요.",
       "fel_external_not_allowed": "이 판매는 FloCafe 외부에서 청구됨으로 표시할 수 없습니다. 여기서 이미 청구서가 발행되었거나 전송되었거나, 판매에 청구서가 필요하지 않습니다.",
+      "fel_bill_external": "이 판매는 FloCafe 외부(SAT 포털)에서 청구됨으로 표시되어 있습니다.",
       "generic": "인증 기관 요청에 실패했습니다. 연결을 확인하고 다시 시도하세요."
     },
     "status": {

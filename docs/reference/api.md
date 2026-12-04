@@ -482,7 +482,8 @@ action or confirmation is invalid for the current bill.
 
 Soft deletion applies to bills from cancelled orders and settled bills from completed orders.
 Permanent deletion requires a cancelled order with one unpaid, unsplit bill and no payment,
-refund, loyalty, print, or WhatsApp history. The invoice number is retired and the order and its
+refund, loyalty, print, or WhatsApp history, and no FEL document or outside-invoicing mark
+(`409` `fel_bill_has_documents`). The invoice number is retired and the order and its
 inventory movements are preserved. The exact invoice number confirms deletion.
 
 Customer deactivation requires an active customer with no other order, held order, or bill links, no table
@@ -514,7 +515,7 @@ Errors answer `{ "error", "code" }`; the codes are listed in
 | `POST` | `/bills/:billId/contingency` | `payments.take` | path: `billId`; body: optional `receptor`, optional `motivo` (up to 200 characters) | The FEL view with the assigned `numeroAcceso`. `409` `fel_access_range_missing`, `fel_access_range_exhausted`, `fel_contingency_not_allowed`. |
 | `POST` | `/bills/:billId/correct-receiver` | `refunds.initiate` | path: `billId`; body: `receptor` (required) | Voids the certified document and reissues it to the new receiver; returns the FEL view. `409` `fel_not_certified`, `fel_contingency_pending`, `fel_void_month_closed`, `fel_reissue_unavailable`; `502` `fel_void_failed`. |
 | `POST` | `/bills/:billId/external` | `payments.take` | path: `billId` | Marks the bill as invoiced outside FloCafe (SAT portal) and returns the FEL view with `status` `external`. `409` `fel_external_not_allowed`. Audited. |
-| `DELETE` | `/bills/:billId/external` | `payments.take` | path: `billId` | Removes the mark and returns the FEL view. Audited. |
+| `DELETE` | `/bills/:billId/external` | `payments.take` | path: `billId` | Removes the mark and returns the FEL view; an unmarked bill is returned unchanged. `404` for an unknown bill. Audited. |
 | `GET` | `/bills/:billId` | `bills.read` | path: `billId` | The FEL view; `status` is `none` or `not_required` when there is no document, and `external` for a marked bill. `404` for an unknown bill. |
 | `GET` | `/documents` | `settings.view` | query: optional `?status` (a document state, `needs_review`, or `external`) | `{ documents }`, newest first, up to 500, each with `id`, `billId`, `sequence`, `referencia`, `status`, receiver, `total`, `serie`, `preimpreso`, `autorizacion`, `certifiedAt`, `numeroAcceso`, `needsReview`, `lastError`, `attempts`, `nextAttemptAt`, `contingencyAgeHours`, `nearDeadline`. With `external`, `documents` is empty and `externalSales` lists marked bills, newest first, up to 500: `billId`, `billNumber`, `total`, `markedBy`, `markedByName`, `markedAt`. |
 | `GET` | `/settings` | `settings.manage` | none | `{ settings, credentials }`; `credentials` is `null` or the two usernames and the last four characters of the service password. |

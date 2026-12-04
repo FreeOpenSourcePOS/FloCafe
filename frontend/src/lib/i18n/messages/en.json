@@ -4593,6 +4593,8 @@
     "markFailedBody": "If it is not marked, FloCafe will certify it automatically in a few minutes. Retry the mark, or invoice the sale in FloCafe.",
     "retryMark": "Retry mark",
     "marking": "Marking…",
+    "alreadyMarkedExternal": "This sale was already marked as invoiced outside FloCafe; a non-fiscal receipt is printed.",
+    "unmarkedCertifyFailed": "The outside mark was removed, but certification failed. FloCafe will certify the sale automatically.",
     "refundSendUnresolved": "Cannot refund: the invoice's previous send is not confirmed yet. Try again once there is a connection.",
     "cancel": "Cancel",
     "pendingCloseWarning": "Electronic invoices waiting for certification: {count}. They are sent automatically; you can still close the register.",
@@ -4613,6 +4615,7 @@
       "fel_not_certified": "This bill has no certified invoice to correct.",
       "fel_reissue_unavailable": "The invoice could not be reissued for this bill. Ask a manager to review it.",
       "fel_external_not_allowed": "This sale cannot be marked as invoiced outside FloCafe: an invoice was already issued or sent here, or the sale does not need one.",
+      "fel_bill_external": "This sale is marked as invoiced outside FloCafe (SAT portal).",
       "generic": "The certifier request failed. Check the connection and try again."
     },
     "status": {

@@ -170,20 +170,26 @@ invoice number is not stored.
   by the mark: it becomes `voided` with `void_reason` `superseded_external`, without calling
   Ainnova. Unmarking and certifying later builds the next sequence.
 - While marked, certify returns the `external` view without calling Ainnova; contingency and
-  receiver correction answer `fel_external_not_allowed`; the sweeper never backfills the bill;
+  receiver correction answer `409 fel_bill_external`; the sweeper never backfills the bill;
   discounts and charges stay editable; refunds are recorded without calling Ainnova. Each part of a
   split check is marked separately.
 - The ticket prints the title `COMPROBANTE NO FISCAL` with no serie, authorization, access number,
   or FEL phrases, plus the tip note when there is a tip. A WhatsApp share sends the same non-fiscal
   receipt.
 
-At checkout the renderer marks the paid bill before printing. When the mark is refused, the cashier
-sees the reason and the bill is certified as usual. Any other failure opens the FEL dialog, which
-warns that the sweeper will certify the sale if it stays unmarked and offers to retry the mark,
-invoice the sale in FloCafe, or close without printing; it never certifies on its own. The order detail panel offers **Mark as
-invoiced outside** on an uncertified bill and **Invoice in FloCafe** on a marked one, which removes
-the mark and certifies with the NIT entered. Settings lists marked bills under the **Invoiced
-outside** filter (`GET /api/fel/documents?status=external`, newest first, up to 500).
+At checkout the renderer marks the bill as soon as the payment settles it, without waiting for the
+cashier to print, share, or close the success screen, so the sweeper cannot certify it first. Later
+prints and shares of that checkout reuse the result and never post the mark again. When the mark is
+refused, the cashier sees the reason and the bill is certified as usual. Any other failure opens the
+FEL dialog at once, which warns that the sweeper will certify the sale if it stays unmarked and
+offers to retry the mark, invoice the sale in FloCafe, or close without printing; it never certifies
+on its own. If an earlier mark did go through, **Invoice in FloCafe** gets the `external` view back
+and the dialog says the sale was already marked before printing the non-fiscal receipt. The order
+detail panel offers **Mark as invoiced outside** on an uncertified bill and **Invoice in FloCafe**
+on a marked one, which removes the mark and certifies with the NIT entered; when that certification
+fails, the panel says the mark was removed and the sweeper will certify the sale. Settings lists
+marked bills under the **Invoiced outside** filter (`GET /api/fel/documents?status=external`, newest
+first, up to 500).
 
 Marks live in the database. Restoring a backup taken before a mark loses that mark, and the sweeper
 then certifies a sale that was already invoiced on the SAT portal. After a restore, the owner should
@@ -370,7 +376,8 @@ Spanish.
 | `fel_void_month_closed` | 409 | Void of a document from an earlier month. |
 | `fel_not_certified` | 409 | Receiver correction without a certified document. |
 | `fel_reissue_unavailable` | 409 | The corrected document cannot be built. |
-| `fel_external_not_allowed` | 409 | Marking a bill FloCafe may already have invoiced, or one that needs no invoice; contingency or receiver correction on a marked bill. |
+| `fel_external_not_allowed` | 409 | Marking a bill FloCafe may already have invoiced, or one that needs no invoice. |
+| `fel_bill_external` | 409 | Contingency or receiver correction on a bill marked as invoiced outside. |
 | `fel_void_failed` | 502 | `AnulaDTE` failed, offline, or no credentials. |
 
 Internal hold reasons are stored in `last_error` with the prefix `internal:`

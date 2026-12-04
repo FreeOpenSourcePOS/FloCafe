@@ -166,6 +166,14 @@ function externalNotAllowed(message: string): FelServiceError {
   return new FelServiceError(409, 'fel_external_not_allowed', message);
 }
 
+function billExternal(): FelServiceError {
+  return new FelServiceError(
+    409,
+    'fel_bill_external',
+    'Esta venta está marcada como facturada por fuera (portal SAT).',
+  );
+}
+
 const INVOICED_PAYMENT_STATUSES = new Set(['paid', 'partially_refunded']);
 
 /** Paid after activation with something to invoice; the tip and rounding stay off the document. */
@@ -810,11 +818,7 @@ function issueContingencyUnlocked(
   const db = getDatabase();
   const bill = loadBill(db, billId);
   if (!bill) throw new FelServiceError(404, 'not_found', 'Bill not found');
-  if (bill.external) {
-    throw externalNotAllowed(
-      'Esta venta se facturó por fuera (portal SAT); no se emite en contingencia.',
-    );
-  }
+  if (bill.external) throw billExternal();
   const settings = getFelSettings(db);
   if (!requiresFel(bill, settings)) return getBillFelView(db, billId);
   const { existing, nextSequence } = liveFelDocument(db, billId);
@@ -1406,9 +1410,7 @@ export function correctReceiver(
     const db = getDatabase();
     const bill = loadBill(db, billId);
     if (!bill) throw new FelServiceError(404, 'not_found', 'Bill not found');
-    if (bill.external) {
-      throw externalNotAllowed('Esta venta se facturó por fuera (portal SAT).');
-    }
+    if (bill.external) throw billExternal();
     const { existing: row } = liveFelDocument(db, billId);
     if (row && row.numero_acceso !== null && UNCERTIFIED_STATUSES.has(row.status)) {
       throw contingencyPendingError();

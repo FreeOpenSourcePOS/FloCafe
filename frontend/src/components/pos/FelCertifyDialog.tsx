@@ -158,14 +158,17 @@ function FelCertifyPrompt({
       const body = receptorArg.current === undefined ? {} : { receptor: receptorArg.current };
       try {
         const { data } = await api.post(`/fel/bills/${bill.id}/${action}`, body);
-        applyView(data as FelBillView);
+        const view = data as FelBillView;
+        // An earlier mark that looked failed went through; the ticket will be non-fiscal.
+        if (view?.status === 'external') toast(tFel('alreadyMarkedExternal'));
+        applyView(view);
       } catch (error) {
         const code = felErrorCode(error);
         setPhase(code && RECEIVER_ERRORS.has(code) ? 'rejected' : 'pending');
         setMessage(errorText(code));
       }
     },
-    [applyView, bill.id, errorText],
+    [applyView, bill.id, errorText, tFel],
   );
 
   // Retries only the outside mark; a refusal or failure leaves the choice to the cashier.

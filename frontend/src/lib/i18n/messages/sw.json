@@ -4593,6 +4593,8 @@
     "markFailedBody": "Yasipowekwa alama, FloCafe itayathibitisha kiotomatiki baada ya dakika chache. Jaribu kuweka alama tena au toa ankara katika FloCafe.",
     "retryMark": "Jaribu kuweka alama tena",
     "marking": "Inaweka alama…",
+    "alreadyMarkedExternal": "Mauzo haya tayari yalikuwa na alama ya ankara iliyotolewa nje ya FloCafe; risiti isiyo ya kodi inachapishwa.",
+    "unmarkedCertifyFailed": "Alama ya ankara ya nje imeondolewa, lakini uthibitishaji umeshindwa. FloCafe itathibitisha mauzo kiotomatiki.",
     "refundSendUnresolved": "Haiwezekani kurejesha pesa: utumaji wa awali wa ankara bado haujathibitishwa. Jaribu tena kukiwa na muunganisho.",
     "cancel": "Ghairi",
     "pendingCloseWarning": "Ankara za kielektroniki zinazosubiri uthibitisho: {count}. Zinatumwa kiotomatiki; bado unaweza kufunga daftari la fedha.",
@@ -4613,6 +4615,7 @@
       "fel_not_certified": "Bili hii haina ankara iliyothibitishwa ya kurekebisha.",
       "fel_reissue_unavailable": "Ankara ya bili hii haikuweza kutolewa upya. Mwombe meneja aikague.",
       "fel_external_not_allowed": "Mauzo haya hayawezi kuwekwa alama kuwa ankara imetolewa nje ya FloCafe: ankara tayari imetolewa au kutumwa hapa, au mauzo hayahitaji ankara.",
+      "fel_bill_external": "Mauzo haya yamewekwa alama kuwa ankara imetolewa nje ya FloCafe (tovuti ya SAT).",
       "generic": "Ombi kwa mthibitishaji limeshindwa. Kagua muunganisho kisha ujaribu tena."
     },
     "status": {

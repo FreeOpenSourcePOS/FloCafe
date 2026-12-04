@@ -294,7 +294,8 @@ async function openOrder(page: Page, orderNumber: string): Promise<void> {
 }
 
 /** Pays the balance in cash and leaves the completion screen with Done. */
-async function payInCash(page: Page): Promise<void> {
+/** Pays the whole bill in cash; `done: false` leaves the success screen open. */
+async function payInCash(page: Page, { done = true }: { done?: boolean } = {}): Promise<void> {
   await page.getByTitle('Cash', { exact: true }).click();
   const paid = page.waitForResponse(
     (response) =>
@@ -305,7 +306,7 @@ async function payInCash(page: Page): Promise<void> {
   const confirm = page.getByRole('button', { name: 'Pay', exact: true });
   if (await confirm.count()) await confirm.click();
   expect((await paid).status()).toBe(200);
-  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  if (done) await page.getByRole('button', { name: 'Done', exact: true }).click();
 }
 
 async function setBillingType(request: APIRequestContext, billingType: string): Promise<string> {
@@ -390,6 +391,7 @@ test.describe('FEL checkout', () => {
   }) => {
     const order = await createOrder(request, productId, 'FEL external checkout');
     await simulateFel(page, true);
+    felStateReads(page, [felView()]);
     const certify = felEndpoint(page, 'certify', [certifiedView('CF', 'Consumidor Final')]);
     const external = felEndpoint(page, 'external', [externalView]);
 
@@ -410,9 +412,37 @@ test.describe('FEL checkout', () => {
     await expect(page.getByTestId('fel-certify-dialog')).toHaveCount(0);
   });
 
+  test('the outside mark is sent when the payment succeeds, before Done', async ({
+    page,
+    request,
+  }) => {
+    const order = await createOrder(request, productId, 'FEL external before done');
+    await simulateFel(page, true);
+    felStateReads(page, [felView()]);
+    const certify = felEndpoint(page, 'certify', [certifiedView('CF', 'Consumidor Final')]);
+    const external = felEndpoint(page, 'external', [externalView]);
+
+    await login(page);
+    await openCheckout(page, order.order_number);
+    await page.getByTestId('fel-invoice-external').click();
+    await payInCash(page, { done: false });
+
+    await expect.poll(() => external.bodies.length).toBe(1);
+    await expect(page.getByRole('button', { name: 'Done', exact: true })).toBeVisible();
+    expect(await printedTickets(page), 'nothing prints before Done').toEqual([]);
+    expect(certify.bodies).toEqual([]);
+
+    await page.getByRole('button', { name: 'Done', exact: true }).click();
+    await expect.poll(async () => (await printedTickets(page)).length).toBe(1);
+    expect((await printedTickets(page))[0]).toContain('COMPROBANTE NO FISCAL');
+    expect(external.bodies, 'Done does not mark again').toHaveLength(1);
+    expect(certify.bodies).toEqual([]);
+  });
+
   test('a refused outside mark explains why and certifies normally', async ({ page, request }) => {
     const order = await createOrder(request, productId, 'FEL external refused');
     await simulateFel(page, true);
+    felStateReads(page, [felView()]);
     const certify = felEndpoint(page, 'certify', [certifiedView('CF', 'Consumidor Final')]);
     let externalCalls = 0;
     await page.route('**/api/fel/bills/*/external', (route) => {
@@ -444,6 +474,7 @@ test.describe('FEL checkout', () => {
     }) => {
       const order = await createOrder(request, productId, `FEL external failed ${choice}`);
       await simulateFel(page, true);
+      felStateReads(page, [felView()]);
       const certify = felEndpoint(page, 'certify', [certifiedView('CF', 'Consumidor Final')]);
       let markCalls = 0;
       await page.route('**/api/fel/bills/*/external', (route) => {
@@ -456,10 +487,13 @@ test.describe('FEL checkout', () => {
       await login(page);
       await openCheckout(page, order.order_number);
       await page.getByTestId('fel-invoice-external').click();
-      await payInCash(page);
+      await payInCash(page, { done: false });
 
       const dialog = page.getByTestId('fel-certify-dialog');
-      await expect(dialog).toHaveAttribute('data-phase', 'markFailed');
+      await expect(dialog, 'the failure is shown right after payment').toHaveAttribute(
+        'data-phase',
+        'markFailed',
+      );
       await expect(dialog).toContainText('could not be marked as invoiced outside');
       expect(markCalls).toBe(1);
       expect(certify.bodies, 'a failed mark is never followed by certification').toEqual([]);
@@ -467,12 +501,16 @@ test.describe('FEL checkout', () => {
 
       if (choice === 'retry') {
         await dialog.getByTestId('fel-retry-mark').click();
+        await expect(dialog).toHaveCount(0);
+        await page.getByRole('button', { name: 'Done', exact: true }).click();
         await expect.poll(async () => (await printedTickets(page)).length).toBe(1);
         expect((await printedTickets(page))[0]).toContain('COMPROBANTE NO FISCAL');
         expect(markCalls).toBe(2);
         expect(certify.bodies).toEqual([]);
       } else {
         await dialog.getByTestId('fel-invoice-here-instead').click();
+        await expect(dialog).toHaveCount(0);
+        await page.getByRole('button', { name: 'Done', exact: true }).click();
         await expect.poll(async () => (await printedTickets(page)).length).toBe(1);
         expect((await printedTickets(page))[0]).toContain('E2E-AUTH-0001');
         expect(markCalls).toBe(1);

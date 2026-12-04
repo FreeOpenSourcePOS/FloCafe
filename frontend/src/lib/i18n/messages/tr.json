@@ -4593,6 +4593,8 @@
     "markFailedBody": "İşaretlenmezse FloCafe birkaç dakika içinde satışı otomatik olarak onaylar. İşaretlemeyi yeniden deneyin veya satışı FloCafe'de faturalayın.",
     "retryMark": "İşaretlemeyi yeniden dene",
     "marking": "İşaretleniyor…",
+    "alreadyMarkedExternal": "Bu satış zaten FloCafe dışında faturalandı olarak işaretliydi; mali olmayan bir fiş yazdırılır.",
+    "unmarkedCertifyFailed": "Dışarıda faturalandı işareti kaldırıldı ancak onaylama başarısız oldu. FloCafe satışı otomatik olarak onaylayacak.",
     "refundSendUnresolved": "İade yapılamıyor: faturanın önceki gönderimi henüz onaylanmadı. Bağlantı olduğunda tekrar deneyin.",
     "cancel": "Vazgeç",
     "pendingCloseWarning": "Onay bekleyen e-faturalar: {count}. Otomatik gönderilirler; kasayı yine de kapatabilirsiniz.",
@@ -4613,6 +4615,7 @@
       "fel_not_certified": "Bu hesapta düzeltilecek onaylı bir fatura yok.",
       "fel_reissue_unavailable": "Bu hesabın faturası yeniden düzenlenemedi. Bir yöneticiden incelemesini isteyin.",
       "fel_external_not_allowed": "Bu satış FloCafe dışında faturalandı olarak işaretlenemez: burada zaten bir fatura düzenlendi veya gönderildi ya da satışın faturaya ihtiyacı yok.",
+      "fel_bill_external": "Bu satış FloCafe dışında (SAT portalı) faturalandı olarak işaretli.",
       "generic": "Onay kuruluşuna yapılan istek başarısız oldu. Bağlantıyı kontrol edip yeniden deneyin."
     },
     "status": {

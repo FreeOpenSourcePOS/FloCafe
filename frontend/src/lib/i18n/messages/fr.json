@@ -4593,6 +4593,8 @@
     "markFailedBody": "Si elle n'est pas marquée, FloCafe la certifiera automatiquement dans quelques minutes. Réessayez de la marquer ou facturez la vente dans FloCafe.",
     "retryMark": "Réessayer de marquer",
     "marking": "Marquage…",
+    "alreadyMarkedExternal": "Cette vente était déjà marquée comme facturée hors de FloCafe ; un reçu non fiscal est imprimé.",
+    "unmarkedCertifyFailed": "La marque de facturation externe a été retirée, mais la certification a échoué. FloCafe certifiera la vente automatiquement.",
     "refundSendUnresolved": "Remboursement impossible : l'envoi précédent de la facture n'est pas encore confirmé. Réessayez lorsque la connexion sera rétablie.",
     "cancel": "Annuler",
     "pendingCloseWarning": "Factures électroniques en attente de certification : {count}. Elles sont envoyées automatiquement ; vous pouvez quand même clôturer la caisse.",
@@ -4613,6 +4615,7 @@
       "fel_not_certified": "Cette addition n’a aucune facture certifiée à corriger.",
       "fel_reissue_unavailable": "La facture de cette addition n’a pas pu être réémise. Demandez à un responsable de la vérifier.",
       "fel_external_not_allowed": "Cette vente ne peut pas être marquée comme facturée hors de FloCafe : une facture a déjà été émise ou envoyée ici, ou la vente n'en a pas besoin.",
+      "fel_bill_external": "Cette vente est marquée comme facturée hors de FloCafe (portail SAT).",
       "generic": "La demande au certificateur a échoué. Vérifiez la connexion et réessayez."
     },
     "status": {

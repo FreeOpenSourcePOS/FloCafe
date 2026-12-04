@@ -22,6 +22,7 @@ export const FEL_ERROR_CODES = [
   'fel_not_certified',
   'fel_reissue_unavailable',
   'fel_external_not_allowed',
+  'fel_bill_external',
 ] as const;
 export type FelErrorCode = (typeof FEL_ERROR_CODES)[number];
 
@@ -42,6 +43,7 @@ const FEL_ERROR_KEYS = {
   fel_not_certified: 'errors.fel_not_certified',
   fel_reissue_unavailable: 'errors.fel_reissue_unavailable',
   fel_external_not_allowed: 'errors.fel_external_not_allowed',
+  fel_bill_external: 'errors.fel_bill_external',
 } as const satisfies Record<FelErrorCode, string>;
 
 /** Above this total a customer must be identified by NIT (Consumidor Final is refused). */
@@ -248,6 +250,94 @@ async function markExternal(bill: Bill): Promise<ExternalMark> {
   return { kind: 'failed' };
 }
 
+interface FelSettlement {
+  check: FelPrintCheck;
+  /** Set when the cashier chose "invoiced outside": what the mark call returned. */
+  mark: ExternalMark['kind'] | null;
+}
+
+/**
+ * Settlements of paid bills the cashier chose to invoice outside, kept so later prints and
+ * shares of the same checkout reuse the first answer instead of posting the mark again.
+ */
+const externalSettlements = new Map<
+  number,
+  { settlement: Promise<FelSettlement>; done: boolean }
+>();
+
+async function settleFel(bill: Bill, intent: FelIntent): Promise<FelSettlement> {
+  const { receptor } = intent;
+  const lookup = await readFelView(bill);
+  if (lookup.kind === 'absent') return { check: { bill, proceed: true }, mark: null };
+  if (lookup.kind === 'view' && !felNeedsCertification(lookup.view)) {
+    return { check: { bill: { ...bill, fel: lookup.view }, proceed: true }, mark: null };
+  }
+  let mark: ExternalMark['kind'] | null = null;
+  if (intent.external) {
+    const result = await markExternal(bill);
+    mark = result.kind;
+    if (result.kind === 'marked') {
+      return { check: { bill: { ...bill, fel: result.view }, proceed: true }, mark };
+    }
+    if (result.kind === 'failed') {
+      const view = lookup.kind === 'view' ? lookup.view : unknownFelView();
+      return { check: await prompt(bill, view, receptor, { kind: 'markFailed' }), mark };
+    }
+  }
+  if (lookup.kind === 'view') {
+    return { check: await prompt(bill, lookup.view, receptor, { kind: 'lookup' }), mark };
+  }
+  let view: FelBillView | null = null;
+  try {
+    const { data } = await api.post(
+      `/fel/bills/${bill.id}/certify`,
+      receptor === null ? {} : { receptor },
+    );
+    view = asFelView(data);
+  } catch (error) {
+    return {
+      check: await prompt(bill, unknownFelView(), receptor, { kind: 'failed', error }),
+      mark,
+    };
+  }
+  if (!view) {
+    return {
+      check: await prompt(bill, unknownFelView(), receptor, { kind: 'failed', error: null }),
+      mark,
+    };
+  }
+  if (!felNeedsCertification(view)) {
+    return { check: { bill: { ...bill, fel: view }, proceed: true }, mark };
+  }
+  return { check: await prompt(bill, view, receptor, { kind: 'certified' }), mark };
+}
+
+/**
+ * A checkout settled earlier is reused, and one still open is joined. A closed dialog asks
+ * again on the next print without posting the mark again.
+ */
+async function settleExternal(bill: Bill, intent: FelIntent): Promise<FelSettlement> {
+  const earlier = externalSettlements.get(bill.id);
+  if (!earlier) return settleFel(bill, intent);
+  const joined = !earlier.done;
+  const previous = await earlier.settlement;
+  if (previous.check.proceed || joined) {
+    const fel = previous.check.bill.fel;
+    return {
+      check: { bill: fel ? { ...bill, fel } : bill, proceed: previous.check.proceed },
+      mark: previous.mark,
+    };
+  }
+  if (previous.mark === 'failed') {
+    const view = previous.check.bill.fel ?? unknownFelView();
+    return {
+      check: await prompt(bill, view, intent.receptor, { kind: 'markFailed' }),
+      mark: 'failed',
+    };
+  }
+  return settleFel(bill, { receptor: intent.receptor, external: false });
+}
+
 /**
  * Certifies a paid bill before its ticket is printed (or marks it as invoiced outside
  * when the cashier chose so). Certified, contingency, external and not-required bills
@@ -262,34 +352,13 @@ export async function ensureFelBeforePrint(
   if (bill.payment_status && !INVOICED_PAYMENT_STATUSES.has(bill.payment_status)) {
     return { bill, proceed: true };
   }
-  const { receptor } = intent;
-  const lookup = await readFelView(bill);
-  if (lookup.kind === 'absent') return { bill, proceed: true };
-  if (lookup.kind === 'view' && !felNeedsCertification(lookup.view)) {
-    return { bill: { ...bill, fel: lookup.view }, proceed: true };
-  }
-  if (intent.external) {
-    const mark = await markExternal(bill);
-    if (mark.kind === 'marked') return { bill: { ...bill, fel: mark.view }, proceed: true };
-    if (mark.kind === 'failed') {
-      const view = lookup.kind === 'view' ? lookup.view : unknownFelView();
-      return prompt(bill, view, receptor, { kind: 'markFailed' });
-    }
-  }
-  if (lookup.kind === 'view') return prompt(bill, lookup.view, receptor, { kind: 'lookup' });
-  let view: FelBillView | null = null;
-  try {
-    const { data } = await api.post(
-      `/fel/bills/${bill.id}/certify`,
-      receptor === null ? {} : { receptor },
-    );
-    view = asFelView(data);
-  } catch (error) {
-    return prompt(bill, unknownFelView(), receptor, { kind: 'failed', error });
-  }
-  if (!view) return prompt(bill, unknownFelView(), receptor, { kind: 'failed', error: null });
-  if (!felNeedsCertification(view)) return { bill: { ...bill, fel: view }, proceed: true };
-  return prompt(bill, view, receptor, { kind: 'certified' });
+  if (!intent.external) return (await settleFel(bill, intent)).check;
+  const entry = { settlement: settleExternal(bill, intent), done: false };
+  externalSettlements.set(bill.id, entry);
+  void entry.settlement.then(() => {
+    entry.done = true;
+  });
+  return (await entry.settlement).check;
 }
 
 /** Runs ensureFelBeforePrint over one bill or a batch; any cancelled bill stops the print. */

@@ -638,14 +638,18 @@ function felBlockHtml(snapshot: FelPrintSnapshot): string {
       ${fiscal ? centered(emitter.razonSocial) : ''}
       ${fiscal && emitter.nit.trim() ? centered(`NIT: ${emitter.nit}`) : ''}
       ${fiscal ? centered(emitter.direccion) : ''}
-      <table style="width: 100%; border-collapse: collapse; margin: 6px 0;">
+      ${
+        snapshot.rows.length
+          ? `<table style="width: 100%; border-collapse: collapse; margin: 6px 0;">
         ${snapshot.rows
           .map(
             (row) =>
               `<tr><td style="padding: 2px 6px 2px 0; vertical-align: top;">${escapeHtml(row.label)}:</td><td style="padding: 2px 0; overflow-wrap: anywhere; word-break: break-all;">${escapeHtml(row.value)}</td></tr>`,
           )
           .join('')}
-      </table>
+      </table>`
+          : ''
+      }
       ${snapshot.phrases.map((phrase) => centered(phrase)).join('')}
       ${snapshot.legend ? centered(snapshot.legend, ' overflow-wrap: anywhere;') : ''}
       ${snapshot.tipNote ? `<p>${escapeHtml(snapshot.tipNote)}</p>` : ''}

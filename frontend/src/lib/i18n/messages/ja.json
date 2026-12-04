@@ -4593,6 +4593,8 @@
     "markFailedBody": "マークしない場合、FloCafeは数分後にこの販売を自動的に認証します。マークを再試行するか、FloCafeで請求書を発行してください。",
     "retryMark": "マークを再試行",
     "marking": "マーク中…",
+    "alreadyMarkedExternal": "この販売は既にFloCafe外で請求済みとしてマークされていました。非課税の控えが印刷されます。",
+    "unmarkedCertifyFailed": "外部請求のマークは解除されましたが、認証に失敗しました。FloCafeが自動的に認証します。",
     "refundSendUnresolved": "返金できません：請求書の前回の送信がまだ確認されていません。接続が回復したら再試行してください。",
     "cancel": "キャンセル",
     "pendingCloseWarning": "認証待ちの電子請求書: {count}件。自動的に送信されます。このままレジを締めることもできます。",
@@ -4613,6 +4615,7 @@
       "fel_not_certified": "この伝票には修正できる認証済みの請求書がありません。",
       "fel_reissue_unavailable": "この伝票の請求書を再発行できませんでした。マネージャーに確認を依頼してください。",
       "fel_external_not_allowed": "この販売はFloCafe外で請求済みとしてマークできません。ここで既に請求書が発行または送信されているか、この販売には請求書が不要です。",
+      "fel_bill_external": "この販売はFloCafe外（SATポータル）で請求済みとしてマークされています。",
       "generic": "認証機関へのリクエストに失敗しました。接続を確認して再試行してください。"
     },
     "status": {

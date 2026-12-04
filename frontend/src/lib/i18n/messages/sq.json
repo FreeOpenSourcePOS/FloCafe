@@ -4593,6 +4593,8 @@
     "markFailedBody": "Nëse nuk shënohet, FloCafe do ta certifikojë automatikisht pas pak minutash. Provo sërish shënimin ose fato shitjen në FloCafe.",
     "retryMark": "Provo sërish shënimin",
     "marking": "Po shënohet…",
+    "alreadyMarkedExternal": "Kjo shitje ishte shënuar tashmë si e faturuar jashtë FloCafe; shtypet një dëftesë jofiskale.",
+    "unmarkedCertifyFailed": "Shenja e faturimit jashtë u hoq, por certifikimi dështoi. FloCafe do ta certifikojë shitjen automatikisht.",
     "refundSendUnresolved": "Rimbursimi nuk është i mundur: dërgimi i mëparshëm i faturës ende nuk është konfirmuar. Provoni përsëri kur të ketë lidhje.",
     "cancel": "Anulo",
     "pendingCloseWarning": "Fatura elektronike në pritje të certifikimit: {count}. Dërgohen automatikisht; mund ta mbyllësh arkën gjithsesi.",
@@ -4613,6 +4615,7 @@
       "fel_not_certified": "Kjo llogari nuk ka faturë të certifikuar për t’u korrigjuar.",
       "fel_reissue_unavailable": "Fatura e kësaj llogarie nuk mund të rilëshohej. Kërkoji një menaxheri ta rishikojë.",
       "fel_external_not_allowed": "Kjo shitje nuk mund të shënohet si e faturuar jashtë FloCafe: një faturë është lëshuar ose dërguar tashmë këtu, ose shitja nuk ka nevojë për të.",
+      "fel_bill_external": "Kjo shitje është shënuar si e faturuar jashtë FloCafe (portali SAT).",
       "generic": "Kërkesa te certifikuesi dështoi. Kontrollo lidhjen dhe provo përsëri."
     },
     "status": {

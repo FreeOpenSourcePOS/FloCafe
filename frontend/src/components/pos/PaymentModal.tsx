@@ -1892,14 +1892,18 @@ export default function PaymentModal({
           : attemptHasCash && attemptTotalMinor(attempt) > toMinorUnits(settledNow)
             ? (attemptTotalMinor(attempt) - toMinorUnits(settledNow)) / minorFactor
             : 0;
-      setSettledBill({
+      const paidBill: Bill = {
         ...bill,
         ...updatedBill,
         order: updatedBill.order ?? detailOrder ?? bill.order,
-      });
+      };
+      setSettledBill(paidBill);
       setPaidChangeAmount(settledChange);
       setPaidAmount(settledNow);
       setJustPaid(true);
+      // The outside mark cannot wait for Done: the sweeper would certify the sale meanwhile.
+      // The FEL view carried from before payment is stale, so it is read again.
+      if (felIntent.external) void ensureFelBeforePrint({ ...paidBill, fel: undefined }, felIntent);
     } catch (error: unknown) {
       const response = (
         error as {

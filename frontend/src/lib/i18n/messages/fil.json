@@ -4593,6 +4593,8 @@
     "markFailedBody": "Kung hindi ito mamarkahan, awtomatiko itong ise-certify ng FloCafe sa loob ng ilang minuto. Subukang markahan muli o mag-invoice sa FloCafe.",
     "retryMark": "Subukang markahan muli",
     "marking": "Minamarkahan…",
+    "alreadyMarkedExternal": "Minarkahan na ang bentang ito bilang na-invoice sa labas ng FloCafe; isang hindi piskal na resibo ang ipi-print.",
+    "unmarkedCertifyFailed": "Inalis ang marka ng pag-invoice sa labas, pero nabigo ang sertipikasyon. Awtomatikong ise-sertipika ng FloCafe ang benta.",
     "refundSendUnresolved": "Hindi ma-refund: hindi pa nakukumpirma ang nakaraang pagpapadala ng invoice. Subukan muli kapag may koneksyon.",
     "cancel": "Kanselahin",
     "pendingCloseWarning": "Mga electronic invoice na naghihintay ng sertipikasyon: {count}. Awtomatiko silang ipinapadala; maaari pa ring isara ang kaha.",
@@ -4613,6 +4615,7 @@
       "fel_not_certified": "Walang sertipikadong invoice na maitatama sa bill na ito.",
       "fel_reissue_unavailable": "Hindi muling mailabas ang invoice ng bill na ito. Ipasuri sa manager.",
       "fel_external_not_allowed": "Hindi maaaring markahan ang bentang ito bilang na-invoice sa labas ng FloCafe: may invoice nang inilabas o ipinadala rito, o hindi ito kailangan ng benta.",
+      "fel_bill_external": "Ang bentang ito ay minarkahang na-invoice sa labas ng FloCafe (SAT portal).",
       "generic": "Nabigo ang kahilingan sa certifier. Suriin ang koneksyon at subukang muli."
     },
     "status": {

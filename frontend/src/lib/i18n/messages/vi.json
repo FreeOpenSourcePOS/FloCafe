@@ -4593,6 +4593,8 @@
     "markFailedBody": "Nếu không được đánh dấu, FloCafe sẽ tự động xác thực giao dịch sau vài phút. Hãy thử đánh dấu lại hoặc xuất hóa đơn trong FloCafe.",
     "retryMark": "Thử đánh dấu lại",
     "marking": "Đang đánh dấu…",
+    "alreadyMarkedExternal": "Giao dịch này đã được đánh dấu là xuất hóa đơn ngoài FloCafe; một biên nhận không có giá trị thuế được in.",
+    "unmarkedCertifyFailed": "Đã gỡ dấu xuất hóa đơn bên ngoài, nhưng chứng thực thất bại. FloCafe sẽ tự động chứng thực giao dịch.",
     "refundSendUnresolved": "Không thể hoàn tiền: lần gửi trước của hóa đơn chưa được xác nhận. Hãy thử lại khi có kết nối.",
     "cancel": "Hủy",
     "pendingCloseWarning": "Hóa đơn điện tử đang chờ xác thực: {count}. Chúng được gửi tự động; bạn vẫn có thể đóng ca thu ngân.",
@@ -4613,6 +4615,7 @@
       "fel_not_certified": "Hóa đơn này không có hóa đơn điện tử đã xác thực để sửa.",
       "fel_reissue_unavailable": "Không thể phát hành lại hóa đơn điện tử của hóa đơn này. Hãy nhờ quản lý xem xét.",
       "fel_external_not_allowed": "Không thể đánh dấu giao dịch này là đã xuất hóa đơn ngoài FloCafe: hóa đơn đã được phát hành hoặc gửi tại đây, hoặc giao dịch không cần hóa đơn.",
+      "fel_bill_external": "Giao dịch này được đánh dấu là đã xuất hóa đơn ngoài FloCafe (cổng SAT).",
       "generic": "Yêu cầu tới bên xác thực thất bại. Hãy kiểm tra kết nối rồi thử lại."
     },
     "status": {

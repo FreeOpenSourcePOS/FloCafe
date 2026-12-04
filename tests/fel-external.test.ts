@@ -283,14 +283,14 @@ async function main() {
     assertEqualOrThrow(fake.requests.length, 0, 'certify sent nothing');
     const contingency = await call('POST', `/api/fel/bills/${billA}/contingency`, {});
     assertEqualOrThrow(contingency.status, 409, `contingency refused ${why(contingency, 409)}`);
-    assertEqualOrThrow(contingency.data.code, 'fel_external_not_allowed', 'contingency code');
+    assertEqualOrThrow(contingency.data.code, 'fel_bill_external', 'contingency code');
     assertEqualOrThrow(docs(billA).length, 0, 'contingency created no document');
     felService.assertBillFelMutable(db, billA);
     const correct = await call('POST', `/api/fel/bills/${billA}/correct-receiver`, {
       receptor: 'CF',
     });
     assertEqualOrThrow(correct.status, 409, `receiver correction refused ${why(correct, 409)}`);
-    assertEqualOrThrow(correct.data.code, 'fel_external_not_allowed', 'correction code');
+    assertEqualOrThrow(correct.data.code, 'fel_bill_external', 'correction code');
 
     console.log('\n4. the sweep never backfills a marked bill, paid or partially refunded');
     const billPartial = await paidBill();

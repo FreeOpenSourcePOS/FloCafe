@@ -4593,6 +4593,8 @@
     "markFailedBody": "若未標記，FloCafe 將在幾分鐘後自動認證此銷售。請重試標記，或在 FloCafe 中開立發票。",
     "retryMark": "重試標記",
     "marking": "正在標記…",
+    "alreadyMarkedExternal": "此銷售已被標記為在 FloCafe 外部開立發票；將列印非稅務收據。",
+    "unmarkedCertifyFailed": "已移除外部開立發票標記，但認證失敗。FloCafe 將自動認證此銷售。",
     "refundSendUnresolved": "無法退款：發票的上一次傳送尚未確認。請在有網路連線時重試。",
     "cancel": "取消",
     "pendingCloseWarning": "等待認證的電子發票：{count} 張。系統會自動傳送；您仍可關閉收銀。",
@@ -4613,6 +4615,7 @@
       "fel_not_certified": "此帳單沒有可更正的已認證發票。",
       "fel_reissue_unavailable": "無法為此帳單重新開立發票。請經理審核。",
       "fel_external_not_allowed": "無法將此銷售標記為在 FloCafe 外部開立發票：此處已開立或傳送發票，或此銷售無需發票。",
+      "fel_bill_external": "此銷售已標記為在 FloCafe 外部開立發票（SAT 入口網站）。",
       "generic": "向認證機構的要求失敗。請檢查連線後重試。"
     },
     "status": {

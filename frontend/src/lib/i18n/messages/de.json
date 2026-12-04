@@ -4593,6 +4593,8 @@
     "markFailedBody": "Ohne Markierung zertifiziert FloCafe ihn in wenigen Minuten automatisch. Markierung erneut versuchen oder den Verkauf in FloCafe fakturieren.",
     "retryMark": "Markierung erneut versuchen",
     "marking": "Wird markiert…",
+    "alreadyMarkedExternal": "Dieser Verkauf war bereits als außerhalb von FloCafe fakturiert markiert; es wird ein nicht steuerlicher Beleg gedruckt.",
+    "unmarkedCertifyFailed": "Die Markierung „extern fakturiert“ wurde entfernt, aber die Zertifizierung ist fehlgeschlagen. FloCafe zertifiziert den Verkauf automatisch.",
     "refundSendUnresolved": "Erstattung nicht möglich: Der vorherige Versand der Rechnung ist noch nicht bestätigt. Versuchen Sie es erneut, sobald eine Verbindung besteht.",
     "cancel": "Abbrechen",
     "pendingCloseWarning": "E-Rechnungen, die auf Zertifizierung warten: {count}. Sie werden automatisch gesendet; die Kasse kann trotzdem abgeschlossen werden.",
@@ -4613,6 +4615,7 @@
       "fel_not_certified": "Für diese Rechnung gibt es keine zertifizierte E-Rechnung zum Korrigieren.",
       "fel_reissue_unavailable": "Die E-Rechnung konnte nicht neu ausgestellt werden. Bitten Sie eine Führungskraft um Prüfung.",
       "fel_external_not_allowed": "Dieser Verkauf kann nicht als außerhalb von FloCafe fakturiert markiert werden: Hier wurde bereits eine Rechnung ausgestellt oder gesendet, oder der Verkauf benötigt keine.",
+      "fel_bill_external": "Dieser Verkauf ist als außerhalb von FloCafe fakturiert markiert (SAT-Portal).",
       "generic": "Die Anfrage an den Zertifizierer ist fehlgeschlagen. Prüfen Sie die Verbindung und versuchen Sie es erneut."
     },
     "status": {

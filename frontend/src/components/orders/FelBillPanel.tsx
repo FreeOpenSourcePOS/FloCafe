@@ -99,10 +99,12 @@ function FelBillRow({ bill, canCorrect }: { bill: Bill; canCorrect: boolean }) {
   const submit = async () => {
     if (saving || !editing) return;
     setSaving(true);
+    let unmarked = false;
     try {
       if (editing === 'invoice') {
         const { data } = await api.delete(`/fel/bills/${bill.id}/external`);
         setView(data as FelBillView);
+        unmarked = true;
       }
       const action = editing === 'correct' ? 'correct-receiver' : 'certify';
       const { data } = await api.post(`/fel/bills/${bill.id}/${action}`, {
@@ -116,7 +118,14 @@ function FelBillRow({ bill, canCorrect }: { bill: Bill; canCorrect: boolean }) {
       else if (next.status === 'certified') toast.success(tFel('resendCertified'));
       else toast.error(tFel('resendNotCertified'));
     } catch (error) {
-      toast.error(errorText(felErrorCode(error)));
+      if (unmarked) {
+        setEditing(null);
+        const code = felErrorCode(error);
+        const unmarkedText = tFel('unmarkedCertifyFailed');
+        toast.error(code ? `${unmarkedText} ${errorText(code)}` : unmarkedText);
+      } else {
+        toast.error(errorText(felErrorCode(error)));
+      }
     } finally {
       setSaving(false);
     }

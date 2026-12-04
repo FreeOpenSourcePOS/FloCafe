@@ -4593,6 +4593,8 @@
     "markFailedBody": "Jika tidak ditandai, FloCafe akan mensertifikasinya otomatis dalam beberapa menit. Coba tandai lagi atau tagih penjualan di FloCafe.",
     "retryMark": "Coba tandai lagi",
     "marking": "Menandai…",
+    "alreadyMarkedExternal": "Penjualan ini sudah ditandai sebagai ditagih di luar FloCafe; struk nonfiskal dicetak.",
+    "unmarkedCertifyFailed": "Tanda ditagih di luar telah dihapus, tetapi sertifikasi gagal. FloCafe akan menyertifikasi penjualan secara otomatis.",
     "refundSendUnresolved": "Tidak dapat mengembalikan dana: pengiriman faktur sebelumnya belum dikonfirmasi. Coba lagi saat ada koneksi.",
     "cancel": "Batal",
     "pendingCloseWarning": "Faktur elektronik yang menunggu sertifikasi: {count}. Faktur dikirim otomatis; kasir tetap dapat ditutup.",
@@ -4613,6 +4615,7 @@
       "fel_not_certified": "Tagihan ini tidak memiliki faktur tersertifikasi untuk diperbaiki.",
       "fel_reissue_unavailable": "Faktur untuk tagihan ini tidak dapat diterbitkan ulang. Minta manajer meninjaunya.",
       "fel_external_not_allowed": "Penjualan ini tidak dapat ditandai sebagai ditagih di luar FloCafe: faktur sudah diterbitkan atau dikirim di sini, atau penjualan tidak memerlukannya.",
+      "fel_bill_external": "Penjualan ini ditandai sebagai ditagih di luar FloCafe (portal SAT).",
       "generic": "Permintaan ke pihak sertifikasi gagal. Periksa koneksi lalu coba lagi."
     },
     "status": {

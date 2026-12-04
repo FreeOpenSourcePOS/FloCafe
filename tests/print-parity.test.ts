@@ -1834,6 +1834,87 @@ function run(): void {
       expectFel(`fel/html/${snapshot.mode}`, html, snapshot, 99);
     }
 
+    const external = {
+      mode: 'external',
+      title: 'COMPROBANTE NO FISCAL',
+      emitter: baseEmitter,
+      rows: [],
+      phrases: [],
+      legend: null,
+      tipNote: 'Propina (no incluida en la factura): Q 5.00',
+    };
+    const expectExternal = (label: string, text: string): void => {
+      const folded = fold(text);
+      warn(folded.includes(fold('COMPROBANTE NO FISCAL')), `${label}: non-fiscal title`);
+      warn(folded.includes(fold(external.tipNote)), `${label}: tip note`);
+      for (const forbidden of ['Autorización', 'Serie', 'No. de Acceso', 'Ainnova', '1234567K'])
+        warn(!folded.includes(fold(forbidden)), `${label}: no "${forbidden}"`);
+    };
+    const expectNotExternal = (label: string, text: string): void =>
+      warn(!fold(text).includes(fold('COMPROBANTE NO FISCAL')), `${label}: no non-fiscal title`);
+
+    section('FEL external prints only the non-fiscal title');
+    for (const template of ['classic', 'compact'] as const) {
+      for (const cols of [32, 48]) {
+        for (const [snapshot, check] of [
+          [external, expectExternal],
+          [certified, expectNotExternal],
+          [contingency, expectNotExternal],
+        ] as const) {
+          check(
+            `fel-external/backend/${template}/${cols}/${snapshot.mode}`,
+            escPosToText(
+              formatReceipt(
+                order,
+                felBill(snapshot),
+                business,
+                template,
+                cols,
+                false,
+                false,
+                undefined,
+                [],
+              ),
+            ),
+          );
+        }
+      }
+    }
+    for (const variant of ['classic', 'compact', 'detailed'] as const) {
+      const build =
+        variant === 'classic'
+          ? fe.receiptEncoder.buildClassicReceiptBytes
+          : variant === 'compact'
+            ? fe.receiptEncoder.buildCompactReceiptBytes
+            : fe.receiptEncoder.buildDetailedReceiptBytes;
+      for (const [snapshot, check] of [
+        [external, expectExternal],
+        [certified, expectNotExternal],
+      ] as const) {
+        for (const paperWidth of [58, 80]) {
+          check(
+            `fel-external/webusb/${variant}/${paperWidth}/${snapshot.mode}`,
+            new TextDecoder().decode(
+              build(felFullBill(snapshot) as any, tenant as any, { paperWidth }, [] as any),
+            ),
+          );
+        }
+      }
+    }
+    for (const [snapshot, check] of [
+      [external, expectExternal],
+      [certified, expectNotExternal],
+    ] as const) {
+      check(
+        `fel-external/html/${snapshot.mode}`,
+        fe.webPrint.generateBillHtml(
+          felFullBill(snapshot) as any,
+          tenant as any,
+          { languages: ['en'] } as any,
+        ),
+      );
+    }
+
     section('FEL text cannot inject ESC/POS line tokens');
     const withReceiver = (name: string) => ({
       ...certified,

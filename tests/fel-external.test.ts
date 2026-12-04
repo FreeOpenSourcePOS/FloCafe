@@ -255,7 +255,11 @@ async function main() {
     const markedA = await mark(billA);
     assertEqualOrThrow(markedA.status, 200, `marked ${why(markedA)}`);
     assertEqualOrThrow(markedA.data.status, 'external', 'view is external');
-    assertEqualOrThrow(markedA.data.print, null, 'no print snapshot yet');
+    assertEqualOrThrow(markedA.data.print.mode, 'external', 'view carries the external snapshot');
+    assertEqualOrThrow(markedA.data.print.title, 'COMPROBANTE NO FISCAL', 'non-fiscal title');
+    assertEqualOrThrow(markedA.data.print.rows.length, 0, 'no FEL rows');
+    assertEqualOrThrow(markedA.data.print.phrases.length, 0, 'no FEL phrases');
+    assertEqualOrThrow(markedA.data.print.legend, null, 'no legend');
     assertOrThrow(marked(billA), 'mark stored');
     assertEqualOrThrow(fake.requests.length, 0, 'no Ainnova request');
     const markedRow = db.prepare('SELECT * FROM fel_external_sales WHERE bill_id = ?').get(billA);

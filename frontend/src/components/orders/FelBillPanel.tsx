@@ -21,7 +21,7 @@ const STATUS_KEYS = {
   voiding: 'status.voiding',
   voided: 'status.voided',
   void_rejected: 'status.void_rejected',
-} as const satisfies Record<FelBillView['status'], string>;
+} as const satisfies Record<Exclude<FelBillView['status'], 'external'>, string>;
 
 /** FEL state of an order's paid bills, with receiver correction (certified) and resend (rejected). */
 export function FelBillPanel({ bills, canCorrect }: { bills: Bill[]; canCorrect: boolean }) {
@@ -65,7 +65,7 @@ function FelBillRow({ bill, canCorrect }: { bill: Bill; canCorrect: boolean }) {
     };
   }, [bill.id]);
 
-  if (!view || view.status === 'not_required') return null;
+  if (!view || view.status === 'not_required' || view.status === 'external') return null;
 
   const submit = async () => {
     if (saving || !editing) return;

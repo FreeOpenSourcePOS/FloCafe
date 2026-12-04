@@ -249,6 +249,25 @@ function certifiedPrint(db: Db, row: FelDocumentRow, bill: BillRow | undefined):
   };
 }
 
+function externalPrint(db: Db, bill: BillRow): FelPrintSnapshot {
+  const settings = getFelSettings(db);
+  const tipCents = cents(bill.service_charge);
+  return {
+    mode: 'external',
+    title: 'COMPROBANTE NO FISCAL',
+    emitter: {
+      nombreComercial: settings.nombreComercial,
+      razonSocial: settings.razonSocial,
+      nit: settings.nitEmisor,
+      direccion: settings.direccionEmisor,
+    },
+    rows: [],
+    phrases: [],
+    legend: null,
+    tipNote: tipCents > 0 ? `Propina (no incluida en la factura): Q ${quetzales(tipCents)}` : null,
+  };
+}
+
 function contingencyPrint(
   db: Db,
   row: FelDocumentRow,
@@ -335,7 +354,7 @@ function emptyView(status: 'none' | 'not_required' | 'external'): FelBillView {
 
 export function getBillFelView(db: Db, billId: number): FelBillView {
   const bill = loadBill(db, billId);
-  if (bill?.external) return emptyView('external');
+  if (bill?.external) return { ...emptyView('external'), print: externalPrint(db, bill) };
   const { existing: row } = liveFelDocument(db, billId);
   if (!row) {
     const required = bill ? requiresFel(bill, getFelSettings(db)) : false;

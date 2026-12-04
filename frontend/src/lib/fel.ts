@@ -48,6 +48,7 @@ export const FEL_CF_LIMIT = 2500;
 const INVOICED_PAYMENT_STATUSES = new Set(['paid', 'partially_refunded']);
 const PRINTABLE_STATUSES = new Set<FelBillView['status']>([
   'not_required',
+  'external',
   'certified',
   'voided',
   'void_rejected',

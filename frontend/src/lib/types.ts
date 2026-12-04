@@ -281,6 +281,7 @@ export interface FelBillView {
   status:
     | 'none'
     | 'not_required'
+    | 'external'
     | 'pending'
     | 'certifying'
     | 'certified'

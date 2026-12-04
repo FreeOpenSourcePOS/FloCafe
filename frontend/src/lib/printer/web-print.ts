@@ -628,15 +628,16 @@ function renderBillPage(
 /** Legal FEL text is Spanish, direction-isolated, and wraps long values instead of truncating. */
 function felBlockHtml(snapshot: FelPrintSnapshot): string {
   const { emitter } = snapshot;
+  const fiscal = snapshot.mode !== 'external';
   const centered = (text: string, extra = ''): string =>
     text.trim() ? `<p style="text-align: center;${extra}">${escapeHtml(text)}</p>` : '';
   return `
     <div class="fel-block" dir="ltr" lang="es" style="border-top: 1px solid #000; margin-bottom: 12px; padding-top: 8px;">
       ${centered(snapshot.title, ' font-weight: 700; font-size: 15px;')}
-      ${centered(emitter.nombreComercial)}
-      ${centered(emitter.razonSocial)}
-      ${emitter.nit.trim() ? centered(`NIT: ${emitter.nit}`) : ''}
-      ${centered(emitter.direccion)}
+      ${fiscal ? centered(emitter.nombreComercial) : ''}
+      ${fiscal ? centered(emitter.razonSocial) : ''}
+      ${fiscal && emitter.nit.trim() ? centered(`NIT: ${emitter.nit}`) : ''}
+      ${fiscal ? centered(emitter.direccion) : ''}
       <table style="width: 100%; border-collapse: collapse; margin: 6px 0;">
         ${snapshot.rows
           .map(

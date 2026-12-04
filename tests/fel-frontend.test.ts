@@ -134,6 +134,21 @@ async function main(): Promise<void> {
       'message includes the access number',
     );
 
+    console.log('\n4b. an externally invoiced bill is sent as a non-fiscal receipt');
+    felView = view({ status: 'external' });
+    calls.length = 0;
+    await share.sendBillViaFlo({ ...paidBill }, '+50255555555', tenant, t, {}, 'es-GT');
+    const external = calls.find((call) => call.url === '/whatsapp/send');
+    assertOrThrow(external, 'an external bill is sent');
+    const externalBody = String((external!.body as { body: string }).body);
+    assertOrThrow(externalBody.includes('COMPROBANTE NO FISCAL'), 'message is non-fiscal');
+    assertOrThrow(!externalBody.includes('Autorización'), 'message has no authorization');
+    assertEqualOrThrow(
+      fel.felNeedsCertification(view({ status: 'external' })),
+      false,
+      'external prints',
+    );
+
     console.log('\n5. an unpaid bill is sent without a FEL lookup');
     calls.length = 0;
     await share.sendBillViaFlo(

@@ -343,6 +343,7 @@ export function getWhatsAppMessage(
 function felMessageLines(bill: Bill): string[] {
   const fel = bill.fel;
   if (!fel) return [];
+  if (fel.status === 'external') return [``, `COMPROBANTE NO FISCAL`];
   if (fel.status === 'certified' && fel.serie) {
     return [
       ``,

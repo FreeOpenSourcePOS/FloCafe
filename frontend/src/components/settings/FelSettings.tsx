@@ -45,7 +45,7 @@ interface AccessRange {
 interface FelDocumentRow {
   id: number;
   billId: number;
-  status: Exclude<FelBillView['status'], 'none' | 'not_required'>;
+  status: Exclude<FelBillView['status'], 'none' | 'not_required' | 'external'>;
   receptorNit: string;
   receptorNombre: string | null;
   total: string;

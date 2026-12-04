@@ -34,10 +34,14 @@ function labeledRow(label: string, value: string, columns: number): FelParagraph
 
 /**
  * Lay out the legal FEL receipt block: title, emitter, rows, phrases, legend
- * and tip note. Pure and width-exact so every renderer prints the same lines.
+ * and tip note. A non-fiscal external receipt prints only the title and tip note. Pure and width-exact so every renderer prints the same lines.
  */
 export function layoutFelBlock(snapshot: FelPrintSnapshot, columns: number): FelParagraph[] {
   const out: FelParagraph[] = [paragraph('title', snapshot.title, columns)];
+  if (snapshot.mode === 'external') {
+    if (snapshot.tipNote?.trim()) out.push(paragraph('left', snapshot.tipNote, columns));
+    return out;
+  }
   const { emitter } = snapshot;
   for (const text of [emitter.nombreComercial, emitter.razonSocial]) {
     if (text.trim()) out.push(paragraph('center', text, columns));

@@ -1,0 +1,425 @@
+import assert from 'node:assert/strict';
+import path from 'node:path';
+
+const ROOT = path.resolve(__dirname, '..');
+const FRONTEND_SRC = path.resolve(ROOT, 'frontend/src');
+const Module = require('node:module') as {
+  _resolveFilename: (...args: unknown[]) => string;
+};
+const originalResolveFilename = Module._resolveFilename;
+
+Module._resolveFilename = function (
+  request: string,
+  parent: unknown,
+  isMain: boolean,
+  options?: unknown,
+) {
+  let resolved = request;
+  if (request.startsWith('@/')) {
+    resolved = path.resolve(FRONTEND_SRC, request.slice(2));
+  } else if (request.startsWith('@shared/')) {
+    resolved = path.resolve(ROOT, 'shared', request.slice('@shared/'.length));
+  }
+  return originalResolveFilename.call(this, resolved, parent, isMain, options);
+};
+
+// Minimal fake window/storage so demo.ts + onboarding.ts run cleanly in Node.
+const backingStore = new Map<string, string>();
+const dispatchedEvents: { type: string; detail?: unknown }[] = [];
+const fakeStorage = {
+  getItem: (key: string) => backingStore.get(key) ?? null,
+  setItem: (key: string, value: string) => {
+    backingStore.set(key, value);
+  },
+  removeItem: (key: string) => {
+    backingStore.delete(key);
+  },
+};
+Object.assign(globalThis, {
+  window: {
+    localStorage: fakeStorage,
+    dispatchEvent: (evt: { type: string; detail?: unknown }) => {
+      dispatchedEvents.push({ type: evt.type, detail: evt.detail });
+      return true;
+    },
+  },
+  localStorage: fakeStorage,
+});
+
+const demo = require('../frontend/src/lib/demo') as typeof import('../frontend/src/lib/demo');
+const onboarding =
+  require('../frontend/src/lib/onboarding') as typeof import('../frontend/src/lib/onboarding');
+
+function makeTenant(role: string, permissionIds?: string[]) {
+  return {
+    id: 1,
+    business_name: 'Test Cafe',
+    role,
+    plan: 'free',
+    status: 'active',
+    ...(permissionIds ? { permission_ids: permissionIds } : {}),
+  } as unknown as import('../frontend/src/lib/types').Tenant;
+}
+
+const fakeUser = { id: 'u-1' };
+
+function run(): void {
+  // 1. Role, surface, and Demo Mode gating
+  assert.equal(
+    onboarding.isOnboardingEligible({
+      pathname: '/pos',
+      user: fakeUser,
+      currentTenant: makeTenant('owner'),
+      demoMode: false,
+    }),
+    true,
+    'owner on /pos is eligible',
+  );
+  assert.equal(
+    onboarding.isOnboardingEligible({
+      pathname: '/pos/',
+      user: fakeUser,
+      currentTenant: makeTenant('owner'),
+      demoMode: false,
+    }),
+    true,
+    'trailing-slash desktop path /pos/ is eligible',
+  );
+  assert.equal(
+    onboarding.isOnboardingEligible({
+      pathname: '/settings',
+      user: fakeUser,
+      currentTenant: makeTenant('manager', ['settings.manage']),
+      demoMode: false,
+    }),
+    true,
+    'admin with settings.manage is eligible',
+  );
+  for (const role of ['cashier', 'server', 'chef']) {
+    assert.equal(
+      onboarding.isOnboardingEligible({
+        pathname: '/pos',
+        user: fakeUser,
+        currentTenant: makeTenant(role),
+        demoMode: false,
+      }),
+      false,
+      `${role} on live store is NOT eligible`,
+    );
+  }
+  assert.equal(
+    onboarding.isOnboardingEligible({
+      pathname: '/pos',
+      user: null,
+      currentTenant: makeTenant('owner'),
+      demoMode: true,
+    }),
+    false,
+    'unauthenticated user is never eligible',
+  );
+
+  // Blocked paths must never show onboarding — not for owner, not in Demo Mode.
+  const blockedSamples = [
+    '/kds',
+    '/kds/',
+    '/kds-standalone',
+    '/kds-standalone/board',
+    '/customer-display',
+    '/customer-display/pair',
+    '/server-standalone',
+    '/auth/login',
+    '/auth/recover',
+    '/setup',
+    '/setup/',
+    '/trust',
+    '',
+  ];
+  for (const blockedPath of blockedSamples) {
+    assert.equal(
+      onboarding.isOnboardingEligible({
+        pathname: blockedPath,
+        user: fakeUser,
+        currentTenant: makeTenant('owner'),
+        demoMode: false,
+      }),
+      false,
+      `owner must be blocked on ${blockedPath || '(empty)'}`,
+    );
+    assert.equal(
+      onboarding.isOnboardingEligible({
+        pathname: blockedPath,
+        user: fakeUser,
+        currentTenant: makeTenant('owner'),
+        demoMode: true,
+      }),
+      false,
+      `demo mode must be blocked on ${blockedPath || '(empty)'}`,
+    );
+  }
+
+  // Demo Mode enables onboarding on interactive dashboard routes even for non-owner role.
+  assert.equal(
+    onboarding.isOnboardingEligible({
+      pathname: '/pos',
+      user: fakeUser,
+      currentTenant: makeTenant('cashier'),
+      demoMode: true,
+    }),
+    true,
+    'demo mode on /pos is eligible',
+  );
+  console.log('✓ role, surface, and demo-mode gating verified');
+
+  // 2. localStorage persistence, mode isolation, and error resilience
+  backingStore.clear();
+  const initialLive = onboarding.readOnboardingState('live');
+  assert.deepEqual(initialLive, {
+    dismissed: false,
+    collapsed: false,
+    completedSteps: [],
+    tourCompleted: false,
+  });
+
+  onboarding.writeOnboardingState('live', {
+    dismissed: true,
+    collapsed: false,
+    completedSteps: ['explore_pos', 'explore_pos'],
+    tourCompleted: true,
+  });
+  const savedLive = onboarding.readOnboardingState('live');
+  assert.equal(savedLive.dismissed, true);
+  assert.deepEqual(savedLive.completedSteps, ['explore_pos']);
+  assert.equal(savedLive.tourCompleted, true);
+  // Demo storage remains independent from live dismissal.
+  assert.equal(onboarding.readOnboardingState('demo').dismissed, false);
+
+  const reopened = onboarding.reopenOnboardingGuide('live');
+  assert.equal(reopened.dismissed, false);
+  assert.equal(reopened.collapsed, false);
+  assert.deepEqual(reopened.completedSteps, ['explore_pos']);
+
+  const afterDemoStep = onboarding.markOnboardingStepDone('demo', 'demo_add_item');
+  assert.deepEqual(afterDemoStep.completedSteps, ['demo_add_item']);
+  onboarding.clearDemoOnboardingState();
+  assert.deepEqual(onboarding.readOnboardingState('demo').completedSteps, []);
+  assert.deepEqual(onboarding.readOnboardingState('live').completedSteps, ['explore_pos']);
+
+  // Corrupt JSON falls back safely to defaults.
+  backingStore.set(onboarding.ONBOARDING_LIVE_STORAGE_KEY, '{broken json');
+  assert.deepEqual(onboarding.readOnboardingState('live'), {
+    dismissed: false,
+    collapsed: false,
+    completedSteps: [],
+    tourCompleted: false,
+  });
+
+  // Throwing storage (SecurityError / QuotaExceededError) never crashes.
+  const throwingStorage = {
+    getItem: () => {
+      throw new Error('SecurityError');
+    },
+    setItem: () => {
+      throw new Error('QuotaExceededError');
+    },
+    removeItem: () => {
+      throw new Error('SecurityError');
+    },
+  };
+  assert.deepEqual(onboarding.readOnboardingState('live', throwingStorage), {
+    dismissed: false,
+    collapsed: false,
+    completedSteps: [],
+    tourCompleted: false,
+  });
+  assert.equal(
+    onboarding.writeOnboardingState('live', initialLive, throwingStorage),
+    false,
+    'QuotaExceededError returns false instead of throwing',
+  );
+  onboarding.clearDemoOnboardingState(throwingStorage);
+
+  // Exiting Demo Mode back to live clears demo onboarding state and emits event.
+  backingStore.clear();
+  dispatchedEvents.length = 0;
+  demo.setDemoMode(false);
+  onboarding.writeOnboardingState('live', {
+    dismissed: true,
+    collapsed: false,
+    completedSteps: ['customize_menu'],
+    tourCompleted: false,
+  });
+  demo.setDemoMode(true);
+  onboarding.writeOnboardingState('demo', {
+    dismissed: true,
+    collapsed: false,
+    completedSteps: ['demo_add_item'],
+    tourCompleted: true,
+  });
+  demo.setDemoMode(false);
+  assert.equal(
+    onboarding.readOnboardingState('demo').dismissed,
+    false,
+    'exiting demo resets demo walkthrough so next entry shows fresh guide',
+  );
+  assert.equal(
+    onboarding.readOnboardingState('live').dismissed,
+    true,
+    'exiting demo preserves live onboarding state',
+  );
+  assert.ok(
+    dispatchedEvents.some((e) => e.type === onboarding.ONBOARDING_EVENT_DEMO_MODE_CHANGED),
+    'setDemoMode dispatches mode change event',
+  );
+  console.log('✓ localStorage persistence, mode isolation, and error fallbacks verified');
+
+  // 3. Tour stops & viewport clamping / RTL mirroring
+  const liveStops = onboarding.getTourStops(false);
+  const demoStops = onboarding.getTourStops(true);
+  assert.equal(liveStops.length, 4);
+  assert.equal(demoStops.length, 4);
+  assert.equal(liveStops[3].target, 'help-status');
+  assert.equal(demoStops[3].target, 'demo-banner');
+
+  const assertInsideViewport = (
+    pos: onboarding.TourPopoverPosition,
+    pw: number,
+    ph: number,
+    vw: number,
+    vh: number,
+    label: string,
+  ) => {
+    const effectiveW = Math.min(pw, vw - 24);
+    const effectiveH = Math.min(ph, vh - 24);
+    assert.ok(pos.left >= 12, `${label}: left ${pos.left} >= 12`);
+    assert.ok(pos.top >= 12, `${label}: top ${pos.top} >= 12`);
+    assert.ok(
+      pos.left + effectiveW <= vw - 12,
+      `${label}: right ${pos.left + effectiveW} <= ${vw - 12}`,
+    );
+    assert.ok(
+      pos.top + effectiveH <= vh - 12,
+      `${label}: bottom ${pos.top + effectiveH} <= ${vh - 12}`,
+    );
+  };
+
+  // Desktop LTR sidebar on left -> popover places to the right.
+  const ltrSidebar = onboarding.computeTourPopoverPosition({
+    targetRect: { top: 60, left: 0, width: 240, height: 500, right: 240, bottom: 560 },
+    popoverWidth: 336,
+    popoverHeight: 220,
+    viewportWidth: 1280,
+    viewportHeight: 720,
+    dir: 'ltr',
+    preferredSide: 'inline-end',
+  });
+  assert.equal(ltrSidebar.placement, 'right');
+  assert.ok(ltrSidebar.left >= 252);
+  assertInsideViewport(ltrSidebar, 336, 220, 1280, 720, 'desktop LTR sidebar');
+
+  // Desktop RTL sidebar on right -> inline-end mirrors to the left!
+  const rtlSidebar = onboarding.computeTourPopoverPosition({
+    targetRect: { top: 60, left: 1040, width: 240, height: 500, right: 1280, bottom: 560 },
+    popoverWidth: 336,
+    popoverHeight: 220,
+    viewportWidth: 1280,
+    viewportHeight: 720,
+    dir: 'rtl',
+    preferredSide: 'inline-end',
+  });
+  assert.equal(rtlSidebar.placement, 'left');
+  assert.ok(rtlSidebar.left + 336 <= 1040 - 12);
+  assertInsideViewport(rtlSidebar, 336, 220, 1280, 720, 'desktop RTL sidebar');
+
+  // Near right edge in LTR -> flips to left cleanly.
+  const flippedEdge = onboarding.computeTourPopoverPosition({
+    targetRect: { top: 650, left: 1120, width: 150, height: 40, right: 1270, bottom: 690 },
+    popoverWidth: 336,
+    popoverHeight: 220,
+    viewportWidth: 1280,
+    viewportHeight: 720,
+    dir: 'ltr',
+    preferredSide: 'inline-end',
+  });
+  assert.equal(flippedEdge.placement, 'left');
+  assertInsideViewport(flippedEdge, 336, 220, 1280, 720, 'right-edge auto-flip');
+
+  // POS tablet 1024x768 and narrow mobile 360x640 -> zero clipping.
+  const tabletPos = onboarding.computeTourPopoverPosition({
+    targetRect: { top: 48, left: 240, width: 780, height: 630, right: 1020, bottom: 678 },
+    popoverWidth: 336,
+    popoverHeight: 220,
+    viewportWidth: 1024,
+    viewportHeight: 768,
+    dir: 'ltr',
+    preferredSide: 'bottom',
+  });
+  assertInsideViewport(tabletPos, 336, 220, 1024, 768, 'tablet full workspace');
+
+  const mobilePos = onboarding.computeTourPopoverPosition({
+    targetRect: { top: 10, left: 10, width: 340, height: 40, right: 350, bottom: 50 },
+    popoverWidth: 336,
+    popoverHeight: 220,
+    viewportWidth: 360,
+    viewportHeight: 640,
+    dir: 'ltr',
+    preferredSide: 'inline-end',
+  });
+  assertInsideViewport(mobilePos, 336, 220, 360, 640, 'mobile narrow clamp');
+
+  // Missing or zero-size target -> graceful centered fallback.
+  const fallbackNull = onboarding.computeTourPopoverPosition({
+    targetRect: null,
+    popoverWidth: 336,
+    popoverHeight: 220,
+    viewportWidth: 1280,
+    viewportHeight: 720,
+    dir: 'ltr',
+  });
+  assert.equal(fallbackNull.isFallback, true);
+  assert.equal(fallbackNull.placement, 'center');
+  assertInsideViewport(fallbackNull, 336, 220, 1280, 720, 'null target fallback');
+
+  const fallbackZero = onboarding.computeTourPopoverPosition({
+    targetRect: { top: 0, left: 0, width: 0, height: 0, right: 0, bottom: 0 },
+    popoverWidth: 336,
+    popoverHeight: 220,
+    viewportWidth: 1280,
+    viewportHeight: 720,
+    dir: 'rtl',
+  });
+  assert.equal(fallbackZero.isFallback, true);
+  assert.equal(fallbackZero.placement, 'center');
+  console.log('✓ tour positioning, RTL auto-flip, viewport clamping, and fallback verified');
+
+  // 4. Blocking dialog detection
+  const makeDialogEl = (attrs: Record<string, string>) => ({
+    hasAttribute: (k: string) => Object.prototype.hasOwnProperty.call(attrs, k),
+    getAttribute: (k: string) => attrs[k] ?? null,
+  });
+  const fakeDoc = (nodes: ReturnType<typeof makeDialogEl>[]) =>
+    ({
+      querySelectorAll: () => nodes,
+    }) as unknown as Document;
+
+  assert.equal(
+    onboarding.hasOpenBlockingDialog(
+      fakeDoc([
+        makeDialogEl({ role: 'dialog', 'aria-hidden': 'true', inert: '' }),
+        makeDialogEl({ role: 'dialog', 'data-state': 'closed' }),
+        makeDialogEl({ role: 'dialog', 'data-onboarding-ui': 'tour' }),
+      ]),
+    ),
+    false,
+    'hidden, inert, closed, and onboarding dialogs do not block',
+  );
+  assert.equal(
+    onboarding.hasOpenBlockingDialog(
+      fakeDoc([makeDialogEl({ role: 'dialog', 'data-state': 'open' })]),
+    ),
+    true,
+    'open modal dialog blocks onboarding card',
+  );
+  console.log('✓ blocking dialog yield detection verified');
+}
+
+run();

@@ -73,6 +73,7 @@ import { useBarcodeScanner } from '@/hooks/useBarcodeScanner';
 import { usePosKeyboardShortcuts } from '@/hooks/usePosKeyboardShortcuts';
 import KeyboardShortcutsModal from '@/components/pos/KeyboardShortcutsModal';
 import { dispatchQuickSearchRequest } from '@/lib/quick-search';
+import { dispatchDemoOnboardingSignal } from '@/lib/onboarding';
 import { useTranslations } from 'use-intl';
 import { Ltr } from '@/components/layout/Ltr';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
@@ -3589,6 +3590,7 @@ export default function POSPage() {
         });
       }
       setMobileCartOpen(false);
+      dispatchDemoOnboardingSignal('demo_complete_payment');
       returnToFloorAfterOrder();
       await refreshTables();
       void refreshScheduledOrders();
@@ -4078,6 +4080,7 @@ export default function POSPage() {
 
     const bill = paymentBill; // capture before clearing state
     setPaymentBill(null);
+    dispatchDemoOnboardingSignal('demo_complete_payment');
     setCheckoutOverridePin(undefined);
     setCheckoutTable(null);
     refreshTables();
@@ -4854,7 +4857,10 @@ export default function POSPage() {
       )}
 
       {showFloor ? (
-        <div className="flex flex-1 min-h-0 overflow-hidden px-3 py-2 sm:px-4 sm:py-2.5">
+        <div
+          data-onboarding-target="pos-workspace"
+          className="flex flex-1 min-h-0 overflow-hidden px-3 py-2 sm:px-4 sm:py-2.5"
+        >
           <TableFloorView
             tables={tables}
             unsentItemCount={cart.itemCount()}
@@ -4878,7 +4884,10 @@ export default function POSPage() {
           />
         </div>
       ) : (
-        <div className="flex flex-1 min-h-0 overflow-hidden px-3 py-2 sm:px-4 sm:py-2.5 gap-3 sm:gap-4">
+        <div
+          data-onboarding-target="pos-workspace"
+          className="flex flex-1 min-h-0 overflow-hidden px-3 py-2 sm:px-4 sm:py-2.5 gap-3 sm:gap-4"
+        >
           {/* Product Grid — full width on mobile, flex-1 on desktop */}
           <div className="flex-1 min-w-0 h-full flex flex-col">
             <ProductGrid

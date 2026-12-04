@@ -506,7 +506,10 @@ export default function StatusBar({ showUpdateBadge = true }: { showUpdateBadge?
         </div>
 
         {/* Right: Thermal Printer, Shift State, and Telemetry Trigger */}
-        <div className="ms-auto flex h-full items-center gap-2 sm:gap-3">
+        <div
+          data-onboarding-target="help-status"
+          className="ms-auto flex h-full items-center gap-2 sm:gap-3"
+        >
           {/* Thermal Printer Status Indicator */}
           <div
             data-testid="status-bar-printer"

@@ -4642,6 +4642,7 @@ export function restoreCompatibleBackupForDowngrade(
           freshDb.prepare('DELETE FROM customer_display_tokens').run();
         }
         invalidateIntegrationCredentials(freshDb);
+        resetFelAfterDatabaseReplacement(freshDb);
         clearGoogleDriveRestoreBinding(freshDb);
         const rotatedJwtSecret = crypto.randomBytes(32).toString('hex');
         const credentialTimestamp = now();
@@ -6535,6 +6536,7 @@ export function restoreBackup(
         freshDb.prepare('DELETE FROM kds_pairing_tokens').run();
         freshDb.prepare('DELETE FROM customer_display_tokens').run();
         invalidateIntegrationCredentials(freshDb);
+        resetFelAfterDatabaseReplacement(freshDb);
         freshDb
           .prepare("DELETE FROM settings WHERE key LIKE 'mobile\\_pairing\\_code%' ESCAPE '\\'")
           .run();
@@ -10916,6 +10918,21 @@ export function invalidateIntegrationCredentials(target: Database.Database): voi
       )
       .run();
   }
+}
+
+/**
+ * A replaced database rewinds bill ids and the access number counter, so new FEL documents get a
+ * new installation id (and new Referencias) and contingency waits for the owner to confirm the range.
+ */
+export function resetFelAfterDatabaseReplacement(target: Database.Database): void {
+  if (!new Set(getTables(target)).has('settings')) return;
+  target.prepare("DELETE FROM settings WHERE key = 'fel_installation_id'").run();
+  target
+    .prepare(`
+      INSERT INTO settings (key, value, updated_at) VALUES ('fel_access_range_needs_review', 'true', ?)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+    `)
+    .run(now());
 }
 
 /**

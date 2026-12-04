@@ -500,6 +500,11 @@ async function run() {
         "INSERT INTO kds_pairing_tokens (id, token, station_id, expires_at, created_at) VALUES ('backup-kds-token', 'backup-token-value', NULL, '2099-01-01 00:00:00', datetime('now'))",
       )
       .run();
+    enabledKdsDb
+      .prepare(
+        "INSERT INTO settings (key, value, updated_at) VALUES ('fel_installation_id', 'bkpinst1', datetime('now'))",
+      )
+      .run();
     enabledKdsDb.close();
     const enabledKdsRestore = restoreBackup(enabledKdsBackup, true);
     assert.equal(enabledKdsRestore.success, true, 'restore succeeds when backup enables KDS');
@@ -511,6 +516,22 @@ async function run() {
       ).value,
       'true',
       'direct restore uses the KDS setting from the selected backup',
+    );
+    const felSetting = (key: string) =>
+      (
+        getDatabase().prepare('SELECT value FROM settings WHERE key = ?').get(key) as
+          | { value: string }
+          | undefined
+      )?.value;
+    assert.equal(
+      felSetting('fel_installation_id'),
+      undefined,
+      'direct restore drops the backup FEL installation id so new Referencias cannot repeat',
+    );
+    assert.equal(
+      felSetting('fel_access_range_needs_review'),
+      'true',
+      'direct restore holds contingency until the access range is confirmed',
     );
     const rotatedJwtAfterRestore = (
       getDatabase().prepare('SELECT value FROM settings WHERE key = ?').get('jwt_secret') as {

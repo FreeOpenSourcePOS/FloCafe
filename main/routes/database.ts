@@ -20,6 +20,7 @@ import {
   getSchemaVersionFromBackup,
   getTables,
   invalidateIntegrationCredentials,
+  resetFelAfterDatabaseReplacement,
   isSafeIdentifier,
   mergeKdsEnabledSetting,
   mergeRestoreProtectedSettings,
@@ -683,6 +684,7 @@ router.post(
               db.prepare('DELETE FROM kds_pairing_tokens').run();
               db.prepare('DELETE FROM customer_display_tokens').run();
               invalidateIntegrationCredentials(db);
+              resetFelAfterDatabaseReplacement(db);
               const mergeRevocation = db.prepare(`
         INSERT INTO revoked_tokens (token_hash, expires_at, revoked_at)
         VALUES (?, ?, ?)

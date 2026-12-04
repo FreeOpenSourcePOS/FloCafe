@@ -28,6 +28,11 @@ const FONT_B_TOKEN_RE = /\{\/?FONT_B\}/g;
 const ANY_TOKEN_RE =
   /\{\/?(?:CENTER|BOLD|DOUBLE_HEIGHT|DOUBLE_WIDTH|FONT_B)\}|\{(?:CUT|FEED|INIT|STORE_NAME|FINANCIAL)\}/g;
 
+/** Spaces out line tokens inside data so the ESC/POS builder prints them as text. */
+export function neutralizeLineTokens(text: string): string {
+  return text.replace(ANY_TOKEN_RE, (token) => token.replace(/\{/g, '{ ').replace(/\}/g, ' }'));
+}
+
 /**
  * Enlarges one text line: large doubles the height, extra large also doubles the width
  * (layout columns are halved separately). Idempotent; control, raw and blank lines pass through.

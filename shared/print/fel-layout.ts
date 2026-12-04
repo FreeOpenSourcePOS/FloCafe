@@ -5,6 +5,7 @@ import {
   normalizeThermalText,
   type ThermalPrinterCapabilities,
 } from './thermal-capabilities';
+import { neutralizeLineTokens } from './text-size';
 import { displayCellWidth, wrapToDisplayCells } from './width';
 
 export type FelParagraphStyle = 'title' | 'center' | 'left';
@@ -59,7 +60,7 @@ export function layoutFelBlock(snapshot: FelPrintSnapshot, columns: number): Fel
  */
 export function felThermalText(text: string, capabilities?: ThermalPrinterCapabilities): string {
   const caps = capabilities ?? GENERIC_THERMAL_CAPABILITIES;
-  const normalized = normalizeThermalText(text, caps);
+  const normalized = normalizeThermalText(neutralizeLineTokens(text), caps);
   if (caps.raster.enabled === true || isThermalTextRepresentable(normalized, caps)) {
     return normalized;
   }

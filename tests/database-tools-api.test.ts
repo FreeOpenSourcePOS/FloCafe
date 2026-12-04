@@ -531,6 +531,14 @@ async function runTests() {
     (jwtSecretAfter?.value ?? null) === (jwtSecretBefore?.value ?? null),
     'redacted jwt_secret is preserved during import',
   );
+  assert(
+    (
+      db.prepare("SELECT value FROM settings WHERE key = 'fel_access_range_needs_review'").get() as
+        | { value: string }
+        | undefined
+    )?.value === 'true',
+    'import holds FEL contingency until the access range is confirmed',
+  );
 
   db.prepare('INSERT INTO products (id, name, price, stock_quantity) VALUES (?, ?, ?, ?)').run(
     'existing-stock-product',

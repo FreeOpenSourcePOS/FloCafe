@@ -24,6 +24,7 @@ import {
   issueContingency,
 } from '../services/fel/fel-service';
 import {
+  accessRangeNeedsReview,
   accessRangeStatus,
   felServiceUrl,
   getAccessRange,
@@ -403,6 +404,7 @@ function accessRangeResponse() {
   const range = getAccessRange(db, establecimiento);
   return {
     range: range ? { ...range, ...accessRangeStatus(db, establecimiento) } : null,
+    needsReview: accessRangeNeedsReview(db),
   };
 }
 

@@ -51,6 +51,7 @@ const { orderRoutes } = require('../main/routes/orders');
 const { billRoutes } = require('../main/routes/bills');
 const { felRoutes } = require('../main/routes/fel');
 const { getInstallationId } = require('../main/services/fel/fel-settings');
+const { resetFelAfterDatabaseReplacement } = require('../main/db');
 const {
   runFelSweep,
   startFelSweeper,
@@ -573,6 +574,10 @@ async function main() {
     fake.requests = [];
     const fixed = await certify(billBad, { receptor: '7654321' });
     assertEqualOrThrow(fixed.data.status, 'certified', 'corrected receiver certifies');
+    assertEqualOrThrow(docOf(billBad).numero_acceso, FIRST + 101, 'access number column kept');
+    assertEqualOrThrow(docOf(billBad).referencia, badRow.referencia, 'same referencia');
+    assertEqualOrThrow(docOf(billBad).receptor_nit, '7654321', 'new receiver stored');
+    assertEqualOrThrow(infoDoc(fake.requests[0]).Referencia, badRow.referencia, 'referencia sent');
     assertEqualOrThrow(infoDoc(fake.requests[0]).NumeroAcceso, String(FIRST + 101), 'same number');
     assertEqualOrThrow(infoDoc(fake.requests[0]).Fecha, localFecha(5 * DAY), 'same issue date');
     await runFelSweep(Date.now());
@@ -710,6 +715,72 @@ async function main() {
     );
     const resumed = await runFelSweep(Date.now());
     assertEqualOrThrow(resumed.certified, 1, 'a later run works after stop');
+
+    console.log('\n16. a contingency document keeps its receiver until it is rejected');
+    offline(true);
+    const billLocked = await paidBill();
+    const issuedLocked = await contingency(billLocked);
+    assertEqualOrThrow(issuedLocked.status, 200, `contingency issued ${why(issuedLocked)}`);
+    const changed = await certify(billLocked, { receptor: '7654321' });
+    assertEqualOrThrow(changed.status, 409, 'receiver change refused');
+    assertEqualOrThrow(changed.data.code, 'fel_contingency_receiver_locked', 'locked code');
+    assertEqualOrThrow(docOf(billLocked).receptor_nit, 'CF', 'receiver unchanged');
+    const sameReceiver = await certify(billLocked, { receptor: 'cf' });
+    assertEqualOrThrow(sameReceiver.status, 200, `same receiver is accepted ${why(sameReceiver)}`);
+
+    console.log(
+      '\n17. after a database replacement contingency waits for the range to be confirmed',
+    );
+    const billBeforeRestore = await paidBill();
+    await certify(billBeforeRestore);
+    const referenciaBefore = docOf(billBeforeRestore).referencia;
+    const installBefore = getInstallationId();
+    db.transaction(() => resetFelAfterDatabaseReplacement(db))();
+    assertOrThrow(getInstallationId() !== installBefore, 'installation id regenerated');
+    const reviewStatus = await call('GET', '/api/fel/access-range');
+    assertEqualOrThrow(reviewStatus.data.needsReview, true, 'range flagged for review');
+    const rangeBefore = JSON.stringify(range());
+    const billAfterRestore = await paidBill();
+    const blocked = await contingency(billAfterRestore);
+    assertEqualOrThrow(blocked.status, 409, 'contingency refused until the range is confirmed');
+    assertEqualOrThrow(blocked.data.code, 'fel_access_range_needs_review', 'needs review code');
+    assertEqualOrThrow(JSON.stringify(range()), rangeBefore, 'no access number consumed');
+    const pendingAfter = await certify(billAfterRestore);
+    assertEqualOrThrow(pendingAfter.data.status, 'pending', 'offline certify still pending');
+    assertOrThrow(
+      docOf(billAfterRestore).referencia.startsWith(`FC-${getInstallationId()}-`),
+      'new documents use the new installation id',
+    );
+    assertEqualOrThrow(
+      docOf(billBeforeRestore).referencia,
+      referenciaBefore,
+      'existing documents keep their referencia',
+    );
+    const current = range();
+    const confirmed = await call('PUT', '/api/fel/access-range', {
+      from: current.range_from,
+      to: current.range_to,
+    });
+    assertEqualOrThrow(confirmed.status, 200, `range confirmed ${why(confirmed)}`);
+    assertEqualOrThrow(confirmed.data.needsReview, false, 'saving the range clears the flag');
+    const allowed = await contingency(billAfterRestore);
+    assertEqualOrThrow(allowed.status, 200, `contingency allowed again ${why(allowed)}`);
+    offline(false);
+    db.prepare('UPDATE fel_documents SET next_attempt_at = ? WHERE bill_id = ?').run(
+      sqlTime(1000),
+      billBeforeRestore,
+    );
+    await runFelSweep(Date.now());
+    assertEqualOrThrow(
+      docOf(billBeforeRestore).status,
+      'certified',
+      'old pending resend certifies',
+    );
+    assertEqualOrThrow(
+      docOf(billBeforeRestore).referencia,
+      referenciaBefore,
+      'resent with its stored referencia',
+    );
 
     console.log('\nAll FEL contingency tests passed');
   } finally {

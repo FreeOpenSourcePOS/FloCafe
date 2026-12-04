@@ -93,6 +93,13 @@ export function updateFelSettings(
   return getFelSettings(db);
 }
 
+/** Set by a database restore: issued access numbers may be missing from the restored range. */
+export const ACCESS_RANGE_REVIEW_KEY = 'fel_access_range_needs_review';
+
+export function accessRangeNeedsReview(db: Db = getDatabase()): boolean {
+  return readSetting(db, ACCESS_RANGE_REVIEW_KEY) === 'true';
+}
+
 export function getInstallationId(db: Db = getDatabase()): string {
   const existing = readSetting(db, 'fel_installation_id');
   if (existing && /^[a-z0-9]{8}$/.test(existing)) return existing;
@@ -138,6 +145,7 @@ export function setAccessRange(
        range_to = excluded.range_to, updated_at = excluded.updated_at,
        next_value = CASE WHEN ? THEN excluded.next_value ELSE next_value END`,
   ).run(establecimiento, from, to, from, now(), movesAhead ? 1 : 0);
+  db.prepare('DELETE FROM settings WHERE key = ?').run(ACCESS_RANGE_REVIEW_KEY);
 }
 
 export interface AccessRange {

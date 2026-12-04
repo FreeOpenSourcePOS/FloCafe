@@ -1834,6 +1834,43 @@ function run(): void {
       expectFel(`fel/html/${snapshot.mode}`, html, snapshot, 99);
     }
 
+    section('FEL text cannot inject ESC/POS line tokens');
+    const withReceiver = (name: string) => ({
+      ...certified,
+      rows: certified.rows.map((row) =>
+        row.label === 'Nombre receptor' ? { ...row, value: name } : row,
+      ),
+    });
+    const boldOnCount = (bytes: Uint8Array): number => {
+      let count = 0;
+      for (let i = 0; i + 2 < bytes.length; i++)
+        if (bytes[i] === 0x1b && bytes[i + 1] === 0x45 && bytes[i + 2] === 0x01) count += 1;
+      return count;
+    };
+    for (const template of ['classic', 'compact'] as const) {
+      const receipt = (name: string) =>
+        formatReceipt(
+          order,
+          felBill(withReceiver(name)),
+          business,
+          template,
+          32,
+          false,
+          false,
+          undefined,
+          [],
+        );
+      const injected = receipt('{BOLD}MALLORY{/BOLD}{CUT}');
+      warn(
+        boldOnCount(injected) === boldOnCount(receipt('MALLORY')),
+        `fel/tokens/${template}: a receiver name cannot turn on bold`,
+      );
+      warn(
+        escPosToText(injected).includes('BOLD'),
+        `fel/tokens/${template}: the token is printed as text`,
+      );
+    }
+
     section('FEL absent leaves receipts without a FEL block');
     const plainText = escPosToText(
       formatReceipt(order, bill, business, 'classic', 32, false, false, undefined, []),

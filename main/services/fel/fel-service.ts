@@ -10,7 +10,13 @@ import { anulaDte, generaDte, type AinnovaResult, type GeneraOk } from './ainnov
 import { loadFelSourceBill } from './bill-source';
 import { readFelCredentials } from './credentials';
 import { buildDocElectronico, tipoDocFor } from './document-builder';
-import { felServiceUrl, getFelSettings, getInstallationId, type FelSettings } from './fel-settings';
+import {
+  accessRangeNeedsReview,
+  felServiceUrl,
+  getFelSettings,
+  getInstallationId,
+  type FelSettings,
+} from './fel-settings';
 import { normalizeReceiverInput } from './receiver';
 import { FelBuildError, type DocElectronico, type FelDocStatus } from './types';
 
@@ -611,8 +617,23 @@ function referenciaFor(
   return { sequence, referencia: `FC-${getInstallationId(db)}-${billId}-${sequence}` };
 }
 
-/** A sent but unconfirmed document may already be certified at Ainnova for its stored receiver. */
+/**
+ * A sent but unconfirmed document may already be certified at Ainnova for its stored receiver, and
+ * a contingency document was handed to the customer with its receiver; only a rejection reopens it.
+ */
 function assertReceiverChangeAllowed(existing: FelDocumentRow | undefined, receiver: Receiver) {
+  if (
+    existing &&
+    existing.numero_acceso !== null &&
+    existing.status !== 'rejected' &&
+    existing.receptor_nit !== receiver.nit
+  ) {
+    throw new FelServiceError(
+      409,
+      'fel_contingency_receiver_locked',
+      'Esta factura ya se emitió en contingencia con este NIT; no se puede cambiar hasta que el certificador la resuelva.',
+    );
+  }
   const unresolved =
     existing && existing.status !== 'rejected' && existing.attempts > 0 && existing.payload_json;
   if (unresolved && existing.receptor_nit !== receiver.nit) {
@@ -774,6 +795,13 @@ function issueContingencyUnlocked(
   }
 
   withTxn(() => {
+    if (accessRangeNeedsReview(db)) {
+      throw new FelServiceError(
+        409,
+        'fel_access_range_needs_review',
+        'Se restauró una copia de seguridad: confirme el rango de números de acceso antes de emitir en contingencia.',
+      );
+    }
     const range = db
       .prepare(
         'SELECT range_from, range_to, next_value FROM fel_access_number_ranges WHERE establecimiento = ?',

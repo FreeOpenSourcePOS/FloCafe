@@ -188,6 +188,18 @@ async function main(): Promise<void> {
     'HTML anula unavailable',
   );
 
+  let redirectedHits = 0;
+  respond = (res) => {
+    redirectedHits += 1;
+    res.writeHead(307, { Location: `${url}?moved=1` });
+    res.end();
+  };
+  const redirected = await generaDte(url, auth, header, doc, 2000);
+  assertEqualOrThrow(redirected.kind, 'unavailable', 'a redirect is unavailable');
+  assertEqualOrThrow(redirectedHits, 1, 'the redirect is not followed');
+  const redirectedVoid = await anulaDte(url, auth, anulaParams, 2000);
+  assertEqualOrThrow(redirectedVoid.kind, 'unavailable', 'a redirected void is unavailable');
+
   respond = (res) => json(res, { Resultado: '\nDOCUMENTO ANULADO\n' });
   await anulaDte(url, auth, { ...anulaParams, motivo: 'á'.repeat(300) }, 2000);
   const motivo = String(captured!.headers.motivoanulacion);

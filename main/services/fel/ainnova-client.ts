@@ -56,6 +56,8 @@ async function post(
   try {
     const response = await fetch(url, {
       method: 'POST',
+      // A redirect would resend the credentials to another endpoint.
+      redirect: 'error',
       signal: controller.signal,
       headers: {
         'Content-Type': 'application/json',

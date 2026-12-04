@@ -244,6 +244,7 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
           'cloud.manage',
           'cloud.account.manage',
           'google-drive.manage',
+          'dropbox.manage',
           'database.manage',
           'mobile-access.manage',
           'kitchen.stations.manage',

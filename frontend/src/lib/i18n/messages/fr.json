@@ -2839,7 +2839,23 @@
     "tabOnlineOrdering": "Commande en ligne",
     "onlineOrderingTitle": "Commande en ligne",
     "onlineOrderingHint": "Choisissez comment sont prises les commandes venant de l’extérieur de la caisse.",
-    "tabAi": "Assistant IA"
+    "tabAi": "Assistant IA",
+    "cloudBackupConnected": "Connecté",
+    "cloudBackupDisconnected": "Non connecté",
+    "cloudBackupFailureBanner": "Les sauvegardes cloud échouent de façon répétée et demandent votre attention.",
+    "cloudBackupJobState": "Tâche de sauvegarde : {state}",
+    "cloudBackupLoadFailed": "Impossible de charger l'état des sauvegardes",
+    "cloudBackupLocalSafetyCopies": "Les fichiers d'envoi temporaires et les copies de sécurité avant migration et avant restauration restent toujours sur cet ordinateur.",
+    "cloudBackupsHint": "État des sauvegardes locales, Google Drive et Dropbox au même endroit.",
+    "cloudBackupsTitle": "Sauvegardes",
+    "cloudBackupUnencryptedWarning": "Il s’agit d’une copie complète de votre base de données, que FloCafe ne chiffre pas. Toute personne ayant accès au compte cloud peut lire les données des clients, du personnel et les réglages.",
+    "dropboxBackupQueued": "Sauvegarde Dropbox mise en file d’attente",
+    "dropboxAppFolderHint": "Utilise uniquement le dossier d'application Dropbox de FloCafe. Les sauvegardes ne sont pas chiffrées côté client.",
+    "dropboxConnect": "Connecter Dropbox",
+    "dropboxConnected": "Dropbox connecté",
+    "dropboxDisconnect": "Déconnecter",
+    "dropboxDisconnected": "Dropbox déconnecté",
+    "dropboxNotConfigured": "Dropbox n'est pas configuré pour cette version."
   },
   "setup": {
     "alreadyCompleted": "La configuration a déjà été effectuée sur cette installation. Redirection vers la connexion…",
@@ -3093,7 +3109,8 @@
       "integrationsManage": "Gérer les clés d’API et les webhooks",
       "channelOrdersManage": "Gérer les commandes des canaux",
       "aiUse": "Utiliser l'assistant IA",
-      "aiManage": "Configurer l'assistant IA et la clé de son fournisseur"
+      "aiManage": "Configurer l'assistant IA et la clé de son fournisseur",
+      "dropboxManage": "Connecter et gérer les sauvegardes Dropbox"
     },
     "editorSubtitle": "Configurez les permissions par défaut d'un rôle ou créez une exception pour un membre du personnel. Les modifications s'appliquent à sa prochaine action.",
     "roleDefaultsTab": "Permissions du rôle",
@@ -3964,7 +3981,8 @@
       "channel_order_settings": "Réglages des commandes de canal",
       "gateway": "Passerelle des commandes en ligne",
       "table_qr": "Code QR de table",
-      "table_assist": "Demande client"
+      "table_assist": "Demande client",
+      "dropbox": "Sauvegarde Dropbox"
     },
     "verb": {
       "created": "Créé",

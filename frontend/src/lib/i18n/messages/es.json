@@ -2839,7 +2839,23 @@
     "tabOnlineOrdering": "Pedidos en línea",
     "onlineOrderingTitle": "Pedidos en línea",
     "onlineOrderingHint": "Elige cómo se aceptan los pedidos que llegan desde fuera de la caja.",
-    "tabAi": "Asistente de IA"
+    "tabAi": "Asistente de IA",
+    "cloudBackupConnected": "Conectado",
+    "cloudBackupDisconnected": "No conectado",
+    "cloudBackupFailureBanner": "Las copias de seguridad en la nube han fallado repetidamente y requieren atención.",
+    "cloudBackupJobState": "Tarea de copia de seguridad: {state}",
+    "cloudBackupLoadFailed": "No se pudo cargar el estado de las copias de seguridad",
+    "cloudBackupLocalSafetyCopies": "Los archivos temporales de carga y las copias de seguridad previas a la migración y a la restauración siempre permanecen en este equipo.",
+    "cloudBackupsHint": "Estado de las copias de seguridad locales, de Google Drive y de Dropbox en un solo lugar.",
+    "cloudBackupsTitle": "Copias de seguridad",
+    "cloudBackupUnencryptedWarning": "Es una copia completa de tu base de datos y FloCafe no la cifra. Cualquier persona con acceso a la cuenta en la nube puede leer los datos de clientes, personal y ajustes.",
+    "dropboxBackupQueued": "Copia de seguridad en Dropbox en cola",
+    "dropboxAppFolderHint": "Usa únicamente la carpeta de aplicación de FloCafe en Dropbox. Las copias de seguridad no se cifran en el cliente.",
+    "dropboxConnect": "Conectar Dropbox",
+    "dropboxConnected": "Dropbox conectado",
+    "dropboxDisconnect": "Desconectar",
+    "dropboxDisconnected": "Dropbox desconectado",
+    "dropboxNotConfigured": "Dropbox no está configurado en esta compilación."
   },
   "setup": {
     "alreadyCompleted": "La configuración ya se completó en esta instalación. Redirigiendo al inicio de sesión…",
@@ -3093,7 +3109,8 @@
       "integrationsManage": "Gestionar claves de API y webhooks",
       "channelOrdersManage": "Gestionar pedidos de canales",
       "aiUse": "Usar el asistente de IA",
-      "aiManage": "Configurar el asistente de IA y la clave de su proveedor"
+      "aiManage": "Configurar el asistente de IA y la clave de su proveedor",
+      "dropboxManage": "Conectar y administrar las copias de seguridad de Dropbox"
     },
     "editorSubtitle": "Configura los valores predeterminados de los roles o crea una excepción para un miembro del personal. Los cambios se aplican en su próxima acción.",
     "roleDefaultsTab": "Valores del rol",
@@ -3964,7 +3981,8 @@
       "channel_order_settings": "Ajustes de pedidos de canales",
       "gateway": "Pasarela de pedidos en línea",
       "table_qr": "Código QR de mesa",
-      "table_assist": "Solicitud de cliente"
+      "table_assist": "Solicitud de cliente",
+      "dropbox": "Copia en Dropbox"
     },
     "verb": {
       "created": "Creada",

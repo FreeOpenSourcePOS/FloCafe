@@ -230,6 +230,9 @@ export const AUDIT_ACTIONS = {
   'google_drive.updated': action('integrations', 'notable'),
   'google_drive.connected': action('integrations', 'critical'),
   'google_drive.disconnected': action('integrations', 'critical'),
+  'dropbox.updated': action('integrations', 'notable'),
+  'dropbox.connected': action('integrations', 'critical'),
+  'dropbox.disconnected': action('integrations', 'critical'),
 
   // Security
   'auth.login': action('security'),

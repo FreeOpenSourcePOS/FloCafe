@@ -2839,7 +2839,23 @@
     "tabOnlineOrdering": "Đặt hàng trực tuyến",
     "onlineOrderingTitle": "Đặt hàng trực tuyến",
     "onlineOrderingHint": "Chọn cách nhận các đơn đến từ ngoài quầy thu ngân.",
-    "tabAi": "Trợ lý AI"
+    "tabAi": "Trợ lý AI",
+    "cloudBackupConnected": "Đã kết nối",
+    "cloudBackupDisconnected": "Chưa kết nối",
+    "cloudBackupFailureBanner": "Sao lưu đám mây liên tục thất bại và cần được xử lý.",
+    "cloudBackupJobState": "Tác vụ sao lưu: {state}",
+    "cloudBackupLoadFailed": "Không thể tải trạng thái sao lưu",
+    "cloudBackupLocalSafetyCopies": "Tệp tải lên tạm thời và các bản sao an toàn trước khi di chuyển và trước khi khôi phục luôn nằm trên máy tính này.",
+    "cloudBackupsHint": "Trạng thái sao lưu cục bộ, Google Drive và Dropbox ở cùng một nơi.",
+    "cloudBackupsTitle": "Sao lưu",
+    "cloudBackupUnencryptedWarning": "Đây là bản sao đầy đủ cơ sở dữ liệu của bạn và FloCafe không mã hóa nó. Bất kỳ ai có quyền truy cập tài khoản đám mây đều có thể đọc dữ liệu khách hàng, nhân viên và cài đặt.",
+    "dropboxBackupQueued": "Đã đưa bản sao lưu Dropbox vào hàng đợi",
+    "dropboxAppFolderHint": "Chỉ dùng Thư mục ứng dụng Dropbox của FloCafe. Bản sao lưu không được mã hóa phía máy khách.",
+    "dropboxConnect": "Kết nối Dropbox",
+    "dropboxConnected": "Đã kết nối Dropbox",
+    "dropboxDisconnect": "Ngắt kết nối",
+    "dropboxDisconnected": "Đã ngắt kết nối Dropbox",
+    "dropboxNotConfigured": "Dropbox chưa được cấu hình cho bản dựng này."
   },
   "setup": {
     "alreadyCompleted": "Bản cài đặt này đã hoàn tất thiết lập. Đang chuyển đến đăng nhập…",
@@ -3093,7 +3109,8 @@
       "integrationsManage": "Quản lý khóa API và webhook",
       "channelOrdersManage": "Quản lý đơn hàng từ các kênh",
       "aiUse": "Dùng trợ lý AI",
-      "aiManage": "Cấu hình trợ lý AI và khóa nhà cung cấp"
+      "aiManage": "Cấu hình trợ lý AI và khóa nhà cung cấp",
+      "dropboxManage": "Kết nối và quản lý sao lưu Dropbox"
     },
     "editorSubtitle": "Cấu hình mặc định theo vai trò hoặc tạo ngoại lệ cho một nhân viên. Thay đổi sẽ áp dụng từ hành động tiếp theo của họ.",
     "roleDefaultsTab": "Mặc định vai trò",
@@ -3964,7 +3981,8 @@
       "channel_order_settings": "Cài đặt đơn hàng từ kênh",
       "gateway": "Cổng đặt món trực tuyến",
       "table_qr": "Mã QR của bàn",
-      "table_assist": "Yêu cầu của khách"
+      "table_assist": "Yêu cầu của khách",
+      "dropbox": "Sao lưu Dropbox"
     },
     "verb": {
       "created": "Đã tạo",

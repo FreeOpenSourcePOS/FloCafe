@@ -2839,7 +2839,23 @@
     "tabOnlineOrdering": "线上点单",
     "onlineOrderingTitle": "线上点单",
     "onlineOrderingHint": "选择如何接收来自收银台以外的订单。",
-    "tabAi": "AI 助手"
+    "tabAi": "AI 助手",
+    "cloudBackupConnected": "已连接",
+    "cloudBackupDisconnected": "未连接",
+    "cloudBackupFailureBanner": "云备份多次失败，需要处理。",
+    "cloudBackupJobState": "备份任务：{state}",
+    "cloudBackupLoadFailed": "无法加载备份状态",
+    "cloudBackupLocalSafetyCopies": "临时上传文件以及迁移前、恢复前的安全副本始终保留在这台电脑上。",
+    "cloudBackupsHint": "在一处查看本地、Google Drive 和 Dropbox 的备份状态。",
+    "cloudBackupsTitle": "备份",
+    "cloudBackupUnencryptedWarning": "这是数据库的完整副本，FloCafe 不会对其加密。任何可访问该云账户的人都能读取顾客、员工和设置数据。",
+    "dropboxBackupQueued": "Dropbox 备份已加入队列",
+    "dropboxAppFolderHint": "仅使用 FloCafe 的 Dropbox 应用文件夹。备份不会在客户端加密。",
+    "dropboxConnect": "连接 Dropbox",
+    "dropboxConnected": "Dropbox 已连接",
+    "dropboxDisconnect": "断开连接",
+    "dropboxDisconnected": "Dropbox 已断开",
+    "dropboxNotConfigured": "此版本未配置 Dropbox。"
   },
   "setup": {
     "alreadyCompleted": "此安装已完成设置。正在跳转到登录…",
@@ -3093,7 +3109,8 @@
       "integrationsManage": "管理 API 密钥和 Webhook",
       "channelOrdersManage": "管理渠道订单",
       "aiUse": "使用 AI 助手",
-      "aiManage": "配置 AI 助手及其提供商密钥"
+      "aiManage": "配置 AI 助手及其提供商密钥",
+      "dropboxManage": "连接并管理 Dropbox 备份"
     },
     "editorSubtitle": "配置角色默认权限，或为某位员工设置例外。更改将在其下次操作时生效。",
     "roleDefaultsTab": "角色默认值",
@@ -3964,7 +3981,8 @@
       "channel_order_settings": "渠道订单设置",
       "gateway": "线上点餐网关",
       "table_qr": "桌台二维码",
-      "table_assist": "顾客请求"
+      "table_assist": "顾客请求",
+      "dropbox": "Dropbox 备份"
     },
     "verb": {
       "created": "已创建",

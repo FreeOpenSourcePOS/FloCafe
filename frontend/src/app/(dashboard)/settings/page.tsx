@@ -463,6 +463,7 @@ export default function SettingsPage() {
   const canManageMobileAccess = tenantCan(currentTenant, 'mobile-access.manage');
   const canManageCloud = tenantCan(currentTenant, 'cloud.manage');
   const canManageGoogleDrive = tenantCan(currentTenant, 'google-drive.manage');
+  const canManageDropbox = tenantCan(currentTenant, 'dropbox.manage');
   const canManageCatalog = tenantCan(currentTenant, 'catalog.manage');
   const canImportCustomers = tenantCan(currentTenant, 'customers.create');
   const canManageQrMenu = canManageCatalog || canManageGoogleDrive;
@@ -7042,6 +7043,7 @@ export default function SettingsPage() {
             <DatabaseSettingsTab
               isOwner={canManageDatabase}
               canManageGoogleDrive={canManageGoogleDrive}
+              canManageDropbox={canManageDropbox}
               masterPinStatus={masterPinStatus}
               backups={backups}
               backupsLoading={backupsLoading}

@@ -41,6 +41,11 @@ function RepeatButton({
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & { onStep: () => void }) {
   const delayRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const repeatRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const stepRef = useRef(onStep);
+  const repeatedRef = useRef(false);
+  useEffect(() => {
+    stepRef.current = onStep;
+  });
   const stop = () => {
     if (delayRef.current) clearTimeout(delayRef.current);
     if (repeatRef.current) clearInterval(repeatRef.current);
@@ -48,15 +53,31 @@ function RepeatButton({
     repeatRef.current = null;
   };
   useEffect(() => stop, []);
+  useEffect(() => {
+    if (props.disabled) stop();
+  }, [props.disabled]);
   return (
     <button
       {...props}
-      onClick={onStep}
+      onClick={(event) => {
+        // The click that ends a hold repeats nothing new; keyboard clicks carry no pointer detail.
+        if (repeatedRef.current && event.detail !== 0) {
+          repeatedRef.current = false;
+          return;
+        }
+        repeatedRef.current = false;
+        stepRef.current();
+      }}
       onPointerDown={(event) => {
         props.onPointerDown?.(event);
+        stop();
+        repeatedRef.current = false;
         if (props.disabled || event.button !== 0) return;
         delayRef.current = setTimeout(() => {
-          repeatRef.current = setInterval(onStep, 120);
+          delayRef.current = null;
+          repeatedRef.current = true;
+          stepRef.current();
+          repeatRef.current = setInterval(() => stepRef.current(), 120);
         }, 400);
       }}
       onPointerUp={stop}

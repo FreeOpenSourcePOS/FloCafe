@@ -129,8 +129,11 @@ function parseNullablePositiveInteger(
 ): number | null {
   if (value === undefined) return defaultValue;
   if (value === null || value === '') return null;
-  const numeric = Number(value);
-  if (!Number.isInteger(numeric) || numeric <= 0) {
+  const numeric =
+    typeof value === 'number' || (typeof value === 'string' && value.trim() !== '')
+      ? Number(value)
+      : Number.NaN;
+  if (!Number.isSafeInteger(numeric) || numeric <= 0) {
     errors[field] = [`${field} must be a positive integer or null`];
     return defaultValue;
   }

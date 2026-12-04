@@ -277,6 +277,19 @@ export default function CartPanel({
     online: t('orderTypeOnline'),
   };
 
+  const addonMinusBlocked = (
+    item: CartItem,
+    group: NonNullable<CartItem['product']['addon_groups']>[number],
+  ) => {
+    const requiredMin = group.is_required
+      ? Math.max(1, group.min_selection || 1)
+      : group.min_selection || 0;
+    const groupTotal = item.addons
+      .filter((entry) => entry.addon_group_id === group.id)
+      .reduce((sum, entry) => sum + (entry.quantity || 1), 0);
+    return groupTotal - 1 < requiredMin;
+  };
+
   const stepCartAddon = (item: CartItem, addonId: string, delta: 1 | -1) => {
     const addon = item.addons.find((entry) => entry.id === addonId);
     if (!addon) return;
@@ -284,6 +297,7 @@ export default function CartPanel({
     if (!group?.allow_multiple_quantities) return;
     const current = addon.quantity || 1;
     const next = current + delta;
+    if (delta < 0 && addonMinusBlocked(item, group)) return;
     if (next <= 0) {
       cart.updateItemDetails(
         item.id,
@@ -1038,7 +1052,8 @@ export default function CartPanel({
                                   <span className="inline-flex shrink-0 items-center rounded border border-border bg-card">
                                     <button
                                       type="button"
-                                      className="touch-target min-h-7 min-w-7"
+                                      className="touch-target min-h-7 min-w-7 disabled:opacity-40"
+                                      disabled={group ? addonMinusBlocked(item, group) : false}
                                       onClick={() => stepCartAddon(item, a.id, -1)}
                                       aria-label={t('decreaseAddonQuantity', { name: a.name })}
                                     >

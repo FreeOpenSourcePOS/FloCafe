@@ -29,10 +29,15 @@ function addon(id: string, quantity: number) {
 }
 
 function run(): void {
-  assert.match(
+  assert.doesNotMatch(
     source('main/routes/pos-info.ts'),
-    /is_store_build: isStoreBuild\(\)/,
-    'browser and LAN terminals learn the store-build flag that gates Donate',
+    /is_store_build|build-flavor/,
+    'the QR-rendering pos-info route does not carry the store-build flag',
+  );
+  assert.match(
+    source('main/server.ts'),
+    /store_build: isStoreBuild\(\),\s+offline: isOfflineMode\(\)/,
+    'browser and LAN terminals learn the store-build and offline flags from /api/health',
   );
   const quantityOne = generateCartItemId('coffee', null, [addon('shot', 1)], '');
   const quantityThree = generateCartItemId('coffee', null, [addon('shot', 3)], '');

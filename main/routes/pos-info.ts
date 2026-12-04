@@ -3,7 +3,6 @@ import { Router, Request, Response } from 'express';
 import QRCode from 'qrcode';
 import { getLocalIP, getAllLocalIPs, getServerPort } from '../server-state';
 import { asyncHandler } from '../middleware/async-handler';
-import { isStoreBuild } from '../build-flavor';
 
 const router = Router();
 
@@ -43,7 +42,6 @@ router.get(
       qr_url: qrUrl,
       qr_data_url: qrDataUrl,
       ips_data: ipsData,
-      is_store_build: isStoreBuild(),
     });
   }),
 );

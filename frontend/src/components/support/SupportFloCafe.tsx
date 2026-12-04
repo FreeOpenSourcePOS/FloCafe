@@ -18,8 +18,8 @@ import { useAuthStore } from '@/store/auth';
 import { useCartStore } from '@/store/cart';
 import { tenantCan } from '@/lib/permissions';
 import { LANGUAGES } from '@/lib/i18n/languages';
-import api from '@/lib/api';
-import { SUPPORT_LINKS } from '../../../../shared/support-links';
+import { fetchSupportLinksAllowed, loadIsStoreBuild } from '@/lib/server-health';
+import { SUPPORT_LINKS, isSafeSupportUrl } from '../../../../shared/support-links';
 import { isSupportSurfaceVisible } from '@/lib/support-visibility';
 import { shouldShowSupportPrompt, type SupportPromptState } from '@/lib/support-frequency';
 
@@ -66,8 +66,8 @@ function useSupportVisibility() {
         if (active && info && !('error' in info)) setNotStoreBuild(!info.isStoreBuild);
         return;
       }
-      const response = await api.get('/pos-info').catch(() => null);
-      if (active && response) setNotStoreBuild(response.data?.is_store_build === false);
+      const storeBuild = await loadIsStoreBuild().catch(() => null);
+      if (active && storeBuild === false) setNotStoreBuild(true);
     };
     void resolve();
     return () => {
@@ -130,6 +130,7 @@ export function SupportFloCafeHost() {
   const [open, setOpen] = useState(false);
   const [thankYouOpen, setThankYouOpen] = useState(false);
   const [version, setVersion] = useState('');
+  const [linksAllowed, setLinksAllowed] = useState(false);
 
   useEffect(() => {
     const listener = () => setOpen(true);
@@ -138,16 +139,30 @@ export function SupportFloCafeHost() {
   }, []);
 
   useEffect(() => {
+    if (!open || window.electronAPI) return;
+    let active = true;
+    fetchSupportLinksAllowed()
+      .then((allowed) => active && setLinksAllowed(allowed))
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [open]);
+
+  useEffect(() => {
     if (!visible || !window.electronAPI?.getAppInfo) return;
-    void window.electronAPI.getAppInfo().then((info) => {
-      if ('error' in info || info.isStoreBuild) return;
-      setVersion(info.version);
-      const previous = localStorage.getItem(APP_VERSION_KEY);
-      localStorage.setItem(APP_VERSION_KEY, info.version);
-      if (!previous || previous === info.version) return;
-      const state = readPromptState();
-      if (shouldShowSupportPrompt(state, info.version, Date.now())) setThankYouOpen(true);
-    });
+    void window.electronAPI
+      .getAppInfo()
+      .then((info) => {
+        if ('error' in info || info.isStoreBuild) return;
+        setVersion(info.version);
+        const previous = localStorage.getItem(APP_VERSION_KEY);
+        localStorage.setItem(APP_VERSION_KEY, info.version);
+        if (!previous || previous === info.version) return;
+        const state = readPromptState();
+        if (shouldShowSupportPrompt(state, info.version, Date.now())) setThankYouOpen(true);
+      })
+      .catch(() => undefined);
   }, [visible]);
 
   const dismissPrompt = (dontRemind: boolean) => {
@@ -162,7 +177,7 @@ export function SupportFloCafeHost() {
 
   const openLink = async (url: string) => {
     if (!window.electronAPI) {
-      window.open(url, '_blank', 'noopener,noreferrer');
+      if (linksAllowed && isSafeSupportUrl(url)) window.open(url, '_blank', 'noopener,noreferrer');
       return;
     }
     const result = await window.electronAPI?.openSupportLink?.(url);
@@ -172,7 +187,13 @@ export function SupportFloCafeHost() {
   if (!visible) return null;
   return (
     <>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) setLinksAllowed(false);
+        }}
+      >
         <DialogContent
           data-tour="support-flo-cafe-dialog"
           className="max-h-[90vh] overflow-y-auto sm:max-w-xl"
@@ -198,7 +219,12 @@ export function SupportFloCafeHost() {
           </div>
           <DialogFooter className="flex-wrap">
             {SUPPORT_LINKS.filter((link) => link.enabled).map((link) => (
-              <Button key={link.id} type="button" onClick={() => void openLink(link.url)}>
+              <Button
+                key={link.id}
+                type="button"
+                disabled={!linksAllowed && !window.electronAPI}
+                onClick={() => void openLink(link.url)}
+              >
                 <Heart size={14} /> {link.label}
               </Button>
             ))}

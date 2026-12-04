@@ -448,12 +448,14 @@ Updates card, and a one-time post-update dialog open one dialog whose links come
 [`shared/support-links.ts`](../../shared/support-links.ts). The surfaces are visible only to roles with
 `settings.manage`, never on the KDS, Server App or customer display routes, never while the cart has
 items, and never in Mac App Store or Microsoft Store builds (`isStoreBuild` in
-[`main/build-flavor.ts`](../../main/build-flavor.ts), reported by `getAppInfo`). A proactive prompt
+[`main/build-flavor.ts`](../../main/build-flavor.ts), reported by `getAppInfo` in Electron and by `store_build` on `GET /api/health` in the browser, where a missing answer hides them). A proactive prompt
 appears at most once per app version and once per 30 days; "Don't remind me" is kept in the
 renderer's local storage. Links open only through the `support-open-link` channel
 (`openSupportLink`), which requires `settings.manage` and an https URL that exactly matches an
-enabled configured link, and refuses in demo mode, offline mode and store builds. Nothing is sent
-anywhere.
+enabled configured link, and refuses in demo mode, offline mode and store builds. In the browser the dialog reads `demo`,
+`offline` and `store_build` from a fresh `GET /api/health` each time it opens, keeps the links
+disabled until that allows them, and opens only a URL accepted by `isSafeSupportUrl`. Nothing is
+sent anywhere.
 
 Registering a privileged channel with a bare `ipcMain.handle` skips the check. All privileged
 channels in [`main/ipc.ts`](../../main/ipc.ts) go through the `handle` wrapper, and direct update

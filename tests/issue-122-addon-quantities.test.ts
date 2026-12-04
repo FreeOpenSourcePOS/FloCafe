@@ -48,6 +48,7 @@ const {
 } = require('../main/db');
 const { getJWTSecret } = require('../main/routes/auth');
 const { orderRoutes } = require('../main/routes/orders');
+const { releaseScheduledOrder } = require('../main/services/scheduled-orders');
 const { addonGroupRoutes } = require('../main/routes/addon-groups');
 
 let passed = 0;
@@ -349,6 +350,39 @@ async function runTests() {
     items: [{ product_id: prodId, quantity: 1, addons: [{ id: addonShotId, quantity: 3 }] }],
   });
   assertEqual(invalidAddonMaximum.status, 400, 'Per-add-on maximum quantity is enforced');
+  assertEqual(
+    invalidAddonMaximum.body.display_code,
+    'addon_max_quantity_exceeded',
+    'Create answers the add-on maximum with its display code',
+  );
+
+  for (const [label, value] of [
+    ['true', true],
+    ['an array', [2]],
+    ['1e20', 1e20],
+    ['a decimal string', '1.5'],
+    ['a blank string of spaces', '  '],
+  ] as Array<[string, unknown]>) {
+    const rejected = await makeRequest(app, 'POST', `/api/addon-groups/${groupId}/addons`, {
+      name: `Bad cap ${label}`,
+      price: 1,
+      max_quantity: value,
+    });
+    assertEqual(rejected.status, 400, `max_quantity ${label} is rejected`);
+  }
+  const stringCap = await makeRequest(app, 'POST', `/api/addon-groups/${groupId}/addons`, {
+    name: 'String cap',
+    price: 1,
+    max_quantity: '4',
+  });
+  assertEqual(stringCap.status, 201, 'A numeric string max_quantity is accepted');
+  assertEqual(stringCap.body.addon.max_quantity, 4, 'The numeric string is stored as a number');
+  const emptyCap = await makeRequest(app, 'POST', `/api/addon-groups/${groupId}/addons`, {
+    name: 'Empty cap',
+    price: 1,
+    max_quantity: '',
+  });
+  assertEqual(emptyCap.body.addon?.max_quantity, null, 'An empty max_quantity means no limit');
 
   // Test multi-quantity rejection when group disallows it
   const disallowGroupRes = await makeRequest(app, 'POST', '/api/addon-groups', {
@@ -430,6 +464,35 @@ async function runTests() {
 
   const legacyAttached = attachEffectiveAddons(db, [{ id: legacyItemId }])[0];
   assertEqual(legacyAttached.addons[0].quantity, 1, 'Legacy addon row defaults to quantity 1');
+
+  console.log('\n6. Release Validation Sums Add-on Quantity per Add-on');
+  const heldOrder = db
+    .prepare(`
+    INSERT INTO orders (order_number, type, status, release_status, scheduled_for, created_at, updated_at)
+    VALUES ('ORD-HELD', 'takeaway', 'pending', 'scheduled', ?, ?, ?)
+  `)
+    .run('2020-01-01T00:00:00.000Z', now(), now());
+  const heldItem = db
+    .prepare(`
+    INSERT INTO order_items (order_id, product_id, product_name, unit_price, quantity, subtotal, tax_amount, total, status, created_at, updated_at)
+    VALUES (?, ?, 'Espresso', 3.00, 1, 3.00, 0, 3.00, 'pending', ?, ?)
+  `)
+    .run(heldOrder.lastInsertRowid, prodId, now(), now());
+  for (const quantity of [2, 1]) {
+    db.prepare(`
+      INSERT INTO order_item_addons (order_item_id, addon_id, addon_name, price, quantity, created_at)
+      VALUES (?, ?, 'Extra Shot', 1.5, ?, ?)
+    `).run(Number(heldItem.lastInsertRowid), addonShotId, quantity, now());
+  }
+  const held = await releaseScheduledOrder(db, Number(heldOrder.lastInsertRowid), {
+    trigger: 'manual',
+    nowDate: new Date('2026-01-01T00:00:00.000Z'),
+  });
+  assertEqual(held.outcome, 'blocked', 'Release holds an order whose add-on rows exceed the cap');
+  assert(
+    String(held.reason || '').includes('maximum quantity'),
+    'The hold names the add-on maximum quantity',
+  );
 
   closeDatabase();
   fs.rmSync(testDir, { recursive: true, force: true });

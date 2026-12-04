@@ -86,5 +86,7 @@
   "manualSent": "Danke. Das Restaurant prüft die Zahlungsreferenz {reference}.",
   "err.reference": "Geben Sie die Referenz Ihrer Zahlung ein (3 bis 64 Buchstaben oder Ziffern).",
   "err.reference_used": "Diese Referenz wurde bereits verwendet.",
-  "err.payment_closed": "Diese Zahlung ist nicht mehr offen. Bitte fragen Sie das Personal."
+  "err.payment_closed": "Diese Zahlung ist nicht mehr offen. Bitte fragen Sie das Personal.",
+  "addonMaximum": "Maximale Extras: {count}",
+  "groupMaximum": "Die Extras-Gruppe ist voll"
 }

@@ -46,7 +46,11 @@ import { cloudSync } from './services/cloud-sync';
 import { isOfflineMode, onOfflineModeEnabled } from './services/offline-mode';
 import { telemetry } from './services/telemetry';
 import { capturePostHogException, startPostHog, stopPostHog } from './services/posthog';
-import { googleDrive } from './services/google-drive';
+import {
+  backupCloudOnGracefulQuit,
+  startCloudBackup,
+  stopCloudBackup,
+} from './services/cloud-backup';
 import { localBackup, SESSION_BACKUP_MIN_AGE_MS } from './services/local-backup';
 import {
   closeStatus,
@@ -159,6 +163,7 @@ import { isDemoMode, realUserDataDirectory } from './demo/runtime';
 import { startChannelOrderSweep, stopChannelOrderSweep } from './services/channel-orders';
 import { gatewayConnector } from './services/gateway/connector';
 import { startWebhooks, stopWebhooks } from './services/integrations/webhooks';
+import { isStoreBuild as detectStoreBuild } from './build-flavor';
 import { applyDemoSeed } from './demo/seed';
 import { fallBackToLive, modeSwitchArguments } from './demo/startup';
 
@@ -167,17 +172,8 @@ if (process.platform === 'win32') {
   app.commandLine.appendSwitch('disable-gpu-sandbox');
 }
 
-// Mac App Store builds: Electron sets process.mas = true inside the MAS sandbox.
-// MAS_BUILD=1 is the build-time fallback (dev/CI).
-const isMasBuild =
-  process.env.MAS_BUILD === '1' || (process as NodeJS.Process & { mas?: boolean }).mas === true;
-
-// MSIX apps install under WindowsApps; check path for runtime detection.
-const isMsixBuild =
-  process.platform === 'win32' && process.execPath.toLowerCase().includes('windowsapps');
-
 // Either store build: skip third-party auto-updater entirely.
-const isStoreBuild = isMasBuild || isMsixBuild;
+const isStoreBuild = detectStoreBuild();
 const UNPACKED_DEV_MARKER = 'flo-unpacked-dev.marker';
 
 log.initialize();
@@ -1683,7 +1679,7 @@ async function initialize(): Promise<void> {
         cloudSync.start();
         telemetry.start();
         startPostHog();
-        googleDrive.start();
+        startCloudBackup();
         startWebhooks();
       }
       // Local only, so it runs in Demo mode too.
@@ -2032,7 +2028,8 @@ const cleanupCoordinator = createShutdownCoordinator(
     { name: 'webhooks', run: () => stopWebhooks(), blocksDatabase: true },
     { name: 'telemetry', run: () => telemetry.stop(), blocksDatabase: true },
     { name: 'posthog', run: () => stopPostHog(), blocksDatabase: true },
-    { name: 'Google Drive', run: () => googleDrive.stop(), blocksDatabase: true },
+    { name: 'cloud backup on quit', run: () => backupCloudOnGracefulQuit(), blocksDatabase: true },
+    { name: 'cloud backup', run: () => stopCloudBackup(), blocksDatabase: true },
     { name: 'local backup', run: () => localBackup.stop(), blocksDatabase: true },
     { name: 'WhatsApp', run: () => shutdownWhatsApp(), blocksDatabase: true },
     { name: 'shutdown backup', run: () => backupOnShutdown(), blocksDatabase: true },

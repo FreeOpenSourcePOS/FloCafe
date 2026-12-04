@@ -26,6 +26,7 @@ import { Ltr } from '@/components/layout/Ltr';
 import { Button } from '@/components/ui/button';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
 import { LocalBackupCard } from '@/components/settings/LocalBackupCard';
+import { CloudBackupCard } from '@/components/settings/CloudBackupCard';
 import {
   Dialog,
   DialogContent,
@@ -128,6 +129,7 @@ export type PinGate =
 export interface DatabaseSettingsTabProps {
   isOwner: boolean;
   canManageGoogleDrive?: boolean;
+  canManageDropbox?: boolean;
   masterPinStatus: MasterPinStatus;
   backups: BackupInfo[];
   backupsLoading: boolean;
@@ -252,6 +254,7 @@ function formatBackupSize(bytes: number): string {
 export function DatabaseSettingsTab({
   isOwner,
   canManageGoogleDrive = isOwner,
+  canManageDropbox = false,
   masterPinStatus,
   backups,
   backupsLoading,
@@ -323,6 +326,7 @@ export function DatabaseSettingsTab({
 
   return (
     <SettingsTabShell title={t('tabBackupData')}>
+      <CloudBackupCard canManageDropbox={canManageDropbox} />
       <LocalBackupCard />
 
       {/* Database Export */}

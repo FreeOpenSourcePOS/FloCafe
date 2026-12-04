@@ -86,5 +86,7 @@
   "manualSent": "ありがとうございます。店舗が参照番号 {reference} を確認します。",
   "err.reference": "支払いの参照番号を入力してください（英数字 3〜64 文字）。",
   "err.reference_used": "この参照番号はすでに使用されています。",
-  "err.payment_closed": "この支払いはすでに受付を終了しています。スタッフにお尋ねください。"
+  "err.payment_closed": "この支払いはすでに受付を終了しています。スタッフにお尋ねください。",
+  "addonMaximum": "アドオンの上限: {count}",
+  "groupMaximum": "アドオングループは上限に達しています"
 }

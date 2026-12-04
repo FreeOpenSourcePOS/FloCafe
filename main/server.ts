@@ -40,6 +40,8 @@ import { setServerPort } from './server-state';
 import { changeContextMiddleware, setRefusalObserver } from './services/change-context';
 import { observeApprovalRefusal } from './services/approval-audit';
 import { isDemoMode } from './demo/runtime';
+import { isStoreBuild } from './build-flavor';
+import { isOfflineMode } from './services/offline-mode';
 export { getServerPort, getLocalIP, getAllLocalIPs } from './server-state';
 
 let server: http.Server | null = null;
@@ -288,6 +290,8 @@ export function startServer(): Promise<void> {
         db: db.ok ? 'ok' : db.error,
         service: 'Flo Local API',
         demo: isDemoMode(),
+        store_build: isStoreBuild(),
+        offline: isOfflineMode(),
         version: process.env.npm_package_version || '2.4.7',
         timestamp: new Date().toISOString(),
       });

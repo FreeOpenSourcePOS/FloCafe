@@ -86,5 +86,7 @@
   "manualSent": "Thanks. The restaurant will check payment reference {reference}.",
   "err.reference": "Enter the reference from your payment (3 to 64 letters or numbers).",
   "err.reference_used": "This reference has already been used.",
-  "err.payment_closed": "This payment is no longer open. Please ask a member of staff."
+  "err.payment_closed": "This payment is no longer open. Please ask a member of staff.",
+  "addonMaximum": "Add-on maximum: {count}",
+  "groupMaximum": "The add-on group is full"
 }

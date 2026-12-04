@@ -86,5 +86,7 @@
   "manualSent": "감사합니다. 매장에서 결제 참조 번호 {reference}을(를) 확인합니다.",
   "err.reference": "결제 참조 번호를 입력하세요(영문자 또는 숫자 3~64자).",
   "err.reference_used": "이미 사용된 참조 번호입니다.",
-  "err.payment_closed": "이 결제는 더 이상 열려 있지 않습니다. 직원에게 문의하세요."
+  "err.payment_closed": "이 결제는 더 이상 열려 있지 않습니다. 직원에게 문의하세요.",
+  "addonMaximum": "추가 옵션 최대 수량: {count}",
+  "groupMaximum": "추가 옵션 그룹이 가득 찼습니다"
 }

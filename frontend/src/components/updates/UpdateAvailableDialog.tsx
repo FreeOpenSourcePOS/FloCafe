@@ -19,6 +19,7 @@ import { useUpdateStatus } from '@/hooks/useUpdateStatus';
 import { useAutoUpdateCheck } from '@/hooks/useAutoUpdateCheck';
 import { tenantCan } from '@/lib/permissions';
 import { useAuthStore } from '@/store/auth';
+import { SupportFloCafeCard } from '@/components/support/SupportFloCafe';
 
 export default function UpdateAvailableDialog() {
   const t = useTranslations('update');
@@ -62,6 +63,8 @@ export default function UpdateAvailableDialog() {
           </DialogTitle>
           <DialogDescription>{t('availableDescription', { version })}</DialogDescription>
         </DialogHeader>
+
+        <SupportFloCafeCard />
 
         {autoCheck.supported && (
           <label

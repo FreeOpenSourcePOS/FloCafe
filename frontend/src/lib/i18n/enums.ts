@@ -156,6 +156,7 @@ export const PERMISSION_LABEL_KEYS = {
   'cloud.manage': 'cloudDrive',
   'cloud.account.manage': 'cloudAccountData',
   'google-drive.manage': 'googleDrive',
+  'dropbox.manage': 'dropboxManage',
   'offline-mode.manage': 'offlineMode',
   'demo-mode.manage': 'demoMode',
   'integrations.manage': 'integrationsManage',

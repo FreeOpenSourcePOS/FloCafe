@@ -86,5 +86,7 @@
   "manualSent": "Gracias. El restaurante comprobará la referencia de pago {reference}.",
   "err.reference": "Escriba la referencia de su pago (de 3 a 64 letras o números).",
   "err.reference_used": "Esta referencia ya se usó.",
-  "err.payment_closed": "Este pago ya no está abierto. Consulte con el personal."
+  "err.payment_closed": "Este pago ya no está abierto. Consulte con el personal.",
+  "addonMaximum": "Máximo de extras: {count}",
+  "groupMaximum": "El grupo de extras está completo"
 }

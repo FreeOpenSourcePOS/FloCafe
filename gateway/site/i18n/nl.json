@@ -86,5 +86,7 @@
   "manualSent": "Bedankt. Het restaurant controleert betalingsreferentie {reference}.",
   "err.reference": "Vul de referentie van uw betaling in (3 tot 64 letters of cijfers).",
   "err.reference_used": "Deze referentie is al gebruikt.",
-  "err.payment_closed": "Deze betaling staat niet meer open. Vraag het personeel."
+  "err.payment_closed": "Deze betaling staat niet meer open. Vraag het personeel.",
+  "addonMaximum": "Maximaal aantal extra's: {count}",
+  "groupMaximum": "De extra's-groep is vol"
 }

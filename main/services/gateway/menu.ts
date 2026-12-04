@@ -108,6 +108,7 @@ export function buildPublicMenu(): PublicMenu {
       name: addon.name,
       price: Number(addon.price),
       available: inStock(addon),
+      max_quantity: addon.max_quantity === null ? null : Number(addon.max_quantity),
     })),
   }));
 

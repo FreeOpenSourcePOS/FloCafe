@@ -86,5 +86,7 @@
   "manualSent": "Terima kasih. Restoran akan memeriksa referensi pembayaran {reference}.",
   "err.reference": "Masukkan referensi pembayaran Anda (3 sampai 64 huruf atau angka).",
   "err.reference_used": "Referensi ini sudah dipakai.",
-  "err.payment_closed": "Pembayaran ini sudah tidak terbuka. Silakan tanya staf."
+  "err.payment_closed": "Pembayaran ini sudah tidak terbuka. Silakan tanya staf.",
+  "addonMaximum": "Maksimum tambahan: {count}",
+  "groupMaximum": "Grup tambahan sudah penuh"
 }

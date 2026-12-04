@@ -86,5 +86,7 @@
   "manualSent": "謝謝。餐廳將核對付款參考編號 {reference}。",
   "err.reference": "請輸入您的付款參考編號（3 到 64 個字母或數字）。",
   "err.reference_used": "此參考編號已被使用。",
-  "err.payment_closed": "此付款已不再開放。請詢問工作人員。"
+  "err.payment_closed": "此付款已不再開放。請詢問工作人員。",
+  "addonMaximum": "加購項目上限：{count}",
+  "groupMaximum": "加購項目群組已滿"
 }

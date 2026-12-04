@@ -1352,7 +1352,14 @@
     "floorContinueOrder": "繼續點單",
     "floorDiscardTitle": "要開始新訂單嗎？",
     "floorDiscardMessage": "將移除 {count} 項未送出的品項。若要保留，請先返回並送出或暫存此訂單。",
-    "floorDiscardConfirm": "捨棄品項"
+    "floorDiscardConfirm": "捨棄品項",
+    "addonMaximumReached": "此加料最多限 {count, number} 份",
+    "addonLimitedByStock": "受可用庫存限制",
+    "addonLimitedByMaximum": "加料上限：{count, number}",
+    "addonLimitedByGroup": "加料群組已滿",
+    "addonRunningPrice": "{name} ×{count, number}（+{price}）",
+    "decreaseAddonQuantity": "減少 {name} 的數量",
+    "increaseAddonQuantity": "增加 {name} 的數量"
   },
   "printTest": {
     "amt": "金額",
@@ -1758,7 +1765,13 @@
     "parentCategory": "父類別",
     "parentCategoryNone": "無（頂層類別）",
     "fieldGoesToKitchen": "送至廚房",
-    "fieldGoesToKitchenHint": "瓶裝飲料等現成商品請關閉。它們仍照常銷售、課稅並開立收據，但不會出現在廚房顯示器或廚房單據上。"
+    "fieldGoesToKitchenHint": "瓶裝飲料等現成商品請關閉。它們仍照常銷售、課稅並開立收據，但不會出現在廚房顯示器或廚房單據上。",
+    "addonAllowMultipleQuantitiesHint": "範例：讓員工可選擇 3 份額外濃縮，而不必重複新增三次相同選項。",
+    "addonMaxQuantity": "每項上限",
+    "addonNoMaximum": "不限",
+    "addonMaxQuantityInvalid": "每項的最大數量必須是不小於 1 的整數，或留空表示不限制。",
+    "addonQuantityOn": "數量已開啟",
+    "addonQuantityOff": "數量已關閉"
   },
   "productAnalytics": {
     "title": "幫我們決定下一步要做什麼",
@@ -2839,7 +2852,23 @@
     "tabOnlineOrdering": "線上訂購",
     "onlineOrderingTitle": "線上訂購",
     "onlineOrderingHint": "選擇如何接收來自收銀台以外的訂單。",
-    "tabAi": "AI 助理"
+    "tabAi": "AI 助理",
+    "cloudBackupConnected": "已連線",
+    "cloudBackupDisconnected": "未連線",
+    "cloudBackupFailureBanner": "雲端備份多次失敗，需要處理。",
+    "cloudBackupJobState": "備份工作：{state}",
+    "cloudBackupLoadFailed": "無法載入備份狀態",
+    "cloudBackupLocalSafetyCopies": "暫存上傳檔案，以及遷移前、還原前的安全副本一律保留在這台電腦上。",
+    "cloudBackupsHint": "在同一處查看本機、Google Drive 與 Dropbox 的備份狀態。",
+    "cloudBackupsTitle": "備份",
+    "cloudBackupUnencryptedWarning": "這是資料庫的完整副本，FloCafe 不會將其加密。任何能存取該雲端帳戶的人都能讀取顧客、員工與設定資料。",
+    "dropboxBackupQueued": "Dropbox 備份已加入佇列",
+    "dropboxAppFolderHint": "僅使用 FloCafe 的 Dropbox 應用程式資料夾。備份不會在用戶端加密。",
+    "dropboxConnect": "連線 Dropbox",
+    "dropboxConnected": "Dropbox 已連線",
+    "dropboxDisconnect": "中斷連線",
+    "dropboxDisconnected": "Dropbox 已中斷連線",
+    "dropboxNotConfigured": "此版本未設定 Dropbox。"
   },
   "setup": {
     "alreadyCompleted": "此安裝已完成設定。正在跳轉到登入…",
@@ -3094,7 +3123,8 @@
       "channelOrdersManage": "管理通路訂單",
       "aiUse": "使用 AI 助理",
       "aiManage": "設定 AI 助理及其供應商金鑰",
-      "onlinePaymentsManage": "設定線上付款"
+      "onlinePaymentsManage": "設定線上付款",
+      "dropboxManage": "連線並管理 Dropbox 備份"
     },
     "editorSubtitle": "設定角色預設值，或為單一位員工建立例外。變更會從他的下一個操作開始生效。",
     "roleDefaultsTab": "角色預設值",
@@ -3966,7 +3996,8 @@
       "gateway": "線上點餐閘道",
       "table_qr": "桌號 QR 碼",
       "table_assist": "顧客需求",
-      "online_payment": "線上付款"
+      "online_payment": "線上付款",
+      "dropbox": "Dropbox 備份"
     },
     "verb": {
       "created": "已建立",
@@ -4597,5 +4628,25 @@
     "title": "線上付款",
     "unverified": "未驗證 - 無法啟用",
     "webhookSecret": "Webhook 簽署密鑰（僅可寫入）"
+  },
+  "supportFloCafe": {
+    "donate": "捐款",
+    "title": "讓 FloCafe 對每家咖啡店永遠免費。",
+    "promise": "FloCafe 將永遠免費使用。這是承諾，而非偶然：維持免費需要真金白銀與真實的人力。",
+    "whyTitle": "為什麼重要",
+    "whyBody": "小咖啡店靠微薄的利潤運作。依終端機、依月份或依功能收費的 POS，可能悄悄吃掉原本要付給咖啡師的利潤。FloCafe 的存在，就是讓店主不必做這樣的選擇。",
+    "paysTitle": "您的支持用在哪裡",
+    "paysBody": "免費軟體也有開銷：修復錯誤與發布更新的時間、程式碼簽署憑證與商店費用、建置與發布基礎設施、在真實印表機與硬體上的測試、翻譯成 {count, number} 種語言、安全性審查、文件，以及繁忙營業時的協助。",
+    "howFarTitle": "能走多遠",
+    "howFarBody": "大多數使用 FloCafe 的人從未捐款，這完全沒關係。但少數人的小額捐款，能讓它為所有人持續運作。如果 FloCafe 為您節省了時間或金錢，請考慮回饋，即使只有一次、金額很小也好。",
+    "thanks": "感謝您使用為分享而生的軟體經營咖啡店。",
+    "cardTitle": "支持 FloCafe",
+    "cardDescription": "協助資助讓 FloCafe 維持免費、安全、多語言且經過完整測試的工作。",
+    "learnMore": "了解更多",
+    "openFailed": "無法開啟支持連結",
+    "updateThanksTitle": "感謝您更新 FloCafe",
+    "updateThanksBody": "此次更新得益於支持咖啡店免費軟體的人們。",
+    "maybeLater": "稍後再說",
+    "dontRemind": "不再提醒"
   }
 }

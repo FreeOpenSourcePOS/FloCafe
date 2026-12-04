@@ -16,7 +16,11 @@ import { runHealthCheck, applySafeFixes } from '../services/schema-health';
 import { isMasterPinAvailable, isMasterPinSet, resetMasterPin } from '../services/master-pin';
 import { clearJWTSecretCache } from '../security/jwt-secret';
 import { getHttpRequestSignal } from '../shutdown';
-import { googleDrive } from '../services/google-drive';
+import {
+  completeCloudBackupDatabaseRestore,
+  prepareCloudBackupForDatabaseRestore,
+  releaseCloudBackupDatabaseRestore,
+} from '../services/cloud-backup';
 import { isSupportedCurrencyCode } from '../../shared/currencies';
 import {
   LOCAL_BACKUP_RETENTION,
@@ -251,7 +255,7 @@ router.post(
 
     let restorePrepared = false;
     try {
-      await googleDrive.prepareForDatabaseRestore();
+      await prepareCloudBackupForDatabaseRestore();
       restorePrepared = true;
       const actor = captureAuditActor(requestUserId(req));
       const keepLocalBackup = isLocalBackupEnabled();
@@ -266,7 +270,7 @@ router.post(
       } else {
         setLocalBackupEnabled(false);
       }
-      const cleanup = googleDrive.completeDatabaseRestore();
+      const cleanup = completeCloudBackupDatabaseRestore();
       clearUserAuthCache();
       clearInMemoryRevokedTokens();
       clearJWTSecretCache();
@@ -298,7 +302,7 @@ router.post(
       console.error('[DB Tools] currency reset error:', error);
       res.status(500).json({ error: 'Currency reset failed' });
     } finally {
-      if (restorePrepared) googleDrive.releaseDatabaseRestore();
+      if (restorePrepared) releaseCloudBackupDatabaseRestore();
     }
   }),
 );
@@ -315,7 +319,7 @@ router.post(
     try {
       // The owner's typed INITIALIZE may discard a Drive restore boundary that can
       // never resolve on its own; the reset invalidates Drive state either way.
-      await googleDrive.prepareForDatabaseRestore({ discardUnresolvedBoundary: true });
+      await prepareCloudBackupForDatabaseRestore({ discardUnresolvedBoundary: true });
       restorePrepared = true;
       const actor = captureAuditActor(requestUserId(req));
       const keepLocalBackup = isLocalBackupEnabled();
@@ -326,7 +330,7 @@ router.post(
       } else {
         setLocalBackupEnabled(false);
       }
-      const cleanup = googleDrive.completeDatabaseRestore();
+      const cleanup = completeCloudBackupDatabaseRestore();
       clearUserAuthCache();
       clearInMemoryRevokedTokens();
       clearJWTSecretCache();
@@ -343,7 +347,7 @@ router.post(
       console.error('[DB Tools] initialize error:', error);
       res.status(500).json({ error: 'Initialize failed' });
     } finally {
-      if (restorePrepared) googleDrive.releaseDatabaseRestore();
+      if (restorePrepared) releaseCloudBackupDatabaseRestore();
     }
   }),
 );

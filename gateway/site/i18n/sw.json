@@ -86,5 +86,7 @@
   "manualSent": "Asante. Mgahawa utakagua kumbukumbu ya malipo {reference}.",
   "err.reference": "Weka kumbukumbu ya malipo yako (herufi au tarakimu 3 hadi 64).",
   "err.reference_used": "Kumbukumbu hii tayari imetumika.",
-  "err.payment_closed": "Malipo haya hayako wazi tena. Tafadhali muulize mhudumu."
+  "err.payment_closed": "Malipo haya hayako wazi tena. Tafadhali muulize mhudumu.",
+  "addonMaximum": "Kiwango cha juu cha nyongeza: {count}",
+  "groupMaximum": "Kundi la nyongeza limejaa"
 }

@@ -86,5 +86,7 @@
   "manualSent": "Teşekkürler. Restoran {reference} ödeme referansını kontrol edecek.",
   "err.reference": "Ödemenizin referansını girin (3 ile 64 arasında harf veya rakam).",
   "err.reference_used": "Bu referans zaten kullanıldı.",
-  "err.payment_closed": "Bu ödeme artık açık değil. Lütfen personele sorun."
+  "err.payment_closed": "Bu ödeme artık açık değil. Lütfen personele sorun.",
+  "addonMaximum": "Ek ürün azami sayısı: {count}",
+  "groupMaximum": "Ek ürün grubu dolu"
 }

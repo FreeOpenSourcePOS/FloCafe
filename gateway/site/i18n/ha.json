@@ -86,5 +86,7 @@
   "manualSent": "Na gode. Gidan abinci zai duba lambar tunanin biyan kuɗi {reference}.",
   "err.reference": "Shigar da lambar tunanin biyan kuɗinka (haruffa ko lambobi 3 zuwa 64).",
   "err.reference_used": "An riga an yi amfani da wannan lambar.",
-  "err.payment_closed": "Wannan biyan kuɗi ba a buɗe yake ba yanzu. Da fatan za a tambayi ma'aikaci."
+  "err.payment_closed": "Wannan biyan kuɗi ba a buɗe yake ba yanzu. Da fatan za a tambayi ma'aikaci.",
+  "addonMaximum": "Mafi yawan add-on: {count}",
+  "groupMaximum": "Rukunin add-on ya cika"
 }

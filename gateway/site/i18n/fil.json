@@ -86,5 +86,7 @@
   "manualSent": "Salamat. Susuriin ng restawran ang payment reference na {reference}.",
   "err.reference": "Ilagay ang reference ng iyong bayad (3 hanggang 64 na letra o numero).",
   "err.reference_used": "Nagamit na ang reference na ito.",
-  "err.payment_closed": "Hindi na bukas ang bayad na ito. Magtanong sa staff."
+  "err.payment_closed": "Hindi na bukas ang bayad na ito. Magtanong sa staff.",
+  "addonMaximum": "Pinakamaraming add-on: {count}",
+  "groupMaximum": "Puno na ang grupo ng add-on"
 }

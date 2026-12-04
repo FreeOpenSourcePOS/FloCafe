@@ -60,3 +60,12 @@ if (driveClientId && driveClientSecret) {
     'utf8',
   );
 }
+
+const dropboxAppKey = process.env.DROPBOX_APP_KEY?.trim();
+if (dropboxAppKey) {
+  fs.writeFileSync(
+    path.join(__dirname, '../dist/dropbox-client.json'),
+    JSON.stringify({ appKey: dropboxAppKey }, null, 2),
+    'utf8',
+  );
+}

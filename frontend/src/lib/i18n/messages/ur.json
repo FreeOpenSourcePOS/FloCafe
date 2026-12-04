@@ -1352,7 +1352,14 @@
     "floorContinueOrder": "آرڈر جاری رکھیں",
     "floorDiscardTitle": "نیا آرڈر شروع کریں؟",
     "floorDiscardMessage": "{count} نہ بھیجی گئی اشیاء ہٹا دی جائیں گی۔ انہیں رکھنے کے لیے واپس جا کر پہلے یہ آرڈر بھیجیں یا ہولڈ کریں۔",
-    "floorDiscardConfirm": "اشیاء ہٹائیں"
+    "floorDiscardConfirm": "اشیاء ہٹائیں",
+    "addonMaximumReached": "یہ ایڈ آن {count, number} تک محدود ہے",
+    "addonLimitedByStock": "دستیاب اسٹاک سے محدود",
+    "addonLimitedByMaximum": "ایڈ آن کی زیادہ سے زیادہ حد: {count, number}",
+    "addonLimitedByGroup": "ایڈ آن گروپ بھر چکا ہے",
+    "addonRunningPrice": "{name} ×{count, number} (+{price})",
+    "decreaseAddonQuantity": "{name} کی مقدار کم کریں",
+    "increaseAddonQuantity": "{name} کی مقدار بڑھائیں"
   },
   "printTest": {
     "amt": "رقم",
@@ -1758,7 +1765,13 @@
     "parentCategory": "بنیادی زمرہ",
     "parentCategoryNone": "کوئی نہیں (اعلیٰ سطح)",
     "fieldGoesToKitchen": "باورچی خانے میں جاتا ہے",
-    "fieldGoesToKitchenHint": "بوتل بند مشروبات جیسی تیار اشیا کے لیے بند کریں۔ یہ معمول کے مطابق بکتی، ٹیکس اور رسید میں آتی ہیں، مگر کچن ڈسپلے یا کچن ٹکٹ پر ظاہر نہیں ہوتیں۔"
+    "fieldGoesToKitchenHint": "بوتل بند مشروبات جیسی تیار اشیا کے لیے بند کریں۔ یہ معمول کے مطابق بکتی، ٹیکس اور رسید میں آتی ہیں، مگر کچن ڈسپلے یا کچن ٹکٹ پر ظاہر نہیں ہوتیں۔",
+    "addonAllowMultipleQuantitiesHint": "مثال: ایک ہی آپشن تین بار شامل کیے بغیر عملے کو 3 اضافی شاٹ منتخب کرنے دیں۔",
+    "addonMaxQuantity": "ہر ایک کی زیادہ سے زیادہ حد",
+    "addonNoMaximum": "کوئی حد نہیں",
+    "addonMaxQuantityInvalid": "ہر ایک کی زیادہ سے زیادہ تعداد 1 یا اس سے زیادہ پورا عدد ہونی چاہیے، یا بغیر حد کے خالی چھوڑ دیں۔",
+    "addonQuantityOn": "مقدار آن",
+    "addonQuantityOff": "مقدار آف"
   },
   "productAnalytics": {
     "title": "اگلا کیا بنائیں، یہ طے کرنے میں ہماری مدد کریں",
@@ -2839,7 +2852,23 @@
     "tabOnlineOrdering": "آن لائن آرڈرنگ",
     "onlineOrderingTitle": "آن لائن آرڈرنگ",
     "onlineOrderingHint": "منتخب کریں کہ کاؤنٹر سے باہر سے آنے والے آرڈر کیسے لیے جائیں۔",
-    "tabAi": "AI اسسٹنٹ"
+    "tabAi": "AI اسسٹنٹ",
+    "cloudBackupConnected": "منسلک",
+    "cloudBackupDisconnected": "منسلک نہیں",
+    "cloudBackupFailureBanner": "کلاؤڈ بیک اپ بار بار ناکام ہوئے ہیں اور توجہ درکار ہے۔",
+    "cloudBackupJobState": "بیک اپ جاب: {state}",
+    "cloudBackupLoadFailed": "بیک اپ کی کیفیت لوڈ نہیں ہو سکی",
+    "cloudBackupLocalSafetyCopies": "عارضی اپ لوڈ فائلیں اور منتقلی و بحالی سے پہلے کی حفاظتی کاپیاں ہمیشہ اسی کمپیوٹر پر رہتی ہیں۔",
+    "cloudBackupsHint": "مقامی، Google Drive اور Dropbox بیک اپ کی کیفیت ایک جگہ۔",
+    "cloudBackupsTitle": "بیک اپس",
+    "cloudBackupUnencryptedWarning": "یہ آپ کے ڈیٹا بیس کی مکمل کاپی ہے اور FloCafe اسے خفیہ نہیں کرتا۔ کلاؤڈ اکاؤنٹ تک رسائی رکھنے والا کوئی بھی شخص گاہکوں، عملے اور ترتیبات کا ڈیٹا پڑھ سکتا ہے۔",
+    "dropboxBackupQueued": "Dropbox بیک اپ قطار میں ہے",
+    "dropboxAppFolderHint": "صرف FloCafe کا Dropbox ایپ فولڈر استعمال کرتا ہے۔ بیک اپ کلائنٹ کی طرف سے خفیہ نہیں کیے جاتے۔",
+    "dropboxConnect": "Dropbox کنیکٹ کریں",
+    "dropboxConnected": "Dropbox منسلک ہے",
+    "dropboxDisconnect": "منقطع کریں",
+    "dropboxDisconnected": "Dropbox منقطع ہے",
+    "dropboxNotConfigured": "اس بلڈ کے لیے Dropbox ترتیب نہیں دیا گیا۔"
   },
   "setup": {
     "alreadyCompleted": "اس انسٹال کا سیٹ اپ پہلے ہی مکمل ہو چکا ہے۔ سائن ان پر بھیج رہا ہے…",
@@ -3094,7 +3123,8 @@
       "channelOrdersManage": "چینل کے آرڈرز کا انتظام کریں",
       "aiUse": "AI اسسٹنٹ استعمال کریں",
       "aiManage": "AI اسسٹنٹ اور اس کی فراہم کنندہ کلید ترتیب دیں",
-      "onlinePaymentsManage": "آن لائن ادائیگیاں ترتیب دیں"
+      "onlinePaymentsManage": "آن لائن ادائیگیاں ترتیب دیں",
+      "dropboxManage": "Dropbox بیک اپ کنیکٹ اور منظم کریں"
     },
     "editorSubtitle": "کردار کی طے شدہ ترتیبات ترتیب دیں یا ایک ملازم کے لیے استثنیٰ کریں۔ تبدیلیاں اس کے اگلے عمل پر لاگو ہوں گی۔",
     "roleDefaultsTab": "کردار کی طے شدہ ترتیبات",
@@ -3966,7 +3996,8 @@
       "gateway": "آن لائن آرڈر گیٹ وے",
       "table_qr": "میز کا QR کوڈ",
       "table_assist": "گاہک کی درخواست",
-      "online_payment": "آن لائن ادائیگیاں"
+      "online_payment": "آن لائن ادائیگیاں",
+      "dropbox": "Dropbox بیک اپ"
     },
     "verb": {
       "created": "بنایا گیا",
@@ -4597,5 +4628,25 @@
     "title": "آن لائن ادائیگیاں",
     "unverified": "غیر تصدیق شدہ - فعال نہیں کیا جا سکتا",
     "webhookSecret": "ویب ہک دستخطی راز (صرف تحریر کے لیے)"
+  },
+  "supportFloCafe": {
+    "donate": "عطیہ کریں",
+    "title": "FloCafe کو ہر کیفے کے لیے مفت رکھیں۔",
+    "promise": "FloCafe ہمیشہ مفت رہے گا۔ یہ ایک وعدہ ہے، اتفاق نہیں: اسے مفت رکھنے کے لیے حقیقی پیسہ اور حقیقی لوگ درکار ہیں۔",
+    "whyTitle": "یہ کیوں اہم ہے",
+    "whyBody": "ایک چھوٹا کیفے کم منافع پر چلتا ہے۔ فی ٹرمینل، فی ماہ یا فی فیچر چارج کرنے والا POS اس منافع کو خاموشی سے کھا سکتا ہے جس سے بیرسٹا کو تنخواہ ملتی ہے۔ FloCafe اس لیے ہے کہ مالک کو کبھی یہ انتخاب نہ کرنا پڑے۔",
+    "paysTitle": "آپ کی معاونت کس کام آتی ہے",
+    "paysBody": "مفت سافٹ ویئر کے بھی اخراجات ہوتے ہیں: خامیاں دور کرنے اور اپ ڈیٹس جاری کرنے کا وقت، کوڈ سائننگ سرٹیفکیٹس اور اسٹور فیس، بلڈ اور ریلیز کا بنیادی ڈھانچہ، حقیقی پرنٹرز اور ہارڈویئر پر جانچ، {count, number} زبانوں میں ترجمے، سکیورٹی جائزے، دستاویزات اور مصروف سروس کے دوران مدد۔",
+    "howFarTitle": "یہ کہاں تک جاتا ہے",
+    "howFarBody": "FloCafe استعمال کرنے والے زیادہ تر لوگ کچھ نہیں دیتے، اور یہ ٹھیک ہے۔ لیکن چند لوگ تھوڑا دے کر اسے سب کے لیے چلتا رکھتے ہیں۔ اگر FloCafe آپ کا وقت یا پیسہ بچاتا ہے تو ایک بار ہی سہی، تھوڑی رقم ہی سہی، کچھ لوٹانے پر غور کریں۔",
+    "thanks": "بانٹنے کے لیے بنائی گئی چیز سے اپنا کیفے چلانے کا شکریہ۔",
+    "cardTitle": "FloCafe کی معاونت کریں",
+    "cardDescription": "اس کام کی مالی معاونت میں مدد کریں جو FloCafe کو مفت، محفوظ، ترجمہ شدہ اور جانچا ہوا رکھتا ہے۔",
+    "learnMore": "مزید جانیں",
+    "openFailed": "معاونت کا لنک نہیں کھل سکا",
+    "updateThanksTitle": "FloCafe اپ ڈیٹ کرنے کا شکریہ",
+    "updateThanksBody": "یہ اپ ڈیٹ ان لوگوں کی بدولت ممکن ہوا جو کیفے کے لیے مفت سافٹ ویئر کی معاونت کرتے ہیں۔",
+    "maybeLater": "شاید بعد میں",
+    "dontRemind": "مجھے یاد نہ دلائیں"
   }
 }

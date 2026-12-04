@@ -413,7 +413,11 @@ export default function ScheduledOrdersDrawer({
                 </span>
                 {item.addons && item.addons.length > 0 && (
                   <span className="ms-1 text-muted-foreground">
-                    (+{item.addons.map((a) => a.name).join(', ')})
+                    (+
+                    {item.addons
+                      .map((a) => `${a.name}${(a.quantity || 1) > 1 ? ` ×${a.quantity}` : ''}`)
+                      .join(', ')}
+                    )
                   </span>
                 )}
               </div>

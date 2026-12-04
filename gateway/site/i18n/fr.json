@@ -86,5 +86,7 @@
   "manualSent": "Merci. Le restaurant vérifiera la référence de paiement {reference}.",
   "err.reference": "Saisissez la référence de votre paiement (3 à 64 lettres ou chiffres).",
   "err.reference_used": "Cette référence a déjà été utilisée.",
-  "err.payment_closed": "Ce paiement n'est plus ouvert. Veuillez demander au personnel."
+  "err.payment_closed": "Ce paiement n'est plus ouvert. Veuillez demander au personnel.",
+  "addonMaximum": "Maximum de suppléments : {count}",
+  "groupMaximum": "Le groupe de suppléments est complet"
 }

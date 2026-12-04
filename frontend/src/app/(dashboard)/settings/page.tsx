@@ -116,6 +116,7 @@ import {
 } from '@/components/settings/DatabaseSettingsTab';
 import { Toggle } from '@/components/settings/Toggle';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
+import { SupportFloCafeCard } from '@/components/support/SupportFloCafe';
 import { QrMenuSettingsTab } from '@/components/settings/QrMenuSettingsTab';
 import { CountersSettingsTab } from '@/components/settings/CountersSettingsTab';
 import { CustomersSettingsTab } from '@/components/settings/CustomersSettingsTab';
@@ -463,6 +464,7 @@ export default function SettingsPage() {
   const canManageMobileAccess = tenantCan(currentTenant, 'mobile-access.manage');
   const canManageCloud = tenantCan(currentTenant, 'cloud.manage');
   const canManageGoogleDrive = tenantCan(currentTenant, 'google-drive.manage');
+  const canManageDropbox = tenantCan(currentTenant, 'dropbox.manage');
   const canManageCatalog = tenantCan(currentTenant, 'catalog.manage');
   const canImportCustomers = tenantCan(currentTenant, 'customers.create');
   const canManageQrMenu = canManageCatalog || canManageGoogleDrive;
@@ -7042,6 +7044,7 @@ export default function SettingsPage() {
             <DatabaseSettingsTab
               isOwner={canManageDatabase}
               canManageGoogleDrive={canManageGoogleDrive}
+              canManageDropbox={canManageDropbox}
               masterPinStatus={masterPinStatus}
               backups={backups}
               backupsLoading={backupsLoading}
@@ -7676,6 +7679,7 @@ export default function SettingsPage() {
           {/* Software Updates tab */}
           <TabsContent value="updates">
             <SettingsTabShell>
+              <SupportFloCafeCard />
               <div
                 data-setting-section="software-updates"
                 className="bg-card rounded-xl border border-border p-6"

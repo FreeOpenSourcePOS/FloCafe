@@ -23,6 +23,12 @@ import {
   getGoogleDriveErrorCode,
   googleDrive,
 } from '../services/google-drive';
+import { DROPBOX_RESTORE_CONFIRMATION, dropbox, getDropboxErrorCode } from '../services/dropbox';
+import {
+  getCloudBackupStatus,
+  suspendCloudBackupForOfflineMode,
+  updateCloudBackupSchedule,
+} from '../services/cloud-backup';
 import {
   requireAnyPermission,
   requirePermission,
@@ -99,7 +105,7 @@ import {
   getChargeDefinitions,
   normalizeChargeDefinitions,
 } from '../services/charges';
-import { recordAudit, recordStandaloneAudit } from '../services/audit-log';
+import { captureAuditActor, recordAudit, recordStandaloneAudit } from '../services/audit-log';
 import { auditedSettings } from '../services/settings-audit';
 
 const router = Router();
@@ -173,8 +179,8 @@ const SENSITIVE_SETTING_KEYS = new Set([
   'posthog_host',
 ]);
 
-function isGoogleDriveSettingKey(key: string): boolean {
-  return key.startsWith('google_drive_');
+function isCloudProviderSettingKey(key: string): boolean {
+  return key.startsWith('google_drive_') || key.startsWith('dropbox_');
 }
 
 const OPTIONAL_SETTING_DEFAULTS: Record<string, string> = {
@@ -241,7 +247,7 @@ function maskSetting(key: string, value: string): string {
 function publicSettingsShape(settings: Record<string, string>): Record<string, string> {
   const publicSettings: Record<string, string> = {};
   for (const [key, value] of Object.entries(settings)) {
-    if (isGoogleDriveSettingKey(key) || key === 'auth_clock_high_water_ms') continue;
+    if (isCloudProviderSettingKey(key) || key === 'auth_clock_high_water_ms') continue;
     publicSettings[key] = maskSetting(key, value);
   }
   if (publicSettings.bill_show_large_order_number === undefined) {
@@ -1538,6 +1544,32 @@ function googleDriveErrorResponse(res: Response, error: unknown): Response {
   return res.status(status).json({ error: code });
 }
 
+function dropboxErrorResponse(res: Response, error: unknown): Response {
+  const code = getDropboxErrorCode(error);
+  const status =
+    code === 'permission_denied'
+      ? 403
+      : code === 'conflict'
+        ? 409
+        : [
+              'warning_acknowledgement_required',
+              'restore_validation_failed',
+              'preferences_invalid',
+            ].includes(code)
+          ? 400
+          : ['offline', 'rate_limited'].includes(code)
+            ? 503
+            : [
+                  'configuration_unavailable',
+                  'secure_storage_unavailable',
+                  'not_connected',
+                  'reauth_required',
+                ].includes(code)
+              ? 409
+              : 502;
+  return res.status(status).json({ error: code });
+}
+
 const requireQrMenuPermission = requireAnyPermission('catalog.manage', 'google-drive.manage');
 
 router.get(
@@ -1828,6 +1860,175 @@ router.post(
   }),
 );
 
+const requireCloudBackupPermission = requireAnyPermission(
+  'database.manage',
+  'google-drive.manage',
+  'dropbox.manage',
+);
+
+router.get('/cloud-backup', requireCloudBackupPermission, (_req: Request, res: Response) => {
+  try {
+    return res.json(getCloudBackupStatus());
+  } catch {
+    return res.status(500).json({ error: 'cloud_backup_status_failed' });
+  }
+});
+
+router.put('/cloud-backup', requirePermission('database.manage'), (req: Request, res: Response) => {
+  try {
+    const schedule = updateCloudBackupSchedule(req.body || {});
+    recordStandaloneAudit({
+      action: 'settings.updated',
+      entityId: 'cloud_backup_schedule',
+      details: { operation: 'schedule_changed', schedule },
+    });
+    return res.json(getCloudBackupStatus());
+  } catch {
+    return res.status(400).json({ error: 'preferences_invalid' });
+  }
+});
+
+router.get('/dropbox', requirePermission('dropbox.manage'), (_req: Request, res: Response) => {
+  try {
+    return res.json(dropbox.getStatus());
+  } catch (error) {
+    return dropboxErrorResponse(res, error);
+  }
+});
+
+router.put('/dropbox', requirePermission('dropbox.manage'), (req: Request, res: Response) => {
+  try {
+    if (req.body?.warning_acknowledged === true) dropbox.acknowledgeWarning();
+    const status = dropbox.updatePreferences(req.body || {});
+    recordStandaloneAudit({ action: 'dropbox.updated', details: { operation: 'preferences' } });
+    return res.json(status);
+  } catch (error) {
+    return dropboxErrorResponse(res, error);
+  }
+});
+
+router.post(
+  '/dropbox/connect',
+  requirePermission('dropbox.manage'),
+  asyncHandler(async (req: Request, res: Response) => {
+    try {
+      const status = await trackHttpRequestWork(
+        req,
+        dropbox.connect(getHttpRequestSignal(req), req.body?.warning_acknowledged === true),
+      );
+      recordStandaloneAudit({ action: 'dropbox.connected' });
+      return res.json(status);
+    } catch (error) {
+      return dropboxErrorResponse(res, error);
+    }
+  }),
+);
+
+router.post(
+  '/dropbox/disconnect',
+  requirePermission('dropbox.manage'),
+  asyncHandler(async (_req: Request, res: Response) => {
+    try {
+      const status = await dropbox.disconnect();
+      recordStandaloneAudit({ action: 'dropbox.disconnected' });
+      return res.json(status);
+    } catch (error) {
+      return dropboxErrorResponse(res, error);
+    }
+  }),
+);
+
+router.post(
+  '/dropbox/backup-now',
+  requirePermission('dropbox.manage'),
+  (req: Request, res: Response) => {
+    try {
+      return res
+        .status(202)
+        .json(dropbox.startBackupJob('manual', req.body?.warning_acknowledged === true));
+    } catch (error) {
+      return dropboxErrorResponse(res, error);
+    }
+  },
+);
+
+router.get(
+  '/dropbox/jobs/:jobId',
+  requirePermission('dropbox.manage'),
+  (req: Request, res: Response) => {
+    const job = dropbox.getJob(req.params.jobId as string);
+    return job ? res.json({ job }) : res.status(404).json({ error: 'not_found' });
+  },
+);
+
+router.post(
+  '/dropbox/jobs/:jobId/cancel',
+  requirePermission('dropbox.manage'),
+  (req: Request, res: Response) => {
+    try {
+      return res.json(dropbox.cancelJob(req.params.jobId as string));
+    } catch (error) {
+      return dropboxErrorResponse(res, error);
+    }
+  },
+);
+
+router.get(
+  '/dropbox/backups',
+  requirePermission('dropbox.manage'),
+  asyncHandler(async (req: Request, res: Response) => {
+    try {
+      const pagination = parseBackupPaginationQuery(req.query.limit, req.query.cursor);
+      return res.json(await dropbox.listRemoteBackupsPage(pagination));
+    } catch (error: unknown) {
+      if ((error as { code?: string })?.code === 'ERR_INVALID_BACKUP_PAGINATION')
+        return res.status(400).json({ error: 'invalid_pagination' });
+      return dropboxErrorResponse(res, error);
+    }
+  }),
+);
+
+router.delete(
+  '/dropbox/backups',
+  requirePermission('dropbox.manage'),
+  asyncHandler(async (req: Request, res: Response) => {
+    try {
+      if (typeof req.body?.path !== 'string')
+        return res.status(400).json({ error: 'restore_validation_failed' });
+      await dropbox.deleteRemoteBackup(req.body.path);
+      recordStandaloneAudit({ action: 'backup.deleted', details: { destination: 'dropbox' } });
+      return res.status(204).end();
+    } catch (error) {
+      return dropboxErrorResponse(res, error);
+    }
+  }),
+);
+
+router.post(
+  '/dropbox/restore',
+  requirePermission('dropbox.manage'),
+  requireMasterPin,
+  (req: Request, res: Response) => {
+    try {
+      if (req.body?.confirmation !== DROPBOX_RESTORE_CONFIRMATION)
+        return res.status(400).json({ error: 'confirmation_required' });
+      const status = dropbox.startRestoreJob({
+        path: req.body?.path,
+        expectedSha256: req.body?.expected_sha256,
+        confirmation: req.body.confirmation,
+        actor: captureAuditActor((req as Request & { user?: { userId?: string } }).user?.userId),
+      });
+      recordStandaloneAudit({
+        action: 'database.restored',
+        details: { source: 'dropbox', stage: 'requested' },
+      });
+      return res.status(202).json(status);
+    } catch (error) {
+      return dropboxErrorResponse(res, error);
+    }
+  },
+);
+
 // ── Charges & fees (must come BEFORE /:key wildcard) ───────────────────────
 
 /**
@@ -2020,7 +2221,7 @@ router.put(
       if (value) {
         cloudSync.suspendForOfflineMode();
         whatsapp.suspendForOfflineMode();
-        googleDrive.suspendForOfflineMode();
+        suspendCloudBackupForOfflineMode();
         notifyOfflineModeEnabled();
       } else {
         cloudSync.reload();
@@ -2489,7 +2690,7 @@ router.get(
     try {
       if (
         SENSITIVE_SETTING_KEYS.has(req.params.key as string) ||
-        isGoogleDriveSettingKey(req.params.key as string)
+        isCloudProviderSettingKey(req.params.key as string)
       ) {
         return res
           .status(403)

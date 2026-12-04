@@ -86,5 +86,7 @@
   "manualSent": "Matur nuwun. Restoran bakal mriksa referensi pembayaran {reference}.",
   "err.reference": "Lebokna referensi pembayaran sampeyan (3 nganti 64 aksara utawa angka).",
   "err.reference_used": "Referensi iki wis tau dipigunakake.",
-  "err.payment_closed": "Pembayaran iki wis ora mbukak maneh. Tulung takon staf."
+  "err.payment_closed": "Pembayaran iki wis ora mbukak maneh. Tulung takon staf.",
+  "addonMaximum": "Maksimal tambahan: {count}",
+  "groupMaximum": "Grup tambahan wis kebak"
 }

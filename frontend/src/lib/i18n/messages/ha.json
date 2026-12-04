@@ -1352,7 +1352,14 @@
     "floorContinueOrder": "Ci gaba da oda",
     "floorDiscardTitle": "Fara sabon oda?",
     "floorDiscardMessage": "Za a cire kayayyaki {count} da ba a aika ba. Don ajiye su, koma ka aika ko ka riƙe wannan odar tukuna.",
-    "floorDiscardConfirm": "Watsar da kayayyaki"
+    "floorDiscardConfirm": "Watsar da kayayyaki",
+    "addonMaximumReached": "An iyakance wannan ƙari zuwa {count, number}",
+    "addonLimitedByStock": "Kayan da ake da su sun iyakance shi",
+    "addonLimitedByMaximum": "Mafi yawan ƙari: {count, number}",
+    "addonLimitedByGroup": "Ƙungiyar ƙari ta cika",
+    "addonRunningPrice": "{name} ×{count, number} (+{price})",
+    "decreaseAddonQuantity": "Rage adadin {name}",
+    "increaseAddonQuantity": "Ƙara adadin {name}"
   },
   "printTest": {
     "amt": "Kuɗi",
@@ -1758,7 +1765,13 @@
     "parentCategory": "Babban Rukuni",
     "parentCategoryNone": "Babu (Matakin farko)",
     "fieldGoesToKitchen": "Yana zuwa kicin",
-    "fieldGoesToKitchenHint": "Kashe wannan ga kayan da aka riga aka shirya kamar abin sha na kwalba. Ana sayar da su, a ƙaddamar da haraji da rasit kamar yadda aka saba, amma ba sa fitowa a allon kicin ko takardun kicin."
+    "fieldGoesToKitchenHint": "Kashe wannan ga kayan da aka riga aka shirya kamar abin sha na kwalba. Ana sayar da su, a ƙaddamar da haraji da rasit kamar yadda aka saba, amma ba sa fitowa a allon kicin ko takardun kicin.",
+    "addonAllowMultipleQuantitiesHint": "Misali: bari ma'aikata su zaɓi ƙarin shot 3 ba tare da ƙara zaɓi ɗaya sau uku ba.",
+    "addonMaxQuantity": "Mafi yawa ga kowanne",
+    "addonNoMaximum": "Babu iyaka",
+    "addonMaxQuantityInvalid": "Matsakaicin adadin kowanne dole ne ya zama cikakken lamba 1 ko fiye, ko a bar shi babu komai idan babu iyaka.",
+    "addonQuantityOn": "Adadi a kunne",
+    "addonQuantityOff": "Adadi a kashe"
   },
   "productAnalytics": {
     "title": "Taimaka mana mu yanke shawarar abin da za mu gina na gaba",
@@ -2839,7 +2852,23 @@
     "tabOnlineOrdering": "Yin odar ta intanet",
     "onlineOrderingTitle": "Yin odar ta intanet",
     "onlineOrderingHint": "Zaɓi yadda ake karɓar odar da ke zuwa daga wajen mai karɓar kuɗi.",
-    "tabAi": "Mataimakin AI"
+    "tabAi": "Mataimakin AI",
+    "cloudBackupConnected": "An haɗa",
+    "cloudBackupDisconnected": "Ba a haɗa ba",
+    "cloudBackupFailureBanner": "Ajiyar madadi ta gajimare ta gaza akai-akai kuma tana buƙatar kulawa.",
+    "cloudBackupJobState": "Aikin ajiyar madadi: {state}",
+    "cloudBackupLoadFailed": "Ba a iya loda matsayin ajiyar madadi ba",
+    "cloudBackupLocalSafetyCopies": "Fayilolin loda na wucin gadi da kwafin tsaro kafin ƙaura da kafin maidowa suna zama a wannan kwamfutar koyaushe.",
+    "cloudBackupsHint": "Matsayin ajiyar madadi na gida, Google Drive, da Dropbox a wuri guda.",
+    "cloudBackupsTitle": "Ajiyar madadi",
+    "cloudBackupUnencryptedWarning": "Wannan cikakken kwafin bayanan ku ne kuma FloCafe ba ya ɓoye shi. Duk wanda ke da damar shiga asusun gajimare zai iya karanta bayanan abokan ciniki, ma'aikata da saituna.",
+    "dropboxBackupQueued": "An saka ajiyar Dropbox a layi",
+    "dropboxAppFolderHint": "Yana amfani da Babban Fayil na Manhaja na Dropbox na FloCafe kawai. Ba a ɓoye ajiyar madadi a gefen abokin ciniki.",
+    "dropboxConnect": "Haɗa Dropbox",
+    "dropboxConnected": "An haɗa Dropbox",
+    "dropboxDisconnect": "Cire haɗi",
+    "dropboxDisconnected": "An cire haɗin Dropbox",
+    "dropboxNotConfigured": "Ba a saita Dropbox don wannan sigar ba."
   },
   "setup": {
     "alreadyCompleted": "An riga an kammala saitin farko a wannan manhajar da aka girka. Ana turawa zuwa shafin shiga…",
@@ -3094,7 +3123,8 @@
       "channelOrdersManage": "Sarrafa odar tashoshi",
       "aiUse": "Yi amfani da mataimakin AI",
       "aiManage": "Saita mataimakin AI da makullin mai samar da shi",
-      "onlinePaymentsManage": "Saita biyan kuɗi ta intanet"
+      "onlinePaymentsManage": "Saita biyan kuɗi ta intanet",
+      "dropboxManage": "Haɗa da sarrafa ajiyar madadi ta Dropbox"
     },
     "editorSubtitle": "Saita izinin asali na matsayi ko yi keɓancewa ga ma'aikaci ɗaya. Sauye-sauye suna aiki a matakinsu na gaba.",
     "roleDefaultsTab": "Asalin matsayi",
@@ -3966,7 +3996,8 @@
       "gateway": "Ƙofar odar ta yanar gizo",
       "table_qr": "Lambar QR ta tebur",
       "table_assist": "Buƙatar abokin ciniki",
-      "online_payment": "Biyan kuɗi ta intanet"
+      "online_payment": "Biyan kuɗi ta intanet",
+      "dropbox": "Ajiyar Dropbox"
     },
     "verb": {
       "created": "An ƙirƙira",
@@ -4597,5 +4628,25 @@
     "title": "Biyan kuɗi ta intanet",
     "unverified": "Ba a tabbatar ba - ba za a iya kunnawa ba",
     "webhookSecret": "Sirrin sa hannun webhook (rubutu kawai)"
+  },
+  "supportFloCafe": {
+    "donate": "Ba da gudummawa",
+    "title": "Mu riƙe FloCafe kyauta ga kowane shagon shayi.",
+    "promise": "FloCafe zai kasance kyauta koyaushe. Wannan alƙawari ne, ba haɗari ba: riƙe shi kyauta yana buƙatar kuɗi na gaske da mutane na gaske.",
+    "whyTitle": "Dalilin da ya sa yake da muhimmanci",
+    "whyBody": "Ƙaramin shagon shayi yana gudana da ƙaramin riba. POS da ke karɓar kuɗi a kowace na'ura, kowane wata ko kowane fasali na iya cinye ribar da ke biyan ma'aikacin barista a hankali. FloCafe yana nan don mai shago ya guji yin wannan zaɓi.",
+    "paysTitle": "Abin da gudummawarka ke biya",
+    "paysBody": "Manhaja kyauta ma tana da kuɗaɗen kashewa: lokacin gyara kurakurai da fitar da sabuntawa, takardun sa hannun lamba da kuɗin shago, kayan aikin gini da fitarwa, gwaji a na'urorin bugawa na gaske, fassara zuwa harsuna {count, number}, binciken tsaro, takardun jagora, da taimako lokacin aiki mai cunkoso.",
+    "howFarTitle": "Nisan da yake kaiwa",
+    "howFarBody": "Yawancin masu amfani da FloCafe ba sa bayar da komai, kuma ba laifi ba ne. Amma wasu mutane kaɗan da ke bayar da ɗan kaɗan suna ci gaba da riƙe shi ga kowa. Idan FloCafe yana ceton maka lokaci ko kuɗi, ka yi tunanin mayar da tagomashi, ko da sau ɗaya, ko da ƙaramin abu.",
+    "thanks": "Na gode da gudanar da shagon shayinka da abin da aka gina don rabawa.",
+    "cardTitle": "Tallafa wa FloCafe",
+    "cardDescription": "Ka taimaka wajen ɗaukar nauyin aikin da ke riƙe FloCafe kyauta, amintacce, a fassara, kuma a gwada shi.",
+    "learnMore": "Ƙara koyo",
+    "openFailed": "Ba a iya buɗe mahaɗin tallafi ba",
+    "updateThanksTitle": "Na gode da sabunta FloCafe",
+    "updateThanksBody": "Wannan sabuntawa ya yiwu ne saboda mutanen da ke tallafa wa manhaja kyauta ga shagunan shayi.",
+    "maybeLater": "Wataƙila daga baya",
+    "dontRemind": "Kada ka tuna min"
   }
 }

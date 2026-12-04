@@ -86,5 +86,7 @@
   "manualSent": "Cảm ơn bạn. Nhà hàng sẽ kiểm tra mã tham chiếu thanh toán {reference}.",
   "err.reference": "Nhập mã tham chiếu thanh toán của bạn (3 đến 64 chữ cái hoặc chữ số).",
   "err.reference_used": "Mã tham chiếu này đã được sử dụng.",
-  "err.payment_closed": "Khoản thanh toán này không còn mở nữa. Vui lòng hỏi nhân viên."
+  "err.payment_closed": "Khoản thanh toán này không còn mở nữa. Vui lòng hỏi nhân viên.",
+  "addonMaximum": "Số món thêm tối đa: {count}",
+  "groupMaximum": "Nhóm món thêm đã đầy"
 }

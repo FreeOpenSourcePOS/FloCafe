@@ -86,5 +86,7 @@
   "manualSent": "Faleminderit. Restoranti do ta kontrollojë referencën e pagesës {reference}.",
   "err.reference": "Shkruaj referencën e pagesës sate (3 deri në 64 shkronja ose shifra).",
   "err.reference_used": "Kjo referencë është përdorur tashmë.",
-  "err.payment_closed": "Kjo pagesë nuk është më e hapur. Pyet stafin."
+  "err.payment_closed": "Kjo pagesë nuk është më e hapur. Pyet stafin.",
+  "addonMaximum": "Maksimumi i shtesave: {count}",
+  "groupMaximum": "Grupi i shtesave është plot"
 }

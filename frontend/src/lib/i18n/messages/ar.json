@@ -1352,7 +1352,14 @@
     "floorContinueOrder": "متابعة الطلب",
     "floorDiscardTitle": "بدء طلب جديد؟",
     "floorDiscardMessage": "ستتم إزالة {count} من العناصر غير المرسلة. للاحتفاظ بها، ارجع وأرسل هذا الطلب أو علّقه أولاً.",
-    "floorDiscardConfirm": "تجاهل العناصر"
+    "floorDiscardConfirm": "تجاهل العناصر",
+    "addonMaximumReached": "هذه الإضافة محدودة بـ {count, number}",
+    "addonLimitedByStock": "محدود بالمخزون المتاح",
+    "addonLimitedByMaximum": "الحد الأقصى للإضافة: {count, number}",
+    "addonLimitedByGroup": "مجموعة الإضافات ممتلئة",
+    "addonRunningPrice": "{name} ×{count, number} (+{price})",
+    "decreaseAddonQuantity": "إنقاص كمية {name}",
+    "increaseAddonQuantity": "زيادة كمية {name}"
   },
   "printTest": {
     "amt": "المبلغ",
@@ -1758,7 +1765,13 @@
     "parentCategory": "الفئة الرئيسية",
     "parentCategoryNone": "بدون (فئة رئيسية)",
     "fieldGoesToKitchen": "يذهب إلى المطبخ",
-    "fieldGoesToKitchenHint": "أوقفه للمنتجات الجاهزة مثل المشروبات المعبأة. تُباع وتُحتسب ضريبتها وتُطبع فاتورتها كالمعتاد، لكنها لا تظهر على شاشة المطبخ ولا في تذاكر المطبخ."
+    "fieldGoesToKitchenHint": "أوقفه للمنتجات الجاهزة مثل المشروبات المعبأة. تُباع وتُحتسب ضريبتها وتُطبع فاتورتها كالمعتاد، لكنها لا تظهر على شاشة المطبخ ولا في تذاكر المطبخ.",
+    "addonAllowMultipleQuantitiesHint": "مثال: اسمح للموظفين باختيار 3 جرعات إضافية دون إضافة الخيار نفسه ثلاث مرات.",
+    "addonMaxQuantity": "الحد الأقصى لكل إضافة",
+    "addonNoMaximum": "بلا حد",
+    "addonMaxQuantityInvalid": "يجب أن يكون الحد الأقصى لكل عنصر عددًا صحيحًا 1 أو أكثر، أو اتركه فارغًا لعدم وجود حد.",
+    "addonQuantityOn": "الكمية مفعّلة",
+    "addonQuantityOff": "الكمية معطّلة"
   },
   "productAnalytics": {
     "title": "ساعدنا في تحديد ما نبنيه بعد ذلك",
@@ -2839,7 +2852,23 @@
     "tabOnlineOrdering": "الطلب عبر الإنترنت",
     "onlineOrderingTitle": "الطلب عبر الإنترنت",
     "onlineOrderingHint": "اختر كيف تُقبل الطلبات الواردة من خارج الصندوق.",
-    "tabAi": "مساعد الذكاء الاصطناعي"
+    "tabAi": "مساعد الذكاء الاصطناعي",
+    "cloudBackupConnected": "متصل",
+    "cloudBackupDisconnected": "غير متصل",
+    "cloudBackupFailureBanner": "فشلت النسخ الاحتياطية السحابية مراراً وتحتاج إلى انتباه.",
+    "cloudBackupJobState": "مهمة النسخ الاحتياطي: {state}",
+    "cloudBackupLoadFailed": "تعذّر تحميل حالة النسخ الاحتياطية",
+    "cloudBackupLocalSafetyCopies": "تبقى ملفات الرفع المؤقتة ونسخ الأمان السابقة للترحيل والاستعادة دائماً على هذا الكمبيوتر.",
+    "cloudBackupsHint": "حالة النسخ الاحتياطية المحلية وعلى Google Drive وDropbox في مكان واحد.",
+    "cloudBackupsTitle": "النسخ الاحتياطية",
+    "cloudBackupUnencryptedWarning": "هذه نسخة كاملة من قاعدة بياناتك ولا يقوم FloCafe بتشفيرها. يمكن لأي شخص يملك حق الوصول إلى الحساب السحابي قراءة بيانات العملاء والموظفين والإعدادات.",
+    "dropboxBackupQueued": "تمت إضافة نسخة Dropbox الاحتياطية إلى قائمة الانتظار",
+    "dropboxAppFolderHint": "يستخدم مجلد تطبيق FloCafe في Dropbox فقط. النسخ الاحتياطية غير مشفّرة من جهة العميل.",
+    "dropboxConnect": "ربط Dropbox",
+    "dropboxConnected": "Dropbox متصل",
+    "dropboxDisconnect": "قطع الاتصال",
+    "dropboxDisconnected": "Dropbox غير متصل",
+    "dropboxNotConfigured": "لم يتم إعداد Dropbox لهذا الإصدار."
   },
   "setup": {
     "alreadyCompleted": "تم الانتهاء من عملية الإعداد في هذا التثبيت. يتم إعادة التوجيه إلى صفحة تسجيل الدخول…",
@@ -3094,7 +3123,8 @@
       "channelOrdersManage": "إدارة طلبات القنوات",
       "aiUse": "استخدام مساعد الذكاء الاصطناعي",
       "aiManage": "إعداد مساعد الذكاء الاصطناعي ومفتاح مزوّده",
-      "onlinePaymentsManage": "إعداد المدفوعات عبر الإنترنت"
+      "onlinePaymentsManage": "إعداد المدفوعات عبر الإنترنت",
+      "dropboxManage": "ربط النسخ الاحتياطية على Dropbox وإدارتها"
     },
     "editorSubtitle": "قم بتكوين إعدادات الأدوار الافتراضية أو أنشئ استثناءً لموظف واحد. يتم تطبيق التغييرات على إجراءاته التالية.",
     "roleDefaultsTab": "إعدادات الدور",
@@ -3966,7 +3996,8 @@
       "gateway": "بوابة الطلبات عبر الإنترنت",
       "table_qr": "رمز QR للطاولة",
       "table_assist": "طلب زبون",
-      "online_payment": "المدفوعات عبر الإنترنت"
+      "online_payment": "المدفوعات عبر الإنترنت",
+      "dropbox": "نسخة Dropbox الاحتياطية"
     },
     "verb": {
       "created": "تم إنشاؤه",
@@ -4597,5 +4628,25 @@
     "title": "المدفوعات عبر الإنترنت",
     "unverified": "غير موثّق - لا يمكن تفعيله",
     "webhookSecret": "السر الخاص بتوقيع Webhook (للكتابة فقط)"
+  },
+  "supportFloCafe": {
+    "donate": "تبرّع",
+    "title": "أبقِ FloCafe مجانيًا لكل مقهى.",
+    "promise": "سيبقى FloCafe مجانيًا دائمًا. هذا وعد وليس صدفة: إبقاؤه مجانيًا يتطلب مالًا حقيقيًا وأشخاصًا حقيقيين.",
+    "whyTitle": "لماذا يهم ذلك",
+    "whyBody": "يعمل المقهى الصغير بهوامش ربح ضيقة. نظام نقاط البيع الذي يتقاضى رسومًا لكل جهاز أو شهر أو ميزة قد يستهلك بصمت الأرباح التي تدفع أجر الباريستا. وُجد FloCafe حتى لا يضطر صاحب المقهى إلى هذا الاختيار.",
+    "paysTitle": "ما الذي يموّله دعمك",
+    "paysBody": "للبرامج المجانية فواتير أيضًا: وقت لإصلاح الأخطاء وإصدار التحديثات، وشهادات توقيع الشيفرة ورسوم المتاجر، وبنية البناء والإصدار، والاختبار على طابعات وأجهزة حقيقية، والترجمة إلى {count, number} لغة، ومراجعات الأمان، والتوثيق، والمساعدة أثناء ساعات الذروة.",
+    "howFarTitle": "إلى أي مدى يصل",
+    "howFarBody": "معظم من يستخدمون FloCafe لا يتبرعون بشيء، وهذا لا بأس به. لكن قلة تعطي القليل تُبقيه حيًا للجميع. إذا وفّر لك FloCafe وقتًا أو مالًا، ففكّر في رد الجميل ولو مرة واحدة وبمبلغ صغير.",
+    "thanks": "شكرًا لأنك تدير مقهاك بأداة صُنعت لتُشارَك.",
+    "cardTitle": "ادعم FloCafe",
+    "cardDescription": "ساعد في تمويل العمل الذي يُبقي FloCafe مجانيًا وآمنًا ومترجمًا ومختبرًا.",
+    "learnMore": "اعرف المزيد",
+    "openFailed": "تعذّر فتح رابط الدعم",
+    "updateThanksTitle": "شكرًا لتحديث FloCafe",
+    "updateThanksBody": "أصبح هذا التحديث ممكنًا بفضل من يدعمون البرمجيات الحرة للمقاهي.",
+    "maybeLater": "ربما لاحقًا",
+    "dontRemind": "لا تذكّرني"
   }
 }

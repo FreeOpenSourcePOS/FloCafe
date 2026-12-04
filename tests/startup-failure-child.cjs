@@ -406,6 +406,16 @@ Module._load = function (request, parent, isMain) {
         },
       },
     };
+  if (request === './services/cloud-backup')
+    return {
+      startCloudBackup() {
+        events.push('drive.start');
+      },
+      backupCloudOnGracefulQuit: async () => {},
+      stopCloudBackup: async () => {
+        events.push('drive.stop');
+      },
+    };
   if (request === './services/google-drive')
     return {
       googleDrive: {

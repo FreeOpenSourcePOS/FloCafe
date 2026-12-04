@@ -1352,7 +1352,14 @@
     "floorContinueOrder": "Continuar pedido",
     "floorDiscardTitle": "Começar um novo pedido?",
     "floorDiscardMessage": "{count} itens não enviados serão removidos. Para mantê-los, volte e envie ou retenha este pedido primeiro.",
-    "floorDiscardConfirm": "Descartar itens"
+    "floorDiscardConfirm": "Descartar itens",
+    "addonMaximumReached": "Este adicional está limitado a {count, number}",
+    "addonLimitedByStock": "Limitado pelo estoque disponível",
+    "addonLimitedByMaximum": "Máximo do adicional: {count, number}",
+    "addonLimitedByGroup": "O grupo de adicionais está cheio",
+    "addonRunningPrice": "{name} ×{count, number} (+{price})",
+    "decreaseAddonQuantity": "Diminuir a quantidade de {name}",
+    "increaseAddonQuantity": "Aumentar a quantidade de {name}"
   },
   "printTest": {
     "amt": "Total",
@@ -1758,7 +1765,13 @@
     "parentCategory": "Categoria principal",
     "parentCategoryNone": "Nenhuma (nível principal)",
     "fieldGoesToKitchen": "Vai para a cozinha",
-    "fieldGoesToKitchenHint": "Desative para produtos prontos, como bebidas engarrafadas. Eles são vendidos, tributados e emitem recibo como sempre, mas nunca aparecem no monitor nem nas comandas da cozinha."
+    "fieldGoesToKitchenHint": "Desative para produtos prontos, como bebidas engarrafadas. Eles são vendidos, tributados e emitem recibo como sempre, mas nunca aparecem no monitor nem nas comandas da cozinha.",
+    "addonAllowMultipleQuantitiesHint": "Exemplo: permita que a equipe escolha 3 doses extras sem adicionar a mesma opção três vezes.",
+    "addonMaxQuantity": "Máximo de cada um",
+    "addonNoMaximum": "Sem limite",
+    "addonMaxQuantityInvalid": "O máximo por adicional deve ser um número inteiro igual ou superior a 1, ou ficar vazio para não haver limite.",
+    "addonQuantityOn": "Quantidade ativada",
+    "addonQuantityOff": "Quantidade desativada"
   },
   "productAnalytics": {
     "title": "Ajude-nos a decidir o que construir a seguir",
@@ -2839,7 +2852,23 @@
     "tabOnlineOrdering": "Pedidos online",
     "onlineOrderingTitle": "Pedidos online",
     "onlineOrderingHint": "Escolha como os pedidos que chegam de fora do caixa são aceitos.",
-    "tabAi": "Assistente de IA"
+    "tabAi": "Assistente de IA",
+    "cloudBackupConnected": "Conectado",
+    "cloudBackupDisconnected": "Não conectado",
+    "cloudBackupFailureBanner": "Os backups na nuvem falharam repetidamente e precisam de atenção.",
+    "cloudBackupJobState": "Tarefa de backup: {state}",
+    "cloudBackupLoadFailed": "Não foi possível carregar o status dos backups",
+    "cloudBackupLocalSafetyCopies": "Os arquivos temporários de upload e as cópias de segurança anteriores à migração e à restauração sempre permanecem neste computador.",
+    "cloudBackupsHint": "Status dos backups locais, do Google Drive e do Dropbox em um só lugar.",
+    "cloudBackupsTitle": "Backups",
+    "cloudBackupUnencryptedWarning": "Esta é uma cópia completa do seu banco de dados e o FloCafe não a criptografa. Qualquer pessoa com acesso à conta na nuvem pode ler dados de clientes, equipe e configurações.",
+    "dropboxBackupQueued": "Backup no Dropbox na fila",
+    "dropboxAppFolderHint": "Usa somente a pasta de aplicativo do FloCafe no Dropbox. Os backups não são criptografados no cliente.",
+    "dropboxConnect": "Conectar ao Dropbox",
+    "dropboxConnected": "Dropbox conectado",
+    "dropboxDisconnect": "Desconectar",
+    "dropboxDisconnected": "Dropbox desconectado",
+    "dropboxNotConfigured": "O Dropbox não está configurado nesta versão."
   },
   "setup": {
     "alreadyCompleted": "A configuração já foi concluída nesta instalação. Redirecionando para o login…",
@@ -3094,7 +3123,8 @@
       "channelOrdersManage": "Gerenciar pedidos de canais",
       "aiUse": "Usar o assistente de IA",
       "aiManage": "Configurar o assistente de IA e a chave do provedor",
-      "onlinePaymentsManage": "Configurar pagamentos online"
+      "onlinePaymentsManage": "Configurar pagamentos online",
+      "dropboxManage": "Conectar e gerenciar os backups do Dropbox"
     },
     "editorSubtitle": "Configure os padrões da função ou crie uma exceção para um funcionário. As alterações se aplicam na próxima ação dele.",
     "roleDefaultsTab": "Padrões da função",
@@ -3966,7 +3996,8 @@
       "gateway": "Gateway de pedidos online",
       "table_qr": "Código QR da mesa",
       "table_assist": "Pedido do cliente",
-      "online_payment": "Pagamentos online"
+      "online_payment": "Pagamentos online",
+      "dropbox": "Backup no Dropbox"
     },
     "verb": {
       "created": "Criado",
@@ -4597,5 +4628,25 @@
     "title": "Pagamentos online",
     "unverified": "Não verificado: não pode ser ativado",
     "webhookSecret": "Segredo de assinatura do webhook (somente gravação)"
+  },
+  "supportFloCafe": {
+    "donate": "Doar",
+    "title": "Mantenha o FloCafe gratuito para todas as cafeterias.",
+    "promise": "O FloCafe será sempre gratuito. É uma promessa, e não é por acaso: mantê-lo gratuito exige dinheiro de verdade e pessoas de verdade.",
+    "whyTitle": "Por que isso importa",
+    "whyBody": "Uma cafeteria pequena opera com margens apertadas. Um PDV que cobra por terminal, por mês ou por recurso pode consumir em silêncio o lucro que paga um barista. O FloCafe existe para que o dono nunca precise fazer essa escolha.",
+    "paysTitle": "O que o seu apoio financia",
+    "paysBody": "Software gratuito também tem contas: tempo para corrigir erros e lançar atualizações, certificados de assinatura de código e taxas das lojas, infraestrutura de build e lançamento, testes em impressoras e equipamentos reais, traduções para {count, number} idiomas, revisões de segurança, documentação e ajuda durante um serviço movimentado.",
+    "howFarTitle": "Até onde vai",
+    "howFarBody": "A maioria das pessoas que usam o FloCafe nunca contribui, e tudo bem. Mas algumas pessoas dando um pouco o mantêm vivo para todos. Se o FloCafe poupa seu tempo ou dinheiro, considere retribuir, nem que seja uma vez e um valor pequeno.",
+    "thanks": "Obrigado por administrar sua cafeteria com algo feito para ser compartilhado.",
+    "cardTitle": "Apoie o FloCafe",
+    "cardDescription": "Ajude a financiar o trabalho que mantém o FloCafe gratuito, seguro, traduzido e testado.",
+    "learnMore": "Saiba mais",
+    "openFailed": "Não foi possível abrir o link de apoio",
+    "updateThanksTitle": "Obrigado por atualizar o FloCafe",
+    "updateThanksBody": "Esta atualização foi possível graças às pessoas que apoiam software livre para cafeterias.",
+    "maybeLater": "Talvez mais tarde",
+    "dontRemind": "Não me lembrar novamente"
   }
 }

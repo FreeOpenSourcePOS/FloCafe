@@ -249,6 +249,7 @@ export default function AppSidebar() {
               'cloud.manage',
               'cloud.account.manage',
               'google-drive.manage',
+              'dropbox.manage',
               'database.manage',
               'mobile-access.manage',
               'kitchen.stations.manage',

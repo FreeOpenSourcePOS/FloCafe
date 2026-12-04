@@ -475,9 +475,7 @@ async function main() {
   db_.upsertSettings({ currency: 'USD' });
 
   // ── Migration: fresh and upgrade path ─────────────────────────────────────
-  const migration = db_.MIGRATIONS.find(
-    (entry: any) => entry.name === 'add_online_payments',
-  );
+  const migration = db_.MIGRATIONS.find((entry: any) => entry.name === 'add_online_payments');
   const columns = (table: string) =>
     db()
       .prepare(`PRAGMA table_info(${table})`)

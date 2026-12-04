@@ -72,5 +72,7 @@
   "reason.kitchen_busy": "Mutfak yoğun",
   "reason.closed": "Kapalıyız",
   "reason.invalid_order": "Siparişle ilgili bir sorun oluştu",
-  "reason.other": "Lütfen bir personele sorun"
+  "reason.other": "Lütfen bir personele sorun",
+  "addonMaximum": "Ek ürün azami sayısı: {count}",
+  "groupMaximum": "Ek ürün grubu dolu"
 }

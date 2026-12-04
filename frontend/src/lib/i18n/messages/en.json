@@ -1352,7 +1352,14 @@
     "floorContinueOrder": "Continue order",
     "floorDiscardTitle": "Start a new order?",
     "floorDiscardMessage": "{count} unsent items will be removed. To keep them, go back and send or hold this order first.",
-    "floorDiscardConfirm": "Discard items"
+    "floorDiscardConfirm": "Discard items",
+    "addonMaximumReached": "This add-on is limited to {count, number}",
+    "addonLimitedByStock": "Limited by available stock",
+    "addonLimitedByMaximum": "Add-on maximum: {count, number}",
+    "addonLimitedByGroup": "The add-on group is full",
+    "addonRunningPrice": "{name} ×{count, number} +{price}",
+    "decreaseAddonQuantity": "Decrease {name} quantity",
+    "increaseAddonQuantity": "Increase {name} quantity"
   },
   "printTest": {
     "amt": "Amt",
@@ -1758,7 +1765,13 @@
     "parentCategory": "Parent Category",
     "parentCategoryNone": "None (Top-level)",
     "fieldGoesToKitchen": "Goes to kitchen",
-    "fieldGoesToKitchenHint": "Turn off for ready-made items like bottled drinks. They are sold, taxed and receipted as usual but never appear on the kitchen display or kitchen tickets."
+    "fieldGoesToKitchenHint": "Turn off for ready-made items like bottled drinks. They are sold, taxed and receipted as usual but never appear on the kitchen display or kitchen tickets.",
+    "addonAllowMultipleQuantitiesHint": "Example: let staff choose 3 extra shots without adding the same option three times.",
+    "addonMaxQuantity": "Maximum each",
+    "addonNoMaximum": "No limit",
+    "addonMaxQuantityInvalid": "Maximum each must be a whole number of 1 or more, or left empty for no limit.",
+    "addonQuantityOn": "Quantity on",
+    "addonQuantityOff": "Quantity off"
   },
   "productAnalytics": {
     "title": "Help us decide what to build next",
@@ -4622,5 +4635,25 @@
     "transcriptionUnavailable": "Transcription is unavailable. You can edit this text before sending.",
     "voice": "Record voice",
     "showMeHow": "Show me how"
+  },
+  "supportFloCafe": {
+    "donate": "Donate",
+    "title": "Keep FloCafe free for every café.",
+    "promise": "FloCafe will always be free to use. That is a promise, and it is not an accident: keeping it free takes real money and real people.",
+    "whyTitle": "Why it matters",
+    "whyBody": "A small café runs on thin margins. A POS that charges per terminal, per month or per feature can quietly eat the profit that pays a barista. FloCafe exists so that an owner never has to make that choice.",
+    "paysTitle": "What your support pays for",
+    "paysBody": "Free software still has bills: time to fix bugs and ship updates, code-signing certificates and store fees, build and release infrastructure, testing on real printers and hardware, translations into {count, number} languages, security reviews, documentation, and help during a busy service.",
+    "howFarTitle": "How far it goes",
+    "howFarBody": "Most people who use FloCafe never give anything, and that is fine. But a few people giving a little keeps it going for everyone. If FloCafe saves you time or money, please consider giving back, even once, even a small amount.",
+    "thanks": "Thank you for running your café on something built to be shared.",
+    "cardTitle": "Support FloCafe",
+    "cardDescription": "Help fund the work that keeps FloCafe free, secure, translated, and tested.",
+    "learnMore": "Learn more",
+    "openFailed": "Could not open the support link",
+    "updateThanksTitle": "Thank you for updating FloCafe",
+    "updateThanksBody": "This update was made possible by people who support free software for cafés.",
+    "maybeLater": "Maybe later",
+    "dontRemind": "Don't remind me"
   }
 }

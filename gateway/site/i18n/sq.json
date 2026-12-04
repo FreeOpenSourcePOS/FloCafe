@@ -72,5 +72,7 @@
   "reason.kitchen_busy": "Kuzhina është e zënë",
   "reason.closed": "Jemi të mbyllur",
   "reason.invalid_order": "Pati një problem me porosinë",
-  "reason.other": "Pyet një anëtar të stafit"
+  "reason.other": "Pyet një anëtar të stafit",
+  "addonMaximum": "Maksimumi i shtesave: {count}",
+  "groupMaximum": "Grupi i shtesave është plot"
 }

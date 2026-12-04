@@ -72,5 +72,7 @@
   "reason.kitchen_busy": "भान्सा व्यस्त छ",
   "reason.closed": "हामी बन्द छौं",
   "reason.invalid_order": "अर्डरमा समस्या आयो",
-  "reason.other": "कृपया कर्मचारीलाई सोध्नुहोस्"
+  "reason.other": "कृपया कर्मचारीलाई सोध्नुहोस्",
+  "addonMaximum": "एड-अनको अधिकतम संख्या: {count}",
+  "groupMaximum": "एड-अन समूह भरिएको छ"
 }

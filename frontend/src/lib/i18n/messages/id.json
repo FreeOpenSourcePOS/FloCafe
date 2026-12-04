@@ -1352,7 +1352,14 @@
     "floorContinueOrder": "Lanjutkan pesanan",
     "floorDiscardTitle": "Mulai pesanan baru?",
     "floorDiscardMessage": "{count} item yang belum dikirim akan dihapus. Untuk menyimpannya, kembali lalu kirim atau tahan pesanan ini terlebih dahulu.",
-    "floorDiscardConfirm": "Buang item"
+    "floorDiscardConfirm": "Buang item",
+    "addonMaximumReached": "Tambahan ini dibatasi hingga {count, number}",
+    "addonLimitedByStock": "Dibatasi oleh stok yang tersedia",
+    "addonLimitedByMaximum": "Maksimum tambahan: {count, number}",
+    "addonLimitedByGroup": "Grup tambahan sudah penuh",
+    "addonRunningPrice": "{name} ×{count, number} (+{price})",
+    "decreaseAddonQuantity": "Kurangi jumlah {name}",
+    "increaseAddonQuantity": "Tambah jumlah {name}"
   },
   "printTest": {
     "amt": "Jml",
@@ -1758,7 +1765,13 @@
     "parentCategory": "Kategori Induk",
     "parentCategoryNone": "Tidak ada (Tingkat atas)",
     "fieldGoesToKitchen": "Masuk ke dapur",
-    "fieldGoesToKitchenHint": "Matikan untuk barang siap jual seperti minuman botol. Barang tetap dijual, dikenai pajak, dan dicetak struk seperti biasa, tetapi tidak muncul di layar atau tiket dapur."
+    "fieldGoesToKitchenHint": "Matikan untuk barang siap jual seperti minuman botol. Barang tetap dijual, dikenai pajak, dan dicetak struk seperti biasa, tetapi tidak muncul di layar atau tiket dapur.",
+    "addonAllowMultipleQuantitiesHint": "Contoh: biarkan staf memilih 3 shot tambahan tanpa menambahkan opsi yang sama tiga kali.",
+    "addonMaxQuantity": "Maksimum masing-masing",
+    "addonNoMaximum": "Tanpa batas",
+    "addonMaxQuantityInvalid": "Maksimum per item harus bilangan bulat 1 atau lebih, atau kosongkan jika tanpa batas.",
+    "addonQuantityOn": "Jumlah aktif",
+    "addonQuantityOff": "Jumlah nonaktif"
   },
   "productAnalytics": {
     "title": "Bantu kami memutuskan apa yang dibuat berikutnya",
@@ -4622,5 +4635,25 @@
     "transcriptionUnavailable": "Transkripsi tidak tersedia. Anda dapat mengedit teks ini sebelum mengirim.",
     "voice": "Rekam suara",
     "showMeHow": "Tunjukkan caranya"
+  },
+  "supportFloCafe": {
+    "donate": "Donasi",
+    "title": "Jaga FloCafe tetap gratis untuk setiap kafe.",
+    "promise": "FloCafe akan selalu gratis. Itu janji, bukan kebetulan: menjaganya tetap gratis butuh uang dan orang yang nyata.",
+    "whyTitle": "Mengapa ini penting",
+    "whyBody": "Kafe kecil berjalan dengan margin tipis. POS yang menarik biaya per terminal, per bulan, atau per fitur bisa diam-diam menggerus keuntungan yang membayar seorang barista. FloCafe ada agar pemilik tidak perlu membuat pilihan itu.",
+    "paysTitle": "Untuk apa dukungan Anda",
+    "paysBody": "Perangkat lunak gratis tetap punya tagihan: waktu memperbaiki bug dan merilis pembaruan, sertifikat penandatanganan kode dan biaya toko aplikasi, infrastruktur build dan rilis, pengujian pada printer dan perangkat keras sungguhan, terjemahan ke {count, number} bahasa, tinjauan keamanan, dokumentasi, dan bantuan saat layanan sedang sibuk.",
+    "howFarTitle": "Sejauh mana dampaknya",
+    "howFarBody": "Kebanyakan pengguna FloCafe tidak pernah memberi apa pun, dan itu tidak apa-apa. Tetapi beberapa orang yang memberi sedikit membuatnya terus berjalan untuk semua. Jika FloCafe menghemat waktu atau uang Anda, pertimbangkan untuk membalasnya, meski hanya sekali dan sedikit.",
+    "thanks": "Terima kasih telah menjalankan kafe Anda dengan sesuatu yang dibuat untuk dibagikan.",
+    "cardTitle": "Dukung FloCafe",
+    "cardDescription": "Bantu mendanai pekerjaan yang menjaga FloCafe tetap gratis, aman, diterjemahkan, dan teruji.",
+    "learnMore": "Pelajari lebih lanjut",
+    "openFailed": "Tidak dapat membuka tautan dukungan",
+    "updateThanksTitle": "Terima kasih telah memperbarui FloCafe",
+    "updateThanksBody": "Pembaruan ini terwujud berkat orang-orang yang mendukung perangkat lunak gratis untuk kafe.",
+    "maybeLater": "Mungkin nanti",
+    "dontRemind": "Jangan ingatkan lagi"
   }
 }

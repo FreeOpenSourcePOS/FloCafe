@@ -245,6 +245,7 @@ export function listAddonGroups(query: PageQuery) {
           id: addon.id,
           name: addon.name,
           price: Number(addon.price),
+          max_quantity: addon.max_quantity == null ? null : Number(addon.max_quantity),
           available: addon.is_active === 1,
         })),
         updated_at: isoTime(latestUpdatedAt(group.updated_at, groupAddons)),

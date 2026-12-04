@@ -1352,7 +1352,14 @@
     "floorContinueOrder": "Siparişe devam et",
     "floorDiscardTitle": "Yeni sipariş başlatılsın mı?",
     "floorDiscardMessage": "Gönderilmemiş {count} ürün kaldırılacak. Saklamak için geri dönüp önce bu siparişi gönderin veya bekletin.",
-    "floorDiscardConfirm": "Ürünleri at"
+    "floorDiscardConfirm": "Ürünleri at",
+    "addonMaximumReached": "Bu ek ürün {count, number} ile sınırlı",
+    "addonLimitedByStock": "Mevcut stokla sınırlı",
+    "addonLimitedByMaximum": "Ek ürün azami miktarı: {count, number}",
+    "addonLimitedByGroup": "Ek ürün grubu dolu",
+    "addonRunningPrice": "{name} ×{count, number} (+{price})",
+    "decreaseAddonQuantity": "{name} miktarını azalt",
+    "increaseAddonQuantity": "{name} miktarını artır"
   },
   "printTest": {
     "amt": "Tutar",
@@ -1758,7 +1765,13 @@
     "parentCategory": "Üst Kategori",
     "parentCategoryNone": "Yok (Üst düzey)",
     "fieldGoesToKitchen": "Mutfağa gider",
-    "fieldGoesToKitchenHint": "Şişelenmiş içecek gibi hazır ürünler için kapatın. Her zamanki gibi satılır, vergilendirilir ve fişlenir, ancak mutfak ekranında veya mutfak fişlerinde görünmez."
+    "fieldGoesToKitchenHint": "Şişelenmiş içecek gibi hazır ürünler için kapatın. Her zamanki gibi satılır, vergilendirilir ve fişlenir, ancak mutfak ekranında veya mutfak fişlerinde görünmez.",
+    "addonAllowMultipleQuantitiesHint": "Örnek: personel aynı seçeneği üç kez eklemeden 3 ekstra shot seçebilsin.",
+    "addonMaxQuantity": "Her biri için azami",
+    "addonNoMaximum": "Sınır yok",
+    "addonMaxQuantityInvalid": "Her biri için en yüksek adet 1 veya daha büyük bir tam sayı olmalı; sınır istemiyorsanız boş bırakın.",
+    "addonQuantityOn": "Miktar açık",
+    "addonQuantityOff": "Miktar kapalı"
   },
   "productAnalytics": {
     "title": "Sırada ne yapacağımıza karar vermemize yardım edin",
@@ -4622,5 +4635,25 @@
     "transcriptionUnavailable": "Yazıya dökme kullanılamıyor. Göndermeden önce bu metni düzenleyebilirsiniz.",
     "voice": "Ses kaydet",
     "showMeHow": "Bana nasıl yapıldığını göster"
+  },
+  "supportFloCafe": {
+    "donate": "Bağış yap",
+    "title": "FloCafe her kafe için ücretsiz kalsın.",
+    "promise": "FloCafe her zaman ücretsiz olacak. Bu bir söz ve tesadüf değil: ücretsiz tutmak gerçek para ve gerçek insanlar gerektirir.",
+    "whyTitle": "Neden önemli",
+    "whyBody": "Küçük bir kafe ince kâr marjlarıyla yaşar. Terminal, ay veya özellik başına ücret alan bir POS, bir baristayı ödeyen kârı sessizce eritebilir. FloCafe, bir işletme sahibinin bu seçimi hiç yapmaması için var.",
+    "paysTitle": "Desteğiniz neleri karşılıyor",
+    "paysBody": "Ücretsiz yazılımın da giderleri vardır: hata düzeltmek ve güncelleme yayımlamak için zaman, kod imzalama sertifikaları ve mağaza ücretleri, derleme ve yayın altyapısı, gerçek yazıcılar ve donanımlarda testler, {count, number} dile çeviri, güvenlik incelemeleri, belgeler ve yoğun serviste yardım.",
+    "howFarTitle": "Ne kadar yol alır",
+    "howFarBody": "FloCafe kullanan çoğu kişi hiçbir şey vermez ve bu sorun değil. Ama birkaç kişinin verdiği küçük katkılar onu herkes için ayakta tutar. FloCafe size zaman veya para kazandırıyorsa, bir kez de olsa, küçük bir tutarla da olsa karşılık vermeyi düşünün.",
+    "thanks": "Kafenizi paylaşılmak üzere yapılmış bir şeyle işlettiğiniz için teşekkürler.",
+    "cardTitle": "FloCafe'yi destekleyin",
+    "cardDescription": "FloCafe'yi ücretsiz, güvenli, çevrilmiş ve test edilmiş tutan çalışmayı finanse etmeye yardım edin.",
+    "learnMore": "Daha fazla bilgi",
+    "openFailed": "Destek bağlantısı açılamadı",
+    "updateThanksTitle": "FloCafe'yi güncellediğiniz için teşekkürler",
+    "updateThanksBody": "Bu güncelleme, kafeler için ücretsiz yazılımı destekleyen insanlar sayesinde mümkün oldu.",
+    "maybeLater": "Belki sonra",
+    "dontRemind": "Bana hatırlatma"
   }
 }

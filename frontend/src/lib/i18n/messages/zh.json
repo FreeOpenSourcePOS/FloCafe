@@ -1352,7 +1352,14 @@
     "floorContinueOrder": "继续点单",
     "floorDiscardTitle": "要开始新订单吗？",
     "floorDiscardMessage": "将移除 {count} 项未发送的商品。如需保留，请先返回并发送或挂起此订单。",
-    "floorDiscardConfirm": "丢弃商品"
+    "floorDiscardConfirm": "丢弃商品",
+    "addonMaximumReached": "此加料最多限 {count, number} 份",
+    "addonLimitedByStock": "受可用库存限制",
+    "addonLimitedByMaximum": "加料上限：{count, number}",
+    "addonLimitedByGroup": "加料组已满",
+    "addonRunningPrice": "{name} ×{count, number}（+{price}）",
+    "decreaseAddonQuantity": "减少 {name} 的数量",
+    "increaseAddonQuantity": "增加 {name} 的数量"
   },
   "printTest": {
     "amt": "金额",
@@ -1758,7 +1765,13 @@
     "parentCategory": "父级分类",
     "parentCategoryNone": "无（顶级分类）",
     "fieldGoesToKitchen": "送往厨房",
-    "fieldGoesToKitchenHint": "瓶装饮料等现成商品请关闭。它们仍照常销售、计税并开具小票，但不会出现在厨房显示屏或厨房单据上。"
+    "fieldGoesToKitchenHint": "瓶装饮料等现成商品请关闭。它们仍照常销售、计税并开具小票，但不会出现在厨房显示屏或厨房单据上。",
+    "addonAllowMultipleQuantitiesHint": "示例：让员工可选择 3 份额外浓缩，而无需重复添加三次相同选项。",
+    "addonMaxQuantity": "每项上限",
+    "addonNoMaximum": "不限",
+    "addonMaxQuantityInvalid": "每项的最大数量必须是不小于 1 的整数，或留空表示不限制。",
+    "addonQuantityOn": "数量已开启",
+    "addonQuantityOff": "数量已关闭"
   },
   "productAnalytics": {
     "title": "帮我们决定下一步做什么",
@@ -4622,5 +4635,25 @@
     "transcriptionUnavailable": "转写不可用。发送前可以编辑此文本。",
     "voice": "录制语音",
     "showMeHow": "演示给我看"
+  },
+  "supportFloCafe": {
+    "donate": "捐赠",
+    "title": "让 FloCafe 对每家咖啡馆永远免费。",
+    "promise": "FloCafe 将永远免费使用。这是一个承诺，而非偶然：保持免费需要真金白银和真实的人力。",
+    "whyTitle": "为什么重要",
+    "whyBody": "小咖啡馆靠微薄的利润运转。按终端、按月或按功能收费的 POS，可能悄悄吞掉本该发给咖啡师的利润。FloCafe 的存在，就是让店主不必做这样的选择。",
+    "paysTitle": "您的支持用在哪里",
+    "paysBody": "免费软件也有开支：修复错误和发布更新的时间、代码签名证书和商店费用、构建与发布基础设施、在真实打印机和硬件上的测试、翻译成 {count, number} 种语言、安全审查、文档，以及繁忙营业时的帮助。",
+    "howFarTitle": "能走多远",
+    "howFarBody": "大多数使用 FloCafe 的人从未捐赠，这完全没问题。但少数人的小额捐赠，能让它为所有人持续运转。如果 FloCafe 为您节省了时间或金钱，请考虑回馈，哪怕只有一次、哪怕金额很小。",
+    "thanks": "感谢您使用为共享而生的软件经营咖啡馆。",
+    "cardTitle": "支持 FloCafe",
+    "cardDescription": "帮助资助让 FloCafe 保持免费、安全、多语言且经过充分测试的工作。",
+    "learnMore": "了解更多",
+    "openFailed": "无法打开支持链接",
+    "updateThanksTitle": "感谢您更新 FloCafe",
+    "updateThanksBody": "此次更新得益于支持咖啡馆免费软件的人们。",
+    "maybeLater": "稍后再说",
+    "dontRemind": "不再提醒"
   }
 }

@@ -1352,7 +1352,14 @@
     "floorContinueOrder": "Tiếp tục đơn",
     "floorDiscardTitle": "Bắt đầu đơn mới?",
     "floorDiscardMessage": "{count} món chưa gửi sẽ bị xóa. Để giữ lại, hãy quay lại và gửi hoặc tạm giữ đơn này trước.",
-    "floorDiscardConfirm": "Bỏ các món"
+    "floorDiscardConfirm": "Bỏ các món",
+    "addonMaximumReached": "Món thêm này bị giới hạn ở {count, number}",
+    "addonLimitedByStock": "Bị giới hạn bởi tồn kho hiện có",
+    "addonLimitedByMaximum": "Tối đa của món thêm: {count, number}",
+    "addonLimitedByGroup": "Nhóm món thêm đã đầy",
+    "addonRunningPrice": "{name} ×{count, number} (+{price})",
+    "decreaseAddonQuantity": "Giảm số lượng {name}",
+    "increaseAddonQuantity": "Tăng số lượng {name}"
   },
   "printTest": {
     "amt": "Số tiền",
@@ -1758,7 +1765,13 @@
     "parentCategory": "Danh mục cha",
     "parentCategoryNone": "Không có (Cấp cao nhất)",
     "fieldGoesToKitchen": "Chuyển vào bếp",
-    "fieldGoesToKitchenHint": "Tắt với hàng làm sẵn như đồ uống đóng chai. Hàng vẫn được bán, tính thuế và in hóa đơn như thường, nhưng không hiện trên màn hình hay phiếu bếp."
+    "fieldGoesToKitchenHint": "Tắt với hàng làm sẵn như đồ uống đóng chai. Hàng vẫn được bán, tính thuế và in hóa đơn như thường, nhưng không hiện trên màn hình hay phiếu bếp.",
+    "addonAllowMultipleQuantitiesHint": "Ví dụ: cho phép nhân viên chọn thêm 3 shot mà không phải thêm cùng một tùy chọn ba lần.",
+    "addonMaxQuantity": "Tối đa mỗi loại",
+    "addonNoMaximum": "Không giới hạn",
+    "addonMaxQuantityInvalid": "Số lượng tối đa mỗi mục phải là số nguyên từ 1 trở lên, hoặc để trống nếu không giới hạn.",
+    "addonQuantityOn": "Bật số lượng",
+    "addonQuantityOff": "Tắt số lượng"
   },
   "productAnalytics": {
     "title": "Giúp chúng tôi quyết định nên làm gì tiếp theo",
@@ -4622,5 +4635,25 @@
     "transcriptionUnavailable": "Không có tính năng chép lời. Bạn có thể chỉnh sửa văn bản này trước khi gửi.",
     "voice": "Ghi âm giọng nói",
     "showMeHow": "Chỉ cho tôi cách làm"
+  },
+  "supportFloCafe": {
+    "donate": "Quyên góp",
+    "title": "Giữ FloCafe miễn phí cho mọi quán cà phê.",
+    "promise": "FloCafe sẽ luôn miễn phí. Đó là một lời hứa chứ không phải ngẫu nhiên: giữ miễn phí cần tiền thật và con người thật.",
+    "whyTitle": "Vì sao điều này quan trọng",
+    "whyBody": "Một quán cà phê nhỏ sống bằng biên lợi nhuận mỏng. Một hệ thống POS tính phí theo thiết bị, theo tháng hay theo tính năng có thể lặng lẽ nuốt mất khoản lợi nhuận trả lương cho một barista. FloCafe tồn tại để chủ quán không bao giờ phải đưa ra lựa chọn đó.",
+    "paysTitle": "Sự ủng hộ của bạn dùng vào đâu",
+    "paysBody": "Phần mềm miễn phí vẫn có chi phí: thời gian sửa lỗi và phát hành bản cập nhật, chứng chỉ ký mã và phí cửa hàng ứng dụng, hạ tầng build và phát hành, kiểm thử trên máy in và phần cứng thật, bản dịch sang {count, number} ngôn ngữ, rà soát bảo mật, tài liệu và hỗ trợ trong giờ cao điểm.",
+    "howFarTitle": "Đi được bao xa",
+    "howFarBody": "Phần lớn người dùng FloCafe không bao giờ đóng góp gì, và điều đó hoàn toàn ổn. Nhưng một vài người góp một chút giúp phần mềm tiếp tục phục vụ mọi người. Nếu FloCafe giúp bạn tiết kiệm thời gian hoặc tiền bạc, hãy cân nhắc đáp lại, dù chỉ một lần, dù chỉ một khoản nhỏ.",
+    "thanks": "Cảm ơn bạn đã vận hành quán cà phê bằng một thứ được tạo ra để chia sẻ.",
+    "cardTitle": "Ủng hộ FloCafe",
+    "cardDescription": "Giúp tài trợ cho công việc giữ FloCafe miễn phí, an toàn, được dịch và được kiểm thử.",
+    "learnMore": "Tìm hiểu thêm",
+    "openFailed": "Không thể mở liên kết ủng hộ",
+    "updateThanksTitle": "Cảm ơn bạn đã cập nhật FloCafe",
+    "updateThanksBody": "Bản cập nhật này có được nhờ những người ủng hộ phần mềm miễn phí cho quán cà phê.",
+    "maybeLater": "Để sau",
+    "dontRemind": "Đừng nhắc lại"
   }
 }

@@ -1352,7 +1352,14 @@
     "floorContinueOrder": "Bestellung fortsetzen",
     "floorDiscardTitle": "Neue Bestellung beginnen?",
     "floorDiscardMessage": "{count} nicht gesendete Artikel werden entfernt. Um sie zu behalten, gehen Sie zurück und senden oder parken Sie diese Bestellung zuerst.",
-    "floorDiscardConfirm": "Artikel verwerfen"
+    "floorDiscardConfirm": "Artikel verwerfen",
+    "addonMaximumReached": "Dieses Extra ist auf {count, number} begrenzt",
+    "addonLimitedByStock": "Durch verfügbaren Bestand begrenzt",
+    "addonLimitedByMaximum": "Maximum für das Extra: {count, number}",
+    "addonLimitedByGroup": "Die Extra-Gruppe ist voll",
+    "addonRunningPrice": "{name} ×{count, number} (+{price})",
+    "decreaseAddonQuantity": "Menge von {name} verringern",
+    "increaseAddonQuantity": "Menge von {name} erhöhen"
   },
   "printTest": {
     "amt": "Betrag",
@@ -1758,7 +1765,13 @@
     "parentCategory": "Übergeordnete Kategorie",
     "parentCategoryNone": "Keine (Hauptkategorie)",
     "fieldGoesToKitchen": "Geht in die Küche",
-    "fieldGoesToKitchenHint": "Für Fertigprodukte wie Flaschengetränke ausschalten. Sie werden wie gewohnt verkauft, versteuert und quittiert, erscheinen aber weder auf dem Küchenmonitor noch auf Küchenbons."
+    "fieldGoesToKitchenHint": "Für Fertigprodukte wie Flaschengetränke ausschalten. Sie werden wie gewohnt verkauft, versteuert und quittiert, erscheinen aber weder auf dem Küchenmonitor noch auf Küchenbons.",
+    "addonAllowMultipleQuantitiesHint": "Beispiel: Das Personal kann 3 zusätzliche Shots wählen, ohne dieselbe Option dreimal hinzuzufügen.",
+    "addonMaxQuantity": "Maximum je Extra",
+    "addonNoMaximum": "Kein Limit",
+    "addonMaxQuantityInvalid": "Das Maximum pro Zusatz muss eine ganze Zahl ab 1 sein oder leer bleiben, wenn es kein Limit geben soll.",
+    "addonQuantityOn": "Menge an",
+    "addonQuantityOff": "Menge aus"
   },
   "productAnalytics": {
     "title": "Hilf uns zu entscheiden, was wir als Nächstes bauen",
@@ -4622,5 +4635,25 @@
     "transcriptionUnavailable": "Die Transkription ist nicht verfügbar. Sie können diesen Text vor dem Senden bearbeiten.",
     "voice": "Sprache aufnehmen",
     "showMeHow": "Zeig mir, wie"
+  },
+  "supportFloCafe": {
+    "donate": "Spenden",
+    "title": "FloCafe für jedes Café kostenlos halten.",
+    "promise": "FloCafe wird immer kostenlos bleiben. Das ist ein Versprechen und kein Zufall: Es kostenlos zu halten kostet echtes Geld und echte Menschen.",
+    "whyTitle": "Warum das wichtig ist",
+    "whyBody": "Ein kleines Café lebt von dünnen Margen. Ein Kassensystem, das pro Terminal, pro Monat oder pro Funktion kostet, kann leise den Gewinn auffressen, der einen Barista bezahlt. FloCafe gibt es, damit Inhaber diese Wahl nie treffen müssen.",
+    "paysTitle": "Wofür Ihre Unterstützung verwendet wird",
+    "paysBody": "Auch kostenlose Software verursacht Kosten: Zeit für Fehlerbehebungen und Updates, Code-Signing-Zertifikate und Store-Gebühren, Build- und Release-Infrastruktur, Tests mit echten Druckern und Hardware, Übersetzungen in {count, number} Sprachen, Sicherheitsprüfungen, Dokumentation und Hilfe im hektischen Service.",
+    "howFarTitle": "Wie weit es reicht",
+    "howFarBody": "Die meisten Nutzer von FloCafe geben nie etwas, und das ist in Ordnung. Aber ein paar Menschen, die ein wenig geben, halten es für alle am Laufen. Wenn FloCafe Ihnen Zeit oder Geld spart, denken Sie bitte darüber nach, etwas zurückzugeben, auch einmalig, auch einen kleinen Betrag.",
+    "thanks": "Danke, dass Sie Ihr Café mit etwas betreiben, das zum Teilen gebaut wurde.",
+    "cardTitle": "FloCafe unterstützen",
+    "cardDescription": "Helfen Sie, die Arbeit zu finanzieren, die FloCafe kostenlos, sicher, übersetzt und getestet hält.",
+    "learnMore": "Mehr erfahren",
+    "openFailed": "Der Unterstützungslink konnte nicht geöffnet werden",
+    "updateThanksTitle": "Danke für das Update von FloCafe",
+    "updateThanksBody": "Dieses Update wurde von Menschen ermöglicht, die kostenlose Software für Cafés unterstützen.",
+    "maybeLater": "Vielleicht später",
+    "dontRemind": "Nicht mehr erinnern"
   }
 }

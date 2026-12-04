@@ -118,7 +118,7 @@ the status of every gateway order from the last 48 hours that the gateway has no
 
 **The menu.** `menu` is `{ store, categories, products, addon_groups, tables }` as typed in
 `PublicMenu`. It holds what a customer may see: names, descriptions, prices, variants, add-on groups
-with their selection rules, availability, whether a product has a photo (and the `image_version` that
+with their selection rules (including each add-on's `max_quantity`, `null` when unlimited), availability, whether a product has a photo (and the `image_version` that
 changes with it), and table labels. It never holds costs, stock counts, SKUs, barcodes, staff or
 customers. Each table the customer may order for carries `token_hash`, the SHA-256 of its code's token
 (`null` while the code is off), and the store carries `counter_token_hash` and `ordering`: whether the

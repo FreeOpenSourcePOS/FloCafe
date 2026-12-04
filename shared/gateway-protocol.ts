@@ -180,7 +180,13 @@ export type PublicProduct = {
   sort_order: number;
 };
 
-export type PublicAddon = { id: string; name: string; price: number; available: boolean };
+export type PublicAddon = {
+  id: string;
+  name: string;
+  price: number;
+  available: boolean;
+  max_quantity: number | null;
+};
 
 export type PublicAddonGroup = {
   id: string;

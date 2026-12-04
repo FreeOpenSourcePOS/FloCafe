@@ -72,5 +72,7 @@
   "reason.kitchen_busy": "厨房正忙",
   "reason.closed": "我们已打烊",
   "reason.invalid_order": "订单出现问题",
-  "reason.other": "请询问店员"
+  "reason.other": "请询问店员",
+  "addonMaximum": "加料上限：{count}",
+  "groupMaximum": "加料组已满"
 }

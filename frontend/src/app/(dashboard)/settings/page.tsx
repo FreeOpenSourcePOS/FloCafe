@@ -116,6 +116,7 @@ import {
 } from '@/components/settings/DatabaseSettingsTab';
 import { Toggle } from '@/components/settings/Toggle';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
+import { SupportFloCafeCard } from '@/components/support/SupportFloCafe';
 import { QrMenuSettingsTab } from '@/components/settings/QrMenuSettingsTab';
 import { CountersSettingsTab } from '@/components/settings/CountersSettingsTab';
 import { CustomersSettingsTab } from '@/components/settings/CustomersSettingsTab';
@@ -7468,6 +7469,7 @@ export default function SettingsPage() {
           {/* Software Updates tab */}
           <TabsContent value="updates">
             <SettingsTabShell>
+              <SupportFloCafeCard />
               <div
                 data-setting-section="software-updates"
                 className="bg-card rounded-xl border border-border p-6"

@@ -72,5 +72,7 @@
   "reason.kitchen_busy": "A cozinha está ocupada",
   "reason.closed": "Estamos fechados",
   "reason.invalid_order": "Houve um problema com o pedido",
-  "reason.other": "Fale com a equipe"
+  "reason.other": "Fale com a equipe",
+  "addonMaximum": "Máximo de adicionais: {count}",
+  "groupMaximum": "O grupo de adicionais está cheio"
 }

@@ -77,6 +77,7 @@ export interface SettingsTranslatorMap {
   pos?: SettingsTranslateFn;
   customerDisplay?: SettingsTranslateFn;
   secureNetwork?: SettingsTranslateFn;
+  connect?: SettingsTranslateFn;
   tax?: SettingsTranslateFn;
   qrMenu?: SettingsTranslateFn;
   update?: SettingsTranslateFn;
@@ -1679,13 +1680,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
     tabLabelKey: 'tabMobileAccess',
     titleKey: 'revflo',
     hintKey: 'revfloHint',
-    extraKeys: [
-      'tabMobileAccess',
-      'mobileApp',
-      'mobileAppHint',
-      'generatePairingCode',
-      'pairedDevices',
-    ],
+    extraKeys: ['tabMobileAccess', 'downloadForIos', 'downloadForAndroid'],
     keywords: [
       'revflo',
       'mobile access',
@@ -1693,11 +1688,33 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
       'owner app',
       'live sales app',
       'phone reports',
+      'ios app',
+      'android app',
+    ],
+    permission: 'canManageMobileAccess',
+  },
+  {
+    id: 'connect-live-reports',
+    tab: 'mobile-access',
+    groupLabelKey: 'navGroupData',
+    tabLabelKey: 'tabMobileAccess',
+    titleKey: 'connect:title',
+    hintKey: 'connect:hint',
+    extraKeys: [
+      'connect:enable',
+      'connect:pair.title',
+      'connect:devices.title',
+      'connect:advanced.serverUrl',
+    ],
+    keywords: [
+      'floconnect',
+      'connect',
+      'live reports',
       'pair mobile device',
       'pairing code',
       'paired devices',
-      'ios app',
-      'android app',
+      'revoke phone',
+      'server url',
     ],
     permission: 'canManageMobileAccess',
   },

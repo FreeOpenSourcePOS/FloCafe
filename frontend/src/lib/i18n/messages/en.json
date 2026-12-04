@@ -1769,6 +1769,7 @@
     "addonAllowMultipleQuantitiesHint": "Example: let staff choose 3 extra shots without adding the same option three times.",
     "addonMaxQuantity": "Maximum each",
     "addonNoMaximum": "No limit",
+    "addonMaxQuantityInvalid": "Maximum each must be a whole number of 1 or more, or left empty for no limit.",
     "addonQuantityOn": "Quantity on",
     "addonQuantityOff": "Quantity off"
   },

@@ -1769,6 +1769,7 @@
     "addonAllowMultipleQuantitiesHint": "Mfano: waruhusu wafanyakazi wachague shoti 3 za ziada bila kuongeza chaguo hilo hilo mara tatu.",
     "addonMaxQuantity": "Upeo kwa kila moja",
     "addonNoMaximum": "Hakuna kikomo",
+    "addonMaxQuantityInvalid": "Kiwango cha juu kwa kila kimoja lazima kiwe nambari kamili 1 au zaidi, au kiachwe wazi kama hakuna kikomo.",
     "addonQuantityOn": "Idadi imewashwa",
     "addonQuantityOff": "Idadi imezimwa"
   },

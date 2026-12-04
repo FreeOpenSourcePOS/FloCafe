@@ -1769,6 +1769,7 @@
     "addonAllowMultipleQuantitiesHint": "مثال: اسمح للموظفين باختيار 3 جرعات إضافية دون إضافة الخيار نفسه ثلاث مرات.",
     "addonMaxQuantity": "الحد الأقصى لكل إضافة",
     "addonNoMaximum": "بلا حد",
+    "addonMaxQuantityInvalid": "يجب أن يكون الحد الأقصى لكل عنصر عددًا صحيحًا 1 أو أكثر، أو اتركه فارغًا لعدم وجود حد.",
     "addonQuantityOn": "الكمية مفعّلة",
     "addonQuantityOff": "الكمية معطّلة"
   },

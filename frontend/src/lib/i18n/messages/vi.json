@@ -1769,6 +1769,7 @@
     "addonAllowMultipleQuantitiesHint": "Ví dụ: cho phép nhân viên chọn thêm 3 shot mà không phải thêm cùng một tùy chọn ba lần.",
     "addonMaxQuantity": "Tối đa mỗi loại",
     "addonNoMaximum": "Không giới hạn",
+    "addonMaxQuantityInvalid": "Số lượng tối đa mỗi mục phải là số nguyên từ 1 trở lên, hoặc để trống nếu không giới hạn.",
     "addonQuantityOn": "Bật số lượng",
     "addonQuantityOff": "Tắt số lượng"
   },

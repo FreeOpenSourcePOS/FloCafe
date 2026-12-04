@@ -1769,6 +1769,7 @@
     "addonAllowMultipleQuantitiesHint": "Exemplo: permita que a equipe escolha 3 doses extras sem adicionar a mesma opção três vezes.",
     "addonMaxQuantity": "Máximo de cada um",
     "addonNoMaximum": "Sem limite",
+    "addonMaxQuantityInvalid": "O máximo por adicional deve ser um número inteiro igual ou superior a 1, ou ficar vazio para não haver limite.",
     "addonQuantityOn": "Quantidade ativada",
     "addonQuantityOff": "Quantidade desativada"
   },

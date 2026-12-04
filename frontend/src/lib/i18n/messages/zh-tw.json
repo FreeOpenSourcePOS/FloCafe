@@ -1769,6 +1769,7 @@
     "addonAllowMultipleQuantitiesHint": "範例：讓員工可選擇 3 份額外濃縮，而不必重複新增三次相同選項。",
     "addonMaxQuantity": "每項上限",
     "addonNoMaximum": "不限",
+    "addonMaxQuantityInvalid": "每項的最大數量必須是不小於 1 的整數，或留空表示不限制。",
     "addonQuantityOn": "數量已開啟",
     "addonQuantityOff": "數量已關閉"
   },

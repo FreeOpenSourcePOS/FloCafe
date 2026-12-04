@@ -1769,6 +1769,7 @@
     "addonAllowMultipleQuantitiesHint": "Exemple : permettre au personnel de choisir 3 shots supplémentaires sans ajouter trois fois la même option.",
     "addonMaxQuantity": "Maximum par article",
     "addonNoMaximum": "Aucune limite",
+    "addonMaxQuantityInvalid": "Le maximum par supplément doit être un entier supérieur ou égal à 1, ou rester vide pour aucune limite.",
     "addonQuantityOn": "Quantité activée",
     "addonQuantityOff": "Quantité désactivée"
   },

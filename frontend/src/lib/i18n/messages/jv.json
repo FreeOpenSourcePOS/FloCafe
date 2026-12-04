@@ -1769,6 +1769,7 @@
     "addonAllowMultipleQuantitiesHint": "Conto: ayo staf milih 3 shot tambahan tanpa nambah pilihan sing padha kaping telu.",
     "addonMaxQuantity": "Maksimum saben item",
     "addonNoMaximum": "Tanpa watesan",
+    "addonMaxQuantityInvalid": "Maksimum saben item kudu angka wutuh 1 utawa luwih, utawa kosongke yen tanpa watesan.",
     "addonQuantityOn": "Jumlah urip",
     "addonQuantityOff": "Jumlah mati"
   },

@@ -1769,6 +1769,7 @@
     "addonAllowMultipleQuantitiesHint": "उदाहरण: एउटै विकल्प तीन पटक नथपी कर्मचारीलाई ३ थप शट रोज्न दिनुहोस्।",
     "addonMaxQuantity": "प्रत्येकको अधिकतम",
     "addonNoMaximum": "कुनै सीमा छैन",
+    "addonMaxQuantityInvalid": "प्रत्येकको अधिकतम सङ्ख्या १ वा सोभन्दा बढी पूर्ण सङ्ख्या हुनुपर्छ, वा सीमा नचाहिए खाली छोड्नुहोस्।",
     "addonQuantityOn": "परिमाण खुला",
     "addonQuantityOff": "परिमाण बन्द"
   },

@@ -1769,6 +1769,7 @@
     "addonAllowMultipleQuantitiesHint": "उदाहरण: एक ही विकल्प को तीन बार जोड़े बिना स्टाफ़ को 3 अतिरिक्त शॉट चुनने दें।",
     "addonMaxQuantity": "प्रत्येक की अधिकतम सीमा",
     "addonNoMaximum": "कोई सीमा नहीं",
+    "addonMaxQuantityInvalid": "प्रत्येक का अधिकतम 1 या उससे अधिक पूर्ण संख्या होनी चाहिए, या बिना सीमा के लिए खाली छोड़ें।",
     "addonQuantityOn": "मात्रा चालू",
     "addonQuantityOff": "मात्रा बंद"
   },

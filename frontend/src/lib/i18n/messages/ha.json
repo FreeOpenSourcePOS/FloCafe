@@ -1769,6 +1769,7 @@
     "addonAllowMultipleQuantitiesHint": "Misali: bari ma'aikata su zaɓi ƙarin shot 3 ba tare da ƙara zaɓi ɗaya sau uku ba.",
     "addonMaxQuantity": "Mafi yawa ga kowanne",
     "addonNoMaximum": "Babu iyaka",
+    "addonMaxQuantityInvalid": "Matsakaicin adadin kowanne dole ne ya zama cikakken lamba 1 ko fiye, ko a bar shi babu komai idan babu iyaka.",
     "addonQuantityOn": "Adadi a kunne",
     "addonQuantityOff": "Adadi a kashe"
   },

@@ -1769,6 +1769,7 @@
     "addonAllowMultipleQuantitiesHint": "উদাহরণ: একই বিকল্প তিনবার যোগ না করেই কর্মীরা ৩টি অতিরিক্ত শট বেছে নিতে পারবেন।",
     "addonMaxQuantity": "প্রতিটির সর্বোচ্চ",
     "addonNoMaximum": "কোনো সীমা নেই",
+    "addonMaxQuantityInvalid": "প্রতিটির সর্বোচ্চ সংখ্যা ১ বা তার বেশি পূর্ণসংখ্যা হতে হবে, অথবা সীমা না চাইলে ফাঁকা রাখুন।",
     "addonQuantityOn": "পরিমাণ চালু",
     "addonQuantityOff": "পরিমাণ বন্ধ"
   },

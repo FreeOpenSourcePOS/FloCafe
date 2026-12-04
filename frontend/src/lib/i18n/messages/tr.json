@@ -1769,6 +1769,7 @@
     "addonAllowMultipleQuantitiesHint": "Örnek: personel aynı seçeneği üç kez eklemeden 3 ekstra shot seçebilsin.",
     "addonMaxQuantity": "Her biri için azami",
     "addonNoMaximum": "Sınır yok",
+    "addonMaxQuantityInvalid": "Her biri için en yüksek adet 1 veya daha büyük bir tam sayı olmalı; sınır istemiyorsanız boş bırakın.",
     "addonQuantityOn": "Miktar açık",
     "addonQuantityOff": "Miktar kapalı"
   },

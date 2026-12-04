@@ -1769,6 +1769,7 @@
     "addonAllowMultipleQuantitiesHint": "Voorbeeld: laat medewerkers 3 extra shots kiezen zonder dezelfde optie drie keer toe te voegen.",
     "addonMaxQuantity": "Maximum per stuk",
     "addonNoMaximum": "Geen limiet",
+    "addonMaxQuantityInvalid": "Het maximum per extra moet een geheel getal van 1 of hoger zijn, of leeg blijven voor geen limiet.",
     "addonQuantityOn": "Aantal aan",
     "addonQuantityOff": "Aantal uit"
   },

@@ -1769,6 +1769,7 @@
     "addonAllowMultipleQuantitiesHint": "例: 同じオプションを3回追加せずに、スタッフが追加ショットを3つ選べるようにします。",
     "addonMaxQuantity": "各アドオンの上限",
     "addonNoMaximum": "上限なし",
+    "addonMaxQuantityInvalid": "各アドオンの上限は1以上の整数にするか、上限なしの場合は空欄にしてください。",
     "addonQuantityOn": "数量指定オン",
     "addonQuantityOff": "数量指定オフ"
   },

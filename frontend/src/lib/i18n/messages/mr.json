@@ -1769,6 +1769,7 @@
     "addonAllowMultipleQuantitiesHint": "उदाहरण: तोच पर्याय तीन वेळा न जोडता कर्मचाऱ्यांना ३ अतिरिक्त शॉट निवडू द्या.",
     "addonMaxQuantity": "प्रत्येकाची कमाल मर्यादा",
     "addonNoMaximum": "मर्यादा नाही",
+    "addonMaxQuantityInvalid": "प्रत्येकाची कमाल संख्या 1 किंवा अधिक पूर्ण संख्या असावी, किंवा मर्यादा नसल्यास रिकामी ठेवा.",
     "addonQuantityOn": "प्रमाण चालू",
     "addonQuantityOff": "प्रमाण बंद"
   },

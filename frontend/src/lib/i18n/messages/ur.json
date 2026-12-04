@@ -1769,6 +1769,7 @@
     "addonAllowMultipleQuantitiesHint": "مثال: ایک ہی آپشن تین بار شامل کیے بغیر عملے کو 3 اضافی شاٹ منتخب کرنے دیں۔",
     "addonMaxQuantity": "ہر ایک کی زیادہ سے زیادہ حد",
     "addonNoMaximum": "کوئی حد نہیں",
+    "addonMaxQuantityInvalid": "ہر ایک کی زیادہ سے زیادہ تعداد 1 یا اس سے زیادہ پورا عدد ہونی چاہیے، یا بغیر حد کے خالی چھوڑ دیں۔",
     "addonQuantityOn": "مقدار آن",
     "addonQuantityOff": "مقدار آف"
   },

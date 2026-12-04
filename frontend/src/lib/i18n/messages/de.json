@@ -1769,6 +1769,7 @@
     "addonAllowMultipleQuantitiesHint": "Beispiel: Das Personal kann 3 zusätzliche Shots wählen, ohne dieselbe Option dreimal hinzuzufügen.",
     "addonMaxQuantity": "Maximum je Extra",
     "addonNoMaximum": "Kein Limit",
+    "addonMaxQuantityInvalid": "Das Maximum pro Zusatz muss eine ganze Zahl ab 1 sein oder leer bleiben, wenn es kein Limit geben soll.",
     "addonQuantityOn": "Menge an",
     "addonQuantityOff": "Menge aus"
   },

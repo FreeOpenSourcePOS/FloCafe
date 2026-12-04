@@ -1769,6 +1769,7 @@
     "addonAllowMultipleQuantitiesHint": "Shembull: lejoni stafin të zgjedhë 3 shote shtesë pa e shtuar të njëjtën opsion tri herë.",
     "addonMaxQuantity": "Maksimumi për secilën",
     "addonNoMaximum": "Pa kufi",
+    "addonMaxQuantityInvalid": "Maksimumi për secilin duhet të jetë numër i plotë 1 ose më shumë, ose lëreni bosh për pa kufi.",
     "addonQuantityOn": "Sasia aktive",
     "addonQuantityOff": "Sasia joaktive"
   },

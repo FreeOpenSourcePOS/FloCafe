@@ -1769,6 +1769,7 @@
     "addonAllowMultipleQuantitiesHint": "ਉਦਾਹਰਨ: ਇੱਕੋ ਵਿਕਲਪ ਨੂੰ ਤਿੰਨ ਵਾਰ ਜੋੜੇ ਬਿਨਾਂ ਸਟਾਫ਼ ਨੂੰ 3 ਵਾਧੂ ਸ਼ਾਟ ਚੁਣਨ ਦਿਓ।",
     "addonMaxQuantity": "ਹਰੇਕ ਦੀ ਵੱਧ ਤੋਂ ਵੱਧ ਹੱਦ",
     "addonNoMaximum": "ਕੋਈ ਹੱਦ ਨਹੀਂ",
+    "addonMaxQuantityInvalid": "ਹਰੇਕ ਦੀ ਵੱਧ ਤੋਂ ਵੱਧ ਗਿਣਤੀ 1 ਜਾਂ ਵੱਧ ਪੂਰਨ ਅੰਕ ਹੋਣੀ ਚਾਹੀਦੀ ਹੈ, ਜਾਂ ਸੀਮਾ ਨਾ ਹੋਵੇ ਤਾਂ ਖਾਲੀ ਛੱਡੋ।",
     "addonQuantityOn": "ਮਾਤਰਾ ਚਾਲੂ",
     "addonQuantityOff": "ਮਾਤਰਾ ਬੰਦ"
   },

@@ -864,8 +864,7 @@ export default function ProductsPage() {
           id: addon.id,
           name: addon.name,
           price: roundCurrencyValue(Number(addon.price), unitAdapter.maxDecimals),
-          max_quantity:
-            addon.max_quantity.trim() === '' ? null : Math.max(1, Number(addon.max_quantity) || 1),
+          max_quantity: addon.max_quantity.trim() === '' ? null : Number(addon.max_quantity),
           is_active: addon.is_active,
           track_inventory: addon.track_inventory,
           low_stock_threshold: Math.max(0, Number(addon.low_stock_threshold) || 0),
@@ -891,8 +890,12 @@ export default function ProductsPage() {
       }
       resetAddonForm();
       fetchData();
-    } catch {
-      toast.error(t('failedToSaveAddonGroup'));
+    } catch (err: unknown) {
+      const fieldErrors = (err as { response?: { data?: { errors?: Record<string, unknown> } } })
+        ?.response?.data?.errors;
+      const capRejected =
+        fieldErrors && Object.keys(fieldErrors).some((key) => key.endsWith('.max_quantity'));
+      toast.error(capRejected ? t('addonMaxQuantityInvalid') : t('failedToSaveAddonGroup'));
     } finally {
       addonGroupSaveInFlight.current = false;
       setSavingAddonGroup(false);

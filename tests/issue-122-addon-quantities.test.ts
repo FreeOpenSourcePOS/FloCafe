@@ -242,6 +242,31 @@ async function runTests() {
     allow_multiple_quantities: true,
   });
 
+  const lastAuditId = (db.prepare('SELECT COALESCE(MAX(id), 0) AS id FROM audit_log').get() as any)
+    .id;
+  const capOnlyRes = await makeRequest(app, 'PUT', `/api/addon-groups/${groupId}`, {
+    addons: [
+      { id: addonShotId, name: 'Extra Shot', price: 1.5, max_quantity: 4 },
+      { id: addonSyrupId, name: 'Vanilla Syrup', price: 0.5 },
+    ],
+  });
+  assertEqual(capOnlyRes.status, 200, 'Cap-only PUT succeeds');
+  const capAudit = db
+    .prepare('SELECT changes_json FROM audit_log WHERE id > ? AND action = ?')
+    .all(lastAuditId, 'addon_group.updated') as any[];
+  assertEqual(capAudit.length, 1, 'Cap-only PUT writes one audit entry');
+  const capChanges = String(capAudit[0]?.changes_json ?? '');
+  assert(
+    capChanges.includes('max_quantity') && capChanges.includes('addons'),
+    'Cap-only change records before/after add-ons with max_quantity',
+  );
+  await makeRequest(app, 'PUT', `/api/addon-groups/${groupId}`, {
+    addons: [
+      { id: addonShotId, name: 'Extra Shot', price: 1.5, max_quantity: 2 },
+      { id: addonSyrupId, name: 'Vanilla Syrup', price: 0.5 },
+    ],
+  });
+
   console.log('\n2. Order Creation with Addon Quantities');
   // Order with 2x Espresso, having 2x Extra Shot ($1.50) + 3x Vanilla Syrup ($0.50)
   // Subtotal per Espresso line = (3.00 + (1.50 * 2) + (0.50 * 3)) * 2 = (3.00 + 3.00 + 1.50) * 2 = 7.50 * 2 = 15.00

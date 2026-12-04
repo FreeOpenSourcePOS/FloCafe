@@ -1769,6 +1769,7 @@
     "addonAllowMultipleQuantitiesHint": "مثال: به کارکنان اجازه دهید ۳ شات اضافه انتخاب کنند، بدون اینکه یک گزینه را سه بار اضافه کنند.",
     "addonMaxQuantity": "حداکثر هر مورد",
     "addonNoMaximum": "بدون محدودیت",
+    "addonMaxQuantityInvalid": "حداکثر برای هر مورد باید عددی صحیح و ۱ یا بیشتر باشد، یا برای نداشتن محدودیت خالی بماند.",
     "addonQuantityOn": "تعداد فعال",
     "addonQuantityOff": "تعداد غیرفعال"
   },

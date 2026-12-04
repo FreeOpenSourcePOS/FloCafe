@@ -1769,6 +1769,7 @@
     "addonAllowMultipleQuantitiesHint": "Halimbawa: hayaang pumili ang staff ng 3 dagdag na shot nang hindi tatlong beses idinaragdag ang parehong opsyon.",
     "addonMaxQuantity": "Pinakamataas bawat isa",
     "addonNoMaximum": "Walang limitasyon",
+    "addonMaxQuantityInvalid": "Ang maximum bawat isa ay dapat buong numero na 1 o higit pa, o iwanang blangko para walang limitasyon.",
     "addonQuantityOn": "Naka-on ang dami",
     "addonQuantityOff": "Naka-off ang dami"
   },

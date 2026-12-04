@@ -391,8 +391,16 @@ router.get(
 
 function auditAddonSnapshot(db: ReturnType<typeof getDatabase>, groupId: string) {
   return db
-    .prepare('SELECT id, name, price, is_active FROM addons WHERE addon_group_id = ? ORDER BY id')
-    .all(groupId) as { id: string; name: string; price: number; is_active: number }[];
+    .prepare(
+      'SELECT id, name, price, max_quantity, is_active FROM addons WHERE addon_group_id = ? ORDER BY id',
+    )
+    .all(groupId) as {
+    id: string;
+    name: string;
+    price: number;
+    max_quantity: number | null;
+    is_active: number;
+  }[];
 }
 
 router.post(

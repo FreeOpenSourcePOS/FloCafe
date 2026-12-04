@@ -1769,6 +1769,7 @@
     "addonAllowMultipleQuantitiesHint": "Contoh: biarkan staf memilih 3 shot tambahan tanpa menambahkan opsi yang sama tiga kali.",
     "addonMaxQuantity": "Maksimum masing-masing",
     "addonNoMaximum": "Tanpa batas",
+    "addonMaxQuantityInvalid": "Maksimum per item harus bilangan bulat 1 atau lebih, atau kosongkan jika tanpa batas.",
     "addonQuantityOn": "Jumlah aktif",
     "addonQuantityOff": "Jumlah nonaktif"
   },

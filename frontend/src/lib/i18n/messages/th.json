@@ -1769,6 +1769,7 @@
     "addonAllowMultipleQuantitiesHint": "ตัวอย่าง: ให้พนักงานเลือกช็อตเพิ่ม 3 ช็อตได้โดยไม่ต้องเพิ่มตัวเลือกเดิมซ้ำสามครั้ง",
     "addonMaxQuantity": "สูงสุดต่อรายการ",
     "addonNoMaximum": "ไม่จำกัด",
+    "addonMaxQuantityInvalid": "จำนวนสูงสุดต่อรายการต้องเป็นจำนวนเต็ม 1 ขึ้นไป หรือเว้นว่างไว้หากไม่จำกัด",
     "addonQuantityOn": "เปิดใช้จำนวน",
     "addonQuantityOff": "ปิดใช้จำนวน"
   },

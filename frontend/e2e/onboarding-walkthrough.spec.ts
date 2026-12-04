@@ -149,6 +149,40 @@ async function startMockedSession(page: Page, options: MockSessionOptions = {}):
       return;
     }
 
+    if (path === '/api/tax/preview' && method === 'POST') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          items: [
+            {
+              product_id: 101,
+              name: 'Espresso',
+              quantity: 1,
+              tax_type: 'exclusive',
+              tax_rate: 0,
+              tax_amount: 0,
+              tax_breakdown: [],
+            },
+          ],
+          summary: {
+            subtotal: 3.5,
+            discount_amount: 0,
+            discounted_subtotal: 3.5,
+            tax_amount: 0,
+            tax_breakdown: [],
+            packaging_charge: 0,
+            delivery_charge: 0,
+            service_charge: 0,
+            charges_breakdown: [],
+            round_off: 0,
+            total: 3.5,
+          },
+        }),
+      });
+      return;
+    }
+
     if (path === '/api/orders' && method === 'POST') {
       await route.fulfill({
         status: 201,
@@ -182,6 +216,8 @@ async function startMockedSession(page: Page, options: MockSessionOptions = {}):
             tax_amount: 0,
             discount_amount: 0,
             total: 3.5,
+            balance: 3.5,
+            paid_amount: 0,
             payment_status: 'unpaid',
           },
         }),
@@ -202,6 +238,8 @@ async function startMockedSession(page: Page, options: MockSessionOptions = {}):
             tax_amount: 0,
             discount_amount: 0,
             total: 3.5,
+            balance: 0,
+            paid_amount: 3.5,
             payment_status: 'paid',
           },
         }),
@@ -328,6 +366,9 @@ test('60-second spotlight tour steps through all 4 stops with Next/Back/Escape a
     await page.getByTestId('onboarding-tour-next-btn').click();
     await expect(page.getByTestId('onboarding-tour-progress')).toContainText(expectedStep);
     await assertWithinViewport(page, 'onboarding-tour-popover');
+    if (await page.getByTestId('onboarding-tour-highlight').isVisible()) {
+      await assertWithinViewport(page, 'onboarding-tour-highlight');
+    }
   }
 
   // Back button moves 4 -> 3, then forward to 4 and Done.
@@ -487,14 +528,15 @@ test('Interactive Demo Mode checklist progresses cleanly via cart, payment, virt
     'true',
   );
 
-  // Step 2: Complete a demo payment signal -> auto-checks demo_complete_payment.
-  await page.evaluate(() => {
-    window.dispatchEvent(
-      new CustomEvent('flo:onboarding-demo-signal', {
-        detail: { step: 'demo_complete_payment' },
-      }),
-    );
-  });
+  // Step 2: Complete a demo payment via the real POS checkout UI -> auto-checks demo_complete_payment.
+  await page.getByRole('button', { name: /Place Order/ }).click();
+  const checkout = page.getByTestId('prepaid-checkout-modal');
+  await expect(checkout.getByRole('button', { name: /^Tax / })).toBeVisible();
+  await checkout.getByRole('button', { name: 'Cash', exact: true }).click();
+  await checkout.getByRole('button', { name: /Confirm Payment/ }).click();
+  await expect(checkout.getByText('Payment recorded!', { exact: true })).toBeVisible();
+  await checkout.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(checkout).toHaveCount(0);
   await expect(page.getByTestId('onboarding-step-demo_complete_payment')).toHaveAttribute(
     'data-completed',
     'true',

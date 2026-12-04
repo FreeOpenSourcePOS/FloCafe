@@ -10,6 +10,7 @@ import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/hooks/use-confirm';
 import api from '@/lib/api';
+import { clearDemoOnboardingState } from '@/lib/onboarding';
 
 const SEED_LABELS = { copy: 'seedCopy', sample: 'seedSample', resume: 'seedResume' } as const;
 
@@ -52,6 +53,9 @@ export default function DemoSettingsTab({ isActive }: { isActive: boolean }) {
           : {},
         pin ? { headers: { 'x-master-pin': pin }, skipAuthRedirect: true } : undefined,
       );
+      if (action !== 'enter') {
+        clearDemoOnboardingState();
+      }
       setPinFor(null);
       if (data.restarting) setRestarting(true);
       else {

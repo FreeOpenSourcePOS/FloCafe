@@ -92,6 +92,7 @@ import {
 import { isScheduledOrderEditLocked } from '@/lib/order-payment-state';
 import { ApproverSelect } from '@/components/ApproverSelect';
 import { useManagerApprovers } from '@/hooks/useManagerApprovers';
+import { dispatchDemoOnboardingSignal } from '@/lib/onboarding';
 
 interface Props {
   bill: Bill;
@@ -1845,6 +1846,7 @@ export default function PaymentModal({
       setPaidChangeAmount(settledChange);
       setPaidAmount(settledNow);
       setJustPaid(true);
+      dispatchDemoOnboardingSignal('demo_complete_payment');
     } catch (error: unknown) {
       const response = (
         error as {

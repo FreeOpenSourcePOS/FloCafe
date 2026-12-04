@@ -3,8 +3,8 @@
  * virtual printer: in Demo mode nothing is sent to a physical printer.
  */
 const STORAGE_KEY = 'flo-demo-mode';
-const DEMO_ONBOARDING_KEY = 'flo-onboarding-demo-v1';
-const DEMO_MODE_CHANGED_EVENT = 'flo:demo-mode-changed';
+export const DEMO_ONBOARDING_KEY = 'flo-onboarding-demo-v1';
+export const DEMO_MODE_CHANGED_EVENT = 'flo:demo-mode-changed';
 
 function remembered(): boolean {
   try {

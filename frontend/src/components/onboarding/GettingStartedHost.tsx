@@ -80,6 +80,15 @@ export default function GettingStartedHost() {
     demoMode,
   });
 
+  const [prevEligible, setPrevEligible] = useState(eligible);
+  if (eligible !== prevEligible) {
+    setPrevEligible(eligible);
+    if (!eligible) {
+      setTourOpen(false);
+      setDialogBlocking(false);
+    }
+  }
+
   // Hydrate demo flag and mode-scoped localStorage on client mount without extra API calls.
   useEffect(() => {
     const currentDemo = isDemoMode();
@@ -98,6 +107,7 @@ export default function GettingStartedHost() {
       const nextDemo = typeof detail?.demo === 'boolean' ? detail.demo : isDemoMode();
       setDemoMode(nextDemo);
       setGuideState(readOnboardingState(nextDemo ? 'demo' : 'live'));
+      setTourOpen(false);
     };
     window.addEventListener(ONBOARDING_EVENT_DEMO_MODE_CHANGED, handleDemoChange);
     return () => window.removeEventListener(ONBOARDING_EVENT_DEMO_MODE_CHANGED, handleDemoChange);
@@ -125,14 +135,17 @@ export default function GettingStartedHost() {
       const currentMode: OnboardingMode = isDemoMode() ? 'demo' : 'live';
       setDemoMode(currentMode === 'demo');
       setGuideState(readOnboardingState(currentMode));
+      setDialogBlocking(hasOpenBlockingDialog(document));
       setExpandedOnSettings(true);
       setTourOpen(false);
     };
     const handleStartTour = () => {
       const currentMode: OnboardingMode = isDemoMode() ? 'demo' : 'live';
+      const blocking = hasOpenBlockingDialog(document);
       setDemoMode(currentMode === 'demo');
       setGuideState(readOnboardingState(currentMode));
-      setTourOpen(true);
+      setDialogBlocking(blocking);
+      setTourOpen(!blocking);
     };
     window.addEventListener(ONBOARDING_EVENT_OPEN, handleOpen);
     window.addEventListener(ONBOARDING_EVENT_START_TOUR, handleStartTour);
@@ -184,11 +197,15 @@ export default function GettingStartedHost() {
 
   // Automatically yield while any blocking modal/dialog/drawer is open so modals never stack.
   useEffect(() => {
-    if (!hydrated || !eligible) return;
+    if (!hydrated || !eligible || (guideState.dismissed && !tourOpen)) return;
     let frame: number | null = null;
     const checkDialogs = () => {
       frame = null;
-      setDialogBlocking(hasOpenBlockingDialog(document));
+      const blocking = hasOpenBlockingDialog(document);
+      setDialogBlocking(blocking);
+      if (blocking) {
+        setTourOpen(false);
+      }
     };
     const scheduleCheck = () => {
       if (frame !== null) return;
@@ -206,7 +223,7 @@ export default function GettingStartedHost() {
       observer.disconnect();
       if (frame !== null) window.cancelAnimationFrame(frame);
     };
-  }, [eligible, hydrated]);
+  }, [eligible, guideState.dismissed, hydrated, tourOpen]);
 
   const steps: readonly ChecklistStepDefinition[] = useMemo(
     () => (demoMode ? DEMO_CHECKLIST_STEPS : LIVE_CHECKLIST_STEPS),
@@ -415,7 +432,11 @@ export default function GettingStartedHost() {
           </aside>
         ))}
 
-      <SpotlightTour open={tourOpen} demoMode={demoMode} onClose={handleTourClose} />
+      <SpotlightTour
+        open={tourOpen && !dialogBlocking}
+        demoMode={demoMode}
+        onClose={handleTourClose}
+      />
     </>
   );
 }

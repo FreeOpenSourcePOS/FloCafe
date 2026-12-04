@@ -266,6 +266,16 @@ function run(): void {
     true,
     'exiting demo preserves live onboarding state',
   );
+  assert.equal(
+    onboarding.ONBOARDING_DEMO_STORAGE_KEY,
+    demo.DEMO_ONBOARDING_KEY,
+    'onboarding reuses shared DEMO_ONBOARDING_KEY from demo.ts',
+  );
+  assert.equal(
+    onboarding.ONBOARDING_EVENT_DEMO_MODE_CHANGED,
+    demo.DEMO_MODE_CHANGED_EVENT,
+    'onboarding reuses shared DEMO_MODE_CHANGED_EVENT from demo.ts',
+  );
   assert.ok(
     dispatchedEvents.some((e) => e.type === onboarding.ONBOARDING_EVENT_DEMO_MODE_CHANGED),
     'setDemoMode dispatches mode change event',
@@ -389,6 +399,26 @@ function run(): void {
   });
   assert.equal(fallbackZero.isFallback, true);
   assert.equal(fallbackZero.placement, 'center');
+
+  // Off-screen targets outside the viewport fall back to centered placement.
+  for (const [label, offscreenRect] of [
+    ['below viewport', { top: 760, left: 12, width: 200, height: 36, right: 212, bottom: 796 }],
+    ['above viewport', { top: -60, left: 12, width: 200, height: 36, right: 212, bottom: -24 }],
+    ['right of viewport', { top: 100, left: 1300, width: 200, height: 36, right: 1500, bottom: 136 }],
+    ['left of viewport', { top: 100, left: -240, width: 200, height: 36, right: -40, bottom: 136 }],
+  ] as const) {
+    const pos = onboarding.computeTourPopoverPosition({
+      targetRect: offscreenRect,
+      popoverWidth: 336,
+      popoverHeight: 220,
+      viewportWidth: 1280,
+      viewportHeight: 720,
+      dir: 'ltr',
+    });
+    assert.equal(pos.isFallback, true, `${label}: falls back to centered`);
+    assert.equal(pos.placement, 'center', `${label}: placement is center`);
+    assertInsideViewport(pos, 336, 220, 1280, 720, label);
+  }
   console.log('✓ tour positioning, RTL auto-flip, viewport clamping, and fallback verified');
 
   // 4. Blocking dialog detection

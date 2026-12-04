@@ -1,6 +1,6 @@
 import type { Tenant, User } from '@/lib/types';
 import { tenantCan } from '@/lib/permissions';
-import { isDemoMode } from '@/lib/demo';
+import { DEMO_MODE_CHANGED_EVENT, DEMO_ONBOARDING_KEY, isDemoMode } from '@/lib/demo';
 
 export type OnboardingMode = 'live' | 'demo';
 
@@ -26,12 +26,12 @@ export interface StorageLike {
 }
 
 export const ONBOARDING_LIVE_STORAGE_KEY = 'flo-onboarding-live-v1';
-export const ONBOARDING_DEMO_STORAGE_KEY = 'flo-onboarding-demo-v1';
+export const ONBOARDING_DEMO_STORAGE_KEY = DEMO_ONBOARDING_KEY;
 
 export const ONBOARDING_EVENT_OPEN = 'flo:onboarding-open';
 export const ONBOARDING_EVENT_START_TOUR = 'flo:onboarding-start-tour';
 export const ONBOARDING_EVENT_DEMO_SIGNAL = 'flo:onboarding-demo-signal';
-export const ONBOARDING_EVENT_DEMO_MODE_CHANGED = 'flo:demo-mode-changed';
+export const ONBOARDING_EVENT_DEMO_MODE_CHANGED = DEMO_MODE_CHANGED_EVENT;
 export const ONBOARDING_EVENT_DEMO_OPEN_PRINTS = 'flo:demo-open-prints';
 
 export const BLOCKED_ONBOARDING_PATHS = [
@@ -408,7 +408,15 @@ export function computeTourPopoverPosition(params: {
   };
 
   const target = params.targetRect;
-  if (!target || target.width <= 0 || target.height <= 0) {
+  if (
+    !target ||
+    target.width <= 0 ||
+    target.height <= 0 ||
+    target.right <= 0 ||
+    target.bottom <= 0 ||
+    target.left >= vw ||
+    target.top >= vh
+  ) {
     return centered;
   }
 

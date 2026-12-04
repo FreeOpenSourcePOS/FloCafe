@@ -4080,7 +4080,6 @@ export default function POSPage() {
 
     const bill = paymentBill; // capture before clearing state
     setPaymentBill(null);
-    dispatchDemoOnboardingSignal('demo_complete_payment');
     setCheckoutOverridePin(undefined);
     setCheckoutTable(null);
     refreshTables();

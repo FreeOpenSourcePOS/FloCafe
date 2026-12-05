@@ -120,11 +120,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   ? 'flex-1 min-h-0 flex flex-col overflow-hidden p-4'
                   : isSettings
                     ? 'flex-1 min-h-0 p-4 overflow-auto md:overflow-hidden min-w-0'
-                    : 'flex-1 p-4 overflow-auto min-w-0'
+                    : 'flex-1 min-h-0 p-4 overflow-auto min-w-0'
               }
             >
               {children}
             </div>
+            <GettingStartedHost />
             <StatusBar showUpdateBadge={false} />
           </SidebarInset>
         </div>
@@ -137,7 +138,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         {!isPos && <ProductAnalyticsDialog />}
         <DiagnosticsPromptCard />
         <ConnectPairingPrompt />
-        <GettingStartedHost />
       </SidebarProvider>
     </AuthGuard>
   );

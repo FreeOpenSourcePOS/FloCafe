@@ -19,6 +19,36 @@ const SAMPLE_PRODUCTS = [
     addons: [],
     variants: [],
   },
+  {
+    id: 102,
+    name: 'Latte',
+    price: 4.25,
+    category_id: 1,
+    is_available: true,
+    track_inventory: false,
+    addons: [],
+    variants: [],
+  },
+  {
+    id: 103,
+    name: 'Cappuccino',
+    price: 4.5,
+    category_id: 1,
+    is_available: true,
+    track_inventory: false,
+    addons: [],
+    variants: [],
+  },
+  {
+    id: 104,
+    name: 'Mocha',
+    price: 4.75,
+    category_id: 1,
+    is_available: true,
+    track_inventory: false,
+    addons: [],
+    variants: [],
+  },
 ];
 
 const SAMPLE_CATEGORIES = [{ id: 1, name: 'Coffee', display_order: 1 }];
@@ -329,9 +359,18 @@ test('Owner first login shows non-blocking Getting Started card and does not blo
   );
   expect(activeInsideOnboarding).toBe(false);
 
-  // Taking an order works immediately while Getting Started card is visible.
-  await page.getByText('Espresso', { exact: true }).first().click();
+  // Docked card must occupy dedicated in-flow space with zero overlap over pos-workspace or product cards.
+  const cardBox = await card.boundingBox();
+  const workspaceBox = await page.locator('[data-onboarding-target="pos-workspace"]').boundingBox();
+  expect(cardBox).not.toBeNull();
+  expect(workspaceBox).not.toBeNull();
+  expect(cardBox!.y).toBeGreaterThanOrEqual(workspaceBox!.y + workspaceBox!.height - 1);
+
+  // Taking an order works across all product-grid columns (including trailing column 4) while card is expanded.
+  await page.getByTestId('pos-product-card').filter({ hasText: 'Espresso' }).first().click();
+  await page.getByTestId('pos-product-card').filter({ hasText: 'Mocha' }).first().click();
   await expect(page.getByText('$3.50').first()).toBeVisible();
+  await expect(page.getByText('$4.75').first()).toBeVisible();
 
   // Collapsing to pill in StatusBar and expanding back works cleanly.
   await page.getByTestId('onboarding-collapse-btn').click();

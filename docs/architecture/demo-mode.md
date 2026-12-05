@@ -116,4 +116,9 @@ entries. Deleting demo data from live mode records its entry immediately.
 ```sh
 npm run test:demo-mode
 npm run test:demo-frontend
+npm run test:e2e:demo
 ```
+
+`test:e2e:demo` runs `*.demo.spec.ts` against the browser test server started with `E2E_DEMO=1`,
+which serves the demo database with the sample seed. It needs `npm run build` and
+`npm run build:frontend` first.

@@ -2467,6 +2467,8 @@ function initializeDatabase(
   skipPreMigrationBackup: boolean,
 ): void {
   if (databaseShutdownRequested && !allowDuringShutdown) throw createDatabaseShutdownError();
+  // Close any prior handle so re-initialization never leaks an open WAL/SHM connection.
+  closeDatabase();
   const dbPath = getDbPath();
   const backupDir = getBackupDir();
 

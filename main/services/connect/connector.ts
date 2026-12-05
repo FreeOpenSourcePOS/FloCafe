@@ -32,6 +32,7 @@ import {
   type DeviceInfo,
   type ErrorCode,
   type HelloPayload,
+  type HelloReply,
   type PairOpenReply,
 } from '../../../shared/connect-protocol';
 import { onDatabaseReplaced, withDatabaseRequest } from '../../db';
@@ -62,6 +63,7 @@ const BAN_MS = LIMITS.posBanMs + 5_000;
 const DEVICE_LIST_CACHE_MS = 3_000;
 const UNBOUND_KEY_GRACE_MS = LIMITS.attemptDeadlineMs + 30_000;
 const PENDING_KEY_GRACE_MS = 60_000;
+const MAX_PENDING_KEYS = 10;
 const REQUEST_BUDGET = LIMITS.posRequestsPerMin - 8;
 const HEX16 = /^[0-9a-f]{16}$/;
 const NAME_RE = /^[^\u0000-\u001f\u007f]{1,64}$/;
@@ -433,6 +435,16 @@ export class ConnectConnector {
       socket.terminate();
       return;
     }
+    const helloReply = reply.payload as HelloReply | undefined;
+    if (Array.isArray(helloReply?.devices)) {
+      this.reconcileDevices(helloReply.devices);
+    } else {
+      const listReply = await this.ask('devices.list', {});
+      if (this.socket !== socket) return;
+      if (listReply.ok) {
+        this.reconcileDevices((listReply.payload as { devices?: DeviceInfo[] })?.devices);
+      }
+    }
     this.state = 'connected';
     this.attempts = 0;
     this.lastError = null;
@@ -609,10 +621,6 @@ export class ConnectConnector {
       this.bindPending(keys, { ...device, device_id: device.device_id })
     ) {
       this.saveKeys(keys);
-      if (this.session?.keyId === device.key_id) {
-        this.session = null;
-        this.pairing?.burn();
-      }
     }
   }
 
@@ -636,8 +644,57 @@ export class ConnectConnector {
       keyId: pending.keyId,
       at: Date.now(),
     };
+    if (this.session?.keyId === keyId) {
+      this.session = null;
+      this.pairing?.burn();
+    }
     this.onQrPaired?.(device);
     return true;
+  }
+
+  /** Reconciles local device/pending keys against the server's authoritative device list. */
+  private reconcileDevices(rawDevices: unknown): DeviceInfo[] {
+    const devices = Array.isArray(rawDevices)
+      ? (rawDevices as DeviceInfo[]).filter((d) => HEX16.test(String(d?.device_id)))
+      : [];
+    const storeId = readConnectSettings().storeId;
+    if (!storeId) return devices;
+    const now = Date.now();
+    const keys = this.loadKeys();
+    const known = new Map<string, string>();
+    let changed = false;
+    for (const device of devices) {
+      const serverKeyId = typeof device.key_id === 'string' ? device.key_id : '';
+      known.set(device.device_id, serverKeyId);
+      const existing = Object.hasOwn(keys.devices, device.device_id)
+        ? keys.devices[device.device_id]
+        : undefined;
+      if (!existing || (serverKeyId && existing.keyId !== serverKeyId)) {
+        if (this.bindPending(keys, device)) {
+          changed = true;
+        }
+      } else if (existing.unconfirmed) {
+        delete existing.unconfirmed;
+        changed = true;
+      }
+    }
+    for (const [id, key] of Object.entries(keys.devices)) {
+      const serverKeyId = known.get(id);
+      const matchesServer =
+        serverKeyId !== undefined && (!serverKeyId || serverKeyId === key.keyId);
+      if (!matchesServer && (!key.unconfirmed || now - key.at > UNBOUND_KEY_GRACE_MS)) {
+        delete keys.devices[id];
+        changed = true;
+      }
+    }
+    for (const [kid, key] of Object.entries(keys.pending)) {
+      if (key.expiresAt < now) {
+        delete keys.pending[kid];
+        changed = true;
+      }
+    }
+    if (changed) this.saveKeys(keys);
+    return devices;
   }
 
   /** Shows a new code and QR. `revokeAll` first revokes every paired phone. */
@@ -697,16 +754,32 @@ export class ConnectConnector {
     }
     const expiresAt = Math.min(answer.expires_at, Date.now() + LIMITS.pairTtlMs);
 
+    const nowAfterReply = Date.now();
+    if (readConnectSettings().storeId !== settings.storeId) {
+      throw new ConnectError('not_enrolled', 409, 'Not enrolled');
+    }
     const keys = this.loadKeys();
-    keys.pending = {
-      [wrap.keyId]: {
-        k: b64u(wrap.kDev),
-        keyId: wrap.keyId,
-        at: Date.now(),
-        expiresAt: expiresAt + PENDING_KEY_GRACE_MS,
-      },
+    if (revokeAll) {
+      keys.devices = {};
+      keys.pending = {};
+    } else {
+      for (const [kid, key] of Object.entries(keys.pending)) {
+        if (key.expiresAt < nowAfterReply) delete keys.pending[kid];
+      }
+      const entries = Object.entries(keys.pending);
+      if (entries.length >= MAX_PENDING_KEYS) {
+        entries.sort(([, a], [, b]) => a.at - b.at);
+        for (const [kid] of entries.slice(0, entries.length - (MAX_PENDING_KEYS - 1))) {
+          delete keys.pending[kid];
+        }
+      }
+    }
+    keys.pending[wrap.keyId] = {
+      k: b64u(wrap.kDev),
+      keyId: wrap.keyId,
+      at: nowAfterReply,
+      expiresAt: expiresAt + PENDING_KEY_GRACE_MS,
     };
-    if (revokeAll) keys.devices = {};
     this.saveKeys(keys);
     this.deviceCache = null;
     this.posPairing().sessionOpened(code, expiresAt);
@@ -734,13 +807,19 @@ export class ConnectConnector {
       await this.openPairing(false).catch(() => undefined);
       return;
     }
+    const storeId = readConnectSettings().storeId;
+    if (!storeId) throw new ConnectError('not_enrolled', 409, 'Not enrolled');
     const result = await pairing.approve(attemptId);
     this.session = null;
+    if (readConnectSettings().storeId !== storeId) {
+      throw new ConnectError('not_enrolled', 409, 'Not enrolled');
+    }
     const keys = this.loadKeys();
     keys.devices[result.deviceId] = {
       k: b64u(result.kDev),
       keyId: result.keyId,
       at: Date.now(),
+      unconfirmed: true,
     };
     this.saveKeys(keys);
     this.deviceCache = null;
@@ -751,9 +830,25 @@ export class ConnectConnector {
       key_id: result.keyId,
     });
     if (!reply.ok) {
-      delete keys.devices[result.deviceId];
-      this.saveKeys(keys);
+      const uncertain = reply.error.code === 'store_offline' || reply.error.code === 'pos_timeout';
+      if (!uncertain && readConnectSettings().storeId === storeId) {
+        this.keys = null;
+        const latest = this.loadKeys();
+        if (latest.devices[result.deviceId]?.keyId === result.keyId) {
+          delete latest.devices[result.deviceId];
+          this.saveKeys(latest);
+        }
+      }
       throw this.fromReply(reply.error);
+    }
+    if (readConnectSettings().storeId === storeId) {
+      this.keys = null;
+      const latest = this.loadKeys();
+      const entry = latest.devices[result.deviceId];
+      if (entry?.keyId === result.keyId && entry.unconfirmed) {
+        delete entry.unconfirmed;
+        this.saveKeys(latest);
+      }
     }
   }
 
@@ -765,31 +860,8 @@ export class ConnectConnector {
     this.spendRequest();
     const reply = await this.ask('devices.list', {});
     if (!reply.ok) throw this.fromReply(reply.error);
-    const list = (reply.payload as { devices?: DeviceInfo[] })?.devices;
-    const devices = Array.isArray(list) ? list.filter((d) => HEX16.test(String(d?.device_id))) : [];
-    const now = Date.now();
-    const keys = this.loadKeys();
-    const known = new Set(devices.map((d) => d.device_id));
-    let changed = false;
-    for (const device of devices) {
-      if (!Object.hasOwn(keys.devices, device.device_id) && this.bindPending(keys, device)) {
-        changed = true;
-      }
-    }
-    for (const [id, key] of Object.entries(keys.devices)) {
-      if (!known.has(id) && now - key.at > UNBOUND_KEY_GRACE_MS) {
-        delete keys.devices[id];
-        changed = true;
-      }
-    }
-    for (const [kid, key] of Object.entries(keys.pending)) {
-      if (key.expiresAt < now) {
-        delete keys.pending[kid];
-        changed = true;
-      }
-    }
-    if (changed) this.saveKeys(keys);
-    this.deviceCache = { at: now, devices };
+    const devices = this.reconcileDevices((reply.payload as { devices?: DeviceInfo[] })?.devices);
+    this.deviceCache = { at: Date.now(), devices };
     return devices;
   }
 

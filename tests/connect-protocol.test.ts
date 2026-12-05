@@ -233,9 +233,24 @@ async function main() {
   // ── Server URL ────────────────────────────────────────────────────────────
   const good = normalizeServerUrl(' https://Connect.Flo.Best/ ');
   assertOrThrow(good.ok && good.origin === 'https://connect.flo.best', 'an origin is normalised');
+  for (const [input, expected] of [
+    ['https://123.cafe', 'https://123.cafe'],
+    ['https://42.de', 'https://42.de'],
+  ] as const) {
+    const result = normalizeServerUrl(input);
+    assertOrThrow(
+      result.ok && result.origin === expected,
+      `${input} is accepted as a valid domain`,
+    );
+  }
   for (const [input, reason] of [
     ['', 'empty'],
     ['connect.flo.best', 'invalid'],
+    ['https://localhost.', 'invalid'],
+    ['https://intranet.', 'invalid'],
+    ['https://connect.flo.best.', 'invalid'],
+    ['https://.intranet', 'invalid'],
+    ['https://foo..bar', 'invalid'],
     ['http://connect.flo.best', 'not_https'],
     ['https://user:pw@connect.flo.best', 'userinfo'],
     ['https://connect.flo.best/path', 'not_bare_origin'],
@@ -244,6 +259,8 @@ async function main() {
     ['https://192.168.1.5', 'ip_literal'],
     ['https://[::1]', 'ip_literal'],
     ['https://0x7f.1', 'ip_literal'],
+    ['https://0x7f000001', 'ip_literal'],
+    ['https://123.456', 'ip_literal'],
     ['https://localhost', 'localhost'],
     ['https://printer', 'localhost'],
     ['https://a.localhost', 'localhost'],

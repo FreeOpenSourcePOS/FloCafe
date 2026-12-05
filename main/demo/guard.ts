@@ -17,7 +17,7 @@ const REFUSED_WRITE_PREFIXES = [
   '/api/settings/offline-mode',
   '/api/support-ticket',
   '/api/secure-network',
-  '/api/mobile',
+  '/api/connect',
   '/api/db/restore',
   '/api/db/import',
   '/api/db-tools/initialize',

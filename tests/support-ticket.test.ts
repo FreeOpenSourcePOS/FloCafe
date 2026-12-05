@@ -483,6 +483,12 @@ async function main() {
       'cloud_api_key=floc_live_secret_key_12345 cloud_device_secret=dev_sec_98765 jwt_secret="jwt_top_secret"',
       'x-api-key=header_api_key_secret api_key="snake_api_key_secret" apiKey=camelApiKeySecret',
       'oauth access_token="ya29.a0AfH6SMBxSecretToken" refresh_token=1//0gSecretRefreshTokenValue12345',
+      'connect store=flo_cn_aaaa1111bbbb2222cccc3333_StoreSecretValue_abcdef9876543210abcdef9876543210A',
+      'Authorization: Bearer flo_cn_aaaa1111bbbb2222cccc3333_BearerStoreSecret_abcdef9876543210abcdef987654321',
+      'device=flo_dv_aaaa1111bbbb2222cccc3333_aaaa1111bbbb2222_DeviceSecretValue_abcdef9876543210abcdef98765432',
+      'legacy=flo_dev_aaaa1111bbbb2222cccc3333_LegacyDevSecretValue_abcdef9876543210abcdef987654',
+      'qr=flo://pair?s=aaaa1111bbbb2222cccc3333&p=AAAAAAAAAAAAAAAAAAAAAA&h=connect.flo.best&k=QrPairingSecret_abcdef9876543210',
+      'qr_first=flo://pair?k=QrFirstSecret_abcdef9876543210&s=aaaa1111bbbb2222cccc3333',
       '    at verifyRequest (/app/main/server.ts:112:15)',
     ].join('\n');
 
@@ -525,6 +531,25 @@ async function main() {
       !directSanitized.includes('ya29.a0AfH6SMBxSecretToken') &&
         !directSanitized.includes('1//0gSecretRefreshTokenValue12345'),
       'OAuth tokens are redacted',
+    );
+    assert(
+      !directSanitized.includes('StoreSecretValue') &&
+        !directSanitized.includes('BearerStoreSecret') &&
+        !directSanitized.includes('DeviceSecretValue') &&
+        !directSanitized.includes('LegacyDevSecretValue') &&
+        directSanitized.includes('connect store=flo_cn_[REDACTED]') &&
+        directSanitized.includes('device=flo_dv_[REDACTED]') &&
+        directSanitized.includes('legacy=flo_dev_[REDACTED]'),
+      'FloConnect store credentials and device tokens are redacted',
+    );
+    assert(
+      !directSanitized.includes('QrPairingSecret') &&
+        !directSanitized.includes('QrFirstSecret') &&
+        directSanitized.includes(
+          'qr=flo://pair?s=aaaa1111bbbb2222cccc3333&p=AAAAAAAAAAAAAAAAAAAAAA&h=connect.flo.best&k=[REDACTED]',
+        ) &&
+        directSanitized.includes('qr_first=flo://pair?k=[REDACTED]&s=aaaa1111bbbb2222cccc3333'),
+      'FloConnect QR pairing URI secrets are redacted while preserving non-secret parameters',
     );
     assert(
       directSanitized.includes(

@@ -140,6 +140,9 @@ class MockServer {
   connections = 0;
   opens = 0;
   devices: any[] = [];
+  helloDevices: any[] | undefined = undefined;
+  decisionMode: 'ok' | 'pos_timeout' | 'pair_expired' = 'ok';
+  onDecisionHook: (() => Promise<void>) | null = null;
   awaiting = new Map<string, (reply: any) => void>();
   failRevoke = false;
 
@@ -180,18 +183,58 @@ class MockServer {
       socket.send(JSON.stringify({ v: 1, type: 'reply', re: frame.id, ok: true, payload }));
     switch (frame.type) {
       case 'hello':
-        return reply({ server_time: Date.now(), min_proto: 1 });
+        return reply({
+          server_time: Date.now(),
+          min_proto: 1,
+          ...(this.helloDevices !== undefined ? { devices: this.helloDevices } : {}),
+        });
       case 'pair.open': {
         this.opens += 1;
         const store = (this.headers.authorization as string).split('_')[2];
+        const prefix = shared.CODE_ALPHABET[this.opens % shared.CODE_ALPHABET.length];
+        const host = new URL(TestWebSocket.requested.at(-1) ?? 'wss://connect.example.com').host;
         return reply({
-          code: `${this.opens}K3M9Q2X`,
-          qr: `flo://pair?s=${store}&p=${randomBytes(16).toString('base64url')}&h=connect.example.com`,
+          code: `${prefix}K3M9Q2X`,
+          qr: `flo://pair?s=${store}&p=${randomBytes(16).toString('base64url')}&h=${host}`,
           expires_at: Date.now() + 300_000,
         });
       }
-      case 'pair.decision':
-        return reply({ ok: true });
+      case 'pair.decision': {
+        const respond = () => {
+          if (this.decisionMode === 'pos_timeout') {
+            socket.send(
+              JSON.stringify({
+                v: 1,
+                type: 'reply',
+                re: frame.id,
+                ok: false,
+                error: { code: 'pos_timeout', message: 'timeout', status: 504 },
+              }),
+            );
+            return;
+          }
+          if (this.decisionMode === 'pair_expired') {
+            socket.send(
+              JSON.stringify({
+                v: 1,
+                type: 'reply',
+                re: frame.id,
+                ok: false,
+                error: { code: 'pair_expired', message: 'expired', status: 410 },
+              }),
+            );
+            return;
+          }
+          reply({ ok: true });
+        };
+        if (this.onDecisionHook) {
+          const hook = this.onDecisionHook;
+          this.onDecisionHook = null;
+          void hook().then(respond);
+          return;
+        }
+        return respond();
+      }
       case 'devices.list':
         return reply({ devices: this.devices });
       case 'device.revoke':
@@ -1051,6 +1094,323 @@ async function main() {
     () => server.conn && connectConnector.status().connection === 'connected',
   );
 
+  // ── Reconnect reconciliation, pending QR retention, and decision races ────
+  {
+    const resetPairOpenBudget = () => {
+      (connectConnector as any).pairOpenTokens = shared.LIMITS.pairOpenBurst;
+      (connectConnector as any).pairOpenStamp = Date.now();
+    };
+    const manualAttemptReady = async (deviceId: string, deviceName: string) => {
+      resetPairOpenBudget();
+      const openRes = await staff('POST', '/api/connect/pairing', owner.token, {});
+      assertEqualOrThrow(openRes.status, 200, 'pairing opens for manual attempt');
+      const attemptId = storeId + hex(8);
+      const claim = await server.ask('pair.claim', {
+        attempt_id: attemptId,
+        device_id: deviceId,
+        device_name: deviceName,
+        platform: 'ios',
+      });
+      assertEqualOrThrow(claim.ok, true, 'manual claim accepted');
+      const phone = await phoneSide(deviceId, deviceName, attemptId, openRes.body.pairing.code);
+      const reveal = await server.ask('pair.reveal', {
+        attempt_id: attemptId,
+        pka: b64u(phone.pka),
+        na: b64u(phone.na),
+      });
+      assertEqualOrThrow(reveal.ok, true, 'manual reveal accepted');
+      return { attemptId, phone, reveal };
+    };
+
+    // 1. openPairing() keeps prior unexpired keys.pending and clears only on revokeAll.
+    resetPairOpenBudget();
+    assertEqualOrThrow(
+      (await staff('POST', '/api/connect/pairing', owner.token, {})).status,
+      200,
+      'first QR pairing opens',
+    );
+    const firstKeyId = server.last('pair.open')!.payload.key_id as string;
+    assertEqualOrThrow(
+      (await staff('POST', '/api/connect/pairing', owner.token, {})).status,
+      200,
+      'second QR pairing opens without overwriting the first',
+    );
+    const secondKeyId = server.last('pair.open')!.payload.key_id as string;
+    assertOrThrow(firstKeyId !== secondKeyId, 'each pairing open generates a fresh key_id');
+    const afterTwoOpens = credential.readKeys(storeId);
+    assertOrThrow(
+      Boolean(afterTwoOpens.pending[firstKeyId] && afterTwoOpens.pending[secondKeyId]),
+      'both in-flight QR pending keys survive opening a new code',
+    );
+    // An in-flight QR paired event for the first code still binds its key.
+    const lateQrDevice = 'cccccccccccccccc';
+    server.event({
+      kind: 'paired',
+      device: {
+        device_id: lateQrDevice,
+        name: 'Late QR Phone',
+        platform: 'ios',
+        key_id: firstKeyId,
+      },
+    });
+    await until(
+      'first QR key still binds after second code opened',
+      () => credential.readKeys(storeId).devices[lateQrDevice]?.keyId === firstKeyId,
+    );
+    // Cap enforcement & expired pruning in openPairing().
+    const preCap = credential.readKeys(storeId);
+    preCap.pending['expiredKey'] = {
+      k: b64u(new Uint8Array(32)),
+      keyId: 'expiredKey',
+      at: Date.now() - 1_000_000,
+      expiresAt: Date.now() - 1,
+    };
+    for (let i = 0; i < 10; i++) {
+      const kid = b64u(new Uint8Array([i, 1, 2, 3, 4, 5, 6, 7]));
+      preCap.pending[kid] = {
+        k: b64u(new Uint8Array(32)),
+        keyId: kid,
+        at: Date.now() - (20 - i) * 1000,
+        expiresAt: Date.now() + 300_000,
+      };
+    }
+    credential.writeKeys(preCap);
+    (connectConnector as any).keys = null;
+    resetPairOpenBudget();
+    assertEqualOrThrow(
+      (await staff('POST', '/api/connect/pairing', owner.token, {})).status,
+      200,
+      'openPairing prunes expired entries and enforces cap',
+    );
+    const cappedPending = credential.readKeys(storeId).pending;
+    assertEqualOrThrow(cappedPending['expiredKey'], undefined, 'expired pending key is pruned');
+    assertOrThrow(
+      Object.keys(cappedPending).length <= 10,
+      'pending keys map is capped at 10 entries',
+    );
+    // revokeAll clears prior keys.pending and keys.devices.
+    resetPairOpenBudget();
+    assertEqualOrThrow(
+      (await staff('POST', '/api/connect/pairing', owner.token, { revoke_all: true })).status,
+      200,
+      'revokeAll opens fresh pairing',
+    );
+    const revokeKeyId = server.last('pair.open')!.payload.key_id as string;
+    const afterRevokeOpen = credential.readKeys(storeId);
+    assertEqualOrThrow(
+      Object.keys(afterRevokeOpen.devices).length,
+      0,
+      'revokeAll clears paired devices',
+    );
+    assertEqualOrThrow(
+      JSON.stringify(Object.keys(afterRevokeOpen.pending)),
+      JSON.stringify([revokeKeyId]),
+      'revokeAll clears prior pending keys and keeps only the new one',
+    );
+
+    // 2. hello.devices reconnect reconciliation: offline QR pairing binds on reconnect,
+    //    and offline revocation deletes a confirmed key immediately (no 150s grace).
+    const offlineQrDevice = 'dddddddddddddddd';
+    server.helloDevices = [
+      {
+        device_id: offlineQrDevice,
+        name: 'Offline QR Phone',
+        platform: 'android',
+        key_id: revokeKeyId,
+        created_at: Date.now(),
+        last_used_day: null,
+      },
+    ];
+    server.devices = [...server.helloDevices];
+    const connCountBeforeHello = server.connections;
+    const listCountBeforeHello = server.seen.filter((s) => s.type === 'devices.list').length;
+    connectConnector.resume();
+    await until(
+      'reconnects with hello.devices',
+      () =>
+        server.connections === connCountBeforeHello + 1 &&
+        connectConnector.status().connection === 'connected',
+    );
+    assertEqualOrThrow(
+      server.seen.filter((s) => s.type === 'devices.list').length,
+      listCountBeforeHello,
+      'hello.devices reconciles without a redundant devices.list round-trip',
+    );
+    assertEqualOrThrow(
+      credential.readKeys(storeId).devices[offlineQrDevice]?.keyId,
+      revokeKeyId,
+      'offline QR pairing binds K_dev on reconnect via hello.devices',
+    );
+    assertEqualOrThrow(
+      credential.readKeys(storeId).devices[offlineQrDevice]?.unconfirmed,
+      undefined,
+      'QR-bound key is confirmed immediately',
+    );
+    {
+      const reply = await server.ask('report.get', {
+        rid: b64u(new Uint8Array(randomBytes(16))),
+        device_id: offlineQrDevice,
+        kid: revokeKeyId,
+        query: { view: 'dashboard' },
+      });
+      assertEqualOrThrow(
+        reply.ok,
+        true,
+        'offline-paired QR phone can fetch reports immediately after reconnect',
+      );
+    }
+
+    // Revoke that confirmed device while POS is offline; reconnect must drop K_dev immediately (< 150s).
+    server.helloDevices = [];
+    server.devices = [];
+    const connCountBeforeRevokeSync = server.connections;
+    connectConnector.resume();
+    await until(
+      'reconnects after offline revoke',
+      () =>
+        server.connections === connCountBeforeRevokeSync + 1 &&
+        connectConnector.status().connection === 'connected',
+    );
+    assertEqualOrThrow(
+      credential.readKeys(storeId).devices[offlineQrDevice],
+      undefined,
+      'confirmed device revoked offline is deleted immediately on reconnect without waiting 150s',
+    );
+
+    // 3. Fallback to devices.list when hello omits `devices`.
+    resetPairOpenBudget();
+    assertEqualOrThrow(
+      (await staff('POST', '/api/connect/pairing', owner.token, {})).status,
+      200,
+      'QR opens for devices.list fallback check',
+    );
+    const fallbackKeyId = server.last('pair.open')!.payload.key_id as string;
+    const fallbackDevice = 'eeeeeeeeeeeeeeee';
+    server.helloDevices = undefined;
+    server.devices = [
+      {
+        device_id: fallbackDevice,
+        name: 'Fallback Phone',
+        platform: 'ios',
+        key_id: fallbackKeyId,
+        created_at: Date.now(),
+        last_used_day: null,
+      },
+    ];
+    const connCountBeforeFallback = server.connections;
+    connectConnector.resume();
+    await until(
+      'reconnects and falls back to devices.list',
+      () =>
+        server.connections === connCountBeforeFallback + 1 &&
+        connectConnector.status().connection === 'connected',
+    );
+    assertEqualOrThrow(
+      credential.readKeys(storeId).devices[fallbackDevice]?.keyId,
+      fallbackKeyId,
+      'onOpen falls back to devices.list when hello omits devices',
+    );
+
+    // 4. decide(approve: true) keeps K_dev on pos_timeout/store_offline (with unconfirmed grace),
+    //    confirms it via hello.devices, prunes unconfirmed keys past grace, and deletes on definite error.
+    server.helloDevices = [];
+    server.devices = [];
+    const uncertainDevice = '1111111111111111';
+    const uncertain = await manualAttemptReady(uncertainDevice, 'Uncertain Phone');
+    server.decisionMode = 'pos_timeout';
+    result = await staff('POST', '/api/connect/pairing/decision', owner.token, {
+      attempt_id: uncertain.attemptId,
+      approve: true,
+    });
+    server.decisionMode = 'ok';
+    assertEqualOrThrow(result.status, 504, 'pos_timeout decision surfaces timeout error');
+    const uncertainKey = credential.readKeys(storeId).devices[uncertainDevice];
+    assertOrThrow(
+      Boolean(uncertainKey && uncertainKey.unconfirmed === true),
+      'K_dev is kept as unconfirmed on pos_timeout transport uncertainty',
+    );
+    // Within 150s grace window, empty hello.devices preserves the unconfirmed manual key.
+    const connCountBeforeGrace = server.connections;
+    connectConnector.resume();
+    await until(
+      'reconnects within grace window',
+      () =>
+        server.connections === connCountBeforeGrace + 1 &&
+        connectConnector.status().connection === 'connected',
+    );
+    assertOrThrow(
+      Boolean(credential.readKeys(storeId).devices[uncertainDevice]?.unconfirmed),
+      'unconfirmed manual key survives within the 150s grace window',
+    );
+    // Once hello.devices confirms it, unconfirmed is cleared.
+    server.helloDevices = [
+      {
+        device_id: uncertainDevice,
+        name: 'Uncertain Phone',
+        platform: 'ios',
+        key_id: uncertainKey.keyId,
+        created_at: Date.now(),
+        last_used_day: null,
+      },
+    ];
+    const connCountBeforeConfirm = server.connections;
+    connectConnector.resume();
+    await until(
+      'reconnects and confirms unconfirmed manual key',
+      () =>
+        server.connections === connCountBeforeConfirm + 1 &&
+        connectConnector.status().connection === 'connected',
+    );
+    assertEqualOrThrow(
+      credential.readKeys(storeId).devices[uncertainDevice]?.unconfirmed,
+      undefined,
+      'hello.devices clears unconfirmed flag once server confirms the device',
+    );
+    // An unconfirmed key past the 150s grace window is pruned when absent from hello.devices.
+    const staleUnconfirmed = '2222222222222222';
+    const withExpiredUnconfirmed = credential.readKeys(storeId);
+    withExpiredUnconfirmed.devices[staleUnconfirmed] = {
+      k: b64u(new Uint8Array(32)),
+      keyId: b64u(new Uint8Array(8)),
+      at: Date.now() - (shared.LIMITS.attemptDeadlineMs + 31_000),
+      unconfirmed: true,
+    };
+    credential.writeKeys(withExpiredUnconfirmed);
+    (connectConnector as any).keys = null;
+    server.helloDevices = [];
+    server.devices = [];
+    const connCountBeforePrune = server.connections;
+    connectConnector.resume();
+    await until(
+      'reconnects to prune expired unconfirmed key',
+      () =>
+        server.connections === connCountBeforePrune + 1 &&
+        connectConnector.status().connection === 'connected',
+    );
+    assertEqualOrThrow(
+      credential.readKeys(storeId).devices[staleUnconfirmed],
+      undefined,
+      'unconfirmed manual key past 150s grace window is pruned',
+    );
+
+    // Definite rejection (pair_expired) deletes K_dev immediately.
+    const rejectedDevice = '3333333333333333';
+    const rejectedAttempt = await manualAttemptReady(rejectedDevice, 'Expired Phone');
+    server.decisionMode = 'pair_expired';
+    result = await staff('POST', '/api/connect/pairing/decision', owner.token, {
+      attempt_id: rejectedAttempt.attemptId,
+      approve: true,
+    });
+    server.decisionMode = 'ok';
+    assertEqualOrThrow(result.status, 410, 'definite rejection returns server error status');
+    assertEqualOrThrow(
+      credential.readKeys(storeId).devices[rejectedDevice],
+      undefined,
+      'K_dev is removed on definite pair.decision rejection',
+    );
+    server.helloDevices = undefined;
+  }
+
   // ── Changing the server re-enrols ─────────────────────────────────────────
   const enrolsBefore = enrolCalls.length;
   result = await staff('PUT', '/api/connect/server', owner.token, {
@@ -1083,6 +1443,49 @@ async function main() {
     'both changes are audited',
   );
 
+  // ── Stale-key race: forgetEnrollment() during in-flight pair.decision ─────
+  {
+    const { clearConnectEnrollment } = require('../main/services/connect/settings');
+    (connectConnector as any).pairOpenTokens = shared.LIMITS.pairOpenBurst;
+    (connectConnector as any).pairOpenStamp = Date.now();
+    const openRes = await staff('POST', '/api/connect/pairing', owner.token, {});
+    assertEqualOrThrow(openRes.status, 200, 'pairing opens for stale-key race check');
+    const raceStoreId = renewed.storeId;
+    const raceDevice = '4444444444444444';
+    const raceAttempt = raceStoreId + hex(8);
+    const claim = await server.ask('pair.claim', {
+      attempt_id: raceAttempt,
+      device_id: raceDevice,
+      device_name: 'Race Phone',
+      platform: 'ios',
+    });
+    assertEqualOrThrow(claim.ok, true, 'race claim accepted');
+    const ska = createECDH('prime256v1');
+    ska.generateKeys();
+    const reveal = await server.ask('pair.reveal', {
+      attempt_id: raceAttempt,
+      pka: b64u(new Uint8Array(ska.getPublicKey())),
+      na: b64u(new Uint8Array(randomBytes(16))),
+    });
+    assertEqualOrThrow(reveal.ok, true, 'race reveal accepted');
+    server.decisionMode = 'pair_expired';
+    server.onDecisionHook = async () => {
+      db().transaction(() => clearConnectEnrollment())();
+      enroll.forgetEnrollment();
+    };
+    const raceResult = await staff('POST', '/api/connect/pairing/decision', owner.token, {
+      attempt_id: raceAttempt,
+      approve: true,
+    });
+    server.decisionMode = 'ok';
+    assertEqualOrThrow(raceResult.status, 410, 'raced decision surfaces server rejection');
+    assertEqualOrThrow(
+      fs.existsSync(path.join(userData, 'connect-keys.bin')),
+      false,
+      'stale keys are not written back to connect-keys.bin after forgetEnrollment()',
+    );
+  }
+
   // ── Turning it off ────────────────────────────────────────────────────────
   result = await staff('PUT', '/api/connect/enabled', owner.token, { enabled: false });
   assertEqualOrThrow(result.body.connection, 'disabled', 'turning it off disconnects');
@@ -1090,8 +1493,9 @@ async function main() {
   const all =
     JSON.stringify(db().prepare('SELECT * FROM settings').all()) +
     JSON.stringify(db().prepare('SELECT * FROM audit_log').all());
+  const renewedSecret = shared.parseCredential(renewed.credential)!.secret;
   assertOrThrow(
-    !all.includes(renewed.credential.split('_')[3]) && !all.includes(secret),
+    !all.includes(renewedSecret) && !all.includes(secret),
     'no credential secret is in the database or the audit log',
   );
 

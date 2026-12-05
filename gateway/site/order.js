@@ -19,7 +19,7 @@
   let menu = null;
   let table = null;
   let token = '';
-  let cart = { ref: '', uncertain: false, lines: [], note: '', name: '', phone: '' };
+  let cart = { ref: '', uncertain: false, lines: [], note: '', name: '', phone: '', payment: 'pay_later' };
   let quote = null;
   let quoteTimer = 0;
   let quoteSeq = 0;
@@ -141,6 +141,12 @@
     unknown_code: 'code',
     table_unavailable: 'code',
     unknown_order: 'order',
+    invalid_reference: 'reference',
+    reference_in_use: 'reference_used',
+    reference_already_sent: 'payment_closed',
+    payment_not_open: 'payment_closed',
+    pay_now_unavailable: 'payment_closed',
+    invalid_payment_method: 'payment_closed',
     assist_unavailable: 'assist',
   };
   const errorKey = (code) => `err.${ERRORS[code] || 'generic'}`;
@@ -701,6 +707,7 @@
         (asks.ask_name || asks.name_required) && h('label', { class: 'field' }, h('span', {}, t('name'), asks.name_required ? '' : ` (${t('optional')})`), h('input', { name: 'name', maxlength: 80, autocomplete: 'name', value: cart.name, required: asks.name_required ? true : null, oninput: onField('name') })),
         (asks.ask_phone || asks.phone_required) && h('label', { class: 'field' }, h('span', {}, t('phone'), asks.phone_required ? '' : ` (${t('optional')})`), h('input', { name: 'phone', type: 'tel', maxlength: 30, autocomplete: 'tel', value: cart.phone, required: asks.phone_required ? true : null, oninput: onField('phone') })),
         h('label', { class: 'field' }, h('span', {}, t('orderNote')), h('textarea', { name: 'note', rows: 2, maxlength: 500, value: cart.note, oninput: onField('note') })),
+        paymentChoice(onField),
         h('p', { class: 'sub' }, asks.pay_note || t('payLater')),
         h('p', { class: 'notice error', id: 'carterr', hidden: true, role: 'alert' }),
         h(
@@ -791,12 +798,16 @@
     saveCart();
     body.dataset.sending = '1';
     fillCart(body);
+    const chosen = offeredPayment(cart.payment);
+    const manualId = chosen.startsWith('manual:') ? chosen.slice('manual:'.length) : null;
     const result = await call('POST', '/api/v1/orders', {
       token,
       client_ref: cart.ref,
       items: itemsPayload(),
       customer: { name: cart.name || null, phone: cart.phone || null },
       note: cart.note || null,
+      payment_intent: manualId ? 'pay_now' : chosen,
+      ...(manualId ? { manual_method_id: manualId } : {}),
     });
     body.dataset.sending = '0';
     if (!result.ok) {
@@ -831,11 +842,55 @@
     const placed = result.data.order_token;
     setSession('flo:table', token);
     cancelQuote();
-    cart = { ref: '', uncertain: false, lines: [], note: '', name: cart.name, phone: cart.phone };
+    cart = { ref: '', uncertain: false, lines: [], note: '', name: cart.name, phone: cart.phone, payment: 'pay_later' };
     saveCart();
     document.getElementById('cartdlg')?.close();
+    if (typeof result.data.checkout_url === 'string' && /^https:\/\//.test(result.data.checkout_url)) {
+      location.assign(result.data.checkout_url);
+      return;
+    }
     history.pushState({}, '', `/o/${placed}`);
     route();
+  }
+
+  /** The payment choice the store still offers; a stale choice falls back to paying later. */
+  function offeredPayment(value) {
+    const payments = (menu && menu.store.payments) || {};
+    if (value === 'pay_now' && payments.pay_now) return value;
+    if (typeof value === 'string' && value.startsWith('manual:')) {
+      const id = value.slice('manual:'.length);
+      if ((payments.manual_methods || []).some((method) => method.id === id)) return value;
+    }
+    return 'pay_later';
+  }
+
+  function paymentChoice(onField) {
+    const payments = (menu && menu.store.payments) || {};
+    const methods = payments.manual_methods || [];
+    if (!payments.pay_now && methods.length === 0) return null;
+    const current = offeredPayment(cart.payment);
+    const option = (value, label) =>
+      h(
+        'label',
+        { class: 'opt' },
+        h('input', {
+          type: 'radio',
+          name: 'payment_intent',
+          value,
+          checked: current === value ? true : null,
+          disabled: locked() ? true : null,
+          onchange: onField('payment'),
+        }),
+        h('span', {}, label),
+      );
+    return h(
+      'fieldset',
+      {},
+      h('legend', {}, t('paymentChoice')),
+      option('pay_later', t('payLaterChoice')),
+      payments.pay_now && option('pay_now', t('payNow')),
+      methods.map((method) => option(`manual:${method.id}`, t('manualChoice', { name: method.name }))),
+    );
   }
 
   function showError(message) {
@@ -913,6 +968,7 @@
           ordering.call_waiter && h('button', { type: 'button', class: 'btn', onclick: () => assist(orderToken, 'call_waiter', say) }, t('callWaiter')),
           ordering.request_bill && h('button', { type: 'button', class: 'btn', onclick: () => assist(orderToken, 'request_bill', say) }, t('requestBill'))),
         h('p', { class: 'notice', id: 'assistmsg', hidden: !notice, role: 'status' }, notice),
+        state.manual_payment && ['received', 'accepted'].includes(state.status) && manualPanel(orderToken, state.manual_payment, draw, state),
         backLink(),
       );
     };
@@ -937,6 +993,34 @@
       timer = setTimeout(poll, age < 120_000 ? 4000 : 15_000);
     };
     await poll();
+  }
+
+  function manualPanel(orderToken, payment, redraw, state) {
+    const reference = h('input', { name: 'reference', maxlength: 64, autocomplete: 'off', required: true, 'aria-label': t('manualReference') });
+    const message = h('p', { class: 'notice', role: 'status', hidden: !payment.claimed_reference },
+      payment.claimed_reference ? t('manualSent', { reference: payment.claimed_reference }) : '');
+    const send = async () => {
+      const result = await call('POST', `/api/v1/orders/${orderToken}/payment`, { reference: reference.value.trim() });
+      message.hidden = false;
+      message.className = result.ok ? 'notice' : 'notice error';
+      message.textContent = result.ok ? t('manualSent', { reference: result.data.reference }) : errorText(result);
+      if (result.ok) redraw({ ...state, manual_payment: { ...payment, claimed_reference: result.data.reference } });
+    };
+    const qr = payment.qr_svg_base64 && /^[A-Za-z0-9+/=]+$/.test(payment.qr_svg_base64)
+      ? h('img', { class: 'qr', alt: t('manualQrAlt'), width: 220, height: 220, src: `data:image/svg+xml;base64,${payment.qr_svg_base64}` })
+      : null;
+    const link = typeof payment.payment_url === 'string' && payment.payment_url.startsWith('https://')
+      ? h('a', { class: 'btn', href: payment.payment_url, target: '_blank', rel: 'noopener noreferrer' }, t('manualOpenLink'))
+      : null;
+    return h('section', { class: 'notice' },
+      h('h2', {}, t('manualTitle', { amount: money(Number(payment.amount)) })),
+      h('p', {}, h('strong', {}, payment.name)),
+      payment.instructions && h('p', { class: 'pre' }, payment.instructions),
+      qr, link,
+      h('p', { class: 'sub' }, t('manualHint')),
+      !payment.claimed_reference && h('label', { class: 'field' }, h('span', {}, t('manualReference')), reference),
+      !payment.claimed_reference && h('div', { class: 'actions' }, h('button', { type: 'button', class: 'btn primary', onclick: send }, t('manualSend'))),
+      message);
   }
 
   async function assist(orderToken, kind, say) {
@@ -983,7 +1067,7 @@
       }
       table = result.data;
     }
-    cart = read(cartKey(), { ref: '', uncertain: false, lines: [], note: '', name: '', phone: '' });
+    cart = read(cartKey(), { ref: '', uncertain: false, lines: [], note: '', name: '', phone: '', payment: 'pay_later' });
     const rawLines = Array.isArray(cart.lines) ? cart.lines : [];
     cart.uncertain = Boolean(cart.uncertain && cart.ref && rawLines.length);
     const known = products();

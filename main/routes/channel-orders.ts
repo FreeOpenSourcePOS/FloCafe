@@ -4,6 +4,7 @@ import expressRateLimit from 'express-rate-limit';
 import type { ChannelOrderEdit, ChannelOrderType } from '../../shared/channel-orders';
 import { CHANNEL_ORDER_TYPES } from '../../shared/channel-orders';
 import { requireAnyPermission, requirePermission } from '../services/authorization';
+import { confirmManualPayment, declineManualPayment } from '../services/online-payments/manual';
 import { AssistError, listOpenAssists, resolveAssist } from '../services/table-assist';
 import {
   acceptChannelOrder,
@@ -137,9 +138,27 @@ router.post(
 router.post(
   '/:id/reject',
   ...manage,
-  handle((req) => ({
-    order: rejectChannelOrder(String(req.params.id), userId(req), req.body ?? {}),
+  handle(async (req) => ({
+    order: await rejectChannelOrder(String(req.params.id), userId(req), req.body ?? {}),
   })),
+);
+
+router.post(
+  '/:id/payment/confirm',
+  ...manage,
+  handle(async (req) => {
+    await confirmManualPayment(String(req.params.id), { userId: userId(req), request: req });
+    return { order: getChannelOrder(String(req.params.id)) };
+  }),
+);
+
+router.post(
+  '/:id/payment/decline',
+  ...manage,
+  handle((req) => {
+    declineManualPayment(String(req.params.id), userId(req));
+    return { order: getChannelOrder(String(req.params.id)) };
+  }),
 );
 
 export const channelOrderRoutes = router;

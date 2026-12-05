@@ -13,6 +13,8 @@ import {
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
 import { errorMessage } from '@/components/settings/integrations/shared';
 import { GatewayCard } from '@/components/settings/online-ordering/GatewayCard';
+import { ManualPaymentMethodsCard } from '@/components/settings/online-ordering/ManualPaymentMethodsCard';
+import { OnlinePaymentsCard } from '@/components/settings/online-ordering/OnlinePaymentsCard';
 import { OrderingPageCard } from '@/components/settings/online-ordering/OrderingPageCard';
 import { TableQrCard } from '@/components/settings/online-ordering/TableQrCard';
 import { Button } from '@/components/ui/button';
@@ -128,6 +130,8 @@ export default function OnlineOrderingSettingsTab({ isActive }: { isActive: bool
         isActive={isActive}
         onDomainChange={() => setDomainRevision((count) => count + 1)}
       />
+      <OnlinePaymentsCard isActive={isActive} />
+      <ManualPaymentMethodsCard isActive={isActive} />
       <OrderingPageCard
         isActive={isActive}
         onSiteChange={() => setSiteRevision((count) => count + 1)}

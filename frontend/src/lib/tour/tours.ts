@@ -549,11 +549,6 @@ const SETTINGS_TABS: readonly {
     body: 'Choose whether the assistant is available and which provider it uses. It only runs when you set it up.',
   },
   {
-    tab: 'orderflow',
-    title: 'Order flow',
-    body: 'Decide how orders move from placed to served, including the kitchen steps.',
-  },
-  {
     tab: 'account',
     title: 'Account',
     body: 'Manage your sign-in details and the cloud account linked to this store.',

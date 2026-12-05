@@ -1528,7 +1528,10 @@ async function main() {
 
   // ── Stale-key race: forgetEnrollment() during in-flight pair.decision ─────
   {
-    const { clearConnectEnrollment } = require('../main/services/connect/settings');
+    const {
+      clearConnectEnrollment,
+      saveConnectEnrollment,
+    } = require('../main/services/connect/settings');
     (connectConnector as any).pairOpenTokens = shared.LIMITS.pairOpenBurst;
     (connectConnector as any).pairOpenStamp = Date.now();
     const openRes = await staff('POST', '/api/connect/pairing', owner.token, {});
@@ -1551,22 +1554,30 @@ async function main() {
       na: b64u(new Uint8Array(randomBytes(16))),
     });
     assertEqualOrThrow(reveal.ok, true, 'race reveal accepted');
-    server.decisionMode = 'pair_expired';
-    server.onDecisionHook = async () => {
-      db().transaction(() => clearConnectEnrollment())();
-      enroll.forgetEnrollment();
-    };
-    const raceResult = await staff('POST', '/api/connect/pairing/decision', owner.token, {
-      attempt_id: raceAttempt,
-      approve: true,
-    });
-    server.decisionMode = 'ok';
-    assertEqualOrThrow(raceResult.status, 410, 'raced decision surfaces server rejection');
-    assertEqualOrThrow(
-      fs.existsSync(path.join(userData, 'connect-keys.bin')),
-      false,
-      'stale keys are not written back to connect-keys.bin after forgetEnrollment()',
-    );
+    (connectConnector as any).reconcile = () => {};
+    try {
+      server.decisionMode = 'pair_expired';
+      server.onDecisionHook = async () => {
+        db().transaction(() => clearConnectEnrollment())();
+        enroll.forgetEnrollment();
+      };
+      const raceResult = await staff('POST', '/api/connect/pairing/decision', owner.token, {
+        attempt_id: raceAttempt,
+        approve: true,
+      });
+      assertEqualOrThrow(raceResult.status, 410, 'raced decision surfaces server rejection');
+      assertEqualOrThrow(
+        fs.existsSync(path.join(userData, 'connect-keys.bin')),
+        false,
+        'stale keys are not written back to connect-keys.bin after forgetEnrollment()',
+      );
+    } finally {
+      server.decisionMode = 'ok';
+      server.onDecisionHook = null;
+      credential.saveCredential(renewed);
+      db().transaction(() => saveConnectEnrollment(renewed.storeId, renewed.origin))();
+      delete (connectConnector as any).reconcile;
+    }
   }
 
   // ── Turning it off ────────────────────────────────────────────────────────

@@ -4,6 +4,7 @@ import { getDatabase, now, withTxn } from '../../db';
 import { billRoutes } from '../../routes/bills';
 import { recordAudit } from '../audit-log';
 import { runAsChannel } from '../change-context';
+import { acceptChannelOrder, readChannelSettings } from '../channel-orders';
 import { quoteChannelOrder } from '../gateway/quote';
 import { readGatewaySettings } from '../gateway/settings';
 import { accountableUserId } from '../integrations/keys';
@@ -154,7 +155,7 @@ async function runRefund(attemptId: string): Promise<RefundOutcome> {
     withTxn(() => {
       getDatabase()
         .prepare(
-          "UPDATE online_payment_attempts SET status = 'refunded', refund_reference = ?, last_error = NULL, updated_at = ? WHERE id = ?",
+          "UPDATE online_payment_attempts SET status = 'refunded', refund_reference = ?, last_error = NULL, updated_at = ? WHERE id = ? AND status = 'needs_attention'",
         )
         .run(refundReference, now(), attempt.id);
       getDatabase()
@@ -237,11 +238,17 @@ export function flagUnsettledPayment(channelOrderId: string): void {
 
 /** Closes an open hosted checkout of an order that is rejected or expires; a late payment is flagged. */
 export function closeHostedPaymentFor(channelOrderId: string): void {
-  getDatabase()
+  const db = getDatabase();
+  const closed = db
     .prepare(
       "UPDATE online_payment_attempts SET status = 'expired', updated_at = ? WHERE channel_order_id = ? AND status = 'pending' AND provider_id NOT LIKE 'manual:%'",
     )
-    .run(now(), channelOrderId);
+    .run(now(), channelOrderId).changes;
+  if (closed > 0) {
+    db.prepare(
+      "UPDATE channel_orders SET payment_state = 'pay_later' WHERE id = ? AND payment_state = 'pay_now_pending'",
+    ).run(channelOrderId);
+  }
 }
 
 export function assertHostedCheckoutAvailable(): string {
@@ -465,6 +472,41 @@ async function settleLatePayment(channelOrderId: string, orderId: number): Promi
   }
 }
 
+/** Accepts a paid inbox order when the owner chose to, or the acceptance mode would accept it. */
+async function autoAcceptPaidOrder(attempt: AttemptRow): Promise<void> {
+  const order = channel(attempt.channel_order_id);
+  if (order.status !== 'pending_review' || order.payment_state !== 'paid') return;
+  const channelSettings = readChannelSettings();
+  const automatic =
+    channelSettings.acceptance_mode === 'auto' &&
+    channelSettings.auto_accept_types.includes(order.order_type);
+  if (!readOnlinePaymentSettings().autoAcceptPaid && !automatic) return;
+  try {
+    await runAsChannel(attempt.provider_id, 'Online payment', () =>
+      acceptChannelOrder(order.id, { userId: null }),
+    );
+  } catch (error) {
+    getDatabase()
+      .prepare(
+        "UPDATE channel_orders SET last_error = ? WHERE id = ? AND status = 'pending_review'",
+      )
+      .run(
+        (error instanceof Error ? error.message : 'Automatic acceptance failed').slice(0, 300),
+        order.id,
+      );
+  }
+}
+
+async function applyAndSettle(
+  attempt: AttemptRow,
+  status: PaymentStatus,
+  eventId?: string,
+): Promise<void> {
+  const settle = applyProviderStatus(attempt, status, eventId);
+  if (settle !== null) await settleLatePayment(attempt.channel_order_id, settle);
+  else if (status.state === 'succeeded') await autoAcceptPaidOrder(attempt);
+}
+
 export async function processOnlinePaymentWebhook(input: {
   providerId: string;
   rawBody: Buffer;
@@ -499,20 +541,44 @@ export async function processOnlinePaymentWebhook(input: {
     if (prior.processed_at) return { duplicate: true, status: attempt.status };
   }
   const status = await provider.fetchStatus(attempt.provider_reference);
-  const settle = applyProviderStatus(attempt, status, verified.eventId);
-  if (settle !== null) await settleLatePayment(attempt.channel_order_id, settle);
+  await applyAndSettle(attempt, status, verified.eventId);
   await retryPendingRefunds();
   return { duplicate: inserted === 0, status: status.state };
 }
 
-export async function reconcileOnlinePayments(): Promise<number> {
-  const rows = getDatabase()
-    .prepare(
-      "SELECT * FROM online_payment_attempts WHERE (status = 'pending' OR (status = 'expired' AND updated_at > datetime('now', '-1 day'))) AND provider_id NOT LIKE 'manual:%' ORDER BY created_at LIMIT 100",
-    )
-    .all() as AttemptRow[];
+const SWEEP_SLICE = 50;
+let reconciling: Promise<number> | null = null;
+
+/**
+ * The one reconciliation pass: open checkouts and recently closed ones, each oldest-checked first
+ * so a busy store cannot starve newer attempts, then recorded refunds. Overlapping calls share it.
+ */
+export function reconcileOnlinePayments(): Promise<number> {
+  reconciling ??= sweepOnlinePayments().finally(() => {
+    reconciling = null;
+  });
+  return reconciling;
+}
+
+async function sweepOnlinePayments(): Promise<number> {
+  const db = getDatabase();
+  const slice = (condition: string) =>
+    db
+      .prepare(
+        `SELECT * FROM online_payment_attempts WHERE ${condition} AND provider_id NOT LIKE 'manual:%'
+         ORDER BY last_checked_at IS NOT NULL, last_checked_at, created_at LIMIT ${SWEEP_SLICE}`,
+      )
+      .all() as AttemptRow[];
+  const rows = [
+    ...slice("status = 'pending'"),
+    ...slice("status = 'expired' AND updated_at > datetime('now', '-1 day')"),
+  ];
   let checked = 0;
   for (const attempt of rows) {
+    db.prepare('UPDATE online_payment_attempts SET last_checked_at = ? WHERE id = ?').run(
+      now(),
+      attempt.id,
+    );
     if (attempt.status === 'pending' && attempt.expires_at <= now()) {
       applyProviderStatus(attempt, {
         reference: attempt.provider_reference,
@@ -527,8 +593,7 @@ export async function reconcileOnlinePayments(): Promise<number> {
       const status = await paymentProvider(attempt.provider_id).fetchStatus(
         attempt.provider_reference,
       );
-      const settle = applyProviderStatus(attempt, status);
-      if (settle !== null) await settleLatePayment(attempt.channel_order_id, settle);
+      await applyAndSettle(attempt, status);
       checked += 1;
     } catch {
       // A transient provider failure leaves the attempt open for the next sweep.
@@ -554,6 +619,23 @@ function onlinePaymentMethodId(): number {
   );
 }
 
+export const TOTAL_MISMATCH = 'online_payment_total_mismatch';
+
+/** Before an order is created for a paid inbox entry: whether today's quote still equals what was paid. */
+export async function paidQuoteStillHolds(channelOrderId: string): Promise<boolean> {
+  const attempt = paidAttempt(channelOrderId);
+  if (!attempt) return true;
+  const order = channel(channelOrderId);
+  const quote = await quoteChannelOrder({
+    order_type: order.order_type,
+    items: JSON.parse(order.payload_json),
+  });
+  return (
+    quote.currency === attempt.currency &&
+    toMinorUnits(String(quote.total), quote.currency) === attempt.amount_minor
+  );
+}
+
 export async function settleAcceptedOnlinePayment(
   channelOrderId: string,
   orderId: number,
@@ -568,11 +650,12 @@ export async function settleAcceptedOnlinePayment(
   if (!bill) throw Object.assign(new Error('online_payment_bill_not_found'), { statusCode: 409 });
   if (toMinorUnits(String(bill.total), attempt.currency) !== attempt.amount_minor) {
     withTxn(() => {
-      getDatabase()
+      const flagged = getDatabase()
         .prepare(
-          "UPDATE online_payment_attempts SET status = 'needs_attention', last_error = 'accepted_total_mismatch', updated_at = ? WHERE id = ?",
+          "UPDATE online_payment_attempts SET status = 'needs_attention', last_error = 'accepted_total_mismatch', updated_at = ? WHERE id = ? AND status = 'succeeded'",
         )
-        .run(now(), attempt.id);
+        .run(now(), attempt.id).changes;
+      if (flagged !== 1) return;
       getDatabase()
         .prepare("UPDATE channel_orders SET payment_state = 'needs_attention' WHERE id = ?")
         .run(channelOrderId);
@@ -582,7 +665,7 @@ export async function settleAcceptedOnlinePayment(
         details: { channel_order_id: channelOrderId, order_id: orderId },
       });
     });
-    throw Object.assign(new Error('online_payment_total_mismatch'), { statusCode: 409 });
+    throw Object.assign(new Error(TOTAL_MISMATCH), { statusCode: 409 });
   }
   const userId = actorUserId ?? accountableUserId(null);
   if (!userId)

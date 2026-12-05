@@ -1,4 +1,5 @@
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import path from 'node:path';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer } from 'ws';
@@ -30,6 +31,7 @@ import { Hub, RequestFailed } from './hub';
 import { RateLimiter, clientAddress } from './limits';
 import { PublicSite } from './public';
 import { StoreRegistry, dnsInstructions, type StoreRecord } from './store';
+import { WEBHOOK_MAX_BODY_BYTES, WebhookRelay, isKnownWebhookProvider } from './webhooks';
 
 export const INTEGRATION_API_PREFIX = '/api/integrations/v1/';
 const API_KEY_HEADER = /^Bearer flo_ik_[A-Za-z0-9_-]{8,200}$/;
@@ -37,7 +39,6 @@ const API_PATH = /^[A-Za-z0-9/_.-]+$/;
 const API_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
 const FORWARDED_REPLY_HEADERS = ['content-type', 'retry-after', 'etag'];
 const VERIFY_INTERVAL_MS = 10_000;
-const WEBHOOK_TTL_MS = 24 * 3_600_000;
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
 export type GatewayDeps = {
@@ -86,15 +87,7 @@ export class Gateway {
   private readonly apiFailures = new RateLimiter(10, 60_000);
   private readonly lastVerify = new Map<string, number>();
   private timer: NodeJS.Timeout | null = null;
-  private readonly webhookQueue = new Map<
-    string,
-    {
-      provider_id: string;
-      body_base64: string;
-      headers: Record<string, string | string[]>;
-      queuedAt: number;
-    }[]
-  >();
+  readonly webhooks: WebhookRelay;
 
   constructor(
     private readonly config: GatewayConfig,
@@ -102,6 +95,15 @@ export class Gateway {
   ) {
     this.registry = new StoreRegistry(config.dataDir, deps.clock);
     this.hub = new Hub(deps.clock);
+    this.webhooks = new WebhookRelay(
+      path.join(config.dataDir, 'webhooks'),
+      (storeId) => this.hub.connected(storeId),
+      async (storeId, { queuedAt: _queuedAt, ...payload }) => {
+        const reply = await this.hub.request(storeId, 'webhook.forward', payload).catch(() => null);
+        const status = reply?.error?.status ?? 0;
+        return Boolean(reply?.ok) || (status >= 400 && status < 500);
+      },
+    );
     this.freeRequests = new RateLimiter(config.freeRequestsPerMinute, 60_000);
     this.site = new PublicSite(this.hub, config.siteDir, deps.clock, {
       ordersPerMinute: deps.ordersPerMinute,
@@ -143,6 +145,7 @@ export class Gateway {
       this.hub.forget(id);
       this.site.forget(id);
       this.lastVerify.delete(id);
+      this.webhooks.forget(id);
     }
   }
 
@@ -152,31 +155,9 @@ export class Gateway {
     for (const store of this.registry.all()) {
       if (this.hub.connected(store.id)) {
         this.hub.request(store.id, 'ping', {}, 10_000).catch(() => undefined);
-        void this.flushWebhooks(store.id);
+        void this.webhooks.flush(store.id);
       }
     }
-  }
-
-  /**
-   * Delivers queued provider webhooks in arrival order. A webhook the POS refuses for good (a
-   * bad signature, an unknown reference) or that outlived its TTL is dropped; one the POS could
-   * not be asked about, or failed to process, stays queued.
-   */
-  private async flushWebhooks(storeId: string): Promise<void> {
-    const queue = this.webhookQueue.get(storeId);
-    if (!queue?.length || !this.hub.connected(storeId)) return;
-    while (queue.length && this.hub.connected(storeId)) {
-      if (Date.now() - queue[0].queuedAt > WEBHOOK_TTL_MS) {
-        queue.shift();
-        continue;
-      }
-      const { queuedAt: _queuedAt, ...payload } = queue[0];
-      const reply = await this.hub.request(storeId, 'webhook.forward', payload).catch(() => null);
-      const status = reply?.error?.status ?? 0;
-      if (!reply?.ok && !(status >= 400 && status < 500)) return;
-      queue.shift();
-    }
-    if (queue.length === 0) this.webhookQueue.delete(storeId);
   }
 
   private onError(response: ServerResponse, error: unknown): void {
@@ -507,9 +488,12 @@ export class Gateway {
     }
     const webhook = /^\/webhooks\/([a-z0-9-]{1,60})\/([a-f0-9]{16})$/.exec(url.pathname);
     if (method === 'POST' && webhook) {
-      if (webhook[2] !== store.id) return fail(response, 404, 'not_found');
+      if (webhook[2] !== store.id || !isKnownWebhookProvider(webhook[1])) {
+        return fail(response, 404, 'not_found');
+      }
       if (!this.publicHits.hit(ip)) return fail(response, 429, 'rate_limited');
-      const body = await readBody(request, 256 * 1024);
+      if (!this.webhooks.hasRoom(store.id)) return fail(response, 503, 'webhook_queue_full');
+      const body = await readBody(request, WEBHOOK_MAX_BODY_BYTES);
       const headers: Record<string, string | string[]> = {};
       for (const [name, value] of Object.entries(request.headers)) {
         if (
@@ -519,16 +503,14 @@ export class Gateway {
           headers[name] = value;
         }
       }
-      const queue = this.webhookQueue.get(store.id) ?? [];
-      if (queue.length >= 1_000) return fail(response, 503, 'webhook_queue_full');
-      queue.push({
+      const stored = this.webhooks.accept(store.id, {
         provider_id: webhook[1],
         body_base64: body.toString('base64'),
         headers,
         queuedAt: Date.now(),
       });
-      this.webhookQueue.set(store.id, queue);
-      await this.flushWebhooks(store.id);
+      if (!stored) return fail(response, 503, 'webhook_queue_full');
+      void this.webhooks.flush(store.id);
       return send(response, 202, { accepted: true });
     }
 

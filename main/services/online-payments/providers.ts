@@ -7,11 +7,7 @@ const simulator = new SimulatorPaymentProvider();
 
 export const simulatorAllowed = () => isDemoMode() || app?.isPackaged === false;
 
-/**
- * Runtime provider resolution is fail-closed. Wave 1 metadata is available for
- * adapter development, but no external adapter is callable before conformance.
- * The simulator signs with a public secret, so it exists only in Demo mode or an unpackaged build.
- */
+/** Fail-closed: only a verified adapter is callable; the simulator exists only in Demo mode or an unpackaged build. */
 export function paymentProvider(id: string): PaymentProvider {
   if (id === 'simulator' && simulatorAllowed()) return simulator;
   throw Object.assign(new Error('provider_unverified'), { statusCode: 409 });

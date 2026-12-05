@@ -311,10 +311,7 @@ function manualAttempt(channelOrderId: string): AttemptRow | null {
   return row ?? null;
 }
 
-async function instructionsFor(
-  attempt: AttemptRow,
-  expiresAt: string,
-): Promise<ManualPaymentInstructions> {
+async function instructionsFor(attempt: AttemptRow): Promise<ManualPaymentInstructions> {
   const method = methodRow(attempt.provider_id.slice(MANUAL_PROVIDER_PREFIX.length));
   const amount = fromMinorUnits(attempt.amount_minor, attempt.currency);
   const payload = method
@@ -331,7 +328,7 @@ async function instructionsFor(
     qr_svg_base64: svg ? Buffer.from(svg, 'utf8').toString('base64') : null,
     amount,
     currency: attempt.currency,
-    expires_at: expiresAt,
+    expires_at: utc(attempt.expires_at) as string,
     claimed_reference: attempt.customer_reference,
   };
 }
@@ -344,9 +341,7 @@ export async function startManualPayment(
   if (isDemoMode()) throw fail(409, 'pay_now_unavailable', 'Manual payments are off in Demo mode');
   const order = channel(channelOrderId);
   const previous = manualAttempt(channelOrderId);
-  if (previous && previous.status === 'pending') {
-    return instructionsFor(previous, utc(order.expires_at) as string);
-  }
+  if (previous && previous.status === 'pending') return instructionsFor(previous);
   if (previous || order.status !== 'pending_review')
     throw fail(409, 'payment_not_open', 'This payment is no longer open');
   const method = methodRow(methodId);
@@ -358,7 +353,11 @@ export async function startManualPayment(
   });
   const reference = `flo-manual-${channelOrderId}`;
   const amountMinor = toMinorUnits(String(quote.total), quote.currency);
-  withTxn(() => {
+  const created = withTxn(() => {
+    // The quote was awaited: another request may have opened the payment, or the order closed.
+    if (manualAttempt(order.id)) return false;
+    if (channel(order.id).status !== 'pending_review')
+      throw fail(409, 'payment_not_open', 'This payment is no longer open');
     const timestamp = now();
     db()
       .prepare(
@@ -388,11 +387,12 @@ export async function startManualPayment(
       details: { channel_order_id: order.id, method_id: method.id, amount_minor: amountMinor },
       eventData: { channel_order_id: order.id, provider_id: 'manual' },
     });
+    return true;
   });
-  return instructionsFor(
-    manualAttempt(channelOrderId) as AttemptRow,
-    utc(order.expires_at) as string,
-  );
+  const attempt = manualAttempt(channelOrderId) as AttemptRow;
+  if (!created && attempt.status !== 'pending')
+    throw fail(409, 'payment_not_open', 'This payment is no longer open');
+  return instructionsFor(attempt);
 }
 
 export function manualPaymentInstructions(
@@ -400,7 +400,7 @@ export function manualPaymentInstructions(
 ): Promise<ManualPaymentInstructions> | null {
   const attempt = manualAttempt(channelOrderId);
   if (!attempt || attempt.status !== 'pending') return null;
-  return instructionsFor(attempt, utc(channel(channelOrderId).expires_at) as string);
+  return instructionsFor(attempt);
 }
 
 /** The customer says they paid. It is a claim for staff to verify, never a payment. */
@@ -496,11 +496,12 @@ export async function confirmManualPayment(
   }
   withTxn(() => {
     const timestamp = now();
-    db()
+    const confirmed = db()
       .prepare(
-        "UPDATE online_payment_attempts SET status = 'succeeded', updated_at = ?, last_checked_at = ? WHERE id = ?",
+        "UPDATE online_payment_attempts SET status = 'succeeded', updated_at = ?, last_checked_at = ? WHERE id = ? AND status = 'pending'",
       )
-      .run(timestamp, timestamp, attempt.id);
+      .run(timestamp, timestamp, attempt.id).changes;
+    if (confirmed !== 1) throw fail(409, 'payment_not_open', 'This payment is no longer open');
     db().prepare("UPDATE channel_orders SET payment_state = 'paid' WHERE id = ?").run(order.id);
     if (order.status === 'pending_review') {
       const holdUntil = sqliteTime(
@@ -526,15 +527,18 @@ export async function confirmManualPayment(
     try {
       await settleAcceptedOnlinePayment(order.id, order.order_id, actor.request, actor.userId);
     } catch (error) {
+      // A payment flagged as a mismatch stays flagged; only a merely confirmed one reopens.
       withTxn(() => {
-        db()
+        const reopened = db()
           .prepare(
-            "UPDATE online_payment_attempts SET status = 'pending', updated_at = ? WHERE id = ?",
+            "UPDATE online_payment_attempts SET status = 'pending', updated_at = ? WHERE id = ? AND status = 'succeeded'",
           )
-          .run(now(), attempt.id);
-        db()
-          .prepare('UPDATE channel_orders SET payment_state = ? WHERE id = ?')
-          .run(order.payment_state, order.id);
+          .run(now(), attempt.id).changes;
+        if (reopened === 1) {
+          db()
+            .prepare('UPDATE channel_orders SET payment_state = ? WHERE id = ?')
+            .run(order.payment_state, order.id);
+        }
       });
       throw error;
     }
@@ -549,9 +553,12 @@ function closeAttempt(
 ) {
   const order = channel(attempt.channel_order_id);
   withTxn(() => {
-    db()
-      .prepare('UPDATE online_payment_attempts SET status = ?, updated_at = ? WHERE id = ?')
-      .run(status, now(), attempt.id);
+    const closed = db()
+      .prepare(
+        "UPDATE online_payment_attempts SET status = ?, updated_at = ? WHERE id = ? AND status = 'pending'",
+      )
+      .run(status, now(), attempt.id).changes;
+    if (closed !== 1) return;
     if (order.payment_state === 'pay_now_pending') {
       db()
         .prepare("UPDATE channel_orders SET payment_state = 'pay_later' WHERE id = ?")
@@ -577,6 +584,17 @@ export function closeManualPaymentFor(channelOrderId: string): void {
   const attempt = manualAttempt(channelOrderId);
   if (attempt?.status === 'pending')
     closeAttempt(attempt, 'expired', 'online_payment.expired', null);
+}
+
+/** An accepted order keeps its manual payment open for a fresh window so the customer can still send a reference. */
+export function extendManualPaymentOnAccept(channelOrderId: string): void {
+  const minutes = readOnlinePaymentSettings().expiryMinutes;
+  const until = sqliteTime(new Date(Date.now() + minutes * 60_000));
+  db()
+    .prepare(
+      "UPDATE online_payment_attempts SET expires_at = ? WHERE channel_order_id = ? AND provider_id LIKE 'manual:%' AND status = 'pending' AND expires_at < ?",
+    )
+    .run(until, channelOrderId, until);
 }
 
 /** Expires manual payments nobody confirmed in time. */

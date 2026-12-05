@@ -99,6 +99,16 @@ async function main() {
     assert.equal(crc16Ccitt(pix.payload.slice(0, -4)), pix.payload.slice(-4));
   }
   assert.equal(pixPayload({ key: '', merchantName: 'x', merchantCity: 'y' }).ok, false);
+  assert.equal(
+    pixPayload({ key: 'josé@example.com', merchantName: 'x', merchantCity: 'y' }).ok,
+    false,
+    'a PIX key outside the ASCII key formats cannot produce a QR whose lengths disagree',
+  );
+  assert.equal(
+    pixPayload({ key: '12345678901', merchantName: 'x', merchantCity: 'y' }).ok,
+    true,
+    'a CPF key is accepted',
+  );
   const promptPay = promptPayPayload({ target: '0812345678', amount: '10.25' });
   assert.ok(promptPay.ok);
   if (promptPay.ok) {

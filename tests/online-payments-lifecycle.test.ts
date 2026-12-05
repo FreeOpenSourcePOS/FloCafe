@@ -229,11 +229,40 @@ async function main() {
     `UPDATE online_payment_attempts SET amount_minor = '500' WHERE channel_order_id = ?`,
     drifted,
   );
+  const ordersBefore = one('SELECT COUNT(*) AS n FROM orders').n;
   result.status = (
     await call('POST', `/api/channel-orders/${drifted}/accept`, manager.token, {})
   ).status;
   assertEqualOrThrow(result.status, 409, 'acceptance is refused when the total no longer matches');
-  assertEqualOrThrow(attempt(drifted).status, 'needs_attention', 'and the payment is flagged');
+  assertEqualOrThrow(
+    one('SELECT COUNT(*) AS n FROM orders').n,
+    ordersBefore,
+    'before any POS order is created',
+  );
+  assertEqualOrThrow(attempt(drifted).status, 'succeeded', 'the paid money is left refundable');
+  await channel.rejectChannelOrder(drifted, manager.userId, { reason: 'closed' });
+  assertEqualOrThrow(attempt(drifted).status, 'refunded', 'so rejecting refunds the customer');
+
+  // A bill that differs only after the order exists still completes the accept, with the money flagged.
+  const late = await payNow();
+  await pay(late, 'evt-late-drift');
+  db().exec(
+    'CREATE TRIGGER drift_bill AFTER INSERT ON bills BEGIN UPDATE bills SET total = total + 1 WHERE id = NEW.id; END',
+  );
+  const lateAccept = await call('POST', `/api/channel-orders/${late}/accept`, manager.token, {});
+  db().exec('DROP TRIGGER drift_bill');
+  assertEqualOrThrow(
+    lateAccept.status,
+    200,
+    `accept completes: ${JSON.stringify(lateAccept.body)}`,
+  );
+  assertOrThrow(
+    one('SELECT order_id AS o FROM channel_orders WHERE id = ?', late).o !== null,
+    'the inbox entry is linked to the POS order it created',
+  );
+  assertEqualOrThrow(attempt(late).status, 'needs_attention', 'the payment is flagged');
+  assertEqualOrThrow(attempt(late).last_error, 'accepted_total_mismatch', 'with its reason');
+  assertEqualOrThrow(paymentState(late), 'needs_attention', 'and staff see it');
 
   // ── Amount mismatch ───────────────────────────────────────────────────────
   const mismatch = await payNow();
@@ -253,7 +282,7 @@ async function main() {
   await channel.rejectChannelOrder(rejected, manager.userId, { reason: 'closed' });
   assertEqualOrThrow(attempt(rejected).status, 'refunded', 'rejecting a paid order refunds it');
   assertOrThrow(String(attempt(rejected).refund_reference).length > 0, 'with a refund reference');
-  assertEqualOrThrow(auditCount('online_payment.refunded'), 1, 'and an audit entry');
+  assertEqualOrThrow(auditCount('online_payment.refunded'), 2, 'and an audit entry');
 
   // ── Reconciliation sweep expires an abandoned checkout ────────────────────
   const abandoned = await payNow();
@@ -267,6 +296,57 @@ async function main() {
     'expired',
     'an abandoned checkout expires without a charge',
   );
+
+  // ── One reconciliation pass at a time, fair across a busy store ────────────
+  const sim = require('../main/services/online-payments/providers').paymentProvider('simulator');
+  const realFetch = sim.fetchStatus.bind(sim);
+  const polled: string[] = [];
+  sim.fetchStatus = async (reference: string) => {
+    polled.push(reference);
+    return realFetch(reference);
+  };
+  const lone = await payNow();
+  polled.length = 0;
+  const [firstPass, secondPass] = [
+    lifecycle.reconcileOnlinePayments(),
+    lifecycle.reconcileOnlinePayments(),
+  ];
+  assertOrThrow(firstPass === secondPass, 'overlapping triggers share one pass');
+  await firstPass;
+  assertEqualOrThrow(
+    polled.filter((reference) => reference === `flo-${lone}`).length,
+    1,
+    'an open reference is fetched once, not once per trigger',
+  );
+  for (let index = 0; index < 150; index += 1) {
+    run(
+      `INSERT INTO online_payment_attempts (id, channel_order_id, provider_id, provider_reference,
+         amount_minor, currency, status, expires_at, created_at, updated_at)
+       VALUES (?, ?, 'simulator', ?, '900', 'USD', 'pending', '2100-01-01 00:00:00',
+         '2020-01-01 00:00:00', '2020-01-01 00:00:00')`,
+      `bulk-${index}`,
+      lone,
+      `bulk-${index}`,
+    );
+  }
+  run(`UPDATE online_payment_attempts SET last_checked_at = NULL`);
+  polled.length = 0;
+  for (let pass = 0; pass < 5 && !polled.includes(`flo-${lone}`); pass += 1) {
+    await lifecycle.reconcileOnlinePayments();
+  }
+  assertOrThrow(
+    polled.includes(`flo-${lone}`),
+    'a newer open checkout is polled even behind more than a hundred older ones',
+  );
+  run(`DELETE FROM online_payment_attempts WHERE id LIKE 'bulk-%'`);
+  sim.fetchStatus = realFetch;
+
+  // ── Closing a hosted checkout clears the order's pending payment state ────
+  const closing = await payNow();
+  assertEqualOrThrow(paymentState(closing), 'pay_now_pending', 'a checkout awaits payment');
+  await channel.rejectChannelOrder(closing, manager.userId, { reason: 'closed' });
+  assertEqualOrThrow(attempt(closing).status, 'expired', 'rejecting closes the checkout');
+  assertEqualOrThrow(paymentState(closing), 'pay_later', 'and the order no longer awaits payment');
 
   // ── Reporting: its own non-cash method ────────────────────────────────────
   void owner;
@@ -287,6 +367,31 @@ async function main() {
       'and never count as drawer cash',
     );
   }
+
+  // ── Auto-accept paid orders ───────────────────────────────────────────────
+  const holding = await payNow();
+  await pay(holding, 'evt-hold');
+  assertEqualOrThrow(
+    one('SELECT status FROM channel_orders WHERE id = ?', holding).status,
+    'pending_review',
+    'a paid order waits for the cashier by default',
+  );
+  paymentSettings.updateOnlinePaymentSettings({
+    providerId: 'simulator',
+    allowPayNow: true,
+    autoAcceptPaid: true,
+  });
+  const automatic = await payNow();
+  await pay(automatic, 'evt-auto');
+  const autoRow = one('SELECT * FROM channel_orders WHERE id = ?', automatic);
+  assertEqualOrThrow(autoRow.status, 'accepted', 'the owner option accepts it once paid');
+  assertEqualOrThrow(
+    one('SELECT payment_status AS p FROM bills WHERE order_id = ?', autoRow.order_id).p,
+    'paid',
+    'with the payment recorded on its bill',
+  );
+  assertEqualOrThrow(autoRow.decided_by, null, 'attributed to the channel, not a person');
+  paymentSettings.updateOnlinePaymentSettings({ providerId: 'simulator', allowPayNow: true });
 
   // ── A paid order that expires unattended is refunded; a closed order never keeps a live checkout ──
   const simulator = require('../main/services/online-payments/providers').paymentProvider(
@@ -559,6 +664,28 @@ async function main() {
     paymentSettings.readOnlinePaymentSettings().keyLastFour,
     null,
     'switching provider does not carry the old secrets over',
+  );
+  paymentSettings.updateOnlinePaymentSettings({
+    providerId: 'stripe',
+    secretKey: 'sk_test_aaaa1111',
+    webhookSecret: 'whsec_bbbb2222',
+  });
+  let notified = 0;
+  const stopListening = channel.onChannelSettingsChanged(() => (notified += 1));
+  paymentSettings.updateOnlinePaymentSettings({ providerId: 'stripe', allowPayNow: false });
+  assertEqualOrThrow(notified, 1, 'turning Pay now on or off tells the gateway at once');
+  paymentSettings.updateOnlinePaymentSettings({ providerId: '', allowPayNow: false });
+  stopListening();
+  const credentials = require('../main/services/online-payments/credentials');
+  assertEqualOrThrow(
+    credentials.readPaymentCredentials(),
+    null,
+    'clearing the provider deletes the keys',
+  );
+  assertEqualOrThrow(
+    paymentSettings.readOnlinePaymentSettings().keyLastFour,
+    null,
+    'and the settings show no key',
   );
   run(`UPDATE settings SET value = 'simulator' WHERE key = 'online_payment_provider'`);
   const spoofed = await fetch(`${base}/api/orders`, {

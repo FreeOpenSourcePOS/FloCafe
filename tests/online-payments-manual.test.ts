@@ -450,6 +450,77 @@ async function main() {
     'the payment is recorded as soon as it is confirmed',
   );
 
+  // ── Two requests starting the same payment open one attempt ───────────────
+  const racing = (await receive()).order;
+  const [startedA, startedB] = await runAsChannel('qr', 'test', () =>
+    Promise.all([
+      manual.startManualPayment(racing.id, bank.id),
+      manual.startManualPayment(racing.id, bank.id),
+    ]),
+  );
+  assertEqualOrThrow(startedA.amount, startedB.amount, 'both get the same instructions');
+  assertEqualOrThrow(
+    one('SELECT COUNT(*) AS n FROM online_payment_attempts WHERE channel_order_id = ?', racing.id)
+      .n,
+    1,
+    'and only one attempt exists',
+  );
+
+  // ── Accepting keeps the payment open for the customer's reference ─────────
+  const sqlTime = (ms: number) => new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
+  const waiting = (await receive()).order;
+  await runAsChannel('qr', 'test', () => manual.startManualPayment(waiting.id, bank.id));
+  const soon = sqlTime(Date.now() + 60_000);
+  run(
+    `UPDATE online_payment_attempts SET expires_at = ? WHERE channel_order_id = ?`,
+    soon,
+    waiting.id,
+  );
+  run(`UPDATE channel_orders SET expires_at = ? WHERE id = ?`, soon, waiting.id);
+  const waitingAccepted = await call(
+    'POST',
+    `/api/channel-orders/${waiting.id}/accept`,
+    manager.token,
+    {},
+  );
+  assertEqualOrThrow(waitingAccepted.status, 200, 'accepted before the customer sent a reference');
+  assertOrThrow(
+    attempt(waiting.id).expires_at > sqlTime(Date.now() + 5 * 60_000),
+    'the payment outlives the inbox review deadline',
+  );
+  assertEqualOrThrow(
+    runAsChannel('manual', 'claim', () =>
+      manual.claimManualPayment(waiting.gateway_order_id, 'REF-WAIT-1'),
+    ).claimed,
+    true,
+    'and the customer can still send a reference',
+  );
+
+  // ── A refused settlement keeps a mismatch flagged ─────────────────────────
+  const drift = (await receive()).order;
+  await runAsChannel('qr', 'test', () => manual.startManualPayment(drift.id, bank.id));
+  const driftAccepted = await call(
+    'POST',
+    `/api/channel-orders/${drift.id}/accept`,
+    manager.token,
+    {},
+  );
+  await call('POST', '/api/bills/generate', manager.token, {
+    order_id: driftAccepted.body.order.order_id,
+  });
+  runAsChannel('manual', 'claim', () =>
+    manual.claimManualPayment(drift.gateway_order_id, 'REF-DRIFT-1'),
+  );
+  run(`UPDATE bills SET total = total + 1 WHERE order_id = ?`, driftAccepted.body.order.order_id);
+  const driftConfirm = await call(
+    'POST',
+    `/api/channel-orders/${drift.id}/payment/confirm`,
+    manager.token,
+  );
+  assertEqualOrThrow(driftConfirm.status, 409, 'the cashier is told it was refused');
+  assertEqualOrThrow(attempt(drift.id).status, 'needs_attention', 'the money stays flagged');
+  assertEqualOrThrow(paymentState(drift.id), 'needs_attention', 'and staff keep seeing it');
+
   // ── A standard QR carries the exact amount ────────────────────────────────
   db_.upsertSettings({ currency: 'INR' });
   const upi = manual.saveManualMethod({

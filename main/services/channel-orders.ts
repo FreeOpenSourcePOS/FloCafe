@@ -40,14 +40,17 @@ import { getTenantCurrency } from './refund';
 import {
   closeHostedPaymentFor,
   flagUnsettledPayment,
+  paidQuoteStillHolds,
   reconcileOnlinePayments,
   refundOnlinePayment,
   requestRefund,
   retryPendingRefunds,
   settleAcceptedOnlinePayment,
+  TOTAL_MISMATCH,
 } from './online-payments/lifecycle';
 import {
   closeManualPaymentFor,
+  extendManualPaymentOnAccept,
   manualPaymentSummary,
   sweepManualPayments,
 } from './online-payments/manual';
@@ -740,7 +743,7 @@ export async function acceptChannelOrder(
     throw new ChannelOrderError(409, 'not_pending', 'This order was already decided');
   }
   if (row.expires_at <= now()) {
-    expire(row.id);
+    expireChannelOrder(row.id);
     throw new ChannelOrderError(409, 'expired', 'This order has expired');
   }
   if (accepting.has(id)) {
@@ -758,6 +761,13 @@ export async function acceptChannelOrder(
       throw new ChannelOrderError(409, 'no_owner', 'There is no active owner to act for');
     if (actor.userId && !hasPermission(actor.userId, 'orders.create')) {
       throw new ChannelOrderError(403, 'permission_denied', 'You may not create orders');
+    }
+    if (row.payment_state === 'paid' && !(await paidQuoteStillHolds(id))) {
+      throw new ChannelOrderError(
+        409,
+        'paid_total_changed',
+        'The price changed since this order was paid; reject it to refund the customer',
+      );
     }
     const request = actor.request ?? ({ ip: '', socket: {} } as unknown as Request);
     const key = {
@@ -812,7 +822,13 @@ export async function acceptChannelOrder(
       }
     }
 
-    const settled = await settleAcceptedOnlinePayment(id, orderId, request, actor.userId);
+    // A bill that no longer matches the paid amount is flagged for staff; the order still links.
+    const settled = await settleAcceptedOnlinePayment(id, orderId, request, actor.userId).catch(
+      (error) => {
+        if (error instanceof Error && error.message === TOTAL_MISMATCH) return true;
+        throw error;
+      },
+    );
 
     const accepted = withTxn(() => {
       const edited = edits.length > 0;
@@ -828,6 +844,7 @@ export async function acceptChannelOrder(
         throw new ChannelOrderError(409, 'not_pending', 'This order was already decided');
       }
       if (!settled) flagUnsettledPayment(id);
+      extendManualPaymentOnAccept(id);
       const data = {
         source: row.source,
         order_id: String(orderId),
@@ -907,7 +924,7 @@ export async function rejectChannelOrder(
   }
 }
 
-function expire(id: string): void {
+export function expireChannelOrder(id: string): void {
   if (accepting.has(id)) return;
   const refundRecorded = withTxn(() => {
     const row = getDatabase().prepare('SELECT * FROM channel_orders WHERE id = ?').get(id) as
@@ -941,7 +958,8 @@ export function sweepChannelOrders(): number {
       `SELECT id, source FROM channel_orders WHERE status = 'pending_review' AND expires_at <= ?`,
     )
     .all(now()) as { id: string; source: string }[];
-  for (const entry of due) runAsChannel(entry.source, 'Order inbox', () => expire(entry.id));
+  for (const entry of due)
+    runAsChannel(entry.source, 'Order inbox', () => expireChannelOrder(entry.id));
   sweepManualPayments();
   db.prepare(
     `UPDATE channel_orders SET customer_name = NULL, customer_phone = NULL

@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { PAYMENT_PROVIDERS } from '../shared/payment-providers';
-import { WAVE1_ADAPTERS } from '../main/services/online-payments/adapters';
+import { PROVIDER_ADAPTERS } from '../main/services/online-payments/adapters';
 import { runProviderConformance } from '../main/services/online-payments/conformance';
 import { paymentProvider } from '../main/services/online-payments/providers';
 import { assertEqualOrThrow, assertOrThrow } from './helpers/test-setup';
@@ -16,21 +16,21 @@ async function rejects(work: () => Promise<unknown>): Promise<boolean> {
 }
 
 async function main() {
-  const wave1 = PAYMENT_PROVIDERS.filter((provider) => provider.level === 'automated').map(
+  const automated = PAYMENT_PROVIDERS.filter((provider) => provider.level === 'automated').map(
     (provider) => provider.id,
   );
   assertEqualOrThrow(
-    Object.keys(WAVE1_ADAPTERS).sort().join(),
-    [...wave1].sort().join(),
-    'every Wave 1 provider has an adapter',
+    Object.keys(PROVIDER_ADAPTERS).sort().join(),
+    [...automated].sort().join(),
+    'every automated provider has an adapter',
   );
   assertEqualOrThrow(
     Object.keys(FIXTURES).sort().join(),
-    [...wave1].sort().join(),
+    [...automated].sort().join(),
     'every adapter has a fixture',
   );
 
-  for (const id of wave1) {
+  for (const id of automated) {
     const registry = PAYMENT_PROVIDERS.find((provider) => provider.id === id)!;
     assertEqualOrThrow(
       registry.status,
@@ -44,7 +44,7 @@ async function main() {
     );
 
     const fixture = FIXTURES[id]();
-    const provider = WAVE1_ADAPTERS[id](fixture.config(fixture.fetch));
+    const provider = PROVIDER_ADAPTERS[id](fixture.config(fixture.fetch));
     assertEqualOrThrow(provider.id, id, `${id} adapter id`);
     const results = await runProviderConformance(
       provider,
@@ -57,7 +57,7 @@ async function main() {
 
     if (fixture.tamper) {
       const fresh = FIXTURES[id]();
-      const adapter = WAVE1_ADAPTERS[id](fresh.config(fresh.fetch));
+      const adapter = PROVIDER_ADAPTERS[id](fresh.config(fresh.fetch));
       const checkout = await adapter.createCheckout({
         reference: 'tamper-1',
         amountMinor: '1025',
@@ -79,7 +79,7 @@ async function main() {
 
   // A stale timestamp is refused even when the signature is valid.
   const stale = FIXTURES.stripe();
-  const stripe = WAVE1_ADAPTERS.stripe({
+  const stripe = PROVIDER_ADAPTERS.stripe({
     ...stale.config(stale.fetch),
     now: () => NOW + 3_600_000,
   });
@@ -97,13 +97,13 @@ async function main() {
   };
   assertOrThrow(
     await rejects(() =>
-      WAVE1_ADAPTERS.stripe(stale.config(stale.fetch)).verifyWebhook(settled.body, replayed),
+      PROVIDER_ADAPTERS.stripe(stale.config(stale.fetch)).verifyWebhook(settled.body, replayed),
     ),
     'stripe rejects a wrong signature',
   );
 
   // Provider errors never leak a response body.
-  const failing = WAVE1_ADAPTERS.stripe({
+  const failing = PROVIDER_ADAPTERS.stripe({
     secretKey: 'sk_test_x',
     webhookSecret: 'w',
     fetch: (async () => new Response('sk_test_leaked', { status: 402 })) as typeof fetch,

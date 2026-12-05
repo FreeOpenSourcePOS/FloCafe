@@ -38,6 +38,7 @@ import { getDatabase, onDatabaseReplaced, withDatabaseRequest } from '../../db';
 import { isDemoMode } from '../../demo/runtime';
 import {
   ChannelOrderError,
+  expireChannelOrder,
   onChannelSettingsChanged,
   readChannelSettings,
   receiveChannelOrder,
@@ -519,13 +520,10 @@ export class GatewayConnector {
                   order.id,
                   returnUrl ? { returnUrl, cancelUrl: returnUrl } : undefined,
                 ),
-              ).catch((error) => {
-                getDatabase()
-                  .prepare(
-                    "UPDATE channel_orders SET payment_state = 'pay_later' WHERE id = ? AND payment_state = 'pay_now_pending'",
-                  )
-                  .run(order.id);
-                throw error;
+              ).catch(() => {
+                // The customer is told it failed, so no live order may remain for staff to prepare.
+                expireChannelOrder(order.id);
+                throw new ChannelOrderError(409, 'pay_now_unavailable', 'Pay now is unavailable');
               });
           if (!checkout)
             throw new ChannelOrderError(409, 'checkout_unavailable', 'Checkout is unavailable');

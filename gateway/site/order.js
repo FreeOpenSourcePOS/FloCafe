@@ -4,8 +4,38 @@
   'use strict';
 
   const LANGUAGES = [
-    'ar', 'bn', 'de', 'en', 'es', 'fa', 'fil', 'fr', 'ha', 'hi', 'id', 'it', 'ja', 'jv', 'ko', 'mr',
-    'ne', 'nl', 'pa', 'pt', 'ru', 'sq', 'sw', 'ta', 'te', 'th', 'tr', 'uk', 'ur', 'vi', 'zh', 'zh-tw',
+    'ar',
+    'bn',
+    'de',
+    'en',
+    'es',
+    'fa',
+    'fil',
+    'fr',
+    'ha',
+    'hi',
+    'id',
+    'it',
+    'ja',
+    'jv',
+    'ko',
+    'mr',
+    'ne',
+    'nl',
+    'pa',
+    'pt',
+    'ru',
+    'sq',
+    'sw',
+    'ta',
+    'te',
+    'th',
+    'tr',
+    'uk',
+    'ur',
+    'vi',
+    'zh',
+    'zh-tw',
   ];
   const RTL = ['ar', 'fa', 'ur'];
   const STEPS = ['received', 'accepted', 'preparing', 'ready', 'completed'];
@@ -19,7 +49,15 @@
   let menu = null;
   let table = null;
   let token = '';
-  let cart = { ref: '', uncertain: false, lines: [], note: '', name: '', phone: '', payment: 'pay_later' };
+  let cart = {
+    ref: '',
+    uncertain: false,
+    lines: [],
+    note: '',
+    name: '',
+    phone: '',
+    payment: 'pay_later',
+  };
   let quote = null;
   let quoteTimer = 0;
   let quoteSeq = 0;
@@ -54,7 +92,9 @@
   /** Replaces a node's children, leaving out the false and empty values a condition leaves behind. */
   const put = (parent, ...kids) =>
     parent.replaceChildren(
-      ...kids.flat().filter((kid) => kid !== false && kid !== null && kid !== undefined && kid !== ''),
+      ...kids
+        .flat()
+        .filter((kid) => kid !== false && kid !== null && kid !== undefined && kid !== ''),
     );
 
   const setDisabled = (node, disabled) => {
@@ -209,7 +249,10 @@
   const cartKey = () => `flo:cart:${token || 'browse'}`;
   const newRef = () => {
     const bytes = crypto.getRandomValues(new Uint8Array(16));
-    return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return btoa(String.fromCharCode(...bytes))
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '');
   };
   const saveCart = () => write(cartKey(), cart);
   const count = () => cart.lines.reduce((sum, line) => sum + line.quantity, 0);
@@ -228,7 +271,8 @@
 
   function lineAddons(line) {
     const known = new Map();
-    for (const group of menu.addon_groups) for (const addon of group.addons) known.set(addon.id, addon);
+    for (const group of menu.addon_groups)
+      for (const addon of group.addons) known.set(addon.id, addon);
     return line.addons
       .map((a) => `${a.quantity > 1 ? `${a.quantity}× ` : ''}${known.get(a.id)?.name ?? ''}`)
       .filter(Boolean)
@@ -292,7 +336,8 @@
 
   function closedNotice() {
     if (!table) return null;
-    if (table.closed) return h('p', { class: 'notice warn', role: 'status' }, t(errorKey(table.closed)));
+    if (table.closed)
+      return h('p', { class: 'notice warn', role: 'status' }, t(errorKey(table.closed)));
     return null;
   }
 
@@ -316,7 +361,12 @@
     document.title = menu.store.name || t('menu');
     const root = h('div', { class: 'wrap' }, header(), closedNotice());
     if (table && (table.call_waiter || table.request_bill)) {
-      const assistMsg = h('p', { class: 'notice', id: 'menuassistmsg', hidden: true, role: 'status' });
+      const assistMsg = h('p', {
+        class: 'notice',
+        id: 'menuassistmsg',
+        hidden: true,
+        role: 'status',
+      });
       const say = (message) => {
         assistMsg.textContent = message;
         setHidden(assistMsg, false);
@@ -326,9 +376,17 @@
           'div',
           { class: 'actions' },
           table.call_waiter &&
-            h('button', { type: 'button', class: 'btn', onclick: () => tableAssist('call_waiter', say) }, t('callWaiter')),
+            h(
+              'button',
+              { type: 'button', class: 'btn', onclick: () => tableAssist('call_waiter', say) },
+              t('callWaiter'),
+            ),
           table.request_bill &&
-            h('button', { type: 'button', class: 'btn', onclick: () => tableAssist('request_bill', say) }, t('requestBill')),
+            h(
+              'button',
+              { type: 'button', class: 'btn', onclick: () => tableAssist('request_bill', say) },
+              t('requestBill'),
+            ),
         ),
         assistMsg,
       );
@@ -351,19 +409,24 @@
     root.append(h('div', { class: 'tools' }, search, tabs), list);
 
     const names = new Map(menu.categories.map((c) => [c.id, c]));
-    const label = (c) => (c.parent_id && names.get(c.parent_id) ? `${names.get(c.parent_id).name} · ${c.name}` : c.name);
+    const label = (c) =>
+      c.parent_id && names.get(c.parent_id) ? `${names.get(c.parent_id).name} · ${c.name}` : c.name;
 
     function renderList() {
       tabs.replaceChildren(
         ...[{ id: '', name: t('all') }, ...menu.categories].map((c) =>
-          h('button', {
-            type: 'button',
-            'aria-pressed': String(category === c.id),
-            onclick: () => {
-              category = c.id;
-              renderList();
+          h(
+            'button',
+            {
+              type: 'button',
+              'aria-pressed': String(category === c.id),
+              onclick: () => {
+                category = c.id;
+                renderList();
+              },
             },
-          }, c.id ? label(c) : c.name),
+            c.id ? label(c) : c.name,
+          ),
         ),
       );
       const needle = query.trim().toLowerCase();
@@ -375,7 +438,9 @@
       const out = [];
       const order = [...menu.categories.map((c) => c.id), null];
       for (const id of order) {
-        const items = shown.filter((p) => (p.category_id && names.has(p.category_id) ? p.category_id : null) === id);
+        const items = shown.filter(
+          (p) => (p.category_id && names.has(p.category_id) ? p.category_id : null) === id,
+        );
         if (!items.length) continue;
         out.push(h('h2', { class: 'cat' }, id ? label(names.get(id)) : t('other')));
         for (const product of items) out.push(productCard(product));
@@ -395,7 +460,8 @@
   }
 
   function productCard(product) {
-    const usable = product.available && (!product.variants.length || product.variants.some((v) => v.available));
+    const usable =
+      product.available && (!product.variants.length || product.variants.some((v) => v.available));
     const open = () => {
       if (locked()) return;
       productDialog(product);
@@ -422,7 +488,13 @@
         { class: 'body' },
         h('div', { class: 'name' }, product.name),
         product.description && h('div', { class: 'desc' }, product.description),
-        h('div', {}, [...product.dietary_tags, ...product.tags].slice(0, 4).map((x) => h('span', { class: 'tag' }, x))),
+        h(
+          'div',
+          {},
+          [...product.dietary_tags, ...product.tags]
+            .slice(0, 4)
+            .map((x) => h('span', { class: 'tag' }, x)),
+        ),
         h('div', { class: 'price' }, usable ? priceOf(product) : t('soldOut')),
       ),
     );
@@ -435,7 +507,12 @@
       { class: 'bar', id: 'cartbar' },
       h(
         'button',
-        { type: 'button', class: 'btn primary', disabled: count() ? null : true, onclick: cartDialog },
+        {
+          type: 'button',
+          class: 'btn primary',
+          disabled: count() ? null : true,
+          onclick: cartDialog,
+        },
         count() ? t('viewOrder', { count: count() }) : t('emptyCart'),
       ),
     );
@@ -531,38 +608,59 @@
               {},
               group.name,
               ' ',
-              h('small', {}, min > 0 ? t('required') : t('optional'), max ? ` · ${t('upTo', { count: max })}` : ''),
+              h(
+                'small',
+                {},
+                min > 0 ? t('required') : t('optional'),
+                max ? ` · ${t('upTo', { count: max })}` : '',
+              ),
             ),
             group.addons.map((addon) => {
               if (group.allow_multiple_quantities) {
                 const qtyOut = h('output', { 'aria-live': 'polite' }, '0');
-                const lessBtn = h('button', {
-                  type: 'button',
-                  'aria-label': `${t('less')} ${addon.name}`,
-                  onclick: () => {
-                    const current = picked.get(addon.id) || 0;
-                    if (current <= 1) picked.delete(addon.id);
-                    else picked.set(addon.id, current - 1);
-                    sync();
+                const lessBtn = h(
+                  'button',
+                  {
+                    type: 'button',
+                    'aria-label': `${t('less')} ${addon.name}`,
+                    onclick: () => {
+                      const current = picked.get(addon.id) || 0;
+                      if (current <= 1) picked.delete(addon.id);
+                      else picked.set(addon.id, current - 1);
+                      sync();
+                    },
                   },
-                }, '−');
-                const moreBtn = h('button', {
-                  type: 'button',
-                  'aria-label': `${t('more')} ${addon.name}`,
-                  onclick: () => {
-                    const current = picked.get(addon.id) || 0;
-                    const chosen = group.addons.reduce((sum, a) => sum + (picked.get(a.id) || 0), 0);
-                    if (current >= 99 || (max !== null && chosen >= max)) return;
-                    if (addon.max_quantity != null && current >= addon.max_quantity) return;
-                    picked.set(addon.id, current + 1);
-                    sync();
+                  '−',
+                );
+                const moreBtn = h(
+                  'button',
+                  {
+                    type: 'button',
+                    'aria-label': `${t('more')} ${addon.name}`,
+                    onclick: () => {
+                      const current = picked.get(addon.id) || 0;
+                      const chosen = group.addons.reduce(
+                        (sum, a) => sum + (picked.get(a.id) || 0),
+                        0,
+                      );
+                      if (current >= 99 || (max !== null && chosen >= max)) return;
+                      if (addon.max_quantity != null && current >= addon.max_quantity) return;
+                      picked.set(addon.id, current + 1);
+                      sync();
+                    },
                   },
-                }, '+');
+                  '+',
+                );
                 addonSteppers.push({ group, addon, max, qtyOut, lessBtn, moreBtn });
                 return h(
                   'div',
                   { class: 'opt' },
-                  h('span', { class: 'grow' }, addon.name, addon.available ? '' : ` — ${t('soldOut')}`),
+                  h(
+                    'span',
+                    { class: 'grow' },
+                    addon.name,
+                    addon.available ? '' : ` — ${t('soldOut')}`,
+                  ),
                   addon.price ? h('span', {}, `+${money(addon.price)}`) : null,
                   h('span', { class: 'stepper' }, lessBtn, qtyOut, moreBtn),
                 );
@@ -582,7 +680,12 @@
                     sync();
                   },
                 }),
-                h('span', { class: 'grow' }, addon.name, addon.available ? '' : ` — ${t('soldOut')}`),
+                h(
+                  'span',
+                  { class: 'grow' },
+                  addon.name,
+                  addon.available ? '' : ` — ${t('soldOut')}`,
+                ),
                 addon.price ? h('span', {}, `+${money(addon.price)}`) : null,
               );
             }),
@@ -590,59 +693,88 @@
         );
       }
       const qtyOut = h('output', { 'aria-live': 'polite' }, quantity);
-      const qtyLess = h('button', {
-        type: 'button',
-        'aria-label': t('less'),
-        onclick: () => {
-          quantity = Math.max(1, quantity - 1);
-          sync();
+      const qtyLess = h(
+        'button',
+        {
+          type: 'button',
+          'aria-label': t('less'),
+          onclick: () => {
+            quantity = Math.max(1, quantity - 1);
+            sync();
+          },
         },
-      }, '−');
-      const qtyMore = h('button', {
-        type: 'button',
-        'aria-label': t('more'),
-        onclick: () => {
-          quantity = Math.min(99, quantity + 1);
-          sync();
+        '−',
+      );
+      const qtyMore = h(
+        'button',
+        {
+          type: 'button',
+          'aria-label': t('more'),
+          onclick: () => {
+            quantity = Math.min(99, quantity + 1);
+            sync();
+          },
         },
-      }, '+');
+        '+',
+      );
       const problemNotice = h('p', { class: 'notice warn', hidden: true, role: 'status' });
-      const addBtn = h('button', {
-        type: 'button',
-        class: 'btn primary',
-        onclick: () => {
-          if (locked()) return;
-          cart.lines.push({
-            product_id: product.id,
-            variant_id: variantId || null,
-            quantity,
-            note: note.trim(),
-            addons: [...picked].filter(([, amount]) => amount > 0).map(([id, amount]) => ({ id, quantity: amount })),
-          });
-          cart.ref = '';
-          saveCart();
-          node.close();
-          scheduleQuote();
+      const addBtn = h(
+        'button',
+        {
+          type: 'button',
+          class: 'btn primary',
+          onclick: () => {
+            if (locked()) return;
+            cart.lines.push({
+              product_id: product.id,
+              variant_id: variantId || null,
+              quantity,
+              note: note.trim(),
+              addons: [...picked]
+                .filter(([, amount]) => amount > 0)
+                .map(([id, amount]) => ({ id, quantity: amount })),
+            });
+            cart.ref = '';
+            saveCart();
+            node.close();
+            scheduleQuote();
+          },
         },
-      }, t('addToOrder'));
+        t('addToOrder'),
+      );
 
       put(
         body,
         h('h2', { id: 'productdlg-title' }, product.name),
         product.description && h('p', { class: 'sub' }, product.description),
         ...sections,
-        h('label', { class: 'field' }, h('span', {}, t('instructions')), h('textarea', {
-          rows: 2,
-          maxlength: 500,
-          placeholder: t('instructionsHint'),
-          value: note,
-          oninput: (event) => {
-            note = event.target.value;
-          },
-        })),
-        h('div', { class: 'row' }, h('span', {}, t('quantity')), h('span', { class: 'stepper' }, qtyLess, qtyOut, qtyMore)),
+        h(
+          'label',
+          { class: 'field' },
+          h('span', {}, t('instructions')),
+          h('textarea', {
+            rows: 2,
+            maxlength: 500,
+            placeholder: t('instructionsHint'),
+            value: note,
+            oninput: (event) => {
+              note = event.target.value;
+            },
+          }),
+        ),
+        h(
+          'div',
+          { class: 'row' },
+          h('span', {}, t('quantity')),
+          h('span', { class: 'stepper' }, qtyLess, qtyOut, qtyMore),
+        ),
         problemNotice,
-        h('div', { class: 'actions' }, addBtn, h('button', { type: 'button', class: 'btn', onclick: () => node.close() }, t('close'))),
+        h(
+          'div',
+          { class: 'actions' },
+          addBtn,
+          h('button', { type: 'button', class: 'btn', onclick: () => node.close() }, t('close')),
+        ),
       );
 
       const sync = () => {
@@ -653,7 +785,8 @@
           const chosen = group.addons.reduce((sum, a) => sum + (picked.get(a.id) || 0), 0);
           groupCounts.set(group.id, chosen);
           if (chosen < min) problems.push(t('chooseAtLeast', { count: min, name: group.name }));
-          if (max !== null && chosen > max) problems.push(t('chooseAtMost', { count: max, name: group.name }));
+          if (max !== null && chosen > max)
+            problems.push(t('chooseAtMost', { count: max, name: group.name }));
         }
         for (const item of addonSteppers) {
           const qty = picked.get(item.addon.id) || 0;
@@ -663,7 +796,11 @@
           const atAddonCap = item.addon.max_quantity != null && qty >= item.addon.max_quantity;
           const atGroupCap = item.max !== null && chosen >= item.max;
           setDisabled(item.moreBtn, !item.addon.available || qty >= 99 || atGroupCap || atAddonCap);
-          if (atAddonCap) item.moreBtn.setAttribute('title', t('addonMaximum', { count: item.addon.max_quantity }));
+          if (atAddonCap)
+            item.moreBtn.setAttribute(
+              'title',
+              t('addonMaximum', { count: item.addon.max_quantity }),
+            );
           else if (atGroupCap) item.moreBtn.setAttribute('title', t('groupMaximum'));
           else item.moreBtn.removeAttribute('title');
         }
@@ -683,12 +820,16 @@
       const asks = table || {};
       const linesBox = h('div', { id: 'cartlines' });
       const totalsBox = h('div', { id: 'carttotals' });
-      const submitBtn = h('button', {
-        type: 'button',
-        id: 'cartsubmit',
-        class: 'btn primary',
-        onclick: () => submit(body),
-      }, t('placeOrder'));
+      const submitBtn = h(
+        'button',
+        {
+          type: 'button',
+          id: 'cartsubmit',
+          class: 'btn primary',
+          onclick: () => submit(body),
+        },
+        t('placeOrder'),
+      );
       const onField = (key) => (event) => {
         if (locked()) {
           event.target.value = cart[key];
@@ -704,9 +845,47 @@
         h('h2', { id: 'cartdlg-title' }, t('yourOrder')),
         linesBox,
         totalsBox,
-        (asks.ask_name || asks.name_required) && h('label', { class: 'field' }, h('span', {}, t('name'), asks.name_required ? '' : ` (${t('optional')})`), h('input', { name: 'name', maxlength: 80, autocomplete: 'name', value: cart.name, required: asks.name_required ? true : null, oninput: onField('name') })),
-        (asks.ask_phone || asks.phone_required) && h('label', { class: 'field' }, h('span', {}, t('phone'), asks.phone_required ? '' : ` (${t('optional')})`), h('input', { name: 'phone', type: 'tel', maxlength: 30, autocomplete: 'tel', value: cart.phone, required: asks.phone_required ? true : null, oninput: onField('phone') })),
-        h('label', { class: 'field' }, h('span', {}, t('orderNote')), h('textarea', { name: 'note', rows: 2, maxlength: 500, value: cart.note, oninput: onField('note') })),
+        (asks.ask_name || asks.name_required) &&
+          h(
+            'label',
+            { class: 'field' },
+            h('span', {}, t('name'), asks.name_required ? '' : ` (${t('optional')})`),
+            h('input', {
+              name: 'name',
+              maxlength: 80,
+              autocomplete: 'name',
+              value: cart.name,
+              required: asks.name_required ? true : null,
+              oninput: onField('name'),
+            }),
+          ),
+        (asks.ask_phone || asks.phone_required) &&
+          h(
+            'label',
+            { class: 'field' },
+            h('span', {}, t('phone'), asks.phone_required ? '' : ` (${t('optional')})`),
+            h('input', {
+              name: 'phone',
+              type: 'tel',
+              maxlength: 30,
+              autocomplete: 'tel',
+              value: cart.phone,
+              required: asks.phone_required ? true : null,
+              oninput: onField('phone'),
+            }),
+          ),
+        h(
+          'label',
+          { class: 'field' },
+          h('span', {}, t('orderNote')),
+          h('textarea', {
+            name: 'note',
+            rows: 2,
+            maxlength: 500,
+            value: cart.note,
+            oninput: onField('note'),
+          }),
+        ),
         paymentChoice(onField),
         h('p', { class: 'sub' }, asks.pay_note || t('payLater')),
         h('p', { class: 'notice error', id: 'carterr', hidden: true, role: 'alert' }),
@@ -714,7 +893,15 @@
           'div',
           { class: 'actions' },
           submitBtn,
-          h('button', { type: 'button', class: 'btn', onclick: () => document.getElementById('cartdlg')?.close() }, t('keepBrowsing')),
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'btn',
+              onclick: () => document.getElementById('cartdlg')?.close(),
+            },
+            t('keepBrowsing'),
+          ),
         ),
       );
       fillCart(body);
@@ -733,37 +920,56 @@
       return h(
         'div',
         { class: 'row' },
-        h('div', {}, h('div', {}, `${line.quantity} × ${lineTitle(line)}`), h('div', { class: 'sub' }, [lineAddons(line), line.note].filter(Boolean).join(' · '))),
+        h(
+          'div',
+          {},
+          h('div', {}, `${line.quantity} × ${lineTitle(line)}`),
+          h('div', { class: 'sub' }, [lineAddons(line), line.note].filter(Boolean).join(' · ')),
+        ),
         h(
           'div',
           {},
           priced ? money(priced.line_total) : '…',
           ' ',
-          h('button', {
-            type: 'button',
-            class: 'btn',
-            'aria-label': t('remove'),
-            disabled: editsLocked ? true : null,
-            onclick: () => {
-              if (locked()) return;
-              cart.lines.splice(index, 1);
-              cart.ref = '';
-              saveCart();
-              clearError();
-              if (!cart.lines.length) document.getElementById('cartdlg')?.close();
-              scheduleQuote();
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'btn',
+              'aria-label': t('remove'),
+              disabled: editsLocked ? true : null,
+              onclick: () => {
+                if (locked()) return;
+                cart.lines.splice(index, 1);
+                cart.ref = '';
+                saveCart();
+                clearError();
+                if (!cart.lines.length) document.getElementById('cartdlg')?.close();
+                scheduleQuote();
+              },
             },
-          }, '✕'),
+            '✕',
+          ),
         ),
       );
     });
-    const totals = quote && quote.total !== undefined
-      ? h('div', { class: 'totals' },
-          h('div', {}, h('span', {}, t('subtotal')), h('span', {}, money(quote.subtotal))),
-          quote.tax ? h('div', {}, h('span', {}, t('tax')), h('span', {}, money(quote.tax))) : null,
-          h('div', { class: 'grand' }, h('span', {}, t('total')), h('span', {}, money(quote.total))),
-        )
-      : h('p', { class: 'sub' }, quote && quote.error ? quote.error : t('pricing'));
+    const totals =
+      quote && quote.total !== undefined
+        ? h(
+            'div',
+            { class: 'totals' },
+            h('div', {}, h('span', {}, t('subtotal')), h('span', {}, money(quote.subtotal))),
+            quote.tax
+              ? h('div', {}, h('span', {}, t('tax')), h('span', {}, money(quote.tax)))
+              : null,
+            h(
+              'div',
+              { class: 'grand' },
+              h('span', {}, t('total')),
+              h('span', {}, money(quote.total)),
+            ),
+          )
+        : h('p', { class: 'sub' }, quote && quote.error ? quote.error : t('pricing'));
     put(linesBox, ...lines);
     put(totalsBox, totals);
     for (const fieldName of ['name', 'phone', 'note']) {
@@ -791,7 +997,10 @@
       cart.phone = nextPhone;
       cart.note = nextNote;
     }
-    if (!locked() && ((table.name_required && !cart.name) || (table.phone_required && !cart.phone))) {
+    if (
+      !locked() &&
+      ((table.name_required && !cart.name) || (table.phone_required && !cart.phone))
+    ) {
       return showError(t('err.contact'));
     }
     if (!cart.ref) cart.ref = newRef();
@@ -842,10 +1051,21 @@
     const placed = result.data.order_token;
     setSession('flo:table', token);
     cancelQuote();
-    cart = { ref: '', uncertain: false, lines: [], note: '', name: cart.name, phone: cart.phone, payment: 'pay_later' };
+    cart = {
+      ref: '',
+      uncertain: false,
+      lines: [],
+      note: '',
+      name: cart.name,
+      phone: cart.phone,
+      payment: 'pay_later',
+    };
     saveCart();
     document.getElementById('cartdlg')?.close();
-    if (typeof result.data.checkout_url === 'string' && /^https:\/\//.test(result.data.checkout_url)) {
+    if (
+      typeof result.data.checkout_url === 'string' &&
+      /^https:\/\//.test(result.data.checkout_url)
+    ) {
       location.assign(result.data.checkout_url);
       return;
     }
@@ -889,7 +1109,9 @@
       h('legend', {}, t('paymentChoice')),
       option('pay_later', t('payLaterChoice')),
       payments.pay_now && option('pay_now', t('payNow')),
-      methods.map((method) => option(`manual:${method.id}`, t('manualChoice', { name: method.name }))),
+      methods.map((method) =>
+        option(`manual:${method.id}`, t('manualChoice', { name: method.name })),
+      ),
     );
   }
 
@@ -928,7 +1150,12 @@
     };
 
     const trackHeader = () =>
-      h('header', { class: 'head' }, h('h1', {}, menu ? menu.store.name : t('menu')), h('div', {}, languagePicker()));
+      h(
+        'header',
+        { class: 'head' },
+        h('h1', {}, menu ? menu.store.name : t('menu')),
+        h('div', {}, languagePicker()),
+      );
 
     const backLink = () =>
       back &&
@@ -958,17 +1185,68 @@
       put(
         view,
         trackHeader(),
-        state.display_number && h('p', {}, t('orderNumber'), ' ', h('span', { class: 'number' }, state.order_number || state.display_number)),
+        state.display_number &&
+          h(
+            'p',
+            {},
+            t('orderNumber'),
+            ' ',
+            h('span', { class: 'number' }, state.order_number || state.display_number),
+          ),
         failed
-          ? h('p', { class: 'notice error', role: 'status' }, t(`status.${state.status}`), state.reason ? ` — ${t(`reason.${state.reason}`)}` : '')
-          : h('ol', { class: 'steps', 'aria-label': t('progress') }, STEPS.map((step, index) =>
-              h('li', { class: index < reached ? 'done' : index === reached ? 'now' : '', 'aria-current': index === reached ? 'step' : null }, t(`status.${step}`)))),
-        !state.connected && !ENDED.includes(state.status) && h('p', { class: 'notice' }, t('trackingOffline')),
-        state.can_assist && (ordering.call_waiter || ordering.request_bill) && h('div', { class: 'actions' },
-          ordering.call_waiter && h('button', { type: 'button', class: 'btn', onclick: () => assist(orderToken, 'call_waiter', say) }, t('callWaiter')),
-          ordering.request_bill && h('button', { type: 'button', class: 'btn', onclick: () => assist(orderToken, 'request_bill', say) }, t('requestBill'))),
+          ? h(
+              'p',
+              { class: 'notice error', role: 'status' },
+              t(`status.${state.status}`),
+              state.reason ? ` — ${t(`reason.${state.reason}`)}` : '',
+            )
+          : h(
+              'ol',
+              { class: 'steps', 'aria-label': t('progress') },
+              STEPS.map((step, index) =>
+                h(
+                  'li',
+                  {
+                    class: index < reached ? 'done' : index === reached ? 'now' : '',
+                    'aria-current': index === reached ? 'step' : null,
+                  },
+                  t(`status.${step}`),
+                ),
+              ),
+            ),
+        !state.connected &&
+          !ENDED.includes(state.status) &&
+          h('p', { class: 'notice' }, t('trackingOffline')),
+        state.can_assist &&
+          (ordering.call_waiter || ordering.request_bill) &&
+          h(
+            'div',
+            { class: 'actions' },
+            ordering.call_waiter &&
+              h(
+                'button',
+                {
+                  type: 'button',
+                  class: 'btn',
+                  onclick: () => assist(orderToken, 'call_waiter', say),
+                },
+                t('callWaiter'),
+              ),
+            ordering.request_bill &&
+              h(
+                'button',
+                {
+                  type: 'button',
+                  class: 'btn',
+                  onclick: () => assist(orderToken, 'request_bill', say),
+                },
+                t('requestBill'),
+              ),
+          ),
         h('p', { class: 'notice', id: 'assistmsg', hidden: !notice, role: 'status' }, notice),
-        state.manual_payment && state.status === 'received' && manualPanel(orderToken, state.manual_payment, draw, state),
+        state.manual_payment &&
+          ['received', 'accepted'].includes(state.status) &&
+          manualPanel(orderToken, state.manual_payment, draw, state),
         backLink(),
       );
     };
@@ -985,7 +1263,12 @@
         drawn = true;
         draw(result.data);
       } else if (!drawn) {
-        put(view, trackHeader(), h('p', { class: 'notice error', role: 'alert' }, errorText(result)), backLink());
+        put(
+          view,
+          trackHeader(),
+          h('p', { class: 'notice error', role: 'alert' }, errorText(result)),
+          backLink(),
+        );
       }
       if (result.ok && ENDED.includes(result.data.status)) return;
       if (seq !== routeSeq) return;
@@ -996,31 +1279,75 @@
   }
 
   function manualPanel(orderToken, payment, redraw, state) {
-    const reference = h('input', { name: 'reference', maxlength: 64, autocomplete: 'off', required: true, 'aria-label': t('manualReference') });
-    const message = h('p', { class: 'notice', role: 'status', hidden: !payment.claimed_reference },
-      payment.claimed_reference ? t('manualSent', { reference: payment.claimed_reference }) : '');
+    const reference = h('input', {
+      name: 'reference',
+      maxlength: 64,
+      autocomplete: 'off',
+      required: true,
+      'aria-label': t('manualReference'),
+    });
+    const message = h(
+      'p',
+      { class: 'notice', role: 'status', hidden: !payment.claimed_reference },
+      payment.claimed_reference ? t('manualSent', { reference: payment.claimed_reference }) : '',
+    );
     const send = async () => {
-      const result = await call('POST', `/api/v1/orders/${orderToken}/payment`, { reference: reference.value.trim() });
+      const result = await call('POST', `/api/v1/orders/${orderToken}/payment`, {
+        reference: reference.value.trim(),
+      });
       message.hidden = false;
       message.className = result.ok ? 'notice' : 'notice error';
-      message.textContent = result.ok ? t('manualSent', { reference: result.data.reference }) : errorText(result);
-      if (result.ok) redraw({ ...state, manual_payment: { ...payment, claimed_reference: result.data.reference } });
+      message.textContent = result.ok
+        ? t('manualSent', { reference: result.data.reference })
+        : errorText(result);
+      if (result.ok)
+        redraw({
+          ...state,
+          manual_payment: { ...payment, claimed_reference: result.data.reference },
+        });
     };
-    const qr = payment.qr_svg_base64 && /^[A-Za-z0-9+/=]+$/.test(payment.qr_svg_base64)
-      ? h('img', { class: 'qr', alt: t('manualQrAlt'), width: 220, height: 220, src: `data:image/svg+xml;base64,${payment.qr_svg_base64}` })
-      : null;
-    const link = typeof payment.payment_url === 'string' && payment.payment_url.startsWith('https://')
-      ? h('a', { class: 'btn', href: payment.payment_url, target: '_blank', rel: 'noopener noreferrer' }, t('manualOpenLink'))
-      : null;
-    return h('section', { class: 'notice' },
+    const qr =
+      payment.qr_svg_base64 && /^[A-Za-z0-9+/=]+$/.test(payment.qr_svg_base64)
+        ? h('img', {
+            class: 'qr',
+            alt: t('manualQrAlt'),
+            width: 220,
+            height: 220,
+            src: `data:image/svg+xml;base64,${payment.qr_svg_base64}`,
+          })
+        : null;
+    const link =
+      typeof payment.payment_url === 'string' && payment.payment_url.startsWith('https://')
+        ? h(
+            'a',
+            {
+              class: 'btn',
+              href: payment.payment_url,
+              target: '_blank',
+              rel: 'noopener noreferrer',
+            },
+            t('manualOpenLink'),
+          )
+        : null;
+    return h(
+      'section',
+      { class: 'notice' },
       h('h2', {}, t('manualTitle', { amount: money(Number(payment.amount)) })),
       h('p', {}, h('strong', {}, payment.name)),
       payment.instructions && h('p', { class: 'pre' }, payment.instructions),
-      qr, link,
+      qr,
+      link,
       h('p', { class: 'sub' }, t('manualHint')),
-      !payment.claimed_reference && h('label', { class: 'field' }, h('span', {}, t('manualReference')), reference),
-      !payment.claimed_reference && h('div', { class: 'actions' }, h('button', { type: 'button', class: 'btn primary', onclick: send }, t('manualSend'))),
-      message);
+      !payment.claimed_reference &&
+        h('label', { class: 'field' }, h('span', {}, t('manualReference')), reference),
+      !payment.claimed_reference &&
+        h(
+          'div',
+          { class: 'actions' },
+          h('button', { type: 'button', class: 'btn primary', onclick: send }, t('manualSend')),
+        ),
+      message,
+    );
   }
 
   async function assist(orderToken, kind, say) {
@@ -1049,7 +1376,9 @@
       if (!result.ok) {
         await loadStrings(chooseLanguage('en'));
         if (seq !== routeSeq) return;
-        app.replaceChildren(h('div', { class: 'wrap' }, h('p', { class: 'notice' }, t('unavailable'))));
+        app.replaceChildren(
+          h('div', { class: 'wrap' }, h('p', { class: 'notice' }, t('unavailable'))),
+        );
         return;
       }
       menu = result.data.menu;
@@ -1062,12 +1391,27 @@
       const result = await call('GET', `/api/v1/table/${token}`);
       if (seq !== routeSeq) return;
       if (!result.ok) {
-        app.replaceChildren(h('div', { class: 'wrap' }, header(), h('p', { class: 'notice error' }, errorText(result))));
+        app.replaceChildren(
+          h(
+            'div',
+            { class: 'wrap' },
+            header(),
+            h('p', { class: 'notice error' }, errorText(result)),
+          ),
+        );
         return;
       }
       table = result.data;
     }
-    cart = read(cartKey(), { ref: '', uncertain: false, lines: [], note: '', name: '', phone: '', payment: 'pay_later' });
+    cart = read(cartKey(), {
+      ref: '',
+      uncertain: false,
+      lines: [],
+      note: '',
+      name: '',
+      phone: '',
+      payment: 'pay_later',
+    });
     const rawLines = Array.isArray(cart.lines) ? cart.lines : [];
     cart.uncertain = Boolean(cart.uncertain && cart.ref && rawLines.length);
     const known = products();

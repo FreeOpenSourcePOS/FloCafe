@@ -2685,6 +2685,46 @@ async function main() {
       'in-flight poll resolving after route change does not leak a timer',
     );
 
+    // An accepted order with an open manual payment still lets the customer send a reference.
+    const hAccepted = createDomHarness({
+      pathname: `/o/${vmOrderToken}`,
+      fetchHandler: async (url) => {
+        if (url === '/assets/i18n/en.json')
+          return { ok: true, status: 200, json: async () => enJson };
+        if (url === '/api/v1/menu')
+          return { ok: true, status: 200, json: async () => ({ menu: sampleMenu }) };
+        if (url === `/api/v1/orders/${vmOrderToken}`) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              status: 'accepted',
+              display_number: 'Q-9',
+              connected: true,
+              can_assist: false,
+              manual_payment: {
+                method_id: 'm1',
+                name: 'Bank transfer',
+                instructions: 'Send to IBAN 1',
+                payment_url: null,
+                qr_svg_base64: null,
+                amount: '9.00',
+                currency: 'USD',
+                expires_at: '2100-01-01T00:00:00Z',
+                claimed_reference: null,
+              },
+            }),
+          };
+        }
+        return { ok: false, status: 404, json: async () => ({}) };
+      },
+    });
+    await hAccepted.flush();
+    assertOrThrow(
+      hAccepted.appNode.querySelector('[name=reference]'),
+      'the reference field stays after the order is accepted',
+    );
+
     // Uncertain cart reload/retry recovery: preserves locked payload across reload and language
     // switch, keeps retry enabled despite quote failure, stays locked on transient refusals, and
     // unlocks cleanly on permanent non-retryable 4xx refusals while keeping sold-out items disabled.

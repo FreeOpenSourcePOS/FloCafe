@@ -19,11 +19,17 @@ export function crc16Ccitt(text: string): string {
   return crc.toString(16).toUpperCase().padStart(4, '0');
 }
 
-const tlv = (id: string, value: string) => `${id}${String(value.length).padStart(2, '0')}${value}`;
+const byteLength = (value: string) => new TextEncoder().encode(value).length;
+const tlv = (id: string, value: string) =>
+  `${id}${String(byteLength(value)).padStart(2, '0')}${value}`;
 const withCrc = (body: string) => {
   const open = `${body}6304`;
   return `${open}${crc16Ccitt(open)}`;
 };
+
+/** CPF, CNPJ, phone (+55), e-mail or random (EVP) key: all ASCII. */
+const PIX_KEY =
+  /^(?:\d{11}|[A-Za-z0-9]{14}|\+55\d{10,11}|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})$/;
 
 const MAJOR_AMOUNT = /^\d{1,10}(\.\d{1,2})?$/;
 
@@ -67,7 +73,7 @@ export function pixPayload(input: {
   transactionId?: string;
 }): QrPayloadResult {
   const key = input.key.trim();
-  if (!key || key.length > 77) return fail('invalid_pix_key');
+  if (!PIX_KEY.test(key) || byteLength(key) > 77) return fail('invalid_pix_key');
   const name = asciiUpper(input.merchantName, 25);
   const city = asciiUpper(input.merchantCity, 15);
   if (!name || !city) return fail('merchant_name_and_city_required');

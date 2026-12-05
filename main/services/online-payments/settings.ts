@@ -3,7 +3,13 @@ import { PAYMENT_PROVIDERS, visiblePaymentProviders } from '../../../shared/paym
 import { getSettingValue, upsertSettings, withTxn } from '../../db';
 import { isDemoMode } from '../../demo/runtime';
 import { recordAudit } from '../audit-log';
-import { credentialLastFour, readPaymentCredentials, savePaymentCredentials } from './credentials';
+import { notifyChannelSettingsChanged } from '../channel-orders';
+import {
+  credentialLastFour,
+  deletePaymentCredentials,
+  readPaymentCredentials,
+  savePaymentCredentials,
+} from './credentials';
 import { readGatewaySettings } from '../gateway/settings';
 import { simulatorAllowed } from './providers';
 
@@ -80,6 +86,7 @@ export function updateOnlinePaymentSettings(input: Record<string, unknown>) {
   if (isDemoMode())
     throw Object.assign(new Error('Demo mode uses the simulator'), { statusCode: 403 });
   const providerId = typeof input.providerId === 'string' ? input.providerId : '';
+  if (providerId === '' && input.allowPayNow !== true) return clearOnlinePaymentSettings();
   const provider =
     providerId === 'simulator' && simulatorAllowed()
       ? { id: 'simulator', status: 'verified' as const }
@@ -123,5 +130,24 @@ export function updateOnlinePaymentSettings(input: Record<string, unknown>) {
       },
     });
   });
+  notifyChannelSettingsChanged();
+  return readOnlinePaymentSettings();
+}
+
+/** Turns Pay now off and deletes the stored provider keys. */
+function clearOnlinePaymentSettings() {
+  deletePaymentCredentials();
+  withTxn(() => {
+    upsertSettings({
+      online_payment_provider: '',
+      online_payment_enabled: '0',
+      online_payment_auto_accept: '0',
+    });
+    recordAudit({
+      action: 'online_payment.settings_updated',
+      details: { provider_id: '', enabled: false, credentials_changed: true },
+    });
+  });
+  notifyChannelSettingsChanged();
   return readOnlinePaymentSettings();
 }

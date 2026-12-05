@@ -19,8 +19,8 @@ credential field names and known provider key prefixes.
 ## Provider availability
 
 An automated provider is usable only when its registry entry has status `verified` and names a
-recorded conformance run. The Wave 1 adapters remain `unverified`, hidden in packaged builds, and
-cannot be enabled. `FLO_SHOW_UNVERIFIED_PAYMENT_PROVIDERS=1` makes their metadata visible for
+recorded conformance run. The adapters for the providers in the registry stay `unverified`, hidden in packaged builds, and
+cannot be enabled until their entry changes; the registry is the source for each status. `FLO_SHOW_UNVERIFIED_PAYMENT_PROVIDERS=1` makes their metadata visible for
 adapter development but does not bypass the enablement check.
 
 Demo mode exposes only the simulator. The simulator signs with a public secret, so
@@ -45,7 +45,7 @@ order. Provider fees are not represented.
 
 `GET` and `PUT /api/online-payments` require `online-payments.manage`, which ships owner-only. The
 Online ordering settings page shows provider status, write-only credential inputs, Pay now and
-auto-accept switches, and checkout expiry. An unverified provider cannot turn Pay now on.
+auto-accept switches (clearing the provider with Pay now off deletes the stored keys), and checkout expiry. An unverified provider cannot turn Pay now on.
 
 ## Payment lifecycle
 
@@ -65,12 +65,21 @@ that repeats another paid attempt, or whose amount differs, is flagged `needs_at
 
 Accepting the inbox entry records the payment through the normal bill payment route with the managed
 "Online payment" method, the provider reference as `transaction_id`, and a channel actor. If the
-accepted bill total no longer equals the paid amount, acceptance is refused. An order may be accepted
+paid amount no longer equals the current quote, acceptance is refused with `paid_total_changed`
+before any POS order exists, and rejecting the entry refunds the customer. If the bill total still
+differs after the order was created, the order is linked and the payment is flagged
+`needs_attention` (`accepted_total_mismatch`); nothing is thrown half done. Every attempt transition
+is a compare-and-set on the expected status. An order may be accepted
 while its checkout is open; a payment verified afterwards is recorded on its bill, or flagged when
 that fails (for example no bill exists yet), and accept flags any payment that landed unsettled while
 it ran. Rejecting holds the order's decision lock, so accept and a second reject return `in_progress`.
-Rejecting or expiring an order closes its open hosted checkout. An abandoned checkout expires with no
-charge. A paid order expires like any other when staff do not decide in time.
+Rejecting or expiring an order closes its open hosted checkout and returns an unpaid
+`pay_now_pending` entry to `pay_later`. If creating the checkout fails, the inbox entry is expired and
+the customer is told Pay now is unavailable, so no live order remains behind a failed submission. An abandoned checkout expires with no
+charge. A paid order expires like any other when staff do not decide in time. After a hosted payment is
+verified on a pending order, it is accepted with a channel actor when the owner enabled
+"auto-accept paid orders", or when the acceptance mode is automatic for its order type; otherwise it
+waits for cashier approval as paid. A failed automatic accept leaves it in the inbox with the reason.
 
 ### Refunds
 
@@ -92,17 +101,19 @@ Staff see `manual_refund_required` and a failing refund as the order's `payment_
 orders, and on top of the inbox page while any order needs attention (`payments_attention` in the
 summary). The warning clears when the refund completes.
 
-A reconciliation sweep expires abandoned checkouts and re-fetches open references. It runs at
-startup, when the gateway connects, and every five minutes alongside the inbox sweep, so a lost
-webhook does not strand a payment.
+One reconciliation pass expires abandoned checkouts, re-fetches open references and closed ones from
+the last day, then retries recorded refunds. It runs at startup, when the gateway connects, and every
+five minutes; overlapping triggers share the running pass. Pending and recently closed attempts each
+get a slice per pass, least recently checked first, so a busy store cannot starve newer attempts and a
+lost webhook does not strand a payment.
 
 Online payments are an ordinary named payment method, so the payment-method breakdown and Z-report
 list "Online payment" separately. It is not classified as cash and does not affect the drawer.
 
 ## Adapters
 
-`main/services/online-payments/adapters/` holds plain-`fetch` adapters for the Wave 1 providers
-behind the `PaymentProvider` interface. Each takes an injected `fetch`, so tests replay the fixtures
+`main/services/online-payments/adapters/` holds plain-`fetch` adapters for the automated providers in the
+registry behind the `PaymentProvider` interface. Each takes an injected `fetch`, so tests replay the fixtures
 in `tests/fixtures/online-payment-adapters.ts` and CI never contacts a provider. Provider error
 messages carry only the HTTP status. Runtime resolution in `providers.ts` stays fail-closed: an
 adapter becomes callable only after a maintainer verifies it against the provider sandbox, records

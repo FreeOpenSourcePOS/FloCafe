@@ -26,7 +26,7 @@ export function KdsWorkspace({
   };
 
   return (
-    <div data-testid="kds-workspace" className="h-full flex flex-col">
+    <div data-testid="kds-workspace" data-tour="kds-workspace" className="h-full flex flex-col">
       <KdsHeader
         userName={conn.user!.name}
         userRole={conn.user!.role}

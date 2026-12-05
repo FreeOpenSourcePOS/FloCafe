@@ -489,6 +489,7 @@ export default function CartPanel({
   return (
     <div
       data-testid="cart-shell"
+      data-tour="pos-cart"
       className={
         isDrawer
           ? 'flex flex-col w-full'
@@ -538,6 +539,7 @@ export default function CartPanel({
               role="group"
               aria-label={tPrintKot('type')}
               data-testid="pos-order-type-tabs"
+              data-tour="pos-order-types"
               data-compact={isOrderTypeCompact ? 'true' : 'false'}
               className="flex h-7 w-full min-w-0 items-center gap-0.5 rounded-lg bg-muted p-0.5"
             >
@@ -1029,6 +1031,7 @@ export default function CartPanel({
       {/* Cart Footer */}
       <div
         data-testid="cart-footer"
+        data-tour="pos-cart-footer"
         className="px-2.5 py-1 border-t border-border dark:border-border bg-card space-y-1"
       >
         {/* Order Notes (shown only when non-empty or toggled open) */}

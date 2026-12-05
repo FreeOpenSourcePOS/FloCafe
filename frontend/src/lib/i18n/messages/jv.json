@@ -4559,5 +4559,20 @@
     "transcriptionUnavailable": "Transkripsi ora kasedhiya. Sampeyan bisa ngowahi teks iki sadurunge ngirim.",
     "voice": "Rekam swara",
     "showMeHow": "Tuduhna carane"
+  },
+  "tour": {
+    "startTour": "Miwiti tur",
+    "pageTour": "Tur kaca iki",
+    "stepOf": "Langkah {current} saka {total}",
+    "next": "Candhake",
+    "back": "Bali",
+    "skip": "Lewati tur",
+    "done": "Rampung",
+    "trainingTour": "Miwiti tur latihan",
+    "offerTitle": "Anyar ing kene? Tututi tur cekak",
+    "notNow": "Mengko wae",
+    "yourTurn": "Saiki giliranmu",
+    "dialogLabel": "Tur kanthi tuntunan",
+    "showMeHow": "Tuduhna carane"
   }
 }

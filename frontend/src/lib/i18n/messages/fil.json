@@ -4559,5 +4559,20 @@
     "transcriptionUnavailable": "Hindi available ang transcription. Maaari mong i-edit ang tekstong ito bago ipadala.",
     "voice": "Mag-record ng boses",
     "showMeHow": "Ipakita kung paano"
+  },
+  "tour": {
+    "startTour": "Simulan ang tour",
+    "pageTour": "Tour ng pahinang ito",
+    "stepOf": "Hakbang {current} ng {total}",
+    "next": "Susunod",
+    "back": "Bumalik",
+    "skip": "Laktawan ang tour",
+    "done": "Tapos na",
+    "trainingTour": "Simulan ang training tour",
+    "offerTitle": "Bago ka ba rito? Subukan ang mabilis na tour",
+    "notNow": "Hindi muna",
+    "yourTurn": "Ikaw naman",
+    "dialogLabel": "Gabay na tour",
+    "showMeHow": "Ipakita kung paano"
   }
 }

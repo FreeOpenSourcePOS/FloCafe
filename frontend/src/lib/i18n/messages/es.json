@@ -4559,5 +4559,20 @@
     "transcriptionUnavailable": "La transcripción no está disponible. Puedes editar este texto antes de enviarlo.",
     "voice": "Grabar voz",
     "showMeHow": "Muéstrame cómo"
+  },
+  "tour": {
+    "startTour": "Iniciar recorrido",
+    "pageTour": "Recorrido de esta página",
+    "stepOf": "Paso {current} de {total}",
+    "next": "Siguiente",
+    "back": "Atrás",
+    "skip": "Omitir recorrido",
+    "done": "Listo",
+    "trainingTour": "Iniciar recorrido de práctica",
+    "offerTitle": "¿Nuevo aquí? Haz un recorrido rápido",
+    "notNow": "Ahora no",
+    "yourTurn": "Te toca",
+    "dialogLabel": "Recorrido guiado",
+    "showMeHow": "Muéstrame cómo"
   }
 }

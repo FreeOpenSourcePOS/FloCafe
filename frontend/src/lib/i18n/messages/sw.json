@@ -4559,5 +4559,20 @@
     "transcriptionUnavailable": "Unukuzi haupatikani. Unaweza kuhariri maandishi haya kabla ya kutuma.",
     "voice": "Rekodi sauti",
     "showMeHow": "Nionyeshe jinsi"
+  },
+  "tour": {
+    "startTour": "Anza ziara",
+    "pageTour": "Ziara ya ukurasa huu",
+    "stepOf": "Hatua {current} kati ya {total}",
+    "next": "Endelea",
+    "back": "Rudi",
+    "skip": "Ruka ziara",
+    "done": "Imekamilika",
+    "trainingTour": "Anza ziara ya mafunzo",
+    "offerTitle": "Mgeni hapa? Fanya ziara fupi",
+    "notNow": "Si sasa",
+    "yourTurn": "Zamu yako",
+    "dialogLabel": "Ziara yenye mwongozo",
+    "showMeHow": "Nionyeshe jinsi ya kufanya"
   }
 }

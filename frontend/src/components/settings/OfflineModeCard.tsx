@@ -51,6 +51,7 @@ export function OfflineModeCard({ canManage }: { canManage: boolean }) {
   return (
     <div
       data-setting-section="offline-mode"
+      data-tour="settings-offline-mode"
       className="bg-card rounded-xl border border-border p-6"
       data-testid="offline-mode-card"
     >

@@ -4559,5 +4559,20 @@
     "transcriptionUnavailable": "转写不可用。发送前可以编辑此文本。",
     "voice": "录制语音",
     "showMeHow": "演示给我看"
+  },
+  "tour": {
+    "startTour": "开始导览",
+    "pageTour": "本页导览",
+    "stepOf": "第 {current} 步，共 {total} 步",
+    "next": "下一步",
+    "back": "上一步",
+    "skip": "跳过导览",
+    "done": "完成",
+    "trainingTour": "开始培训导览",
+    "offerTitle": "初次使用？快速浏览一下",
+    "notNow": "暂不",
+    "yourTurn": "轮到你了",
+    "dialogLabel": "引导式导览",
+    "showMeHow": "教我怎么做"
   }
 }

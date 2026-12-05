@@ -4559,5 +4559,20 @@
     "transcriptionUnavailable": "Không có tính năng chép lời. Bạn có thể chỉnh sửa văn bản này trước khi gửi.",
     "voice": "Ghi âm giọng nói",
     "showMeHow": "Chỉ cho tôi cách làm"
+  },
+  "tour": {
+    "startTour": "Bắt đầu tham quan",
+    "pageTour": "Tham quan trang này",
+    "stepOf": "Bước {current} trên {total}",
+    "next": "Tiếp",
+    "back": "Quay lại",
+    "skip": "Bỏ qua tham quan",
+    "done": "Xong",
+    "trainingTour": "Bắt đầu tham quan đào tạo",
+    "offerTitle": "Mới dùng? Hãy xem hướng dẫn nhanh",
+    "notNow": "Để sau",
+    "yourTurn": "Đến lượt bạn",
+    "dialogLabel": "Tham quan có hướng dẫn",
+    "showMeHow": "Chỉ tôi cách làm"
   }
 }

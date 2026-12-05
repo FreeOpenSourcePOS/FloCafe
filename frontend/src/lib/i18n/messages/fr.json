@@ -4559,5 +4559,20 @@
     "transcriptionUnavailable": "La transcription est indisponible. Vous pouvez modifier ce texte avant l'envoi.",
     "voice": "Enregistrer la voix",
     "showMeHow": "Montre-moi comment"
+  },
+  "tour": {
+    "startTour": "Démarrer la visite",
+    "pageTour": "Visite de cette page",
+    "stepOf": "Étape {current} sur {total}",
+    "next": "Suivant",
+    "back": "Retour",
+    "skip": "Passer la visite",
+    "done": "Terminé",
+    "trainingTour": "Démarrer la visite d’entraînement",
+    "offerTitle": "Nouveau ici ? Faites une visite rapide",
+    "notNow": "Pas maintenant",
+    "yourTurn": "À vous de jouer",
+    "dialogLabel": "Visite guidée",
+    "showMeHow": "Montre-moi comment"
   }
 }

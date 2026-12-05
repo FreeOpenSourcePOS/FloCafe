@@ -703,7 +703,10 @@ export default function TablesPage() {
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-2xl font-bold text-foreground">{tTables('title')}</h1>
         <div className="flex items-center gap-3">
-          <div className="flex items-center gap-1 rounded-xl bg-muted p-1">
+          <div
+            data-tour="tables-view-switch"
+            className="flex items-center gap-1 rounded-xl bg-muted p-1"
+          >
             <button
               onClick={() => {
                 setView('list');
@@ -732,7 +735,12 @@ export default function TablesPage() {
             </button>
           </div>
           {view === 'plan' && !layoutMode && canManageTables && (
-            <Button variant="outline" onClick={() => setLayoutMode(true)} aria-pressed={layoutMode}>
+            <Button
+              data-tour="tables-edit-layout"
+              variant="outline"
+              onClick={() => setLayoutMode(true)}
+              aria-pressed={layoutMode}
+            >
               {tTables('editLayout')}
             </Button>
           )}
@@ -753,7 +761,7 @@ export default function TablesPage() {
             </label>
           )}
           {view === 'list' && canManageTables && (
-            <Button onClick={() => openCreate()}>
+            <Button data-tour="tables-add" onClick={() => openCreate()}>
               <Plus size={16} className="me-1" /> {tTables('addTable')}
             </Button>
           )}

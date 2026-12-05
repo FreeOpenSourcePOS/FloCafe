@@ -1,0 +1,503 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { Popover as PopoverPrimitive } from 'radix-ui';
+import { HelpCircle } from 'lucide-react';
+import { useTranslations } from 'use-intl';
+import { useAuthStore } from '@/store/auth';
+import { usePosSettingsStore } from '@/store/pos-settings';
+import { tenantCan } from '@/lib/permissions';
+import { isDemoMode } from '@/lib/demo';
+import { normalizePathname } from '@/lib/utils';
+import { getTour, tourForRoute, FULL_TOUR_ID } from '@/lib/tour/tours';
+import {
+  OFFER_KEY,
+  START_EVENT,
+  effectiveMode,
+  isStepDone,
+  readProgress,
+  resolveSteps,
+  startTour,
+  writeProgress,
+  type TourContext,
+} from '@/lib/tour/engine';
+import type { TourMode, TourStep } from '@/lib/tour/types';
+
+const TARGET_WAIT_MS = 3000;
+const SPOTLIGHT_PADDING = 6;
+const POPOVER_ROOM = 220;
+const LARGE_TARGET_SPOTLIGHT_HEIGHT = 160;
+const FOCUSABLE = 'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
+
+interface ActiveTour {
+  title: string;
+  tourId: string;
+  mode: TourMode;
+  steps: TourStep[];
+  index: number;
+}
+
+function selectorFor(id: string): string {
+  return `[data-tour="${id}"]`;
+}
+
+function useTourContext(): TourContext {
+  const tenant = useAuthStore((s) => s.currentTenant);
+  const tablesRequired = usePosSettingsStore((s) => s.tablesRequired);
+  const kdsEnabled = usePosSettingsStore((s) => s.kdsEnabled);
+  const whatsappEnabled = usePosSettingsStore((s) => s.whatsappEnabled);
+  const touch =
+    typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches === true;
+  return useMemo(
+    () => ({
+      can: (permission) => tenantCan(tenant, permission),
+      features: { kds: kdsEnabled, tables: tablesRequired, whatsapp: whatsappEnabled },
+      touch,
+      demo: isDemoMode(),
+    }),
+    [tenant, tablesRequired, kdsEnabled, whatsappEnabled, touch],
+  );
+}
+
+// A target that fills the viewport leaves no side for the popover, so it is anchored inside the target.
+function popoverAnchorRect(rect: DOMRect | null): {
+  top: number | string;
+  left: number | string;
+  width: number;
+  height: number;
+} {
+  if (!rect) return { top: '50%', left: '50%', width: 1, height: 1 };
+  const viewportHeight = window.innerHeight;
+  if (viewportHeight - rect.bottom >= POPOVER_ROOM || rect.top >= POPOVER_ROOM) {
+    return { top: rect.top, left: rect.left, width: rect.width, height: rect.height };
+  }
+  const visibleTop = Math.max(rect.top, 0);
+  const visibleBottom = Math.min(rect.bottom, viewportHeight);
+  return {
+    top: Math.max(visibleTop, (visibleTop + visibleBottom) / 2 - POPOVER_ROOM / 2),
+    left: rect.left + rect.width / 2,
+    width: 1,
+    height: 1,
+  };
+}
+
+function visibleTargetRect(element: Element): DOMRect {
+  const rect = element.getBoundingClientRect();
+  const top = Math.max(rect.top, SPOTLIGHT_PADDING);
+  const bottom = Math.min(rect.bottom, window.innerHeight - SPOTLIGHT_PADDING);
+  const left = Math.max(rect.left, SPOTLIGHT_PADDING);
+  const right = Math.min(rect.right, window.innerWidth - SPOTLIGHT_PADDING);
+  const visibleHeight = Math.max(1, bottom - top);
+  const height =
+    visibleHeight > window.innerHeight - POPOVER_ROOM
+      ? Math.min(visibleHeight, LARGE_TARGET_SPOTLIGHT_HEIGHT)
+      : visibleHeight;
+  return DOMRect.fromRect({
+    x: left,
+    y: top,
+    width: Math.max(1, right - left),
+    height,
+  });
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+  );
+}
+
+export function TourHost() {
+  const t = useTranslations('tour');
+  const router = useRouter();
+  const pathname = normalizePathname(usePathname()) ?? '';
+  const ctx = useTourContext();
+  const ctxRef = useRef(ctx);
+  const pathnameRef = useRef(pathname);
+
+  useEffect(() => {
+    ctxRef.current = ctx;
+  }, [ctx]);
+  useEffect(() => {
+    pathnameRef.current = pathname;
+  }, [pathname]);
+
+  const [active, setActive] = useState<ActiveTour | null>(null);
+  const [rect, setRect] = useState<DOMRect | null>(null);
+  const [resolvedStepId, setResolvedStepId] = useState<string | null>(null);
+  const [practiceDone, setPracticeDone] = useState(false);
+  const directionRef = useRef<1 | -1>(1);
+  const targetRef = useRef<Element | null>(null);
+  const nextButtonRef = useRef<HTMLButtonElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+
+  const step = active ? active.steps[active.index] : undefined;
+
+  const stop = useCallback((finished: boolean) => {
+    setActive((current) => {
+      if (current) {
+        for (const id of current.steps[current.index]?.after ?? []) {
+          document.querySelector<HTMLElement>(selectorFor(id))?.click();
+        }
+        writeProgress(
+          finished ? null : { tourId: current.tourId, stepId: current.steps[current.index].id },
+        );
+      }
+      return null;
+    });
+    setRect(null);
+  }, []);
+
+  const go = useCallback((delta: 1 | -1) => {
+    directionRef.current = delta;
+    setRect(null);
+    setPracticeDone(false);
+    setActive((current) => {
+      if (!current) return current;
+      for (const id of current.steps[current.index]?.after ?? []) {
+        document.querySelector<HTMLElement>(selectorFor(id))?.click();
+      }
+      const index = current.index + delta;
+      if (index < 0) return current;
+      if (index >= current.steps.length) {
+        writeProgress(null);
+        return null;
+      }
+      return { ...current, index };
+    });
+  }, []);
+
+  useEffect(() => {
+    const onStart = (event: Event) => {
+      const detail = (event as CustomEvent<{ id?: string; mode?: TourMode }>).detail;
+      const tour = detail?.id ? getTour(detail.id) : undefined;
+      if (!tour) return;
+      const steps = resolveSteps(tour, ctxRef.current);
+      if (steps.length === 0) return;
+      const saved = readProgress();
+      const savedIndex =
+        saved?.tourId === tour.id ? steps.findIndex((s) => s.id === saved.stepId) : -1;
+      directionRef.current = 1;
+      setRect(null);
+      setPracticeDone(false);
+      setActive({
+        title: tour.title,
+        tourId: tour.id,
+        mode: effectiveMode(detail?.mode ?? 'explain', ctxRef.current),
+        steps,
+        index: savedIndex > 0 ? savedIndex : 0,
+      });
+    };
+    window.addEventListener(START_EVENT, onStart);
+    return () => window.removeEventListener(START_EVENT, onStart);
+  }, []);
+
+  const stepId = step?.id;
+  const activeKey = active?.tourId;
+  useEffect(() => {
+    if (!active || !step) return;
+    let cancelled = false;
+    let timer: number | undefined;
+    const started = Date.now();
+    targetRef.current = null;
+    writeProgress({ tourId: active.tourId, stepId: step.id });
+
+    for (const id of step.before ?? []) {
+      document.querySelector<HTMLElement>(selectorFor(id))?.click();
+    }
+    if (step.route && pathnameRef.current !== step.route) router.push(step.route);
+
+    if (!step.target) {
+      timer = window.setTimeout(() => setResolvedStepId(step.id), 0);
+      return;
+    }
+    const find = () => {
+      if (cancelled) return;
+      const el = Array.from(document.querySelectorAll(selectorFor(step.target as string))).find(
+        (candidate) => candidate.getClientRects().length > 0,
+      );
+      if (el) {
+        targetRef.current = el;
+        el.scrollIntoView({
+          block: 'center',
+          behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+        });
+        setRect(visibleTargetRect(el));
+        setResolvedStepId(step.id);
+        return;
+      }
+      if (Date.now() - started > TARGET_WAIT_MS) {
+        setResolvedStepId(null);
+        go(directionRef.current);
+        return;
+      }
+      timer = window.setTimeout(find, 100);
+    };
+    timer = window.setTimeout(() => {
+      setResolvedStepId(null);
+      find();
+    }, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+    // The step identity is what restarts this effect.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stepId, activeKey]);
+
+  useEffect(() => {
+    if (!active) return;
+    let frame = 0;
+    const measure = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const el = targetRef.current;
+        if (el?.isConnected) setRect(visibleTargetRect(el));
+      });
+    };
+    window.addEventListener('resize', measure);
+    window.addEventListener('scroll', measure, true);
+    const interval = window.setInterval(measure, 400);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearInterval(interval);
+      window.removeEventListener('resize', measure);
+      window.removeEventListener('scroll', measure, true);
+    };
+  }, [active]);
+
+  useEffect(() => {
+    if (!active || !step) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        stop(false);
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        if (active.mode === 'explain' || practiceDone || !step.practice) go(1);
+      } else if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        go(-1);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [active, step, practiceDone, stop, go]);
+
+  useEffect(() => {
+    if (active?.mode !== 'practice' || !step?.practice) return;
+    const onClick = (event: MouseEvent) => {
+      if (isStepDone(step, { type: 'click', element: event.target as Element | null }))
+        setPracticeDone(true);
+    };
+    document.addEventListener('click', onClick, true);
+    return () => document.removeEventListener('click', onClick, true);
+  }, [active?.mode, step]);
+
+  const routePracticeDone =
+    active?.mode === 'practice' &&
+    Boolean(step?.practice) &&
+    isStepDone(step as TourStep, { type: 'route', pathname });
+  const needsPractice =
+    active?.mode === 'practice' && Boolean(step?.practice) && !practiceDone && !routePracticeDone;
+  const ready = Boolean(step) && resolvedStepId === step?.id;
+
+  useEffect(() => {
+    if (ready) nextButtonRef.current?.focus();
+  }, [ready, stepId]);
+
+  const trapTab = (event: React.KeyboardEvent) => {
+    if (event.key !== 'Tab') return;
+    const items = contentRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE);
+    if (!items || items.length === 0) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
+
+  return (
+    <>
+      <TourOffer hidden={Boolean(active)} />
+      <PageTourButton hidden={Boolean(active)} pathname={pathname} />
+      {active && step && (
+        <>
+          {active.mode === 'explain' && (
+            <div className="fixed inset-0 z-[2400]" aria-hidden="true" data-tour="tour-blocker" />
+          )}
+          <div
+            aria-hidden="true"
+            data-tour="tour-spotlight"
+            className="pointer-events-none fixed z-[2401] rounded-lg motion-safe:transition-all motion-safe:duration-200"
+            style={
+              rect && ready
+                ? {
+                    top: rect.top - SPOTLIGHT_PADDING,
+                    left: rect.left - SPOTLIGHT_PADDING,
+                    width: rect.width + SPOTLIGHT_PADDING * 2,
+                    height: rect.height + SPOTLIGHT_PADDING * 2,
+                    boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.55)',
+                    outline: '2px solid var(--brand, #6366f1)',
+                  }
+                : { inset: 0, background: 'rgba(0, 0, 0, 0.55)' }
+            }
+          />
+          <PopoverPrimitive.Root open={ready} onOpenChange={(open) => !open && stop(false)}>
+            <PopoverPrimitive.Anchor asChild>
+              <div
+                aria-hidden="true"
+                className="pointer-events-none fixed"
+                style={popoverAnchorRect(rect)}
+              />
+            </PopoverPrimitive.Anchor>
+            <PopoverPrimitive.Portal>
+              <PopoverPrimitive.Content
+                ref={contentRef}
+                side="bottom"
+                align="center"
+                sideOffset={SPOTLIGHT_PADDING + 8}
+                collisionPadding={12}
+                aria-label={t('dialogLabel')}
+                data-tour="tour-popover"
+                onOpenAutoFocus={(event) => {
+                  event.preventDefault();
+                  nextButtonRef.current?.focus();
+                }}
+                onInteractOutside={(event) => event.preventDefault()}
+                onKeyDown={trapTab}
+                className="z-[2410] max-h-[calc(100vh-24px)] w-80 max-w-[calc(100vw-24px)] overflow-y-auto rounded-xl border border-border bg-popover p-4 text-popover-foreground shadow-xl"
+              >
+                <div aria-live="polite" className="sr-only">
+                  {t('stepOf', { current: active.index + 1, total: active.steps.length })}:{' '}
+                  {step.title}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {t('stepOf', { current: active.index + 1, total: active.steps.length })}
+                </p>
+                <h2 className="mt-1 text-sm font-semibold">{step.title}</h2>
+                <p className="mt-1 text-sm text-muted-foreground">{step.body}</p>
+                {needsPractice && step.practice && (
+                  <p
+                    className="mt-2 rounded-md bg-brand/10 px-2 py-1 text-sm font-medium"
+                    data-tour="tour-practice-task"
+                  >
+                    {t('yourTurn')}: {step.practice.task}
+                  </p>
+                )}
+                <div className="mt-3 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    className="text-xs text-muted-foreground underline"
+                    onClick={() => stop(false)}
+                  >
+                    {t('skip')}
+                  </button>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={active.index === 0}
+                      className="rounded-md border border-border px-3 py-1 text-sm disabled:opacity-40"
+                      onClick={() => go(-1)}
+                    >
+                      {t('back')}
+                    </button>
+                    <button
+                      ref={nextButtonRef}
+                      type="button"
+                      disabled={needsPractice}
+                      className="rounded-md bg-primary px-3 py-1 text-sm text-primary-foreground disabled:opacity-40"
+                      onClick={() =>
+                        active.index === active.steps.length - 1 ? stop(true) : go(1)
+                      }
+                    >
+                      {active.index === active.steps.length - 1 ? t('done') : t('next')}
+                    </button>
+                  </div>
+                </div>
+              </PopoverPrimitive.Content>
+            </PopoverPrimitive.Portal>
+          </PopoverPrimitive.Root>
+        </>
+      )}
+    </>
+  );
+}
+
+function TourOffer({ hidden }: { hidden: boolean }) {
+  const t = useTranslations('tour');
+  const isOwner = useAuthStore((s) => s.currentTenant?.role === 'owner');
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    if (!isOwner) return;
+    let offered = true;
+    try {
+      offered = window.localStorage.getItem(OFFER_KEY) === 'true';
+    } catch {
+      offered = true;
+    }
+    if (offered) return;
+    const timer = window.setTimeout(() => setVisible(true), 1500);
+    return () => window.clearTimeout(timer);
+  }, [isOwner]);
+
+  const close = () => {
+    try {
+      window.localStorage.setItem(OFFER_KEY, 'true');
+    } catch {
+      // A device without storage may be offered again; that is harmless.
+    }
+    setVisible(false);
+  };
+
+  if (!visible || hidden) return null;
+  return (
+    <div
+      role="region"
+      aria-label={t('offerTitle')}
+      data-tour="tour-offer"
+      className="fixed bottom-10 start-4 z-[1500] w-72 rounded-xl border border-border bg-popover p-3 text-popover-foreground shadow-lg"
+    >
+      <p className="text-sm font-medium">{t('offerTitle')}</p>
+      <div className="mt-2 flex justify-end gap-2">
+        <button type="button" className="text-sm text-muted-foreground underline" onClick={close}>
+          {t('notNow')}
+        </button>
+        <button
+          type="button"
+          className="rounded-md bg-primary px-3 py-1 text-sm text-primary-foreground"
+          onClick={() => {
+            close();
+            startTour(FULL_TOUR_ID);
+          }}
+        >
+          {t('startTour')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function PageTourButton({ hidden, pathname }: { hidden: boolean; pathname: string }) {
+  const t = useTranslations('tour');
+  const tour = tourForRoute(pathname);
+  if (hidden || !tour || pathname === '/pos' || pathname === '/kds') return null;
+  return (
+    <button
+      type="button"
+      data-tour="tour-page-button"
+      aria-label={t('pageTour')}
+      title={t('pageTour')}
+      onClick={() => startTour(tour.id)}
+      className="fixed bottom-10 end-3 z-30 rounded-full border border-border bg-card p-1.5 text-muted-foreground shadow hover:text-foreground"
+    >
+      <HelpCircle size={16} aria-hidden="true" />
+    </button>
+  );
+}

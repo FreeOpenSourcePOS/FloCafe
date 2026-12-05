@@ -4559,5 +4559,20 @@
     "transcriptionUnavailable": "文字起こしは利用できません。送信前にこのテキストを編集できます。",
     "voice": "音声を録音",
     "showMeHow": "やり方を見る"
+  },
+  "tour": {
+    "startTour": "ツアーを開始",
+    "pageTour": "このページのツアー",
+    "stepOf": "ステップ {current} / {total}",
+    "next": "次へ",
+    "back": "戻る",
+    "skip": "ツアーをスキップ",
+    "done": "完了",
+    "trainingTour": "トレーニングツアーを開始",
+    "offerTitle": "初めてですか？簡単なツアーをどうぞ",
+    "notNow": "今はしない",
+    "yourTurn": "あなたの番です",
+    "dialogLabel": "ガイドツアー",
+    "showMeHow": "使い方を見せて"
   }
 }

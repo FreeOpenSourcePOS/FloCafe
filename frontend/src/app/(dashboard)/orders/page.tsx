@@ -2233,7 +2233,10 @@ export default function OrdersPage() {
             </Button>
           )}
         </div>
-        <div className="flex items-center gap-1 overflow-x-auto max-w-full rounded-xl border border-border bg-muted/50 p-1">
+        <div
+          data-tour="orders-tabs"
+          className="flex items-center gap-1 overflow-x-auto max-w-full rounded-xl border border-border bg-muted/50 p-1"
+        >
           {UNIFIED_ORDER_TABS.map((f) => (
             <button
               key={f}
@@ -2277,6 +2280,7 @@ export default function OrdersPage() {
             />
             <input
               type="text"
+              data-tour="orders-search"
               placeholder={tOrders('search')}
               value={filters.search}
               onChange={(e) => updateFilters((prev) => ({ ...prev, search: e.target.value }))}
@@ -2298,6 +2302,7 @@ export default function OrdersPage() {
 
           {/* Type filter */}
           <select
+            data-tour="orders-type-filter"
             value={filters.type}
             onChange={(e) => {
               const nextType = e.target.value;

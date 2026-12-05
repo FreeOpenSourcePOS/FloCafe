@@ -4559,5 +4559,20 @@
     "transcriptionUnavailable": "Transcriptie is niet beschikbaar. U kunt deze tekst bewerken voordat u verzendt.",
     "voice": "Spraak opnemen",
     "showMeHow": "Laat zien hoe"
+  },
+  "tour": {
+    "startTour": "Rondleiding starten",
+    "pageTour": "Rondleiding door deze pagina",
+    "stepOf": "Stap {current} van {total}",
+    "next": "Volgende",
+    "back": "Terug",
+    "skip": "Rondleiding overslaan",
+    "done": "Klaar",
+    "trainingTour": "Oefenrondleiding starten",
+    "offerTitle": "Nieuw hier? Volg een korte rondleiding",
+    "notNow": "Nu niet",
+    "yourTurn": "Jouw beurt",
+    "dialogLabel": "Rondleiding",
+    "showMeHow": "Laat zien hoe"
   }
 }

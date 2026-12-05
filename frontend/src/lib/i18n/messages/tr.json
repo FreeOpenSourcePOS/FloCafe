@@ -4559,5 +4559,20 @@
     "transcriptionUnavailable": "Yazıya dökme kullanılamıyor. Göndermeden önce bu metni düzenleyebilirsiniz.",
     "voice": "Ses kaydet",
     "showMeHow": "Bana nasıl yapıldığını göster"
+  },
+  "tour": {
+    "startTour": "Turu başlat",
+    "pageTour": "Bu sayfanın turu",
+    "stepOf": "Adım {current} / {total}",
+    "next": "İleri",
+    "back": "Geri",
+    "skip": "Turu atla",
+    "done": "Bitti",
+    "trainingTour": "Eğitim turunu başlat",
+    "offerTitle": "Burada yeni misiniz? Kısa bir tur atın",
+    "notNow": "Şimdi değil",
+    "yourTurn": "Sıra sizde",
+    "dialogLabel": "Rehberli tur",
+    "showMeHow": "Nasıl yapacağımı göster"
   }
 }

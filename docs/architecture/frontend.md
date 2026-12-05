@@ -782,6 +782,7 @@ frontend/src/
 │   ├── printer/                Encoders, document builders, warnings, WebUSB bridge,
 │   │                           and the delivery-slip encoder and browser renderer
 │   ├── sound/                  Alert controller, audio engine, kitchen snapshot diff
+│   ├── tour/                   English tour content, progress, and route coverage model
 │   ├── updates/                Beta channel, auto-check, and restart-and-install helpers
 │   ├── api.ts                  The shared axios client for the authenticated pages
 │   ├── api-error.ts            Localized text for a backend error
@@ -790,6 +791,10 @@ frontend/src/
 │                               orders-layout, pos-settings, session-events, theme
 └── types/                      Electron bridge declarations and the type-level contract
 ```
+
+## Guided tour
+
+The dashboard layout mounts `TourHost`, which provides the spotlight, keyboard controls, and page tour button. Tour definitions live in `frontend/src/lib/tour/tours.ts`; `data-tour` attributes mark the controls and regions that can be highlighted. The full tour is available from the sidebar user menu, and the AI assistant offers “Show me how” for the current page. Tour explanations are English-only; launcher and controls use the `tour` message catalogue. Practice steps require Demo mode, while explain mode is read-only. `tests/tour-coverage.test.ts` checks dashboard route coverage, settings tabs, unique step ids, and target attributes.
 
 ## Verification
 

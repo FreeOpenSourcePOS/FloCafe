@@ -808,7 +808,7 @@ frontend/src/
 
 ## Guided tour
 
-The dashboard layout mounts `TourHost`, which provides the spotlight, keyboard controls, and page tour button. Tour definitions live in `frontend/src/lib/tour/tours.ts`; `data-tour` attributes mark the controls and regions that can be highlighted. The full tour is available from the sidebar user menu, and the AI assistant offers “Show me how” for the current page. Tour explanations are English-only; launcher and controls use the `tour` message catalogue. Practice steps require Demo mode, while explain mode is read-only. `tests/tour-coverage.test.ts` checks dashboard route coverage, settings tabs, unique step ids, and target attributes.
+The dashboard layout mounts `TourHost`, which provides the spotlight, keyboard controls, and page tour button. Tour definitions live in `frontend/src/lib/tour/tours.ts`; `data-tour` attributes mark the controls and regions that can be highlighted. The full tour is available from the sidebar user menu, and the AI assistant offers “Show me how” for the current page. Tour explanations are English-only; launcher and controls use the `tour` message catalogue. Practice steps require Demo mode, while explain mode is read-only. Browser Back or Forward closes a running tour and keeps its place. `tests/tour-coverage.test.ts` checks dashboard route coverage, settings tabs, unique step ids, and target attributes.
 
 ## Verification
 

@@ -21,6 +21,8 @@ export type DeviceKey = {
   keyId: string;
   /** When the key was stored, in ms. */
   at: number;
+  /** Set while a manual approval is waiting for server confirmation or reconnect reconciliation. */
+  unconfirmed?: boolean;
 };
 
 export type PendingKey = DeviceKey & { expiresAt: number };

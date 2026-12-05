@@ -27,6 +27,9 @@ credential. The credential is shown once. The POS then connects to `/v1/pos/conn
 the credential as a bearer token and sends a `hello` frame before any other request.
 
 - `PROTO` is `1`. A server or peer that requires a newer protocol closes with `4426`.
+- After `hello` succeeds, the POS reconciles local device and pending keys against `hello.devices`
+  (or falls back to `devices.list` when the server omits `devices`) before marking the connection
+  ready.
 - Frames are text JSON of at most `MAX_FRAME_BYTES` (1 MiB). The POS sends the text `ping` every
   `PING_INTERVAL_MS` (30 s) and the store counts as online while a pong is less than
   `OFFLINE_AFTER_MS` (75 s) old.

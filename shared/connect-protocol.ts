@@ -197,6 +197,7 @@ export interface HelloPayload {
 export interface HelloReply {
   server_time: number;
   min_proto: number;
+  devices?: DeviceInfo[];
 }
 
 export interface EnrollRequest {
@@ -569,10 +570,12 @@ export function normalizeServerUrl(input: string): ServerUrlResult {
   if ((u.pathname !== '/' && u.pathname !== '') || u.search || u.hash || /[?#]/.test(raw))
     return { ok: false, reason: 'not_bare_origin' };
   const h = u.hostname.toLowerCase();
+  if (h.startsWith('.') || h.endsWith('.') || h.includes('..'))
+    return { ok: false, reason: 'invalid' };
   if (
     h.startsWith('[') ||
     /^\d{1,3}(\.\d{1,3}){3}$/.test(h) ||
-    (/^[0-9a-fx.]+$/.test(h) && /^(0x[0-9a-f]+|\d+)(\.|$)/.test(h))
+    /^(0x[0-9a-f]+|\d+)(\.(0x[0-9a-f]+|\d+))*$/.test(h)
   )
     return { ok: false, reason: 'ip_literal' };
   if (h === 'localhost' || h.endsWith('.localhost') || !h.includes('.'))

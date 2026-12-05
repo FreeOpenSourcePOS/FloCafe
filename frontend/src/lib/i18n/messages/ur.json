@@ -4649,6 +4649,21 @@
     "voice": "آواز ریکارڈ کریں",
     "showMeHow": "مجھے دکھائیں کیسے"
   },
+  "tour": {
+    "startTour": "ٹور شروع کریں",
+    "pageTour": "اس صفحے کا ٹور",
+    "stepOf": "مرحلہ {current} از {total}",
+    "next": "اگلا",
+    "back": "پیچھے",
+    "skip": "ٹور چھوڑیں",
+    "done": "مکمل",
+    "trainingTour": "تربیتی ٹور شروع کریں",
+    "offerTitle": "یہاں نئے ہیں؟ مختصر ٹور لیں",
+    "notNow": "ابھی نہیں",
+    "yourTurn": "آپ کی باری",
+    "dialogLabel": "رہنمائی والا ٹور",
+    "showMeHow": "مجھے طریقہ دکھائیں"
+  },
   "onlinePayments": {
     "allowPayNow": "\"ابھی ادا کریں\" کی اجازت دیں",
     "autoAcceptPaid": "ادا شدہ آرڈرز خودکار طور پر قبول کریں",

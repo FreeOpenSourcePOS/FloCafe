@@ -1,0 +1,256 @@
+import * as assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { SETTINGS_SEARCH_CATALOG } from '../frontend/src/lib/settings-search';
+import {
+  ALL_TOURS,
+  FULL_TOUR_ID,
+  PAGE_TOURS,
+  TOUR_EXEMPTIONS,
+  tourForRoute,
+} from '../frontend/src/lib/tour/tours';
+import {
+  effectiveMode,
+  isStepDone,
+  readProgress,
+  resolveSteps,
+  routeSettled,
+  writeProgress,
+} from '../frontend/src/lib/tour/engine';
+
+const ROOT = path.resolve(__dirname, '..');
+const SRC = path.join(ROOT, 'frontend/src');
+const DASHBOARD = path.join(SRC, 'app/(dashboard)');
+
+function walk(dir: string, out: string[] = []): string[] {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) walk(full, out);
+    else if (/\.(ts|tsx)$/.test(entry.name)) out.push(full);
+  }
+  return out;
+}
+
+const dashboardRoutes = fs
+  .readdirSync(DASHBOARD, { withFileTypes: true })
+  .filter(
+    (entry) => entry.isDirectory() && fs.existsSync(path.join(DASHBOARD, entry.name, 'page.tsx')),
+  )
+  .map((entry) => `/${entry.name}`);
+
+const settingsSource = fs.readFileSync(path.join(DASHBOARD, 'settings/page.tsx'), 'utf8');
+const navTabs = [...settingsSource.matchAll(/<SettingsNavItem[^>]*?\bvalue="([a-z-]+)"/gs)].map(
+  (m) => m[1],
+);
+const catalogTabs = SETTINGS_SEARCH_CATALOG.map((entry) => entry.tab as string);
+
+const sidebarSource = fs.readFileSync(path.join(SRC, 'components/layout/Sidebar.tsx'), 'utf8');
+const navTargets = [...sidebarSource.matchAll(/href: '(\/[^']+)'/g)].map(
+  (m) => `nav-${m[1].slice(1).replace(/[?=&/]+/g, '-')}`,
+);
+
+const literalTargets = new Set<string>(['page-content', ...navTargets]);
+for (const tab of [...navTabs, ...catalogTabs]) literalTargets.add(`settings-tab-${tab}`);
+for (const file of walk(SRC)) {
+  if (file.includes(`${path.sep}lib${path.sep}tour${path.sep}`)) continue;
+  for (const m of fs.readFileSync(file, 'utf8').matchAll(/data-tour="([^"]+)"/g)) {
+    literalTargets.add(m[1]);
+  }
+}
+
+// Every dashboard route has a tour or a documented exemption.
+const exempt = new Map(TOUR_EXEMPTIONS.map((e) => [e.route, e.reason]));
+for (const route of dashboardRoutes) {
+  const covered = tourForRoute(route) !== undefined || exempt.has(route);
+  assert.ok(covered, `dashboard route ${route} has neither a tour nor a documented exemption`);
+}
+for (const e of TOUR_EXEMPTIONS) {
+  assert.ok(e.reason.trim().length > 10, `exemption for ${e.route} needs a reason`);
+  assert.equal(tourForRoute(e.route), undefined, `${e.route} is both exempt and toured`);
+  assert.ok(dashboardRoutes.includes(e.route), `exemption ${e.route} is not a dashboard route`);
+}
+for (const tour of PAGE_TOURS) {
+  if (tour.route)
+    assert.ok(
+      dashboardRoutes.includes(tour.route),
+      `tour ${tour.id} targets unknown route ${tour.route}`,
+    );
+}
+
+// Every Settings tab, from navigation and from the search catalogue, has a step.
+const settingsTour = PAGE_TOURS.find((tour) => tour.id === 'settings');
+assert.ok(settingsTour, 'settings tour is registered');
+const toured = new Set(settingsTour.steps.map((step) => step.target));
+assert.ok(navTabs.length >= 20, 'settings navigation was not parsed');
+for (const tab of new Set([...navTabs, ...catalogTabs])) {
+  assert.ok(toured.has(`settings-tab-${tab}`), `settings tab "${tab}" has no tour step`);
+}
+
+// Targets resolve to a real data-tour attribute; steps are short; ids are unique.
+const seen = new Set<string>();
+for (const tour of ALL_TOURS) {
+  assert.ok(tour.steps.length > 0, `tour ${tour.id} has no steps`);
+  for (const step of tour.steps) {
+    assert.ok(!seen.has(step.id), `duplicate step id ${step.id}`);
+    seen.add(step.id);
+    if (step.target)
+      assert.ok(
+        literalTargets.has(step.target),
+        `step ${step.id}: no data-tour="${step.target}" in the app`,
+      );
+    for (const id of [...(step.before ?? []), ...(step.after ?? [])]) {
+      assert.ok(literalTargets.has(id), `step ${step.id}: hook target ${id} does not exist`);
+    }
+    if (step.practice && 'click' in step.practice.done) {
+      assert.ok(
+        literalTargets.has(step.practice.done.click),
+        `step ${step.id}: practice target missing`,
+      );
+    }
+    assert.ok(step.title.length > 0 && step.body.length > 0, `step ${step.id} is empty`);
+    assert.ok(step.body.length <= 220, `step ${step.id} is longer than two plain sentences`);
+  }
+}
+
+// The full tour walks every page tour.
+const full = ALL_TOURS.find((tour) => tour.id === FULL_TOUR_ID);
+assert.ok(full, 'full tour is registered');
+for (const tour of PAGE_TOURS) {
+  assert.ok(
+    full.steps.some((step) => step.id === `full-${tour.steps[0].id}`),
+    `full tour omits ${tour.id}`,
+  );
+}
+
+// Role, feature, device and mode awareness.
+const base = {
+  can: () => true,
+  features: { kds: true, tables: true, whatsapp: true },
+  touch: false,
+  demo: false,
+};
+const pos = PAGE_TOURS.find((tour) => tour.id === 'pos');
+assert.ok(pos);
+assert.equal(
+  resolveSteps(pos, { ...base, can: () => false }).length,
+  0,
+  'permission-gated steps are skipped',
+);
+const tablesTour = PAGE_TOURS.find((tour) => tour.id === 'tables');
+assert.ok(tablesTour);
+assert.equal(
+  resolveSteps(tablesTour, { ...base, features: { ...base.features, tables: false } }).length,
+  0,
+  'disabled modules are skipped',
+);
+assert.equal(effectiveMode('practice', base), 'explain', 'practice needs Demo mode');
+assert.equal(effectiveMode('practice', { ...base, demo: true }), 'practice');
+const practiceStep = pos.steps.find((step) => step.practice);
+assert.ok(practiceStep?.practice);
+assert.equal(
+  isStepDone(practiceStep, { type: 'click', element: null }),
+  false,
+  'a stray click does not complete practice',
+);
+
+// A step that targets a route waits for the pathname that route settles on, including redirects.
+assert.equal(routeSettled('/orders', '/orders'), true);
+assert.equal(routeSettled('/pos', '/orders'), false, 'the previous page is not the step route');
+assert.equal(routeSettled('/products', '/addon-groups'), true, 'a redirect settles on its target');
+assert.equal(
+  routeSettled('/addon-groups', '/addon-groups'),
+  false,
+  'the redirect page is transient',
+);
+
+// Saved progress is keyed by user and tour; a page tour never erases the full tour's resume point.
+const storage = new Map<string, string>();
+(globalThis as { window?: unknown }).window = {
+  localStorage: {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => void storage.set(key, value),
+    removeItem: (key: string) => void storage.delete(key),
+  },
+};
+writeProgress('1', FULL_TOUR_ID, 'full-orders-page');
+writeProgress('1', 'orders', 'orders-tabs');
+writeProgress('2', FULL_TOUR_ID, 'full-staff-page');
+assert.equal(readProgress('2', FULL_TOUR_ID), 'full-staff-page');
+assert.equal(
+  readProgress('1', FULL_TOUR_ID),
+  'full-orders-page',
+  'another user does not overwrite',
+);
+writeProgress('1', 'orders', null);
+assert.equal(readProgress('1', 'orders'), null);
+assert.equal(
+  readProgress('1', FULL_TOUR_ID),
+  'full-orders-page',
+  'finishing a page tour keeps the full tour',
+);
+assert.equal(readProgress('3', FULL_TOUR_ID), null, 'a new user starts from the top');
+delete (globalThis as { window?: unknown }).window;
+
+// Action steps need the permission that renders their target, not just the page's view permission.
+const stepIds = (id: string, granted: readonly string[]) => {
+  const tour = PAGE_TOURS.find((t) => t.id === id);
+  assert.ok(tour, `tour ${id}`);
+  return resolveSteps(tour, { ...base, can: (p) => granted.includes(p) }).map((step) => step.id);
+};
+assert.ok(!stepIds('tables', ['tables.view']).includes('tables-add'));
+assert.ok(!stepIds('tables', ['tables.view']).includes('tables-edit-layout'));
+assert.ok(stepIds('tables', ['tables.view', 'tables.manage']).includes('tables-edit-layout'));
+assert.ok(!stepIds('staff', ['staff.view']).includes('staff-add'));
+assert.ok(stepIds('staff', ['staff.view', 'staff.operational.manage']).includes('staff-add'));
+assert.ok(!stepIds('expenses', ['expenses.view']).includes('expenses-add'));
+assert.ok(!stepIds('audit', ['audit.view']).includes('audit-export'));
+assert.ok(!stepIds('inventory', ['inventory.view']).includes('inventory-page'));
+assert.ok(
+  stepIds('inventory', ['inventory.view', 'inventory.manage']).includes('inventory-add-supply'),
+);
+assert.ok(
+  !stepIds('kds', ['kitchen.stations.manage']).includes('kds-page'),
+  'kds needs a kitchen session',
+);
+assert.ok(stepIds('kds', ['kitchen.stations.manage', 'kitchen.use']).includes('kds-page'));
+
+// Settings steps mirror the Settings page's tab visibility.
+assert.deepEqual(
+  stepIds('settings', ['settings.manage']),
+  [],
+  'no settings.view, no settings steps',
+);
+const viewOnly = stepIds('settings', ['settings.view']);
+assert.ok(viewOnly.includes('settings-store') && viewOnly.includes('settings-payments'));
+for (const hidden of [
+  'settings-demo',
+  'settings-ai',
+  'settings-data',
+  'settings-appearance',
+  'settings-tax',
+]) {
+  assert.ok(!viewOnly.includes(hidden), `${hidden} is hidden without its permission`);
+}
+assert.ok(!viewOnly.includes('settings-qr-menu'));
+assert.ok(
+  stepIds('settings', ['settings.view', 'google-drive.manage']).includes('settings-qr-menu'),
+);
+const withData = stepIds('settings', ['settings.view', 'database.manage']);
+assert.ok(withData.includes('settings-data-local-backup'));
+assert.ok(withData.includes('settings-data-cloud-backup'));
+assert.ok(
+  !stepIds('settings', ['settings.view', 'settings.manage']).includes('settings-online-payments'),
+);
+
+// Steps on a view-specific control switch to that view first.
+const tableStep = (id: string) =>
+  PAGE_TOURS.find((t) => t.id === 'tables')?.steps.find((s) => s.id === id);
+assert.deepEqual(tableStep('tables-add')?.before, ['tables-view-list']);
+assert.deepEqual(tableStep('tables-edit-layout')?.before, ['tables-view-plan']);
+assert.deepEqual(tableStep('tables-edit-layout')?.after, ['tables-view-list']);
+const addonStep = PAGE_TOURS.find((t) => t.id === 'addon-groups')?.steps.find(
+  (s) => s.id === 'addon-groups-add',
+);
+assert.deepEqual(addonStep?.before, ['products-tab-addons']);
+
+console.log('tour-coverage: ok');

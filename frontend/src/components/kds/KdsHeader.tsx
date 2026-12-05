@@ -75,7 +75,7 @@ export function KdsHeader({
   const themeLabel = `${tSettings('themeTitle')}: ${isDark ? tSettings('themeLight') : tSettings('themeDark')}`;
 
   return (
-    <div className="shrink-0 mb-4">
+    <div data-tour="kds-header" className="shrink-0 mb-4">
       <div className="flex items-center gap-3 mb-3">
         <ChefHat size={24} className="text-brand dark:text-indigo-300" />
         <div>
@@ -105,7 +105,11 @@ export function KdsHeader({
               : t('connectionConnecting')}
           </span>
 
-          <div className="flex items-center bg-muted rounded-lg p-0.5 ms-2" role="tablist">
+          <div
+            data-tour="kds-view-switch"
+            className="flex items-center bg-muted rounded-lg p-0.5 ms-2"
+            role="tablist"
+          >
             <button
               onClick={() => onChangeView('tabs')}
               aria-pressed={viewMode === 'tabs'}

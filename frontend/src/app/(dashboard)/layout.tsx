@@ -22,6 +22,7 @@ import { SupportFloCafeButton, SupportFloCafeHost } from '@/components/support/S
 import { SoundAlertCenter } from '@/components/sound/SoundAlertCenter';
 import { soundTransport } from '@/lib/sound/client';
 import AiAssistantPanel from '@/components/ai/AiAssistantPanel';
+import { TourHost } from '@/components/tour/TourHost';
 
 function useIdleAutoLock(): void {
   const token = useAuthStore((s) => s.token);
@@ -114,6 +115,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </div>
             {!isPos && <GlobalNotifications />}
             <div
+              data-tour="page-content"
               className={
                 isPos
                   ? 'flex-1 min-h-0 flex flex-col overflow-hidden p-4'
@@ -136,6 +138,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         {!isPos && <ProductAnalyticsDialog />}
         <DiagnosticsPromptCard />
         <ConnectPairingPrompt />
+        <TourHost />
       </SidebarProvider>
     </AuthGuard>
   );

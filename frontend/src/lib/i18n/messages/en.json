@@ -4649,6 +4649,21 @@
     "voice": "Record voice",
     "showMeHow": "Show me how"
   },
+  "tour": {
+    "startTour": "Start tour",
+    "pageTour": "Tour of this page",
+    "stepOf": "Step {current} of {total}",
+    "next": "Next",
+    "back": "Back",
+    "skip": "Skip tour",
+    "done": "Done",
+    "trainingTour": "Start training tour",
+    "offerTitle": "New here? Take a quick tour",
+    "notNow": "Not now",
+    "yourTurn": "Your turn",
+    "dialogLabel": "Guided tour",
+    "showMeHow": "Show me how"
+  },
   "onlinePayments": {
     "allowPayNow": "Allow Pay now",
     "autoAcceptPaid": "Auto-accept paid orders",

@@ -4649,6 +4649,21 @@
     "voice": "Ghi âm giọng nói",
     "showMeHow": "Chỉ cho tôi cách làm"
   },
+  "tour": {
+    "startTour": "Bắt đầu tham quan",
+    "pageTour": "Tham quan trang này",
+    "stepOf": "Bước {current} trên {total}",
+    "next": "Tiếp",
+    "back": "Quay lại",
+    "skip": "Bỏ qua tham quan",
+    "done": "Xong",
+    "trainingTour": "Bắt đầu tham quan đào tạo",
+    "offerTitle": "Mới dùng? Hãy xem hướng dẫn nhanh",
+    "notNow": "Để sau",
+    "yourTurn": "Đến lượt bạn",
+    "dialogLabel": "Tham quan có hướng dẫn",
+    "showMeHow": "Chỉ tôi cách làm"
+  },
   "onlinePayments": {
     "allowPayNow": "Cho phép Thanh toán ngay",
     "autoAcceptPaid": "Tự động chấp nhận đơn đã thanh toán",

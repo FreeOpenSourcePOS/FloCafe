@@ -155,6 +155,7 @@ export function PaymentMethodsSettings({
     <SettingsTabShell>
       <div
         data-setting-section="payment-methods"
+        data-tour="settings-payment-methods"
         className="bg-card rounded-xl border border-border p-6"
       >
         <div className="flex items-center gap-2 mb-2">

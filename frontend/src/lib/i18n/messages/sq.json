@@ -4649,6 +4649,21 @@
     "voice": "Regjistro zërin",
     "showMeHow": "Më trego si"
   },
+  "tour": {
+    "startTour": "Nis turin",
+    "pageTour": "Turi i kësaj faqeje",
+    "stepOf": "Hapi {current} nga {total}",
+    "next": "Tjetra",
+    "back": "Prapa",
+    "skip": "Kapërce turin",
+    "done": "U krye",
+    "trainingTour": "Nis turin stërvitor",
+    "offerTitle": "I ri këtu? Bëni një tur të shpejtë",
+    "notNow": "Jo tani",
+    "yourTurn": "Radha juaj",
+    "dialogLabel": "Tur i udhëhequr",
+    "showMeHow": "Më trego si bëhet"
+  },
   "onlinePayments": {
     "allowPayNow": "Lejo Paguaj tani",
     "autoAcceptPaid": "Prano automatikisht porositë e paguara",

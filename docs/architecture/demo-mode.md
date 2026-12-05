@@ -91,7 +91,7 @@ copied menu and staff names.
 | Area | Behaviour in Demo mode |
 | --- | --- |
 | Optional online services | Offline mode is forced on. Cloud sync, telemetry, PostHog and cloud backups (Google Drive and Dropbox) are not started; the updater, tax pack check and Secure Network are skipped. See [Cloud integrations](cloud-integrations.md). |
-| Requests that act outside the demo | Writes to WhatsApp, cloud, cloud backup, Google Drive, Dropbox, Offline mode, support ticket, Secure Network, mobile pairing, database restore, import, initialize, currency reset and cloud recovery routes return `403` with code `demo_mode` |
+| Requests that act outside the demo | Writes to WhatsApp, cloud, cloud backup, Google Drive, Dropbox, Offline mode, support ticket, Secure Network, FloConnect, database restore, import, initialize, currency reset and cloud recovery routes return `403` with code `demo_mode` |
 | Integration API and webhooks | The [integration API](cloud-integrations.md#integration-api) answers `403`, keys and webhooks cannot be changed, and no webhook is queued or sent |
 | Desktop actions | Restore, the restore file picker, database initialize and the WhatsApp share link are refused over IPC. External links do not open. |
 | Ordering gateway | Enrolling is refused and nothing connects, so no menu or order leaves the computer. See [Cloud integrations](cloud-integrations.md#ordering-gateway). |

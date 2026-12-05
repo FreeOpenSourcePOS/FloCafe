@@ -203,8 +203,17 @@ async function guards() {
     false,
     'reads stay open',
   );
+  assertEqualOrThrow(
+    guard.isRefusedInDemo('GET', '/api/connect/status'),
+    false,
+    'FloConnect status reads stay open',
+  );
   for (const url of [
     '/api/whatsapp/send',
+    '/api/connect/enabled',
+    '/api/connect/server',
+    '/api/connect/pairing',
+    '/api/connect/devices/0123456789abcdef',
     '/API/Settings/Google-Drive/backup-now',
     '/api/settings/dropbox/backup-now',
     '/api/settings/cloud-backup',
@@ -215,6 +224,16 @@ async function guards() {
   ]) {
     assertEqualOrThrow(guard.isRefusedInDemo('POST', url), true, `${url} is refused`);
   }
+  assertEqualOrThrow(
+    guard.isRefusedInDemo('PUT', '/api/connect/enabled'),
+    true,
+    'PUT /api/connect/enabled is refused in Demo mode',
+  );
+  assertEqualOrThrow(
+    guard.isRefusedInDemo('DELETE', '/api/connect/devices'),
+    true,
+    'DELETE /api/connect/devices is refused in Demo mode',
+  );
   assertEqualOrThrow(guard.isRefusedInDemo('POST', '/api/orders'), false, 'orders are allowed');
   assertEqualOrThrow(
     guard.prefixAttachmentName('attachment; filename="report.csv"'),

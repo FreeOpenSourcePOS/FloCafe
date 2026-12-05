@@ -910,9 +910,6 @@ async function main() {
     );
 
     // Item-set mutations: append, cancel, void (no preparing->pending regression), restore, edit, and requeue
-    db.prepare(
-      "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('cloud_orders_enabled', '1', ?)",
-    ).run(now());
     db.prepare('DELETE FROM cloud_sync_outbox').run();
     const mutOrderRes = await request(app)
       .post('/api/orders')
@@ -924,9 +921,8 @@ async function main() {
     assertEqualOrThrow(mutOrderRes.status, 201, 'mutation test takeaway created');
     const mutOrderId = mutOrderRes.body.order.id;
     const mutItem1Id = mutOrderRes.body.order.items[0].id;
-    db.prepare('DELETE FROM cloud_sync_outbox').run();
 
-    // Mark single item ready -> parent ready + cloud outbox event emitted
+    // Mark single item ready -> parent ready (no legacy cloud outbox event emitted)
     const singleReadyRes = await request(app)
       .patch(`/api/order-items/${mutItem1Id}/status`)
       .set(authHeader)
@@ -938,13 +934,11 @@ async function main() {
       'order-items response reflects reconciled ready parent status immediately',
     );
     assertEqualOrThrow(readOrderState(mutOrderId).status, 'ready', 'DB parent status is ready');
-    const readyOutbox = db
-      .prepare('SELECT event_type FROM cloud_sync_outbox ORDER BY created_at DESC LIMIT 1')
-      .get() as { event_type: string } | undefined;
     assertEqualOrThrow(
-      readyOutbox?.event_type,
-      'order.ready',
-      'KDS parent reconciliation emits order.ready cloud event',
+      (db.prepare('SELECT COUNT(*) AS count FROM cloud_sync_outbox').get() as { count: number })
+        .count,
+      0,
+      'KDS parent reconciliation does not enqueue legacy cloud_sync_outbox rows',
     );
 
     // Requeue single ready item back to pending -> demotes ready parent to preparing (never pending) and clears ready_at
@@ -1124,7 +1118,6 @@ async function main() {
       409,
       'partially paid active order blocks item cancel in favor of refund',
     );
-    db.prepare('DELETE FROM cloud_sync_outbox').run();
     const itemRefundRes = await request(app).post('/api/refunds').set(authHeader).send({
       bill_id: partialBillId,
       order_item_id: refundBlockerItemId,
@@ -1148,13 +1141,11 @@ async function main() {
       'ready',
       'item refund status_changed audit records ready target',
     );
-    const refundOutbox = db
-      .prepare('SELECT event_type FROM cloud_sync_outbox ORDER BY created_at DESC LIMIT 1')
-      .get() as { event_type: string } | undefined;
     assertEqualOrThrow(
-      refundOutbox?.event_type,
-      'order.ready',
-      'item refund reconciliation emits order.ready cloud event',
+      (db.prepare('SELECT COUNT(*) AS count FROM cloud_sync_outbox').get() as { count: number })
+        .count,
+      0,
+      'item refund reconciliation does not enqueue legacy cloud_sync_outbox rows',
     );
 
     // Completed parent order is never reopened/mutated by KDS item updates
@@ -1330,9 +1321,6 @@ async function main() {
     } finally {
       db.prepare(
         "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('kds_enabled', 'true', ?)",
-      ).run(now());
-      db.prepare(
-        "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('cloud_orders_enabled', '0', ?)",
       ).run(now());
     }
 

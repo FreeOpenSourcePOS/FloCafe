@@ -2936,14 +2936,6 @@ router.post(
         } else {
           notifyKdsUpdate();
         }
-        cloudSync.recordOrderChanged(
-          result.order.id,
-          isOnPayment
-            ? 'order.sent_to_payment'
-            : isScheduledCreation
-              ? 'order.scheduled'
-              : 'order.created',
-        );
 
         if (result.order.customer_id) {
           try {
@@ -3118,7 +3110,6 @@ router.patch(
 
       const [hydrated] = batchHydrateOrders(db, [updatedOrderRow]);
       notifyOrderUpdated();
-      cloudSync.recordOrderChanged(String(req.params.id), 'order.schedule_updated');
       return res.json({ order: hydrated });
     } catch (error: unknown) {
       res.locals.postHogError = error;
@@ -3466,7 +3457,6 @@ router.post(
       operationCommitted = true;
 
       if (result.replayResponse) return res.json(result.replayResponse);
-      cloudSync.recordOrderChanged(req.params.id as string, 'order.updated');
       if (isUnreleasedOrderRow(result.updatedOrder)) {
         notifyOrderUpdated();
       } else {
@@ -4224,7 +4214,6 @@ router.patch(
       });
 
       if (changed) {
-        cloudSync.recordOrderChanged(req.params.id as string, `order.${status}`);
         if (isUnreleasedOrderRow(updatedOrder)) {
           notifyOrderUpdated();
         } else {
@@ -4559,7 +4548,6 @@ router.patch(
         ? db.prepare('SELECT * FROM customers WHERE id = ?').get(updatedOrder.customer_id)
         : null;
 
-      cloudSync.recordOrderChanged(req.params.id as string, 'order.updated');
       notifyOrderUpdated();
 
       res.json({ order: { ...updatedOrder, customer } });
@@ -4750,7 +4738,6 @@ router.patch(
           .map(parseItemJson) as any[],
       );
 
-      cloudSync.recordOrderChanged(req.params.id as string, 'order.type_changed');
       notifyKdsUpdate();
 
       res.json({ order: Object.assign({}, updatedOrder, { items: orderItems, table: null }) });
@@ -6163,7 +6150,6 @@ const handleItemPriceOverride = asyncHandler(async (req: Request, res: Response)
       };
     });
 
-    cloudSync.recordOrderChanged(req.params.id as string, 'order.updated');
     notifyOrderUpdated();
     res.json({ item: updatedItem });
   } catch (error: unknown) {
@@ -6460,7 +6446,7 @@ router.patch(
             updatedOrder: currentOrder,
             items,
             orderCancelled: currentOrder.status === 'cancelled',
-            eventType: null,
+            changed: false,
           };
         }
 
@@ -6731,16 +6717,11 @@ router.patch(
           updatedOrder,
           items,
           orderCancelled,
-          eventType: orderCancelled
-            ? 'order.cancelled'
-            : isItemVoid
-              ? 'order.item_voided'
-              : 'order.item_cancelled',
+          changed: true,
         };
       });
 
-      if (result.eventType) {
-        cloudSync.recordOrderChanged(orderId, result.eventType);
+      if (result.changed) {
         if (isUnreleasedOrderRow(result.updatedOrder)) {
           notifyOrderUpdated();
         } else {
@@ -7280,7 +7261,6 @@ router.patch(
       });
 
       if (!result.idempotentReplay) {
-        cloudSync.recordOrderChanged(orderId, 'order.item_edited');
         if (isUnreleasedOrderRow(result.order as { release_status?: unknown })) {
           notifyOrderUpdated();
         } else {
@@ -7534,7 +7514,6 @@ router.patch(
       });
 
       if (result.changed) {
-        cloudSync.recordOrderChanged(orderId, 'order.item_restored');
         if (isUnreleasedOrderRow(result.updatedOrder)) {
           notifyOrderUpdated();
         } else {

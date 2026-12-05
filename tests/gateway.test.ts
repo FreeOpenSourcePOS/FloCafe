@@ -1268,12 +1268,12 @@ async function main() {
     () => new Promise<boolean>((resolve) => (release = () => resolve(true))),
   );
   assertEqualOrThrow(restarted.pending('s1'), 2, 'both survive a restart');
-  const big = hook('x'.repeat(100_000));
+  const bulky = hook('x'.repeat(100_000));
   let heldBig = 0;
-  while (restarted.accept('s3', big)) heldBig++;
+  while (restarted.accept('s3', bulky)) heldBig++;
   const reloaded = makeRelay(async () => true);
   assertOrThrow(
-    heldBig > 0 && !reloaded.accept('s3', big),
+    heldBig > 0 && !reloaded.accept('s3', bulky),
     'the per-store byte budget still counts what was held before a restart',
   );
   reloaded.forget('s3');

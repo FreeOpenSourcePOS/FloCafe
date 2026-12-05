@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -39,6 +39,41 @@ import { SpotlightTour } from '@/components/onboarding/SpotlightTour';
 
 type OnboardingKey = keyof AppConfig['Messages']['onboarding'];
 
+let posOnboardingSlotEl: HTMLDivElement | null = null;
+const posSlotListeners = new Set<() => void>();
+
+function subscribePosOnboardingSlot(listener: () => void): () => void {
+  posSlotListeners.add(listener);
+  return () => {
+    posSlotListeners.delete(listener);
+  };
+}
+
+function getPosOnboardingSlot(): HTMLDivElement | null {
+  return posOnboardingSlotEl;
+}
+
+function getServerPosOnboardingSlot(): HTMLDivElement | null {
+  return null;
+}
+
+function attachPosOnboardingSlot(el: HTMLDivElement | null): (() => void) | undefined {
+  if (!el) return;
+  posOnboardingSlotEl = el;
+  for (const listener of posSlotListeners) listener();
+  return () => {
+    if (posOnboardingSlotEl === el) {
+      posOnboardingSlotEl = null;
+      for (const listener of posSlotListeners) listener();
+    }
+  };
+}
+
+/** In-flow portal target inside the POS ProductGrid/Floor column so CartPanel keeps full height. */
+export function PosOnboardingSlot() {
+  return <div ref={attachPosOnboardingSlot} className="contents" />;
+}
+
 export default function GettingStartedHost() {
   const t = useTranslations('onboarding');
   const router = useRouter();
@@ -58,6 +93,11 @@ export default function GettingStartedHost() {
   const [tourOpen, setTourOpen] = useState(false);
   const [dialogBlocking, setDialogBlocking] = useState(false);
   const [expandedForPath, setExpandedForPath] = useState<string | null>(null);
+  const posOnboardingSlot = useSyncExternalStore(
+    subscribePosOnboardingSlot,
+    getPosOnboardingSlot,
+    getServerPosOnboardingSlot,
+  );
 
   const mode: OnboardingMode = demoMode ? 'demo' : 'live';
   const eligible = isOnboardingEligible({
@@ -262,175 +302,186 @@ export default function GettingStartedHost() {
     showCard && effectiveCollapsed && typeof document !== 'undefined'
       ? document.getElementById('status-bar-onboarding-slot')
       : null;
+  const dockedInPosSlot = isPos && Boolean(posOnboardingSlot);
+
+  const expandedCard = (
+    <aside
+      role="region"
+      aria-labelledby={headingId}
+      data-onboarding-ui="card"
+      data-testid="onboarding-card"
+      data-onboarding-mode={mode}
+      className={
+        dockedInPosSlot
+          ? '@container mt-2 shrink-0 rounded-xl border border-border bg-card text-card-foreground shadow-sm max-h-[42vh] overflow-y-auto overscroll-contain'
+          : '@container shrink-0 border-t border-border bg-card text-card-foreground shadow-[0_-2px_10px_rgba(15,23,42,0.06)] max-h-[42vh] overflow-y-auto overscroll-contain'
+      }
+    >
+      <div
+        className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-border/80 ps-3 py-1.5 ${dockPaddingEndClass}`}
+      >
+        <div className="flex min-w-0 items-center gap-2">
+          <div
+            className={`flex size-6 shrink-0 items-center justify-center rounded-md ${
+              demoMode
+                ? 'bg-fuchsia-500/15 text-fuchsia-600 dark:text-fuchsia-400'
+                : 'bg-brand/10 text-brand'
+            }`}
+          >
+            {demoMode ? (
+              <Compass className="size-3.5" aria-hidden="true" />
+            ) : (
+              <Sparkles className="size-3.5" aria-hidden="true" />
+            )}
+          </div>
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+            <h2 id={headingId} className="truncate text-xs font-semibold text-foreground">
+              {demoMode ? t('demoCardTitle') : t('cardTitle')}
+            </h2>
+            <span
+              data-testid="onboarding-progress"
+              className="shrink-0 rounded-full bg-brand/10 px-1.5 py-0.5 text-[10px] font-semibold text-brand tabular-nums"
+            >
+              {t('progress', { done: doneCount, total: steps.length })}
+            </span>
+            <p className="hidden @5xl:inline truncate text-[11px] text-muted-foreground">
+              {demoMode ? t('demoCardSubtitle') : t('cardSubtitle')}
+            </p>
+          </div>
+        </div>
+
+        <div className="ms-auto flex shrink-0 flex-wrap items-center gap-1.5">
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => setTourOpen(true)}
+            data-testid="onboarding-start-tour-btn"
+            className="h-7 gap-1.5 px-2.5 text-xs font-semibold"
+          >
+            <PlayCircle className="size-3.5 shrink-0" aria-hidden="true" />
+            <span>{t('takeTour')}</span>
+          </Button>
+          <button
+            type="button"
+            onClick={handleDismiss}
+            data-testid="onboarding-skip-btn"
+            className="inline-flex h-7 items-center rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            {t('skipDontShow')}
+          </button>
+          <button
+            type="button"
+            data-testid="onboarding-collapse-btn"
+            onClick={() => handleCollapseToggle(true)}
+            aria-label={t('collapseGuide')}
+            className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            <ChevronDown className="size-4" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
+      <div className="h-0.5 w-full bg-muted" aria-hidden="true">
+        <div
+          className="h-full bg-brand transition-all duration-300"
+          style={{ width: `${Math.round((doneCount / steps.length) * 100)}%` }}
+        />
+      </div>
+
+      <ul
+        className={`grid grid-cols-1 @sm:grid-cols-2 @3xl:grid-cols-4 gap-1.5 ps-3 py-2 ${dockPaddingEndClass}`}
+      >
+        {steps.map((step) => {
+          const completed = guideState.completedSteps.includes(step.id);
+          const titleText = t(step.titleKey as OnboardingKey);
+          const descText = t(step.descriptionKey as OnboardingKey);
+          return (
+            <li key={step.id} className="min-w-0">
+              <button
+                type="button"
+                data-testid={`onboarding-step-${step.id}`}
+                data-completed={completed ? 'true' : 'false'}
+                title={`${titleText} - ${descText}`}
+                onClick={() => handleStepClick(step)}
+                className="flex h-full w-full items-start gap-2 rounded-lg border border-border/60 bg-background/60 px-2.5 py-1.5 text-start transition-colors hover:border-border hover:bg-muted/70"
+              >
+                {completed ? (
+                  <CheckCircle2
+                    className="mt-0.5 size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <Circle
+                    className="mt-0.5 size-3.5 shrink-0 text-muted-foreground/70"
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="min-w-0 flex-1">
+                  <span
+                    className={`block truncate text-xs font-medium leading-snug ${
+                      completed ? 'text-muted-foreground line-through' : 'text-foreground'
+                    }`}
+                  >
+                    {titleText}
+                    {completed && <span className="sr-only"> ({t('stepDone')})</span>}
+                  </span>
+                  <span className="mt-0.5 block truncate text-[11px] leading-snug text-muted-foreground">
+                    {descText}
+                  </span>
+                </span>
+                <ChevronRight
+                  className="rtl-flip mt-0.5 size-3.5 shrink-0 text-muted-foreground/70"
+                  aria-hidden="true"
+                />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </aside>
+  );
 
   return (
     <>
       {showCard &&
-        (effectiveCollapsed ? (
-          statusBarSlot ? (
-            createPortal(
-              <>
-                <div className="h-3 w-px bg-border/70 shrink-0" aria-hidden="true" />
-                <button
-                  type="button"
-                  data-onboarding-ui="pill"
-                  data-testid="onboarding-pill"
-                  onClick={() => handleCollapseToggle(false)}
-                  aria-label={t('expandGuide')}
-                  title={demoMode ? t('demoCardTitle') : t('cardTitle')}
-                  className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full border border-border/80 bg-card px-2 text-[11px] font-semibold text-foreground transition-colors hover:bg-accent"
-                >
-                  {demoMode ? (
-                    <Compass
-                      className="size-3.5 shrink-0 text-fuchsia-600 dark:text-fuchsia-400"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <Sparkles className="size-3.5 shrink-0 text-brand" aria-hidden="true" />
-                  )}
-                  <span className="hidden lg:inline">
-                    {demoMode ? t('demoCardTitle') : t('cardTitle')}
-                  </span>
-                  <span className="rounded-full bg-brand/10 px-1.5 text-[10px] font-semibold text-brand tabular-nums">
-                    {doneCount}/{steps.length}
-                  </span>
-                </button>
-              </>,
-              statusBarSlot,
-            )
-          ) : null
-        ) : (
-          <aside
-            role="region"
-            aria-labelledby={headingId}
-            data-onboarding-ui="card"
-            data-testid="onboarding-card"
-            data-onboarding-mode={mode}
-            className="@container shrink-0 border-t border-border bg-card text-card-foreground shadow-[0_-2px_10px_rgba(15,23,42,0.06)] max-h-[42vh] overflow-y-auto overscroll-contain"
-          >
-            <div
-              className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-border/80 ps-3 py-1.5 ${dockPaddingEndClass}`}
-            >
-              <div className="flex min-w-0 items-center gap-2">
-                <div
-                  className={`flex size-6 shrink-0 items-center justify-center rounded-md ${
-                    demoMode
-                      ? 'bg-fuchsia-500/15 text-fuchsia-600 dark:text-fuchsia-400'
-                      : 'bg-brand/10 text-brand'
-                  }`}
-                >
-                  {demoMode ? (
-                    <Compass className="size-3.5" aria-hidden="true" />
-                  ) : (
-                    <Sparkles className="size-3.5" aria-hidden="true" />
-                  )}
-                </div>
-                <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-                  <h2 id={headingId} className="truncate text-xs font-semibold text-foreground">
-                    {demoMode ? t('demoCardTitle') : t('cardTitle')}
-                  </h2>
-                  <span
-                    data-testid="onboarding-progress"
-                    className="shrink-0 rounded-full bg-brand/10 px-1.5 py-0.5 text-[10px] font-semibold text-brand tabular-nums"
+        (effectiveCollapsed
+          ? statusBarSlot
+            ? createPortal(
+                <>
+                  <div className="h-3 w-px bg-border/70 shrink-0" aria-hidden="true" />
+                  <button
+                    type="button"
+                    data-onboarding-ui="pill"
+                    data-testid="onboarding-pill"
+                    onClick={() => handleCollapseToggle(false)}
+                    aria-label={t('expandGuide')}
+                    title={demoMode ? t('demoCardTitle') : t('cardTitle')}
+                    className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full border border-border/80 bg-card px-2 text-[11px] font-semibold text-foreground transition-colors hover:bg-accent"
                   >
-                    {t('progress', { done: doneCount, total: steps.length })}
-                  </span>
-                  <p className="hidden @5xl:inline truncate text-[11px] text-muted-foreground">
-                    {demoMode ? t('demoCardSubtitle') : t('cardSubtitle')}
-                  </p>
-                </div>
-              </div>
-
-              <div className="ms-auto flex shrink-0 flex-wrap items-center gap-1.5">
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => setTourOpen(true)}
-                  data-testid="onboarding-start-tour-btn"
-                  className="h-7 gap-1.5 px-2.5 text-xs font-semibold"
-                >
-                  <PlayCircle className="size-3.5 shrink-0" aria-hidden="true" />
-                  <span>{t('takeTour')}</span>
-                </Button>
-                <button
-                  type="button"
-                  onClick={handleDismiss}
-                  data-testid="onboarding-skip-btn"
-                  className="inline-flex h-7 items-center rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                >
-                  {t('skipDontShow')}
-                </button>
-                <button
-                  type="button"
-                  data-testid="onboarding-collapse-btn"
-                  onClick={() => handleCollapseToggle(true)}
-                  aria-label={t('collapseGuide')}
-                  className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                >
-                  <ChevronDown className="size-4" aria-hidden="true" />
-                </button>
-              </div>
-            </div>
-
-            <div className="h-0.5 w-full bg-muted" aria-hidden="true">
-              <div
-                className="h-full bg-brand transition-all duration-300"
-                style={{ width: `${Math.round((doneCount / steps.length) * 100)}%` }}
-              />
-            </div>
-
-            <ul
-              className={`grid grid-cols-1 @md:grid-cols-2 @3xl:grid-cols-4 gap-1.5 ps-3 py-2 ${dockPaddingEndClass}`}
-            >
-              {steps.map((step) => {
-                const completed = guideState.completedSteps.includes(step.id);
-                const titleText = t(step.titleKey as OnboardingKey);
-                const descText = t(step.descriptionKey as OnboardingKey);
-                return (
-                  <li key={step.id} className="min-w-0">
-                    <button
-                      type="button"
-                      data-testid={`onboarding-step-${step.id}`}
-                      data-completed={completed ? 'true' : 'false'}
-                      title={`${titleText} - ${descText}`}
-                      onClick={() => handleStepClick(step)}
-                      className="flex h-full w-full items-start gap-2 rounded-lg border border-border/60 bg-background/60 px-2.5 py-1.5 text-start transition-colors hover:border-border hover:bg-muted/70"
-                    >
-                      {completed ? (
-                        <CheckCircle2
-                          className="mt-0.5 size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
-                          aria-hidden="true"
-                        />
-                      ) : (
-                        <Circle
-                          className="mt-0.5 size-3.5 shrink-0 text-muted-foreground/70"
-                          aria-hidden="true"
-                        />
-                      )}
-                      <span className="min-w-0 flex-1">
-                        <span
-                          className={`block truncate text-xs font-medium leading-snug ${
-                            completed ? 'text-muted-foreground line-through' : 'text-foreground'
-                          }`}
-                        >
-                          {titleText}
-                          {completed && <span className="sr-only"> ({t('stepDone')})</span>}
-                        </span>
-                        <span className="mt-0.5 block truncate text-[11px] leading-snug text-muted-foreground">
-                          {descText}
-                        </span>
-                      </span>
-                      <ChevronRight
-                        className="rtl-flip mt-0.5 size-3.5 shrink-0 text-muted-foreground/70"
+                    {demoMode ? (
+                      <Compass
+                        className="size-3.5 shrink-0 text-fuchsia-600 dark:text-fuchsia-400"
                         aria-hidden="true"
                       />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </aside>
-        ))}
+                    ) : (
+                      <Sparkles className="size-3.5 shrink-0 text-brand" aria-hidden="true" />
+                    )}
+                    <span className="hidden lg:inline">
+                      {demoMode ? t('demoCardTitle') : t('cardTitle')}
+                    </span>
+                    <span className="rounded-full bg-brand/10 px-1.5 text-[10px] font-semibold text-brand tabular-nums">
+                      {doneCount}/{steps.length}
+                    </span>
+                  </button>
+                </>,
+                statusBarSlot,
+              )
+            : null
+          : isPos
+            ? posOnboardingSlot
+              ? createPortal(expandedCard, posOnboardingSlot)
+              : null
+            : expandedCard)}
 
       <SpotlightTour
         open={tourOpen && !dialogBlocking}

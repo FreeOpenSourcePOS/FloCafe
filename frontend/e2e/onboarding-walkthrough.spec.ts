@@ -359,18 +359,34 @@ test('Owner first login shows non-blocking Getting Started card and does not blo
   );
   expect(activeInsideOnboarding).toBe(false);
 
-  // Docked card must occupy dedicated in-flow space with zero overlap over pos-workspace or product cards.
+  // Docked card must occupy dedicated in-flow space inside the product-grid column with zero
+  // overlap over pos-product-grid or cart-shell, keeping CartPanel at full vertical height.
   const cardBox = await card.boundingBox();
-  const workspaceBox = await page.locator('[data-onboarding-target="pos-workspace"]').boundingBox();
+  const productGridBox = await page.getByTestId('pos-product-grid').boundingBox();
+  const cartShellBox = await page.getByTestId('cart-shell').boundingBox();
   expect(cardBox).not.toBeNull();
-  expect(workspaceBox).not.toBeNull();
-  expect(cardBox!.y).toBeGreaterThanOrEqual(workspaceBox!.y + workspaceBox!.height - 1);
+  expect(productGridBox).not.toBeNull();
+  expect(cartShellBox).not.toBeNull();
+  expect(cardBox!.y).toBeGreaterThanOrEqual(productGridBox!.y + productGridBox!.height - 1);
+  expect(cardBox!.x + cardBox!.width).toBeLessThanOrEqual(cartShellBox!.x + 1);
 
   // Taking an order works across all product-grid columns (including trailing column 4) while card is expanded.
   await page.getByTestId('pos-product-card').filter({ hasText: 'Espresso' }).first().click();
   await page.getByTestId('pos-product-card').filter({ hasText: 'Mocha' }).first().click();
   await expect(page.getByText('$3.50').first()).toBeVisible();
   await expect(page.getByText('$4.75').first()).toBeVisible();
+
+  // On a short 1024x600 viewport, CartPanel keeps >= 300px cart-items-scroll height while card is expanded.
+  await page.setViewportSize({ width: 1024, height: 600 });
+  await page
+    .getByTestId('cart-shell')
+    .getByRole('button', { name: 'Delivery', exact: true })
+    .click();
+  await assertWithinViewport(page, 'onboarding-card');
+  const shortCartScrollBox = await page.getByTestId('cart-items-scroll').boundingBox();
+  expect(shortCartScrollBox).not.toBeNull();
+  expect(shortCartScrollBox!.height).toBeGreaterThanOrEqual(300);
+  await page.setViewportSize({ width: 1280, height: 720 });
 
   // Collapsing to pill in StatusBar and expanding back works cleanly.
   await page.getByTestId('onboarding-collapse-btn').click();

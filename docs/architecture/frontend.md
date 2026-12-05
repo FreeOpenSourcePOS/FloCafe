@@ -322,10 +322,12 @@ and storage helpers from [`frontend/src/lib/onboarding.ts`](../../frontend/src/l
   explicit user action, walks four stops (`sidebar-nav`, `pos-workspace`, `settings-nav`, and
   `help-status` in live mode or `demo-banner` in Demo mode) using `popover="manual"` and
   viewport-clamped LTR/RTL placement, closes on Escape, and yields automatically whenever another
-  non-onboarding dialog is open (`hasOpenBlockingDialog`). When expanded, the Getting Started strip
-  docks in-flow inside `SidebarInset` directly above
-  [`StatusBar`](../../frontend/src/components/layout/StatusBar.tsx) so it never overlaps POS
-  product cards, the cart panel, or page controls. On non-`/pos` routes, the card collapses by
+  non-onboarding dialog is open (`hasOpenBlockingDialog`). When expanded on `/pos`, the Getting
+  Started strip portals in-flow into `PosOnboardingSlot` inside the product-grid column (or below
+  `TableFloorView` in table-first mode) so it never overlaps POS product cards or reduces
+  `CartPanel` height; on non-`/pos` routes it docks in-flow inside `SidebarInset` directly above
+  [`StatusBar`](../../frontend/src/components/layout/StatusBar.tsx) so page controls stay
+  unobstructed. On non-`/pos` routes, the card collapses by
   default into a compact pill inside [`StatusBar`](../../frontend/src/components/layout/StatusBar.tsx)
   unless the user expands it, follows a checklist step link, or reopens it from Settings or Support.
 - **Persistence and replay.** State is stored per mode in device-local `localStorage` only (no

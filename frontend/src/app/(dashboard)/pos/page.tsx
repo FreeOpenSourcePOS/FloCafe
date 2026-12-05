@@ -74,6 +74,7 @@ import { usePosKeyboardShortcuts } from '@/hooks/usePosKeyboardShortcuts';
 import KeyboardShortcutsModal from '@/components/pos/KeyboardShortcutsModal';
 import { dispatchQuickSearchRequest } from '@/lib/quick-search';
 import { dispatchDemoOnboardingSignal } from '@/lib/onboarding';
+import { PosOnboardingSlot } from '@/components/onboarding/GettingStartedHost';
 import { useTranslations } from 'use-intl';
 import { Ltr } from '@/components/layout/Ltr';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
@@ -4858,7 +4859,7 @@ export default function POSPage() {
       {showFloor ? (
         <div
           data-onboarding-target="pos-workspace"
-          className="flex flex-1 min-h-0 overflow-hidden px-3 py-2 sm:px-4 sm:py-2.5"
+          className="flex flex-1 min-h-0 flex-col overflow-hidden px-3 py-2 sm:px-4 sm:py-2.5"
         >
           <TableFloorView
             tables={tables}
@@ -4881,6 +4882,7 @@ export default function POSPage() {
               setPosView('menu');
             }}
           />
+          <PosOnboardingSlot />
         </div>
       ) : (
         <div
@@ -4889,22 +4891,25 @@ export default function POSPage() {
         >
           {/* Product Grid — full width on mobile, flex-1 on desktop */}
           <div className="flex-1 min-w-0 h-full flex flex-col">
-            <ProductGrid
-              categories={categories}
-              products={products}
-              selectedCategory={selectedCategory}
-              setSelectedCategory={setSelectedCategory}
-              search={search}
-              setSearch={setSearch}
-              currency={currency}
-              onProductClick={handleProductClick}
-              onScannedVariant={handleScannedVariant}
-              onScaledProduct={(product, quantity) => cart.addItem(product, quantity)}
-              sidebarOpen={leftSidebarOpen}
-              categorySort={categorySort}
-              itemSort={itemSort}
-              collapseCategories
-            />
+            <div className="flex-1 min-h-0 flex flex-col">
+              <ProductGrid
+                categories={categories}
+                products={products}
+                selectedCategory={selectedCategory}
+                setSelectedCategory={setSelectedCategory}
+                search={search}
+                setSearch={setSearch}
+                currency={currency}
+                onProductClick={handleProductClick}
+                onScannedVariant={handleScannedVariant}
+                onScaledProduct={(product, quantity) => cart.addItem(product, quantity)}
+                sidebarOpen={leftSidebarOpen}
+                categorySort={categorySort}
+                itemSort={itemSort}
+                collapseCategories
+              />
+            </div>
+            <PosOnboardingSlot />
           </div>
 
           {/* Desktop Cart — always open, hidden on mobile */}

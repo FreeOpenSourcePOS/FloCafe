@@ -272,7 +272,7 @@ export default function CustomersPage() {
               setRefreshKey((key) => key + 1);
             }}
           />
-          <Button onClick={openAdd}>
+          <Button data-tour="customers-add" onClick={openAdd}>
             <Plus size={16} className="me-1" /> {tCustomer('add')}
           </Button>
         </div>
@@ -285,6 +285,7 @@ export default function CustomersPage() {
         />
         <input
           type="text"
+          data-tour="customers-search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder={tCustomer('search')}

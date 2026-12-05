@@ -107,7 +107,7 @@ export default function ChannelOrdersPage() {
               {t('simulate')}
             </Button>
           )}
-          <label className="flex items-center gap-2 text-sm">
+          <label data-tour="channel-orders-pause" className="flex items-center gap-2 text-sm">
             <Toggle
               value={summary?.paused ?? false}
               label={t('pause')}
@@ -161,7 +161,7 @@ export default function ChannelOrdersPage() {
           ))}
         </section>
       )}
-      <div role="tablist" className="flex gap-2">
+      <div role="tablist" data-tour="channel-orders-tabs" className="flex gap-2">
         {(['pending_review', 'recent'] as const).map((value) => (
           <Button
             key={value}

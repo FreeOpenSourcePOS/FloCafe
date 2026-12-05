@@ -152,6 +152,16 @@ assert.equal(
   false,
   'a stray click does not complete practice',
 );
+const practiceClick = (enabledButton: boolean) => {
+  const group = { closest: () => ({}) };
+  const element = {
+    closest: (selector: string) =>
+      selector === 'button:not(:disabled)' ? (enabledButton ? group : null) : group,
+  } as unknown as Element;
+  return isStepDone(practiceStep, { type: 'click', element });
+};
+assert.equal(practiceClick(false), false, 'the group background does not complete practice');
+assert.equal(practiceClick(true), true, 'an enabled button in the target completes practice');
 
 // A step that targets a route waits for the pathname that route settles on, including redirects.
 assert.equal(routeSettled('/orders', '/orders'), true);

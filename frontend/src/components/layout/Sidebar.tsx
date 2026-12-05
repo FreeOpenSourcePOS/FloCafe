@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -32,7 +32,7 @@ import {
 } from 'lucide-react';
 import { startTour } from '@/lib/tour/engine';
 import { FULL_TOUR_ID } from '@/lib/tour/tours';
-import { isDemoMode } from '@/lib/demo';
+import { isDemoMode, subscribeDemoMode } from '@/lib/demo';
 import { useTranslations, type AppConfig } from 'use-intl';
 import { useAuthStore } from '@/store/auth';
 import { useChannelOrderStore } from '@/store/channel-orders';
@@ -207,6 +207,7 @@ export default function AppSidebar() {
   };
   const tSettings = useTranslations('settings');
   const tTour = useTranslations('tour');
+  const demo = useSyncExternalStore(subscribeDemoMode, isDemoMode, () => false);
   const { mode: themeMode, cycle: cycleThemeMode } = useThemeModeToggle();
   const themeModeIcon = themeMode === 'light' ? Sun : themeMode === 'dark' ? Moon : Monitor;
   const themeModeLabel =
@@ -429,7 +430,7 @@ export default function AppSidebar() {
                   <HelpCircle className="size-4 shrink-0" />
                   <span>{tTour('startTour')}</span>
                 </DropdownMenuItem>
-                {isDemoMode() && (
+                {demo && (
                   <DropdownMenuItem
                     onSelect={() => {
                       closeMobile();

@@ -110,7 +110,10 @@ export function ManualPaymentMethodsCard({ isActive }: { isActive: boolean }) {
 
   const field = 'block space-y-1';
   return (
-    <section className="space-y-4 rounded-xl border border-border bg-card p-6 text-sm">
+    <section
+      data-tour="settings-manual-payments"
+      className="space-y-4 rounded-xl border border-border bg-card p-6 text-sm"
+    >
       <div>
         <h2 className="font-semibold text-foreground">{t('manualTitle')}</h2>
         <p className="text-muted-foreground">{t('manualHint')}</p>

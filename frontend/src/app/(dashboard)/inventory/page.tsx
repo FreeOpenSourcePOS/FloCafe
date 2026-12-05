@@ -430,7 +430,7 @@ export default function InventoryPage() {
       <div className="mb-6 flex min-h-9 shrink-0 flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold text-foreground">{tNav('inventory')}</h1>
         {tab === 'supplies' && (
-          <Button onClick={openAddSupply}>
+          <Button data-tour="inventory-add-supply" onClick={openAddSupply}>
             <Plus size={16} className="me-1" /> {t('addSupply')}
           </Button>
         )}
@@ -449,7 +449,7 @@ export default function InventoryPage() {
         }}
         className="dashboard-scroll-frame flex min-h-0 flex-1 flex-col"
       >
-        <TabsList className="shrink-0">
+        <TabsList data-tour="inventory-tabs" className="shrink-0">
           <TabsTrigger value="supplies">{t('tabSupplies')}</TabsTrigger>
           <TabsTrigger value="recipes">{t('tabRecipes')}</TabsTrigger>
           <TabsTrigger value="movements">{t('tabMovements')}</TabsTrigger>

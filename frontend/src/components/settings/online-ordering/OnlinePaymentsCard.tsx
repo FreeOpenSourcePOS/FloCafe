@@ -57,7 +57,10 @@ export function OnlinePaymentsCard({ isActive }: { isActive: boolean }) {
     }
   };
   return (
-    <section className="space-y-4 rounded-xl border border-border bg-card p-6 text-sm">
+    <section
+      data-tour="settings-online-payments"
+      className="space-y-4 rounded-xl border border-border bg-card p-6 text-sm"
+    >
       <div>
         <h2 className="font-semibold text-foreground">{t('title')}</h2>
         <p className="text-muted-foreground">{t('hint')}</p>

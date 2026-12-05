@@ -4649,6 +4649,21 @@
     "voice": "Ɗauki murya",
     "showMeHow": "Nuna min yadda"
   },
+  "tour": {
+    "startTour": "Fara rangadin",
+    "pageTour": "Rangadin wannan shafi",
+    "stepOf": "Mataki na {current} cikin {total}",
+    "next": "Na gaba",
+    "back": "Baya",
+    "skip": "Tsallake rangadin",
+    "done": "An gama",
+    "trainingTour": "Fara rangadin horo",
+    "offerTitle": "Sabo ne a nan? Yi rangadi cikin sauri",
+    "notNow": "Ba yanzu ba",
+    "yourTurn": "Lokacinka ne",
+    "dialogLabel": "Rangadi mai jagora",
+    "showMeHow": "Nuna min yadda"
+  },
   "onlinePayments": {
     "allowPayNow": "Ba da damar Biya yanzu",
     "autoAcceptPaid": "Karɓi odar da aka biya kai tsaye",

@@ -4649,6 +4649,21 @@
     "voice": "음성 녹음",
     "showMeHow": "방법 보기"
   },
+  "tour": {
+    "startTour": "둘러보기 시작",
+    "pageTour": "이 페이지 둘러보기",
+    "stepOf": "{total}단계 중 {current}단계",
+    "next": "다음",
+    "back": "이전",
+    "skip": "둘러보기 건너뛰기",
+    "done": "완료",
+    "trainingTour": "연습 둘러보기 시작",
+    "offerTitle": "처음이신가요? 간단히 둘러보세요",
+    "notNow": "나중에",
+    "yourTurn": "직접 해 보세요",
+    "dialogLabel": "안내 둘러보기",
+    "showMeHow": "사용 방법 보기"
+  },
   "onlinePayments": {
     "allowPayNow": "'지금 결제' 허용",
     "autoAcceptPaid": "결제된 주문 자동 수락",

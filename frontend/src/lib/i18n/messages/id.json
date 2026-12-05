@@ -4649,6 +4649,21 @@
     "voice": "Rekam suara",
     "showMeHow": "Tunjukkan caranya"
   },
+  "tour": {
+    "startTour": "Mulai tur",
+    "pageTour": "Tur halaman ini",
+    "stepOf": "Langkah {current} dari {total}",
+    "next": "Berikutnya",
+    "back": "Kembali",
+    "skip": "Lewati tur",
+    "done": "Selesai",
+    "trainingTour": "Mulai tur pelatihan",
+    "offerTitle": "Baru di sini? Ikuti tur singkat",
+    "notNow": "Nanti saja",
+    "yourTurn": "Giliran Anda",
+    "dialogLabel": "Tur terpandu",
+    "showMeHow": "Tunjukkan caranya"
+  },
   "onlinePayments": {
     "allowPayNow": "Izinkan Bayar sekarang",
     "autoAcceptPaid": "Terima otomatis pesanan yang sudah dibayar",

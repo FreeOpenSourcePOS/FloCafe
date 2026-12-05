@@ -4649,6 +4649,21 @@
     "voice": "Sprache aufnehmen",
     "showMeHow": "Zeig mir, wie"
   },
+  "tour": {
+    "startTour": "Rundgang starten",
+    "pageTour": "Rundgang durch diese Seite",
+    "stepOf": "Schritt {current} von {total}",
+    "next": "Weiter",
+    "back": "Zurück",
+    "skip": "Rundgang überspringen",
+    "done": "Fertig",
+    "trainingTour": "Trainingsrundgang starten",
+    "offerTitle": "Neu hier? Machen Sie einen kurzen Rundgang",
+    "notNow": "Jetzt nicht",
+    "yourTurn": "Sie sind dran",
+    "dialogLabel": "Geführter Rundgang",
+    "showMeHow": "Zeig mir, wie es geht"
+  },
   "onlinePayments": {
     "allowPayNow": "„Jetzt bezahlen“ erlauben",
     "autoAcceptPaid": "Bezahlte Bestellungen automatisch annehmen",

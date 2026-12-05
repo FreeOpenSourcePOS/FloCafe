@@ -4649,6 +4649,21 @@
     "voice": "आवाज रेकॉर्ड करा",
     "showMeHow": "कसे ते दाखवा"
   },
+  "tour": {
+    "startTour": "टूर सुरू करा",
+    "pageTour": "या पानाचा टूर",
+    "stepOf": "पायरी {current} / {total}",
+    "next": "पुढे",
+    "back": "मागे",
+    "skip": "टूर वगळा",
+    "done": "पूर्ण",
+    "trainingTour": "प्रशिक्षण टूर सुरू करा",
+    "offerTitle": "इथे नवीन आहात? लहान टूर घ्या",
+    "notNow": "आत्ता नको",
+    "yourTurn": "तुमची पाळी",
+    "dialogLabel": "मार्गदर्शित टूर",
+    "showMeHow": "कसे ते दाखवा"
+  },
   "onlinePayments": {
     "allowPayNow": "\"आता पैसे द्या\" ला परवानगी द्या",
     "autoAcceptPaid": "भरलेल्या ऑर्डर आपोआप स्वीकारा",

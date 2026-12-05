@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { Check, Mic, Paperclip, RotateCcw, Send, Square, Trash2, X } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import toast from 'react-hot-toast';
@@ -15,6 +16,8 @@ import api from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { tenantCan } from '@/lib/permissions';
 import { useAuthStore } from '@/store/auth';
+import { startTour } from '@/lib/tour/engine';
+import { tourForRoute, FULL_TOUR_ID } from '@/lib/tour/tours';
 
 type Message = { role: 'user' | 'assistant'; content: string };
 
@@ -70,6 +73,8 @@ function formatChangeTarget(change: AiProposalChange): string {
 
 export default function AiAssistantPanel() {
   const t = useTranslations('ai');
+  const tTour = useTranslations('tour');
+  const pathname = usePathname();
   const tCommon = useTranslations('common');
   const tPos = useTranslations('pos');
   const tSettings = useTranslations('settings');
@@ -563,6 +568,14 @@ export default function AiAssistantPanel() {
         >
           <header className="flex items-center justify-between border-b border-border p-4">
             <h2 className="font-semibold">{t('assistantTitle')}</h2>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => startTour(tourForRoute(pathname)?.id ?? FULL_TOUR_ID)}
+              aria-label={tTour('showMeHow')}
+            >
+              {tTour('showMeHow')}
+            </Button>
             <Button
               type="button"
               variant="ghost"

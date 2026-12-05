@@ -292,6 +292,7 @@ export default function ExpensesPage() {
             }}
             disabled={!context}
             data-testid="expense-add"
+            data-tour="expenses-add"
           >
             <Plus size={16} className="me-1" /> {t('addTitle')}
           </Button>

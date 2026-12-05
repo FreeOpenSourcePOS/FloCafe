@@ -277,6 +277,7 @@ function SettingsNavItem({
     <>
       <button
         onClick={() => onClick(value)}
+        data-tour={`settings-tab-${value}`}
         aria-describedby={attention ? attentionDescId : undefined}
         className={[
           'flex items-center shrink-0 md:shrink w-auto md:w-full min-w-0 whitespace-nowrap md:whitespace-normal text-start text-sm rounded-md py-1.5 transition-colors',
@@ -4442,6 +4443,7 @@ export default function SettingsPage() {
                 aria-autocomplete="list"
                 aria-label={tCommon('search')}
                 data-testid="settings-search-input"
+                data-tour="settings-search"
                 value={searchQuery}
                 placeholder={`${tCommon('search')}...`}
                 onFocus={() => setSearchOpen(true)}

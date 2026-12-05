@@ -4649,6 +4649,21 @@
     "voice": "Gravar voz",
     "showMeHow": "Mostre-me como"
   },
+  "tour": {
+    "startTour": "Iniciar tour",
+    "pageTour": "Tour desta página",
+    "stepOf": "Passo {current} de {total}",
+    "next": "Próximo",
+    "back": "Voltar",
+    "skip": "Pular tour",
+    "done": "Concluir",
+    "trainingTour": "Iniciar tour de treinamento",
+    "offerTitle": "Novo por aqui? Faça um tour rápido",
+    "notNow": "Agora não",
+    "yourTurn": "Sua vez",
+    "dialogLabel": "Tour guiado",
+    "showMeHow": "Mostre-me como"
+  },
   "onlinePayments": {
     "allowPayNow": "Permitir Pagar agora",
     "autoAcceptPaid": "Aceitar automaticamente pedidos pagos",

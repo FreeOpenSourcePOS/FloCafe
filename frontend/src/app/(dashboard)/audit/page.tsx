@@ -243,7 +243,7 @@ function AuditLog() {
           <h1 className="text-2xl font-bold text-foreground">{tAudit('title')}</h1>
           <p className="text-sm text-muted-foreground">{tAudit('subtitle')}</p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div data-tour="audit-export" className="flex flex-wrap gap-2">
           {canExport &&
             (['csv', 'xlsx'] as const).map((format) => (
               <Button
@@ -268,6 +268,7 @@ function AuditLog() {
       <div className="flex flex-wrap items-end gap-2">
         <SearchBox value={query.q ?? ''} externalNavSeq={externalNavSeq} onSearch={search} />
         <select
+          data-tour="audit-date-range"
           aria-label={tAudit('dateRange')}
           className="h-9 rounded-md border border-border bg-background px-2 text-sm"
           value={query.preset ?? ''}
@@ -297,6 +298,7 @@ function AuditLog() {
           </>
         )}
         <Button
+          data-tour="audit-more-filters"
           variant="outline"
           aria-expanded={showFilters}
           onClick={() => setShowFilters((open) => !open)}

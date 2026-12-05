@@ -4649,6 +4649,21 @@
     "voice": "ضبط صدا",
     "showMeHow": "نشانم بده چطور"
   },
+  "tour": {
+    "startTour": "شروع تور",
+    "pageTour": "تور این صفحه",
+    "stepOf": "مرحله {current} از {total}",
+    "next": "بعدی",
+    "back": "بازگشت",
+    "skip": "رد کردن تور",
+    "done": "تمام",
+    "trainingTour": "شروع تور آموزشی",
+    "offerTitle": "تازه‌وارد هستید؟ یک تور کوتاه بروید",
+    "notNow": "حالا نه",
+    "yourTurn": "نوبت شماست",
+    "dialogLabel": "تور راهنما",
+    "showMeHow": "به من نشان بده"
+  },
   "onlinePayments": {
     "allowPayNow": "اجازه پرداخت همین حالا",
     "autoAcceptPaid": "پذیرش خودکار سفارش‌های پرداخت‌شده",

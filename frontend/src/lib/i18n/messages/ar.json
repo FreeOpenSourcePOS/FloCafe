@@ -4649,6 +4649,21 @@
     "voice": "تسجيل الصوت",
     "showMeHow": "أرني الطريقة"
   },
+  "tour": {
+    "startTour": "ابدأ الجولة",
+    "pageTour": "جولة في هذه الصفحة",
+    "stepOf": "الخطوة {current} من {total}",
+    "next": "التالي",
+    "back": "رجوع",
+    "skip": "تخطي الجولة",
+    "done": "تم",
+    "trainingTour": "ابدأ جولة التدريب",
+    "offerTitle": "جديد هنا؟ خذ جولة سريعة",
+    "notNow": "ليس الآن",
+    "yourTurn": "دورك",
+    "dialogLabel": "جولة إرشادية",
+    "showMeHow": "أرني كيف"
+  },
   "onlinePayments": {
     "allowPayNow": "السماح بالدفع الآن",
     "autoAcceptPaid": "قبول الطلبات المدفوعة تلقائياً",

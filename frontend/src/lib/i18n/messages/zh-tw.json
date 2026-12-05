@@ -4649,6 +4649,21 @@
     "voice": "錄製語音",
     "showMeHow": "示範給我看"
   },
+  "tour": {
+    "startTour": "開始導覽",
+    "pageTour": "本頁導覽",
+    "stepOf": "第 {current} 步，共 {total} 步",
+    "next": "下一步",
+    "back": "上一步",
+    "skip": "略過導覽",
+    "done": "完成",
+    "trainingTour": "開始訓練導覽",
+    "offerTitle": "初次使用？快速瀏覽一下",
+    "notNow": "暫時不要",
+    "yourTurn": "輪到你了",
+    "dialogLabel": "引導式導覽",
+    "showMeHow": "示範操作方式"
+  },
   "onlinePayments": {
     "allowPayNow": "允許「立即付款」",
     "autoAcceptPaid": "自動接受已付款訂單",

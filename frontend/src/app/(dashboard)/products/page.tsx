@@ -1151,7 +1151,7 @@ export default function ProductsPage() {
       <div className="mb-6 flex shrink-0 flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold text-foreground">{t('title')}</h1>
         {activeTab === 'products' && (
-          <Button onClick={openCreate}>
+          <Button data-tour="products-add" onClick={openCreate}>
             <Plus size={16} className="me-1" /> {t('addProduct')}
           </Button>
         )}
@@ -1167,6 +1167,7 @@ export default function ProductsPage() {
         )}
         {activeTab === 'addons' && canManageAddons && (
           <Button
+            data-tour="addons-add"
             onClick={() => {
               resetAddonForm();
               setShowAddonModal(true);
@@ -1182,7 +1183,7 @@ export default function ProductsPage() {
         onValueChange={handleTabChange}
         className="dashboard-scroll-frame flex min-h-0 flex-1 flex-col"
       >
-        <TabsList className="mb-4 self-start shrink-0">
+        <TabsList data-tour="products-tabs" className="mb-4 self-start shrink-0">
           <TabsTrigger value="products">
             <Package size={16} /> {t('tabProducts')}
           </TabsTrigger>
@@ -1190,7 +1191,7 @@ export default function ProductsPage() {
             <Folder size={16} /> {t('tabCategories')}
           </TabsTrigger>
           {canManageAddons && (
-            <TabsTrigger value="addons">
+            <TabsTrigger value="addons" data-tour="products-tab-addons">
               <Puzzle size={16} /> {t('tabAddonGroups')}
             </TabsTrigger>
           )}
@@ -1204,6 +1205,7 @@ export default function ProductsPage() {
             />
             <input
               id="products-search"
+              data-tour="products-search"
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -1268,7 +1270,11 @@ export default function ProductsPage() {
                 {t('assignTaxCategory')}
               </Button>
             )}
-            <Button variant="outline" onClick={() => openCsvModal(activeTab)}>
+            <Button
+              data-tour="products-csv"
+              variant="outline"
+              onClick={() => openCsvModal(activeTab)}
+            >
               <FileSpreadsheet size={16} className="me-1" /> CSV
             </Button>
             {activeTab === 'products' && (
@@ -1278,7 +1284,11 @@ export default function ProductsPage() {
                     <QrCode size={16} className="me-1" /> {tQr('title')}
                   </Button>
                 )}
-                <Button variant="outline" onClick={() => setShowPrintMenuModal(true)}>
+                <Button
+                  data-tour="products-print-menu"
+                  variant="outline"
+                  onClick={() => setShowPrintMenuModal(true)}
+                >
                   <Printer size={16} className="me-1" /> {t('printMenu')}
                 </Button>
               </>
@@ -2720,6 +2730,7 @@ export default function ProductsPage() {
                     {editingAddonGroup ? t('editAddonGroupTitle') : t('addAddonGroupTitle')}
                   </h2>
                   <button
+                    data-tour="addon-dialog-close"
                     onClick={resetAddonForm}
                     aria-label={tCommon('close')}
                     className="text-gray-400 hover:text-muted-foreground"
@@ -2806,7 +2817,7 @@ export default function ProductsPage() {
                       />
                       <span className="text-sm text-foreground">{t('addonRequired')}</span>
                     </label>
-                    <label className="flex items-center gap-2">
+                    <label data-tour="addon-allow-multiple" className="flex items-center gap-2">
                       <input
                         type="checkbox"
                         checked={addonForm.allow_multiple_quantities}

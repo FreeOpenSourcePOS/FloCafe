@@ -153,10 +153,7 @@ export function DemoBanner() {
       role="status"
       className="pointer-events-none fixed inset-x-0 top-0 z-[2000] flex flex-col items-center gap-1 px-2"
     >
-      <div
-        data-onboarding-target="demo-banner"
-        className="pointer-events-auto flex max-w-full items-center gap-2 rounded-b-lg bg-fuchsia-700 px-3 py-0.5 text-xs font-semibold text-white shadow"
-      >
+      <div className="pointer-events-auto flex max-w-full items-center gap-2 rounded-b-lg bg-fuchsia-700 px-3 py-0.5 text-xs font-semibold text-white shadow">
         <button
           type="button"
           aria-expanded={panel === 'details'}

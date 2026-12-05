@@ -94,6 +94,7 @@ export function LocalBackupCard() {
   return (
     <div
       data-setting-section="local-backup"
+      data-tour="settings-local-backup"
       className="bg-card rounded-xl border border-border p-6"
       data-testid="local-backup-card"
     >

@@ -9,19 +9,34 @@ import { isDemoMode } from '@/lib/demo';
 import {
   canUseOnboardingForTenant,
   dispatchOnboardingOpen,
-  dispatchOnboardingStartTour,
+  getChecklistSteps,
   getServerDemoMode,
+  launchOnboardingTour,
   subscribeDemoMode,
 } from '@/lib/onboarding';
 
 export function OnboardingReplayCard() {
   const t = useTranslations('onboarding');
+  const user = useAuthStore((s) => s.user);
   const currentTenant = useAuthStore((s) => s.currentTenant);
   const demoMode = useSyncExternalStore(subscribeDemoMode, isDemoMode, getServerDemoMode);
 
   if (!canUseOnboardingForTenant(currentTenant, demoMode)) {
     return null;
   }
+
+  const handleShowGuide = () => {
+    const activeStepIds = getChecklistSteps(demoMode, currentTenant).map((step) => step.id);
+    dispatchOnboardingOpen(demoMode ? 'demo' : 'live', activeStepIds);
+  };
+
+  const handleRestartTour = () => {
+    launchOnboardingTour({
+      demoMode,
+      userId: user?.id,
+      restart: true,
+    });
+  };
 
   return (
     <div
@@ -38,7 +53,7 @@ export function OnboardingReplayCard() {
         <Button
           type="button"
           variant="outline"
-          onClick={() => dispatchOnboardingOpen()}
+          onClick={handleShowGuide}
           data-testid="settings-show-onboarding-btn"
           className="min-h-10"
         >
@@ -46,7 +61,7 @@ export function OnboardingReplayCard() {
         </Button>
         <Button
           type="button"
-          onClick={() => dispatchOnboardingStartTour()}
+          onClick={handleRestartTour}
           data-testid="settings-restart-tour-btn"
           className="min-h-10 gap-1.5"
         >

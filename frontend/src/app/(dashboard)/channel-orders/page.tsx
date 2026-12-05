@@ -107,7 +107,7 @@ export default function ChannelOrdersPage() {
               {t('simulate')}
             </Button>
           )}
-          <label className="flex items-center gap-2 text-sm">
+          <label data-tour="channel-orders-pause" className="flex items-center gap-2 text-sm">
             <Toggle
               value={summary?.paused ?? false}
               label={t('pause')}
@@ -120,6 +120,14 @@ export default function ChannelOrdersPage() {
       {summary?.paused && (
         <p role="status" className="rounded-lg border border-amber-500 bg-amber-500/10 p-3 text-sm">
           {t('pausedNotice')}
+        </p>
+      )}
+      {(summary?.payments_attention ?? 0) > 0 && (
+        <p
+          role="alert"
+          className="rounded-lg border border-destructive bg-destructive/10 p-3 text-sm font-semibold"
+        >
+          {t('paymentAttention')}
         </p>
       )}
       {assists.length > 0 && (
@@ -153,7 +161,7 @@ export default function ChannelOrdersPage() {
           ))}
         </section>
       )}
-      <div role="tablist" className="flex gap-2">
+      <div role="tablist" data-tour="channel-orders-tabs" className="flex gap-2">
         {(['pending_review', 'recent'] as const).map((value) => (
           <Button
             key={value}

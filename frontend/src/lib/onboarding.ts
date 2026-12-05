@@ -1,6 +1,7 @@
 import type { Tenant, User } from '@/lib/types';
 import { tenantCan } from '@/lib/permissions';
 import { DEMO_MODE_CHANGED_EVENT, DEMO_ONBOARDING_KEY, isDemoMode } from '@/lib/demo';
+import { OFFER_KEY, startTour, writeProgress } from '@/lib/tour/engine';
 import { normalizePathname } from '@/lib/utils';
 
 export type OnboardingMode = 'live' | 'demo';
@@ -28,9 +29,9 @@ export interface StorageLike {
 
 export const ONBOARDING_LIVE_STORAGE_KEY = 'flo-onboarding-live-v1';
 export const ONBOARDING_DEMO_STORAGE_KEY = DEMO_ONBOARDING_KEY;
+export const ONBOARDING_GUIDED_TOUR_ID = 'pos';
 
 export const ONBOARDING_EVENT_OPEN = 'flo:onboarding-open';
-export const ONBOARDING_EVENT_START_TOUR = 'flo:onboarding-start-tour';
 export const ONBOARDING_EVENT_DEMO_SIGNAL = 'flo:onboarding-demo-signal';
 export const ONBOARDING_EVENT_DEMO_MODE_CHANGED = DEMO_MODE_CHANGED_EVENT;
 export const ONBOARDING_EVENT_DEMO_OPEN_PRINTS = 'flo:demo-open-prints';
@@ -159,73 +160,6 @@ export function getChecklistSteps(
   return steps;
 }
 
-export type TourTargetId =
-  | 'sidebar-nav'
-  | 'sidebar-trigger'
-  | 'pos-workspace'
-  | 'settings-nav'
-  | 'demo-banner'
-  | 'help-status';
-
-export type TourPreferredSide = 'inline-end' | 'inline-start' | 'bottom' | 'top';
-
-export interface TourStopDefinition {
-  id: string;
-  target: TourTargetId;
-  preferredSide: TourPreferredSide;
-  titleKey: string;
-  bodyKey: string;
-}
-
-export function getTourStops(
-  demoMode: boolean,
-  tenant?: Tenant | null,
-): readonly TourStopDefinition[] {
-  const includeSettingsStop = tenant === undefined || tenantCan(tenant, 'settings.view');
-  return [
-    {
-      id: 'sidebar',
-      target: 'sidebar-nav',
-      preferredSide: 'inline-end',
-      titleKey: 'tourStepSidebarTitle',
-      bodyKey: 'tourStepSidebarBody',
-    },
-    {
-      id: 'workspace',
-      target: 'pos-workspace',
-      preferredSide: 'bottom',
-      titleKey: 'tourStepWorkspaceTitle',
-      bodyKey: 'tourStepWorkspaceBody',
-    },
-    ...(includeSettingsStop
-      ? [
-          {
-            id: 'settings',
-            target: 'settings-nav' as const,
-            preferredSide: 'inline-end' as const,
-            titleKey: 'tourStepSettingsTitle',
-            bodyKey: 'tourStepSettingsBody',
-          },
-        ]
-      : []),
-    demoMode
-      ? {
-          id: 'demo-banner',
-          target: 'demo-banner',
-          preferredSide: 'bottom',
-          titleKey: 'tourStepDemoBannerTitle',
-          bodyKey: 'tourStepDemoBannerBody',
-        }
-      : {
-          id: 'help-status',
-          target: 'help-status',
-          preferredSide: 'top',
-          titleKey: 'tourStepStatusTitle',
-          bodyKey: 'tourStepStatusBody',
-        },
-  ];
-}
-
 export function isBlockedOnboardingPath(pathname: string | null | undefined): boolean {
   const normalized = normalizePathname(pathname);
   if (!normalized) return true;
@@ -337,12 +271,19 @@ export function writeOnboardingState(
 export function reopenOnboardingGuide(
   mode: OnboardingMode,
   storage?: StorageLike | null,
+  activeStepIds?: readonly string[],
 ): OnboardingModeState {
   const current = readOnboardingState(mode, storage);
+  const expectedIds =
+    activeStepIds ??
+    (mode === 'demo' ? DEMO_CHECKLIST_STEPS : LIVE_CHECKLIST_STEPS).map((step) => step.id);
+  const allCompleted =
+    expectedIds.length > 0 && expectedIds.every((id) => current.completedSteps.includes(id));
   const next: OnboardingModeState = {
     ...current,
     dismissed: false,
     collapsed: false,
+    completedSteps: allCompleted ? [] : current.completedSteps,
   };
   writeOnboardingState(mode, next, storage);
   return next;
@@ -393,16 +334,34 @@ export function dispatchDemoOnboardingSignal(step: DemoStepId): void {
   safeDispatchEvent(ONBOARDING_EVENT_DEMO_SIGNAL, { step });
 }
 
-export function dispatchOnboardingOpen(mode?: OnboardingMode): void {
+export function dispatchOnboardingOpen(
+  mode?: OnboardingMode,
+  activeStepIds?: readonly string[],
+): void {
   const targetMode: OnboardingMode = mode ?? (isDemoMode() ? 'demo' : 'live');
-  const state = reopenOnboardingGuide(targetMode);
+  const state = reopenOnboardingGuide(targetMode, undefined, activeStepIds);
   safeDispatchEvent(ONBOARDING_EVENT_OPEN, { mode: targetMode, state });
 }
 
-export function dispatchOnboardingStartTour(mode?: OnboardingMode): void {
-  const targetMode: OnboardingMode = mode ?? (isDemoMode() ? 'demo' : 'live');
-  const state = reopenOnboardingGuide(targetMode);
-  safeDispatchEvent(ONBOARDING_EVENT_START_TOUR, { mode: targetMode, state });
+/** Launches the shared guided tour engine (practice in Demo Mode, explain in live mode). */
+export function launchOnboardingTour(params: {
+  demoMode: boolean;
+  userId?: string | number | null;
+  tourId?: string;
+  restart?: boolean;
+}): void {
+  const tourId = params.tourId ?? ONBOARDING_GUIDED_TOUR_ID;
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(OFFER_KEY, 'true');
+    } catch {
+      // Ignore storage errors in restricted browser contexts.
+    }
+    if (params.restart) {
+      writeProgress(String(params.userId ?? ''), tourId, null);
+    }
+    startTour(tourId, params.demoMode ? 'practice' : 'explain');
+  }
 }
 
 export function dispatchDemoOpenPrints(): void {
@@ -410,147 +369,10 @@ export function dispatchDemoOpenPrints(): void {
   safeDispatchEvent(ONBOARDING_EVENT_DEMO_OPEN_PRINTS);
 }
 
-export interface RectLike {
-  top: number;
-  left: number;
-  width: number;
-  height: number;
-  right: number;
-  bottom: number;
-}
-
-export type ComputedPlacement = 'left' | 'right' | 'top' | 'bottom' | 'center';
-
-export interface TourPopoverPosition {
-  top: number;
-  left: number;
-  placement: ComputedPlacement;
-  isFallback: boolean;
-}
-
-function clamp(value: number, min: number, max: number): number {
-  if (max < min) return min;
-  return Math.min(Math.max(value, min), max);
-}
-
-export function computeTourPopoverPosition(params: {
-  targetRect: RectLike | null;
-  popoverWidth: number;
-  popoverHeight: number;
-  viewportWidth: number;
-  viewportHeight: number;
-  dir: 'ltr' | 'rtl';
-  preferredSide?: TourPreferredSide;
-  margin?: number;
-  gap?: number;
-  bottomOffset?: number;
-}): TourPopoverPosition {
-  const margin = params.margin ?? 12;
-  const gap = params.gap ?? 12;
-  const bottomOffset = params.bottomOffset ?? 36;
-  const vw = Math.max(1, params.viewportWidth);
-  const vh = Math.max(1, params.viewportHeight);
-  const pw = Math.min(params.popoverWidth, Math.max(1, vw - margin * 2));
-  const ph = Math.min(params.popoverHeight, Math.max(1, vh - margin * 2));
-
-  const maxLeft = Math.max(margin, vw - pw - margin);
-  const maxTop = Math.max(margin, vh - ph - margin);
-
-  const centered: TourPopoverPosition = {
-    top: clamp(Math.round((vh - ph) / 2), margin, maxTop),
-    left: clamp(Math.round((vw - pw) / 2), margin, maxLeft),
-    placement: 'center',
-    isFallback: true,
-  };
-
-  const target = params.targetRect;
-  if (
-    !target ||
-    target.width <= 0 ||
-    target.height <= 0 ||
-    target.right <= 0 ||
-    target.bottom <= 0 ||
-    target.left >= vw ||
-    target.top >= vh
-  ) {
-    return centered;
-  }
-
-  // If the target fills most of the viewport (e.g. full POS workspace), dock cleanly near
-  // the bottom center inside the viewport rather than pushing off-screen.
-  const coversViewport = target.width > vw * 0.72 && target.height > vh * 0.68;
-  if (coversViewport) {
-    return {
-      top: clamp(Math.round(vh - ph - margin - bottomOffset), margin, maxTop),
-      left: clamp(Math.round((vw - pw) / 2), margin, maxLeft),
-      placement: 'center',
-      isFallback: false,
-    };
-  }
-
-  const inlineEnd: 'right' | 'left' = params.dir === 'rtl' ? 'left' : 'right';
-  const inlineStart: 'left' | 'right' = params.dir === 'rtl' ? 'right' : 'left';
-  const preferred = params.preferredSide ?? 'inline-end';
-
-  const orderMap: Record<TourPreferredSide, readonly ('left' | 'right' | 'bottom' | 'top')[]> = {
-    'inline-end': [inlineEnd, inlineStart, 'bottom', 'top'],
-    'inline-start': [inlineStart, inlineEnd, 'bottom', 'top'],
-    bottom: ['bottom', 'top', inlineEnd, inlineStart],
-    top: ['top', 'bottom', inlineEnd, inlineStart],
-  };
-
-  const candidateFor = (side: 'left' | 'right' | 'bottom' | 'top') => {
-    const centerX = target.left + target.width / 2 - pw / 2;
-    const centerY = target.top + target.height / 2 - ph / 2;
-    if (side === 'right') {
-      return {
-        rawLeft: target.right + gap,
-        rawTop: clamp(centerY, margin, maxTop),
-        fitsAxis: target.right + gap + pw <= vw - margin,
-      };
-    }
-    if (side === 'left') {
-      return {
-        rawLeft: target.left - gap - pw,
-        rawTop: clamp(centerY, margin, maxTop),
-        fitsAxis: target.left - gap - pw >= margin,
-      };
-    }
-    if (side === 'bottom') {
-      return {
-        rawLeft: clamp(centerX, margin, maxLeft),
-        rawTop: target.bottom + gap,
-        fitsAxis: target.bottom + gap + ph <= vh - margin,
-      };
-    }
-    return {
-      rawLeft: clamp(centerX, margin, maxLeft),
-      rawTop: target.top - gap - ph,
-      fitsAxis: target.top - gap - ph >= margin,
-    };
-  };
-
-  for (const side of orderMap[preferred]) {
-    const candidate = candidateFor(side);
-    if (candidate.fitsAxis) {
-      return {
-        left: clamp(Math.round(candidate.rawLeft), margin, maxLeft),
-        top: clamp(Math.round(candidate.rawTop), margin, maxTop),
-        placement: side,
-        isFallback: false,
-      };
-    }
-  }
-
-  // No side had unobstructed room (e.g. narrow mobile viewport): clamp on preferred vertical side.
-  const fallbackSide = target.top > vh - target.bottom ? 'top' : 'bottom';
-  const fallback = candidateFor(fallbackSide);
-  return {
-    left: clamp(Math.round(fallback.rawLeft), margin, maxLeft),
-    top: clamp(Math.round(fallback.rawTop), margin, maxTop),
-    placement: fallbackSide,
-    isFallback: false,
-  };
+/** Detects whether the shared guided tour overlay is currently active. */
+export function isGuidedTourActive(doc: Document | null | undefined): boolean {
+  if (!doc || typeof doc.querySelector !== 'function') return false;
+  return Boolean(doc.querySelector('[data-tour="tour-spotlight"], [data-tour="tour-popover"]'));
 }
 
 /** Detects whether any external modal/dialog/drawer is open so onboarding yields instead of stacking. */
@@ -560,6 +382,7 @@ export function hasOpenBlockingDialog(doc: Document | null | undefined): boolean
   for (const node of Array.from(dialogs)) {
     const el = node as HTMLElement;
     if (el.hasAttribute('data-onboarding-ui')) continue;
+    if (el.hasAttribute('data-tour')) continue;
     if (el.getAttribute('aria-hidden') === 'true') continue;
     if (el.hasAttribute('inert')) continue;
     if (el.getAttribute('data-state') === 'closed') continue;

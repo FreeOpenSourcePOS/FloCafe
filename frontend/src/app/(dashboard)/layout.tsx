@@ -23,6 +23,7 @@ import { SupportFloCafeButton, SupportFloCafeHost } from '@/components/support/S
 import { SoundAlertCenter } from '@/components/sound/SoundAlertCenter';
 import { soundTransport } from '@/lib/sound/client';
 import AiAssistantPanel from '@/components/ai/AiAssistantPanel';
+import { TourHost } from '@/components/tour/TourHost';
 
 function useIdleAutoLock(): void {
   const token = useAuthStore((s) => s.token);
@@ -108,17 +109,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             {/* Mobile-only app bar: below md the sidebar renders as a Sheet with
                 no opener, so expose the trigger here (Refs #241). */}
             <div className="md:hidden flex items-center px-2 py-1.5 border-b border-border bg-card shrink-0">
-              <SidebarTrigger
-                className="size-8"
-                aria-label="Open navigation"
-                data-onboarding-target="sidebar-trigger"
-              />
+              <SidebarTrigger className="size-8" aria-label="Open navigation" />
               <div className="ms-auto">
                 <SupportFloCafeButton />
               </div>
             </div>
             {!isPos && <GlobalNotifications />}
             <div
+              data-tour="page-content"
               className={
                 isPos
                   ? 'flex-1 min-h-0 flex flex-col overflow-hidden p-4'
@@ -142,6 +140,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         {!isPos && <ProductAnalyticsDialog />}
         <DiagnosticsPromptCard />
         <ConnectPairingPrompt />
+        <TourHost />
       </SidebarProvider>
     </AuthGuard>
   );

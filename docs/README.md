@@ -41,6 +41,7 @@ How the system is put together and why its boundaries sit where they do.
 | [taxation.md](architecture/taxation.md) | The single tax calculation path, category resolution, rounding, and pack activation. |
 | [order-lifecycle.md](architecture/order-lifecycle.md) | Held carts, order pricing, discounts, bill generation, payments, settlement, and refunds. |
 | [cloud-integrations.md](architecture/cloud-integrations.md) | The optional network features, including the integration API and webhooks, what each talks to, and how each degrades offline. |
+| [online-payments.md](architecture/online-payments.md) | Hosted-checkout boundaries, provider verification, credentials, money representation and settings. |
 | [demo-mode.md](architecture/demo-mode.md) | The training environment: how it is selected, what it switches off, its data, and its marking. |
 | [ai-assistant.md](architecture/ai-assistant.md) | Provider isolation, permissions, proposals, attachments, voice, history, and backup exclusions for the optional assistant. |
 
@@ -53,6 +54,7 @@ Contracts a caller must satisfy. Looked up, not read through.
 | [api.md](reference/api.md) | Endpoint reference for the three servers, and the KDS WebSocket contract. |
 | [connect-protocol.md](reference/connect-protocol.md) | The FloConnect contract between a POS, a relay server and a phone: enrollment, pairing, encrypted reports and the settings API. |
 | [gateway-protocol.md](reference/gateway-protocol.md) | The wire contract between a POS and an ordering gateway: enrollment, frames, messages and the relay allow-list. |
+| [payment-providers.md](reference/payment-providers.md) | Generated provider coverage, integration status, currencies, countries and payment methods. |
 | [product-invariants.md](reference/product-invariants.md) | The deliberate product rules, each with where it is enforced and how to verify it. |
 | [roles-and-permissions.md](reference/roles-and-permissions.md) | The in-app UI capability matrix. Not the authorization reference; see the architecture page. |
 | [tax-packs.md](reference/tax-packs.md) | The `CountryPack` schema, the trust model, and the install path. |

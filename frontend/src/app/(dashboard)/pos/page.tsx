@@ -4857,10 +4857,7 @@ export default function POSPage() {
       )}
 
       {showFloor ? (
-        <div
-          data-onboarding-target="pos-workspace"
-          className="flex flex-1 min-h-0 flex-col overflow-hidden px-3 py-2 sm:px-4 sm:py-2.5"
-        >
+        <div className="flex flex-1 min-h-0 flex-col overflow-hidden px-3 py-2 sm:px-4 sm:py-2.5">
           <TableFloorView
             tables={tables}
             unsentItemCount={cart.itemCount()}
@@ -4885,10 +4882,7 @@ export default function POSPage() {
           <PosOnboardingSlot />
         </div>
       ) : (
-        <div
-          data-onboarding-target="pos-workspace"
-          className="flex flex-1 min-h-0 overflow-hidden px-3 py-2 sm:px-4 sm:py-2.5 gap-3 sm:gap-4"
-        >
+        <div className="flex flex-1 min-h-0 overflow-hidden px-3 py-2 sm:px-4 sm:py-2.5 gap-3 sm:gap-4">
           {/* Product Grid — full width on mobile, flex-1 on desktop */}
           <div className="flex-1 min-w-0 h-full flex flex-col">
             <div className="flex-1 min-h-0 flex flex-col">

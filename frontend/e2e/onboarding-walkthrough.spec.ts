@@ -471,104 +471,74 @@ test('Owner first login shows non-blocking Getting Started card and does not blo
   await expect(card).toBeVisible();
 });
 
-test('60-second spotlight tour steps through all 4 stops with Next/Back/Escape and zero clipping across LTR and RTL', async ({
+test('Getting Started launches shared guided tour, yields while tour or POS modal is open, and prevents first-login tour-offer collision', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await startMockedSession(page, { role: 'owner', demo: false });
 
   await page.goto(`${BASE}/pos`);
-  await expect(page.getByTestId('onboarding-card')).toBeVisible();
+  const card = page.getByTestId('onboarding-card');
+  await expect(card).toBeVisible();
 
-  // Opt-in launch of the 4-stop spotlight tour.
+  // First-login coordination: TourOffer (1.5s delay) must NOT stack on top of GettingStartedHost.
+  await page.waitForTimeout(1700);
+  await expect(page.locator('[data-tour="tour-offer"]')).toHaveCount(0);
+
+  // Clicking "Take 60-second tour" launches #1712's shared POS guided tour in Explain mode
+  // and GettingStartedHost yields cleanly while TourHost is active.
   await page.getByTestId('onboarding-start-tour-btn').click();
-  const popover = page.getByTestId('onboarding-tour-popover');
-  await expect(popover).toBeVisible();
-  await expect(page.getByTestId('onboarding-tour-progress')).toContainText('1 / 4');
-  await assertWithinViewport(page, 'onboarding-tour-popover');
+  const popover = page.locator('[data-tour="tour-popover"]');
+  await expect(popover).toBeVisible({ timeout: 10000 });
+  await expect(card).toHaveCount(0);
+  await expect(popover.locator('p').first()).toContainText('1');
 
-  // Verify >= 44px touch target height on primary tour button.
-  const nextBox = await page.getByTestId('onboarding-tour-next-btn').boundingBox();
-  expect(nextBox).not.toBeNull();
-  expect(nextBox!.height).toBeGreaterThanOrEqual(44);
+  // Step Next and Back inside the shared TourHost.
+  await popover.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(popover.locator('p').first()).toContainText('2');
+  await popover.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(popover.locator('p').first()).toContainText('1');
 
-  // Step 1 -> 2 -> 3 -> 4
-  for (const expectedStep of ['2 / 4', '3 / 4', '4 / 4']) {
-    await page.getByTestId('onboarding-tour-next-btn').click();
-    await expect(page.getByTestId('onboarding-tour-progress')).toContainText(expectedStep);
-    await assertWithinViewport(page, 'onboarding-tour-popover');
-    if (await page.getByTestId('onboarding-tour-highlight').isVisible()) {
-      await assertWithinViewport(page, 'onboarding-tour-highlight');
-    }
-  }
-
-  // Back button moves 4 -> 3, then forward to 4 and Done.
-  await page.getByTestId('onboarding-tour-back-btn').click();
-  await expect(page.getByTestId('onboarding-tour-progress')).toContainText('3 / 4');
-  await page.getByTestId('onboarding-tour-next-btn').click();
-  await expect(page.getByTestId('onboarding-tour-progress')).toContainText('4 / 4');
-  await page.getByTestId('onboarding-tour-next-btn').click();
-  await expect(popover).toHaveCount(0);
-
-  // Escape immediately dismisses an active tour and restores keyboard focus to the card button.
-  await page.getByTestId('onboarding-start-tour-btn').click();
-  await expect(popover).toBeVisible();
+  // Escape closes the shared tour, brings GettingStartedHost back, and restores keyboard focus.
   await page.keyboard.press('Escape');
   await expect(popover).toHaveCount(0);
+  await expect(card).toBeVisible();
   await expect(page.getByTestId('onboarding-start-tour-btn')).toBeFocused();
 
-  // Opening a POS modal via keyboard shortcut (?) while tour is open immediately yields the tour
-  // instead of stacking two overlays on top of each other, and closing that modal must not steal
-  // focus back onto the onboarding trigger.
-  await page.getByTestId('onboarding-start-tour-btn').click();
-  await expect(popover).toBeVisible();
+  // Opening a POS modal via keyboard shortcut (?) yields the Getting Started card, exposes an
+  // accessible dialog name, and closing that modal must not steal focus onto the onboarding button.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.keyboard.press('Shift+?');
   const shortcutsModal = page.getByTestId('keyboard-shortcuts-modal');
   await expect(shortcutsModal).toBeVisible();
   await expect(shortcutsModal).toHaveAccessibleName('Keyboard Shortcuts');
-  await expect(popover).toHaveCount(0);
+  await expect(card).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(shortcutsModal).toHaveCount(0);
+  await expect(card).toBeVisible();
   await page.evaluate(async () => {
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
   });
   await expect(page.getByTestId('onboarding-start-tour-btn')).not.toBeFocused();
 
-  // On a short 1024x600 viewport where settings-nav is scrolled below SidebarContent's fold,
-  // stepping to Step 3 scrolls settings-nav into view and highlights it inside the viewport.
-  await page.setViewportSize({ width: 1024, height: 600 });
-  await page.getByTestId('onboarding-start-tour-btn').click();
-  await expect(popover).toBeVisible();
-  await expect(page.getByTestId('onboarding-tour-progress')).toContainText('1 / 4');
-  await page.getByTestId('onboarding-tour-next-btn').click();
-  await expect(page.getByTestId('onboarding-tour-progress')).toContainText('2 / 4');
-  await page.getByTestId('onboarding-tour-next-btn').click();
-  await expect(page.getByTestId('onboarding-tour-progress')).toContainText('3 / 4');
-  await expect(page.getByTestId('onboarding-tour-highlight')).toBeVisible();
-  await assertWithinViewport(page, 'onboarding-tour-highlight');
-  await assertWithinViewport(page, 'onboarding-tour-popover');
-  await page.keyboard.press('Escape');
-  await expect(popover).toHaveCount(0);
-
-  // Verify POS tablet viewport (1024x768) and RTL direction have zero clipping.
+  // Verify RTL direction keeps Getting Started card and shared guided tour free of horizontal overflow.
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.evaluate(() => {
     document.documentElement.setAttribute('dir', 'rtl');
   });
   await page.getByTestId('onboarding-start-tour-btn').click();
-  await expect(popover).toBeVisible();
-  await assertWithinViewport(page, 'onboarding-tour-popover');
+  await expect(popover).toBeVisible({ timeout: 10000 });
   const overflow = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
     clientWidth: document.documentElement.clientWidth,
   }));
   expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth + 1);
-  await page.getByTestId('onboarding-tour-skip-btn').click();
+  await popover.getByRole('button', { name: 'Skip tour', exact: true }).click();
   await expect(popover).toHaveCount(0);
 });
 
-test('Skip / Don’t show again persists across reload and Settings controls reopen guide & tour', async ({
+test('Skip / Don’t show again persists across reload, reopening completed checklist resets steps, and Settings restarts shared tour', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -598,17 +568,42 @@ test('Skip / Don’t show again persists across reload and Settings controls reo
   await page.getByTestId('settings-show-onboarding-btn').click();
   await expect(card).toBeVisible();
 
-  // Dismiss again and restart the 60-second tour directly from Settings; navigates to /pos so
-  // Step 2 highlights pos-workspace cleanly.
+  // Complete all 4 live steps, dismiss via Done, then reopen from Settings -> checklist resets
+  // so the user can actually walk the checklist again cleanly.
+  await page.evaluate(() => {
+    localStorage.setItem(
+      'flo-onboarding-live-v1',
+      JSON.stringify({
+        dismissed: true,
+        collapsed: false,
+        completedSteps: ['explore_pos', 'customize_menu', 'connect_printer', 'try_demo'],
+        tourCompleted: true,
+      }),
+    );
+  });
+  await page.reload();
+  await expect(page.getByTestId('onboarding-replay-card')).toBeVisible();
+  await page.getByTestId('settings-show-onboarding-btn').click();
+  await expect(card).toBeVisible();
+  await expect(page.getByTestId('onboarding-complete-banner')).toHaveCount(0);
+  await expect(page.getByTestId('onboarding-step-explore_pos')).toBeVisible();
+  await expect(page.getByTestId('onboarding-step-explore_pos')).toHaveAttribute(
+    'data-completed',
+    'false',
+  );
+
+  // Dismiss again and restart the guided tour directly from Settings -> launches #1712's POS tour
+  // from Step 1 and navigates to /pos on Step 2.
   await page.getByTestId('onboarding-skip-btn').click();
   await expect(card).toHaveCount(0);
   await page.getByTestId('settings-restart-tour-btn').click();
+  const tourPopover = page.locator('[data-tour="tour-popover"]');
+  await expect(tourPopover).toBeVisible({ timeout: 10000 });
+  await expect(tourPopover.locator('p').first()).toContainText('1');
+  await tourPopover.getByRole('button', { name: 'Next', exact: true }).click();
   await page.waitForURL(/\/pos(?:\/|$)/, { timeout: 15000 });
-  await expect(page.getByTestId('onboarding-tour-popover')).toBeVisible();
-  await expect(page.getByTestId('onboarding-tour-progress')).toContainText('1 / 4');
-  await page.getByTestId('onboarding-tour-next-btn').click();
-  await expect(page.getByTestId('onboarding-tour-progress')).toContainText('2 / 4');
-  await expect(page.getByTestId('onboarding-tour-highlight')).toBeVisible();
+  await expect(tourPopover.locator('p').first()).toContainText('2');
+  await page.keyboard.press('Escape');
 });
 
 test('Onboarding is hidden for Cashier role and on KDS, Customer Display, Setup, and Auth routes', async ({
@@ -767,7 +762,7 @@ test('Demo Mode virtual receipt step waits for an actual receipt before completi
   );
 });
 
-test('Mobile 390x844, tablet 1024x768, dark mode spotlight ring, and SPA revisit collapse stay clean', async ({
+test('Mobile 390x844, tablet 1024x768, dark mode, and SPA revisit collapse stay clean', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -789,31 +784,12 @@ test('Mobile 390x844, tablet 1024x768, dark mode spotlight ring, and SPA revisit
   expect(collapseBox!.x + collapseBox!.width).toBeLessThanOrEqual(390);
   expect(cardBox!.y + cardBox!.height).toBeLessThanOrEqual(cartFabBox!.y + 1);
 
-  // Mobile Step 1 tour falls back cleanly to sidebar-trigger highlight and stays within viewport.
-  await page.getByTestId('onboarding-start-tour-btn').click();
-  await expect(page.getByTestId('onboarding-tour-popover')).toBeVisible();
-  await expect(page.getByTestId('onboarding-tour-highlight')).toBeVisible();
-  await assertWithinViewport(page, 'onboarding-tour-popover');
-  await page.keyboard.press('Escape');
-
-  // Dark mode spotlight ring retains a visible non-zero border (not erased by box-shadow).
+  // Tablet 1024x768 step titles remain untruncated (scrollWidth <= clientWidth) in both light and dark modes.
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.evaluate(() => {
     document.documentElement.classList.add('dark');
   });
-  await page.getByTestId('onboarding-start-tour-btn').click();
-  const highlight = page.getByTestId('onboarding-tour-highlight');
-  await expect(highlight).toBeVisible();
-  const borderWidth = await highlight.evaluate((el) =>
-    Number.parseFloat(window.getComputedStyle(el).borderTopWidth || '0'),
-  );
-  expect(borderWidth).toBeGreaterThanOrEqual(2);
-  await page.keyboard.press('Escape');
-  await page.evaluate(() => {
-    document.documentElement.classList.remove('dark');
-  });
-
-  // Tablet 1024x768 step titles remain untruncated (scrollWidth <= clientWidth).
+  await expect(card).toBeVisible();
   const firstStepTitleClipped = await page
     .getByTestId('onboarding-step-explore_pos')
     .evaluate((btn) => {
@@ -822,6 +798,9 @@ test('Mobile 390x844, tablet 1024x768, dark mode spotlight ring, and SPA revisit
       return titleSpan ? titleSpan.scrollWidth > titleSpan.clientWidth + 1 : false;
     });
   expect(firstStepTitleClipped).toBe(false);
+  await page.evaluate(() => {
+    document.documentElement.classList.remove('dark');
+  });
 
   // SPA revisit: expand pill on /products -> sidebar navigate to /orders -> return to /products
   // must stay collapsed in the StatusBar pill instead of re-expanding.
@@ -833,14 +812,14 @@ test('Mobile 390x844, tablet 1024x768, dark mode spotlight ring, and SPA revisit
   await expect(card).toBeVisible();
 
   await page
-    .locator('[data-onboarding-target="sidebar-nav"]')
+    .getByRole('navigation', { name: 'Menu' })
     .getByRole('link', { name: 'Orders', exact: true })
     .click();
   await page.waitForURL(/\/orders(?:\/|$)/, { timeout: 15000 });
   await expect(card).toHaveCount(0);
 
   await page
-    .locator('[data-onboarding-target="sidebar-nav"]')
+    .getByRole('navigation', { name: 'Menu' })
     .getByRole('link', { name: 'Products', exact: true })
     .click();
   await page.waitForURL(/\/products(?:\/|$)/, { timeout: 15000 });
@@ -891,8 +870,11 @@ test('Demo Mode gates non-POS roles, scopes Cashier tour/steps, and tracks postp
       'Review demo orders',
     );
     await cashierPage.getByTestId('onboarding-start-tour-btn').click();
-    await expect(cashierPage.getByTestId('onboarding-tour-progress')).toContainText('1 / 3');
+    const cashierPopover = cashierPage.locator('[data-tour="tour-popover"]');
+    await expect(cashierPopover).toBeVisible({ timeout: 10000 });
+    await expect(cashierPopover.locator('p').first()).toContainText('1');
     await cashierPage.keyboard.press('Escape');
+    await expect(cashierPopover).toHaveCount(0);
 
     await cashierPage.getByText('Espresso', { exact: true }).first().click();
     await expect(cashierPage.getByTestId('onboarding-step-demo_add_item')).toHaveAttribute(

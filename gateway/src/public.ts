@@ -8,7 +8,12 @@ import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
-import { CHANNEL_LIMITS, type ChannelOrderSubmission } from '../../shared/channel-orders';
+import {
+  CHANNEL_LIMITS,
+  MANUAL_REFERENCE_PATTERN,
+  type ChannelOrderSubmission,
+  type ManualPaymentInstructions,
+} from '../../shared/channel-orders';
 import type { PublicMenu, PublicProduct, SubmitReply } from '../../shared/gateway-protocol';
 import { ASSIST_KINDS, TABLE_QR_TOKEN_PATTERN, type AssistKind } from '../../shared/table-qr';
 import { HttpError, fail, readBody, send } from './http';
@@ -28,6 +33,7 @@ const SUBMIT_COOLDOWN_MS = 15_000;
 const ASSIST_COOLDOWN_MS = 60_000;
 const TERMINAL_STATUSES = new Set(['completed', 'rejected', 'expired', 'cancelled']);
 const MAX_REGISTRY = 20_000;
+const MAX_MANUAL_PAYMENTS = 500;
 const IMAGE_CACHE_BYTES = 64 * 1024 * 1024;
 const IMAGE_TYPES = new Set(['image/webp', 'image/png', 'image/jpeg']);
 const LANGUAGE_FILE = /^[a-z]{2,3}(-[a-z]{2,4})?$/;
@@ -55,6 +61,13 @@ const REFUSALS: Record<string, number> = {
   contact_required: 400,
   invalid_source: 400,
   invalid_table: 400,
+  invalid_reference: 400,
+  invalid_payment_method: 400,
+  invalid_payment_intent: 400,
+  reference_in_use: 409,
+  reference_already_sent: 409,
+  payment_not_open: 409,
+  pay_now_unavailable: 409,
 };
 
 type TokenEntry = { kind: 'table' | 'counter'; tableId: string | null; label: string };
@@ -65,8 +78,11 @@ type Index = {
   products: Map<string, PublicProduct>;
 };
 
+/** What the POS returned for a payment, kept so a resent submission shows the same checkout. */
+type PaymentReply = Pick<SubmitReply, 'checkout_url' | 'expires_at' | 'manual_payment'>;
+
 type SubmitOutcome =
-  | { ok: true; id: string; duplicate: boolean }
+  | { ok: true; id: string; duplicate: boolean; payment: PaymentReply }
   | { ok: false; status: number; code: string };
 
 type RefEntry = {
@@ -77,11 +93,14 @@ type RefEntry = {
   committed: boolean;
   uncertain: boolean;
   inFlight: Promise<SubmitOutcome> | null;
+  payment: PaymentReply;
 };
 
 type Registry = {
   refs: Map<string, RefEntry>;
   orders: Map<string, { tableId: string | null; tokenHash: string; at: number }>;
+  /** Instructions a customer may reopen after a reload; bounded because each holds a QR image. */
+  manual: Map<string, ManualPaymentInstructions>;
   lastSubmit: Map<string, number>;
   lastAssist: Map<string, number>;
   freeReservations: Map<string, number>;
@@ -179,6 +198,7 @@ export class PublicSite {
   private readonly badCodes = new RateLimiter(30, 60_000);
   private readonly assetHits = new RateLimiter(600, 60_000);
   private readonly trackHits = new RateLimiter(120, 60_000);
+  private readonly claimHits = new RateLimiter(10, 60_000);
 
   constructor(
     private readonly hub: Hub,
@@ -244,6 +264,8 @@ export class PublicSite {
       if (route === 'quote') return (await this.quote(request, response, store, ip), true);
       if (route === 'orders') return (await this.submit(request, response, store, ip), true);
       if (route === 'assist') return (await this.assist(request, response, store, ip), true);
+      const claim = /^orders\/([A-Za-z0-9_-]{22})\/payment$/.exec(route);
+      if (claim) return (await this.claimPayment(request, response, store, ip, claim[1]), true);
       const nested = /^orders\/([A-Za-z0-9_-]{22})\/assist$/.exec(route);
       if (nested) return (await this.assist(request, response, store, ip, nested[1]), true);
     }
@@ -312,6 +334,7 @@ export class PublicSite {
       registry = {
         refs: new Map(),
         orders: new Map(),
+        manual: new Map(),
         lastSubmit: new Map(),
         lastAssist: new Map(),
         freeReservations: new Map(),
@@ -491,6 +514,9 @@ export class PublicSite {
       order_number: status?.order_number ?? null,
       updated_at: status?.updated_at ?? null,
       connected: this.hub.connected(store.id),
+      ...(registry.manual.get(token) && !['rejected', 'expired', 'cancelled'].includes(status?.status ?? '')
+        ? { manual_payment: registry.manual.get(token) }
+        : {}),
       can_assist: tableActive && (status === undefined || !TERMINAL_STATUSES.has(status.status)),
     });
   }
@@ -604,7 +630,7 @@ export class PublicSite {
     if (!this.orderHits.hit(ip)) return fail(response, 429, 'rate_limited');
     const body = await this.json(request);
     for (const key of Object.keys(body)) {
-      if (!['token', 'client_ref', 'items', 'customer', 'note'].includes(key)) {
+      if (!['token', 'client_ref', 'items', 'customer', 'note', 'payment_intent', 'manual_method_id'].includes(key)) {
         return fail(response, 400, 'invalid_request');
       }
     }
@@ -626,6 +652,24 @@ export class PublicSite {
     if (note === undefined || name === undefined || phone === undefined) {
       return fail(response, 400, 'invalid_request');
     }
+    const paymentIntent = body.payment_intent ?? 'pay_later';
+    if (paymentIntent !== 'pay_later' && paymentIntent !== 'pay_now') {
+      return fail(response, 400, 'invalid_payment_intent');
+    }
+    const manualMethodId = body.manual_method_id;
+    const payments = found.index.menu.store.payments;
+    if (manualMethodId !== undefined) {
+      if (
+        paymentIntent !== 'pay_now' ||
+        typeof manualMethodId !== 'string' ||
+        !ID_PATTERN.test(manualMethodId) ||
+        !(payments?.manual_methods ?? []).some((method) => method.id === manualMethodId)
+      ) {
+        return fail(response, 400, 'invalid_payment_method');
+      }
+    } else if (paymentIntent === 'pay_now' && !payments?.pay_now) {
+      return fail(response, 409, 'pay_now_unavailable');
+    }
     const { ordering } = found.index.menu.store;
     const counter = found.entry.kind === 'counter';
     const orderType = counter ? 'takeaway' : 'dine_in';
@@ -637,6 +681,8 @@ export class PublicSite {
         customer: { name, phone },
         note,
         items,
+        payment_intent: paymentIntent,
+        manual_method_id: manualMethodId ?? null,
       }),
     );
 
@@ -665,6 +711,7 @@ export class PublicSite {
         order_token: sameKnown.id,
         status: 'received',
         duplicate: true,
+        ...sameKnown.payment,
       });
     }
     if (sameKnown?.inFlight) {
@@ -674,6 +721,7 @@ export class PublicSite {
         order_token: outcome.id,
         status: 'received',
         duplicate: true,
+        ...outcome.payment,
       });
     }
     if (!sameKnown && counter && (!name || (ordering.ask_phone && !phone))) {
@@ -711,6 +759,8 @@ export class PublicSite {
       },
       note,
       items,
+      payment_intent: paymentIntent,
+      ...(typeof manualMethodId === 'string' ? { manual_method_id: manualMethodId } : {}),
     };
 
     this.prune(registry);
@@ -722,6 +772,7 @@ export class PublicSite {
       committed: false,
       uncertain: false,
       inFlight: null,
+      payment: {},
     };
     registry.refs.set(clientRef, entry);
     if (!sameKnown) registry.lastSubmit.set(found.hash, now);
@@ -771,11 +822,18 @@ export class PublicSite {
       if (free && (wasReserved || !duplicate)) {
         this.freeOrders.hit(store.id);
       }
+      const payment: PaymentReply = {
+        ...(result?.checkout_url ? { checkout_url: result.checkout_url } : {}),
+        ...(result?.expires_at ? { expires_at: result.expires_at } : {}),
+        ...(result?.manual_payment ? { manual_payment: result.manual_payment } : {}),
+      };
       entry.committed = true;
       entry.uncertain = false;
       entry.submission = null;
+      entry.payment = payment;
       registry.orders.set(id, { tableId: found.entry.tableId, tokenHash: found.hash, at: now });
-      return { ok: true, id, duplicate };
+      if (result?.manual_payment) this.rememberManual(registry, id, result.manual_payment);
+      return { ok: true, id, duplicate, payment };
     })().finally(() => {
       entry.inFlight = null;
       if (entry.submission && this.clock() - entry.at >= UNCERTAIN_SUBMISSION_MS) {
@@ -790,7 +848,62 @@ export class PublicSite {
       order_token: outcome.id,
       status: 'received',
       duplicate: outcome.duplicate,
+      ...outcome.payment,
     });
+  }
+
+  private rememberManual(
+    registry: Registry,
+    token: string,
+    payment: ManualPaymentInstructions,
+  ): void {
+    registry.manual.delete(token);
+    registry.manual.set(token, payment);
+    while (registry.manual.size > MAX_MANUAL_PAYMENTS) {
+      const oldest = registry.manual.keys().next().value;
+      if (oldest === undefined) break;
+      registry.manual.delete(oldest);
+    }
+  }
+
+  /** The customer says they paid. The POS records the claim; only staff can confirm it. */
+  private async claimPayment(
+    request: IncomingMessage,
+    response: ServerResponse,
+    store: StoreRecord,
+    ip: string,
+    orderToken: string,
+  ): Promise<void> {
+    if (!this.claimHits.hit(ip)) return fail(response, 429, 'rate_limited');
+    const body = await this.json(request);
+    for (const key of Object.keys(body)) {
+      if (key !== 'reference') return fail(response, 400, 'invalid_request');
+    }
+    const registry = this.registry(store.id);
+    const shown = registry.manual.get(orderToken);
+    if (!shown) {
+      this.badCodes.hit(ip);
+      return fail(response, 404, 'unknown_order');
+    }
+    const reference =
+      typeof body.reference === 'string' ? body.reference.trim().replace(/\s+/g, ' ') : '';
+    if (!MANUAL_REFERENCE_PATTERN.test(reference)) return fail(response, 400, 'invalid_reference');
+    let reply;
+    try {
+      reply = await this.hub.request(store.id, 'payment.claim', {
+        gateway_order_id: orderToken,
+        reference,
+      });
+    } catch (error) {
+      if (error instanceof RequestFailed) return fail(response, error.status, error.code);
+      throw error;
+    }
+    if (!reply.ok) {
+      const code = reply.error?.code ?? 'pos_error';
+      return fail(response, REFUSALS[code] ?? reply.error?.status ?? 502, code);
+    }
+    registry.manual.set(orderToken, { ...shown, claimed_reference: reference });
+    send(response, 200, { claimed: true, reference });
   }
 
   private async assist(

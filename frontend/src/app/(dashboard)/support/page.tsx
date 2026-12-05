@@ -278,7 +278,7 @@ export default function SupportPage() {
       </div>
 
       <Tabs value={hub.tab} onValueChange={handleTabChange}>
-        <TabsList>
+        <TabsList data-tour="support-tabs">
           <TabsTrigger value={TICKET_TAB}>{t('menuSubmitTicket')}</TabsTrigger>
           <TabsTrigger value={DIAGNOSTICS_TAB}>{t('tabDiagnostics')}</TabsTrigger>
         </TabsList>

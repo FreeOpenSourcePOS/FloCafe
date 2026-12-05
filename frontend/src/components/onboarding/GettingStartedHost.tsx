@@ -17,17 +17,17 @@ import { Button } from '@/components/ui/button';
 import { useAuthStore } from '@/store/auth';
 import { useCartStore } from '@/store/cart';
 import { isDemoMode } from '@/lib/demo';
-import { tenantCan } from '@/lib/permissions';
 import { normalizePathname } from '@/lib/utils';
 import {
   ONBOARDING_EVENT_DEMO_MODE_CHANGED,
   ONBOARDING_EVENT_DEMO_SIGNAL,
   ONBOARDING_EVENT_OPEN,
-  ONBOARDING_EVENT_START_TOUR,
   dispatchDemoOpenPrints,
   getChecklistSteps,
   hasOpenBlockingDialog,
+  isGuidedTourActive,
   isOnboardingEligible,
+  launchOnboardingTour,
   markOnboardingStepDone,
   readOnboardingState,
   writeOnboardingState,
@@ -36,7 +36,6 @@ import {
   type OnboardingMode,
   type OnboardingModeState,
 } from '@/lib/onboarding';
-import { SpotlightTour } from '@/components/onboarding/SpotlightTour';
 
 type OnboardingKey = keyof AppConfig['Messages']['onboarding'];
 
@@ -146,12 +145,13 @@ export default function GettingStartedHost() {
   const [guideState, setGuideState] = useState<OnboardingModeState>(() =>
     readOnboardingState('live', null),
   );
-  const [tourOpen, setTourOpen] = useState(false);
+  const [guidedTourActive, setGuidedTourActive] = useState(false);
   const [dialogBlocking, setDialogBlocking] = useState(false);
   const [diagnosticsPromptOpen, setDiagnosticsPromptOpen] = useState(false);
   const [expandedForPath, setExpandedForPath] = useState<string | null>(null);
   const [stepsExpandedShort, setStepsExpandedShort] = useState(false);
   const restoreFocusToCardRef = useRef(false);
+  const wasGuidedTourActiveRef = useRef(false);
   const currentTenantRef = useRef(currentTenant);
   useEffect(() => {
     currentTenantRef.current = currentTenant;
@@ -184,7 +184,7 @@ export default function GettingStartedHost() {
   if (eligible !== prevEligible) {
     setPrevEligible(eligible);
     if (!eligible) {
-      setTourOpen(false);
+      setGuidedTourActive(false);
       setDialogBlocking(false);
       setDiagnosticsPromptOpen(false);
     }
@@ -221,7 +221,6 @@ export default function GettingStartedHost() {
       setDemoMode(nextDemo);
       setGuideState(readOnboardingState(nextDemo ? 'demo' : 'live'));
       setExpandedForPath(null);
-      setTourOpen(false);
     };
     window.addEventListener(ONBOARDING_EVENT_DEMO_MODE_CHANGED, handleDemoChange);
     return () => window.removeEventListener(ONBOARDING_EVENT_DEMO_MODE_CHANGED, handleDemoChange);
@@ -235,48 +234,37 @@ export default function GettingStartedHost() {
     });
   };
 
-  // Listen for explicit reopen / restart tour events from Settings & Help.
+  // Listen for explicit reopen events from Settings & Help.
   useEffect(() => {
     const handleOpen = (event: Event) => {
       const detail = (event as CustomEvent<{ mode?: OnboardingMode; state?: OnboardingModeState }>)
         .detail;
       const currentMode: OnboardingMode = detail?.mode ?? (isDemoMode() ? 'demo' : 'live');
+      const nextDemo = currentMode === 'demo';
       restoreFocusToCardRef.current = false;
-      setDemoMode(currentMode === 'demo');
-      setGuideState(detail?.state ?? readOnboardingState(currentMode));
+      setDemoMode(nextDemo);
+      let nextState = detail?.state ?? readOnboardingState(currentMode);
+      const activeSteps = getChecklistSteps(nextDemo, currentTenantRef.current);
+      if (
+        activeSteps.length > 0 &&
+        activeSteps.every((step) => nextState.completedSteps.includes(step.id))
+      ) {
+        nextState = { ...nextState, dismissed: false, collapsed: false, completedSteps: [] };
+        writeOnboardingState(currentMode, nextState);
+      }
+      setGuideState(nextState);
       setDialogBlocking(hasOpenBlockingDialog(document));
+      setGuidedTourActive(isGuidedTourActive(document));
       setDiagnosticsPromptOpen(
         Boolean(document.querySelector('[data-testid="diagnostics-prompt"]')),
       );
       setExpandedForPath(normalizePathname(window.location.pathname));
-      setTourOpen(false);
-    };
-    const handleStartTour = (event: Event) => {
-      const detail = (event as CustomEvent<{ mode?: OnboardingMode; state?: OnboardingModeState }>)
-        .detail;
-      const currentMode: OnboardingMode = detail?.mode ?? (isDemoMode() ? 'demo' : 'live');
-      const blocking = hasOpenBlockingDialog(document);
-      restoreFocusToCardRef.current = false;
-      setDemoMode(currentMode === 'demo');
-      setGuideState(detail?.state ?? readOnboardingState(currentMode));
-      setDialogBlocking(blocking);
-      if (!blocking) {
-        const currentPath = normalizePathname(window.location.pathname);
-        if (currentPath !== '/pos' && tenantCan(currentTenantRef.current, 'pos.use')) {
-          router.push('/pos');
-        }
-        setTourOpen(true);
-      } else {
-        setTourOpen(false);
-      }
     };
     window.addEventListener(ONBOARDING_EVENT_OPEN, handleOpen);
-    window.addEventListener(ONBOARDING_EVENT_START_TOUR, handleStartTour);
     return () => {
       window.removeEventListener(ONBOARDING_EVENT_OPEN, handleOpen);
-      window.removeEventListener(ONBOARDING_EVENT_START_TOUR, handleStartTour);
     };
-  }, [router]);
+  }, []);
 
   // Demo Mode interactive signal listeners (zero polling, client-side events only).
   useEffect(() => {
@@ -313,20 +301,21 @@ export default function GettingStartedHost() {
     }
   }, [demoMode, eligible, hydrated, pathname]);
 
-  // Automatically yield while any blocking modal/dialog/drawer is open so modals never stack.
+  // Automatically yield while any blocking modal/dialog/drawer or guided tour is open.
   useEffect(() => {
-    if (!hydrated || !eligible || (guideState.dismissed && !tourOpen)) return;
+    if (!hydrated || !eligible || guideState.dismissed) return;
     let frame: number | null = null;
     const checkDialogs = () => {
       frame = null;
       const blocking = hasOpenBlockingDialog(document);
+      const tourRunning = isGuidedTourActive(document);
       setDialogBlocking(blocking);
+      setGuidedTourActive(tourRunning);
       setDiagnosticsPromptOpen(
         Boolean(document.querySelector('[data-testid="diagnostics-prompt"]')),
       );
       if (blocking) {
         restoreFocusToCardRef.current = false;
-        setTourOpen(false);
       }
     };
     const scheduleCheck = () => {
@@ -339,19 +328,30 @@ export default function GettingStartedHost() {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['data-state', 'aria-hidden', 'open', 'inert', 'role', 'hidden'],
+      attributeFilter: [
+        'data-state',
+        'data-tour',
+        'aria-hidden',
+        'open',
+        'inert',
+        'role',
+        'hidden',
+      ],
     });
     return () => {
       observer.disconnect();
       if (frame !== null) window.cancelAnimationFrame(frame);
     };
-  }, [eligible, guideState.dismissed, hydrated, tourOpen]);
+  }, [eligible, guideState.dismissed, hydrated]);
 
-  const showCard = hydrated && eligible && !guideState.dismissed && !tourOpen && !dialogBlocking;
+  const showCard =
+    hydrated && eligible && !guideState.dismissed && !guidedTourActive && !dialogBlocking;
 
-  // Restore focus to the card trigger after closing a tour launched from the card.
+  // Restore focus to the card trigger after the shared guided tour closes when launched from the card.
   useEffect(() => {
-    if (tourOpen || !restoreFocusToCardRef.current) return;
+    const tourJustClosed = wasGuidedTourActiveRef.current && !guidedTourActive;
+    wasGuidedTourActiveRef.current = guidedTourActive;
+    if (!tourJustClosed || !restoreFocusToCardRef.current) return;
     restoreFocusToCardRef.current = false;
     if (!showCard) return;
     const raf = window.requestAnimationFrame(() => {
@@ -365,7 +365,7 @@ export default function GettingStartedHost() {
       }
     });
     return () => window.cancelAnimationFrame(raf);
-  }, [showCard, tourOpen]);
+  }, [guidedTourActive, showCard]);
 
   const steps: readonly ChecklistStepDefinition[] = useMemo(
     () => getChecklistSteps(demoMode, currentTenant),
@@ -411,14 +411,11 @@ export default function GettingStartedHost() {
 
   const handleStartTourFromCard = () => {
     restoreFocusToCardRef.current = true;
-    setTourOpen(true);
-  };
-
-  const handleTourClose = (completed: boolean) => {
-    setTourOpen(false);
-    if (completed) {
-      persistState((prev) => ({ ...prev, tourCompleted: true }));
-    }
+    launchOnboardingTour({
+      demoMode,
+      userId: user?.id,
+      restart: allDone,
+    });
   };
 
   const statusBarSlot = showCard && effectiveCollapsed ? statusBarOnboardingSlot : null;
@@ -668,13 +665,6 @@ export default function GettingStartedHost() {
               ? createPortal(expandedCard, posOnboardingSlot)
               : null
             : expandedCard)}
-
-      <SpotlightTour
-        open={tourOpen && !dialogBlocking}
-        demoMode={demoMode}
-        tenant={currentTenant}
-        onClose={handleTourClose}
-      />
     </>
   );
 }

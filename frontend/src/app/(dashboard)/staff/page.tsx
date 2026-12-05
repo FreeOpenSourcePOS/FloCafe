@@ -324,7 +324,7 @@ export default function StaffPage() {
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-2xl font-bold text-foreground">{t('title')}</h1>
         {canManageStaff && (
-          <Button ref={addTriggerRef} onClick={openAdd}>
+          <Button ref={addTriggerRef} data-tour="staff-add" onClick={openAdd}>
             <Plus size={16} className="me-1" /> {t('addButton')}
           </Button>
         )}

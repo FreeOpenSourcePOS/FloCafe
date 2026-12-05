@@ -177,6 +177,10 @@ code list without tokens or links, and printing a slip also needs `printing.exec
 [channel orders](../architecture/order-lifecycle.md#channel-orders) and
 [the API reference](api.md#channel-orders).
 
+**Online payments.** `online-payments.manage` is owner-only by default and controls provider
+credentials, payment availability, verification and checkout settings. Confirming a customer's
+Manual-confirm payment needs `channel-orders.manage` and `payments.take`.
+
 **Integration API.** `integrations.manage` manages keys, webhooks and menu write-back. Granting a key
 a scope also needs the matching staff permission, and the key loses the scope if the accountable
 person loses that permission. See

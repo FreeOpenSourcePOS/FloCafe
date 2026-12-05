@@ -346,6 +346,7 @@ export function QrMenuSettingsTab({
       <SettingsTabShell>
         <div
           data-setting-section="qr-menu-publish"
+          data-tour="settings-qr-publish"
           className="rounded-xl border border-border bg-card p-6"
         >
           <h2 className="text-lg font-semibold">{t('title')}</h2>
@@ -422,6 +423,7 @@ export function QrMenuSettingsTab({
         )}
         <section
           data-setting-section="qr-menu-publish"
+          data-tour="settings-qr-publish"
           className="rounded-xl border border-border bg-card p-6"
         >
           <div className="flex items-center gap-2">

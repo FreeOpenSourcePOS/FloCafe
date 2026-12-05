@@ -321,21 +321,23 @@ and storage helpers from [`frontend/src/lib/onboarding.ts`](../../frontend/src/l
   `/orders` with `orders.read`, `/settings` with `settings.view`, with destination-matched copy, or
   omitted if none are granted). When all checklist steps are done, the card collapses its tiles into
   an emerald completion summary with `Replay tour` and `Done`.
-- **Spotlight tour and stacking.**
-  [`SpotlightTour`](../../frontend/src/components/onboarding/SpotlightTour.tsx) launches only on
-  explicit user action (navigating to `/pos` when restarted from Settings or Support if `pos.use` is
-  granted), walks the stops (`sidebar-nav` with mobile `sidebar-trigger` fallback, `pos-workspace`,
-  `settings-nav` when `settings.view` is granted, and `help-status` in live mode or `demo-banner` in
-  Demo mode) using `popover="manual"`, a click-blocking scrim, and viewport-clamped LTR/RTL
-  placement, closes on Escape, restores keyboard focus on close, and yields automatically whenever
-  another non-onboarding dialog is open (`hasOpenBlockingDialog`). When expanded on `/pos`, the
-  Getting Started strip portals in-flow into `PosOnboardingSlot` inside the product-grid column (or
-  below `TableFloorView` in table-first mode) so it never overlaps POS product cards or reduces
-  `CartPanel` height, collapsing its step grid into a single-row toggle strip on short (`<= 640px`)
-  viewports; on non-`/pos` routes it docks in-flow inside `SidebarInset` directly above
-  [`StatusBar`](../../frontend/src/components/layout/StatusBar.tsx) and defaults to a compact pill
-  inside `StatusBarOnboardingSlot` unless expanded for the current route, navigated via a checklist
-  link, or reopened from Settings or Support (reserving inline-end clearance whenever
+- **Guided tour integration and stacking.** The Getting Started card's tour trigger and
+  [`OnboardingReplayCard`](../../frontend/src/components/onboarding/OnboardingReplayCard.tsx)'s
+  **Restart Quick Tour** control launch the shared guided tour engine (`startTour('pos', mode)` via
+  `launchOnboardingTour` in [`frontend/src/lib/onboarding.ts`](../../frontend/src/lib/onboarding.ts),
+  using `'practice'` in Demo mode and `'explain'` in live mode, clearing saved `'pos'` progress on
+  explicit restart). [`GettingStartedHost`](../../frontend/src/components/onboarding/GettingStartedHost.tsx)
+  yields automatically whenever [`TourHost`](../../frontend/src/components/tour/TourHost.tsx) or any
+  external modal/dialog is open (`isGuidedTourActive` / `hasOpenBlockingDialog`), restores keyboard
+  focus to its trigger when a card-launched tour closes, and `TourHost`'s first-login `TourOffer`
+  defers to `GettingStartedHost` for eligible users so first-login prompts never stack. When expanded
+  on `/pos`, the Getting Started strip portals in-flow into `PosOnboardingSlot` inside the
+  product-grid column (or below `TableFloorView` in table-first mode) so it never overlaps POS
+  product cards or reduces `CartPanel` height, collapsing its step grid into a single-row toggle
+  strip on short (`<= 640px`) viewports; on non-`/pos` routes it docks in-flow inside `SidebarInset`
+  directly above [`StatusBar`](../../frontend/src/components/layout/StatusBar.tsx) and defaults to a
+  compact pill inside `StatusBarOnboardingSlot` unless expanded for the current route, navigated via
+  a checklist link, or reopened from Settings or Support (reserving inline-end clearance whenever
   `DiagnosticsPromptCard` is open).
 - **Persistence and replay.** State is stored per mode in device-local `localStorage` only (no
   database table): `flo-onboarding-live-v1` for live mode and `flo-onboarding-demo-v1` for Demo
@@ -344,10 +346,12 @@ and storage helpers from [`frontend/src/lib/onboarding.ts`](../../frontend/src/l
   it from [`DemoSettingsTab`](../../frontend/src/components/settings/DemoSettingsTab.tsx) clears
   `flo-onboarding-demo-v1` so re-entering Demo mode starts fresh.
   [`OnboardingReplayCard`](../../frontend/src/components/onboarding/OnboardingReplayCard.tsx) in
-  Settings → General (indexed in Settings search under `getting-started`) and Support reopens the
-  guide (`flo:onboarding-open`) or restarts the tour (`flo:onboarding-start-tour`) for eligible
-  users, passing the reopened state in the event payload so storage quota errors cannot block
-  reopening. Strings come from the `onboarding` message namespace.
+  Settings → General (indexed in Settings search under `getting-started`, gated by the same
+  current-mode onboarding eligibility) and Support reopens the guide (`flo:onboarding-open`,
+  resetting `completedSteps` if all active steps are already complete so the checklist can be walked
+  again while preserving partial progress) or restarts the guided POS tour for eligible users,
+  passing the reopened state in the event payload so storage quota errors cannot block reopening.
+  Strings come from the `onboarding` message namespace.
 
 ## The permission model
 
@@ -822,7 +826,7 @@ frontend/src/
 │   ├── dashboard/              Cash close, cash drawer movement, shift open and close
 │   ├── kds/                    Kitchen display, login, tabs and kanban views
 │   ├── layout/                 Title bar, sidebar, status bar, auth guard, theme sync
-│   ├── onboarding/             Getting Started checklist host, spotlight tour, and replay card
+│   ├── onboarding/             Getting Started checklist host and Settings/Support replay card
 │   ├── orders/                 Order card, history grid, refund modal
 │   ├── pos/                    Cart, product grid, payment, number pad, checkout modals,
 │   │                           payment queue drawer, payment ticket modal
@@ -848,15 +852,20 @@ frontend/src/
 │   ├── printer/                Encoders, document builders, warnings, WebUSB bridge,
 │   │                           and the delivery-slip encoder and browser renderer
 │   ├── sound/                  Alert controller, audio engine, kitchen snapshot diff
+│   ├── tour/                   English tour content, progress, and route coverage model
 │   ├── updates/                Beta channel, auto-check, and restart-and-install helpers
 │   ├── api.ts                  The shared axios client for the authenticated pages
 │   ├── api-error.ts            Localized text for a backend error
-│   ├── onboarding.ts           Onboarding eligibility, checklists, tour layout, and storage
+│   ├── onboarding.ts           Onboarding eligibility, checklists, guided tour launch, and storage
 │   └── permissions.ts          tenantCan
 ├── store/                      auth, cart, charges, cloud-attention, held-orders,
 │                               orders-layout, pos-settings, session-events, theme
 └── types/                      Electron bridge declarations and the type-level contract
 ```
+
+## Guided tour
+
+The dashboard layout mounts `TourHost`, which provides the spotlight, keyboard controls, and page tour button. Tour definitions live in `frontend/src/lib/tour/tours.ts`; `data-tour` attributes mark the controls and regions that can be highlighted. The full tour is available from the sidebar user menu, and the AI assistant offers “Show me how” for the current page. Tour explanations are English-only; launcher and controls use the `tour` message catalogue. Practice steps require Demo mode, while explain mode is read-only. `tests/tour-coverage.test.ts` checks dashboard route coverage, settings tabs, unique step ids, and target attributes.
 
 ## Verification
 

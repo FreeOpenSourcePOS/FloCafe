@@ -47,6 +47,8 @@ Object.assign(globalThis, {
 });
 
 const demo = require('../frontend/src/lib/demo') as typeof import('../frontend/src/lib/demo');
+const tourEngine =
+  require('../frontend/src/lib/tour/engine') as typeof import('../frontend/src/lib/tour/engine');
 const onboarding =
   require('../frontend/src/lib/onboarding') as typeof import('../frontend/src/lib/onboarding');
 
@@ -444,8 +446,43 @@ function run(): void {
     'setDemoMode(false) dispatches exact exit payload { demo: false, previous: true }',
   );
 
+  // Reopening an already-completed checklist resets completedSteps so the user can walk it again,
+  // while reopening a partially completed checklist preserves existing progress.
+  onboarding.writeOnboardingState('live', {
+    dismissed: true,
+    collapsed: false,
+    completedSteps: ['explore_pos', 'customize_menu', 'connect_printer', 'try_demo'],
+    tourCompleted: true,
+  });
+  const reopenedCompletedLive = onboarding.reopenOnboardingGuide('live');
+  assert.equal(reopenedCompletedLive.dismissed, false);
+  assert.equal(reopenedCompletedLive.collapsed, false);
+  assert.deepEqual(
+    reopenedCompletedLive.completedSteps,
+    [],
+    'reopening a 4/4 completed live checklist resets completedSteps cleanly',
+  );
+
+  // Restricted Demo cashier (2/2 steps done) resets cleanly when activeStepIds are supplied.
+  onboarding.writeOnboardingState('demo', {
+    dismissed: true,
+    collapsed: false,
+    completedSteps: ['demo_add_item', 'demo_explore_settings'],
+    tourCompleted: false,
+  });
+  const reopenedRestrictedDemo = onboarding.reopenOnboardingGuide('demo', undefined, [
+    'demo_add_item',
+    'demo_explore_settings',
+  ]);
+  assert.equal(reopenedRestrictedDemo.dismissed, false);
+  assert.deepEqual(
+    reopenedRestrictedDemo.completedSteps,
+    [],
+    'reopening a completed restricted Demo checklist resets completedSteps cleanly',
+  );
+
   // QuotaExceededError on setItem must still clear DEMO_ONBOARDING_KEY on exit and still carry
-  // reopened state in dispatchOnboardingOpen / dispatchOnboardingStartTour events.
+  // reopened state in dispatchOnboardingOpen events.
   demo.setDemoMode(true);
   onboarding.writeOnboardingState('demo', {
     dismissed: true,
@@ -474,171 +511,52 @@ function run(): void {
       false,
       'dispatchOnboardingOpen carries undismissed state when storage writes fail',
     );
-
-    dispatchedEvents.length = 0;
-    onboarding.dispatchOnboardingStartTour('live');
-    assert.equal(dispatchedEvents.length, 1);
-    assert.equal(dispatchedEvents[0].type, onboarding.ONBOARDING_EVENT_START_TOUR);
-    assert.equal(
-      (dispatchedEvents[0].detail as { state?: onboarding.OnboardingModeState })?.state?.dismissed,
-      false,
-      'dispatchOnboardingStartTour carries undismissed state when storage writes fail',
-    );
   } finally {
     fakeStorage.setItem = originalSetItem;
   }
   console.log('✓ localStorage persistence, mode isolation, and error fallbacks verified');
 
-  // 3. Tour stops & viewport clamping / RTL mirroring
-  const liveStops = onboarding.getTourStops(false);
-  const demoStops = onboarding.getTourStops(true);
-  assert.equal(liveStops.length, 4);
-  assert.equal(demoStops.length, 4);
-  assert.equal(liveStops[3].target, 'help-status');
-  assert.equal(demoStops[3].target, 'demo-banner');
-  const cashierDemoStops = onboarding.getTourStops(true, makeTenant('cashier', ['pos.use']));
+  // 3. Shared guided tour integration (#1712)
+  backingStore.clear();
+  dispatchedEvents.length = 0;
+  tourEngine.writeProgress('u-1', onboarding.ONBOARDING_GUIDED_TOUR_ID, 'pos-cart');
+  onboarding.launchOnboardingTour({ demoMode: false, userId: 'u-1', restart: true });
   assert.equal(
-    cashierDemoStops.some((stop) => stop.target === 'settings-nav'),
-    false,
-    'staff without settings.view omits settings-nav stop',
+    backingStore.get(tourEngine.OFFER_KEY),
+    'true',
+    'launching tour from Getting Started marks flo-tour-offered so TourOffer does not double-prompt',
   );
-  assert.equal(cashierDemoStops.length, 3);
+  assert.equal(
+    tourEngine.readProgress('u-1', onboarding.ONBOARDING_GUIDED_TOUR_ID),
+    null,
+    'restart: true clears saved tour progress so tour begins from step 1',
+  );
+  assert.deepEqual(dispatchedEvents, [
+    {
+      type: tourEngine.START_EVENT,
+      detail: { id: onboarding.ONBOARDING_GUIDED_TOUR_ID, mode: 'explain' },
+    },
+  ]);
 
-  const assertInsideViewport = (
-    pos: onboarding.TourPopoverPosition,
-    pw: number,
-    ph: number,
-    vw: number,
-    vh: number,
-    label: string,
-  ) => {
-    const effectiveW = Math.min(pw, vw - 24);
-    const effectiveH = Math.min(ph, vh - 24);
-    assert.ok(pos.left >= 12, `${label}: left ${pos.left} >= 12`);
-    assert.ok(pos.top >= 12, `${label}: top ${pos.top} >= 12`);
-    assert.ok(
-      pos.left + effectiveW <= vw - 12,
-      `${label}: right ${pos.left + effectiveW} <= ${vw - 12}`,
-    );
-    assert.ok(
-      pos.top + effectiveH <= vh - 12,
-      `${label}: bottom ${pos.top + effectiveH} <= ${vh - 12}`,
-    );
-  };
+  dispatchedEvents.length = 0;
+  onboarding.launchOnboardingTour({ demoMode: true, userId: 'u-1' });
+  assert.deepEqual(dispatchedEvents, [
+    {
+      type: tourEngine.START_EVENT,
+      detail: { id: onboarding.ONBOARDING_GUIDED_TOUR_ID, mode: 'practice' },
+    },
+  ]);
+  console.log('✓ shared guided tour integration (explain/practice + progress reset) verified');
 
-  // Desktop LTR sidebar on left -> popover places to the right.
-  const ltrSidebar = onboarding.computeTourPopoverPosition({
-    targetRect: { top: 60, left: 0, width: 240, height: 500, right: 240, bottom: 560 },
-    popoverWidth: 336,
-    popoverHeight: 220,
-    viewportWidth: 1280,
-    viewportHeight: 720,
-    dir: 'ltr',
-    preferredSide: 'inline-end',
-  });
-  assert.equal(ltrSidebar.placement, 'right');
-  assert.ok(ltrSidebar.left >= 252);
-  assertInsideViewport(ltrSidebar, 336, 220, 1280, 720, 'desktop LTR sidebar');
-
-  // Desktop RTL sidebar on right -> inline-end mirrors to the left!
-  const rtlSidebar = onboarding.computeTourPopoverPosition({
-    targetRect: { top: 60, left: 1040, width: 240, height: 500, right: 1280, bottom: 560 },
-    popoverWidth: 336,
-    popoverHeight: 220,
-    viewportWidth: 1280,
-    viewportHeight: 720,
-    dir: 'rtl',
-    preferredSide: 'inline-end',
-  });
-  assert.equal(rtlSidebar.placement, 'left');
-  assert.ok(rtlSidebar.left + 336 <= 1040 - 12);
-  assertInsideViewport(rtlSidebar, 336, 220, 1280, 720, 'desktop RTL sidebar');
-
-  // Near right edge in LTR -> flips to left cleanly.
-  const flippedEdge = onboarding.computeTourPopoverPosition({
-    targetRect: { top: 650, left: 1120, width: 150, height: 40, right: 1270, bottom: 690 },
-    popoverWidth: 336,
-    popoverHeight: 220,
-    viewportWidth: 1280,
-    viewportHeight: 720,
-    dir: 'ltr',
-    preferredSide: 'inline-end',
-  });
-  assert.equal(flippedEdge.placement, 'left');
-  assertInsideViewport(flippedEdge, 336, 220, 1280, 720, 'right-edge auto-flip');
-
-  // POS tablet 1024x768 and narrow mobile 360x640 -> zero clipping.
-  const tabletPos = onboarding.computeTourPopoverPosition({
-    targetRect: { top: 48, left: 240, width: 780, height: 630, right: 1020, bottom: 678 },
-    popoverWidth: 336,
-    popoverHeight: 220,
-    viewportWidth: 1024,
-    viewportHeight: 768,
-    dir: 'ltr',
-    preferredSide: 'bottom',
-  });
-  assertInsideViewport(tabletPos, 336, 220, 1024, 768, 'tablet full workspace');
-
-  const mobilePos = onboarding.computeTourPopoverPosition({
-    targetRect: { top: 10, left: 10, width: 340, height: 40, right: 350, bottom: 50 },
-    popoverWidth: 336,
-    popoverHeight: 220,
-    viewportWidth: 360,
-    viewportHeight: 640,
-    dir: 'ltr',
-    preferredSide: 'inline-end',
-  });
-  assertInsideViewport(mobilePos, 336, 220, 360, 640, 'mobile narrow clamp');
-
-  // Missing or zero-size target -> graceful centered fallback.
-  const fallbackNull = onboarding.computeTourPopoverPosition({
-    targetRect: null,
-    popoverWidth: 336,
-    popoverHeight: 220,
-    viewportWidth: 1280,
-    viewportHeight: 720,
-    dir: 'ltr',
-  });
-  assert.equal(fallbackNull.isFallback, true);
-  assert.equal(fallbackNull.placement, 'center');
-  assertInsideViewport(fallbackNull, 336, 220, 1280, 720, 'null target fallback');
-
-  const fallbackZero = onboarding.computeTourPopoverPosition({
-    targetRect: { top: 0, left: 0, width: 0, height: 0, right: 0, bottom: 0 },
-    popoverWidth: 336,
-    popoverHeight: 220,
-    viewportWidth: 1280,
-    viewportHeight: 720,
-    dir: 'rtl',
-  });
-  assert.equal(fallbackZero.isFallback, true);
-  assert.equal(fallbackZero.placement, 'center');
-
-  // Off-screen targets outside the viewport fall back to centered placement.
-  for (const [label, offscreenRect] of [
-    ['below viewport', { top: 760, left: 12, width: 200, height: 36, right: 212, bottom: 796 }],
-    ['above viewport', { top: -60, left: 12, width: 200, height: 36, right: 212, bottom: -24 }],
-    [
-      'right of viewport',
-      { top: 100, left: 1300, width: 200, height: 36, right: 1500, bottom: 136 },
-    ],
-    ['left of viewport', { top: 100, left: -240, width: 200, height: 36, right: -40, bottom: 136 }],
-  ] as const) {
-    const pos = onboarding.computeTourPopoverPosition({
-      targetRect: offscreenRect,
-      popoverWidth: 336,
-      popoverHeight: 220,
-      viewportWidth: 1280,
-      viewportHeight: 720,
-      dir: 'ltr',
-    });
-    assert.equal(pos.isFallback, true, `${label}: falls back to centered`);
-    assert.equal(pos.placement, 'center', `${label}: placement is center`);
-    assertInsideViewport(pos, 336, 220, 1280, 720, label);
-  }
-  console.log('✓ tour positioning, RTL auto-flip, viewport clamping, and fallback verified');
-
-  // 4. Blocking dialog detection
+  // 4. Blocking dialog & guided tour active detection
+  assert.equal(
+    onboarding.isGuidedTourActive({ querySelector: () => null } as unknown as Document),
+    false,
+  );
+  assert.equal(
+    onboarding.isGuidedTourActive({ querySelector: () => ({}) } as unknown as Document),
+    true,
+  );
   const makeDialogEl = (attrs: Record<string, string>) => ({
     hasAttribute: (k: string) => Object.prototype.hasOwnProperty.call(attrs, k),
     getAttribute: (k: string) => attrs[k] ?? null,
@@ -654,6 +572,7 @@ function run(): void {
         makeDialogEl({ role: 'dialog', 'aria-hidden': 'true', inert: '' }),
         makeDialogEl({ role: 'dialog', 'data-state': 'closed' }),
         makeDialogEl({ role: 'dialog', 'data-onboarding-ui': 'tour' }),
+        makeDialogEl({ role: 'dialog', 'data-tour': 'tour-popover' }),
       ]),
     ),
     false,

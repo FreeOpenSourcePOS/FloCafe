@@ -14,11 +14,14 @@ const INTEGRATION_SECRET_RE = /\b(flo_ik_[0-9a-f]{12}_|whsec_)[0-9a-f]{8,}/gi;
 // Gateway credentials, which name their store before the secret.
 const GATEWAY_CREDENTIAL_RE = /\bflo_gw_[0-9a-f]{16}_[A-Za-z0-9_-]{8,}/gi;
 
+const PAYMENT_PROVIDER_SECRET_RE =
+  /\b(?:sk_(?:live|test|sbox)_|rk_(?:live|test)_|rzp_(?:live|test)_|whsec_|FLWSECK(?:_TEST)?-|APP_USR-|TEST-(?=\d{8,}-)|xkeysib-)[A-Za-z0-9._-]{6,}/gi;
+
 // A table code or an order tracking token in a customer page address.
 const CUSTOMER_PAGE_TOKEN_RE = /(\/[to]\/)[A-Za-z0-9_-]{22}\b/g;
 
 const SENSITIVE_KEY_PATTERN =
-  'setup_code|setupCode|x-master-pin|master_pin|masterPin|new_password|current_password|password|new_pin|current_pin|pin|x-api-key|api_key|apiKey|cloud_api_key|cloudApiKey|cloud_device_secret|cloudDeviceSecret|jwt_secret|jwtSecret|access_token|accessToken|refresh_token|refreshToken|id_token|idToken|client_secret|clientSecret|oauth_token|oauthToken|recovery_token|recoveryToken|pairing_token|pairingToken|display_token|displayToken';
+  'setup_code|setupCode|x-master-pin|master_pin|masterPin|new_password|current_password|password|new_pin|current_pin|pin|x-api-key|api_key|apiKey|cloud_api_key|cloudApiKey|cloud_device_secret|cloudDeviceSecret|jwt_secret|jwtSecret|access_token|accessToken|refresh_token|refreshToken|id_token|idToken|client_secret|clientSecret|secretKey|webhookSecret|oauth_token|oauthToken|recovery_token|recoveryToken|pairing_token|pairingToken|display_token|displayToken';
 
 const QUOTED_KEY_VALUE_RE = new RegExp(
   `(\\b(?:${SENSITIVE_KEY_PATTERN})\\b["']?\\s*[:=]\\s*)(["'])(?:\\\\.|(?!\\2)[^\\\\])*\\2`,
@@ -37,6 +40,7 @@ export function sanitizeLogTail(text: string): string {
     .replace(JWT_TOKEN_RE, '[REDACTED]')
     .replace(INTEGRATION_SECRET_RE, '$1[REDACTED]')
     .replace(GATEWAY_CREDENTIAL_RE, 'flo_gw_[REDACTED]')
+    .replace(PAYMENT_PROVIDER_SECRET_RE, '[REDACTED]')
     .replace(CUSTOMER_PAGE_TOKEN_RE, '$1[REDACTED]')
     .replace(AUTH_HEADER_RE, '$1[REDACTED]')
     .replace(BEARER_TOKEN_RE, '$1[REDACTED]')

@@ -16,10 +16,11 @@ const net = require('net');
 const { EventEmitter } = require('events');
 const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-gateway-'));
 const gatewayData = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-gateway-data-'));
+const electronApp = { isPackaged: true, getPath: () => userData, getVersion: () => '9.9.9-test' };
 Module._load = function (request: string, parent: unknown, isMain: boolean) {
   if (request === 'electron')
     return {
-      app: { isPackaged: true, getPath: () => userData, getVersion: () => '9.9.9-test' },
+      app: electronApp,
       safeStorage: {
         isEncryptionAvailable: () => true,
         encryptString: (value: string) => Buffer.from(`enc:${value}`, 'utf8'),
@@ -1155,6 +1156,222 @@ async function main() {
   reply = await gateway.hub.request(record.id, 'order.quote', { order_type: 'nope', items: [] });
   assertEqualOrThrow(reply.error?.code, 'invalid_order_type', 'a bad order type');
 
+  // Pay now without a usable checkout is refused before an inbox order exists.
+  const inboxBefore = one('SELECT COUNT(*) AS n FROM channel_orders').n;
+  reply = await gateway.hub.request(
+    record.id,
+    'order.submit',
+    submission({
+      gateway_order_id: 'hosted-gw-1',
+      order_type: 'takeaway',
+      table_id: null,
+      payment_intent: 'pay_now',
+    }),
+  );
+  assertEqualOrThrow(
+    reply.error?.code,
+    'pay_now_unavailable',
+    'an unavailable checkout is refused',
+  );
+  assertEqualOrThrow(
+    one('SELECT COUNT(*) AS n FROM channel_orders').n,
+    inboxBefore,
+    'and leaves no inbox order behind',
+  );
+
+  // A checkout that cannot be created leaves no live order behind a failed submission.
+  electronApp.isPackaged = false;
+  db_.upsertSettings({ online_payment_provider: 'simulator', online_payment_enabled: '1' });
+  const simulatorProvider = require('../main/services/online-payments/providers').paymentProvider(
+    'simulator',
+  );
+  const realCreate = simulatorProvider.createCheckout.bind(simulatorProvider);
+  simulatorProvider.createCheckout = async () => {
+    throw new Error('provider_down');
+  };
+  reply = await gateway.hub.request(
+    record.id,
+    'order.submit',
+    submission({
+      gateway_order_id: 'hosted-gw-fail',
+      source: 'orderflow:uber-eats',
+      order_type: 'takeaway',
+      table_id: null,
+      payment_intent: 'pay_now',
+    }),
+  );
+  simulatorProvider.createCheckout = realCreate;
+  db_.upsertSettings({ online_payment_provider: '', online_payment_enabled: '0' });
+  electronApp.isPackaged = true;
+  assertEqualOrThrow(reply.error?.code, 'pay_now_unavailable', 'the customer is told it failed');
+  assertEqualOrThrow(
+    one(`SELECT status AS s FROM channel_orders WHERE gateway_order_id = 'hosted-gw-fail'`)?.s,
+    'expired',
+    'and the entry is not left live for staff',
+  );
+
+  // A webhook the POS refuses for good cannot block the queue; the simulator is not served.
+  const junk = await asStore('POST', `/webhooks/simulator/${record.id}`, {
+    headers: { 'x-flo-simulator-signature': 'bad' },
+    body: { id: 'evt-junk', reference: 'flo-none', state: 'succeeded' },
+  });
+  assertEqualOrThrow(junk.status, 202, 'a webhook is accepted for delivery');
+  await gateway.webhooks.flush(record.id);
+  assertEqualOrThrow(
+    gateway.webhooks.pending(record.id),
+    0,
+    'a webhook the POS refused is not kept',
+  );
+  assertEqualOrThrow(
+    (await asStore('POST', `/webhooks/not-a-provider/${record.id}`, { body: { id: 'x' } })).status,
+    404,
+    'a provider outside the registry is refused',
+  );
+  assertEqualOrThrow(
+    (
+      await asStore('POST', `/webhooks/simulator/${record.id}`, {
+        body: { pad: 'x'.repeat(70_000) },
+      })
+    ).status,
+    413,
+    'a body beyond what a provider sends is refused',
+  );
+
+  // Held webhooks survive a restart, are sent once and in order, and are bounded.
+  const { WebhookRelay } = require('../gateway/src/webhooks');
+  const relayDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-relay-'));
+  let online = false;
+  const delivered: string[] = [];
+  let release: () => void = () => undefined;
+  const makeRelay = (reply: () => Promise<boolean>) =>
+    new WebhookRelay(
+      relayDir,
+      () => online,
+      async (_store: string, hook: any) => {
+        delivered.push(hook.body_base64);
+        return reply();
+      },
+    );
+  const hook = (body: string) => ({
+    provider_id: 'simulator',
+    body_base64: body,
+    headers: {},
+    queuedAt: Date.now(),
+  });
+  const relayFirst = makeRelay(async () => true);
+  assertOrThrow(
+    relayFirst.accept('s1', hook('one')),
+    'a webhook is heldCount while the POS is away',
+  );
+  assertOrThrow(relayFirst.accept('s1', hook('two')), 'a second one too');
+  const restarted = makeRelay(
+    () => new Promise<boolean>((resolve) => (release = () => resolve(true))),
+  );
+  assertEqualOrThrow(restarted.pending('s1'), 2, 'both survive a restart');
+  const bulky = hook('x'.repeat(100_000));
+  let heldBig = 0;
+  while (restarted.accept('s3', bulky)) heldBig++;
+  const reloaded = makeRelay(async () => true);
+  assertOrThrow(
+    heldBig > 0 && !reloaded.accept('s3', bulky),
+    'the per-store byte budget still counts what was held before a restart',
+  );
+  reloaded.forget('s3');
+  online = true;
+  const run1 = restarted.flush('s1');
+  assertOrThrow(run1 === restarted.flush('s1'), 'callers share one delivery loop');
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assertEqualOrThrow(delivered.join(), 'one', 'a slow POS is asked about one entry at a time');
+  release();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  release();
+  await run1;
+  assertEqualOrThrow(delivered.join(), 'one,two', 'each is sent exactly once, in order');
+  assertEqualOrThrow(restarted.pending('s1'), 0, 'and removed once the POS replied');
+  assertEqualOrThrow(fs.readdirSync(path.join(relayDir, 's1')).length, 0, 'including its file');
+  const retrying = makeRelay(async () => false);
+  retrying.accept('s2', hook('keep'));
+  await retrying.flush('s2');
+  assertEqualOrThrow(retrying.pending('s2'), 1, 'an entry the POS did not answer for stays hook');
+  online = false;
+  const big = hook('x'.repeat(64 * 1024));
+  let heldCount = 0;
+  while (retrying.hasRoom('s3') && retrying.accept('s3', big)) heldCount += 1;
+  assertOrThrow(heldCount > 5 && heldCount < 40, `a store's budget is bounded (${heldCount} hook)`);
+  let filled = 0;
+  for (let index = 0; index < 24; index += 1) {
+    while (retrying.hasRoom(`g${index}`) && retrying.accept(`g${index}`, big)) filled += 1;
+  }
+  assertOrThrow(
+    filled * 64 * 1024 <= 32 * 1024 * 1024,
+    `the gateway as a whole is bounded (${filled} hook)`,
+  );
+  assertEqualOrThrow(retrying.hasRoom('g23'), false, 'and refuses more once its budget is spent');
+  const simulatorPage = await asStore('GET', '/simulator/checkout/flo-none?order=x');
+  assertOrThrow(
+    simulatorPage.status !== 200 && !String(simulatorPage.body).includes('Simulator checkout'),
+    'the public gateway does not serve the simulator unless it is enabled',
+  );
+  const simulatorPay = await asStore('POST', '/simulator/checkout/flo-none');
+  assertOrThrow(simulatorPay.status !== 303, 'and the simulator cannot be paid through it');
+
+  // Manual-confirm payment: instructions, a claim, and no automatic payment.
+  const manualMethod = require('../main/services/online-payments/manual').saveManualMethod({
+    name: 'Bank transfer',
+    instructions: 'Send to IBAN 1',
+  });
+  const manualOrder = submission({
+    gateway_order_id: 'manual-gw-1',
+    source: 'orderflow:uber-eats',
+    order_type: 'takeaway',
+    table_id: null,
+    payment_intent: 'pay_now',
+    manual_method_id: manualMethod.id,
+  });
+  reply = await gateway.hub.request(record.id, 'order.submit', manualOrder);
+  assertEqualOrThrow(reply.ok, true, `manual submit: ${JSON.stringify(reply)}`);
+  assertEqualOrThrow(
+    reply.payload.manual_payment.name,
+    'Bank transfer',
+    'the customer gets the instructions',
+  );
+  assertEqualOrThrow(reply.payload.checkout_url, undefined, 'and no provider checkout');
+  assertEqualOrThrow(
+    (await buildPublicMenu()).store.payments.manual_methods[0].id,
+    manualMethod.id,
+    'the public menu lists the method',
+  );
+  reply = await gateway.hub.request(record.id, 'payment.claim', {
+    gateway_order_id: 'manual-gw-1',
+    reference: 'x',
+  });
+  assertEqualOrThrow(reply.error?.code, 'invalid_reference', 'a bad reference is refused');
+  const billsBeforeClaim = one('SELECT COUNT(*) AS n FROM bills').n;
+  reply = await gateway.hub.request(record.id, 'payment.claim', {
+    gateway_order_id: 'manual-gw-1',
+    reference: 'GW-REF-0001',
+  });
+  assertEqualOrThrow(reply.ok, true, `claim: ${JSON.stringify(reply)}`);
+  const manualRow = one(`SELECT * FROM channel_orders WHERE gateway_order_id = 'manual-gw-1'`);
+  assertEqualOrThrow(
+    manualRow.payment_state,
+    'pay_now_pending',
+    'a claim never marks the order paid',
+  );
+  assertEqualOrThrow(
+    one(
+      `SELECT customer_reference AS r FROM online_payment_attempts WHERE channel_order_id = ?`,
+      manualRow.id,
+    ).r,
+    'GW-REF-0001',
+    'it only records the reference for staff',
+  );
+  assertEqualOrThrow(
+    one('SELECT COUNT(*) AS n FROM bills').n,
+    billsBeforeClaim,
+    'no bill was created',
+  );
+
   // API relay: off until the owner opens it.
   const store = { port, host: DOMAIN };
   const relay = (
@@ -1513,7 +1730,13 @@ async function main() {
   }
 
   // Restore via backup invalidates enrollment and closes connection.
+  db_.upsertSettings({ online_payment_enabled: '1' });
   db().transaction(() => db_.invalidateIntegrationCredentials(db()))();
+  assertEqualOrThrow(
+    one(`SELECT value FROM settings WHERE key = 'online_payment_enabled'`).value,
+    '0',
+    'a restore switches Pay now off',
+  );
   assertEqualOrThrow(readGatewaySettings().storeId, null, 'a restore clears the enrollment');
   gatewayConnector.reconcile();
   await until('and the connection closes', () => !gateway.hub.connected(newStoreId));

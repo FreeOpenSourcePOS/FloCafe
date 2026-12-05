@@ -11,9 +11,9 @@ The phone link for live reports is a separate connection with its own server, de
 
 ## Roles
 
-| Party   | Does                                                                                                                                                                                  |
-| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| POS     | Holds the one WebSocket, owns every order, price and menu rule, and answers the gateway's requests from an allow-list. Nothing on the POS accepts a connection from the internet.     |
+| Party | Does |
+| --- | --- |
+| POS | Holds the one WebSocket, owns every order, price and menu rule, and answers the gateway's requests from an allow-list. Nothing on the POS accepts a connection from the internet. |
 | Gateway | Authenticates the POS, checks the store's domain, serves the public paths, keeps the last menu the POS sent, and relays requests to the POS. It never prices an order or decides one. |
 
 The gateway is trusted to carry orders, not to decide them. A submitted order only reaches the
@@ -50,16 +50,16 @@ Comparing a credential or setup code never depends on how many characters match.
 
 These go to the gateway's own host, `GATEWAY_HOST`. On any other host they answer `404`.
 
-| Request                          | Auth                                   | Answer                                                                                                                                                                                                   |
-| -------------------------------- | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /v1/enroll`                | setup code, or none on an open gateway | `201` `{ store_id, domain, plan, credential, dns }`; `400` `invalid_domain` or `domain_required`; `401` `invalid_setup_code`; `409` `domain_taken`; `429`; `503` `enrollment_disabled` or `gateway_full` |
-| `GET /v1/pos/status`             | credential                             | `{ domain, plan, dns, tls, connected, last_seen, checked_at, detail }`                                                                                                                                   |
-| `POST /v1/pos/verify`            | credential                             | Runs the domain checks and answers like status. `429` `verify_too_soon`; `503` `gateway_full`                                                                                                            |
-| `DELETE /v1/pos/enrollment`      | credential                             | `{ revoked: true }`. Closes the connection and forgets the store.                                                                                                                                        |
-| `GET /v1/tls/allow?domain=&key=` | `GATEWAY_TLS_ASK_KEY`                  | `200` when the domain is verified or is the gateway's own host, else `403`. For the TLS proxy's on-demand certificate check.                                                                             |
-| `GET /v1/admin/stores`           | `GATEWAY_ADMIN_TOKEN`                  | `{ stores }`: domain, plan, checks, whether connected. No secrets.                                                                                                                                       |
-| `PUT /v1/admin/plan`             | `GATEWAY_ADMIN_TOKEN`                  | Body `{ domain, plan }`, `plan` being `free` or `paid`.                                                                                                                                                  |
-| `GET /healthz`                   | none                                   | `{ ok: true }`                                                                                                                                                                                           |
+| Request | Auth | Answer |
+| --- | --- | --- |
+| `POST /v1/enroll` | setup code, or none on an open gateway | `201` `{ store_id, domain, plan, credential, dns }`; `400` `invalid_domain` or `domain_required`; `401` `invalid_setup_code`; `409` `domain_taken`; `429`; `503` `enrollment_disabled` or `gateway_full` |
+| `GET /v1/pos/status` | credential | `{ domain, plan, dns, tls, connected, last_seen, checked_at, detail }` |
+| `POST /v1/pos/verify` | credential | Runs the domain checks and answers like status. `429` `verify_too_soon`; `503` `gateway_full` |
+| `DELETE /v1/pos/enrollment` | credential | `{ revoked: true }`. Closes the connection and forgets the store. |
+| `GET /v1/tls/allow?domain=&key=` | `GATEWAY_TLS_ASK_KEY` | `200` when the domain is verified or is the gateway's own host, else `403`. For the TLS proxy's on-demand certificate check. |
+| `GET /v1/admin/stores` | `GATEWAY_ADMIN_TOKEN` | `{ stores }`: domain, plan, checks, whether connected. No secrets. |
+| `PUT /v1/admin/plan` | `GATEWAY_ADMIN_TOKEN` | Body `{ domain, plan }`, `plan` being `free` or `paid`. |
+| `GET /healthz` | none | `{ ok: true }` |
 
 `dns` and `tls` are `unknown`, `pending`, `ok` or `failed`. The gateway is the authority on both.
 
@@ -105,13 +105,13 @@ Offline mode or Demo mode is on, or before the owner has enrolled.
 
 ### Messages the POS sends
 
-| Type            | Payload                                                                                                   | Reply                                                                                         |
-| --------------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `hello`         | `protocol`, `app_version`, `capabilities` (`orders`, and `api` when the owner allowed it), `menu_version` | `protocol`, `domain`, `resync`, `server_time`. `resync` asks the POS to send a full snapshot. |
-| `menu.snapshot` | `version`, `menu`                                                                                         | `ok`                                                                                          |
-| `menu.delta`    | `base_version`, `version`, optional `store`, `changes`                                                    | `ok`, or `base_mismatch` (send a snapshot) or `invalid_payload`                               |
-| `store.status`  | `accepting`, `paused`                                                                                     | `ok`                                                                                          |
-| `order.status`  | `gateway_order_id`, `status`, `reason`, `display_number`, `order_number`, `updated_at`                    | `ok`                                                                                          |
+| Type | Payload | Reply |
+| --- | --- | --- |
+| `hello` | `protocol`, `app_version`, `capabilities` (`orders`, and `api` when the owner allowed it), `menu_version` | `protocol`, `domain`, `resync`, `server_time`. `resync` asks the POS to send a full snapshot. |
+| `menu.snapshot` | `version`, `menu` | `ok` |
+| `menu.delta` | `base_version`, `version`, optional `store`, `changes` | `ok`, or `base_mismatch` (send a snapshot) or `invalid_payload` |
+| `store.status` | `accepting`, `paused` | `ok` |
+| `order.status` | `gateway_order_id`, `status`, `reason`, `display_number`, `order_number`, `updated_at` | `ok` |
 
 After `hello` the POS sends a snapshot when asked to or when it has none, then `store.status`, then
 the status of every gateway order from the last 48 hours that the gateway has not acknowledged.
@@ -136,16 +136,16 @@ learns nothing about the customer from it.
 
 ### Messages the gateway sends
 
-| Type              | Payload                                                                                                                                                                                              | Reply                                                                                                                                                                        |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `order.submit`    | an order: `gateway_order_id`, `source`, `order_type`, `table_id`, `customer`, `note`, `items`, optional `payment_intent` (`pay_later` or `pay_now`) and, with `pay_now`, optional `manual_method_id` | `{ status, duplicate }` once the order is written to the inbox, plus `checkout_url` and `expires_at` for a provider checkout or `manual_payment` for a Manual-confirm method |
-| `order.quote`     | `order_type`, `items`                                                                                                                                                                                | `{ currency, fraction_digits, subtotal, tax, total, lines }`                                                                                                                 |
-| `api.request`     | `method`, `path`, `query`, `headers`, `body_base64`, optional `client_id`                                                                                                                            | `{ status, headers, body_base64 }`                                                                                                                                           |
-| `payment.claim`   | `gateway_order_id`, `reference`                                                                                                                                                                      | `{ claimed, reference, expires_at }`; refusals `invalid_reference`, `unknown_order`, `payment_not_open`, `reference_already_sent`, `reference_in_use`                        |
-| `webhook.forward` | `provider_id`, `body_base64`, `headers` (the raw provider webhook)                                                                                                                                   | `{ duplicate, status }` after the POS verifies the signature and re-fetches the payment                                                                                      |
-| `table.assist`    | `request_id`, `kind` (`call_waiter` or `request_bill`), `table_id`                                                                                                                                   | `{ duplicate }`; refusals `assist_disabled`, `table_unavailable`, `inbox_full`                                                                                               |
-| `image.get`       | `product_id`, `version`                                                                                                                                                                              | `{ version, content_type, data_base64 }`: a photo of at most 400 KiB as `webp`, `png` or `jpeg`; `404` `not_found`                                                           |
-| `ping`            | `{}`                                                                                                                                                                                                 | `{}`                                                                                                                                                                         |
+| Type | Payload | Reply |
+| --- | --- | --- |
+| `order.submit` | an order: `gateway_order_id`, `source`, `order_type`, `table_id`, `customer`, `note`, `items`, optional `payment_intent` (`pay_later` or `pay_now`) and, with `pay_now`, optional `manual_method_id` | `{ status, duplicate }` once the order is written to the inbox, plus `checkout_url` and `expires_at` for a provider checkout or `manual_payment` for a Manual-confirm method |
+| `order.quote` | `order_type`, `items` | `{ currency, fraction_digits, subtotal, tax, total, lines }` |
+| `api.request` | `method`, `path`, `query`, `headers`, `body_base64`, optional `client_id` | `{ status, headers, body_base64 }` |
+| `payment.claim` | `gateway_order_id`, `reference` | `{ claimed, reference, expires_at }`; refusals `invalid_reference`, `unknown_order`, `payment_not_open`, `reference_already_sent`, `reference_in_use` |
+| `webhook.forward` | `provider_id`, `body_base64`, `headers` (the raw provider webhook) | `{ duplicate, status }` after the POS verifies the signature and re-fetches the payment |
+| `table.assist` | `request_id`, `kind` (`call_waiter` or `request_bill`), `table_id` | `{ duplicate }`; refusals `assist_disabled`, `table_unavailable`, `inbox_full` |
+| `image.get` | `product_id`, `version` | `{ version, content_type, data_base64 }`: a photo of at most 400 KiB as `webp`, `png` or `jpeg`; `404` `not_found` |
+| `ping` | `{}` | `{}` |
 
 **Submitting.** The POS replies only after the order is durably in the inbox. The same
 `gateway_order_id` always returns the order already held with `duplicate: true`, so a resend after a
@@ -225,20 +225,20 @@ has acknowledged the current status, which the POS records per order. A request 
 A store's domain is served only when its checks passed. Any other host answers `404`, and the
 management paths do not exist on a store's domain.
 
-| Request                                                     | Answer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /`, `GET /t/<code>`, `GET /o/<order>`                  | The ordering page, one static document for all three. `<code>` and `<order>` are 22 URL-safe characters or the path is `404`.                                                                                                                                                                                                                                                                                                                                                                                             |
-| `GET /assets/order.js`, `order.css`, `i18n/<language>.json` | The page's script, styles and words. Nothing else under `/assets/`.                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `GET /api/v1/status`                                        | `{ connected, accepting, paused }`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `GET /api/v1/menu`                                          | `{ version, ordering_available, paused, menu }`, or `503` before the POS has sent a menu. The table list and the code hashes are left out. The menu stays available while the POS is away; `ordering_available` is false then.                                                                                                                                                                                                                                                                                            |
-| `GET /api/v1/table/<code>`                                  | `{ kind, label, closed, call_waiter, request_bill, ask_name, ask_phone, name_required, phone_required, pay_note }`. `closed` is `null`, `menu_only`, `offline`, `paused` or `closed`. `404` `unknown_code`.                                                                                                                                                                                                                                                                                                               |
-| `GET /api/v1/images/<product>?v=<version>`                  | The photo, fetched from the POS once per version and cached by the gateway (64 MiB in all).                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `POST /api/v1/quote`                                        | `{ token, items }` → the POS's `order.quote` reply.                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `POST /api/v1/orders`                                       | `{ token, client_ref, items, customer?, note?, payment_intent?, manual_method_id? }` → `201` `{ order_token, status, duplicate, checkout_url?, expires_at?, manual_payment? }`. The same `client_ref` with the same request returns the same order and payment details; a different request, payment choice included, answers `409` `client_ref_conflict`. `manual_method_id` must be one the menu offers and needs `pay_now`; `pay_now` without a method needs the store to offer Pay now (`409` `pay_now_unavailable`). |
-| `GET /api/v1/orders/<order>`                                | `{ status, reason, display_number, order_number, updated_at, connected, can_assist, manual_payment? }`. The gateway keeps the most recent 500 `manual_payment` instructions in memory so a reload can show them again.                                                                                                                                                                                                                                                                                                    |
-| `POST /api/v1/orders/<order>/payment`                       | `{ reference }` → `payment.claim`. `reference` is 3 to 64 letters, digits, spaces or any of `.`, `_`, `:`, `/`, `#`, `-`. Limited to 10 requests a minute per address.                                                                                                                                                                                                                                                                                                                                                    |
-| `POST /api/v1/assist`, `POST /api/v1/orders/<order>/assist` | `{ token, kind }` or `{ kind }` → `table.assist`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `/api/integrations/v1/*`                                    | Relayed as `api.request`. Answers `404` `api_disabled` unless the POS advertised `api`, `503` `pos_offline` when it is away.                                                                                                                                                                                                                                                                                                                                                                                              |
+| Request | Answer |
+| --- | --- |
+| `GET /`, `GET /t/<code>`, `GET /o/<order>` | The ordering page, one static document for all three. `<code>` and `<order>` are 22 URL-safe characters or the path is `404`. |
+| `GET /assets/order.js`, `order.css`, `i18n/<language>.json` | The page's script, styles and words. Nothing else under `/assets/`. |
+| `GET /api/v1/status` | `{ connected, accepting, paused }` |
+| `GET /api/v1/menu` | `{ version, ordering_available, paused, menu }`, or `503` before the POS has sent a menu. The table list and the code hashes are left out. The menu stays available while the POS is away; `ordering_available` is false then. |
+| `GET /api/v1/table/<code>` | `{ kind, label, closed, call_waiter, request_bill, ask_name, ask_phone, name_required, phone_required, pay_note }`. `closed` is `null`, `menu_only`, `offline`, `paused` or `closed`. `404` `unknown_code`. |
+| `GET /api/v1/images/<product>?v=<version>` | The photo, fetched from the POS once per version and cached by the gateway (64 MiB in all). |
+| `POST /api/v1/quote` | `{ token, items }` → the POS's `order.quote` reply. |
+| `POST /api/v1/orders` | `{ token, client_ref, items, customer?, note?, payment_intent?, manual_method_id? }` → `201` `{ order_token, status, duplicate, checkout_url?, expires_at?, manual_payment? }`. The same `client_ref` with the same request returns the same order and payment details; a different request, payment choice included, answers `409` `client_ref_conflict`. `manual_method_id` must be one the menu offers and needs `pay_now`; `pay_now` without a method needs the store to offer Pay now (`409` `pay_now_unavailable`). |
+| `GET /api/v1/orders/<order>` | `{ status, reason, display_number, order_number, updated_at, connected, can_assist, manual_payment? }`. The gateway keeps the most recent 500 `manual_payment` instructions in memory so a reload can show them again. |
+| `POST /api/v1/orders/<order>/payment` | `{ reference }` → `payment.claim`. `reference` is 3 to 64 letters, digits, spaces or any of `.`, `_`, `:`, `/`, `#`, `-`. Limited to 10 requests a minute per address. |
+| `POST /api/v1/assist`, `POST /api/v1/orders/<order>/assist` | `{ token, kind }` or `{ kind }` → `table.assist`. |
+| `/api/integrations/v1/*` | Relayed as `api.request`. Answers `404` `api_disabled` unless the POS advertised `api`, `503` `pos_offline` when it is away. |
 
 A customer's request carries a code or an order token and never a price, a name for a product or any
 field not listed; items name products, variants and add-ons by id and a quantity. A body must be JSON

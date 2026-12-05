@@ -43,24 +43,24 @@ npm start
 Keep the two secrets in your service manager's environment, not in a repository. Give the enrollment
 token to store owners as their setup code; anyone who holds it can enroll or take over a domain.
 
-| Variable                           | Meaning                                                                                                                                |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `GATEWAY_HOST`                     | The gateway's own host name. Required. Store domains CNAME to it.                                                                      |
-| `GATEWAY_PORT`                     | Port to listen on. Default `8787`.                                                                                                     |
-| `GATEWAY_BIND`                     | Address to listen on. Default `127.0.0.1`, for a proxy on the same machine.                                                            |
-| `GATEWAY_DATA_DIR`                 | Where `stores.json` lives. Default `./data`. Keep it private.                                                                          |
-| `GATEWAY_ENROLLMENT_TOKEN`         | The setup code, at least 24 characters. Leave it unset to turn enrollment off.                                                         |
-| `GATEWAY_TLS_ASK_KEY`              | At least 24 characters. The proxy presents it when it asks whether to issue a certificate. Leave it unset to refuse all such requests. |
-| `GATEWAY_TRUST_PROXY`              | `true` when one trusted proxy sets `X-Forwarded-For`. Otherwise the socket address is the client address.                              |
-| `GATEWAY_PUBLIC_IPS`               | Comma-separated addresses a store domain may use instead of a CNAME, for example for an apex domain.                                   |
-| `GATEWAY_OPEN_ENROLLMENT`          | `true` lets any store enroll with no setup code, on the free plan, three an hour per address. Default off.                             |
-| `GATEWAY_FREE_DOMAIN`              | Free names are `<name>-<four characters>.<this>`. You own the wildcard DNS for it. Unset means no free names.                          |
-| `GATEWAY_ADMIN_TOKEN`              | At least 24 characters. Lets billing list stores and move one between plans. Unset disables it.                                        |
-| `GATEWAY_FREE_ORDERS_PER_HOUR`     | Orders a free store may take an hour. Default 60.                                                                                      |
-| `GATEWAY_FREE_REQUESTS_PER_MINUTE` | Requests a free store's domain may serve a minute. Default 600.                                                                        |
-| `GATEWAY_MAX_FREE_STORES`          | Free stores allowed. Default 5000.                                                                                                     |
-| `GATEWAY_ALLOW_SIMULATOR`          | `true` serves the simulator checkout page. For demos and development only; the page signs with a public secret. Default off.           |
-| `GATEWAY_SITE_DIR`                 | Where the ordering page's files are. Default: `site/` beside this package.                                                             |
+| Variable | Meaning |
+| --- | --- |
+| `GATEWAY_HOST` | The gateway's own host name. Required. Store domains CNAME to it. |
+| `GATEWAY_PORT` | Port to listen on. Default `8787`. |
+| `GATEWAY_BIND` | Address to listen on. Default `127.0.0.1`, for a proxy on the same machine. |
+| `GATEWAY_DATA_DIR` | Where `stores.json` lives. Default `./data`. Keep it private. |
+| `GATEWAY_ENROLLMENT_TOKEN` | The setup code, at least 24 characters. Leave it unset to turn enrollment off. |
+| `GATEWAY_TLS_ASK_KEY` | At least 24 characters. The proxy presents it when it asks whether to issue a certificate. Leave it unset to refuse all such requests. |
+| `GATEWAY_TRUST_PROXY` | `true` when one trusted proxy sets `X-Forwarded-For`. Otherwise the socket address is the client address. |
+| `GATEWAY_PUBLIC_IPS` | Comma-separated addresses a store domain may use instead of a CNAME, for example for an apex domain. |
+| `GATEWAY_OPEN_ENROLLMENT` | `true` lets any store enroll with no setup code, on the free plan, three an hour per address. Default off. |
+| `GATEWAY_FREE_DOMAIN` | Free names are `<name>-<four characters>.<this>`. You own the wildcard DNS for it. Unset means no free names. |
+| `GATEWAY_ADMIN_TOKEN` | At least 24 characters. Lets billing list stores and move one between plans. Unset disables it. |
+| `GATEWAY_FREE_ORDERS_PER_HOUR` | Orders a free store may take an hour. Default 60. |
+| `GATEWAY_FREE_REQUESTS_PER_MINUTE` | Requests a free store's domain may serve a minute. Default 600. |
+| `GATEWAY_MAX_FREE_STORES` | Free stores allowed. Default 5000. |
+| `GATEWAY_ALLOW_SIMULATOR` | `true` serves the simulator checkout page. For demos and development only; the page signs with a public secret. Default off. |
+| `GATEWAY_SITE_DIR` | Where the ordering page's files are. Default: `site/` beside this package. |
 
 ## Running it for others
 
@@ -84,19 +84,19 @@ and certificate as ready and starts serving the store.
 
 ## Limits
 
-| Limit                                                     | Value                                                                                                                                                                                                     |
-| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Failed credentials or setup codes                         | 10 a minute per client address                                                                                                                                                                            |
-| Public requests                                           | 120 a minute per client address (page files and photos: 600)                                                                                                                                              |
-| Orders, quotes, help requests                             | 6, 30 and 10 a minute per client address                                                                                                                                                                  |
-| One table's orders                                        | one new order every 15 seconds; one help request of a kind a minute                                                                                                                                       |
-| Unknown table codes                                       | 30 a minute per client address, then code lookups are refused                                                                                                                                             |
-| Order and quote body                                      | 64 KiB, JSON only                                                                                                                                                                                         |
-| API requests                                              | 300 a minute per client address; 10 failed authentications a minute stop forwarding                                                                                                                       |
-| API request body                                          | 256 KiB                                                                                                                                                                                                   |
+| Limit | Value |
+| --- | --- |
+| Failed credentials or setup codes | 10 a minute per client address |
+| Public requests | 120 a minute per client address (page files and photos: 600) |
+| Orders, quotes, help requests | 6, 30 and 10 a minute per client address |
+| One table's orders | one new order every 15 seconds; one help request of a kind a minute |
+| Unknown table codes | 30 a minute per client address, then code lookups are refused |
+| Order and quote body | 64 KiB, JSON only |
+| API requests | 300 a minute per client address; 10 failed authentications a minute stop forwarding |
+| API request body | 256 KiB |
 | Provider webhook (`POST /webhooks/<provider>/<store id>`) | 64 KiB; stored on disk before `202`, at most 2 MiB and 500 per store and 32 MiB overall (`503` beyond), delivered in order on reconnect; a webhook the POS refuses, or one older than 6 hours, is dropped |
-| Frame from a POS                                          | 8 MiB                                                                                                                                                                                                     |
-| POS silent                                                | closed after 70 seconds                                                                                                                                                                                   |
+| Frame from a POS | 8 MiB |
+| POS silent | closed after 70 seconds |
 
 The limits are held in memory and reset when the process restarts.
 

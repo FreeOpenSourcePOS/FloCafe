@@ -13,6 +13,7 @@ import {
   getBackupMetadata,
   getCurrentSchemaVersion,
   getDatabase,
+  isDatabaseOpen,
   now,
   restoreBackup,
   upsertSettings,
@@ -24,7 +25,7 @@ import { clearJWTSecretCache } from '../security/jwt-secret';
 import { isDemoMode } from '../demo/runtime';
 import { getOfflineModeAbortSignal, isOfflineMode } from './offline-mode';
 import { recordStandaloneAudit, type AuditActor } from './audit-log';
-import { createPkcePair, googleDrive } from './google-drive';
+import { createPkcePair, googleDrive, registerDatabaseRestoreParticipant } from './google-drive';
 
 export const DROPBOX_RESTORE_CONFIRMATION = 'RESTORE DROPBOX BACKUP';
 export const DROPBOX_WARNING_SETTING = 'dropbox_warning_acknowledged';
@@ -215,13 +216,46 @@ export function getDropboxErrorCode(error: unknown): DropboxErrorCode {
   const message = String(candidate?.message || '').toLowerCase();
   if (
     message === 'fetch failed' ||
-    ['ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'EAI_AGAIN', 'ENETUNREACH', 'ENOTFOUND'].includes(
-      String(candidate?.code ?? candidate?.cause?.code),
-    )
+    [
+      'ECONNRESET',
+      'ECONNREFUSED',
+      'ETIMEDOUT',
+      'EAI_AGAIN',
+      'ENETUNREACH',
+      'ENOTFOUND',
+      'UND_ERR_CONNECT_TIMEOUT',
+      'UND_ERR_SOCKET',
+      'UND_ERR_HEADERS_TIMEOUT',
+    ].includes(String(candidate?.code ?? candidate?.cause?.code))
   )
     return 'offline';
   if (message.includes('insufficient_space') || message.includes('quota')) return 'quota_exceeded';
+  if (message.includes('expired_access_token') || message.includes('invalid_access_token'))
+    return 'reauth_required';
+  if (message.includes('too_many_requests') || message.includes('too_many_write_operations'))
+    return 'rate_limited';
   return 'unknown';
+}
+
+function isDropboxNotFoundError(error: unknown): boolean {
+  const candidate = error as { status?: unknown; message?: unknown };
+  if (candidate?.status === 404) return true;
+  if (candidate?.status !== 409) return false;
+  const message = String(candidate?.message || '').toLowerCase();
+  return message.includes('not_found');
+}
+
+function encodeDropboxApiArg(value: unknown): string {
+  return JSON.stringify(value).replace(
+    /[\u007f-\uffff]/g,
+    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  );
+}
+
+function parseOptionalByteCount(value: string | undefined): number | null {
+  if (typeof value !== 'string' || !/^\d+$/.test(value)) return null;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) ? parsed : null;
 }
 
 const DROPBOX_ERROR_CODES = new Set<DropboxErrorCode>([
@@ -299,6 +333,10 @@ function tokenPath(): string {
   return userDataPath('tokens.enc');
 }
 
+function restoreCleanupMarkerPath(): string {
+  return userDataPath('restore-cleanup-pending');
+}
+
 function stagingDir(): string {
   return userDataPath('staging');
 }
@@ -326,13 +364,17 @@ function parseManifest(value: Buffer): BackupManifest | null {
     if (
       manifest?.version !== 1 ||
       !['automatic', 'manual'].includes(manifest.kind) ||
-      !manifest.database_path.startsWith(`${BACKUP_FOLDER}/`) ||
+      !safeRemotePath(manifest.database_path) ||
       !manifest.database_path.endsWith('.db') ||
+      typeof manifest.sha256 !== 'string' ||
       !/^[a-f0-9]{64}$/.test(manifest.sha256) ||
       !Number.isSafeInteger(manifest.bytes) ||
       manifest.bytes <= 0 ||
       !Number.isSafeInteger(manifest.schema_version) ||
-      !manifest.app_version ||
+      manifest.schema_version < 0 ||
+      typeof manifest.app_version !== 'string' ||
+      !manifest.app_version.trim() ||
+      typeof manifest.created_at !== 'string' ||
       !Number.isFinite(Date.parse(manifest.created_at))
     )
       return null;
@@ -384,12 +426,25 @@ function hashFile(filePath: string): { sha256: string; bytes: number } {
 }
 
 function safeRemotePath(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length > 1024 || !value.startsWith(`${BACKUP_FOLDER}/`))
+    return false;
+  const name = value.slice(BACKUP_FOLDER.length + 1);
   return (
-    typeof value === 'string' &&
-    value.startsWith(`${BACKUP_FOLDER}/`) &&
-    !value.includes('..') &&
-    value.length <= 1024
+    name.length > 0 &&
+    !name.includes('/') &&
+    !name.includes('\\') &&
+    !name.includes('..') &&
+    !/[\x00-\x1f\x7f]/.test(name)
   );
+}
+
+function normalizeRemoteEntryPath(entry: DropboxEntry): string | null {
+  const raw = entry.path_display || entry.path_lower;
+  if (typeof raw !== 'string') return null;
+  const candidate = raw.toLowerCase().startsWith(`${BACKUP_FOLDER.toLowerCase()}/`)
+    ? `${BACKUP_FOLDER}/${raw.slice(BACKUP_FOLDER.length + 1)}`
+    : raw;
+  return safeRemotePath(candidate) ? candidate : null;
 }
 
 class HttpDropboxClient implements DropboxClient {
@@ -415,7 +470,8 @@ class HttpDropboxClient implements DropboxClient {
       error.status = response.status;
       throw error;
     }
-    return (await response.json()) as T;
+    const text = await response.text();
+    return (text.trim() ? JSON.parse(text) : undefined) as T;
   }
 
   async getCurrentAccount(signal?: AbortSignal) {
@@ -460,7 +516,7 @@ class HttpDropboxClient implements DropboxClient {
       headers: {
         Authorization: `Bearer ${this.accessToken}`,
         'Content-Type': 'application/octet-stream',
-        'Dropbox-API-Arg': JSON.stringify({
+        'Dropbox-API-Arg': encodeDropboxApiArg({
           path: remotePath,
           mode: 'overwrite',
           autorename: false,
@@ -484,12 +540,21 @@ class HttpDropboxClient implements DropboxClient {
     signal: AbortSignal,
     onProgress: (sent: number) => void,
   ): Promise<DropboxEntry> {
+    if (size <= UPLOAD_SESSION_CHUNK_BYTES) {
+      if (signal.aborted) throw dropboxError('cancelled');
+      const data = fs.readFileSync(filePath);
+      if (data.byteLength !== size) throw dropboxError('local_snapshot_failed');
+      const uploaded = await this.upload(remotePath, data, signal);
+      onProgress(size);
+      return uploaded;
+    }
     const fd = fs.openSync(filePath, 'r');
     let offset = 0;
     let sessionId = '';
     try {
       while (offset < size) {
         if (signal.aborted) throw dropboxError('cancelled');
+        assertNetworkAllowed();
         const length = Math.min(UPLOAD_SESSION_CHUNK_BYTES, size - offset);
         const data = Buffer.allocUnsafe(length);
         const read = fs.readSync(fd, data, 0, length, offset);
@@ -513,7 +578,7 @@ class HttpDropboxClient implements DropboxClient {
           headers: {
             Authorization: `Bearer ${this.accessToken}`,
             'Content-Type': 'application/octet-stream',
-            'Dropbox-API-Arg': JSON.stringify(arg),
+            'Dropbox-API-Arg': encodeDropboxApiArg(arg),
           },
           body: data,
           signal: combinedSignal(signal, CONTENT_TIMEOUT_MS),
@@ -525,11 +590,20 @@ class HttpDropboxClient implements DropboxClient {
           error.status = response.status;
           throw error;
         }
-        const result = (await response.json()) as DropboxEntry & { session_id?: string };
-        if (!sessionId) sessionId = result.session_id || '';
+        let finishedEntry: DropboxEntry | null = null;
+        if (!sessionId) {
+          const result = (await response.json()) as { session_id?: string } | null;
+          if (!result?.session_id) throw dropboxError('upload_failed');
+          sessionId = result.session_id;
+        } else if (last) {
+          finishedEntry = (await response.json()) as DropboxEntry | null;
+          if (!finishedEntry) throw dropboxError('upload_failed');
+        } else {
+          await response.text();
+        }
         offset += read;
         onProgress(offset);
-        if (last) return result;
+        if (finishedEntry) return finishedEntry;
       }
       throw dropboxError('upload_failed');
     } finally {
@@ -543,7 +617,7 @@ class HttpDropboxClient implements DropboxClient {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${this.accessToken}`,
-        'Dropbox-API-Arg': JSON.stringify({ path: remotePath }),
+        'Dropbox-API-Arg': encodeDropboxApiArg({ path: remotePath }),
       },
       signal: combinedSignal(signal, CONTENT_TIMEOUT_MS),
     });
@@ -565,6 +639,7 @@ class HttpDropboxClient implements DropboxClient {
 }
 
 function readTokens(): StoredTokens | null {
+  if (!secureStorageAvailable()) return null;
   try {
     const file = tokenPath();
     if (!fs.existsSync(file)) return null;
@@ -576,6 +651,7 @@ function readTokens(): StoredTokens | null {
 }
 
 function writeTokens(tokens: StoredTokens): void {
+  if (!secureStorageAvailable()) throw dropboxError('secure_storage_unavailable');
   const file = tokenPath();
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const temp = `${file}.tmp-${crypto.randomBytes(4).toString('hex')}`;
@@ -589,6 +665,24 @@ function writeTokens(tokens: StoredTokens): void {
 function deleteTokens(): void {
   try {
     fs.unlinkSync(tokenPath());
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+}
+
+function writeRestoreCleanupMarker(): void {
+  try {
+    const file = restoreCleanupMarkerPath();
+    fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(file, 'pending\n', { mode: 0o600 });
+  } catch (error) {
+    console.error('[Dropbox] Failed to persist restore cleanup marker:', error);
+  }
+}
+
+function deleteRestoreCleanupMarker(): void {
+  try {
+    fs.unlinkSync(restoreCleanupMarkerPath());
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
@@ -611,12 +705,12 @@ async function exchangeToken(body: URLSearchParams, signal?: AbortSignal): Promi
     throw error;
   }
   const data = (await response.json()) as {
-    access_token: string;
+    access_token?: string;
     refresh_token?: string;
     expires_in?: number;
     account_id?: string;
-  };
-  if (!data.access_token) throw dropboxError('reauth_required');
+  } | null;
+  if (!data?.access_token) throw dropboxError('reauth_required');
   return {
     access_token: data.access_token,
     refresh_token: data.refresh_token || '',
@@ -628,12 +722,45 @@ async function exchangeToken(body: URLSearchParams, signal?: AbortSignal): Promi
 class DropboxService {
   private activeController: AbortController | null = null;
   private activeJob: Promise<void> | null = null;
+  private connectController: AbortController | null = null;
+  private refreshPromise: Promise<StoredTokens> | null = null;
   private scheduleTimer: ReturnType<typeof setInterval> | null = null;
-  private restorePending = false;
+  private restoreInProgress = false;
+  private restoreCleanupPending = false;
   private disconnecting = false;
+
+  private hasPendingRestoreCleanup(): boolean {
+    return this.restoreCleanupPending || fs.existsSync(restoreCleanupMarkerPath());
+  }
+
+  private retryPendingRestoreCleanup(): boolean {
+    if (!this.hasPendingRestoreCleanup()) return true;
+    try {
+      deleteTokens();
+      if (!isDatabaseOpen()) {
+        this.restoreCleanupPending = true;
+        return false;
+      }
+      clearDropboxRestoreBinding();
+      deleteRestoreCleanupMarker();
+      this.restoreCleanupPending = false;
+      return true;
+    } catch (error) {
+      this.restoreCleanupPending = true;
+      writeRestoreCleanupMarker();
+      console.error('[Dropbox] Pending post-restore credential cleanup failed:', error);
+      return false;
+    }
+  }
+
+  private isRestoreGuardActive(): boolean {
+    if (!this.restoreInProgress) this.retryPendingRestoreCleanup();
+    return this.restoreInProgress || this.hasPendingRestoreCleanup();
+  }
 
   start(): void {
     if (isDemoMode() || this.scheduleTimer) return;
+    this.retryPendingRestoreCleanup();
     this.failInterruptedJob();
     const tick = () =>
       void this.runScheduledIfDue().catch((error) => {
@@ -671,15 +798,19 @@ class DropboxService {
   async stop(): Promise<void> {
     if (this.scheduleTimer) clearInterval(this.scheduleTimer);
     this.scheduleTimer = null;
+    this.connectController?.abort();
     this.activeController?.abort();
     await this.activeJob;
+    this.refreshPromise = null;
   }
 
   suspendForOfflineMode(): void {
+    this.connectController?.abort();
     this.activeController?.abort();
   }
 
   getStatus(): DropboxStatus {
+    const restoreGuarded = this.isRestoreGuardActive();
     const settings = readSettings();
     const configured = isDropboxConfigured();
     const storage = secureStorageAvailable();
@@ -687,11 +818,13 @@ class DropboxService {
     const reauth = settings.dropbox_last_error_code === 'reauth_required';
     // Every restore clears the account setting, which leaves older tokens unusable.
     const connected = Boolean(
+      configured &&
+      storage &&
       tokens?.refresh_token &&
       tokens.account_id &&
       tokens.account_id === settings.dropbox_account_id &&
       !reauth &&
-      !this.restorePending &&
+      !restoreGuarded &&
       !this.disconnecting,
     );
     const retention = this.retention(settings);
@@ -712,12 +845,8 @@ class DropboxService {
       account_email: settings.dropbox_account_email || null,
       account_name: settings.dropbox_account_name || null,
       retention_count: retention,
-      used_bytes: Number.isSafeInteger(Number(settings.dropbox_used_bytes))
-        ? Number(settings.dropbox_used_bytes)
-        : null,
-      allocated_bytes: Number.isSafeInteger(Number(settings.dropbox_allocated_bytes))
-        ? Number(settings.dropbox_allocated_bytes)
-        : null,
+      used_bytes: parseOptionalByteCount(settings.dropbox_used_bytes),
+      allocated_bytes: parseOptionalByteCount(settings.dropbox_allocated_bytes),
       last_backup_at: settings.dropbox_last_backup_at || null,
       last_backup_status:
         settings.dropbox_last_backup_status === 'success' ||
@@ -734,17 +863,30 @@ class DropboxService {
     };
   }
 
-  updatePreferences(input: { enabled?: unknown; retention_count?: unknown }): DropboxStatus {
+  updatePreferences(input: {
+    enabled?: unknown;
+    retention_count?: unknown;
+    warning_acknowledged?: unknown;
+  }): DropboxStatus {
     const updates: Record<string, string> = {};
     if (input.enabled !== undefined) {
       if (typeof input.enabled !== 'boolean') throw dropboxError('preferences_invalid');
       updates.dropbox_enabled = input.enabled ? 'true' : 'false';
     }
     if (input.retention_count !== undefined) {
-      const retention = Number(input.retention_count);
-      if (!Number.isInteger(retention) || retention < 1 || retention > MAX_RETENTION)
+      if (
+        typeof input.retention_count !== 'number' ||
+        !Number.isInteger(input.retention_count) ||
+        input.retention_count < 1 ||
+        input.retention_count > MAX_RETENTION
+      )
         throw dropboxError('preferences_invalid');
-      updates.dropbox_retention_count = String(retention);
+      updates.dropbox_retention_count = String(input.retention_count);
+    }
+    if (input.warning_acknowledged !== undefined) {
+      if (typeof input.warning_acknowledged !== 'boolean')
+        throw dropboxError('preferences_invalid');
+      if (input.warning_acknowledged) updates[DROPBOX_WARNING_SETTING] = 'true';
     }
     upsertSettings(updates);
     return this.getStatus();
@@ -758,65 +900,97 @@ class DropboxService {
   async connect(signal?: AbortSignal, warningAcknowledged = false): Promise<DropboxStatus> {
     if (!isDropboxConfigured()) throw dropboxError('configuration_unavailable');
     if (!secureStorageAvailable()) throw dropboxError('secure_storage_unavailable');
+    if (
+      this.connectController ||
+      this.activeController ||
+      this.isRestoreGuardActive() ||
+      this.disconnecting
+    )
+      throw dropboxError('conflict');
     if (!warningAcknowledged && readSettings()[DROPBOX_WARNING_SETTING] !== 'true')
       throw dropboxError('warning_acknowledgement_required');
     assertNetworkAllowed();
     const appKey = configuredAppKey() as string;
-    const flow = await this.runLoopbackFlow(appKey, signal);
-    const token = await exchangeToken(
-      new URLSearchParams({
-        code: flow.code,
-        grant_type: 'authorization_code',
-        client_id: appKey,
-        redirect_uri: flow.redirectUri,
-        code_verifier: flow.verifier,
-      }),
-      signal,
-    );
-    if (!token.refresh_token) throw dropboxError('reauth_required');
-    const client = dropboxClientFactory(token.access_token);
-    const account = await client.getCurrentAccount(signal);
-    if (!account.account_id || account.account_id !== token.account_id)
-      throw dropboxError('reauth_required');
-    const usage = await client.getSpaceUsage(signal);
-    writeTokens(token);
-    upsertSettings({
-      [DROPBOX_WARNING_SETTING]: 'true',
-      dropbox_enabled: 'true',
-      dropbox_account_id: account.account_id,
-      dropbox_account_email: account.email,
-      dropbox_account_name: account.name,
-      dropbox_used_bytes: String(usage.used),
-      dropbox_allocated_bytes: usage.allocated === null ? '' : String(usage.allocated),
-      dropbox_last_error_code: '',
-    });
-    return this.getStatus();
+    const controller = new AbortController();
+    this.connectController = controller;
+    const effectiveSignal = signal
+      ? AbortSignal.any([signal, controller.signal])
+      : controller.signal;
+    try {
+      const flow = await this.runLoopbackFlow(appKey, effectiveSignal);
+      const token = await exchangeToken(
+        new URLSearchParams({
+          code: flow.code,
+          grant_type: 'authorization_code',
+          client_id: appKey,
+          redirect_uri: flow.redirectUri,
+          code_verifier: flow.verifier,
+        }),
+        effectiveSignal,
+      );
+      if (!token.refresh_token) throw dropboxError('reauth_required');
+      const client = dropboxClientFactory(token.access_token);
+      const account = await client.getCurrentAccount(effectiveSignal);
+      if (!account.account_id || (token.account_id && account.account_id !== token.account_id))
+        throw dropboxError('reauth_required');
+      token.account_id = account.account_id;
+      const usage = await client.getSpaceUsage(effectiveSignal);
+      if (effectiveSignal.aborted) throw dropboxError('cancelled');
+      if (this.isRestoreGuardActive() || this.disconnecting) throw dropboxError('conflict');
+      this.refreshPromise = null;
+      writeTokens(token);
+      upsertSettings({
+        [DROPBOX_WARNING_SETTING]: 'true',
+        dropbox_enabled: 'true',
+        dropbox_account_id: account.account_id,
+        dropbox_account_email: account.email,
+        dropbox_account_name: account.name,
+        dropbox_used_bytes: String(usage.used),
+        dropbox_allocated_bytes: usage.allocated === null ? '' : String(usage.allocated),
+        dropbox_last_error_code: '',
+        dropbox_consecutive_failures: '0',
+      });
+      return this.getStatus();
+    } finally {
+      if (this.connectController === controller) this.connectController = null;
+    }
   }
 
-  async disconnect(): Promise<DropboxStatus> {
+  async disconnect(signal?: AbortSignal): Promise<DropboxStatus> {
     if (isDemoMode()) throw dropboxError('offline');
-    if (this.restorePending || this.disconnecting) throw dropboxError('conflict');
+    if (this.isRestoreGuardActive() || this.disconnecting) throw dropboxError('conflict');
     this.disconnecting = true;
     try {
+      this.connectController?.abort();
       this.activeController?.abort();
       await this.activeJob;
       if (readTokens() && !networkDisabled()) {
         try {
-          const client = await this.authorizedClient();
-          await client.revoke();
+          const client = await this.authorizedClient(signal, { allowWhileDisconnecting: true });
+          await client.revoke(signal);
         } catch (error) {
           const code = getDropboxErrorCode(error);
-          if (!['reauth_required', 'not_connected', 'offline'].includes(code)) throw error;
+          if (!['reauth_required', 'not_connected', 'offline'].includes(code)) {
+            console.warn('[Dropbox] Remote token revocation failed during disconnect:', code);
+          }
         }
       }
+      this.refreshPromise = null;
       deleteTokens();
       upsertSettings({
         dropbox_enabled: 'false',
         dropbox_account_id: '',
         dropbox_account_email: '',
         dropbox_account_name: '',
+        dropbox_used_bytes: '',
+        dropbox_allocated_bytes: '',
+        dropbox_last_attempt_at: '',
+        dropbox_last_backup_at: '',
+        dropbox_last_backup_status: '',
         dropbox_last_error_code: '',
+        dropbox_consecutive_failures: '0',
         dropbox_job: '',
+        dropbox_last_automatic_reason: '',
       });
     } finally {
       this.disconnecting = false;
@@ -825,11 +999,18 @@ class DropboxService {
   }
 
   startBackupJob(kind: DropboxBackupKind = 'manual', warningAcknowledged = false): DropboxStatus {
-    if (warningAcknowledged) this.acknowledgeWarning();
+    if (
+      this.isRestoreGuardActive() ||
+      this.disconnecting ||
+      this.connectController ||
+      this.activeController
+    )
+      throw dropboxError('conflict');
     const status = this.getStatus();
-    if (!status.warning_acknowledged) throw dropboxError('warning_acknowledgement_required');
+    if (!warningAcknowledged && !status.warning_acknowledged)
+      throw dropboxError('warning_acknowledgement_required');
     if (!status.connected) throw dropboxError('not_connected');
-    if (this.activeController) throw dropboxError('conflict');
+    if (warningAcknowledged && !status.warning_acknowledged) this.acknowledgeWarning();
     const job: DropboxJob = {
       id: crypto.randomUUID(),
       operation: 'backup',
@@ -858,24 +1039,62 @@ class DropboxService {
     return this.getStatus();
   }
 
-  async listRemoteBackupsPage(
-    options: BackupPaginationOptions = {},
-  ): Promise<{ backups: DropboxRemoteBackup[]; nextCursor: string | null; hasMore: boolean }> {
-    const client = await this.authorizedClient();
-    const entries = await client.listFolder(BACKUP_FOLDER);
-    const manifests: DropboxRemoteBackup[] = [];
+  private async listValidatedBackupPairs(
+    client: DropboxClient,
+    signal?: AbortSignal,
+  ): Promise<Array<{ databasePath: string; manifestPath: string; manifest: BackupManifest }>> {
+    let entries: DropboxEntry[];
+    try {
+      entries = await client.listFolder(BACKUP_FOLDER, signal);
+    } catch (error) {
+      if (isDropboxNotFoundError(error)) return [];
+      throw error;
+    }
+    const dbPathByLower = new Map<string, string>();
+    const manifestPaths: string[] = [];
     for (const entry of entries) {
-      const remotePath = entry.path_display || entry.path_lower;
+      if (entry['.tag'] !== 'file') continue;
+      const remotePath = normalizeRemoteEntryPath(entry);
+      if (!remotePath) continue;
+      const lowerPath = remotePath.toLowerCase();
+      if (lowerPath.endsWith('.db')) dbPathByLower.set(lowerPath, remotePath);
+      else if (lowerPath.endsWith('.db.manifest.json')) manifestPaths.push(remotePath);
+    }
+    const pairs: Array<{ databasePath: string; manifestPath: string; manifest: BackupManifest }> =
+      [];
+    for (const manifestPath of manifestPaths) {
+      if (signal?.aborted) throw dropboxError('cancelled');
+      const lowerManifestPath = manifestPath.toLowerCase();
+      const databasePath = dbPathByLower.get(lowerManifestPath.slice(0, -'.manifest.json'.length));
+      if (!databasePath) continue;
+      let content: Buffer;
+      try {
+        content = await client.download(manifestPath, signal);
+      } catch (error) {
+        if (isDropboxNotFoundError(error)) continue;
+        throw error;
+      }
+      const manifest = parseManifest(content);
       if (
-        entry['.tag'] !== 'file' ||
-        !safeRemotePath(remotePath) ||
-        !remotePath.endsWith('.manifest.json')
+        !manifest ||
+        lowerManifestPath !== `${manifest.database_path}.manifest.json`.toLowerCase() ||
+        !dbPathByLower.has(manifest.database_path.toLowerCase())
       )
         continue;
-      const manifest = parseManifest(await client.download(remotePath));
-      if (!manifest) continue;
+      pairs.push({ databasePath, manifestPath, manifest });
+    }
+    return pairs;
+  }
+
+  async listRemoteBackupsPage(
+    options: BackupPaginationOptions = {},
+    signal?: AbortSignal,
+  ): Promise<{ backups: DropboxRemoteBackup[]; nextCursor: string | null; hasMore: boolean }> {
+    const client = await this.authorizedClient(signal);
+    const pairs = await this.listValidatedBackupPairs(client, signal);
+    const manifests: DropboxRemoteBackup[] = pairs.map(({ manifest }) => {
       const comparison = compareVersions(manifest.app_version, app.getVersion());
-      manifests.push({
+      return {
         id: manifest.database_path,
         name: path.posix.basename(manifest.database_path),
         kind: manifest.kind,
@@ -888,8 +1107,8 @@ class DropboxService {
           comparison !== null &&
           comparison <= 0 &&
           manifest.schema_version <= getCurrentSchemaVersion(),
-      });
-    }
+      };
+    });
     manifests.sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id));
     let filtered = manifests;
     if (options.cursor) {
@@ -912,12 +1131,12 @@ class DropboxService {
     };
   }
 
-  async deleteRemoteBackup(remotePath: string): Promise<void> {
+  async deleteRemoteBackup(remotePath: string, signal?: AbortSignal): Promise<void> {
     if (!safeRemotePath(remotePath) || !remotePath.endsWith('.db'))
       throw dropboxError('restore_validation_failed');
-    const client = await this.authorizedClient();
-    await client.delete(remotePath);
-    await client.delete(`${remotePath}.manifest.json`).catch(() => {});
+    const client = await this.authorizedClient(signal);
+    await client.delete(remotePath, signal);
+    await client.delete(`${remotePath}.manifest.json`, signal).catch(() => {});
   }
 
   startRestoreJob(input: {
@@ -926,9 +1145,31 @@ class DropboxService {
     confirmation: string;
     actor?: AuditActor;
   }): DropboxStatus {
-    if (input.confirmation !== DROPBOX_RESTORE_CONFIRMATION || !safeRemotePath(input.path))
+    if (
+      input.confirmation !== DROPBOX_RESTORE_CONFIRMATION ||
+      !safeRemotePath(input.path) ||
+      !input.path.endsWith('.db') ||
+      (input.expectedSha256 !== undefined &&
+        (typeof input.expectedSha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(input.expectedSha256)))
+    )
       throw dropboxError('restore_validation_failed');
-    if (this.activeController) throw dropboxError('conflict');
+    if (
+      this.isRestoreGuardActive() ||
+      this.disconnecting ||
+      this.connectController ||
+      this.activeController
+    )
+      throw dropboxError('conflict');
+    if (!isDropboxConfigured()) throw dropboxError('configuration_unavailable');
+    if (!secureStorageAvailable()) throw dropboxError('secure_storage_unavailable');
+    // Check account binding instead of rejecting stale reauth_required so a valid refresh token can still restore.
+    const tokens = readTokens();
+    if (
+      !tokens?.refresh_token ||
+      !tokens.account_id ||
+      tokens.account_id !== readSettings().dropbox_account_id
+    )
+      throw dropboxError('not_connected');
     const job: DropboxJob = {
       id: crypto.randomUUID(),
       operation: 'restore',
@@ -942,32 +1183,47 @@ class DropboxService {
   }
 
   async prepareForDatabaseRestore(): Promise<void> {
-    if (this.restorePending) throw dropboxError('conflict');
-    this.restorePending = true;
+    if (this.restoreInProgress) throw dropboxError('conflict');
+    this.retryPendingRestoreCleanup();
+    this.restoreInProgress = true;
+    this.refreshPromise = null;
+    this.connectController?.abort();
     this.activeController?.abort();
     await this.activeJob;
   }
 
   completeDatabaseRestore(): { committed: true; cleanupPending: boolean } {
+    this.refreshPromise = null;
+    this.restoreInProgress = false;
     let cleanupPending = false;
     try {
       deleteTokens();
       clearDropboxRestoreBinding();
+      deleteRestoreCleanupMarker();
+      this.restoreCleanupPending = false;
     } catch (error) {
       cleanupPending = true;
+      this.restoreCleanupPending = true;
+      writeRestoreCleanupMarker();
       console.error('[Dropbox] Post-restore credential cleanup failed:', error);
     }
-    this.restorePending = cleanupPending;
     return { committed: true, cleanupPending };
   }
 
   releaseDatabaseRestore(): void {
-    this.restorePending = false;
+    this.restoreInProgress = false;
   }
 
   async runAutomaticBackup(reason: 'schedule' | 'change' | 'day_close' | 'quit'): Promise<boolean> {
     const status = this.getStatus();
-    if (!status.enabled || !status.connected || networkDisabled() || this.activeController)
+    if (
+      !status.enabled ||
+      !status.connected ||
+      !status.warning_acknowledged ||
+      networkDisabled() ||
+      this.activeController ||
+      this.connectController
+    )
       return false;
     const settings = readSettings();
     const minimumMinutes = Math.max(
@@ -977,7 +1233,7 @@ class DropboxService {
     // Counting attempts, not just successes, stops a failing backup retrying every tick.
     const last = Date.parse(settings.dropbox_last_attempt_at || status.last_backup_at || '');
     if (Number.isFinite(last) && Date.now() - last < minimumMinutes * 60_000) return false;
-    this.startBackupJob('automatic', true);
+    this.startBackupJob('automatic', false);
     upsertSettings({ dropbox_last_automatic_reason: reason });
     await this.activeJob;
     return true;
@@ -998,22 +1254,34 @@ class DropboxService {
       const hours = Math.max(1, Math.min(168, Number(settings.cloud_backup_interval_hours) || 24));
       return Date.now() - last >= hours * 60 * 60_000;
     }
-    const timezone = settings.timezone || 'UTC';
-    const local = new Intl.DateTimeFormat('en-CA', {
-      timeZone: timezone,
-      weekday: 'short',
-      hour: '2-digit',
-      minute: '2-digit',
-      hourCycle: 'h23',
-    }).formatToParts(new Date());
+    const formatParts = (timeZone: string) =>
+      new Intl.DateTimeFormat('en-US', {
+        timeZone,
+        weekday: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+      }).formatToParts(new Date());
+    let local: Intl.DateTimeFormatPart[];
+    try {
+      local = formatParts(settings.timezone || 'UTC');
+    } catch {
+      local = formatParts('UTC');
+    }
     const value = (typeName: string) => local.find((part) => part.type === typeName)?.value || '';
     const currentMinutes = Number(value('hour')) * 60 + Number(value('minute'));
-    const [hour, minute] = (settings.cloud_backup_daily_time || '02:00').split(':').map(Number);
+    const rawDailyTime = settings.cloud_backup_daily_time || '02:00';
+    const dailyTime = /^([01]\d|2[0-3]):[0-5]\d$/.test(rawDailyTime) ? rawDailyTime : '02:00';
+    const [hour, minute] = dailyTime.split(':').map(Number);
     if (currentMinutes < hour * 60 + minute) return false;
     if (type === 'weekly') {
       const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-      if (weekdays.indexOf(value('weekday')) !== Number(settings.cloud_backup_weekday || 0))
-        return false;
+      const configuredWeekday = Number(settings.cloud_backup_weekday);
+      const targetWeekday =
+        Number.isInteger(configuredWeekday) && configuredWeekday >= 0 && configuredWeekday <= 6
+          ? configuredWeekday
+          : 0;
+      if (weekdays.indexOf(value('weekday')) !== targetWeekday) return false;
       return Date.now() - last >= 6 * 24 * 60 * 60_000;
     }
     return Date.now() - last >= 20 * 60 * 60_000;
@@ -1133,13 +1401,14 @@ class DropboxService {
     let localPath = '';
     let prepared = false;
     let drivePrepared = false;
+    let restoreCommitted = false;
     try {
       const client = await this.authorizedClient(signal);
       const manifest = parseManifest(await client.download(`${input.path}.manifest.json`, signal));
       if (
         !manifest ||
         manifest.database_path !== input.path ||
-        (input.expectedSha256 && input.expectedSha256 !== manifest.sha256)
+        (input.expectedSha256 && input.expectedSha256.toLowerCase() !== manifest.sha256)
       )
         throw dropboxError('restore_validation_failed');
       const comparison = compareVersions(manifest.app_version, app.getVersion());
@@ -1171,39 +1440,54 @@ class DropboxService {
         bytes_sent: manifest.bytes,
         updated_at: now(),
       });
-      if (this.restorePending) throw dropboxError('conflict');
-      this.restorePending = true;
+      if (this.isRestoreGuardActive()) throw dropboxError('conflict');
+      this.restoreInProgress = true;
+      this.refreshPromise = null;
       prepared = true;
       await googleDrive.prepareForDatabaseRestore();
       drivePrepared = true;
-      const result = await withDatabaseMaintenanceLock(
-        (maintenanceSignal) =>
-          restoreBackup(
-            localPath,
-            manifest.schema_version === getCurrentSchemaVersion(),
-            maintenanceSignal,
-          ),
-        signal,
-      );
+      const result = await withDatabaseMaintenanceLock((maintenanceSignal) => {
+        const restoreResult = restoreBackup(
+          localPath,
+          manifest.schema_version === getCurrentSchemaVersion(),
+          maintenanceSignal,
+        );
+        if (restoreResult.success) {
+          restoreCommitted = true;
+          googleDrive.completeDatabaseRestore();
+          drivePrepared = false;
+          this.completeDatabaseRestore();
+          prepared = false;
+        }
+        return restoreResult;
+      }, signal);
       if (!result.success) throw dropboxError('restore_failed');
-      googleDrive.completeDatabaseRestore();
-      this.completeDatabaseRestore();
-      prepared = false;
       clearUserAuthCache();
       clearInMemoryRevokedTokens();
       clearJWTSecretCache();
-      recordStandaloneAudit({
-        action: 'database.restored',
-        actor: input.actor,
-        details: {
-          source: 'dropbox',
-          stage: 'completed',
-          backup_schema_version: manifest.schema_version,
-          mode: result.mode,
-        },
-      });
+      try {
+        recordStandaloneAudit({
+          action: 'database.restored',
+          actor: input.actor,
+          details: {
+            source: 'dropbox',
+            stage: 'completed',
+            backup_schema_version: manifest.schema_version,
+            mode: result.mode,
+          },
+        });
+      } catch (auditError) {
+        console.error('[Dropbox] Post-restore audit recording failed:', auditError);
+      }
       this.writeJob({ ...job, state: 'succeeded', updated_at: now() });
     } catch (error) {
+      if (restoreCommitted) {
+        console.error('[Dropbox] Post-restore finalization error after commit:', error);
+        try {
+          this.writeJob({ ...job, state: 'succeeded', updated_at: now() });
+        } catch {}
+        return;
+      }
       const code = signal.aborted ? 'cancelled' : getDropboxErrorCode(error);
       this.writeJob({
         ...job,
@@ -1219,27 +1503,23 @@ class DropboxService {
   }
 
   private async applyRetention(client: DropboxClient, signal: AbortSignal): Promise<void> {
-    const files = new Set(
-      (await client.listFolder(BACKUP_FOLDER, signal))
-        .filter((entry) => entry['.tag'] === 'file')
-        .map((entry) => entry.path_display || entry.path_lower)
-        .filter(safeRemotePath),
-    );
-    // Names embed the snapshot's ISO time, so they sort oldest to newest.
-    const expired = [...files]
+    const pairs = await this.listValidatedBackupPairs(client, signal);
+    const expired = pairs
       .filter(
-        (file) =>
-          path.posix.basename(file).startsWith('flo-automatic-') &&
-          file.endsWith('.db') &&
-          files.has(`${file}.manifest.json`),
+        ({ databasePath, manifest }) =>
+          manifest.kind === 'automatic' &&
+          path.posix.basename(databasePath).startsWith('flo-automatic-'),
       )
-      .sort()
-      .reverse()
+      .sort(
+        (a, b) =>
+          b.manifest.created_at.localeCompare(a.manifest.created_at) ||
+          b.manifest.database_path.localeCompare(a.manifest.database_path),
+      )
       .slice(this.retention(readSettings()));
-    for (const file of expired) {
+    for (const pair of expired) {
       if (signal.aborted) throw dropboxError('cancelled');
-      await client.delete(file, signal);
-      await client.delete(`${file}.manifest.json`, signal).catch(() => {});
+      await client.delete(pair.databasePath, signal);
+      await client.delete(pair.manifestPath, signal).catch(() => {});
     }
   }
 
@@ -1266,35 +1546,94 @@ class DropboxService {
     });
   }
 
-  private async authorizedClient(signal?: AbortSignal): Promise<DropboxClient> {
+  private isActiveAccountRefresh(accountId: string, refreshTask: Promise<StoredTokens>): boolean {
+    return (
+      this.refreshPromise === refreshTask &&
+      !this.disconnecting &&
+      !this.restoreInProgress &&
+      !this.hasPendingRestoreCleanup() &&
+      secureStorageAvailable() &&
+      isDatabaseOpen() &&
+      readTokens()?.account_id === accountId &&
+      readSettings().dropbox_account_id === accountId
+    );
+  }
+
+  private async authorizedClient(
+    signal?: AbortSignal,
+    options: { allowWhileDisconnecting?: boolean } = {},
+  ): Promise<DropboxClient> {
     assertNetworkAllowed();
+    if (signal?.aborted) throw dropboxError('cancelled');
+    if (this.isRestoreGuardActive() || (!options.allowWhileDisconnecting && this.disconnecting))
+      throw dropboxError('conflict');
     const appKey = configuredAppKey();
     if (!appKey) throw dropboxError('configuration_unavailable');
+    if (!secureStorageAvailable()) throw dropboxError('secure_storage_unavailable');
     const tokens = readTokens();
     if (!tokens?.refresh_token || tokens.account_id !== readSettings().dropbox_account_id)
       throw dropboxError('not_connected');
     let current = tokens;
     if (!tokens.access_token || tokens.expires_at < Date.now() + 60_000) {
-      const refreshed = await exchangeToken(
-        new URLSearchParams({
-          grant_type: 'refresh_token',
-          refresh_token: tokens.refresh_token,
-          client_id: appKey,
-        }),
-        signal,
-      ).catch((error) => {
-        if (getDropboxErrorCode(error) === 'reauth_required')
-          upsertSettings({ dropbox_last_error_code: 'reauth_required' });
-        throw error;
-      });
-      current = {
-        ...refreshed,
-        refresh_token: tokens.refresh_token,
-        account_id: tokens.account_id,
-      };
-      writeTokens(current);
+      if (!this.refreshPromise) {
+        let refreshTask!: Promise<StoredTokens>;
+        refreshTask = (async () => {
+          const refreshed = await exchangeToken(
+            new URLSearchParams({
+              grant_type: 'refresh_token',
+              refresh_token: tokens.refresh_token,
+              client_id: appKey,
+            }),
+          ).catch((error) => {
+            if (
+              getDropboxErrorCode(error) === 'reauth_required' &&
+              this.isActiveAccountRefresh(tokens.account_id, refreshTask)
+            ) {
+              upsertSettings({ dropbox_last_error_code: 'reauth_required' });
+            }
+            throw error;
+          });
+          const updated: StoredTokens = {
+            ...refreshed,
+            refresh_token: refreshed.refresh_token || tokens.refresh_token,
+            account_id: tokens.account_id,
+          };
+          if (this.isActiveAccountRefresh(tokens.account_id, refreshTask)) {
+            writeTokens(updated);
+            if (readSettings().dropbox_last_error_code === 'reauth_required') {
+              upsertSettings({ dropbox_last_error_code: '' });
+            }
+          }
+          return updated;
+        })();
+        const clearRefresh = () => {
+          if (this.refreshPromise === refreshTask) this.refreshPromise = null;
+        };
+        this.refreshPromise = refreshTask;
+        void refreshTask.then(clearRefresh, clearRefresh);
+      }
+      current = await this.awaitWithSignal(this.refreshPromise, signal);
     }
     return dropboxClientFactory(current.access_token);
+  }
+
+  private awaitWithSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+    if (!signal) return promise;
+    if (signal.aborted) return Promise.reject(dropboxError('cancelled'));
+    return new Promise<T>((resolve, reject) => {
+      const onAbort = () => reject(dropboxError('cancelled'));
+      signal.addEventListener('abort', onAbort, { once: true });
+      promise.then(
+        (value) => {
+          signal.removeEventListener('abort', onAbort);
+          resolve(value);
+        },
+        (error) => {
+          signal.removeEventListener('abort', onAbort);
+          reject(error);
+        },
+      );
+    });
   }
 
   private runLoopbackFlow(
@@ -1302,20 +1641,28 @@ class DropboxService {
     signal?: AbortSignal,
   ): Promise<{ code: string; redirectUri: string; verifier: string }> {
     return new Promise((resolve, reject) => {
+      if (signal?.aborted) {
+        reject(dropboxError('cancelled'));
+        return;
+      }
       const state = crypto.randomBytes(32).toString('base64url');
       const pkce = createPkcePair();
       const redirectUri = DROPBOX_REDIRECT_URI;
       let settled = false;
-      const server = http.createServer((request, response) => {
+      const handleRequest = (request: http.IncomingMessage, response: http.ServerResponse) => {
+        if (settled) {
+          response.writeHead(409, { Connection: 'close' }).end();
+          return;
+        }
         let requestUrl: URL;
         try {
           requestUrl = new URL(request.url || '/', 'http://127.0.0.1');
         } catch {
-          response.writeHead(400).end();
+          response.writeHead(400, { Connection: 'close' }).end();
           return;
         }
         if (request.method !== 'GET' || requestUrl.pathname !== '/oauth2callback') {
-          response.writeHead(404).end();
+          response.writeHead(404, { Connection: 'close' }).end();
           return;
         }
         const returnedState = Buffer.from(requestUrl.searchParams.get('state') || '');
@@ -1324,7 +1671,12 @@ class DropboxService {
           returnedState.length === expectedState.length &&
           crypto.timingSafeEqual(returnedState, expectedState);
         const code = requestUrl.searchParams.get('code');
-        response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        response.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+          Connection: 'close',
+        });
         response.end(
           code && stateMatches
             ? '<html><body>Dropbox connected. Close this window and return to FloCafe.</body></html>'
@@ -1334,24 +1686,48 @@ class DropboxService {
           code && stateMatches
             ? () => resolve({ code, redirectUri, verifier: pkce.verifier })
             : () => reject(dropboxError('reauth_required')),
+          false,
         );
-      });
+      };
+      const server = http.createServer(handleRequest);
+      let ipv6Server: http.Server | null = null;
       const timer = setTimeout(
         () => finish(() => reject(dropboxError('reauth_required'))),
         OAUTH_TIMEOUT_MS,
       );
       const onAbort = () => finish(() => reject(dropboxError('cancelled')));
-      const finish = (complete: () => void) => {
+      const finish = (complete: () => void, forceClose = true) => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
         signal?.removeEventListener('abort', onAbort);
         server.close();
+        if (forceClose) server.closeAllConnections?.();
+        else server.closeIdleConnections?.();
+        if (ipv6Server) {
+          ipv6Server.close();
+          if (forceClose) ipv6Server.closeAllConnections?.();
+          else ipv6Server.closeIdleConnections?.();
+        }
         complete();
       };
       signal?.addEventListener('abort', onAbort, { once: true });
       server.on('error', () => finish(() => reject(dropboxError('conflict'))));
       server.listen(DROPBOX_REDIRECT_PORT, '127.0.0.1', () => {
+        if (settled) {
+          server.close();
+          return;
+        }
+        // Best-effort IPv6 loopback listener so http://localhost works when resolved to ::1 first.
+        const optionalIpv6 = http.createServer(handleRequest);
+        optionalIpv6.on('error', () => {
+          optionalIpv6.close();
+          if (ipv6Server === optionalIpv6) ipv6Server = null;
+        });
+        ipv6Server = optionalIpv6;
+        optionalIpv6.listen({ host: '::1', port: DROPBOX_REDIRECT_PORT, ipv6Only: true }, () => {
+          if (settled) optionalIpv6.close();
+        });
         const authorization = new URL('https://www.dropbox.com/oauth2/authorize');
         authorization.search = new URLSearchParams({
           client_id: appKey,
@@ -1372,3 +1748,4 @@ class DropboxService {
 }
 
 export const dropbox = new DropboxService();
+registerDatabaseRestoreParticipant(dropbox);

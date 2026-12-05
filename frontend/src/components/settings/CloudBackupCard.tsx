@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Cloud, HardDrive, RefreshCw } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import api from '@/lib/api';
@@ -11,6 +11,7 @@ type ProviderStatus = {
   configured: boolean;
   connected: boolean;
   account_email: string | null;
+  warning_acknowledged?: boolean;
   job: { id: string; state: string } | null;
 };
 
@@ -20,20 +21,35 @@ type CloudBackupStatus = {
   failure_banner: boolean;
 };
 
+function isActiveBackupJob(job: ProviderStatus['job'] | null | undefined): boolean {
+  return Boolean(job?.state && !['failed', 'succeeded', 'cancelled'].includes(job.state));
+}
+
 export function CloudBackupCard({ canManageDropbox }: { canManageDropbox: boolean }) {
   const t = useTranslations('settings');
   const [status, setStatus] = useState<CloudBackupStatus | null>(null);
   const [busy, setBusy] = useState(false);
+  const mountedRef = useRef(true);
   const { confirm, ConfirmDialog } = useConfirm();
 
-  const refresh = useCallback(async () => {
-    try {
-      const response = await api.get('/settings/cloud-backup');
-      setStatus(response.data);
-    } catch {
-      toast.error(t('cloudBackupLoadFailed'));
-    }
-  }, [t]);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const refresh = useCallback(
+    async (silent = false) => {
+      try {
+        const response = await api.get('/settings/cloud-backup');
+        if (mountedRef.current) setStatus(response.data);
+      } catch {
+        if (mountedRef.current && !silent) toast.error(t('cloudBackupLoadFailed'));
+      }
+    },
+    [t],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -50,12 +66,11 @@ export function CloudBackupCard({ canManageDropbox }: { canManageDropbox: boolea
     };
   }, [t]);
 
-  const jobState = status?.providers?.dropbox?.job?.state;
-  const jobActive = Boolean(jobState && !['failed', 'succeeded', 'cancelled'].includes(jobState));
+  const jobActive = isActiveBackupJob(status?.providers?.dropbox?.job);
 
   useEffect(() => {
     if (!jobActive) return;
-    const timer = window.setInterval(() => void refresh(), 2_000);
+    const timer = window.setInterval(() => void refresh(true), 2_000);
     return () => window.clearInterval(timer);
   }, [jobActive, refresh]);
 
@@ -65,16 +80,25 @@ export function CloudBackupCard({ canManageDropbox }: { canManageDropbox: boolea
       confirmLabel: t('googleDriveAcknowledge'),
     });
 
-  const run = async (request: () => Promise<unknown>, success: string) => {
+  const run = async (request: () => Promise<{ data?: ProviderStatus }>, success: string) => {
     setBusy(true);
     try {
-      await request();
+      const response = await request();
+      if (!mountedRef.current) return;
+      const updatedDropbox = response?.data;
+      if (updatedDropbox && typeof updatedDropbox === 'object') {
+        setStatus((prev) =>
+          prev ? { ...prev, providers: { ...prev.providers, dropbox: updatedDropbox } } : prev,
+        );
+      }
       toast.success(success);
-      await refresh();
+      if (!isActiveBackupJob(updatedDropbox?.job)) {
+        await refresh();
+      }
     } catch {
-      toast.error(t('actionFailed'));
+      if (mountedRef.current) toast.error(t('actionFailed'));
     } finally {
-      setBusy(false);
+      if (mountedRef.current) setBusy(false);
     }
   };
 
@@ -134,7 +158,7 @@ export function CloudBackupCard({ canManageDropbox }: { canManageDropbox: boolea
                   type="button"
                   disabled={busy || jobActive}
                   onClick={async () => {
-                    if (!(await acknowledgeUnencrypted())) return;
+                    if (!dropbox.warning_acknowledged && !(await acknowledgeUnencrypted())) return;
                     await run(
                       () =>
                         api.post('/settings/dropbox/backup-now', { warning_acknowledged: true }),
@@ -143,7 +167,7 @@ export function CloudBackupCard({ canManageDropbox }: { canManageDropbox: boolea
                   }}
                   className="rounded-lg bg-brand px-3 py-2 text-xs font-medium text-white disabled:opacity-50"
                 >
-                  {t('googleDriveBackupNow')}
+                  {t('createBackup')}
                 </button>
                 <button
                   type="button"
@@ -164,7 +188,7 @@ export function CloudBackupCard({ canManageDropbox }: { canManageDropbox: boolea
                 type="button"
                 disabled={busy}
                 onClick={async () => {
-                  if (!(await acknowledgeUnencrypted())) return;
+                  if (!dropbox.warning_acknowledged && !(await acknowledgeUnencrypted())) return;
                   await run(
                     () => api.post('/settings/dropbox/connect', { warning_acknowledged: true }),
                     t('dropboxConnected'),

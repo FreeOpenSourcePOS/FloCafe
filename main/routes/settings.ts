@@ -1876,15 +1876,19 @@ router.get('/cloud-backup', requireCloudBackupPermission, (_req: Request, res: R
 
 router.put('/cloud-backup', requirePermission('database.manage'), (req: Request, res: Response) => {
   try {
-    const schedule = updateCloudBackupSchedule(req.body || {});
+    if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body))
+      return res.status(400).json({ error: 'preferences_invalid' });
+    const schedule = updateCloudBackupSchedule(req.body);
     recordStandaloneAudit({
       action: 'settings.updated',
       entityId: 'cloud_backup_schedule',
       details: { operation: 'schedule_changed', schedule },
     });
     return res.json(getCloudBackupStatus());
-  } catch {
-    return res.status(400).json({ error: 'preferences_invalid' });
+  } catch (error: unknown) {
+    if ((error as { message?: string })?.message === 'preferences_invalid')
+      return res.status(400).json({ error: 'preferences_invalid' });
+    return res.status(500).json({ error: 'cloud_backup_status_failed' });
   }
 });
 
@@ -1898,8 +1902,9 @@ router.get('/dropbox', requirePermission('dropbox.manage'), (_req: Request, res:
 
 router.put('/dropbox', requirePermission('dropbox.manage'), (req: Request, res: Response) => {
   try {
-    if (req.body?.warning_acknowledged === true) dropbox.acknowledgeWarning();
-    const status = dropbox.updatePreferences(req.body || {});
+    if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body))
+      return res.status(400).json({ error: 'preferences_invalid' });
+    const status = dropbox.updatePreferences(req.body);
     recordStandaloneAudit({ action: 'dropbox.updated', details: { operation: 'preferences' } });
     return res.json(status);
   } catch (error) {
@@ -1927,9 +1932,9 @@ router.post(
 router.post(
   '/dropbox/disconnect',
   requirePermission('dropbox.manage'),
-  asyncHandler(async (_req: Request, res: Response) => {
+  asyncHandler(async (req: Request, res: Response) => {
     try {
-      const status = await dropbox.disconnect();
+      const status = await trackHttpRequestWork(req, dropbox.disconnect(getHttpRequestSignal(req)));
       recordStandaloneAudit({ action: 'dropbox.disconnected' });
       return res.json(status);
     } catch (error) {
@@ -1979,7 +1984,12 @@ router.get(
   asyncHandler(async (req: Request, res: Response) => {
     try {
       const pagination = parseBackupPaginationQuery(req.query.limit, req.query.cursor);
-      return res.json(await dropbox.listRemoteBackupsPage(pagination));
+      return res.json(
+        await trackHttpRequestWork(
+          req,
+          dropbox.listRemoteBackupsPage(pagination, getHttpRequestSignal(req)),
+        ),
+      );
     } catch (error: unknown) {
       if ((error as { code?: string })?.code === 'ERR_INVALID_BACKUP_PAGINATION')
         return res.status(400).json({ error: 'invalid_pagination' });
@@ -1995,7 +2005,10 @@ router.delete(
     try {
       if (typeof req.body?.path !== 'string')
         return res.status(400).json({ error: 'restore_validation_failed' });
-      await dropbox.deleteRemoteBackup(req.body.path);
+      await trackHttpRequestWork(
+        req,
+        dropbox.deleteRemoteBackup(req.body.path, getHttpRequestSignal(req)),
+      );
       recordStandaloneAudit({ action: 'backup.deleted', details: { destination: 'dropbox' } });
       return res.status(204).end();
     } catch (error) {

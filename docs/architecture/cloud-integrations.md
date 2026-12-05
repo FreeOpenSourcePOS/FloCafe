@@ -98,8 +98,10 @@ FloCafe version. Restore downloads both files and validates all four before usin
 database replacement path. Uploads larger than 8 MiB use Dropbox upload sessions. Retention removes
 only older automatic backups; manual backups are retained until explicitly deleted. A failed upload
 removes its database file when Dropbox is reachable, and neither a cancelled run nor a retention
-error counts as a failed backup. Disconnect stops any running job first and clears the local tokens
-even when Dropbox is unreachable. `dropbox_*` settings are not readable through the settings API.
+error counts as a failed backup. Disconnect stops any running connect flow or job first and clears the local tokens
+even when Dropbox is unreachable or remote revocation fails. Remote revocation is best-effort and its failure is logged
+rather than reported to the caller, so the remote Dropbox authorization may remain active until revoked in Dropbox
+account settings. `dropbox_*` settings are not readable through the settings API.
 
 The shared schedule supports an hourly interval, a store-local daily time, or a chosen weekday. It
 drives Dropbox only; Google Drive keeps its own frequency. Automatic triggers can run after day
@@ -110,8 +112,11 @@ shows status, connect, back up now and disconnect. Both providers may be connect
 `backup.failed` domain event and sound alert.
 
 Offline mode cancels in-flight provider work. Demo mode starts neither provider and refuses network
-operations. Database restore prepares, completes, and releases both providers through the unified
-restore hooks, so transient credentials cannot survive replacement.
+operations. Database restore (local, Google Drive, or Dropbox) prepares, completes, and releases
+both providers through the unified restore hooks and Google Drive's restore-participant hook, so
+transient credentials cannot survive replacement. If post-restore Dropbox credential cleanup fails,
+a `userData/dropbox/restore-cleanup-pending` marker keeps Dropbox blocked until cleanup succeeds on
+retry.
 
 ## Google Drive QR menu
 
@@ -885,6 +890,7 @@ For support-ticket correlation, see
 ```sh
 npm run test:offline-mode
 npm run test:google-drive
+npm run test:dropbox-backup
 npm run test:telemetry
 npm run test:support-ticket
 npm run test:cloud-account-status

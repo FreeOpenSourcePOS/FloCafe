@@ -1,6 +1,14 @@
 'use client';
 
-import { useState, useEffect, useId, useLayoutEffect, useRef, useCallback } from 'react';
+import {
+  useState,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useCallback,
+  useSyncExternalStore,
+} from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuthStore } from '@/store/auth';
@@ -128,6 +136,8 @@ import { useFormatDate } from '@/hooks/useFormatDate';
 import { useUpdateStatus } from '@/hooks/useUpdateStatus';
 import { tenantCan } from '@/lib/permissions';
 import { searchSettingsCatalog, type SettingsSearchResult } from '@/lib/settings-search';
+import { isDemoMode } from '@/lib/demo';
+import { canUseOnboardingForTenant, getServerDemoMode, subscribeDemoMode } from '@/lib/onboarding';
 import SoundsSettingsTab from '@/components/settings/SoundsSettingsTab';
 import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalDialog';
 import { ArchivedButton } from '@/components/removal/ArchivedButton';
@@ -449,6 +459,9 @@ export default function SettingsPage() {
   const tTax = useTranslations('tax');
   const tQrMenu = useTranslations('qrMenu');
   const tAi = useTranslations('ai');
+  const tOnboarding = useTranslations('onboarding');
+  const demoMode = useSyncExternalStore(subscribeDemoMode, isDemoMode, getServerDemoMode);
+  const canViewOnboarding = canUseOnboardingForTenant(currentTenant, demoMode);
   const { formatTime, formatDateTime } = useFormatDate();
   const isAdmin = tenantCan(currentTenant, 'settings.manage');
   const isOwner = tenantCan(currentTenant, 'cloud.account.manage');
@@ -737,6 +750,7 @@ export default function SettingsPage() {
           update: tUpdate,
           productAnalytics: tAnalytics,
           ai: tAi,
+          onboarding: tOnboarding,
         },
         {
           isAdmin,
@@ -748,6 +762,7 @@ export default function SettingsPage() {
           canImportCustomers,
           canManageIntegrations,
           canManageAi,
+          canViewOnboarding,
         },
       )
     : [];

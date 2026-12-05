@@ -37,6 +37,7 @@ export interface SettingsPermissions {
   canImportCustomers: boolean;
   canManageIntegrations: boolean;
   canManageAi: boolean;
+  canViewOnboarding: boolean;
 }
 
 export const DEFAULT_SETTINGS_PERMISSIONS: SettingsPermissions = {
@@ -49,6 +50,7 @@ export const DEFAULT_SETTINGS_PERMISSIONS: SettingsPermissions = {
   canImportCustomers: true,
   canManageIntegrations: true,
   canManageAi: true,
+  canViewOnboarding: true,
 };
 
 export type SettingsPermissionKey = keyof SettingsPermissions;
@@ -83,6 +85,7 @@ export interface SettingsTranslatorMap {
   update?: SettingsTranslateFn;
   productAnalytics?: SettingsTranslateFn;
   ai?: SettingsTranslateFn;
+  onboarding?: SettingsTranslateFn;
 }
 
 export type SettingsTranslatorInput = SettingsTranslatorMap | SettingsTranslateFn;
@@ -335,6 +338,28 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
       'fy start',
       'date in order number',
     ],
+  },
+  {
+    id: 'getting-started',
+    fallbackSectionId: 'store-details',
+    tab: 'store',
+    groupLabelKey: 'navGroupGeneral',
+    tabLabelKey: 'storeDetails',
+    titleKey: 'onboarding:replayTitle',
+    hintKey: 'onboarding:replayDescription',
+    extraKeys: ['onboarding:showGuide', 'onboarding:restartTour'],
+    keywords: [
+      'getting started',
+      'onboarding',
+      'tour',
+      'walkthrough',
+      'quick tour',
+      'guide',
+      'tutorial',
+      'setup guide',
+      'restart tour',
+    ],
+    permission: 'canViewOnboarding',
   },
   {
     id: 'subscription',
@@ -2243,9 +2268,12 @@ export function searchSettingsCatalog(
     let descHits = 0;
 
     for (const token of queryTokens) {
-      const inTitle = normTitle.includes(token) || compactTitle.includes(token);
-      const inKeyword = normKeywordsJoined.includes(token) || compactKeywords.includes(token);
-      const inDesc = normDescription.includes(token) || compactDescription.includes(token);
+      const allowCompact = token.length >= 4;
+      const inTitle = normTitle.includes(token) || (allowCompact && compactTitle.includes(token));
+      const inKeyword =
+        normKeywordsJoined.includes(token) || (allowCompact && compactKeywords.includes(token));
+      const inDesc =
+        normDescription.includes(token) || (allowCompact && compactDescription.includes(token));
 
       if (!inTitle && !inKeyword && !inDesc) {
         return;

@@ -14,6 +14,7 @@ import {
 import api from '@/lib/api';
 import { isDemoMode, loadDemoMode } from '@/lib/demo';
 import { downloadBlob } from '@/lib/download';
+import { ONBOARDING_EVENT_DEMO_OPEN_PRINTS, dispatchDemoOnboardingSignal } from '@/lib/onboarding';
 
 const REFRESH_MS = 30_000;
 const PRINT_REFRESH_MS = 3_000;
@@ -44,6 +45,12 @@ function VirtualPrints() {
       window.clearInterval(timer);
     };
   }, []);
+
+  useEffect(() => {
+    if (Array.isArray(prints) && prints.length > 0) {
+      dispatchDemoOnboardingSignal('demo_view_receipt');
+    }
+  }, [prints]);
 
   const download = async (id: string) => {
     const { data } = await api.get(`/demo/virtual-prints/${id}/pdf`, { responseType: 'blob' });
@@ -124,9 +131,19 @@ export function DemoBanner() {
     };
   }, [demo]);
 
-  if (!demo) return null;
   const signInPage = pathname.startsWith('/auth');
   const hasPrinter = !NO_PRINTER_PATHS.some((path) => pathname.startsWith(path));
+
+  useEffect(() => {
+    if (!demo || !hasPrinter) return;
+    const handleOpenPrints = () => {
+      setPanel('prints');
+    };
+    window.addEventListener(ONBOARDING_EVENT_DEMO_OPEN_PRINTS, handleOpenPrints);
+    return () => window.removeEventListener(ONBOARDING_EVENT_DEMO_OPEN_PRINTS, handleOpenPrints);
+  }, [demo, hasPrinter]);
+
+  if (!demo) return null;
   const signIn = (
     <p>{tDemo('signIn', { email: DEMO_OWNER_EMAIL, password: DEMO_PASSWORD, pin: DEMO_PIN })}</p>
   );
@@ -136,7 +153,10 @@ export function DemoBanner() {
       role="status"
       className="pointer-events-none fixed inset-x-0 top-0 z-[2000] flex flex-col items-center gap-1 px-2"
     >
-      <div className="pointer-events-auto flex max-w-full items-center gap-2 rounded-b-lg bg-fuchsia-700 px-3 py-0.5 text-xs font-semibold text-white shadow">
+      <div
+        data-onboarding-target="demo-banner"
+        className="pointer-events-auto flex max-w-full items-center gap-2 rounded-b-lg bg-fuchsia-700 px-3 py-0.5 text-xs font-semibold text-white shadow"
+      >
         <button
           type="button"
           aria-expanded={panel === 'details'}
@@ -152,7 +172,10 @@ export function DemoBanner() {
             aria-label={tDemo('printer')}
             title={tDemo('printer')}
             aria-expanded={panel === 'prints'}
-            onClick={() => setPanel(panel === 'prints' ? 'closed' : 'prints')}
+            onClick={() => {
+              const next = panel === 'prints' ? 'closed' : 'prints';
+              setPanel(next);
+            }}
           >
             <Printer size={14} />
           </button>

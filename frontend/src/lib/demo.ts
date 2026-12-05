@@ -3,6 +3,8 @@
  * virtual printer: in Demo mode nothing is sent to a physical printer.
  */
 const STORAGE_KEY = 'flo-demo-mode';
+export const DEMO_ONBOARDING_KEY = 'flo-onboarding-demo-v1';
+export const DEMO_MODE_CHANGED_EVENT = 'flo:demo-mode-changed';
 
 function remembered(): boolean {
   try {
@@ -21,11 +23,38 @@ export function isDemoMode(): boolean {
 }
 
 export function setDemoMode(value: boolean): void {
+  const previous = isDemoMode();
   known = value;
   try {
     window.localStorage.setItem(STORAGE_KEY, String(value));
   } catch {
     // Without storage the answer is simply asked again after a reload.
+  }
+  if (previous && !value) {
+    try {
+      // Clear Demo walkthrough state on exit so re-entering Demo Mode triggers fresh guidance.
+      window.localStorage.removeItem(DEMO_ONBOARDING_KEY);
+    } catch {
+      // Ignore removal errors in restricted storage contexts.
+    }
+  }
+  if (
+    previous !== value &&
+    typeof window !== 'undefined' &&
+    typeof window.dispatchEvent === 'function'
+  ) {
+    try {
+      const event =
+        typeof CustomEvent === 'function'
+          ? new CustomEvent(DEMO_MODE_CHANGED_EVENT, { detail: { demo: value, previous } })
+          : ({
+              type: DEMO_MODE_CHANGED_EVENT,
+              detail: { demo: value, previous },
+            } as unknown as Event);
+      window.dispatchEvent(event);
+    } catch {
+      // Ignore event dispatch failures in non-browser test stubs.
+    }
   }
 }
 

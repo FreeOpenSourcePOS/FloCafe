@@ -8,6 +8,7 @@ import { Ltr } from '@/components/layout/Ltr';
 import { Toggle } from '@/components/settings/Toggle';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
 import { LocalePreferencesPanel } from '@/components/settings/LocalePreferencesPanel';
+import { OnboardingReplayCard } from '@/components/onboarding/OnboardingReplayCard';
 import { TimeZoneSelect } from '@/components/TimeZoneSelect';
 import { CurrencySelect } from '@/components/CurrencySelect';
 import {
@@ -1004,6 +1005,8 @@ export function GeneralSettingsTab({
           </div>
         </div>
       </div>
+
+      <OnboardingReplayCard />
     </SettingsTabShell>
   );
 }

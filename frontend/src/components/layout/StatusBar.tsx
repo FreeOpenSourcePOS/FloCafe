@@ -28,6 +28,7 @@ import { printerService } from '@/lib/printer/PrinterService';
 import api from '@/lib/api';
 import UpdateBadge from './UpdateBadge';
 import { Ltr } from './Ltr';
+import { StatusBarOnboardingSlot } from '@/components/onboarding/GettingStartedHost';
 import { normalizePathname } from '@/lib/utils';
 
 const subscribeToElectronCap = () => () => {};
@@ -483,30 +484,36 @@ export default function StatusBar({ showUpdateBadge = true }: { showUpdateBadge?
 
       {/* Persistent Frontline Status Bar */}
       <footer className="flex h-8 shrink-0 items-center justify-between border-t border-border/70 bg-background/95 px-3 text-[11px] text-muted-foreground shadow-[0_-1px_5px_rgba(15,23,42,0.035)] backdrop-blur supports-[backdrop-filter]:bg-background/85">
-        {/* Left: Active Cashier & Role Badge */}
-        <div className="flex items-center gap-2 min-w-0" data-testid="status-bar-cashier">
-          <div className="flex size-5 items-center justify-center rounded-full bg-muted text-muted-foreground shrink-0">
-            <User size={12} />
-          </div>
-          <span
-            data-testid="status-bar-cashier-name"
-            className="truncate font-medium text-foreground max-w-[160px] sm:max-w-[220px]"
-            title={staffName}
-          >
-            {!user?.name && user?.email ? <Ltr>{staffName}</Ltr> : staffName}
-          </span>
-          {roleLabel && (
+        {/* Left: Active Cashier & Role Badge (+ collapsed Getting Started pill slot) */}
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0" data-testid="status-bar-cashier">
+            <div className="flex size-5 items-center justify-center rounded-full bg-muted text-muted-foreground shrink-0">
+              <User size={12} />
+            </div>
             <span
-              data-testid="status-bar-role-badge"
-              className="inline-flex items-center rounded-full bg-secondary/80 px-2 py-0.5 text-[10px] font-medium text-secondary-foreground shrink-0"
+              data-testid="status-bar-cashier-name"
+              className="truncate font-medium text-foreground max-w-[160px] sm:max-w-[220px]"
+              title={staffName}
             >
-              {roleLabel}
+              {!user?.name && user?.email ? <Ltr>{staffName}</Ltr> : staffName}
             </span>
-          )}
+            {roleLabel && (
+              <span
+                data-testid="status-bar-role-badge"
+                className="inline-flex items-center rounded-full bg-secondary/80 px-2 py-0.5 text-[10px] font-medium text-secondary-foreground shrink-0"
+              >
+                {roleLabel}
+              </span>
+            )}
+          </div>
+          <StatusBarOnboardingSlot />
         </div>
 
         {/* Right: Thermal Printer, Shift State, and Telemetry Trigger */}
-        <div className="ms-auto flex h-full items-center gap-2 sm:gap-3">
+        <div
+          data-onboarding-target="help-status"
+          className="ms-auto flex h-full items-center gap-2 sm:gap-3"
+        >
           {/* Thermal Printer Status Indicator */}
           <div
             data-testid="status-bar-printer"

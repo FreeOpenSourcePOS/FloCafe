@@ -315,7 +315,7 @@ export default function AppSidebar() {
       <SidebarContent>
         <SidebarGroup>
           <SidebarGroupContent>
-            <nav aria-label={tCommon('menu')}>
+            <nav aria-label={tCommon('menu')} data-onboarding-target="sidebar-nav">
               <SidebarMenu>
                 {navItems.map((item) => {
                   const [hrefPath, hrefQuery] = item.href.split('?');
@@ -327,6 +327,9 @@ export default function AppSidebar() {
                         <Link
                           href={item.href}
                           onClick={closeMobile}
+                          data-onboarding-target={
+                            item.href === '/settings' ? 'settings-nav' : undefined
+                          }
                           aria-describedby={
                             item.href === '/settings' && settingsNeedsAttention
                               ? settingsAttentionDescId

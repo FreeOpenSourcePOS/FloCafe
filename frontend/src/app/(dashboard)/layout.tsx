@@ -12,6 +12,7 @@ import UpdateAvailableDialog from '@/components/updates/UpdateAvailableDialog';
 import ProductAnalyticsDialog from '@/components/analytics/ProductAnalyticsDialog';
 import DiagnosticsPromptCard from '@/components/support/DiagnosticsPromptCard';
 import ConnectPairingPrompt from '@/components/settings/ConnectPairingPrompt';
+import GettingStartedHost from '@/components/onboarding/GettingStartedHost';
 import { usePrinterStatusSync } from '@/hooks/usePrinter';
 import { useReceiptSettingsSync } from '@/hooks/useReceiptSettingsSync';
 import { normalizePathname } from '@/lib/utils';
@@ -107,7 +108,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             {/* Mobile-only app bar: below md the sidebar renders as a Sheet with
                 no opener, so expose the trigger here (Refs #241). */}
             <div className="md:hidden flex items-center px-2 py-1.5 border-b border-border bg-card shrink-0">
-              <SidebarTrigger className="size-8" aria-label="Open navigation" />
+              <SidebarTrigger
+                className="size-8"
+                aria-label="Open navigation"
+                data-onboarding-target="sidebar-trigger"
+              />
               <div className="ms-auto">
                 <SupportFloCafeButton />
               </div>
@@ -119,11 +124,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   ? 'flex-1 min-h-0 flex flex-col overflow-hidden p-4'
                   : isSettings
                     ? 'flex-1 min-h-0 p-4 overflow-auto md:overflow-hidden min-w-0'
-                    : 'flex-1 p-4 overflow-auto min-w-0'
+                    : 'flex-1 min-h-0 p-4 overflow-auto min-w-0'
               }
             >
               {children}
             </div>
+            <GettingStartedHost />
             <StatusBar showUpdateBadge={false} />
           </SidebarInset>
         </div>

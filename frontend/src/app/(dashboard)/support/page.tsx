@@ -11,6 +11,7 @@ import {
   type SupportOperationFailure,
 } from '@/components/support/SupportTicketForm';
 import { DiagnosticsPanel, type LocalFailure } from '@/components/support/DiagnosticsPanel';
+import { OnboardingReplayCard } from '@/components/onboarding/OnboardingReplayCard';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 const TICKET_TAB = 'ticket';
@@ -299,6 +300,8 @@ export default function SupportPage() {
           <DiagnosticsPanel onCreateTicket={handleCreateTicket} />
         </TabsContent>
       </Tabs>
+
+      <OnboardingReplayCard />
     </div>
   );
 }

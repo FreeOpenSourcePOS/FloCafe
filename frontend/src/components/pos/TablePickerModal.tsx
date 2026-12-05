@@ -90,10 +90,17 @@ export default function TablePickerModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="table-picker-modal-title"
+      className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
+    >
       <div className="bg-card rounded-2xl p-6 w-full max-w-lg max-h-[80vh] overflow-y-auto">
         <div className="flex justify-between items-center mb-4">
-          <h2 className="text-lg font-bold">{t('selectTable')}</h2>
+          <h2 id="table-picker-modal-title" className="text-lg font-bold">
+            {t('selectTable')}
+          </h2>
           <button
             onClick={onClose}
             className="touch-target rounded-full text-gray-400 hover:text-muted-foreground active:bg-muted"

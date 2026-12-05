@@ -5,8 +5,8 @@
  *  1. Cashier (`settings.view`, without `settings.manage`) sees strictly read-only / disabled
  *     controls across all Settings tabs (`Store`, `Updates` including `AutoUpdateCheckToggle`
  *     and `BetaChannelToggle`, `Discounts`, `Loyalty`, `POS Workflow`, `Kitchen Display`,
- *     `Tableside Ordering`, `Receipts & Printers`, `Payment Methods`, `Counters`, `OrderFlow`,
- *     `Privacy`, `Backup & Data`), never triggers 403 hydration errors or Electron IPC writes,
+ *     `Tableside Ordering`, `Receipts & Printers`, `Payment Methods`, `Counters`, `Privacy`,
+ *     `Backup & Data`), never triggers 403 hydration errors or Electron IPC writes,
  *     and is NEVER silently trapped when clicking Sidebar links (`/pos`, `/orders`).
  *  2. `UpdateAvailableDialog` disables `update-auto-check-checkbox` for non-admin roles.
  *  3. `server` (waiter) and `chef` granted `settings.view` keep unauthorized mutations disabled
@@ -275,7 +275,7 @@ test.describe('Settings RBAC read-only enforcement & unsaved-changes navigation 
     await expect(loyaltySection).toBeVisible({ timeout: 20_000 });
     await expect(loyaltySection.getByRole('switch')).toBeDisabled();
 
-    // 5. POS Workflow, KDS, Server App, Printers, Payments, Counters, OrderFlow, Privacy
+    // 5. POS Workflow, KDS, Server App, Printers, Payments, Counters, Privacy
     await page.goto(`${BASE}/settings?tab=pos`);
     await expect(
       page.locator('[data-setting-section="pos-display"]').getByRole('switch'),
@@ -332,11 +332,6 @@ test.describe('Settings RBAC read-only enforcement & unsaved-changes navigation 
     await expect(page.getByText('Failed to load settings')).toHaveCount(0);
     await expect(
       page.locator('[data-setting-section="split-checks"] input[type="checkbox"]'),
-    ).toBeDisabled();
-
-    await page.goto(`${BASE}/settings?tab=orderflow`);
-    await expect(
-      page.locator('[data-setting-section="orderflow-online-orders"] input[type="checkbox"]'),
     ).toBeDisabled();
 
     await page.goto(`${BASE}/settings?tab=privacy`);

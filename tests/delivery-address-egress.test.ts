@@ -1,6 +1,7 @@
 // Delivery-address contract: the column exists and is bounded, the address never
-// reaches the cloud outbox, and the merchant's number override is a real setting.
-// The expected collection method and courier note follow the same boundary.
+// reaches cloud order snapshots or the legacy outbox, and the merchant's number
+// override is a real setting. The expected collection method and courier note
+// follow the same boundary.
 
 const Module = require('module');
 const originalLoad = Module._load;
@@ -39,20 +40,6 @@ const DELIVERY_NOTE = 'Gate code 4321, call on arrival';
 /** `createApp` mounts the middleware production mounts, so the chain matches. */
 function testApp(): any {
   return createApp({ '/api/orders': orderRoutes, '/api/settings': settingsRoutes });
-}
-
-async function waitForOutboxRow(db: any, timeoutMs = 5000): Promise<any> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const row = db
-      .prepare(
-        "SELECT payload FROM cloud_sync_outbox WHERE entity_type = 'order' ORDER BY created_at DESC LIMIT 1",
-      )
-      .get();
-    if (row) return row;
-    if (Date.now() > deadline) return null;
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
 }
 
 test('delivery address: a delivery order persists the address the cashier typed', async () => {
@@ -155,9 +142,11 @@ test('delivery address: an over-long address is refused at the boundary', async 
   }
 });
 
-test('delivery address: it never reaches the cloud sync outbox', async () => {
-  // The egress guard. The outbox row IS what leaves the machine: cloud sync ships
-  // enabled by default, and the snapshot is built from `SELECT * FROM orders`, so
+test('delivery address: it never reaches cloud order snapshots or the legacy outbox', async () => {
+  // The egress guard. Order mutations must never enqueue rows into the retired
+  // cloud_sync_outbox (even with legacy cloud_orders_enabled='1'), and the
+  // cloudSync order snapshot builder used by live-order commands must strip PII
+  // columns produced by `SELECT * FROM orders`.
   const db = initTestDb();
   const owner = seedOwnerUser(db);
   seedCategory(db, 'cat-1', 'Coffee');
@@ -178,12 +167,20 @@ test('delivery address: it never reaches the cloud sync outbox', async () => {
     });
     assert.equal(created.status, 201, 'the delivery order is accepted');
 
-    const { cloudSync } = require('../main/services/cloud-sync');
-    cloudSync.recordOrderChanged(created.data.order.id);
+    assert.equal(
+      db.prepare('SELECT COUNT(*) AS count FROM cloud_sync_outbox').get().count,
+      0,
+      'order creation never enqueues rows into cloud_sync_outbox even when legacy cloud_orders_enabled is 1',
+    );
 
-    const row = await waitForOutboxRow(db);
-    assert.ok(row, 'cloud sync queued an order snapshot');
-    const payload = JSON.parse(row.payload);
+    const { cloudSync } = require('../main/services/cloud-sync');
+    const result = (cloudSync as any).runCommand({
+      id: 'delivery-egress-check',
+      type: 'orders.get',
+      payload: { order_id: created.data.order.id },
+    });
+    const payload = result.order;
+    assert.ok(payload, 'cloud sync built an order snapshot');
 
     assert.ok(
       !('delivery_address' in payload),
@@ -198,7 +195,7 @@ test('delivery address: it never reaches the cloud sync outbox', async () => {
       !JSON.stringify(payload).includes('Gate code'),
       'nor any fragment of the courier note',
     );
-    // The row is still a real order snapshot: this is a redaction, not a snapshot
+    // The snapshot is still a real order snapshot: this is a redaction, not a snapshot
     // that silently stopped being built.
     assert.ok(payload.order_number, 'the snapshot is otherwise intact');
   } finally {

@@ -54,7 +54,6 @@ import {
   CheckCircle2,
   Cloud,
   CloudOff,
-  Zap,
   Percent,
   AlertTriangle,
   SunMoon,
@@ -519,7 +518,7 @@ export default function SettingsPage() {
   const searchParams = useSearchParams();
   const requestedTabParam = searchParams?.get('tab') || 'store';
   const requestedTab =
-    requestedTabParam === 'general'
+    requestedTabParam === 'general' || requestedTabParam === 'orderflow'
       ? 'store'
       : requestedTabParam === 'printers'
         ? 'receipts-printers'
@@ -2023,7 +2022,6 @@ export default function SettingsPage() {
     cloud_api_key: '',
     cloud_store_id: '',
     cloud_sync_enabled: false,
-    cloud_orders_enabled: false,
     cloud_last_sync: null as string | null,
   });
   const [savedCloudSettings, setSavedCloudSettings] = useState(cloudSettings);
@@ -2067,13 +2065,11 @@ export default function SettingsPage() {
       setCloudSettings((previous) => ({
         ...previous,
         cloud_sync_enabled: !!data.cloud_sync_enabled,
-        cloud_orders_enabled: !!data.cloud_orders_enabled,
         cloud_last_sync: data.cloud_last_sync || null,
       }));
       setSavedCloudSettings((previous) => ({
         ...previous,
         cloud_sync_enabled: !!data.cloud_sync_enabled,
-        cloud_orders_enabled: !!data.cloud_orders_enabled,
         cloud_last_sync: data.cloud_last_sync || null,
       }));
     } catch {
@@ -2705,7 +2701,6 @@ export default function SettingsPage() {
                 cloud_api_key: data.cloud_api_key || '',
                 cloud_store_id: data.cloud_store_id || '',
                 cloud_sync_enabled: !!data.cloud_sync_enabled,
-                cloud_orders_enabled: !!data.cloud_orders_enabled,
                 cloud_last_sync: data.cloud_last_sync || null,
               };
               cloudRegistrationStatus.current = data.cloud_registration_status || 'unregistered';
@@ -3258,8 +3253,8 @@ export default function SettingsPage() {
         }
         return;
       }
-      if (tab === 'mobile-access' || tab === 'orderflow') {
-        if (tab === 'mobile-access' && includeStatusOnly && canManageMobileAccess) {
+      if (tab === 'mobile-access') {
+        if (includeStatusOnly && canManageMobileAccess) {
           try {
             const revfloResponse = await get('/more-apps/revflo');
             if (active()) setRevflo(revfloResponse.data.app || null);
@@ -3267,7 +3262,7 @@ export default function SettingsPage() {
             if (isRequestCancelled(error)) throw error;
           }
         }
-        if (canManageCloud || (tab === 'mobile-access' && canManageMobileAccess)) {
+        if (canManageCloud || canManageMobileAccess) {
           await loadCloud(!includeStatusOnly && canManageCloud);
         }
       }
@@ -3429,7 +3424,6 @@ export default function SettingsPage() {
       const resumingStoppedCloud = cloudServicesStopped && cloudSettings.cloud_sync_enabled;
       const res = await api.put('/settings/cloud', {
         cloud_sync_enabled: cloudSettings.cloud_sync_enabled,
-        cloud_orders_enabled: resumingStoppedCloud ? true : cloudSettings.cloud_orders_enabled,
         cloud_reports_enabled: resumingStoppedCloud ? true : undefined,
         cloud_command_polling_enabled: resumingStoppedCloud ? true : undefined,
       });
@@ -4747,12 +4741,6 @@ export default function SettingsPage() {
                 onClick={handleSettingsTabChange}
               />
             )}
-            <SettingsNavItem
-              label={t('tabOrderflow')}
-              value="orderflow"
-              active={activeTab}
-              onClick={handleSettingsTabChange}
-            />
 
             {/* Account group */}
             <div className="hidden md:block px-3 pt-4 pb-2 mt-3 mb-1 border-b border-border">
@@ -6775,13 +6763,11 @@ export default function SettingsPage() {
                           setCloudSettings((previous) => ({
                             ...previous,
                             cloud_sync_enabled: !!data.cloud_sync_enabled,
-                            cloud_orders_enabled: !!data.cloud_orders_enabled,
                             cloud_last_sync: data.cloud_last_sync || null,
                           }));
                           setSavedCloudSettings((previous) => ({
                             ...previous,
                             cloud_sync_enabled: !!data.cloud_sync_enabled,
-                            cloud_orders_enabled: !!data.cloud_orders_enabled,
                             cloud_last_sync: data.cloud_last_sync || null,
                           }));
                           setAnalyticsLevel('off');
@@ -6987,7 +6973,7 @@ export default function SettingsPage() {
             />
           </TabsContent>
 
-          {/* Integrations tab — cloud + OrderFlow + More Apps */}
+          {/* Integrations tab — cloud + More Apps */}
           <TabsContent value="whatsapp">
             <SettingsTabShell>
               {!whatsappEnabled ? (
@@ -7266,46 +7252,6 @@ export default function SettingsPage() {
                 <p className="text-muted-foreground">{t('noAccessMobileAccess')}</p>
               </div>
             )}
-          </TabsContent>
-
-          <TabsContent value="orderflow">
-            <SettingsTabShell title={t('tabOrderflow')}>
-              {/* OrderFlow — online orders */}
-              <div
-                data-setting-section="orderflow-online-orders"
-                className="bg-card rounded-xl border border-border p-6 space-y-4"
-              >
-                <div className="flex items-center gap-2">
-                  <Zap size={20} className="text-amber-500" />
-                  <div>
-                    <h2 className="font-semibold text-foreground">{t('orderflowOnlineOrders')}</h2>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {t('orderflowOnlineOrdersHint')}
-                    </p>
-                  </div>
-                </div>
-
-                <label
-                  className={`flex items-center gap-3 ${canManageCloud ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'}`}
-                >
-                  <input
-                    type="checkbox"
-                    disabled={!canManageCloud}
-                    checked={cloudSettings.cloud_orders_enabled}
-                    onChange={(e) => {
-                      if (!canManageCloud) return;
-                      markHydrationTouched('cloud_orders_enabled');
-                      setCloudSettings({
-                        ...cloudSettings,
-                        cloud_orders_enabled: e.target.checked,
-                      });
-                    }}
-                    className="rounded border-gray-300 dark:border-border text-brand focus:ring-brand disabled:cursor-not-allowed"
-                  />
-                  <span className="text-sm text-foreground">{t('enableOnlineOrderPolling')}</span>
-                </label>
-              </div>
-            </SettingsTabShell>
           </TabsContent>
 
           {/* About tab */}

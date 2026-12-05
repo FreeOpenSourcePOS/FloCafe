@@ -1204,7 +1204,6 @@ router.put('/cloud', requirePermission('cloud.manage'), (req: Request, res: Resp
       cloud_api_key,
       cloud_store_id,
       cloud_sync_enabled,
-      cloud_orders_enabled,
       cloud_reports_enabled,
       cloud_command_polling_enabled,
     } = req.body;
@@ -1222,7 +1221,6 @@ router.put('/cloud', requirePermission('cloud.manage'), (req: Request, res: Resp
     const updates: Record<string, string | undefined> = {
       cloud_store_id: cloud_store_id === undefined ? undefined : String(cloud_store_id || ''),
       cloud_sync_enabled: bool01Flag(cloud_sync_enabled),
-      cloud_orders_enabled: bool01Flag(cloud_orders_enabled),
       cloud_reports_enabled: bool01Flag(cloud_reports_enabled),
       cloud_command_polling_enabled: bool01Flag(cloud_command_polling_enabled),
     };
@@ -1237,7 +1235,6 @@ router.put('/cloud', requirePermission('cloud.manage'), (req: Request, res: Resp
     }
     const enablingCloud = [
       cloud_sync_enabled,
-      cloud_orders_enabled,
       cloud_reports_enabled,
       cloud_command_polling_enabled,
     ].some((value) => bool01Flag(value) === '1');
@@ -1247,7 +1244,6 @@ router.put('/cloud', requirePermission('cloud.manage'), (req: Request, res: Resp
       // Stop All disables every cloud feature. Re-enabling the Cloud Services
       // control is a resume action, not just a sync preference change.
       updates.cloud_sync_enabled = '1';
-      updates.cloud_orders_enabled = '1';
       updates.cloud_reports_enabled = '1';
       updates.cloud_command_polling_enabled = '1';
     }

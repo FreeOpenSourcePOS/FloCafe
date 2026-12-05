@@ -4659,7 +4659,7 @@
   "onboarding": {
     "cardTitle": "Başlarken",
     "demoCardTitle": "Demo Modu Rehberi",
-    "cardSubtitle": "Canlı verilerinize dokunmadan mağazanızı hazırlamak için hızlı adımlar.",
+    "cardSubtitle": "Mağazanızı kurmak için hızlı ipuçları. Güvenle deneme yapmak için istediğiniz zaman Demo Modunu kullanın.",
     "demoCardSubtitle": "Burada güvenle pratik yapın. Canlı mağaza verileriniz etkilenmez.",
     "progress": "{total} adımdan {done} tamamlandı",
     "expandGuide": "Başlangıç rehberini aç",
@@ -4690,7 +4690,7 @@
     "tourSkip": "Turu atla",
     "tourClose": "Turu kapat",
     "tourStepSidebarTitle": "Çalışma alanınızda gezinin",
-    "tourStepSidebarBody": "Kenar çubuğundan POS, Siparişler, Menü, Raporlar ve Ayarlar arasında geçiş yapın.",
+    "tourStepSidebarBody": "POS, Siparişler, Ürünler, Kontrol Paneli ve Ayarlar arasında istediğiniz zaman geçiş yapın.",
     "tourStepWorkspaceTitle": "Hızlı sipariş alın",
     "tourStepWorkspaceBody": "Kategorilere göz atın, ürünleri sepete ekleyin ve ödemeleri buradan tamamlayın.",
     "tourStepSettingsTitle": "Yazıcılar ve mağaza ayarları",
@@ -4702,6 +4702,11 @@
     "replayTitle": "Başlarken ve Hızlı Tur",
     "replayDescription": "Başlangıç listesini yeniden açın veya 60 saniyelik turu istediğiniz zaman tekrarlayın.",
     "showGuide": "Başlangıç Rehberini Göster",
-    "restartTour": "Hızlı Turu Yeniden Başlat"
+    "restartTour": "Hızlı Turu Yeniden Başlat",
+    "showSteps": "Adımları göster",
+    "hideSteps": "Adımları gizle",
+    "allDoneBadge": "Her şey hazır · {done}/{total}",
+    "allDoneMessage": "Tüm adımlar tamamlandı! Bu rehberi istediğiniz zaman Ayarlar bölümünden yeniden açabilirsiniz.",
+    "replayTour": "Turu tekrar oynat"
   }
 }

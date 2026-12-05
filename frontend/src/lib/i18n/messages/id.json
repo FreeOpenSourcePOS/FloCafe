@@ -4659,7 +4659,7 @@
   "onboarding": {
     "cardTitle": "Mulai Cepat",
     "demoCardTitle": "Panduan Mode Demo",
-    "cardSubtitle": "Langkah singkat menyiapkan toko tanpa menyentuh data asli.",
+    "cardSubtitle": "Panduan singkat menyiapkan toko Anda. Gunakan Mode Demo kapan saja untuk berlatih dengan aman.",
     "demoCardSubtitle": "Berlatih dengan aman di sini. Data toko asli tidak akan berubah.",
     "progress": "{done} dari {total} selesai",
     "expandGuide": "Buka panduan mulai cepat",
@@ -4690,7 +4690,7 @@
     "tourSkip": "Lewati tur",
     "tourClose": "Tutup tur",
     "tourStepSidebarTitle": "Navigasi ruang kerja",
-    "tourStepSidebarBody": "Berpindah antara Kasir, Pesanan, Menu, Laporan, dan Pengaturan dari bilah samping.",
+    "tourStepSidebarBody": "Beralih antara POS, Pesanan, Produk, Dasbor, dan Pengaturan kapan saja.",
     "tourStepWorkspaceTitle": "Catat pesanan dengan cepat",
     "tourStepWorkspaceBody": "Telusuri kategori, tambahkan item ke keranjang, dan selesaikan pembayaran di sini.",
     "tourStepSettingsTitle": "Printer dan pengaturan toko",
@@ -4702,6 +4702,11 @@
     "replayTitle": "Panduan Awal & Tur Cepat",
     "replayDescription": "Buka kembali daftar panduan awal atau ulangi tur 60 detik kapan saja.",
     "showGuide": "Tampilkan Panduan Mulai Cepat",
-    "restartTour": "Ulangi Tur Cepat"
+    "restartTour": "Ulangi Tur Cepat",
+    "showSteps": "Tampilkan langkah",
+    "hideSteps": "Sembunyikan langkah",
+    "allDoneBadge": "Semua siap · {done}/{total}",
+    "allDoneMessage": "Semua langkah selesai! Buka kembali panduan ini kapan saja di Pengaturan.",
+    "replayTour": "Ulangi tur"
   }
 }

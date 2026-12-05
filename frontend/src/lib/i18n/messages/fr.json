@@ -4659,7 +4659,7 @@
   "onboarding": {
     "cardTitle": "Bien démarrer",
     "demoCardTitle": "Guide du mode démo",
-    "cardSubtitle": "Étapes rapides pour configurer votre établissement sans toucher aux données réelles.",
+    "cardSubtitle": "Repères rapides pour configurer votre boutique. Utilisez le mode démo à tout moment pour vous entraîner sans risque.",
     "demoCardSubtitle": "Entraînez-vous ici en toute sécurité. Rien ne modifie votre boutique réelle.",
     "progress": "{done} sur {total} terminées",
     "expandGuide": "Ouvrir le guide de démarrage",
@@ -4690,7 +4690,7 @@
     "tourSkip": "Passer la visite",
     "tourClose": "Fermer la visite",
     "tourStepSidebarTitle": "Naviguez dans votre espace",
-    "tourStepSidebarBody": "Passez de la caisse aux commandes, au menu, aux rapports et aux paramètres depuis la barre latérale.",
+    "tourStepSidebarBody": "Passez entre Caisse, Commandes, Produits, Tableau de bord et Paramètres à tout moment.",
     "tourStepWorkspaceTitle": "Prenez des commandes rapidement",
     "tourStepWorkspaceBody": "Parcourez les catégories, ajoutez des articles au panier et encaissez ici.",
     "tourStepSettingsTitle": "Imprimantes et paramètres du magasin",
@@ -4702,6 +4702,11 @@
     "replayTitle": "Prise en main et visite rapide",
     "replayDescription": "Rouvrez la liste de démarrage ou relancez la visite guidée de 60 secondes à tout moment.",
     "showGuide": "Afficher le guide de démarrage",
-    "restartTour": "Relancer la visite rapide"
+    "restartTour": "Relancer la visite rapide",
+    "showSteps": "Afficher les étapes",
+    "hideSteps": "Masquer les étapes",
+    "allDoneBadge": "Tout est prêt · {done}/{total}",
+    "allDoneMessage": "Toutes les étapes sont terminées ! Rouvrez ce guide à tout moment dans Paramètres.",
+    "replayTour": "Revoir la visite"
   }
 }

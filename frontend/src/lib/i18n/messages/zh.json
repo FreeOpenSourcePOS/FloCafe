@@ -4659,7 +4659,7 @@
   "onboarding": {
     "cardTitle": "快速入门",
     "demoCardTitle": "演示模式指南",
-    "cardSubtitle": "快速了解门店配置步骤，不会改动任何真实营业数据。",
+    "cardSubtitle": "门店快速设置指引。随时使用演示模式安全练习。",
     "demoCardSubtitle": "可在此安心练习，所有操作都不会影响真实门店数据。",
     "progress": "已完成 {done} / {total}",
     "expandGuide": "展开快速入门指南",
@@ -4690,7 +4690,7 @@
     "tourSkip": "跳过导览",
     "tourClose": "关闭导览",
     "tourStepSidebarTitle": "导航您的工作区",
-    "tourStepSidebarBody": "通过侧边栏快速切换收银台、订单、菜单、报表与设置。",
+    "tourStepSidebarBody": "随时在收银台、订单、商品、仪表盘和设置之间切换。",
     "tourStepWorkspaceTitle": "高效点单收银",
     "tourStepWorkspaceBody": "在这里浏览分类、点选商品加入购物车并完成收款。",
     "tourStepSettingsTitle": "打印机与门店设置",
@@ -4702,6 +4702,11 @@
     "replayTitle": "快速入门与 60 秒导览",
     "replayDescription": "随时重新打开快速入门清单，或再次播放 60 秒功能导览。",
     "showGuide": "显示快速入门指南",
-    "restartTour": "重新开始快速导览"
+    "restartTour": "重新开始快速导览",
+    "showSteps": "显示步骤",
+    "hideSteps": "隐藏步骤",
+    "allDoneBadge": "全部完成 · {done}/{total}",
+    "allDoneMessage": "所有步骤均已完成！随时可在设置中重新打开此指南。",
+    "replayTour": "重播导览"
   }
 }

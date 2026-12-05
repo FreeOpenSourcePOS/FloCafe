@@ -4659,7 +4659,7 @@
   "onboarding": {
     "cardTitle": "Per iniziare",
     "demoCardTitle": "Guida alla modalità demo",
-    "cardSubtitle": "Passaggi rapidi per configurare il locale senza toccare i dati reali.",
+    "cardSubtitle": "Indicazioni rapide per configurare il tuo negozio. Usa la Modalità Demo in qualsiasi momento per esercitarti in sicurezza.",
     "demoCardSubtitle": "Fai pratica qui in sicurezza. Nulla modifica i dati reali del locale.",
     "progress": "{done} di {total} completati",
     "expandGuide": "Apri la guida iniziale",
@@ -4690,7 +4690,7 @@
     "tourSkip": "Salta tour",
     "tourClose": "Chiudi tour",
     "tourStepSidebarTitle": "Naviga nell’area di lavoro",
-    "tourStepSidebarBody": "Spostati tra POS, Ordini, Menu, Report e Impostazioni dalla barra laterale.",
+    "tourStepSidebarBody": "Passa tra Cassa, Ordini, Prodotti, Dashboard e Impostazioni in qualsiasi momento.",
     "tourStepWorkspaceTitle": "Prendi ordini velocemente",
     "tourStepWorkspaceBody": "Sfoglia le categorie, aggiungi articoli al carrello e incassa da qui.",
     "tourStepSettingsTitle": "Stampanti e impostazioni del locale",
@@ -4702,6 +4702,11 @@
     "replayTitle": "Guida iniziale e tour rapido",
     "replayDescription": "Riapri la lista iniziale o ripeti il tour di 60 secondi in qualsiasi momento.",
     "showGuide": "Mostra guida iniziale",
-    "restartTour": "Riavvia tour rapido"
+    "restartTour": "Riavvia tour rapido",
+    "showSteps": "Mostra passaggi",
+    "hideSteps": "Nascondi passaggi",
+    "allDoneBadge": "Tutto pronto · {done}/{total}",
+    "allDoneMessage": "Tutti i passaggi completati! Puoi riaprire questa guida in qualsiasi momento dalle Impostazioni.",
+    "replayTour": "Ripeti tour"
   }
 }

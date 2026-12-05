@@ -3,10 +3,31 @@ import { E2E_BASE_URL as BASE } from './helpers/urls';
 
 interface MockSessionOptions {
   role?: 'owner' | 'manager' | 'cashier' | 'server' | 'chef';
+  permissionIds?: string[];
   demo?: boolean;
   language?: 'en' | 'fa';
   billingType?: 'prepaid' | 'postpaid';
+  virtualPrints?: Array<{
+    id: string;
+    target: string;
+    text: string;
+    drawer_pulse: boolean;
+    has_graphics: boolean;
+    pdf: boolean;
+  }>;
+  orders?: Array<Record<string, unknown>>;
 }
+
+const DEFAULT_VIRTUAL_PRINTS = [
+  {
+    id: 'vp-1',
+    target: 'Counter Printer',
+    text: 'DEMO BEAN CAFE\nEspresso x1  $3.50\nTOTAL        $3.50',
+    drawer_pulse: true,
+    has_graphics: false,
+    pdf: false,
+  },
+];
 
 const SAMPLE_PRODUCTS = [
   {
@@ -54,7 +75,15 @@ const SAMPLE_PRODUCTS = [
 const SAMPLE_CATEGORIES = [{ id: 1, name: 'Coffee', display_order: 1 }];
 
 async function startMockedSession(page: Page, options: MockSessionOptions = {}): Promise<void> {
-  const { role = 'owner', demo = false, language = 'en', billingType = 'prepaid' } = options;
+  const {
+    role = 'owner',
+    permissionIds,
+    demo = false,
+    language = 'en',
+    billingType = 'prepaid',
+    virtualPrints = DEFAULT_VIRTUAL_PRINTS,
+    orders = [],
+  } = options;
 
   await page.addInitScript(
     ({ isDemo, lang }) => {
@@ -116,6 +145,7 @@ async function startMockedSession(page: Page, options: MockSessionOptions = {}):
               country: 'US',
               timezone: 'UTC',
               billing_type: billingType,
+              ...(permissionIds ? { permission_ids: permissionIds } : {}),
             },
           ],
         }),
@@ -277,22 +307,43 @@ async function startMockedSession(page: Page, options: MockSessionOptions = {}):
       return;
     }
 
-    if (path === '/api/demo/virtual-prints' && method === 'GET') {
+    if (path === '/api/orders' && method === 'GET') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ orders, nextCursor: null }),
+      });
+      return;
+    }
+
+    if (path === '/api/bills/601' && method === 'GET') {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({
-          prints: [
-            {
-              id: 'vp-1',
-              target: 'Counter Printer',
-              text: 'DEMO BEAN CAFE\nEspresso x1  $3.50\nTOTAL        $3.50',
-              drawer_pulse: true,
-              has_graphics: false,
-              pdf: false,
-            },
-          ],
+          bill: {
+            id: 601,
+            bill_number: 'B-101',
+            order_id: 501,
+            subtotal: 3.5,
+            tax_amount: 0,
+            discount_amount: 0,
+            total: 3.5,
+            balance: 3.5,
+            paid_amount: 0,
+            payment_status: 'unpaid',
+            payments: [],
+          },
         }),
+      });
+      return;
+    }
+
+    if (path === '/api/demo/virtual-prints' && method === 'GET') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ prints: virtualPrints }),
       });
       return;
     }
@@ -376,8 +427,11 @@ test('Owner first login shows non-blocking Getting Started card and does not blo
   await expect(page.getByText('$3.50').first()).toBeVisible();
   await expect(page.getByText('$4.75').first()).toBeVisible();
 
-  // On a short 1024x600 viewport, CartPanel keeps >= 300px cart-items-scroll height while card is expanded.
+  // On a short 1024x600 viewport, POS collapses step grid into a compact single-row strip
+  // with a "Show steps" toggle so Row 1 products and CartPanel (>= 300px) stay unobstructed.
   await page.setViewportSize({ width: 1024, height: 600 });
+  await expect(page.getByTestId('onboarding-show-steps-btn')).toBeVisible();
+  await expect(page.getByTestId('onboarding-step-explore_pos')).toHaveCount(0);
   await page
     .getByTestId('cart-shell')
     .getByRole('button', { name: 'Delivery', exact: true })
@@ -386,6 +440,8 @@ test('Owner first login shows non-blocking Getting Started card and does not blo
   const shortCartScrollBox = await page.getByTestId('cart-items-scroll').boundingBox();
   expect(shortCartScrollBox).not.toBeNull();
   expect(shortCartScrollBox!.height).toBeGreaterThanOrEqual(300);
+  await page.getByTestId('onboarding-show-steps-btn').click();
+  await expect(page.getByTestId('onboarding-step-explore_pos')).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 720 });
 
   // Collapsing to pill in StatusBar and expanding back works cleanly.
@@ -442,11 +498,22 @@ test('60-second spotlight tour steps through all 4 stops with Next/Back/Escape a
   await page.getByTestId('onboarding-tour-next-btn').click();
   await expect(popover).toHaveCount(0);
 
-  // Escape immediately dismisses an active tour.
+  // Escape immediately dismisses an active tour and restores keyboard focus to the card button.
   await page.getByTestId('onboarding-start-tour-btn').click();
   await expect(popover).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(popover).toHaveCount(0);
+  await expect(page.getByTestId('onboarding-start-tour-btn')).toBeFocused();
+
+  // Opening a POS modal via keyboard shortcut (?) while tour is open immediately yields the tour
+  // instead of stacking two overlays on top of each other.
+  await page.getByTestId('onboarding-start-tour-btn').click();
+  await expect(popover).toBeVisible();
+  await page.keyboard.press('Shift+?');
+  await expect(page.getByTestId('keyboard-shortcuts-modal')).toBeVisible();
+  await expect(popover).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('keyboard-shortcuts-modal')).toHaveCount(0);
 
   // Verify POS tablet viewport (1024x768) and RTL direction have zero clipping.
   await page.setViewportSize({ width: 1024, height: 768 });
@@ -483,18 +550,29 @@ test('Skip / Don’t show again persists across reload and Settings controls reo
   await expect(page.getByText('Espresso', { exact: true }).first()).toBeVisible();
   await expect(card).toHaveCount(0);
 
-  // Reopen guide from Settings.
+  // Settings search indexes "Getting Started & Quick Tour" under General -> Store Details.
   await page.goto(`${BASE}/settings`);
+  await page.getByTestId('settings-search-input').fill('tour');
+  const searchResult = page.getByTestId('settings-search-result-getting-started');
+  await expect(searchResult).toBeVisible();
+  await searchResult.click();
+
+  // Reopen guide from Settings.
   await expect(page.getByTestId('onboarding-replay-card')).toBeVisible();
   await page.getByTestId('settings-show-onboarding-btn').click();
   await expect(card).toBeVisible();
 
-  // Dismiss again and restart the 60-second tour directly from Settings.
+  // Dismiss again and restart the 60-second tour directly from Settings; navigates to /pos so
+  // Step 2 highlights pos-workspace cleanly.
   await page.getByTestId('onboarding-skip-btn').click();
   await expect(card).toHaveCount(0);
   await page.getByTestId('settings-restart-tour-btn').click();
+  await page.waitForURL(/\/pos(?:\/|$)/, { timeout: 15000 });
   await expect(page.getByTestId('onboarding-tour-popover')).toBeVisible();
   await expect(page.getByTestId('onboarding-tour-progress')).toContainText('1 / 4');
+  await page.getByTestId('onboarding-tour-next-btn').click();
+  await expect(page.getByTestId('onboarding-tour-progress')).toContainText('2 / 4');
+  await expect(page.getByTestId('onboarding-tour-highlight')).toBeVisible();
 });
 
 test('Onboarding is hidden for Cashier role and on KDS, Customer Display, Setup, and Auth routes', async ({
@@ -613,12 +691,249 @@ test('Interactive Demo Mode checklist progresses cleanly via cart, payment, virt
     'true',
   );
 
-  // Step 4: Navigate to Products / Settings -> auto-checks demo_explore_settings.
+  // Step 4: Navigate to Products / Settings -> auto-checks demo_explore_settings and enters
+  // the 4/4 completion state ("All set" badge, celebration banner, and Done action).
   await page.getByTestId('onboarding-step-demo_explore_settings').click();
   await page.waitForURL(/\/products(?:\/|$)/, { timeout: 15000 });
-  await expect(page.getByTestId('onboarding-step-demo_explore_settings')).toHaveAttribute(
+  await expect(page.getByTestId('onboarding-complete-banner')).toBeVisible();
+  await expect(page.getByTestId('onboarding-progress')).toContainText('4/4');
+  await page.getByTestId('onboarding-done-btn').click();
+  await expect(card).toHaveCount(0);
+});
+
+test('Demo Mode virtual receipt step waits for an actual receipt before completing', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const printsState: typeof DEFAULT_VIRTUAL_PRINTS = [];
+  await startMockedSession(page, { role: 'owner', demo: true, virtualPrints: printsState });
+
+  await page.goto(`${BASE}/pos`);
+  await expect(page.getByTestId('onboarding-card')).toBeVisible();
+
+  // Opening virtual printer when no receipts exist must NOT complete demo_view_receipt.
+  await page.getByTestId('onboarding-step-demo_view_receipt').click();
+  await expect(page.getByText('Nothing has been printed yet', { exact: false })).toBeVisible();
+  await expect(page.getByTestId('onboarding-step-demo_view_receipt')).toHaveAttribute(
+    'data-completed',
+    'false',
+  );
+
+  // Once a receipt exists in /api/demo/virtual-prints, inspecting it completes the step.
+  printsState.push(DEFAULT_VIRTUAL_PRINTS[0]);
+  await expect(page.getByText('DEMO BEAN CAFE', { exact: false })).toBeVisible({ timeout: 6000 });
+  await expect(page.getByTestId('onboarding-step-demo_view_receipt')).toHaveAttribute(
     'data-completed',
     'true',
   );
-  await expect(page.getByTestId('onboarding-progress')).toContainText('4');
+});
+
+test('Mobile 390x844, tablet 1024x768, dark mode spotlight ring, and SPA revisit collapse stay clean', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await startMockedSession(page, { role: 'owner', demo: false });
+
+  await page.goto(`${BASE}/pos`);
+  const card = page.getByTestId('onboarding-card');
+  await expect(card).toBeVisible();
+
+  // Collapse button must stay fully inside onboarding-card and viewport on mobile 390x844,
+  // and onboarding-card must not overlap the floating mobile Cart FAB.
+  const cardBox = await card.boundingBox();
+  const collapseBox = await page.getByTestId('onboarding-collapse-btn').boundingBox();
+  const cartFabBox = await page.getByRole('button', { name: 'Cart', exact: true }).boundingBox();
+  expect(cardBox).not.toBeNull();
+  expect(collapseBox).not.toBeNull();
+  expect(cartFabBox).not.toBeNull();
+  expect(collapseBox!.x + collapseBox!.width).toBeLessThanOrEqual(cardBox!.x + cardBox!.width + 1);
+  expect(collapseBox!.x + collapseBox!.width).toBeLessThanOrEqual(390);
+  expect(cardBox!.y + cardBox!.height).toBeLessThanOrEqual(cartFabBox!.y + 1);
+
+  // Mobile Step 1 tour falls back cleanly to sidebar-trigger highlight and stays within viewport.
+  await page.getByTestId('onboarding-start-tour-btn').click();
+  await expect(page.getByTestId('onboarding-tour-popover')).toBeVisible();
+  await expect(page.getByTestId('onboarding-tour-highlight')).toBeVisible();
+  await assertWithinViewport(page, 'onboarding-tour-popover');
+  await page.keyboard.press('Escape');
+
+  // Dark mode spotlight ring retains a visible non-zero border (not erased by box-shadow).
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.evaluate(() => {
+    document.documentElement.classList.add('dark');
+  });
+  await page.getByTestId('onboarding-start-tour-btn').click();
+  const highlight = page.getByTestId('onboarding-tour-highlight');
+  await expect(highlight).toBeVisible();
+  const borderWidth = await highlight.evaluate((el) =>
+    Number.parseFloat(window.getComputedStyle(el).borderTopWidth || '0'),
+  );
+  expect(borderWidth).toBeGreaterThanOrEqual(2);
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => {
+    document.documentElement.classList.remove('dark');
+  });
+
+  // Tablet 1024x768 step titles remain untruncated (scrollWidth <= clientWidth).
+  const firstStepTitleClipped = await page
+    .getByTestId('onboarding-step-explore_pos')
+    .evaluate((btn) => {
+      const spans = btn.querySelectorAll('span');
+      const titleSpan = spans[1];
+      return titleSpan ? titleSpan.scrollWidth > titleSpan.clientWidth + 1 : false;
+    });
+  expect(firstStepTitleClipped).toBe(false);
+
+  // SPA revisit: expand pill on /products -> sidebar navigate to /orders -> return to /products
+  // must stay collapsed in the StatusBar pill instead of re-expanding.
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(`${BASE}/products`);
+  const statusBar = page.locator('footer').filter({ has: page.getByTestId('status-bar-cashier') });
+  await expect(card).toHaveCount(0);
+  await statusBar.getByTestId('onboarding-pill').click();
+  await expect(card).toBeVisible();
+
+  await page
+    .locator('[data-onboarding-target="sidebar-nav"]')
+    .getByRole('link', { name: 'Orders', exact: true })
+    .click();
+  await page.waitForURL(/\/orders(?:\/|$)/, { timeout: 15000 });
+  await expect(card).toHaveCount(0);
+
+  await page
+    .locator('[data-onboarding-target="sidebar-nav"]')
+    .getByRole('link', { name: 'Products', exact: true })
+    .click();
+  await page.waitForURL(/\/products(?:\/|$)/, { timeout: 15000 });
+  await expect(card).toHaveCount(0);
+  await expect(statusBar.getByTestId('onboarding-pill')).toBeVisible();
+});
+
+test('Demo Mode gates non-POS roles, scopes Cashier tour/steps, and tracks postpaid PaymentModal settlement', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  // 1. Demo chef without pos.use never sees onboarding card or Settings/Support replay card.
+  await startMockedSession(page, { role: 'chef', demo: true });
+  await page.goto(`${BASE}/support`);
+  await page.waitForTimeout(300);
+  await expect(page.getByTestId('onboarding-card')).toHaveCount(0);
+  await expect(page.getByTestId('onboarding-replay-card')).toHaveCount(0);
+
+  // 2. Demo cashier with pos.use gets safe /orders step 4 and 3-stop tour (no settings-nav stop).
+  const cashierContext = await page
+    .context()
+    .browser()!
+    .newContext({ viewport: { width: 1280, height: 720 } });
+  const cashierPage = await cashierContext.newPage();
+  try {
+    await startMockedSession(cashierPage, {
+      role: 'cashier',
+      permissionIds: ['pos.use', 'orders.read'],
+      demo: true,
+    });
+    await cashierPage.goto(`${BASE}/pos`);
+    await expect(cashierPage.getByTestId('onboarding-card')).toBeVisible();
+    await cashierPage.getByTestId('onboarding-start-tour-btn').click();
+    await expect(cashierPage.getByTestId('onboarding-tour-progress')).toContainText('1 / 3');
+    await cashierPage.keyboard.press('Escape');
+    await cashierPage.getByTestId('onboarding-step-demo_explore_settings').click();
+    await cashierPage.waitForURL(/\/orders(?:\/|$)/, { timeout: 15000 });
+  } finally {
+    await cashierContext.close();
+  }
+
+  // 3. Postpaid Demo payment settlement via PaymentModal on /orders auto-checks demo_complete_payment.
+  const postpaidContext = await page
+    .context()
+    .browser()!
+    .newContext({ viewport: { width: 1280, height: 720 } });
+  const postpaidPage = await postpaidContext.newPage();
+  try {
+    await startMockedSession(postpaidPage, {
+      role: 'owner',
+      demo: true,
+      billingType: 'postpaid',
+      orders: [
+        {
+          id: 501,
+          order_number: 'D-101',
+          type: 'takeaway',
+          status: 'served',
+          total: 3.5,
+          subtotal: 3.5,
+          tax_amount: 0,
+          created_at: new Date().toISOString(),
+          items: [
+            {
+              id: 1,
+              product_id: 101,
+              product_name: 'Espresso',
+              quantity: 1,
+              price: 3.5,
+              status: 'served',
+            },
+          ],
+          bill: {
+            id: 601,
+            bill_number: 'B-101',
+            order_id: 501,
+            subtotal: 3.5,
+            tax_amount: 0,
+            discount_amount: 0,
+            total: 3.5,
+            balance: 3.5,
+            paid_amount: 0,
+            payment_status: 'unpaid',
+          },
+          bills: [
+            {
+              id: 601,
+              bill_number: 'B-101',
+              order_id: 501,
+              subtotal: 3.5,
+              tax_amount: 0,
+              discount_amount: 0,
+              total: 3.5,
+              balance: 3.5,
+              paid_amount: 0,
+              payment_status: 'unpaid',
+            },
+          ],
+        },
+      ],
+    });
+    await postpaidPage.goto(`${BASE}/orders`);
+    const orderRow = postpaidPage.getByText('D-101').first();
+    await expect(orderRow).toBeVisible();
+    await orderRow.click();
+    const checkoutBtn = postpaidPage
+      .getByRole('button', { name: /Checkout|Take Payment/i })
+      .first();
+    await expect(checkoutBtn).toBeVisible();
+    await checkoutBtn.click();
+    const payDialog = postpaidPage.locator('[role="dialog"][aria-modal="true"]').first();
+    await expect(payDialog).toBeVisible();
+    await payDialog.getByRole('button', { name: 'Cash', exact: true }).click();
+    await payDialog.getByRole('button', { name: /^Pay\s+\$3\.50/i }).click();
+    await expect(payDialog.getByText(/Payment recorded|Paid/i).first()).toBeVisible({
+      timeout: 10000,
+    });
+    const doneBtn = payDialog.getByRole('button', { name: 'Done', exact: true });
+    if (await doneBtn.isVisible().catch(() => false)) {
+      await doneBtn.click();
+    }
+    await expect(payDialog).toHaveCount(0, { timeout: 10000 });
+    const statusBar = postpaidPage
+      .locator('footer')
+      .filter({ has: postpaidPage.getByTestId('status-bar-cashier') });
+    await statusBar.getByTestId('onboarding-pill').click();
+    await expect(postpaidPage.getByTestId('onboarding-step-demo_complete_payment')).toHaveAttribute(
+      'data-completed',
+      'true',
+    );
+  } finally {
+    await postpaidContext.close();
+  }
 });

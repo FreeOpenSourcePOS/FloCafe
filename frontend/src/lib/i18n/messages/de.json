@@ -4659,7 +4659,7 @@
   "onboarding": {
     "cardTitle": "Erste Schritte",
     "demoCardTitle": "Demo-Modus-Leitfaden",
-    "cardSubtitle": "Kurze Schritte zur Einrichtung ohne echte Store-Daten zu verändern.",
+    "cardSubtitle": "Kurze Einrichtungshinweise für Ihr Geschäft. Nutzen Sie jederzeit den Demo-Modus zum sicheren Üben.",
     "demoCardSubtitle": "Üben Sie hier sicher. Ihre echten Daten bleiben unberührt.",
     "progress": "{done} von {total} erledigt",
     "expandGuide": "Leitfaden für erste Schritte öffnen",
@@ -4690,7 +4690,7 @@
     "tourSkip": "Tour überspringen",
     "tourClose": "Tour schließen",
     "tourStepSidebarTitle": "Arbeitsbereich navigieren",
-    "tourStepSidebarBody": "Wechseln Sie über die Seitenleiste zwischen Kasse, Bestellungen, Menü, Berichten und Einstellungen.",
+    "tourStepSidebarBody": "Wechseln Sie jederzeit zwischen Kasse, Bestellungen, Produkten, Dashboard und Einstellungen.",
     "tourStepWorkspaceTitle": "Schnell Bestellungen aufnehmen",
     "tourStepWorkspaceBody": "Kategorien durchsuchen, Artikel in den Warenkorb legen und Zahlungen abschließen.",
     "tourStepSettingsTitle": "Drucker und Store-Einstellungen",
@@ -4702,6 +4702,11 @@
     "replayTitle": "Erste Schritte & Kurztour",
     "replayDescription": "Öffnen Sie die Checkliste erneut oder starten Sie die 60-Sekunden-Tour jederzeit neu.",
     "showGuide": "Erste-Schritte-Leitfaden anzeigen",
-    "restartTour": "Kurztour neu starten"
+    "restartTour": "Kurztour neu starten",
+    "showSteps": "Schritte anzeigen",
+    "hideSteps": "Schritte ausblenden",
+    "allDoneBadge": "Alles bereit · {done}/{total}",
+    "allDoneMessage": "Alle Schritte erledigt! Öffnen Sie diesen Leitfaden jederzeit wieder in den Einstellungen.",
+    "replayTour": "Tour wiederholen"
   }
 }

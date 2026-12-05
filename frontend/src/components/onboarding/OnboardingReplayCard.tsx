@@ -8,9 +8,9 @@ import { useAuthStore } from '@/store/auth';
 import { isDemoMode } from '@/lib/demo';
 import {
   ONBOARDING_EVENT_DEMO_MODE_CHANGED,
+  canUseOnboardingForTenant,
   dispatchOnboardingOpen,
   dispatchOnboardingStartTour,
-  isOwnerOrAdminTenant,
 } from '@/lib/onboarding';
 
 export function OnboardingReplayCard() {
@@ -30,7 +30,7 @@ export function OnboardingReplayCard() {
     return () => window.removeEventListener(ONBOARDING_EVENT_DEMO_MODE_CHANGED, handleDemoChange);
   }, []);
 
-  if (!demoMode && !isOwnerOrAdminTenant(currentTenant)) {
+  if (!canUseOnboardingForTenant(currentTenant, demoMode)) {
     return null;
   }
 

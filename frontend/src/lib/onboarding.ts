@@ -119,7 +119,17 @@ export function getChecklistSteps(
   tenant?: Tenant | null,
 ): readonly ChecklistStepDefinition[] {
   if (!demoMode) return LIVE_CHECKLIST_STEPS;
-  const exploreHref = tenantCan(tenant, 'catalog.manage') ? '/products' : '/orders';
+  if (tenant === undefined) return DEMO_CHECKLIST_STEPS;
+  const exploreHref = tenantCan(tenant, 'catalog.manage')
+    ? '/products'
+    : tenantCan(tenant, 'orders.read')
+      ? '/orders'
+      : tenantCan(tenant, 'settings.view')
+        ? '/settings'
+        : null;
+  if (!exploreHref) {
+    return DEMO_CHECKLIST_STEPS.filter((step) => step.id !== 'demo_explore_settings');
+  }
   return DEMO_CHECKLIST_STEPS.map((step) =>
     step.id === 'demo_explore_settings' ? { ...step, href: exploreHref } : step,
   );
@@ -127,6 +137,7 @@ export function getChecklistSteps(
 
 export type TourTargetId =
   | 'sidebar-nav'
+  | 'sidebar-trigger'
   | 'pos-workspace'
   | 'settings-nav'
   | 'demo-banner'
@@ -142,7 +153,11 @@ export interface TourStopDefinition {
   bodyKey: string;
 }
 
-export function getTourStops(demoMode: boolean): readonly TourStopDefinition[] {
+export function getTourStops(
+  demoMode: boolean,
+  tenant?: Tenant | null,
+): readonly TourStopDefinition[] {
+  const includeSettingsStop = tenant === undefined || tenantCan(tenant, 'settings.view');
   return [
     {
       id: 'sidebar',
@@ -158,13 +173,17 @@ export function getTourStops(demoMode: boolean): readonly TourStopDefinition[] {
       titleKey: 'tourStepWorkspaceTitle',
       bodyKey: 'tourStepWorkspaceBody',
     },
-    {
-      id: 'settings',
-      target: 'settings-nav',
-      preferredSide: 'inline-end',
-      titleKey: 'tourStepSettingsTitle',
-      bodyKey: 'tourStepSettingsBody',
-    },
+    ...(includeSettingsStop
+      ? [
+          {
+            id: 'settings',
+            target: 'settings-nav' as const,
+            preferredSide: 'inline-end' as const,
+            titleKey: 'tourStepSettingsTitle',
+            bodyKey: 'tourStepSettingsBody',
+          },
+        ]
+      : []),
     demoMode
       ? {
           id: 'demo-banner',
@@ -196,6 +215,14 @@ export function isOwnerOrAdminTenant(tenant: Tenant | null | undefined): boolean
   return tenant.role === 'owner' && tenantCan(tenant, 'demo-mode.manage');
 }
 
+export function canUseOnboardingForTenant(
+  tenant: Tenant | null | undefined,
+  demoMode: boolean,
+): boolean {
+  if (!tenant) return false;
+  return demoMode ? tenantCan(tenant, 'pos.use') : isOwnerOrAdminTenant(tenant);
+}
+
 export function isOnboardingEligible(params: {
   pathname: string | null | undefined;
   user: Pick<User, 'id'> | null | undefined;
@@ -204,7 +231,7 @@ export function isOnboardingEligible(params: {
 }): boolean {
   if (!params.user || !params.currentTenant) return false;
   if (isBlockedOnboardingPath(params.pathname)) return false;
-  return params.demoMode || isOwnerOrAdminTenant(params.currentTenant);
+  return canUseOnboardingForTenant(params.currentTenant, params.demoMode);
 }
 
 export function storageKeyForMode(mode: OnboardingMode): string {
@@ -332,14 +359,14 @@ export function dispatchDemoOnboardingSignal(step: DemoStepId): void {
 
 export function dispatchOnboardingOpen(mode?: OnboardingMode): void {
   const targetMode: OnboardingMode = mode ?? (isDemoMode() ? 'demo' : 'live');
-  reopenOnboardingGuide(targetMode);
-  safeDispatchEvent(ONBOARDING_EVENT_OPEN, { mode: targetMode });
+  const state = reopenOnboardingGuide(targetMode);
+  safeDispatchEvent(ONBOARDING_EVENT_OPEN, { mode: targetMode, state });
 }
 
 export function dispatchOnboardingStartTour(mode?: OnboardingMode): void {
   const targetMode: OnboardingMode = mode ?? (isDemoMode() ? 'demo' : 'live');
-  reopenOnboardingGuide(targetMode);
-  safeDispatchEvent(ONBOARDING_EVENT_START_TOUR, { mode: targetMode });
+  const state = reopenOnboardingGuide(targetMode);
+  safeDispatchEvent(ONBOARDING_EVENT_START_TOUR, { mode: targetMode, state });
 }
 
 export function dispatchDemoOpenPrints(): void {
@@ -380,9 +407,11 @@ export function computeTourPopoverPosition(params: {
   preferredSide?: TourPreferredSide;
   margin?: number;
   gap?: number;
+  bottomOffset?: number;
 }): TourPopoverPosition {
   const margin = params.margin ?? 12;
   const gap = params.gap ?? 12;
+  const bottomOffset = params.bottomOffset ?? 36;
   const vw = Math.max(1, params.viewportWidth);
   const vh = Math.max(1, params.viewportHeight);
   const pw = Math.min(params.popoverWidth, Math.max(1, vw - margin * 2));
@@ -416,7 +445,7 @@ export function computeTourPopoverPosition(params: {
   const coversViewport = target.width > vw * 0.72 && target.height > vh * 0.68;
   if (coversViewport) {
     return {
-      top: clamp(Math.round(vh - ph - margin - 36), margin, maxTop),
+      top: clamp(Math.round(vh - ph - margin - bottomOffset), margin, maxTop),
       left: clamp(Math.round((vw - pw) / 2), margin, maxLeft),
       placement: 'center',
       isFallback: false,

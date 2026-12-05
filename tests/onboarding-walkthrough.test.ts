@@ -178,7 +178,8 @@ function run(): void {
     );
   }
 
-  // Demo Mode enables onboarding on interactive dashboard routes even for non-owner role.
+  // Demo Mode enables onboarding on interactive dashboard routes for staff with pos.use,
+  // but excludes non-POS roles (e.g. chef without pos.use) so checklist links never bounce.
   assert.equal(
     onboarding.isOnboardingEligible({
       pathname: '/pos',
@@ -187,10 +188,26 @@ function run(): void {
       demoMode: true,
     }),
     true,
-    'demo mode on /pos is eligible',
+    'demo mode cashier with pos.use on /pos is eligible',
+  );
+  assert.equal(
+    onboarding.isOnboardingEligible({
+      pathname: '/support',
+      user: fakeUser,
+      currentTenant: makeTenant('chef'),
+      demoMode: true,
+    }),
+    false,
+    'demo mode chef without pos.use is NOT eligible',
+  );
+  assert.equal(
+    onboarding.canUseOnboardingForTenant(makeTenant('chef'), true),
+    false,
+    'canUseOnboardingForTenant returns false for non-POS role in Demo Mode',
   );
 
-  // Demo Mode step 4 routes to /products with catalog.manage and falls back to /orders without it.
+  // Demo Mode step 4 routes to /products with catalog.manage, /orders with orders.read,
+  // /settings with settings.view, and is omitted when none of those permissions are granted.
   const ownerDemoExplore = onboarding
     .getChecklistSteps(true, makeTenant('owner'))
     .find((step) => step.id === 'demo_explore_settings');
@@ -217,6 +234,21 @@ function run(): void {
       `${role} without catalog.manage falls back to /orders for demo_explore_settings`,
     );
   }
+  const settingsOnlyDemoExplore = onboarding
+    .getChecklistSteps(true, makeTenant('cashier', ['pos.use', 'settings.view']))
+    .find((step) => step.id === 'demo_explore_settings');
+  assert.equal(
+    settingsOnlyDemoExplore?.href,
+    '/settings',
+    'staff with only pos.use and settings.view falls back to /settings',
+  );
+  const posOnlySteps = onboarding.getChecklistSteps(true, makeTenant('cashier', ['pos.use']));
+  assert.equal(
+    posOnlySteps.some((step) => step.id === 'demo_explore_settings'),
+    false,
+    'staff without catalog.manage, orders.read, or settings.view omits demo_explore_settings',
+  );
+  assert.equal(posOnlySteps.length, 3);
   console.log('✓ role, surface, and demo-mode gating verified');
 
   // 2. localStorage persistence, mode isolation, and error resilience
@@ -322,6 +354,7 @@ function run(): void {
     completedSteps: ['demo_add_item'],
     tourCompleted: true,
   });
+  dispatchedEvents.length = 0;
   demo.setDemoMode(false);
   assert.equal(
     onboarding.readOnboardingState('demo').dismissed,
@@ -343,10 +376,60 @@ function run(): void {
     demo.DEMO_MODE_CHANGED_EVENT,
     'onboarding reuses shared DEMO_MODE_CHANGED_EVENT from demo.ts',
   );
-  assert.ok(
-    dispatchedEvents.some((e) => e.type === onboarding.ONBOARDING_EVENT_DEMO_MODE_CHANGED),
-    'setDemoMode dispatches mode change event',
+  assert.deepEqual(
+    dispatchedEvents,
+    [
+      {
+        type: onboarding.ONBOARDING_EVENT_DEMO_MODE_CHANGED,
+        detail: { demo: false, previous: true },
+      },
+    ],
+    'setDemoMode(false) dispatches exact exit payload { demo: false, previous: true }',
   );
+
+  // QuotaExceededError on setItem must still clear DEMO_ONBOARDING_KEY on exit and still carry
+  // reopened state in dispatchOnboardingOpen / dispatchOnboardingStartTour events.
+  demo.setDemoMode(true);
+  onboarding.writeOnboardingState('demo', {
+    dismissed: true,
+    collapsed: false,
+    completedSteps: ['demo_add_item'],
+    tourCompleted: false,
+  });
+  const originalSetItem = fakeStorage.setItem;
+  fakeStorage.setItem = () => {
+    throw new Error('QuotaExceededError');
+  };
+  try {
+    demo.setDemoMode(false);
+    assert.equal(
+      backingStore.has(demo.DEMO_ONBOARDING_KEY),
+      false,
+      'exiting demo still removes DEMO_ONBOARDING_KEY even when setItem throws',
+    );
+
+    dispatchedEvents.length = 0;
+    onboarding.dispatchOnboardingOpen('live');
+    assert.equal(dispatchedEvents.length, 1);
+    assert.equal(dispatchedEvents[0].type, onboarding.ONBOARDING_EVENT_OPEN);
+    assert.equal(
+      (dispatchedEvents[0].detail as { state?: onboarding.OnboardingModeState })?.state?.dismissed,
+      false,
+      'dispatchOnboardingOpen carries undismissed state when storage writes fail',
+    );
+
+    dispatchedEvents.length = 0;
+    onboarding.dispatchOnboardingStartTour('live');
+    assert.equal(dispatchedEvents.length, 1);
+    assert.equal(dispatchedEvents[0].type, onboarding.ONBOARDING_EVENT_START_TOUR);
+    assert.equal(
+      (dispatchedEvents[0].detail as { state?: onboarding.OnboardingModeState })?.state?.dismissed,
+      false,
+      'dispatchOnboardingStartTour carries undismissed state when storage writes fail',
+    );
+  } finally {
+    fakeStorage.setItem = originalSetItem;
+  }
   console.log('✓ localStorage persistence, mode isolation, and error fallbacks verified');
 
   // 3. Tour stops & viewport clamping / RTL mirroring
@@ -356,6 +439,13 @@ function run(): void {
   assert.equal(demoStops.length, 4);
   assert.equal(liveStops[3].target, 'help-status');
   assert.equal(demoStops[3].target, 'demo-banner');
+  const cashierDemoStops = onboarding.getTourStops(true, makeTenant('cashier', ['pos.use']));
+  assert.equal(
+    cashierDemoStops.some((stop) => stop.target === 'settings-nav'),
+    false,
+    'staff without settings.view omits settings-nav stop',
+  );
+  assert.equal(cashierDemoStops.length, 3);
 
   const assertInsideViewport = (
     pos: onboarding.TourPopoverPosition,

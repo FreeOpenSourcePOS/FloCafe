@@ -46,6 +46,12 @@ function VirtualPrints() {
     };
   }, []);
 
+  useEffect(() => {
+    if (Array.isArray(prints) && prints.length > 0) {
+      dispatchDemoOnboardingSignal('demo_view_receipt');
+    }
+  }, [prints]);
+
   const download = async (id: string) => {
     const { data } = await api.get(`/demo/virtual-prints/${id}/pdf`, { responseType: 'blob' });
     downloadBlob(data, `print-${id}.pdf`);
@@ -132,7 +138,6 @@ export function DemoBanner() {
     if (!demo || !hasPrinter) return;
     const handleOpenPrints = () => {
       setPanel('prints');
-      dispatchDemoOnboardingSignal('demo_view_receipt');
     };
     window.addEventListener(ONBOARDING_EVENT_DEMO_OPEN_PRINTS, handleOpenPrints);
     return () => window.removeEventListener(ONBOARDING_EVENT_DEMO_OPEN_PRINTS, handleOpenPrints);
@@ -170,9 +175,6 @@ export function DemoBanner() {
             onClick={() => {
               const next = panel === 'prints' ? 'closed' : 'prints';
               setPanel(next);
-              if (next === 'prints') {
-                dispatchDemoOnboardingSignal('demo_view_receipt');
-              }
             }}
           >
             <Printer size={14} />

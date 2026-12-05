@@ -4659,7 +4659,7 @@
   "onboarding": {
     "cardTitle": "快速入門",
     "demoCardTitle": "示範模式指南",
-    "cardSubtitle": "快速完成門市設定步驟，不會更動任何正式營業資料。",
+    "cardSubtitle": "門市快速設定指引。隨時使用示範模式安全練習。",
     "demoCardSubtitle": "可安心在此練習，所有操作都不會影響正式門市資料。",
     "progress": "已完成 {done} / {total}",
     "expandGuide": "展開快速入門指南",
@@ -4690,7 +4690,7 @@
     "tourSkip": "略過導覽",
     "tourClose": "關閉導覽",
     "tourStepSidebarTitle": "切換工作區域",
-    "tourStepSidebarBody": "透過側邊欄在收銀、訂單、菜單、報表與設定之間快速切換。",
+    "tourStepSidebarBody": "隨時在收銀台、訂單、商品、儀表板和設定之間切換。",
     "tourStepWorkspaceTitle": "快速完成點單",
     "tourStepWorkspaceBody": "在此瀏覽分類、將品項加入購物車並完成收款。",
     "tourStepSettingsTitle": "印表機與門市設定",
@@ -4702,6 +4702,11 @@
     "replayTitle": "快速入門與 60 秒導覽",
     "replayDescription": "隨時重新開啟快速入門清單，或再次執行 60 秒功能導覽。",
     "showGuide": "顯示快速入門指南",
-    "restartTour": "重新開始快速導覽"
+    "restartTour": "重新開始快速導覽",
+    "showSteps": "顯示步驟",
+    "hideSteps": "隱藏步驟",
+    "allDoneBadge": "全部完成 · {done}/{total}",
+    "allDoneMessage": "所有步驟皆已完成！隨時可在設定中重新開啟此指南。",
+    "replayTour": "重播導覽"
   }
 }

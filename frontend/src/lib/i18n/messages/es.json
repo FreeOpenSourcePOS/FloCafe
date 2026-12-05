@@ -4659,7 +4659,7 @@
   "onboarding": {
     "cardTitle": "Primeros pasos",
     "demoCardTitle": "Guía del modo demo",
-    "cardSubtitle": "Pasos rápidos para configurar tu tienda sin tocar datos reales.",
+    "cardSubtitle": "Indicaciones rápidas para configurar tu tienda. Usa el Modo Demo cuando quieras para practicar sin riesgos.",
     "demoCardSubtitle": "Practica con seguridad aquí. Nada afecta a tu tienda real.",
     "progress": "{done} de {total} completados",
     "expandGuide": "Abrir guía de primeros pasos",
@@ -4690,7 +4690,7 @@
     "tourSkip": "Omitir recorrido",
     "tourClose": "Cerrar recorrido",
     "tourStepSidebarTitle": "Navega por tu espacio",
-    "tourStepSidebarBody": "Cambia entre TPV, Pedidos, Menú, Reportes y Ajustes desde la barra lateral.",
+    "tourStepSidebarBody": "Cambia entre POS, Pedidos, Productos, Panel y Configuración en cualquier momento.",
     "tourStepWorkspaceTitle": "Toma pedidos rápido",
     "tourStepWorkspaceBody": "Explora categorías, añade artículos al carrito y cobra desde aquí.",
     "tourStepSettingsTitle": "Impresoras y ajustes de la tienda",
@@ -4702,6 +4702,11 @@
     "replayTitle": "Primeros pasos y recorrido rápido",
     "replayDescription": "Vuelve a abrir la lista de primeros pasos o repite el recorrido de 60 segundos cuando quieras.",
     "showGuide": "Mostrar guía de primeros pasos",
-    "restartTour": "Reiniciar recorrido rápido"
+    "restartTour": "Reiniciar recorrido rápido",
+    "showSteps": "Mostrar pasos",
+    "hideSteps": "Ocultar pasos",
+    "allDoneBadge": "Todo listo · {done}/{total}",
+    "allDoneMessage": "¡Todos los pasos completados! Puedes reabrir esta guía cuando quieras desde Configuración.",
+    "replayTour": "Repetir recorrido"
   }
 }

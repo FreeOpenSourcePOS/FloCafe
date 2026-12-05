@@ -308,28 +308,33 @@ and storage helpers from [`frontend/src/lib/onboarding.ts`](../../frontend/src/l
   `currentTenant`, blocks `/kds`, `/kds-standalone`, `/customer-display`, `/server-standalone`,
   `/auth`, `/setup`, and `/trust` (and their subpaths, after `normalizePathname`), and in live mode
   requires `tenant.role === 'owner'` with `demo-mode.manage`. In [Demo mode](demo-mode.md), any
-  signed-in staff role on an eligible dashboard route sees the Demo Mode Guide.
+  signed-in staff role with `pos.use` on an eligible dashboard route sees the Demo Mode Guide.
 - **Live vs. Demo checklist.** Live mode shows four non-destructive navigation steps (`/pos`,
   `/products`, `/settings?tab=receipts-printers`, `/settings?tab=demo`) marked complete on click
-  without writing live store data. Demo mode shows four interactive steps tracked client-side:
-  adding an item to the cart (`useCartStore`), completing checkout (`flo:onboarding-demo-signal`
-  from POS or `PaymentModal`), inspecting a virtual receipt in
-  [`DemoBanner`](../../frontend/src/components/demo/DemoBanner.tsx) (directly or via
-  `flo:demo-open-prints`), and visiting `/products`, `/settings`, or `/orders` (linking to
-  `/products` when `catalog.manage` is granted, otherwise `/orders`).
+  without writing live store data. Demo mode shows interactive steps tracked client-side: adding an
+  item to the cart (`useCartStore`), completing checkout (`flo:onboarding-demo-signal` from POS or
+  `PaymentModal`), inspecting a rendered virtual receipt in
+  [`DemoBanner`](../../frontend/src/components/demo/DemoBanner.tsx) (completed only once
+  `/api/demo/virtual-prints` returns at least one receipt), and visiting `/products`, `/settings`,
+  or `/orders` (linking to `/products` with `catalog.manage`, `/orders` with `orders.read`,
+  `/settings` with `settings.view`, or omitted if none are granted). When all checklist steps are
+  done, the card collapses its tiles into an emerald completion summary with `Replay tour` and
+  `Done`.
 - **Spotlight tour and stacking.**
   [`SpotlightTour`](../../frontend/src/components/onboarding/SpotlightTour.tsx) launches only on
-  explicit user action, walks four stops (`sidebar-nav`, `pos-workspace`, `settings-nav`, and
-  `help-status` in live mode or `demo-banner` in Demo mode) using `popover="manual"` and
-  viewport-clamped LTR/RTL placement, closes on Escape, and yields automatically whenever another
-  non-onboarding dialog is open (`hasOpenBlockingDialog`). When expanded on `/pos`, the Getting
-  Started strip portals in-flow into `PosOnboardingSlot` inside the product-grid column (or below
-  `TableFloorView` in table-first mode) so it never overlaps POS product cards or reduces
-  `CartPanel` height; on non-`/pos` routes it docks in-flow inside `SidebarInset` directly above
-  [`StatusBar`](../../frontend/src/components/layout/StatusBar.tsx) so page controls stay
-  unobstructed. On non-`/pos` routes, the card collapses by
-  default into a compact pill inside [`StatusBar`](../../frontend/src/components/layout/StatusBar.tsx)
-  unless the user expands it, follows a checklist step link, or reopens it from Settings or Support.
+  explicit user action (navigating to `/pos` when restarted from Settings or Support if `pos.use` is
+  granted), walks the stops (`sidebar-nav` with mobile `sidebar-trigger` fallback, `pos-workspace`,
+  `settings-nav` when `settings.view` is granted, and `help-status` in live mode or `demo-banner` in
+  Demo mode) using `popover="manual"`, a click-blocking scrim, and viewport-clamped LTR/RTL
+  placement, closes on Escape, restores keyboard focus on close, and yields automatically whenever
+  another non-onboarding dialog is open (`hasOpenBlockingDialog`). When expanded on `/pos`, the
+  Getting Started strip portals in-flow into `PosOnboardingSlot` inside the product-grid column (or
+  below `TableFloorView` in table-first mode) so it never overlaps POS product cards or reduces
+  `CartPanel` height, collapsing its step grid into a single-row toggle strip on short (`<= 640px`)
+  viewports; on non-`/pos` routes it docks in-flow inside `SidebarInset` directly above
+  [`StatusBar`](../../frontend/src/components/layout/StatusBar.tsx) and defaults to a compact pill
+  inside `StatusBarOnboardingSlot` (including while `DiagnosticsPromptCard` is open) unless expanded
+  for the current route, navigated via a checklist link, or reopened from Settings or Support.
 - **Persistence and replay.** State is stored per mode in device-local `localStorage` only (no
   database table): `flo-onboarding-live-v1` for live mode and `flo-onboarding-demo-v1` for Demo
   mode. Leaving Demo mode (`setDemoMode(false)` in
@@ -337,9 +342,10 @@ and storage helpers from [`frontend/src/lib/onboarding.ts`](../../frontend/src/l
   it from [`DemoSettingsTab`](../../frontend/src/components/settings/DemoSettingsTab.tsx) clears
   `flo-onboarding-demo-v1` so re-entering Demo mode starts fresh.
   [`OnboardingReplayCard`](../../frontend/src/components/onboarding/OnboardingReplayCard.tsx) in
-  Settings → General and Support reopens the guide (`flo:onboarding-open`) or restarts the tour
-  (`flo:onboarding-start-tour`) for eligible users. Strings come from the `onboarding` message
-  namespace.
+  Settings → General (indexed in Settings search under `getting-started`) and Support reopens the
+  guide (`flo:onboarding-open`) or restarts the tour (`flo:onboarding-start-tour`) for eligible
+  users, passing the reopened state in the event payload so storage quota errors cannot block
+  reopening. Strings come from the `onboarding` message namespace.
 
 ## The permission model
 

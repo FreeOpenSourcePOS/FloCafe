@@ -449,6 +449,7 @@ export default function SettingsPage() {
   const tTax = useTranslations('tax');
   const tQrMenu = useTranslations('qrMenu');
   const tAi = useTranslations('ai');
+  const tOnboarding = useTranslations('onboarding');
   const { formatTime, formatDateTime } = useFormatDate();
   const isAdmin = tenantCan(currentTenant, 'settings.manage');
   const isOwner = tenantCan(currentTenant, 'cloud.account.manage');
@@ -737,6 +738,7 @@ export default function SettingsPage() {
           update: tUpdate,
           productAnalytics: tAnalytics,
           ai: tAi,
+          onboarding: tOnboarding,
         },
         {
           isAdmin,

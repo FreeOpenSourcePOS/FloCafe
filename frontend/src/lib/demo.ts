@@ -27,12 +27,16 @@ export function setDemoMode(value: boolean): void {
   known = value;
   try {
     window.localStorage.setItem(STORAGE_KEY, String(value));
-    if (previous && !value) {
-      // Clear Demo walkthrough dismissal on exit so re-entering Demo Mode triggers fresh guidance.
-      window.localStorage.removeItem(DEMO_ONBOARDING_KEY);
-    }
   } catch {
     // Without storage the answer is simply asked again after a reload.
+  }
+  if (previous && !value) {
+    try {
+      // Clear Demo walkthrough dismissal on exit so re-entering Demo Mode triggers fresh guidance.
+      window.localStorage.removeItem(DEMO_ONBOARDING_KEY);
+    } catch {
+      // Ignore removal errors in restricted storage contexts.
+    }
   }
   if (
     previous !== value &&

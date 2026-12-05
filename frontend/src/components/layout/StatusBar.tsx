@@ -28,6 +28,7 @@ import { printerService } from '@/lib/printer/PrinterService';
 import api from '@/lib/api';
 import UpdateBadge from './UpdateBadge';
 import { Ltr } from './Ltr';
+import { StatusBarOnboardingSlot } from '@/components/onboarding/GettingStartedHost';
 import { normalizePathname } from '@/lib/utils';
 
 const subscribeToElectronCap = () => () => {};
@@ -505,7 +506,7 @@ export default function StatusBar({ showUpdateBadge = true }: { showUpdateBadge?
               </span>
             )}
           </div>
-          <div id="status-bar-onboarding-slot" className="contents" />
+          <StatusBarOnboardingSlot />
         </div>
 
         {/* Right: Thermal Printer, Shift State, and Telemetry Trigger */}

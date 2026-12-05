@@ -60,6 +60,8 @@ export default function KeyboardShortcutsModal({ open, onClose }: Props) {
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
       data-testid="keyboard-shortcuts-modal"
       className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
     >

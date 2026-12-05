@@ -4659,7 +4659,7 @@
   "onboarding": {
     "cardTitle": "Miwiti Cepet",
     "demoCardTitle": "Pandhuan Mode Demo",
-    "cardSubtitle": "Langkah ringkes nyiapake toko tanpa ngowahi data asli.",
+    "cardSubtitle": "Pituduh cekak kanggo nyiyapake toko sampeyan. Gunakake Mode Demo kapan wae kanggo latihan kanthi aman.",
     "demoCardSubtitle": "Latihan kanthi aman ing kene. Data toko asli ora bakal owah.",
     "progress": "{done} saka {total} rampung",
     "expandGuide": "Bukak pandhuan miwiti",
@@ -4690,7 +4690,7 @@
     "tourSkip": "Liwati tur",
     "tourClose": "Tutup tur",
     "tourStepSidebarTitle": "Navigasi papan kerja",
-    "tourStepSidebarBody": "Pindhah antarane Kasir, Pesenan, Menu, Laporan, lan Setelan saka bilah sisih.",
+    "tourStepSidebarBody": "Ganti antarane POS, Pesenan, Produk, Dasbor, lan Setelan kapan wae.",
     "tourStepWorkspaceTitle": "Nampa pesenan kanthi cepet",
     "tourStepWorkspaceBody": "Deleng kategori, lebokake item menyang kranjang, lan rampungake bayaran ing kene.",
     "tourStepSettingsTitle": "Printer lan setelan toko",
@@ -4702,6 +4702,11 @@
     "replayTitle": "Pandhuan Miwiti & Tur Cepet",
     "replayDescription": "Bukak maneh dhaptar miwiti utawa baleni tur 60 detik kapan wae.",
     "showGuide": "Tampilake Pandhuan Miwiti",
-    "restartTour": "Baleni Tur Cepet"
+    "restartTour": "Baleni Tur Cepet",
+    "showSteps": "Tampilake langkah",
+    "hideSteps": "Singidake langkah",
+    "allDoneBadge": "Wis rampung · {done}/{total}",
+    "allDoneMessage": "Kabeh langkah wis rampung! Sampeyan bisa mbukak maneh pandhuan iki kapan wae ing Setelan.",
+    "replayTour": "Baleni tur"
   }
 }

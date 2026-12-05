@@ -4659,7 +4659,7 @@
   "onboarding": {
     "cardTitle": "Magsimula",
     "demoCardTitle": "Gabay sa Demo Mode",
-    "cardSubtitle": "Mabibilis na hakbang para ihanda ang tindahan nang hindi nagagalaw ang totoong data.",
+    "cardSubtitle": "Mga mabilis na gabay sa pag-set up ng tindahan mo. Gamitin ang Demo Mode anumang oras para ligtas na magsanay.",
     "demoCardSubtitle": "Mag-ensayo nang ligtas dito. Walang mababago sa totoong data ng tindahan mo.",
     "progress": "{done} sa {total} ang tapos",
     "expandGuide": "Buksan ang gabay sa pagsisimula",
@@ -4690,7 +4690,7 @@
     "tourSkip": "Laktawan ang tour",
     "tourClose": "Isara ang tour",
     "tourStepSidebarTitle": "Mag-navigate sa workspace",
-    "tourStepSidebarBody": "Lumipat sa pagitan ng POS, Mga Order, Menu, Mga Ulat, at Settings gamit ang sidebar.",
+    "tourStepSidebarBody": "Lumipat sa pagitan ng POS, Mga Order, Mga Produkto, Dashboard, at Mga Setting anumang oras.",
     "tourStepWorkspaceTitle": "Mabilis na pagkuha ng order",
     "tourStepWorkspaceBody": "Mag-browse ng kategorya, magdagdag sa cart, at mag-checkout dito.",
     "tourStepSettingsTitle": "Mga printer at setting ng tindahan",
@@ -4702,6 +4702,11 @@
     "replayTitle": "Gabay sa Pagsisimula at Mabilis na Tour",
     "replayDescription": "Buksan muli ang checklist o ulitin ang 60-segundong tour kahit kailan.",
     "showGuide": "Ipakita ang Gabay sa Pagsisimula",
-    "restartTour": "Ulitin ang Mabilis na Tour"
+    "restartTour": "Ulitin ang Mabilis na Tour",
+    "showSteps": "Ipakita ang mga hakbang",
+    "hideSteps": "Itago ang mga hakbang",
+    "allDoneBadge": "Handa na · {done}/{total}",
+    "allDoneMessage": "Tapos na ang lahat ng hakbang! Maaari mong buksan muli ang gabay na ito sa Mga Setting anumang oras.",
+    "replayTour": "Ulitin ang tour"
   }
 }

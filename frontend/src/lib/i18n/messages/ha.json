@@ -4659,7 +4659,7 @@
   "onboarding": {
     "cardTitle": "Fara Cikin Sauri",
     "demoCardTitle": "Jagorar Yanayin Gwaji",
-    "cardSubtitle": "Matakai gajeru don saita shagonka ba tare da taɓa bayanan gaske ba.",
+    "cardSubtitle": "Gajerun bayanai don saita shagonka. Yi amfani da Yanayin Gwaji a kowane lokaci don yin gwaji cikin aminci.",
     "demoCardSubtitle": "Yi gwaji cikin kwanciyar hankali a nan. Babu abin da zai shafi shagonka na gaske.",
     "progress": "An kammala {done} cikin {total}",
     "expandGuide": "Buɗe jagorar farawa",
@@ -4690,7 +4690,7 @@
     "tourSkip": "Tsallake zagaye",
     "tourClose": "Rufe zagaye",
     "tourStepSidebarTitle": "Kewaya wurin aikinka",
-    "tourStepSidebarBody": "Canja tsakanin POS, Oda, Menu, Rahotanni da Saituna daga gefen shafi.",
+    "tourStepSidebarBody": "Canza tsakanin POS, Oda, Kayayyaki, Allon Kulawa, da Saituna a kowane lokaci.",
     "tourStepWorkspaceTitle": "Karɓi oda da sauri",
     "tourStepWorkspaceBody": "Duba rukunai, saka kaya a kwando kuma kammala biya a nan.",
     "tourStepSettingsTitle": "Na’urorin bugawa da saitunan shago",
@@ -4702,6 +4702,11 @@
     "replayTitle": "Jagorar Farawa da Zagayen Sauri",
     "replayDescription": "Sake buɗe jerin farawa ko maimaita zagayen daƙiƙa 60 a kowane lokaci.",
     "showGuide": "Nuna Jagorar Farawa",
-    "restartTour": "Sake Fara Zagayen Sauri"
+    "restartTour": "Sake Fara Zagayen Sauri",
+    "showSteps": "Nuna matakai",
+    "hideSteps": "Ɓoye matakai",
+    "allDoneBadge": "An kammala · {done}/{total}",
+    "allDoneMessage": "An gama dukkan matakai! Za ka iya sake buɗe wannan jagorar a kowane lokaci a Saituna.",
+    "replayTour": "Sake zagayawa"
   }
 }

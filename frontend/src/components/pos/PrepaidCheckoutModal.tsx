@@ -1130,6 +1130,8 @@ export default function PrepaidCheckoutModal({
     return (
       <div
         ref={modalRef}
+        role="dialog"
+        aria-modal="true"
         data-testid="prepaid-checkout-modal"
         className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
       >
@@ -1398,6 +1400,8 @@ export default function PrepaidCheckoutModal({
   return (
     <div
       ref={modalRef}
+      role="dialog"
+      aria-modal="true"
       data-testid="prepaid-checkout-modal"
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-3"
     >

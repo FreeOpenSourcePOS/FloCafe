@@ -329,7 +329,11 @@ export default function TableCheckoutModal({
 
   if (loading) {
     return (
-      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
+      >
         <div className="bg-card rounded-2xl p-8">
           <div className="w-8 h-8 border-4 border-brand border-t-transparent rounded-full animate-spin mx-auto" />
         </div>
@@ -339,7 +343,11 @@ export default function TableCheckoutModal({
 
   if (!order) {
     return (
-      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
+      >
         <div className="bg-card rounded-2xl p-6 w-full max-w-md">
           <p className="text-muted-foreground text-center py-4">{t('noActiveOrder')}</p>
           <Button onClick={onClose} variant="outline" className="w-full">
@@ -416,7 +424,11 @@ export default function TableCheckoutModal({
           }}
         />
       )}
-      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
+      >
         <div className="bg-card border border-border/80 shadow-xl rounded-2xl w-full max-w-md max-h-[85vh] flex flex-col overflow-hidden dark:border-white/10">
           <div className="flex justify-between items-start gap-3 px-5 py-4 border-b border-border/80 dark:border-white/10">
             <div className="min-w-0">

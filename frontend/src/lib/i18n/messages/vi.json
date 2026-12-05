@@ -4659,7 +4659,7 @@
   "onboarding": {
     "cardTitle": "Bắt đầu nhanh",
     "demoCardTitle": "Hướng dẫn chế độ dùng thử",
-    "cardSubtitle": "Các bước gọn nhẹ để thiết lập cửa hàng mà không ảnh hưởng dữ liệu thật.",
+    "cardSubtitle": "Gợi ý nhanh để thiết lập cửa hàng của bạn. Dùng Chế độ Demo bất cứ lúc nào để thực hành an toàn.",
     "demoCardSubtitle": "Thực hành an toàn tại đây. Mọi thao tác không ảnh hưởng dữ liệu thật.",
     "progress": "Đã xong {done} / {total}",
     "expandGuide": "Mở hướng dẫn bắt đầu nhanh",
@@ -4690,7 +4690,7 @@
     "tourSkip": "Bỏ qua hướng dẫn",
     "tourClose": "Đóng hướng dẫn",
     "tourStepSidebarTitle": "Điều hướng không gian làm việc",
-    "tourStepSidebarBody": "Chuyển giữa Bán hàng, Đơn hàng, Thực đơn, Báo cáo và Cài đặt từ thanh bên.",
+    "tourStepSidebarBody": "Chuyển đổi giữa POS, Đơn hàng, Sản phẩm, Bảng điều khiển và Cài đặt bất cứ lúc nào.",
     "tourStepWorkspaceTitle": "Nhận đơn nhanh chóng",
     "tourStepWorkspaceBody": "Duyệt danh mục, chạm thêm món vào giỏ và thanh toán ngay tại đây.",
     "tourStepSettingsTitle": "Máy in và cài đặt cửa hàng",
@@ -4702,6 +4702,11 @@
     "replayTitle": "Hướng dẫn bắt đầu & tour nhanh",
     "replayDescription": "Mở lại danh sách bắt đầu hoặc xem lại tour 60 giây bất cứ lúc nào.",
     "showGuide": "Hiện hướng dẫn bắt đầu",
-    "restartTour": "Chạy lại tour nhanh"
+    "restartTour": "Chạy lại tour nhanh",
+    "showSteps": "Hiện các bước",
+    "hideSteps": "Ẩn các bước",
+    "allDoneBadge": "Hoàn tất · {done}/{total}",
+    "allDoneMessage": "Đã hoàn thành tất cả các bước! Bạn có thể mở lại hướng dẫn này bất cứ lúc nào trong Cài đặt.",
+    "replayTour": "Xem lại hướng dẫn"
   }
 }

@@ -4659,7 +4659,7 @@
   "onboarding": {
     "cardTitle": "Hapat e parë",
     "demoCardTitle": "Udhëzuesi i modalitetit demo",
-    "cardSubtitle": "Hapa të shpejtë për të konfiguruar dyqanin pa prekur të dhënat reale.",
+    "cardSubtitle": "Udhëzime të shpejta për konfigurimin e dyqanit tuaj. Përdorni Modalitetin Demo kurdoherë për të praktikuar sigurt.",
     "demoCardSubtitle": "Ushtrohuni sigurt këtu. Asgjë nuk prek të dhënat reale të dyqanit.",
     "progress": "{done} nga {total} të kryera",
     "expandGuide": "Hap udhëzuesin e hapave të parë",
@@ -4690,7 +4690,7 @@
     "tourSkip": "Kalo turin",
     "tourClose": "Mbyll turin",
     "tourStepSidebarTitle": "Navigo në hapësirën e punës",
-    "tourStepSidebarBody": "Kalo mes POS-it, Porosive, Menusë, Raporteve dhe Cilësimeve nga paneli anësor.",
+    "tourStepSidebarBody": "Kaloni mes POS, Porosive, Produkteve, Panelit dhe Cilësimeve kurdoherë.",
     "tourStepWorkspaceTitle": "Merr porosi shpejt",
     "tourStepWorkspaceBody": "Shfleto kategoritë, shto artikuj në shportë dhe kryej pagesat këtu.",
     "tourStepSettingsTitle": "Printerët dhe cilësimet e dyqanit",
@@ -4702,6 +4702,11 @@
     "replayTitle": "Hapat e parë dhe turi i shpejtë",
     "replayDescription": "Rihap listën fillestare ose përsërit turin 60-sekondësh në çdo kohë.",
     "showGuide": "Shfaq udhëzuesin e hapave të parë",
-    "restartTour": "Rinis turin e shpejtë"
+    "restartTour": "Rinis turin e shpejtë",
+    "showSteps": "Shfaq hapat",
+    "hideSteps": "Fshih hapat",
+    "allDoneBadge": "Gjithçka gati · {done}/{total}",
+    "allDoneMessage": "Të gjitha hapat u kryen! Mund ta rihapni këtë udhëzues kurdoherë te Cilësimet.",
+    "replayTour": "Ripërsërit turin"
   }
 }

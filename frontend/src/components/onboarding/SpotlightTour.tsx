@@ -1,14 +1,17 @@
 'use client';
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { X } from 'lucide-react';
 import { useTranslations, type AppConfig } from 'use-intl';
 import { Button } from '@/components/ui/button';
+import type { Tenant } from '@/lib/types';
 import {
   computeTourPopoverPosition,
   getTourStops,
   type RectLike,
   type TourPopoverPosition,
+  type TourTargetId,
 } from '@/lib/onboarding';
 
 type OnboardingKey = keyof AppConfig['Messages']['onboarding'];
@@ -16,6 +19,7 @@ type OnboardingKey = keyof AppConfig['Messages']['onboarding'];
 interface SpotlightTourProps {
   open: boolean;
   demoMode: boolean;
+  tenant?: Tenant | null;
   onClose: (completed: boolean) => void;
 }
 
@@ -27,7 +31,7 @@ function isClippingOverflow(value: string): boolean {
   return value === 'hidden' || value === 'clip' || value === 'scroll' || value === 'auto';
 }
 
-function readElementRect(target: string): RectLike | null {
+function readSingleTargetRect(target: string): RectLike | null {
   if (typeof document === 'undefined' || typeof window === 'undefined') return null;
   const el = document.querySelector<HTMLElement>(`[data-onboarding-target="${target}"]`);
   if (!el) return null;
@@ -68,16 +72,41 @@ function readElementRect(target: string): RectLike | null {
   return { top, left, width, height, right, bottom };
 }
 
+function resolveTourTarget(target: TourTargetId): {
+  el: HTMLElement | null;
+  rect: RectLike | null;
+} {
+  if (typeof document === 'undefined') return { el: null, rect: null };
+  const primaryRect = readSingleTargetRect(target);
+  if (primaryRect) {
+    return {
+      el: document.querySelector<HTMLElement>(`[data-onboarding-target="${target}"]`),
+      rect: primaryRect,
+    };
+  }
+  if (target === 'sidebar-nav') {
+    const fallbackRect = readSingleTargetRect('sidebar-trigger');
+    if (fallbackRect) {
+      return {
+        el: document.querySelector<HTMLElement>('[data-onboarding-target="sidebar-trigger"]'),
+        rect: fallbackRect,
+      };
+    }
+  }
+  return { el: null, rect: null };
+}
+
 function readDocumentDir(): 'ltr' | 'rtl' {
   if (typeof document === 'undefined') return 'ltr';
   return document.documentElement.getAttribute('dir') === 'rtl' ? 'rtl' : 'ltr';
 }
 
-export function SpotlightTour({ open, demoMode, onClose }: SpotlightTourProps) {
+export function SpotlightTour({ open, demoMode, tenant, onClose }: SpotlightTourProps) {
   const t = useTranslations('onboarding');
+  const pathname = usePathname();
   const titleId = useId();
   const descId = useId();
-  const stops = useMemo(() => getTourStops(demoMode), [demoMode]);
+  const stops = useMemo(() => getTourStops(demoMode, tenant), [demoMode, tenant]);
   const [stepIndex, setStepIndex] = useState(0);
 
   const popoverRef = useRef<HTMLDivElement | null>(null);
@@ -86,10 +115,10 @@ export function SpotlightTour({ open, demoMode, onClose }: SpotlightTourProps) {
   const primaryBtnRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
-  const clampedIndex = Math.min(Math.max(stepIndex, 0), stops.length - 1);
+  const clampedIndex = Math.min(Math.max(stepIndex, 0), Math.max(0, stops.length - 1));
   const activeStop = stops[clampedIndex];
-  const activeTarget = activeStop.target;
-  const activePreferredSide = activeStop.preferredSide;
+  const activeTarget = activeStop?.target ?? 'sidebar-nav';
+  const activePreferredSide = activeStop?.preferredSide ?? 'inline-end';
 
   const closeTour = useCallback(
     (completed: boolean) => {
@@ -116,7 +145,7 @@ export function SpotlightTour({ open, demoMode, onClose }: SpotlightTourProps) {
     const popoverEl = popoverRef.current;
     if (!popoverEl) return;
 
-    const rect = readElementRect(activeTarget);
+    const { rect } = resolveTourTarget(activeTarget);
     const measuredWidth =
       popoverEl.offsetWidth > 0
         ? popoverEl.offsetWidth
@@ -132,6 +161,7 @@ export function SpotlightTour({ open, demoMode, onClose }: SpotlightTourProps) {
       viewportHeight: window.innerHeight,
       dir: readDocumentDir(),
       preferredSide: activePreferredSide,
+      bottomOffset: window.innerWidth < 768 ? 88 : 36,
     });
 
     popoverEl.style.top = `${pos.top}px`;
@@ -177,13 +207,11 @@ export function SpotlightTour({ open, demoMode, onClose }: SpotlightTourProps) {
 
   useLayoutEffect(() => {
     if (!open || typeof document === 'undefined') return;
-    const targetEl = document.querySelector<HTMLElement>(
-      `[data-onboarding-target="${activeTarget}"]`,
-    );
+    const { el: targetEl } = resolveTourTarget(activeTarget);
     if (targetEl && typeof targetEl.scrollIntoView === 'function') {
       targetEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
-  }, [open, activeTarget]);
+  }, [open, activeTarget, pathname]);
 
   // Promote via native manual Popover API and compute clamped placement synchronously before paint.
   useLayoutEffect(() => {
@@ -220,29 +248,44 @@ export function SpotlightTour({ open, demoMode, onClose }: SpotlightTourProps) {
     return () => window.cancelAnimationFrame(raf);
   }, [open, clampedIndex, applyGeometry]);
 
-  // Recompute placement on resize, scroll, dir changes, or popover size changes.
+  // Recompute placement on resize, scroll, dir changes, route transitions, or dynamic target mounts.
   useEffect(() => {
     if (!open) return;
-    const handleReposition = () => applyGeometry();
-    window.addEventListener('resize', handleReposition, { passive: true });
-    window.addEventListener('scroll', handleReposition, { capture: true, passive: true });
+    let rafId: number | null = null;
+    const scheduleReposition = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        applyGeometry();
+      });
+    };
+    applyGeometry();
+    window.addEventListener('resize', scheduleReposition, { passive: true });
+    window.addEventListener('scroll', scheduleReposition, { capture: true, passive: true });
     let resizeObserver: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined' && popoverRef.current) {
-      resizeObserver = new ResizeObserver(handleReposition);
+      resizeObserver = new ResizeObserver(scheduleReposition);
       resizeObserver.observe(popoverRef.current);
     }
-    const dirObserver = new MutationObserver(handleReposition);
+    const dirObserver = new MutationObserver(scheduleReposition);
     dirObserver.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ['dir'],
     });
+    const domObserver = new MutationObserver(scheduleReposition);
+    domObserver.observe(document.body, {
+      childList: true,
+      subtree: true,
+    });
     return () => {
-      window.removeEventListener('resize', handleReposition);
-      window.removeEventListener('scroll', handleReposition, { capture: true });
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', scheduleReposition);
+      window.removeEventListener('scroll', scheduleReposition, { capture: true });
       resizeObserver?.disconnect();
       dirObserver.disconnect();
+      domObserver.disconnect();
     };
-  }, [open, applyGeometry]);
+  }, [open, applyGeometry, pathname]);
 
   // Escape immediately exits the tour without blocking the rest of the workspace.
   useEffect(() => {
@@ -258,7 +301,7 @@ export function SpotlightTour({ open, demoMode, onClose }: SpotlightTourProps) {
     return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [open, closeTour]);
 
-  if (!open) return null;
+  if (!open || !activeStop) return null;
 
   const isFirst = clampedIndex === 0;
   const isLast = clampedIndex === stops.length - 1;
@@ -266,21 +309,24 @@ export function SpotlightTour({ open, demoMode, onClose }: SpotlightTourProps) {
   return (
     <>
       <div
+        aria-hidden="true"
+        data-onboarding-ui="tour-scrim"
+        onClick={() => closeTour(false)}
+        className="fixed inset-0 z-[1490] bg-transparent"
+      />
+      <div
         ref={highlightRef}
         aria-hidden="true"
         data-onboarding-ui="tour-highlight"
         data-testid="onboarding-tour-highlight"
-        className="pointer-events-none fixed z-[1500] rounded-xl ring-2 ring-brand transition-all duration-200"
-        style={{
-          display: 'none',
-          boxShadow: '0 0 0 9999px rgba(15, 23, 42, 0.42)',
-        }}
+        className="pointer-events-none fixed z-[1500] rounded-xl border-2 border-brand shadow-[0_0_0_2px_rgba(37,99,235,0.4),0_0_0_9999px_rgba(15,23,42,0.52)] transition-all duration-200 dark:border-blue-400 dark:shadow-[0_0_0_2px_rgba(96,165,250,0.6),0_0_0_9999px_rgba(2,6,23,0.72)]"
+        style={{ display: 'none' }}
       />
       <div
         ref={backdropRef}
         aria-hidden="true"
         data-onboarding-ui="tour-backdrop"
-        className="pointer-events-none fixed inset-0 z-[1500] bg-slate-950/40"
+        className="pointer-events-none fixed inset-0 z-[1500] bg-slate-950/50 dark:bg-slate-950/72"
         style={{ display: 'none' }}
       />
 
@@ -294,7 +340,7 @@ export function SpotlightTour({ open, demoMode, onClose }: SpotlightTourProps) {
         data-onboarding-ui="tour"
         data-testid="onboarding-tour-popover"
         data-tour-step={activeStop.id}
-        className="fixed z-[1600] w-[21rem] max-w-[calc(100vw-1.5rem)] rounded-xl border border-border bg-popover p-4 text-popover-foreground shadow-2xl"
+        className="fixed z-[1600] w-[21rem] max-w-[calc(100vw-1.5rem)] max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-xl border border-border bg-popover p-4 text-popover-foreground shadow-2xl"
         style={{
           top: '12px',
           left: '12px',
@@ -307,7 +353,7 @@ export function SpotlightTour({ open, demoMode, onClose }: SpotlightTourProps) {
           <div className="min-w-0">
             <p
               data-testid="onboarding-tour-progress"
-              className="text-xs font-semibold tracking-wide text-brand"
+              className="text-xs font-semibold tracking-wide text-brand dark:text-blue-400"
             >
               {t('tourProgress', { current: clampedIndex + 1, total: stops.length })}
             </p>

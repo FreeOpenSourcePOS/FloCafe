@@ -4659,7 +4659,7 @@
   "onboarding": {
     "cardTitle": "Anza Haraka",
     "demoCardTitle": "Mwongozo wa Hali ya Majaribio",
-    "cardSubtitle": "Hatua fupi za kuandaa duka lako bila kugusa data halisi.",
+    "cardSubtitle": "Maelekezo ya haraka ya kusanidi duka lako. Tumia Hali ya Majaribio wakati wowote kufanya mazoezi kwa usalama.",
     "demoCardSubtitle": "Fanya mazoezi kwa usalama hapa. Hakuna kitakachoathiri duka lako halisi.",
     "progress": "{done} kati ya {total} zimekamilika",
     "expandGuide": "Fungua mwongozo wa kuanza",
@@ -4690,7 +4690,7 @@
     "tourSkip": "Ruka ziara",
     "tourClose": "Funga ziara",
     "tourStepSidebarTitle": "Sogeza katika eneo lako la kazi",
-    "tourStepSidebarBody": "Badili kati ya POS, Oda, Menyu, Ripoti na Mipangilio kupitia upau wa pembeni.",
+    "tourStepSidebarBody": "Badilisha kati ya POS, Oda, Bidhaa, Dashibodi na Mipangilio wakati wowote.",
     "tourStepWorkspaceTitle": "Chukua oda haraka",
     "tourStepWorkspaceBody": "Vinjari kategoria, gusa bidhaa kuingia kikapuni na kamilisha malipo hapa.",
     "tourStepSettingsTitle": "Printa na mipangilio ya duka",
@@ -4702,6 +4702,11 @@
     "replayTitle": "Mwongozo wa Kuanza na Ziara Fupi",
     "replayDescription": "Fungua tena orodha ya kuanza au rudia ziara ya sekunde 60 wakati wowote.",
     "showGuide": "Onyesha Mwongozo wa Kuanza",
-    "restartTour": "Anza Tena Ziara Fupi"
+    "restartTour": "Anza Tena Ziara Fupi",
+    "showSteps": "Onyesha hatua",
+    "hideSteps": "Ficha hatua",
+    "allDoneBadge": "Tayari kabisa · {done}/{total}",
+    "allDoneMessage": "Hatua zote zimekamilika! Fungua tena mwongozo huu wakati wowote kwenye Mipangilio.",
+    "replayTour": "Rudia ziara"
   }
 }

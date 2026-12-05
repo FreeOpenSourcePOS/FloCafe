@@ -4659,7 +4659,7 @@
   "onboarding": {
     "cardTitle": "Aan de slag",
     "demoCardTitle": "Demomodus-gids",
-    "cardSubtitle": "Snelle stappen om je zaak in te richten zonder livegegevens aan te passen.",
+    "cardSubtitle": "Snelle insteltips voor uw winkel. Gebruik op elk moment de demomodus om veilig te oefenen.",
     "demoCardSubtitle": "Oefen hier veilig. Je echte winkelgegevens blijven onaangeroerd.",
     "progress": "{done} van {total} voltooid",
     "expandGuide": "Startgids openen",
@@ -4690,7 +4690,7 @@
     "tourSkip": "Rondleiding overslaan",
     "tourClose": "Rondleiding sluiten",
     "tourStepSidebarTitle": "Navigeer door je werkruimte",
-    "tourStepSidebarBody": "Schakel via de zijbalk tussen Kassa, Bestellingen, Menu, Rapporten en Instellingen.",
+    "tourStepSidebarBody": "Schakel op elk moment tussen Kassa, Bestellingen, Producten, Dashboard en Instellingen.",
     "tourStepWorkspaceTitle": "Neem snel bestellingen op",
     "tourStepWorkspaceBody": "Blader door categorieën, voeg items toe aan het mandje en reken hier af.",
     "tourStepSettingsTitle": "Printers en winkelinstellingen",
@@ -4702,6 +4702,11 @@
     "replayTitle": "Aan de slag en snelle rondleiding",
     "replayDescription": "Open de startchecklist opnieuw of herhaal de rondleiding van 60 seconden op elk moment.",
     "showGuide": "Startgids weergeven",
-    "restartTour": "Snelle rondleiding opnieuw starten"
+    "restartTour": "Snelle rondleiding opnieuw starten",
+    "showSteps": "Stappen tonen",
+    "hideSteps": "Stappen verbergen",
+    "allDoneBadge": "Helemaal klaar · {done}/{total}",
+    "allDoneMessage": "Alle stappen zijn voltooid! Open deze gids op elk moment opnieuw via Instellingen.",
+    "replayTour": "Rondleiding herhalen"
   }
 }

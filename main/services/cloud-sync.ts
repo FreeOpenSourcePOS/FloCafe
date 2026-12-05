@@ -1,4 +1,4 @@
-/** Outbound-only cloud bridge for pushing local events and polling signed commands. */
+/** Outbound-only cloud bridge for heartbeats, diagnostics, support tickets, and signed commands. */
 
 import * as crypto from 'crypto';
 import * as os from 'os';

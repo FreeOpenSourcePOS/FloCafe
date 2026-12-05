@@ -28,7 +28,6 @@ import {
 } from './recipes';
 import { SupplyServiceError } from './supplies';
 import { notifyKdsUpdate, notifyOrderUpdated } from './kds';
-import { cloudSync } from './cloud-sync';
 import { autoPrintReleasedOrderKot } from '../routes/printers';
 import { parseScheduledForInput } from '../../shared/scheduled-time';
 import { emitDomainEvent } from './domain-events';
@@ -923,13 +922,11 @@ export async function releaseScheduledOrder(
   let kotAutoPrinted = false;
   if (txResult.outcome === 'released') {
     notifyKdsUpdate();
-    cloudSync.recordOrderChanged(String(orderId), 'order.released');
     if (options.autoPrintKot !== false) {
       kotAutoPrinted = await autoPrintReleasedOrderKot(db, orderId);
     }
   } else if (txResult.outcome === 'blocked') {
     notifyOrderUpdated();
-    cloudSync.recordOrderChanged(String(orderId), 'order.release_blocked');
   }
 
   return {
@@ -1023,7 +1020,6 @@ export async function sweepDueScheduledOrders(
              WHERE id = ? AND release_status = 'scheduled'`,
           ).run(reason, nowDb, row.id);
           notifyOrderUpdated();
-          cloudSync.recordOrderChanged(String(row.id), 'order.release_blocked');
           summary.blockedIds.push(row.id);
         } else {
           summary.skippedIds.push(row.id);

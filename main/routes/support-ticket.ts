@@ -113,8 +113,6 @@ export function buildSystemDiagnostics(req: Request, category: string) {
         registration_status: status.cloud_registration_status,
         connected: status.cloud_connected,
         last_error: String(status.cloud_last_error || '').slice(0, 500) || null,
-        pending_events: status.outbox_pending,
-        failed_events: status.outbox_failed,
       };
     })(),
     submitted_by_role: profile.submitted_by_role,

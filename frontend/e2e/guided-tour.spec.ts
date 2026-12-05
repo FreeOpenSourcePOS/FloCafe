@@ -11,9 +11,11 @@ const FEATURE_SETTING: Record<string, { key: string; fallback: string }> = {
   kds: { key: 'kds_enabled', fallback: 'true' },
 };
 
+// QR card previews use POST to carry the unsaved design; the route only draws them.
+const RENDER_ONLY_POSTS = new Set(['/api/table-qr/render']);
+
 const SCREENSHOTS_DIR =
-  process.env.E2E_EVIDENCE_DIR ||
-  path.resolve(__dirname, '../test-results/guided-tour');
+  process.env.E2E_EVIDENCE_DIR || path.resolve(__dirname, '../test-results/guided-tour');
 
 async function stepTitle(page: Page): Promise<string> {
   return (await page.locator('[data-tour="tour-popover"] h2').innerText()).trim();
@@ -29,6 +31,8 @@ test.describe('Guided tour (Explain mode)', () => {
       page,
       request,
     }) => {
+      // The Settings tour has dozens of steps, more than the default 30 s allows on CI.
+      test.setTimeout(120_000);
       test.skip(
         tour.route === '/kds',
         'The browser server reserves /kds for the KDS WebSocket; the board page only loads inside Electron.',
@@ -52,7 +56,8 @@ test.describe('Guided tour (Explain mode)', () => {
 
         page.on('request', (request) => {
           const url = new URL(request.url());
-          if (request.method() !== 'GET' && url.pathname.startsWith('/api/')) {
+          if (request.method() === 'GET' || !url.pathname.startsWith('/api/')) return;
+          if (!(request.method() === 'POST' && RENDER_ONLY_POSTS.has(url.pathname))) {
             writes.push(`${request.method()} ${url.pathname}`);
           }
         });

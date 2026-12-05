@@ -206,6 +206,14 @@ const PAGE_EXTRAS: Record<string, readonly TourStep[]> = {
       title: 'Export sales',
       body: 'Download the sales as a spreadsheet or PDF to share with your accountant.',
     },
+    {
+      id: 'dashboard-support-button',
+      target: 'support-flo-cafe',
+      title: 'Support FloCafe',
+      body: 'Opens a short note on how to support the free project. Nothing is charged in the app. It is hidden in store builds and while a cart is open.',
+      permission: 'settings.manage',
+      device: 'desktop',
+    },
   ],
   '/channel-orders': [
     {
@@ -219,6 +227,32 @@ const PAGE_EXTRAS: Record<string, readonly TourStep[]> = {
       target: 'channel-orders-pause',
       title: 'Pause online orders',
       body: 'Turn this on when you are too busy. New online orders stop arriving until you turn it off.',
+    },
+  ],
+  '/addon-groups': [
+    {
+      id: 'addon-groups-add',
+      target: 'addons-add',
+      route: '/products',
+      title: 'New add-on group',
+      body: 'Start a new group of extras here, such as sizes or toppings.',
+    },
+    {
+      id: 'addon-groups-multiple',
+      target: 'addon-allow-multiple',
+      route: '/products',
+      title: 'Several of one add-on',
+      body: 'Turn this on when a guest may take the same add-on more than once, such as two extra shots. Leave it off for one-per-order choices.',
+      before: ['addons-add'],
+      after: ['addon-dialog-close'],
+    },
+  ],
+  '/support': [
+    {
+      id: 'support-tabs',
+      target: 'support-tabs',
+      title: 'Ticket or diagnostics',
+      body: 'Send a support request from one tab, or check this device for problems from the other before you write to us.',
     },
   ],
   '/audit': [
@@ -278,6 +312,30 @@ const SETTINGS_EXTRAS: readonly (TourStep & { tab: string })[] = [
     target: 'settings-local-backup',
     title: 'Local backup',
     body: 'Create a backup file on this computer and restore from one if something goes wrong.',
+  },
+  {
+    tab: 'data',
+    id: 'settings-data-cloud-backup',
+    target: 'settings-cloud-backup',
+    title: 'Cloud backup',
+    body: 'See which backup places are connected: this computer, Google Drive and Dropbox. A cloud copy is kept off-site. FloCafe does not encrypt backups before upload.',
+    permission: 'database.manage',
+  },
+  {
+    tab: 'online-ordering',
+    id: 'settings-online-payments',
+    target: 'settings-online-payments',
+    title: 'Online payments',
+    body: 'Set up a provider so online orders can be paid in advance. Only providers verified for FloCafe can be turned on.',
+    permission: 'online-payments.manage',
+  },
+  {
+    tab: 'online-ordering',
+    id: 'settings-manual-payments',
+    target: 'settings-manual-payments',
+    title: 'Manual payment methods',
+    body: 'Add ways for customers to pay outside the app, such as a bank transfer or a QR code. Customers follow your instructions and staff confirm each payment.',
+    permission: 'online-payments.manage',
   },
   {
     tab: 'kds',
@@ -653,6 +711,13 @@ const PAGES: readonly PageSpec[] = [
     permission: 'staff.view',
   },
   {
+    route: '/support',
+    title: 'Support',
+    when: 'Get help with FloCafe.',
+    what: 'Send a support request with the details of your problem, or run diagnostics on this device to see what might be wrong.',
+    permission: 'support.use',
+  },
+  {
     route: '/audit',
     nav: 'audit',
     title: 'Audit log',
@@ -667,7 +732,6 @@ export const PAGE_TOURS: readonly Tour[] = [...PAGES.map(pageTour), settingsTour
 export const TOUR_EXEMPTIONS: readonly TourExemption[] = [
   { route: '/print-test', reason: 'Developer print diagnostics, not part of staff workflows.' },
   { route: '/order-history-demo', reason: 'Fixture page used only by automated tests.' },
-  { route: '/support', reason: 'Support workflow is outside this feature port.' },
 ];
 
 export const FULL_TOUR_ID = 'full';
@@ -687,6 +751,7 @@ const FULL_ORDER = [
   'kds',
   'whatsapp',
   'audit',
+  'support',
   'settings',
 ];
 

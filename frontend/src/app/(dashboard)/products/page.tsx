@@ -1167,6 +1167,7 @@ export default function ProductsPage() {
         )}
         {activeTab === 'addons' && canManageAddons && (
           <Button
+            data-tour="addons-add"
             onClick={() => {
               resetAddonForm();
               setShowAddonModal(true);
@@ -2729,6 +2730,7 @@ export default function ProductsPage() {
                     {editingAddonGroup ? t('editAddonGroupTitle') : t('addAddonGroupTitle')}
                   </h2>
                   <button
+                    data-tour="addon-dialog-close"
                     onClick={resetAddonForm}
                     aria-label={tCommon('close')}
                     className="text-gray-400 hover:text-muted-foreground"
@@ -2815,7 +2817,7 @@ export default function ProductsPage() {
                       />
                       <span className="text-sm text-foreground">{t('addonRequired')}</span>
                     </label>
-                    <label className="flex items-center gap-2">
+                    <label data-tour="addon-allow-multiple" className="flex items-center gap-2">
                       <input
                         type="checkbox"
                         checked={addonForm.allow_multiple_quantities}

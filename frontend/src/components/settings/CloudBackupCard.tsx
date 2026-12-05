@@ -106,6 +106,7 @@ export function CloudBackupCard({ canManageDropbox }: { canManageDropbox: boolea
   return (
     <section
       data-setting-section="cloud-backups"
+      data-tour="settings-cloud-backup"
       className="rounded-xl border border-border bg-card p-6 space-y-4"
     >
       <div className="flex items-center justify-between gap-3">

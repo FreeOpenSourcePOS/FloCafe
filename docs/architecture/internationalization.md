@@ -15,6 +15,9 @@ translation test fails. `npm run i18n:check` runs `tests/translations.test.ts`, 
 registry and file consistency, key parity, ICU validity, placeholder and tag parity, per-language
 completeness, and frontend key safety.
 
+Guided-tour step content under `frontend/src/lib/tour/` is plain English-only data by request, so it
+is outside the catalogue parity rule; only the tour launcher and controls use the `tour` namespace.
+
 The 32 committed catalogues are: `ar`, `bn`, `de`, `en`, `es`, `fa`, `fil`, `fr`, `ha`, `hi`, `id`,
 `it`, `ja`, `jv`, `ko`, `mr`, `ne`, `nl`, `pa`, `pt`, `ru`, `sq`, `sw`, `ta`, `te`, `th`, `tr`, `uk`, `ur`, `vi`, `zh`, `zh-tw`.
 

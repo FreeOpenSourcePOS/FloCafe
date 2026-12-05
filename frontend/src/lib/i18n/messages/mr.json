@@ -4707,6 +4707,10 @@
     "hideSteps": "पायऱ्या लपवा",
     "allDoneBadge": "पूर्ण झाले · {done}/{total}",
     "allDoneMessage": "सर्व पायऱ्या पूर्ण झाल्या! तुम्ही सेटिंग्जमधून हे मार्गदर्शक कधीही पुन्हा उघडू शकता.",
-    "replayTour": "टूर पुन्हा पहा"
+    "replayTour": "टूर पुन्हा पहा",
+    "demoStepExploreOrdersTitle": "डेमो ऑर्डर तपासा",
+    "demoStepExploreOrdersDesc": "सक्रिय आणि पूर्ण झालेली तिकिटे पाहण्यासाठी ऑर्डर उघडा.",
+    "demoStepExploreSettingsTitle": "स्टोअर सेटिंग्ज पहा",
+    "demoStepExploreSettingsDesc": "प्रिंटर आणि स्टोअर नियंत्रणे पाहण्यासाठी सेटिंग्ज उघडा."
   }
 }

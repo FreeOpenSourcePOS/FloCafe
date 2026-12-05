@@ -4707,6 +4707,10 @@
     "hideSteps": "پنهان کردن مراحل",
     "allDoneBadge": "آماده است · {done}/{total}",
     "allDoneMessage": "همه مراحل کامل شد! هر زمان میتوانید این راهنما را از تنظیمات دوباره باز کنید.",
-    "replayTour": "پخش دوباره تور"
+    "replayTour": "پخش دوباره تور",
+    "demoStepExploreOrdersTitle": "بررسی سفارشهای دمو",
+    "demoStepExploreOrdersDesc": "سفارشها را باز کنید تا فیشهای فعال و تکمیلشده را ببینید.",
+    "demoStepExploreSettingsTitle": "مرور تنظیمات فروشگاه",
+    "demoStepExploreSettingsDesc": "تنظیمات را باز کنید تا کنترلهای چاپگر و فروشگاه را ببینید."
   }
 }

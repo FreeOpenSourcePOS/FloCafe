@@ -4707,6 +4707,10 @@
     "hideSteps": "Ficha hatua",
     "allDoneBadge": "Tayari kabisa · {done}/{total}",
     "allDoneMessage": "Hatua zote zimekamilika! Fungua tena mwongozo huu wakati wowote kwenye Mipangilio.",
-    "replayTour": "Rudia ziara"
+    "replayTour": "Rudia ziara",
+    "demoStepExploreOrdersTitle": "Kagua oda za majaribio",
+    "demoStepExploreOrdersDesc": "Fungua Oda kuangalia tiketi zinazoendelea na zilizokamilika.",
+    "demoStepExploreSettingsTitle": "Chunguza mipangilio ya duka",
+    "demoStepExploreSettingsDesc": "Fungua Mipangilio kuona printa na vidhibiti vya duka."
   }
 }

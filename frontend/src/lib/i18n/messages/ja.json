@@ -4707,6 +4707,10 @@
     "hideSteps": "手順を隠す",
     "allDoneBadge": "準備完了 · {done}/{total}",
     "allDoneMessage": "すべての手順が完了しました。このガイドは設定からいつでも再度開けます。",
-    "replayTour": "ツアーを再生"
+    "replayTour": "ツアーを再生",
+    "demoStepExploreOrdersTitle": "デモ注文を確認",
+    "demoStepExploreOrdersDesc": "注文画面を開いて進行中および完了済みの伝票を確認します。",
+    "demoStepExploreSettingsTitle": "店舗設定を確認",
+    "demoStepExploreSettingsDesc": "設定を開いてプリンターや店舗管理の項目を確認します。"
   }
 }

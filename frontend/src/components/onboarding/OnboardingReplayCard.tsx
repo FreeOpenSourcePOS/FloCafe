@@ -1,34 +1,23 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import { Compass, PlayCircle } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import { Button } from '@/components/ui/button';
 import { useAuthStore } from '@/store/auth';
 import { isDemoMode } from '@/lib/demo';
 import {
-  ONBOARDING_EVENT_DEMO_MODE_CHANGED,
   canUseOnboardingForTenant,
   dispatchOnboardingOpen,
   dispatchOnboardingStartTour,
+  getServerDemoMode,
+  subscribeDemoMode,
 } from '@/lib/onboarding';
 
 export function OnboardingReplayCard() {
   const t = useTranslations('onboarding');
   const currentTenant = useAuthStore((s) => s.currentTenant);
-  const [demoMode, setDemoMode] = useState(false);
-
-  useEffect(() => {
-    // Sync client-only demo mode flag without extra API calls.
-    // oxlint-disable-next-line react-hooks/set-state-in-effect
-    setDemoMode(isDemoMode());
-    const handleDemoChange = (event: Event) => {
-      const detail = (event as CustomEvent<{ demo?: boolean }>).detail;
-      setDemoMode(typeof detail?.demo === 'boolean' ? detail.demo : isDemoMode());
-    };
-    window.addEventListener(ONBOARDING_EVENT_DEMO_MODE_CHANGED, handleDemoChange);
-    return () => window.removeEventListener(ONBOARDING_EVENT_DEMO_MODE_CHANGED, handleDemoChange);
-  }, []);
+  const demoMode = useSyncExternalStore(subscribeDemoMode, isDemoMode, getServerDemoMode);
 
   if (!canUseOnboardingForTenant(currentTenant, demoMode)) {
     return null;

@@ -4707,6 +4707,10 @@
     "hideSteps": "Сховати кроки",
     "allDoneBadge": "Усе готово · {done}/{total}",
     "allDoneMessage": "Усі кроки виконано! Ви можете знову відкрити цей посібник у налаштуваннях будь-коли.",
-    "replayTour": "Повторити тур"
+    "replayTour": "Повторити тур",
+    "demoStepExploreOrdersTitle": "Переглянути демо-замовлення",
+    "demoStepExploreOrdersDesc": "Відкрийте Замовлення, щоб перевірити активні та завершені чеки.",
+    "demoStepExploreSettingsTitle": "Оглянути налаштування закладу",
+    "demoStepExploreSettingsDesc": "Відкрийте Налаштування, щоб переглянути принтери й параметри."
   }
 }

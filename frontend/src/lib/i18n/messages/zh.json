@@ -4707,6 +4707,10 @@
     "hideSteps": "隐藏步骤",
     "allDoneBadge": "全部完成 · {done}/{total}",
     "allDoneMessage": "所有步骤均已完成！随时可在设置中重新打开此指南。",
-    "replayTour": "重播导览"
+    "replayTour": "重播导览",
+    "demoStepExploreOrdersTitle": "查看演示订单",
+    "demoStepExploreOrdersDesc": "打开订单页面，检查进行中和已完成的订单。",
+    "demoStepExploreSettingsTitle": "浏览门店设置",
+    "demoStepExploreSettingsDesc": "打开设置页面，查看打印机和门店管理选项。"
   }
 }

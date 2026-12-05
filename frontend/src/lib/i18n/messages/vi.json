@@ -4707,6 +4707,10 @@
     "hideSteps": "Ẩn các bước",
     "allDoneBadge": "Hoàn tất · {done}/{total}",
     "allDoneMessage": "Đã hoàn thành tất cả các bước! Bạn có thể mở lại hướng dẫn này bất cứ lúc nào trong Cài đặt.",
-    "replayTour": "Xem lại hướng dẫn"
+    "replayTour": "Xem lại hướng dẫn",
+    "demoStepExploreOrdersTitle": "Xem đơn hàng demo",
+    "demoStepExploreOrdersDesc": "Mở Đơn hàng để kiểm tra phiếu đang mở và đã hoàn tất.",
+    "demoStepExploreSettingsTitle": "Khám phá cài đặt cửa hàng",
+    "demoStepExploreSettingsDesc": "Mở Cài đặt để xem máy in và các tùy chọn cửa hàng."
   }
 }

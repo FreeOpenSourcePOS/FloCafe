@@ -4707,6 +4707,10 @@
     "hideSteps": "Ocultar pasos",
     "allDoneBadge": "Todo listo · {done}/{total}",
     "allDoneMessage": "¡Todos los pasos completados! Puedes reabrir esta guía cuando quieras desde Configuración.",
-    "replayTour": "Repetir recorrido"
+    "replayTour": "Repetir recorrido",
+    "demoStepExploreOrdersTitle": "Revisar pedidos demo",
+    "demoStepExploreOrdersDesc": "Abre Pedidos para consultar tickets activos y completados.",
+    "demoStepExploreSettingsTitle": "Explorar ajustes de tienda",
+    "demoStepExploreSettingsDesc": "Abre Configuración para revisar impresoras y controles de la tienda."
   }
 }

@@ -203,6 +203,7 @@ const enTranslators = createTranslatorsForLocale(enBundle);
     canImportCustomers: false,
     canManageIntegrations: false,
     canManageAi: false,
+    canViewOnboarding: false,
   };
 
   assert.equal(searchSettingsCatalog('google contacts', enTranslators)[0]?.tab, 'customers');
@@ -229,7 +230,20 @@ const enTranslators = createTranslatorsForLocale(enBundle);
   assert.deepEqual(
     searchSettingsCatalog('quick tour', enTranslators, restrictedPermissions),
     [],
-    'Getting Started replay setting must be hidden when isOwner is false',
+    'Getting Started replay setting must be hidden when canViewOnboarding is false (live cashier / demo non-POS)',
+  );
+  const demoCashierPermissions: SettingsPermissions = {
+    ...restrictedPermissions,
+    canViewOnboarding: true,
+  };
+  const demoCashierTourResults = searchSettingsCatalog(
+    'tour',
+    enTranslators,
+    demoCashierPermissions,
+  );
+  assert.ok(
+    demoCashierTourResults.some((r) => r.id === 'getting-started'),
+    'Getting Started replay setting must be searchable for Demo Mode POS staff even when isOwner is false',
   );
   assert.deepEqual(
     searchSettingsCatalog('gst', enTranslators, restrictedPermissions).filter(

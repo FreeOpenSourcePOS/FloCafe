@@ -4707,6 +4707,10 @@
     "hideSteps": "Скрыть шаги",
     "allDoneBadge": "Всё готово · {done}/{total}",
     "allDoneMessage": "Все шаги выполнены! Вы можете снова открыть это руководство в настройках в любое время.",
-    "replayTour": "Повторить тур"
+    "replayTour": "Повторить тур",
+    "demoStepExploreOrdersTitle": "Проверить демо-заказы",
+    "demoStepExploreOrdersDesc": "Откройте Заказы, чтобы просмотреть активные и завершённые чеки.",
+    "demoStepExploreSettingsTitle": "Изучить настройки магазина",
+    "demoStepExploreSettingsDesc": "Откройте Настройки, чтобы проверить принтеры и параметры."
   }
 }

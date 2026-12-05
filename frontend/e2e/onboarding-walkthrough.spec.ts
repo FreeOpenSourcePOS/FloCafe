@@ -523,10 +523,12 @@ test('60-second spotlight tour steps through all 4 stops with Next/Back/Escape a
   await page.getByTestId('onboarding-start-tour-btn').click();
   await expect(popover).toBeVisible();
   await page.keyboard.press('Shift+?');
-  await expect(page.getByTestId('keyboard-shortcuts-modal')).toBeVisible();
+  const shortcutsModal = page.getByTestId('keyboard-shortcuts-modal');
+  await expect(shortcutsModal).toBeVisible();
+  await expect(shortcutsModal).toHaveAccessibleName('Keyboard Shortcuts');
   await expect(popover).toHaveCount(0);
   await page.keyboard.press('Escape');
-  await expect(page.getByTestId('keyboard-shortcuts-modal')).toHaveCount(0);
+  await expect(shortcutsModal).toHaveCount(0);
   await page.evaluate(async () => {
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
@@ -703,13 +705,16 @@ test('Interactive Demo Mode checklist progresses cleanly via cart, payment, virt
     'true',
   );
 
-  // Step 2: Complete a demo payment via the real POS checkout UI -> auto-checks demo_complete_payment.
+  // Step 2: Complete a demo payment via the real POS checkout UI -> auto-checks demo_complete_payment,
+  // and verify both checkout and success dialog views expose accessible names.
   await page.getByRole('button', { name: /Place Order/ }).click();
   const checkout = page.getByTestId('prepaid-checkout-modal');
+  await expect(checkout).toHaveAccessibleName('Checkout');
   await expect(checkout.getByRole('button', { name: /^Tax / })).toBeVisible();
   await checkout.getByRole('button', { name: 'Cash', exact: true }).click();
   await checkout.getByRole('button', { name: /Confirm Payment/ }).click();
   await expect(checkout.getByText('Payment recorded!', { exact: true })).toBeVisible();
+  await expect(checkout).toHaveAccessibleName('Payment recorded!');
   await checkout.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(checkout).toHaveCount(0);
   await expect(page.getByTestId('onboarding-step-demo_complete_payment')).toHaveAttribute(
@@ -855,27 +860,70 @@ test('Demo Mode gates non-POS roles, scopes Cashier tour/steps, and tracks postp
   await expect(page.getByTestId('onboarding-card')).toHaveCount(0);
   await expect(page.getByTestId('onboarding-replay-card')).toHaveCount(0);
 
-  // 2. Demo cashier with pos.use gets safe /orders step 4 and 3-stop tour (no settings-nav stop).
+  // 2. Restricted Demo cashier (pos.use + orders.read only; payments.take & printing.execute denied)
+  // omits payment/receipt steps, shows Orders-specific Explore copy, reaches 100% completion (2/2)
+  // without issuing any forbidden /api/demo/virtual-prints request, and runs a 3-stop tour.
   const cashierContext = await page
     .context()
     .browser()!
     .newContext({ viewport: { width: 1280, height: 720 } });
   const cashierPage = await cashierContext.newPage();
   try {
+    let forbiddenVirtualPrintRequests = 0;
     await startMockedSession(cashierPage, {
       role: 'cashier',
       permissionIds: ['pos.use', 'orders.read'],
       demo: true,
     });
+    await cashierPage.route('**/api/demo/virtual-prints**', async (route) => {
+      forbiddenVirtualPrintRequests += 1;
+      await route.fulfill({
+        status: 403,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'Forbidden' }),
+      });
+    });
     await cashierPage.goto(`${BASE}/pos`);
     await expect(cashierPage.getByTestId('onboarding-card')).toBeVisible();
+    await expect(cashierPage.getByTestId('onboarding-step-demo_complete_payment')).toHaveCount(0);
+    await expect(cashierPage.getByTestId('onboarding-step-demo_view_receipt')).toHaveCount(0);
+    await expect(cashierPage.getByTestId('onboarding-step-demo_explore_settings')).toContainText(
+      'Review demo orders',
+    );
     await cashierPage.getByTestId('onboarding-start-tour-btn').click();
     await expect(cashierPage.getByTestId('onboarding-tour-progress')).toContainText('1 / 3');
     await cashierPage.keyboard.press('Escape');
+
+    await cashierPage.getByText('Espresso', { exact: true }).first().click();
+    await expect(cashierPage.getByTestId('onboarding-step-demo_add_item')).toHaveAttribute(
+      'data-completed',
+      'true',
+    );
     await cashierPage.getByTestId('onboarding-step-demo_explore_settings').click();
     await cashierPage.waitForURL(/\/orders(?:\/|$)/, { timeout: 15000 });
+    await expect(cashierPage.getByTestId('onboarding-complete-banner')).toBeVisible();
+    await expect(cashierPage.getByTestId('onboarding-progress')).toContainText('2/2');
+    expect(forbiddenVirtualPrintRequests).toBe(0);
   } finally {
     await cashierContext.close();
+  }
+
+  // 2b. Default Demo cashier can discover Getting Started & Quick Tour in Settings search (matching OnboardingReplayCard).
+  const demoCashierSettingsContext = await page
+    .context()
+    .browser()!
+    .newContext({ viewport: { width: 1280, height: 720 } });
+  const demoCashierSettingsPage = await demoCashierSettingsContext.newPage();
+  try {
+    await startMockedSession(demoCashierSettingsPage, { role: 'cashier', demo: true });
+    await demoCashierSettingsPage.goto(`${BASE}/settings`);
+    await expect(demoCashierSettingsPage.getByTestId('onboarding-replay-card')).toBeVisible();
+    await demoCashierSettingsPage.getByTestId('settings-search-input').fill('tour');
+    await expect(
+      demoCashierSettingsPage.getByTestId('settings-search-result-getting-started'),
+    ).toBeVisible();
+  } finally {
+    await demoCashierSettingsContext.close();
   }
 
   // 3. Postpaid Demo payment settlement via PaymentModal on /orders auto-checks demo_complete_payment.
@@ -949,6 +997,7 @@ test('Demo Mode gates non-POS roles, scopes Cashier tour/steps, and tracks postp
     await checkoutBtn.click();
     const payDialog = postpaidPage.locator('[role="dialog"][aria-modal="true"]').first();
     await expect(payDialog).toBeVisible();
+    await expect(payDialog).toHaveAccessibleName('Payment');
     await payDialog.getByRole('button', { name: 'Cash', exact: true }).click();
     await payDialog.getByRole('button', { name: /^Pay\s+\$3\.50/i }).click();
     await expect(payDialog.getByText(/Payment recorded|Paid/i).first()).toBeVisible({

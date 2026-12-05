@@ -206,16 +206,25 @@ function run(): void {
     'canUseOnboardingForTenant returns false for non-POS role in Demo Mode',
   );
 
-  // Demo Mode step 4 routes to /products with catalog.manage, /orders with orders.read,
-  // /settings with settings.view, and is omitted when none of those permissions are granted.
-  const ownerDemoExplore = onboarding
-    .getChecklistSteps(true, makeTenant('owner'))
-    .find((step) => step.id === 'demo_explore_settings');
+  // Demo Mode step gating:
+  // - demo_complete_payment requires orders.create + bills.generate + payments.take
+  // - demo_view_receipt requires printing.execute
+  // - demo_explore_settings picks destination and copy matching catalog.manage -> orders.read -> settings.view (or omits)
+  const ownerDemoSteps = onboarding.getChecklistSteps(true, makeTenant('owner'));
+  assert.deepEqual(
+    ownerDemoSteps.map((s) => s.id),
+    ['demo_add_item', 'demo_complete_payment', 'demo_view_receipt', 'demo_explore_settings'],
+    'owner gets all 4 Demo steps',
+  );
+  const ownerDemoExplore = ownerDemoSteps.find((step) => step.id === 'demo_explore_settings');
   assert.equal(
     ownerDemoExplore?.href,
     '/products',
     'owner routes demo_explore_settings to /products',
   );
+  assert.equal(ownerDemoExplore?.titleKey, 'demoStepExploreTitle');
+  assert.equal(ownerDemoExplore?.descriptionKey, 'demoStepExploreDesc');
+
   const managerDemoExplore = onboarding
     .getChecklistSteps(true, makeTenant('manager'))
     .find((step) => step.id === 'demo_explore_settings');
@@ -224,16 +233,62 @@ function run(): void {
     '/products',
     'manager with catalog.manage routes demo_explore_settings to /products',
   );
-  for (const role of ['cashier', 'server']) {
-    const staffDemoExplore = onboarding
-      .getChecklistSteps(true, makeTenant(role))
-      .find((step) => step.id === 'demo_explore_settings');
-    assert.equal(
-      staffDemoExplore?.href,
-      '/orders',
-      `${role} without catalog.manage falls back to /orders for demo_explore_settings`,
-    );
-  }
+
+  const cashierDemoSteps = onboarding.getChecklistSteps(true, makeTenant('cashier'));
+  assert.deepEqual(
+    cashierDemoSteps.map((s) => s.id),
+    ['demo_add_item', 'demo_complete_payment', 'demo_view_receipt', 'demo_explore_settings'],
+    'default cashier has payment and printing permissions and gets all 4 Demo steps',
+  );
+  const cashierDemoExplore = cashierDemoSteps.find((step) => step.id === 'demo_explore_settings');
+  assert.equal(
+    cashierDemoExplore?.href,
+    '/orders',
+    'cashier without catalog.manage falls back to /orders for demo_explore_settings',
+  );
+  assert.equal(
+    cashierDemoExplore?.titleKey,
+    'demoStepExploreOrdersTitle',
+    'cashier /orders step uses orders-specific title key',
+  );
+  assert.equal(
+    cashierDemoExplore?.descriptionKey,
+    'demoStepExploreOrdersDesc',
+    'cashier /orders step uses orders-specific description key',
+  );
+
+  const serverDemoSteps = onboarding.getChecklistSteps(true, makeTenant('server'));
+  assert.deepEqual(
+    serverDemoSteps.map((s) => s.id),
+    ['demo_add_item', 'demo_view_receipt', 'demo_explore_settings'],
+    'server without bills.generate/payments.take omits demo_complete_payment',
+  );
+  const serverDemoExplore = serverDemoSteps.find((step) => step.id === 'demo_explore_settings');
+  assert.equal(serverDemoExplore?.href, '/orders');
+  assert.equal(serverDemoExplore?.titleKey, 'demoStepExploreOrdersTitle');
+
+  const restrictedCashierSteps = onboarding.getChecklistSteps(
+    true,
+    makeTenant('cashier', ['pos.use', 'orders.read']),
+  );
+  assert.deepEqual(
+    restrictedCashierSteps.map((s) => s.id),
+    ['demo_add_item', 'demo_explore_settings'],
+    'restricted cashier lacking payments.take and printing.execute omits payment and receipt steps',
+  );
+  assert.equal(restrictedCashierSteps[1].href, '/orders');
+  assert.equal(restrictedCashierSteps[1].titleKey, 'demoStepExploreOrdersTitle');
+
+  const noPrintCashierSteps = onboarding.getChecklistSteps(
+    true,
+    makeTenant('cashier', ['pos.use', 'orders.create', 'bills.generate', 'payments.take']),
+  );
+  assert.deepEqual(
+    noPrintCashierSteps.map((s) => s.id),
+    ['demo_add_item', 'demo_complete_payment'],
+    'cashier lacking printing.execute omits demo_view_receipt while keeping payment step',
+  );
+
   const settingsOnlyDemoExplore = onboarding
     .getChecklistSteps(true, makeTenant('cashier', ['pos.use', 'settings.view']))
     .find((step) => step.id === 'demo_explore_settings');
@@ -242,13 +297,15 @@ function run(): void {
     '/settings',
     'staff with only pos.use and settings.view falls back to /settings',
   );
+  assert.equal(settingsOnlyDemoExplore?.titleKey, 'demoStepExploreSettingsTitle');
+  assert.equal(settingsOnlyDemoExplore?.descriptionKey, 'demoStepExploreSettingsDesc');
+
   const posOnlySteps = onboarding.getChecklistSteps(true, makeTenant('cashier', ['pos.use']));
-  assert.equal(
-    posOnlySteps.some((step) => step.id === 'demo_explore_settings'),
-    false,
-    'staff without catalog.manage, orders.read, or settings.view omits demo_explore_settings',
+  assert.deepEqual(
+    posOnlySteps.map((s) => s.id),
+    ['demo_add_item'],
+    'staff with only pos.use sees only demo_add_item so 100% completion stays reachable',
   );
-  assert.equal(posOnlySteps.length, 3);
   console.log('✓ role, surface, and demo-mode gating verified');
 
   // 2. localStorage persistence, mode isolation, and error resilience

@@ -1,7 +1,7 @@
 'use client';
 
 import { classifyTransportFailure } from '@/lib/transport-failure';
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { useState, useEffect, useId, useRef, useCallback, useMemo } from 'react';
 import api from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
 import { getSessionBoundaryEpoch } from '@/store/session-events';
@@ -329,6 +329,7 @@ const fetchPaymentQueueCounts = async (): Promise<{ total: number; blocked: numb
 };
 
 export default function POSPage() {
+  const customerPromptTitleId = useId();
   const { currentTenant, user, token } = useAuthStore();
   const isRestaurant = (currentTenant?.business_type ?? 'restaurant') === 'restaurant';
   const cart = useCartStore();
@@ -5140,11 +5141,14 @@ export default function POSPage() {
         <div
           role="dialog"
           aria-modal="true"
+          aria-labelledby={customerPromptTitleId}
           className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
         >
           <div className="bg-card rounded-2xl p-5 w-full max-w-sm">
             <div className="flex justify-between items-center mb-4">
-              <h3 className="text-lg font-bold">{t('selectCustomer')}</h3>
+              <h3 id={customerPromptTitleId} className="text-lg font-bold">
+                {t('selectCustomer')}
+              </h3>
               <button
                 onClick={() => setShowCustomerPrompt(false)}
                 className="touch-target rounded-full text-gray-400 hover:text-muted-foreground active:bg-muted"

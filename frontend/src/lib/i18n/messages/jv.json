@@ -4707,6 +4707,10 @@
     "hideSteps": "Singidake langkah",
     "allDoneBadge": "Wis rampung · {done}/{total}",
     "allDoneMessage": "Kabeh langkah wis rampung! Sampeyan bisa mbukak maneh pandhuan iki kapan wae ing Setelan.",
-    "replayTour": "Baleni tur"
+    "replayTour": "Baleni tur",
+    "demoStepExploreOrdersTitle": "Priksa pesenan demo",
+    "demoStepExploreOrdersDesc": "Bukak Pesenan kanggo ndeleng tiket aktif lan sing wis rampung.",
+    "demoStepExploreSettingsTitle": "Jelajahi setelan toko",
+    "demoStepExploreSettingsDesc": "Bukak Setelan kanggo mriksa printer lan kontrol toko."
   }
 }

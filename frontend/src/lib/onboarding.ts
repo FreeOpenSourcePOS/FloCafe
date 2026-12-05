@@ -120,19 +120,43 @@ export function getChecklistSteps(
 ): readonly ChecklistStepDefinition[] {
   if (!demoMode) return LIVE_CHECKLIST_STEPS;
   if (tenant === undefined) return DEMO_CHECKLIST_STEPS;
-  const exploreHref = tenantCan(tenant, 'catalog.manage')
-    ? '/products'
+  const canCompletePayment =
+    tenantCan(tenant, 'orders.create') &&
+    tenantCan(tenant, 'bills.generate') &&
+    tenantCan(tenant, 'payments.take');
+  const canInspectReceipt = tenantCan(tenant, 'printing.execute');
+  const exploreStep = tenantCan(tenant, 'catalog.manage')
+    ? {
+        href: '/products',
+        titleKey: 'demoStepExploreTitle',
+        descriptionKey: 'demoStepExploreDesc',
+      }
     : tenantCan(tenant, 'orders.read')
-      ? '/orders'
+      ? {
+          href: '/orders',
+          titleKey: 'demoStepExploreOrdersTitle',
+          descriptionKey: 'demoStepExploreOrdersDesc',
+        }
       : tenantCan(tenant, 'settings.view')
-        ? '/settings'
+        ? {
+            href: '/settings',
+            titleKey: 'demoStepExploreSettingsTitle',
+            descriptionKey: 'demoStepExploreSettingsDesc',
+          }
         : null;
-  if (!exploreHref) {
-    return DEMO_CHECKLIST_STEPS.filter((step) => step.id !== 'demo_explore_settings');
+
+  const steps: ChecklistStepDefinition[] = [];
+  for (const step of DEMO_CHECKLIST_STEPS) {
+    if (step.id === 'demo_complete_payment' && !canCompletePayment) continue;
+    if (step.id === 'demo_view_receipt' && !canInspectReceipt) continue;
+    if (step.id === 'demo_explore_settings') {
+      if (!exploreStep) continue;
+      steps.push({ ...step, ...exploreStep });
+      continue;
+    }
+    steps.push(step);
   }
-  return DEMO_CHECKLIST_STEPS.map((step) =>
-    step.id === 'demo_explore_settings' ? { ...step, href: exploreHref } : step,
-  );
+  return steps;
 }
 
 export type TourTargetId =
@@ -221,6 +245,18 @@ export function canUseOnboardingForTenant(
 ): boolean {
   if (!tenant) return false;
   return demoMode ? tenantCan(tenant, 'pos.use') : isOwnerOrAdminTenant(tenant);
+}
+
+export function subscribeDemoMode(listener: () => void): () => void {
+  if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
+    return () => {};
+  }
+  window.addEventListener(ONBOARDING_EVENT_DEMO_MODE_CHANGED, listener);
+  return () => window.removeEventListener(ONBOARDING_EVENT_DEMO_MODE_CHANGED, listener);
+}
+
+export function getServerDemoMode(): boolean {
+  return false;
 }
 
 export function isOnboardingEligible(params: {

@@ -4707,6 +4707,10 @@
     "hideSteps": "Adımları gizle",
     "allDoneBadge": "Her şey hazır · {done}/{total}",
     "allDoneMessage": "Tüm adımlar tamamlandı! Bu rehberi istediğiniz zaman Ayarlar bölümünden yeniden açabilirsiniz.",
-    "replayTour": "Turu tekrar oynat"
+    "replayTour": "Turu tekrar oynat",
+    "demoStepExploreOrdersTitle": "Demo siparişleri incele",
+    "demoStepExploreOrdersDesc": "Aktif ve tamamlanan fişleri görmek için Siparişler ekranını açın.",
+    "demoStepExploreSettingsTitle": "Mağaza ayarlarını keşfet",
+    "demoStepExploreSettingsDesc": "Yazıcı ve mağaza kontrollerini görmek için Ayarlar ekranını açın."
   }
 }

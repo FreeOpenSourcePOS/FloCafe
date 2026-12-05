@@ -4707,6 +4707,10 @@
     "hideSteps": "चरण छिपाएँ",
     "allDoneBadge": "सब तैयार · {done}/{total}",
     "allDoneMessage": "सभी चरण पूरे हुए! आप इस गाइड को सेटिंग्स से कभी भी फिर से खोल सकते हैं।",
-    "replayTour": "टूर फिर से देखें"
+    "replayTour": "टूर फिर से देखें",
+    "demoStepExploreOrdersTitle": "डेमो ऑर्डर देखें",
+    "demoStepExploreOrdersDesc": "सक्रिय और पूरे हुए टिकट देखने के लिए ऑर्डर खोलें।",
+    "demoStepExploreSettingsTitle": "स्टोर सेटिंग्स देखें",
+    "demoStepExploreSettingsDesc": "प्रिंटर और स्टोर नियंत्रण देखने के लिए सेटिंग्स खोलें।"
   }
 }

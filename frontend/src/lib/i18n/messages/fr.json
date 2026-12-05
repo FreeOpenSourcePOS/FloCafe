@@ -4707,6 +4707,10 @@
     "hideSteps": "Masquer les étapes",
     "allDoneBadge": "Tout est prêt · {done}/{total}",
     "allDoneMessage": "Toutes les étapes sont terminées ! Rouvrez ce guide à tout moment dans Paramètres.",
-    "replayTour": "Revoir la visite"
+    "replayTour": "Revoir la visite",
+    "demoStepExploreOrdersTitle": "Consulter les commandes démo",
+    "demoStepExploreOrdersDesc": "Ouvrez Commandes pour voir les tickets actifs et terminés.",
+    "demoStepExploreSettingsTitle": "Explorer les paramètres boutique",
+    "demoStepExploreSettingsDesc": "Ouvrez Paramètres pour vérifier l’imprimante et les options."
   }
 }

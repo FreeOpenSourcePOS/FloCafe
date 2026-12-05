@@ -4707,6 +4707,10 @@
     "hideSteps": "단계 숨기기",
     "allDoneBadge": "준비 완료 · {done}/{total}",
     "allDoneMessage": "모든 단계를 완료했습니다! 설정에서 언제든지 이 가이드를 다시 열 수 있습니다.",
-    "replayTour": "투어 다시 보기"
+    "replayTour": "투어 다시 보기",
+    "demoStepExploreOrdersTitle": "데모 주문 확인",
+    "demoStepExploreOrdersDesc": "주문 화면을 열어 진행 중이거나 완료된 주문을 확인하세요.",
+    "demoStepExploreSettingsTitle": "매장 설정 둘러보기",
+    "demoStepExploreSettingsDesc": "설정을 열어 프린터와 매장 관리 옵션을 확인하세요."
   }
 }

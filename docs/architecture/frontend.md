@@ -311,15 +311,16 @@ and storage helpers from [`frontend/src/lib/onboarding.ts`](../../frontend/src/l
   signed-in staff role with `pos.use` on an eligible dashboard route sees the Demo Mode Guide.
 - **Live vs. Demo checklist.** Live mode shows four non-destructive navigation steps (`/pos`,
   `/products`, `/settings?tab=receipts-printers`, `/settings?tab=demo`) marked complete on click
-  without writing live store data. Demo mode shows interactive steps tracked client-side: adding an
-  item to the cart (`useCartStore`), completing checkout (`flo:onboarding-demo-signal` from POS or
-  `PaymentModal`), inspecting a rendered virtual receipt in
-  [`DemoBanner`](../../frontend/src/components/demo/DemoBanner.tsx) (completed only once
-  `/api/demo/virtual-prints` returns at least one receipt), and visiting `/products`, `/settings`,
-  or `/orders` (linking to `/products` with `catalog.manage`, `/orders` with `orders.read`,
-  `/settings` with `settings.view`, or omitted if none are granted). When all checklist steps are
-  done, the card collapses its tiles into an emerald completion summary with `Replay tour` and
-  `Done`.
+  without writing live store data. Demo mode shows interactive steps filtered by `tenantCan()`
+  permissions and tracked client-side: adding an item to the cart (`useCartStore`), completing
+  checkout (`flo:onboarding-demo-signal` from POS or `PaymentModal`, included only when
+  `orders.create`, `bills.generate`, and `payments.take` are granted), inspecting a rendered virtual
+  receipt in [`DemoBanner`](../../frontend/src/components/demo/DemoBanner.tsx) (included only when
+  `printing.execute` is granted and completed only once `/api/demo/virtual-prints` returns at least
+  one receipt), and visiting an eligible workspace screen (`/products` with `catalog.manage`,
+  `/orders` with `orders.read`, `/settings` with `settings.view`, with destination-matched copy, or
+  omitted if none are granted). When all checklist steps are done, the card collapses its tiles into
+  an emerald completion summary with `Replay tour` and `Done`.
 - **Spotlight tour and stacking.**
   [`SpotlightTour`](../../frontend/src/components/onboarding/SpotlightTour.tsx) launches only on
   explicit user action (navigating to `/pos` when restarted from Settings or Support if `pos.use` is

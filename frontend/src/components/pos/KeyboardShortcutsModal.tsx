@@ -1,5 +1,6 @@
 'use client';
 
+import { useId } from 'react';
 import { X, Keyboard } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 
@@ -14,6 +15,7 @@ interface ShortcutEntry {
 }
 
 export default function KeyboardShortcutsModal({ open, onClose }: Props) {
+  const titleId = useId();
   const t = useTranslations('pos');
   const tCommon = useTranslations('common');
   const tNav = useTranslations('nav');
@@ -62,6 +64,7 @@ export default function KeyboardShortcutsModal({ open, onClose }: Props) {
     <div
       role="dialog"
       aria-modal="true"
+      aria-labelledby={titleId}
       data-testid="keyboard-shortcuts-modal"
       className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
     >
@@ -72,7 +75,9 @@ export default function KeyboardShortcutsModal({ open, onClose }: Props) {
               <Keyboard size={18} />
             </div>
             <div>
-              <h2 className="text-base font-bold text-foreground">{t('keyboardShortcutsTitle')}</h2>
+              <h2 id={titleId} className="text-base font-bold text-foreground">
+                {t('keyboardShortcutsTitle')}
+              </h2>
               <p className="text-xs text-muted-foreground">{t('keyboardShortcutsSubtitle')}</p>
             </div>
           </div>

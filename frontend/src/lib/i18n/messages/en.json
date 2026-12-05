@@ -4707,6 +4707,10 @@
     "hideSteps": "Hide steps",
     "allDoneBadge": "All set · {done}/{total}",
     "allDoneMessage": "All steps complete! Reopen this guide anytime in Settings.",
-    "replayTour": "Replay tour"
+    "replayTour": "Replay tour",
+    "demoStepExploreOrdersTitle": "Review demo orders",
+    "demoStepExploreOrdersDesc": "Open Orders to inspect active and completed tickets.",
+    "demoStepExploreSettingsTitle": "Explore store settings",
+    "demoStepExploreSettingsDesc": "Open Settings to review printer and store controls."
   }
 }

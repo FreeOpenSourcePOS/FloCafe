@@ -4707,6 +4707,10 @@
     "hideSteps": "Itago ang mga hakbang",
     "allDoneBadge": "Handa na · {done}/{total}",
     "allDoneMessage": "Tapos na ang lahat ng hakbang! Maaari mong buksan muli ang gabay na ito sa Mga Setting anumang oras.",
-    "replayTour": "Ulitin ang tour"
+    "replayTour": "Ulitin ang tour",
+    "demoStepExploreOrdersTitle": "Suriin ang mga demo order",
+    "demoStepExploreOrdersDesc": "Buksan ang Mga Order para makita ang aktibo at tapos na ticket.",
+    "demoStepExploreSettingsTitle": "Tuklasin ang mga setting ng tindahan",
+    "demoStepExploreSettingsDesc": "Buksan ang Mga Setting para makita ang printer at kontrol ng tindahan."
   }
 }

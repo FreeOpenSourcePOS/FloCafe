@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import axios from 'axios';
 import { X } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -19,6 +19,7 @@ interface Props {
 }
 
 export default function EditCustomerModal({ customer, onClose, onSaved }: Props) {
+  const titleId = useId();
   const { currentTenant } = useAuthStore();
   const t = useTranslations('pos');
   const tCommon = useTranslations('common');
@@ -80,11 +81,14 @@ export default function EditCustomerModal({ customer, onClose, onSaved }: Props)
     <div
       role="dialog"
       aria-modal="true"
+      aria-labelledby={titleId}
       className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
     >
       <div className="bg-card rounded-2xl w-full max-w-sm p-5">
         <div className="flex justify-between items-center mb-4">
-          <h3 className="text-lg font-bold text-foreground">{t('editCustomer')}</h3>
+          <h3 id={titleId} className="text-lg font-bold text-foreground">
+            {t('editCustomer')}
+          </h3>
           <button
             onClick={onClose}
             disabled={saving}

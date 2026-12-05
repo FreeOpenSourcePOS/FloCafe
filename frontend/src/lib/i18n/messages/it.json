@@ -4707,6 +4707,10 @@
     "hideSteps": "Nascondi passaggi",
     "allDoneBadge": "Tutto pronto · {done}/{total}",
     "allDoneMessage": "Tutti i passaggi completati! Puoi riaprire questa guida in qualsiasi momento dalle Impostazioni.",
-    "replayTour": "Ripeti tour"
+    "replayTour": "Ripeti tour",
+    "demoStepExploreOrdersTitle": "Controlla gli ordini demo",
+    "demoStepExploreOrdersDesc": "Apri Ordini per verificare le comande attive e completate.",
+    "demoStepExploreSettingsTitle": "Esplora impostazioni negozio",
+    "demoStepExploreSettingsDesc": "Apri Impostazioni per rivedere stampanti e controlli del negozio."
   }
 }

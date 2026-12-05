@@ -37,6 +37,7 @@ export interface SettingsPermissions {
   canImportCustomers: boolean;
   canManageIntegrations: boolean;
   canManageAi: boolean;
+  canViewOnboarding: boolean;
 }
 
 export const DEFAULT_SETTINGS_PERMISSIONS: SettingsPermissions = {
@@ -49,6 +50,7 @@ export const DEFAULT_SETTINGS_PERMISSIONS: SettingsPermissions = {
   canImportCustomers: true,
   canManageIntegrations: true,
   canManageAi: true,
+  canViewOnboarding: true,
 };
 
 export type SettingsPermissionKey = keyof SettingsPermissions;
@@ -357,7 +359,7 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
       'setup guide',
       'restart tour',
     ],
-    permission: 'isOwner',
+    permission: 'canViewOnboarding',
   },
   {
     id: 'subscription',

@@ -4707,6 +4707,10 @@
     "hideSteps": "Fshih hapat",
     "allDoneBadge": "Gjithçka gati · {done}/{total}",
     "allDoneMessage": "Të gjitha hapat u kryen! Mund ta rihapni këtë udhëzues kurdoherë te Cilësimet.",
-    "replayTour": "Ripërsërit turin"
+    "replayTour": "Ripërsërit turin",
+    "demoStepExploreOrdersTitle": "Shqyrto porositë demo",
+    "demoStepExploreOrdersDesc": "Hap Porositë për të kontrolluar biletat aktive dhe të përfunduara.",
+    "demoStepExploreSettingsTitle": "Eksploro cilësimet e dyqanit",
+    "demoStepExploreSettingsDesc": "Hap Cilësimet për të parë printerin dhe kontrollet e dyqanit."
   }
 }

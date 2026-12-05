@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { X, Plus, Minus } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/button';
@@ -150,6 +150,7 @@ export default function AddonModal({
   mode = 'add',
   onlinePlatformSelected = false,
 }: Props) {
+  const titleId = useId();
   const t = useTranslations('pos');
   const tenantFmt = useFormatCurrency();
   const fmt = country ? (n: number) => formatCurrencyForTenant(n, country, currency) : tenantFmt;
@@ -305,12 +306,15 @@ export default function AddonModal({
     <div
       role="dialog"
       aria-modal="true"
+      aria-labelledby={titleId}
       className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
     >
       <div className="bg-card rounded-2xl w-full max-w-lg max-h-[92vh] flex flex-col">
         <div className="flex justify-between items-center p-5 border-b border-border">
           <div>
-            <h2 className="text-lg font-bold text-foreground">{product.name}</h2>
+            <h2 id={titleId} className="text-lg font-bold text-foreground">
+              {product.name}
+            </h2>
             <p className="text-brand font-semibold">{fmt(basePrice)}</p>
           </div>
           <button

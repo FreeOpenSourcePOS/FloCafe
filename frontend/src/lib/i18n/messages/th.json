@@ -4707,6 +4707,10 @@
     "hideSteps": "ซ่อนขั้นตอน",
     "allDoneBadge": "เรียบร้อย · {done}/{total}",
     "allDoneMessage": "ครบทุกขั้นตอนแล้ว เปิดคู่มือนี้ซ้ำได้ทุกเมื่อในเมนูตั้งค่า",
-    "replayTour": "ดูทัวร์อีกครั้ง"
+    "replayTour": "ดูทัวร์อีกครั้ง",
+    "demoStepExploreOrdersTitle": "ตรวจสอบออเดอร์เดโม",
+    "demoStepExploreOrdersDesc": "เปิดหน้าออเดอร์เพื่อดูรายการที่กำลังทำและเสร็จแล้ว",
+    "demoStepExploreSettingsTitle": "สำรวจการตั้งค่าร้าน",
+    "demoStepExploreSettingsDesc": "เปิดตั้งค่าเพื่อดูเครื่องพิมพ์และตัวเลือกจัดการร้าน"
   }
 }

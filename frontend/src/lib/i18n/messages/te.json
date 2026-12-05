@@ -4707,6 +4707,10 @@
     "hideSteps": "దశలు దాచు",
     "allDoneBadge": "అంతా సిద్ధం · {done}/{total}",
     "allDoneMessage": "అన్ని దశలు పూర్తయ్యాయి! సెట్టింగ్లలో ఈ గైడ్ను ఎప్పుడైనా మళ్లీ తెరవవచ్చు.",
-    "replayTour": "టూర్ మళ్లీ చూడండి"
+    "replayTour": "టూర్ మళ్లీ చూడండి",
+    "demoStepExploreOrdersTitle": "డెమో ఆర్డర్లను పరిశీలించండి",
+    "demoStepExploreOrdersDesc": "సక్రియ మరియు పూర్తయిన టికెట్లను చూడటానికి ఆర్డర్లు తెరవండి.",
+    "demoStepExploreSettingsTitle": "స్టోర్ సెట్టింగ్లను చూడండి",
+    "demoStepExploreSettingsDesc": "ప్రింటర్ మరియు స్టోర్ నియంత్రణలను చూడటానికి సెట్టింగ్లు తెరవండి."
   }
 }

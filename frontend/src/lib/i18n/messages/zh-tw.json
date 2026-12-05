@@ -4707,6 +4707,10 @@
     "hideSteps": "隱藏步驟",
     "allDoneBadge": "全部完成 · {done}/{total}",
     "allDoneMessage": "所有步驟皆已完成！隨時可在設定中重新開啟此指南。",
-    "replayTour": "重播導覽"
+    "replayTour": "重播導覽",
+    "demoStepExploreOrdersTitle": "檢視示範訂單",
+    "demoStepExploreOrdersDesc": "開啟訂單頁面，檢查進行中與已完成的訂單。",
+    "demoStepExploreSettingsTitle": "瀏覽門市設定",
+    "demoStepExploreSettingsDesc": "開啟設定頁面，檢視印表機與門市管理選項。"
   }
 }

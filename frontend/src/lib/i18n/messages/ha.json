@@ -4707,6 +4707,10 @@
     "hideSteps": "Ɓoye matakai",
     "allDoneBadge": "An kammala · {done}/{total}",
     "allDoneMessage": "An gama dukkan matakai! Za ka iya sake buɗe wannan jagorar a kowane lokaci a Saituna.",
-    "replayTour": "Sake zagayawa"
+    "replayTour": "Sake zagayawa",
+    "demoStepExploreOrdersTitle": "Duba odar gwaji",
+    "demoStepExploreOrdersDesc": "Buɗe Oda don duba tikiti masu aiki da waɗanda aka kammala.",
+    "demoStepExploreSettingsTitle": "Bincika saitunan shago",
+    "demoStepExploreSettingsDesc": "Buɗe Saituna don duba firinta da sarrafa shago."
   }
 }

@@ -4707,6 +4707,10 @@
     "hideSteps": "Stappen verbergen",
     "allDoneBadge": "Helemaal klaar · {done}/{total}",
     "allDoneMessage": "Alle stappen zijn voltooid! Open deze gids op elk moment opnieuw via Instellingen.",
-    "replayTour": "Rondleiding herhalen"
+    "replayTour": "Rondleiding herhalen",
+    "demoStepExploreOrdersTitle": "Demobestellingen bekijken",
+    "demoStepExploreOrdersDesc": "Open Bestellingen om actieve en voltooide bonnen te bekijken.",
+    "demoStepExploreSettingsTitle": "Winkelinstellingen verkennen",
+    "demoStepExploreSettingsDesc": "Open Instellingen om printers en winkelopties te bekijken."
   }
 }

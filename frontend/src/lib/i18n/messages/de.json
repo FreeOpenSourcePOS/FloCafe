@@ -4707,6 +4707,10 @@
     "hideSteps": "Schritte ausblenden",
     "allDoneBadge": "Alles bereit · {done}/{total}",
     "allDoneMessage": "Alle Schritte erledigt! Öffnen Sie diesen Leitfaden jederzeit wieder in den Einstellungen.",
-    "replayTour": "Tour wiederholen"
+    "replayTour": "Tour wiederholen",
+    "demoStepExploreOrdersTitle": "Demo-Bestellungen prüfen",
+    "demoStepExploreOrdersDesc": "Öffnen Sie Bestellungen, um offene und abgeschlossene Bons anzusehen.",
+    "demoStepExploreSettingsTitle": "Geschäftseinstellungen erkunden",
+    "demoStepExploreSettingsDesc": "Öffnen Sie Einstellungen für Drucker- und Ladenoptionen."
   }
 }

@@ -4707,6 +4707,10 @@
     "hideSteps": "ਕਦਮ ਲੁਕਾਓ",
     "allDoneBadge": "ਸਭ ਤਿਆਰ · {done}/{total}",
     "allDoneMessage": "ਸਾਰੇ ਕਦਮ ਪੂਰੇ ਹੋ ਗਏ! ਤੁਸੀਂ ਸੈਟਿੰਗਾਂ ਤੋਂ ਕਿਸੇ ਵੀ ਸਮੇਂ ਇਹ ਗਾਈਡ ਦੁਬਾਰਾ ਖੋਲ੍ਹ ਸਕਦੇ ਹੋ।",
-    "replayTour": "ਟੂਰ ਦੁਬਾਰਾ ਦੇਖੋ"
+    "replayTour": "ਟੂਰ ਦੁਬਾਰਾ ਦੇਖੋ",
+    "demoStepExploreOrdersTitle": "ਡੈਮੋ ਆਰਡਰ ਵੇਖੋ",
+    "demoStepExploreOrdersDesc": "ਚੱਲ ਰਹੇ ਅਤੇ ਪੂਰੇ ਹੋਏ ਟਿਕਟ ਵੇਖਣ ਲਈ ਆਰਡਰ ਖੋਲ੍ਹੋ।",
+    "demoStepExploreSettingsTitle": "ਸਟੋਰ ਸੈਟਿੰਗਾਂ ਵੇਖੋ",
+    "demoStepExploreSettingsDesc": "ਪ੍ਰਿੰਟਰ ਅਤੇ ਸਟੋਰ ਕੰਟਰੋਲ ਵੇਖਣ ਲਈ ਸੈਟਿੰਗਾਂ ਖੋਲ੍ਹੋ।"
   }
 }

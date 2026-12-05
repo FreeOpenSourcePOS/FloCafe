@@ -4707,6 +4707,10 @@
     "hideSteps": "Sembunyikan langkah",
     "allDoneBadge": "Semua siap · {done}/{total}",
     "allDoneMessage": "Semua langkah selesai! Buka kembali panduan ini kapan saja di Pengaturan.",
-    "replayTour": "Ulangi tur"
+    "replayTour": "Ulangi tur",
+    "demoStepExploreOrdersTitle": "Tinjau pesanan demo",
+    "demoStepExploreOrdersDesc": "Buka Pesanan untuk memeriksa tiket aktif dan selesai.",
+    "demoStepExploreSettingsTitle": "Jelajahi pengaturan toko",
+    "demoStepExploreSettingsDesc": "Buka Pengaturan untuk melihat printer dan kontrol toko."
   }
 }

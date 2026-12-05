@@ -4707,6 +4707,10 @@
     "hideSteps": "مراحل چھپائیں",
     "allDoneBadge": "سب تیار ہے · {done}/{total}",
     "allDoneMessage": "تمام مراحل مکمل ہو گئے! آپ سیٹنگز سے کسی بھی وقت یہ گائیڈ دوبارہ کھول سکتے ہیں۔",
-    "replayTour": "ٹور دوبارہ دیکھیں"
+    "replayTour": "ٹور دوبارہ دیکھیں",
+    "demoStepExploreOrdersTitle": "ڈیمو آرڈرز کا جائزہ لیں",
+    "demoStepExploreOrdersDesc": "فعال اور مکمل ٹکٹس دیکھنے کے لیے آرڈرز کھولیں۔",
+    "demoStepExploreSettingsTitle": "اسٹور سیٹنگز دیکھیں",
+    "demoStepExploreSettingsDesc": "پرنٹر اور اسٹور کنٹرولز دیکھنے کے لیے سیٹنگز کھولیں۔"
   }
 }

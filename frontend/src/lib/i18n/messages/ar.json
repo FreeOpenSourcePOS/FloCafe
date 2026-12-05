@@ -4707,6 +4707,10 @@
     "hideSteps": "إخفاء الخطوات",
     "allDoneBadge": "تم الإعداد · {done}/{total}",
     "allDoneMessage": "اكتملت جميع الخطوات! يمكنك إعادة فتح هذا الدليل في أي وقت من الإعدادات.",
-    "replayTour": "إعادة الجولة"
+    "replayTour": "إعادة الجولة",
+    "demoStepExploreOrdersTitle": "مراجعة الطلبات التجريبية",
+    "demoStepExploreOrdersDesc": "افتح الطلبات لمعاينة التذاكر النشطة والمكتملة.",
+    "demoStepExploreSettingsTitle": "استكشاف إعدادات المتجر",
+    "demoStepExploreSettingsDesc": "افتح الإعدادات لمراجعة الطابعة وخيارات المتجر."
   }
 }

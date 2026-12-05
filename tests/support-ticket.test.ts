@@ -487,6 +487,8 @@ async function main() {
       'Authorization: Bearer flo_cn_aaaa1111bbbb2222cccc3333_BearerStoreSecret_abcdef9876543210abcdef987654321',
       'device=flo_dv_aaaa1111bbbb2222cccc3333_aaaa1111bbbb2222_DeviceSecretValue_abcdef9876543210abcdef98765432',
       'legacy=flo_dev_aaaa1111bbbb2222cccc3333_LegacyDevSecretValue_abcdef9876543210abcdef987654',
+      'flat_dev=flo_dev_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789',
+      'short_cn=flo_cn_nonhex_SecretValue12345678',
       'qr=flo://pair?s=aaaa1111bbbb2222cccc3333&p=AAAAAAAAAAAAAAAAAAAAAA&h=connect.flo.best&k=QrPairingSecret_abcdef9876543210',
       'qr_first=flo://pair?k=QrFirstSecret_abcdef9876543210&s=aaaa1111bbbb2222cccc3333',
       '    at verifyRequest (/app/main/server.ts:112:15)',
@@ -537,9 +539,13 @@ async function main() {
         !directSanitized.includes('BearerStoreSecret') &&
         !directSanitized.includes('DeviceSecretValue') &&
         !directSanitized.includes('LegacyDevSecretValue') &&
+        !directSanitized.includes('AbCdEfGhIjKlMnOpQrStUvWxYz0123456789') &&
+        !directSanitized.includes('SecretValue12345678') &&
         directSanitized.includes('connect store=flo_cn_[REDACTED]') &&
         directSanitized.includes('device=flo_dv_[REDACTED]') &&
-        directSanitized.includes('legacy=flo_dev_[REDACTED]'),
+        directSanitized.includes('legacy=flo_dev_[REDACTED]') &&
+        directSanitized.includes('flat_dev=flo_dev_[REDACTED]') &&
+        directSanitized.includes('short_cn=flo_cn_[REDACTED]'),
       'FloConnect store credentials and device tokens are redacted',
     );
     assert(

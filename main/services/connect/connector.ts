@@ -324,6 +324,7 @@ export class ConnectConnector {
     this.lastError = code;
     this.socket = null;
     this.state = 'disconnected';
+    this.deviceCache = null;
     this.scheduleReconnect();
   }
 
@@ -351,6 +352,7 @@ export class ConnectConnector {
     const socket = this.socket;
     this.socket = null;
     this.pairing?.socketLost();
+    this.deviceCache = null;
     if (!socket) return;
     socket.removeAllListeners();
     socket.on('error', () => undefined);
@@ -375,6 +377,7 @@ export class ConnectConnector {
     if (this.socket !== socket) return;
     this.socket = null;
     this.state = 'disconnected';
+    this.deviceCache = null;
     this.stopPing();
     this.pairing?.socketLost();
     this.failPending('closed');
@@ -442,7 +445,10 @@ export class ConnectConnector {
       const listReply = await this.ask('devices.list', {});
       if (this.socket !== socket) return;
       if (listReply.ok) {
-        this.reconcileDevices((listReply.payload as { devices?: DeviceInfo[] })?.devices);
+        const rawList = (listReply.payload as { devices?: unknown } | undefined)?.devices;
+        if (Array.isArray(rawList)) {
+          this.reconcileDevices(rawList);
+        }
       }
     }
     this.state = 'connected';
@@ -653,10 +659,8 @@ export class ConnectConnector {
   }
 
   /** Reconciles local device/pending keys against the server's authoritative device list. */
-  private reconcileDevices(rawDevices: unknown): DeviceInfo[] {
-    const devices = Array.isArray(rawDevices)
-      ? (rawDevices as DeviceInfo[]).filter((d) => HEX16.test(String(d?.device_id)))
-      : [];
+  private reconcileDevices(rawDevices: unknown[]): DeviceInfo[] {
+    const devices = (rawDevices as DeviceInfo[]).filter((d) => HEX16.test(String(d?.device_id)));
     const storeId = readConnectSettings().storeId;
     if (!storeId) return devices;
     const now = Date.now();
@@ -694,6 +698,7 @@ export class ConnectConnector {
       }
     }
     if (changed) this.saveKeys(keys);
+    this.deviceCache = { at: now, devices };
     return devices;
   }
 
@@ -853,16 +858,18 @@ export class ConnectConnector {
   }
 
   async listDevices(): Promise<DeviceInfo[]> {
+    this.requireConnected();
     if (this.deviceCache && Date.now() - this.deviceCache.at < DEVICE_LIST_CACHE_MS) {
       return this.deviceCache.devices;
     }
-    this.requireConnected();
     this.spendRequest();
     const reply = await this.ask('devices.list', {});
     if (!reply.ok) throw this.fromReply(reply.error);
-    const devices = this.reconcileDevices((reply.payload as { devices?: DeviceInfo[] })?.devices);
-    this.deviceCache = { at: Date.now(), devices };
-    return devices;
+    const rawList = (reply.payload as { devices?: unknown } | undefined)?.devices;
+    if (!Array.isArray(rawList)) {
+      throw new ConnectError('bad_reply', 502, 'The server sent an invalid device list');
+    }
+    return this.reconcileDevices(rawList);
   }
 
   /** The key goes first, so a device the owner revoked gets nothing more even if the server misbehaves. */

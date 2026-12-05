@@ -140,6 +140,7 @@ class MockServer {
   connections = 0;
   opens = 0;
   devices: any[] = [];
+  malformedDevicesList = false;
   helloDevices: any[] | undefined = undefined;
   decisionMode: 'ok' | 'pos_timeout' | 'pair_expired' = 'ok';
   onDecisionHook: (() => Promise<void>) | null = null;
@@ -236,7 +237,7 @@ class MockServer {
         return respond();
       }
       case 'devices.list':
-        return reply({ devices: this.devices });
+        return reply(this.malformedDevicesList ? {} : { devices: this.devices });
       case 'device.revoke':
         if (this.failRevoke) {
           return socket.send(
@@ -1309,6 +1310,88 @@ async function main() {
       credential.readKeys(storeId).devices[fallbackDevice]?.keyId,
       fallbackKeyId,
       'onOpen falls back to devices.list when hello omits devices',
+    );
+
+    server.malformedDevicesList = true;
+    const connCountBeforeMalformedFallback = server.connections;
+    connectConnector.resume();
+    await until(
+      'reconnects with malformed devices.list fallback',
+      () =>
+        server.connections === connCountBeforeMalformedFallback + 1 &&
+        connectConnector.status().connection === 'connected',
+    );
+    assertEqualOrThrow(
+      credential.readKeys(storeId).devices[fallbackDevice]?.keyId,
+      fallbackKeyId,
+      'malformed devices.list fallback during onOpen does not wipe existing device keys',
+    );
+    const malformedListRes = await staff('GET', '/api/connect/devices', owner.token);
+    assertEqualOrThrow(malformedListRes.status, 502, 'malformed devices.list returns 502');
+    assertEqualOrThrow(malformedListRes.body.code, 'bad_reply', 'as bad_reply');
+    assertEqualOrThrow(
+      credential.readKeys(storeId).devices[fallbackDevice]?.keyId,
+      fallbackKeyId,
+      'malformed devices.list in listDevices does not wipe existing device keys',
+    );
+    server.malformedDevicesList = false;
+
+    const preDisconnectList = await staff('GET', '/api/connect/devices', owner.token);
+    assertEqualOrThrow(preDisconnectList.status, 200, 'listDevices populates cache');
+    assertEqualOrThrow(
+      preDisconnectList.body.devices.length,
+      1,
+      'cache holds pre-disconnect device list',
+    );
+    const rotatedDevice = 'ffffffffffffffff';
+    server.helloDevices = [
+      {
+        device_id: fallbackDevice,
+        name: 'Fallback Phone',
+        platform: 'ios',
+        key_id: fallbackKeyId,
+        created_at: Date.now(),
+        last_used_day: null,
+      },
+      {
+        device_id: rotatedDevice,
+        name: 'Post-Reconnect Phone',
+        platform: 'android',
+        key_id: b64u(new Uint8Array(8)),
+        created_at: Date.now(),
+        last_used_day: null,
+      },
+    ];
+    const connCountBeforeFastDrop = server.connections;
+    server.conn.terminate();
+    await until(
+      'disconnect clears socket state',
+      () => connectConnector.status().connection === 'disconnected',
+    );
+    const whileDisconnected = await staff('GET', '/api/connect/devices', owner.token);
+    assertEqualOrThrow(
+      whileDisconnected.status,
+      409,
+      'listDevices does not return cached pre-disconnect devices while disconnected',
+    );
+    const listCountBeforeDrop = server.seen.filter((s) => s.type === 'devices.list').length;
+    await until(
+      'fast reconnect completes with updated hello.devices',
+      () =>
+        server.connections === connCountBeforeFastDrop + 1 &&
+        connectConnector.status().connection === 'connected',
+    );
+    const postReconnectList = await staff('GET', '/api/connect/devices', owner.token);
+    assertEqualOrThrow(postReconnectList.status, 200, 'listDevices succeeds after reconnect');
+    assertEqualOrThrow(
+      postReconnectList.body.devices.length,
+      2,
+      'listDevices reflects devices reconciled on reconnect instead of stale cache',
+    );
+    assertEqualOrThrow(
+      server.seen.filter((s) => s.type === 'devices.list').length,
+      listCountBeforeDrop,
+      'onOpen hello.devices reconciliation warms deviceCache without an extra devices.list call',
     );
 
     // 4. decide(approve: true) keeps K_dev on pos_timeout/store_offline (with unconfirmed grace),

@@ -18,8 +18,7 @@ const PAYMENT_PROVIDER_SECRET_RE =
   /\b(?:sk_(?:live|test|sbox)_|rk_(?:live|test)_|rzp_(?:live|test)_|whsec_|FLWSECK(?:_TEST)?-|APP_USR-|TEST-(?=\d{8,}-)|xkeysib-)[A-Za-z0-9._-]{6,}/gi;
 
 // FloConnect store credentials and device tokens, wherever they appear.
-const CONNECT_CREDENTIAL_RE =
-  /\b(flo_(?:cn|dv|dev)_)[0-9a-f]{16,24}(?:_[0-9a-f]{16})?_[A-Za-z0-9_-]{8,}/gi;
+const CONNECT_CREDENTIAL_RE = /\b(flo_(?:cn|dv|dev)_)[A-Za-z0-9_-]{8,}/gi;
 
 // FloConnect QR pairing URI secret (`k=...` query parameter).
 const CONNECT_PAIR_QR_SECRET_RE = /(flo:\/\/pair\?(?:[^\s"'<>]*?&)?k=)[A-Za-z0-9_-]+/gi;

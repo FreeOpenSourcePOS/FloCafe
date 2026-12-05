@@ -64,6 +64,18 @@ const VERB_ALIASES: Readonly<Record<string, string>> = {
   payment_recorded: 'paid',
   schedule_updated: 'rescheduled',
   recorded: 'created',
+  checkout_created: 'created',
+  manual_started: 'created',
+  verified: 'paid',
+  manual_confirmed: 'paid',
+  mismatch: 'failed',
+  manual_declined: 'rejected',
+  manual_claimed: 'received',
+  refunded: 'payment_reversed',
+  refund_requested: 'payment_reversed',
+  refund_failed: 'failed',
+  manual_refund_required: 'failed',
+  settings_updated: 'updated',
 };
 
 export function auditVerbKey(action: string): string {

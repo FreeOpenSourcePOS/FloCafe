@@ -110,8 +110,8 @@ test('Store Settings does not hydrate inactive tabs', async ({ page }) => {
       '/api/kitchen-stations',
       '/api/categories',
       '/api/staff',
-      '/api/mobile/pairing-code',
-      '/api/mobile/devices',
+      '/api/connect/status',
+      '/api/connect/devices',
       '/api/more-apps',
       '/api/more-apps/revflo',
       '/api/db-tools/master-pin/status',
@@ -125,8 +125,7 @@ test('Store Settings does not hydrate inactive tabs', async ({ page }) => {
   await page.getByRole('button', { name: 'Mobile Access', exact: true }).click();
   await expect(page).toHaveURL(/tab=mobile-access/);
   await page.waitForTimeout(300);
-  expect(apiPaths).not.toContain('/api/mobile/pairing-code');
-  expect(apiPaths).not.toContain('/api/mobile/devices');
+  await expect.poll(() => apiPaths.includes('/api/connect/status')).toBe(true);
 });
 
 test('Privacy hydrates terminal cloud status before exposing deletion', async ({ page }) => {
@@ -241,8 +240,8 @@ test('Mobile Access loads cloud and pairing data only when activated, once per t
   await page.goto(`${BASE}/settings?tab=store`);
   await expect(page.getByRole('heading', { name: 'Store Details', exact: true })).toBeVisible();
   await page.waitForTimeout(300);
-  expect(apiPaths).not.toContain('/api/mobile/pairing-code');
-  expect(apiPaths).not.toContain('/api/mobile/devices');
+  expect(apiPaths).not.toContain('/api/connect/status');
+  expect(apiPaths).not.toContain('/api/connect/devices');
   apiPaths.length = 0;
 
   await page.getByRole('button', { name: 'Mobile Access', exact: true }).click();
@@ -251,8 +250,8 @@ test('Mobile Access loads cloud and pairing data only when activated, once per t
   await page.waitForTimeout(300);
 
   expect(apiPaths.filter((path) => path === '/api/settings/cloud')).toHaveLength(1);
-  expect(apiPaths.filter((path) => path === '/api/mobile/pairing-code')).toHaveLength(1);
-  expect(apiPaths.filter((path) => path === '/api/mobile/devices')).toHaveLength(1);
+  expect(apiPaths.filter((path) => path === '/api/connect/status')).toHaveLength(1);
+  expect(apiPaths.filter((path) => path === '/api/connect/devices')).toHaveLength(0);
   expect(apiPaths.filter((path) => path === '/api/more-apps/revflo')).toHaveLength(1);
 
   await page.getByRole('button', { name: 'Store Details', exact: true }).click();
@@ -262,76 +261,7 @@ test('Mobile Access loads cloud and pairing data only when activated, once per t
   await page.waitForTimeout(300);
 
   expect(apiPaths.filter((path) => path === '/api/settings/cloud')).toHaveLength(1);
-  expect(apiPaths.filter((path) => path === '/api/mobile/pairing-code')).toHaveLength(1);
-  expect(apiPaths.filter((path) => path === '/api/mobile/devices')).toHaveLength(1);
-});
-
-test('Cloud registration refreshes Mobile Access pairing data', async ({ page }) => {
-  await startMockedSettingsSession(page);
-  let registered = false;
-  let firstCloudRequest = true;
-  let releaseFirstCloudRequest: (() => void) | null = null;
-  const firstCloudRequestReleased = new Promise<void>((resolve) => {
-    releaseFirstCloudRequest = resolve;
-  });
-  const apiPaths = collectApiPaths(page);
-  await page.route('**/api/settings/cloud', async (route) => {
-    const statusAtRequest = registered ? 'registered' : 'unregistered';
-    if (firstCloudRequest) {
-      firstCloudRequest = false;
-      await firstCloudRequestReleased;
-    }
-    try {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          cloud_registration_status: statusAtRequest,
-          cloud_sync_enabled: statusAtRequest === 'registered',
-          cloud_orders_enabled: statusAtRequest === 'registered',
-        }),
-      });
-    } catch {}
-  });
-  await page.route('**/api/settings/cloud/register', async (route) => {
-    registered = true;
-    releaseFirstCloudRequest?.();
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ cloud_registration_status: 'registered' }),
-    });
-  });
-  await page.route('**/api/mobile/pairing-code', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ pairing_code: 'PAIR123', expires_at: null, qr_data_url: null }),
-    });
-  });
-  await page.route('**/api/mobile/devices', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ devices: [] }),
-    });
-  });
-
-  await page.goto(`${BASE}/settings?tab=mobile-access`);
-  await expect.poll(() => firstCloudRequest).toBe(false);
-  await expect(
-    page.getByRole('button', { name: 'Initialize Cloud Services', exact: true }),
-  ).toBeVisible();
-  await page.getByRole('button', { name: 'Initialize Cloud Services', exact: true }).click();
-  await expect(
-    page.getByRole('button', { name: 'Accept & Initialize', exact: true }),
-  ).toBeVisible();
-  await page.getByRole('button', { name: 'Accept & Initialize', exact: true }).click();
-
-  await expect(page.getByText('PAIR123', { exact: true })).toBeVisible();
-  await expect(page.getByRole('checkbox', { name: /Enable Cloud Sync for RevFlo/i })).toBeChecked();
-  expect(apiPaths.filter((path) => path === '/api/mobile/pairing-code')).toHaveLength(1);
-  expect(apiPaths.filter((path) => path === '/api/mobile/devices')).toHaveLength(1);
+  expect(apiPaths.filter((path) => path === '/api/connect/devices')).toHaveLength(0);
 });
 
 test('Mobile Access caches an unavailable cloud status without navigation retries', async ({
@@ -392,52 +322,6 @@ test('Save All does not write cloud defaults after unavailable cloud hydration',
   releaseCloudHydration();
   await expect(saveButton).toBeEnabled();
   expect(cloudWrites).toBe(0);
-});
-
-test('Cloud registration refresh does not continue after leaving Mobile Access', async ({
-  page,
-}) => {
-  await startMockedSettingsSession(page);
-  let registered = false;
-  let pairingStarted = false;
-  await page.route('**/api/settings/cloud', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        cloud_registration_status: registered ? 'registered' : 'unregistered',
-      }),
-    });
-  });
-  await page.route('**/api/settings/cloud/register', async (route) => {
-    registered = true;
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ cloud_registration_status: 'registered' }),
-    });
-  });
-  await page.route('**/api/mobile/pairing-code', async (route) => {
-    pairingStarted = true;
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-    try {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ pairing_code: 'STALECODE', expires_at: null, qr_data_url: null }),
-      });
-    } catch {}
-  });
-  const apiPaths = collectApiPaths(page);
-  await page.goto(`${BASE}/settings?tab=mobile-access`);
-  await page.getByRole('button', { name: 'Initialize Cloud Services', exact: true }).click();
-  await page.getByRole('button', { name: 'Accept & Initialize', exact: true }).click();
-  await expect.poll(() => pairingStarted).toBe(true);
-  await page.getByRole('button', { name: 'Store Details', exact: true }).click();
-  await page.waitForTimeout(1200);
-
-  expect(apiPaths.filter((path) => path === '/api/mobile/pairing-code')).toHaveLength(1);
-  expect(apiPaths.filter((path) => path === '/api/mobile/devices')).toHaveLength(0);
 });
 
 test('Failed KDS and Data hydration retries when revisiting the tab', async ({ page }) => {
@@ -719,78 +603,13 @@ test('Save All does not cache partial Mobile Access hydration', async ({ page })
   await page.getByRole('button', { name: 'Save Changes', exact: true }).click();
   await expect.poll(() => apiPaths.includes('/api/settings/printing')).toBeTruthy();
 
-  expect(apiPaths).not.toContain('/api/mobile/pairing-code');
-  expect(apiPaths).not.toContain('/api/mobile/devices');
+  expect(apiPaths).not.toContain('/api/connect/status');
+  expect(apiPaths).not.toContain('/api/connect/devices');
   await page.getByRole('button', { name: 'Mobile Access', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Mobile Access', exact: true })).toBeVisible();
   await expect
-    .poll(() => apiPaths.filter((path) => path === '/api/mobile/pairing-code').length)
-    .toBe(1);
-  await expect.poll(() => apiPaths.filter((path) => path === '/api/mobile/devices').length).toBe(1);
-});
-
-test('Rotating pairing code does not refresh devices after leaving Mobile Access', async ({
-  page,
-}) => {
-  await startMockedSettingsSession(page, true);
-  const apiPaths = collectApiPaths(page);
-  await page.goto(`${BASE}/settings?tab=mobile-access`);
-  await expect(page.getByRole('heading', { name: 'Mobile Access', exact: true })).toBeVisible();
-  await expect(
-    page.getByRole('button', { name: 'Generate Pairing Code', exact: true }),
-  ).toBeVisible();
-
-  await page.route('**/api/mobile/rotate-code', async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ pairing_code: 'NEWCODE', expires_at: null, qr_data_url: null }),
-    });
-  });
-  await page.getByRole('button', { name: 'Generate Pairing Code', exact: true }).click();
-  await page.getByRole('button', { name: 'Store Details', exact: true }).click();
-  await expect(page).toHaveURL(/\/settings\/?$/);
-  await page.waitForTimeout(1200);
-
-  expect(apiPaths.filter((path) => path === '/api/mobile/devices')).toHaveLength(1);
-});
-
-test('Rotating pairing code does not update the code after leaving and re-entering Mobile Access', async ({
-  page,
-}) => {
-  await startMockedSettingsSession(page, true);
-  const apiPaths = collectApiPaths(page);
-  await page.route('**/api/mobile/pairing-code', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ pairing_code: 'INITIALCODE', expires_at: null, qr_data_url: null }),
-    });
-  });
-  await page.goto(`${BASE}/settings?tab=mobile-access`);
-  await expect(page.getByRole('heading', { name: 'Mobile Access', exact: true })).toBeVisible();
-  await expect(page.getByText('INITIALCODE', { exact: true })).toBeVisible();
-
-  await page.route('**/api/mobile/rotate-code', async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-    try {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ pairing_code: 'STALECODE', expires_at: null, qr_data_url: null }),
-      });
-    } catch {}
-  });
-  await page.getByRole('button', { name: /Generate new code/i }).click();
-  await page.getByRole('button', { name: 'Store Details', exact: true }).click();
-  await page.getByRole('button', { name: 'Mobile Access', exact: true }).click();
-  await expect(page.getByText('INITIALCODE', { exact: true })).toBeVisible();
-  await page.waitForTimeout(1200);
-
-  expect(apiPaths.filter((path) => path === '/api/mobile/rotate-code')).toHaveLength(1);
-  expect(apiPaths.filter((path) => path === '/api/mobile/devices')).toHaveLength(1);
-  await expect(page.getByText('STALECODE', { exact: true })).toHaveCount(0);
+    .poll(() => apiPaths.filter((path) => path === '/api/connect/status').length)
+    .toBeGreaterThan(0);
 });
 
 test('Leaving Kitchen Stations cancels station-user hydration', async ({ page }) => {
@@ -1237,8 +1056,8 @@ test('Save All hydrates settings before writing and skips mobile status requests
     expect(events.slice(0, firstWrite)).toContain(`GET ${path}`);
   }
   expect(savedBusinessName).toBe('Changed Store');
-  expect(events).not.toContain('GET /api/mobile/pairing-code');
-  expect(events).not.toContain('GET /api/mobile/devices');
+  expect(events).not.toContain('GET /api/connect/status');
+  expect(events).not.toContain('GET /api/connect/devices');
   expect(events).not.toContain('GET /api/more-apps');
   expect(events).not.toContain('GET /api/more-apps/revflo');
 });
@@ -3153,7 +2972,7 @@ test('Refreshing local or Drive backup history while Load more is in flight igno
       !url.searchParams.has('cursor')
     );
   });
-  await page.locator('button[title="Refresh"]').click();
+  await page.locator('[data-setting-section="backup-history"] button[title="Refresh"]').click();
   await localRefreshDone;
   await expect(localRows).toHaveCount(5);
 
@@ -3201,7 +3020,10 @@ test('Refreshing local or Drive backup history while Load more is in flight igno
       !url.searchParams.has('cursor')
     );
   });
-  await page.getByRole('button', { name: 'Refresh', exact: true }).nth(1).click();
+  await page
+    .locator('[data-setting-section="google-drive-backup"]')
+    .getByRole('button', { name: 'Refresh', exact: true })
+    .click();
   await remoteRefreshDone;
   await expect(remoteRows).toHaveCount(5);
 

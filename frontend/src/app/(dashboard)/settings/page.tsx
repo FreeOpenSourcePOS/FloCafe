@@ -24,6 +24,7 @@ import { POS_CATEGORY_SORTS, POS_ITEM_SORTS } from '@/lib/pos-sort';
 import { AccentThemePicker } from '@/components/layout/AccentTheme';
 import { CustomerDisplayCard } from '@/components/settings/CustomerDisplayCard';
 import { SecureNetworkCard } from '@/components/settings/SecureNetworkCard';
+import { ConnectCard } from '@/components/settings/ConnectCard';
 import type {
   KotLanguagePolicy,
   PrimaryLanguageSelection,
@@ -45,7 +46,6 @@ import {
   Lock,
   Smartphone,
   RefreshCw,
-  Copy,
   Check,
   Trash2,
   Plus,
@@ -116,6 +116,7 @@ import {
 } from '@/components/settings/DatabaseSettingsTab';
 import { Toggle } from '@/components/settings/Toggle';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
+import { SupportFloCafeCard } from '@/components/support/SupportFloCafe';
 import { QrMenuSettingsTab } from '@/components/settings/QrMenuSettingsTab';
 import { CountersSettingsTab } from '@/components/settings/CountersSettingsTab';
 import { CustomersSettingsTab } from '@/components/settings/CustomersSettingsTab';
@@ -141,7 +142,6 @@ const INITIAL_CLOUD_STATUS = {
   cloud_registration_status: 'unregistered',
   cloud_services_disabled_by_user: false,
   cloud_connected: false,
-  cloud_relay_mode: 'disconnected',
   cloud_last_heartbeat: null as string | null,
   cloud_last_error: null as string | null,
   cloud_deletion_status: '',
@@ -446,10 +446,11 @@ export default function SettingsPage() {
   const tWhatsappSettings = useTranslations('whatsapp.settings');
   const tCustomerDisplay = useTranslations('customerDisplay');
   const tSecureNetwork = useTranslations('secureNetwork');
+  const tConnect = useTranslations('connect');
   const tTax = useTranslations('tax');
   const tQrMenu = useTranslations('qrMenu');
   const tAi = useTranslations('ai');
-  const { formatDate, formatTime, formatDateTime } = useFormatDate();
+  const { formatTime, formatDateTime } = useFormatDate();
   const isAdmin = tenantCan(currentTenant, 'settings.manage');
   const isOwner = tenantCan(currentTenant, 'cloud.account.manage');
   const canManageRefundPolicy = currentTenant?.role === 'owner' && isAdmin;
@@ -464,6 +465,7 @@ export default function SettingsPage() {
   const canManageMobileAccess = tenantCan(currentTenant, 'mobile-access.manage');
   const canManageCloud = tenantCan(currentTenant, 'cloud.manage');
   const canManageGoogleDrive = tenantCan(currentTenant, 'google-drive.manage');
+  const canManageDropbox = tenantCan(currentTenant, 'dropbox.manage');
   const canManageCatalog = tenantCan(currentTenant, 'catalog.manage');
   const canImportCustomers = tenantCan(currentTenant, 'customers.create');
   const canManageQrMenu = canManageCatalog || canManageGoogleDrive;
@@ -730,6 +732,7 @@ export default function SettingsPage() {
           pos: tPos,
           customerDisplay: tCustomerDisplay,
           secureNetwork: tSecureNetwork,
+          connect: tConnect,
           tax: tTax,
           qrMenu: tQrMenu,
           update: tUpdate,
@@ -1764,28 +1767,6 @@ export default function SettingsPage() {
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab]);
 
-  // Mobile App Pairing
-  const [pairingCode, setPairingCode] = useState<string | null>(null);
-  const [pairingExpiresAt, setPairingExpiresAt] = useState<string | null>(null);
-  const [pairingQrDataUrl, setPairingQrDataUrl] = useState<string | null>(null);
-  // Defaults true so button cannot be clicked before registration status
-  // is known from /settings/cloud.
-  const [pairingUnavailable, setPairingUnavailable] = useState(true);
-  const [rotatingCode, setRotatingCode] = useState(false);
-  const [copiedCode, setCopiedCode] = useState(false);
-  const [pairedDevices, setPairedDevices] = useState<
-    Array<{
-      id: string;
-      platform: string | null;
-      app_version: string | null;
-      user_agent: string | null;
-      country: string | null;
-      first_seen_at: string | null;
-      last_seen_at: string | null;
-    }>
-  >([]);
-  const [devicesLoading, setDevicesLoading] = useState(false);
-
   // Printing local state (buffered — saved only on explicit Save)
   const initPrinting = (): PrintingForm => ({
     printerEnabled: posSettings.printerEnabled,
@@ -2077,7 +2058,6 @@ export default function SettingsPage() {
         cloud_registration_status: data.cloud_registration_status || 'unregistered',
         cloud_services_disabled_by_user: !!data.cloud_services_disabled_by_user,
         cloud_connected: !!data.cloud_connected,
-        cloud_relay_mode: data.cloud_relay_mode || 'disconnected',
         cloud_last_heartbeat: data.cloud_last_heartbeat || null,
         cloud_last_error: data.cloud_last_error || null,
         cloud_deletion_status: data.cloud_deletion_status || '',
@@ -2493,20 +2473,6 @@ export default function SettingsPage() {
     }
   };
 
-  const loadPairedDevices = async (signal?: AbortSignal) => {
-    setDevicesLoading(true);
-    try {
-      const res = await api.get('/mobile/devices', signal ? { signal } : undefined);
-      if (signal?.aborted) return;
-      setPairedDevices(res.data.devices || []);
-    } catch (error) {
-      if (isRequestCancelled(error)) return;
-      setPairedDevices([]);
-    } finally {
-      if (!signal?.aborted) setDevicesLoading(false);
-    }
-  };
-
   const applyKitchenSettingValue = (
     field: 'kdsEnabled' | 'kotPrintingEnabled' | 'requireKitchenDelivered',
     enabled: boolean,
@@ -2694,7 +2660,6 @@ export default function SettingsPage() {
 
     const loadCloud = async (required = false) => {
       const cloudSettingsAtHydrationStart = { ...cloudSettingsRef.current };
-      let registrationStatus = cloudRegistrationStatus.current;
       const tenantId = tenantIdAtHydrationStart;
       if (cloudHydrationTenant.current !== tenantId) {
         cloudHydrationTenant.current = tenantId;
@@ -2710,7 +2675,6 @@ export default function SettingsPage() {
         if (cloudHydrated.current) {
           if (required && !cloudHydrationSucceeded.current && active())
             throw new Error('Cloud hydration failed');
-          registrationStatus = cloudRegistrationStatus.current;
         } else {
           if (cloudHydrationPromise.current) {
             try {
@@ -2726,7 +2690,6 @@ export default function SettingsPage() {
           if (cloudHydrated.current) {
             if (required && !cloudHydrationSucceeded.current && active())
               throw new Error('Cloud hydration failed');
-            registrationStatus = cloudRegistrationStatus.current;
           } else {
             const requestGeneration = cloudHydrationGeneration.current;
             const promise = (async () => {
@@ -2745,8 +2708,7 @@ export default function SettingsPage() {
                 cloud_orders_enabled: !!data.cloud_orders_enabled,
                 cloud_last_sync: data.cloud_last_sync || null,
               };
-              registrationStatus = data.cloud_registration_status || 'unregistered';
-              cloudRegistrationStatus.current = registrationStatus;
+              cloudRegistrationStatus.current = data.cloud_registration_status || 'unregistered';
               const mergedCloudSettings = mergeHydratedValues(
                 cloudSettingsRef.current,
                 cloudSettingsAtHydrationStart,
@@ -2759,7 +2721,6 @@ export default function SettingsPage() {
                 cloud_registration_status: data.cloud_registration_status || 'unregistered',
                 cloud_services_disabled_by_user: !!data.cloud_services_disabled_by_user,
                 cloud_connected: !!data.cloud_connected,
-                cloud_relay_mode: data.cloud_relay_mode || 'disconnected',
                 cloud_last_heartbeat: data.cloud_last_heartbeat || null,
                 cloud_last_error: data.cloud_last_error || null,
                 cloud_deletion_status: data.cloud_deletion_status || '',
@@ -2787,32 +2748,12 @@ export default function SettingsPage() {
         cloudHydrationSucceeded.current = false;
         cloudHydrated.current = true;
         cloudRegistrationStatus.current = 'unregistered';
-        registrationStatus = 'unregistered';
         setCloudStatus((previous) => ({
           ...previous,
           cloud_registration_status: 'unregistered',
           cloud_connected: false,
-          cloud_relay_mode: 'disconnected',
         }));
       }
-
-      if (tab !== 'mobile-access' || !includeStatusOnly || !active()) return;
-      if (registrationStatus !== 'registered') {
-        setPairingUnavailable(true);
-        return;
-      }
-      try {
-        const pairingResponse = await get('/mobile/pairing-code');
-        if (active()) {
-          setPairingCode(pairingResponse.data.pairing_code);
-          setPairingExpiresAt(pairingResponse.data.expires_at);
-          setPairingQrDataUrl(pairingResponse.data.qr_data_url || null);
-          setPairingUnavailable(false);
-        }
-      } catch (error) {
-        if (!isRequestCancelled(error) && active()) setPairingUnavailable(true);
-      }
-      await loadPairedDevices(signal);
     };
 
     const loadPrinting = async (
@@ -3408,7 +3349,6 @@ export default function SettingsPage() {
       mobileAccessRequestGeneration.current += 1;
       mobileAccessRequestController.current?.abort();
       mobileAccessRequestController.current = null;
-      setRotatingCode(false);
     };
   }, [activeTab, currentTenant?.id]);
 
@@ -3501,7 +3441,6 @@ export default function SettingsPage() {
         cloud_registration_status: res.data.cloud_registration_status || 'unregistered',
         cloud_services_disabled_by_user: !!res.data.cloud_services_disabled_by_user,
         cloud_connected: !!res.data.cloud_connected,
-        cloud_relay_mode: res.data.cloud_relay_mode || 'disconnected',
         cloud_last_heartbeat: res.data.cloud_last_heartbeat || null,
         cloud_last_error: res.data.cloud_last_error || null,
         cloud_deletion_status: res.data.cloud_deletion_status || '',
@@ -3542,7 +3481,6 @@ export default function SettingsPage() {
         cloud_registration_status: registrationStatus,
         cloud_services_disabled_by_user: !!res.data.cloud_services_disabled_by_user,
         cloud_connected: !!res.data.cloud_connected,
-        cloud_relay_mode: res.data.cloud_relay_mode || 'disconnected',
         cloud_last_heartbeat: res.data.cloud_last_heartbeat || null,
         cloud_last_error: res.data.cloud_last_error || null,
         cloud_deletion_status: res.data.cloud_deletion_status || '',
@@ -4419,45 +4357,6 @@ export default function SettingsPage() {
     // values produced by the loaders before it starts the writes.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [saveAllHydrationRun]);
-
-  const rotatePairingCode = async () => {
-    setRotatingCode(true);
-    const generation = mobileAccessRequestGeneration.current;
-    const controller = new AbortController();
-    mobileAccessRequestController.current = controller;
-    try {
-      const res = await api.post('/mobile/rotate-code', undefined, { signal: controller.signal });
-      if (
-        controller.signal.aborted ||
-        generation !== mobileAccessRequestGeneration.current ||
-        activeTabRef.current !== 'mobile-access'
-      )
-        return;
-      setPairingCode(res.data.pairing_code);
-      setPairingExpiresAt(res.data.expires_at);
-      setPairingQrDataUrl(res.data.qr_data_url || null);
-      setPairingUnavailable(false);
-      toast.success(t('pairingCodeRotated'));
-      await loadPairedDevices(controller.signal);
-    } catch (error) {
-      if (isRequestCancelled(error)) return;
-      // Show a localized failure; the specific backend reason stays in logs.
-      toast.error(t('pairingCodeFailed'));
-    } finally {
-      if (mobileAccessRequestController.current === controller) {
-        mobileAccessRequestController.current = null;
-        setRotatingCode(false);
-      }
-    }
-  };
-
-  const copyPairingCode = () => {
-    if (!pairingCode) return;
-    navigator.clipboard.writeText(pairingCode.toUpperCase()).then(() => {
-      setCopiedCode(true);
-      setTimeout(() => setCopiedCode(false), 2000);
-    });
-  };
 
   const adminDirty =
     isAdmin &&
@@ -6865,7 +6764,6 @@ export default function SettingsPage() {
                               data.cloud_registration_status || 'unregistered',
                             cloud_services_disabled_by_user: !!data.cloud_services_disabled_by_user,
                             cloud_connected: !!data.cloud_connected,
-                            cloud_relay_mode: data.cloud_relay_mode || 'disconnected',
                             cloud_last_heartbeat: data.cloud_last_heartbeat || null,
                             cloud_last_error: data.cloud_last_error || null,
                             cloud_deletion_status: data.cloud_deletion_status || '',
@@ -7044,6 +6942,7 @@ export default function SettingsPage() {
             <DatabaseSettingsTab
               isOwner={canManageDatabase}
               canManageGoogleDrive={canManageGoogleDrive}
+              canManageDropbox={canManageDropbox}
               masterPinStatus={masterPinStatus}
               backups={backups}
               backupsLoading={backupsLoading}
@@ -7204,14 +7103,10 @@ export default function SettingsPage() {
                                 t('cloudResumeHint')}
                               {cloudStatus.cloud_registration_status === 'registered' &&
                                 !cloudServicesStopped &&
-                                (cloudStatus.cloud_last_heartbeat
-                                  ? t('liveChannelHeartbeat', {
-                                      mode: cloudStatus.cloud_relay_mode.replace('_', ' '),
-                                      time: formatTime(cloudStatus.cloud_last_heartbeat),
-                                    })
-                                  : t('liveChannel', {
-                                      mode: cloudStatus.cloud_relay_mode.replace('_', ' '),
-                                    }))}
+                                cloudStatus.cloud_last_heartbeat &&
+                                t('lastSync', {
+                                  time: formatTime(cloudStatus.cloud_last_heartbeat),
+                                })}
                               {cloudStatus.cloud_registration_status === 'rejected' &&
                                 t('registrationContactSupport')}
                               {cloudStatus.cloud_registration_status === 'registration_failed' &&
@@ -7302,7 +7197,7 @@ export default function SettingsPage() {
                   )}
                 </div>
 
-                {/* RevFlo — consolidated: download/QR + app (pairing) code + paired devices */}
+                {/* RevFlo — app download */}
                 <div
                   data-setting-section="revflo-mobile"
                   className="bg-card rounded-xl border border-border p-6 space-y-5"
@@ -7358,114 +7253,12 @@ export default function SettingsPage() {
                       </div>
                     </div>
                   )}
-
-                  <div>
-                    <p className="text-sm font-medium text-foreground mb-1">{t('mobileApp')}</p>
-                    <p className="text-xs text-muted-foreground mb-4">{t('mobileAppHint')}</p>
-                    {pairingUnavailable ? (
-                      <p className="text-sm text-muted-foreground">
-                        {t('mobilePairingNeedsCloud')}
-                      </p>
-                    ) : pairingCode ? (
-                      <div className="space-y-3">
-                        <div className="flex items-center gap-4">
-                          {pairingQrDataUrl && (
-                            <img
-                              src={pairingQrDataUrl}
-                              alt={t('pairingQrAlt')}
-                              className="w-28 h-28 rounded-lg border border-border"
-                            />
-                          )}
-                          <div className="flex items-center gap-3 flex-1">
-                            <div className="flex-1 bg-muted border border-border rounded-lg px-4 py-3 text-center">
-                              <span className="font-mono text-2xl font-bold tracking-[0.3em] text-foreground">
-                                <Ltr>{pairingCode.toUpperCase()}</Ltr>
-                              </span>
-                            </div>
-                            <button
-                              onClick={copyPairingCode}
-                              className="p-2.5 border border-border rounded-lg hover:bg-muted text-muted-foreground"
-                              title={t('copyCode')}
-                            >
-                              {copiedCode ? (
-                                <Check size={18} className="text-green-600" />
-                              ) : (
-                                <Copy size={18} />
-                              )}
-                            </button>
-                          </div>
-                        </div>
-                        {pairingExpiresAt && (
-                          <p className="text-xs text-muted-foreground">
-                            {t('codeExpires', { date: formatDate(pairingExpiresAt) })}
-                          </p>
-                        )}
-                        <p className="text-xs text-muted-foreground">{t('pairingCodeSingleUse')}</p>
-                        <button
-                          onClick={rotatePairingCode}
-                          disabled={rotatingCode}
-                          className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground disabled:opacity-50"
-                        >
-                          <RefreshCw size={14} className={rotatingCode ? 'animate-spin' : ''} />
-                          {rotatingCode ? t('generating') : t('generateNewCode')}
-                        </button>
-                        <p className="text-xs text-amber-600">{t('disconnectDevicesWarning')}</p>
-                      </div>
-                    ) : (
-                      <button
-                        onClick={rotatePairingCode}
-                        disabled={rotatingCode}
-                        className="px-5 py-2 text-sm bg-brand text-white rounded-lg hover:opacity-90 disabled:opacity-50 font-medium"
-                      >
-                        {rotatingCode ? t('generating') : t('generatePairingCode')}
-                      </button>
-                    )}
-                  </div>
-
-                  {!pairingUnavailable && (
-                    <div className="pt-5 border-t border-border">
-                      <p className="text-sm font-medium text-foreground mb-3">
-                        {t('pairedDevices')}
-                      </p>
-                      {devicesLoading ? (
-                        <p className="text-sm text-muted-foreground">{t('loading')}</p>
-                      ) : pairedDevices.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">{t('noPairedDevices')}</p>
-                      ) : (
-                        <div className="space-y-2">
-                          {pairedDevices.map((d) => (
-                            <div
-                              key={d.id}
-                              className="bg-muted border border-border rounded-lg px-4 py-3 text-sm"
-                            >
-                              <div className="flex items-center justify-between">
-                                <span className="font-medium text-foreground capitalize">
-                                  {d.platform || t('unknownPlatform')}
-                                  {d.country ? ` · ${d.country}` : ''}
-                                </span>
-                                <span className="text-xs text-muted-foreground">
-                                  {t('lastActive', { date: formatDate(d.last_seen_at) })}
-                                </span>
-                              </div>
-                              <p className="text-xs text-muted-foreground mt-1">
-                                {t('firstPaired', { date: formatDate(d.first_seen_at) })}
-                                {d.app_version ? ` · v${d.app_version}` : ''}
-                              </p>
-                              {d.user_agent && (
-                                <p
-                                  className="text-xs text-muted-foreground mt-1 truncate"
-                                  title={d.user_agent}
-                                >
-                                  {d.user_agent}
-                                </p>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
                 </div>
+
+                <ConnectCard
+                  canChangeSettings={canManageCloud && currentTenant?.role === 'owner'}
+                  canPair={canManageMobileAccess}
+                />
               </SettingsTabShell>
             ) : (
               <div className="flex flex-col items-center justify-center py-24 text-center">
@@ -7678,6 +7471,7 @@ export default function SettingsPage() {
           {/* Software Updates tab */}
           <TabsContent value="updates">
             <SettingsTabShell>
+              <SupportFloCafeCard />
               <div
                 data-setting-section="software-updates"
                 className="bg-card rounded-xl border border-border p-6"

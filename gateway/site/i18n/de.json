@@ -72,5 +72,21 @@
   "reason.kitchen_busy": "Die Küche ist ausgelastet",
   "reason.closed": "Wir haben geschlossen",
   "reason.invalid_order": "Es gab ein Problem mit der Bestellung",
-  "reason.other": "Bitte frage das Personal"
+  "reason.other": "Bitte frage das Personal",
+  "payNow": "Jetzt bezahlen",
+  "paymentChoice": "Zahlung",
+  "payLaterChoice": "Später im Restaurant bezahlen",
+  "manualChoice": "{name} (vom Restaurant bestätigt)",
+  "manualTitle": "{amount} bezahlen",
+  "manualHint": "Zahlen Sie mit den obigen Angaben und geben Sie dann Ihre Zahlungsreferenz ein. Das Restaurant prüft sie, bevor die Bestellung als bezahlt gilt.",
+  "manualOpenLink": "Zahlungslink öffnen",
+  "manualQrAlt": "QR-Code für die Zahlung",
+  "manualReference": "Zahlungsreferenz",
+  "manualSend": "Ich habe bezahlt",
+  "manualSent": "Danke. Das Restaurant prüft die Zahlungsreferenz {reference}.",
+  "err.reference": "Geben Sie die Referenz Ihrer Zahlung ein (3 bis 64 Buchstaben oder Ziffern).",
+  "err.reference_used": "Diese Referenz wurde bereits verwendet.",
+  "err.payment_closed": "Diese Zahlung ist nicht mehr offen. Bitte fragen Sie das Personal.",
+  "addonMaximum": "Maximale Extras: {count}",
+  "groupMaximum": "Die Extras-Gruppe ist voll"
 }

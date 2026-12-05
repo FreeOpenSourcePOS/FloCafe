@@ -72,5 +72,21 @@
   "reason.kitchen_busy": "廚房正忙",
   "reason.closed": "我們已打烊",
   "reason.invalid_order": "訂單發生問題",
-  "reason.other": "請詢問店員"
+  "reason.other": "請詢問店員",
+  "payNow": "立即付款",
+  "paymentChoice": "付款",
+  "payLaterChoice": "稍後在店內付款",
+  "manualChoice": "{name}（由餐廳確認）",
+  "manualTitle": "請支付 {amount}",
+  "manualHint": "請依上方資訊付款，然後輸入您的付款參考編號。餐廳核對後，訂單才會視為已付款。",
+  "manualOpenLink": "開啟付款連結",
+  "manualQrAlt": "付款 QR 碼",
+  "manualReference": "付款參考編號",
+  "manualSend": "我已付款",
+  "manualSent": "謝謝。餐廳將核對付款參考編號 {reference}。",
+  "err.reference": "請輸入您的付款參考編號（3 到 64 個字母或數字）。",
+  "err.reference_used": "此參考編號已被使用。",
+  "err.payment_closed": "此付款已不再開放。請詢問工作人員。",
+  "addonMaximum": "加購項目上限：{count}",
+  "groupMaximum": "加購項目群組已滿"
 }

@@ -72,5 +72,21 @@
   "reason.kitchen_busy": "Kicin yana da aiki",
   "reason.closed": "Mun rufe",
   "reason.invalid_order": "An sami matsala da odar",
-  "reason.other": "Da fatan a tambayi ma’aikaci"
+  "reason.other": "Da fatan a tambayi ma’aikaci",
+  "payNow": "Biya yanzu",
+  "paymentChoice": "Biyan kuɗi",
+  "payLaterChoice": "Biya daga baya a gidan abinci",
+  "manualChoice": "{name} (gidan abinci ne ke tabbatarwa)",
+  "manualTitle": "Biya {amount}",
+  "manualHint": "Biya da bayanan da ke sama, sannan ka shigar da lambar tunanin biyan kuɗinka. Gidan abinci na duba ta kafin a ɗauki oda a matsayin an biya.",
+  "manualOpenLink": "Buɗe hanyar biyan kuɗi",
+  "manualQrAlt": "Lambar QR ta biyan kuɗi",
+  "manualReference": "Lambar tunanin biyan kuɗi",
+  "manualSend": "Na biya",
+  "manualSent": "Na gode. Gidan abinci zai duba lambar tunanin biyan kuɗi {reference}.",
+  "err.reference": "Shigar da lambar tunanin biyan kuɗinka (haruffa ko lambobi 3 zuwa 64).",
+  "err.reference_used": "An riga an yi amfani da wannan lambar.",
+  "err.payment_closed": "Wannan biyan kuɗi ba a buɗe yake ba yanzu. Da fatan za a tambayi ma'aikaci.",
+  "addonMaximum": "Mafi yawan add-on: {count}",
+  "groupMaximum": "Rukunin add-on ya cika"
 }

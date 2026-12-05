@@ -568,6 +568,13 @@ export const PERMISSION_DEFINITIONS = [
     configurable: true,
     risk: 'destructive',
   },
+  {
+    id: 'dropbox.manage',
+    area: 'integrations',
+    defaultRoles: OWNER,
+    configurable: true,
+    risk: 'destructive',
+  },
 
   {
     id: 'offline-mode.manage',
@@ -593,6 +600,13 @@ export const PERMISSION_DEFINITIONS = [
   {
     id: 'integrations.manage',
     area: 'integrations',
+    defaultRoles: OWNER,
+    configurable: true,
+    risk: 'sensitive',
+  },
+  {
+    id: 'online-payments.manage',
+    area: 'payments',
     defaultRoles: OWNER,
     configurable: true,
     risk: 'sensitive',

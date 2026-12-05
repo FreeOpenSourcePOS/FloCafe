@@ -1,4 +1,5 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import path from 'node:path';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer } from 'ws';
@@ -30,6 +31,7 @@ import { Hub, RequestFailed } from './hub';
 import { RateLimiter, clientAddress } from './limits';
 import { PublicSite } from './public';
 import { StoreRegistry, dnsInstructions, type StoreRecord } from './store';
+import { WEBHOOK_MAX_BODY_BYTES, WebhookRelay, isKnownWebhookProvider } from './webhooks';
 
 export const INTEGRATION_API_PREFIX = '/api/integrations/v1/';
 const API_KEY_HEADER = /^Bearer flo_ik_[A-Za-z0-9_-]{8,200}$/;
@@ -85,6 +87,7 @@ export class Gateway {
   private readonly apiFailures = new RateLimiter(10, 60_000);
   private readonly lastVerify = new Map<string, number>();
   private timer: NodeJS.Timeout | null = null;
+  readonly webhooks: WebhookRelay;
 
   constructor(
     private readonly config: GatewayConfig,
@@ -92,6 +95,15 @@ export class Gateway {
   ) {
     this.registry = new StoreRegistry(config.dataDir, deps.clock);
     this.hub = new Hub(deps.clock);
+    this.webhooks = new WebhookRelay(
+      path.join(config.dataDir, 'webhooks'),
+      (storeId) => this.hub.connected(storeId),
+      async (storeId, { queuedAt: _queuedAt, ...payload }) => {
+        const reply = await this.hub.request(storeId, 'webhook.forward', payload).catch(() => null);
+        const status = reply?.error?.status ?? 0;
+        return Boolean(reply?.ok) || (status >= 400 && status < 500);
+      },
+    );
     this.freeRequests = new RateLimiter(config.freeRequestsPerMinute, 60_000);
     this.site = new PublicSite(this.hub, config.siteDir, deps.clock, {
       ordersPerMinute: deps.ordersPerMinute,
@@ -133,6 +145,7 @@ export class Gateway {
       this.hub.forget(id);
       this.site.forget(id);
       this.lastVerify.delete(id);
+      this.webhooks.forget(id);
     }
   }
 
@@ -142,6 +155,7 @@ export class Gateway {
     for (const store of this.registry.all()) {
       if (this.hub.connected(store.id)) {
         this.hub.request(store.id, 'ping', {}, 10_000).catch(() => undefined);
+        void this.webhooks.flush(store.id);
       }
     }
   }
@@ -472,6 +486,79 @@ export class Gateway {
     if (this.registry.planOf(store) === 'free' && !this.freeRequests.hit(store.id)) {
       return fail(response, 429, 'plan_limit');
     }
+    const webhook = /^\/webhooks\/([a-z0-9-]{1,60})\/([a-f0-9]{16})$/.exec(url.pathname);
+    if (method === 'POST' && webhook) {
+      if (webhook[2] !== store.id || !isKnownWebhookProvider(webhook[1])) {
+        return fail(response, 404, 'not_found');
+      }
+      if (!this.publicHits.hit(ip)) return fail(response, 429, 'rate_limited');
+      if (!this.webhooks.hasRoom(store.id)) return fail(response, 503, 'webhook_queue_full');
+      const body = await readBody(request, WEBHOOK_MAX_BODY_BYTES);
+      const headers: Record<string, string | string[]> = {};
+      for (const [name, value] of Object.entries(request.headers)) {
+        if (
+          value !== undefined &&
+          !['authorization', 'cookie', 'host', 'connection', 'content-length'].includes(name)
+        ) {
+          headers[name] = value;
+        }
+      }
+      const stored = this.webhooks.accept(store.id, {
+        provider_id: webhook[1],
+        body_base64: body.toString('base64'),
+        headers,
+        queuedAt: Date.now(),
+      });
+      if (!stored) return fail(response, 503, 'webhook_queue_full');
+      void this.webhooks.flush(store.id);
+      return send(response, 202, { accepted: true });
+    }
+
+    const simulator = this.config.allowSimulator
+      ? /^\/simulator\/checkout\/([A-Za-z0-9_-]{1,100})$/.exec(url.pathname)
+      : null;
+    if (simulator && method === 'GET') {
+      const order = url.searchParams.get('order') ?? '';
+      const html = Buffer.from(
+        `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Simulator checkout</title></head><body><main><h1>Simulator checkout</h1><p>No money will be moved.</p><form method="post"><button name="state" value="succeeded">Pay</button><button name="state" value="failed">Fail</button></form></main><script>sessionStorage.setItem('flo:sim-order',${JSON.stringify(order).replace(/</g, '\\u003c')})</script></body></html>`,
+      );
+      response.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Content-Length': html.length,
+        'Cache-Control': 'no-store',
+        'Content-Security-Policy':
+          "default-src 'none'; script-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'",
+        'X-Content-Type-Options': 'nosniff',
+      });
+      response.end(html);
+      return;
+    }
+    if (simulator && method === 'POST') {
+      if (!this.publicHits.hit(ip)) return fail(response, 429, 'rate_limited');
+      const body = await readBody(request, 1024);
+      const state =
+        new URLSearchParams(body.toString('utf8')).get('state') === 'failed'
+          ? 'failed'
+          : 'succeeded';
+      const raw = Buffer.from(
+        JSON.stringify({ id: `sim-${randomUUID()}`, reference: simulator[1], state }),
+      );
+      const payload = {
+        provider_id: 'simulator',
+        body_base64: raw.toString('base64'),
+        headers: {
+          'x-flo-simulator-signature': createHmac('sha256', 'flocafe-simulator')
+            .update(raw)
+            .digest('hex'),
+        },
+      };
+      const reply = await this.hub.request(store.id, 'webhook.forward', payload).catch(() => null);
+      if (!reply?.ok) return fail(response, 503, 'pos_offline');
+      response.writeHead(303, { Location: '/' });
+      response.end();
+      return;
+    }
+
     if (url.pathname.startsWith(INTEGRATION_API_PREFIX)) {
       // The relay is for paying stores.
       if (this.registry.planOf(store) === 'free') return fail(response, 404, 'api_disabled');

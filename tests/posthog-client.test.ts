@@ -1394,12 +1394,6 @@ async function main() {
     502,
     new Error('getaddrinfo ENOTFOUND'),
   );
-  capturePostHogApiFailure(
-    'GET',
-    '/api/mobile/devices',
-    502,
-    new Error('Could not reach FloAdmin'),
-  );
   assert.equal(
     latest().exceptions.length,
     beforeCloud,

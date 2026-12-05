@@ -64,7 +64,8 @@ const COPIED_SETTINGS = new Set([
   'custom_charges',
 ]);
 const CONFIGURATION_SETTING = /^(bill_|kot_|receipt_|tax_|number_format|date_format|pos_)/;
-const SENSITIVE_SETTING = /secret|token|api_?key|password|pin|credential|cloud|whatsapp|google/i;
+const SENSITIVE_SETTING =
+  /secret|token|api_?key|password|pin|credential|cloud|whatsapp|google|dropbox/i;
 
 /** Parents before children. */
 const COPIED_TABLES = [

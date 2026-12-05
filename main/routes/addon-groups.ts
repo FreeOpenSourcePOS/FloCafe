@@ -121,6 +121,25 @@ function parseNonNegativeInteger(
   return numeric;
 }
 
+function parseNullablePositiveInteger(
+  value: unknown,
+  field: string,
+  errors: FieldErrors,
+  defaultValue: number | null = null,
+): number | null {
+  if (value === undefined) return defaultValue;
+  if (value === null || value === '') return null;
+  const numeric =
+    typeof value === 'number' || (typeof value === 'string' && value.trim() !== '')
+      ? Number(value)
+      : Number.NaN;
+  if (!Number.isSafeInteger(numeric) || numeric <= 0) {
+    errors[field] = [`${field} must be a positive integer or null`];
+    return defaultValue;
+  }
+  return numeric;
+}
+
 interface AddonInventoryFields {
   track_inventory: boolean;
   stock_quantity: number;
@@ -372,8 +391,16 @@ router.get(
 
 function auditAddonSnapshot(db: ReturnType<typeof getDatabase>, groupId: string) {
   return db
-    .prepare('SELECT id, name, price, is_active FROM addons WHERE addon_group_id = ? ORDER BY id')
-    .all(groupId) as { id: string; name: string; price: number; is_active: number }[];
+    .prepare(
+      'SELECT id, name, price, max_quantity, is_active FROM addons WHERE addon_group_id = ? ORDER BY id',
+    )
+    .all(groupId) as {
+    id: string;
+    name: string;
+    price: number;
+    max_quantity: number | null;
+    is_active: number;
+  }[];
 }
 
 router.post(
@@ -413,6 +440,11 @@ router.post(
               0,
             );
             const inventory = parseAddonInventoryFields(addon, `addons.${index}`, addonErrors);
+            const maxQuantity = parseNullablePositiveInteger(
+              addon?.max_quantity,
+              `addons.${index}.max_quantity`,
+              addonErrors,
+            );
             Object.assign(errors, addonErrors);
             return {
               ...addon,
@@ -423,6 +455,7 @@ router.post(
               stock_quantity: inventory.stock_quantity,
               low_stock_threshold: inventory.low_stock_threshold,
               has_stock_quantity: inventory.hasStockQuantity,
+              max_quantity: maxQuantity,
             };
           })
         : [];
@@ -471,8 +504,8 @@ router.post(
 
         if (normalizedAddons.length > 0) {
           const insertAddon = db.prepare(`
-          INSERT INTO addons (id, addon_group_id, name, price, tax_category_id, tax_behavior, inherit_parent_tax_category, track_inventory, stock_quantity, low_stock_threshold, is_active, sort_order, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)
+          INSERT INTO addons (id, addon_group_id, name, price, max_quantity, tax_category_id, tax_behavior, inherit_parent_tax_category, track_inventory, stock_quantity, low_stock_threshold, is_active, sort_order, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)
         `);
           normalizedAddons.forEach((addon: any, index: number) => {
             const addonId = randomUUID();
@@ -481,6 +514,7 @@ router.post(
               groupId,
               addon.name,
               addon.price || 0,
+              addon.max_quantity,
               addon.tax_category_id || null,
               addon.tax_behavior || 'country_default',
               addon.inherit_parent_tax_category !== false ? 1 : 0,
@@ -601,6 +635,12 @@ router.put(
               addonErrors,
               addon?.id ? existingAddonById.get(addon.id) : undefined,
             );
+            const maxQuantity = parseNullablePositiveInteger(
+              addon?.max_quantity,
+              `addons.${index}.max_quantity`,
+              addonErrors,
+              addon?.id ? (existingAddonById.get(addon.id)?.max_quantity ?? null) : null,
+            );
             Object.assign(errors, addonErrors);
             return {
               ...addon,
@@ -611,6 +651,7 @@ router.put(
               stock_quantity: inventory.stock_quantity,
               low_stock_threshold: inventory.low_stock_threshold,
               has_stock_quantity: inventory.hasStockQuantity,
+              max_quantity: maxQuantity,
             };
           })
         : null;
@@ -701,14 +742,14 @@ router.put(
         if (normalizedAddons) {
           const touchedIds = new Set<string>();
           const updateAddon = db.prepare(`
-          UPDATE addons SET name = ?, price = ?, tax_category_id = ?, tax_behavior = ?,
+          UPDATE addons SET name = ?, price = ?, max_quantity = ?, tax_category_id = ?, tax_behavior = ?,
             inherit_parent_tax_category = ?, track_inventory = ?, low_stock_threshold = ?,
             is_active = ?, sort_order = ?, updated_at = ?
           WHERE id = ? AND addon_group_id = ?
         `);
           const insertAddon = db.prepare(`
-          INSERT INTO addons (id, addon_group_id, name, price, tax_category_id, tax_behavior, inherit_parent_tax_category, track_inventory, stock_quantity, low_stock_threshold, is_active, sort_order, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)
+          INSERT INTO addons (id, addon_group_id, name, price, max_quantity, tax_category_id, tax_behavior, inherit_parent_tax_category, track_inventory, stock_quantity, low_stock_threshold, is_active, sort_order, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)
         `);
           normalizedAddons.forEach((addon: any, index: number) => {
             const addonId = addon.id || randomUUID();
@@ -716,6 +757,7 @@ router.put(
             const values = [
               addon.name,
               addon.price,
+              addon.max_quantity,
               addon.tax_category_id || null,
               addon.tax_behavior || 'country_default',
               addon.inherit_parent_tax_category !== false ? 1 : 0,
@@ -837,6 +879,7 @@ router.post(
         tax_category_id,
         tax_behavior,
         inherit_parent_tax_category,
+        max_quantity,
         is_active,
         sort_order,
       } = req.body;
@@ -847,6 +890,7 @@ router.post(
       const addonActive = normalizeBoolean(is_active, true);
       const addonSort = parseNonNegativeInteger(sort_order, 'sort_order', errors, 0);
       const inventory = parseAddonInventoryFields(req.body, '', errors);
+      const maxQuantity = parseNullablePositiveInteger(max_quantity, 'max_quantity', errors);
       const validationResponse = validationErrorResponse(res, errors);
       if (validationResponse) return validationResponse;
       if (
@@ -901,13 +945,14 @@ router.post(
       );
       withTxn(() => {
         db.prepare(`
-        INSERT INTO addons (id, addon_group_id, name, price, tax_category_id, tax_behavior, inherit_parent_tax_category, track_inventory, stock_quantity, low_stock_threshold, is_active, sort_order, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)
+        INSERT INTO addons (id, addon_group_id, name, price, max_quantity, tax_category_id, tax_behavior, inherit_parent_tax_category, track_inventory, stock_quantity, low_stock_threshold, is_active, sort_order, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)
       `).run(
           addonId,
           req.params.groupId,
           addonName,
           addonPrice,
+          maxQuantity,
           tax_category_id || null,
           tax_behavior || 'country_default',
           inherit_parent_tax_category !== false ? 1 : 0,
@@ -958,6 +1003,7 @@ router.put(
         tax_category_id,
         tax_behavior,
         inherit_parent_tax_category,
+        max_quantity,
         is_active,
         sort_order,
       } = req.body;
@@ -972,6 +1018,7 @@ router.put(
           : parseNonNegativeInteger(sort_order, 'sort_order', errors, 0);
       const addonActive = is_active === undefined ? null : normalizeBoolean(is_active, true);
       const inventory = parseAddonInventoryFields(req.body, '', errors);
+      const maxQuantity = parseNullablePositiveInteger(max_quantity, 'max_quantity', errors);
       const validationResponse = validationErrorResponse(res, errors);
       if (validationResponse) return validationResponse;
       if (
@@ -1023,6 +1070,7 @@ router.put(
 
         db.prepare(`
         UPDATE addons SET name = COALESCE(?, name), price = COALESCE(?, price),
+          max_quantity = CASE WHEN ? = 1 THEN ? ELSE max_quantity END,
           tax_category_id = CASE WHEN ? = 1 THEN ? ELSE tax_category_id END,
           tax_behavior = COALESCE(?, tax_behavior),
           inherit_parent_tax_category = COALESCE(?, inherit_parent_tax_category),
@@ -1033,6 +1081,8 @@ router.put(
       `).run(
           addonName,
           addonPrice,
+          hasOwn(req.body, 'max_quantity') ? 1 : 0,
+          maxQuantity,
           hasTaxCategoryId ? 1 : 0,
           tax_category_id,
           tax_behavior,

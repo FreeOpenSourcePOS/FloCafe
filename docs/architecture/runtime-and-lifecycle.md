@@ -33,7 +33,7 @@ continuing, so a quit during startup unwinds instead of half-starting. Before it
 1. `initDatabase()`. Demo mode then applies its training data; a live start writes any recorded Demo
    mode changes to the audit log.
 2. `await startServer()` - the main API on `:3001`.
-3. `cloudSync.start()`, `telemetry.start()`, `startPostHog()`, `googleDrive.start()`, `startWebhooks()`
+3. `cloudSync.start()`, `telemetry.start()`, `startPostHog()`, `startCloudBackup()`, `startWebhooks()`
    (skipped in Demo mode), followed by `startChannelOrderSweep()` and `localBackup.start()`
    (local-only, so they run in Demo mode too). `gatewayConnector.start()` follows: it starts no
    connection until the owner has enrolled, never connects in Demo or Offline mode, and is not
@@ -143,15 +143,16 @@ The steps run in this order, which drains dependents before the things they depe
 | 10 | webhooks | yes |
 | 11 | telemetry | yes |
 | 12 | PostHog | yes |
-| 13 | Google Drive | yes |
-| 14 | local backup | yes |
-| 15 | WhatsApp | yes |
-| 16 | shutdown backup | yes |
-| 17 | Bonjour / mDNS | no |
-| 18 | HTTP handler drain | yes |
-| 19 | database admission | yes |
-| 20 | database request drain | yes |
-| 21 | close the database | close step |
+| 13 | cloud backup on quit | yes |
+| 14 | cloud backup | yes |
+| 15 | local backup | yes |
+| 16 | WhatsApp | yes |
+| 17 | shutdown backup | yes |
+| 18 | Bonjour / mDNS | no |
+| 19 | HTTP handler drain | yes |
+| 20 | database admission | yes |
+| 21 | database request drain | yes |
+| 22 | close the database | close step |
 
 Every HTTP listener is stopped before the database so that no handler can begin new database work
 after the drain starts. The close step is skipped if any earlier step that blocks the database
@@ -192,14 +193,14 @@ Everything else that `initialize()` starts is absent:
 | Service | Started by `dev-server.js`? |
 | --- | --- |
 | Main API, KDS, Server App, database | yes |
-| cloud sync, telemetry, Google Drive, webhooks, channel-order sweep | no |
+| cloud sync, telemetry, cloud backup (Google Drive and Dropbox), webhooks, channel-order sweep | no |
 | mDNS advertisement | no |
 | Secure Network (HTTPS) | no |
 | Printer initialization | no |
 | Electron windows, tray, menu, auto-updater, power-monitor recovery | no, there is no Electron runtime |
 
 Its shutdown path is a hand-written sequence that mirrors the drain order but skips the tray, raster
-surface, cloud sync, channel orders, webhooks, telemetry, Google Drive, and mDNS steps, because
+surface, cloud sync, channel orders, webhooks, telemetry, cloud backup, and mDNS steps, because
 those services were never started.
 
 **Practical rule:** reproduce a cloud-sync, backup, printer, or LAN-discovery bug against a packaged

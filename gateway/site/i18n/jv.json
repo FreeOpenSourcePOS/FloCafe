@@ -72,5 +72,21 @@
   "reason.kitchen_busy": "Pawon lagi sibuk",
   "reason.closed": "Kita tutup",
   "reason.invalid_order": "Ana masalah karo pesenan",
-  "reason.other": "Mangga takon staf"
+  "reason.other": "Mangga takon staf",
+  "payNow": "Bayar saiki",
+  "paymentChoice": "Pembayaran",
+  "payLaterChoice": "Bayar mengko ing restoran",
+  "manualChoice": "{name} (dikonfirmasi restoran)",
+  "manualTitle": "Bayar {amount}",
+  "manualHint": "Bayar nganggo katrangan ing ndhuwur, banjur lebokna referensi pembayaran sampeyan. Restoran mriksa dhisik sadurunge pesenan dianggep lunas.",
+  "manualOpenLink": "Bukak link pembayaran",
+  "manualQrAlt": "Kode QR pembayaran",
+  "manualReference": "Referensi pembayaran",
+  "manualSend": "Aku wis mbayar",
+  "manualSent": "Matur nuwun. Restoran bakal mriksa referensi pembayaran {reference}.",
+  "err.reference": "Lebokna referensi pembayaran sampeyan (3 nganti 64 aksara utawa angka).",
+  "err.reference_used": "Referensi iki wis tau dipigunakake.",
+  "err.payment_closed": "Pembayaran iki wis ora mbukak maneh. Tulung takon staf.",
+  "addonMaximum": "Maksimal tambahan: {count}",
+  "groupMaximum": "Grup tambahan wis kebak"
 }

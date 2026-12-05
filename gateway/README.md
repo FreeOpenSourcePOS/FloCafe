@@ -59,6 +59,7 @@ token to store owners as their setup code; anyone who holds it can enroll or tak
 | `GATEWAY_FREE_ORDERS_PER_HOUR` | Orders a free store may take an hour. Default 60. |
 | `GATEWAY_FREE_REQUESTS_PER_MINUTE` | Requests a free store's domain may serve a minute. Default 600. |
 | `GATEWAY_MAX_FREE_STORES` | Free stores allowed. Default 5000. |
+| `GATEWAY_ALLOW_SIMULATOR` | `true` serves the simulator checkout page. For demos and development only; the page signs with a public secret. Default off. |
 | `GATEWAY_SITE_DIR` | Where the ordering page's files are. Default: `site/` beside this package. |
 
 ## Running it for others
@@ -93,6 +94,7 @@ and certificate as ready and starts serving the store.
 | Order and quote body | 64 KiB, JSON only |
 | API requests | 300 a minute per client address; 10 failed authentications a minute stop forwarding |
 | API request body | 256 KiB |
+| Provider webhook (`POST /webhooks/<provider>/<store id>`) | 64 KiB; stored on disk before `202`, at most 2 MiB and 500 per store and 32 MiB overall (`503` beyond), delivered in order on reconnect; a webhook the POS refuses, or one older than 6 hours, is dropped |
 | Frame from a POS | 8 MiB |
 | POS silent | closed after 70 seconds |
 

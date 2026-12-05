@@ -16,6 +16,7 @@ const ERROR_CODE_TO_DISPLAY_CODE: Readonly<Record<string, OrderCreateDisplayCode
   PRICE_INVALID: 'price_invalid',
   PRICE_OVERRIDE_FORBIDDEN: 'price_override_forbidden',
   ADDON_QUANTITY_INVALID: 'addon_quantity_invalid',
+  ADDON_MAX_QUANTITY_EXCEEDED: 'addon_max_quantity_exceeded',
   INVALID_CHARGE_AMOUNT: 'invalid_charge_amount',
   ORDER_NOTES_TOO_LONG: 'order_notes_too_long',
   ITEM_NOTES_TOO_LONG: 'item_notes_too_long',

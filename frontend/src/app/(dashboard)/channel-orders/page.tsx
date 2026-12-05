@@ -122,6 +122,14 @@ export default function ChannelOrdersPage() {
           {t('pausedNotice')}
         </p>
       )}
+      {(summary?.payments_attention ?? 0) > 0 && (
+        <p
+          role="alert"
+          className="rounded-lg border border-destructive bg-destructive/10 p-3 text-sm font-semibold"
+        >
+          {t('paymentAttention')}
+        </p>
+      )}
       {assists.length > 0 && (
         <section aria-label={tAssist('assistsTitle')} className="space-y-2">
           {assists.map((assist) => (

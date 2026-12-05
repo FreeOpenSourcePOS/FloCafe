@@ -37,6 +37,23 @@ import { objectInput, optionalText, textInput } from './integrations/input';
 import { expectSuccess, invokeRoute, routeHandler } from './integrations/invoke';
 import { accountableUserId } from './integrations/keys';
 import { getTenantCurrency } from './refund';
+import {
+  closeHostedPaymentFor,
+  flagUnsettledPayment,
+  paidQuoteStillHolds,
+  reconcileOnlinePayments,
+  refundOnlinePayment,
+  requestRefund,
+  retryPendingRefunds,
+  settleAcceptedOnlinePayment,
+  TOTAL_MISMATCH,
+} from './online-payments/lifecycle';
+import {
+  closeManualPaymentFor,
+  extendManualPaymentOnAccept,
+  manualPaymentSummary,
+  sweepManualPayments,
+} from './online-payments/manual';
 
 export class ChannelOrderError extends Error {
   constructor(
@@ -55,6 +72,7 @@ const EXPIRY_SETTING = 'channel_expiry_minutes';
 const PAUSED_SETTING = 'channel_ordering_paused';
 const SEQUENCE_SETTING = 'channel_order_seq';
 const SWEEP_MS = 30_000;
+const RECONCILE_EVERY_TICKS = 10;
 const APPENDABLE_STATUSES = ['pending', 'preparing', 'ready', 'served'];
 
 type Row = Record<string, any>;
@@ -165,6 +183,11 @@ export function channelSummary(): ChannelOrderSummary {
         .get() as { n: number }
     ).n,
     paused: readChannelSettings().paused,
+    payments_attention: (
+      getDatabase()
+        .prepare(`SELECT COUNT(*) AS n FROM channel_orders WHERE payment_state = 'needs_attention'`)
+        .get() as { n: number }
+    ).n,
     simulate_available: simulateAvailable(),
   };
 }
@@ -221,6 +244,7 @@ function model(row: Row): ChannelOrder {
     reason: row.reason,
     last_error: row.last_error ?? null,
     payment_state: row.payment_state,
+    manual_payment: manualPaymentSummary(row.id),
     order_id: row.order_id,
     order_number: order?.order_number ?? null,
     edited: row.edited === 1,
@@ -410,6 +434,8 @@ function parseSubmission(input: unknown): ChannelOrderSubmission {
       'customer',
       'note',
       'items',
+      'payment_intent',
+      'manual_method_id',
     ]);
   } catch (error) {
     if (error instanceof IntegrationError)
@@ -446,6 +472,21 @@ function parseSubmission(input: unknown): ChannelOrderSubmission {
         : null,
       note: optionalText(body.note, 'note', CHANNEL_LIMITS.text) ?? null,
       items: parseOrderItemShapes(body.items),
+      payment_intent:
+        body.payment_intent === undefined || body.payment_intent === 'pay_later'
+          ? 'pay_later'
+          : body.payment_intent === 'pay_now'
+            ? 'pay_now'
+            : (() => {
+                throw new ChannelOrderError(
+                  400,
+                  'invalid_payment_intent',
+                  'payment_intent is not valid',
+                );
+              })(),
+      ...(body.manual_method_id === undefined
+        ? {}
+        : { manual_method_id: textInput(body.manual_method_id, 'manual_method_id', 64) }),
     };
   } catch (error) {
     if (error instanceof IntegrationError)
@@ -518,8 +559,8 @@ export async function receiveChannelOrder(
       `INSERT INTO channel_orders
          (id, gateway_order_id, source, order_type, table_id, display_number, customer_name,
           customer_phone, note, payload_json, estimated_subtotal, currency, received_at, expires_at,
-          via_gateway)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          via_gateway, payment_state)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id,
       submission.gateway_order_id,
@@ -536,6 +577,7 @@ export async function receiveChannelOrder(
       now(),
       expires,
       options.viaGateway ? 1 : 0,
+      submission.payment_intent === 'pay_now' ? 'pay_now_pending' : 'pay_later',
     );
     const eventData = {
       source: submission.source,
@@ -554,6 +596,7 @@ export async function receiveChannelOrder(
   });
 
   const automatic =
+    submission.payment_intent !== 'pay_now' &&
     settings.acceptance_mode === 'auto' &&
     settings.auto_accept_types.includes(submission.order_type);
   if (automatic) {
@@ -700,7 +743,7 @@ export async function acceptChannelOrder(
     throw new ChannelOrderError(409, 'not_pending', 'This order was already decided');
   }
   if (row.expires_at <= now()) {
-    expire(row.id);
+    expireChannelOrder(row.id);
     throw new ChannelOrderError(409, 'expired', 'This order has expired');
   }
   if (accepting.has(id)) {
@@ -708,6 +751,9 @@ export async function acceptChannelOrder(
   }
   accepting.add(id);
   try {
+    if (row.payment_state === 'paid' && edits.length > 0) {
+      throw new ChannelOrderError(409, 'paid_order_locked', 'A paid order cannot be edited');
+    }
     const original = JSON.parse(row.payload_json) as ChannelOrderItem[];
     const items = edits.length > 0 ? applyEdits(original, edits) : original;
     const invoker = actor.userId ?? accountableUserId(null);
@@ -716,8 +762,18 @@ export async function acceptChannelOrder(
     if (actor.userId && !hasPermission(actor.userId, 'orders.create')) {
       throw new ChannelOrderError(403, 'permission_denied', 'You may not create orders');
     }
+    if (row.payment_state === 'paid' && !(await paidQuoteStillHolds(id))) {
+      throw new ChannelOrderError(
+        409,
+        'paid_total_changed',
+        'The price changed since this order was paid; reject it to refund the customer',
+      );
+    }
     const request = actor.request ?? ({ ip: '', socket: {} } as unknown as Request);
-    const key = { 'Idempotency-Key': `channel-${id}` };
+    const key = {
+      'Idempotency-Key': `channel-${id}`,
+      ...(row.payment_state === 'paid' ? { 'X-Flo-Channel-Prepaid': '1' } : {}),
+    };
     const marketplace = row.source.startsWith('orderflow:')
       ? row.source.slice('orderflow:'.length)
       : null;
@@ -752,6 +808,9 @@ export async function acceptChannelOrder(
           special_instructions: composeNote(row),
           external_order_id: row.display_number,
           ...(marketplace ? { online_platform: marketplace } : {}),
+          ...(row.payment_state === 'paid'
+            ? { dispatch_policy: 'on_payment', checkout_stage: 'awaiting_payment' }
+            : {}),
         },
         headers: key,
         userId: invoker,
@@ -762,6 +821,14 @@ export async function acceptChannelOrder(
         getDatabase().prepare('UPDATE orders SET user_id = NULL WHERE id = ?').run(orderId);
       }
     }
+
+    // A bill that no longer matches the paid amount is flagged for staff; the order still links.
+    const settled = await settleAcceptedOnlinePayment(id, orderId, request, actor.userId).catch(
+      (error) => {
+        if (error instanceof Error && error.message === TOTAL_MISMATCH) return true;
+        throw error;
+      },
+    );
 
     const accepted = withTxn(() => {
       const edited = edits.length > 0;
@@ -776,6 +843,8 @@ export async function acceptChannelOrder(
       if (updated.changes !== 1) {
         throw new ChannelOrderError(409, 'not_pending', 'This order was already decided');
       }
+      if (!settled) flagUnsettledPayment(id);
+      extendManualPaymentOnAccept(id);
       const data = {
         source: row.source,
         order_id: String(orderId),
@@ -806,52 +875,68 @@ export async function acceptChannelOrder(
   }
 }
 
-export function rejectChannelOrder(
+export async function rejectChannelOrder(
   id: string,
   userId: string,
   input: { reason?: unknown; note?: unknown },
-): ChannelOrder {
+): Promise<ChannelOrder> {
   if (!isChannelRejectReason(input.reason)) {
     throw new ChannelOrderError(400, 'invalid_reason', 'Choose a reason');
   }
   if (accepting.has(id)) {
     throw new ChannelOrderError(409, 'in_progress', 'This order is being accepted');
   }
-  const note =
-    typeof input.note === 'string' && input.note.trim() ? input.note.trim().slice(0, 200) : null;
-  return withTxn(() => {
-    const row = load(id);
-    if (row.status !== 'pending_review') {
+  accepting.add(id);
+  try {
+    const note =
+      typeof input.note === 'string' && input.note.trim() ? input.note.trim().slice(0, 200) : null;
+    const pending = load(id);
+    if (pending.status !== 'pending_review') {
       throw new ChannelOrderError(409, 'not_pending', 'This order was already decided');
     }
-    getDatabase()
-      .prepare(
-        `UPDATE channel_orders SET status = 'rejected', reason = ?, reason_note = ?,
-           decided_at = ?, decided_by = ? WHERE id = ?`,
-      )
-      .run(input.reason, note, now(), userId, id);
-    const data = { source: row.source, display_number: row.display_number, reason: input.reason };
-    recordAudit({
-      action: 'channel_order.rejected',
-      entityId: id,
-      entityName: row.display_number,
-      details: data,
-      eventData: data,
+    withTxn(() => {
+      const row = load(id);
+      if (row.status !== 'pending_review') {
+        throw new ChannelOrderError(409, 'not_pending', 'This order was already decided');
+      }
+      requestRefund(id, 'order_rejected');
+      closeManualPaymentFor(id);
+      closeHostedPaymentFor(id);
+      getDatabase()
+        .prepare(
+          `UPDATE channel_orders SET status = 'rejected', reason = ?, reason_note = ?,
+             decided_at = ?, decided_by = ? WHERE id = ?`,
+        )
+        .run(input.reason, note, now(), userId, id);
+      const data = { source: row.source, display_number: row.display_number, reason: input.reason };
+      recordAudit({
+        action: 'channel_order.rejected',
+        entityId: id,
+        entityName: row.display_number,
+        details: data,
+        eventData: data,
+      });
     });
+    await refundOnlinePayment(id);
     return model(load(id));
-  });
+  } finally {
+    accepting.delete(id);
+  }
 }
 
-function expire(id: string): void {
+export function expireChannelOrder(id: string): void {
   if (accepting.has(id)) return;
-  withTxn(() => {
+  const refundRecorded = withTxn(() => {
     const row = getDatabase().prepare('SELECT * FROM channel_orders WHERE id = ?').get(id) as
       | Row
       | undefined;
-    if (!row || row.status !== 'pending_review') return;
+    if (!row || row.status !== 'pending_review') return false;
     getDatabase()
       .prepare(`UPDATE channel_orders SET status = 'expired', decided_at = ? WHERE id = ?`)
       .run(now(), id);
+    closeManualPaymentFor(id);
+    closeHostedPaymentFor(id);
+    const refund = requestRefund(id, 'order_expired');
     const data = { source: row.source, display_number: row.display_number };
     recordAudit({
       action: 'channel_order.expired',
@@ -860,7 +945,9 @@ function expire(id: string): void {
       details: data,
       eventData: data,
     });
+    return refund !== null;
   });
+  if (refundRecorded) void retryPendingRefunds().catch(() => undefined);
 }
 
 /** Expires unattended orders and erases the contact details of old decisions. */
@@ -871,7 +958,9 @@ export function sweepChannelOrders(): number {
       `SELECT id, source FROM channel_orders WHERE status = 'pending_review' AND expires_at <= ?`,
     )
     .all(now()) as { id: string; source: string }[];
-  for (const entry of due) runAsChannel(entry.source, 'Order inbox', () => expire(entry.id));
+  for (const entry of due)
+    runAsChannel(entry.source, 'Order inbox', () => expireChannelOrder(entry.id));
+  sweepManualPayments();
   db.prepare(
     `UPDATE channel_orders SET customer_name = NULL, customer_phone = NULL
      WHERE status != 'pending_review' AND (customer_name IS NOT NULL OR customer_phone IS NOT NULL)
@@ -890,12 +979,22 @@ let sweepTimer: NodeJS.Timeout | null = null;
 
 export function startChannelOrderSweep(): void {
   if (sweepTimer) return;
+  let ticks = 0;
+  const reconcile = () =>
+    void withDatabaseRequest(() => reconcileOnlinePayments()).catch((error) => {
+      if (!String(error?.message).includes('shutting down')) {
+        console.warn('[OnlinePayments] Reconciliation failed:', error);
+      }
+    });
+  reconcile();
   sweepTimer = setInterval(() => {
     void withDatabaseRequest(() => sweepChannelOrders()).catch((error) => {
       if (!String(error?.message).includes('shutting down')) {
         console.warn('[ChannelOrders] Sweep failed:', error);
       }
     });
+    ticks += 1;
+    if (ticks % RECONCILE_EVERY_TICKS === 0) reconcile();
   }, SWEEP_MS);
   sweepTimer.unref?.();
 }

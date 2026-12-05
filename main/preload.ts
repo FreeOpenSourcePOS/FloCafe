@@ -45,6 +45,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   openKdsWindow: () => ipcRenderer.invoke('open-kds-window'),
 
   getAppInfo: () => ipcRenderer.invoke('get-app-info'),
+  openSupportLink: (url: string) => {
+    const token = readRendererAuthToken();
+    return token !== undefined
+      ? ipcRenderer.invoke('support-open-link', url, token)
+      : ipcRenderer.invoke('support-open-link', url);
+  },
   getLogTail: () => ipcRenderer.invoke('get-log-tail'),
 
   // Fire-and-forget: reports a caught renderer render exception (see the

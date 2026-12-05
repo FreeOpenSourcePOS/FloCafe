@@ -447,8 +447,18 @@ async function main() {
   );
 
   // ── F1(a): Trust check vs in-memory server_url divergence ─────────────────
+  let dispatchedUrls: string[] = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    dispatchedUrls.push(String(input));
+    return new Response(JSON.stringify({ verified: true, reset_id: RESET_ID, status: 'pending' }), {
+      status: 200,
+    });
+  }) as typeof fetch;
   realCloudSync.reload();
   realCloudSync.stop();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  dispatchedUrls = [];
   upsertSetting.run('cloud_server_url', DEFAULT_CLOUD_SERVER_URL);
   assertEqualOrThrow(
     realCloudSync.isTrustedRecoveryServerUrl(),
@@ -460,15 +470,6 @@ async function main() {
     false,
     'isEmailRecoveryAvailable is false when in-memory server_url is untrusted',
   );
-
-  let dispatchedUrls: string[] = [];
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
-    dispatchedUrls.push(String(input));
-    return new Response(JSON.stringify({ verified: true, reset_id: RESET_ID, status: 'pending' }), {
-      status: 200,
-    });
-  }) as typeof fetch;
 
   try {
     let staleMemRequestErr: unknown = null;
@@ -500,6 +501,8 @@ async function main() {
 
     realCloudSync.reload();
     realCloudSync.stop();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    dispatchedUrls = [];
     await realCloudSync.requestPasswordReset();
     assertEqualOrThrow(dispatchedUrls.length, 1, 'trusted recovery request dispatches one fetch');
     assertOrThrow(

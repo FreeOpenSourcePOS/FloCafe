@@ -146,7 +146,7 @@ An owner can flip any configurable cell for a role, or for one user, from the in
 | System       | Export the audit log                                       |   ✓   |    —    |    —    |   —    |  —   |
 | System       | Turn Offline mode on or off                                |   ✓   |    —    |    —    |   —    |  —   |
 | System       | Start Demo mode and delete demo data                       |   ✓   |    —    |    —    |   —    |  —   |
-| System       | Manage mobile access (FloAdmin sync and device pairing)    |   ✓   |    —    |    —    |   —    |  —   |
+| System       | Manage mobile access (FloConnect device pairing)           |   ✓   |    —    |    —    |   —    |  —   |
 | System       | Use the optional AI assistant                              |   ✓   |    ✓    |    —    |   —    |  —   |
 | System       | Configure AI assistant provider, credentials, and budgets  |   ✓   |    —    |    —    |   —    |  —   |
 | Orders       | Use the standalone Server App                              |   ✓   |    ✓    |    —    |   ✓    |  —   |
@@ -177,10 +177,19 @@ code list without tokens or links, and printing a slip also needs `printing.exec
 [channel orders](../architecture/order-lifecycle.md#channel-orders) and
 [the API reference](api.md#channel-orders).
 
+**Online payments.** `online-payments.manage` is owner-only by default and controls provider
+credentials, payment availability, verification and checkout settings. Confirming a customer's
+Manual-confirm payment needs `channel-orders.manage` and `payments.take`.
+
 **Integration API.** `integrations.manage` manages keys, webhooks and menu write-back. Granting a key
 a scope also needs the matching staff permission, and the key loses the scope if the accountable
 person loses that permission. See
 [the integration API](../architecture/cloud-integrations.md#integration-api).
+
+**Dropbox backups.** `dropbox.manage` is owner-only by default and controls connection, backup,
+retention, deletion and restore. A restore additionally requires the Master PIN and the exact
+confirmation phrase. `database.manage` continues to control local backup and database tools, and changing the
+shared cloud backup schedule.
 
 **Demo mode.** Starting also needs the Master PIN, and every change is accepted from the POS
 computer only. See [Demo mode](../architecture/demo-mode.md#entering-and-leaving).

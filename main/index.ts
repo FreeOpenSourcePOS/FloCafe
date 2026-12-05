@@ -46,7 +46,11 @@ import { cloudSync } from './services/cloud-sync';
 import { isOfflineMode, onOfflineModeEnabled } from './services/offline-mode';
 import { telemetry } from './services/telemetry';
 import { capturePostHogException, startPostHog, stopPostHog } from './services/posthog';
-import { googleDrive } from './services/google-drive';
+import {
+  backupCloudOnGracefulQuit,
+  startCloudBackup,
+  stopCloudBackup,
+} from './services/cloud-backup';
 import { localBackup, SESSION_BACKUP_MIN_AGE_MS } from './services/local-backup';
 import {
   closeStatus,
@@ -158,7 +162,9 @@ import { isDemoSafeUrl } from './demo/network-guard';
 import { isDemoMode, realUserDataDirectory } from './demo/runtime';
 import { startChannelOrderSweep, stopChannelOrderSweep } from './services/channel-orders';
 import { gatewayConnector } from './services/gateway/connector';
+import { connectConnector } from './services/connect/connector';
 import { startWebhooks, stopWebhooks } from './services/integrations/webhooks';
+import { isStoreBuild as detectStoreBuild } from './build-flavor';
 import { applyDemoSeed } from './demo/seed';
 import { fallBackToLive, modeSwitchArguments } from './demo/startup';
 
@@ -167,17 +173,8 @@ if (process.platform === 'win32') {
   app.commandLine.appendSwitch('disable-gpu-sandbox');
 }
 
-// Mac App Store builds: Electron sets process.mas = true inside the MAS sandbox.
-// MAS_BUILD=1 is the build-time fallback (dev/CI).
-const isMasBuild =
-  process.env.MAS_BUILD === '1' || (process as NodeJS.Process & { mas?: boolean }).mas === true;
-
-// MSIX apps install under WindowsApps; check path for runtime detection.
-const isMsixBuild =
-  process.platform === 'win32' && process.execPath.toLowerCase().includes('windowsapps');
-
 // Either store build: skip third-party auto-updater entirely.
-const isStoreBuild = isMasBuild || isMsixBuild;
+const isStoreBuild = detectStoreBuild();
 const UNPACKED_DEV_MARKER = 'flo-unpacked-dev.marker';
 
 log.initialize();
@@ -1149,6 +1146,7 @@ function registerPowerMonitorRecovery(): void {
     console.log('[Window] System resumed from sleep, forcing repaint');
     handleWhatsAppSystemResume();
     gatewayConnector.resume();
+    connectConnector.resume();
     void triggerScheduledOrderSweep('resume');
     // Allow display pipeline to wake before nudging.
     setTimeout(() => {
@@ -1683,13 +1681,17 @@ async function initialize(): Promise<void> {
         cloudSync.start();
         telemetry.start();
         startPostHog();
-        googleDrive.start();
+        startCloudBackup();
         startWebhooks();
       }
       // Local only, so it runs in Demo mode too.
       startChannelOrderSweep();
       // Connects only once the owner has enrolled a gateway, and never in Demo or Offline mode.
-      if (process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK !== '1') gatewayConnector.start();
+      if (process.env.FLO_E2E_SKIP_OPTIONAL_NETWORK !== '1') {
+        gatewayConnector.start();
+        // Connects only after the owner turns FloConnect on, and never in Demo or Offline mode.
+        connectConnector.start();
+      }
       localBackup.start();
 
       console.log('[Flo] Starting KDS server on port 3002...');
@@ -2029,10 +2031,12 @@ const cleanupCoordinator = createShutdownCoordinator(
     { name: 'cloud sync', run: () => cloudSync.shutdown(), blocksDatabase: true },
     { name: 'channel orders', run: () => stopChannelOrderSweep(), blocksDatabase: true },
     { name: 'gateway', run: () => gatewayConnector.stop(), blocksDatabase: true },
+    { name: 'connect', run: () => connectConnector.stop(), blocksDatabase: true },
     { name: 'webhooks', run: () => stopWebhooks(), blocksDatabase: true },
     { name: 'telemetry', run: () => telemetry.stop(), blocksDatabase: true },
     { name: 'posthog', run: () => stopPostHog(), blocksDatabase: true },
-    { name: 'Google Drive', run: () => googleDrive.stop(), blocksDatabase: true },
+    { name: 'cloud backup on quit', run: () => backupCloudOnGracefulQuit(), blocksDatabase: true },
+    { name: 'cloud backup', run: () => stopCloudBackup(), blocksDatabase: true },
     { name: 'local backup', run: () => localBackup.stop(), blocksDatabase: true },
     { name: 'WhatsApp', run: () => shutdownWhatsApp(), blocksDatabase: true },
     { name: 'shutdown backup', run: () => backupOnShutdown(), blocksDatabase: true },

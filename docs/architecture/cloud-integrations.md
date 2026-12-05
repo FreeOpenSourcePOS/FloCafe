@@ -82,6 +82,42 @@ error code is persisted so the settings screen can explain the failure after a r
 
 **Demo mode.** The service is not started. Connecting, backing up, restoring and disconnecting are refused.
 
+## Unified backups and Dropbox
+
+Settings → Backup & Data begins with one Backups card showing local, Google Drive and Dropbox status.
+`GET /api/settings/cloud-backup` returns that combined status and the shared schedule. Local safety
+copies used for upload staging, migrations and restore recovery stay on the POS computer.
+
+Dropbox is optional and off by default. It uses OAuth 2.0 PKCE with a fixed-port loopback redirect,
+requests only the account and file scopes needed by an **App Folder** application, and stores refresh
+tokens in a separate `safeStorage`-encrypted file under `userData/dropbox/`. The build supplies only
+`DROPBOX_APP_KEY`; provisioning is documented in [Dropbox setup](../dropbox-setup.md).
+
+Each upload is paired with a manifest containing its byte count, SHA-256 digest, schema version and
+FloCafe version. Restore downloads both files and validates all four before using the ordinary
+database replacement path. Uploads larger than 8 MiB use Dropbox upload sessions. Retention removes
+only older automatic backups; manual backups are retained until explicitly deleted. A failed upload
+removes its database file when Dropbox is reachable, and neither a cancelled run nor a retention
+error counts as a failed backup. Disconnect stops any running connect flow or job first and clears the local tokens
+even when Dropbox is unreachable or remote revocation fails. Remote revocation is best-effort and its failure is logged
+rather than reported to the caller, so the remote Dropbox authorization may remain active until revoked in Dropbox
+account settings. `dropbox_*` settings are not readable through the settings API.
+
+The shared schedule supports an hourly interval, a store-local daily time, or a chosen weekday. It
+drives Dropbox only; Google Drive keeps its own frequency. Automatic triggers can run after day
+close, a fixed delay after the first unsaved domain change, and during graceful quit. Google Drive joins a trigger only
+when the owner has saved that trigger as on. Changing the shared schedule requires `database.manage`. The minimum interval counts failed attempts too, so a
+failing provider is not retried continuously. The schedule is set through the API; the settings card
+shows status, connect, back up now and disconnect. Both providers may be connected together. Three consecutive failures raise the backup banner, and a failed run emits the
+`backup.failed` domain event and sound alert.
+
+Offline mode cancels in-flight provider work. Demo mode starts neither provider and refuses network
+operations. Database restore (local, Google Drive, or Dropbox) prepares, completes, and releases
+both providers through the unified restore hooks and Google Drive's restore-participant hook, so
+transient credentials cannot survive replacement. If post-restore Dropbox credential cleanup fails,
+a `userData/dropbox/restore-cleanup-pending` marker keeps Dropbox blocked until cleanup succeeds on
+retry.
+
 ## Google Drive QR menu
 
 Settings → QR Menu publishes a customer-facing PDF from the catalog or replaces it with a merchant
@@ -564,25 +600,31 @@ store that has asked for deletion is not holding queued payload for it.
 
 **Demo mode.** Not started, and account and sync changes are refused.
 
-## RevFlo pairing
+## FloConnect
 
-RevFlo is the mobile companion app, and pairing happens through a pairing code the store issues and
-the phone redeems.
+FloConnect is the optional link between the POS and the RevFlo phone app. The owner enables it in
+Settings → Mobile Access, and it is off until then. The wire contract, pairing flows, limits and
+settings API are in the [FloConnect protocol](../reference/connect-protocol.md); the code is
+`main/services/connect/`.
 
-`getCachedPairingCode()` and `setCachedPairingCode()` in
-[`main/db.ts`](../../main/db.ts) keep the code locally under the `mobile_pairing_code` and
-`mobile_pairing_code_expires_at` settings, with an expiry. The code is stored in plaintext: the
-cloud returns it exactly once, so the local copy is the only one, and the code is short-lived and
-useless without the store's API key. Both settings are cleared as part of the cloud data deletion
-path.
+The POS dials out to a relay server and holds one WebSocket, so nothing listens for the phone. A
+phone is paired with a QR scan or a typed code, and the owner approves a typed code after comparing
+a six-digit number. Reports are encrypted with a per-phone key that only the POS and that phone
+hold, so the server relays them without reading them.
 
-Issuing a pairing code is the endpoint that returns the stale claim message described above, and
-its failure is reported as HTTP 409 for an unregistered store and HTTP 502 for any other cloud
-failure, so a connectivity problem is distinguishable from a registration problem.
+**Offline and degraded states.** Without internet the connector retries with a growing delay and
+the settings page shows `disconnected` and the next attempt time. Offline mode and demo mode do not
+start it. When the operating system's secure storage is unavailable it does not start either, and
+the page says so. A server that requires a newer protocol stops the connector for an hour and the
+page asks for an update. Orders, billing, KDS and printing do not depend on it.
 
-**Live relay reports.** `CloudSyncService.runCommand()` in
+**Backup and restore.** The credential and phone keys are in secure storage, not the database.
+A restore deletes every `connect_*` setting, so the restored store starts disabled and unenrolled
+and the phones are paired again.
+
+**Live reports.** `CloudSyncService.runCommand()` in
 [`main/services/cloud-sync.ts`](../../main/services/cloud-sync.ts) serves five live report commands
-for RevFlo (`report.dashboard`, `report.hourly`, `report.sales`, `report.items`, `report.payments`),
+for FloAdmin commands and, through the same builders, FloConnect (`report.dashboard`, `report.hourly`, `report.sales`, `report.items`, `report.payments`),
 emitting `meta.report_contract_version: 1` payloads on `meta.basis: 'daily-sales-export'`. Store
 `currency`, optional `currency_symbol`, `fraction_digits`, and `timezone` come from
 `resolveRegionalSnapshot()` (see [regional settings](regional-settings.md)), and day bounds use
@@ -594,8 +636,6 @@ on `sales` and `sort_by` (`revenue`, `qty`) and `limit` (`1` to `100`, default `
 `dashboard`, `sales`, `items`, and `payments` share `buildDailySalesExportDataset()` (see
 [daily sales export](../reference/daily-sales-export.md)), while `hourly` aggregates paid `bills`
 and `refunds` across the day's `[start, end)` UTC window bucketed by store-local hour.
-
-**Demo mode.** Pairing is refused.
 
 ## Integration API
 
@@ -699,7 +739,7 @@ the gateway when it can be reached and always clears this computer.
 it. Where secure storage is unavailable, enrolling is refused. The settings that name the store sit in
 the `settings` table under `gateway_*`; the credential file is ignored, and deleted, when they are
 missing or name another store. `invalidateIntegrationCredentials` clears them on every restore and
-import, so the owner connects again. The log sanitizer redacts credentials and
+import, so the owner connects again, and switches Pay now off. The log sanitizer redacts credentials and
 setup codes.
 
 **What the POS sends.** The public menu (no costs, stock counts, SKUs or staff), whether it is taking
@@ -727,7 +767,10 @@ and tracking. The totals come from `order.quote`, which prices with the till's t
 The owner's Settings → Online ordering → Customer ordering page choose between **Browse and order**
 and **Browse the menu only**, the note about paying, the Call waiter and Request bill buttons, a
 counter or takeaway code that asks for a name, and whether a name or phone is asked at a table.
-Payment is always at the counter or to the server; the page has no card fields.
+Payment is at the counter or to the server unless the owner enabled online payment: then the page
+offers Pay now, which hands the customer to the provider's hosted checkout (the page has no card
+fields), and any Manual-confirm methods the owner configured, which only record a reference for staff
+to verify. See [online payments](online-payments.md).
 
 **Table codes.** Each active table has a code with a 128-bit token, and so does the counter. The POS
 keeps the token so it can print it again, and tells the gateway only its SHA-256, so the gateway
@@ -753,7 +796,9 @@ each photo from the POS when a customer first needs it, keeps it by version, and
 the product no longer has.
 
 **Offline behaviour.** The connection closes and the public site shows the last menu with ordering
-off. Queuing orders while the POS is away is not offered.
+off. Queuing orders while the POS is away is not offered. Provider webhooks that arrive meanwhile are queued
+on the gateway and delivered in order on reconnect; the POS also asks the provider about every open
+checkout when it reconnects.
 
 **Demo mode.** Nothing connects, and enrolling is refused.
 
@@ -850,6 +895,7 @@ For support-ticket correlation, see
 ```sh
 npm run test:offline-mode
 npm run test:google-drive
+npm run test:dropbox-backup
 npm run test:telemetry
 npm run test:support-ticket
 npm run test:cloud-account-status

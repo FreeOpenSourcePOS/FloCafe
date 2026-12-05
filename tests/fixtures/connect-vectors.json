@@ -1,0 +1,131 @@
+{
+  "version": 1,
+  "note": "Public test values only. Regenerate with scripts/gen-vectors.mjs. Binary fields: *_hex is hex, other binary is unpadded base64url.",
+  "code": {
+    "normalize": [
+      {
+        "in": "7k3m-9q2x",
+        "out": "7K3M9Q2X"
+      },
+      {
+        "in": " o1Il 0000 ",
+        "out": "01110000"
+      },
+      {
+        "in": "7K3M9Q2",
+        "out": null
+      },
+      {
+        "in": "7K3M9Q2U",
+        "out": null
+      }
+    ]
+  },
+  "query": [
+    {
+      "in": {
+        "view": "dashboard"
+      },
+      "canonical": "view=dashboard",
+      "hash_hex": "1538e3ba5e42eed37987601a87306f80eae049e7f90e95c8d406bf4c2d3b853b"
+    },
+    {
+      "in": {
+        "view": "sales",
+        "date": "2026-12-04"
+      },
+      "canonical": "date=2026-12-04&view=sales",
+      "hash_hex": "0f3167bb5d7d2aef5c51498340b05a6cc98be30cbb974ee5c3b0e5896bc36e9d"
+    },
+    {
+      "in": {
+        "view": "items",
+        "from": "2026-11-01",
+        "to": "2026-11-30",
+        "group_by": "category",
+        "sort_by": "revenue",
+        "limit": 25
+      },
+      "canonical": "from=2026-11-01&group_by=category&limit=25&sort_by=revenue&to=2026-11-30&view=items",
+      "hash_hex": "602da9cfe3d51b88a1d99fd8e63b2a8a1b836a3d39d238badc0f90b4e99a242f"
+    },
+    {
+      "in": {
+        "limit": "007",
+        "view": "items",
+        "range": "last_7_days",
+        "extra": "ignored",
+        "date": ""
+      },
+      "canonical": "limit=7&range=last_7_days&view=items",
+      "hash_hex": "97acea253bf52663c044ba43157b01f174c20abb7550832316e31983bc7ffb73"
+    },
+    {
+      "in": {
+        "view": "sales",
+        "group_by": "café & bar/ +x",
+        "date": null
+      },
+      "canonical": "group_by=caf%C3%A9%20%26%20bar%2F%20%2Bx&view=sales",
+      "hash_hex": "a00c623c52d0128e6e4f9f115c2c33a4750d2ef5248bd73cc3c3211518007868"
+    },
+    {
+      "in": {},
+      "canonical": "",
+      "hash_hex": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "pairing": {
+    "proto": 1,
+    "host": "connect.flo.best",
+    "store_id": "0123456789abcdef01234567",
+    "device_id": "fedcba9876543210",
+    "code": "7K3M9Q2X",
+    "device_name": "Ana’s Phone",
+    "platform": "ios",
+    "skb_hex": "1111111111111111111111111111111111111111111111111111111111111111",
+    "ska_hex": "2222222222222222222222222222222222222222222222222222222222222222",
+    "pkb": "BAIX5hfwtkQ5KCePlpmeaaI6TywVK99tbN9m5bgCgtTtGUp968uXcS0t2jyoWqh2Wlb0X8dYWZZS8ol8ZTBuV5Q",
+    "pka": "BNZak5d8qj0bCBhS_1ennkZfFmBXcwS66tUF3TpIWJzzUBheiVNy32Ih6joTdVfkc_3bZ1XwW9UHw8Uz_OnJEoU",
+    "na": "MDEyMzQ1Njc4OTo7PD0-Pw",
+    "nb": "UFFSU1RVVldYWVpbXF1eXw",
+    "ctx_hex": "00000012666c6f636f6e6e6563742d706169722d7631000000013100000010636f6e6e6563742e666c6f2e6265737400000018303132333435363738396162636465663031323334353637000000106665646362613938373635343332313000000008374b334d395132580000000d416e61e28099732050686f6e6500000003696f73",
+    "commit_hex": "220abebf12082473fa2bcff4cdf06beb4c0107ca4169eb6c0059e0a95a0ce09c",
+    "t_hex": "f1884495142308a24c08c514f639937c9da5b505a84553df47086d5610267279",
+    "sas": "992211",
+    "z_hex": "ccfc261f58193c98ca4ad4a53bbac6f0ee29bc4d48438090446908622ca79af6",
+    "w_hex": "e608f08bc8da7327649f5cadc1d208b0a316c61a3c7a6d1f5ea16c1b62d8d53e",
+    "k_dev_hex": "707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f",
+    "key_id": "7gcLKUABFe4",
+    "wrap_aad_hex": "0000000577726170320000001830313233343536373839616263646566303132333435363700000010666564636261393837363534333231300000000b3767634c4b554142466534",
+    "wrap_nonce_hex": "909192939495969798999a9b",
+    "wrapped_key": "kJGSk5SVlpeYmZqbuu_bmZYqcVZwxn2ZV4eKH5gBQ6KTwovIXFh7qYyceb3aIJSxf39EJp_Hu0W4x0qA"
+  },
+  "qr": {
+    "store_id": "0123456789abcdef01234567",
+    "p_hex": "b0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecf",
+    "k_dev_hex": "707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f",
+    "key_id": "7gcLKUABFe4",
+    "salt_hex": "000000183031323334353637383961626364656630313233343536370000000b3767634c4b554142466534",
+    "w_hex": "0107fec4dbfb5e1640fd0d0c7a023d622baf1227137053c7d60cf8d78b49d274",
+    "aad_hex": "0000000477726170000000183031323334353637383961626364656630313233343536370000000b3767634c4b554142466534",
+    "wrapped_key": "wMHCw8TFxsfIycrLzCiXHVAEkXE2LpYtSwXMAPnQ_tHBffOXfYnFg-5wi8LApMxCrVw-R1c1mATEWoUa"
+  },
+  "report": {
+    "store_id": "0123456789abcdef01234567",
+    "device_id": "fedcba9876543210",
+    "key_id": "7gcLKUABFe4",
+    "rid": "0NHS09TV1tfY2drb3N3e3w",
+    "query": {
+      "view": "sales",
+      "date": "2026-12-04",
+      "limit": 10
+    },
+    "canonical_query": "date=2026-12-04&limit=10&view=sales",
+    "aad_hex": "00000004726570310000001830313233343536373839616263646566303132333435363700000010666564636261393837363534333231300000000b3767634c4b55414246653400000016304e4853303954563174665932647262334e33653377000000207c7f65f441da6e4f02aeb86a960d37a6ab5050760ace68814d41c689832fe267",
+    "k_dev_hex": "707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f",
+    "nonce": "4OHi4-Tl5ufo6err",
+    "plaintext": "{\"result\":{\"report_contract_version\":1,\"basis\":\"daily-sales-export\",\"meta\":{\"generated_at\":\"2026-12-04T10:00:00.000Z\"},\"total\":1234.5}}",
+    "ct": "LgWLaWGIxa2tbWBJoTwRGPbTzItT95o0yT9HQoPTFTByL9XYgLhkMpJQBhRDLBpI_29WjVpxR1OqpkLjRC9RDtxNa9ke7TR0OCLtBK9FsEHH7R8TIdKehTFOVsOHKaB2TLpN4pJQn969n1oBp-f1X1SFdy9xSiTwC3RxvXw-Ru9zJhBi_CECUv1UqqYthFTSXOmDDT6_gw"
+  }
+}

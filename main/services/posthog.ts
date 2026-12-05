@@ -116,7 +116,7 @@ const API_FAILURE_WINDOW_MS = 60 * 60_000;
 /** Cloud routes fail for every store without a cloud subscription, and the sidebar polls them. */
 const CLOUD_ROUTE_PREFIX = '/api/settings/cloud';
 /** These answer 502 or 503 when a remote host is unreachable, which is normal while offline. */
-const OFFLINE_GATEWAY_ROUTES = ['/api/products/fetch-url', '/api/mobile/devices'];
+const OFFLINE_GATEWAY_ROUTES = ['/api/products/fetch-url'];
 const apiFailureSentAt = new Map<string, number>();
 /** Reports already sent, so a delivery retry does not send the same window twice. */
 const sentOperationReports = new Set<string>();

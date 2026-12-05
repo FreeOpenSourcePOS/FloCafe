@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import Database from 'better-sqlite3';
 import {
   GOOGLE_DRIVE_PRIVATE_SETTING_KEYS,
+  DROPBOX_PRIVATE_SETTING_KEYS,
   backfillWhatsAppMessageAttempts,
   captureKitchenStationSecurityState,
   captureKdsEnabledSetting,
@@ -9,6 +10,7 @@ import {
   captureUserSecurityState,
   captureUserStationSecurityState,
   clearGoogleDriveRestoreBinding,
+  clearDropboxRestoreBinding,
   getDatabase,
   getDbPath,
   createBackup,
@@ -46,7 +48,11 @@ import { asyncHandler } from '../middleware/async-handler';
 import { getHttpRequestSignal, trackHttpRequestWork } from '../shutdown';
 import { parsePhoneE164 } from '../lib/phone';
 import { randomUUID } from 'node:crypto';
-import { googleDrive } from '../services/google-drive';
+import {
+  completeCloudBackupDatabaseRestore,
+  prepareCloudBackupForDatabaseRestore,
+  releaseCloudBackupDatabaseRestore,
+} from '../services/cloud-backup';
 import {
   consumeRestoreFileSelection,
   peekRestoreFileSelection,
@@ -66,11 +72,19 @@ const EXPORT_SETTINGS_REDACT = new Set([
   'cloud_pos_hash',
   'mobile_pairing_code',
   'mobile_pairing_code_expires_at',
+  // FloConnect identity belongs to one installation; its credential lives in this computer's secure storage.
+  'connect_enabled',
+  'connect_server_url',
+  'connect_store_id',
+  'connect_enrolled_origin',
+  'connect_claim_log',
+  'connect_stop',
   // Token used to poll pending cloud account-deletion requests.
   'cloud_deletion_status_token',
   // Redact legacy error strings from exported settings.
   'cloud_last_error',
   ...GOOGLE_DRIVE_PRIVATE_SETTING_KEYS,
+  ...DROPBOX_PRIVATE_SETTING_KEYS,
 ]);
 
 // User columns stripped from export — hashes must never leave the server.
@@ -225,7 +239,7 @@ router.post(
     if (!data || !data.data || typeof data.data !== 'object') {
       return res.status(400).json({ error: 'Invalid import file format' });
     }
-    await googleDrive.prepareForDatabaseRestore();
+    await prepareCloudBackupForDatabaseRestore();
     try {
       return await withDatabaseMaintenanceLock(async (signal) => {
         try {
@@ -715,6 +729,7 @@ router.post(
               }
               throwIfDatabaseMaintenanceAborted(signal);
               clearGoogleDriveRestoreBinding(db);
+              clearDropboxRestoreBinding(db);
               executeSequenceRepair(db);
               db.prepare(`
                 INSERT INTO settings (key, value, updated_at) VALUES ('sequence_repair_completed_at', ?, ?)
@@ -735,7 +750,7 @@ router.post(
                 },
               });
               db.exec('COMMIT');
-              const cleanup = googleDrive.completeDatabaseRestore();
+              const cleanup = completeCloudBackupDatabaseRestore();
               try {
                 clearUserAuthCache();
                 clearInMemoryRevokedTokens();
@@ -775,7 +790,7 @@ router.post(
         }
       }, getHttpRequestSignal(req));
     } finally {
-      googleDrive.releaseDatabaseRestore();
+      releaseCloudBackupDatabaseRestore();
     }
   }),
 );
@@ -934,7 +949,7 @@ export async function handleRestoreFromPickedFile(req: Request, res: Response) {
   const versionMismatch = backupVersion !== currentVersion;
 
   const actor = captureAuditActor((req as Request & { user?: { userId?: string } }).user?.userId);
-  await googleDrive.prepareForDatabaseRestore();
+  await prepareCloudBackupForDatabaseRestore();
   try {
     const restoreResult = await withDatabaseMaintenanceLock(
       (signal) => restoreBackup(backupPath, !versionMismatch, signal),
@@ -943,7 +958,7 @@ export async function handleRestoreFromPickedFile(req: Request, res: Response) {
     if (!restoreResult.success) {
       return res.status(422).json({ error: restoreResult.error || 'Restore failed' });
     }
-    const cleanup = googleDrive.completeDatabaseRestore();
+    const cleanup = completeCloudBackupDatabaseRestore();
     clearUserAuthCache();
     clearInMemoryRevokedTokens();
     clearJWTSecretCache();
@@ -969,7 +984,7 @@ export async function handleRestoreFromPickedFile(req: Request, res: Response) {
     console.error('[DB Restore] Error:', error);
     res.status(500).json({ error: 'Restore failed' });
   } finally {
-    googleDrive.releaseDatabaseRestore();
+    releaseCloudBackupDatabaseRestore();
   }
 }
 

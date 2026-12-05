@@ -72,5 +72,21 @@
   "reason.kitchen_busy": "آشپزخانه شلوغ است",
   "reason.closed": "ما بسته‌ایم",
   "reason.invalid_order": "مشکلی در سفارش بود",
-  "reason.other": "لطفاً از کارکنان بپرسید"
+  "reason.other": "لطفاً از کارکنان بپرسید",
+  "payNow": "همین حالا بپردازید",
+  "paymentChoice": "پرداخت",
+  "payLaterChoice": "بعداً در رستوران بپردازید",
+  "manualChoice": "{name} (رستوران تأیید می‌کند)",
+  "manualTitle": "مبلغ {amount} را بپردازید",
+  "manualHint": "با اطلاعات بالا پرداخت کنید و سپس شناسه پرداخت خود را وارد کنید. رستوران پیش از پرداخت‌شده دانستن سفارش آن را بررسی می‌کند.",
+  "manualOpenLink": "باز کردن پیوند پرداخت",
+  "manualQrAlt": "کد QR پرداخت",
+  "manualReference": "شناسه پرداخت",
+  "manualSend": "پرداخت کردم",
+  "manualSent": "سپاس. رستوران شناسه پرداخت {reference} را بررسی می‌کند.",
+  "err.reference": "شناسه پرداخت خود را وارد کنید (۳ تا ۶۴ حرف یا رقم).",
+  "err.reference_used": "این شناسه قبلاً استفاده شده است.",
+  "err.payment_closed": "این پرداخت دیگر باز نیست. لطفاً از کارکنان بپرسید.",
+  "addonMaximum": "حداکثر افزودنی: {count}",
+  "groupMaximum": "گروه افزودنی‌ها پر است"
 }

@@ -72,5 +72,21 @@
   "reason.kitchen_busy": "Jikoni kuna shughuli nyingi",
   "reason.closed": "Tumefunga",
   "reason.invalid_order": "Kulikuwa na tatizo kwenye agizo",
-  "reason.other": "Tafadhali uliza mfanyakazi"
+  "reason.other": "Tafadhali uliza mfanyakazi",
+  "payNow": "Lipa sasa",
+  "paymentChoice": "Malipo",
+  "payLaterChoice": "Lipa baadaye mgahawani",
+  "manualChoice": "{name} (mgahawa unathibitisha)",
+  "manualTitle": "Lipa {amount}",
+  "manualHint": "Lipa kwa maelezo yaliyo juu, kisha weka kumbukumbu ya malipo yako. Mgahawa huikagua kabla agizo kuhesabiwa kuwa limelipwa.",
+  "manualOpenLink": "Fungua kiungo cha malipo",
+  "manualQrAlt": "Msimbo wa QR wa malipo",
+  "manualReference": "Kumbukumbu ya malipo",
+  "manualSend": "Nimelipa",
+  "manualSent": "Asante. Mgahawa utakagua kumbukumbu ya malipo {reference}.",
+  "err.reference": "Weka kumbukumbu ya malipo yako (herufi au tarakimu 3 hadi 64).",
+  "err.reference_used": "Kumbukumbu hii tayari imetumika.",
+  "err.payment_closed": "Malipo haya hayako wazi tena. Tafadhali muulize mhudumu.",
+  "addonMaximum": "Kiwango cha juu cha nyongeza: {count}",
+  "groupMaximum": "Kundi la nyongeza limejaa"
 }

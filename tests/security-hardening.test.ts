@@ -42,7 +42,6 @@ const { authRoutes, getJWTSecret } = require('../main/routes/auth');
 const { orderRoutes } = require('../main/routes/orders');
 const { settingsRoutes } = require('../main/routes/settings');
 const { registerRoutes } = require('../main/routes');
-const { setCachedPairingCode } = require('../main/db');
 
 function seedUser(db: any, id: string, role: string, email: string, categoryIds?: string[]) {
   db.prepare(`
@@ -503,46 +502,24 @@ async function main() {
     'bulk settings returns empty string when mobile_pairing_code is empty',
   );
 
-  // ── Dedicated mobile pairing endpoint remains reachable for mobile-access.manage ─
+  // ── FloConnect status stays reachable only with cloud.manage or mobile-access.manage ─
   const registeredApp = createApp({});
   registerRoutes(registeredApp);
-  const syntheticPairingExpiry = new Date(Date.now() + 60 * 60 * 1000).toISOString();
-  setCachedPairingCode(syntheticPairingCode, syntheticPairingExpiry);
 
-  const defaultServerDedicatedPairing = await request(registeredApp)
-    .get('/api/mobile/pairing-code')
+  const defaultServerConnectStatus = await request(registeredApp)
+    .get('/api/connect/status')
     .set(waiterAuth);
   assertEqualOrThrow(
-    defaultServerDedicatedPairing.status,
+    defaultServerConnectStatus.status,
     403,
-    'default server cannot access dedicated /api/mobile/pairing-code route',
-  );
-  assertOrThrow(
-    !JSON.stringify(defaultServerDedicatedPairing.body).includes(syntheticPairingCode),
-    'dedicated pairing denial omits pairing code',
+    'default server cannot read /api/connect/status',
   );
 
-  const ownerDedicatedPairing = await request(registeredApp)
-    .get('/api/mobile/pairing-code')
-    .set(ownerAuth);
-  assertEqualOrThrow(
-    ownerDedicatedPairing.status,
-    200,
-    'owner can access dedicated /api/mobile/pairing-code route',
-  );
+  const ownerConnectStatus = await request(registeredApp).get('/api/connect/status').set(ownerAuth);
+  assertEqualOrThrow(ownerConnectStatus.status, 200, 'owner can read /api/connect/status');
   assertOrThrow(
-    ownerDedicatedPairing.body?.pairing_code === syntheticPairingCode,
-    'owner dedicated pairing route returns cached synthetic pairing code',
-  );
-  assertEqualOrThrow(
-    ownerDedicatedPairing.body?.expires_at,
-    syntheticPairingExpiry,
-    'owner dedicated pairing route returns cached expiry',
-  );
-  assertOrThrow(
-    typeof ownerDedicatedPairing.body?.qr_data_url === 'string' &&
-      ownerDedicatedPairing.body.qr_data_url.startsWith('data:image/png;base64,'),
-    'owner dedicated pairing route returns QR data URL',
+    ownerConnectStatus.body?.enabled === false && ownerConnectStatus.body?.pairing === null,
+    'FloConnect is off by default and shows no pairing secret',
   );
 
   db.prepare(`
@@ -551,22 +528,23 @@ async function main() {
     VALUES ('security-server', 'mobile-access.manage', 'allow', 'security-owner', ?, ?)
   `).run(now(), now());
 
-  const grantedServerDedicatedPairing = await request(registeredApp)
-    .get('/api/mobile/pairing-code')
+  const grantedServerConnectStatus = await request(registeredApp)
+    .get('/api/connect/status')
     .set(waiterAuth);
   assertEqualOrThrow(
-    grantedServerDedicatedPairing.status,
+    grantedServerConnectStatus.status,
     200,
-    'server with database-granted mobile-access.manage can access dedicated pairing route',
+    'server with database-granted mobile-access.manage can read /api/connect/status',
   );
-  assertOrThrow(
-    grantedServerDedicatedPairing.body?.pairing_code === syntheticPairingCode,
-    'granted server dedicated pairing route returns cached synthetic pairing code',
-  );
+
+  const grantedServerEnable = await request(registeredApp)
+    .put('/api/connect/enabled')
+    .set(waiterAuth)
+    .send({ enabled: true });
   assertEqualOrThrow(
-    grantedServerDedicatedPairing.body?.expires_at,
-    syntheticPairingExpiry,
-    'granted server dedicated pairing route returns cached expiry',
+    grantedServerEnable.status,
+    403,
+    'mobile-access.manage alone cannot turn FloConnect on',
   );
 
   const grantedServerScalarSettings = await request(registeredApp)

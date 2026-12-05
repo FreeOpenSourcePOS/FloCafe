@@ -100,6 +100,7 @@ export async function injectElectronFixture(
       electron: 'fixture',
       node: 'fixture',
       platform: config.platform ?? 'darwin',
+      isStoreBuild: false,
     };
     const updateStatus: UpdateStatus = { status: 'dev-mode' };
     const healthReport: HealthCheckReport = {

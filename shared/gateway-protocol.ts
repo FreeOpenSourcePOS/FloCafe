@@ -3,7 +3,7 @@
  * the reference gateway in `gateway/` and the settings screen. The written
  * specification is docs/reference/gateway-protocol.md.
  */
-import type { ChannelOrderSubmission } from './channel-orders';
+import type { ChannelOrderSubmission, ManualPaymentInstructions } from './channel-orders';
 import type { AssistKind, OrderingSiteSettings } from './table-qr';
 
 export const GATEWAY_PROTOCOL_VERSION = 1;
@@ -79,6 +79,8 @@ export type GatewayMessages = {
   'api.request': ApiRequestPayload;
   'table.assist': AssistRequest;
   'image.get': ImageRequest;
+  'webhook.forward': WebhookForwardPayload;
+  'payment.claim': PaymentClaimPayload;
   ping: Record<string, never>;
 };
 
@@ -99,6 +101,8 @@ export const GATEWAY_MESSAGE_TYPES = [
   'api.request',
   'table.assist',
   'image.get',
+  'webhook.forward',
+  'payment.claim',
   'ping',
 ] as const satisfies readonly GatewayMessageType[];
 
@@ -144,6 +148,12 @@ export type PublicStore = {
   timezone: string;
   language: string;
   ordering: PublicOrdering;
+  payments: {
+    pay_now: boolean;
+    provider_id: string | null;
+    /** Manual-confirm methods the customer may choose; never an automatic payment. */
+    manual_methods: { id: string; name: string }[];
+  };
   /** SHA-256 of the counter code's token, or null when there is none. */
   counter_token_hash: string | null;
 };
@@ -180,7 +190,13 @@ export type PublicProduct = {
   sort_order: number;
 };
 
-export type PublicAddon = { id: string; name: string; price: number; available: boolean };
+export type PublicAddon = {
+  id: string;
+  name: string;
+  price: number;
+  available: boolean;
+  max_quantity: number | null;
+};
 
 export type PublicAddonGroup = {
   id: string;
@@ -261,6 +277,19 @@ export type SubmitReply = {
   /** Status of the inbox order: `pending_review`, or `accepted` when taken automatically. */
   status: string;
   duplicate: boolean;
+  checkout_url?: string;
+  expires_at?: string;
+  manual_payment?: ManualPaymentInstructions;
+};
+
+/** The customer says they paid through a Manual-confirm method. The POS never treats it as payment. */
+export type PaymentClaimPayload = { gateway_order_id: string; reference: string };
+export type PaymentClaimReply = { claimed: true; reference: string; expires_at: string };
+
+export type WebhookForwardPayload = {
+  provider_id: string;
+  body_base64: string;
+  headers: Record<string, string | string[]>;
 };
 
 export type ApiRequestPayload = {

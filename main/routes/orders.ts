@@ -616,6 +616,7 @@ export function resolveItemAddons(
           addon_group_is_active: number | null;
           track_inventory: number | null;
           stock_quantity: number | null;
+          max_quantity: number | null;
         }
       | undefined;
     if (!catalog) {
@@ -637,6 +638,16 @@ export function resolveItemAddons(
       throw Object.assign(
         new Error(`Invalid add-on quantity for "${catalog.name}": must be a positive integer`),
         { statusCode: 400, diagnosticCode: 'ADDON_QUANTITY_INVALID' },
+      );
+    }
+    // Counted across entries, so repeating an add-on id cannot exceed its cap.
+    const requestedQuantity = (addonQuantities.get(catalog.id) || 0) + quantity;
+    if (catalog.max_quantity !== null && requestedQuantity > catalog.max_quantity) {
+      throw Object.assign(
+        new Error(
+          `Add-on "${catalog.name}" exceeds its maximum quantity (${catalog.max_quantity})`,
+        ),
+        { statusCode: 400, diagnosticCode: 'ADDON_MAX_QUANTITY_EXCEEDED' },
       );
     }
 
@@ -2344,7 +2355,10 @@ router.post(
             }
           }
         }
-        if (isOnPayment) {
+        const prepaid =
+          (req as { internalInvocation?: boolean }).internalInvocation === true &&
+          req.get('X-Flo-Channel-Prepaid') === '1';
+        if (isOnPayment && !prepaid) {
           const setting = db
             .prepare("SELECT value FROM settings WHERE key = 'multi_counter_enabled'")
             .get() as { value: string } | undefined;

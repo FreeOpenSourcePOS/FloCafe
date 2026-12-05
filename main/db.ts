@@ -601,6 +601,29 @@ export const GOOGLE_DRIVE_PRIVATE_SETTING_KEYS = [
   'google_drive_menu_web_view_link',
 ];
 
+export const DROPBOX_PRIVATE_SETTING_KEYS = [
+  'dropbox_account_id',
+  'dropbox_account_email',
+  'dropbox_account_name',
+  'dropbox_used_bytes',
+  'dropbox_allocated_bytes',
+  'dropbox_last_attempt_at',
+  'dropbox_last_backup_at',
+  'dropbox_last_backup_status',
+  'dropbox_last_error_code',
+  'dropbox_consecutive_failures',
+  'dropbox_job',
+  'dropbox_last_automatic_reason',
+];
+
+export function clearDropboxRestoreBinding(dbInstance: Database.Database = db): void {
+  const placeholders = DROPBOX_PRIVATE_SETTING_KEYS.map(() => '?').join(', ');
+  dbInstance
+    .prepare(`DELETE FROM settings WHERE key IN (${placeholders})`)
+    .run(...DROPBOX_PRIVATE_SETTING_KEYS);
+  settingsRevision += 1;
+}
+
 export function clearGoogleDriveRestoreBinding(dbInstance: Database.Database = db): void {
   const placeholders = GOOGLE_DRIVE_PRIVATE_SETTING_KEYS.map(() => '?').join(', ');
   dbInstance
@@ -2444,6 +2467,8 @@ function initializeDatabase(
   skipPreMigrationBackup: boolean,
 ): void {
   if (databaseShutdownRequested && !allowDuringShutdown) throw createDatabaseShutdownError();
+  // Close any prior handle so re-initialization never leaks an open WAL/SHM connection.
+  closeDatabase();
   const dbPath = getDbPath();
   const backupDir = getBackupDir();
 
@@ -2532,20 +2557,6 @@ export function ensureCloudIdentity(): { posHash: string; deviceSecret: string }
 
   insertSettingIfMissing('cloud_device_created_at', now());
   return { posHash, deviceSecret };
-}
-
-/** Locally-cached RevFlo pairing code (plaintext) — FloAdmin only ever returns it once. */
-export function getCachedPairingCode(): { code: string; expiresAt: string } | null {
-  const code = getSettingValue('mobile_pairing_code');
-  const expiresAt = getSettingValue('mobile_pairing_code_expires_at');
-  if (!code || !expiresAt) return null;
-  if (new Date(expiresAt).getTime() <= Date.now()) return null;
-  return { code, expiresAt };
-}
-
-export function setCachedPairingCode(code: string, expiresAt: string): void {
-  upsertSetting('mobile_pairing_code', code);
-  upsertSetting('mobile_pairing_code_expires_at', expiresAt);
 }
 
 /** Random UUID, generated once and persisted — never derived from store/device identity. */
@@ -2955,6 +2966,10 @@ function autoRepairDefaultPrinter(): void {
   } catch (err: any) {
     console.error('[DB] autoRepairDefaultPrinter failed:', err.message);
   }
+}
+
+export function isDatabaseOpen(): boolean {
+  return Boolean(db);
 }
 
 export function getDatabase(): Database.Database {
@@ -4696,6 +4711,7 @@ export function restoreCompatibleBackupForDowngrade(
         }
         invalidateIntegrationCredentials(freshDb);
         clearGoogleDriveRestoreBinding(freshDb);
+        clearDropboxRestoreBinding(freshDb);
         const rotatedJwtSecret = crypto.randomBytes(32).toString('hex');
         const credentialTimestamp = now();
         freshDb
@@ -6594,6 +6610,7 @@ export function restoreBackup(
           .prepare("DELETE FROM settings WHERE key LIKE 'mobile\\_pairing\\_code%' ESCAPE '\\'")
           .run();
         clearGoogleDriveRestoreBinding(freshDb);
+        clearDropboxRestoreBinding(freshDb);
         executeSequenceRepair(freshDb);
         freshDb
           .prepare(`
@@ -10683,7 +10700,74 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
       `);
     },
   },
+  {
+    version: 138,
+    name: 'add_addon_max_quantity',
+    up: () => {
+      const columns = db.prepare('PRAGMA table_info(addons)').all() as { name: string }[];
+      if (!columns.some((column) => column.name === 'max_quantity')) {
+        db.exec('ALTER TABLE addons ADD COLUMN max_quantity INTEGER DEFAULT NULL');
+      }
+    },
+  },
+  {
+    version: 139,
+    name: 'add_online_payments',
+    up: () => createOnlinePaymentSchema(db),
+  },
 ];
+
+/** Hosted-checkout attempts, deduped provider events, and owner-configured Manual-confirm methods. */
+function createOnlinePaymentSchema(target: Database.Database): void {
+  target.exec(`
+    CREATE TABLE IF NOT EXISTS online_payment_attempts (
+      id TEXT PRIMARY KEY,
+      channel_order_id TEXT NOT NULL REFERENCES channel_orders(id),
+      provider_id TEXT NOT NULL,
+      provider_reference TEXT NOT NULL UNIQUE,
+      amount_minor TEXT NOT NULL,
+      currency TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('pending', 'succeeded', 'failed', 'expired', 'refunded', 'needs_attention')),
+      checkout_url TEXT,
+      expires_at TEXT NOT NULL,
+      last_checked_at TEXT,
+      provider_event_id TEXT,
+      refund_reference TEXT,
+      last_error TEXT,
+      customer_reference TEXT,
+      claimed_at TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_online_payment_attempts_open
+      ON online_payment_attempts(status, expires_at);
+    CREATE INDEX IF NOT EXISTS idx_online_payment_attempt_channel
+      ON online_payment_attempts(channel_order_id, created_at);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_online_payment_customer_reference
+      ON online_payment_attempts(customer_reference COLLATE NOCASE)
+      WHERE customer_reference IS NOT NULL AND status IN ('pending', 'succeeded');
+    CREATE TABLE IF NOT EXISTS online_payment_events (
+      provider_id TEXT NOT NULL,
+      event_id TEXT NOT NULL,
+      received_at TEXT NOT NULL,
+      processed_at TEXT,
+      PRIMARY KEY (provider_id, event_id)
+    );
+    CREATE TABLE IF NOT EXISTS manual_payment_methods (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      instructions TEXT NOT NULL DEFAULT '',
+      payment_url TEXT,
+      qr_kind TEXT NOT NULL DEFAULT 'none',
+      qr_account TEXT,
+      qr_payee_name TEXT,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      enabled INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+  `);
+}
 
 /** Printed table codes, and customers asking staff for help from the ordering page. */
 function createTableQrSchema(target: Database.Database): void {
@@ -10878,12 +10962,16 @@ function createIntegrationSchema(target: Database.Database): void {
 
 /**
  * A replaced database may carry keys the owner has since revoked, so keys and
- * webhook secrets stop working and webhooks wait for a new secret.
+ * webhook secrets stop working and webhooks wait for a new secret. Pay now is
+ * switched off; provider keys live outside the database and are not restored.
  */
 export function invalidateIntegrationCredentials(target: Database.Database): void {
   const tables = new Set(getTables(target));
   if (tables.has('settings')) {
     target.prepare("DELETE FROM settings WHERE key LIKE 'gateway\\_%' ESCAPE '\\'").run();
+    // Pay now stays off until the owner confirms the provider keys on this installation.
+    target.prepare("UPDATE settings SET value = '0' WHERE key = 'online_payment_enabled'").run();
+    target.prepare("DELETE FROM settings WHERE key LIKE 'connect\\_%' ESCAPE '\\'").run();
   }
   for (const table of ['api_keys', 'integration_idempotency', 'webhook_deliveries']) {
     if (tables.has(table)) target.prepare(`DELETE FROM ${table}`).run();
@@ -11244,6 +11332,7 @@ function createSchema(): void {
       addon_group_id TEXT NOT NULL,
       name TEXT NOT NULL,
       price REAL NOT NULL DEFAULT 0,
+      max_quantity INTEGER DEFAULT NULL,
       tax_category_id TEXT DEFAULT NULL,
       tax_behavior TEXT DEFAULT 'country_default',
       inherit_parent_tax_category INTEGER DEFAULT 1,

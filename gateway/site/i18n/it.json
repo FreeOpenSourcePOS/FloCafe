@@ -72,5 +72,21 @@
   "reason.kitchen_busy": "La cucina è occupata",
   "reason.closed": "Siamo chiusi",
   "reason.invalid_order": "C’è stato un problema con l’ordine",
-  "reason.other": "Chiedi a un membro del personale"
+  "reason.other": "Chiedi a un membro del personale",
+  "payNow": "Paga ora",
+  "paymentChoice": "Pagamento",
+  "payLaterChoice": "Paga dopo al ristorante",
+  "manualChoice": "{name} (confermato dal ristorante)",
+  "manualTitle": "Paga {amount}",
+  "manualHint": "Paga con i dati indicati, poi inserisci il riferimento del pagamento. Il ristorante lo verifica prima di considerare l'ordine pagato.",
+  "manualOpenLink": "Apri il link di pagamento",
+  "manualQrAlt": "Codice QR di pagamento",
+  "manualReference": "Riferimento del pagamento",
+  "manualSend": "Ho pagato",
+  "manualSent": "Grazie. Il ristorante verificherà il riferimento di pagamento {reference}.",
+  "err.reference": "Inserisci il riferimento del pagamento (da 3 a 64 lettere o numeri).",
+  "err.reference_used": "Questo riferimento è già stato usato.",
+  "err.payment_closed": "Questo pagamento non è più aperto. Chiedi al personale.",
+  "addonMaximum": "Massimo di extra: {count}",
+  "groupMaximum": "Il gruppo di extra è al completo"
 }

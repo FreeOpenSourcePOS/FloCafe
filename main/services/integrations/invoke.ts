@@ -56,6 +56,7 @@ export function invokeRoute(
     header: get,
     ip: source.ip,
     socket: source.socket,
+    internalInvocation: true,
     user: { userId: input.userId, role: user?.role },
   };
 
@@ -118,6 +119,7 @@ export function invokeRouteSync(
     header: get,
     ip: source.ip,
     socket: source.socket,
+    internalInvocation: true,
     user: { userId: input.userId, role: user?.role },
   };
   let status = 200;

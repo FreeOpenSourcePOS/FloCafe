@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useId, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { X, CheckCircle2, Percent, Wallet, ChevronDown, Send, Tag, Printer } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import api from '@/lib/api';
@@ -168,8 +168,6 @@ export default function PrepaidCheckoutModal({
   onConfirm,
 }: Props) {
   const cart = useCartStore();
-  const checkoutTitleId = useId();
-  const successTitleId = useId();
   const customer = cart.customer;
   const t = useTranslations('pos');
   const tCommon = useTranslations('common');
@@ -1134,7 +1132,7 @@ export default function PrepaidCheckoutModal({
         ref={modalRef}
         role="dialog"
         aria-modal="true"
-        aria-labelledby={successTitleId}
+        aria-labelledby="prepaid-checkout-success-title"
         data-testid="prepaid-checkout-modal"
         className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
       >
@@ -1145,7 +1143,7 @@ export default function PrepaidCheckoutModal({
           <div className="mx-auto flex size-14 items-center justify-center rounded-full border border-emerald-500/30 bg-emerald-500/12 text-emerald-600 ring-4 ring-emerald-500/10 dark:text-emerald-400">
             <CheckCircle2 size={32} />
           </div>
-          <p id={successTitleId} className="text-lg font-semibold text-foreground">
+          <p id="prepaid-checkout-success-title" className="text-lg font-semibold text-foreground">
             {success.pointsEarned > 0
               ? t('paymentRecordedWithPoints', { points: success.pointsEarned })
               : t('paymentRecorded')}
@@ -1405,7 +1403,7 @@ export default function PrepaidCheckoutModal({
       ref={modalRef}
       role="dialog"
       aria-modal="true"
-      aria-labelledby={checkoutTitleId}
+      aria-labelledby="prepaid-checkout-modal-title"
       data-testid="prepaid-checkout-modal"
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-3"
     >
@@ -1415,7 +1413,7 @@ export default function PrepaidCheckoutModal({
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
               <h2
-                id={checkoutTitleId}
+                id="prepaid-checkout-modal-title"
                 className="shrink-0 text-base font-bold tracking-tight text-foreground sm:text-lg"
               >
                 {t('checkout')}

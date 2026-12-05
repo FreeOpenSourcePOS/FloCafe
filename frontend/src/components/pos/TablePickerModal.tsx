@@ -1,6 +1,5 @@
 'use client';
 
-import { useId } from 'react';
 import { X } from 'lucide-react';
 import type { Table } from '@/lib/types';
 import { useHeldOrdersStore } from '@/store/held-orders';
@@ -63,7 +62,6 @@ export default function TablePickerModal({
   onHoldTable,
   onClose,
 }: Props) {
-  const titleId = useId();
   const heldOrders = useHeldOrdersStore();
   const t = useTranslations('pos');
 
@@ -95,12 +93,12 @@ export default function TablePickerModal({
     <div
       role="dialog"
       aria-modal="true"
-      aria-labelledby={titleId}
+      aria-labelledby="table-picker-modal-title"
       className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
     >
       <div className="bg-card rounded-2xl p-6 w-full max-w-lg max-h-[80vh] overflow-y-auto">
         <div className="flex justify-between items-center mb-4">
-          <h2 id={titleId} className="text-lg font-bold">
+          <h2 id="table-picker-modal-title" className="text-lg font-bold">
             {t('selectTable')}
           </h2>
           <button

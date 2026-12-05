@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useId, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { X, ShoppingCart, Users, Printer, Loader2, ArrowRightLeft, Pencil } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import TaxBreakdown from '@/components/pos/TaxBreakdown';
@@ -60,7 +60,6 @@ export default function TableCheckoutModal({
   onRegisterDismissHandler,
   tables,
 }: Props) {
-  const titleId = useId();
   const t = useTranslations('pos');
   const tOrders = useTranslations('orders');
   const tTables = useTranslations('tables');
@@ -430,14 +429,17 @@ export default function TableCheckoutModal({
       <div
         role="dialog"
         aria-modal="true"
-        aria-labelledby={titleId}
+        aria-labelledby="table-checkout-modal-title"
         className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
       >
         <div className="bg-card border border-border/80 shadow-xl rounded-2xl w-full max-w-md max-h-[85vh] flex flex-col overflow-hidden dark:border-white/10">
           <div className="flex justify-between items-start gap-3 px-5 py-4 border-b border-border/80 dark:border-white/10">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 id={titleId} className="text-lg font-bold tracking-tight text-foreground">
+                <h2
+                  id="table-checkout-modal-title"
+                  className="text-lg font-bold tracking-tight text-foreground"
+                >
                   {table.name}
                 </h2>
                 <span

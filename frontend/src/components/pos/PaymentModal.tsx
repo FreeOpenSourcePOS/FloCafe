@@ -1,7 +1,7 @@
 'use client';
 
 import { classifyTransportFailure } from '@/lib/transport-failure';
-import { useState, useEffect, useId, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   X,
   Wallet,
@@ -221,7 +221,6 @@ export default function PaymentModal({
   onPrintBill,
   reservePrintWindow,
 }: Props) {
-  const titleId = useId();
   const remaining = Number(bill.balance);
   const cartCustomerId = useCartStore((s) => s.customerId);
   const selectedCustomer = useCartStore((s) => s.customer);
@@ -2690,7 +2689,7 @@ export default function PaymentModal({
       ref={modalRef}
       role="dialog"
       aria-modal="true"
-      aria-labelledby={titleId}
+      aria-labelledby="payment-modal-title"
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-3"
     >
       <div className="flex h-[calc(100dvh-0px)] w-full flex-col overflow-hidden border-border bg-background shadow-2xl sm:h-[min(94dvh,920px)] sm:max-w-[min(1440px,calc(100vw-24px))] sm:rounded-2xl sm:border dark:border-white/12">
@@ -2698,7 +2697,7 @@ export default function PaymentModal({
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-card/85 px-4 py-2.5 sm:px-5 [@media(max-height:660px)]:py-1.5 dark:bg-card/55">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
             <h2
-              id={titleId}
+              id="payment-modal-title"
               className="shrink-0 text-base font-bold tracking-tight text-foreground sm:text-lg"
             >
               {t('payment')}

@@ -9,7 +9,14 @@ import {
   TOUR_EXEMPTIONS,
   tourForRoute,
 } from '../frontend/src/lib/tour/tours';
-import { effectiveMode, isStepDone, resolveSteps } from '../frontend/src/lib/tour/engine';
+import {
+  effectiveMode,
+  isStepDone,
+  readProgress,
+  resolveSteps,
+  routeSettled,
+  writeProgress,
+} from '../frontend/src/lib/tour/engine';
 
 const ROOT = path.resolve(__dirname, '..');
 const SRC = path.join(ROOT, 'frontend/src');
@@ -145,5 +152,105 @@ assert.equal(
   false,
   'a stray click does not complete practice',
 );
+
+// A step that targets a route waits for the pathname that route settles on, including redirects.
+assert.equal(routeSettled('/orders', '/orders'), true);
+assert.equal(routeSettled('/pos', '/orders'), false, 'the previous page is not the step route');
+assert.equal(routeSettled('/products', '/addon-groups'), true, 'a redirect settles on its target');
+assert.equal(
+  routeSettled('/addon-groups', '/addon-groups'),
+  false,
+  'the redirect page is transient',
+);
+
+// Saved progress is keyed by user and tour; a page tour never erases the full tour's resume point.
+const storage = new Map<string, string>();
+(globalThis as { window?: unknown }).window = {
+  localStorage: {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => void storage.set(key, value),
+    removeItem: (key: string) => void storage.delete(key),
+  },
+};
+writeProgress('1', FULL_TOUR_ID, 'full-orders-page');
+writeProgress('1', 'orders', 'orders-tabs');
+writeProgress('2', FULL_TOUR_ID, 'full-staff-page');
+assert.equal(readProgress('2', FULL_TOUR_ID), 'full-staff-page');
+assert.equal(
+  readProgress('1', FULL_TOUR_ID),
+  'full-orders-page',
+  'another user does not overwrite',
+);
+writeProgress('1', 'orders', null);
+assert.equal(readProgress('1', 'orders'), null);
+assert.equal(
+  readProgress('1', FULL_TOUR_ID),
+  'full-orders-page',
+  'finishing a page tour keeps the full tour',
+);
+assert.equal(readProgress('3', FULL_TOUR_ID), null, 'a new user starts from the top');
+delete (globalThis as { window?: unknown }).window;
+
+// Action steps need the permission that renders their target, not just the page's view permission.
+const stepIds = (id: string, granted: readonly string[]) => {
+  const tour = PAGE_TOURS.find((t) => t.id === id);
+  assert.ok(tour, `tour ${id}`);
+  return resolveSteps(tour, { ...base, can: (p) => granted.includes(p) }).map((step) => step.id);
+};
+assert.ok(!stepIds('tables', ['tables.view']).includes('tables-add'));
+assert.ok(!stepIds('tables', ['tables.view']).includes('tables-edit-layout'));
+assert.ok(stepIds('tables', ['tables.view', 'tables.manage']).includes('tables-edit-layout'));
+assert.ok(!stepIds('staff', ['staff.view']).includes('staff-add'));
+assert.ok(stepIds('staff', ['staff.view', 'staff.operational.manage']).includes('staff-add'));
+assert.ok(!stepIds('expenses', ['expenses.view']).includes('expenses-add'));
+assert.ok(!stepIds('audit', ['audit.view']).includes('audit-export'));
+assert.ok(!stepIds('inventory', ['inventory.view']).includes('inventory-page'));
+assert.ok(
+  stepIds('inventory', ['inventory.view', 'inventory.manage']).includes('inventory-add-supply'),
+);
+assert.ok(
+  !stepIds('kds', ['kitchen.stations.manage']).includes('kds-page'),
+  'kds needs a kitchen session',
+);
+assert.ok(stepIds('kds', ['kitchen.stations.manage', 'kitchen.use']).includes('kds-page'));
+
+// Settings steps mirror the Settings page's tab visibility.
+assert.deepEqual(
+  stepIds('settings', ['settings.manage']),
+  [],
+  'no settings.view, no settings steps',
+);
+const viewOnly = stepIds('settings', ['settings.view']);
+assert.ok(viewOnly.includes('settings-store') && viewOnly.includes('settings-payments'));
+for (const hidden of [
+  'settings-demo',
+  'settings-ai',
+  'settings-data',
+  'settings-appearance',
+  'settings-tax',
+]) {
+  assert.ok(!viewOnly.includes(hidden), `${hidden} is hidden without its permission`);
+}
+assert.ok(!viewOnly.includes('settings-qr-menu'));
+assert.ok(
+  stepIds('settings', ['settings.view', 'google-drive.manage']).includes('settings-qr-menu'),
+);
+const withData = stepIds('settings', ['settings.view', 'database.manage']);
+assert.ok(withData.includes('settings-data-local-backup'));
+assert.ok(withData.includes('settings-data-cloud-backup'));
+assert.ok(
+  !stepIds('settings', ['settings.view', 'settings.manage']).includes('settings-online-payments'),
+);
+
+// Steps on a view-specific control switch to that view first.
+const tableStep = (id: string) =>
+  PAGE_TOURS.find((t) => t.id === 'tables')?.steps.find((s) => s.id === id);
+assert.deepEqual(tableStep('tables-add')?.before, ['tables-view-list']);
+assert.deepEqual(tableStep('tables-edit-layout')?.before, ['tables-view-plan']);
+assert.deepEqual(tableStep('tables-edit-layout')?.after, ['tables-view-list']);
+const addonStep = PAGE_TOURS.find((t) => t.id === 'addon-groups')?.steps.find(
+  (s) => s.id === 'addon-groups-add',
+);
+assert.deepEqual(addonStep?.before, ['products-tab-addons']);
 
 console.log('tour-coverage: ok');

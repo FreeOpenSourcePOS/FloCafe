@@ -1191,7 +1191,7 @@ export default function ProductsPage() {
             <Folder size={16} /> {t('tabCategories')}
           </TabsTrigger>
           {canManageAddons && (
-            <TabsTrigger value="addons">
+            <TabsTrigger value="addons" data-tour="products-tab-addons">
               <Puzzle size={16} /> {t('tabAddonGroups')}
             </TabsTrigger>
           )}

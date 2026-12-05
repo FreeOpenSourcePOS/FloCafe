@@ -11,14 +11,19 @@ interface PageSpec {
   pageTarget?: string;
   what: string;
   when: string;
-  permission?: PermissionId;
+  permission?: PermissionId | readonly PermissionId[];
+  /** Permission for the page body and its action steps when the page opens with less than the nav item. */
+  pagePermission?: PermissionId | readonly PermissionId[];
+  anyPermission?: readonly PermissionId[];
   feature?: TourFeature;
+  pageBefore?: readonly string[];
   extra?: readonly TourStep[];
 }
 
 function pageTour(spec: PageSpec): Tour {
   const slug = spec.route.slice(1);
   const steps: TourStep[] = [];
+  const pagePermission = spec.pagePermission ?? spec.permission;
   if (spec.nav) {
     steps.push({
       id: `${slug}-nav`,
@@ -27,6 +32,7 @@ function pageTour(spec: PageSpec): Tour {
       title: spec.title,
       body: spec.when,
       permission: spec.permission,
+      anyPermission: spec.anyPermission,
       feature: spec.feature,
     });
   }
@@ -36,11 +42,19 @@ function pageTour(spec: PageSpec): Tour {
     route: spec.route,
     title: spec.title,
     body: spec.what,
-    permission: spec.permission,
+    before: spec.pageBefore,
+    permission: pagePermission,
+    anyPermission: spec.anyPermission,
     feature: spec.feature,
   });
   for (const extra of [...(spec.extra ?? []), ...(PAGE_EXTRAS[spec.route] ?? [])]) {
-    steps.push({ route: spec.route, permission: spec.permission, feature: spec.feature, ...extra });
+    steps.push({
+      route: spec.route,
+      permission: pagePermission,
+      anyPermission: spec.anyPermission,
+      feature: spec.feature,
+      ...extra,
+    });
   }
   return { id: slug, title: spec.title, route: spec.route, steps };
 }
@@ -135,12 +149,17 @@ const PAGE_EXTRAS: Record<string, readonly TourStep[]> = {
       target: 'tables-add',
       title: 'Add a table',
       body: 'Create a table and give it a name and number of seats. Only shown in the list view.',
+      permission: 'tables.manage',
+      before: ['tables-view-list'],
     },
     {
       id: 'tables-edit-layout',
       target: 'tables-edit-layout',
       title: 'Edit the layout',
       body: 'Drag tables on the floor plan to match your real room, then save.',
+      permission: 'tables.manage',
+      before: ['tables-view-plan'],
+      after: ['tables-view-list'],
     },
   ],
   '/customers': [
@@ -163,6 +182,7 @@ const PAGE_EXTRAS: Record<string, readonly TourStep[]> = {
       target: 'staff-add',
       title: 'Add a team member',
       body: 'Create a login for someone new and choose their role. You can adjust their permissions afterwards.',
+      permission: 'staff.operational.manage',
     },
   ],
   '/expenses': [
@@ -171,6 +191,7 @@ const PAGE_EXTRAS: Record<string, readonly TourStep[]> = {
       target: 'expenses-add',
       title: 'Record an expense',
       body: 'Log a purchase or bill, with its category and amount, so reports reflect your costs.',
+      permission: 'expenses.manage',
     },
   ],
   '/inventory': [
@@ -236,6 +257,7 @@ const PAGE_EXTRAS: Record<string, readonly TourStep[]> = {
       route: '/products',
       title: 'New add-on group',
       body: 'Start a new group of extras here, such as sizes or toppings.',
+      before: ['products-tab-addons'],
     },
     {
       id: 'addon-groups-multiple',
@@ -243,7 +265,7 @@ const PAGE_EXTRAS: Record<string, readonly TourStep[]> = {
       route: '/products',
       title: 'Several of one add-on',
       body: 'Turn this on when a guest may take the same add-on more than once, such as two extra shots. Leave it off for one-per-order choices.',
-      before: ['addons-add'],
+      before: ['products-tab-addons', 'addons-add'],
       after: ['addon-dialog-close'],
     },
   ],
@@ -273,6 +295,7 @@ const PAGE_EXTRAS: Record<string, readonly TourStep[]> = {
       target: 'audit-export',
       title: 'Export the log',
       body: 'Download the filtered log as a file for records or review.',
+      permission: 'audit.export',
     },
   ],
   '/kds': [
@@ -552,6 +575,34 @@ const SETTINGS_TABS: readonly {
   },
 ];
 
+// Mirrors which tabs the Settings page renders; every other tab shows for any settings.view holder.
+const TAB_ACCESS: Readonly<
+  Record<string, { permission?: PermissionId; anyPermission?: readonly PermissionId[] }>
+> = {
+  demo: { permission: 'demo-mode.manage' },
+  appearance: { permission: 'settings.manage' },
+  tax: { permission: 'tax-packs.view-test' },
+  'qr-menu': { anyPermission: ['catalog.manage', 'google-drive.manage'] },
+  'online-ordering': { permission: 'settings.manage' },
+  customers: { permission: 'customers.create' },
+  'mobile-access': { permission: 'mobile-access.manage' },
+  data: { permission: 'database.manage' },
+  integrations: { permission: 'integrations.manage' },
+  ai: { permission: 'ai.manage' },
+};
+
+function settingsAccess(
+  tab: string,
+  own?: PermissionId | readonly PermissionId[],
+): Pick<TourStep, 'permission' | 'anyPermission'> {
+  const access = TAB_ACCESS[tab];
+  const ownList = own ? (Array.isArray(own) ? own : [own]) : [];
+  return {
+    permission: ['settings.view', ...(access?.permission ? [access.permission] : []), ...ownList],
+    anyPermission: access?.anyPermission,
+  };
+}
+
 const settingsTour: Tour = {
   id: 'settings',
   title: 'Settings',
@@ -588,12 +639,14 @@ const settingsTour: Tour = {
         title: tab.title,
         body: tab.body,
         before: [`settings-tab-${tab.tab}`],
+        ...settingsAccess(tab.tab),
       },
       ...SETTINGS_EXTRAS.filter((extra) => extra.tab === tab.tab).map(
         ({ tab: tabId, ...step }): TourStep => ({
           route: '/settings',
           before: [`settings-tab-${tabId}`],
           ...step,
+          ...settingsAccess(tabId, step.permission),
         }),
       ),
     ]),
@@ -653,6 +706,7 @@ const PAGES: readonly PageSpec[] = [
   },
   {
     route: '/addon-groups',
+    pageBefore: ['products-tab-addons'],
     title: 'Add-on groups',
     when: 'Extras that can be attached to menu items.',
     what: 'Build groups such as sizes or toppings, set prices and rules, then link them to products.',
@@ -665,6 +719,7 @@ const PAGES: readonly PageSpec[] = [
     when: 'Stock levels for ingredients and supplies.',
     what: 'Track what you have, record deliveries and see what is running low.',
     permission: 'inventory.view',
+    pagePermission: 'inventory.manage',
   },
   {
     route: '/expenses',
@@ -691,7 +746,7 @@ const PAGES: readonly PageSpec[] = [
     title: 'Kitchen display',
     when: 'Settings for the kitchen screen.',
     what: 'The kitchen screen shows new tickets for each station. Cooks move them from new to preparing to ready.',
-    permission: 'kitchen.stations.manage',
+    permission: ['kitchen.stations.manage', 'kitchen.use'],
     feature: 'kds',
   },
   {

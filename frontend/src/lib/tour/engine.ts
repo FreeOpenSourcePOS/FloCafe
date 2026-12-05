@@ -12,15 +12,24 @@ export const PROGRESS_KEY = 'flo-tour-progress';
 export const OFFER_KEY = 'flo-tour-offered';
 export const START_EVENT = 'flo:start-tour';
 
-export interface TourProgress {
-  tourId: string;
-  stepId: string;
+/** Routes that immediately redirect, mapped to the pathname they settle on. */
+const ROUTE_REDIRECTS: Readonly<Record<string, string>> = { '/addon-groups': '/products' };
+
+export function routeSettled(pathname: string, route: string): boolean {
+  return pathname === (ROUTE_REDIRECTS[route] ?? route);
 }
 
 /** Steps the current role, feature set and device can actually use. */
 export function resolveSteps(tour: Tour, ctx: TourContext): TourStep[] {
   return tour.steps.filter((step) => {
-    if (step.permission && !ctx.can(step.permission)) return false;
+    const required = step.permission
+      ? Array.isArray(step.permission)
+        ? step.permission
+        : [step.permission]
+      : [];
+    if (!required.every((permission) => ctx.can(permission))) return false;
+    if (step.anyPermission && !step.anyPermission.some((permission) => ctx.can(permission)))
+      return false;
     if (step.feature && !ctx.features[step.feature]) return false;
     if (step.device === 'touch' && !ctx.touch) return false;
     if (step.device === 'desktop' && ctx.touch) return false;
@@ -49,22 +58,23 @@ export function startTour(id: string, mode: TourMode = 'explain'): void {
   window.dispatchEvent(new CustomEvent(START_EVENT, { detail: { id, mode } }));
 }
 
-export function readProgress(): TourProgress | null {
+function progressKey(userId: string, tourId: string): string {
+  return `${PROGRESS_KEY}:${userId}:${tourId}`;
+}
+
+/** Saved step id for this user and tour, or null. */
+export function readProgress(userId: string, tourId: string): string | null {
   try {
-    const raw = window.localStorage.getItem(PROGRESS_KEY);
-    const parsed = raw ? (JSON.parse(raw) as Partial<TourProgress>) : null;
-    return parsed && typeof parsed.tourId === 'string' && typeof parsed.stepId === 'string'
-      ? { tourId: parsed.tourId, stepId: parsed.stepId }
-      : null;
+    return window.localStorage.getItem(progressKey(userId, tourId));
   } catch {
     return null;
   }
 }
 
-export function writeProgress(progress: TourProgress | null): void {
+export function writeProgress(userId: string, tourId: string, stepId: string | null): void {
   try {
-    if (progress) window.localStorage.setItem(PROGRESS_KEY, JSON.stringify(progress));
-    else window.localStorage.removeItem(PROGRESS_KEY);
+    if (stepId) window.localStorage.setItem(progressKey(userId, tourId), stepId);
+    else window.localStorage.removeItem(progressKey(userId, tourId));
   } catch {
     // Progress is a convenience; without storage the tour starts from the top.
   }

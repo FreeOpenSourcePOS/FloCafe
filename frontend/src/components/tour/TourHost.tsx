@@ -9,6 +9,7 @@ import { useAuthStore } from '@/store/auth';
 import { usePosSettingsStore } from '@/store/pos-settings';
 import { tenantCan } from '@/lib/permissions';
 import { isDemoMode } from '@/lib/demo';
+import { isTypingTarget } from '@/hooks/usePosKeyboardShortcuts';
 import { normalizePathname } from '@/lib/utils';
 import { getTour, tourForRoute, FULL_TOUR_ID } from '@/lib/tour/tours';
 import {
@@ -18,6 +19,7 @@ import {
   isStepDone,
   readProgress,
   resolveSteps,
+  routeSettled,
   startTour,
   writeProgress,
   type TourContext,
@@ -28,11 +30,13 @@ const TARGET_WAIT_MS = 3000;
 const SPOTLIGHT_PADDING = 6;
 const POPOVER_ROOM = 220;
 const LARGE_TARGET_SPOTLIGHT_HEIGHT = 160;
+const POPOVER_KEYS = new Set(['Tab', 'Enter', ' ']);
 const FOCUSABLE = 'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
 
 interface ActiveTour {
   title: string;
   tourId: string;
+  userId: string;
   mode: TourMode;
   steps: TourStep[];
   index: number;
@@ -42,7 +46,21 @@ function selectorFor(id: string): string {
   return `[data-tour="${id}"]`;
 }
 
-function useTourContext(): TourContext {
+function visibleElement(id: string): Element | undefined {
+  return Array.from(document.querySelectorAll(selectorFor(id))).find(
+    (candidate) => candidate.getClientRects().length > 0,
+  );
+}
+
+// Hidden targets still need clicking; Radix tab triggers activate on mousedown, not click.
+function activate(id: string): void {
+  const el = visibleElement(id) ?? document.querySelector(selectorFor(id));
+  if (!(el instanceof HTMLElement)) return;
+  el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+  el.click();
+}
+
+function useTourContext(): Omit<TourContext, 'demo'> {
   const tenant = useAuthStore((s) => s.currentTenant);
   const tablesRequired = usePosSettingsStore((s) => s.tablesRequired);
   const kdsEnabled = usePosSettingsStore((s) => s.kdsEnabled);
@@ -54,7 +72,6 @@ function useTourContext(): TourContext {
       can: (permission) => tenantCan(tenant, permission),
       features: { kds: kdsEnabled, tables: tablesRequired, whatsapp: whatsappEnabled },
       touch,
-      demo: isDemoMode(),
     }),
     [tenant, tablesRequired, kdsEnabled, whatsappEnabled, touch],
   );
@@ -137,11 +154,11 @@ export function TourHost() {
   const stop = useCallback((finished: boolean) => {
     setActive((current) => {
       if (current) {
-        for (const id of current.steps[current.index]?.after ?? []) {
-          document.querySelector<HTMLElement>(selectorFor(id))?.click();
-        }
+        for (const id of current.steps[current.index]?.after ?? []) activate(id);
         writeProgress(
-          finished ? null : { tourId: current.tourId, stepId: current.steps[current.index].id },
+          current.userId,
+          current.tourId,
+          finished ? null : current.steps[current.index].id,
         );
       }
       return null;
@@ -149,19 +166,22 @@ export function TourHost() {
     setRect(null);
   }, []);
 
-  const go = useCallback((delta: 1 | -1) => {
+  // `skipping` is a missing target, which must never leave the user without a way forward.
+  const go = useCallback((delta: 1 | -1, skipping = false) => {
     directionRef.current = delta;
     setRect(null);
     setPracticeDone(false);
     setActive((current) => {
       if (!current) return current;
-      for (const id of current.steps[current.index]?.after ?? []) {
-        document.querySelector<HTMLElement>(selectorFor(id))?.click();
+      for (const id of current.steps[current.index]?.after ?? []) activate(id);
+      let index = current.index + delta;
+      if (index < 0 && skipping) {
+        directionRef.current = 1;
+        index = current.index + 1;
       }
-      const index = current.index + delta;
       if (index < 0) return current;
       if (index >= current.steps.length) {
-        writeProgress(null);
+        writeProgress(current.userId, current.tourId, null);
         return null;
       }
       return { ...current, index };
@@ -173,18 +193,19 @@ export function TourHost() {
       const detail = (event as CustomEvent<{ id?: string; mode?: TourMode }>).detail;
       const tour = detail?.id ? getTour(detail.id) : undefined;
       if (!tour) return;
-      const steps = resolveSteps(tour, ctxRef.current);
+      const steps = resolveSteps(tour, { ...ctxRef.current, demo: false });
       if (steps.length === 0) return;
-      const saved = readProgress();
-      const savedIndex =
-        saved?.tourId === tour.id ? steps.findIndex((s) => s.id === saved.stepId) : -1;
+      const userId = String(useAuthStore.getState().user?.id ?? '');
+      const saved = readProgress(userId, tour.id);
+      const savedIndex = saved ? steps.findIndex((s) => s.id === saved) : -1;
       directionRef.current = 1;
       setRect(null);
       setPracticeDone(false);
       setActive({
         title: tour.title,
         tourId: tour.id,
-        mode: effectiveMode(detail?.mode ?? 'explain', ctxRef.current),
+        userId,
+        mode: effectiveMode(detail?.mode ?? 'explain', { ...ctxRef.current, demo: isDemoMode() }),
         steps,
         index: savedIndex > 0 ? savedIndex : 0,
       });
@@ -199,45 +220,65 @@ export function TourHost() {
     if (!active || !step) return;
     let cancelled = false;
     let timer: number | undefined;
-    const started = Date.now();
     targetRef.current = null;
-    writeProgress({ tourId: active.tourId, stepId: step.id });
+    writeProgress(active.userId, active.tourId, step.id);
 
-    for (const id of step.before ?? []) {
-      document.querySelector<HTMLElement>(selectorFor(id))?.click();
-    }
-    if (step.route && pathnameRef.current !== step.route) router.push(step.route);
+    const sleep = (ms: number) =>
+      new Promise<void>((resolve) => {
+        timer = window.setTimeout(resolve, ms);
+      });
+    const until = async <T,>(check: () => T | false | undefined): Promise<T | undefined> => {
+      const started = Date.now();
+      for (;;) {
+        if (cancelled) return undefined;
+        const found = check();
+        if (found) return found;
+        if (Date.now() - started > TARGET_WAIT_MS) return undefined;
+        await sleep(100);
+      }
+    };
 
-    if (!step.target) {
-      timer = window.setTimeout(() => setResolvedStepId(step.id), 0);
-      return;
-    }
-    const find = () => {
+    if (step.route && !routeSettled(pathnameRef.current, step.route)) router.push(step.route);
+
+    const run = async () => {
+      await sleep(0);
       if (cancelled) return;
-      const el = Array.from(document.querySelectorAll(selectorFor(step.target as string))).find(
-        (candidate) => candidate.getClientRects().length > 0,
-      );
-      if (el) {
-        targetRef.current = el;
-        el.scrollIntoView({
-          block: 'center',
-          behavior: prefersReducedMotion() ? 'auto' : 'smooth',
-        });
-        setRect(visibleTargetRect(el));
+      setResolvedStepId(null);
+      const missing = () => {
+        setResolvedStepId(null);
+        go(directionRef.current, true);
+      };
+      if (step.route) {
+        const route = step.route;
+        if (!(await until(() => routeSettled(pathnameRef.current, route)))) {
+          if (!cancelled) missing();
+          return;
+        }
+      }
+      for (const id of step.before ?? []) {
+        if (await until(() => document.querySelector(selectorFor(id)))) activate(id);
+        if (cancelled) return;
+      }
+      if (!step.target) {
         setResolvedStepId(step.id);
         return;
       }
-      if (Date.now() - started > TARGET_WAIT_MS) {
-        setResolvedStepId(null);
-        go(directionRef.current);
+      const targetId = step.target;
+      const el = await until(() => visibleElement(targetId));
+      if (cancelled) return;
+      if (!el) {
+        missing();
         return;
       }
-      timer = window.setTimeout(find, 100);
+      targetRef.current = el;
+      el.scrollIntoView({
+        block: 'center',
+        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+      });
+      setRect(visibleTargetRect(el));
+      setResolvedStepId(step.id);
     };
-    timer = window.setTimeout(() => {
-      setResolvedStepId(null);
-      find();
-    }, 0);
+    void run();
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
@@ -269,20 +310,31 @@ export function TourHost() {
 
   useEffect(() => {
     if (!active || !step) return;
+    const explain = active.mode === 'explain';
+    // Capture phase so Explain mode can keep app shortcuts (POS keys, scanner, search) from seeing the key.
     const onKey = (event: KeyboardEvent) => {
+      const inPopover = contentRef.current?.contains(event.target as Node | null) === true;
+      const typing = !inPopover && isTypingTarget(event.target);
       if (event.key === 'Escape') {
         event.preventDefault();
+        if (explain) event.stopImmediatePropagation();
         stop(false);
-      } else if (event.key === 'ArrowRight') {
+      } else if ((event.key === 'ArrowRight' || event.key === 'ArrowLeft') && !typing) {
         event.preventDefault();
-        if (active.mode === 'explain' || practiceDone || !step.practice) go(1);
-      } else if (event.key === 'ArrowLeft') {
-        event.preventDefault();
-        go(-1);
+        if (explain) event.stopImmediatePropagation();
+        if (event.key === 'ArrowRight') {
+          if (explain || practiceDone || !step.practice) go(1);
+        } else if (active.index > 0) {
+          go(-1);
+        }
+      } else if (explain && !(inPopover && POPOVER_KEYS.has(event.key))) {
+        event.stopImmediatePropagation();
+        // Also stop the focused app control from acting; browser and menu chords stay.
+        if (!inPopover && !event.ctrlKey && !event.metaKey) event.preventDefault();
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [active, step, practiceDone, stop, go]);
 
   useEffect(() => {
@@ -308,6 +360,7 @@ export function TourHost() {
   }, [ready, stepId]);
 
   const trapTab = (event: React.KeyboardEvent) => {
+    event.stopPropagation();
     if (event.key !== 'Tab') return;
     const items = contentRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE);
     if (!items || items.length === 0) return;

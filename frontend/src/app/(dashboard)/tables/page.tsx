@@ -708,6 +708,7 @@ export default function TablesPage() {
             className="flex items-center gap-1 rounded-xl bg-muted p-1"
           >
             <button
+              data-tour="tables-view-list"
               onClick={() => {
                 setView('list');
                 setLayoutMode(false);
@@ -721,6 +722,7 @@ export default function TablesPage() {
               <List size={14} /> {tTables('floorplanViewList')}
             </button>
             <button
+              data-tour="tables-view-plan"
               onClick={() => {
                 setView('plan');
                 setLayoutMode(false);

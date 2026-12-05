@@ -80,7 +80,7 @@ test.describe('Guided tour (Explain mode)', () => {
         }).toPass({ timeout: 40_000 });
 
         const expected = tour.steps
-          .filter((step) => !step.feature && !step.device)
+          .filter((step) => (!step.feature || step.feature in FEATURE_SETTING) && !step.device)
           .map((step) => step.title);
         const visited: string[] = [];
 
@@ -118,4 +118,69 @@ test.describe('Guided tour (Explain mode)', () => {
       }
     });
   }
+
+  test('keyboard shortcuts stay inert, typing keeps its arrows, and Back from the first step never strands', async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await loginWithPassword(page, 'owner@flo.local');
+    await setLanguage(page, 'en');
+    await page.evaluate(() => localStorage.setItem('flo-tour-offered', '1'));
+    await page.goto(`${BASE}/staff`);
+
+    const popover = page.locator('[data-tour="tour-popover"]');
+    const counter = async () => (await popover.locator('p').first().innerText()).trim();
+    await expect(async () => {
+      await page.evaluate(() =>
+        window.dispatchEvent(
+          new CustomEvent('flo:start-tour', { detail: { id: 'staff', mode: 'explain' } }),
+        ),
+      );
+      await expect(popover).toBeVisible({ timeout: 8_000 });
+    }).toPass({ timeout: 40_000 });
+
+    await page.evaluate(() => {
+      const w = window as unknown as { __keys: string[] };
+      w.__keys = [];
+      window.addEventListener('keydown', (event) => w.__keys.push(event.key));
+      const input = document.createElement('input');
+      input.id = 'tour-test-input';
+      document.body.appendChild(input);
+    });
+    for (const key of ['F4', 'F8', '/', '+']) await page.keyboard.press(key);
+    expect(
+      await page.evaluate(() => (window as unknown as { __keys: string[] }).__keys),
+      'no app shortcut may see a key during an Explain tour',
+    ).toEqual([]);
+
+    await page.evaluate(() => {
+      const button = document.createElement('button');
+      button.id = 'tour-test-button';
+      button.addEventListener('click', () => (button.dataset.clicked = 'true'));
+      document.body.appendChild(button);
+      button.focus();
+    });
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Space');
+    await expect(page.locator('#tour-test-button')).not.toHaveAttribute('data-clicked', 'true');
+
+    const first = await counter();
+    await page.locator('#tour-test-input').focus();
+    await page.keyboard.press('ArrowRight');
+    expect(await counter(), 'arrows belong to a focused field').toBe(first);
+    await page.locator('#tour-test-input').evaluate((el) => el.blur());
+
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(counter).not.toBe(first);
+    const second = await counter();
+
+    await page.evaluate(() => {
+      for (const el of document.querySelectorAll<HTMLElement>('[data-tour="nav-staff"]')) {
+        el.style.display = 'none';
+      }
+    });
+    await popover.getByRole('button', { name: 'Back' }).click();
+    await expect(popover).toBeVisible({ timeout: 10_000 });
+    await expect.poll(counter, { timeout: 10_000 }).toBe(second);
+  });
 });

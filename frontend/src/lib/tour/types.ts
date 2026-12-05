@@ -11,7 +11,10 @@ export interface TourStep {
   body: string;
   /** Route that must be open for the step. The tour navigates there first. */
   route?: string;
-  permission?: PermissionId;
+  /** Every listed permission is required to see this step. */
+  permission?: PermissionId | readonly PermissionId[];
+  /** At least one listed permission is required to see this step. */
+  anyPermission?: readonly PermissionId[];
   feature?: TourFeature;
   device?: 'desktop' | 'touch';
   /** `data-tour` ids clicked before the step is shown (opens a tab or menu). */

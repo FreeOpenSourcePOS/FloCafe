@@ -217,6 +217,7 @@ export default function GettingStartedHost() {
     const handleDemoChange = (event: Event) => {
       const detail = (event as CustomEvent<{ demo?: boolean }>).detail;
       const nextDemo = typeof detail?.demo === 'boolean' ? detail.demo : isDemoMode();
+      restoreFocusToCardRef.current = false;
       setDemoMode(nextDemo);
       setGuideState(readOnboardingState(nextDemo ? 'demo' : 'live'));
       setExpandedForPath(null);
@@ -225,14 +226,6 @@ export default function GettingStartedHost() {
     window.addEventListener(ONBOARDING_EVENT_DEMO_MODE_CHANGED, handleDemoChange);
     return () => window.removeEventListener(ONBOARDING_EVENT_DEMO_MODE_CHANGED, handleDemoChange);
   }, []);
-
-  // Re-read storage when switching between live and demo mode.
-  useEffect(() => {
-    if (!hydrated) return;
-    // Sync persisted mode state when mode switches.
-    // oxlint-disable-next-line react-hooks/set-state-in-effect
-    setGuideState(readOnboardingState(mode));
-  }, [hydrated, mode]);
 
   const persistState = (updater: (prev: OnboardingModeState) => OnboardingModeState) => {
     setGuideState((prev) => {
@@ -248,9 +241,13 @@ export default function GettingStartedHost() {
       const detail = (event as CustomEvent<{ mode?: OnboardingMode; state?: OnboardingModeState }>)
         .detail;
       const currentMode: OnboardingMode = detail?.mode ?? (isDemoMode() ? 'demo' : 'live');
+      restoreFocusToCardRef.current = false;
       setDemoMode(currentMode === 'demo');
       setGuideState(detail?.state ?? readOnboardingState(currentMode));
       setDialogBlocking(hasOpenBlockingDialog(document));
+      setDiagnosticsPromptOpen(
+        Boolean(document.querySelector('[data-testid="diagnostics-prompt"]')),
+      );
       setExpandedForPath(normalizePathname(window.location.pathname));
       setTourOpen(false);
     };
@@ -328,6 +325,7 @@ export default function GettingStartedHost() {
         Boolean(document.querySelector('[data-testid="diagnostics-prompt"]')),
       );
       if (blocking) {
+        restoreFocusToCardRef.current = false;
         setTourOpen(false);
       }
     };
@@ -353,8 +351,9 @@ export default function GettingStartedHost() {
 
   // Restore focus to the card trigger after closing a tour launched from the card.
   useEffect(() => {
-    if (tourOpen || !showCard || !restoreFocusToCardRef.current) return;
+    if (tourOpen || !restoreFocusToCardRef.current) return;
     restoreFocusToCardRef.current = false;
+    if (!showCard) return;
     const raf = window.requestAnimationFrame(() => {
       const trigger = document.querySelector<HTMLElement>(
         '[data-testid="onboarding-start-tour-btn"], [data-testid="onboarding-pill"]',
@@ -378,10 +377,9 @@ export default function GettingStartedHost() {
   const doneCount = steps.filter((step) => guideState.completedSteps.includes(step.id)).length;
   const allDone = steps.length > 0 && doneCount === steps.length;
   const isPos = pathname === '/pos';
-  // On non-POS routes, collapse into the StatusBar pill by default (and while DiagnosticsPromptCard
-  // is visible) so tables, detail panels, switches, and prompts stay unobstructed.
-  const effectiveCollapsed =
-    guideState.collapsed || (!isPos && (expandedForPath !== pathname || diagnosticsPromptOpen));
+  // On non-POS routes, collapse into the StatusBar pill by default so tables, detail panels,
+  // switches, and prompts stay unobstructed unless expanded for the current route.
+  const effectiveCollapsed = guideState.collapsed || (!isPos && expandedForPath !== pathname);
   const compactShortPosStrip = isPos && isShortViewport && !stepsExpandedShort && !allDone;
 
   const handleStepClick = (step: ChecklistStepDefinition) => {
@@ -437,7 +435,7 @@ export default function GettingStartedHost() {
       className={
         dockedInPosSlot
           ? '@container mt-2 mb-9 md:mb-0 shrink-0 rounded-xl border border-border bg-card text-card-foreground shadow-sm max-h-[42vh] overflow-y-auto overscroll-contain'
-          : '@container shrink-0 border-t border-border bg-card text-card-foreground shadow-[0_-2px_10px_rgba(15,23,42,0.06)] max-h-[42vh] overflow-y-auto overscroll-contain'
+          : `@container shrink-0 border-t border-border bg-card text-card-foreground shadow-[0_-2px_10px_rgba(15,23,42,0.06)] max-h-[42vh] overflow-y-auto overscroll-contain${diagnosticsPromptOpen ? ' md:pe-[21.5rem]' : ''}`
       }
     >
       <div className="flex items-start justify-between gap-2 border-b border-border/80 px-3 py-1.5">

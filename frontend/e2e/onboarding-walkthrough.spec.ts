@@ -16,6 +16,7 @@ interface MockSessionOptions {
     pdf: boolean;
   }>;
   orders?: Array<Record<string, unknown>>;
+  showDiagnosticsPrompt?: boolean;
 }
 
 const DEFAULT_VIRTUAL_PRINTS = [
@@ -83,6 +84,7 @@ async function startMockedSession(page: Page, options: MockSessionOptions = {}):
     billingType = 'prepaid',
     virtualPrints = DEFAULT_VIRTUAL_PRINTS,
     orders = [],
+    showDiagnosticsPrompt = false,
   } = options;
 
   await page.addInitScript(
@@ -366,13 +368,23 @@ async function startMockedSession(page: Page, options: MockSessionOptions = {}):
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({
-          enabled: false,
-          dismissed: true,
-          prompt_count: 0,
-          last_asked_at: null,
-          problems_since: 0,
-        }),
+        body: JSON.stringify(
+          showDiagnosticsPrompt
+            ? {
+                enabled: false,
+                dismissed: false,
+                prompt_count: 0,
+                last_asked_at: null,
+                problems_since: 2,
+              }
+            : {
+                enabled: false,
+                dismissed: true,
+                prompt_count: 0,
+                last_asked_at: null,
+                problems_since: 0,
+              },
+        ),
       });
       return;
     }
@@ -506,7 +518,8 @@ test('60-second spotlight tour steps through all 4 stops with Next/Back/Escape a
   await expect(page.getByTestId('onboarding-start-tour-btn')).toBeFocused();
 
   // Opening a POS modal via keyboard shortcut (?) while tour is open immediately yields the tour
-  // instead of stacking two overlays on top of each other.
+  // instead of stacking two overlays on top of each other, and closing that modal must not steal
+  // focus back onto the onboarding trigger.
   await page.getByTestId('onboarding-start-tour-btn').click();
   await expect(popover).toBeVisible();
   await page.keyboard.press('Shift+?');
@@ -514,6 +527,27 @@ test('60-second spotlight tour steps through all 4 stops with Next/Back/Escape a
   await expect(popover).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('keyboard-shortcuts-modal')).toHaveCount(0);
+  await page.evaluate(async () => {
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  });
+  await expect(page.getByTestId('onboarding-start-tour-btn')).not.toBeFocused();
+
+  // On a short 1024x600 viewport where settings-nav is scrolled below SidebarContent's fold,
+  // stepping to Step 3 scrolls settings-nav into view and highlights it inside the viewport.
+  await page.setViewportSize({ width: 1024, height: 600 });
+  await page.getByTestId('onboarding-start-tour-btn').click();
+  await expect(popover).toBeVisible();
+  await expect(page.getByTestId('onboarding-tour-progress')).toContainText('1 / 4');
+  await page.getByTestId('onboarding-tour-next-btn').click();
+  await expect(page.getByTestId('onboarding-tour-progress')).toContainText('2 / 4');
+  await page.getByTestId('onboarding-tour-next-btn').click();
+  await expect(page.getByTestId('onboarding-tour-progress')).toContainText('3 / 4');
+  await expect(page.getByTestId('onboarding-tour-highlight')).toBeVisible();
+  await assertWithinViewport(page, 'onboarding-tour-highlight');
+  await assertWithinViewport(page, 'onboarding-tour-popover');
+  await page.keyboard.press('Escape');
+  await expect(popover).toHaveCount(0);
 
   // Verify POS tablet viewport (1024x768) and RTL direction have zero clipping.
   await page.setViewportSize({ width: 1024, height: 768 });
@@ -936,4 +970,35 @@ test('Demo Mode gates non-POS roles, scopes Cashier tour/steps, and tracks postp
   } finally {
     await postpaidContext.close();
   }
+});
+
+test('DiagnosticsPromptCard keeps non-POS guide collapsed by default but allows explicit expand without overlap', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await startMockedSession(page, { role: 'owner', demo: false, showDiagnosticsPrompt: true });
+
+  await page.goto(`${BASE}/settings`);
+  const diagnosticsPrompt = page.getByTestId('diagnostics-prompt');
+  await expect(diagnosticsPrompt).toBeVisible();
+
+  const card = page.getByTestId('onboarding-card');
+  const statusBar = page.locator('footer').filter({ has: page.getByTestId('status-bar-cashier') });
+  await expect(card).toHaveCount(0);
+  await expect(statusBar.getByTestId('onboarding-pill')).toBeVisible();
+
+  await statusBar.getByTestId('onboarding-pill').click();
+  await expect(card).toBeVisible();
+
+  const collapseBox = await page.getByTestId('onboarding-collapse-btn').boundingBox();
+  const promptBox = await diagnosticsPrompt.boundingBox();
+  expect(collapseBox).not.toBeNull();
+  expect(promptBox).not.toBeNull();
+  expect(collapseBox!.x + collapseBox!.width).toBeLessThanOrEqual(promptBox!.x + 1);
+
+  await page.getByTestId('onboarding-skip-btn').click();
+  await expect(card).toHaveCount(0);
+
+  await page.getByTestId('settings-show-onboarding-btn').click();
+  await expect(card).toBeVisible();
 });

@@ -31,10 +31,20 @@ function isClippingOverflow(value: string): boolean {
   return value === 'hidden' || value === 'clip' || value === 'scroll' || value === 'auto';
 }
 
-function readSingleTargetRect(target: string): RectLike | null {
+function findRenderedTarget(target: string): HTMLElement | null {
   if (typeof document === 'undefined' || typeof window === 'undefined') return null;
-  const el = document.querySelector<HTMLElement>(`[data-onboarding-target="${target}"]`);
-  if (!el) return null;
+  const candidates = document.querySelectorAll<HTMLElement>(`[data-onboarding-target="${target}"]`);
+  for (const el of Array.from(candidates)) {
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) continue;
+    if (window.getComputedStyle(el).visibility === 'hidden') continue;
+    return el;
+  }
+  return null;
+}
+
+function readClippedRect(el: HTMLElement): RectLike | null {
+  if (typeof window === 'undefined') return null;
   const rect = el.getBoundingClientRect();
   if (rect.width <= 0 || rect.height <= 0) return null;
 
@@ -72,28 +82,22 @@ function readSingleTargetRect(target: string): RectLike | null {
   return { top, left, width, height, right, bottom };
 }
 
-function resolveTourTarget(target: TourTargetId): {
-  el: HTMLElement | null;
-  rect: RectLike | null;
-} {
-  if (typeof document === 'undefined') return { el: null, rect: null };
-  const primaryRect = readSingleTargetRect(target);
-  if (primaryRect) {
-    return {
-      el: document.querySelector<HTMLElement>(`[data-onboarding-target="${target}"]`),
-      rect: primaryRect,
-    };
-  }
+function resolveTourTargetElement(target: TourTargetId): HTMLElement | null {
+  return (
+    findRenderedTarget(target) ??
+    (target === 'sidebar-nav' ? findRenderedTarget('sidebar-trigger') : null)
+  );
+}
+
+function resolveTourTargetRect(target: TourTargetId): RectLike | null {
+  const primaryEl = findRenderedTarget(target);
+  const primaryRect = primaryEl ? readClippedRect(primaryEl) : null;
+  if (primaryRect) return primaryRect;
   if (target === 'sidebar-nav') {
-    const fallbackRect = readSingleTargetRect('sidebar-trigger');
-    if (fallbackRect) {
-      return {
-        el: document.querySelector<HTMLElement>('[data-onboarding-target="sidebar-trigger"]'),
-        rect: fallbackRect,
-      };
-    }
+    const fallbackEl = findRenderedTarget('sidebar-trigger');
+    if (fallbackEl) return readClippedRect(fallbackEl);
   }
-  return { el: null, rect: null };
+  return null;
 }
 
 function readDocumentDir(): 'ltr' | 'rtl' {
@@ -108,6 +112,13 @@ export function SpotlightTour({ open, demoMode, tenant, onClose }: SpotlightTour
   const descId = useId();
   const stops = useMemo(() => getTourStops(demoMode, tenant), [demoMode, tenant]);
   const [stepIndex, setStepIndex] = useState(0);
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) {
+      setStepIndex(0);
+    }
+  }
 
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const highlightRef = useRef<HTMLDivElement | null>(null);
@@ -145,7 +156,7 @@ export function SpotlightTour({ open, demoMode, tenant, onClose }: SpotlightTour
     const popoverEl = popoverRef.current;
     if (!popoverEl) return;
 
-    const { rect } = resolveTourTarget(activeTarget);
+    const rect = resolveTourTargetRect(activeTarget);
     const measuredWidth =
       popoverEl.offsetWidth > 0
         ? popoverEl.offsetWidth
@@ -195,19 +206,18 @@ export function SpotlightTour({ open, demoMode, tenant, onClose }: SpotlightTour
     }
   }, [activePreferredSide, activeTarget, open]);
 
-  // Reset to stop 0 whenever the tour opens and capture trigger focus for restoration.
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      previousFocusRef.current = null;
+      return;
+    }
     previousFocusRef.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    // Reset step index on explicit user-triggered open.
-    // oxlint-disable-next-line react-hooks/set-state-in-effect
-    setStepIndex(0);
   }, [open]);
 
   useLayoutEffect(() => {
     if (!open || typeof document === 'undefined') return;
-    const { el: targetEl } = resolveTourTarget(activeTarget);
+    const targetEl = resolveTourTargetElement(activeTarget);
     if (targetEl && typeof targetEl.scrollIntoView === 'function') {
       targetEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }

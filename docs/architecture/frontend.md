@@ -333,8 +333,9 @@ and storage helpers from [`frontend/src/lib/onboarding.ts`](../../frontend/src/l
   `CartPanel` height, collapsing its step grid into a single-row toggle strip on short (`<= 640px`)
   viewports; on non-`/pos` routes it docks in-flow inside `SidebarInset` directly above
   [`StatusBar`](../../frontend/src/components/layout/StatusBar.tsx) and defaults to a compact pill
-  inside `StatusBarOnboardingSlot` (including while `DiagnosticsPromptCard` is open) unless expanded
-  for the current route, navigated via a checklist link, or reopened from Settings or Support.
+  inside `StatusBarOnboardingSlot` unless expanded for the current route, navigated via a checklist
+  link, or reopened from Settings or Support (reserving inline-end clearance whenever
+  `DiagnosticsPromptCard` is open).
 - **Persistence and replay.** State is stored per mode in device-local `localStorage` only (no
   database table): `flo-onboarding-live-v1` for live mode and `flo-onboarding-demo-v1` for Demo
   mode. Leaving Demo mode (`setDemoMode(false)` in

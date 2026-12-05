@@ -104,9 +104,9 @@ Every surface shows a persistent banner and a coloured frame. Window titles and 
 start with `[DEMO]`, downloaded and exported file names start with `DEMO-`, rendered PDF documents
 carry a `DEMO` watermark, and the mDNS record carries `demo=1`.
 
-Signed-in dashboard surfaces also show the interactive Demo Mode walkthrough, whose virtual-printer
-step connects to [`DemoBanner`](../../frontend/src/components/demo/DemoBanner.tsx) and whose
-device-local dismissal state clears when leaving, resetting, or deleting Demo mode; see
+Eligible signed-in dashboard surfaces also show the interactive Demo Mode walkthrough, whose
+virtual-printer step connects to [`DemoBanner`](../../frontend/src/components/demo/DemoBanner.tsx)
+and whose device-local walkthrough state clears when leaving, resetting, or deleting Demo mode; see
 [Getting Started walkthrough](frontend.md#getting-started-walkthrough).
 
 ## Audit

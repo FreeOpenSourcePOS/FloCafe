@@ -32,7 +32,7 @@ export function setDemoMode(value: boolean): void {
   }
   if (previous && !value) {
     try {
-      // Clear Demo walkthrough dismissal on exit so re-entering Demo Mode triggers fresh guidance.
+      // Clear Demo walkthrough state on exit so re-entering Demo Mode triggers fresh guidance.
       window.localStorage.removeItem(DEMO_ONBOARDING_KEY);
     } catch {
       // Ignore removal errors in restricted storage contexts.

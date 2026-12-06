@@ -11,7 +11,6 @@ import {
 import { randomUUID } from 'crypto';
 import { hasPermission, requirePermission } from '../services/authorization';
 import { notifyKdsUpdate } from '../services/kds';
-import { cloudSync } from '../services/cloud-sync';
 import { recordAudit } from '../services/audit-log';
 import { revokeTableCode } from '../services/table-qr';
 
@@ -777,7 +776,6 @@ router.post(
         };
       });
 
-      cloudSync.recordOrderChanged(moved.order.id, 'order.table_moved');
       notifyKdsUpdate();
 
       res.json({

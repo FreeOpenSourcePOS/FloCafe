@@ -74,7 +74,6 @@ const enTranslators = createTranslatorsForLocale(enBundle);
     'data',
     'integrations',
     'ai',
-    'orderflow',
     'account',
     'privacy',
     'updates',

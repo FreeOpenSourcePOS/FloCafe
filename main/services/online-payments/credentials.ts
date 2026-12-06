@@ -26,6 +26,10 @@ export function savePaymentCredentials(value: Credentials): void {
 }
 
 export function deletePaymentCredentials(): void {
-  fs.rmSync(filePath(), { force: true });
+  try {
+    fs.rmSync(filePath(), { force: true });
+  } catch {
+    /* best effort */
+  }
 }
 export const credentialLastFour = (value: string) => value.slice(-4);

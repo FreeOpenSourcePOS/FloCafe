@@ -19,7 +19,7 @@ const gatewayData = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-ordering-page-gw-
 Module._load = function (request: string, parent: unknown, isMain: boolean) {
   if (request === 'electron')
     return {
-      app: { isPackaged: true, getPath: () => userData, getVersion: () => '9.9.9-test' },
+      app: { isPackaged: false, getPath: () => userData, getVersion: () => '9.9.9-test' },
       safeStorage: {
         isEncryptionAvailable: () => true,
         encryptString: (value: string) => Buffer.from(`enc:${value}`, 'utf8'),
@@ -31,7 +31,7 @@ Module._load = function (request: string, parent: unknown, isMain: boolean) {
 process.env.NODE_ENV = 'test';
 process.env.PORT = String(20_000 + Math.floor(Math.random() * 20_000));
 delete process.env.JWT_SECRET;
-delete process.env.FLO_E2E_DB_PATH;
+process.env.FLO_E2E_DB_PATH = path.join(userData, 'flo.db');
 delete process.env.FLO_MATRIX_OFFLINE;
 
 const jwt = require('jsonwebtoken');

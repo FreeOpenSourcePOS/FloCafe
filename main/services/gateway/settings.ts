@@ -1,5 +1,7 @@
+import { app } from 'electron';
 import { normalizeStoreDomain, type DnsInstructions } from '../../../shared/gateway-protocol';
 import { getSettingValue, upsertSettings } from '../../db';
+import { parseOutboundUrl } from '../../security/outbound-url';
 
 const KEYS = {
   url: 'gateway_url',
@@ -17,24 +19,20 @@ export type GatewaySettings = {
   exposeApi: boolean;
 };
 
-const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
-
 /**
- * The address of the gateway. It must be https, except for a gateway on this
- * computer, and carry no credentials, path, query or fragment.
+ * The address of the gateway. It must be a public HTTPS origin (or loopback HTTP
+ * in unpackaged development/test builds) with no credentials, path, query, or fragment.
  */
 export function normalizeGatewayUrl(input: unknown): string | null {
   if (typeof input !== 'string' || input.length > 200) return null;
   let url: URL;
   try {
-    url = new URL(input.trim());
+    url = parseOutboundUrl(input.trim(), !app.isPackaged);
   } catch {
     return null;
   }
-  if (url.username || url.password || url.search || url.hash) return null;
+  if (url.search || url.hash) return null;
   if (url.pathname !== '/' && url.pathname !== '') return null;
-  const loopback = LOOPBACK_HOSTS.has(url.hostname);
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) return null;
   return `${url.protocol}//${url.host}`;
 }
 

@@ -103,7 +103,10 @@ export class Gateway {
         const status = reply?.error?.status ?? 0;
         return Boolean(reply?.ok) || (status >= 400 && status < 500);
       },
+      deps.clock,
     );
+    this.webhooks.pruneOrphans(new Set(this.registry.all().map((store) => store.id)));
+    this.webhooks.pruneExpired();
     this.freeRequests = new RateLimiter(config.freeRequestsPerMinute, 60_000);
     this.site = new PublicSite(this.hub, config.siteDir, deps.clock, {
       ordersPerMinute: deps.ordersPerMinute,
@@ -151,6 +154,7 @@ export class Gateway {
 
   private tick(): void {
     this.prunePending();
+    this.webhooks.pruneExpired();
     this.hub.closeSilent();
     for (const store of this.registry.all()) {
       if (this.hub.connected(store.id)) {

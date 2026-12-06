@@ -33,6 +33,7 @@ import {
 import { captureAuditActor, recordStandaloneAudit } from '../services/audit-log';
 import { auditedSettings } from '../services/settings-audit';
 import { clearAiCredential } from '../services/ai-credentials';
+import { deletePaymentCredentials } from '../services/online-payments/credentials';
 
 const router = Router();
 
@@ -275,6 +276,7 @@ router.post(
       clearInMemoryRevokedTokens();
       clearJWTSecretCache();
       clearAiCredential();
+      deletePaymentCredentials();
       recordStandaloneAudit({
         action: 'database.currency_reset',
         actor,
@@ -335,6 +337,7 @@ router.post(
       clearInMemoryRevokedTokens();
       clearJWTSecretCache();
       clearAiCredential();
+      deletePaymentCredentials();
       recordStandaloneAudit({ action: 'database.initialized', actor });
       res.json({
         success: true,

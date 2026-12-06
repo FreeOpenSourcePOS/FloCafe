@@ -779,7 +779,9 @@ export async function acceptChannelOrder(
       : null;
 
     const appendTo =
-      row.order_type === 'dine_in' && row.table_id ? openOrderOnTable(row.table_id) : null;
+      row.order_type === 'dine_in' && row.table_id && row.payment_state === 'pay_later'
+        ? openOrderOnTable(row.table_id)
+        : null;
     let addedIds: Set<number> | undefined;
     let orderId: number;
     if (appendTo !== null) {

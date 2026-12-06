@@ -59,6 +59,7 @@ import {
 } from '../services/restore-file-selection';
 import { captureAuditActor, recordAudit, recordStandaloneAudit } from '../services/audit-log';
 import { clearAiCredential } from '../services/ai-credentials';
+import { deletePaymentCredentials } from '../services/online-payments/credentials';
 
 const router = Router();
 
@@ -79,6 +80,17 @@ const EXPORT_SETTINGS_REDACT = new Set([
   'connect_enrolled_origin',
   'connect_claim_log',
   'connect_stop',
+  // Ordering gateway identity belongs to one installation; its credential lives in secure storage.
+  'gateway_url',
+  'gateway_domain',
+  'gateway_store_id',
+  'gateway_dns',
+  'gateway_expose_api',
+  // Online payment configuration is bound to local secure storage keys.
+  'online_payment_provider',
+  'online_payment_enabled',
+  'online_payment_auto_accept',
+  'online_payment_expiry_minutes',
   // Token used to poll pending cloud account-deletion requests.
   'cloud_deletion_status_token',
   // Redact legacy error strings from exported settings.
@@ -756,6 +768,7 @@ router.post(
                 clearInMemoryRevokedTokens();
                 clearJWTSecretCache();
                 clearAiCredential();
+                deletePaymentCredentials();
                 notifyDatabaseReplaced();
               } catch (cacheError: any) {
                 // Log post-commit cache cleanup failure without failing the committed import.

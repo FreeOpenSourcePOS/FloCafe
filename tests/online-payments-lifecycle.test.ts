@@ -726,6 +726,121 @@ async function main() {
   assertEqualOrThrow(refused, 403, 'Demo refuses to configure a real provider');
   deactivateDemoRuntime();
 
+  // ── Paid dine-in order on occupied table settles on its own order ─────────
+  db_.upsertSettings({
+    service_model: 'hybrid',
+    online_payment_provider: 'simulator',
+    online_payment_enabled: '1',
+  });
+  run(`INSERT INTO tables (id, number) VALUES ('t-occ', 'T9')`);
+  const existingDineIn = await call('POST', '/api/orders', manager.token, {
+    type: 'dine_in',
+    table_id: 't-occ',
+    items: [{ product_id: 'p1', quantity: 1 }],
+  });
+  assertEqualOrThrow(existingDineIn.status, 201, 'existing unpaid table order created');
+  const existingOrderId = existingDineIn.body.order.id;
+  const paidDineIn = (
+    await receive({
+      order_type: 'dine_in',
+      table_id: 't-occ',
+      items: [{ product_id: 'p1', quantity: 2 }],
+    })
+  ).order;
+  await lifecycle.createOnlineCheckout(paidDineIn.id);
+  await pay(paidDineIn.id, 'evt-occupied-table-paid');
+  const acceptOccupied = await call(
+    'POST',
+    `/api/channel-orders/${paidDineIn.id}/accept`,
+    manager.token,
+    {},
+  );
+  assertEqualOrThrow(
+    acceptOccupied.status,
+    409,
+    `paid dine-in on occupied table refuses atomically without corrupting existing tab: ${JSON.stringify(acceptOccupied.body)}`,
+  );
+  assertEqualOrThrow(
+    one('SELECT COUNT(*) AS n FROM order_items WHERE order_id = ?', existingOrderId).n,
+    1,
+    'existing unpaid table order items remain untouched when accept is refused',
+  );
+  const stillPendingRow = one(
+    'SELECT status, payment_state, order_id FROM channel_orders WHERE id = ?',
+    paidDineIn.id,
+  );
+  assertEqualOrThrow(stillPendingRow.status, 'pending_review', 'channel order stays pending_review');
+  assertEqualOrThrow(stillPendingRow.payment_state, 'paid', 'payment stays paid and refundable');
+  assertEqualOrThrow(stillPendingRow.order_id, null, 'no partial order link recorded');
+
+  // Once the open tab on the table closes, the paid dine-in order accepts and settles cleanly.
+  run(`UPDATE orders SET status = 'completed' WHERE id = ?`, existingOrderId);
+  const acceptAfterClose = await call(
+    'POST',
+    `/api/channel-orders/${paidDineIn.id}/accept`,
+    manager.token,
+    {},
+  );
+  assertEqualOrThrow(
+    acceptAfterClose.status,
+    200,
+    `paid dine-in accepts cleanly once table is free: ${JSON.stringify(acceptAfterClose.body)}`,
+  );
+  const acceptedChannelRow = one(
+    'SELECT status, payment_state, order_id FROM channel_orders WHERE id = ?',
+    paidDineIn.id,
+  );
+  assertEqualOrThrow(acceptedChannelRow.status, 'accepted', 'channel order accepted');
+  assertEqualOrThrow(acceptedChannelRow.payment_state, 'paid', 'payment settled cleanly');
+  assertOrThrow(
+    Number(acceptedChannelRow.order_id) !== Number(existingOrderId),
+    'paid dine-in order creates a dedicated settled order',
+  );
+
+  // ── Database reset & invalidation purge OS safeStorage payment credentials ─
+  const { readPaymentCredentials } = require('../main/services/online-payments/credentials');
+  paymentSettings.updateOnlinePaymentSettings({
+    providerId: 'stripe',
+    secretKey: 'sk_live_storeA_secret_9876',
+    webhookSecret: 'whsec_storeA_hook_5432',
+    allowPayNow: false,
+  });
+  assertEqualOrThrow(
+    paymentSettings.readOnlinePaymentSettings().keyLastFour,
+    '9876',
+    'Store A live payment credentials saved',
+  );
+  db_.invalidateIntegrationCredentials(db());
+  assertEqualOrThrow(
+    paymentSettings.readOnlinePaymentSettings().providerId,
+    null,
+    'invalidateIntegrationCredentials clears online_payment_provider',
+  );
+  await db_.resetDatabaseWithBackup();
+  assertEqualOrThrow(
+    readPaymentCredentials(),
+    null,
+    'resetDatabaseWithBackup purges online-payment-credentials.bin',
+  );
+  assertOrThrow(
+    !fs.existsSync(path.join(userData, 'online-payment-credentials.bin')),
+    'credentials file removed from disk on database reset',
+  );
+  const storeB = paymentSettings.updateOnlinePaymentSettings({
+    providerId: 'stripe',
+    allowPayNow: false,
+  });
+  assertEqualOrThrow(
+    storeB.keyLastFour,
+    null,
+    'Store B selecting same provider cannot reattach Store A secret key',
+  );
+  assertEqualOrThrow(
+    storeB.webhookLastFour,
+    null,
+    'Store B selecting same provider cannot reattach Store A webhook secret',
+  );
+
   await stopServer();
   db_.closeDatabase();
   console.log('Online payment lifecycle tests passed');

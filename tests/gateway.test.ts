@@ -32,7 +32,7 @@ Module._load = function (request: string, parent: unknown, isMain: boolean) {
 process.env.NODE_ENV = 'test';
 process.env.PORT = String(20_000 + Math.floor(Math.random() * 20_000));
 delete process.env.JWT_SECRET;
-delete process.env.FLO_E2E_DB_PATH;
+process.env.FLO_E2E_DB_PATH = path.join(userData, 'flo.db');
 delete process.env.FLO_MATRIX_OFFLINE;
 
 const { WebSocket } = require('ws');
@@ -210,10 +210,25 @@ async function main() {
     'https://gw.example.com',
     'slash',
   );
+  for (const packagedRefused of [
+    'http://127.0.0.1:8787',
+    'http://localhost:631',
+    'http://[::1]:8787',
+    'https://169.254.169.254',
+    'https://10.0.0.1:8443',
+    'https://[fe80::1]',
+  ]) {
+    assertEqualOrThrow(
+      normalizeGatewayUrl(packagedRefused),
+      null,
+      `packaged build refuses loopback/private gateway address: ${packagedRefused}`,
+    );
+  }
+  electronApp.isPackaged = false;
   assertEqualOrThrow(
     normalizeGatewayUrl('http://127.0.0.1:8787'),
     'http://127.0.0.1:8787',
-    'a gateway on this computer may use http',
+    'an unpackaged gateway on this computer may use http',
   );
   for (const bad of [
     'http://gw.example.com',
@@ -1210,6 +1225,34 @@ async function main() {
     'and the entry is not left live for staff',
   );
 
+  // An invalid manual payment method also expires the newly created order so no ghost row remains.
+  electronApp.isPackaged = false;
+  reply = await gateway.hub.request(
+    record.id,
+    'order.submit',
+    submission({
+      gateway_order_id: 'manual-gw-invalid-method',
+      source: 'orderflow:uber-eats',
+      order_type: 'takeaway',
+      table_id: null,
+      payment_intent: 'pay_now',
+      manual_method_id: 'nonexistent-manual-method',
+    }),
+  );
+  assertEqualOrThrow(reply.ok, false, 'invalid manual method is refused');
+  assertEqualOrThrow(
+    reply.error?.code,
+    'pay_now_unavailable',
+    'invalid manual method returns pay_now_unavailable',
+  );
+  assertEqualOrThrow(
+    one(`SELECT status AS s FROM channel_orders WHERE gateway_order_id = 'manual-gw-invalid-method'`)
+      ?.s,
+    'expired',
+    'failed manual payment init does not leave a live pending_review ghost order',
+  );
+  electronApp.isPackaged = true;
+
   // A webhook the POS refuses for good cannot block the queue; the simulator is not served.
   const junk = await asStore('POST', `/webhooks/simulator/${record.id}`, {
     headers: { 'x-flo-simulator-signature': 'bad' },
@@ -1217,6 +1260,7 @@ async function main() {
   });
   assertEqualOrThrow(junk.status, 202, 'a webhook is accepted for delivery');
   await gateway.webhooks.flush(record.id);
+  electronApp.isPackaged = false;
   assertEqualOrThrow(
     gateway.webhooks.pending(record.id),
     0,
@@ -1307,6 +1351,85 @@ async function main() {
     `the gateway as a whole is bounded (${filled} hook)`,
   );
   assertEqualOrThrow(retrying.hasRoom('g23'), false, 'and refuses more once its budget is spent');
+  // Pruning orphaned stores and expired offline webhooks restores global capacity.
+  retrying.pruneOrphans(new Set(['s2']));
+  assertEqualOrThrow(retrying.hasRoom('s2'), true, 'pruning orphans frees global webhook budget');
+  assertOrThrow(
+    !fs.existsSync(path.join(relayDir, 'g0')),
+    'orphaned webhook directories are removed from disk',
+  );
+  const { WEBHOOK_TTL_MS } = require('../gateway/src/webhooks');
+  const staleHook = { ...hook('stale'), queuedAt: Date.now() - WEBHOOK_TTL_MS - 60_000 };
+  assertOrThrow(retrying.accept('offline-ttl', staleHook), 'stale webhook accepted for test');
+  retrying.pruneExpired();
+  assertEqualOrThrow(
+    retrying.pending('offline-ttl'),
+    0,
+    'expired webhooks for disconnected stores are pruned without waiting for reconnect',
+  );
+
+  // Revoking a store via DELETE /v1/pos/enrollment purges its queued webhooks immediately.
+  const revokeDomain = 'revoke-webhook-cleanup.example.test';
+  const revokeEnroll = await gw('POST', '/v1/enroll', {
+    headers: { Authorization: `Bearer ${SETUP_CODE}` },
+    body: { domain: revokeDomain, name: 'Revoke Test' },
+  });
+  assertEqualOrThrow(revokeEnroll.status, 201, 'enroll store for webhook revoke test');
+  const revokeStoreId = revokeEnroll.body.store_id;
+  const revokeCred = revokeEnroll.body.credential;
+  gateway.registry.update(revokeStoreId, { dns: 'ok', tls: 'ok' });
+  const queuedForRevoke = await gw('POST', `/webhooks/stripe/${revokeStoreId}`, {
+    host: revokeDomain,
+    body: { id: 'evt_revoke_cleanup' },
+  });
+  assertEqualOrThrow(queuedForRevoke.status, 202, 'webhook queued before revoke');
+  assertEqualOrThrow(gateway.webhooks.pending(revokeStoreId), 1, 'one webhook pending');
+  const revokeRes = await gw('DELETE', '/v1/pos/enrollment', {
+    headers: { Authorization: `Bearer ${revokeCred}` },
+  });
+  assertEqualOrThrow(revokeRes.status, 200, 'store revoked');
+  assertEqualOrThrow(
+    gateway.webhooks.pending(revokeStoreId),
+    0,
+    'revoking a store forgets its queued webhooks',
+  );
+  assertOrThrow(
+    !fs.existsSync(path.join(gatewayData, 'webhooks', revokeStoreId)),
+    'and deletes its webhook spool directory from disk',
+  );
+
+  // Operator domain replacement also forgets the replaced store's queued webhooks.
+  const replaceDomain = 'replace-webhook-cleanup.example.test';
+  const firstEnroll = await gw('POST', '/v1/enroll', {
+    headers: { Authorization: `Bearer ${SETUP_CODE}` },
+    body: { domain: replaceDomain, name: 'Replace Old' },
+  });
+  assertEqualOrThrow(firstEnroll.status, 201, 'enroll original store');
+  const oldStoreId = firstEnroll.body.store_id;
+  gateway.registry.update(oldStoreId, { dns: 'ok', tls: 'ok' });
+  assertEqualOrThrow(
+    (
+      await gw('POST', `/webhooks/stripe/${oldStoreId}`, {
+        host: replaceDomain,
+        body: { id: 'evt_replace_cleanup' },
+      })
+    ).status,
+    202,
+    'webhook queued for original store',
+  );
+  const replacedEnroll = await gw('POST', '/v1/enroll', {
+    headers: { Authorization: `Bearer ${SETUP_CODE}` },
+    body: { domain: replaceDomain, name: 'Replace New' },
+  });
+  assertEqualOrThrow(replacedEnroll.status, 201, 'operator replaces store');
+  assertEqualOrThrow(
+    gateway.webhooks.pending(oldStoreId),
+    0,
+    'replacing a store forgets the previous store webhook queue',
+  );
+  await gw('DELETE', '/v1/pos/enrollment', {
+    headers: { Authorization: `Bearer ${replacedEnroll.body.credential}` },
+  });
   const simulatorPage = await asStore('GET', '/simulator/checkout/flo-none?order=x');
   assertOrThrow(
     simulatorPage.status !== 200 && !String(simulatorPage.body).includes('Simulator checkout'),

@@ -18,6 +18,7 @@ import { getLocalIP } from './server';
 import { getServerPort } from './server-state';
 import { clearJWTSecretCache } from './security/jwt-secret';
 import { clearAiCredential } from './services/ai-credentials';
+import { deletePaymentCredentials } from './services/online-payments/credentials';
 import { getKdsPort } from './kds-server';
 import { authorizeMasterPin, isMasterPinAvailable, isMasterPinSet } from './services/master-pin';
 import {
@@ -79,21 +80,6 @@ const LOG_LINE_TIMESTAMP_RE = /^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})/;
 // Settings keys exposed via Electron IPC; writes require `settings.manage`
 // once setup has completed.
 const ALLOWED_IPC_KEYS = new Set(['theme_mode', 'orders_layout']);
-
-const SENSITIVE_SETTING_KEYS = new Set([
-  'jwt_secret',
-  'auth_clock_high_water_ms',
-  'cloud_api_key',
-  'cloud_device_secret',
-  'cloud_deletion_status_token',
-  'cloud_last_error',
-]);
-
-function maskSetting(key: string, value: string): string {
-  if (key === 'cloud_last_error') return value ? 'Cloud service request failed' : '';
-  if (!SENSITIVE_SETTING_KEYS.has(key)) return value;
-  return value ? `****${value.slice(-4)}` : '';
-}
 
 function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -490,6 +476,7 @@ export function registerIpcHandlers(
         clearInMemoryRevokedTokens();
         clearJWTSecretCache();
         clearAiCredential();
+        deletePaymentCredentials();
         recordStandaloneAudit({ action: 'database.initialized', source: 'pos' });
         return {
           success: true,
@@ -576,18 +563,22 @@ export function registerIpcHandlers(
     return { success: true };
   });
 
-  // Settings
+  // Settings — expose only the UI preference keys needed before login.
   handle('get-settings', async () => {
     return withDatabaseRequest(async () => {
       try {
         const db = getDatabase();
-        const rows = db.prepare('SELECT key, value FROM settings').all() as {
+        const allowed = [...ALLOWED_IPC_KEYS];
+        const placeholders = allowed.map(() => '?').join(', ');
+        const rows = db
+          .prepare(`SELECT key, value FROM settings WHERE key IN (${placeholders})`)
+          .all(...allowed) as {
           key: string;
           value: string;
         }[];
         const settings: Record<string, string> = {};
         rows.forEach((row) => {
-          settings[row.key] = maskSetting(row.key, row.value);
+          settings[row.key] = row.value;
         });
         return settings;
       } catch (error: unknown) {

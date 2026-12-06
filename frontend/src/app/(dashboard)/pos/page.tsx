@@ -4885,7 +4885,11 @@ export default function POSPage() {
         <div className="flex flex-1 min-h-0 overflow-hidden px-3 py-2 sm:px-4 sm:py-2.5 gap-3 sm:gap-4">
           {/* Product Grid — full width on mobile, flex-1 on desktop */}
           <div className="flex-1 min-w-0 h-full flex flex-col">
-            <div className="flex-1 min-h-0 flex flex-col">
+            <div
+              data-tour="pos-products"
+              data-tour-count={cart.addCount}
+              className="flex-1 min-h-0 flex flex-col"
+            >
               <ProductGrid
                 categories={categories}
                 products={products}

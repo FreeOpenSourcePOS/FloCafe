@@ -85,7 +85,7 @@ const POS_STEPS: readonly TourStep[] = [
     body: 'Tap a product to put it in the cart. Use the search box or a category to find it.',
     practice: {
       tasks: [
-        { id: 'add-item', text: 'Tap a product to add it.', done: { added: 'pos-cart-item' } },
+        { id: 'add-item', text: 'Tap a product to add it.', done: { added: 'pos-products' } },
       ],
     },
   },

@@ -368,12 +368,21 @@ export function TourHost() {
     if (!currentTask || !ready) return;
     let finished = false;
     const watched = watchedTarget(currentTask);
-    const count = () =>
-      watched
-        ? Array.from(document.querySelectorAll(selectorFor(watched))).filter(
-            (candidate) => candidate.getClientRects().length > 0,
-          ).length
-        : 0;
+    const count = () => {
+      if (!watched) return 0;
+      return Array.from(document.querySelectorAll(selectorFor(watched))).reduce(
+        (total, candidate) => {
+          if (candidate.getClientRects().length === 0) return total;
+          const explicit = candidate.getAttribute('data-tour-count');
+          if (explicit !== null) {
+            const value = Number(explicit);
+            return total + (Number.isFinite(value) ? value : 0);
+          }
+          return total + 1;
+        },
+        0,
+      );
+    };
     const baseline = count();
     const check = (event: PracticeEvent) => {
       if (finished || !isTaskDone(currentTask, event)) return;
@@ -386,7 +395,12 @@ export function TourHost() {
     const observer = watched
       ? new MutationObserver(() => check({ type: 'count', count: count(), baseline }))
       : null;
-    observer?.observe(document.body, { childList: true, subtree: true });
+    observer?.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['data-tour-count'],
+    });
     const frame = requestAnimationFrame(() => check({ type: 'route', pathname }));
     return () => {
       cancelAnimationFrame(frame);

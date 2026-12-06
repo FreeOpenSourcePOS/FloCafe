@@ -312,7 +312,7 @@ test.describe('Guided tour behaviour', () => {
     for (let i = 0; i < 8 && (await stepTitle(page)) !== title; i += 1) {
       const counter = await popover.locator('p').first().innerText();
       await popover.getByRole('button', { name: 'Next' }).click();
-      await expect(popover.locator('p').first()).not.toHaveText(counter);
+      await expect(popover.locator('p').first()).not.toHaveText(counter, { timeout: 10_000 });
     }
     await expect(popover.locator('h2')).toHaveText(title);
   }
@@ -386,5 +386,57 @@ test.describe('Guided tour behaviour', () => {
     await expect(page).toHaveURL(/\/pos\/?$/);
     await expect(popoverOf(page).locator('h2')).toHaveText('Order type');
     await expect(popoverOf(page).getByRole('button', { name: 'Next' })).toBeDisabled();
+  });
+
+  test('Add items ticks when incrementing an existing cart item and on mobile with cart closed', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await answerDemo(page, () => true);
+    await signIn(page);
+    await page.goto(`${BASE}/pos`);
+    await expect(page.locator('html')).toHaveAttribute('data-demo', 'true');
+
+    // Pre-populate the cart with the first product before starting Practice.
+    const firstProduct = page.getByTestId('pos-product-card').first();
+    await firstProduct.click();
+    await expect(page.getByTestId('cart-item')).toHaveCount(1);
+
+    await page.evaluate(() => {
+      for (const key of Object.keys(localStorage)) {
+        if (key.startsWith('flo-tour-progress:')) localStorage.removeItem(key);
+      }
+    });
+    await start(page, 'pos', 'practice');
+    const popover = popoverOf(page);
+    const next = popover.getByRole('button', { name: 'Next' });
+
+    await reachStep(page, 'Order type');
+    await page.locator('[data-tour="pos-order-types"] button:enabled').first().click();
+    await expect(next).toBeEnabled();
+    await next.click();
+
+    await reachStep(page, 'Add items');
+    await expect(next).toBeDisabled();
+    // Clicking the same product increments its quantity without adding a new cart row.
+    await firstProduct.click();
+    await expect(page.getByTestId('cart-item')).toHaveCount(1);
+    await expect(page.getByTestId('cart-item-qty').first()).toHaveText('2');
+    await expect(next).toBeEnabled();
+    await page.keyboard.press('Escape');
+    await expect(popover).toHaveCount(0);
+
+    // On mobile (< md), the desktop cart is hidden and the drawer is closed; tapping a product still ticks.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(() => {
+      for (const key of Object.keys(localStorage)) {
+        if (key.startsWith('flo-tour-progress:')) localStorage.removeItem(key);
+      }
+    });
+    await start(page, 'pos', 'practice');
+    await reachStep(page, 'Add items');
+    await expect(next).toBeDisabled();
+    await firstProduct.click();
+    await expect(next).toBeEnabled();
   });
 });

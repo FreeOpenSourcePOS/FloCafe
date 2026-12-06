@@ -866,7 +866,7 @@ async function main() {
       { key: 'online_payment_enabled', value: '1', updated_at: ts },
       { key: 'online_payment_auto_accept', value: '1', updated_at: ts },
     ];
-    const mergeRes = await call('POST', '/api/database/import', importOwner.token, {
+    const mergeRes = await call('POST', '/api/db/import', importOwner.token, {
       overwrite: false,
       data: {
         schema_version: String(db_.getCurrentSchemaVersion()),
@@ -906,7 +906,7 @@ async function main() {
       online_payment_auto_accept: '1',
       online_payment_expiry_minutes: '45',
     });
-    const overwriteRes = await call('POST', '/api/database/import', importOwner.token, {
+    const overwriteRes = await call('POST', '/api/db/import', importOwner.token, {
       overwrite: true,
       master_pin: '1234',
       data: {

@@ -13,8 +13,12 @@ deduplicates its event id, and fetches provider status before a payment may be r
 
 Provider secret keys and webhook signing secrets are encrypted with Electron `safeStorage` in
 `online-payment-credentials.bin` under the app's `userData` directory. Reads expose only the last
-four characters. Database export does not include the file. Diagnostic log sanitization covers the
-credential field names and known provider key prefixes.
+four characters. Database export does not include the file and redacts `online_payment_provider`,
+`online_payment_enabled`, and `online_payment_auto_accept` (keeping `online_payment_expiry_minutes`).
+Database restore, import, initialize, and currency reset delete `online-payment-credentials.bin`,
+and `invalidateIntegrationCredentials()` switches Pay now off and clears `online_payment_provider`
+and `online_payment_auto_accept`. Diagnostic log sanitization covers the credential field names and
+known provider key prefixes.
 
 ## Provider availability
 
@@ -136,10 +140,14 @@ currency matches, and Demo mode offers no manual method.
 
 1. The customer chooses a method with Pay now. The POS quotes the order, opens one attempt with
    provider id `manual:<method id>`, and returns the instructions, link and a QR image generated
-   from `shared/payment-qr.ts`. The attempt is pending and the order stays in the inbox.
+   from `shared/payment-qr.ts`. The attempt is pending and the order stays in the inbox. If
+   starting the manual payment fails on a new order, the inbox entry is expired immediately.
 2. The customer pays outside FloCafe and enters a reference. `payment.claim` stores it on the
-   attempt and extends the order's expiry. A reference that another payment or open claim already
-   uses is refused (a partial unique index and `payment_transaction_refs`).
+   attempt and extends the order's expiry. Resending the same reference (case-insensitively) on an
+   already-claimed open attempt returns the stored claim without extending expiry or writing a
+   second audit entry; a different reference is refused with `reference_already_sent`. A reference
+   that another payment or open claim already uses is refused (a partial unique index and
+   `payment_transaction_refs`).
 3. The inbox shows "Customer says paid, verify" with the reference. A cashier with
    `channel-orders.manage` and `payments.take` chooses Payment received or Not received.
    Receiving marks the attempt succeeded and the entry paid; the payment is then recorded through

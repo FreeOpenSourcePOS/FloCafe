@@ -34,7 +34,6 @@ import { hasPermission, requirePermission } from '../services/authorization';
 import { parseCategoryIds } from './auth';
 import { notifyKdsUpdate } from '../services/kds';
 import { reconcileActiveOrderStatusFromItems, recordItemStatusChange } from '../services/orders';
-import { cloudSync } from '../services/cloud-sync';
 import { ROLE_ACCESS, hasRole } from '../../shared/role-permissions';
 import { recordAudit } from '../services/audit-log';
 
@@ -538,8 +537,6 @@ router.patch(
         return res.status(403).json({ error: 'Could not load station permissions' });
       const stationRoutingCategoryIds = stationScope.tablelessCategoryIds;
       let restrictedPayload = isRestrictedKdsPayload(req, userCategoryIds, userStationIds);
-      let reconciledEvent: { orderId: string; status: string } | null = null;
-      let autoCompletedOrderId: string | null = null;
 
       const updatedItem = withTxn(() => {
         const token = req.headers.authorization?.startsWith('Bearer ')
@@ -661,19 +658,13 @@ router.patch(
           actorUserId: String((req as Request & { user: { userId: unknown } }).user.userId),
         });
 
-        const reconcile = reconcileActiveOrderStatusFromItems(
+        reconcileActiveOrderStatusFromItems(
           db,
           item.order_id,
           String((req as Request & { user: { userId: unknown } }).user.userId),
         );
-        if (reconcile.changed && reconcile.status) {
-          reconciledEvent = { orderId: String(item.order_id), status: reconcile.status };
-        }
-        if (
-          status === 'served' &&
-          completeSettledReleasedOrderIfServed(db, item.order_id, updatedAt)
-        ) {
-          autoCompletedOrderId = String(item.order_id);
+        if (status === 'served') {
+          completeSettledReleasedOrderIfServed(db, item.order_id, updatedAt);
         }
         return db.prepare('SELECT * FROM order_items WHERE id = ?').get(req.params.id);
       });
@@ -682,18 +673,7 @@ router.patch(
         return res.status(404).json({ error: 'Order item not found' });
       }
 
-      if (reconciledEvent) {
-        try {
-          cloudSync.recordOrderChanged(
-            (reconciledEvent as { orderId: string; status: string }).orderId,
-            `order.${(reconciledEvent as { orderId: string; status: string }).status}`,
-          );
-        } catch {}
-      }
       notifyKdsUpdate();
-      if (autoCompletedOrderId) {
-        cloudSync.recordOrderChanged(autoCompletedOrderId, 'order.completed');
-      }
       res.json({ item: projectKdsItem(updatedItem, restrictedPayload) });
     } catch (error: any) {
       res.locals.postHogError = error;

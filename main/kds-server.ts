@@ -40,7 +40,6 @@ import {
 import { checkKdsWebSocketAdmission, setupKdsWebSocket, notifyKdsUpdate } from './services/kds';
 import { setKdsPort } from './server-state';
 import { reconcileActiveOrderStatusFromItems, recordItemStatusChange } from './services/orders';
-import { cloudSync } from './services/cloud-sync';
 import { getJWTSecret } from './security/jwt-secret';
 import { asyncHandler } from './middleware/async-handler';
 import {
@@ -841,7 +840,6 @@ export function startKdsServer(): Promise<void> {
           return res
             .status(403)
             .json({ error: 'No active kitchen station is assigned to this user' });
-        let autoCompletedOrderId: string | null = null;
         const updateResult = db
           .transaction(() => {
             const currentUser = db
@@ -981,28 +979,16 @@ export function startKdsServer(): Promise<void> {
               return {
                 statusCode: 409,
                 error: 'The order item changed before it could be updated',
-                reconciledEvent: null,
               };
             }
             recordItemStatusChange(db, { item, status, actorUserId: kdsUser.userId });
-            const reconcile = reconcileActiveOrderStatusFromItems(
-              db,
-              item.order_id,
-              kdsUser.userId,
-            );
-            if (
-              status === 'served' &&
-              completeSettledReleasedOrderIfServed(db, item.order_id, updatedAt)
-            ) {
-              autoCompletedOrderId = String(item.order_id);
+            reconcileActiveOrderStatusFromItems(db, item.order_id, kdsUser.userId);
+            if (status === 'served') {
+              completeSettledReleasedOrderIfServed(db, item.order_id, updatedAt);
             }
             return {
               statusCode: 200,
               error: null,
-              reconciledEvent:
-                reconcile.changed && reconcile.status
-                  ? { orderId: String(item.order_id), status: reconcile.status }
-                  : null,
             };
           })
           .immediate();
@@ -1010,18 +996,7 @@ export function startKdsServer(): Promise<void> {
         if (updateResult.statusCode !== 200) {
           return res.status(updateResult.statusCode).json({ error: updateResult.error });
         }
-        if (updateResult.reconciledEvent) {
-          try {
-            cloudSync.recordOrderChanged(
-              updateResult.reconciledEvent.orderId,
-              `order.${updateResult.reconciledEvent.status}`,
-            );
-          } catch {}
-        }
         notifyKdsUpdate();
-        if (autoCompletedOrderId) {
-          cloudSync.recordOrderChanged(autoCompletedOrderId, 'order.completed');
-        }
         res.json({ success: true });
       } catch (error: any) {
         if (error?.statusCode === 409) {

@@ -11,10 +11,11 @@ import {
 } from '../frontend/src/lib/tour/tours';
 import {
   effectiveMode,
-  isStepDone,
+  isTaskDone,
   readProgress,
   resolveSteps,
   routeSettled,
+  watchedTarget,
   writeProgress,
 } from '../frontend/src/lib/tour/engine';
 
@@ -101,11 +102,14 @@ for (const tour of ALL_TOURS) {
     for (const id of [...(step.before ?? []), ...(step.after ?? [])]) {
       assert.ok(literalTargets.has(id), `step ${step.id}: hook target ${id} does not exist`);
     }
-    if (step.practice && 'click' in step.practice.done) {
-      assert.ok(
-        literalTargets.has(step.practice.done.click),
-        `step ${step.id}: practice target missing`,
-      );
+    for (const task of step.practice?.tasks ?? []) {
+      const watched = watchedTarget(task);
+      const target = 'click' in task.done ? task.done.click : watched;
+      if (target)
+        assert.ok(
+          literalTargets.has(target),
+          `step ${step.id}: practice task ${task.id} watches data-tour="${target}", which is missing`,
+        );
     }
     assert.ok(step.title.length > 0 && step.body.length > 0, `step ${step.id} is empty`);
     assert.ok(step.body.length <= 220, `step ${step.id} is longer than two plain sentences`);
@@ -145,10 +149,15 @@ assert.equal(
 );
 assert.equal(effectiveMode('practice', base), 'explain', 'practice needs Demo mode');
 assert.equal(effectiveMode('practice', { ...base, demo: true }), 'practice');
-const practiceStep = pos.steps.find((step) => step.practice);
-assert.ok(practiceStep?.practice);
+const practiceSteps = pos.steps.filter((step) => step.practice);
+assert.ok(
+  practiceSteps.some((step) => (step.practice?.tasks.length ?? 0) > 1),
+  'a step offers more than one practice task',
+);
+const orderTypeTask = practiceSteps[0]?.practice?.tasks[0];
+assert.ok(orderTypeTask);
 assert.equal(
-  isStepDone(practiceStep, { type: 'click', element: null }),
+  isTaskDone(orderTypeTask, { type: 'click', element: null }),
   false,
   'a stray click does not complete practice',
 );
@@ -158,10 +167,28 @@ const practiceClick = (enabledButton: boolean) => {
     closest: (selector: string) =>
       selector === 'button:not(:disabled)' ? (enabledButton ? group : null) : group,
   } as unknown as Element;
-  return isStepDone(practiceStep, { type: 'click', element });
+  return isTaskDone(orderTypeTask, { type: 'click', element });
 };
 assert.equal(practiceClick(false), false, 'the group background does not complete practice');
 assert.equal(practiceClick(true), true, 'an enabled button in the target completes practice');
+
+const added = { id: 'a', text: 'Add', done: { added: 'x' } };
+const removed = { id: 'r', text: 'Remove', done: { removed: 'x' } };
+const route = { id: 'p', text: 'Go', done: { route: '/orders' } };
+assert.equal(isTaskDone(added, { type: 'count', count: 1, baseline: 1 }), false, 'no new element');
+assert.equal(isTaskDone(added, { type: 'count', count: 2, baseline: 1 }), true);
+assert.equal(
+  isTaskDone(added, { type: 'click', element: null }),
+  false,
+  'a click alone is not an outcome',
+);
+assert.equal(isTaskDone(removed, { type: 'count', count: 1, baseline: 1 }), false);
+assert.equal(isTaskDone(removed, { type: 'count', count: 0, baseline: 1 }), true);
+assert.equal(isTaskDone(route, { type: 'route', pathname: '/orders/' }), true);
+assert.equal(isTaskDone(route, { type: 'route', pathname: '/pos' }), false);
+assert.equal(watchedTarget(added), 'x');
+assert.equal(watchedTarget(removed), 'x');
+assert.equal(watchedTarget(route), null);
 
 // A step that targets a route waits for the pathname that route settles on, including redirects.
 assert.equal(routeSettled('/orders', '/orders'), true);

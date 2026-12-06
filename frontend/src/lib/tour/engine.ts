@@ -1,5 +1,5 @@
 import type { PermissionId } from '@shared/permissions';
-import type { Tour, TourFeature, TourMode, TourStep } from './types';
+import type { PracticeTask, Tour, TourFeature, TourMode, TourStep } from './types';
 
 export interface TourContext {
   can: (permission: PermissionId) => boolean;
@@ -42,18 +42,31 @@ export function effectiveMode(requested: TourMode, ctx: TourContext): TourMode {
   return requested === 'practice' && ctx.demo ? 'practice' : 'explain';
 }
 
-export function isStepDone(
-  step: TourStep,
-  event: { type: 'click'; element: Element | null } | { type: 'route'; pathname: string },
-): boolean {
-  const done = step.practice?.done;
-  if (!done) return true;
+export type PracticeEvent =
+  | { type: 'click'; element: Element | null }
+  | { type: 'route'; pathname: string }
+  | { type: 'count'; count: number; baseline: number };
+
+export function isTaskDone(task: PracticeTask, event: PracticeEvent): boolean {
+  const done = task.done;
   if ('click' in done) {
     if (event.type !== 'click') return false;
     const button = event.element?.closest('button:not(:disabled)');
     return Boolean(button?.closest(`[data-tour="${done.click}"]`));
   }
-  return event.type === 'route' && event.pathname.replace(/\/+$/, '') === done.route;
+  if ('route' in done) {
+    return event.type === 'route' && event.pathname.replace(/\/+$/, '') === done.route;
+  }
+  if (event.type !== 'count') return false;
+  return 'added' in done ? event.count > event.baseline : event.count < event.baseline;
+}
+
+/** The element whose count a task watches, or null for the other kinds. */
+export function watchedTarget(task: PracticeTask): string | null {
+  const done = task.done;
+  if ('added' in done) return done.added;
+  if ('removed' in done) return done.removed;
+  return null;
 }
 
 export function startTour(id: string, mode: TourMode = 'explain'): void {

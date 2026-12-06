@@ -169,6 +169,7 @@ function ItemQuantityControl({
         <button
           type="button"
           onClick={() => stepBy(1)}
+          data-tour="pos-cart-plus"
           className="touch-target h-7 w-7 min-h-7 min-w-7 rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:bg-muted"
           aria-label={t('addItems')}
         >
@@ -205,6 +206,7 @@ function ItemQuantityControl({
       <button
         type="button"
         onClick={() => stepBy(1)}
+        data-tour="pos-cart-plus"
         className="touch-target h-7 w-7 min-h-7 min-w-7 rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:bg-muted"
         aria-label={t('addItems')}
       >
@@ -983,7 +985,12 @@ export default function CartPanel({
               const lineTotal = effectiveUnitPrice * item.quantity;
               const hasSubtext = item.addons.length > 0 || Boolean(item.special_instructions);
               return (
-                <div key={item.id} data-testid="cart-item" className="py-1.5 first:pt-0 last:pb-0">
+                <div
+                  key={item.id}
+                  data-testid="cart-item"
+                  data-tour="pos-cart-item"
+                  className="py-1.5 first:pt-0 last:pb-0"
+                >
                   <div className="flex items-center justify-between gap-2">
                     <button
                       type="button"

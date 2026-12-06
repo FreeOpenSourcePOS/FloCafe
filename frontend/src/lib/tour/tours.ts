@@ -3,6 +3,9 @@ import type { Tour, TourExemption, TourFeature, TourStep } from './types';
 
 /** English-only plain data. Add translations later by keying these strings. */
 
+/** Shown in Practice mode beside the English task text. */
+export const PRACTICE_SKIP_LABEL = 'Skip this task';
+
 interface PageSpec {
   route: string;
   title: string;
@@ -66,8 +69,24 @@ const POS_STEPS: readonly TourStep[] = [
     title: 'Order type',
     body: 'Pick how this order is served, such as dine-in, takeaway or delivery. Choose it before you add items.',
     practice: {
-      task: 'Tap one of the order types.',
-      done: { click: 'pos-order-types' },
+      tasks: [
+        {
+          id: 'choose-type',
+          text: 'Tap one of the order types.',
+          done: { click: 'pos-order-types' },
+        },
+      ],
+    },
+  },
+  {
+    id: 'pos-products',
+    target: 'pos-products',
+    title: 'Add items',
+    body: 'Tap a product to put it in the cart. Use the search box or a category to find it.',
+    practice: {
+      tasks: [
+        { id: 'add-item', text: 'Tap a product to add it.', done: { added: 'pos-cart-item' } },
+      ],
     },
   },
   {
@@ -75,6 +94,20 @@ const POS_STEPS: readonly TourStep[] = [
     target: 'pos-cart',
     title: 'The cart',
     body: 'Every item you add appears here with its quantity, add-ons and price. Tap an item to change it.',
+    practice: {
+      tasks: [
+        {
+          id: 'more',
+          text: 'Tap + to add one more of the item.',
+          done: { click: 'pos-cart-plus' },
+        },
+        {
+          id: 'remove-item',
+          text: 'Tap the bin icon to remove the item.',
+          done: { removed: 'pos-cart-item' },
+        },
+      ],
+    },
   },
   {
     id: 'pos-cart-footer',

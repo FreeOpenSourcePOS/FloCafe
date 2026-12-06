@@ -21,8 +21,25 @@ export interface TourStep {
   before?: readonly string[];
   /** `data-tour` ids clicked when the step is left (closes what `before` opened). */
   after?: readonly string[];
-  /** Practice mode only: the step waits for this. `click` needs an enabled button at or inside it. */
-  practice?: { task: string; done: { click: string } | { route: string } };
+  /** Practice mode only: the step waits until every task is done, in order. */
+  practice?: { tasks: readonly PracticeTask[] };
+}
+
+/**
+ * What finishes a practice task. `click` needs an enabled button at or inside the element,
+ * `added` and `removed` watch how many of the elements are on the page, so a click that
+ * does nothing does not count.
+ */
+export type PracticeDone =
+  | { click: string }
+  | { route: string }
+  | { added: string }
+  | { removed: string };
+
+export interface PracticeTask {
+  id: string;
+  text: string;
+  done: PracticeDone;
 }
 
 export interface Tour {

@@ -420,6 +420,7 @@ export default function ProductGrid({
   return (
     <div
       data-testid="pos-product-grid"
+      data-tour="pos-products"
       className="flex-1 flex flex-col min-w-0 h-full overflow-hidden"
     >
       <div className="shrink-0 mb-3">

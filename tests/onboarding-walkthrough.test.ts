@@ -401,9 +401,8 @@ function run(): void {
   );
   onboarding.clearDemoOnboardingState(throwingStorage);
 
-  // Exiting Demo Mode back to live clears demo onboarding state and emits event.
+  // Exiting Demo Mode back to live clears demo onboarding state and notifies subscribers.
   backingStore.clear();
-  dispatchedEvents.length = 0;
   demo.setDemoMode(false);
   onboarding.writeOnboardingState('live', {
     dismissed: true,
@@ -416,8 +415,18 @@ function run(): void {
     collapsed: false,
     completedSteps: ['demo_add_item'],
   });
-  dispatchedEvents.length = 0;
-  demo.setDemoMode(false);
+  const observedExitStates: { demo: boolean; demoDismissed: boolean }[] = [];
+  const unsubscribeDemo = demo.subscribeDemoMode(() => {
+    observedExitStates.push({
+      demo: demo.isDemoMode(),
+      demoDismissed: onboarding.readOnboardingState('demo').dismissed,
+    });
+  });
+  try {
+    demo.setDemoMode(false);
+  } finally {
+    unsubscribeDemo();
+  }
   assert.equal(
     onboarding.readOnboardingState('demo').dismissed,
     false,
@@ -433,20 +442,10 @@ function run(): void {
     demo.DEMO_ONBOARDING_KEY,
     'onboarding reuses shared DEMO_ONBOARDING_KEY from demo.ts',
   );
-  assert.equal(
-    onboarding.ONBOARDING_EVENT_DEMO_MODE_CHANGED,
-    demo.DEMO_MODE_CHANGED_EVENT,
-    'onboarding reuses shared DEMO_MODE_CHANGED_EVENT from demo.ts',
-  );
   assert.deepEqual(
-    dispatchedEvents,
-    [
-      {
-        type: onboarding.ONBOARDING_EVENT_DEMO_MODE_CHANGED,
-        detail: { demo: false, previous: true },
-      },
-    ],
-    'setDemoMode(false) dispatches exact exit payload { demo: false, previous: true }',
+    observedExitStates,
+    [{ demo: false, demoDismissed: false }],
+    'setDemoMode(false) notifies subscribeDemoMode after clearing demo onboarding state',
   );
 
   // Reopening an already-completed checklist resets completedSteps so the user can walk it again,

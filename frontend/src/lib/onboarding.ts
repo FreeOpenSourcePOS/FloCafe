@@ -1,6 +1,6 @@
 import type { Tenant, User } from '@/lib/types';
 import { tenantCan } from '@/lib/permissions';
-import { DEMO_MODE_CHANGED_EVENT, DEMO_ONBOARDING_KEY, isDemoMode } from '@/lib/demo';
+import { DEMO_ONBOARDING_KEY, isDemoMode } from '@/lib/demo';
 import { OFFER_KEY, clearDemoProgress, startTour, writeProgress } from '@/lib/tour/engine';
 import { normalizePathname } from '@/lib/utils';
 
@@ -34,7 +34,6 @@ export const ONBOARDING_GUIDED_TOUR_ID = 'pos';
 
 export const ONBOARDING_EVENT_OPEN = 'flo:onboarding-open';
 export const ONBOARDING_EVENT_DEMO_SIGNAL = 'flo:onboarding-demo-signal';
-export const ONBOARDING_EVENT_DEMO_MODE_CHANGED = DEMO_MODE_CHANGED_EVENT;
 export const ONBOARDING_EVENT_DEMO_OPEN_PRINTS = 'flo:demo-open-prints';
 
 export const BLOCKED_ONBOARDING_PATHS = [
@@ -179,14 +178,6 @@ export function canUseOnboardingForTenant(
 ): boolean {
   if (!tenant) return false;
   return demoMode ? tenantCan(tenant, 'pos.use') : isOwnerOrAdminTenant(tenant);
-}
-
-export function subscribeDemoMode(listener: () => void): () => void {
-  if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
-    return () => {};
-  }
-  window.addEventListener(ONBOARDING_EVENT_DEMO_MODE_CHANGED, listener);
-  return () => window.removeEventListener(ONBOARDING_EVENT_DEMO_MODE_CHANGED, listener);
 }
 
 export function getServerDemoMode(): boolean {

@@ -16,10 +16,9 @@ import { useTranslations, type AppConfig } from 'use-intl';
 import { Button } from '@/components/ui/button';
 import { useAuthStore } from '@/store/auth';
 import { useCartStore } from '@/store/cart';
-import { isDemoMode } from '@/lib/demo';
+import { isDemoMode, subscribeDemoMode } from '@/lib/demo';
 import { normalizePathname } from '@/lib/utils';
 import {
-  ONBOARDING_EVENT_DEMO_MODE_CHANGED,
   ONBOARDING_EVENT_DEMO_SIGNAL,
   ONBOARDING_EVENT_OPEN,
   dispatchDemoOpenPrints,
@@ -153,6 +152,7 @@ export default function GettingStartedHost() {
   const [stepsExpandedShort, setStepsExpandedShort] = useState(false);
   const restoreFocusToCardRef = useRef(false);
   const wasGuidedTourActiveRef = useRef(false);
+  const demoModeRef = useRef(false);
   const currentTenantRef = useRef(currentTenant);
   useEffect(() => {
     currentTenantRef.current = currentTenant;
@@ -203,29 +203,26 @@ export default function GettingStartedHost() {
     }
   }
 
-  // Hydrate demo flag and mode-scoped localStorage on client mount without extra API calls.
+  // Hydrate demo flag and mode-scoped localStorage on mount, then react to Demo Mode transitions.
   useEffect(() => {
     const currentDemo = isDemoMode();
+    demoModeRef.current = currentDemo;
     const initialMode: OnboardingMode = currentDemo ? 'demo' : 'live';
     // Initial client hydration from localStorage.
     // oxlint-disable-next-line react-hooks/set-state-in-effect
     setDemoMode(currentDemo);
     setGuideState(readOnboardingState(initialMode));
     setHydrated(true);
-  }, []);
 
-  // React to Demo Mode changes dispatched by setDemoMode() without polling.
-  useEffect(() => {
-    const handleDemoChange = (event: Event) => {
-      const detail = (event as CustomEvent<{ demo?: boolean }>).detail;
-      const nextDemo = typeof detail?.demo === 'boolean' ? detail.demo : isDemoMode();
+    return subscribeDemoMode(() => {
+      const nextDemo = isDemoMode();
+      if (nextDemo === demoModeRef.current) return;
+      demoModeRef.current = nextDemo;
       restoreFocusToCardRef.current = false;
       setDemoMode(nextDemo);
       setGuideState(readOnboardingState(nextDemo ? 'demo' : 'live'));
       setExpandedForPath(null);
-    };
-    window.addEventListener(ONBOARDING_EVENT_DEMO_MODE_CHANGED, handleDemoChange);
-    return () => window.removeEventListener(ONBOARDING_EVENT_DEMO_MODE_CHANGED, handleDemoChange);
+    });
   }, []);
 
   const persistState = (updater: (prev: OnboardingModeState) => OnboardingModeState) => {
@@ -243,6 +240,7 @@ export default function GettingStartedHost() {
         .detail;
       const currentMode: OnboardingMode = detail?.mode ?? (isDemoMode() ? 'demo' : 'live');
       const nextDemo = currentMode === 'demo';
+      demoModeRef.current = nextDemo;
       restoreFocusToCardRef.current = false;
       setDemoMode(nextDemo);
       let nextState = detail?.state ?? readOnboardingState(currentMode);

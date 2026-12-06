@@ -6,7 +6,6 @@ import { clearDemoProgress } from './tour/engine';
 
 const STORAGE_KEY = 'flo-demo-mode';
 export const DEMO_ONBOARDING_KEY = 'flo-onboarding-demo-v1';
-export const DEMO_MODE_CHANGED_EVENT = 'flo:demo-mode-changed';
 
 function remembered(): boolean {
   try {
@@ -46,24 +45,6 @@ export function setDemoMode(value: boolean): void {
       // Ignore removal errors in restricted storage contexts.
     }
     clearDemoProgress();
-  }
-  if (
-    previous !== value &&
-    typeof window !== 'undefined' &&
-    typeof window.dispatchEvent === 'function'
-  ) {
-    try {
-      const event =
-        typeof CustomEvent === 'function'
-          ? new CustomEvent(DEMO_MODE_CHANGED_EVENT, { detail: { demo: value, previous } })
-          : ({
-              type: DEMO_MODE_CHANGED_EVENT,
-              detail: { demo: value, previous },
-            } as unknown as Event);
-      window.dispatchEvent(event);
-    } catch {
-      // Ignore event dispatch failures in non-browser test stubs.
-    }
   }
   for (const listener of listeners) listener();
 }

@@ -5,14 +5,13 @@ import { Compass, PlayCircle } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import { Button } from '@/components/ui/button';
 import { useAuthStore } from '@/store/auth';
-import { isDemoMode } from '@/lib/demo';
+import { isDemoMode, subscribeDemoMode } from '@/lib/demo';
 import {
   canUseOnboardingForTenant,
   dispatchOnboardingOpen,
   getChecklistSteps,
   getServerDemoMode,
   launchOnboardingTour,
-  subscribeDemoMode,
 } from '@/lib/onboarding';
 
 export function OnboardingReplayCard() {

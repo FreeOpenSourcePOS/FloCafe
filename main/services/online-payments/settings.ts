@@ -23,9 +23,13 @@ function activeCredentialsFor(providerId: string | null) {
   if (activeProvider !== providerId) return null;
   const stored = readPaymentCredentials();
   if (!stored || stored.providerId !== providerId) return null;
-  if (stored.credentialId) {
-    const activeId = getSettingValue('online_payment_credential_id') || null;
-    if (stored.credentialId !== activeId) return null;
+  const activeId = getSettingValue('online_payment_credential_id');
+  if (activeId === '') return null;
+  if (
+    (activeId !== null || stored.credentialId !== undefined) &&
+    stored.credentialId !== activeId
+  ) {
+    return null;
   }
   return stored;
 }
@@ -156,7 +160,6 @@ export function updateOnlinePaymentSettings(input: Record<string, unknown>) {
 
 /** Turns Pay now off and deletes the stored provider keys. */
 function clearOnlinePaymentSettings() {
-  deletePaymentCredentials();
   withTxn(() => {
     upsertSettings({
       online_payment_provider: '',
@@ -170,5 +173,6 @@ function clearOnlinePaymentSettings() {
     });
   });
   notifyChannelSettingsChanged();
+  deletePaymentCredentials();
   return readOnlinePaymentSettings();
 }

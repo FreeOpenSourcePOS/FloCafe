@@ -32,7 +32,12 @@ export function readPaymentCredentials(): PaymentCredentials | null {
       safeStorage.decryptString(fs.readFileSync(target)),
     ) as PaymentCredentials;
     if (!value.providerId || !value.secretKey || !value.webhookSecret) return null;
-    if (value.credentialId !== undefined && typeof value.credentialId !== 'string') return null;
+    if (
+      value.credentialId !== undefined &&
+      (typeof value.credentialId !== 'string' || value.credentialId === '')
+    ) {
+      return null;
+    }
     return value;
   } catch {
     return null;

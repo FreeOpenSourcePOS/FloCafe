@@ -755,7 +755,7 @@ router.post(
               });
               db.exec('COMMIT');
               const cleanup = completeCloudBackupDatabaseRestore();
-              let paymentCredentialsCleared = true;
+              let paymentCredentialsCleared = false;
               try {
                 clearUserAuthCache();
                 clearInMemoryRevokedTokens();

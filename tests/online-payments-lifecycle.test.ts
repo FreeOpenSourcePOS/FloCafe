@@ -855,6 +855,7 @@ async function main() {
       webhookSecret: 'whsec_locked_storeA_8888',
       allowPayNow: false,
     });
+    db_.upsertSettings({ online_payment_enabled: '1', online_payment_auto_accept: '1' });
     assertEqualOrThrow(
       paymentSettings.readOnlinePaymentSettings().keyLastFour,
       '7777',
@@ -886,6 +887,21 @@ async function main() {
         credsModule.readPaymentCredentials(),
         null,
         'failed deletion blocks in-process reuse of old secrets',
+      );
+      assertEqualOrThrow(
+        db_.getSettingValue('online_payment_enabled'),
+        '0',
+        'failed clearOnlinePaymentSettings still disables online_payment_enabled in DB',
+      );
+      assertEqualOrThrow(
+        db_.getSettingValue('online_payment_provider'),
+        '',
+        'failed clearOnlinePaymentSettings still clears online_payment_provider in DB',
+      );
+      assertEqualOrThrow(
+        db_.getSettingValue('online_payment_credential_id'),
+        '',
+        'failed clearOnlinePaymentSettings still clears online_payment_credential_id in DB',
       );
 
       const resetRes = await db_.resetDatabaseWithBackup();
@@ -925,6 +941,119 @@ async function main() {
       afterRestartSelect2.keyLastFour,
       null,
       'repeated provider selection without keys still cannot reuse stale secretKey',
+    );
+
+    // Failed clearOnlinePaymentSettings must not reactivate credentials or Pay now after restart.
+    paymentSettings.updateOnlinePaymentSettings({
+      providerId: 'stripe',
+      secretKey: 'sk_live_clear_restart_3333',
+      webhookSecret: 'whsec_clear_restart_4444',
+      allowPayNow: false,
+    });
+    db_.upsertSettings({ online_payment_enabled: '1' });
+    const clearedRaw = fs.readFileSync(credsFile);
+    fs.rmSync = (target: any, options?: any) => {
+      if (String(target) === credsFile) {
+        const err: any = new Error('EPERM: file locked');
+        err.code = 'EPERM';
+        throw err;
+      }
+      return realRmSync(target, options);
+    };
+    try {
+      let clearErr2: any = null;
+      try {
+        paymentSettings.updateOnlinePaymentSettings({ providerId: '', allowPayNow: false });
+      } catch (err) {
+        clearErr2 = err;
+      }
+      assertOrThrow(
+        clearErr2 && clearErr2.code === 'EPERM',
+        'second clearOnlinePaymentSettings surfaces deletion failure',
+      );
+    } finally {
+      fs.rmSync = realRmSync;
+    }
+    credsModule.deletePaymentCredentials();
+    fs.writeFileSync(credsFile, clearedRaw, { mode: 0o600 });
+    const afterClearRestart = paymentSettings.readOnlinePaymentSettings();
+    assertEqualOrThrow(
+      afterClearRestart.allowPayNow,
+      false,
+      'Pay now stays off after restart following failed clearOnlinePaymentSettings',
+    );
+    assertEqualOrThrow(
+      afterClearRestart.keyLastFour,
+      null,
+      'cleared secrets do not reactivate after restart following failed clearOnlinePaymentSettings',
+    );
+
+    // Empty-string credentialId in the file is rejected.
+    fs.writeFileSync(
+      credsFile,
+      JSON.stringify({
+        providerId: 'stripe',
+        secretKey: 'sk_live_empty_id_5555',
+        webhookSecret: 'whsec_empty_id_6666',
+        credentialId: '',
+      }),
+      { mode: 0o600 },
+    );
+    assertEqualOrThrow(
+      credsModule.readPaymentCredentials(),
+      null,
+      'readPaymentCredentials rejects empty-string credentialId',
+    );
+
+    // Legacy pre-upgrade file without credentialId cannot reattach after reset + restart.
+    await db_.resetDatabaseWithBackup();
+    fs.writeFileSync(
+      credsFile,
+      JSON.stringify({
+        providerId: 'stripe',
+        secretKey: 'sk_live_legacy_storeA_1111',
+        webhookSecret: 'whsec_legacy_storeA_2222',
+      }),
+      { mode: 0o600 },
+    );
+    const legacySelect1 = paymentSettings.updateOnlinePaymentSettings({
+      providerId: 'stripe',
+      allowPayNow: false,
+    });
+    assertEqualOrThrow(
+      legacySelect1.keyLastFour,
+      null,
+      'Store B cannot reattach legacy pre-upgrade secretKey on first provider selection',
+    );
+    const legacySelect2 = paymentSettings.updateOnlinePaymentSettings({
+      providerId: 'stripe',
+      allowPayNow: false,
+    });
+    assertEqualOrThrow(
+      legacySelect2.keyLastFour,
+      null,
+      'Store B cannot reattach legacy pre-upgrade secretKey on repeated provider selection',
+    );
+
+    // Untouched pre-upgrade install (absent credential_id + legacy file) still reads and upgrades.
+    run("DELETE FROM settings WHERE key = 'online_payment_credential_id'");
+    assertEqualOrThrow(
+      paymentSettings.readOnlinePaymentSettings().keyLastFour,
+      '1111',
+      'untouched pre-upgrade install still reads legacy credentials',
+    );
+    const upgraded = paymentSettings.updateOnlinePaymentSettings({
+      providerId: 'stripe',
+      allowPayNow: false,
+    });
+    assertEqualOrThrow(
+      upgraded.keyLastFour,
+      '1111',
+      'untouched pre-upgrade install preserves credentials on settings save',
+    );
+    assertOrThrow(
+      Boolean(db_.getSettingValue('online_payment_credential_id')),
+      'untouched pre-upgrade install stamps online_payment_credential_id on save',
     );
     credsModule.deletePaymentCredentials();
   }

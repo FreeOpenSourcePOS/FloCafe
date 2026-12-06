@@ -12,13 +12,15 @@ the payment authority. A provider webhook is only a notification: an adapter ver
 deduplicates its event id, and fetches provider status before a payment may be recorded.
 
 Provider secret keys and webhook signing secrets are encrypted with Electron `safeStorage` in
-`online-payment-credentials.bin` under the app's `userData` directory. Reads expose only the last
-four characters. Database export does not include the file and redacts `online_payment_provider`,
-`online_payment_enabled`, and `online_payment_auto_accept` (keeping `online_payment_expiry_minutes`).
-Database restore, import, initialize, and currency reset delete `online-payment-credentials.bin`,
-and `invalidateIntegrationCredentials()` switches Pay now off and clears `online_payment_provider`
-and `online_payment_auto_accept`. Diagnostic log sanitization covers the credential field names and
-known provider key prefixes.
+`online-payment-credentials.bin` under the app's `userData` directory and bound to the database's
+`online_payment_credential_id` setting. Reads expose only the last four characters. Database export
+does not include the file and redacts `online_payment_provider`, `online_payment_enabled`,
+`online_payment_auto_accept`, and `online_payment_credential_id` (keeping
+`online_payment_expiry_minutes`). Database restore, import, initialize, and currency reset delete
+`online-payment-credentials.bin` (reporting `cleanupPending: true` and blocking in-process reuse if
+file deletion fails), and `invalidateIntegrationCredentials()` switches Pay now off and clears
+`online_payment_provider`, `online_payment_auto_accept`, and `online_payment_credential_id`.
+Diagnostic log sanitization covers the credential field names and known provider key prefixes.
 
 ## Provider availability
 

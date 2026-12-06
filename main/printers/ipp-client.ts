@@ -319,6 +319,27 @@ async function ippRequestOnce(
   const requestBody = buildIppRequest(operationId, operationAttributes, body);
 
   return new Promise((resolve, reject) => {
+    let settled = false;
+    let onAbort: (() => void) | null = null;
+    const cleanup = () => {
+      if (signal && onAbort) {
+        signal.removeEventListener('abort', onAbort);
+        onAbort = null;
+      }
+    };
+    const settleResolve = (value: IppResponse) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(value);
+    };
+    const settleReject = (err: unknown) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(err);
+    };
+
     const req = http.request(
       {
         ...endpoint,
@@ -338,28 +359,30 @@ async function ippRequestOnce(
         res.on('end', () => {
           const status = res.statusCode ?? 0;
           if (status < 200 || status >= 300) {
-            reject(new Error(`local CUPS returned HTTP ${status} for ${path}`));
+            settleReject(new Error(`local CUPS returned HTTP ${status} for ${path}`));
             return;
           }
           try {
-            resolve(parseIppResponse(Buffer.concat(chunks)));
+            settleResolve(parseIppResponse(Buffer.concat(chunks)));
           } catch (err) {
-            reject(err);
+            settleReject(err);
           }
         });
-        res.on('error', reject);
+        res.on('error', settleReject);
       },
     );
 
     req.on('timeout', () => req.destroy(new Error('IPP request to local CUPS server timed out')));
-    req.on('error', reject);
+    req.on('error', settleReject);
+    req.once('close', cleanup);
 
     if (signal) {
       if (signal.aborted) {
         req.destroy(new Error('aborted'));
         return;
       }
-      signal.addEventListener('abort', () => req.destroy(new Error('aborted')), { once: true });
+      onAbort = () => req.destroy(new Error('aborted'));
+      signal.addEventListener('abort', onAbort, { once: true });
     }
 
     req.end(requestBody);

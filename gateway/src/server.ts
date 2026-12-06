@@ -282,6 +282,7 @@ export class Gateway {
       this.hub.forget(store.id);
       this.site.forget(store.id);
       this.lastVerify.delete(store.id);
+      this.webhooks.forget(store.id);
       this.registry.remove(store.id);
       return send(response, 200, { revoked: true });
     }
@@ -397,6 +398,7 @@ export class Gateway {
       this.hub.forget(previous.id);
       this.site.forget(previous.id);
       this.lastVerify.delete(previous.id);
+      this.webhooks.forget(previous.id);
     }
     const reply: EnrollReply = {
       store_id: enrolled.record.id,
@@ -494,6 +496,7 @@ export class Gateway {
       if (!this.publicHits.hit(ip)) return fail(response, 429, 'rate_limited');
       if (!this.webhooks.hasRoom(store.id)) return fail(response, 503, 'webhook_queue_full');
       const body = await readBody(request, WEBHOOK_MAX_BODY_BYTES);
+      if (!this.registry.byId(store.id)) return fail(response, 404, 'not_found');
       const headers: Record<string, string | string[]> = {};
       for (const [name, value] of Object.entries(request.headers)) {
         if (

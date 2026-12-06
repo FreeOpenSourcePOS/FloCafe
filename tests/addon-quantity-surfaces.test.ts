@@ -4,7 +4,8 @@ import path from 'node:path';
 
 import { buildBillPrintData } from '../main/printers/document-classic';
 import { buildKotPrintData } from '../main/printers/document-kot';
-import { addonRows } from '../main/printers/formatting-helpers';
+import { addonRows, itemAmountWidth } from '../main/printers/formatting-helpers';
+import { pluginReceiptLines } from '../main/printers/thermal';
 import { isSupportSurfaceVisible } from '../frontend/src/lib/support-visibility';
 
 const root = path.resolve(__dirname, '..');
@@ -31,6 +32,42 @@ function run(): void {
 
   const rows = addonRows({ name: 'Extra shot', price: 30, quantity: 3 }, 20, 8, 42, '$').join('\n');
   assert.match(rows, /Extra shot x3/, 'receipt add-on row renders the quantity');
+
+  const pluginTemplate = {
+    template_id: 'addon-qty-pack-v1',
+    renderer_json: JSON.stringify({ id: 'flocafe-thermal-receipt-template', version: 1 }),
+    template_payload_json: JSON.stringify({
+      format: 'escpos-line-template-v1',
+      widthProfiles: [{ columns: 42, layout: { detailLines: ['addons'] } }],
+    }),
+  };
+  const pluginRendered = pluginReceiptLines(
+    pluginTemplate as Parameters<typeof pluginReceiptLines>[0],
+    order,
+    { bill_number: 'INV-7', subtotal: 230, tax_amount: 0, total: 230, paid_amount: 230 },
+    { name: 'Test Cafe', country: 'US', currency: 'USD' },
+    42,
+    false,
+    false,
+  );
+  const pluginAddonLine = pluginRendered.lines.find((line) => line.includes('Extra shot')) ?? '';
+  assert.match(pluginAddonLine, /Extra shot x3/, 'tax-pack ESC/POS add-on line keeps quantity');
+  assert.match(
+    pluginAddonLine,
+    /\$30\.00/,
+    'tax-pack ESC/POS add-on line multiplies unit price x add-on qty x item qty',
+  );
+  assert.equal(
+    itemAmountWidth(
+      { items: [{ quantity: 10, total: 10, addons: [{ name: 'Shot', price: 50, quantity: 20 }] }] },
+      '$',
+      'en-US',
+      false,
+      42,
+    ),
+    11,
+    'itemAmountWidth accounts for extended add-on line totals when item quantity is present',
+  );
 
   const kot = buildKotPrintData({ order_number: '7' }, order.items, 'Bar');
   assert.equal(kot.items[0].addons[0].quantity, 3, 'KOT data keeps the add-on quantity');

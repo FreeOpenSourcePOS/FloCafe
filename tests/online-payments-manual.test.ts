@@ -324,11 +324,33 @@ async function main() {
   assertEqualOrThrow(recorded.t, 'channel', 'attributed to a channel');
   assertEqualOrThrow(recorded.a, 'manual', 'named manual');
 
-  // ── Decline: nothing is charged, the order carries on as pay later ────────
+  // ── Decline: requires payments.take; nothing is charged, the order carries on as pay later ──
   const declined = (await receive()).order;
   await runAsChannel('qr', 'test', () => manual.startManualPayment(declined.id, bank.id));
   runAsChannel('manual', 'claim', () =>
     manual.claimManualPayment(declined.gateway_order_id, 'REF-DECLINE-1'),
+  );
+  run(
+    `INSERT INTO user_permission_overrides (user_id, permission_id, effect, updated_by, updated_at)
+     VALUES (?, 'payments.take', 'deny', ?, ?)`,
+    manager.userId,
+    owner.userId,
+    db_.now(),
+  );
+  const deniedDecline = await call(
+    'POST',
+    `/api/channel-orders/${declined.id}/payment/decline`,
+    manager.token,
+  );
+  assertEqualOrThrow(deniedDecline.status, 403, 'decline requires payments.take');
+  assertEqualOrThrow(
+    attempt(declined.id).status,
+    'pending',
+    'denied decline leaves the manual payment claim pending',
+  );
+  run(
+    `DELETE FROM user_permission_overrides WHERE user_id = ? AND permission_id = 'payments.take'`,
+    manager.userId,
   );
   const decline = await call(
     'POST',
@@ -581,6 +603,64 @@ async function main() {
     one('SELECT COUNT(*) AS n FROM manual_payment_methods').n,
     0,
     'running the migration again keeps what exists',
+  );
+
+  // ── Migration v140: pre-3-decimal LYD minor units scale x10 on upgrade ────
+  const { fromMinorUnits } = require('../main/services/online-payments/money');
+  const nowTs = db_.now();
+  run(
+    `INSERT INTO online_payment_attempts
+       (id, channel_order_id, provider_id, provider_reference, amount_minor, currency, status, expires_at, created_at, updated_at)
+     VALUES
+       ('lyd-legacy', ?, 'manual', 'man-lyd-legacy', '125', 'LYD', 'pending', ?, ?, ?),
+       ('lyd-zero', ?, 'manual', 'man-lyd-zero', '0', 'LYD', 'pending', ?, ?, ?),
+       ('usd-legacy', ?, 'manual', 'man-usd-legacy', '125', 'USD', 'pending', ?, ?, ?)`,
+    first.id,
+    nowTs,
+    nowTs,
+    nowTs,
+    first.id,
+    nowTs,
+    nowTs,
+    nowTs,
+    first.id,
+    nowTs,
+    nowTs,
+    nowTs,
+  );
+  db().pragma('user_version = 139');
+  db_.closeDatabase();
+  db_.initDatabase();
+  assertEqualOrThrow(
+    one(`SELECT amount_minor FROM online_payment_attempts WHERE id = 'lyd-legacy'`).amount_minor,
+    '1250',
+    'v140 scales existing LYD minor units from 2 decimals to 3 decimals',
+  );
+  assertEqualOrThrow(
+    fromMinorUnits(
+      one(`SELECT amount_minor FROM online_payment_attempts WHERE id = 'lyd-legacy'`).amount_minor,
+      'LYD',
+    ),
+    '1.250',
+    'migrated LYD amount formats back to the original 1.250 value',
+  );
+  assertEqualOrThrow(
+    one(`SELECT amount_minor FROM online_payment_attempts WHERE id = 'lyd-zero'`).amount_minor,
+    '0',
+    'v140 keeps zero LYD amount_minor as 0',
+  );
+  assertEqualOrThrow(
+    one(`SELECT amount_minor FROM online_payment_attempts WHERE id = 'usd-legacy'`).amount_minor,
+    '125',
+    'v140 leaves non-LYD currencies untouched',
+  );
+  const latestVersion = db_.MIGRATIONS[db_.MIGRATIONS.length - 1].version;
+  const upgradedVersion = db().pragma('user_version', { simple: true });
+  assertOrThrow(upgradedVersion >= 140, 'v140 advances user_version to at least 140');
+  assertEqualOrThrow(
+    upgradedVersion,
+    latestVersion,
+    'v140 advances user_version to the latest registered migration version',
   );
 
   // ── Demo mode offers the simulator only ───────────────────────────────────

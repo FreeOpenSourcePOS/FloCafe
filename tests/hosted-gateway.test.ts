@@ -14,6 +14,7 @@ const { assertOrThrow, assertEqualOrThrow } = require('./helpers/test-setup');
 const { Gateway } = require('../gateway/src/server');
 const { loadConfig } = require('../gateway/src/config');
 const { PENDING_CLAIM_TTL_MS, StoreRegistry } = require('../gateway/src/store');
+const { WebhookRelay } = require('../gateway/src/webhooks');
 
 const CODE = 'operator-setup-code-for-hosting-01';
 const ADMIN = 'admin-token-for-billing-and-ops-0001';
@@ -580,6 +581,166 @@ async function main() {
     replacedLegacy !== null && replacedLegacy.record.id !== legacyRecord.id,
     'operator authorization can still replace legacy record',
   );
+
+  // Revoking or replacing a store purges its queued webhooks from memory and disk,
+  // and stray non-directory files in the webhooks directory do not crash startup.
+  const webhookDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-hosted-webhooks-'));
+  const webhookGateway = new Gateway(
+    loadConfig({
+      GATEWAY_BIND: '127.0.0.1',
+      GATEWAY_PORT: '0',
+      GATEWAY_HOST: 'gw.test',
+      GATEWAY_FREE_DOMAIN: 'order.gw-sites.test',
+      GATEWAY_DATA_DIR: webhookDir,
+      GATEWAY_SITE_DIR: path.resolve(__dirname, '../gateway/site'),
+      GATEWAY_ENROLLMENT_TOKEN: CODE,
+      GATEWAY_ADMIN_TOKEN: ADMIN,
+      GATEWAY_TLS_ASK_KEY: 'tls-ask-key-for-hosted-test',
+    }),
+  );
+  const webhookPort = await webhookGateway.listen();
+  try {
+    const enrolled = await request(webhookPort, 'POST', '/v1/enroll', {
+      host: 'gw.test',
+      headers: { Authorization: `Bearer ${CODE}` },
+      body: { domain: 'revoke-hooks.example.test' },
+    });
+    assertEqualOrThrow(enrolled.status, 201, 'enroll store for webhook revoke test');
+    const storeId = enrolled.body.store_id as string;
+    assertEqualOrThrow(
+      webhookGateway.webhooks.accept(storeId, {
+        provider_id: 'stripe',
+        body_base64: Buffer.from('{"id":"evt_revoke"}').toString('base64'),
+        headers: {},
+        queuedAt: Date.now(),
+      }),
+      true,
+      'queued webhook accepted before revoke',
+    );
+    const revoked = await request(webhookPort, 'DELETE', '/v1/pos/enrollment', {
+      host: 'gw.test',
+      headers: { Authorization: `Bearer ${enrolled.body.credential}` },
+    });
+    assertEqualOrThrow(revoked.status, 200, 'revoke enrollment succeeds');
+    assertEqualOrThrow(
+      webhookGateway.webhooks.pending(storeId),
+      0,
+      'revoke clears queued webhooks in memory',
+    );
+    assertEqualOrThrow(
+      fs.existsSync(path.join(webhookDir, 'webhooks', storeId)),
+      false,
+      'revoke deletes queued webhook files on disk',
+    );
+
+    const first = await request(webhookPort, 'POST', '/v1/enroll', {
+      host: 'gw.test',
+      headers: { Authorization: `Bearer ${CODE}` },
+      body: { domain: 'replace-hooks.example.test' },
+    });
+    const firstId = first.body.store_id as string;
+    webhookGateway.webhooks.accept(firstId, {
+      provider_id: 'stripe',
+      body_base64: Buffer.from('{"id":"evt_replace"}').toString('base64'),
+      headers: {},
+      queuedAt: Date.now(),
+    });
+    const replacement = await request(webhookPort, 'POST', '/v1/enroll', {
+      host: 'gw.test',
+      headers: { Authorization: `Bearer ${CODE}` },
+      body: { domain: 'replace-hooks.example.test' },
+    });
+    assertEqualOrThrow(replacement.status, 201, 'operator domain replacement succeeds');
+    assertEqualOrThrow(
+      webhookGateway.webhooks.pending(firstId),
+      0,
+      'domain replacement clears queued webhooks for replaced store',
+    );
+    assertEqualOrThrow(
+      fs.existsSync(path.join(webhookDir, 'webhooks', firstId)),
+      false,
+      'domain replacement deletes webhook directory for replaced store',
+    );
+
+    // Mid-flight webhook body cannot recreate a queue after enrollment revocation.
+    const raced = await request(webhookPort, 'POST', '/v1/enroll', {
+      host: 'gw.test',
+      headers: { Authorization: `Bearer ${CODE}` },
+      body: { name: 'race-hooks' },
+    });
+    assertEqualOrThrow(raced.status, 201, 'enroll verified free store for mid-flight race test');
+    const raceId = raced.body.store_id as string;
+    const raceDomain = raced.body.domain as string;
+    const raceResponse = new Promise<{ status: number; body: string }>((resolve, reject) => {
+      const req = http.request(
+        {
+          hostname: '127.0.0.1',
+          port: webhookPort,
+          method: 'POST',
+          path: `/webhooks/stripe/${raceId}`,
+          headers: {
+            Host: raceDomain,
+            'Content-Type': 'application/json',
+            'Transfer-Encoding': 'chunked',
+          },
+        },
+        (res) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (chunk: Buffer) => chunks.push(chunk));
+          res.on('end', () =>
+            resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8') }),
+          );
+        },
+      );
+      req.on('error', reject);
+      req.write('{"id":"evt_');
+      setTimeout(async () => {
+        try {
+          const revokeRace = await request(webhookPort, 'DELETE', '/v1/pos/enrollment', {
+            host: 'gw.test',
+            headers: { Authorization: `Bearer ${raced.body.credential}` },
+          });
+          assertEqualOrThrow(revokeRace.status, 200, 'revoke succeeds while webhook body is open');
+          req.end('race"}');
+        } catch (err) {
+          req.destroy(err as Error);
+          reject(err);
+        }
+      }, 30);
+    });
+    const raceResult = await raceResponse;
+    assertEqualOrThrow(
+      raceResult.status,
+      404,
+      'in-flight webhook for revoked store is rejected with 404 after body completes',
+    );
+    assertEqualOrThrow(
+      webhookGateway.webhooks.pending(raceId),
+      0,
+      'in-flight webhook does not re-queue for revoked store',
+    );
+    assertEqualOrThrow(
+      fs.existsSync(path.join(webhookDir, 'webhooks', raceId)),
+      false,
+      'in-flight webhook does not recreate deleted webhook directory on disk',
+    );
+  } finally {
+    await webhookGateway.close();
+  }
+  const strayDir = path.join(webhookDir, 'webhooks-stray');
+  fs.mkdirSync(strayDir, { recursive: true });
+  fs.writeFileSync(path.join(strayDir, '.DS_Store'), 'junk');
+  const strayRelay = new WebhookRelay(
+    strayDir,
+    () => false,
+    async () => true,
+  );
+  assertEqualOrThrow(
+    strayRelay.pending('.DS_Store'),
+    0,
+    'WebhookRelay startup ignores non-directory entries like .DS_Store',
+  );
+  fs.rmSync(webhookDir, { recursive: true, force: true });
 
   console.log('Hosted gateway tests passed');
   process.exit(0);

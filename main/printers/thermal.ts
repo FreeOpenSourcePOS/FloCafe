@@ -3417,20 +3417,23 @@ function escposLineTemplateV1Lines(
         ),
       );
       if (pluginDetailLines(layout).includes('addons')) {
+        const itemQuantity = Number(item.quantity) || 0;
         for (const addon of parseAddons(item.addons)) {
-          const quantitySuffix =
-            typeof addon.quantity === 'number' && addon.quantity > 1 ? ` x${addon.quantity}` : '';
+          const addonQuantity =
+            typeof addon.quantity === 'number' && addon.quantity > 0 ? addon.quantity : 1;
+          const quantitySuffix = addonQuantity > 1 ? ` x${addonQuantity}` : '';
           const addonLabel = '  + ' + addon.name + quantitySuffix;
-          if (addon.price) {
+          const addonLinePrice = (Number(addon.price) || 0) * addonQuantity * itemQuantity;
+          if (addonLinePrice) {
             const addonAmount = formatCurrency(
-              addon.price,
+              addonLinePrice,
               prefix,
               locale,
               trimDecimals,
               fractionDigits,
             );
             const addonLines = addonRows(
-              addon,
+              { ...addon, price: addonLinePrice },
               itemNameLen,
               amtLen,
               cols,

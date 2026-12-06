@@ -1439,6 +1439,31 @@ async function run() {
         slip80Xl.includes('font-size:18px;font-weight:600;color:#000;'),
     );
 
+    const multiAddonSlip = generateOrderSlipHtml(
+      {
+        order_number: 'ORD-ADDON-QTY',
+        subtotal: 38,
+        total: 38,
+        items: [
+          {
+            product_name: 'Latte',
+            quantity: 2,
+            unit_price: 4,
+            subtotal: 38,
+            addons: [{ name: 'Extra shot', price: 5, quantity: 3 }],
+          },
+        ],
+      } as any,
+      slipLabels,
+      { country: 'US', currency: 'USD' },
+    );
+    assert(
+      'order slip web print multiplies add-on unit price by add-on quantity and item quantity',
+      multiAddonSlip.includes('+ Extra shot x3') &&
+        multiAddonSlip.includes('$30.00') &&
+        !multiAddonSlip.includes('<span>$5.00</span>'),
+    );
+
     assert(
       'WebUSB capabilities and active printer text size inherit configured text_size',
       defaultWebUsbCapabilities(58, 'cols-32', 'extra_large').textSize === 'extra_large' &&

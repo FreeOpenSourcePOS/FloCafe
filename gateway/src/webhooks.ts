@@ -47,7 +47,9 @@ export class WebhookRelay {
     private readonly forward: WebhookForwarder,
   ) {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-    for (const storeId of fs.readdirSync(dir)) this.load(storeId);
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isDirectory()) this.load(entry.name);
+    }
   }
 
   private load(storeId: string): void {
@@ -118,13 +120,19 @@ export class WebhookRelay {
     if (!queue || index < 0) return;
     queue.splice(index, 1);
     fs.rmSync(entry.file, { force: true });
-    this.counts.set(storeId, this.stored(storeId) - entry.bytes);
-    this.total -= entry.bytes;
-    if (queue.length === 0) this.queues.delete(storeId);
+    const remaining = Math.max(0, this.stored(storeId) - entry.bytes);
+    if (queue.length === 0) {
+      this.queues.delete(storeId);
+      this.counts.delete(storeId);
+    } else {
+      this.counts.set(storeId, remaining);
+    }
+    this.total = Math.max(0, this.total - entry.bytes);
   }
 
   forget(storeId: string): void {
     for (const entry of [...(this.queues.get(storeId) ?? [])]) this.remove(storeId, entry);
+    this.counts.delete(storeId);
     fs.rmSync(path.join(this.dir, storeId), { recursive: true, force: true });
   }
 

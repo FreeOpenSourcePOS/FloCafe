@@ -18,7 +18,7 @@ const ZERO_DECIMAL = new Set([
   'XOF',
   'XPF',
 ]);
-const THREE_DECIMAL = new Set(['BHD', 'JOD', 'KWD', 'OMR', 'TND']);
+const THREE_DECIMAL = new Set(['BHD', 'JOD', 'KWD', 'LYD', 'OMR', 'TND']);
 
 export function currencyFractionDigits(currency: string): number {
   const code = currency.trim().toUpperCase();

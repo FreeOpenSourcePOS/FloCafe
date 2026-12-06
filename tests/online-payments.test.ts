@@ -4,6 +4,7 @@ import {
   validatePaymentProviderRegistry,
   visiblePaymentProviders,
 } from '../shared/payment-providers';
+import { COUNTRIES, getCurrencyFractionDigits } from '../main/countries';
 import {
   currencyFractionDigits,
   fromMinorUnits,
@@ -28,10 +29,19 @@ async function main() {
   assert.equal(visiblePaymentProviders({ demo: true }).length, 0);
   assert.equal(currencyFractionDigits('JPY'), 0);
   assert.equal(currencyFractionDigits('KWD'), 3);
+  assert.equal(currencyFractionDigits('LYD'), 3);
   assert.equal(toMinorUnits('10.25', 'USD'), '1025');
   assert.equal(toMinorUnits('10', 'JPY'), '10');
+  assert.equal(toMinorUnits('1.255', 'LYD'), '1255');
   assert.equal(fromMinorUnits('10250', 'KWD'), '10.250');
+  assert.equal(fromMinorUnits('1255', 'LYD'), '1.255');
   assert.throws(() => toMinorUnits('1.001', 'USD'), /fraction/);
+  for (const currency of new Set(COUNTRIES.map((country) => country.currency))) {
+    assert.ok(
+      currencyFractionDigits(currency) >= getCurrencyFractionDigits(currency),
+      `online-payments/money must support all tenant fraction digits for ${currency}`,
+    );
+  }
 
   const simulator = new SimulatorPaymentProvider('test-secret');
   const checkout = await simulator.createCheckout({

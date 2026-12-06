@@ -21,7 +21,7 @@ export interface TourStep {
   before?: readonly string[];
   /** `data-tour` ids clicked when the step is left (closes what `before` opened). */
   after?: readonly string[];
-  /** Practice mode only: the step waits until the learner does this. */
+  /** Practice mode only: the step waits for this. `click` needs an enabled button at or inside it. */
   practice?: { task: string; done: { click: string } | { route: string } };
 }
 

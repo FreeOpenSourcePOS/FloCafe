@@ -63,6 +63,8 @@ FloCafe 32-بٹ انسٹالر جاری نہیں کرتا۔ تاہم صرف 32-�
 
 Mac App Store اور Microsoft Store سے انسٹال شدہ ایپس متعلقہ اسٹور یا آپریٹنگ سسٹم کے ذریعے ہٹائیں۔
 
+<div dir="ltr">
+
 ```sh
 # macOS
 curl -fsSL https://github.com/FreeOpenSourcePOS/FloCafe/releases/latest/download/uninstall-macos.sh -o uninstall-macos.sh
@@ -70,11 +72,17 @@ chmod +x uninstall-macos.sh
 ./uninstall-macos.sh
 ```
 
+</div>
+
+<div dir="ltr">
+
 ```powershell
 # Windows PowerShell
 irm https://github.com/FreeOpenSourcePOS/FloCafe/releases/latest/download/uninstall-windows.ps1 -OutFile uninstall-windows.ps1
 powershell -ExecutionPolicy Bypass -File .\uninstall-windows.ps1
 ```
+
+</div>
 
 دونوں اسکرپٹس پوچھتے ہیں کہ آیا ایپ کا ڈیٹا محفوظ رکھنا ہے۔ جب تک آپ مقامی ڈیٹابیس اور بیک اپ حذف نہ کرنا چاہیں، ڈیٹا مٹانے کا اختیار منتخب نہ کریں۔
 
@@ -256,6 +264,8 @@ FloCafe میں ایک عمومی ٹیکس انجن شامل ہے جو دستخط
 
 مقامی ڈیولپمنٹ کے لیے Node.js 22.12 یا اس سے نیا ورژن درکار ہے:
 
+<div dir="ltr">
+
 ```sh
 git clone https://github.com/FreeOpenSourcePOS/FloCafe.git
 cd FloCafe
@@ -263,9 +273,13 @@ npm install
 npm run dev
 ```
 
+</div>
+
 `npm run dev` پرانے پورٹس صاف کر کے فرنٹ اینڈ اور بیک اینڈ بلڈ کرتا ہے اور Electron چلاتا ہے۔ دیگر مفید کمانڈز: `npm run lint`، `npm test`، `npm run test:e2e:browser`، `npm run i18n:check` اور `npm run docs:check`۔
 
 ### آرکیٹیکچر
+
+<div dir="ltr">
 
 ```text
 Electron main process
@@ -278,6 +292,8 @@ Electron main process
 Next.js 16 / React 19 renderer
 └── Static export (desktop), Zustand client state, 32 locales
 ```
+
+</div>
 
 آزاد آرڈرنگ گیٹ وے [`gateway/`](gateway/README.md) میں اور مشترکہ پرنٹ کرنل [`shared/print/`](shared/print/README.md) میں موجود ہے۔ تفصیلی طریقہ کار کے لیے [CONTRIBUTING.md](CONTRIBUTING.md) پڑھیں۔
 

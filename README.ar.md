@@ -63,6 +63,8 @@
 
 يجب إزالة نسخ Mac App Store وMicrosoft Store من خلال المتجر المعني أو نظام التشغيل.
 
+<div dir="ltr">
+
 ```sh
 # macOS
 curl -fsSL https://github.com/FreeOpenSourcePOS/FloCafe/releases/latest/download/uninstall-macos.sh -o uninstall-macos.sh
@@ -70,11 +72,17 @@ chmod +x uninstall-macos.sh
 ./uninstall-macos.sh
 ```
 
+</div>
+
+<div dir="ltr">
+
 ```powershell
 # Windows PowerShell
 irm https://github.com/FreeOpenSourcePOS/FloCafe/releases/latest/download/uninstall-windows.ps1 -OutFile uninstall-windows.ps1
 powershell -ExecutionPolicy Bypass -File .\uninstall-windows.ps1
 ```
+
+</div>
 
 يسأل كلا السكربتين عمّا إذا كنت تريد الاحتفاظ ببيانات التطبيق. لا تختر خيار حذف البيانات ما لم ترغب في إزالة قاعدة البيانات المحلية والنسخ الاحتياطية.
 
@@ -254,6 +262,8 @@ powershell -ExecutionPolicy Bypass -File .\uninstall-windows.ps1
 
 يتطلب التطوير المحلي Node.js 22.12 أو أحدث:
 
+<div dir="ltr">
+
 ```sh
 git clone https://github.com/FreeOpenSourcePOS/FloCafe.git
 cd FloCafe
@@ -261,9 +271,13 @@ npm install
 npm run dev
 ```
 
+</div>
+
 يقوم `npm run dev` بتحرير المنافذ وبناء الواجهة الأمامية والخلفية ثم تشغيل Electron. أوامر مفيدة: `npm run lint` و`npm test` و`npm run test:e2e:browser` و`npm run i18n:check` و`npm run docs:check`.
 
 ### البنية المعمارية
+
+<div dir="ltr">
 
 ```text
 Electron main process
@@ -276,6 +290,8 @@ Electron main process
 Next.js 16 / React 19 renderer
 └── Static export (desktop), Zustand client state, 32 locales
 ```
+
+</div>
 
 توجد بوابة الطلبات المرجعية في [`gateway/`](gateway/README.md)، ونواة الطباعة المشتركة في [`shared/print/`](shared/print/README.md). راجع [CONTRIBUTING.md](CONTRIBUTING.md) لمعايير المساهمة والاختبارات.
 

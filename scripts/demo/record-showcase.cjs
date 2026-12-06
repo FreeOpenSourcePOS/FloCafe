@@ -669,22 +669,21 @@ async function recordChannelOrders(browser) {
   await firstCard.waitFor({ state: 'visible', timeout: 10000 });
   await page.waitForTimeout(1200);
 
-  // Resolve table assist request if visible
-  const assistDoneBtn = page.getByRole('button', { name: /Mark handled|Done|Resolve/i }).first();
-  if (await assistDoneBtn.isVisible().catch(() => false)) {
-    await smoothClick(page, assistDoneBtn, { moveDuration: 500, postClickWait: 700 });
-  }
+  // Resolve table assist request
+  const assistDoneBtn = page.getByRole('button', { name: /^Done$/i }).first();
+  await assistDoneBtn.waitFor({ state: 'visible', timeout: 5000 });
+  await smoothClick(page, assistDoneBtn, { moveDuration: 500, postClickWait: 700 });
 
   // Accept the incoming QR table order
   const acceptBtn = firstCard.getByRole('button', { name: /^Accept$/i }).first();
   await acceptBtn.waitFor({ state: 'visible', timeout: 5000 });
   await smoothClick(page, acceptBtn, { moveDuration: 600, postClickWait: 1000 });
 
-  // Switch to Recent tab to show the accepted order
-  const recentTab = page.getByRole('button', { name: /Recent/i }).first();
-  if (await recentTab.isVisible().catch(() => false)) {
-    await smoothClick(page, recentTab, { moveDuration: 550, postClickWait: 1200 });
-  }
+  // Switch to Decided tab to show the accepted order
+  const decidedTab = page.getByRole('tab', { name: /Decided/i });
+  await decidedTab.waitFor({ state: 'visible', timeout: 5000 });
+  await smoothClick(page, decidedTab, { moveDuration: 550, postClickWait: 1200 });
+  await page.getByTestId('channel-order').first().waitFor({ state: 'visible', timeout: 5000 });
 
   await page.waitForTimeout(1400);
 
@@ -807,11 +806,10 @@ async function captureHeroScreenshot(browser) {
   await page.waitForTimeout(300);
 
   // Set Pax to 2 for a realistic dine-in table order
-  const paxPlus = page.locator('button:has-text("+")').first();
-  if (await paxPlus.isVisible().catch(() => false)) {
-    await paxPlus.click();
-    await page.waitForTimeout(150);
-  }
+  const paxPlus = page.getByRole('button', { name: /Increase pax/i });
+  await paxPlus.waitFor({ state: 'visible', timeout: 5000 });
+  await paxPlus.click();
+  await page.waitForTimeout(150);
 
   // Blur focused product card so the catalog grid looks crisp and uniform
   await page.evaluate(() => {
@@ -836,23 +834,29 @@ async function captureHeroScreenshot(browser) {
   });
   await page.waitForTimeout(500);
 
-  const tmpPng = path.join(RAW_VIDEO_DIR, 'hero-pos.png');
-  await page.screenshot({ path: tmpPng, type: 'png' });
+  const pngBuffer = await page.screenshot({ type: 'png' });
+  const encoderPage = await context.newPage();
+  const webpDataUrl = await encoderPage.evaluate(async (pngBase64) => {
+    const res = await fetch(`data:image/png;base64,${pngBase64}`);
+    const bitmap = await createImageBitmap(await res.blob());
+    const canvas = document.createElement('canvas');
+    canvas.width = 1440;
+    canvas.height = 900;
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    return canvas.toDataURL('image/webp', 0.84);
+  }, pngBuffer.toString('base64'));
   await context.close();
 
+  const prefix = 'data:image/webp;base64,';
+  if (!webpDataUrl.startsWith(prefix)) {
+    throw new Error('Failed to encode hero screenshot as WebP');
+  }
   fs.mkdirSync(path.dirname(DOCS_HERO_PATH), { recursive: true });
-  const cwebpBin = fs.existsSync('/opt/homebrew/bin/cwebp') ? '/opt/homebrew/bin/cwebp' : 'cwebp';
-  cp.execFileSync(cwebpBin, [
-    '-quiet',
-    '-q',
-    '84',
-    '-resize',
-    '1440',
-    '0',
-    tmpPng,
-    '-o',
-    DOCS_HERO_PATH,
-  ]);
+  fs.writeFileSync(DOCS_HERO_PATH, Buffer.from(webpDataUrl.slice(prefix.length), 'base64'));
   const stat = fs.statSync(DOCS_HERO_PATH);
   console.log(`[Hero] Saved ${DOCS_HERO_PATH} (${(stat.size / 1024).toFixed(1)} KB)`);
   return { heroSize: stat.size, heroPath: DOCS_HERO_PATH };

@@ -283,6 +283,14 @@ jobs:
           CI: true
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/tier
 
+      - name: Run Demo-mode browser tests
+        if: matrix.shard == 1
+        working-directory: frontend
+        run: npx playwright test --config=playwright.demo.config.ts --project=chromium
+        env:
+          CI: true
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/demo
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

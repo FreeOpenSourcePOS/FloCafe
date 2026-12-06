@@ -292,6 +292,14 @@ export function TourHost() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stepId, activeKey]);
 
+  // Back/Forward leaves the step's page behind, so the tour closes and keeps its place.
+  useEffect(() => {
+    if (!activeKey) return;
+    const onHistory = () => stop(false);
+    window.addEventListener('popstate', onHistory);
+    return () => window.removeEventListener('popstate', onHistory);
+  }, [activeKey, stop]);
+
   useEffect(() => {
     if (!active) return;
     let frame = 0;

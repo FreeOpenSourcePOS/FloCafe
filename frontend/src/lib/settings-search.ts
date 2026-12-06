@@ -21,7 +21,6 @@ export type SettingsTabValue =
   | 'discounts'
   | 'mobile-access'
   | 'data'
-  | 'orderflow'
   | 'account'
   | 'privacy'
   | 'updates'
@@ -1687,12 +1686,12 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
     ],
     keywords: [
       'floadmin',
-      'sales reporting',
       'cloud sync',
-      'bill sync',
-      'remote reporting',
-      'online dashboard',
       'cloud services',
+      'account recovery',
+      'password recovery',
+      'support tickets',
+      'diagnostics',
       'api key',
       'store id',
     ],
@@ -1927,30 +1926,6 @@ export const SETTINGS_SEARCH_CATALOG: readonly SettingsSearchEntry[] = [
       'start fresh',
     ],
     permission: 'canManageDatabase',
-  },
-
-  // ─── Integrations: OrderFlow ───────────────────────────────────────────────
-  {
-    id: 'orderflow-online-orders',
-    tab: 'orderflow',
-    groupLabelKey: 'navGroupData',
-    tabLabelKey: 'tabOrderflow',
-    titleKey: 'orderflowOnlineOrders',
-    hintKey: 'orderflowOnlineOrdersHint',
-    extraKeys: ['tabOrderflow', 'enableOnlineOrderPolling'],
-    keywords: [
-      'orderflow',
-      'online orders',
-      'zomato',
-      'swiggy',
-      'uber eats',
-      'doordash',
-      'deliveroo',
-      'foodpanda',
-      'talabat',
-      'grabfood',
-      'delivery aggregator',
-    ],
   },
 
   // ─── Account: Account ──────────────────────────────────────────────────────

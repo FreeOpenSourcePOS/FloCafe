@@ -85,7 +85,11 @@ async function run(): Promise<void> {
   assert.equal(requests.length, 0);
   assert.equal(downloadedName('sales.csv'), 'sales.csv');
 
+  const seen: boolean[] = [];
+  const unsubscribe = demo.subscribeDemoMode(() => seen.push(demo.isDemoMode()));
   assert.equal(await demo.loadDemoMode(), true, 'the server decides');
+  assert.deepEqual(seen, [true], 'a late answer reaches subscribers');
+  unsubscribe();
   storage.set('flo-demo-mode', 'true');
 
   const bytes = new Uint8Array([0x41, 0x0a]);

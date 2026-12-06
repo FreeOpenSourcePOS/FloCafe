@@ -50,7 +50,9 @@ export function isStepDone(
   const done = step.practice?.done;
   if (!done) return true;
   if ('click' in done) {
-    return event.type === 'click' && Boolean(event.element?.closest(`[data-tour="${done.click}"]`));
+    if (event.type !== 'click') return false;
+    const button = event.element?.closest('button:not(:disabled)');
+    return Boolean(button?.closest(`[data-tour="${done.click}"]`));
   }
   return event.type === 'route' && event.pathname.replace(/\/+$/, '') === done.route;
 }

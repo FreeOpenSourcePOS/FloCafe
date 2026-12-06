@@ -5,7 +5,7 @@ import path from 'node:path';
 export default defineConfig({
   testDir: './e2e',
   testMatch: /.*\.spec\.ts/,
-  testIgnore: /.*\.electron\.spec\.ts/,
+  testIgnore: /.*\.(electron|demo)\.spec\.ts/,
   workers: 1, // Single shared backend server requires serial execution to prevent DB state races
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['line'], ['html', { open: 'never' }]] : 'list',

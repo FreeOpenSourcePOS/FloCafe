@@ -184,3 +184,114 @@ test.describe('Guided tour (Explain mode)', () => {
     await expect.poll(counter, { timeout: 10_000 }).toBe(second);
   });
 });
+
+test.describe('Guided tour behaviour', () => {
+  const popoverOf = (page: Page) => page.locator('[data-tour="tour-popover"]');
+
+  async function signIn(page: Page): Promise<void> {
+    await loginWithPassword(page, 'owner@flo.local');
+    await setLanguage(page, 'en');
+    await page.evaluate(() => localStorage.setItem('flo-tour-offered', '1'));
+  }
+
+  async function start(page: Page, id: string, mode: 'explain' | 'practice'): Promise<void> {
+    await expect(async () => {
+      await page.evaluate(
+        (detail) => window.dispatchEvent(new CustomEvent('flo:start-tour', { detail })),
+        { id, mode },
+      );
+      await expect(popoverOf(page)).toBeVisible({ timeout: 8_000 });
+    }).toPass({ timeout: 40_000 });
+  }
+
+  // Only the browser is told this is Demo mode; the shared server and its data are untouched.
+  async function answerDemo(page: Page, demo: () => boolean): Promise<void> {
+    await page.route('**/api/health', (route) =>
+      route.fulfill({ json: { status: 'ok', demo: demo() } }),
+    );
+  }
+
+  test('browser Back and Forward close the tour and keep its place', async ({ page }) => {
+    test.setTimeout(90_000);
+    await signIn(page);
+    await page.goto(`${BASE}/pos`);
+    const popover = popoverOf(page);
+
+    // The tour's own navigation to /staff is the history entry that Back then leaves.
+    await start(page, 'staff', 'explain');
+    await popover.getByRole('button', { name: 'Next' }).click();
+    await page.waitForURL(/\/staff\/?$/);
+    await expect(popover).toBeVisible();
+
+    await page.goBack();
+    await page.waitForURL(/\/pos\/?$/);
+    await expect(popover).toBeHidden();
+    expect(
+      await page.evaluate(() =>
+        Object.keys(localStorage).some(
+          (key) => key.startsWith('flo-tour-progress:') && key.endsWith(':staff'),
+        ),
+      ),
+      'the place is saved for resuming',
+    ).toBe(true);
+
+    await start(page, 'pos', 'explain');
+    await page.goForward();
+    await page.waitForURL(/\/staff\/?$/);
+    await expect(popover).toBeHidden();
+  });
+
+  test('the Demo training entry appears when the Demo answer arrives late', async ({ page }) => {
+    await signIn(page);
+    // Held rather than re-asked: a focus or poll would re-render the sidebar and hide the bug.
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route('**/api/health', async (route) => {
+      await held;
+      await route.fulfill({ json: { status: 'ok', demo: true } });
+    });
+    await page.goto(`${BASE}/staff`);
+    const userMenu = page.locator('[data-slot="sidebar-footer"] [aria-haspopup="menu"]');
+    await expect(userMenu).toBeVisible();
+    // Let the page's own loads finish, well inside the health request's 4 s deadline.
+    await page.waitForTimeout(1_500);
+
+    release();
+    await expect(page.locator('html')).toHaveAttribute('data-demo', 'true');
+    await userMenu.click();
+    await expect(page.getByRole('menuitem', { name: 'Start training tour' })).toBeVisible();
+  });
+
+  test('the Practice order-type task needs an enabled button', async ({ page }) => {
+    test.setTimeout(90_000);
+    await answerDemo(page, () => true);
+    await signIn(page);
+    await page.goto(`${BASE}/pos`);
+    await expect(page.locator('html')).toHaveAttribute('data-demo', 'true');
+    const popover = popoverOf(page);
+    const next = popover.getByRole('button', { name: 'Next' });
+    const task = page.locator('[data-tour="tour-practice-task"]');
+
+    await page.evaluate(() => {
+      for (const key of Object.keys(localStorage)) {
+        if (key.startsWith('flo-tour-progress:')) localStorage.removeItem(key);
+      }
+    });
+    await start(page, 'pos', 'practice');
+    for (let i = 0; i < 4 && !(await task.isVisible()); i += 1) {
+      const counter = await popover.locator('p').first().innerText();
+      await next.click();
+      await expect(popover.locator('p').first()).not.toHaveText(counter);
+    }
+    await expect(task).toBeVisible();
+
+    const group = page.locator('[data-tour="pos-order-types"]');
+    // The 2px padding left of the first button is background: inside the group, on no control.
+    const height = await group.evaluate((el) => el.clientHeight);
+    await group.click({ position: { x: 1, y: height / 2 } });
+    await expect(next).toBeDisabled();
+
+    await group.locator('button:enabled').first().click();
+    await expect(next).toBeEnabled();
+  });
+});

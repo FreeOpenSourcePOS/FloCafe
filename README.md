@@ -17,10 +17,10 @@
 </div>
 
 <p align="center">
-  <img src="docs/images/flo-cafe-pos.webp" alt="FloCafe POS screen showing product selection and an active dine-in order" width="100%">
+  <img src="docs/images/flo-cafe-pos.webp" alt="FloCafe POS screen showing an 8-item café menu, full navigation sidebar, open shift status, and an active customized dine-in order" width="100%">
 </p>
 
-FloCafe runs directly on the business's own computer. Orders, customers, receipts, and backups are stored in a local SQLite database, allowing counter service and kitchen displays to continue operating without an internet connection. No hosted or cloud account is required for core POS operation. Optional integrations—such as Google Drive backup, WhatsApp bill delivery, and cloud-connected reporting—can be enabled when needed.
+FloCafe runs directly on the business's own computer. Orders, customers, receipts, inventory, and backups live in a local SQLite database, so counter checkout, kitchen displays, and printing keep running without an internet connection. No hosted or cloud account is required for core POS operation. Optional network features - including Google Drive and Dropbox backups, WhatsApp receipts and automations, online table QR ordering, FloConnect mobile live reports, an optional AI assistant, and cloud reporting - stay off until explicitly enabled.
 
 ## Get FloCafe
 
@@ -45,11 +45,11 @@ installation and support](docs/linux.md).
 
 ### System requirements
 
-| Requirement      | Minimum                                                                                        |
-| ---------------- | ---------------------------------------------------------------------------------------------- |
-| Operating system | Windows 10+, macOS 12+, or a current supported Linux distribution — 64-bit only (x64 or arm64) |
-| Memory           | 4 GB RAM                                                                                       |
-| Storage          | 500 MB free space, plus room for local backups                                                 |
+| Requirement      | Minimum                                                                                       |
+| ---------------- | --------------------------------------------------------------------------------------------- |
+| Operating system | Windows 10+, macOS 12+, or a current supported Linux distribution - 64-bit only (x64 or arm64) |
+| Memory           | 4 GB RAM                                                                                      |
+| Storage          | 500 MB free space, plus room for local backups                                                |
 
 Node.js is only required to develop FloCafe, not to run a packaged release.
 
@@ -63,6 +63,8 @@ installing the desktop app locally:
   the application menu; Windows and Linux: **Help**). The KDS is a separate
   LAN-served display on its own port, configurable through `KDS_PORT`; it is
   not served from the Server App or the browser POS.
+- **Customer order board:** pair a second screen over LAN at `/customer-display`
+  to show orders currently preparing and ready for pickup.
 
 <details>
 <summary>Uninstall a direct-download build</summary>
@@ -92,7 +94,7 @@ Both scripts ask whether to keep application data. Do not choose their data-purg
   <tr>
     <td width="50%" valign="top">
       <h3>High-Speed Counter POS</h3>
-      <p>Fast, touch-optimized checkout built for busy café rushes. Filter menu categories with a tap, adjust item quantities on the fly, and accept cash or card payments with zero lag.</p>
+      <p>Touch- and keyboard-friendly checkout built for rush hours. Filter categories, switch between dine-in, takeaway, delivery, and online orders, hold carts, use the optional table-first home view, and settle cash or card tenders fast.</p>
       <p><a href="https://flopos.com/documentation/getting-started">Getting started guide &rarr;</a></p>
     </td>
     <td width="50%">
@@ -104,20 +106,20 @@ Both scripts ask whether to keep application data. Do not choose their data-purg
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>Custom Modifiers &amp; Add-ons</h3>
-      <p>Tailor every drink and dish to customer preferences. Configure milk selections (whole, oat, almond), extra espresso shots, syrup flavors, and kitchen prep instructions effortlessly.</p>
+      <h3>Variants, Modifiers &amp; Add-on Quantities</h3>
+      <p>Customize every drink and dish with product size variants, required or optional modifier groups, per-add-on quantities (milk choices, extra shots, syrups), item price overrides, and kitchen prep instructions.</p>
     </td>
     <td width="50%">
       <picture>
         <source srcset="docs/assets/showcase/addon-modifiers.gif" type="image/gif">
-        <img src="docs/assets/showcase/addon-modifiers.poster.jpg" alt="FloCafe modal modifier selector choosing oat milk and espresso shots" width="100%">
+        <img src="docs/assets/showcase/addon-modifiers.poster.jpg" alt="FloCafe variant and modifier selector choosing drink size, oat milk, and extra espresso shots" width="100%">
       </picture>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <h3>Real-Time Kitchen Display (KDS)</h3>
-      <p>Keep kitchen staff and baristas in sync with a digital ticket board. Drag orders from waiting to preparing to ready, track prep times, and eliminate lost paper tickets.</p>
+      <p>Keep kitchen staff and baristas coordinated on a standalone LAN ticket board. Move tickets from waiting to preparing to ready in Kanban or tabbed views, route items by station or category, track prep timers, and play sound alerts.</p>
       <p><a href="https://flopos.com/documentation/kitchen-display">Kitchen display guide &rarr;</a></p>
     </td>
     <td width="50%">
@@ -129,44 +131,70 @@ Both scripts ask whether to keep application data. Do not choose their data-purg
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>Visual Tables &amp; Floor Plan</h3>
-      <p>See your entire dining area at a glance. Track occupied and open tables, check how long guests have been seated to optimize turnaround, and view checks instantly.</p>
+      <h3>Visual Tables &amp; Interactive Floor Plan</h3>
+      <p>Map multiple floors and sections with drag-and-drop table positioning. Monitor open, occupied, and reserved tables, check seated duration, move orders between tables, and open checks in one tap.</p>
     </td>
     <td width="50%">
       <picture>
         <source srcset="docs/assets/showcase/floorplan-tables.gif" type="image/gif">
-        <img src="docs/assets/showcase/floorplan-tables.poster.jpg" alt="FloCafe interactive floor plan and table turnover monitoring" width="100%">
+        <img src="docs/assets/showcase/floorplan-tables.poster.jpg" alt="FloCafe interactive floor plan canvas showing dining room tables and live occupancy status" width="100%">
       </picture>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <h3>Handheld Waiter App</h3>
-      <p>Take orders right at the table from any smartphone or tablet. Servers select menu items, apply modifiers, and fire tickets directly to the kitchen without walking back to the counter.</p>
+      <p>Take orders tableside from any phone or tablet over LAN on port <code>3003</code>. Servers browse the menu, apply variants and modifiers, add kitchen notes, and send tickets straight to the kitchen.</p>
     </td>
     <td width="50%">
       <picture>
         <source srcset="docs/assets/showcase/server-app.gif" type="image/gif">
-        <img src="docs/assets/showcase/server-app.poster.jpg" alt="FloCafe handheld mobile waiter app taking orders table-side" width="100%">
+        <img src="docs/assets/showcase/server-app.poster.jpg" alt="FloCafe handheld mobile waiter app taking orders tableside" width="100%">
       </picture>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>Split Payments &amp; Multi-Tender</h3>
-      <p>Split bills equally across guests or accept multiple payment types on a single ticket. Handle partial cash, card, and loyalty point redemptions with automatic change calculations.</p>
+      <h3>Split Payments &amp; Multi-Tender Checkout</h3>
+      <p>Split bills equally across diners or by items into separate checks, and combine cash, card, custom payment methods, and loyalty point redemptions on a single order with automatic balance and change tracking.</p>
     </td>
     <td width="50%">
       <picture>
         <source srcset="docs/assets/showcase/split-payments.gif" type="image/gif">
-        <img src="docs/assets/showcase/split-payments.poster.jpg" alt="FloCafe equal share split payment calculator dividing check across diners" width="100%">
+        <img src="docs/assets/showcase/split-payments.poster.jpg" alt="FloCafe split payment modal dividing a dining check across payers with multi-tender allocation" width="100%">
       </picture>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>Supplies &amp; Stock Tracking</h3>
-      <p>Manage raw ingredients and café supplies with precision. Record stock deliveries, waste, and manual adjustments, track unit costs, and review complete movement audit logs.</p>
+      <h3>Online &amp; Table QR Ordering Inbox</h3>
+      <p>Accept customer orders from table QR codes or your own domain through the open-source <a href="gateway/README.md">ordering gateway</a>. Review incoming orders and waiter/bill requests, edit or accept into the POS, and offer optional online payments or manual-confirm payment links and QR codes (UPI, PIX, PromptPay).</p>
+      <p><a href="docs/guides/hosting-the-gateway.md">Ordering gateway guide &rarr;</a></p>
+    </td>
+    <td width="50%">
+      <picture>
+        <source srcset="docs/assets/showcase/channel-orders.gif" type="image/gif">
+        <img src="docs/assets/showcase/channel-orders.poster.jpg" alt="FloCafe online and table QR orders inbox showing incoming customer orders and table assist alerts" width="100%">
+      </picture>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>Sales Dashboard, Shifts &amp; Z-Reports</h3>
+      <p>Track daily, monthly, and custom-range revenue, order trends, top products, and payment-method splits. Run per-shift and end-of-day cash drawer closes with printed or WhatsApp Z-reports and audit-ready XLSX, CSV, and PDF exports.</p>
+      <p><a href="docs/reference/daily-sales-export.md">Daily sales export reference &rarr;</a></p>
+    </td>
+    <td width="50%">
+      <picture>
+        <source srcset="docs/assets/showcase/sales-dashboard.gif" type="image/gif">
+        <img src="docs/assets/showcase/sales-dashboard.poster.jpg" alt="FloCafe sales dashboard displaying revenue metrics, hourly charts, shift controls, and accounting exports" width="100%">
+      </picture>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>Supplies, Recipes &amp; Stock Tracking</h3>
+      <p>Track raw ingredients and cafe supplies with low-stock alerts, link recipes and portion multipliers to products and variants for automatic depletion on sale, and log deliveries, waste, and manual stock adjustments.</p>
     </td>
     <td width="50%">
       <picture>
@@ -178,7 +206,7 @@ Both scripts ask whether to keep application data. Do not choose their data-purg
   <tr>
     <td width="50%" valign="top">
       <h3>Thermal Receipt &amp; Kitchen Printing</h3>
-      <p>Print clean customer receipts and kitchen order slips on standard 58mm or 80mm thermal receipt printers over USB or local network, complete with itemized tax summaries.</p>
+      <p>Print bills, tax invoices, Z-reports, and kitchen tickets on 58mm or 80mm thermal and impact printers over USB, LAN TCP, OS queues, and WebUSB - with bilingual layouts, receipt logos, raster rendering for complex scripts, and customizable merchant print templates.</p>
       <p><a href="https://flopos.com/documentation/printers">Printer configuration guide &rarr;</a></p>
     </td>
     <td width="50%">
@@ -192,28 +220,29 @@ Both scripts ask whether to keep application data. Do not choose their data-purg
 
 ### Also in the box
 
-- **Offline-first architecture:** Local SQLite storage with auto-migrating schema and fail-closed safety.
-- **Granular roles & permissions:** Owner, Manager, Cashier, Server, and Chef roles with context-aware access policies.
-- **Multi-language support:** 32 localized languages with full bidirectional RTL rendering (Arabic, Persian, Urdu).
-- **245 Country profiles:** 153 world currencies with localized phone parsing, number formatting, and timezone handling.
-- **Country tax packs:** Signed regional tax pack integration and manual rule engine.
-- **Automated database backups:** Pre-migration automatic snapshots, manual exports, and optional Google Drive sync.
-- **Customer loyalty & CRM:** Customer directory, purchase histories, and point redemption.
-- **Cash drawer management:** Cash pulse on checkout and end-of-shift cash drawer reconciliations.
-- **Daily sales & accounting export:** Audit-ready CSV/Excel reporting with financial reconciliation identities.
-- **Multi-counter ordering:** Separate order capture, cashier payment, or combined counter terminals with shared LAN queue and QR ticket lookup.
+- **Offline-first architecture & Offline Mode:** Local SQLite storage with auto-migrating schema, fail-closed safety, and an owner-controlled Offline Mode switch that halts all optional outbound traffic while keeping LAN devices running.
+- **Customer Order Board (`/customer-display`):** Dedicated LAN second screen paired with a secure token, displaying Preparing and Ready for Pickup order numbers in real time.
+- **Demo Mode & Guided Tour:** Built-in isolated [Demo Mode](docs/architecture/demo-mode.md) for staff training (load a sample cafe or copy your store menu with all prints routed to a virtual printer), plus an interactive Guided Tour and Getting Started checklist.
+- **Optional AI Assistant:** Disabled by default; connects to OpenRouter, custom OpenAI-compatible HTTPS endpoints, or local LAN models to draft reviewable, undoable menu and text proposals while keeping payments, refunds, and staff roles strictly off-limits. See [AI assistant](docs/architecture/ai-assistant.md).
+- **FloConnect mobile live reports:** Pair owner phones by QR code or verification code for end-to-end encrypted (`AES-256-GCM`) live sales, hourly, item, and payment reports without exposing the POS to the internet. See [FloConnect protocol](docs/reference/connect-protocol.md).
+- **Unified backups & Google Drive QR menu:** Automatic pre-migration snapshots, local safety copies, scheduled Google Drive and Dropbox cloud backups, and one-click Google Drive QR PDF menu publishing.
+- **WhatsApp receipts & automations:** Send digital bills, scheduled day-close Z-reports to the owner, and configurable customer follow-ups with quiet hours, weekly caps, and automatic opt-out handling.
+- **Secure LAN HTTPS:** In-process local CA and guided trust setup (`/trust`) so LAN browsers get HTTPS origins for direct WebUSB thermal printing without an external proxy.
+- **Granular roles, permissions & audit log:** Owner, Manager, Cashier, Server, and Chef roles with owner-configurable permissions, Master PIN protection, PIN quick-switch, and a full searchable audit history.
+- **Multi-counter, scheduled orders & expenses:** Separate order-capture and cashier terminals over LAN, scheduled future orders, expense tracking, customer CRM and loyalty points, dark mode with accent themes, and a local Integration API with webhooks.
+- **Global localization & signed tax packs:** 32 localized UI languages (including RTL Arabic, Persian, and Urdu), 245 country profiles across 153 currencies, signed data-only country tax packs, and a local manual tax rule engine.
 
 ## Project status
 
-FloCafe is actively developed and already used in real deployments. Core customer data and upgrade safety are treated carefully, including explicit database migrations and recovery mechanisms. Some internal and extension-facing architecture is still evolving, so implementation details and internal contracts may change as the project matures.
+FloCafe is actively developed and used in real deployments. Customer data and upgrade safety are treated carefully, with explicit forward database migrations, pre-migration backups, and disaster-recovery restore flows. Some internal and integration-facing contracts continue to evolve as the project matures.
 
 ## Offline-first by design
 
-Core POS operation and local data are offline-first. Order entry, billing, KDS coordination, and receipt printing do not depend on internet access or external cloud services.
+Core POS operation and local data are offline-first. Order entry, billing, KDS coordination, inventory tracking, and receipt printing do not depend on internet access or external cloud services.
 
-- **Data location:** The SQLite database and local backups reside in the operating system user-data directory, separate from installed application binaries. Standard in-place application updates do not remove them. As a best practice, create a manual backup before reinstalling, moving to a new machine, or changing distribution channels.
+- **Data location:** The SQLite database and local backups reside in the operating system user-data directory, separate from installed application binaries. Standard in-place application updates do not remove them. Create a manual backup before reinstalling, moving to a new machine, or changing distribution channels.
 - **Pre-migration backups:** FloCafe automatically creates a timestamped database backup before running schema migrations.
-- **Optional network features:** Services such as Google Drive backups, WhatsApp bill delivery, and cloud reporting communicate over the network only when explicitly configured and enabled by the store owner.
+- **Optional network features:** Services such as Google Drive and Dropbox backups, WhatsApp delivery, online ordering gateway, FloConnect live reports, the optional AI assistant, and cloud reporting communicate over the network only when explicitly configured and enabled by the store owner. Owners can also enable **Offline Mode** in Settings to cut off all optional outbound connections at once while keeping local LAN devices working.
 
 ## Languages and regional support
 
@@ -519,7 +548,7 @@ For pack authoring, validation, and schema details, see the [Tax packs developer
 
 ## Development
 
-Setting up a local development environment requires Node.js 22 or later:
+Setting up a local development environment requires Node.js 22.12 or later:
 
 ```sh
 git clone https://github.com/FreeOpenSourcePOS/FloCafe.git
@@ -528,7 +557,13 @@ npm install
 npm run dev
 ```
 
-`npm run dev` builds the frontend and backend, then launches Electron.
+`npm run dev` cleans stale dev ports, builds the static frontend and TypeScript backend, and launches Electron. Useful scripts:
+
+- `npm run lint` - Lint backend (`main/`, `shared/`) and frontend (`frontend/`).
+- `npm test` - Run the full backend and contract test suite.
+- `npm run test:e2e:browser` - Run browser Playwright E2E tests (including Demo Mode tests).
+- `npm run i18n:check` - Validate translation parity across all 32 locales.
+- `npm run docs:check` - Validate Markdown linting, relative links, index completeness, and documentation policy.
 
 Contributors and coding agents can optionally use the repository's
 [local indexed code-search workflow](docs/guides/code-search.md) to retrieve focused passages from
@@ -538,14 +573,19 @@ unfamiliar subsystems without loading large files into an agent context.
 
 ```text
 Electron main process
-├── Express API and WebSocket server       :3001
-├── Standalone kitchen-display server      :3002
-├── Server / waiter app server             :3003
-└── SQLite database, migrations, and printing
+├── Express API, static POS UI & WebSocket  :3001 (+ optional LAN HTTPS)
+├── Standalone kitchen-display server       :3002 (+ optional LAN HTTPS)
+├── Server / waiter app proxy server        :3003 (+ optional LAN HTTPS)
+├── SQLite database, migrations, printing & optional AI / backup services
+└── Outbound-only connectors (ordering gateway & FloConnect relay, off by default)
                  ↕ HTTP and WebSocket
-Next.js renderer
-└── React UI and Zustand client state
+Next.js 16 / React 19 renderer
+└── Static export (desktop) or server runtime, Zustand client state, 32 locales
 ```
+
+The standalone reference ordering gateway lives in [`gateway/`](gateway/README.md), and the pure,
+dependency-free print kernel shared between `main/` and `frontend/` lives in
+[`shared/print/`](shared/print/README.md).
 
 For detailed developer workflows, coding standards, branch conventions, and testing procedures, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -564,7 +604,10 @@ If FloCafe is useful to you, consider starring the repository.
 - **Printer guide & troubleshooting:** [docs/printers.md](docs/printers.md)
 - **Linux setup & support:** [docs/linux.md](docs/linux.md)
 - **Internationalization & translations:** [docs/architecture/internationalization.md](docs/architecture/internationalization.md)
-- **Google Drive backup setup:** [docs/google-drive-setup.md](docs/google-drive-setup.md)
+- **Demo Mode & training sandbox:** [docs/architecture/demo-mode.md](docs/architecture/demo-mode.md)
+- **Online ordering gateway:** [docs/guides/hosting-the-gateway.md](docs/guides/hosting-the-gateway.md)
+- **Online payments architecture:** [docs/architecture/online-payments.md](docs/architecture/online-payments.md)
+- **Google Drive & Dropbox backup setup:** [docs/google-drive-setup.md](docs/google-drive-setup.md) · [docs/dropbox-setup.md](docs/dropbox-setup.md)
 - **Bug reports & feature proposals:** [GitHub Issues](https://github.com/FreeOpenSourcePOS/FloCafe/issues)
 - **General questions & ideas:** [GitHub Discussions](https://github.com/FreeOpenSourcePOS/FloCafe/discussions)
 

@@ -44,7 +44,7 @@ const originalLoad = Module._load;
 Module._load = function (request, parent, isMain) {
   if (request === 'electron') {
     return {
-      app: { isPackaged: true, getPath: () => testDir, getVersion: () => '3.12.88' },
+      app: { isPackaged: true, getPath: () => testDir, getVersion: () => '3.16.0' },
       ipcMain: { on: () => {}, removeListener: () => {}, handle: () => {} },
       BrowserWindow: RasterSurfaceStub,
     };
@@ -159,12 +159,84 @@ async function seedActiveOrders() {
       guest_count: 2,
       special_instructions: 'Extra hot Flat White',
       items: [
-        { product_id: 'prod-flat-white', quantity: 2 },
+        { product_id: 'prod-flat-white', quantity: 2, addons: [{ id: 'add-whole', quantity: 1 }] },
         { product_id: 'prod-croissant', quantity: 2 },
       ],
     });
 
-    console.log('[Showcase Server] Seeded active dining & KDS orders.');
+    // 3. Order for KDS display in Preparing state (Table T5)
+    const prepRes = await postOrder({
+      type: 'dine_in',
+      table_id: 'tab-5',
+      guest_count: 2,
+      items: [
+        { product_id: 'prod-matcha', quantity: 1, addons: [{ id: 'add-oat', quantity: 1 }] },
+        { product_id: 'prod-sandwich', quantity: 1 },
+      ],
+    });
+    const prepId = prepRes.data?.order?.id ?? prepRes.data?.id;
+    if (prepId) {
+      db.prepare(`UPDATE order_items SET status = 'preparing' WHERE order_id = ?`).run(prepId);
+      db.prepare(`UPDATE orders SET status = 'preparing' WHERE id = ?`).run(prepId);
+    }
+
+    // 4. Takeaway order in Ready state on KDS
+    const readyRes = await postOrder({
+      type: 'takeaway',
+      items: [
+        { product_id: 'prod-cold-brew', quantity: 1 },
+        { product_id: 'prod-scone', quantity: 1 },
+      ],
+    });
+    const readyId = readyRes.data?.order?.id ?? readyRes.data?.id;
+    if (readyId) {
+      db.prepare(`UPDATE order_items SET status = 'ready' WHERE order_id = ?`).run(readyId);
+      db.prepare(`UPDATE orders SET status = 'ready' WHERE id = ?`).run(readyId);
+    }
+
+    // 5. Seed incoming Online / Table QR Channel Orders + Table Assist request
+    const { receiveChannelOrder } = require('../../dist/main/services/channel-orders');
+    const { receiveAssist } = require('../../dist/main/services/table-assist');
+
+    await receiveChannelOrder({
+      gateway_order_id: 'qr-showcase-101',
+      source: 'qr',
+      order_type: 'dine_in',
+      table_id: 'tab-3',
+      customer: { name: 'Hannah Brooks' },
+      note: 'Oat milk for the matcha, please',
+      items: [
+        { product_id: 'prod-matcha', quantity: 1, addons: [{ id: 'add-oat', quantity: 1 }] },
+        { product_id: 'prod-croissant', quantity: 2 },
+      ],
+      payment_intent: 'pay_later',
+    });
+
+    await receiveChannelOrder({
+      gateway_order_id: 'web-showcase-102',
+      source: 'api:web',
+      order_type: 'takeaway',
+      customer: { name: 'Daniel Morales', phone: '+15550174' },
+      note: 'Pickup in 10 mins',
+      items: [
+        {
+          product_id: 'prod-latte',
+          variant_id: 'var-latte-lg',
+          quantity: 1,
+          addons: [{ id: 'add-oat', quantity: 1 }],
+        },
+        { product_id: 'prod-toast', quantity: 1 },
+      ],
+      payment_intent: 'pay_later',
+    });
+
+    receiveAssist({
+      request_id: 'assist-showcase-t2',
+      kind: 'call_waiter',
+      table_id: 'tab-2',
+    });
+
+    console.log('[Showcase Server] Seeded active dining, KDS & online channel orders.');
   } catch (err) {
     console.warn('[Showcase Server] Notice: Could not pre-seed orders via API:', err.message);
   }

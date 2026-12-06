@@ -116,3 +116,5 @@ metadata. Do not move them without a coordinated change to those references.
 
 - [`images/flo-cafe-pos.webp`](images/flo-cafe-pos.webp): the POS screenshot used in `README.md`
   and in the Linux AppStream metadata. Do not move it.
+- [`assets/showcase/`](assets/showcase/): automated feature showcase GIFs, MP4s, and poster frames
+  used in the root READMEs and generated via [guides/showcase-recording.md](guides/showcase-recording.md).

@@ -16,7 +16,8 @@ This package is MIT licensed, has its own dependencies, and is not part of the d
   the counter, `/o/<order>` to follow an order, `/` for the menu alone. Customers see categories,
   photos, variants and add-ons, send an order, follow it, and ask for the waiter or the bill.
 - Relays `/api/integrations/v1/*` to the POS when the owner allowed it.
-- Passes order submissions, quotes and help requests to the POS, which owns every price and decision.
+- Passes order submissions, quotes, manual-confirm payment claims, and help requests to the POS, which owns every price and decision.
+- Queues and delivers optional [online payment](../docs/architecture/online-payments.md) provider webhooks (`POST /webhooks/<provider>/<store id>`) on disk so a briefly offline POS does not miss payment notifications.
 
 It stores no customer details and no orders. It keeps one small file, `stores.json`, with each store's
 domain, a hash of its credential and the result of the last domain check. In memory only, for 48
@@ -114,5 +115,6 @@ Keep the script small; `npm run test:ordering-page` fails when it grows past 60 
 npm run typecheck
 ```
 
-The protocol, the gateway and the POS connector are tested together by `npm run test:gateway` in the
-repository root, with `npm run test:ordering-page` for the ordering page.
+The protocol, the gateway and the POS connector are tested together by `npm run test:gateway` and
+`npm run test:hosted-gateway` in the repository root, with `npm run test:ordering-page` for the
+ordering page.

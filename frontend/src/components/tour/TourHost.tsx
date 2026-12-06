@@ -37,6 +37,7 @@ const POPOVER_KEYS = new Set(['Tab', 'Enter', ' ']);
 const FOCUSABLE = 'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
 
 interface ActiveTour {
+  runId: number;
   title: string;
   tourId: string;
   userId: string;
@@ -148,6 +149,7 @@ export function TourHost() {
   const [rect, setRect] = useState<DOMRect | null>(null);
   const [resolvedStepId, setResolvedStepId] = useState<string | null>(null);
   const [taskIndex, setTaskIndex] = useState(0);
+  const runIdRef = useRef(0);
   const directionRef = useRef<1 | -1>(1);
   const targetRef = useRef<Element | null>(null);
   const nextButtonRef = useRef<HTMLButtonElement>(null);
@@ -174,6 +176,8 @@ export function TourHost() {
       return null;
     });
     setRect(null);
+    setResolvedStepId(null);
+    setTaskIndex(0);
   }, []);
 
   // `skipping` is a missing target, which must never leave the user without a way forward.
@@ -211,8 +215,10 @@ export function TourHost() {
       const savedIndex = saved ? steps.findIndex((s) => s.id === saved) : -1;
       directionRef.current = 1;
       setRect(null);
+      setResolvedStepId(null);
       setTaskIndex(0);
       setActive({
+        runId: ++runIdRef.current,
         title: tour.title,
         tourId: tour.id,
         userId,
@@ -228,6 +234,7 @@ export function TourHost() {
 
   const stepId = step?.id;
   const activeKey = active?.tourId;
+  const activeRunId = active?.runId;
   useEffect(() => {
     if (!active || !step) return;
     let cancelled = false;
@@ -295,9 +302,9 @@ export function TourHost() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-    // The step identity is what restarts this effect.
+    // The step identity and tour run are what restart this effect.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stepId, activeKey]);
+  }, [stepId, activeKey, activeRunId]);
 
   // Back/Forward leaves the step's page behind, so the tour closes and keeps its place.
   useEffect(() => {
@@ -374,7 +381,7 @@ export function TourHost() {
       setTaskIndex((index) => index + 1);
     };
     const onClick = (event: MouseEvent) =>
-      check({ type: 'click', element: event.target as Element | null });
+      check({ type: 'click', element: event.target instanceof Element ? event.target : null });
     document.addEventListener('click', onClick, true);
     const observer = watched
       ? new MutationObserver(() => check({ type: 'count', count: count(), baseline }))
@@ -391,13 +398,15 @@ export function TourHost() {
   // In Practice nothing blocks the page, so leaving the step's page must not strand its popover.
   useEffect(() => {
     if (!active || !step?.route || !ready || routeSettled(pathname, step.route)) return;
-    const reachesTaskRoute = tasks.some((task) => isTaskDone(task, { type: 'route', pathname }));
+    const reachesTaskRoute =
+      practicing &&
+      tasks.slice(0, taskIndex + 1).some((task) => isTaskDone(task, { type: 'route', pathname }));
     if (reachesTaskRoute) return;
     const frame = requestAnimationFrame(() => stop(false));
     return () => cancelAnimationFrame(frame);
     // `tasks` is derived from `step`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pathname, ready, step, active, stop]);
+  }, [pathname, ready, step, active, practicing, taskIndex, stop]);
 
   useEffect(() => {
     if (ready) nextButtonRef.current?.focus();
@@ -504,7 +513,7 @@ export function TourHost() {
                               <Circle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
                             )}
                             <span className={done ? 'line-through' : undefined}>{task.text}</span>
-                            {done && <span className="sr-only">{t('done')}</span>}
+                            {done && <span className="sr-only"> {t('done')}</span>}
                           </li>
                         );
                       })}

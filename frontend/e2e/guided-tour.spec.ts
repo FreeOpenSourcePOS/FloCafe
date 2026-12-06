@@ -380,5 +380,11 @@ test.describe('Guided tour behaviour', () => {
       () => Object.entries(localStorage).find(([key]) => key.startsWith('flo-tour-progress:'))?.[1],
     );
     expect(saved).toBe('pos-order-types');
+
+    // Resuming from the other page navigates back to the saved step without aborting on stale ready state.
+    await start(page, 'pos', 'practice');
+    await expect(page).toHaveURL(/\/pos\/?$/);
+    await expect(popoverOf(page).locator('h2')).toHaveText('Order type');
+    await expect(popoverOf(page).getByRole('button', { name: 'Next' })).toBeDisabled();
   });
 });

@@ -97,11 +97,7 @@ export function clearDemoProgress(
 ): void {
   try {
     const store =
-      storage !== undefined
-        ? storage
-        : typeof window !== 'undefined'
-          ? window.localStorage
-          : null;
+      storage !== undefined ? storage : typeof window !== 'undefined' ? window.localStorage : null;
     if (!store || typeof store.length !== 'number' || typeof store.key !== 'function') return;
     const keys: string[] = [];
     for (let i = 0; i < store.length; i += 1) {

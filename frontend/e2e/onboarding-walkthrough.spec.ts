@@ -485,7 +485,7 @@ test('Getting Started launches shared guided tour, yields while tour or POS moda
   await page.waitForTimeout(1700);
   await expect(page.locator('[data-tour="tour-offer"]')).toHaveCount(0);
 
-  // Clicking "Take 60-second tour" launches #1712's shared POS guided tour in Explain mode
+  // Clicking "Take 60-second tour" launches the shared POS guided tour in Explain mode
   // and GettingStartedHost yields cleanly while TourHost is active.
   await page.getByTestId('onboarding-start-tour-btn').click();
   const popover = page.locator('[data-tour="tour-popover"]');
@@ -591,7 +591,7 @@ test('Skip / Don’t show again persists across reload, reopening completed chec
     'false',
   );
 
-  // Dismiss again and restart the guided tour directly from Settings -> launches #1712's POS tour
+  // Dismiss again and restart the guided tour directly from Settings -> launches the shared POS tour
   // from Step 1 and navigates to /pos on Step 2.
   await page.getByTestId('onboarding-skip-btn').click();
   await expect(card).toHaveCount(0);
@@ -853,7 +853,7 @@ test('Demo Mode gates non-POS roles, scopes Cashier tour/steps, and tracks postp
 
   // 2. Restricted Demo cashier (pos.use + orders.read only; payments.take & printing.execute denied)
   // omits payment/receipt steps, shows Orders-specific Explore copy, reaches 100% completion (2/2)
-  // without issuing any forbidden /api/demo/virtual-prints request, and runs a 3-stop tour.
+  // without issuing any forbidden /api/demo/virtual-prints request, and launches the shared POS tour.
   const cashierContext = await page
     .context()
     .browser()!

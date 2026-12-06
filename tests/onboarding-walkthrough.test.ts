@@ -516,7 +516,7 @@ function run(): void {
   }
   console.log('✓ localStorage persistence, mode isolation, and error fallbacks verified');
 
-  // 3. Shared guided tour integration (#1712)
+  // 3. Shared guided tour integration
   backingStore.clear();
   dispatchedEvents.length = 0;
   tourEngine.writeProgress('u-1', onboarding.ONBOARDING_GUIDED_TOUR_ID, 'pos-cart');

@@ -1246,8 +1246,9 @@ async function main() {
     'invalid manual method returns pay_now_unavailable',
   );
   assertEqualOrThrow(
-    one(`SELECT status AS s FROM channel_orders WHERE gateway_order_id = 'manual-gw-invalid-method'`)
-      ?.s,
+    one(
+      `SELECT status AS s FROM channel_orders WHERE gateway_order_id = 'manual-gw-invalid-method'`,
+    )?.s,
     'expired',
     'failed manual payment init does not leave a live pending_review ghost order',
   );

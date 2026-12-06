@@ -769,7 +769,11 @@ async function main() {
     'SELECT status, payment_state, order_id FROM channel_orders WHERE id = ?',
     paidDineIn.id,
   );
-  assertEqualOrThrow(stillPendingRow.status, 'pending_review', 'channel order stays pending_review');
+  assertEqualOrThrow(
+    stillPendingRow.status,
+    'pending_review',
+    'channel order stays pending_review',
+  );
   assertEqualOrThrow(stillPendingRow.payment_state, 'paid', 'payment stays paid and refundable');
   assertEqualOrThrow(stillPendingRow.order_id, null, 'no partial order link recorded');
 

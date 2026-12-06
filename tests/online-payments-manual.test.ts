@@ -286,8 +286,10 @@ async function main() {
     first.id,
   );
   const expBeforeRepeat = attempt(first.id).expires_at;
-  const orderExpBeforeRepeat = one('SELECT expires_at FROM channel_orders WHERE id = ?', first.id)
-    .expires_at;
+  const orderExpBeforeRepeat = one(
+    'SELECT expires_at FROM channel_orders WHERE id = ?',
+    first.id,
+  ).expires_at;
   const claimedAuditsBefore = auditCount('online_payment.manual_claimed');
   const repeatClaim = runAsChannel('manual', 'claim', () =>
     manual.claimManualPayment(first.gateway_order_id, 'ref-123456'),

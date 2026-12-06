@@ -576,7 +576,15 @@ function closeAttempt(
 
 /** The money did not arrive. Nothing is charged; the order carries on as pay later. */
 export function declineManualPayment(channelOrderId: string, userId: string): void {
-  closeAttempt(openClaim(channelOrderId), 'failed', 'online_payment.manual_declined', userId);
+  if (!hasPermission(userId, 'payments.take')) {
+    throw fail(403, 'permission_denied', 'You may not take payments');
+  }
+  const attempt = openClaim(channelOrderId);
+  const order = channel(channelOrderId);
+  if (order.status === 'rejected' || order.status === 'expired') {
+    throw fail(409, 'payment_not_open');
+  }
+  closeAttempt(attempt, 'failed', 'online_payment.manual_declined', userId);
 }
 
 /** Closes an open manual payment when its order is rejected or expires. Never charges. */

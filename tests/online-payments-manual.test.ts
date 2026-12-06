@@ -324,11 +324,33 @@ async function main() {
   assertEqualOrThrow(recorded.t, 'channel', 'attributed to a channel');
   assertEqualOrThrow(recorded.a, 'manual', 'named manual');
 
-  // ── Decline: nothing is charged, the order carries on as pay later ────────
+  // ── Decline: requires payments.take; nothing is charged, the order carries on as pay later ──
   const declined = (await receive()).order;
   await runAsChannel('qr', 'test', () => manual.startManualPayment(declined.id, bank.id));
   runAsChannel('manual', 'claim', () =>
     manual.claimManualPayment(declined.gateway_order_id, 'REF-DECLINE-1'),
+  );
+  run(
+    `INSERT INTO user_permission_overrides (user_id, permission_id, effect, updated_by, updated_at)
+     VALUES (?, 'payments.take', 'deny', ?, ?)`,
+    manager.userId,
+    owner.userId,
+    db_.now(),
+  );
+  const deniedDecline = await call(
+    'POST',
+    `/api/channel-orders/${declined.id}/payment/decline`,
+    manager.token,
+  );
+  assertEqualOrThrow(deniedDecline.status, 403, 'decline requires payments.take');
+  assertEqualOrThrow(
+    attempt(declined.id).status,
+    'pending',
+    'denied decline leaves the manual payment claim pending',
+  );
+  run(
+    `DELETE FROM user_permission_overrides WHERE user_id = ? AND permission_id = 'payments.take'`,
+    manager.userId,
   );
   const decline = await call(
     'POST',

@@ -69,7 +69,7 @@ export function itemNameWidth(cols: number, amtLen: number): number {
 
 export function itemAmountWidth(
   order:
-    | { items?: Array<{ status?: unknown; total?: number; addons?: unknown }> }
+    | { items?: Array<{ status?: unknown; total?: number; quantity?: number; addons?: unknown }> }
     | null
     | undefined,
   prefix: string,
@@ -89,10 +89,15 @@ export function itemAmountWidth(
     );
     for (const addon of parseAddons(item.addons)) {
       if (addon?.price) {
+        const addonQuantity =
+          typeof addon.quantity === 'number' && addon.quantity > 0 ? addon.quantity : 1;
+        const itemQuantity = item.quantity === undefined ? 1 : Number(item.quantity) || 0;
+        const addonAmount = (Number(addon.price) || 0) * addonQuantity * itemQuantity;
+        if (!addonAmount) continue;
         width = Math.max(
           width,
           displayCellWidth(
-            formatCurrency(addon.price, prefix, locale, trimDecimals, fractionDigits),
+            formatCurrency(addonAmount, prefix, locale, trimDecimals, fractionDigits),
           ) + 1,
         );
       }

@@ -282,6 +282,7 @@ export class Gateway {
       this.hub.forget(store.id);
       this.site.forget(store.id);
       this.lastVerify.delete(store.id);
+      this.webhooks.forget(store.id);
       this.registry.remove(store.id);
       return send(response, 200, { revoked: true });
     }
@@ -397,6 +398,7 @@ export class Gateway {
       this.hub.forget(previous.id);
       this.site.forget(previous.id);
       this.lastVerify.delete(previous.id);
+      this.webhooks.forget(previous.id);
     }
     const reply: EnrollReply = {
       store_id: enrolled.record.id,

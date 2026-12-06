@@ -81,14 +81,17 @@ export function generateOrderSlipHtml(
     </div>
     ${(item.addons ?? [])
       .filter((addon) => addon?.name)
-      .map(
-        (addon) => `
+      .map((addon) => {
+        const addonQty =
+          typeof addon.quantity === 'number' && addon.quantity > 0 ? addon.quantity : 1;
+        const addonTotal = (Number(addon.price) || 0) * addonQty * (Number(item.quantity) || 0);
+        return `
       <div style="padding-inline-start:1em;display:flex;justify-content:space-between;gap:8px;">
-        <span>+ ${escapeHtml(addon.name)}${(addon.quantity ?? 1) > 1 ? ` x${escapeHtml(addon.quantity)}` : ''}</span>
-        ${addon.price ? `<span>${escapeHtml(money(addon.price))}</span>` : ''}
+        <span>+ ${escapeHtml(addon.name)}${addonQty > 1 ? ` x${escapeHtml(addonQty)}` : ''}</span>
+        ${addonTotal ? `<span>${escapeHtml(money(addonTotal))}</span>` : ''}
       </div>
-    `,
-      )
+    `;
+      })
       .join('')}
     ${item.special_instructions ? `<div style="padding-inline-start:1em;font-style:italic;">&gt;&gt; ${escapeHtml(item.special_instructions)}</div>` : ''}
   `,

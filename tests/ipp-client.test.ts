@@ -25,6 +25,7 @@
  */
 
 import assert from 'node:assert/strict';
+import { getEventListeners } from 'node:events';
 import * as fs from 'node:fs';
 import * as http from 'node:http';
 import * as net from 'node:net';
@@ -524,6 +525,17 @@ async function testMockCupsServerAndMasDispatch(): Promise<void> {
     assert.equal(rawMissing.ok, false);
     assert.equal(rawMissing.statusCode, IPP_STATUS_CLIENT_ERROR_NOT_FOUND);
     assert.ok(rawMissing.detail?.includes('System Settings > Printers & Scanners'));
+
+    // 6. Repeated IPP calls with a shared AbortSignal detach abort listeners once settled
+    const sharedController = new AbortController();
+    for (let i = 0; i < 4; i++) {
+      await ippGetPrinters(sharedController.signal);
+    }
+    assert.equal(
+      getEventListeners(sharedController.signal, 'abort').length,
+      0,
+      'ippRequestOnce removes abort listeners after requests settle',
+    );
   } finally {
     setIppEndpointForTesting(null);
     Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true });

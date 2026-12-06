@@ -321,19 +321,16 @@ function run(): void {
     dismissed: false,
     collapsed: false,
     completedSteps: [],
-    tourCompleted: false,
   });
 
   onboarding.writeOnboardingState('live', {
     dismissed: true,
     collapsed: false,
     completedSteps: ['explore_pos', 'explore_pos'],
-    tourCompleted: true,
   });
   const savedLive = onboarding.readOnboardingState('live');
   assert.equal(savedLive.dismissed, true);
   assert.deepEqual(savedLive.completedSteps, ['explore_pos']);
-  assert.equal(savedLive.tourCompleted, true);
   // Demo storage remains independent from live dismissal.
   assert.equal(onboarding.readOnboardingState('demo').dismissed, false);
 
@@ -372,7 +369,6 @@ function run(): void {
     dismissed: false,
     collapsed: false,
     completedSteps: [],
-    tourCompleted: false,
   });
 
   // Throwing storage (SecurityError / QuotaExceededError) never crashes.
@@ -397,7 +393,6 @@ function run(): void {
     dismissed: false,
     collapsed: false,
     completedSteps: [],
-    tourCompleted: false,
   });
   assert.equal(
     onboarding.writeOnboardingState('live', initialLive, throwingStorage),
@@ -414,14 +409,12 @@ function run(): void {
     dismissed: true,
     collapsed: false,
     completedSteps: ['customize_menu'],
-    tourCompleted: false,
   });
   demo.setDemoMode(true);
   onboarding.writeOnboardingState('demo', {
     dismissed: true,
     collapsed: false,
     completedSteps: ['demo_add_item'],
-    tourCompleted: true,
   });
   dispatchedEvents.length = 0;
   demo.setDemoMode(false);
@@ -462,7 +455,6 @@ function run(): void {
     dismissed: true,
     collapsed: false,
     completedSteps: ['explore_pos', 'customize_menu', 'connect_printer', 'try_demo'],
-    tourCompleted: true,
   });
   const reopenedCompletedLive = onboarding.reopenOnboardingGuide('live');
   assert.equal(reopenedCompletedLive.dismissed, false);
@@ -478,7 +470,6 @@ function run(): void {
     dismissed: true,
     collapsed: false,
     completedSteps: ['demo_add_item', 'demo_explore_settings'],
-    tourCompleted: false,
   });
   const reopenedRestrictedDemo = onboarding.reopenOnboardingGuide('demo', undefined, [
     'demo_add_item',
@@ -498,7 +489,6 @@ function run(): void {
     dismissed: true,
     collapsed: false,
     completedSteps: ['demo_add_item'],
-    tourCompleted: false,
   });
   const originalSetItem = fakeStorage.setItem;
   fakeStorage.setItem = () => {

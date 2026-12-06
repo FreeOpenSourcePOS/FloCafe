@@ -18,7 +18,6 @@ export interface OnboardingModeState {
   dismissed: boolean;
   collapsed: boolean;
   completedSteps: string[];
-  tourCompleted: boolean;
 }
 
 export interface StorageLike {
@@ -52,7 +51,6 @@ export const DEFAULT_ONBOARDING_STATE: OnboardingModeState = {
   dismissed: false,
   collapsed: false,
   completedSteps: [],
-  tourCompleted: false,
 };
 
 export interface ChecklistStepDefinition<TId extends OnboardingStepId = OnboardingStepId> {
@@ -240,7 +238,6 @@ export function readOnboardingState(
       dismissed: Boolean(parsed.dismissed),
       collapsed: Boolean(parsed.collapsed),
       completedSteps,
-      tourCompleted: Boolean(parsed.tourCompleted),
     };
   } catch {
     return { ...DEFAULT_ONBOARDING_STATE, completedSteps: [] };
@@ -261,7 +258,6 @@ export function writeOnboardingState(
         dismissed: Boolean(state.dismissed),
         collapsed: Boolean(state.collapsed),
         completedSteps: Array.from(new Set(state.completedSteps)),
-        tourCompleted: Boolean(state.tourCompleted),
       }),
     );
     return true;
@@ -350,10 +346,8 @@ export function dispatchOnboardingOpen(
 export function launchOnboardingTour(params: {
   demoMode: boolean;
   userId?: string | number | null;
-  tourId?: string;
   restart?: boolean;
 }): void {
-  const tourId = params.tourId ?? ONBOARDING_GUIDED_TOUR_ID;
   if (typeof window !== 'undefined') {
     try {
       window.localStorage.setItem(OFFER_KEY, 'true');
@@ -361,9 +355,9 @@ export function launchOnboardingTour(params: {
       // Ignore storage errors in restricted browser contexts.
     }
     if (params.restart) {
-      writeProgress(String(params.userId ?? ''), tourId, null, params.demoMode);
+      writeProgress(String(params.userId ?? ''), ONBOARDING_GUIDED_TOUR_ID, null, params.demoMode);
     }
-    startTour(tourId, params.demoMode ? 'practice' : 'explain');
+    startTour(ONBOARDING_GUIDED_TOUR_ID, params.demoMode ? 'practice' : 'explain');
   }
 }
 

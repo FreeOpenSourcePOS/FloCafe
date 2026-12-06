@@ -577,7 +577,6 @@ test('Skip / Don’t show again persists across reload, reopening completed chec
         dismissed: true,
         collapsed: false,
         completedSteps: ['explore_pos', 'customize_menu', 'connect_printer', 'try_demo'],
-        tourCompleted: true,
       }),
     );
   });

@@ -1430,6 +1430,117 @@ async function main() {
   await gw('DELETE', '/v1/pos/enrollment', {
     headers: { Authorization: `Bearer ${replacedEnroll.body.credential}` },
   });
+
+  // Gateway stamps webhook queuedAt with its injected clock and re-checks store enrollment after readBody.
+  {
+    const clockDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-gw-clock-'));
+    let fakeNow = Date.now() + WEBHOOK_TTL_MS + 60_000;
+    const clockGateway = new Gateway(
+      loadConfig({
+        GATEWAY_HOST: '127.0.0.1',
+        GATEWAY_PORT: '0',
+        GATEWAY_DATA_DIR: clockDir,
+        GATEWAY_ENROLLMENT_TOKEN: SETUP_CODE,
+      }),
+      {
+        resolver: {
+          resolveCname: async () => ['127.0.0.1.'],
+          resolveTxt: async () => [],
+          resolve4: async () => {
+            throw new Error('ENODATA');
+          },
+          resolve6: async () => {
+            throw new Error('ENODATA');
+          },
+        },
+        tlsProbe: async () => true,
+        verifyIntervalMs: 0,
+        clock: () => fakeNow,
+      },
+    );
+    const clockPort = await clockGateway.listen();
+    try {
+      const clockDomain = 'clock-webhook.example.test';
+      const enrolledClock = await request(clockPort, 'POST', '/v1/enroll', {
+        headers: { Authorization: `Bearer ${SETUP_CODE}` },
+        body: { domain: clockDomain, name: 'Clock Store' },
+      });
+      assertEqualOrThrow(enrolledClock.status, 201, 'enroll store on custom-clock gateway');
+      const clockStoreId = enrolledClock.body.store_id;
+      const clockCred = enrolledClock.body.credential;
+      clockGateway.registry.update(clockStoreId, { dns: 'ok', tls: 'ok' });
+
+      const accepted = await request(clockPort, 'POST', `/webhooks/stripe/${clockStoreId}`, {
+        host: clockDomain,
+        body: { id: 'evt_clock_ahead' },
+      });
+      assertEqualOrThrow(accepted.status, 202, 'webhook accepted under custom clock ahead of wall');
+      clockGateway.webhooks.pruneExpired();
+      assertEqualOrThrow(
+        clockGateway.webhooks.pending(clockStoreId),
+        1,
+        'webhook stamped with custom clock is not immediately expired',
+      );
+      fakeNow += WEBHOOK_TTL_MS + 1;
+      clockGateway.webhooks.pruneExpired();
+      assertEqualOrThrow(
+        clockGateway.webhooks.pending(clockStoreId),
+        0,
+        'webhook expires once custom clock passes TTL',
+      );
+
+      const inFlightStatus: Promise<number> = new Promise((resolve, reject) => {
+        const req = http.request(
+          {
+            hostname: '127.0.0.1',
+            port: clockPort,
+            method: 'POST',
+            path: `/webhooks/stripe/${clockStoreId}`,
+            headers: {
+              Host: clockDomain,
+              'Content-Type': 'application/json',
+              'Transfer-Encoding': 'chunked',
+            },
+          },
+          (res: any) => {
+            res.resume();
+            res.on('end', () => resolve(res.statusCode ?? 0));
+          },
+        );
+        req.on('error', reject);
+        clockGateway.server.once('request', () => {
+          setImmediate(() => {
+            void request(clockPort, 'DELETE', '/v1/pos/enrollment', {
+              headers: { Authorization: `Bearer ${clockCred}` },
+            })
+              .then((revoked) => {
+                assertEqualOrThrow(revoked.status, 200, 'concurrent revoke during webhook upload');
+                req.end('"evt_race"}');
+              })
+              .catch(reject);
+          });
+        });
+        req.write('{"id":');
+      });
+      assertEqualOrThrow(
+        await inFlightStatus,
+        404,
+        'in-flight webhook for concurrently revoked store is rejected',
+      );
+      assertEqualOrThrow(
+        clockGateway.webhooks.pending(clockStoreId),
+        0,
+        'concurrently revoked store has no re-created webhook queue',
+      );
+      assertOrThrow(
+        !fs.existsSync(path.join(clockDir, 'webhooks', clockStoreId)),
+        'concurrently revoked store has no re-created spool directory',
+      );
+    } finally {
+      await clockGateway.close();
+      fs.rmSync(clockDir, { recursive: true, force: true });
+    }
+  }
   const simulatorPage = await asStore('GET', '/simulator/checkout/flo-none?order=x');
   assertOrThrow(
     simulatorPage.status !== 200 && !String(simulatorPage.body).includes('Simulator checkout'),

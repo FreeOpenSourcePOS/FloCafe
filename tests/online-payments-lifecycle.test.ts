@@ -841,6 +841,93 @@ async function main() {
     'Store B selecting same provider cannot reattach Store A webhook secret',
   );
 
+  // Pre-upgrade JSON import containing literal values for newly redacted settings keys succeeds.
+  {
+    const { resetMasterPin } = require('../main/services/master-pin');
+    const importOwner = seedOwnerUser(db());
+    resetMasterPin('1234');
+    db_.upsertSettings({
+      gateway_url: 'https://local.gateway.example',
+      gateway_domain: 'local.example.test',
+      online_payment_provider: 'stripe',
+      online_payment_enabled: '0',
+      online_payment_expiry_minutes: '45',
+    });
+    const ts = new Date().toISOString().slice(0, 19).replace('T', ' ');
+    const redactedSettings = [
+      { key: 'gateway_url', value: 'https://foreign.gateway.example', updated_at: ts },
+      { key: 'gateway_domain', value: 'foreign.example.test', updated_at: ts },
+      { key: 'online_payment_provider', value: 'square', updated_at: ts },
+      { key: 'online_payment_enabled', value: '1', updated_at: ts },
+      { key: 'online_payment_expiry_minutes', value: '15', updated_at: ts },
+    ];
+    const mergeRes = await call('POST', '/api/database/import', importOwner.token, {
+      overwrite: false,
+      data: {
+        schema_version: String(db_.getCurrentSchemaVersion()),
+        data: {
+          settings: redactedSettings,
+          categories: [],
+          products: [],
+          users: [],
+        },
+      },
+    });
+    assertEqualOrThrow(
+      mergeRes.status,
+      200,
+      `merge import skips literal redacted keys without collision: ${JSON.stringify(mergeRes.body)}`,
+    );
+    assertEqualOrThrow(
+      db_.getSettingValue('online_payment_expiry_minutes'),
+      '45',
+      'merge import preserves local online_payment_expiry_minutes',
+    );
+    assertEqualOrThrow(
+      db_.getSettingValue('online_payment_provider'),
+      null,
+      'merge import does not adopt foreign online_payment_provider',
+    );
+
+    db_.upsertSettings({
+      gateway_url: 'https://local.gateway.example',
+      online_payment_provider: 'stripe',
+      online_payment_enabled: '0',
+      online_payment_expiry_minutes: '45',
+    });
+    const overwriteRes = await call('POST', '/api/database/import', importOwner.token, {
+      overwrite: true,
+      master_pin: '1234',
+      data: {
+        schema_version: String(db_.getCurrentSchemaVersion()),
+        data: {
+          settings: [
+            ...redactedSettings,
+            { key: 'business_name', value: 'Imported Cafe', updated_at: ts },
+          ],
+          categories: [],
+          products: [],
+          users: [],
+        },
+      },
+    });
+    assertEqualOrThrow(
+      overwriteRes.status,
+      200,
+      `overwrite import skips literal redacted keys without collision: ${JSON.stringify(overwriteRes.body)}`,
+    );
+    assertEqualOrThrow(
+      db_.getSettingValue('online_payment_expiry_minutes'),
+      '45',
+      'overwrite import preserves local online_payment_expiry_minutes',
+    );
+    assertEqualOrThrow(
+      db_.getSettingValue('business_name'),
+      'Imported Cafe',
+      'overwrite import still imports non-redacted settings',
+    );
+  }
+
   await stopServer();
   db_.closeDatabase();
   console.log('Online payment lifecycle tests passed');

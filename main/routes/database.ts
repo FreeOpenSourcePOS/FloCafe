@@ -616,15 +616,7 @@ router.post(
 
                 for (const row of rows) {
                   throwIfDatabaseMaintenanceAborted(signal);
-                  // Exported secret fields are deliberately redacted. Never import the
-                  // marker itself as a real credential (which would make it known).
-                  if (tableName === 'settings' && String(row.key) === 'auth_clock_high_water_ms')
-                    continue;
-                  if (
-                    tableName === 'settings' &&
-                    EXPORT_SETTINGS_REDACT.has(String(row.key)) &&
-                    row.value === '[REDACTED]'
-                  )
+                  if (tableName === 'settings' && EXPORT_SETTINGS_REDACT.has(String(row.key)))
                     continue;
                   if (
                     tableName === 'settings' &&

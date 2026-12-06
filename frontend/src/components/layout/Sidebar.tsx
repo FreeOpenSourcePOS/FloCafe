@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -27,8 +27,12 @@ import {
   KeyRound,
   Palette,
   ScrollText,
+  HelpCircle,
   type LucideIcon,
 } from 'lucide-react';
+import { startTour } from '@/lib/tour/engine';
+import { FULL_TOUR_ID } from '@/lib/tour/tours';
+import { isDemoMode, subscribeDemoMode } from '@/lib/demo';
 import { useTranslations, type AppConfig } from 'use-intl';
 import { useAuthStore } from '@/store/auth';
 import { useChannelOrderStore } from '@/store/channel-orders';
@@ -202,6 +206,8 @@ export default function AppSidebar() {
     if (isMobile) setOpenMobile(false);
   };
   const tSettings = useTranslations('settings');
+  const tTour = useTranslations('tour');
+  const demo = useSyncExternalStore(subscribeDemoMode, isDemoMode, () => false);
   const { mode: themeMode, cycle: cycleThemeMode } = useThemeModeToggle();
   const themeModeIcon = themeMode === 'light' ? Sun : themeMode === 'dark' ? Moon : Monitor;
   const themeModeLabel =
@@ -326,6 +332,7 @@ export default function AppSidebar() {
                       <SidebarMenuButton asChild isActive={isActive} tooltip={t(item.labelKey)}>
                         <Link
                           href={item.href}
+                          data-tour={`nav-${item.href.slice(1).replace(/[?=&/]+/g, '-')}`}
                           onClick={closeMobile}
                           data-onboarding-target={
                             item.href === '/settings' ? 'settings-nav' : undefined
@@ -415,6 +422,29 @@ export default function AppSidebar() {
                     <span>{t('support')}</span>
                   </Link>
                 </DropdownMenuItem>
+                <DropdownMenuItem
+                  data-tour="tour-start"
+                  onSelect={() => {
+                    closeMobile();
+                    window.setTimeout(() => startTour(FULL_TOUR_ID), 0);
+                  }}
+                  className="cursor-pointer flex items-center gap-2"
+                >
+                  <HelpCircle className="size-4 shrink-0" />
+                  <span>{tTour('startTour')}</span>
+                </DropdownMenuItem>
+                {demo && (
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      closeMobile();
+                      window.setTimeout(() => startTour(FULL_TOUR_ID, 'practice'), 0);
+                    }}
+                    className="cursor-pointer flex items-center gap-2"
+                  >
+                    <HelpCircle className="size-4 shrink-0" />
+                    <span>{tTour('trainingTour')}</span>
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem
                   onSelect={() => {
                     closeMobile();

@@ -429,3 +429,18 @@ ol.steps li.now::before {
     transition: none !important;
   }
 }
+
+.pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+img.qr {
+  display: block;
+  margin: 12px auto;
+  max-width: 100%;
+  height: auto;
+  background: #fff;
+  padding: 8px;
+  border-radius: 8px;
+}

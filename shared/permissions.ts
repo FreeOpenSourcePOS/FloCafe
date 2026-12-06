@@ -605,6 +605,13 @@ export const PERMISSION_DEFINITIONS = [
     risk: 'sensitive',
   },
   {
+    id: 'online-payments.manage',
+    area: 'payments',
+    defaultRoles: OWNER,
+    configurable: true,
+    risk: 'sensitive',
+  },
+  {
     id: 'database.manage',
     area: 'system',
     defaultRoles: OWNER,

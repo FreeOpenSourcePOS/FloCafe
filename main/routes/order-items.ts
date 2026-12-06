@@ -196,9 +196,6 @@ router.patch(
       let stationRoutingCategoryIds = stationScope!.tablelessCategoryIds;
       let restrictedKdsPayload =
         currentUser.role === 'chef' || categoryIds.length > 0 || stationIds.length > 0;
-      let reconciledEvent: { orderId: string; status: string } | null = null;
-
-      let autoCompletedOrderId: string | null = null;
       const orderData = withTxn(() => {
         const liveUser = db
           .prepare(
@@ -344,15 +341,9 @@ router.patch(
           actorUserId: String((req as Request & { user: { userId: unknown } }).user.userId),
         });
 
-        const reconcile = reconcileActiveOrderStatusFromItems(db, item.order_id, userId);
-        if (reconcile.changed && reconcile.status) {
-          reconciledEvent = { orderId: String(item.order_id), status: reconcile.status };
-        }
-        if (
-          status === 'served' &&
-          completeSettledReleasedOrderIfServed(db, item.order_id, updatedAt)
-        ) {
-          autoCompletedOrderId = String(item.order_id);
+        reconcileActiveOrderStatusFromItems(db, item.order_id, userId);
+        if (status === 'served') {
+          completeSettledReleasedOrderIfServed(db, item.order_id, updatedAt);
         }
 
         const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(item.order_id) as any;
@@ -423,18 +414,7 @@ router.patch(
       }
 
       operationCommitted = true;
-      if (reconciledEvent) {
-        try {
-          cloudSync.recordOrderChanged(
-            (reconciledEvent as { orderId: string; status: string }).orderId,
-            `order.${(reconciledEvent as { orderId: string; status: string }).status}`,
-          );
-        } catch {}
-      }
       notifyKdsUpdate();
-      if (autoCompletedOrderId) {
-        cloudSync.recordOrderChanged(autoCompletedOrderId, 'order.completed');
-      }
 
       res.json({ order: orderData });
     } catch (error: any) {

@@ -367,7 +367,7 @@ telemetry or a cloud account), so with neither there is no `operation_failed`.
 | `uncaughtException`, `unhandledRejection` | Main process handlers in `main/index.ts`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `renderer-autocapture`                    | Unhandled errors and rejections in the main window (bundled `posthog-js` extension, always loaded; the scrubber drops them while diagnostics is off)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `react-error-boundary`                    | `reportRendererError`, called by the dashboard and global error boundaries                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `api-5xx`                                 | A local API response with status 500 or higher: method, route pattern (mount prefix included, also for errors from the global handler, or `<unmatched>` when no route matched), and status. The error a route caught, or the global handler saw, gives its type and its stack frames, and its chained cause gives its type and frames too; the message is always the route pattern, never the error's own text, which can name a customer. A 5xx sent without one keeps the frames of the code that sent it. Requests under `/api/settings/cloud` are never reported, because they fail for every store without a cloud subscription. A 502 or 503 from `/api/products/fetch-url` or `/api/mobile/devices` is not reported either, because those routes answer that way while offline. One exception per method, route, and status is sent per process per hour |
+| `api-5xx`                                 | A local API response with status 500 or higher: method, route pattern (mount prefix included, also for errors from the global handler, or `<unmatched>` when no route matched), and status. The error a route caught, or the global handler saw, gives its type and its stack frames, and its chained cause gives its type and frames too; the message is always the route pattern, never the error's own text, which can name a customer. A 5xx sent without one keeps the frames of the code that sent it. Requests under `/api/settings/cloud` are never reported, because they fail for every store without a cloud subscription. A 502 or 503 from `/api/products/fetch-url` is not reported either, because that route answers that way while offline. One exception per method, route, and status is sent per process per hour |
 
 An exception keeps its type, a redacted first line of the message, the mechanism, and stack frames
 with a project-relative file (`_next/static/...` for the packaged renderer), line, column, function
@@ -559,8 +559,9 @@ uses and a reason the containing filesystem matters:
 Optional synchronisation with the FloAdmin back office, plus account deletion and recovery.
 
 **Enabled by** `cloud_sync_enabled`, which ships **on**: a fresh install writes it as `'1'`. Other
-flags in the same group are `cloud_orders_enabled`, `cloud_reports_enabled`, and
-`cloud_command_polling_enabled`.
+flags in the same group are `cloud_reports_enabled` and `cloud_command_polling_enabled` (legacy
+`cloud_orders_enabled` rows on upgraded installs are ignored; marketplace integrations run through
+the [Ordering Gateway](../reference/gateway-protocol.md) instead of `/api/pos/events`).
 
 **Upgrade behaviour.** Migration 40, `v2_cloud_defaults_and_tax_toggle`, flips a store that had
 `cloud_sync_enabled` set to `'0'` back on, but only when the setting's `updated_at` still lacks a
@@ -574,21 +575,13 @@ key immediately, so **there is no claim step, no pending state, and no human app
 `cloud_registration_status` values in use are `unregistered`, `registered`, `registration_failed`,
 `deletion_pending`, and `deleted`.
 
-**One stale claim message survives.** `mobilePairingErrorMessage()` in
-[`main/routes/index.ts`](../../main/routes/index.ts) still tells a merchant that the POS "hasn't
-been claimed in FloAdmin yet" and to complete registration there, returned with HTTP 409 when the
-backend reports the store is not registered. That message contradicts the zero-touch behaviour
-above: the merchant has nothing to claim. The message is reachable from the mobile pairing
-endpoint, so this is shipped behaviour, not dead text. Treat it as a product-copy bug to raise
-separately, not as a description of how registration works.
-
 **Payment outcomes stay local-authoritative.** Payment routes capture typed diagnostics only after
 the operation's outcome is known. A rollback is recorded as not applied; a notification failure
 after commit is recorded as applied. Captures are queued asynchronously, and delivery does not
 participate in the bill transaction or change its financial result.
 
-**Offline behaviour.** `reload()` starts the signed sync and support-ticket flushers when cloud sync
-is configured. The diagnostics flusher runs when consent and transmission are enabled and either a
+**Offline behaviour.** `reload()` starts the signed support-ticket flusher when cloud sync is
+configured. The diagnostics flusher runs when consent and transmission are enabled and either a
 signed connection or permitted anonymous telemetry is available. It uses its own timer and does not
 require an API key for the anonymous path. A failure in one flusher does not stop the others.
 
@@ -739,7 +732,7 @@ the gateway when it can be reached and always clears this computer.
 it. Where secure storage is unavailable, enrolling is refused. The settings that name the store sit in
 the `settings` table under `gateway_*`; the credential file is ignored, and deleted, when they are
 missing or name another store. `invalidateIntegrationCredentials` clears them on every restore and
-import, so the owner connects again. The log sanitizer redacts credentials and
+import, so the owner connects again, and switches Pay now off. The log sanitizer redacts credentials and
 setup codes.
 
 **What the POS sends.** The public menu (no costs, stock counts, SKUs or staff), whether it is taking
@@ -767,7 +760,10 @@ and tracking. The totals come from `order.quote`, which prices with the till's t
 The owner's Settings → Online ordering → Customer ordering page choose between **Browse and order**
 and **Browse the menu only**, the note about paying, the Call waiter and Request bill buttons, a
 counter or takeaway code that asks for a name, and whether a name or phone is asked at a table.
-Payment is always at the counter or to the server; the page has no card fields.
+Payment is at the counter or to the server unless the owner enabled online payment: then the page
+offers Pay now, which hands the customer to the provider's hosted checkout (the page has no card
+fields), and any Manual-confirm methods the owner configured, which only record a reference for staff
+to verify. See [online payments](online-payments.md).
 
 **Table codes.** Each active table has a code with a 128-bit token, and so does the counter. The POS
 keeps the token so it can print it again, and tells the gateway only its SHA-256, so the gateway
@@ -793,7 +789,9 @@ each photo from the POS when a customer first needs it, keeps it by version, and
 the product no longer has.
 
 **Offline behaviour.** The connection closes and the public site shows the last menu with ordering
-off. Queuing orders while the POS is away is not offered.
+off. Queuing orders while the POS is away is not offered. Provider webhooks that arrive meanwhile are queued
+on the gateway and delivered in order on reconnect; the POS also asks the provider about every open
+checkout when it reconnects.
 
 **Demo mode.** Nothing connects, and enrolling is refused.
 

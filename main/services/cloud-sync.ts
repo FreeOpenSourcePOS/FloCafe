@@ -1,4 +1,4 @@
-/** Outbound-only cloud bridge for pushing local events and polling signed commands. */
+/** Outbound-only cloud bridge for heartbeats, diagnostics, support tickets, and signed commands. */
 
 import * as crypto from 'crypto';
 import * as os from 'os';
@@ -119,7 +119,6 @@ type CloudSettings = {
   pos_id: string;
   pos_hash: string;
   sync_enabled: boolean;
-  orders_enabled: boolean;
   reports_enabled: boolean;
   command_polling_enabled: boolean;
   cloud_registration_status: string;
@@ -132,15 +131,6 @@ type CloudCommand = {
   type: string;
   payload?: Record<string, unknown>;
   correlation_id?: string;
-};
-
-type OutboxRow = {
-  id: string;
-  event_type: string;
-  entity_type: string | null;
-  entity_id: string | null;
-  payload: string;
-  attempt_count: number;
 };
 
 export type SupportTicketInput = {
@@ -908,13 +898,10 @@ interface BillSnapshotSource extends Record<string, unknown> {
 
 export class CloudSyncService {
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
-  private outboxTimer: ReturnType<typeof setInterval> | null = null;
   private supportOutboxTimer: ReturnType<typeof setInterval> | null = null;
   private diagnosticsOutboxTimer: ReturnType<typeof setInterval> | null = null;
   private commandTimer: ReturnType<typeof setInterval> | null = null;
   private settings: CloudSettings | null = null;
-  private flushing = false;
-  private outboxFlushPromise: Promise<void> | null = null;
   private pollingCommands = false;
 
   private supportFlushing = false;
@@ -964,11 +951,6 @@ export class CloudSyncService {
     if (!cfg) return;
 
     if (cfg.sync_enabled && cfg.api_key) {
-      this.runBackground(this.flushOutbox(), 'outbox flush');
-      this.outboxTimer = setInterval(
-        () => this.runBackground(this.flushOutbox(), 'outbox flush'),
-        OUTBOX_INTERVAL_MS,
-      );
       this.runBackground(this.flushSupportTicketOutbox(), 'support outbox flush');
       this.supportOutboxTimer = setInterval(
         () => this.runBackground(this.flushSupportTicketOutbox(), 'support outbox flush'),
@@ -1023,10 +1005,6 @@ export class CloudSyncService {
       clearInterval(this.heartbeatTimer);
       this.heartbeatTimer = null;
     }
-    if (this.outboxTimer) {
-      clearInterval(this.outboxTimer);
-      this.outboxTimer = null;
-    }
     if (this.supportOutboxTimer) {
       clearInterval(this.supportOutboxTimer);
       this.supportOutboxTimer = null;
@@ -1053,11 +1031,9 @@ export class CloudSyncService {
     this.shutdownController.abort();
     this.runtimeStarted = false;
     this.stop();
-    const activeFlushes = [
-      this.outboxFlushPromise,
-      this.supportFlushPromise,
-      this.diagnosticsFlushPromise,
-    ].filter((promise): promise is Promise<void> => promise !== null);
+    const activeFlushes = [this.supportFlushPromise, this.diagnosticsFlushPromise].filter(
+      (promise): promise is Promise<void> => promise !== null,
+    );
     const activeCommandPolls = [...this.commandPollPromises];
     const activeBackground = [...this.backgroundPromises];
     this.shutdownPromise = Promise.allSettled([
@@ -1109,7 +1085,6 @@ export class CloudSyncService {
       cloud_pos_hash: refreshed.cloud_pos_hash || null,
       cloud_pos_id: refreshed.cloud_pos_id || null,
       cloud_sync_enabled: refreshed.cloud_sync_enabled === '1',
-      cloud_orders_enabled: refreshed.cloud_orders_enabled === '1',
       cloud_reports_enabled: refreshed.cloud_reports_enabled === '1',
       cloud_command_polling_enabled: refreshed.cloud_command_polling_enabled === '1',
       cloud_registration_status: refreshed.cloud_registration_status || 'unregistered',
@@ -1127,8 +1102,6 @@ export class CloudSyncService {
       cloud_deletion_status: refreshed.cloud_deletion_status || '',
       cloud_deletion_outcome: refreshed.cloud_deletion_outcome || '',
       cloud_deletion_blocked: isCloudDeletionBlocking(refreshed.cloud_deletion_status),
-      outbox_pending: this.countOutbox('pending'),
-      outbox_failed: this.countOutbox('failed'),
       loaded: Boolean(s),
     };
   }
@@ -1541,11 +1514,9 @@ export class CloudSyncService {
     this.cloudDeletionInProgress = true;
     let deletionOutcome: 'unknown' | 'rejected' = 'unknown';
     return this.withDatabaseRequest(async () => {
-      const activeFlushes = [
-        this.outboxFlushPromise,
-        this.supportFlushPromise,
-        this.diagnosticsFlushPromise,
-      ].filter((promise): promise is Promise<void> => promise !== null);
+      const activeFlushes = [this.supportFlushPromise, this.diagnosticsFlushPromise].filter(
+        (promise): promise is Promise<void> => promise !== null,
+      );
       this.stop();
       if (activeFlushes.length > 0) await Promise.allSettled(activeFlushes);
       await this.waitForCloudNetworkIdle();
@@ -2818,25 +2789,6 @@ export class CloudSyncService {
       WHERE event_id = ?`).run(attempts, nextAttemptAt, reason, now(), eventId);
   }
 
-  // Customer PII is never pushed to the cloud.
-  recordOrderChanged(orderId: number | string, eventType = 'order.updated') {
-    try {
-      if (!this.loadSettings()?.orders_enabled) return;
-      const snapshot = this.buildOrderSnapshot(orderId);
-      if (snapshot) this.enqueueEvent(eventType, 'order', String(orderId), snapshot);
-    } catch (err) {
-      log.warn('[CloudSync] order snapshot failed', (err as Error).message);
-    }
-  }
-
-  sendOrderStatus(orderflowOrderId: string, status: string, note?: string) {
-    this.enqueueEvent('order.status', 'order', orderflowOrderId, {
-      orderflow_order_id: orderflowOrderId,
-      status,
-      note,
-    });
-  }
-
   private buildHeartbeatPayload(cfg: CloudSettings) {
     const db = getDatabase();
     const minorFactor = getCurrencyMinorUnitFactor(getTenantCurrency(db));
@@ -2894,130 +2846,6 @@ export class CloudSyncService {
         this.markError((err as Error).message);
       }
     });
-  }
-
-  private enqueueEvent(eventType: string, entityType: string, entityId: string, payload: unknown) {
-    if (this.cloudDeletionInProgress || this.shutdownRequested) return;
-    this.runBackground(
-      this.withDatabaseRequest(async () => {
-        if (this.cloudDeletionInProgress || this.shutdownRequested) return;
-        const cfg = this.loadSettings();
-        if (!cfg?.sync_enabled) return;
-        const db = getDatabase();
-        const id = crypto.randomUUID();
-        db.prepare(`
-        INSERT INTO cloud_sync_outbox
-          (id, event_type, entity_type, entity_id, payload, status, attempt_count, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, 'pending', 0, ?, ?)
-      `).run(id, eventType, entityType, entityId || null, JSON.stringify(payload), now(), now());
-        this.runBackground(this.flushOutbox(), 'outbox flush');
-      }),
-      'event enqueue',
-      (error) => this.markError((error as Error).message),
-    );
-  }
-
-  private flushOutbox(): Promise<void> {
-    if (this.cloudDeletionInProgress || this.shutdownRequested || this.outboxFlushPromise)
-      return this.outboxFlushPromise || Promise.resolve();
-    const run = this.withDatabaseRequest(async () => {
-      if (this.cloudDeletionInProgress || this.shutdownRequested) return;
-      const cfg = this.settings ?? this.loadSettings();
-      if (!cfg?.sync_enabled || !cfg.api_key || this.flushing) return;
-      this.flushing = true;
-      try {
-        const db = getDatabase();
-        db.prepare(
-          "UPDATE cloud_sync_outbox SET status = 'failed', next_attempt_at = ?, updated_at = ? WHERE status = 'sending'",
-        ).run(now(), now());
-        const rows = db
-          .prepare(`
-        SELECT * FROM cloud_sync_outbox
-        WHERE status IN ('pending', 'failed')
-          AND (next_attempt_at IS NULL OR next_attempt_at <= ?)
-        ORDER BY created_at ASC
-        LIMIT 50
-      `)
-          .all(now()) as OutboxRow[];
-        if (rows.length === 0) return;
-
-        const events = rows.map((row) => ({
-          id: row.id,
-          type: row.event_type,
-          entity_type: row.entity_type,
-          entity_id: row.entity_id,
-          payload:
-            row.entity_type === 'order'
-              ? sanitizeOrderSnapshot(safeJsonParse(row.payload))
-              : safeJsonParse(row.payload),
-        }));
-
-        const updateStmt = db.prepare(
-          `UPDATE cloud_sync_outbox SET status = 'sending', updated_at = ? WHERE id = ?`,
-        );
-        for (const row of rows) {
-          updateStmt.run(now(), row.id);
-        }
-
-        const res = await this.signedFetch('/api/pos/events', {
-          method: 'POST',
-          body: JSON.stringify({
-            pos_hash: cfg.pos_hash,
-            events,
-            sent_at: new Date().toISOString(),
-          }),
-        });
-        await this.drainResponse(res);
-        if (this.cloudDeletionInProgress || this.shutdownRequested) return;
-        if (!res.ok) throw new Error(`event push failed (${res.status})`);
-
-        const markDelivered = db.prepare(`
-        UPDATE cloud_sync_outbox
-        SET status = 'delivered', delivered_at = ?, updated_at = ?, last_error = NULL
-        WHERE id = ?
-      `);
-        const deliveredAt = now();
-        for (const row of rows) markDelivered.run(deliveredAt, deliveredAt, row.id);
-        this.upsertSettings({
-          cloud_connected: 'true',
-          cloud_last_sync: new Date().toISOString(),
-          cloud_last_error: '',
-        });
-      } catch (err) {
-        if (!this.shutdownRequested) this.failSendingRows((err as Error).message);
-      } finally {
-        this.flushing = false;
-      }
-    });
-    this.outboxFlushPromise = run.finally(() => {
-      this.outboxFlushPromise = null;
-    });
-    return this.outboxFlushPromise;
-  }
-
-  private failSendingRows(message: string) {
-    const db = getDatabase();
-    const rows = db
-      .prepare(`
-      SELECT id, attempt_count FROM cloud_sync_outbox WHERE status = 'sending'
-    `)
-      .all() as { id: string; attempt_count: number }[];
-    const stmt = db.prepare(`
-      UPDATE cloud_sync_outbox
-      SET status = 'failed', attempt_count = ?, next_attempt_at = ?, last_error = ?, updated_at = ?
-      WHERE id = ?
-    `);
-    for (const row of rows) {
-      const attempts = row.attempt_count + 1;
-      const delayMs = Math.min(30 * 60_000, Math.pow(2, Math.min(attempts, 8)) * 1000);
-      // Format timestamp with space to match SQLite now() lexicographical comparison.
-      const nextAttemptAt = new Date(Date.now() + delayMs)
-        .toISOString()
-        .replace('T', ' ')
-        .replace(/\..*$/, '');
-      stmt.run(attempts, nextAttemptAt, message, now(), row.id);
-    }
-    this.markError(message);
   }
 
   private async pollCommands() {
@@ -3215,7 +3043,6 @@ export class CloudSyncService {
       entries[key] = value ? '1' : '0';
     };
     maybeSet('cloud_sync_enabled', cfg?.sync_enabled, 'cloud_sync_enabled');
-    maybeSet('cloud_orders_enabled', cfg?.orders_enabled, 'cloud_orders_enabled');
     maybeSet('cloud_reports_enabled', cfg?.reports_enabled, 'cloud_reports_enabled');
     if (Object.keys(entries).length === 0) return;
     this.upsertSettings(entries);
@@ -3603,7 +3430,6 @@ export class CloudSyncService {
         pos_id: s.cloud_pos_id || '',
         pos_hash: s.cloud_pos_hash || '',
         sync_enabled: s.cloud_sync_enabled === '1',
-        orders_enabled: s.cloud_orders_enabled === '1',
         reports_enabled: s.cloud_reports_enabled === '1',
         command_polling_enabled: s.cloud_command_polling_enabled === '1',
         cloud_registration_status: s.cloud_registration_status || 'unregistered',
@@ -3645,17 +3471,6 @@ export class CloudSyncService {
     `);
     for (const [key, value] of Object.entries(entries)) {
       if (value !== undefined && value !== null) stmt.run(key, value, now());
-    }
-  }
-
-  private countOutbox(status: string): number {
-    try {
-      const row = getDatabase()
-        .prepare('SELECT COUNT(*) as count FROM cloud_sync_outbox WHERE status = ?')
-        .get(status) as { count: number };
-      return row.count;
-    } catch {
-      return 0;
     }
   }
 

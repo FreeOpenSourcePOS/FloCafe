@@ -883,6 +883,7 @@ export default function DashboardPage() {
           )}
 
           <div
+            data-tour="dashboard-period"
             className="flex h-10 rounded-xl border border-border bg-card p-1 shadow-sm"
             role="group"
             aria-label={t('periodView')}
@@ -904,6 +905,7 @@ export default function DashboardPage() {
 
           <Button
             type="button"
+            data-tour="dashboard-close-shift"
             onClick={() => cashClose.openCloseModal()}
             className="h-10 rounded-xl bg-brand px-4 text-white shadow-sm hover:bg-brand-hover"
           >
@@ -914,6 +916,7 @@ export default function DashboardPage() {
             <DropdownMenuTrigger asChild>
               <Button
                 type="button"
+                data-tour="dashboard-export"
                 variant="outline"
                 disabled={isExporting}
                 className="h-10 rounded-xl bg-card px-4 shadow-sm"

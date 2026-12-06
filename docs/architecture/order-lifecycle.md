@@ -506,7 +506,12 @@ first. The service is
   accepted the customer can follow it; after, the status follows the real order.
 - **Help requests.** Call waiter and Request bill make a `table_assists` row, raise
   `table.assist_requested` and the `table_assist` alert, and show on the inbox until staff clear them.
-- **Payment state.** Every order is `pay_later` until online payments exist.
+- **Payment state.** An order is `pay_later` unless the customer chose Pay now on the ordering page.
+  `pay_now_pending` waits for a verified provider payment or a cashier's confirmation of a
+  Manual-confirm payment; `paid` follows verification and `needs_attention` marks an amount or currency
+  mismatch. Accepting a paid order creates it with `dispatch_policy` `on_payment` and records the
+  payment through the normal path, so it reaches the kitchen only then. Rejecting a paid order
+  refunds it through the provider. See [online payments](online-payments.md).
 - **Events and sound.** `channel_order.received`, `accepted`, `rejected` and `expired` are raised, and
   `received` plays the `channel_order` alert for staff who hold `channel-orders.manage`.
 

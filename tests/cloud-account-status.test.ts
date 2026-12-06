@@ -226,8 +226,8 @@ async function run() {
       'stopped registration never calls FloAdmin without a deletion request',
     );
 
-    // Stop All disables every cloud feature. Re-enabling the single Cloud
-    // Services control must restore the order relay as well as sync.
+    // Stop All disables every cloud feature. Legacy cloud_orders_enabled is
+    // ignored and must not re-enable stopped services or trigger /api/pos/events.
     setSettings({
       cloud_api_key: 'registered-api-key',
       cloud_pos_hash: 'registered-pos-hash',
@@ -236,17 +236,76 @@ async function run() {
       cloud_deletion_request_id: '',
       cloud_deletion_status_token: '',
       cloud_deletion_status: '',
+      cloud_last_error: '',
     });
     await cloudSync.stopAllCloudServices();
-    globalThis.fetch = (async () => new Response('{}', { status: 200 })) as typeof fetch;
+    const fetchedUrls: string[] = [];
+    globalThis.fetch = (async (input: string | URL) => {
+      const url = String(input);
+      fetchedUrls.push(url);
+      if (url.endsWith('/api/pos/events')) {
+        return new Response(JSON.stringify({ error: 'Not found' }), { status: 404 });
+      }
+      if (url.endsWith('/api/pos/heartbeat')) {
+        return new Response(
+          JSON.stringify({ ok: true, features: { cloud_orders_enabled: true } }),
+          {
+            status: 200,
+          },
+        );
+      }
+      return new Response('{}', { status: 200 });
+    }) as typeof fetch;
+
+    const ignoredLegacyOrderFlag = await request(app)
+      .put('/api/settings/cloud')
+      .set(owner.authHeader)
+      .send({ cloud_orders_enabled: true });
+    assertEqual(
+      ignoredLegacyOrderFlag.status,
+      200,
+      'legacy cloud_orders_enabled payload is cleanly ignored',
+    );
+    assertEqual(
+      'cloud_orders_enabled' in ignoredLegacyOrderFlag.body,
+      false,
+      'GET/PUT /api/settings/cloud no longer exposes cloud_orders_enabled',
+    );
+    assertEqual(
+      (
+        db
+          .prepare("SELECT value FROM settings WHERE key = 'cloud_services_disabled_by_user'")
+          .get() as { value: string }
+      ).value,
+      'true',
+      'legacy cloud_orders_enabled alone does not resume stopped Cloud Services',
+    );
+    assertEqual(
+      (
+        db.prepare("SELECT value FROM settings WHERE key = 'cloud_orders_enabled'").get() as {
+          value: string;
+        }
+      ).value,
+      '0',
+      'PUT /api/settings/cloud does not flip legacy cloud_orders_enabled to 1',
+    );
+
+    // Seed a legacy install state: cloud_orders_enabled='1' and a stale pending row
+    // in cloud_sync_outbox. Resuming cloud services must never push to /api/pos/events
+    // or poison cloud_last_error.
+    setSettings({ cloud_orders_enabled: '1', cloud_last_error: '' });
+    db.prepare(
+      `INSERT INTO cloud_sync_outbox (id, event_type, entity_type, entity_id, payload, status, attempt_count, created_at, updated_at)
+       VALUES ('legacy-outbox-row', 'order.updated', 'order', '999', '{}', 'pending', 0, datetime('now'), datetime('now'))`,
+    ).run();
+
     const reenabledCloud = await request(app)
       .put('/api/settings/cloud')
       .set(owner.authHeader)
-      .send({ cloud_sync_enabled: true, cloud_orders_enabled: false });
+      .send({ cloud_sync_enabled: true, cloud_orders_enabled: true });
     assertEqual(reenabledCloud.status, 200, 're-enabling Cloud Services succeeds');
     for (const key of [
       'cloud_sync_enabled',
-      'cloud_orders_enabled',
       'cloud_reports_enabled',
       'cloud_command_polling_enabled',
     ]) {
@@ -257,26 +316,22 @@ async function run() {
         `${key} is restored when Cloud Services resume`,
       );
     }
-    const orderId = Number(
-      db
-        .prepare(`
-      INSERT INTO orders (order_number, type, status, subtotal, total, created_at, updated_at)
-      VALUES ('cloud-reenable-order', 'takeaway', 'pending', 10, 10, datetime('now'), datetime('now'))
-    `)
-        .run().lastInsertRowid,
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assertEqual(
+      fetchedUrls.some((url) => url.includes('/api/pos/events')),
+      false,
+      'resuming cloud services with legacy cloud_orders_enabled=1 and stale outbox rows never calls /api/pos/events',
     );
-    cloudSync.recordOrderChanged(orderId);
-    await new Promise((resolve) => setImmediate(resolve));
-    assert(
+    assertEqual(
       (
-        db
-          .prepare(
-            "SELECT COUNT(*) AS count FROM cloud_sync_outbox WHERE entity_type = 'order' AND entity_id = ?",
-          )
-          .get(String(orderId)) as { count: number }
-      ).count > 0,
-      'order changes enter the cloud outbox after Cloud Services resume',
+        db.prepare("SELECT value FROM settings WHERE key = 'cloud_last_error'").get() as
+          | { value: string }
+          | undefined
+      )?.value || '',
+      '',
+      'stale cloud_sync_outbox rows never poison cloud_last_error',
     );
+    db.prepare('DELETE FROM cloud_sync_outbox').run();
     cloudSync.stop();
 
     upstreamCalls = 0;

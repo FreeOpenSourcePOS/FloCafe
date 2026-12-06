@@ -27,6 +27,8 @@ export type GatewayConfig = {
   freeRequestsPerMinute: number;
   /** Stores allowed on the free plan, so open enrollment cannot fill the disk. */
   maxFreeStores: number;
+  /** Serves the signed-with-a-public-secret simulator checkout. For demos and development only. */
+  allowSimulator: boolean;
   /** The ordering page: index.html, order.js, order.css and the language files. */
   siteDir: string;
 };
@@ -88,6 +90,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): GatewayConfig 
     enrollmentToken,
     tlsAskKey,
     trustProxy: env.GATEWAY_TRUST_PROXY === 'true',
+    allowSimulator: env.GATEWAY_ALLOW_SIMULATOR === 'true',
     siteDir: env.GATEWAY_SITE_DIR ? path.resolve(env.GATEWAY_SITE_DIR) : defaultSiteDir(),
     publicIps: (env.GATEWAY_PUBLIC_IPS ?? '')
       .split(',')

@@ -513,6 +513,7 @@ export function CustomerDisplayCard({ canManage = true }: { canManage?: boolean 
   return (
     <div
       data-setting-section="customer-display"
+      data-tour="settings-customer-display"
       className="bg-card rounded-xl border border-border p-6"
     >
       <div className="flex items-center gap-2 mb-4">

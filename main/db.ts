@@ -10710,7 +10710,64 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
       }
     },
   },
+  {
+    version: 139,
+    name: 'add_online_payments',
+    up: () => createOnlinePaymentSchema(db),
+  },
 ];
+
+/** Hosted-checkout attempts, deduped provider events, and owner-configured Manual-confirm methods. */
+function createOnlinePaymentSchema(target: Database.Database): void {
+  target.exec(`
+    CREATE TABLE IF NOT EXISTS online_payment_attempts (
+      id TEXT PRIMARY KEY,
+      channel_order_id TEXT NOT NULL REFERENCES channel_orders(id),
+      provider_id TEXT NOT NULL,
+      provider_reference TEXT NOT NULL UNIQUE,
+      amount_minor TEXT NOT NULL,
+      currency TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('pending', 'succeeded', 'failed', 'expired', 'refunded', 'needs_attention')),
+      checkout_url TEXT,
+      expires_at TEXT NOT NULL,
+      last_checked_at TEXT,
+      provider_event_id TEXT,
+      refund_reference TEXT,
+      last_error TEXT,
+      customer_reference TEXT,
+      claimed_at TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_online_payment_attempts_open
+      ON online_payment_attempts(status, expires_at);
+    CREATE INDEX IF NOT EXISTS idx_online_payment_attempt_channel
+      ON online_payment_attempts(channel_order_id, created_at);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_online_payment_customer_reference
+      ON online_payment_attempts(customer_reference COLLATE NOCASE)
+      WHERE customer_reference IS NOT NULL AND status IN ('pending', 'succeeded');
+    CREATE TABLE IF NOT EXISTS online_payment_events (
+      provider_id TEXT NOT NULL,
+      event_id TEXT NOT NULL,
+      received_at TEXT NOT NULL,
+      processed_at TEXT,
+      PRIMARY KEY (provider_id, event_id)
+    );
+    CREATE TABLE IF NOT EXISTS manual_payment_methods (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      instructions TEXT NOT NULL DEFAULT '',
+      payment_url TEXT,
+      qr_kind TEXT NOT NULL DEFAULT 'none',
+      qr_account TEXT,
+      qr_payee_name TEXT,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      enabled INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+  `);
+}
 
 /** Printed table codes, and customers asking staff for help from the ordering page. */
 function createTableQrSchema(target: Database.Database): void {
@@ -10905,12 +10962,15 @@ function createIntegrationSchema(target: Database.Database): void {
 
 /**
  * A replaced database may carry keys the owner has since revoked, so keys and
- * webhook secrets stop working and webhooks wait for a new secret.
+ * webhook secrets stop working and webhooks wait for a new secret. Pay now is
+ * switched off; provider keys live outside the database and are not restored.
  */
 export function invalidateIntegrationCredentials(target: Database.Database): void {
   const tables = new Set(getTables(target));
   if (tables.has('settings')) {
     target.prepare("DELETE FROM settings WHERE key LIKE 'gateway\\_%' ESCAPE '\\'").run();
+    // Pay now stays off until the owner confirms the provider keys on this installation.
+    target.prepare("UPDATE settings SET value = '0' WHERE key = 'online_payment_enabled'").run();
     target.prepare("DELETE FROM settings WHERE key LIKE 'connect\\_%' ESCAPE '\\'").run();
   }
   for (const table of ['api_keys', 'integration_idempotency', 'webhook_deliveries']) {

@@ -38,6 +38,7 @@ interface ActiveTour {
   title: string;
   tourId: string;
   userId: string;
+  demo: boolean;
   mode: TourMode;
   steps: TourStep[];
   index: number;
@@ -160,6 +161,7 @@ export function TourHost() {
           current.userId,
           current.tourId,
           finished ? null : current.steps[current.index].id,
+          current.demo,
         );
       }
       return null;
@@ -182,7 +184,7 @@ export function TourHost() {
       }
       if (index < 0) return current;
       if (index >= current.steps.length) {
-        writeProgress(current.userId, current.tourId, null);
+        writeProgress(current.userId, current.tourId, null, current.demo);
         return null;
       }
       return { ...current, index };
@@ -196,8 +198,9 @@ export function TourHost() {
       if (!tour) return;
       const steps = resolveSteps(tour, { ...ctxRef.current, demo: false });
       if (steps.length === 0) return;
+      const demo = isDemoMode();
       const userId = String(useAuthStore.getState().user?.id ?? '');
-      const saved = readProgress(userId, tour.id);
+      const saved = readProgress(userId, tour.id, demo);
       const savedIndex = saved ? steps.findIndex((s) => s.id === saved) : -1;
       directionRef.current = 1;
       setRect(null);
@@ -206,7 +209,8 @@ export function TourHost() {
         title: tour.title,
         tourId: tour.id,
         userId,
-        mode: effectiveMode(detail?.mode ?? 'explain', { ...ctxRef.current, demo: isDemoMode() }),
+        demo,
+        mode: effectiveMode(detail?.mode ?? 'explain', { ...ctxRef.current, demo }),
         steps,
         index: savedIndex > 0 ? savedIndex : 0,
       });
@@ -222,7 +226,7 @@ export function TourHost() {
     let cancelled = false;
     let timer: number | undefined;
     targetRef.current = null;
-    writeProgress(active.userId, active.tourId, step.id);
+    writeProgress(active.userId, active.tourId, step.id, active.demo);
 
     const sleep = (ms: number) =>
       new Promise<void>((resolve) => {

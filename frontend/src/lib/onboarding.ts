@@ -1,7 +1,7 @@
 import type { Tenant, User } from '@/lib/types';
 import { tenantCan } from '@/lib/permissions';
 import { DEMO_MODE_CHANGED_EVENT, DEMO_ONBOARDING_KEY, isDemoMode } from '@/lib/demo';
-import { OFFER_KEY, startTour, writeProgress } from '@/lib/tour/engine';
+import { OFFER_KEY, clearDemoProgress, startTour, writeProgress } from '@/lib/tour/engine';
 import { normalizePathname } from '@/lib/utils';
 
 export type OnboardingMode = 'live' | 'demo';
@@ -25,6 +25,8 @@ export interface StorageLike {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
   removeItem(key: string): void;
+  length?: number;
+  key?(index: number): string | null;
 }
 
 export const ONBOARDING_LIVE_STORAGE_KEY = 'flo-onboarding-live-v1';
@@ -313,6 +315,7 @@ export function clearDemoOnboardingState(storage?: StorageLike | null): void {
   } catch {
     // Ignore storage removal errors in restricted browser contexts.
   }
+  clearDemoProgress(store);
 }
 
 function safeDispatchEvent(name: string, detail?: unknown): void {
@@ -358,7 +361,7 @@ export function launchOnboardingTour(params: {
       // Ignore storage errors in restricted browser contexts.
     }
     if (params.restart) {
-      writeProgress(String(params.userId ?? ''), tourId, null);
+      writeProgress(String(params.userId ?? ''), tourId, null, params.demoMode);
     }
     startTour(tourId, params.demoMode ? 'practice' : 'explain');
   }

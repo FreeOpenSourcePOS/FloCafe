@@ -2,6 +2,8 @@
  * Whether the server behind this page is in Demo mode, and the browser half of the
  * virtual printer: in Demo mode nothing is sent to a physical printer.
  */
+import { clearDemoProgress } from './tour/engine';
+
 const STORAGE_KEY = 'flo-demo-mode';
 export const DEMO_ONBOARDING_KEY = 'flo-onboarding-demo-v1';
 export const DEMO_MODE_CHANGED_EVENT = 'flo:demo-mode-changed';
@@ -37,6 +39,7 @@ export function setDemoMode(value: boolean): void {
     } catch {
       // Ignore removal errors in restricted storage contexts.
     }
+    clearDemoProgress();
   }
   if (
     previous !== value &&

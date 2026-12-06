@@ -811,6 +811,19 @@ test('Mobile 390x844, tablet 1024x768, dark mode, and SPA revisit collapse stay 
   await statusBar.getByTestId('onboarding-pill').click();
   await expect(card).toBeVisible();
 
+  const pageTourBtn = page.locator('[data-tour="tour-page-button"]');
+  await expect(pageTourBtn).toBeVisible();
+  const pageTourBtnBox = await pageTourBtn.boundingBox();
+  const productsCollapseBox = await page.getByTestId('onboarding-collapse-btn').boundingBox();
+  const trailingStepBox = await page.getByTestId('onboarding-step-try_demo').boundingBox();
+  expect(pageTourBtnBox).not.toBeNull();
+  expect(productsCollapseBox).not.toBeNull();
+  expect(trailingStepBox).not.toBeNull();
+  expect(productsCollapseBox!.x + productsCollapseBox!.width).toBeLessThanOrEqual(
+    pageTourBtnBox!.x + 1,
+  );
+  expect(trailingStepBox!.x + trailingStepBox!.width).toBeLessThanOrEqual(pageTourBtnBox!.x + 1);
+
   await page
     .getByRole('navigation', { name: 'Menu' })
     .getByRole('link', { name: 'Orders', exact: true })
@@ -863,6 +876,9 @@ test('Demo Mode gates non-POS roles, scopes Cashier tour/steps, and tracks postp
       });
     });
     await cashierPage.goto(`${BASE}/pos`);
+    await cashierPage.evaluate(() => {
+      localStorage.setItem('flo-tour-progress:e2e-cashier:pos', 'pos-cart');
+    });
     await expect(cashierPage.getByTestId('onboarding-card')).toBeVisible();
     await expect(cashierPage.getByTestId('onboarding-step-demo_complete_payment')).toHaveCount(0);
     await expect(cashierPage.getByTestId('onboarding-step-demo_view_receipt')).toHaveCount(0);
@@ -872,7 +888,7 @@ test('Demo Mode gates non-POS roles, scopes Cashier tour/steps, and tracks postp
     await cashierPage.getByTestId('onboarding-start-tour-btn').click();
     const cashierPopover = cashierPage.locator('[data-tour="tour-popover"]');
     await expect(cashierPopover).toBeVisible({ timeout: 10000 });
-    await expect(cashierPopover.locator('p').first()).toContainText('1');
+    await expect(cashierPopover.locator('p').first()).toContainText(/Step 1 of \d+/i);
     await cashierPage.keyboard.press('Escape');
     await expect(cashierPopover).toHaveCount(0);
 

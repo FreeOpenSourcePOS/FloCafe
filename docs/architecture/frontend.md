@@ -338,13 +338,17 @@ and storage helpers from [`frontend/src/lib/onboarding.ts`](../../frontend/src/l
   directly above [`StatusBar`](../../frontend/src/components/layout/StatusBar.tsx) and defaults to a
   compact pill inside `StatusBarOnboardingSlot` unless expanded for the current route, navigated via
   a checklist link, or reopened from Settings or Support (reserving inline-end clearance whenever
-  `DiagnosticsPromptCard` is open).
+  `DiagnosticsPromptCard` or `TourHost`'s `PageTourButton` is open).
 - **Persistence and replay.** State is stored per mode in device-local `localStorage` only (no
   database table): `flo-onboarding-live-v1` for live mode and `flo-onboarding-demo-v1` for Demo
-  mode. Leaving Demo mode (`setDemoMode(false)` in
-  [`frontend/src/lib/demo.ts`](../../frontend/src/lib/demo.ts)) or exiting, resetting, or deleting
-  it from [`DemoSettingsTab`](../../frontend/src/components/settings/DemoSettingsTab.tsx) clears
-  `flo-onboarding-demo-v1` so re-entering Demo mode starts fresh.
+  mode, with guided tour resume points likewise isolated per mode
+  (`flo-tour-progress:<userId>:<tourId>` in live mode vs
+  `flo-tour-progress:demo:<userId>:<tourId>` in Demo mode). Leaving Demo mode
+  (`setDemoMode(false)` in [`frontend/src/lib/demo.ts`](../../frontend/src/lib/demo.ts)) or
+  entering, exiting, resetting, or deleting it from
+  [`DemoSettingsTab`](../../frontend/src/components/settings/DemoSettingsTab.tsx) clears
+  `flo-onboarding-demo-v1` and `flo-tour-progress:demo:*` so re-entering Demo mode starts fresh
+  without disturbing live progress.
   [`OnboardingReplayCard`](../../frontend/src/components/onboarding/OnboardingReplayCard.tsx) in
   Settings → General (indexed in Settings search under `getting-started`, gated by the same
   current-mode onboarding eligibility) and Support reopens the guide (`flo:onboarding-open`,

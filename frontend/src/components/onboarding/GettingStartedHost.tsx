@@ -148,6 +148,7 @@ export default function GettingStartedHost() {
   const [guidedTourActive, setGuidedTourActive] = useState(false);
   const [dialogBlocking, setDialogBlocking] = useState(false);
   const [diagnosticsPromptOpen, setDiagnosticsPromptOpen] = useState(false);
+  const [pageTourButtonOpen, setPageTourButtonOpen] = useState(false);
   const [expandedForPath, setExpandedForPath] = useState<string | null>(null);
   const [stepsExpandedShort, setStepsExpandedShort] = useState(false);
   const restoreFocusToCardRef = useRef(false);
@@ -187,6 +188,7 @@ export default function GettingStartedHost() {
       setGuidedTourActive(false);
       setDialogBlocking(false);
       setDiagnosticsPromptOpen(false);
+      setPageTourButtonOpen(false);
     }
   }
 
@@ -258,6 +260,7 @@ export default function GettingStartedHost() {
       setDiagnosticsPromptOpen(
         Boolean(document.querySelector('[data-testid="diagnostics-prompt"]')),
       );
+      setPageTourButtonOpen(Boolean(document.querySelector('[data-tour="tour-page-button"]')));
       setExpandedForPath(normalizePathname(window.location.pathname));
     };
     window.addEventListener(ONBOARDING_EVENT_OPEN, handleOpen);
@@ -314,6 +317,7 @@ export default function GettingStartedHost() {
       setDiagnosticsPromptOpen(
         Boolean(document.querySelector('[data-testid="diagnostics-prompt"]')),
       );
+      setPageTourButtonOpen(Boolean(document.querySelector('[data-tour="tour-page-button"]')));
       if (blocking) {
         restoreFocusToCardRef.current = false;
       }
@@ -342,7 +346,7 @@ export default function GettingStartedHost() {
       observer.disconnect();
       if (frame !== null) window.cancelAnimationFrame(frame);
     };
-  }, [eligible, guideState.dismissed, hydrated]);
+  }, [eligible, guideState.dismissed, hydrated, pathname]);
 
   const showCard =
     hydrated && eligible && !guideState.dismissed && !guidedTourActive && !dialogBlocking;
@@ -422,6 +426,8 @@ export default function GettingStartedHost() {
   const dockedInPosSlot = isPos && Boolean(posOnboardingSlot);
   const progressPercent = steps.length > 0 ? Math.round((doneCount / steps.length) * 100) : 0;
 
+  const endClearanceClass = `${pageTourButtonOpen ? ' pe-12' : ''}${diagnosticsPromptOpen ? ' md:pe-[21.5rem]' : ''}`;
+
   const expandedCard = (
     <aside
       role="region"
@@ -432,7 +438,7 @@ export default function GettingStartedHost() {
       className={
         dockedInPosSlot
           ? '@container mt-2 mb-9 md:mb-0 shrink-0 rounded-xl border border-border bg-card text-card-foreground shadow-sm max-h-[42vh] overflow-y-auto overscroll-contain'
-          : `@container shrink-0 border-t border-border bg-card text-card-foreground shadow-[0_-2px_10px_rgba(15,23,42,0.06)] max-h-[42vh] overflow-y-auto overscroll-contain${diagnosticsPromptOpen ? ' md:pe-[21.5rem]' : ''}`
+          : `@container shrink-0 border-t border-border bg-card text-card-foreground shadow-[0_-2px_10px_rgba(15,23,42,0.06)] max-h-[42vh] overflow-y-auto overscroll-contain${endClearanceClass}`
       }
     >
       <div className="flex items-start justify-between gap-2 border-b border-border/80 px-3 py-1.5">

@@ -53,9 +53,7 @@ export default function DemoSettingsTab({ isActive }: { isActive: boolean }) {
           : {},
         pin ? { headers: { 'x-master-pin': pin }, skipAuthRedirect: true } : undefined,
       );
-      if (action !== 'enter') {
-        clearDemoOnboardingState();
-      }
+      clearDemoOnboardingState();
       setPinFor(null);
       if (data.restarting) setRestarting(true);
       else {

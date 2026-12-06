@@ -27,6 +27,10 @@ Module._resolveFilename = function (
 const backingStore = new Map<string, string>();
 const dispatchedEvents: { type: string; detail?: unknown }[] = [];
 const fakeStorage = {
+  get length() {
+    return backingStore.size;
+  },
+  key: (index: number) => Array.from(backingStore.keys())[index] ?? null,
   getItem: (key: string) => backingStore.get(key) ?? null,
   setItem: (key: string, value: string) => {
     backingStore.set(key, value);
@@ -373,6 +377,12 @@ function run(): void {
 
   // Throwing storage (SecurityError / QuotaExceededError) never crashes.
   const throwingStorage = {
+    get length(): number {
+      throw new Error('SecurityError');
+    },
+    key: (): string | null => {
+      throw new Error('SecurityError');
+    },
     getItem: () => {
       throw new Error('SecurityError');
     },
@@ -539,13 +549,75 @@ function run(): void {
   ]);
 
   dispatchedEvents.length = 0;
-  onboarding.launchOnboardingTour({ demoMode: true, userId: 'u-1' });
+  tourEngine.writeProgress('u-1', onboarding.ONBOARDING_GUIDED_TOUR_ID, 'pos-cart', false);
+  tourEngine.writeProgress('u-1', onboarding.ONBOARDING_GUIDED_TOUR_ID, 'pos-order-types', true);
+  tourEngine.writeProgress('u-2', 'full', 'full-orders-page', true);
+  assert.equal(
+    tourEngine.readProgress('u-1', onboarding.ONBOARDING_GUIDED_TOUR_ID, false),
+    'pos-cart',
+    'live tour progress stays isolated from demo tour progress',
+  );
+  assert.equal(
+    tourEngine.readProgress('u-1', onboarding.ONBOARDING_GUIDED_TOUR_ID, true),
+    'pos-order-types',
+    'demo tour progress reads from demo-scoped key',
+  );
+
+  onboarding.launchOnboardingTour({ demoMode: true, userId: 'u-1', restart: true });
+  assert.equal(
+    tourEngine.readProgress('u-1', onboarding.ONBOARDING_GUIDED_TOUR_ID, true),
+    null,
+    'restart: true in Demo Mode clears demo tour progress',
+  );
+  assert.equal(
+    tourEngine.readProgress('u-1', onboarding.ONBOARDING_GUIDED_TOUR_ID, false),
+    'pos-cart',
+    'restart: true in Demo Mode preserves live tour progress',
+  );
   assert.deepEqual(dispatchedEvents, [
     {
       type: tourEngine.START_EVENT,
       detail: { id: onboarding.ONBOARDING_GUIDED_TOUR_ID, mode: 'practice' },
     },
   ]);
+
+  tourEngine.writeProgress('u-1', onboarding.ONBOARDING_GUIDED_TOUR_ID, 'pos-cart', true);
+  onboarding.clearDemoOnboardingState();
+  assert.equal(
+    tourEngine.readProgress('u-1', onboarding.ONBOARDING_GUIDED_TOUR_ID, true),
+    null,
+    'clearDemoOnboardingState clears demo pos tour progress',
+  );
+  assert.equal(
+    tourEngine.readProgress('u-2', 'full', true),
+    null,
+    'clearDemoOnboardingState clears all demo tour progress entries',
+  );
+  assert.equal(
+    tourEngine.readProgress('u-1', onboarding.ONBOARDING_GUIDED_TOUR_ID, false),
+    'pos-cart',
+    'clearDemoOnboardingState preserves live tour progress',
+  );
+
+  demo.setDemoMode(true);
+  tourEngine.writeProgress('u-1', onboarding.ONBOARDING_GUIDED_TOUR_ID, 'pos-cart', true);
+  tourEngine.writeProgress('u-1', 'products', 'products-add', true);
+  demo.setDemoMode(false);
+  assert.equal(
+    tourEngine.readProgress('u-1', onboarding.ONBOARDING_GUIDED_TOUR_ID, true),
+    null,
+    'exiting Demo Mode clears saved demo pos tour progress',
+  );
+  assert.equal(
+    tourEngine.readProgress('u-1', 'products', true),
+    null,
+    'exiting Demo Mode clears saved demo page tour progress',
+  );
+  assert.equal(
+    tourEngine.readProgress('u-1', onboarding.ONBOARDING_GUIDED_TOUR_ID, false),
+    'pos-cart',
+    'exiting Demo Mode preserves live tour progress',
+  );
   console.log('✓ shared guided tour integration (explain/practice + progress reset) verified');
 
   // 4. Blocking dialog & guided tour active detection

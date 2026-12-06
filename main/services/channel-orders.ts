@@ -729,7 +729,7 @@ function mergeOrderNote(orderId: number, incoming: string | undefined): string |
 }
 
 /**
- * Turns an inbox order into a real order. A dine-in order for a table with an
+ * Turns an inbox order into a real order. A `pay_later` dine-in order for a table with an
  * open, unpaid, unsplit order is added to that order; anything else is a new order.
  * `userId` is the accepting staff member, or null for an automatic acceptance.
  */

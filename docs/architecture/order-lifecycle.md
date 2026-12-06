@@ -488,9 +488,9 @@ first. The service is
   refusal (for example no stock) leaves the order waiting.
 - **Dine-in orders for a table that is still being served** are added to that table's open order
   (the most recent order not yet paid) only when `payment_state` is `pay_later`. Once any payment
-  exists on the table's order, or when the incoming order is `paid` or `pay_now_pending`, it does
-  not append and instead takes the new-order path (returning `409` `table_occupied` while an active
-  order is open on that table).
+  exists on the table's order, or when `payment_state` is not `pay_later` (`paid`,
+  `pay_now_pending`, or `needs_attention`), it does not append and instead takes the new-order path
+  (returning `409` `table_occupied` while an active order is open on that table).
 - **Automatic acceptance** is off by default and set per order type in Settings → Online ordering.
   The order has no owning staff member; the audit log and events name the channel, and an accepting
   failure leaves the order waiting with the reason shown.

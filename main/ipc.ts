@@ -563,7 +563,7 @@ export function registerIpcHandlers(
     return { success: true };
   });
 
-  // Settings — expose only the UI preference keys needed before login.
+  // Settings - expose only the UI preference keys needed before login.
   handle('get-settings', async () => {
     return withDatabaseRequest(async () => {
       try {

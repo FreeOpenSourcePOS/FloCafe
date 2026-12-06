@@ -654,10 +654,13 @@ async function main() {
     '125',
     'v140 leaves non-LYD currencies untouched',
   );
+  const latestVersion = db_.MIGRATIONS[db_.MIGRATIONS.length - 1].version;
+  const upgradedVersion = db().pragma('user_version', { simple: true });
+  assertOrThrow(upgradedVersion >= 140, 'v140 advances user_version to at least 140');
   assertEqualOrThrow(
-    db().pragma('user_version', { simple: true }),
-    db_.getCurrentSchemaVersion(),
-    'v140 advances user_version to the current schema version',
+    upgradedVersion,
+    latestVersion,
+    'v140 advances user_version to the latest registered migration version',
   );
 
   // ── Demo mode offers the simulator only ───────────────────────────────────

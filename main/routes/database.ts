@@ -90,7 +90,6 @@ const EXPORT_SETTINGS_REDACT = new Set([
   'online_payment_provider',
   'online_payment_enabled',
   'online_payment_auto_accept',
-  'online_payment_expiry_minutes',
   // Token used to poll pending cloud account-deletion requests.
   'cloud_deletion_status_token',
   // Redact legacy error strings from exported settings.

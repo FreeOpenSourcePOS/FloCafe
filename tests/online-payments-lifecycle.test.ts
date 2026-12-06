@@ -855,6 +855,7 @@ async function main() {
       gateway_domain: 'local.example.test',
       online_payment_provider: 'stripe',
       online_payment_enabled: '0',
+      online_payment_auto_accept: '1',
       online_payment_expiry_minutes: '45',
     });
     const ts = new Date().toISOString().slice(0, 19).replace('T', ' ');
@@ -863,7 +864,7 @@ async function main() {
       { key: 'gateway_domain', value: 'foreign.example.test', updated_at: ts },
       { key: 'online_payment_provider', value: 'square', updated_at: ts },
       { key: 'online_payment_enabled', value: '1', updated_at: ts },
-      { key: 'online_payment_expiry_minutes', value: '15', updated_at: ts },
+      { key: 'online_payment_auto_accept', value: '1', updated_at: ts },
     ];
     const mergeRes = await call('POST', '/api/database/import', importOwner.token, {
       overwrite: false,
@@ -883,20 +884,26 @@ async function main() {
       `merge import skips literal redacted keys without collision: ${JSON.stringify(mergeRes.body)}`,
     );
     assertEqualOrThrow(
-      db_.getSettingValue('online_payment_expiry_minutes'),
-      '45',
-      'merge import preserves local online_payment_expiry_minutes',
-    );
-    assertEqualOrThrow(
       db_.getSettingValue('online_payment_provider'),
       null,
       'merge import does not adopt foreign online_payment_provider',
+    );
+    assertEqualOrThrow(
+      db_.getSettingValue('online_payment_enabled'),
+      '0',
+      'merge import keeps online_payment_enabled off',
+    );
+    assertEqualOrThrow(
+      db_.getSettingValue('online_payment_auto_accept'),
+      null,
+      'merge import does not adopt foreign online_payment_auto_accept',
     );
 
     db_.upsertSettings({
       gateway_url: 'https://local.gateway.example',
       online_payment_provider: 'stripe',
       online_payment_enabled: '0',
+      online_payment_auto_accept: '1',
       online_payment_expiry_minutes: '45',
     });
     const overwriteRes = await call('POST', '/api/database/import', importOwner.token, {
@@ -907,6 +914,7 @@ async function main() {
         data: {
           settings: [
             ...redactedSettings,
+            { key: 'online_payment_expiry_minutes', value: '15', updated_at: ts },
             { key: 'business_name', value: 'Imported Cafe', updated_at: ts },
           ],
           categories: [],
@@ -922,8 +930,13 @@ async function main() {
     );
     assertEqualOrThrow(
       db_.getSettingValue('online_payment_expiry_minutes'),
-      '45',
-      'overwrite import preserves local online_payment_expiry_minutes',
+      '15',
+      'overwrite import restores non-secret online_payment_expiry_minutes',
+    );
+    assertEqualOrThrow(
+      db_.getSettingValue('online_payment_provider'),
+      null,
+      'overwrite import does not adopt foreign online_payment_provider',
     );
     assertEqualOrThrow(
       db_.getSettingValue('business_name'),

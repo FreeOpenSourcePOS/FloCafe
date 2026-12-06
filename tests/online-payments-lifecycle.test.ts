@@ -845,6 +845,90 @@ async function main() {
     'Store B selecting same provider cannot reattach Store A webhook secret',
   );
 
+  // Failed credential deletion is surfaced (not swallowed) and prevents old secrets from returning.
+  {
+    const credsModule = require('../main/services/online-payments/credentials');
+    const credsFile = path.join(userData, 'online-payment-credentials.bin');
+    paymentSettings.updateOnlinePaymentSettings({
+      providerId: 'stripe',
+      secretKey: 'sk_live_locked_storeA_7777',
+      webhookSecret: 'whsec_locked_storeA_8888',
+      allowPayNow: false,
+    });
+    assertEqualOrThrow(
+      paymentSettings.readOnlinePaymentSettings().keyLastFour,
+      '7777',
+      'locked-file test saved Store A credentials',
+    );
+    const savedRaw = fs.readFileSync(credsFile);
+
+    const realRmSync = fs.rmSync.bind(fs);
+    fs.rmSync = (target: any, options?: any) => {
+      if (String(target) === credsFile) {
+        const err: any = new Error('EPERM: file locked');
+        err.code = 'EPERM';
+        throw err;
+      }
+      return realRmSync(target, options);
+    };
+    try {
+      let clearErr: any = null;
+      try {
+        paymentSettings.updateOnlinePaymentSettings({ providerId: '', allowPayNow: false });
+      } catch (err) {
+        clearErr = err;
+      }
+      assertOrThrow(
+        clearErr && clearErr.code === 'EPERM',
+        'clearOnlinePaymentSettings surfaces deletion failure instead of hiding it',
+      );
+      assertEqualOrThrow(
+        credsModule.readPaymentCredentials(),
+        null,
+        'failed deletion blocks in-process reuse of old secrets',
+      );
+
+      const resetRes = await db_.resetDatabaseWithBackup();
+      assertEqualOrThrow(
+        resetRes.cleanupPending,
+        true,
+        'resetDatabaseWithBackup reports cleanupPending when credential deletion fails',
+      );
+      assertOrThrow(fs.existsSync(credsFile), 'locked file still exists on disk');
+    } finally {
+      fs.rmSync = realRmSync;
+    }
+
+    // Simulate a restart where the old locked file survived on disk after the reset:
+    // clear the in-process latch via delete+rewrite of the stale payload, then verify
+    // selecting the same provider (even twice) cannot reattach the old Store A secrets.
+    credsModule.deletePaymentCredentials();
+    fs.writeFileSync(credsFile, savedRaw, { mode: 0o600 });
+    assertOrThrow(
+      credsModule.readPaymentCredentials() !== null,
+      'stale Store A file is readable again after simulated restart',
+    );
+    const afterRestartSelect1 = paymentSettings.updateOnlinePaymentSettings({
+      providerId: 'stripe',
+      allowPayNow: false,
+    });
+    assertEqualOrThrow(
+      afterRestartSelect1.keyLastFour,
+      null,
+      'Store B selecting same provider after failed cleanup cannot reuse stale secretKey',
+    );
+    const afterRestartSelect2 = paymentSettings.updateOnlinePaymentSettings({
+      providerId: 'stripe',
+      allowPayNow: false,
+    });
+    assertEqualOrThrow(
+      afterRestartSelect2.keyLastFour,
+      null,
+      'repeated provider selection without keys still cannot reuse stale secretKey',
+    );
+    credsModule.deletePaymentCredentials();
+  }
+
   // Pre-upgrade JSON import containing literal values for newly redacted settings keys succeeds.
   {
     const { clearJWTSecretCache } = require('../main/security/jwt-secret');

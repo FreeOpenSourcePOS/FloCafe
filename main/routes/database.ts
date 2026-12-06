@@ -59,7 +59,7 @@ import {
 } from '../services/restore-file-selection';
 import { captureAuditActor, recordAudit, recordStandaloneAudit } from '../services/audit-log';
 import { clearAiCredential } from '../services/ai-credentials';
-import { deletePaymentCredentials } from '../services/online-payments/credentials';
+import { tryDeletePaymentCredentials } from '../services/online-payments/credentials';
 
 const router = Router();
 
@@ -90,6 +90,7 @@ const EXPORT_SETTINGS_REDACT = new Set([
   'online_payment_provider',
   'online_payment_enabled',
   'online_payment_auto_accept',
+  'online_payment_credential_id',
   // Token used to poll pending cloud account-deletion requests.
   'cloud_deletion_status_token',
   // Redact legacy error strings from exported settings.
@@ -754,12 +755,13 @@ router.post(
               });
               db.exec('COMMIT');
               const cleanup = completeCloudBackupDatabaseRestore();
+              let paymentCredentialsCleared = true;
               try {
                 clearUserAuthCache();
                 clearInMemoryRevokedTokens();
                 clearJWTSecretCache();
                 clearAiCredential();
-                deletePaymentCredentials();
+                paymentCredentialsCleared = tryDeletePaymentCredentials();
                 notifyDatabaseReplaced();
               } catch (cacheError: any) {
                 // Log post-commit cache cleanup failure without failing the committed import.
@@ -775,7 +777,7 @@ router.post(
                 importedSchemaVersion: importSchemaVersion,
                 currentSchemaVersion: getCurrentSchemaVersion(),
                 placeholderUsersCreated,
-                cleanupPending: cleanup.cleanupPending,
+                cleanupPending: cleanup.cleanupPending || !paymentCredentialsCleared,
               });
             } catch (err: any) {
               res.locals.postHogError = err;

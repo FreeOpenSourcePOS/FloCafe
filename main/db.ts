@@ -29,7 +29,7 @@ import { clearInMemoryRevokedTokens, clearUserAuthCache } from './middleware/sec
 import { clearJWTSecretCache } from './security/jwt-secret';
 import { instrumentDatabase } from './services/db-timing';
 import { clearAiCredential } from './services/ai-credentials';
-import { deletePaymentCredentials } from './services/online-payments/credentials';
+import { tryDeletePaymentCredentials } from './services/online-payments/credentials';
 import { isDemoMode } from './demo/runtime';
 import { getContextIntegration } from './services/change-context';
 
@@ -3287,14 +3287,14 @@ async function resetDatabaseWithBackupUnlocked(
       driveInvalidationRequired: true,
     });
     replacementCommitted = true;
-    deletePaymentCredentials();
+    const paymentCredentialsCleared = tryDeletePaymentCredentials();
     notifyDatabaseReplaced();
-    return { backupPath, committed: true, cleanupPending: false };
+    return { backupPath, committed: true, cleanupPending: !paymentCredentialsCleared };
   } catch (error: any) {
     const committedJournal = readReplacementJournal(journalPath)?.phase === 'committed';
     if (replacementCommitted || committedJournal) {
       if (!replacementCommitted) {
-        deletePaymentCredentials();
+        tryDeletePaymentCredentials();
         notifyDatabaseReplaced();
       }
       console.error('[DB] Reset committed; cleanup remains pending:', error);
@@ -4792,7 +4792,7 @@ export function restoreCompatibleBackupForDowngrade(
           recoverySidecars: [...presentSidecars],
         });
         clearAiCredential();
-        deletePaymentCredentials();
+        tryDeletePaymentCredentials();
         clearUserAuthCache();
         clearInMemoryRevokedTokens();
         clearJWTSecretCache();
@@ -4813,7 +4813,7 @@ export function restoreCompatibleBackupForDowngrade(
             : 'unknown error';
         if (readReplacementJournal(journalPath)?.phase === 'committed') {
           clearAiCredential();
-          deletePaymentCredentials();
+          tryDeletePaymentCredentials();
           clearUserAuthCache();
           clearInMemoryRevokedTokens();
           clearJWTSecretCache();
@@ -6670,7 +6670,7 @@ export function restoreBackup(
           driveInvalidationRequired: true,
         });
         clearAiCredential();
-        deletePaymentCredentials();
+        const paymentCredentialsCleared = tryDeletePaymentCredentials();
         clearUserAuthCache();
         clearInMemoryRevokedTokens();
         clearJWTSecretCache();
@@ -6685,13 +6685,13 @@ export function restoreBackup(
           currentSchemaVersion: currentVersion,
           tablesRestored: getTables(freshDb).length,
           committed: true,
-          cleanupPending: false,
+          cleanupPending: !paymentCredentialsCleared,
         };
       } catch (error: any) {
         const committedJournal = readReplacementJournal(journalPath);
         if (committedJournal?.phase === 'committed') {
           clearAiCredential();
-          deletePaymentCredentials();
+          tryDeletePaymentCredentials();
           // The replacement is authoritative once the committed journal is durable.
           // Do not roll it back after a post-commit error; Drive invalidation and
           // artifact cleanup must finish from the durable boundary.
@@ -10995,7 +10995,7 @@ export function invalidateIntegrationCredentials(target: Database.Database): voi
     target.prepare("UPDATE settings SET value = '0' WHERE key = 'online_payment_enabled'").run();
     target
       .prepare(
-        "DELETE FROM settings WHERE key IN ('online_payment_provider', 'online_payment_auto_accept')",
+        "DELETE FROM settings WHERE key IN ('online_payment_provider', 'online_payment_auto_accept', 'online_payment_credential_id')",
       )
       .run();
     target.prepare("DELETE FROM settings WHERE key LIKE 'connect\\_%' ESCAPE '\\'").run();

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { app } from 'electron';
 import { PAYMENT_PROVIDERS, visiblePaymentProviders } from '../../../shared/payment-providers';
 import { getSettingValue, upsertSettings, withTxn } from '../../db';
@@ -16,12 +17,24 @@ import { simulatorAllowed } from './providers';
 const developer = () =>
   !app.isPackaged || process.env.FLO_SHOW_UNVERIFIED_PAYMENT_PROVIDERS === '1';
 
+function activeCredentialsFor(providerId: string | null) {
+  if (!providerId) return null;
+  const activeProvider = getSettingValue('online_payment_provider') || null;
+  if (activeProvider !== providerId) return null;
+  const stored = readPaymentCredentials();
+  if (!stored || stored.providerId !== providerId) return null;
+  if (stored.credentialId) {
+    const activeId = getSettingValue('online_payment_credential_id') || null;
+    if (stored.credentialId !== activeId) return null;
+  }
+  return stored;
+}
+
 export function readOnlinePaymentSettings() {
   const providerId = isDemoMode()
     ? 'simulator'
     : getSettingValue('online_payment_provider') || null;
-  const stored = isDemoMode() ? null : readPaymentCredentials();
-  const credentials = stored?.providerId === providerId ? stored : null;
+  const credentials = isDemoMode() ? null : activeCredentialsFor(providerId);
   const gateway = readGatewaySettings();
   const secret = credentials?.secretKey ?? '';
   return {
@@ -99,8 +112,7 @@ export function updateOnlinePaymentSettings(input: Record<string, unknown>) {
   const expiry = Number(input.expiryMinutes ?? 30);
   if (!Number.isInteger(expiry) || expiry < 5 || expiry > 120)
     throw Object.assign(new Error('Expiry must be 5 to 120 minutes'), { statusCode: 400 });
-  const stored = readPaymentCredentials();
-  const current = stored?.providerId === providerId ? stored : null;
+  const current = activeCredentialsFor(providerId);
   const secretKey =
     typeof input.secretKey === 'string' && input.secretKey ? input.secretKey : current?.secretKey;
   const webhookSecret =
@@ -113,13 +125,21 @@ export function updateOnlinePaymentSettings(input: Record<string, unknown>) {
     (!secretKey || !webhookSecret)
   )
     throw Object.assign(new Error('Both secrets are required'), { statusCode: 400 });
-  if (secretKey && webhookSecret) savePaymentCredentials({ providerId, secretKey, webhookSecret });
+  let credentialId = '';
+  if (secretKey && webhookSecret) {
+    credentialId =
+      input.secretKey || input.webhookSecret || !current?.credentialId
+        ? randomUUID()
+        : current.credentialId;
+    savePaymentCredentials({ providerId, secretKey, webhookSecret, credentialId });
+  }
   withTxn(() => {
     upsertSettings({
       online_payment_provider: providerId,
       online_payment_enabled: enabled ? '1' : '0',
       online_payment_auto_accept: input.autoAcceptPaid === true ? '1' : '0',
       online_payment_expiry_minutes: String(expiry),
+      online_payment_credential_id: credentialId,
     });
     recordAudit({
       action: 'online_payment.settings_updated',
@@ -142,6 +162,7 @@ function clearOnlinePaymentSettings() {
       online_payment_provider: '',
       online_payment_enabled: '0',
       online_payment_auto_accept: '0',
+      online_payment_credential_id: '',
     });
     recordAudit({
       action: 'online_payment.settings_updated',

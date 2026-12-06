@@ -18,7 +18,7 @@ import { getLocalIP } from './server';
 import { getServerPort } from './server-state';
 import { clearJWTSecretCache } from './security/jwt-secret';
 import { clearAiCredential } from './services/ai-credentials';
-import { deletePaymentCredentials } from './services/online-payments/credentials';
+import { tryDeletePaymentCredentials } from './services/online-payments/credentials';
 import { getKdsPort } from './kds-server';
 import { authorizeMasterPin, isMasterPinAvailable, isMasterPinSet } from './services/master-pin';
 import {
@@ -464,7 +464,8 @@ export function registerIpcHandlers(
         await prepareCloudBackupForDatabaseRestore({ discardUnresolvedBoundary: true });
         restorePrepared = true;
         const keepLocalBackup = isLocalBackupEnabled();
-        const { backupPath } = await resetDatabaseWithBackup(shutdownSignal);
+        const { backupPath, cleanupPending: resetCleanupPending } =
+          await resetDatabaseWithBackup(shutdownSignal);
         let localBackupFailed = false;
         if (keepLocalBackup) {
           localBackupFailed = retainBackupLocally(backupPath) === null;
@@ -476,12 +477,13 @@ export function registerIpcHandlers(
         clearInMemoryRevokedTokens();
         clearJWTSecretCache();
         clearAiCredential();
-        deletePaymentCredentials();
+        const paymentCredentialsCleared = tryDeletePaymentCredentials();
         recordStandaloneAudit({ action: 'database.initialized', source: 'pos' });
         return {
           success: true,
           backupPath,
-          cleanupPending: cleanup.cleanupPending,
+          cleanupPending:
+            resetCleanupPending || cleanup.cleanupPending || !paymentCredentialsCleared,
           localBackupFailed,
         };
       } catch (error: unknown) {

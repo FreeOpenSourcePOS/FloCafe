@@ -559,8 +559,9 @@ uses and a reason the containing filesystem matters:
 Optional synchronisation with the FloAdmin back office, plus account deletion and recovery.
 
 **Enabled by** `cloud_sync_enabled`, which ships **on**: a fresh install writes it as `'1'`. Other
-flags in the same group are `cloud_orders_enabled`, `cloud_reports_enabled`, and
-`cloud_command_polling_enabled`.
+flags in the same group are `cloud_reports_enabled` and `cloud_command_polling_enabled` (legacy
+`cloud_orders_enabled` rows on upgraded installs are ignored; marketplace integrations run through
+the [Ordering Gateway](../reference/gateway-protocol.md) instead of `/api/pos/events`).
 
 **Upgrade behaviour.** Migration 40, `v2_cloud_defaults_and_tax_toggle`, flips a store that had
 `cloud_sync_enabled` set to `'0'` back on, but only when the setting's `updated_at` still lacks a
@@ -579,8 +580,8 @@ the operation's outcome is known. A rollback is recorded as not applied; a notif
 after commit is recorded as applied. Captures are queued asynchronously, and delivery does not
 participate in the bill transaction or change its financial result.
 
-**Offline behaviour.** `reload()` starts the signed sync and support-ticket flushers when cloud sync
-is configured. The diagnostics flusher runs when consent and transmission are enabled and either a
+**Offline behaviour.** `reload()` starts the signed support-ticket flusher when cloud sync is
+configured. The diagnostics flusher runs when consent and transmission are enabled and either a
 signed connection or permitted anonymous telemetry is available. It uses its own timer and does not
 require an API key for the anonymous path. A failure in one flusher does not stop the others.
 

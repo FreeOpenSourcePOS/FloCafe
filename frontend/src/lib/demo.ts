@@ -14,6 +14,12 @@ function remembered(): boolean {
 
 let known: boolean | null = null;
 let loading: Promise<boolean> | null = null;
+const listeners = new Set<() => void>();
+
+export function subscribeDemoMode(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
 
 /** Until the server answers, a device that was last in Demo mode stays in it. */
 export function isDemoMode(): boolean {
@@ -27,6 +33,7 @@ export function setDemoMode(value: boolean): void {
   } catch {
     // Without storage the answer is simply asked again after a reload.
   }
+  for (const listener of listeners) listener();
 }
 
 export function canQueryDemoMode(): boolean {

@@ -36,7 +36,6 @@ import {
 import { ROLE_ACCESS, hasRole } from '../../shared/role-permissions';
 import { hasPermission } from './authorization';
 import { reconcileActiveOrderStatusFromItems, recordItemStatusChange } from './orders';
-import { cloudSync } from './cloud-sync';
 
 interface KdsClient {
   ws: WebSocket;
@@ -568,7 +567,6 @@ function handleStatusUpdate(client: KdsClient, message: any): void {
 
   try {
     const db = getDatabase();
-    let autoCompletedOrderId: string | null = null;
 
     const result = withTxn(() => {
       const existingItem = db
@@ -663,21 +661,12 @@ function handleStatusUpdate(client: KdsClient, message: any): void {
       }
       recordItemStatusChange(db, { item: existingItem, status, actorUserId });
 
-      const reconcile = reconcileActiveOrderStatusFromItems(db, existingItem.order_id, actorUserId);
-      if (
-        status === 'served' &&
-        completeSettledReleasedOrderIfServed(db, existingItem.order_id, updatedAt)
-      ) {
-        autoCompletedOrderId = String(existingItem.order_id);
+      reconcileActiveOrderStatusFromItems(db, existingItem.order_id, actorUserId);
+      if (status === 'served') {
+        completeSettledReleasedOrderIfServed(db, existingItem.order_id, updatedAt);
       }
 
-      return {
-        success: true,
-        reconciledEvent:
-          reconcile.changed && reconcile.status
-            ? { orderId: String(existingItem.order_id), status: reconcile.status }
-            : null,
-      };
+      return { success: true };
     });
 
     if (result.error) {
@@ -685,19 +674,7 @@ function handleStatusUpdate(client: KdsClient, message: any): void {
       return;
     }
 
-    if (result.reconciledEvent) {
-      try {
-        cloudSync.recordOrderChanged(
-          result.reconciledEvent.orderId,
-          `order.${result.reconciledEvent.status}`,
-        );
-      } catch {}
-    }
-
     broadcastOrderUpdate();
-    if (autoCompletedOrderId) {
-      cloudSync.recordOrderChanged(autoCompletedOrderId, 'order.completed');
-    }
 
     client.ws.send(
       JSON.stringify({

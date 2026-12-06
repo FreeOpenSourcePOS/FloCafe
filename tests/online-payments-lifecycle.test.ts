@@ -843,7 +843,11 @@ async function main() {
 
   // Pre-upgrade JSON import containing literal values for newly redacted settings keys succeeds.
   {
+    const { clearJWTSecretCache } = require('../main/security/jwt-secret');
+    const { clearUserAuthCache } = require('../main/middleware/security');
     const { resetMasterPin } = require('../main/services/master-pin');
+    clearUserAuthCache();
+    clearJWTSecretCache();
     const importOwner = seedOwnerUser(db());
     resetMasterPin('1234');
     db_.upsertSettings({

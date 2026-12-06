@@ -14,6 +14,8 @@ import { Button } from '@/components/ui/button';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { useFormatDate } from '@/hooks/useFormatDate';
 import api from '@/lib/api';
+import { tenantCan } from '@/lib/permissions';
+import { useAuthStore } from '@/store/auth';
 import { errorMessage } from '@/components/settings/integrations/shared';
 
 const REASON_LABELS = {
@@ -43,6 +45,8 @@ export function ChannelOrderCard({
   const tCommon = useTranslations('common');
   const formatCurrency = useFormatCurrency();
   const { formatTime } = useFormatDate();
+  const currentTenant = useAuthStore((s) => s.currentTenant);
+  const canTakePayments = tenantCan(currentTenant, 'payments.take');
   const [mode, setMode] = useState<'view' | 'edit' | 'reject'>('view');
   const [quantities, setQuantities] = useState<number[]>(() =>
     order.items.map((item) => item.quantity),
@@ -222,7 +226,8 @@ export function ChannelOrderCard({
             {order.manual_payment.reference &&
               ` · ${t('payReference', { reference: `\u2068${order.manual_payment.reference}\u2069` })}`}
           </p>
-          {order.manual_payment.state === 'customer_says_paid' &&
+          {canTakePayments &&
+            order.manual_payment.state === 'customer_says_paid' &&
             order.status !== 'rejected' &&
             order.status !== 'expired' && (
               <div className="flex flex-wrap gap-2">

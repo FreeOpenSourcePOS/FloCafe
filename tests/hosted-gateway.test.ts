@@ -590,6 +590,7 @@ async function main() {
       GATEWAY_BIND: '127.0.0.1',
       GATEWAY_PORT: '0',
       GATEWAY_HOST: 'gw.test',
+      GATEWAY_FREE_DOMAIN: 'order.gw-sites.test',
       GATEWAY_DATA_DIR: webhookDir,
       GATEWAY_SITE_DIR: path.resolve(__dirname, '../gateway/site'),
       GATEWAY_ENROLLMENT_TOKEN: CODE,
@@ -659,6 +660,69 @@ async function main() {
       fs.existsSync(path.join(webhookDir, 'webhooks', firstId)),
       false,
       'domain replacement deletes webhook directory for replaced store',
+    );
+
+    // Mid-flight webhook body cannot recreate a queue after enrollment revocation.
+    const raced = await request(webhookPort, 'POST', '/v1/enroll', {
+      host: 'gw.test',
+      headers: { Authorization: `Bearer ${CODE}` },
+      body: { name: 'race-hooks' },
+    });
+    assertEqualOrThrow(raced.status, 201, 'enroll verified free store for mid-flight race test');
+    const raceId = raced.body.store_id as string;
+    const raceDomain = raced.body.domain as string;
+    const raceResponse = new Promise<{ status: number; body: string }>((resolve, reject) => {
+      const req = http.request(
+        {
+          hostname: '127.0.0.1',
+          port: webhookPort,
+          method: 'POST',
+          path: `/webhooks/stripe/${raceId}`,
+          headers: {
+            Host: raceDomain,
+            'Content-Type': 'application/json',
+            'Transfer-Encoding': 'chunked',
+          },
+        },
+        (res) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (chunk: Buffer) => chunks.push(chunk));
+          res.on('end', () =>
+            resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8') }),
+          );
+        },
+      );
+      req.on('error', reject);
+      req.write('{"id":"evt_');
+      setTimeout(async () => {
+        try {
+          const revokeRace = await request(webhookPort, 'DELETE', '/v1/pos/enrollment', {
+            host: 'gw.test',
+            headers: { Authorization: `Bearer ${raced.body.credential}` },
+          });
+          assertEqualOrThrow(revokeRace.status, 200, 'revoke succeeds while webhook body is open');
+          req.end('race"}');
+        } catch (err) {
+          req.destroy(err as Error);
+          reject(err);
+        }
+      }, 30);
+    });
+    const raceResult = await raceResponse;
+    assertEqualOrThrow(
+      raceResult.status,
+      404,
+      'in-flight webhook for revoked store is rejected with 404 after body completes',
+    );
+    assertEqualOrThrow(
+      webhookGateway.webhooks.pending(raceId),
+      0,
+      'in-flight webhook does not re-queue for revoked store',
+    );
+    assertEqualOrThrow(
+      fs.existsSync(path.join(webhookDir, 'webhooks', raceId)),
+      false,
+      'in-flight webhook does not recreate deleted webhook directory on disk',
     );
   } finally {
     await webhookGateway.close();

@@ -348,10 +348,21 @@ async function main() {
   const React = frontendRequire('react') as typeof import('react');
   const { createRoot } = frontendRequire('react-dom/client') as typeof import('react-dom/client');
 
+  let currentTenant: Record<string, unknown> | null = {
+    role: 'manager',
+    permission_ids: ['channel-orders.manage', 'payments.take'],
+  };
+
   const translate = (key: string, values?: Record<string, unknown>) =>
     values ? `${key}:${JSON.stringify(values)}` : key;
 
   Module._load = function (request: string, parent: unknown, isMain: boolean) {
+    if (request === '@/store/auth') {
+      return {
+        useAuthStore: (selector?: (state: { currentTenant: typeof currentTenant }) => unknown) =>
+          selector ? selector({ currentTenant }) : { currentTenant },
+      };
+    }
     if (request === 'use-intl') {
       return { useTranslations: () => translate };
     }
@@ -449,6 +460,54 @@ async function main() {
       container.textContent.includes('paymentAttention'),
       'an expired order with a payment needing a manual refund shows the warning',
     );
+
+    // Manual payment Confirm/Decline buttons are shown only when tenant has payments.take.
+    currentOrder = sampleOrder({
+      manual_payment: {
+        method_name: 'Bank transfer',
+        amount: '10.00',
+        currency: 'USD',
+        reference: 'REF-100',
+        claimed_at: '2026-04-19T12:01:00Z',
+        state: 'customer_says_paid',
+      },
+    });
+    await React.act(async () => {
+      rerenderCard();
+    });
+    assert.ok(
+      findNodes(container, (node) => node.tagName === 'BUTTON' && node.textContent === 'payConfirm')
+        .length === 1,
+      'staff with payments.take sees manual payment confirm button',
+    );
+    assert.ok(
+      findNodes(container, (node) => node.tagName === 'BUTTON' && node.textContent === 'payDecline')
+        .length === 1,
+      'staff with payments.take sees manual payment decline button',
+    );
+
+    currentTenant = { role: 'manager', permission_ids: ['channel-orders.manage'] };
+    await React.act(async () => {
+      rerenderCard();
+    });
+    assert.ok(
+      container.textContent.includes('payVerify'),
+      'staff without payments.take still sees the manual payment verification notice',
+    );
+    assert.equal(
+      findNodes(container, (node) => node.tagName === 'BUTTON' && node.textContent === 'payConfirm')
+        .length,
+      0,
+      'staff without payments.take does not see manual payment confirm button',
+    );
+    assert.equal(
+      findNodes(container, (node) => node.tagName === 'BUTTON' && node.textContent === 'payDecline')
+        .length,
+      0,
+      'staff without payments.take does not see manual payment decline button',
+    );
+    currentTenant = { role: 'manager', permission_ids: ['channel-orders.manage', 'payments.take'] };
+
     currentOrder = sampleOrder();
     await React.act(async () => {
       rerenderCard();

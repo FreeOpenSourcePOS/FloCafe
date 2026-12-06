@@ -496,6 +496,7 @@ export class Gateway {
       if (!this.publicHits.hit(ip)) return fail(response, 429, 'rate_limited');
       if (!this.webhooks.hasRoom(store.id)) return fail(response, 503, 'webhook_queue_full');
       const body = await readBody(request, WEBHOOK_MAX_BODY_BYTES);
+      if (!this.registry.byId(store.id)) return fail(response, 404, 'not_found');
       const headers: Record<string, string | string[]> = {};
       for (const [name, value] of Object.entries(request.headers)) {
         if (

@@ -10715,6 +10715,19 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
     name: 'add_online_payments',
     up: () => createOnlinePaymentSchema(db),
   },
+  {
+    version: 140,
+    name: 'normalize_lyd_online_payment_minor_units',
+    up: () => {
+      db.exec(`
+        UPDATE online_payment_attempts
+        SET amount_minor = amount_minor || '0'
+        WHERE UPPER(TRIM(currency)) = 'LYD'
+          AND amount_minor GLOB '[1-9]*'
+          AND amount_minor NOT GLOB '*[^0-9]*'
+      `);
+    },
+  },
 ];
 
 /** Hosted-checkout attempts, deduped provider events, and owner-configured Manual-confirm methods. */

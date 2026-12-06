@@ -478,7 +478,6 @@ const FA_INTENTIONAL_IDENTICAL: ReadonlySet<string> = new Set([
   'settings.registrationLastError', // pure placeholder: {error}
   'serverApp.emailPlaceholder', // example email
   'settings.revflo', // brand
-  'settings.tabOrderflow', // brand
   'whatsapp.connect.pairingPhonePlaceholder', // pure format: {dialCode}XXXXXXXXXX
 ]);
 
@@ -584,7 +583,6 @@ const FR_INTENTIONAL_IDENTICAL: ReadonlySet<string> = new Set([
   'settings.registrationEmailPlaceholder', // example email
   'settings.registrationLastError', // pure placeholder: {error}
   'settings.revflo', // brand
-  'settings.tabOrderflow', // brand
   'settings.tabWhatsapp', // product name
   'settings.unicode', // technical term
   'settings.version', // same word in French
@@ -882,7 +880,6 @@ const FIL_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.storeId',
   'settings.tabData',
   'settings.tabMobileAccess',
-  'settings.tabOrderflow',
   'settings.tabWhatsapp',
   'settings.taxIdLabel',
   'settings.timezone',
@@ -1160,7 +1157,6 @@ const IT_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.privacy', // Italian uses "Privacy"
   'settings.registrationLastError', // pure placeholder: {error}
   'settings.revflo', // brand
-  'settings.tabOrderflow', // brand
   'settings.tabWhatsapp', // brand
   'settings.test', // Italian uses "Test"
   'settings.unicode', // technical name
@@ -1320,7 +1316,6 @@ const UR_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.registrationLastError',
   'settings.revflo',
   'settings.serverApp',
-  'settings.tabOrderflow',
   'settings.tabWhatsapp',
   'settings.unicode',
   'settings.whatsapp',
@@ -1395,7 +1390,6 @@ const JA_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.registrationLastError',
   'settings.revflo',
   'settings.serverApp',
-  'settings.tabOrderflow',
   'settings.tabWhatsapp',
   'settings.unicode',
   'settings.whatsapp',
@@ -1471,7 +1465,6 @@ const ZH_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.registrationEmailPlaceholder',
   'settings.registrationLastError',
   'settings.revflo',
-  'settings.tabOrderflow',
   'settings.tabWhatsapp',
   'settings.unicode',
   'settings.whatsapp',
@@ -1569,7 +1562,6 @@ const KO_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.registrationEmailPlaceholder',
   'settings.registrationLastError',
   'settings.revflo',
-  'settings.tabOrderflow',
   'settings.tabWhatsapp',
   'settings.unicode',
   'settings.whatsapp',
@@ -1817,7 +1809,6 @@ const NL_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.revflo',
   'settings.stationPrinter',
   'settings.status',
-  'settings.tabOrderflow',
   'settings.tabPrinters',
   'settings.tabWhatsapp',
   'settings.test',
@@ -1911,7 +1902,6 @@ const HI_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.registrationEmailPlaceholder',
   'settings.registrationLastError',
   'settings.revflo',
-  'settings.tabOrderflow',
   'settings.tabWhatsapp',
   'settings.whatsapp',
   'setup.ownerEmailPlaceholder',
@@ -2045,7 +2035,6 @@ const SQ_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.registrationLastError',
   'settings.revflo',
   'settings.serverApp',
-  'settings.tabOrderflow',
   'settings.tabWhatsapp',
   'settings.unicode',
   'settings.whatsapp',
@@ -2141,7 +2130,6 @@ const VI_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.registrationLastError',
   'settings.revflo',
   'settings.serverApp',
-  'settings.tabOrderflow',
   'settings.tabWhatsapp',
   'settings.unicode',
   'settings.whatsapp',
@@ -2226,7 +2214,6 @@ const TH_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.registrationLastError',
   'settings.revflo',
   'settings.serverApp',
-  'settings.tabOrderflow',
   'settings.tabWhatsapp',
   'settings.unicode',
   'settings.whatsapp',
@@ -2380,7 +2367,6 @@ const HA_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.registrationEmailPlaceholder', // email address placeholder
   'settings.registrationLastError', // bare placeholder
   'settings.revflo', // companion app brand name
-  'settings.tabOrderflow', // integration brand name
   'settings.tabWhatsapp', // brand name
   'settings.unicode', // technical encoding standard
   'settings.whatsapp', // brand name
@@ -2469,7 +2455,6 @@ const JV_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.portPlaceholder', // example port
   'settings.registrationLastError', // pure placeholder: {error}
   'settings.revflo', // brand
-  'settings.tabOrderflow', // brand
   'settings.tabWhatsapp', // brand
   'settings.unicode', // technical standard name
   'settings.whatsapp', // brand
@@ -2556,7 +2541,6 @@ const MR_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.registrationEmailPlaceholder', // sample owner email placeholder
   'settings.registrationLastError', // raw error pass-through placeholder {error}
   'settings.revflo', // RevFlo product brand name
-  'settings.tabOrderflow', // OrderFlow product brand name
   'settings.tabWhatsapp', // WhatsApp brand name
   'settings.whatsapp', // WhatsApp brand name
   'setup.finedineLabel', // FineDine product flow name
@@ -2644,7 +2628,6 @@ const SW_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.registrationEmailPlaceholder', // example email "owner@yourcafe.com"
   'settings.registrationLastError', // pure placeholder "{error}"
   'settings.revflo', // brand name "RevFlo"
-  'settings.tabOrderflow', // brand name "OrderFlow"
   'settings.tabWhatsapp', // product name "WhatsApp"
   'settings.unicode', // technical standard "Unicode"
   'settings.whatsapp', // product name "WhatsApp"
@@ -2716,7 +2699,6 @@ const PA_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.registrationEmailPlaceholder', // technical sample email literal
   'settings.registrationLastError', // pass-through placeholder "{error}"
   'settings.revflo', // proper product name "RevFlo"
-  'settings.tabOrderflow', // proper product name "OrderFlow"
   'settings.tabWhatsapp', // proper brand name "WhatsApp"
   'settings.whatsapp', // proper brand name "WhatsApp"
   'setup.ownerEmailPlaceholder', // technical sample email literal
@@ -2792,7 +2774,6 @@ const TE_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.registrationEmailPlaceholder', // example email placeholder
   'settings.registrationLastError', // pure placeholder: {error}
   'settings.revflo', // brand name
-  'settings.tabOrderflow', // brand name
   'settings.tabWhatsapp', // brand name
   'settings.whatsapp', // brand name
   'setup.ownerEmailPlaceholder', // example email placeholder
@@ -2917,7 +2898,6 @@ const UK_INTENTIONAL_IDENTICAL = new Set<string>([
   'settings.registrationEmailPlaceholder', // example email: owner@yourcafe.com
   'settings.registrationLastError', // pure placeholder: {error}
   'settings.revflo', // brand name: RevFlo
-  'settings.tabOrderflow', // brand name: OrderFlow
   'settings.tabWhatsapp', // brand name: WhatsApp
   'settings.unicode', // technical standard: Unicode
   'settings.whatsapp', // brand name: WhatsApp

@@ -622,11 +622,11 @@ async function main() {
   res = await request(app)
     .put('/api/settings/cloud')
     .set('Authorization', `Bearer ${managerToken}`)
-    .send({ cloud_sync_enabled: true, cloud_orders_enabled: true });
+    .send({ cloud_sync_enabled: true, cloud_reports_enabled: true });
   assertEqualOrThrow(
     res.status,
     200,
-    'manager with cloud.manage can still toggle cloud sync/orders flags',
+    'manager with cloud.manage can still toggle cloud sync/reports flags',
   );
 
   res = await request(app)

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { Popover as PopoverPrimitive } from 'radix-ui';
-import { HelpCircle } from 'lucide-react';
+import { Check, Circle, HelpCircle } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import { useAuthStore } from '@/store/auth';
 import { usePosSettingsStore } from '@/store/pos-settings';
@@ -12,17 +12,19 @@ import { isDemoMode } from '@/lib/demo';
 import { canUseOnboardingForTenant } from '@/lib/onboarding';
 import { isTypingTarget } from '@/hooks/usePosKeyboardShortcuts';
 import { normalizePathname } from '@/lib/utils';
-import { getTour, tourForRoute, FULL_TOUR_ID } from '@/lib/tour/tours';
+import { getTour, tourForRoute, FULL_TOUR_ID, PRACTICE_SKIP_LABEL } from '@/lib/tour/tours';
 import {
   OFFER_KEY,
   START_EVENT,
   effectiveMode,
-  isStepDone,
+  isTaskDone,
   readProgress,
   resolveSteps,
   routeSettled,
   startTour,
+  watchedTarget,
   writeProgress,
+  type PracticeEvent,
   type TourContext,
 } from '@/lib/tour/engine';
 import type { TourMode, TourStep } from '@/lib/tour/types';
@@ -35,6 +37,7 @@ const POPOVER_KEYS = new Set(['Tab', 'Enter', ' ']);
 const FOCUSABLE = 'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
 
 interface ActiveTour {
+  runId: number;
   title: string;
   tourId: string;
   userId: string;
@@ -145,13 +148,19 @@ export function TourHost() {
   const [active, setActive] = useState<ActiveTour | null>(null);
   const [rect, setRect] = useState<DOMRect | null>(null);
   const [resolvedStepId, setResolvedStepId] = useState<string | null>(null);
-  const [practiceDone, setPracticeDone] = useState(false);
+  const [taskIndex, setTaskIndex] = useState(0);
+  const runIdRef = useRef(0);
   const directionRef = useRef<1 | -1>(1);
   const targetRef = useRef<Element | null>(null);
   const nextButtonRef = useRef<HTMLButtonElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
 
   const step = active ? active.steps[active.index] : undefined;
+  const tasks = step?.practice?.tasks ?? [];
+  const practicing = active?.mode === 'practice' && tasks.length > 0;
+  const needsPractice = practicing && taskIndex < tasks.length;
+  const currentTask = needsPractice ? tasks[taskIndex] : undefined;
+  const ready = Boolean(step) && resolvedStepId === step?.id;
 
   const stop = useCallback((finished: boolean) => {
     setActive((current) => {
@@ -167,13 +176,15 @@ export function TourHost() {
       return null;
     });
     setRect(null);
+    setResolvedStepId(null);
+    setTaskIndex(0);
   }, []);
 
   // `skipping` is a missing target, which must never leave the user without a way forward.
   const go = useCallback((delta: 1 | -1, skipping = false) => {
     directionRef.current = delta;
     setRect(null);
-    setPracticeDone(false);
+    setTaskIndex(0);
     setActive((current) => {
       if (!current) return current;
       for (const id of current.steps[current.index]?.after ?? []) activate(id);
@@ -204,8 +215,10 @@ export function TourHost() {
       const savedIndex = saved ? steps.findIndex((s) => s.id === saved) : -1;
       directionRef.current = 1;
       setRect(null);
-      setPracticeDone(false);
+      setResolvedStepId(null);
+      setTaskIndex(0);
       setActive({
+        runId: ++runIdRef.current,
         title: tour.title,
         tourId: tour.id,
         userId,
@@ -221,6 +234,7 @@ export function TourHost() {
 
   const stepId = step?.id;
   const activeKey = active?.tourId;
+  const activeRunId = active?.runId;
   useEffect(() => {
     if (!active || !step) return;
     let cancelled = false;
@@ -288,9 +302,9 @@ export function TourHost() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-    // The step identity is what restarts this effect.
+    // The step identity and tour run are what restart this effect.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stepId, activeKey]);
+  }, [stepId, activeKey, activeRunId]);
 
   // Back/Forward leaves the step's page behind, so the tour closes and keeps its place.
   useEffect(() => {
@@ -336,7 +350,7 @@ export function TourHost() {
         event.preventDefault();
         if (explain) event.stopImmediatePropagation();
         if (event.key === 'ArrowRight') {
-          if (explain || practiceDone || !step.practice) go(1);
+          if (explain || !needsPractice) go(1);
         } else if (active.index > 0) {
           go(-1);
         }
@@ -348,25 +362,65 @@ export function TourHost() {
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [active, step, practiceDone, stop, go]);
+  }, [active, step, needsPractice, stop, go]);
 
   useEffect(() => {
-    if (active?.mode !== 'practice' || !step?.practice) return;
-    const onClick = (event: MouseEvent) => {
-      if (isStepDone(step, { type: 'click', element: event.target as Element | null }))
-        setPracticeDone(true);
+    if (!currentTask || !ready) return;
+    let finished = false;
+    const watched = watchedTarget(currentTask);
+    const count = () => {
+      if (!watched) return 0;
+      return Array.from(document.querySelectorAll(selectorFor(watched))).reduce(
+        (total, candidate) => {
+          if (candidate.getClientRects().length === 0) return total;
+          const explicit = candidate.getAttribute('data-tour-count');
+          if (explicit !== null) {
+            const value = Number(explicit);
+            return total + (Number.isFinite(value) ? value : 0);
+          }
+          return total + 1;
+        },
+        0,
+      );
     };
+    const baseline = count();
+    const check = (event: PracticeEvent) => {
+      if (finished || !isTaskDone(currentTask, event)) return;
+      finished = true;
+      setTaskIndex((index) => index + 1);
+    };
+    const onClick = (event: MouseEvent) =>
+      check({ type: 'click', element: event.target instanceof Element ? event.target : null });
     document.addEventListener('click', onClick, true);
-    return () => document.removeEventListener('click', onClick, true);
-  }, [active?.mode, step]);
+    const observer = watched
+      ? new MutationObserver(() => check({ type: 'count', count: count(), baseline }))
+      : null;
+    observer?.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['data-tour-count'],
+    });
+    const frame = requestAnimationFrame(() => check({ type: 'route', pathname }));
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener('click', onClick, true);
+      observer?.disconnect();
+    };
+  }, [currentTask, ready, pathname]);
 
-  const routePracticeDone =
-    active?.mode === 'practice' &&
-    Boolean(step?.practice) &&
-    isStepDone(step as TourStep, { type: 'route', pathname });
-  const needsPractice =
-    active?.mode === 'practice' && Boolean(step?.practice) && !practiceDone && !routePracticeDone;
-  const ready = Boolean(step) && resolvedStepId === step?.id;
+  // In Practice nothing blocks the page, so leaving the step's page must not strand its popover.
+  useEffect(() => {
+    if (!active || !step?.route || !ready || routeSettled(pathname, step.route)) return;
+    const reachesTaskRoute =
+      practicing &&
+      tasks.slice(0, taskIndex + 1).some((task) => isTaskDone(task, { type: 'route', pathname }));
+    if (reachesTaskRoute) return;
+    const frame = requestAnimationFrame(() => stop(false));
+    return () => cancelAnimationFrame(frame);
+    // `tasks` is derived from `step`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname, ready, step, active, practicing, taskIndex, stop]);
 
   useEffect(() => {
     if (ready) nextButtonRef.current?.focus();
@@ -448,13 +502,47 @@ export function TourHost() {
                 </p>
                 <h2 className="mt-1 text-sm font-semibold">{step.title}</h2>
                 <p className="mt-1 text-sm text-muted-foreground">{step.body}</p>
-                {needsPractice && step.practice && (
-                  <p
-                    className="mt-2 rounded-md bg-brand/10 px-2 py-1 text-sm font-medium"
-                    data-tour="tour-practice-task"
-                  >
-                    {t('yourTurn')}: {step.practice.task}
-                  </p>
+                {practicing && (
+                  <div className="mt-2 rounded-md bg-brand/10 px-2 py-1.5">
+                    <p className="text-xs font-semibold">{t('yourTurn')}</p>
+                    <ul className="mt-1 space-y-1" data-tour="tour-practice-checklist">
+                      {tasks.map((task, index) => {
+                        const done = index < taskIndex;
+                        return (
+                          <li
+                            key={task.id}
+                            data-tour={index === taskIndex ? 'tour-practice-task' : undefined}
+                            data-state={done ? 'done' : index === taskIndex ? 'current' : 'todo'}
+                            className={`flex items-start gap-1.5 text-sm ${
+                              done
+                                ? 'text-muted-foreground'
+                                : index === taskIndex
+                                  ? 'font-medium'
+                                  : ''
+                            }`}
+                          >
+                            {done ? (
+                              <Check size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+                            ) : (
+                              <Circle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+                            )}
+                            <span className={done ? 'line-through' : undefined}>{task.text}</span>
+                            {done && <span className="sr-only"> {t('done')}</span>}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    {needsPractice && (
+                      <button
+                        type="button"
+                        data-tour="tour-practice-skip"
+                        className="mt-1 text-xs text-muted-foreground underline"
+                        onClick={() => setTaskIndex((index) => index + 1)}
+                      >
+                        {PRACTICE_SKIP_LABEL}
+                      </button>
+                    )}
+                  </div>
                 )}
                 <div className="mt-3 flex items-center justify-between gap-2">
                   <button

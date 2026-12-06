@@ -294,4 +294,149 @@ test.describe('Guided tour behaviour', () => {
     await group.locator('button:enabled').first().click();
     await expect(next).toBeEnabled();
   });
+  async function startPosPractice(page: Page): Promise<void> {
+    await answerDemo(page, () => true);
+    await signIn(page);
+    await page.goto(`${BASE}/pos`);
+    await expect(page.locator('html')).toHaveAttribute('data-demo', 'true');
+    await page.evaluate(() => {
+      for (const key of Object.keys(localStorage)) {
+        if (key.startsWith('flo-tour-progress:')) localStorage.removeItem(key);
+      }
+    });
+    await start(page, 'pos', 'practice');
+  }
+
+  async function reachStep(page: Page, title: string): Promise<void> {
+    const popover = popoverOf(page);
+    for (let i = 0; i < 8 && (await stepTitle(page)) !== title; i += 1) {
+      const counter = await popover.locator('p').first().innerText();
+      await popover.getByRole('button', { name: 'Next' }).click();
+      await expect(popover.locator('p').first()).not.toHaveText(counter, { timeout: 10_000 });
+    }
+    await expect(popover.locator('h2')).toHaveText(title);
+  }
+
+  test('Practice lists its tasks and ticks each one only when it really happened', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await startPosPractice(page);
+    const popover = popoverOf(page);
+    const next = popover.getByRole('button', { name: 'Next' });
+    const ticked = popover.locator('[data-tour="tour-practice-checklist"] [data-state="done"]');
+
+    await reachStep(page, 'Order type');
+    await page.locator('[data-tour="pos-order-types"] button:enabled').first().click();
+    await expect(next).toBeEnabled();
+    await next.click();
+
+    await reachStep(page, 'Add items');
+    await expect(next).toBeDisabled();
+    await page.getByTestId('pos-product-card').first().click();
+    await expect(page.getByTestId('cart-item')).toHaveCount(1);
+    await expect(next).toBeEnabled();
+    await next.click();
+
+    await reachStep(page, 'The cart');
+    const items = popover.locator('[data-tour="tour-practice-checklist"] li');
+    await expect(items).toHaveCount(2);
+    await expect(next).toBeDisabled();
+    await page.locator('[data-tour="pos-cart-plus"]').first().click();
+    await expect(ticked).toHaveCount(1);
+    await expect(next).toBeDisabled();
+    await page.getByTestId('cart-item-remove-btn').first().click();
+    await expect(page.getByTestId('cart-item')).toHaveCount(0);
+    await expect(ticked).toHaveCount(2);
+    await expect(next).toBeEnabled();
+  });
+
+  test('Skip this task lets a stuck learner move on', async ({ page }) => {
+    test.setTimeout(90_000);
+    await startPosPractice(page);
+    const popover = popoverOf(page);
+    const next = popover.getByRole('button', { name: 'Next' });
+    const skip = popover.getByRole('button', { name: 'Skip this task' });
+    await reachStep(page, 'Order type');
+    await expect(next).toBeDisabled();
+    await skip.click();
+    await expect(next).toBeEnabled();
+    await expect(skip).toHaveCount(0);
+    await next.click();
+    await reachStep(page, 'Add items');
+    await expect(next).toBeDisabled();
+  });
+
+  test('Practice closes the tour when the learner leaves the step page, and keeps its place', async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await startPosPractice(page);
+    await reachStep(page, 'Order type');
+    await page.locator('[data-tour="nav-orders"]').first().click();
+    await expect(page).toHaveURL(/\/orders/);
+    await expect(popoverOf(page)).toHaveCount(0);
+    const saved = await page.evaluate(
+      () => Object.entries(localStorage).find(([key]) => key.startsWith('flo-tour-progress:'))?.[1],
+    );
+    expect(saved).toBe('pos-order-types');
+
+    // Resuming from the other page navigates back to the saved step without aborting on stale ready state.
+    await start(page, 'pos', 'practice');
+    await expect(page).toHaveURL(/\/pos\/?$/);
+    await expect(popoverOf(page).locator('h2')).toHaveText('Order type');
+    await expect(popoverOf(page).getByRole('button', { name: 'Next' })).toBeDisabled();
+  });
+
+  test('Add items ticks when incrementing an existing cart item and on mobile with cart closed', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await answerDemo(page, () => true);
+    await signIn(page);
+    await page.goto(`${BASE}/pos`);
+    await expect(page.locator('html')).toHaveAttribute('data-demo', 'true');
+
+    // Pre-populate the cart with the first product before starting Practice.
+    const firstProduct = page.getByTestId('pos-product-card').first();
+    await firstProduct.click();
+    await expect(page.getByTestId('cart-item')).toHaveCount(1);
+
+    await page.evaluate(() => {
+      for (const key of Object.keys(localStorage)) {
+        if (key.startsWith('flo-tour-progress:')) localStorage.removeItem(key);
+      }
+    });
+    await start(page, 'pos', 'practice');
+    const popover = popoverOf(page);
+    const next = popover.getByRole('button', { name: 'Next' });
+
+    await reachStep(page, 'Order type');
+    await page.locator('[data-tour="pos-order-types"] button:enabled').first().click();
+    await expect(next).toBeEnabled();
+    await next.click();
+
+    await reachStep(page, 'Add items');
+    await expect(next).toBeDisabled();
+    // Clicking the same product increments its quantity without adding a new cart row.
+    await firstProduct.click();
+    await expect(page.getByTestId('cart-item')).toHaveCount(1);
+    await expect(page.getByTestId('cart-item-qty').first()).toHaveText('2');
+    await expect(next).toBeEnabled();
+    await page.keyboard.press('Escape');
+    await expect(popover).toHaveCount(0);
+
+    // On mobile (< md), the desktop cart is hidden and the drawer is closed; tapping a product still ticks.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(() => {
+      for (const key of Object.keys(localStorage)) {
+        if (key.startsWith('flo-tour-progress:')) localStorage.removeItem(key);
+      }
+    });
+    await start(page, 'pos', 'practice');
+    await reachStep(page, 'Add items');
+    await expect(next).toBeDisabled();
+    await firstProduct.click();
+    await expect(next).toBeEnabled();
+  });
 });

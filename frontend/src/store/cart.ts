@@ -10,6 +10,8 @@ export type CartOrderType = 'dine_in' | 'takeaway' | 'delivery' | 'online';
 
 interface CartState {
   items: CartItem[];
+  /** Monotonic count of successful addItem calls, used by guided tour Practice checks. */
+  addCount: number;
   orderType: CartOrderType;
   tableId: string | null;
   heldOrderId: string | null;
@@ -88,6 +90,7 @@ interface CartState {
 
 export const useCartStore = create<CartState>((set, get) => ({
   items: [],
+  addCount: 0,
   orderType: 'dine_in',
   tableId: null,
   heldOrderId: null,
@@ -134,10 +137,12 @@ export const useCartStore = create<CartState>((set, get) => ({
 
     if (existing) {
       set({
+        addCount: get().addCount + 1,
         items: items.map((i) => (i.id === itemId ? { ...i, quantity: i.quantity + quantity } : i)),
       });
     } else {
       set({
+        addCount: get().addCount + 1,
         items: [
           ...items,
           {

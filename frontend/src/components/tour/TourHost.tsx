@@ -9,6 +9,7 @@ import { useAuthStore } from '@/store/auth';
 import { usePosSettingsStore } from '@/store/pos-settings';
 import { tenantCan } from '@/lib/permissions';
 import { isDemoMode } from '@/lib/demo';
+import { canUseOnboardingForTenant } from '@/lib/onboarding';
 import { isTypingTarget } from '@/hooks/usePosKeyboardShortcuts';
 import { normalizePathname } from '@/lib/utils';
 import { getTour, tourForRoute, FULL_TOUR_ID } from '@/lib/tour/tours';
@@ -37,6 +38,7 @@ interface ActiveTour {
   title: string;
   tourId: string;
   userId: string;
+  demo: boolean;
   mode: TourMode;
   steps: TourStep[];
   index: number;
@@ -159,6 +161,7 @@ export function TourHost() {
           current.userId,
           current.tourId,
           finished ? null : current.steps[current.index].id,
+          current.demo,
         );
       }
       return null;
@@ -181,7 +184,7 @@ export function TourHost() {
       }
       if (index < 0) return current;
       if (index >= current.steps.length) {
-        writeProgress(current.userId, current.tourId, null);
+        writeProgress(current.userId, current.tourId, null, current.demo);
         return null;
       }
       return { ...current, index };
@@ -195,8 +198,9 @@ export function TourHost() {
       if (!tour) return;
       const steps = resolveSteps(tour, { ...ctxRef.current, demo: false });
       if (steps.length === 0) return;
+      const demo = isDemoMode();
       const userId = String(useAuthStore.getState().user?.id ?? '');
-      const saved = readProgress(userId, tour.id);
+      const saved = readProgress(userId, tour.id, demo);
       const savedIndex = saved ? steps.findIndex((s) => s.id === saved) : -1;
       directionRef.current = 1;
       setRect(null);
@@ -205,7 +209,8 @@ export function TourHost() {
         title: tour.title,
         tourId: tour.id,
         userId,
-        mode: effectiveMode(detail?.mode ?? 'explain', { ...ctxRef.current, demo: isDemoMode() }),
+        demo,
+        mode: effectiveMode(detail?.mode ?? 'explain', { ...ctxRef.current, demo }),
         steps,
         index: savedIndex > 0 ? savedIndex : 0,
       });
@@ -221,7 +226,7 @@ export function TourHost() {
     let cancelled = false;
     let timer: number | undefined;
     targetRef.current = null;
-    writeProgress(active.userId, active.tourId, step.id);
+    writeProgress(active.userId, active.tourId, step.id, active.demo);
 
     const sleep = (ms: number) =>
       new Promise<void>((resolve) => {
@@ -492,11 +497,14 @@ export function TourHost() {
 
 function TourOffer({ hidden }: { hidden: boolean }) {
   const t = useTranslations('tour');
-  const isOwner = useAuthStore((s) => s.currentTenant?.role === 'owner');
+  const currentTenant = useAuthStore((s) => s.currentTenant);
+  const isOwner = currentTenant?.role === 'owner';
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
     if (!isOwner) return;
+    // Yield first-login offering to GettingStartedHost when eligible so two banners never collide.
+    if (canUseOnboardingForTenant(currentTenant, isDemoMode())) return;
     let offered = true;
     try {
       offered = window.localStorage.getItem(OFFER_KEY) === 'true';
@@ -506,7 +514,7 @@ function TourOffer({ hidden }: { hidden: boolean }) {
     if (offered) return;
     const timer = window.setTimeout(() => setVisible(true), 1500);
     return () => window.clearTimeout(timer);
-  }, [isOwner]);
+  }, [currentTenant, isOwner]);
 
   const close = () => {
     try {

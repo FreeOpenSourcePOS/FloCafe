@@ -45,6 +45,7 @@ function createTranslatorsForLocale(bundle: LocaleBundle): SettingsTranslatorMap
     update: makeNamespaceTranslator('update'),
     productAnalytics: makeNamespaceTranslator('productAnalytics'),
     ai: makeNamespaceTranslator('ai'),
+    onboarding: makeNamespaceTranslator('onboarding'),
   };
 }
 
@@ -160,6 +161,7 @@ const enTranslators = createTranslatorsForLocale(enBundle);
   assertTopMatch('bill content', 'bill-content', 'receipts-printers');
   assertTopMatch('footer message', 'bill-content', 'receipts-printers');
   assertTopMatch('large bold order number', 'bill-content', 'receipts-printers');
+  assertTopMatch('quick tour', 'getting-started', 'store');
   assertTopMatch('subscription', 'subscription', 'store');
 
   const subscriptionResult = searchSettingsCatalog('subscription', enTranslators)[0];
@@ -200,6 +202,7 @@ const enTranslators = createTranslatorsForLocale(enBundle);
     canImportCustomers: false,
     canManageIntegrations: false,
     canManageAi: false,
+    canViewOnboarding: false,
   };
 
   assert.equal(searchSettingsCatalog('google contacts', enTranslators)[0]?.tab, 'customers');
@@ -222,6 +225,24 @@ const enTranslators = createTranslatorsForLocale(enBundle);
     searchSettingsCatalog('cloud privacy controls', enTranslators, restrictedPermissions),
     [],
     'Cloud privacy controls setting must be hidden when isOwner is false',
+  );
+  assert.deepEqual(
+    searchSettingsCatalog('quick tour', enTranslators, restrictedPermissions),
+    [],
+    'Getting Started replay setting must be hidden when canViewOnboarding is false (live cashier / demo non-POS)',
+  );
+  const demoCashierPermissions: SettingsPermissions = {
+    ...restrictedPermissions,
+    canViewOnboarding: true,
+  };
+  const demoCashierTourResults = searchSettingsCatalog(
+    'tour',
+    enTranslators,
+    demoCashierPermissions,
+  );
+  assert.ok(
+    demoCashierTourResults.some((r) => r.id === 'getting-started'),
+    'Getting Started replay setting must be searchable for Demo Mode POS staff even when isOwner is false',
   );
   assert.deepEqual(
     searchSettingsCatalog('gst', enTranslators, restrictedPermissions).filter(

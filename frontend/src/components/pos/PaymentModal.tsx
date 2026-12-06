@@ -92,6 +92,7 @@ import {
 import { isScheduledOrderEditLocked } from '@/lib/order-payment-state';
 import { ApproverSelect } from '@/components/ApproverSelect';
 import { useManagerApprovers } from '@/hooks/useManagerApprovers';
+import { dispatchDemoOnboardingSignal } from '@/lib/onboarding';
 
 interface Props {
   bill: Bill;
@@ -1845,6 +1846,7 @@ export default function PaymentModal({
       setPaidChangeAmount(settledChange);
       setPaidAmount(settledNow);
       setJustPaid(true);
+      dispatchDemoOnboardingSignal('demo_complete_payment');
     } catch (error: unknown) {
       const response = (
         error as {
@@ -2685,13 +2687,19 @@ export default function PaymentModal({
   return (
     <div
       ref={modalRef}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="payment-modal-title"
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-3"
     >
       <div className="flex h-[calc(100dvh-0px)] w-full flex-col overflow-hidden border-border bg-background shadow-2xl sm:h-[min(94dvh,920px)] sm:max-w-[min(1440px,calc(100vw-24px))] sm:rounded-2xl sm:border dark:border-white/12">
         {/* Compact Header */}
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-card/85 px-4 py-2.5 sm:px-5 [@media(max-height:660px)]:py-1.5 dark:bg-card/55">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
-            <h2 className="shrink-0 text-base font-bold tracking-tight text-foreground sm:text-lg">
+            <h2
+              id="payment-modal-title"
+              className="shrink-0 text-base font-bold tracking-tight text-foreground sm:text-lg"
+            >
               {t('payment')}
             </h2>
             <CheckoutHeaderChips chips={headerChips} />

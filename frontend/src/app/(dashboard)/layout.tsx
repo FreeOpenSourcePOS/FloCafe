@@ -12,6 +12,7 @@ import UpdateAvailableDialog from '@/components/updates/UpdateAvailableDialog';
 import ProductAnalyticsDialog from '@/components/analytics/ProductAnalyticsDialog';
 import DiagnosticsPromptCard from '@/components/support/DiagnosticsPromptCard';
 import ConnectPairingPrompt from '@/components/settings/ConnectPairingPrompt';
+import GettingStartedHost from '@/components/onboarding/GettingStartedHost';
 import { usePrinterStatusSync } from '@/hooks/usePrinter';
 import { useReceiptSettingsSync } from '@/hooks/useReceiptSettingsSync';
 import { normalizePathname } from '@/lib/utils';
@@ -121,11 +122,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   ? 'flex-1 min-h-0 flex flex-col overflow-hidden p-4'
                   : isSettings
                     ? 'flex-1 min-h-0 p-4 overflow-auto md:overflow-hidden min-w-0'
-                    : 'flex-1 p-4 overflow-auto min-w-0'
+                    : 'flex-1 min-h-0 p-4 overflow-auto min-w-0'
               }
             >
               {children}
             </div>
+            <GettingStartedHost />
             <StatusBar showUpdateBadge={false} />
           </SidebarInset>
         </div>

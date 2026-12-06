@@ -7007,7 +7007,7 @@ export default function SettingsPage() {
           <TabsContent value="mobile-access">
             {canManageMobileAccess ? (
               <SettingsTabShell title={t('tabMobileAccess')}>
-                {/* FloAdmin — reporting sync */}
+                {/* FloAdmin — cloud services */}
                 <div
                   data-setting-section="floadmin-reporting"
                   className="bg-card rounded-xl border border-border p-6 space-y-5"

@@ -60,6 +60,9 @@ export default function KeyboardShortcutsModal({ open, onClose }: Props) {
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="keyboard-shortcuts-modal-title"
       data-testid="keyboard-shortcuts-modal"
       className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
     >
@@ -70,7 +73,12 @@ export default function KeyboardShortcutsModal({ open, onClose }: Props) {
               <Keyboard size={18} />
             </div>
             <div>
-              <h2 className="text-base font-bold text-foreground">{t('keyboardShortcutsTitle')}</h2>
+              <h2
+                id="keyboard-shortcuts-modal-title"
+                className="text-base font-bold text-foreground"
+              >
+                {t('keyboardShortcutsTitle')}
+              </h2>
               <p className="text-xs text-muted-foreground">{t('keyboardShortcutsSubtitle')}</p>
             </div>
           </div>

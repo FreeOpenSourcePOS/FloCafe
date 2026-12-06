@@ -2,7 +2,10 @@
  * Whether the server behind this page is in Demo mode, and the browser half of the
  * virtual printer: in Demo mode nothing is sent to a physical printer.
  */
+import { clearDemoProgress } from './tour/engine';
+
 const STORAGE_KEY = 'flo-demo-mode';
+export const DEMO_ONBOARDING_KEY = 'flo-onboarding-demo-v1';
 
 function remembered(): boolean {
   try {
@@ -27,11 +30,21 @@ export function isDemoMode(): boolean {
 }
 
 export function setDemoMode(value: boolean): void {
+  const previous = isDemoMode();
   known = value;
   try {
     window.localStorage.setItem(STORAGE_KEY, String(value));
   } catch {
     // Without storage the answer is simply asked again after a reload.
+  }
+  if (previous && !value) {
+    try {
+      // Clear Demo walkthrough state on exit so re-entering Demo Mode triggers fresh guidance.
+      window.localStorage.removeItem(DEMO_ONBOARDING_KEY);
+    } catch {
+      // Ignore removal errors in restricted storage contexts.
+    }
+    clearDemoProgress();
   }
   for (const listener of listeners) listener();
 }

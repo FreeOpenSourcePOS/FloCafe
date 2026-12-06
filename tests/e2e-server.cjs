@@ -1,4 +1,5 @@
 /* Test-only dual-server bootstrap for Playwright. Keeps fixture data out of dev-server.js. */
+/* E2E_DEMO=1 serves the Demo environment with its sample seed instead of the fixture. */
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -6,6 +7,8 @@ const Module = require('module');
 const { createServer } = require('node:net');
 
 const testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-e2e-'));
+const demoRun = process.env.E2E_DEMO === '1';
+const userDataDir = demoRun ? path.join(testDir, 'demo-environment') : testDir;
 
 if (process.env.E2E_TASK_LOCAL_PORTS) {
   const baseUrl = process.env.E2E_BASE_URL;
@@ -42,10 +45,16 @@ process.env.NODE_ENV = 'test';
 const originalLoad = Module._load;
 Module._load = function (request, parent, isMain) {
   if (request === 'electron') {
-    return { app: { isPackaged: true, getPath: () => testDir, getVersion: () => 'e2e' } };
+    return { app: { isPackaged: true, getPath: () => userDataDir, getVersion: () => 'e2e' } };
   }
   return originalLoad.apply(this, arguments);
 };
+
+// Selected before any module reads a path, as main/early-startup.ts does.
+if (demoRun) {
+  require('../dist/main/demo/runtime').activateDemoRuntime(testDir);
+  require('../dist/main/demo/network-guard').installDemoNetworkGuard();
+}
 
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
@@ -278,6 +287,28 @@ function seedPosFixture() {
   ).run('e2e-customer', 'E2E Guest', '+66800000001', '+66', createdAt, createdAt);
 }
 
+function writeSampleDemoSeed() {
+  require('../dist/main/demo/seed').writeDemoSeed(userDataDir, {
+    version: 1,
+    kind: 'sample',
+    history: true,
+    staff: [],
+    tables: {},
+    settings: {
+      business_name: 'E2E Demo Cafe',
+      business_type: 'restaurant',
+      country: 'TH',
+      currency: 'THB',
+      timezone: 'Asia/Bangkok',
+      language: 'en',
+      billing_type: 'prepaid',
+      service_model: 'finedine',
+      tables_required: 'true',
+      kds_enabled: 'true',
+    },
+  });
+}
+
 let exitRequested = false;
 let shutdownRequested = false;
 const requestStop = createExitCodeAwareShutdown(
@@ -372,9 +403,14 @@ async function stop(exitCode = 0) {
     expectedPort(process.env.E2E_SERVER_APP_BASE_URL, 3003),
     'Server App',
   );
+  if (demoRun) writeSampleDemoSeed();
   await startStandaloneServers({
     initializeDatabase: initDatabase,
     prepare: () => {
+      if (demoRun) {
+        require('../dist/main/demo/seed').applyDemoSeed();
+        return;
+      }
       seedUser('e2e-owner', 'owner@flo.local', 'owner');
       seedUser('e2e-manager', 'manager@flo.local', 'manager');
       seedUser('e2e-server', 'server@flo.local', 'server');

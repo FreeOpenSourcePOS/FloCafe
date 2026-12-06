@@ -331,11 +331,21 @@ export function SplitCheckModal({
   ];
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[70] p-0 sm:p-4">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="split-check-modal-title"
+      className="fixed inset-0 bg-black/50 flex items-center justify-center z-[70] p-0 sm:p-4"
+    >
       <div className="bg-card border border-border/80 shadow-xl flex h-[100dvh] w-full max-w-[1400px] flex-col overflow-hidden sm:h-[95dvh] sm:rounded-2xl dark:border-white/10">
         <div className="px-5 py-4 border-b border-border/80 bg-card flex items-start justify-between gap-3 dark:border-white/10">
           <div className="min-w-0">
-            <h2 className="text-lg font-bold tracking-tight text-foreground">{t('splitCheck')}</h2>
+            <h2
+              id="split-check-modal-title"
+              className="text-lg font-bold tracking-tight text-foreground"
+            >
+              {t('splitCheck')}
+            </h2>
             <CheckoutHeaderChips chips={headerChips} className="mt-1.5" />
             <p className="mt-1.5 text-xs text-muted-foreground">
               {mode === 'guest' ? t('selectItemsHint') : t('splitCheckHint')}

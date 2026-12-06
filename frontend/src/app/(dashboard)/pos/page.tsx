@@ -73,6 +73,8 @@ import { useBarcodeScanner } from '@/hooks/useBarcodeScanner';
 import { usePosKeyboardShortcuts } from '@/hooks/usePosKeyboardShortcuts';
 import KeyboardShortcutsModal from '@/components/pos/KeyboardShortcutsModal';
 import { dispatchQuickSearchRequest } from '@/lib/quick-search';
+import { dispatchDemoOnboardingSignal } from '@/lib/onboarding';
+import { PosOnboardingSlot } from '@/components/onboarding/GettingStartedHost';
 import { useTranslations } from 'use-intl';
 import { Ltr } from '@/components/layout/Ltr';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
@@ -3589,6 +3591,7 @@ export default function POSPage() {
         });
       }
       setMobileCartOpen(false);
+      dispatchDemoOnboardingSignal('demo_complete_payment');
       returnToFloorAfterOrder();
       await refreshTables();
       void refreshScheduledOrders();
@@ -4854,7 +4857,7 @@ export default function POSPage() {
       )}
 
       {showFloor ? (
-        <div className="flex flex-1 min-h-0 overflow-hidden px-3 py-2 sm:px-4 sm:py-2.5">
+        <div className="flex flex-1 min-h-0 flex-col overflow-hidden px-3 py-2 sm:px-4 sm:py-2.5">
           <TableFloorView
             tables={tables}
             unsentItemCount={cart.itemCount()}
@@ -4876,27 +4879,31 @@ export default function POSPage() {
               setPosView('menu');
             }}
           />
+          <PosOnboardingSlot />
         </div>
       ) : (
         <div className="flex flex-1 min-h-0 overflow-hidden px-3 py-2 sm:px-4 sm:py-2.5 gap-3 sm:gap-4">
           {/* Product Grid — full width on mobile, flex-1 on desktop */}
           <div className="flex-1 min-w-0 h-full flex flex-col">
-            <ProductGrid
-              categories={categories}
-              products={products}
-              selectedCategory={selectedCategory}
-              setSelectedCategory={setSelectedCategory}
-              search={search}
-              setSearch={setSearch}
-              currency={currency}
-              onProductClick={handleProductClick}
-              onScannedVariant={handleScannedVariant}
-              onScaledProduct={(product, quantity) => cart.addItem(product, quantity)}
-              sidebarOpen={leftSidebarOpen}
-              categorySort={categorySort}
-              itemSort={itemSort}
-              collapseCategories
-            />
+            <div className="flex-1 min-h-0 flex flex-col">
+              <ProductGrid
+                categories={categories}
+                products={products}
+                selectedCategory={selectedCategory}
+                setSelectedCategory={setSelectedCategory}
+                search={search}
+                setSearch={setSearch}
+                currency={currency}
+                onProductClick={handleProductClick}
+                onScannedVariant={handleScannedVariant}
+                onScaledProduct={(product, quantity) => cart.addItem(product, quantity)}
+                sidebarOpen={leftSidebarOpen}
+                categorySort={categorySort}
+                itemSort={itemSort}
+                collapseCategories
+              />
+            </div>
+            <PosOnboardingSlot />
           </div>
 
           {/* Desktop Cart — always open, hidden on mobile */}
@@ -5124,10 +5131,17 @@ export default function POSPage() {
       )}
 
       {showCustomerPrompt && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="pos-customer-prompt-title"
+          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
+        >
           <div className="bg-card rounded-2xl p-5 w-full max-w-sm">
             <div className="flex justify-between items-center mb-4">
-              <h3 className="text-lg font-bold">{t('selectCustomer')}</h3>
+              <h3 id="pos-customer-prompt-title" className="text-lg font-bold">
+                {t('selectCustomer')}
+              </h3>
               <button
                 onClick={() => setShowCustomerPrompt(false)}
                 className="touch-target rounded-full text-gray-400 hover:text-muted-foreground active:bg-muted"

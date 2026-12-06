@@ -9,6 +9,7 @@ export interface TourContext {
 }
 
 export const PROGRESS_KEY = 'flo-tour-progress';
+export const DEMO_PROGRESS_KEY_PREFIX = `${PROGRESS_KEY}:demo:`;
 export const OFFER_KEY = 'flo-tour-offered';
 export const START_EVENT = 'flo:start-tour';
 
@@ -73,24 +74,57 @@ export function startTour(id: string, mode: TourMode = 'explain'): void {
   window.dispatchEvent(new CustomEvent(START_EVENT, { detail: { id, mode } }));
 }
 
-function progressKey(userId: string, tourId: string): string {
-  return `${PROGRESS_KEY}:${userId}:${tourId}`;
+function progressKey(userId: string, tourId: string, demo = false): string {
+  return demo
+    ? `${DEMO_PROGRESS_KEY_PREFIX}${userId}:${tourId}`
+    : `${PROGRESS_KEY}:${userId}:${tourId}`;
 }
 
 /** Saved step id for this user and tour, or null. */
-export function readProgress(userId: string, tourId: string): string | null {
+export function readProgress(userId: string, tourId: string, demo = false): string | null {
   try {
-    return window.localStorage.getItem(progressKey(userId, tourId));
+    return window.localStorage.getItem(progressKey(userId, tourId, demo));
   } catch {
     return null;
   }
 }
 
-export function writeProgress(userId: string, tourId: string, stepId: string | null): void {
+export function writeProgress(
+  userId: string,
+  tourId: string,
+  stepId: string | null,
+  demo = false,
+): void {
   try {
-    if (stepId) window.localStorage.setItem(progressKey(userId, tourId), stepId);
-    else window.localStorage.removeItem(progressKey(userId, tourId));
+    if (stepId) window.localStorage.setItem(progressKey(userId, tourId, demo), stepId);
+    else window.localStorage.removeItem(progressKey(userId, tourId, demo));
   } catch {
     // Progress is a convenience; without storage the tour starts from the top.
+  }
+}
+
+export function clearDemoProgress(
+  storage?: {
+    length?: number;
+    key?: (index: number) => string | null;
+    removeItem: (key: string) => void;
+  } | null,
+): void {
+  try {
+    const store =
+      storage !== undefined ? storage : typeof window !== 'undefined' ? window.localStorage : null;
+    if (!store || typeof store.length !== 'number' || typeof store.key !== 'function') return;
+    const keys: string[] = [];
+    for (let i = 0; i < store.length; i += 1) {
+      const key = store.key(i);
+      if (key && key.startsWith(DEMO_PROGRESS_KEY_PREFIX)) {
+        keys.push(key);
+      }
+    }
+    for (const key of keys) {
+      store.removeItem(key);
+    }
+  } catch {
+    // Progress is a convenience; ignore storage errors in restricted contexts.
   }
 }

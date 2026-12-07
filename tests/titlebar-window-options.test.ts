@@ -31,6 +31,17 @@ class FakeBrowserWindow {
   constructor(public readonly options: any) {}
 }
 
+const originalBackgroundLaunch = process.env.FLOCAFE_BACKGROUND_LAUNCH;
+delete process.env.FLOCAFE_BACKGROUND_LAUNCH;
+const restoreBackgroundLaunchEnv = () => {
+  if (originalBackgroundLaunch !== undefined) {
+    process.env.FLOCAFE_BACKGROUND_LAUNCH = originalBackgroundLaunch;
+  } else {
+    delete process.env.FLOCAFE_BACKGROUND_LAUNCH;
+  }
+};
+process.once('exit', restoreBackgroundLaunchEnv);
+
 const macMainWindow = createMainWindow(FakeBrowserWindow as any, '/tmp/preload.js', 'darwin');
 const windowsMainWindow = createMainWindow(FakeBrowserWindow as any, '/tmp/preload.js', 'win32');
 const linuxMainWindow = createMainWindow(FakeBrowserWindow as any, '/tmp/preload.js', 'linux');
@@ -578,5 +589,14 @@ assert.equal(applyBackgroundLaunchAppPolicy(fakeApp, 'linux', bgEnv), true);
 assert.equal(dockHideCalls, 0, 'dock.hide() is macOS-only');
 assert.equal(applyBackgroundLaunchAppPolicy(fakeApp, 'darwin', bgEnv), true);
 assert.equal(dockHideCalls, 1, 'FLOCAFE_BACKGROUND_LAUNCH=1 hides macOS dock icon');
+
+try {
+  process.env.FLOCAFE_BACKGROUND_LAUNCH = '1';
+  const bgPrintPopup = localWindowOpenHandler({ url: 'about:blank' });
+  assert.equal(bgPrintPopup?.action, 'allow');
+  assert.equal(bgPrintPopup?.overrideBrowserWindowOptions.show, false);
+} finally {
+  restoreBackgroundLaunchEnv();
+}
 
 console.log('FLOCAFE_BACKGROUND_LAUNCH=1 window and dock behavior verified.');

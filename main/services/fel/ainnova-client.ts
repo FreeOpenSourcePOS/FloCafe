@@ -47,6 +47,14 @@ function parametros(entries: Array<[string, string]>): string {
     .join('');
 }
 
+/** Ainnova decodes the body as Latin-1 whatever charset is declared, so non-ASCII travels as JSON escapes. */
+function asciiJson(value: unknown): string {
+  return JSON.stringify(value).replace(
+    /[\u0080-\uffff]/g,
+    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  );
+}
+
 function str(value: unknown): string {
   return typeof value === 'string' ? value : value == null ? '' : String(value);
 }
@@ -149,7 +157,7 @@ export async function generaDte(
       ['TipoRespuesta', 'R'],
       ['OPCION', 'GeneraDTE'],
     ],
-    JSON.stringify({ DocElectronico: doc }),
+    asciiJson({ DocElectronico: doc }),
     timeoutMs,
     signal,
   );

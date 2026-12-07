@@ -24,6 +24,7 @@ const auth: AinnovaAuth = {
 const header = { nitEmisor: '1234567', establecimiento: 1, tipoDoc: 1, maquina: '1' };
 const doc = {
   Encabezado: { InfoDoc: { Referencia: 'FC-abc12345-7-0' } },
+  Detalles: { Productos: [{ Descripcion: 'Té café ñandú €' }] },
 } as unknown as DocElectronico;
 const anulaParams = {
   nitEmisor: '1234567',
@@ -102,10 +103,15 @@ async function main(): Promise<void> {
     'raw text content type, as Ainnova documents for the body',
   );
   assertEqualOrThrow(
-    captured!.body,
+    JSON.stringify(JSON.parse(captured!.body)),
     JSON.stringify({ DocElectronico: doc }),
     'body is the document',
   );
+  assertOrThrow(
+    [...Buffer.from(captured!.body, 'utf8')].every((byte) => byte < 0x80),
+    'body is pure ASCII: Ainnova reads it as Latin-1, so accents travel as JSON escapes',
+  );
+  assertOrThrow(captured!.body.includes('T\\u00e9'), 'é is sent as a \\u00e9 escape');
   assertEqualOrThrow(
     JSON.stringify(ok),
     JSON.stringify({

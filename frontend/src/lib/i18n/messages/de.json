@@ -4652,7 +4652,7 @@
     "recipeCheckMenuGapsTitle": "Menülücken prüfen",
     "recipeCheckMenuGapsDesc": "Fehlende Preise, Beschreibungen, Kategorien oder Zusätze prüfen",
     "recipeDraftReceiptFooterTitle": "Belegfußzeile entwerfen",
-    "recipeDraftReceiptFooterDesc": "Lokalisierte Kopf- oder Fußzeilentexte für Belege formulieren",
+    "recipeDraftReceiptFooterDesc": "Lokalisierte Fußzeilentexte für Belege formulieren",
     "recipeSummarizeSalesTitle": "Umsätze zusammenfassen",
     "recipeSummarizeSalesDesc": "Aktuelle Umsatztrends und meistverkaufte Artikel prüfen",
     "recipeAuditAllergensTitle": "Allergene prüfen",

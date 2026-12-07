@@ -4652,7 +4652,7 @@
     "recipeCheckMenuGapsTitle": "Verificar lacunas do cardápio",
     "recipeCheckMenuGapsDesc": "Auditar preços, descrições, categorias ou adicionais ausentes",
     "recipeDraftReceiptFooterTitle": "Redigir rodapé do recibo",
-    "recipeDraftReceiptFooterDesc": "Escrever texto localizado para cabeçalho ou rodapé do recibo",
+    "recipeDraftReceiptFooterDesc": "Escrever texto localizado para o rodapé do recibo",
     "recipeSummarizeSalesTitle": "Resumir vendas",
     "recipeSummarizeSalesDesc": "Analisar tendências recentes de vendas e itens mais pedidos",
     "recipeAuditAllergensTitle": "Auditar alérgenos",

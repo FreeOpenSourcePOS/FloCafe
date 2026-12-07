@@ -84,9 +84,9 @@ export const AI_SLASH_RECIPES: readonly AiRecipe[] = [
     descriptionKey: 'recipeDraftReceiptFooterDesc',
     tool: 'settings.text.propose',
     requiredPermissions: ['ai.use', 'settings.manage'],
-    keywords: ['receipt', 'footer', 'header', 'bill', 'print', 'settings', 'copy'],
+    keywords: ['receipt', 'footer', 'bill', 'print', 'settings', 'copy'],
     prompt:
-      '[Recipe: /draft-receipt-footer] Draft concise, welcoming receipt header and footer copy suitable for thermal paper width. Keep it under 1000 characters and propose the update via settings.text.propose for review.',
+      '[Recipe: /draft-receipt-footer] Draft concise, welcoming receipt footer copy suitable for thermal paper width. Keep it under 1000 characters and propose the update via settings.text.propose for review.',
   },
   {
     id: 'summarize-sales',

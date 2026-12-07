@@ -4652,7 +4652,7 @@
     "recipeCheckMenuGapsTitle": "Revisar huecos del menú",
     "recipeCheckMenuGapsDesc": "Auditar precios, descripciones, categorías o complementos faltantes",
     "recipeDraftReceiptFooterTitle": "Redactar pie de recibo",
-    "recipeDraftReceiptFooterDesc": "Escribir texto localizado para encabezado o pie del recibo",
+    "recipeDraftReceiptFooterDesc": "Escribir texto localizado para el pie del recibo",
     "recipeSummarizeSalesTitle": "Resumir ventas",
     "recipeSummarizeSalesDesc": "Revisar tendencias recientes de ventas y artículos más vendidos",
     "recipeAuditAllergensTitle": "Auditar alérgenos",

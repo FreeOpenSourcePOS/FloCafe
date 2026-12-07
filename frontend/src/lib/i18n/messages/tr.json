@@ -4652,7 +4652,7 @@
     "recipeCheckMenuGapsTitle": "Menü eksiklerini kontrol et",
     "recipeCheckMenuGapsDesc": "Eksik fiyat, açıklama, kategori veya eklentileri denetle",
     "recipeDraftReceiptFooterTitle": "Fiş alt bilgisi taslağı hazırla",
-    "recipeDraftReceiptFooterDesc": "Yerelleştirilmiş fiş üst veya alt bilgi metni yaz",
+    "recipeDraftReceiptFooterDesc": "Yerelleştirilmiş fiş alt bilgi metni yaz",
     "recipeSummarizeSalesTitle": "Satışları özetle",
     "recipeSummarizeSalesDesc": "Son satış eğilimlerini ve en çok satan ürünleri incele",
     "recipeAuditAllergensTitle": "Alerjenleri denetle",

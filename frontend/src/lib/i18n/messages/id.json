@@ -4652,7 +4652,7 @@
     "recipeCheckMenuGapsTitle": "Periksa celah menu",
     "recipeCheckMenuGapsDesc": "Audit harga, deskripsi, kategori, atau tambahan yang kosong",
     "recipeDraftReceiptFooterTitle": "Susun footer struk",
-    "recipeDraftReceiptFooterDesc": "Tulis teks header atau footer struk yang sesuai bahasa lokal",
+    "recipeDraftReceiptFooterDesc": "Tulis teks footer struk yang sesuai bahasa lokal",
     "recipeSummarizeSalesTitle": "Ringkas penjualan",
     "recipeSummarizeSalesDesc": "Tinjau tren penjualan terbaru dan item terlaris",
     "recipeAuditAllergensTitle": "Audit alergen",

@@ -4652,7 +4652,7 @@
     "recipeCheckMenuGapsTitle": "메뉴 누락 항목 점검",
     "recipeCheckMenuGapsDesc": "누락된 가격, 설명, 카테고리, 추가 옵션을 점검합니다",
     "recipeDraftReceiptFooterTitle": "영수증 하단 문구 작성",
-    "recipeDraftReceiptFooterDesc": "매장 언어에 맞는 영수증 상단·하단 문구를 작성합니다",
+    "recipeDraftReceiptFooterDesc": "매장 언어에 맞는 영수증 하단 문구를 작성합니다",
     "recipeSummarizeSalesTitle": "매출 요약",
     "recipeSummarizeSalesDesc": "최근 매출 추이와 인기 메뉴를 검토합니다",
     "recipeAuditAllergensTitle": "알레르기 유발 성분 점검",

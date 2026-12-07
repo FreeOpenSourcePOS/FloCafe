@@ -4652,7 +4652,7 @@
     "recipeCheckMenuGapsTitle": "Suriin ang kulang sa menu",
     "recipeCheckMenuGapsDesc": "Suriin ang kulang na presyo, paglalarawan, kategorya, o add-on",
     "recipeDraftReceiptFooterTitle": "Gumawa ng footer ng resibo",
-    "recipeDraftReceiptFooterDesc": "Sumulat ng naka-localize na header o footer ng resibo",
+    "recipeDraftReceiptFooterDesc": "Sumulat ng naka-localize na footer ng resibo",
     "recipeSummarizeSalesTitle": "Ibuod ang benta",
     "recipeSummarizeSalesDesc": "Repasuhin ang kamakailang takbo ng benta at nangungunang item",
     "recipeAuditAllergensTitle": "Suriin ang mga allergen",

@@ -558,6 +558,11 @@ async function runPureLogicTests() {
     ['draft-receipt-footer'],
   );
   assert.deepStrictEqual(
+    matchSlashRecipes(allRecipes, '/header'),
+    [],
+    'Unsupported receipt header keyword must not match /draft-receipt-footer',
+  );
+  assert.deepStrictEqual(
     matchSlashRecipes(allRecipes, '/revenue').map((r) => r.id),
     ['summarize-sales'],
   );
@@ -594,6 +599,17 @@ async function runPureLogicTests() {
     expandSlashCommandInput('/draft-receipt-footer', getPermittedRecipes(catalogOnlyTenant)),
     '/draft-receipt-footer',
     'Unpermitted slash command is not expanded',
+  );
+  const receiptFooterPrompt = expandSlashCommandInput('/draft-receipt-footer', allRecipes);
+  assert.ok(
+    receiptFooterPrompt.startsWith('[Recipe: /draft-receipt-footer]') &&
+      receiptFooterPrompt.includes('receipt footer copy'),
+    '/draft-receipt-footer emits receipt footer guidance',
+  );
+  assert.strictEqual(
+    /\bheader\b/i.test(receiptFooterPrompt),
+    false,
+    '/draft-receipt-footer prompt must not request unsupported receipt header copy',
   );
   assert.strictEqual(
     expandSlashCommandInput('  plain question  ', allRecipes),

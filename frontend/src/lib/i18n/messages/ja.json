@@ -4652,7 +4652,7 @@
     "recipeCheckMenuGapsTitle": "メニューの抜け漏れを確認",
     "recipeCheckMenuGapsDesc": "価格・説明・カテゴリ・トッピングの未設定を点検します",
     "recipeDraftReceiptFooterTitle": "レシートフッターを作成",
-    "recipeDraftReceiptFooterDesc": "店舗言語に合わせたレシートのヘッダー・フッター文を作成します",
+    "recipeDraftReceiptFooterDesc": "店舗言語に合わせたレシートのフッター文を作成します",
     "recipeSummarizeSalesTitle": "売上を要約",
     "recipeSummarizeSalesDesc": "最近の売上傾向と人気商品を確認します",
     "recipeAuditAllergensTitle": "アレルゲンを点検",

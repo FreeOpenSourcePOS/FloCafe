@@ -4652,7 +4652,7 @@
     "recipeCheckMenuGapsTitle": "檢查菜單缺漏",
     "recipeCheckMenuGapsDesc": "盤點缺少價格、描述、分類或加購項目的商品",
     "recipeDraftReceiptFooterTitle": "起草收據頁尾",
-    "recipeDraftReceiptFooterDesc": "撰寫符合在地語境的收據頁首或頁尾文案",
+    "recipeDraftReceiptFooterDesc": "撰寫符合在地語境的收據頁尾文案",
     "recipeSummarizeSalesTitle": "彙整銷售概況",
     "recipeSummarizeSalesDesc": "檢視近期銷售趨勢與熱銷品項",
     "recipeAuditAllergensTitle": "稽核過敏原資訊",

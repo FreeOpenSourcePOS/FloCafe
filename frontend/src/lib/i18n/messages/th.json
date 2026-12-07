@@ -4652,7 +4652,7 @@
     "recipeCheckMenuGapsTitle": "ตรวจสอบข้อมูลเมนูที่ขาด",
     "recipeCheckMenuGapsDesc": "ตรวจสอบราคา คำอธิบาย หมวดหมู่ หรือตัวเลือกเสริมที่ยังว่าง",
     "recipeDraftReceiptFooterTitle": "ร่างข้อความท้ายใบเสร็จ",
-    "recipeDraftReceiptFooterDesc": "เขียนข้อความส่วนหัวหรือส่วนท้ายใบเสร็จให้เหมาะกับภาษาของร้าน",
+    "recipeDraftReceiptFooterDesc": "เขียนข้อความส่วนท้ายใบเสร็จให้เหมาะกับภาษาของร้าน",
     "recipeSummarizeSalesTitle": "สรุปยอดขาย",
     "recipeSummarizeSalesDesc": "ทบทวนแนวโน้มยอดขายล่าสุดและเมนูขายดี",
     "recipeAuditAllergensTitle": "ตรวจสอบสารก่อภูมิแพ้",

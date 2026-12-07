@@ -4652,7 +4652,7 @@
     "recipeCheckMenuGapsTitle": "فحص نواقص القائمة",
     "recipeCheckMenuGapsDesc": "تدقيق الأسعار والأوصاف والفئات والإضافات المفقودة",
     "recipeDraftReceiptFooterTitle": "صياغة تذييل الإيصال",
-    "recipeDraftReceiptFooterDesc": "كتابة نص رأس أو تذييل الإيصال بلغة المتجر",
+    "recipeDraftReceiptFooterDesc": "كتابة نص تذييل الإيصال بلغة المتجر",
     "recipeSummarizeSalesTitle": "تلخيص المبيعات",
     "recipeSummarizeSalesDesc": "مراجعة اتجاهات المبيعات الأخيرة والأصناف الأكثر طلباً",
     "recipeAuditAllergensTitle": "تدقيق مسببات الحساسية",

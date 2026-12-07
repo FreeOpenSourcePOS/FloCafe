@@ -4652,7 +4652,7 @@
     "recipeCheckMenuGapsTitle": "Check menu gaps",
     "recipeCheckMenuGapsDesc": "Audit missing prices, descriptions, categories, or add-ons",
     "recipeDraftReceiptFooterTitle": "Draft receipt footer",
-    "recipeDraftReceiptFooterDesc": "Write localized receipt header or footer copy",
+    "recipeDraftReceiptFooterDesc": "Write localized receipt footer copy",
     "recipeSummarizeSalesTitle": "Summarize sales",
     "recipeSummarizeSalesDesc": "Review recent sales trends and top items",
     "recipeAuditAllergensTitle": "Audit allergens",

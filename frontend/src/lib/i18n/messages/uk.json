@@ -4652,7 +4652,7 @@
     "recipeCheckMenuGapsTitle": "Перевірити прогалини в меню",
     "recipeCheckMenuGapsDesc": "Знайти відсутні ціни, описи, категорії або додатки",
     "recipeDraftReceiptFooterTitle": "Скласти підвал чека",
-    "recipeDraftReceiptFooterDesc": "Написати локалізований текст шапки або підвалу чека",
+    "recipeDraftReceiptFooterDesc": "Написати локалізований текст підвалу чека",
     "recipeSummarizeSalesTitle": "Підсумок продажів",
     "recipeSummarizeSalesDesc": "Переглянути останні тенденції продажів і найпопулярніші позиції",
     "recipeAuditAllergensTitle": "Перевірити алергени",

@@ -4652,7 +4652,7 @@
     "recipeCheckMenuGapsTitle": "Vérifier les lacunes du menu",
     "recipeCheckMenuGapsDesc": "Auditer les prix, descriptions, catégories ou suppléments manquants",
     "recipeDraftReceiptFooterTitle": "Rédiger le pied de reçu",
-    "recipeDraftReceiptFooterDesc": "Écrire un texte localisé pour l’en-tête ou le pied de reçu",
+    "recipeDraftReceiptFooterDesc": "Écrire un texte localisé pour le pied de reçu",
     "recipeSummarizeSalesTitle": "Résumer les ventes",
     "recipeSummarizeSalesDesc": "Examiner les tendances récentes et les articles les plus vendus",
     "recipeAuditAllergensTitle": "Auditer les allergènes",

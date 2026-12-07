@@ -384,9 +384,15 @@ export function generateBillHtml(
   const items = itemsBlock?.rows ?? [];
   const itemisedCharges = receiptChargeLines(totals?.chargesBreakdown);
   const itemisedChargeIds = new Set(itemisedCharges.map((charge) => charge.id));
-  const fmtAmount = (value: number) => formatAmount(value, tenant, trimDecimals);
+  const fmtAmount = (value: number) => escapeHtml(formatAmount(value, tenant, trimDecimals));
   const fmtQuantity = (value: number) =>
-    formatNumberForTenant(Number(value) || 0, tenant.country, { digits: tenant.number_digits });
+    escapeHtml(
+      formatNumberForTenant(Number(value) || 0, tenant.country, { digits: tenant.number_digits }),
+    );
+  const safeLogo =
+    header?.logo && /^data:image\/(?:png|jpe?g|webp|gif);base64,[a-z0-9+/=\s]+$/i.test(header.logo)
+      ? header.logo
+      : null;
 
   const hasTax = totals?.tax != null || (breakdown != null && breakdown.lines.length > 0);
   const largeOrderNumber =
@@ -395,7 +401,7 @@ export function generateBillHtml(
       : '';
 
   return `<!DOCTYPE html>
-<html lang="${localeTag}" dir="${dir}">
+<html lang="${escapeHtml(localeTag)}" dir="${escapeHtml(dir)}">
 <head>
   <meta charset="utf-8">
   <title>${escapeHtml(invoiceNumberLabel)} ${escapeHtml(meta?.invoiceNumber.text ?? '')}</title>
@@ -413,7 +419,7 @@ export function generateBillHtml(
     ${messages?.onlineOrderBanner ? `<div class="online-order-banner">${escapeHtml(messages.onlineOrderBanner.label.primary)}${messages.onlineOrderBanner.platform.text ? `<div class="online-order-detail">${escapeHtml(messages.onlineOrderBanner.platform.text)}</div>` : ''}${messages.onlineOrderBanner.externalOrderId.text ? `<div class="online-order-detail">#${escapeHtml(messages.onlineOrderBanner.externalOrderId.text)}</div>` : ''}</div>` : ''}
     <!-- Header -->
     <div class="header">
-      ${header?.logo && header.logo.startsWith('data:image/') ? `<div class="logo-container"><img class="receipt-logo" src="${escapeHtml(header.logo)}" alt="Logo" /></div>` : ''}
+      ${safeLogo ? `<div class="logo-container"><img class="receipt-logo" src="${escapeHtml(safeLogo)}" alt="Logo" /></div>` : ''}
       ${header?.name ? `<h1>${escapeHtml(header.name.text)}</h1>` : ''}
       ${header?.address ? `<p>${escapeHtml(header.address.text).replace(/\n/g, '<br>')}</p>` : ''}
       ${header?.phone && header.phoneLabel ? `<p>${escapeHtml(header.phoneLabel.primary)}: ${directionalValue(header.phone, base)}</p>` : ''}

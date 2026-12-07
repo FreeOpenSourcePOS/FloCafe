@@ -4023,45 +4023,57 @@ class GoogleDriveService {
       let redirectUri = '';
       let abort = () => {};
       let server: http.Server;
-      const finish = (fn: () => void) => {
+      const finish = (fn: () => void, forceClose = true) => {
         if (settled) return;
         settled = true;
         clearTimeout(timeout);
         signal?.removeEventListener('abort', abort);
         try {
           server.close();
+          if (forceClose) server.closeAllConnections?.();
+          else server.closeIdleConnections?.();
         } catch {}
         fn();
       };
       abort = () => finish(() => reject(createDriveShutdownError('Google Drive connection')));
       server = http.createServer((req, res) => {
+        if (settled) {
+          res.writeHead(409, { Connection: 'close' }).end();
+          return;
+        }
         let requestUrl: URL;
         try {
           requestUrl = new URL(req.url || '/', 'http://127.0.0.1');
         } catch {
-          res.writeHead(400).end();
+          res.writeHead(400, { Connection: 'close' }).end();
           return;
         }
         if (req.method !== 'GET' || requestUrl.pathname !== '/oauth2callback') {
-          res.writeHead(404).end();
+          res.writeHead(404, { Connection: 'close' }).end();
           return;
         }
-        const returnedState = requestUrl.searchParams.get('state') || '';
+        const returnedState = Buffer.from(requestUrl.searchParams.get('state') || '');
+        const expectedState = Buffer.from(state);
         const code = requestUrl.searchParams.get('code');
         const error = requestUrl.searchParams.get('error');
         const stateMatches =
-          returnedState.length === state.length &&
-          crypto.timingSafeEqual(Buffer.from(returnedState), Buffer.from(state));
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+          returnedState.length === expectedState.length &&
+          crypto.timingSafeEqual(returnedState, expectedState);
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+          Connection: 'close',
+        });
         res.end(
           error || !code || !stateMatches
             ? '<html><body>Google Drive connection failed. Close this window and return to FloCafe.</body></html>'
             : '<html><body>Google Drive connected. Close this window and return to FloCafe.</body></html>',
         );
-        if (error) return finish(() => reject(createDriveError('reauth_required')));
+        if (error) return finish(() => reject(createDriveError('reauth_required')), false);
         if (!code || !stateMatches)
-          return finish(() => reject(createDriveError('reauth_required')));
-        finish(() => resolve({ code, redirectUri, verifier: pkce.verifier }));
+          return finish(() => reject(createDriveError('reauth_required')), false);
+        finish(() => resolve({ code, redirectUri, verifier: pkce.verifier }), false);
       });
       const timeout = setTimeout(
         () => finish(() => reject(createDriveError('reauth_required'))),

@@ -13,6 +13,11 @@ process.env.NODE_ENV = 'test';
 const { assertOrThrow, assertEqualOrThrow } = require('./helpers/test-setup');
 const { Gateway } = require('../gateway/src/server');
 const { loadConfig } = require('../gateway/src/config');
+const {
+  checkDns,
+  createSafeTlsLookup,
+  isPublicProbeAddress,
+} = require('../gateway/src/domain-check');
 const { PENDING_CLAIM_TTL_MS, StoreRegistry } = require('../gateway/src/store');
 const { WebhookRelay } = require('../gateway/src/webhooks');
 
@@ -741,6 +746,79 @@ async function main() {
     'WebhookRelay startup ignores non-directory entries like .DS_Store',
   );
   fs.rmSync(webhookDir, { recursive: true, force: true });
+
+  // Domain verification rejects mixed public+private A/AAAA records and blocks non-public TLS probe targets.
+  {
+    const cfg = loadConfig({
+      GATEWAY_HOST: 'gw.example.test',
+      GATEWAY_PUBLIC_IPS: '93.184.216.34',
+    });
+    const probeStore = {
+      id: '0123456789abcdef',
+      secret_hash: '0'.repeat(64),
+      domain: 'mixed.example.test',
+      txt_token: 'verify-tok-1',
+      dns: 'pending' as const,
+      tls: 'unknown' as const,
+      checked_at: null,
+      detail: null,
+      created_at: new Date().toISOString(),
+    };
+    const mixedDns = await checkDns(probeStore, cfg, {
+      resolveCname: async () => [],
+      resolveTxt: async () => [['flo-verify=verify-tok-1']],
+      resolve4: async () => ['93.184.216.34', '127.0.0.1'],
+      resolve6: async () => [],
+    });
+    assertEqualOrThrow(
+      mixedDns.state,
+      'failed',
+      'checkDns refuses domains with mixed gateway and non-gateway A records',
+    );
+    assertEqualOrThrow(mixedDns.detail, 'cname_missing', 'mixed records fail pointing check');
+
+    const purePublicDns = await checkDns(probeStore, cfg, {
+      resolveCname: async () => [],
+      resolveTxt: async () => [['flo-verify=verify-tok-1']],
+      resolve4: async () => ['93.184.216.34'],
+      resolve6: async () => [],
+    });
+    assertEqualOrThrow(purePublicDns.state, 'ok', 'pure gateway public IP record passes checkDns');
+
+    for (const privateAddr of [
+      '127.0.0.1',
+      '10.0.0.1',
+      '169.254.169.254',
+      '192.168.1.1',
+      '::1',
+      'fc00::1',
+      '::ffff:127.0.0.1',
+      '::ffff:169.254.169.254',
+    ]) {
+      assertEqualOrThrow(
+        isPublicProbeAddress(privateAddr),
+        false,
+        `TLS probe rejects non-public IP ${privateAddr}`,
+      );
+    }
+    assertEqualOrThrow(isPublicProbeAddress('93.184.216.34'), true, 'public IPv4 is allowed');
+
+    const safeLookup = createSafeTlsLookup(['93.184.216.34']);
+    const loopbackErr = await new Promise<Error | null>((resolve) => {
+      safeLookup('127.0.0.1', { all: true }, (err: Error | null) => resolve(err));
+    });
+    assertOrThrow(
+      loopbackErr instanceof Error,
+      'createSafeTlsLookup rejects loopback targets before TLS connect',
+    );
+    const unpinnedErr = await new Promise<Error | null>((resolve) => {
+      safeLookup('1.1.1.1', { all: true }, (err: Error | null) => resolve(err));
+    });
+    assertOrThrow(
+      unpinnedErr instanceof Error,
+      'createSafeTlsLookup rejects public IPs outside configured GATEWAY_PUBLIC_IPS',
+    );
+  }
 
   console.log('Hosted gateway tests passed');
   process.exit(0);

@@ -143,6 +143,7 @@ export function getPopupWindowOptions(isBlank: boolean): BrowserWindowConstructo
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
     },
   };
 }
@@ -155,6 +156,7 @@ export function getKdsWindowOptions(): BrowserWindowConstructorOptions {
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
     },
   };
 }
@@ -222,10 +224,14 @@ export function createMainWindowWillNavigateHandler(
 
 export interface ChildWindowWebContentsTarget {
   setWindowOpenHandler: (handler: (details: { url: string }) => { action: 'deny' }) => void;
-  on: (
+  on(
     event: 'will-navigate',
     listener: (event: { preventDefault: () => void }, url: string) => void,
-  ) => unknown;
+  ): unknown;
+  on(
+    event: 'will-redirect',
+    listener: (event: { preventDefault: () => void }, url: string) => void,
+  ): unknown;
 }
 
 export interface ParentWebContentsTarget {
@@ -247,5 +253,6 @@ export function attachChildWindowLifecycleGuards(
   parentWebContents.on('did-create-window', (childWindow) => {
     childWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     childWindow.webContents.on('will-navigate', willNavigateHandler);
+    childWindow.webContents.on('will-redirect', willNavigateHandler);
   });
 }

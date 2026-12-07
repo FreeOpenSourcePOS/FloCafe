@@ -119,6 +119,7 @@ export async function renderHtmlToPdfBuffer(input: {
   webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   const onWillNavigate = (event: Electron.Event) => event.preventDefault();
   webContents.on('will-navigate', onWillNavigate);
+  webContents.on('will-redirect', onWillNavigate);
 
   let timeoutId: ReturnType<typeof setTimeout> | null = null;
   let onRenderProcessGone:
@@ -148,6 +149,7 @@ export async function renderHtmlToPdfBuffer(input: {
       try {
         if (!pdfWindow.isDestroyed()) {
           webContents.removeListener('will-navigate', onWillNavigate);
+          webContents.removeListener('will-redirect', onWillNavigate);
         }
       } catch {}
       hasWillNavigateListener = false;

@@ -2259,6 +2259,44 @@ async function main(): Promise<void> {
     'Drive backup.failed event records google_drive destination',
   );
 
+  // ── OAuth loopback callback multi-byte UTF-8 state does not crash ──
+  {
+    const beforeOpened = openedUrls.length;
+    const flowRejection = (gd.googleDrive as any)
+      .runLoopbackFlow({
+        clientId: 'test-client-id',
+        clientSecret: 'test-client-secret',
+      })
+      .then(
+        () => null,
+        (err: any) => err,
+      );
+    const deadline = Date.now() + 3000;
+    while (openedUrls.length === beforeOpened && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 15));
+    }
+    const authUrl = new URL(openedUrls[openedUrls.length - 1]);
+    const redirectUri = authUrl.searchParams.get('redirect_uri')!;
+    const expectedState = authUrl.searchParams.get('state')!;
+    const multiByteSameLength = 'é'.repeat(expectedState.length);
+    assert.equal(multiByteSameLength.length, expectedState.length);
+    const callbackRes = await fetch(
+      `${redirectUri}?code=test-code&state=${encodeURIComponent(multiByteSameLength)}`,
+    );
+    assert.equal(callbackRes.status, 200);
+    assert.equal(callbackRes.headers.get('cache-control'), 'no-store');
+    assert.equal(callbackRes.headers.get('x-content-type-options'), 'nosniff');
+    const rejection = await flowRejection;
+    assert.equal(
+      rejection?.code,
+      'reauth_required',
+      'multi-byte UTF-8 OAuth state fails closed with reauth_required instead of throwing RangeError',
+    );
+    console.log(
+      '   ✓ OAuth loopback callback handles multi-byte UTF-8 state safely without crashing',
+    );
+  }
+
   // ── secure storage unavailable ────────────────────────────────────
   encryptionAvailable = false;
   const s = gd.googleDrive.getStatus();

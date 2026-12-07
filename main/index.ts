@@ -930,6 +930,7 @@ function createWindow(): void {
     (msg, ...args) => console.warn(msg, ...args),
   );
   mainWindow.webContents.on('will-navigate', mainWindowWillNavigateHandler);
+  mainWindow.webContents.on('will-redirect', mainWindowWillNavigateHandler);
 
   // Allow target="_blank" links to open new windows for local URLs (e.g. the KDS page)
   // and blank popup windows (e.g. browser print popups). External URLs are sent to the system browser.

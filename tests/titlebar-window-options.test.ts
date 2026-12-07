@@ -14,6 +14,7 @@ import {
 } from '../main/title-bar-theme';
 import {
   applyWindowControlAction,
+  attachChildWindowLifecycleGuards,
   createKdsWindow,
   createLocalWindowOpenHandler,
   createMainWindow,
@@ -236,6 +237,7 @@ assert.deepEqual(printPopup?.overrideBrowserWindowOptions, {
   webPreferences: {
     contextIsolation: true,
     nodeIntegration: false,
+    sandbox: true,
   },
 });
 assert.equal('titleBarStyle' in (printPopup?.overrideBrowserWindowOptions || {}), false);
@@ -256,6 +258,32 @@ assert.equal(
 );
 assert.equal(kdsWindow.options.webPreferences.contextIsolation, true);
 assert.equal(kdsWindow.options.webPreferences.nodeIntegration, false);
+assert.equal(kdsWindow.options.webPreferences.sandbox, true);
+
+const childGuardEvents: string[] = [];
+let createdListener: ((child: any) => void) | null = null;
+attachChildWindowLifecycleGuards(
+  {
+    on: (event, listener) => {
+      if (event === 'did-create-window') createdListener = listener;
+    },
+  },
+  () => {},
+);
+assert.ok(createdListener, 'did-create-window listener is attached');
+createdListener!({
+  webContents: {
+    setWindowOpenHandler: () => {},
+    on: (event: string) => {
+      childGuardEvents.push(event);
+    },
+  },
+});
+assert.deepEqual(
+  childGuardEvents,
+  ['will-navigate', 'will-redirect'],
+  'child windows attach both will-navigate and will-redirect guards',
+);
 assert.equal('titleBarStyle' in kdsWindow.options, false, 'KDS keeps stock window chrome');
 assert.equal('titleBarOverlay' in kdsWindow.options, false, 'KDS keeps stock window chrome');
 assert.equal('frame' in kdsWindow.options, false, 'KDS keeps stock window chrome');

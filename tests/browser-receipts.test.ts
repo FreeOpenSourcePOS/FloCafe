@@ -2230,6 +2230,33 @@ async function run() {
     if (browser) await browser.close().catch(() => undefined);
   }
 
+  // Security regression: escape currency fallback / locale attributes and reject SVG data URLs
+  {
+    const xssPayload = '<img src=x onerror=alert(1)>';
+    const xssHtml = generateBillHtml(
+      testIranBill,
+      {
+        business_name: 'Security Test Cafe',
+        currency: xssPayload,
+        country: 'US',
+        timezone: 'UTC',
+      },
+      {
+        language: 'en',
+        showLogo: true,
+        receiptLogo: 'data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9YWxlcnQoMSk+PC9zdmc+',
+      },
+    );
+    assert(
+      'generateBillHtml escapes untrusted currency fallback values instead of injecting raw HTML',
+      !xssHtml.includes(xssPayload) && xssHtml.includes('&lt;img src=x onerror=alert(1)&gt;'),
+    );
+    assert(
+      'generateBillHtml rejects non-raster SVG data URLs in receiptLogo',
+      !xssHtml.includes('data:image/svg+xml'),
+    );
+  }
+
   console.log(`\n==================================================`);
   console.log(`Total: ${passed + failed} | Passed: ${passed} | Failed: ${failed}`);
   if (failures.length > 0) {

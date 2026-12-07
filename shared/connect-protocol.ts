@@ -578,7 +578,13 @@ export function normalizeServerUrl(input: string): ServerUrlResult {
     /^(0x[0-9a-f]+|\d+)(\.(0x[0-9a-f]+|\d+))*$/.test(h)
   )
     return { ok: false, reason: 'ip_literal' };
-  if (h === 'localhost' || h.endsWith('.localhost') || !h.includes('.'))
+  if (
+    h === 'localhost' ||
+    h.endsWith('.localhost') ||
+    h.endsWith('.local') ||
+    h.endsWith('.internal') ||
+    !h.includes('.')
+  )
     return { ok: false, reason: 'localhost' };
   return { ok: true, origin: `https://${u.host.toLowerCase()}`, host: u.host.toLowerCase() };
 }

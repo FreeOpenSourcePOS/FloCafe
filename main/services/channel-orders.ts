@@ -39,7 +39,9 @@ import { accountableUserId } from './integrations/keys';
 import { getTenantCurrency } from './refund';
 import {
   closeHostedPaymentFor,
+  flagInvalidatedPaidAttempt,
   flagUnsettledPayment,
+  paidAttemptId,
   paidQuoteStillHolds,
   reconcileOnlinePayments,
   refundOnlinePayment,
@@ -619,6 +621,10 @@ export async function receiveChannelOrder(
 
 const accepting = new Set<string>();
 
+export function isChannelOrderDecisionInProgress(id: string): boolean {
+  return accepting.has(id);
+}
+
 function applyEdits(items: ChannelOrderItem[], edits: ChannelOrderEdit[]): ChannelOrderItem[] {
   const next = items.map((item) => ({ ...item }));
   const removed = new Set<number>();
@@ -754,6 +760,14 @@ export async function acceptChannelOrder(
     if (row.payment_state === 'paid' && edits.length > 0) {
       throw new ChannelOrderError(409, 'paid_order_locked', 'A paid order cannot be edited');
     }
+    const expectedPaidAttemptId = row.payment_state === 'paid' ? paidAttemptId(id) : null;
+    if (row.payment_state === 'paid' && !expectedPaidAttemptId) {
+      throw new ChannelOrderError(
+        409,
+        'payment_not_open',
+        'No verified online payment is available to settle this order',
+      );
+    }
     const original = JSON.parse(row.payload_json) as ChannelOrderItem[];
     const items = edits.length > 0 ? applyEdits(original, edits) : original;
     const invoker = actor.userId ?? accountableUserId(null);
@@ -767,6 +781,13 @@ export async function acceptChannelOrder(
         409,
         'paid_total_changed',
         'The price changed since this order was paid; reject it to refund the customer',
+      );
+    }
+    if (expectedPaidAttemptId && paidAttemptId(id) !== expectedPaidAttemptId) {
+      throw new ChannelOrderError(
+        409,
+        'payment_not_open',
+        'No verified online payment is available to settle this order',
       );
     }
     const request = actor.request ?? ({ ip: '', socket: {} } as unknown as Request);
@@ -825,12 +846,16 @@ export async function acceptChannelOrder(
     }
 
     // A bill that no longer matches the paid amount is flagged for staff; the order still links.
-    const settled = await settleAcceptedOnlinePayment(id, orderId, request, actor.userId).catch(
-      (error) => {
-        if (error instanceof Error && error.message === TOTAL_MISMATCH) return true;
-        throw error;
-      },
-    );
+    const settled = await settleAcceptedOnlinePayment(
+      id,
+      orderId,
+      request,
+      actor.userId,
+      expectedPaidAttemptId,
+    ).catch((error) => {
+      if (error instanceof Error && error.message === TOTAL_MISMATCH) return true;
+      throw error;
+    });
 
     const accepted = withTxn(() => {
       const edited = edits.length > 0;
@@ -845,7 +870,8 @@ export async function acceptChannelOrder(
       if (updated.changes !== 1) {
         throw new ChannelOrderError(409, 'not_pending', 'This order was already decided');
       }
-      if (!settled) flagUnsettledPayment(id);
+      if (!settled) flagUnsettledPayment(id, expectedPaidAttemptId);
+      else if (expectedPaidAttemptId) flagInvalidatedPaidAttempt(id, expectedPaidAttemptId);
       extendManualPaymentOnAccept(id);
       const data = {
         source: row.source,

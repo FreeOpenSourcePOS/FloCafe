@@ -57,6 +57,7 @@ import { normalizeGatewayUrl, readGatewaySettings } from './settings';
 import {
   assertHostedCheckoutAvailable,
   createOnlineCheckout,
+  hasBlockingPaymentAttempt,
   onlinePaymentSummary,
   processOnlinePaymentWebhook,
   reconcileOnlinePayments,
@@ -520,11 +521,14 @@ export class GatewayConnector {
           };
         }
         if (submission.payment_intent === 'pay_now') {
+          if (duplicate && hasBlockingPaymentAttempt(order.id, { includePending: false })) {
+            return { status: order.status, duplicate };
+          }
           const domain = readGatewaySettings().domain;
           const returnUrl = domain ? `https://${domain}/o/${order.gateway_order_id}` : undefined;
           const existing = duplicate ? onlinePaymentSummary(order.id) : null;
           const reusable =
-            existing && existing.status !== 'failed' && existing.status !== 'expired';
+            existing && existing.status === 'pending' && Boolean(existing.checkoutUrl);
           const checkout = reusable
             ? existing
             : await runAsChannel(source, 'Online ordering payment', () =>
@@ -533,12 +537,21 @@ export class GatewayConnector {
                   returnUrl ? { returnUrl, cancelUrl: returnUrl } : undefined,
                 ),
               ).catch(() => {
-                // The customer is told it failed, so no live order may remain for staff to prepare.
-                expireChannelOrder(order.id);
+                if (duplicate && hasBlockingPaymentAttempt(order.id, { includePending: false })) {
+                  return null;
+                }
+                if (!duplicate) {
+                  // The customer is told it failed, so no live order may remain for staff to prepare.
+                  expireChannelOrder(order.id);
+                }
                 throw new ChannelOrderError(409, 'pay_now_unavailable', 'Pay now is unavailable');
               });
-          if (!checkout)
+          if (!checkout) {
+            if (duplicate && hasBlockingPaymentAttempt(order.id, { includePending: false })) {
+              return { status: order.status, duplicate };
+            }
             throw new ChannelOrderError(409, 'checkout_unavailable', 'Checkout is unavailable');
+          }
           let checkoutUrl = checkout.checkoutUrl;
           if (checkoutUrl?.startsWith('flocafe-simulator:') && domain) {
             const reference = decodeURIComponent(

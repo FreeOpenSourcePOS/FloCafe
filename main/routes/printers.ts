@@ -2060,6 +2060,7 @@ export async function autoPrintReleasedOrderKot(
     const kotSourceItems = getEffectiveOrderItems(db, String(orderId)).filter(
       (item) =>
         (!itemIds || itemIds.has(Number(item.id))) &&
+        !isTerminalItemStatus(item?.status) &&
         isKitchenItem(item) &&
         isKotItemPending(item?.status),
     );

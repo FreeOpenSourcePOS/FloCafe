@@ -201,8 +201,8 @@ settings:
 
 | Surface    | Endpoint                                       | Notes                                                                                                                                                                                          |
 | ---------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Order      | `PATCH /api/orders/:id/discount`               | Percentage or flat amount against the item subtotal; split or refunded bills or discounts below collected payments return `409`, and completed or cancelled orders return `400`.               |
-| Order item | `PATCH /api/orders/:id/items/:itemId/discount` | One line; split or refunded bills or discounts below collected payments return `409`, and completed or cancelled orders or cancelled, voided, void-adjustment, or refunded items return `400`. |
+| Order      | `PATCH /api/orders/:id/discount`               | Percentage or flat amount against the item subtotal; paid, split, or refunded bills or discounts below collected payments return `409`, and completed or cancelled orders return `400`.               |
+| Order item | `PATCH /api/orders/:id/items/:itemId/discount` | One line; paid, split, or refunded bills or discounts below collected payments return `409`, and completed or cancelled orders or cancelled, voided, void-adjustment, or refunded items return `400`. |
 | Bill       | `POST /api/bills/:id/applyDiscount`            | Recomputes the bill and order; paid bills return `400`, split or refunded bills, completed or cancelled orders, and discounts below collected payments return `409`.                           |
 
 Common rules, enforced in the handlers:
@@ -266,14 +266,15 @@ complimentary item. The permission `orders.item.price_override` is owner-only an
 
 ## Bills
 
-`POST /api/bills/generate` creates the order's bill, or, when a bill already exists in `unpaid`,
-`partial`, or `partially_paid` status, re-syncs its totals, discount, tax, and charges from the
-order and recomputes `balance` against `paid_amount`. A `paid`, `partially_refunded`, or `refunded`
-bill (including a zero-total `paid` bill) is never rewritten by bill generation or order-to-bill
-synchronization (`syncUnpaidBillsForOrder`), except for a zero-total `paid` split sibling during
-split-bill reallocation. Bills snapshot subtotal, discount, tax, charges, `total`, `paid_amount`,
-`balance`, and `payment_status`; payable rounding may add a `round_off` adjustment for packs that
-define one.
+`POST /api/bills/generate` creates the order's bill, or, when an unsplit bill already exists on a
+non-cancelled order in `unpaid`, `partial`, or `partially_paid` status, re-syncs its totals,
+discount, tax, and charges from the order and recomputes `balance` against `paid_amount`. Existing
+split bills and bills on cancelled orders are returned unchanged. A `paid`, `partially_refunded`, or
+`refunded` bill (including a zero-total `paid` bill) is never rewritten by bill generation or
+order-to-bill synchronization (`syncUnpaidBillsForOrder`), except for a zero-total `paid` split
+sibling during split-bill reallocation. Bills snapshot subtotal, discount, tax, charges, `total`,
+`paid_amount`, `balance`, and `payment_status`; payable rounding may add a `round_off` adjustment
+for packs that define one.
 
 Order mutations that change the customer (`PATCH /api/orders/:id/customer`) or convert a dine-in
 order to takeaway (`PATCH /api/orders/:id/convert-to-takeaway`) re-sync open bills under the same
@@ -287,7 +288,8 @@ rules:
   state code) changes, recomputes order and open-bill totals, and records `customer_updated` in
   `order_audit_log`.
 - `PATCH /api/orders/:id/convert-to-takeaway` requires an active `dine_in` order (`400`), refuses
-  split, paid, or refunded bills (`409`), re-resolves charges for `takeaway`, rejects conversions
+  paid scheduled or awaiting-payment orders (`409` with `SCHEDULED_ORDER_PAID`) and split, paid, or
+  refunded bills (`409`), re-resolves charges for `takeaway`, rejects conversions
   whose payable total would fall below already-collected payments (`409` with
   `below_collected_funds`), re-syncs open bills, releases the table if unoccupied (`held` if a held
   cart remains, or `available` otherwise), and records `converted_to_takeaway` in `order_audit_log`.

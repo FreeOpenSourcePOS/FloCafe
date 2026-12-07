@@ -756,19 +756,27 @@ router.post('/generate', requirePermission('bills.generate'), (req: Request, res
     }
 
     const db = getDatabase();
-    const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(order_id) as any;
-    if (!order) {
+    const initialOrder = db.prepare('SELECT id FROM orders WHERE id = ?').get(order_id) as
+      | { id: number | string }
+      | undefined;
+    if (!initialOrder) {
       return res
         .status(404)
         .json(structuredBillFailure(req, 'fc.backend.bill.generate.validation', 'Order not found'));
     }
 
     const result = withTxn(() => {
+      const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(order_id) as any;
+      if (!order) {
+        throw Object.assign(new Error('Order not found'), { statusCode: 404 });
+      }
       const existingBill = db
         .prepare('SELECT * FROM bills WHERE order_id = ?')
         .get(order_id) as any;
       if (existingBill) {
-        if (existingBill.split_group_id) return { bill: parseRowJson(existingBill), isNew: false };
+        if (existingBill.split_group_id || order.status === 'cancelled') {
+          return { bill: parseRowJson(existingBill), isNew: false };
+        }
         // Re-sync unpaid bill totals from order in case discount/adjustments changed.
         const orderSubtotal = order.subtotal || 0;
         const orderTaxAmount = order.tax_amount || 0;
@@ -2083,7 +2091,15 @@ router.post(
         const txnOrder = db
           .prepare('SELECT * FROM orders WHERE id = ?')
           .get(txnSource.order_id) as any;
-        if (txnOrder?.type !== 'dine_in')
+        if (!txnOrder) throw Object.assign(new Error('Order not found'), { statusCode: 404 });
+        if (['completed', 'cancelled'].includes(txnOrder.status))
+          throw Object.assign(
+            new Error('Cannot split a check for a completed or cancelled order'),
+            {
+              statusCode: 409,
+            },
+          );
+        if (txnOrder.type !== 'dine_in')
           throw Object.assign(new Error('Only dine-in checks can be split'), { statusCode: 400 });
         if (
           txnSource.payment_status !== 'unpaid' ||
@@ -4618,8 +4634,6 @@ router.post(
           discount_reason = ?, tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?,
           service_charge = ?, packaging_charge = ?, charges_breakdown = ?,
           total = ?, round_off = ?, balance = ?,
-          payment_status = CASE WHEN ? = 1 THEN 'paid' ELSE payment_status END,
-          paid_at = CASE WHEN ? = 1 THEN COALESCE(paid_at, ?) ELSE paid_at END,
           updated_at = ?
         WHERE id = ?
       `).run(
@@ -4637,9 +4651,6 @@ router.post(
           freshNewTotal,
           freshNewRoundOff,
           freshNewBalance,
-          isNowPaid ? 1 : 0,
-          isNowPaid ? 1 : 0,
-          now(),
           now(),
           req.params.id,
         );
@@ -4855,15 +4866,15 @@ router.patch(
           );
       }
 
-      if (order.status === 'cancelled') {
+      if (['completed', 'cancelled'].includes(order.status)) {
         return res
           .status(409)
           .json(
             structuredBillFailure(
               req,
               'fc.backend.bill.charge.validation',
-              'Charges cannot be changed on a cancelled order',
-              'order_cancelled',
+              `Charges cannot be changed on a ${order.status} order`,
+              order.status === 'cancelled' ? 'order_cancelled' : 'order_completed',
             ),
           );
       }
@@ -5116,11 +5127,15 @@ router.patch(
             diagnosticCode: 'bill_refunded',
           });
         }
-        if (currentOrder.status === 'cancelled') {
-          throw Object.assign(new Error('Charges cannot be changed on a cancelled order'), {
-            statusCode: 409,
-            diagnosticCode: 'order_cancelled',
-          });
+        if (['completed', 'cancelled'].includes(currentOrder.status)) {
+          throw Object.assign(
+            new Error(`Charges cannot be changed on a ${currentOrder.status} order`),
+            {
+              statusCode: 409,
+              diagnosticCode:
+                currentOrder.status === 'cancelled' ? 'order_cancelled' : 'order_completed',
+            },
+          );
         }
         if (!definition.order_types.includes(currentOrder.type)) {
           throw Object.assign(new Error('Charge does not apply to this order type'), {

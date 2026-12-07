@@ -82,8 +82,8 @@ function authHeaders(accept = 'application/vnd.github+json') {
   };
 }
 
-async function githubRequest(url, accept) {
-  const response = await fetch(url, { headers: authHeaders(accept) });
+async function githubRequest(url, accept, { signal } = {}) {
+  const response = await fetch(url, { headers: authHeaders(accept), signal });
   if (response.status !== 200) {
     const body = await response.text();
     throw new Error(`GitHub request failed (${response.status}) for ${url}: ${body.slice(0, 500)}`);
@@ -324,11 +324,11 @@ function assertReleaseAssetInventory(
   }
 }
 
-function defaultAssetRequest(asset) {
+function defaultAssetRequest(asset, { signal } = {}) {
   if (typeof asset.url !== 'string' || asset.url.trim() === '') {
     throw new Error(`release asset ${asset.name} has no GitHub download URL`);
   }
-  return githubRequest(asset.url, 'application/octet-stream');
+  return githubRequest(asset.url, 'application/octet-stream', { signal });
 }
 
 function assertHttp200(response, asset) {
@@ -351,8 +351,8 @@ async function responseToBuffer(response, asset) {
   return bytes;
 }
 
-async function verifyAssetAvailability(asset, requestAsset) {
-  const response = await requestAsset(asset);
+async function verifyAssetAvailability(asset, requestAsset, { signal } = {}) {
+  const response = await requestAsset(asset, { signal });
   assertHttp200(response, asset);
   if (Buffer.isBuffer(response) || response instanceof Uint8Array) {
     if (response.length === 0)
@@ -373,8 +373,8 @@ async function readAsset(asset, requestAsset) {
   return responseToBuffer(await requestAsset(asset), asset);
 }
 
-async function verifyArtifact(asset, expectedSha512, requestAsset) {
-  const response = await requestAsset(asset);
+async function verifyArtifact(asset, expectedSha512, requestAsset, { signal } = {}) {
+  const response = await requestAsset(asset, { signal });
   assertHttp200(response, asset);
   const hash = crypto.createHash('sha512');
   let bytes = 0;
@@ -448,8 +448,8 @@ async function verifyReleaseAssets(
   // independent checksum contract. Manifest references below are always read
   // fully and hash-checked.
   const nonManifestAssets = assets.filter((asset) => !manifestNames.includes(asset.name));
-  await mapWithConcurrency(nonManifestAssets, DOWNLOAD_CONCURRENCY, (asset) =>
-    verifyAssetAvailability(asset, requestAsset),
+  await mapWithConcurrency(nonManifestAssets, DOWNLOAD_CONCURRENCY, (asset, _index, signal) =>
+    verifyAssetAvailability(asset, requestAsset, { signal }),
   );
 
   const releaseChannel = channel === 'latest' ? 'stable' : channel;
@@ -535,8 +535,8 @@ async function verifyReleaseAssets(
   await mapWithConcurrency(
     artifactChecks,
     DOWNLOAD_CONCURRENCY,
-    async ({ manifestName, file, artifact }) => {
-      const bytes = await verifyArtifact(artifact, file.sha512, requestAsset);
+    async ({ manifestName, file, artifact }, _index, signal) => {
+      const bytes = await verifyArtifact(artifact, file.sha512, requestAsset, { signal });
       console.log(`verified ${manifestName}: ${file.url} (${bytes} bytes, SHA-512 ok)`);
     },
   );

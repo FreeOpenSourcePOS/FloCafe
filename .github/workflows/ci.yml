@@ -69,7 +69,7 @@ jobs:
             kds: ['main/kds-server.ts', 'main/services/kds.ts', 'main/routes/kds.ts', 'tests/kds-*.test.ts']
             db: ['main/db.ts', 'main/migrations/**', 'tests/fixtures/upgrade-snapshots/**', 'tests/upgrade-path.test.ts']
             uninstaller: ['scripts/uninstallers/**', 'tests/windows-uninstaller.Tests.ps1', 'tests/run-windows-uninstaller-tests.cjs', 'package.json', 'package-lock.json', '.github/workflows/ci.yml']
-            tooling: ['.husky/**', 'lint-staged.config.mjs', '.oxlintrc.json', '.oxfmtrc.json', 'frontend/.oxlintrc.json', 'frontend/.oxfmtrc.json', 'scripts/oxc/**', 'scripts/ci/check-changed-format.cjs', 'scripts/ci/check-lint-budget.cjs', 'tests/oxc-contributor-checks.test.ts', 'package.json', 'package-lock.json', 'frontend/package.json', 'frontend/package-lock.json', '.github/workflows/ci.yml']
+            tooling: ['.husky/**', 'lint-staged.config.mjs', '.oxlintrc.json', '.oxfmtrc.json', 'frontend/.oxlintrc.json', 'frontend/.oxfmtrc.json', 'scripts/oxc/**', 'scripts/ci/check-changed-format.cjs', 'scripts/ci/check-lint-budget.cjs', 'tests/oxc-contributor-checks.test.ts', 'tests/register-tsx.cjs', 'tests/tsconfig.json', 'tests/helpers/test-setup.ts', 'package.json', 'package-lock.json', 'frontend/package.json', 'frontend/package-lock.json', '.github/workflows/ci.yml']
             docs: ['docs/**', '*.md', 'DOCUMENTATION.md', '.markdownlint-cli2.jsonc', 'scripts/docs/**', 'frontend/**/*.md', '.github/pull_request_template.md']
             workflows: ['.github/workflows/**']
 
@@ -247,13 +247,13 @@ jobs:
         # time, so shard coverage cannot drift from a hand-maintained list.
         run: xvfb-run -a --server-args='-screen 0 1280x800x24' env SHARD_TOTAL=4 SHARD_INDEX=${{ matrix.shard }} node scripts/ci/run-test-shard.cjs
 
-  # 4c. Workflow Config Validation (workflow-only PRs and pushes)
-  # When a change edits release/matrix/packaging workflows without triggering
-  # linux-tests, still validate all workflow contracts without spinning up E2E shards.
+  # 4c. Workflow Config Validation
+  # Always run whenever any workflow file changes (including mixed workflow + app
+  # PRs) so required-checks-gate directly gates every workflow contract check.
   workflow-config-checks:
     name: Workflow Contract Checks
     needs: changes
-    if: ${{ needs.changes.outputs.workflows == 'true' && needs.changes.outputs.frontend != 'true' && needs.changes.outputs.backend != 'true' && needs.changes.outputs.kds != 'true' && needs.changes.outputs.db != 'true' }}
+    if: ${{ needs.changes.outputs.workflows == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -603,11 +603,11 @@ jobs:
     timeout-minutes: 2
     permissions:
       contents: read
-      actions: read # reads this workflow's runs to name the push that superseded it
+      actions: read # reads this workflow's PR runs to name a newer PR push that superseded it
     env:
       GH_TOKEN: ${{ github.token }}
-      # The ref whose runs compete with this one under `concurrency`: the
-      # pull request's source branch, or the pushed branch for a push event.
+      # The PR source branch whose runs compete under `concurrency` (push runs
+      # each get their own `github.run_id` group and never supersede each other).
       CONCURRENCY_BRANCH: ${{ github.head_ref || github.ref_name }}
     steps:
       - name: Verify no required job actually failed
@@ -628,9 +628,9 @@ jobs:
             exit 0
           fi
 
-          # Only a newer push on the same ref explains a whole run of
-          # cancellations, so it is the one case worth naming. Any actual
-          # failure in the run keeps the ordinary failure report.
+          # Only pull_request runs share a cancelling concurrency group; push runs
+          # use per-run groups and cannot supersede one another. Any actual failure
+          # in the run keeps the ordinary failure report.
           cancelled_only=true
           for result in $offenders; do
             if [ "$result" != "cancelled" ]; then
@@ -639,8 +639,9 @@ jobs:
           done
           runs_json="$RUNNER_TEMP/required-checks-runs.json"
           if [ "$cancelled_only" = true ] \
-            && gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=$CONCURRENCY_BRANCH&per_page=20" > "$runs_json"; then
-            # The newest run on this ref other than this one is the push that
+            && [ "${GITHUB_EVENT_NAME:-}" = "pull_request" ] \
+            && gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=$CONCURRENCY_BRANCH&event=pull_request&per_page=20" > "$runs_json"; then
+            # The newest PR run on this branch other than this one is the push that
             # superseded it. A re-run of an older run is not: its run number is
             # lower, and a re-run of this run keeps the same id.
             newer_push="$(node - "$runs_json" "$GITHUB_RUN_ID" "$GITHUB_RUN_NUMBER" "$CONCURRENCY_BRANCH" <<'NODE'
@@ -653,7 +654,7 @@ jobs:
             process.exit(0);
           }
           const newer = (payload.workflow_runs || [])
-            .filter((run) => run.head_branch === branch && String(run.id) !== runId && run.run_number > Number(runNumber))
+            .filter((run) => run.event === 'pull_request' && run.head_branch === branch && String(run.id) !== runId && run.run_number > Number(runNumber))
             .sort((a, b) => b.run_number - a.run_number)[0];
           if (newer) console.log(`${newer.head_sha} ${newer.html_url}`);
           NODE

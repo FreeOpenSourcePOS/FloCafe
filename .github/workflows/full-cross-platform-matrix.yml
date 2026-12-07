@@ -90,8 +90,10 @@ jobs:
         env:
           NEXT_TELEMETRY_DISABLED: 1
 
-      - name: Verify locale chunk splitting against built frontend
-        run: npm run test:locale-chunks
+      - name: Verify locale chunk splitting and styled receipt-error evidence against built frontend
+        run: |
+          npm run test:locale-chunks
+          npm run test:issue-241-localized-errors
 
       - name: Package (unpacked directory, no installer)
         if: matrix.name != 'macos'

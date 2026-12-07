@@ -149,9 +149,32 @@ function escapeSpecRegex(relativeSpecPath) {
   return `(?:^|/)${escaped}$`;
 }
 
-function specHasTierTags(relativeSpecPath) {
-  const content = fs.readFileSync(path.join(FRONTEND_DIR, relativeSpecPath), 'utf8');
-  return /@ci-tier[12]\b/.test(content);
+function hasMatchingPlaywrightTests(playwrightCli, modeArgs, specPatterns, env) {
+  const listResult = spawnSync(
+    process.execPath,
+    [
+      playwrightCli,
+      'test',
+      '--config=playwright.config.ts',
+      '--project=chromium',
+      '--list',
+      '--pass-with-no-tests',
+      ...modeArgs,
+      ...specPatterns,
+    ],
+    {
+      cwd: FRONTEND_DIR,
+      encoding: 'utf8',
+      env,
+      shell: false,
+    },
+  );
+  if (listResult.error || listResult.status !== 0) {
+    // Fail open to executing Playwright so loader/config errors surface normally.
+    return true;
+  }
+  const output = `${listResult.stdout || ''}\n${listResult.stderr || ''}`;
+  return !/\bTotal:\s*0\s+tests?\b/.test(output);
 }
 
 function parseIntEnv(name, value, fallback, min) {
@@ -199,8 +222,7 @@ function main() {
 
   const shards = partitionSpecs(allSpecs, total);
   const mine = shards[index1 - 1];
-  const selectedSpecs =
-    mode === 'tier' ? mine.specs.filter((spec) => specHasTierTags(spec)) : mine.specs;
+  const selectedSpecs = mine.specs;
 
   console.log(
     `[playwright-shard] shard ${index1}/${total} (${mode}): ${selectedSpecs.length}/${allSpecs.length} spec file(s) (shard est. ~${mine.estimatedSeconds}s).`,
@@ -214,26 +236,16 @@ function main() {
   }
 
   const playwrightCli = path.join(FRONTEND_DIR, 'node_modules', '@playwright', 'test', 'cli.js');
-  const args = [
-    playwrightCli,
-    'test',
-    '--config=playwright.config.ts',
-    '--project=chromium',
-    '--pass-with-no-tests',
-  ];
-
-  if (mode === 'tier') {
-    args.push(
-      '--retries=0',
-      '--output=test-results/tier',
-      `--grep=${TIER_GREP}`,
-      `--grep-invert=${TIER_GREP_INVERT}`,
-    );
-  } else {
-    args.push('--output=test-results/standard', `--grep-invert=${STANDARD_GREP_INVERT}`);
-  }
-
-  args.push(...selectedSpecs.map(escapeSpecRegex));
+  const specPatterns = selectedSpecs.map(escapeSpecRegex);
+  const modeArgs =
+    mode === 'tier'
+      ? [
+          '--retries=0',
+          '--output=test-results/tier',
+          `--grep=${TIER_GREP}`,
+          `--grep-invert=${TIER_GREP_INVERT}`,
+        ]
+      : ['--output=test-results/standard', `--grep-invert=${STANDARD_GREP_INVERT}`];
 
   const env = {
     ...process.env,
@@ -241,6 +253,23 @@ function main() {
       process.env.PLAYWRIGHT_HTML_OUTPUT_DIR ||
       (mode === 'tier' ? 'playwright-report/tier' : 'playwright-report/standard'),
   };
+
+  if (mode === 'tier' && !hasMatchingPlaywrightTests(playwrightCli, modeArgs, specPatterns, env)) {
+    console.log(
+      `[playwright-shard] No ${mode} tests registered in shard ${index1}/${total}; skipping.`,
+    );
+    return;
+  }
+
+  const args = [
+    playwrightCli,
+    'test',
+    '--config=playwright.config.ts',
+    '--project=chromium',
+    '--pass-with-no-tests',
+    ...modeArgs,
+    ...specPatterns,
+  ];
 
   const result = spawnSync(process.execPath, args, {
     cwd: FRONTEND_DIR,

@@ -1322,8 +1322,8 @@ printf '%s\\n' "$@" >> "$RELEASE_TEST_LOG"
   assert.ok(workflowChecksJob, 'CI must define workflow-config-checks');
   assert.equal(
     workflowChecksJob.if,
-    "${{ needs.changes.outputs.workflows == 'true' && needs.changes.outputs.frontend != 'true' && needs.changes.outputs.backend != 'true' && needs.changes.outputs.kds != 'true' && needs.changes.outputs.db != 'true' }}",
-    'workflow-config-checks must run on workflow-only PRs and pushes without overlapping linux-tests',
+    "${{ needs.changes.outputs.workflows == 'true' }}",
+    'workflow-config-checks must run on every workflow-touching PR or push (including mixed workflow+app PRs) so required-checks-gate gates it',
   );
   const requiredGateJob = ciWorkflow.jobs['required-checks-gate'];
   assert.deepEqual(requiredGateJob.needs, [
@@ -1383,6 +1383,14 @@ printf '%s\\n' "$@" >> "$RELEASE_TEST_LOG"
     0,
     'a failed workflow-config-checks job must fail the required checks gate',
   );
+  const gateFailsOnMixedWorkflowFailure = executeWorkflowStep(requiredGateStep, {
+    expressions: gateExpressions('success', ['success', 'failure', 'success', 'skipped']),
+  });
+  assert.notEqual(
+    gateFailsOnMixedWorkflowFailure.status,
+    0,
+    'a failed workflow-config-checks job on a mixed workflow+app PR must fail the required checks gate',
+  );
   const gateFailsWhenChangesFails = executeWorkflowStep(requiredGateStep, {
     expressions: gateExpressions('failure', ['skipped', 'skipped', 'skipped', 'skipped']),
   });
@@ -1401,20 +1409,31 @@ printf '%s\\n' "$@" >> "$RELEASE_TEST_LOG"
   const thisPush = {
     id: 1000,
     run_number: 40,
-    head_branch: 'main',
+    event: 'pull_request',
+    head_branch: 'feature/ci-speedup',
     head_sha: 'a'.repeat(40),
     html_url: 'https://github.com/FreeOpenSourcePOS/FloCafe/actions/runs/1000',
   };
   const newerPush = {
     id: 1002,
     run_number: 41,
-    head_branch: 'main',
+    event: 'pull_request',
+    head_branch: 'feature/ci-speedup',
     head_sha: 'b'.repeat(40),
     html_url: 'https://github.com/FreeOpenSourcePOS/FloCafe/actions/runs/1002',
+  };
+  const newerMainPush = {
+    id: 1004,
+    run_number: 43,
+    event: 'push',
+    head_branch: 'main',
+    head_sha: 'd'.repeat(40),
+    html_url: 'https://github.com/FreeOpenSourcePOS/FloCafe/actions/runs/1004',
   };
   const otherBranchRun = {
     id: 1003,
     run_number: 42,
+    event: 'pull_request',
     head_branch: 'some-other-branch',
     head_sha: 'c'.repeat(40),
     html_url: 'https://github.com/FreeOpenSourcePOS/FloCafe/actions/runs/1003',
@@ -1430,7 +1449,8 @@ cat "$CI_TEST_RUNS_FIXTURE"
     fs.writeFileSync(runsFixturePath, JSON.stringify({ workflow_runs: runs }));
     return {
       GH_TOKEN: 'test-token',
-      CONCURRENCY_BRANCH: 'main',
+      GITHUB_EVENT_NAME: 'pull_request',
+      CONCURRENCY_BRANCH: 'feature/ci-speedup',
       GITHUB_REPOSITORY: 'FreeOpenSourcePOS/FloCafe',
       GITHUB_RUN_ID: String(thisPush.id),
       GITHUB_RUN_NUMBER: String(thisPush.run_number),
@@ -1532,6 +1552,35 @@ cat "$CI_TEST_RUNS_FIXTURE"
       gateLookupFails.stdout,
       /superseded/i,
       'when the newer push cannot be identified the gate must fall back to the ordinary failure report',
+    );
+
+    const gatePushCancelledIsNotSuperseded = executeWorkflowStep(requiredGateStep, {
+      env: gateEnv([newerMainPush, thisPush], {
+        GITHUB_EVENT_NAME: 'push',
+        CONCURRENCY_BRANCH: 'main',
+      }),
+      expressions: gateExpressions('cancelled', [
+        'cancelled',
+        'cancelled',
+        'cancelled',
+        'cancelled',
+      ]),
+      fakeCommands: { gh: fakeRunsGh },
+    });
+    assert.notEqual(
+      gatePushCancelledIsNotSuperseded.status,
+      0,
+      'a cancelled push run must still fail the required checks gate',
+    );
+    assert.doesNotMatch(
+      gatePushCancelledIsNotSuperseded.stdout,
+      /superseded/i,
+      'push runs use per-run concurrency groups and must never be misreported as superseded by a newer push',
+    );
+    assert.match(
+      gatePushCancelledIsNotSuperseded.stdout,
+      /did not succeed/,
+      gatePushCancelledIsNotSuperseded.stdout,
     );
   } finally {
     fs.rmSync(gateTempDir, { recursive: true, force: true });

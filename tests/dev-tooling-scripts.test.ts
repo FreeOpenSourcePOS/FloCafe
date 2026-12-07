@@ -731,18 +731,27 @@ process.exit(suite === 'test:failing-suite' ? 1 : 0);
       path.join(pwFixtureFrontend, 'e2e/alpha.spec.ts'),
       "test('basic', async () => {});\n",
     );
+    // Deliberately omit a literal `@ci-tier1` string from beta.spec.ts to prove
+    // tier discovery relies on Playwright `--list` rather than regex-scanning source.
     fs.writeFileSync(
       path.join(pwFixtureFrontend, 'e2e/beta.spec.ts'),
-      "test('tagged @ci-tier1', async () => {});\n",
+      "import { registerDynamicTierTest } from './helper';\nregisterDynamicTierTest();\n",
     );
     fs.writeFileSync(
       pwFixtureCli,
       `const fs = require('node:fs');
+const argv = process.argv.slice(2);
+if (argv.includes('--list')) {
+  const count = process.env.PW_LIST_COUNT || '1';
+  console.log('Listing tests:');
+  console.log('Total: ' + count + ' ' + (count === '1' ? 'test' : 'tests') + ' in ' + (count === '0' ? '0 files' : '1 file'));
+  process.exit(0);
+}
 fs.writeFileSync(
   process.env.PW_TEST_LOG,
   JSON.stringify({
     cwd: process.cwd(),
-    argv: process.argv.slice(2),
+    argv,
     htmlDir: process.env.PLAYWRIGHT_HTML_OUTPUT_DIR,
   }),
 );
@@ -787,6 +796,7 @@ fs.writeFileSync(
         SHARD_TOTAL: '1',
         SHARD_INDEX: '1',
         PW_TEST_LOG: pwLogPath,
+        PW_LIST_COUNT: '1',
         PLAYWRIGHT_HTML_OUTPUT_DIR: '',
       },
     });
@@ -802,8 +812,33 @@ fs.writeFileSync(
       '--output=test-results/tier',
       '--grep=@ci-tier1|@ci-tier2',
       '--grep-invert=FINDING:|a paid order offers a refund, and issuing it settles against the recorded sale',
+      '(?:^|/)e2e/alpha\\.spec\\.ts$',
       '(?:^|/)e2e/beta\\.spec\\.ts$',
     ]);
+
+    fs.rmSync(pwLogPath, { force: true });
+    const tierSkipRun = spawnSync(process.execPath, [pwFixtureScript, '--mode=tier'], {
+      cwd: pwFixtureDir,
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        SHARD_TOTAL: '1',
+        SHARD_INDEX: '1',
+        PW_TEST_LOG: pwLogPath,
+        PW_LIST_COUNT: '0',
+        PLAYWRIGHT_HTML_OUTPUT_DIR: '',
+      },
+    });
+    assert.strictEqual(
+      tierSkipRun.status,
+      0,
+      `Playwright shard empty tier run failed: ${tierSkipRun.stderr}`,
+    );
+    assert.strictEqual(
+      fs.existsSync(pwLogPath),
+      false,
+      'Playwright shard tier run must skip launching Playwright when --list reports 0 matching tests',
+    );
 
     const rejectedPrintFlag = spawnSync(process.execPath, [pwFixtureScript, '--print'], {
       cwd: pwFixtureDir,
@@ -922,6 +957,16 @@ fs.writeFileSync(
     ],
     'uninstaller path filtering must remain wired to the Windows test inputs',
   );
+  for (const toolingInput of [
+    'tests/register-tsx.cjs',
+    'tests/tsconfig.json',
+    'tests/helpers/test-setup.ts',
+  ]) {
+    assert.ok(
+      Array.isArray(pathFilters.tooling) && pathFilters.tooling.includes(toolingInput),
+      `tooling path filter must include ${toolingInput} so windows-tooling triggers on test harness changes`,
+    );
+  }
 
   const windowsJob = ciConfig.jobs['windows-uninstaller'];
   assert.ok(windowsJob, 'ci.yml must define a Windows uninstaller job');
@@ -972,6 +1017,16 @@ fs.writeFileSync(
   const matrixConfig = YAML.load(fs.readFileSync(matrixPath, 'utf8')) as any;
   const buildMatrixJob = matrixConfig.jobs['build-matrix'];
   assert.ok(buildMatrixJob, 'full-cross-platform-matrix.yml must define build-matrix job');
+  const buildFrontendVerifyStep = buildMatrixJob.steps.find(
+    (step: any) =>
+      typeof step.run === 'string' &&
+      step.run.includes('npm run test:locale-chunks') &&
+      step.run.includes('npm run test:issue-241-localized-errors'),
+  );
+  assert.ok(
+    buildFrontendVerifyStep,
+    'build-matrix must run both test:locale-chunks and test:issue-241-localized-errors while frontend/.next is present',
+  );
   const linuxRow = buildMatrixJob.strategy?.matrix?.include?.find(
     (entry: any) => entry.name === 'linux-x64',
   );

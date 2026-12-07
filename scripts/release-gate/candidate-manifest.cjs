@@ -28,17 +28,22 @@ async function mapWithConcurrency(items, concurrency, worker) {
     throw new RangeError(`concurrency must be a positive integer (got ${concurrency})`);
   }
   const results = new Array(items.length);
+  const controller = new AbortController();
   let nextIndex = 0;
-  let failed = false;
+  let hasError = false;
   async function runWorker() {
-    while (!failed && nextIndex < items.length) {
+    while (!hasError && nextIndex < items.length) {
       const currentIndex = nextIndex;
       nextIndex += 1;
       try {
-        results[currentIndex] = await worker(items[currentIndex], currentIndex);
+        results[currentIndex] = await worker(items[currentIndex], currentIndex, controller.signal);
       } catch (error) {
-        failed = true;
-        throw error;
+        if (!hasError) {
+          hasError = true;
+          controller.abort(error);
+          throw error;
+        }
+        return;
       }
     }
   }
@@ -113,8 +118,8 @@ function authHeaders(accept = 'application/vnd.github+json') {
   };
 }
 
-async function githubRequest(url, accept) {
-  const response = await fetch(url, { headers: authHeaders(accept) });
+async function githubRequest(url, accept, { signal } = {}) {
+  const response = await fetch(url, { headers: authHeaders(accept), signal });
   if (response.status !== 200) {
     const body = await response.text();
     throw new Error(`GitHub request failed (${response.status}) for ${url}: ${body.slice(0, 500)}`);
@@ -175,8 +180,8 @@ async function responseBytes(response, description) {
   return bytes;
 }
 
-async function hashAsset(asset, requestAsset) {
-  const response = await requestAsset(asset);
+async function hashAsset(asset, requestAsset, { signal } = {}) {
+  const response = await requestAsset(asset, { signal });
   const hash256 = crypto.createHash('sha256');
   const hash512 = crypto.createHash('sha512');
   let size = 0;
@@ -394,8 +399,8 @@ async function createCandidateManifest({
   const boundAssets = await mapWithConcurrency(
     eligible,
     DOWNLOAD_CONCURRENCY,
-    async ({ asset, classification }) => {
-      const digest = await hashAsset(asset, requestAsset);
+    async ({ asset, classification }, _index, signal) => {
+      const digest = await hashAsset(asset, requestAsset, { signal });
       if (Number.isInteger(asset.size) && asset.size > 0 && asset.size !== digest.size) {
         throw new Error(
           `size mismatch for ${asset.name}: GitHub reports ${asset.size}, downloaded ${digest.size}`,
@@ -468,16 +473,20 @@ async function verifyCandidateManifest(
       throw new Error(`candidate asset binding changed for ${expected.name}`);
     return { expected, asset };
   });
-  await mapWithConcurrency(toVerify, DOWNLOAD_CONCURRENCY, async ({ expected, asset }) => {
-    const digest = await hashAsset(asset, requestAsset);
-    if (
-      digest.size !== expected.size ||
-      digest.sha256 !== expected.sha256 ||
-      digest.sha512 !== expected.sha512
-    ) {
-      throw new Error(`candidate digest binding mismatch for ${expected.name}`);
-    }
-  });
+  await mapWithConcurrency(
+    toVerify,
+    DOWNLOAD_CONCURRENCY,
+    async ({ expected, asset }, _index, signal) => {
+      const digest = await hashAsset(asset, requestAsset, { signal });
+      if (
+        digest.size !== expected.size ||
+        digest.sha256 !== expected.sha256 ||
+        digest.sha512 !== expected.sha512
+      ) {
+        throw new Error(`candidate digest binding mismatch for ${expected.name}`);
+      }
+    },
+  );
   return {
     tag: manifest.release.tag,
     commit: manifest.commit.sha,
@@ -485,10 +494,10 @@ async function verifyCandidateManifest(
   };
 }
 
-function defaultAssetRequest(asset) {
+function defaultAssetRequest(asset, { signal } = {}) {
   if (typeof asset.url !== 'string' || asset.url.trim() === '')
     throw new Error(`release asset ${asset.name} has no API URL`);
-  return githubRequest(asset.url, 'application/octet-stream');
+  return githubRequest(asset.url, 'application/octet-stream', { signal });
 }
 
 function manifestSha256(bytes) {

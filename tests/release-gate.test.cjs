@@ -1102,6 +1102,78 @@ jobs:
     'mapWithConcurrency must stop sibling workers from pulling remaining items after an async failure',
   );
 
+  let siblingAborted = false;
+  let siblingStartedResolve;
+  const siblingStarted = new Promise((resolve) => {
+    siblingStartedResolve = resolve;
+  });
+  await assert.rejects(
+    () =>
+      mapWithConcurrency([0, 1], 2, async (item, _index, signal) => {
+        assert.ok(signal instanceof AbortSignal, 'mapWithConcurrency must pass an AbortSignal');
+        if (item === 1) {
+          siblingStartedResolve();
+          await new Promise((resolve, reject) => {
+            signal.addEventListener('abort', () => {
+              siblingAborted = true;
+              reject(new DOMException('Aborted', 'AbortError'));
+            });
+          });
+        }
+        await siblingStarted;
+        throw new Error('primary download failure');
+      }),
+    /primary download failure/,
+    'mapWithConcurrency must surface the original failure rather than a sibling AbortError',
+  );
+  assert.equal(
+    siblingAborted,
+    true,
+    'mapWithConcurrency must abort in-flight sibling signals immediately on first failure',
+  );
+
+  let manifestSiblingAborted = false;
+  let manifestSiblingStartedResolve;
+  const manifestSiblingStarted = new Promise((resolve) => {
+    manifestSiblingStartedResolve = resolve;
+  });
+  const abortTestRelease = {
+    draft: true,
+    tag_name: '3.10.0',
+    assets: [
+      { id: 1, name: 'latest.yml', size: 10 },
+      { id: 2, name: 'uninstall-macos.sh', size: 10 },
+    ],
+  };
+  await assert.rejects(
+    () =>
+      createCandidateManifest({
+        release: abortTestRelease,
+        commit: 'a'.repeat(40),
+        channel: 'stable',
+        requestAsset: async (asset, { signal } = {}) => {
+          assert.ok(signal instanceof AbortSignal, 'requestAsset must receive an AbortSignal');
+          if (asset.name === 'uninstall-macos.sh') {
+            manifestSiblingStartedResolve();
+            return new Promise((_resolve, reject) => {
+              signal.addEventListener('abort', () => {
+                manifestSiblingAborted = true;
+                reject(new DOMException('Aborted', 'AbortError'));
+              });
+            });
+          }
+          await manifestSiblingStarted;
+          throw new Error('manifest download failed');
+        },
+      }),
+    /manifest download failed/,
+  );
+  assert.equal(
+    manifestSiblingAborted,
+    true,
+    'createCandidateManifest must abort in-flight sibling downloads when one asset fails',
+  );
+
   console.log(
     '✅ Release candidate manifest, channel, stable-Snap, retention, ordering, and #512-boundary contracts passed',
   );

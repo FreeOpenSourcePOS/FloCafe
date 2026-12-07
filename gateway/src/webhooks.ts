@@ -45,6 +45,7 @@ export class WebhookRelay {
     private readonly dir: string,
     private readonly connected: (storeId: string) => boolean,
     private readonly forward: WebhookForwarder,
+    private readonly clock: () => number = Date.now,
   ) {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -136,6 +137,30 @@ export class WebhookRelay {
     fs.rmSync(path.join(this.dir, storeId), { recursive: true, force: true });
   }
 
+  /** Drops expired webhooks across all queues, including offline stores. */
+  pruneExpired(now = this.clock()): void {
+    for (const [storeId, queue] of [...this.queues.entries()]) {
+      for (const entry of [...queue]) {
+        if (now - entry.webhook.queuedAt > WEBHOOK_TTL_MS) this.remove(storeId, entry);
+      }
+      if (!this.queues.has(storeId)) {
+        fs.rmSync(path.join(this.dir, storeId), { recursive: true, force: true });
+      }
+    }
+  }
+
+  /** Removes spooled queues belonging to stores no longer in the active registry. */
+  pruneOrphans(knownStoreIds: ReadonlySet<string>): void {
+    for (const storeId of [...this.queues.keys()]) {
+      if (!knownStoreIds.has(storeId)) this.forget(storeId);
+    }
+    for (const entry of fs.readdirSync(this.dir, { withFileTypes: true })) {
+      if (entry.isDirectory() && !knownStoreIds.has(entry.name)) {
+        fs.rmSync(path.join(this.dir, entry.name), { recursive: true, force: true });
+      }
+    }
+  }
+
   /** One delivery loop per store; callers during a run share it. Entries added meanwhile are sent too. */
   flush(storeId: string): Promise<void> {
     const running = this.flushing.get(storeId);
@@ -149,7 +174,7 @@ export class WebhookRelay {
     while (this.connected(storeId)) {
       const head = this.queues.get(storeId)?.[0];
       if (!head) return;
-      if (Date.now() - head.webhook.queuedAt > WEBHOOK_TTL_MS) {
+      if (this.clock() - head.webhook.queuedAt > WEBHOOK_TTL_MS) {
         this.remove(storeId, head);
         continue;
       }

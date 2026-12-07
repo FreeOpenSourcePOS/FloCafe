@@ -729,7 +729,7 @@ function mergeOrderNote(orderId: number, incoming: string | undefined): string |
 }
 
 /**
- * Turns an inbox order into a real order. A dine-in order for a table with an
+ * Turns an inbox order into a real order. A `pay_later` dine-in order for a table with an
  * open, unpaid, unsplit order is added to that order; anything else is a new order.
  * `userId` is the accepting staff member, or null for an automatic acceptance.
  */
@@ -779,7 +779,9 @@ export async function acceptChannelOrder(
       : null;
 
     const appendTo =
-      row.order_type === 'dine_in' && row.table_id ? openOrderOnTable(row.table_id) : null;
+      row.order_type === 'dine_in' && row.table_id && row.payment_state === 'pay_later'
+        ? openOrderOnTable(row.table_id)
+        : null;
     let addedIds: Set<number> | undefined;
     let orderId: number;
     if (appendTo !== null) {

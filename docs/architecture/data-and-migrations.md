@@ -131,8 +131,8 @@ data:
      replacement journal, clears active database and sidecar files, migrates an older compatible
      backup forward to the supported schema without writing a duplicate pre-migration auto-backup,
      updates `_flo_meta`, rotates the JWT signing secret, clears pairing tokens/codes, deletes
-     integration API keys and webhook secrets, clears Google Drive and Dropbox bindings and in-memory auth/JWT
-     caches, repairs sequences, and resumes normal `initialize()`
+     integration API keys and webhook secrets, clears Google Drive, Dropbox, and local online payment
+     credentials and in-memory auth/JWT caches, repairs sequences, and resumes normal `initialize()`
      startup. If validation or replacement fails, it rolls `flo.db` and its sidecars back from the
      journal while keeping the preserved archive in `backups/` and presents an error dialog returning
      to recovery options, opening `backups/`, or exiting.
@@ -275,7 +275,7 @@ Restore validates SQLite integrity, foreign keys, inventory ledger consistency (
 snapshot before forward migration), and the resulting current schema. It rotates the JWT signing
 secret, invalidates user sessions and temporary KDS,
 customer-display, and mobile pairing credentials, deletes integration API keys and webhook secrets,
-clears the Google Drive and Dropbox device bindings, runs
+clears the Google Drive and Dropbox device bindings and local online payment credentials, runs
 `executeSequenceRepair` to re-align sequence counters with restored orders and bills, and marks
 repair complete. Both same-version and migrated-forward restores
 compare tables structurally against the schema the current version defines and repair the

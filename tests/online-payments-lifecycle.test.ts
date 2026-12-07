@@ -726,6 +726,479 @@ async function main() {
   assertEqualOrThrow(refused, 403, 'Demo refuses to configure a real provider');
   deactivateDemoRuntime();
 
+  // ── Paid dine-in order on occupied table settles on its own order ─────────
+  db_.upsertSettings({
+    service_model: 'hybrid',
+    online_payment_provider: 'simulator',
+    online_payment_enabled: '1',
+  });
+  run(`INSERT INTO tables (id, number) VALUES ('t-occ', 'T9')`);
+  const existingDineIn = await call('POST', '/api/orders', manager.token, {
+    type: 'dine_in',
+    table_id: 't-occ',
+    items: [{ product_id: 'p1', quantity: 1 }],
+  });
+  assertEqualOrThrow(existingDineIn.status, 201, 'existing unpaid table order created');
+  const existingOrderId = existingDineIn.body.order.id;
+  const paidDineIn = (
+    await receive({
+      order_type: 'dine_in',
+      table_id: 't-occ',
+      items: [{ product_id: 'p1', quantity: 2 }],
+    })
+  ).order;
+  await lifecycle.createOnlineCheckout(paidDineIn.id);
+  await pay(paidDineIn.id, 'evt-occupied-table-paid');
+  const acceptOccupied = await call(
+    'POST',
+    `/api/channel-orders/${paidDineIn.id}/accept`,
+    manager.token,
+    {},
+  );
+  assertEqualOrThrow(
+    acceptOccupied.status,
+    409,
+    `paid dine-in on occupied table refuses atomically without corrupting existing tab: ${JSON.stringify(acceptOccupied.body)}`,
+  );
+  assertEqualOrThrow(
+    one('SELECT COUNT(*) AS n FROM order_items WHERE order_id = ?', existingOrderId).n,
+    1,
+    'existing unpaid table order items remain untouched when accept is refused',
+  );
+  const stillPendingRow = one(
+    'SELECT status, payment_state, order_id FROM channel_orders WHERE id = ?',
+    paidDineIn.id,
+  );
+  assertEqualOrThrow(
+    stillPendingRow.status,
+    'pending_review',
+    'channel order stays pending_review',
+  );
+  assertEqualOrThrow(stillPendingRow.payment_state, 'paid', 'payment stays paid and refundable');
+  assertEqualOrThrow(stillPendingRow.order_id, null, 'no partial order link recorded');
+
+  // Once the open tab on the table closes, the paid dine-in order accepts and settles cleanly.
+  run(`UPDATE orders SET status = 'completed' WHERE id = ?`, existingOrderId);
+  const acceptAfterClose = await call(
+    'POST',
+    `/api/channel-orders/${paidDineIn.id}/accept`,
+    manager.token,
+    {},
+  );
+  assertEqualOrThrow(
+    acceptAfterClose.status,
+    200,
+    `paid dine-in accepts cleanly once table is free: ${JSON.stringify(acceptAfterClose.body)}`,
+  );
+  const acceptedChannelRow = one(
+    'SELECT status, payment_state, order_id FROM channel_orders WHERE id = ?',
+    paidDineIn.id,
+  );
+  assertEqualOrThrow(acceptedChannelRow.status, 'accepted', 'channel order accepted');
+  assertEqualOrThrow(acceptedChannelRow.payment_state, 'paid', 'payment settled cleanly');
+  assertOrThrow(
+    Number(acceptedChannelRow.order_id) !== Number(existingOrderId),
+    'paid dine-in order creates a dedicated settled order',
+  );
+
+  // ── Database reset & invalidation purge OS safeStorage payment credentials ─
+  const { readPaymentCredentials } = require('../main/services/online-payments/credentials');
+  paymentSettings.updateOnlinePaymentSettings({
+    providerId: 'stripe',
+    secretKey: 'sk_live_storeA_secret_9876',
+    webhookSecret: 'whsec_storeA_hook_5432',
+    allowPayNow: false,
+  });
+  assertEqualOrThrow(
+    paymentSettings.readOnlinePaymentSettings().keyLastFour,
+    '9876',
+    'Store A live payment credentials saved',
+  );
+  db_.invalidateIntegrationCredentials(db());
+  assertEqualOrThrow(
+    paymentSettings.readOnlinePaymentSettings().providerId,
+    null,
+    'invalidateIntegrationCredentials clears online_payment_provider',
+  );
+  await db_.resetDatabaseWithBackup();
+  assertEqualOrThrow(
+    readPaymentCredentials(),
+    null,
+    'resetDatabaseWithBackup purges online-payment-credentials.bin',
+  );
+  assertOrThrow(
+    !fs.existsSync(path.join(userData, 'online-payment-credentials.bin')),
+    'credentials file removed from disk on database reset',
+  );
+  const storeB = paymentSettings.updateOnlinePaymentSettings({
+    providerId: 'stripe',
+    allowPayNow: false,
+  });
+  assertEqualOrThrow(
+    storeB.keyLastFour,
+    null,
+    'Store B selecting same provider cannot reattach Store A secret key',
+  );
+  assertEqualOrThrow(
+    storeB.webhookLastFour,
+    null,
+    'Store B selecting same provider cannot reattach Store A webhook secret',
+  );
+
+  // Failed credential deletion is surfaced (not swallowed) and prevents old secrets from returning.
+  {
+    const credsModule = require('../main/services/online-payments/credentials');
+    const credsFile = path.join(userData, 'online-payment-credentials.bin');
+    paymentSettings.updateOnlinePaymentSettings({
+      providerId: 'stripe',
+      secretKey: 'sk_live_locked_storeA_7777',
+      webhookSecret: 'whsec_locked_storeA_8888',
+      allowPayNow: false,
+    });
+    db_.upsertSettings({ online_payment_enabled: '1', online_payment_auto_accept: '1' });
+    assertEqualOrThrow(
+      paymentSettings.readOnlinePaymentSettings().keyLastFour,
+      '7777',
+      'locked-file test saved Store A credentials',
+    );
+    const savedRaw = fs.readFileSync(credsFile);
+
+    const realRmSync = fs.rmSync.bind(fs);
+    fs.rmSync = (target: any, options?: any) => {
+      if (String(target) === credsFile) {
+        const err: any = new Error('EPERM: file locked');
+        err.code = 'EPERM';
+        throw err;
+      }
+      return realRmSync(target, options);
+    };
+    try {
+      let clearErr: any = null;
+      try {
+        paymentSettings.updateOnlinePaymentSettings({ providerId: '', allowPayNow: false });
+      } catch (err) {
+        clearErr = err;
+      }
+      assertOrThrow(
+        clearErr && clearErr.code === 'EPERM',
+        'clearOnlinePaymentSettings surfaces deletion failure instead of hiding it',
+      );
+      assertEqualOrThrow(
+        credsModule.readPaymentCredentials(),
+        null,
+        'failed deletion blocks in-process reuse of old secrets',
+      );
+      assertEqualOrThrow(
+        db_.getSettingValue('online_payment_enabled'),
+        '0',
+        'failed clearOnlinePaymentSettings still disables online_payment_enabled in DB',
+      );
+      assertEqualOrThrow(
+        db_.getSettingValue('online_payment_provider'),
+        '',
+        'failed clearOnlinePaymentSettings still clears online_payment_provider in DB',
+      );
+      assertEqualOrThrow(
+        db_.getSettingValue('online_payment_credential_id'),
+        '',
+        'failed clearOnlinePaymentSettings still clears online_payment_credential_id in DB',
+      );
+
+      const resetRes = await db_.resetDatabaseWithBackup();
+      assertEqualOrThrow(
+        resetRes.cleanupPending,
+        true,
+        'resetDatabaseWithBackup reports cleanupPending when credential deletion fails',
+      );
+      assertOrThrow(fs.existsSync(credsFile), 'locked file still exists on disk');
+    } finally {
+      fs.rmSync = realRmSync;
+    }
+
+    // Simulate a restart where the old locked file survived on disk after the reset:
+    // clear the in-process latch via delete+rewrite of the stale payload, then verify
+    // selecting the same provider (even twice) cannot reattach the old Store A secrets.
+    credsModule.deletePaymentCredentials();
+    fs.writeFileSync(credsFile, savedRaw, { mode: 0o600 });
+    assertOrThrow(
+      credsModule.readPaymentCredentials() !== null,
+      'stale Store A file is readable again after simulated restart',
+    );
+    const afterRestartSelect1 = paymentSettings.updateOnlinePaymentSettings({
+      providerId: 'stripe',
+      allowPayNow: false,
+    });
+    assertEqualOrThrow(
+      afterRestartSelect1.keyLastFour,
+      null,
+      'Store B selecting same provider after failed cleanup cannot reuse stale secretKey',
+    );
+    const afterRestartSelect2 = paymentSettings.updateOnlinePaymentSettings({
+      providerId: 'stripe',
+      allowPayNow: false,
+    });
+    assertEqualOrThrow(
+      afterRestartSelect2.keyLastFour,
+      null,
+      'repeated provider selection without keys still cannot reuse stale secretKey',
+    );
+
+    // Failed clearOnlinePaymentSettings must not reactivate credentials or Pay now after restart.
+    paymentSettings.updateOnlinePaymentSettings({
+      providerId: 'stripe',
+      secretKey: 'sk_live_clear_restart_3333',
+      webhookSecret: 'whsec_clear_restart_4444',
+      allowPayNow: false,
+    });
+    db_.upsertSettings({ online_payment_enabled: '1' });
+    const clearedRaw = fs.readFileSync(credsFile);
+    fs.rmSync = (target: any, options?: any) => {
+      if (String(target) === credsFile) {
+        const err: any = new Error('EPERM: file locked');
+        err.code = 'EPERM';
+        throw err;
+      }
+      return realRmSync(target, options);
+    };
+    try {
+      let clearErr2: any = null;
+      try {
+        paymentSettings.updateOnlinePaymentSettings({ providerId: '', allowPayNow: false });
+      } catch (err) {
+        clearErr2 = err;
+      }
+      assertOrThrow(
+        clearErr2 && clearErr2.code === 'EPERM',
+        'second clearOnlinePaymentSettings surfaces deletion failure',
+      );
+    } finally {
+      fs.rmSync = realRmSync;
+    }
+    credsModule.deletePaymentCredentials();
+    fs.writeFileSync(credsFile, clearedRaw, { mode: 0o600 });
+    const afterClearRestart = paymentSettings.readOnlinePaymentSettings();
+    assertEqualOrThrow(
+      afterClearRestart.allowPayNow,
+      false,
+      'Pay now stays off after restart following failed clearOnlinePaymentSettings',
+    );
+    assertEqualOrThrow(
+      afterClearRestart.keyLastFour,
+      null,
+      'cleared secrets do not reactivate after restart following failed clearOnlinePaymentSettings',
+    );
+
+    // Empty-string credentialId in the file is rejected.
+    fs.writeFileSync(
+      credsFile,
+      JSON.stringify({
+        providerId: 'stripe',
+        secretKey: 'sk_live_empty_id_5555',
+        webhookSecret: 'whsec_empty_id_6666',
+        credentialId: '',
+      }),
+      { mode: 0o600 },
+    );
+    assertEqualOrThrow(
+      credsModule.readPaymentCredentials(),
+      null,
+      'readPaymentCredentials rejects empty-string credentialId',
+    );
+
+    // Legacy pre-upgrade file without credentialId cannot reattach after reset + restart.
+    await db_.resetDatabaseWithBackup();
+    fs.writeFileSync(
+      credsFile,
+      JSON.stringify({
+        providerId: 'stripe',
+        secretKey: 'sk_live_legacy_storeA_1111',
+        webhookSecret: 'whsec_legacy_storeA_2222',
+      }),
+      { mode: 0o600 },
+    );
+    const legacySelect1 = paymentSettings.updateOnlinePaymentSettings({
+      providerId: 'stripe',
+      allowPayNow: false,
+    });
+    assertEqualOrThrow(
+      legacySelect1.keyLastFour,
+      null,
+      'Store B cannot reattach legacy pre-upgrade secretKey on first provider selection',
+    );
+    const legacySelect2 = paymentSettings.updateOnlinePaymentSettings({
+      providerId: 'stripe',
+      allowPayNow: false,
+    });
+    assertEqualOrThrow(
+      legacySelect2.keyLastFour,
+      null,
+      'Store B cannot reattach legacy pre-upgrade secretKey on repeated provider selection',
+    );
+
+    // Untouched pre-upgrade install (absent credential_id + legacy file) still reads and upgrades.
+    run("DELETE FROM settings WHERE key = 'online_payment_credential_id'");
+    assertEqualOrThrow(
+      paymentSettings.readOnlinePaymentSettings().keyLastFour,
+      '1111',
+      'untouched pre-upgrade install still reads legacy credentials',
+    );
+    // If the SQLite write fails while upgrading a legacy file, previous secrets remain preserved.
+    db().exec(
+      `CREATE TEMP TRIGGER fail_online_payment_settings_write
+       BEFORE INSERT ON settings
+       WHEN NEW.key = 'online_payment_credential_id'
+       BEGIN
+         SELECT RAISE(ABORT, 'simulated_settings_write_failure');
+       END;`,
+    );
+    try {
+      let dbWriteErr: any = null;
+      try {
+        paymentSettings.updateOnlinePaymentSettings({
+          providerId: 'stripe',
+          allowPayNow: false,
+          expiryMinutes: 45,
+        });
+      } catch (err) {
+        dbWriteErr = err;
+      }
+      assertOrThrow(
+        dbWriteErr && String(dbWriteErr.message).includes('simulated_settings_write_failure'),
+        'failed SQLite transaction propagates error from updateOnlinePaymentSettings',
+      );
+      assertEqualOrThrow(
+        paymentSettings.readOnlinePaymentSettings().keyLastFour,
+        '1111',
+        'failed settings save preserves previous legacy credential file instead of hiding secrets',
+      );
+      assertEqualOrThrow(
+        credsModule.readPaymentCredentials()?.credentialId,
+        undefined,
+        'rolled-back legacy credential file keeps its pre-failure shape',
+      );
+    } finally {
+      db().exec('DROP TRIGGER IF EXISTS temp.fail_online_payment_settings_write');
+    }
+    const upgraded = paymentSettings.updateOnlinePaymentSettings({
+      providerId: 'stripe',
+      allowPayNow: false,
+    });
+    assertEqualOrThrow(
+      upgraded.keyLastFour,
+      '1111',
+      'untouched pre-upgrade install preserves credentials on settings save',
+    );
+    assertOrThrow(
+      Boolean(db_.getSettingValue('online_payment_credential_id')),
+      'untouched pre-upgrade install stamps online_payment_credential_id on save',
+    );
+    credsModule.deletePaymentCredentials();
+  }
+
+  // Pre-upgrade JSON import containing literal values for newly redacted settings keys succeeds.
+  {
+    const { clearJWTSecretCache } = require('../main/security/jwt-secret');
+    const { clearUserAuthCache } = require('../main/middleware/security');
+    const { resetMasterPin } = require('../main/services/master-pin');
+    clearUserAuthCache();
+    clearJWTSecretCache();
+    const importOwner = seedOwnerUser(db());
+    resetMasterPin('1234');
+    db_.upsertSettings({
+      gateway_url: 'https://local.gateway.example',
+      gateway_domain: 'local.example.test',
+      online_payment_provider: 'stripe',
+      online_payment_enabled: '0',
+      online_payment_auto_accept: '1',
+      online_payment_expiry_minutes: '45',
+    });
+    const ts = new Date().toISOString().slice(0, 19).replace('T', ' ');
+    const redactedSettings = [
+      { key: 'gateway_url', value: 'https://foreign.gateway.example', updated_at: ts },
+      { key: 'gateway_domain', value: 'foreign.example.test', updated_at: ts },
+      { key: 'online_payment_provider', value: 'square', updated_at: ts },
+      { key: 'online_payment_enabled', value: '1', updated_at: ts },
+      { key: 'online_payment_auto_accept', value: '1', updated_at: ts },
+    ];
+    const mergeRes = await call('POST', '/api/db/import', importOwner.token, {
+      overwrite: false,
+      data: {
+        schema_version: String(db_.getCurrentSchemaVersion()),
+        data: {
+          settings: redactedSettings,
+          categories: [],
+          products: [],
+          users: [],
+        },
+      },
+    });
+    assertEqualOrThrow(
+      mergeRes.status,
+      200,
+      `merge import skips literal redacted keys without collision: ${JSON.stringify(mergeRes.body)}`,
+    );
+    assertEqualOrThrow(
+      db_.getSettingValue('online_payment_provider'),
+      null,
+      'merge import does not adopt foreign online_payment_provider',
+    );
+    assertEqualOrThrow(
+      db_.getSettingValue('online_payment_enabled'),
+      '0',
+      'merge import keeps online_payment_enabled off',
+    );
+    assertEqualOrThrow(
+      db_.getSettingValue('online_payment_auto_accept'),
+      null,
+      'merge import does not adopt foreign online_payment_auto_accept',
+    );
+
+    db_.upsertSettings({
+      gateway_url: 'https://local.gateway.example',
+      online_payment_provider: 'stripe',
+      online_payment_enabled: '0',
+      online_payment_auto_accept: '1',
+      online_payment_expiry_minutes: '45',
+    });
+    const overwriteRes = await call('POST', '/api/db/import', importOwner.token, {
+      overwrite: true,
+      master_pin: '1234',
+      data: {
+        schema_version: String(db_.getCurrentSchemaVersion()),
+        data: {
+          settings: [
+            ...redactedSettings,
+            { key: 'online_payment_expiry_minutes', value: '15', updated_at: ts },
+            { key: 'business_name', value: 'Imported Cafe', updated_at: ts },
+          ],
+          categories: [],
+          products: [],
+          users: [],
+        },
+      },
+    });
+    assertEqualOrThrow(
+      overwriteRes.status,
+      200,
+      `overwrite import skips literal redacted keys without collision: ${JSON.stringify(overwriteRes.body)}`,
+    );
+    assertEqualOrThrow(
+      db_.getSettingValue('online_payment_expiry_minutes'),
+      '15',
+      'overwrite import restores non-secret online_payment_expiry_minutes',
+    );
+    assertEqualOrThrow(
+      db_.getSettingValue('online_payment_provider'),
+      null,
+      'overwrite import does not adopt foreign online_payment_provider',
+    );
+    assertEqualOrThrow(
+      db_.getSettingValue('business_name'),
+      'Imported Cafe',
+      'overwrite import still imports non-redacted settings',
+    );
+  }
+
   await stopServer();
   db_.closeDatabase();
   console.log('Online payment lifecycle tests passed');

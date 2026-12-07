@@ -721,8 +721,11 @@ out to. The POS never accepts a connection from the internet. The wire contract 
 reference gateway in [`gateway/`](../../gateway/README.md).
 
 **Enabled by** the owner in Settings → Online ordering (`settings.manage`). The gateway address is
-`https://blue.flopos.com` unless the owner enters another; the domain may be left empty to get a free
-name from the gateway; and the setup code is needed only if the gateway's operator gave one. A
+`https://blue.flopos.com` unless the owner enters another; it must be a public HTTPS origin with no
+credentials, path, query, or fragment (loopback HTTP is accepted only in unpackaged builds), resolved
+addresses are checked as public at connect time, and redirects are not followed. The domain may be
+left empty to get a free name from the gateway, and the setup code is needed only if the gateway's
+operator gave one. A
 store without a setup code is on the gateway's free plan, whose limits the card shows. Nothing connects before that, and
 nothing about the feature runs in a store that never does it. Disconnecting revokes the credential at
 the gateway when it can be reached and always clears this computer.
@@ -732,7 +735,8 @@ the gateway when it can be reached and always clears this computer.
 it. Where secure storage is unavailable, enrolling is refused. The settings that name the store sit in
 the `settings` table under `gateway_*`; the credential file is ignored, and deleted, when they are
 missing or name another store. `invalidateIntegrationCredentials` clears them on every restore and
-import, so the owner connects again, and switches Pay now off. The log sanitizer redacts credentials and
+import, so the owner connects again, and resets online payment configuration (see
+[Online payments](online-payments.md#trust-boundaries)). The log sanitizer redacts credentials and
 setup codes.
 
 **What the POS sends.** The public menu (no costs, stock counts, SKUs or staff), whether it is taking

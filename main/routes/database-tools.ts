@@ -33,6 +33,7 @@ import {
 import { captureAuditActor, recordStandaloneAudit } from '../services/audit-log';
 import { auditedSettings } from '../services/settings-audit';
 import { clearAiCredential } from '../services/ai-credentials';
+import { tryDeletePaymentCredentials } from '../services/online-payments/credentials';
 
 const router = Router();
 
@@ -275,6 +276,7 @@ router.post(
       clearInMemoryRevokedTokens();
       clearJWTSecretCache();
       clearAiCredential();
+      const paymentCredentialsCleared = tryDeletePaymentCredentials();
       recordStandaloneAudit({
         action: 'database.currency_reset',
         actor,
@@ -284,7 +286,8 @@ router.post(
         success: true,
         currency,
         backupPath: result.backupPath,
-        cleanupPending: result.cleanupPending || cleanup.cleanupPending,
+        cleanupPending:
+          result.cleanupPending || cleanup.cleanupPending || !paymentCredentialsCleared,
         localBackupFailed,
       });
     } catch (error: unknown) {
@@ -323,7 +326,9 @@ router.post(
       restorePrepared = true;
       const actor = captureAuditActor(requestUserId(req));
       const keepLocalBackup = isLocalBackupEnabled();
-      const { backupPath } = await resetDatabaseWithBackup(getHttpRequestSignal(req));
+      const { backupPath, cleanupPending: resetCleanupPending } = await resetDatabaseWithBackup(
+        getHttpRequestSignal(req),
+      );
       let localBackupFailed = false;
       if (keepLocalBackup) {
         localBackupFailed = retainBackupLocally(backupPath) === null;
@@ -335,11 +340,12 @@ router.post(
       clearInMemoryRevokedTokens();
       clearJWTSecretCache();
       clearAiCredential();
+      const paymentCredentialsCleared = tryDeletePaymentCredentials();
       recordStandaloneAudit({ action: 'database.initialized', actor });
       res.json({
         success: true,
         backupPath,
-        cleanupPending: cleanup.cleanupPending,
+        cleanupPending: resetCleanupPending || cleanup.cleanupPending || !paymentCredentialsCleared,
         localBackupFailed,
       });
     } catch (error: any) {

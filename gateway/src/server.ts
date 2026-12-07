@@ -76,6 +76,7 @@ export class Gateway {
     noServer: true,
     maxPayload: GATEWAY_LIMITS.frameBytes,
   });
+  private readonly clock: () => number;
   private readonly resolver: Resolver;
   private readonly tlsProbe: TlsProbe;
   private readonly verifyIntervalMs: number;
@@ -93,8 +94,9 @@ export class Gateway {
     private readonly config: GatewayConfig,
     deps: GatewayDeps = {},
   ) {
-    this.registry = new StoreRegistry(config.dataDir, deps.clock);
-    this.hub = new Hub(deps.clock);
+    this.clock = deps.clock ?? Date.now;
+    this.registry = new StoreRegistry(config.dataDir, this.clock);
+    this.hub = new Hub(this.clock);
     this.webhooks = new WebhookRelay(
       path.join(config.dataDir, 'webhooks'),
       (storeId) => this.hub.connected(storeId),
@@ -103,9 +105,12 @@ export class Gateway {
         const status = reply?.error?.status ?? 0;
         return Boolean(reply?.ok) || (status >= 400 && status < 500);
       },
+      this.clock,
     );
+    this.webhooks.pruneOrphans(new Set(this.registry.all().map((store) => store.id)));
+    this.webhooks.pruneExpired();
     this.freeRequests = new RateLimiter(config.freeRequestsPerMinute, 60_000);
-    this.site = new PublicSite(this.hub, config.siteDir, deps.clock, {
+    this.site = new PublicSite(this.hub, config.siteDir, this.clock, {
       ordersPerMinute: deps.ordersPerMinute,
       freeOrdersPerHour: config.freeOrdersPerHour,
       isFree: (store) => this.registry.planOf(store) === 'free',
@@ -151,6 +156,7 @@ export class Gateway {
 
   private tick(): void {
     this.prunePending();
+    this.webhooks.pruneExpired();
     this.hub.closeSilent();
     for (const store of this.registry.all()) {
       if (this.hub.connected(store.id)) {
@@ -496,7 +502,8 @@ export class Gateway {
       if (!this.publicHits.hit(ip)) return fail(response, 429, 'rate_limited');
       if (!this.webhooks.hasRoom(store.id)) return fail(response, 503, 'webhook_queue_full');
       const body = await readBody(request, WEBHOOK_MAX_BODY_BYTES);
-      if (!this.registry.byId(store.id)) return fail(response, 404, 'not_found');
+      const current = this.registry.byId(store.id);
+      if (!current || current.dns !== 'ok') return fail(response, 404, 'not_found');
       const headers: Record<string, string | string[]> = {};
       for (const [name, value] of Object.entries(request.headers)) {
         if (
@@ -510,7 +517,7 @@ export class Gateway {
         provider_id: webhook[1],
         body_base64: body.toString('base64'),
         headers,
-        queuedAt: Date.now(),
+        queuedAt: this.clock(),
       });
       if (!stored) return fail(response, 503, 'webhook_queue_full');
       void this.webhooks.flush(store.id);

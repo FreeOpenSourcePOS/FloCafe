@@ -277,6 +277,44 @@ async function main() {
     'reference_already_sent',
     'a second, different reference is refused',
   );
+  run(
+    `UPDATE online_payment_attempts SET expires_at = datetime(expires_at, '-10 minutes') WHERE channel_order_id = ?`,
+    first.id,
+  );
+  run(
+    `UPDATE channel_orders SET expires_at = datetime(expires_at, '-10 minutes') WHERE id = ?`,
+    first.id,
+  );
+  const expBeforeRepeat = attempt(first.id).expires_at;
+  const orderExpBeforeRepeat = one(
+    'SELECT expires_at FROM channel_orders WHERE id = ?',
+    first.id,
+  ).expires_at;
+  const claimedAuditsBefore = auditCount('online_payment.manual_claimed');
+  const repeatClaim = runAsChannel('manual', 'claim', () =>
+    manual.claimManualPayment(first.gateway_order_id, 'ref-123456'),
+  );
+  assertEqualOrThrow(repeatClaim.claimed, true, 'identical repeat claim succeeds idempotently');
+  assertEqualOrThrow(
+    repeatClaim.expires_at,
+    `${expBeforeRepeat.replace(' ', 'T')}Z`,
+    'identical repeat claim returns original payment expiry',
+  );
+  assertEqualOrThrow(
+    attempt(first.id).expires_at,
+    expBeforeRepeat,
+    'identical repeat claim does not extend payment expiry',
+  );
+  assertEqualOrThrow(
+    one('SELECT expires_at FROM channel_orders WHERE id = ?', first.id).expires_at,
+    orderExpBeforeRepeat,
+    'identical repeat claim does not extend channel order expiry',
+  );
+  assertEqualOrThrow(
+    auditCount('online_payment.manual_claimed'),
+    claimedAuditsBefore,
+    'identical repeat claim does not spam audit_log',
+  );
   await runAsChannel('qr', 'test', () => manual.startManualPayment(other.id, bank.id));
   assertEqualOrThrow(
     await refusal(() => manual.claimManualPayment(other.gateway_order_id, 'ref-123456')),

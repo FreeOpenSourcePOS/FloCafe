@@ -533,10 +533,9 @@ settings written via IPC (`updates:set-auto-check` and `updates:set-beta-channel
 [`main/update-ipc.ts`](../../main/update-ipc.ts)) similarly require sender validation and
 `settings.manage` authorization.
 
-Every other setting is written over a permission-gated HTTP route, where the acting user is known.
-The read side, `get-settings`, masks `jwt_secret`, `auth_clock_high_water_ms`, `cloud_api_key`,
-`cloud_device_secret`, `cloud_deletion_status_token`, and `cloud_last_error`, and collapses
-`cloud_last_error` to a generic string.
+The read side, `get-settings`, returns only the `ALLOWED_IPC_KEYS` (`theme_mode` and
+`orders_layout`) needed before login. Every other setting is read and written over a
+permission-gated HTTP route, where the acting user is known.
 
 ### The database channels
 

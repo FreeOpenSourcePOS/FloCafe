@@ -55,7 +55,7 @@ These go to the gateway's own host, `GATEWAY_HOST`. On any other host they answe
 | `POST /v1/enroll` | setup code, or none on an open gateway | `201` `{ store_id, domain, plan, credential, dns }`; `400` `invalid_domain` or `domain_required`; `401` `invalid_setup_code`; `409` `domain_taken`; `429`; `503` `enrollment_disabled` or `gateway_full` |
 | `GET /v1/pos/status` | credential | `{ domain, plan, dns, tls, connected, last_seen, checked_at, detail }` |
 | `POST /v1/pos/verify` | credential | Runs the domain checks and answers like status. `429` `verify_too_soon`; `503` `gateway_full` |
-| `DELETE /v1/pos/enrollment` | credential | `{ revoked: true }`. Closes the connection and forgets the store. |
+| `DELETE /v1/pos/enrollment` | credential | `{ revoked: true }`. Closes the connection, clears queued webhooks, and forgets the store. |
 | `GET /v1/tls/allow?domain=&key=` | `GATEWAY_TLS_ASK_KEY` | `200` when the domain is verified or is the gateway's own host, else `403`. For the TLS proxy's on-demand certificate check. |
 | `GET /v1/admin/stores` | `GATEWAY_ADMIN_TOKEN` | `{ stores }`: domain, plan, checks, whether connected. No secrets. |
 | `PUT /v1/admin/plan` | `GATEWAY_ADMIN_TOKEN` | Body `{ domain, plan }`, `plan` being `free` or `paid`. |
@@ -167,10 +167,13 @@ page redirects to it. The gateway serves `POST /webhooks/<provider>/<store id>` 
 accepts only a provider id from the registry's automated providers (and the simulator), stores the raw
 body and headers (at most 64 KiB) in the gateway's data directory, and only then answers `202`.
 Each store holds at most 2 MiB and 500 entries, the gateway 32 MiB; beyond that the answer is `503`
-before the body is read. One delivery loop per store sends them in order as `webhook.forward` whenever
-the POS is connected. An entry is removed after the POS accepts it or refuses it with a `4xx` (bad
-signature, unknown reference); an offline POS or a `5xx` keeps it, entries survive a gateway restart,
-and an entry older than 6 hours is dropped (the POS reconciliation sweep covers it). The POS verifies the signature
+before the body is read. After reading the body, the gateway re-checks that the store is still
+enrolled with verified DNS (`404` `not_found` otherwise). One delivery loop per store sends them in
+order as `webhook.forward` whenever the POS is connected. An entry is removed after the POS accepts
+it or refuses it with a `4xx` (bad signature, unknown reference); an offline POS or a `5xx` keeps it,
+entries survive a gateway restart, revoking or replacing a store deletes its queued webhooks, startup
+prunes orphaned and expired queues, and periodic sweeps drop entries older than 6 hours even while a
+store is offline (the POS reconciliation sweep covers it). The POS verifies the signature
 and re-fetches the payment from the provider; the gateway never holds a provider secret. A `pay_now`
 submission is answered `409` `pay_now_unavailable` before any inbox order exists when the POS has no
 usable hosted checkout. The simulator provider is for Demo and unpackaged developer builds only: the
@@ -181,7 +184,9 @@ gateway serves `GET` and `POST /simulator/checkout/<reference>` only when `GATEW
 with `manual_payment`: the method `name`, `instructions`, an https `payment_url`, a base64 SVG of the
 standard QR with the exact amount (UPI, PIX or PromptPay, only when the store currency matches), the
 `amount`, `currency` and `expires_at`. `payment.claim` stores the customer's reference for staff and
-extends the order's expiry; it never marks anything paid. Only a cashier's confirmation in the inbox
+extends the order's expiry (resending the same reference returns the stored claim unchanged without
+re-extending expiry; a different reference returns `reference_already_sent`); it never marks anything
+paid. Only a cashier's confirmation in the inbox
 does that, and the payment is then recorded through the normal payment path with the reference as
 `transaction_id`. A reference another payment or claim already uses is refused. The public menu lists
 the offered methods as `store.payments.manual_methods` (`id`, `name`) and the provider as

@@ -453,6 +453,38 @@ async function main() {
       assert.equal(betaChannelPersisted, true);
     }
 
+    // 7. Unauthenticated get-settings IPC exposes only ALLOWED_IPC_KEYS (no secrets or metadata)
+    {
+      const getSettingsHandler = registered.get('get-settings');
+      assert.ok(getSettingsHandler, 'get-settings IPC handler must be registered');
+      const upsert = db.prepare(
+        'INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)',
+      );
+      for (const [k, v] of [
+        ['theme_mode', 'dark'],
+        ['orders_layout', 'grid'],
+        ['mobile_pairing_code', 'PAIR-998877'],
+        ['posthog_project_token', 'phc_secret_project_token_12345'],
+        ['google_drive_account_email', 'owner@private-cafe.test'],
+        ['google_drive_destination_folder_id', '1FolderSecretIdXYZ'],
+        ['dropbox_account_email', 'owner-dropbox@private-cafe.test'],
+        ['gateway_store_id', 'abcdef0123456789'],
+        ['connect_store_id', 'conn_store_999'],
+        ['jwt_secret', '0123456789abcdef0123456789abcdef'],
+        ['cloud_api_key', 'flo_cloud_key_1234567890abcd'],
+      ]) {
+        upsert.run(k, v, now());
+      }
+      const leaked = (await getSettingsHandler(makeSenderEvent())) as Record<string, string>;
+      assert.deepEqual(
+        Object.keys(leaked).sort(),
+        ['orders_layout', 'theme_mode'],
+        'unauthenticated get-settings must return only ALLOWED_IPC_KEYS',
+      );
+      assert.equal(leaked.theme_mode, 'dark');
+      assert.equal(leaked.orders_layout, 'grid');
+    }
+
     console.log('All Settings & Update IPC RBAC tests passed.');
   } finally {
     closeDatabase();

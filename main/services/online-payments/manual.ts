@@ -423,11 +423,15 @@ export function claimManualPayment(gatewayOrderId: string, rawReference: unknown
   ) {
     throw fail(409, 'payment_not_open', 'This payment is no longer open');
   }
-  if (
-    attempt.customer_reference &&
-    attempt.customer_reference.toLowerCase() !== reference.toLowerCase()
-  ) {
-    throw fail(409, 'reference_already_sent', 'A reference was already sent for this order');
+  if (attempt.customer_reference) {
+    if (attempt.customer_reference.toLowerCase() !== reference.toLowerCase()) {
+      throw fail(409, 'reference_already_sent', 'A reference was already sent for this order');
+    }
+    return {
+      claimed: true as const,
+      reference: attempt.customer_reference,
+      expires_at: utc(attempt.expires_at) as string,
+    };
   }
   const used = db()
     .prepare('SELECT 1 FROM payment_transaction_refs WHERE transaction_id = ? COLLATE NOCASE')

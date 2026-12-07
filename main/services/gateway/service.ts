@@ -1,4 +1,7 @@
 /** Enrolling this store with a gateway, checking its domain, and disconnecting. */
+import * as http from 'node:http';
+import * as https from 'node:https';
+import { app } from 'electron';
 import {
   GATEWAY_CREDENTIAL_PREFIX,
   GATEWAY_ENROLL_PATH,
@@ -14,6 +17,7 @@ import {
 } from '../../../shared/gateway-protocol';
 import { getSettingValue, withTxn } from '../../db';
 import { isDemoMode } from '../../demo/runtime';
+import { isLocalDevelopmentUrl, publicLookup } from '../../security/outbound-url';
 import { recordAudit } from '../audit-log';
 import { assertOnlineAllowed, getOfflineModeAbortSignal, isOfflineMode } from '../offline-mode';
 import { gatewayConnector } from './connector';
@@ -55,30 +59,80 @@ async function call(
   token: string,
   body?: unknown,
 ): Promise<Call> {
-  let response: Response;
-  let text: string;
-  try {
-    response = await fetch(new URL(path, base), {
-      method,
-      headers: {
-        Authorization: `Bearer ${token}`,
-        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      redirect: 'manual',
-      signal: AbortSignal.any([getOfflineModeAbortSignal(), AbortSignal.timeout(TIMEOUT_MS)]),
-    });
-    text = (await response.text()).slice(0, MAX_REPLY_BYTES);
-  } catch {
+  const validBase = normalizeGatewayUrl(base);
+  if (!validBase) {
     throw new GatewayServiceError(502, 'gateway_unreachable', 'The gateway could not be reached');
   }
+  const target = new URL(path, validBase);
+  const local = isLocalDevelopmentUrl(target, !app.isPackaged);
+  const payload = body === undefined ? undefined : JSON.stringify(body);
+  const signal = AbortSignal.any([getOfflineModeAbortSignal(), AbortSignal.timeout(TIMEOUT_MS)]);
+
+  const { status, text } = await new Promise<{ status: number; text: string }>(
+    (resolve, reject) => {
+      const request = (target.protocol === 'https:' ? https : http).request(
+        target,
+        {
+          method,
+          headers: {
+            Authorization: `Bearer ${token}`,
+            ...(payload === undefined
+              ? {}
+              : {
+                  'Content-Type': 'application/json',
+                  'Content-Length': String(Buffer.byteLength(payload)),
+                }),
+          },
+          signal,
+          agent: false,
+          ...(local ? {} : { lookup: publicLookup }),
+        },
+        (response) => {
+          const chunks: Buffer[] = [];
+          let received = 0;
+          let settled = false;
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            const raw = Buffer.concat(chunks, Math.min(received, MAX_REPLY_BYTES)).toString('utf8');
+            resolve({ status: response.statusCode ?? 0, text: raw.slice(0, MAX_REPLY_BYTES) });
+          };
+          response.on('data', (chunk: Buffer) => {
+            if (settled) return;
+            const remaining = MAX_REPLY_BYTES - received;
+            if (remaining > 0) {
+              chunks.push(chunk.length > remaining ? chunk.subarray(0, remaining) : chunk);
+            }
+            received += chunk.length;
+            if (received >= MAX_REPLY_BYTES) {
+              finish();
+              response.destroy();
+            }
+          });
+          response.on('end', finish);
+          response.on('error', () => {
+            if (!settled) {
+              settled = true;
+              reject(new Error('gateway_response_error'));
+            }
+          });
+        },
+      );
+      request.on('error', reject);
+      if (payload !== undefined) request.write(payload);
+      request.end();
+    },
+  ).catch(() => {
+    throw new GatewayServiceError(502, 'gateway_unreachable', 'The gateway could not be reached');
+  });
+
   let parsed: unknown = null;
   try {
     parsed = text ? JSON.parse(text) : null;
   } catch {
     parsed = null;
   }
-  return { status: response.status, body: parsed };
+  return { status, body: parsed };
 }
 
 function requireOnline(): void {

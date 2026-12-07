@@ -36,6 +36,7 @@ import {
 import type { ChannelOrderSubmission } from '../../../shared/channel-orders';
 import { getDatabase, onDatabaseReplaced, withDatabaseRequest } from '../../db';
 import { isDemoMode } from '../../demo/runtime';
+import { isLocalDevelopmentUrl, publicLookup } from '../../security/outbound-url';
 import {
   ChannelOrderError,
   expireChannelOrder,
@@ -52,7 +53,7 @@ import { ForwardError, forwardApiRequest } from './api-forward';
 import { deleteCredential, readCredential, secureStorageAvailable } from './credential';
 import { buildPublicMenu, diffMenu, readProductImage } from './menu';
 import { quoteChannelOrder } from './quote';
-import { readGatewaySettings } from './settings';
+import { normalizeGatewayUrl, readGatewaySettings } from './settings';
 import {
   assertHostedCheckoutAvailable,
   createOnlineCheckout,
@@ -245,13 +246,21 @@ export class GatewayConnector {
     const settings = readGatewaySettings();
     const credential = readCredential();
     if (!settings.url || !credential) return;
+    const validUrl = normalizeGatewayUrl(settings.url);
+    if (!validUrl) {
+      this.fail('gateway_unreachable');
+      return;
+    }
+    const local = isLocalDevelopmentUrl(new URL(validUrl), !app.isPackaged);
     this.state = 'connecting';
     let socket: WebSocket;
     try {
-      socket = new WebSocket(connectUrl(settings.url), {
+      socket = new WebSocket(connectUrl(validUrl), {
         headers: { Authorization: `Bearer ${credential.credential}` },
         handshakeTimeout: 10_000,
         maxPayload: GATEWAY_LIMITS.frameBytes,
+        followRedirects: false,
+        ...(local ? {} : { lookup: publicLookup }),
       });
     } catch {
       this.fail('gateway_unreachable');
@@ -499,7 +508,10 @@ export class GatewayConnector {
         if (submission.payment_intent === 'pay_now' && submission.manual_method_id) {
           const manual = await runAsChannel(source, 'Online ordering payment', () =>
             startManualPayment(order.id, submission.manual_method_id as string),
-          );
+          ).catch((error) => {
+            if (!duplicate) expireChannelOrder(order.id);
+            throw error;
+          });
           return {
             status: order.status,
             duplicate,

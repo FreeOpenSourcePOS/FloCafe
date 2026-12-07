@@ -10,7 +10,7 @@ tier, and a copy that someone hosts for themselves. The wire contract is the
 
 | Host | Runs | Notes |
 | --- | --- | --- |
-| `blue.flopos.com` | The gateway: POS connections, enrollment, store pages and relay. | FloCafe's default address, `DEFAULT_GATEWAY_URL` in `shared/gateway-protocol.ts`. An owner can enter any other address in Settings → Online ordering. |
+| `blue.flopos.com` | The gateway: POS connections, enrollment, store pages and relay. | FloCafe's default address, `DEFAULT_GATEWAY_URL` in `shared/gateway-protocol.ts`. An owner can enter another public HTTPS address in Settings → Online ordering. |
 | `*.order.flopos.com` | Free store names, `<name>-<four characters>.order.flopos.com`. | A wildcard CNAME to `blue.flopos.com`. The gateway treats these names as already verified. |
 | `relay.flopos.com` | Telemetry, diagnostics, store registry and everything else FloAdmin does. | Not part of the gateway. The POS settings for it are unchanged. |
 

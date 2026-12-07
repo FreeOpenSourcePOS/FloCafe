@@ -59,6 +59,7 @@ import {
 } from '../services/restore-file-selection';
 import { captureAuditActor, recordAudit, recordStandaloneAudit } from '../services/audit-log';
 import { clearAiCredential } from '../services/ai-credentials';
+import { tryDeletePaymentCredentials } from '../services/online-payments/credentials';
 
 const router = Router();
 
@@ -79,6 +80,17 @@ const EXPORT_SETTINGS_REDACT = new Set([
   'connect_enrolled_origin',
   'connect_claim_log',
   'connect_stop',
+  // Ordering gateway identity belongs to one installation; its credential lives in secure storage.
+  'gateway_url',
+  'gateway_domain',
+  'gateway_store_id',
+  'gateway_dns',
+  'gateway_expose_api',
+  // Online payment configuration is bound to local secure storage keys.
+  'online_payment_provider',
+  'online_payment_enabled',
+  'online_payment_auto_accept',
+  'online_payment_credential_id',
   // Token used to poll pending cloud account-deletion requests.
   'cloud_deletion_status_token',
   // Redact legacy error strings from exported settings.
@@ -604,15 +616,7 @@ router.post(
 
                 for (const row of rows) {
                   throwIfDatabaseMaintenanceAborted(signal);
-                  // Exported secret fields are deliberately redacted. Never import the
-                  // marker itself as a real credential (which would make it known).
-                  if (tableName === 'settings' && String(row.key) === 'auth_clock_high_water_ms')
-                    continue;
-                  if (
-                    tableName === 'settings' &&
-                    EXPORT_SETTINGS_REDACT.has(String(row.key)) &&
-                    row.value === '[REDACTED]'
-                  )
+                  if (tableName === 'settings' && EXPORT_SETTINGS_REDACT.has(String(row.key)))
                     continue;
                   if (
                     tableName === 'settings' &&
@@ -751,11 +755,13 @@ router.post(
               });
               db.exec('COMMIT');
               const cleanup = completeCloudBackupDatabaseRestore();
+              let paymentCredentialsCleared = false;
               try {
                 clearUserAuthCache();
                 clearInMemoryRevokedTokens();
                 clearJWTSecretCache();
                 clearAiCredential();
+                paymentCredentialsCleared = tryDeletePaymentCredentials();
                 notifyDatabaseReplaced();
               } catch (cacheError: any) {
                 // Log post-commit cache cleanup failure without failing the committed import.
@@ -771,7 +777,7 @@ router.post(
                 importedSchemaVersion: importSchemaVersion,
                 currentSchemaVersion: getCurrentSchemaVersion(),
                 placeholderUsersCreated,
-                cleanupPending: cleanup.cleanupPending,
+                cleanupPending: cleanup.cleanupPending || !paymentCredentialsCleared,
               });
             } catch (err: any) {
               res.locals.postHogError = err;

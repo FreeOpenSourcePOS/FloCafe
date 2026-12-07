@@ -24,6 +24,10 @@ import {
 import { useTranslations } from 'use-intl';
 import { Ltr } from '@/components/layout/Ltr';
 import { Button } from '@/components/ui/button';
+import {
+  SettingsSectionCard,
+  SettingsSectionHeader,
+} from '@/components/settings/SettingsSectionCard';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
 import { LocalBackupCard } from '@/components/settings/LocalBackupCard';
 import { CloudBackupCard } from '@/components/settings/CloudBackupCard';
@@ -314,13 +318,15 @@ export function DatabaseSettingsTab({
 
   if (!isOwner) {
     return (
-      <div
-        data-testid="database-access-denied"
-        className="flex flex-col items-center justify-center py-24 text-center"
-      >
-        <h1 className="text-xl font-bold text-foreground mb-2">{t('tabBackupData')}</h1>
-        <p className="text-muted-foreground">{t('noAccessDatabase')}</p>
-      </div>
+      <SettingsTabShell>
+        <div
+          data-testid="database-access-denied"
+          className="flex flex-col items-center justify-center py-24 text-center"
+        >
+          <h1 className="text-xl font-bold text-foreground mb-2">{t('tabBackupData')}</h1>
+          <p className="text-muted-foreground">{t('noAccessDatabase')}</p>
+        </div>
+      </SettingsTabShell>
     );
   }
 
@@ -330,15 +336,13 @@ export function DatabaseSettingsTab({
       <LocalBackupCard />
 
       {/* Database Export */}
-      <div
-        data-setting-section="export-database"
-        className="bg-card rounded-xl border border-border p-6"
-      >
-        <div className="flex items-center gap-2 mb-4">
-          <FileText size={20} className="text-muted-foreground" />
-          <h2 className="font-semibold text-foreground">{t('exportDatabase')}</h2>
-        </div>
-        <p className="text-sm text-muted-foreground mb-4">{t('exportDatabaseHint')}</p>
+      <SettingsSectionCard data-setting-section="export-database">
+        <SettingsSectionHeader
+          icon={<FileText size={20} />}
+          title={t('exportDatabase')}
+          description={t('exportDatabaseHint')}
+          className="mb-4"
+        />
         <button
           onClick={async () => {
             try {
@@ -361,18 +365,19 @@ export function DatabaseSettingsTab({
         >
           {t('exportToJson')}
         </button>
-      </div>
+      </SettingsSectionCard>
 
       {/* Database Backup */}
-      <div
+      <SettingsSectionCard
         data-setting-section="database-backup"
-        className="bg-card rounded-xl border border-blue-100 bg-blue-50/30 p-6"
+        className="border-blue-200/80 bg-blue-50/30 dark:border-blue-900/60 dark:bg-blue-950/20"
       >
-        <div className="flex items-center gap-2 mb-4">
-          <Database size={20} className="text-blue-600" />
-          <h2 className="font-semibold text-foreground">{t('createBackup')}</h2>
-        </div>
-        <p className="text-sm text-muted-foreground mb-4">{t('createBackupHint')}</p>
+        <SettingsSectionHeader
+          icon={<Database size={20} className="text-blue-600 dark:text-blue-400" />}
+          title={t('createBackup')}
+          description={t('createBackupHint')}
+          className="mb-4"
+        />
         <div className="flex flex-wrap gap-2">
           <button
             onClick={onCreateBackup}
@@ -382,30 +387,27 @@ export function DatabaseSettingsTab({
           </button>
           <button
             onClick={onChooseBackupLocation}
-            className="px-5 py-2 text-sm bg-muted text-foreground rounded-lg hover:bg-muted font-medium"
+            className="px-5 py-2 text-sm bg-muted text-foreground rounded-lg hover:bg-muted/80 font-medium"
           >
             {t('chooseBackupLocation')}
           </button>
           <button
             onClick={onRestoreFromFile}
             data-testid="restore-backup-from-file"
-            className="px-5 py-2 text-sm bg-muted text-foreground rounded-lg hover:bg-muted font-medium"
+            className="px-5 py-2 text-sm bg-muted text-foreground rounded-lg hover:bg-muted/80 font-medium"
           >
             {t('restoreFromFile')}
           </button>
         </div>
         <p className="text-xs text-muted-foreground mt-3">{t('restoreFromFileHint')}</p>
-      </div>
+      </SettingsSectionCard>
 
       {/* Backup History */}
-      <div
-        data-setting-section="backup-history"
-        className="bg-card rounded-xl border border-border p-6"
-      >
+      <SettingsSectionCard data-setting-section="backup-history">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
             <Database size={20} className="text-muted-foreground" />
-            <h2 className="font-semibold text-foreground">{t('backupHistory')}</h2>
+            <h2 className="text-base font-semibold text-foreground">{t('backupHistory')}</h2>
           </div>
           <button
             onClick={onFetchBackups}
@@ -437,7 +439,7 @@ export function DatabaseSettingsTab({
                         {formatDateTime(backup.createdAt)}
                       </span>
                       {backup.kind === 'auto' && (
-                        <span className="text-xs px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-100">
+                        <span className="text-xs px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-100 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/50">
                           {t('backupKindAuto')}
                         </span>
                       )}
@@ -491,21 +493,16 @@ export function DatabaseSettingsTab({
             )}
           </>
         )}
-      </div>
+      </SettingsSectionCard>
 
       {/* Google Drive - automated off-device backups */}
       {isOwner && canManageGoogleDrive && (
-        <div
-          data-setting-section="google-drive-backup"
-          className="bg-card rounded-2xl border border-border p-6 space-y-6"
-        >
-          <div className="flex items-center gap-3">
-            <GoogleDriveIcon className="w-10 h-10 shrink-0" />
-            <div>
-              <h2 className="text-xl font-bold text-foreground">{t('googleDrive')}</h2>
-              <p className="text-xs text-muted-foreground mt-0.5">{t('googleDriveHint')}</p>
-            </div>
-          </div>
+        <SettingsSectionCard data-setting-section="google-drive-backup" className="space-y-6">
+          <SettingsSectionHeader
+            icon={<GoogleDriveIcon className="w-6 h-6 shrink-0" />}
+            title={t('googleDrive')}
+            description={t('googleDriveHint')}
+          />
 
           {!googleDriveStatus.configured ? (
             <div className="bg-muted rounded-xl p-6 flex flex-col items-center justify-center text-center space-y-2">
@@ -943,19 +940,17 @@ export function DatabaseSettingsTab({
               </div>
             </>
           )}
-        </div>
+        </SettingsSectionCard>
       )}
 
       {/* Database Import */}
-      <div
-        data-setting-section="import-database"
-        className="bg-card rounded-xl border border-border p-6"
-      >
-        <div className="flex items-center gap-2 mb-4">
-          <FileText size={20} className="text-muted-foreground" />
-          <h2 className="font-semibold text-foreground">{t('importDatabase')}</h2>
-        </div>
-        <p className="text-sm text-muted-foreground mb-4">{t('importDatabaseHint')}</p>
+      <SettingsSectionCard data-setting-section="import-database">
+        <SettingsSectionHeader
+          icon={<FileText size={20} />}
+          title={t('importDatabase')}
+          description={t('importDatabaseHint')}
+          className="mb-4"
+        />
         <input
           type="file"
           accept=".json"
@@ -1013,17 +1008,15 @@ export function DatabaseSettingsTab({
             {t('selectFileAndImport')}
           </label>
         </div>
-      </div>
+      </SettingsSectionCard>
 
       {/* Database Info */}
-      <div
-        data-setting-section="database-info"
-        className="bg-card rounded-xl border border-border p-6"
-      >
-        <div className="flex items-center gap-2 mb-4">
-          <Database size={20} className="text-muted-foreground" />
-          <h2 className="font-semibold text-foreground">{t('databaseInformation')}</h2>
-        </div>
+      <SettingsSectionCard data-setting-section="database-info">
+        <SettingsSectionHeader
+          icon={<Database size={20} />}
+          title={t('databaseInformation')}
+          className="mb-4"
+        />
         <button
           onClick={async () => {
             try {
@@ -1039,42 +1032,38 @@ export function DatabaseSettingsTab({
         >
           {t('viewTableInfo')}
         </button>
-      </div>
+      </SettingsSectionCard>
 
       {/* Database Health Check */}
-      <div
-        data-setting-section="database-health-check"
-        className="bg-card rounded-xl border border-border p-6"
-      >
-        <div className="flex items-center gap-2 mb-4">
-          <Wrench size={20} className="text-muted-foreground" />
-          <h2 className="font-semibold text-foreground">{t('databaseHealthCheck')}</h2>
-        </div>
-        <p className="text-sm text-muted-foreground mb-4">{t('databaseHealthCheckDescription')}</p>
+      <SettingsSectionCard data-setting-section="database-health-check">
+        <SettingsSectionHeader
+          icon={<Wrench size={20} />}
+          title={t('databaseHealthCheck')}
+          description={t('databaseHealthCheckDescription')}
+          className="mb-4"
+        />
         <button
           onClick={onRunHealthCheck}
           className="px-5 py-2 text-sm border border-border text-muted-foreground rounded-lg hover:bg-muted font-medium"
         >
           {t('databaseHealthCheck')}
         </button>
-      </div>
+      </SettingsSectionCard>
 
       {/* Master PIN */}
-      <div
-        data-setting-section="master-pin"
-        className="bg-card rounded-xl border border-border p-6"
-      >
-        <div className="flex items-center gap-2 mb-4">
-          <KeyRound size={20} className="text-muted-foreground" />
-          <h2 className="font-semibold text-foreground">{t('masterPin')}</h2>
-        </div>
-        <p className="text-sm text-muted-foreground mb-4">{t('masterPinDataDescription')}</p>
+      <SettingsSectionCard data-setting-section="master-pin">
+        <SettingsSectionHeader
+          icon={<KeyRound size={20} />}
+          title={t('masterPin')}
+          description={t('masterPinDataDescription')}
+          className="mb-4"
+        />
         {!masterPinStatus.available ? (
-          <p className="text-sm text-amber-600">{t('notAvailableOnDevice')}</p>
+          <p className="text-sm text-amber-600 dark:text-amber-400">{t('notAvailableOnDevice')}</p>
         ) : (
           <div className="flex items-center gap-3">
             <span
-              className={`text-sm font-medium ${masterPinStatus.isSet ? 'text-green-600' : 'text-amber-600'}`}
+              className={`text-sm font-medium ${masterPinStatus.isSet ? 'text-green-600 dark:text-green-400' : 'text-amber-600 dark:text-amber-400'}`}
             >
               {masterPinStatus.isSet ? t('masterPinStatusSet') : t('masterPinStatusNotSet')}
             </span>
@@ -1086,25 +1075,26 @@ export function DatabaseSettingsTab({
             </button>
           </div>
         )}
-      </div>
+      </SettingsSectionCard>
 
       {/* Danger Zone: Initialize Database */}
-      <div
+      <SettingsSectionCard
         data-setting-section="initialize-database"
-        className="bg-card rounded-xl border border-red-200 p-6"
+        className="border-red-200 dark:border-red-900/60"
       >
-        <div className="flex items-center gap-2 mb-4">
-          <AlertTriangle size={20} className="text-red-600" />
-          <h2 className="font-semibold text-red-600">{t('initializeDatabase')}</h2>
-        </div>
-        <p className="text-sm text-muted-foreground mb-4">{t('initializeDatabaseDescription')}</p>
+        <SettingsSectionHeader
+          icon={<AlertTriangle size={20} className="text-red-600 dark:text-red-400" />}
+          title={<span className="text-red-600 dark:text-red-400">{t('initializeDatabase')}</span>}
+          description={t('initializeDatabaseDescription')}
+          className="mb-4"
+        />
         <button
           onClick={onRequestInitializeDb}
           className="px-5 py-2 text-sm bg-red-600 text-white rounded-lg hover:opacity-90 font-medium"
         >
           {t('initializeDatabaseButton')}
         </button>
-      </div>
+      </SettingsSectionCard>
 
       {/* Table Info Dialog */}
       <Dialog open={tableInfoOpen} onOpenChange={setTableInfoOpen}>

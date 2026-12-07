@@ -5,6 +5,10 @@ import { WifiOff } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
 import api from '@/lib/api';
+import {
+  SettingsSectionCard,
+  SettingsSectionHeader,
+} from '@/components/settings/SettingsSectionCard';
 import { Toggle } from '@/components/settings/Toggle';
 import { PRIVACY_CHANGED_EVENT } from '@/lib/privacy-events';
 
@@ -49,42 +53,40 @@ export function OfflineModeCard({ canManage }: { canManage: boolean }) {
   };
 
   return (
-    <div
+    <SettingsSectionCard
       data-setting-section="offline-mode"
       data-tour="settings-offline-mode"
-      className="bg-card rounded-xl border border-border p-6"
       data-testid="offline-mode-card"
     >
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex items-start gap-2">
-          <WifiOff size={20} className="mt-0.5 text-muted-foreground" />
-          <div>
-            <h3 className="font-semibold text-foreground">{t('offlineModeTitle')}</h3>
-            <p className="text-sm text-muted-foreground mt-1">{t('offlineModeDescription')}</p>
-            {readState === 'failed' && (
-              <p className="text-sm text-destructive mt-2">
-                {t('offlineModeReadFailed')}{' '}
-                <button
-                  type="button"
-                  className="underline"
-                  onClick={() => {
-                    setReadState('loading');
-                    load();
-                  }}
-                >
-                  {t('offlineModeRetry')}
-                </button>
-              </p>
-            )}
-          </div>
-        </div>
-        <Toggle
-          value={enabled}
-          onChange={(next) => void change(next)}
-          label={t('offlineModeTitle')}
-          disabled={!canManage || busy || readState !== 'ready'}
-        />
-      </div>
-    </div>
+      <SettingsSectionHeader
+        headingAs="h3"
+        icon={<WifiOff size={20} />}
+        title={t('offlineModeTitle')}
+        description={t('offlineModeDescription')}
+        actions={
+          <Toggle
+            value={enabled}
+            onChange={(next) => void change(next)}
+            label={t('offlineModeTitle')}
+            disabled={!canManage || busy || readState !== 'ready'}
+          />
+        }
+      />
+      {readState === 'failed' && (
+        <p className="text-sm text-destructive mt-2">
+          {t('offlineModeReadFailed')}{' '}
+          <button
+            type="button"
+            className="underline"
+            onClick={() => {
+              setReadState('loading');
+              load();
+            }}
+          >
+            {t('offlineModeRetry')}
+          </button>
+        </p>
+      )}
+    </SettingsSectionCard>
   );
 }

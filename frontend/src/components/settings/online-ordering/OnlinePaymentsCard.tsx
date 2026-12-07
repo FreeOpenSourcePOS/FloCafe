@@ -3,6 +3,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
+import {
+  SettingsSectionCard,
+  SettingsSectionHeader,
+} from '@/components/settings/SettingsSectionCard';
 import { Toggle } from '@/components/settings/Toggle';
 import { INPUT_CLASS, errorMessage } from '@/components/settings/integrations/shared';
 import { Button } from '@/components/ui/button';
@@ -57,14 +61,12 @@ export function OnlinePaymentsCard({ isActive }: { isActive: boolean }) {
     }
   };
   return (
-    <section
+    <SettingsSectionCard
+      as="section"
       data-tour="settings-online-payments"
-      className="space-y-4 rounded-xl border border-border bg-card p-6 text-sm"
+      className="space-y-4 text-sm"
     >
-      <div>
-        <h2 className="font-semibold text-foreground">{t('title')}</h2>
-        <p className="text-muted-foreground">{t('hint')}</p>
-      </div>
+      <SettingsSectionHeader title={t('title')} description={t('hint')} />
       <label className="block space-y-1">
         <span className="font-medium">{t('provider')}</span>
         <select
@@ -125,7 +127,7 @@ export function OnlinePaymentsCard({ isActive }: { isActive: boolean }) {
         />
       </label>
       <label className="block space-y-1">
-        <span>{t('expiry')}</span>
+        <span className="block">{t('expiry')}</span>
         <input
           type="number"
           min={5}
@@ -138,6 +140,6 @@ export function OnlinePaymentsCard({ isActive }: { isActive: boolean }) {
         />
       </label>
       <Button onClick={() => void save()}>{tCommon('save')}</Button>
-    </section>
+    </SettingsSectionCard>
   );
 }

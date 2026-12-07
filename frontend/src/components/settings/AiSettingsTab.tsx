@@ -5,6 +5,7 @@ import { useTranslations } from 'use-intl';
 import toast from 'react-hot-toast';
 import api from '@/lib/api';
 import { Button } from '@/components/ui/button';
+import { SettingsSectionCard, SettingsSectionHeader } from './SettingsSectionCard';
 import { SettingsTabShell } from './SettingsTabShell';
 
 type AiSettingsForm = {
@@ -225,15 +226,13 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
 
   return (
     <SettingsTabShell>
-      <section
+      <SettingsSectionCard
+        as="section"
         id="settings-section-ai-assistant"
         data-setting-section="ai-assistant"
-        className="space-y-4 rounded-xl border border-border bg-card p-6"
+        className="space-y-4"
       >
-        <div>
-          <h2 className="font-semibold">{t('settingsTitle')}</h2>
-          <p className="text-sm text-muted-foreground">{t('settingsHint')}</p>
-        </div>
+        <SettingsSectionHeader title={t('settingsTitle')} description={t('settingsHint')} />
 
         {!loaded && (
           <div role="status" className="text-sm text-muted-foreground">
@@ -315,7 +314,7 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
 
         {field('ai_chat_model', t('chatModel'))}
 
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid items-end gap-3 sm:grid-cols-2">
           {field('ai_monthly_budget_micros', t('monthlyBudget'), 'number', { min: 0 })}
           {field('ai_request_budget_micros', t('requestBudget'), 'number', { min: 0 })}
         </div>
@@ -379,7 +378,7 @@ export default function AiSettingsTab({ isActive }: { isActive: boolean }) {
             </p>
           </div>
         )}
-      </section>
+      </SettingsSectionCard>
     </SettingsTabShell>
   );
 }

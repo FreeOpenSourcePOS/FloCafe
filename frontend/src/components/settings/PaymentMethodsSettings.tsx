@@ -5,6 +5,10 @@ import { CreditCard, Plus, Save, Trash2, Merge } from 'lucide-react';
 import api from '@/lib/api';
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/button';
+import {
+  SettingsSectionCard,
+  SettingsSectionHeader,
+} from '@/components/settings/SettingsSectionCard';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
 import { useTranslations } from 'use-intl';
 import { useFormatDate } from '@/hooks/useFormatDate';
@@ -153,21 +157,21 @@ export function PaymentMethodsSettings({
 
   return (
     <SettingsTabShell>
-      <div
+      <SettingsSectionCard
         data-setting-section="payment-methods"
         data-tour="settings-payment-methods"
-        className="bg-card rounded-xl border border-border p-6"
       >
-        <div className="flex items-center gap-2 mb-2">
-          <CreditCard size={20} className="text-muted-foreground" />
-          <h2 className="font-semibold text-foreground">{t('paymentMethods')}</h2>
-        </div>
-        <p className="text-sm text-muted-foreground mb-5">{t('paymentMethodsHint')}</p>
-        <div className="rounded-lg border border-border divide-y">
+        <SettingsSectionHeader
+          icon={<CreditCard size={20} />}
+          title={t('paymentMethods')}
+          description={t('paymentMethodsHint')}
+          className="mb-5"
+        />
+        <div className="rounded-lg border border-border divide-y divide-border">
           {builtInMethods.map((method) => (
             <div key={method.key} className="px-3 py-2 flex justify-between text-sm">
               <span>{tPos(method.labelKey)}</span>
-              <span className="text-xs text-gray-400">{t('builtIn')}</span>
+              <span className="text-xs text-muted-foreground">{t('builtIn')}</span>
             </div>
           ))}
         </div>
@@ -182,7 +186,7 @@ export function PaymentMethodsSettings({
                     if (!canManagePaymentMethods) return;
                     setNames((old) => ({ ...old, [method.id]: e.target.value }));
                   }}
-                  className="flex-1 px-3 py-2 text-sm border rounded-lg disabled:bg-muted disabled:cursor-not-allowed"
+                  className="flex-1 px-3 py-2 text-sm border border-border bg-background rounded-lg disabled:bg-muted disabled:cursor-not-allowed"
                 />
                 <Button
                   variant="outline"
@@ -219,7 +223,7 @@ export function PaymentMethodsSettings({
                     onChange={(e) =>
                       setMergeTargets((old) => ({ ...old, [method.id]: e.target.value }))
                     }
-                    className="flex-1 px-2 py-1.5 text-xs border rounded-md bg-card"
+                    className="flex-1 px-2 py-1.5 text-xs border border-border rounded-md bg-card"
                   >
                     <option value="">{t('mergeInto')}…</option>
                     <option value="card">{tPos('methodCard')}</option>
@@ -253,7 +257,7 @@ export function PaymentMethodsSettings({
                   if (e.key === 'Enter') void add();
                 }}
                 placeholder={t('paymentMethodName')}
-                className="flex-1 px-3 py-2 text-sm border rounded-lg"
+                className="flex-1 px-3 py-2 text-sm border border-border bg-background rounded-lg"
               />
               <Button onClick={add} disabled={!newName.trim()}>
                 <Plus size={14} className="me-1" />
@@ -262,19 +266,19 @@ export function PaymentMethodsSettings({
             </div>
           )}
         </div>
-      </div>
+      </SettingsSectionCard>
 
-      <div
+      <SettingsSectionCard
         data-setting-section="split-checks"
-        className="bg-card rounded-xl border border-border p-6 flex items-center justify-between gap-4"
+        className="flex items-center justify-between gap-4"
       >
-        <div>
-          <h2 className="font-semibold text-foreground">{t('splitChecks')}</h2>
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold text-foreground">{t('splitChecks')}</h2>
           <p className="text-sm text-muted-foreground mt-1">{t('splitChecksHint')}</p>
         </div>
         <input
           type="checkbox"
-          className="size-5 disabled:cursor-not-allowed"
+          className="size-5 shrink-0 disabled:cursor-not-allowed"
           disabled={!isAdmin}
           checked={splitChecksEnabled}
           onChange={async (e) => {
@@ -289,14 +293,17 @@ export function PaymentMethodsSettings({
             }
           }}
         />
-      </div>
+      </SettingsSectionCard>
 
-      <div
+      <SettingsSectionCard
         data-setting-section="card-transaction-id"
-        className="bg-card rounded-xl border border-border p-6 flex items-center justify-between gap-4"
+        className="flex items-center justify-between gap-4"
       >
-        <div>
-          <h2 id="card-transaction-id-required-label" className="font-semibold text-foreground">
+        <div className="min-w-0">
+          <h2
+            id="card-transaction-id-required-label"
+            className="text-base font-semibold text-foreground"
+          >
             {t('cardTransactionIdRequired')}
           </h2>
           <p id="card-transaction-id-required-hint" className="text-sm text-muted-foreground mt-1">
@@ -350,14 +357,14 @@ export function PaymentMethodsSettings({
             }}
           />
         )}
-      </div>
+      </SettingsSectionCard>
 
-      <div
+      <SettingsSectionCard
         data-setting-section="require-open-shift"
-        className="bg-card rounded-xl border border-border p-6 flex items-center justify-between gap-4"
+        className="flex items-center justify-between gap-4"
       >
-        <div>
-          <h2 id="require-open-shift-label" className="font-semibold text-foreground">
+        <div className="min-w-0">
+          <h2 id="require-open-shift-label" className="text-base font-semibold text-foreground">
             {t('requireOpenShift')}
           </h2>
           <p id="require-open-shift-hint" className="text-sm text-muted-foreground mt-1">
@@ -384,14 +391,14 @@ export function PaymentMethodsSettings({
             }
           }}
         />
-      </div>
+      </SettingsSectionCard>
 
-      <div
+      <SettingsSectionCard
         data-setting-section="one-shift-per-staff"
-        className="bg-card rounded-xl border border-border p-6 flex items-center justify-between gap-4"
+        className="flex items-center justify-between gap-4"
       >
-        <div>
-          <h2 id="one-shift-per-staff-label" className="font-semibold text-foreground">
+        <div className="min-w-0">
+          <h2 id="one-shift-per-staff-label" className="text-base font-semibold text-foreground">
             {t('oneShiftPerStaff')}
           </h2>
           <p id="one-shift-per-staff-hint" className="text-sm text-muted-foreground mt-1">
@@ -426,11 +433,11 @@ export function PaymentMethodsSettings({
             }
           }}
         />
-      </div>
+      </SettingsSectionCard>
 
       {merges.length > 0 && (
-        <div className="bg-card rounded-xl border border-border p-6">
-          <h2 className="font-semibold text-foreground mb-3">{t('mergeHistory')}</h2>
+        <SettingsSectionCard>
+          <SettingsSectionHeader title={t('mergeHistory')} className="mb-3" />
           <div className="space-y-2 text-sm text-muted-foreground">
             {merges.map((entry) => (
               <p key={entry.id}>
@@ -439,7 +446,7 @@ export function PaymentMethodsSettings({
               </p>
             ))}
           </div>
-        </div>
+        </SettingsSectionCard>
       )}
       <RemovalDialog target={removal} onClose={() => setRemoval(null)} onDone={() => void load()} />
     </SettingsTabShell>

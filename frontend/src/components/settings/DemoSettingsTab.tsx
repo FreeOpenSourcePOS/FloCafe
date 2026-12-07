@@ -6,6 +6,10 @@ import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
 import type { DemoSeedKind, DemoStatus } from '@shared/demo';
 import { MasterPinPrompt } from '@/components/settings/MasterPinPrompt';
+import {
+  SettingsSectionCard,
+  SettingsSectionHeader,
+} from '@/components/settings/SettingsSectionCard';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/hooks/use-confirm';
@@ -88,11 +92,8 @@ export default function DemoSettingsTab({ isActive }: { isActive: boolean }) {
 
   return (
     <SettingsTabShell>
-      <div className="space-y-4 rounded-xl border border-border bg-card p-6 text-sm">
-        <div>
-          <h2 className="font-semibold text-foreground">{tDemo('title')}</h2>
-          <p className="text-muted-foreground">{tDemo('description')}</p>
-        </div>
+      <SettingsSectionCard className="space-y-4 text-sm">
+        <SettingsSectionHeader title={tDemo('title')} description={tDemo('description')} />
 
         {restarting && (
           <p role="status" className="font-medium">
@@ -185,7 +186,7 @@ export default function DemoSettingsTab({ isActive }: { isActive: boolean }) {
             </Button>
           </div>
         )}
-      </div>
+      </SettingsSectionCard>
       <MasterPinPrompt
         open={pinFor !== null}
         mode="verify"

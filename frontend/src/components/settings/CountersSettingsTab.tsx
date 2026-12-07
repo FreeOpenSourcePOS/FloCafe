@@ -4,6 +4,10 @@ import { useState, useEffect, useCallback } from 'react';
 import { useTranslations } from 'use-intl';
 import { Layers, Plus, Edit2, Trash2, CheckCircle2, XCircle, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import {
+  SettingsSectionCard,
+  SettingsSectionHeader,
+} from '@/components/settings/SettingsSectionCard';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
 import { Toggle } from '@/components/settings/Toggle';
 import {
@@ -218,42 +222,35 @@ export function CountersSettingsTab({ isOwner }: Props) {
 
   return (
     <SettingsTabShell>
-      <div className="space-y-6">
-        {/* Header card with toggle */}
-        <div
-          data-setting-section="multi-counter"
-          className="bg-card rounded-xl border border-border p-6 shadow-sm"
-        >
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex items-start gap-3">
-              <div className="rounded-lg bg-brand/10 p-2.5 text-brand shrink-0">
-                <Layers size={22} />
-              </div>
-              <div>
-                <h2 className="text-lg font-semibold text-foreground">{t('multiCounterTitle')}</h2>
-                <p className="text-sm text-muted-foreground mt-0.5">{t('multiCounterDesc')}</p>
-              </div>
+      {/* Header card with toggle */}
+      <SettingsSectionCard data-setting-section="multi-counter">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="rounded-lg bg-brand/10 p-2.5 text-brand shrink-0">
+              <Layers size={22} />
             </div>
-            <Toggle
-              value={enabled}
-              disabled={savingEnabled || loadError || !isOwner}
-              label={t('multiCounterTitle')}
-              onChange={handleToggleEnabled}
-            />
+            <div>
+              <h2 className="text-base font-semibold text-foreground">{t('multiCounterTitle')}</h2>
+              <p className="text-sm text-muted-foreground mt-0.5">{t('multiCounterDesc')}</p>
+            </div>
           </div>
+          <Toggle
+            value={enabled}
+            disabled={savingEnabled || loadError || !isOwner}
+            label={t('multiCounterTitle')}
+            onChange={handleToggleEnabled}
+          />
         </div>
+      </SettingsSectionCard>
 
-        {/* Counter management section */}
-        {(enabled || loadError) && (
-          <div
-            data-setting-section="named-counters"
-            className="bg-card rounded-xl border border-border p-6 shadow-sm space-y-4"
-          >
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="font-semibold text-foreground text-base">{t('namedCounters')}</h3>
-                <p className="text-sm text-muted-foreground">{t('namedCountersHint')}</p>
-              </div>
+      {/* Counter management section */}
+      {(enabled || loadError) && (
+        <SettingsSectionCard data-setting-section="named-counters" className="space-y-4">
+          <SettingsSectionHeader
+            headingAs="h3"
+            title={t('namedCounters')}
+            description={t('namedCountersHint')}
+            actions={
               <Button
                 onClick={handleOpenAddModal}
                 disabled={!isOwner || loadError}
@@ -263,93 +260,93 @@ export function CountersSettingsTab({ isOwner }: Props) {
                 <Plus size={16} />
                 {t('addCounter')}
               </Button>
-            </div>
+            }
+          />
 
-            {loading ? (
-              <div className="flex justify-center items-center py-12 text-muted-foreground gap-2">
-                <Loader2 size={18} className="animate-spin" />
-                <span>{tCommon('loading')}</span>
-              </div>
-            ) : loadError ? (
-              <div className="text-center py-12 border border-dashed border-border rounded-lg text-muted-foreground space-y-3">
-                <p className="font-medium">{t('counterLoadFailed')}</p>
-                <Button variant="outline" size="sm" onClick={() => void loadData()}>
-                  {t('retry')}
-                </Button>
-              </div>
-            ) : counters.length === 0 ? (
-              <div className="text-center py-12 border border-dashed border-border rounded-lg text-muted-foreground">
-                <p className="font-medium">{t('noCountersConfigured')}</p>
-                <p className="text-sm mt-1">{t('addFirstCounter')}</p>
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-start text-sm">
-                  <thead>
-                    <tr className="border-b border-border text-muted-foreground">
-                      <th className="pb-3 font-medium">{t('name')}</th>
-                      <th className="pb-3 font-medium">{t('role')}</th>
-                      <th className="pb-3 font-medium">{t('status')}</th>
-                      <th className="pb-3 font-medium text-end">{t('actions')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {counters.map((counter) => (
-                      <tr key={counter.id} className="hover:bg-muted/30 transition-colors">
-                        <td className="py-3 font-medium text-foreground">{counter.name}</td>
-                        <td className="py-3">
-                          <span
-                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${getRoleBadgeColor(
-                              counter.role,
-                            )}`}
-                          >
-                            {getRoleLabel(counter.role)}
+          {loading ? (
+            <div className="flex justify-center items-center py-12 text-muted-foreground gap-2">
+              <Loader2 size={18} className="animate-spin" />
+              <span>{tCommon('loading')}</span>
+            </div>
+          ) : loadError ? (
+            <div className="text-center py-12 border border-dashed border-border rounded-lg text-muted-foreground space-y-3">
+              <p className="font-medium">{t('counterLoadFailed')}</p>
+              <Button variant="outline" size="sm" onClick={() => void loadData()}>
+                {t('retry')}
+              </Button>
+            </div>
+          ) : counters.length === 0 ? (
+            <div className="text-center py-12 border border-dashed border-border rounded-lg text-muted-foreground">
+              <p className="font-medium">{t('noCountersConfigured')}</p>
+              <p className="text-sm mt-1">{t('addFirstCounter')}</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-start text-sm">
+                <thead>
+                  <tr className="border-b border-border text-muted-foreground">
+                    <th className="pb-3 font-medium">{t('name')}</th>
+                    <th className="pb-3 font-medium">{t('role')}</th>
+                    <th className="pb-3 font-medium">{t('status')}</th>
+                    <th className="pb-3 font-medium text-end">{t('actions')}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {counters.map((counter) => (
+                    <tr key={counter.id} className="hover:bg-muted/30 transition-colors">
+                      <td className="py-3 font-medium text-foreground">{counter.name}</td>
+                      <td className="py-3">
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${getRoleBadgeColor(
+                            counter.role,
+                          )}`}
+                        >
+                          {getRoleLabel(counter.role)}
+                        </span>
+                      </td>
+                      <td className="py-3">
+                        {counter.is_active ? (
+                          <span className="inline-flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400 font-medium">
+                            <CheckCircle2 size={14} /> {tCommon('active')}
                           </span>
-                        </td>
-                        <td className="py-3">
-                          {counter.is_active ? (
-                            <span className="inline-flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400 font-medium">
-                              <CheckCircle2 size={14} /> {tCommon('active')}
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                              <XCircle size={14} /> {tCommon('inactive')}
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-3 text-end">
-                          <div className="inline-flex gap-1">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              disabled={!isOwner}
-                              onClick={() => handleOpenEditModal(counter)}
-                              className="h-8 w-8 p-0"
-                              title={tCommon('edit')}
-                            >
-                              <Edit2 size={14} />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              disabled={!isOwner}
-                              onClick={() => setRemoval({ entity: 'counter', id: counter.id })}
-                              className="h-8 w-8 p-0 text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/40"
-                              title={tCommon('delete')}
-                            >
-                              <Trash2 size={14} />
-                            </Button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                            <XCircle size={14} /> {tCommon('inactive')}
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3 text-end">
+                        <div className="inline-flex gap-1">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={!isOwner}
+                            onClick={() => handleOpenEditModal(counter)}
+                            className="h-8 w-8 p-0"
+                            title={tCommon('edit')}
+                          >
+                            <Edit2 size={14} />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={!isOwner}
+                            onClick={() => setRemoval({ entity: 'counter', id: counter.id })}
+                            className="h-8 w-8 p-0 text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/40"
+                            title={tCommon('delete')}
+                          >
+                            <Trash2 size={14} />
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </SettingsSectionCard>
+      )}
 
       {/* Add / Edit Modal */}
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>

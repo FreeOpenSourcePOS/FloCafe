@@ -4,6 +4,10 @@ import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
 import { ORDERING_MODES, TABLE_QR_LIMITS, type OrderingSiteSettings } from '@shared/table-qr';
+import {
+  SettingsSectionCard,
+  SettingsSectionHeader,
+} from '@/components/settings/SettingsSectionCard';
 import { Toggle } from '@/components/settings/Toggle';
 import { INPUT_CLASS, errorMessage } from '@/components/settings/integrations/shared';
 import { Button } from '@/components/ui/button';
@@ -57,15 +61,13 @@ export function OrderingPageCard({
   };
 
   return (
-    <section
+    <SettingsSectionCard
+      as="section"
       data-setting-section="online-ordering-page"
-      className="space-y-4 rounded-xl border border-border bg-card p-6 text-sm"
+      className="space-y-4 text-sm"
       data-testid="ordering-page-card"
     >
-      <div>
-        <h2 className="font-semibold text-foreground">{t('pageTitle')}</h2>
-        <p className="text-muted-foreground">{t('pageHint')}</p>
-      </div>
+      <SettingsSectionHeader title={t('pageTitle')} description={t('pageHint')} />
       <fieldset className="space-y-1">
         <legend className="font-medium">{t('mode')}</legend>
         {ORDERING_MODES.map((mode) => (
@@ -102,6 +104,6 @@ export function OrderingPageCard({
         <span className="block text-xs text-muted-foreground">{t('payNoteHint')}</span>
       </label>
       <Button onClick={() => void save()}>{tCommon('save')}</Button>
-    </section>
+    </SettingsSectionCard>
   );
 }

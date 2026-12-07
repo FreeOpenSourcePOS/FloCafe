@@ -4,6 +4,10 @@ import { useEffect, useState } from 'react';
 import { HardDrive } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import toast from 'react-hot-toast';
+import {
+  SettingsSectionCard,
+  SettingsSectionHeader,
+} from '@/components/settings/SettingsSectionCard';
 import { Toggle } from '@/components/settings/Toggle';
 import { Button } from '@/components/ui/button';
 import { useFormatDate } from '@/hooks/useFormatDate';
@@ -68,61 +72,50 @@ export function LocalBackupCard() {
 
   if (!status) {
     return (
-      <div
-        data-setting-section="local-backup"
-        className="bg-card rounded-xl border border-border p-6"
-        data-testid="local-backup-card"
-      >
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <HardDrive size={20} className="text-muted-foreground" />
-              <h2 className="font-semibold text-foreground">{t('localBackupTitle')}</h2>
-            </div>
-            <p role="alert" className="text-sm text-destructive">
-              {t('localBackupLoadFailed')}
-            </p>
-          </div>
-          <Button variant="outline" size="sm" onClick={retryLoad} disabled={retrying}>
-            {t('retry')}
-          </Button>
-        </div>
-      </div>
+      <SettingsSectionCard data-setting-section="local-backup" data-testid="local-backup-card">
+        <SettingsSectionHeader
+          icon={<HardDrive size={20} />}
+          title={t('localBackupTitle')}
+          actions={
+            <Button variant="outline" size="sm" onClick={retryLoad} disabled={retrying}>
+              {t('retry')}
+            </Button>
+          }
+        />
+        <p role="alert" className="mt-2 text-sm text-destructive">
+          {t('localBackupLoadFailed')}
+        </p>
+      </SettingsSectionCard>
     );
   }
 
   return (
-    <div
+    <SettingsSectionCard
       data-setting-section="local-backup"
       data-tour="settings-local-backup"
-      className="bg-card rounded-xl border border-border p-6"
       data-testid="local-backup-card"
     >
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <HardDrive size={20} className="text-muted-foreground" />
-            <h2 className="font-semibold text-foreground">{t('localBackupTitle')}</h2>
-          </div>
-          <p className="text-sm text-muted-foreground">
-            {t('localBackupHint', {
-              folder: status.directory,
-              count: status.retention,
-            })}
-          </p>
-          <p className="text-sm text-muted-foreground mt-2">
-            {status.lastBackupAt
-              ? t('localBackupLast', { time: formatDateTime(status.lastBackupAt) })
-              : t('localBackupNone')}
-          </p>
-        </div>
-        <Toggle
-          value={status.enabled}
-          onChange={(value) => void handleChange(value)}
-          label={t('localBackupTitle')}
-          disabled={busy}
-        />
-      </div>
-    </div>
+      <SettingsSectionHeader
+        icon={<HardDrive size={20} />}
+        title={t('localBackupTitle')}
+        description={t('localBackupHint', {
+          folder: status.directory,
+          count: status.retention,
+        })}
+        actions={
+          <Toggle
+            value={status.enabled}
+            onChange={(value) => void handleChange(value)}
+            label={t('localBackupTitle')}
+            disabled={busy}
+          />
+        }
+      />
+      <p className="text-sm text-muted-foreground mt-2">
+        {status.lastBackupAt
+          ? t('localBackupLast', { time: formatDateTime(status.lastBackupAt) })
+          : t('localBackupNone')}
+      </p>
+    </SettingsSectionCard>
   );
 }

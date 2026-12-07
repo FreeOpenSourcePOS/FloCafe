@@ -122,6 +122,11 @@ import {
   type PinGate,
 } from '@/components/settings/DatabaseSettingsTab';
 import { Toggle } from '@/components/settings/Toggle';
+import {
+  SettingsControlRow,
+  SettingsSectionCard,
+  SettingsSectionHeader,
+} from '@/components/settings/SettingsSectionCard';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
 import { SupportFloCafeCard } from '@/components/support/SupportFloCafe';
 import { QrMenuSettingsTab } from '@/components/settings/QrMenuSettingsTab';
@@ -363,15 +368,13 @@ function KdsDefaultViewCard({ canManage = true }: { canManage?: boolean } = {}) 
   }
 
   return (
-    <div
-      data-setting-section="kds-default-view"
-      className="bg-card rounded-xl border border-border p-6"
-    >
-      <div className="flex items-center gap-2 mb-4">
-        <Monitor size={20} className="text-muted-foreground" />
-        <h2 className="font-semibold text-foreground">{t('kdsDefaultView')}</h2>
-      </div>
-      <p className="text-sm text-muted-foreground mb-5">{t('kdsDefaultViewHint')}</p>
+    <SettingsSectionCard data-setting-section="kds-default-view">
+      <SettingsSectionHeader
+        icon={<Monitor size={20} />}
+        title={t('kdsDefaultView')}
+        description={t('kdsDefaultViewHint')}
+        className="mb-5"
+      />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <button
@@ -436,7 +439,7 @@ function KdsDefaultViewCard({ canManage = true }: { canManage?: boolean } = {}) 
           {saving ? tCommon('saving') : tCommon('save')}
         </button>
       </div>
-    </div>
+    </SettingsSectionCard>
   );
 }
 
@@ -4814,7 +4817,7 @@ export default function SettingsPage() {
           {!isAdmin && (
             <p
               data-testid="settings-read-only-notice"
-              className="mb-5 flex items-start gap-2 rounded-lg border border-border bg-muted p-3 text-sm text-muted-foreground"
+              className="mb-5 flex w-full max-w-5xl items-start gap-2 rounded-lg border border-border bg-muted p-3 text-sm text-muted-foreground"
             >
               <Lock size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
               <span>{t('viewOnlyNotice')}</span>
@@ -4850,14 +4853,12 @@ export default function SettingsPage() {
           {isAdmin && (
             <TabsContent value="appearance">
               <SettingsTabShell>
-                <div
-                  data-setting-section="appearance-theme"
-                  className="bg-card rounded-xl border border-border p-6"
-                >
-                  <div className="flex items-center gap-2 mb-4">
-                    <SunMoon size={20} className="text-muted-foreground" />
-                    <h2 className="font-semibold text-foreground">{t('themeTitle')}</h2>
-                  </div>
+                <SettingsSectionCard data-setting-section="appearance-theme">
+                  <SettingsSectionHeader
+                    icon={<SunMoon size={20} />}
+                    title={t('themeTitle')}
+                    className="mb-4"
+                  />
                   <div className="flex gap-3" role="radiogroup" aria-label={t('themeTitle')}>
                     {(['light', 'dark', 'system'] as const).map((m) => {
                       const active = themeMode === m;
@@ -4900,16 +4901,14 @@ export default function SettingsPage() {
                     })}
                   </div>
                   <AccentThemePicker />
-                </div>
+                </SettingsSectionCard>
 
-                <div
-                  data-setting-section="orders-layout"
-                  className="bg-card rounded-xl border border-border p-6"
-                >
-                  <div className="flex items-center gap-2 mb-4">
-                    <LayoutPanelTop size={20} className="text-muted-foreground" />
-                    <h2 className="font-semibold text-foreground">{t('ordersLayoutTitle')}</h2>
-                  </div>
+                <SettingsSectionCard data-setting-section="orders-layout">
+                  <SettingsSectionHeader
+                    icon={<LayoutPanelTop size={20} />}
+                    title={t('ordersLayoutTitle')}
+                    className="mb-4"
+                  />
                   <div
                     className="flex flex-col gap-3"
                     role="radiogroup"
@@ -4961,17 +4960,15 @@ export default function SettingsPage() {
                       );
                     })}
                   </div>
-                </div>
+                </SettingsSectionCard>
 
-                <div
-                  data-setting-section="pos-sorting"
-                  className="bg-card rounded-xl border border-border p-6"
-                >
-                  <div className="flex items-center gap-2 mb-4">
-                    <ArrowUpDown size={20} className="text-muted-foreground" />
-                    <h2 className="font-semibold text-foreground">{t('posSortTitle')}</h2>
-                  </div>
-                  <p className="mb-4 text-xs text-muted-foreground">{t('posSortHint')}</p>
+                <SettingsSectionCard data-setting-section="pos-sorting">
+                  <SettingsSectionHeader
+                    icon={<ArrowUpDown size={20} />}
+                    title={t('posSortTitle')}
+                    description={t('posSortHint')}
+                    className="mb-4"
+                  />
                   <div className="flex flex-col gap-4">
                     <label className="flex items-center justify-between gap-4 text-sm text-foreground">
                       {t('posCategorySortLabel')}
@@ -5023,7 +5020,7 @@ export default function SettingsPage() {
                       </select>
                     </label>
                   </div>
-                </div>
+                </SettingsSectionCard>
               </SettingsTabShell>
             </TabsContent>
           )}
@@ -5041,211 +5038,195 @@ export default function SettingsPage() {
           <TabsContent value="pos">
             <SettingsTabShell>
               {/* POS Display */}
-              <div
-                data-setting-section="pos-display"
-                className="bg-card rounded-xl border border-border p-6"
-              >
-                <div className="flex items-center gap-2 mb-4">
-                  <Monitor size={20} className="text-muted-foreground" />
-                  <h2 className="font-semibold text-foreground">{t('posDisplay')}</h2>
-                </div>
-                <div className="flex items-center justify-between gap-4">
-                  <div className="flex-1 min-w-0">
-                    <p className="font-medium text-foreground">{t('showProductImages')}</p>
-                    <p className="text-sm text-muted-foreground">{t('showProductImagesHint')}</p>
-                  </div>
-                  <Toggle
-                    value={posSettings.showProductImages}
-                    label={t('showProductImages')}
-                    disabled={!isAdmin}
-                    onChange={(v) => {
-                      if (!isAdmin) return;
-                      posSettings.setShowProductImages(v);
-                      toast.success(v ? t('productImagesEnabled') : t('productImagesDisabled'), {
-                        id: 'pos-local',
-                      });
-                    }}
-                  />
-                </div>
-              </div>
+              <SettingsSectionCard data-setting-section="pos-display">
+                <SettingsSectionHeader
+                  icon={<Monitor size={20} />}
+                  title={t('posDisplay')}
+                  className="mb-4"
+                />
+                <SettingsControlRow
+                  title={t('showProductImages')}
+                  description={t('showProductImagesHint')}
+                  control={
+                    <Toggle
+                      value={posSettings.showProductImages}
+                      label={t('showProductImages')}
+                      disabled={!isAdmin}
+                      onChange={(v) => {
+                        if (!isAdmin) return;
+                        posSettings.setShowProductImages(v);
+                        toast.success(v ? t('productImagesEnabled') : t('productImagesDisabled'), {
+                          id: 'pos-local',
+                        });
+                      }}
+                    />
+                  }
+                />
+              </SettingsSectionCard>
 
               {/* POS Workflow */}
-              <div
-                data-setting-section="pos-workflow"
-                className="bg-card rounded-xl border border-border p-6"
-              >
-                <div className="flex items-center gap-2 mb-4">
-                  <Users size={20} className="text-muted-foreground" />
-                  <h2 className="font-semibold text-foreground">{t('posWorkflow')}</h2>
-                </div>
+              <SettingsSectionCard data-setting-section="pos-workflow">
+                <SettingsSectionHeader
+                  icon={<Users size={20} />}
+                  title={t('posWorkflow')}
+                  className="mb-4"
+                />
                 <div className="space-y-4">
-                  <div className="flex items-center justify-between gap-4">
-                    <div className="flex-1 min-w-0">
-                      <p className="font-medium text-foreground">{t('customerMandatory')}</p>
-                      <p className="text-sm text-muted-foreground">{t('customerMandatoryHint')}</p>
-                    </div>
-                    <Toggle
-                      value={posSettings.customerMandatory}
-                      label={t('customerMandatory')}
-                      disabled={!isAdmin}
-                      onChange={(v) => {
-                        if (!isAdmin) return;
-                        posSettings.setCustomerMandatory(v);
-                        toast.success(
-                          v ? t('customerMandatoryEnabled') : t('customerMandatoryDisabled'),
-                          { id: 'pos-local' },
-                        );
-                      }}
-                    />
-                  </div>
+                  <SettingsControlRow
+                    title={t('customerMandatory')}
+                    description={t('customerMandatoryHint')}
+                    control={
+                      <Toggle
+                        value={posSettings.customerMandatory}
+                        label={t('customerMandatory')}
+                        disabled={!isAdmin}
+                        onChange={(v) => {
+                          if (!isAdmin) return;
+                          posSettings.setCustomerMandatory(v);
+                          toast.success(
+                            v ? t('customerMandatoryEnabled') : t('customerMandatoryDisabled'),
+                            { id: 'pos-local' },
+                          );
+                        }}
+                      />
+                    }
+                  />
                   <p className="text-sm text-muted-foreground">{t('phoneDigitsDerived')}</p>
-                  <div className="flex items-center justify-between gap-4 pt-2 border-t border-border">
-                    <div className="flex-1 min-w-0">
-                      <p className="font-medium text-foreground">{t('enforcePhoneLength')}</p>
-                      <p className="text-sm text-muted-foreground">{t('enforcePhoneLengthHint')}</p>
-                    </div>
-                    <Toggle
-                      value={posSettings.enforcePhoneLength}
-                      label={t('enforcePhoneLength')}
-                      disabled={!isAdmin}
-                      onChange={(v) => {
-                        if (!isAdmin) return;
-                        posSettings.setEnforcePhoneLength(v);
-                        toast.success(
-                          v ? t('enforcePhoneLengthEnabled') : t('enforcePhoneLengthDisabled'),
-                          { id: 'pos-local' },
-                        );
-                      }}
-                    />
-                  </div>
-                  <div
+                  <SettingsControlRow
+                    divided
+                    title={t('enforcePhoneLength')}
+                    description={t('enforcePhoneLengthHint')}
+                    control={
+                      <Toggle
+                        value={posSettings.enforcePhoneLength}
+                        label={t('enforcePhoneLength')}
+                        disabled={!isAdmin}
+                        onChange={(v) => {
+                          if (!isAdmin) return;
+                          posSettings.setEnforcePhoneLength(v);
+                          toast.success(
+                            v ? t('enforcePhoneLengthEnabled') : t('enforcePhoneLengthDisabled'),
+                            { id: 'pos-local' },
+                          );
+                        }}
+                      />
+                    }
+                  />
+                  <SettingsControlRow
+                    divided
                     data-setting-section="pos-auto-lock"
-                    className="flex items-center justify-between gap-4 pt-2 border-t border-border rounded-lg"
-                  >
-                    <div className="flex-1 min-w-0">
-                      <p className="font-medium text-foreground">{t('autoLockLabel')}</p>
-                      <p className="text-sm text-muted-foreground">{t('autoLockHint')}</p>
-                    </div>
-                    <select
-                      data-testid="setting-auto-lock-minutes"
-                      aria-label={t('autoLockLabel')}
-                      value={String(posSettings.autoLockMinutes)}
-                      disabled={!isAdmin}
-                      onChange={(e) => {
-                        const prev = posSettings.autoLockMinutes;
-                        const next = normalizeAutoLockMinutesValue(e.target.value);
-                        const saveGen = ++autoLockSaveGenRef.current;
-                        posSettings.setAutoLockMinutes(next);
-                        void api
-                          .put('/settings/auto_lock_minutes', { value: String(next) })
-                          .catch(() => {
-                            if (autoLockSaveGenRef.current === saveGen) {
-                              posSettings.setAutoLockMinutes(prev);
-                            }
-                            toast.error(t('saveFailed'));
-                          });
-                      }}
-                      className="w-40 px-3 py-1.5 text-sm border border-border rounded-lg outline-none focus:ring-1 focus:ring-brand bg-card"
-                    >
-                      <option value="0">{t('autoLockOff')}</option>
-                      {([1, 5, 15, 30] as const).map((mins) => (
-                        <option key={mins} value={String(mins)}>
-                          {t('autoLockMinutesOption', { count: mins })}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div
+                    className="rounded-lg"
+                    title={t('autoLockLabel')}
+                    description={t('autoLockHint')}
+                    control={
+                      <select
+                        data-testid="setting-auto-lock-minutes"
+                        aria-label={t('autoLockLabel')}
+                        value={String(posSettings.autoLockMinutes)}
+                        disabled={!isAdmin}
+                        onChange={(e) => {
+                          const prev = posSettings.autoLockMinutes;
+                          const next = normalizeAutoLockMinutesValue(e.target.value);
+                          const saveGen = ++autoLockSaveGenRef.current;
+                          posSettings.setAutoLockMinutes(next);
+                          void api
+                            .put('/settings/auto_lock_minutes', { value: String(next) })
+                            .catch(() => {
+                              if (autoLockSaveGenRef.current === saveGen) {
+                                posSettings.setAutoLockMinutes(prev);
+                              }
+                              toast.error(t('saveFailed'));
+                            });
+                        }}
+                        className="w-40 px-3 py-1.5 text-sm border border-border rounded-lg outline-none focus:ring-1 focus:ring-brand bg-card"
+                      >
+                        <option value="0">{t('autoLockOff')}</option>
+                        {([1, 5, 15, 30] as const).map((mins) => (
+                          <option key={mins} value={String(mins)}>
+                            {t('autoLockMinutesOption', { count: mins })}
+                          </option>
+                        ))}
+                      </select>
+                    }
+                  />
+                  <SettingsControlRow
+                    divided
                     data-setting-section="pos-scheduled-orders"
-                    className="flex items-center justify-between pt-3 border-t border-border rounded-lg"
-                  >
-                    <div>
-                      <p className="text-sm font-medium text-foreground">
-                        {tPos('scheduledOrdersTitle')}
-                      </p>
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        {tPos('scheduleOrderToggle')}
-                      </p>
-                    </div>
-                    <Toggle
-                      value={scheduledOrdersEnabled}
-                      onChange={(val) => void saveScheduledOrdersEnabled(val)}
-                      label={tPos('scheduledOrdersTitle')}
-                      disabled={!isAdmin || savingScheduledOrdersEnabled}
-                      dataTestId="setting-scheduled-orders-enabled"
-                    />
-                  </div>
+                    className="rounded-lg"
+                    title={tPos('scheduledOrdersTitle')}
+                    description={tPos('scheduleOrderToggle')}
+                    control={
+                      <Toggle
+                        value={scheduledOrdersEnabled}
+                        onChange={(val) => void saveScheduledOrdersEnabled(val)}
+                        label={tPos('scheduledOrdersTitle')}
+                        disabled={!isAdmin || savingScheduledOrdersEnabled}
+                        dataTestId="setting-scheduled-orders-enabled"
+                      />
+                    }
+                  />
                 </div>
-              </div>
+              </SettingsSectionCard>
 
-              <div className="bg-card rounded-xl border border-border p-6 space-y-5">
-                <div>
-                  <h2 className="text-base font-semibold text-foreground">
-                    {t('refundPolicyTitle')}
-                  </h2>
-                  <p className="text-xs text-muted-foreground mt-0.5">{t('refundPolicyHint')}</p>
-                </div>
+              <SettingsSectionCard className="space-y-5">
+                <SettingsSectionHeader
+                  title={t('refundPolicyTitle')}
+                  description={t('refundPolicyHint')}
+                />
 
                 <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-sm font-medium text-foreground">
-                        {t('refundManagerEnabled')}
-                      </p>
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        {t('refundManagerEnabledHint')}
-                      </p>
-                    </div>
-                    <Toggle
-                      value={refundManagerEnabled}
-                      onChange={(val) => void saveRefundManagerEnabled(val)}
-                      label={t('refundManagerEnabled')}
-                      disabled={
-                        !canManageRefundPolicy || !refundPolicyHydrated || savingRefundPolicy
-                      }
-                      dataTestId="setting-refund-manager-enabled"
-                    />
-                  </div>
+                  <SettingsControlRow
+                    title={t('refundManagerEnabled')}
+                    description={t('refundManagerEnabledHint')}
+                    control={
+                      <Toggle
+                        value={refundManagerEnabled}
+                        onChange={(val) => void saveRefundManagerEnabled(val)}
+                        label={t('refundManagerEnabled')}
+                        disabled={
+                          !canManageRefundPolicy || !refundPolicyHydrated || savingRefundPolicy
+                        }
+                        dataTestId="setting-refund-manager-enabled"
+                      />
+                    }
+                  />
 
-                  <div className="flex items-center justify-between pt-3 border-t border-border">
-                    <div>
-                      <p className="text-sm font-medium text-foreground">
-                        {t('refundManagerWindow')}
-                      </p>
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        {t('refundManagerWindowHint')}
-                      </p>
-                    </div>
-                    <select
-                      aria-label={t('refundManagerWindow')}
-                      data-testid="setting-refund-manager-window"
-                      disabled={
-                        !canManageRefundPolicy ||
-                        !refundPolicyHydrated ||
-                        !refundManagerEnabled ||
-                        savingRefundPolicy
-                      }
-                      value={refundManagerWindow}
-                      onChange={(e) =>
-                        void saveRefundManagerWindow(
-                          e.target.value as '30m' | '1h' | '2h' | '4h' | 'same_business_day',
-                        )
-                      }
-                      className="w-48 px-3 py-1.5 text-sm border border-border rounded-lg outline-none focus:ring-1 focus:ring-brand bg-card disabled:opacity-50"
-                    >
-                      <option value="30m">{t('refundWindow30m')}</option>
-                      <option value="1h">{t('refundWindow1h')}</option>
-                      <option value="2h">{t('refundWindow2h')}</option>
-                      <option value="4h">{t('refundWindow4h')}</option>
-                      <option value="same_business_day">{t('refundWindowSameDay')}</option>
-                    </select>
-                  </div>
+                  <SettingsControlRow
+                    divided
+                    title={t('refundManagerWindow')}
+                    description={t('refundManagerWindowHint')}
+                    control={
+                      <select
+                        aria-label={t('refundManagerWindow')}
+                        data-testid="setting-refund-manager-window"
+                        disabled={
+                          !canManageRefundPolicy ||
+                          !refundPolicyHydrated ||
+                          !refundManagerEnabled ||
+                          savingRefundPolicy
+                        }
+                        value={refundManagerWindow}
+                        onChange={(e) =>
+                          void saveRefundManagerWindow(
+                            e.target.value as '30m' | '1h' | '2h' | '4h' | 'same_business_day',
+                          )
+                        }
+                        className="w-48 px-3 py-1.5 text-sm border border-border rounded-lg outline-none focus:ring-1 focus:ring-brand bg-card disabled:opacity-50"
+                      >
+                        <option value="30m">{t('refundWindow30m')}</option>
+                        <option value="1h">{t('refundWindow1h')}</option>
+                        <option value="2h">{t('refundWindow2h')}</option>
+                        <option value="4h">{t('refundWindow4h')}</option>
+                        <option value="same_business_day">{t('refundWindowSameDay')}</option>
+                      </select>
+                    }
+                  />
 
                   <p className="text-xs text-muted-foreground pt-3 border-t border-border">
                     {t('refundOwnerUnlimitedNote')}
                   </p>
                 </div>
-              </div>
+              </SettingsSectionCard>
 
               <ChargesSettingsCard canManage={isAdmin} />
 
@@ -5254,15 +5235,13 @@ export default function SettingsPage() {
               </div>
 
               {/* Add a cashier — pair another device onto the same POS over the local network */}
-              <div
-                data-setting-section="pos-pairing"
-                className="bg-card rounded-xl border border-border p-6"
-              >
-                <div className="flex items-center gap-2 mb-4">
-                  <Smartphone size={20} className="text-muted-foreground" />
-                  <h2 className="font-semibold text-foreground">{t('posPairing')}</h2>
-                </div>
-                <p className="text-sm text-muted-foreground mb-5">{t('posPairingHint')}</p>
+              <SettingsSectionCard data-setting-section="pos-pairing">
+                <SettingsSectionHeader
+                  icon={<Smartphone size={20} />}
+                  title={t('posPairing')}
+                  description={t('posPairingHint')}
+                  className="mb-5"
+                />
 
                 {posInfoLoading && (
                   <div className="flex items-center justify-center py-10">
@@ -5438,36 +5417,36 @@ export default function SettingsPage() {
                     </button>
                   </>
                 )}
-              </div>
+              </SettingsSectionCard>
             </SettingsTabShell>
           </TabsContent>
 
           <TabsContent value="kitchen-stations">
             <SettingsTabShell>
-              <div
-                data-setting-section="kitchen-stations"
-                className="bg-card rounded-xl border border-border p-6"
-              >
-                <div className="flex items-center justify-between mb-4">
-                  <div className="flex items-center gap-2">
-                    <ChefHat size={20} className="text-muted-foreground" />
-                    <h2 className="font-semibold text-foreground">{t('kitchenStations')}</h2>
-                  </div>
-                  <ArchivedButton
-                    entities={['kitchen_station']}
-                    onChanged={() => void fetchStations()}
-                  />
-                  {canManageKitchenStations && (
-                    <button
-                      onClick={openAddStation}
-                      className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-brand text-white rounded-lg hover:opacity-90 font-medium"
-                    >
-                      <Plus size={14} />
-                      {t('addStation')}
-                    </button>
-                  )}
-                </div>
-                <p className="text-sm text-muted-foreground mb-5">{t('kitchenStationsHint')}</p>
+              <SettingsSectionCard data-setting-section="kitchen-stations">
+                <SettingsSectionHeader
+                  icon={<ChefHat size={20} />}
+                  title={t('kitchenStations')}
+                  description={t('kitchenStationsHint')}
+                  className="mb-5"
+                  actions={
+                    <>
+                      <ArchivedButton
+                        entities={['kitchen_station']}
+                        onChanged={() => void fetchStations()}
+                      />
+                      {canManageKitchenStations && (
+                        <button
+                          onClick={openAddStation}
+                          className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-brand text-white rounded-lg hover:opacity-90 font-medium"
+                        >
+                          <Plus size={14} />
+                          {t('addStation')}
+                        </button>
+                      )}
+                    </>
+                  }
+                />
 
                 <div className="space-y-2">
                   <div className="flex items-center justify-between p-3 border border-dashed border-border rounded-lg bg-muted/30">
@@ -5768,7 +5747,7 @@ export default function SettingsPage() {
                     </DialogContent>
                   </Dialog>
                 )}
-              </div>
+              </SettingsSectionCard>
             </SettingsTabShell>
           </TabsContent>
 
@@ -5788,25 +5767,22 @@ export default function SettingsPage() {
           <TabsContent value="kds">
             <SettingsTabShell>
               {/* Kitchen Display System enable toggle */}
-              <div
-                data-setting-section="kds-enable"
-                className="bg-card rounded-xl border border-border p-6"
-              >
-                <div className="flex items-center justify-between gap-4">
-                  <div className="flex-1 min-w-0">
-                    <p className="font-medium text-foreground">{t('kdsEnabledToggle')}</p>
-                    <p className="text-sm text-muted-foreground">{t('kdsEnabledToggleHint')}</p>
-                  </div>
-                  <Toggle
-                    value={kdsEnabledSetting}
-                    label={t('kdsEnabledToggle')}
-                    disabled={!isAdmin}
-                    onChange={(v) => {
-                      if (!isAdmin) return;
-                      void saveKdsEnabled(v);
-                    }}
-                  />
-                </div>
+              <SettingsSectionCard data-setting-section="kds-enable">
+                <SettingsControlRow
+                  title={t('kdsEnabledToggle')}
+                  description={t('kdsEnabledToggleHint')}
+                  control={
+                    <Toggle
+                      value={kdsEnabledSetting}
+                      label={t('kdsEnabledToggle')}
+                      disabled={!isAdmin}
+                      onChange={(v) => {
+                        if (!isAdmin) return;
+                        void saveKdsEnabled(v);
+                      }}
+                    />
+                  }
+                />
                 {!kdsEnabledSetting && !kotPrintingEnabledSetting && (
                   <div className="mt-4 flex items-start gap-2 p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/40 rounded-lg">
                     <AlertTriangle
@@ -5818,32 +5794,25 @@ export default function SettingsPage() {
                     </p>
                   </div>
                 )}
-              </div>
+              </SettingsSectionCard>
 
-              <div
-                data-setting-section="kds-require-delivered"
-                className="bg-card rounded-xl border border-border p-6"
-              >
-                <div className="flex items-center justify-between gap-4">
-                  <div className="flex-1 min-w-0">
-                    <p className="font-medium text-foreground">
-                      {t('requireKitchenDeliveredToggle')}
-                    </p>
-                    <p className="text-sm text-muted-foreground">
-                      {t('requireKitchenDeliveredHint')}
-                    </p>
-                  </div>
-                  <Toggle
-                    value={requireKitchenDeliveredSetting}
-                    label={t('requireKitchenDeliveredToggle')}
-                    disabled={!isAdmin}
-                    onChange={(value) => {
-                      if (!isAdmin) return;
-                      void saveRequireKitchenDelivered(value);
-                    }}
-                  />
-                </div>
-              </div>
+              <SettingsSectionCard data-setting-section="kds-require-delivered">
+                <SettingsControlRow
+                  title={t('requireKitchenDeliveredToggle')}
+                  description={t('requireKitchenDeliveredHint')}
+                  control={
+                    <Toggle
+                      value={requireKitchenDeliveredSetting}
+                      label={t('requireKitchenDeliveredToggle')}
+                      disabled={!isAdmin}
+                      onChange={(value) => {
+                        if (!isAdmin) return;
+                        void saveRequireKitchenDelivered(value);
+                      }}
+                    />
+                  }
+                />
+              </SettingsSectionCard>
 
               {!kdsEnabledSetting && (
                 <p
@@ -5855,15 +5824,13 @@ export default function SettingsPage() {
               )}
 
               {kdsEnabledSetting && (
-                <div
-                  data-setting-section="kds-pairing"
-                  className="bg-card rounded-xl border border-border p-6"
-                >
-                  <div className="flex items-center gap-2 mb-4">
-                    <ChefHat size={20} className="text-muted-foreground" />
-                    <h2 className="font-semibold text-foreground">{t('kds')}</h2>
-                  </div>
-                  <p className="text-sm text-muted-foreground mb-5">{t('kdsPairingHint')}</p>
+                <SettingsSectionCard data-setting-section="kds-pairing">
+                  <SettingsSectionHeader
+                    icon={<ChefHat size={20} />}
+                    title={t('kds')}
+                    description={t('kdsPairingHint')}
+                    className="mb-5"
+                  />
 
                   {kdsInfoLoading && (
                     <div className="flex items-center justify-center py-10">
@@ -6043,7 +6010,7 @@ export default function SettingsPage() {
                       </button>
                     </>
                   )}
-                </div>
+                </SettingsSectionCard>
               )}
 
               <KdsDefaultViewCard canManage={canManageKdsView} />
@@ -6055,26 +6022,23 @@ export default function SettingsPage() {
             <SettingsTabShell>
               <SecureNetworkCard canManage={isAdmin} />
 
-              <div
-                data-setting-section="server-app-enable"
-                className="bg-card rounded-xl border border-border p-6"
-              >
-                <div className="flex items-center justify-between gap-4">
-                  <div className="flex-1 min-w-0">
-                    <p className="font-medium text-foreground">{t('serverApp')}</p>
-                    <p className="text-sm text-muted-foreground">{t('serverAppEnabledHint')}</p>
-                  </div>
-                  <Toggle
-                    value={serverAppEnabledSetting}
-                    label={t('serverApp')}
-                    disabled={!isAdmin || savingServerAppEnabled}
-                    onChange={(v) => {
-                      if (!isAdmin || savingServerAppEnabled) return;
-                      void saveServerAppEnabled(v);
-                    }}
-                  />
-                </div>
-              </div>
+              <SettingsSectionCard data-setting-section="server-app-enable">
+                <SettingsControlRow
+                  title={t('serverApp')}
+                  description={t('serverAppEnabledHint')}
+                  control={
+                    <Toggle
+                      value={serverAppEnabledSetting}
+                      label={t('serverApp')}
+                      disabled={!isAdmin || savingServerAppEnabled}
+                      onChange={(v) => {
+                        if (!isAdmin || savingServerAppEnabled) return;
+                        void saveServerAppEnabled(v);
+                      }}
+                    />
+                  }
+                />
+              </SettingsSectionCard>
 
               {!serverAppEnabledSetting && (
                 <p
@@ -6086,40 +6050,33 @@ export default function SettingsPage() {
               )}
 
               {serverAppEnabledSetting && (
-                <div
-                  data-setting-section="server-app-printing"
-                  className="bg-card rounded-xl border border-border p-6"
-                >
-                  <div className="flex items-center justify-between gap-4">
-                    <div className="flex-1 min-w-0">
-                      <p className="font-medium text-foreground">{t('serverAppBillPrinting')}</p>
-                      <p className="text-sm text-muted-foreground">
-                        {t('serverAppBillPrintingHint')}
-                      </p>
-                    </div>
-                    <Toggle
-                      value={serverAppBillPrintingEnabledSetting}
-                      label={t('serverAppBillPrinting')}
-                      disabled={!isAdmin || savingServerAppBillPrintingEnabled}
-                      onChange={(v) => {
-                        if (!isAdmin || savingServerAppBillPrintingEnabled) return;
-                        void saveServerAppBillPrintingEnabled(v);
-                      }}
-                    />
-                  </div>
-                </div>
+                <SettingsSectionCard data-setting-section="server-app-printing">
+                  <SettingsControlRow
+                    title={t('serverAppBillPrinting')}
+                    description={t('serverAppBillPrintingHint')}
+                    control={
+                      <Toggle
+                        value={serverAppBillPrintingEnabledSetting}
+                        label={t('serverAppBillPrinting')}
+                        disabled={!isAdmin || savingServerAppBillPrintingEnabled}
+                        onChange={(v) => {
+                          if (!isAdmin || savingServerAppBillPrintingEnabled) return;
+                          void saveServerAppBillPrintingEnabled(v);
+                        }}
+                      />
+                    }
+                  />
+                </SettingsSectionCard>
               )}
 
               {serverAppEnabledSetting && (
-                <div
-                  data-setting-section="server-app-pairing"
-                  className="bg-card rounded-xl border border-border p-6"
-                >
-                  <div className="flex items-center gap-2 mb-4">
-                    <Smartphone size={20} className="text-muted-foreground" />
-                    <h2 className="font-semibold text-foreground">{t('tablesideOrdering')}</h2>
-                  </div>
-                  <p className="text-sm text-muted-foreground mb-5">{t('serverAppPairingHint')}</p>
+                <SettingsSectionCard data-setting-section="server-app-pairing">
+                  <SettingsSectionHeader
+                    icon={<Smartphone size={20} />}
+                    title={t('tablesideOrdering')}
+                    description={t('serverAppPairingHint')}
+                    className="mb-5"
+                  />
 
                   {serverAppInfoLoading && (
                     <div className="flex items-center justify-center py-10">
@@ -6294,7 +6251,7 @@ export default function SettingsPage() {
                       </button>
                     </>
                   )}
-                </div>
+                </SettingsSectionCard>
               )}
             </SettingsTabShell>
           </TabsContent>
@@ -6308,73 +6265,57 @@ export default function SettingsPage() {
           <TabsContent value="loyalty">
             <SettingsTabShell>
               {/* Loyalty */}
-              <div
-                data-setting-section="loyalty-program"
-                className="bg-card rounded-xl border border-border p-6"
-              >
-                <div className="flex items-center gap-2 mb-4">
-                  <Gift size={20} className="text-muted-foreground" />
-                  <h2 className="font-semibold text-foreground">{t('loyaltyProgram')}</h2>
-                </div>
+              <SettingsSectionCard data-setting-section="loyalty-program">
+                <SettingsSectionHeader
+                  icon={<Gift size={20} />}
+                  title={t('loyaltyProgram')}
+                  className="mb-4"
+                />
                 <div className="space-y-5">
                   {/* Enable toggle */}
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="font-medium text-foreground">{t('enableLoyalty')}</p>
-                      <p className="text-sm text-muted-foreground">{t('loyaltyHint')}</p>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={loyaltyEnabled}
-                      aria-label={t('enableLoyalty')}
-                      disabled={!isAdmin}
-                      onClick={() => {
-                        if (!isAdmin) return;
-                        markHydrationTouched('loyaltyEnabled');
-                        setLoyaltyEnabled(!loyaltyEnabled);
-                      }}
-                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
-                        loyaltyEnabled ? 'bg-brand' : 'bg-gray-200 dark:bg-input'
-                      }`}
-                    >
-                      <span
-                        className={`inline-block h-4 w-4 transform rounded-full bg-card transition-transform ${
-                          loyaltyEnabled
-                            ? 'translate-x-6 rtl:-translate-x-6'
-                            : 'translate-x-1 rtl:-translate-x-1'
-                        }`}
+                  <SettingsControlRow
+                    title={t('enableLoyalty')}
+                    description={t('loyaltyHint')}
+                    control={
+                      <Toggle
+                        value={loyaltyEnabled}
+                        label={t('enableLoyalty')}
+                        disabled={!isAdmin}
+                        onChange={(v) => {
+                          if (!isAdmin) return;
+                          markHydrationTouched('loyaltyEnabled');
+                          setLoyaltyEnabled(v);
+                        }}
                       />
-                    </button>
-                  </div>
+                    }
+                  />
                   {/* Global Cashback Input */}
                   {loyaltyEnabled && (
-                    <div className="pt-4 border-t border-border flex items-center justify-between">
-                      <div>
-                        <p className="font-medium text-foreground">{t('globalLoyaltyRate')}</p>
-                        <p className="text-sm text-muted-foreground">
-                          {t('globalLoyaltyRateHint')}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="number"
-                          min="0"
-                          max="100"
-                          step="0.1"
-                          disabled={!isAdmin}
-                          value={globalCashbackPercent}
-                          onChange={(e) => {
-                            if (!isAdmin) return;
-                            markHydrationTouched('globalCashbackPercent');
-                            setGlobalCashbackPercent(e.target.value);
-                          }}
-                          placeholder="0"
-                          className="w-20 px-3 py-2 border border-gray-300 dark:border-border rounded-lg focus:ring-2 focus:ring-brand focus:border-brand transition-shadow text-end disabled:bg-muted disabled:cursor-not-allowed"
-                        />
-                        <span className="text-muted-foreground font-medium">%</span>
-                      </div>
-                    </div>
+                    <SettingsControlRow
+                      divided
+                      title={t('globalLoyaltyRate')}
+                      description={t('globalLoyaltyRateHint')}
+                      control={
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="number"
+                            min="0"
+                            max="100"
+                            step="0.1"
+                            disabled={!isAdmin}
+                            value={globalCashbackPercent}
+                            onChange={(e) => {
+                              if (!isAdmin) return;
+                              markHydrationTouched('globalCashbackPercent');
+                              setGlobalCashbackPercent(e.target.value);
+                            }}
+                            placeholder="0"
+                            className="w-20 px-3 py-2 border border-gray-300 dark:border-border rounded-lg focus:ring-2 focus:ring-brand focus:border-brand transition-shadow text-end disabled:bg-muted disabled:cursor-not-allowed"
+                          />
+                          <span className="text-muted-foreground font-medium">%</span>
+                        </div>
+                      }
+                    />
                   )}
                   {/* Products upgraded from before the tri-state all sit at 0%
                     ("earns nothing"), so the global rate does nothing for them
@@ -6398,21 +6339,19 @@ export default function SettingsPage() {
                     </div>
                   )}
                 </div>
-              </div>
+              </SettingsSectionCard>
             </SettingsTabShell>
           </TabsContent>
 
           <TabsContent value="discounts">
             <SettingsTabShell>
               {/* Discount Limits */}
-              <div
-                data-setting-section="discount-limits"
-                className="bg-card rounded-xl border border-border p-6"
-              >
-                <div className="flex items-center gap-2 mb-4">
-                  <Percent size={20} className="text-muted-foreground" />
-                  <h2 className="font-semibold text-foreground">{t('discountLimits')}</h2>
-                </div>
+              <SettingsSectionCard data-setting-section="discount-limits">
+                <SettingsSectionHeader
+                  icon={<Percent size={20} />}
+                  title={t('discountLimits')}
+                  className="mb-4"
+                />
                 <div className="space-y-5">
                   {/* Discount mode */}
                   <div>
@@ -6486,49 +6425,33 @@ export default function SettingsPage() {
                   )}
 
                   {discountMode !== 'none' && (
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="font-medium text-foreground">{t('requireApproval')}</p>
-                        <p className="text-sm text-muted-foreground">{t('requireApprovalHint')}</p>
-                      </div>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={discountRequiresApproval}
-                        aria-label={t('requireApproval')}
-                        disabled={!isAdmin}
-                        onClick={() => {
-                          if (!isAdmin) return;
-                          markHydrationTouched('discountRequiresApproval');
-                          setDiscountRequiresApproval(!discountRequiresApproval);
-                        }}
-                        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
-                          discountRequiresApproval ? 'bg-brand' : 'bg-gray-200 dark:bg-input'
-                        }`}
-                      >
-                        <span
-                          className={`inline-block h-4 w-4 transform rounded-full bg-card transition-transform ${
-                            discountRequiresApproval
-                              ? 'translate-x-6 rtl:-translate-x-6'
-                              : 'translate-x-1 rtl:-translate-x-1'
-                          }`}
+                    <SettingsControlRow
+                      title={t('requireApproval')}
+                      description={t('requireApprovalHint')}
+                      control={
+                        <Toggle
+                          value={discountRequiresApproval}
+                          label={t('requireApproval')}
+                          disabled={!isAdmin}
+                          onChange={(v) => {
+                            if (!isAdmin) return;
+                            markHydrationTouched('discountRequiresApproval');
+                            setDiscountRequiresApproval(v);
+                          }}
                         />
-                      </button>
-                    </div>
+                      }
+                    />
                   )}
                 </div>
-              </div>
+              </SettingsSectionCard>
             </SettingsTabShell>
           </TabsContent>
 
           <TabsContent value="account">
             <SettingsTabShell>
               {/* Account */}
-              <div
-                data-setting-section="account-details"
-                className="bg-card rounded-xl border border-border p-6"
-              >
-                <h2 className="font-semibold text-foreground mb-4">{t('account')}</h2>
+              <SettingsSectionCard data-setting-section="account-details">
+                <SettingsSectionHeader title={t('account')} className="mb-4" />
                 <div className="space-y-3">
                   <div>
                     <p className="text-sm text-muted-foreground">{t('name')}</p>
@@ -6547,39 +6470,41 @@ export default function SettingsPage() {
                     </p>
                   </div>
                 </div>
-              </div>
+              </SettingsSectionCard>
               {isOwner && (
-                <div
+                <SettingsSectionCard
                   data-setting-section="account-contact-email"
-                  className={`rounded-xl border p-6 ${cloudAccountAvailable && cloudAccount?.email && !cloudAccount.verified ? 'border-red-200 dark:border-red-800/40 bg-red-50/40 dark:bg-red-950/20' : 'border-border bg-card'}`}
+                  className={
+                    cloudAccountAvailable && cloudAccount?.email && !cloudAccount.verified
+                      ? 'border-red-200 dark:border-red-800/40 bg-red-50/40 dark:bg-red-950/20'
+                      : undefined
+                  }
                 >
-                  <div className="flex items-start justify-between gap-4">
-                    <div>
-                      <h2 className="font-semibold text-foreground">{t('contactEmailTitle')}</h2>
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        {cloudAccountLoadFailed ? (
-                          t('cloudAccountLoadFailed')
-                        ) : cloudAccountAvailable ? (
-                          <Ltr>
-                            {cloudAccount?.email || user?.email || t('noCloudContactEmail')}
-                          </Ltr>
-                        ) : (
-                          t('cloudAccountUnavailable')
-                        )}
-                      </p>
-                    </div>
-                    <span
-                      className={`rounded-full px-2.5 py-1 text-xs font-semibold ${!cloudAccountAvailable ? 'bg-muted text-muted-foreground' : cloudAccount?.verified ? 'bg-green-100 dark:bg-green-950/40 text-green-700 dark:text-green-300' : 'bg-red-100 dark:bg-red-950/40 text-red-700 dark:text-red-300'}`}
-                    >
-                      {cloudAccountLoadFailed
-                        ? t('cloudStatusUnavailable')
-                        : !cloudAccountAvailable
-                          ? t('cloudUnavailableBadge')
-                          : cloudAccount?.verified
-                            ? t('cloudVerified')
-                            : t('cloudPendingVerification')}
-                    </span>
-                  </div>
+                  <SettingsSectionHeader
+                    title={t('contactEmailTitle')}
+                    description={
+                      cloudAccountLoadFailed ? (
+                        t('cloudAccountLoadFailed')
+                      ) : cloudAccountAvailable ? (
+                        <Ltr>{cloudAccount?.email || user?.email || t('noCloudContactEmail')}</Ltr>
+                      ) : (
+                        t('cloudAccountUnavailable')
+                      )
+                    }
+                    actions={
+                      <span
+                        className={`rounded-full px-2.5 py-1 text-xs font-semibold ${!cloudAccountAvailable ? 'bg-muted text-muted-foreground' : cloudAccount?.verified ? 'bg-green-100 dark:bg-green-950/40 text-green-700 dark:text-green-300' : 'bg-red-100 dark:bg-red-950/40 text-red-700 dark:text-red-300'}`}
+                      >
+                        {cloudAccountLoadFailed
+                          ? t('cloudStatusUnavailable')
+                          : !cloudAccountAvailable
+                            ? t('cloudUnavailableBadge')
+                            : cloudAccount?.verified
+                              ? t('cloudVerified')
+                              : t('cloudPendingVerification')}
+                      </span>
+                    }
+                  />
                   <p className="mt-3 text-sm text-muted-foreground">
                     {cloudAccountLoadFailed
                       ? t('cloudAccountLoadError')
@@ -6661,7 +6586,7 @@ export default function SettingsPage() {
                       <p className="text-xs text-muted-foreground">{t('cloudPrefNote')}</p>
                     </div>
                   )}
-                </div>
+                </SettingsSectionCard>
               )}
             </SettingsTabShell>
           </TabsContent>
@@ -6670,16 +6595,8 @@ export default function SettingsPage() {
           <TabsContent value="privacy">
             <SettingsTabShell>
               <OfflineModeCard canManage={tenantCan(currentTenant, 'offline-mode.manage')} />
-              <div
-                data-setting-section="privacy-telemetry"
-                className="bg-card rounded-xl border border-border p-6 space-y-4"
-              >
-                <div className="flex items-center gap-2">
-                  <Lock size={20} className="text-muted-foreground" />
-                  <div>
-                    <h2 className="font-semibold text-foreground">{t('privacy')}</h2>
-                  </div>
-                </div>
+              <SettingsSectionCard data-setting-section="privacy-telemetry" className="space-y-4">
+                <SettingsSectionHeader icon={<Lock size={20} />} title={t('privacy')} />
 
                 <fieldset className="space-y-2" data-testid="product-analytics-level">
                   <legend className="text-sm font-medium text-foreground">
@@ -6728,15 +6645,14 @@ export default function SettingsPage() {
                   </label>
                   <p className="text-xs text-muted-foreground mt-1">{t('storeDiagnosticsHint')}</p>
                 </div>
-              </div>
+              </SettingsSectionCard>
 
               {isOwner && (
-                <div
-                  data-setting-section="cloud-privacy-controls"
-                  className="rounded-xl border border-border bg-card p-6"
-                >
-                  <h2 className="font-semibold text-foreground">{t('cloudPrivacyControls')}</h2>
-                  <p className="mt-2 text-sm text-muted-foreground">{t('cloudStopReversible')}</p>
+                <SettingsSectionCard data-setting-section="cloud-privacy-controls">
+                  <SettingsSectionHeader
+                    title={t('cloudPrivacyControls')}
+                    description={t('cloudStopReversible')}
+                  />
                   {cloudAccount?.deletion_request && (
                     <div
                       className={`mt-4 rounded-lg border p-3 text-sm ${cloudAccount.deletion_request.status === 'pending' || cloudAccount.deletion_request.status === 'processing' ? 'border-amber-200 dark:border-amber-800/40 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300' : cloudAccount.deletion_request.status === 'approved' || cloudAccount.deletion_request.status === 'completed' || cloudAccount.deletion_request.status === 'deleted' ? 'border-green-200 dark:border-green-800/40 bg-green-50 dark:bg-green-950/40 text-green-800 dark:text-green-300' : cloudAccount.deletion_request.status === 'failed' ? 'border-red-200 dark:border-red-800/40 bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-300' : 'border-border bg-muted text-foreground'}`}
@@ -6848,7 +6764,7 @@ export default function SettingsPage() {
                     )}
                   </div>
                   <p className="mt-3 text-xs text-muted-foreground">{t('cloudTelemetryNote')}</p>
-                </div>
+                </SettingsSectionCard>
               )}
             </SettingsTabShell>
           </TabsContent>
@@ -6999,22 +6915,19 @@ export default function SettingsPage() {
               {!whatsappEnabled ? (
                 <WhatsAppEnableCard canManage={canManageWhatsapp} />
               ) : (
-                <div
-                  data-setting-section="whatsapp-integration"
-                  className="bg-card rounded-xl border border-border p-6 flex items-center justify-between gap-4"
-                >
-                  <div>
-                    <p className="font-semibold text-foreground">{tWhatsappSettings('enabled')}</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {tWhatsappSettings('enabledHint')}
-                    </p>
-                  </div>
-                  {canUseWhatsapp && (
-                    <Button asChild variant="outline" size="sm">
-                      <Link href="/whatsapp">{tWhatsappSettings('openConnection')}</Link>
-                    </Button>
-                  )}
-                </div>
+                <SettingsSectionCard data-setting-section="whatsapp-integration">
+                  <SettingsSectionHeader
+                    title={tWhatsappSettings('enabled')}
+                    description={tWhatsappSettings('enabledHint')}
+                    actions={
+                      canUseWhatsapp ? (
+                        <Button asChild variant="outline" size="sm">
+                          <Link href="/whatsapp">{tWhatsappSettings('openConnection')}</Link>
+                        </Button>
+                      ) : undefined
+                    }
+                  />
+                </SettingsSectionCard>
               )}
             </SettingsTabShell>
           </TabsContent>
@@ -7023,21 +6936,15 @@ export default function SettingsPage() {
             {canManageMobileAccess ? (
               <SettingsTabShell title={t('tabMobileAccess')}>
                 {/* FloAdmin — cloud services */}
-                <div
+                <SettingsSectionCard
                   data-setting-section="floadmin-reporting"
-                  className="bg-card rounded-xl border border-border p-6 space-y-5"
+                  className="space-y-5"
                 >
-                  <div className="flex items-center gap-2">
-                    <Cloud size={20} className="text-brand" />
-                    <div>
-                      <h2 className="font-semibold text-foreground">
-                        {t('floadminSalesReporting')}
-                      </h2>
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        {t('floadminSalesReportingHint')}
-                      </p>
-                    </div>
-                  </div>
+                  <SettingsSectionHeader
+                    icon={<Cloud size={20} className="text-brand" />}
+                    title={t('floadminSalesReporting')}
+                    description={t('floadminSalesReportingHint')}
+                  />
 
                   {cloudStatus.cloud_registration_status === 'unregistered' ? (
                     <div className="bg-muted rounded-xl p-6 flex flex-col items-center justify-center text-center space-y-4">
@@ -7201,24 +7108,15 @@ export default function SettingsPage() {
                       )}
                     </>
                   )}
-                </div>
+                </SettingsSectionCard>
 
                 {/* RevFlo — app download */}
-                <div
-                  data-setting-section="revflo-mobile"
-                  className="bg-card rounded-xl border border-border p-6 space-y-5"
-                >
-                  <div className="flex items-center gap-2">
-                    <Smartphone size={20} className="text-muted-foreground" />
-                    <div>
-                      <h2 className="font-semibold text-foreground">
-                        {revflo?.name || t('revflo')}
-                      </h2>
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        {revflo?.tagline || t('revfloHint')}
-                      </p>
-                    </div>
-                  </div>
+                <SettingsSectionCard data-setting-section="revflo-mobile" className="space-y-5">
+                  <SettingsSectionHeader
+                    icon={<Smartphone size={20} />}
+                    title={revflo?.name || t('revflo')}
+                    description={revflo?.tagline || t('revfloHint')}
+                  />
 
                   {revflo?.available && (
                     <div className="flex flex-col sm:flex-row gap-5 items-start border border-border rounded-xl p-5">
@@ -7259,7 +7157,7 @@ export default function SettingsPage() {
                       </div>
                     </div>
                   )}
-                </div>
+                </SettingsSectionCard>
 
                 <ConnectCard
                   canChangeSettings={canManageCloud && currentTenant?.role === 'owner'}
@@ -7267,21 +7165,20 @@ export default function SettingsPage() {
                 />
               </SettingsTabShell>
             ) : (
-              <div className="flex flex-col items-center justify-center py-24 text-center">
-                <h1 className="text-xl font-bold text-foreground mb-2">{t('tabMobileAccess')}</h1>
-                <p className="text-muted-foreground">{t('noAccessMobileAccess')}</p>
-              </div>
+              <SettingsTabShell>
+                <div className="flex flex-col items-center justify-center py-24 text-center">
+                  <h1 className="text-xl font-bold text-foreground mb-2">{t('tabMobileAccess')}</h1>
+                  <p className="text-muted-foreground">{t('noAccessMobileAccess')}</p>
+                </div>
+              </SettingsTabShell>
             )}
           </TabsContent>
 
           {/* About tab */}
           <TabsContent value="about">
             <SettingsTabShell>
-              <div
-                data-setting-section="about-flocafe"
-                className="bg-card rounded-xl border border-border p-6"
-              >
-                <h2 className="font-semibold text-foreground mb-4">{t('aboutFloCafe')}</h2>
+              <SettingsSectionCard data-setting-section="about-flocafe">
+                <SettingsSectionHeader title={t('aboutFloCafe')} className="mb-4" />
                 <p className="text-sm text-muted-foreground mb-3">{t('aboutDescription')}</p>
                 <p className="text-sm text-muted-foreground mb-6">
                   {t('aboutFunding')}{' '}
@@ -7349,18 +7246,16 @@ export default function SettingsPage() {
                     {t('printerProfileCredit')}
                   </a>
                 </div>
-              </div>
+              </SettingsSectionCard>
 
               {/* More Apps — moved here from the old Integrations tab */}
-              <div
-                data-setting-section="more-apps"
-                className="bg-card rounded-xl border border-border p-6"
-              >
-                <div className="flex items-center gap-2 mb-4">
-                  <Smartphone size={20} className="text-muted-foreground" />
-                  <h2 className="font-semibold text-foreground">{t('moreApps')}</h2>
-                </div>
-                <p className="text-sm text-muted-foreground mb-5">{t('moreAppsHint')}</p>
+              <SettingsSectionCard data-setting-section="more-apps">
+                <SettingsSectionHeader
+                  icon={<Smartphone size={20} />}
+                  title={t('moreApps')}
+                  description={t('moreAppsHint')}
+                  className="mb-5"
+                />
 
                 {moreAppsLoading && (
                   <div className="flex items-center justify-center py-10">
@@ -7430,7 +7325,7 @@ export default function SettingsPage() {
                     )}
                   </div>
                 )}
-              </div>
+              </SettingsSectionCard>
             </SettingsTabShell>
           </TabsContent>
 
@@ -7438,23 +7333,20 @@ export default function SettingsPage() {
           <TabsContent value="updates">
             <SettingsTabShell>
               <SupportFloCafeCard />
-              <div
-                data-setting-section="software-updates"
-                className="bg-card rounded-xl border border-border p-6"
-              >
-                <div className="flex items-center gap-2 mb-4">
-                  <RefreshCw size={20} className="text-muted-foreground" />
-                  <h2 className="font-semibold text-foreground">{t('updates')}</h2>
-                </div>
-                <p className="text-sm text-muted-foreground mb-6">
-                  {!isElectron
-                    ? t('softwareUpdatesHintBrowser')
-                    : updateStatus?.status === 'store-managed'
-                      ? t('softwareUpdatesHintStore')
-                      : updateStatus?.status === 'linux-managed'
-                        ? t('softwareUpdatesHintLinuxManaged')
-                        : t('softwareUpdatesHintDefault')}
-                </p>
+              <SettingsSectionCard data-setting-section="software-updates" className="space-y-4">
+                <SettingsSectionHeader
+                  icon={<RefreshCw size={20} />}
+                  title={t('updates')}
+                  description={
+                    !isElectron
+                      ? t('softwareUpdatesHintBrowser')
+                      : updateStatus?.status === 'store-managed'
+                        ? t('softwareUpdatesHintStore')
+                        : updateStatus?.status === 'linux-managed'
+                          ? t('softwareUpdatesHintLinuxManaged')
+                          : t('softwareUpdatesHintDefault')
+                  }
+                />
 
                 {/* Update controls only exist in the desktop app; hide them for
                 browser/LAN users instead of showing a dead button (#467). */}
@@ -7625,7 +7517,7 @@ export default function SettingsPage() {
                       )}
                     </div>
                   )}
-              </div>
+              </SettingsSectionCard>
 
               {/* #463: beta/pre-release channel opt-in; feature-detects the
               beta-release-channel IPC contract and degrades visibly when absent. */}

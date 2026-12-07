@@ -11,6 +11,10 @@ import {
   type MenuFieldGroup,
   type WebhookSummary,
 } from '@shared/integrations';
+import {
+  SettingsSectionCard,
+  SettingsSectionHeader,
+} from '@/components/settings/SettingsSectionCard';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
 import { Toggle } from '@/components/settings/Toggle';
 import { ApiKeysCard } from '@/components/settings/integrations/ApiKeysCard';
@@ -99,18 +103,18 @@ export default function IntegrationsSettingsTab({ isActive }: { isActive: boolea
 
   return (
     <SettingsTabShell>
-      <section className="space-y-4 rounded-xl border border-border bg-card p-6 text-sm">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h2 className="font-semibold text-foreground">{t('title')}</h2>
-            <p className="text-muted-foreground">{t('description')}</p>
-          </div>
-          <Toggle
-            value={settings.api_enabled}
-            label={t('title')}
-            onChange={(api_enabled) => enqueueSave(() => ({ api_enabled }))}
-          />
-        </div>
+      <SettingsSectionCard as="section" className="space-y-4 text-sm">
+        <SettingsSectionHeader
+          title={t('title')}
+          description={t('description')}
+          actions={
+            <Toggle
+              value={settings.api_enabled}
+              label={t('title')}
+              onChange={(api_enabled) => enqueueSave(() => ({ api_enabled }))}
+            />
+          }
+        />
         <div>
           <p className="text-muted-foreground">{t('lanNote')}</p>
           <code dir="ltr" className="block break-all text-xs">
@@ -139,7 +143,7 @@ export default function IntegrationsSettingsTab({ isActive }: { isActive: boolea
             </label>
           ))}
         </fieldset>
-      </section>
+      </SettingsSectionCard>
       <ApiKeysCard keys={state.keys} onChange={load} />
       <WebhooksCard
         webhooks={state.webhooks}

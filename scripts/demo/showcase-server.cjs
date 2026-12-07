@@ -41,7 +41,7 @@ class RasterSurfaceStub {
 }
 
 const originalLoad = Module._load;
-Module._load = function (request, parent, isMain) {
+Module._load = function (request, _parent, _isMain) {
   if (request === 'electron') {
     return {
       app: { isPackaged: true, getPath: () => testDir, getVersion: () => '3.16.0' },
@@ -288,24 +288,24 @@ async function stop() {
   if (virtualPrinterServer) {
     try {
       virtualPrinterServer.close();
-    } catch (e) {}
+    } catch {}
   }
   try {
     await stopServerApp();
-  } catch (e) {}
+  } catch {}
   try {
     await stopServer();
-  } catch (e) {}
+  } catch {}
   try {
     await stopKdsServer();
-  } catch (e) {}
+  } catch {}
   try {
     beginDatabaseShutdown();
     await waitForDatabaseRequests();
-  } catch (e) {}
+  } catch {}
   try {
     closeDatabase();
-  } catch (e) {}
+  } catch {}
   process.exit(0);
 }
 

@@ -80,7 +80,7 @@ The script automatically:
 Generated media assets follow repository size and display guidelines:
 
 - **Resolution:** 800x450 (desktop 16:9 scenes) or 580px height (mobile waiter app).
-- **GIF file size:** target under 1.5 MB per scene (typical range: 600 KB - 1.3 MB, verified by `npm run showcase:verify`).
+- **GIF file size:** target under 1.5 MB per scene (verified by `npm run showcase:verify`).
 - **Framerate:** 8 frames per second for GIFs to balance smoothness with file size.
 - **Palette generation:** 2-pass `palettegen` with `max_colors=48`, `stats_mode=diff`,
   and Bayer dithering with bounding-box rectangle delta encoding.

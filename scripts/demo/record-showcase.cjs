@@ -5,13 +5,7 @@ const path = require('path');
 const cp = require('child_process');
 const jwt = require('jsonwebtoken');
 const { chromium } = require('../../frontend/node_modules/@playwright/test');
-const {
-  injectCursor,
-  smoothClick,
-  smoothMove,
-  smoothMoveTo,
-  smoothDrag,
-} = require('./cursor-overlay.cjs');
+const { injectCursor, smoothClick, smoothMove, smoothDrag } = require('./cursor-overlay.cjs');
 const { transcodeMedia } = require('./media-pipeline.cjs');
 
 const JWT_SECRET = 'showcase-secret-key-123';
@@ -432,7 +426,7 @@ async function recordSplitPayments(browser) {
       if (res.status() >= 400) {
         try {
           console.log('RES BODY:', await res.text());
-        } catch (e) {}
+        } catch {}
       }
     }
   });

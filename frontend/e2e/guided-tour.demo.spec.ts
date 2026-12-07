@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
 import { DEMO_OWNER_EMAIL, DEMO_PASSWORD } from '../../shared/demo';
 import { loginWithPassword } from './helpers/test-auth';
 import { E2E_BASE_URL as BASE } from './helpers/urls';
@@ -13,6 +13,22 @@ async function ownerHeaders(page: Page): Promise<{ Authorization: string }> {
   const token = await page.evaluate(() => localStorage.getItem('token'));
   expect(token, 'the signed-in owner holds a token').toBeTruthy();
   return { Authorization: `Bearer ${token}` };
+}
+
+/** A product without add-ons, so one tap puts it in the cart even after other specs added customizable ones. */
+async function createPlainProduct(
+  page: Page,
+  request: APIRequestContext,
+  name: string,
+): Promise<void> {
+  const headers = await ownerHeaders(page);
+  const categories = await request.get(`${BASE}/api/categories`, { headers });
+  const categoryId = (await categories.json()).categories[0].id as string;
+  const product = await request.post(`${BASE}/api/products`, {
+    headers,
+    data: { name, category_id: categoryId, price: 50 },
+  });
+  expect(product.status()).toBe(201);
 }
 
 async function startPractice(page: Page, tourId: string, path: string): Promise<void> {
@@ -257,5 +273,130 @@ test.describe('Guided tour (Demo mode)', () => {
     await skipTo(page, 'Hold the order');
     await expect(page.locator('[data-tour="pos-hold"]')).toBeVisible();
     await expect(next).toBeEnabled();
+  });
+
+  test('Practice asks for an item when the add-on dialog is closed on an empty cart', async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(120_000);
+    await signIn(page);
+    const headers = await ownerHeaders(page);
+    const suffix = Date.now().toString(36);
+    const productName = `Tour Mocha ${suffix}`;
+    const categories = await request.get(`${BASE}/api/categories`, { headers });
+    const categoryId = (await categories.json()).categories[0].id as string;
+    const group = await request.post(`${BASE}/api/addon-groups`, {
+      headers,
+      data: {
+        name: `Tour Toppings ${suffix}`,
+        is_required: false,
+        min_selection: 0,
+        max_selection: 2,
+        addons: [{ name: 'Cream', price: 10 }],
+      },
+    });
+    expect(group.status()).toBe(201);
+    const groupId = (await group.json()).addon_group.id as string;
+    const product = await request.post(`${BASE}/api/products`, {
+      headers,
+      data: { name: productName, category_id: categoryId, price: 80, addon_group_ids: [groupId] },
+    });
+    expect(product.status()).toBe(201);
+    const plainName = `Tour Plain ${suffix}`;
+    await createPlainProduct(page, request, plainName);
+
+    await page.goto(`${BASE}/pos`);
+    await startPractice(page, 'pos', '/pos');
+    const popover = page.locator('[data-tour="tour-popover"]');
+    const title = popover.locator('h2');
+    const next = popover.getByRole('button', { name: 'Next' });
+    const dialog = page.locator('[data-tour="pos-addon-modal"]');
+
+    await skipTo(page, 'Add items');
+    await page
+      .getByTestId('pos-product-card')
+      .filter({ hasText: productName })
+      .dispatchEvent('click');
+    await expect(dialog).toBeVisible();
+    await expect(next).toBeEnabled();
+    await next.click();
+    await expect(title).toHaveText('Variants and add-ons');
+    await dialog.getByRole('button', { name: 'Close' }).first().click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator('[data-tour="pos-cart-item"]')).toHaveCount(0);
+    await expect(next).toBeEnabled();
+    await next.click();
+
+    await expect(title).toHaveText('Fill the cart');
+    await expect(next).toBeDisabled();
+    await page
+      .getByTestId('pos-product-card')
+      .filter({ hasText: plainName })
+      .dispatchEvent('click');
+    await expect(page.locator('[data-tour="pos-cart-item"]')).toHaveCount(1);
+    await expect(next).toBeEnabled();
+    await next.click();
+    await expect(title).toHaveText('The cart');
+  });
+
+  test('Practice reveals the discount control on a narrow checkout dialog', async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(150_000);
+    // Below the lg breakpoint the checkout dialogs hide their details panel; the cart is still shown.
+    await page.setViewportSize({ width: 900, height: 900 });
+    await signIn(page);
+    const plainName = `Tour Plain ${Date.now().toString(36)}`;
+    await createPlainProduct(page, request, plainName);
+    // Other specs may leave table selection required, which adds Practice steps before the order is placed.
+    const headers = await ownerHeaders(page);
+    expect(
+      (
+        await request.put(`${BASE}/api/settings/tables_required`, {
+          headers,
+          data: { value: 'false' },
+        })
+      ).ok(),
+    ).toBeTruthy();
+    expect(
+      (
+        await request.put(`${BASE}/api/settings/billing_type`, {
+          headers,
+          data: { value: 'prepaid' },
+        })
+      ).ok(),
+    ).toBeTruthy();
+    await startPractice(page, 'pos', '/pos');
+    const popover = page.locator('[data-tour="tour-popover"]');
+    const title = popover.locator('h2');
+    const next = popover.getByRole('button', { name: 'Next' });
+
+    await skipTo(page, 'Fill the order');
+    await page
+      .getByTestId('pos-product-card')
+      .filter({ hasText: plainName })
+      .dispatchEvent('click');
+    await expect(page.locator('[data-tour="pos-cart-item"]')).toHaveCount(1);
+    await next.click();
+    await expect(title).toHaveText('Place the order');
+    await page.locator('[data-tour="pos-place-order"]').first().click();
+    await next.click();
+
+    await expect(title).toHaveText('Apply a discount');
+    await expect(page.locator('[data-tour="pos-checkout-details"]')).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    await expect(page.locator('[data-tour="pos-discount"]')).toBeVisible();
+    await next.click();
+
+    await expect(title).toHaveText('Take payment');
+    await expect(page.locator('[data-tour="pos-checkout-details"]')).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    await expect(page.locator('[data-tour="pos-pay"]')).toBeVisible();
   });
 });

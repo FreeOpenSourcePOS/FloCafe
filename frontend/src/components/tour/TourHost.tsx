@@ -67,7 +67,7 @@ function activate(id: string): void {
   el.click();
 }
 
-function useTourContext(): Omit<TourContext, 'demo'> {
+export function useTourContext(): Omit<TourContext, 'demo'> {
   const tenant = useAuthStore((s) => s.currentTenant);
   const tablesRequired = usePosSettingsStore((s) => s.tablesRequired);
   const kdsEnabled = usePosSettingsStore((s) => s.kdsEnabled);
@@ -281,8 +281,13 @@ export function TourHost() {
         }
       }
       for (const id of step.before ?? []) {
-        if (await until(() => document.querySelector(selectorFor(id)))) activate(id);
+        const opener = await until(() => document.querySelector(selectorFor(id)));
+        if (opener && opener.getAttribute('aria-expanded') !== 'true') activate(id);
         if (cancelled) return;
+      }
+      if (step.skipIfPresent && document.querySelector(selectorFor(step.skipIfPresent))) {
+        missing();
+        return;
       }
       if (!step.target) {
         setResolvedStepId(step.id);

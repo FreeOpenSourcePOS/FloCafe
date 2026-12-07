@@ -111,6 +111,23 @@ const POS_STEPS: readonly TourStep[] = [
     },
   },
   {
+    id: 'pos-fill-cart',
+    target: 'pos-products',
+    title: 'Fill the cart',
+    body: 'The cart is empty, so there is nothing to change yet. Add an item first.',
+    practiceOnly: true,
+    skipIfPresent: 'pos-cart-item',
+    practice: {
+      tasks: [
+        {
+          id: 'fill-cart',
+          text: 'Add an item to the cart.',
+          done: { added: 'pos-cart-item' },
+        },
+      ],
+    },
+  },
+  {
     id: 'pos-cart',
     target: 'pos-cart',
     title: 'The cart',
@@ -207,6 +224,8 @@ const POS_STEPS: readonly TourStep[] = [
     body: 'Open this to give a percentage or fixed discount on the bill. Some discounts need a manager PIN. Practice does not apply one.',
     practiceOnly: true,
     optional: true,
+    before: ['pos-checkout-details'],
+    after: ['pos-checkout-details'],
   },
   {
     id: 'pos-payment',

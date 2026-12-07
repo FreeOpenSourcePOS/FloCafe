@@ -9,6 +9,7 @@ import { useAuthStore } from '@/store/auth';
 import { isDemoMode, subscribeDemoMode } from '@/lib/demo';
 import { startTour } from '@/lib/tour/engine';
 import { FULL_TOUR_ID } from '@/lib/tour/tours';
+import { useTourContext } from '@/components/tour/TourHost';
 import { normalizePathname } from '@/lib/utils';
 import {
   getServerDemoMode,
@@ -30,7 +31,16 @@ export default function TrainingTourCard() {
   const [dismissed, setDismissed] = useState(true);
   const [yielding, setYielding] = useState(false);
 
-  const eligible = isTrainingTourCardEligible({ pathname, user, currentTenant, demoMode });
+  const { features, touch } = useTourContext();
+
+  const eligible = isTrainingTourCardEligible({
+    pathname,
+    user,
+    currentTenant,
+    demoMode,
+    features,
+    touch,
+  });
 
   useEffect(() => {
     // Device-local state is only readable after hydration.

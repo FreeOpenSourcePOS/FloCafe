@@ -1436,6 +1436,7 @@ export default function PrepaidCheckoutModal({
                 }}
                 disabled={locked}
                 aria-expanded={showDetails}
+                data-tour="pos-checkout-details"
                 className="touch-target rounded-lg border border-border bg-card px-3 text-sm font-medium transition-colors hover:bg-muted lg:hidden dark:border-white/10"
               >
                 {showDetails ? t('close') : t('items')}

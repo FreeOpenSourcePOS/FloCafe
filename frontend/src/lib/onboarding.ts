@@ -7,6 +7,7 @@ import {
   resolveSteps,
   startTour,
   writeProgress,
+  type TourContext,
 } from '@/lib/tour/engine';
 import { FULL_TOUR_ID, getTour } from '@/lib/tour/tours';
 import { normalizePathname } from '@/lib/utils';
@@ -203,15 +204,18 @@ export function isOnboardingEligible(params: {
 }
 
 /** Whether the full training tour has any Practice step this role may see. */
-export function hasTrainingTourSteps(tenant: Tenant | null | undefined): boolean {
+export function hasTrainingTourSteps(
+  tenant: Tenant | null | undefined,
+  runtime: Pick<TourContext, 'features' | 'touch'>,
+): boolean {
   const tour = getTour(FULL_TOUR_ID);
   if (!tour || !tenant) return false;
   const steps = resolveSteps(
     tour,
     {
       can: (permission) => tenantCan(tenant, permission),
-      features: { kds: true, tables: true, whatsapp: true },
-      touch: false,
+      features: runtime.features,
+      touch: runtime.touch,
       demo: true,
     },
     'practice',
@@ -225,11 +229,13 @@ export function isTrainingTourCardEligible(params: {
   user: Pick<User, 'id'> | null | undefined;
   currentTenant: Tenant | null | undefined;
   demoMode: boolean;
+  features: TourContext['features'];
+  touch: boolean;
 }): boolean {
   if (!params.demoMode || !params.user || !params.currentTenant) return false;
   if (isBlockedOnboardingPath(params.pathname)) return false;
   if (canUseOnboardingForTenant(params.currentTenant, true)) return false;
-  return hasTrainingTourSteps(params.currentTenant);
+  return hasTrainingTourSteps(params.currentTenant, params);
 }
 
 export function storageKeyForMode(mode: OnboardingMode): string {

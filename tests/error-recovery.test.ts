@@ -1,0 +1,602 @@
+/**
+ * Unit tests for canonical error recovery registry (shared/error-recovery.ts)
+ * and permission-gated actionable toast/view helpers (frontend/src/lib/error-recovery-ui.ts).
+ */
+
+const Module = require('module');
+const path = require('path');
+
+interface CapturedToastCall {
+  render: (toastInstance: { id: string }) => any;
+  options: Record<string, unknown>;
+}
+
+const capturedToasts: CapturedToastCall[] = [];
+const dismissedToastIds: string[] = [];
+
+const originalLoad = Module._load;
+Module._load = function (request: string, parent: unknown, isMain: boolean) {
+  if (request === 'react') {
+    return {
+      createElement: (
+        type: unknown,
+        props: Record<string, unknown> | null,
+        ...children: unknown[]
+      ) => ({
+        type,
+        props: { ...(props ?? {}), children },
+      }),
+    };
+  }
+  if (request === 'react-hot-toast') {
+    const mockToast = Object.assign(() => 'toast-default', {
+      error: (
+        render: (toastInstance: { id: string }) => any,
+        options: Record<string, unknown> = {},
+      ) => {
+        capturedToasts.push({ render, options });
+        return String(options.id ?? `toast-${capturedToasts.length}`);
+      },
+      dismiss: (id?: string) => {
+        if (id) dismissedToastIds.push(id);
+      },
+    });
+    return { __esModule: true, default: mockToast };
+  }
+  return originalLoad.apply(this, arguments as any);
+};
+
+const { assertEqualOrThrow, assertOrThrow } = require('./helpers/test-setup');
+const {
+  ERROR_RECOVERY_ACTION_LABEL_KEYS,
+  ERROR_RECOVERY_CODES,
+  ERROR_RECOVERY_REGISTRY,
+  isErrorRecoveryCode,
+  resolveErrorRecovery,
+} = require('../shared/error-recovery') as typeof import('../shared/error-recovery');
+const {
+  executePermittedRecoveryAction,
+  formatErrorRecoveryView,
+  normalizeSettingsTab,
+  requiredPermissionForSettingsTab,
+  resolvePermittedRecoveryAction,
+  showErrorRecoveryToast,
+} =
+  require('../frontend/src/lib/error-recovery-ui') as typeof import('../frontend/src/lib/error-recovery-ui');
+const en = require(path.resolve(__dirname, '../frontend/src/lib/i18n/messages/en.json'));
+
+function lookupMessage(fullKey: string): string {
+  const value = fullKey.split('.').reduce<any>((node, part) => node?.[part], en);
+  if (typeof value !== 'string' || !value.trim()) {
+    throw new Error(`Missing or empty message in en.json: ${fullKey}`);
+  }
+  return value;
+}
+
+function scopedTranslator(scopedKey: string): string {
+  return lookupMessage(`errorRecovery.${scopedKey}`);
+}
+
+function collectNodeText(node: any): string {
+  if (node == null || typeof node === 'boolean') return '';
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(collectNodeText).join(' ');
+  if (typeof node === 'object' && node.props?.children) {
+    return collectNodeText(node.props.children);
+  }
+  return '';
+}
+
+function findButton(node: any): any | null {
+  if (!node || typeof node !== 'object') return null;
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const hit = findButton(child);
+      if (hit) return hit;
+    }
+    return null;
+  }
+  if (node.type === 'button') return node;
+  if (node.props?.children) return findButton(node.props.children);
+  return null;
+}
+
+const OWNER_TENANT = {
+  id: 1,
+  name: 'Main Store',
+  role: 'owner',
+} as any;
+
+const CASHIER_TENANT = {
+  id: 1,
+  name: 'Main Store',
+  role: 'cashier',
+  permission_ids: ['pos.use', 'orders.read', 'printing.execute', 'support.use'],
+} as any;
+
+const NO_SUPPORT_CASHIER_TENANT = {
+  id: 1,
+  name: 'Main Store',
+  role: 'cashier',
+  permission_ids: ['pos.use', 'orders.read'],
+} as any;
+
+const SPARSE_OFFLINE_ONLY_TENANT = {
+  id: 1,
+  name: 'Main Store',
+  role: 'cashier',
+  permission_ids: ['offline-mode.manage'],
+} as any;
+
+// 1. Registry completeness & i18n key coverage
+for (const code of ERROR_RECOVERY_CODES) {
+  assertEqualOrThrow(isErrorRecoveryCode(code), true, `isErrorRecoveryCode(${code})`);
+  const entry = ERROR_RECOVERY_REGISTRY[code];
+  assertEqualOrThrow(entry.code, code, `registry entry code matches ${code}`);
+  assertOrThrow(lookupMessage(entry.titleKey).length > 0, `titleKey exists for ${code}`);
+  assertOrThrow(lookupMessage(entry.causeKey).length > 0, `causeKey exists for ${code}`);
+  assertOrThrow(lookupMessage(entry.nextStepKey).length > 0, `nextStepKey exists for ${code}`);
+  assertOrThrow(entry.recoveryAction !== undefined, `recoveryAction defined for ${code}`);
+
+  const direct = resolveErrorRecovery(code);
+  assertEqualOrThrow(direct.code, code, `resolveErrorRecovery('${code}') returns exact code`);
+  assertEqualOrThrow(direct.titleKey, entry.titleKey, `titleKey preserved for ${code}`);
+  assertEqualOrThrow(direct.causeKey, entry.causeKey, `causeKey preserved for ${code}`);
+  assertEqualOrThrow(direct.nextStepKey, entry.nextStepKey, `nextStepKey preserved for ${code}`);
+  assertEqualOrThrow(
+    JSON.stringify(direct.recoveryAction),
+    JSON.stringify(entry.recoveryAction),
+    `recoveryAction preserved for ${code}`,
+  );
+}
+
+for (const labelKey of Object.values(ERROR_RECOVERY_ACTION_LABEL_KEYS)) {
+  assertOrThrow(lookupMessage(labelKey).length > 0, `action label key exists: ${labelKey}`);
+}
+
+// 2. Operational error bucket classification across Axios, structured payloads, and Error objects
+const classificationCases: Array<{
+  label: string;
+  input: unknown;
+  options?: Parameters<typeof resolveErrorRecovery>[1];
+  expectedCode: string;
+  expectedActionType: string;
+  expectedTab?: string;
+}> = [
+  {
+    label: 'SQLite SQLITE_BUSY error',
+    input: Object.assign(new Error('SQLITE_BUSY: database is locked'), { code: 'SQLITE_BUSY' }),
+    expectedCode: 'db.locked',
+    expectedActionType: 'retry',
+  },
+  {
+    label: 'SQLite busy_or_locked structured payload',
+    input: { response: { status: 503, data: { failure_class: 'busy_or_locked' } } },
+    expectedCode: 'db.locked',
+    expectedActionType: 'retry',
+  },
+  {
+    label: 'SQLite SQLITE_FULL / disk_full payload',
+    input: {
+      response: { status: 507, data: { code: 'SQLITE_FULL', error: 'database or disk is full' } },
+    },
+    expectedCode: 'db.disk_full',
+    expectedActionType: 'open-settings',
+    expectedTab: 'data',
+  },
+  {
+    label: 'ENOSPC disk full error',
+    input: Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' }),
+    expectedCode: 'db.disk_full',
+    expectedActionType: 'open-settings',
+    expectedTab: 'data',
+  },
+  {
+    label: 'Backup Master PIN missing message',
+    input: {
+      response: {
+        status: 409,
+        data: { error: 'Master PIN is not set on this device yet. Set one in Settings first.' },
+      },
+    },
+    options: { domain: 'backup' },
+    expectedCode: 'backup.pin_missing',
+    expectedActionType: 'open-settings',
+    expectedTab: 'data',
+  },
+  {
+    label: 'Backup Master PIN invalid message',
+    input: { success: false, error: 'Invalid Master PIN' },
+    options: { domain: 'backup' },
+    expectedCode: 'backup.pin_invalid',
+    expectedActionType: 'retry',
+  },
+  {
+    label: 'Generic backup failure via FloErrorCode',
+    input: { code: 'backup.write_failed', error: 'EACCES' },
+    expectedCode: 'backup.failed',
+    expectedActionType: 'open-settings',
+    expectedTab: 'data',
+  },
+  {
+    label: 'Printer TCP timeout via Axios 502 failure_class',
+    input: {
+      response: {
+        status: 502,
+        data: {
+          error: 'Network error: connect ETIMEDOUT 192.168.1.50:9100',
+          failure_class: 'timeout',
+          connection_type: 'network',
+        },
+      },
+    },
+    options: { domain: 'print' },
+    expectedCode: 'print.tcp_timeout',
+    expectedActionType: 'open-printer-test',
+  },
+  {
+    label: 'WebUSB permission revoked via SecurityError',
+    input: Object.assign(new Error('Access denied.'), { name: 'SecurityError' }),
+    options: { domain: 'print' },
+    expectedCode: 'print.webusb_permission_revoked',
+    expectedActionType: 'open-settings',
+    expectedTab: 'receipts-printers',
+  },
+  {
+    label: 'WebUSB configured device missing message',
+    input: new Error('WebUSB printer action is missing its configured printer.'),
+    options: { domain: 'print' },
+    expectedCode: 'print.webusb_permission_revoked',
+    expectedActionType: 'open-settings',
+    expectedTab: 'receipts-printers',
+  },
+  {
+    label: 'Printer offline via failure_class',
+    input: {
+      response: { status: 502, data: { failure_class: 'offline', error: 'printer is offline' } },
+    },
+    options: { domain: 'print' },
+    expectedCode: 'print.offline',
+    expectedActionType: 'open-printer-test',
+  },
+  {
+    label: 'LAN TLS certificate mismatch via ERR_CERT code',
+    input: { code: 'ERR_CERT_AUTHORITY_INVALID', message: 'net::ERR_CERT_AUTHORITY_INVALID' },
+    expectedCode: 'tls.cert_mismatch',
+    expectedActionType: 'open-settings',
+    expectedTab: 'mobile-access',
+  },
+  {
+    label: 'LAN TLS certificate mismatch via diagnostic code',
+    input: { code: 'certificate_attention' },
+    expectedCode: 'tls.cert_mismatch',
+    expectedActionType: 'open-settings',
+    expectedTab: 'mobile-access',
+  },
+  {
+    label: 'WhatsApp session expired via 401 in whatsapp domain',
+    input: { response: { status: 401, data: { error: 'Unauthorized' } } },
+    options: { domain: 'whatsapp' },
+    expectedCode: 'whatsapp.session_expired',
+    expectedActionType: 'open-settings',
+    expectedTab: 'whatsapp',
+  },
+  {
+    label: 'WhatsApp logged out payload',
+    input: { code: 'whatsapp_logged_out', error: 'WhatsApp logged out' },
+    expectedCode: 'whatsapp.session_expired',
+    expectedActionType: 'open-settings',
+    expectedTab: 'whatsapp',
+  },
+  {
+    label: 'Update signature invalid',
+    input: { code: 'ERR_UPDATER_INVALID_SIGNATURE', message: 'Signature verification failed' },
+    expectedCode: 'update.signature_invalid',
+    expectedActionType: 'open-diagnostics',
+  },
+  {
+    label: 'Update network failure',
+    input: { code: 'ERR_NETWORK', message: 'Network Error' },
+    options: { domain: 'update' },
+    expectedCode: 'update.network_failed',
+    expectedActionType: 'retry',
+  },
+  {
+    label: 'Offline mode active via OfflineModeError',
+    input: Object.assign(new Error('Cloud sync is unavailable while Offline mode is on'), {
+      name: 'OfflineModeError',
+      code: 'offline_mode',
+    }),
+    expectedCode: 'offline.mode_active',
+    expectedActionType: 'open-settings',
+    expectedTab: 'privacy',
+  },
+  {
+    label: 'Browser offline / ERR_NETWORK connectivity failure',
+    input: { code: 'ERR_NETWORK', message: 'Network Error' },
+    expectedCode: 'network.offline',
+    expectedActionType: 'retry',
+  },
+  {
+    label: 'Local backend offline even during print request when no HTTP response arrived',
+    input: { code: 'ERR_NETWORK', message: 'Network Error' },
+    options: { domain: 'print', isOnline: false },
+    expectedCode: 'network.offline',
+    expectedActionType: 'retry',
+  },
+];
+
+for (const tc of classificationCases) {
+  const result = resolveErrorRecovery(tc.input, tc.options);
+  assertEqualOrThrow(result.code, tc.expectedCode, `${tc.label}: code`);
+  assertEqualOrThrow(
+    result.recoveryAction?.type,
+    tc.expectedActionType,
+    `${tc.label}: action type`,
+  );
+  if (tc.expectedTab) {
+    assertEqualOrThrow(
+      result.recoveryAction?.type === 'open-settings' ? result.recoveryAction.tab : undefined,
+      tc.expectedTab,
+      `${tc.label}: settings tab`,
+    );
+  }
+}
+
+// 3. Unknown / unstructured errors safely fall back without exposing raw stack traces or PII
+const leakyError = new Error(
+  'Unexpected crash at /Users/alice/FloCafe/secret.ts:42 for owner@store.test (192.168.1.99)',
+);
+leakyError.stack =
+  'Error: Unexpected crash\n    at secretFn (/Users/alice/FloCafe/secret.ts:42:13)\n    at main.js:9:1';
+const circular: Record<string, unknown> = { message: 'opaque internal crash' };
+circular.self = circular;
+
+for (const weirdInput of [
+  leakyError,
+  null,
+  undefined,
+  42,
+  {},
+  circular,
+  {
+    response: {
+      status: 500,
+      data: {
+        error: 'TypeError: cannot read x at /var/db/prod.sqlite',
+        correlationId: 'not-a-uuid',
+      },
+    },
+  },
+]) {
+  const resolved = resolveErrorRecovery(weirdInput);
+  assertEqualOrThrow(resolved.code, 'unknown', 'unstructured error falls back to unknown');
+  assertEqualOrThrow(resolved.correlationId, undefined, 'invalid correlationId is dropped');
+
+  const view = formatErrorRecoveryView(weirdInput, { tenant: OWNER_TENANT, t: scopedTranslator });
+  const serialized = JSON.stringify({ resolved, view });
+  for (const forbidden of [
+    '/Users/alice',
+    'secret.ts',
+    'owner@store.test',
+    '192.168.1.99',
+    'secretFn',
+    '/var/db/prod.sqlite',
+    'TypeError',
+  ]) {
+    assertEqualOrThrow(
+      serialized.includes(forbidden),
+      false,
+      `unknown fallback must never expose "${forbidden}"`,
+    );
+  }
+}
+
+const validUuid = '123e4567-e89b-42d3-a456-426614174000';
+const withCorrelation = resolveErrorRecovery({
+  code: 'backup.failed',
+  correlationId: validUuid,
+});
+assertEqualOrThrow(
+  withCorrelation.correlationId,
+  validUuid,
+  'valid UUID correlationId is preserved',
+);
+
+// 4. Permission gating via tenantCan() suppresses forbidden Settings / route actions
+assertEqualOrThrow(normalizeSettingsTab('database'), 'data', 'database alias normalizes to data');
+assertEqualOrThrow(
+  normalizeSettingsTab('printers'),
+  'receipts-printers',
+  'printers alias normalizes to receipts-printers',
+);
+assertEqualOrThrow(
+  requiredPermissionForSettingsTab('database'),
+  'database.manage',
+  'database tab requires database.manage',
+);
+assertEqualOrThrow(
+  requiredPermissionForSettingsTab('printers'),
+  'printers.manage',
+  'printers tab requires printers.manage',
+);
+
+// Owner gets deep-links to settings, printer-test, and diagnostics
+const ownerBackupPinAction = resolvePermittedRecoveryAction(
+  ERROR_RECOVERY_REGISTRY['backup.pin_missing'].recoveryAction,
+  OWNER_TENANT,
+);
+assertEqualOrThrow(
+  ownerBackupPinAction?.href,
+  '/settings?tab=data&action=master-pin',
+  'owner gets Master PIN settings deep-link',
+);
+
+const ownerUsbAction = resolvePermittedRecoveryAction(
+  ERROR_RECOVERY_REGISTRY['print.webusb_permission_revoked'].recoveryAction,
+  OWNER_TENANT,
+);
+assertEqualOrThrow(
+  ownerUsbAction?.href,
+  '/settings?tab=receipts-printers',
+  'owner gets printers settings deep-link',
+);
+
+const ownerPrinterTestAction = resolvePermittedRecoveryAction(
+  ERROR_RECOVERY_REGISTRY['print.tcp_timeout'].recoveryAction,
+  OWNER_TENANT,
+);
+assertEqualOrThrow(ownerPrinterTestAction?.href, '/print-test', 'owner gets /print-test deep-link');
+
+const ownerDiagnosticsAction = resolvePermittedRecoveryAction(
+  ERROR_RECOVERY_REGISTRY['update.signature_invalid'].recoveryAction,
+  OWNER_TENANT,
+);
+assertEqualOrThrow(
+  ownerDiagnosticsAction?.href,
+  '/support?tab=diagnostics',
+  'owner gets /support?tab=diagnostics deep-link',
+);
+
+// Cashier without management permissions has ALL open-settings:* and open-printer-test suppressed
+for (const code of [
+  'db.disk_full',
+  'backup.pin_missing',
+  'backup.failed',
+  'print.tcp_timeout',
+  'print.webusb_permission_revoked',
+  'print.offline',
+  'tls.cert_mismatch',
+  'whatsapp.session_expired',
+  'offline.mode_active',
+] as const) {
+  const gated = resolvePermittedRecoveryAction(
+    ERROR_RECOVERY_REGISTRY[code].recoveryAction,
+    CASHIER_TENANT,
+  );
+  assertEqualOrThrow(gated, null, `cashier cannot access recovery action for ${code}`);
+}
+
+// Cashier with support.use still gets diagnostics
+const cashierDiagnostics = resolvePermittedRecoveryAction(
+  ERROR_RECOVERY_REGISTRY['update.signature_invalid'].recoveryAction,
+  CASHIER_TENANT,
+);
+assertEqualOrThrow(
+  cashierDiagnostics?.href,
+  '/support?tab=diagnostics',
+  'cashier with support.use can open diagnostics',
+);
+
+// Cashier without support.use gets no diagnostics button
+assertEqualOrThrow(
+  resolvePermittedRecoveryAction(
+    ERROR_RECOVERY_REGISTRY['update.signature_invalid'].recoveryAction,
+    NO_SUPPORT_CASHIER_TENANT,
+  ),
+  null,
+  'user without support.use cannot open diagnostics',
+);
+
+// Sparse tenant with offline-mode.manage but without /settings entry permission is still blocked
+assertEqualOrThrow(
+  resolvePermittedRecoveryAction(
+    ERROR_RECOVERY_REGISTRY['offline.mode_active'].recoveryAction,
+    SPARSE_OFFLINE_ONLY_TENANT,
+  ),
+  null,
+  'tenant without /settings entry permission cannot open privacy settings tab',
+);
+
+// Signed-out user (null tenant) never gets permission-gated route buttons
+assertEqualOrThrow(
+  resolvePermittedRecoveryAction({ type: 'open-settings', tab: 'data' }, null),
+  null,
+  'null tenant suppresses open-settings',
+);
+assertEqualOrThrow(
+  resolvePermittedRecoveryAction({ type: 'open-diagnostics' }, undefined),
+  null,
+  'undefined tenant suppresses open-diagnostics',
+);
+
+// Retry action requires an onRetry callback when rendered
+assertEqualOrThrow(
+  resolvePermittedRecoveryAction({ type: 'retry' }, null, { hasRetryHandler: false }),
+  null,
+  'retry button suppressed when no onRetry handler is provided',
+);
+assertEqualOrThrow(
+  resolvePermittedRecoveryAction({ type: 'retry' }, null, { hasRetryHandler: true })?.action.type,
+  'retry',
+  'retry button allowed when onRetry handler is provided',
+);
+
+// 5. Actionable toast rendering & execution
+capturedToasts.length = 0;
+dismissedToastIds.length = 0;
+const navigated: string[] = [];
+
+const ownerToastView = showErrorRecoveryToast('backup.pin_missing', {
+  tenant: OWNER_TENANT,
+  t: scopedTranslator,
+  router: { push: (href) => navigated.push(href) },
+  toastId: 'pin-missing-toast',
+});
+assertEqualOrThrow(ownerToastView.code, 'backup.pin_missing', 'toast returns resolved code');
+assertEqualOrThrow(capturedToasts.length, 1, 'toast.error called once');
+assertEqualOrThrow(capturedToasts[0].options.id, 'pin-missing-toast', 'toastId forwarded');
+
+const renderedOwnerToast = capturedToasts[0].render({ id: 'pin-missing-toast' });
+const ownerToastText = collectNodeText(renderedOwnerToast);
+assertOrThrow(
+  ownerToastText.includes(lookupMessage('errorRecovery.backupPinMissing.title')),
+  'toast renders localized title',
+);
+assertOrThrow(
+  ownerToastText.includes(lookupMessage('errorRecovery.backupPinMissing.nextStep')),
+  'toast renders localized next step',
+);
+const ownerButton = findButton(renderedOwnerToast);
+assertOrThrow(ownerButton !== null, 'owner toast renders actionable button');
+ownerButton.props.onClick();
+assertEqualOrThrow(dismissedToastIds[0], 'pin-missing-toast', 'clicking action dismisses toast');
+assertEqualOrThrow(
+  navigated[0],
+  '/settings?tab=data&action=master-pin',
+  'clicking action navigates to Master PIN settings',
+);
+
+// Cashier toast omits the forbidden Settings button
+capturedToasts.length = 0;
+showErrorRecoveryToast('backup.pin_missing', {
+  tenant: CASHIER_TENANT,
+  t: scopedTranslator,
+  router: { push: (href) => navigated.push(href) },
+});
+const renderedCashierToast = capturedToasts[0].render({ id: 'cashier-toast' });
+assertEqualOrThrow(
+  findButton(renderedCashierToast),
+  null,
+  'cashier toast omits forbidden Open Settings button',
+);
+
+// Retry toast invokes onRetry callback on click
+capturedToasts.length = 0;
+let retried = 0;
+showErrorRecoveryToast(Object.assign(new Error('SQLITE_BUSY'), { code: 'SQLITE_BUSY' }), {
+  tenant: CASHIER_TENANT,
+  t: scopedTranslator,
+  onRetry: () => {
+    retried += 1;
+  },
+});
+const retryBtn = findButton(capturedToasts[0].render({ id: 'retry-toast' }));
+assertOrThrow(retryBtn !== null, 'db.locked toast renders Retry button when onRetry is passed');
+retryBtn.props.onClick();
+assertEqualOrThrow(retried, 1, 'clicking Retry button invokes onRetry callback');
+
+// executePermittedRecoveryAction returns false safely on null
+assertEqualOrThrow(executePermittedRecoveryAction(null, {}), false, 'null action is a safe no-op');
+
+console.log('error recovery tests: all assertions passed');

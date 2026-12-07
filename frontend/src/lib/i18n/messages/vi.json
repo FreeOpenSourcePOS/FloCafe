@@ -4747,5 +4747,88 @@
     "demoStepExploreOrdersDesc": "Mở Đơn hàng để kiểm tra phiếu đang mở và đã hoàn tất.",
     "demoStepExploreSettingsTitle": "Khám phá cài đặt cửa hàng",
     "demoStepExploreSettingsDesc": "Mở Cài đặt để xem máy in và các tùy chọn cửa hàng."
+  },
+  "errorRecovery": {
+    "actions": {
+      "openSettings": "Mở Cài đặt",
+      "openPrinterTest": "Mở kiểm tra máy in",
+      "openDiagnostics": "Mở Chẩn đoán",
+      "retry": "Thử lại"
+    },
+    "dbLocked": {
+      "title": "Cơ sở dữ liệu tạm thời bận",
+      "cause": "Một thao tác khác hiện đang ghi vào cơ sở dữ liệu cục bộ của cửa hàng.",
+      "nextStep": "Chờ vài giây rồi thử lại. Nếu tình trạng vẫn tiếp diễn, hãy kiểm tra Chẩn đoán."
+    },
+    "dbDiskFull": {
+      "title": "Bộ nhớ thiết bị đã đầy",
+      "cause": "Cơ sở dữ liệu cục bộ không thể lưu thay đổi vì ổ đĩa không còn dung lượng trống.",
+      "nextStep": "Giải phóng dung lượng trên thiết bị, sau đó mở Sao lưu & Dữ liệu để kiểm tra cơ sở dữ liệu."
+    },
+    "backupPinMissing": {
+      "title": "Cần mã PIN chính để sao lưu",
+      "cause": "Thiết bị này chưa thiết lập mã PIN chính để bảo vệ các bản sao lưu.",
+      "nextStep": "Thiết lập mã PIN chính 4 chữ số trong Sao lưu & Dữ liệu rồi chạy sao lưu lại."
+    },
+    "backupPinInvalid": {
+      "title": "Mã PIN chính không được chấp nhận",
+      "cause": "Mã PIN chính đã nhập không đúng hoặc tạm thời bị khóa sau quá nhiều lần thử.",
+      "nextStep": "Kiểm tra mã PIN chính 4 chữ số và thử lại, hoặc chờ một lúc nếu đang bị khóa."
+    },
+    "backupFailed": {
+      "title": "Không thể hoàn tất sao lưu",
+      "cause": "FloCafe không thể hoàn tất việc ghi tệp sao lưu.",
+      "nextStep": "Kiểm tra dung lượng đĩa và quyền thư mục, rồi thử lại hoặc mở Sao lưu & Dữ liệu."
+    },
+    "printTcpTimeout": {
+      "title": "Máy in không phản hồi kịp thời",
+      "cause": "Máy in mạng đã hết thời gian chờ trước khi nhận lệnh in.",
+      "nextStep": "Kiểm tra máy in đã bật và cùng mạng, sau đó chạy kiểm tra máy in."
+    },
+    "printWebusbPermissionRevoked": {
+      "title": "Cần quyền truy cập máy in USB",
+      "cause": "Quyền truy cập máy in USB của trình duyệt đã bị thu hồi, từ chối hoặc thiết bị đã ngắt kết nối.",
+      "nextStep": "Kết nối lại máy in USB và cấp lại quyền truy cập trong cài đặt Máy in."
+    },
+    "printOffline": {
+      "title": "Máy in không khả dụng",
+      "cause": "Máy in đã cấu hình không thể hoàn tất yêu cầu in hoặc mở két tiền.",
+      "nextStep": "Kiểm tra nguồn điện, giấy in và dây cáp, sau đó kiểm tra lại máy in."
+    },
+    "tlsCertMismatch": {
+      "title": "Chứng chỉ HTTPS cục bộ không khớp",
+      "cause": "Thiết bị không tin cậy chứng chỉ TLS mạng nội bộ của cửa hàng hoặc địa chỉ đã thay đổi.",
+      "nextStep": "Mở cài đặt Truy cập di động để xác minh hoặc cài đặt lại chứng chỉ mạng nội bộ."
+    },
+    "whatsappSessionExpired": {
+      "title": "Phiên WhatsApp đã hết hạn",
+      "cause": "Tài khoản WhatsApp đã liên kết bị đăng xuất hoặc mất kết nối.",
+      "nextStep": "Mở cài đặt WhatsApp và quét mã QR mới để kết nối lại."
+    },
+    "updateSignatureInvalid": {
+      "title": "Xác minh bản cập nhật thất bại",
+      "cause": "Bản cập nhật ứng dụng đã tải xuống không vượt qua kiểm tra chữ ký hoặc tính toàn vẹn.",
+      "nextStep": "Không cài đặt gói này. Mở Chẩn đoán để xem nhật ký cập nhật và thử lại sau."
+    },
+    "updateNetworkFailed": {
+      "title": "Không thể kiểm tra cập nhật",
+      "cause": "FloCafe không thể kết nối tới máy chủ cập nhật qua mạng.",
+      "nextStep": "Kiểm tra kết nối internet của bạn và thử kiểm tra cập nhật lại."
+    },
+    "offlineModeActive": {
+      "title": "Chế độ ngoại tuyến đang bật",
+      "cause": "Tính năng này cần kết nối internet nhưng hiện đang tắt trong Chế độ ngoại tuyến.",
+      "nextStep": "Tắt Chế độ ngoại tuyến trong cài đặt Quyền riêng tư nếu bạn muốn dùng tính năng trực tuyến."
+    },
+    "networkOffline": {
+      "title": "Kết nối không khả dụng",
+      "cause": "FloCafe không thể kết nối tới máy chủ cục bộ hoặc dịch vụ mạng cần thiết.",
+      "nextStep": "Kiểm tra kết nối mạng và trạng thái máy chủ, rồi thử lại."
+    },
+    "unknown": {
+      "title": "Không thể hoàn tất thao tác",
+      "cause": "Một lỗi không mong muốn đã làm gián đoạn thao tác này.",
+      "nextStep": "Hãy thử lại. Nếu sự cố vẫn tiếp diễn, mở Chẩn đoán để xem chi tiết."
+    }
   }
 }

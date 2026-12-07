@@ -4747,5 +4747,88 @@
     "demoStepExploreOrdersDesc": "Aktif ve tamamlanan fişleri görmek için Siparişler ekranını açın.",
     "demoStepExploreSettingsTitle": "Mağaza ayarlarını keşfet",
     "demoStepExploreSettingsDesc": "Yazıcı ve mağaza kontrollerini görmek için Ayarlar ekranını açın."
+  },
+  "errorRecovery": {
+    "actions": {
+      "openSettings": "Ayarları Aç",
+      "openPrinterTest": "Yazıcı Testini Aç",
+      "openDiagnostics": "Tanılamayı Aç",
+      "retry": "Tekrar Dene"
+    },
+    "dbLocked": {
+      "title": "Veritabanı geçici olarak meşgul",
+      "cause": "Başka bir işlem şu anda yerel mağaza veritabanına yazıyor.",
+      "nextStep": "Birkaç saniye bekleyip tekrar deneyin. Sorun sürerse Tanılamayı kontrol edin."
+    },
+    "dbDiskFull": {
+      "title": "Cihaz depolama alanı dolu",
+      "cause": "Diskte boş alan kalmadığı için yerel veritabanı değişiklikleri kaydedemedi.",
+      "nextStep": "Bu cihazda yer açın, ardından veritabanı durumunu görmek için Yedekleme ve Veri ayarlarını açın."
+    },
+    "backupPinMissing": {
+      "title": "Yedeklemeler için Ana PIN gerekli",
+      "cause": "Bu cihazda veritabanı yedeklerini korumak için henüz bir Ana PIN ayarlanmamış.",
+      "nextStep": "Yedekleme ve Veri ayarlarında 4 haneli bir Ana PIN belirleyin ve yedeklemeyi yeniden başlatın."
+    },
+    "backupPinInvalid": {
+      "title": "Ana PIN kabul edilmedi",
+      "cause": "Girilen Ana PIN hatalı veya çok fazla deneme sonrası geçici olarak kilitlendi.",
+      "nextStep": "4 haneli Ana PIN kodunuzu kontrol edip tekrar deneyin veya kilitliyse biraz bekleyin."
+    },
+    "backupFailed": {
+      "title": "Yedekleme tamamlanamadı",
+      "cause": "FloCafe yedekleme dosyasını yazmayı tamamlayamadı.",
+      "nextStep": "Disk alanını ve klasör izinlerini kontrol edin, tekrar deneyin veya Yedekleme ve Veri ayarlarını açın."
+    },
+    "printTcpTimeout": {
+      "title": "Yazıcı zamanında yanıt vermedi",
+      "cause": "Ağ yazıcısı yazdırma işini kabul etmeden zaman aşımına uğradı.",
+      "nextStep": "Yazıcının açık ve aynı ağda olduğunu kontrol edin, ardından yazıcı testi çalıştırın."
+    },
+    "printWebusbPermissionRevoked": {
+      "title": "USB yazıcı izni gerekiyor",
+      "cause": "Tarayıcının USB yazıcı erişimi iptal edildi, reddedildi veya cihaz çıkarıldı.",
+      "nextStep": "USB yazıcıyı yeniden bağlayın ve Yazıcı ayarlarından erişim izni verin."
+    },
+    "printOffline": {
+      "title": "Yazıcı kullanılamıyor",
+      "cause": "Yapılandırılan yazıcı yazdırma veya para çekmecesi isteğini tamamlayamadı.",
+      "nextStep": "Yazıcının gücünü, kağıdını ve kablosunu kontrol edin, ardından yazıcıyı test edin."
+    },
+    "tlsCertMismatch": {
+      "title": "Yerel HTTPS sertifikası uyuşmuyor",
+      "cause": "Cihaz, mağazanın yerel ağ TLS sertifikasına güvenmiyor veya adres değişti.",
+      "nextStep": "Yerel ağ sertifikasını doğrulamak veya yeniden yüklemek için Mobil Erişim ayarlarını açın."
+    },
+    "whatsappSessionExpired": {
+      "title": "WhatsApp oturumu sona erdi",
+      "cause": "Bağlı WhatsApp hesabından çıkış yapıldı veya bağlantı kesildi.",
+      "nextStep": "WhatsApp ayarlarını açın ve yeniden bağlanmak için yeni bir QR kodu tarayın."
+    },
+    "updateSignatureInvalid": {
+      "title": "Güncelleme doğrulaması başarısız",
+      "cause": "İndirilen uygulama güncellemesi imza veya bütünlük doğrulamasından geçemedi.",
+      "nextStep": "Bu paketi kurmayın. Güncelleme günlüğünü incelemek için Tanılamayı açın ve daha sonra tekrar deneyin."
+    },
+    "updateNetworkFailed": {
+      "title": "Güncellemeler kontrol edilemedi",
+      "cause": "FloCafe ağ üzerinden güncelleme sunucusuna ulaşamadı.",
+      "nextStep": "İnternet bağlantınızı kontrol edin ve güncellemeleri tekrar denetleyin."
+    },
+    "offlineModeActive": {
+      "title": "Çevrimdışı mod etkin",
+      "cause": "Bu özellik internet bağlantısı gerektiriyor ancak Çevrimdışı modda devre dışı.",
+      "nextStep": "Çevrimiçi özellikleri kullanmak için Gizlilik ayarlarından Çevrimdışı modu kapatın."
+    },
+    "networkOffline": {
+      "title": "Bağlantı kullanılamıyor",
+      "cause": "FloCafe yerel sunucuya veya gerekli ağ hizmetine ulaşamadı.",
+      "nextStep": "Ağ bağlantınızı ve sunucu durumunu kontrol edin, ardından tekrar deneyin."
+    },
+    "unknown": {
+      "title": "İşlem tamamlanamadı",
+      "cause": "Beklenmeyen bir hata bu işlemi kesintiye uğrattı.",
+      "nextStep": "Tekrar deneyin. Sorun devam ederse ayrıntılar için Tanılamayı açın."
+    }
   }
 }

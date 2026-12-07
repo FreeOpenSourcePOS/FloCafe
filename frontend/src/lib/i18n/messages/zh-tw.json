@@ -4747,5 +4747,88 @@
     "demoStepExploreOrdersDesc": "開啟訂單頁面，檢查進行中與已完成的訂單。",
     "demoStepExploreSettingsTitle": "瀏覽門市設定",
     "demoStepExploreSettingsDesc": "開啟設定頁面，檢視印表機與門市管理選項。"
+  },
+  "errorRecovery": {
+    "actions": {
+      "openSettings": "開啟設定",
+      "openPrinterTest": "開啟印表機測試",
+      "openDiagnostics": "開啟診斷",
+      "retry": "重試"
+    },
+    "dbLocked": {
+      "title": "資料庫暫時忙碌",
+      "cause": "另一項作業正在寫入本機門市資料庫。",
+      "nextStep": "請稍候幾秒後重試。若問題持續發生，請檢查診斷資訊。"
+    },
+    "dbDiskFull": {
+      "title": "裝置儲存空間已滿",
+      "cause": "因磁碟空間不足，本機資料庫無法儲存變更。",
+      "nextStep": "請先釋放此裝置的磁碟空間，再開啟備份與資料設定檢查資料庫狀態。"
+    },
+    "backupPinMissing": {
+      "title": "備份需要主 PIN 碼",
+      "cause": "此裝置尚未設定用於保護資料庫備份的主 PIN 碼。",
+      "nextStep": "請在備份與資料設定中設定 4 位數主 PIN 碼，然後重新執行備份。"
+    },
+    "backupPinInvalid": {
+      "title": "主 PIN 碼未通過驗證",
+      "cause": "輸入的主 PIN 碼不正確，或因嘗試次數過多而暫時鎖定。",
+      "nextStep": "請檢查您的 4 位數主 PIN 碼後重試；若已鎖定，請稍後再試。"
+    },
+    "backupFailed": {
+      "title": "無法完成備份",
+      "cause": "FloCafe 無法完成寫入備份檔案。",
+      "nextStep": "請檢查磁碟空間與資料夾權限，然後重試或開啟備份與資料設定。"
+    },
+    "printTcpTimeout": {
+      "title": "印表機回應逾時",
+      "cause": "網路印表機在接受列印工作前已逾時。",
+      "nextStep": "請確認印表機已開機並位於相同網路，然後執行印表機測試。"
+    },
+    "printWebusbPermissionRevoked": {
+      "title": "需要 USB 印表機權限",
+      "cause": "瀏覽器對 USB 印表機的存取權限已撤銷、遭拒或裝置已拔除。",
+      "nextStep": "請重新連接 USB 印表機，並在印表機設定中重新授予存取權限。"
+    },
+    "printOffline": {
+      "title": "印表機無法使用",
+      "cause": "已設定的印表機無法完成列印或開啟錢箱要求。",
+      "nextStep": "請檢查印表機電源、紙張與連接線，再進行印表機測試。"
+    },
+    "tlsCertMismatch": {
+      "title": "本機 HTTPS 憑證不符",
+      "cause": "裝置不信任門市的區域網路 TLS 憑證，或其網路位址已變更。",
+      "nextStep": "請開啟行動存取設定以驗證或重新安裝區域網路憑證。"
+    },
+    "whatsappSessionExpired": {
+      "title": "WhatsApp 工作階段已過期",
+      "cause": "已連結的 WhatsApp 帳號已登出或中斷連線。",
+      "nextStep": "請開啟 WhatsApp 設定並掃描新的 QR Code 以重新連線。"
+    },
+    "updateSignatureInvalid": {
+      "title": "更新驗證失敗",
+      "cause": "下載的應用程式更新未通過簽章或完整性檢查。",
+      "nextStep": "請勿安裝此套件。開啟診斷檢視更新紀錄，並稍後再試。"
+    },
+    "updateNetworkFailed": {
+      "title": "無法檢查更新",
+      "cause": "FloCafe 無法透過網路連線至更新伺服器。",
+      "nextStep": "請檢查網際網路連線，然後重新檢查更新。"
+    },
+    "offlineModeActive": {
+      "title": "離線模式已啟用",
+      "cause": "此功能需要網際網路連線，但目前已在離線模式中停用。",
+      "nextStep": "若要使用線上功能，請在隱私權設定中關閉離線模式。"
+    },
+    "networkOffline": {
+      "title": "無法使用連線",
+      "cause": "FloCafe 無法連線至本機伺服器或所需的網路服務。",
+      "nextStep": "請檢查網路連線與伺服器狀態，然後重試。"
+    },
+    "unknown": {
+      "title": "無法完成操作",
+      "cause": "發生未預期的錯誤，導致此操作中斷。",
+      "nextStep": "請重試。若問題持續發生，請開啟診斷檢視詳細資訊。"
+    }
   }
 }

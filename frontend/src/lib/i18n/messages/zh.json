@@ -4747,5 +4747,88 @@
     "demoStepExploreOrdersDesc": "打开订单页面，检查进行中和已完成的订单。",
     "demoStepExploreSettingsTitle": "浏览门店设置",
     "demoStepExploreSettingsDesc": "打开设置页面，查看打印机和门店管理选项。"
+  },
+  "errorRecovery": {
+    "actions": {
+      "openSettings": "打开设置",
+      "openPrinterTest": "打开打印机测试",
+      "openDiagnostics": "打开诊断",
+      "retry": "重试"
+    },
+    "dbLocked": {
+      "title": "数据库暂时繁忙",
+      "cause": "另一项操作正在写入本地门店数据库。",
+      "nextStep": "请等待几秒后重试。如果问题反复出现，请检查诊断信息。"
+    },
+    "dbDiskFull": {
+      "title": "设备存储空间已满",
+      "cause": "由于磁盘没有可用空间，本地数据库无法保存更改。",
+      "nextStep": "请先释放此设备的磁盘空间，然后打开备份与数据设置检查数据库状态。"
+    },
+    "backupPinMissing": {
+      "title": "备份需要主 PIN 码",
+      "cause": "此设备尚未设置用于保护数据库备份的主 PIN 码。",
+      "nextStep": "请在备份与数据设置中设置 4 位主 PIN 码，然后重新运行备份。"
+    },
+    "backupPinInvalid": {
+      "title": "主 PIN 码未通过验证",
+      "cause": "输入的主 PIN 码不正确，或因尝试次数过多已被暂时锁定。",
+      "nextStep": "请检查 4 位主 PIN 码并重试；如已锁定，请稍后再试。"
+    },
+    "backupFailed": {
+      "title": "无法完成备份",
+      "cause": "FloCafe 未能完成备份文件的写入。",
+      "nextStep": "请检查磁盘空间和文件夹权限，然后重试或打开备份与数据设置。"
+    },
+    "printTcpTimeout": {
+      "title": "打印机响应超时",
+      "cause": "网络打印机在接收打印任务前超时。",
+      "nextStep": "请确认打印机已开机且处于同一网络，然后运行打印机测试。"
+    },
+    "printWebusbPermissionRevoked": {
+      "title": "需要 USB 打印机权限",
+      "cause": "浏览器对 USB 打印机的访问权限已被撤销、拒绝或设备已断开。",
+      "nextStep": "请重新连接 USB 打印机，并在打印机设置中重新授予访问权限。"
+    },
+    "printOffline": {
+      "title": "打印机不可用",
+      "cause": "已配置的打印机无法完成打印或打开钱箱请求。",
+      "nextStep": "请检查打印机电源、纸张和连接线，然后测试打印机。"
+    },
+    "tlsCertMismatch": {
+      "title": "本地 HTTPS 证书不匹配",
+      "cause": "设备不信任门店的局域网 TLS 证书，或服务器地址已变更。",
+      "nextStep": "请打开移动访问设置以验证或重新安装局域网证书。"
+    },
+    "whatsappSessionExpired": {
+      "title": "WhatsApp 会话已过期",
+      "cause": "关联的 WhatsApp 账号已退出登录或断开连接。",
+      "nextStep": "请打开 WhatsApp 设置并扫描新的二维码以重新连接。"
+    },
+    "updateSignatureInvalid": {
+      "title": "更新验证失败",
+      "cause": "已下载的应用更新未通过签名或完整性校验。",
+      "nextStep": "请勿安装此更新包。打开诊断查看更新日志，稍后再试。"
+    },
+    "updateNetworkFailed": {
+      "title": "无法检查更新",
+      "cause": "FloCafe 无法通过网络连接到更新服务器。",
+      "nextStep": "请检查您的网络连接，然后重新检查更新。"
+    },
+    "offlineModeActive": {
+      "title": "离线模式已开启",
+      "cause": "此功能需要网络连接，当前离线模式已禁用联网。",
+      "nextStep": "如需使用联网功能，请在隐私设置中关闭离线模式。"
+    },
+    "networkOffline": {
+      "title": "连接不可用",
+      "cause": "FloCafe 无法连接到本地服务器或所需的网络服务。",
+      "nextStep": "请检查网络连接和服务器状态，然后重试。"
+    },
+    "unknown": {
+      "title": "无法完成此操作",
+      "cause": "发生意外错误，操作已中断。",
+      "nextStep": "请重试。如果问题持续，请打开诊断查看详情。"
+    }
   }
 }

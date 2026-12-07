@@ -4747,5 +4747,88 @@
     "demoStepExploreOrdersDesc": "Buɗe Oda don duba tikiti masu aiki da waɗanda aka kammala.",
     "demoStepExploreSettingsTitle": "Bincika saitunan shago",
     "demoStepExploreSettingsDesc": "Buɗe Saituna don duba firinta da sarrafa shago."
+  },
+  "errorRecovery": {
+    "actions": {
+      "openSettings": "Buɗe Saituna",
+      "openPrinterTest": "Buɗe Gwajin Firinta",
+      "openDiagnostics": "Buɗe Bincike",
+      "retry": "Sake Gwadawa"
+    },
+    "dbLocked": {
+      "title": "Rumbun bayanai yana aiki a yanzu",
+      "cause": "Wani aiki daban yana rubutu a rumbun bayanan shago na gida yanzu.",
+      "nextStep": "Jira ƴan daƙiƙu sannan ka sake gwadawa. Idan ya ci gaba, duba Bincike."
+    },
+    "dbDiskFull": {
+      "title": "Ma’ajiyar na’ura ta cika",
+      "cause": "Rumbun bayanai na gida bai iya adana sauye-sauye ba saboda babu sarari a diski.",
+      "nextStep": "Fito da sarari a wannan na’ura, sannan buɗe Ajiyar Bayanai da Bayanai don duba lafiyar rumbun bayanai."
+    },
+    "backupPinMissing": {
+      "title": "Ana buƙatar Babban PIN don ajiyar bayanai",
+      "cause": "Ba a saita Babban PIN a wannan na’ura ba tukuna don kare ajiyar bayanai.",
+      "nextStep": "Saita Babban PIN mai lambobi 4 a Saitunan Ajiyar Bayanai da Bayanai, sannan ka sake yin ajiya."
+    },
+    "backupPinInvalid": {
+      "title": "Ba a karɓi Babban PIN ba",
+      "cause": "Babban PIN da aka shigar ba daidai ba ne ko an kulle shi na ɗan lokaci bayan gwaje-gwaje da yawa.",
+      "nextStep": "Duba Babban PIN mai lambobi 4 ka sake gwadawa, ko ka jira kaɗan idan an kulle."
+    },
+    "backupFailed": {
+      "title": "Ba a iya kammala ajiyar bayanai ba",
+      "cause": "FloCafe bai iya kammala rubuta fayil ɗin ajiyar bayanai ba.",
+      "nextStep": "Tabbatar da sararin diski da izinin babban fayil, sannan ka sake gwadawa ko buɗe Ajiyar Bayanai da Bayanai."
+    },
+    "printTcpTimeout": {
+      "title": "Firinta bai amsa a kan lokaci ba",
+      "cause": "Firintar hanyar sadarwa ta wuce lokacin jira kafin karɓar aikin bugawa.",
+      "nextStep": "Tabbatar firinta yana kunne kuma yana kan hanyar sadarwa guda, sannan ka yi gwajin firinta."
+    },
+    "printWebusbPermissionRevoked": {
+      "title": "Ana buƙatar izinin firintar USB",
+      "cause": "An soke ko an ƙi izinin burauza zuwa firintar USB ko an cire na’urar.",
+      "nextStep": "Sake haɗa firintar USB ka bayar da izini a saitunan Firinta."
+    },
+    "printOffline": {
+      "title": "Firinta ba ya samuwa",
+      "cause": "Firintar da aka saita ba ta iya kammala bugawa ko buɗe aljihun kuɗi ba.",
+      "nextStep": "Duba wutar lantarki, takarda, da kebul ɗin firinta, sannan ka gwada firinta."
+    },
+    "tlsCertMismatch": {
+      "title": "Takardar shaidar HTTPS ta gida ba ta dace ba",
+      "cause": "Na’urar ba ta amince da takardar TLS ta hanyar sadarwar shago ba ko adireshin ya canza.",
+      "nextStep": "Buɗe saitunan Shigar Wayar Hannu don tabbatarwa ko sake shigar da takardar shaidar gida."
+    },
+    "whatsappSessionExpired": {
+      "title": "Zaman WhatsApp ya ƙare",
+      "cause": "Asusun WhatsApp da aka haɗa ya fita ko ya yanke haɗi.",
+      "nextStep": "Buɗe saitunan WhatsApp ka duba sabon lambar QR don sake haɗawa."
+    },
+    "updateSignatureInvalid": {
+      "title": "Tabbatar da sabuntawa ta gaza",
+      "cause": "Sabuntawar manhajar da aka sauke ba ta ci jarabawar sa hannu ko inganci ba.",
+      "nextStep": "Kada ka shigar da wannan kunshin. Buɗe Bincike don duba rajistar sabuntawa ka sake gwadawa daga baya."
+    },
+    "updateNetworkFailed": {
+      "title": "Ba a iya duba sabuntawa ba",
+      "cause": "FloCafe bai iya isa uwar garken sabuntawa ta hanyar sadarwa ba.",
+      "nextStep": "Duba haɗin intanet ɗinka sannan ka sake duba sabuntawa."
+    },
+    "offlineModeActive": {
+      "title": "Yanayin ba tare da intanet ba yana kunne",
+      "cause": "Wannan fasalin yana buƙatar intanet, wanda ke kashe a yanayin ba tare da intanet ba.",
+      "nextStep": "Kashe yanayin ba tare da intanet ba a saitunan Sirri idan kana son amfani da fasalolin kan layi."
+    },
+    "networkOffline": {
+      "title": "Haɗi ba ya samuwa",
+      "cause": "FloCafe bai iya isa uwar garken gida ko sabis ɗin sadarwa da ake buƙata ba.",
+      "nextStep": "Duba haɗin hanyar sadarwa da matsayin uwar garken, sannan ka sake gwadawa."
+    },
+    "unknown": {
+      "title": "Ba a iya kammala aikin ba",
+      "cause": "Wani kuskure da ba a zata ba ya katse wannan aiki.",
+      "nextStep": "Sake gwadawa. Idan matsalar ta ci gaba, buɗe Bincike don ƙarin bayani."
+    }
   }
 }

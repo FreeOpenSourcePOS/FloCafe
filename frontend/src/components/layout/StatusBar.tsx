@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState, useRef, useSyncExternalStore } from 'react';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   Bot,
   User,
@@ -30,6 +30,7 @@ import UpdateBadge from './UpdateBadge';
 import { Ltr } from './Ltr';
 import { StatusBarOnboardingSlot } from '@/components/onboarding/GettingStartedHost';
 import { normalizePathname } from '@/lib/utils';
+import { showErrorRecoveryToast } from '@/lib/error-recovery-ui';
 
 const subscribeToElectronCap = () => () => {};
 const getElectronCap = () =>
@@ -62,6 +63,7 @@ async function printWebUsbAction(response: PrinterActionResponse): Promise<void>
 
 export default function StatusBar({ showUpdateBadge = true }: { showUpdateBadge?: boolean }) {
   const pathname = normalizePathname(usePathname());
+  const router = useRouter();
   const isElectron = useSyncExternalStore(
     subscribeToElectronCap,
     getElectronCap,
@@ -74,6 +76,7 @@ export default function StatusBar({ showUpdateBadge = true }: { showUpdateBadge?
   const tDashboard = useTranslations('dashboard');
   const tStaff = useTranslations('staff');
   const tSupport = useTranslations('support');
+  const tErrorRecovery = useTranslations('errorRecovery');
 
   const { user, currentTenant } = useAuthStore();
   const { status: printerConnStatus, deviceInfo, defaultPrinter, printMethod } = usePrinterStore();
@@ -270,11 +273,14 @@ export default function StatusBar({ showUpdateBadge = true }: { showUpdateBadge?
       await printWebUsbAction(res.data);
       toast.success(tSettings('testPrintSent') || 'Test print sent!');
     } catch (err: unknown) {
-      const msg =
-        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
-        tSettings('testPrintFailed') ||
-        'Test print failed';
-      toast.error(msg);
+      showErrorRecoveryToast(err, {
+        domain: 'print',
+        tenant: currentTenant,
+        router,
+        t: tErrorRecovery,
+        onRetry: () => void handleTestPrint(),
+        toastId: 'status-bar-test-print-error',
+      });
     } finally {
       setIsTestingPrint(false);
     }
@@ -287,10 +293,14 @@ export default function StatusBar({ showUpdateBadge = true }: { showUpdateBadge?
       await printWebUsbAction(res.data);
       toast.success(tSettings('cashDrawerPulseSent'));
     } catch (err: unknown) {
-      const msg =
-        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
-        tSettings('cashDrawerPulseFailed');
-      toast.error(msg);
+      showErrorRecoveryToast(err, {
+        domain: 'print',
+        tenant: currentTenant,
+        router,
+        t: tErrorRecovery,
+        onRetry: () => void handleKickDrawer(),
+        toastId: 'status-bar-kick-drawer-error',
+      });
     } finally {
       setIsKickingDrawer(false);
     }

@@ -4747,5 +4747,88 @@
     "demoStepExploreOrdersDesc": "Fungua Oda kuangalia tiketi zinazoendelea na zilizokamilika.",
     "demoStepExploreSettingsTitle": "Chunguza mipangilio ya duka",
     "demoStepExploreSettingsDesc": "Fungua Mipangilio kuona printa na vidhibiti vya duka."
+  },
+  "errorRecovery": {
+    "actions": {
+      "openSettings": "Fungua Mipangilio",
+      "openPrinterTest": "Fungua Jaribio la Printa",
+      "openDiagnostics": "Fungua Uchunguzi",
+      "retry": "Jaribu Tena"
+    },
+    "dbLocked": {
+      "title": "Hifadhidata ina shughuli kwa muda",
+      "cause": "Operesheni nyingine inaandika kwenye hifadhidata ya duka kwa sasa.",
+      "nextStep": "Subiri sekunde chache kisha jaribu tena. Ikiendelea, kagua Uchunguzi."
+    },
+    "dbDiskFull": {
+      "title": "Hifadhi ya kifaa imejaa",
+      "cause": "Hifadhidata ya ndani haikuweza kuhifadhi mabadiliko kwa sababu hakuna nafasi ya diski.",
+      "nextStep": "Toa nafasi kwenye kifaa hiki, kisha fungua Hifadhi Nakala na Data kukagua afya ya hifadhidata."
+    },
+    "backupPinMissing": {
+      "title": "PIN Kuu inahitajika kwa hifadhi nakala",
+      "cause": "Hakuna PIN Kuu iliyowekwa kwenye kifaa hiki bado kulinda hifadhi nakala.",
+      "nextStep": "Weka PIN Kuu ya tarakimu 4 katika mipangilio ya Hifadhi Nakala na Data, kisha fanya hifadhi nakala tena."
+    },
+    "backupPinInvalid": {
+      "title": "PIN Kuu haikukubaliwa",
+      "cause": "PIN Kuu iliyoingizwa si sahihi au imefungwa kwa muda baada ya majaribio mengi.",
+      "nextStep": "Kagua PIN yako Kuu ya tarakimu 4 kisha jaribu tena, au subiri kidogo ikiwa imefungwa."
+    },
+    "backupFailed": {
+      "title": "Hifadhi nakala haikuweza kukamilika",
+      "cause": "FloCafe haikuweza kumaliza kuandika faili ya hifadhi nakala.",
+      "nextStep": "Thibitisha nafasi ya diski na ruhusa za folda, kisha jaribu tena au fungua Hifadhi Nakala na Data."
+    },
+    "printTcpTimeout": {
+      "title": "Printa haikujibu kwa wakati",
+      "cause": "Printa ya mtandao ilizidi muda wa kusubiri kabla ya kupokea kazi ya kuchapisha.",
+      "nextStep": "Hakikisha printa imewashwa na iko kwenye mtandao huohuo, kisha fanya jaribio la printa."
+    },
+    "printWebusbPermissionRevoked": {
+      "title": "Ruhusa ya printa ya USB inahitajika",
+      "cause": "Ufikiaji wa kivinjari kwenye printa ya USB ulifutwa, ulikataliwa, au kifaa kilichomolewa.",
+      "nextStep": "Unganisha tena printa ya USB na utoe ruhusa tena katika mipangilio ya Printa."
+    },
+    "printOffline": {
+      "title": "Printa haipatikani",
+      "cause": "Printa iliyowekwa haikuweza kukamilisha uchapishaji au kufungua droo ya fedha.",
+      "nextStep": "Kagua umeme, karatasi, na kebo ya printa, kisha jaribu printa."
+    },
+    "tlsCertMismatch": {
+      "title": "Cheti cha HTTPS cha ndani hakilingani",
+      "cause": "Kifaa hakiamini cheti cha TLS cha mtandao wa ndani wa duka au anwani yake imebadilika.",
+      "nextStep": "Fungua mipangilio ya Ufikiaji wa Simu ili kuthibitisha au kusakinisha tena cheti cha ndani."
+    },
+    "whatsappSessionExpired": {
+      "title": "Kipindi cha WhatsApp kimeisha muda",
+      "cause": "Akaunti ya WhatsApp iliyounganishwa imetoka au imekatika.",
+      "nextStep": "Fungua mipangilio ya WhatsApp na uchanganue msimbo mpya wa QR kuunganisha tena."
+    },
+    "updateSignatureInvalid": {
+      "title": "Uthibitishaji wa sasisho umeshindwa",
+      "cause": "Sasisho la programu lililopakuliwa halikufaulu ukaguzi wa sahihi au uadilifu.",
+      "nextStep": "Usisakinishe kifurushi hiki. Fungua Uchunguzi kukagua kumbukumbu ya sasisho na jaribu tena baadaye."
+    },
+    "updateNetworkFailed": {
+      "title": "Haikuweza kukagua masasisho",
+      "cause": "FloCafe haikuweza kufikia seva ya masasisho kupitia mtandao.",
+      "nextStep": "Kagua muunganisho wako wa intaneti kisha jaribu kukagua masasisho tena."
+    },
+    "offlineModeActive": {
+      "title": "Hali ya nje ya mtandao imewashwa",
+      "cause": "Kipengele hiki kinahitaji intaneti, ambayo imezimwa katika Hali ya nje ya mtandao.",
+      "nextStep": "Zima Hali ya nje ya mtandao katika mipangilio ya Faragha ikiwa unataka kutumia vipengele vya mtandaoni."
+    },
+    "networkOffline": {
+      "title": "Muunganisho haupatikani",
+      "cause": "FloCafe haikuweza kufikia seva ya ndani au huduma ya mtandao inayohitajika.",
+      "nextStep": "Kagua muunganisho wa mtandao na hali ya seva, kisha jaribu tena."
+    },
+    "unknown": {
+      "title": "Kitendo hakikuweza kukamilika",
+      "cause": "Hitilafu isiyotarajiwa imekatisha operesheni hii.",
+      "nextStep": "Jaribu tena. Tatizo likiendelea, fungua Uchunguzi kwa maelezo zaidi."
+    }
   }
 }

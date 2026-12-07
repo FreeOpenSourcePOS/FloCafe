@@ -4747,5 +4747,88 @@
     "demoStepExploreOrdersDesc": "Abra Pedidos para conferir comandas ativas e concluídas.",
     "demoStepExploreSettingsTitle": "Explorar configurações da loja",
     "demoStepExploreSettingsDesc": "Abra Configurações para ver impressoras e controles da loja."
+  },
+  "errorRecovery": {
+    "actions": {
+      "openSettings": "Abrir Configurações",
+      "openPrinterTest": "Abrir teste de impressora",
+      "openDiagnostics": "Abrir Diagnóstico",
+      "retry": "Tentar novamente"
+    },
+    "dbLocked": {
+      "title": "Banco de dados temporariamente ocupado",
+      "cause": "Outra operação está gravando no banco de dados local da loja.",
+      "nextStep": "Aguarde alguns segundos e tente novamente. Se persistir, verifique o Diagnóstico."
+    },
+    "dbDiskFull": {
+      "title": "Armazenamento do dispositivo cheio",
+      "cause": "O banco de dados local não pôde salvar alterações porque não há espaço livre em disco.",
+      "nextStep": "Libere espaço no dispositivo e abra Backup e dados para verificar a integridade do banco."
+    },
+    "backupPinMissing": {
+      "title": "PIN mestre necessário para backups",
+      "cause": "Nenhum PIN mestre foi definido neste dispositivo para proteger os backups.",
+      "nextStep": "Defina um PIN mestre de 4 dígitos em Backup e dados e execute o backup novamente."
+    },
+    "backupPinInvalid": {
+      "title": "PIN mestre não aceito",
+      "cause": "O PIN mestre informado está incorreto ou bloqueado temporariamente após muitas tentativas.",
+      "nextStep": "Confira seu PIN mestre de 4 dígitos e tente novamente, ou aguarde se estiver bloqueado."
+    },
+    "backupFailed": {
+      "title": "Não foi possível concluir o backup",
+      "cause": "O FloCafe não conseguiu finalizar a gravação do arquivo de backup.",
+      "nextStep": "Verifique o espaço em disco e as permissões da pasta, depois tente novamente ou abra Backup e dados."
+    },
+    "printTcpTimeout": {
+      "title": "A impressora não respondeu a tempo",
+      "cause": "A impressora de rede atingiu o tempo limite antes de aceitar o trabalho.",
+      "nextStep": "Verifique se a impressora está ligada e na mesma rede, depois execute um teste de impressão."
+    },
+    "printWebusbPermissionRevoked": {
+      "title": "Permissão da impressora USB necessária",
+      "cause": "O acesso do navegador à impressora USB foi revogado, negado ou o dispositivo foi desconectado.",
+      "nextStep": "Reconecte a impressora USB e conceda acesso novamente nas configurações de impressora."
+    },
+    "printOffline": {
+      "title": "Impressora indisponível",
+      "cause": "A impressora configurada não pôde concluir a impressão ou abertura da gaveta.",
+      "nextStep": "Verifique energia, papel e cabo da impressora e faça um teste."
+    },
+    "tlsCertMismatch": {
+      "title": "Certificado HTTPS local incompatível",
+      "cause": "O dispositivo não confia no certificado TLS local da loja ou o endereço mudou.",
+      "nextStep": "Abra Acesso móvel nas Configurações para verificar ou reinstalar o certificado local."
+    },
+    "whatsappSessionExpired": {
+      "title": "Sessão do WhatsApp expirada",
+      "cause": "A conta vinculada do WhatsApp foi desconectada.",
+      "nextStep": "Abra as configurações do WhatsApp e escaneie um novo código QR para reconectar."
+    },
+    "updateSignatureInvalid": {
+      "title": "Falha na verificação da atualização",
+      "cause": "A atualização baixada não passou na verificação de assinatura ou integridade.",
+      "nextStep": "Não instale este pacote. Abra o Diagnóstico para revisar o log e tente mais tarde."
+    },
+    "updateNetworkFailed": {
+      "title": "Não foi possível verificar atualizações",
+      "cause": "O FloCafe não conseguiu alcançar o servidor de atualizações pela rede.",
+      "nextStep": "Verifique sua conexão com a internet e tente verificar atualizações novamente."
+    },
+    "offlineModeActive": {
+      "title": "Modo offline ativado",
+      "cause": "Este recurso exige internet, que está desativada no modo offline.",
+      "nextStep": "Desative o modo offline em Privacidade se quiser usar recursos online."
+    },
+    "networkOffline": {
+      "title": "Conexão indisponível",
+      "cause": "O FloCafe não conseguiu se conectar ao servidor local ou serviço de rede necessário.",
+      "nextStep": "Verifique sua conexão de rede e o status do servidor, depois tente novamente."
+    },
+    "unknown": {
+      "title": "Não foi possível concluir a ação",
+      "cause": "Um erro inesperado interrompeu esta operação.",
+      "nextStep": "Tente novamente. Se o problema continuar, abra o Diagnóstico para detalhes."
+    }
   }
 }

@@ -4747,5 +4747,88 @@
     "demoStepExploreOrdersDesc": "Apri Ordini per verificare le comande attive e completate.",
     "demoStepExploreSettingsTitle": "Esplora impostazioni negozio",
     "demoStepExploreSettingsDesc": "Apri Impostazioni per rivedere stampanti e controlli del negozio."
+  },
+  "errorRecovery": {
+    "actions": {
+      "openSettings": "Apri Impostazioni",
+      "openPrinterTest": "Apri test stampante",
+      "openDiagnostics": "Apri Diagnostica",
+      "retry": "Riprova"
+    },
+    "dbLocked": {
+      "title": "Database temporaneamente occupato",
+      "cause": "Un altra operazione sta scrivendo nel database locale del negozio.",
+      "nextStep": "Attendi qualche secondo e riprova. Se succede ancora, controlla la Diagnostica."
+    },
+    "dbDiskFull": {
+      "title": "Spazio di archiviazione esaurito",
+      "cause": "Il database locale non ha potuto salvare le modifiche per mancanza di spazio su disco.",
+      "nextStep": "Libera spazio sul dispositivo e apri Backup e dati per verificare lo stato del database."
+    },
+    "backupPinMissing": {
+      "title": "PIN principale richiesto per i backup",
+      "cause": "Su questo dispositivo non è ancora impostato un PIN principale per proteggere i backup.",
+      "nextStep": "Imposta un PIN principale a 4 cifre in Backup e dati, poi ripeti il backup."
+    },
+    "backupPinInvalid": {
+      "title": "PIN principale non accettato",
+      "cause": "Il PIN principale inserito non è corretto oppure è bloccato dopo troppi tentativi.",
+      "nextStep": "Controlla il PIN principale a 4 cifre e riprova, oppure attendi lo sblocco."
+    },
+    "backupFailed": {
+      "title": "Impossibile completare il backup",
+      "cause": "FloCafe non è riuscito a completare la scrittura del file di backup.",
+      "nextStep": "Verifica spazio su disco e permessi della cartella, poi riprova o apri Backup e dati."
+    },
+    "printTcpTimeout": {
+      "title": "La stampante non ha risposto in tempo",
+      "cause": "La stampante di rete è andata in timeout prima di accettare il lavoro.",
+      "nextStep": "Verifica che la stampante sia accesa e sulla stessa rete, poi esegui un test di stampa."
+    },
+    "printWebusbPermissionRevoked": {
+      "title": "Permesso stampante USB richiesto",
+      "cause": "L'accesso del browser alla stampante USB è stato revocato, negato o il cavo è scollegato.",
+      "nextStep": "Ricollega la stampante USB e concedi nuovamente accesso nelle impostazioni stampante."
+    },
+    "printOffline": {
+      "title": "Stampante non disponibile",
+      "cause": "La stampante configurata non ha potuto completare la stampa o aprire il cassetto.",
+      "nextStep": "Controlla alimentazione, carta e cavo della stampante, poi esegui un test."
+    },
+    "tlsCertMismatch": {
+      "title": "Certificato HTTPS locale non corrispondente",
+      "cause": "Il dispositivo non riconosce il certificato TLS locale del negozio o il suo indirizzo è cambiato.",
+      "nextStep": "Apri Accesso mobile nelle Impostazioni per verificare o reinstallare il certificato locale."
+    },
+    "whatsappSessionExpired": {
+      "title": "Sessione WhatsApp scaduta",
+      "cause": "L'account WhatsApp collegato è stato disconnesso.",
+      "nextStep": "Apri le impostazioni di WhatsApp e scansiona un nuovo codice QR per riconnettere."
+    },
+    "updateSignatureInvalid": {
+      "title": "Verifica aggiornamento non riuscita",
+      "cause": "L'aggiornamento scaricato non ha superato il controllo di firma o integrità.",
+      "nextStep": "Non installare questo pacchetto. Apri la Diagnostica per controllare il log e riprova più tardi."
+    },
+    "updateNetworkFailed": {
+      "title": "Impossibile controllare gli aggiornamenti",
+      "cause": "FloCafe non è riuscito a raggiungere il server degli aggiornamenti in rete.",
+      "nextStep": "Controlla la connessione Internet e riprova a cercare aggiornamenti."
+    },
+    "offlineModeActive": {
+      "title": "Modalità offline attiva",
+      "cause": "Questa funzione richiede Internet, attualmente disattivato dalla modalità offline.",
+      "nextStep": "Disattiva la modalità offline in Privacy se vuoi usare le funzioni online."
+    },
+    "networkOffline": {
+      "title": "Connessione non disponibile",
+      "cause": "FloCafe non è riuscito a raggiungere il server locale o il servizio di rete richiesto.",
+      "nextStep": "Controlla la rete e lo stato del server, poi riprova."
+    },
+    "unknown": {
+      "title": "Impossibile completare l'azione",
+      "cause": "Un errore imprevisto ha interrotto questa operazione.",
+      "nextStep": "Riprova. Se il problema continua, apri la Diagnostica per i dettagli."
+    }
   }
 }

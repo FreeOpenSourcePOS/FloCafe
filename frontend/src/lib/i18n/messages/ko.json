@@ -4747,5 +4747,88 @@
     "demoStepExploreOrdersDesc": "주문 화면을 열어 진행 중이거나 완료된 주문을 확인하세요.",
     "demoStepExploreSettingsTitle": "매장 설정 둘러보기",
     "demoStepExploreSettingsDesc": "설정을 열어 프린터와 매장 관리 옵션을 확인하세요."
+  },
+  "errorRecovery": {
+    "actions": {
+      "openSettings": "설정 열기",
+      "openPrinterTest": "프린터 테스트 열기",
+      "openDiagnostics": "진단 열기",
+      "retry": "다시 시도"
+    },
+    "dbLocked": {
+      "title": "데이터베이스가 일시적으로 사용 중입니다",
+      "cause": "다른 작업이 현재 로컬 매장 데이터베이스에 기록하고 있습니다.",
+      "nextStep": "몇 초 기다린 후 다시 시도하세요. 계속 발생하면 진단을 확인하세요."
+    },
+    "dbDiskFull": {
+      "title": "기기 저장 공간이 가득 찼습니다",
+      "cause": "디스크 여유 공간이 없어 로컬 데이터베이스에 변경 사항을 저장하지 못했습니다.",
+      "nextStep": "기기의 저장 공간을 확보한 뒤 백업 및 데이터 설정에서 데이터베이스 상태를 확인하세요."
+    },
+    "backupPinMissing": {
+      "title": "백업에 마스터 PIN이 필요합니다",
+      "cause": "데이터베이스 백업을 보호할 마스터 PIN이 아직 이 기기에 설정되지 않았습니다.",
+      "nextStep": "백업 및 데이터 설정에서 4자리 마스터 PIN을 설정한 다음 백업을 다시 실행하세요."
+    },
+    "backupPinInvalid": {
+      "title": "마스터 PIN이 승인되지 않았습니다",
+      "cause": "입력한 마스터 PIN이 올바르지 않거나 시도 횟수 초과로 일시 잠금되었습니다.",
+      "nextStep": "4자리 마스터 PIN을 확인해 다시 시도하거나 잠금 상태라면 잠시 후 다시 시도하세요."
+    },
+    "backupFailed": {
+      "title": "백업을 완료할 수 없습니다",
+      "cause": "FloCafe가 백업 파일 쓰기를 완료하지 못했습니다.",
+      "nextStep": "디스크 공간과 폴더 권한을 확인한 뒤 다시 시도하거나 백업 및 데이터 설정을 여세요."
+    },
+    "printTcpTimeout": {
+      "title": "프린터가 제시간에 응답하지 않았습니다",
+      "cause": "네트워크 프린터가 인쇄 작업을 받기 전에 시간이 초과되었습니다.",
+      "nextStep": "프린터 전원과 같은 네트워크 연결을 확인한 다음 프린터 테스트를 실행하세요."
+    },
+    "printWebusbPermissionRevoked": {
+      "title": "USB 프린터 권한이 필요합니다",
+      "cause": "브라우저의 USB 프린터 접근 권한이 취소 또는 거부되었거나 기기가 분리되었습니다.",
+      "nextStep": "USB 프린터를 다시 연결하고 프린터 설정에서 접근 권한을 다시 허용하세요."
+    },
+    "printOffline": {
+      "title": "프린터를 사용할 수 없습니다",
+      "cause": "설정된 프린터가 인쇄 또는 금전함 열기 요청을 완료하지 못했습니다.",
+      "nextStep": "프린터 전원, 용지 및 케이블 연결을 확인한 뒤 프린터를 테스트하세요."
+    },
+    "tlsCertMismatch": {
+      "title": "로컬 HTTPS 인증서가 일치하지 않습니다",
+      "cause": "기기가 매장의 로컬 네트워크 TLS 인증서를 신뢰하지 않거나 주소가 변경되었습니다.",
+      "nextStep": "모바일 액세스 설정을 열어 로컬 네트워크 인증서를 확인하거나 다시 설치하세요."
+    },
+    "whatsappSessionExpired": {
+      "title": "WhatsApp 세션이 만료되었습니다",
+      "cause": "연결된 WhatsApp 계정이 로그아웃되었거나 연결이 끊겼습니다.",
+      "nextStep": "WhatsApp 설정을 열고 새 QR 코드를 스캔하여 다시 연결하세요."
+    },
+    "updateSignatureInvalid": {
+      "title": "업데이트 검증에 실패했습니다",
+      "cause": "다운로드한 앱 업데이트가 서명 또는 무결성 검증을 통과하지 못했습니다.",
+      "nextStep": "이 패키지를 설치하지 마세요. 진단을 열어 업데이트 로그를 확인하고 나중에 다시 시도하세요."
+    },
+    "updateNetworkFailed": {
+      "title": "업데이트를 확인할 수 없습니다",
+      "cause": "FloCafe가 네트워크를 통해 업데이트 서버에 연결하지 못했습니다.",
+      "nextStep": "인터넷 연결을 확인한 후 업데이트 확인을 다시 시도하세요."
+    },
+    "offlineModeActive": {
+      "title": "오프라인 모드가 켜져 있습니다",
+      "cause": "이 기능은 인터넷 연결이 필요하지만 현재 오프라인 모드에서 비활성화되어 있습니다.",
+      "nextStep": "온라인 기능을 사용하려면 개인정보 설정에서 오프라인 모드를 끄세요."
+    },
+    "networkOffline": {
+      "title": "연결을 사용할 수 없습니다",
+      "cause": "FloCafe가 로컬 서버 또는 필요한 네트워크 서비스에 연결하지 못했습니다.",
+      "nextStep": "네트워크 연결과 서버 상태를 확인한 뒤 다시 시도하세요."
+    },
+    "unknown": {
+      "title": "작업을 완료할 수 없습니다",
+      "cause": "예기치 않은 오류로 인해 이 작업이 중단되었습니다.",
+      "nextStep": "다시 시도하세요. 문제가 계속되면 진단을 열어 세부 정보를 확인하세요."
+    }
   }
 }

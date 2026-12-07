@@ -1,0 +1,627 @@
+/**
+ * Canonical plain-language error recovery registry shared across main process and frontend.
+ *
+ * Dependency-free: safe to import from Electron main, Express API, Next.js static export,
+ * and unit tests without pulling in Node, Electron, or React modules.
+ */
+
+export const ERROR_RECOVERY_CODES = [
+  'db.locked',
+  'db.disk_full',
+  'backup.pin_missing',
+  'backup.pin_invalid',
+  'backup.failed',
+  'print.tcp_timeout',
+  'print.webusb_permission_revoked',
+  'print.offline',
+  'tls.cert_mismatch',
+  'whatsapp.session_expired',
+  'update.signature_invalid',
+  'update.network_failed',
+  'offline.mode_active',
+  'network.offline',
+  'unknown',
+] as const;
+
+export type ErrorRecoveryCode = (typeof ERROR_RECOVERY_CODES)[number];
+
+export type FloErrorCode =
+  | ErrorRecoveryCode
+  | `db.${string}`
+  | `print.${string}`
+  | `tax.${string}`
+  | `migration.${string}`
+  | `backup.${string}`
+  | `cloud.${string}`
+  | `update.${string}`
+  | `tls.${string}`
+  | `whatsapp.${string}`
+  | `offline.${string}`
+  | `network.${string}`;
+
+export type ErrorRecoverySettingsTab =
+  | 'store'
+  | 'receipts-printers'
+  | 'printers'
+  | 'payments'
+  | 'sounds'
+  | 'demo'
+  | 'integrations'
+  | 'ai'
+  | 'appearance'
+  | 'tax'
+  | 'pos'
+  | 'kitchen-stations'
+  | 'kds'
+  | 'server-app'
+  | 'whatsapp'
+  | 'qr-menu'
+  | 'online-ordering'
+  | 'counters'
+  | 'customers'
+  | 'loyalty'
+  | 'discounts'
+  | 'mobile-access'
+  | 'data'
+  | 'database'
+  | 'account'
+  | 'privacy'
+  | 'updates'
+  | 'about'
+  | (string & {});
+
+export type ErrorRecoveryAction =
+  | {
+      readonly type: 'open-settings';
+      readonly tab: ErrorRecoverySettingsTab;
+      readonly action?: string;
+    }
+  | { readonly type: 'open-diagnostics' }
+  | { readonly type: 'open-printer-test' }
+  | { readonly type: 'retry' };
+
+export const ERROR_RECOVERY_ACTION_LABEL_KEYS = {
+  'open-settings': 'errorRecovery.actions.openSettings',
+  'open-diagnostics': 'errorRecovery.actions.openDiagnostics',
+  'open-printer-test': 'errorRecovery.actions.openPrinterTest',
+  retry: 'errorRecovery.actions.retry',
+} as const;
+
+export type ErrorRecoveryActionLabelKey =
+  (typeof ERROR_RECOVERY_ACTION_LABEL_KEYS)[keyof typeof ERROR_RECOVERY_ACTION_LABEL_KEYS];
+
+export interface ErrorRecoveryEntry {
+  readonly code: ErrorRecoveryCode;
+  readonly titleKey: `errorRecovery.${string}.title`;
+  readonly causeKey: `errorRecovery.${string}.cause`;
+  readonly nextStepKey: `errorRecovery.${string}.nextStep`;
+  readonly recoveryAction?: ErrorRecoveryAction;
+}
+
+export const ERROR_RECOVERY_REGISTRY = {
+  'db.locked': {
+    code: 'db.locked',
+    titleKey: 'errorRecovery.dbLocked.title',
+    causeKey: 'errorRecovery.dbLocked.cause',
+    nextStepKey: 'errorRecovery.dbLocked.nextStep',
+    recoveryAction: { type: 'retry' },
+  },
+  'db.disk_full': {
+    code: 'db.disk_full',
+    titleKey: 'errorRecovery.dbDiskFull.title',
+    causeKey: 'errorRecovery.dbDiskFull.cause',
+    nextStepKey: 'errorRecovery.dbDiskFull.nextStep',
+    recoveryAction: { type: 'open-settings', tab: 'data' },
+  },
+  'backup.pin_missing': {
+    code: 'backup.pin_missing',
+    titleKey: 'errorRecovery.backupPinMissing.title',
+    causeKey: 'errorRecovery.backupPinMissing.cause',
+    nextStepKey: 'errorRecovery.backupPinMissing.nextStep',
+    recoveryAction: { type: 'open-settings', tab: 'data', action: 'master-pin' },
+  },
+  'backup.pin_invalid': {
+    code: 'backup.pin_invalid',
+    titleKey: 'errorRecovery.backupPinInvalid.title',
+    causeKey: 'errorRecovery.backupPinInvalid.cause',
+    nextStepKey: 'errorRecovery.backupPinInvalid.nextStep',
+    recoveryAction: { type: 'retry' },
+  },
+  'backup.failed': {
+    code: 'backup.failed',
+    titleKey: 'errorRecovery.backupFailed.title',
+    causeKey: 'errorRecovery.backupFailed.cause',
+    nextStepKey: 'errorRecovery.backupFailed.nextStep',
+    recoveryAction: { type: 'open-settings', tab: 'data' },
+  },
+  'print.tcp_timeout': {
+    code: 'print.tcp_timeout',
+    titleKey: 'errorRecovery.printTcpTimeout.title',
+    causeKey: 'errorRecovery.printTcpTimeout.cause',
+    nextStepKey: 'errorRecovery.printTcpTimeout.nextStep',
+    recoveryAction: { type: 'open-printer-test' },
+  },
+  'print.webusb_permission_revoked': {
+    code: 'print.webusb_permission_revoked',
+    titleKey: 'errorRecovery.printWebusbPermissionRevoked.title',
+    causeKey: 'errorRecovery.printWebusbPermissionRevoked.cause',
+    nextStepKey: 'errorRecovery.printWebusbPermissionRevoked.nextStep',
+    recoveryAction: { type: 'open-settings', tab: 'receipts-printers' },
+  },
+  'print.offline': {
+    code: 'print.offline',
+    titleKey: 'errorRecovery.printOffline.title',
+    causeKey: 'errorRecovery.printOffline.cause',
+    nextStepKey: 'errorRecovery.printOffline.nextStep',
+    recoveryAction: { type: 'open-printer-test' },
+  },
+  'tls.cert_mismatch': {
+    code: 'tls.cert_mismatch',
+    titleKey: 'errorRecovery.tlsCertMismatch.title',
+    causeKey: 'errorRecovery.tlsCertMismatch.cause',
+    nextStepKey: 'errorRecovery.tlsCertMismatch.nextStep',
+    recoveryAction: { type: 'open-settings', tab: 'mobile-access' },
+  },
+  'whatsapp.session_expired': {
+    code: 'whatsapp.session_expired',
+    titleKey: 'errorRecovery.whatsappSessionExpired.title',
+    causeKey: 'errorRecovery.whatsappSessionExpired.cause',
+    nextStepKey: 'errorRecovery.whatsappSessionExpired.nextStep',
+    recoveryAction: { type: 'open-settings', tab: 'whatsapp' },
+  },
+  'update.signature_invalid': {
+    code: 'update.signature_invalid',
+    titleKey: 'errorRecovery.updateSignatureInvalid.title',
+    causeKey: 'errorRecovery.updateSignatureInvalid.cause',
+    nextStepKey: 'errorRecovery.updateSignatureInvalid.nextStep',
+    recoveryAction: { type: 'open-diagnostics' },
+  },
+  'update.network_failed': {
+    code: 'update.network_failed',
+    titleKey: 'errorRecovery.updateNetworkFailed.title',
+    causeKey: 'errorRecovery.updateNetworkFailed.cause',
+    nextStepKey: 'errorRecovery.updateNetworkFailed.nextStep',
+    recoveryAction: { type: 'retry' },
+  },
+  'offline.mode_active': {
+    code: 'offline.mode_active',
+    titleKey: 'errorRecovery.offlineModeActive.title',
+    causeKey: 'errorRecovery.offlineModeActive.cause',
+    nextStepKey: 'errorRecovery.offlineModeActive.nextStep',
+    recoveryAction: { type: 'open-settings', tab: 'privacy' },
+  },
+  'network.offline': {
+    code: 'network.offline',
+    titleKey: 'errorRecovery.networkOffline.title',
+    causeKey: 'errorRecovery.networkOffline.cause',
+    nextStepKey: 'errorRecovery.networkOffline.nextStep',
+    recoveryAction: { type: 'retry' },
+  },
+  unknown: {
+    code: 'unknown',
+    titleKey: 'errorRecovery.unknown.title',
+    causeKey: 'errorRecovery.unknown.cause',
+    nextStepKey: 'errorRecovery.unknown.nextStep',
+    recoveryAction: { type: 'open-diagnostics' },
+  },
+} as const satisfies Record<ErrorRecoveryCode, ErrorRecoveryEntry>;
+
+export type RegisteredErrorRecoveryEntry = (typeof ERROR_RECOVERY_REGISTRY)[ErrorRecoveryCode];
+
+export type ErrorRecoveryMessageKey =
+  | ErrorRecoveryActionLabelKey
+  | RegisteredErrorRecoveryEntry['titleKey']
+  | RegisteredErrorRecoveryEntry['causeKey']
+  | RegisteredErrorRecoveryEntry['nextStepKey'];
+
+export type ErrorRecoveryDomain =
+  | 'db'
+  | 'backup'
+  | 'print'
+  | 'tls'
+  | 'whatsapp'
+  | 'update'
+  | 'network';
+
+export interface ResolveErrorRecoveryOptions {
+  domain?: ErrorRecoveryDomain;
+  fallbackCode?: ErrorRecoveryCode;
+  isOnline?: boolean;
+}
+
+export type ResolvedErrorRecovery = RegisteredErrorRecoveryEntry & {
+  readonly correlationId?: string;
+};
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const TLS_ERROR_CODES = new Set([
+  'CERT_HAS_EXPIRED',
+  'DEPTH_ZERO_SELF_SIGNED_CERT',
+  'SELF_SIGNED_CERT_IN_CHAIN',
+  'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+  'ERR_TLS_CERT_ALTNAME_INVALID',
+  'ERR_CERT_AUTHORITY_INVALID',
+  'ERR_CERT_COMMON_NAME_INVALID',
+  'ERR_CERT_DATE_INVALID',
+  'certificate_attention',
+  'certificate_missing',
+  'lan_tls_cert_mismatch',
+]);
+
+const TIMEOUT_ERROR_CODES = new Set(['ETIMEDOUT', 'ECONNABORTED', 'ERR_TIMEOUT']);
+
+const NETWORK_TRANSPORT_CODES = new Set([
+  'ERR_NETWORK',
+  'ECONNREFUSED',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'ECONNABORTED',
+  'ETIMEDOUT',
+  'ERR_TIMEOUT',
+  'ECONNRESET',
+  'EPIPE',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+]);
+
+const PRINT_FAILURE_CLASSES = new Set([
+  'offline',
+  'queue_offline',
+  'queue_unavailable',
+  'driver_error',
+  'spooler_error',
+  'permission_denied',
+  'needs_attention',
+]);
+
+const PRINT_FAILURE_CAUSES = new Set([
+  'paper_out',
+  'cover_open',
+  'printer_error',
+  'offline',
+  'unreachable',
+  'queue_offline',
+  'queue_offline_snmp',
+  'queue_missing',
+]);
+
+const NETWORK_FAILURE_CLASSES = new Set([
+  'offline',
+  'unreachable',
+  'dns',
+  'connection_refused',
+  'connection_reset',
+  'timeout',
+]);
+
+export function isErrorRecoveryCode(value: unknown): value is ErrorRecoveryCode {
+  return (
+    typeof value === 'string' &&
+    Object.prototype.hasOwnProperty.call(ERROR_RECOVERY_REGISTRY, value)
+  );
+}
+
+interface ExtractedErrorSignals {
+  codes: string[];
+  failureClass: string | null;
+  cause: string | null;
+  connectionType: string | null;
+  errorName: string | null;
+  status: number | null;
+  hasHttpResponse: boolean;
+  text: string;
+  correlationId?: string;
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === 'object' ? (value as Record<string, unknown>) : null;
+}
+
+function readString(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function readCorrelationId(...candidates: unknown[]): string | undefined {
+  for (const candidate of candidates) {
+    if (typeof candidate === 'string') {
+      const trimmed = candidate.trim();
+      if (UUID_RE.test(trimmed)) return trimmed;
+    }
+  }
+  return undefined;
+}
+
+function extractSignals(errorOrCode: unknown): ExtractedErrorSignals {
+  const codes: string[] = [];
+  const texts: string[] = [];
+
+  if (typeof errorOrCode === 'string') {
+    const trimmed = errorOrCode.trim();
+    if (trimmed) {
+      codes.push(trimmed);
+      texts.push(trimmed);
+    }
+    return {
+      codes,
+      failureClass: null,
+      cause: null,
+      connectionType: null,
+      errorName: null,
+      status: null,
+      hasHttpResponse: false,
+      text: texts.join(' '),
+    };
+  }
+
+  const record = asRecord(errorOrCode);
+  if (!record) {
+    return {
+      codes,
+      failureClass: null,
+      cause: null,
+      connectionType: null,
+      errorName: null,
+      status: null,
+      hasHttpResponse: false,
+      text: '',
+    };
+  }
+
+  const response = asRecord(record.response);
+  const data = asRecord(response?.data);
+  const causeObj = asRecord(record.cause);
+
+  for (const candidate of [data?.code, data?.reason, record.code, record.reason, causeObj?.code]) {
+    const str = readString(candidate);
+    if (str) codes.push(str);
+  }
+
+  // Only inspect single-line message fields; never read stack traces.
+  for (const candidate of [
+    data?.error,
+    data?.detail,
+    data?.message,
+    record.error,
+    record.detail,
+    record.message,
+    causeObj?.message,
+  ]) {
+    const str = readString(candidate);
+    if (str) texts.push(str.split('\n', 1)[0] ?? str);
+  }
+
+  const failureClass = readString(data?.failure_class) ?? readString(record.failure_class);
+  const cause = readString(data?.cause) ?? readString(record.cause);
+  const connectionType = readString(data?.connection_type) ?? readString(record.connection_type);
+  const errorName = readString(record.name);
+  const status =
+    typeof response?.status === 'number'
+      ? response.status
+      : typeof record.status === 'number'
+        ? record.status
+        : null;
+
+  const correlationId = readCorrelationId(
+    data?.correlationId,
+    data?.correlation_id,
+    record.correlationId,
+    record.correlation_id,
+  );
+
+  return {
+    codes,
+    failureClass,
+    cause,
+    connectionType,
+    errorName,
+    status,
+    hasHttpResponse: response !== null,
+    text: texts.join(' '),
+    correlationId,
+  };
+}
+
+function classifyErrorCode(
+  signals: ExtractedErrorSignals,
+  options?: ResolveErrorRecoveryOptions,
+): ErrorRecoveryCode {
+  const domain = options?.domain;
+  const { codes, failureClass, cause, connectionType, errorName, status, hasHttpResponse, text } =
+    signals;
+
+  // 1. Direct canonical error recovery codes always win.
+  for (const code of codes) {
+    if (isErrorRecoveryCode(code)) return code;
+  }
+
+  const hasCode = (predicate: (code: string) => boolean) => codes.some(predicate);
+  const hasExactCode = (expected: string) => codes.some((c) => c.toLowerCase() === expected);
+
+  // 2. Offline mode explicitly enabled by store owner.
+  if (
+    hasExactCode('offline_mode') ||
+    hasCode((c) => c.startsWith('offline.')) ||
+    errorName === 'OfflineModeError' ||
+    /while offline mode is on|offline mode is (?:on|enabled|active)/i.test(text)
+  ) {
+    return 'offline.mode_active';
+  }
+
+  // 3. SQLite persistence buckets: locked/busy and disk full.
+  if (
+    failureClass === 'busy_or_locked' ||
+    hasCode(
+      (c) =>
+        c === 'SQLITE_BUSY' ||
+        c.startsWith('SQLITE_BUSY_') ||
+        c === 'SQLITE_LOCKED' ||
+        c.startsWith('SQLITE_LOCKED_'),
+    ) ||
+    /\b(?:sqlite_busy|sqlite_locked|database is locked|database table is locked)\b/i.test(text)
+  ) {
+    return 'db.locked';
+  }
+
+  if (
+    failureClass === 'disk_full' ||
+    hasCode((c) => c === 'SQLITE_FULL' || c.startsWith('SQLITE_FULL_') || c === 'ENOSPC') ||
+    /\b(?:sqlite_full|enospc|database or disk is full|no space left on device)\b/i.test(text)
+  ) {
+    return 'db.disk_full';
+  }
+
+  // 4. Backup Master PIN missing / invalid.
+  if (
+    hasExactCode('master_pin_not_set') ||
+    hasExactCode('pin_missing') ||
+    /master pin is not set|set (?:a |one )?master pin.*first/i.test(text)
+  ) {
+    return 'backup.pin_missing';
+  }
+
+  if (
+    hasExactCode('invalid_master_pin') ||
+    hasExactCode('master_pin_invalid') ||
+    hasExactCode('master_pin_rate_limited') ||
+    /invalid master pin|incorrect master pin|too many incorrect master pin/i.test(text)
+  ) {
+    return 'backup.pin_invalid';
+  }
+
+  // 5. LAN TLS certificate mismatch / untrusted certificate.
+  if (
+    hasCode((c) => TLS_ERROR_CODES.has(c) || c.startsWith('tls.') || c.startsWith('ERR_CERT_')) ||
+    /\b(?:err_cert_|cert_has_expired|self[- ]signed certificate|certificate (?:mismatch|invalid|untrusted|expired)|unable to verify (?:the )?(?:first|leaf) certificate|hostname\/ip does not match certificate)\b/i.test(
+      text,
+    )
+  ) {
+    return 'tls.cert_mismatch';
+  }
+
+  // 6. WhatsApp session expired / logged out.
+  if (
+    hasExactCode('whatsapp_logged_out') ||
+    hasExactCode('whatsapp_session_expired') ||
+    hasCode((c) => c.startsWith('whatsapp.')) ||
+    (domain === 'whatsapp' && (status === 401 || hasExactCode('session_expired'))) ||
+    /whatsapp.*(?:session expired|logged out|disconnected|re-?link|scan qr)|(?:session expired|logged out).*whatsapp/i.test(
+      text,
+    )
+  ) {
+    return 'whatsapp.session_expired';
+  }
+
+  // 7. Auto-update signature/integrity vs network failures.
+  if (
+    hasExactCode('update_signature_invalid') ||
+    hasExactCode('err_updater_invalid_signature') ||
+    /(?:update|sha512|checksum|code signature).*(?:signature|integrity|checksum).*(?:invalid|mismatch|failed|verification)|invalid update signature|signature verification failed/i.test(
+      text,
+    ) ||
+    (domain === 'update' && /\b(?:signature|checksum|sha512|integrity|tamper)\b/i.test(text))
+  ) {
+    return 'update.signature_invalid';
+  }
+
+  if (
+    hasCode((c) => c.startsWith('update.')) ||
+    (domain === 'update' &&
+      (hasCode((c) => NETWORK_TRANSPORT_CODES.has(c)) ||
+        options?.isOnline === false ||
+        /\b(?:network|fetch|enotfound|econnrefused|etimedout|offline|unreachable)\b/i.test(text)))
+  ) {
+    return 'update.network_failed';
+  }
+
+  // 8. WebUSB permission revoked / access denied.
+  const mentionsUsbOrPrinter = /\b(?:webusb|usb|printer)\b/i.test(text);
+  if (
+    hasExactCode('webusb_permission_revoked') ||
+    ((errorName === 'SecurityError' || errorName === 'NotAllowedError') &&
+      (domain === 'print' || mentionsUsbOrPrinter || /access denied|permission/i.test(text))) ||
+    /webusb.*(?:permission|denied|revoked|missing its configured printer)|usb.*(?:permission revoked|access denied)|(?:permission|access) (?:was )?(?:revoked|denied).*(?:usb|printer)/i.test(
+      text,
+    )
+  ) {
+    return 'print.webusb_permission_revoked';
+  }
+
+  // 9. Transport-level browser/server offline check before generic print fallback.
+  if (
+    !hasHttpResponse &&
+    (options?.isOnline === false ||
+      hasExactCode('err_network') ||
+      (domain !== 'print' && hasCode((c) => NETWORK_TRANSPORT_CODES.has(c))))
+  ) {
+    return domain === 'update' ? 'update.network_failed' : 'network.offline';
+  }
+
+  // 10. Printer TCP timeout.
+  const isTimeout =
+    failureClass === 'timeout' ||
+    hasCode((c) => TIMEOUT_ERROR_CODES.has(c)) ||
+    /\b(?:timed?\s*out|etimedout)\b/i.test(text);
+  if (
+    hasExactCode('printer_tcp_timeout') ||
+    (isTimeout &&
+      (domain === 'print' ||
+        connectionType === 'network' ||
+        /\b(?:printer|tcp|9100|socket|esc\/?pos)\b/i.test(text)))
+  ) {
+    return 'print.tcp_timeout';
+  }
+
+  // 11. Printer offline / queue / hardware failures.
+  if (
+    hasCode((c) => c.startsWith('print.') || c.startsWith('printer.')) ||
+    (failureClass !== null &&
+      PRINT_FAILURE_CLASSES.has(failureClass) &&
+      (domain === 'print' || connectionType !== null || cause !== null || mentionsUsbOrPrinter)) ||
+    (cause !== null && PRINT_FAILURE_CAUSES.has(cause)) ||
+    domain === 'print'
+  ) {
+    return 'print.offline';
+  }
+
+  // 12. General backup failure bucket.
+  if (hasCode((c) => c.startsWith('backup.')) || domain === 'backup') {
+    return 'backup.failed';
+  }
+
+  // 13. Connectivity / network failure bucket.
+  if (
+    options?.isOnline === false ||
+    hasCode((c) => NETWORK_TRANSPORT_CODES.has(c) || c.startsWith('network.')) ||
+    (failureClass !== null && NETWORK_FAILURE_CLASSES.has(failureClass)) ||
+    (!hasHttpResponse &&
+      /\b(?:network error|failed to fetch|load failed|connection refused|offline)\b/i.test(text))
+  ) {
+    return 'network.offline';
+  }
+
+  // 14. Domain prefix fallback for other known domains.
+  if (domain === 'tls') return 'tls.cert_mismatch';
+  if (domain === 'db') return 'db.locked';
+  if (domain === 'update') return 'update.network_failed';
+  if (domain === 'network') return 'network.offline';
+
+  return options?.fallbackCode ?? 'unknown';
+}
+
+/**
+ * Classifies an unknown error, Axios rejection, structured `{ code, error }` payload,
+ * or `FloErrorCode` into a canonical plain-language recovery entry without exposing
+ * raw stack traces, file paths, or PII.
+ */
+export function resolveErrorRecovery(
+  errorOrCode: unknown,
+  options?: ResolveErrorRecoveryOptions,
+): ResolvedErrorRecovery {
+  const signals = extractSignals(errorOrCode);
+  const code = classifyErrorCode(signals, options);
+  const entry = ERROR_RECOVERY_REGISTRY[code];
+  return signals.correlationId ? { ...entry, correlationId: signals.correlationId } : { ...entry };
+}

@@ -24,6 +24,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { usePrinterStore } from '@/hooks/usePrinter';
 import type { PrinterStatus } from '@/lib/printer/PrinterService';
+import { showErrorRecoveryToast } from '@/lib/error-recovery-ui';
+import { useAuthStore } from '@/store/auth';
 import toast from 'react-hot-toast';
 import { useTranslations, type AppConfig } from 'use-intl';
 import { Ltr } from '@/components/layout/Ltr';
@@ -70,6 +72,8 @@ export default function PrinterStatus() {
   } = usePrinterStore();
   const t = useTranslations('pos');
   const tSettings = useTranslations('settings');
+  const tErrorRecovery = useTranslations('errorRecovery');
+  const currentTenant = useAuthStore((s) => s.currentTenant);
   const router = useRouter();
 
   const isConfiguredOnly = hardwarePrinter?.readiness_state === 'configured';
@@ -87,11 +91,28 @@ export default function PrinterStatus() {
       await connect();
       if (usePrinterStore.getState().status === 'connected') {
         toast.success(t('printerConnected'));
-      } else if (usePrinterStore.getState().lastError) {
-        toast.error(t('printerError'));
+      } else {
+        const connectError = usePrinterStore.getState().lastError;
+        if (connectError) {
+          showErrorRecoveryToast(connectError, {
+            domain: 'print',
+            tenant: currentTenant,
+            router,
+            t: tErrorRecovery,
+            onRetry: () => void handleConnect(),
+            toastId: 'pos-printer-connect-error',
+          });
+        }
       }
-    } catch {
-      toast.error(t('printerError'));
+    } catch (err: unknown) {
+      showErrorRecoveryToast(err, {
+        domain: 'print',
+        tenant: currentTenant,
+        router,
+        t: tErrorRecovery,
+        onRetry: () => void handleConnect(),
+        toastId: 'pos-printer-connect-error',
+      });
     }
   };
 
@@ -99,8 +120,15 @@ export default function PrinterStatus() {
     try {
       await disconnect();
       toast(t('printerDisconnected'));
-    } catch {
-      toast.error(t('printerError'));
+    } catch (err: unknown) {
+      showErrorRecoveryToast(err, {
+        domain: 'print',
+        tenant: currentTenant,
+        router,
+        t: tErrorRecovery,
+        onRetry: () => void handleDisconnect(),
+        toastId: 'pos-printer-disconnect-error',
+      });
     }
   };
 

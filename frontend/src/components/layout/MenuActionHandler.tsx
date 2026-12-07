@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
 import { MasterPinPrompt } from '@/components/settings/MasterPinPrompt';
+import { showErrorRecoveryToast } from '@/lib/error-recovery-ui';
 import { dispatchQuickSearchRequest } from '@/lib/quick-search';
 import { useAuthStore } from '@/store/auth';
 import api from '@/lib/api';
@@ -18,6 +19,7 @@ export default function MenuActionHandler() {
   const tBackup = useTranslations('backup');
   const tSettings = useTranslations('settings');
   const tAuth = useTranslations('auth');
+  const tErrorRecovery = useTranslations('errorRecovery');
   const router = useRouter();
   const [pendingPinAction, setPendingPinAction] = useState<PendingPinAction>(null);
   const restoreRoutingInFlightRef = useRef(false);
@@ -32,13 +34,26 @@ export default function MenuActionHandler() {
       if (result.success) {
         toast.success(tBackup('savedTo', { path: result.path ?? '' }));
       } else if (result.error !== 'Cancelled') {
-        toast.error(tBackup('failedWith', { error: tCommon('somethingWrong') }));
+        showErrorRecoveryToast(result, {
+          domain: 'backup',
+          tenant: useAuthStore.getState().currentTenant,
+          router,
+          t: tErrorRecovery,
+          onRetry: () => void runBackup(pin),
+          toastId: 'backup-error',
+        });
       }
       return result;
-    } catch {
-      const message = tCommon('somethingWrong');
-      toast.error(tBackup('failedWith', { error: message }));
-      return { success: false, error: message };
+    } catch (err) {
+      const view = showErrorRecoveryToast(err, {
+        domain: 'backup',
+        tenant: useAuthStore.getState().currentTenant,
+        router,
+        t: tErrorRecovery,
+        onRetry: () => void runBackup(pin),
+        toastId: 'backup-error',
+      });
+      return { success: false, error: view.title };
     } finally {
       toast.remove('backup');
     }
@@ -57,8 +72,14 @@ export default function MenuActionHandler() {
       const status = await window.electronAPI?.getMasterPinStatus?.();
 
       if (!status || 'error' in status) {
-        const message = tCommon('somethingWrong');
-        toast.error(tBackup('failedWith', { error: message }));
+        showErrorRecoveryToast(status ?? { code: 'backup.failed' }, {
+          domain: 'backup',
+          tenant: useAuthStore.getState().currentTenant,
+          router,
+          t: tErrorRecovery,
+          onRetry: () => void beginPinGatedAction(action),
+          toastId: 'backup-error',
+        });
         return;
       }
 
@@ -69,15 +90,29 @@ export default function MenuActionHandler() {
       }
 
       if (!status.isSet) {
-        toast.error(tSettings('setMasterPinFirst'));
-        router.push('/settings?tab=data&action=master-pin');
+        const view = showErrorRecoveryToast('backup.pin_missing', {
+          domain: 'backup',
+          tenant: useAuthStore.getState().currentTenant,
+          router,
+          t: tErrorRecovery,
+          toastId: 'backup-pin-missing',
+        });
+        if (view.action?.href) {
+          router.push(view.action.href);
+        }
         return;
       }
 
       setPendingPinAction(action);
-    } catch {
-      const message = tCommon('somethingWrong');
-      toast.error(tBackup('failedWith', { error: message }));
+    } catch (err) {
+      showErrorRecoveryToast(err, {
+        domain: 'backup',
+        tenant: useAuthStore.getState().currentTenant,
+        router,
+        t: tErrorRecovery,
+        onRetry: () => void beginPinGatedAction(action),
+        toastId: 'backup-error',
+      });
     }
   }
 

@@ -4747,5 +4747,88 @@
     "demoStepExploreOrdersDesc": "Open Bestellingen om actieve en voltooide bonnen te bekijken.",
     "demoStepExploreSettingsTitle": "Winkelinstellingen verkennen",
     "demoStepExploreSettingsDesc": "Open Instellingen om printers en winkelopties te bekijken."
+  },
+  "errorRecovery": {
+    "actions": {
+      "openSettings": "Instellingen openen",
+      "openPrinterTest": "Printertest openen",
+      "openDiagnostics": "Diagnostiek openen",
+      "retry": "Opnieuw proberen"
+    },
+    "dbLocked": {
+      "title": "Database is tijdelijk bezet",
+      "cause": "Een andere bewerking schrijft momenteel naar de lokale winkeldatabase.",
+      "nextStep": "Wacht enkele seconden en probeer opnieuw. Controleer Diagnostiek als dit blijft gebeuren."
+    },
+    "dbDiskFull": {
+      "title": "Apparaatopslag is vol",
+      "cause": "De lokale database kon wijzigingen niet opslaan omdat er geen vrije schijfruimte is.",
+      "nextStep": "Maak schijfruimte vrij en open Back-up en gegevens om de databasestatus te controleren."
+    },
+    "backupPinMissing": {
+      "title": "Master-pincode vereist voor back-ups",
+      "cause": "Er is nog geen master-pincode ingesteld op dit apparaat om back-ups te beveiligen.",
+      "nextStep": "Stel een 4-cijferige master-pincode in bij Back-up en gegevens en start de back-up opnieuw."
+    },
+    "backupPinInvalid": {
+      "title": "Master-pincode niet geaccepteerd",
+      "cause": "De ingevoerde master-pincode was onjuist of tijdelijk vergrendeld na te veel pogingen.",
+      "nextStep": "Controleer uw 4-cijferige master-pincode en probeer opnieuw, of wacht even bij vergrendeling."
+    },
+    "backupFailed": {
+      "title": "Back-up kon niet worden voltooid",
+      "cause": "FloCafe kon het back-upbestand niet volledig wegschrijven.",
+      "nextStep": "Controleer schijfruimte en maprechten, probeer opnieuw of open Back-up en gegevens."
+    },
+    "printTcpTimeout": {
+      "title": "Printer reageerde niet op tijd",
+      "cause": "De netwerkprinter gaf een time-out voordat de afdruktaak werd geaccepteerd.",
+      "nextStep": "Controleer of de printer aanstaat op hetzelfde netwerk en voer een printertest uit."
+    },
+    "printWebusbPermissionRevoked": {
+      "title": "Toestemming voor USB-printer nodig",
+      "cause": "Browsertoegang tot de USB-printer is ingetrokken, geweigerd of het apparaat is losgekoppeld.",
+      "nextStep": "Sluit de USB-printer opnieuw aan en verleen toegang in de printerinstellingen."
+    },
+    "printOffline": {
+      "title": "Printer is niet beschikbaar",
+      "cause": "De ingestelde printer kon de afdruk of kassalade-opdracht niet voltooien.",
+      "nextStep": "Controleer stroom, papier en kabelverbinding en test daarna de printer."
+    },
+    "tlsCertMismatch": {
+      "title": "Lokaal HTTPS-certificaat komt niet overeen",
+      "cause": "Dit apparaat vertrouwt het lokale TLS-certificaat niet of het netwerkadres is gewijzigd.",
+      "nextStep": "Open Mobiele toegang in Instellingen om het lokale certificaat te controleren of opnieuw te installeren."
+    },
+    "whatsappSessionExpired": {
+      "title": "WhatsApp-sessie verlopen",
+      "cause": "Het gekoppelde WhatsApp-account is uitgelogd of verbroken.",
+      "nextStep": "Open WhatsApp-instellingen en scan een nieuwe QR-code om opnieuw te verbinden."
+    },
+    "updateSignatureInvalid": {
+      "title": "Updateverificatie mislukt",
+      "cause": "De gedownloade app-update voldeed niet aan de handtekening- of integriteitscontrole.",
+      "nextStep": "Installeer dit pakket niet. Open Diagnostiek om het updatelogboek te bekijken en probeer later opnieuw."
+    },
+    "updateNetworkFailed": {
+      "title": "Kan niet op updates controleren",
+      "cause": "FloCafe kon de updateserver niet bereiken via het netwerk.",
+      "nextStep": "Controleer uw internetverbinding en probeer opnieuw op updates te controleren."
+    },
+    "offlineModeActive": {
+      "title": "Offlinemodus is ingeschakeld",
+      "cause": "Deze functie vereist een internetverbinding, die momenteel uitstaat in de offlinemodus.",
+      "nextStep": "Schakel de offlinemodus uit bij Privacy als u online functies wilt gebruiken."
+    },
+    "networkOffline": {
+      "title": "Verbinding niet beschikbaar",
+      "cause": "FloCafe kon de lokale server of vereiste netwerkdienst niet bereiken.",
+      "nextStep": "Controleer uw netwerkverbinding en serverstatus en probeer het opnieuw."
+    },
+    "unknown": {
+      "title": "Actie kon niet worden voltooid",
+      "cause": "Een onverwachte fout heeft deze bewerking onderbroken.",
+      "nextStep": "Probeer het opnieuw. Open Diagnostiek voor details als het probleem aanhoudt."
+    }
   }
 }

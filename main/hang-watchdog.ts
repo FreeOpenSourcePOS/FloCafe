@@ -197,6 +197,7 @@ export function createMainThreadHangWatchdog(
   let stopped = false;
   let resumeGraceUntil = 0;
   let lastHeartbeatReportAt = -Infinity;
+  let lastEventLoopReportAt = -Infinity;
   let lastHeartbeatAt = performance.now();
   let worker: Worker | null = null;
   let histogram: EventLoopHistogram | null = null;
@@ -293,12 +294,18 @@ export function createMainThreadHangWatchdog(
 
     const roundedDurationMs = Math.round(durationMs);
     if (source === 'heartbeat') {
+      if (currentNow - lastEventLoopReportAt < stallThresholdMs) {
+        return false;
+      }
       lastHeartbeatReportAt = currentNow;
-    } else if (
-      currentNow - lastHeartbeatReportAt <
-      Math.max(eventLoopProbeIntervalMs, stallThresholdMs + 1_000)
-    ) {
-      return false;
+    } else {
+      if (
+        currentNow - lastHeartbeatReportAt <
+        Math.max(eventLoopProbeIntervalMs, stallThresholdMs + 1_000)
+      ) {
+        return false;
+      }
+      lastEventLoopReportAt = currentNow;
     }
 
     const durationBucket = classifyStallDurationBucket(roundedDurationMs);

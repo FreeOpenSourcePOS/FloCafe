@@ -112,25 +112,39 @@ async function testThresholdAndPowerMonitorSuppression(): Promise<void> {
     source: 'event_loop_delay',
   });
 
+  // Deduplicate trailing heartbeat right after event_loop_delay for the same stall.
+  fakeNow += 250;
+  assert.equal(watchdog.recordSampledStall(5_500, 'heartbeat'), false);
+  assert.equal(recorded.length, 2);
+
+  // After stallThresholdMs elapses, a distinct heartbeat stall reports normally.
+  fakeNow += 2_000;
+  assert.equal(watchdog.recordSampledStall(2_500, 'heartbeat'), true);
+  assert.equal(recorded.length, 3);
+  assert.deepEqual(recorded[2].event.facts, {
+    duration_bucket: '2s_5s',
+    source: 'heartbeat',
+  });
+
   // OS suspend suppresses stall reporting completely.
   powerMonitor.emit('suspend');
   assert.equal(watchdog.isPaused(), true);
   fakeNow += 60_000;
   assert.equal(watchdog.recordSampledStall(60_000, 'heartbeat'), false);
   assert.equal(watchdog.recordSampledStall(60_000, 'event_loop_delay'), false);
-  assert.equal(recorded.length, 2);
+  assert.equal(recorded.length, 3);
 
   // Resume activates post-resume grace window (3000ms): no false alert during wake burst.
   powerMonitor.emit('resume');
   assert.equal(watchdog.isPaused(), false);
   fakeNow += 1_500;
   assert.equal(watchdog.recordSampledStall(4_000, 'heartbeat'), false);
-  assert.equal(recorded.length, 2);
+  assert.equal(recorded.length, 3);
 
   // After resume grace window clears, genuine stalls are detected again.
   fakeNow += 2_000;
   assert.equal(watchdog.recordSampledStall(3_200, 'heartbeat'), true);
-  assert.equal(recorded.length, 3);
+  assert.equal(recorded.length, 4);
 
   // Overlapping lock-screen + suspend stays paused until both clear.
   powerMonitor.emit('lock-screen');
@@ -144,7 +158,7 @@ async function testThresholdAndPowerMonitorSuppression(): Promise<void> {
   assert.equal(watchdog.isPaused(), false);
   fakeNow += 4_000;
   assert.equal(watchdog.recordSampledStall(3_500, 'heartbeat'), true);
-  assert.equal(recorded.length, 4);
+  assert.equal(recorded.length, 5);
 
   // Clean disposal detaches powerMonitor listeners and stops reporting.
   await watchdog.stop();

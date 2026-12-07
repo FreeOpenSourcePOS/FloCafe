@@ -127,6 +127,40 @@ router.get('/:id', requirePermission('kitchen.stations.manage'), (req: Request, 
   }
 });
 
+function normalizeStationName(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 100) return null;
+  return trimmed;
+}
+
+function normalizeOptionalStringField(value: unknown): string | null | undefined {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return trimmed || null;
+}
+
+function normalizeOptionalPort(value: unknown, fallback: number): number | null {
+  if (value === undefined || value === null || value === '') return fallback;
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= 1 && parsed <= 65535 ? parsed : null;
+}
+
+function normalizeOptionalSortOrder(value: unknown, fallback: number): number | null {
+  if (value === undefined || value === null || value === '') return fallback;
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) ? parsed : null;
+}
+
+function normalizeOptionalActiveFlag(value: unknown): 0 | 1 | null {
+  if (value === true || value === 1 || value === '1' || value === 'true') return 1;
+  if (value === false || value === 0 || value === '0' || value === 'false') return 0;
+  return null;
+}
+
 router.post('/', requirePermission('kitchen.stations.manage'), (req: Request, res: Response) => {
   try {
     const {
@@ -140,8 +174,29 @@ router.post('/', requirePermission('kitchen.stations.manage'), (req: Request, re
       sort_order,
     } = req.body;
 
-    if (!name) {
-      return res.status(400).json({ error: 'Name is required' });
+    const normalizedName = normalizeStationName(name);
+    if (!normalizedName) {
+      return res.status(400).json({ error: 'Name is required (1-100 characters)' });
+    }
+    const normalizedDescription = normalizeOptionalStringField(description);
+    if (normalizedDescription === undefined) {
+      return res.status(400).json({ error: 'description must be a string or null' });
+    }
+    const normalizedPrinterIp = normalizeOptionalStringField(printer_ip);
+    if (normalizedPrinterIp === undefined) {
+      return res.status(400).json({ error: 'printer_ip must be a string or null' });
+    }
+    const normalizedPrinterName = normalizeOptionalStringField(printer_name);
+    if (normalizedPrinterName === undefined) {
+      return res.status(400).json({ error: 'printer_name must be a string or null' });
+    }
+    const normalizedPrinterPort = normalizeOptionalPort(printer_port, 9100);
+    if (normalizedPrinterPort === null) {
+      return res.status(400).json({ error: 'printer_port must be an integer between 1 and 65535' });
+    }
+    const normalizedSortOrder = normalizeOptionalSortOrder(sort_order, 0);
+    if (normalizedSortOrder === null) {
+      return res.status(400).json({ error: 'sort_order must be an integer' });
     }
 
     const db = getDatabase();
@@ -173,21 +228,21 @@ router.post('/', requirePermission('kitchen.stations.manage'), (req: Request, re
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         id,
-        name,
-        description || null,
+        normalizedName,
+        normalizedDescription,
         normalizedCategoryIds.length > 0 ? JSON.stringify(normalizedCategoryIds) : null,
         printer_id ?? null,
-        printer_ip || null,
-        printer_port || 9100,
-        printer_name || null,
-        sort_order || 0,
+        normalizedPrinterIp,
+        normalizedPrinterPort,
+        normalizedPrinterName,
+        normalizedSortOrder,
         now(),
         now(),
       );
       recordAudit({
         action: 'kitchen_station.created',
         entityId: id,
-        entityName: String(name),
+        entityName: normalizedName,
         details: { category_ids: normalizedCategoryIds, printer_id: printer_id ?? null },
       });
       return reassignedFrom;
@@ -249,17 +304,76 @@ router.put('/:id', requirePermission('kitchen.stations.manage'), (req: Request, 
         return res.status(400).json({ error: 'printer_id does not match an existing printer' });
     }
 
+    let normalizedName: string | undefined;
+    if (name !== undefined) {
+      const candidate = normalizeStationName(name);
+      if (!candidate) {
+        return res.status(400).json({ error: 'Name must be 1-100 characters' });
+      }
+      normalizedName = candidate;
+    }
+    let normalizedDescription: string | null | undefined;
+    if (description !== undefined) {
+      const candidate = normalizeOptionalStringField(description);
+      if (candidate === undefined) {
+        return res.status(400).json({ error: 'description must be a string or null' });
+      }
+      normalizedDescription = candidate;
+    }
+    let normalizedPrinterIp: string | null | undefined;
+    if (printer_ip !== undefined) {
+      const candidate = normalizeOptionalStringField(printer_ip);
+      if (candidate === undefined) {
+        return res.status(400).json({ error: 'printer_ip must be a string or null' });
+      }
+      normalizedPrinterIp = candidate;
+    }
+    let normalizedPrinterName: string | null | undefined;
+    if (printer_name !== undefined) {
+      const candidate = normalizeOptionalStringField(printer_name);
+      if (candidate === undefined) {
+        return res.status(400).json({ error: 'printer_name must be a string or null' });
+      }
+      normalizedPrinterName = candidate;
+    }
+    let normalizedPrinterPort: number | undefined;
+    if (printer_port !== undefined) {
+      const candidate = normalizeOptionalPort(printer_port, 9100);
+      if (candidate === null) {
+        return res
+          .status(400)
+          .json({ error: 'printer_port must be an integer between 1 and 65535' });
+      }
+      normalizedPrinterPort = candidate;
+    }
+    let normalizedSortOrder: number | undefined;
+    if (sort_order !== undefined) {
+      const candidate = normalizeOptionalSortOrder(sort_order, 0);
+      if (candidate === null) {
+        return res.status(400).json({ error: 'sort_order must be an integer' });
+      }
+      normalizedSortOrder = candidate;
+    }
+    let normalizedIsActive: 0 | 1 | undefined;
+    if (is_active !== undefined) {
+      const candidate = normalizeOptionalActiveFlag(is_active);
+      if (candidate === null) {
+        return res.status(400).json({ error: 'is_active must be a boolean or 0/1' });
+      }
+      normalizedIsActive = candidate;
+    }
+
     const fields: Record<string, unknown> = {
-      name,
-      description,
+      name: normalizedName,
+      description: normalizedDescription,
       category_ids:
         normalizedCategoryIds !== undefined ? JSON.stringify(normalizedCategoryIds) : undefined,
       printer_id,
-      printer_ip,
-      printer_port: printer_port !== undefined ? printer_port || 9100 : undefined,
-      printer_name,
-      sort_order,
-      is_active,
+      printer_ip: normalizedPrinterIp,
+      printer_port: normalizedPrinterPort,
+      printer_name: normalizedPrinterName,
+      sort_order: normalizedSortOrder,
+      is_active: normalizedIsActive,
     };
 
     const sets: string[] = [];

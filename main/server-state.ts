@@ -108,3 +108,31 @@ export function getAllLocalIPs(): string[] {
   const ips = listLocalIPv4();
   return ips.length > 0 ? ips : ['127.0.0.1'];
 }
+
+let cachedAppVersion: string | null = null;
+
+/** Resolves the current FloCafe version from Electron or the sibling package manifest. */
+export function getAppVersion(): string {
+  if (cachedAppVersion) return cachedAppVersion;
+  try {
+    const version = (
+      require('electron') as { app?: { getVersion?: () => string } }
+    ).app?.getVersion?.();
+    if (version && version !== '0.0.0' && version !== 'test') {
+      cachedAppVersion = version;
+      return version;
+    }
+  } catch {
+    // Running outside Electron (e.g. standalone Node tests).
+  }
+  try {
+    const pkgVersion = (require('../package.json') as { version?: string }).version;
+    if (pkgVersion) {
+      cachedAppVersion = pkgVersion;
+      return pkgVersion;
+    }
+  } catch {
+    // Fall back to npm env below.
+  }
+  return process.env.npm_package_version || '0.0.0';
+}

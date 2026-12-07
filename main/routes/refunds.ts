@@ -425,10 +425,15 @@ router.get('/', requirePermission('refunds.view'), (req: Request, res: Response)
     let countQuery = 'SELECT COUNT(*) as count FROM refunds WHERE 1=1';
     const params: any[] = [];
 
-    if (req.query.bill_id) {
-      query += ' AND bill_id = ?';
-      countQuery += ' AND bill_id = ?';
-      params.push(req.query.bill_id);
+    if (req.query.bill_id !== undefined) {
+      if (typeof req.query.bill_id !== 'string') {
+        return res.status(400).json({ error: 'bill_id must be a single string value' });
+      }
+      if (req.query.bill_id) {
+        query += ' AND bill_id = ?';
+        countQuery += ' AND bill_id = ?';
+        params.push(req.query.bill_id);
+      }
     }
 
     const requestedLimit = req.query.limit !== undefined ? Number(req.query.limit) : 50;

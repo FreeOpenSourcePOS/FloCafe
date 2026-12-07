@@ -362,9 +362,14 @@ router.get('/', requirePermission('catalog.view'), (req: Request, res: Response)
     if (req.query.root === 'true') {
       query += ' AND c.parent_id IS NULL';
     }
-    if (req.query.parent_id) {
-      query += ' AND c.parent_id = ?';
-      params.push(req.query.parent_id);
+    if (req.query.parent_id !== undefined) {
+      if (typeof req.query.parent_id !== 'string') {
+        return res.status(400).json({ error: 'parent_id must be a single string value' });
+      }
+      if (req.query.parent_id) {
+        query += ' AND c.parent_id = ?';
+        params.push(req.query.parent_id);
+      }
     }
 
     query += ' ORDER BY c.sort_order, c.name';

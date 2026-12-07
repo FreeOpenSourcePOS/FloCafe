@@ -296,12 +296,19 @@ export function setupKdsWebSocket(wss: WebSocketServer): void {
     clients.set(ws, client);
 
     ws.on('message', (data) => {
+      let message: unknown;
       try {
-        const message = JSON.parse(data.toString());
-        handleMessage(ws, message);
+        message = JSON.parse(data.toString());
       } catch (error) {
         console.error('[KDS] Message parse error:', error);
+        if (!client.userId) {
+          closeKdsClient(client, 'Authentication required');
+        } else if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'error', message: 'Invalid JSON message' }));
+        }
+        return;
       }
+      handleMessage(ws, message);
     });
 
     ws.on('close', () => {
@@ -403,7 +410,7 @@ export function setupKdsWebSocket(wss: WebSocketServer): void {
   console.log('[KDS] WebSocket server setup complete');
 }
 
-function handleMessage(ws: WebSocket, message: any): void {
+function handleMessage(ws: WebSocket, message: unknown): void {
   const client = clients.get(ws);
   if (!client) return;
   if (isDatabaseMaintenanceActive()) {
@@ -411,18 +418,28 @@ function handleMessage(ws: WebSocket, message: any): void {
     return;
   }
 
-  if (!client.userId && message.type !== 'auth') {
+  if (!message || typeof message !== 'object' || Array.isArray(message)) {
+    if (!client.userId) {
+      closeKdsClient(client, 'Authentication required');
+    } else if (ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'error', message: 'Invalid message payload' }));
+    }
+    return;
+  }
+
+  const record = message as Record<string, unknown>;
+  if (!client.userId && record.type !== 'auth') {
     closeKdsClient(client, 'Authentication required');
     return;
   }
 
-  switch (message.type) {
+  switch (record.type) {
     case 'auth':
-      handleAuth(ws, client, message);
+      handleAuth(ws, client, record);
       break;
 
     case 'status_update':
-      handleStatusUpdate(client, message);
+      handleStatusUpdate(client, record);
       break;
 
     case 'ping':

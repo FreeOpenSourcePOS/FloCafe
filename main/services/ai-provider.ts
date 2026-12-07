@@ -28,6 +28,7 @@ export interface AiProvider {
     attachments?: AiProviderAttachment[];
     model: string;
     signal?: AbortSignal;
+    timeoutMs?: number;
   }): Promise<AiChatResult>;
   transcribe(input: { audio: Buffer; model: string; language?: string }): Promise<string>;
   listModels(): Promise<string[]>;
@@ -247,26 +248,51 @@ export function validateLocalEndpointUrl(raw: string): URL {
   return url;
 }
 
+function extractMessageText(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  const parts: string[] = [];
+  for (const part of content) {
+    if (typeof part === 'string') {
+      if (part) parts.push(part);
+    } else if (part && typeof part === 'object') {
+      const text = (part as { text?: unknown }).text;
+      if (typeof text === 'string' && text) parts.push(text);
+    }
+  }
+  return parts.join('\n');
+}
+
 async function requestJson(
   url: URL,
   body: unknown,
   headers: Record<string, string>,
   signal: AbortSignal,
   lookup: net.LookupFunction,
+  resolveAbortError: () => AiError | null,
 ): Promise<Record<string, unknown>> {
   const data = Buffer.from(JSON.stringify(body));
   return new Promise((resolve, reject) => {
     let settled = false;
     let ended = false;
+    let activeResponse: http.IncomingMessage | null = null;
     const finishResolve = (value: Record<string, unknown>) => {
       if (settled) return;
       settled = true;
+      signal.removeEventListener('abort', onAbort);
       resolve(value);
     };
     const finishReject = (err: unknown) => {
       if (settled) return;
       settled = true;
+      signal.removeEventListener('abort', onAbort);
       reject(err);
+    };
+    const onAbort = () => {
+      const abortErr = resolveAbortError() ?? new AiError(499, 'The AI request was cancelled');
+      finishReject(abortErr);
+      activeResponse?.destroy();
+      request.destroy();
     };
     const request = (url.protocol === 'https:' ? https : http).request(
       url,
@@ -282,14 +308,19 @@ async function requestJson(
         lookup,
       },
       (response) => {
+        activeResponse = response;
         const chunks: Buffer[] = [];
         let received = 0;
         response.on('error', () => {
-          finishReject(new AiError(502, 'AI provider closed the connection early'));
+          finishReject(
+            resolveAbortError() ?? new AiError(502, 'AI provider closed the connection early'),
+          );
         });
         response.on('close', () => {
           if (!ended) {
-            finishReject(new AiError(502, 'AI provider closed the connection early'));
+            finishReject(
+              resolveAbortError() ?? new AiError(502, 'AI provider closed the connection early'),
+            );
           }
         });
         response.on('data', (chunk: Buffer) => {
@@ -305,7 +336,9 @@ async function requestJson(
         response.on('end', () => {
           ended = true;
           if (!response.complete) {
-            finishReject(new AiError(502, 'AI provider closed the connection early'));
+            finishReject(
+              resolveAbortError() ?? new AiError(502, 'AI provider closed the connection early'),
+            );
             return;
           }
           const text = Buffer.concat(chunks).toString('utf8');
@@ -326,9 +359,10 @@ async function requestJson(
         });
       },
     );
+    signal.addEventListener('abort', onAbort, { once: true });
     request.on('error', (err) => {
       if (signal.aborted) {
-        finishReject(new AiError(499, 'The AI request was cancelled'));
+        finishReject(resolveAbortError() ?? new AiError(499, 'The AI request was cancelled'));
         return;
       }
       if (err instanceof AiError || err instanceof OutboundUrlError) {
@@ -339,6 +373,10 @@ async function requestJson(
         new AiError(502, err instanceof Error ? err.message : 'AI provider request failed'),
       );
     });
+    if (signal.aborted) {
+      onAbort();
+      return;
+    }
     request.end(data);
   });
 }
@@ -373,15 +411,34 @@ export class OpenAiCompatibleProvider implements AiProvider {
     attachments?: AiProviderAttachment[];
     model: string;
     signal?: AbortSignal;
+    timeoutMs?: number;
   }): Promise<AiChatResult> {
     if (isOfflineMode()) throw new AiError(400, 'AI network calls are unavailable in Offline mode');
     if (this.kind === 'openrouter' && !this.apiKey.trim()) {
       throw new AiError(400, 'An API key is required for OpenRouter');
     }
     const { url, lookup } = this.endpoint('chat/completions');
-    const signals: AbortSignal[] = [getOfflineModeAbortSignal(), AbortSignal.timeout(60_000)];
+    const timeoutMs =
+      typeof input.timeoutMs === 'number' && Number.isFinite(input.timeoutMs) && input.timeoutMs > 0
+        ? input.timeoutMs
+        : 60_000;
+    const offlineSignal = getOfflineModeAbortSignal();
+    const timeoutSignal = AbortSignal.timeout(timeoutMs);
+    const signals: AbortSignal[] = [offlineSignal, timeoutSignal];
     if (input.signal) signals.push(input.signal);
     const signal = AbortSignal.any(signals);
+    const resolveAbortError = (): AiError | null => {
+      if (offlineSignal.aborted) {
+        return new AiError(400, 'AI network calls are unavailable in Offline mode');
+      }
+      if (timeoutSignal.aborted) {
+        return new AiError(504, 'The AI provider timed out');
+      }
+      if (input.signal?.aborted) {
+        return new AiError(499, 'The AI request was cancelled');
+      }
+      return null;
+    };
     const payload: Record<string, unknown> = {
       model: input.model,
       messages: providerMessages(input.messages, input.attachments),
@@ -395,6 +452,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
       this.apiKey ? { Authorization: `Bearer ${this.apiKey}` } : {},
       signal,
       lookup,
+      resolveAbortError,
     );
     const choices = Array.isArray(json.choices) ? json.choices : [];
     const first =
@@ -403,10 +461,14 @@ export class OpenAiCompatibleProvider implements AiProvider {
       first?.message && typeof first.message === 'object'
         ? (first.message as Record<string, unknown>)
         : null;
+    const text = extractMessageText(message?.content);
+    if (!text.trim()) {
+      throw new AiError(502, 'AI provider returned an empty response');
+    }
     const usage =
       json.usage && typeof json.usage === 'object' ? (json.usage as Record<string, unknown>) : null;
     return {
-      text: typeof message?.content === 'string' ? message.content : '',
+      text,
       model: typeof json.model === 'string' && json.model ? json.model : input.model,
       usage: {
         inputTokens: safeNonNegInt(usage?.prompt_tokens),

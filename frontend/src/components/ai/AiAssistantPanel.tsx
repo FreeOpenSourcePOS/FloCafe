@@ -19,7 +19,7 @@ import { useAuthStore } from '@/store/auth';
 import { startTour } from '@/lib/tour/engine';
 import { tourForRoute, FULL_TOUR_ID } from '@/lib/tour/tours';
 
-type Message = { role: 'user' | 'assistant'; content: string };
+type Message = { clientId?: number; role: 'user' | 'assistant'; content: string };
 
 type PendingProposal = {
   id: string;
@@ -103,6 +103,7 @@ export default function AiAssistantPanel() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const sendAbortRef = useRef<AbortController | null>(null);
   const requestSeqRef = useRef(0);
+  const pendingMessageIdRef = useRef<number | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const recordTimerRef = useRef<number | null>(null);
@@ -141,6 +142,11 @@ export default function AiAssistantPanel() {
     requestSeqRef.current += 1;
     sendAbortRef.current?.abort();
     sendAbortRef.current = null;
+    const pendingId = pendingMessageIdRef.current;
+    pendingMessageIdRef.current = null;
+    if (pendingId !== null) {
+      setMessages((current) => current.filter((item) => item.clientId !== pendingId));
+    }
     setBusy(false);
   }, []);
 
@@ -354,9 +360,10 @@ export default function AiAssistantPanel() {
     const seq = ++requestSeqRef.current;
     const controller = new AbortController();
     sendAbortRef.current = controller;
+    pendingMessageIdRef.current = seq;
     setBusy(true);
     setVoiceError(null);
-    setMessages((current) => [...current, { role: 'user', content }]);
+    setMessages((current) => [...current, { clientId: seq, role: 'user', content }]);
     try {
       const attachments = await Promise.all(files.map(encodeFile));
       const { data } = await api.post(
@@ -369,6 +376,7 @@ export default function AiAssistantPanel() {
         { signal: controller.signal },
       );
       if (seq !== requestSeqRef.current) return;
+      if (pendingMessageIdRef.current === seq) pendingMessageIdRef.current = null;
       if (typeof data?.conversationId === 'string' && data.conversationId) {
         setConversationId(data.conversationId);
       }
@@ -385,6 +393,7 @@ export default function AiAssistantPanel() {
       }
     } catch (error: unknown) {
       if (seq !== requestSeqRef.current || isCanceledError(error)) return;
+      if (pendingMessageIdRef.current === seq) pendingMessageIdRef.current = null;
       setMessages((current) => [
         ...current,
         { role: 'assistant', content: apiErrorMessage(error) || t('failed') },
@@ -394,6 +403,7 @@ export default function AiAssistantPanel() {
         sendAbortRef.current = null;
       }
       if (seq === requestSeqRef.current) {
+        pendingMessageIdRef.current = null;
         setBusy(false);
       }
     }

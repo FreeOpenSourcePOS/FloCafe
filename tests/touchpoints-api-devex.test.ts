@@ -1,0 +1,586 @@
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import WebSocket from 'ws';
+
+const Module = require('module');
+const rootDir = path.resolve(__dirname, '..');
+const pkgVersion = String(
+  (JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8')) as { version: string })
+    .version,
+);
+
+const testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-touchpoints-api-devex-'));
+const staticFixtureDir = path.join(testDir, 'frontend-out');
+fs.mkdirSync(path.join(staticFixtureDir, 'kds-standalone'), { recursive: true });
+fs.mkdirSync(path.join(staticFixtureDir, 'server-standalone'), { recursive: true });
+fs.writeFileSync(path.join(staticFixtureDir, 'index.html'), '<html>root</html>');
+fs.writeFileSync(
+  path.join(staticFixtureDir, 'kds-standalone', 'index.html'),
+  '<html>kds-spa</html>',
+);
+fs.writeFileSync(
+  path.join(staticFixtureDir, 'server-standalone', 'index.html'),
+  '<html>server-spa</html>',
+);
+
+Object.defineProperty(process, 'resourcesPath', { value: testDir, configurable: true });
+
+const originalLoad = Module._load;
+Module._load = function (request: string, parent: unknown, isMain: boolean) {
+  if (request === 'electron') {
+    return {
+      app: {
+        isPackaged: true,
+        getPath: () => testDir,
+        getVersion: () => pkgVersion,
+      },
+    };
+  }
+  return originalLoad.call(this, request, parent, isMain);
+};
+
+const { assertEqualOrThrow, assertOrThrow } =
+  require('./helpers/test-setup') as typeof import('./helpers/test-setup');
+
+async function getFreeTcpPort(): Promise<number> {
+  const probe = net.createServer();
+  await new Promise<void>((resolve, reject) => {
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', resolve);
+  });
+  const addr = probe.address();
+  assertOrThrow(Boolean(addr && typeof addr !== 'string'), 'probe bound to TCP port');
+  const port = (addr as net.AddressInfo).port;
+  await new Promise<void>((resolve, reject) =>
+    probe.close((err) => (err ? reject(err) : resolve())),
+  );
+  return port;
+}
+
+async function rawRequest(
+  port: number,
+  method: string,
+  reqPath: string,
+  opts: { headers?: Record<string, string>; body?: string } = {},
+): Promise<{ status: number; contentType: string; text: string; json: any }> {
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        hostname: '127.0.0.1',
+        port,
+        method,
+        path: reqPath,
+        headers: opts.headers,
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () => {
+          const text = Buffer.concat(chunks).toString('utf8');
+          let json: any = null;
+          try {
+            json = JSON.parse(text);
+          } catch {
+            json = null;
+          }
+          resolve({
+            status: res.statusCode || 0,
+            contentType: String(res.headers['content-type'] || ''),
+            text,
+            json,
+          });
+        });
+      },
+    );
+    req.on('error', reject);
+    if (opts.body !== undefined) req.write(opts.body);
+    req.end();
+  });
+}
+
+async function run() {
+  const { initDatabase, closeDatabase, getDatabase, now } = require('../main/db');
+  const { startServer, stopServer, getServerPort } = require('../main/server');
+  const { startKdsServer, stopKdsServer, getKdsPort } = require('../main/kds-server');
+  const { startServerApp, stopServerApp, getServerAppPort } = require('../main/server-app');
+  const { OpenAiCompatibleProvider } = require('../main/services/ai-provider');
+  const { notifyOfflineModeEnabled } = require('../main/services/offline-mode');
+  const bcrypt = require('bcryptjs');
+  const jwt = require('jsonwebtoken');
+  const { getJWTSecret } = require('../main/security/jwt-secret');
+
+  let mainStarted = false;
+  let kdsStarted = false;
+  let serverAppStarted = false;
+  let mockAiServer: http.Server | null = null;
+
+  try {
+    process.env.PORT = String(await getFreeTcpPort());
+    process.env.KDS_PORT = String(await getFreeTcpPort());
+    process.env.SERVER_APP_PORT = '0';
+
+    initDatabase();
+    const db = getDatabase();
+    const ownerId = 'owner-touchpoints-1';
+    const passwordHash = bcrypt.hashSync('TestPass123!', 4);
+    db.prepare(
+      `INSERT INTO users (id, name, email, password, role, is_active, created_at, updated_at)
+       VALUES (?, 'Owner', 'owner@touchpoints.test', ?, 'owner', 1, ?, ?)`,
+    ).run(ownerId, passwordHash, now(), now());
+    db.prepare(
+      `INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('kds_enabled', 'true', ?)`,
+    ).run(now());
+    db.prepare(
+      `INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('server_app_enabled', 'true', ?)`,
+    ).run(now());
+
+    await startServer();
+    mainStarted = true;
+    await startKdsServer();
+    kdsStarted = true;
+    await startServerApp();
+    serverAppStarted = true;
+
+    const mainPort = getServerPort();
+    const kdsPort = getKdsPort();
+    const serverAppPort = getServerAppPort();
+
+    // 1. Ephemeral port recording on Server App
+    assertOrThrow(
+      serverAppPort > 0,
+      `Server App bound to SERVER_APP_PORT=0 records actual port (got ${serverAppPort})`,
+    );
+
+    // 2. /api/health reports real package version on all 3 servers
+    for (const [label, port] of [
+      ['Main API', mainPort],
+      ['KDS Server', kdsPort],
+      ['Server App', serverAppPort],
+    ] as const) {
+      const health = await rawRequest(port, 'GET', '/api/health');
+      assertEqualOrThrow(health.status, 200, `${label} /api/health returns 200`);
+      assertEqualOrThrow(
+        health.json?.version,
+        pkgVersion,
+        `${label} /api/health reports current package.json version (${pkgVersion})`,
+      );
+    }
+
+    const ownerToken = jwt.sign(
+      {
+        userId: ownerId,
+        email: 'owner@touchpoints.test',
+        role: 'owner',
+        iat: Math.floor(Date.now() / 1000),
+      },
+      getJWTSecret(),
+      { expiresIn: '1h' },
+    );
+    const authHeaders = {
+      Authorization: `Bearer ${ownerToken}`,
+      'Content-Type': 'application/json',
+    };
+
+    // 3. Unknown /api/* routes return JSON 404 (not HTML or 200 SPA fallback) on all 3 servers
+    for (const [label, port, pathToProbe] of [
+      ['Main API GET', mainPort, '/api/does-not-exist'],
+      ['Main API POST', mainPort, '/api/does-not-exist'],
+      ['KDS Server GET', kdsPort, '/api/does-not-exist'],
+      ['KDS Server POST', kdsPort, '/api/does-not-exist'],
+      ['Server App GET', serverAppPort, '/api/does-not-exist'],
+      ['Server App POST', serverAppPort, '/api/does-not-exist'],
+    ] as const) {
+      const method = label.endsWith('POST') ? 'POST' : 'GET';
+      const res = await rawRequest(port, method, pathToProbe, { headers: authHeaders });
+      assertEqualOrThrow(res.status, 404, `${label} ${pathToProbe} returns 404`);
+      assertOrThrow(
+        res.contentType.includes('application/json'),
+        `${label} ${pathToProbe} returns application/json (got ${res.contentType})`,
+      );
+      assertEqualOrThrow(
+        res.json?.error,
+        'Not found',
+        `${label} ${pathToProbe} returns structured { error: 'Not found' }`,
+      );
+    }
+
+    // 4. Malformed JSON returns 400 (never 500) on Main, KDS, and Server App
+    for (const [label, port, endpoint] of [
+      ['Main API', mainPort, '/api/auth/login'],
+      ['KDS Server', kdsPort, '/api/auth/login'],
+      ['Server App', serverAppPort, '/api/auth/login'],
+    ] as const) {
+      const res = await rawRequest(port, 'POST', endpoint, {
+        headers: { 'Content-Type': 'application/json' },
+        body: '{malformed-json',
+      });
+      assertEqualOrThrow(
+        res.status,
+        400,
+        `${label} malformed JSON returns 400 (got ${res.status})`,
+      );
+      assertEqualOrThrow(
+        res.json?.error,
+        'Malformed JSON request body',
+        `${label} malformed JSON returns clear error message`,
+      );
+    }
+
+    // 5. Non-string password on KDS and Server App login returns 400 (never 500)
+    for (const [label, port] of [
+      ['KDS Server', kdsPort],
+      ['Server App', serverAppPort],
+    ] as const) {
+      const res = await rawRequest(port, 'POST', '/api/auth/login', {
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'owner@touchpoints.test', password: 12345 }),
+      });
+      assertEqualOrThrow(
+        res.status,
+        400,
+        `${label} non-string password returns 400 (got ${res.status}: ${res.text})`,
+      );
+    }
+
+    // 6. Kitchen stations: boolean is_active on PUT and input validation on POST/PUT
+    const badStationBlank = await rawRequest(mainPort, 'POST', '/api/kitchen-stations', {
+      headers: authHeaders,
+      body: JSON.stringify({ name: '   ' }),
+    });
+    assertEqualOrThrow(
+      badStationBlank.status,
+      400,
+      'POST /api/kitchen-stations rejects blank whitespace name with 400',
+    );
+
+    const badStationPort = await rawRequest(mainPort, 'POST', '/api/kitchen-stations', {
+      headers: authHeaders,
+      body: JSON.stringify({ name: 'Grill', printer_port: 'not-a-port' }),
+    });
+    assertEqualOrThrow(
+      badStationPort.status,
+      400,
+      'POST /api/kitchen-stations rejects invalid printer_port with 400',
+    );
+
+    const createdStation = await rawRequest(mainPort, 'POST', '/api/kitchen-stations', {
+      headers: authHeaders,
+      body: JSON.stringify({ name: 'Grill Station', sort_order: 1 }),
+    });
+    assertEqualOrThrow(
+      createdStation.status,
+      201,
+      'POST /api/kitchen-stations creates valid station',
+    );
+    const stationId = createdStation.json?.kitchenStation?.id;
+    assertOrThrow(typeof stationId === 'string' && stationId.length > 0, 'station has string id');
+
+    const disableStation = await rawRequest(mainPort, 'PUT', `/api/kitchen-stations/${stationId}`, {
+      headers: authHeaders,
+      body: JSON.stringify({ is_active: false }),
+    });
+    assertEqualOrThrow(
+      disableStation.status,
+      200,
+      `PUT /api/kitchen-stations/:id accepts boolean is_active=false (got ${disableStation.status}: ${disableStation.text})`,
+    );
+    assertEqualOrThrow(
+      disableStation.json?.kitchenStation?.is_active,
+      0,
+      'station is_active updated to 0',
+    );
+
+    const enableStation = await rawRequest(mainPort, 'PUT', `/api/kitchen-stations/${stationId}`, {
+      headers: authHeaders,
+      body: JSON.stringify({ is_active: true }),
+    });
+    assertEqualOrThrow(
+      enableStation.status,
+      200,
+      `PUT /api/kitchen-stations/:id accepts boolean is_active=true (got ${enableStation.status})`,
+    );
+    assertEqualOrThrow(
+      enableStation.json?.kitchenStation?.is_active,
+      1,
+      'station is_active updated to 1',
+    );
+
+    const invalidActiveStation = await rawRequest(
+      mainPort,
+      'PUT',
+      `/api/kitchen-stations/${stationId}`,
+      {
+        headers: authHeaders,
+        body: JSON.stringify({ is_active: { nested: true } }),
+      },
+    );
+    assertEqualOrThrow(
+      invalidActiveStation.status,
+      400,
+      'PUT /api/kitchen-stations/:id rejects object is_active with 400',
+    );
+
+    // 7. Repeated query parameters return 400 (never 500 SQLite array bind crash)
+    const repeatedQueryPaths = [
+      '/api/tables?status=available&status=occupied',
+      '/api/tables?floor=1&floor=2',
+      '/api/tables?section=patio&section=main',
+      '/api/tables?kitchen_station_id=a&kitchen_station_id=b',
+      '/api/categories?parent_id=a&parent_id=b',
+      '/api/products?category_id=a&category_id=b',
+      '/api/products?search=tea&search=coffee',
+      '/api/bills?status=paid&status=unpaid',
+      '/api/bills?order_id=1&order_id=2',
+      '/api/bills?customer_id=a&customer_id=b',
+      '/api/refunds?bill_id=1&bill_id=2',
+      '/api/orders?type=dine_in&type=takeaway',
+      '/api/orders?table_id=t1&table_id=t2',
+      '/api/kds/orders?station_id=s1&station_id=s2',
+    ];
+    for (const qPath of repeatedQueryPaths) {
+      const res = await rawRequest(mainPort, 'GET', qPath, { headers: authHeaders });
+      assertEqualOrThrow(
+        res.status,
+        400,
+        `GET ${qPath} returns 400 instead of 500 (got ${res.status}: ${res.text})`,
+      );
+    }
+
+    // 8. KDS WebSocket handles invalid JSON and non-object JSON cleanly
+    await new Promise<void>((resolve, reject) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${kdsPort}/kds`);
+      const timer = setTimeout(() => {
+        ws.terminate();
+        reject(new Error('KDS WS malformed-message test timed out'));
+      }, 5000);
+      const received: any[] = [];
+      let stage = 0;
+      ws.on('message', (data) => {
+        const msg = JSON.parse(data.toString());
+        received.push(msg);
+        if (stage === 0 && msg.type === 'connected') {
+          stage = 1;
+          ws.send(JSON.stringify({ type: 'auth', token: ownerToken }));
+        } else if (stage === 1 && msg.type === 'auth_success') {
+          stage = 2;
+          ws.send('{invalid-json');
+        } else if (stage === 2 && msg.type === 'error') {
+          stage = 3;
+          ws.send('null');
+        } else if (stage === 3 && msg.type === 'error') {
+          clearTimeout(timer);
+          ws.close();
+          resolve();
+        }
+      });
+      ws.on('error', (err) => {
+        clearTimeout(timer);
+        reject(err);
+      });
+    });
+
+    // 9. AI provider timeout -> 504, offline abort -> 400, array content parts -> extracted, empty -> 502
+    let aiMode: 'hang' | 'hang-body' | 'array-content' | 'empty-choices' | 'offline-midflight' =
+      'array-content';
+    mockAiServer = http.createServer((_req, res) => {
+      if (aiMode === 'hang') {
+        return; // deliberately never respond
+      }
+      if (aiMode === 'hang-body') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.write('{"choices":[');
+        return; // deliberately hang mid-body
+      }
+      if (aiMode === 'offline-midflight') {
+        setTimeout(() => notifyOfflineModeEnabled(), 20);
+        return;
+      }
+      if (aiMode === 'empty-choices') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ choices: [] }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          model: 'test-model',
+          choices: [
+            {
+              message: {
+                content: [
+                  { type: 'text', text: 'First line' },
+                  { type: 'text', text: 'Second line' },
+                ],
+              },
+            },
+          ],
+          usage: { prompt_tokens: 5, completion_tokens: 4, cost: 0 },
+        }),
+      );
+    });
+    await new Promise<void>((resolve) => mockAiServer!.listen(0, '127.0.0.1', resolve));
+    const aiPort = (mockAiServer.address() as net.AddressInfo).port;
+    const provider = new OpenAiCompatibleProvider('local', `http://127.0.0.1:${aiPort}/v1`, '');
+
+    // 9a. Array content parts
+    aiMode = 'array-content';
+    const arrayReply = await provider.chat({
+      messages: [{ role: 'user', content: 'Hello' }],
+      model: 'test-model',
+    });
+    assertEqualOrThrow(
+      arrayReply.text,
+      'First line\nSecond line',
+      'OpenAiCompatibleProvider extracts structured array content parts',
+    );
+
+    // 9b. Empty choices -> 502 AiError
+    aiMode = 'empty-choices';
+    let emptyErr: any = null;
+    try {
+      await provider.chat({
+        messages: [{ role: 'user', content: 'Hello' }],
+        model: 'test-model',
+      });
+    } catch (err) {
+      emptyErr = err;
+    }
+    assertEqualOrThrow(
+      emptyErr?.statusCode,
+      502,
+      'OpenAiCompatibleProvider rejects empty response with 502',
+    );
+
+    // 9c. Timeout before headers -> 504 (not 499 cancelled)
+    aiMode = 'hang';
+    let timeoutErr: any = null;
+    try {
+      await provider.chat({
+        messages: [{ role: 'user', content: 'Hello' }],
+        model: 'test-model',
+        timeoutMs: 80,
+      });
+    } catch (err) {
+      timeoutErr = err;
+    }
+    assertEqualOrThrow(
+      timeoutErr?.statusCode,
+      504,
+      `Provider header timeout returns 504 (got ${timeoutErr?.statusCode}: ${timeoutErr?.message})`,
+    );
+    assertOrThrow(
+      /timed out/i.test(String(timeoutErr?.message || '')),
+      'Provider timeout error message mentions timeout',
+    );
+
+    // 9d. Timeout mid-body -> 504 (not 502 closed early)
+    aiMode = 'hang-body';
+    let bodyTimeoutErr: any = null;
+    try {
+      await provider.chat({
+        messages: [{ role: 'user', content: 'Hello' }],
+        model: 'test-model',
+        timeoutMs: 80,
+      });
+    } catch (err) {
+      bodyTimeoutErr = err;
+    }
+    assertEqualOrThrow(
+      bodyTimeoutErr?.statusCode,
+      504,
+      `Provider mid-body timeout returns 504 (got ${bodyTimeoutErr?.statusCode}: ${bodyTimeoutErr?.message})`,
+    );
+
+    // 9e. Offline mode mid-flight -> 400 (not 499 cancelled)
+    aiMode = 'offline-midflight';
+    let offlineErr: any = null;
+    try {
+      await provider.chat({
+        messages: [{ role: 'user', content: 'Hello' }],
+        model: 'test-model',
+        timeoutMs: 2000,
+      });
+    } catch (err) {
+      offlineErr = err;
+    }
+    assertEqualOrThrow(
+      offlineErr?.statusCode,
+      400,
+      `Offline mode mid-flight returns 400 (got ${offlineErr?.statusCode}: ${offlineErr?.message})`,
+    );
+    assertOrThrow(
+      /offline mode/i.test(String(offlineErr?.message || '')),
+      'Offline mode mid-flight error mentions offline mode',
+    );
+
+    // 9f. Explicit client cancellation still returns 499
+    aiMode = 'hang';
+    const clientAbort = new AbortController();
+    setTimeout(() => clientAbort.abort(), 20);
+    let cancelErr: any = null;
+    try {
+      await provider.chat({
+        messages: [{ role: 'user', content: 'Hello' }],
+        model: 'test-model',
+        signal: clientAbort.signal,
+        timeoutMs: 2000,
+      });
+    } catch (err) {
+      cancelErr = err;
+    }
+    assertEqualOrThrow(
+      cancelErr?.statusCode,
+      499,
+      `Client abort returns 499 (got ${cancelErr?.statusCode}: ${cancelErr?.message})`,
+    );
+
+    // 10. DevEx: dev-server.js gives actionable error when dist/ is missing
+    const devServerFixture = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-dev-server-nodist-'));
+    try {
+      const copiedDevServer = path.join(devServerFixture, 'dev-server.js');
+      fs.copyFileSync(path.join(rootDir, 'dev-server.js'), copiedDevServer);
+      const res = spawnSync(process.execPath, [copiedDevServer], {
+        cwd: devServerFixture,
+        encoding: 'utf8',
+      });
+      assertEqualOrThrow(res.status, 1, 'dev-server.js exits 1 when dist/ is missing');
+      assertOrThrow(
+        /npm run build/i.test(res.stderr),
+        `dev-server.js prints actionable npm run build hint (got: ${res.stderr})`,
+      );
+      assertOrThrow(
+        !/MODULE_NOT_FOUND/.test(res.stderr),
+        'dev-server.js does not dump raw MODULE_NOT_FOUND stack trace',
+      );
+    } finally {
+      fs.rmSync(devServerFixture, { recursive: true, force: true });
+    }
+
+    // 11. DevEx: kill-ports.js WMIC flag has no erroneous space
+    const killPortsSrc = fs.readFileSync(path.join(rootDir, 'kill-ports.js'), 'utf8');
+    assertOrThrow(
+      !/get CommandLine \/ value/.test(killPortsSrc),
+      'kill-ports.js must use /value (not "/ value") for Windows wmic',
+    );
+
+    console.log('✅ All touchpoints API & DevEx regression tests passed');
+  } finally {
+    if (mockAiServer) {
+      await new Promise<void>((resolve) => mockAiServer!.close(() => resolve()));
+    }
+    if (serverAppStarted) await stopServerApp();
+    if (kdsStarted) await stopKdsServer();
+    if (mainStarted) await stopServer();
+    closeDatabase();
+    fs.rmSync(testDir, { recursive: true, force: true });
+  }
+}
+
+run().catch((err) => {
+  console.error('❌ Touchpoints API & DevEx test failed:', err);
+  process.exit(1);
+});

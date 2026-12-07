@@ -48,6 +48,7 @@ import {
   revokeToken,
 } from './middleware/security';
 import { getServerPort } from './server';
+import { getAppVersion } from './server-state';
 import {
   getDefaultServerAppPort,
   getServerAppPort as getActiveServerAppPort,
@@ -250,7 +251,7 @@ export function startServerApp(): Promise<void> {
         status: 'ok',
         service: 'Flo Server App',
         demo: isDemoMode(),
-        version: '1.0.0',
+        version: getAppVersion(),
         timestamp: new Date().toISOString(),
       });
     });
@@ -304,7 +305,7 @@ export function startServerApp(): Promise<void> {
 
         const email = normalizeEmail(req.body?.email);
         const { password, remember_me } = req.body;
-        if (!email || !password)
+        if (!email || typeof password !== 'string' || !password)
           return res.status(400).json({ error: 'Email and password required' });
 
         const db = getDatabase();
@@ -664,6 +665,11 @@ export function startServerApp(): Promise<void> {
       },
     );
 
+    // Ensure unknown /api/* paths return structured JSON 404 before static SPA fallback.
+    app.use('/api', (_req: Request, res: Response) => {
+      res.status(404).json({ error: 'Not found' });
+    });
+
     const staticDir = getStaticDir();
     if (staticDir) {
       console.log(`[Server App] Serving static files from: ${staticDir}`);
@@ -705,10 +711,29 @@ export function startServerApp(): Promise<void> {
       });
     }
 
-    app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
-      console.error('[Server App] Error:', err);
-      res.status(500).json({ error: 'Internal server error' });
-    });
+    app.use(
+      (
+        err: Error & { status?: number; type?: string },
+        _req: Request,
+        res: Response,
+        _next: NextFunction,
+      ) => {
+        if (err.type === 'entity.parse.failed') {
+          res.status(400).json({ error: 'Malformed JSON request body' });
+          return;
+        }
+        const status =
+          typeof err.status === 'number' && err.status >= 400 && err.status < 500
+            ? err.status
+            : 500;
+        if (status >= 500) {
+          console.error('[Server App] Error:', err);
+        }
+        res
+          .status(status)
+          .json({ error: status >= 500 ? 'Internal server error' : err.message || 'Client error' });
+      },
+    );
 
     const baseServerAppPort = parseInt(process.env.SERVER_APP_PORT || String(SERVER_APP_PORT), 10);
     let currentPort = baseServerAppPort;

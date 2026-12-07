@@ -1221,18 +1221,28 @@ router.get('/', requirePermission('catalog.view'), (req: Request, res: Response)
       WHERE p.deleted_at IS NULL`;
     const params: any[] = [];
 
-    if (req.query.category_id) {
-      query += ' AND p.category_id = ?';
-      params.push(req.query.category_id);
+    if (req.query.category_id !== undefined) {
+      if (typeof req.query.category_id !== 'string') {
+        return res.status(400).json({ error: 'category_id must be a single string value' });
+      }
+      if (req.query.category_id) {
+        query += ' AND p.category_id = ?';
+        params.push(req.query.category_id);
+      }
     }
     if (activeOnly) {
       query +=
         " AND p.is_active = 1 AND (NULLIF(TRIM(p.category_id), '') IS NULL OR c.id IN (SELECT id FROM active_categories))";
     }
-    if (req.query.search) {
-      query += ' AND (p.name LIKE ? OR p.sku LIKE ?)';
-      const searchTerm = `%${req.query.search}%`;
-      params.push(searchTerm, searchTerm);
+    if (req.query.search !== undefined) {
+      if (typeof req.query.search !== 'string') {
+        return res.status(400).json({ error: 'search must be a single string value' });
+      }
+      if (req.query.search) {
+        query += ' AND (p.name LIKE ? OR p.sku LIKE ?)';
+        const searchTerm = `%${req.query.search}%`;
+        params.push(searchTerm, searchTerm);
+      }
     }
     if (req.query.barcode) {
       // Exact match — this is the scan-to-lookup path, not a fuzzy search.

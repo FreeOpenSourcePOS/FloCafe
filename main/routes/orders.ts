@@ -806,18 +806,22 @@ router.get(
           params.push(...statuses);
         }
       }
-      if (boardStatuses === null && req.query.type) {
-        const typeValues =
-          typeof req.query.type === 'string' ? req.query.type.split(',').filter(Boolean) : [];
-        if (typeValues.length === 1) {
-          wheres.push('orders.type = ?');
-          params.push(typeValues[0]);
-        } else if (typeValues.length > 1) {
-          wheres.push(`orders.type IN (${typeValues.map(() => '?').join(',')})`);
-          params.push(...typeValues);
-        } else {
-          wheres.push('orders.type = ?');
-          params.push(req.query.type);
+      if (boardStatuses === null && req.query.type !== undefined) {
+        if (typeof req.query.type !== 'string') {
+          return res.status(400).json({ error: 'type must be a single string value' });
+        }
+        if (req.query.type) {
+          const typeValues = req.query.type.split(',').filter(Boolean);
+          if (typeValues.length === 1) {
+            wheres.push('orders.type = ?');
+            params.push(typeValues[0]);
+          } else if (typeValues.length > 1) {
+            wheres.push(`orders.type IN (${typeValues.map(() => '?').join(',')})`);
+            params.push(...typeValues);
+          } else {
+            wheres.push('orders.type = ?');
+            params.push(req.query.type);
+          }
         }
       }
       const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
@@ -908,9 +912,14 @@ router.get(
           params.push(utcDayBounds(endDate)[1]);
         }
       }
-      if (req.query.table_id) {
-        wheres.push('orders.table_id = ?');
-        params.push(req.query.table_id);
+      if (req.query.table_id !== undefined) {
+        if (typeof req.query.table_id !== 'string') {
+          return res.status(400).json({ error: 'table_id must be a single string value' });
+        }
+        if (req.query.table_id) {
+          wheres.push('orders.table_id = ?');
+          params.push(req.query.table_id);
+        }
       }
       // Cursor pagination: `before` / `after` are ORDER BY keys (created_at),
       // composed with `id` to break ties when many orders share a second.

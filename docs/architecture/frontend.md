@@ -843,8 +843,8 @@ frontend/src/
 │   │   HealthCheckDialog, InitializeDatabaseDialog, LocalePreferencesPanel,
 │   │   MasterPinPrompt, PaymentMethodsSettings, PermissionAuditLog,
 │   │   SoundsSettingsTab,
-│   │   PermissionMatrix, PrintersSettingsTab, SettingsTabShell,
-│   │   TaxConfigurationPanel, Toggle, WhatsAppEnableCard
+│   │   PermissionMatrix, PrintersSettingsTab, SettingsSectionCard,
+│   │   SettingsTabShell, TaxConfigurationPanel, Toggle, WhatsAppEnableCard
 │   ├── support/                The support hub: SupportTicketForm, DiagnosticsPanel; Support FloCafe (donation button, dialog, cards)
 │   ├── tables/                 Floorplan editor, table move modal, table turnover badge
 │   ├── ui/                     shadcn/ui primitives

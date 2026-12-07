@@ -59,17 +59,23 @@ auto-accept switches (clearing the provider with Pay now off deletes the stored 
 always settled on a bill, refunded, or flagged `needs_attention`; no path may leave it unaccounted for.
 Pay now first requires a usable hosted checkout (`pay_now_unavailable` otherwise, before any inbox
 order exists). It creates one open checkout per inbox entry for the quote the POS computed; concurrent
-requests share it. A retry after a failed or expired attempt is a new attempt with its own reference
+requests share it, while opening a checkout is refused (`payment_not_open`, re-checked inside the
+transaction) if another `pending`, `succeeded`, `refunded`, or `needs_attention` attempt (including
+a manual-confirm attempt) already exists on the inbox entry. A retry after a failed or expired attempt is a new attempt with its own reference
 (`flo-<id>`, `flo-<id>-2`, ...), quote, expiry and status, and a late payment on an older attempt is
 still matched to its row. A webhook is verified by the adapter, deduplicated by provider
 event id, and never trusted directly: the adapter then fetches the provider's status for the stored
 provider reference. A paid status whose amount or currency differs from the quote moves the attempt
 and inbox entry to `needs_attention` and never auto-accepts. A paid attempt is not downgraded by a
-late pending, failed, or expired event. Statuses are applied with the row re-read inside the same
+late pending, failed, or expired event; a provider `refunded` status on a `succeeded` attempt flags
+`needs_attention` (`refunded_after_accept`) if the order was already accepted, or audits
+`online_payment.refunded` and returns a `pending_review` entry to `pay_later` (or `paid` if another
+paid attempt exists) when no attempt still needs attention. Statuses are applied with the row re-read inside the same
 transaction. A verified payment on an order that was rejected or expired is refunded (see Refunds); one
-that repeats another paid attempt, or whose amount differs, is flagged `needs_attention`.
+that repeats another `succeeded`, `refunded`, or `needs_attention` attempt, or whose amount differs, is flagged `needs_attention`.
 
-Accepting the inbox entry records the payment through the normal bill payment route with the managed
+Accepting a `paid` inbox entry requires a verified `succeeded` attempt (`payment_not_open`
+otherwise), and records the payment through the normal bill payment route with the managed
 "Online payment" method, the provider reference as `transaction_id`, and a channel actor. If the
 paid amount no longer equals the current quote, acceptance is refused with `paid_total_changed`
 before any POS order exists, and rejecting the entry refunds the customer. If the bill total still
@@ -105,7 +111,8 @@ provider.
 Staff see `manual_refund_required` and a failing refund as the order's `payment_state`
 `needs_attention`: a red warning on the order's card, including under Recent for rejected and expired
 orders, and on top of the inbox page while any order needs attention (`payments_attention` in the
-summary). The warning clears when the refund completes.
+summary). The warning clears when the refund completes and no other attempt on the inbox entry still
+needs attention.
 
 One reconciliation pass expires abandoned checkouts, re-fetches open references and closed ones from
 the last day, then retries recorded refunds. It runs at startup, when the gateway connects, and every
@@ -156,7 +163,12 @@ currency matches, and Demo mode offers no manual method.
    the normal bill payment route as "Online payment" with the reference as `transaction_id`, the
    attempt id as the idempotency key, and the audit actor `channel:manual`. When the order is
    already accepted it is recorded immediately, provided its bill exists. Not received closes the
-   attempt and the order continues as pay later.
+   attempt and the order continues as pay later. Starting a manual payment is refused
+   (`payment_not_open`) while any `pending`, `succeeded`, `refunded`, or `needs_attention` attempt
+   already exists on the inbox entry; resuming, claiming, or confirming an open manual attempt is
+   refused (`payment_not_open`) if another `succeeded`, `refunded`, or `needs_attention` attempt
+   exists, and confirming or declining returns `in_progress` while an accept or reject decision is
+   running on that order.
 
 Rejecting or expiring an order closes an open manual attempt and charges nothing. Rejecting an
 order whose payment was already confirmed flags a manual refund; no provider is called. The

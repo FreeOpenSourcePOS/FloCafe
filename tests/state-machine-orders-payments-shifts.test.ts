@@ -664,10 +664,7 @@ async function main() {
     // SM-5g: createOnlineCheckout refuses resuming pending attempt when earlier expired attempt succeeded
     const ordG = (await receiveQrOrder()).order;
     await lifecycle.createOnlineCheckout(ordG.id);
-    run(
-      "UPDATE online_payment_attempts SET status = 'expired' WHERE id = ?",
-      `flo-${ordG.id}`,
-    );
+    run("UPDATE online_payment_attempts SET status = 'expired' WHERE id = ?", `flo-${ordG.id}`);
     await lifecycle.createOnlineCheckout(ordG.id);
     await lifecycle.processOnlinePaymentWebhook(
       simulatorWebhook(`flo-${ordG.id}`, `ev-g-late`, 'succeeded'),

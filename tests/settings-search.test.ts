@@ -325,4 +325,130 @@ const enTranslators = createTranslatorsForLocale(enBundle);
   assert.ok(esResults.some((r) => r.id === 'loyalty-program'));
 }
 
+// 6. Lazy-loaded Settings tab boundary and data-setting-section coverage
+{
+  const settingsPagePath = path.join(ROOT, 'frontend/src/app/(dashboard)/settings/page.tsx');
+  const settingsPageSource = fs.readFileSync(settingsPagePath, 'utf8');
+
+  assert.match(
+    settingsPageSource,
+    /import\s*\{[^}]*\bGeneralSettingsTab\b[^}]*\}\s*from\s*['"]@\/components\/settings\/GeneralSettingsTab['"]/,
+    'GeneralSettingsTab must stay eagerly imported for the default /settings tab',
+  );
+
+  const lazyComponents = [
+    'AboutSettingsTab',
+    'AccountSettingsTab',
+    'AiSettingsTab',
+    'AppearanceSettingsTab',
+    'CountersSettingsTab',
+    'CurrencyResetDialog',
+    'CustomersSettingsTab',
+    'DatabaseSettingsTab',
+    'DemoSettingsTab',
+    'DiscountsSettingsTab',
+    'HealthCheckDialog',
+    'InitializeDatabaseDialog',
+    'IntegrationsSettingsTab',
+    'InvoiceDesigner',
+    'KdsSettingsTab',
+    'KitchenStationsSettingsTab',
+    'LoyaltySettingsTab',
+    'MasterPinPrompt',
+    'MobileAccessSettingsTab',
+    'OnlineOrderingSettingsTab',
+    'PaymentMethodsSettings',
+    'PosWorkflowSettingsTab',
+    'PrintersSettingsTab',
+    'PrivacySettingsTab',
+    'QrMenuSettingsTab',
+    'ServerAppSettingsTab',
+    'SoundsSettingsTab',
+    'TaxConfigurationPanel',
+    'UpdatesSettingsTab',
+    'WhatsAppEnableCard',
+  ];
+
+  for (const name of lazyComponents) {
+    assert.doesNotMatch(
+      settingsPageSource,
+      new RegExp(
+        `import\\s+(?:${name}|\\{[^}]*\\b${name}\\b[^}]*\\})\\s+from\\s+['"]@\\/components\\/settings\\/`,
+      ),
+      `${name} must not be statically value-imported by settings/page.tsx`,
+    );
+    assert.match(
+      settingsPageSource,
+      new RegExp(
+        `const\\s+${name}\\s*=\\s*dynamic\\([\\s\\S]*?@\\/components\\/settings\\/${name}[\\s\\S]*?ssr:\\s*false`,
+      ),
+      `${name} must be lazy-loaded via next/dynamic with ssr: false`,
+    );
+  }
+
+  assert.match(
+    settingsPageSource,
+    /\{printersTabVisited\s*&&\s*\(\s*<PrintersSettingsTab\b/,
+    'PrintersSettingsTab must stay gated behind printersTabVisited so initial /settings load skips its chunk',
+  );
+
+  const collectTsxFiles = (dir: string, out: string[] = []): string[] => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) collectTsxFiles(full, out);
+      else if (entry.name.endsWith('.tsx')) out.push(full);
+    }
+    return out;
+  };
+
+  const sectionFiles = [
+    settingsPagePath,
+    ...collectTsxFiles(path.join(ROOT, 'frontend/src/components/settings')),
+    ...collectTsxFiles(path.join(ROOT, 'frontend/src/components/onboarding')),
+  ];
+  const declaredSections = new Set<string>();
+  for (const file of sectionFiles) {
+    const content = fs.readFileSync(file, 'utf8');
+    for (const match of content.matchAll(/data-setting-section="([^"]+)"/g)) {
+      declaredSections.add(match[1]);
+    }
+  }
+  const expectedExtractedSections = [
+    'about-flocafe',
+    'account-contact-email',
+    'account-details',
+    'appearance-theme',
+    'cloud-privacy-controls',
+    'discount-limits',
+    'floadmin-reporting',
+    'kds-default-view',
+    'kds-enable',
+    'kds-pairing',
+    'kds-require-delivered',
+    'kitchen-stations',
+    'loyalty-program',
+    'more-apps',
+    'orders-layout',
+    'pos-auto-lock',
+    'pos-display',
+    'pos-pairing',
+    'pos-scheduled-orders',
+    'pos-sorting',
+    'pos-workflow',
+    'privacy-telemetry',
+    'revflo-mobile',
+    'server-app-enable',
+    'server-app-pairing',
+    'server-app-printing',
+    'software-updates',
+    'whatsapp-integration',
+  ];
+  for (const sectionId of expectedExtractedSections) {
+    assert.ok(
+      declaredSections.has(sectionId),
+      `Expected extracted Settings section "${sectionId}" to preserve its data-setting-section attribute`,
+    );
+  }
+}
+
 console.log('✓ settings-search unit tests passed');

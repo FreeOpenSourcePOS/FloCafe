@@ -49,7 +49,7 @@ assert.match(
   'WhatsApp enable heading uses theme foreground',
 );
 
-const settings = source('frontend/src/app/(dashboard)/settings/page.tsx');
+const settings = source('frontend/src/components/settings/UpdatesSettingsTab.tsx');
 assert.match(
   settings,
   /dark:bg-yellow-950\/50 dark:border-yellow-800/,

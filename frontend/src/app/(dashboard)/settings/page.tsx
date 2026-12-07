@@ -9,6 +9,7 @@ import {
   useCallback,
   useSyncExternalStore,
 } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuthStore } from '@/store/auth';
@@ -19,20 +20,10 @@ import {
 } from '@/store/cloud-attention';
 import {
   usePosSettingsStore,
-  normalizeAutoLockMinutesValue,
   resolveSavedTablesRequired,
   type BillTemplate,
 } from '@/store/pos-settings';
 import { normalizePosFloorLayout, normalizePosHomeView } from '@/lib/pos-home-view';
-import { clearKdsThemeOverride } from '@/lib/i18n/server-language';
-import { useThemeMode, type ThemeMode } from '@/store/theme';
-import { useOrdersLayoutPreference } from '@/hooks/useOrdersLayout';
-import { usePosSortPreference } from '@/hooks/usePosSort';
-import { POS_CATEGORY_SORTS, POS_ITEM_SORTS } from '@/lib/pos-sort';
-import { AccentThemePicker } from '@/components/layout/AccentTheme';
-import { CustomerDisplayCard } from '@/components/settings/CustomerDisplayCard';
-import { SecureNetworkCard } from '@/components/settings/SecureNetworkCard';
-import { ConnectCard } from '@/components/settings/ConnectCard';
 import type {
   KotLanguagePolicy,
   PrimaryLanguageSelection,
@@ -45,41 +36,8 @@ import {
   parseStoredReceiptLanguagePolicy,
 } from '@/lib/print-language-policies';
 import { usePrinterStore } from '@/hooks/usePrinter';
-import {
-  Settings,
-  Monitor,
-  Users,
-  Gift,
-  Info,
-  Lock,
-  Smartphone,
-  RefreshCw,
-  Check,
-  Trash2,
-  Plus,
-  ChefHat,
-  QrCode,
-  CheckCircle2,
-  Cloud,
-  CloudOff,
-  Percent,
-  AlertTriangle,
-  SunMoon,
-  ArrowUpDown,
-  LayoutPanelTop,
-  Search,
-  X,
-} from 'lucide-react';
+import { Settings, Lock, Search, X } from 'lucide-react';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import api from '@/lib/api';
 import type { ProductAnalyticsLevel } from '@/components/analytics/ProductAnalyticsDialog';
@@ -87,68 +45,176 @@ import axios from 'axios';
 import toast from 'react-hot-toast';
 import { normalizeOptionalPhone } from '@/lib/phone';
 import { useConfirm } from '@/hooks/use-confirm';
-import { MasterPinPrompt } from '@/components/settings/MasterPinPrompt';
-import AutoUpdateCheckToggle from '@/components/settings/AutoUpdateCheckToggle';
-import BetaChannelToggle from '@/components/settings/BetaChannelToggle';
-import { OfflineModeCard } from '@/components/settings/OfflineModeCard';
-import { HealthCheckDialog } from '@/components/settings/HealthCheckDialog';
-import { InitializeDatabaseDialog } from '@/components/settings/InitializeDatabaseDialog';
-import { CurrencyResetDialog } from '@/components/settings/CurrencyResetDialog';
-import { WhatsAppEnableCard } from '@/components/settings/WhatsAppEnableCard';
-import { TaxConfigurationPanel } from '@/components/settings/TaxConfigurationPanel';
-import { PaymentMethodsSettings } from '@/components/settings/PaymentMethodsSettings';
-import { ChargesSettingsCard } from '@/components/settings/ChargesSettingsCard';
+// Kept eager so the default Store Details tab renders without an extra chunk waterfall.
 import {
   GeneralSettingsTab,
   type BusinessForm,
   type InvoiceResetPeriod,
   type OrderNumberForm,
 } from '@/components/settings/GeneralSettingsTab';
-import {
-  PrintersSettingsTab,
-  type BillTemplateForm,
-  type HwPrinter,
-  type PrintingForm,
-  type TemplateCard,
+import type {
+  BillTemplateForm,
+  HwPrinter,
+  PrintingForm,
+  TemplateCard,
 } from '@/components/settings/PrintersSettingsTab';
-import {
-  DatabaseSettingsTab,
-  type BackupInfo,
-  type GoogleDriveStatus,
-  type GoogleDriveDestination,
-  type GoogleDriveRemoteBackup,
-  type ImportPayload,
-  type MasterPinStatus,
-  type PinGate,
+import type {
+  BackupInfo,
+  GoogleDriveStatus,
+  GoogleDriveDestination,
+  GoogleDriveRemoteBackup,
+  ImportPayload,
+  MasterPinStatus,
+  PinGate,
 } from '@/components/settings/DatabaseSettingsTab';
-import { Toggle } from '@/components/settings/Toggle';
+import type { MoreApp } from '@/components/settings/AboutSettingsTab';
+import type { CloudAccountData } from '@/components/settings/AccountSettingsTab';
+import type { NetworkPairingInfo } from '@/components/settings/KdsSettingsTab';
+import type {
+  CategoryOption,
+  KitchenStation,
+  StaffOption,
+} from '@/components/settings/KitchenStationsSettingsTab';
+import type { RefundManagerWindow } from '@/components/settings/PosWorkflowSettingsTab';
 import {
-  SettingsControlRow,
   SettingsSectionCard,
   SettingsSectionHeader,
 } from '@/components/settings/SettingsSectionCard';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
-import { SupportFloCafeCard } from '@/components/support/SupportFloCafe';
-import { QrMenuSettingsTab } from '@/components/settings/QrMenuSettingsTab';
-import { CountersSettingsTab } from '@/components/settings/CountersSettingsTab';
-import { CustomersSettingsTab } from '@/components/settings/CustomersSettingsTab';
-import { InvoiceDesigner } from '@/components/settings/InvoiceDesigner';
+import { SettingsTabSkeleton } from '@/components/settings/SettingsTabSkeleton';
 import type { HealthCheckReport } from '@/types/electron';
 import { useTranslations } from 'use-intl';
-import { Ltr } from '@/components/layout/Ltr';
-import { useFormatDate } from '@/hooks/useFormatDate';
-import { useUpdateStatus } from '@/hooks/useUpdateStatus';
 import { tenantCan } from '@/lib/permissions';
 import { searchSettingsCatalog, type SettingsSearchResult } from '@/lib/settings-search';
 import { isDemoMode, subscribeDemoMode } from '@/lib/demo';
 import { canUseOnboardingForTenant, getServerDemoMode } from '@/lib/onboarding';
-import SoundsSettingsTab from '@/components/settings/SoundsSettingsTab';
-import { RemovalDialog, type RemovalTarget } from '@/components/removal/RemovalDialog';
-import { ArchivedButton } from '@/components/removal/ArchivedButton';
-import DemoSettingsTab from '@/components/settings/DemoSettingsTab';
-import AiSettingsTab from '@/components/settings/AiSettingsTab';
-import IntegrationsSettingsTab from '@/components/settings/IntegrationsSettingsTab';
-import OnlineOrderingSettingsTab from '@/components/settings/OnlineOrderingSettingsTab';
+
+const renderTabLoading = () => <SettingsTabSkeleton />;
+
+const PaymentMethodsSettings = dynamic(
+  () =>
+    import('@/components/settings/PaymentMethodsSettings').then((m) => m.PaymentMethodsSettings),
+  { ssr: false, loading: renderTabLoading },
+);
+const AppearanceSettingsTab = dynamic(() => import('@/components/settings/AppearanceSettingsTab'), {
+  ssr: false,
+  loading: renderTabLoading,
+});
+const TaxConfigurationPanel = dynamic(
+  () => import('@/components/settings/TaxConfigurationPanel').then((m) => m.TaxConfigurationPanel),
+  { ssr: false, loading: renderTabLoading },
+);
+const PosWorkflowSettingsTab = dynamic(
+  () => import('@/components/settings/PosWorkflowSettingsTab'),
+  { ssr: false, loading: renderTabLoading },
+);
+const KitchenStationsSettingsTab = dynamic(
+  () => import('@/components/settings/KitchenStationsSettingsTab'),
+  { ssr: false, loading: renderTabLoading },
+);
+const QrMenuSettingsTab = dynamic(
+  () => import('@/components/settings/QrMenuSettingsTab').then((m) => m.QrMenuSettingsTab),
+  { ssr: false, loading: renderTabLoading },
+);
+const CountersSettingsTab = dynamic(
+  () => import('@/components/settings/CountersSettingsTab').then((m) => m.CountersSettingsTab),
+  { ssr: false, loading: renderTabLoading },
+);
+const KdsSettingsTab = dynamic(() => import('@/components/settings/KdsSettingsTab'), {
+  ssr: false,
+  loading: renderTabLoading,
+});
+const ServerAppSettingsTab = dynamic(() => import('@/components/settings/ServerAppSettingsTab'), {
+  ssr: false,
+  loading: renderTabLoading,
+});
+const CustomersSettingsTab = dynamic(
+  () => import('@/components/settings/CustomersSettingsTab').then((m) => m.CustomersSettingsTab),
+  { ssr: false, loading: renderTabLoading },
+);
+const LoyaltySettingsTab = dynamic(() => import('@/components/settings/LoyaltySettingsTab'), {
+  ssr: false,
+  loading: renderTabLoading,
+});
+const DiscountsSettingsTab = dynamic(() => import('@/components/settings/DiscountsSettingsTab'), {
+  ssr: false,
+  loading: renderTabLoading,
+});
+const AccountSettingsTab = dynamic(() => import('@/components/settings/AccountSettingsTab'), {
+  ssr: false,
+  loading: renderTabLoading,
+});
+const PrivacySettingsTab = dynamic(() => import('@/components/settings/PrivacySettingsTab'), {
+  ssr: false,
+  loading: renderTabLoading,
+});
+const IntegrationsSettingsTab = dynamic(
+  () => import('@/components/settings/IntegrationsSettingsTab'),
+  { ssr: false, loading: renderTabLoading },
+);
+const OnlineOrderingSettingsTab = dynamic(
+  () => import('@/components/settings/OnlineOrderingSettingsTab'),
+  { ssr: false, loading: renderTabLoading },
+);
+const DemoSettingsTab = dynamic(() => import('@/components/settings/DemoSettingsTab'), {
+  ssr: false,
+  loading: renderTabLoading,
+});
+const AiSettingsTab = dynamic(() => import('@/components/settings/AiSettingsTab'), {
+  ssr: false,
+  loading: renderTabLoading,
+});
+const SoundsSettingsTab = dynamic(() => import('@/components/settings/SoundsSettingsTab'), {
+  ssr: false,
+  loading: renderTabLoading,
+});
+const PrintersSettingsTab = dynamic(
+  () => import('@/components/settings/PrintersSettingsTab').then((m) => m.PrintersSettingsTab),
+  { ssr: false, loading: renderTabLoading },
+);
+const DatabaseSettingsTab = dynamic(
+  () => import('@/components/settings/DatabaseSettingsTab').then((m) => m.DatabaseSettingsTab),
+  { ssr: false, loading: renderTabLoading },
+);
+const MobileAccessSettingsTab = dynamic(
+  () => import('@/components/settings/MobileAccessSettingsTab'),
+  { ssr: false, loading: renderTabLoading },
+);
+const AboutSettingsTab = dynamic(() => import('@/components/settings/AboutSettingsTab'), {
+  ssr: false,
+  loading: renderTabLoading,
+});
+const UpdatesSettingsTab = dynamic(() => import('@/components/settings/UpdatesSettingsTab'), {
+  ssr: false,
+  loading: renderTabLoading,
+});
+const WhatsAppEnableCard = dynamic(
+  () => import('@/components/settings/WhatsAppEnableCard').then((m) => m.WhatsAppEnableCard),
+  { ssr: false },
+);
+const InvoiceDesigner = dynamic(
+  () => import('@/components/settings/InvoiceDesigner').then((m) => m.InvoiceDesigner),
+  { ssr: false },
+);
+const MasterPinPrompt = dynamic(
+  () => import('@/components/settings/MasterPinPrompt').then((m) => m.MasterPinPrompt),
+  { ssr: false },
+);
+const HealthCheckDialog = dynamic(
+  () => import('@/components/settings/HealthCheckDialog').then((m) => m.HealthCheckDialog),
+  { ssr: false },
+);
+const InitializeDatabaseDialog = dynamic(
+  () =>
+    import('@/components/settings/InitializeDatabaseDialog').then(
+      (m) => m.InitializeDatabaseDialog,
+    ),
+  { ssr: false },
+);
+const CurrencyResetDialog = dynamic(
+  () => import('@/components/settings/CurrencyResetDialog').then((m) => m.CurrencyResetDialog),
+  { ssr: false },
+);
 
 const HIGHLIGHT_CLASSES = ['ring-2', 'ring-brand', 'ring-offset-2', 'transition-all'] as const;
 
@@ -322,127 +388,6 @@ function SettingsNavItem({
   );
 }
 
-function KdsDefaultViewCard({ canManage = true }: { canManage?: boolean } = {}) {
-  const t = useTranslations('settings');
-  const tCommon = useTranslations('common');
-  const [view, setView] = useState<'tabs' | 'kanban'>('kanban');
-  const [savedView, setSavedView] = useState<'tabs' | 'kanban'>('kanban');
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    api
-      .get('/settings/kds', { signal: controller.signal })
-      .then((res) => {
-        if (controller.signal.aborted) return;
-        const v = res.data?.kds_default_view === 'tabs' ? 'tabs' : 'kanban';
-        setView(v);
-        setSavedView(v);
-      })
-      .catch(() => {});
-    return () => controller.abort();
-  }, []);
-
-  const dirty = view !== savedView;
-
-  async function save() {
-    if (!canManage) return;
-    setSaving(true);
-    try {
-      const { data } = await api.put('/settings/kds', { kds_default_view: view });
-      const next = data?.kds_default_view === 'tabs' ? 'tabs' : 'kanban';
-      setSavedView(next);
-      setView(next);
-      try {
-        window.localStorage.setItem('kds_view_override', next);
-        window.dispatchEvent(new Event('kds_view_override_changed'));
-      } catch {
-        // Ignore localStorage failures in restricted browser contexts.
-      }
-      toast.success(t('kdsViewSaved'));
-    } catch {
-      toast.error(t('kdsViewSaveFailed'));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <SettingsSectionCard data-setting-section="kds-default-view">
-      <SettingsSectionHeader
-        icon={<Monitor size={20} />}
-        title={t('kdsDefaultView')}
-        description={t('kdsDefaultViewHint')}
-        className="mb-5"
-      />
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <button
-          type="button"
-          disabled={!canManage}
-          onClick={() => {
-            if (!canManage) return;
-            setView('tabs');
-          }}
-          className={`text-start rounded-lg border-2 px-4 py-3 transition disabled:opacity-60 disabled:cursor-not-allowed ${
-            view === 'tabs'
-              ? 'border-brand bg-brand/5'
-              : 'border-border hover:border-gray-300 dark:border-border'
-          }`}
-        >
-          <div className="flex items-center gap-2 mb-1">
-            <input
-              type="radio"
-              readOnly
-              disabled={!canManage}
-              checked={view === 'tabs'}
-              className="text-brand disabled:cursor-not-allowed"
-            />
-            <span className="font-medium text-foreground">{t('kdsDefaultViewTabs')}</span>
-          </div>
-          <p className="text-xs text-muted-foreground ms-6">{t('kdsDefaultViewTabsHint')}</p>
-        </button>
-        <button
-          type="button"
-          disabled={!canManage}
-          onClick={() => {
-            if (!canManage) return;
-            setView('kanban');
-          }}
-          className={`text-start rounded-lg border-2 px-4 py-3 transition disabled:opacity-60 disabled:cursor-not-allowed ${
-            view === 'kanban'
-              ? 'border-brand bg-brand/5'
-              : 'border-border hover:border-gray-300 dark:border-border'
-          }`}
-        >
-          <div className="flex items-center gap-2 mb-1">
-            <input
-              type="radio"
-              readOnly
-              disabled={!canManage}
-              checked={view === 'kanban'}
-              className="text-brand disabled:cursor-not-allowed"
-            />
-            <span className="font-medium text-foreground">{t('kdsDefaultViewKanban')}</span>
-          </div>
-          <p className="text-xs text-muted-foreground ms-6">{t('kdsDefaultViewKanbanHint')}</p>
-        </button>
-      </div>
-
-      <div className="flex justify-end mt-5 pt-4 border-t border-border">
-        <button
-          type="button"
-          onClick={save}
-          disabled={!canManage || !dirty || saving}
-          className="px-4 py-2 bg-brand text-white rounded-lg hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed font-medium text-sm"
-        >
-          {saving ? tCommon('saving') : tCommon('save')}
-        </button>
-      </div>
-    </SettingsSectionCard>
-  );
-}
-
 export default function SettingsPage() {
   const router = useRouter();
   const { currentTenant, user, updateCurrentTenant } = useAuthStore();
@@ -465,7 +410,6 @@ export default function SettingsPage() {
   const tOnboarding = useTranslations('onboarding');
   const demoMode = useSyncExternalStore(subscribeDemoMode, isDemoMode, getServerDemoMode);
   const canViewOnboarding = canUseOnboardingForTenant(currentTenant, demoMode);
-  const { formatTime, formatDateTime } = useFormatDate();
   const isAdmin = tenantCan(currentTenant, 'settings.manage');
   const isOwner = tenantCan(currentTenant, 'cloud.account.manage');
   const canManageRefundPolicy = currentTenant?.role === 'owner' && isAdmin;
@@ -499,7 +443,6 @@ export default function SettingsPage() {
   const hasStoreAttentionForTenant =
     currentTenant?.id != null && cloudAttentionTenantId === currentTenant.id;
   const { confirm, ConfirmDialog } = useConfirm();
-  const [stationRemoval, setStationRemoval] = useState<RemovalTarget | null>(null);
 
   const [loyaltyEnabled, setLoyaltyEnabled] = useState(false);
   const [savedLoyaltyEnabled, setSavedLoyaltyEnabled] = useState(false);
@@ -541,8 +484,11 @@ export default function SettingsPage() {
         : requestedTabParam;
   const requestedAction = searchParams?.get('action');
   // Deep-link query param state for active tab and database actions.
-  const [activeTab, setActiveTab] = useState(
-    requestedTab === 'ai' && !canManageAi ? 'store' : requestedTab,
+  const initialTab = requestedTab === 'ai' && !canManageAi ? 'store' : requestedTab;
+  const [activeTab, setActiveTab] = useState(initialTab);
+  // Keep PrintersSettingsTab mounted after first visit so in-progress printer drafts survive tab switches.
+  const [printersTabVisited, setPrintersTabVisited] = useState(
+    () => initialTab === 'receipts-printers',
   );
   const activeTabRef = useRef(activeTab);
   const currentTenantIdRef = useRef<number | null>(currentTenant?.id ?? null);
@@ -647,57 +593,6 @@ export default function SettingsPage() {
   const [savingAllSettings, setSavingAllSettings] = useState(false);
   const [saveAllHydrationRun, setSaveAllHydrationRun] = useState(0);
   const savingAllSettingsInFlight = useRef(false);
-  const autoLockSaveGenRef = useRef(0);
-
-  const themeMode = useThemeMode((s) => s.mode);
-  const { layout: ordersLayout, save: saveOrdersLayout } = useOrdersLayoutPreference();
-  const { categorySort, itemSort, save: savePosSort } = usePosSortPreference();
-  const setThemeMode = useThemeMode((s) => s.setMode);
-  const markUserSelectedTheme = useThemeMode((s) => s.markUserSelected);
-
-  // Last persisted theme value used as rollback target on failed saves.
-  const lastCommitted = useRef<ThemeMode>('system');
-  // Set the moment the user touches a control; hydration must not clobber a
-  // later user choice with the stale DB row.
-  const userTouched = useRef(false);
-  // Hydration may race an in-flight save; seq snapshots order the winner.
-  const saveSeq = useRef(0);
-  // Armed when a save fails outright; the next hydration applies server truth.
-  const needsServerTruth = useRef(false);
-  const [savingTheme, setSavingTheme] = useState(false);
-
-  // Optimistically updates theme store and rolls back on API failure.
-  const saveThemeMode = async (next: ThemeMode) => {
-    if (!isAdmin || savingTheme) return;
-    const previous = lastCommitted.current;
-    const seq = ++saveSeq.current;
-    userTouched.current = true;
-    setSavingTheme(true);
-    markUserSelectedTheme();
-    setThemeMode(next);
-    try {
-      await api.put('/settings/theme_mode', { value: next });
-      clearKdsThemeOverride();
-      lastCommitted.current = next;
-    } catch {
-      setThemeMode(previous);
-      toast.error(t('saveFailed'));
-      if (saveSeq.current === seq) {
-        try {
-          const res = await api.get('/settings/theme_mode');
-          const serverValue = res.data?.setting?.value;
-          if (serverValue === 'light' || serverValue === 'dark' || serverValue === 'system') {
-            setThemeMode(serverValue);
-            lastCommitted.current = serverValue;
-          }
-        } catch {
-          needsServerTruth.current = true;
-        }
-      }
-    } finally {
-      setSavingTheme(false);
-    }
-  };
 
   // Sync active settings tab when query string changes while mounted.
   useEffect(() => {
@@ -707,13 +602,20 @@ export default function SettingsPage() {
       router.replace('/support?tab=diagnostics');
       return;
     }
+    const nextTab = requestedTab === 'ai' && !canManageAi ? 'store' : requestedTab;
     // This is navigation state arriving from Next.js, not an async data effect.
     // oxlint-disable-next-line react-hooks/set-state-in-effect
-    setActiveTab(requestedTab === 'ai' && !canManageAi ? 'store' : requestedTab);
+    setActiveTab(nextTab);
+    if (nextTab === 'receipts-printers') {
+      setPrintersTabVisited(true);
+    }
   }, [requestedTab, router, canManageAi]);
 
   const handleSettingsTabChange = (value: string) => {
     setActiveTab(value);
+    if (value === 'receipts-printers') {
+      setPrintersTabVisited(true);
+    }
     const nextParams = new URLSearchParams(searchParams?.toString());
     if (value === 'store') {
       nextParams.delete('tab');
@@ -943,30 +845,7 @@ export default function SettingsPage() {
   const [backupsLoadingMore, setBackupsLoadingMore] = useState(false);
   const [backupsLoadMoreError, setBackupsLoadMoreError] = useState<string | null>(null);
   const backupsGenerationRef = useRef(0);
-  const [cloudAccount, setCloudAccount] = useState<{
-    email?: string | null;
-    cloud_account_available?: boolean;
-    verified?: boolean;
-    verified_at?: string | null;
-    verification_sent_at?: string | null;
-    product_updates?: boolean;
-    marketing?: boolean;
-    deletion_request?: {
-      id?: string;
-      status?:
-        | 'pending'
-        | 'processing'
-        | 'approved'
-        | 'completed'
-        | 'deleted'
-        | 'failed'
-        | 'rejected'
-        | 'cancelled';
-      requested_at?: string;
-      reviewed_at?: string | null;
-      decision_note?: string | null;
-    } | null;
-  } | null>(null);
+  const [cloudAccount, setCloudAccount] = useState<CloudAccountData | null>(null);
   const [cloudAccountBusy, setCloudAccountBusy] = useState(false);
   const [cloudAccountLoadFailed, setCloudAccountLoadFailed] = useState(false);
   const cloudAccountRequestGeneration = useRef(0);
@@ -1430,13 +1309,7 @@ export default function SettingsPage() {
   };
 
   // ── KDS pairing ──────────────────────────────────────────────────────────
-  const [kdsInfo, setKdsInfo] = useState<{
-    mdns_url: string;
-    ip_url: string;
-    qr_url: string;
-    qr_data_url: string | null;
-    ips_data?: { ip: string; url: string; qr_data: string | null }[];
-  } | null>(null);
+  const [kdsInfo, setKdsInfo] = useState<NetworkPairingInfo | null>(null);
   // Starts true until the KDS tab performs its first load; fetchKdsInfo
   // sets it explicitly for manual refresh.
   const [kdsInfoLoading, setKdsInfoLoading] = useState(true);
@@ -1458,13 +1331,7 @@ export default function SettingsPage() {
   };
 
   // ── Server App pairing (tableside ordering) ───────────────────────────────
-  const [serverAppInfo, setServerAppInfo] = useState<{
-    mdns_url: string;
-    ip_url: string;
-    qr_url: string;
-    qr_data_url: string | null;
-    ips_data?: { ip: string; url: string; qr_data: string | null }[];
-  } | null>(null);
+  const [serverAppInfo, setServerAppInfo] = useState<NetworkPairingInfo | null>(null);
   const [serverAppInfoLoading, setServerAppInfoLoading] = useState(false);
 
   const fetchServerAppInfo = () => {
@@ -1481,13 +1348,7 @@ export default function SettingsPage() {
   };
 
   // ── POS pairing (add a cashier device) ────────────────────────────────────
-  const [posInfo, setPosInfo] = useState<{
-    mdns_url: string;
-    ip_url: string;
-    qr_url: string;
-    qr_data_url: string | null;
-    ips_data?: { ip: string; url: string; qr_data: string | null }[];
-  } | null>(null);
+  const [posInfo, setPosInfo] = useState<NetworkPairingInfo | null>(null);
   const [posInfoLoading, setPosInfoLoading] = useState(false);
 
   const fetchPosInfo = () => {
@@ -1504,28 +1365,10 @@ export default function SettingsPage() {
   };
 
   // ── More Apps ───────────────────────────────────────────────────────────────
-  type MoreApp = {
-    id: string;
-    name: string;
-    tagline: string;
-    ios_url: string | null;
-    android_url: string | null;
-    qr_data_url: string | null;
-    available: boolean;
-  };
   const [moreApps, setMoreApps] = useState<MoreApp[]>([]);
   // Starts true until the About tab performs its first load.
   const [moreAppsLoading, setMoreAppsLoading] = useState(true);
   const [revflo, setRevflo] = useState<MoreApp | null>(null);
-
-  // ── Updates ─────────────────────────────────────────────────────────────────
-  const {
-    updateStatus,
-    appVersion,
-    isElectron,
-    checkForUpdates: handleCheckUpdates,
-    downloadUpdate: handleDownloadUpdate,
-  } = useUpdateStatus();
 
   // ── Printers ─────────────────────────────────────────────────────────────
   const [hwPrinters, setHwPrinters] = useState<HwPrinter[]>([]);
@@ -1542,18 +1385,6 @@ export default function SettingsPage() {
   };
 
   // ── Kitchen Stations ─────────────────────────────────────────────────────
-  type KitchenStation = {
-    id: string;
-    name: string;
-    description?: string;
-    category_ids?: string;
-    printer_id?: string | null;
-    is_active: number;
-    sort_order: number;
-  };
-  type StaffOption = { id: string; name: string; role: string };
-  type CategoryOption = { id: string; name: string };
-
   const [stations, setStations] = useState<KitchenStation[]>([]);
   const [stationCategories, setStationCategories] = useState<CategoryOption[]>([]);
   const [stationStaff, setStationStaff] = useState<StaffOption[]>([]);
@@ -1561,55 +1392,6 @@ export default function SettingsPage() {
     {},
   );
   const [kdsSettingTenantId, setKdsSettingTenantId] = useState<number | null>(null);
-  const [showStationForm, setShowStationForm] = useState(false);
-  const [editingStationId, setEditingStationId] = useState<string | null>(null);
-  const [stationForm, setStationForm] = useState<{
-    name: string;
-    category_ids: string[];
-    printer_id: string;
-    chef_user_ids: string[];
-  }>({ name: '', category_ids: [], printer_id: '', chef_user_ids: [] });
-  const [savingStation, setSavingStation] = useState(false);
-
-  const stationCategoryIdsByStation = new Map<string, string[]>();
-  const stationsByCategoryId = new Map<string, KitchenStation[]>();
-  for (const station of stations) {
-    let categoryIds: string[] = [];
-    try {
-      const parsed = station.category_ids ? JSON.parse(station.category_ids) : [];
-      categoryIds = Array.isArray(parsed) ? parsed.map(String) : [];
-    } catch {
-      /* ignore malformed legacy values */
-    }
-    stationCategoryIdsByStation.set(station.id, categoryIds);
-    for (const categoryId of categoryIds) {
-      const assignedStations = stationsByCategoryId.get(categoryId) || [];
-      assignedStations.push(station);
-      stationsByCategoryId.set(categoryId, assignedStations);
-    }
-  }
-  const defaultStationCategories = stationCategories.filter(
-    (category) => !stationsByCategoryId.has(category.id),
-  );
-  const defaultKitchenPrinter = [...hwPrinters]
-    .filter((printer) => printer.connection_type !== 'webusb')
-    .sort((a, b) => b.is_default - a.is_default || a.name.localeCompare(b.name))[0];
-  const selectedStationCategories = stationCategories.filter((category) =>
-    stationForm.category_ids.includes(category.id),
-  );
-  const availableStationCategories = stationCategories.filter((category) => {
-    if (stationForm.category_ids.includes(category.id)) return false;
-    const assignedElsewhere = (stationsByCategoryId.get(category.id) || []).some(
-      (station) => station.id !== editingStationId,
-    );
-    return !assignedElsewhere;
-  });
-  const categoriesAssignedElsewhere = stationCategories.filter((category) => {
-    if (stationForm.category_ids.includes(category.id)) return false;
-    return (stationsByCategoryId.get(category.id) || []).some(
-      (station) => station.id !== editingStationId,
-    );
-  });
 
   const fetchStations = async (signal?: AbortSignal): Promise<boolean> => {
     try {
@@ -1662,98 +1444,6 @@ export default function SettingsPage() {
     } catch {
       /* ignore */
     }
-  };
-
-  const openAddStation = () => {
-    if (!canManageKitchenStations) return;
-    setEditingStationId(null);
-    setStationForm({ name: '', category_ids: [], printer_id: '', chef_user_ids: [] });
-    setShowStationForm(true);
-  };
-
-  const openEditStation = async (station: KitchenStation) => {
-    if (!canManageKitchenStations) return;
-    setEditingStationId(station.id);
-    let categoryIds: string[] = [];
-    try {
-      categoryIds = station.category_ids ? JSON.parse(station.category_ids) : [];
-    } catch {
-      categoryIds = [];
-    }
-    let chefUserIds = (stationUsersByStation[station.id] || [])
-      .filter((u) => u.role === 'chef')
-      .map((u) => u.id);
-    if (!stationUsersByStation[station.id]) {
-      try {
-        const res = await api.get(`/kitchen-stations/${station.id}`);
-        const users = res.data.kitchenStation.users || [];
-        setStationUsersByStation((prev) => ({ ...prev, [station.id]: users }));
-        chefUserIds = users
-          .filter((u: StaffOption) => u.role === 'chef')
-          .map((u: StaffOption) => u.id);
-      } catch {
-        /* ignore */
-      }
-    }
-    setStationForm({
-      name: station.name,
-      category_ids: categoryIds,
-      printer_id: station.printer_id || '',
-      chef_user_ids: chefUserIds,
-    });
-    setShowStationForm(true);
-  };
-
-  const toggleStationFormValue = (field: 'category_ids', value: string) => {
-    if (!canManageKitchenStations) return;
-    setStationForm((prev) => {
-      const set = new Set(prev[field]);
-      if (set.has(value)) set.delete(value);
-      else set.add(value);
-      return { ...prev, [field]: Array.from(set) };
-    });
-  };
-
-  const saveStation = async () => {
-    if (!canManageKitchenStations) return;
-    if (!stationForm.name.trim()) {
-      toast.error(t('stationNameRequired'));
-      return;
-    }
-    setSavingStation(true);
-    try {
-      const payload = {
-        name: stationForm.name.trim(),
-        category_ids: stationForm.category_ids,
-        printer_id: stationForm.printer_id || null,
-      };
-      let stationId = editingStationId;
-      if (editingStationId) {
-        await api.put(`/kitchen-stations/${editingStationId}`, payload);
-      } else {
-        const res = await api.post('/kitchen-stations', payload);
-        stationId = res.data.kitchenStation.id;
-      }
-      if (stationId) {
-        if (kdsEnabledSetting && kdsSettingTenantId === currentTenant?.id) {
-          await api.put(`/kitchen-stations/${stationId}/users`, {
-            user_ids: stationForm.chef_user_ids,
-          });
-        }
-        await fetchStationUsers(stationId);
-      }
-      toast.success(editingStationId ? t('stationUpdated') : t('stationSaved'));
-      setShowStationForm(false);
-      fetchStations();
-    } catch {
-      toast.error(t('stationSaveFailed'));
-    } finally {
-      setSavingStation(false);
-    }
-  };
-
-  const deleteStation = (id: string) => {
-    if (canManageKitchenStations) setStationRemoval({ entity: 'kitchen_station', id });
   };
 
   useEffect(() => {
@@ -2049,7 +1739,70 @@ export default function SettingsPage() {
 
   const [savingCloud, setSavingCloud] = useState(false);
   const [registeringCloud, setRegisteringCloud] = useState(false);
-  const [showInitializeCloudConfirm, setShowInitializeCloudConfirm] = useState(false);
+
+  const sendCloudVerificationEmail = async () => {
+    const tenantId = getActiveTenantId();
+    if (tenantId === null) return;
+    setCloudAccountBusy(true);
+    try {
+      await api.post('/settings/cloud/account/verification');
+      if (getActiveTenantId() !== tenantId) return;
+      toast.success(t('verificationEmailQueued'));
+      await fetchCloudAccount();
+    } catch (err) {
+      if (getActiveTenantId() === tenantId) {
+        const detail = (err as { response?: { data?: { error?: string } } }).response?.data?.error;
+        toast.error(
+          detail ? `${t('verificationEmailFailed')}: ${detail}` : t('verificationEmailFailed'),
+        );
+      }
+    } finally {
+      setCloudAccountBusy(false);
+    }
+  };
+
+  const stopAllCloudServices = async () => {
+    const tenantId = getActiveTenantId();
+    if (tenantId === null) return;
+    if (!(await confirm(t('cloudStopAllConfirm')))) return;
+    if (getActiveTenantId() !== tenantId) return;
+    try {
+      const { data } = await api.post('/settings/cloud/stop-all');
+      if (getActiveTenantId() !== tenantId) return;
+      const nextCloudStatus = {
+        cloud_registration_status: data.cloud_registration_status || 'unregistered',
+        cloud_services_disabled_by_user: !!data.cloud_services_disabled_by_user,
+        cloud_connected: !!data.cloud_connected,
+        cloud_last_heartbeat: data.cloud_last_heartbeat || null,
+        cloud_last_error: data.cloud_last_error || null,
+        cloud_deletion_status: data.cloud_deletion_status || '',
+      };
+      setCloudStatus(nextCloudStatus);
+      if (isOwnerForTenant(tenantId)) {
+        syncCloudAttentionStatus(tenantId, nextCloudStatus);
+      }
+      setCloudSettings((previous) => ({
+        ...previous,
+        cloud_sync_enabled: !!data.cloud_sync_enabled,
+        cloud_last_sync: data.cloud_last_sync || null,
+      }));
+      setSavedCloudSettings((previous) => ({
+        ...previous,
+        cloud_sync_enabled: !!data.cloud_sync_enabled,
+        cloud_last_sync: data.cloud_last_sync || null,
+      }));
+      setAnalyticsLevel('off');
+      setDiagnosticsConsent(false);
+      await fetchCloudAccount();
+      if (getActiveTenantId() !== tenantId) return;
+      notifyCloudAccountStatusChanged();
+      toast.success(t('cloudAllStopped'));
+    } catch {
+      if (getActiveTenantId() === tenantId) {
+        toast.error(t('cloudStopFailed'));
+      }
+    }
+  };
 
   const cloudServicesStopped = cloudStatus.cloud_services_disabled_by_user;
   const cloudDeletionFinal =
@@ -2174,9 +1927,7 @@ export default function SettingsPage() {
   const [scheduledOrdersEnabled, setScheduledOrdersEnabled] = useState(false);
   const [savingScheduledOrdersEnabled, setSavingScheduledOrdersEnabled] = useState(false);
   const [refundManagerEnabled, setRefundManagerEnabled] = useState(true);
-  const [refundManagerWindow, setRefundManagerWindow] = useState<
-    '30m' | '1h' | '2h' | '4h' | 'same_business_day'
-  >('1h');
+  const [refundManagerWindow, setRefundManagerWindow] = useState<RefundManagerWindow>('1h');
   const [refundPolicyHydrated, setRefundPolicyHydrated] = useState(false);
   const [savingRefundPolicy, setSavingRefundPolicy] = useState(false);
 
@@ -2974,18 +2725,6 @@ export default function SettingsPage() {
     };
 
     try {
-      if (tab === 'appearance') {
-        const seqAtFetch = saveSeq.current;
-        const { data } = await get('/settings/theme_mode');
-        if (!active()) return;
-        const raw = data?.setting?.value;
-        if (raw === 'light' || raw === 'dark' || raw === 'system') {
-          if (!userTouched.current || needsServerTruth.current) setThemeMode(raw);
-          if (saveSeq.current === seqAtFetch) lastCommitted.current = raw;
-          if (needsServerTruth.current) needsServerTruth.current = false;
-        }
-        return;
-      }
       if (tab === 'store') {
         const orderNumberAtHydrationStart = { ...orderNumberFormRef.current };
         await loadBusiness();
@@ -4852,176 +4591,7 @@ export default function SettingsPage() {
 
           {isAdmin && (
             <TabsContent value="appearance">
-              <SettingsTabShell>
-                <SettingsSectionCard data-setting-section="appearance-theme">
-                  <SettingsSectionHeader
-                    icon={<SunMoon size={20} />}
-                    title={t('themeTitle')}
-                    className="mb-4"
-                  />
-                  <div className="flex gap-3" role="radiogroup" aria-label={t('themeTitle')}>
-                    {(['light', 'dark', 'system'] as const).map((m) => {
-                      const active = themeMode === m;
-                      const label =
-                        m === 'light'
-                          ? t('themeLight')
-                          : m === 'dark'
-                            ? t('themeDark')
-                            : t('themeSystem');
-                      return (
-                        <button
-                          key={m}
-                          type="button"
-                          role="radio"
-                          aria-checked={active}
-                          disabled={savingTheme}
-                          onClick={() => {
-                            if (!active) saveThemeMode(m);
-                            else clearKdsThemeOverride();
-                          }}
-                          className={`text-start rounded-lg border-2 px-4 py-3 transition flex-1 ${
-                            active
-                              ? 'border-brand bg-brand/5'
-                              : 'border-border hover:border-gray-300 dark:border-border'
-                          } ${savingTheme ? 'opacity-60 cursor-not-allowed' : ''}`}
-                        >
-                          <div className="flex items-center gap-2">
-                            <span
-                              aria-hidden="true"
-                              className={`inline-block w-4 h-4 rounded-full border-2 flex items-center justify-center ${
-                                active ? 'border-brand' : 'border-gray-300 dark:border-border'
-                              }`}
-                            >
-                              {active && <span className="block w-2 h-2 rounded-full bg-brand" />}
-                            </span>
-                            <span className="font-medium text-foreground">{label}</span>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <AccentThemePicker />
-                </SettingsSectionCard>
-
-                <SettingsSectionCard data-setting-section="orders-layout">
-                  <SettingsSectionHeader
-                    icon={<LayoutPanelTop size={20} />}
-                    title={t('ordersLayoutTitle')}
-                    className="mb-4"
-                  />
-                  <div
-                    className="flex flex-col gap-3"
-                    role="radiogroup"
-                    aria-label={t('ordersLayoutTitle')}
-                  >
-                    {(
-                      [
-                        {
-                          value: 'split',
-                          label: t('ordersLayoutSplit'),
-                          hint: t('ordersLayoutSplitHint'),
-                        },
-                        {
-                          value: 'cards',
-                          label: t('ordersLayoutCards'),
-                          hint: t('ordersLayoutCardsHint'),
-                        },
-                      ] as const
-                    ).map((option) => {
-                      const active = ordersLayout === option.value;
-                      return (
-                        <button
-                          key={option.value}
-                          type="button"
-                          role="radio"
-                          aria-checked={active}
-                          onClick={() => {
-                            if (!active) void saveOrdersLayout(option.value);
-                          }}
-                          className={`text-start rounded-lg border-2 px-4 py-3 transition ${
-                            active
-                              ? 'border-brand bg-brand/5'
-                              : 'border-border hover:border-gray-300 dark:border-border'
-                          }`}
-                        >
-                          <div className="flex items-center gap-2">
-                            <span
-                              aria-hidden="true"
-                              className={`inline-block w-4 h-4 rounded-full border-2 flex items-center justify-center ${
-                                active ? 'border-brand' : 'border-gray-300 dark:border-border'
-                              }`}
-                            >
-                              {active && <span className="block w-2 h-2 rounded-full bg-brand" />}
-                            </span>
-                            <span className="font-medium text-foreground">{option.label}</span>
-                          </div>
-                          <p className="mt-1 ps-6 text-xs text-muted-foreground">{option.hint}</p>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </SettingsSectionCard>
-
-                <SettingsSectionCard data-setting-section="pos-sorting">
-                  <SettingsSectionHeader
-                    icon={<ArrowUpDown size={20} />}
-                    title={t('posSortTitle')}
-                    description={t('posSortHint')}
-                    className="mb-4"
-                  />
-                  <div className="flex flex-col gap-4">
-                    <label className="flex items-center justify-between gap-4 text-sm text-foreground">
-                      {t('posCategorySortLabel')}
-                      <select
-                        value={categorySort}
-                        disabled={!isAdmin}
-                        onChange={(e) =>
-                          void savePosSort(
-                            'pos_category_sort',
-                            e.target.value as typeof categorySort,
-                          )
-                        }
-                        className="w-56 px-3 py-1.5 text-sm border border-border rounded-lg outline-none focus:ring-1 focus:ring-brand bg-card"
-                      >
-                        {POS_CATEGORY_SORTS.map((option) => (
-                          <option key={option} value={option}>
-                            {t(
-                              `posSort_${option}` as
-                                | 'posSort_saved'
-                                | 'posSort_name'
-                                | 'posSort_price_asc'
-                                | 'posSort_price_desc',
-                            )}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="flex items-center justify-between gap-4 text-sm text-foreground">
-                      {t('posItemSortLabel')}
-                      <select
-                        value={itemSort}
-                        disabled={!isAdmin}
-                        onChange={(e) =>
-                          void savePosSort('pos_item_sort', e.target.value as typeof itemSort)
-                        }
-                        className="w-56 px-3 py-1.5 text-sm border border-border rounded-lg outline-none focus:ring-1 focus:ring-brand bg-card"
-                      >
-                        {POS_ITEM_SORTS.map((option) => (
-                          <option key={option} value={option}>
-                            {t(
-                              `posSort_${option}` as
-                                | 'posSort_saved'
-                                | 'posSort_name'
-                                | 'posSort_price_asc'
-                                | 'posSort_price_desc',
-                            )}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  </div>
-                </SettingsSectionCard>
-              </SettingsTabShell>
+              <AppearanceSettingsTab isAdmin={isAdmin} tenantId={currentTenant?.id ?? null} />
             </TabsContent>
           )}
 
@@ -5036,722 +4606,41 @@ export default function SettingsPage() {
           )}
 
           <TabsContent value="pos">
-            <SettingsTabShell>
-              {/* POS Display */}
-              <SettingsSectionCard data-setting-section="pos-display">
-                <SettingsSectionHeader
-                  icon={<Monitor size={20} />}
-                  title={t('posDisplay')}
-                  className="mb-4"
-                />
-                <SettingsControlRow
-                  title={t('showProductImages')}
-                  description={t('showProductImagesHint')}
-                  control={
-                    <Toggle
-                      value={posSettings.showProductImages}
-                      label={t('showProductImages')}
-                      disabled={!isAdmin}
-                      onChange={(v) => {
-                        if (!isAdmin) return;
-                        posSettings.setShowProductImages(v);
-                        toast.success(v ? t('productImagesEnabled') : t('productImagesDisabled'), {
-                          id: 'pos-local',
-                        });
-                      }}
-                    />
-                  }
-                />
-              </SettingsSectionCard>
-
-              {/* POS Workflow */}
-              <SettingsSectionCard data-setting-section="pos-workflow">
-                <SettingsSectionHeader
-                  icon={<Users size={20} />}
-                  title={t('posWorkflow')}
-                  className="mb-4"
-                />
-                <div className="space-y-4">
-                  <SettingsControlRow
-                    title={t('customerMandatory')}
-                    description={t('customerMandatoryHint')}
-                    control={
-                      <Toggle
-                        value={posSettings.customerMandatory}
-                        label={t('customerMandatory')}
-                        disabled={!isAdmin}
-                        onChange={(v) => {
-                          if (!isAdmin) return;
-                          posSettings.setCustomerMandatory(v);
-                          toast.success(
-                            v ? t('customerMandatoryEnabled') : t('customerMandatoryDisabled'),
-                            { id: 'pos-local' },
-                          );
-                        }}
-                      />
-                    }
-                  />
-                  <p className="text-sm text-muted-foreground">{t('phoneDigitsDerived')}</p>
-                  <SettingsControlRow
-                    divided
-                    title={t('enforcePhoneLength')}
-                    description={t('enforcePhoneLengthHint')}
-                    control={
-                      <Toggle
-                        value={posSettings.enforcePhoneLength}
-                        label={t('enforcePhoneLength')}
-                        disabled={!isAdmin}
-                        onChange={(v) => {
-                          if (!isAdmin) return;
-                          posSettings.setEnforcePhoneLength(v);
-                          toast.success(
-                            v ? t('enforcePhoneLengthEnabled') : t('enforcePhoneLengthDisabled'),
-                            { id: 'pos-local' },
-                          );
-                        }}
-                      />
-                    }
-                  />
-                  <SettingsControlRow
-                    divided
-                    data-setting-section="pos-auto-lock"
-                    className="rounded-lg"
-                    title={t('autoLockLabel')}
-                    description={t('autoLockHint')}
-                    control={
-                      <select
-                        data-testid="setting-auto-lock-minutes"
-                        aria-label={t('autoLockLabel')}
-                        value={String(posSettings.autoLockMinutes)}
-                        disabled={!isAdmin}
-                        onChange={(e) => {
-                          const prev = posSettings.autoLockMinutes;
-                          const next = normalizeAutoLockMinutesValue(e.target.value);
-                          const saveGen = ++autoLockSaveGenRef.current;
-                          posSettings.setAutoLockMinutes(next);
-                          void api
-                            .put('/settings/auto_lock_minutes', { value: String(next) })
-                            .catch(() => {
-                              if (autoLockSaveGenRef.current === saveGen) {
-                                posSettings.setAutoLockMinutes(prev);
-                              }
-                              toast.error(t('saveFailed'));
-                            });
-                        }}
-                        className="w-40 max-w-full px-3 py-1.5 text-sm border border-border rounded-lg outline-none focus:ring-1 focus:ring-brand bg-card"
-                      >
-                        <option value="0">{t('autoLockOff')}</option>
-                        {([1, 5, 15, 30] as const).map((mins) => (
-                          <option key={mins} value={String(mins)}>
-                            {t('autoLockMinutesOption', { count: mins })}
-                          </option>
-                        ))}
-                      </select>
-                    }
-                  />
-                  <SettingsControlRow
-                    divided
-                    data-setting-section="pos-scheduled-orders"
-                    className="rounded-lg"
-                    title={tPos('scheduledOrdersTitle')}
-                    description={tPos('scheduleOrderToggle')}
-                    control={
-                      <Toggle
-                        value={scheduledOrdersEnabled}
-                        onChange={(val) => void saveScheduledOrdersEnabled(val)}
-                        label={tPos('scheduledOrdersTitle')}
-                        disabled={!isAdmin || savingScheduledOrdersEnabled}
-                        dataTestId="setting-scheduled-orders-enabled"
-                      />
-                    }
-                  />
-                </div>
-              </SettingsSectionCard>
-
-              <SettingsSectionCard className="space-y-5">
-                <SettingsSectionHeader
-                  title={t('refundPolicyTitle')}
-                  description={t('refundPolicyHint')}
-                />
-
-                <div className="space-y-4">
-                  <SettingsControlRow
-                    title={t('refundManagerEnabled')}
-                    description={t('refundManagerEnabledHint')}
-                    control={
-                      <Toggle
-                        value={refundManagerEnabled}
-                        onChange={(val) => void saveRefundManagerEnabled(val)}
-                        label={t('refundManagerEnabled')}
-                        disabled={
-                          !canManageRefundPolicy || !refundPolicyHydrated || savingRefundPolicy
-                        }
-                        dataTestId="setting-refund-manager-enabled"
-                      />
-                    }
-                  />
-
-                  <SettingsControlRow
-                    divided
-                    title={t('refundManagerWindow')}
-                    description={t('refundManagerWindowHint')}
-                    control={
-                      <select
-                        aria-label={t('refundManagerWindow')}
-                        data-testid="setting-refund-manager-window"
-                        disabled={
-                          !canManageRefundPolicy ||
-                          !refundPolicyHydrated ||
-                          !refundManagerEnabled ||
-                          savingRefundPolicy
-                        }
-                        value={refundManagerWindow}
-                        onChange={(e) =>
-                          void saveRefundManagerWindow(
-                            e.target.value as '30m' | '1h' | '2h' | '4h' | 'same_business_day',
-                          )
-                        }
-                        className="w-48 max-w-full px-3 py-1.5 text-sm border border-border rounded-lg outline-none focus:ring-1 focus:ring-brand bg-card disabled:opacity-50"
-                      >
-                        <option value="30m">{t('refundWindow30m')}</option>
-                        <option value="1h">{t('refundWindow1h')}</option>
-                        <option value="2h">{t('refundWindow2h')}</option>
-                        <option value="4h">{t('refundWindow4h')}</option>
-                        <option value="same_business_day">{t('refundWindowSameDay')}</option>
-                      </select>
-                    }
-                  />
-
-                  <p className="text-xs text-muted-foreground pt-3 border-t border-border">
-                    {t('refundOwnerUnlimitedNote')}
-                  </p>
-                </div>
-              </SettingsSectionCard>
-
-              <ChargesSettingsCard canManage={isAdmin} />
-
-              <div className="bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/40 rounded-xl p-4 text-sm text-blue-800 dark:text-blue-300">
-                <strong>{t('howItWorks')}</strong> {t('howItWorksBody')}
-              </div>
-
-              {/* Add a cashier — pair another device onto the same POS over the local network */}
-              <SettingsSectionCard data-setting-section="pos-pairing">
-                <SettingsSectionHeader
-                  icon={<Smartphone size={20} />}
-                  title={t('posPairing')}
-                  description={t('posPairingHint')}
-                  className="mb-5"
-                />
-
-                {posInfoLoading && (
-                  <div className="flex items-center justify-center py-10">
-                    <div className="w-6 h-6 border-2 border-brand border-t-transparent rounded-full animate-spin" />
-                  </div>
-                )}
-
-                {posInfo && !posInfoLoading && (
-                  <div className="flex flex-col gap-6 w-full">
-                    {posInfo.ips_data && posInfo.ips_data.length > 0 ? (
-                      <>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full">
-                          {posInfo.ips_data.map(
-                            (
-                              ipInfo: { ip: string; url: string; qr_data: string | null },
-                              idx: number,
-                            ) => (
-                              <div
-                                key={idx}
-                                className="flex flex-col items-center p-4 bg-muted border border-border rounded-lg"
-                              >
-                                <div className="w-full mb-3">
-                                  <div className="flex items-center justify-center gap-1.5 text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                                    <span>
-                                      {ipInfo.ip.startsWith('100.')
-                                        ? t('vpnMeshNetwork')
-                                        : t('localNetwork')}
-                                    </span>
-                                    <TooltipProvider>
-                                      <Tooltip>
-                                        <TooltipTrigger asChild>
-                                          <button
-                                            type="button"
-                                            aria-label={
-                                              ipInfo.ip.startsWith('100.')
-                                                ? t('vpnMeshNetwork')
-                                                : t('localNetwork')
-                                            }
-                                            className="rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-                                          >
-                                            <Info size={14} aria-hidden="true" />
-                                          </button>
-                                        </TooltipTrigger>
-                                        <TooltipContent className="max-w-xs text-center">
-                                          {ipInfo.ip.startsWith('100.')
-                                            ? t('vpnMeshNetworkHint')
-                                            : t('localNetworkHint')}
-                                        </TooltipContent>
-                                      </Tooltip>
-                                    </TooltipProvider>
-                                  </div>
-                                  <p className="mt-1 text-[11px] text-muted-foreground text-center">
-                                    {ipInfo.ip.startsWith('100.')
-                                      ? t('vpnMeshNetworkHint')
-                                      : t('localNetworkHint')}
-                                  </p>
-                                </div>
-                                {ipInfo.qr_data ? (
-                                  <img
-                                    src={ipInfo.qr_data}
-                                    alt={`QR Code for ${ipInfo.ip}`}
-                                    className="w-40 h-40 rounded-lg mb-3 bg-card p-2 border border-border"
-                                  />
-                                ) : (
-                                  <div className="w-40 h-40 bg-muted rounded-lg flex items-center justify-center mb-3">
-                                    <QrCode size={40} className="text-muted-foreground" />
-                                  </div>
-                                )}
-                                <Ltr
-                                  as="a"
-                                  href={ipInfo.url}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="text-xs font-mono text-brand hover:underline break-all text-center"
-                                >
-                                  {ipInfo.url}
-                                </Ltr>
-                              </div>
-                            ),
-                          )}
-                        </div>
-                        <div className="bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/40 rounded-lg p-4">
-                          <div className="flex items-start gap-3">
-                            <div className="flex-1">
-                              <p className="text-xs font-semibold text-blue-700 dark:text-blue-300 uppercase tracking-wide mb-1">
-                                {t('appleDevices')}
-                              </p>
-                              <Ltr
-                                as="a"
-                                href={posInfo.mdns_url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="block font-mono text-sm text-blue-600 dark:text-blue-400 break-all hover:underline"
-                              >
-                                {posInfo.mdns_url}
-                              </Ltr>
-                              <p className="text-xs text-blue-600 dark:text-blue-400 mt-2">
-                                {t('appleDevicesHint')}
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-                      </>
-                    ) : (
-                      <div className="flex flex-col sm:flex-row gap-6 items-start">
-                        <div className="shrink-0">
-                          {posInfo.qr_data_url ? (
-                            <img
-                              src={posInfo.qr_data_url}
-                              alt={t('posQrAlt')}
-                              className="w-48 h-48 rounded-xl border border-border"
-                            />
-                          ) : (
-                            <div className="w-48 h-48 rounded-xl border border-border flex items-center justify-center text-muted-foreground">
-                              <QrCode size={48} />
-                            </div>
-                          )}
-                        </div>
-                        <div className="flex-1 space-y-4">
-                          <div>
-                            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
-                              {t('directIp')}
-                            </p>
-                            <Ltr
-                              as="a"
-                              href={posInfo.ip_url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="block font-mono text-sm text-brand break-all hover:underline"
-                            >
-                              {posInfo.ip_url}
-                            </Ltr>
-                          </div>
-                          <div>
-                            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
-                              {t('mdnsAlwaysStable')}
-                            </p>
-                            <Ltr
-                              as="a"
-                              href={posInfo.mdns_url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="block font-mono text-sm text-foreground break-all hover:underline"
-                            >
-                              {posInfo.mdns_url}
-                            </Ltr>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="flex justify-end border-t border-border pt-4">
-                      <button
-                        onClick={fetchPosInfo}
-                        disabled={posInfoLoading}
-                        className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
-                      >
-                        <RefreshCw size={14} className={posInfoLoading ? 'animate-spin' : ''} />
-                        {t('refreshUrls')}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {!posInfo && !posInfoLoading && (
-                  <>
-                    <p className="text-sm text-muted-foreground mb-3">{t('posLoadHint')}</p>
-                    <button
-                      onClick={fetchPosInfo}
-                      className="px-4 py-2 text-sm bg-brand text-white rounded-lg hover:opacity-90 font-medium"
-                    >
-                      {t('loadPosInfo')}
-                    </button>
-                  </>
-                )}
-              </SettingsSectionCard>
-            </SettingsTabShell>
+            <PosWorkflowSettingsTab
+              isAdmin={isAdmin}
+              canManageRefundPolicy={canManageRefundPolicy}
+              scheduledOrdersEnabled={scheduledOrdersEnabled}
+              savingScheduledOrdersEnabled={savingScheduledOrdersEnabled}
+              onSaveScheduledOrdersEnabled={saveScheduledOrdersEnabled}
+              refundManagerEnabled={refundManagerEnabled}
+              refundManagerWindow={refundManagerWindow}
+              refundPolicyHydrated={refundPolicyHydrated}
+              savingRefundPolicy={savingRefundPolicy}
+              onSaveRefundManagerEnabled={saveRefundManagerEnabled}
+              onSaveRefundManagerWindow={saveRefundManagerWindow}
+              posInfo={posInfo}
+              posInfoLoading={posInfoLoading}
+              onRefreshPosInfo={fetchPosInfo}
+            />
           </TabsContent>
 
           <TabsContent value="kitchen-stations">
-            <SettingsTabShell>
-              <SettingsSectionCard data-setting-section="kitchen-stations">
-                <SettingsSectionHeader
-                  icon={<ChefHat size={20} />}
-                  title={t('kitchenStations')}
-                  description={t('kitchenStationsHint')}
-                  className="mb-5"
-                  actions={
-                    <>
-                      <ArchivedButton
-                        entities={['kitchen_station']}
-                        onChanged={() => void fetchStations()}
-                      />
-                      {canManageKitchenStations && (
-                        <button
-                          onClick={openAddStation}
-                          className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-brand text-white rounded-lg hover:opacity-90 font-medium"
-                        >
-                          <Plus size={14} />
-                          {t('addStation')}
-                        </button>
-                      )}
-                    </>
-                  }
-                />
-
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between p-3 border border-dashed border-border rounded-lg bg-muted/30">
-                    <div className="min-w-0">
-                      <p className="font-medium text-foreground">
-                        {t('default').toUpperCase()} →{' '}
-                        {defaultKitchenPrinter?.name || t('stationNoPrinterConfigured')}
-                      </p>
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        {defaultStationCategories.length > 0
-                          ? defaultStationCategories.map((category) => category.name).join(', ')
-                          : t('stationNoDefaultCategories')}
-                      </p>
-                    </div>
-                  </div>
-
-                  {stations.length === 0 ? (
-                    <p className="text-sm text-muted-foreground py-4 text-center">
-                      {t('noStationsYet')}
-                    </p>
-                  ) : (
-                    <>
-                      {stations.map((station) => {
-                        const categoryIds = stationCategoryIdsByStation.get(station.id) || [];
-                        const categoryNames = categoryIds
-                          .map((id) => stationCategories.find((c) => c.id === id)?.name)
-                          .filter(Boolean);
-                        const printer = hwPrinters.find((p) => p.id === station.printer_id);
-                        const chefs = (stationUsersByStation[station.id] || []).filter(
-                          (u) => u.role === 'chef',
-                        );
-                        return (
-                          <div
-                            key={station.id}
-                            className="flex items-center justify-between p-3 border border-border rounded-lg"
-                          >
-                            <div className="min-w-0">
-                              <p className="font-medium text-foreground">{station.name}</p>
-                              <p className="text-xs text-muted-foreground mt-0.5">
-                                {categoryNames.length > 0
-                                  ? categoryNames.join(', ')
-                                  : t('stationNoCategories')}
-                                {' · '}
-                                {printer ? printer.name : t('stationNoPrinter')}
-                                {' · '}
-                                {chefs.length > 0
-                                  ? chefs.map((chef) => chef.name).join(', ')
-                                  : t('stationNoChef')}
-                              </p>
-                            </div>
-                            {canManageKitchenStations && (
-                              <div className="flex items-center gap-1 shrink-0">
-                                <button
-                                  onClick={() => openEditStation(station)}
-                                  className="px-2 py-1 text-xs text-muted-foreground hover:text-foreground hover:bg-muted rounded"
-                                >
-                                  {tCommon('edit')}
-                                </button>
-                                <button
-                                  onClick={() => deleteStation(station.id)}
-                                  className="p-1.5 text-muted-foreground hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 rounded"
-                                >
-                                  <Trash2 size={14} />
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </>
-                  )}
-                </div>
-
-                {canManageKitchenStations && showStationForm && (
-                  <Dialog open={showStationForm} onOpenChange={setShowStationForm}>
-                    <DialogContent>
-                      <DialogHeader>
-                        <DialogTitle>
-                          {editingStationId ? t('editStation') : t('addStation')}
-                        </DialogTitle>
-                        <DialogDescription>{t('stationFormHint')}</DialogDescription>
-                      </DialogHeader>
-                      <div className="space-y-4 py-2">
-                        <div>
-                          <label className="block text-sm font-medium text-foreground mb-1">
-                            {t('stationName')}
-                          </label>
-                          <input
-                            type="text"
-                            value={stationForm.name}
-                            onChange={(e) =>
-                              setStationForm((f) => ({ ...f, name: e.target.value }))
-                            }
-                            placeholder={t('stationNamePlaceholder')}
-                            className="w-full px-3 py-2 border border-border rounded-lg text-sm"
-                          />
-                        </div>
-
-                        <div>
-                          <div className="flex items-center justify-between gap-2 mb-1.5">
-                            <label className="block text-sm font-medium text-foreground">
-                              {t('stationCategories')}
-                            </label>
-                            {stationForm.category_ids.length > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => setStationForm((f) => ({ ...f, category_ids: [] }))}
-                                className="text-xs font-medium text-brand hover:underline"
-                              >
-                                {tCommon('clear')}
-                              </button>
-                            )}
-                          </div>
-                          <div className="mb-2">
-                            <label
-                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 border rounded-full text-xs cursor-pointer transition-colors ${
-                                stationForm.category_ids.length === 0
-                                  ? 'border-brand/50 bg-brand/5 text-foreground font-medium hover:bg-brand/10'
-                                  : 'border-border text-muted-foreground hover:bg-muted'
-                              }`}
-                            >
-                              <input
-                                type="checkbox"
-                                checked={stationForm.category_ids.length === 0}
-                                onChange={() => setStationForm((f) => ({ ...f, category_ids: [] }))}
-                                className="rounded border-gray-300 dark:border-border text-brand focus:ring-brand"
-                              />
-                              {t('stationNoCategories')}
-                            </label>
-                          </div>
-                          {stationCategories.length === 0 ? (
-                            <p className="text-xs text-muted-foreground">{t('noCategoriesYet')}</p>
-                          ) : (
-                            <div className="space-y-3 max-h-56 overflow-y-auto pe-1">
-                              <div>
-                                <p className="text-xs font-medium text-foreground mb-1.5">
-                                  {t('stationSelectedCategories')}
-                                </p>
-                                {selectedStationCategories.length > 0 ? (
-                                  <div className="flex flex-wrap gap-2">
-                                    {selectedStationCategories.map((cat) => (
-                                      <label
-                                        key={cat.id}
-                                        className="flex items-center gap-1.5 px-2.5 py-1 border border-brand/50 bg-brand/5 rounded-full text-xs cursor-pointer hover:bg-brand/10"
-                                      >
-                                        <input
-                                          type="checkbox"
-                                          checked={stationForm.category_ids.includes(cat.id)}
-                                          onChange={() =>
-                                            toggleStationFormValue('category_ids', cat.id)
-                                          }
-                                          className="rounded border-gray-300 dark:border-border text-brand focus:ring-brand"
-                                        />
-                                        {cat.name}
-                                      </label>
-                                    ))}
-                                  </div>
-                                ) : (
-                                  <p className="text-xs text-muted-foreground">
-                                    {t('stationNoCategories')}
-                                  </p>
-                                )}
-                              </div>
-
-                              <div>
-                                <p className="text-xs font-medium text-foreground mb-1.5">
-                                  {t('stationAvailableCategories')}
-                                </p>
-                                {availableStationCategories.length > 0 ? (
-                                  <div className="flex flex-wrap gap-2">
-                                    {availableStationCategories.map((cat) => (
-                                      <label
-                                        key={cat.id}
-                                        className="flex items-center gap-1.5 px-2.5 py-1 border border-border rounded-full text-xs cursor-pointer hover:bg-muted"
-                                      >
-                                        <input
-                                          type="checkbox"
-                                          checked={stationForm.category_ids.includes(cat.id)}
-                                          onChange={() =>
-                                            toggleStationFormValue('category_ids', cat.id)
-                                          }
-                                          className="rounded border-gray-300 dark:border-border text-brand focus:ring-brand"
-                                        />
-                                        {cat.name}
-                                      </label>
-                                    ))}
-                                  </div>
-                                ) : (
-                                  <p className="text-xs text-muted-foreground">
-                                    {t('stationNoAvailableCategories')}
-                                  </p>
-                                )}
-                              </div>
-
-                              {categoriesAssignedElsewhere.length > 0 && (
-                                <div>
-                                  <p className="text-xs font-medium text-muted-foreground mb-1.5">
-                                    {t('stationAssignedCategories')}
-                                  </p>
-                                  <div className="flex flex-wrap gap-2">
-                                    {categoriesAssignedElsewhere.map((cat) => (
-                                      <label
-                                        key={cat.id}
-                                        className="flex items-center gap-1.5 px-2.5 py-1 border border-border rounded-full text-xs cursor-pointer hover:bg-muted"
-                                      >
-                                        <input
-                                          type="checkbox"
-                                          checked={stationForm.category_ids.includes(cat.id)}
-                                          onChange={() =>
-                                            toggleStationFormValue('category_ids', cat.id)
-                                          }
-                                          className="rounded border-gray-300 dark:border-border text-brand focus:ring-brand"
-                                        />
-                                        {cat.name} ·{' '}
-                                        {(stationsByCategoryId.get(cat.id) || [])
-                                          .filter((station) => station.id !== editingStationId)
-                                          .map((station) => station.name)
-                                          .join(', ')}
-                                      </label>
-                                    ))}
-                                  </div>
-                                </div>
-                              )}
-                            </div>
-                          )}
-                        </div>
-
-                        <div>
-                          <label className="block text-sm font-medium text-foreground mb-1">
-                            {t('stationPrinter')}
-                          </label>
-                          <select
-                            value={stationForm.printer_id}
-                            onChange={(e) =>
-                              setStationForm((f) => ({ ...f, printer_id: e.target.value }))
-                            }
-                            className="w-full px-3 py-2 border border-border rounded-lg text-sm bg-card"
-                          >
-                            <option value="">{t('stationUseDefaultPrinter')}</option>
-                            {hwPrinters.map((p) => (
-                              <option key={p.id} value={p.id}>
-                                {p.name}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        <div>
-                          <label className="block text-sm font-medium text-foreground mb-1">
-                            {t('stationChef')}
-                          </label>
-                          <div
-                            className={`flex flex-wrap gap-2 rounded-lg border border-border p-2 ${!kdsEnabledSetting || kdsSettingTenantId !== currentTenant?.id ? 'opacity-60' : ''}`}
-                          >
-                            {stationStaff.map((chef) => (
-                              <label
-                                key={chef.id}
-                                className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs hover:bg-muted"
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={stationForm.chef_user_ids.includes(chef.id)}
-                                  onChange={() =>
-                                    setStationForm((current) => ({
-                                      ...current,
-                                      chef_user_ids: current.chef_user_ids.includes(chef.id)
-                                        ? current.chef_user_ids.filter((id) => id !== chef.id)
-                                        : [...current.chef_user_ids, chef.id],
-                                    }))
-                                  }
-                                  disabled={
-                                    !kdsEnabledSetting || kdsSettingTenantId !== currentTenant?.id
-                                  }
-                                  className="rounded border-gray-300 dark:border-border text-brand focus:ring-brand"
-                                />
-                                {chef.name}
-                              </label>
-                            ))}
-                            {stationStaff.length === 0 && (
-                              <p className="text-xs text-muted-foreground">{t('noChefsYet')}</p>
-                            )}
-                          </div>
-                          {!kdsEnabledSetting || kdsSettingTenantId !== currentTenant?.id ? (
-                            <p className="text-xs text-muted-foreground mt-1">
-                              {t('stationChefRequiresKds')}
-                            </p>
-                          ) : null}
-                        </div>
-                      </div>
-                      <DialogFooter>
-                        <Button variant="outline" onClick={() => setShowStationForm(false)}>
-                          {tCommon('cancel')}
-                        </Button>
-                        <Button onClick={saveStation} disabled={savingStation}>
-                          {savingStation ? tCommon('saving') : tCommon('save')}
-                        </Button>
-                      </DialogFooter>
-                    </DialogContent>
-                  </Dialog>
-                )}
-              </SettingsSectionCard>
-            </SettingsTabShell>
+            <KitchenStationsSettingsTab
+              canManageKitchenStations={canManageKitchenStations}
+              stations={stations}
+              stationCategories={stationCategories}
+              stationStaff={stationStaff}
+              stationUsersByStation={stationUsersByStation}
+              setStationUsersByStation={setStationUsersByStation}
+              hwPrinters={hwPrinters}
+              kdsEnabledSetting={kdsEnabledSetting}
+              kdsSettingTenantId={kdsSettingTenantId}
+              currentTenantId={currentTenant?.id ?? null}
+              onFetchStations={() => fetchStations()}
+              onFetchStationUsers={(stationId) => fetchStationUsers(stationId)}
+            />
           </TabsContent>
 
-          {/* Kitchen Display — own tab under Operations */}
           <TabsContent value="qr-menu">
             <QrMenuSettingsTab
               canConnectDrive={canManageGoogleDrive}
@@ -5765,495 +4654,35 @@ export default function SettingsPage() {
           </TabsContent>
 
           <TabsContent value="kds">
-            <SettingsTabShell>
-              {/* Kitchen Display System enable toggle */}
-              <SettingsSectionCard data-setting-section="kds-enable">
-                <SettingsControlRow
-                  title={t('kdsEnabledToggle')}
-                  description={t('kdsEnabledToggleHint')}
-                  control={
-                    <Toggle
-                      value={kdsEnabledSetting}
-                      label={t('kdsEnabledToggle')}
-                      disabled={!isAdmin}
-                      onChange={(v) => {
-                        if (!isAdmin) return;
-                        void saveKdsEnabled(v);
-                      }}
-                    />
-                  }
-                />
-                {!kdsEnabledSetting && !kotPrintingEnabledSetting && (
-                  <div className="mt-4 flex items-start gap-2 p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/40 rounded-lg">
-                    <AlertTriangle
-                      size={16}
-                      className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5"
-                    />
-                    <p className="text-xs text-amber-800 dark:text-amber-300">
-                      {t('kitchenWorkflowBothOffNote')}
-                    </p>
-                  </div>
-                )}
-              </SettingsSectionCard>
-
-              <SettingsSectionCard data-setting-section="kds-require-delivered">
-                <SettingsControlRow
-                  title={t('requireKitchenDeliveredToggle')}
-                  description={t('requireKitchenDeliveredHint')}
-                  control={
-                    <Toggle
-                      value={requireKitchenDeliveredSetting}
-                      label={t('requireKitchenDeliveredToggle')}
-                      disabled={!isAdmin}
-                      onChange={(value) => {
-                        if (!isAdmin) return;
-                        void saveRequireKitchenDelivered(value);
-                      }}
-                    />
-                  }
-                />
-              </SettingsSectionCard>
-
-              {!kdsEnabledSetting && (
-                <p
-                  data-setting-section="kds-pairing"
-                  className="text-sm text-muted-foreground italic rounded-lg"
-                >
-                  {t('kdsPairingHiddenHint')}
-                </p>
-              )}
-
-              {kdsEnabledSetting && (
-                <SettingsSectionCard data-setting-section="kds-pairing">
-                  <SettingsSectionHeader
-                    icon={<ChefHat size={20} />}
-                    title={t('kds')}
-                    description={t('kdsPairingHint')}
-                    className="mb-5"
-                  />
-
-                  {kdsInfoLoading && (
-                    <div className="flex items-center justify-center py-10">
-                      <div className="w-6 h-6 border-2 border-brand border-t-transparent rounded-full animate-spin" />
-                    </div>
-                  )}
-
-                  {kdsInfo && !kdsInfoLoading && (
-                    <div className="flex flex-col gap-6 w-full">
-                      {kdsInfo.ips_data && kdsInfo.ips_data.length > 0 ? (
-                        <>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full">
-                            {kdsInfo.ips_data.map(
-                              (
-                                ipInfo: { ip: string; url: string; qr_data: string | null },
-                                idx: number,
-                              ) => (
-                                <div
-                                  key={idx}
-                                  className="flex flex-col items-center p-4 bg-muted border border-border rounded-lg"
-                                >
-                                  <div className="w-full mb-3">
-                                    <div className="flex items-center justify-center gap-1.5 text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                                      <span>
-                                        {ipInfo.ip.startsWith('100.')
-                                          ? t('vpnMeshNetwork')
-                                          : t('localNetwork')}
-                                      </span>
-                                      <TooltipProvider>
-                                        <Tooltip>
-                                          <TooltipTrigger asChild>
-                                            <button
-                                              type="button"
-                                              aria-label={
-                                                ipInfo.ip.startsWith('100.')
-                                                  ? t('vpnMeshNetwork')
-                                                  : t('localNetwork')
-                                              }
-                                              className="rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-                                            >
-                                              <Info size={14} aria-hidden="true" />
-                                            </button>
-                                          </TooltipTrigger>
-                                          <TooltipContent className="max-w-xs text-center">
-                                            {ipInfo.ip.startsWith('100.')
-                                              ? t('vpnMeshNetworkHint')
-                                              : t('localNetworkHint')}
-                                          </TooltipContent>
-                                        </Tooltip>
-                                      </TooltipProvider>
-                                    </div>
-                                    <p className="mt-1 text-[11px] text-muted-foreground text-center">
-                                      {ipInfo.ip.startsWith('100.')
-                                        ? t('vpnMeshNetworkHint')
-                                        : t('localNetworkHint')}
-                                    </p>
-                                  </div>
-                                  {ipInfo.qr_data ? (
-                                    <img
-                                      src={ipInfo.qr_data}
-                                      alt={`QR Code for ${ipInfo.ip}`}
-                                      className="w-40 h-40 rounded-lg mb-3 bg-card p-2 border border-border"
-                                    />
-                                  ) : (
-                                    <div className="w-40 h-40 bg-muted rounded-lg flex items-center justify-center mb-3">
-                                      <QrCode size={40} className="text-muted-foreground" />
-                                    </div>
-                                  )}
-                                  <Ltr
-                                    as="a"
-                                    href={ipInfo.url}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="text-xs font-mono text-brand hover:underline break-all text-center"
-                                  >
-                                    {ipInfo.url}
-                                  </Ltr>
-                                </div>
-                              ),
-                            )}
-                          </div>
-                          <div className="bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/40 rounded-lg p-4">
-                            <div className="flex items-start gap-3">
-                              <div className="flex-1">
-                                <p className="text-xs font-semibold text-blue-700 dark:text-blue-300 uppercase tracking-wide mb-1">
-                                  {t('appleDevices')}
-                                </p>
-                                <Ltr
-                                  as="a"
-                                  href={kdsInfo.mdns_url}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="block font-mono text-sm text-blue-600 dark:text-blue-400 break-all hover:underline"
-                                >
-                                  {kdsInfo.mdns_url}
-                                </Ltr>
-                                <p className="text-xs text-blue-600 dark:text-blue-400 mt-2">
-                                  {t('appleDevicesHint')}
-                                </p>
-                              </div>
-                            </div>
-                          </div>
-                        </>
-                      ) : (
-                        <div className="flex flex-col sm:flex-row gap-6 items-start">
-                          <div className="shrink-0">
-                            {kdsInfo.qr_data_url ? (
-                              <img
-                                src={kdsInfo.qr_data_url}
-                                alt={t('kdsQrAlt')}
-                                className="w-48 h-48 rounded-xl border border-border"
-                              />
-                            ) : (
-                              <div className="w-48 h-48 rounded-xl border border-border flex items-center justify-center text-muted-foreground">
-                                <QrCode size={48} />
-                              </div>
-                            )}
-                          </div>
-                          <div className="flex-1 space-y-4">
-                            <div>
-                              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
-                                {t('directIp')}
-                              </p>
-                              <Ltr
-                                as="a"
-                                href={kdsInfo.ip_url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="block font-mono text-sm text-brand break-all hover:underline"
-                              >
-                                {kdsInfo.ip_url}
-                              </Ltr>
-                            </div>
-                            <div>
-                              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
-                                {t('mdnsAlwaysStable')}
-                              </p>
-                              <Ltr
-                                as="a"
-                                href={kdsInfo.mdns_url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="block font-mono text-sm text-foreground break-all hover:underline"
-                              >
-                                {kdsInfo.mdns_url}
-                              </Ltr>
-                            </div>
-                          </div>
-                        </div>
-                      )}
-
-                      <div className="flex justify-end border-t border-border pt-4">
-                        <button
-                          onClick={() => {
-                            void fetchKdsInfo();
-                          }}
-                          disabled={kdsInfoLoading}
-                          className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
-                        >
-                          <RefreshCw size={14} className={kdsInfoLoading ? 'animate-spin' : ''} />
-                          {t('refreshUrls')}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {!kdsInfo && !kdsInfoLoading && (
-                    <>
-                      <p className="text-sm text-muted-foreground mb-3">{t('kdsLoadHint')}</p>
-                      <button
-                        onClick={() => {
-                          void fetchKdsInfo();
-                        }}
-                        className="px-4 py-2 text-sm bg-brand text-white rounded-lg hover:opacity-90 font-medium"
-                      >
-                        {t('loadKdsInfo')}
-                      </button>
-                    </>
-                  )}
-                </SettingsSectionCard>
-              )}
-
-              <KdsDefaultViewCard canManage={canManageKdsView} />
-              <CustomerDisplayCard canManage={isAdmin} />
-            </SettingsTabShell>
+            <KdsSettingsTab
+              isAdmin={isAdmin}
+              canManageKdsView={canManageKdsView}
+              kdsEnabledSetting={kdsEnabledSetting}
+              kotPrintingEnabledSetting={kotPrintingEnabledSetting}
+              requireKitchenDeliveredSetting={requireKitchenDeliveredSetting}
+              kdsInfo={kdsInfo}
+              kdsInfoLoading={kdsInfoLoading}
+              onSaveKdsEnabled={saveKdsEnabled}
+              onSaveRequireKitchenDelivered={saveRequireKitchenDelivered}
+              onRefreshKdsInfo={() => {
+                void fetchKdsInfo();
+              }}
+            />
           </TabsContent>
 
           <TabsContent value="server-app">
-            <SettingsTabShell>
-              <SecureNetworkCard canManage={isAdmin} />
-
-              <SettingsSectionCard data-setting-section="server-app-enable">
-                <SettingsControlRow
-                  title={t('serverApp')}
-                  description={t('serverAppEnabledHint')}
-                  control={
-                    <Toggle
-                      value={serverAppEnabledSetting}
-                      label={t('serverApp')}
-                      disabled={!isAdmin || savingServerAppEnabled}
-                      onChange={(v) => {
-                        if (!isAdmin || savingServerAppEnabled) return;
-                        void saveServerAppEnabled(v);
-                      }}
-                    />
-                  }
-                />
-              </SettingsSectionCard>
-
-              {!serverAppEnabledSetting && (
-                <p
-                  data-setting-section="server-app-pairing"
-                  className="text-sm text-muted-foreground italic rounded-lg"
-                >
-                  {t('serverAppPairingHiddenHint')}
-                </p>
-              )}
-
-              {serverAppEnabledSetting && (
-                <SettingsSectionCard data-setting-section="server-app-printing">
-                  <SettingsControlRow
-                    title={t('serverAppBillPrinting')}
-                    description={t('serverAppBillPrintingHint')}
-                    control={
-                      <Toggle
-                        value={serverAppBillPrintingEnabledSetting}
-                        label={t('serverAppBillPrinting')}
-                        disabled={!isAdmin || savingServerAppBillPrintingEnabled}
-                        onChange={(v) => {
-                          if (!isAdmin || savingServerAppBillPrintingEnabled) return;
-                          void saveServerAppBillPrintingEnabled(v);
-                        }}
-                      />
-                    }
-                  />
-                </SettingsSectionCard>
-              )}
-
-              {serverAppEnabledSetting && (
-                <SettingsSectionCard data-setting-section="server-app-pairing">
-                  <SettingsSectionHeader
-                    icon={<Smartphone size={20} />}
-                    title={t('tablesideOrdering')}
-                    description={t('serverAppPairingHint')}
-                    className="mb-5"
-                  />
-
-                  {serverAppInfoLoading && (
-                    <div className="flex items-center justify-center py-10">
-                      <div className="w-6 h-6 border-2 border-brand border-t-transparent rounded-full animate-spin" />
-                    </div>
-                  )}
-
-                  {serverAppInfo && !serverAppInfoLoading && (
-                    <div className="flex flex-col gap-6 w-full">
-                      {serverAppInfo.ips_data && serverAppInfo.ips_data.length > 0 ? (
-                        <>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full">
-                            {serverAppInfo.ips_data.map(
-                              (
-                                ipInfo: { ip: string; url: string; qr_data: string | null },
-                                idx: number,
-                              ) => (
-                                <div
-                                  key={idx}
-                                  className="flex flex-col items-center p-4 bg-muted border border-border rounded-lg"
-                                >
-                                  <div className="w-full mb-3">
-                                    <div className="flex items-center justify-center gap-1.5 text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                                      <span>
-                                        {ipInfo.ip.startsWith('100.')
-                                          ? t('vpnMeshNetwork')
-                                          : t('localNetwork')}
-                                      </span>
-                                      <TooltipProvider>
-                                        <Tooltip>
-                                          <TooltipTrigger asChild>
-                                            <button
-                                              type="button"
-                                              aria-label={
-                                                ipInfo.ip.startsWith('100.')
-                                                  ? t('vpnMeshNetwork')
-                                                  : t('localNetwork')
-                                              }
-                                              className="rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-                                            >
-                                              <Info size={14} aria-hidden="true" />
-                                            </button>
-                                          </TooltipTrigger>
-                                          <TooltipContent className="max-w-xs text-center">
-                                            {ipInfo.ip.startsWith('100.')
-                                              ? t('vpnMeshNetworkHint')
-                                              : t('localNetworkHint')}
-                                          </TooltipContent>
-                                        </Tooltip>
-                                      </TooltipProvider>
-                                    </div>
-                                    <p className="mt-1 text-[11px] text-muted-foreground text-center">
-                                      {ipInfo.ip.startsWith('100.')
-                                        ? t('vpnMeshNetworkHint')
-                                        : t('localNetworkHint')}
-                                    </p>
-                                  </div>
-                                  {ipInfo.qr_data ? (
-                                    <img
-                                      src={ipInfo.qr_data}
-                                      alt={`QR Code for ${ipInfo.ip}`}
-                                      className="w-40 h-40 rounded-lg mb-3 bg-card p-2 border border-border"
-                                    />
-                                  ) : (
-                                    <div className="w-40 h-40 bg-muted rounded-lg flex items-center justify-center mb-3">
-                                      <QrCode size={40} className="text-muted-foreground" />
-                                    </div>
-                                  )}
-                                  <Ltr
-                                    as="a"
-                                    href={ipInfo.url}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="text-xs font-mono text-brand hover:underline break-all text-center"
-                                  >
-                                    {ipInfo.url}
-                                  </Ltr>
-                                </div>
-                              ),
-                            )}
-                          </div>
-                          <div className="bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/40 rounded-lg p-4">
-                            <p className="text-xs font-semibold text-blue-700 dark:text-blue-300 uppercase tracking-wide mb-1">
-                              {t('appleDevices')}
-                            </p>
-                            <Ltr
-                              as="a"
-                              href={serverAppInfo.mdns_url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="block font-mono text-sm text-blue-600 dark:text-blue-400 break-all hover:underline"
-                            >
-                              {serverAppInfo.mdns_url}
-                            </Ltr>
-                            <p className="text-xs text-blue-600 dark:text-blue-400 mt-2">
-                              {t('appleDevicesHint')}
-                            </p>
-                          </div>
-                        </>
-                      ) : (
-                        <div className="flex flex-col sm:flex-row gap-6 items-start">
-                          <div className="shrink-0">
-                            {serverAppInfo.qr_data_url ? (
-                              <img
-                                src={serverAppInfo.qr_data_url}
-                                alt={t('serverAppQrAlt')}
-                                className="w-48 h-48 rounded-xl border border-border"
-                              />
-                            ) : (
-                              <div className="w-48 h-48 rounded-xl border border-border flex items-center justify-center text-muted-foreground">
-                                <QrCode size={48} />
-                              </div>
-                            )}
-                          </div>
-                          <div className="flex-1 space-y-4">
-                            <div>
-                              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
-                                {t('directIp')}
-                              </p>
-                              <Ltr
-                                as="a"
-                                href={serverAppInfo.ip_url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="block font-mono text-sm text-brand break-all hover:underline"
-                              >
-                                {serverAppInfo.ip_url}
-                              </Ltr>
-                            </div>
-                            <div>
-                              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
-                                {t('mdnsAlwaysStable')}
-                              </p>
-                              <Ltr
-                                as="a"
-                                href={serverAppInfo.mdns_url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="block font-mono text-sm text-foreground break-all hover:underline"
-                              >
-                                {serverAppInfo.mdns_url}
-                              </Ltr>
-                            </div>
-                          </div>
-                        </div>
-                      )}
-
-                      <div className="flex justify-end border-t border-border pt-4">
-                        <button
-                          onClick={fetchServerAppInfo}
-                          disabled={serverAppInfoLoading}
-                          className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
-                        >
-                          <RefreshCw
-                            size={14}
-                            className={serverAppInfoLoading ? 'animate-spin' : ''}
-                          />
-                          {t('refreshUrls')}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {!serverAppInfo && !serverAppInfoLoading && (
-                    <>
-                      <p className="text-sm text-muted-foreground mb-3">{t('serverAppLoadHint')}</p>
-                      <button
-                        onClick={fetchServerAppInfo}
-                        className="px-4 py-2 text-sm bg-brand text-white rounded-lg hover:opacity-90 font-medium"
-                      >
-                        {t('loadServerAppInfo')}
-                      </button>
-                    </>
-                  )}
-                </SettingsSectionCard>
-              )}
-            </SettingsTabShell>
+            <ServerAppSettingsTab
+              isAdmin={isAdmin}
+              serverAppEnabledSetting={serverAppEnabledSetting}
+              savingServerAppEnabled={savingServerAppEnabled}
+              serverAppBillPrintingEnabledSetting={serverAppBillPrintingEnabledSetting}
+              savingServerAppBillPrintingEnabled={savingServerAppBillPrintingEnabled}
+              serverAppInfo={serverAppInfo}
+              serverAppInfoLoading={serverAppInfoLoading}
+              onSaveServerAppEnabled={saveServerAppEnabled}
+              onSaveServerAppBillPrintingEnabled={saveServerAppBillPrintingEnabled}
+              onRefreshServerAppInfo={fetchServerAppInfo}
+            />
           </TabsContent>
 
           {canImportCustomers && (
@@ -6263,510 +4692,96 @@ export default function SettingsPage() {
           )}
 
           <TabsContent value="loyalty">
-            <SettingsTabShell>
-              {/* Loyalty */}
-              <SettingsSectionCard data-setting-section="loyalty-program">
-                <SettingsSectionHeader
-                  icon={<Gift size={20} />}
-                  title={t('loyaltyProgram')}
-                  className="mb-4"
-                />
-                <div className="space-y-5">
-                  {/* Enable toggle */}
-                  <SettingsControlRow
-                    title={t('enableLoyalty')}
-                    description={t('loyaltyHint')}
-                    control={
-                      <Toggle
-                        value={loyaltyEnabled}
-                        label={t('enableLoyalty')}
-                        disabled={!isAdmin}
-                        onChange={(v) => {
-                          if (!isAdmin) return;
-                          markHydrationTouched('loyaltyEnabled');
-                          setLoyaltyEnabled(v);
-                        }}
-                      />
-                    }
-                  />
-                  {/* Global Cashback Input */}
-                  {loyaltyEnabled && (
-                    <SettingsControlRow
-                      divided
-                      title={t('globalLoyaltyRate')}
-                      description={t('globalLoyaltyRateHint')}
-                      control={
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="number"
-                            min="0"
-                            max="100"
-                            step="0.1"
-                            disabled={!isAdmin}
-                            value={globalCashbackPercent}
-                            onChange={(e) => {
-                              if (!isAdmin) return;
-                              markHydrationTouched('globalCashbackPercent');
-                              setGlobalCashbackPercent(e.target.value);
-                            }}
-                            placeholder="0"
-                            className="w-20 px-3 py-2 border border-gray-300 dark:border-border rounded-lg focus:ring-2 focus:ring-brand focus:border-brand transition-shadow text-end disabled:bg-muted disabled:cursor-not-allowed"
-                          />
-                          <span className="text-muted-foreground font-medium">%</span>
-                        </div>
-                      }
-                    />
-                  )}
-                  {/* Products upgraded from before the tri-state all sit at 0%
-                    ("earns nothing"), so the global rate does nothing for them
-                    until the owner explicitly opts them in. */}
-                  {canManageCatalog && loyaltyEnabled && globalRateCandidates > 0 && (
-                    <div className="pt-4 border-t border-border">
-                      <p className="font-medium text-foreground">{t('applyGlobalRateTitle')}</p>
-                      <p className="text-sm text-muted-foreground mt-1">
-                        {t('applyGlobalRateHint', { count: globalRateCandidates })}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={applyGlobalRateToProducts}
-                        disabled={!canManageCatalog || applyingGlobalRate}
-                        className="mt-3 px-4 py-2 text-sm font-medium rounded-lg border border-gray-300 dark:border-border hover:bg-muted disabled:opacity-50"
-                      >
-                        {applyingGlobalRate
-                          ? t('applyGlobalRateWorking')
-                          : t('applyGlobalRateAction', { count: globalRateCandidates })}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </SettingsSectionCard>
-            </SettingsTabShell>
+            <LoyaltySettingsTab
+              isAdmin={isAdmin}
+              canManageCatalog={canManageCatalog}
+              loyaltyEnabled={loyaltyEnabled}
+              globalCashbackPercent={globalCashbackPercent}
+              globalRateCandidates={globalRateCandidates}
+              applyingGlobalRate={applyingGlobalRate}
+              onChangeLoyaltyEnabled={(v) => {
+                markHydrationTouched('loyaltyEnabled');
+                setLoyaltyEnabled(v);
+              }}
+              onChangeGlobalCashbackPercent={(value) => {
+                markHydrationTouched('globalCashbackPercent');
+                setGlobalCashbackPercent(value);
+              }}
+              onApplyGlobalRateToProducts={() => {
+                void applyGlobalRateToProducts();
+              }}
+            />
           </TabsContent>
 
           <TabsContent value="discounts">
-            <SettingsTabShell>
-              {/* Discount Limits */}
-              <SettingsSectionCard data-setting-section="discount-limits">
-                <SettingsSectionHeader
-                  icon={<Percent size={20} />}
-                  title={t('discountLimits')}
-                  className="mb-4"
-                />
-                <div className="space-y-5">
-                  {/* Discount mode */}
-                  <div>
-                    <p className="font-medium text-foreground">{t('discountMode')}</p>
-                    <p className="text-sm text-muted-foreground mb-2">{t('discountModeHint')}</p>
-                    <select
-                      value={discountMode}
-                      disabled={!isAdmin}
-                      onChange={(e) => {
-                        if (!isAdmin) return;
-                        markHydrationTouched('discountMode');
-                        setDiscountMode(e.target.value);
-                      }}
-                      className="w-48 px-3 py-1.5 text-sm border border-border rounded-lg outline-none focus:ring-1 focus:ring-brand bg-card disabled:bg-muted disabled:cursor-not-allowed"
-                    >
-                      <option value="both">{t('discountBoth')}</option>
-                      <option value="percentage">{t('discountPercentageOnly')}</option>
-                      <option value="flat">{t('discountFlatOnly')}</option>
-                      <option value="none">{t('discountNone')}</option>
-                    </select>
-                  </div>
-
-                  {(discountMode === 'percentage' || discountMode === 'both') && (
-                    <div>
-                      <p className="font-medium text-foreground">{t('maxDiscountPercentage')}</p>
-                      <p className="text-sm text-muted-foreground mb-2">
-                        {t('maxDiscountPercentageHint')}
-                      </p>
-                      <div className="flex items-center gap-3">
-                        <input
-                          type="number"
-                          min={1}
-                          max={100}
-                          disabled={!isAdmin}
-                          value={discountMaxPct}
-                          onChange={(e) => {
-                            if (!isAdmin) return;
-                            markHydrationTouched('discountMaxPct');
-                            setDiscountMaxPct(normalizeDiscountPercentage(e.target.value));
-                          }}
-                          className="w-24 px-3 py-1.5 text-sm border border-border rounded-lg outline-none focus:ring-1 focus:ring-brand disabled:bg-muted disabled:cursor-not-allowed"
-                        />
-                        <span className="text-sm text-muted-foreground">{t('percentMaximum')}</span>
-                      </div>
-                    </div>
-                  )}
-
-                  {(discountMode === 'flat' || discountMode === 'both') && (
-                    <div>
-                      <p className="font-medium text-foreground">{t('maxDiscountAmount')}</p>
-                      <p className="text-sm text-muted-foreground mb-2">
-                        {t('maxDiscountAmountHint')}
-                      </p>
-                      <div className="flex items-center gap-3">
-                        <input
-                          type="number"
-                          min={0}
-                          max={999999}
-                          disabled={!isAdmin}
-                          value={discountMaxAmount}
-                          onChange={(e) => {
-                            if (!isAdmin) return;
-                            markHydrationTouched('discountMaxAmount');
-                            setDiscountMaxAmount(normalizeDiscountAmount(e.target.value));
-                          }}
-                          className="w-24 px-3 py-1.5 text-sm border border-border rounded-lg outline-none focus:ring-1 focus:ring-brand disabled:bg-muted disabled:cursor-not-allowed"
-                        />
-                        <span className="text-sm text-muted-foreground">{t('zeroNoLimit')}</span>
-                      </div>
-                    </div>
-                  )}
-
-                  {discountMode !== 'none' && (
-                    <SettingsControlRow
-                      title={t('requireApproval')}
-                      description={t('requireApprovalHint')}
-                      control={
-                        <Toggle
-                          value={discountRequiresApproval}
-                          label={t('requireApproval')}
-                          disabled={!isAdmin}
-                          onChange={(v) => {
-                            if (!isAdmin) return;
-                            markHydrationTouched('discountRequiresApproval');
-                            setDiscountRequiresApproval(v);
-                          }}
-                        />
-                      }
-                    />
-                  )}
-                </div>
-              </SettingsSectionCard>
-            </SettingsTabShell>
+            <DiscountsSettingsTab
+              isAdmin={isAdmin}
+              discountMode={discountMode}
+              discountMaxPct={discountMaxPct}
+              discountMaxAmount={discountMaxAmount}
+              discountRequiresApproval={discountRequiresApproval}
+              onChangeDiscountMode={(value) => {
+                markHydrationTouched('discountMode');
+                setDiscountMode(value);
+              }}
+              onChangeDiscountMaxPct={(raw) => {
+                markHydrationTouched('discountMaxPct');
+                setDiscountMaxPct(normalizeDiscountPercentage(raw));
+              }}
+              onChangeDiscountMaxAmount={(raw) => {
+                markHydrationTouched('discountMaxAmount');
+                setDiscountMaxAmount(normalizeDiscountAmount(raw));
+              }}
+              onChangeDiscountRequiresApproval={(v) => {
+                markHydrationTouched('discountRequiresApproval');
+                setDiscountRequiresApproval(v);
+              }}
+            />
           </TabsContent>
 
           <TabsContent value="account">
-            <SettingsTabShell>
-              {/* Account */}
-              <SettingsSectionCard data-setting-section="account-details">
-                <SettingsSectionHeader title={t('account')} className="mb-4" />
-                <div className="space-y-3">
-                  <div>
-                    <p className="text-sm text-muted-foreground">{t('name')}</p>
-                    <p className="font-medium text-foreground">{user?.name}</p>
-                  </div>
-                  <div>
-                    <p className="text-sm text-muted-foreground">{t('email')}</p>
-                    <p className="font-medium text-foreground">
-                      <Ltr>{user?.email}</Ltr>
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-sm text-muted-foreground">{t('role')}</p>
-                    <p className="font-medium text-foreground capitalize">
-                      {currentTenant?.role || '—'}
-                    </p>
-                  </div>
-                </div>
-              </SettingsSectionCard>
-              {isOwner && (
-                <SettingsSectionCard
-                  data-setting-section="account-contact-email"
-                  className={
-                    cloudAccountAvailable && cloudAccount?.email && !cloudAccount.verified
-                      ? 'border-red-200 dark:border-red-800/40 bg-red-50/40 dark:bg-red-950/20'
-                      : undefined
-                  }
-                >
-                  <SettingsSectionHeader
-                    title={t('contactEmailTitle')}
-                    description={
-                      cloudAccountLoadFailed ? (
-                        t('cloudAccountLoadFailed')
-                      ) : cloudAccountAvailable ? (
-                        <Ltr>{cloudAccount?.email || user?.email || t('noCloudContactEmail')}</Ltr>
-                      ) : (
-                        t('cloudAccountUnavailable')
-                      )
-                    }
-                    actions={
-                      <span
-                        className={`rounded-full px-2.5 py-1 text-xs font-semibold ${!cloudAccountAvailable ? 'bg-muted text-muted-foreground' : cloudAccount?.verified ? 'bg-green-100 dark:bg-green-950/40 text-green-700 dark:text-green-300' : 'bg-red-100 dark:bg-red-950/40 text-red-700 dark:text-red-300'}`}
-                      >
-                        {cloudAccountLoadFailed
-                          ? t('cloudStatusUnavailable')
-                          : !cloudAccountAvailable
-                            ? t('cloudUnavailableBadge')
-                            : cloudAccount?.verified
-                              ? t('cloudVerified')
-                              : t('cloudPendingVerification')}
-                      </span>
-                    }
-                  />
-                  <p className="mt-3 text-sm text-muted-foreground">
-                    {cloudAccountLoadFailed
-                      ? t('cloudAccountLoadError')
-                      : cloudAccountAvailable
-                        ? t('cloudVerificationHint')
-                        : cloudDeletionPending
-                          ? t('cloudDeletionPendingHint')
-                          : cloudDeletionStatus === 'processing'
-                            ? t('cloudDeletionProcessingHint')
-                            : cloudDeletionStatus === 'failed' ||
-                                cloudStatus.cloud_deletion_status === 'failed'
-                              ? t('cloudDeletionFailedHint')
-                              : t('cloudEnableHintAccount')}
-                  </p>
-                  {cloudAccountLoadFailed && (
-                    <Button
-                      variant="outline"
-                      className="mt-4"
-                      onClick={() => void fetchCloudAccount()}
-                    >
-                      {t('retry')}
-                    </Button>
-                  )}
-                  {cloudAccountAvailable && !cloudAccount?.verified && (
-                    <Button
-                      className="mt-4"
-                      disabled={cloudAccountBusy}
-                      onClick={async () => {
-                        const tenantId = getActiveTenantId();
-                        if (tenantId === null) return;
-                        setCloudAccountBusy(true);
-                        try {
-                          await api.post('/settings/cloud/account/verification');
-                          if (getActiveTenantId() !== tenantId) return;
-                          toast.success(t('verificationEmailQueued'));
-                          await fetchCloudAccount();
-                        } catch (err) {
-                          if (getActiveTenantId() === tenantId) {
-                            const detail = (err as { response?: { data?: { error?: string } } })
-                              .response?.data?.error;
-                            toast.error(
-                              detail
-                                ? `${t('verificationEmailFailed')}: ${detail}`
-                                : t('verificationEmailFailed'),
-                            );
-                          }
-                        } finally {
-                          setCloudAccountBusy(false);
-                        }
-                      }}
-                    >
-                      {cloudAccountBusy
-                        ? t('cloudSendingVerification')
-                        : t('cloudSendVerificationEmail')}
-                    </Button>
-                  )}
-                  {cloudAccountAvailable && (
-                    <div className="mt-5 space-y-3 border-t border-border pt-4">
-                      <label className="flex items-center justify-between gap-4 text-sm">
-                        <span>{t('cloudPrefProductUpdates')}</span>
-                        <Toggle
-                          value={Boolean(cloudAccount?.product_updates)}
-                          label={t('cloudPrefProductUpdates')}
-                          onChange={(value) => {
-                            void updateCloudAccountPreference({ product_updates: value });
-                          }}
-                        />
-                      </label>
-                      <label className="flex items-center justify-between gap-4 text-sm">
-                        <span>{t('cloudPrefMarketing')}</span>
-                        <Toggle
-                          value={Boolean(cloudAccount?.marketing)}
-                          label={t('cloudPrefMarketing')}
-                          onChange={(value) => {
-                            void updateCloudAccountPreference({ marketing: value });
-                          }}
-                        />
-                      </label>
-                      <p className="text-xs text-muted-foreground">{t('cloudPrefNote')}</p>
-                    </div>
-                  )}
-                </SettingsSectionCard>
-              )}
-            </SettingsTabShell>
+            <AccountSettingsTab
+              userName={user?.name}
+              userEmail={user?.email}
+              tenantRole={currentTenant?.role}
+              isOwner={isOwner}
+              cloudAccount={cloudAccount}
+              cloudAccountAvailable={cloudAccountAvailable}
+              cloudAccountLoadFailed={cloudAccountLoadFailed}
+              cloudAccountBusy={cloudAccountBusy}
+              cloudDeletionPending={cloudDeletionPending}
+              cloudDeletionStatus={cloudDeletionStatus}
+              cloudStatusDeletionStatus={cloudStatus.cloud_deletion_status}
+              onRetryFetchCloudAccount={() => {
+                void fetchCloudAccount();
+              }}
+              onSendVerificationEmail={sendCloudVerificationEmail}
+              onUpdateCloudAccountPreference={updateCloudAccountPreference}
+            />
           </TabsContent>
 
-          {/* Privacy — anonymous telemetry (from the old Integrations tab) + cloud privacy controls (from Account) */}
           <TabsContent value="privacy">
-            <SettingsTabShell>
-              <OfflineModeCard canManage={tenantCan(currentTenant, 'offline-mode.manage')} />
-              <SettingsSectionCard data-setting-section="privacy-telemetry" className="space-y-4">
-                <SettingsSectionHeader icon={<Lock size={20} />} title={t('privacy')} />
-
-                <fieldset className="space-y-2" data-testid="product-analytics-level">
-                  <legend className="text-sm font-medium text-foreground">
-                    {tAnalytics('settingsLabel')}
-                  </legend>
-                  {(['full', 'anonymous', 'off'] as const).map((level) => (
-                    <label
-                      key={level}
-                      className={`flex items-start gap-3 ${!isAdmin || savingAnalytics ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}
-                    >
-                      <input
-                        type="radio"
-                        name="product-analytics-level"
-                        value={level}
-                        checked={analyticsLevel === level}
-                        disabled={!isAdmin || savingAnalytics}
-                        onChange={() => void saveAnalyticsLevel(level)}
-                        className="mt-0.5 border-gray-300 dark:border-border text-brand focus:ring-brand disabled:cursor-not-allowed"
-                      />
-                      <span className="text-sm text-foreground">
-                        {tAnalytics(
-                          level === 'full'
-                            ? 'levelFull'
-                            : level === 'anonymous'
-                              ? 'levelAnonymous'
-                              : 'levelOff',
-                        )}
-                      </span>
-                    </label>
-                  ))}
-                </fieldset>
-                <p className="text-xs text-muted-foreground">{tAnalytics('settingsHint')}</p>
-
-                <div className="border-t border-border pt-4">
-                  <label
-                    className={`flex items-center gap-3 ${!isAdmin || savingDiagnosticsConsent ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={diagnosticsConsent}
-                      disabled={!isAdmin || savingDiagnosticsConsent}
-                      onChange={(e) => saveDiagnosticsConsent(e.target.checked)}
-                      className="rounded border-gray-300 dark:border-border text-brand focus:ring-brand disabled:cursor-not-allowed"
-                    />
-                    <span className="text-sm text-foreground">{t('storeDiagnostics')}</span>
-                  </label>
-                  <p className="text-xs text-muted-foreground mt-1">{t('storeDiagnosticsHint')}</p>
-                </div>
-              </SettingsSectionCard>
-
-              {isOwner && (
-                <SettingsSectionCard data-setting-section="cloud-privacy-controls">
-                  <SettingsSectionHeader
-                    title={t('cloudPrivacyControls')}
-                    description={t('cloudStopReversible')}
-                  />
-                  {cloudAccount?.deletion_request && (
-                    <div
-                      className={`mt-4 rounded-lg border p-3 text-sm ${cloudAccount.deletion_request.status === 'pending' || cloudAccount.deletion_request.status === 'processing' ? 'border-amber-200 dark:border-amber-800/40 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300' : cloudAccount.deletion_request.status === 'approved' || cloudAccount.deletion_request.status === 'completed' || cloudAccount.deletion_request.status === 'deleted' ? 'border-green-200 dark:border-green-800/40 bg-green-50 dark:bg-green-950/40 text-green-800 dark:text-green-300' : cloudAccount.deletion_request.status === 'failed' ? 'border-red-200 dark:border-red-800/40 bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-300' : 'border-border bg-muted text-foreground'}`}
-                    >
-                      <p className="font-semibold">
-                        {t('cloudDeletionRequest', {
-                          status: cloudAccount.deletion_request.status || '',
-                        })}
-                      </p>
-                      {cloudAccount.deletion_request.id && (
-                        <p className="mt-1 font-mono text-xs">
-                          <Ltr>{cloudAccount.deletion_request.id}</Ltr>
-                        </p>
-                      )}
-                      {cloudAccount.deletion_request.decision_note && (
-                        <p className="mt-2">{cloudAccount.deletion_request.decision_note}</p>
-                      )}
-                    </div>
-                  )}
-                  <div className="mt-4 flex flex-wrap gap-3">
-                    <Button
-                      variant="outline"
-                      onClick={async () => {
-                        const tenantId = getActiveTenantId();
-                        if (tenantId === null) return;
-                        if (!(await confirm(t('cloudStopAllConfirm')))) return;
-                        if (getActiveTenantId() !== tenantId) return;
-                        try {
-                          const { data } = await api.post('/settings/cloud/stop-all');
-                          if (getActiveTenantId() !== tenantId) return;
-                          const nextCloudStatus = {
-                            cloud_registration_status:
-                              data.cloud_registration_status || 'unregistered',
-                            cloud_services_disabled_by_user: !!data.cloud_services_disabled_by_user,
-                            cloud_connected: !!data.cloud_connected,
-                            cloud_last_heartbeat: data.cloud_last_heartbeat || null,
-                            cloud_last_error: data.cloud_last_error || null,
-                            cloud_deletion_status: data.cloud_deletion_status || '',
-                          };
-                          setCloudStatus(nextCloudStatus);
-                          if (isOwnerForTenant(tenantId)) {
-                            syncCloudAttentionStatus(tenantId, nextCloudStatus);
-                          }
-                          setCloudSettings((previous) => ({
-                            ...previous,
-                            cloud_sync_enabled: !!data.cloud_sync_enabled,
-                            cloud_last_sync: data.cloud_last_sync || null,
-                          }));
-                          setSavedCloudSettings((previous) => ({
-                            ...previous,
-                            cloud_sync_enabled: !!data.cloud_sync_enabled,
-                            cloud_last_sync: data.cloud_last_sync || null,
-                          }));
-                          setAnalyticsLevel('off');
-                          setDiagnosticsConsent(false);
-                          await fetchCloudAccount();
-                          if (getActiveTenantId() !== tenantId) return;
-                          notifyCloudAccountStatusChanged();
-                          toast.success(t('cloudAllStopped'));
-                        } catch {
-                          if (getActiveTenantId() === tenantId) {
-                            toast.error(t('cloudStopFailed'));
-                          }
-                        }
-                      }}
-                    >
-                      <CloudOff size={16} className="me-2" />
-                      {t('cloudStopAllButton')}
-                    </Button>
-                    {!cloudDeletionFinal && (
-                      <Button
-                        variant="destructive"
-                        disabled={
-                          cloudAccount?.deletion_request?.status === 'pending' ||
-                          cloudAccount?.deletion_request?.status === 'processing' ||
-                          cloudAccount?.deletion_request?.status === 'approved' ||
-                          cloudStatus.cloud_deletion_status === 'processing'
-                        }
-                        onClick={() => {
-                          const phrase = window.prompt(t('cloudDeletePrompt'));
-                          if (phrase === 'DELETE CLOUD DATA') setPinGate({ mode: 'delete-cloud' });
-                          else if (phrase !== null) toast.error(t('confirmationPhraseMismatch'));
-                        }}
-                      >
-                        <Trash2 size={16} className="me-2" />
-                        {t('cloudDeleteDataButton')}
-                      </Button>
-                    )}
-                    {cloudDeletionNeedsAction && (
-                      <>
-                        <Button
-                          variant="outline"
-                          onClick={() => void refreshDeletionStatus()}
-                          disabled={refreshingDeletionStatus}
-                        >
-                          {refreshingDeletionStatus
-                            ? t('cloudRefreshingDeletion')
-                            : t('cloudRefreshDeletion')}
-                        </Button>
-                        {cloudDeletionCanCancel && (
-                          <Button
-                            variant="outline"
-                            onClick={() => setPinGate({ mode: 'cancel-cloud-deletion' })}
-                          >
-                            {t('cloudCancelDeletion')}
-                          </Button>
-                        )}
-                      </>
-                    )}
-                  </div>
-                  <p className="mt-3 text-xs text-muted-foreground">{t('cloudTelemetryNote')}</p>
-                </SettingsSectionCard>
-              )}
-            </SettingsTabShell>
+            <PrivacySettingsTab
+              isAdmin={isAdmin}
+              isOwner={isOwner}
+              canManageOfflineMode={tenantCan(currentTenant, 'offline-mode.manage')}
+              analyticsLevel={analyticsLevel}
+              savingAnalytics={savingAnalytics}
+              onSaveAnalyticsLevel={saveAnalyticsLevel}
+              diagnosticsConsent={diagnosticsConsent}
+              savingDiagnosticsConsent={savingDiagnosticsConsent}
+              onSaveDiagnosticsConsent={saveDiagnosticsConsent}
+              cloudAccount={cloudAccount}
+              cloudStatusDeletionStatus={cloudStatus.cloud_deletion_status}
+              cloudDeletionFinal={cloudDeletionFinal}
+              cloudDeletionNeedsAction={cloudDeletionNeedsAction}
+              cloudDeletionCanCancel={cloudDeletionCanCancel}
+              refreshingDeletionStatus={refreshingDeletionStatus}
+              onStopAllCloudServices={stopAllCloudServices}
+              onRequestDeleteCloudData={() => setPinGate({ mode: 'delete-cloud' })}
+              onRefreshDeletionStatus={refreshDeletionStatus}
+              onRequestCancelCloudDeletion={() => setPinGate({ mode: 'cancel-cloud-deletion' })}
+            />
           </TabsContent>
 
           {canManageIntegrations && (
@@ -6802,33 +4817,35 @@ export default function SettingsPage() {
             forceMount
             hidden={activeTab !== 'receipts-printers'}
           >
-            <PrintersSettingsTab
-              isActive={activeTab === 'receipts-printers'}
-              isAdmin={isAdmin}
-              canManagePrinters={canManagePrinters}
-              printingHydrated={printingHydrated}
-              printingHydrationFailed={printingHydrationFailed}
-              hwPrinters={hwPrinters}
-              setHwPrinters={setHwPrinters}
-              printingForm={printingForm}
-              setPrintingForm={setPrintingForm}
-              billForm={billForm}
-              setBillForm={setBillForm}
-              billTemplateCards={billTemplateCards}
-              onDesignInvoice={canDesignInvoices ? () => setInvoiceDesignerOpen(true) : undefined}
-              kotPrintingEnabledSetting={kotPrintingEnabledSetting}
-              saveKotPrintingEnabled={saveKotPrintingEnabled}
-              savingKotPrintingEnabled={false}
-              kdsEnabledSetting={kdsEnabledSetting}
-              pulseCustomMethods={pulseCustomMethods}
-              markHydrationTouched={markHydrationTouched}
-              onPersistPrintMethod={(method) => {
-                if (!canManagePrinters) return;
-                setPrintMethod(method);
-                printingFormRef.current = { ...printingFormRef.current, printMethod: method };
-                setSavedPrinting((prev) => ({ ...prev, printMethod: method }));
-              }}
-            />
+            {printersTabVisited && (
+              <PrintersSettingsTab
+                isActive={activeTab === 'receipts-printers'}
+                isAdmin={isAdmin}
+                canManagePrinters={canManagePrinters}
+                printingHydrated={printingHydrated}
+                printingHydrationFailed={printingHydrationFailed}
+                hwPrinters={hwPrinters}
+                setHwPrinters={setHwPrinters}
+                printingForm={printingForm}
+                setPrintingForm={setPrintingForm}
+                billForm={billForm}
+                setBillForm={setBillForm}
+                billTemplateCards={billTemplateCards}
+                onDesignInvoice={canDesignInvoices ? () => setInvoiceDesignerOpen(true) : undefined}
+                kotPrintingEnabledSetting={kotPrintingEnabledSetting}
+                saveKotPrintingEnabled={saveKotPrintingEnabled}
+                savingKotPrintingEnabled={false}
+                kdsEnabledSetting={kdsEnabledSetting}
+                pulseCustomMethods={pulseCustomMethods}
+                markHydrationTouched={markHydrationTouched}
+                onPersistPrintMethod={(method) => {
+                  if (!canManagePrinters) return;
+                  setPrintMethod(method);
+                  printingFormRef.current = { ...printingFormRef.current, printMethod: method };
+                  setSavedPrinting((prev) => ({ ...prev, printMethod: method }));
+                }}
+              />
+            )}
             {invoiceDesignerOpen && canDesignInvoices && currentTenant && (
               <InvoiceDesigner
                 key={currentTenant.id}
@@ -6859,7 +4876,6 @@ export default function SettingsPage() {
             )}
           </TabsContent>
 
-          {/* Backup & Data tab - database tools only */}
           <TabsContent value="data">
             <DatabaseSettingsTab
               isOwner={canManageDatabase}
@@ -6909,7 +4925,6 @@ export default function SettingsPage() {
             />
           </TabsContent>
 
-          {/* Integrations tab — cloud + More Apps */}
           <TabsContent value="whatsapp">
             <SettingsTabShell>
               {!whatsappEnabled ? (
@@ -6933,693 +4948,102 @@ export default function SettingsPage() {
           </TabsContent>
 
           <TabsContent value="mobile-access">
-            {canManageMobileAccess ? (
-              <SettingsTabShell title={t('tabMobileAccess')}>
-                {/* FloAdmin — cloud services */}
-                <SettingsSectionCard
-                  data-setting-section="floadmin-reporting"
-                  className="space-y-5"
-                >
-                  <SettingsSectionHeader
-                    icon={<Cloud size={20} className="text-brand" />}
-                    title={t('floadminSalesReporting')}
-                    description={t('floadminSalesReportingHint')}
-                  />
-
-                  {cloudStatus.cloud_registration_status === 'unregistered' ? (
-                    <div className="bg-muted rounded-xl p-6 flex flex-col items-center justify-center text-center space-y-4">
-                      <div className="p-3 bg-card rounded-full shadow-sm">
-                        <Cloud className="w-6 h-6 text-brand" />
-                      </div>
-                      <div>
-                        <h3 className="font-medium text-foreground">
-                          {t('cloudServicesDisabled')}
-                        </h3>
-                        <p className="text-sm text-muted-foreground mt-1 max-w-sm">
-                          {t('cloudServicesDisabledHint')}
-                        </p>
-                      </div>
-                      <button
-                        disabled={!canManageCloud}
-                        onClick={() => {
-                          if (!canManageCloud) return;
-                          setShowInitializeCloudConfirm(true);
-                        }}
-                        className="px-4 py-2 bg-brand text-white text-sm font-medium rounded-lg hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        {t('cloudInitializeButton')}
-                      </button>
-                    </div>
-                  ) : (
-                    <>
-                      <div className="rounded-lg border border-border px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
-                        <div className="flex items-center gap-2">
-                          {cloudStatus.cloud_registration_status === 'registered' &&
-                          !cloudServicesStopped ? (
-                            <CheckCircle2 size={16} className="text-green-600 shrink-0" />
-                          ) : (
-                            <CloudOff size={16} className="text-muted-foreground shrink-0" />
-                          )}
-                          <div>
-                            <p className="text-sm font-medium text-foreground">
-                              {cloudStatus.cloud_registration_status === 'registered' &&
-                                cloudServicesStopped &&
-                                t('cloudServicesStopped')}
-                              {cloudStatus.cloud_registration_status === 'registered' &&
-                                !cloudServicesStopped &&
-                                (cloudStatus.cloud_connected
-                                  ? t('connectedToFloadmin')
-                                  : t('registeredReconnecting'))}
-                              {cloudStatus.cloud_registration_status === 'rejected' &&
-                                t('registrationRejected')}
-                              {cloudStatus.cloud_registration_status === 'deletion_pending' &&
-                                (cloudStatus.cloud_last_error ||
-                                  cloudStatus.cloud_deletion_status === 'failed') &&
-                                t('cloudDeletionFailed')}
-                              {cloudStatus.cloud_registration_status === 'deletion_pending' &&
-                                cloudStatus.cloud_deletion_status === 'processing' &&
-                                t('cloudDeletionProcessing')}
-                              {cloudStatus.cloud_registration_status === 'deletion_pending' &&
-                                !cloudStatus.cloud_last_error &&
-                                cloudStatus.cloud_deletion_status !== 'failed' &&
-                                cloudStatus.cloud_deletion_status !== 'processing' &&
-                                t('cloudDeletionPending')}
-                              {cloudStatus.cloud_registration_status === 'deleted' &&
-                                t('cloudDataDeleted')}
-                              {(cloudStatus.cloud_registration_status === 'unregistered' ||
-                                cloudStatus.cloud_registration_status === 'registration_failed') &&
-                                t('notRegistered')}
-                            </p>
-                            <p className="text-xs text-muted-foreground">
-                              {cloudStatus.cloud_registration_status === 'registered' &&
-                                cloudServicesStopped &&
-                                t('cloudResumeHint')}
-                              {cloudStatus.cloud_registration_status === 'registered' &&
-                                !cloudServicesStopped &&
-                                cloudStatus.cloud_last_heartbeat &&
-                                t('lastSync', {
-                                  time: formatTime(cloudStatus.cloud_last_heartbeat),
-                                })}
-                              {cloudStatus.cloud_registration_status === 'rejected' &&
-                                t('registrationContactSupport')}
-                              {cloudStatus.cloud_registration_status === 'registration_failed' &&
-                                (cloudStatus.cloud_last_error
-                                  ? t('registrationLastError', {
-                                      error: cloudStatus.cloud_last_error,
-                                    })
-                                  : t('registrationLastFailed'))}
-                              {cloudStatus.cloud_registration_status === 'deletion_pending' &&
-                                (cloudStatus.cloud_last_error ||
-                                  cloudStatus.cloud_deletion_status === 'failed') &&
-                                t('cloudDeletionFailedHint2')}
-                              {cloudStatus.cloud_registration_status === 'deletion_pending' &&
-                                cloudStatus.cloud_deletion_status === 'processing' &&
-                                t('cloudDeletionProcessingHint2')}
-                              {cloudStatus.cloud_registration_status === 'deletion_pending' &&
-                                !cloudStatus.cloud_last_error &&
-                                cloudStatus.cloud_deletion_status !== 'failed' &&
-                                cloudStatus.cloud_deletion_status !== 'processing' &&
-                                t('cloudServicesStoppedHint')}
-                              {cloudStatus.cloud_registration_status === 'deleted' &&
-                                t('cloudDataDeletedHint')}
-                              {cloudStatus.cloud_registration_status === 'unregistered' &&
-                                t('registrationRegisterHelp')}
-                            </p>
-                          </div>
-                        </div>
-                        {cloudStatus.cloud_registration_status !== 'registered' &&
-                          cloudStatus.cloud_registration_status !== 'deletion_pending' &&
-                          cloudStatus.cloud_registration_status !== 'deleted' && (
-                            <button
-                              onClick={() => registerCloud('')}
-                              disabled={!canManageCloud || registeringCloud}
-                              className="px-4 py-2 text-sm bg-brand text-white rounded-lg hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed font-medium shrink-0"
-                            >
-                              {registeringCloud ? t('registering') : t('registerWithFloadmin')}
-                            </button>
-                          )}
-                      </div>
-
-                      {cloudStatus.cloud_registration_status !== 'deleted' && (
-                        <div className="space-y-3">
-                          <p className="text-sm text-muted-foreground">
-                            {t('cloudManagedAutomatically')}
-                          </p>
-
-                          <label
-                            className={`flex items-start gap-3 ${canManageCloud ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'}`}
-                          >
-                            <input
-                              type="checkbox"
-                              disabled={!canManageCloud}
-                              checked={cloudSettings.cloud_sync_enabled}
-                              onChange={(e) => {
-                                if (!canManageCloud) return;
-                                markHydrationTouched('cloud_sync_enabled');
-                                setCloudSettings({
-                                  ...cloudSettings,
-                                  cloud_sync_enabled: e.target.checked,
-                                });
-                              }}
-                              className="mt-0.5 rounded border-gray-300 dark:border-border text-brand focus:ring-brand disabled:cursor-not-allowed"
-                            />
-                            <div>
-                              <span className="text-sm font-medium text-foreground block">
-                                {cloudServicesStopped
-                                  ? t('cloudEnableButton')
-                                  : t('enableBillSync')}
-                              </span>
-                              <p className="text-xs text-muted-foreground mt-1">
-                                {cloudServicesStopped
-                                  ? t('cloudResumeHintStopped')
-                                  : t('enableBillSyncHint')}
-                              </p>
-                            </div>
-                          </label>
-
-                          {cloudSettings.cloud_last_sync && (
-                            <p className="text-xs text-muted-foreground">
-                              {t('lastSync', {
-                                time: formatDateTime(cloudSettings.cloud_last_sync),
-                              })}
-                            </p>
-                          )}
-                        </div>
-                      )}
-                    </>
-                  )}
-                </SettingsSectionCard>
-
-                {/* RevFlo — app download */}
-                <SettingsSectionCard data-setting-section="revflo-mobile" className="space-y-5">
-                  <SettingsSectionHeader
-                    icon={<Smartphone size={20} />}
-                    title={revflo?.name || t('revflo')}
-                    description={revflo?.tagline || t('revfloHint')}
-                  />
-
-                  {revflo?.available && (
-                    <div className="flex flex-col sm:flex-row gap-5 items-start border border-border rounded-xl p-5">
-                      <div className="shrink-0">
-                        {revflo.qr_data_url ? (
-                          <img
-                            src={revflo.qr_data_url}
-                            alt={t('appQrAlt', { name: revflo.name })}
-                            className="w-28 h-28 rounded-lg border border-border"
-                          />
-                        ) : (
-                          <div className="w-28 h-28 rounded-lg border border-border flex items-center justify-center text-muted-foreground">
-                            <QrCode size={32} />
-                          </div>
-                        )}
-                      </div>
-                      <div className="flex gap-3 text-sm">
-                        {revflo.ios_url && (
-                          <a
-                            href={revflo.ios_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-brand hover:underline"
-                          >
-                            {t('downloadForIos')}
-                          </a>
-                        )}
-                        {revflo.android_url && (
-                          <a
-                            href={revflo.android_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-brand hover:underline"
-                          >
-                            {t('downloadForAndroid')}
-                          </a>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </SettingsSectionCard>
-
-                <ConnectCard
-                  canChangeSettings={canManageCloud && currentTenant?.role === 'owner'}
-                  canPair={canManageMobileAccess}
-                />
-              </SettingsTabShell>
-            ) : (
-              <SettingsTabShell>
-                <div className="flex flex-col items-center justify-center py-24 text-center">
-                  <h1 className="text-xl font-bold text-foreground mb-2">{t('tabMobileAccess')}</h1>
-                  <p className="text-muted-foreground">{t('noAccessMobileAccess')}</p>
-                </div>
-              </SettingsTabShell>
-            )}
+            <MobileAccessSettingsTab
+              canManageMobileAccess={canManageMobileAccess}
+              canManageCloud={canManageCloud}
+              isOwnerRole={currentTenant?.role === 'owner'}
+              cloudStatus={cloudStatus}
+              cloudServicesStopped={cloudServicesStopped}
+              cloudSettings={cloudSettings}
+              registeringCloud={registeringCloud}
+              revflo={revflo}
+              onRegisterCloud={(email) => {
+                void registerCloud(email);
+              }}
+              onToggleCloudSync={(enabled) => {
+                markHydrationTouched('cloud_sync_enabled');
+                setCloudSettings((prev) => ({ ...prev, cloud_sync_enabled: enabled }));
+              }}
+            />
           </TabsContent>
 
-          {/* About tab */}
           <TabsContent value="about">
-            <SettingsTabShell>
-              <SettingsSectionCard data-setting-section="about-flocafe">
-                <SettingsSectionHeader title={t('aboutFloCafe')} className="mb-4" />
-                <p className="text-sm text-muted-foreground mb-3">{t('aboutDescription')}</p>
-                <p className="text-sm text-muted-foreground mb-6">
-                  {t('aboutFunding')}{' '}
-                  <a
-                    href="https://flopos.com/why-free"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-brand underline"
-                  >
-                    {t('aboutWhyFree')}
-                  </a>
-                </p>
-                <div className="space-y-3">
-                  <a
-                    href="https://github.com/FreeOpenSourcePOS/FloCafe"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-2 text-brand hover:underline"
-                  >
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="20"
-                      height="20"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4" />
-                      <path d="M9 18c-4.51 2-5-2-7-2" />
-                    </svg>
-                    {t('aboutGithub')}
-                  </a>
-                  <a
-                    href="https://flopos.com/"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-2 text-brand hover:underline"
-                  >
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="20"
-                      height="20"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <circle cx="12" cy="12" r="10" />
-                      <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
-                      <path d="M2 12h20" />
-                    </svg>
-                    {t('aboutWebsite')}
-                  </a>
-                  <a
-                    href="https://github.com/receipt-print-hq/escpos-printer-db"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-2 text-sm text-muted-foreground hover:underline"
-                  >
-                    {t('printerProfileCredit')}
-                  </a>
-                </div>
-              </SettingsSectionCard>
-
-              {/* More Apps — moved here from the old Integrations tab */}
-              <SettingsSectionCard data-setting-section="more-apps">
-                <SettingsSectionHeader
-                  icon={<Smartphone size={20} />}
-                  title={t('moreApps')}
-                  description={t('moreAppsHint')}
-                  className="mb-5"
-                />
-
-                {moreAppsLoading && (
-                  <div className="flex items-center justify-center py-10">
-                    <div className="w-6 h-6 border-2 border-brand border-t-transparent rounded-full animate-spin" />
-                  </div>
-                )}
-
-                {!moreAppsLoading && (
-                  <div className="space-y-4">
-                    {moreApps.map((app) => (
-                      <div
-                        key={app.id}
-                        className="flex flex-col sm:flex-row gap-5 items-start border border-border rounded-xl p-5"
-                      >
-                        <div className="shrink-0">
-                          {app.qr_data_url ? (
-                            <img
-                              src={app.qr_data_url}
-                              alt={t('appQrAlt', { name: app.name })}
-                              className="w-32 h-32 rounded-lg border border-border"
-                            />
-                          ) : (
-                            <div className="w-32 h-32 rounded-lg border border-border flex items-center justify-center text-muted-foreground">
-                              <QrCode size={36} />
-                            </div>
-                          )}
-                        </div>
-                        <div className="flex-1">
-                          <div className="flex items-center gap-2 mb-1">
-                            <h3 className="font-semibold text-foreground">{app.name}</h3>
-                            {!app.available && (
-                              <span className="text-xs font-medium text-muted-foreground bg-muted px-2 py-0.5 rounded-full">
-                                {t('comingSoon')}
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-sm text-muted-foreground mb-3">{app.tagline}</p>
-                          <div className="flex gap-3 text-sm">
-                            {app.ios_url && (
-                              <a
-                                href={app.ios_url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="text-brand hover:underline"
-                              >
-                                {t('downloadForIos')}
-                              </a>
-                            )}
-                            {app.android_url && (
-                              <a
-                                href={app.android_url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="text-brand hover:underline"
-                              >
-                                {t('downloadForAndroid')}
-                              </a>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                    {moreApps.length === 0 && (
-                      <p className="text-sm text-muted-foreground text-center py-10">
-                        {t('noAppsToShow')}
-                      </p>
-                    )}
-                  </div>
-                )}
-              </SettingsSectionCard>
-            </SettingsTabShell>
+            <AboutSettingsTab moreApps={moreApps} moreAppsLoading={moreAppsLoading} />
           </TabsContent>
 
-          {/* Software Updates tab */}
           <TabsContent value="updates">
-            <SettingsTabShell>
-              <SupportFloCafeCard />
-              <SettingsSectionCard data-setting-section="software-updates" className="space-y-4">
-                <SettingsSectionHeader
-                  icon={<RefreshCw size={20} />}
-                  title={t('updates')}
-                  description={
-                    !isElectron
-                      ? t('softwareUpdatesHintBrowser')
-                      : updateStatus?.status === 'store-managed'
-                        ? t('softwareUpdatesHintStore')
-                        : updateStatus?.status === 'linux-managed'
-                          ? t('softwareUpdatesHintLinuxManaged')
-                          : t('softwareUpdatesHintDefault')
-                  }
-                />
-
-                {/* Update controls only exist in the desktop app; hide them for
-                browser/LAN users instead of showing a dead button (#467). */}
-                {isElectron &&
-                  updateStatus &&
-                  updateStatus.status !== 'store-managed' &&
-                  updateStatus.status !== 'linux-managed' && (
-                    <div
-                      className={`p-4 rounded-lg mb-4 ${
-                        updateStatus.status === 'available' ||
-                        updateStatus.status === 'ready-to-install'
-                          ? 'bg-green-50 border border-green-200 dark:bg-green-950/50 dark:border-green-800'
-                          : updateStatus.status === 'up-to-date'
-                            ? 'bg-green-50 border border-green-200 dark:bg-green-950/50 dark:border-green-800'
-                            : updateStatus.status === 'check-failed'
-                              ? 'bg-red-50 border border-red-200 dark:bg-red-950/50 dark:border-red-800'
-                              : updateStatus.status === 'offline' ||
-                                  updateStatus.status === 'dev-mode'
-                                ? 'bg-yellow-50 border border-yellow-200 dark:bg-yellow-950/50 dark:border-yellow-800'
-                                : 'bg-muted border border-border'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 mb-2">
-                        {(updateStatus.status === 'checking' ||
-                          updateStatus.status === 'downloading') && (
-                          <RefreshCw size={16} className="animate-spin text-brand" />
-                        )}
-                        {updateStatus.status === 'available' && (
-                          <Check size={16} className="text-green-600" />
-                        )}
-                        {updateStatus.status === 'up-to-date' && (
-                          <CheckCircle2 size={16} className="text-green-600" />
-                        )}
-                        {updateStatus.status === 'ready-to-install' && (
-                          <CheckCircle2 size={16} className="text-green-600" />
-                        )}
-                        {updateStatus.status === 'check-failed' && (
-                          <span className="text-red-600">✕</span>
-                        )}
-                        {updateStatus.status === 'offline' && (
-                          <span className="text-yellow-600">⚠</span>
-                        )}
-                        {updateStatus.status === 'dev-mode' && (
-                          <span className="text-yellow-600">⚠</span>
-                        )}
-                        {updateStatus.status === 'not-checked-yet' && (
-                          <span className="text-muted-foreground">—</span>
-                        )}
-                        <span className="font-medium">
-                          {updateStatus.status === 'available'
-                            ? t('updateStatusAvailable')
-                            : updateStatus.status === 'up-to-date'
-                              ? t('updateStatusUpToDate')
-                              : updateStatus.status === 'ready-to-install'
-                                ? t('updateStatusReadyToInstall')
-                                : updateStatus.status === 'not-checked-yet'
-                                  ? t('updateStatusNotCheckedYet')
-                                  : updateStatus.status === 'check-failed'
-                                    ? t('updateStatusCheckFailed')
-                                    : updateStatus.status === 'offline'
-                                      ? t('updateStatusOffline')
-                                      : updateStatus.status === 'checking'
-                                        ? t('checking')
-                                        : updateStatus.status === 'dev-mode'
-                                          ? t('devModeTitle')
-                                          : t('updateStatusDownloading')}
-                        </span>
-                      </div>
-                      {appVersion && (
-                        <p className="text-sm font-medium text-foreground">
-                          {t('version')}: <Ltr>{appVersion}</Ltr>
-                        </p>
-                      )}
-                      {updateStatus.version && updateStatus.version !== appVersion && (
-                        <p className="text-sm text-muted-foreground mt-1">
-                          {t('updateLatestAvailable')} <Ltr>{updateStatus.version}</Ltr>
-                        </p>
-                      )}
-                      {updateStatus.percent !== undefined && (
-                        <div className="mt-2">
-                          <div className="w-full bg-gray-200 dark:bg-muted rounded-full h-2">
-                            <div
-                              className="bg-brand h-2 rounded-full transition-all"
-                              style={{ width: `${updateStatus.percent}%` }}
-                            />
-                          </div>
-                          <p className="text-xs text-muted-foreground mt-1">
-                            {t('percentDownloaded', { percent: updateStatus.percent.toFixed(1) })}
-                          </p>
-                        </div>
-                      )}
-                      {updateStatus.status === 'up-to-date' && (
-                        <p className="text-sm text-muted-foreground">{t('upToDate')}</p>
-                      )}
-                      {updateStatus.status === 'not-checked-yet' && (
-                        <p className="text-sm text-muted-foreground">{t('notCheckedYetHint')}</p>
-                      )}
-                      {updateStatus.status === 'dev-mode' && (
-                        <p className="text-sm text-yellow-700 dark:text-yellow-300">
-                          {t('devModeDisabled')}
-                        </p>
-                      )}
-                      {(updateStatus.status === 'check-failed' ||
-                        updateStatus.status === 'offline') && (
-                        <p className="text-sm mt-1 text-red-600 dark:text-red-300">
-                          {updateStatus.reason === 'manifest-missing'
-                            ? t('updateErrorManifestMissing')
-                            : updateStatus.reason === 'download-failed'
-                              ? t('updateErrorDownloadFailed')
-                              : updateStatus.status === 'offline'
-                                ? t('updateStatusOfflineHint')
-                                : t('updateErrorGeneric')}
-                        </p>
-                      )}
-                      {(updateStatus.status === 'check-failed' ||
-                        updateStatus.status === 'offline') &&
-                        updateStatus.error && (
-                          <details className="mt-1">
-                            <summary className="text-xs text-muted-foreground cursor-pointer">
-                              {t('errorDetails')}
-                            </summary>
-                            <p className="text-xs text-muted-foreground mt-0.5 break-all">
-                              <Ltr>{updateStatus.error}</Ltr>
-                            </p>
-                          </details>
-                        )}
-                    </div>
-                  )}
-
-                {isElectron &&
-                  updateStatus?.status !== 'store-managed' &&
-                  updateStatus?.status !== 'linux-managed' && (
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!isAdmin) return;
-                          handleCheckUpdates();
-                        }}
-                        disabled={
-                          !isAdmin ||
-                          updateStatus?.status === 'checking' ||
-                          updateStatus?.status === 'available' ||
-                          updateStatus?.status === 'downloading' ||
-                          updateStatus?.status === 'ready-to-install'
-                        }
-                        className="px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed bg-brand text-white hover:opacity-90"
-                      >
-                        <RefreshCw
-                          size={16}
-                          className={updateStatus?.status === 'checking' ? 'animate-spin' : ''}
-                        />
-                        {updateStatus?.status === 'checking' ? t('checking') : t('checkForUpdates')}
-                      </button>
-                      {updateStatus?.status === 'available' && (
-                        <button
-                          type="button"
-                          disabled={!isAdmin}
-                          onClick={() => {
-                            if (!isAdmin) return;
-                            void handleDownloadUpdate();
-                          }}
-                          data-testid="settings-download-update"
-                          className="px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 border border-brand text-brand hover:bg-brand/10 disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                          {tUpdate('downloadNow')}
-                        </button>
-                      )}
-                    </div>
-                  )}
-              </SettingsSectionCard>
-
-              {/* #463: beta/pre-release channel opt-in; feature-detects the
-              beta-release-channel IPC contract and degrades visibly when absent. */}
-              {isElectron && <AutoUpdateCheckToggle disabled={!isAdmin} />}
-              {isElectron && <BetaChannelToggle disabled={!isAdmin} />}
-            </SettingsTabShell>
+            <UpdatesSettingsTab isAdmin={isAdmin} />
           </TabsContent>
         </div>
       </Tabs>
-      <RemovalDialog
-        target={stationRemoval}
-        onClose={() => setStationRemoval(null)}
-        onDone={() => void fetchStations()}
-      />
       {ConfirmDialog}
 
-      {/* Initialize Cloud Disclaimer Dialog */}
-      <Dialog open={showInitializeCloudConfirm} onOpenChange={setShowInitializeCloudConfirm}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>{t('cloudInitializeDialogTitle')}</DialogTitle>
-            <DialogDescription>
-              {t('cloudInitializeDialogBody')}
-              <br />
-              <br />
-              {t('cloudInitializeDialogBody2')}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowInitializeCloudConfirm(false)}>
-              {t('cancel')}
-            </Button>
-            <Button
-              disabled={registeringCloud}
-              onClick={() => {
-                setShowInitializeCloudConfirm(false);
-                registerCloud('');
-              }}
-            >
-              {registeringCloud ? t('registering') : t('cloudInitializeAccept')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <MasterPinPrompt
-        open={pinGate !== null}
-        mode={pinGate?.mode === 'set' ? 'set' : 'verify'}
-        currentPinRequired={pinGate?.mode === 'set' && masterPinStatus.isSet}
-        title={
-          pinGate?.mode === 'set' && masterPinStatus.isSet
-            ? t('masterPinChangeButton')
-            : pinGate?.mode === 'backup' || pinGate?.mode === 'backup-custom'
-              ? t('confirmBackupTitle')
-              : pinGate?.mode === 'import'
-                ? t('confirmImportTitle')
-                : pinGate?.mode === 'restore'
-                  ? t('confirmRestoreTitle')
-                  : pinGate?.mode === 'restore-google-drive'
-                    ? t('googleDriveRestoreTitle')
-                    : pinGate?.mode === 'delete-cloud'
-                      ? t('cloudConfirmDeletion')
-                      : pinGate?.mode === 'cancel-cloud-deletion'
-                        ? t('cloudCancelDeletionTitle')
-                        : undefined
-        }
-        onCancel={() => setPinGate(null)}
-        onSubmit={handlePinGateSubmit}
-      />
-
-      <HealthCheckDialog
-        open={canManageDatabase && healthCheckOpen}
-        onOpenChange={setHealthCheckOpen}
-        report={healthReport}
-        applying={applyingFixes}
-        onApplySafeFixes={applySafeFixes}
-      />
-
-      <InitializeDatabaseDialog
-        open={canManageDatabase && initializeDbOpen}
-        onOpenChange={setInitializeDbOpen}
-        onConfirm={handleInitializeDatabase}
-        onSuccess={() => {
-          toast.success(t('dbInitializedRedirecting'));
-          const localBackupFailed = initializeLocalBackupFailedRef.current;
-          if (localBackupFailed) {
-            toast.error(t('initializeLocalBackupFailed'), { duration: 6000 });
+      {pinGate !== null && (
+        <MasterPinPrompt
+          open
+          mode={pinGate.mode === 'set' ? 'set' : 'verify'}
+          currentPinRequired={pinGate.mode === 'set' && masterPinStatus.isSet}
+          title={
+            pinGate.mode === 'set' && masterPinStatus.isSet
+              ? t('masterPinChangeButton')
+              : pinGate.mode === 'backup' || pinGate.mode === 'backup-custom'
+                ? t('confirmBackupTitle')
+                : pinGate.mode === 'import'
+                  ? t('confirmImportTitle')
+                  : pinGate.mode === 'restore'
+                    ? t('confirmRestoreTitle')
+                    : pinGate.mode === 'restore-google-drive'
+                      ? t('googleDriveRestoreTitle')
+                      : pinGate.mode === 'delete-cloud'
+                        ? t('cloudConfirmDeletion')
+                        : pinGate.mode === 'cancel-cloud-deletion'
+                          ? t('cloudCancelDeletionTitle')
+                          : undefined
           }
-          setTimeout(() => window.location.replace('/setup'), localBackupFailed ? 6000 : 1200);
-        }}
-      />
-      <CurrencyResetDialog
-        open={isAdmin && canManageDatabase && Boolean(currencyResetTarget)}
-        targetCurrency={currencyResetTarget}
-        onOpenChange={(open) => {
-          if (!open) setCurrencyResetTarget('');
-        }}
-        onSuccess={() => {
-          toast.success(t('currencyResetComplete'));
-          window.location.replace('/setup');
-        }}
-      />
+          onCancel={() => setPinGate(null)}
+          onSubmit={handlePinGateSubmit}
+        />
+      )}
+
+      {canManageDatabase && healthCheckOpen && (
+        <HealthCheckDialog
+          open
+          onOpenChange={setHealthCheckOpen}
+          report={healthReport}
+          applying={applyingFixes}
+          onApplySafeFixes={applySafeFixes}
+        />
+      )}
+
+      {canManageDatabase && initializeDbOpen && (
+        <InitializeDatabaseDialog
+          open
+          onOpenChange={setInitializeDbOpen}
+          onConfirm={handleInitializeDatabase}
+          onSuccess={() => {
+            toast.success(t('dbInitializedRedirecting'));
+            const localBackupFailed = initializeLocalBackupFailedRef.current;
+            if (localBackupFailed) {
+              toast.error(t('initializeLocalBackupFailed'), { duration: 6000 });
+            }
+            setTimeout(() => window.location.replace('/setup'), localBackupFailed ? 6000 : 1200);
+          }}
+        />
+      )}
+
+      {isAdmin && canManageDatabase && Boolean(currencyResetTarget) && (
+        <CurrencyResetDialog
+          open
+          targetCurrency={currencyResetTarget}
+          onOpenChange={(open) => {
+            if (!open) setCurrencyResetTarget('');
+          }}
+          onSuccess={() => {
+            toast.success(t('currencyResetComplete'));
+            window.location.replace('/setup');
+          }}
+        />
+      )}
       {hasSaveableDirtyChanges && (
         <div
           role="status"

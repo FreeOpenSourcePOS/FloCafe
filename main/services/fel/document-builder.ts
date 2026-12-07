@@ -1,6 +1,6 @@
 import Decimal from 'decimal.js';
 import { allocateMinorUnits } from '../bill-item-projection';
-import { assertReceiverAllowed, isCui, isValidCui } from './receiver';
+import { assertReceiverAllowed, isCui, isValidCui, isValidNit } from './receiver';
 import {
   FelBuildError,
   type DocElectronico,
@@ -73,8 +73,8 @@ export function buildDocElectronico(
       if (!isValidCui(receiver.nit)) {
         throw new FelBuildError('fel_invalid_cui', 'Receiver CUI is not a valid DPI number');
       }
-    } else if (!/^[0-9]+K?$/.test(receiver.nit)) {
-      throw new FelBuildError('fel_invalid_nit', 'Receiver NIT has an invalid format');
+    } else if (!isValidNit(receiver.nit)) {
+      throw new FelBuildError('fel_invalid_nit', 'Receiver NIT is not a valid NIT');
     }
   }
 

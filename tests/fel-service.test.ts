@@ -67,7 +67,7 @@ const fake = {
   mode: 'ok' as Mode,
   delayMs: 0,
   requests: [] as { headers: Record<string, string>; body: any }[],
-  rejectNits: new Set<string>(['9999']),
+  rejectNits: new Set<string>(['9997']),
 };
 
 function startFakeAinnova(): Promise<{ url: string; server: any }> {
@@ -257,13 +257,13 @@ async function main() {
 
     console.log('\n2. certify success stores serie, preimpreso, autorizacion and Ainnova name');
     const billA = await paidBill('prod-cafe', 2);
-    const certified = await certify(billA, { receptor: '1234567-8' });
+    const certified = await certify(billA, { receptor: '1234567-9' });
     assertEqualOrThrow(certified.status, 200, `certified ${why(certified)}`);
     assertEqualOrThrow(certified.data.status, 'certified', 'status certified');
     assertEqualOrThrow(certified.data.serie, 'FAC1', 'serie stored');
     assertEqualOrThrow(certified.data.preimpreso, '1001', 'preimpreso stored');
     assertEqualOrThrow(certified.data.autorizacion, 'AUTH-1-UUID', 'autorizacion stored');
-    assertEqualOrThrow(certified.data.receptorNit, '12345678', 'receiver NIT normalized');
+    assertEqualOrThrow(certified.data.receptorNit, '12345679', 'receiver NIT normalized');
     assertEqualOrThrow(certified.data.receptorNombre, 'EMPRESA PRUEBA', 'Ainnova name kept');
     assertOrThrow(certified.data.certifiedAt, 'certifiedAt set');
     const sent = fake.requests[0];
@@ -340,7 +340,7 @@ async function main() {
     assertEqualOrThrow(docsFor(billBig).length, 0, 'no row created');
     const badReceiver = await certify(billBig, { receptor: '12AB' });
     assertEqualOrThrow(badReceiver.status, 400, 'malformed receiver NIT refused');
-    const nitBig = await certify(billBig, { receptor: '5544332' });
+    const nitBig = await certify(billBig, { receptor: '5544335' });
     assertEqualOrThrow(nitBig.data.status, 'certified', 'with NIT it certifies');
 
     console.log('\n6. timeout twice → pending, referencia unchanged on retry');
@@ -367,7 +367,7 @@ async function main() {
     }
     assertOrThrow(pendingLocked, 'pending bill is locked');
     fake.mode = 'ok';
-    const unresolved = await certify(billC, { receptor: '7654321' });
+    const unresolved = await certify(billC, { receptor: '7654324' });
     assertEqualOrThrow(unresolved.status, 409, 'a new NIT on an unconfirmed send is refused');
     assertEqualOrThrow(unresolved.data.code, 'fel_send_unresolved', 'fel_send_unresolved');
     assertEqualOrThrow(fake.requests.length, 2, 'no request for the refused change');
@@ -393,12 +393,12 @@ async function main() {
     console.log('\n7. rejected then corrected receptor → certified with same referencia');
     fake.requests = [];
     const billD = await paidBill('prod-cafe');
-    const rejected = await certify(billD, { receptor: '9999' });
+    const rejected = await certify(billD, { receptor: '9997' });
     assertEqualOrThrow(rejected.status, 200, 'rejection responds 200');
     assertEqualOrThrow(rejected.data.status, 'rejected', 'rejected');
     assertEqualOrThrow(rejected.data.lastError, 'NIT DEL RECEPTOR NO ES VALIDO', 'message');
     assertEqualOrThrow(fake.requests.length, 1, 'a rejection is not retried');
-    const corrected = await certify(billD, { receptor: '7654321' });
+    const corrected = await certify(billD, { receptor: '7654324' });
     assertEqualOrThrow(corrected.data.status, 'certified', 'corrected certifies');
     assertEqualOrThrow(
       referenciaOf(fake.requests[1]),
@@ -407,7 +407,7 @@ async function main() {
     );
     assertEqualOrThrow(
       fake.requests[1].body.DocElectronico.Encabezado.Receptor.NITReceptor,
-      '7654321',
+      '7654324',
       'payload rebuilt with the new receiver',
     );
     assertOrThrow(
@@ -453,10 +453,10 @@ async function main() {
     const billOffline = await paidBill('prod-cafe');
     const offline = await certify(billOffline);
     const offlineTest = await call('POST', '/api/fel/settings/test', {});
-    const offlineNewNit = await certify(billOffline, { receptor: '7654321' });
+    const offlineNewNit = await certify(billOffline, { receptor: '7654324' });
     setSetting('offline_mode', 'false');
     assertEqualOrThrow(offlineNewNit.status, 200, 'a never-sent document accepts a new NIT');
-    assertEqualOrThrow(offlineNewNit.data.receptorNit, '7654321', 'payload rebuilt offline');
+    assertEqualOrThrow(offlineNewNit.data.receptorNit, '7654324', 'payload rebuilt offline');
     assertEqualOrThrow(docsFor(billOffline)[0].attempts, 0, 'nothing was sent offline');
     assertEqualOrThrow(offline.data.status, 'pending', 'offline → pending');
     assertEqualOrThrow(offline.data.lastError, 'offline', 'offline error');
@@ -466,7 +466,7 @@ async function main() {
     assertEqualOrThrow(backOnline.data.status, 'certified', 'certifies once back online');
     assertEqualOrThrow(
       fake.requests[0].body.DocElectronico.Encabezado.Receptor.NITReceptor,
-      '7654321',
+      '7654324',
       'the rebuilt receiver is sent',
     );
 

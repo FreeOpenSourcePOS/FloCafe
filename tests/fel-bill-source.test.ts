@@ -56,7 +56,7 @@ const gtPack = {
 };
 
 const buyer = {
-  nit: '12345678',
+  nit: '12345679',
   name: 'Cliente',
   address: 'Guatemala',
   isCf: false,

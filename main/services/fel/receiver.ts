@@ -7,6 +7,15 @@ const MUNICIPALITIES_PER_DEPARTMENT = [
   17, 8, 16, 16, 13, 14, 19, 8, 24, 21, 9, 30, 32, 21, 8, 17, 14, 5, 11, 11, 7, 17,
 ];
 
+/** SAT's NIT check: the last character is mod-11 of the weighted body, with 10 written as K. */
+export function isValidNit(nit: string): boolean {
+  if (!/^[0-9]+[0-9K]$/.test(nit)) return false;
+  const body = nit.slice(0, -1);
+  const total = [...body].reduce((sum, digit, i) => sum + Number(digit) * (body.length + 1 - i), 0);
+  const check = (11 - (total % 11)) % 11;
+  return nit.slice(-1) === (check === 10 ? 'K' : String(check));
+}
+
 /** A CUI (DPI) has 13 digits; a NIT never does. */
 export function isCui(id: string): boolean {
   return /^\d{13}$/.test(id);

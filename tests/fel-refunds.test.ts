@@ -322,7 +322,7 @@ async function main() {
     assertEqualOrThrow(fullRefund.data.fel.status, 'voided', 'refund response carries FEL view');
 
     console.log('\n3. item refund voids and reissues without that item');
-    const itemBill = await certifiedBill('7654321');
+    const itemBill = await certifiedBill('7654324');
     fake.requests = [];
     const itemRefund = await refund(itemBill.billId, {
       order_item_id: itemBill.items['prod-pastel'],
@@ -333,12 +333,12 @@ async function main() {
     assertEqualOrThrow(itemDocs[0].status, 'voided', 'first document voided');
     assertEqualOrThrow(itemDocs[0].void_reason, 'Reembolso', 'default void reason');
     assertEqualOrThrow(anulaRequests()[0].headers.motivoanulacion, 'Reembolso', 'default motivo');
-    assertEqualOrThrow(anulaRequests()[0].headers.nitcomprador, '7654321', 'void uses receptor');
+    assertEqualOrThrow(anulaRequests()[0].headers.nitcomprador, '7654324', 'void uses receptor');
     assertEqualOrThrow(itemDocs[1].status, 'certified', 'reissue certified');
     assertEqualOrThrow(itemDocs[1].sequence, 1, 'sequence + 1');
     assertOrThrow(itemDocs[1].referencia.endsWith('-1'), `referencia ${itemDocs[1].referencia}`);
     assertOrThrow(itemDocs[1].referencia !== itemDocs[0].referencia, 'new referencia');
-    assertEqualOrThrow(itemDocs[1].receptor_nit, '7654321', 'same receptor');
+    assertEqualOrThrow(itemDocs[1].receptor_nit, '7654324', 'same receptor');
     assertEqualOrThrow(itemDocs[1].total, '25.00', 'reissued total without the pastel');
     const reissueBody = generaRequests()[0].body.DocElectronico;
     assertEqualOrThrow(reissueBody.Detalles.Productos.length, 1, 'one line left');
@@ -569,7 +569,7 @@ async function main() {
     const denied = await call(
       'POST',
       `/api/fel/bills/${recBill.billId}/correct-receiver`,
-      { receptor: '7654321' },
+      { receptor: '7654324' },
       serverAuth,
     );
     assertEqualOrThrow(denied.status, 403, 'server role cannot correct the receiver');
@@ -579,15 +579,15 @@ async function main() {
     assertEqualOrThrow(badNit.status, 400, 'invalid receptor refused');
     assertEqualOrThrow(fake.requests.length, 0, 'nothing sent for bad input');
     const corrected = await call('POST', `/api/fel/bills/${recBill.billId}/correct-receiver`, {
-      receptor: '7654321',
+      receptor: '7654324',
     });
     assertEqualOrThrow(corrected.status, 200, `receiver corrected ${why(corrected)}`);
     assertEqualOrThrow(corrected.data.status, 'certified', 'reissued certified');
-    assertEqualOrThrow(corrected.data.receptorNit, '7654321', 'new NIT');
+    assertEqualOrThrow(corrected.data.receptorNit, '7654324', 'new NIT');
     const recDocs = docs(recBill.billId);
     assertEqualOrThrow(recDocs[0].status, 'voided', 'old document voided');
     assertEqualOrThrow(recDocs[1].total, recDocs[0].total, 'same amount');
-    assertEqualOrThrow(recDocs[1].receptor_nit, '7654321', 'stored new NIT');
+    assertEqualOrThrow(recDocs[1].receptor_nit, '7654324', 'stored new NIT');
     assertOrThrow(recDocs[1].referencia.endsWith('-1'), 'reissue referencia -1');
     assertEqualOrThrow(anulaRequests()[0].headers.nitcomprador, 'CF', 'void used the old NIT');
     assertEqualOrThrow(refundCount(recBill.billId), 0, 'no refund recorded');
@@ -597,14 +597,14 @@ async function main() {
     await call('POST', `/api/fel/bills/${contBill2.billId}/contingency`, {});
     offline(false);
     const notCertified = await call('POST', `/api/fel/bills/${contBill2.billId}/correct-receiver`, {
-      receptor: '7654321',
+      receptor: '7654324',
     });
     assertEqualOrThrow(notCertified.status, 409, 'uncertified contingency cannot be corrected');
     assertEqualOrThrow(notCertified.data.code, 'fel_contingency_pending', 'contingency code');
     fake.anula = 'reject';
     const recFail = await certifiedBill();
     const recFailed = await call('POST', `/api/fel/bills/${recFail.billId}/correct-receiver`, {
-      receptor: '7654321',
+      receptor: '7654324',
     });
     fake.anula = 'ok';
     assertEqualOrThrow(recFailed.status, 502, 'void failure refuses the correction');

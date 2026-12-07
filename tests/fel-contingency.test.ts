@@ -67,7 +67,7 @@ const LAST = 100000029;
 const fake = {
   mode: 'ok' as 'ok' | 'timeout',
   requests: [] as { headers: Record<string, string>; body: any }[],
-  rejectNits: new Set<string>(['9999']),
+  rejectNits: new Set<string>(['9997']),
 };
 
 function startFakeAinnova(): Promise<{ url: string; server: any }> {
@@ -370,7 +370,7 @@ async function main() {
     await nextSecond();
     fake.requests = [];
     const billR = await paidBill();
-    const rejected = await certify(billR, { receptor: '9999' });
+    const rejected = await certify(billR, { receptor: '9997' });
     assertEqualOrThrow(rejected.data.status, 'rejected', 'rejected by Ainnova');
     const refused = await contingency(billR);
     assertEqualOrThrow(refused.status, 409, 'contingency refused for rejected');
@@ -492,9 +492,9 @@ async function main() {
     await nextSecond();
     offline(true);
     const billBad = await paidBill();
-    const cBad = await contingency(billBad, { receptor: '9999' });
+    const cBad = await contingency(billBad, { receptor: '9997' });
     assertEqualOrThrow(cBad.status, 200, `contingency with NIT ${why(cBad)}`);
-    assertEqualOrThrow(cBad.data.receptorNit, '9999', 'receiver stored');
+    assertEqualOrThrow(cBad.data.receptorNit, '9997', 'receiver stored');
     const billGood = await paidBill();
     await contingency(billGood);
     const event2 = openEvents();
@@ -573,11 +573,11 @@ async function main() {
     );
     assertEqualOrThrow(notNear.nearDeadline, false, 'certified documents are never near deadline');
     fake.requests = [];
-    const fixed = await certify(billBad, { receptor: '7654321' });
+    const fixed = await certify(billBad, { receptor: '7654324' });
     assertEqualOrThrow(fixed.data.status, 'certified', 'corrected receiver certifies');
     assertEqualOrThrow(docOf(billBad).numero_acceso, FIRST + 101, 'access number column kept');
     assertEqualOrThrow(docOf(billBad).referencia, badRow.referencia, 'same referencia');
-    assertEqualOrThrow(docOf(billBad).receptor_nit, '7654321', 'new receiver stored');
+    assertEqualOrThrow(docOf(billBad).receptor_nit, '7654324', 'new receiver stored');
     assertEqualOrThrow(infoDoc(fake.requests[0]).Referencia, badRow.referencia, 'referencia sent');
     assertEqualOrThrow(infoDoc(fake.requests[0]).NumeroAcceso, String(FIRST + 101), 'same number');
     assertEqualOrThrow(infoDoc(fake.requests[0]).Fecha, localFecha(5 * DAY), 'same issue date');
@@ -722,7 +722,7 @@ async function main() {
     const billLocked = await paidBill();
     const issuedLocked = await contingency(billLocked);
     assertEqualOrThrow(issuedLocked.status, 200, `contingency issued ${why(issuedLocked)}`);
-    const changed = await certify(billLocked, { receptor: '7654321' });
+    const changed = await certify(billLocked, { receptor: '7654324' });
     assertEqualOrThrow(changed.status, 409, 'receiver change refused');
     assertEqualOrThrow(changed.data.code, 'fel_contingency_receiver_locked', 'locked code');
     assertEqualOrThrow(docOf(billLocked).receptor_nit, 'CF', 'receiver unchanged');

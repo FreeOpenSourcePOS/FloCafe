@@ -8,6 +8,7 @@ import { buildDocElectronico, tipoDocFor } from '../main/services/fel/document-b
 import {
   assertReceiverAllowed,
   isCui,
+  isValidNit,
   normalizeReceiverInput,
 } from '../main/services/fel/receiver';
 import {
@@ -31,7 +32,7 @@ const general: FelEmitterConfig = {
 };
 const pequeno: FelEmitterConfig = { ...general, regime: 'pequeno' };
 const cf: FelReceiver = { nit: 'CF', name: 'Consumidor Final', address: 'Ciudad', isCf: true };
-const buyer: FelReceiver = { nit: '12345678', name: 'Cliente', address: 'Guatemala', isCf: false };
+const buyer: FelReceiver = { nit: '12345679', name: 'Cliente', address: 'Guatemala', isCf: false };
 const opts = { referencia: 'FC-abcd1234-1-1', fecha: '17/07/2025', numeroAcceso: null };
 
 function line(grossCents: number, over: Partial<FelSourceLine> = {}): FelSourceLine {
@@ -83,7 +84,7 @@ const tests: Array<[string, () => void]> = [
       eq(p.ImpIva, 964.29);
       eq(p.ImpTotal, 9000);
       eq(p.Medida, '1');
-      eq(enc.Receptor.NITReceptor, '12345678');
+      eq(enc.Receptor.NITReceptor, '12345679');
       eq(enc.DatosAdicionales.TipoReceptor, 4);
       eq(enc.InfoDoc.TipoVenta, 'B');
       eq(enc.InfoDoc.Reversion, 'N');
@@ -192,6 +193,22 @@ const tests: Array<[string, () => void]> = [
         'fel_invalid_nit',
         'invalid',
       );
+    },
+  ],
+  [
+    'a NIT with a wrong check digit throws fel_invalid_nit before reaching Ainnova',
+    () => {
+      for (const nit of ['63109484', '12345679', '19', '1000002K']) {
+        assertOrThrow(isValidNit(nit), `${nit} has a valid check digit`);
+      }
+      for (const nit of ['63109485', '99999999', '12345678', '1234567K']) {
+        assertOrThrow(!isValidNit(nit), `${nit} has a wrong check digit`);
+        throwsCode(
+          () => build(bill([line(1000)], 0, 1000), { ...buyer, nit }),
+          'fel_invalid_nit',
+          nit,
+        );
+      }
     },
   ],
   [

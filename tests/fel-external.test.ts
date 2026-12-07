@@ -56,7 +56,7 @@ const fake = {
   mode: 'ok' as 'ok' | 'timeout',
   delayMs: 0,
   requests: [] as { service: string; body: any }[],
-  rejectNits: new Set<string>(['9999']),
+  rejectNits: new Set<string>(['9997']),
 };
 
 function startFakeAinnova(): Promise<{ url: string; server: any }> {
@@ -277,7 +277,7 @@ async function main() {
     assertEqualOrThrow(view.data.status, 'external', 'GET view is external');
 
     console.log('\n3. certify, contingency and mutability on a marked bill');
-    const afterCertify = await certify(billA, { receptor: '1234567-8' });
+    const afterCertify = await certify(billA, { receptor: '1234567-9' });
     assertEqualOrThrow(afterCertify.status, 200, `certify answers ${why(afterCertify)}`);
     assertEqualOrThrow(afterCertify.data.status, 'external', 'certify returns external');
     assertEqualOrThrow(docs(billA).length, 0, 'certify created no document');
@@ -384,7 +384,7 @@ async function main() {
     assertEqualOrThrow(fake.requests.length, 0, 'the refund path sends nothing');
 
     const billRejected = await paidBill();
-    const rejected = await certify(billRejected, { receptor: '9999' });
+    const rejected = await certify(billRejected, { receptor: '9997' });
     assertEqualOrThrow(rejected.data.status, 'rejected', 'rejected by Ainnova');
     const markRejected = await mark(billRejected);
     assertEqualOrThrow(markRejected.status, 200, `rejected marked ${why(markRejected)}`);

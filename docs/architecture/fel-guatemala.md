@@ -97,8 +97,9 @@ activation, report `not_required`; marked bills report `external`.
    `C/F` all mean consumidor final. A 13-digit value is a CUI (DPI) and is sent with
    `TipoReceptor` 2; it must pass the CUI check digit and have a valid department and municipality
    code, otherwise the request fails with `fel_invalid_cui`. Any other value is a NIT, sent with
-   `TipoReceptor` 4, and must match `^[0-9]+K?$`, otherwise the request fails with
-   `fel_invalid_nit`. For both, Ainnova returns the registered name, which the ticket prints. A CF receiver on a document of Q2,500.00 or more fails with `fel_nit_required`
+   `TipoReceptor` 4, and must pass SAT's mod-11 check digit (the last character, `K` for 10),
+   otherwise the request fails with `fel_invalid_nit`. Both checks run before any call to Ainnova,
+   because Ainnova keeps every refused attempt as a `CREADO` draft in its portal. For both, Ainnova returns the registered name, which the ticket prints. A CF receiver on a document of Q2,500.00 or more fails with `fel_nit_required`
    before any call to Ainnova. Checkout enforces the same rule first: when the sale is invoiced in
    FloCafe and the amount excluding the tip is Q2,500.00 or more, the pay button stays disabled
    until a NIT is entered. If the backend still holds a bill for a missing or invalid NIT, the

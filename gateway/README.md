@@ -19,10 +19,14 @@ This package is MIT licensed, has its own dependencies, and is not part of the d
 - Passes order submissions, quotes, manual-confirm payment claims, and help requests to the POS, which owns every price and decision.
 - Queues and delivers optional [online payment](../docs/architecture/online-payments.md) provider webhooks (`POST /webhooks/<provider>/<store id>`) on disk so a briefly offline POS does not miss payment notifications.
 
-It stores no customer details and no orders. It keeps one small file, `stores.json`, with each store's
-domain, a hash of its credential and the result of the last domain check. In memory only, for 48
-hours, it keeps an order's tracking token, its table and its latest status; a table code is kept only
-as a SHA-256, so the gateway cannot print or guess one. Product photos are cached in memory (64 MiB).
+It stores no customer orders. On disk under `GATEWAY_DATA_DIR`, it keeps `stores.json` (each store's
+domain, a hash of its credential, and the result of the last domain check) plus transient pending
+payment-provider webhook spool files under `webhooks/<store id>/` (containing the raw request body
+and non-stripped headers - excluding `authorization`, `cookie`, `host`, `connection`, and
+`content-length` - until delivered or refused by the POS, expired after 6 hours, or removed when
+the store is unenrolled or replaced). In memory only, for 48 hours, it keeps an order's tracking
+token, its table and its latest status; a table code is kept only as a SHA-256, so the gateway
+cannot print or guess one. Product photos are cached in memory (64 MiB).
 
 ## Run it
 
@@ -49,7 +53,7 @@ token to store owners as their setup code; anyone who holds it can enroll or tak
 | `GATEWAY_HOST` | The gateway's own host name. Required. Store domains CNAME to it. |
 | `GATEWAY_PORT` | Port to listen on. Default `8787`. |
 | `GATEWAY_BIND` | Address to listen on. Default `127.0.0.1`, for a proxy on the same machine. |
-| `GATEWAY_DATA_DIR` | Where `stores.json` lives. Default `./data`. Keep it private. |
+| `GATEWAY_DATA_DIR` | Where `stores.json` and transient pending webhook spool files (`webhooks/<store id>/`) live. Default `./data`. Keep it private. |
 | `GATEWAY_ENROLLMENT_TOKEN` | The setup code, at least 24 characters. Leave it unset to turn enrollment off. |
 | `GATEWAY_TLS_ASK_KEY` | At least 24 characters. The proxy presents it when it asks whether to issue a certificate. Leave it unset to refuse all such requests. |
 | `GATEWAY_TRUST_PROXY` | `true` when one trusted proxy sets `X-Forwarded-For`. Otherwise the socket address is the client address. |

@@ -133,6 +133,13 @@ export function DemoBanner() {
 
   const signInPage = pathname.startsWith('/auth');
   const hasPrinter = !NO_PRINTER_PATHS.some((path) => pathname.startsWith(path));
+  const [prevHasPrinter, setPrevHasPrinter] = useState(hasPrinter);
+  if (prevHasPrinter !== hasPrinter) {
+    setPrevHasPrinter(hasPrinter);
+    if (!hasPrinter && panel === 'prints') {
+      setPanel('closed');
+    }
+  }
   const visiblePanel = panel === 'prints' && !hasPrinter ? 'closed' : panel;
 
   useEffect(() => {

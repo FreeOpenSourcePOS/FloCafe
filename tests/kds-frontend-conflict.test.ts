@@ -1,24 +1,5 @@
 import * as assert from 'node:assert/strict';
-import * as fs from 'node:fs';
 import * as path from 'node:path';
-
-const source = fs.readFileSync(
-  path.join(process.cwd(), 'frontend/src/hooks/useKdsConnection.ts'),
-  'utf8',
-);
-const conflictBranch =
-  source.match(/if \(statusCode === 409\) \{[\s\S]*?\n\s*return(?:\s+false)?;/)?.[0] || '';
-
-assert.match(
-  conflictBranch,
-  /await fetchOrdersRest\(\);/,
-  'KDS conflicts refresh REST state even with an active WebSocket',
-);
-assert.doesNotMatch(
-  conflictBranch,
-  /wsRef\.current === null/,
-  'KDS conflict refresh is not gated on WebSocket absence',
-);
 
 const Module = require('node:module') as {
   createRequire: (filename: string) => NodeRequire;
@@ -1011,6 +992,14 @@ async function runTests() {
       }
       return callbacks[i].fn;
     },
+    useMemo(fn: () => any, deps?: any[]) {
+      const i = callbackIdx++;
+      const prev = callbacks[i];
+      if (!prev || !deps || !prev.deps || deps.some((d, idx) => d !== prev.deps![idx])) {
+        callbacks[i] = { fn: fn(), deps };
+      }
+      return callbacks[i].fn;
+    },
     useEffect(effect: () => any, deps?: any[]) {
       const i = effectIdx++;
       const prev = effects[i];
@@ -1323,15 +1312,25 @@ async function runTests() {
       createdSockets.length = 0;
       storage.set('token', 'tok-reconnect');
       let restOrdersFetches = 0;
+      // 409 conflict on updateItemStatus must refresh via REST even while WebSocket is connected.
+      let patchStatusToReturn: number | null = null;
+      let restOrdersPayload: any[] = [];
       const reconnectApi: any = {
         defaults: apiDefaults,
         get: async (url: string) => {
           if (url === '/auth/me') return { data: { user: { ...chefUser, has_pin: true } } };
           restOrdersFetches += 1;
-          return { data: { orders: [], counts: {} } };
+          return { data: { orders: restOrdersPayload, counts: {} } };
         },
         post: async () => ({ data: {} }),
-        patch: async () => ({ data: { success: true } }),
+        patch: async () => {
+          if (patchStatusToReturn === 409) {
+            const err: any = new Error('Conflict');
+            err.response = { status: 409, data: { error: 'Status conflict' } };
+            throw err;
+          }
+          return { data: { success: true } };
+        },
       };
 
       const scheduledTimers: Array<{ id: number; fn: () => void; ms: number; cleared: boolean }> =
@@ -1374,13 +1373,49 @@ async function runTests() {
           data: JSON.stringify({
             type: 'auth_success',
             user: { id: 'chef-1', name: 'Chef', role: 'chef' },
-            orders: [],
-            counts: {},
+            orders: [
+              {
+                id: 501,
+                order_number: 'ORD-501',
+                type: 'dine_in',
+                created_at: '2026-11-08 15:00:00',
+                items: [{ id: 42, order_id: 501, product_id: 1, product_name: 'Latte', quantity: 1, status: 'pending' }],
+              },
+            ],
+            counts: { pending: 1 },
           }),
         });
         hook = renderReconnectKds();
         assert.equal(hook.connectionMode, 'websocket', 'initial WS enters websocket mode');
         assert.equal(hook.connected, true, 'initial WS marks connected');
+
+        // 409 conflict while WS is open and active must still execute fetchOrdersRest().
+        patchStatusToReturn = 409;
+        restOrdersPayload = [
+          {
+            id: 501,
+            order_number: 'ORD-501',
+            type: 'dine_in',
+            created_at: '2026-11-08 15:00:00',
+            items: [{ id: 42, order_id: 501, product_id: 1, product_name: 'Latte', quantity: 1, status: 'ready' }],
+          },
+        ];
+        const fetchesBeforeConflict = restOrdersFetches;
+        const conflictOk = await hook.updateItemStatus(42, 'preparing');
+        hook = renderReconnectKds();
+        assert.equal(conflictOk, false, '409 conflict returns false');
+        assert.equal(
+          restOrdersFetches,
+          fetchesBeforeConflict + 1,
+          '409 conflict refreshes orders via REST even while WebSocket is connected',
+        );
+        assert.equal(
+          hook.orders[0]?.items?.[0]?.status,
+          'ready',
+          '409 conflict REST refresh reconciles stale item status to server state',
+        );
+        patchStatusToReturn = null;
+        restOrdersPayload = [];
 
         // Drop the live socket (simulating a multi-second backend restart or Wi-Fi drop).
         scheduledTimers.length = 0;
@@ -1426,32 +1461,226 @@ async function runTests() {
         hook = renderReconnectKds();
         assert.equal(hook.connectionMode, 'websocket', 'KDS recovers back to websocket mode');
         assert.equal(hook.connected, true, 'KDS marks connected after reconnect recovery');
+
+        // Dashboard KdsPage & KdsStandalonePage enabled-check: retry transient failures, stop on terminal 4xx.
+        const kdsPagePath = require.resolve('../frontend/src/app/(dashboard)/kds/page');
+        const kdsStandalonePath = require.resolve('../frontend/src/app/kds-standalone/page');
+        delete require.cache[kdsPagePath];
+        delete require.cache[kdsStandalonePath];
+
+        let enabledCheckResponses: Array<() => Promise<any>> = [];
+        let seenEnabledFlag: boolean | null = null;
+        const pageLoadPrev = Module._load;
+        const origFetch = globalThis.fetch;
+        const origSharedApiGet = api.get;
+        const MockLoginForm = () => React.createElement('div', { 'data-testid': 'mock-kds-login' }, 'KDS_LOGIN');
+        const MockWorkspace = () => React.createElement('div', { 'data-testid': 'mock-kds-workspace' }, 'KDS_WORKSPACE');
+
+        Module._load = function (requestName: string) {
+          if (requestName === 'react') return hookReact;
+          if (requestName === 'next/link') {
+            return {
+              __esModule: true,
+              default: ({ children, href }: any) => React.createElement('a', { href }, children),
+            };
+          }
+          if (requestName === 'lucide-react') {
+            return new Proxy({}, { get: () => () => null });
+          }
+          if (requestName === '@/lib/i18n') return { useSyncServerLanguage: () => {} };
+          if (requestName === '@/components/kds/KdsLoginForm') {
+            return { KdsLoginForm: MockLoginForm };
+          }
+          if (requestName === '@/components/kds/KdsWorkspace') {
+            return { KdsWorkspace: MockWorkspace };
+          }
+          if (requestName === '@/hooks/useServerKdsInfo') {
+            return { useServerKdsInfo: () => ({ kdsDefaultView: 'kanban' }) };
+          }
+          if (requestName === '@/hooks/useKdsConnection') {
+            return {
+              useKdsConnection: (opts: { enabled: boolean }) => {
+                seenEnabledFlag = opts.enabled;
+                return { loading: false, user: null };
+              },
+            };
+          }
+          if (requestName === 'use-intl') return { useTranslations: () => stableT };
+          return pageLoadPrev.apply(this, arguments as any);
+        };
+
+        try {
+          const KdsPage = require(kdsPagePath).default;
+          const KdsStandalonePage = require(kdsStandalonePath).default;
+
+          const renderComponent = (Component: () => any) => {
+            stateIdx = 0;
+            refIdx = 0;
+            callbackIdx = 0;
+            effectIdx = 0;
+            const element = Component();
+            return ReactDOMServer.renderToStaticMarkup(element);
+          };
+
+          const flush = () => new Promise<void>((r) => setImmediate(r));
+
+          api.get = async (url: string) => {
+            if (url === '/settings/kds_enabled') {
+              const next = enabledCheckResponses.shift();
+              if (!next) throw new Error('unexpected /settings/kds_enabled call');
+              return next();
+            }
+            return { data: {} };
+          };
+
+          // 1. Dashboard KdsPage recovers from network error + 503 to enabled state.
+          resetHooks();
+          scheduledTimers.length = 0;
+          seenEnabledFlag = null;
+          enabledCheckResponses = [
+            async () => {
+              throw new Error('ECONNREFUSED');
+            },
+            async () => {
+              const err: any = new Error('Service Unavailable');
+              err.response = { status: 503 };
+              throw err;
+            },
+            async () => ({ data: { setting: { value: 'true' } } }),
+          ];
+          let html = renderComponent(KdsPage);
+          assert.ok(html.includes('animate-spin'), 'KdsPage renders spinner while check is pending');
+          await flush();
+          const dashRetry1 = scheduledTimers.find((t) => !t.cleared && t.ms === 1000);
+          assert.ok(dashRetry1, 'KdsPage schedules retry after network error');
+          dashRetry1.fn();
+          await flush();
+          const dashRetry2 = scheduledTimers.find((t) => !t.cleared && t.ms === 2000);
+          assert.ok(dashRetry2, 'KdsPage schedules backoff retry after 503');
+          dashRetry2.fn();
+          await flush();
+          html = renderComponent(KdsPage);
+          assert.ok(html.includes('KDS_LOGIN'), 'KdsPage exits spinner to enabled view after transient failure');
+          assert.equal(seenEnabledFlag, true, 'KdsPage activates useKdsConnection once enabled');
+
+          // 2. Dashboard KdsPage recovers from 429 to disabled state.
+          resetHooks();
+          scheduledTimers.length = 0;
+          enabledCheckResponses = [
+            async () => {
+              const err: any = new Error('Too Many Requests');
+              err.response = { status: 429 };
+              throw err;
+            },
+            async () => ({ data: { setting: { value: 'false' } } }),
+          ];
+          renderComponent(KdsPage);
+          await flush();
+          const dash429Retry = scheduledTimers.find((t) => !t.cleared && t.ms === 1000);
+          assert.ok(dash429Retry, 'KdsPage schedules retry after 429');
+          dash429Retry.fn();
+          await flush();
+          html = renderComponent(KdsPage);
+          assert.ok(html.includes('disabledTitle'), 'KdsPage exits spinner to disabled state');
+
+          // 3. Dashboard KdsPage stops retrying on terminal 403 and 401 responses.
+          for (const terminalStatus of [403, 401]) {
+            resetHooks();
+            scheduledTimers.length = 0;
+            enabledCheckResponses = [
+              async () => {
+                const err: any = new Error(`HTTP ${terminalStatus}`);
+                err.response = { status: terminalStatus };
+                throw err;
+              },
+            ];
+            renderComponent(KdsPage);
+            await flush();
+            assert.equal(
+              scheduledTimers.filter((t) => !t.cleared).length,
+              0,
+              `KdsPage does not schedule retry loop on terminal ${terminalStatus}`,
+            );
+          }
+
+          // 4. Standalone KdsStandalonePage recovers from network error + 503 to enabled state.
+          let fetchResponses: Array<() => Promise<any>> = [];
+          globalThis.fetch = (async () => {
+            const next = fetchResponses.shift();
+            if (!next) throw new Error('unexpected /api/kds/info fetch');
+            return next();
+          }) as typeof fetch;
+
+          resetHooks();
+          scheduledTimers.length = 0;
+          seenEnabledFlag = null;
+          fetchResponses = [
+            async () => {
+              throw new Error('Failed to fetch');
+            },
+            async () => ({ ok: false, status: 503 }),
+            async () => ({ ok: true, status: 200 }),
+          ];
+          html = renderComponent(KdsStandalonePage);
+          assert.ok(html.includes('animate-spin'), 'KdsStandalonePage renders spinner initially');
+          await flush();
+          const standaloneRetry1 = scheduledTimers.find((t) => !t.cleared && t.ms === 1000);
+          assert.ok(standaloneRetry1, 'KdsStandalonePage schedules retry after network error');
+          standaloneRetry1.fn();
+          await flush();
+          const standaloneRetry2 = scheduledTimers.find((t) => !t.cleared && t.ms === 2000);
+          assert.ok(standaloneRetry2, 'KdsStandalonePage schedules backoff retry after 503');
+          standaloneRetry2.fn();
+          await flush();
+          html = renderComponent(KdsStandalonePage);
+          assert.ok(
+            html.includes('KDS_LOGIN'),
+            'KdsStandalonePage exits spinner to enabled view after transient failure',
+          );
+          assert.equal(seenEnabledFlag, true, 'KdsStandalonePage activates useKdsConnection once enabled');
+
+          // 5. Standalone KdsStandalonePage recovers from 502 to 404 disabled state.
+          resetHooks();
+          scheduledTimers.length = 0;
+          fetchResponses = [
+            async () => ({ ok: false, status: 502 }),
+            async () => ({ ok: false, status: 404 }),
+          ];
+          renderComponent(KdsStandalonePage);
+          await flush();
+          const standalone502Retry = scheduledTimers.find((t) => !t.cleared && t.ms === 1000);
+          assert.ok(standalone502Retry, 'KdsStandalonePage schedules retry after 502');
+          standalone502Retry.fn();
+          await flush();
+          html = renderComponent(KdsStandalonePage);
+          assert.ok(html.includes('disabledTitle'), 'KdsStandalonePage exits spinner to disabled state on 404');
+
+          // 6. Standalone KdsStandalonePage stops retrying on terminal 403 and 401 responses.
+          for (const terminalStatus of [403, 401]) {
+            resetHooks();
+            scheduledTimers.length = 0;
+            fetchResponses = [async () => ({ ok: false, status: terminalStatus })];
+            renderComponent(KdsStandalonePage);
+            await flush();
+            assert.equal(
+              scheduledTimers.filter((t) => !t.cleared).length,
+              0,
+              `KdsStandalonePage does not schedule retry loop on terminal ${terminalStatus}`,
+            );
+          }
+        } finally {
+          Module._load = pageLoadPrev;
+          api.get = origSharedApiGet;
+          globalThis.fetch = origFetch;
+          delete require.cache[kdsPagePath];
+          delete require.cache[kdsStandalonePath];
+        }
       } finally {
         globalThis.setTimeout = origSetTimeout;
         globalThis.clearTimeout = origClearTimeout;
         (globalThis as any).window.setTimeout = origSetTimeout;
         (globalThis as any).window.clearTimeout = origClearTimeout;
       }
-
-      // Standalone & dashboard KDS enabled-check must retry on transient failure instead of spinning forever.
-      const standaloneKdsSrc = fs.readFileSync(
-        path.join(process.cwd(), 'frontend/src/app/kds-standalone/page.tsx'),
-        'utf8',
-      );
-      const dashboardKdsSrc = fs.readFileSync(
-        path.join(process.cwd(), 'frontend/src/app/(dashboard)/kds/page.tsx'),
-        'utf8',
-      );
-      assert.match(
-        standaloneKdsSrc,
-        /scheduleRetry/,
-        'standalone KDS enabled check retries transient errors instead of spinning forever',
-      );
-      assert.match(
-        dashboardKdsSrc,
-        /scheduleRetry/,
-        'dashboard KDS enabled check retries transient errors instead of spinning forever',
-      );
     } finally {
       api.post = origSharedApiPost;
       resetHooks();

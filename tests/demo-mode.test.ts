@@ -696,6 +696,24 @@ async function session(seedKind: 'copy' | 'sample') {
     'demo has its own audit log',
   );
 
+  // Failed relaunches from demo mode must roll back mode.json across exit, reset, and delete.
+  const markerBeforeDemoRelaunchFailure = marker.readMarker(liveDir);
+  control.setDemoRestartHandler(() => {
+    throw new Error('relaunch unavailable in demo');
+  });
+  for (const endpoint of ['/api/demo/exit', '/api/demo/reset', '/api/demo/delete']) {
+    response = await asDemo('post', endpoint).send({});
+    assertEqualOrThrow(response.status, 500, `${endpoint} relaunch failure surfaces as 500`);
+    assertEqualOrThrow(
+      JSON.stringify(marker.readMarker(liveDir)),
+      JSON.stringify(markerBeforeDemoRelaunchFailure),
+      `${endpoint} rolls back mode.json when relaunch throws`,
+    );
+  }
+  control.setDemoRestartHandler(() => {
+    restarts += 1;
+  });
+
   // If a pending reset exists when exitDemo runs, exiting to live must clear pending.
   marker.writeMarker(liveDir, { ...marker.readMarker(liveDir), pending: 'reset' });
   response = await asDemo('post', '/api/demo/exit').send({});

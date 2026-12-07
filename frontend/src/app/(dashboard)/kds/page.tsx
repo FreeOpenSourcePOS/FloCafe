@@ -12,6 +12,10 @@ import { useAuthStore } from '@/store/auth';
 import { useTranslations } from 'use-intl';
 import type { KdsViewMode } from '@/hooks/useKdsView';
 
+function isTransientKdsCheckError(status: number | undefined): boolean {
+  return status === undefined || status === 408 || status === 429 || status >= 500;
+}
+
 // Keeps KDS idle until its setting is confirmed enabled.
 function useKdsEnabledCheck(): boolean | null {
   const [enabled, setEnabled] = useState<boolean | null>(null);
@@ -44,10 +48,11 @@ function useKdsEnabledCheck(): boolean | null {
             scheduleRetry();
           }
         })
-        .catch(() => {
+        .catch((error: unknown) => {
           if (cancelled) return;
           setEnabled(null);
-          scheduleRetry();
+          const status = (error as { response?: { status?: number } })?.response?.status;
+          if (isTransientKdsCheckError(status)) scheduleRetry();
         });
 
     void check();

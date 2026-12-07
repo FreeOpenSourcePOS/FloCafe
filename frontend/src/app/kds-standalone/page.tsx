@@ -9,6 +9,10 @@ import { useSyncServerLanguage } from '@/lib/i18n';
 import { useTranslations } from 'use-intl';
 import { useEffect, useMemo, useState } from 'react';
 
+function isTransientKdsCheckStatus(status: number): boolean {
+  return status === 408 || status === 429 || status >= 500;
+}
+
 // The standalone server hides this endpoint with 404 while KDS is disabled.
 function useKdsEnabledCheck(baseUrl: string): boolean | null {
   const [enabled, setEnabled] = useState<boolean | null>(null);
@@ -37,7 +41,7 @@ function useKdsEnabledCheck(baseUrl: string): boolean | null {
             setEnabled(true);
           } else {
             setEnabled(null);
-            scheduleRetry();
+            if (isTransientKdsCheckStatus(res.status)) scheduleRetry();
           }
         })
         .catch(() => {

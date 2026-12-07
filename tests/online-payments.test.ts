@@ -145,6 +145,7 @@ async function main() {
     '51HabcdefGHIJ',
     'abcdef123456',
     'abcdef123456fixture',
+    'ixture',
     'AbCdEf123456',
     'abcdef1234567890',
     'plain-secret-value',
@@ -153,6 +154,26 @@ async function main() {
   ]) {
     assert.ok(!cleaned.includes(secret), `log sanitizer leaked ${secret}`);
   }
+  assert.equal(
+    sanitizeLogTail('whsec_abcdef123456fixture'),
+    '[REDACTED]',
+    'mixed-character whsec_ secret starting with hex is fully redacted',
+  );
+  assert.equal(
+    sanitizeLogTail('whsec_abcdef123456.fixture'),
+    '[REDACTED]',
+    'mixed-character whsec_ secret with dot suffix is fully redacted',
+  );
+  assert.equal(
+    sanitizeLogTail('whsec_0123456789abcdef'),
+    'whsec_[REDACTED]',
+    'all-hex integration whsec_ secret retains prefix redaction',
+  );
+  assert.equal(
+    sanitizeLogTail('whsec_0123456789abcdef.'),
+    'whsec_[REDACTED].',
+    'all-hex integration whsec_ secret preserves trailing punctuation',
+  );
   console.log('online payments: ok');
 }
 

@@ -426,10 +426,7 @@
     "app-builder-lib": {
       "@electron/get": "^5.1.0"
     },
-    "@electron/asar": {
-      ".": "^4.3.1",
-      "glob": "^14.0.3"
-    },
+    "@electron/asar": "^4.3.1",
     "@electron/universal": "^3.0.6",
     "node-abi": "^4.40.0",
     "brace-expansion": "^5.0.12",

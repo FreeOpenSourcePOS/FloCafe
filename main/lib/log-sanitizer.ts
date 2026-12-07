@@ -8,8 +8,9 @@ const BEARER_TOKEN_RE = /\b(Bearer\s+)(?!\[REDACTED\])[A-Za-z0-9._~+/=-]{8,}/gi;
 const GOOGLE_OAUTH_ACCESS_TOKEN_RE = /\bya29\.[A-Za-z0-9._-]+/g;
 const GOOGLE_OAUTH_REFRESH_TOKEN_RE = /\b1\/\/[A-Za-z0-9._-]{10,}/g;
 
-// Integration API keys and webhook signing secrets, wherever they appear.
-const INTEGRATION_SECRET_RE = /\b(flo_ik_[0-9a-f]{12}_|whsec_)[0-9a-f]{8,}/gi;
+// Integration API keys and all-hex webhook signing secrets, wherever they appear.
+const INTEGRATION_API_KEY_RE = /\b(flo_ik_[0-9a-f]{12}_)[0-9a-f]{8,}/gi;
+const INTEGRATION_WEBHOOK_SECRET_RE = /\b(whsec_)[0-9a-f]{8,}(?![A-Za-z0-9_-]|\.[A-Za-z0-9._-])/gi;
 
 // Gateway credentials, which name their store before the secret.
 const GATEWAY_CREDENTIAL_RE = /\bflo_gw_[0-9a-f]{16}_[A-Za-z0-9_-]{8,}/gi;
@@ -44,7 +45,8 @@ export function sanitizeLogTail(text: string): string {
   if (!text) return text;
   return text
     .replace(JWT_TOKEN_RE, '[REDACTED]')
-    .replace(INTEGRATION_SECRET_RE, '$1[REDACTED]')
+    .replace(INTEGRATION_API_KEY_RE, '$1[REDACTED]')
+    .replace(INTEGRATION_WEBHOOK_SECRET_RE, '$1[REDACTED]')
     .replace(GATEWAY_CREDENTIAL_RE, 'flo_gw_[REDACTED]')
     .replace(PAYMENT_PROVIDER_SECRET_RE, '[REDACTED]')
     .replace(CUSTOMER_PAGE_TOKEN_RE, '$1[REDACTED]')

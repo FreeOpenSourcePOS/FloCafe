@@ -6,8 +6,8 @@ import type { CurrencyUnitAdapter } from '@/lib/countries';
  * adapter folds the Toman-to-Rial ratio itself), so multiplying by the
  * storage minor factor gives integer cents. Empty/invalid/negative →
  * null so callers can gate submit instead of sending a misleading 0.
- * Consumed by useCashClose (day close) and useCashSession (shifts) —
- * money conversion must not drift between the two flows.
+ * Consumed by useCashClose (day close), useCashSession (shifts), and
+ * useCashDrawerMovements (drawer movements) — money conversion must not drift.
  */
 export function displayAmountToCents(
   raw: string,

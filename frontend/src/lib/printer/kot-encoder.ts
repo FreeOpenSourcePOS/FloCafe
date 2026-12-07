@@ -2,14 +2,14 @@
 import ReceiptPrinterEncoder from '@point-of-sale/receipt-printer-encoder';
 import type { Order } from '@/lib/types';
 import { LANGUAGES, type Language } from '@/lib/i18n/languages';
-import { columnsForReceiptPaperSize, displayCellWidth, truncateToDisplayCells } from '@print/width';
+import { columnsForReceiptPaperSize, displayCellWidth } from '@print/width';
 import {
   configureEncoderTextSize,
   layoutColumnsForTextSize,
   normalizePrinterTextSize,
 } from '@print/text-size';
 import { formatTime } from './format-date';
-import { normalizeThermalText } from './unicode';
+import { normalizeThermalText, truncateThermalText } from './unicode';
 import {
   GENERIC_THERMAL_CAPABILITIES,
   isThermalTextRepresentable,
@@ -49,18 +49,7 @@ export interface KotOptions {
   capabilities?: ThermalPrinterCapabilities;
 }
 
-// Paper-size fallback only. Callers that know the configured printer pass
-// `columns`; the number itself lives in `columnsForReceiptPaperSize`.
-const CHARS: Record<58 | 80, number> = {
-  58: columnsForReceiptPaperSize(58),
-  80: columnsForReceiptPaperSize(80),
-};
-
-function safePrinterTextForLanguage(
-  language: string,
-  columns: number,
-  capabilities?: ThermalPrinterCapabilities,
-) {
+function safePrinterTextForLanguage(language: string, capabilities?: ThermalPrinterCapabilities) {
   return <T extends { text(value: string): T }>(
     enc: T,
     value: string,
@@ -96,13 +85,13 @@ export function buildKotBytes(
 ): Uint8Array {
   const { paperWidth = 58, arabicShaping = false, language = 'en' } = opts;
   const textSize = normalizePrinterTextSize(opts.capabilities?.textSize);
-  const physicalCols = opts.columns ?? CHARS[paperWidth];
+  const physicalCols = opts.columns ?? columnsForReceiptPaperSize(paperWidth);
   const cols = layoutColumnsForTextSize(physicalCols, textSize);
   const label = (key: string): string => printLabelResolver(key, language);
   const locale = opts.locale ?? LANGUAGES[language as Language]?.locale ?? 'en-US';
-  const safePrinterText = safePrinterTextForLanguage(language, cols, opts.capabilities);
+  const safePrinterText = safePrinterTextForLanguage(language, opts.capabilities);
   const truncateText = (text: string, max: number): string =>
-    truncate(text, max, opts.capabilities);
+    truncateThermalText(text, max, opts.capabilities);
   const thermalCapabilities = mergeThermalCapabilities(opts.capabilities, arabicShaping);
 
   const enc = new ReceiptPrinterEncoder({ columns: physicalCols });
@@ -470,14 +459,6 @@ function thermalRule(
     return;
   }
   enc.rule({ style });
-}
-
-// Helpers
-function truncate(str: string, max: number, capabilities?: ThermalPrinterCapabilities): string {
-  const normalized = normalizeThermalText(str, capabilities);
-  return displayCellWidth(normalized) > max
-    ? truncateToDisplayCells(normalized, Math.max(1, max - 1)) + '…'
-    : normalized;
 }
 
 // Fallback label when thermal capabilities cannot represent metadata.

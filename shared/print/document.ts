@@ -1101,6 +1101,28 @@ export function sanitizeDeliverySlipPaymentMethod(value: unknown): string {
 }
 
 /**
+ * Localized label for a paid delivery-slip payment method, shared across ESC/POS
+ * and browser delivery slips. Unknown/custom methods render literally.
+ */
+export function deliverySlipPaymentMethodLabel(
+  method: string,
+  resolveLabel: (conceptId: LabelConceptId) => string,
+): string {
+  switch (method.toLowerCase()) {
+    case 'cash':
+      return resolveLabel('pos.methodCash');
+    case 'card':
+      return resolveLabel('pos.methodCard');
+    case 'wallet':
+    case 'loyalty':
+    case 'loyalty wallet':
+      return resolveLabel('pos.methodWallet');
+    default:
+      return method;
+  }
+}
+
+/**
  * Expected collection method for an unpaid balance, rendered identically across all slip paths.
  */
 export function deliverySlipExpectedPaymentText(

@@ -858,7 +858,7 @@ frontend/src/
 │   ├── tour/                   English tour content, progress, and route coverage model
 │   ├── updates/                Beta channel, auto-check, and restart-and-install helpers
 │   ├── api.ts                  The shared axios client for the authenticated pages
-│   ├── api-error.ts            Localized text for a backend error
+│   ├── api-error.ts            Localized backend error text, message extraction, and cancel checks
 │   ├── onboarding.ts           Onboarding eligibility, checklists, guided tour launch, and storage
 │   └── permissions.ts          tenantCan
 ├── store/                      auth, cart, charges, cloud-attention, held-orders,

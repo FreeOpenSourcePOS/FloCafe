@@ -1,15 +1,9 @@
-export const NETWORK_FAILURE_CLASSES = [
-  'timeout',
-  'dns',
-  'connection_refused',
-  'connection_reset',
-  'aborted',
-  'offline',
-  'unreachable',
-  'invalid_response',
-  'unknown',
-] as const;
-export type NetworkFailureClass = (typeof NETWORK_FAILURE_CLASSES)[number];
+import {
+  NETWORK_FAILURE_CLASSES,
+  type NetworkFailureClass,
+} from '../../../shared/operation-failure';
+
+export { NETWORK_FAILURE_CLASSES, type NetworkFailureClass };
 
 const TIMEOUT_CODES = new Set(['ECONNABORTED', 'ETIMEDOUT', 'ERR_TIMEOUT']);
 const DNS_CODES = new Set(['ENOTFOUND', 'EAI_AGAIN']);

@@ -8,7 +8,8 @@ import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { useCurrencyUnitAdapter } from '@/hooks/useCurrencyUnitAdapter';
 import { getCurrencyMinorUnitFactor } from '@/lib/countries';
 import { useAuthStore } from '@/store/auth';
-import { printerService } from '@/lib/printer/PrinterService';
+import { extractApiErrorMessage } from '@/lib/api-error';
+import { printCashClosure } from '@/lib/cash-closure-print';
 import { displayAmountToCents } from '@/lib/money';
 import { cashSessionCloseErrorKey } from '@/lib/cash-session-failure';
 
@@ -134,9 +135,7 @@ export function useCashSession() {
       return {
         data: null,
         allOpen: [],
-        error: axios.isAxiosError(err)
-          ? err.response?.data?.error || err.message
-          : 'Failed to load shift',
+        error: extractApiErrorMessage(err, 'Failed to load shift', { includeErrorMessage: false }),
       };
     }
   }, []);
@@ -226,9 +225,7 @@ export function useCashSession() {
       if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('flo-shift-changed'));
       await refresh();
     } catch (err: unknown) {
-      setSubmitError(
-        axios.isAxiosError(err) ? err.response?.data?.error || err.message : 'Open failed',
-      );
+      setSubmitError(extractApiErrorMessage(err, 'Open failed', { includeErrorMessage: false }));
     } finally {
       setSubmitting(false);
     }
@@ -263,41 +260,23 @@ export function useCashSession() {
       if (messageKey) {
         setSubmitError(t(messageKey));
       } else {
-        setSubmitError(
-          axios.isAxiosError(err) ? err.response?.data?.error || err.message : 'Close failed',
-        );
+        setSubmitError(extractApiErrorMessage(err, 'Close failed', { includeErrorMessage: false }));
       }
     } finally {
       setSubmitting(false);
     }
   };
 
-  // Session closures persist as cash_closures rows, so the Z print path is
-  // the existing POST /cash-closures/:id/print (same webusb/server split
-  // as useCashClose.printZ).
+  // Session closures persist as cash_closures rows and share printCashClosure with day close.
   /** Prints or reprints the session Z and reports whether dispatch succeeded. */
   const printClosure = async (closureId: number, isReprint = false): Promise<boolean> => {
     setPrinting(true);
     try {
-      const res = await api.post(`/cash-closures/${closureId}/print`, { isReprint });
-      if (res.data?.webusb && Array.isArray(res.data.bytes)) {
-        await printerService.print(Uint8Array.from(res.data.bytes));
-        toast.success(t(isReprint ? 'reprintZ' : 'printZReport'));
-        return true;
-      } else if (res.data?.success) {
-        toast.success(t(isReprint ? 'reprintZ' : 'printZReport'));
-        return true;
-      }
-      toast.error(tCommon('somethingWrong'));
-      return false;
-    } catch (err: unknown) {
-      const msg = axios.isAxiosError(err)
-        ? err.response?.data?.error || err.response?.data?.detail || err.message
-        : err instanceof Error
-          ? err.message
-          : 'Print failed';
-      toast.error(msg);
-      return false;
+      return await printCashClosure(closureId, {
+        isReprint,
+        successMessage: t(isReprint ? 'reprintZ' : 'printZReport'),
+        unknownErrorMessage: tCommon('somethingWrong'),
+      });
     } finally {
       setPrinting(false);
     }

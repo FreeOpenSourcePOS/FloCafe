@@ -78,11 +78,10 @@ export async function captureClientOperationFailure(input: {
       : ['retry_cleanup', 'retry_state_update', 'held_cleanup'].includes(input.phase)
         ? 'applied'
         : 'unknown';
-  const captureOutcome = outcome;
   try {
     await api.post('/diagnostics/capture', {
       capture_point: capturePoint,
-      outcome: captureOutcome,
+      outcome,
       operation_id: input.correlationId,
       ...(input.phase === 'transport'
         ? { facts: { failure_class: input.failureClass || 'unknown' } }

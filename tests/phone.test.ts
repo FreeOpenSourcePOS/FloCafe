@@ -43,6 +43,11 @@ test('parsePhone: too few digits returns null', () => {
   assert.equal(parsePhone('+1 555', 'IN'), null);
 });
 
+test('parsePhone: empty defaultCountry returns null even for full E.164 input', () => {
+  assert.equal(parsePhone('+919876543210', ''), null);
+  assert.equal(normalizeOptionalPhone('+919876543210', '').valid, false);
+});
+
 test('normalizeOptionalPhone handles empty, valid, and invalid inputs', () => {
   assert.deepEqual(normalizeOptionalPhone('', 'IN'), {
     valid: true,

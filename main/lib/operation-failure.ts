@@ -1,5 +1,13 @@
 import { ORDER_CREATE_DISPLAY_CODES } from './order-create-display-codes';
 import { PRINTER_DIAGNOSTIC_FACT_RULES } from '../printers/print-failure-facts';
+import {
+  isOperationReference,
+  NETWORK_FAILURE_CLASSES,
+  PRINT_CONNECTION_TYPES,
+  PRINT_FAILURE_CLASSES,
+} from '../../shared/operation-failure';
+
+export { isOperationReference };
 
 export type OperationOutcome = 'not_applied' | 'applied' | 'partial' | 'unknown' | 'not_applicable';
 export type OperationFailureClass = 'expected_rejection' | 'unexpected_failure';
@@ -42,31 +50,6 @@ export const PERSISTENCE_FAILURE_CLASSES = [
   'unknown',
 ] as const;
 export type PersistenceFailureClass = (typeof PERSISTENCE_FAILURE_CLASSES)[number];
-const NETWORK_FAILURE_CLASSES = [
-  'timeout',
-  'dns',
-  'connection_refused',
-  'connection_reset',
-  'aborted',
-  'offline',
-  'unreachable',
-  'invalid_response',
-  'unknown',
-] as const;
-const PRINT_FAILURE_CLASSES = [
-  'not_configured',
-  'offline',
-  'needs_attention',
-  'queue_unavailable',
-  'spooler_error',
-  'driver_error',
-  'permission_denied',
-  'timeout',
-  'write_error',
-  'unsupported',
-  'unknown',
-] as const;
-const PRINT_CONNECTION_TYPES = ['network', 'usb', 'webusb', 'unknown'] as const;
 const DISCOUNT_DISPLAY_CODES = [
   'invalid_type',
   'invalid_value',
@@ -1450,12 +1433,6 @@ export const OPERATION_FAILURE_REGISTRY: readonly OperationFailureDefinition[] =
 const REGISTRY_BY_CAPTURE_POINT = new Map(
   OPERATION_FAILURE_REGISTRY.map((definition) => [definition.capture_point, definition]),
 );
-const OPERATION_REFERENCE_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-export function isOperationReference(value: unknown): value is string {
-  return typeof value === 'string' && OPERATION_REFERENCE_RE.test(value);
-}
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;

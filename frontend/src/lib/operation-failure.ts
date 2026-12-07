@@ -1,11 +1,21 @@
 import { sanitizeServerError } from './order-attempt';
+import {
+  isOperationReference,
+  OPERATION_REFERENCE_V4,
+  PRINT_CONNECTION_TYPES,
+  PRINT_FAILURE_CLASSES,
+  type PrintConnectionType,
+  type PrintFailureClass,
+} from '../../../shared/operation-failure';
 
-export const OPERATION_REFERENCE_V4 =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-export function isOperationReference(value: unknown): value is string {
-  return typeof value === 'string' && OPERATION_REFERENCE_V4.test(value);
-}
+export {
+  isOperationReference,
+  OPERATION_REFERENCE_V4,
+  PRINT_CONNECTION_TYPES,
+  PRINT_FAILURE_CLASSES,
+  type PrintConnectionType,
+  type PrintFailureClass,
+};
 
 export const SUPPORT_LOG_TAIL_MAX_CHARS = 16 * 1024;
 
@@ -84,26 +94,6 @@ export function buildPosSupportTicketRequestBody(input: {
     ...(boundedLogTail ? { log_tail: boundedLogTail } : {}),
   };
 }
-
-export const PRINT_FAILURE_CLASSES = [
-  'not_configured',
-  'offline',
-  'needs_attention',
-  'queue_unavailable',
-  'spooler_error',
-  'driver_error',
-  'permission_denied',
-  'timeout',
-  'write_error',
-  'unsupported',
-  'unknown',
-] as const;
-
-export type PrintFailureClass = (typeof PRINT_FAILURE_CLASSES)[number];
-
-export const PRINT_CONNECTION_TYPES = ['network', 'usb', 'webusb', 'unknown'] as const;
-
-export type PrintConnectionType = (typeof PRINT_CONNECTION_TYPES)[number];
 
 export type PrintFailureKind = 'receipt' | 'kot';
 export type PrintFailureStage = 'prepare' | 'dispatch' | 'printing';

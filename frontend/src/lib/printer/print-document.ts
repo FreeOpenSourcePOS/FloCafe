@@ -60,7 +60,8 @@ export interface BillBusinessOptions {
   isReprint?: boolean;
 }
 
-function maskPhoneOnReceipt(phone: string): string {
+/** Mask phone number for receipt display — shows only last 4 digits. */
+export function maskPhoneOnReceipt(phone: string): string {
   if (!phone || phone.length < 4) return phone;
   return 'x'.repeat(phone.length - 4) + phone.slice(-4);
 }
@@ -69,7 +70,7 @@ function maskPhoneOnReceipt(phone: string): string {
 export function resolveActiveUiLanguage(language?: Language): Language {
   if (language) return language;
   try {
-    return usePosSettingsStore.getState().language;
+    return usePosSettingsStore.getState().language ?? 'en';
   } catch {
     return 'en';
   }
@@ -95,18 +96,25 @@ export async function resolveReadyBillPrintLanguages(
   return resolveBillPrintLanguages(uiLanguage);
 }
 
+export type PrintTranslator = (key: string, values?: Record<string, unknown>) => string;
+
+/** Synchronous per-language translator backed by the shared cached locale bundle (English fallback). */
+export function createPrintTranslator(lang: Language): PrintTranslator {
+  const locale = LANGUAGES[lang]?.locale ?? 'en';
+  const messages = getCachedMessages(lang) ?? getCachedMessages('en') ?? {};
+  // `createTranslator` resolves dotted keys against the whole message tree;
+  // the cached messages are untyped, so the translator accepts any key here.
+  return createTranslator({ locale, messages }) as unknown as PrintTranslator;
+}
+
 /** Synchronous per-language translator backed by the shared loader cache. */
-function translatorFor(language: Language | string): ((key: string) => string) | null {
+function translatorFor(language: Language | string): PrintTranslator | null {
   const lang = (Object.keys(LANGUAGES) as Language[]).includes(language as Language)
     ? (language as Language)
     : null;
   if (!lang) return null;
-  const locale = LANGUAGES[lang]?.locale ?? 'en';
-  const messages = getCachedMessages(lang) ?? getCachedMessages('en') ?? null;
-  if (!messages) return null;
-  // `createTranslator` resolves dotted keys against the whole message tree;
-  // the cached messages are untyped, so the translator accepts any key here.
-  return createTranslator({ locale, messages }) as unknown as (key: string) => string;
+  if (!(getCachedMessages(lang) ?? getCachedMessages('en'))) return null;
+  return createPrintTranslator(lang);
 }
 
 /** Pure label-catalog lookup for PrintContext backed by shared messages. */

@@ -515,15 +515,16 @@ export function validationChecklist(
   const signedArtifactJson = hasSignedArtifact
     ? (manifest.signedArtifactJson as string)
     : version.pack_json;
-  let signedArtifactMatchesPack = true;
+  let signedArtifactState: 'matched' | 'malformed' | 'mismatch' = 'matched';
   if (hasSignedArtifact) {
     try {
       const parsedArtifact = parseSignedArtifact(signedArtifactJson);
-      signedArtifactMatchesPack = isDeepStrictEqual(parsedArtifact.pack, pack);
+      signedArtifactState = isDeepStrictEqual(parsedArtifact.pack, pack) ? 'matched' : 'mismatch';
     } catch {
-      signedArtifactMatchesPack = false;
+      signedArtifactState = 'malformed';
     }
   }
+  const signedArtifactMatchesPack = signedArtifactState === 'matched';
 
   add(
     1,
@@ -551,11 +552,16 @@ export function validationChecklist(
     semverAtLeast(APP_VERSION, pack.minFloVersion),
     `FloCafe ${APP_VERSION} satisfies minimum compatible version ${pack.minFloVersion}`,
   );
+  const digestMatches =
+    version.digest === createHash('sha256').update(signedArtifactJson).digest('hex');
   add(
     5,
-    signedArtifactMatchesPack &&
-      version.digest === createHash('sha256').update(signedArtifactJson).digest('hex'),
-    'Stored artifact digest matches',
+    signedArtifactMatchesPack && digestMatches,
+    signedArtifactState === 'malformed'
+      ? 'Stored signed artifact JSON is invalid'
+      : signedArtifactState === 'mismatch'
+        ? 'Stored pack does not match signed artifact'
+        : 'Stored artifact digest matches',
   );
   const bundledDefinition = BUNDLED_PACKS_BY_ID.get(pack.id);
   const legacyTrustedDigest = LEGACY_TRUSTED_PACK_DIGESTS[pack.id];

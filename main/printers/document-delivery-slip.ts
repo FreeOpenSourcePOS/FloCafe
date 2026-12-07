@@ -15,6 +15,7 @@ import {
   formatVariantItemHeading,
   parseVariantSelection,
   pushWrapped,
+  safeMultilinePrinterText,
   safePrinterText,
   truncate,
   truncateShapedLine,
@@ -182,6 +183,7 @@ export function buildDeliverySlipPrintData(
     : undefined;
   const safeLine = (value: unknown): string =>
     safePrinterText(String(value ?? '').replace(/[\r\n\t]+/g, ' '));
+  const safeMultiline = (value: unknown): string => safeMultilinePrinterText(String(value ?? ''));
   return {
     order: {
       orderNumber: safeLine(order?.order_number),
@@ -190,16 +192,16 @@ export function buildDeliverySlipPrintData(
     },
     // Courier instruction for the whole delivery, printed once rather than per
     // item. Stored on every order; printed on none before this.
-    note: safeLine(note),
+    note: safeMultiline(note),
     noteTruncatedChars,
-    deliveryNote: safeLine(deliveryNote),
+    deliveryNote: safeMultiline(deliveryNote),
     deliveryNoteTruncatedChars,
     contact: {
       name: safeLine(contact?.name ?? order?.customer?.name).trim(),
       // The delivery override, or the receipt setting when it is off: both
       // documents then agree about the same merchant choice.
       phone: options.showCustomerPhone === false ? '' : safeLine(contact?.phone).trim(),
-      address: safeLine(address),
+      address: safeMultiline(address),
       addressSource,
       addressTruncatedChars: truncatedChars,
     },
@@ -213,7 +215,7 @@ export function buildDeliverySlipPrintData(
       ),
       quantity: Number(item?.quantity) || 0,
       addons: parseSlipAddons(item?.addons),
-      specialInstructions: safeLine(item?.special_instructions),
+      specialInstructions: safeMultiline(item?.special_instructions),
     })),
   };
 }
@@ -583,7 +585,7 @@ function slipItemLines(
     lines.push(
       '  >> ' +
         truncateShapedLine(
-          safePrinterText(row.specialInstructions.text),
+          row.specialInstructions.text,
           Math.max(1, cols - 8),
           arabicShaping,
           language,

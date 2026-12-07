@@ -50,6 +50,7 @@ const {
 const {
   buildEscPos,
   normalizeThermalText,
+  safeMultilinePrinterText,
   safePrinterText,
 } = require('../main/printers/formatting-helpers');
 const {
@@ -77,11 +78,16 @@ const {
 const { openSocket } = require('../main/printers/escpos-status');
 const { buildBillDocument } = require('../shared/print');
 const {
+  getHttpsPort,
+  getKdsHttpsPort,
+  getServerAppHttpsPort,
+  getServerPort,
   setHttpsPort,
   setKdsHttpsPort,
   setServerAppHttpsPort,
   setServerPort,
 } = require('../main/server-state');
+const { normalizeIpForPinRateLimit } = require('../main/middleware/security');
 const { validationChecklist } = require('../main/routes/tax-packs');
 const { BUNDLED_COUNTRY_PACKS } = require('../main/tax-packs/bundled');
 const { printerRoutes } = require('../main/routes/printers');
@@ -546,6 +552,77 @@ async function testEscPosInjectionHardening(): Promise<void> {
     ticketBuf.toString('latin1').includes('FLOCAFE-TICKET:{ BOLD }1{ /BOLD }-{ CUT }'),
     'payment ticket neutralizes control tokens in qrPayload text line',
   );
+
+  // Multiline fields preserve explicit authored newlines for raster layout while neutralizing tokens on every line
+  const sanitizedMultiline = safeMultilinePrinterText(
+    'Line 1\r\n{RAW_BYTES:G3AAGfo=}\n{ÇUT}\x1b@\x00Line 3',
+  );
+  assertEqualOrThrow(
+    sanitizedMultiline,
+    'Line 1\n{ RAW_BYTES:G3AAGfo=}\n{ ÇUT }@Line 3',
+    'safeMultilinePrinterText preserves explicit newlines while neutralizing tokens and control bytes per line',
+  );
+  const rasterCaps = {
+    ...GENERIC_THERMAL_CAPABILITIES,
+    raster: { enabled: true, widthDots: 512, maxBandHeight: 24, modes: ['gs-v-0'] },
+  };
+  const multilineBillData = buildBillPrintData(
+    {
+      order_number: 'ORD-ML-1',
+      created_at: '2026-01-01T12:00:00Z',
+      items: [{ product_name: 'Tea', quantity: 1, unit_price: 5, total: 5 }],
+    },
+    { bill_number: 'BILL-ML-1', subtotal: 5, tax_amount: 0, total: 5 },
+    {
+      name: 'Cafe',
+      address: 'تهران\r\nخیابان ولیعصر',
+      footer_note: `خط اول\n${RAW_KICK_PAYLOAD}\nخط سوم`,
+      country: 'US',
+      currency: 'USD',
+    },
+    false,
+  );
+  const multilineDoc = buildBillDocument(
+    multilineBillData,
+    buildBillPrintContext({
+      columns: 42,
+      language: 'en',
+      business: { country: 'US', currency: 'USD' },
+    }),
+  );
+  const multilineRasterGroups: Array<{ sourceLines?: string[] }> = [];
+  const multilineLines = renderBillDocumentToClassicLines(multilineDoc, {
+    columns: 42,
+    language: 'en',
+    locale: 'en-US',
+    currency: 'USD',
+    currencySymbol: '$',
+    trimDecimals: false,
+    useUnicode: false,
+    arabicShaping: false,
+    cutMode: 'full',
+    capabilities: rasterCaps,
+    rasterGroups: multilineRasterGroups,
+  });
+  const allRasterSourceLines = multilineRasterGroups.flatMap((g) => g.sourceLines ?? []);
+  assertOrThrow(
+    allRasterSourceLines.some((line) => line.includes('تهران\nخیابان ولیعصر')),
+    'classic receipt preserves explicit authored newlines in multiline address raster sourceLines',
+  );
+  assertOrThrow(
+    allRasterSourceLines.some((line) => line.includes('خط اول\n{ RAW_BYTES:G3AAGfo=}\nخط سوم')),
+    'classic receipt preserves multiline footer newlines while neutralizing embedded raw-byte token',
+  );
+  const multilineEscPos = buildEscPos(multilineLines, false, {
+    columns: 42,
+    language: 'en',
+    cutMode: 'full',
+    capabilities: rasterCaps,
+  });
+  assertOrThrow(
+    !multilineEscPos.toString('hex').includes(CASH_DRAWER_KICK_HEX),
+    'multiline receipt does not emit raw cash drawer kick bytes',
+  );
 }
 
 function testTaxPackSignatureIntegrity(): void {
@@ -613,6 +690,12 @@ function testTaxPackSignatureIntegrity(): void {
     failedIds.includes(5) && failedIds.includes(6),
     `tampered pack_json fails digest (#5) and signature (#6) checks (failed: ${failedIds.join(',')})`,
   );
+  const tamperedCheck5 = tamperedResult.checks.find((c: { id: number }) => c.id === 5);
+  assertEqualOrThrow(
+    tamperedCheck5?.message,
+    'Stored pack does not match signed artifact',
+    'check 5 accurately reports pack-vs-signed-artifact mismatch instead of blaming digest',
+  );
 
   const malformedArtifactResult = validationChecklist(
     {
@@ -626,11 +709,23 @@ function testTaxPackSignatureIntegrity(): void {
     !malformedArtifactResult.valid,
     'malformed manifest.signedArtifactJson fails validationChecklist',
   );
+  const malformedCheck5 = malformedArtifactResult.checks.find((c: { id: number }) => c.id === 5);
+  assertEqualOrThrow(
+    malformedCheck5?.message,
+    'Stored signed artifact JSON is invalid',
+    'check 5 accurately reports malformed signed artifact JSON',
+  );
 }
 
 async function testNetworkPrinterSsrfGuards(): Promise<void> {
   console.log('\n3. Network printer HTTPS port & DNS resolution SSRF guards');
 
+  const originalServerPort = getServerPort();
+  const originalHttpsPort = getHttpsPort();
+  const originalKdsHttpsPort = getKdsHttpsPort();
+  const originalServerAppHttpsPort = getServerAppHttpsPort();
+
+  setServerPort(3301);
   setHttpsPort(3443);
   setKdsHttpsPort(3444);
   setServerAppHttpsPort(3445);
@@ -687,7 +782,7 @@ async function testNetworkPrinterSsrfGuards(): Promise<void> {
       'DNS lookup resolving to loopback on active HTTPS port is rejected',
     );
     assertOrThrow(
-      (await runLookup(3001, [
+      (await runLookup(3301, [
         { address: '192.168.1.50', family: 4 },
         { address: '127.0.0.1', family: 4 },
       ])) !== null,
@@ -707,10 +802,10 @@ async function testNetworkPrinterSsrfGuards(): Promise<void> {
     }
     assertOrThrow(openSocketRejected, 'openSocket rejects active HTTPS port before connect');
   } finally {
-    setHttpsPort(null);
-    setKdsHttpsPort(null);
-    setServerAppHttpsPort(null);
-    setServerPort(3001);
+    setHttpsPort(originalHttpsPort);
+    setKdsHttpsPort(originalKdsHttpsPort);
+    setServerAppHttpsPort(originalServerAppHttpsPort);
+    setServerPort(originalServerPort);
   }
 }
 
@@ -785,22 +880,84 @@ async function testCupsLeadingDashAndPinRateLimits(
   );
 
   // 4A. CUPS leading-dash printer name rejection & cupsQueuePort / printViaUSB guards
-  const expectedNameError =
-    'name must be 1-128 characters, cannot start with "-", and cannot contain control characters.';
-  for (const badName of ['-V', '-h127.0.0.1:631', '  -o raw']) {
-    const res = await request(app)
-      .post('/api/printers')
+  const expectedCupsNameError =
+    'USB printer queue name cannot start with "-" or contain control characters.';
+  const expectedControlCharError =
+    'name must be 1-128 characters and cannot contain control characters.';
+
+  // Non-CUPS display labels (network & webusb) may start with "-" and remain editable
+  const dashNetworkPrinter = await request(app)
+    .post('/api/printers')
+    .set(authHeader(ownerId, 'owner'))
+    .send({ name: '-Front', connection_type: 'network', ip_address: '192.168.1.50' });
+  assertEqualOrThrow(
+    dashNetworkPrinter.status,
+    201,
+    'POST /api/printers allows leading-dash display label for network printer',
+  );
+  const dashNetworkEdit = await request(app)
+    .put(`/api/printers/${dashNetworkPrinter.body.printer.id}`)
+    .set(authHeader(ownerId, 'owner'))
+    .send({ name: '-Front', paper_width: 'cols-48' });
+  assertEqualOrThrow(
+    dashNetworkEdit.status,
+    200,
+    'PUT /api/printers allows updating existing leading-dash network printer',
+  );
+  const dashWebUsbPrinter = await request(app)
+    .post('/api/printers')
+    .set(authHeader(ownerId, 'owner'))
+    .send({ name: '-Bar', connection_type: 'webusb' });
+  assertEqualOrThrow(
+    dashWebUsbPrinter.status,
+    201,
+    'POST /api/printers allows leading-dash display label for webusb printer',
+  );
+  const badControlCharNetwork = await request(app)
+    .post('/api/printers')
+    .set(authHeader(ownerId, 'owner'))
+    .send({ name: 'Front\nLine', connection_type: 'network', ip_address: '192.168.1.50' });
+  assertEqualOrThrow(
+    badControlCharNetwork.status,
+    400,
+    'POST /api/printers still rejects control characters on network printers',
+  );
+  assertEqualOrThrow(
+    badControlCharNetwork.body.error,
+    expectedControlCharError,
+    'POST /api/printers returns control-character error message',
+  );
+
+  if (process.platform !== 'win32') {
+    for (const badName of ['-V', '-h127.0.0.1:631', '  -o raw']) {
+      const res = await request(app)
+        .post('/api/printers')
+        .set(authHeader(ownerId, 'owner'))
+        .send({ name: badName, connection_type: 'usb' });
+      assertEqualOrThrow(
+        res.status,
+        400,
+        `POST /api/printers rejects CUPS leading-dash USB name "${badName}"`,
+      );
+      assertEqualOrThrow(
+        res.body.error,
+        expectedCupsNameError,
+        `POST /api/printers returns CUPS leading-dash error message for "${badName}"`,
+      );
+    }
+    const switchToUsb = await request(app)
+      .put(`/api/printers/${dashNetworkPrinter.body.printer.id}`)
       .set(authHeader(ownerId, 'owner'))
-      .send({ name: badName, connection_type: 'usb' });
+      .send({ connection_type: 'usb' });
     assertEqualOrThrow(
-      res.status,
+      switchToUsb.status,
       400,
-      `POST /api/printers rejects leading-dash name "${badName}"`,
+      'PUT /api/printers rejects switching leading-dash network printer to CUPS usb',
     );
     assertEqualOrThrow(
-      res.body.error,
-      expectedNameError,
-      `POST /api/printers returns leading-dash error message for "${badName}"`,
+      switchToUsb.body.error,
+      expectedCupsNameError,
+      'PUT /api/printers returns CUPS error when switching leading-dash printer to usb',
     );
   }
   const okPrinter = await request(app)
@@ -808,16 +965,18 @@ async function testCupsLeadingDashAndPinRateLimits(
     .set(authHeader(ownerId, 'owner'))
     .send({ name: 'EPSON-TM-T20II', connection_type: 'usb' });
   assertEqualOrThrow(okPrinter.status, 201, 'POST /api/printers allows internal hyphen in name');
-  const badRename = await request(app)
-    .put(`/api/printers/${okPrinter.body.printer.id}`)
-    .set(authHeader(ownerId, 'owner'))
-    .send({ name: '-h127.0.0.1:631' });
-  assertEqualOrThrow(badRename.status, 400, 'PUT /api/printers rejects rename to leading-dash');
-  assertEqualOrThrow(
-    badRename.body.error,
-    expectedNameError,
-    'PUT /api/printers matches POST error message for leading-dash name',
-  );
+  if (process.platform !== 'win32') {
+    const badRename = await request(app)
+      .put(`/api/printers/${okPrinter.body.printer.id}`)
+      .set(authHeader(ownerId, 'owner'))
+      .send({ name: '-h127.0.0.1:631' });
+    assertEqualOrThrow(badRename.status, 400, 'PUT /api/printers rejects rename to leading-dash');
+    assertEqualOrThrow(
+      badRename.body.error,
+      expectedCupsNameError,
+      'PUT /api/printers matches POST error message for leading-dash CUPS USB name',
+    );
+  }
 
   for (const unsafeQueue of ['-V', ' -V', 'Kitchen\n-h']) {
     let lpstatInvoked = false;
@@ -964,7 +1123,32 @@ async function testCupsLeadingDashAndPinRateLimits(
     '6th authorization self-lockout PIN attempt across loopback aliases is rate-limited (429)',
   );
 
-  // 4D. Master PIN middleware collapses IPv6 /64
+  // 4D. Master PIN middleware collapses remote global IPv6 /64, while keeping LAN IPv6 terminals isolated
+  assertEqualOrThrow(
+    normalizeIpForPinRateLimit('0000::1'),
+    '127.0.0.1',
+    'expanded loopback alias normalizes to 127.0.0.1',
+  );
+  assertEqualOrThrow(
+    normalizeIpForPinRateLimit('::ffff:7f00:1'),
+    '127.0.0.1',
+    'IPv4-mapped hex loopback normalizes to 127.0.0.1',
+  );
+  assertEqualOrThrow(
+    normalizeIpForPinRateLimit('fe80::1%en0'),
+    normalizeIpForPinRateLimit('FE80:0:0:0:0:0:0:0001'),
+    'equivalent textual forms of a link-local IPv6 terminal share one canonical bucket',
+  );
+  assertOrThrow(
+    normalizeIpForPinRateLimit('fe80::1%en0') !== normalizeIpForPinRateLimit('fe80::2%en0'),
+    'distinct link-local fe80:: POS terminals do not share one PIN lockout bucket',
+  );
+  assertOrThrow(
+    normalizeIpForPinRateLimit('fd12:3456:789a:1::10') !==
+      normalizeIpForPinRateLimit('fd12:3456:789a:1::20'),
+    'distinct ULA IPv6 LAN terminals do not share one PIN lockout bucket',
+  );
+
   setMasterPin('4321');
   resetMasterPinRateLimit('master-pin:2001:0db8:abcd:1234::/64');
   for (let i = 0; i < 4; i++) {
@@ -983,7 +1167,35 @@ async function testCupsLeadingDashAndPinRateLimits(
   assertEqualOrThrow(
     masterFifth.status,
     429,
-    '5th master PIN failure across distinct IPv6 /64 addresses locks out (429)',
+    '5th master PIN failure across distinct remote IPv6 /64 addresses locks out (429)',
+  );
+
+  // One link-local LAN terminal exhausting Master PIN does NOT lock out a neighboring LAN terminal
+  const lanTerminalA = 'fe80::10%en0';
+  const lanTerminalB = 'fe80::20%en0';
+  resetMasterPinRateLimit(`master-pin:${normalizeIpForPinRateLimit(lanTerminalA)}`);
+  resetMasterPinRateLimit(`master-pin:${normalizeIpForPinRateLimit(lanTerminalB)}`);
+  for (let i = 0; i < 5; i++) {
+    const res = await request(app)
+      .post('/api/master-pin-test')
+      .set(authHeader(ownerId, 'owner'))
+      .set('x-test-remote-ip', lanTerminalA)
+      .send({ master_pin: '0000' });
+    assertEqualOrThrow(
+      res.status,
+      i === 4 ? 429 : 403,
+      `LAN terminal A Master PIN failure ${i + 1}`,
+    );
+  }
+  const lanTerminalBOk = await request(app)
+    .post('/api/master-pin-test')
+    .set(authHeader(ownerId, 'owner'))
+    .set('x-test-remote-ip', lanTerminalB)
+    .send({ master_pin: '4321' });
+  assertEqualOrThrow(
+    lanTerminalBOk.status,
+    200,
+    'neighboring fe80:: LAN terminal can still authorize Master PIN after another terminal locks out',
   );
 
   // 4E. Bills kitchen-delivery override PIN collapses IPv6 /64

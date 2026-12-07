@@ -144,6 +144,7 @@ import {
   pushCenteredWrapped,
   appendPoweredByFooter,
   normalizeThermalText,
+  safeMultilinePrinterText,
   safePrinterText,
   resolveCurrencyPrefix,
   appendCashDrawerPulse,
@@ -4472,6 +4473,7 @@ function buildZReportDocumentLines(
       : ([lang] as const);
   const safeLine = (value: unknown): string =>
     safePrinterText(String(value ?? '').replace(/[\r\n\t]+/g, ' '));
+  const safeMultiline = (value: unknown): string => safeMultilinePrinterText(String(value ?? ''));
   const documentData: ZReportPrintData = {
     zNumber: z?.z_number ?? 0,
     businessDate: safeLine(z?.business_date),
@@ -4504,7 +4506,7 @@ function buildZReportDocumentLines(
     varianceCents: Number(z?.variance_cents) || 0,
     closedByName: safeLine(z?.closed_by_name || z?.closed_by),
     businessName: safeLine(settings.business_name),
-    businessAddress: safeLine(settings.business_address),
+    businessAddress: safeMultiline(settings.business_address),
     taxRegistrationNumber: safeLine(settings.tax_registration_number),
     isReprint: !!z?.__isReprint,
   };

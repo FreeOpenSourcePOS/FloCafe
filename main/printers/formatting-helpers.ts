@@ -79,6 +79,15 @@ export function safePrinterText(text: string): string {
     );
 }
 
+/** Neutralize ESC/POS tokens and control bytes on each line while preserving explicit `\n` breaks. */
+export function safeMultilinePrinterText(text: string): string {
+  return String(text ?? '')
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => safePrinterText(line.replace(/\t+/g, ' ')))
+    .join('\n');
+}
+
 function hasArabicScript(text: string): boolean {
   return /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(text);
 }
@@ -516,17 +525,18 @@ export function pushWrapped(
   _language: string = 'en',
   capabilities?: ThermalPrinterCapabilities,
 ): void {
-  const normalized = normalizeThermalText(
-    safePrinterText(String(text ?? '').replace(/[\r\n\t]+/g, ' ')),
-    capabilities,
-  );
+  const multilineSafe = safeMultilinePrinterText(text);
   if (
     capabilities?.raster.enabled === true &&
-    !isThermalTextRepresentable(normalized, capabilities)
+    !isThermalTextRepresentable(multilineSafe, capabilities)
   ) {
-    lines.push(normalized);
+    lines.push(multilineSafe);
     return;
   }
+  const normalized = normalizeThermalText(
+    safePrinterText(multilineSafe.replace(/\n+/g, ' ')),
+    capabilities,
+  );
   for (const line of wrapText(normalized, cols)) lines.push(line);
 }
 
@@ -538,17 +548,18 @@ export function pushCenteredWrapped(
   _language: string = 'en',
   capabilities?: ThermalPrinterCapabilities,
 ): void {
-  const normalized = normalizeThermalText(
-    safePrinterText(String(text ?? '').replace(/[\r\n\t]+/g, ' ')),
-    capabilities,
-  );
+  const multilineSafe = safeMultilinePrinterText(text);
   if (
     capabilities?.raster.enabled === true &&
-    !isThermalTextRepresentable(normalized, capabilities)
+    !isThermalTextRepresentable(multilineSafe, capabilities)
   ) {
-    lines.push('{CENTER}' + normalized + '{/CENTER}');
+    lines.push('{CENTER}' + multilineSafe + '{/CENTER}');
     return;
   }
+  const normalized = normalizeThermalText(
+    safePrinterText(multilineSafe.replace(/\n+/g, ' ')),
+    capabilities,
+  );
   for (const line of wrapText(normalized, cols)) lines.push('{CENTER}' + line + '{/CENTER}');
 }
 

@@ -246,9 +246,10 @@ terminals, while approval authority stays restricted to active `owner` and `mana
    verifications for a target account remain serialized per user (`pin-user:${userId}`) with
    `withPinVerificationLock`, while the 5-attempt / 15-minute failed-attempt lockout is scoped per
    normalized client IP and user ID (`${normalizeIpForPinRateLimit(ip)}:pin:${userId}`, collapsing
-   non-loopback IPv6 addresses to their canonical `/64` prefix while keeping individual IPv4
-   addresses and canonicalized loopback `127.0.0.1` / `::1` in their own buckets without an
-   authentication exemption), alongside the endpoint
+   remote global unicast IPv6 addresses to their canonical `/64` prefix while keeping individual
+   IPv4 addresses, canonical full addresses for link-local `fe80::/10`, ULA `fc00::/7`, and the
+   host's own LAN IPv6 `/64` prefixes, and canonicalized loopback `127.0.0.1` / `::1` in their own
+   buckets without an authentication exemption), alongside the endpoint
    volume limiter. Scoping lockouts per `(client IP, user ID)` rather than install-wide per account
    protects main POS terminal availability when another device on a shared restaurant LAN submits
    wrong PINs, at the explicit trade-off of reduced resistance to PIN guessing distributed across
@@ -340,9 +341,11 @@ minutes per key.
 For HTTP routes (`requireMasterPin`) and local password recovery (`POST /api/auth/recover-password`),
 the rate-limit key is `master-pin:${normalizeIpForPinRateLimit(ip)}`, so all HTTP Master PIN endpoints,
 parameterized routes (such as `POST /api/db-tools/backups/:fileName/delete`), trailing slashes, path
-casing, non-loopback IPv6 addresses within the same `/64` prefix, and equivalent loopback
-representations (`::1`, `127.0.0.1`, `::ffff:127.0.0.1`) share a single 5-attempt budget per
-normalized client IP. `requireMasterPin` reads `master_pin` from the request
+casing, remote global unicast IPv6 addresses within the same `/64` prefix, equivalent textual
+forms of a LAN IPv6 address (`fe80::/10`, `fc00::/7`, or the host's LAN `/64`), and equivalent
+loopback representations (`::1`, `127.0.0.1`, `::ffff:127.0.0.1`) share a single 5-attempt budget
+per normalized client IP while separate terminals on the local IPv6 LAN keep independent buckets.
+`requireMasterPin` reads `master_pin` from the request
 body first and falls back to the `x-master-pin` request header (used by bodyless requests such as
 `GET /api/db/download`); it never reads URL query parameters. Electron IPC handlers pass channel-scoped
 `ipc:*` keys to `authorizeMasterPin`.

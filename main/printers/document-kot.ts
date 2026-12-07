@@ -12,6 +12,7 @@ import {
   parseVariantSelection,
   pushWrapped,
   pushWrappedShapedLine,
+  safeMultilinePrinterText,
   safePrinterText,
   truncate,
   truncateShapedLine,
@@ -49,6 +50,7 @@ export function buildKotPrintData(order: any, items: any[], stationName: string)
     : [];
   const safeLine = (value: unknown): string =>
     safePrinterText(String(value ?? '').replace(/[\r\n\t]+/g, ' '));
+  const safeMultiline = (value: unknown): string => safeMultilinePrinterText(String(value ?? ''));
   return {
     stationName: safeLine(stationName),
     ...(typeof order?.show_large_order_number === 'boolean'
@@ -60,7 +62,7 @@ export function buildKotPrintData(order: any, items: any[], stationName: string)
       tableName: safeLine(order?.table?.name),
       orderType: safeLine(order?.type).trim(),
       customerName: safeLine(order?.customer?.name ?? order?.customer_name).trim(),
-      orderNotes: safeLine(
+      orderNotes: safeMultiline(
         [order?.special_instructions, order?.order_notes, order?.orderNotes, order?.notes]
           .find((val: unknown) => typeof val === 'string' && val.trim().length > 0)
           ?.trim() ?? '',
@@ -82,7 +84,7 @@ export function buildKotPrintData(order: any, items: any[], stationName: string)
           ? { quantity: addon.quantity }
           : {}),
       })),
-      specialInstructions: safeLine(item?.special_instructions),
+      specialInstructions: safeMultiline(item?.special_instructions),
     })),
   };
 }

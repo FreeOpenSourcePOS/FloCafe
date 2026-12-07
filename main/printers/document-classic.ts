@@ -45,6 +45,7 @@ import {
   pushCenteredWrapped,
   pushWrapped,
   resolveCurrencyPrefix,
+  safeMultilinePrinterText,
   safePrinterText,
   taxBreakdownRows,
   truncate,
@@ -130,6 +131,7 @@ export function buildBillPrintData(
   );
   const safeLine = (value: unknown): string =>
     safePrinterText(String(value ?? '').replace(/[\r\n\t]+/g, ' '));
+  const safeMultiline = (value: unknown): string => safeMultilinePrinterText(String(value ?? ''));
   return {
     isReprint,
     order: {
@@ -138,7 +140,7 @@ export function buildBillPrintData(
       tableName: safeLine(order?.table?.name),
       onlinePlatform: safeLine(order?.online_platform),
       externalOrderId: safeLine(order?.external_order_id),
-      deliveryAddress: safeLine(order?.delivery_address),
+      deliveryAddress: safeMultiline(order?.delivery_address),
       items: items.map((item: any) => ({
         productName: safeLine(
           formatVariantItemHeading(
@@ -163,7 +165,7 @@ export function buildBillPrintData(
             quantity: addonQuantity,
           };
         }),
-        specialInstructions: safeLine(item?.special_instructions),
+        specialInstructions: safeMultiline(item?.special_instructions),
       })),
     },
     bill: {
@@ -192,12 +194,12 @@ export function buildBillPrintData(
     },
     business: {
       name: safeLine(business?.name),
-      address: safeLine(business?.address),
+      address: safeMultiline(business?.address),
       phone: safeLine(business?.phone),
       taxRegistrationNumber: safeLine(business?.taxRegistrationNumber),
       taxIdLabel: safeLine(getCountryByCode(String(business?.country ?? ''))?.taxIdLabel || ''),
       instagramHandle: safeLine(business?.instagram_handle),
-      footerNote: safeLine(business?.footer_note),
+      footerNote: safeMultiline(business?.footer_note),
       customerName: safeLine(business?.customer_name),
       customerPhone: safeLine(business?.customer_phone),
       showName: business?.show_name !== false,
@@ -862,7 +864,7 @@ export function renderBillDocumentToClassicLines(
                 labelOf(block.noteLabel) +
                 ': ' +
                 truncate(
-                  row.specialInstructions.text,
+                  row.specialInstructions.text.replace(/\n+/g, ' '),
                   cols - 8,
                   options.language,
                   options.capabilities,

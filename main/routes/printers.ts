@@ -24,6 +24,7 @@ import {
   printMenuDocument,
   validateNetworkPrinterTarget,
 } from '../printers/thermal';
+import { isUnsafeCupsPrinterName } from '../printers/print-failure-facts';
 import {
   discoverHandler,
   invalidatePrinterDetectCache,
@@ -120,8 +121,8 @@ router.use((req: Request, res: Response, next) => {
   next();
 });
 
-// Allows standard OS printer queue characters while rejecting control characters and leading hyphens.
-const PRINTER_NAME_REGEX = /^(?!\s*-)[^\x00-\x1f\x7f]{1,128}$/;
+// Allows standard OS printer queue characters and display labels while rejecting control characters.
+const PRINTER_NAME_REGEX = /^[^\x00-\x1f\x7f]{1,128}$/;
 const CONNECTION_TYPES = ['network', 'usb', 'webusb'] as const;
 const PRINTER_COLUMN_WIDTHS = [
   'cols-32',
@@ -141,7 +142,7 @@ function validatePrinterFields(body: any, existing?: any): string | null {
     body.name !== undefined &&
     (typeof body.name !== 'string' || body.name.length === 0 || !PRINTER_NAME_REGEX.test(body.name))
   ) {
-    return 'name must be 1-128 characters, cannot start with "-", and cannot contain control characters.';
+    return 'name must be 1-128 characters and cannot contain control characters.';
   }
   if (body.connection_type !== undefined && !CONNECTION_TYPES.includes(body.connection_type)) {
     return 'connection_type must be network | usb | webusb';
@@ -180,6 +181,15 @@ function validatePrinterFields(body: any, existing?: any): string | null {
 
   const connectionType =
     body.connection_type !== undefined ? body.connection_type : existing?.connection_type;
+  const effectiveName = body.name !== undefined ? body.name : existing?.name;
+  if (
+    connectionType === 'usb' &&
+    process.platform !== 'win32' &&
+    typeof effectiveName === 'string' &&
+    isUnsafeCupsPrinterName(effectiveName)
+  ) {
+    return 'USB printer queue name cannot start with "-" or contain control characters.';
+  }
   const ipAddress = body.ip_address !== undefined ? body.ip_address : existing?.ip_address;
   const effectivePort = body.port !== undefined ? body.port : (existing?.port ?? 9100);
   if (

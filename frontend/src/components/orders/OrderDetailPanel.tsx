@@ -934,7 +934,7 @@ function OrderDetailContent({
                 key={splitBill.id}
                 className="flex items-center justify-between gap-3 rounded-lg border border-border p-2.5"
               >
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-foreground">
                     {splitBill.split_label || `#${splitBill.bill_number}`}
                   </p>
@@ -968,7 +968,7 @@ function OrderDetailContent({
               <Button
                 variant="outline"
                 onClick={() => onRefund(order, paidBills)}
-                className="w-full h-10 border-border text-foreground hover:bg-muted font-semibold text-xs"
+                className="w-full min-h-10 h-auto py-2 whitespace-normal text-center border-border text-foreground hover:bg-muted font-semibold text-xs"
               >
                 <RotateCcw size={15} className="me-1.5 text-muted-foreground" />
                 {tOrders('refundButton')}
@@ -976,13 +976,13 @@ function OrderDetailContent({
             )}
           </div>
         ) : !canCheckout ? (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {bill && (
               <Button
                 variant="outline"
                 onClick={() => onPrint(bill.id)}
                 disabled={printingBillId === bill.id}
-                className="flex-1 h-10 border-border text-foreground hover:bg-muted font-semibold text-xs"
+                className="flex-1 min-w-[7rem] min-h-10 h-auto py-2 whitespace-normal text-center border-border text-foreground hover:bg-muted font-semibold text-xs"
               >
                 {printingBillId === bill.id ? (
                   <Loader2 size={15} className="animate-spin me-1.5" />
@@ -997,7 +997,7 @@ function OrderDetailContent({
                 variant="outline"
                 onClick={() => onSendWhatsApp(order)}
                 disabled={sendingWaOrderId === order.id}
-                className="flex-1 h-10 border-emerald-300 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-400 dark:hover:bg-emerald-950/40 font-semibold text-xs"
+                className="flex-1 min-w-[7rem] min-h-10 h-auto py-2 whitespace-normal text-center border-emerald-300 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-400 dark:hover:bg-emerald-950/40 font-semibold text-xs"
               >
                 {sendingWaOrderId === order.id ? (
                   <Loader2 size={15} className="animate-spin me-1.5" />
@@ -1012,7 +1012,7 @@ function OrderDetailContent({
                 variant="outline"
                 data-testid="correct-payment-method-button"
                 onClick={() => onCorrectPaymentMethod(order, correctablePaidBills)}
-                className="flex-1 h-10 border-border text-foreground hover:bg-muted font-semibold text-xs"
+                className="flex-1 min-w-[7rem] min-h-10 h-auto py-2 whitespace-normal text-center border-border text-foreground hover:bg-muted font-semibold text-xs"
               >
                 <CreditCard size={15} className="me-1.5 text-muted-foreground" />
                 {tOrders('correctPaymentMethod')}
@@ -1022,7 +1022,7 @@ function OrderDetailContent({
               <Button
                 variant="outline"
                 onClick={() => onRefund(order, paidBills)}
-                className="flex-1 h-10 border-border text-foreground hover:bg-muted font-semibold text-xs"
+                className="flex-1 min-w-[7rem] min-h-10 h-auto py-2 whitespace-normal text-center border-border text-foreground hover:bg-muted font-semibold text-xs"
               >
                 <RotateCcw size={15} className="me-1.5 text-muted-foreground" />
                 {tOrders('refundButton')}
@@ -1030,11 +1030,11 @@ function OrderDetailContent({
             )}
           </div>
         ) : (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               onClick={() => onCheckout(order.id)}
               disabled={generatingBillId === order.id}
-              className={`flex-1 h-10 font-semibold text-xs ${
+              className={`flex-1 min-w-[7rem] min-h-10 h-auto py-2 whitespace-normal text-center font-semibold text-xs ${
                 payStatus === 'partial'
                   ? 'bg-blue-600 hover:bg-blue-700 text-white'
                   : 'bg-foreground text-background hover:bg-foreground/90'
@@ -1047,7 +1047,7 @@ function OrderDetailContent({
               <Button
                 variant="outline"
                 onClick={() => onAddItems(order)}
-                className="flex-1 h-10 border-green-300 text-green-600 hover:bg-green-50 hover:text-green-700 dark:border-green-800 dark:text-green-400 dark:hover:bg-green-950/40 dark:hover:text-green-300 font-semibold text-xs"
+                className="flex-1 min-w-[7rem] min-h-10 h-auto py-2 whitespace-normal text-center border-green-300 text-green-600 hover:bg-green-50 hover:text-green-700 dark:border-green-800 dark:text-green-400 dark:hover:bg-green-950/40 dark:hover:text-green-300 font-semibold text-xs"
               >
                 <Plus size={15} className="me-1.5" />
                 {tOrders('addItem')}
@@ -1057,7 +1057,7 @@ function OrderDetailContent({
               <Button
                 variant="outline"
                 onClick={() => onRefund(order, paidBills)}
-                className="flex-1 h-10 border-border text-foreground hover:bg-muted font-semibold text-xs"
+                className="flex-1 min-w-[7rem] min-h-10 h-auto py-2 whitespace-normal text-center border-border text-foreground hover:bg-muted font-semibold text-xs"
               >
                 <RotateCcw size={15} className="me-1.5 text-muted-foreground" />
                 {tOrders('refundButton')}
@@ -1071,7 +1071,7 @@ function OrderDetailContent({
             variant="outline"
             onClick={() => onPrintDeliverySlip(order)}
             disabled={printingSlipOrderId === order.id}
-            className="mt-2 w-full h-10 border-border text-foreground hover:bg-muted font-semibold text-xs"
+            className="mt-2 w-full min-h-10 h-auto py-2 whitespace-normal text-center border-border text-foreground hover:bg-muted font-semibold text-xs"
           >
             {printingSlipOrderId === order.id ? (
               <Loader2 size={15} className="animate-spin me-1.5" />

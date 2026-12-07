@@ -2304,3 +2304,68 @@ test('master list selection stays inset with rounded corners and is never clippe
     expect(radii.br).toBeGreaterThanOrEqual(6);
   }
 });
+
+test('narrow split detail panel wraps paid-order actions inside card bounds and preserves forced-colors focus outline', async ({
+  page,
+}) => {
+  const token = getE2eToken('e2e-manager', 'manager@flo.local', 'manager');
+  const order = await createTakeaway(page, 'Narrow split footer wrap check');
+  const billRes = await page.request.post(`${BASE}/api/bills/generate`, {
+    headers: { Authorization: `Bearer ${token}` },
+    data: { order_id: order.id },
+  });
+  expect(billRes.ok()).toBeTruthy();
+  const { bill } = await billRes.json();
+  const payRes = await page.request.post(`${BASE}/api/bills/${bill.id}/payment`, {
+    headers: { Authorization: `Bearer ${token}` },
+    data: { method: 'card', amount: null, transaction_id: 'TX-NARROW-WRAP-01' },
+  });
+  expect(payRes.ok()).toBeTruthy();
+
+  await page.setViewportSize({ width: 768, height: 900 });
+  await login(page);
+  await page.goto(`${BASE}/orders`);
+
+  await page.getByRole('button', { name: 'Completed', exact: true }).click();
+  const row = page
+    .getByTestId('orders-master-pane')
+    .locator('ul li button')
+    .filter({ hasText: `#${order.order_number}` })
+    .first();
+  await expect(row).toBeVisible();
+  await row.click();
+
+  const detailPanel = page.getByTestId('orders-detail-panel');
+  const printBtn = detailPanel.getByRole('button', { name: /^(Print|Reprint)$/ }).last();
+  const correctBtn = detailPanel.getByTestId('correct-payment-method-button');
+  const refundBtn = detailPanel.getByRole('button', { name: 'Refund', exact: true });
+
+  await expect(printBtn).toBeVisible();
+  await expect(correctBtn).toBeVisible();
+  await expect(refundBtn).toBeVisible();
+
+  const panelBox = await detailPanel.boundingBox();
+  expect(panelBox).not.toBeNull();
+  for (const btn of [printBtn, correctBtn, refundBtn]) {
+    const btnBox = await btn.boundingBox();
+    expect(btnBox).not.toBeNull();
+    expect(btnBox!.x).toBeGreaterThanOrEqual(panelBox!.x);
+    expect(btnBox!.x + btnBox!.width).toBeLessThanOrEqual(panelBox!.x + panelBox!.width + 0.5);
+    expect(btnBox!.y + btnBox!.height).toBeLessThanOrEqual(panelBox!.y + panelBox!.height + 0.5);
+  }
+
+  // Verify keyboard focus preserves a visible native outline in forced-colors mode.
+  await page.emulateMedia({ forcedColors: 'active' });
+  await row.focus();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  const focusOutline = await row.evaluate((el) => {
+    const style = window.getComputedStyle(el);
+    return {
+      outlineStyle: style.outlineStyle,
+      outlineWidth: Number.parseFloat(style.outlineWidth),
+    };
+  });
+  expect(focusOutline.outlineStyle).not.toBe('none');
+  expect(focusOutline.outlineWidth).toBeGreaterThanOrEqual(1);
+});

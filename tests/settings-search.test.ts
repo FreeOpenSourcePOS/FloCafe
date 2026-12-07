@@ -472,6 +472,7 @@ function collectElements(node: unknown, predicate: (el: any) => boolean, out: an
     } catch {
       // Ignore child components requiring browser DOM context
     }
+    return out;
   }
   if (el.props && el.props.children !== undefined) {
     collectElements(el.props.children, predicate, out);
@@ -562,7 +563,11 @@ function createBaseDomEnv() {
       removeItem: () => {},
     },
     location: { search: '', pathname: '/settings', hash: '', replace: () => {}, reload: () => {} },
-    matchMedia: () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }),
+    matchMedia: () => ({
+      matches: false,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }),
   };
   const fakeDocument: any = {
     visibilityState: 'visible',
@@ -603,7 +608,11 @@ function createSettingsPageMockContext(options: {
   let currentTabsValue = '';
   const Tabs = ({ value, children }: any) => {
     currentTabsValue = value;
-    return harness.hooksReact.createElement('div', { 'data-slot': 'tabs', 'data-value': value }, children);
+    return harness.hooksReact.createElement(
+      'div',
+      { 'data-slot': 'tabs', 'data-value': value },
+      children,
+    );
   };
   const TabsContent = ({ value, forceMount, hidden, children }: any) => {
     if (!forceMount && value !== currentTabsValue) return null;
@@ -691,10 +700,23 @@ function createSettingsPageMockContext(options: {
     typeof sel === 'function' ? sel(posSettingsState) : posSettingsState;
   usePosSettingsStoreMock.getState = () => posSettingsState;
 
+  const settingsComponentsDir = path.resolve(ROOT, 'frontend/src/components/settings');
+  const normalizedSettingsDir = settingsComponentsDir.replace(/\\/g, '/') + '/';
+
   installFrontendResolveHook();
   Module._load = function (request: string, parent: any, isMain: boolean) {
+    let modName: string | null = null;
     if (request.startsWith('@/components/settings/')) {
-      const modName = request.slice('@/components/settings/'.length);
+      modName = request
+        .slice('@/components/settings/'.length)
+        .replace(/\.(tsx?|jsx?|mjs|cjs)$/, '');
+    } else if (request.replace(/\\/g, '/').startsWith(normalizedSettingsDir)) {
+      modName = request
+        .replace(/\\/g, '/')
+        .slice(normalizedSettingsDir.length)
+        .replace(/\.(tsx?|jsx?|mjs|cjs)$/, '');
+    }
+    if (modName) {
       const invokedDynamic = dynamicRegistrations.find(
         (reg) => reg.name === modName && reg.invokedCount > 0,
       );
@@ -730,7 +752,10 @@ function createSettingsPageMockContext(options: {
     if (request === 'next/dynamic') {
       return {
         __esModule: true,
-        default: (loader: () => Promise<unknown>, dynOpts?: { ssr?: boolean; loading?: () => any }) => {
+        default: (
+          loader: () => Promise<unknown>,
+          dynOpts?: { ssr?: boolean; loading?: () => any },
+        ) => {
           const match = String(loader).match(/@\/components\/settings\/([A-Za-z0-9_-]+)/);
           const name = match ? match[1] : `dynamic-${dynamicRegistrations.length}`;
           const entry = {
@@ -752,7 +777,8 @@ function createSettingsPageMockContext(options: {
       };
     }
     if (request === 'lucide-react') return new Proxy({}, { get: () => Icon });
-    if (request === 'react-hot-toast') return { __esModule: true, default: toastFn, toast: toastFn };
+    if (request === 'react-hot-toast')
+      return { __esModule: true, default: toastFn, toast: toastFn };
     if (request === 'axios') {
       return {
         __esModule: true,
@@ -764,7 +790,9 @@ function createSettingsPageMockContext(options: {
     if (request === '@/components/ui/tabs') return { Tabs, TabsContent };
     if (request === '@/components/ui/button') return { Button: StubDiv };
     if (request === '@/components/layout/Ltr') {
-      return { Ltr: ({ children }: any) => harness.hooksReact.createElement('span', null, children) };
+      return {
+        Ltr: ({ children }: any) => harness.hooksReact.createElement('span', null, children),
+      };
     }
     if (request === '@/components/TimeZoneSelect') return { TimeZoneSelect: () => null };
     if (request === '@/components/CurrencySelect') return { CurrencySelect: () => null };
@@ -1001,8 +1029,9 @@ async function testLazyLoadingContract() {
       'true',
       'Switching away hides receipts-printers TabsContent',
     );
-    const preservedPrinters = collectElements(hiddenPrintersContent, (el) =>
-      el.props?.['data-dynamic-mounted'] === 'PrintersSettingsTab',
+    const preservedPrinters = collectElements(
+      hiddenPrintersContent,
+      (el) => el.props?.['data-dynamic-mounted'] === 'PrintersSettingsTab',
     );
     await ctx.flushDynamicLoads();
     assert.equal(
@@ -1023,9 +1052,9 @@ async function testLazyLoadingContract() {
     const harness = createStatefulHarness();
     const ctx = createSettingsPageMockContext({ initialSearch: 'tab=receipts-printers', harness });
     const tree = harness.render(ctx.SettingsPage, {});
-    const mounted = collectElements(tree, (el) =>
-      Boolean(el.props?.['data-dynamic-mounted']),
-    ).map((el) => el.props['data-dynamic-mounted']);
+    const mounted = collectElements(tree, (el) => Boolean(el.props?.['data-dynamic-mounted'])).map(
+      (el) => el.props['data-dynamic-mounted'],
+    );
     await ctx.flushDynamicLoads();
     assert.deepEqual(
       mounted,
@@ -1070,7 +1099,8 @@ async function testExtractedTabsRenderCatalogAnchors() {
 
     const harness = createStatefulHarness();
     const Icon = () => null;
-    const PassThrough = ({ children }: any) => harness.hooksReact.createElement('div', null, children);
+    const PassThrough = ({ children }: any) =>
+      harness.hooksReact.createElement('div', null, children);
     const toastFn = Object.assign(() => {}, { success: () => {}, error: () => {} });
     const stableT = (key: string) => key;
 
@@ -1122,7 +1152,8 @@ async function testExtractedTabsRenderCatalogAnchors() {
       if (request === 'react/jsx-runtime') return RealJsxRuntime;
       if (request === 'use-intl') return { useTranslations: () => stableT, useLocale: () => 'en' };
       if (request === 'lucide-react') return new Proxy({}, { get: () => Icon });
-      if (request === 'react-hot-toast') return { __esModule: true, default: toastFn, toast: toastFn };
+      if (request === 'react-hot-toast')
+        return { __esModule: true, default: toastFn, toast: toastFn };
       if (request === 'next/link') return PassThrough;
       if (request === 'axios') {
         return {
@@ -1182,7 +1213,9 @@ async function testExtractedTabsRenderCatalogAnchors() {
         return { Input: (props: any) => RealReact.createElement('input', props) };
       }
       if (request === '@/components/ui/label') {
-        return { Label: ({ children, ...rest }: any) => RealReact.createElement('label', rest, children) };
+        return {
+          Label: ({ children, ...rest }: any) => RealReact.createElement('label', rest, children),
+        };
       }
       if (request === '@/components/settings/MasterPinPrompt') {
         return { MasterPinPrompt: () => null };
@@ -1251,7 +1284,8 @@ async function testExtractedTabsRenderCatalogAnchors() {
       }
       if (request === '@/components/ui/dialog') {
         return {
-          Dialog: ({ open, children }: any) => (open ? RealReact.createElement('div', null, children) : null),
+          Dialog: ({ open, children }: any) =>
+            open ? RealReact.createElement('div', null, children) : null,
           DialogContent: PassThrough,
           DialogDescription: PassThrough,
           DialogFooter: PassThrough,
@@ -1260,7 +1294,9 @@ async function testExtractedTabsRenderCatalogAnchors() {
         };
       }
       if (request === '@/components/ui/button') {
-        return { Button: ({ children, ...rest }: any) => RealReact.createElement('button', rest, children) };
+        return {
+          Button: ({ children, ...rest }: any) => RealReact.createElement('button', rest, children),
+        };
       }
       if (request === '@/components/removal/ArchivedButton') {
         return { ArchivedButton: () => null };
@@ -1297,7 +1333,10 @@ async function testExtractedTabsRenderCatalogAnchors() {
 
     const AboutSettingsTab = loadComponent('AboutSettingsTab.tsx', 'AboutSettingsTab');
     const AccountSettingsTab = loadComponent('AccountSettingsTab.tsx', 'AccountSettingsTab');
-    const AppearanceSettingsTab = loadComponent('AppearanceSettingsTab.tsx', 'AppearanceSettingsTab');
+    const AppearanceSettingsTab = loadComponent(
+      'AppearanceSettingsTab.tsx',
+      'AppearanceSettingsTab',
+    );
     const DiscountsSettingsTab = loadComponent('DiscountsSettingsTab.tsx', 'DiscountsSettingsTab');
     const KdsSettingsTab = loadComponent('KdsSettingsTab.tsx', 'KdsSettingsTab');
     const KitchenStationsSettingsTab = loadComponent(
@@ -1309,7 +1348,10 @@ async function testExtractedTabsRenderCatalogAnchors() {
       'MobileAccessSettingsTab.tsx',
       'MobileAccessSettingsTab',
     );
-    const PosWorkflowSettingsTab = loadComponent('PosWorkflowSettingsTab.tsx', 'PosWorkflowSettingsTab');
+    const PosWorkflowSettingsTab = loadComponent(
+      'PosWorkflowSettingsTab.tsx',
+      'PosWorkflowSettingsTab',
+    );
     const PrivacySettingsTab = loadComponent('PrivacySettingsTab.tsx', 'PrivacySettingsTab');
     const ServerAppSettingsTab = loadComponent('ServerAppSettingsTab.tsx', 'ServerAppSettingsTab');
     const UpdatesSettingsTab = loadComponent('UpdatesSettingsTab.tsx', 'UpdatesSettingsTab');
@@ -1472,9 +1514,7 @@ async function testExtractedTabsRenderCatalogAnchors() {
           onRefreshServerAppInfo: () => {},
         }),
       ),
-      updates: renderToStaticMarkup(
-        RealReact.createElement(UpdatesSettingsTab, { isAdmin: true }),
-      ),
+      updates: renderToStaticMarkup(RealReact.createElement(UpdatesSettingsTab, { isAdmin: true })),
       whatsapp: renderToStaticMarkup(
         RealReact.createElement(WhatsAppEnableCard, { canManage: true }),
       ),
@@ -1614,7 +1654,10 @@ async function testSearchHighlightWaitsForLazyChunkLoad() {
     const ctx = createSettingsPageMockContext({ initialSearch: '', harness });
 
     // Confirm real SettingsTabSkeleton emits the data-settings-tab-skeleton marker
-    const skeletonPath = path.resolve(ROOT, 'frontend/src/components/settings/SettingsTabSkeleton.tsx');
+    const skeletonPath = path.resolve(
+      ROOT,
+      'frontend/src/components/settings/SettingsTabSkeleton.tsx',
+    );
     delete require.cache[skeletonPath];
     const { SettingsTabSkeleton } = require(skeletonPath);
     const skeletonMarkup = renderToStaticMarkup(RealReact.createElement(SettingsTabSkeleton));
@@ -1762,7 +1805,8 @@ async function testUnmountSafeSettingsPersistence() {
       if (request === 'react/jsx-runtime') return RealJsxRuntime;
       if (request === 'use-intl') return { useTranslations: () => stableT };
       if (request === 'lucide-react') return new Proxy({}, { get: () => Icon });
-      if (request === 'react-hot-toast') return { __esModule: true, default: toastFn, toast: toastFn };
+      if (request === 'react-hot-toast')
+        return { __esModule: true, default: toastFn, toast: toastFn };
       if (request === 'axios') {
         return {
           __esModule: true,
@@ -1844,7 +1888,11 @@ async function testUnmountSafeSettingsPersistence() {
     appearanceHarness1.render(AppearanceSettingsTab, { isAdmin: true, tenantId: 1 });
     await new Promise((resolve) => setTimeout(resolve, 450));
     await flushMicrotasks();
-    assert.equal(themeGetCalls, 2, 'AppearanceSettingsTab must retry 429 on GET /settings/theme_mode');
+    assert.equal(
+      themeGetCalls,
+      2,
+      'AppearanceSettingsTab must retry 429 on GET /settings/theme_mode',
+    );
 
     // Unmount (switch tab) and remount with offline GET + failing PUT + failing recovery GET
     appearanceHarness1.cleanupAll();
@@ -1863,7 +1911,8 @@ async function testUnmountSafeSettingsPersistence() {
     });
     const lightBtn = collectElements(
       remountedTree,
-      (el) => el.type === 'button' && el.props?.role === 'radio' && el.props?.['aria-checked'] === false,
+      (el) =>
+        el.type === 'button' && el.props?.role === 'radio' && el.props?.['aria-checked'] === false,
     )[0];
     assert.ok(lightBtn, 'Unselected theme radio button rendered');
     lightBtn.props.onClick();
@@ -1886,7 +1935,8 @@ async function testUnmountSafeSettingsPersistence() {
     });
     const lightBtn2 = collectElements(
       remountedTree2,
-      (el) => el.type === 'button' && el.props?.role === 'radio' && el.props?.['aria-checked'] === false,
+      (el) =>
+        el.type === 'button' && el.props?.role === 'radio' && el.props?.['aria-checked'] === false,
     )[0];
     lightBtn2.props.onClick();
     assert.equal(currentThemeMode, 'light');
@@ -1910,7 +1960,8 @@ async function testUnmountSafeSettingsPersistence() {
     );
     const systemBtn = collectElements(
       remountedTree3,
-      (el) => el.type === 'button' && el.props?.role === 'radio' && el.props?.['aria-checked'] === false,
+      (el) =>
+        el.type === 'button' && el.props?.role === 'radio' && el.props?.['aria-checked'] === false,
     )[1];
     assert.ok(systemBtn, 'System theme radio button rendered on remount');
     systemBtn.props.onClick();
@@ -1953,7 +2004,8 @@ async function testUnmountSafeSettingsPersistence() {
     });
     const armedLightBtn = collectElements(
       armedTree,
-      (el) => el.type === 'button' && el.props?.role === 'radio' && el.props?.['aria-checked'] === false,
+      (el) =>
+        el.type === 'button' && el.props?.role === 'radio' && el.props?.['aria-checked'] === false,
     )[0];
     armedLightBtn.props.onClick();
     await flushMicrotasks();
@@ -1974,7 +2026,8 @@ async function testUnmountSafeSettingsPersistence() {
     });
     const raceLightBtn = collectElements(
       raceTree,
-      (el) => el.type === 'button' && el.props?.role === 'radio' && el.props?.['aria-checked'] === false,
+      (el) =>
+        el.type === 'button' && el.props?.role === 'radio' && el.props?.['aria-checked'] === false,
     )[0];
     raceLightBtn.props.onClick();
     assert.equal(currentThemeMode, 'light');

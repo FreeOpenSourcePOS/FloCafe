@@ -41,7 +41,8 @@ function waitBeforeRetryRead(signal: AbortSignal, baseMs: number): Promise<void>
 }
 
 function readCurrentThemeMode(fallback: ThemeMode): ThemeMode {
-  const mode = typeof useThemeMode.getState === 'function' ? useThemeMode.getState()?.mode : undefined;
+  const mode =
+    typeof useThemeMode.getState === 'function' ? useThemeMode.getState()?.mode : undefined;
   return mode === 'light' || mode === 'dark' || mode === 'system' ? mode : fallback;
 }
 

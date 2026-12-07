@@ -308,8 +308,12 @@ const arTranslators = createTranslators('ar');
     permission_ids: ['dashboard.view', 'cash.day-close'],
   });
   assert.ok(
-    !searchCommandPalette('', 'actions', makeContext({ tenant: missingReportsTenant }), enTranslators)
-      .items.some((item) => item.actionId === 'open-day-close'),
+    !searchCommandPalette(
+      '',
+      'actions',
+      makeContext({ tenant: missingReportsTenant }),
+      enTranslators,
+    ).items.some((item) => item.actionId === 'open-day-close'),
     'user without reports.view must not see open-day-close',
   );
 
@@ -318,8 +322,12 @@ const arTranslators = createTranslators('ar');
     permission_ids: ['dashboard.view', 'reports.view'],
   });
   assert.ok(
-    !searchCommandPalette('', 'actions', makeContext({ tenant: missingDayCloseTenant }), enTranslators)
-      .items.some((item) => item.actionId === 'open-day-close'),
+    !searchCommandPalette(
+      '',
+      'actions',
+      makeContext({ tenant: missingDayCloseTenant }),
+      enTranslators,
+    ).items.some((item) => item.actionId === 'open-day-close'),
     'user without cash.day-close must not see open-day-close',
   );
 
@@ -328,13 +336,22 @@ const arTranslators = createTranslators('ar');
     permission_ids: ['dashboard.view', 'reports.view', 'cash.day-close'],
   });
   assert.ok(
-    searchCommandPalette('', 'actions', makeContext({ tenant: fullDayCloseTenant }), enTranslators)
-      .items.some((item) => item.actionId === 'open-day-close'),
+    searchCommandPalette(
+      '',
+      'actions',
+      makeContext({ tenant: fullDayCloseTenant }),
+      enTranslators,
+    ).items.some((item) => item.actionId === 'open-day-close'),
     'user with dashboard.view, reports.view, and cash.day-close sees open-day-close',
   );
 
   // Unauthenticated tenant returns empty catalog
-  const anonResult = searchCommandPalette('', 'all', makeContext({ tenant: null, pathname: '/kds' }), enTranslators);
+  const anonResult = searchCommandPalette(
+    '',
+    'all',
+    makeContext({ tenant: null, pathname: '/kds' }),
+    enTranslators,
+  );
   assert.deepEqual(anonResult.items, []);
   assert.deepEqual(anonResult.counts, { all: 0, pages: 0, settings: 0, actions: 0 });
 
@@ -559,7 +576,10 @@ const arTranslators = createTranslators('ar');
 
   // Open-palette keydown disposition contains POS/barcode keys, closes on toggle, passes Escape to Radix
   assert.equal(
-    resolveOpenPaletteKeyDisposition({ key: 'Escape' }, { pathname: '/pos', hasBlockingDialog: false }),
+    resolveOpenPaletteKeyDisposition(
+      { key: 'Escape' },
+      { pathname: '/pos', hasBlockingDialog: false },
+    ),
     'passthrough',
     'Escape passes through to Radix onEscapeKeyDown',
   );

@@ -549,11 +549,7 @@ export default function CommandPalette() {
       resolveShortcutContext(pathname, true, typeof document !== 'undefined' ? document : null)
         .hasSettingsSearchInput,
     );
-  const shortcutBadge = formatCommandPaletteShortcutBadge(
-    pathname,
-    isMac,
-    hasSettingsSearchInput,
-  );
+  const shortcutBadge = formatCommandPaletteShortcutBadge(pathname, isMac, hasSettingsSearchInput);
 
   if (!isAuthenticated) {
     return null;

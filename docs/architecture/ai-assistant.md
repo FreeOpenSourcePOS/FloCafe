@@ -8,7 +8,8 @@ printing, KDS, and billing paths do not depend on it.
 
 The dashboard mounts `AiAssistantPanel` (keyed by active user ID so switching staff resets panel
 state) and opens it from the desktop title bar button, a browser status bar button outside Electron,
-or `Ctrl/Cmd+Shift+A` (registered only when `ai.use` is granted). KDS, the Server App, customer
+`Ctrl/Cmd+Shift+A`, or the [Command palette](frontend.md#command-palette) (registered only when
+`ai.use` is granted). KDS, the Server App, customer
 display, and public ordering site do not mount the panel. Settings exposes the AI tab and settings
 search entry only with `ai.manage`.
 

@@ -382,6 +382,39 @@ and storage helpers from [`frontend/src/lib/onboarding.ts`](../../frontend/src/l
   passing the reopened state in the event payload so storage quota errors cannot block reopening.
   Strings come from the `onboarding` message namespace.
 
+### Command palette
+
+[`CommandPalette`](../../frontend/src/components/command-palette/CommandPalette.tsx) mounts once
+in the authenticated dashboard shell (`frontend/src/app/(dashboard)/layout.tsx`), backed by
+[`shortcuts.ts`](../../frontend/src/components/command-palette/shortcuts.ts) and
+[`catalog.ts`](../../frontend/src/components/command-palette/catalog.ts).
+
+- **Shortcuts and focus.** `Cmd/Ctrl+J` opens or closes the palette on every authenticated dashboard
+  route (including `/pos` and `/settings`). `Cmd/Ctrl+K` opens or closes it outside `/pos`, and
+  defers to inline Settings search whenever `[data-testid="settings-search-input"]` is present
+  (`canOpenPaletteWithCmdK`), leaving POS product search (`Cmd/Ctrl+K` and `/`) and Settings search
+  intact. The footer badge (`formatCommandPaletteShortcutBadge`) switches to `⌘J` / `Ctrl+J` where
+  `Cmd/Ctrl+K` is deferred, and shows `⌘K / ⌘J` / `Ctrl+K / Ctrl+J` elsewhere. Opening is suppressed
+  while another blocking dialog is open (`hasOpenBlockingDialog`), open-state keydowns are contained
+  so page shortcuts do not fire underneath (`resolveOpenPaletteKeyDisposition`), switching tenants
+  closes an open palette, and dismissing restores keyboard focus to the previously focused element
+  when still connected and focusable (`captureFocusTarget` / `restoreFocusTarget`).
+- **Permission-gated catalog and actions.** `searchCommandPalette` combines dashboard pages,
+  Settings entries, and quick actions behind category filter chips (`All`, `Pages`, `Settings`,
+  `Actions`) with live counts, returning no matches for punctuation-only queries that normalize to
+  zero tokens. Pages gate on `tenantCan()`, feature flags (`tablesRequired`, `kdsEnabled`,
+  `whatsappEnabled`), `business_type`, and `canOpenSettingsPage`. Settings entries reuse
+  `SETTINGS_SEARCH_CATALOG` and `searchSettingsCatalog` from
+  [`settings-search.ts`](../../frontend/src/lib/settings-search.ts) via `canOpenSettingsPage` and
+  `buildSettingsPermissions`, showing one representative entry per visible tab in empty-query browse
+  mode. Quick actions gate on their underlying capabilities: `test-print` (`printing.execute`),
+  `kick-drawer` (`cash.movements.manage`), `toggle-theme` (`settings.manage`), `lock-terminal` (any
+  authenticated tenant), `open-ai-assistant` (outside `/kds` with `ai.use`), `start-page-tour` (when
+  `tourForRoute(pathname)` exists), `open-day-close` (`dashboard.view`, `reports.view`, and
+  `cash.day-close`, navigating to `/dashboard?action=cash-close`), and `open-kds-window` (Electron
+  restaurant mode with KDS enabled and `kitchen.use` or `kitchen.stations.manage`). Strings come
+  from the `commandPalette` message namespace.
+
 ## The permission model
 
 ### Two catalogs, and which one you are looking at
@@ -852,6 +885,7 @@ frontend/src/
 │   └── setup/                  First-run setup wizard
 ├── components/
 │   ├── audit/                  Audit filters, entry drawer, prune dialog, record history
+│   ├── command-palette/        Global command palette dialog, shortcut matching, and RBAC catalog
 │   ├── dashboard/              Cash close, cash drawer movement, shift open and close
 │   ├── kds/                    Kitchen display, login, tabs and kanban views
 │   ├── layout/                 Title bar, sidebar, status bar, auth guard, theme sync
@@ -903,7 +937,7 @@ frontend/src/
 
 ## Guided tour
 
-The dashboard layout mounts `TourHost`, which provides the spotlight, keyboard controls, and page tour button. Tour definitions live in `frontend/src/lib/tour/tours.ts`; `data-tour` attributes mark the controls and regions that can be highlighted. The full tour is available from the sidebar user menu, and the AI assistant offers “Show me how” for the current page. Tour explanations are English-only; launcher and controls use the `tour` message catalogue. Practice steps require Demo mode, while explain mode is read-only. A practice step lists one or more tasks as a checklist, done in order; Next enables once every task is ticked, and "Skip this task" (English-only) moves past a stuck one. A task is finished by a click on an enabled button inside a `data-tour` element, by reaching a route, or by the outcome on the page: `added` and `removed` compare how many visible elements carry a `data-tour` id (or their `data-tour-count` value when present) with the count when the task became current, so a click that did nothing does not tick. Browser Back or Forward, or leaving the page a step belongs to, closes a running tour and keeps its place. A step marked `practiceOnly` exists only in Practice because its target lives inside something the learner opens (the table picker, the add-on and variant dialog, the Hold button, the payment dialog and its discount control, the Support FloCafe note); the product step ends on a tap on a product tile (`pos-product-card`) so the dialog that tap opens can be toured, and the Hold and discount steps are explained, never practised; `optional` skips it at once when that target is not on the page, for example when the order type opens a different checkout. Explain mode only describes the buttons that open those dialogs and never presses them. A dialog opened under a running tour stays usable: the popover keeps pointer events and stays in the accessibility tree, `DialogContent` ignores interaction inside the popover (`keepOpenForTour`), and Escape ends the tour without closing the dialog. A modal Radix dialog takes keyboard focus from the popover, so the arrow keys and Escape drive the tour while it is open. Pages without the floating "?" button (`/pos`, `/kds`) carry the shared `TourHelpButton` in `PosTopbar` and `KdsHeader`. `tests/tour-coverage.test.ts` checks dashboard route coverage, settings tabs, unique step ids, and target attributes.
+The dashboard layout mounts `TourHost`, which provides the spotlight, keyboard controls, and page tour button. Tour definitions live in `frontend/src/lib/tour/tours.ts`; `data-tour` attributes mark the controls and regions that can be highlighted. The full tour is available from the sidebar user menu, the AI assistant offers “Show me how” for the current page, and the [Command palette](#command-palette) offers the page tour action on routes with a tour. Tour explanations are English-only; launcher and controls use the `tour` message catalogue. Practice steps require Demo mode, while explain mode is read-only. A practice step lists one or more tasks as a checklist, done in order; Next enables once every task is ticked, and "Skip this task" (English-only) moves past a stuck one. A task is finished by a click on an enabled button inside a `data-tour` element, by reaching a route, or by the outcome on the page: `added` and `removed` compare how many visible elements carry a `data-tour` id (or their `data-tour-count` value when present) with the count when the task became current, so a click that did nothing does not tick. Browser Back or Forward, or leaving the page a step belongs to, closes a running tour and keeps its place. A step marked `practiceOnly` exists only in Practice because its target lives inside something the learner opens (the table picker, the add-on and variant dialog, the Hold button, the payment dialog and its discount control, the Support FloCafe note); the product step ends on a tap on a product tile (`pos-product-card`) so the dialog that tap opens can be toured, and the Hold and discount steps are explained, never practised; `optional` skips it at once when that target is not on the page, for example when the order type opens a different checkout. Explain mode only describes the buttons that open those dialogs and never presses them. A dialog opened under a running tour stays usable: the popover keeps pointer events and stays in the accessibility tree, `DialogContent` ignores interaction inside the popover (`keepOpenForTour`), and Escape ends the tour without closing the dialog. A modal Radix dialog takes keyboard focus from the popover, so the arrow keys and Escape drive the tour while it is open. Pages without the floating "?" button (`/pos`, `/kds`) carry the shared `TourHelpButton` in `PosTopbar` and `KdsHeader`. `tests/tour-coverage.test.ts` checks dashboard route coverage, settings tabs, unique step ids, and target attributes.
 
 ## Verification
 
@@ -919,6 +953,7 @@ The dashboard layout mounts `TourHost`, which provides the spotlight, keyboard c
 | The courier slip                                | `npm run test:delivery-slip`                                                                                                                             |
 | The Getting Started walkthrough or tour         | `npm run test:onboarding-walkthrough`                                                                                                                    |
 | Error recovery copy or action gates             | `npm run test:error-recovery`                                                                                                                            |
+| The command palette                             | `npm run test:command-palette`                                                                                                                           |
 | A user-facing flow                              | `npm run test:e2e:browser` from the repository root                                                                                                      |
 
 `npm run build:frontend` is the check that catches a server-side construct: it is the only build

@@ -143,6 +143,7 @@ export function getPopupWindowOptions(isBlank: boolean): BrowserWindowConstructo
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
     },
   };
 }
@@ -155,6 +156,7 @@ export function getKdsWindowOptions(): BrowserWindowConstructorOptions {
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
     },
   };
 }
@@ -220,12 +222,45 @@ export function createMainWindowWillNavigateHandler(
   };
 }
 
+/**
+ * Builds a `will-redirect` handler that blocks disallowed redirects in every frame
+ * without launching the external browser (preventing subframe redirect abuse).
+ */
+export function createMainWindowWillRedirectHandler(
+  isAllowedLocalWindowUrl: (rawUrl: string, serverPort: number, localIP: string) => boolean,
+  getServerPort: () => number,
+  getLocalIP: () => string,
+  warn: (message: string, ...args: unknown[]) => void = console.warn,
+): (
+  event: { preventDefault: () => void },
+  url: string,
+  isInPlace?: boolean,
+  isMainFrame?: boolean,
+) => void {
+  return (event, url) => {
+    if (isAllowedLocalWindowUrl(url, getServerPort(), getLocalIP())) {
+      return;
+    }
+    event.preventDefault();
+    warn('[Flo] Blocked disallowed redirect URL:', url);
+  };
+}
+
 export interface ChildWindowWebContentsTarget {
   setWindowOpenHandler: (handler: (details: { url: string }) => { action: 'deny' }) => void;
-  on: (
+  on(
     event: 'will-navigate',
     listener: (event: { preventDefault: () => void }, url: string) => void,
-  ) => unknown;
+  ): unknown;
+  on(
+    event: 'will-redirect',
+    listener: (
+      event: { preventDefault: () => void },
+      url: string,
+      isInPlace?: boolean,
+      isMainFrame?: boolean,
+    ) => void,
+  ): unknown;
 }
 
 export interface ParentWebContentsTarget {
@@ -237,15 +272,35 @@ export interface ParentWebContentsTarget {
 
 /**
  * Attaches lifecycle guards to child windows spawned from the main window so
- * nested popups are denied and child-window navigation is confined by the same
- * local allowlist and external-browser routing as the main window.
+ * nested popups are denied and child-window navigation and redirects stay confined.
  */
 export function attachChildWindowLifecycleGuards(
   parentWebContents: ParentWebContentsTarget,
   willNavigateHandler: (event: { preventDefault: () => void }, url: string) => void,
+  willRedirectHandler?: (
+    event: { preventDefault: () => void },
+    url: string,
+    isInPlace?: boolean,
+    isMainFrame?: boolean,
+  ) => void,
 ): void {
+  const redirectGuard =
+    willRedirectHandler ??
+    ((
+      event: { preventDefault: () => void },
+      url: string,
+      _isInPlace?: boolean,
+      isMainFrame?: boolean,
+    ) => {
+      if (isMainFrame === false) {
+        event.preventDefault();
+        return;
+      }
+      willNavigateHandler(event, url);
+    });
   parentWebContents.on('did-create-window', (childWindow) => {
     childWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     childWindow.webContents.on('will-navigate', willNavigateHandler);
+    childWindow.webContents.on('will-redirect', redirectGuard);
   });
 }

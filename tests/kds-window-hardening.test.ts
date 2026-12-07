@@ -204,6 +204,30 @@ async function run(): Promise<void> {
   documentHandler(otherDocumentEvent, '123e4567-e89b-42d3-a456-426614174004');
   assert.deepEqual(otherDocumentEvent.returnValue, { error: 'Unauthorized sender' });
 
+  otherWindow.loadedUrl = 'http://localhost:3001/';
+  const otherLocalhostDocEvent: any = {
+    sender: otherWindow.webContents,
+    senderFrame: otherWindow.webContents.mainFrame,
+  };
+  documentHandler(otherLocalhostDocEvent, '123e4567-e89b-42d3-a456-426614174010');
+  assert.deepEqual(
+    otherLocalhostDocEvent.returnValue,
+    { error: 'Unauthorized sender' },
+    'window-document rejects secondary BrowserWindow even on localhost:3001',
+  );
+  otherWindow.loadedUrl = 'http://localhost:3002/kds';
+  const otherWrongPortDocEvent: any = {
+    sender: otherWindow.webContents,
+    senderFrame: otherWindow.webContents.mainFrame,
+  };
+  documentHandler(otherWrongPortDocEvent, '123e4567-e89b-42d3-a456-426614174011');
+  assert.deepEqual(
+    otherWrongPortDocEvent.returnValue,
+    { error: 'Unauthorized sender' },
+    'window-document rejects wrong-port localhost window',
+  );
+  otherWindow.loadedUrl = '';
+
   const staleFrameEvent: any = {
     sender: mainPosWindow.webContents,
     senderFrame: { frameToken: 'stale-frame', detached: false },
@@ -505,6 +529,7 @@ async function run(): Promise<void> {
     false,
     'node integration remains disabled',
   );
+  assert.equal(kdsWindow.webPreferences.sandbox, true, 'KDS window explicitly enables sandbox');
   // gh-513: open-kds-window appends the current palette via appendThemeQueryParam so
   // the KDS window's pre-paint script learns the theme without preload access.
   // Assert both the origin/path invariance and that the theme param is one of the
@@ -576,7 +601,34 @@ async function run(): Promise<void> {
     { action: 'deny' },
     'new windows via window.open are denied',
   );
-  log('  ✓ will-navigate strictly confines navigation to http://192.168.1.50:3002');
+  const redirectHandlers = kdsWindow.webContents.handlers.get('will-redirect')!;
+  assert.ok(
+    redirectHandlers && redirectHandlers.length === 1,
+    'will-redirect handler is installed on KDS window',
+  );
+  let redirectPrevented = false;
+  redirectHandlers[0](
+    {
+      preventDefault: () => {
+        redirectPrevented = true;
+      },
+    },
+    'http://evil.example.com/',
+  );
+  assert.equal(redirectPrevented, true, 'redirect to external origin is prevented on KDS window');
+  redirectPrevented = false;
+  redirectHandlers[0](
+    {
+      preventDefault: () => {
+        redirectPrevented = true;
+      },
+    },
+    'http://192.168.1.50:3002/kds/station/1',
+  );
+  assert.equal(redirectPrevented, false, 'redirect within KDS origin is allowed');
+  log(
+    '  ✓ will-navigate and will-redirect strictly confine navigation to http://192.168.1.50:3002',
+  );
   log('  ✓ windowOpenHandler denies all popup/new-window requests');
 
   // Demo mode opens the KDS window on loopback 127.0.0.1 and prefixes its title with [DEMO].

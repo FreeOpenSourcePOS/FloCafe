@@ -37,16 +37,20 @@ the credential as a bearer token and sends a `hello` frame before any other requ
 - Close code `4426` (update required) or `4403` (blocked) stops reconnecting for `RECONNECT.stopMs`
   (1 hour). The stop survives a restart in the `connect_stop` setting and shows as `update_required`
   or `blocked` in the status.
-- Redirects are never followed during enrollment, and a stored credential is sent only to the origin
-  that issued it (`connect_enrolled_origin`). Changing the server URL therefore requires pairing
-  again.
+- Redirects are never followed during enrollment or WebSocket upgrade, resolved addresses are
+  checked as public at connect time (`publicLookup`), and a stored credential is sent only to the
+  origin that issued it (`connect_enrolled_origin`). Changing the server URL therefore requires
+  pairing again.
 
 ## Server URL
 
 The default server is `DEFAULT_SERVER_ORIGIN` in `shared/connect-protocol.ts`. The owner can enter
 another address in Settings → Mobile Access → Advanced. `normalizeServerUrl()` accepts only a bare
-`https` origin: no credentials, path, query or fragment, no IP literal and no `localhost`. Any other
-value is refused with `invalid_server_url`.
+`https` origin: no credentials, path, query or fragment, no IP literal, and no `localhost`,
+`.local`, `.internal`, or single-label host. Any other value is refused with `invalid_server_url`.
+If an existing saved URL becomes disallowed after an upgrade, FloConnect stays disconnected with
+`last_error: "invalid_server_url"` without enrolling at `DEFAULT_SERVER_ORIGIN` or wiping existing
+credentials until the owner selects a valid server.
 
 ## Pairing
 

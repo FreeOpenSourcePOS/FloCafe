@@ -37,6 +37,7 @@ import {
 } from '../../../shared/connect-protocol';
 import { onDatabaseReplaced, withDatabaseRequest } from '../../db';
 import { isDemoMode } from '../../demo/runtime';
+import { publicLookup } from '../../security/outbound-url';
 import { LIVE_REPORT_VIEWS, readLiveReportProfile, runLiveReport } from '../live-reports';
 import { isOfflineMode, onOfflineModeDisabled, onOfflineModeEnabled } from '../offline-mode';
 import { encryptReport, wrapForQr } from './crypto';
@@ -204,6 +205,7 @@ export class ConnectConnector {
     if (isOfflineMode()) return 'offline_mode';
     const settings = readConnectSettings();
     if (!settings.enabled) return 'disabled';
+    if (settings.serverUrlInvalid) return 'disconnected';
     if (!secureStorageAvailable()) return 'secure_storage_unavailable';
     const stop = readConnectStop();
     if (stop && stop.version === app.getVersion()) {
@@ -233,10 +235,12 @@ export class ConnectConnector {
       server_url: settings.serverUrl,
       default_server_url: 'https://connect.flo.best',
       store_id: settings.storeId,
-      last_error:
-        this.lastError ?? (connection === 'not_enrolled' ? (failure?.code ?? null) : null),
-      retry_at:
-        connection === 'update_required' || connection === 'blocked'
+      last_error: settings.serverUrlInvalid
+        ? 'invalid_server_url'
+        : (this.lastError ?? (connection === 'not_enrolled' ? (failure?.code ?? null) : null)),
+      retry_at: settings.serverUrlInvalid
+        ? null
+        : connection === 'update_required' || connection === 'blocked'
           ? (stop?.until ?? null)
           : connection === 'not_enrolled'
             ? (failure?.retryAt ?? null)
@@ -265,15 +269,21 @@ export class ConnectConnector {
     const settings = readConnectSettings();
     const credential = readCredential();
     if (!credential) return;
+    const normalized = normalizeServerUrl(settings.serverUrl);
+    if (!normalized.ok) {
+      this.fail('unreachable');
+      return;
+    }
     this.state = 'connecting';
     this.retryAt = null;
     let socket: WebSocket;
     try {
-      socket = new WebSocket(connectSocketUrl(settings.serverUrl), {
+      socket = new WebSocket(connectSocketUrl(normalized.origin), {
         headers: { Authorization: `Bearer ${credential.credential}` },
         handshakeTimeout: 10_000,
         maxPayload: MAX_FRAME_BYTES,
         followRedirects: false,
+        lookup: publicLookup,
       });
     } catch {
       this.fail('unreachable');

@@ -25,6 +25,7 @@ export { ConnectError } from './connector';
 const ENROLL_STATUS: Record<EnrollError['code'], number> = {
   offline_mode: 409,
   not_enabled: 409,
+  invalid_server_url: 400,
   secure_storage_unavailable: 409,
   unreachable: 502,
   update_required: 426,

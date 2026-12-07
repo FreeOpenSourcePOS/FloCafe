@@ -1,14 +1,17 @@
 /** Enrolling this store with a FloConnect server: one HTTPS call that returns the store's credential. */
+import * as https from 'node:https';
 import { app } from 'electron';
 import {
   PROTO,
   STORE_ID_RE,
+  normalizeServerUrl,
   parseCredential,
   type EnrollReply,
   type EnrollRequest,
 } from '../../../shared/connect-protocol';
 import { getSettingValue, withTxn } from '../../db';
 import { isDemoMode } from '../../demo/runtime';
+import { publicLookup } from '../../security/outbound-url';
 import { getOfflineModeAbortSignal, isOfflineMode } from '../offline-mode';
 import {
   deleteCredential,
@@ -29,6 +32,7 @@ export class EnrollError extends Error {
     readonly code:
       | 'offline_mode'
       | 'not_enabled'
+      | 'invalid_server_url'
       | 'secure_storage_unavailable'
       | 'unreachable'
       | 'update_required'
@@ -67,24 +71,101 @@ function retryAfter(header: string | null): number {
 }
 
 async function request(origin: string, name: string): Promise<EnrollReply> {
+  const normalized = normalizeServerUrl(origin);
+  if (!normalized.ok) {
+    throw new EnrollError('unreachable', 'The FloConnect server could not be reached');
+  }
   const body: EnrollRequest = {
     proto: PROTO,
     product: 'flocafe',
     app_version: app.getVersion(),
     name,
   };
-  let response: Response;
+  const payload = JSON.stringify(body);
+  const target = new URL('/v1/enroll', normalized.origin);
+  const signal = AbortSignal.any([getOfflineModeAbortSignal(), AbortSignal.timeout(TIMEOUT_MS)]);
+  let status: number;
+  let retryAfterHeader: string | null;
   let text: string;
   try {
-    response = await fetch(new URL('/v1/enroll', origin), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      redirect: 'manual',
-      signal: AbortSignal.any([getOfflineModeAbortSignal(), AbortSignal.timeout(TIMEOUT_MS)]),
-    });
-    text = (await response.text()).slice(0, MAX_REPLY_BYTES);
-  } catch {
+    ({ status, retryAfterHeader, text } = await new Promise<{
+      status: number;
+      retryAfterHeader: string | null;
+      text: string;
+    }>((resolve, reject) => {
+      const req = https.request(
+        target,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Content-Length': String(Buffer.byteLength(payload)),
+          },
+          signal,
+          agent: false,
+          lookup: publicLookup,
+        },
+        (res) => {
+          const chunks: Buffer[] = [];
+          let received = 0;
+          let settled = false;
+          const rawRetry = res.headers['retry-after'];
+          const retryHeader = Array.isArray(rawRetry) ? (rawRetry[0] ?? null) : (rawRetry ?? null);
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            const raw = Buffer.concat(chunks, received).toString('utf8');
+            resolve({
+              status: res.statusCode ?? 0,
+              retryAfterHeader: retryHeader,
+              text: raw,
+            });
+          };
+          const failOversized = () => {
+            if (settled) return;
+            settled = true;
+            const code = res.statusCode ?? 0;
+            const wait = retryAfter(retryHeader);
+            res.destroy();
+            if (code === 426) {
+              reject(new EnrollError('update_required', 'Please update FloCafe', RETRY_MAX_MS));
+            } else if (code === 429) {
+              reject(new EnrollError('rate_limited', 'Too many attempts', wait));
+            } else {
+              reject(
+                new EnrollError('enroll_failed', 'The server did not enroll this store', wait),
+              );
+            }
+          };
+          res.on('data', (chunk: Buffer) => {
+            if (settled) return;
+            received += chunk.length;
+            if (received > MAX_REPLY_BYTES) {
+              failOversized();
+              return;
+            }
+            chunks.push(chunk);
+          });
+          res.on('end', finish);
+          res.on('close', () => {
+            if (!settled) {
+              settled = true;
+              reject(new Error('connect_response_truncated'));
+            }
+          });
+          res.on('error', () => {
+            if (!settled) {
+              settled = true;
+              reject(new Error('connect_response_error'));
+            }
+          });
+        },
+      );
+      req.on('error', reject);
+      req.end(payload);
+    }));
+  } catch (error) {
+    if (error instanceof EnrollError) throw error;
     throw new EnrollError('unreachable', 'The FloConnect server could not be reached');
   }
   let parsed: { error?: { code?: string } } | null = null;
@@ -93,19 +174,19 @@ async function request(origin: string, name: string): Promise<EnrollReply> {
   } catch {
     parsed = null;
   }
-  const wait = retryAfter(response.headers.get('retry-after'));
-  if (response.status === 426) {
+  const wait = retryAfter(retryAfterHeader);
+  if (status === 426) {
     throw new EnrollError('update_required', 'Please update FloCafe', RETRY_MAX_MS);
   }
-  if (response.status === 503 && parsed?.error?.code === 'enrol_capped') {
+  if (status === 503 && parsed?.error?.code === 'enrol_capped') {
     throw new EnrollError('enrol_capped', 'The server is not enrolling new stores right now', wait);
   }
-  if (response.status === 429) throw new EnrollError('rate_limited', 'Too many attempts', wait);
+  if (status === 429) throw new EnrollError('rate_limited', 'Too many attempts', wait);
   const reply = parsed as unknown as EnrollReply | null;
   const credential =
     typeof reply?.credential === 'string' ? parseCredential(reply.credential) : null;
   if (
-    response.status !== 201 ||
+    status !== 201 ||
     !reply ||
     !STORE_ID_RE.test(String(reply.store_id)) ||
     credential?.storeId !== reply.store_id
@@ -128,6 +209,12 @@ export function enrollNow(): Promise<void> {
       }
       const settings = readConnectSettings();
       if (!settings.enabled) throw new EnrollError('not_enabled', 'FloConnect is off');
+      if (settings.serverUrlInvalid) {
+        throw new EnrollError(
+          'invalid_server_url',
+          'The saved FloConnect server address is not valid',
+        );
+      }
       if (!secureStorageAvailable()) {
         throw new EnrollError(
           'secure_storage_unavailable',
@@ -150,7 +237,7 @@ export function enrollNow(): Promise<void> {
       withTxn(() => saveConnectEnrollment(reply.store_id, origin));
       failure = null;
     } catch (error) {
-      if (error instanceof EnrollError) {
+      if (error instanceof EnrollError && error.code !== 'invalid_server_url') {
         failure = {
           code: error.code,
           retryAt: Date.now() + error.retryAfterMs,

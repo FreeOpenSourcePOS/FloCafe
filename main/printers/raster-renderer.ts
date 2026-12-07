@@ -139,6 +139,9 @@ export class ChromiumRasterRenderer {
   private readonly onRenderProcessGone = (): void => {
     this.failSurface('Raster renderer process exited');
   };
+  private readonly onBlockedNavigation = (event: Electron.Event): void => {
+    event.preventDefault();
+  };
 
   constructor(options: RasterRendererOptions = {}) {
     const configuredTimeoutMs = Number(process.env.RASTER_RENDER_TIMEOUT_MS);
@@ -173,6 +176,9 @@ export class ChromiumRasterRenderer {
     this.surface.on('closed', this.onSurfaceClosed);
     this.surface.webContents.on('did-fail-load', this.onLoadFailure);
     this.surface.webContents.on('render-process-gone', this.onRenderProcessGone);
+    this.surface.webContents.on('will-navigate', this.onBlockedNavigation);
+    this.surface.webContents.on('will-redirect', this.onBlockedNavigation);
+    this.surface.webContents.setWindowOpenHandler?.(() => ({ action: 'deny' }));
     this.readyTimer = setTimeout(
       () => this.settleReady('Raster surface readiness timed out'),
       this.timeoutMs,
@@ -210,6 +216,8 @@ export class ChromiumRasterRenderer {
       this.surface.removeListener('closed', this.onSurfaceClosed);
       this.surface.webContents.removeListener('did-fail-load', this.onLoadFailure);
       this.surface.webContents.removeListener('render-process-gone', this.onRenderProcessGone);
+      this.surface.webContents.removeListener('will-navigate', this.onBlockedNavigation);
+      this.surface.webContents.removeListener('will-redirect', this.onBlockedNavigation);
       try {
         this.surface.close();
       } catch {}

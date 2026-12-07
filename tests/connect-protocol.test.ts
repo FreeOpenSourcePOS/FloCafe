@@ -264,6 +264,8 @@ async function main() {
     ['https://localhost', 'localhost'],
     ['https://printer', 'localhost'],
     ['https://a.localhost', 'localhost'],
+    ['https://printer.local', 'localhost'],
+    ['https://metadata.google.internal', 'localhost'],
   ] as const) {
     const result = normalizeServerUrl(input);
     assertOrThrow(

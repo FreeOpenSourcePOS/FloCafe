@@ -146,6 +146,7 @@ async function openWindow(alwaysOnTop: boolean, page: string): Promise<void> {
     if (statusWindow === window) statusWindow = null;
   });
   window.webContents.on('will-navigate', (event) => event.preventDefault());
+  window.webContents.on('will-redirect', (event) => event.preventDefault());
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   let timer: ReturnType<typeof setTimeout> | null = null;
   const timeout = new Promise<boolean>((resolve) => {

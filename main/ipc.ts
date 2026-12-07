@@ -119,17 +119,6 @@ export function isTrustedLoopbackUrl(rawUrl: string, port: number): boolean {
   }
 }
 
-/** Verifies that IPC sender origin is the localhost-served POS renderer. */
-export function isTrustedSender(event: Pick<Electron.IpcMainInvokeEvent, 'sender'>): boolean {
-  try {
-    const url = new URL(event.sender?.getURL?.() ?? '');
-    if (url.protocol !== 'http:' || url.username || url.password) return false;
-    return url.hostname === 'localhost' || url.hostname === '127.0.0.1';
-  } catch {
-    return false;
-  }
-}
-
 type MainWindowGetter = () => BrowserWindow | null;
 type IpcHandler<Args extends unknown[] = unknown[]> = (
   event: Electron.IpcMainInvokeEvent,
@@ -244,7 +233,10 @@ export function registerIpcHandlers(
       event.returnValue = { success: false, error: 'Invalid document registration' };
       return;
     }
-    if (!isTrustedSender(event) && !isEarlyMainWindowSender(event, getMainWindow)) {
+    if (
+      !isTrustedMainWindowSender(event, getMainWindow) &&
+      !isEarlyMainWindowSender(event, getMainWindow)
+    ) {
       event.returnValue = { error: 'Unauthorized sender' };
       return;
     }
@@ -703,9 +695,9 @@ export function registerIpcHandlers(
       activeKdsWindow = null;
     });
 
-    // Confine KDS window to its own origin and deny external navigation/windows.
+    // Confine KDS window to its own origin and deny external navigation/redirects/windows.
     activeKdsWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-    activeKdsWindow.webContents.on('will-navigate', (event, url) => {
+    const restrictKdsNavigation = (event: Electron.Event, url: string) => {
       let allowed = false;
       try {
         allowed = new URL(url).origin === kdsOrigin;
@@ -713,7 +705,9 @@ export function registerIpcHandlers(
         allowed = false;
       }
       if (!allowed) event.preventDefault();
-    });
+    };
+    activeKdsWindow.webContents.on('will-navigate', restrictKdsNavigation);
+    activeKdsWindow.webContents.on('will-redirect', restrictKdsNavigation);
 
     // KDS window has no preload; learns palette from URL param.
     const kdsUrl = appendThemeQueryParam(

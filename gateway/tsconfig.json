@@ -10,5 +10,10 @@
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["src/**/*", "../shared/gateway-protocol.ts", "../shared/channel-orders.ts"]
+  "include": [
+    "src/**/*",
+    "../shared/gateway-protocol.ts",
+    "../shared/channel-orders.ts",
+    "../shared/public-address.ts"
+  ]
 }

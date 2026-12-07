@@ -13,6 +13,14 @@ process.env.NODE_ENV = 'test';
 const { assertOrThrow, assertEqualOrThrow } = require('./helpers/test-setup');
 const { Gateway } = require('../gateway/src/server');
 const { loadConfig } = require('../gateway/src/config');
+const {
+  checkDns,
+  checkDomain,
+  createSafeTlsLookup,
+  isPublicProbeAddress,
+  probeTls,
+} = require('../gateway/src/domain-check');
+const { createPublicLookupGuard } = require('../shared/public-address');
 const { PENDING_CLAIM_TTL_MS, StoreRegistry } = require('../gateway/src/store');
 const { WebhookRelay } = require('../gateway/src/webhooks');
 
@@ -741,6 +749,300 @@ async function main() {
     'WebhookRelay startup ignores non-directory entries like .DS_Store',
   );
   fs.rmSync(webhookDir, { recursive: true, force: true });
+
+  // Domain verification rejects mixed public+private A/AAAA records and blocks non-public TLS probe targets.
+  {
+    const cfg = loadConfig({
+      GATEWAY_HOST: 'gw.example.test',
+      GATEWAY_PUBLIC_IPS: '93.184.216.34',
+    });
+    const probeStore = {
+      id: '0123456789abcdef',
+      secret_hash: '0'.repeat(64),
+      domain: 'mixed.example.test',
+      txt_token: 'verify-tok-1',
+      dns: 'pending' as const,
+      tls: 'unknown' as const,
+      checked_at: null,
+      detail: null,
+      created_at: new Date().toISOString(),
+    };
+    const mixedDns = await checkDns(probeStore, cfg, {
+      resolveCname: async () => [],
+      resolveTxt: async () => [['flo-verify=verify-tok-1']],
+      resolve4: async () => ['93.184.216.34', '127.0.0.1'],
+      resolve6: async () => [],
+    });
+    assertEqualOrThrow(
+      mixedDns.state,
+      'failed',
+      'checkDns refuses domains with mixed gateway and non-gateway A records',
+    );
+    assertEqualOrThrow(mixedDns.detail, 'cname_missing', 'mixed records fail pointing check');
+
+    const purePublicDns = await checkDns(probeStore, cfg, {
+      resolveCname: async () => {
+        throw new Error('ENODATA');
+      },
+      resolveTxt: async () => [['flo-verify=verify-tok-1']],
+      resolve4: async () => ['93.184.216.34'],
+      resolve6: async () => {
+        throw new Error('ENODATA');
+      },
+    });
+    assertEqualOrThrow(
+      purePublicDns.state,
+      'ok',
+      'IPv4-only gateway public IP record with ENODATA on AAAA passes checkDns',
+    );
+
+    const wrongCnameDns = await checkDns(probeStore, cfg, {
+      resolveCname: async () => ['other.example.test'],
+      resolveTxt: async () => [['flo-verify=verify-tok-1']],
+      resolve4: async () => ['93.184.216.34'],
+      resolve6: async () => {
+        throw new Error('ENODATA');
+      },
+    });
+    assertEqualOrThrow(
+      wrongCnameDns.state,
+      'failed',
+      'non-matching CNAME does not fall back to GATEWAY_PUBLIC_IPS',
+    );
+    assertEqualOrThrow(
+      wrongCnameDns.detail,
+      'cname_missing',
+      'non-matching CNAME reports cname_missing',
+    );
+
+    const transientV6Dns = await checkDns(probeStore, cfg, {
+      resolveCname: async () => {
+        throw new Error('ENODATA');
+      },
+      resolveTxt: async () => [['flo-verify=verify-tok-1']],
+      resolve4: async () => ['93.184.216.34'],
+      resolve6: async () => {
+        throw Object.assign(new Error('queryAaaa ETIMEOUT'), { code: 'ETIMEOUT' });
+      },
+    });
+    assertEqualOrThrow(
+      transientV6Dns.state,
+      'failed',
+      'transient AAAA DNS failure fails closed instead of accepting partial A-only answer',
+    );
+
+    const transientCnameDns = await checkDns(probeStore, cfg, {
+      resolveCname: async () => {
+        throw Object.assign(new Error('queryCname ESERVFAIL'), { code: 'ESERVFAIL' });
+      },
+      resolveTxt: async () => [['flo-verify=verify-tok-1']],
+      resolve4: async () => ['93.184.216.34'],
+      resolve6: async () => {
+        throw new Error('ENODATA');
+      },
+    });
+    assertEqualOrThrow(
+      transientCnameDns.state,
+      'failed',
+      'transient CNAME DNS failure fails closed instead of falling back to public IPs',
+    );
+
+    for (const privateAddr of [
+      '127.0.0.1',
+      '10.0.0.1',
+      '169.254.169.254',
+      '192.168.1.1',
+      '::1',
+      'fc00::1',
+      '::ffff:127.0.0.1',
+      '::ffff:169.254.169.254',
+    ]) {
+      assertEqualOrThrow(
+        isPublicProbeAddress(privateAddr),
+        false,
+        `TLS probe rejects non-public IP ${privateAddr}`,
+      );
+    }
+    assertEqualOrThrow(isPublicProbeAddress('93.184.216.34'), true, 'public IPv4 is allowed');
+
+    const safeLookup = createSafeTlsLookup(['93.184.216.34']);
+    const loopbackErr = await new Promise<Error | null>((resolve) => {
+      safeLookup('127.0.0.1', { all: true }, (err: Error | null) => resolve(err));
+    });
+    assertOrThrow(
+      loopbackErr instanceof Error,
+      'createSafeTlsLookup rejects loopback targets before TLS connect',
+    );
+    const unpinnedErr = await new Promise<Error | null>((resolve) => {
+      safeLookup('1.1.1.1', { all: true }, (err: Error | null) => resolve(err));
+    });
+    assertOrThrow(
+      unpinnedErr instanceof Error,
+      'createSafeTlsLookup rejects public IPs outside configured GATEWAY_PUBLIC_IPS',
+    );
+
+    // Explicit empty allowedIps fails closed and undefined lookupOptions does not throw.
+    const emptyPinLookup = createSafeTlsLookup([]);
+    const emptyPinErr = await new Promise<Error | null>((resolve) => {
+      emptyPinLookup('93.184.216.34', undefined as any, (err: Error | null) => resolve(err));
+    });
+    assertOrThrow(
+      emptyPinErr instanceof Error,
+      'createSafeTlsLookup([]) fails closed instead of treating empty array as unpinned',
+    );
+
+    // Direct IP-literal calls to probeTls fail closed before tls.connect skips lookup.
+    assertEqualOrThrow(
+      await probeTls('127.0.0.1'),
+      false,
+      'probeTls fails closed on IPv4 loopback literal',
+    );
+    assertEqualOrThrow(
+      await probeTls('::1'),
+      false,
+      'probeTls fails closed on IPv6 loopback literal',
+    );
+    assertEqualOrThrow(
+      await probeTls('[::1]'),
+      false,
+      'probeTls fails closed on bracketed IPv6 literal',
+    );
+
+    // checkDomain exercises the matchedViaPublicIps TLS pinning branch against both
+    // a public IP outside GATEWAY_PUBLIC_IPS (rejected) and a matching pinned IP (accepted).
+    const apexResolver = {
+      resolveCname: async () => {
+        throw new Error('ENODATA');
+      },
+      resolveTxt: async () => [['flo-verify=verify-tok-1']],
+      resolve4: async () => ['93.184.216.34'],
+      resolve6: async () => {
+        throw new Error('ENODATA');
+      },
+    };
+    let rejectedLookupError: Error | null = null;
+    const reboundResult = await checkDomain(
+      { ...probeStore, domain: 'apex.example.test' },
+      cfg,
+      apexResolver,
+      probeTls,
+      {
+        dnsLookup: (_host: string, _opts: Record<string, unknown>, cb: any) =>
+          cb(null, [{ address: '1.1.1.1', family: 4 }]),
+        probeWithLookup: (domain: string, lookup: any) =>
+          new Promise<boolean>((resolve) => {
+            lookup(domain, { all: true }, (err: Error | null) => {
+              rejectedLookupError = err;
+              resolve(err === null);
+            });
+          }),
+      },
+    );
+    assertEqualOrThrow(
+      reboundResult.dns,
+      'ok',
+      'checkDomain accepts apex domain pointing at GATEWAY_PUBLIC_IPS',
+    );
+    assertOrThrow(
+      rejectedLookupError instanceof Error,
+      'checkDomain TLS pinning rejects public IP outside GATEWAY_PUBLIC_IPS',
+    );
+    assertEqualOrThrow(
+      reboundResult.tls,
+      'pending',
+      'checkDomain reports tls=pending when pinned TLS lookup rejects unpinned public IP',
+    );
+    assertEqualOrThrow(
+      reboundResult.detail,
+      'tls_pending',
+      'checkDomain reports tls_pending when pinned TLS lookup fails',
+    );
+
+    let acceptedAddresses: Array<{ address: string; family: number }> = [];
+    const matchingResult = await checkDomain(
+      { ...probeStore, domain: 'apex.example.test' },
+      cfg,
+      apexResolver,
+      probeTls,
+      {
+        dnsLookup: (_host: string, _opts: Record<string, unknown>, cb: any) =>
+          cb(null, [{ address: '93.184.216.34', family: 4 }]),
+        probeWithLookup: (domain: string, lookup: any) =>
+          new Promise<boolean>((resolve) => {
+            lookup(domain, { all: true }, (err: Error | null, addresses: any) => {
+              if (!err && Array.isArray(addresses)) acceptedAddresses = addresses;
+              resolve(err === null);
+            });
+          }),
+      },
+    );
+    assertEqualOrThrow(
+      matchingResult.tls,
+      'ok',
+      'checkDomain TLS pinning accepts matching GATEWAY_PUBLIC_IPS address',
+    );
+    assertEqualOrThrow(
+      matchingResult.detail,
+      null,
+      'checkDomain clears detail when pinned TLS probe succeeds',
+    );
+    assertEqualOrThrow(
+      acceptedAddresses.map((entry) => entry.address).join(','),
+      '93.184.216.34',
+      'checkDomain pinned TLS lookup returns the configured gateway IP',
+    );
+
+    // Non-canonical IPv6 entries in GATEWAY_PUBLIC_IPS match RFC 5952 canonical DNS/lookup results.
+    const v6Cfg = loadConfig({
+      GATEWAY_HOST: 'gw.example.test',
+      GATEWAY_PUBLIC_IPS: '2606:4700:4700:0000::1111, 2606:4700::ABCD',
+    });
+    assertEqualOrThrow(
+      v6Cfg.publicIps.join(','),
+      '2606:4700:4700::1111,2606:4700::abcd',
+      'loadConfig canonicalizes IPv6 GATEWAY_PUBLIC_IPS entries',
+    );
+    const v6Dns = await checkDns(
+      probeStore,
+      { ...v6Cfg, publicIps: ['2606:4700:4700:0000::1111'] },
+      {
+        resolveCname: async () => {
+          throw new Error('ENODATA');
+        },
+        resolveTxt: async () => [['flo-verify=verify-tok-1']],
+        resolve4: async () => {
+          throw new Error('ENODATA');
+        },
+        resolve6: async () => ['2606:4700:4700::1111'],
+      },
+    );
+    assertEqualOrThrow(
+      v6Dns.state,
+      'ok',
+      'checkDns matches canonical IPv6 DNS record against non-canonical GATEWAY_PUBLIC_IPS',
+    );
+    const v6Guard = createPublicLookupGuard({
+      lookup: (_host: string, _opts: Record<string, unknown>, cb: any) =>
+        cb(null, [{ address: '2606:4700::abcd', family: 6 }]),
+      isPublicAddress: isPublicProbeAddress,
+      allowedIps: ['2606:4700::ABCD'],
+    });
+    const v6GuardResult = await new Promise<{ err: Error | null; addr: unknown }>((resolve) => {
+      v6Guard('ipv6.example.test', undefined, (err: Error | null, addr: unknown) =>
+        resolve({ err, addr }),
+      );
+    });
+    assertEqualOrThrow(
+      v6GuardResult.err,
+      null,
+      'createPublicLookupGuard matches canonical IPv6 address against uppercase allowedIps',
+    );
+    assertEqualOrThrow(
+      v6GuardResult.addr,
+      '2606:4700::abcd',
+      'createPublicLookupGuard returns matched canonical IPv6 address with undefined options',
+    );
+  }
 
   console.log('Hosted gateway tests passed');
   process.exit(0);

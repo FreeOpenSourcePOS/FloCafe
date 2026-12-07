@@ -41,10 +41,16 @@ export interface DesktopQuickSearchOptions {
   onDispatchCommandPalette?: () => void;
 }
 
+/** Detects whether an Explain guided tour (which captures keyboard input globally) is active. */
+export function hasActiveExplainTour(doc: Document | null | undefined): boolean {
+  if (!doc || typeof doc.querySelector !== 'function') return false;
+  return Boolean(doc.querySelector('[data-tour="tour-blocker"]'));
+}
+
 /**
  * Route-aware handler for Electron's CmdOrCtrl+K ('quick-search') accelerator.
- * Reuses hasOpenBlockingDialog so Guided Tours do not block search, while native
- * <dialog open> and modal dialogs do.
+ * Reuses hasOpenBlockingDialog so Practice Guided Tours do not block search, while
+ * active Explain tours, native <dialog open>, and modal dialogs do.
  */
 export function handleDesktopQuickSearchAction(
   options: DesktopQuickSearchOptions,
@@ -57,10 +63,10 @@ export function handleDesktopQuickSearchAction(
   const isPaletteOpen = Boolean(
     doc?.querySelector?.('[data-testid="command-palette-dialog"]:not([data-state="closed"])'),
   );
-  const hasBlockingModal = hasOpenBlockingDialog(doc);
+  const hasBlockingOverlay = hasOpenBlockingDialog(doc) || hasActiveExplainTour(doc);
 
   if (currentPath === '/pos') {
-    if (!isPaletteOpen && !hasBlockingModal) {
+    if (!isPaletteOpen && !hasBlockingOverlay) {
       options.onPosQuickSearch();
       return 'pos-search';
     }
@@ -71,14 +77,14 @@ export function handleDesktopQuickSearchAction(
     const settingsInput = doc?.querySelector?.<HTMLInputElement>(
       '[data-testid="settings-search-input"]',
     );
-    if (settingsInput && !hasBlockingModal) {
+    if (settingsInput && !hasBlockingOverlay) {
       settingsInput.focus();
       settingsInput.select();
       return 'settings-search';
     }
   }
 
-  if (!isPaletteOpen && hasBlockingModal) {
+  if (!isPaletteOpen && hasBlockingOverlay) {
     return 'ignored';
   }
 
@@ -229,7 +235,7 @@ export function resolveShortcutContext(
   return {
     pathname,
     isOpen,
-    hasBlockingDialog: isOpen ? false : hasOpenBlockingDialog(doc),
+    hasBlockingDialog: isOpen ? false : hasOpenBlockingDialog(doc) || hasActiveExplainTour(doc),
     hasSettingsSearchInput,
   };
 }

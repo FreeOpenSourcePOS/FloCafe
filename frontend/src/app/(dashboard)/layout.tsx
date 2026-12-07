@@ -16,6 +16,7 @@ import GettingStartedHost from '@/components/onboarding/GettingStartedHost';
 import TrainingTourCard from '@/components/onboarding/TrainingTourCard';
 import { usePrinterStatusSync } from '@/hooks/usePrinter';
 import { useReceiptSettingsSync } from '@/hooks/useReceiptSettingsSync';
+import { attachIdleActivityListeners } from '@/lib/idle-auto-lock';
 import { normalizePathname } from '@/lib/utils';
 import { useAuthStore } from '@/store/auth';
 import { usePosSettingsStore } from '@/store/pos-settings';
@@ -64,17 +65,12 @@ function useIdleAutoLock(): void {
       }, timeoutMs);
     };
 
-    const events = ['pointerdown', 'keydown', 'touchstart', 'wheel', 'mousemove'] as const;
-    for (const ev of events) {
-      window.addEventListener(ev, resetTimer, { passive: true });
-    }
+    const detach = attachIdleActivityListeners(window, resetTimer);
     resetTimer();
 
     return () => {
       if (timerId !== null) window.clearTimeout(timerId);
-      for (const ev of events) {
-        window.removeEventListener(ev, resetTimer);
-      }
+      detach();
     };
   }, [token, autoLockMinutes]);
 }

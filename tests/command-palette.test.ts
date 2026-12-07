@@ -22,6 +22,7 @@ import {
   captureFocusTarget,
   formatCommandPaletteShortcutBadge,
   handleDesktopQuickSearchAction,
+  hasActiveExplainTour,
   matchCommandPaletteShortcut,
   resolveCommandPaletteActionError,
   resolveOpenPaletteKeyDisposition,
@@ -30,6 +31,10 @@ import {
   shouldPreventContainedKeyDefault,
   type FocusableElementLike,
 } from '../frontend/src/components/command-palette/shortcuts';
+import {
+  IDLE_ACTIVITY_EVENTS,
+  attachIdleActivityListeners,
+} from '../frontend/src/lib/idle-auto-lock';
 
 const ROOT = path.resolve(__dirname, '..');
 const I18N_DIR = path.join(ROOT, 'frontend/src/lib/i18n/messages');
@@ -778,6 +783,7 @@ const arTranslators = createTranslators('ar');
     paletteState?: 'open' | 'closed' | null;
     settingsInput?: { focus: () => void; select: () => void } | null;
     dialogs?: Array<Record<string, string | null>>;
+    explainTour?: boolean;
   }): Document => {
     const dialogNodes = (opts.dialogs ?? []).map(makeDialogNode);
     if (opts.paletteState) {
@@ -795,6 +801,9 @@ const arTranslators = createTranslators('ar');
         }
         if (selector.includes('settings-search-input')) {
           return (opts.settingsInput ?? null) as unknown as Element;
+        }
+        if (selector.includes('tour-blocker')) {
+          return opts.explainTour ? ({} as Element) : null;
         }
         return null;
       },
@@ -1032,6 +1041,227 @@ const arTranslators = createTranslators('ar');
     'unauthenticated desktop CmdOrCtrl+K does not dispatch palette event',
   );
   assert.equal(paletteEventCount, 0);
+
+  // Active Explain tour ([data-tour="tour-blocker"]) suppresses opening Command Palette,
+  // while Practice tour ([data-tour="tour-popover"] without tour-blocker) keeps /pos & /settings intact
+  const explainTourDoc = makeMockDocument({
+    explainTour: true,
+    dialogs: [{ 'data-tour': 'tour-popover' }],
+    settingsInput: fakeSettingsInput,
+  });
+  const practiceTourDoc = makeMockDocument({
+    explainTour: false,
+    dialogs: [{ 'data-tour': 'tour-popover' }],
+    settingsInput: fakeSettingsInput,
+  });
+
+  assert.equal(hasActiveExplainTour(explainTourDoc), true);
+  assert.equal(hasActiveExplainTour(practiceTourDoc), false);
+
+  const explainOrdersCtx = resolveShortcutContext('/orders', false, explainTourDoc);
+  assert.equal(
+    explainOrdersCtx.hasBlockingDialog,
+    true,
+    'active Explain tour marks shortcut context as blocked while closed',
+  );
+  assert.equal(
+    matchCommandPaletteShortcut({ key: 'j', ctrlKey: true }, explainOrdersCtx),
+    null,
+    'Ctrl+J does not open Command Palette during an active Explain tour',
+  );
+  assert.equal(
+    matchCommandPaletteShortcut({ key: 'k', ctrlKey: true }, explainOrdersCtx),
+    null,
+    'Ctrl+K does not open Command Palette during an active Explain tour',
+  );
+
+  resetCounts();
+  settingsFocused = false;
+  assert.equal(
+    handleDesktopQuickSearchAction({
+      pathname: '/orders',
+      doc: explainTourDoc,
+      isAuthenticated: true,
+      onPosQuickSearch: () => {
+        posQuickSearchCount += 1;
+      },
+      onDispatchCommandPalette: () => {
+        paletteEventCount += 1;
+      },
+    }),
+    'ignored',
+    'desktop CmdOrCtrl+K does not open Command Palette during an active Explain tour',
+  );
+  assert.equal(
+    handleDesktopQuickSearchAction({
+      pathname: '/pos',
+      doc: explainTourDoc,
+      isAuthenticated: true,
+      onPosQuickSearch: () => {
+        posQuickSearchCount += 1;
+      },
+      onDispatchCommandPalette: () => {
+        paletteEventCount += 1;
+      },
+    }),
+    'ignored',
+    'desktop CmdOrCtrl+K yields to active Explain tour on /pos',
+  );
+  assert.equal(
+    handleDesktopQuickSearchAction({
+      pathname: '/settings',
+      doc: explainTourDoc,
+      isAuthenticated: true,
+      onPosQuickSearch: () => {
+        posQuickSearchCount += 1;
+      },
+      onDispatchCommandPalette: () => {
+        paletteEventCount += 1;
+      },
+    }),
+    'ignored',
+    'desktop CmdOrCtrl+K yields to active Explain tour on /settings',
+  );
+  assert.equal(posQuickSearchCount, 0);
+  assert.equal(paletteEventCount, 0);
+  assert.equal(settingsFocused, false);
+
+  // Practice tour keeps /pos and /settings CmdOrCtrl+K search focus intact
+  resetCounts();
+  settingsFocused = false;
+  assert.equal(
+    handleDesktopQuickSearchAction({
+      pathname: '/pos',
+      doc: practiceTourDoc,
+      isAuthenticated: true,
+      onPosQuickSearch: () => {
+        posQuickSearchCount += 1;
+      },
+      onDispatchCommandPalette: () => {
+        paletteEventCount += 1;
+      },
+    }),
+    'pos-search',
+    'Practice tour keeps /pos CmdOrCtrl+K product search intact',
+  );
+  assert.equal(posQuickSearchCount, 1);
+  assert.equal(
+    handleDesktopQuickSearchAction({
+      pathname: '/settings',
+      doc: practiceTourDoc,
+      isAuthenticated: true,
+      onPosQuickSearch: () => {},
+      onDispatchCommandPalette: () => {
+        paletteEventCount += 1;
+      },
+    }),
+    'settings-search',
+    'Practice tour keeps /settings CmdOrCtrl+K inline search intact',
+  );
+  assert.equal(settingsFocused, true);
+
+  // Idle auto-lock capture-phase activity listener still fires when open palette stops propagation on document
+  type ListenerEntry = {
+    type: string;
+    listener: EventListener;
+    capture: boolean;
+  };
+  const windowListeners: ListenerEntry[] = [];
+  const mockWindow = {
+    addEventListener: (
+      type: string,
+      listener: EventListener,
+      options?: AddEventListenerOptions | boolean,
+    ) => {
+      const capture = typeof options === 'boolean' ? options : Boolean(options?.capture);
+      windowListeners.push({ type, listener, capture });
+    },
+    removeEventListener: (
+      type: string,
+      listener: EventListener,
+      options?: EventListenerOptions | boolean,
+    ) => {
+      const capture = typeof options === 'boolean' ? options : Boolean(options?.capture);
+      const idx = windowListeners.findIndex(
+        (entry) => entry.type === type && entry.listener === listener && entry.capture === capture,
+      );
+      if (idx >= 0) windowListeners.splice(idx, 1);
+    },
+  };
+
+  let idleResets = 0;
+  let posBubbleShortcutCalls = 0;
+  const detachIdle = attachIdleActivityListeners(mockWindow, () => {
+    idleResets += 1;
+  });
+  // Register a bubble-phase POS shortcut listener on window (simulating usePosKeyboardShortcuts)
+  mockWindow.addEventListener('keydown', () => {
+    posBubbleShortcutCalls += 1;
+  });
+
+  // Verify every idle activity event registered in capture phase
+  for (const eventName of IDLE_ACTIVITY_EVENTS) {
+    assert.ok(
+      windowListeners.some((entry) => entry.type === eventName && entry.capture === true),
+      `idle activity listener for ${eventName} must use capture phase`,
+    );
+  }
+
+  // Simulate DOM propagation: window(capture) -> document(bubble: CommandPalette containment) -> window(bubble: POS)
+  const dispatchSimulatedKeydown = (keyEvent: { key: string; ctrlKey?: boolean }) => {
+    let propagationStopped = false;
+    const syntheticEvent = {
+      ...keyEvent,
+      stopPropagation: () => {
+        propagationStopped = true;
+      },
+    } as unknown as Event;
+
+    // 1. Capture phase on window
+    for (const entry of windowListeners) {
+      if (entry.type === 'keydown' && entry.capture) {
+        entry.listener(syntheticEvent);
+      }
+    }
+
+    // 2. Bubble phase on document: CommandPalette open containment stops propagation
+    const disposition = resolveOpenPaletteKeyDisposition(keyEvent, {
+      pathname: '/pos',
+      hasBlockingDialog: false,
+    });
+    if (disposition === 'contain') {
+      syntheticEvent.stopPropagation();
+    }
+
+    // 3. Bubble phase on window (skipped if document stopped propagation)
+    if (!propagationStopped) {
+      for (const entry of windowListeners) {
+        if (entry.type === 'keydown' && !entry.capture) {
+          entry.listener(syntheticEvent);
+        }
+      }
+    }
+  };
+
+  dispatchSimulatedKeydown({ key: 'a' });
+  dispatchSimulatedKeydown({ key: '+' });
+  assert.equal(
+    idleResets,
+    2,
+    'typing in open Command Palette resets idle auto-lock timer in capture phase',
+  );
+  assert.equal(
+    posBubbleShortcutCalls,
+    0,
+    'open Command Palette still contains bubble-phase POS window shortcuts',
+  );
+
+  detachIdle();
+  assert.equal(
+    windowListeners.filter((entry) => entry.capture).length,
+    0,
+    'detaching idle activity listeners removes all capture-phase listeners cleanly',
+  );
 }
 
 // 4. Focus capture & restoration on dismiss

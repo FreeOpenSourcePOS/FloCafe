@@ -85,12 +85,15 @@ jobs:
           PID_BE=$!
           npm run build:frontend &
           PID_FE=$!
-          wait $PID_BE || exit 1
-          wait $PID_FE || exit 1
+          status=0
+          wait "$PID_BE" || status=1
+          wait "$PID_FE" || status=1
+          exit "$status"
         env:
           NEXT_TELEMETRY_DISABLED: 1
 
       - name: Verify locale chunk splitting and styled receipt-error evidence against built frontend
+        shell: bash
         run: |
           npm run test:locale-chunks
           npm run test:issue-241-localized-errors

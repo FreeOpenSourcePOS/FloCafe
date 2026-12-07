@@ -1027,6 +1027,11 @@ fs.writeFileSync(
     buildFrontendVerifyStep,
     'build-matrix must run both test:locale-chunks and test:issue-241-localized-errors while frontend/.next is present',
   );
+  assert.strictEqual(
+    buildFrontendVerifyStep.shell,
+    'bash',
+    'build-matrix frontend verification step must use shell: bash so non-zero exit codes fail fast on Windows',
+  );
   const linuxRow = buildMatrixJob.strategy?.matrix?.include?.find(
     (entry: any) => entry.name === 'linux-x64',
   );

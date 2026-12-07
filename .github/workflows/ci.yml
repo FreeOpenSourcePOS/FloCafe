@@ -140,8 +140,10 @@ jobs:
           PID_LINT=$!
           npx tsc --noEmit &
           PID_TSC=$!
-          wait $PID_LINT || exit 1
-          wait $PID_TSC || exit 1
+          status=0
+          wait "$PID_LINT" || status=1
+          wait "$PID_TSC" || status=1
+          exit "$status"
 
       - name: Install frontend dependencies
         working-directory: frontend
@@ -157,9 +159,11 @@ jobs:
           PID_FMT=$!
           npm run lint:budget &
           PID_BUDGET=$!
-          wait $PID_FELINT || exit 1
-          wait $PID_FMT || exit 1
-          wait $PID_BUDGET || exit 1
+          status=0
+          wait "$PID_FELINT" || status=1
+          wait "$PID_FMT" || status=1
+          wait "$PID_BUDGET" || status=1
+          exit "$status"
 
       - name: Cache Next.js build
         uses: actions/cache@d4323d4df104b026a6aa633fdb11d772146be0bf # v4.2.2
@@ -327,8 +331,10 @@ jobs:
           PID_BE=$!
           npm run build:frontend &
           PID_FE=$!
-          wait $PID_BE || exit 1
-          wait $PID_FE || exit 1
+          status=0
+          wait "$PID_BE" || status=1
+          wait "$PID_FE" || status=1
+          exit "$status"
         env:
           NEXT_TELEMETRY_DISABLED: 1
 
@@ -482,8 +488,10 @@ jobs:
           PID_BE=$!
           npm run build:frontend &
           PID_FE=$!
-          wait $PID_BE || exit 1
-          wait $PID_FE || exit 1
+          status=0
+          wait "$PID_BE" || status=1
+          wait "$PID_FE" || status=1
+          exit "$status"
         env:
           NEXT_TELEMETRY_DISABLED: 1
 

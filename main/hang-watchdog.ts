@@ -279,9 +279,10 @@ export function createMainThreadHangWatchdog(
   ): boolean => {
     if (elapsedMs <= expectedIntervalMs + sleepJumpThresholdMs) return false;
     if (worker) {
-      // During a genuine main-thread hang, the worker thread keeps ticking; during OS sleep, both freeze.
-      const workerTicks = (Atomics.load(shared, WORKER_SEQ_INDEX) - prevWorkerSeq) | 0;
-      return workerTicks < 2;
+      // During a genuine main-thread hang, the worker ticks continuously; during OS sleep, both freeze.
+      const workerTicks = Math.max(0, (Atomics.load(shared, WORKER_SEQ_INDEX) - prevWorkerSeq) | 0);
+      const unaccountedMs = elapsedMs - workerTicks * workerCheckIntervalMs;
+      return unaccountedMs > sleepJumpThresholdMs;
     }
     return true;
   };

@@ -1082,9 +1082,7 @@ function createWindow(): void {
 
     if (details.reason !== 'clean-exit' && mainWindow === createdWindow) {
       void runModalUnlessBackgroundLaunch(() =>
-        dialog.showMessageBox(
-          buildRendererCrashDialogOptions(details.reason, resolveAppLanguage),
-        ),
+        dialog.showMessageBox(buildRendererCrashDialogOptions(details.reason, resolveAppLanguage)),
       )
         .then(() => {
           if (mainWindow !== createdWindow) return;
@@ -2137,6 +2135,8 @@ const { runCleanup, isShutdownRequested, shutdownSignal } = createShutdownEntryp
     runtimeState = 'stopping';
   },
   onShutdownRequested: () => {
+    unresponsiveController?.dispose();
+    unresponsiveController = null;
     hangWatchdog?.pause('shutdown');
     requestWhatsAppShutdown();
   },

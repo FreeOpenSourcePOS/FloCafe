@@ -245,13 +245,16 @@ export default function GlobalError({
     getServerLanguage,
   );
   const theme = useSyncExternalStore(subscribeColorScheme, resolveGlobalErrorTheme, getServerTheme);
-  const [loadedLocale, setLoadedLocale] = useState<SafeLocaleResolution | null>(null);
+  const [loadedLocale, setLoadedLocale] = useState<{
+    requested: Language;
+    resolution: SafeLocaleResolution;
+  } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     if (preferredLanguage !== 'en') {
-      void loadGlobalErrorLocale(preferredLanguage).then((loaded) => {
-        if (!cancelled) setLoadedLocale(loaded);
+      void loadGlobalErrorLocale(preferredLanguage).then((resolution) => {
+        if (!cancelled) setLoadedLocale({ requested: preferredLanguage, resolution });
       });
     }
     return () => {
@@ -260,12 +263,12 @@ export default function GlobalError({
   }, [preferredLanguage]);
 
   const localeState =
-    loadedLocale && loadedLocale.language === preferredLanguage
-      ? loadedLocale
+    loadedLocale && loadedLocale.requested === preferredLanguage
+      ? loadedLocale.resolution
       : getCachedGlobalErrorLocale(preferredLanguage);
 
   useEffect(() => {
-    const digest = error.digest ?? error.message;
+    const digest = error?.digest ?? error?.message ?? 'unknown';
     if (reportedDigest.current !== digest) {
       reportedDigest.current = digest;
       void reportRendererError(error).then((result) => {

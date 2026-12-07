@@ -218,8 +218,6 @@ export function attachRendererUnresponsiveRecovery(
         noLink: true,
         signal: abortController.signal,
       });
-      dialogOpen = false;
-      if (activePromptAbort === abortController) activePromptAbort = null;
 
       if (
         disposed ||
@@ -247,33 +245,27 @@ export function attachRendererUnresponsiveRecovery(
         } catch (error) {
           options.log?.error('[Window] Renderer reload after unresponsive prompt failed:', error);
         }
-        if (rendererUnresponsive && !disposed && !isAborted() && !isSuspended()) {
-          armPromptTimer();
-        }
         return;
       }
 
       emitDiagnostic(activeElapsedMs, 'wait');
-      armPromptTimer();
     } catch (error) {
-      dialogOpen = false;
-      if (activePromptAbort === abortController) activePromptAbort = null;
       if (!abortController.signal.aborted) {
         options.log?.error('[Window] Unresponsive recovery dialog failed:', error);
       }
+    } finally {
+      if (activePromptAbort === abortController) activePromptAbort = null;
+      dialogOpen = activePromptAbort !== null;
       if (
-        episode === hangEpisode &&
+        !dialogOpen &&
         rendererUnresponsive &&
-        !isSuspended() &&
         !disposed &&
         !isAborted() &&
+        !isSuspended() &&
         !window.isDestroyed()
       ) {
         armPromptTimer();
       }
-    } finally {
-      dialogOpen = false;
-      if (activePromptAbort === abortController) activePromptAbort = null;
     }
   };
 

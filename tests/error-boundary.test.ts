@@ -20,12 +20,14 @@ const {
   DASHBOARD_AUTO_RETRY_WINDOW_MS,
   ERROR_BOUNDARY_FALLBACK_STRINGS,
   extractErrorBoundaryStrings,
+  getCachedGlobalErrorLocale,
   getDashboardErrorIncidentKey,
   getInitialGlobalErrorLocale,
   getRecentDashboardIncident,
   isPosPathname,
   loadGlobalErrorLocale,
   resolveGlobalErrorTheme,
+  resolvePreferredErrorLanguage,
   setRecentDashboardIncident,
 } =
   require('../frontend/src/lib/error-boundary') as typeof import('../frontend/src/lib/error-boundary');
@@ -184,10 +186,36 @@ async function testSafeFallbackWhenI18nOrStorageFails(): Promise<void> {
     ).localStorage;
     assert.equal(resolveGlobalErrorTheme(), 'light');
 
+    // Prototype keys in stored settings must not pass language validation.
+    (globalThis as Record<string, unknown>).window = {
+      location: { search: '' },
+      localStorage: {
+        getItem: (key: string) =>
+          key === 'pos-settings' ? JSON.stringify({ state: { language: 'toString' } }) : null,
+      },
+      matchMedia: () => ({ matches: false }),
+    };
+    (globalThis as Record<string, unknown>).localStorage = (
+      (globalThis as Record<string, unknown>).window as { localStorage: unknown }
+    ).localStorage;
+    assert.equal(resolvePreferredErrorLanguage(), 'en');
+
+    // Uncached RTL locale must fall back to English LTR (never English text inside dir="rtl").
+    const uncachedRtl = getCachedGlobalErrorLocale('ur');
+    assert.equal(uncachedRtl.language, 'en');
+    assert.equal(uncachedRtl.locale, 'en');
+    assert.equal(uncachedRtl.direction, 'ltr');
+
     const arLoaded = await loadGlobalErrorLocale('ar');
     assert.equal(arLoaded.direction, 'rtl');
     assert.equal(arLoaded.locale, 'ar-SA');
     assert.equal(arLoaded.strings.goToPos, arMessages.errorBoundary.goToPos);
+
+    // Once cached, getCachedGlobalErrorLocale returns the loaded RTL metadata and copy.
+    const cachedAr = getCachedGlobalErrorLocale('ar');
+    assert.equal(cachedAr.direction, 'rtl');
+    assert.equal(cachedAr.locale, 'ar-SA');
+    assert.equal(cachedAr.strings.goToPos, arMessages.errorBoundary.goToPos);
   } finally {
     if (originalWindow === undefined) delete (globalThis as Record<string, unknown>).window;
     else (globalThis as Record<string, unknown>).window = originalWindow;
@@ -342,6 +370,12 @@ function testDeterministicSsrHydrationMarkup(): void {
     global1.includes('disabled=""'),
     'global copy control stays disabled until reference ID resolves',
   );
+
+  // Non-standard error with missing digest and message renders without crashing.
+  const minimalErrorHtml = ReactDOMServer.renderToString(
+    React.createElement(GlobalError, { error: {} as Error, reset: () => {} }),
+  );
+  assert.ok(minimalErrorHtml.includes('Flo needs to restart'));
 }
 
 async function main(): Promise<void> {

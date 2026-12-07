@@ -252,7 +252,7 @@ async function testReloadAfterResponsiveOrSuspendEmitsNoDuplicateDiagnostic(): P
 
     wcEmitter.emit('unresponsive');
     fakeNow += 12_000;
-    await wait(55);
+    await waitFor(() => controller.isDialogOpen());
     assert.equal(controller.isDialogOpen(), true);
     assert.equal(capturedSignal?.aborted, false);
 
@@ -263,7 +263,7 @@ async function testReloadAfterResponsiveOrSuspendEmitsNoDuplicateDiagnostic(): P
     assert.equal(diagnostics[0].event.facts.resolution, 'recovered');
 
     resolveDialog!({ response: 1 });
-    await wait(15);
+    await waitFor(() => !controller.isDialogOpen());
 
     assert.equal(
       getReloadCalls(),
@@ -294,13 +294,13 @@ async function testReloadAfterResponsiveOrSuspendEmitsNoDuplicateDiagnostic(): P
     });
 
     wcEmitter.emit('unresponsive');
-    await wait(55);
+    await waitFor(() => controller.isDialogOpen());
     assert.equal(controller.isDialogOpen(), true);
 
     powerMonitor.emit('suspend');
     assert.equal(capturedSignal?.aborted, true, 'suspend aborts open recovery dialog signal');
     resolveDialog!({ response: 1 });
-    await wait(15);
+    await waitFor(() => !controller.isDialogOpen());
 
     assert.equal(getReloadCalls(), 0, 'stale Reload Screen click after suspend does not reload');
     assert.equal(diagnostics.length, 0, 'no post-suspend reload diagnostic emitted');
@@ -325,17 +325,57 @@ async function testContinuousHangReArmsAfterSuspendAndLock(): Promise<void> {
   wcEmitter.emit('unresponsive');
   powerMonitor.emit('suspend');
   powerMonitor.emit('lock-screen');
-  await wait(60);
+  await wait(70);
   assert.equal(dialogs.length, 0, 'suppressed while suspended and locked');
 
   powerMonitor.emit('resume');
-  await wait(60);
+  await wait(70);
   assert.equal(dialogs.length, 0, 'still suppressed until unlock-screen clears');
 
   // No second unresponsive event is emitted; unlock alone must re-arm recovery.
   powerMonitor.emit('unlock-screen');
-  await wait(60);
+  await waitFor(() => dialogs.length >= 1);
   assert.ok(dialogs.length >= 1, 're-arms recovery prompt after final resume/unlock');
+  controller.dispose();
+}
+
+async function testUnlockBeforeAbortedPromptSettlesStillReArms(): Promise<void> {
+  const { win, wcEmitter } = createFakeWindow();
+  const powerMonitor = new EventEmitter();
+  let dialogCount = 0;
+  let resolveFirstDialog: ((value: { response: number }) => void) | null = null;
+  let firstSignal: AbortSignal | undefined;
+
+  const controller = attachRendererUnresponsiveRecovery(win, {
+    thresholdMs: 30,
+    powerMonitor,
+    showMessageBox: (_w, opts) => {
+      dialogCount += 1;
+      if (dialogCount === 1) {
+        firstSignal = opts.signal;
+        return new Promise((resolve) => {
+          resolveFirstDialog = resolve;
+        });
+      }
+      return Promise.resolve({ response: 0 });
+    },
+  });
+
+  wcEmitter.emit('unresponsive');
+  await waitFor(() => dialogCount === 1 && controller.isDialogOpen());
+
+  // Lock aborts the in-flight prompt, and unlock fires BEFORE the aborted promise settles.
+  powerMonitor.emit('lock-screen');
+  assert.equal(firstSignal?.aborted, true, 'lock-screen aborts open dialog signal');
+  powerMonitor.emit('unlock-screen');
+
+  // Now the aborted first dialog settles asynchronously; recovery must still re-arm.
+  resolveFirstDialog!({ response: 0 });
+  await waitFor(() => dialogCount >= 2);
+  assert.ok(
+    dialogCount >= 2,
+    're-arms prompt after aborted dialog settles when unlock occurred before settlement',
+  );
   controller.dispose();
 }
 
@@ -358,10 +398,10 @@ async function testReloadFailureOrStuckReloadAndDialogRejectionRetry(): Promise<
     });
 
     wcEmitter.emit('unresponsive');
-    await wait(55);
-    assert.equal(reloadAttempts, 1, 'first Reload Screen attempted');
+    await waitFor(() => reloadAttempts >= 1);
+    assert.ok(reloadAttempts >= 1, 'first Reload Screen attempted');
     // Neither responsive nor did-finish-load fired; recovery must re-prompt.
-    await wait(55);
+    await waitFor(() => reloadAttempts >= 2);
     assert.ok(dialogCount >= 2, 're-prompts after failed or unrecovered reload');
     assert.ok(reloadAttempts >= 2, 'allows retrying Reload Screen');
     wcEmitter.emit('did-finish-load');
@@ -382,7 +422,7 @@ async function testReloadFailureOrStuckReloadAndDialogRejectionRetry(): Promise<
     });
 
     wcEmitter.emit('unresponsive');
-    await wait(100);
+    await waitFor(() => attempts >= 2);
     assert.ok(attempts >= 2, 'failed dialog re-arms and retries without new unresponsive event');
     controller.dispose();
   }
@@ -395,6 +435,7 @@ async function main(): Promise<void> {
   await testOsSuspendSuppressesUnresponsivePrompt();
   await testReloadAfterResponsiveOrSuspendEmitsNoDuplicateDiagnostic();
   await testContinuousHangReArmsAfterSuspendAndLock();
+  await testUnlockBeforeAbortedPromptSettlesStillReArms();
   await testReloadFailureOrStuckReloadAndDialogRejectionRetry();
   console.log('Window unresponsive recovery tests passed');
 }

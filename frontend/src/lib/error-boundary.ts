@@ -3,7 +3,7 @@ import { getBrowserLanguage } from './i18n/browser-language';
 import {
   getLanguageDirection,
   getLanguageLocale,
-  LANGUAGES,
+  isLanguage,
   type Language,
   type LanguageDirection,
 } from './i18n/languages';
@@ -214,8 +214,8 @@ export function resolvePreferredErrorLanguage(): Language {
       if (raw) {
         const parsed = JSON.parse(raw) as { state?: { language?: unknown } };
         const candidate = parsed?.state?.language;
-        if (typeof candidate === 'string' && candidate in LANGUAGES) {
-          return candidate as Language;
+        if (isLanguage(candidate)) {
+          return candidate;
         }
       }
     }
@@ -224,16 +224,24 @@ export function resolvePreferredErrorLanguage(): Language {
   }
   try {
     const browser = getBrowserLanguage();
-    if (browser in LANGUAGES) return browser;
+    if (isLanguage(browser)) return browser;
   } catch {
     /* navigator may be unavailable in restricted contexts */
   }
   return 'en';
 }
 
+const ENGLISH_LOCALE_FALLBACK: SafeLocaleResolution = {
+  language: 'en',
+  locale: 'en',
+  direction: 'ltr',
+  strings: ERROR_BOUNDARY_FALLBACK_STRINGS,
+};
+
 export function getCachedGlobalErrorLocale(language: Language): SafeLocaleResolution {
   try {
     const cached = getCachedMessages(language);
+    if (!cached) return ENGLISH_LOCALE_FALLBACK;
     return {
       language,
       locale: getLanguageLocale(language),
@@ -241,12 +249,7 @@ export function getCachedGlobalErrorLocale(language: Language): SafeLocaleResolu
       strings: extractErrorBoundaryStrings(cached),
     };
   } catch {
-    return {
-      language: 'en',
-      locale: 'en',
-      direction: 'ltr',
-      strings: ERROR_BOUNDARY_FALLBACK_STRINGS,
-    };
+    return ENGLISH_LOCALE_FALLBACK;
   }
 }
 
@@ -254,12 +257,7 @@ export function getInitialGlobalErrorLocale(): SafeLocaleResolution {
   try {
     return getCachedGlobalErrorLocale(resolvePreferredErrorLanguage());
   } catch {
-    return {
-      language: 'en',
-      locale: 'en',
-      direction: 'ltr',
-      strings: ERROR_BOUNDARY_FALLBACK_STRINGS,
-    };
+    return ENGLISH_LOCALE_FALLBACK;
   }
 }
 

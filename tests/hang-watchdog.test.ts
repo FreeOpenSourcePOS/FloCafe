@@ -288,35 +288,81 @@ async function testResumeGraceWindowSuppressesWorkerAndHistogramStalls(): Promis
 }
 
 async function testProbeSuppressesClockJumpWithoutSuspendEvent(): Promise<void> {
-  let fakeNow = 1_000;
-  const recorded: Array<{ event: MainThreadStallDiagnostic; durationMs: number }> = [];
+  // 1. Production path (enableWorker: true): pre-sleep worker ticks must not defeat sleep-jump
+  //    suppression on probeTimer, while a genuine hang after wake still reports normally.
+  {
+    let clockOffsetMs = 0;
+    const recorded: Array<{ event: MainThreadStallDiagnostic; durationMs: number }> = [];
 
-  const watchdog = createMainThreadHangWatchdog({
-    stallThresholdMs: 50,
-    heartbeatIntervalMs: 30,
-    eventLoopProbeIntervalMs: 40,
-    sleepJumpThresholdMs: 500,
-    resumeGraceMs: 200,
-    enableWorker: false,
-    enableEventLoopProbe: true,
-    nowMs: () => fakeNow,
-    onDiagnostic: (event, durationMs) => recorded.push({ event, durationMs }),
-  });
+    const watchdog = createMainThreadHangWatchdog({
+      stallThresholdMs: 150,
+      heartbeatIntervalMs: 40,
+      workerCheckIntervalMs: 25,
+      eventLoopProbeIntervalMs: 80,
+      sleepJumpThresholdMs: 500,
+      resumeGraceMs: 180,
+      enableWorker: true,
+      enableEventLoopProbe: true,
+      nowMs: () => performance.now() + clockOffsetMs,
+      onDiagnostic: (event, durationMs) => recorded.push({ event, durationMs }),
+    });
 
-  watchdog.start();
-  try {
-    await new Promise((resolve) => setTimeout(resolve, 60));
-    // Simulate lid-sleep clock jump with no preceding powerMonitor suspend event.
-    fakeNow += 30_000;
-    busyWait(80);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    assert.equal(
-      recorded.length,
-      0,
-      'probe timer suppresses clock-jump sleep wake without suspend event',
-    );
-  } finally {
-    await watchdog.stop();
+    watchdog.start();
+    try {
+      // Allow worker thread to accumulate >= 4 pre-sleep ticks inside the probe window.
+      await new Promise((resolve) => setTimeout(resolve, 140));
+      assert.equal(recorded.length, 0, 'healthy pre-sleep uptime emits no stall');
+
+      // Simulate lid-sleep clock jump with no preceding powerMonitor suspend event.
+      clockOffsetMs += 30_000;
+      busyWait(190);
+      await new Promise((resolve) => setTimeout(resolve, 260));
+      assert.equal(
+        recorded.length,
+        0,
+        'probeTimer suppresses lid-sleep clock jump even after pre-sleep worker ticks',
+      );
+
+      // Once resume grace clears, a genuine main-thread hang (worker keeps ticking) still reports.
+      busyWait(240);
+      await waitFor(() => recorded.length > 0, 2_000);
+      assert.ok(recorded.length >= 1, 'genuine main-thread hang after wake still reports');
+    } finally {
+      await watchdog.stop();
+    }
+  }
+
+  // 2. Fallback path (enableWorker: false): clock jump without worker still suppresses false stall.
+  {
+    let clockOffsetMs = 0;
+    const recorded: Array<{ event: MainThreadStallDiagnostic; durationMs: number }> = [];
+
+    const watchdog = createMainThreadHangWatchdog({
+      stallThresholdMs: 150,
+      heartbeatIntervalMs: 40,
+      eventLoopProbeIntervalMs: 80,
+      sleepJumpThresholdMs: 500,
+      resumeGraceMs: 180,
+      enableWorker: false,
+      enableEventLoopProbe: true,
+      nowMs: () => performance.now() + clockOffsetMs,
+      onDiagnostic: (event, durationMs) => recorded.push({ event, durationMs }),
+    });
+
+    watchdog.start();
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 90));
+      clockOffsetMs += 30_000;
+      busyWait(190);
+      await new Promise((resolve) => setTimeout(resolve, 220));
+      assert.equal(
+        recorded.length,
+        0,
+        'probeTimer suppresses clock-jump sleep wake when worker is disabled',
+      );
+    } finally {
+      await watchdog.stop();
+    }
   }
 }
 

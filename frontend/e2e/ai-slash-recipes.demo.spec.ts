@@ -86,15 +86,20 @@ test.describe('AI slash recipes, route starter chips, and discernment cue (Demo 
       await composer.press('ArrowUp');
       await expect(popover.getByRole('option').nth(0)).toHaveAttribute('aria-selected', 'true');
 
-      // Shift+Tab must preserve backward focus traversal rather than inserting a recipe.
-      await composer.press('Shift+Tab');
-      await expect(composer).toHaveValue('/');
-      await composer.focus();
-
       // Escape while the popover is open must dismiss only the popover, not the drawer.
       await composer.press('Escape');
       await expect(popover).toHaveCount(0);
       await expect(dialog).toBeVisible();
+
+      // Reopen popover and verify Shift+Tab moves focus backward without inserting a recipe.
+      await composer.fill('/a');
+      await composer.fill('/');
+      await expect(popover).toBeVisible();
+      await composer.press('Shift+Tab');
+      await expect(composer).toHaveValue('/');
+      await expect(composer).not.toBeFocused();
+      await expect(popover).toHaveCount(0);
+      await composer.focus();
 
       await composer.fill('/draft-receipt');
       await expect(popover).toBeVisible();

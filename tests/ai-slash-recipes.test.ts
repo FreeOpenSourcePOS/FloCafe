@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert';
 import { resolve } from 'node:path';
 import type { AiProposalChange, AiToolId } from '../shared/ai';
 import type { PermissionId } from '../shared/permissions';
+import type { ReceiptLanguagePolicy } from '../shared/print/types';
 import type { Tenant } from '../frontend/src/lib/types';
 
 const ROOT = process.cwd();
@@ -33,6 +34,10 @@ const enMessages = require(resolve(FRONTEND_SRC, 'lib/i18n/messages/en.json')) a
 let mockPathname = '/products';
 let mockLocale = 'en';
 let mockTenant: Tenant | null = null;
+let mockBillLanguagePolicy: ReceiptLanguagePolicy = {
+  primary: { mode: 'inherit' },
+  additional: [],
+};
 const postedChatPayloads: Array<Record<string, unknown>> = [];
 let mockProposalsResponse: { proposals: unknown[]; batches: unknown[] } = {
   proposals: [],
@@ -92,6 +97,13 @@ Module._load = function (request: string, parent: unknown, isMain: boolean) {
     return {
       useAuthStore: (selector: (state: { currentTenant: Tenant | null }) => unknown) =>
         selector({ currentTenant: mockTenant }),
+    };
+  }
+  if (request === '@/store/pos-settings') {
+    return {
+      usePosSettingsStore: (
+        selector: (state: { billLanguagePolicy: ReceiptLanguagePolicy }) => unknown,
+      ) => selector({ billLanguagePolicy: mockBillLanguagePolicy }),
     };
   }
   if (request === '@/lib/api') {
@@ -482,6 +494,7 @@ async function runPureLogicTests() {
     expandSlashCommandInput,
     extractSlashQuery,
     formatRecipeUserPrompt,
+    getKnownPromptPrefixes,
     getPermittedRecipes,
     getProposalDiscernmentChecks,
     getRouteStarterChips,
@@ -492,7 +505,6 @@ async function runPureLogicTests() {
     resolve(FRONTEND_SRC, 'components/ai/recipes.ts'),
   ) as typeof import('../frontend/src/components/ai/recipes');
 
-  // 1. Permission filtering
   assert.strictEqual(AI_SLASH_RECIPES.length, 5, 'Should expose 5 curated slash recipes');
 
   const fullTenant = makeTenant(
@@ -553,14 +565,14 @@ async function runPureLogicTests() {
   assert.deepStrictEqual(getPermittedRecipes(null), [], 'Null tenant sees zero recipes');
   assert.deepStrictEqual(getPermittedRecipes(undefined), [], 'Undefined tenant sees zero recipes');
 
-  const roleOnlyCashier: Tenant = { id: 't-cashier', name: 'Cafe', role: 'cashier' };
+  const roleOnlyCashier: Tenant = makeTenant([], 'cashier');
+  delete roleOnlyCashier.permission_ids;
   assert.deepStrictEqual(
     getPermittedRecipes(roleOnlyCashier),
     [],
     'Default cashier role (without ai.use) sees zero recipes',
   );
 
-  // 2. Slash query extraction and autocomplete matching
   assert.strictEqual(extractSlashQuery('/'), '');
   assert.strictEqual(extractSlashQuery('/Desc'), 'desc');
   assert.strictEqual(extractSlashQuery('/describe-items extra'), null);
@@ -606,7 +618,6 @@ async function runPureLogicTests() {
     ['summarize-sales'],
   );
 
-  // 3. Deterministic user-turn recipe expansion (prompt-cache prefix stability)
   const describeRecipe = allRecipes.find((r) => r.id === 'describe-items')!;
   const formatted = formatRecipeUserPrompt(describeRecipe);
   assert.ok(formatted.startsWith('[Recipe: /describe-items]'));
@@ -642,7 +653,6 @@ async function runPureLogicTests() {
     'Plain text prompt passes through trimmed',
   );
 
-  // 4. Route-aware starter chips
   assert.strictEqual(normalizeAiRoute('/products'), 'products');
   assert.strictEqual(normalizeAiRoute('/products/'), 'products');
   assert.strictEqual(normalizeAiRoute('/products/123'), 'products');
@@ -733,7 +743,6 @@ async function runPureLogicTests() {
     'User without ai.use receives zero starter chips',
   );
 
-  // 5. Consequential proposal detection
   for (const tool of [
     'catalog.describe',
     'catalog.propose',
@@ -826,6 +835,55 @@ async function runPureLogicTests() {
     'Receipt footer recipe falls back to UI locale when no bill policy is set',
   );
 
+  // BCP-47 tags from useLocale() must override stale login-time tenant.language
+  const staleEnglishTenant = makeTenant(['ai.use', 'settings.manage'], 'owner', {
+    language: 'en',
+  });
+  for (const [bcp47, expected] of [
+    ['ja-JP', '日本語 (ja)'],
+    ['zh-TW', '繁體中文 (zh-tw)'],
+    ['ar-SA', 'العربية (ar)'],
+  ] as const) {
+    const prompt = formatRecipeUserPrompt(footerRecipe, undefined, {
+      tenant: staleEnglishTenant,
+      uiLocale: bcp47,
+    });
+    assert.ok(
+      prompt.includes(expected),
+      `BCP-47 uiLocale ${bcp47} should resolve ${expected} instead of stale tenant.language`,
+    );
+  }
+
+  // Inherit + bilingual live billLanguagePolicy with BCP-47 uiLocale resolves both languages
+  const inheritBilingualPolicy: ReceiptLanguagePolicy = {
+    primary: { mode: 'inherit' },
+    additional: ['en'],
+  };
+  const liveInheritBilingual = formatRecipeUserPrompt(footerRecipe, undefined, {
+    tenant: staleEnglishTenant,
+    uiLocale: 'ja-JP',
+    billLanguagePolicy: inheritBilingualPolicy,
+  });
+  assert.ok(
+    liveInheritBilingual.includes('日本語 (ja) + English (en)'),
+    'Inherit + bilingual policy should combine normalized BCP-47 UI locale and additional language',
+  );
+
+  // Live billLanguagePolicy from settings store overrides stale login-time tenant.bill_language_policy
+  const liveFrPolicy: ReceiptLanguagePolicy = {
+    primary: { mode: 'fixed', language: 'fr' },
+    additional: [],
+  };
+  const liveOverridePrompt = formatRecipeUserPrompt(footerRecipe, undefined, {
+    tenant: jaFixedTenant,
+    uiLocale: 'en',
+    billLanguagePolicy: liveFrPolicy,
+  });
+  assert.ok(
+    liveOverridePrompt.includes('Français (fr)') && !liveOverridePrompt.includes('日本語'),
+    'Live billLanguagePolicy must override stale tenant.bill_language_policy',
+  );
+
   const unknownLocalePrompt = formatRecipeUserPrompt(footerRecipe);
   assert.ok(
     unknownLocalePrompt.includes('Ask which receipt language to use'),
@@ -839,17 +897,50 @@ async function runPureLogicTests() {
     'Starter chip for /draft-receipt-footer shares receipt language guidance',
   );
 
-  // Starter chip preserves custom user draft while cleanly swapping starter prompts
-  const knownPrompts = ['[Recipe: /a] prompt A', '[Recipe: /b] prompt B'];
+  const settingsLiveChips = getRouteStarterChips('/settings', jaFixedTenant, 'en', liveFrPolicy);
+  const settingsLiveFooterChip = settingsLiveChips.find(
+    (c) => c.id === 'recipe:draft-receipt-footer',
+  )!;
+  assert.ok(
+    settingsLiveFooterChip.prompt.includes('Français (fr)'),
+    'Starter chip respects live billLanguagePolicy override',
+  );
+
+  // Swapping starter chips preserves custom user context without double-nesting recipe prompts
+  const knownPrefixes = getKnownPromptPrefixes({ tenant: ownerAllPerms, uiLocale: 'en' });
+  const productsDescribe = getRouteStarterChips('/products', ownerAllPerms, 'en')[0].prompt;
+  const productsGaps = getRouteStarterChips('/products', ownerAllPerms, 'en')[1].prompt;
+  const ordersNotes = getRouteStarterChips('/orders', ownerAllPerms, 'en')[1].prompt;
+
   assert.strictEqual(
-    applyStarterChipToDraft(knownPrompts[1], knownPrompts[0], knownPrompts),
-    knownPrompts[1],
+    applyStarterChipToDraft(productsGaps, productsDescribe, knownPrefixes),
+    productsGaps,
     'Switching between starter chips replaces prior starter prompt cleanly',
   );
+  const withDraft = applyStarterChipToDraft(
+    productsDescribe,
+    'Focus on iced drinks',
+    knownPrefixes,
+  );
   assert.strictEqual(
-    applyStarterChipToDraft(knownPrompts[0], 'Focus on iced drinks', knownPrompts),
-    '[Recipe: /a] prompt A\n\nAdditional context: Focus on iced drinks',
+    withDraft,
+    `${productsDescribe}\n\nAdditional context: Focus on iced drinks`,
     'Selecting a starter chip preserves existing custom draft text as additional context',
+  );
+  assert.strictEqual(
+    applyStarterChipToDraft(productsGaps, withDraft, knownPrefixes),
+    `${productsGaps}\n\nAdditional context: Focus on iced drinks`,
+    'Swapping to another chip after a custom draft replaces only the recipe prefix without nesting',
+  );
+  assert.strictEqual(
+    applyStarterChipToDraft(ordersNotes, productsDescribe, knownPrefixes),
+    ordersNotes,
+    'Cross-route chip swap strips prior route recipe prompt instead of nesting it',
+  );
+  assert.strictEqual(
+    applyStarterChipToDraft(ordersNotes, withDraft, knownPrefixes),
+    `${ordersNotes}\n\nAdditional context: Focus on iced drinks`,
+    'Cross-route chip swap preserves custom draft tail without nesting prior recipe prompt',
   );
 
   assert.strictEqual(AI_MESSAGE_MAX_CHARS, 20_000);
@@ -936,6 +1027,21 @@ async function runMountedPanelTests() {
         textarea.value.includes('Additional context: Only iced beverages'),
       'Clicking starter chip preserves an existing custom draft instead of erasing it',
     );
+    await act(async () => {
+      clickNode(findByTestId(container, 'ai-starter-chip-recipe:check-menu-gaps'));
+      await flushMicrotasks();
+    });
+    assert.ok(
+      textarea.value.startsWith('[Recipe: /check-menu-gaps]') &&
+        !textarea.value.includes('[Recipe: /describe-items]') &&
+        textarea.value.endsWith('\n\nAdditional context: Only iced beverages'),
+      'Swapping starter chips replaces the previous recipe prefix and keeps only the user draft',
+    );
+    const starterCodes = findNodes(starterBox, (n) => n.tagName === 'CODE');
+    assert.ok(
+      starterCodes.length > 0 && starterCodes.every((code) => code.getAttribute('dir') === 'ltr'),
+      'Starter chip slash command badges enforce dir="ltr" for RTL locales',
+    );
 
     // Typing `/` opens the accessible listbox popover
     await act(async () => {
@@ -950,6 +1056,11 @@ async function runMountedPanelTests() {
 
     const options = findNodes(popover, (n) => n.getAttribute?.('role') === 'option');
     assert.strictEqual(options.length, 5, 'Owner sees all 5 slash options');
+    const popoverCodes = findNodes(popover, (n) => n.tagName === 'CODE');
+    assert.ok(
+      popoverCodes.length === 5 && popoverCodes.every((code) => code.getAttribute('dir') === 'ltr'),
+      'Popover slash command badges enforce dir="ltr" for RTL locales',
+    );
     assert.strictEqual(options[0].getAttribute('aria-selected'), 'true');
     assert.strictEqual(
       textarea.getAttribute('aria-activedescendant'),
@@ -1133,24 +1244,37 @@ async function runMountedPanelTests() {
       'ai-slash-option-draft-receipt-footer',
     );
 
-    // Shift+Tab must not accept the highlighted recipe or block backward focus traversal
+    // Shift+Tab dismisses the popover without preventing backward focus traversal
     await act(async () => {
       const evt = pressKey(textarea, 'Tab', { shiftKey: true });
       assert.strictEqual(evt.defaultPrevented, false);
       await flushMicrotasks();
     });
     assert.strictEqual(textarea.value, '/draft-receipt', 'Shift+Tab leaves slash query untouched');
-    assert.ok(findByTestId(container, 'ai-slash-popover'), 'Shift+Tab leaves popover unchanged');
+    assert.strictEqual(
+      findByTestId(container, 'ai-slash-popover'),
+      null,
+      'Shift+Tab dismisses popover so it cannot obscure newly focused controls above the composer',
+    );
 
+    // Reopen filtered popover with BCP-47 locale + live billLanguagePolicy and select via Tab
+    mockLocale = 'ja-JP';
+    mockBillLanguagePolicy = { primary: { mode: 'inherit' }, additional: [] };
+    await act(async () => {
+      setReactTextareaValue(textarea, '/draft-receipt-f');
+      await flushMicrotasks();
+    });
     await act(async () => {
       pressKey(textarea, 'Tab');
       await flushMicrotasks();
     });
     assert.ok(
-      textarea.value.startsWith('[Recipe: /draft-receipt-footer]'),
-      'Unmodified Tab selects recipe and fills structured prompt',
+      textarea.value.startsWith('[Recipe: /draft-receipt-footer]') &&
+        textarea.value.includes('日本語 (ja)'),
+      'Unmodified Tab selects recipe and resolves BCP-47 UI locale in mounted panel',
     );
     assert.strictEqual(findByTestId(container, 'ai-slash-popover'), null);
+    mockLocale = 'en';
 
     // Filtering + Enter selection + sending posts user-turn prompt with NO system prompt override
     await act(async () => {

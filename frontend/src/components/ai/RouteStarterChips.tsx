@@ -29,10 +29,12 @@ export function RouteStarterChips({ chips, disabled = false, onSelect }: RouteSt
             disabled={disabled}
             data-testid={`ai-starter-chip-${chip.id}`}
             onClick={() => onSelect(chip)}
-            className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1.5 text-start text-xs font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50"
+            className="inline-flex min-h-8 max-w-full flex-wrap items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1.5 text-start text-xs font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50"
           >
             {chip.command && (
-              <code className="font-mono text-[11px] text-muted-foreground">{chip.command}</code>
+              <code dir="ltr" className="font-mono text-[11px] text-muted-foreground">
+                {chip.command}
+              </code>
             )}
             <span>{t(chip.labelKey)}</span>
           </button>

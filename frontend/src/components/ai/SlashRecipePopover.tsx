@@ -60,8 +60,11 @@ export function SlashRecipePopover({
                   : 'text-popover-foreground hover:bg-accent/60'
               }`}
             >
-              <span className="flex items-center gap-2">
-                <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] font-medium text-foreground">
+              <span className="flex flex-wrap items-center gap-2">
+                <code
+                  dir="ltr"
+                  className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] font-medium text-foreground"
+                >
                   {recipe.command}
                 </code>
                 <span className="font-medium">{t(recipe.titleKey)}</span>

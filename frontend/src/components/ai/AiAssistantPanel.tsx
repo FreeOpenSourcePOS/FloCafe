@@ -16,6 +16,7 @@ import api from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { tenantCan } from '@/lib/permissions';
 import { useAuthStore } from '@/store/auth';
+import { usePosSettingsStore } from '@/store/pos-settings';
 import { startTour } from '@/lib/tour/engine';
 import { tourForRoute, FULL_TOUR_ID } from '@/lib/tour/tours';
 import {
@@ -23,6 +24,7 @@ import {
   applyStarterChipToDraft,
   expandSlashCommandInput,
   formatRecipeUserPrompt,
+  getKnownPromptPrefixes,
   getPermittedRecipes,
   getRouteStarterChips,
   matchSlashRecipes,
@@ -123,6 +125,7 @@ export default function AiAssistantPanel() {
   const tSettings = useTranslations('settings');
 
   const tenant = useAuthStore((state) => state.currentTenant);
+  const billLanguagePolicy = usePosSettingsStore((state) => state.billLanguagePolicy);
   const allowed = tenantCan(tenant, 'ai.use');
 
   const [open, setOpen] = useState(false);
@@ -149,12 +152,16 @@ export default function AiAssistantPanel() {
   const slashListboxId = `${baseId}-slash-listbox`;
   const slashOptionPrefix = `${baseId}-slash-option`;
 
+  const promptContext = useMemo(
+    () => ({ tenant, uiLocale: locale, billLanguagePolicy }),
+    [tenant, locale, billLanguagePolicy],
+  );
   const permittedRecipes = useMemo(() => getPermittedRecipes(tenant), [tenant]);
   const starterChips = useMemo(
-    () => getRouteStarterChips(pathname, tenant, locale),
-    [pathname, tenant, locale],
+    () => getRouteStarterChips(pathname, tenant, locale, billLanguagePolicy),
+    [pathname, tenant, locale, billLanguagePolicy],
   );
-  const starterChipPrompts = useMemo(() => starterChips.map((chip) => chip.prompt), [starterChips]);
+  const knownPromptPrefixes = useMemo(() => getKnownPromptPrefixes(promptContext), [promptContext]);
   const matchedRecipes = useMemo(
     () =>
       matchSlashRecipes(
@@ -516,18 +523,15 @@ export default function AiAssistantPanel() {
   };
 
   const handleSelectRecipe = (recipe: AiRecipe) => {
-    applyPromptToComposer(formatRecipeUserPrompt(recipe, undefined, { tenant, uiLocale: locale }));
+    applyPromptToComposer(formatRecipeUserPrompt(recipe, undefined, promptContext));
   };
 
   const handleSelectStarterChip = (chip: AiStarterChip) => {
-    applyPromptToComposer(applyStarterChipToDraft(chip.prompt, message, starterChipPrompts));
+    applyPromptToComposer(applyStarterChipToDraft(chip.prompt, message, knownPromptPrefixes));
   };
 
   const send = async () => {
-    const rawMessage = expandSlashCommandInput(message, permittedRecipes, {
-      tenant,
-      uiLocale: locale,
-    });
+    const rawMessage = expandSlashCommandInput(message, permittedRecipes, promptContext);
     const content = (
       transcript.trim() ? `${transcript.trim()}${rawMessage ? `\n${rawMessage}` : ''}` : rawMessage
     ).trim();
@@ -987,14 +991,28 @@ export default function AiAssistantPanel() {
                   if (slashOpen) {
                     if (event.key === 'ArrowDown') {
                       event.preventDefault();
-                      setActiveSlashIndex((index) => (index + 1) % matchedRecipes.length);
+                      setActiveSlashIndex((index) => {
+                        const current = Math.min(index, matchedRecipes.length - 1);
+                        return (current + 1) % matchedRecipes.length;
+                      });
                       return;
                     }
                     if (event.key === 'ArrowUp') {
                       event.preventDefault();
-                      setActiveSlashIndex(
-                        (index) => (index - 1 + matchedRecipes.length) % matchedRecipes.length,
-                      );
+                      setActiveSlashIndex((index) => {
+                        const current = Math.min(index, matchedRecipes.length - 1);
+                        return (current - 1 + matchedRecipes.length) % matchedRecipes.length;
+                      });
+                      return;
+                    }
+                    if (
+                      event.key === 'Tab' &&
+                      event.shiftKey &&
+                      !event.altKey &&
+                      !event.metaKey &&
+                      !event.ctrlKey
+                    ) {
+                      setSlashDismissed(true);
                       return;
                     }
                     if (

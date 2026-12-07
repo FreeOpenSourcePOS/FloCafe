@@ -5,7 +5,8 @@ import {
   parsePrintLanguagePolicy,
   resolveReceiptLanguages,
 } from '@print/policy';
-import { LANGUAGES, isLanguage, type Language } from '@/lib/i18n/languages';
+import type { ReceiptLanguagePolicy } from '@print/types';
+import { LANGUAGES, getLanguageFromLocale, isLanguage, type Language } from '@/lib/i18n/languages';
 import type { Tenant } from '@/lib/types';
 import { tenantCan } from '@/lib/permissions';
 
@@ -71,7 +72,19 @@ export type AiStarterChip = {
 export type AiRecipePromptContext = {
   tenant?: Tenant | null;
   uiLocale?: string | null;
+  billLanguagePolicy?: ReceiptLanguagePolicy | null;
 };
+
+const ADDITIONAL_CONTEXT_SEP = '\n\nAdditional context: ';
+const ALL_ROUTE_KEYS: readonly AiRouteKey[] = [
+  'products',
+  'orders',
+  'dashboard',
+  'settings',
+  'pos',
+  'customers',
+  'default',
+];
 
 const PRINT_LANGUAGE_REGISTRY_FACTS = {
   isSelectableLanguage: (code: string) => isLanguage(code) && LANGUAGES[code].selectable,
@@ -138,32 +151,37 @@ const RECIPE_BY_ID = new Map<string, AiRecipe>(
   AI_SLASH_RECIPES.map((recipe) => [recipe.id, recipe]),
 );
 
+function resolveLanguageCode(raw: string | null | undefined): Language | null {
+  if (!raw) return null;
+  if (isLanguage(raw)) return raw;
+  return getLanguageFromLocale(raw) ?? null;
+}
+
 function resolveReceiptLanguageInstruction(context?: AiRecipePromptContext): string {
   const tenant = context?.tenant;
-  const fallbackUiLang: Language | null = isLanguage(context?.uiLocale)
-    ? context.uiLocale
-    : isLanguage(tenant?.language)
-      ? tenant.language
-      : null;
+  const fallbackUiLang: Language | null =
+    resolveLanguageCode(context?.uiLocale) ?? resolveLanguageCode(tenant?.language);
 
-  let resolvedLanguages: Language[] = [];
-  if (tenant?.bill_language_policy) {
+  let policy: ReceiptLanguagePolicy | null = context?.billLanguagePolicy ?? null;
+  if (!policy && tenant?.bill_language_policy) {
     try {
       const parsed = parsePrintLanguagePolicy(
         JSON.parse(tenant.bill_language_policy),
         PRINT_LANGUAGE_REGISTRY_FACTS,
       );
-      const policy = parsed.ok ? parsed.policy : defaultPrintLanguagePolicy();
-      const rawLanguages: readonly string[] =
-        policy.primary.mode === 'fixed' || fallbackUiLang
-          ? resolveReceiptLanguages(policy, fallbackUiLang ?? 'en')
-          : policy.additional;
-      resolvedLanguages = rawLanguages.filter((code): code is Language => isLanguage(code));
+      policy = parsed.ok ? parsed.policy : defaultPrintLanguagePolicy();
     } catch {
-      if (fallbackUiLang) {
-        resolvedLanguages = [fallbackUiLang];
-      }
+      policy = null;
     }
+  }
+
+  let resolvedLanguages: Language[] = [];
+  if (policy) {
+    const rawLanguages: readonly string[] =
+      policy.primary.mode === 'fixed' || fallbackUiLang
+        ? resolveReceiptLanguages(policy, fallbackUiLang ?? 'en')
+        : policy.additional;
+    resolvedLanguages = rawLanguages.filter((code): code is Language => isLanguage(code));
   } else if (fallbackUiLang) {
     resolvedLanguages = [fallbackUiLang];
   }
@@ -352,7 +370,20 @@ export function formatRecipeUserPrompt(
   const basePrompt = buildRecipeBasePrompt(recipe, context);
   const trimmedExtra = extraContext?.trim();
   if (!trimmedExtra) return basePrompt;
-  return `${basePrompt}\n\nAdditional context: ${trimmedExtra}`;
+  return `${basePrompt}${ADDITIONAL_CONTEXT_SEP}${trimmedExtra}`;
+}
+
+export function getKnownPromptPrefixes(context?: AiRecipePromptContext): string[] {
+  const prompts = new Set<string>();
+  for (const recipe of AI_SLASH_RECIPES) {
+    prompts.add(buildRecipeBasePrompt(recipe, context));
+  }
+  for (const route of ALL_ROUTE_KEYS) {
+    for (const chip of buildRouteStarters(route, context)) {
+      prompts.add(chip.prompt);
+    }
+  }
+  return [...prompts];
 }
 
 export function expandSlashCommandInput(
@@ -379,10 +410,20 @@ export function applyStarterChipToDraft(
   knownStarterPrompts: readonly string[],
 ): string {
   const trimmedDraft = currentDraft.trim();
-  if (!trimmedDraft || knownStarterPrompts.includes(trimmedDraft)) {
-    return chipPrompt;
+  if (!trimmedDraft) return chipPrompt;
+
+  for (const known of knownStarterPrompts) {
+    if (trimmedDraft === known) return chipPrompt;
+    const prefix = `${known}${ADDITIONAL_CONTEXT_SEP}`;
+    if (trimmedDraft.startsWith(prefix)) {
+      const preservedContext = trimmedDraft.slice(prefix.length).trim();
+      return preservedContext
+        ? `${chipPrompt}${ADDITIONAL_CONTEXT_SEP}${preservedContext}`
+        : chipPrompt;
+    }
   }
-  return `${chipPrompt}\n\nAdditional context: ${trimmedDraft}`;
+
+  return `${chipPrompt}${ADDITIONAL_CONTEXT_SEP}${trimmedDraft}`;
 }
 
 export function normalizeAiRoute(pathname: string | null | undefined): AiRouteKey {
@@ -407,8 +448,9 @@ export function getRouteStarterChips(
   pathname: string | null | undefined,
   tenant: Tenant | null | undefined,
   uiLocale?: string | null,
+  billLanguagePolicy?: ReceiptLanguagePolicy | null,
 ): AiStarterChip[] {
-  const context: AiRecipePromptContext = { tenant, uiLocale };
+  const context: AiRecipePromptContext = { tenant, uiLocale, billLanguagePolicy };
   const route = normalizeAiRoute(pathname);
   const candidates = buildRouteStarters(route, context);
   const filtered = candidates.filter((chip) => hasAllPermissions(tenant, chip.requiredPermissions));

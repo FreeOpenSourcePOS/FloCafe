@@ -102,11 +102,25 @@ Before reporting completion, run every applicable minimum check below for implem
 | Translations / i18n | `npm run i18n:check` |
 | Backend / API | `npm run lint`, `npm run build`, and focused test suites |
 | Database migrations | Fresh database test and upgrade-path migration test |
-| E2E / Browser flows | `npm run test:e2e:browser` |
+| E2E / Browser flows | Affected specs locally, full suite in PR CI (see below) |
 | Tax / Auth / Security | Relevant focused test suite plus broader integration tests |
 | Packaging / Releases | Target platform build commands and release checks |
 
 Run `npm test` when a full validation pass is requested, before releases, or when changes touch multiple core subsystems.
+
+**Keep local runs fast:**
+
+- The full browser suite runs one test at a time. Locally, run only the affected specs
+  (`cd frontend && npx playwright test <spec>`, with `--config=playwright.demo.config.ts` for
+  `*.demo.spec.ts`; build backend and frontend first). CI runs the suite in shards on the PR, and
+  that run must pass before merge. Report the full suite as not run locally.
+- Do not run the full browser suite as a "before" baseline; rerun only failing specs against the
+  base commit.
+- On a multi-core machine, run `npm test` as `npm run pretest` followed by four parallel shards.
+  Rerun a failing suite on its own before treating it as a regression:
+  `for i in 0 1 2 3; do (SHARD_TOTAL=4 SHARD_INDEX=$i node scripts/ci/run-test-shard.cjs > /tmp/shard$i.log 2>&1 || echo "shard $i failed") & done; wait`
+- Run long checks as one background shell script that logs each command to a file, and read only
+  exit codes and failures, not the full output.
 
 ## Maintaining this file
 

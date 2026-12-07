@@ -1,7 +1,7 @@
 import toast from 'react-hot-toast';
-import api from './api';
-import { extractApiErrorMessage } from './api-error';
-import { printerService } from './printer/PrinterService';
+import api from '@/lib/api';
+import { extractApiErrorMessage } from '@/lib/api-error';
+import { printerService } from '@/lib/printer/PrinterService';
 
 /**
  * Dispatches POST /cash-closures/:id/print (shared by day-close Z and shift-close Z):

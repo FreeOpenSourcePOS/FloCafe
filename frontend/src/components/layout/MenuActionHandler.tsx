@@ -23,6 +23,7 @@ export default function MenuActionHandler() {
   const router = useRouter();
   const [pendingPinAction, setPendingPinAction] = useState<PendingPinAction>(null);
   const restoreRoutingInFlightRef = useRef(false);
+  const handlersRef = useRef({ beginPinGatedAction, routeRestoreRequest });
 
   async function runBackup(pin: string) {
     if (!window.electronAPI?.backupDatabase)
@@ -169,6 +170,10 @@ export default function MenuActionHandler() {
   }
 
   useEffect(() => {
+    handlersRef.current = { beginPinGatedAction, routeRestoreRequest };
+  });
+
+  useEffect(() => {
     if (typeof window === 'undefined' || !window.electronAPI) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -181,7 +186,7 @@ export default function MenuActionHandler() {
         e.key?.toLowerCase() === 'r'
       ) {
         e.preventDefault?.();
-        void routeRestoreRequest();
+        void handlersRef.current.routeRestoreRequest();
       }
     };
 
@@ -248,10 +253,10 @@ export default function MenuActionHandler() {
           router.push('/staff');
           break;
         case 'backup-database':
-          beginPinGatedAction('backup');
+          void handlersRef.current.beginPinGatedAction('backup');
           break;
         case 'menu-restore-from-file':
-          void routeRestoreRequest();
+          void handlersRef.current.routeRestoreRequest();
           break;
         case 'menu-db-health-check':
           router.push('/settings?tab=data&action=health-check');
@@ -275,7 +280,6 @@ export default function MenuActionHandler() {
       window.removeEventListener('keydown', handleKeyDown);
       unsubscribe?.();
     };
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [router]);
 
   return (

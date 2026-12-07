@@ -72,6 +72,10 @@ function paidAttempt(id: string): AttemptRow | null {
   );
 }
 
+export function paidAttemptId(channelOrderId: string): string | null {
+  return paidAttempt(channelOrderId)?.id ?? null;
+}
+
 export function hasPaidAttempt(channelOrderId: string): boolean {
   return paidAttempt(channelOrderId) !== null;
 }
@@ -221,15 +225,22 @@ async function runRefund(attemptId: string): Promise<RefundOutcome> {
     return 'refunded';
   } catch {
     withTxn(() => {
-      const surfaced = getDatabase()
-        .prepare(
-          "UPDATE channel_orders SET payment_state = 'needs_attention' WHERE id = ? AND payment_state != 'needs_attention'",
-        )
-        .run(attempt.channel_order_id).changes;
-      getDatabase()
-        .prepare('UPDATE online_payment_attempts SET updated_at = ? WHERE id = ?')
-        .run(now(), attempt.id);
-      if (surfaced > 0) {
+      const db = getDatabase();
+      const alreadyAudited = Boolean(
+        db
+          .prepare(
+            "SELECT 1 FROM audit_log WHERE action = 'online_payment.refund_failed' AND entity_id = ? LIMIT 1",
+          )
+          .get(attempt.id),
+      );
+      db.prepare(
+        "UPDATE channel_orders SET payment_state = 'needs_attention' WHERE id = ? AND payment_state != 'needs_attention'",
+      ).run(attempt.channel_order_id);
+      db.prepare('UPDATE online_payment_attempts SET updated_at = ? WHERE id = ?').run(
+        now(),
+        attempt.id,
+      );
+      if (!alreadyAudited) {
         recordAudit({
           action: 'online_payment.refund_failed',
           entityId: attempt.id,
@@ -277,8 +288,35 @@ function flagVerifiedPayment(channelOrderId: string, reason: string): boolean {
 }
 
 /** Verified money that accept did not settle is flagged, never left on a bill that ignores it. */
-export function flagUnsettledPayment(channelOrderId: string): void {
-  flagVerifiedPayment(channelOrderId, 'paid_after_accept');
+export function flagUnsettledPayment(
+  channelOrderId: string,
+  expectedAttemptId?: string | null,
+): void {
+  const flaggedVerified = flagVerifiedPayment(channelOrderId, 'paid_after_accept');
+  if (flaggedVerified || !expectedAttemptId) return;
+  const db = getDatabase();
+  const attempt = db
+    .prepare('SELECT id, status FROM online_payment_attempts WHERE id = ? AND channel_order_id = ?')
+    .get(expectedAttemptId, channelOrderId) as
+    | { id: string; status: AttemptRow['status'] }
+    | undefined;
+  db.prepare("UPDATE channel_orders SET payment_state = 'needs_attention' WHERE id = ?").run(
+    channelOrderId,
+  );
+  if (!attempt || attempt.status === 'needs_attention') return;
+  const reason = attempt.status === 'refunded' ? 'refunded_after_accept' : 'unsettled_after_accept';
+  const changed = db
+    .prepare(
+      "UPDATE online_payment_attempts SET status = 'needs_attention', last_error = ?, updated_at = ? WHERE id = ? AND status != 'needs_attention'",
+    )
+    .run(reason, now(), attempt.id).changes;
+  if (changed === 1) {
+    recordAudit({
+      action: 'online_payment.mismatch',
+      entityId: attempt.id,
+      details: { channel_order_id: channelOrderId, reason },
+    });
+  }
 }
 
 /** Closes an open hosted checkout of an order that is rejected or expires; a late payment is flagged. */
@@ -468,17 +506,17 @@ function applyProviderStatus(
       if (status.amountMinor !== attempt.amount_minor || status.currency !== attempt.currency) {
         reason = 'amount_or_currency_mismatch';
       } else if (
+        order.status !== 'pending_review' &&
+        !(order.status === 'accepted' && order.order_id !== null)
+      ) {
+        reason = 'order_closed_before_payment';
+      } else if (
         hasBlockingPaymentAttempt(attempt.channel_order_id, {
           excludeAttemptId: attempt.id,
           includePending: false,
         })
       ) {
         reason = 'duplicate_payment';
-      } else if (
-        order.status !== 'pending_review' &&
-        !(order.status === 'accepted' && order.order_id !== null)
-      ) {
-        reason = 'order_closed_before_payment';
       }
       if (reason) next = 'needs_attention';
     } else if (
@@ -742,8 +780,15 @@ export async function settleAcceptedOnlinePayment(
   orderId: number,
   sourceRequest: Request,
   actorUserId: string | null,
+  expectedAttemptId?: string | null,
 ): Promise<boolean> {
-  const attempt = paidAttempt(channelOrderId);
+  const attempt = expectedAttemptId
+    ? ((getDatabase()
+        .prepare(
+          "SELECT * FROM online_payment_attempts WHERE id = ? AND channel_order_id = ? AND status = 'succeeded'",
+        )
+        .get(expectedAttemptId, channelOrderId) as AttemptRow | undefined) ?? null)
+    : paidAttempt(channelOrderId);
   if (!attempt) return false;
   const bill = getDatabase()
     .prepare('SELECT id, total FROM bills WHERE order_id = ? ORDER BY created_at LIMIT 1')

@@ -107,16 +107,21 @@ export default function CustomerSearch({
   }, [customer?.id]);
 
   useEffect(() => {
-    if (cart.customerId && !cart.customer) {
+    const requestedId = cart.customerId;
+    if (requestedId && !cart.customer) {
       const controller = new AbortController();
       api
-        .get(`/customers/${cart.customerId}`, { signal: controller.signal })
-        .then((res) => cart.setCustomer(res.data.customer))
+        .get(`/customers/${requestedId}`, { signal: controller.signal })
+        .then((res) => {
+          if (res.data?.customer) {
+            useCartStore.getState().hydrateCustomer(requestedId, res.data.customer);
+          }
+        })
         .catch(() => {});
       return () => controller.abort();
     }
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [cart.customerId]);
+  }, [cart.customerId, cart.customer]);
 
   useEffect(() => {
     return () => {

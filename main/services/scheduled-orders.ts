@@ -335,6 +335,7 @@ export async function releaseScheduledOrder(
   const nowDb = formatSqlUtcTimestamp(nowDate);
   const isAutoTrigger = options.trigger !== 'manual';
 
+  let releasedItemIds: number[] | undefined;
   const txResult = db.transaction((): Omit<ReleaseScheduledOrderResult, 'kotAutoPrinted'> => {
     const currentOrder = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId) as
       | ScheduledOrderDbRow
@@ -532,6 +533,7 @@ export async function releaseScheduledOrder(
       if (activeItems.length === 0) {
         throw new ReleaseHoldError('Order has no active items to release to the kitchen.');
       }
+      releasedItemIds = activeItems.map((item) => Number(item.id));
 
       const updateAddonDepletion = db.prepare(
         'UPDATE order_item_addons SET inventory_deducted_quantity = ? WHERE id = ?',
@@ -922,7 +924,8 @@ export async function releaseScheduledOrder(
   if (txResult.outcome === 'released') {
     notifyKdsUpdate();
     if (options.autoPrintKot !== false) {
-      kotAutoPrinted = await autoPrintReleasedOrderKot(db, orderId);
+      const releasedIds = releasedItemIds ? new Set(releasedItemIds) : undefined;
+      kotAutoPrinted = await autoPrintReleasedOrderKot(db, orderId, releasedIds);
     }
   } else if (txResult.outcome === 'blocked') {
     notifyOrderUpdated();

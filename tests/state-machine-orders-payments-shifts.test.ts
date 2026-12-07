@@ -1,20 +1,6 @@
 /**
- * State-machine regression suite across Orders, Split Payments, Refunds/Voids,
- * Online & Manual Payments, Channel Orders, Cash Shifts, and Day-Close flows.
- *
- * Covers:
- *  SM-1: Scheduled order release preserves refunded / void_adjustment items (no resurrection or double stock deduction).
- *  SM-2: Terminal order guards on bill generation (cancelled), split-check (completed/cancelled), and charges (completed/cancelled).
- *  SM-3: Paid-bill mutation guards on active orders (add item, order discount, item discount) and partially paid dine-in convert-to-takeaway.
- *  SM-4: Exact-balance settlement emits `bill.paid` domain event on bill, order, and item discounts.
- *  SM-5: Online payment lifecycle: multi-attention refund preservation, all-attempts checkout lock,
- *        duplicate payment against needs_attention, external refund webhook (pending_review & accepted),
- *        and no stale auto-accept clobbering last_error.
- *  SM-6: Manual payment & channel order integrity: cross-provider blocking check, acceptChannelOrder
- *        paid-attempt proof, and stale closeAttempt never clobbering paid/needs_attention.
- *  SM-7: Prior-day cash closure opening_float uses NO_CASH_SESSION_ID (0) and never leaks into today's open shift.
- *
- * Run: node tests/run-electron-node-test.cjs tests/state-machine-orders-payments-shifts.test.ts
+ * State-machine regression suite for orders, bills, online/manual payments,
+ * channel orders, cash shifts, and day-close transitions.
  */
 
 const Module = require('module');
@@ -25,6 +11,7 @@ const path = require('path');
 const { createHmac } = require('crypto');
 
 const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-sm-orders-payments-shifts-'));
+const kotPrintCalls: Array<{ orderId: unknown; productIds: string[] }> = [];
 const electronApp = { isPackaged: false, getPath: () => userData, getVersion: () => 'test' };
 Module._load = function (request: string, parent: unknown, isMain: boolean) {
   if (request === 'electron') {
@@ -37,7 +24,24 @@ Module._load = function (request: string, parent: unknown, isMain: boolean) {
       },
     };
   }
-  return originalLoad.apply(this, [request, parent, isMain]);
+  const loaded = originalLoad.apply(this, [request, parent, isMain]);
+  if (
+    typeof request === 'string' &&
+    (request.endsWith('/printers/thermal') || request.endsWith('\\printers\\thermal')) &&
+    loaded &&
+    typeof loaded.printKOTDetailed === 'function' &&
+    !(loaded as any).__smKotWrapped
+  ) {
+    loaded.printKOTDetailed = async function (order: any, items: any[]) {
+      kotPrintCalls.push({
+        orderId: order?.id,
+        productIds: Array.isArray(items) ? items.map((i) => String(i.product_id)) : [],
+      });
+      return { ok: true, warnings: [] };
+    };
+    (loaded as any).__smKotWrapped = true;
+  }
+  return loaded;
 };
 
 process.env.NODE_ENV = 'test';
@@ -61,6 +65,7 @@ const { releaseScheduledOrder } = require('../main/services/scheduled-orders');
 const channel = require('../main/services/channel-orders');
 const lifecycle = require('../main/services/online-payments/lifecycle');
 const manual = require('../main/services/online-payments/manual');
+const { GatewayConnector } = require('../main/services/gateway/connector');
 const { NO_CASH_SESSION_ID } = require('../main/services/shift-session-gate');
 
 const db = () => db_.getDatabase();
@@ -178,8 +183,8 @@ async function main() {
   seedTable(db(), 'tbl-sm-1', 11);
   seedTable(db(), 'tbl-sm-2', 12);
 
-  // ── SM-1: Scheduled order release skips refunded & void_adjustment items ──
-  console.log('Running SM-1: scheduled release preserves refunded/void_adjustment items...');
+  // Scheduled order release skips refunded & void_adjustment items and excludes them from KOT printing
+  console.log('Running scheduled release terminal-item & KOT checks...');
   {
     const future = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString().slice(0, 16);
     const created = await call('POST', '/api/orders', {
@@ -217,11 +222,30 @@ async function main() {
       'prod-sm-3',
     ).q;
 
+    // Seed a backend printer and enable auto KOT printing to verify terminal items never reach KOT.
+    db_.upsertSettings({ kot_printing_enabled: 'true', auto_print_kot: 'true' });
+    run(
+      `INSERT INTO printers (id, name, connection_type, ip_address, port, paper_width, text_size, is_default, cash_drawer_pulse_enabled, created_at, updated_at)
+       VALUES ('prt-sm-1', 'Kitchen Thermal', 'network', '127.0.0.1', 9100, 'cols-42', 'normal', 1, 0, datetime('now'), datetime('now'))`,
+    );
+    kotPrintCalls.length = 0;
+
     const release = await releaseScheduledOrder(db(), orderId, {
       trigger: 'manual',
       actorUserId: owner.userId,
+      autoPrintKot: true,
     });
     assertEqualOrThrow(release.outcome, 'released', 'SM-1: scheduled order releases');
+    assertEqualOrThrow(release.kotAutoPrinted, true, 'SM-1: active kitchen item auto-printed KOT');
+    const printedProducts = kotPrintCalls
+      .filter((callEntry) => Number(callEntry.orderId) === Number(orderId))
+      .flatMap((callEntry) => callEntry.productIds);
+    assertEqualOrThrow(
+      printedProducts.join(','),
+      'prod-sm-1',
+      'SM-1: KOT includes only active kitchen item, excluding refunded and void_adjustment items',
+    );
+    db_.upsertSettings({ auto_print_kot: 'false' });
 
     const after1 = one('SELECT status FROM order_items WHERE id = ?', item1.id).status;
     const after2 = one('SELECT status FROM order_items WHERE id = ?', item2.id).status;
@@ -241,8 +265,8 @@ async function main() {
     assertEqualOrThrow(stockAfter3, stockBefore3, 'SM-1: void_adjustment item stock untouched');
   }
 
-  // ── SM-2: Terminal order guards on bill generate, split-check, and charges ──
-  console.log('Running SM-2: terminal order guards on bills routes...');
+  // Terminal order guards on bill generate, split-check, and charges
+  console.log('Running terminal order guards on bills routes...');
   {
     // (a) Cancelled order with existing bill: POST /api/bills/generate returns existing untouched
     const ord = await call('POST', '/api/orders', {
@@ -303,8 +327,8 @@ async function main() {
     assertEqualOrThrow(patchCharges.status, 409, 'SM-2c: PATCH charges on completed returns 409');
   }
 
-  // ── SM-3: Active order with paid bill rejects item/discount mutations & paid dine-in rejects convert-to-takeaway ──
-  console.log('Running SM-3: paid-bill guards on active orders & convert-to-takeaway...');
+  // Active order with paid bill rejects item/discount mutations & paid dine-in rejects convert-to-takeaway
+  console.log('Running paid-bill guards on active orders & convert-to-takeaway...');
   {
     const ord = await call('POST', '/api/orders', {
       type: 'takeaway',
@@ -378,8 +402,8 @@ async function main() {
     );
   }
 
-  // ── SM-4: Exact-balance settlement emits `bill.paid` across bill, order, and item discount paths ──
-  console.log('Running SM-4: exact-balance settlement emits bill.paid...');
+  // Exact-balance settlement emits `bill.paid` across bill, order, and item discount paths
+  console.log('Running exact-balance settlement bill.paid checks...');
   {
     // Path 1: POST /api/bills/:id/applyDiscount
     const o1 = await call('POST', '/api/orders', {
@@ -462,15 +486,15 @@ async function main() {
     );
   }
 
-  // ── SM-5: Online payment lifecycle state-machine invariants ──
-  console.log('Running SM-5: online payment lifecycle guards...');
+  // Online payment lifecycle state-machine invariants
+  console.log('Running online payment lifecycle guards...');
   {
     const futureExp = new Date(Date.now() + 60 * 60 * 1000)
       .toISOString()
       .slice(0, 19)
       .replace('T', ' ');
 
-    // SM-5a: Refunding a paid attempt while another attempt is needs_attention keeps channel_orders.payment_state = 'needs_attention'
+    // Refunding a paid attempt while another attempt is needs_attention keeps payment_state = 'needs_attention'
     const ordA = (await receiveQrOrder()).order;
     await lifecycle.createOnlineCheckout(ordA.id);
     await lifecycle.processOnlinePaymentWebhook(
@@ -498,7 +522,7 @@ async function main() {
       'SM-5a: channel order remains needs_attention while another attempt still needs_attention',
     );
 
-    // SM-5b: openCheckout checks ALL attempts, not only the newest (older needs_attention blocks even if newer attempt expired)
+    // openCheckout checks all attempts (older needs_attention blocks even if newer attempt expired)
     run(
       `INSERT INTO online_payment_attempts
          (id, channel_order_id, provider_id, provider_reference, amount_minor, currency, status, expires_at, created_at, updated_at)
@@ -520,7 +544,7 @@ async function main() {
       'SM-5b: channel order payment_state preserved',
     );
 
-    // SM-5c: Duplicate payment succeeding while an earlier attempt is needs_attention keeps payment_state = 'needs_attention'
+    // Duplicate payment succeeding while an earlier attempt is needs_attention keeps payment_state = 'needs_attention'
     const ordC = (await receiveQrOrder()).order;
     await lifecycle.createOnlineCheckout(ordC.id);
     const attC1 = one('SELECT * FROM online_payment_attempts WHERE channel_order_id = ?', ordC.id);
@@ -550,7 +574,7 @@ async function main() {
       'SM-5c: channel order payment_state NOT downgraded to paid',
     );
 
-    // SM-5d: External provider refund webhook on pending_review vs accepted order
+    // External provider refund webhook on pending_review vs accepted order
     const ordD1 = (await receiveQrOrder()).order;
     await lifecycle.createOnlineCheckout(ordD1.id);
     await lifecycle.processOnlinePaymentWebhook(
@@ -610,7 +634,7 @@ async function main() {
       'SM-5d2: channel order flagged needs_attention',
     );
 
-    // SM-5e: Out-of-order / duplicate webhook on already-accepted order does NOT overwrite last_error
+    // Out-of-order / duplicate webhook on already-accepted order does not overwrite last_error
     run("UPDATE channel_orders SET last_error = 'prior_note' WHERE id = ?", ordD2.id);
     await lifecycle.processOnlinePaymentWebhook(
       simulatorWebhook(`flo-${ordD2.id}`, `ev-d2-replay`, 'succeeded'),
@@ -621,7 +645,7 @@ async function main() {
       'SM-5e: no-op webhook does not clobber channel_orders.last_error',
     );
 
-    // SM-5f: Late payment on rejected order with offline refund-capable provider surfaces refund_failed audit
+    // Late payment on rejected order with offline refund-capable provider surfaces refund_failed audit
     const simProvider = require('../main/services/online-payments/providers').paymentProvider(
       'simulator',
     );
@@ -661,7 +685,7 @@ async function main() {
       'SM-5f: failed auto-refund records online_payment.refund_failed audit event',
     );
 
-    // SM-5g: createOnlineCheckout refuses resuming pending attempt when earlier expired attempt succeeded
+    // createOnlineCheckout refuses resuming pending attempt when earlier expired attempt succeeded
     const ordG = (await receiveQrOrder()).order;
     await lifecycle.createOnlineCheckout(ordG.id);
     run("UPDATE online_payment_attempts SET status = 'expired' WHERE id = ?", `flo-${ordG.id}`);
@@ -674,10 +698,154 @@ async function main() {
       409,
       'SM-5g: createOnlineCheckout refuses pending resume after earlier attempt succeeded',
     );
+    // Two late verified charges on a rejected order both receive automatic refund intents and per-attempt failure audits
+    const ordTwoLate = (await receiveQrOrder()).order;
+    await lifecycle.createOnlineCheckout(ordTwoLate.id);
+    const lateRef1 = `flo-${ordTwoLate.id}`;
+    run("UPDATE online_payment_attempts SET status = 'expired' WHERE id = ?", lateRef1);
+    const lateRef2 = `flo-${ordTwoLate.id}-late2`;
+    await simProvider.createCheckout({
+      reference: lateRef2,
+      amountMinor: '10000',
+      currency: 'USD',
+      description: 'Second checkout',
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+    });
+    run(
+      `INSERT INTO online_payment_attempts
+         (id, channel_order_id, provider_id, provider_reference, amount_minor, currency, status, checkout_url, expires_at, created_at, updated_at)
+       VALUES (?, ?, 'simulator', ?, '10000', 'USD', 'expired', ?, ?, datetime('now', '+2 seconds'), datetime('now', '+2 seconds'))`,
+      lateRef2,
+      ordTwoLate.id,
+      lateRef2,
+      `flocafe-simulator://checkout/${lateRef2}`,
+      futureExp,
+    );
+    await channel.rejectChannelOrder(ordTwoLate.id, owner.userId, { reason: 'out_of_stock' });
+
+    // Simulate offline refund provider so first attempt stays refund_pending when second late success arrives
+    simProvider.refund = async () => {
+      throw new Error('provider_temporarily_unavailable');
+    };
+    try {
+      await lifecycle.processOnlinePaymentWebhook(
+        simulatorWebhook(lateRef1, `ev-twolate-1`, 'succeeded'),
+      );
+      await lifecycle.processOnlinePaymentWebhook(
+        simulatorWebhook(lateRef2, `ev-twolate-2`, 'succeeded'),
+      );
+    } finally {
+      simProvider.refund = origRefund;
+    }
+
+    const lateAtt1 = one(
+      'SELECT status, last_error FROM online_payment_attempts WHERE id = ?',
+      lateRef1,
+    );
+    const lateAtt2 = one(
+      'SELECT status, last_error FROM online_payment_attempts WHERE id = ?',
+      lateRef2,
+    );
+    assertEqualOrThrow(
+      lateAtt1.last_error,
+      'refund_pending',
+      'first late charge queued refund_pending',
+    );
+    assertEqualOrThrow(
+      lateAtt2.last_error,
+      'refund_pending',
+      'second late charge queued refund_pending instead of duplicate_payment',
+    );
+    assertEqualOrThrow(
+      Number(
+        one(
+          "SELECT COUNT(*) AS n FROM audit_log WHERE action = 'online_payment.refund_failed' AND entity_id = ?",
+          lateRef1,
+        )?.n ?? 0,
+      ),
+      1,
+      'first late charge recorded its own refund_failed audit',
+    );
+    assertEqualOrThrow(
+      Number(
+        one(
+          "SELECT COUNT(*) AS n FROM audit_log WHERE action = 'online_payment.refund_failed' AND entity_id = ?",
+          lateRef2,
+        )?.n ?? 0,
+      ),
+      1,
+      'second late charge recorded its own refund_failed audit',
+    );
+    await lifecycle.retryPendingRefunds();
+    assertEqualOrThrow(
+      one('SELECT status FROM online_payment_attempts WHERE id = ?', lateRef1).status,
+      'refunded',
+      'first late charge refunded on retry',
+    );
+    assertEqualOrThrow(
+      one('SELECT status FROM online_payment_attempts WHERE id = ?', lateRef2).status,
+      'refunded',
+      'second late charge refunded on retry',
+    );
+
+    // Gateway duplicate order.submit replay never returns a stale pending checkout URL once an older attempt succeeded
+    db_.upsertSettings({
+      ordering_site_settings: JSON.stringify({ mode: 'ordering', counter_ordering: true }),
+    });
+    const gwGatewayId = `gw-replay-${Date.now()}`;
+    const gwSubmission = {
+      gateway_order_id: gwGatewayId,
+      source: 'qr',
+      order_type: 'takeaway',
+      customer: { name: 'Gateway Guest' },
+      items: [{ product_id: 'prod-sm-1', quantity: 1 }],
+      payment_intent: 'pay_now',
+    };
+    const gwConnector: any = new GatewayConnector();
+    const firstSubmit = await gwConnector.handle({
+      id: 'req-gw-1',
+      type: 'order.submit',
+      payload: gwSubmission,
+    });
+    assertOrThrow(Boolean(firstSubmit.checkout_url), 'initial gateway submit returns checkout_url');
+    const gwOrder = one(
+      'SELECT id, status FROM channel_orders WHERE gateway_order_id = ?',
+      gwGatewayId,
+    );
+    run("UPDATE online_payment_attempts SET status = 'expired' WHERE id = ?", `flo-${gwOrder.id}`);
+    run(
+      `INSERT INTO online_payment_attempts
+         (id, channel_order_id, provider_id, provider_reference, amount_minor, currency, status, checkout_url, expires_at, created_at, updated_at)
+       VALUES (?, ?, 'simulator', ?, '10000', 'USD', 'pending', ?, ?, datetime('now', '+5 seconds'), datetime('now', '+5 seconds'))`,
+      `flo-${gwOrder.id}-newer-pending`,
+      gwOrder.id,
+      `flo-${gwOrder.id}-newer-pending`,
+      'flocafe-simulator://checkout/stale-link',
+      futureExp,
+    );
+    await lifecycle.processOnlinePaymentWebhook(
+      simulatorWebhook(`flo-${gwOrder.id}`, `ev-gw-late-success`, 'succeeded'),
+    );
+    const replaySubmit = await gwConnector.handle({
+      id: 'req-gw-2',
+      type: 'order.submit',
+      payload: gwSubmission,
+    });
+    assertEqualOrThrow(replaySubmit.duplicate, true, 'gateway replay recognized as duplicate');
+    assertEqualOrThrow(
+      replaySubmit.checkout_url,
+      undefined,
+      'gateway replay omits stale pending checkout_url after earlier attempt succeeded',
+    );
+    assertEqualOrThrow(
+      one('SELECT status FROM channel_orders WHERE id = ?', gwOrder.id).status,
+      'pending_review',
+      'gateway replay does not expire existing paid channel order',
+    );
   }
 
-  // ── SM-6: Manual payment & channel-order cross-provider & stale closeAttempt guards ──
-  console.log('Running SM-6: manual payment & acceptChannelOrder integrity...');
+  // Manual payment & channel-order cross-provider & stale closeAttempt guards
+  console.log('Running manual payment & acceptChannelOrder integrity checks...');
   {
     const futureExp = new Date(Date.now() + 60 * 60 * 1000)
       .toISOString()
@@ -689,7 +857,7 @@ async function main() {
       enabled: true,
     });
 
-    // SM-6a: startManualPayment blocked when an older hosted attempt is succeeded/needs_attention
+    // startManualPayment blocked when an older hosted attempt is succeeded/needs_attention
     // even if a newer attempt is expired
     const ordM1 = (await receiveQrOrder()).order;
     await lifecycle.createOnlineCheckout(ordM1.id);
@@ -712,7 +880,7 @@ async function main() {
       'SM-6a: startManualPayment blocked by earlier succeeded hosted attempt',
     );
 
-    // SM-6b: acceptChannelOrder refuses desynced payment_state = 'paid' with no succeeded attempt
+    // acceptChannelOrder refuses desynced payment_state = 'paid' with no succeeded attempt
     const ordM2 = (await receiveQrOrder()).order;
     run("UPDATE channel_orders SET payment_state = 'paid' WHERE id = ?", ordM2.id);
     const acceptErr = await expectErrorCode(
@@ -726,7 +894,7 @@ async function main() {
       'SM-6b: returns payment_not_open error code',
     );
 
-    // SM-6c: Declining a stale pending manual attempt does NOT overwrite payment_state = 'paid'
+    // Declining a stale pending manual attempt does not overwrite payment_state = 'paid'
     const ordM3 = (await receiveQrOrder()).order;
     await manual.startManualPayment(ordM3.id, method.id);
     manual.claimManualPayment(ordM3.gateway_order_id, 'TXN-999');
@@ -739,7 +907,7 @@ async function main() {
       'SM-6c: stale declineManualPayment preserves payment_state=paid',
     );
 
-    // SM-6d: Late hosted webhook succeeding/flagging blocks manual resume, claim, and confirm
+    // Late hosted webhook succeeding/flagging blocks manual resume, claim, and confirm
     const ordM4 = (await receiveQrOrder()).order;
     await lifecycle.createOnlineCheckout(ordM4.id);
     run("UPDATE online_payment_attempts SET status = 'expired' WHERE id = ?", `flo-${ordM4.id}`);
@@ -809,7 +977,7 @@ async function main() {
       'SM-6d: channel order remains needs_attention',
     );
 
-    // SM-6e: confirmManualPayment rollback preserves needs_attention from concurrent attempt
+    // confirmManualPayment rollback preserves needs_attention from concurrent attempt
     const ordM6 = (await receiveQrOrder()).order;
     await lifecycle.createOnlineCheckout(ordM6.id);
     run("UPDATE online_payment_attempts SET status = 'expired' WHERE id = ?", `flo-${ordM6.id}`);
@@ -861,10 +1029,75 @@ async function main() {
       'needs_attention',
       'SM-6e: rollback preserves needs_attention instead of restoring stale pay_now_pending',
     );
+    // Provider refund arriving after POS order creation during paid acceptance surfaces needs_attention
+    const ordRefRace = (await receiveQrOrder()).order;
+    await lifecycle.createOnlineCheckout(ordRefRace.id);
+    await lifecycle.processOnlinePaymentWebhook(
+      simulatorWebhook(`flo-${ordRefRace.id}`, `ev-refrace-pay`, 'succeeded'),
+    );
+    const refRaceAttId = one(
+      'SELECT id FROM online_payment_attempts WHERE channel_order_id = ?',
+      ordRefRace.id,
+    ).id;
+    // Simulate a provider refund landing right after POST /api/orders commits, before settlement.
+    db().exec(`
+      CREATE TRIGGER tr_refund_during_accept
+      AFTER INSERT ON orders
+      WHEN NEW.external_order_id = '${ordRefRace.display_number}'
+      BEGIN
+        UPDATE online_payment_attempts
+        SET status = 'refunded', updated_at = datetime('now')
+        WHERE id = '${refRaceAttId}' AND status = 'succeeded';
+        UPDATE channel_orders
+        SET payment_state = 'pay_later'
+        WHERE id = '${ordRefRace.id}' AND status = 'pending_review';
+      END
+    `);
+    let acceptedAfterRefund: any;
+    try {
+      acceptedAfterRefund = await channel.acceptChannelOrder(ordRefRace.id, {
+        userId: owner.userId,
+      });
+    } finally {
+      db().exec('DROP TRIGGER IF EXISTS tr_refund_during_accept');
+    }
+    assertEqualOrThrow(
+      acceptedAfterRefund.status,
+      'accepted',
+      'channel order links committed POS order',
+    );
+    assertEqualOrThrow(
+      one('SELECT payment_state FROM channel_orders WHERE id = ?', ordRefRace.id).payment_state,
+      'needs_attention',
+      'refund during accept surfaces needs_attention on channel order',
+    );
+    const refRaceAttAfter = one(
+      'SELECT status, last_error FROM online_payment_attempts WHERE id = ?',
+      refRaceAttId,
+    );
+    assertEqualOrThrow(
+      refRaceAttAfter.status,
+      'needs_attention',
+      'refunded attempt upgraded to needs_attention when POS order already committed',
+    );
+    assertEqualOrThrow(
+      refRaceAttAfter.last_error,
+      'refunded_after_accept',
+      'attempt records refunded_after_accept reason',
+    );
+    assertOrThrow(
+      Number(
+        one(
+          "SELECT COUNT(*) AS n FROM audit_log WHERE action = 'online_payment.mismatch' AND entity_id = ?",
+          refRaceAttId,
+        )?.n ?? 0,
+      ) >= 1,
+      'refund during accept records online_payment.mismatch audit entry',
+    );
   }
 
-  // ── SM-7: Prior-day cash closure opening_float never leaks into today's open shift ──
-  console.log('Running SM-7: prior-day cash closure opening_float isolation...');
+  // Prior-day cash closure opening_float never leaks into today's open shift
+  console.log('Running prior-day cash closure opening_float isolation checks...');
   {
     const today = new Date().toISOString().slice(0, 10);
     const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -917,7 +1150,7 @@ async function main() {
     assertOrThrow(today !== yesterday, 'SM-7: distinct business dates verified');
   }
 
-  console.log('✓ All SM-1..SM-7 state-machine regression checks passed!');
+  console.log('✓ All state-machine regression checks passed!');
 }
 
 main()

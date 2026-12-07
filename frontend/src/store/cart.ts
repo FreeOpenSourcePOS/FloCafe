@@ -67,6 +67,7 @@ interface CartState {
   setTableId: (id: string | null) => void;
   setCustomerId: (id: number | string | null) => void;
   setCustomer: (customer: Customer | null) => void;
+  hydrateCustomer: (expectedCustomerId: number | string, customer: Customer) => void;
   setReservationCustomer: (customer: Customer | null) => void;
   setGuestCount: (count: number) => void;
   setDeliveryAddress: (address: string) => void;
@@ -364,6 +365,18 @@ export const useCartStore = create<CartState>((set, get) => ({
       customer,
       customerId: customer?.id ?? null,
       customerSource: customer ? 'explicit' : null,
+    }),
+  hydrateCustomer: (expectedCustomerId, customer) =>
+    set((state) => {
+      if (
+        state.customerId == null ||
+        String(state.customerId) !== String(expectedCustomerId) ||
+        String(customer.id) !== String(expectedCustomerId) ||
+        state.customer !== null
+      ) {
+        return state;
+      }
+      return { customer };
     }),
   setReservationCustomer: (customer) =>
     set({

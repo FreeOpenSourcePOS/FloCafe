@@ -424,7 +424,7 @@ function extractSignals(errorOrCode: unknown): ExtractedErrorSignals {
     connectionType,
     errorName,
     status,
-    hasHttpResponse: response !== null,
+    hasHttpResponse: response !== null || (status !== null && status >= 100 && status <= 599),
     text: texts.join(' '),
     correlationId,
   };
@@ -466,7 +466,9 @@ function classifyErrorCode(
         c === 'SQLITE_LOCKED' ||
         c.startsWith('SQLITE_LOCKED_'),
     ) ||
-    /\b(?:sqlite_busy|sqlite_locked|database is locked|database table is locked)\b/i.test(text)
+    /\b(?:sqlite_busy(?:_[a-z0-9_]+)?|sqlite_locked(?:_[a-z0-9_]+)?|database is locked|database table is locked)\b/i.test(
+      text,
+    )
   ) {
     return 'db.locked';
   }
@@ -474,7 +476,9 @@ function classifyErrorCode(
   if (
     failureClass === 'disk_full' ||
     hasCode((c) => c === 'SQLITE_FULL' || c.startsWith('SQLITE_FULL_') || c === 'ENOSPC') ||
-    /\b(?:sqlite_full|enospc|database or disk is full|no space left on device)\b/i.test(text)
+    /\b(?:sqlite_full(?:_[a-z0-9_]+)?|enospc|database or disk is full|no space left on device)\b/i.test(
+      text,
+    )
   ) {
     return 'db.disk_full';
   }
@@ -500,7 +504,7 @@ function classifyErrorCode(
   // 5. LAN TLS certificate mismatch / untrusted certificate.
   if (
     hasCode((c) => TLS_ERROR_CODES.has(c) || c.startsWith('tls.') || c.startsWith('ERR_CERT_')) ||
-    /\b(?:err_cert_|cert_has_expired|self[- ]signed certificate|certificate (?:mismatch|invalid|untrusted|expired)|unable to verify (?:the )?(?:first|leaf) certificate|hostname\/ip does not match certificate)\b/i.test(
+    /\b(?:err_cert_[a-z0-9_]+|err_tls_cert_[a-z0-9_]+|cert_has_expired|self[- ]signed certificate|certificate (?:mismatch|invalid|untrusted|expired)|unable to verify (?:the )?(?:first|leaf) certificate|hostname\/ip does not match certificate)\b/i.test(
       text,
     )
   ) {
@@ -528,13 +532,16 @@ function classifyErrorCode(
   }
 
   // 7. Auto-update signature/integrity vs network failures.
+  const isUpdateContext =
+    domain === 'update' || (domain === undefined && /\b(?:update|updater)\b/i.test(text));
   if (
     hasExactCode('update_signature_invalid') ||
     hasExactCode('err_updater_invalid_signature') ||
-    /(?:update|sha512|checksum|code signature).*(?:signature|integrity|checksum).*(?:invalid|mismatch|failed|verification)|invalid update signature|signature verification failed/i.test(
-      text,
-    ) ||
-    (domain === 'update' && /\b(?:signature|checksum|sha512|integrity|tamper)\b/i.test(text))
+    /\berr_updater_invalid_signature\b/i.test(text) ||
+    (isUpdateContext &&
+      /\b(?:signature|checksum|sha512|integrity|tamper)\b/i.test(text) &&
+      (domain === 'update' ||
+        /\b(?:invalid|mismatch|failed|verification|tamper|corrupt)\b/i.test(text)))
   ) {
     return 'update.signature_invalid';
   }
@@ -543,31 +550,36 @@ function classifyErrorCode(
     hasCode((c) => c.startsWith('update.')) ||
     (domain === 'update' &&
       (hasCode((c) => NETWORK_TRANSPORT_CODES.has(c)) ||
-        options?.isOnline === false ||
+        (!hasHttpResponse && options?.isOnline === false) ||
         /\b(?:network|fetch|enotfound|econnrefused|etimedout|offline|unreachable)\b/i.test(text)))
   ) {
     return 'update.network_failed';
   }
 
   // 8. WebUSB permission revoked / access denied / configured device unavailable.
+  const canInferPrint = domain === undefined || domain === 'print';
   const mentionsUsbOrPrinter = /\b(?:webusb|usb|printer)\b/i.test(text);
   if (
     hasExactCode('webusb_permission_revoked') ||
-    ((errorName === 'SecurityError' || errorName === 'NotAllowedError') &&
-      (domain === 'print' || mentionsUsbOrPrinter || /access denied|permission/i.test(text))) ||
-    /configured webusb printer does not match one available device|webusb.*(?:permission|denied|revoked|missing its configured printer)|usb device selection failed:.*(?:permission|disallowed|denied|revoked|user gesture|not allowed)|usb.*(?:permission revoked|access denied|disallowed by permissions policy)|(?:permission|access) (?:was )?(?:revoked|denied).*(?:usb|printer)/i.test(
-      text,
-    )
+    (canInferPrint &&
+      (((errorName === 'SecurityError' || errorName === 'NotAllowedError') &&
+        (domain === 'print' || mentionsUsbOrPrinter)) ||
+        /configured webusb printer does not match one available device|webusb.*(?:permission|denied|revoked|missing its configured printer)|usb device selection failed:.*(?:permission|disallowed|denied|revoked|user gesture|not allowed)|usb.*(?:permission revoked|access denied|disallowed by permissions policy)|(?:permission|access) (?:was )?(?:revoked|denied).*(?:usb|printer)/i.test(
+          text,
+        )))
   ) {
     return 'print.webusb_permission_revoked';
   }
 
   // 9. Transport-level browser/server offline check before generic print fallback.
+  const hasTransportNetworkSignal =
+    hasExactCode('err_network') ||
+    hasCode((c) => c.startsWith('network.')) ||
+    (domain !== 'print' && hasCode((c) => NETWORK_TRANSPORT_CODES.has(c))) ||
+    /\b(?:failed to fetch|load failed)\b/i.test(text);
   if (
     !hasHttpResponse &&
-    (options?.isOnline === false ||
-      hasExactCode('err_network') ||
-      (domain !== 'print' && hasCode((c) => NETWORK_TRANSPORT_CODES.has(c))))
+    (hasTransportNetworkSignal || (domain === 'network' && options?.isOnline === false))
   ) {
     return domain === 'update' ? 'update.network_failed' : 'network.offline';
   }
@@ -581,8 +593,8 @@ function classifyErrorCode(
     hasExactCode('printer_tcp_timeout') ||
     (isTimeout &&
       (domain === 'print' ||
-        connectionType === 'network' ||
-        /\b(?:printer|tcp|9100|socket|esc\/?pos)\b/i.test(text)))
+        (domain === undefined &&
+          (connectionType === 'network' || /\b(?:printer|9100|esc\/?pos)\b/i.test(text)))))
   ) {
     return 'print.tcp_timeout';
   }
@@ -592,11 +604,17 @@ function classifyErrorCode(
   const isClientHttpRejection = status !== null && status >= 400 && status < 500;
   if (
     hasCode((c) => c.startsWith('print.') || c.startsWith('printer.')) ||
-    (failureClass !== null &&
-      PRINT_FAILURE_CLASSES.has(failureClass) &&
-      (domain === 'print' || connectionType !== null || cause !== null || mentionsUsbOrPrinter)) ||
-    (cause !== null && PRINT_FAILURE_CAUSES.has(cause)) ||
-    (domain === 'print' && !isClientHttpRejection)
+    (canInferPrint &&
+      ((failureClass !== null &&
+        PRINT_FAILURE_CLASSES.has(failureClass) &&
+        (domain === 'print' || connectionType !== null || mentionsUsbOrPrinter)) ||
+        (cause !== null &&
+          PRINT_FAILURE_CAUSES.has(cause) &&
+          (domain === 'print' ||
+            connectionType !== null ||
+            mentionsUsbOrPrinter ||
+            (cause !== 'offline' && cause !== 'unreachable'))) ||
+        (domain === 'print' && !isClientHttpRejection)))
   ) {
     return 'print.offline';
   }
@@ -608,13 +626,11 @@ function classifyErrorCode(
 
   // 13. Connectivity / network failure bucket.
   if (
-    options?.isOnline === false ||
     hasCode((c) => NETWORK_TRANSPORT_CODES.has(c) || c.startsWith('network.')) ||
     (failureClass !== null && NETWORK_FAILURE_CLASSES.has(failureClass)) ||
-    (!hasHttpResponse &&
-      /\b(?:network error|failed to fetch|load failed|connection refused|offline)\b/i.test(text))
+    (!hasHttpResponse && /\b(?:network error|connection refused|offline)\b/i.test(text))
   ) {
-    return 'network.offline';
+    return domain === 'update' ? 'update.network_failed' : 'network.offline';
   }
 
   // 14. Domain prefix fallback for domains with unambiguous defaults.

@@ -5138,7 +5138,7 @@ export default function SettingsPage() {
                               toast.error(t('saveFailed'));
                             });
                         }}
-                        className="w-40 px-3 py-1.5 text-sm border border-border rounded-lg outline-none focus:ring-1 focus:ring-brand bg-card"
+                        className="w-40 max-w-full px-3 py-1.5 text-sm border border-border rounded-lg outline-none focus:ring-1 focus:ring-brand bg-card"
                       >
                         <option value="0">{t('autoLockOff')}</option>
                         {([1, 5, 15, 30] as const).map((mins) => (
@@ -5211,7 +5211,7 @@ export default function SettingsPage() {
                             e.target.value as '30m' | '1h' | '2h' | '4h' | 'same_business_day',
                           )
                         }
-                        className="w-48 px-3 py-1.5 text-sm border border-border rounded-lg outline-none focus:ring-1 focus:ring-brand bg-card disabled:opacity-50"
+                        className="w-48 max-w-full px-3 py-1.5 text-sm border border-border rounded-lg outline-none focus:ring-1 focus:ring-brand bg-card disabled:opacity-50"
                       >
                         <option value="30m">{t('refundWindow30m')}</option>
                         <option value="1h">{t('refundWindow1h')}</option>

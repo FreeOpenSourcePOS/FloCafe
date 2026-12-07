@@ -53,7 +53,7 @@ export function SettingsSectionHeader({
   const Heading = headingAs;
   return (
     <div className={cn('flex flex-wrap items-start justify-between gap-3', className)}>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-[min(100%,10rem)]">
         <div className="flex items-center gap-2">
           {icon && (
             <span className="shrink-0 text-muted-foreground" aria-hidden="true">
@@ -64,7 +64,9 @@ export function SettingsSectionHeader({
         </div>
         {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
       </div>
-      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+      {actions && (
+        <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">{actions}</div>
+      )}
     </div>
   );
 }
@@ -90,17 +92,17 @@ export function SettingsControlRow({
   return (
     <div
       className={cn(
-        'flex items-center justify-between gap-4',
+        'flex flex-wrap items-center justify-between gap-x-4 gap-y-2',
         divided && 'border-t border-border pt-4',
         className,
       )}
       {...rest}
     >
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-[min(100%,10rem)]">
         <p className="font-medium text-foreground">{title}</p>
         {description && <p className="text-sm text-muted-foreground">{description}</p>}
       </div>
-      <div className="shrink-0">{control}</div>
+      <div className="max-w-full shrink-0">{control}</div>
     </div>
   );
 }

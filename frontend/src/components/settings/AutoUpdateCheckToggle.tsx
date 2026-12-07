@@ -46,11 +46,11 @@ export default function AutoUpdateCheckToggle({ disabled = false }: { disabled?:
             />
             <span
               className={`relative w-9 h-5 rounded-full transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-brand ${
-                enabled ? 'bg-brand' : 'bg-gray-300 dark:bg-input'
+                enabled ? 'bg-brand' : 'bg-gray-300 dark:bg-zinc-500'
               } ${!isDisabled ? '' : 'opacity-40 cursor-not-allowed'}`}
             >
               <span
-                className={`absolute top-0.5 start-0.5 w-4 h-4 bg-card rounded-full shadow transition-transform ${
+                className={`absolute top-0.5 start-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${
                   enabled ? 'translate-x-4 rtl:-translate-x-4' : ''
                 }`}
               />

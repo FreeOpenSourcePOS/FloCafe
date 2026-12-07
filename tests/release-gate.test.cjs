@@ -10,6 +10,7 @@ const {
   createCandidateManifest,
   findReleaseByTag,
   manifestSha256,
+  mapWithConcurrency,
   resolveTagCommit,
   verifyCandidateManifest,
 } = require('../scripts/release-gate/candidate-manifest.cjs');
@@ -718,6 +719,82 @@ jobs:
     }),
     /annotated signed tag/,
     'lightweight release tags must be rejected',
+  );
+
+  for (const invalidConcurrency of [0, -1, 1.5, Number.NaN]) {
+    await assert.rejects(
+      () => mapWithConcurrency([1, 2], invalidConcurrency, async (x) => x),
+      RangeError,
+      `mapWithConcurrency must reject invalid concurrency ${invalidConcurrency}`,
+    );
+  }
+  assert.deepEqual(
+    await mapWithConcurrency([], 2, async (x) => x),
+    [],
+    'mapWithConcurrency must return an empty array for empty input',
+  );
+  assert.deepEqual(
+    await mapWithConcurrency([10, 20, 30], 2, async (value, idx) => {
+      await new Promise((resolve) => setTimeout(resolve, (3 - idx) * 5));
+      return value * 2;
+    }),
+    [20, 40, 60],
+    'mapWithConcurrency must preserve input order regardless of completion order',
+  );
+  const started = [];
+  let releaseInFlight;
+  const inFlightGate = new Promise((resolve) => {
+    releaseInFlight = resolve;
+  });
+  await assert.rejects(
+    () =>
+      mapWithConcurrency([0, 1, 2, 3, 4, 5], 2, (item) => {
+        started.push(item);
+        if (item === 0) {
+          throw new Error('boom on item 0');
+        }
+        return inFlightGate.then(() => item);
+      }),
+    /boom on item 0/,
+    'mapWithConcurrency must surface the first worker failure',
+  );
+  releaseInFlight();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.deepEqual(
+    started,
+    [0],
+    'mapWithConcurrency must not start sibling or remaining items after a synchronous failure',
+  );
+
+  const asyncStarted = [];
+  let releaseSlowSibling;
+  const slowSiblingGate = new Promise((resolve) => {
+    releaseSlowSibling = resolve;
+  });
+  let triggerFailure;
+  const failureGate = new Promise((resolve) => {
+    triggerFailure = resolve;
+  });
+  const abortPromise = mapWithConcurrency([0, 1, 2, 3, 4], 2, async (item) => {
+    asyncStarted.push(item);
+    if (item === 0) {
+      await failureGate;
+      throw new Error('async boom on item 0');
+    }
+    if (item === 1) {
+      triggerFailure();
+      await slowSiblingGate;
+      return item;
+    }
+    return item;
+  });
+  await assert.rejects(() => abortPromise, /async boom on item 0/);
+  releaseSlowSibling();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.deepEqual(
+    asyncStarted,
+    [0, 1],
+    'mapWithConcurrency must stop sibling workers from pulling remaining items after an async failure',
   );
 
   console.log('✅ Release candidate manifest, channel, stable-Snap, retention, ordering, and #512-boundary contracts passed');

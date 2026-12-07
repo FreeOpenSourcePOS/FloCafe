@@ -229,13 +229,9 @@ function main() {
     return;
   }
 
-  const playwrightBin = path.join(
-    FRONTEND_DIR,
-    'node_modules',
-    '.bin',
-    process.platform === 'win32' ? 'playwright.cmd' : 'playwright',
-  );
+  const playwrightCli = path.join(FRONTEND_DIR, 'node_modules', '@playwright', 'test', 'cli.js');
   const args = [
+    playwrightCli,
     'test',
     '--config=playwright.config.ts',
     '--project=chromium',
@@ -262,11 +258,11 @@ function main() {
       (mode === 'tier' ? 'playwright-report/tier' : 'playwright-report/standard'),
   };
 
-  const result = spawnSync(playwrightBin, args, {
+  const result = spawnSync(process.execPath, args, {
     cwd: FRONTEND_DIR,
     stdio: 'inherit',
     env,
-    shell: process.platform === 'win32',
+    shell: false,
   });
 
   if (result.error) {

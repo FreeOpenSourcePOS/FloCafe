@@ -24,13 +24,22 @@ const SMARTSCREEN_STATUSES = new Set(['not-run', 'manual-not-run', 'not-applicab
 const DOWNLOAD_CONCURRENCY = 6;
 
 async function mapWithConcurrency(items, concurrency, worker) {
+  if (!Number.isInteger(concurrency) || concurrency < 1) {
+    throw new RangeError(`concurrency must be a positive integer (got ${concurrency})`);
+  }
   const results = new Array(items.length);
   let nextIndex = 0;
+  let failed = false;
   async function runWorker() {
-    while (nextIndex < items.length) {
+    while (!failed && nextIndex < items.length) {
       const currentIndex = nextIndex;
       nextIndex += 1;
-      results[currentIndex] = await worker(items[currentIndex], currentIndex);
+      try {
+        results[currentIndex] = await worker(items[currentIndex], currentIndex);
+      } catch (error) {
+        failed = true;
+        throw error;
+      }
     }
   }
   const workerCount = Math.min(concurrency, items.length);

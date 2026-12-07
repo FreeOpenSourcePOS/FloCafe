@@ -872,12 +872,28 @@ support ticket.
 
 ## Error taxonomy and correlation
 
-[`main/errors.ts`](../../main/errors.ts) gives every network operation a `FloErrorCode` and a
-`correlationId`.
+[`shared/error-recovery.ts`](../../shared/error-recovery.ts) declares `FloErrorCode` and the
+canonical plain-language error recovery registry; [`main/errors.ts`](../../main/errors.ts)
+re-exports `FloErrorCode` and adds backend error correlation helpers.
 
-- `FloErrorCode` is a template-literal union namespaced by subsystem: `print.`, `tax.`,
-  `migration.`, `backup.`, `cloud.`, and `update.`. A new subsystem adds a namespace rather than a
+- `FloErrorCode` combines the canonical `ErrorRecoveryCode` buckets (`db.locked`, `db.disk_full`,
+  `backup.pin_missing`, `backup.pin_invalid`, `backup.failed`, `print.tcp_timeout`,
+  `print.webusb_permission_revoked`, `print.offline`, `tls.cert_mismatch`,
+  `whatsapp.session_expired`, `update.signature_invalid`, `update.network_failed`,
+  `offline.mode_active`, `network.offline`, and `unknown`) with subsystem-namespaced
+  template-literal prefixes: `db.`, `print.`, `tax.`, `migration.`, `backup.`, `cloud.`, `update.`,
+  `tls.`, `whatsapp.`, `offline.`, and `network.`. A new subsystem adds a namespace rather than a
   new ad hoc string.
+- `ERROR_RECOVERY_REGISTRY` and `resolveErrorRecovery(errorOrCode, options?)` in
+  [`shared/error-recovery.ts`](../../shared/error-recovery.ts) are dependency-free and classify
+  structured error payloads, Axios rejections, and `FloErrorCode` values into localized
+  `errorRecovery.*` message keys (`titleKey`, `causeKey`, `nextStepKey`) and optional typed
+  recovery actions (`open-settings`, `open-diagnostics`, `open-printer-test`, `retry`) without
+  exposing stack traces, file paths, or PII.
+- [`frontend/src/lib/error-recovery-ui.ts`](../../frontend/src/lib/error-recovery-ui.ts) formats
+  resolved entries into localized views and actionable toasts (`formatErrorRecoveryView`,
+  `showErrorRecoveryToast`), failing closed on navigation buttons through `tenantCan()` and
+  `SETTINGS_PAGE_ENTRY_PERMISSIONS` in [`shared/permissions.ts`](../../shared/permissions.ts).
 - `correlationId()` returns a `randomUUID()`.
 - `correlatedError(code, message, cause?)` builds an error named `FloOperationError` carrying the
   code, the correlation id, and optionally the cause.
@@ -901,4 +917,5 @@ npm run test:cloud-live-reports
 npm run test:integrations
 npm run test:recovery-cloud   # includes tests/cloud-deletion-recovery.test.ts
 npm run test:gateway
+npm run test:error-recovery
 ```

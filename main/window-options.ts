@@ -41,6 +41,52 @@ export function resolveTitleBarMode(probe: {
   return 'native-overlay';
 }
 
+/** Returns true when Electron should launch without stealing desktop focus. */
+export function isBackgroundLaunch(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.FLOCAFE_BACKGROUND_LAUNCH === '1';
+}
+
+export interface WindowRevealTarget {
+  isMinimized?: () => boolean;
+  restore?: () => void;
+  show: () => void;
+  showInactive?: () => void;
+  focus: () => void;
+  webContents?: { focus?: () => void };
+}
+
+/** Shows the main window, avoiding focus steal when FLOCAFE_BACKGROUND_LAUNCH=1. */
+export function revealMainWindow(
+  win: WindowRevealTarget,
+  backgroundLaunch: boolean = isBackgroundLaunch(),
+): void {
+  if (backgroundLaunch) {
+    if (typeof win.showInactive === 'function') {
+      win.showInactive();
+    }
+    return;
+  }
+  if (typeof win.isMinimized === 'function' && win.isMinimized()) {
+    win.restore?.();
+  }
+  win.show();
+  win.focus();
+  win.webContents?.focus?.();
+}
+
+/** Hides the macOS Dock icon during background launches so the app does not activate. */
+export function applyBackgroundLaunchAppPolicy(
+  electronApp: { dock?: { hide?: () => void } },
+  platform: NodeJS.Platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  if (!isBackgroundLaunch(env)) return false;
+  if (platform === 'darwin') {
+    electronApp.dock?.hide?.();
+  }
+  return true;
+}
+
 export function createMainWindow(
   BrowserWindowConstructor: BrowserWindowConstructor,
   preload: string,
@@ -48,6 +94,7 @@ export function createMainWindow(
   isDarkOrTitleBarMode: boolean | TitleBarMode = false,
   titleBarModeOrOptions?: TitleBarMode | Partial<BrowserWindowConstructorOptions>,
   options?: Partial<BrowserWindowConstructorOptions>,
+  env: NodeJS.ProcessEnv = process.env,
 ): BrowserWindow {
   const isDark = typeof isDarkOrTitleBarMode === 'boolean' ? isDarkOrTitleBarMode : false;
   const resolvedTitleBarMode: TitleBarMode =
@@ -63,6 +110,7 @@ export function createMainWindow(
   // Merge webPreferences instead of replacing it, so overriding one preference
   // cannot drop the generated preload or the isolation settings it enables.
   const { webPreferences: webPreferencesOverrides, ...windowOptions } = resolvedOptions ?? {};
+  const backgroundLaunch = isBackgroundLaunch(env);
   return new BrowserWindowConstructor({
     name: 'flo-main',
     windowStatePersistence: true,
@@ -90,6 +138,7 @@ export function createMainWindow(
     },
     show: false,
     ...windowOptions,
+    ...(backgroundLaunch ? { show: false } : {}),
   });
 }
 
@@ -134,12 +183,16 @@ export function applyWindowControlAction(
   return { success: true };
 }
 
-export function getPopupWindowOptions(isBlank: boolean): BrowserWindowConstructorOptions {
+export function getPopupWindowOptions(
+  isBlank: boolean,
+  env: NodeJS.ProcessEnv = process.env,
+): BrowserWindowConstructorOptions {
   return {
     width: isBlank ? 800 : 1280,
     height: isBlank ? 600 : 800,
     title: isBlank ? 'Print Receipt' : 'Flo - Kitchen Display',
     autoHideMenuBar: isBlank,
+    ...(isBackgroundLaunch(env) ? { show: false } : {}),
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -148,11 +201,14 @@ export function getPopupWindowOptions(isBlank: boolean): BrowserWindowConstructo
   };
 }
 
-export function getKdsWindowOptions(): BrowserWindowConstructorOptions {
+export function getKdsWindowOptions(
+  env: NodeJS.ProcessEnv = process.env,
+): BrowserWindowConstructorOptions {
   return {
     width: 1200,
     height: 800,
     title: 'Flo - Kitchen Display',
+    ...(isBackgroundLaunch(env) ? { show: false } : {}),
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -161,8 +217,11 @@ export function getKdsWindowOptions(): BrowserWindowConstructorOptions {
   };
 }
 
-export function createKdsWindow(BrowserWindowConstructor: BrowserWindowConstructor): BrowserWindow {
-  return new BrowserWindowConstructor(getKdsWindowOptions());
+export function createKdsWindow(
+  BrowserWindowConstructor: BrowserWindowConstructor,
+  env: NodeJS.ProcessEnv = process.env,
+): BrowserWindow {
+  return new BrowserWindowConstructor(getKdsWindowOptions(env));
 }
 
 type LocalWindowUrlChecker = (rawUrl: string, port: number, localIp?: string) => boolean;

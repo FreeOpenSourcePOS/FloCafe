@@ -111,12 +111,15 @@ import {
 } from './updater-shutdown';
 import { clearStaleRenderCachesOnVersionChange } from './startup-cache';
 import {
+  applyBackgroundLaunchAppPolicy,
   attachChildWindowLifecycleGuards,
   createLocalWindowOpenHandler,
   createMainWindow,
   createMainWindowWillNavigateHandler,
   createMainWindowWillRedirectHandler,
+  isBackgroundLaunch,
   resolveTitleBarMode,
+  revealMainWindow,
   type TitleBarMode,
 } from './window-options';
 import { registerDirectUpdateIpcHandlers } from './update-ipc';
@@ -616,10 +619,7 @@ function showMainWindow(expectedWindow?: BrowserWindow): boolean {
   // Native E2E drives the real app without popping a window on the developer's
   // desktop; the renderer keeps running unthrottled (see createWindow).
   if (process.env.FLO_E2E_HIDDEN_WINDOW === '1') return true;
-  if (mainWindow.isMinimized()) mainWindow.restore();
-  mainWindow.show();
-  mainWindow.focus();
-  mainWindow.webContents.focus();
+  revealMainWindow(mainWindow);
   void closeStatusWhenSeen(WELCOME_VISIBLE_MS);
   return true;
 }
@@ -911,7 +911,7 @@ function createWindow(): void {
   mainWindow.once('ready-to-show', () => {
     // The native E2E harness drives the app through Playwright from a window it
     // never shows, so it must not spawn DevTools on the developer's desktop.
-    if (isDev && process.env.FLO_E2E_HIDDEN_WINDOW !== '1') {
+    if (isDev && process.env.FLO_E2E_HIDDEN_WINDOW !== '1' && !isBackgroundLaunch()) {
       mainWindow?.webContents.openDevTools();
     }
   });
@@ -1945,6 +1945,7 @@ async function initialize(): Promise<void> {
 }
 
 app.whenReady().then(() => {
+  applyBackgroundLaunchAppPolicy(app);
   initializationPromise = initialize();
   void initializationPromise.then(
     () => {

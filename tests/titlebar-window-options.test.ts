@@ -13,13 +13,18 @@ import {
   TITLE_BAR_OVERLAY_COLORS,
 } from '../main/title-bar-theme';
 import {
+  applyBackgroundLaunchAppPolicy,
   applyWindowControlAction,
   attachChildWindowLifecycleGuards,
   createKdsWindow,
   createLocalWindowOpenHandler,
   createMainWindow,
   createMainWindowWillRedirectHandler,
+  getKdsWindowOptions,
+  getPopupWindowOptions,
+  isBackgroundLaunch,
   resolveTitleBarMode,
+  revealMainWindow,
 } from '../main/window-options';
 
 class FakeBrowserWindow {
@@ -475,3 +480,103 @@ assert.equal(
 );
 assert.equal(appendThemeQueryParam('not a url', true), 'not a url');
 console.log('Theme-mode helpers (gh-513) resolve, validate, and rewrite URLs.');
+
+// ── Background launch (FLOCAFE_BACKGROUND_LAUNCH=1) ──────────────────────────
+
+assert.equal(isBackgroundLaunch({}), false);
+assert.equal(isBackgroundLaunch({ FLOCAFE_BACKGROUND_LAUNCH: '0' }), false);
+assert.equal(isBackgroundLaunch({ FLOCAFE_BACKGROUND_LAUNCH: 'true' }), false);
+assert.equal(isBackgroundLaunch({ FLOCAFE_BACKGROUND_LAUNCH: '1' }), true);
+
+const bgEnv = { FLOCAFE_BACKGROUND_LAUNCH: '1' };
+const bgMainWindow = createMainWindow(
+  FakeBrowserWindow as any,
+  '/tmp/preload.js',
+  'darwin',
+  false,
+  'native-overlay',
+  { show: true, width: 1280 },
+  bgEnv,
+);
+assert.equal(
+  bgMainWindow.options.show,
+  false,
+  'FLOCAFE_BACKGROUND_LAUNCH=1 must force show: false even when options pass show: true',
+);
+assert.equal(bgMainWindow.options.width, 1280);
+
+const normalMainShowOverride = createMainWindow(
+  FakeBrowserWindow as any,
+  '/tmp/preload.js',
+  'darwin',
+  false,
+  'native-overlay',
+  { show: true },
+  {},
+);
+assert.equal(normalMainShowOverride.options.show, true);
+
+assert.equal(getKdsWindowOptions(bgEnv).show, false);
+assert.equal('show' in getKdsWindowOptions({}), false);
+assert.equal(getPopupWindowOptions(true, bgEnv).show, false);
+assert.equal('show' in getPopupWindowOptions(true, {}), false);
+
+const bgKdsWindow = createKdsWindow(FakeBrowserWindow as any, bgEnv);
+assert.equal(bgKdsWindow.options.show, false);
+
+const revealLog: string[] = [];
+const fakeRevealWindow = {
+  minimized: true,
+  isMinimized() {
+    return this.minimized;
+  },
+  restore() {
+    revealLog.push('restore');
+  },
+  show() {
+    revealLog.push('show');
+  },
+  showInactive() {
+    revealLog.push('showInactive');
+  },
+  focus() {
+    revealLog.push('focus');
+  },
+  webContents: {
+    focus() {
+      revealLog.push('webContents.focus');
+    },
+  },
+};
+
+revealMainWindow(fakeRevealWindow, true);
+assert.deepEqual(
+  revealLog,
+  ['showInactive'],
+  'background launch must reveal with showInactive() without restoring or focusing',
+);
+
+revealLog.length = 0;
+revealMainWindow(fakeRevealWindow, false);
+assert.deepEqual(
+  revealLog,
+  ['restore', 'show', 'focus', 'webContents.focus'],
+  'normal launch must preserve restore + show + focus behavior',
+);
+
+let dockHideCalls = 0;
+const fakeApp = {
+  dock: {
+    hide() {
+      dockHideCalls += 1;
+    },
+  },
+};
+assert.equal(applyBackgroundLaunchAppPolicy(fakeApp, 'darwin', {}), false);
+assert.equal(dockHideCalls, 0);
+assert.equal(applyBackgroundLaunchAppPolicy(fakeApp, 'linux', bgEnv), true);
+assert.equal(dockHideCalls, 0, 'dock.hide() is macOS-only');
+assert.equal(applyBackgroundLaunchAppPolicy(fakeApp, 'darwin', bgEnv), true);
+assert.equal(dockHideCalls, 1, 'FLOCAFE_BACKGROUND_LAUNCH=1 hides macOS dock icon');
+
+console.log('FLOCAFE_BACKGROUND_LAUNCH=1 window and dock behavior verified.');

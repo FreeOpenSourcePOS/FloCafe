@@ -61,6 +61,7 @@ Contracts a caller must satisfy. Looked up, not read through.
 | [merchant-print-templates.md](reference/merchant-print-templates.md) | The merchant receipt-template wire contract, validation, and trust model. |
 | [print-templates-compliance.md](reference/print-templates-compliance.md) | The `escpos-line-template-v1` authoring contract used by signed tax packs. |
 | [daily-sales-export.md](reference/daily-sales-export.md) | The owner-only accounting export, its reconciliation identities, and file formats. |
+| [STYLEGUIDE.md](STYLEGUIDE.md) | Tailwind v4 and shadcn/ui tokens, touch-target minimums, `tabular-nums`, RTL conventions, and `FLOCAFE_BACKGROUND_LAUNCH=1`. |
 | [translation-terminology.md](reference/translation-terminology.md) | Script-level contracts a translation must not violate, and POS terminology. |
 
 ## Guides

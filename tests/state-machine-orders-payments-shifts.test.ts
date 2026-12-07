@@ -182,6 +182,8 @@ async function main() {
   });
   seedTable(db(), 'tbl-sm-1', 11);
   seedTable(db(), 'tbl-sm-2', 12);
+  seedTable(db(), 'tbl-sm-3', 13);
+  seedTable(db(), 'tbl-sm-4', 14);
 
   // Scheduled order release skips refunded & void_adjustment items and excludes them from KOT printing
   console.log('Running scheduled release terminal-item & KOT checks...');
@@ -268,9 +270,10 @@ async function main() {
   // Terminal order guards on bill generate, split-check, and charges
   console.log('Running terminal order guards on bills routes...');
   {
-    // (a) Cancelled order with existing bill: POST /api/bills/generate returns existing untouched
+    // (a) Cancelled dine-in order with existing bill: POST /api/bills/generate returns existing untouched
     const ord = await call('POST', '/api/orders', {
-      type: 'takeaway',
+      type: 'dine_in',
+      table_id: 'tbl-sm-3',
       items: [{ product_id: 'prod-sm-1', quantity: 1 }],
     });
     assertEqualOrThrow(ord.status, 201, 'SM-2a: create order');
@@ -295,7 +298,7 @@ async function main() {
     );
     assertEqualOrThrow(billAfter.total, 100, 'SM-2a: cancelled order bill total NOT mutated');
 
-    // (b) Split-check rejected on cancelled order
+    // (b) Split-check rejected on cancelled dine-in order
     const splitCancelled = await call('POST', `/api/bills/${billId}/split-check`, {
       checks: [
         { label: 'Guest 1', amount: 50 },
@@ -304,9 +307,10 @@ async function main() {
     });
     assertEqualOrThrow(splitCancelled.status, 409, 'SM-2b: split-check on cancelled returns 409');
 
-    // (c) Completed order: split-check and PATCH /charges both rejected with 409
+    // (c) Completed dine-in order: split-check and PATCH /charges both rejected with 409
     const ord2 = await call('POST', '/api/orders', {
-      type: 'takeaway',
+      type: 'dine_in',
+      table_id: 'tbl-sm-4',
       items: [{ product_id: 'prod-sm-1', quantity: 2 }],
     });
     const bill2 = await call('POST', '/api/bills/generate', { order_id: ord2.body.order.id });
@@ -322,9 +326,14 @@ async function main() {
 
     const patchCharges = await call('PATCH', `/api/bills/${bill2.body.bill.id}/charges`, {
       charge_id: 'service_charge',
-      action: 'waive',
+      waived: true,
     });
     assertEqualOrThrow(patchCharges.status, 409, 'SM-2c: PATCH charges on completed returns 409');
+    assertEqualOrThrow(
+      patchCharges.body.error,
+      'Charges cannot be changed on a completed order',
+      'SM-2c: PATCH charges reports completed-order rejection',
+    );
   }
 
   // Active order with paid bill rejects item/discount mutations & paid dine-in rejects convert-to-takeaway
@@ -842,6 +851,60 @@ async function main() {
       'pending_review',
       'gateway replay does not expire existing paid channel order',
     );
+
+    // Duplicate hosted pay_now replay against a live order with a pending manual payment does not expire it
+    const gwManualMethod = manual.saveManualMethod({
+      name: 'Manual Gateway Guard',
+      instructions: 'Send transfer',
+      enabled: true,
+    });
+    const gwManualId = `gw-manual-dup-${Date.now()}`;
+    const manualInitial = await gwConnector.handle({
+      id: 'req-gw-m1',
+      type: 'order.submit',
+      payload: {
+        gateway_order_id: gwManualId,
+        source: 'qr',
+        order_type: 'takeaway',
+        customer: { name: 'Manual Guest' },
+        items: [{ product_id: 'prod-sm-1', quantity: 1 }],
+        payment_intent: 'pay_now',
+        manual_method_id: gwManualMethod.id,
+      },
+    });
+    assertOrThrow(Boolean(manualInitial.manual_payment), 'initial manual gateway submit succeeds');
+    const gwManualOrder = one(
+      'SELECT id FROM channel_orders WHERE gateway_order_id = ?',
+      gwManualId,
+    );
+    await expectErrorCode(
+      () =>
+        gwConnector.handle({
+          id: 'req-gw-m2',
+          type: 'order.submit',
+          payload: {
+            gateway_order_id: gwManualId,
+            source: 'qr',
+            order_type: 'takeaway',
+            customer: { name: 'Manual Guest' },
+            items: [{ product_id: 'prod-sm-1', quantity: 1 }],
+            payment_intent: 'pay_now',
+          },
+        }),
+      409,
+      'duplicate hosted pay_now against pending manual payment returns 409',
+    );
+    assertEqualOrThrow(
+      one('SELECT status FROM channel_orders WHERE id = ?', gwManualOrder.id).status,
+      'pending_review',
+      'duplicate hosted pay_now does not expire live order with pending manual payment',
+    );
+    assertEqualOrThrow(
+      one('SELECT status FROM online_payment_attempts WHERE channel_order_id = ?', gwManualOrder.id)
+        .status,
+      'pending',
+      'duplicate hosted pay_now leaves active manual payment attempt pending',
+    );
   }
 
   // Manual payment & channel-order cross-provider & stale closeAttempt guards
@@ -1094,6 +1157,25 @@ async function main() {
       ) >= 1,
       'refund during accept records online_payment.mismatch audit entry',
     );
+
+    // confirmManualPayment and declineManualPayment reject with 409 in_progress during active acceptChannelOrder
+    const ordInProg = (await receiveQrOrder()).order;
+    await manual.startManualPayment(ordInProg.id, method.id);
+    manual.claimManualPayment(ordInProg.gateway_order_id, 'TXN-INPROG');
+    const pendingAccept = channel.acceptChannelOrder(ordInProg.id, { userId: owner.userId });
+    const confirmInProgErr = await expectErrorCode(
+      () => manual.confirmManualPayment(ordInProg.id, { userId: owner.userId, request: {} as any }),
+      409,
+      'confirmManualPayment rejects while acceptChannelOrder is in flight',
+    );
+    assertEqualOrThrow(confirmInProgErr.code, 'in_progress', 'confirm in_progress error code');
+    const declineInProgErr = await expectErrorCode(
+      async () => manual.declineManualPayment(ordInProg.id, owner.userId),
+      409,
+      'declineManualPayment rejects while acceptChannelOrder is in flight',
+    );
+    assertEqualOrThrow(declineInProgErr.code, 'in_progress', 'decline in_progress error code');
+    await pendingAccept;
   }
 
   // Prior-day cash closure opening_float never leaks into today's open shift

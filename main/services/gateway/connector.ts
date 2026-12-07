@@ -540,8 +540,10 @@ export class GatewayConnector {
                 if (duplicate && hasBlockingPaymentAttempt(order.id, { includePending: false })) {
                   return null;
                 }
-                // The customer is told it failed, so no live order may remain for staff to prepare.
-                expireChannelOrder(order.id);
+                if (!duplicate) {
+                  // The customer is told it failed, so no live order may remain for staff to prepare.
+                  expireChannelOrder(order.id);
+                }
                 throw new ChannelOrderError(409, 'pay_now_unavailable', 'Pay now is unavailable');
               });
           if (!checkout) {

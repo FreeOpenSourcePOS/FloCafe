@@ -908,8 +908,9 @@ async function main() {
       'probeTls fails closed on bracketed IPv6 literal',
     );
 
-    // checkDomain exercises the matchedViaPublicIps TLS pinning branch end-to-end.
-    const pinnedDomainResult = await checkDomain({ ...probeStore, domain: 'apex.invalid' }, cfg, {
+    // checkDomain exercises the matchedViaPublicIps TLS pinning branch against both
+    // a public IP outside GATEWAY_PUBLIC_IPS (rejected) and a matching pinned IP (accepted).
+    const apexResolver = {
       resolveCname: async () => {
         throw new Error('ENODATA');
       },
@@ -918,21 +919,77 @@ async function main() {
       resolve6: async () => {
         throw new Error('ENODATA');
       },
-    });
+    };
+    let rejectedLookupError: Error | null = null;
+    const reboundResult = await checkDomain(
+      { ...probeStore, domain: 'apex.example.test' },
+      cfg,
+      apexResolver,
+      probeTls,
+      {
+        dnsLookup: (_host: string, _opts: Record<string, unknown>, cb: any) =>
+          cb(null, [{ address: '1.1.1.1', family: 4 }]),
+        probeWithLookup: (domain: string, lookup: any) =>
+          new Promise<boolean>((resolve) => {
+            lookup(domain, { all: true }, (err: Error | null) => {
+              rejectedLookupError = err;
+              resolve(err === null);
+            });
+          }),
+      },
+    );
     assertEqualOrThrow(
-      pinnedDomainResult.dns,
+      reboundResult.dns,
       'ok',
       'checkDomain accepts apex domain pointing at GATEWAY_PUBLIC_IPS',
     );
-    assertEqualOrThrow(
-      pinnedDomainResult.tls,
-      'pending',
-      'checkDomain matchedViaPublicIps TLS probe fails closed when target cannot verify',
+    assertOrThrow(
+      rejectedLookupError instanceof Error,
+      'checkDomain TLS pinning rejects public IP outside GATEWAY_PUBLIC_IPS',
     );
     assertEqualOrThrow(
-      pinnedDomainResult.detail,
+      reboundResult.tls,
+      'pending',
+      'checkDomain reports tls=pending when pinned TLS lookup rejects unpinned public IP',
+    );
+    assertEqualOrThrow(
+      reboundResult.detail,
       'tls_pending',
-      'checkDomain reports tls_pending when pinned TLS probe fails',
+      'checkDomain reports tls_pending when pinned TLS lookup fails',
+    );
+
+    let acceptedAddresses: Array<{ address: string; family: number }> = [];
+    const matchingResult = await checkDomain(
+      { ...probeStore, domain: 'apex.example.test' },
+      cfg,
+      apexResolver,
+      probeTls,
+      {
+        dnsLookup: (_host: string, _opts: Record<string, unknown>, cb: any) =>
+          cb(null, [{ address: '93.184.216.34', family: 4 }]),
+        probeWithLookup: (domain: string, lookup: any) =>
+          new Promise<boolean>((resolve) => {
+            lookup(domain, { all: true }, (err: Error | null, addresses: any) => {
+              if (!err && Array.isArray(addresses)) acceptedAddresses = addresses;
+              resolve(err === null);
+            });
+          }),
+      },
+    );
+    assertEqualOrThrow(
+      matchingResult.tls,
+      'ok',
+      'checkDomain TLS pinning accepts matching GATEWAY_PUBLIC_IPS address',
+    );
+    assertEqualOrThrow(
+      matchingResult.detail,
+      null,
+      'checkDomain clears detail when pinned TLS probe succeeds',
+    );
+    assertEqualOrThrow(
+      acceptedAddresses.map((entry) => entry.address).join(','),
+      '93.184.216.34',
+      'checkDomain pinned TLS lookup returns the configured gateway IP',
     );
 
     // Non-canonical IPv6 entries in GATEWAY_PUBLIC_IPS match RFC 5952 canonical DNS/lookup results.

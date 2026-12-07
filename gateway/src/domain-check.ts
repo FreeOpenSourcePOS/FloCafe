@@ -6,6 +6,7 @@ import {
   canonicalizeIpAddress,
   createPublicAddressChecker,
   createPublicLookupGuard,
+  type DnsLookupAll,
   type LookupAddressEntry,
 } from '../../shared/public-address';
 import type { GatewayConfig } from './config';
@@ -36,13 +37,18 @@ export const isPublicProbeAddress = createPublicAddressChecker({
   isIP: net.isIP,
 });
 
+const systemDnsLookup: DnsLookupAll = (hostname, options, cb) =>
+  dns.lookup(hostname, options as dns.LookupAllOptions, (err, addresses) =>
+    cb(err, addresses as LookupAddressEntry[]),
+  );
+
 /** Rejects non-public addresses (and unpinned IPs when provided) before opening a TLS probe. */
-export function createSafeTlsLookup(allowedIps?: readonly string[]): net.LookupFunction {
+export function createSafeTlsLookup(
+  allowedIps?: readonly string[],
+  baseLookup: DnsLookupAll = systemDnsLookup,
+): net.LookupFunction {
   return createPublicLookupGuard({
-    lookup: (hostname, options, cb) =>
-      dns.lookup(hostname, options as dns.LookupAllOptions, (err, addresses) =>
-        cb(err, addresses as LookupAddressEntry[]),
-      ),
+    lookup: baseLookup,
     isPublicAddress: isPublicProbeAddress,
     allowedIps,
     createError: () => new Error('TLS probe target resolved to a disallowed address'),
@@ -126,6 +132,10 @@ export async function checkDomain(
   config: GatewayConfig,
   resolver: Resolver = systemResolver,
   probe: TlsProbe = probeTls,
+  options?: {
+    dnsLookup?: DnsLookupAll;
+    probeWithLookup?: (domain: string, lookup: net.LookupFunction) => Promise<boolean>;
+  },
 ): Promise<DomainChecks> {
   // A free name sits under the operator's own wildcard record, so only the certificate is checked.
   const operatorName = config.freeDomain && store.domain.endsWith(`.${config.freeDomain}`);
@@ -135,9 +145,13 @@ export async function checkDomain(
   if (dnsResult.state !== 'ok') {
     return { dns: dnsResult.state, tls: 'unknown', detail: dnsResult.detail };
   }
+  const runProbeWithLookup = options?.probeWithLookup ?? probeTlsWithLookup;
   const secure =
     probe === probeTls && dnsResult.matchedViaPublicIps && config.publicIps.length > 0
-      ? await probeTlsWithLookup(store.domain, createSafeTlsLookup(config.publicIps))
+      ? await runProbeWithLookup(
+          store.domain,
+          createSafeTlsLookup(config.publicIps, options?.dnsLookup),
+        )
       : await probe(store.domain);
   return { dns: 'ok', tls: secure ? 'ok' : 'pending', detail: secure ? null : 'tls_pending' };
 }

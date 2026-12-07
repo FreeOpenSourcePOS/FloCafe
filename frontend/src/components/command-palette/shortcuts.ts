@@ -1,0 +1,140 @@
+import { hasOpenBlockingDialog } from '@/lib/onboarding';
+import { normalizePathname } from '@/lib/utils';
+
+export interface CommandPaletteKeyEventLike {
+  key?: string;
+  code?: string;
+  keyCode?: number;
+  ctrlKey?: boolean;
+  metaKey?: boolean;
+  altKey?: boolean;
+  shiftKey?: boolean;
+  repeat?: boolean;
+  isComposing?: boolean;
+  defaultPrevented?: boolean;
+}
+
+export interface CommandPaletteShortcutContext {
+  pathname: string | null | undefined;
+  isOpen: boolean;
+  hasBlockingDialog: boolean;
+  hasSettingsSearchInput?: boolean;
+}
+
+export type CommandPaletteShortcutMatch = 'toggle-j' | 'toggle-k' | null;
+
+/**
+ * Determines whether a keydown event should open or close the Global Command Palette.
+ *
+ * - Cmd/Ctrl+J opens/toggles on every dashboard route (including /pos and /settings).
+ * - Cmd/Ctrl+K opens/toggles outside /pos (and defers to /settings inline search when present)
+ *   so POS product search (/pos Cmd/Ctrl+K and /) and Settings search never regress.
+ */
+export function matchCommandPaletteShortcut(
+  event: CommandPaletteKeyEventLike,
+  context: CommandPaletteShortcutContext,
+): CommandPaletteShortcutMatch {
+  if (event.defaultPrevented || event.repeat || event.isComposing || event.keyCode === 229) {
+    return null;
+  }
+
+  const hasPrimaryModifier = Boolean(event.metaKey || event.ctrlKey);
+  if (!hasPrimaryModifier || event.altKey || event.shiftKey) {
+    return null;
+  }
+
+  const key = (event.key ?? '').toLowerCase();
+  const normalizedPath = normalizePathname(context.pathname);
+
+  if (key === 'j') {
+    if (!context.isOpen && context.hasBlockingDialog) {
+      return null;
+    }
+    return 'toggle-j';
+  }
+
+  if (key === 'k') {
+    if (normalizedPath === '/pos') {
+      return null;
+    }
+    if (!context.isOpen && normalizedPath === '/settings' && context.hasSettingsSearchInput) {
+      return null;
+    }
+    if (!context.isOpen && context.hasBlockingDialog) {
+      return null;
+    }
+    return 'toggle-k';
+  }
+
+  return null;
+}
+
+export function resolveShortcutContext(
+  pathname: string | null | undefined,
+  isOpen: boolean,
+  doc: Document | null | undefined,
+): CommandPaletteShortcutContext {
+  const hasSettingsSearchInput = Boolean(
+    doc &&
+    typeof doc.querySelector === 'function' &&
+    doc.querySelector('[data-testid="settings-search-input"]'),
+  );
+  return {
+    pathname,
+    isOpen,
+    hasBlockingDialog: isOpen ? false : hasOpenBlockingDialog(doc),
+    hasSettingsSearchInput,
+  };
+}
+
+export interface FocusableElementLike {
+  isConnected?: boolean;
+  tagName?: string;
+  hasAttribute?: (name: string) => boolean;
+  getAttribute?: (name: string) => string | null;
+  focus?: (options?: { preventScroll?: boolean }) => void;
+}
+
+/** Captures the active element prior to opening the palette so focus can be restored on dismiss. */
+export function captureFocusTarget(
+  doc: { activeElement?: unknown } | null | undefined,
+): FocusableElementLike | null {
+  const active = doc?.activeElement as FocusableElementLike | null | undefined;
+  if (!active || typeof active.focus !== 'function') {
+    return null;
+  }
+  const tag = active.tagName?.toUpperCase();
+  if (tag === 'BODY' || tag === 'HTML') {
+    return null;
+  }
+  return active;
+}
+
+function isElementFocusable(el: FocusableElementLike): boolean {
+  if (el.isConnected === false) return false;
+  if (el.hasAttribute?.('disabled') || el.hasAttribute?.('inert') || el.hasAttribute?.('hidden')) {
+    return false;
+  }
+  if (el.getAttribute?.('aria-hidden') === 'true') {
+    return false;
+  }
+  return typeof el.focus === 'function';
+}
+
+/** Restores keyboard focus to the element captured before opening, if still connected and focusable. */
+export function restoreFocusTarget(target: FocusableElementLike | null | undefined): boolean {
+  if (!target || !isElementFocusable(target)) {
+    return false;
+  }
+  try {
+    target.focus?.({ preventScroll: true });
+    return true;
+  } catch {
+    try {
+      target.focus?.();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}

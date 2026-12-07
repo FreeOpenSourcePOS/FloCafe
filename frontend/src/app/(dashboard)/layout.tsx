@@ -24,6 +24,7 @@ import { SupportFloCafeButton, SupportFloCafeHost } from '@/components/support/S
 import { SoundAlertCenter } from '@/components/sound/SoundAlertCenter';
 import { soundTransport } from '@/lib/sound/client';
 import AiAssistantPanel from '@/components/ai/AiAssistantPanel';
+import CommandPalette from '@/components/command-palette/CommandPalette';
 import { TourHost } from '@/components/tour/TourHost';
 
 function useIdleAutoLock(): void {
@@ -142,6 +143,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         {!isPos && <ProductAnalyticsDialog />}
         <DiagnosticsPromptCard />
         <ConnectPairingPrompt />
+        <CommandPalette />
         <TourHost />
       </SidebarProvider>
     </AuthGuard>

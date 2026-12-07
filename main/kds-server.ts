@@ -38,7 +38,7 @@ import {
   UNRELEASED_KDS_ORDER_ITEM_ERROR,
 } from './db';
 import { checkKdsWebSocketAdmission, setupKdsWebSocket, notifyKdsUpdate } from './services/kds';
-import { setKdsPort } from './server-state';
+import { getAppVersion, setKdsPort } from './server-state';
 import { reconcileActiveOrderStatusFromItems, recordItemStatusChange } from './services/orders';
 import { getJWTSecret } from './security/jwt-secret';
 import { asyncHandler } from './middleware/async-handler';
@@ -229,7 +229,7 @@ export function startKdsServer(): Promise<void> {
         status: 'ok',
         service: 'Flo KDS Server',
         demo: isDemoMode(),
-        version: '1.0.0',
+        version: getAppVersion(),
         timestamp: new Date().toISOString(),
       });
     });
@@ -316,7 +316,7 @@ export function startKdsServer(): Promise<void> {
 
         const email = normalizeEmail(req.body?.email);
         const { password } = req.body || {};
-        if (!email || !password) {
+        if (!email || typeof password !== 'string' || !password) {
           return res.status(400).json({ error: 'Email and password required' });
         }
 
@@ -326,7 +326,15 @@ export function startKdsServer(): Promise<void> {
         const user = db
           .prepare('SELECT * FROM users WHERE email = ? AND is_active = 1')
           .get(email) as any;
-        if (!user || !bcrypt.compareSync(password, user.password)) {
+        let passwordMatches = false;
+        if (user) {
+          try {
+            passwordMatches = bcrypt.compareSync(password, user.password);
+          } catch {
+            passwordMatches = false;
+          }
+        }
+        if (!user || !passwordMatches) {
           const attemptsRemaining = incrementFailedLogin(ip);
           recordPasswordLogin('failure', user?.id ?? null, {
             attempts_remaining: attemptsRemaining,
@@ -1066,6 +1074,11 @@ export function startKdsServer(): Promise<void> {
       }
     });
 
+    // Ensure unknown /api/* paths return structured JSON 404 before static SPA fallback.
+    app.use('/api', (_req: Request, res: Response) => {
+      res.status(404).json({ error: 'Not found' });
+    });
+
     // ── Serve static files ────────────────────────────────────────────
     const staticDir = getStaticDir();
     if (staticDir) {
@@ -1118,10 +1131,33 @@ export function startKdsServer(): Promise<void> {
     }
 
     // ── Error handler ────────────────────────────────────────────────
-    app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
-      console.error('[KDS Server] Error:', err);
-      res.status(500).json({ error: 'Internal server error' });
-    });
+    app.use(
+      (
+        err: Error & { status?: number; type?: string },
+        _req: Request,
+        res: Response,
+        _next: NextFunction,
+      ) => {
+        if (err.type === 'entity.parse.failed') {
+          res.status(400).json({ error: 'Malformed JSON request body' });
+          return;
+        }
+        if (err.type === 'entity.too.large') {
+          res.status(413).json({ error: 'Request body is too large.' });
+          return;
+        }
+        const status =
+          typeof err.status === 'number' && err.status >= 400 && err.status < 500
+            ? err.status
+            : 500;
+        if (status >= 500) {
+          console.error('[KDS Server] Error:', err);
+        }
+        res
+          .status(status)
+          .json({ error: status >= 500 ? 'Internal server error' : err.message || 'Client error' });
+      },
+    );
 
     const baseKdsPort = parseInt(process.env.KDS_PORT || '3002', 10);
     let currentKdsPort = baseKdsPort;

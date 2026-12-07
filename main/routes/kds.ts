@@ -127,7 +127,10 @@ router.get('/orders', requireKdsEnabled, (req: Request, res: Response) => {
       return res.status(403).json({ error: 'User account is not active' });
     if (hasStationAssignments && userStationIds.length === 0)
       return res.status(403).json({ error: 'No active kitchen station is assigned to this user' });
-    const stationId = req.query.station_id as string;
+    if (req.query.station_id !== undefined && typeof req.query.station_id !== 'string') {
+      return res.status(400).json({ error: 'station_id must be a single string value' });
+    }
+    const stationId = req.query.station_id || '';
     if (
       stationId &&
       !db.prepare('SELECT 1 FROM kitchen_stations WHERE id = ? AND is_active = 1').get(stationId)
@@ -391,7 +394,10 @@ router.get('/display', requireKdsEnabled, (req: Request, res: Response) => {
       return res.status(403).json({ error: 'User account is not active' });
     if (hasStationAssignments && userStationIds.length === 0)
       return res.status(403).json({ error: 'No active kitchen station is assigned to this user' });
-    const stationId = req.query.station_id as string;
+    if (req.query.station_id !== undefined && typeof req.query.station_id !== 'string') {
+      return res.status(400).json({ error: 'station_id must be a single string value' });
+    }
+    const stationId = req.query.station_id || '';
 
     if (!stationId) {
       return res.status(400).json({ error: 'station_id is required' });

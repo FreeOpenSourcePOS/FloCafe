@@ -34,7 +34,7 @@ Module._load = function (request, _parent, _isMain) {
       app: {
         isPackaged: true,
         getPath: () => demoDir,
-        getVersion: () => '3.12.88',
+        getVersion: () => require('../../package.json').version,
       },
     };
   }

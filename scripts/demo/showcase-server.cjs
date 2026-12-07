@@ -44,7 +44,11 @@ const originalLoad = Module._load;
 Module._load = function (request, _parent, _isMain) {
   if (request === 'electron') {
     return {
-      app: { isPackaged: true, getPath: () => testDir, getVersion: () => '3.16.0' },
+      app: {
+        isPackaged: true,
+        getPath: () => testDir,
+        getVersion: () => require('../../package.json').version,
+      },
       ipcMain: { on: () => {}, removeListener: () => {}, handle: () => {} },
       BrowserWindow: RasterSurfaceStub,
     };

@@ -36,7 +36,7 @@ import { postHogApiFailureMiddleware, apiSlowRequestMiddleware } from './service
 import { API_JSON_BODY_LIMIT } from './http-limits';
 import { buildCspHeader } from './csp';
 import { resolveContainedPath } from './lib/path-containment';
-import { setServerPort } from './server-state';
+import { getAppVersion, setServerPort } from './server-state';
 import { changeContextMiddleware, setRefusalObserver } from './services/change-context';
 import { observeApprovalRefusal } from './services/approval-audit';
 import { isDemoMode } from './demo/runtime';
@@ -292,13 +292,18 @@ export function startServer(): Promise<void> {
         demo: isDemoMode(),
         store_build: isStoreBuild(),
         offline: isOfflineMode(),
-        version: process.env.npm_package_version || '2.4.7',
+        version: getAppVersion(),
         timestamp: new Date().toISOString(),
       });
     });
 
     // ── All API routes ─────────────────────────────────────────────────
     registerRoutes(app);
+
+    // Ensure unknown /api/* paths always return structured JSON 404 rather than HTML.
+    app.use('/api', (_req: Request, res: Response) => {
+      res.status(404).json({ error: 'Not found' });
+    });
 
     // ── Serve Next.js static export ────────────────────────────────────
     // Must come AFTER API routes so /api/* is not caught by the SPA fallback.

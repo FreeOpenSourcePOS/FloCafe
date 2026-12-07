@@ -19,7 +19,7 @@ import { useAuthStore } from '@/store/auth';
 import { startTour } from '@/lib/tour/engine';
 import { tourForRoute, FULL_TOUR_ID } from '@/lib/tour/tours';
 
-type Message = { role: 'user' | 'assistant'; content: string };
+type Message = { id?: string; clientId?: number; role: 'user' | 'assistant'; content: string };
 
 type PendingProposal = {
   id: string;
@@ -51,6 +51,21 @@ function isCanceledError(error: unknown): boolean {
     record.name === 'CanceledError' ||
     record.name === 'AbortError'
   );
+}
+
+function createClientConversationId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  }
+  return `conv-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
 function encodeFile(file: File): Promise<{ name: string; dataBase64: string }> {
@@ -103,6 +118,10 @@ export default function AiAssistantPanel() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const sendAbortRef = useRef<AbortController | null>(null);
   const requestSeqRef = useRef(0);
+  const pendingMessageIdRef = useRef<number | null>(null);
+  const pendingConversationIdRef = useRef<string | null>(null);
+  const lastServerMessageIdRef = useRef<string | null>(null);
+  const reconcileTimerRef = useRef<number | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const recordTimerRef = useRef<number | null>(null);
@@ -137,12 +156,78 @@ export default function AiAssistantPanel() {
     setRecording(false);
   }, []);
 
-  const cancelInFlightSend = useCallback(() => {
-    requestSeqRef.current += 1;
-    sendAbortRef.current?.abort();
-    sendAbortRef.current = null;
-    setBusy(false);
+  const clearReconcileTimer = useCallback(() => {
+    if (reconcileTimerRef.current !== null) {
+      window.clearTimeout(reconcileTimerRef.current);
+      reconcileTimerRef.current = null;
+    }
   }, []);
+
+  const reconcileCancelledTurn = useCallback(
+    (targetConversationId: string, cancelSeq: number, lastKnownServerId: string | null) => {
+      const attempt = async (retryRemaining: number) => {
+        try {
+          const detail = await api.get(`/ai/history/${encodeURIComponent(targetConversationId)}`);
+          if (requestSeqRef.current !== cancelSeq) return;
+          const loaded = Array.isArray(detail.data?.messages)
+            ? (
+                detail.data.messages as {
+                  id?: unknown;
+                  role: 'user' | 'assistant';
+                  content: string;
+                }[]
+              ).map((m) => ({
+                id: typeof m.id === 'string' && m.id ? m.id : undefined,
+                role: m.role,
+                content: m.content,
+              }))
+            : [];
+          const latestId = loaded.at(-1)?.id ?? null;
+          if (latestId !== null && latestId !== lastKnownServerId) {
+            historyHydratedRef.current = true;
+            lastServerMessageIdRef.current = latestId;
+            setConversationId(targetConversationId);
+            setMessages(loaded);
+            return;
+          }
+        } catch {
+          // 404 or transient error when the server has not committed the cancelled turn yet.
+        }
+        if (retryRemaining > 0 && requestSeqRef.current === cancelSeq) {
+          clearReconcileTimer();
+          reconcileTimerRef.current = window.setTimeout(() => {
+            reconcileTimerRef.current = null;
+            void attempt(retryRemaining - 1);
+          }, 250);
+        }
+      };
+      void attempt(1);
+    },
+    [clearReconcileTimer],
+  );
+
+  const cancelInFlightSend = useCallback(
+    (reconcileInPlace = false) => {
+      clearReconcileTimer();
+      const cancelSeq = ++requestSeqRef.current;
+      sendAbortRef.current?.abort();
+      sendAbortRef.current = null;
+      const pendingId = pendingMessageIdRef.current;
+      const pendingConversationId = pendingConversationIdRef.current;
+      pendingMessageIdRef.current = null;
+      pendingConversationIdRef.current = null;
+      if (pendingId !== null) {
+        // Allow reopening (or immediate reconciliation) to recover if the server committed before abort.
+        historyHydratedRef.current = false;
+        setMessages((current) => current.filter((item) => item.clientId !== pendingId));
+        if (reconcileInPlace && pendingConversationId) {
+          reconcileCancelledTurn(pendingConversationId, cancelSeq, lastServerMessageIdRef.current);
+        }
+      }
+      setBusy(false);
+    },
+    [clearReconcileTimer, reconcileCancelledTurn],
+  );
 
   const refreshProposals = useCallback(async () => {
     try {
@@ -281,14 +366,20 @@ export default function AiAssistantPanel() {
         if (cancelled || requestSeqRef.current !== hydrationSeq) return;
         historyHydratedRef.current = true;
         const loaded = Array.isArray(detail.data?.messages)
-          ? (detail.data.messages as { role: 'user' | 'assistant'; content: string }[]).map(
-              (m) => ({
-                role: m.role,
-                content: m.content,
-              }),
-            )
+          ? (
+              detail.data.messages as {
+                id?: unknown;
+                role: 'user' | 'assistant';
+                content: string;
+              }[]
+            ).map((m) => ({
+              id: typeof m.id === 'string' && m.id ? m.id : undefined,
+              role: m.role,
+              content: m.content,
+            }))
           : [];
         if (loaded.length > 0) {
+          lastServerMessageIdRef.current = loaded.at(-1)?.id ?? null;
           setConversationId(String(latest.id));
           setMessages(loaded);
         }
@@ -339,7 +430,7 @@ export default function AiAssistantPanel() {
   };
 
   const cancelSend = () => {
-    cancelInFlightSend();
+    cancelInFlightSend(true);
   };
 
   const send = async () => {
@@ -349,14 +440,18 @@ export default function AiAssistantPanel() {
         : message
     ).trim();
     if (!content || busy || clearing) return;
+    clearReconcileTimer();
     historyHydratedRef.current = true;
     recordGenRef.current += 1;
     const seq = ++requestSeqRef.current;
     const controller = new AbortController();
+    const targetConversationId = conversationId || createClientConversationId();
     sendAbortRef.current = controller;
+    pendingMessageIdRef.current = seq;
+    pendingConversationIdRef.current = targetConversationId;
     setBusy(true);
     setVoiceError(null);
-    setMessages((current) => [...current, { role: 'user', content }]);
+    setMessages((current) => [...current, { clientId: seq, role: 'user', content }]);
     try {
       const attachments = await Promise.all(files.map(encodeFile));
       const { data } = await api.post(
@@ -364,17 +459,31 @@ export default function AiAssistantPanel() {
         {
           message: content,
           attachments,
-          ...(conversationId ? { conversationId } : {}),
+          conversationId: targetConversationId,
         },
         { signal: controller.signal },
       );
       if (seq !== requestSeqRef.current) return;
+      if (pendingMessageIdRef.current === seq) {
+        pendingMessageIdRef.current = null;
+        pendingConversationIdRef.current = null;
+      }
       if (typeof data?.conversationId === 'string' && data.conversationId) {
         setConversationId(data.conversationId);
       }
       const reply =
         typeof data?.message === 'string' && data.message.trim() ? data.message : t('failed');
-      setMessages((current) => [...current, { role: 'assistant', content: reply }]);
+      const assistantMessageId =
+        typeof data?.assistantMessageId === 'string' && data.assistantMessageId
+          ? data.assistantMessageId
+          : undefined;
+      if (assistantMessageId) {
+        lastServerMessageIdRef.current = assistantMessageId;
+      }
+      setMessages((current) => [
+        ...current,
+        { id: assistantMessageId, role: 'assistant', content: reply },
+      ]);
       setMessage('');
       setTranscript('');
       setFiles([]);
@@ -385,6 +494,10 @@ export default function AiAssistantPanel() {
       }
     } catch (error: unknown) {
       if (seq !== requestSeqRef.current || isCanceledError(error)) return;
+      if (pendingMessageIdRef.current === seq) {
+        pendingMessageIdRef.current = null;
+        pendingConversationIdRef.current = null;
+      }
       setMessages((current) => [
         ...current,
         { role: 'assistant', content: apiErrorMessage(error) || t('failed') },
@@ -394,6 +507,8 @@ export default function AiAssistantPanel() {
         sendAbortRef.current = null;
       }
       if (seq === requestSeqRef.current) {
+        pendingMessageIdRef.current = null;
+        pendingConversationIdRef.current = null;
         setBusy(false);
       }
     }
@@ -408,6 +523,7 @@ export default function AiAssistantPanel() {
     cancelInFlightSend();
     try {
       await api.delete('/ai/history');
+      lastServerMessageIdRef.current = null;
       setConversationId(null);
       setMessages([]);
       setMessage('');

@@ -131,21 +131,41 @@ router.get('/', requirePermission('tables.view'), (req: Request, res: Response) 
     let query = 'SELECT * FROM tables WHERE 1=1';
     const params: any[] = [];
 
-    if (req.query.status) {
-      query += ' AND status = ?';
-      params.push(req.query.status);
+    if (req.query.status !== undefined) {
+      if (typeof req.query.status !== 'string') {
+        return res.status(400).json({ error: 'status must be a single string value' });
+      }
+      if (req.query.status) {
+        query += ' AND status = ?';
+        params.push(req.query.status);
+      }
     }
-    if (req.query.floor) {
-      query += ' AND floor = ?';
-      params.push(req.query.floor);
+    if (req.query.floor !== undefined) {
+      if (typeof req.query.floor !== 'string') {
+        return res.status(400).json({ error: 'floor must be a single string value' });
+      }
+      if (req.query.floor) {
+        query += ' AND floor = ?';
+        params.push(req.query.floor);
+      }
     }
-    if (req.query.section) {
-      query += ' AND section = ?';
-      params.push(req.query.section);
+    if (req.query.section !== undefined) {
+      if (typeof req.query.section !== 'string') {
+        return res.status(400).json({ error: 'section must be a single string value' });
+      }
+      if (req.query.section) {
+        query += ' AND section = ?';
+        params.push(req.query.section);
+      }
     }
-    if (req.query.kitchen_station_id) {
-      query += ' AND kitchen_station_id = ?';
-      params.push(req.query.kitchen_station_id);
+    if (req.query.kitchen_station_id !== undefined) {
+      if (typeof req.query.kitchen_station_id !== 'string') {
+        return res.status(400).json({ error: 'kitchen_station_id must be a single string value' });
+      }
+      if (req.query.kitchen_station_id) {
+        query += ' AND kitchen_station_id = ?';
+        params.push(req.query.kitchen_station_id);
+      }
     }
     if (req.query.active === 'true' || req.query.active === '1') {
       query += ' AND is_active = 1';

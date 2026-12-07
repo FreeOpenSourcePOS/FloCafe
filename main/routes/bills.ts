@@ -575,20 +575,35 @@ router.get('/', requirePermission('bills.read'), (req: Request, res: Response) =
       params.push(req.query.number.trim());
     }
 
-    if (req.query.status) {
-      query += ' AND payment_status = ?';
-      countQuery += ' AND payment_status = ?';
-      params.push(req.query.status);
+    if (req.query.status !== undefined) {
+      if (typeof req.query.status !== 'string') {
+        return res.status(400).json({ error: 'status must be a single string value' });
+      }
+      if (req.query.status) {
+        query += ' AND payment_status = ?';
+        countQuery += ' AND payment_status = ?';
+        params.push(req.query.status);
+      }
     }
-    if (req.query.order_id) {
-      query += ' AND order_id = ?';
-      countQuery += ' AND order_id = ?';
-      params.push(req.query.order_id);
+    if (req.query.order_id !== undefined) {
+      if (typeof req.query.order_id !== 'string') {
+        return res.status(400).json({ error: 'order_id must be a single string value' });
+      }
+      if (req.query.order_id) {
+        query += ' AND order_id = ?';
+        countQuery += ' AND order_id = ?';
+        params.push(req.query.order_id);
+      }
     }
-    if (req.query.customer_id) {
-      query += ' AND customer_id = ?';
-      countQuery += ' AND customer_id = ?';
-      params.push(req.query.customer_id);
+    if (req.query.customer_id !== undefined) {
+      if (typeof req.query.customer_id !== 'string') {
+        return res.status(400).json({ error: 'customer_id must be a single string value' });
+      }
+      if (req.query.customer_id) {
+        query += ' AND customer_id = ?';
+        countQuery += ' AND customer_id = ?';
+        params.push(req.query.customer_id);
+      }
     }
     if (req.query.today === 'true') {
       // #208: UTC-day range hits `idx_bills_created_at` instead of date() on every row.

@@ -133,7 +133,7 @@ async function main() {
   const logged = [
     'sk_live_51HabcdefGHIJ',
     'sk_sbox_abcdef123456',
-    'whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw',
+    'whsec_abcdef123456fixture',
     'rzp_test_AbCdEf123456',
     'FLWSECK_TEST-abcdef1234567890-X',
     'APP_USR-123456789012-abcdef',
@@ -144,7 +144,8 @@ async function main() {
   for (const secret of [
     '51HabcdefGHIJ',
     'abcdef123456',
-    'MfKQ9r8GKYqrTwjU',
+    'abcdef123456fixture',
+    'ixture',
     'AbCdEf123456',
     'abcdef1234567890',
     'plain-secret-value',
@@ -153,6 +154,26 @@ async function main() {
   ]) {
     assert.ok(!cleaned.includes(secret), `log sanitizer leaked ${secret}`);
   }
+  assert.equal(
+    sanitizeLogTail('whsec_abcdef123456fixture'),
+    '[REDACTED]',
+    'mixed-character whsec_ secret starting with hex is fully redacted',
+  );
+  assert.equal(
+    sanitizeLogTail('whsec_abcdef123456.fixture'),
+    '[REDACTED]',
+    'mixed-character whsec_ secret with dot suffix is fully redacted',
+  );
+  assert.equal(
+    sanitizeLogTail('whsec_0123456789abcdef'),
+    'whsec_[REDACTED]',
+    'all-hex integration whsec_ secret retains prefix redaction',
+  );
+  assert.equal(
+    sanitizeLogTail('whsec_0123456789abcdef.'),
+    'whsec_[REDACTED].',
+    'all-hex integration whsec_ secret preserves trailing punctuation',
+  );
   console.log('online payments: ok');
 }
 

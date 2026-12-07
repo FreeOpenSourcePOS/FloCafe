@@ -47,7 +47,7 @@ export function OrdersMasterList({
   };
 
   return (
-    <ul className="flex-1 min-h-0 overflow-y-auto divide-y divide-border">
+    <ul className="flex-1 min-h-0 overflow-y-auto p-1.5 space-y-1">
       {orders.map((order) => {
         const badge = orderStatusBadge[order.status];
         const active = order.status !== 'cancelled';
@@ -61,10 +61,10 @@ export function OrdersMasterList({
               onClick={() => onSelect(order.id)}
               aria-current={selectedOrderId === order.id}
               className={cn(
-                'w-full text-start px-3 py-2.5 flex flex-col gap-1 transition-colors touch-manipulation',
+                'w-full text-start px-3 py-2.5 rounded-lg flex flex-col gap-1 transition-colors touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60',
                 selectedOrderId === order.id
                   ? 'bg-brand/10 ring-1 ring-inset ring-brand'
-                  : 'bg-card hover:bg-muted/60',
+                  : 'bg-card hover:bg-muted/60 ring-1 ring-inset ring-border/50',
                 !active && 'opacity-80',
               )}
             >

@@ -444,7 +444,7 @@ function OrderDetailContent({
                     <DropdownMenuItem
                       onClick={() => onCancelOrder(order)}
                       disabled={cancellingOrderId === order.id}
-                      className="text-red-600 focus:text-red-600 focus:bg-red-50 dark:focus:bg-red-950/40"
+                      className="text-red-600 dark:text-red-400 focus:text-red-600 dark:focus:text-red-300 focus:bg-red-50 dark:focus:bg-red-950/40"
                     >
                       {!cancelRequiresPin ? (
                         <XCircle size={14} className="me-2" />
@@ -763,7 +763,7 @@ function OrderDetailContent({
               type="button"
               onClick={() => setShowVoidedItems((prev) => !prev)}
               aria-expanded={showVoidedItems}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[32px] rounded-full text-xs font-medium bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300 hover:bg-red-100 transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[32px] rounded-full text-xs font-medium bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-950/60 transition-colors"
             >
               <Ban size={13} />
               <span>{tOrders('voidedItemsCount', { count: inactiveItems.length })}</span>
@@ -1047,7 +1047,7 @@ function OrderDetailContent({
               <Button
                 variant="outline"
                 onClick={() => onAddItems(order)}
-                className="flex-1 h-10 border-green-300 text-green-600 hover:bg-green-50 hover:text-green-700 dark:hover:bg-green-950/40 dark:border-green-800 font-semibold text-xs"
+                className="flex-1 h-10 border-green-300 text-green-600 hover:bg-green-50 hover:text-green-700 dark:border-green-800 dark:text-green-400 dark:hover:bg-green-950/40 dark:hover:text-green-300 font-semibold text-xs"
               >
                 <Plus size={15} className="me-1.5" />
                 {tOrders('addItem')}
@@ -1094,7 +1094,9 @@ export function OrderDetailPanel({ onBack, ...props }: OrderDetailPanelProps) {
   return (
     <div
       data-testid="orders-detail-panel"
-      className="flex flex-col flex-1 w-full min-w-0 h-full min-h-0"
+      className={`flex flex-col flex-1 w-full min-w-0 h-full min-h-0${
+        props.order ? ' rounded-xl border border-border overflow-hidden bg-card' : ''
+      }`}
     >
       {onBack && (
         <button

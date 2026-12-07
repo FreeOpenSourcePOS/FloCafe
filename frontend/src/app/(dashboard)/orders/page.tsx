@@ -2359,7 +2359,7 @@ export default function OrdersPage() {
             <div className="w-8 h-8 border-4 border-brand border-t-transparent rounded-full animate-spin" />
           </div>
         ) : Object.keys(heldOrdersStore.orders).length === 0 ? (
-          <div className="flex items-center justify-center py-24 text-gray-400">
+          <div className="flex items-center justify-center py-24 text-muted-foreground">
             <p>{tOrders('heldEmpty')}</p>
           </div>
         ) : (
@@ -2367,9 +2367,9 @@ export default function OrdersPage() {
             {Object.values(heldOrdersStore.orders).map((heldOrder) => (
               <div
                 key={heldOrder.tableId}
-                className="bg-card rounded-xl border border-blue-200 overflow-hidden flex flex-col shadow-sm hover:shadow-md transition-shadow"
+                className="bg-card rounded-xl border border-blue-200 dark:border-blue-800/50 overflow-hidden flex flex-col shadow-sm hover:shadow-md transition-shadow"
               >
-                <div className="p-4 border-b border-border bg-blue-50/50 flex justify-between items-center">
+                <div className="p-4 border-b border-border bg-blue-50/50 dark:bg-blue-950/30 flex justify-between items-center">
                   <div>
                     <p className="font-bold text-foreground">
                       {tables.find((t) => t.id === heldOrder.tableId)?.name ||
@@ -2377,7 +2377,7 @@ export default function OrdersPage() {
                     </p>
                     <p className="text-xs text-muted-foreground">{formatTime(heldOrder.heldAt)}</p>
                   </div>
-                  <span className="bg-blue-100 text-blue-700 text-xs px-2 py-1 rounded-full font-bold tracking-wide">
+                  <span className="bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 text-xs px-2 py-1 rounded-full font-bold tracking-wide">
                     {tOrders('held')}
                   </span>
                 </div>
@@ -2449,7 +2449,7 @@ export default function OrdersPage() {
                       }
                     }}
                     variant="outline"
-                    className="flex-1 text-red-600 hover:text-red-700 hover:bg-red-50"
+                    className="flex-1 text-red-600 hover:text-red-700 hover:bg-red-50 dark:text-red-400 dark:hover:text-red-300 dark:hover:bg-red-950/40"
                   >
                     {tOrders('delete')}
                   </Button>
@@ -2463,7 +2463,7 @@ export default function OrdersPage() {
           <div className="w-8 h-8 border-4 border-brand border-t-transparent rounded-full animate-spin" />
         </div>
       ) : orders.length === 0 && !(ordersLayout === 'split' && selectedOrderId !== null) ? (
-        <div className="flex items-center justify-center py-24 text-gray-400">
+        <div className="flex items-center justify-center py-24 text-muted-foreground">
           {renderEmptyOrdersState()}
         </div>
       ) : ordersLayout === 'split' ? (
@@ -2473,7 +2473,7 @@ export default function OrdersPage() {
             data-testid="orders-master-pane"
             className={cn(
               selectedOrderId !== null ? 'hidden md:flex' : 'flex',
-              'w-full md:w-[360px] lg:w-[400px] xl:w-[440px] min-w-0 flex-col rounded-xl border border-border bg-card overflow-hidden',
+              'w-full md:w-[272px] lg:w-[360px] xl:w-[420px] min-w-0 flex-col rounded-xl border border-border bg-card overflow-hidden',
             )}
           >
             {orders.length > 0 ? (
@@ -2484,7 +2484,7 @@ export default function OrdersPage() {
                 now={now}
               />
             ) : (
-              <div className="flex-1 flex items-center justify-center p-4 text-sm text-gray-400">
+              <div className="flex-1 flex items-center justify-center p-4 text-sm text-muted-foreground">
                 {renderEmptyOrdersState()}
               </div>
             )}
@@ -2810,7 +2810,7 @@ export default function OrdersPage() {
       {/* Cancel Order Modal */}
       {cancelModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="bg-card rounded-xl shadow-xl p-6 w-full max-w-sm mx-4">
+          <div className="bg-card rounded-xl border border-border shadow-xl p-6 w-full max-w-sm mx-4">
             <h2 className="text-lg font-bold text-foreground mb-4">
               {tOrders('cancel')} #<Ltr>{cancelModal.order.order_number}</Ltr>
             </h2>
@@ -2842,7 +2842,7 @@ export default function OrdersPage() {
                   value={cancelModal.reason}
                   onChange={(e) => updateCancelModal({ reason: e.target.value })}
                   placeholder={tOrders('cancelReason')}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent"
+                  className="w-full px-3 py-2 border border-border bg-background text-foreground rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent"
                 />
               </div>
 
@@ -2853,7 +2853,7 @@ export default function OrdersPage() {
                     type="checkbox"
                     checked={cancelModal.freeTable}
                     onChange={(e) => updateCancelModal({ freeTable: e.target.checked })}
-                    className="h-4 w-4 rounded border-gray-300 text-red-600 focus:ring-red-500"
+                    className="h-4 w-4 rounded border-border text-red-600 focus:ring-red-500"
                   />
                   <label htmlFor="freeTable" className="text-sm text-foreground">
                     {tOrders('freeTable', { name: cancelModal.order.table.name })}
@@ -2889,7 +2889,7 @@ export default function OrdersPage() {
                       value={cancelModal.overridePin}
                       onChange={(e) => updateCancelModal({ overridePin: e.target.value })}
                       placeholder={tOrders('managerPin')}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent"
+                      className="w-full px-3 py-2 border border-border bg-background text-foreground rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent"
                     />
                   </div>
                 </div>
@@ -2944,7 +2944,7 @@ export default function OrdersPage() {
       )}
       {voidItemModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="bg-card rounded-xl shadow-xl p-6 w-full max-w-sm mx-4">
+          <div className="bg-card rounded-xl border border-border shadow-xl p-6 w-full max-w-sm mx-4">
             <h2 className="text-lg font-bold text-foreground mb-1">{tOrders('voidItem')}</h2>
             <p className="text-sm text-muted-foreground mb-4">
               {tOrders('voidItemConfirm', { name: voidItemModal.productName })}
@@ -2978,7 +2978,7 @@ export default function OrdersPage() {
                     setVoidItemModal({ ...voidItemModal, overridePin: e.target.value })
                   }
                   placeholder={tOrders('managerPin')}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent"
+                  className="w-full px-3 py-2 border border-border bg-background text-foreground rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent"
                 />
               </div>
             </div>
@@ -3010,7 +3010,7 @@ export default function OrdersPage() {
       {/* Discount Modal */}
       {discountModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="bg-card rounded-xl shadow-xl p-6 w-full max-w-sm mx-4">
+          <div className="bg-card rounded-xl border border-border shadow-xl p-6 w-full max-w-sm mx-4">
             <h2 className="text-lg font-bold text-foreground mb-4">
               {tOrders('applyDiscountTitle', { number: discountModal.order.order_number })}
             </h2>
@@ -3054,7 +3054,7 @@ export default function OrdersPage() {
                     : tOrders('discountAmountLabel')}
                 </label>
                 <div className="relative">
-                  <span className="absolute start-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm">
+                  <span className="absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">
                     {discountModal.type === 'percentage' ? '%' : currency}
                   </span>
                   <input
@@ -3069,7 +3069,7 @@ export default function OrdersPage() {
                     placeholder={
                       discountModal.type === 'percentage' ? '0' : unitAdapter.formatInput(0)
                     }
-                    className="w-full ps-8 pe-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                    className="w-full ps-8 pe-3 py-2 border border-border bg-background text-foreground rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent"
                   />
                 </div>
               </div>
@@ -3084,7 +3084,7 @@ export default function OrdersPage() {
                   value={discountModal.reason}
                   onChange={(e) => updateDiscountModal({ reason: e.target.value })}
                   placeholder={tOrders('discountReason')}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                  className="w-full px-3 py-2 border border-border bg-background text-foreground rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent"
                 />
               </div>
 
@@ -3103,15 +3103,15 @@ export default function OrdersPage() {
                   </span>
                 </div>
                 <div className="flex justify-between text-sm">
-                  <span className="text-purple-600">
+                  <span className="text-purple-600 dark:text-purple-400">
                     {tCommon('discount')}
                     {discountModal.type === 'percentage' && discountModal.value > 0 && (
-                      <span className="text-gray-400 ms-1">
+                      <span className="text-muted-foreground ms-1">
                         {tOrders('percentOnSubtotal', { value: discountModal.value })}
                       </span>
                     )}
                   </span>
-                  <span className="text-purple-600">
+                  <span className="text-purple-600 dark:text-purple-400">
                     -
                     {fmt(
                       discountModal.type === 'percentage'
@@ -3160,7 +3160,7 @@ export default function OrdersPage() {
                     onChange={(e) => setDiscountPin(e.target.value)}
                     placeholder={tOrders('managerPin')}
                     maxLength={6}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                    className="w-full px-3 py-2 border border-border bg-background text-foreground rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent"
                   />
                 </div>
               </div>
@@ -3202,7 +3202,7 @@ export default function OrdersPage() {
       {/* Add Item Modal */}
       {addItemsOrder && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="bg-card rounded-xl shadow-xl p-6 w-full max-w-lg mx-4 max-h-[80vh] flex flex-col">
+          <div className="bg-card rounded-xl border border-border shadow-xl p-6 w-full max-w-lg mx-4 max-h-[80vh] flex flex-col">
             <h2 className="text-lg font-bold text-foreground mb-4">
               {tOrders('addItems')} #<Ltr>{addItemsOrder.order_number}</Ltr>
             </h2>
@@ -3219,19 +3219,19 @@ export default function OrdersPage() {
             <div className="relative mb-3">
               <Search
                 size={16}
-                className="absolute start-3 top-1/2 -translate-y-1/2 text-gray-400"
+                className="absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground"
               />
               <input
                 type="text"
                 placeholder={tOrders('searchMenu')}
                 value={productSearch}
                 onChange={(e) => setProductSearch(e.target.value)}
-                className="w-full ps-9 pe-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
+                className="w-full ps-9 pe-3 py-2 border border-border bg-background text-foreground rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
               />
             </div>
 
             {/* Product list */}
-            <div className="flex-1 overflow-y-auto border border-border rounded-lg mb-3 max-h-48">
+            <div className="flex-1 overflow-y-auto border border-border rounded-lg p-1 space-y-0.5 mb-3 max-h-48">
               {products
                 .filter(
                   (p) =>
@@ -3241,7 +3241,7 @@ export default function OrdersPage() {
                   <button
                     key={product.id}
                     onClick={() => handleAddItemToSelection(product)}
-                    className="w-full flex items-center justify-between px-3 py-2 hover:bg-green-50 dark:hover:bg-green-950/40 text-start border-b border-gray-50 last:border-0 transition-colors"
+                    className="w-full flex items-center justify-between px-3 py-2 rounded-md hover:bg-green-50 dark:hover:bg-green-950/40 text-start transition-colors"
                   >
                     <div>
                       <span className="text-sm font-medium text-foreground">{product.name}</span>
@@ -3251,13 +3251,13 @@ export default function OrdersPage() {
                         </span>
                       )}
                     </div>
-                    <Plus size={14} className="text-green-500" />
+                    <Plus size={14} className="text-green-600 dark:text-green-400" />
                   </button>
                 ))}
               {products.filter(
                 (p) => !productSearch || p.name.toLowerCase().includes(productSearch.toLowerCase()),
               ).length === 0 && (
-                <div className="px-3 py-4 text-sm text-gray-400 text-center">
+                <div className="px-3 py-4 text-sm text-muted-foreground text-center">
                   {tOrders('noItemsFound')}
                 </div>
               )}
@@ -3290,27 +3290,27 @@ export default function OrdersPage() {
                         onChange={(e) =>
                           handleUpdateSelectionNotes(item.key, e.target.value.slice(0, 100))
                         }
-                        className="w-full text-xs text-muted-foreground bg-transparent border-0 p-0 focus:outline-none placeholder:text-gray-300"
+                        className="w-full text-xs text-muted-foreground bg-transparent border-0 p-0 focus:outline-none placeholder:text-muted-foreground/60"
                       />
                     </div>
                     <div className="flex items-center gap-1">
                       <button
                         onClick={() => handleUpdateSelectionQty(item.key, item.quantity - 1)}
-                        className="w-6 h-6 rounded bg-gray-200 text-muted-foreground text-xs hover:bg-gray-300"
+                        className="w-6 h-6 rounded bg-card border border-border text-foreground text-xs hover:bg-accent"
                       >
                         -
                       </button>
                       <span className="w-6 text-center text-sm font-medium">{item.quantity}</span>
                       <button
                         onClick={() => handleUpdateSelectionQty(item.key, item.quantity + 1)}
-                        className="w-6 h-6 rounded bg-gray-200 text-muted-foreground text-xs hover:bg-gray-300"
+                        className="w-6 h-6 rounded bg-card border border-border text-foreground text-xs hover:bg-accent"
                       >
                         +
                       </button>
                     </div>
                     <button
                       onClick={() => handleRemoveFromSelection(item.key)}
-                      className="p-1 rounded hover:bg-red-50 text-red-400 hover:text-red-600"
+                      className="p-1 rounded hover:bg-red-50 dark:hover:bg-red-950/40 text-red-500 dark:text-red-400 hover:text-red-600 dark:hover:text-red-300"
                     >
                       <Trash2 size={14} />
                     </button>

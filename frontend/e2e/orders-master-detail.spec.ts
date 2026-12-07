@@ -2221,3 +2221,47 @@ test('post-checkout completion banner supports Print, Next Order, and View in Co
   });
   expect(verifyRes.ok()).toBeTruthy();
 });
+
+test('master list selection stays inset with rounded corners and is never clipped by the outer pane', async ({
+  page,
+}) => {
+  await createTakeaway(page, 'Corner clip first');
+  await createTakeaway(page, 'Corner clip second');
+  await login(page);
+  await page.goto(`${BASE}/orders`);
+
+  const masterPane = page.getByTestId('orders-master-pane');
+  const rows = masterPane.locator('ul li button');
+  await expect(rows.first()).toBeVisible();
+  expect(await rows.count()).toBeGreaterThanOrEqual(2);
+
+  const paneBox = await masterPane.boundingBox();
+  expect(paneBox).not.toBeNull();
+
+  for (const row of [rows.first(), rows.last()]) {
+    await row.scrollIntoViewIfNeeded();
+    await row.click();
+    await expect(row).toHaveAttribute('aria-current', 'true');
+
+    const rowBox = await row.boundingBox();
+    expect(rowBox).not.toBeNull();
+    // Row sits inset from the outer rounded-xl container so its selection ring is never clipped.
+    expect(rowBox!.x).toBeGreaterThan(paneBox!.x + 3);
+    expect(rowBox!.x + rowBox!.width).toBeLessThan(paneBox!.x + paneBox!.width - 3);
+    expect(rowBox!.y).toBeGreaterThan(paneBox!.y + 3);
+
+    const radii = await row.evaluate((el) => {
+      const style = window.getComputedStyle(el);
+      return {
+        tl: Number.parseFloat(style.borderTopLeftRadius),
+        tr: Number.parseFloat(style.borderTopRightRadius),
+        bl: Number.parseFloat(style.borderBottomLeftRadius),
+        br: Number.parseFloat(style.borderBottomRightRadius),
+      };
+    });
+    expect(radii.tl).toBeGreaterThanOrEqual(6);
+    expect(radii.tr).toBeGreaterThanOrEqual(6);
+    expect(radii.bl).toBeGreaterThanOrEqual(6);
+    expect(radii.br).toBeGreaterThanOrEqual(6);
+  }
+});

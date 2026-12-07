@@ -1292,6 +1292,19 @@ printf '%s\\n' "$@" >> "$RELEASE_TEST_LOG"
   }
 
   const ciWorkflow = loadWorkflow('ci.yml');
+  const taxInvariantJob = ciWorkflow.jobs['tax-category-invariant'];
+  const taxInstallStep = findStep(taxInvariantJob, 'Install dependencies');
+  const taxTestStep = findStep(
+    taxInvariantJob,
+    'Uncategorized products must never charge legacy fallback tax',
+  );
+  if (String(taxInstallStep.run || '').includes('--ignore-scripts')) {
+    assert.ok(
+      typeof taxTestStep.env?.ELECTRON_OVERRIDE_DIST_PATH === 'string' &&
+        taxTestStep.env.ELECTRON_OVERRIDE_DIST_PATH.length > 0,
+      'tax-category-invariant must set ELECTRON_OVERRIDE_DIST_PATH under --ignore-scripts to avoid lazy Electron downloads',
+    );
+  }
   for (const filteredJobId of [
     'linux-baseline',
     'linux-tests',

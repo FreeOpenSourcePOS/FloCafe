@@ -94,6 +94,8 @@ jobs:
 
       - name: Uncategorized products must never charge legacy fallback tax
         run: npm run test:tax-engine
+        env:
+          ELECTRON_OVERRIDE_DIST_PATH: .
 
   # 4. Linux Baseline
   linux-baseline:

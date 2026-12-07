@@ -296,19 +296,23 @@ export function setupKdsWebSocket(wss: WebSocketServer): void {
     clients.set(ws, client);
 
     ws.on('message', (data) => {
-      let message: unknown;
       try {
-        message = JSON.parse(data.toString());
-      } catch (error) {
-        console.error('[KDS] Message parse error:', error);
-        if (!client.userId) {
-          closeKdsClient(client, 'Authentication required');
-        } else if (ws.readyState === WebSocket.OPEN) {
-          ws.send(JSON.stringify({ type: 'error', message: 'Invalid JSON message' }));
+        let message: unknown;
+        try {
+          message = JSON.parse(data.toString());
+        } catch (error) {
+          console.error('[KDS] Message parse error:', error);
+          if (!client.userId) {
+            closeKdsClient(client, 'Authentication required');
+          } else if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'error', message: 'Invalid JSON message' }));
+          }
+          return;
         }
-        return;
+        handleMessage(ws, message);
+      } catch (error) {
+        console.error('[KDS] Message handling error:', error);
       }
-      handleMessage(ws, message);
     });
 
     ws.on('close', () => {

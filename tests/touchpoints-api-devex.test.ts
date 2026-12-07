@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
@@ -107,6 +108,7 @@ async function run() {
   const { startServer, stopServer, getServerPort } = require('../main/server');
   const { startKdsServer, stopKdsServer, getKdsPort } = require('../main/kds-server');
   const { startServerApp, stopServerApp, getServerAppPort } = require('../main/server-app');
+  const { setupKdsWebSocket } = require('../main/services/kds');
   const { OpenAiCompatibleProvider } = require('../main/services/ai-provider');
   const { notifyOfflineModeEnabled } = require('../main/services/offline-mode');
   const bcrypt = require('bcryptjs');
@@ -382,6 +384,107 @@ async function run() {
         reject(err);
       });
     });
+
+    // 8b. KDS WebSocket contains synchronous send/DB errors inside ws.on('message')
+    {
+      const fakeWss = new EventEmitter() as any;
+      let sendShouldThrow = false;
+      let sendThrowCount = 0;
+      const sentMessages: any[] = [];
+      const createFakeSocket = () => {
+        const sock = new EventEmitter() as any;
+        sock.readyState = WebSocket.OPEN;
+        sock.bufferedAmount = 0;
+        sock.send = (raw: string) => {
+          if (sendShouldThrow) {
+            sendThrowCount += 1;
+            throw new Error('simulated sync ws.send failure');
+          }
+          sentMessages.push(JSON.parse(raw));
+        };
+        sock.close = () => {
+          sock.readyState = WebSocket.CLOSED;
+        };
+        sock.ping = () => {};
+        sock.terminate = () => {
+          sock.readyState = WebSocket.CLOSED;
+        };
+        return sock;
+      };
+      const fakeWs = createFakeSocket();
+      const unauthFakeWs = createFakeSocket();
+
+      setupKdsWebSocket(fakeWss);
+      try {
+        fakeWss.emit('connection', fakeWs, { headers: {}, socket: { remoteAddress: '127.0.0.1' } });
+        fakeWs.emit('message', JSON.stringify({ type: 'auth', token: ownerToken }));
+        assertOrThrow(
+          sentMessages.some((m) => m.type === 'auth_success'),
+          'fake KDS client authenticated before sync-throw checks',
+        );
+        sendShouldThrow = true;
+
+        for (const payload of [
+          JSON.stringify({ type: 'ping' }),
+          JSON.stringify({ type: 'unknown_message_type' }),
+          'null',
+          '{invalid-json',
+        ]) {
+          const throwsBefore = sendThrowCount;
+          let escapedError: unknown = null;
+          try {
+            fakeWs.emit('message', payload);
+          } catch (err) {
+            escapedError = err;
+          }
+          assertEqualOrThrow(
+            escapedError,
+            null,
+            `KDS ws.on('message') contains sync send error for payload ${payload}`,
+          );
+          assertEqualOrThrow(
+            sendThrowCount,
+            throwsBefore + 1,
+            `KDS ws.on('message') actually invoked throwing ws.send for payload ${payload}`,
+          );
+        }
+
+        sendShouldThrow = false;
+        fakeWss.emit('connection', unauthFakeWs, {
+          headers: {},
+          socket: { remoteAddress: '127.0.0.1' },
+        });
+        try {
+          closeDatabase();
+          for (const [label, sock, payload] of [
+            [
+              'status_update',
+              fakeWs,
+              JSON.stringify({ type: 'status_update', order_item_id: 'item-1', status: 'ready' }),
+            ],
+            ['auth', unauthFakeWs, JSON.stringify({ type: 'auth', token: ownerToken })],
+          ] as const) {
+            let dbClosedError: unknown = null;
+            try {
+              sock.emit('message', payload);
+            } catch (err) {
+              dbClosedError = err;
+            }
+            assertEqualOrThrow(
+              dbClosedError,
+              null,
+              `KDS ws.on('message') contains sync DB error on closed database (${label})`,
+            );
+          }
+        } finally {
+          initDatabase();
+        }
+      } finally {
+        fakeWs.emit('close');
+        unauthFakeWs.emit('close');
+        fakeWss.emit('close');
+      }
+    }
 
     // 9. AI provider timeout -> 504, offline abort -> 400, array content parts -> extracted, empty -> 502
     let aiMode: 'hang' | 'hang-body' | 'array-content' | 'empty-choices' | 'offline-midflight' =

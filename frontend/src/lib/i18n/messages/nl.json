@@ -4552,8 +4552,8 @@
     "showMeHow": "Laat zien hoe"
   },
   "fel": {
-    "nitPaymentLabel": "NIT (leeg = CF)",
-    "nitLabel": "NIT van de klant",
+    "nitPaymentLabel": "NIT / CUI (leeg = CF)",
+    "nitLabel": "NIT / CUI van de klant",
     "nitRequiredHint": "Vanaf Q2,500.00 is het NIT van de klant verplicht.",
     "invoiceHere": "Hier factureren",
     "invoicedExternally": "Extern gefactureerd (SAT-portaal)",
@@ -4603,6 +4603,7 @@
     "errors": {
       "fel_nit_required": "Vanaf Q2,500.00 heeft de factuur het NIT van de klant nodig. Vul het in en probeer opnieuw.",
       "fel_invalid_nit": "Dat NIT is ongeldig. Controleer het, of laat het leeg voor Consumidor Final.",
+      "fel_invalid_cui": "Deze CUI (DPI) is ongeldig. Controleer de 13 cijfers, of laat leeg voor Consumidor Final.",
       "invalid_receptor": "Vul een geldig NIT in, of laat het leeg voor Consumidor Final.",
       "fel_send_unresolved": "De vorige poging is nog niet bevestigd. Probeer opnieuw zonder het NIT te wijzigen.",
       "fel_access_range_missing": "Er zijn geen toegangsnummers voor de noodmodus ingesteld. Vraag een manager ze in Instellingen in te stellen.",

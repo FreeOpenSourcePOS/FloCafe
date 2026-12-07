@@ -4552,8 +4552,8 @@
     "showMeHow": "Nionyeshe jinsi"
   },
   "fel": {
-    "nitPaymentLabel": "NIT (tupu = CF)",
-    "nitLabel": "NIT ya mteja",
+    "nitPaymentLabel": "NIT / CUI (tupu = CF)",
+    "nitLabel": "NIT / CUI ya mteja",
     "nitRequiredHint": "Kuanzia Q2,500.00 NIT ya mteja inahitajika.",
     "invoiceHere": "Toa ankara hapa",
     "invoicedExternally": "Ankara imetolewa nje (tovuti ya SAT)",
@@ -4603,6 +4603,7 @@
     "errors": {
       "fel_nit_required": "Kuanzia Q2,500.00 ankara inahitaji NIT ya mteja. Iweke kisha ujaribu tena.",
       "fel_invalid_nit": "NIT hiyo si sahihi. Ikague, au iache tupu kwa Consumidor Final.",
+      "fel_invalid_cui": "CUI (DPI) hiyo si sahihi. Kagua tarakimu 13, au iache tupu kwa Consumidor Final.",
       "invalid_receptor": "Weka NIT sahihi, au iache tupu kwa Consumidor Final.",
       "fel_send_unresolved": "Jaribio la awali bado halijathibitishwa. Jaribu tena bila kubadilisha NIT.",
       "fel_access_range_missing": "Hakuna namba za ufikiaji za dharura zilizowekwa. Mwombe meneja aziweke katika Mipangilio.",

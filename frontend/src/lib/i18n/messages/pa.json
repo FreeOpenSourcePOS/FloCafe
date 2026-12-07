@@ -4552,8 +4552,8 @@
     "showMeHow": "ਮੈਨੂੰ ਦਿਖਾਓ ਕਿਵੇਂ"
   },
   "fel": {
-    "nitPaymentLabel": "NIT (ਖਾਲੀ = CF)",
-    "nitLabel": "ਗਾਹਕ ਦਾ NIT",
+    "nitPaymentLabel": "NIT / CUI (ਖਾਲੀ = CF)",
+    "nitLabel": "ਗਾਹਕ ਦਾ NIT / CUI",
     "nitRequiredHint": "Q2,500.00 ਤੋਂ ਗਾਹਕ ਦਾ NIT ਲਾਜ਼ਮੀ ਹੈ।",
     "invoiceHere": "ਇੱਥੇ ਬਿੱਲ ਬਣਾਓ",
     "invoicedExternally": "ਬਾਹਰ ਬਿੱਲ ਕੀਤਾ (SAT ਪੋਰਟਲ)",
@@ -4603,6 +4603,7 @@
     "errors": {
       "fel_nit_required": "Q2,500.00 ਤੋਂ ਇਨਵੌਇਸ ਲਈ ਗਾਹਕ ਦਾ NIT ਚਾਹੀਦਾ ਹੈ। ਇਸਨੂੰ ਦਰਜ ਕਰਕੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
       "fel_invalid_nit": "ਇਹ NIT ਵੈਧ ਨਹੀਂ ਹੈ। ਇਸਨੂੰ ਜਾਂਚੋ, ਜਾਂ Consumidor Final ਲਈ ਖਾਲੀ ਛੱਡੋ।",
+      "fel_invalid_cui": "ਇਹ CUI (DPI) ਵੈਧ ਨਹੀਂ ਹੈ। 13 ਅੰਕ ਜਾਂਚੋ, ਜਾਂ Consumidor Final ਲਈ ਖਾਲੀ ਛੱਡੋ।",
       "invalid_receptor": "ਵੈਧ NIT ਦਰਜ ਕਰੋ, ਜਾਂ Consumidor Final ਲਈ ਖਾਲੀ ਛੱਡੋ।",
       "fel_send_unresolved": "ਪਿਛਲੀ ਕੋਸ਼ਿਸ਼ ਦੀ ਅਜੇ ਪੁਸ਼ਟੀ ਨਹੀਂ ਹੋਈ। NIT ਬਦਲੇ ਬਿਨਾਂ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
       "fel_access_range_missing": "ਐਮਰਜੈਂਸੀ ਪਹੁੰਚ ਨੰਬਰ ਸੈੱਟ ਨਹੀਂ ਹਨ। ਮੈਨੇਜਰ ਨੂੰ ਸੈਟਿੰਗਾਂ ਵਿੱਚ ਸੈੱਟ ਕਰਨ ਲਈ ਕਹੋ।",

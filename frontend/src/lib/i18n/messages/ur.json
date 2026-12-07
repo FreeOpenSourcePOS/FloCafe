@@ -4552,8 +4552,8 @@
     "showMeHow": "مجھے دکھائیں کیسے"
   },
   "fel": {
-    "nitPaymentLabel": "NIT (خالی = CF)",
-    "nitLabel": "گاہک کا NIT",
+    "nitPaymentLabel": "NIT / CUI (خالی = CF)",
+    "nitLabel": "گاہک کا NIT / CUI",
     "nitRequiredHint": "Q2,500.00 سے گاہک کا NIT لازمی ہے۔",
     "invoiceHere": "یہاں انوائس بنائیں",
     "invoicedExternally": "باہر انوائس شدہ (SAT پورٹل)",
@@ -4603,6 +4603,7 @@
     "errors": {
       "fel_nit_required": "Q2,500.00 سے انوائس کے لیے گاہک کا NIT ضروری ہے۔ درج کریں اور دوبارہ کوشش کریں۔",
       "fel_invalid_nit": "یہ NIT درست نہیں۔ اسے جانچیں، یا Consumidor Final کے لیے خالی چھوڑیں۔",
+      "fel_invalid_cui": "یہ CUI (DPI) درست نہیں۔ 13 ہندسے چیک کریں، یا Consumidor Final کے لیے خالی چھوڑ دیں۔",
       "invalid_receptor": "درست NIT درج کریں، یا Consumidor Final کے لیے خالی چھوڑیں۔",
       "fel_send_unresolved": "پچھلی کوشش کی ابھی تصدیق نہیں ہوئی۔ NIT بدلے بغیر دوبارہ کوشش کریں۔",
       "fel_access_range_missing": "ہنگامی رسائی نمبر ترتیب نہیں دیے گئے۔ مینیجر سے کہیں کہ ترتیبات میں انہیں ترتیب دے۔",

@@ -1,6 +1,6 @@
 import Decimal from 'decimal.js';
 import { allocateMinorUnits } from '../bill-item-projection';
-import { assertReceiverAllowed } from './receiver';
+import { assertReceiverAllowed, isCui, isValidCui } from './receiver';
 import {
   FelBuildError,
   type DocElectronico,
@@ -69,7 +69,11 @@ export function buildDocElectronico(
   });
   if (!receiver.isCf) {
     if (!receiver.nit) throw new FelBuildError('fel_nit_required', 'Receiver NIT is required');
-    if (!/^[0-9]+K?$/.test(receiver.nit)) {
+    if (isCui(receiver.nit)) {
+      if (!isValidCui(receiver.nit)) {
+        throw new FelBuildError('fel_invalid_cui', 'Receiver CUI is not a valid DPI number');
+      }
+    } else if (!/^[0-9]+K?$/.test(receiver.nit)) {
       throw new FelBuildError('fel_invalid_nit', 'Receiver NIT has an invalid format');
     }
   }
@@ -165,7 +169,7 @@ export function buildDocElectronico(
           OTRAREF: '',
           CODEXPORT: '',
           DIRDEST: '',
-          TipoReceptor: 4,
+          TipoReceptor: !receiver.isCf && isCui(receiver.nit) ? 2 : 4,
         },
       },
       Detalles: { Productos: productos },

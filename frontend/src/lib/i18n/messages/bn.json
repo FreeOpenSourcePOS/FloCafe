@@ -4552,8 +4552,8 @@
     "showMeHow": "কীভাবে করতে হয় দেখান"
   },
   "fel": {
-    "nitPaymentLabel": "NIT (ফাঁকা = CF)",
-    "nitLabel": "গ্রাহকের NIT",
+    "nitPaymentLabel": "NIT / CUI (ফাঁকা = CF)",
+    "nitLabel": "গ্রাহকের NIT / CUI",
     "nitRequiredHint": "Q2,500.00 থেকে গ্রাহকের NIT বাধ্যতামূলক।",
     "invoiceHere": "এখানে চালান করুন",
     "invoicedExternally": "বাইরে চালান করা হয়েছে (SAT পোর্টাল)",
@@ -4603,6 +4603,7 @@
     "errors": {
       "fel_nit_required": "Q2,500.00 থেকে ইনভয়েসে গ্রাহকের NIT লাগবে। এটি লিখে আবার চেষ্টা করুন।",
       "fel_invalid_nit": "এই NIT বৈধ নয়। এটি যাচাই করুন, অথবা Consumidor Final-এর জন্য ফাঁকা রাখুন।",
+      "fel_invalid_cui": "এই CUI (DPI) বৈধ নয়। ১৩টি অঙ্ক যাচাই করুন, অথবা Consumidor Final-এর জন্য ফাঁকা রাখুন।",
       "invalid_receptor": "একটি বৈধ NIT লিখুন, অথবা Consumidor Final-এর জন্য ফাঁকা রাখুন।",
       "fel_send_unresolved": "আগের চেষ্টাটি এখনও নিশ্চিত হয়নি। NIT না বদলে আবার চেষ্টা করুন।",
       "fel_access_range_missing": "জরুরি অ্যাক্সেস নম্বর সেট করা নেই। ম্যানেজারকে সেটিংসে সেগুলো সেট করতে বলুন।",

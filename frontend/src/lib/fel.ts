@@ -8,6 +8,7 @@ import type { Bill, FelBillView } from '@/lib/types';
 export const FEL_ERROR_CODES = [
   'fel_nit_required',
   'fel_invalid_nit',
+  'fel_invalid_cui',
   'invalid_receptor',
   'fel_send_unresolved',
   'fel_access_range_missing',
@@ -29,6 +30,7 @@ export type FelErrorCode = (typeof FEL_ERROR_CODES)[number];
 const FEL_ERROR_KEYS = {
   fel_nit_required: 'errors.fel_nit_required',
   fel_invalid_nit: 'errors.fel_invalid_nit',
+  fel_invalid_cui: 'errors.fel_invalid_cui',
   invalid_receptor: 'errors.invalid_receptor',
   fel_send_unresolved: 'errors.fel_send_unresolved',
   fel_access_range_missing: 'errors.fel_access_range_missing',
@@ -90,6 +92,7 @@ export function felNeedsCertification(view: FelBillView): boolean {
 export const FEL_RECEIVER_HOLDS: Record<string, FelErrorCode> = {
   'internal:fel_nit_required': 'fel_nit_required',
   'internal:fel_invalid_nit': 'fel_invalid_nit',
+  'internal:fel_invalid_cui': 'fel_invalid_cui',
 };
 
 /**

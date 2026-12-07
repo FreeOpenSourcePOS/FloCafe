@@ -33,6 +33,7 @@ type Phase =
 const RECEIVER_ERRORS = new Set<FelErrorCode>([
   'fel_nit_required',
   'fel_invalid_nit',
+  'fel_invalid_cui',
   'invalid_receptor',
 ]);
 

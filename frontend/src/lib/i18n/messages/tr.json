@@ -4552,8 +4552,8 @@
     "showMeHow": "Bana nasıl yapıldığını göster"
   },
   "fel": {
-    "nitPaymentLabel": "NIT (boş = CF)",
-    "nitLabel": "Müşteri NIT numarası",
+    "nitPaymentLabel": "NIT / CUI (boş = CF)",
+    "nitLabel": "Müşteri NIT / CUI numarası",
     "nitRequiredHint": "Q2,500.00 ve üzeri için müşterinin NIT numarası gerekir.",
     "invoiceHere": "Burada faturala",
     "invoicedExternally": "Dışarıda faturalandı (SAT portalı)",
@@ -4603,6 +4603,7 @@
     "errors": {
       "fel_nit_required": "Q2,500.00 ve üzeri için faturada müşterinin NIT numarası gerekir. Girip yeniden deneyin.",
       "fel_invalid_nit": "Bu NIT geçerli değil. Kontrol edin ya da Consumidor Final için boş bırakın.",
+      "fel_invalid_cui": "Bu CUI (DPI) geçersiz. 13 haneyi kontrol edin veya Consumidor Final için boş bırakın.",
       "invalid_receptor": "Geçerli bir NIT girin ya da Consumidor Final için boş bırakın.",
       "fel_send_unresolved": "Önceki deneme henüz onaylanmadı. NIT numarasını değiştirmeden yeniden deneyin.",
       "fel_access_range_missing": "Acil durum erişim numaraları ayarlanmamış. Bir yöneticiden bunları Ayarlar'da yapılandırmasını isteyin.",

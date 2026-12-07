@@ -4552,8 +4552,8 @@
     "showMeHow": "कसे ते दाखवा"
   },
   "fel": {
-    "nitPaymentLabel": "NIT (रिकामे = CF)",
-    "nitLabel": "ग्राहकाचा NIT",
+    "nitPaymentLabel": "NIT / CUI (रिकामे = CF)",
+    "nitLabel": "ग्राहकाचा NIT / CUI",
     "nitRequiredHint": "Q2,500.00 पासून ग्राहकाचा NIT आवश्यक आहे.",
     "invoiceHere": "येथे बीजक करा",
     "invoicedExternally": "बाहेर बीजक केलेले (SAT पोर्टल)",
@@ -4603,6 +4603,7 @@
     "errors": {
       "fel_nit_required": "Q2,500.00 पासून बीजकासाठी ग्राहकाचा NIT लागतो. तो भरा आणि पुन्हा प्रयत्न करा.",
       "fel_invalid_nit": "हा NIT वैध नाही. तो तपासा, किंवा Consumidor Final साठी रिकामे ठेवा.",
+      "fel_invalid_cui": "हा CUI (DPI) वैध नाही. 13 अंक तपासा, किंवा Consumidor Final साठी रिकामे ठेवा.",
       "invalid_receptor": "वैध NIT भरा, किंवा Consumidor Final साठी रिकामे ठेवा.",
       "fel_send_unresolved": "मागील प्रयत्न अजून निश्चित झालेला नाही. NIT न बदलता पुन्हा प्रयत्न करा.",
       "fel_access_range_missing": "आपत्कालीन प्रवेश क्रमांक सेट केलेले नाहीत. व्यवस्थापकाला ते सेटिंग्जमध्ये सेट करण्यास सांगा.",

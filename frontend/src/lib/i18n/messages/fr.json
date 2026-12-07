@@ -4552,8 +4552,8 @@
     "showMeHow": "Montre-moi comment"
   },
   "fel": {
-    "nitPaymentLabel": "NIT (vide = CF)",
-    "nitLabel": "NIT du client",
+    "nitPaymentLabel": "NIT / CUI (vide = CF)",
+    "nitLabel": "NIT / CUI du client",
     "nitRequiredHint": "À partir de Q2,500.00, le NIT du client est obligatoire.",
     "invoiceHere": "Facturer ici",
     "invoicedExternally": "Facturée à l'extérieur (portail SAT)",
@@ -4603,6 +4603,7 @@
     "errors": {
       "fel_nit_required": "À partir de Q2,500.00, la facture exige le NIT du client. Saisissez-le et réessayez.",
       "fel_invalid_nit": "Ce NIT n’est pas valide. Vérifiez-le, ou laissez-le vide pour Consumidor Final.",
+      "fel_invalid_cui": "Ce CUI (DPI) n'est pas valide. Vérifiez les 13 chiffres, ou laissez vide pour Consumidor Final.",
       "invalid_receptor": "Saisissez un NIT valide, ou laissez-le vide pour Consumidor Final.",
       "fel_send_unresolved": "La tentative précédente n’est pas encore confirmée. Réessayez sans modifier le NIT.",
       "fel_access_range_missing": "Aucun numéro d’accès de contingence n’est configuré. Demandez à un responsable de les configurer dans Paramètres.",

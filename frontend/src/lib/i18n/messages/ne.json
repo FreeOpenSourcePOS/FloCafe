@@ -4552,8 +4552,8 @@
     "showMeHow": "कसरी गर्ने देखाउनुहोस्"
   },
   "fel": {
-    "nitPaymentLabel": "NIT (खाली = CF)",
-    "nitLabel": "ग्राहकको NIT",
+    "nitPaymentLabel": "NIT / CUI (खाली = CF)",
+    "nitLabel": "ग्राहकको NIT / CUI",
     "nitRequiredHint": "Q2,500.00 देखि ग्राहकको NIT अनिवार्य छ।",
     "invoiceHere": "यहीँ बिल बनाउनुहोस्",
     "invoicedExternally": "बाहिर बिल गरिएको (SAT पोर्टल)",
@@ -4603,6 +4603,7 @@
     "errors": {
       "fel_nit_required": "Q2,500.00 देखि बीजकलाई ग्राहकको NIT चाहिन्छ। यो प्रविष्ट गरेर फेरि प्रयास गर्नुहोस्।",
       "fel_invalid_nit": "यो NIT मान्य छैन। जाँच गर्नुहोस्, वा Consumidor Final का लागि खाली छोड्नुहोस्।",
+      "fel_invalid_cui": "यो CUI (DPI) मान्य छैन। १३ अङ्क जाँच गर्नुहोस्, वा Consumidor Final का लागि खाली छोड्नुहोस्।",
       "invalid_receptor": "मान्य NIT प्रविष्ट गर्नुहोस्, वा Consumidor Final का लागि खाली छोड्नुहोस्।",
       "fel_send_unresolved": "अघिल्लो प्रयास अझै पुष्टि भएको छैन। NIT नबदली फेरि प्रयास गर्नुहोस्।",
       "fel_access_range_missing": "आपतकालीन पहुँच नम्बर सेट गरिएका छैनन्। व्यवस्थापकलाई सेटिङमा सेट गर्न भन्नुहोस्।",

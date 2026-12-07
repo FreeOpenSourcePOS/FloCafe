@@ -4552,8 +4552,8 @@
     "showMeHow": "Show me how"
   },
   "fel": {
-    "nitPaymentLabel": "NIT (empty = CF)",
-    "nitLabel": "Customer NIT",
+    "nitPaymentLabel": "NIT / CUI (empty = CF)",
+    "nitLabel": "Customer NIT / CUI",
     "nitRequiredHint": "From Q2,500.00 the customer's NIT is required.",
     "invoiceHere": "Invoice here",
     "invoicedExternally": "Invoiced outside (SAT portal)",
@@ -4603,6 +4603,7 @@
     "errors": {
       "fel_nit_required": "From Q2,500.00 the invoice needs the customer's NIT. Enter it and retry.",
       "fel_invalid_nit": "That NIT is not valid. Check it, or leave it empty for Consumidor Final.",
+      "fel_invalid_cui": "That CUI (DPI) is not valid. Check the 13 digits, or leave it empty for Consumidor Final.",
       "invalid_receptor": "Enter a valid NIT, or leave it empty for Consumidor Final.",
       "fel_send_unresolved": "The previous attempt is still unconfirmed. Retry without changing the NIT.",
       "fel_access_range_missing": "No contingency access numbers are set up. Ask a manager to configure them in Settings.",

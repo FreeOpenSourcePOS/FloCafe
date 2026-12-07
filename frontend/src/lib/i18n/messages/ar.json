@@ -4552,8 +4552,8 @@
     "showMeHow": "أرني الطريقة"
   },
   "fel": {
-    "nitPaymentLabel": "NIT (فارغ = CF)",
-    "nitLabel": "NIT العميل",
+    "nitPaymentLabel": "NIT / CUI (فارغ = CF)",
+    "nitLabel": "NIT / CUI العميل",
     "nitRequiredHint": "ابتداءً من Q2,500.00 يلزم إدخال NIT العميل.",
     "invoiceHere": "إصدار الفاتورة هنا",
     "invoicedExternally": "مفوترة خارجيًا (بوابة SAT)",
@@ -4603,6 +4603,7 @@
     "errors": {
       "fel_nit_required": "ابتداءً من Q2,500.00 تحتاج الفاتورة إلى NIT العميل. أدخله ثم أعد المحاولة.",
       "fel_invalid_nit": "رقم NIT هذا غير صالح. تحقق منه، أو اتركه فارغًا لـ Consumidor Final.",
+      "fel_invalid_cui": "رقم CUI (DPI) هذا غير صالح. تحقق من الأرقام الـ 13، أو اتركه فارغًا للمستهلك النهائي (Consumidor Final).",
       "invalid_receptor": "أدخل NIT صالحًا، أو اتركه فارغًا لـ Consumidor Final.",
       "fel_send_unresolved": "المحاولة السابقة لم تُؤكَّد بعد. أعد المحاولة دون تغيير NIT.",
       "fel_access_range_missing": "لا توجد أرقام وصول للطوارئ مُعدّة. اطلب من المدير إعدادها في الإعدادات.",

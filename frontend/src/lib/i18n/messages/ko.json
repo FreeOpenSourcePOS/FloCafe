@@ -4552,8 +4552,8 @@
     "showMeHow": "방법 보기"
   },
   "fel": {
-    "nitPaymentLabel": "NIT (비워 두면 CF)",
-    "nitLabel": "고객 NIT",
+    "nitPaymentLabel": "NIT / CUI (비워 두면 CF)",
+    "nitLabel": "고객 NIT / CUI",
     "nitRequiredHint": "Q2,500.00부터는 고객 NIT가 필요합니다.",
     "invoiceHere": "여기서 청구서 발행",
     "invoicedExternally": "외부에서 청구됨 (SAT 포털)",
@@ -4603,6 +4603,7 @@
     "errors": {
       "fel_nit_required": "Q2,500.00부터는 인보이스에 고객 NIT가 필요합니다. 입력 후 다시 시도하세요.",
       "fel_invalid_nit": "유효하지 않은 NIT입니다. 확인하거나 Consumidor Final이면 비워 두세요.",
+      "fel_invalid_cui": "이 CUI(DPI)는 유효하지 않습니다. 13자리를 확인하거나 Consumidor Final이면 비워 두세요.",
       "invalid_receptor": "유효한 NIT를 입력하거나 Consumidor Final이면 비워 두세요.",
       "fel_send_unresolved": "이전 시도가 아직 확인되지 않았습니다. NIT를 바꾸지 말고 다시 시도하세요.",
       "fel_access_range_missing": "비상 접근 번호가 설정되지 않았습니다. 매니저에게 설정에서 등록해 달라고 요청하세요.",

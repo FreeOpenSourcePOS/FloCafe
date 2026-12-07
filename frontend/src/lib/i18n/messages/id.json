@@ -4552,8 +4552,8 @@
     "showMeHow": "Tunjukkan caranya"
   },
   "fel": {
-    "nitPaymentLabel": "NIT (kosong = CF)",
-    "nitLabel": "NIT pelanggan",
+    "nitPaymentLabel": "NIT / CUI (kosong = CF)",
+    "nitLabel": "NIT / CUI pelanggan",
     "nitRequiredHint": "Mulai Q2,500.00 NIT pelanggan wajib diisi.",
     "invoiceHere": "Tagih di sini",
     "invoicedExternally": "Ditagih di luar (portal SAT)",
@@ -4603,6 +4603,7 @@
     "errors": {
       "fel_nit_required": "Mulai Q2,500.00 faktur memerlukan NIT pelanggan. Masukkan lalu coba lagi.",
       "fel_invalid_nit": "NIT tersebut tidak valid. Periksa kembali, atau kosongkan untuk Consumidor Final.",
+      "fel_invalid_cui": "CUI (DPI) tersebut tidak valid. Periksa 13 digitnya, atau kosongkan untuk Consumidor Final.",
       "invalid_receptor": "Masukkan NIT yang valid, atau kosongkan untuk Consumidor Final.",
       "fel_send_unresolved": "Percobaan sebelumnya belum terkonfirmasi. Coba lagi tanpa mengubah NIT.",
       "fel_access_range_missing": "Nomor akses kontingensi belum diatur. Minta manajer mengaturnya di Pengaturan.",

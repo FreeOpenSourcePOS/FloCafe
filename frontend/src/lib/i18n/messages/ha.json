@@ -4552,8 +4552,8 @@
     "showMeHow": "Nuna min yadda"
   },
   "fel": {
-    "nitPaymentLabel": "NIT (babu komai = CF)",
-    "nitLabel": "NIT na abokin ciniki",
+    "nitPaymentLabel": "NIT / CUI (babu komai = CF)",
+    "nitLabel": "NIT / CUI na abokin ciniki",
     "nitRequiredHint": "Daga Q2,500.00 ana buƙatar NIT na abokin ciniki.",
     "invoiceHere": "Yi rasidi a nan",
     "invoicedExternally": "An yi rasidi a waje (shafin SAT)",
@@ -4603,6 +4603,7 @@
     "errors": {
       "fel_nit_required": "Daga Q2,500.00 rasidin yana buƙatar NIT na abokin ciniki. Shigar da shi sannan ka sake gwadawa.",
       "fel_invalid_nit": "Wannan NIT ba daidai ba ne. Duba shi, ko bar shi babu komai don Consumidor Final.",
+      "fel_invalid_cui": "Wannan CUI (DPI) ba daidai ba ne. Duba lambobi 13, ko bar shi babu komai don Consumidor Final.",
       "invalid_receptor": "Shigar da NIT mai inganci, ko bar shi babu komai don Consumidor Final.",
       "fel_send_unresolved": "Ƙoƙarin da ya gabata bai tabbata ba tukuna. Sake gwadawa ba tare da canza NIT ba.",
       "fel_access_range_missing": "Ba a saita lambobin shiga na gaggawa ba. Roƙi manaja ya saita su a Saituna.",

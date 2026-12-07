@@ -4552,8 +4552,8 @@
     "showMeHow": "Chỉ cho tôi cách làm"
   },
   "fel": {
-    "nitPaymentLabel": "NIT (để trống = CF)",
-    "nitLabel": "NIT của khách",
+    "nitPaymentLabel": "NIT / CUI (để trống = CF)",
+    "nitLabel": "NIT / CUI của khách",
     "nitRequiredHint": "Từ Q2,500.00 bắt buộc có NIT của khách.",
     "invoiceHere": "Xuất hóa đơn tại đây",
     "invoicedExternally": "Đã xuất hóa đơn bên ngoài (cổng SAT)",
@@ -4603,6 +4603,7 @@
     "errors": {
       "fel_nit_required": "Từ Q2,500.00 hóa đơn cần NIT của khách. Hãy nhập rồi thử lại.",
       "fel_invalid_nit": "NIT này không hợp lệ. Hãy kiểm tra, hoặc để trống cho Consumidor Final.",
+      "fel_invalid_cui": "CUI (DPI) này không hợp lệ. Kiểm tra 13 chữ số, hoặc để trống cho Consumidor Final.",
       "invalid_receptor": "Nhập NIT hợp lệ, hoặc để trống cho Consumidor Final.",
       "fel_send_unresolved": "Lần thử trước chưa được xác nhận. Hãy thử lại mà không đổi NIT.",
       "fel_access_range_missing": "Chưa thiết lập số truy cập khẩn cấp. Hãy nhờ quản lý thiết lập trong Cài đặt.",

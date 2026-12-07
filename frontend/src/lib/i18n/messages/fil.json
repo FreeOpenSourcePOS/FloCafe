@@ -4552,8 +4552,8 @@
     "showMeHow": "Ipakita kung paano"
   },
   "fel": {
-    "nitPaymentLabel": "NIT (walang laman = CF)",
-    "nitLabel": "NIT ng customer",
+    "nitPaymentLabel": "NIT / CUI (walang laman = CF)",
+    "nitLabel": "NIT / CUI ng customer",
     "nitRequiredHint": "Mula Q2,500.00, kailangan ang NIT ng customer.",
     "invoiceHere": "Mag-invoice dito",
     "invoicedExternally": "Na-invoice sa labas (SAT portal)",
@@ -4603,6 +4603,7 @@
     "errors": {
       "fel_nit_required": "Mula Q2,500.00, kailangan ng invoice ang NIT ng customer. Ilagay ito at subukang muli.",
       "fel_invalid_nit": "Hindi wasto ang NIT na iyan. Suriin ito, o iwanang walang laman para sa Consumidor Final.",
+      "fel_invalid_cui": "Hindi wasto ang CUI (DPI) na iyan. Suriin ang 13 digit, o iwanang blangko para sa Consumidor Final.",
       "invalid_receptor": "Maglagay ng wastong NIT, o iwanang walang laman para sa Consumidor Final.",
       "fel_send_unresolved": "Hindi pa kumpirmado ang naunang pagsubok. Subukang muli nang hindi binabago ang NIT.",
       "fel_access_range_missing": "Walang naka-set na contingency access number. Ipa-set sa manager sa Mga Setting.",

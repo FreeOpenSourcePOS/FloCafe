@@ -94,8 +94,11 @@ activation, report `not_required`; marked bills report `external`.
 3. `certifyBill` takes a per-bill lock, so two simultaneous requests for one bill (double click, two
    terminals) share one result and one `referencia`.
 4. The receiver is normalized: upper case, spaces and hyphens removed. An empty value, `CF`, and
-   `C/F` all mean consumidor final. A NIT must match `^[0-9]+K?$`, otherwise the request fails with
-   `fel_invalid_nit`. A CF receiver on a document of Q2,500.00 or more fails with `fel_nit_required`
+   `C/F` all mean consumidor final. A 13-digit value is a CUI (DPI) and is sent with
+   `TipoReceptor` 2; it must pass the CUI check digit and have a valid department and municipality
+   code, otherwise the request fails with `fel_invalid_cui`. Any other value is a NIT, sent with
+   `TipoReceptor` 4, and must match `^[0-9]+K?$`, otherwise the request fails with
+   `fel_invalid_nit`. For both, Ainnova returns the registered name, which the ticket prints. A CF receiver on a document of Q2,500.00 or more fails with `fel_nit_required`
    before any call to Ainnova. Checkout enforces the same rule first: when the sale is invoiced in
    FloCafe and the amount excluding the tip is Q2,500.00 or more, the pay button stays disabled
    until a NIT is entered. If the backend still holds a bill for a missing or invalid NIT, the
@@ -367,6 +370,7 @@ Spanish.
 | `invalid_bill_id`, `invalid_id`, `invalid_receptor`, `invalid_motivo`, `invalid_status`, `invalid_settings`, `invalid_credentials`, `invalid_access_range` | 400 | Request validation. |
 | `fel_settings_incomplete` | 400 | Enabling FEL without a NIT. |
 | `fel_nit_required` | 400 | CF receiver on a total of Q2,500.00 or more. |
+| `fel_invalid_cui` | 400 | 13-digit receiver that is not a valid CUI (DPI). |
 | `fel_invalid_nit` | 400 | NIT format. |
 | `not_found` | 404 | Bill, document, or contingency event does not exist. |
 | `fel_bill_locked` | 409 | Discount or charge change on an invoiced bill. |

@@ -4552,8 +4552,8 @@
     "showMeHow": "Tuduhna carane"
   },
   "fel": {
-    "nitPaymentLabel": "NIT (kosong = CF)",
-    "nitLabel": "NIT pelanggan",
+    "nitPaymentLabel": "NIT / CUI (kosong = CF)",
+    "nitLabel": "NIT / CUI pelanggan",
     "nitRequiredHint": "Wiwit Q2,500.00 NIT pelanggan kudu diisi.",
     "invoiceHere": "Tagih ing kene",
     "invoicedExternally": "Ditagih ing njaba (portal SAT)",
@@ -4603,6 +4603,7 @@
     "errors": {
       "fel_nit_required": "Wiwit Q2,500.00 faktur butuh NIT pelanggan. Lebokaké banjur coba maneh.",
       "fel_invalid_nit": "NIT kuwi ora sah. Priksa manèh, utawa kosongaké kanggo Consumidor Final.",
+      "fel_invalid_cui": "CUI (DPI) kasebut ora valid. Priksa 13 digit, utawa kosongna kanggo Consumidor Final.",
       "invalid_receptor": "Lebokaké NIT sing sah, utawa kosongaké kanggo Consumidor Final.",
       "fel_send_unresolved": "Upaya sadurungé durung dikonfirmasi. Coba maneh tanpa ngganti NIT.",
       "fel_access_range_missing": "Nomer akses kontingensi durung disetel. Jaluk manajer nyetel ing Setelan.",

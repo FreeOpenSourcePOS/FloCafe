@@ -4552,8 +4552,8 @@
     "showMeHow": "示範給我看"
   },
   "fel": {
-    "nitPaymentLabel": "NIT（留空 = CF）",
-    "nitLabel": "客戶 NIT",
+    "nitPaymentLabel": "NIT / CUI（留空 = CF）",
+    "nitLabel": "客戶 NIT / CUI",
     "nitRequiredHint": "金額達 Q2,500.00 時必須提供客戶 NIT。",
     "invoiceHere": "在此開立發票",
     "invoicedExternally": "已在外部開立發票（SAT 入口網站）",
@@ -4603,6 +4603,7 @@
     "errors": {
       "fel_nit_required": "金額達 Q2,500.00 時發票需要客戶 NIT。請輸入後重試。",
       "fel_invalid_nit": "此 NIT 無效。請檢查，或留空代表 Consumidor Final。",
+      "fel_invalid_cui": "此 CUI（DPI）無效。請檢查 13 位數字，或留空以開立 Consumidor Final。",
       "invalid_receptor": "請輸入有效的 NIT，或留空代表 Consumidor Final。",
       "fel_send_unresolved": "上一次嘗試尚未確認。請在不變更 NIT 的情況下重試。",
       "fel_access_range_missing": "尚未設定緊急存取號碼。請經理在設定中設定。",

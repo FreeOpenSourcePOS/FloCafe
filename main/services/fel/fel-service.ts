@@ -17,7 +17,7 @@ import {
   getInstallationId,
   type FelSettings,
 } from './fel-settings';
-import { normalizeReceiverInput } from './receiver';
+import { isCui, normalizeReceiverInput } from './receiver';
 import { FelBuildError, type DocElectronico, type FelDocStatus } from './types';
 
 type Db = Database.Database;
@@ -248,7 +248,7 @@ function certifiedPrint(db: Db, row: FelDocumentRow, bill: BillRow | undefined):
         label: 'Fecha certificación',
         value: row.certified_at ? localDateTime(row.certified_at, timezone) : '',
       },
-      { label: 'NIT receptor', value: row.receptor_nit },
+      { label: receiverIdLabel(row.receptor_nit), value: row.receptor_nit },
       { label: 'Nombre receptor', value: row.receptor_nombre ?? '' },
     ],
     phrases,
@@ -289,7 +289,7 @@ function contingencyPrint(
     rows: [
       { label: 'No. de Acceso', value: String(row.numero_acceso) },
       { label: 'Fecha emisión', value: storedFecha(row) ?? '' },
-      { label: 'NIT receptor', value: row.receptor_nit },
+      { label: receiverIdLabel(row.receptor_nit), value: row.receptor_nit },
       { label: 'Nombre receptor', value: row.receptor_nombre ?? '' },
     ],
     phrases,
@@ -581,8 +581,16 @@ function buildDocument(
   );
 }
 
+function receiverIdLabel(id: string): string {
+  return isCui(id) ? 'CUI receptor' : 'NIT receptor';
+}
+
 function isReceiverError(error: FelBuildError): boolean {
-  return error.code === 'fel_nit_required' || error.code === 'fel_invalid_nit';
+  return (
+    error.code === 'fel_nit_required' ||
+    error.code === 'fel_invalid_nit' ||
+    error.code === 'fel_invalid_cui'
+  );
 }
 
 /** Builds the payload; internal bill errors are held for review and return null. */

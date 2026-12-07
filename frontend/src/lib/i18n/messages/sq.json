@@ -4552,8 +4552,8 @@
     "showMeHow": "Më trego si"
   },
   "fel": {
-    "nitPaymentLabel": "NIT (bosh = CF)",
-    "nitLabel": "NIT i klientit",
+    "nitPaymentLabel": "NIT / CUI (bosh = CF)",
+    "nitLabel": "NIT / CUI i klientit",
     "nitRequiredHint": "Nga Q2,500.00 kërkohet NIT i klientit.",
     "invoiceHere": "Fato këtu",
     "invoicedExternally": "Faturuar jashtë (portali SAT)",
@@ -4603,6 +4603,7 @@
     "errors": {
       "fel_nit_required": "Nga Q2,500.00 fatura kërkon NIT-in e klientit. Shkruaje dhe provo përsëri.",
       "fel_invalid_nit": "Ky NIT nuk është i vlefshëm. Kontrolloje, ose lëre bosh për Consumidor Final.",
+      "fel_invalid_cui": "Ky CUI (DPI) nuk është i vlefshëm. Kontrolloni 13 shifrat, ose lëreni bosh për Consumidor Final.",
       "invalid_receptor": "Shkruaj një NIT të vlefshëm, ose lëre bosh për Consumidor Final.",
       "fel_send_unresolved": "Përpjekja e mëparshme ende nuk është konfirmuar. Provo përsëri pa ndryshuar NIT-in.",
       "fel_access_range_missing": "Nuk ka numra aksesi kontingjence të konfiguruar. Kërkoji një menaxheri t’i konfigurojë te Cilësimet.",

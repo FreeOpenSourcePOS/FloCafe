@@ -4552,8 +4552,8 @@
     "showMeHow": "نشانم بده چطور"
   },
   "fel": {
-    "nitPaymentLabel": "NIT (خالی = CF)",
-    "nitLabel": "NIT مشتری",
+    "nitPaymentLabel": "NIT / CUI (خالی = CF)",
+    "nitLabel": "NIT / CUI مشتری",
     "nitRequiredHint": "از Q2,500.00 به بالا NIT مشتری الزامی است.",
     "invoiceHere": "صدور فاکتور در اینجا",
     "invoicedExternally": "فاکتور شده در خارج (درگاه SAT)",
@@ -4603,6 +4603,7 @@
     "errors": {
       "fel_nit_required": "از Q2,500.00 به بالا فاکتور به NIT مشتری نیاز دارد. آن را وارد کنید و دوباره تلاش کنید.",
       "fel_invalid_nit": "این NIT معتبر نیست. آن را بررسی کنید، یا برای Consumidor Final خالی بگذارید.",
+      "fel_invalid_cui": "این CUI (DPI) معتبر نیست. ۱۳ رقم را بررسی کنید، یا برای Consumidor Final خالی بگذارید.",
       "invalid_receptor": "یک NIT معتبر وارد کنید، یا برای Consumidor Final خالی بگذارید.",
       "fel_send_unresolved": "تلاش قبلی هنوز تأیید نشده است. بدون تغییر NIT دوباره تلاش کنید.",
       "fel_access_range_missing": "هیچ شماره دسترسی اضطراری تنظیم نشده است. از مدیر بخواهید آن‌ها را در تنظیمات پیکربندی کند.",

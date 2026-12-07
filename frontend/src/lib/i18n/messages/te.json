@@ -4552,8 +4552,8 @@
     "showMeHow": "ఎలాగో చూపించండి"
   },
   "fel": {
-    "nitPaymentLabel": "NIT (ఖాళీ = CF)",
-    "nitLabel": "కస్టమర్ NIT",
+    "nitPaymentLabel": "NIT / CUI (ఖాళీ = CF)",
+    "nitLabel": "కస్టమర్ NIT / CUI",
     "nitRequiredHint": "Q2,500.00 నుండి కస్టమర్ NIT తప్పనిసరి.",
     "invoiceHere": "ఇక్కడ ఇన్వాయిస్ చేయండి",
     "invoicedExternally": "బయట ఇన్వాయిస్ చేయబడింది (SAT పోర్టల్)",
@@ -4603,6 +4603,7 @@
     "errors": {
       "fel_nit_required": "Q2,500.00 నుండి ఇన్వాయిస్కు కస్టమర్ NIT అవసరం. దాన్ని నమోదు చేసి మళ్లీ ప్రయత్నించండి.",
       "fel_invalid_nit": "ఈ NIT చెల్లదు. దాన్ని తనిఖీ చేయండి, లేదా Consumidor Final కోసం ఖాళీగా ఉంచండి.",
+      "fel_invalid_cui": "ఈ CUI (DPI) చెల్లదు. 13 అంకెలను తనిఖీ చేయండి, లేదా Consumidor Final కోసం ఖాళీగా ఉంచండి.",
       "invalid_receptor": "చెల్లుబాటు అయ్యే NIT నమోదు చేయండి, లేదా Consumidor Final కోసం ఖాళీగా ఉంచండి.",
       "fel_send_unresolved": "మునుపటి ప్రయత్నం ఇంకా నిర్ధారణ కాలేదు. NIT మార్చకుండా మళ్లీ ప్రయత్నించండి.",
       "fel_access_range_missing": "అత్యవసర యాక్సెస్ సంఖ్యలు సెట్ చేయలేదు. వాటిని సెట్టింగ్లలో సెట్ చేయమని మేనేజర్ను అడగండి.",

@@ -4552,8 +4552,8 @@
     "showMeHow": "मुझे दिखाएँ कैसे"
   },
   "fel": {
-    "nitPaymentLabel": "NIT (खाली = CF)",
-    "nitLabel": "ग्राहक का NIT",
+    "nitPaymentLabel": "NIT / CUI (खाली = CF)",
+    "nitLabel": "ग्राहक का NIT / CUI",
     "nitRequiredHint": "Q2,500.00 से ग्राहक का NIT ज़रूरी है।",
     "invoiceHere": "यहाँ बिल बनाएँ",
     "invoicedExternally": "बाहर बिल किया गया (SAT पोर्टल)",
@@ -4603,6 +4603,7 @@
     "errors": {
       "fel_nit_required": "Q2,500.00 से इनवॉइस के लिए ग्राहक का NIT चाहिए। उसे दर्ज करें और फिर से कोशिश करें।",
       "fel_invalid_nit": "यह NIT मान्य नहीं है। इसे जाँचें, या Consumidor Final के लिए खाली छोड़ें।",
+      "fel_invalid_cui": "यह CUI (DPI) मान्य नहीं है। 13 अंकों की जाँच करें, या Consumidor Final के लिए खाली छोड़ें।",
       "invalid_receptor": "मान्य NIT दर्ज करें, या Consumidor Final के लिए खाली छोड़ें।",
       "fel_send_unresolved": "पिछला प्रयास अभी पुष्ट नहीं हुआ है। NIT बदले बिना फिर से कोशिश करें।",
       "fel_access_range_missing": "आपात एक्सेस नंबर सेट नहीं हैं। मैनेजर से उन्हें सेटिंग्स में सेट करने को कहें।",

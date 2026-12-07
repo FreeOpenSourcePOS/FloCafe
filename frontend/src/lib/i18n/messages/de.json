@@ -4552,8 +4552,8 @@
     "showMeHow": "Zeig mir, wie"
   },
   "fel": {
-    "nitPaymentLabel": "NIT (leer = CF)",
-    "nitLabel": "NIT des Kunden",
+    "nitPaymentLabel": "NIT / CUI (leer = CF)",
+    "nitLabel": "NIT / CUI des Kunden",
     "nitRequiredHint": "Ab Q2,500.00 ist die NIT des Kunden erforderlich.",
     "invoiceHere": "Hier fakturieren",
     "invoicedExternally": "Extern fakturiert (SAT-Portal)",
@@ -4603,6 +4603,7 @@
     "errors": {
       "fel_nit_required": "Ab Q2,500.00 braucht die Rechnung die NIT des Kunden. Geben Sie sie ein und versuchen Sie es erneut.",
       "fel_invalid_nit": "Diese NIT ist ungültig. Prüfen Sie sie oder lassen Sie sie leer für Consumidor Final.",
+      "fel_invalid_cui": "Diese CUI (DPI) ist ungültig. Prüfen Sie die 13 Ziffern oder lassen Sie das Feld für Consumidor Final leer.",
       "invalid_receptor": "Geben Sie eine gültige NIT ein oder lassen Sie das Feld leer für Consumidor Final.",
       "fel_send_unresolved": "Der vorherige Versuch ist noch unbestätigt. Versuchen Sie es erneut, ohne die NIT zu ändern.",
       "fel_access_range_missing": "Es sind keine Zugangsnummern für den Notfallmodus eingerichtet. Bitten Sie eine Führungskraft, sie in den Einstellungen einzurichten.",

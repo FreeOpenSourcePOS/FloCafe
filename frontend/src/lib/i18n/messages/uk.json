@@ -4552,8 +4552,8 @@
     "showMeHow": "Покажіть, як"
   },
   "fel": {
-    "nitPaymentLabel": "NIT (порожньо = CF)",
-    "nitLabel": "NIT клієнта",
+    "nitPaymentLabel": "NIT / CUI (порожньо = CF)",
+    "nitLabel": "NIT / CUI клієнта",
     "nitRequiredHint": "Від Q2,500.00 NIT клієнта обов’язковий.",
     "invoiceHere": "Виставити рахунок тут",
     "invoicedExternally": "Рахунок виставлено поза системою (портал SAT)",
@@ -4603,6 +4603,7 @@
     "errors": {
       "fel_nit_required": "Від Q2,500.00 у рахунку потрібен NIT клієнта. Введіть його й спробуйте ще раз.",
       "fel_invalid_nit": "Цей NIT недійсний. Перевірте його або залиште порожнім для Consumidor Final.",
+      "fel_invalid_cui": "Цей CUI (DPI) недійсний. Перевірте 13 цифр або залиште поле порожнім для Consumidor Final.",
       "invalid_receptor": "Введіть дійсний NIT або залиште порожнім для Consumidor Final.",
       "fel_send_unresolved": "Попередня спроба ще не підтверджена. Повторіть, не змінюючи NIT.",
       "fel_access_range_missing": "Номери доступу для аварійного режиму не налаштовано. Попросіть менеджера налаштувати їх у налаштуваннях.",

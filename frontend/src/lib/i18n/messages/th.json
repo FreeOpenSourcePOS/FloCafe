@@ -4552,8 +4552,8 @@
     "showMeHow": "แสดงวิธีทำ"
   },
   "fel": {
-    "nitPaymentLabel": "NIT (เว้นว่าง = CF)",
-    "nitLabel": "NIT ของลูกค้า",
+    "nitPaymentLabel": "NIT / CUI (เว้นว่าง = CF)",
+    "nitLabel": "NIT / CUI ของลูกค้า",
     "nitRequiredHint": "ตั้งแต่ Q2,500.00 ต้องระบุ NIT ของลูกค้า",
     "invoiceHere": "ออกใบกำกับที่นี่",
     "invoicedExternally": "ออกใบกำกับภายนอกแล้ว (พอร์ทัล SAT)",
@@ -4603,6 +4603,7 @@
     "errors": {
       "fel_nit_required": "ตั้งแต่ Q2,500.00 ใบกำกับต้องมี NIT ของลูกค้า กรอกแล้วลองอีกครั้ง",
       "fel_invalid_nit": "NIT นี้ไม่ถูกต้อง ตรวจสอบอีกครั้ง หรือเว้นว่างไว้สำหรับ Consumidor Final",
+      "fel_invalid_cui": "CUI (DPI) นี้ไม่ถูกต้อง ตรวจสอบตัวเลข 13 หลัก หรือเว้นว่างไว้สำหรับ Consumidor Final",
       "invalid_receptor": "กรอก NIT ที่ถูกต้อง หรือเว้นว่างไว้สำหรับ Consumidor Final",
       "fel_send_unresolved": "ความพยายามครั้งก่อนยังไม่ได้รับการยืนยัน ลองอีกครั้งโดยไม่เปลี่ยน NIT",
       "fel_access_range_missing": "ยังไม่ได้ตั้งค่าเลขเข้าถึงฉุกเฉิน ขอให้ผู้จัดการตั้งค่าในการตั้งค่า",

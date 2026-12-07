@@ -1,8 +1,6 @@
 /** Semantic Kitchen Order Ticket HTML renderer for the browser print dialog. */
 
 import type { Order } from '@/lib/types';
-import { createTranslator } from 'use-intl/core';
-import { getCachedMessages } from '@/lib/i18n/loader';
 import { LANGUAGES, getLanguageDirection, type Language } from '@/lib/i18n/languages';
 import { awaitPrintPolicyBootstrap } from '@/lib/print-policy-bootstrap';
 import { defaultPrintLanguagePolicy, resolveKotLanguage } from '@print/policy';
@@ -13,6 +11,7 @@ import type { TextDirection } from '@print/types';
 import { usePosSettingsStore } from '@/store/pos-settings';
 import { useAuthStore } from '@/store/auth';
 import { formatTime } from './format-date';
+import { createPrintTranslator } from './print-document';
 import { escapeHtml } from './web-print';
 import { formatItemHeading } from './item-heading';
 
@@ -52,11 +51,6 @@ export async function resolveReadyKotTicketLanguage(language?: Language): Promis
   await awaitPrintPolicyBootstrap();
   return resolveKotTicketLanguage();
 }
-function translatorFor(lang: Language): (key: string) => string {
-  const locale = LANGUAGES[lang]?.locale ?? 'en';
-  const messages = getCachedMessages(lang) ?? getCachedMessages('en') ?? {};
-  return createTranslator({ locale, messages }) as unknown as (key: string) => string;
-}
 
 /** Render one kernel-annotated value with bidi-isolated LTR span inside RTL tickets. */
 function directionalValue(value: DirectionalText, base: TextDirection): string {
@@ -70,7 +64,7 @@ function detectTicketDirection(lang: Language): TextDirection {
   try {
     return getLanguageDirection(lang);
   } catch {
-    const sample = translatorFor(lang)('print.kot.banner');
+    const sample = createPrintTranslator(lang)('print.kot.banner');
     return containsRtlScript(sample) ? 'rtl' : 'ltr';
   }
 }
@@ -107,7 +101,7 @@ function resolveKotTimezone(timezone?: string): string | undefined {
   }
 }
 
-function resolveOrderType(type: unknown, language: Language, tr: (key: string) => string): string {
+function resolveOrderType(type: unknown, tr: (key: string) => string): string {
   const keys: Record<string, string> = {
     dine_in: 'pos.orderTypeDineIn',
     delivery: 'pos.orderTypeDelivery',
@@ -156,7 +150,7 @@ export function generateKotHtml(order: Order, opts: KotWebPrintOptions = {}): st
   const paperWidth = opts.paperWidth ?? 58;
   const textSize = normalizePrinterTextSize(opts.textSize);
   const lang = resolveKotTicketLanguage(opts.language);
-  const tr = translatorFor(lang);
+  const tr = createPrintTranslator(lang);
   const base = detectTicketDirection(lang);
   const timezone = resolveKotTimezone(opts.timezone);
 
@@ -194,7 +188,7 @@ export function generateKotHtml(order: Order, opts: KotWebPrintOptions = {}): st
   const createdAt = String(order.created_at ?? '');
   const stationName = String(opts.stationName ?? '');
 
-  const orderType = resolveOrderType(order.type, lang, tr);
+  const orderType = resolveOrderType(order.type, tr);
 
   const orderShape = order as Order & {
     order_notes?: unknown;

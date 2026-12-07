@@ -1,32 +1,13 @@
 /** Toast shown after a print job skipped lines it could not render. */
 
 import toast from 'react-hot-toast';
-import { createTranslator } from 'use-intl/core';
 import type { PrintLanguageCode } from '@print/types';
 import type { PrintWarning } from './warnings';
 import { hasArabicScript } from './warnings';
-import { getCachedMessages } from '@/lib/i18n/loader';
-import { LANGUAGES, type Language } from '@/lib/i18n/languages';
-import { usePosSettingsStore } from '@/store/pos-settings';
+import { createPrintTranslator, resolveActiveUiLanguage } from './print-document';
 
 /** Max skipped-line excerpts listed before collapsing into "…and N more". */
 const MAX_LISTED_LINES = 8;
-
-function resolveLanguage(): Language {
-  try {
-    return usePosSettingsStore.getState().language ?? 'en';
-  } catch {
-    return 'en';
-  }
-}
-
-/** Same translator bootstrap as web-print.ts: cached bundle, English fallback. */
-function getTranslator(lang: Language): (key: string, values?: Record<string, unknown>) => string {
-  const locale = LANGUAGES[lang]?.locale ?? 'en';
-  const messages = getCachedMessages(lang) ?? getCachedMessages('en') ?? {};
-  return createTranslator({ locale, messages }) as unknown as
-    (key: string, values?: Record<string, unknown>) => string;
-}
 
 /** Shows one amber toast listing every line a print job skipped, if any. */
 export function showPrintWarningsToast(warnings: PrintWarning[]): void {
@@ -34,13 +15,15 @@ export function showPrintWarningsToast(warnings: PrintWarning[]): void {
 
   const localeWarnings = warnings.filter((warning) => warning.kind === 'locale');
   if (localeWarnings.length > 0) {
-    showPrintLanguageLoadErrorsToast(localeWarnings.map((warning) => warning.text as PrintLanguageCode));
+    showPrintLanguageLoadErrorsToast(
+      localeWarnings.map((warning) => warning.text as PrintLanguageCode),
+    );
   }
 
   const printableWarnings = warnings.filter((warning) => warning.kind !== 'locale');
   if (printableWarnings.length === 0) return;
 
-  const t = getTranslator(resolveLanguage());
+  const t = createPrintTranslator(resolveActiveUiLanguage());
   const lineWarnings = printableWarnings.filter((warning) => warning.kind !== 'configuration');
   const templateWarnings = printableWarnings.filter((warning) => warning.kind === 'configuration');
   const sections: string[] = [];
@@ -48,7 +31,9 @@ export function showPrintWarningsToast(warnings: PrintWarning[]): void {
   if (lineWarnings.length > 0) {
     const hasArabic = lineWarnings.some((warning) => hasArabicScript(warning.text));
     sections.push(t('printWarnings.title', { count: lineWarnings.length }));
-    sections.push(hasArabic ? t('printWarnings.arabicShapingHint') : t('printWarnings.genericHint'));
+    sections.push(
+      hasArabic ? t('printWarnings.arabicShapingHint') : t('printWarnings.genericHint'),
+    );
   }
 
   const texts = printableWarnings.map((warning) => warning.message || warning.text).filter(Boolean);
@@ -74,9 +59,9 @@ export function showPrintWarningsToast(warnings: PrintWarning[]): void {
 export function showPrintLanguageLoadErrorsToast(languages: readonly PrintLanguageCode[]): void {
   if (languages.length === 0) return;
 
-  const t = getTranslator(resolveLanguage());
-  toast.error(
-    t('printWarnings.languageLoadError', { languages: languages.join(', ') }),
-    { duration: 7000, id: 'print-language-load-errors' },
-  );
+  const t = createPrintTranslator(resolveActiveUiLanguage());
+  toast.error(t('printWarnings.languageLoadError', { languages: languages.join(', ') }), {
+    duration: 7000,
+    id: 'print-language-load-errors',
+  });
 }

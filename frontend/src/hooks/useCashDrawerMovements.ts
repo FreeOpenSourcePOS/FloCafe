@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import axios from 'axios';
 import { useAuthStore } from '@/store/auth';
 import api from '@/lib/api';
+import { extractApiErrorMessage } from '@/lib/api-error';
+import { displayAmountToCents } from '@/lib/money';
 import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
@@ -73,12 +74,7 @@ export function useCashDrawerMovements() {
     } catch (err: unknown) {
       if (requestId !== movementRequestRef.current || requestedDate !== businessDateRef.current)
         return;
-      const message = axios.isAxiosError(err)
-        ? err.response?.data?.error || err.message
-        : err instanceof Error
-          ? err.message
-          : tCommon('somethingWrong');
-      setError(message);
+      setError(extractApiErrorMessage(err, tCommon('somethingWrong')));
     } finally {
       if (requestId === movementRequestRef.current) setLoading(false);
     }
@@ -95,13 +91,7 @@ export function useCashDrawerMovements() {
     void loadMovements(freshToday);
   };
 
-  const amountCents = () => {
-    const amountText = amountInput.trim();
-    if (amountText === '') return null;
-    const amount = Number(amountText);
-    if (!Number.isFinite(amount) || amount < 0) return null;
-    return Math.round(unitAdapter.toStored(amount) * minorFactor);
-  };
+  const amountCents = () => displayAmountToCents(amountInput, unitAdapter, minorFactor);
 
   const recordMovement = async () => {
     const cents = amountCents();
@@ -127,11 +117,7 @@ export function useCashDrawerMovements() {
       await loadMovements();
       toast.success(t('movementSaved'));
     } catch (err: unknown) {
-      const message = axios.isAxiosError(err)
-        ? err.response?.data?.error || err.message
-        : err instanceof Error
-          ? err.message
-          : t('movementSaveFailed');
+      const message = extractApiErrorMessage(err, t('movementSaveFailed'));
       setError(message);
       toast.error(message);
     } finally {
@@ -151,11 +137,7 @@ export function useCashDrawerMovements() {
       toast.success(t('movementVoided'));
       return true;
     } catch (err: unknown) {
-      const message = axios.isAxiosError(err)
-        ? err.response?.data?.error || err.message
-        : err instanceof Error
-          ? err.message
-          : tCommon('somethingWrong');
+      const message = extractApiErrorMessage(err, tCommon('somethingWrong'));
       setError(message);
       toast.error(message);
       return false;

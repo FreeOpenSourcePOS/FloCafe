@@ -2,15 +2,14 @@
 import ReceiptPrinterEncoder from '@point-of-sale/receipt-printer-encoder';
 import type { Bill, Tenant } from '@/lib/types';
 import {
-  normalizeCurrencyToAscii,
+  capitalize,
+  getSafeLatnLocale,
   normalizeThermalText,
-  padCurrencyPrefix,
-  resolveAsciiCurrencyFallback,
+  printPoweredByFooter,
+  resolveEncoderCurrency,
+  truncateThermalText,
 } from './unicode';
-import {
-  selectThermalCodePage,
-  type ThermalPrinterCapabilities,
-} from '@print/thermal-capabilities';
+import type { ThermalPrinterCapabilities } from '@print/thermal-capabilities';
 import {
   configureEncoderTextSize,
   layoutColumnsForTextSize,
@@ -19,7 +18,6 @@ import {
 import {
   columnsForReceiptPaperSize,
   displayCellWidth,
-  fitThermalLine,
   graphemeSegments,
   padToDisplayCells,
   truncateToDisplayCells,
@@ -39,9 +37,9 @@ import {
   wrapPrinterText,
   type PrintWarning,
 } from './warnings';
-import { RECEIPT_BRANDING_NAME } from './branding';
 import {
   buildFrontendBillDocument,
+  maskPhoneOnReceipt,
   printLabelResolver,
   resolveBillPrintLanguages,
 } from './print-document';
@@ -275,29 +273,6 @@ function printOnlineOrderBanner(
   enc.bold(false).align('left');
 }
 
-function printPoweredByFooter(enc: ReceiptPrinterEncoder, columns: number): void {
-  enc
-    .align('center')
-    .size('small')
-    .text(fitThermalLine(RECEIPT_BRANDING_NAME, columns))
-    .newline()
-    .size('normal')
-    .align('left');
-}
-
-// Paper-size fallback only. Callers that know the configured printer pass
-// `columns`; the number itself lives in `columnsForReceiptPaperSize`.
-const CHARS: Record<58 | 80, number> = {
-  58: columnsForReceiptPaperSize(58),
-  80: columnsForReceiptPaperSize(80),
-};
-
-/** Mask phone number for receipt display — shows only last 4 digits. */
-function maskPhoneOnReceipt(phone: string): string {
-  if (!phone || phone.length < 4) return phone;
-  return 'x'.repeat(phone.length - 4) + phone.slice(-4);
-}
-
 /** Masked unless a caller opts out, so existing receipt bytes do not move. */
 function resolveReceiptPhone(phone: string, maskCustomerPhone?: boolean): string {
   return maskCustomerPhone === false ? phone : maskPhoneOnReceipt(phone);
@@ -325,10 +300,6 @@ function labelOf(label: SemanticLabel): string {
 /** Literal payment methods keep the legacy capitalize fallback. */
 function paymentLabel(label: SemanticLabel): string {
   return label.conceptId !== undefined ? label.primary : capitalize(label.primary);
-}
-
-function capitalize(text: string): string {
-  return text.length > 0 ? text.charAt(0).toUpperCase() + text.slice(1) : text;
 }
 
 function safePrinterTextForLanguage(
@@ -361,29 +332,6 @@ function safePrinterTextForLanguage(
     );
 }
 
-function resolveEncoderCurrency(
-  rawCurrency: string,
-  currencyCode: string,
-  useUnicode: boolean,
-  capabilities?: ThermalPrinterCapabilities,
-): string {
-  // Normalize known currencies like IRR (ریال) that generic ESC/POS cannot shape.
-  const normalizedCurrency = rawCurrency === 'ریال' ? 'IRR' : rawCurrency;
-  const mappedFallback = resolveAsciiCurrencyFallback(normalizedCurrency, currencyCode);
-  const asciiFallback = mappedFallback ?? normalizeCurrencyToAscii(normalizedCurrency);
-  const fallbackCurrency = /^[\x00-\x7F]+$/.test(asciiFallback) ? asciiFallback : currencyCode;
-  const hasSymbol = normalizedCurrency.trim().length > 0;
-  if (capabilities) {
-    const normalizedForCapabilities = normalizeThermalText(normalizedCurrency, capabilities);
-    return padCurrencyPrefix(
-      hasSymbol && selectThermalCodePage(normalizedForCapabilities, capabilities) !== null
-        ? normalizedForCapabilities
-        : fallbackCurrency,
-    );
-  }
-  return padCurrencyPrefix(hasSymbol && useUnicode ? normalizedCurrency : fallbackCurrency);
-}
-
 /** Thermal-safe timestamp: numeric calendar fields on Latin digits. */
 function formatThermalTimestamp(iso: string, locale: string, timezone?: string | null): string {
   const parsed = parseDbTimestamp(iso);
@@ -391,17 +339,6 @@ function formatThermalTimestamp(iso: string, locale: string, timezone?: string |
   const safeLocale = getSafeLatnLocale(locale);
   const options = timezone ? { timeZone: timezone } : undefined;
   return `${parsed.toLocaleDateString(safeLocale, options)} ${parsed.toLocaleTimeString(safeLocale, options)}`;
-}
-
-function getSafeLatnLocale(locale: string | undefined): string {
-  if (!locale) return 'en-US-u-nu-latn';
-  if (/-nu-[a-z0-9]+/i.test(locale)) {
-    return locale.replace(/-nu-[a-z0-9]+/i, '-nu-latn');
-  }
-  if (locale.includes('-u-')) {
-    return `${locale}-nu-latn`;
-  }
-  return `${locale}-u-nu-latn`;
 }
 
 /** Build semantic document and resolved blocks for one thermal receipt. */
@@ -561,9 +498,7 @@ function col4Rows(
   if (useSeparateValueLines) {
     const itemWidth = Math.max(1, colsForCol4(widths) - displayCellWidth(qtyStr) - 1);
     const itemLine = padToDisplayCells(
-      truncateForLanguage(normalizedName, itemWidth, language, capabilities).trimEnd() +
-        ' ' +
-        qtyStr,
+      truncateThermalText(normalizedName, itemWidth, capabilities).trimEnd() + ' ' + qtyStr,
       colsForCol4(widths),
     );
     return [
@@ -574,7 +509,7 @@ function col4Rows(
   }
 
   const nameColumn = padToDisplayCells(
-    truncateForLanguage(normalizedName, nameWidth, language, capabilities),
+    truncateThermalText(normalizedName, nameWidth, capabilities),
     nameWidth,
   );
   const qtyColumn = padToDisplayCells(qtyStr, qtyWidth, 'right');
@@ -620,7 +555,7 @@ export function buildClassicReceiptBytes(
 ): Uint8Array {
   const { paperWidth = 58, showFooter = true, useUnicode = false, arabicShaping = false } = opts;
   const textSize = normalizePrinterTextSize(opts.capabilities?.textSize);
-  const physicalCols = opts.columns ?? CHARS[paperWidth];
+  const physicalCols = opts.columns ?? columnsForReceiptPaperSize(paperWidth);
   const cols = layoutColumnsForTextSize(physicalCols, textSize);
   const currencyCode = resolveTenantCurrency(tenant.currency, tenant.country);
   const rawCurrency = getCurrencySymbol(currencyCode, getCountryByCode(tenant.country)?.locale);
@@ -636,7 +571,7 @@ export function buildClassicReceiptBytes(
     return padRowForLanguage(left, right, cols, primaryLang, opts.capabilities);
   };
   const truncate = (text: string, max: number): string =>
-    truncateForLanguage(text, max, primaryLang, opts.capabilities);
+    truncateThermalText(text, max, opts.capabilities);
 
   const col4Layout = resolveCol4Widths(
     cols,
@@ -1174,7 +1109,7 @@ export function buildCompactReceiptBytes(
 ): Uint8Array {
   const { paperWidth = 58, useUnicode = false, arabicShaping = false } = opts;
   const textSize = normalizePrinterTextSize(opts.capabilities?.textSize);
-  const physicalCols = opts.columns ?? CHARS[paperWidth];
+  const physicalCols = opts.columns ?? columnsForReceiptPaperSize(paperWidth);
   const cols = layoutColumnsForTextSize(physicalCols, textSize);
   const currencyCode = resolveTenantCurrency(tenant.currency, tenant.country);
   const rawCurrency = getCurrencySymbol(currencyCode, getCountryByCode(tenant.country)?.locale);
@@ -1192,7 +1127,7 @@ export function buildCompactReceiptBytes(
     return padRowForLanguage(left, right, cols, primaryLang, opts.capabilities);
   };
   const truncate = (text: string, max: number): string =>
-    truncateForLanguage(text, max, primaryLang, opts.capabilities);
+    truncateThermalText(text, max, opts.capabilities);
   const trim = opts.trimDecimals === true;
 
   const enc = new ReceiptPrinterEncoder({ columns: physicalCols });
@@ -1640,7 +1575,7 @@ export function buildDetailedReceiptBytes(
     trimDecimals = false,
   } = opts;
   const textSize = normalizePrinterTextSize(opts.capabilities?.textSize);
-  const physicalCols = opts.columns ?? CHARS[paperWidth];
+  const physicalCols = opts.columns ?? columnsForReceiptPaperSize(paperWidth);
   const cols = layoutColumnsForTextSize(physicalCols, textSize);
   const primaryLang = opts.languages?.[0] ?? 'en';
   const safePrinterText = safePrinterTextForLanguage(primaryLang, useUnicode, opts.capabilities);
@@ -1649,7 +1584,7 @@ export function buildDetailedReceiptBytes(
     return padRowForLanguage(left, right, cols, primaryLang, opts.capabilities);
   };
   const truncate = (text: string, max: number): string =>
-    truncateForLanguage(text, max, primaryLang, opts.capabilities);
+    truncateThermalText(text, max, opts.capabilities);
   const currencyCode = resolveTenantCurrency(tenant.currency, tenant.country);
   const rawCurrency = getCurrencySymbol(currencyCode, getCountryByCode(tenant.country)?.locale);
   const currency = resolveEncoderCurrency(rawCurrency, currencyCode, useUnicode, opts.capabilities);
@@ -1966,9 +1901,6 @@ export function buildDetailedReceiptBytes(
   return enc.encode();
 }
 
-/** @deprecated Use buildClassicReceiptBytes directly */
-export const buildReceiptBytes = buildClassicReceiptBytes;
-
 // Formatting helpers (shared)
 function padRowForLanguage(
   left: string,
@@ -1988,18 +1920,6 @@ function padRowForLanguage(
     : truncateToDisplayCells(normalizedLeft, Math.max(0, cols - rightWidth - 1)) +
         ' ' +
         normalizedRight;
-}
-
-function truncateForLanguage(
-  str: string,
-  max: number,
-  language?: string,
-  capabilities?: ThermalPrinterCapabilities,
-): string {
-  const normalized = normalizeThermalText(str, capabilities);
-  return displayCellWidth(normalized) > max
-    ? truncateToDisplayCells(normalized, Math.max(1, max - 1)) + '\u2026'
-    : normalized;
 }
 
 function formatAmount(

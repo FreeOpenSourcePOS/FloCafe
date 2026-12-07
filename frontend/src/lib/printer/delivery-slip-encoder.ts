@@ -19,6 +19,7 @@ import { formatItemHeading } from './item-heading';
 import {
   clampDeliverySlipText,
   deliverySlipExpectedPaymentText,
+  deliverySlipPaymentMethodLabel,
   sanitizeDeliverySlipPaymentMethod,
   type DeliverySlipPrintData,
 } from '@print/document';
@@ -70,28 +71,6 @@ export interface DeliverySlipItem {
   special_instructions?: string | null;
 }
 
-function paymentMethodLabel(method: string, label: (concept: string) => string): string {
-  switch (method.toLowerCase()) {
-    case 'cash':
-      return label('pos.methodCash');
-    case 'card':
-      return label('pos.methodCard');
-    case 'wallet':
-    case 'loyalty':
-    case 'loyalty wallet':
-      return label('pos.methodWallet');
-    default:
-      return method;
-  }
-}
-
-// Paper-size fallback only; callers that know the configured printer pass
-// `columns`. The number itself lives in `columnsForReceiptPaperSize`.
-const CHARS: Record<58 | 80, number> = {
-  58: columnsForReceiptPaperSize(58),
-  80: columnsForReceiptPaperSize(80),
-};
-
 export function buildDeliverySlipBytes(
   order: DeliverySlipOrder,
   items: DeliverySlipItem[],
@@ -101,7 +80,7 @@ export function buildDeliverySlipBytes(
 ): Uint8Array {
   const { paperWidth = 58, language = 'en', timezone, arabicShaping = false } = opts;
   const textSize = normalizePrinterTextSize(opts.capabilities?.textSize);
-  const physicalCols = opts.columns ?? CHARS[paperWidth];
+  const physicalCols = opts.columns ?? columnsForReceiptPaperSize(paperWidth);
   const cols = layoutColumnsForTextSize(physicalCols, textSize);
   const safePrinterText = <T extends { text(value: string): T }>(
     target: T,
@@ -277,7 +256,7 @@ export function buildDeliverySlipBytes(
     const method = isPaid
       ? payment.methods && payment.methods.length > 1
         ? label('print.deliverySlip.multiplePaymentMethods')
-        : paymentMethodLabel(sanitizeDeliverySlipPaymentMethod(payment.method), label)
+        : deliverySlipPaymentMethodLabel(sanitizeDeliverySlipPaymentMethod(payment.method), label)
       : '';
     const statusKey = isPaid
       ? 'print.deliverySlip.paid'

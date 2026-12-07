@@ -1,8 +1,8 @@
 /** Shared logic to skip unsupported characters and preserve printing on ESC/POS encoders. */
 import axios from 'axios';
-import { createTranslator } from 'use-intl/core';
 import { normalizeCurrencyToAscii, normalizeThermalText, stripCurrencyTokens } from './unicode';
 import {
+  hasArabicScript,
   isArabicShapingSafeLine as isCapabilityArabicShapingSafeLine,
   isThermalTextRepresentable,
   mergeThermalCapabilities,
@@ -19,14 +19,13 @@ import {
 import { paintRasterRequest, type RasterCanvas } from '@print/raster-canvas';
 import type { PrintWarning } from '@print/warnings';
 import { displayCellWidth, wrapToDisplayCells } from '@print/width';
-import { getCachedMessages } from '@/lib/i18n/loader';
-import { LANGUAGES } from '@/lib/i18n/languages';
 import { sanitizePrinterErrorDetail } from '../operation-failure';
 import {
   currentHintPlatform,
   printFailureHint,
   type PrintHintTranslator,
 } from './print-failure-help';
+import { createPrintTranslator, resolveActiveUiLanguage } from './print-document';
 
 export interface PrintErrorToastOptions {
   /** `failure_class` from the printer error. */
@@ -36,7 +35,6 @@ export interface PrintErrorToastOptions {
   /** `connection_type` from the printer error. */
   connectionType?: string | null;
 }
-import { usePosSettingsStore } from '@/store/pos-settings';
 
 export type { PrintWarning } from '@print/warnings';
 
@@ -44,11 +42,7 @@ export function hasUnsupportedPrinterChars(text: string): boolean {
   return /[^\x00-\x7F]/.test(stripCurrencyTokens(text));
 }
 
-const ARABIC_SCRIPT_RE = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
-
-export function hasArabicScript(text: string): boolean {
-  return ARABIC_SCRIPT_RE.test(text);
-}
+export { hasArabicScript };
 
 /** True when a line contains only ASCII plus Arabic/Persian script for shaping printers. */
 export const isArabicShapingSafeLine = isCapabilityArabicShapingSafeLine;
@@ -56,7 +50,7 @@ export const isArabicShapingSafeLine = isCapabilityArabicShapingSafeLine;
 export function makePrintWarning(text: string, isStoreName = false): PrintWarning {
   const field = isStoreName ? 'store name' : 'receipt line';
   const label = isStoreName ? 'Store name' : 'Receipt line';
-  const why = ARABIC_SCRIPT_RE.test(text)
+  const why = hasArabicScript(text)
     ? 'it contains Persian/Arabic script and the printer cannot shape it'
     : 'it contains unsupported characters';
   return { field, text, message: `${label} was not printed because ${why}: ${text}`, kind: 'line' };
@@ -377,13 +371,10 @@ export function extractPrintErrorToastOptions(err: unknown): PrintErrorToastOpti
 /** Matches only the Windows PRINTER_ATTRIBUTE_WORK_OFFLINE message (main/printers/thermal.ts), not generic offline/disconnected statuses. */
 const PRINTER_OFFLINE_DETAIL_RE = /\buse printer offline\b/i;
 
-/** Translator bootstrap outside React, matching the pattern in warnings-toast.ts / kot-web-print.ts. */
+/** Translator bootstrap outside React backed by the shared cached locale bundle. */
 function bootstrapPrinterTranslator(): ((key: string) => string) | null {
   try {
-    const lang = usePosSettingsStore.getState().language ?? 'en';
-    const locale = LANGUAGES[lang]?.locale ?? 'en';
-    const messages = getCachedMessages(lang) ?? getCachedMessages('en') ?? {};
-    return createTranslator({ locale, messages }) as unknown as (key: string) => string;
+    return createPrintTranslator(resolveActiveUiLanguage());
   } catch {
     return null;
   }

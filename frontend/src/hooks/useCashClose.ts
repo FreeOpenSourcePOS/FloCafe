@@ -8,7 +8,8 @@ import toast from 'react-hot-toast';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { useCurrencyUnitAdapter } from '@/hooks/useCurrencyUnitAdapter';
 import { getCurrencyMinorUnitFactor } from '@/lib/countries';
-import { printerService } from '@/lib/printer/PrinterService';
+import { extractApiErrorMessage, isRequestCanceled } from '@/lib/api-error';
+import { printCashClosure } from '@/lib/cash-closure-print';
 import { displayAmountToCents } from '@/lib/money';
 import { businessDateForInstant } from '@shared/business-date';
 import { downloadBlob } from '@/lib/download';
@@ -287,12 +288,7 @@ export function useCashClose() {
               }
             })
             .catch((err: unknown) => {
-              if (
-                axios.isCancel(err) ||
-                (err instanceof Error &&
-                  (err.name === 'CanceledError' || err.name === 'AbortError'))
-              )
-                return;
+              if (isRequestCanceled(err)) return;
               if (!isActive()) return;
               // 404 means the X said closed but Z is missing — fall back
               // to the banner. Any other error is logged and toasted because
@@ -300,11 +296,7 @@ export function useCashClose() {
               // content but the operator should know the printed Z could
               // not be hydrated (reprint/snapshot-read).
               if (axios.isAxiosError(err) && err.response?.status === 404) return;
-              const msg = axios.isAxiosError(err)
-                ? err.response?.data?.error || err.message
-                : err instanceof Error
-                  ? err.message
-                  : 'Failed to load closed Z';
+              const msg = extractApiErrorMessage(err, 'Failed to load closed Z');
               console.warn('[cierre] hydrate z-report failed:', msg);
               toast.error(tCommon('somethingWrong'));
             });
@@ -312,19 +304,9 @@ export function useCashClose() {
         return undefined;
       })
       .catch((err: unknown) => {
-        if (
-          axios.isCancel(err) ||
-          (err instanceof Error && (err.name === 'CanceledError' || err.name === 'AbortError'))
-        )
-          return;
+        if (isRequestCanceled(err)) return;
         if (!isActive()) return;
-        setXError(
-          axios.isAxiosError(err)
-            ? err.response?.data?.error || err.message
-            : err instanceof Error
-              ? err.message
-              : 'Failed to load day',
-        );
+        setXError(extractApiErrorMessage(err, 'Failed to load day'));
       })
       .finally(() => {
         if (isActive()) setXLoading(false);
@@ -625,12 +607,7 @@ export function useCashClose() {
           setAlreadyClosedOverride(true);
         }
       } else {
-        const msg = axios.isAxiosError(err)
-          ? err.response?.data?.error || err.message
-          : err instanceof Error
-            ? err.message
-            : 'Close failed';
-        setSubmitError(msg);
+        setSubmitError(extractApiErrorMessage(err, 'Close failed'));
       }
     } finally {
       setSubmittingClose(false);
@@ -648,26 +625,11 @@ export function useCashClose() {
   const printZ = async (z: ZReport, isReprint = false): Promise<boolean> => {
     setPrintingZ(true);
     try {
-      const res = await api.post(`/cash-closures/${z.id}/print`, { isReprint });
-      if (res.data?.webusb && Array.isArray(res.data.bytes)) {
-        await printerService.print(Uint8Array.from(res.data.bytes));
-        toast.success(t(isReprint ? 'reprintZ' : 'printZReport'));
-        return true;
-      } else if (res.data?.success) {
-        toast.success(t(isReprint ? 'reprintZ' : 'printZReport'));
-        return true;
-      } else {
-        toast.error(tCommon('somethingWrong'));
-        return false;
-      }
-    } catch (err: unknown) {
-      const msg = axios.isAxiosError(err)
-        ? err.response?.data?.error || err.response?.data?.detail || err.message
-        : err instanceof Error
-          ? err.message
-          : 'Print failed';
-      toast.error(msg);
-      return false;
+      return await printCashClosure(z.id, {
+        isReprint,
+        successMessage: t(isReprint ? 'reprintZ' : 'printZReport'),
+        unknownErrorMessage: tCommon('somethingWrong'),
+      });
     } finally {
       setPrintingZ(false);
     }

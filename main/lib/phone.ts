@@ -1,26 +1,18 @@
-import { parsePhoneNumber, type CountryCode } from 'libphonenumber-js';
+import { INVALID_PHONE_ERROR, parsePhoneParts, stripPhoneDigits } from '../../shared/phone';
 
-export function parsePhoneE164(input: string, defaultCountry: string): { e164: string; countryCode: string } | null {
-  try {
-    const raw = String(input || '').trim();
-    if (!raw) return null;
-    // libphonenumber-js ignores defaultCountry for a number already in full
-    // E.164 form (leading '+') — only national-format input actually needs
-    // it, so a store with no resolvable country can still accept a
-    // complete international number (e.g. the pre-login support-ticket route).
-    const isFullE164 = raw.startsWith('+');
-    if (!isFullE164 && !defaultCountry) return null;
-    const country = defaultCountry ? (defaultCountry.toUpperCase() as CountryCode) : undefined;
-    const parsed = parsePhoneNumber(raw, { defaultCountry: country, extract: false });
-    if (!parsed?.isValid()) return null;
-    return { e164: parsed.number, countryCode: `+${parsed.countryCallingCode}` };
-  } catch {
-    return null;
-  }
-}
+export { stripPhoneDigits };
 
-export function stripPhoneDigits(input: string): string {
-  return String(input || '').replace(/\D/g, '');
+export function parsePhoneE164(
+  input: string,
+  defaultCountry: string,
+): { e164: string; countryCode: string } | null {
+  // libphonenumber-js ignores defaultCountry for a number already in full E.164
+  // form (leading '+'), so routes without a resolvable store country can still
+  // accept complete international numbers (e.g. pre-login support tickets).
+  const parsed = parsePhoneParts(input, defaultCountry, {
+    allowE164WithoutDefaultCountry: true,
+  });
+  return parsed ? { e164: parsed.e164, countryCode: parsed.countryCode } : null;
 }
 
 export type NormalizedPhoneResult = {
@@ -30,7 +22,10 @@ export type NormalizedPhoneResult = {
   error?: string;
 };
 
-export function normalizeOptionalPhone(input: unknown, defaultCountry: string): NormalizedPhoneResult {
+export function normalizeOptionalPhone(
+  input: unknown,
+  defaultCountry: string,
+): NormalizedPhoneResult {
   if (input === undefined || input === null) {
     return { valid: true, e164: null, countryCode: null };
   }
@@ -44,7 +39,7 @@ export function normalizeOptionalPhone(input: unknown, defaultCountry: string): 
       valid: false,
       e164: null,
       countryCode: null,
-      error: 'Invalid phone number format. Please provide a valid phone number with optional country code.',
+      error: INVALID_PHONE_ERROR,
     };
   }
   return { valid: true, e164: parsed.e164, countryCode: parsed.countryCode };

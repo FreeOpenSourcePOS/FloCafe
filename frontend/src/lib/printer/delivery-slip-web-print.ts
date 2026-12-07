@@ -1,8 +1,7 @@
 /** No mask option here either, so the two documents cannot share a default. */
 
-import { createTranslator } from 'use-intl/core';
-import { getCachedMessages } from '@/lib/i18n/loader';
 import { LANGUAGES, getLanguageDirection, type Language } from '@/lib/i18n/languages';
+import { createPrintTranslator } from './print-document';
 import { escapeHtml } from './web-print';
 import { formatItemHeading } from './item-heading';
 import { formatTime } from './format-date';
@@ -14,6 +13,7 @@ import type {
 import {
   clampDeliverySlipText,
   deliverySlipExpectedPaymentText,
+  deliverySlipPaymentMethodLabel,
   sanitizeDeliverySlipPaymentMethod,
   type DeliverySlipPrintData,
 } from '@print/document';
@@ -32,12 +32,6 @@ export interface DeliverySlipWebPrintOptions {
   /** Store timezone used for business-local time formatting. */
   timezone?: string;
   payment?: NonNullable<DeliverySlipPrintData['payment']>;
-}
-
-function translatorFor(lang: Language): (key: string) => string {
-  const locale = LANGUAGES[lang]?.locale ?? 'en';
-  const messages = getCachedMessages(lang) ?? getCachedMessages('en') ?? {};
-  return createTranslator({ locale, messages }) as unknown as (key: string) => string;
 }
 
 function slipNoteHtml(
@@ -93,7 +87,7 @@ export function generateDeliverySlipHtml(
   const padding = paperWidth === 58 ? '4px' : '6px';
   const paperWidthCss = paperWidth === 58 ? '58mm' : '80mm';
   const lang = opts.language ?? 'en';
-  const tr = translatorFor(lang);
+  const tr = createPrintTranslator(lang);
   const direction = getLanguageDirection(lang);
   const locale = opts.locale ?? LANGUAGES[lang]?.locale ?? 'en';
   const timezone = opts.timezone;
@@ -118,14 +112,7 @@ export function generateDeliverySlipHtml(
       ? tr('print.deliverySlip.multiplePaymentMethods')
       : sanitizeDeliverySlipPaymentMethod(payment.method)
     : '';
-  const paymentMethod =
-    method.toLowerCase() === 'cash'
-      ? tr('pos.methodCash')
-      : method.toLowerCase() === 'card'
-        ? tr('pos.methodCard')
-        : ['wallet', 'loyalty', 'loyalty wallet'].includes(method.toLowerCase())
-          ? tr('pos.methodWallet')
-          : method;
+  const paymentMethod = deliverySlipPaymentMethodLabel(method, tr);
   const paymentHtml = !payment
     ? ''
     : isPaid

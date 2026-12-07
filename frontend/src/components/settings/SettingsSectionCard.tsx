@@ -39,7 +39,6 @@ export interface SettingsSectionHeaderProps {
   icon?: React.ReactNode;
   actions?: React.ReactNode;
   headingAs?: 'h2' | 'h3';
-  id?: string;
   className?: string;
 }
 
@@ -49,7 +48,6 @@ export function SettingsSectionHeader({
   icon,
   actions,
   headingAs = 'h2',
-  id,
   className,
 }: SettingsSectionHeaderProps) {
   const Heading = headingAs;
@@ -62,9 +60,7 @@ export function SettingsSectionHeader({
               {icon}
             </span>
           )}
-          <Heading id={id} className="text-base font-semibold text-foreground">
-            {title}
-          </Heading>
+          <Heading className="text-base font-semibold text-foreground">{title}</Heading>
         </div>
         {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
       </div>

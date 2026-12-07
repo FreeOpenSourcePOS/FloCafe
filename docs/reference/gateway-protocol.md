@@ -63,10 +63,12 @@ These go to the gateway's own host, `GATEWAY_HOST`. On any other host they answe
 
 `dns` and `tls` are `unknown`, `pending`, `ok` or `failed`. The gateway is the authority on both.
 
-**Domain checks.** The domain is `ok` when it has a CNAME to the gateway host (or an address listed in
-`GATEWAY_PUBLIC_IPS`) and a TXT record at `_flo-verify.<domain>` equal to `flo-verify=<token>`. The
-TLS check opens a real TLS connection to the domain and needs a trusted certificate. `detail` is
-`no_records`, `cname_missing`, `txt_missing` or `tls_pending`.
+**Domain checks.** The domain is `ok` when every CNAME points to the gateway host (or, when
+`GATEWAY_PUBLIC_IPS` is configured, every A/AAAA address is listed in `GATEWAY_PUBLIC_IPS`) and a
+TXT record at `_flo-verify.<domain>` equals `flo-verify=<token>`. The TLS check opens a real TLS
+connection to the domain only after confirming every resolved address is public (and pinned to
+`GATEWAY_PUBLIC_IPS` when DNS matched via public IPs) and requires a trusted certificate. `detail`
+is `no_records`, `cname_missing`, `txt_missing` or `tls_pending`.
 
 A free store may not use the integration API relay, and is held to `GATEWAY_FREE_ORDERS_PER_HOUR`
 orders an hour and `GATEWAY_FREE_REQUESTS_PER_MINUTE` requests a minute for the whole store (`429`

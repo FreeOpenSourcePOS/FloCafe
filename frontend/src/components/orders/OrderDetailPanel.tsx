@@ -921,54 +921,63 @@ function OrderDetailContent({
       </div>
 
       {/* ── ACTION BAR ─────────────────────────────────────────────────────── */}
-      <div className="px-4 py-3 border-t border-border bg-card shrink-0">
+      <div
+        className={`px-4 py-3 border-t border-border bg-card shrink-0${
+          hasUnpaidSplitBills ? ' flex flex-col max-h-[55%] min-h-0' : ''
+        }`}
+      >
         {order.status === 'cancelled' ? (
           <div className="w-full py-2 text-center text-xs text-muted-foreground flex items-center justify-center gap-1.5 min-h-[40px]">
             <Info size={14} className="shrink-0 text-muted-foreground" />
             <span>{tOrders('noFurtherActions')}</span>
           </div>
         ) : hasUnpaidSplitBills ? (
-          <div className="space-y-2">
-            {splitBills.map((splitBill) => (
-              <div
-                key={splitBill.id}
-                className="flex items-center justify-between gap-3 rounded-lg border border-border p-2.5"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-foreground">
-                    {splitBill.split_label || `#${splitBill.bill_number}`}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {fmt(
-                      Number(
-                        splitBill.payment_status === 'paid' ? splitBill.total : splitBill.balance,
-                      ),
-                    )}{' '}
-                    · {splitBill.payment_status === 'paid' ? tOrders('paid') : tOrders('balance')}
-                  </p>
+          <div className="flex flex-col gap-2 min-h-0">
+            <div
+              data-testid="order-detail-split-bills-list"
+              className="flex-1 min-h-0 overflow-y-auto space-y-2 p-0.5"
+            >
+              {splitBills.map((splitBill) => (
+                <div
+                  key={splitBill.id}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-border p-2.5"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-foreground">
+                      {splitBill.split_label || `#${splitBill.bill_number}`}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {fmt(
+                        Number(
+                          splitBill.payment_status === 'paid' ? splitBill.total : splitBill.balance,
+                        ),
+                      )}{' '}
+                      · {splitBill.payment_status === 'paid' ? tOrders('paid') : tOrders('balance')}
+                    </p>
+                  </div>
+                  <HistoryButton
+                    entityType="bill"
+                    entityId={splitBill.id}
+                    name={splitBill.bill_number}
+                    iconOnly
+                  />
+                  {canPaySplitBill(splitBill) && onPayBill && (
+                    <Button
+                      size="sm"
+                      onClick={() => onPayBill({ ...splitBill, order })}
+                      className="h-9 shrink-0"
+                    >
+                      {tPos('pay')}
+                    </Button>
+                  )}
                 </div>
-                <HistoryButton
-                  entityType="bill"
-                  entityId={splitBill.id}
-                  name={splitBill.bill_number}
-                  iconOnly
-                />
-                {canPaySplitBill(splitBill) && onPayBill && (
-                  <Button
-                    size="sm"
-                    onClick={() => onPayBill({ ...splitBill, order })}
-                    className="h-9 shrink-0"
-                  >
-                    {tPos('pay')}
-                  </Button>
-                )}
-              </div>
-            ))}
+              ))}
+            </div>
             {canRefund && hasEligibleRefund && (
               <Button
                 variant="outline"
                 onClick={() => onRefund(order, paidBills)}
-                className="w-full min-h-10 h-auto py-2 whitespace-normal text-center border-border text-foreground hover:bg-muted font-semibold text-xs"
+                className="shrink-0 w-full min-h-10 h-auto py-2 whitespace-normal text-center border-border text-foreground hover:bg-muted font-semibold text-xs"
               >
                 <RotateCcw size={15} className="me-1.5 text-muted-foreground" />
                 {tOrders('refundButton')}
@@ -1071,7 +1080,7 @@ function OrderDetailContent({
             variant="outline"
             onClick={() => onPrintDeliverySlip(order)}
             disabled={printingSlipOrderId === order.id}
-            className="mt-2 w-full min-h-10 h-auto py-2 whitespace-normal text-center border-border text-foreground hover:bg-muted font-semibold text-xs"
+            className="mt-2 shrink-0 w-full min-h-10 h-auto py-2 whitespace-normal text-center border-border text-foreground hover:bg-muted font-semibold text-xs"
           >
             {printingSlipOrderId === order.id ? (
               <Loader2 size={15} className="animate-spin me-1.5" />

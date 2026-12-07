@@ -2318,7 +2318,7 @@ test('narrow split detail panel wraps paid-order actions inside card bounds and 
   const { bill } = await billRes.json();
   const payRes = await page.request.post(`${BASE}/api/bills/${bill.id}/payment`, {
     headers: { Authorization: `Bearer ${token}` },
-    data: { method: 'card', amount: null, transaction_id: 'TX-NARROW-WRAP-01' },
+    data: { method: 'card', amount: null, transaction_id: `TX-NARROW-WRAP-${bill.id}` },
   });
   expect(payRes.ok()).toBeTruthy();
 
@@ -2408,5 +2408,110 @@ test('narrow split detail panel wraps paid-order actions inside card bounds and 
     expect(btnBox!.y + btnBox!.height).toBeLessThanOrEqual(
       settledPanelBox!.y + settledPanelBox!.height + 0.5,
     );
+  }
+});
+
+test('many split checks remain scrollable and reachable inside the rounded detail panel', async ({
+  page,
+}) => {
+  const token = getE2eToken('e2e-manager', 'manager@flo.local', 'manager');
+  const headers = { Authorization: `Bearer ${token}` };
+
+  const prevSettingRes = await page.request.get(`${BASE}/api/settings/split_checks_enabled`, {
+    headers,
+  });
+  const prevSettingBody = prevSettingRes.ok() ? await prevSettingRes.json() : null;
+  const prevSplitEnabled = prevSettingBody?.value ?? 'false';
+
+  const enableRes = await page.request.put(`${BASE}/api/settings/split_checks_enabled`, {
+    headers,
+    data: { value: 'true' },
+  });
+  expect(enableRes.ok()).toBeTruthy();
+
+  try {
+    const orderRes = await page.request.post(`${BASE}/api/orders`, {
+      headers,
+      data: {
+        type: 'dine_in',
+        special_instructions: 'Many split checks scrollability check',
+        items: [{ product_id: 'e2e-product', quantity: 12 }],
+      },
+    });
+    expect(orderRes.status()).toBe(201);
+    const { order } = await orderRes.json();
+
+    const billRes = await page.request.post(`${BASE}/api/bills/generate`, {
+      headers,
+      data: { order_id: order.id },
+    });
+    expect(billRes.ok()).toBeTruthy();
+    const { bill } = await billRes.json();
+
+    const splitRes = await page.request.post(`${BASE}/api/bills/${bill.id}/split-check`, {
+      headers,
+      data: {
+        checks: Array.from({ length: 12 }, (_, index) => ({
+          label: `Guest ${index + 1}`,
+          items: [{ order_item_id: order.items[0].id, quantity: 1 }],
+        })),
+      },
+    });
+    expect(splitRes.status()).toBe(201);
+
+    await page.setViewportSize({ width: 1024, height: 700 });
+    await login(page);
+    await page.goto(`${BASE}/orders`);
+
+    const row = page
+      .getByTestId('orders-master-pane')
+      .locator('ul li button')
+      .filter({ hasText: `#${order.order_number}` })
+      .first();
+    await expect(row).toBeVisible();
+    await row.click();
+
+    const detailPanel = page.getByTestId('orders-detail-panel');
+    const splitList = detailPanel.getByTestId('order-detail-split-bills-list');
+    await expect(splitList).toBeVisible();
+
+    const metrics = await splitList.evaluate((el) => ({
+      scrollHeight: el.scrollHeight,
+      clientHeight: el.clientHeight,
+    }));
+    expect(metrics.scrollHeight).toBeGreaterThan(metrics.clientHeight);
+
+    await splitList.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+
+    const lastCheckRow = splitList.locator('> div').last();
+    await expect(lastCheckRow).toContainText('Guest 12');
+    const lastPayBtn = lastCheckRow.getByRole('button', { name: 'Pay', exact: true });
+    await expect(lastPayBtn).toBeVisible();
+
+    const panelBox = await detailPanel.boundingBox();
+    const listBox = await splitList.boundingBox();
+    const payBtnBox = await lastPayBtn.boundingBox();
+    expect(panelBox).not.toBeNull();
+    expect(listBox).not.toBeNull();
+    expect(payBtnBox).not.toBeNull();
+
+    expect(payBtnBox!.y).toBeGreaterThanOrEqual(listBox!.y - 1);
+    expect(payBtnBox!.y + payBtnBox!.height).toBeLessThanOrEqual(listBox!.y + listBox!.height + 1);
+    expect(payBtnBox!.y + payBtnBox!.height).toBeLessThanOrEqual(
+      panelBox!.y + panelBox!.height + 0.5,
+    );
+    expect(payBtnBox!.x + payBtnBox!.width).toBeLessThanOrEqual(
+      panelBox!.x + panelBox!.width + 0.5,
+    );
+
+    await lastPayBtn.click();
+    await expect(page.locator('.fixed.inset-0').last()).toBeVisible();
+  } finally {
+    await page.request.put(`${BASE}/api/settings/split_checks_enabled`, {
+      headers,
+      data: { value: String(prevSplitEnabled) },
+    });
   }
 });

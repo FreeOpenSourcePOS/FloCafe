@@ -402,7 +402,7 @@ export default function EditOrderItemModal({
   return (
     <>
       <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[60] p-4">
-        <div className="bg-card rounded-xl shadow-xl w-full max-w-md max-h-[85vh] flex flex-col">
+        <div className="bg-card rounded-xl border border-border shadow-xl w-full max-w-md max-h-[85vh] flex flex-col">
           <div className="flex items-center justify-between p-4 border-b border-border">
             <h2 className="font-semibold text-foreground truncate">
               {tOrders('editItemTitle', { name: heading })}
@@ -508,7 +508,7 @@ export default function EditOrderItemModal({
                   placeholder={tOrders('editSearchProducts')}
                   className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm disabled:opacity-50"
                 />
-                <div className="max-h-48 overflow-y-auto rounded-md border border-border divide-y divide-border">
+                <div className="max-h-48 overflow-y-auto rounded-md border border-border p-1 space-y-0.5">
                   {matches.length === 0 && (
                     <p className="p-3 text-sm text-muted-foreground">{tOrders('editNoProducts')}</p>
                   )}
@@ -521,7 +521,11 @@ export default function EditOrderItemModal({
                         if (inFlightRef.current || operationLocked) return;
                         setCustomizingProduct(product);
                       }}
-                      className={`w-full flex justify-between px-3 py-2 text-sm text-start hover:bg-muted disabled:opacity-50 ${effectiveReplacement?.product.id === product.id ? 'bg-muted font-medium' : ''}`}
+                      className={`w-full flex justify-between px-2.5 py-2 rounded text-sm text-start transition-colors disabled:opacity-50 ${
+                        effectiveReplacement?.product.id === product.id
+                          ? 'bg-brand/10 ring-1 ring-inset ring-brand font-medium'
+                          : 'hover:bg-muted'
+                      }`}
                     >
                       <span className="truncate">{product.name}</span>
                       <span className="text-muted-foreground shrink-0 ms-2">

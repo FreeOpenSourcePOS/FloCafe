@@ -191,12 +191,12 @@ export function BillRetentionDialog({
             {loading ? (
               <p>{common('loading')}</p>
             ) : (
-              <ul className="divide-y">
+              <ul className="divide-y divide-border">
                 {!bills.length && !failed && <li className="py-3">{common('noResults')}</li>}
                 {bills.map((bill) => (
-                  <li key={bill.id}>
+                  <li key={bill.id} className="py-0.5">
                     <button
-                      className="flex w-full justify-between gap-3 py-2 text-start hover:bg-muted"
+                      className="flex w-full justify-between gap-3 rounded-md px-2.5 py-2 text-start hover:bg-muted transition-colors"
                       type="button"
                       onClick={() => selectBill(bill)}
                     >

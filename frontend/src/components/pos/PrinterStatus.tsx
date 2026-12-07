@@ -46,7 +46,7 @@ const STATUS_CONFIG: Record<
   },
   connected: {
     labelKey: 'printerReady',
-    color: 'text-green-600',
+    color: 'text-green-600 dark:text-green-400',
     Icon: PrinterCheck,
   },
   error: {
@@ -123,18 +123,18 @@ export default function PrinterStatus() {
                 ? hardwarePrinter.name
                 : t(cfg.labelKey)}
           </span>
-          <ChevronDown size={12} className="text-gray-400" />
+          <ChevronDown size={12} className="text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>
 
       <DropdownMenuContent align="end" className="w-52">
-        <DropdownMenuLabel className="text-xs text-gray-500">
+        <DropdownMenuLabel className="text-xs text-muted-foreground">
           {t('printerSectionLabel')}
         </DropdownMenuLabel>
 
         {hardwarePrinter && (
-          <div className="px-2 py-1.5 text-xs text-gray-500 border-b border-gray-100">
-            <p className="font-medium text-gray-700 truncate flex items-center gap-1.5">
+          <div className="px-2 py-1.5 text-xs text-muted-foreground border-b border-border">
+            <p className="font-medium text-foreground truncate flex items-center gap-1.5">
               <span
                 className={`w-1.5 h-1.5 rounded-full ${isConfiguredOnly ? 'bg-gray-400' : 'bg-green-500'}`}
               />
@@ -160,8 +160,8 @@ export default function PrinterStatus() {
         )}
 
         {isConnected && deviceInfo && (
-          <div className="px-2 py-1.5 text-xs text-gray-500 border-b border-gray-100">
-            <p className="font-medium text-gray-700 truncate">
+          <div className="px-2 py-1.5 text-xs text-muted-foreground border-b border-border">
+            <p className="font-medium text-foreground truncate">
               {deviceInfo.productName ?? t('printerUnknownDevice')}
             </p>
             <p>
@@ -174,7 +174,7 @@ export default function PrinterStatus() {
         )}
 
         {lastError && (
-          <div className="px-2 py-1.5 text-xs text-red-600 bg-red-50 rounded mx-1 my-1">
+          <div className="px-2 py-1.5 text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 rounded mx-1 my-1">
             {t('printerError')}
           </div>
         )}
@@ -197,7 +197,7 @@ export default function PrinterStatus() {
             {isConnected && (
               <DropdownMenuItem
                 onClick={handleDisconnect}
-                className="text-sm cursor-pointer text-red-600 focus:text-red-600"
+                className="text-sm cursor-pointer text-red-600 dark:text-red-400 focus:text-red-600 dark:focus:text-red-300 focus:bg-red-50 dark:focus:bg-red-950/40"
               >
                 <Unplug size={14} className="me-2" />
                 {t('printerDisconnect')}
@@ -207,7 +207,7 @@ export default function PrinterStatus() {
         )}
 
         {printMethod === 'browser' && (
-          <div className="px-2 py-1.5 text-xs text-gray-500">{t('printerBrowserMode')}</div>
+          <div className="px-2 py-1.5 text-xs text-muted-foreground">{t('printerBrowserMode')}</div>
         )}
 
         <DropdownMenuSeparator />

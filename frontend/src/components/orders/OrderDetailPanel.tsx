@@ -444,7 +444,7 @@ function OrderDetailContent({
                     <DropdownMenuItem
                       onClick={() => onCancelOrder(order)}
                       disabled={cancellingOrderId === order.id}
-                      className="text-red-600 focus:text-red-600 focus:bg-red-50 dark:focus:bg-red-950/40"
+                      className="text-red-600 dark:text-red-400 focus:text-red-600 dark:focus:text-red-300 focus:bg-red-50 dark:focus:bg-red-950/40"
                     >
                       {!cancelRequiresPin ? (
                         <XCircle size={14} className="me-2" />
@@ -763,7 +763,7 @@ function OrderDetailContent({
               type="button"
               onClick={() => setShowVoidedItems((prev) => !prev)}
               aria-expanded={showVoidedItems}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[32px] rounded-full text-xs font-medium bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300 hover:bg-red-100 transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[32px] rounded-full text-xs font-medium bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-950/60 transition-colors"
             >
               <Ban size={13} />
               <span>{tOrders('voidedItemsCount', { count: inactiveItems.length })}</span>
@@ -921,54 +921,63 @@ function OrderDetailContent({
       </div>
 
       {/* ── ACTION BAR ─────────────────────────────────────────────────────── */}
-      <div className="px-4 py-3 border-t border-border bg-card shrink-0">
+      <div
+        className={`px-4 py-3 border-t border-border bg-card shrink-0${
+          hasUnpaidSplitBills ? ' flex flex-col max-h-[55%] min-h-0' : ''
+        }`}
+      >
         {order.status === 'cancelled' ? (
           <div className="w-full py-2 text-center text-xs text-muted-foreground flex items-center justify-center gap-1.5 min-h-[40px]">
             <Info size={14} className="shrink-0 text-muted-foreground" />
             <span>{tOrders('noFurtherActions')}</span>
           </div>
         ) : hasUnpaidSplitBills ? (
-          <div className="space-y-2">
-            {splitBills.map((splitBill) => (
-              <div
-                key={splitBill.id}
-                className="flex items-center justify-between gap-3 rounded-lg border border-border p-2.5"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-foreground">
-                    {splitBill.split_label || `#${splitBill.bill_number}`}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {fmt(
-                      Number(
-                        splitBill.payment_status === 'paid' ? splitBill.total : splitBill.balance,
-                      ),
-                    )}{' '}
-                    · {splitBill.payment_status === 'paid' ? tOrders('paid') : tOrders('balance')}
-                  </p>
+          <div className="flex flex-col gap-2 min-h-0">
+            <div
+              data-testid="order-detail-split-bills-list"
+              className="flex-1 min-h-0 overflow-y-auto space-y-2 p-0.5"
+            >
+              {splitBills.map((splitBill) => (
+                <div
+                  key={splitBill.id}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-border p-2.5"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-foreground">
+                      {splitBill.split_label || `#${splitBill.bill_number}`}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {fmt(
+                        Number(
+                          splitBill.payment_status === 'paid' ? splitBill.total : splitBill.balance,
+                        ),
+                      )}{' '}
+                      · {splitBill.payment_status === 'paid' ? tOrders('paid') : tOrders('balance')}
+                    </p>
+                  </div>
+                  <HistoryButton
+                    entityType="bill"
+                    entityId={splitBill.id}
+                    name={splitBill.bill_number}
+                    iconOnly
+                  />
+                  {canPaySplitBill(splitBill) && onPayBill && (
+                    <Button
+                      size="sm"
+                      onClick={() => onPayBill({ ...splitBill, order })}
+                      className="h-9 shrink-0"
+                    >
+                      {tPos('pay')}
+                    </Button>
+                  )}
                 </div>
-                <HistoryButton
-                  entityType="bill"
-                  entityId={splitBill.id}
-                  name={splitBill.bill_number}
-                  iconOnly
-                />
-                {canPaySplitBill(splitBill) && onPayBill && (
-                  <Button
-                    size="sm"
-                    onClick={() => onPayBill({ ...splitBill, order })}
-                    className="h-9 shrink-0"
-                  >
-                    {tPos('pay')}
-                  </Button>
-                )}
-              </div>
-            ))}
+              ))}
+            </div>
             {canRefund && hasEligibleRefund && (
               <Button
                 variant="outline"
                 onClick={() => onRefund(order, paidBills)}
-                className="w-full h-10 border-border text-foreground hover:bg-muted font-semibold text-xs"
+                className="shrink-0 w-full min-h-10 h-auto py-2 whitespace-normal text-center border-border text-foreground hover:bg-muted font-semibold text-xs"
               >
                 <RotateCcw size={15} className="me-1.5 text-muted-foreground" />
                 {tOrders('refundButton')}
@@ -976,13 +985,13 @@ function OrderDetailContent({
             )}
           </div>
         ) : !canCheckout ? (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {bill && (
               <Button
                 variant="outline"
                 onClick={() => onPrint(bill.id)}
                 disabled={printingBillId === bill.id}
-                className="flex-1 h-10 border-border text-foreground hover:bg-muted font-semibold text-xs"
+                className="flex-1 min-w-[7rem] min-h-10 h-auto py-2 whitespace-normal text-center border-border text-foreground hover:bg-muted font-semibold text-xs"
               >
                 {printingBillId === bill.id ? (
                   <Loader2 size={15} className="animate-spin me-1.5" />
@@ -997,7 +1006,7 @@ function OrderDetailContent({
                 variant="outline"
                 onClick={() => onSendWhatsApp(order)}
                 disabled={sendingWaOrderId === order.id}
-                className="flex-1 h-10 border-emerald-300 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-400 dark:hover:bg-emerald-950/40 font-semibold text-xs"
+                className="flex-1 min-w-[7rem] min-h-10 h-auto py-2 whitespace-normal text-center border-emerald-300 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-400 dark:hover:bg-emerald-950/40 font-semibold text-xs"
               >
                 {sendingWaOrderId === order.id ? (
                   <Loader2 size={15} className="animate-spin me-1.5" />
@@ -1012,7 +1021,7 @@ function OrderDetailContent({
                 variant="outline"
                 data-testid="correct-payment-method-button"
                 onClick={() => onCorrectPaymentMethod(order, correctablePaidBills)}
-                className="flex-1 h-10 border-border text-foreground hover:bg-muted font-semibold text-xs"
+                className="flex-1 min-w-[7rem] min-h-10 h-auto py-2 whitespace-normal text-center border-border text-foreground hover:bg-muted font-semibold text-xs"
               >
                 <CreditCard size={15} className="me-1.5 text-muted-foreground" />
                 {tOrders('correctPaymentMethod')}
@@ -1022,7 +1031,7 @@ function OrderDetailContent({
               <Button
                 variant="outline"
                 onClick={() => onRefund(order, paidBills)}
-                className="flex-1 h-10 border-border text-foreground hover:bg-muted font-semibold text-xs"
+                className="flex-1 min-w-[7rem] min-h-10 h-auto py-2 whitespace-normal text-center border-border text-foreground hover:bg-muted font-semibold text-xs"
               >
                 <RotateCcw size={15} className="me-1.5 text-muted-foreground" />
                 {tOrders('refundButton')}
@@ -1030,11 +1039,11 @@ function OrderDetailContent({
             )}
           </div>
         ) : (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               onClick={() => onCheckout(order.id)}
               disabled={generatingBillId === order.id}
-              className={`flex-1 h-10 font-semibold text-xs ${
+              className={`flex-1 min-w-[7rem] min-h-10 h-auto py-2 whitespace-normal text-center font-semibold text-xs ${
                 payStatus === 'partial'
                   ? 'bg-blue-600 hover:bg-blue-700 text-white'
                   : 'bg-foreground text-background hover:bg-foreground/90'
@@ -1047,7 +1056,7 @@ function OrderDetailContent({
               <Button
                 variant="outline"
                 onClick={() => onAddItems(order)}
-                className="flex-1 h-10 border-green-300 text-green-600 hover:bg-green-50 hover:text-green-700 dark:hover:bg-green-950/40 dark:border-green-800 font-semibold text-xs"
+                className="flex-1 min-w-[7rem] min-h-10 h-auto py-2 whitespace-normal text-center border-green-300 text-green-600 hover:bg-green-50 hover:text-green-700 dark:border-green-800 dark:text-green-400 dark:hover:bg-green-950/40 dark:hover:text-green-300 font-semibold text-xs"
               >
                 <Plus size={15} className="me-1.5" />
                 {tOrders('addItem')}
@@ -1057,7 +1066,7 @@ function OrderDetailContent({
               <Button
                 variant="outline"
                 onClick={() => onRefund(order, paidBills)}
-                className="flex-1 h-10 border-border text-foreground hover:bg-muted font-semibold text-xs"
+                className="flex-1 min-w-[7rem] min-h-10 h-auto py-2 whitespace-normal text-center border-border text-foreground hover:bg-muted font-semibold text-xs"
               >
                 <RotateCcw size={15} className="me-1.5 text-muted-foreground" />
                 {tOrders('refundButton')}
@@ -1071,7 +1080,7 @@ function OrderDetailContent({
             variant="outline"
             onClick={() => onPrintDeliverySlip(order)}
             disabled={printingSlipOrderId === order.id}
-            className="mt-2 w-full h-10 border-border text-foreground hover:bg-muted font-semibold text-xs"
+            className="mt-2 shrink-0 w-full min-h-10 h-auto py-2 whitespace-normal text-center border-border text-foreground hover:bg-muted font-semibold text-xs"
           >
             {printingSlipOrderId === order.id ? (
               <Loader2 size={15} className="animate-spin me-1.5" />
@@ -1094,7 +1103,9 @@ export function OrderDetailPanel({ onBack, ...props }: OrderDetailPanelProps) {
   return (
     <div
       data-testid="orders-detail-panel"
-      className="flex flex-col flex-1 w-full min-w-0 h-full min-h-0"
+      className={`flex flex-col flex-1 w-full min-w-0 h-full min-h-0${
+        props.order ? ' rounded-xl border border-border overflow-hidden bg-card' : ''
+      }`}
     >
       {onBack && (
         <button
@@ -1117,7 +1128,7 @@ export function OrderDetailPanel({ onBack, ...props }: OrderDetailPanelProps) {
               {tOrders('orderSettledBanner')}
             </span>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2">
             {props.onViewInCompleted && (
               <Button
                 type="button"
@@ -1125,7 +1136,7 @@ export function OrderDetailPanel({ onBack, ...props }: OrderDetailPanelProps) {
                 size="sm"
                 data-testid="view-in-completed-button"
                 onClick={props.onViewInCompleted}
-                className="min-h-[36px] text-xs"
+                className="min-h-[36px] h-auto py-1.5 whitespace-normal text-center text-xs"
               >
                 {tOrders('viewInCompleted')}
               </Button>
@@ -1136,7 +1147,7 @@ export function OrderDetailPanel({ onBack, ...props }: OrderDetailPanelProps) {
                 size="sm"
                 data-testid="next-active-order-button"
                 onClick={props.onAdvanceAfterSettle}
-                className="min-h-[36px] bg-emerald-600 hover:bg-emerald-700 text-white text-xs"
+                className="min-h-[36px] h-auto py-1.5 whitespace-normal text-center bg-emerald-600 hover:bg-emerald-700 text-white text-xs"
               >
                 {props.hasRemainingOrdersInTab ? tOrders('nextActiveOrder') : tCommon('done')}
               </Button>
@@ -1146,7 +1157,7 @@ export function OrderDetailPanel({ onBack, ...props }: OrderDetailPanelProps) {
       ) : props.order && props.settledTransition === 'cancelled' ? (
         <div
           data-testid="order-cancelled-transition-bar"
-          className="shrink-0 flex items-center justify-end gap-2 border-b border-border bg-muted/40 px-4 py-2"
+          className="shrink-0 flex flex-wrap items-center justify-end gap-2 border-b border-border bg-muted/40 px-4 py-2"
         >
           {props.onAdvanceAfterSettle && (
             <Button
@@ -1155,7 +1166,7 @@ export function OrderDetailPanel({ onBack, ...props }: OrderDetailPanelProps) {
               size="sm"
               data-testid="next-active-order-button"
               onClick={props.onAdvanceAfterSettle}
-              className="min-h-[36px] text-xs"
+              className="min-h-[36px] h-auto py-1.5 whitespace-normal text-center text-xs"
             >
               {props.hasRemainingOrdersInTab ? tOrders('nextActiveOrder') : tCommon('done')}
             </Button>

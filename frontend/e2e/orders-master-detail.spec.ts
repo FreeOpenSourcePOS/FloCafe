@@ -2221,3 +2221,297 @@ test('post-checkout completion banner supports Print, Next Order, and View in Co
   });
   expect(verifyRes.ok()).toBeTruthy();
 });
+
+test('master list selection stays inset with rounded corners and is never clipped by the outer pane', async ({
+  page,
+}) => {
+  const token = getE2eToken('e2e-manager', 'manager@flo.local', 'manager');
+  for (let index = 0; index < 10; index += 1) {
+    const response = await page.request.post(`${BASE}/api/orders`, {
+      headers: { Authorization: `Bearer ${token}` },
+      data: {
+        type: 'takeaway',
+        special_instructions: `Corner clip fixture ${index}`,
+        items: [{ product_id: 'e2e-product', quantity: 1 }],
+      },
+    });
+    expect(response.status()).toBe(201);
+  }
+  await login(page);
+  await page.goto(`${BASE}/orders`);
+
+  const masterPane = page.getByTestId('orders-master-pane');
+  const list = masterPane.locator('ul');
+  const rows = list.locator('li button');
+  await expect(rows.first()).toBeVisible();
+  expect(await rows.count()).toBeGreaterThanOrEqual(10);
+
+  for (const { row, edge } of [
+    { row: rows.first(), edge: 'top' as const },
+    { row: rows.last(), edge: 'bottom' as const },
+  ]) {
+    if (edge === 'top') {
+      await list.evaluate((el) => {
+        el.scrollTop = 0;
+      });
+    } else {
+      await list.evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+      });
+    }
+    await row.click();
+    await expect(row).toHaveAttribute('aria-current', 'true');
+    if (edge === 'top') {
+      await list.evaluate((el) => {
+        el.scrollTop = 0;
+      });
+    } else {
+      const scrolled = await list.evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+        return el.scrollTop;
+      });
+      expect(scrolled).toBeGreaterThan(0);
+    }
+
+    const paneBox = await masterPane.boundingBox();
+    const listBox = await list.boundingBox();
+    const rowBox = await row.boundingBox();
+    expect(paneBox).not.toBeNull();
+    expect(listBox).not.toBeNull();
+    expect(rowBox).not.toBeNull();
+
+    expect(rowBox!.x).toBeGreaterThan(listBox!.x + 3);
+    expect(rowBox!.x).toBeGreaterThan(paneBox!.x + 3);
+    expect(rowBox!.x + rowBox!.width).toBeLessThan(listBox!.x + listBox!.width - 3);
+    expect(rowBox!.x + rowBox!.width).toBeLessThan(paneBox!.x + paneBox!.width - 3);
+    expect(rowBox!.y).toBeGreaterThan(listBox!.y + 3);
+    expect(rowBox!.y).toBeGreaterThan(paneBox!.y + 3);
+    expect(rowBox!.y + rowBox!.height).toBeLessThan(listBox!.y + listBox!.height - 3);
+    expect(rowBox!.y + rowBox!.height).toBeLessThan(paneBox!.y + paneBox!.height - 3);
+
+    const radii = await row.evaluate((el) => {
+      const style = window.getComputedStyle(el);
+      return {
+        tl: Number.parseFloat(style.borderTopLeftRadius),
+        tr: Number.parseFloat(style.borderTopRightRadius),
+        bl: Number.parseFloat(style.borderBottomLeftRadius),
+        br: Number.parseFloat(style.borderBottomRightRadius),
+      };
+    });
+    expect(radii.tl).toBeGreaterThanOrEqual(6);
+    expect(radii.tr).toBeGreaterThanOrEqual(6);
+    expect(radii.bl).toBeGreaterThanOrEqual(6);
+    expect(radii.br).toBeGreaterThanOrEqual(6);
+  }
+});
+
+test('narrow split detail panel wraps paid-order actions inside card bounds and preserves forced-colors focus outline', async ({
+  page,
+}) => {
+  const token = getE2eToken('e2e-manager', 'manager@flo.local', 'manager');
+  const order = await createTakeaway(page, 'Narrow split footer wrap check');
+  const billRes = await page.request.post(`${BASE}/api/bills/generate`, {
+    headers: { Authorization: `Bearer ${token}` },
+    data: { order_id: order.id },
+  });
+  expect(billRes.ok()).toBeTruthy();
+  const { bill } = await billRes.json();
+  const payRes = await page.request.post(`${BASE}/api/bills/${bill.id}/payment`, {
+    headers: { Authorization: `Bearer ${token}` },
+    data: { method: 'card', amount: null, transaction_id: `TX-NARROW-WRAP-${bill.id}` },
+  });
+  expect(payRes.ok()).toBeTruthy();
+
+  await page.setViewportSize({ width: 768, height: 900 });
+  await login(page);
+  await page.goto(`${BASE}/orders`);
+
+  await page.getByRole('button', { name: 'Completed', exact: true }).click();
+  const row = page
+    .getByTestId('orders-master-pane')
+    .locator('ul li button')
+    .filter({ hasText: `#${order.order_number}` })
+    .first();
+  await expect(row).toBeVisible();
+  await row.click();
+
+  const detailPanel = page.getByTestId('orders-detail-panel');
+  const printBtn = detailPanel.getByRole('button', { name: /^(Print|Reprint)$/ }).last();
+  const correctBtn = detailPanel.getByTestId('correct-payment-method-button');
+  const refundBtn = detailPanel.getByRole('button', { name: 'Refund', exact: true });
+
+  await expect(printBtn).toBeVisible();
+  await expect(correctBtn).toBeVisible();
+  await expect(refundBtn).toBeVisible();
+
+  const panelBox = await detailPanel.boundingBox();
+  expect(panelBox).not.toBeNull();
+  for (const btn of [printBtn, correctBtn, refundBtn]) {
+    const btnBox = await btn.boundingBox();
+    expect(btnBox).not.toBeNull();
+    expect(btnBox!.x).toBeGreaterThanOrEqual(panelBox!.x);
+    expect(btnBox!.x + btnBox!.width).toBeLessThanOrEqual(panelBox!.x + panelBox!.width + 0.5);
+    expect(btnBox!.y + btnBox!.height).toBeLessThanOrEqual(panelBox!.y + panelBox!.height + 0.5);
+  }
+
+  // Verify keyboard focus preserves a visible native outline in forced-colors mode.
+  await page.emulateMedia({ forcedColors: 'active' });
+  await row.focus();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  await expect(row).toBeFocused();
+  const focusOutline = await row.evaluate((el) => {
+    const style = window.getComputedStyle(el);
+    return {
+      outlineStyle: style.outlineStyle,
+      outlineWidth: Number.parseFloat(style.outlineWidth),
+    };
+  });
+  expect(focusOutline.outlineStyle).not.toBe('none');
+  expect(focusOutline.outlineWidth).toBeGreaterThanOrEqual(1);
+
+  // Verify post-checkout order-settled-banner actions also stay within the narrow 768px detail card.
+  await page.emulateMedia({ forcedColors: 'none' });
+  const activeOrder = await createTakeaway(page, 'Narrow settled banner wrap check');
+  await page.getByRole('button', { name: 'Active', exact: true }).click();
+  const activeRow = page
+    .getByTestId('orders-master-pane')
+    .locator('ul li button')
+    .filter({ hasText: `#${activeOrder.order_number}` })
+    .first();
+  await expect(activeRow).toBeVisible();
+  await activeRow.click();
+  await detailPanel.getByRole('button', { name: /Checkout|Take Payment/ }).click();
+  const payModal = page.locator('.fixed.inset-0').last();
+  await expect(payModal).toBeVisible();
+  await payModal.getByRole('button', { name: /^Cash/ }).click();
+  await payModal.getByRole('button', { name: /^(Confirm Payment|Pay\s)/ }).click();
+  const doneBtn = payModal.getByRole('button', { name: 'Done', exact: true });
+  await expect(doneBtn).toBeVisible({ timeout: 20_000 });
+  await doneBtn.click();
+
+  const settledBanner = detailPanel.getByTestId('order-settled-banner');
+  await expect(settledBanner).toBeVisible({ timeout: 15_000 });
+  const viewCompletedBtn = detailPanel.getByTestId('view-in-completed-button');
+  const nextActiveBtn = detailPanel.getByTestId('next-active-order-button');
+  await expect(viewCompletedBtn).toBeVisible();
+  await expect(nextActiveBtn).toBeVisible();
+  const settledPanelBox = await detailPanel.boundingBox();
+  expect(settledPanelBox).not.toBeNull();
+  for (const btn of [viewCompletedBtn, nextActiveBtn]) {
+    const btnBox = await btn.boundingBox();
+    expect(btnBox).not.toBeNull();
+    expect(btnBox!.x).toBeGreaterThanOrEqual(settledPanelBox!.x);
+    expect(btnBox!.x + btnBox!.width).toBeLessThanOrEqual(
+      settledPanelBox!.x + settledPanelBox!.width + 0.5,
+    );
+    expect(btnBox!.y + btnBox!.height).toBeLessThanOrEqual(
+      settledPanelBox!.y + settledPanelBox!.height + 0.5,
+    );
+  }
+});
+
+test('many split checks remain scrollable and reachable inside the rounded detail panel', async ({
+  page,
+}) => {
+  const token = getE2eToken('e2e-manager', 'manager@flo.local', 'manager');
+  const headers = { Authorization: `Bearer ${token}` };
+
+  const prevSettingRes = await page.request.get(`${BASE}/api/settings/split_checks_enabled`, {
+    headers,
+  });
+  const prevSettingBody = prevSettingRes.ok() ? await prevSettingRes.json() : null;
+  const prevSplitEnabled = prevSettingBody?.value ?? 'false';
+
+  const enableRes = await page.request.put(`${BASE}/api/settings/split_checks_enabled`, {
+    headers,
+    data: { value: 'true' },
+  });
+  expect(enableRes.ok()).toBeTruthy();
+
+  try {
+    const orderRes = await page.request.post(`${BASE}/api/orders`, {
+      headers,
+      data: {
+        type: 'dine_in',
+        special_instructions: 'Many split checks scrollability check',
+        items: [{ product_id: 'e2e-product', quantity: 12 }],
+      },
+    });
+    expect(orderRes.status()).toBe(201);
+    const { order } = await orderRes.json();
+
+    const billRes = await page.request.post(`${BASE}/api/bills/generate`, {
+      headers,
+      data: { order_id: order.id },
+    });
+    expect(billRes.ok()).toBeTruthy();
+    const { bill } = await billRes.json();
+
+    const splitRes = await page.request.post(`${BASE}/api/bills/${bill.id}/split-check`, {
+      headers,
+      data: {
+        checks: Array.from({ length: 12 }, (_, index) => ({
+          label: `Guest ${index + 1}`,
+          items: [{ order_item_id: order.items[0].id, quantity: 1 }],
+        })),
+      },
+    });
+    expect(splitRes.status()).toBe(201);
+
+    await page.setViewportSize({ width: 1024, height: 700 });
+    await login(page);
+    await page.goto(`${BASE}/orders`);
+
+    const row = page
+      .getByTestId('orders-master-pane')
+      .locator('ul li button')
+      .filter({ hasText: `#${order.order_number}` })
+      .first();
+    await expect(row).toBeVisible();
+    await row.click();
+
+    const detailPanel = page.getByTestId('orders-detail-panel');
+    const splitList = detailPanel.getByTestId('order-detail-split-bills-list');
+    await expect(splitList).toBeVisible();
+
+    const metrics = await splitList.evaluate((el) => ({
+      scrollHeight: el.scrollHeight,
+      clientHeight: el.clientHeight,
+    }));
+    expect(metrics.scrollHeight).toBeGreaterThan(metrics.clientHeight);
+
+    await splitList.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+
+    const lastCheckRow = splitList.locator('> div').last();
+    await expect(lastCheckRow).toContainText('Guest 12');
+    const lastPayBtn = lastCheckRow.getByRole('button', { name: 'Pay', exact: true });
+    await expect(lastPayBtn).toBeVisible();
+
+    const panelBox = await detailPanel.boundingBox();
+    const listBox = await splitList.boundingBox();
+    const payBtnBox = await lastPayBtn.boundingBox();
+    expect(panelBox).not.toBeNull();
+    expect(listBox).not.toBeNull();
+    expect(payBtnBox).not.toBeNull();
+
+    expect(payBtnBox!.y).toBeGreaterThanOrEqual(listBox!.y - 1);
+    expect(payBtnBox!.y + payBtnBox!.height).toBeLessThanOrEqual(listBox!.y + listBox!.height + 1);
+    expect(payBtnBox!.y + payBtnBox!.height).toBeLessThanOrEqual(
+      panelBox!.y + panelBox!.height + 0.5,
+    );
+    expect(payBtnBox!.x + payBtnBox!.width).toBeLessThanOrEqual(
+      panelBox!.x + panelBox!.width + 0.5,
+    );
+
+    await lastPayBtn.click();
+    await expect(page.locator('.fixed.inset-0').last()).toBeVisible();
+  } finally {
+    await page.request.put(`${BASE}/api/settings/split_checks_enabled`, {
+      headers,
+      data: { value: String(prevSplitEnabled) },
+    });
+  }
+});

@@ -98,7 +98,7 @@ export default function TablePickerModal({
     >
       <div
         data-tour="pos-table-picker"
-        className="bg-card rounded-2xl p-6 w-full max-w-lg max-h-[80vh] overflow-y-auto"
+        className="bg-card border border-border shadow-xl rounded-2xl p-6 w-full max-w-lg max-h-[80vh] overflow-y-auto"
       >
         <div className="flex justify-between items-center mb-4">
           <h2 id="table-picker-modal-title" className="text-lg font-bold">
@@ -106,7 +106,7 @@ export default function TablePickerModal({
           </h2>
           <button
             onClick={onClose}
-            className="touch-target rounded-full text-gray-400 hover:text-muted-foreground active:bg-muted"
+            className="touch-target rounded-full text-muted-foreground hover:text-foreground active:bg-muted"
             aria-label={t('close')}
           >
             <X size={20} />
@@ -130,7 +130,7 @@ export default function TablePickerModal({
                   isSelected
                     ? 'border-brand bg-brand-light'
                     : isHeld
-                      ? 'border-blue-400 bg-blue-50'
+                      ? statusStyles.held.border
                       : style.border
                 } ${isDisabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
               >
@@ -151,7 +151,7 @@ export default function TablePickerModal({
                   {t('tableSeats', { count: table.capacity })}
                 </p>
                 {status === 'occupied' && (table.current_order || table.activeOrder) && (
-                  <p className="text-xs text-orange-600 font-medium mt-1">
+                  <p className="text-xs text-orange-600 dark:text-orange-400 font-medium mt-1">
                     #{(table.current_order || table.activeOrder)?.order_number}
                   </p>
                 )}

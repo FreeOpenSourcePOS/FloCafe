@@ -475,7 +475,7 @@ export function OrderCard({
                     <DropdownMenuItem
                       onClick={() => onCancelOrder(order)}
                       disabled={cancellingOrderId === order.id}
-                      className="text-red-600 focus:text-red-600 focus:bg-red-50 dark:focus:bg-red-950/40"
+                      className="text-red-600 dark:text-red-400 focus:text-red-600 dark:focus:text-red-300 focus:bg-red-50 dark:focus:bg-red-950/40"
                     >
                       {!cancelRequiresPin ? (
                         <XCircle size={14} className="me-2" />
@@ -841,7 +841,7 @@ export function OrderCard({
                 onClick={() => setShowVoidedItems((prev) => !prev)}
                 aria-expanded={showVoidedItems}
                 aria-controls={`order-voided-${order.id}`}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[32px] rounded-full text-xs font-medium bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300 hover:bg-red-100 transition-colors touch-manipulation active:scale-95"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[32px] rounded-full text-xs font-medium bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-950/60 transition-colors touch-manipulation active:scale-95"
               >
                 <Ban size={13} />
                 <span>{tOrders('voidedItemsCount', { count: inactiveItems.length })}</span>
@@ -1089,7 +1089,7 @@ export function OrderCard({
               <Button
                 variant="outline"
                 onClick={() => onAddItems(order)}
-                className="flex-1 h-10 justify-center border-green-300 text-green-600 hover:bg-green-50 hover:text-green-700 dark:hover:bg-green-950/40 dark:border-green-800 active:scale-95 touch-manipulation font-semibold text-xs"
+                className="flex-1 h-10 justify-center border-green-300 text-green-600 hover:bg-green-50 hover:text-green-700 dark:border-green-800 dark:text-green-400 dark:hover:bg-green-950/40 dark:hover:text-green-300 active:scale-95 touch-manipulation font-semibold text-xs"
               >
                 <Plus size={15} className="me-1.5" />
                 {tOrders('addItem')}

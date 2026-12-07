@@ -314,11 +314,15 @@ export const useCartStore = create<CartState>((set, get) => ({
     waivedChargeIds,
     optedInChargeIds,
   ) => {
-    set({
+    set((state) => ({
       items: normalizeCartItems(items),
       tableId,
       heldOrderId: heldOrderId || null,
       customerId,
+      customer:
+        state.customer && customerId != null && String(state.customer.id) === String(customerId)
+          ? state.customer
+          : null,
       customerSource: customerId == null ? null : 'explicit',
       guestCount,
       orderNotes: orderNotes || '',
@@ -326,7 +330,7 @@ export const useCartStore = create<CartState>((set, get) => ({
       // Independent Sets: a resumed cart must not alias the arrays it came from.
       waivedChargeIds: new Set(waivedChargeIds ?? []),
       optedInChargeIds: new Set(optedInChargeIds ?? []),
-    });
+    }));
   },
 
   setOrderType: (type) =>
@@ -346,7 +350,15 @@ export const useCartStore = create<CartState>((set, get) => ({
         : { waivedChargeIds: new Set<string>(), optedInChargeIds: new Set<string>() }),
     })),
   setTableId: (id) => set({ tableId: id, heldOrderId: null }),
-  setCustomerId: (id) => set({ customerId: id, customerSource: id == null ? null : 'explicit' }),
+  setCustomerId: (id) =>
+    set((state) => ({
+      customerId: id,
+      customer:
+        state.customer && id != null && String(state.customer.id) === String(id)
+          ? state.customer
+          : null,
+      customerSource: id == null ? null : 'explicit',
+    })),
   setCustomer: (customer) =>
     set({
       customer,

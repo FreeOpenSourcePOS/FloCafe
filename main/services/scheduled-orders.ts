@@ -31,6 +31,7 @@ import { notifyKdsUpdate, notifyOrderUpdated } from './kds';
 import { autoPrintReleasedOrderKot } from '../routes/printers';
 import { parseScheduledForInput } from '../../shared/scheduled-time';
 import { emitDomainEvent } from './domain-events';
+import { isTerminalItemStatus } from '../../shared/order-item-status';
 import './order-events';
 
 export type OrderReleaseStatus = 'scheduled' | 'released' | 'blocked';
@@ -527,9 +528,7 @@ export async function releaseScheduledOrder(
         status: string | null;
       }>;
 
-      const activeItems = itemRows.filter(
-        (item) => item.status !== 'cancelled' && item.status !== 'voided',
-      );
+      const activeItems = itemRows.filter((item) => !isTerminalItemStatus(item.status));
       if (activeItems.length === 0) {
         throw new ReleaseHoldError('Order has no active items to release to the kitchen.');
       }

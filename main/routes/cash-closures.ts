@@ -1472,30 +1472,6 @@ router.post('/', requirePermission('cash.day-close'), (req: Request, res: Respon
     if (!closedBy) throw httpError('Authentication required', 401);
 
     const db = getDatabase();
-    const blockingSessions = openSessionsBlockingDayClose(db, businessDate);
-    const blockingSession = blockingSessions[0];
-    if (blockingSession) {
-      throw Object.assign(
-        httpError(
-          `Close open shift #${blockingSession.id} (${blockingSession.opened_by_name}) before closing business day ${businessDate}`,
-          409,
-          'open_shift_blocks_day_close',
-        ),
-        {
-          blockingShift: {
-            id: blockingSession.id,
-            opened_by_name: blockingSession.opened_by_name,
-            opened_at: blockingSession.opened_at,
-          },
-          blockingShifts: blockingSessions.map((s) => ({
-            id: s.id,
-            opened_by: s.opened_by,
-            opened_by_name: s.opened_by_name,
-            opened_at: s.opened_at,
-          })),
-        },
-      );
-    }
     const [periodStart, periodEnd] = dayBoundsInTimezone(
       businessDate,
       tenantTimezone(),
@@ -1507,6 +1483,30 @@ router.post('/', requirePermission('cash.day-close'), (req: Request, res: Respon
     // is the concurrency safety net (a concurrent winner sees 409 here, a
     // race that slips past SELECT hits SQLITE_CONSTRAINT, mapped below).
     const result = withTxn(() => {
+      const blockingSessions = openSessionsBlockingDayClose(db, businessDate);
+      const blockingSession = blockingSessions[0];
+      if (blockingSession) {
+        throw Object.assign(
+          httpError(
+            `Close open shift #${blockingSession.id} (${blockingSession.opened_by_name}) before closing business day ${businessDate}`,
+            409,
+            'open_shift_blocks_day_close',
+          ),
+          {
+            blockingShift: {
+              id: blockingSession.id,
+              opened_by_name: blockingSession.opened_by_name,
+              opened_at: blockingSession.opened_at,
+            },
+            blockingShifts: blockingSessions.map((s) => ({
+              id: s.id,
+              opened_by: s.opened_by,
+              opened_by_name: s.opened_by_name,
+              opened_at: s.opened_at,
+            })),
+          },
+        );
+      }
       const existing = db
         .prepare(`SELECT id FROM cash_closures WHERE business_date = ? AND scope = 'day' LIMIT 1`)
         .get(businessDate);
@@ -1529,10 +1529,10 @@ router.post('/', requirePermission('cash.day-close'), (req: Request, res: Respon
         db.prepare(
           `
           INSERT INTO cash_drawer_movements (
-            business_date, movement_type, amount_cents, reason, created_by, created_at
-          ) VALUES (?, 'opening_float', ?, 'Opening float', ?, ?)
+            business_date, movement_type, amount_cents, reason, created_by, created_at, cash_session_id
+          ) VALUES (?, 'opening_float', ?, 'Opening float', ?, ?, ?)
         `,
-        ).run(businessDate, requestedOpeningFloatCents, closedBy, now());
+        ).run(businessDate, requestedOpeningFloatCents, closedBy, now(), NO_CASH_SESSION_ID);
       }
 
       const aggregates = computeDayAggregates(db, businessDate);

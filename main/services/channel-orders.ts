@@ -40,6 +40,7 @@ import { getTenantCurrency } from './refund';
 import {
   closeHostedPaymentFor,
   flagUnsettledPayment,
+  hasPaidAttempt,
   paidQuoteStillHolds,
   reconcileOnlinePayments,
   refundOnlinePayment,
@@ -619,6 +620,10 @@ export async function receiveChannelOrder(
 
 const accepting = new Set<string>();
 
+export function isChannelOrderDecisionInProgress(id: string): boolean {
+  return accepting.has(id);
+}
+
 function applyEdits(items: ChannelOrderItem[], edits: ChannelOrderEdit[]): ChannelOrderItem[] {
   const next = items.map((item) => ({ ...item }));
   const removed = new Set<number>();
@@ -753,6 +758,13 @@ export async function acceptChannelOrder(
   try {
     if (row.payment_state === 'paid' && edits.length > 0) {
       throw new ChannelOrderError(409, 'paid_order_locked', 'A paid order cannot be edited');
+    }
+    if (row.payment_state === 'paid' && !hasPaidAttempt(id)) {
+      throw new ChannelOrderError(
+        409,
+        'payment_not_open',
+        'No verified online payment is available to settle this order',
+      );
     }
     const original = JSON.parse(row.payload_json) as ChannelOrderItem[];
     const items = edits.length > 0 ? applyEdits(original, edits) : original;

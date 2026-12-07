@@ -72,6 +72,20 @@ function paidAttempt(id: string): AttemptRow | null {
   );
 }
 
+export function hasPaidAttempt(channelOrderId: string): boolean {
+  return paidAttempt(channelOrderId) !== null;
+}
+
+function hasAttentionAttempt(channelOrderId: string): boolean {
+  return Boolean(
+    getDatabase()
+      .prepare(
+        "SELECT 1 FROM online_payment_attempts WHERE channel_order_id = ? AND status = 'needs_attention' LIMIT 1",
+      )
+      .get(channelOrderId),
+  );
+}
+
 function refundCapableProvider(providerId: string): PaymentProvider | null {
   if (providerId.startsWith('manual:')) return null;
   try {
@@ -158,11 +172,13 @@ async function runRefund(attemptId: string): Promise<RefundOutcome> {
           "UPDATE online_payment_attempts SET status = 'refunded', refund_reference = ?, last_error = NULL, updated_at = ? WHERE id = ? AND status = 'needs_attention'",
         )
         .run(refundReference, now(), attempt.id);
-      getDatabase()
-        .prepare(
-          "UPDATE channel_orders SET payment_state = 'paid' WHERE id = ? AND payment_state = 'needs_attention'",
-        )
-        .run(attempt.channel_order_id);
+      if (!hasAttentionAttempt(attempt.channel_order_id)) {
+        getDatabase()
+          .prepare(
+            "UPDATE channel_orders SET payment_state = 'paid' WHERE id = ? AND payment_state = 'needs_attention'",
+          )
+          .run(attempt.channel_order_id);
+      }
       recordAudit({
         action: 'online_payment.refunded',
         entityId: attempt.id,
@@ -287,13 +303,25 @@ async function openCheckout(
 ): Promise<{ checkoutUrl: string; expiresAt: string }> {
   const order = channel(channelOrderId);
   const previous = attemptForChannel(channelOrderId);
-  if (previous?.checkout_url && previous.status === 'pending') {
+  if (
+    previous?.checkout_url &&
+    previous.status === 'pending' &&
+    !previous.provider_id.startsWith('manual:')
+  ) {
     return { checkoutUrl: previous.checkout_url, expiresAt: utc(previous.expires_at) };
   }
   if (order.status !== 'pending_review') {
     throw Object.assign(new Error('channel_order_not_pending'), { statusCode: 409 });
   }
-  if (previous && ['succeeded', 'refunded', 'needs_attention'].includes(previous.status)) {
+  const hasBlockingAttempt = (id: string) =>
+    Boolean(
+      getDatabase()
+        .prepare(
+          "SELECT 1 FROM online_payment_attempts WHERE channel_order_id = ? AND status IN ('pending', 'succeeded', 'refunded', 'needs_attention') LIMIT 1",
+        )
+        .get(id),
+    );
+  if (hasBlockingAttempt(channelOrderId)) {
     throw Object.assign(new Error('payment_not_open'), { statusCode: 409 });
   }
   const settings = readOnlinePaymentSettings();
@@ -323,9 +351,11 @@ async function openCheckout(
     expiresAt: expires.toISOString(),
     metadata: { channel_order_id: order.id },
   });
-  const open = withTxn(() => {
+  const outcome = withTxn(() => {
     const timestamp = now();
-    const stillOpen = channel(order.id).status === 'pending_review';
+    const latestOrder = channel(order.id);
+    const blocking = hasBlockingAttempt(order.id);
+    const stillOpen = latestOrder.status === 'pending_review' && !blocking;
     getDatabase()
       .prepare(
         `INSERT INTO online_payment_attempts
@@ -348,7 +378,9 @@ async function openCheckout(
       );
     if (stillOpen) {
       getDatabase()
-        .prepare("UPDATE channel_orders SET payment_state = 'pay_now_pending' WHERE id = ?")
+        .prepare(
+          "UPDATE channel_orders SET payment_state = 'pay_now_pending' WHERE id = ? AND payment_state IN ('pay_later', 'pay_now_pending')",
+        )
         .run(order.id);
     }
     recordAudit({
@@ -357,18 +389,25 @@ async function openCheckout(
       details: { channel_order_id: order.id, provider_id: provider.id },
       eventData: { channel_order_id: order.id, provider_id: provider.id },
     });
-    return stillOpen;
+    return { stillOpen, orderStatus: latestOrder.status };
   });
-  if (!open) throw Object.assign(new Error('channel_order_not_pending'), { statusCode: 409 });
+  if (!outcome.stillOpen) {
+    throw Object.assign(
+      new Error(
+        outcome.orderStatus !== 'pending_review' ? 'channel_order_not_pending' : 'payment_not_open',
+      ),
+      { statusCode: 409 },
+    );
+  }
   return { checkoutUrl: checkout.url, expiresAt: expires.toISOString() };
 }
 
-/** Applies a provider status once, comparing against the stored row. Returns the order to settle, if any. */
+/** Applies a provider status once, comparing against the stored row. Returns the transition outcome. */
 function applyProviderStatus(
   attempt: AttemptRow,
   status: PaymentStatus,
   eventId?: string,
-): number | null {
+): { settleOrderId: number | null; transitionedToSucceeded: boolean } {
   return withTxn(() => {
     const db = getDatabase();
     const timestamp = now();
@@ -391,7 +430,7 @@ function applyProviderStatus(
       (closed && status.state !== 'succeeded')
     ) {
       markProcessed();
-      return null;
+      return { settleOrderId: null, transitionedToSucceeded: false };
     }
     const order = channel(attempt.channel_order_id);
     let next: AttemptRow['status'] = status.state;
@@ -402,7 +441,7 @@ function applyProviderStatus(
       } else if (
         db
           .prepare(
-            "SELECT 1 FROM online_payment_attempts WHERE channel_order_id = ? AND id != ? AND status IN ('succeeded', 'refunded')",
+            "SELECT 1 FROM online_payment_attempts WHERE channel_order_id = ? AND id != ? AND status IN ('succeeded', 'refunded', 'needs_attention')",
           )
           .get(attempt.channel_order_id, attempt.id)
       ) {
@@ -414,6 +453,13 @@ function applyProviderStatus(
         reason = 'order_closed_before_payment';
       }
       if (reason) next = 'needs_attention';
+    } else if (
+      current.status === 'succeeded' &&
+      status.state === 'refunded' &&
+      order.status === 'accepted'
+    ) {
+      reason = 'refunded_after_accept';
+      next = 'needs_attention';
     }
     const closedOrder = reason === 'order_closed_before_payment';
     const automaticRefund = closedOrder && refundCapableProvider(attempt.provider_id) !== null;
@@ -427,10 +473,28 @@ function applyProviderStatus(
          last_checked_at = ?, updated_at = ?, last_error = ? WHERE id = ?`,
     ).run(next, eventId ?? null, timestamp, timestamp, storedError, attempt.id);
     if (next === 'succeeded' || next === 'needs_attention') {
+      const nextPaymentState =
+        next === 'needs_attention' && !automaticRefund
+          ? 'needs_attention'
+          : hasAttentionAttempt(attempt.channel_order_id)
+            ? 'needs_attention'
+            : 'paid';
       db.prepare('UPDATE channel_orders SET payment_state = ? WHERE id = ?').run(
-        next === 'succeeded' || automaticRefund ? 'paid' : 'needs_attention',
+        nextPaymentState,
         attempt.channel_order_id,
       );
+    } else if (next === 'refunded' && !hasAttentionAttempt(attempt.channel_order_id)) {
+      if (order.status === 'pending_review') {
+        const nextPaymentState = paidAttempt(attempt.channel_order_id) ? 'paid' : 'pay_later';
+        db.prepare('UPDATE channel_orders SET payment_state = ? WHERE id = ?').run(
+          nextPaymentState,
+          attempt.channel_order_id,
+        );
+      } else {
+        db.prepare(
+          "UPDATE channel_orders SET payment_state = 'paid' WHERE id = ? AND payment_state = 'needs_attention'",
+        ).run(attempt.channel_order_id);
+      }
     }
     markProcessed();
     const action = reason
@@ -441,11 +505,13 @@ function applyProviderStatus(
         : 'online_payment.mismatch'
       : next === 'succeeded'
         ? 'online_payment.verified'
-        : next === 'failed'
-          ? 'online_payment.failed'
-          : next === 'expired'
-            ? 'online_payment.expired'
-            : null;
+        : next === 'refunded'
+          ? 'online_payment.refunded'
+          : next === 'failed'
+            ? 'online_payment.failed'
+            : next === 'expired'
+              ? 'online_payment.expired'
+              : null;
     if (action) {
       recordAudit({
         action,
@@ -454,7 +520,10 @@ function applyProviderStatus(
         eventData: { channel_order_id: attempt.channel_order_id, provider_id: attempt.provider_id },
       });
     }
-    return next === 'succeeded' && order.status === 'accepted' ? order.order_id : null;
+    return {
+      settleOrderId: next === 'succeeded' && order.status === 'accepted' ? order.order_id : null,
+      transitionedToSucceeded: next === 'succeeded',
+    };
   });
 }
 
@@ -486,6 +555,7 @@ async function autoAcceptPaidOrder(attempt: AttemptRow): Promise<void> {
       acceptChannelOrder(order.id, { userId: null }),
     );
   } catch (error) {
+    if ((error as { code?: string })?.code === 'in_progress') return;
     getDatabase()
       .prepare(
         "UPDATE channel_orders SET last_error = ? WHERE id = ? AND status = 'pending_review'",
@@ -502,9 +572,12 @@ async function applyAndSettle(
   status: PaymentStatus,
   eventId?: string,
 ): Promise<void> {
-  const settle = applyProviderStatus(attempt, status, eventId);
-  if (settle !== null) await settleLatePayment(attempt.channel_order_id, settle);
-  else if (status.state === 'succeeded') await autoAcceptPaidOrder(attempt);
+  const outcome = applyProviderStatus(attempt, status, eventId);
+  if (outcome.settleOrderId !== null) {
+    await settleLatePayment(attempt.channel_order_id, outcome.settleOrderId);
+  } else if (outcome.transitionedToSucceeded) {
+    await autoAcceptPaidOrder(attempt);
+  }
 }
 
 export async function processOnlinePaymentWebhook(input: {

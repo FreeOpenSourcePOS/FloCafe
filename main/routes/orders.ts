@@ -115,6 +115,7 @@ import {
   checkKitchenDeliveryStatus,
   completeExactBalanceSettlement,
   createOrSyncBillForOrder,
+  flushPendingExactBalanceAutomations,
   getTenantCurrency,
   paymentMethodCorrectionEligibility,
   preVerifyKitchenDeliveryPin,
@@ -3280,15 +3281,22 @@ router.post(
             statusCode: 400,
           });
         }
-        const refundedBill = db
+        const settledBill = db
           .prepare(
-            `SELECT 1 FROM bills WHERE order_id = ? AND payment_status IN ('refunded', 'partially_refunded') LIMIT 1`,
+            `SELECT payment_status FROM bills WHERE order_id = ? AND payment_status IN ('paid', 'refunded', 'partially_refunded') LIMIT 1`,
           )
-          .get(req.params.id);
-        if (refundedBill) {
-          throw Object.assign(new Error('Cannot add items to a refunded order'), {
-            statusCode: 409,
-          });
+          .get(req.params.id) as { payment_status: string } | undefined;
+        if (settledBill) {
+          throw Object.assign(
+            new Error(
+              settledBill.payment_status === 'paid'
+                ? 'Cannot add items to a paid order'
+                : 'Cannot add items to a refunded order',
+            ),
+            {
+              statusCode: 409,
+            },
+          );
         }
         const deferUnreleased = isUnreleasedOrderRow(currentOrder);
 
@@ -4591,6 +4599,7 @@ router.patch(
             statusCode: 400,
           });
         }
+        assertScheduledOrderUnpaidForEdit(db, req.params.id as string, order);
         const bills = db
           .prepare('SELECT * FROM bills WHERE order_id = ? ORDER BY id')
           .all(req.params.id) as Array<{
@@ -4751,7 +4760,9 @@ router.patch(
         error: error.statusCode ? error.message : 'Internal server error',
         ...(error.diagnosticCode
           ? { code: error.diagnosticCode, display_code: error.diagnosticCode }
-          : {}),
+          : error.code
+            ? { code: error.code }
+            : {}),
       });
     }
   },
@@ -4810,6 +4821,27 @@ const handleOrderDiscount = asyncHandler(async (req: Request, res: Response) => 
             'not_applied',
             'Cannot apply discount to a completed or cancelled order',
             'order_not_discountable',
+          ),
+        );
+    }
+
+    const preSettledBill = db
+      .prepare(
+        `SELECT payment_status FROM bills WHERE order_id = ? AND payment_status IN ('paid', 'refunded', 'partially_refunded') LIMIT 1`,
+      )
+      .get(req.params.id) as { payment_status: string } | undefined;
+    if (preSettledBill) {
+      return res
+        .status(409)
+        .json(
+          structuredOperationFailure(
+            req,
+            'fc.backend.order.discount.validation',
+            'not_applied',
+            preSettledBill.payment_status === 'paid'
+              ? 'Cannot apply discount to a paid bill'
+              : 'Cannot apply discount to a refunded bill',
+            preSettledBill.payment_status === 'paid' ? 'paid' : 'refunded',
           ),
         );
     }
@@ -5147,16 +5179,23 @@ const handleOrderDiscount = asyncHandler(async (req: Request, res: Response) => 
           diagnosticCode: 'split_check',
         });
       }
-      const refundedBill = db
+      const settledBill = db
         .prepare(
-          `SELECT 1 FROM bills WHERE order_id = ? AND payment_status IN ('refunded', 'partially_refunded') LIMIT 1`,
+          `SELECT payment_status FROM bills WHERE order_id = ? AND payment_status IN ('paid', 'refunded', 'partially_refunded') LIMIT 1`,
         )
-        .get(req.params.id);
-      if (refundedBill) {
-        throw Object.assign(new Error('Cannot apply discount to a refunded bill'), {
-          statusCode: 409,
-          diagnosticCode: 'refunded',
-        });
+        .get(req.params.id) as { payment_status: string } | undefined;
+      if (settledBill) {
+        throw Object.assign(
+          new Error(
+            settledBill.payment_status === 'paid'
+              ? 'Cannot apply discount to a paid bill'
+              : 'Cannot apply discount to a refunded bill',
+          ),
+          {
+            statusCode: 409,
+            diagnosticCode: settledBill.payment_status === 'paid' ? 'paid' : 'refunded',
+          },
+        );
       }
 
       const customer = currentOrder.customer_id
@@ -5264,8 +5303,6 @@ const handleOrderDiscount = asyncHandler(async (req: Request, res: Response) => 
           UPDATE bills SET subtotal = ?, discount_amount = ?, discount_type = ?, discount_value = ?,
             discount_reason = ?, tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?, total = ?, balance = ?,
             service_charge = ?, packaging_charge = ?, charges_breakdown = ?, round_off = ?,
-            payment_status = CASE WHEN ? = 1 THEN 'paid' ELSE payment_status END,
-            paid_at = CASE WHEN ? = 1 THEN COALESCE(paid_at, ?) ELSE paid_at END,
             updated_at = ?
           WHERE id = ?
         `).run(
@@ -5283,9 +5320,6 @@ const handleOrderDiscount = asyncHandler(async (req: Request, res: Response) => 
           syncedPackagingCharge,
           syncedChargesJson,
           billRoundOff,
-          isBillNowPaid ? 1 : 0,
-          isBillNowPaid ? 1 : 0,
-          now(),
           now(),
           existingBill.id,
         );
@@ -5332,6 +5366,7 @@ const handleOrderDiscount = asyncHandler(async (req: Request, res: Response) => 
       return updatedOrder;
     });
     operationCommitted = true;
+    flushPendingExactBalanceAutomations();
 
     notifyOrderUpdated();
     res.json({ order: result });
@@ -5415,6 +5450,12 @@ const handleItemDiscount = asyncHandler(async (req: Request, res: Response) => {
       return res
         .status(400)
         .json({ error: 'Cannot apply discount to a completed or cancelled order' });
+    }
+    const paidBill = db
+      .prepare(`SELECT 1 FROM bills WHERE order_id = ? AND payment_status = 'paid' LIMIT 1`)
+      .get(req.params.id);
+    if (paidBill) {
+      return res.status(409).json({ error: 'Cannot apply discount to a paid bill' });
     }
 
     const item = db
@@ -5631,15 +5672,22 @@ const handleItemDiscount = asyncHandler(async (req: Request, res: Response) => {
         });
       }
 
-      const refundedBill = db
+      const settledBill = db
         .prepare(
-          `SELECT 1 FROM bills WHERE order_id = ? AND payment_status IN ('refunded', 'partially_refunded') LIMIT 1`,
+          `SELECT payment_status FROM bills WHERE order_id = ? AND payment_status IN ('paid', 'refunded', 'partially_refunded') LIMIT 1`,
         )
-        .get(req.params.id);
-      if (refundedBill) {
-        throw Object.assign(new Error('Cannot apply discount to a refunded bill'), {
-          statusCode: 409,
-        });
+        .get(req.params.id) as { payment_status: string } | undefined;
+      if (settledBill) {
+        throw Object.assign(
+          new Error(
+            settledBill.payment_status === 'paid'
+              ? 'Cannot apply discount to a paid bill'
+              : 'Cannot apply discount to a refunded bill',
+          ),
+          {
+            statusCode: 409,
+          },
+        );
       }
 
       const currentItem = db
@@ -5817,8 +5865,6 @@ const handleItemDiscount = asyncHandler(async (req: Request, res: Response) => {
         const isBillNowPaid = billPaidAmount > 0 && newBillBalance === 0 && kitchenStatus.allowed;
         db.prepare(
           `UPDATE bills SET subtotal = ?, total = ?, balance = ?, tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?, discount_amount = ?, service_charge = ?, packaging_charge = ?, charges_breakdown = ?, round_off = ?,
-            payment_status = CASE WHEN ? = 1 THEN 'paid' ELSE payment_status END,
-            paid_at = CASE WHEN ? = 1 THEN COALESCE(paid_at, ?) ELSE paid_at END,
             updated_at = ? WHERE id = ?`,
         ).run(
           orderTotals.subtotal,
@@ -5832,9 +5878,6 @@ const handleItemDiscount = asyncHandler(async (req: Request, res: Response) => {
           syncedPackagingCharge,
           syncedChargesJson,
           billRoundOff,
-          isBillNowPaid ? 1 : 0,
-          isBillNowPaid ? 1 : 0,
-          now(),
           now(),
           existingBill.id,
         );
@@ -5890,6 +5933,7 @@ const handleItemDiscount = asyncHandler(async (req: Request, res: Response) => {
       };
     });
 
+    flushPendingExactBalanceAutomations();
     res.json({ item: updatedItem });
   } catch (error: any) {
     res.locals.postHogError = error;

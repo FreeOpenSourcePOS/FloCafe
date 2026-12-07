@@ -19,7 +19,11 @@ import { isDemoMode } from '../../demo/runtime';
 import type { AuditActionId } from '../../../shared/audit';
 import { recordAudit } from '../audit-log';
 import { hasPermission } from '../authorization';
-import { ChannelOrderError, notifyChannelSettingsChanged } from '../channel-orders';
+import {
+  ChannelOrderError,
+  isChannelOrderDecisionInProgress,
+  notifyChannelSettingsChanged,
+} from '../channel-orders';
 import { quoteChannelOrder } from '../gateway/quote';
 import { getTenantCurrency } from '../refund';
 import { fromMinorUnits, toMinorUnits } from './money';
@@ -333,6 +337,16 @@ async function instructionsFor(attempt: AttemptRow): Promise<ManualPaymentInstru
   };
 }
 
+function hasBlockingPaymentAttempt(channelOrderId: string): boolean {
+  return Boolean(
+    db()
+      .prepare(
+        "SELECT 1 FROM online_payment_attempts WHERE channel_order_id = ? AND status IN ('pending', 'succeeded', 'refunded', 'needs_attention') LIMIT 1",
+      )
+      .get(channelOrderId),
+  );
+}
+
 /** Opens (or resumes) the manual payment for an inbox order. Never charges or marks anything paid. */
 export async function startManualPayment(
   channelOrderId: string,
@@ -342,7 +356,7 @@ export async function startManualPayment(
   const order = channel(channelOrderId);
   const previous = manualAttempt(channelOrderId);
   if (previous && previous.status === 'pending') return instructionsFor(previous);
-  if (previous || order.status !== 'pending_review')
+  if (previous || order.status !== 'pending_review' || hasBlockingPaymentAttempt(channelOrderId))
     throw fail(409, 'payment_not_open', 'This payment is no longer open');
   const method = methodRow(methodId);
   if (!method || method.enabled !== 1)
@@ -356,7 +370,7 @@ export async function startManualPayment(
   const created = withTxn(() => {
     // The quote was awaited: another request may have opened the payment, or the order closed.
     if (manualAttempt(order.id)) return false;
-    if (channel(order.id).status !== 'pending_review')
+    if (channel(order.id).status !== 'pending_review' || hasBlockingPaymentAttempt(order.id))
       throw fail(409, 'payment_not_open', 'This payment is no longer open');
     const timestamp = now();
     db()
@@ -378,7 +392,9 @@ export async function startManualPayment(
         timestamp,
       );
     db()
-      .prepare("UPDATE channel_orders SET payment_state = 'pay_now_pending' WHERE id = ?")
+      .prepare(
+        "UPDATE channel_orders SET payment_state = 'pay_now_pending' WHERE id = ? AND payment_state IN ('pay_later', 'pay_now_pending')",
+      )
       .run(order.id);
     recordAudit({
       action: 'online_payment.manual_started',
@@ -488,44 +504,50 @@ export async function confirmManualPayment(
   if (!hasPermission(actor.userId, 'payments.take')) {
     throw fail(403, 'permission_denied', 'You may not take payments');
   }
-  const attempt = openClaim(channelOrderId);
-  const order = channel(channelOrderId);
-  if (order.status === 'rejected' || order.status === 'expired')
-    throw fail(409, 'payment_not_open');
-  if (
-    order.order_id !== null &&
-    !db().prepare('SELECT 1 FROM bills WHERE order_id = ?').get(order.order_id)
-  ) {
-    throw fail(409, 'bill_not_ready', 'Generate the bill for this order first');
+  if (isChannelOrderDecisionInProgress(channelOrderId)) {
+    throw fail(409, 'in_progress', 'This order is currently being decided');
   }
-  withTxn(() => {
+  const { attempt, order } = withTxn(() => {
+    const currentAttempt = openClaim(channelOrderId);
+    const currentOrder = channel(channelOrderId);
+    if (currentOrder.status === 'rejected' || currentOrder.status === 'expired')
+      throw fail(409, 'payment_not_open');
+    if (
+      currentOrder.order_id !== null &&
+      !db().prepare('SELECT 1 FROM bills WHERE order_id = ?').get(currentOrder.order_id)
+    ) {
+      throw fail(409, 'bill_not_ready', 'Generate the bill for this order first');
+    }
     const timestamp = now();
     const confirmed = db()
       .prepare(
         "UPDATE online_payment_attempts SET status = 'succeeded', updated_at = ?, last_checked_at = ? WHERE id = ? AND status = 'pending'",
       )
-      .run(timestamp, timestamp, attempt.id).changes;
+      .run(timestamp, timestamp, currentAttempt.id).changes;
     if (confirmed !== 1) throw fail(409, 'payment_not_open', 'This payment is no longer open');
-    db().prepare("UPDATE channel_orders SET payment_state = 'paid' WHERE id = ?").run(order.id);
-    if (order.status === 'pending_review') {
+    db()
+      .prepare("UPDATE channel_orders SET payment_state = 'paid' WHERE id = ?")
+      .run(currentOrder.id);
+    if (currentOrder.status === 'pending_review') {
       const holdUntil = sqliteTime(
         new Date(Date.now() + readOnlinePaymentSettings().expiryMinutes * 60_000),
       );
       db()
         .prepare('UPDATE channel_orders SET expires_at = ? WHERE id = ? AND expires_at < ?')
-        .run(holdUntil, order.id, holdUntil);
+        .run(holdUntil, currentOrder.id, holdUntil);
     }
     recordAudit({
       action: 'online_payment.manual_confirmed',
-      entityId: attempt.id,
-      entityName: attempt.customer_reference,
+      entityId: currentAttempt.id,
+      entityName: currentAttempt.customer_reference,
       details: {
-        channel_order_id: order.id,
-        reference: attempt.customer_reference,
+        channel_order_id: currentOrder.id,
+        reference: currentAttempt.customer_reference,
         confirmed_by: actor.userId,
       },
-      eventData: { channel_order_id: order.id, provider_id: 'manual' },
+      eventData: { channel_order_id: currentOrder.id, provider_id: 'manual' },
     });
+    return { attempt: currentAttempt, order: currentOrder };
   });
   if (order.order_id !== null) {
     try {
@@ -555,19 +577,19 @@ function closeAttempt(
   action: AuditActionId,
   userId: string | null,
 ) {
-  const order = channel(attempt.channel_order_id);
   withTxn(() => {
+    const order = channel(attempt.channel_order_id);
     const closed = db()
       .prepare(
         "UPDATE online_payment_attempts SET status = ?, updated_at = ? WHERE id = ? AND status = 'pending'",
       )
       .run(status, now(), attempt.id).changes;
     if (closed !== 1) return;
-    if (order.payment_state === 'pay_now_pending') {
-      db()
-        .prepare("UPDATE channel_orders SET payment_state = 'pay_later' WHERE id = ?")
-        .run(order.id);
-    }
+    db()
+      .prepare(
+        "UPDATE channel_orders SET payment_state = 'pay_later' WHERE id = ? AND payment_state = 'pay_now_pending'",
+      )
+      .run(order.id);
     recordAudit({
       action,
       entityId: attempt.id,
@@ -582,6 +604,9 @@ function closeAttempt(
 export function declineManualPayment(channelOrderId: string, userId: string): void {
   if (!hasPermission(userId, 'payments.take')) {
     throw fail(403, 'permission_denied', 'You may not take payments');
+  }
+  if (isChannelOrderDecisionInProgress(channelOrderId)) {
+    throw fail(409, 'in_progress', 'This order is currently being decided');
   }
   const attempt = openClaim(channelOrderId);
   const order = channel(channelOrderId);

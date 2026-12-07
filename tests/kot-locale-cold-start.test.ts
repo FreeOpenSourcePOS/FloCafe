@@ -572,18 +572,27 @@ async function run(): Promise<void> {
           additional: [],
         }),
       };
-      // Keep the Node event loop ref'd while loadPrintLocaleWithDeadline uses an unref'd timer.
-      const scenario6Keepalive = setTimeout(() => {}, 5_000);
+      // Keep the Node event loop ref'd while loadPrintLocaleWithDeadline uses an unref'd timer,
+      // and fail closed if either Scenario 6 deadline fails to settle.
+      let scenario6WatchdogTimer: ReturnType<typeof setTimeout> | undefined;
+      const scenario6Watchdog = new Promise<never>((_, reject) => {
+        scenario6WatchdogTimer = setTimeout(() => {
+          reject(new Error('Scenario 6 hung past 5000ms watchdog without settling'));
+        }, 5_000);
+      });
       try {
         const startedAt = Date.now();
-        const timedOutLanguages = await bootstrapModule.registerPrintPolicyBootstrap(
-          bootstrapModule.syncPrintPoliciesAtBootstrap(
-            jaTenant,
-            posSettings.usePosSettingsStore,
-            () => true,
-            30,
+        const timedOutLanguages = await Promise.race([
+          bootstrapModule.registerPrintPolicyBootstrap(
+            bootstrapModule.syncPrintPoliciesAtBootstrap(
+              jaTenant,
+              posSettings.usePosSettingsStore,
+              () => true,
+              30,
+            ),
           ),
-        );
+          scenario6Watchdog,
+        ]);
         const elapsedMs = Date.now() - startedAt;
         check(
           'hung locale load settles promptly at deadline and reports ja as failed',
@@ -595,14 +604,17 @@ async function run(): Promise<void> {
           (posSettings.usePosSettingsStore.getState().billLanguagePolicy as any)?.primary
             ?.language === 'ja',
         );
-        const docFailed = await printDocModule.ensurePrintLanguagesLoaded(['ja'], 30);
+        const docFailed = await Promise.race([
+          printDocModule.ensurePrintLanguagesLoaded(['ja'], 30),
+          scenario6Watchdog,
+        ]);
         check(
           'ensurePrintLanguagesLoaded also bounds hung locale fetches',
           docFailed.includes('ja'),
           JSON.stringify(docFailed),
         );
       } finally {
-        clearTimeout(scenario6Keepalive);
+        clearTimeout(scenario6WatchdogTimer);
       }
 
       // Scenario 7: printDeliverySlip cancels cleanly and closes reserved popup

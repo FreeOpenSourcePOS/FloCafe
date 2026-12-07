@@ -15,9 +15,12 @@ const { Gateway } = require('../gateway/src/server');
 const { loadConfig } = require('../gateway/src/config');
 const {
   checkDns,
+  checkDomain,
   createSafeTlsLookup,
   isPublicProbeAddress,
+  probeTls,
 } = require('../gateway/src/domain-check');
+const { createPublicLookupGuard } = require('../shared/public-address');
 const { PENDING_CLAIM_TTL_MS, StoreRegistry } = require('../gateway/src/store');
 const { WebhookRelay } = require('../gateway/src/webhooks');
 
@@ -876,6 +879,111 @@ async function main() {
     assertOrThrow(
       unpinnedErr instanceof Error,
       'createSafeTlsLookup rejects public IPs outside configured GATEWAY_PUBLIC_IPS',
+    );
+
+    // Explicit empty allowedIps fails closed and undefined lookupOptions does not throw.
+    const emptyPinLookup = createSafeTlsLookup([]);
+    const emptyPinErr = await new Promise<Error | null>((resolve) => {
+      emptyPinLookup('93.184.216.34', undefined as any, (err: Error | null) => resolve(err));
+    });
+    assertOrThrow(
+      emptyPinErr instanceof Error,
+      'createSafeTlsLookup([]) fails closed instead of treating empty array as unpinned',
+    );
+
+    // Direct IP-literal calls to probeTls fail closed before tls.connect skips lookup.
+    assertEqualOrThrow(
+      await probeTls('127.0.0.1'),
+      false,
+      'probeTls fails closed on IPv4 loopback literal',
+    );
+    assertEqualOrThrow(
+      await probeTls('::1'),
+      false,
+      'probeTls fails closed on IPv6 loopback literal',
+    );
+    assertEqualOrThrow(
+      await probeTls('[::1]'),
+      false,
+      'probeTls fails closed on bracketed IPv6 literal',
+    );
+
+    // checkDomain exercises the matchedViaPublicIps TLS pinning branch end-to-end.
+    const pinnedDomainResult = await checkDomain({ ...probeStore, domain: 'apex.invalid' }, cfg, {
+      resolveCname: async () => {
+        throw new Error('ENODATA');
+      },
+      resolveTxt: async () => [['flo-verify=verify-tok-1']],
+      resolve4: async () => ['93.184.216.34'],
+      resolve6: async () => {
+        throw new Error('ENODATA');
+      },
+    });
+    assertEqualOrThrow(
+      pinnedDomainResult.dns,
+      'ok',
+      'checkDomain accepts apex domain pointing at GATEWAY_PUBLIC_IPS',
+    );
+    assertEqualOrThrow(
+      pinnedDomainResult.tls,
+      'pending',
+      'checkDomain matchedViaPublicIps TLS probe fails closed when target cannot verify',
+    );
+    assertEqualOrThrow(
+      pinnedDomainResult.detail,
+      'tls_pending',
+      'checkDomain reports tls_pending when pinned TLS probe fails',
+    );
+
+    // Non-canonical IPv6 entries in GATEWAY_PUBLIC_IPS match RFC 5952 canonical DNS/lookup results.
+    const v6Cfg = loadConfig({
+      GATEWAY_HOST: 'gw.example.test',
+      GATEWAY_PUBLIC_IPS: '2606:4700:4700:0000::1111, 2606:4700::ABCD',
+    });
+    assertEqualOrThrow(
+      v6Cfg.publicIps.join(','),
+      '2606:4700:4700::1111,2606:4700::abcd',
+      'loadConfig canonicalizes IPv6 GATEWAY_PUBLIC_IPS entries',
+    );
+    const v6Dns = await checkDns(
+      probeStore,
+      { ...v6Cfg, publicIps: ['2606:4700:4700:0000::1111'] },
+      {
+        resolveCname: async () => {
+          throw new Error('ENODATA');
+        },
+        resolveTxt: async () => [['flo-verify=verify-tok-1']],
+        resolve4: async () => {
+          throw new Error('ENODATA');
+        },
+        resolve6: async () => ['2606:4700:4700::1111'],
+      },
+    );
+    assertEqualOrThrow(
+      v6Dns.state,
+      'ok',
+      'checkDns matches canonical IPv6 DNS record against non-canonical GATEWAY_PUBLIC_IPS',
+    );
+    const v6Guard = createPublicLookupGuard({
+      lookup: (_host: string, _opts: Record<string, unknown>, cb: any) =>
+        cb(null, [{ address: '2606:4700::abcd', family: 6 }]),
+      isPublicAddress: isPublicProbeAddress,
+      allowedIps: ['2606:4700::ABCD'],
+    });
+    const v6GuardResult = await new Promise<{ err: Error | null; addr: unknown }>((resolve) => {
+      v6Guard('ipv6.example.test', undefined, (err: Error | null, addr: unknown) =>
+        resolve({ err, addr }),
+      );
+    });
+    assertEqualOrThrow(
+      v6GuardResult.err,
+      null,
+      'createPublicLookupGuard matches canonical IPv6 address against uppercase allowedIps',
+    );
+    assertEqualOrThrow(
+      v6GuardResult.addr,
+      '2606:4700::abcd',
+      'createPublicLookupGuard returns matched canonical IPv6 address with undefined options',
     );
   }
 

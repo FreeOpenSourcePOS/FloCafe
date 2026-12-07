@@ -38,9 +38,13 @@ const request = {
 /** A closed raster window must not crash teardown, and must fail pending renders. */
 async function surfaceClosedTest(): Promise<void> {
   const ipc = new EventEmitter();
+  let windowOpenHandler: (() => { action: string }) | null = null;
   const contents = Object.assign(new EventEmitter(), {
     loadURL: async () => undefined,
     send: () => undefined,
+    setWindowOpenHandler: (handler: () => { action: string }) => {
+      windowOpenHandler = handler;
+    },
   });
   const surface = closedSurface(contents);
   const renderer = new ChromiumRasterRenderer({
@@ -48,6 +52,23 @@ async function surfaceClosedTest(): Promise<void> {
     ipc: ipc as any,
     windowFactory: () => surface as any,
   });
+
+  assert.equal(typeof windowOpenHandler, 'function', 'raster surface sets setWindowOpenHandler');
+  assert.deepEqual(windowOpenHandler!(), { action: 'deny' }, 'raster surface denies new windows');
+  let navPrevented = false;
+  contents.emit('will-navigate', {
+    preventDefault: () => {
+      navPrevented = true;
+    },
+  });
+  assert.equal(navPrevented, true, 'raster surface prevents will-navigate');
+  let redirectPrevented = false;
+  contents.emit('will-redirect', {
+    preventDefault: () => {
+      redirectPrevented = true;
+    },
+  });
+  assert.equal(redirectPrevented, true, 'raster surface prevents will-redirect');
 
   ipc.emit('flo:raster-ready', { sender: contents });
   const pending = renderer.render(request);

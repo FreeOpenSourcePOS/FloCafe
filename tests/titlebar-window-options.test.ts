@@ -18,6 +18,7 @@ import {
   createKdsWindow,
   createLocalWindowOpenHandler,
   createMainWindow,
+  createMainWindowWillRedirectHandler,
   resolveTitleBarMode,
 } from '../main/window-options';
 
@@ -261,21 +262,26 @@ assert.equal(kdsWindow.options.webPreferences.nodeIntegration, false);
 assert.equal(kdsWindow.options.webPreferences.sandbox, true);
 
 const childGuardEvents: string[] = [];
+const childListeners = new Map<string, (...args: any[]) => void>();
 let createdListener: ((child: any) => void) | null = null;
+let childWillNavigateCalls = 0;
 attachChildWindowLifecycleGuards(
   {
     on: (event, listener) => {
       if (event === 'did-create-window') createdListener = listener;
     },
   },
-  () => {},
+  () => {
+    childWillNavigateCalls += 1;
+  },
 );
 assert.ok(createdListener, 'did-create-window listener is attached');
 createdListener!({
   webContents: {
     setWindowOpenHandler: () => {},
-    on: (event: string) => {
+    on: (event: string, listener: (...args: any[]) => void) => {
       childGuardEvents.push(event);
+      childListeners.set(event, listener);
     },
   },
 });
@@ -284,6 +290,56 @@ assert.deepEqual(
   ['will-navigate', 'will-redirect'],
   'child windows attach both will-navigate and will-redirect guards',
 );
+let subframePrevented = false;
+childListeners.get('will-redirect')!(
+  {
+    preventDefault: () => {
+      subframePrevented = true;
+    },
+  },
+  'https://example.com/subframe',
+  false,
+  false,
+);
+assert.equal(subframePrevented, true, 'subframe will-redirect is prevented');
+assert.equal(
+  childWillNavigateCalls,
+  0,
+  'subframe will-redirect does not delegate to willNavigateHandler / openExternal',
+);
+
+const redirectWarnings: unknown[][] = [];
+const redirectHandler = createMainWindowWillRedirectHandler(
+  isAllowedLocalWindowUrl,
+  () => 3001,
+  () => '192.168.1.50',
+  (...args) => redirectWarnings.push(args),
+);
+let localRedirectPrevented = false;
+redirectHandler(
+  {
+    preventDefault: () => {
+      localRedirectPrevented = true;
+    },
+  },
+  'http://localhost:3001/orders',
+  false,
+  true,
+);
+assert.equal(localRedirectPrevented, false, 'local app redirect is allowed');
+let externalRedirectPrevented = false;
+redirectHandler(
+  {
+    preventDefault: () => {
+      externalRedirectPrevented = true;
+    },
+  },
+  'https://evil.example/redirect',
+  false,
+  false,
+);
+assert.equal(externalRedirectPrevented, true, 'disallowed external redirect is prevented');
+assert.equal(redirectWarnings.length, 1, 'disallowed redirect logs a warning');
 assert.equal('titleBarStyle' in kdsWindow.options, false, 'KDS keeps stock window chrome');
 assert.equal('titleBarOverlay' in kdsWindow.options, false, 'KDS keeps stock window chrome');
 assert.equal('frame' in kdsWindow.options, false, 'KDS keeps stock window chrome');

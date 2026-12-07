@@ -3,6 +3,7 @@ import net from 'node:net';
 import tls from 'node:tls';
 import type { CheckState } from '../../shared/gateway-protocol';
 import {
+  canonicalizeIpAddress,
   createPublicAddressChecker,
   createPublicLookupGuard,
   type LookupAddressEntry,
@@ -79,9 +80,11 @@ export async function checkDns(
       resolveRecords(() => resolver.resolve6(store.domain)),
     ]);
     if (v4Lookup.ok && v6Lookup.ok) {
+      const allowedIps = new Set(config.publicIps.map(canonicalizeIpAddress).filter(Boolean));
       const addresses = [...v4Lookup.records, ...v6Lookup.records];
       pointed =
-        addresses.length > 0 && addresses.every((address) => config.publicIps.includes(address));
+        addresses.length > 0 &&
+        addresses.every((address) => allowedIps.has(canonicalizeIpAddress(address)));
       matchedViaPublicIps = pointed;
     }
   }
@@ -95,6 +98,8 @@ export async function checkDns(
 }
 
 function probeTlsWithLookup(domain: string, lookup: net.LookupFunction): Promise<boolean> {
+  // Node skips custom lookup callbacks for IP literals, so reject them before opening a socket.
+  if (net.isIP(domain.replace(/^\[|\]$/g, '')) !== 0) return Promise.resolve(false);
   return new Promise((resolve) => {
     const socket = tls.connect({
       host: domain,

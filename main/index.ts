@@ -115,6 +115,7 @@ import {
   createLocalWindowOpenHandler,
   createMainWindow,
   createMainWindowWillNavigateHandler,
+  createMainWindowWillRedirectHandler,
   resolveTitleBarMode,
   type TitleBarMode,
 } from './window-options';
@@ -929,8 +930,14 @@ function createWindow(): void {
     openExternal,
     (msg, ...args) => console.warn(msg, ...args),
   );
+  const mainWindowWillRedirectHandler = createMainWindowWillRedirectHandler(
+    isAllowedLocalWindowUrl,
+    getServerPort,
+    getLocalIP,
+    (msg, ...args) => console.warn(msg, ...args),
+  );
   mainWindow.webContents.on('will-navigate', mainWindowWillNavigateHandler);
-  mainWindow.webContents.on('will-redirect', mainWindowWillNavigateHandler);
+  mainWindow.webContents.on('will-redirect', mainWindowWillRedirectHandler);
 
   // Allow target="_blank" links to open new windows for local URLs (e.g. the KDS page)
   // and blank popup windows (e.g. browser print popups). External URLs are sent to the system browser.
@@ -952,7 +959,11 @@ function createWindow(): void {
     }
     return { action: 'deny' };
   });
-  attachChildWindowLifecycleGuards(mainWindow.webContents, mainWindowWillNavigateHandler);
+  attachChildWindowLifecycleGuards(
+    mainWindow.webContents,
+    mainWindowWillNavigateHandler,
+    mainWindowWillRedirectHandler,
+  );
 
   // Intercept all renderer downloads and show a save dialog instead of
   // auto-saving to Downloads — required for MAS sandbox compliance.

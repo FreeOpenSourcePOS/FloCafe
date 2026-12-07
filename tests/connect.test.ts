@@ -38,6 +38,9 @@ let enrolMode:
   | 'capped'
   | 'oversized'
   | 'oversized_valid_prefix'
+  | 'oversized_426'
+  | 'oversized_429'
+  | 'premature_close'
   | 'exact_limit'
   | 'private_dns' = 'ok';
 let enrolCount = 0;
@@ -71,7 +74,12 @@ function mockHttpsRequest(urlInput: any, options: any, callback: any) {
         enrolCalls.push({ origin: url.origin, body: JSON.parse(rawBody), options });
         const res = new EventEmitter() as any;
         res.destroy = () => {
-          if (enrolMode === 'oversized' || enrolMode === 'oversized_valid_prefix') {
+          if (
+            enrolMode === 'oversized' ||
+            enrolMode === 'oversized_valid_prefix' ||
+            enrolMode === 'oversized_426' ||
+            enrolMode === 'oversized_429'
+          ) {
             oversizedDestroyed = true;
           }
         };
@@ -80,6 +88,28 @@ function mockHttpsRequest(urlInput: any, options: any, callback: any) {
           res.headers = {};
           callback(res);
           res.emit('data', Buffer.alloc(16 * 1024, 65));
+          return;
+        }
+        if (enrolMode === 'oversized_426') {
+          res.statusCode = 426;
+          res.headers = {};
+          callback(res);
+          res.emit('data', Buffer.alloc(16 * 1024, 65));
+          return;
+        }
+        if (enrolMode === 'oversized_429') {
+          res.statusCode = 429;
+          res.headers = { 'retry-after': '45' };
+          callback(res);
+          res.emit('data', Buffer.alloc(16 * 1024, 65));
+          return;
+        }
+        if (enrolMode === 'premature_close') {
+          res.statusCode = 201;
+          res.headers = {};
+          callback(res);
+          res.emit('data', Buffer.from('{"store_id":"partial"'));
+          res.emit('close');
           return;
         }
         if (enrolMode === 'oversized_valid_prefix') {
@@ -1817,6 +1847,69 @@ async function main() {
       credential.readCredential(),
       null,
       'oversized valid-prefix reply never persists a credential',
+    );
+
+    // Oversized 426 / 429 replies preserve protocol status semantics and destroy the stream.
+    credential.deleteCredential();
+    enroll.clearEnrollFailure();
+    oversizedDestroyed = false;
+    enrolMode = 'oversized_426';
+    let oversized426Err: any = null;
+    try {
+      await enroll.enrollNow();
+    } catch (err) {
+      oversized426Err = err;
+    }
+    assertEqualOrThrow(
+      oversized426Err?.code,
+      'update_required',
+      'oversized 426 enrollment reply preserves update_required status error',
+    );
+    assertEqualOrThrow(
+      oversizedDestroyed,
+      true,
+      'oversized 426 enrollment response stream is destroyed',
+    );
+    db_.upsertSettings({ connect_stop: '' });
+
+    enroll.clearEnrollFailure();
+    oversizedDestroyed = false;
+    enrolMode = 'oversized_429';
+    let oversized429Err: any = null;
+    try {
+      await enroll.enrollNow();
+    } catch (err) {
+      oversized429Err = err;
+    }
+    assertEqualOrThrow(
+      oversized429Err?.code,
+      'rate_limited',
+      'oversized 429 enrollment reply preserves rate_limited status error',
+    );
+    assertEqualOrThrow(
+      oversizedDestroyed,
+      true,
+      'oversized 429 enrollment response stream is destroyed',
+    );
+
+    // Premature socket truncation without end fails closed and never persists a credential.
+    enroll.clearEnrollFailure();
+    enrolMode = 'premature_close';
+    let prematureErr: any = null;
+    try {
+      await enroll.enrollNow();
+    } catch (err) {
+      prematureErr = err;
+    }
+    assertEqualOrThrow(
+      prematureErr?.code,
+      'unreachable',
+      'premature enrollment socket close without end fails closed as unreachable',
+    );
+    assertEqualOrThrow(
+      credential.readCredential(),
+      null,
+      'premature enrollment socket close persists no credential',
     );
 
     // Complete 201 reply of exactly MAX_REPLY_BYTES succeeds on normal end.

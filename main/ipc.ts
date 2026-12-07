@@ -119,17 +119,6 @@ export function isTrustedLoopbackUrl(rawUrl: string, port: number): boolean {
   }
 }
 
-/** Verifies that IPC sender origin is the localhost-served POS renderer. */
-export function isTrustedSender(event: Pick<Electron.IpcMainInvokeEvent, 'sender'>): boolean {
-  try {
-    const url = new URL(event.sender?.getURL?.() ?? '');
-    if (url.protocol !== 'http:' || url.username || url.password) return false;
-    return url.hostname === 'localhost' || url.hostname === '127.0.0.1';
-  } catch {
-    return false;
-  }
-}
-
 type MainWindowGetter = () => BrowserWindow | null;
 type IpcHandler<Args extends unknown[] = unknown[]> = (
   event: Electron.IpcMainInvokeEvent,

@@ -1,5 +1,23 @@
 /** Pure public IP blocklist definitions and lookup guard builder shared by desktop and gateway. */
 
+/** Returns RFC 5952 canonical lowercase form for IPv6 (and trimmed IPv4) literals. */
+export function canonicalizeIpAddress(address: string): string {
+  const trimmed = address.trim().replace(/^\[|\]$/g, '');
+  if (!trimmed) return '';
+  if (trimmed.includes(':')) {
+    try {
+      return new URL(`http://[${trimmed}]`).hostname.slice(1, -1);
+    } catch {
+      return trimmed.toLowerCase();
+    }
+  }
+  try {
+    return new URL(`http://${trimmed}`).hostname;
+  } catch {
+    return trimmed;
+  }
+}
+
 export interface IpBlockList {
   addSubnet(network: string, prefix: number, type: 'ipv4' | 'ipv6'): void;
   check(address: string, type: 'ipv4' | 'ipv6'): boolean;
@@ -76,7 +94,7 @@ export function createPublicLookupGuard(options: {
   createError?: () => Error;
 }): (
   hostname: string,
-  lookupOptions: Record<string, unknown>,
+  lookupOptions: Record<string, unknown> | undefined,
   callback: (
     error: Error | null,
     addressOrList: string | LookupAddressEntry[],
@@ -84,23 +102,26 @@ export function createPublicLookupGuard(options: {
   ) => void,
 ) => void {
   const pinned =
-    options.allowedIps && options.allowedIps.length > 0 ? new Set(options.allowedIps) : null;
+    options.allowedIps !== undefined
+      ? new Set(options.allowedIps.map(canonicalizeIpAddress).filter(Boolean))
+      : null;
   const createError =
     options.createError ?? (() => new Error('The address resolves to a disallowed network'));
   return (hostname, lookupOptions, callback) => {
-    options.lookup(hostname, { ...lookupOptions, all: true }, (error, addresses) => {
+    const rawOptions = lookupOptions ?? {};
+    options.lookup(hostname, { ...rawOptions, all: true }, (error, addresses) => {
       if (error) return callback(error, '', 0);
       if (
         addresses.length === 0 ||
         addresses.some(
           (entry) =>
             !options.isPublicAddress(entry.address) ||
-            (pinned !== null && !pinned.has(entry.address)),
+            (pinned !== null && !pinned.has(canonicalizeIpAddress(entry.address))),
         )
       ) {
         return callback(createError(), '', 0);
       }
-      if (lookupOptions.all) {
+      if (rawOptions.all) {
         return callback(null, addresses);
       }
       callback(null, addresses[0].address, addresses[0].family);

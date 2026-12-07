@@ -2255,6 +2255,38 @@ async function run() {
       'generateBillHtml rejects non-raster SVG data URLs in receiptLogo',
       !xssHtml.includes('data:image/svg+xml'),
     );
+    const attrInjectHtml = generateBillHtml(
+      {
+        ...testIranBill,
+        order: {
+          ...testIranBill.order,
+          items: [
+            {
+              ...testIranBill.order.items[0],
+              quantity: '1<script>alert(1)</script>' as any,
+            },
+          ],
+        },
+      },
+      {
+        business_name: 'Security Test Cafe',
+        currency: 'USD',
+        country: 'US',
+        timezone: 'UTC',
+      },
+      {
+        language: 'en" onclick="alert(1)' as any,
+      },
+    );
+    assert(
+      'generateBillHtml keeps <html lang/dir> attributes free of injection for hostile language input',
+      /<html lang="[^"<>]+" dir="(ltr|rtl)">/.test(attrInjectHtml) &&
+        !attrInjectHtml.includes('onclick="alert(1)"'),
+    );
+    assert(
+      'generateBillHtml never interpolates unescaped markup from item quantities',
+      !attrInjectHtml.includes('<script>alert(1)</script>'),
+    );
     for (const [label, rasterLogo] of [
       ['AVIF', 'data:image/avif;base64,AAAAIGZ0eXBhdmlm'],
       ['BMP', 'data:image/bmp;base64,Qk0eAAAAAAAAABoAAAAMAAAAAQABAAEAGAAAAP8A'],

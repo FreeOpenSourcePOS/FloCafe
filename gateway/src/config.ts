@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { GATEWAY_LIMITS, normalizeStoreDomain } from '../../shared/gateway-protocol';
+import { canonicalizeIpAddress } from '../../shared/public-address';
 
 export type GatewayConfig = {
   /** The gateway's own host name. Store domains CNAME to it. */
@@ -94,7 +95,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): GatewayConfig 
     siteDir: env.GATEWAY_SITE_DIR ? path.resolve(env.GATEWAY_SITE_DIR) : defaultSiteDir(),
     publicIps: (env.GATEWAY_PUBLIC_IPS ?? '')
       .split(',')
-      .map((entry) => entry.trim())
+      .map((entry) => canonicalizeIpAddress(entry))
       .filter(Boolean),
   };
 }

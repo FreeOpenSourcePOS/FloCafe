@@ -185,6 +185,35 @@ async function main(): Promise<void> {
     'DOCUMENTO ANULADO is ok',
   );
 
+  // What the test environment really answers, both on the first void and on a repeat.
+  respond = (res) =>
+    json(res, {
+      Resultado: {
+        Estado: 'ANULADO',
+        Emisor: '1234567',
+        Comprador: 'CF',
+        Serie: 'S1',
+        Preimpreso: '99',
+      },
+    });
+  assertEqualOrThrow(
+    JSON.stringify(await anulaDte(url, auth, anulaParams, 2000)),
+    JSON.stringify({ kind: 'ok', value: true }),
+    'Resultado object with Estado ANULADO is ok',
+  );
+  respond = (res) =>
+    json(res, { Resultado: { Estado: 'ANULADO', Serie: 'OTRA', Preimpreso: '99' } });
+  assertEqualOrThrow(
+    (await anulaDte(url, auth, anulaParams, 2000)).kind,
+    'unavailable',
+    'ANULADO for a different document is not taken as success',
+  );
+  respond = (res) => json(res, { Resultado: { Estado: 'VIGENTE', Serie: 'S1', Preimpreso: '99' } });
+  assertOrThrow(
+    (await anulaDte(url, auth, anulaParams, 2000)).kind !== 'ok',
+    'any other Estado is not a void',
+  );
+
   respond = (res) => json(res, { Resultado: '\n94-DOCUMENTO ANULADO PREVIAMENTE\n' });
   assertEqualOrThrow(
     (await anulaDte(url, auth, anulaParams, 2000)).kind,

@@ -219,6 +219,19 @@ export async function anulaDte(
   if (typeof r === 'string' && r.includes('DOCUMENTO ANULADO') && !/^\s*\d+\s*-/.test(r)) {
     return { kind: 'ok', value: true };
   }
+  // The live service answers a void (first or repeated) with the document's state, not the guide's text.
+  if (r && typeof r === 'object' && 'Estado' in r) {
+    const o = r as Record<string, unknown>;
+    const sameDocument =
+      (o.Serie === undefined || str(o.Serie).trim() === p.serie) &&
+      (o.Preimpreso === undefined || str(o.Preimpreso).trim() === p.preimpreso);
+    if (str(o.Estado).trim().toUpperCase() === 'ANULADO') {
+      return sameDocument
+        ? { kind: 'ok', value: true }
+        : { kind: 'unavailable', message: 'Ainnova voided a different document' };
+    }
+    return { kind: 'rejected', code: null, message: `Ainnova document state: ${str(o.Estado)}` };
+  }
   const rejection = rejectionFrom(r);
   if (rejection.kind === 'rejected' && rejection.code === ALREADY_VOIDED_CODE) {
     return { kind: 'ok', value: true };

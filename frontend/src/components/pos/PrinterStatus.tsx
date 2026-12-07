@@ -26,6 +26,7 @@ import { usePrinterStore } from '@/hooks/usePrinter';
 import type { PrinterStatus } from '@/lib/printer/PrinterService';
 import { showErrorRecoveryToast } from '@/lib/error-recovery-ui';
 import { useAuthStore } from '@/store/auth';
+import { getSessionBoundaryEpoch } from '@/store/session-events';
 import toast from 'react-hot-toast';
 import { useTranslations, type AppConfig } from 'use-intl';
 import { Ltr } from '@/components/layout/Ltr';
@@ -73,7 +74,6 @@ export default function PrinterStatus() {
   const t = useTranslations('pos');
   const tSettings = useTranslations('settings');
   const tErrorRecovery = useTranslations('errorRecovery');
-  const currentTenant = useAuthStore((s) => s.currentTenant);
   const router = useRouter();
 
   const isConfiguredOnly = hardwarePrinter?.readiness_state === 'configured';
@@ -85,10 +85,27 @@ export default function PrinterStatus() {
   const cfg = STATUS_CONFIG[effectiveStatus];
   const Icon = cfg.Icon;
 
+  const captureSessionGuard = () => {
+    const startEpoch = getSessionBoundaryEpoch();
+    const startState = useAuthStore.getState();
+    const startUserId = startState.user?.id ?? null;
+    const startTenantId = startState.currentTenant?.id ?? null;
+    return () => {
+      const liveState = useAuthStore.getState();
+      return (
+        getSessionBoundaryEpoch() === startEpoch &&
+        (liveState.user?.id ?? null) === startUserId &&
+        (liveState.currentTenant?.id ?? null) === startTenantId
+      );
+    };
+  };
+
   const handleConnect = async () => {
     clearError();
+    const isSameSession = captureSessionGuard();
     try {
       await connect();
+      if (!isSameSession()) return;
       if (usePrinterStore.getState().status === 'connected') {
         toast.success(t('printerConnected'));
       } else {
@@ -96,7 +113,10 @@ export default function PrinterStatus() {
         if (connectError) {
           showErrorRecoveryToast(connectError, {
             domain: 'print',
-            tenant: currentTenant,
+            connectionType: 'webusb',
+            tenant: useAuthStore.getState().currentTenant,
+            getCurrentTenant: () => useAuthStore.getState().currentTenant,
+            isSessionValid: isSameSession,
             router,
             t: tErrorRecovery,
             onRetry: () => void handleConnect(),
@@ -105,9 +125,13 @@ export default function PrinterStatus() {
         }
       }
     } catch (err: unknown) {
+      if (!isSameSession()) return;
       showErrorRecoveryToast(err, {
         domain: 'print',
-        tenant: currentTenant,
+        connectionType: 'webusb',
+        tenant: useAuthStore.getState().currentTenant,
+        getCurrentTenant: () => useAuthStore.getState().currentTenant,
+        isSessionValid: isSameSession,
         router,
         t: tErrorRecovery,
         onRetry: () => void handleConnect(),
@@ -117,13 +141,19 @@ export default function PrinterStatus() {
   };
 
   const handleDisconnect = async () => {
+    const isSameSession = captureSessionGuard();
     try {
       await disconnect();
+      if (!isSameSession()) return;
       toast(t('printerDisconnected'));
     } catch (err: unknown) {
+      if (!isSameSession()) return;
       showErrorRecoveryToast(err, {
         domain: 'print',
-        tenant: currentTenant,
+        connectionType: 'webusb',
+        tenant: useAuthStore.getState().currentTenant,
+        getCurrentTenant: () => useAuthStore.getState().currentTenant,
+        isSessionValid: isSameSession,
         router,
         t: tErrorRecovery,
         onRetry: () => void handleDisconnect(),

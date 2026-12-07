@@ -7,6 +7,7 @@ import toast from 'react-hot-toast';
 import type { Tenant } from '@/lib/types';
 import { getCachedMessages } from '@/lib/i18n/loader';
 import { tenantCan } from '@/lib/permissions';
+import { getSessionBoundaryEpoch, onSessionBoundary } from '@/store/session-events';
 import { SETTINGS_PAGE_ENTRY_PERMISSIONS, type PermissionId } from '@shared/permissions';
 import {
   ERROR_RECOVERY_ACTION_LABEL_KEYS,
@@ -47,11 +48,27 @@ export interface ErrorRecoveryView {
 
 export interface ErrorRecoveryUiOptions extends ResolveErrorRecoveryOptions {
   tenant?: Tenant | null;
+  getCurrentTenant?: () => Tenant | null | undefined;
+  isSessionValid?: () => boolean;
   t?: ErrorRecoveryScopedTranslator;
   router?: RouterLike | null;
   onRetry?: () => void | Promise<void>;
   toastId?: string;
   duration?: number;
+}
+
+const activeRecoveryToastIds = new Set<string>();
+let sessionBoundaryBound = false;
+
+function ensureSessionBoundaryDismissal(): void {
+  if (sessionBoundaryBound) return;
+  sessionBoundaryBound = true;
+  onSessionBoundary(() => {
+    for (const id of activeRecoveryToastIds) {
+      toast.dismiss?.(id);
+    }
+    activeRecoveryToastIds.clear();
+  });
 }
 
 const SETTINGS_TAB_REQUIRED_PERMISSION: Record<ErrorRecoverySettingsTab, PermissionId> = {
@@ -171,6 +188,7 @@ export function formatErrorRecoveryView(
     options?.isOnline ?? (typeof navigator !== 'undefined' ? navigator.onLine : undefined);
   const resolved = resolveErrorRecovery(errorOrCode, {
     domain: options?.domain,
+    connectionType: options?.connectionType,
     fallbackCode: options?.fallbackCode,
     isOnline,
   });
@@ -229,6 +247,14 @@ export function showErrorRecoveryToast(
   options?: ErrorRecoveryUiOptions,
 ): ErrorRecoveryView {
   const view = formatErrorRecoveryView(errorOrCode, options);
+  if (options?.isSessionValid && !options.isSessionValid()) {
+    return view;
+  }
+
+  ensureSessionBoundaryDismissal();
+  const createdEpoch = getSessionBoundaryEpoch();
+  const createdTenantId = options?.tenant?.id ?? null;
+
   const canInvokeAction =
     view.action !== null &&
     view.actionLabel !== null &&
@@ -242,7 +268,7 @@ export function showErrorRecoveryToast(
     ...(options?.toastId ? { id: options.toastId } : {}),
   };
 
-  toast.error(
+  const renderedToastId = toast.error(
     (toastInstance) =>
       createElement(
         'div',
@@ -269,7 +295,23 @@ export function showErrorRecoveryToast(
                     'inline-flex items-center rounded-md border border-border bg-background px-2.5 py-1 text-[11px] font-medium text-foreground shadow-xs hover:bg-accent hover:text-accent-foreground transition-colors',
                   onClick: () => {
                     toast.dismiss?.(toastInstance.id);
-                    executePermittedRecoveryAction(view.action, {
+                    activeRecoveryToastIds.delete(toastInstance.id);
+                    // Reject stale clicks if the auth session or tenant changed while the toast was visible.
+                    if (getSessionBoundaryEpoch() !== createdEpoch) return;
+                    if (options?.isSessionValid && !options.isSessionValid()) return;
+                    let actionToExecute = view.action;
+                    if (options?.getCurrentTenant) {
+                      const liveTenant = options.getCurrentTenant();
+                      if ((liveTenant?.id ?? null) !== createdTenantId) return;
+                      if (actionToExecute && actionToExecute.action.type !== 'retry') {
+                        actionToExecute = resolvePermittedRecoveryAction(
+                          actionToExecute.action,
+                          liveTenant,
+                          { hasNavigationHandler: true },
+                        );
+                      }
+                    }
+                    executePermittedRecoveryAction(actionToExecute, {
                       router: options?.router,
                       onRetry: options?.onRetry,
                     });
@@ -282,6 +324,9 @@ export function showErrorRecoveryToast(
       ),
     toastOptions,
   );
+  if (typeof renderedToastId === 'string' && renderedToastId) {
+    activeRecoveryToastIds.add(renderedToastId);
+  }
 
   return view;
 }

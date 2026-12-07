@@ -8,6 +8,7 @@ import { MasterPinPrompt } from '@/components/settings/MasterPinPrompt';
 import { showErrorRecoveryToast } from '@/lib/error-recovery-ui';
 import { dispatchQuickSearchRequest } from '@/lib/quick-search';
 import { useAuthStore } from '@/store/auth';
+import { getSessionBoundaryEpoch } from '@/store/session-events';
 import api from '@/lib/api';
 
 export const RESTORE_FROM_FILE_EVENT = 'flo-restore-from-file';
@@ -25,33 +26,62 @@ export default function MenuActionHandler() {
   const restoreRoutingInFlightRef = useRef(false);
   const handlersRef = useRef({ beginPinGatedAction, routeRestoreRequest });
 
+  function captureSessionGuard() {
+    const startEpoch = getSessionBoundaryEpoch();
+    const startState = useAuthStore.getState();
+    const startUserId = startState.user?.id ?? null;
+    const startTenantId = startState.currentTenant?.id ?? null;
+    return () => {
+      const liveState = useAuthStore.getState();
+      return (
+        getSessionBoundaryEpoch() === startEpoch &&
+        (liveState.user?.id ?? null) === startUserId &&
+        (liveState.currentTenant?.id ?? null) === startTenantId
+      );
+    };
+  }
+
   async function runBackup(pin: string) {
     if (!window.electronAPI?.backupDatabase)
       return { success: false, error: tCommon('notAvailable') };
 
+    const isSameSession = captureSessionGuard();
     toast.loading(tBackup('creating'), { id: 'backup' });
     try {
       const result = await window.electronAPI.backupDatabase(pin);
+      if (!isSameSession()) {
+        return { success: false, error: tCommon('somethingWrong') };
+      }
       // Only offer toast retry when no Master PIN was supplied; when MasterPinPrompt is open,
       // re-submitting through the modal avoids replaying a wrong PIN or closing over plaintext PINs.
       const retryBackup = pin ? undefined : () => void runBackup('');
       if (result.success) {
         toast.success(tBackup('savedTo', { path: result.path ?? '' }));
-      } else if (result.error !== 'Cancelled') {
-        showErrorRecoveryToast(result, {
-          domain: 'backup',
-          tenant: useAuthStore.getState().currentTenant,
-          router,
-          t: tErrorRecovery,
-          onRetry: retryBackup,
-          toastId: 'backup-error',
-        });
+        return result;
       }
-      return result;
+      if (result.error === 'Cancelled') {
+        return result;
+      }
+      const view = showErrorRecoveryToast(result, {
+        domain: 'backup',
+        tenant: useAuthStore.getState().currentTenant,
+        getCurrentTenant: () => useAuthStore.getState().currentTenant,
+        isSessionValid: isSameSession,
+        router,
+        t: tErrorRecovery,
+        onRetry: retryBackup,
+        toastId: 'backup-error',
+      });
+      return { success: false, error: view.title };
     } catch (err) {
+      if (!isSameSession()) {
+        return { success: false, error: tCommon('somethingWrong') };
+      }
       const view = showErrorRecoveryToast(err, {
         domain: 'backup',
         tenant: useAuthStore.getState().currentTenant,
+        getCurrentTenant: () => useAuthStore.getState().currentTenant,
+        isSessionValid: isSameSession,
         router,
         t: tErrorRecovery,
         onRetry: pin ? undefined : () => void runBackup(''),
@@ -72,16 +102,20 @@ export default function MenuActionHandler() {
   }
 
   async function beginPinGatedAction(action: 'backup') {
+    const isSameSession = captureSessionGuard();
     try {
       const status = await window.electronAPI?.getMasterPinStatus?.();
+      if (!isSameSession()) return;
 
       if (!status || 'error' in status) {
         showErrorRecoveryToast(status ?? { code: 'backup.failed' }, {
           domain: 'backup',
           tenant: useAuthStore.getState().currentTenant,
+          getCurrentTenant: () => useAuthStore.getState().currentTenant,
+          isSessionValid: isSameSession,
           router,
           t: tErrorRecovery,
-          onRetry: () => void beginPinGatedAction(action),
+          onRetry: () => void handlersRef.current.beginPinGatedAction(action),
           toastId: 'backup-error',
         });
         return;
@@ -97,6 +131,8 @@ export default function MenuActionHandler() {
         const view = showErrorRecoveryToast('backup.pin_missing', {
           domain: 'backup',
           tenant: useAuthStore.getState().currentTenant,
+          getCurrentTenant: () => useAuthStore.getState().currentTenant,
+          isSessionValid: isSameSession,
           router,
           t: tErrorRecovery,
           toastId: 'backup-pin-missing',
@@ -109,12 +145,15 @@ export default function MenuActionHandler() {
 
       setPendingPinAction(action);
     } catch (err) {
+      if (!isSameSession()) return;
       showErrorRecoveryToast(err, {
         domain: 'backup',
         tenant: useAuthStore.getState().currentTenant,
+        getCurrentTenant: () => useAuthStore.getState().currentTenant,
+        isSessionValid: isSameSession,
         router,
         t: tErrorRecovery,
-        onRetry: () => void beginPinGatedAction(action),
+        onRetry: () => void handlersRef.current.beginPinGatedAction(action),
         toastId: 'backup-error',
       });
     }

@@ -21,6 +21,7 @@ import {
 import { useTranslations } from 'use-intl';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '@/store/auth';
+import { getSessionBoundaryEpoch } from '@/store/session-events';
 import { tenantCan } from '@/lib/permissions';
 import { usePrinterStore } from '@/hooks/usePrinter';
 import type { CashSession } from '@/hooks/useCashSession';
@@ -76,6 +77,7 @@ export default function StatusBar({ showUpdateBadge = true }: { showUpdateBadge?
   const tDashboard = useTranslations('dashboard');
   const tStaff = useTranslations('staff');
   const tSupport = useTranslations('support');
+  const tAudit = useTranslations('audit');
   const tErrorRecovery = useTranslations('errorRecovery');
 
   const { user, currentTenant } = useAuthStore();
@@ -89,6 +91,8 @@ export default function StatusBar({ showUpdateBadge = true }: { showUpdateBadge?
   const [isConfiguredWebUsbReady, setIsConfiguredWebUsbReady] = useState(false);
 
   const inFlightRef = useRef(false);
+  const testPrintInFlightRef = useRef(false);
+  const kickDrawerInFlightRef = useRef(false);
   const drawerToggleRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLDivElement>(null);
 
@@ -265,43 +269,128 @@ export default function StatusBar({ showUpdateBadge = true }: { showUpdateBadge?
   const isShiftOpen = session?.status === 'open';
   const canKickDrawer = tenantCan(currentTenant, 'cash.movements.manage') && isShiftOpen;
 
+  const captureSessionGuard = () => {
+    const startEpoch = getSessionBoundaryEpoch();
+    const startState = useAuthStore.getState();
+    const startUserId = startState.user?.id ?? null;
+    const startTenantId = startState.currentTenant?.id ?? null;
+    return () => {
+      const liveState = useAuthStore.getState();
+      return (
+        getSessionBoundaryEpoch() === startEpoch &&
+        (liveState.user?.id ?? null) === startUserId &&
+        (liveState.currentTenant?.id ?? null) === startTenantId
+      );
+    };
+  };
+
+  const showKnownPrinterPrerequisiteError = (
+    err: unknown,
+    toastId: string,
+    kind: 'test-print' | 'kick-drawer',
+  ): boolean => {
+    const response = (err as { response?: { status?: unknown; data?: { error?: unknown } } })
+      ?.response;
+    const status = typeof response?.status === 'number' ? response.status : null;
+    const apiError = typeof response?.data?.error === 'string' ? response.data.error.trim() : '';
+
+    if (status === 409 && apiError === 'open_cash_shift_required') {
+      toast.error(tPos('validationShiftRequiredGuidance'), { id: toastId });
+      return true;
+    }
+    if (status === 409 && apiError === 'regional_not_configured') {
+      toast.error(tAudit('timezoneMissing'), { id: toastId });
+      return true;
+    }
+    if (
+      status === 404 &&
+      (apiError === 'No default printer configured' ||
+        apiError === 'No printer configured for cash drawer kick')
+    ) {
+      toast.error(tSettings('noPrintersConfigured'), { id: toastId });
+      return true;
+    }
+    if (
+      status === 400 &&
+      (apiError === 'No IP address configured' ||
+        apiError === 'Unsupported printer connection type')
+    ) {
+      toast.error(tSettings('printerHint'), { id: toastId });
+      return true;
+    }
+    if (status === 403) {
+      toast.error(
+        kind === 'kick-drawer' ? tSettings('cashDrawerPulseFailed') : tSettings('testPrintFailed'),
+        { id: toastId },
+      );
+      return true;
+    }
+    return false;
+  };
+
   // Hardware Quick Actions
   const handleTestPrint = async () => {
+    if (testPrintInFlightRef.current) return;
+    testPrintInFlightRef.current = true;
     setIsTestingPrint(true);
+    const toastId = 'status-bar-test-print-error';
+    toast.dismiss(toastId);
+    const isSameSession = captureSessionGuard();
     try {
       const res = await api.post<PrinterActionResponse>('/printers/test-active');
+      if (!isSameSession()) return;
       await printWebUsbAction(res.data);
+      if (!isSameSession()) return;
       toast.success(tSettings('testPrintSent') || 'Test print sent!');
     } catch (err: unknown) {
+      if (!isSameSession()) return;
+      if (showKnownPrinterPrerequisiteError(err, toastId, 'test-print')) return;
       showErrorRecoveryToast(err, {
         domain: 'print',
-        tenant: currentTenant,
+        connectionType: defaultPrinter?.connection_type,
+        tenant: useAuthStore.getState().currentTenant,
+        getCurrentTenant: () => useAuthStore.getState().currentTenant,
+        isSessionValid: isSameSession,
         router,
         t: tErrorRecovery,
         onRetry: () => void handleTestPrint(),
-        toastId: 'status-bar-test-print-error',
+        toastId,
       });
     } finally {
+      testPrintInFlightRef.current = false;
       setIsTestingPrint(false);
     }
   };
 
   const handleKickDrawer = async () => {
+    if (kickDrawerInFlightRef.current) return;
+    kickDrawerInFlightRef.current = true;
     setIsKickingDrawer(true);
+    const toastId = 'status-bar-kick-drawer-error';
+    toast.dismiss(toastId);
+    const isSameSession = captureSessionGuard();
     try {
       const res = await api.post<PrinterActionResponse>('/printers/kick-drawer');
+      if (!isSameSession()) return;
       await printWebUsbAction(res.data);
+      if (!isSameSession()) return;
       toast.success(tSettings('cashDrawerPulseSent'));
     } catch (err: unknown) {
+      if (!isSameSession()) return;
+      if (showKnownPrinterPrerequisiteError(err, toastId, 'kick-drawer')) return;
       showErrorRecoveryToast(err, {
         domain: 'print',
-        tenant: currentTenant,
+        connectionType: defaultPrinter?.connection_type,
+        tenant: useAuthStore.getState().currentTenant,
+        getCurrentTenant: () => useAuthStore.getState().currentTenant,
+        isSessionValid: isSameSession,
         router,
         t: tErrorRecovery,
         onRetry: () => void handleKickDrawer(),
-        toastId: 'status-bar-kick-drawer-error',
+        toastId,
       });
     } finally {
+      kickDrawerInFlightRef.current = false;
       setIsKickingDrawer(false);
     }
   };

@@ -62,6 +62,8 @@ const {
   showErrorRecoveryToast,
 } =
   require('../frontend/src/lib/error-recovery-ui') as typeof import('../frontend/src/lib/error-recovery-ui');
+const { notifySessionBoundary } =
+  require('../frontend/src/store/session-events') as typeof import('../frontend/src/store/session-events');
 const en = require(path.resolve(__dirname, '../frontend/src/lib/i18n/messages/en.json'));
 
 function lookupMessage(fullKey: string): string {
@@ -575,7 +577,8 @@ const classificationCases: Array<{
     expectedActionType: 'open-diagnostics',
   },
   {
-    label: 'Network timeout with connection_type in whatsapp domain does not misfire as print.tcp_timeout',
+    label:
+      'Network timeout with connection_type in whatsapp domain does not misfire as print.tcp_timeout',
     input: {
       response: {
         status: 504,
@@ -607,7 +610,8 @@ const classificationCases: Array<{
     expectedActionType: 'open-printer-test',
   },
   {
-    label: 'Direct ETIMEDOUT with network printer facts without domain classifies as print.tcp_timeout',
+    label:
+      'Direct ETIMEDOUT with network printer facts without domain classifies as print.tcp_timeout',
     input: { code: 'ETIMEDOUT', failure_class: 'timeout', connection_type: 'network' },
     expectedCode: 'print.tcp_timeout',
     expectedActionType: 'open-printer-test',
@@ -659,14 +663,16 @@ const classificationCases: Array<{
     expectedTab: 'privacy',
   },
   {
-    label: 'Update state payload with reason unknown and ENOTFOUND classifies as update.network_failed',
+    label:
+      'Update state payload with reason unknown and ENOTFOUND classifies as update.network_failed',
     input: { state: 'offline', reason: 'unknown', detail: 'getaddrinfo ENOTFOUND github.com' },
     options: { domain: 'update' },
     expectedCode: 'update.network_failed',
     expectedActionType: 'retry',
   },
   {
-    label: 'Update state payload with reason unknown and ERR_UPDATER_INVALID_SIGNATURE classifies as update.signature_invalid',
+    label:
+      'Update state payload with reason unknown and ERR_UPDATER_INVALID_SIGNATURE classifies as update.signature_invalid',
     input: { state: 'check-failed', reason: 'unknown', detail: 'ERR_UPDATER_INVALID_SIGNATURE' },
     expectedCode: 'update.signature_invalid',
     expectedActionType: 'open-diagnostics',
@@ -683,6 +689,100 @@ const classificationCases: Array<{
     expectedCode: 'backup.pin_missing',
     expectedActionType: 'open-settings',
     expectedTab: 'data',
+  },
+  // Stage 1 Qodo regression cases: USB timeouts, update manifest-missing, WinUSB/HTTPS/unsupported print
+  {
+    label: 'Windows USB spooler timeout with connectionType usb does not get network TCP advice',
+    input: {
+      response: { status: 502, data: { error: 'Test print failed', failure_class: 'timeout' } },
+    },
+    options: { domain: 'print', connectionType: 'usb' },
+    expectedCode: 'print.offline',
+    expectedActionType: 'open-printer-test',
+  },
+  {
+    label: 'Windows print helper timed out message does not get network TCP advice',
+    input: {
+      response: {
+        status: 502,
+        data: { error: 'Windows print command timed out', failure_class: 'timeout' },
+      },
+    },
+    options: { domain: 'print' },
+    expectedCode: 'print.offline',
+    expectedActionType: 'open-printer-test',
+  },
+  {
+    label:
+      'Network printer timeout with connectionType network still classifies as print.tcp_timeout',
+    input: {
+      response: { status: 502, data: { error: 'Test print failed', failure_class: 'timeout' } },
+    },
+    options: { domain: 'print', connectionType: 'network' },
+    expectedCode: 'print.tcp_timeout',
+    expectedActionType: 'open-printer-test',
+  },
+  {
+    label: 'Updater manifest-missing (404) does not claim a network connectivity failure',
+    input: {
+      status: 'check-failed',
+      reason: 'manifest-missing',
+      error: '404 Cannot find latest.yml',
+    },
+    options: { domain: 'update' },
+    expectedCode: 'unknown',
+    expectedActionType: 'open-diagnostics',
+  },
+  {
+    label: 'Updater non-network download-failed does not claim a connectivity failure',
+    input: { state: 'check-failed', reason: 'download-failed', detail: 'HTTP 500 from CDN' },
+    options: { domain: 'update' },
+    expectedCode: 'unknown',
+    expectedActionType: 'open-diagnostics',
+  },
+  {
+    label: 'Updater offline state classifies as update.network_failed',
+    input: { state: 'offline', reason: 'unknown', detail: 'offline' },
+    options: { domain: 'update' },
+    expectedCode: 'update.network_failed',
+    expectedActionType: 'retry',
+  },
+  {
+    label:
+      'WinUSB driver conflict message is not misclassified as revoked browser WebUSB permission',
+    input:
+      'Could not connect to printer: access denied. On Windows, install the WinUSB driver for this printer (for example with Zadig) instead of the vendor driver. (Access denied)',
+    options: { domain: 'print', connectionType: 'webusb' },
+    expectedCode: 'unknown',
+    expectedActionType: 'open-diagnostics',
+  },
+  {
+    label: 'WebUSB insecure context message does not get hardware offline advice',
+    input:
+      'WebUSB needs a secure connection. Open FloCafe over HTTPS or on localhost, or have an administrator mark this address as secure in Chrome.',
+    options: { domain: 'print', connectionType: 'webusb' },
+    expectedCode: 'unknown',
+    expectedActionType: 'open-diagnostics',
+  },
+  {
+    label: 'WebUSB unsupported browser message does not get hardware offline advice',
+    input: 'WebUSB API is not supported in this browser. Use Chrome or Edge 89+.',
+    options: { domain: 'print', connectionType: 'webusb' },
+    expectedCode: 'unknown',
+    expectedActionType: 'open-diagnostics',
+  },
+  {
+    label:
+      'Structured print failure with failure_class unsupported does not get hardware offline advice',
+    input: {
+      code: 'print.receipt.failed',
+      failure_class: 'unsupported',
+      connection_type: 'webusb',
+      detail: 'Receipt cannot be printed because required financial characters are unsupported',
+    },
+    options: { domain: 'print' },
+    expectedCode: 'unknown',
+    expectedActionType: 'open-diagnostics',
   },
 ];
 
@@ -960,5 +1060,66 @@ assertEqualOrThrow(retried, 1, 'clicking Retry button invokes onRetry callback')
 
 // executePermittedRecoveryAction returns false safely on null
 assertEqualOrThrow(executePermittedRecoveryAction(null, {}), false, 'null action is a safe no-op');
+
+// 6. Session boundary auto-dismissal and click-time session/permission re-validation
+capturedToasts.length = 0;
+dismissedToastIds.length = 0;
+let staleRetried = 0;
+const staleNavigated: string[] = [];
+
+showErrorRecoveryToast(Object.assign(new Error('SQLITE_BUSY'), { code: 'SQLITE_BUSY' }), {
+  tenant: OWNER_TENANT,
+  t: scopedTranslator,
+  onRetry: () => {
+    staleRetried += 1;
+  },
+  toastId: 'session-retry-toast',
+});
+const staleRetryBtn = findButton(capturedToasts[0].render({ id: 'session-retry-toast' }));
+assertOrThrow(staleRetryBtn !== null, 'retry toast renders button before session switch');
+
+// Locking or switching sessions dismisses active recovery toasts and blocks late clicks.
+notifySessionBoundary('lock');
+assertOrThrow(
+  dismissedToastIds.includes('session-retry-toast'),
+  'session boundary automatically dismisses active recovery toasts',
+);
+staleRetryBtn.props.onClick();
+assertEqualOrThrow(staleRetried, 0, 'stale retry click after session boundary is blocked');
+
+// Switching tenant or dropping permission before click blocks stale navigation.
+capturedToasts.length = 0;
+let liveTenantForClick: any = OWNER_TENANT;
+showErrorRecoveryToast('backup.pin_missing', {
+  tenant: OWNER_TENANT,
+  getCurrentTenant: () => liveTenantForClick,
+  t: scopedTranslator,
+  router: { push: (href) => staleNavigated.push(href) },
+  toastId: 'tenant-switch-toast',
+});
+const tenantSwitchBtn = findButton(capturedToasts[0].render({ id: 'tenant-switch-toast' }));
+assertOrThrow(tenantSwitchBtn !== null, 'owner toast renders settings button');
+liveTenantForClick = CASHIER_TENANT;
+tenantSwitchBtn.props.onClick();
+assertEqualOrThrow(
+  staleNavigated.length,
+  0,
+  'stale navigation click is blocked when live tenant loses database.manage',
+);
+
+// Stale async error when isSessionValid() is already false does not show a new toast.
+capturedToasts.length = 0;
+showErrorRecoveryToast('backup.pin_missing', {
+  tenant: OWNER_TENANT,
+  isSessionValid: () => false,
+  t: scopedTranslator,
+  router: { push: (href) => staleNavigated.push(href) },
+  toastId: 'late-stale-toast',
+});
+assertEqualOrThrow(
+  capturedToasts.length,
+  0,
+  'late error from an invalidated session does not render a recovery toast',
+);
 
 console.log('error recovery tests: all assertions passed');

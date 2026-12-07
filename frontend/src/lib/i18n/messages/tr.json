@@ -4763,12 +4763,12 @@
     "dbDiskFull": {
       "title": "Cihaz depolama alanı dolu",
       "cause": "Diskte boş alan kalmadığı için yerel veritabanı değişiklikleri kaydedemedi.",
-      "nextStep": "Bu cihazda yer açın, ardından veritabanı durumunu görmek için Yedekleme ve Veri ayarlarını açın."
+      "nextStep": "Bu cihazda yer açın, ardından veritabanı durumunu görmek için Yedekleme & Sıfırlama ayarlarını açın."
     },
     "backupPinMissing": {
       "title": "Yedeklemeler için Ana PIN gerekli",
       "cause": "Bu cihazda veritabanı yedeklerini korumak için henüz bir Ana PIN ayarlanmamış.",
-      "nextStep": "Yedekleme ve Veri ayarlarında 4 haneli bir Ana PIN belirleyin ve yedeklemeyi yeniden başlatın."
+      "nextStep": "Yedekleme & Sıfırlama ayarlarında 4 haneli bir Ana PIN belirleyin ve yedeklemeyi yeniden başlatın."
     },
     "backupPinInvalid": {
       "title": "Ana PIN kabul edilmedi",
@@ -4778,7 +4778,7 @@
     "backupFailed": {
       "title": "Yedekleme tamamlanamadı",
       "cause": "FloCafe yedekleme dosyasını yazmayı tamamlayamadı.",
-      "nextStep": "Disk alanını ve klasör izinlerini kontrol edin, tekrar deneyin veya Yedekleme ve Veri ayarlarını açın."
+      "nextStep": "Disk alanını ve klasör izinlerini kontrol edin, tekrar deneyin veya Yedekleme & Sıfırlama ayarlarını açın."
     },
     "printTcpTimeout": {
       "title": "Yazıcı zamanında yanıt vermedi",

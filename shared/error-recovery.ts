@@ -201,6 +201,7 @@ export type ErrorRecoveryDomain =
 
 export interface ResolveErrorRecoveryOptions {
   domain?: ErrorRecoveryDomain;
+  connectionType?: string | null;
   fallbackCode?: ErrorRecoveryCode;
   isOnline?: boolean;
 }
@@ -248,6 +249,7 @@ const PRINT_FAILURE_CLASSES = new Set([
   'driver_error',
   'spooler_error',
   'permission_denied',
+  'timeout',
   'needs_attention',
 ]);
 
@@ -284,6 +286,7 @@ interface ExtractedErrorSignals {
   cause: string | null;
   connectionType: string | null;
   errorName: string | null;
+  state: string | null;
   status: number | null;
   hasHttpResponse: boolean;
   text: string;
@@ -326,6 +329,7 @@ function extractSignals(errorOrCode: unknown): ExtractedErrorSignals {
       cause: null,
       connectionType: null,
       errorName: null,
+      state: null,
       status: null,
       hasHttpResponse: false,
       text: texts.join(' '),
@@ -340,6 +344,7 @@ function extractSignals(errorOrCode: unknown): ExtractedErrorSignals {
       cause: null,
       connectionType: null,
       errorName: null,
+      state: null,
       status: null,
       hasHttpResponse: false,
       text: '',
@@ -403,6 +408,11 @@ function extractSignals(errorOrCode: unknown): ExtractedErrorSignals {
     readString(record.connection_type) ??
     readString(recordFacts?.connection_type);
   const errorName = readString(record.name);
+  const state =
+    readString(data?.state) ??
+    readString(record.state) ??
+    (typeof data?.status === 'string' ? readString(data.status) : null) ??
+    (typeof record.status === 'string' ? readString(record.status) : null);
   const status =
     typeof response?.status === 'number'
       ? response.status
@@ -423,6 +433,7 @@ function extractSignals(errorOrCode: unknown): ExtractedErrorSignals {
     cause,
     connectionType,
     errorName,
+    state,
     status,
     hasHttpResponse: response !== null || (status !== null && status >= 100 && status <= 599),
     text: texts.join(' '),
@@ -435,8 +446,18 @@ function classifyErrorCode(
   options?: ResolveErrorRecoveryOptions,
 ): ErrorRecoveryCode {
   const domain = options?.domain;
-  const { codes, failureClass, cause, connectionType, errorName, status, hasHttpResponse, text } =
-    signals;
+  const {
+    codes,
+    failureClass,
+    cause,
+    connectionType: signalConnectionType,
+    errorName,
+    state,
+    status,
+    hasHttpResponse,
+    text,
+  } = signals;
+  const connectionType = signalConnectionType ?? readString(options?.connectionType);
 
   // 1. Direct canonical error recovery codes always win.
   for (const code of codes) {
@@ -546,10 +567,14 @@ function classifyErrorCode(
     return 'update.signature_invalid';
   }
 
+  const isUpdateNonNetworkReason =
+    hasExactCode('manifest-missing') || hasExactCode('download-failed');
   if (
-    hasCode((c) => c.startsWith('update.')) ||
+    (!isUpdateNonNetworkReason && hasCode((c) => c.startsWith('update.'))) ||
     (domain === 'update' &&
-      (hasCode((c) => NETWORK_TRANSPORT_CODES.has(c)) ||
+      !isUpdateNonNetworkReason &&
+      (state === 'offline' ||
+        hasCode((c) => NETWORK_TRANSPORT_CODES.has(c)) ||
         (!hasHttpResponse && options?.isOnline === false) ||
         /\b(?:network|fetch|enotfound|econnrefused|etimedout|offline|unreachable)\b/i.test(text)))
   ) {
@@ -557,11 +582,14 @@ function classifyErrorCode(
   }
 
   // 8. WebUSB permission revoked / access denied / configured device unavailable.
+  // Exclude Windows WinUSB/Zadig driver conflicts so they are not mislabeled as revoked browser access.
   const canInferPrint = domain === undefined || domain === 'print';
   const mentionsUsbOrPrinter = /\b(?:webusb|usb|printer)\b/i.test(text);
+  const isWinUsbDriverConflict = /\b(?:winusb driver|zadig)\b/i.test(text);
   if (
     hasExactCode('webusb_permission_revoked') ||
     (canInferPrint &&
+      !isWinUsbDriverConflict &&
       (((errorName === 'SecurityError' || errorName === 'NotAllowedError') &&
         (domain === 'print' || mentionsUsbOrPrinter)) ||
         /configured webusb printer does not match one available device|webusb.*(?:permission|denied|revoked|missing its configured printer)|usb device selection failed:.*(?:permission|disallowed|denied|revoked|user gesture|not allowed)|usb.*(?:permission revoked|access denied|disallowed by permissions policy)|(?:permission|access) (?:was )?(?:revoked|denied).*(?:usb|printer)/i.test(
@@ -583,37 +611,54 @@ function classifyErrorCode(
     return domain === 'update' ? 'update.network_failed' : 'network.offline';
   }
 
-  // 10. Printer TCP timeout.
+  // 10. Printer TCP timeout (requires network transport evidence; USB/spooler timeouts fall through to print.offline).
   const isTimeout =
     failureClass === 'timeout' ||
     hasCode((c) => TIMEOUT_ERROR_CODES.has(c)) ||
     /\b(?:timed?\s*out|etimedout)\b/i.test(text);
+  const isNonNetworkPrintTimeout =
+    connectionType === 'usb' ||
+    connectionType === 'webusb' ||
+    /\b(?:windows print command timed out|cups|spooler|winusb|usb)\b/i.test(text);
+  const hasNetworkPrintTimeoutEvidence =
+    connectionType === 'network' ||
+    hasCode((c) => TIMEOUT_ERROR_CODES.has(c)) ||
+    /\b(?:network|tcp|9100|socket|etimedout)\b/i.test(text);
   if (
     hasExactCode('printer_tcp_timeout') ||
     (isTimeout &&
-      (domain === 'print' ||
+      !isNonNetworkPrintTimeout &&
+      ((domain === 'print' && hasNetworkPrintTimeoutEvidence) ||
         (domain === undefined &&
-          (connectionType === 'network' || /\b(?:printer|9100|esc\/?pos)\b/i.test(text)))))
+          (connectionType === 'network' ||
+            (hasNetworkPrintTimeoutEvidence && /\b(?:printer|9100|esc\/?pos)\b/i.test(text))))))
   ) {
     return 'print.tcp_timeout';
   }
 
   // 11. Printer offline / queue / hardware failures.
-  // Never misclassify HTTP 4xx auth/business rejections (e.g. 409 open_cash_shift_required) as printer offline.
+  // Never misclassify HTTP 4xx rejections, unsupported capabilities, or browser/driver compatibility errors as offline hardware.
   const isClientHttpRejection = status !== null && status >= 400 && status < 500;
+  const isPrintCompatibilityOrCapabilityError =
+    failureClass === 'unsupported' ||
+    isWinUsbDriverConflict ||
+    /webusb needs a secure connection|webusb api is not supported|in use by another tab or application|browser print mode is active/i.test(
+      text,
+    );
   if (
-    hasCode((c) => c.startsWith('print.') || c.startsWith('printer.')) ||
-    (canInferPrint &&
-      ((failureClass !== null &&
-        PRINT_FAILURE_CLASSES.has(failureClass) &&
-        (domain === 'print' || connectionType !== null || mentionsUsbOrPrinter)) ||
-        (cause !== null &&
-          PRINT_FAILURE_CAUSES.has(cause) &&
-          (domain === 'print' ||
-            connectionType !== null ||
-            mentionsUsbOrPrinter ||
-            (cause !== 'offline' && cause !== 'unreachable'))) ||
-        (domain === 'print' && !isClientHttpRejection)))
+    !isPrintCompatibilityOrCapabilityError &&
+    (hasCode((c) => c.startsWith('print.') || c.startsWith('printer.')) ||
+      (canInferPrint &&
+        ((failureClass !== null &&
+          PRINT_FAILURE_CLASSES.has(failureClass) &&
+          (domain === 'print' || connectionType !== null || mentionsUsbOrPrinter)) ||
+          (cause !== null &&
+            PRINT_FAILURE_CAUSES.has(cause) &&
+            (domain === 'print' ||
+              connectionType !== null ||
+              mentionsUsbOrPrinter ||
+              (cause !== 'offline' && cause !== 'unreachable'))) ||
+          (domain === 'print' && !isClientHttpRejection))))
   ) {
     return 'print.offline';
   }
@@ -634,7 +679,6 @@ function classifyErrorCode(
 
   // 14. Domain prefix fallback for domains with unambiguous defaults.
   if (domain === 'tls') return 'tls.cert_mismatch';
-  if (domain === 'update') return 'update.network_failed';
   if (domain === 'network') return 'network.offline';
 
   return options?.fallbackCode ?? 'unknown';

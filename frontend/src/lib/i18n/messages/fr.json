@@ -4773,7 +4773,7 @@
     "backupPinInvalid": {
       "title": "Code PIN maître refusé",
       "cause": "Le code PIN maître saisi est incorrect ou temporairement bloqué après trop de tentatives.",
-      "nextStep": "Vérifiez votre code PIN maître à 4 chiffres et réessayez, ou attendez si le compte est bloqué."
+      "nextStep": "Vérifiez votre code PIN maître à 4 chiffres et réessayez, ou patientez s'il est temporairement bloqué."
     },
     "backupFailed": {
       "title": "Échec de la sauvegarde",

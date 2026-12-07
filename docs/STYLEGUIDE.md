@@ -103,15 +103,18 @@ FLOCAFE_BACKGROUND_LAUNCH=1 electron .
 ```
 
 Implemented in [`main/window-options.ts`](../main/window-options.ts) and wired into
-[`main/index.ts`](../main/index.ts), [`main/ipc.ts`](../main/ipc.ts), and
-[`main/status-window.ts`](../main/status-window.ts):
+[`main/early-startup.ts`](../main/early-startup.ts), [`main/index.ts`](../main/index.ts),
+[`main/ipc.ts`](../main/ipc.ts), and [`main/status-window.ts`](../main/status-window.ts):
 
 - Window creation forces `show: false` for the main window, KDS window, and local popups.
-- Startup and shutdown status progress windows are suppressed.
-- When the renderer reports ready, `revealMainWindow()` calls `showInactive()` instead of `show()`,
-  `focus()`, and `webContents.focus()`.
-- Explicit `focus()` calls on `second-instance`, tray and menu Show actions, and `open-kds-window`
-  are skipped.
+- Startup and shutdown status progress windows are suppressed, and fatal startup or newer-schema
+  database errors log and exit nonzero without opening native error or recovery dialogs.
+- When ready, the main window (`revealMainWindow()`), KDS window (`open-kds-window` and
+  `revealSecondaryWindow()`), and allowed local popups (`attachChildWindowLifecycleGuards()`)
+  reveal via `showInactive()` instead of `show()` or `focus()`.
+- Single-instance launches pass background-mode metadata in `requestSingleInstanceLock()` so a
+  background secondary launch does not focus an already-running normal instance, and explicit
+  `focus()` calls on `second-instance`, tray/menu Show actions, and `open-kds-window` are skipped.
 - DevTools auto-open on `ready-to-show` is suppressed.
 - On macOS (`darwin`), `applyBackgroundLaunchAppPolicy()` calls `app.dock?.hide()` so the process
   does not bounce or activate in the Dock.

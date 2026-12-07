@@ -1,14 +1,5 @@
 #!/usr/bin/env node
-// Source-budget and structural ratchets for FloCafe.
-//
-// Enforces downward-only ceilings recorded in scripts/ci/file-lines-ratchet.json:
-//   1. No new TS/TSX source file may exceed 1,000 lines, and existing >1,000-line
-//      files cannot grow past their recorded ceiling.
-//   2. No new hardcoded CSS hex colors in frontend/src outside the explicit palette
-//      allowlist (AccentTheme, theme-palette, print renderers) and recorded baseline.
-//   3. No new whole-store Zustand subscriptions (`useXxxStore()` without selector)
-//      in frontend/src beyond the recorded baseline.
-//
+// Enforces downward-only file-line, frontend hex-color, and Zustand selector ratchets.
 // Usage: node scripts/ci/check-ratchets.cjs [--root <dir>] [--baseline <file>]
 'use strict';
 
@@ -22,14 +13,17 @@ const DEFAULT_MAX_FILE_LINES = 1000;
 const IGNORED_DIRS = new Set(['node_modules', 'dist', '.next', 'out', '.git']);
 const LINE_BUDGET_ROOTS = ['main', 'shared', 'frontend/src'];
 const FRONTEND_SRC_ROOT = 'frontend/src';
+const TS_SOURCE_EXT_RE = /\.(?:ts|tsx)$/;
+const FRONTEND_SOURCE_EXT_RE = /\.(?:ts|tsx|js|jsx|mjs|cjs)$/;
 
 const EXACT_QUOTED_HEX_RE =
   /(['"`])#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\1/g;
 const TAILWIND_HEX_RE =
-  /\b(?:bg|text|border|ring|fill|stroke|from|via|to|outline|accent|caret|decoration|divide|placeholder|shadow)-\[#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})(?:\/[0-9.]+)?\]/g;
+  /\b(?:bg|text|border(?:-[setrblxy])?|ring(?:-offset)?|fill|stroke|from|via|to|outline|accent|caret|decoration|divide(?:-[xy])?|placeholder|shadow)-\[#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})(?:\/[0-9.]+)?\]/g;
 const CSS_PROP_HEX_RE =
   /(?:(?:color|background(?:-color)?|border(?:-[a-z]+)?|outline|fill|stroke|box-shadow)\s*:|var\([^)]*,)\s*[^;'"`]*#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/gi;
-const WHOLE_STORE_SELECTOR_RE = /\buse[A-Z][A-Za-z0-9]*Store\(\s*\)/g;
+const WHOLE_STORE_SELECTOR_RE =
+  /\b(?:use[A-Z][A-Za-z0-9]*Store|useThemeMode)\(\s*(?:\(?\s*([A-Za-z_$][\w$]*)\s*\)?\s*=>\s*\1\s*)?\)/g;
 
 function toPosix(filePath) {
   return filePath.split(path.sep).join('/');
@@ -54,7 +48,11 @@ function stripLineComment(line) {
   return line.replace(/(^|[^:\\])\/\/.*$/, '$1');
 }
 
-function walkSourceFiles(rootDir, relRoots) {
+function stripStringLiterals(line) {
+  return line.replace(/(['"`])(?:\\.|(?!\1).)*\1/g, '$1$1');
+}
+
+function walkSourceFiles(rootDir, relRoots, extRe = TS_SOURCE_EXT_RE) {
   const out = [];
   function walk(absDir) {
     if (!fs.existsSync(absDir)) return;
@@ -64,7 +62,7 @@ function walkSourceFiles(rootDir, relRoots) {
         walk(path.join(absDir, entry.name));
       } else if (
         entry.isFile() &&
-        /\.(ts|tsx)$/.test(entry.name) &&
+        extRe.test(entry.name) &&
         !entry.name.endsWith('.d.ts') &&
         !entry.name.endsWith('.generated.ts')
       ) {
@@ -106,7 +104,7 @@ function findWholeStoreSelectorsInSource(source) {
   const lines = cleaned.split(/\r?\n/);
   const hits = [];
   lines.forEach((rawLine, index) => {
-    const line = stripLineComment(rawLine);
+    const line = stripStringLiterals(stripLineComment(rawLine));
     WHOLE_STORE_SELECTOR_RE.lastIndex = 0;
     let match;
     while ((match = WHOLE_STORE_SELECTOR_RE.exec(line)) !== null) {
@@ -185,7 +183,7 @@ function evaluateRatchets(rootDir, baseline) {
   }
 
   // 2 & 3. Frontend design-system hex color & whole-store Zustand selector ratchets.
-  const frontendFiles = walkSourceFiles(rootDir, [FRONTEND_SRC_ROOT]);
+  const frontendFiles = walkSourceFiles(rootDir, [FRONTEND_SRC_ROOT], FRONTEND_SOURCE_EXT_RE);
   let hexFilesChecked = 0;
   let storeFilesChecked = 0;
 

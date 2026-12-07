@@ -22,9 +22,13 @@ import {
   createMainWindowWillRedirectHandler,
   getKdsWindowOptions,
   getPopupWindowOptions,
+  getSingleInstanceLockData,
+  handleSecondInstanceLaunch,
   isBackgroundLaunch,
+  isBackgroundSecondInstance,
   resolveTitleBarMode,
   revealMainWindow,
+  revealSecondaryWindow,
 } from '../main/window-options';
 
 class FakeBrowserWindow {
@@ -598,5 +602,101 @@ try {
 } finally {
   restoreBackgroundLaunchEnv();
 }
+
+// Single-instance lock data and second-instance focus suppression (normal primary + background secondary).
+assert.equal(getSingleInstanceLockData({}), undefined);
+assert.deepEqual(getSingleInstanceLockData(bgEnv), { backgroundLaunch: true });
+assert.equal(isBackgroundSecondInstance(undefined, {}), false);
+assert.equal(isBackgroundSecondInstance({ backgroundLaunch: true }, {}), true);
+assert.equal(isBackgroundSecondInstance(undefined, bgEnv), true);
+
+const secondInstanceCalls: string[] = [];
+const secondInstanceWindow = {
+  isDestroyed: () => false,
+  focus: () => secondInstanceCalls.push('focus'),
+  setAlwaysOnTop: (flag: boolean) => secondInstanceCalls.push(`alwaysOnTop:${flag}`),
+};
+assert.equal(
+  handleSecondInstanceLaunch({
+    additionalData: { backgroundLaunch: true },
+    mainWindow: secondInstanceWindow,
+    platform: 'linux',
+    activateMainWindow: () => secondInstanceCalls.push('activate'),
+    focusApp: () => secondInstanceCalls.push('app.focus'),
+    env: {},
+  }),
+  false,
+  'background secondary launch must not activate or focus a normal primary instance',
+);
+assert.deepEqual(secondInstanceCalls, []);
+
+assert.equal(
+  handleSecondInstanceLaunch({
+    additionalData: undefined,
+    mainWindow: secondInstanceWindow,
+    platform: 'linux',
+    activateMainWindow: () => secondInstanceCalls.push('activate'),
+    focusApp: () => secondInstanceCalls.push('app.focus'),
+    env: {},
+  }),
+  true,
+  'normal secondary launch must activate and focus a normal primary instance',
+);
+assert.deepEqual(secondInstanceCalls, [
+  'activate',
+  'focus',
+  'alwaysOnTop:true',
+  'alwaysOnTop:false',
+  'app.focus',
+]);
+
+// Secondary window reveal (KDS reopen + allowed popup ready-to-show in background mode).
+const secondaryCalls: string[] = [];
+const fakeSecondary = {
+  showInactive: () => secondaryCalls.push('showInactive'),
+  focus: () => secondaryCalls.push('focus'),
+};
+revealSecondaryWindow(fakeSecondary, true);
+revealSecondaryWindow(fakeSecondary, false);
+assert.deepEqual(secondaryCalls, ['showInactive', 'focus']);
+
+let childCreatedListener: ((child: any) => void) | null = null;
+attachChildWindowLifecycleGuards(
+  {
+    on(_event, listener) {
+      childCreatedListener = listener;
+    },
+  },
+  () => {},
+  undefined,
+  bgEnv,
+);
+assert.ok(childCreatedListener);
+const popupEvents: string[] = [];
+let readyToShowHandler: (() => void) | null = null;
+(childCreatedListener as (child: any) => void)({
+  webContents: {
+    setWindowOpenHandler: (handler: any) => {
+      assert.deepEqual(handler({ url: 'http://localhost:3001' }), { action: 'deny' });
+      popupEvents.push('deny-handler-installed');
+    },
+    on: (event: string) => {
+      popupEvents.push(`wc:${event}`);
+    },
+  },
+  once: (event: string, listener: () => void) => {
+    if (event === 'ready-to-show') readyToShowHandler = listener;
+  },
+  isDestroyed: () => false,
+  showInactive: () => popupEvents.push('showInactive'),
+});
+assert.ok(readyToShowHandler, 'background mode must wire ready-to-show reveal for child popups');
+(readyToShowHandler as () => void)();
+assert.deepEqual(popupEvents, [
+  'deny-handler-installed',
+  'wc:will-navigate',
+  'wc:will-redirect',
+  'showInactive',
+]);
 
 console.log('FLOCAFE_BACKGROUND_LAUNCH=1 window and dock behavior verified.');

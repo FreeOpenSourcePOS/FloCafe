@@ -8,6 +8,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { installDemoNetworkGuard } from './demo/network-guard';
 import { applyStartupMode } from './demo/startup';
+import { getSingleInstanceLockData } from './window-options';
 
 if (process.env.FLO_E2E_USER_DATA_DIR) {
   // Use isolated profile directory in E2E tests.
@@ -19,7 +20,7 @@ if (process.env.FLO_E2E_USER_DATA_DIR) {
 }
 
 // Locked on the live directory in both modes, so only one instance runs.
-export const gotSingleInstanceLock = app.requestSingleInstanceLock();
+export const gotSingleInstanceLock = app.requestSingleInstanceLock(getSingleInstanceLockData());
 if (!gotSingleInstanceLock) {
   console.log('[Lock] Another instance is already running. Quitting.');
   app.quit();

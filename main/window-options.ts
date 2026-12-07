@@ -46,6 +46,58 @@ export function isBackgroundLaunch(env: NodeJS.ProcessEnv = process.env): boolea
   return env.FLOCAFE_BACKGROUND_LAUNCH === '1';
 }
 
+export interface SingleInstanceLockData {
+  backgroundLaunch?: boolean;
+}
+
+/** Returns single-instance lock metadata so background launches do not focus an existing primary. */
+export function getSingleInstanceLockData(
+  env: NodeJS.ProcessEnv = process.env,
+): SingleInstanceLockData | undefined {
+  return isBackgroundLaunch(env) ? { backgroundLaunch: true } : undefined;
+}
+
+/** True when either the primary process or the secondary launcher requested background mode. */
+export function isBackgroundSecondInstance(
+  additionalData: unknown,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  if (isBackgroundLaunch(env)) return true;
+  return (
+    typeof additionalData === 'object' &&
+    additionalData !== null &&
+    (additionalData as SingleInstanceLockData).backgroundLaunch === true
+  );
+}
+
+export interface SecondInstanceWindowTarget {
+  isDestroyed: () => boolean;
+  focus: () => void;
+  setAlwaysOnTop: (flag: boolean) => void;
+}
+
+/** Handles a second-instance notification without stealing focus when either side is background. */
+export function handleSecondInstanceLaunch(options: {
+  additionalData: unknown;
+  mainWindow: SecondInstanceWindowTarget | null;
+  platform: NodeJS.Platform;
+  activateMainWindow: () => void;
+  focusApp: () => void;
+  env?: NodeJS.ProcessEnv;
+}): boolean {
+  if (isBackgroundSecondInstance(options.additionalData, options.env)) return false;
+  options.activateMainWindow();
+  if (options.mainWindow && !options.mainWindow.isDestroyed()) {
+    options.mainWindow.focus();
+    if (options.platform === 'linux') {
+      options.mainWindow.setAlwaysOnTop(true);
+      options.mainWindow.setAlwaysOnTop(false);
+      options.focusApp();
+    }
+  }
+  return true;
+}
+
 export interface WindowRevealTarget {
   isMinimized?: () => boolean;
   restore?: () => void;
@@ -72,6 +124,18 @@ export function revealMainWindow(
   win.show();
   win.focus();
   win.webContents?.focus?.();
+}
+
+/** Reveals an existing secondary window (such as KDS) without stealing focus in background mode. */
+export function revealSecondaryWindow(
+  win: { showInactive?: () => void; focus?: () => void },
+  backgroundLaunch: boolean = isBackgroundLaunch(),
+): void {
+  if (backgroundLaunch) {
+    win.showInactive?.();
+    return;
+  }
+  win.focus?.();
 }
 
 /** Hides the macOS Dock icon during background launches so the app does not activate. */
@@ -322,11 +386,15 @@ export interface ChildWindowWebContentsTarget {
   ): unknown;
 }
 
+export interface ChildWindowTarget {
+  webContents: ChildWindowWebContentsTarget;
+  once?: (event: 'ready-to-show', listener: () => void) => unknown;
+  showInactive?: () => void;
+  isDestroyed?: () => boolean;
+}
+
 export interface ParentWebContentsTarget {
-  on: (
-    event: 'did-create-window',
-    listener: (childWindow: { webContents: ChildWindowWebContentsTarget }) => void,
-  ) => unknown;
+  on: (event: 'did-create-window', listener: (childWindow: ChildWindowTarget) => void) => unknown;
 }
 
 /**
@@ -342,6 +410,7 @@ export function attachChildWindowLifecycleGuards(
     isInPlace?: boolean,
     isMainFrame?: boolean,
   ) => void,
+  env: NodeJS.ProcessEnv = process.env,
 ): void {
   const redirectGuard =
     willRedirectHandler ??
@@ -361,5 +430,10 @@ export function attachChildWindowLifecycleGuards(
     childWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     childWindow.webContents.on('will-navigate', willNavigateHandler);
     childWindow.webContents.on('will-redirect', redirectGuard);
+    if (isBackgroundLaunch(env) && typeof childWindow.once === 'function') {
+      childWindow.once('ready-to-show', () => {
+        if (!childWindow.isDestroyed?.()) childWindow.showInactive?.();
+      });
+    }
   });
 }

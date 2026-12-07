@@ -117,6 +117,7 @@ import {
   createMainWindow,
   createMainWindowWillNavigateHandler,
   createMainWindowWillRedirectHandler,
+  handleSecondInstanceLaunch,
   isBackgroundLaunch,
   resolveTitleBarMode,
   revealMainWindow,
@@ -789,17 +790,14 @@ const requestRuntimeRelaunchOnce = createRelaunchGate(requestRuntimeRelaunch);
 const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged;
 
 if (gotSingleInstanceLock) {
-  // Focus the existing window if a second launch is attempted.
-  app.on('second-instance', () => {
-    void handleMainWindowActivation();
-    if (mainWindow && !mainWindow.isDestroyed() && !isBackgroundLaunch()) {
-      mainWindow.focus();
-      if (process.platform === 'linux') {
-        mainWindow.setAlwaysOnTop(true);
-        mainWindow.setAlwaysOnTop(false);
-        app.focus();
-      }
-    }
+  app.on('second-instance', (_event, _argv, _cwd, additionalData) => {
+    handleSecondInstanceLaunch({
+      additionalData,
+      mainWindow,
+      platform: process.platform,
+      activateMainWindow: () => void handleMainWindowActivation(),
+      focusApp: () => app.focus(),
+    });
   });
 }
 
@@ -1826,7 +1824,7 @@ async function initialize(): Promise<void> {
       // The status window may be the only window; closing it must not quit mid-recovery.
       failedWindowRecovery.suppressAllClosedQuit(() => closeStatus());
       let fatalStartupError: unknown = error;
-      if (isSchemaVersionMismatchError(error)) {
+      if (isSchemaVersionMismatchError(error) && !isBackgroundLaunch()) {
         try {
           log.warn('[Lifecycle] Newer database schema detected during startup:', error);
           closeDatabase();
@@ -1909,12 +1907,14 @@ async function initialize(): Promise<void> {
         return;
       }
       try {
-        dialog.showErrorBox(
-          'Initialization Error',
-          liveDirectory
-            ? `Demo mode could not start: ${fatalStartupError}\n\nFlo will open in live mode the next time.`
-            : `Failed to start Flo: ${fatalStartupError}`,
-        );
+        if (!isBackgroundLaunch()) {
+          dialog.showErrorBox(
+            'Initialization Error',
+            liveDirectory
+              ? `Demo mode could not start: ${fatalStartupError}\n\nFlo will open in live mode the next time.`
+              : `Failed to start Flo: ${fatalStartupError}`,
+          );
+        }
       } catch (dialogError) {
         console.error('[Flo] Failed to display initialization error dialog:', dialogError);
       }

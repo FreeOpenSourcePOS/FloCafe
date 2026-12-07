@@ -1,16 +1,5 @@
 #!/usr/bin/env node
-// Fast unified preflight for changed files against a base branch plus local
-// staged, unstaged, and untracked edits.
-//
-// Runs only the checks affected by the diff:
-//   - Oxfmt formatting check on touched JS/TS files in each Oxc scope
-//   - Oxlint on touched lint-eligible backend/frontend files
-//   - Source-budget ratchets (check-ratchets) when source or ratchet files changed
-//   - TypeScript typecheck (`tsc --noEmit`) for affected backend and/or frontend
-//   - `docs:check` when documentation or doc-check tooling changed
-//   - `i18n:check` when locale/translation or print-label files changed
-//   - Mapped focused test suites for changed modules and directly touched test files
-//
+// Fast changed-file preflight selecting only format, lint, ratchet, typecheck, doc, i18n, and test steps affected by the diff.
 // Usage: node scripts/ci/check-changed.cjs [--base <ref>] [--dry-run]
 'use strict';
 
@@ -26,10 +15,48 @@ const NPM_BIN = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 const FOCUSED_TEST_RULES = [
   {
     match: (f) =>
+      f === 'main/printers/capability-db.ts' || f === 'main/printers/escpos-printer-db.json',
+    scripts: ['test:capability-db'],
+  },
+  {
+    match: (f) => f === 'main/printers/escpos-status.ts',
+    scripts: ['test:escpos-status'],
+  },
+  {
+    match: (f) =>
+      f === 'main/printers/lan-discovery.ts' || f === 'main/printers/network-port-lock.ts',
+    scripts: ['test:lan-discovery'],
+  },
+  {
+    match: (f) => f === 'main/printers/windows-queue-bypass.ts',
+    scripts: ['test:windows-queue-bypass'],
+  },
+  {
+    match: (f) => f === 'main/printers/print-failure-facts.ts',
+    scripts: ['test:print-failure-facts'],
+  },
+  {
+    match: (f) => f === 'main/printers/document-delivery-slip.ts',
+    scripts: ['test:delivery-slip'],
+  },
+  {
+    match: (f) => f === 'main/printers/document-menu.ts',
+    scripts: ['test:menu-printing'],
+  },
+  {
+    match: (f) => f === 'main/printers/document-merchant.ts',
+    scripts: ['test:merchant-print-templates'],
+  },
+  {
+    match: (f) =>
       f.startsWith('main/printers/') ||
       f.startsWith('shared/print/') ||
       f.startsWith('frontend/src/lib/printer/'),
     scripts: ['test:receipt-column-oracle', 'test:print-kernel', 'test:print-document'],
+  },
+  {
+    match: (f) => f.startsWith('gateway/') || f === 'shared/gateway-protocol.ts',
+    scripts: ['test:gateway'],
   },
   {
     match: (f) => f === 'main/window-options.ts' || f === 'main/title-bar-theme.ts',
@@ -208,16 +235,27 @@ function resolveBaseRef(explicitBase, cwd = REPO_ROOT) {
     }
     return explicitBase;
   }
-  for (const candidate of ['origin/main', 'main', 'HEAD']) {
+  for (const candidate of ['origin/main', 'main']) {
     if (commitExists(candidate, cwd)) return candidate;
   }
-  throw new Error('Could not resolve a comparison base ref (tried origin/main, main, HEAD).');
+  throw new Error(
+    'Could not resolve a default base ref (tried origin/main, main). Fetch origin/main or pass --base <ref> (use --base HEAD for working-tree-only changes).',
+  );
 }
 
 function collectChangedFiles(baseRef, cwd = REPO_ROOT) {
   const resolvedBase = resolveBaseRef(baseRef, cwd);
-  const mb = git(['merge-base', resolvedBase, 'HEAD'], { cwd, allowFailure: true });
-  const from = mb.status === 0 ? mb.stdout.trim() : resolvedBase;
+  let from = resolvedBase;
+  if (resolvedBase !== 'HEAD') {
+    const mb = git(['merge-base', resolvedBase, 'HEAD'], { cwd, allowFailure: true });
+    if (mb.status !== 0) {
+      const details = (mb.stderr || mb.stdout || '').trim();
+      throw new Error(
+        `Could not determine merge-base between "${resolvedBase}" and HEAD. Fetch sufficient history or pass an explicit --base <ref>.${details ? `\n${details}` : ''}`,
+      );
+    }
+    from = mb.stdout.trim();
+  }
 
   const files = new Set();
   const sources = [
@@ -228,8 +266,7 @@ function collectChangedFiles(baseRef, cwd = REPO_ROOT) {
   ];
 
   for (const args of sources) {
-    const res = git(args, { cwd, allowFailure: true });
-    if (res.status !== 0) continue;
+    const res = git(args, { cwd });
     for (const raw of res.stdout.split('\0')) {
       if (!raw) continue;
       files.add(toPosix(raw));
@@ -285,7 +322,11 @@ function isTsSource(file) {
 
 function isExistingFile(repoRoot, relPath) {
   try {
-    return fs.statSync(path.join(repoRoot, relPath)).isFile();
+    const realRoot = fs.realpathSync(repoRoot);
+    const realTarget = fs.realpathSync(path.join(repoRoot, relPath));
+    const rel = path.relative(realRoot, realTarget);
+    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return false;
+    return fs.statSync(realTarget).isFile();
   } catch {
     return false;
   }
@@ -334,8 +375,8 @@ function planChecks(changedFiles, availableScripts = {}, repoRoot = REPO_ROOT) {
   // 3. Structural & source-budget ratchets.
   const touchesRatchetScope = normalized.some(
     (f) =>
-      ((f.startsWith('main/') || f.startsWith('shared/') || f.startsWith('frontend/src/')) &&
-        /\.(ts|tsx)$/.test(f)) ||
+      ((f.startsWith('main/') || f.startsWith('shared/')) && /\.(?:ts|tsx)$/.test(f)) ||
+      (f.startsWith('frontend/src/') && /\.(?:ts|tsx|js|jsx|mjs|cjs)$/.test(f)) ||
       f === 'scripts/ci/check-ratchets.cjs' ||
       f === 'scripts/ci/file-lines-ratchet.json',
   );
@@ -368,7 +409,7 @@ function planChecks(changedFiles, availableScripts = {}, repoRoot = REPO_ROOT) {
 
   const touchesFrontendTypes = normalized.some(
     (f) =>
-      ((f.startsWith('frontend/src/') || f.startsWith('shared/')) && isTsSource(f)) ||
+      ((f.startsWith('frontend/') || f.startsWith('shared/')) && isTsSource(f)) ||
       f === 'main/countries.ts' ||
       f === 'frontend/tsconfig.json',
   );
@@ -382,13 +423,31 @@ function planChecks(changedFiles, availableScripts = {}, repoRoot = REPO_ROOT) {
     });
   }
 
-  // 5. Docs check when markdown or doc-check tooling changed.
+  const touchesGatewayTypes = normalized.some(
+    (f) =>
+      (f.startsWith('gateway/src/') && isTsSource(f)) ||
+      f === 'gateway/tsconfig.json' ||
+      f === 'shared/gateway-protocol.ts' ||
+      f === 'shared/channel-orders.ts',
+  );
+  if (touchesGatewayTypes) {
+    steps.push({
+      id: 'tsc:gateway',
+      label: 'TypeScript check (gateway)',
+      command: process.execPath,
+      args: [tscBin, '--noEmit', '-p', path.join(repoRoot, 'gateway', 'tsconfig.json')],
+      cwd: repoRoot,
+    });
+  }
+
+  // 5. Docs check when markdown, payment-provider registry, or doc-check tooling changed.
   const touchesDocs = normalized.some(
     (f) =>
       (f.endsWith('.md') && f !== 'CHANGELOG.md') ||
       f === 'scripts/docs/check-docs.cjs' ||
       f === '.markdownlint-cli2.jsonc' ||
-      f === 'scripts/generate-payment-providers.ts',
+      f === 'scripts/generate-payment-providers.ts' ||
+      f.startsWith('shared/payment-providers/'),
   );
   if (touchesDocs && availableScripts['docs:check']) {
     steps.push({
@@ -406,6 +465,7 @@ function planChecks(changedFiles, availableScripts = {}, repoRoot = REPO_ROOT) {
     (f) =>
       f.startsWith('frontend/src/lib/i18n/') ||
       f === 'shared/print/concepts.ts' ||
+      f === 'main/print/print-labels.generated.ts' ||
       f === 'scripts/generate-print-labels.cjs' ||
       f === 'scripts/i18n-add.cjs',
   );

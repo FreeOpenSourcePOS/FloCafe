@@ -158,31 +158,69 @@ try {
   assert.match(newGod.errors.join('\n'), /New file exceeds 1000-line ceiling: main\/new-god\.ts/);
   fs.rmSync(path.join(ratchetFixture, 'main/new-god.ts'));
 
-  // Introducing a new hardcoded hex color outside allowlist must fail.
+  // Introducing a new hardcoded hex color outside allowlist must fail (including logical borders and JS modules).
   writeFile(
     ratchetFixture,
     'frontend/src/components/BadColor.tsx',
-    'export const cls = "text-[#abcdef]";\n',
+    'export const cls = "border-s-[#abcdef] border-e border-border";\n',
   );
   const badHex = checkRatchets.evaluateRatchets(ratchetFixture, fixtureBaseline);
-  assert.equal(badHex.ok, false, 'New hardcoded hex color outside allowlist must fail');
+  assert.equal(badHex.ok, false, 'New hardcoded hex color in logical border utility must fail');
   assert.match(
     badHex.errors.join('\n'),
     /Hardcoded hex color outside allowlist: frontend\/src\/components\/BadColor\.tsx/,
   );
   fs.rmSync(path.join(ratchetFixture, 'frontend/src/components/BadColor.tsx'));
 
-  // Introducing a new whole-store Zustand subscription must fail.
+  writeFile(
+    ratchetFixture,
+    'frontend/src/components/GoodLogicalBorder.tsx',
+    'export const cls = "border-s border-e border-border bg-card";\n',
+  );
+  assert.equal(
+    checkRatchets.evaluateRatchets(ratchetFixture, fixtureBaseline).ok,
+    true,
+    'Semantic logical border utilities must pass hex check',
+  );
+  fs.rmSync(path.join(ratchetFixture, 'frontend/src/components/GoodLogicalBorder.tsx'));
+
+  writeFile(
+    ratchetFixture,
+    'frontend/src/lib/bad-palette.mjs',
+    'export const accent = "#123456";\n',
+  );
+  const badJsHex = checkRatchets.evaluateRatchets(ratchetFixture, fixtureBaseline);
+  assert.equal(badJsHex.ok, false, 'Non-allowlisted frontend JS module hex color must fail');
+  assert.match(
+    badJsHex.errors.join('\n'),
+    /Hardcoded hex color outside allowlist: frontend\/src\/lib\/bad-palette\.mjs/,
+  );
+  fs.rmSync(path.join(ratchetFixture, 'frontend/src/lib/bad-palette.mjs'));
+
+  // Introducing a new whole-store Zustand subscription (including useThemeMode and identity selectors) must fail.
+  for (const snippet of [
+    'export function BadStore() { const auth = useAuthStore(); return auth; }\n',
+    'export function BadTheme() { const t = useThemeMode(); return t; }\n',
+    'export function BadIdentity() { const c = useCartStore((s) => s); return c; }\n',
+  ]) {
+    writeFile(ratchetFixture, 'frontend/src/components/BadStore.tsx', snippet);
+    const badStore = checkRatchets.evaluateRatchets(ratchetFixture, fixtureBaseline);
+    assert.equal(badStore.ok, false, `Whole-store subscription must fail: ${snippet.trim()}`);
+    assert.match(
+      badStore.errors.join('\n'),
+      /Whole-store Zustand subscription without selector: frontend\/src\/components\/BadStore\.tsx/,
+    );
+  }
+  // String literals mentioning hook names and narrow selectors must pass.
   writeFile(
     ratchetFixture,
     'frontend/src/components/BadStore.tsx',
-    'export function BadStore() { const auth = useAuthStore(); return auth; }\n',
+    'export const hint = "avoid useAuthStore()";\nexport function GoodTheme() { return useThemeMode((s) => s.mode); }\n',
   );
-  const badStore = checkRatchets.evaluateRatchets(ratchetFixture, fixtureBaseline);
-  assert.equal(badStore.ok, false, 'New whole-store Zustand subscription must fail');
-  assert.match(
-    badStore.errors.join('\n'),
-    /Whole-store Zustand subscription without selector: frontend\/src\/components\/BadStore\.tsx/,
+  assert.equal(
+    checkRatchets.evaluateRatchets(ratchetFixture, fixtureBaseline).ok,
+    true,
+    'Narrow useThemeMode selector and string literal mentions must pass',
   );
   fs.rmSync(path.join(ratchetFixture, 'frontend/src/components/BadStore.tsx'));
 
@@ -239,6 +277,48 @@ try {
     .map((s) => s.id);
   assert.deepEqual(i18nSteps, ['i18n:check']);
 
+  const generatedLabelsSteps = checkChanged
+    .planChecks(['main/print/print-labels.generated.ts'], scripts, rootDir)
+    .map((s) => s.id);
+  assert.ok(generatedLabelsSteps.includes('i18n:check'));
+
+  const paymentRegistrySteps = checkChanged
+    .planChecks(['shared/payment-providers/registry.ts'], scripts, rootDir)
+    .map((s) => s.id);
+  assert.ok(paymentRegistrySteps.includes('docs:check'));
+
+  const gatewaySteps = checkChanged
+    .planChecks(['gateway/src/server.ts'], scripts, rootDir)
+    .map((s) => s.id);
+  assert.ok(gatewaySteps.includes('tsc:gateway'));
+  assert.ok(gatewaySteps.includes('test:test:gateway'));
+
+  const frontendConfigSteps = checkChanged
+    .planChecks(['frontend/next.config.ts'], scripts, rootDir)
+    .map((s) => s.id);
+  assert.ok(frontendConfigSteps.includes('tsc:frontend'));
+
+  const frontendE2eSteps = checkChanged
+    .planChecks(['frontend/e2e/helpers/urls.ts'], scripts, rootDir)
+    .map((s) => s.id);
+  assert.ok(frontendE2eSteps.includes('tsc:frontend'));
+
+  const frontendJsSteps = checkChanged
+    .planChecks(['frontend/src/lib/theme-palette.mjs'], scripts, rootDir)
+    .map((s) => s.id);
+  assert.ok(frontendJsSteps.includes('ratchets'));
+
+  const capabilityDbSteps = checkChanged
+    .planChecks(['main/printers/capability-db.ts'], scripts, rootDir)
+    .map((s) => s.id);
+  assert.ok(capabilityDbSteps.includes('test:test:capability-db'));
+  assert.ok(capabilityDbSteps.includes('test:test:receipt-column-oracle'));
+
+  const escposDbSteps = checkChanged
+    .planChecks(['main/printers/escpos-printer-db.json'], scripts, rootDir)
+    .map((s) => s.id);
+  assert.ok(escposDbSteps.includes('test:test:capability-db'));
+
   const windowOptionsSteps = checkChanged
     .planChecks(['main/window-options.ts'], scripts, rootDir)
     .map((s) => s.id);
@@ -279,8 +359,17 @@ try {
   assert.ok(lintRootStep.args.includes('main/printers/thermal.ts'));
 
   const gitFixture = makeTempDir('flo-check-changed-git-');
-  const runGit = (args: string[]) => {
-    const res = spawnSync('git', args, { cwd: gitFixture, encoding: 'utf8' });
+  const gitFixtureEnv = {
+    ...process.env,
+    GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
+    GIT_CONFIG_NOSYSTEM: '1',
+  };
+  const runGit = (args: string[], cwd: string = gitFixture) => {
+    const res = spawnSync('git', ['-c', 'commit.gpgsign=false', ...args], {
+      cwd,
+      env: gitFixtureEnv,
+      encoding: 'utf8',
+    });
     assert.equal(res.status, 0, `git ${args.join(' ')} failed: ${res.stderr}`);
   };
   runGit(['init', '-b', 'main']);
@@ -298,6 +387,45 @@ try {
 
   const deletedDiff = checkChanged.collectChangedFiles('main', gitFixture);
   assert.deepEqual(deletedDiff.files, ['docs/old-page.md', 'main/removed-service.ts']);
+
+  // External symlinks inside a checkout must not be passed to Oxfmt/Oxlint.
+  const externalFileDir = makeTempDir('flo-check-changed-external-');
+  const externalTarget = path.join(externalFileDir, 'secret.ts');
+  fs.writeFileSync(externalTarget, 'export const outside = 1;\n', 'utf8');
+  const symlinkPath = path.join(gitFixture, 'main/external-link.ts');
+  fs.symlinkSync(externalTarget, symlinkPath);
+  const symlinkSteps = checkChanged.planChecks(['main/external-link.ts'], scripts, gitFixture);
+  assert.ok(
+    !symlinkSteps.some((s) => s.id === 'format:root' || s.id === 'lint:root'),
+    'out-of-tree symlink targets must be excluded from Oxfmt and Oxlint invocations',
+  );
+
+  // Missing default base refs (neither origin/main nor main) must fail instead of falling back to HEAD.
+  const noMainFixture = makeTempDir('flo-check-changed-nomain-');
+  runGit(['init', '-b', 'topic'], noMainFixture);
+  runGit(['config', 'user.email', 'test@flocafe.local'], noMainFixture);
+  runGit(['config', 'user.name', 'Test'], noMainFixture);
+  writeFile(noMainFixture, 'main/a.ts', 'export const a = 1;\n');
+  runGit(['add', '.'], noMainFixture);
+  runGit(['commit', '-m', 'init'], noMainFixture);
+  assert.throws(
+    () => checkChanged.collectChangedFiles(null, noMainFixture),
+    /Could not resolve a default base ref/,
+    'missing origin/main and main must fail instead of silently diffing HEAD..HEAD',
+  );
+  assert.deepEqual(checkChanged.collectChangedFiles('HEAD', noMainFixture).files, []);
+
+  // Unrelated history (merge-base failure) must fail instead of substituting raw endpoint diff.
+  runGit(['checkout', '--orphan', 'orphan-branch'], noMainFixture);
+  runGit(['rm', '-rf', '.'], noMainFixture);
+  writeFile(noMainFixture, 'main/b.ts', 'export const b = 2;\n');
+  runGit(['add', '.'], noMainFixture);
+  runGit(['commit', '-m', 'orphan'], noMainFixture);
+  assert.throws(
+    () => checkChanged.collectChangedFiles('topic', noMainFixture),
+    /Could not determine merge-base/,
+    'missing merge-base must fail clearly rather than substituting endpoint diff',
+  );
 
   const dryRun = spawnSync(process.execPath, [checkChangedScript, '--base', 'HEAD', '--dry-run'], {
     cwd: rootDir,

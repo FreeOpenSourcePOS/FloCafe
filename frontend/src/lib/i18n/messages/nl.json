@@ -4832,5 +4832,25 @@
       "cause": "Een onverwachte fout heeft deze bewerking onderbroken.",
       "nextStep": "Probeer het opnieuw. Open Diagnostiek voor details als het probleem aanhoudt."
     }
+  },
+  "errorBoundary": {
+    "title": "Er ging iets mis",
+    "autoRetrying": "Dit scherm liep vast. Automatisch herstellen...",
+    "description": "Er is een probleem opgetreden op dit scherm. Je gegevens zijn veilig; dit geldt alleen voor de huidige pagina.",
+    "globalTitle": "Flo moet opnieuw worden gestart",
+    "globalDescription": "Er ging iets mis bij het laden van Flo. Je gegevens zijn veilig.",
+    "tryAgain": "Opnieuw proberen",
+    "goToPos": "Ga naar kassa",
+    "reloadFlo": "Flo opnieuw laden",
+    "referenceIdLabel": "Referentie-ID",
+    "copyReferenceId": "Referentie-ID kopiëren",
+    "copied": "Gekopieerd",
+    "copyFailed": "Kopiëren mislukt",
+    "reportPending": "Een diagnoserapport wordt verzonden om dit op te lossen...",
+    "reportSent": "Er is automatisch een diagnoserapport verzonden om dit op te lossen.",
+    "reportFailed": "Kan het diagnoserapport niet automatisch verzenden. Diagnose staat mogelijk uit onder Instellingen > Privacy of er is geen verbinding.",
+    "globalReportPending": "Diagnoserapport verzenden...",
+    "globalReportSent": "Er is automatisch een diagnoserapport verzonden.",
+    "globalReportFailed": "Kan het diagnoserapport niet automatisch verzenden."
   }
 }

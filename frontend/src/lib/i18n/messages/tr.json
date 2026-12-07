@@ -4832,5 +4832,25 @@
       "cause": "Beklenmeyen bir hata bu işlemi kesintiye uğrattı.",
       "nextStep": "Tekrar deneyin. Sorun devam ederse ayrıntılar için Tanılamayı açın."
     }
+  },
+  "errorBoundary": {
+    "title": "Bir şeyler ters gitti",
+    "autoRetrying": "Bu ekranda bir sorun oluştu. Otomatik olarak kurtarılıyor...",
+    "description": "Bu ekranda bir sorun yaşandı. Verileriniz güvende; bu durum yalnızca geçerli sayfayı etkiler.",
+    "globalTitle": "Flo yeniden başlatılmalı",
+    "globalDescription": "Flo yüklenirken bir sorun oluştu. Verileriniz güvende.",
+    "tryAgain": "Tekrar Dene",
+    "goToPos": "POS Ekranına Git",
+    "reloadFlo": "Flo’yu Yeniden Yükle",
+    "referenceIdLabel": "Referans Kimliği",
+    "copyReferenceId": "Referans kimliğini kopyala",
+    "copied": "Kopyalandı",
+    "copyFailed": "Kopyalama başarısız",
+    "reportPending": "Bunu düzeltmemize yardımcı olmak için tanılama raporu gönderiliyor...",
+    "reportSent": "Bunu düzeltmemize yardımcı olmak için tanılama raporu otomatik olarak gönderildi.",
+    "reportFailed": "Tanılama raporu otomatik olarak gönderilemedi. Ayarlar > Gizlilik bölümünde tanılama kapalı olabilir veya bağlantı yok.",
+    "globalReportPending": "Tanılama raporu gönderiliyor...",
+    "globalReportSent": "Tanılama raporu otomatik olarak gönderildi.",
+    "globalReportFailed": "Tanılama raporu otomatik olarak gönderilemedi."
   }
 }

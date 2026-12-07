@@ -4832,5 +4832,25 @@
       "cause": "An unexpected error interrupted this operation.",
       "nextStep": "Try again. If the problem continues, open Diagnostics for details."
     }
+  },
+  "errorBoundary": {
+    "title": "Something went wrong",
+    "autoRetrying": "This screen hit a snag. Recovering automatically...",
+    "description": "This screen ran into a problem. Your data is safe; this only affects the current page.",
+    "globalTitle": "Flo needs to restart",
+    "globalDescription": "Something went wrong loading Flo. Your data is safe.",
+    "tryAgain": "Try Again",
+    "goToPos": "Go to POS",
+    "reloadFlo": "Reload Flo",
+    "referenceIdLabel": "Reference ID",
+    "copyReferenceId": "Copy reference ID",
+    "copied": "Copied",
+    "copyFailed": "Copy failed",
+    "reportPending": "Sending a diagnostic report to help us fix this...",
+    "reportSent": "A diagnostic report was sent automatically to help us fix this.",
+    "reportFailed": "Couldn't send a diagnostic report automatically. Diagnostics may be off in Settings > Privacy, or there's no connection.",
+    "globalReportPending": "Sending a diagnostic report...",
+    "globalReportSent": "A diagnostic report was sent automatically.",
+    "globalReportFailed": "Couldn't send a diagnostic report automatically."
   }
 }

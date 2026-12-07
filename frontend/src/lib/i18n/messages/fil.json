@@ -4832,5 +4832,25 @@
       "cause": "Isang hindi inaasahang error ang pumutol sa operasyong ito.",
       "nextStep": "Subukan muli. Kung magpatuloy ang problema, buksan ang Diagnostics para sa mga detalye."
     }
+  },
+  "errorBoundary": {
+    "title": "May nagkaproblema",
+    "autoRetrying": "Nagkaroon ng aberya sa screen na ito. Awtomatikong inaayos...",
+    "description": "Nagkaproblema sa screen na ito. Ligtas ang iyong data; ang kasalukuyang pahina lamang ang apektado.",
+    "globalTitle": "Kailangang i-restart ang Flo",
+    "globalDescription": "May nagkaproblema habang naglo-load ang Flo. Ligtas ang iyong data.",
+    "tryAgain": "Subukan Muli",
+    "goToPos": "Pumunta sa POS",
+    "reloadFlo": "I-reload ang Flo",
+    "referenceIdLabel": "Reference ID ng ulat",
+    "copyReferenceId": "Kopyahin ang reference ID",
+    "copied": "Nakopya",
+    "copyFailed": "Hindi nakopya",
+    "reportPending": "Nagpapadala ng ulat ng diagnostic upang matulungan kaming ayusin ito...",
+    "reportSent": "Awtomatikong naipadala ang ulat ng diagnostic upang matulungan kaming ayusin ito.",
+    "reportFailed": "Hindi awtomatikong naipadala ang ulat ng diagnostic. Maaaring naka-off ang diagnostics sa Mga Setting > Privacy, o walang koneksyon.",
+    "globalReportPending": "Nagpapadala ng ulat ng diagnostic...",
+    "globalReportSent": "Awtomatikong naipadala ang ulat ng diagnostic.",
+    "globalReportFailed": "Hindi awtomatikong naipadala ang ulat ng diagnostic."
   }
 }

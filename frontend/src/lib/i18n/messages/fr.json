@@ -4832,5 +4832,25 @@
       "cause": "Une erreur inattendue a interrompu cette opération.",
       "nextStep": "Réessayez. Si le problème persiste, ouvrez les diagnostics pour plus de détails."
     }
+  },
+  "errorBoundary": {
+    "title": "Une erreur est survenue",
+    "autoRetrying": "Cet écran a rencontré un souci. Récupération automatique...",
+    "description": "Cet écran a rencontré un problème. Vos données sont en sécurité ; cela ne concerne que la page actuelle.",
+    "globalTitle": "Flo doit redémarrer",
+    "globalDescription": "Une erreur est survenue lors du chargement de Flo. Vos données sont en sécurité.",
+    "tryAgain": "Réessayer",
+    "goToPos": "Aller au POS",
+    "reloadFlo": "Recharger Flo",
+    "referenceIdLabel": "ID de référence",
+    "copyReferenceId": "Copier l'ID de référence",
+    "copied": "Copié",
+    "copyFailed": "Échec de la copie",
+    "reportPending": "Envoi d'un rapport de diagnostic pour nous aider à corriger ce problème...",
+    "reportSent": "Un rapport de diagnostic a été envoyé automatiquement pour nous aider à corriger ce problème.",
+    "reportFailed": "Impossible d'envoyer automatiquement le rapport de diagnostic. Les diagnostics sont peut-être désactivés dans Paramètres > Confidentialité, ou il n'y a pas de connexion.",
+    "globalReportPending": "Envoi d'un rapport de diagnostic...",
+    "globalReportSent": "Un rapport de diagnostic a été envoyé automatiquement.",
+    "globalReportFailed": "Impossible d'envoyer automatiquement le rapport de diagnostic."
   }
 }

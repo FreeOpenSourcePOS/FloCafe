@@ -44,6 +44,7 @@ import {
   registerRendererDocument,
 } from './window-readiness';
 import { isThemeMode, appendThemeQueryParam } from './title-bar-theme';
+import { isOperationReference } from './lib/operation-failure';
 import { isOrdersLayout } from './routes/settings';
 import {
   completeCloudBackupDatabaseRestore,
@@ -803,13 +804,18 @@ export function registerIpcHandlers(
 
   // Renderer failures are classified locally; message, stack, digest and route
   // can contain business data and are never sent automatically.
-  handle('report-renderer-error', async () => {
+  handle('report-renderer-error', async (_event, report?: unknown) => {
+    const rawCorrelationId =
+      report && typeof report === 'object' && 'correlationId' in report
+        ? (report as { correlationId?: unknown }).correlationId
+        : undefined;
+    const correlationId = isOperationReference(rawCorrelationId) ? rawCorrelationId : randomUUID();
     cloudSync.captureOperationFailure({
       capture_point: 'fc.electron.renderer.exception',
       outcome: 'unknown',
-      correlation_id: randomUUID(),
+      correlation_id: correlationId,
     });
-    return { success: true };
+    return { success: true, correlationId };
   });
 
   handle('get-posthog-bootstrap', async () => {

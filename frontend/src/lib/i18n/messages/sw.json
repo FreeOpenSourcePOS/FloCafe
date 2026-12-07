@@ -4832,5 +4832,25 @@
       "cause": "Hitilafu isiyotarajiwa imekatisha operesheni hii.",
       "nextStep": "Jaribu tena. Tatizo likiendelea, fungua Uchunguzi kwa maelezo zaidi."
     }
+  },
+  "errorBoundary": {
+    "title": "Kuna hitilafu imetokea",
+    "autoRetrying": "Skrini hii imekumbwa na tatizo. Inarejesha kiotomatiki...",
+    "description": "Skrini hii imepata tatizo. Data yako iko salama; hii inaathiri ukurasa wa sasa pekee.",
+    "globalTitle": "Flo inahitaji kuanza upya",
+    "globalDescription": "Kuna hitilafu wakati wa kupakia Flo. Data yako iko salama.",
+    "tryAgain": "Jaribu Tena",
+    "goToPos": "Nenda kwenye POS",
+    "reloadFlo": "Pakia Upya Flo",
+    "referenceIdLabel": "Kitambulisho cha Marejeleo",
+    "copyReferenceId": "Nakili kitambulisho cha marejeleo",
+    "copied": "Imenakiliwa",
+    "copyFailed": "Imeshindwa kunakili",
+    "reportPending": "Inatuma ripoti ya uchunguzi kutusaidia kurekebisha hili...",
+    "reportSent": "Ripoti ya uchunguzi imetumwa kiotomatiki kutusaidia kurekebisha hili.",
+    "reportFailed": "Haikuweza kutuma ripoti ya uchunguzi kiotomatiki. Uchunguzi huenda umezimwa katika Mipangilio > Faragha, au hakuna muunganisho.",
+    "globalReportPending": "Inatuma ripoti ya uchunguzi...",
+    "globalReportSent": "Ripoti ya uchunguzi imetumwa kiotomatiki.",
+    "globalReportFailed": "Haikuweza kutuma ripoti ya uchunguzi kiotomatiki."
   }
 }

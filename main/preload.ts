@@ -60,6 +60,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     stack?: string;
     digest?: string;
     route?: string;
+    correlationId?: string;
   }) => ipcRenderer.invoke('report-renderer-error', report),
 
   getPostHogBootstrap: () => ipcRenderer.invoke('get-posthog-bootstrap'),

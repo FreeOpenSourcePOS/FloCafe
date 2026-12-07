@@ -4832,5 +4832,25 @@
       "cause": "Um erro inesperado interrompeu esta operação.",
       "nextStep": "Tente novamente. Se o problema continuar, abra o Diagnóstico para detalhes."
     }
+  },
+  "errorBoundary": {
+    "title": "Algo deu errado",
+    "autoRetrying": "Esta tela encontrou um problema. Recuperando automaticamente...",
+    "description": "Esta tela encontrou um problema. Seus dados estão seguros; isso afeta apenas a página atual.",
+    "globalTitle": "O Flo precisa reiniciar",
+    "globalDescription": "Algo deu errado ao carregar o Flo. Seus dados estão seguros.",
+    "tryAgain": "Tentar novamente",
+    "goToPos": "Ir para o POS",
+    "reloadFlo": "Recarregar Flo",
+    "referenceIdLabel": "ID de referência",
+    "copyReferenceId": "Copiar ID de referência",
+    "copied": "Copiado",
+    "copyFailed": "Falha ao copiar",
+    "reportPending": "Enviando um relatório de diagnóstico para ajudar a corrigir isso...",
+    "reportSent": "Um relatório de diagnóstico foi enviado automaticamente para ajudar a corrigir isso.",
+    "reportFailed": "Não foi possível enviar um relatório de diagnóstico automaticamente. Os diagnósticos podem estar desativados em Configurações > Privacidade ou não há conexão.",
+    "globalReportPending": "Enviando relatório de diagnóstico...",
+    "globalReportSent": "Um relatório de diagnóstico foi enviado automaticamente.",
+    "globalReportFailed": "Não foi possível enviar um relatório de diagnóstico automaticamente."
   }
 }

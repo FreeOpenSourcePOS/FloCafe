@@ -1,0 +1,217 @@
+import * as assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import {
+  classifyStallDurationBucket,
+  createMainThreadHangWatchdog,
+  type MainThreadStallDiagnostic,
+} from '../main/hang-watchdog';
+import { serializeOperationFailure } from '../main/lib/operation-failure';
+
+function busyWait(ms: number): void {
+  const end = performance.now() + ms;
+  while (performance.now() < end) {
+    // Intentional synchronous stall to exercise the worker heartbeat.
+  }
+}
+
+async function waitFor(predicate: () => boolean, timeoutMs = 2_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (predicate()) return;
+    await new Promise((resolve) => setTimeout(resolve, 15));
+  }
+}
+
+async function testDurationBucketsAndZeroPiiSerialization(): Promise<void> {
+  assert.equal(classifyStallDurationBucket(0), 'under_2s');
+  assert.equal(classifyStallDurationBucket(1999), 'under_2s');
+  assert.equal(classifyStallDurationBucket(2000), '2s_5s');
+  assert.equal(classifyStallDurationBucket(4999), '2s_5s');
+  assert.equal(classifyStallDurationBucket(5000), '5s_10s');
+  assert.equal(classifyStallDurationBucket(9999), '5s_10s');
+  assert.equal(classifyStallDurationBucket(10_000), '10s_30s');
+  assert.equal(classifyStallDurationBucket(29_999), '10s_30s');
+  assert.equal(classifyStallDurationBucket(30_000), '30s_plus');
+
+  const serializedMain = serializeOperationFailure({
+    capture_point: 'fc.electron.main.stall',
+    outcome: 'unknown',
+    facts: { duration_bucket: '2s_5s', source: 'heartbeat' },
+  });
+  assert.ok(serializedMain, 'fc.electron.main.stall serializes with bounded facts');
+  assert.equal(serializedMain.reason_code, 'app.main_thread_stall');
+  assert.deepEqual(serializedMain.facts, { duration_bucket: '2s_5s', source: 'heartbeat' });
+
+  const rejectedPii = serializeOperationFailure({
+    capture_point: 'fc.electron.main.stall',
+    outcome: 'unknown',
+    facts: { duration_bucket: '2s_5s', source: 'heartbeat', user_email: 'owner@cafe.test' },
+  });
+  assert.equal(rejectedPii, null, 'extra/PII facts are strictly rejected');
+
+  const serializedRenderer = serializeOperationFailure({
+    capture_point: 'fc.electron.renderer.unresponsive',
+    outcome: 'unknown',
+    facts: { duration_bucket: '10s_30s', resolution: 'reload' },
+  });
+  assert.ok(serializedRenderer, 'fc.electron.renderer.unresponsive serializes with bounded facts');
+  assert.equal(serializedRenderer.reason_code, 'app.renderer_unresponsive');
+}
+
+async function testThresholdAndPowerMonitorSuppression(): Promise<void> {
+  const powerMonitor = new EventEmitter();
+  let fakeNow = 10_000;
+  const recorded: Array<{ event: MainThreadStallDiagnostic; durationMs: number }> = [];
+  const logs: string[] = [];
+
+  const watchdog = createMainThreadHangWatchdog({
+    stallThresholdMs: 2_000,
+    resumeGraceMs: 3_000,
+    eventLoopProbeIntervalMs: 5_000,
+    enableWorker: false,
+    enableEventLoopProbe: false,
+    powerMonitor,
+    nowMs: () => fakeNow,
+    log: {
+      warn: (...args) => logs.push(args.map(String).join(' ')),
+    },
+    onDiagnostic: (event, durationMs) => {
+      recorded.push({ event, durationMs });
+    },
+  });
+
+  watchdog.start();
+  assert.equal(watchdog.isRunning(), true);
+  assert.equal(watchdog.isPaused(), false);
+
+  // Threshold boundary: <= 2000ms must not fire; > 2000ms fires.
+  assert.equal(watchdog.recordSampledStall(1_999, 'heartbeat'), false);
+  assert.equal(watchdog.recordSampledStall(2_000, 'heartbeat'), false);
+  assert.equal(recorded.length, 0);
+
+  assert.equal(watchdog.recordSampledStall(2_001, 'heartbeat'), true);
+  assert.equal(recorded.length, 1);
+  assert.deepEqual(recorded[0].event, {
+    capture_point: 'fc.electron.main.stall',
+    outcome: 'unknown',
+    facts: { duration_bucket: '2s_5s', source: 'heartbeat' },
+  });
+  assert.equal(recorded[0].durationMs, 2001);
+
+  // Deduplicate event_loop_delay right after heartbeat for the same stall window.
+  fakeNow += 500;
+  assert.equal(watchdog.recordSampledStall(2_100, 'event_loop_delay'), false);
+  assert.equal(recorded.length, 1);
+
+  // After window elapses, event_loop_delay can report independently.
+  fakeNow += 6_000;
+  assert.equal(watchdog.recordSampledStall(5_500, 'event_loop_delay'), true);
+  assert.equal(recorded.length, 2);
+  assert.deepEqual(recorded[1].event.facts, {
+    duration_bucket: '5s_10s',
+    source: 'event_loop_delay',
+  });
+
+  // OS suspend suppresses stall reporting completely.
+  powerMonitor.emit('suspend');
+  assert.equal(watchdog.isPaused(), true);
+  fakeNow += 60_000;
+  assert.equal(watchdog.recordSampledStall(60_000, 'heartbeat'), false);
+  assert.equal(watchdog.recordSampledStall(60_000, 'event_loop_delay'), false);
+  assert.equal(recorded.length, 2);
+
+  // Resume activates post-resume grace window (3000ms): no false alert during wake burst.
+  powerMonitor.emit('resume');
+  assert.equal(watchdog.isPaused(), false);
+  fakeNow += 1_500;
+  assert.equal(watchdog.recordSampledStall(4_000, 'heartbeat'), false);
+  assert.equal(recorded.length, 2);
+
+  // After resume grace window clears, genuine stalls are detected again.
+  fakeNow += 2_000;
+  assert.equal(watchdog.recordSampledStall(3_200, 'heartbeat'), true);
+  assert.equal(recorded.length, 3);
+
+  // Overlapping lock-screen + suspend stays paused until both clear.
+  powerMonitor.emit('lock-screen');
+  powerMonitor.emit('suspend');
+  assert.equal(watchdog.isPaused(), true);
+  powerMonitor.emit('resume');
+  assert.equal(watchdog.isPaused(), true, 'still paused while screen remains locked');
+  fakeNow += 10_000;
+  assert.equal(watchdog.recordSampledStall(5_000, 'heartbeat'), false);
+  powerMonitor.emit('unlock-screen');
+  assert.equal(watchdog.isPaused(), false);
+  fakeNow += 4_000;
+  assert.equal(watchdog.recordSampledStall(3_500, 'heartbeat'), true);
+  assert.equal(recorded.length, 4);
+
+  // Clean disposal detaches powerMonitor listeners and stops reporting.
+  await watchdog.stop();
+  await watchdog.stop();
+  assert.equal(watchdog.isRunning(), false);
+  assert.equal(powerMonitor.listenerCount('suspend'), 0);
+  assert.equal(powerMonitor.listenerCount('resume'), 0);
+  assert.equal(powerMonitor.listenerCount('lock-screen'), 0);
+  assert.equal(powerMonitor.listenerCount('unlock-screen'), 0);
+  assert.equal(watchdog.recordSampledStall(9_000, 'heartbeat'), false);
+
+  // Zero-PII check on log lines.
+  for (const line of logs) {
+    assert.doesNotMatch(line, /@|password|token|customer/i);
+  }
+}
+
+async function testWorkerHeartbeatDetectsRealMainThreadStall(): Promise<void> {
+  const powerMonitor = new EventEmitter();
+  const detected: number[] = [];
+  const recovered: Array<{ event: MainThreadStallDiagnostic; durationMs: number }> = [];
+
+  const watchdog = createMainThreadHangWatchdog({
+    stallThresholdMs: 120,
+    heartbeatIntervalMs: 30,
+    workerCheckIntervalMs: 25,
+    eventLoopProbeIntervalMs: 5_000,
+    resumeGraceMs: 0,
+    sleepJumpThresholdMs: 2_000,
+    enableWorker: true,
+    enableEventLoopProbe: false,
+    powerMonitor,
+    onStallDetected: (elapsedMs) => detected.push(elapsedMs),
+    onDiagnostic: (event, durationMs) => recovered.push({ event, durationMs }),
+  });
+
+  watchdog.start();
+  try {
+    // Allow worker thread to boot and observe initial heartbeat.
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    assert.equal(recovered.length, 0, 'healthy main thread emits no false stall');
+
+    // Synchronously block main thread longer than 120ms threshold.
+    busyWait(240);
+
+    await waitFor(() => recovered.length > 0, 2_000);
+    assert.ok(detected.length >= 1, 'worker detected active main-thread stall');
+    assert.ok(recovered.length >= 1, 'worker reported recovered stall once heartbeat resumed');
+    assert.equal(recovered[0].event.capture_point, 'fc.electron.main.stall');
+    assert.equal(recovered[0].event.facts.source, 'heartbeat');
+    assert.ok(
+      recovered[0].durationMs > 120,
+      `expected >120ms stall, got ${recovered[0].durationMs}`,
+    );
+  } finally {
+    await watchdog.stop();
+  }
+}
+
+async function main(): Promise<void> {
+  await testDurationBucketsAndZeroPiiSerialization();
+  await testThresholdAndPowerMonitorSuppression();
+  await testWorkerHeartbeatDetectsRealMainThreadStall();
+  console.log('Hang watchdog tests passed');
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

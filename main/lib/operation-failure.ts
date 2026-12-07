@@ -37,6 +37,13 @@ export type OperationFailure = {
   facts: Record<string, number | string>;
 };
 
+const STALL_DURATION_BUCKETS = ['under_2s', '2s_5s', '5s_10s', '10s_30s', '30s_plus'] as const;
+export type StallDurationBucket = (typeof STALL_DURATION_BUCKETS)[number];
+const MAIN_STALL_SOURCES = ['heartbeat', 'event_loop_delay'] as const;
+export type MainStallSource = (typeof MAIN_STALL_SOURCES)[number];
+const RENDERER_UNRESPONSIVE_RESOLUTIONS = ['recovered', 'wait', 'reload'] as const;
+export type RendererUnresponsiveResolution = (typeof RENDERER_UNRESPONSIVE_RESOLUTIONS)[number];
+
 const NO_FACTS = {} as const;
 export const STOCK_SCOPES = ['product', 'variant', 'addon'] as const;
 export const STOCK_SHORTFALLS = ['out_of_stock', 'partial'] as const;
@@ -1002,6 +1009,18 @@ export const OPERATION_FAILURE_REGISTRY: readonly OperationFailureDefinition[] =
     facts: NO_FACTS,
   },
   {
+    capture_point: 'fc.electron.main.stall',
+    reason_code: 'app.main_thread_stall',
+    operation: 'app.main_process',
+    stage: 'runtime',
+    classification: 'unexpected_failure',
+    outcomes: ['unknown'],
+    facts: {
+      duration_bucket: { type: 'enum', values: STALL_DURATION_BUCKETS, required: true },
+      source: { type: 'enum', values: MAIN_STALL_SOURCES, required: true },
+    },
+  },
+  {
     capture_point: 'fc.electron.renderer.process_gone',
     reason_code: 'app.renderer_process_failed',
     operation: 'app.renderer',
@@ -1009,6 +1028,18 @@ export const OPERATION_FAILURE_REGISTRY: readonly OperationFailureDefinition[] =
     classification: 'unexpected_failure',
     outcomes: ['unknown'],
     facts: NO_FACTS,
+  },
+  {
+    capture_point: 'fc.electron.renderer.unresponsive',
+    reason_code: 'app.renderer_unresponsive',
+    operation: 'app.renderer',
+    stage: 'runtime',
+    classification: 'unexpected_failure',
+    outcomes: ['unknown'],
+    facts: {
+      duration_bucket: { type: 'enum', values: STALL_DURATION_BUCKETS, required: true },
+      resolution: { type: 'enum', values: RENDERER_UNRESPONSIVE_RESOLUTIONS, required: true },
+    },
   },
   {
     capture_point: 'fc.electron.renderer.exception',

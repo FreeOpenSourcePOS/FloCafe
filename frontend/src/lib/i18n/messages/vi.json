@@ -4832,5 +4832,25 @@
       "cause": "Một lỗi không mong muốn đã làm gián đoạn thao tác này.",
       "nextStep": "Hãy thử lại. Nếu sự cố vẫn tiếp diễn, mở Chẩn đoán để xem chi tiết."
     }
+  },
+  "errorBoundary": {
+    "title": "Đã xảy ra sự cố",
+    "autoRetrying": "Màn hình này gặp sự cố. Đang tự động khôi phục...",
+    "description": "Màn hình này đã gặp sự cố. Dữ liệu của bạn vẫn an toàn; điều này chỉ ảnh hưởng đến trang hiện tại.",
+    "globalTitle": "Flo cần khởi động lại",
+    "globalDescription": "Đã xảy ra sự cố khi tải Flo. Dữ liệu của bạn vẫn an toàn.",
+    "tryAgain": "Thử lại",
+    "goToPos": "Đi tới POS",
+    "reloadFlo": "Tải lại Flo",
+    "referenceIdLabel": "Mã tham chiếu",
+    "copyReferenceId": "Sao chép mã tham chiếu",
+    "copied": "Đã sao chép",
+    "copyFailed": "Sao chép thất bại",
+    "reportPending": "Đang gửi báo cáo chẩn đoán để giúp chúng tôi khắc phục...",
+    "reportSent": "Đã tự động gửi báo cáo chẩn đoán để giúp chúng tôi khắc phục.",
+    "reportFailed": "Không thể tự động gửi báo cáo chẩn đoán. Tính năng chẩn đoán có thể đang tắt trong Cài đặt > Quyền riêng tư, hoặc không có kết nối.",
+    "globalReportPending": "Đang gửi báo cáo chẩn đoán...",
+    "globalReportSent": "Đã tự động gửi báo cáo chẩn đoán.",
+    "globalReportFailed": "Không thể tự động gửi báo cáo chẩn đoán."
   }
 }

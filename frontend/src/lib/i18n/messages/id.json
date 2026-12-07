@@ -4832,5 +4832,25 @@
       "cause": "Kesalahan tak terduga menghentikan operasi ini.",
       "nextStep": "Coba lagi. Jika masalah berlanjut, buka Diagnostik untuk rinciannya."
     }
+  },
+  "errorBoundary": {
+    "title": "Terjadi kesalahan",
+    "autoRetrying": "Layar ini mengalami gangguan. Memulihkan secara otomatis...",
+    "description": "Layar ini mengalami masalah. Data Anda aman; ini hanya memengaruhi halaman saat ini.",
+    "globalTitle": "Flo perlu dimulai ulang",
+    "globalDescription": "Terjadi kesalahan saat memuat Flo. Data Anda aman.",
+    "tryAgain": "Coba Lagi",
+    "goToPos": "Buka POS",
+    "reloadFlo": "Muat Ulang Flo",
+    "referenceIdLabel": "ID Referensi",
+    "copyReferenceId": "Salin ID referensi",
+    "copied": "Disalin",
+    "copyFailed": "Gagal menyalin",
+    "reportPending": "Mengirim laporan diagnostik untuk membantu kami memperbaikinya...",
+    "reportSent": "Laporan diagnostik dikirim otomatis untuk membantu kami memperbaikinya.",
+    "reportFailed": "Tidak dapat mengirim laporan diagnostik secara otomatis. Diagnostik mungkin nonaktif di Pengaturan > Privasi, atau tidak ada koneksi.",
+    "globalReportPending": "Mengirim laporan diagnostik...",
+    "globalReportSent": "Laporan diagnostik dikirim otomatis.",
+    "globalReportFailed": "Tidak dapat mengirim laporan diagnostik secara otomatis."
   }
 }

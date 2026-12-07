@@ -810,6 +810,13 @@ fs.writeFileSync(
       '--grep-invert=FINDING:|a paid order offers a refund, and issuing it settles against the recorded sale',
       '(?:^|/)e2e/beta\\.spec\\.ts$',
     ]);
+
+    const rejectedPrintFlag = spawnSync(process.execPath, [pwFixtureScript, '--print'], {
+      cwd: pwFixtureDir,
+      encoding: 'utf8',
+    });
+    assert.strictEqual(rejectedPrintFlag.status, 2);
+    assert.match(rejectedPrintFlag.stderr, /Unknown argument: --print/);
   } finally {
     fs.rmSync(pwFixtureDir, { recursive: true, force: true });
   }
@@ -830,6 +837,7 @@ fs.writeFileSync(
     'tax-category-invariant',
     'linux-baseline',
     'linux-tests',
+    'workflow-config-checks',
     'e2e-playwright-worker',
     'e2e-playwright',
     'native-e2e-playwright',

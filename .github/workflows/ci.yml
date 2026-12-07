@@ -99,7 +99,7 @@ jobs:
   linux-baseline:
     name: Lint & Build Validation (Linux)
     needs: changes
-    if: ${{ github.event_name == 'push' || needs.changes.outputs.frontend == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.kds == 'true' || needs.changes.outputs.db == 'true' }}
+    if: ${{ needs.changes.outputs.frontend == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.kds == 'true' || needs.changes.outputs.db == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -183,7 +183,7 @@ jobs:
   linux-tests:
     name: Core Test Suite (Shard ${{ matrix.shard_number }}/4)
     needs: changes
-    if: ${{ github.event_name == 'push' || needs.changes.outputs.frontend == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.kds == 'true' || needs.changes.outputs.db == 'true' }}
+    if: ${{ needs.changes.outputs.frontend == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.kds == 'true' || needs.changes.outputs.db == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
@@ -245,13 +245,13 @@ jobs:
         # time, so shard coverage cannot drift from a hand-maintained list.
         run: xvfb-run -a --server-args='-screen 0 1280x800x24' env SHARD_TOTAL=4 SHARD_INDEX=${{ matrix.shard }} node scripts/ci/run-test-shard.cjs
 
-  # 4c. Workflow Config Validation (workflow-only PRs)
-  # When a PR edits release/matrix/packaging workflows without touching backend
-  # files, still validate all workflow contracts without spinning up E2E shards.
+  # 4c. Workflow Config Validation (workflow-only PRs and pushes)
+  # When a change edits release/matrix/packaging workflows without triggering
+  # linux-tests, still validate all workflow contracts without spinning up E2E shards.
   workflow-config-checks:
     name: Workflow Contract Checks
     needs: changes
-    if: ${{ needs.changes.outputs.workflows == 'true' && needs.changes.outputs.backend != 'true' && github.event_name == 'pull_request' }}
+    if: ${{ needs.changes.outputs.workflows == 'true' && needs.changes.outputs.frontend != 'true' && needs.changes.outputs.backend != 'true' && needs.changes.outputs.kds != 'true' && needs.changes.outputs.db != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -267,7 +267,9 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Validate release and workflow configuration contracts
-        run: npm run test:release-config
+        run: |
+          npm run test:release-config
+          ./node_modules/.bin/tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/dev-tooling-scripts.test.ts
 
   # 5. Playwright E2E Sharded Workers
   # Balanced across 5 weighted shards via scripts/ci/run-playwright-shard.cjs so
@@ -276,7 +278,7 @@ jobs:
   e2e-playwright-worker:
     name: Playwright E2E (Shard ${{ matrix.shard }}/5)
     needs: changes
-    if: ${{ github.event_name == 'push' || needs.changes.outputs.frontend == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.kds == 'true' || needs.changes.outputs.db == 'true' }}
+    if: ${{ needs.changes.outputs.frontend == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.kds == 'true' || needs.changes.outputs.db == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -435,7 +437,7 @@ jobs:
   native-e2e-playwright:
     name: Native Electron Playwright Tests
     needs: changes
-    if: ${{ github.event_name == 'push' || needs.changes.outputs.frontend == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.kds == 'true' || needs.changes.outputs.db == 'true' }}
+    if: ${{ needs.changes.outputs.frontend == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.kds == 'true' || needs.changes.outputs.db == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -529,7 +531,7 @@ jobs:
   windows-tooling:
     name: Contributor Tooling (Windows)
     needs: changes
-    if: ${{ github.event_name == 'push' || needs.changes.outputs.tooling == 'true' }}
+    if: ${{ needs.changes.outputs.tooling == 'true' }}
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -593,7 +595,7 @@ jobs:
   # required checks.
   required-checks-gate:
     name: Required Checks Gate
-    needs: [changes, linux-baseline, e2e-playwright, windows-uninstaller]
+    needs: [changes, linux-baseline, workflow-config-checks, e2e-playwright, windows-uninstaller]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -615,7 +617,7 @@ jobs:
           if [ "$changes_result" != "success" ]; then
             offenders="$changes_result"
           fi
-          for result in "${{ needs.linux-baseline.result }}" "${{ needs.e2e-playwright.result }}" "${{ needs.windows-uninstaller.result }}"; do
+          for result in "${{ needs.linux-baseline.result }}" "${{ needs.workflow-config-checks.result }}" "${{ needs.e2e-playwright.result }}" "${{ needs.windows-uninstaller.result }}"; do
             if [ "$result" != "success" ] && [ "$result" != "skipped" ]; then
               offenders="$offenders $result"
             fi

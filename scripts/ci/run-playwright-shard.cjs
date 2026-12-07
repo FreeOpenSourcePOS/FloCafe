@@ -83,7 +83,7 @@ const TIER_GREP = '@ci-tier1|@ci-tier2';
 const TIER_GREP_INVERT =
   'FINDING:|a paid order offers a refund, and issuing it settles against the recorded sale';
 
-function discoverBrowserSpecs(e2eDir = E2E_DIR, frontendDir = FRONTEND_DIR) {
+function discoverBrowserSpecs() {
   const specs = [];
   function walk(dir) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -97,23 +97,19 @@ function discoverBrowserSpecs(e2eDir = E2E_DIR, frontendDir = FRONTEND_DIR) {
       if (entry.name.endsWith('.electron.spec.ts') || entry.name.endsWith('.demo.spec.ts')) {
         continue;
       }
-      specs.push(path.relative(frontendDir, fullPath).split(path.sep).join('/'));
+      specs.push(path.relative(FRONTEND_DIR, fullPath).split(path.sep).join('/'));
     }
   }
-  walk(e2eDir);
+  walk(E2E_DIR);
   specs.sort();
   return specs;
 }
 
-function partitionSpecs(
-  specs,
-  total,
-  { weights = SPEC_WEIGHTS, defaultWeight = DEFAULT_SPEC_WEIGHT, initialLoads } = {},
-) {
+function partitionSpecs(specs, total) {
   const weighted = specs.map((spec, order) => ({
     spec,
     order,
-    weight: typeof weights[spec] === 'number' ? weights[spec] : defaultWeight,
+    weight: typeof SPEC_WEIGHTS[spec] === 'number' ? SPEC_WEIGHTS[spec] : DEFAULT_SPEC_WEIGHT,
   }));
 
   const totalWeight = weighted.reduce((sum, item) => sum + item.weight, 0);
@@ -122,11 +118,7 @@ function partitionSpecs(
 
   const buckets = Array.from({ length: total }, (_, idx) => ({
     load:
-      Array.isArray(initialLoads) && typeof initialLoads[idx] === 'number'
-        ? initialLoads[idx]
-        : applyDefaultOverhead && idx < DEFAULT_SHARD_OVERHEAD.length
-          ? DEFAULT_SHARD_OVERHEAD[idx]
-          : 0,
+      applyDefaultOverhead && idx < DEFAULT_SHARD_OVERHEAD.length ? DEFAULT_SHARD_OVERHEAD[idx] : 0,
     entries: [],
   }));
 
@@ -157,8 +149,8 @@ function escapeSpecRegex(relativeSpecPath) {
   return `(?:^|/)${escaped}$`;
 }
 
-function specHasTierTags(relativeSpecPath, frontendDir = FRONTEND_DIR) {
-  const content = fs.readFileSync(path.join(frontendDir, relativeSpecPath), 'utf8');
+function specHasTierTags(relativeSpecPath) {
+  const content = fs.readFileSync(path.join(FRONTEND_DIR, relativeSpecPath), 'utf8');
   return /@ci-tier[12]\b/.test(content);
 }
 
@@ -174,12 +166,9 @@ function parseIntEnv(name, value, fallback, min) {
 
 function parseArgs(argv) {
   let mode = 'standard';
-  let printOnly = false;
   for (const arg of argv) {
     if (arg.startsWith('--mode=')) {
       mode = arg.slice('--mode='.length);
-    } else if (arg === '--print') {
-      printOnly = true;
     } else {
       console.error(`Unknown argument: ${arg}`);
       process.exit(2);
@@ -189,11 +178,11 @@ function parseArgs(argv) {
     console.error(`Invalid --mode=${mode}: expected "standard" or "tier".`);
     process.exit(2);
   }
-  return { mode, printOnly };
+  return { mode };
 }
 
 function main() {
-  const { mode, printOnly } = parseArgs(process.argv.slice(2));
+  const { mode } = parseArgs(process.argv.slice(2));
   const total = parseIntEnv('SHARD_TOTAL', process.env.SHARD_TOTAL, 5, 1);
   // 1-indexed to match Playwright's `--shard=i/N` and CI's `matrix.shard`.
   const index1 = parseIntEnv('SHARD_INDEX', process.env.SHARD_INDEX, 1, 1);
@@ -212,11 +201,6 @@ function main() {
   const mine = shards[index1 - 1];
   const selectedSpecs =
     mode === 'tier' ? mine.specs.filter((spec) => specHasTierTags(spec)) : mine.specs;
-
-  if (printOnly) {
-    for (const spec of selectedSpecs) console.log(spec);
-    return;
-  }
 
   console.log(
     `[playwright-shard] shard ${index1}/${total} (${mode}): ${selectedSpecs.length}/${allSpecs.length} spec file(s) (shard est. ~${mine.estimatedSeconds}s).`,
@@ -275,11 +259,7 @@ function main() {
 if (require.main === module) main();
 
 module.exports = {
-  DEFAULT_SHARD_OVERHEAD,
-  DEFAULT_SPEC_WEIGHT,
-  SPEC_WEIGHTS,
   discoverBrowserSpecs,
   escapeSpecRegex,
   partitionSpecs,
-  specHasTierTags,
 };

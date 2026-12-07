@@ -1292,10 +1292,31 @@ printf '%s\\n' "$@" >> "$RELEASE_TEST_LOG"
   }
 
   const ciWorkflow = loadWorkflow('ci.yml');
+  for (const filteredJobId of [
+    'linux-baseline',
+    'linux-tests',
+    'e2e-playwright-worker',
+    'native-e2e-playwright',
+    'windows-tooling',
+  ]) {
+    const jobIf = String(ciWorkflow.jobs[filteredJobId]?.if || '');
+    assert.ok(
+      !jobIf.includes("github.event_name == 'push'"),
+      `${filteredJobId} must stay path-filtered on push events`,
+    );
+  }
+  const workflowChecksJob = ciWorkflow.jobs['workflow-config-checks'];
+  assert.ok(workflowChecksJob, 'CI must define workflow-config-checks');
+  assert.equal(
+    workflowChecksJob.if,
+    "${{ needs.changes.outputs.workflows == 'true' && needs.changes.outputs.frontend != 'true' && needs.changes.outputs.backend != 'true' && needs.changes.outputs.kds != 'true' && needs.changes.outputs.db != 'true' }}",
+    'workflow-config-checks must run on workflow-only PRs and pushes without overlapping linux-tests',
+  );
   const requiredGateJob = ciWorkflow.jobs['required-checks-gate'];
   assert.deepEqual(requiredGateJob.needs, [
     'changes',
     'linux-baseline',
+    'workflow-config-checks',
     'e2e-playwright',
     'windows-uninstaller',
   ]);
@@ -1306,34 +1327,54 @@ printf '%s\\n' "$@" >> "$RELEASE_TEST_LOG"
   );
   const requiredGateStep = findStep(requiredGateJob, 'Verify no required job actually failed');
   assertShellStep(requiredGateJob, 'Verify no required job actually failed');
-  const gateExpressions = (changesResult: string, results: [string, string, string]) => ({
+  const gateExpressions = (
+    changesResult: string,
+    results: [string, string, string, string],
+  ) => ({
     'needs.changes.result': changesResult,
     'needs.linux-baseline.result': results[0],
-    'needs.e2e-playwright.result': results[1],
-    'needs.windows-uninstaller.result': results[2],
+    'needs.workflow-config-checks.result': results[1],
+    'needs.e2e-playwright.result': results[2],
+    'needs.windows-uninstaller.result': results[3],
   });
   const gatePassesAllSkipped = executeWorkflowStep(requiredGateStep, {
-    expressions: gateExpressions('success', ['skipped', 'skipped', 'skipped']),
+    expressions: gateExpressions('success', ['skipped', 'skipped', 'skipped', 'skipped']),
   });
   assert.equal(
     gatePassesAllSkipped.status,
     0,
-    'a docs/workflow-only PR that skips every path-filtered job must still pass the gate',
+    'a docs-only PR that skips every path-filtered job must still pass the gate',
+  );
+  const gatePassesWorkflowOnly = executeWorkflowStep(requiredGateStep, {
+    expressions: gateExpressions('success', ['skipped', 'success', 'skipped', 'skipped']),
+  });
+  assert.equal(
+    gatePassesWorkflowOnly.status,
+    0,
+    'a workflow-only PR that passes workflow-config-checks must pass the gate',
   );
   const gatePassesMixed = executeWorkflowStep(requiredGateStep, {
-    expressions: gateExpressions('success', ['success', 'skipped', 'success']),
+    expressions: gateExpressions('success', ['success', 'skipped', 'skipped', 'success']),
   });
   assert.equal(gatePassesMixed.status, 0, gatePassesMixed.stderr);
   const gateFailsOnRealFailure = executeWorkflowStep(requiredGateStep, {
-    expressions: gateExpressions('success', ['success', 'failure', 'success']),
+    expressions: gateExpressions('success', ['success', 'skipped', 'failure', 'success']),
   });
   assert.notEqual(
     gateFailsOnRealFailure.status,
     0,
     'the gate must not mask an actual job failure as passing',
   );
+  const gateFailsOnWorkflowChecksFailure = executeWorkflowStep(requiredGateStep, {
+    expressions: gateExpressions('success', ['skipped', 'failure', 'skipped', 'skipped']),
+  });
+  assert.notEqual(
+    gateFailsOnWorkflowChecksFailure.status,
+    0,
+    'a failed workflow-config-checks job must fail the required checks gate',
+  );
   const gateFailsWhenChangesFails = executeWorkflowStep(requiredGateStep, {
-    expressions: gateExpressions('failure', ['skipped', 'skipped', 'skipped']),
+    expressions: gateExpressions('failure', ['skipped', 'skipped', 'skipped', 'skipped']),
   });
   assert.notEqual(
     gateFailsWhenChangesFails.status,
@@ -1390,7 +1431,7 @@ cat "$CI_TEST_RUNS_FIXTURE"
   try {
     const gateSuperseded = executeWorkflowStep(requiredGateStep, {
       env: gateEnv([newerPush, thisPush]),
-      expressions: gateExpressions('cancelled', ['cancelled', 'cancelled', 'cancelled']),
+      expressions: gateExpressions('cancelled', ['cancelled', 'cancelled', 'cancelled', 'cancelled']),
       fakeCommands: { gh: fakeRunsGh },
     });
     assert.notEqual(
@@ -1417,7 +1458,7 @@ cat "$CI_TEST_RUNS_FIXTURE"
 
     const gateCancelledWithoutNewerPush = executeWorkflowStep(requiredGateStep, {
       env: gateEnv([otherBranchRun, thisPush]),
-      expressions: gateExpressions('cancelled', ['cancelled', 'cancelled', 'cancelled']),
+      expressions: gateExpressions('cancelled', ['cancelled', 'cancelled', 'cancelled', 'cancelled']),
       fakeCommands: { gh: fakeRunsGh },
     });
     assert.notEqual(
@@ -1433,7 +1474,7 @@ cat "$CI_TEST_RUNS_FIXTURE"
 
     const gateFailureIsNotSuperseded = executeWorkflowStep(requiredGateStep, {
       env: gateEnv([newerPush, thisPush]),
-      expressions: gateExpressions('cancelled', ['cancelled', 'failure', 'cancelled']),
+      expressions: gateExpressions('cancelled', ['cancelled', 'cancelled', 'failure', 'cancelled']),
       fakeCommands: { gh: fakeRunsGh },
     });
     assert.notEqual(
@@ -1454,7 +1495,7 @@ cat "$CI_TEST_RUNS_FIXTURE"
 
     const gateLookupFails = executeWorkflowStep(requiredGateStep, {
       env: gateEnv([newerPush, thisPush], { CI_TEST_GH_FAIL: '1' }),
-      expressions: gateExpressions('cancelled', ['cancelled', 'cancelled', 'cancelled']),
+      expressions: gateExpressions('cancelled', ['cancelled', 'cancelled', 'cancelled', 'cancelled']),
       fakeCommands: { gh: fakeRunsGh },
     });
     assert.notEqual(

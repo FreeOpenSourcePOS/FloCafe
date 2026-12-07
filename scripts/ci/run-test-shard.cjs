@@ -79,15 +79,11 @@ function extractSuites(testScript) {
   return suites;
 }
 
-function partitionSuites(
-  suites,
-  total,
-  { weights = SUITE_WEIGHTS, defaultWeight = DEFAULT_SUITE_WEIGHT, initialLoads } = {},
-) {
+function partitionSuites(suites, total) {
   const weighted = suites.map((suite, order) => ({
     suite,
     order,
-    weight: typeof weights[suite] === 'number' ? weights[suite] : defaultWeight,
+    weight: typeof SUITE_WEIGHTS[suite] === 'number' ? SUITE_WEIGHTS[suite] : DEFAULT_SUITE_WEIGHT,
   }));
 
   const totalWeight = weighted.reduce((sum, item) => sum + item.weight, 0);
@@ -95,12 +91,7 @@ function partitionSuites(
     total > 1 && totalWeight > SHARD_ZERO_PRETEST_OVERHEAD * total;
 
   const buckets = Array.from({ length: total }, (_, idx) => ({
-    load:
-      Array.isArray(initialLoads) && typeof initialLoads[idx] === 'number'
-        ? initialLoads[idx]
-        : applyDefaultPretestOverhead && idx === 0
-          ? SHARD_ZERO_PRETEST_OVERHEAD
-          : 0,
+    load: applyDefaultPretestOverhead && idx === 0 ? SHARD_ZERO_PRETEST_OVERHEAD : 0,
     entries: [],
   }));
 
@@ -175,9 +166,5 @@ function main() {
 if (require.main === module) main();
 
 module.exports = {
-  DEFAULT_SUITE_WEIGHT,
-  SHARD_ZERO_PRETEST_OVERHEAD,
-  SUITE_WEIGHTS,
-  extractSuites,
   partitionSuites,
 };

@@ -1340,10 +1340,7 @@ printf '%s\\n' "$@" >> "$RELEASE_TEST_LOG"
   );
   const requiredGateStep = findStep(requiredGateJob, 'Verify no required job actually failed');
   assertShellStep(requiredGateJob, 'Verify no required job actually failed');
-  const gateExpressions = (
-    changesResult: string,
-    results: [string, string, string, string],
-  ) => ({
+  const gateExpressions = (changesResult: string, results: [string, string, string, string]) => ({
     'needs.changes.result': changesResult,
     'needs.linux-baseline.result': results[0],
     'needs.workflow-config-checks.result': results[1],
@@ -1444,7 +1441,12 @@ cat "$CI_TEST_RUNS_FIXTURE"
   try {
     const gateSuperseded = executeWorkflowStep(requiredGateStep, {
       env: gateEnv([newerPush, thisPush]),
-      expressions: gateExpressions('cancelled', ['cancelled', 'cancelled', 'cancelled', 'cancelled']),
+      expressions: gateExpressions('cancelled', [
+        'cancelled',
+        'cancelled',
+        'cancelled',
+        'cancelled',
+      ]),
       fakeCommands: { gh: fakeRunsGh },
     });
     assert.notEqual(
@@ -1471,7 +1473,12 @@ cat "$CI_TEST_RUNS_FIXTURE"
 
     const gateCancelledWithoutNewerPush = executeWorkflowStep(requiredGateStep, {
       env: gateEnv([otherBranchRun, thisPush]),
-      expressions: gateExpressions('cancelled', ['cancelled', 'cancelled', 'cancelled', 'cancelled']),
+      expressions: gateExpressions('cancelled', [
+        'cancelled',
+        'cancelled',
+        'cancelled',
+        'cancelled',
+      ]),
       fakeCommands: { gh: fakeRunsGh },
     });
     assert.notEqual(
@@ -1508,7 +1515,12 @@ cat "$CI_TEST_RUNS_FIXTURE"
 
     const gateLookupFails = executeWorkflowStep(requiredGateStep, {
       env: gateEnv([newerPush, thisPush], { CI_TEST_GH_FAIL: '1' }),
-      expressions: gateExpressions('cancelled', ['cancelled', 'cancelled', 'cancelled', 'cancelled']),
+      expressions: gateExpressions('cancelled', [
+        'cancelled',
+        'cancelled',
+        'cancelled',
+        'cancelled',
+      ]),
       fakeCommands: { gh: fakeRunsGh },
     });
     assert.notEqual(

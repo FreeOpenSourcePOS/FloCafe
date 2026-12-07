@@ -719,10 +719,7 @@ process.exit(suite === 'test:failing-suite' ? 1 : 0);
   try {
     const pwFixtureScript = path.join(pwFixtureDir, 'scripts/ci/run-playwright-shard.cjs');
     const pwFixtureFrontend = path.join(pwFixtureDir, 'frontend');
-    const pwFixtureCli = path.join(
-      pwFixtureFrontend,
-      'node_modules/@playwright/test/cli.js',
-    );
+    const pwFixtureCli = path.join(pwFixtureFrontend, 'node_modules/@playwright/test/cli.js');
     const pwLogPath = path.join(pwFixtureDir, 'playwright-invocation.json');
 
     mkdirp(path.dirname(pwFixtureScript));
@@ -769,10 +766,7 @@ fs.writeFileSync(
       `Playwright shard standard run failed: ${standardRun.stderr}`,
     );
     const standardInvocation = JSON.parse(fs.readFileSync(pwLogPath, 'utf8'));
-    assert.strictEqual(
-      fs.realpathSync(standardInvocation.cwd),
-      fs.realpathSync(pwFixtureFrontend),
-    );
+    assert.strictEqual(fs.realpathSync(standardInvocation.cwd), fs.realpathSync(pwFixtureFrontend));
     assert.strictEqual(standardInvocation.htmlDir, 'playwright-report/standard');
     assert.deepStrictEqual(standardInvocation.argv, [
       'test',

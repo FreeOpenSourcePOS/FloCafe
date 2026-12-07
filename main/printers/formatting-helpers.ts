@@ -39,16 +39,53 @@ const RECEIPT_BRANDING = 'Powered by FloPOS (flopos.com)';
 
 const ESC_POS_CONTROL_TOKEN_RE =
   /\{\/?(?:CENTER|BOLD|DOUBLE_HEIGHT|DOUBLE_WIDTH|FONT_B)\}|\{(?:CUT|FEED|INIT|STORE_NAME|FINANCIAL)\}/g;
+const ESC_POS_CONTROL_TOKEN_EXACT_RE =
+  /^(?:\{\/?(?:CENTER|BOLD|DOUBLE_HEIGHT|DOUBLE_WIDTH|FONT_B)\}|\{(?:CUT|FEED|INIT|STORE_NAME|FINANCIAL)\})$/;
+const ESC_POS_RAW_BYTES_PREFIX_RE = /\{[^{}:]+:/g;
+const ESC_POS_BRACE_TOKEN_RE = /\{[^{}]+\}/g;
+const ESC_POS_RAW_BYTES_PREFIX_FOLDED = '{RAW_BYTES:';
+const STRICT_RAW_BYTES_LINE_RE = /^\{RAW_BYTES:([A-Za-z0-9+/=]+)\}$/;
 const ARABIC_SCRIPT_GLOBAL_RE =
   /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/g;
 const ARABIC_SHAPING_ALLOWED_GLOBAL_RE = /[\u200C\u200D\u200F\u2026]/g;
 const ESCPOS_TEXT_CONTROL_RE = /[\x00-\x1F\x7F]/g;
 
-/** Keep catalog text from being interpreted as an ESC/POS line token. */
+const TOKEN_FOLD_CAPABILITIES: ThermalPrinterCapabilities = {
+  ...GENERIC_THERMAL_CAPABILITIES,
+  encoding: { codePages: ['ascii'], preferredCodePage: 'ascii' },
+  representability: { scripts: ['ascii', 'latin'] },
+  transliteration: { enabled: true },
+  raster: { enabled: false, widthDots: 0, maxBandHeight: 0, modes: [] },
+};
+
+function foldForTokenCheck(text: string): string {
+  return normalizeThermalTextByCapabilities(text, TOKEN_FOLD_CAPABILITIES);
+}
+
+/** Keep untrusted text from being interpreted as an ESC/POS line token or raw bytes. */
 export function safePrinterText(text: string): string {
+  const cleaned = String(text ?? '').replace(ESCPOS_TEXT_CONTROL_RE, '');
+  if (!cleaned.includes('{')) return cleaned;
+  return cleaned
+    .replace(ESC_POS_RAW_BYTES_PREFIX_RE, (prefix) =>
+      foldForTokenCheck(prefix) === ESC_POS_RAW_BYTES_PREFIX_FOLDED
+        ? `{ ${prefix.slice(1)}`
+        : prefix,
+    )
+    .replace(ESC_POS_BRACE_TOKEN_RE, (token) =>
+      ESC_POS_CONTROL_TOKEN_EXACT_RE.test(foldForTokenCheck(token))
+        ? `{ ${token.slice(1, -1)} }`
+        : token,
+    );
+}
+
+/** Neutralize ESC/POS tokens and control bytes on each line while preserving explicit `\n` breaks. */
+export function safeMultilinePrinterText(text: string): string {
   return String(text ?? '')
-    .replace(ESCPOS_TEXT_CONTROL_RE, '')
-    .replace(ESC_POS_CONTROL_TOKEN_RE, (token) => token.replace(/\{/g, '{ ').replace(/\}/g, ' }'));
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => safePrinterText(line.replace(/\t+/g, ' ')))
+    .join('\n');
 }
 
 function hasArabicScript(text: string): boolean {
@@ -143,7 +180,10 @@ export function itemRows(
   capabilities?: ThermalPrinterCapabilities,
 ): string[] {
   const qtyW = 4;
-  const productName = normalizeThermalText(String(item.product_name ?? ''), capabilities);
+  const productName = normalizeThermalText(
+    safePrinterText(String(item.product_name ?? '')),
+    capabilities,
+  );
   const amount = formatCurrency(item.total, prefix, locale, trimDecimals, fractionDigits);
   const trimmedAmount = normalizeFinancialValue(amount);
   const rawQty = String(item.quantity ?? '').trim();
@@ -216,7 +256,7 @@ export function addonRows(
   fractionDigits: number = 2,
   capabilities?: ThermalPrinterCapabilities,
 ): string[] {
-  const addonName = normalizeThermalText(String(addon.name ?? ''), capabilities);
+  const addonName = normalizeThermalText(safePrinterText(String(addon.name ?? '')), capabilities);
   const quantity =
     typeof addon.quantity === 'number' && addon.quantity > 1 ? ` x${addon.quantity}` : '';
   const fullName = '  + ' + addonName + quantity;
@@ -270,7 +310,7 @@ export function financialRows(
   const trimmedStartValue = String(value ?? '').trimStart();
   const compactValue = normalizeFinancialValue(value);
   assertFinancialValueFitsColumns(compactValue, cols, 'financial amount');
-  const normalizedLabel = normalizeThermalText(label, capabilities);
+  const normalizedLabel = normalizeThermalText(safePrinterText(label), capabilities);
   const safeLabel =
     capabilities?.raster.enabled === true &&
     !isThermalTextRepresentable(normalizedLabel, capabilities)
@@ -306,27 +346,28 @@ export function taxBreakdownRows(
   if (hasRate) {
     assertFinancialValueFitsColumns(rateToken, cols, 'tax rate');
   }
-  const rawLabel = title + rateSuffix;
+  const safeTitle = safePrinterText(title);
+  const rawLabel = safeTitle + rateSuffix;
   const normalizedRawLabel = normalizeThermalText(rawLabel, capabilities);
   const trimmedValueWidth = displayCellWidth(String(value ?? '').trimStart());
   if (displayCellWidth(normalizedRawLabel) + 1 + trimmedValueWidth <= cols) {
     return financialRows(rawLabel, value, cols, language, capabilities);
   }
   if (hasRate) {
-    const normalizedTitle = normalizeThermalText(title, capabilities);
+    const normalizedTitle = normalizeThermalText(safeTitle, capabilities);
     const titleWidth = displayCellWidth(normalizedTitle);
     const rateSuffixWidth = displayCellWidth(rateSuffix);
     const inlineTitleBudget = cols - 1 - trimmedValueWidth - rateSuffixWidth;
     if (inlineTitleBudget >= Math.min(titleWidth, 6)) {
-      const label = truncate(title, inlineTitleBudget, language, capabilities) + rateSuffix;
+      const label = truncate(safeTitle, inlineTitleBudget, language, capabilities) + rateSuffix;
       return financialRows(label, value, cols, language, capabilities);
     }
     const stackedTitleBudget = cols - 1 - rateSuffixWidth;
     if (stackedTitleBudget >= Math.min(titleWidth, 6)) {
-      const label = truncate(title, stackedTitleBudget, language, capabilities) + rateSuffix;
+      const label = truncate(safeTitle, stackedTitleBudget, language, capabilities) + rateSuffix;
       return financialRows(label, value, cols, language, capabilities);
     }
-    const titleLine = truncate(title, Math.max(1, cols - 1), language, capabilities);
+    const titleLine = truncate(safeTitle, Math.max(1, cols - 1), language, capabilities);
     return [titleLine, ...financialRows(rateToken, value, cols, language, capabilities)];
   }
   const inlineBudget = cols - 1 - trimmedValueWidth;
@@ -414,7 +455,10 @@ export function truncate(
   _language: string = 'en',
   capabilities?: ThermalPrinterCapabilities,
 ): string {
-  const normalizedText = normalizeThermalText(text, capabilities);
+  const normalizedText = normalizeThermalText(
+    safePrinterText(String(text ?? '').replace(/[\r\n\t]+/g, ' ')),
+    capabilities,
+  );
   if (
     capabilities?.raster.enabled === true &&
     !isThermalTextRepresentable(normalizedText, capabilities)
@@ -433,7 +477,10 @@ export function truncateShapedLine(
   language: string = 'en',
   capabilities?: ThermalPrinterCapabilities,
 ): string {
-  const normalizedText = normalizeThermalText(text, capabilities);
+  const normalizedText = normalizeThermalText(
+    safePrinterText(String(text ?? '').replace(/[\r\n\t]+/g, ' ')),
+    capabilities,
+  );
   return arabicShaping && hasArabicScript(normalizedText)
     ? truncate(normalizedText, Math.max(1, length), language, capabilities)
     : normalizedText;
@@ -449,7 +496,10 @@ export function pushWrappedShapedLine(
   formatLine: (line: string, index: number) => string = (line) => line,
 ): void {
   const safeCols = Math.max(1, cols);
-  const normalizedText = normalizeThermalText(text, capabilities);
+  const normalizedText = normalizeThermalText(
+    safePrinterText(String(text ?? '').replace(/[\r\n\t]+/g, ' ')),
+    capabilities,
+  );
   if (arabicShaping && hasArabicScript(normalizedText)) {
     lines.push(formatLine(truncate(normalizedText, safeCols, language, capabilities), 0));
     return;
@@ -475,14 +525,18 @@ export function pushWrapped(
   _language: string = 'en',
   capabilities?: ThermalPrinterCapabilities,
 ): void {
-  const normalized = normalizeThermalText(text, capabilities);
+  const multilineSafe = safeMultilinePrinterText(text);
   if (
     capabilities?.raster.enabled === true &&
-    !isThermalTextRepresentable(normalized, capabilities)
+    !isThermalTextRepresentable(multilineSafe, capabilities)
   ) {
-    lines.push(normalized);
+    lines.push(multilineSafe);
     return;
   }
+  const normalized = normalizeThermalText(
+    safePrinterText(multilineSafe.replace(/\n+/g, ' ')),
+    capabilities,
+  );
   for (const line of wrapText(normalized, cols)) lines.push(line);
 }
 
@@ -494,14 +548,18 @@ export function pushCenteredWrapped(
   _language: string = 'en',
   capabilities?: ThermalPrinterCapabilities,
 ): void {
-  const normalized = normalizeThermalText(text, capabilities);
+  const multilineSafe = safeMultilinePrinterText(text);
   if (
     capabilities?.raster.enabled === true &&
-    !isThermalTextRepresentable(normalized, capabilities)
+    !isThermalTextRepresentable(multilineSafe, capabilities)
   ) {
-    lines.push('{CENTER}' + normalized + '{/CENTER}');
+    lines.push('{CENTER}' + multilineSafe + '{/CENTER}');
     return;
   }
+  const normalized = normalizeThermalText(
+    safePrinterText(multilineSafe.replace(/\n+/g, ' ')),
+    capabilities,
+  );
   for (const line of wrapText(normalized, cols)) lines.push('{CENTER}' + line + '{/CENTER}');
 }
 
@@ -517,8 +575,8 @@ export function normalizeThermalText(
   capabilities: ThermalPrinterCapabilities = GENERIC_THERMAL_CAPABILITIES,
 ): string {
   if (capabilities.raster.enabled === true && !isThermalTextRepresentable(text, capabilities))
-    return text;
-  return normalizeThermalTextByCapabilities(text, capabilities);
+    return safePrinterText(text);
+  return safePrinterText(normalizeThermalTextByCapabilities(text, capabilities));
 }
 
 export function maskPhoneOnReceipt(phone: string): string {
@@ -692,9 +750,9 @@ export function buildEscPos(
       continue;
     }
     if (rasterRanges.some((range) => range.start < lineIndex && lineIndex < range.end)) continue;
-    if (line.startsWith('{RAW_BYTES:')) {
-      const b64 = line.slice(11, -1);
-      const raw = Buffer.from(b64, 'base64');
+    const rawBytesMatch = STRICT_RAW_BYTES_LINE_RE.exec(line);
+    if (rawBytesMatch) {
+      const raw = Buffer.from(rawBytesMatch[1], 'base64');
       resetAllStyles();
       buf.push(...raw);
       resetAllStyles();
@@ -748,7 +806,7 @@ export function buildEscPos(
     // never reached it and its ESC/GS bytes went to the wire. The renderer's own
     // sequences are unaffected: they are pushed straight to `buf`, never carried
     // in a line.
-    line = line.replace(ESCPOS_TEXT_CONTROL_RE, '');
+    line = line.replace(/[\r\n\t]+/g, ' ').replace(ESCPOS_TEXT_CONTROL_RE, '');
     line = line.replace(/\{STORE_NAME\}/g, '');
     let printableLine = line.replace(ESC_POS_CONTROL_TOKEN_RE, '');
     const lineBold = line.includes('{BOLD}');

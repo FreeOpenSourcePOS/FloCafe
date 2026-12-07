@@ -24,6 +24,7 @@ import {
   printMenuDocument,
   validateNetworkPrinterTarget,
 } from '../printers/thermal';
+import { isUnsafeCupsPrinterName } from '../printers/print-failure-facts';
 import {
   discoverHandler,
   invalidatePrinterDetectCache,
@@ -120,7 +121,7 @@ router.use((req: Request, res: Response, next) => {
   next();
 });
 
-// Allows standard OS printer queue characters while rejecting control characters.
+// Allows standard OS printer queue characters and display labels while rejecting control characters.
 const PRINTER_NAME_REGEX = /^[^\x00-\x1f\x7f]{1,128}$/;
 const CONNECTION_TYPES = ['network', 'usb', 'webusb'] as const;
 const PRINTER_COLUMN_WIDTHS = [
@@ -180,6 +181,15 @@ function validatePrinterFields(body: any, existing?: any): string | null {
 
   const connectionType =
     body.connection_type !== undefined ? body.connection_type : existing?.connection_type;
+  const effectiveName = body.name !== undefined ? body.name : existing?.name;
+  if (
+    connectionType === 'usb' &&
+    process.platform !== 'win32' &&
+    typeof effectiveName === 'string' &&
+    isUnsafeCupsPrinterName(effectiveName)
+  ) {
+    return 'USB printer queue name cannot start with "-" or contain control characters.';
+  }
   const ipAddress = body.ip_address !== undefined ? body.ip_address : existing?.ip_address;
   const effectivePort = body.port !== undefined ? body.port : (existing?.port ?? 9100);
   if (
@@ -389,23 +399,9 @@ router.post('/', requirePermission('printers.manage'), (req: Request, res: Respo
     const name = typeof req.body.name === 'string' ? req.body.name.trim() : req.body.name;
 
     if (!name) return res.status(400).json({ error: 'name is required' });
-    if (typeof name !== 'string' || !PRINTER_NAME_REGEX.test(name)) {
-      return res
-        .status(400)
-        .json({ error: 'name must be 1-128 characters and cannot contain control characters.' });
-    }
     if (!connection_type) return res.status(400).json({ error: 'connection_type is required' });
-    if (!CONNECTION_TYPES.includes(connection_type)) {
-      return res.status(400).json({ error: 'connection_type must be network | usb | webusb' });
-    }
-    const fieldError = validatePrinterFields(req.body);
+    const fieldError = validatePrinterFields({ ...req.body, name });
     if (fieldError) return res.status(400).json({ error: fieldError });
-    if (port !== undefined && !isValidPort(port)) {
-      return res.status(400).json({ error: 'port must be an integer between 1 and 65535' });
-    }
-    if (is_default !== undefined && typeof is_default !== 'boolean') {
-      return res.status(400).json({ error: 'is_default must be a boolean' });
-    }
 
     const db = getDatabase();
     const id = randomUUID();

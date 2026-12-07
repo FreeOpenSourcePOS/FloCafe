@@ -12,6 +12,8 @@ import {
   parseVariantSelection,
   pushWrapped,
   pushWrappedShapedLine,
+  safeMultilinePrinterText,
+  safePrinterText,
   truncate,
   truncateShapedLine,
   type PrintWarning,
@@ -46,37 +48,43 @@ export function buildKotPrintData(order: any, items: any[], stationName: string)
   const ticketItems = Array.isArray(items)
     ? items.filter((item: any) => isKotItemPending(item?.status))
     : [];
+  const safeLine = (value: unknown): string =>
+    safePrinterText(String(value ?? '').replace(/[\r\n\t]+/g, ' '));
+  const safeMultiline = (value: unknown): string => safeMultilinePrinterText(String(value ?? ''));
   return {
-    stationName: String(stationName ?? ''),
+    stationName: safeLine(stationName),
     ...(typeof order?.show_large_order_number === 'boolean'
       ? { showLargeOrderNumber: order.show_large_order_number }
       : {}),
     order: {
-      orderNumber: String(order?.order_number ?? ''),
+      orderNumber: safeLine(order?.order_number),
       createdAt: String(order?.created_at ?? ''),
-      tableName: String(order?.table?.name ?? ''),
-      orderType: String(order?.type ?? '').trim(),
-      customerName: String(order?.customer?.name ?? order?.customer_name ?? '').trim(),
-      orderNotes:
+      tableName: safeLine(order?.table?.name),
+      orderType: safeLine(order?.type).trim(),
+      customerName: safeLine(order?.customer?.name ?? order?.customer_name).trim(),
+      orderNotes: safeMultiline(
         [order?.special_instructions, order?.order_notes, order?.orderNotes, order?.notes]
           .find((val: unknown) => typeof val === 'string' && val.trim().length > 0)
           ?.trim() ?? '',
+      ),
     },
     items: ticketItems.map((item: any) => ({
-      productName: formatVariantItemHeading(
-        String(item?.product_name ?? ''),
-        parseVariantSelection(item?.variant_selection),
+      productName: safeLine(
+        formatVariantItemHeading(
+          String(item?.product_name ?? ''),
+          parseVariantSelection(item?.variant_selection),
+        ),
       ),
       quantity: Number(item?.quantity) || 0,
       addons: parseKotAddons(item?.addons).map((addon) => ({
-        name: String(addon?.name ?? ''),
+        name: safeLine(addon?.name),
         ...(typeof addon?.quantity === 'number' &&
         Number.isFinite(addon.quantity) &&
         addon.quantity > 0
           ? { quantity: addon.quantity }
           : {}),
       })),
-      specialInstructions: String(item?.special_instructions ?? ''),
+      specialInstructions: safeMultiline(item?.special_instructions),
     })),
   };
 }

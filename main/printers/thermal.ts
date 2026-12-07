@@ -6,8 +6,7 @@ import crypto from 'crypto';
 import { exec, execFile } from 'child_process';
 import { promisify } from 'util';
 import { getDatabase, getSettingValue, parseDbTimestamp } from '../db';
-import { getKdsPort, getServerPort } from '../server-state';
-import { getServerAppPort } from '../server-app-state';
+import { createValidatedPrinterLookup, validateNetworkPrinterTarget } from './network-target';
 import {
   PrinterCutMode,
   resolvePrinterProfile,
@@ -44,6 +43,7 @@ import { DLE_EOT } from './escpos-status';
 import { withWindowsQueueBypass } from './windows-queue-bypass';
 import {
   cupsQueuePort,
+  isUnsafeCupsPrinterName,
   printFailureFacts,
   recoveredFacts,
   windowsQueuePort,
@@ -144,6 +144,7 @@ import {
   pushCenteredWrapped,
   appendPoweredByFooter,
   normalizeThermalText,
+  safeMultilinePrinterText,
   safePrinterText,
   resolveCurrencyPrefix,
   appendCashDrawerPulse,
@@ -622,6 +623,7 @@ async function getMacOSPrinterStatus(
   name: string,
   signal?: AbortSignal,
 ): Promise<'idle' | 'printing' | 'offline'> {
+  if (!name || isUnsafeCupsPrinterName(name)) return 'offline';
   try {
     const { stdout } = await execFileAsync('lpstat', ['-p', name], {
       encoding: 'utf8',
@@ -673,16 +675,18 @@ export async function getMacOSPrinterDetails(
   signal?: AbortSignal,
 ): Promise<{ make: string; model: string }> {
   let info = '';
-  try {
-    const { stdout } = await execFileAsync('lpoptions', ['-p', name, '-l'], {
-      encoding: 'utf8',
-      timeout: PRINTER_DETECTION_TIMEOUT_MS,
-      signal,
-      maxBuffer: 10 * 1024 * 1024,
-    });
-    info = stdout;
-  } catch {
-    info = '';
+  if (name && !isUnsafeCupsPrinterName(name)) {
+    try {
+      const { stdout } = await execFileAsync('lpoptions', ['-p', name, '-l'], {
+        encoding: 'utf8',
+        timeout: PRINTER_DETECTION_TIMEOUT_MS,
+        signal,
+        maxBuffer: 10 * 1024 * 1024,
+      });
+      info = stdout;
+    } catch {
+      info = '';
+    }
   }
 
   const detected = detectWindowsMakeModel(name, info);
@@ -1610,10 +1614,14 @@ export async function printPaymentTicket(
         lines.push(`Table: ${normalizeThermalText(safePrinterText(order.table_name), caps)}`);
       }
       if (order.created_at) {
-        lines.push(`Date: ${localTime(order.created_at)}`);
+        lines.push(
+          `Date: ${normalizeThermalText(safePrinterText(localTime(order.created_at)), caps)}`,
+        );
       }
       if (order.scheduled_for) {
-        lines.push(`Scheduled For: ${localTime(order.scheduled_for)}`);
+        lines.push(
+          `Scheduled For: ${normalizeThermalText(safePrinterText(localTime(order.scheduled_for)), caps)}`,
+        );
       }
 
       lines.push('-'.repeat(cols));
@@ -1735,7 +1743,7 @@ export async function printPaymentTicket(
       if (qrBytes) {
         lines.push(`{RAW_BYTES:${qrBytes.toString('base64')}}`);
       }
-      lines.push(`{CENTER}${qrPayload}{/CENTER}`);
+      lines.push(`{CENTER}${normalizeThermalText(safePrinterText(qrPayload), caps)}{/CENTER}`);
       lines.push('');
       lines.push('{CUT}');
       return { lines, rasterGroups };
@@ -3335,7 +3343,7 @@ function escposLineTemplateV1Lines(
   lines.push(
     normalize(printLabel(lang, 'print.invoiceNumber')) +
       ' ' +
-      (bill.bill_number || order.order_number),
+      normalize(safePrinterText(String(bill.bill_number || order.order_number || ''))),
   );
   lines.push(
     normalize(printLabel(lang, 'receipt.date')) +
@@ -3372,7 +3380,11 @@ function escposLineTemplateV1Lines(
       ),
     );
   if (biz.show_customer_phone !== false && biz.customer_phone)
-    lines.push(normalize(printLabel(lang, 'print.numberShort')) + ': ' + biz.customer_phone);
+    lines.push(
+      normalize(printLabel(lang, 'print.numberShort')) +
+        ': ' +
+        normalize(safePrinterText(String(biz.customer_phone))),
+    );
   if (deliveryAddress.length > 0) {
     // Wrapped, not truncated, so the courier reads the whole address.
     pushWrapped(
@@ -3906,7 +3918,9 @@ function pluginItemRows(
   const gap = pluginLineGap(layout);
   const preparedColumns = columns.map((column) => {
     const rawValue = normalizeThermalText(
-      pluginItemColumnValue(column.key || '', item, prefix, locale, trimDecimals, fractionDigits),
+      safePrinterText(
+        pluginItemColumnValue(column.key || '', item, prefix, locale, trimDecimals, fractionDigits),
+      ),
       capabilities,
     );
     const value = isPluginItemColumn(column)
@@ -4029,7 +4043,16 @@ function pluginItemLayout(
     pluginLineItemColumns(layout, cols, lang, capabilities).map((column) => ({
       ...column,
       value: normalizeThermalText(
-        pluginItemColumnValue(column.key || '', item, prefix, locale, trimDecimals, fractionDigits),
+        safePrinterText(
+          pluginItemColumnValue(
+            column.key || '',
+            item,
+            prefix,
+            locale,
+            trimDecimals,
+            fractionDigits,
+          ),
+        ),
         capabilities,
       ).trim(),
     })),
@@ -4118,7 +4141,7 @@ function pluginSummaryRow(
   _lang: string = 'en',
   capabilities?: ThermalPrinterCapabilities,
 ): string[] {
-  const normalizedLabel = normalizeThermalText(label, capabilities);
+  const normalizedLabel = normalizeThermalText(safePrinterText(label), capabilities);
   const trimmedAmount = String(amount ?? '').trimStart();
   const rateMatch = normalizedLabel.match(/(?:^|\s)(@\S+%)$/);
   if (rateMatch) {
@@ -4448,18 +4471,21 @@ function buildZReportDocumentLines(
     additionalLanguage && additionalLanguage !== lang
       ? ([lang, additionalLanguage] as const)
       : ([lang] as const);
+  const safeLine = (value: unknown): string =>
+    safePrinterText(String(value ?? '').replace(/[\r\n\t]+/g, ' '));
+  const safeMultiline = (value: unknown): string => safeMultilinePrinterText(String(value ?? ''));
   const documentData: ZReportPrintData = {
     zNumber: z?.z_number ?? 0,
-    businessDate: String(z?.business_date || ''),
-    periodStart: localTime(z?.period_start),
-    periodEnd: localTime(z?.period_end),
+    businessDate: safeLine(z?.business_date),
+    periodStart: safeLine(localTime(z?.period_start)),
+    periodEnd: safeLine(localTime(z?.period_end)),
     openingFloatCents: Number(z?.opening_float_cents) || 0,
     payInCents: Number(z?.pay_in_cents) || 0,
     payOutCents: Number(z?.pay_out_cents) || 0,
     safeDropCents: Number(z?.safe_drop_cents) || 0,
     paymentMethods: (Array.isArray(z?.payment_methods) ? z.payment_methods : []).map(
       (row: any) => ({
-        method: String(row?.method || ''),
+        method: safeLine(row?.method),
         count: Number(row?.count) || 0,
         totalCents: Number(row?.total_cents ?? row?.total) || 0,
       }),
@@ -4467,21 +4493,21 @@ function buildZReportDocumentLines(
     refundCount: Number(z?.refund_count) || 0,
     refundedCents: Number(z?.refunded_cents) || 0,
     taxComponents: (Array.isArray(z?.tax_components) ? z.tax_components : []).map((row: any) => ({
-      title: String(row?.title || row?.label || ''),
+      title: safeLine(row?.title || row?.label),
       amount: Number(row?.amount) || 0,
     })),
     staffSales: (Array.isArray(z?.staff_sales) ? z.staff_sales : []).map((row: any) => ({
-      name: String(row?.name || row?.user_id || ''),
+      name: safeLine(row?.name || row?.user_id),
       orderCount: Number(row?.orderCount ?? row?.orders) || 0,
       revenueCents: Number(row?.revenue_cents ?? row?.revenue) || 0,
     })),
     expectedCashCents: Number(z?.expected_cash_cents) || 0,
     countedCashCents: Number(z?.counted_cash_cents) || 0,
     varianceCents: Number(z?.variance_cents) || 0,
-    closedByName: String(z?.closed_by_name || z?.closed_by || ''),
-    businessName: String(settings.business_name || ''),
-    businessAddress: String(settings.business_address || ''),
-    taxRegistrationNumber: String(settings.tax_registration_number || ''),
+    closedByName: safeLine(z?.closed_by_name || z?.closed_by),
+    businessName: safeLine(settings.business_name),
+    businessAddress: safeMultiline(settings.business_address),
+    taxRegistrationNumber: safeLine(settings.tax_registration_number),
     isReprint: !!z?.__isReprint,
   };
   const zDocument = buildZReportDocument(documentData, {
@@ -5175,152 +5201,7 @@ export const NETWORK_PRINT_CHUNK_SIZE = 4096;
 export const NETWORK_PRINT_CHUNK_DELAY_MS = 10;
 export const NETWORK_PRINT_DRAIN_TIMEOUT_MS = 600;
 
-function expandPrinterIpv6Groups(ip: string): number[] | null {
-  let text = ip.toLowerCase();
-  const lastColon = text.lastIndexOf(':');
-  if (lastColon !== -1 && text.includes('.', lastColon + 1)) {
-    const octets = text.slice(lastColon + 1).split('.');
-    if (octets.length !== 4 || octets.some((part) => !/^\d{1,3}$/.test(part))) return null;
-    const nums = octets.map(Number);
-    if (nums.some((n) => n > 255)) return null;
-    const hi = ((nums[0] << 8) | nums[1]).toString(16);
-    const lo = ((nums[2] << 8) | nums[3]).toString(16);
-    text = `${text.slice(0, lastColon + 1)}${hi}:${lo}`;
-  }
-  const halves = text.split('::');
-  if (halves.length > 2) return null;
-  const parseSide = (side: string): number[] | null => {
-    if (side === '') return [];
-    const groups: number[] = [];
-    for (const piece of side.split(':')) {
-      if (!/^[0-9a-f]{1,4}$/.test(piece)) return null;
-      groups.push(parseInt(piece, 16));
-    }
-    return groups;
-  };
-  const left = parseSide(halves[0]);
-  const right = parseSide(halves[1] ?? '');
-  if (left === null || right === null) return null;
-  const explicit = left.length + right.length;
-  if (explicit > 8) return null;
-  if (halves.length === 1) return explicit === 8 ? left : null;
-  return [...left, ...Array(8 - explicit).fill(0), ...right];
-}
-
-function isLocalInterfaceIp(canonicalIp: string, targetGroups: number[] | null): boolean {
-  try {
-    const interfaces = os.networkInterfaces();
-    for (const name of Object.keys(interfaces)) {
-      for (const alias of interfaces[name] ?? []) {
-        const addr = String(alias.address || '')
-          .split('%')[0]
-          .trim()
-          .toLowerCase();
-        if (!addr) continue;
-        if (addr === canonicalIp) return true;
-        if (targetGroups && net.isIP(addr) === 6) {
-          const aliasGroups = expandPrinterIpv6Groups(addr);
-          if (aliasGroups && aliasGroups.every((g, idx) => g === targetGroups[idx])) {
-            return true;
-          }
-        }
-      }
-    }
-  } catch {
-    // Ignore interface enumeration failures
-  }
-  return false;
-}
-
-export function validateNetworkPrinterTarget(rawHost: string, port: number): string | null {
-  if (typeof rawHost !== 'string') return 'ip_address is required for network printers';
-  const trimmed = rawHost.trim();
-  if (!trimmed) return 'ip_address is required for network printers';
-
-  const unbracketed =
-    trimmed.startsWith('[') && trimmed.endsWith(']') ? trimmed.slice(1, -1).trim() : trimmed;
-  if (!unbracketed || /[\s\x00-\x1f\x7f]/.test(unbracketed)) {
-    return 'Invalid printer host or IP address';
-  }
-
-  const lowerHost = unbracketed.toLowerCase();
-  let hostEnd = lowerHost.length;
-  while (hostEnd > 0 && lowerHost.charCodeAt(hostEnd - 1) === 46) {
-    hostEnd -= 1;
-  }
-  const host = lowerHost.slice(0, hostEnd);
-  if (!host) {
-    return 'Invalid printer host or IP address';
-  }
-  if (host === 'metadata.google.internal' || host === 'metadata' || host === 'instance-data') {
-    return 'Printer address cannot target a cloud metadata service';
-  }
-
-  const ipCandidate = host.split('%')[0];
-  let effectiveIpv4: string | null = net.isIP(ipCandidate) === 4 ? ipCandidate : null;
-  const ipv6Groups: number[] | null =
-    net.isIP(ipCandidate) === 6 ? expandPrinterIpv6Groups(ipCandidate) : null;
-  if (effectiveIpv4 === null && ipv6Groups === null && !ipCandidate.includes(':')) {
-    try {
-      const parsedHost = new URL(`http://${ipCandidate}`).hostname;
-      if (net.isIP(parsedHost) === 4) {
-        effectiveIpv4 = parsedHost;
-      }
-    } catch {
-      // Non-URL host candidates fall through to hostname checks.
-    }
-  }
-
-  if (ipv6Groups) {
-    const isZeros = (from: number, to: number) => ipv6Groups.slice(from, to).every((g) => g === 0);
-    if (isZeros(0, 8)) {
-      return 'Printer address cannot be an unspecified or broadcast address';
-    }
-    if (
-      ipv6Groups[0] === 0xfd00 &&
-      ipv6Groups[1] === 0x0ec2 &&
-      isZeros(2, 7) &&
-      ipv6Groups[7] === 0x0254
-    ) {
-      return 'Printer address cannot target a cloud metadata service';
-    }
-    const ipv4Mapped = isZeros(0, 5) && ipv6Groups[5] === 0xffff;
-    const ipv4Compatible = isZeros(0, 6) && (ipv6Groups[6] !== 0 || ipv6Groups[7] > 1);
-    const nat64 = ipv6Groups[0] === 0x64 && ipv6Groups[1] === 0xff9b && isZeros(2, 6);
-    if (ipv4Mapped || ipv4Compatible || nat64) {
-      effectiveIpv4 = `${ipv6Groups[6] >> 8}.${ipv6Groups[6] & 0xff}.${ipv6Groups[7] >> 8}.${ipv6Groups[7] & 0xff}`;
-    }
-  }
-
-  if (effectiveIpv4) {
-    if (effectiveIpv4 === '169.254.169.254') {
-      return 'Printer address cannot target a cloud metadata service';
-    }
-    if (effectiveIpv4 === '0.0.0.0' || effectiveIpv4 === '255.255.255.255') {
-      return 'Printer address cannot be an unspecified or broadcast address';
-    }
-  }
-
-  const isLoopback =
-    host === 'localhost' ||
-    host.endsWith('.localhost') ||
-    (effectiveIpv4 !== null && effectiveIpv4.startsWith('127.')) ||
-    (ipv6Groups !== null && ipv6Groups.slice(0, 7).every((g) => g === 0) && ipv6Groups[7] === 1);
-
-  const isLocalHost =
-    isLoopback ||
-    (effectiveIpv4 !== null && isLocalInterfaceIp(effectiveIpv4, null)) ||
-    (ipv6Groups !== null && isLocalInterfaceIp(ipCandidate, ipv6Groups));
-
-  if (isLocalHost) {
-    const ownPorts = new Set<number>([getServerPort(), getKdsPort(), getServerAppPort()]);
-    if (ownPorts.has(port)) {
-      return 'Printer address cannot target a local FloCafe server port';
-    }
-  }
-
-  return null;
-}
+export { createValidatedPrinterLookup, validateNetworkPrinterTarget };
 
 export async function printViaNetwork(
   ip: string,
@@ -5456,7 +5337,7 @@ export async function printViaNetwork(
             client.write(DLE_EOT[1]);
           };
 
-          client.connect(port, connectHost, () => {
+          const onConnect = (): void => {
             connected = true;
             // For small payloads (typical text receipts <4KB), write directly in a single pass.
             if (data.length <= NETWORK_PRINT_CHUNK_SIZE) {
@@ -5518,7 +5399,16 @@ export async function printViaNetwork(
             };
 
             sendNextChunk();
-          });
+          };
+
+          if (net.isIP(connectHost) !== 0) {
+            client.connect(port, connectHost, onConnect);
+          } else {
+            client.connect(
+              { port, host: connectHost, lookup: createValidatedPrinterLookup(port) },
+              onConnect,
+            );
+          }
 
           client.on('error', (err) => {
             if (ending && peerEnded) {
@@ -5565,6 +5455,7 @@ export async function printViaUSB(
   if (process.platform === 'darwin' || process.platform === 'linux') {
     const result = await printViaCups(data, printerName, signal);
     if (result.ok) return result;
+    if (printerName && isUnsafeCupsPrinterName(printerName)) return result;
     return { ...result, queuePort: await cupsQueuePort(printerName, { signal }) };
   }
 
@@ -5638,7 +5529,7 @@ async function describeCupsQueueProblem(
   printerName?: string,
   signal?: AbortSignal,
 ): Promise<string | null> {
-  if (!printerName) return null;
+  if (!printerName || isUnsafeCupsPrinterName(printerName)) return null;
 
   // LC_ALL=C — the state words below are matched in English, and lpstat is localised.
   const opts = {
@@ -5673,6 +5564,9 @@ async function printViaCups(
   printerName?: string,
   signal?: AbortSignal,
 ): Promise<DispatchResult> {
+  if (printerName && isUnsafeCupsPrinterName(printerName)) {
+    return { ok: false, detail: 'Invalid CUPS printer name' };
+  }
   const label = printerName || 'default';
 
   const problem = await describeCupsQueueProblem(printerName, signal);
@@ -5699,7 +5593,9 @@ async function printViaCups(
       } catch {}
     }
 
-    const args = printerName ? ['-d', printerName, '-o', 'raw', tmpFile] : ['-o', 'raw', tmpFile];
+    const args = printerName
+      ? ['-d', printerName, '-o', 'raw', '--', tmpFile]
+      : ['-o', 'raw', '--', tmpFile];
     const { stdout } = await execFileAsync('lp', args, {
       encoding: 'utf8',
       timeout: 20000,

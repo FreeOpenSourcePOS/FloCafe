@@ -130,7 +130,7 @@ import {
   clearPinRateLimit,
   resetPinRateLimitForTests,
   withPinVerificationLock,
-  normalizeIpForRateLimit,
+  normalizeIpForPinRateLimit,
   PIN_MAX_ATTEMPTS,
   PIN_WINDOW_MS,
 } from '../middleware/security';
@@ -3716,7 +3716,7 @@ router.patch(
         typeof override_pin === 'string'
       ) {
         const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
-        const canonicalIp = normalizeIpForRateLimit(clientIp);
+        const canonicalIp = normalizeIpForPinRateLimit(clientIp);
         const rateLimitKey =
           status === 'cancelled'
             ? `pin:${canonicalIp}:order-cancel`
@@ -4035,7 +4035,7 @@ router.patch(
           }
 
           const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
-          const canonicalIp = normalizeIpForRateLimit(clientIp);
+          const canonicalIp = normalizeIpForPinRateLimit(clientIp);
           const rateLimitKey =
             status === 'cancelled'
               ? `pin:${canonicalIp}:order-cancel`
@@ -4920,7 +4920,7 @@ const handleOrderDiscount = asyncHandler(async (req: Request, res: Response) => 
             requiresApproval: true,
           });
         }
-        const canonicalIp = normalizeIpForRateLimit(clientIp);
+        const canonicalIp = normalizeIpForPinRateLimit(clientIp);
         const rateLimitKey = `pin:${canonicalIp}:discount`;
         if (isPinRateLimited(rateLimitKey)) {
           return res
@@ -5505,7 +5505,7 @@ const handleItemDiscount = asyncHandler(async (req: Request, res: Response) => {
           .status(403)
           .json({ error: 'Manager PIN required for discounts', requiresApproval: true });
       }
-      const canonicalIp = normalizeIpForRateLimit(clientIp);
+      const canonicalIp = normalizeIpForPinRateLimit(clientIp);
       const rateLimitKey = `pin:${canonicalIp}:item-discount`;
       if (isPinRateLimited(rateLimitKey)) {
         return res.status(429).json({ error: 'Too many PIN attempts. Try again in 15 minutes.' });
@@ -6399,7 +6399,7 @@ router.patch(
       let preVerifiedVoidApprover: { id: string; verifiedPinHash: string } | null = null;
       if (isItemVoidInProgress && override_pin && typeof override_pin === 'string') {
         const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
-        const canonicalIp = normalizeIpForRateLimit(clientIp);
+        const canonicalIp = normalizeIpForPinRateLimit(clientIp);
         const rateLimitKey = `pin:${canonicalIp}:item-void`;
         if (isPinRateLimited(rateLimitKey)) {
           return res.status(429).json({ error: 'Too many PIN attempts. Try again in 15 minutes.' });
@@ -6547,7 +6547,7 @@ router.patch(
           }
 
           const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
-          const canonicalIp = normalizeIpForRateLimit(clientIp);
+          const canonicalIp = normalizeIpForPinRateLimit(clientIp);
           // Rate-limit attempts per client rather than per item to prevent brute force attacks.
           const rateLimitKey = `pin:${canonicalIp}:item-void`;
           if (isPinRateLimited(rateLimitKey)) {

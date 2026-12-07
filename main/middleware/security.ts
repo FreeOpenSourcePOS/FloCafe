@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import expressRateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { createHash } from 'node:crypto';
 import { isIP } from 'node:net';
+import { networkInterfaces } from 'node:os';
 import {
   getDatabase,
   isKdsEnabled,
@@ -38,42 +39,60 @@ export function normalizeIpForRateLimit(ip: string): string {
   return stripped === '::1' || stripped === '0:0:0:0:0:0:0:1' ? '127.0.0.1' : stripped;
 }
 
-function expandIpv6Hextets(addr: string): string[] {
-  const expandPart = (part: string): string[] => {
-    if (!part) return [];
-    const tokens = part.split(':');
-    const last = tokens[tokens.length - 1];
-    if (last && last.includes('.')) {
-      const octets = last.split('.').map((n) => Number.parseInt(n, 10));
-      tokens.pop();
-      tokens.push(
-        ((octets[0] << 8) | octets[1]).toString(16),
-        ((octets[2] << 8) | octets[3]).toString(16),
+function getLocalLanIpv6Prefixes(): Set<string> {
+  const prefixes = new Set<string>();
+  let interfaces: ReturnType<typeof networkInterfaces>;
+  try {
+    interfaces = networkInterfaces();
+  } catch {
+    return prefixes;
+  }
+  for (const entries of Object.values(interfaces)) {
+    for (const entry of entries ?? []) {
+      const isIPv6 = entry.family === 'IPv6' || (entry.family as string | number) === 6;
+      if (!isIPv6 || entry.internal) continue;
+      const addr = entry.address.toLowerCase().split('%')[0];
+      const groups = expandIpv6Groups(addr);
+      if (!groups) continue;
+      prefixes.add(
+        groups
+          .slice(0, 4)
+          .map((g) => g.toString(16).padStart(4, '0'))
+          .join(':'),
       );
     }
-    return tokens;
-  };
-  if (addr.includes('::')) {
-    const [leftRaw, rightRaw] = addr.split('::');
-    const left = expandPart(leftRaw);
-    const right = expandPart(rightRaw);
-    const missing = Math.max(0, 8 - (left.length + right.length));
-    return [...left, ...Array<string>(missing).fill('0'), ...right];
   }
-  return expandPart(addr);
+  return prefixes;
 }
 
-/** Normalizes a client IP for PIN lockout bucketing, collapsing non-loopback IPv6 addresses to `/64`. */
+/**
+ * Normalizes a client IP for PIN lockout bucketing.
+ * Keeps per-terminal canonical addresses for IPv4, loopback, link-local (`fe80::/10`),
+ * ULA (`fc00::/7`), and the host's own LAN IPv6 `/64` prefixes so one POS terminal's typos
+ * do not lock out neighboring LAN terminals, while collapsing remote global IPv6 clients to `/64`.
+ */
 export function normalizeIpForPinRateLimit(ip: string): string {
-  const canonicalIp = normalizeIpForRateLimit(ip).split('%')[0];
-  if (isIP(canonicalIp) === 6 && canonicalIp !== '::1') {
-    const prefix = expandIpv6Hextets(canonicalIp)
-      .slice(0, 4)
-      .map((group) => group.padStart(4, '0').toLowerCase())
-      .join(':');
-    return `${prefix}::/64`;
+  const rawIp = ip.trim().toLowerCase().split('%')[0];
+  if (isIP(rawIp) === 6) {
+    const groups = expandIpv6Groups(rawIp);
+    if (groups) {
+      const isLoopback = groups.slice(0, 7).every((g) => g === 0) && groups[7] === 1;
+      if (isLoopback) return '127.0.0.1';
+      const isIpv4Mapped = groups.slice(0, 5).every((g) => g === 0) && groups[5] === 0xffff;
+      if (isIpv4Mapped) {
+        return `${groups[6] >> 8}.${groups[6] & 0xff}.${groups[7] >> 8}.${groups[7] & 0xff}`;
+      }
+      const hexGroups = groups.map((g) => g.toString(16).padStart(4, '0'));
+      const prefix64 = hexGroups.slice(0, 4).join(':');
+      const isLinkLocal = (groups[0] & 0xffc0) === 0xfe80;
+      const isUniqueLocal = (groups[0] & 0xfe00) === 0xfc00;
+      if (isLinkLocal || isUniqueLocal || getLocalLanIpv6Prefixes().has(prefix64)) {
+        return hexGroups.join(':');
+      }
+      return `${prefix64}::/64`;
+    }
   }
-  return canonicalIp;
+  return normalizeIpForRateLimit(rawIp);
 }
 
 /** In-memory rate limiter for local Express API keyed by canonicalized IP. */

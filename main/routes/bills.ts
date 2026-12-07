@@ -50,7 +50,7 @@ import {
   clearPinRateLimit,
   resetPinRateLimitForTests,
   withPinVerificationLock,
-  normalizeIpForRateLimit,
+  normalizeIpForPinRateLimit,
   PIN_MAX_ATTEMPTS,
   PIN_WINDOW_MS,
 } from '../middleware/security';
@@ -224,7 +224,7 @@ export async function preVerifyKitchenDeliveryPin(
   if (overridePin === undefined || overridePin === null || overridePin === '') {
     return null;
   }
-  const canonicalIp = normalizeIpForRateLimit(clientIp);
+  const canonicalIp = normalizeIpForPinRateLimit(clientIp);
   const rateLimitKey = `pin:${canonicalIp}:kitchen-delivery`;
   if (isPinRateLimited(rateLimitKey)) {
     throw Object.assign(new Error('Too many PIN attempts. Try again in 15 minutes.'), {
@@ -349,7 +349,7 @@ export function checkKitchenDeliveryStatus(
   if (overridePin === undefined || overridePin === null || overridePin === '') {
     return { allowed: false, count: items.length, items };
   }
-  const canonicalIp = normalizeIpForRateLimit(clientIp);
+  const canonicalIp = normalizeIpForPinRateLimit(clientIp);
   const rateLimitKey = `pin:${canonicalIp}:kitchen-delivery`;
   if (isPinRateLimited(rateLimitKey)) {
     throw Object.assign(new Error('Too many PIN attempts. Try again in 15 minutes.'), {
@@ -4311,7 +4311,7 @@ router.post(
             .status(403)
             .json({ error: 'Manager PIN required for discounts', requiresApproval: true });
         }
-        const canonicalIp = normalizeIpForRateLimit(clientIp);
+        const canonicalIp = normalizeIpForPinRateLimit(clientIp);
         const rateLimitKey = `pin:${canonicalIp}:bill-discount`;
         if (isPinRateLimited(rateLimitKey)) {
           return res.status(429).json({ error: 'Too many PIN attempts. Try again in 15 minutes.' });
@@ -4990,7 +4990,7 @@ router.patch(
             .json({ error: 'Manager PIN required to waive charges', requiresApproval: true });
         }
         const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
-        const canonicalIp = normalizeIpForRateLimit(clientIp);
+        const canonicalIp = normalizeIpForPinRateLimit(clientIp);
         const rateLimitKey = `pin:${canonicalIp}:bill-charge-waiver`;
         if (isPinRateLimited(rateLimitKey)) {
           return res.status(429).json({ error: 'Too many PIN attempts. Try again in 15 minutes.' });
@@ -5689,7 +5689,7 @@ router.patch(
       }
 
       const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
-      const canonicalIp = normalizeIpForRateLimit(clientIp);
+      const canonicalIp = normalizeIpForPinRateLimit(clientIp);
       const rateLimitKey = `pin:${canonicalIp}:payment-method-correction`;
       if (isPinRateLimited(rateLimitKey)) {
         return res.status(429).json({

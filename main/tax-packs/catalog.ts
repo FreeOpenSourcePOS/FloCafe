@@ -391,7 +391,7 @@ function normalizePluginPrintTemplate(template: PluginPrintTemplate): PluginPrin
   };
 }
 
-function parseSignedArtifact(rawJson: string): {
+export function parseSignedArtifact(rawJson: string): {
   pack: CountryPack;
   packJson: string;
   printTemplates: PluginPrintTemplate[];

@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { randomUUID, createHash, type KeyLike } from 'crypto';
+import { isDeepStrictEqual } from 'util';
 import Decimal from 'decimal.js';
 import { getDatabase, getSettingValue, now, upsertSettings, withTxn } from '../db';
 import { requirePermission } from '../services/authorization';
@@ -17,6 +18,7 @@ import {
   computeTaxPackUpdates,
   downloadAndVerifyTaxPack,
   fetchRemoteTaxPackCatalog,
+  parseSignedArtifact,
   verifyTaxPackSignature,
   type TaxPackCatalogEntry,
 } from '../tax-packs/catalog';
@@ -509,10 +511,20 @@ export function validationChecklist(
   }
 
   const manifest = parseJson(version.manifest_json, {}) as Record<string, unknown>;
-  const signedArtifactJson =
-    typeof manifest.signedArtifactJson === 'string'
-      ? manifest.signedArtifactJson
-      : version.pack_json;
+  const hasSignedArtifact = typeof manifest.signedArtifactJson === 'string';
+  const signedArtifactJson = hasSignedArtifact
+    ? (manifest.signedArtifactJson as string)
+    : version.pack_json;
+  let signedArtifactState: 'matched' | 'malformed' | 'mismatch' = 'matched';
+  if (hasSignedArtifact) {
+    try {
+      const parsedArtifact = parseSignedArtifact(signedArtifactJson);
+      signedArtifactState = isDeepStrictEqual(parsedArtifact.pack, pack) ? 'matched' : 'mismatch';
+    } catch {
+      signedArtifactState = 'malformed';
+    }
+  }
+  const signedArtifactMatchesPack = signedArtifactState === 'matched';
 
   add(
     1,
@@ -540,10 +552,16 @@ export function validationChecklist(
     semverAtLeast(APP_VERSION, pack.minFloVersion),
     `FloCafe ${APP_VERSION} satisfies minimum compatible version ${pack.minFloVersion}`,
   );
+  const digestMatches =
+    version.digest === createHash('sha256').update(signedArtifactJson).digest('hex');
   add(
     5,
-    version.digest === createHash('sha256').update(signedArtifactJson).digest('hex'),
-    'Stored artifact digest matches',
+    signedArtifactMatchesPack && digestMatches,
+    signedArtifactState === 'malformed'
+      ? 'Stored signed artifact JSON is invalid'
+      : signedArtifactState === 'mismatch'
+        ? 'Stored pack does not match signed artifact'
+        : 'Stored artifact digest matches',
   );
   const bundledDefinition = BUNDLED_PACKS_BY_ID.get(pack.id);
   const legacyTrustedDigest = LEGACY_TRUSTED_PACK_DIGESTS[pack.id];
@@ -557,6 +575,7 @@ export function validationChecklist(
             createHash('sha256').update(JSON.stringify(pack), 'utf8').digest('hex') ===
               legacyTrustedDigest) ||
           (version.signature &&
+            signedArtifactMatchesPack &&
             verifyTaxPackSignature(signedArtifactJson, version.signature, publicKey)),
         );
   add(

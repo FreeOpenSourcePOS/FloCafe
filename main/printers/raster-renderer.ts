@@ -94,6 +94,7 @@ export class ChromiumRasterRenderer {
   private readySettled = false;
   private readyError: string | null = null;
   private destroyed = false;
+  private activeRenders = 0;
   private readonly onResult = (event: Electron.IpcMainEvent, result: unknown): void => {
     if (!this.isSurfaceSender(event.sender) || !result || typeof result !== 'object') return;
     const message = result as Partial<RasterIpcResultMessage>;
@@ -250,52 +251,61 @@ export class ChromiumRasterRenderer {
         detail: this.readyError ?? 'Raster surface is unavailable',
       };
     }
-    this.onActivity?.();
-    await this.ready;
-    if (this.readyError)
-      return {
-        version: 1,
-        requestId: request.requestId,
-        ok: false,
-        code: 'render-failed',
-        detail: this.readyError,
-      };
-    return await new Promise<RasterRenderResult>((resolve) => {
-      if (this.pending.has(request.requestId)) {
-        resolve({
+    this.activeRenders += 1;
+    try {
+      this.onActivity?.();
+      await this.ready;
+      if (this.readyError)
+        return {
           version: 1,
           requestId: request.requestId,
           ok: false,
           code: 'render-failed',
-          detail: 'Duplicate raster request ID',
-        });
-        return;
-      }
-      const timer = setTimeout(() => {
-        this.pending.delete(request.requestId);
-        resolve({
-          version: 1,
-          requestId: request.requestId,
-          ok: false,
-          code: 'render-failed',
-          detail: 'Raster rendering timed out',
-        });
-      }, this.timeoutMs);
-      this.pending.set(request.requestId, { resolve, timer });
-      try {
-        this.surface.webContents.send('flo:raster-request', { version: 1, request });
-      } catch (error) {
-        clearTimeout(timer);
-        this.pending.delete(request.requestId);
-        resolve({
-          version: 1,
-          requestId: request.requestId,
-          ok: false,
-          code: 'render-failed',
-          detail: error instanceof Error ? error.message : 'Raster surface is unavailable',
-        });
-      }
-    });
+          detail: this.readyError,
+        };
+      return await new Promise<RasterRenderResult>((resolve) => {
+        if (this.pending.has(request.requestId)) {
+          resolve({
+            version: 1,
+            requestId: request.requestId,
+            ok: false,
+            code: 'render-failed',
+            detail: 'Duplicate raster request ID',
+          });
+          return;
+        }
+        const timer = setTimeout(() => {
+          this.pending.delete(request.requestId);
+          resolve({
+            version: 1,
+            requestId: request.requestId,
+            ok: false,
+            code: 'render-failed',
+            detail: 'Raster rendering timed out',
+          });
+        }, this.timeoutMs);
+        this.pending.set(request.requestId, { resolve, timer });
+        try {
+          this.surface.webContents.send('flo:raster-request', { version: 1, request });
+        } catch (error) {
+          clearTimeout(timer);
+          this.pending.delete(request.requestId);
+          resolve({
+            version: 1,
+            requestId: request.requestId,
+            ok: false,
+            code: 'render-failed',
+            detail: error instanceof Error ? error.message : 'Raster surface is unavailable',
+          });
+        }
+      });
+    } finally {
+      this.activeRenders = Math.max(0, this.activeRenders - 1);
+    }
+  }
+
+  hasActiveRenders(): boolean {
+    return this.activeRenders > 0 || this.pending.size > 0;
   }
 
   isDestroyed(): boolean {
@@ -321,6 +331,12 @@ function resetSharedRasterIdleTimer(): void {
   }
   if (sharedRasterRenderer && !sharedRasterRenderer.isDestroyed()) {
     sharedRasterIdleTimer = setTimeout(() => {
+      sharedRasterIdleTimer = null;
+      if (!sharedRasterRenderer || sharedRasterRenderer.isDestroyed()) return;
+      if (sharedRasterRenderer.hasActiveRenders()) {
+        resetSharedRasterIdleTimer();
+        return;
+      }
       destroySharedRasterRenderer();
     }, sharedRasterIdleTimeoutMs);
   }
@@ -344,10 +360,8 @@ export async function whenRasterRendererReady(
 export function getSharedRasterRenderer(
   options?: RasterRendererOptions & { idleTimeoutMs?: number },
 ): ChromiumRasterRenderer {
-  if (options?.idleTimeoutMs !== undefined) {
-    sharedRasterIdleTimeoutMs = options.idleTimeoutMs;
-  }
   if (!sharedRasterRenderer || sharedRasterRenderer.isDestroyed()) {
+    sharedRasterIdleTimeoutMs = options?.idleTimeoutMs ?? DEFAULT_RASTER_IDLE_TIMEOUT_MS;
     const userOnActivity = options?.onActivity;
     sharedRasterRenderer = new ChromiumRasterRenderer({
       ...options,
@@ -356,6 +370,8 @@ export function getSharedRasterRenderer(
         resetSharedRasterIdleTimer();
       },
     });
+  } else if (options?.idleTimeoutMs !== undefined) {
+    sharedRasterIdleTimeoutMs = options.idleTimeoutMs;
   }
   resetSharedRasterIdleTimer();
   return sharedRasterRenderer;
@@ -367,6 +383,7 @@ export function destroySharedRasterRenderer(): void {
     clearTimeout(sharedRasterIdleTimer);
     sharedRasterIdleTimer = null;
   }
+  sharedRasterIdleTimeoutMs = DEFAULT_RASTER_IDLE_TIMEOUT_MS;
   if (sharedRasterRenderer) {
     const renderer = sharedRasterRenderer;
     sharedRasterRenderer = null;

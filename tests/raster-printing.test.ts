@@ -60,6 +60,7 @@ import {
 } from '../main/printers/document-compact';
 import {
   ChromiumRasterRenderer,
+  DEFAULT_RASTER_IDLE_TIMEOUT_MS,
   getSharedRasterRenderer,
   destroySharedRasterRenderer,
   rasterRendererHtml,
@@ -2303,6 +2304,98 @@ async function run(): Promise<void> {
   assert.equal(sharedRenderer4.isDestroyed(), false);
   destroySharedRasterRenderer();
   assert.equal(sharedRenderer4.isDestroyed(), true);
+
+  // Regression: destroySharedRasterRenderer resets idleTimeoutMs back to DEFAULT_RASTER_IDLE_TIMEOUT_MS
+  // so subsequent callers without idleTimeoutMs do not inherit a leaked short timeout.
+  {
+    const shortLived = getSharedRasterRenderer({
+      timeoutMs: 100,
+      idleTimeoutMs: 50,
+      ipc: ipc as any,
+      windowFactory: () => surface as any,
+    });
+    assert.equal(shortLived.isDestroyed(), false);
+    destroySharedRasterRenderer();
+
+    const capturedIdleDelays: number[] = [];
+    const savedSetTimeout = globalThis.setTimeout;
+    let defaultIdleRenderer!: ChromiumRasterRenderer;
+    try {
+      globalThis.setTimeout = ((callback: Parameters<typeof setTimeout>[0], delay?: number) => {
+        capturedIdleDelays.push(Number(delay));
+        return savedSetTimeout(callback, delay);
+      }) as typeof setTimeout;
+      defaultIdleRenderer = getSharedRasterRenderer({
+        timeoutMs: 100,
+        ipc: ipc as any,
+        windowFactory: () => surface as any,
+      });
+    } finally {
+      globalThis.setTimeout = savedSetTimeout;
+    }
+    try {
+      assert.ok(
+        capturedIdleDelays.includes(DEFAULT_RASTER_IDLE_TIMEOUT_MS),
+        `Expected DEFAULT_RASTER_IDLE_TIMEOUT_MS (${DEFAULT_RASTER_IDLE_TIMEOUT_MS}) in ${JSON.stringify(capturedIdleDelays)}`,
+      );
+      assert.equal(
+        capturedIdleDelays.includes(50),
+        false,
+        `Leaked 50ms idle timeout in ${JSON.stringify(capturedIdleDelays)}`,
+      );
+      await new Promise<void>((resolve) => setTimeout(resolve, 80));
+      assert.equal(defaultIdleRenderer.isDestroyed(), false);
+    } finally {
+      destroySharedRasterRenderer();
+    }
+  }
+
+  // Regression: shared idle timer reschedules while a render is actively in flight
+  // (both awaiting surface readiness and awaiting IPC result) instead of killing it mid-render.
+  {
+    const activeRenderer = getSharedRasterRenderer({
+      timeoutMs: 500,
+      idleTimeoutMs: 30,
+      ipc: ipc as any,
+      windowFactory: () => surface as any,
+    });
+    try {
+      const inFlightRequest = { ...request, requestId: 'shared-in-flight-1' };
+      const inFlightPromise = activeRenderer.render(inFlightRequest);
+      assert.equal(activeRenderer.hasActiveRenders(), true);
+      // Outlast the 30ms idle timeout while awaiting flo:raster-ready.
+      await new Promise<void>((resolve) => setTimeout(resolve, 45));
+      assert.equal(activeRenderer.isDestroyed(), false);
+
+      ipc.emit('flo:raster-ready', { sender: webContents });
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      // Outlast the 30ms idle timeout again while the IPC request is pending.
+      await new Promise<void>((resolve) => setTimeout(resolve, 45));
+      assert.equal(activeRenderer.isDestroyed(), false);
+
+      ipc.emit(
+        'flo:raster-result',
+        { sender: webContents },
+        {
+          version: 1,
+          result: { version: 1, requestId: inFlightRequest.requestId, ok: true, unit },
+        },
+      );
+      assert.deepEqual(await inFlightPromise, {
+        version: 1,
+        requestId: inFlightRequest.requestId,
+        ok: true,
+        unit,
+      });
+      assert.equal(activeRenderer.hasActiveRenders(), false);
+
+      // Once idle, the rescheduled timer tears down the shared renderer.
+      await new Promise<void>((resolve) => setTimeout(resolve, 80));
+      assert.equal(activeRenderer.isDestroyed(), true);
+    } finally {
+      destroySharedRasterRenderer();
+    }
+  }
 
   // Test fontless raster capability where bundledFont is omitted and system fonts are used
   const fontlessCapabilities: ThermalPrinterCapabilities = {

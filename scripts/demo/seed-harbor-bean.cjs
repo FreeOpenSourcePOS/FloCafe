@@ -5,12 +5,81 @@ const bcrypt = require('bcryptjs');
 const fs = require('fs');
 const path = require('path');
 
-function now() {
-  return new Date().toISOString();
+const STORE_TIMEZONE = 'America/New_York';
+const MAX_TODAY_LOOKBACK_MIN = 210;
+
+function formatSqlUtc(ms) {
+  return new Date(ms).toISOString().replace('T', ' ').slice(0, 19);
 }
 
-function installTaxPack(db, pack) {
-  const installedAt = now();
+function localDateParts(instant, timeZone) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(instant);
+  const get = (type) => Number(parts.find((p) => p.type === type).value);
+  return { year: get('year'), month: get('month'), day: get('day') };
+}
+
+function timezoneOffsetMs(instant, timeZone) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(instant);
+  const get = (type) => Number(parts.find((p) => p.type === type).value);
+  return (
+    Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second')) -
+    instant.getTime()
+  );
+}
+
+function localWallTimeToUtcMs(year, month, day, hour, minute, second, timeZone) {
+  const wallMs = Date.UTC(year, month - 1, day, hour, minute, second);
+  let instant = new Date(wallMs);
+  for (let i = 0; i < 3; i++) {
+    instant = new Date(wallMs - timezoneOffsetMs(instant, timeZone));
+  }
+  return instant.getTime();
+}
+
+function createBusinessDayClock(referenceDate, timeZone) {
+  const nowMs = referenceDate.getTime();
+  const today = localDateParts(referenceDate, timeZone);
+  const todayStartMs = localWallTimeToUtcMs(today.year, today.month, today.day, 0, 0, 0, timeZone);
+  const elapsedMs = Math.max(0, nowMs - todayStartMs);
+  const maxSpanMs = MAX_TODAY_LOOKBACK_MIN * 60 * 1000;
+
+  return {
+    now() {
+      return formatSqlUtc(nowMs);
+    },
+    todayLookback(lookbackMin) {
+      const clampedMin = Math.min(Math.max(0, lookbackMin), MAX_TODAY_LOOKBACK_MIN);
+      const offsetMs =
+        elapsedMs >= maxSpanMs
+          ? clampedMin * 60 * 1000
+          : Math.floor((clampedMin / MAX_TODAY_LOOKBACK_MIN) * elapsedMs);
+      return formatSqlUtc(Math.max(todayStartMs, nowMs - offsetMs));
+    },
+    priorDay(daysAgo) {
+      const targetDay = today.day > 1 ? Math.max(1, today.day - daysAgo) : today.day - daysAgo;
+      const localHour = Math.max(8, 16 - daysAgo * 2);
+      return formatSqlUtc(
+        localWallTimeToUtcMs(today.year, today.month, targetDay, localHour, 0, 0, timeZone),
+      );
+    },
+  };
+}
+
+function installTaxPack(db, pack, installedAt = formatSqlUtc(Date.now())) {
   const versionId = `${pack.id}@${pack.version}`;
   const packJson = JSON.stringify(pack);
 
@@ -102,14 +171,15 @@ function installTaxPack(db, pack) {
   }
 }
 
-function seedHarborBean(db) {
-  const createdAt = now();
+function seedHarborBean(db, referenceDate = new Date()) {
+  const clock = createBusinessDayClock(referenceDate, STORE_TIMEZONE);
+  const createdAt = clock.now();
 
   // 1. Settings (US, USD, Harbor & Bean Café profile)
   const settings = [
     ['country', 'US'],
     ['currency', 'USD'],
-    ['timezone', 'America/New_York'],
+    ['timezone', STORE_TIMEZONE],
     ['billing_type', 'prepaid'],
     ['business_type', 'restaurant'],
     ['tables_required', 'false'],
@@ -152,7 +222,7 @@ function seedHarborBean(db) {
   const usPackPath = path.resolve(__dirname, '../../main/tax-packs/community-united-states.json');
   if (fs.existsSync(usPackPath)) {
     const usPack = JSON.parse(fs.readFileSync(usPackPath, 'utf8'));
-    installTaxPack(db, usPack);
+    installTaxPack(db, usPack, createdAt);
   }
 
   // 3. Staff accounts with deterministic passwords and PINs
@@ -319,12 +389,13 @@ function seedHarborBean(db) {
     ['sup-matcha', 2.0, 'receive', 'kg', 2.0, 'Uji matcha restock', 'user-manager'],
     ['sup-sourdough', 18.0, 'receive', 'each', 18.0, 'Morning bakery drop', 'user-manager'],
   ];
+  const movementAt = clock.todayLookback(120);
   for (const [sId, qty, type, unit, after, reason, user] of initialMovements) {
     db.prepare(`
       INSERT INTO supply_movements (
         supply_id, quantity_delta, movement_type, unit, stock_after, reason, actor_user_id, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now', '-2 hours'))
-    `).run(sId, qty, type, unit, after, reason, user);
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(sId, qty, type, unit, after, reason, user, movementAt);
   }
 
   // Recipes for Flat White and Iced Matcha Latte
@@ -393,14 +464,14 @@ function seedHarborBean(db) {
   // 11. Open active shift so POS header shows active shift state cleanly
   db.prepare(`
     INSERT INTO cash_sessions (opened_by, opened_by_name, opened_at, opening_float_cents, status)
-    VALUES ('user-cashier', 'Chloe Bennet', datetime('now', '-3 hours'), 25000, 'open')
-  `).run();
+    VALUES ('user-cashier', 'Chloe Bennet', ?, 25000, 'open')
+  `).run(clock.todayLookback(MAX_TODAY_LOOKBACK_MIN));
 
   // 12. Historical completed orders for today + recent days (populates Sales Dashboard charts & KPIs)
   const completedOrders = [
     // Today (spread across recent hours)
     {
-      offsetMin: -195,
+      lookbackMin: 195,
       type: 'takeaway',
       method: 'card',
       customerId: 'cust-1',
@@ -410,7 +481,7 @@ function seedHarborBean(db) {
       ],
     },
     {
-      offsetMin: -165,
+      lookbackMin: 165,
       type: 'dine_in',
       method: 'cash',
       customerId: 'cust-2',
@@ -420,7 +491,7 @@ function seedHarborBean(db) {
       ],
     },
     {
-      offsetMin: -135,
+      lookbackMin: 135,
       type: 'takeaway',
       method: 'card',
       customerId: null,
@@ -430,7 +501,7 @@ function seedHarborBean(db) {
       ],
     },
     {
-      offsetMin: -105,
+      lookbackMin: 105,
       type: 'dine_in',
       method: 'card',
       customerId: 'cust-3',
@@ -440,7 +511,7 @@ function seedHarborBean(db) {
       ],
     },
     {
-      offsetMin: -75,
+      lookbackMin: 75,
       type: 'takeaway',
       method: 'cash',
       customerId: 'cust-4',
@@ -450,7 +521,7 @@ function seedHarborBean(db) {
       ],
     },
     {
-      offsetMin: -45,
+      lookbackMin: 45,
       type: 'dine_in',
       method: 'card',
       customerId: null,
@@ -462,7 +533,7 @@ function seedHarborBean(db) {
     },
     // Earlier this week (for Month/Range charts)
     {
-      offsetMin: -1560,
+      daysAgo: 1,
       type: 'dine_in',
       method: 'card',
       customerId: 'cust-1',
@@ -472,7 +543,7 @@ function seedHarborBean(db) {
       ],
     },
     {
-      offsetMin: -3000,
+      daysAgo: 2,
       type: 'takeaway',
       method: 'cash',
       customerId: 'cust-2',
@@ -482,7 +553,7 @@ function seedHarborBean(db) {
       ],
     },
     {
-      offsetMin: -4440,
+      daysAgo: 3,
       type: 'dine_in',
       method: 'card',
       customerId: 'cust-3',
@@ -494,10 +565,10 @@ function seedHarborBean(db) {
   ];
 
   completedOrders.forEach((ord, idx) => {
-    const ts = new Date(Date.now() + ord.offsetMin * 60 * 1000)
-      .toISOString()
-      .replace('T', ' ')
-      .slice(0, 19);
+    const ts =
+      ord.lookbackMin !== undefined
+        ? clock.todayLookback(ord.lookbackMin)
+        : clock.priorDay(ord.daysAgo);
     const subtotal = Number(
       ord.items.reduce((sum, [, , price, qty]) => sum + price * qty, 0).toFixed(2),
     );

@@ -34,9 +34,20 @@ const TARGET_WAIT_MS = 3000;
 const OPTIONAL_TARGET_WAIT_MS = 1000;
 const SPOTLIGHT_PADDING = 6;
 const POPOVER_ROOM = 220;
+const POPOVER_WIDTH = 320;
+const POPOVER_SIDE_OFFSET = SPOTLIGHT_PADDING + 8;
+const POPOVER_COLLISION_PADDING = 12;
+const POPOVER_HORIZONTAL_ROOM = POPOVER_WIDTH + POPOVER_SIDE_OFFSET + POPOVER_COLLISION_PADDING;
 const LARGE_TARGET_SPOTLIGHT_HEIGHT = 160;
 const POPOVER_KEYS = new Set(['Tab', 'Enter', ' ']);
 const FOCUSABLE = 'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
+
+type PopoverSide = 'bottom' | 'left' | 'right';
+
+interface MeasuredTarget {
+  rect: DOMRect;
+  side: PopoverSide;
+}
 
 interface ActiveTour {
   runId: number;
@@ -85,13 +96,19 @@ export function useTourContext(): Omit<TourContext, 'demo'> {
 }
 
 // A target that fills the viewport leaves no side for the popover, so it is anchored inside the target.
-function popoverAnchorRect(rect: DOMRect | null): {
+function popoverAnchorRect(
+  rect: DOMRect | null,
+  side: PopoverSide,
+): {
   top: number | string;
   left: number | string;
   width: number;
   height: number;
 } {
   if (!rect) return { top: '50%', left: '50%', width: 1, height: 1 };
+  if (side === 'left' || side === 'right') {
+    return { top: rect.top, left: rect.left, width: rect.width, height: rect.height };
+  }
   const viewportHeight = window.innerHeight;
   if (viewportHeight - rect.bottom >= POPOVER_ROOM || rect.top >= POPOVER_ROOM) {
     return { top: rect.top, left: rect.left, width: rect.width, height: rect.height };
@@ -106,23 +123,35 @@ function popoverAnchorRect(rect: DOMRect | null): {
   };
 }
 
-function visibleTargetRect(element: Element): DOMRect {
+// Tall side-by-side panes (like the POS product grid and cart) place the popover
+// beside the pane when horizontal room allows so interactive cards stay uncovered.
+function measureTarget(element: Element): MeasuredTarget {
   const rect = element.getBoundingClientRect();
   const top = Math.max(rect.top, SPOTLIGHT_PADDING);
   const bottom = Math.min(rect.bottom, window.innerHeight - SPOTLIGHT_PADDING);
   const left = Math.max(rect.left, SPOTLIGHT_PADDING);
   const right = Math.min(rect.right, window.innerWidth - SPOTLIGHT_PADDING);
   const visibleHeight = Math.max(1, bottom - top);
-  const height =
-    visibleHeight > window.innerHeight - POPOVER_ROOM
-      ? Math.min(visibleHeight, LARGE_TARGET_SPOTLIGHT_HEIGHT)
-      : visibleHeight;
-  return DOMRect.fromRect({
-    x: left,
-    y: top,
-    width: Math.max(1, right - left),
-    height,
-  });
+  let side: PopoverSide = 'bottom';
+  let height = visibleHeight;
+  if (visibleHeight > window.innerHeight - POPOVER_ROOM) {
+    if (window.innerWidth - right >= POPOVER_HORIZONTAL_ROOM) {
+      side = 'right';
+    } else if (left >= POPOVER_HORIZONTAL_ROOM) {
+      side = 'left';
+    } else {
+      height = Math.min(visibleHeight, LARGE_TARGET_SPOTLIGHT_HEIGHT);
+    }
+  }
+  return {
+    rect: DOMRect.fromRect({
+      x: left,
+      y: top,
+      width: Math.max(1, right - left),
+      height,
+    }),
+    side,
+  };
 }
 
 function prefersReducedMotion(): boolean {
@@ -148,9 +177,11 @@ export function TourHost() {
   }, [pathname]);
 
   const [active, setActive] = useState<ActiveTour | null>(null);
-  const [rect, setRect] = useState<DOMRect | null>(null);
+  const [target, setTarget] = useState<MeasuredTarget | null>(null);
   const [resolvedStepId, setResolvedStepId] = useState<string | null>(null);
   const [taskIndex, setTaskIndex] = useState(0);
+  const rect = target?.rect ?? null;
+  const popoverSide: PopoverSide = target?.side ?? 'bottom';
   const activeRef = useRef<ActiveTour | null>(null);
   const openedByStepRef = useRef<Set<string>>(new Set());
   const runIdRef = useRef(0);
@@ -200,7 +231,7 @@ export function TourHost() {
         );
       }
       setActive(null);
-      setRect(null);
+      setTarget(null);
       setResolvedStepId(null);
       setTaskIndex(0);
     },
@@ -221,7 +252,7 @@ export function TourHost() {
       if (index < 0) return;
       directionRef.current = nextDirection;
       runAfter(current.steps[current.index]);
-      setRect(null);
+      setTarget(null);
       setTaskIndex(0);
       if (index >= current.steps.length) {
         activeRef.current = null;
@@ -252,7 +283,7 @@ export function TourHost() {
       const saved = readProgress(userId, tour.id, demo);
       const savedIndex = saved ? steps.findIndex((s) => s.id === saved) : -1;
       directionRef.current = 1;
-      setRect(null);
+      setTarget(null);
       setResolvedStepId(null);
       setTaskIndex(0);
       const nextActive: ActiveTour = {
@@ -361,7 +392,7 @@ export function TourHost() {
         block: 'center',
         behavior: prefersReducedMotion() ? 'auto' : 'smooth',
       });
-      setRect(visibleTargetRect(el));
+      setTarget(measureTarget(el));
       setResolvedStepId(step.id);
     };
     void run();
@@ -388,7 +419,7 @@ export function TourHost() {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         const el = targetRef.current;
-        if (el?.isConnected) setRect(visibleTargetRect(el));
+        if (el?.isConnected) setTarget(measureTarget(el));
       });
     };
     window.addEventListener('resize', measure);
@@ -542,16 +573,16 @@ export function TourHost() {
               <div
                 aria-hidden="true"
                 className="pointer-events-none fixed"
-                style={popoverAnchorRect(rect)}
+                style={popoverAnchorRect(rect, popoverSide)}
               />
             </PopoverPrimitive.Anchor>
             <PopoverPrimitive.Portal>
               <PopoverPrimitive.Content
                 ref={contentRef}
-                side="bottom"
+                side={popoverSide}
                 align="center"
-                sideOffset={SPOTLIGHT_PADDING + 8}
-                collisionPadding={12}
+                sideOffset={POPOVER_SIDE_OFFSET}
+                collisionPadding={POPOVER_COLLISION_PADDING}
                 aria-label={t('dialogLabel')}
                 data-tour="tour-popover"
                 onOpenAutoFocus={(event) => {

@@ -651,6 +651,39 @@ const classificationCases: Array<{
     expectedCode: 'network.offline',
     expectedActionType: 'retry',
   },
+  {
+    label: 'reason unknown does not shadow offline mode error text',
+    input: { status: 'offline', reason: 'unknown', error: 'Offline mode is on' },
+    expectedCode: 'offline.mode_active',
+    expectedActionType: 'open-settings',
+    expectedTab: 'privacy',
+  },
+  {
+    label: 'Update state payload with reason unknown and ENOTFOUND classifies as update.network_failed',
+    input: { state: 'offline', reason: 'unknown', detail: 'getaddrinfo ENOTFOUND github.com' },
+    options: { domain: 'update' },
+    expectedCode: 'update.network_failed',
+    expectedActionType: 'retry',
+  },
+  {
+    label: 'Update state payload with reason unknown and ERR_UPDATER_INVALID_SIGNATURE classifies as update.signature_invalid',
+    input: { state: 'check-failed', reason: 'unknown', detail: 'ERR_UPDATER_INVALID_SIGNATURE' },
+    expectedCode: 'update.signature_invalid',
+    expectedActionType: 'open-diagnostics',
+  },
+  {
+    label: 'reason unknown does not shadow busy_or_locked failure_class',
+    input: { reason: 'unknown', facts: { failure_class: 'busy_or_locked' } },
+    expectedCode: 'db.locked',
+    expectedActionType: 'retry',
+  },
+  {
+    label: 'Earlier data.reason unknown does not shadow canonical code in record.code',
+    input: { response: { status: 409, data: { reason: 'unknown' } }, code: 'backup.pin_missing' },
+    expectedCode: 'backup.pin_missing',
+    expectedActionType: 'open-settings',
+    expectedTab: 'data',
+  },
 ];
 
 for (const tc of classificationCases) {

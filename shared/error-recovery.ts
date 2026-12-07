@@ -440,7 +440,7 @@ function classifyErrorCode(
 
   // 1. Direct canonical error recovery codes always win.
   for (const code of codes) {
-    if (isErrorRecoveryCode(code)) return code;
+    if (code !== 'unknown' && isErrorRecoveryCode(code)) return code;
   }
 
   const hasCode = (predicate: (code: string) => boolean) => codes.some(predicate);

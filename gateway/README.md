@@ -16,12 +16,19 @@ This package is MIT licensed, has its own dependencies, and is not part of the d
   the counter, `/o/<order>` to follow an order, `/` for the menu alone. Customers see categories,
   photos, variants and add-ons, send an order, follow it, and ask for the waiter or the bill.
 - Relays `/api/integrations/v1/*` to the POS when the owner allowed it.
-- Passes order submissions, quotes and help requests to the POS, which owns every price and decision.
+- Passes order submissions, quotes, manual-confirm payment claims, and help requests to the POS, which owns every price and decision.
+- Queues and delivers optional [online payment](../docs/architecture/online-payments.md) provider webhooks (`POST /webhooks/<provider>/<store id>`) on disk so a briefly offline POS does not miss payment notifications.
 
-It stores no customer details and no orders. It keeps one small file, `stores.json`, with each store's
-domain, a hash of its credential and the result of the last domain check. In memory only, for 48
-hours, it keeps an order's tracking token, its table and its latest status; a table code is kept only
-as a SHA-256, so the gateway cannot print or guess one. Product photos are cached in memory (64 MiB).
+It stores no customer orders. On disk under `GATEWAY_DATA_DIR`, it keeps `stores.json` (each store's
+domain, a hash of its credential, and the result of the last domain check) plus transient pending
+payment-provider webhook spool files under `webhooks/<store id>/` (containing the raw request body
+and non-stripped headers - excluding `authorization`, `cookie`, `host`, `connection`, and
+`content-length` - until delivered or refused by the POS, pruned after 6 hours (on startup,
+periodically even while a store is offline, and during flush), or removed when the store is
+unenrolled, replaced, or expired). In memory only,
+for 48 hours, it keeps an order's tracking token, its table and its latest status; a table code is
+kept only as a SHA-256, so the gateway cannot print or guess one. Product photos are cached in
+memory (64 MiB).
 
 ## Run it
 
@@ -48,7 +55,7 @@ token to store owners as their setup code; anyone who holds it can enroll or tak
 | `GATEWAY_HOST` | The gateway's own host name. Required. Store domains CNAME to it. |
 | `GATEWAY_PORT` | Port to listen on. Default `8787`. |
 | `GATEWAY_BIND` | Address to listen on. Default `127.0.0.1`, for a proxy on the same machine. |
-| `GATEWAY_DATA_DIR` | Where `stores.json` lives. Default `./data`. Keep it private. |
+| `GATEWAY_DATA_DIR` | Where `stores.json` and transient pending webhook spool files (`webhooks/<store id>/`) live. Default `./data`. Keep it private. |
 | `GATEWAY_ENROLLMENT_TOKEN` | The setup code, at least 24 characters. Leave it unset to turn enrollment off. |
 | `GATEWAY_TLS_ASK_KEY` | At least 24 characters. The proxy presents it when it asks whether to issue a certificate. Leave it unset to refuse all such requests. |
 | `GATEWAY_TRUST_PROXY` | `true` when one trusted proxy sets `X-Forwarded-For`. Otherwise the socket address is the client address. |
@@ -94,7 +101,7 @@ and certificate as ready and starts serving the store.
 | Order and quote body | 64 KiB, JSON only |
 | API requests | 300 a minute per client address; 10 failed authentications a minute stop forwarding |
 | API request body | 256 KiB |
-| Provider webhook (`POST /webhooks/<provider>/<store id>`) | 64 KiB; stored on disk before `202`, at most 2 MiB and 500 per store and 32 MiB overall (`503` beyond), delivered in order on reconnect; a webhook the POS refuses, or one older than 6 hours, is dropped |
+| Provider webhook (`POST /webhooks/<provider>/<store id>`) | 64 KiB; stored on disk before `202`, at most 2 MiB and 500 per store and 32 MiB overall (`503` beyond), delivered in order on reconnect; a webhook the POS refuses, or one older than 6 hours (pruned on startup, periodically even while offline, and on flush), is dropped |
 | Frame from a POS | 8 MiB |
 | POS silent | closed after 70 seconds |
 
@@ -114,5 +121,6 @@ Keep the script small; `npm run test:ordering-page` fails when it grows past 60 
 npm run typecheck
 ```
 
-The protocol, the gateway and the POS connector are tested together by `npm run test:gateway` in the
-repository root, with `npm run test:ordering-page` for the ordering page.
+The protocol, the gateway and the POS connector are tested together by `npm run test:gateway` and
+`npm run test:hosted-gateway` in the repository root, with `npm run test:ordering-page` for the
+ordering page.

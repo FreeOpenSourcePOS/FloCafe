@@ -16,6 +16,8 @@ const SCENES = [
   { id: 'split-payments', width: 800, height: 450 },
   { id: 'recipe-inventory', width: 800, height: 450 },
   { id: 'thermal-printing', width: 800, height: 450 },
+  { id: 'channel-orders', width: 800, height: 450 },
+  { id: 'sales-dashboard', width: 800, height: 450 },
 ];
 
 const MAX_GIF_BYTES = 1.5 * 1024 * 1024; // 1.5 MB
@@ -181,7 +183,7 @@ function verifyShowcase() {
     process.exit(1);
   }
 
-  console.log('\nAll 8 showcase media assets passed strict verification.');
+  console.log(`\nAll ${SCENES.length} showcase media assets passed strict verification.`);
 }
 
 if (require.main === module) {

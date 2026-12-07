@@ -15,13 +15,17 @@ cursor animations, and encodes compact media through `ffmpeg`.
 Captured feature scenes:
 
 1. `pos-checkout` - High-speed counter POS checkout and cash settlement.
-2. `addon-modifiers` - Modal add-on selection with milk choices and syrup shots.
+2. `addon-modifiers` - Product size variants and add-on quantities (milk choices and extra shots).
 3. `kds-kanban` - Standalone KDS Kanban board and stage transitions.
 4. `floorplan-tables` - Interactive dining room floor plan and table turnover.
 5. `server-app` - Mobile waiter app ordering table-side on LAN port `3003`.
 6. `split-payments` - Multi-tender checkout and equal-share calculation.
 7. `recipe-inventory` - Supply management, recipe portions, and stock movement.
 8. `thermal-printing` - 58mm/80mm receipt, tax bill, and KOT ticket previews.
+9. `channel-orders` - Online and table QR ordering inbox with table-assist alerts.
+10. `sales-dashboard` - Daily and monthly sales analytics, shift controls, and accounting exports.
+
+The script also captures the hero POS screenshot at `docs/images/flo-cafe-pos.webp` (`--hero` runs only the hero capture).
 
 ## Prerequisites
 
@@ -50,12 +54,15 @@ To record and transcode all showcase scenes in one pass:
 node scripts/demo/record-showcase.cjs
 ```
 
-To record or update a single scene, pass the `--scene` flag:
+To record or update a single scene, pass the `--scene` flag (or `--hero` for the README hero screenshot only):
 
 ```sh
+node scripts/demo/record-showcase.cjs --hero
 node scripts/demo/record-showcase.cjs --scene=pos-checkout
-node scripts/demo/record-showcase.cjs --scene=kds-kanban
+node scripts/demo/record-showcase.cjs --scene=channel-orders
 ```
+
+To avoid colliding with an already running desktop app on ports `3001`-`3003`, pass custom `PORT`, `KDS_PORT`, and `SERVER_APP_PORT` environment variables.
 
 The script automatically:
 
@@ -73,7 +80,7 @@ The script automatically:
 Generated media assets follow repository size and display guidelines:
 
 - **Resolution:** 800x450 (desktop 16:9 scenes) or 580px height (mobile waiter app).
-- **GIF file size:** target under 1.5 MB per scene (typical range: 600 KB - 1.3 MB, verified by `npm run showcase:verify`).
+- **GIF file size:** target under 1.5 MB per scene (verified by `npm run showcase:verify`).
 - **Framerate:** 8 frames per second for GIFs to balance smoothness with file size.
 - **Palette generation:** 2-pass `palettegen` with `max_colors=48`, `stats_mode=diff`,
   and Bayer dithering with bounding-box rectangle delta encoding.

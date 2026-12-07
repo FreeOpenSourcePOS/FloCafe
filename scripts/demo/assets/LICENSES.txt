@@ -1,0 +1,38 @@
+Demo Product Photo Licenses & Provenance
+========================================
+
+All product photographs in scripts/demo/assets/ are authentic, real-world
+photographs dedicated to the public domain under CC0 1.0 Universal
+(https://creativecommons.org/publicdomain/zero/1.0/) via Wikimedia Commons.
+
+- prod-latte.webp (Vanilla Bean Latte)
+  Source: https://commons.wikimedia.org/wiki/File%3ALatte_art_3.jpg
+  Uploader: Herbeater | Uploaded: 2018-06-24 | License: CC0 (CC0 1.0)
+
+- prod-flat-white.webp (Flat White)
+  Source: https://commons.wikimedia.org/wiki/File%3AFlatwhiteAUCK.jpg
+  Uploader: Pakoire | Uploaded: 2024-03-18 | License: CC0 (CC0 1.0)
+
+- prod-cold-brew.webp (Nitro Cold Brew)
+  Source: https://commons.wikimedia.org/wiki/File%3AIced_cold_brew_coffee.jpg
+  Uploader: Herbeater | Uploaded: 2018-06-26 | License: CC0 (CC0 1.0)
+
+- prod-matcha.webp (Iced Matcha Latte)
+  Source: https://commons.wikimedia.org/wiki/File%3AIced_green_tea_latte.jpg
+  Uploader: Herbeater | Uploaded: 2018-07-07 | License: CC0 (CC0 1.0)
+
+- prod-croissant.webp (Almond Croissant)
+  Source: https://commons.wikimedia.org/wiki/File%3AAlmond_croissant_-_Bread_%26_Milk_2024-06-27.jpg
+  Uploader: Onthewings | Uploaded: 2024-06-28 | License: CC0 (CC0 1.0)
+
+- prod-scone.webp (Blueberry Scone)
+  Source: https://commons.wikimedia.org/wiki/File%3ABlueberry_scones_with_flowers_%28Unsplash%29.jpg
+  Uploader: Fæ | Uploaded: 2017-08-14 | License: CC0 (CC0 1.0)
+
+- prod-toast.webp (Avocado Sourdough Toast)
+  Source: https://commons.wikimedia.org/wiki/File%3AAvocado_on_Toast_-_Cadence_Clubhouse%2C_Newhaven_Fort_2025-05-06.jpg
+  Uploader: Onthewings | Uploaded: 2025-05-06 | License: CC0 (CC0 1.0)
+
+- prod-sandwich.webp (Toasted Breakfast Sandwich)
+  Source: https://commons.wikimedia.org/wiki/File%3ABreakfast_Sandwich_-_Tivoli_Cafe_2025-09-17.jpg
+  Uploader: Onthewings | Uploaded: 2025-09-18 | License: CC0 (CC0 1.0)

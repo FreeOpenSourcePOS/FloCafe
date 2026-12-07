@@ -28,7 +28,12 @@ import { quoteChannelOrder } from '../gateway/quote';
 import { getTenantCurrency } from '../refund';
 import { fromMinorUnits, toMinorUnits } from './money';
 import { readOnlinePaymentSettings } from './settings';
-import { settleAcceptedOnlinePayment } from './lifecycle';
+import {
+  hasAttentionAttempt,
+  hasBlockingPaymentAttempt,
+  hasPaidAttempt,
+  settleAcceptedOnlinePayment,
+} from './lifecycle';
 
 export const MANUAL_PROVIDER_PREFIX = 'manual:';
 export const isManualProvider = (providerId: string) =>
@@ -337,16 +342,6 @@ async function instructionsFor(attempt: AttemptRow): Promise<ManualPaymentInstru
   };
 }
 
-function hasBlockingPaymentAttempt(channelOrderId: string): boolean {
-  return Boolean(
-    db()
-      .prepare(
-        "SELECT 1 FROM online_payment_attempts WHERE channel_order_id = ? AND status IN ('pending', 'succeeded', 'refunded', 'needs_attention') LIMIT 1",
-      )
-      .get(channelOrderId),
-  );
-}
-
 /** Opens (or resumes) the manual payment for an inbox order. Never charges or marks anything paid. */
 export async function startManualPayment(
   channelOrderId: string,
@@ -355,7 +350,18 @@ export async function startManualPayment(
   if (isDemoMode()) throw fail(409, 'pay_now_unavailable', 'Manual payments are off in Demo mode');
   const order = channel(channelOrderId);
   const previous = manualAttempt(channelOrderId);
-  if (previous && previous.status === 'pending') return instructionsFor(previous);
+  if (previous && previous.status === 'pending') {
+    if (
+      !['pending_review', 'accepted'].includes(order.status) ||
+      hasBlockingPaymentAttempt(channelOrderId, {
+        excludeAttemptId: previous.id,
+        includePending: false,
+      })
+    ) {
+      throw fail(409, 'payment_not_open', 'This payment is no longer open');
+    }
+    return instructionsFor(previous);
+  }
   if (previous || order.status !== 'pending_review' || hasBlockingPaymentAttempt(channelOrderId))
     throw fail(409, 'payment_not_open', 'This payment is no longer open');
   const method = methodRow(methodId);
@@ -406,7 +412,15 @@ export async function startManualPayment(
     return true;
   });
   const attempt = manualAttempt(channelOrderId) as AttemptRow;
-  if (!created && attempt.status !== 'pending')
+  if (
+    !created &&
+    (attempt.status !== 'pending' ||
+      !['pending_review', 'accepted'].includes(channel(channelOrderId).status) ||
+      hasBlockingPaymentAttempt(channelOrderId, {
+        excludeAttemptId: attempt.id,
+        includePending: false,
+      }))
+  )
     throw fail(409, 'payment_not_open', 'This payment is no longer open');
   return instructionsFor(attempt);
 }
@@ -415,7 +429,15 @@ export function manualPaymentInstructions(
   channelOrderId: string,
 ): Promise<ManualPaymentInstructions> | null {
   const attempt = manualAttempt(channelOrderId);
-  if (!attempt || attempt.status !== 'pending') return null;
+  if (
+    !attempt ||
+    attempt.status !== 'pending' ||
+    hasBlockingPaymentAttempt(channelOrderId, {
+      excludeAttemptId: attempt.id,
+      includePending: false,
+    })
+  )
+    return null;
   return instructionsFor(attempt);
 }
 
@@ -435,7 +457,11 @@ export function claimManualPayment(gatewayOrderId: string, rawReference: unknown
   if (
     !attempt ||
     attempt.status !== 'pending' ||
-    !['pending_review', 'accepted'].includes(row.status)
+    !['pending_review', 'accepted'].includes(row.status) ||
+    hasBlockingPaymentAttempt(order.id, {
+      excludeAttemptId: attempt.id,
+      includePending: false,
+    })
   ) {
     throw fail(409, 'payment_not_open', 'This payment is no longer open');
   }
@@ -510,8 +536,15 @@ export async function confirmManualPayment(
   const { attempt, order } = withTxn(() => {
     const currentAttempt = openClaim(channelOrderId);
     const currentOrder = channel(channelOrderId);
-    if (currentOrder.status === 'rejected' || currentOrder.status === 'expired')
-      throw fail(409, 'payment_not_open');
+    if (
+      currentOrder.status === 'rejected' ||
+      currentOrder.status === 'expired' ||
+      hasBlockingPaymentAttempt(channelOrderId, {
+        excludeAttemptId: currentAttempt.id,
+        includePending: false,
+      })
+    )
+      throw fail(409, 'payment_not_open', 'This payment is no longer open');
     if (
       currentOrder.order_id !== null &&
       !db().prepare('SELECT 1 FROM bills WHERE order_id = ?').get(currentOrder.order_id)
@@ -561,9 +594,14 @@ export async function confirmManualPayment(
           )
           .run(now(), attempt.id).changes;
         if (reopened === 1) {
+          const restoredPaymentState = hasAttentionAttempt(order.id)
+            ? 'needs_attention'
+            : hasPaidAttempt(order.id)
+              ? 'paid'
+              : order.payment_state;
           db()
             .prepare('UPDATE channel_orders SET payment_state = ? WHERE id = ?')
-            .run(order.payment_state, order.id);
+            .run(restoredPaymentState, order.id);
         }
       });
       throw error;

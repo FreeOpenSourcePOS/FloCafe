@@ -620,6 +620,63 @@ async function main() {
       'prior_note',
       'SM-5e: no-op webhook does not clobber channel_orders.last_error',
     );
+
+    // SM-5f: Late payment on rejected order with offline refund-capable provider surfaces refund_failed audit
+    const simProvider = require('../main/services/online-payments/providers').paymentProvider(
+      'simulator',
+    );
+    const origRefund = simProvider.refund.bind(simProvider);
+    const ordF = (await receiveQrOrder()).order;
+    await lifecycle.createOnlineCheckout(ordF.id);
+    await channel.rejectChannelOrder(ordF.id, owner.userId, { reason: 'closed' });
+    const refundFailedBefore = Number(
+      one(
+        "SELECT COUNT(*) AS n FROM audit_log WHERE action = 'online_payment.refund_failed' AND entity_id = ?",
+        `flo-${ordF.id}`,
+      )?.n ?? 0,
+    );
+    simProvider.refund = async () => {
+      throw new Error('provider_offline');
+    };
+    try {
+      await lifecycle.processOnlinePaymentWebhook(
+        simulatorWebhook(`flo-${ordF.id}`, `ev-f-late`, 'succeeded'),
+      );
+    } finally {
+      simProvider.refund = origRefund;
+    }
+    assertEqualOrThrow(
+      one('SELECT payment_state FROM channel_orders WHERE id = ?', ordF.id).payment_state,
+      'needs_attention',
+      'SM-5f: failed auto-refund surfaces needs_attention',
+    );
+    assertEqualOrThrow(
+      Number(
+        one(
+          "SELECT COUNT(*) AS n FROM audit_log WHERE action = 'online_payment.refund_failed' AND entity_id = ?",
+          `flo-${ordF.id}`,
+        )?.n ?? 0,
+      ),
+      refundFailedBefore + 1,
+      'SM-5f: failed auto-refund records online_payment.refund_failed audit event',
+    );
+
+    // SM-5g: createOnlineCheckout refuses resuming pending attempt when earlier expired attempt succeeded
+    const ordG = (await receiveQrOrder()).order;
+    await lifecycle.createOnlineCheckout(ordG.id);
+    run(
+      "UPDATE online_payment_attempts SET status = 'expired' WHERE id = ?",
+      `flo-${ordG.id}`,
+    );
+    await lifecycle.createOnlineCheckout(ordG.id);
+    await lifecycle.processOnlinePaymentWebhook(
+      simulatorWebhook(`flo-${ordG.id}`, `ev-g-late`, 'succeeded'),
+    );
+    await expectErrorCode(
+      () => lifecycle.createOnlineCheckout(ordG.id),
+      409,
+      'SM-5g: createOnlineCheckout refuses pending resume after earlier attempt succeeded',
+    );
   }
 
   // ── SM-6: Manual payment & channel-order cross-provider & stale closeAttempt guards ──
@@ -683,6 +740,129 @@ async function main() {
       one('SELECT payment_state FROM channel_orders WHERE id = ?', ordM3.id).payment_state,
       'paid',
       'SM-6c: stale declineManualPayment preserves payment_state=paid',
+    );
+
+    // SM-6d: Late hosted webhook succeeding/flagging blocks manual resume, claim, and confirm
+    const ordM4 = (await receiveQrOrder()).order;
+    await lifecycle.createOnlineCheckout(ordM4.id);
+    run("UPDATE online_payment_attempts SET status = 'expired' WHERE id = ?", `flo-${ordM4.id}`);
+    await manual.startManualPayment(ordM4.id, method.id);
+    manual.claimManualPayment(ordM4.gateway_order_id, 'TXN-RACE-4');
+    await lifecycle.processOnlinePaymentWebhook(
+      simulatorWebhook(`flo-${ordM4.id}`, `ev-m4-late`, 'succeeded'),
+    );
+    const confirmRaceErr = await expectErrorCode(
+      () => manual.confirmManualPayment(ordM4.id, { userId: owner.userId, request: {} as any }),
+      409,
+      'SM-6d: confirmManualPayment rejects when another attempt already succeeded',
+    );
+    assertEqualOrThrow(confirmRaceErr.code, 'payment_not_open', 'SM-6d: confirm error code');
+    assertEqualOrThrow(
+      Number(
+        one(
+          "SELECT COUNT(*) AS n FROM online_payment_attempts WHERE channel_order_id = ? AND status = 'succeeded'",
+          ordM4.id,
+        )?.n ?? 0,
+      ),
+      1,
+      'SM-6d: only one succeeded attempt exists',
+    );
+    const resumeRaceErr = await expectErrorCode(
+      () => manual.startManualPayment(ordM4.id, method.id),
+      409,
+      'SM-6d: startManualPayment refuses pending resume when another attempt succeeded',
+    );
+    assertEqualOrThrow(resumeRaceErr.code, 'payment_not_open', 'SM-6d: resume error code');
+
+    // Same sequence with late mismatch (needs_attention) and unclaimed manual attempt
+    const ordM5 = (await receiveQrOrder()).order;
+    await lifecycle.createOnlineCheckout(ordM5.id);
+    run(
+      "UPDATE online_payment_attempts SET status = 'expired', amount_minor = '1' WHERE id = ?",
+      `flo-${ordM5.id}`,
+    );
+    await manual.startManualPayment(ordM5.id, method.id);
+    await lifecycle.processOnlinePaymentWebhook(
+      simulatorWebhook(`flo-${ordM5.id}`, `ev-m5-mismatch`, 'succeeded'),
+    );
+    assertEqualOrThrow(
+      one('SELECT payment_state FROM channel_orders WHERE id = ?', ordM5.id).payment_state,
+      'needs_attention',
+      'SM-6d: mismatch sets needs_attention',
+    );
+    const claimRaceErr = await expectErrorCode(
+      async () => manual.claimManualPayment(ordM5.gateway_order_id, 'TXN-RACE-5'),
+      409,
+      'SM-6d: claimManualPayment rejects when another attempt needs_attention',
+    );
+    assertEqualOrThrow(claimRaceErr.code, 'payment_not_open', 'SM-6d: claim error code');
+    run(
+      "UPDATE online_payment_attempts SET customer_reference = 'TXN-PRE-5' WHERE id = ?",
+      `flo-manual-${ordM5.id}`,
+    );
+    const confirmAttnErr = await expectErrorCode(
+      () => manual.confirmManualPayment(ordM5.id, { userId: owner.userId, request: {} as any }),
+      409,
+      'SM-6d: confirmManualPayment rejects and does not overwrite needs_attention',
+    );
+    assertEqualOrThrow(confirmAttnErr.code, 'payment_not_open', 'SM-6d: confirm attention code');
+    assertEqualOrThrow(
+      one('SELECT payment_state FROM channel_orders WHERE id = ?', ordM5.id).payment_state,
+      'needs_attention',
+      'SM-6d: channel order remains needs_attention',
+    );
+
+    // SM-6e: confirmManualPayment rollback preserves needs_attention from concurrent attempt
+    const ordM6 = (await receiveQrOrder()).order;
+    await lifecycle.createOnlineCheckout(ordM6.id);
+    run("UPDATE online_payment_attempts SET status = 'expired' WHERE id = ?", `flo-${ordM6.id}`);
+    await manual.startManualPayment(ordM6.id, method.id);
+    await channel.acceptChannelOrder(ordM6.id, { userId: owner.userId });
+    const posOrderId6 = one('SELECT order_id FROM channel_orders WHERE id = ?', ordM6.id).order_id;
+    await call('POST', '/api/bills/generate', { order_id: posOrderId6 });
+    manual.claimManualPayment(ordM6.gateway_order_id, 'TXN-ROLLBACK-6');
+    run(
+      "UPDATE bills SET payment_status = 'paid', paid_amount = total, balance = 0 WHERE order_id = ?",
+      posOrderId6,
+    );
+    db().exec(`
+      CREATE TRIGGER sm6e_concurrent_attention
+      AFTER INSERT ON audit_log
+      WHEN NEW.action = 'online_payment.manual_confirmed' AND NEW.entity_id = 'flo-manual-${ordM6.id}'
+      BEGIN
+        UPDATE online_payment_attempts
+        SET status = 'needs_attention', last_error = 'duplicate_payment'
+        WHERE id = 'flo-${ordM6.id}';
+        UPDATE channel_orders
+        SET payment_state = 'needs_attention'
+        WHERE id = '${ordM6.id}';
+      END
+    `);
+    let rollbackRes: { status: number; body: any };
+    try {
+      rollbackRes = await call('POST', `/api/channel-orders/${ordM6.id}/payment/confirm`, {});
+    } finally {
+      db().exec('DROP TRIGGER IF EXISTS sm6e_concurrent_attention');
+    }
+    assertOrThrow(
+      rollbackRes.status >= 400,
+      `SM-6e: confirmManualPayment fails on already-paid bill (got ${rollbackRes.status})`,
+    );
+    assertEqualOrThrow(
+      one('SELECT status FROM online_payment_attempts WHERE id = ?', `flo-${ordM6.id}`).status,
+      'needs_attention',
+      'SM-6e: concurrent attempt is needs_attention',
+    );
+    assertEqualOrThrow(
+      one('SELECT status FROM online_payment_attempts WHERE id = ?', `flo-manual-${ordM6.id}`)
+        .status,
+      'pending',
+      'SM-6e: failed settlement reopened manual attempt to pending',
+    );
+    assertEqualOrThrow(
+      one('SELECT payment_state FROM channel_orders WHERE id = ?', ordM6.id).payment_state,
+      'needs_attention',
+      'SM-6e: rollback preserves needs_attention instead of restoring stale pay_now_pending',
     );
   }
 

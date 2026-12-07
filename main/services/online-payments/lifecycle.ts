@@ -76,13 +76,42 @@ export function hasPaidAttempt(channelOrderId: string): boolean {
   return paidAttempt(channelOrderId) !== null;
 }
 
-function hasAttentionAttempt(channelOrderId: string): boolean {
+export function hasAttentionAttempt(channelOrderId: string, excludeAttemptId?: string): boolean {
   return Boolean(
-    getDatabase()
-      .prepare(
-        "SELECT 1 FROM online_payment_attempts WHERE channel_order_id = ? AND status = 'needs_attention' LIMIT 1",
-      )
-      .get(channelOrderId),
+    excludeAttemptId
+      ? getDatabase()
+          .prepare(
+            "SELECT 1 FROM online_payment_attempts WHERE channel_order_id = ? AND id != ? AND status = 'needs_attention' LIMIT 1",
+          )
+          .get(channelOrderId, excludeAttemptId)
+      : getDatabase()
+          .prepare(
+            "SELECT 1 FROM online_payment_attempts WHERE channel_order_id = ? AND status = 'needs_attention' LIMIT 1",
+          )
+          .get(channelOrderId),
+  );
+}
+
+export function hasBlockingPaymentAttempt(
+  channelOrderId: string,
+  options?: { excludeAttemptId?: string; includePending?: boolean },
+): boolean {
+  const statuses =
+    options?.includePending === false
+      ? "('succeeded', 'refunded', 'needs_attention')"
+      : "('pending', 'succeeded', 'refunded', 'needs_attention')";
+  return Boolean(
+    options?.excludeAttemptId
+      ? getDatabase()
+          .prepare(
+            `SELECT 1 FROM online_payment_attempts WHERE channel_order_id = ? AND id != ? AND status IN ${statuses} LIMIT 1`,
+          )
+          .get(channelOrderId, options.excludeAttemptId)
+      : getDatabase()
+          .prepare(
+            `SELECT 1 FROM online_payment_attempts WHERE channel_order_id = ? AND status IN ${statuses} LIMIT 1`,
+          )
+          .get(channelOrderId),
   );
 }
 
@@ -308,20 +337,20 @@ async function openCheckout(
     previous.status === 'pending' &&
     !previous.provider_id.startsWith('manual:')
   ) {
+    if (
+      hasBlockingPaymentAttempt(channelOrderId, {
+        excludeAttemptId: previous.id,
+        includePending: false,
+      })
+    ) {
+      throw Object.assign(new Error('payment_not_open'), { statusCode: 409 });
+    }
     return { checkoutUrl: previous.checkout_url, expiresAt: utc(previous.expires_at) };
   }
   if (order.status !== 'pending_review') {
     throw Object.assign(new Error('channel_order_not_pending'), { statusCode: 409 });
   }
-  const hasBlockingAttempt = (id: string) =>
-    Boolean(
-      getDatabase()
-        .prepare(
-          "SELECT 1 FROM online_payment_attempts WHERE channel_order_id = ? AND status IN ('pending', 'succeeded', 'refunded', 'needs_attention') LIMIT 1",
-        )
-        .get(id),
-    );
-  if (hasBlockingAttempt(channelOrderId)) {
+  if (hasBlockingPaymentAttempt(channelOrderId)) {
     throw Object.assign(new Error('payment_not_open'), { statusCode: 409 });
   }
   const settings = readOnlinePaymentSettings();
@@ -354,7 +383,7 @@ async function openCheckout(
   const outcome = withTxn(() => {
     const timestamp = now();
     const latestOrder = channel(order.id);
-    const blocking = hasBlockingAttempt(order.id);
+    const blocking = hasBlockingPaymentAttempt(order.id);
     const stillOpen = latestOrder.status === 'pending_review' && !blocking;
     getDatabase()
       .prepare(
@@ -439,11 +468,10 @@ function applyProviderStatus(
       if (status.amountMinor !== attempt.amount_minor || status.currency !== attempt.currency) {
         reason = 'amount_or_currency_mismatch';
       } else if (
-        db
-          .prepare(
-            "SELECT 1 FROM online_payment_attempts WHERE channel_order_id = ? AND id != ? AND status IN ('succeeded', 'refunded', 'needs_attention')",
-          )
-          .get(attempt.channel_order_id, attempt.id)
+        hasBlockingPaymentAttempt(attempt.channel_order_id, {
+          excludeAttemptId: attempt.id,
+          includePending: false,
+        })
       ) {
         reason = 'duplicate_payment';
       } else if (
@@ -476,7 +504,7 @@ function applyProviderStatus(
       const nextPaymentState =
         next === 'needs_attention' && !automaticRefund
           ? 'needs_attention'
-          : hasAttentionAttempt(attempt.channel_order_id)
+          : hasAttentionAttempt(attempt.channel_order_id, attempt.id)
             ? 'needs_attention'
             : 'paid';
       db.prepare('UPDATE channel_orders SET payment_state = ? WHERE id = ?').run(

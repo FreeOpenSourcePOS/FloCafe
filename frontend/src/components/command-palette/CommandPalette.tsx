@@ -55,6 +55,7 @@ import { usePosSettingsStore } from '@/store/pos-settings';
 import { searchCommandPalette } from './catalog';
 import {
   captureFocusTarget,
+  formatCommandPaletteShortcutBadge,
   matchCommandPaletteShortcut,
   resolveCommandPaletteActionError,
   resolveOpenPaletteKeyDisposition,
@@ -173,7 +174,6 @@ export default function CommandPalette() {
   const tNav = useTranslations('nav');
   const tSettings = useTranslations('settings');
   const tPos = useTranslations('pos');
-  const tDashboard = useTranslations('dashboard');
   const tTour = useTranslations('tour');
   const tCommon = useTranslations('common');
   const tCustomerDisplay = useTranslations('customerDisplay');
@@ -283,7 +283,6 @@ export default function CommandPalette() {
       nav: tNav,
       settings: tSettings,
       pos: tPos,
-      dashboard: tDashboard,
       tour: tTour,
       common: tCommon,
       settingsMap: {
@@ -305,7 +304,6 @@ export default function CommandPalette() {
       tNav,
       tSettings,
       tPos,
-      tDashboard,
       tTour,
       tCommon,
       tCustomerDisplay,
@@ -419,11 +417,6 @@ export default function CommandPalette() {
         case 'open-day-close': {
           closePalette(false);
           router.push('/dashboard?action=cash-close');
-          return;
-        }
-        case 'open-shifts': {
-          closePalette(false);
-          router.push('/pos');
           return;
         }
         case 'open-kds-window': {
@@ -549,8 +542,18 @@ export default function CommandPalette() {
   };
 
   const showSectionHeaders = category === 'all' && query.trim().length === 0;
-  const shortcutBadge =
-    pathname === '/pos' ? (isMac ? '⌘J' : 'Ctrl+J') : isMac ? '⌘K / ⌘J' : 'Ctrl+K / Ctrl+J';
+  const hasSettingsSearchInput =
+    open &&
+    pathname === '/settings' &&
+    Boolean(
+      resolveShortcutContext(pathname, true, typeof document !== 'undefined' ? document : null)
+        .hasSettingsSearchInput,
+    );
+  const shortcutBadge = formatCommandPaletteShortcutBadge(
+    pathname,
+    isMac,
+    hasSettingsSearchInput,
+  );
 
   if (!isAuthenticated) {
     return null;

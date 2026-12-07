@@ -27,6 +27,31 @@ export type OpenPaletteKeyDisposition = 'passthrough' | 'close' | 'contain';
 
 const INTERNAL_ERROR_CODE_RE = /^[a-z0-9]+(?:_[a-z0-9]+)+$/i;
 
+export function canOpenPaletteWithCmdK(
+  pathname: string | null | undefined,
+  hasSettingsSearchInput: boolean = false,
+): boolean {
+  const normalizedPath = normalizePathname(pathname);
+  if (normalizedPath === '/pos') {
+    return false;
+  }
+  if (normalizedPath === '/settings' && hasSettingsSearchInput) {
+    return false;
+  }
+  return true;
+}
+
+export function formatCommandPaletteShortcutBadge(
+  pathname: string | null | undefined,
+  isMac: boolean,
+  hasSettingsSearchInput: boolean = false,
+): string {
+  if (!canOpenPaletteWithCmdK(pathname, hasSettingsSearchInput)) {
+    return isMac ? '⌘J' : 'Ctrl+J';
+  }
+  return isMac ? '⌘K / ⌘J' : 'Ctrl+K / Ctrl+J';
+}
+
 /**
  * Determines whether a keydown event should open or close the Global Command Palette.
  *
@@ -61,7 +86,10 @@ export function matchCommandPaletteShortcut(
     if (normalizedPath === '/pos') {
       return null;
     }
-    if (!context.isOpen && normalizedPath === '/settings' && context.hasSettingsSearchInput) {
+    if (
+      !context.isOpen &&
+      !canOpenPaletteWithCmdK(normalizedPath, Boolean(context.hasSettingsSearchInput))
+    ) {
       return null;
     }
     if (!context.isOpen && context.hasBlockingDialog) {

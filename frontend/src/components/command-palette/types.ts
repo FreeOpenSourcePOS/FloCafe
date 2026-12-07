@@ -37,7 +37,6 @@ export type CommandPaletteActionId =
   | 'open-ai-assistant'
   | 'start-page-tour'
   | 'open-day-close'
-  | 'open-shifts'
   | 'open-kds-window';
 
 export interface CommandPaletteItem {

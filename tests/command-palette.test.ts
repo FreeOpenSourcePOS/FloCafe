@@ -16,7 +16,9 @@ import {
   type CommandPaletteTranslators,
 } from '../frontend/src/components/command-palette/catalog';
 import {
+  canOpenPaletteWithCmdK,
   captureFocusTarget,
+  formatCommandPaletteShortcutBadge,
   matchCommandPaletteShortcut,
   resolveCommandPaletteActionError,
   resolveOpenPaletteKeyDisposition,
@@ -51,7 +53,6 @@ function createTranslators(locale: string): CommandPaletteTranslators {
     nav: ns('nav'),
     settings: ns('settings'),
     pos: ns('pos'),
-    dashboard: ns('dashboard'),
     tour: ns('tour'),
     common: ns('common'),
     settingsMap: {
@@ -231,8 +232,12 @@ const arTranslators = createTranslators('ar');
     'cashier sees lock-terminal action',
   );
   assert.ok(
-    cashierResult.items.some((item) => item.actionId === 'open-shifts'),
-    'cashier with shift permissions sees open-shifts fallback action',
+    !cashierResult.items.some((item) => item.actionId === 'open-day-close'),
+    'cashier without dashboard/reports/day-close permissions must not see open-day-close',
+  );
+  assert.ok(
+    !cashierResult.items.some((item) => item.id === 'action-open-shifts'),
+    'removed no-op open-shifts action must not be present',
   );
   assert.ok(
     !cashierResult.items.some((item) => item.actionId === 'toggle-theme'),
@@ -536,6 +541,21 @@ const arTranslators = createTranslators('ar');
 
   const resolvedOpen = resolveShortcutContext('/settings', true, fakeDoc);
   assert.equal(resolvedOpen.hasBlockingDialog, false);
+
+  // Shortcut badge reflects Cmd/Ctrl+K deferral on /pos and /settings with inline search
+  assert.equal(canOpenPaletteWithCmdK('/pos', false), false);
+  assert.equal(canOpenPaletteWithCmdK('/pos/', false), false);
+  assert.equal(canOpenPaletteWithCmdK('/settings', true), false);
+  assert.equal(canOpenPaletteWithCmdK('/settings/', true), false);
+  assert.equal(canOpenPaletteWithCmdK('/settings', false), true);
+  assert.equal(canOpenPaletteWithCmdK('/dashboard', false), true);
+
+  assert.equal(formatCommandPaletteShortcutBadge('/pos', true, false), '⌘J');
+  assert.equal(formatCommandPaletteShortcutBadge('/pos', false, false), 'Ctrl+J');
+  assert.equal(formatCommandPaletteShortcutBadge('/settings', true, true), '⌘J');
+  assert.equal(formatCommandPaletteShortcutBadge('/settings/', false, true), 'Ctrl+J');
+  assert.equal(formatCommandPaletteShortcutBadge('/settings', true, false), '⌘K / ⌘J');
+  assert.equal(formatCommandPaletteShortcutBadge('/dashboard', false, false), 'Ctrl+K / Ctrl+J');
 
   // Open-palette keydown disposition contains POS/barcode keys, closes on toggle, passes Escape to Radix
   assert.equal(

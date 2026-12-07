@@ -86,7 +86,6 @@ export interface CommandPaletteTranslators {
   nav: SimpleTranslateFn;
   settings: SimpleTranslateFn;
   pos: SimpleTranslateFn;
-  dashboard: SimpleTranslateFn;
   tour: SimpleTranslateFn;
   common: SimpleTranslateFn;
   settingsMap: SettingsTranslatorMap;
@@ -322,18 +321,6 @@ const ACTION_DEFINITIONS: readonly ActionDefinition[] = [
       tenantCan(ctx.tenant, 'dashboard.view') &&
       tenantCan(ctx.tenant, 'reports.view') &&
       tenantCan(ctx.tenant, 'cash.day-close'),
-  },
-  {
-    id: 'action-open-shifts',
-    actionId: 'open-shifts',
-    icon: 'shift',
-    getTitle: (t) => t.dashboard('openShift'),
-    getSubtitle: (t) => t.commandPalette('actionDayCloseDesc'),
-    keywords: ['shift', 'shifts', 'open shift', 'close shift', 'cash drawer', 'register shift'],
-    isVisible: (ctx) =>
-      !tenantCan(ctx.tenant, 'dashboard.view') &&
-      tenantCan(ctx.tenant, 'pos.use') &&
-      (tenantCan(ctx.tenant, 'cash.shifts.open') || tenantCan(ctx.tenant, 'cash.shifts.close')),
   },
   {
     id: 'action-open-kds-window',

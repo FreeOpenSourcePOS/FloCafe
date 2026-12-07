@@ -390,7 +390,8 @@ export function generateBillHtml(
       formatNumberForTenant(Number(value) || 0, tenant.country, { digits: tenant.number_digits }),
     );
   const safeLogo =
-    header?.logo && /^data:image\/(?:png|jpe?g|webp|gif);base64,[a-z0-9+/=\s]+$/i.test(header.logo)
+    header?.logo &&
+    /^data:image\/(?:png|jpe?g|webp|gif|avif|bmp);base64,[a-z0-9+/=\s]+$/i.test(header.logo)
       ? header.logo
       : null;
 

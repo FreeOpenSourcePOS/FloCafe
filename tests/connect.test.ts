@@ -19,16 +19,27 @@ let serverPort = 0;
 class TestWebSocket extends realWs.WebSocket {
   constructor(url: string, options?: any) {
     TestWebSocket.options.push(options);
-    const { lookup: _lookup, ...rest } = options ?? {};
-    super(url.replace(/^wss:\/\/[^/]+/, `ws://127.0.0.1:${serverPort}`), rest);
+    const { lookup, ...rest } = options ?? {};
+    const targetHost = TestWebSocket.passthroughLookup ? 'localhost' : '127.0.0.1';
+    super(
+      url.replace(/^wss:\/\/[^/]+/, `ws://${targetHost}:${serverPort}`),
+      TestWebSocket.passthroughLookup ? { ...rest, lookup } : rest,
+    );
     TestWebSocket.requested.push(url);
   }
   static requested: string[] = [];
   static options: any[] = [];
+  static passthroughLookup = false;
 }
 
 const enrolCalls: { origin: string; body: any; options: any }[] = [];
-let enrolMode: 'ok' | 'capped' | 'oversized' | 'private_dns' = 'ok';
+let enrolMode:
+  | 'ok'
+  | 'capped'
+  | 'oversized'
+  | 'oversized_valid_prefix'
+  | 'exact_limit'
+  | 'private_dns' = 'ok';
 let enrolCount = 0;
 let oversizedDestroyed = false;
 let privateLookupError: Error | null = null;
@@ -60,13 +71,41 @@ function mockHttpsRequest(urlInput: any, options: any, callback: any) {
         enrolCalls.push({ origin: url.origin, body: JSON.parse(rawBody), options });
         const res = new EventEmitter() as any;
         res.destroy = () => {
-          if (enrolMode === 'oversized') oversizedDestroyed = true;
+          if (enrolMode === 'oversized' || enrolMode === 'oversized_valid_prefix') {
+            oversizedDestroyed = true;
+          }
         };
         if (enrolMode === 'oversized') {
           res.statusCode = 201;
           res.headers = {};
           callback(res);
           res.emit('data', Buffer.alloc(16 * 1024, 65));
+          return;
+        }
+        if (enrolMode === 'oversized_valid_prefix') {
+          const storeId = require('crypto').randomBytes(12).toString('hex');
+          const prefix = JSON.stringify({
+            store_id: storeId,
+            credential: `flo_cn_${storeId}_${require('crypto').randomBytes(32).toString('base64url')}`,
+          });
+          res.statusCode = 201;
+          res.headers = {};
+          callback(res);
+          res.emit('data', Buffer.from(prefix.padEnd(8 * 1024 + 1, ' ')));
+          return;
+        }
+        if (enrolMode === 'exact_limit') {
+          enrolCount += 1;
+          const storeId = require('crypto').randomBytes(12).toString('hex');
+          const body = JSON.stringify({
+            store_id: storeId,
+            credential: `flo_cn_${storeId}_${require('crypto').randomBytes(32).toString('base64url')}`,
+          }).padEnd(8 * 1024, ' ');
+          res.statusCode = 201;
+          res.headers = {};
+          callback(res);
+          res.emit('data', Buffer.from(body));
+          res.emit('end');
           return;
         }
         if (enrolMode === 'capped') {
@@ -1753,8 +1792,139 @@ async function main() {
       true,
       'oversized enrollment response stream is destroyed at the byte limit',
     );
+
+    // Valid-looking 201 JSON prefix padded beyond MAX_REPLY_BYTES must be rejected without saving.
+    enroll.clearEnrollFailure();
+    oversizedDestroyed = false;
+    enrolMode = 'oversized_valid_prefix';
+    let prefixErr: any = null;
+    try {
+      await enroll.enrollNow();
+    } catch (err) {
+      prefixErr = err;
+    }
+    assertEqualOrThrow(
+      prefixErr?.code,
+      'enroll_failed',
+      'valid-looking 201 prefix exceeding MAX_REPLY_BYTES is rejected',
+    );
+    assertEqualOrThrow(
+      oversizedDestroyed,
+      true,
+      'oversized valid-prefix response stream is destroyed',
+    );
+    assertEqualOrThrow(
+      credential.readCredential(),
+      null,
+      'oversized valid-prefix reply never persists a credential',
+    );
+
+    // Complete 201 reply of exactly MAX_REPLY_BYTES succeeds on normal end.
+    enroll.clearEnrollFailure();
+    enrolMode = 'exact_limit';
+    await enroll.enrollNow();
+    assertOrThrow(
+      credential.readCredential()?.origin === 'https://ssrf-check.example.com',
+      'complete enrollment reply at exactly MAX_REPLY_BYTES succeeds',
+    );
+
+    // Real WebSocket handshake enforces publicLookup before opening a TCP socket.
+    const connectionsBefore = server.connections;
+    TestWebSocket.passthroughLookup = true;
+    try {
+      connectConnector.settingsChanged();
+      await until(
+        'real WebSocket lookup rejects loopback target',
+        () => connectConnector.status().last_error === 'unreachable',
+        3000,
+      );
+      assertEqualOrThrow(
+        server.connections,
+        connectionsBefore,
+        'WebSocket handshake blocked by publicLookup never reaches loopback server',
+      );
+    } finally {
+      TestWebSocket.passthroughLookup = false;
+    }
+
+    // Disallowed saved server URL after upgrade fails closed: no silent fallback to connect.flo.best,
+    // and existing credential + pairing keys remain intact until the owner chooses a valid server.
+    const legacyStoreId = hex(12);
+    const legacyCred = {
+      storeId: legacyStoreId,
+      credential: `flo_cn_${legacyStoreId}_${randomBytes(32).toString('base64url')}`,
+      origin: 'https://legacy.internal',
+    };
+    credential.saveCredential(legacyCred);
+    credential.writeKeys({
+      storeId: legacyStoreId,
+      devices: {
+        '0123456789abcdef': { k: b64u(randomBytes(32)), keyId: 'aaaaaaaaaaa', at: Date.now() },
+      },
+      pending: {},
+    });
+    db_.upsertSettings({
+      connect_enabled: '1',
+      connect_server_url: 'https://legacy.internal',
+      connect_store_id: legacyStoreId,
+      connect_enrolled_origin: 'https://legacy.internal',
+    });
+    const enrolsBeforeLegacy = enrolCalls.length;
+    const connsBeforeLegacy = server.connections;
+    enroll.clearEnrollFailure();
+    connectConnector.settingsChanged();
+    await sleep(150);
+    const legacyStatus = connectConnector.status();
+    assertEqualOrThrow(
+      legacyStatus.connection,
+      'disconnected',
+      'disallowed saved URL stays disconnected',
+    );
+    assertEqualOrThrow(
+      legacyStatus.server_url,
+      'https://legacy.internal',
+      'disallowed saved URL is not replaced with default hosted origin',
+    );
+    assertEqualOrThrow(
+      legacyStatus.last_error,
+      'invalid_server_url',
+      'disallowed saved URL surfaces invalid_server_url',
+    );
+    assertEqualOrThrow(
+      enrolCalls.length,
+      enrolsBeforeLegacy,
+      'disallowed saved URL triggers no enrollment to connect.flo.best',
+    );
+    assertEqualOrThrow(
+      server.connections,
+      connsBeforeLegacy,
+      'disallowed saved URL opens no WebSocket connection',
+    );
+    let legacyEnrollErr: any = null;
+    try {
+      await enroll.enrollNow();
+    } catch (err) {
+      legacyEnrollErr = err;
+    }
+    assertEqualOrThrow(
+      legacyEnrollErr?.code,
+      'invalid_server_url',
+      'enrollNow refuses disallowed saved URL',
+    );
+    assertEqualOrThrow(
+      credential.readCredential()?.credential,
+      legacyCred.credential,
+      'existing credential is preserved when saved URL is disallowed',
+    );
+    assertOrThrow(
+      Boolean(credential.readKeys(legacyStoreId).devices['0123456789abcdef']),
+      'existing pairing keys are preserved when saved URL is disallowed',
+    );
+
     enrolMode = 'ok';
     enroll.clearEnrollFailure();
+    credential.deleteCredential();
+    credential.deleteKeys();
     db_.upsertSettings({ connect_enabled: '0', connect_server_url: '' });
   }
 

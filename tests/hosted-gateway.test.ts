@@ -778,12 +778,71 @@ async function main() {
     assertEqualOrThrow(mixedDns.detail, 'cname_missing', 'mixed records fail pointing check');
 
     const purePublicDns = await checkDns(probeStore, cfg, {
-      resolveCname: async () => [],
+      resolveCname: async () => {
+        throw new Error('ENODATA');
+      },
       resolveTxt: async () => [['flo-verify=verify-tok-1']],
       resolve4: async () => ['93.184.216.34'],
-      resolve6: async () => [],
+      resolve6: async () => {
+        throw new Error('ENODATA');
+      },
     });
-    assertEqualOrThrow(purePublicDns.state, 'ok', 'pure gateway public IP record passes checkDns');
+    assertEqualOrThrow(
+      purePublicDns.state,
+      'ok',
+      'IPv4-only gateway public IP record with ENODATA on AAAA passes checkDns',
+    );
+
+    const wrongCnameDns = await checkDns(probeStore, cfg, {
+      resolveCname: async () => ['other.example.test'],
+      resolveTxt: async () => [['flo-verify=verify-tok-1']],
+      resolve4: async () => ['93.184.216.34'],
+      resolve6: async () => {
+        throw new Error('ENODATA');
+      },
+    });
+    assertEqualOrThrow(
+      wrongCnameDns.state,
+      'failed',
+      'non-matching CNAME does not fall back to GATEWAY_PUBLIC_IPS',
+    );
+    assertEqualOrThrow(
+      wrongCnameDns.detail,
+      'cname_missing',
+      'non-matching CNAME reports cname_missing',
+    );
+
+    const transientV6Dns = await checkDns(probeStore, cfg, {
+      resolveCname: async () => {
+        throw new Error('ENODATA');
+      },
+      resolveTxt: async () => [['flo-verify=verify-tok-1']],
+      resolve4: async () => ['93.184.216.34'],
+      resolve6: async () => {
+        throw Object.assign(new Error('queryAaaa ETIMEOUT'), { code: 'ETIMEOUT' });
+      },
+    });
+    assertEqualOrThrow(
+      transientV6Dns.state,
+      'failed',
+      'transient AAAA DNS failure fails closed instead of accepting partial A-only answer',
+    );
+
+    const transientCnameDns = await checkDns(probeStore, cfg, {
+      resolveCname: async () => {
+        throw Object.assign(new Error('queryCname ESERVFAIL'), { code: 'ESERVFAIL' });
+      },
+      resolveTxt: async () => [['flo-verify=verify-tok-1']],
+      resolve4: async () => ['93.184.216.34'],
+      resolve6: async () => {
+        throw new Error('ENODATA');
+      },
+    });
+    assertEqualOrThrow(
+      transientCnameDns.state,
+      'failed',
+      'transient CNAME DNS failure fails closed instead of falling back to public IPs',
+    );
 
     for (const privateAddr of [
       '127.0.0.1',

@@ -32,6 +32,7 @@ export class EnrollError extends Error {
     readonly code:
       | 'offline_mode'
       | 'not_enabled'
+      | 'invalid_server_url'
       | 'secure_storage_unavailable'
       | 'unreachable'
       | 'update_required'
@@ -113,26 +114,45 @@ async function request(origin: string, name: string): Promise<EnrollReply> {
           const finish = () => {
             if (settled) return;
             settled = true;
-            const raw = Buffer.concat(chunks, Math.min(received, MAX_REPLY_BYTES)).toString('utf8');
+            const raw = Buffer.concat(chunks, received).toString('utf8');
             resolve({
               status: res.statusCode ?? 0,
               retryAfterHeader: retryHeader,
-              text: raw.slice(0, MAX_REPLY_BYTES),
+              text: raw,
             });
+          };
+          const failOversized = () => {
+            if (settled) return;
+            settled = true;
+            const code = res.statusCode ?? 0;
+            const wait = retryAfter(retryHeader);
+            res.destroy();
+            if (code === 426) {
+              reject(new EnrollError('update_required', 'Please update FloCafe', RETRY_MAX_MS));
+            } else if (code === 429) {
+              reject(new EnrollError('rate_limited', 'Too many attempts', wait));
+            } else {
+              reject(
+                new EnrollError('enroll_failed', 'The server did not enroll this store', wait),
+              );
+            }
           };
           res.on('data', (chunk: Buffer) => {
             if (settled) return;
-            const remaining = MAX_REPLY_BYTES - received;
-            if (remaining > 0) {
-              chunks.push(chunk.length > remaining ? chunk.subarray(0, remaining) : chunk);
-            }
             received += chunk.length;
-            if (received >= MAX_REPLY_BYTES) {
-              finish();
-              res.destroy();
+            if (received > MAX_REPLY_BYTES) {
+              failOversized();
+              return;
             }
+            chunks.push(chunk);
           });
           res.on('end', finish);
+          res.on('close', () => {
+            if (!settled) {
+              settled = true;
+              reject(new Error('connect_response_truncated'));
+            }
+          });
           res.on('error', () => {
             if (!settled) {
               settled = true;
@@ -144,7 +164,8 @@ async function request(origin: string, name: string): Promise<EnrollReply> {
       req.on('error', reject);
       req.end(payload);
     }));
-  } catch {
+  } catch (error) {
+    if (error instanceof EnrollError) throw error;
     throw new EnrollError('unreachable', 'The FloConnect server could not be reached');
   }
   let parsed: { error?: { code?: string } } | null = null;
@@ -188,6 +209,12 @@ export function enrollNow(): Promise<void> {
       }
       const settings = readConnectSettings();
       if (!settings.enabled) throw new EnrollError('not_enabled', 'FloConnect is off');
+      if (settings.serverUrlInvalid) {
+        throw new EnrollError(
+          'invalid_server_url',
+          'The saved FloConnect server address is not valid',
+        );
+      }
       if (!secureStorageAvailable()) {
         throw new EnrollError(
           'secure_storage_unavailable',
@@ -210,7 +237,7 @@ export function enrollNow(): Promise<void> {
       withTxn(() => saveConnectEnrollment(reply.store_id, origin));
       failure = null;
     } catch (error) {
-      if (error instanceof EnrollError) {
+      if (error instanceof EnrollError && error.code !== 'invalid_server_url') {
         failure = {
           code: error.code,
           retryAt: Date.now() + error.retryAfterMs,

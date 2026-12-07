@@ -205,6 +205,7 @@ export class ConnectConnector {
     if (isOfflineMode()) return 'offline_mode';
     const settings = readConnectSettings();
     if (!settings.enabled) return 'disabled';
+    if (settings.serverUrlInvalid) return 'disconnected';
     if (!secureStorageAvailable()) return 'secure_storage_unavailable';
     const stop = readConnectStop();
     if (stop && stop.version === app.getVersion()) {
@@ -234,10 +235,12 @@ export class ConnectConnector {
       server_url: settings.serverUrl,
       default_server_url: 'https://connect.flo.best',
       store_id: settings.storeId,
-      last_error:
-        this.lastError ?? (connection === 'not_enrolled' ? (failure?.code ?? null) : null),
-      retry_at:
-        connection === 'update_required' || connection === 'blocked'
+      last_error: settings.serverUrlInvalid
+        ? 'invalid_server_url'
+        : (this.lastError ?? (connection === 'not_enrolled' ? (failure?.code ?? null) : null)),
+      retry_at: settings.serverUrlInvalid
+        ? null
+        : connection === 'update_required' || connection === 'blocked'
           ? (stop?.until ?? null)
           : connection === 'not_enrolled'
             ? (failure?.retryAt ?? null)

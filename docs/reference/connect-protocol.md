@@ -48,6 +48,9 @@ The default server is `DEFAULT_SERVER_ORIGIN` in `shared/connect-protocol.ts`. T
 another address in Settings → Mobile Access → Advanced. `normalizeServerUrl()` accepts only a bare
 `https` origin: no credentials, path, query or fragment, no IP literal, and no `localhost`,
 `.local`, `.internal`, or single-label host. Any other value is refused with `invalid_server_url`.
+If an existing saved URL becomes disallowed after an upgrade, FloConnect stays disconnected with
+`last_error: "invalid_server_url"` without enrolling at `DEFAULT_SERVER_ORIGIN` or wiping existing
+credentials until the owner selects a valid server.
 
 ## Pairing
 

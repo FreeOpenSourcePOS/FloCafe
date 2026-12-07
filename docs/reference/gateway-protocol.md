@@ -63,10 +63,11 @@ These go to the gateway's own host, `GATEWAY_HOST`. On any other host they answe
 
 `dns` and `tls` are `unknown`, `pending`, `ok` or `failed`. The gateway is the authority on both.
 
-**Domain checks.** The domain is `ok` when every CNAME points to the gateway host (or, when
-`GATEWAY_PUBLIC_IPS` is configured, every A/AAAA address is listed in `GATEWAY_PUBLIC_IPS`) and a
-TXT record at `_flo-verify.<domain>` equals `flo-verify=<token>`. The TLS check opens a real TLS
-connection to the domain only after confirming every resolved address is public (and pinned to
+**Domain checks.** The domain is `ok` when every CNAME points to the gateway host (or, when no
+CNAME exists and `GATEWAY_PUBLIC_IPS` is configured, both A and AAAA lookups complete without
+transient error and every returned address is listed in `GATEWAY_PUBLIC_IPS`) and a TXT record at
+`_flo-verify.<domain>` equals `flo-verify=<token>`. The TLS check opens a real TLS connection to
+the domain only after confirming every resolved address is public (and pinned to
 `GATEWAY_PUBLIC_IPS` when DNS matched via public IPs) and requires a trusted certificate. `detail`
 is `no_records`, `cname_missing`, `txt_missing` or `tls_pending`.
 

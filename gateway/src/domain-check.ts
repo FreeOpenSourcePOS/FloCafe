@@ -2,6 +2,11 @@ import dns from 'node:dns';
 import net from 'node:net';
 import tls from 'node:tls';
 import type { CheckState } from '../../shared/gateway-protocol';
+import {
+  createPublicAddressChecker,
+  createPublicLookupGuard,
+  type LookupAddressEntry,
+} from '../../shared/public-address';
 import type { GatewayConfig } from './config';
 import type { StoreRecord } from './store';
 
@@ -23,75 +28,37 @@ export type DomainChecks = {
 export const systemResolver: Resolver = dns.promises;
 
 const bare = (name: string) => name.replace(/\.$/, '').toLowerCase();
+const NO_RECORD_CODES = new Set(['ENODATA', 'ENOTFOUND', 'NODATA', 'NOTFOUND']);
 
-const blockedAddresses = new net.BlockList();
-for (const [network, prefix] of [
-  ['0.0.0.0', 8],
-  ['10.0.0.0', 8],
-  ['100.64.0.0', 10],
-  ['127.0.0.0', 8],
-  ['169.254.0.0', 16],
-  ['172.16.0.0', 12],
-  ['192.0.0.0', 24],
-  ['192.0.2.0', 24],
-  ['192.88.99.0', 24],
-  ['192.168.0.0', 16],
-  ['198.18.0.0', 15],
-  ['198.51.100.0', 24],
-  ['203.0.113.0', 24],
-  ['224.0.0.0', 4],
-  ['240.0.0.0', 4],
-] as const) {
-  blockedAddresses.addSubnet(network, prefix, 'ipv4');
-}
-const globalUnicast = new net.BlockList();
-globalUnicast.addSubnet('2000::', 3, 'ipv6');
-for (const [network, prefix] of [
-  ['2001::', 23],
-  ['2001:db8::', 32],
-  ['2002::', 16],
-  ['3fff::', 20],
-] as const) {
-  blockedAddresses.addSubnet(network, prefix, 'ipv6');
-}
-
-export function isPublicProbeAddress(address: string): boolean {
-  const family = net.isIP(address);
-  if (family === 4) return !blockedAddresses.check(address, 'ipv4');
-  if (family === 6) {
-    return globalUnicast.check(address, 'ipv6') && !blockedAddresses.check(address, 'ipv6');
-  }
-  return false;
-}
+export const isPublicProbeAddress = createPublicAddressChecker({
+  createBlockList: () => new net.BlockList(),
+  isIP: net.isIP,
+});
 
 /** Rejects non-public addresses (and unpinned IPs when provided) before opening a TLS probe. */
 export function createSafeTlsLookup(allowedIps?: readonly string[]): net.LookupFunction {
-  const pinned = allowedIps && allowedIps.length > 0 ? new Set(allowedIps) : null;
-  return (hostname, options, callback) => {
-    dns.lookup(hostname, { ...options, all: true }, (error, addresses) => {
-      if (error) return callback(error, '', 0);
-      if (
-        addresses.length === 0 ||
-        addresses.some(
-          (entry) =>
-            !isPublicProbeAddress(entry.address) || (pinned !== null && !pinned.has(entry.address)),
-        )
-      ) {
-        return callback(new Error('TLS probe target resolved to a disallowed address'), '', 0);
-      }
-      if (options.all) {
-        return (callback as (e: null, a: dns.LookupAddress[]) => void)(null, addresses);
-      }
-      callback(null, addresses[0].address, addresses[0].family);
-    });
-  };
+  return createPublicLookupGuard({
+    lookup: (hostname, options, cb) =>
+      dns.lookup(hostname, options as dns.LookupAllOptions, (err, addresses) =>
+        cb(err, addresses as LookupAddressEntry[]),
+      ),
+    isPublicAddress: isPublicProbeAddress,
+    allowedIps,
+    createError: () => new Error('TLS probe target resolved to a disallowed address'),
+  }) as net.LookupFunction;
 }
 
-async function attempt<T>(run: () => Promise<T>, fallback: T): Promise<T> {
+function isNoRecordDnsError(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  if (typeof code === 'string' && NO_RECORD_CODES.has(code.toUpperCase())) return true;
+  return error instanceof Error && NO_RECORD_CODES.has(error.message.trim().toUpperCase());
+}
+
+async function resolveRecords<T>(run: () => Promise<T[]>): Promise<{ ok: boolean; records: T[] }> {
   try {
-    return await run();
-  } catch {
-    return fallback;
+    return { ok: true, records: await run() };
+  } catch (error) {
+    return isNoRecordDnsError(error) ? { ok: true, records: [] } : { ok: false, records: [] };
   }
 }
 
@@ -101,23 +68,27 @@ export async function checkDns(
   config: GatewayConfig,
   resolver: Resolver,
 ): Promise<{ state: CheckState; detail: string | null; matchedViaPublicIps?: boolean }> {
-  const cnames = await attempt(() => resolver.resolveCname(store.domain), [] as string[]);
-  let pointed = cnames.length > 0 && cnames.every((value) => bare(value) === config.host);
+  const cnameLookup = await resolveRecords(() => resolver.resolveCname(store.domain));
+  let pointed = false;
   let matchedViaPublicIps = false;
-  if (!pointed && config.publicIps.length > 0) {
-    const addresses = [
-      ...(await attempt(() => resolver.resolve4(store.domain), [] as string[])),
-      ...(await attempt(() => resolver.resolve6(store.domain), [] as string[])),
-    ];
-    pointed =
-      addresses.length > 0 && addresses.every((address) => config.publicIps.includes(address));
-    matchedViaPublicIps = pointed;
+  if (cnameLookup.ok && cnameLookup.records.length > 0) {
+    pointed = cnameLookup.records.every((value) => bare(value) === config.host);
+  } else if (cnameLookup.ok && config.publicIps.length > 0) {
+    const [v4Lookup, v6Lookup] = await Promise.all([
+      resolveRecords(() => resolver.resolve4(store.domain)),
+      resolveRecords(() => resolver.resolve6(store.domain)),
+    ]);
+    if (v4Lookup.ok && v6Lookup.ok) {
+      const addresses = [...v4Lookup.records, ...v6Lookup.records];
+      pointed =
+        addresses.length > 0 && addresses.every((address) => config.publicIps.includes(address));
+      matchedViaPublicIps = pointed;
+    }
   }
-  const records = await attempt(
-    () => resolver.resolveTxt(`_flo-verify.${store.domain}`),
-    [] as string[][],
-  );
-  const published = records.some((chunks) => chunks.join('') === `flo-verify=${store.txt_token}`);
+  const txtLookup = await resolveRecords(() => resolver.resolveTxt(`_flo-verify.${store.domain}`));
+  const published =
+    txtLookup.ok &&
+    txtLookup.records.some((chunks) => chunks.join('') === `flo-verify=${store.txt_token}`);
   if (pointed && published) return { state: 'ok', detail: null, matchedViaPublicIps };
   if (!pointed && !published) return { state: 'failed', detail: 'no_records' };
   return { state: 'failed', detail: pointed ? 'txt_missing' : 'cname_missing' };

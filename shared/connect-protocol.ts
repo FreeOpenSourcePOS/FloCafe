@@ -553,9 +553,8 @@ export type ServerUrlResult =
     };
 
 /**
- * Accepts only a bare `https` origin: no userinfo, path, query or fragment, no IP literal,
- * and no `localhost`, `.local`, `.internal`, or single-label host. Returns the normalised
- * origin (lower-case host, default port dropped).
+ * Accepts only a bare public `https` origin (no userinfo, path, query, fragment, IP literal, or
+ * local/internal host) and returns the normalised origin (lower-case host, default port dropped).
  */
 export function normalizeServerUrl(input: string): ServerUrlResult {
   const raw = input.trim();

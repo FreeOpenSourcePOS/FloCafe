@@ -2255,6 +2255,24 @@ async function run() {
       'generateBillHtml rejects non-raster SVG data URLs in receiptLogo',
       !xssHtml.includes('data:image/svg+xml'),
     );
+    for (const [label, rasterLogo] of [
+      ['AVIF', 'data:image/avif;base64,AAAAIGZ0eXBhdmlm'],
+      ['BMP', 'data:image/bmp;base64,Qk0eAAAAAAAAABoAAAAMAAAAAQABAAEAGAAAAP8A'],
+    ] as const) {
+      const rasterHtml = generateBillHtml(
+        testIranBill,
+        { business_name: 'Security Test Cafe', currency: 'USD', country: 'US', timezone: 'UTC' },
+        {
+          language: 'en',
+          showLogo: true,
+          receiptLogo: rasterLogo,
+        },
+      );
+      assert(
+        `generateBillHtml preserves saved ${label} raster logo data URL`,
+        rasterHtml.includes(`src="${rasterLogo}"`),
+      );
+    }
   }
 
   console.log(`\n==================================================`);

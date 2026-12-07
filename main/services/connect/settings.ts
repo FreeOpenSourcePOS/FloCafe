@@ -14,18 +14,23 @@ export type ConnectStop = { until: number; code: 'update_required' | 'blocked'; 
 
 export type ConnectSettings = {
   enabled: boolean;
-  /** The normalised origin the owner chose; the default when none was saved. */
+  /** The normalised origin the owner chose, the default when unset, or the disallowed saved URL. */
   serverUrl: string;
+  /** True when a non-empty saved URL is rejected by `normalizeServerUrl`. */
+  serverUrlInvalid: boolean;
   storeId: string | null;
   /** The origin that minted the stored credential. */
   enrolledOrigin: string | null;
 };
 
 export function readConnectSettings(): ConnectSettings {
-  const saved = normalizeServerUrl(getSettingValue(KEYS.serverUrl) ?? '');
+  const rawServerUrl = (getSettingValue(KEYS.serverUrl) ?? '').trim();
+  const saved = rawServerUrl ? normalizeServerUrl(rawServerUrl) : null;
+  const serverUrlInvalid = saved !== null && !saved.ok;
   return {
     enabled: getSettingValue(KEYS.enabled) === '1',
-    serverUrl: saved.ok ? saved.origin : DEFAULT_SERVER_ORIGIN,
+    serverUrl: !rawServerUrl ? DEFAULT_SERVER_ORIGIN : saved?.ok ? saved.origin : rawServerUrl,
+    serverUrlInvalid,
     storeId: getSettingValue(KEYS.storeId) || null,
     enrolledOrigin: getSettingValue(KEYS.enrolledOrigin) || null,
   };

@@ -575,7 +575,6 @@ function classifyErrorCode(
   const hasTransportNetworkSignal =
     hasExactCode('err_network') ||
     hasCode((c) => c.startsWith('network.')) ||
-    (domain !== 'print' && hasCode((c) => NETWORK_TRANSPORT_CODES.has(c))) ||
     /\b(?:failed to fetch|load failed)\b/i.test(text);
   if (
     !hasHttpResponse &&

@@ -600,6 +600,57 @@ const classificationCases: Array<{
     expectedCode: 'network.offline',
     expectedActionType: 'retry',
   },
+  {
+    label: 'Direct socket ETIMEDOUT to port 9100 without domain classifies as print.tcp_timeout',
+    input: Object.assign(new Error('connect ETIMEDOUT 192.168.1.50:9100'), { code: 'ETIMEDOUT' }),
+    expectedCode: 'print.tcp_timeout',
+    expectedActionType: 'open-printer-test',
+  },
+  {
+    label: 'Direct ETIMEDOUT with network printer facts without domain classifies as print.tcp_timeout',
+    input: { code: 'ETIMEDOUT', failure_class: 'timeout', connection_type: 'network' },
+    expectedCode: 'print.tcp_timeout',
+    expectedActionType: 'open-printer-test',
+  },
+  {
+    label: 'printer_tcp_timeout wrapping ETIMEDOUT cause classifies as print.tcp_timeout',
+    input: {
+      code: 'printer_tcp_timeout',
+      message: 'Printer timed out',
+      cause: Object.assign(new Error('connect ETIMEDOUT'), { code: 'ETIMEDOUT' }),
+    },
+    expectedCode: 'print.tcp_timeout',
+    expectedActionType: 'open-printer-test',
+  },
+  {
+    label: 'print.network_failed wrapping EHOSTUNREACH cause classifies as print.offline',
+    input: {
+      code: 'print.network_failed',
+      message: 'Printer unreachable',
+      cause: Object.assign(new Error('connect EHOSTUNREACH'), { code: 'EHOSTUNREACH' }),
+    },
+    expectedCode: 'print.offline',
+    expectedActionType: 'open-printer-test',
+  },
+  {
+    label: 'backup.write_failed wrapping EPIPE cause classifies as backup.failed',
+    input: {
+      code: 'backup.write_failed',
+      message: 'Backup write interrupted',
+      cause: Object.assign(new Error('write EPIPE'), { code: 'EPIPE' }),
+    },
+    expectedCode: 'backup.failed',
+    expectedActionType: 'open-settings',
+    expectedTab: 'data',
+  },
+  {
+    label: 'Generic non-printer ECONNREFUSED without HTTP response classifies as network.offline',
+    input: Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:3001'), {
+      code: 'ECONNREFUSED',
+    }),
+    expectedCode: 'network.offline',
+    expectedActionType: 'retry',
+  },
 ];
 
 for (const tc of classificationCases) {

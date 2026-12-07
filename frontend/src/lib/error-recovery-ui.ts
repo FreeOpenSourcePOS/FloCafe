@@ -5,8 +5,9 @@
 import { createElement } from 'react';
 import toast from 'react-hot-toast';
 import type { Tenant } from '@/lib/types';
+import { getCachedMessages } from '@/lib/i18n/loader';
 import { tenantCan } from '@/lib/permissions';
-import type { PermissionId } from '@shared/permissions';
+import { SETTINGS_PAGE_ENTRY_PERMISSIONS, type PermissionId } from '@shared/permissions';
 import {
   ERROR_RECOVERY_ACTION_LABEL_KEYS,
   resolveErrorRecovery,
@@ -14,6 +15,7 @@ import {
   type ErrorRecoveryActionLabelKey,
   type ErrorRecoveryCode,
   type ErrorRecoveryMessageKey,
+  type ErrorRecoverySettingsTab,
   type ResolveErrorRecoveryOptions,
 } from '@shared/error-recovery';
 
@@ -22,7 +24,6 @@ export type ErrorRecoveryScopedKey = ErrorRecoveryMessageKey extends `errorRecov
   : never;
 
 export type ErrorRecoveryScopedTranslator = (key: ErrorRecoveryScopedKey) => string;
-export type ErrorRecoveryRootTranslator = (key: ErrorRecoveryMessageKey) => string;
 
 export interface RouterLike {
   push: (href: string) => void;
@@ -46,141 +47,23 @@ export interface ErrorRecoveryView {
 
 export interface ErrorRecoveryUiOptions extends ResolveErrorRecoveryOptions {
   tenant?: Tenant | null;
-  t?: ErrorRecoveryScopedTranslator | ErrorRecoveryRootTranslator;
-  tScope?: 'errorRecovery' | 'root';
+  t?: ErrorRecoveryScopedTranslator;
   router?: RouterLike | null;
-  onNavigate?: (href: string) => void;
   onRetry?: () => void | Promise<void>;
   toastId?: string;
   duration?: number;
 }
 
-const DEFAULT_MESSAGES: Record<ErrorRecoveryMessageKey, string> = {
-  'errorRecovery.actions.openSettings': 'Open Settings',
-  'errorRecovery.actions.openPrinterTest': 'Open Printer Test',
-  'errorRecovery.actions.openDiagnostics': 'Open Diagnostics',
-  'errorRecovery.actions.retry': 'Retry',
-  'errorRecovery.dbLocked.title': 'Database is temporarily busy',
-  'errorRecovery.dbLocked.cause':
-    'Another operation is currently writing to the local store database.',
-  'errorRecovery.dbLocked.nextStep':
-    'Wait a few seconds and try again. If this keeps happening, check Diagnostics.',
-  'errorRecovery.dbDiskFull.title': 'Device storage is full',
-  'errorRecovery.dbDiskFull.cause':
-    'The local database could not save changes because the disk has no free space.',
-  'errorRecovery.dbDiskFull.nextStep':
-    'Free up disk space on this device, then open Backup & Data settings to check database health.',
-  'errorRecovery.backupPinMissing.title': 'Master PIN required for backups',
-  'errorRecovery.backupPinMissing.cause':
-    'No Master PIN is set on this device yet to protect database backups.',
-  'errorRecovery.backupPinMissing.nextStep':
-    'Set a 4-digit Master PIN in Backup & Data settings, then run the backup again.',
-  'errorRecovery.backupPinInvalid.title': 'Master PIN was not accepted',
-  'errorRecovery.backupPinInvalid.cause':
-    'The entered Master PIN was incorrect or temporarily locked after too many attempts.',
-  'errorRecovery.backupPinInvalid.nextStep':
-    'Check your 4-digit Master PIN and try again, or wait before retrying if locked.',
-  'errorRecovery.backupFailed.title': 'Backup could not be completed',
-  'errorRecovery.backupFailed.cause': 'FloCafe could not finish writing the backup file.',
-  'errorRecovery.backupFailed.nextStep':
-    'Verify disk space and folder permissions, then try again or open Backup & Data settings.',
-  'errorRecovery.printTcpTimeout.title': 'Printer did not respond in time',
-  'errorRecovery.printTcpTimeout.cause':
-    'The network printer timed out before accepting the print job.',
-  'errorRecovery.printTcpTimeout.nextStep':
-    'Check that the printer is powered on and on the same network, then run a printer test.',
-  'errorRecovery.printWebusbPermissionRevoked.title': 'USB printer permission is needed',
-  'errorRecovery.printWebusbPermissionRevoked.cause':
-    'Browser access to the USB printer was revoked, denied, or the device was unplugged.',
-  'errorRecovery.printWebusbPermissionRevoked.nextStep':
-    'Reconnect the USB printer and grant access again in Printer settings.',
-  'errorRecovery.printOffline.title': 'Printer is unavailable',
-  'errorRecovery.printOffline.cause':
-    'The configured printer could not complete the print or cash drawer request.',
-  'errorRecovery.printOffline.nextStep':
-    'Check the printer power, paper, and cable connection, then test the printer.',
-  'errorRecovery.tlsCertMismatch.title': 'Local HTTPS certificate mismatch',
-  'errorRecovery.tlsCertMismatch.cause':
-    "The device does not trust the store's local network TLS certificate or its address changed.",
-  'errorRecovery.tlsCertMismatch.nextStep':
-    'Open Mobile Access settings to verify or reinstall the local network certificate.',
-  'errorRecovery.whatsappSessionExpired.title': 'WhatsApp session expired',
-  'errorRecovery.whatsappSessionExpired.cause':
-    'The linked WhatsApp account was logged out or disconnected.',
-  'errorRecovery.whatsappSessionExpired.nextStep':
-    'Open WhatsApp settings and scan a new QR code to reconnect.',
-  'errorRecovery.updateSignatureInvalid.title': 'Update verification failed',
-  'errorRecovery.updateSignatureInvalid.cause':
-    'The downloaded app update did not pass signature or integrity verification.',
-  'errorRecovery.updateSignatureInvalid.nextStep':
-    'Do not install this package. Open Diagnostics to inspect the update log and retry later.',
-  'errorRecovery.updateNetworkFailed.title': 'Could not check for updates',
-  'errorRecovery.updateNetworkFailed.cause':
-    'FloCafe could not reach the update server over the network.',
-  'errorRecovery.updateNetworkFailed.nextStep':
-    'Check your internet connection and try checking for updates again.',
-  'errorRecovery.offlineModeActive.title': 'Offline mode is enabled',
-  'errorRecovery.offlineModeActive.cause':
-    'This feature needs an internet connection, which is currently disabled in Offline mode.',
-  'errorRecovery.offlineModeActive.nextStep':
-    'Turn off Offline mode in Privacy settings if you want to use online features.',
-  'errorRecovery.networkOffline.title': 'Connection unavailable',
-  'errorRecovery.networkOffline.cause':
-    'FloCafe could not reach the local server or required network service.',
-  'errorRecovery.networkOffline.nextStep':
-    'Check your network connection and server status, then try again.',
-  'errorRecovery.unknown.title': 'Action could not be completed',
-  'errorRecovery.unknown.cause': 'An unexpected error interrupted this operation.',
-  'errorRecovery.unknown.nextStep':
-    'Try again. If the problem continues, open Diagnostics for details.',
-};
-
-// Mirrors AuthGuard.tsx /settings entry permissions so deep-links never bounce to a fallback route.
-const SETTINGS_PAGE_ENTRY_PERMISSIONS: readonly PermissionId[] = [
-  'settings.view',
-  'settings.manage',
-  'tax-packs.view-test',
-  'tax-configuration.manage',
-  'tax-packs.manage',
-  'printers.manage',
-  'print-templates.view',
-  'print-templates.manage',
-  'payment-methods.manage',
-  'cloud.manage',
-  'cloud.account.manage',
-  'google-drive.manage',
-  'dropbox.manage',
-  'database.manage',
-  'mobile-access.manage',
-  'kitchen.stations.manage',
-  'whatsapp.manage',
-];
-
-const SETTINGS_TAB_REQUIRED_PERMISSION: Record<string, PermissionId> = {
+const SETTINGS_TAB_REQUIRED_PERMISSION: Record<ErrorRecoverySettingsTab, PermissionId> = {
   data: 'database.manage',
   'receipts-printers': 'printers.manage',
   'mobile-access': 'mobile-access.manage',
   whatsapp: 'whatsapp.manage',
   privacy: 'offline-mode.manage',
-  tax: 'tax-configuration.manage',
-  ai: 'ai.manage',
-  integrations: 'integrations.manage',
-  demo: 'demo-mode.manage',
-  'kitchen-stations': 'kitchen.stations.manage',
-  payments: 'payment-methods.manage',
 };
 
-export function normalizeSettingsTab(tab: string): string {
-  const trimmed = tab.trim();
-  if (trimmed === 'database') return 'data';
-  if (trimmed === 'printers') return 'receipts-printers';
-  if (trimmed === 'general' || trimmed === 'orderflow') return 'store';
-  return trimmed || 'store';
-}
-
-export function requiredPermissionForSettingsTab(tab: string): PermissionId {
-  const normalized = normalizeSettingsTab(tab);
-  return SETTINGS_TAB_REQUIRED_PERMISSION[normalized] ?? 'settings.manage';
+export function requiredPermissionForSettingsTab(tab: ErrorRecoverySettingsTab): PermissionId {
+  return SETTINGS_TAB_REQUIRED_PERMISSION[tab] ?? 'settings.manage';
 }
 
 function canOpenSettingsPage(tenant: Tenant | null | undefined): boolean {
@@ -188,13 +71,23 @@ function canOpenSettingsPage(tenant: Tenant | null | undefined): boolean {
   return SETTINGS_PAGE_ENTRY_PERMISSIONS.some((permission) => tenantCan(tenant, permission));
 }
 
-function buildSettingsHref(tab: string, action?: string): string {
-  const normalized = normalizeSettingsTab(tab);
-  const query = new URLSearchParams({ tab: normalized });
+function buildSettingsHref(tab: ErrorRecoverySettingsTab, action?: string): string {
+  const query = new URLSearchParams({ tab });
   if (action && action.trim()) {
     query.set('action', action.trim());
   }
   return `/settings?${query.toString()}`;
+}
+
+function lookupEnglishFallback(key: ErrorRecoveryMessageKey): string {
+  const messages = getCachedMessages('en');
+  if (!messages) return '';
+  let node: unknown = messages;
+  for (const part of key.split('.')) {
+    if (node === null || typeof node !== 'object') return '';
+    node = (node as Record<string, unknown>)[part];
+  }
+  return typeof node === 'string' ? node : '';
 }
 
 /**
@@ -253,22 +146,20 @@ export function resolvePermittedRecoveryAction(
 
 function translateRecoveryKey(
   key: ErrorRecoveryMessageKey,
-  t?: ErrorRecoveryScopedTranslator | ErrorRecoveryRootTranslator,
-  tScope: 'errorRecovery' | 'root' = 'errorRecovery',
+  t?: ErrorRecoveryScopedTranslator,
 ): string {
-  if (!t) return DEFAULT_MESSAGES[key];
-
-  try {
-    if (tScope === 'root') {
-      const value = (t as ErrorRecoveryRootTranslator)(key);
-      return value && value !== key ? value : DEFAULT_MESSAGES[key];
+  const scopedKey = key.slice('errorRecovery.'.length) as ErrorRecoveryScopedKey;
+  if (t) {
+    try {
+      const value = t(scopedKey);
+      if (value && value !== scopedKey && value !== key) {
+        return value;
+      }
+    } catch {
+      // Fall through to bundled English message.
     }
-    const scopedKey = key.slice('errorRecovery.'.length) as ErrorRecoveryScopedKey;
-    const value = (t as ErrorRecoveryScopedTranslator)(scopedKey);
-    return value && value !== scopedKey && value !== key ? value : DEFAULT_MESSAGES[key];
-  } catch {
-    return DEFAULT_MESSAGES[key];
   }
+  return lookupEnglishFallback(key);
 }
 
 /** Builds a localized, plain-language view model usable by both toasts and inline banners. */
@@ -285,23 +176,18 @@ export function formatErrorRecoveryView(
   });
 
   const hasRetryHandler = typeof options?.onRetry === 'function';
-  const hasNavigationHandler =
-    typeof options?.onNavigate === 'function' || typeof options?.router?.push === 'function';
+  const hasNavigationHandler = typeof options?.router?.push === 'function';
 
   const permittedAction = resolvePermittedRecoveryAction(resolved.recoveryAction, options?.tenant, {
     hasRetryHandler,
-    hasNavigationHandler:
-      options?.onNavigate !== undefined || options?.router !== undefined
-        ? hasNavigationHandler
-        : undefined,
+    hasNavigationHandler: options?.router !== undefined ? hasNavigationHandler : undefined,
   });
 
-  const tScope = options?.tScope ?? 'errorRecovery';
-  const title = translateRecoveryKey(resolved.titleKey, options?.t, tScope);
-  const cause = translateRecoveryKey(resolved.causeKey, options?.t, tScope);
-  const nextStep = translateRecoveryKey(resolved.nextStepKey, options?.t, tScope);
+  const title = translateRecoveryKey(resolved.titleKey, options?.t);
+  const cause = translateRecoveryKey(resolved.causeKey, options?.t);
+  const nextStep = translateRecoveryKey(resolved.nextStepKey, options?.t);
   const actionLabel = permittedAction
-    ? translateRecoveryKey(permittedAction.labelKey, options?.t, tScope)
+    ? translateRecoveryKey(permittedAction.labelKey, options?.t)
     : null;
 
   return {
@@ -320,7 +206,6 @@ export function executePermittedRecoveryAction(
   permitted: PermittedRecoveryAction | null,
   handlers: {
     router?: RouterLike | null;
-    onNavigate?: (href: string) => void;
     onRetry?: () => void | Promise<void>;
   },
 ): boolean {
@@ -330,16 +215,9 @@ export function executePermittedRecoveryAction(
     void handlers.onRetry();
     return true;
   }
-  if (!permitted.href) return false;
-  if (typeof handlers.onNavigate === 'function') {
-    handlers.onNavigate(permitted.href);
-    return true;
-  }
-  if (typeof handlers.router?.push === 'function') {
-    handlers.router.push(permitted.href);
-    return true;
-  }
-  return false;
+  if (!permitted.href || typeof handlers.router?.push !== 'function') return false;
+  handlers.router.push(permitted.href);
+  return true;
 }
 
 /**
@@ -356,11 +234,7 @@ export function showErrorRecoveryToast(
     view.actionLabel !== null &&
     (view.action.action.type === 'retry'
       ? typeof options?.onRetry === 'function'
-      : Boolean(
-          view.action.href &&
-          (typeof options?.onNavigate === 'function' ||
-            typeof options?.router?.push === 'function'),
-        ));
+      : Boolean(view.action.href && typeof options?.router?.push === 'function'));
 
   const duration = options?.duration ?? (canInvokeAction ? 7000 : 5500);
   const toastOptions = {
@@ -397,7 +271,6 @@ export function showErrorRecoveryToast(
                     toast.dismiss?.(toastInstance.id);
                     executePermittedRecoveryAction(view.action, {
                       router: options?.router,
-                      onNavigate: options?.onNavigate,
                       onRetry: options?.onRetry,
                     });
                   },

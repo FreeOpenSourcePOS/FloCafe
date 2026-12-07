@@ -31,6 +31,9 @@ export default function MenuActionHandler() {
     toast.loading(tBackup('creating'), { id: 'backup' });
     try {
       const result = await window.electronAPI.backupDatabase(pin);
+      // Only offer toast retry when no Master PIN was supplied; when MasterPinPrompt is open,
+      // re-submitting through the modal avoids replaying a wrong PIN or closing over plaintext PINs.
+      const retryBackup = pin ? undefined : () => void runBackup('');
       if (result.success) {
         toast.success(tBackup('savedTo', { path: result.path ?? '' }));
       } else if (result.error !== 'Cancelled') {
@@ -39,7 +42,7 @@ export default function MenuActionHandler() {
           tenant: useAuthStore.getState().currentTenant,
           router,
           t: tErrorRecovery,
-          onRetry: () => void runBackup(pin),
+          onRetry: retryBackup,
           toastId: 'backup-error',
         });
       }
@@ -50,7 +53,7 @@ export default function MenuActionHandler() {
         tenant: useAuthStore.getState().currentTenant,
         router,
         t: tErrorRecovery,
-        onRetry: () => void runBackup(pin),
+        onRetry: pin ? undefined : () => void runBackup(''),
         toastId: 'backup-error',
       });
       return { success: false, error: view.title };

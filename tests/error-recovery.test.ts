@@ -57,7 +57,6 @@ const {
 const {
   executePermittedRecoveryAction,
   formatErrorRecoveryView,
-  normalizeSettingsTab,
   requiredPermissionForSettingsTab,
   resolvePermittedRecoveryAction,
   showErrorRecoveryToast,
@@ -170,10 +169,34 @@ const classificationCases: Array<{
     expectedActionType: 'retry',
   },
   {
-    label: 'SQLite busy_or_locked structured payload',
-    input: { response: { status: 503, data: { failure_class: 'busy_or_locked' } } },
+    label: 'SQLite nested structuredOperationFailure busy_or_locked payload',
+    input: {
+      response: {
+        status: 500,
+        data: {
+          error: 'Internal server error',
+          correlation_id: '123e4567-e89b-42d3-a456-426614174000',
+          facts: { failure_class: 'busy_or_locked' },
+        },
+      },
+    },
     expectedCode: 'db.locked',
     expectedActionType: 'retry',
+  },
+  {
+    label: 'SQLite nested structuredOperationFailure disk_full payload',
+    input: {
+      response: {
+        status: 500,
+        data: {
+          error: 'Internal server error',
+          facts: { failure_class: 'disk_full' },
+        },
+      },
+    },
+    expectedCode: 'db.disk_full',
+    expectedActionType: 'open-settings',
+    expectedTab: 'data',
   },
   {
     label: 'SQLite SQLITE_FULL / disk_full payload',
@@ -190,6 +213,15 @@ const classificationCases: Array<{
     expectedCode: 'db.disk_full',
     expectedActionType: 'open-settings',
     expectedTab: 'data',
+  },
+  {
+    label: 'Unrecognized SQLite error in db domain falls back to unknown (Diagnostics)',
+    input: Object.assign(new Error('SQLITE_CORRUPT: database disk image is malformed'), {
+      code: 'SQLITE_CORRUPT',
+    }),
+    options: { domain: 'db' },
+    expectedCode: 'unknown',
+    expectedActionType: 'open-diagnostics',
   },
   {
     label: 'Backup Master PIN missing message',
@@ -219,14 +251,13 @@ const classificationCases: Array<{
     expectedTab: 'data',
   },
   {
-    label: 'Printer TCP timeout via Axios 502 failure_class',
+    label: 'Printer TCP timeout via Axios 502 nested facts',
     input: {
       response: {
         status: 502,
         data: {
           error: 'Network error: connect ETIMEDOUT 192.168.1.50:9100',
-          failure_class: 'timeout',
-          connection_type: 'network',
+          facts: { failure_class: 'timeout', connection_type: 'network' },
         },
       },
     },
@@ -243,8 +274,34 @@ const classificationCases: Array<{
     expectedTab: 'receipts-printers',
   },
   {
-    label: 'WebUSB configured device missing message',
+    label: 'WebUSB configured device missing message from StatusBar',
     input: new Error('WebUSB printer action is missing its configured printer.'),
+    options: { domain: 'print' },
+    expectedCode: 'print.webusb_permission_revoked',
+    expectedActionType: 'open-settings',
+    expectedTab: 'receipts-printers',
+  },
+  {
+    label: 'WebUSB configured device mismatch from PrinterService.printToConfiguredDevice',
+    input: new Error('Configured WebUSB printer does not match one available device.'),
+    options: { domain: 'print' },
+    expectedCode: 'print.webusb_permission_revoked',
+    expectedActionType: 'open-settings',
+    expectedTab: 'receipts-printers',
+  },
+  {
+    label: 'WebUSB permissions policy string from PrinterService.connect',
+    input:
+      'USB device selection failed: Access to the feature "usb" is disallowed by permissions policy.',
+    options: { domain: 'print' },
+    expectedCode: 'print.webusb_permission_revoked',
+    expectedActionType: 'open-settings',
+    expectedTab: 'receipts-printers',
+  },
+  {
+    label: 'WebUSB user gesture permission string from PrinterService.connect',
+    input:
+      'USB device selection failed: Must be handling a user gesture to show a permission request.',
     options: { domain: 'print' },
     expectedCode: 'print.webusb_permission_revoked',
     expectedActionType: 'open-settings',
@@ -258,6 +315,24 @@ const classificationCases: Array<{
     options: { domain: 'print' },
     expectedCode: 'print.offline',
     expectedActionType: 'open-printer-test',
+  },
+  {
+    label: 'HTTP 409 business rejection in print domain does not misfire as print.offline',
+    input: {
+      response: { status: 409, data: { error: 'open_cash_shift_required' } },
+    },
+    options: { domain: 'print' },
+    expectedCode: 'unknown',
+    expectedActionType: 'open-diagnostics',
+  },
+  {
+    label: 'HTTP 403 authorization rejection in print domain does not misfire as print.offline',
+    input: {
+      response: { status: 403, data: { error: 'Forbidden' } },
+    },
+    options: { domain: 'print' },
+    expectedCode: 'unknown',
+    expectedActionType: 'open-diagnostics',
   },
   {
     label: 'LAN TLS certificate mismatch via ERR_CERT code',
@@ -274,19 +349,44 @@ const classificationCases: Array<{
     expectedTab: 'mobile-access',
   },
   {
-    label: 'WhatsApp session expired via 401 in whatsapp domain',
-    input: { response: { status: 401, data: { error: 'Unauthorized' } } },
+    label: 'WhatsApp 503 not_connected payload in whatsapp domain',
+    input: {
+      response: { status: 503, data: { reason: 'not_connected', error: 'WhatsApp not connected' } },
+    },
     options: { domain: 'whatsapp' },
     expectedCode: 'whatsapp.session_expired',
     expectedActionType: 'open-settings',
     expectedTab: 'whatsapp',
   },
   {
-    label: 'WhatsApp logged out payload',
+    label: 'WhatsApp status lastErrorReason logged_out payload',
+    input: { lastErrorReason: 'logged_out', lastError: 'Logged out. Reconnect to continue.' },
+    options: { domain: 'whatsapp' },
+    expectedCode: 'whatsapp.session_expired',
+    expectedActionType: 'open-settings',
+    expectedTab: 'whatsapp',
+  },
+  {
+    label: 'WhatsApp logged out code payload',
     input: { code: 'whatsapp_logged_out', error: 'WhatsApp logged out' },
     expectedCode: 'whatsapp.session_expired',
     expectedActionType: 'open-settings',
     expectedTab: 'whatsapp',
+  },
+  {
+    label:
+      'HTTP 401 POS JWT auth failure on whatsapp route does not misfire as whatsapp.session_expired',
+    input: { response: { status: 401, data: { error: 'Unauthorized' } } },
+    options: { domain: 'whatsapp' },
+    expectedCode: 'unknown',
+    expectedActionType: 'open-diagnostics',
+  },
+  {
+    label: 'Non-session whatsapp.invalid_phone code does not misfire as whatsapp.session_expired',
+    input: { code: 'whatsapp.invalid_phone', error: 'Invalid phone number' },
+    options: { domain: 'whatsapp' },
+    expectedCode: 'unknown',
+    expectedActionType: 'open-diagnostics',
   },
   {
     label: 'Update signature invalid',
@@ -392,6 +492,14 @@ for (const weirdInput of [
   }
 }
 
+// Also verify English fallback works when no translator is supplied (via en.json cache)
+const fallbackView = formatErrorRecoveryView('db.locked', { tenant: OWNER_TENANT });
+assertEqualOrThrow(
+  fallbackView.title,
+  lookupMessage('errorRecovery.dbLocked.title'),
+  'omitted translator falls back to bundled en.json message',
+);
+
 const validUuid = '123e4567-e89b-42d3-a456-426614174000';
 const withCorrelation = resolveErrorRecovery({
   code: 'backup.failed',
@@ -404,21 +512,15 @@ assertEqualOrThrow(
 );
 
 // 4. Permission gating via tenantCan() suppresses forbidden Settings / route actions
-assertEqualOrThrow(normalizeSettingsTab('database'), 'data', 'database alias normalizes to data');
 assertEqualOrThrow(
-  normalizeSettingsTab('printers'),
-  'receipts-printers',
-  'printers alias normalizes to receipts-printers',
-);
-assertEqualOrThrow(
-  requiredPermissionForSettingsTab('database'),
+  requiredPermissionForSettingsTab('data'),
   'database.manage',
-  'database tab requires database.manage',
+  'data tab requires database.manage',
 );
 assertEqualOrThrow(
-  requiredPermissionForSettingsTab('printers'),
+  requiredPermissionForSettingsTab('receipts-printers'),
   'printers.manage',
-  'printers tab requires printers.manage',
+  'receipts-printers tab requires printers.manage',
 );
 
 // Owner gets deep-links to settings, printer-test, and diagnostics

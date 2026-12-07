@@ -40,35 +40,11 @@ export type FloErrorCode =
   | `network.${string}`;
 
 export type ErrorRecoverySettingsTab =
-  | 'store'
-  | 'receipts-printers'
-  | 'printers'
-  | 'payments'
-  | 'sounds'
-  | 'demo'
-  | 'integrations'
-  | 'ai'
-  | 'appearance'
-  | 'tax'
-  | 'pos'
-  | 'kitchen-stations'
-  | 'kds'
-  | 'server-app'
-  | 'whatsapp'
-  | 'qr-menu'
-  | 'online-ordering'
-  | 'counters'
-  | 'customers'
-  | 'loyalty'
-  | 'discounts'
-  | 'mobile-access'
   | 'data'
-  | 'database'
-  | 'account'
-  | 'privacy'
-  | 'updates'
-  | 'about'
-  | (string & {});
+  | 'receipts-printers'
+  | 'mobile-access'
+  | 'whatsapp'
+  | 'privacy';
 
 export type ErrorRecoveryAction =
   | {
@@ -372,9 +348,25 @@ function extractSignals(errorOrCode: unknown): ExtractedErrorSignals {
 
   const response = asRecord(record.response);
   const data = asRecord(response?.data);
+  const dataFacts = asRecord(data?.facts);
+  const recordFacts = asRecord(record.facts);
   const causeObj = asRecord(record.cause);
 
-  for (const candidate of [data?.code, data?.reason, record.code, record.reason, causeObj?.code]) {
+  for (const candidate of [
+    data?.code,
+    data?.reason,
+    data?.lastErrorReason,
+    data?.last_error_reason,
+    dataFacts?.code,
+    dataFacts?.reason,
+    record.code,
+    record.reason,
+    record.lastErrorReason,
+    record.last_error_reason,
+    recordFacts?.code,
+    recordFacts?.reason,
+    causeObj?.code,
+  ]) {
     const str = readString(candidate);
     if (str) codes.push(str);
   }
@@ -384,18 +376,32 @@ function extractSignals(errorOrCode: unknown): ExtractedErrorSignals {
     data?.error,
     data?.detail,
     data?.message,
+    data?.lastError,
     record.error,
     record.detail,
     record.message,
+    record.lastError,
     causeObj?.message,
   ]) {
     const str = readString(candidate);
     if (str) texts.push(str.split('\n', 1)[0] ?? str);
   }
 
-  const failureClass = readString(data?.failure_class) ?? readString(record.failure_class);
-  const cause = readString(data?.cause) ?? readString(record.cause);
-  const connectionType = readString(data?.connection_type) ?? readString(record.connection_type);
+  const failureClass =
+    readString(data?.failure_class) ??
+    readString(dataFacts?.failure_class) ??
+    readString(record.failure_class) ??
+    readString(recordFacts?.failure_class);
+  const cause =
+    readString(data?.cause) ??
+    readString(dataFacts?.cause) ??
+    readString(record.cause) ??
+    readString(recordFacts?.cause);
+  const connectionType =
+    readString(data?.connection_type) ??
+    readString(dataFacts?.connection_type) ??
+    readString(record.connection_type) ??
+    readString(recordFacts?.connection_type);
   const errorName = readString(record.name);
   const status =
     typeof response?.status === 'number'
@@ -501,12 +507,19 @@ function classifyErrorCode(
     return 'tls.cert_mismatch';
   }
 
-  // 6. WhatsApp session expired / logged out.
+  // 6. WhatsApp session expired / logged out / disconnected.
+  // Note: HTTP 401 on /api/whatsapp/* is POS staff JWT auth, not a WhatsApp session expiry.
   if (
     hasExactCode('whatsapp_logged_out') ||
     hasExactCode('whatsapp_session_expired') ||
-    hasCode((c) => c.startsWith('whatsapp.')) ||
-    (domain === 'whatsapp' && (status === 401 || hasExactCode('session_expired'))) ||
+    hasExactCode('whatsapp.logged_out') ||
+    hasExactCode('whatsapp.disconnected') ||
+    (domain === 'whatsapp' &&
+      (hasExactCode('logged_out') ||
+        hasExactCode('not_connected') ||
+        hasExactCode('session_expired'))) ||
+    ((hasExactCode('logged_out') || /logged out\.?\s*reconnect/i.test(text)) &&
+      (domain === 'whatsapp' || /\bwhatsapp\b/i.test(text))) ||
     /whatsapp.*(?:session expired|logged out|disconnected|re-?link|scan qr)|(?:session expired|logged out).*whatsapp/i.test(
       text,
     )
@@ -536,13 +549,13 @@ function classifyErrorCode(
     return 'update.network_failed';
   }
 
-  // 8. WebUSB permission revoked / access denied.
+  // 8. WebUSB permission revoked / access denied / configured device unavailable.
   const mentionsUsbOrPrinter = /\b(?:webusb|usb|printer)\b/i.test(text);
   if (
     hasExactCode('webusb_permission_revoked') ||
     ((errorName === 'SecurityError' || errorName === 'NotAllowedError') &&
       (domain === 'print' || mentionsUsbOrPrinter || /access denied|permission/i.test(text))) ||
-    /webusb.*(?:permission|denied|revoked|missing its configured printer)|usb.*(?:permission revoked|access denied)|(?:permission|access) (?:was )?(?:revoked|denied).*(?:usb|printer)/i.test(
+    /configured webusb printer does not match one available device|webusb.*(?:permission|denied|revoked|missing its configured printer)|usb device selection failed:.*(?:permission|disallowed|denied|revoked|user gesture|not allowed)|usb.*(?:permission revoked|access denied|disallowed by permissions policy)|(?:permission|access) (?:was )?(?:revoked|denied).*(?:usb|printer)/i.test(
       text,
     )
   ) {
@@ -575,13 +588,15 @@ function classifyErrorCode(
   }
 
   // 11. Printer offline / queue / hardware failures.
+  // Never misclassify HTTP 4xx auth/business rejections (e.g. 409 open_cash_shift_required) as printer offline.
+  const isClientHttpRejection = status !== null && status >= 400 && status < 500;
   if (
     hasCode((c) => c.startsWith('print.') || c.startsWith('printer.')) ||
     (failureClass !== null &&
       PRINT_FAILURE_CLASSES.has(failureClass) &&
       (domain === 'print' || connectionType !== null || cause !== null || mentionsUsbOrPrinter)) ||
     (cause !== null && PRINT_FAILURE_CAUSES.has(cause)) ||
-    domain === 'print'
+    (domain === 'print' && !isClientHttpRejection)
   ) {
     return 'print.offline';
   }
@@ -602,9 +617,8 @@ function classifyErrorCode(
     return 'network.offline';
   }
 
-  // 14. Domain prefix fallback for other known domains.
+  // 14. Domain prefix fallback for domains with unambiguous defaults.
   if (domain === 'tls') return 'tls.cert_mismatch';
-  if (domain === 'db') return 'db.locked';
   if (domain === 'update') return 'update.network_failed';
   if (domain === 'network') return 'network.offline';
 

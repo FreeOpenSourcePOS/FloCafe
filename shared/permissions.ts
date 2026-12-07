@@ -705,3 +705,24 @@ export function permissionDefaultAllows(permissionId: PermissionId, role: Role):
   const definition = PERMISSION_BY_ID.get(permissionId);
   return definition ? (definition.defaultRoles as readonly Role[]).includes(role) : false;
 }
+
+/** Permissions that grant access to the `/settings` route shell. */
+export const SETTINGS_PAGE_ENTRY_PERMISSIONS: readonly PermissionId[] = [
+  'settings.view',
+  'settings.manage',
+  'tax-packs.view-test',
+  'tax-configuration.manage',
+  'tax-packs.manage',
+  'printers.manage',
+  'print-templates.view',
+  'print-templates.manage',
+  'payment-methods.manage',
+  'cloud.manage',
+  'cloud.account.manage',
+  'google-drive.manage',
+  'dropbox.manage',
+  'database.manage',
+  'mobile-access.manage',
+  'kitchen.stations.manage',
+  'whatsapp.manage',
+];

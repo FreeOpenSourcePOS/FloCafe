@@ -7,6 +7,7 @@ import { useAuthStore } from '@/store/auth';
 import api from '@/lib/api';
 import { showPrintLanguageLoadErrorsToast } from '@/lib/printer/warnings-toast';
 import { tenantCan } from '@/lib/permissions';
+import { SETTINGS_PAGE_ENTRY_PERMISSIONS } from '@shared/permissions';
 import { clearStaleBodyPointerEvents, normalizePathname } from '@/lib/utils';
 import type { Tenant } from '@/lib/types';
 
@@ -231,27 +232,7 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
           tenantCan(currentTenant, 'authorization.manage'));
       const canOpenSettings =
         pathname === '/settings' &&
-        [
-          'settings.view',
-          'settings.manage',
-          'tax-packs.view-test',
-          'tax-configuration.manage',
-          'tax-packs.manage',
-          'printers.manage',
-          'print-templates.view',
-          'print-templates.manage',
-          'payment-methods.manage',
-          'cloud.manage',
-          'cloud.account.manage',
-          'google-drive.manage',
-          'dropbox.manage',
-          'database.manage',
-          'mobile-access.manage',
-          'kitchen.stations.manage',
-          'whatsapp.manage',
-        ].some((permission) =>
-          tenantCan(currentTenant, permission as import('@shared/permissions').PermissionId),
-        );
+        SETTINGS_PAGE_ENTRY_PERMISSIONS.some((permission) => tenantCan(currentTenant, permission));
       if (
         (pagePermission && !tenantCan(currentTenant, pagePermission[1])) ||
         (pathname === '/staff' && !canOpenStaff) ||

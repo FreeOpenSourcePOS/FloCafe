@@ -4,6 +4,10 @@ import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
 import { MANUAL_QR_KINDS, type ManualQrKind } from '@shared/channel-orders';
+import {
+  SettingsSectionCard,
+  SettingsSectionHeader,
+} from '@/components/settings/SettingsSectionCard';
 import { Toggle } from '@/components/settings/Toggle';
 import { INPUT_CLASS, errorMessage } from '@/components/settings/integrations/shared';
 import { Button } from '@/components/ui/button';
@@ -110,14 +114,12 @@ export function ManualPaymentMethodsCard({ isActive }: { isActive: boolean }) {
 
   const field = 'block space-y-1';
   return (
-    <section
+    <SettingsSectionCard
+      as="section"
       data-tour="settings-manual-payments"
-      className="space-y-4 rounded-xl border border-border bg-card p-6 text-sm"
+      className="space-y-4 text-sm"
     >
-      <div>
-        <h2 className="font-semibold text-foreground">{t('manualTitle')}</h2>
-        <p className="text-muted-foreground">{t('manualHint')}</p>
-      </div>
+      <SettingsSectionHeader title={t('manualTitle')} description={t('manualHint')} />
 
       {methods.length === 0 && editing === null && (
         <p className="text-muted-foreground">{t('manualEmpty')}</p>
@@ -239,6 +241,6 @@ export function ManualPaymentMethodsCard({ isActive }: { isActive: boolean }) {
           </div>
         </div>
       )}
-    </section>
+    </SettingsSectionCard>
   );
 }

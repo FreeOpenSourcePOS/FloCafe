@@ -6,6 +6,10 @@ import { useTranslations, useLocale } from 'use-intl';
 import { getThermalPreviewDataUrl, processReceiptLogoFile } from '@/lib/printer/logo-processor';
 import { Ltr } from '@/components/layout/Ltr';
 import { Toggle } from '@/components/settings/Toggle';
+import {
+  SettingsSectionCard,
+  SettingsSectionHeader,
+} from '@/components/settings/SettingsSectionCard';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
 import { LocalePreferencesPanel } from '@/components/settings/LocalePreferencesPanel';
 import { OnboardingReplayCard } from '@/components/onboarding/OnboardingReplayCard';
@@ -192,19 +196,19 @@ export function GeneralSettingsTab({
   return (
     <SettingsTabShell>
       {/* Store Details - editable for admin, readonly otherwise */}
-      <div
-        data-setting-section="store-details"
-        className="lg:col-span-2 bg-card rounded-xl border border-border p-6"
-      >
-        <div className="flex items-center gap-2 mb-4">
-          <Building2 size={20} className="text-muted-foreground" />
-          <h2 className="font-semibold text-foreground">{t('storeDetails')}</h2>
-          {!isAdmin && (
-            <span className="ms-auto flex items-center gap-1 text-xs text-muted-foreground">
-              <Lock size={12} /> {t('adminOnly')}
-            </span>
-          )}
-        </div>
+      <SettingsSectionCard data-setting-section="store-details">
+        <SettingsSectionHeader
+          icon={<Building2 size={20} />}
+          title={t('storeDetails')}
+          className="mb-4"
+          actions={
+            !isAdmin ? (
+              <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                <Lock size={12} /> {t('adminOnly')}
+              </span>
+            ) : undefined
+          }
+        />
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
@@ -692,22 +696,22 @@ export function GeneralSettingsTab({
             )}
           </div>
         </div>
-      </div>
+      </SettingsSectionCard>
 
       {/* Number Formats */}
-      <div
-        data-setting-section="order-number-format"
-        className="bg-card rounded-xl border border-border p-6"
-      >
-        <div className="flex items-center gap-2 mb-4">
-          <Hash size={20} className="text-muted-foreground" />
-          <h2 className="font-semibold text-foreground">{t('orderNumberFormat')}</h2>
-          {!isAdmin && (
-            <span className="ms-auto flex items-center gap-1 text-xs text-muted-foreground">
-              <Lock size={12} /> {t('adminOnly')}
-            </span>
-          )}
-        </div>
+      <SettingsSectionCard data-setting-section="order-number-format">
+        <SettingsSectionHeader
+          icon={<Hash size={20} />}
+          title={t('orderNumberFormat')}
+          className="mb-4"
+          actions={
+            !isAdmin ? (
+              <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                <Lock size={12} /> {t('adminOnly')}
+              </span>
+            ) : undefined
+          }
+        />
 
         <h3 className="text-sm font-semibold text-foreground mb-3">{t('orderNumbers')}</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -945,17 +949,15 @@ export function GeneralSettingsTab({
             </div>
           )}
         </div>
-      </div>
+      </SettingsSectionCard>
 
       {/* Subscription */}
-      <div
-        data-setting-section="subscription"
-        className="bg-card rounded-xl border border-border p-6"
-      >
-        <div className="flex items-center gap-2 mb-4">
-          <CreditCard size={20} className="text-muted-foreground" />
-          <h2 className="font-semibold text-foreground">{t('subscription')}</h2>
-        </div>
+      <SettingsSectionCard data-setting-section="subscription">
+        <SettingsSectionHeader
+          icon={<CreditCard size={20} />}
+          title={t('subscription')}
+          className="mb-4"
+        />
         <div className="space-y-3">
           <div>
             <p className="text-sm text-muted-foreground">{t('plan')}</p>
@@ -966,8 +968,8 @@ export function GeneralSettingsTab({
             <span
               className={`px-2.5 py-1 rounded-full text-xs font-medium ${
                 currentTenant?.status === 'active'
-                  ? 'bg-green-100 text-green-800'
-                  : 'bg-red-100 text-red-800'
+                  ? 'bg-green-100 text-green-800 dark:bg-green-950/50 dark:text-green-300'
+                  : 'bg-red-100 text-red-800 dark:bg-red-950/50 dark:text-red-300'
               }`}
             >
               {tenantStatusLabel(currentTenant?.status, tCommon)}
@@ -994,7 +996,7 @@ export function GeneralSettingsTab({
                   }
                 });
               }}
-              className="block w-full rounded-md border-border shadow-sm focus:border-brand focus:ring-brand sm:text-sm px-3 py-2 border disabled:bg-muted disabled:opacity-60 disabled:cursor-not-allowed"
+              className="block w-full rounded-md border-border shadow-sm focus:border-brand focus:ring-brand sm:text-sm px-3 py-2 border bg-card disabled:bg-muted disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {SELECTABLE_LANGUAGES.map((lang) => (
                 <option key={lang} value={lang}>
@@ -1004,7 +1006,7 @@ export function GeneralSettingsTab({
             </select>
           </div>
         </div>
-      </div>
+      </SettingsSectionCard>
 
       <OnboardingReplayCard />
     </SettingsTabShell>
@@ -1039,7 +1041,7 @@ function PosHomeViewSettings({
   const label = (view: PosHomeView) =>
     t(view === 'tables' ? 'posHomeViewTables' : 'posHomeViewMenu');
   return (
-    <div className="space-y-3">
+    <div className="md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-4">
       <div>
         <label
           htmlFor={isAdmin ? 'pos-home-view' : undefined}

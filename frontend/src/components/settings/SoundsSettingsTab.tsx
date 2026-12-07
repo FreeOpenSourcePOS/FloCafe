@@ -18,6 +18,10 @@ import {
   type SoundAlertSetting,
   type SoundRecord,
 } from '@shared/sound-alerts';
+import {
+  SettingsSectionCard,
+  SettingsSectionHeader,
+} from '@/components/settings/SettingsSectionCard';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
 import { Toggle } from '@/components/settings/Toggle';
 import { Button } from '@/components/ui/button';
@@ -186,15 +190,14 @@ export default function SoundsSettingsTab({ isActive }: { isActive: boolean }) {
 
   if (!library || !config) {
     return (
-      <SettingsTabShell title={tSounds('title')}>
+      <SettingsTabShell title={tSounds('title')} description={tSounds('hint')}>
         <p className="text-sm text-muted-foreground">{tCommon('loading')}</p>
       </SettingsTabShell>
     );
   }
 
   return (
-    <SettingsTabShell title={tSounds('title')} maxWidth="wide">
-      <p className="text-sm text-muted-foreground">{tSounds('hint')}</p>
+    <SettingsTabShell title={tSounds('title')} description={tSounds('hint')}>
       {broken.length > 0 && (
         <p role="alert" className="rounded-lg border border-amber-500/50 p-3 text-sm">
           {tSounds('brokenWarning', {
@@ -206,8 +209,8 @@ export default function SoundsSettingsTab({ isActive }: { isActive: boolean }) {
         </p>
       )}
 
-      <section className="space-y-3 rounded-xl border border-border bg-card p-4">
-        <h3 className="font-semibold">{tSounds('eventsTitle')}</h3>
+      <SettingsSectionCard as="section" className="space-y-3">
+        <SettingsSectionHeader headingAs="h3" title={tSounds('eventsTitle')} />
         {SOUND_ALERT_KEYS.map((key) => {
           const setting = config[key];
           return (
@@ -291,11 +294,14 @@ export default function SoundsSettingsTab({ isActive }: { isActive: boolean }) {
             {tCommon('save')}
           </Button>
         )}
-      </section>
+      </SettingsSectionCard>
 
-      <section className="space-y-3 rounded-xl border border-border bg-card p-4">
-        <h3 className="font-semibold">{tSounds('libraryTitle')}</h3>
-        <p className="text-sm text-muted-foreground">{tSounds('libraryHint')}</p>
+      <SettingsSectionCard as="section" className="space-y-3">
+        <SettingsSectionHeader
+          headingAs="h3"
+          title={tSounds('libraryTitle')}
+          description={tSounds('libraryHint')}
+        />
         <ul className="divide-y divide-border">
           {library.sounds.map((sound) => (
             <li key={sound.id} className="flex flex-wrap items-center gap-2 py-2">
@@ -425,7 +431,7 @@ export default function SoundsSettingsTab({ isActive }: { isActive: boolean }) {
             )}
           </>
         )}
-      </section>
+      </SettingsSectionCard>
       {ConfirmDialog}
     </SettingsTabShell>
   );

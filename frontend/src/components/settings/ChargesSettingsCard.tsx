@@ -4,6 +4,10 @@ import { useEffect, useState } from 'react';
 import { Percent, Plus, Trash2, Pencil } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import toast from 'react-hot-toast';
+import {
+  SettingsSectionCard,
+  SettingsSectionHeader,
+} from '@/components/settings/SettingsSectionCard';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -247,29 +251,27 @@ export function ChargesSettingsCard({ canManage }: { canManage: boolean }) {
   ) : null;
 
   return (
-    <div
-      data-setting-section="charges-surcharges"
-      className="bg-card rounded-xl border border-border p-6"
-    >
-      <div className="flex items-center justify-between gap-3 mb-1">
-        <div className="flex items-center gap-2">
-          <Percent size={20} className="text-muted-foreground" />
-          <h2 className="font-semibold text-foreground">{t('chargesAndSurcharges')}</h2>
-        </div>
-        {canManage && (
-          <Button
-            size="sm"
-            disabled={loading || !!loadError}
-            onClick={() => {
-              setEditing(emptyForm());
-              setEditingOriginalId(null);
-            }}
-          >
-            <Plus size={14} className="me-1" /> {t('addCharge')}
-          </Button>
-        )}
-      </div>
-      <p className="text-sm text-muted-foreground mb-4">{t('chargesAndSurchargesHint')}</p>
+    <SettingsSectionCard data-setting-section="charges-surcharges">
+      <SettingsSectionHeader
+        icon={<Percent size={20} />}
+        title={t('chargesAndSurcharges')}
+        description={t('chargesAndSurchargesHint')}
+        className="mb-4"
+        actions={
+          canManage ? (
+            <Button
+              size="sm"
+              disabled={loading || !!loadError}
+              onClick={() => {
+                setEditing(emptyForm());
+                setEditingOriginalId(null);
+              }}
+            >
+              <Plus size={14} className="me-1" /> {t('addCharge')}
+            </Button>
+          ) : undefined
+        }
+      />
 
       {!editing && loadErrorNotice}
 
@@ -469,6 +471,6 @@ export function ChargesSettingsCard({ canManage }: { canManage: boolean }) {
         </DialogContent>
       </Dialog>
       {ConfirmDialog}
-    </div>
+    </SettingsSectionCard>
   );
 }

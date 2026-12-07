@@ -5,6 +5,10 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
 import { DEFAULT_GATEWAY_URL, type CheckState, type GatewayStatus } from '@shared/gateway-protocol';
+import {
+  SettingsSectionCard,
+  SettingsSectionHeader,
+} from '@/components/settings/SettingsSectionCard';
 import { Toggle } from '@/components/settings/Toggle';
 import { INPUT_CLASS } from '@/components/settings/integrations/shared';
 import { Button } from '@/components/ui/button';
@@ -372,16 +376,14 @@ export function GatewayCard({
   }
 
   return (
-    <section
+    <SettingsSectionCard
+      as="section"
       data-setting-section="online-ordering-gateway"
-      className="space-y-4 rounded-xl border border-border bg-card p-6 text-sm"
+      className="space-y-4 text-sm"
       data-testid="gateway-card"
     >
-      <div>
-        <h2 className="font-semibold text-foreground">{t('title')}</h2>
-        <p className="text-muted-foreground">{t('hint')}</p>
-      </div>
+      <SettingsSectionHeader title={t('title')} description={t('hint')} />
       {body}
-    </section>
+    </SettingsSectionCard>
   );
 }

@@ -9,6 +9,10 @@ import {
   type ApiKeySummary,
   type IntegrationScope,
 } from '@shared/integrations';
+import {
+  SettingsSectionCard,
+  SettingsSectionHeader,
+} from '@/components/settings/SettingsSectionCard';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/hooks/use-confirm';
 import { useFormatDate } from '@/hooks/useFormatDate';
@@ -83,11 +87,8 @@ export function ApiKeysCard({
   useEffect(() => () => setSecret(null), []);
 
   return (
-    <section className="space-y-4 rounded-xl border border-border bg-card p-6 text-sm">
-      <div>
-        <h3 className="font-semibold text-foreground">{t('keys')}</h3>
-        <p className="text-muted-foreground">{t('keysHint')}</p>
-      </div>
+    <SettingsSectionCard as="section" className="space-y-4 text-sm">
+      <SettingsSectionHeader headingAs="h3" title={t('keys')} description={t('keysHint')} />
       {secret && <SecretNotice secret={secret} onDone={() => setSecret(null)} />}
       {keys.length === 0 ? (
         <p className="text-muted-foreground">{t('noKeys')}</p>
@@ -178,6 +179,6 @@ export function ApiKeysCard({
         </Button>
       </form>
       {ConfirmDialog}
-    </section>
+    </SettingsSectionCard>
   );
 }

@@ -21,6 +21,10 @@ import {
 import toast from 'react-hot-toast';
 import api from '@/lib/api';
 import { Button } from '@/components/ui/button';
+import {
+  SettingsSectionCard,
+  SettingsSectionHeader,
+} from '@/components/settings/SettingsSectionCard';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
 import { useFormatDate } from '@/hooks/useFormatDate';
 import { useTranslations, type AppConfig } from 'use-intl';
@@ -1000,42 +1004,39 @@ export function TaxConfigurationPanel({
   }
 
   if (loading && !detail) {
-    return <div className="py-16 text-center text-sm text-muted-foreground">{t('loading')}</div>;
+    return (
+      <SettingsTabShell title={t('title')} description={t('subtitle')}>
+        <div className="py-16 text-center text-sm text-muted-foreground">{t('loading')}</div>
+      </SettingsTabShell>
+    );
   }
 
   return (
-    <SettingsTabShell maxWidth="wide">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h2 className="text-xl font-semibold text-foreground">{t('title')}</h2>
-          <p className="mt-1 text-sm text-muted-foreground">{t('subtitle')}</p>
-        </div>
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            onClick={() => {
-              setLoading(true);
-              void refreshAll();
-            }}
-            disabled={loading}
-          >
-            <RefreshCw size={15} className={loading ? 'animate-spin' : ''} /> {t('refresh')}
-          </Button>
-        </div>
-      </div>
-
+    <SettingsTabShell
+      title={t('title')}
+      description={t('subtitle')}
+      actions={
+        <Button
+          variant="outline"
+          onClick={() => {
+            setLoading(true);
+            void refreshAll();
+          }}
+          disabled={loading}
+        >
+          <RefreshCw size={15} className={loading ? 'animate-spin' : ''} /> {t('refresh')}
+        </Button>
+      }
+    >
       {!isOwner && (
-        <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+        <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-800/50 dark:bg-amber-950/40 dark:text-amber-200">
           <Lock size={16} className="mt-0.5 shrink-0" />
           {t('managerNotice')}
         </div>
       )}
 
-      <section
-        data-setting-section="tax-configuration"
-        className="rounded-xl border border-border bg-card p-5"
-      >
-        <h3 className="font-semibold text-foreground">{t('mode')}</h3>
+      <SettingsSectionCard as="section" data-setting-section="tax-configuration">
+        <SettingsSectionHeader headingAs="h3" title={t('mode')} />
         <div className="mt-3 inline-flex flex-wrap rounded-lg border border-border bg-muted p-1">
           <button
             type="button"
@@ -1089,7 +1090,7 @@ export function TaxConfigurationPanel({
         {(countryPackUnavailable || officialPackAvailableResolved === false) && (
           <div
             role="status"
-            className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800"
+            className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-800/50 dark:bg-amber-950/40 dark:text-amber-200"
           >
             <p>
               {countryPackUnavailable && taxMode !== 'manual'
@@ -1177,14 +1178,14 @@ export function TaxConfigurationPanel({
             )}
           </div>
         )}
-      </section>
+      </SettingsSectionCard>
 
       {manualBuilderVisible && (
-        <section className="rounded-xl border border-border bg-card p-5">
+        <SettingsSectionCard as="section">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Wrench size={20} className="text-brand" />
-              <h3 className="font-semibold text-foreground">{t('manualBuilder')}</h3>
+              <h3 className="text-base font-semibold text-foreground">{t('manualBuilder')}</h3>
             </div>
             {!taxesEnabled && (
               <button
@@ -1357,7 +1358,7 @@ export function TaxConfigurationPanel({
           </div>
 
           {manualOverrideConfirm && (
-            <div className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+            <div className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-800/50 dark:bg-amber-950/40 dark:text-amber-200">
               <span>{t('manualOverrideConfirm', { country: storeCountry })}</span>
               <div className="flex gap-2 shrink-0">
                 <Button variant="outline" onClick={() => setManualOverrideConfirm(null)}>
@@ -1378,17 +1379,17 @@ export function TaxConfigurationPanel({
               {manualSaving ? t('saving') : manualLoaded ? t('saveManual') : t('createManual')}
             </Button>
           </div>
-        </section>
+        </SettingsSectionCard>
       )}
 
       <button
         type="button"
         data-setting-section="tax-advanced"
         onClick={() => setShowAdvancedTools((value) => !value)}
-        className="flex w-full items-center justify-between rounded-xl border border-border bg-card p-5 text-start"
+        className="flex w-full items-center justify-between rounded-xl border border-border bg-card p-6 text-start"
       >
         <div>
-          <h3 className="font-semibold text-foreground">{t('advancedTools')}</h3>
+          <h3 className="text-base font-semibold text-foreground">{t('advancedTools')}</h3>
           <p className="mt-1 text-sm text-muted-foreground">{t('advancedToolsHint')}</p>
         </div>
         <ChevronDown
@@ -1399,16 +1400,17 @@ export function TaxConfigurationPanel({
 
       {showAdvancedTools && (
         <>
-          <section className="rounded-xl border border-border bg-card p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <ShieldCheck size={20} className="text-brand" />
-                <h3 className="font-semibold text-foreground">{t('installedPacks')}</h3>
-              </div>
-              <span className="text-xs text-muted-foreground">
-                {t('installedPacksHint', { country: storeCountry })}
-              </span>
-            </div>
+          <SettingsSectionCard as="section">
+            <SettingsSectionHeader
+              headingAs="h3"
+              icon={<ShieldCheck size={20} className="text-brand" />}
+              title={t('installedPacks')}
+              actions={
+                <span className="text-xs text-muted-foreground">
+                  {t('installedPacksHint', { country: storeCountry })}
+                </span>
+              }
+            />
 
             {selectedPack && detail ? (
               <>
@@ -1495,16 +1497,19 @@ export function TaxConfigurationPanel({
             ) : (
               <p className="mt-4 text-sm text-muted-foreground">{t('noActivePack')}</p>
             )}
-          </section>
+          </SettingsSectionCard>
 
-          <section className="rounded-xl border border-border bg-card p-5">
-            <div className="flex items-center gap-2">
-              <Calculator size={20} className="text-brand" />
-              <h3 className="font-semibold text-foreground">{t('testCalculation')}</h3>
-            </div>
-            <p className="mt-1 text-sm text-muted-foreground">{t('testCalculationHint')}</p>
+          <SettingsSectionCard as="section">
+            <SettingsSectionHeader
+              headingAs="h3"
+              icon={<Calculator size={20} className="text-brand" />}
+              title={t('testCalculation')}
+              description={t('testCalculationHint')}
+            />
             {!selectedPack?.active_for_store && (
-              <p className="mt-2 text-xs text-amber-700">{t('packNotActive')}</p>
+              <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">
+                {t('packNotActive')}
+              </p>
             )}
             <div className="mt-4 grid gap-3 sm:grid-cols-4">
               <select
@@ -1564,16 +1569,19 @@ export function TaxConfigurationPanel({
                 )}
               </div>
             )}
-          </section>
+          </SettingsSectionCard>
 
-          <section className="rounded-xl border border-border bg-card p-5">
-            <div className="flex items-center gap-2">
-              <SlidersHorizontal size={20} className="text-brand" />
-              <h3 className="font-semibold text-foreground">{t('chargeCategories')}</h3>
-            </div>
-            <p className="mt-1 text-sm text-muted-foreground">{t('chargeCategoriesHint')}</p>
+          <SettingsSectionCard as="section">
+            <SettingsSectionHeader
+              headingAs="h3"
+              icon={<SlidersHorizontal size={20} className="text-brand" />}
+              title={t('chargeCategories')}
+              description={t('chargeCategoriesHint')}
+            />
             {!selectedPack?.active_for_store && (
-              <p className="mt-2 text-xs text-amber-700">{t('chargeCategoriesNotActive')}</p>
+              <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">
+                {t('chargeCategoriesNotActive')}
+              </p>
             )}
             <div className="mt-4 grid gap-4 sm:grid-cols-3">
               {CHARGE_TYPES.map((chargeType) => {
@@ -1602,14 +1610,15 @@ export function TaxConfigurationPanel({
                 );
               })}
             </div>
-          </section>
+          </SettingsSectionCard>
 
-          <section className="rounded-xl border border-border bg-card p-5">
-            <div className="flex items-center gap-2">
-              <SlidersHorizontal size={20} className="text-brand" />
-              <h3 className="font-semibold text-foreground">{t('merchantOverrides')}</h3>
-            </div>
-            <p className="mt-1 text-sm text-muted-foreground">{t('merchantOverridesHint')}</p>
+          <SettingsSectionCard as="section">
+            <SettingsSectionHeader
+              headingAs="h3"
+              icon={<SlidersHorizontal size={20} className="text-brand" />}
+              title={t('merchantOverrides')}
+              description={t('merchantOverridesHint')}
+            />
 
             {isOwner && (
               <div className="mt-4 grid gap-3 rounded-lg border border-border bg-muted p-4 sm:grid-cols-3">
@@ -1732,14 +1741,17 @@ export function TaxConfigurationPanel({
                 </tbody>
               </table>
             </div>
-          </section>
+          </SettingsSectionCard>
 
-          <section className="rounded-xl border border-border bg-card p-5">
-            <h3 className="font-semibold text-foreground">{t('packReference')}</h3>
-            <p className="mt-1 text-sm text-muted-foreground">{t('packReferenceHint')}</p>
+          <SettingsSectionCard as="section">
+            <SettingsSectionHeader
+              headingAs="h3"
+              title={t('packReference')}
+              description={t('packReferenceHint')}
+            />
             <div className="mt-4 overflow-x-auto">
               <table className="w-full min-w-[680px] text-start text-sm">
-                <thead className="border-b border-border text-xs uppercase text-gray-400">
+                <thead className="border-b border-border text-xs uppercase text-muted-foreground">
                   <tr>
                     <th className="py-2 pe-3">{t('category')}</th>
                     <th className="py-2 pe-3">{t('defaultBehavior')}</th>
@@ -1748,11 +1760,11 @@ export function TaxConfigurationPanel({
                 </thead>
                 <tbody>
                   {detail?.categories.map((category) => (
-                    <tr key={category.category_id} className="border-b border-gray-50">
+                    <tr key={category.category_id} className="border-b border-border">
                       <td className="py-3 pe-3">
                         <span className="font-medium">{category.label}</span>
                         <br />
-                        <Ltr as="code" className="text-xs text-gray-400">
+                        <Ltr as="code" className="text-xs text-muted-foreground">
                           {category.category_id}
                         </Ltr>
                       </td>
@@ -1767,7 +1779,7 @@ export function TaxConfigurationPanel({
             </div>
             <div className="mt-5 overflow-x-auto">
               <table className="w-full min-w-[760px] text-start text-sm">
-                <thead className="border-b border-border text-xs uppercase text-gray-400">
+                <thead className="border-b border-border text-xs uppercase text-muted-foreground">
                   <tr>
                     <th className="py-2 pe-3">{t('rule')}</th>
                     <th className="py-2 pe-3">{t('type')}</th>
@@ -1778,11 +1790,11 @@ export function TaxConfigurationPanel({
                 </thead>
                 <tbody>
                   {detail?.rules.map((rule) => (
-                    <tr key={rule.rule_id} className="border-b border-gray-50">
+                    <tr key={rule.rule_id} className="border-b border-border">
                       <td className="py-3 pe-3">
                         <span className="font-medium">{rule.label}</span>
                         <br />
-                        <Ltr as="code" className="text-xs text-gray-400">
+                        <Ltr as="code" className="text-xs text-muted-foreground">
                           {rule.rule_id}
                         </Ltr>
                       </td>
@@ -1799,20 +1811,21 @@ export function TaxConfigurationPanel({
                 </tbody>
               </table>
             </div>
-          </section>
+          </SettingsSectionCard>
 
-          <section className="rounded-xl border border-border bg-card p-5">
-            <div className="flex items-center gap-2">
-              <History size={20} className="text-brand" />
-              <h3 className="font-semibold text-foreground">{t('auditHistory')}</h3>
-            </div>
+          <SettingsSectionCard as="section">
+            <SettingsSectionHeader
+              headingAs="h3"
+              icon={<History size={20} className="text-brand" />}
+              title={t('auditHistory')}
+            />
             <div className="mt-4 space-y-2">
               {audit.map((row) => (
                 <div
                   key={row.id}
                   className="flex items-start gap-3 rounded-lg border border-border px-3 py-3"
                 >
-                  <Clock3 size={15} className="mt-0.5 shrink-0 text-gray-400" />
+                  <Clock3 size={15} className="mt-0.5 shrink-0 text-muted-foreground" />
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium text-foreground">
                       {actionLabel(t, row.action)}
@@ -1831,10 +1844,10 @@ export function TaxConfigurationPanel({
                 </div>
               ))}
               {!audit.length && (
-                <p className="py-6 text-center text-sm text-gray-400">{t('noAudit')}</p>
+                <p className="py-6 text-center text-sm text-muted-foreground">{t('noAudit')}</p>
               )}
             </div>
-          </section>
+          </SettingsSectionCard>
         </>
       )}
     </SettingsTabShell>

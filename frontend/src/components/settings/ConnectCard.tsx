@@ -11,6 +11,10 @@ import { useConfirm } from '@/hooks/use-confirm';
 import { useFormatDate } from '@/hooks/useFormatDate';
 import { Ltr } from '@/components/layout/Ltr';
 import { Button } from '@/components/ui/button';
+import {
+  SettingsSectionCard,
+  SettingsSectionHeader,
+} from '@/components/settings/SettingsSectionCard';
 import { Toggle } from '@/components/settings/Toggle';
 import { useConnectStore } from '@/store/connect';
 
@@ -175,18 +179,16 @@ export function ConnectCard({
   const retryAt = status?.enabled && !connected ? status.retry_at : null;
 
   return (
-    <div
+    <SettingsSectionCard
       data-setting-section="connect-live-reports"
       data-testid="connect-card"
-      className="bg-card rounded-xl border border-border p-6 space-y-5"
+      className="space-y-5"
     >
-      <div className="flex items-center gap-2">
-        <Plug size={20} className="text-brand" />
-        <div>
-          <h2 className="font-semibold text-foreground">{tc('title')}</h2>
-          <p className="text-xs text-muted-foreground mt-0.5">{tc('hint')}</p>
-        </div>
-      </div>
+      <SettingsSectionHeader
+        icon={<Plug size={20} className="text-brand" />}
+        title={tc('title')}
+        description={tc('hint')}
+      />
 
       <div className="flex items-start justify-between gap-4">
         <div>
@@ -367,6 +369,6 @@ export function ConnectCard({
         </details>
       )}
       {ConfirmDialog}
-    </div>
+    </SettingsSectionCard>
   );
 }

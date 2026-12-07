@@ -4,6 +4,10 @@ import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
 import { Copy, ExternalLink, MonitorSmartphone, Trash2 } from 'lucide-react';
+import {
+  SettingsSectionCard,
+  SettingsSectionHeader,
+} from '@/components/settings/SettingsSectionCard';
 import { useFormatDate } from '@/hooks/useFormatDate';
 import api from '@/lib/api';
 import {
@@ -511,16 +515,16 @@ export function CustomerDisplayCard({ canManage = true }: { canManage?: boolean 
   }
 
   return (
-    <div
+    <SettingsSectionCard
       data-setting-section="customer-display"
       data-tour="settings-customer-display"
-      className="bg-card rounded-xl border border-border p-6"
     >
-      <div className="flex items-center gap-2 mb-4">
-        <MonitorSmartphone size={20} className="text-muted-foreground" />
-        <h2 className="font-semibold text-foreground">{t('settingsTitle')}</h2>
-      </div>
-      <p className="text-sm text-muted-foreground mb-5">{t('settingsHint')}</p>
+      <SettingsSectionHeader
+        icon={<MonitorSmartphone size={20} />}
+        title={t('settingsTitle')}
+        description={t('settingsHint')}
+        className="mb-5"
+      />
 
       <div className="mb-5">
         <label className="block text-sm font-medium text-foreground mb-1">{t('urlLabel')}</label>
@@ -654,6 +658,6 @@ export function CustomerDisplayCard({ canManage = true }: { canManage?: boolean 
           onRetryNetworkInfo={retryNetworkInfo}
         />
       )}
-    </div>
+    </SettingsSectionCard>
   );
 }

@@ -10,6 +10,10 @@ import {
   type ChannelOrderSettings,
   type ChannelOrderType,
 } from '@shared/channel-orders';
+import {
+  SettingsSectionCard,
+  SettingsSectionHeader,
+} from '@/components/settings/SettingsSectionCard';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
 import { errorMessage } from '@/components/settings/integrations/shared';
 import { GatewayCard } from '@/components/settings/online-ordering/GatewayCard';
@@ -67,11 +71,8 @@ export default function OnlineOrderingSettingsTab({ isActive }: { isActive: bool
   return (
     <SettingsTabShell>
       {settings && (
-        <section className="space-y-4 rounded-xl border border-border bg-card p-6 text-sm">
-          <div>
-            <h2 className="font-semibold text-foreground">{t('settingsTitle')}</h2>
-            <p className="text-muted-foreground">{t('settingsHint')}</p>
-          </div>
+        <SettingsSectionCard as="section" className="space-y-4 text-sm">
+          <SettingsSectionHeader title={t('settingsTitle')} description={t('settingsHint')} />
           <fieldset className="space-y-1">
             <legend className="font-medium">{t('acceptanceMode')}</legend>
             {CHANNEL_ACCEPTANCE_MODES.map((mode) => (
@@ -110,7 +111,7 @@ export default function OnlineOrderingSettingsTab({ isActive }: { isActive: bool
             </fieldset>
           )}
           <label className="block space-y-1">
-            <span className="font-medium">{t('expiry')}</span>
+            <span className="block font-medium">{t('expiry')}</span>
             <input
               type="number"
               min={CHANNEL_LIMITS.expiryMinutes.min}
@@ -124,7 +125,7 @@ export default function OnlineOrderingSettingsTab({ isActive }: { isActive: bool
             <span className="block text-xs text-muted-foreground">{t('expiryHint')}</span>
           </label>
           <Button onClick={() => void save()}>{tCommon('save')}</Button>
-        </section>
+        </SettingsSectionCard>
       )}
       <GatewayCard
         isActive={isActive}

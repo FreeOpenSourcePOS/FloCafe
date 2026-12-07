@@ -5,6 +5,10 @@ import { AlertTriangle, Cloud, HardDrive, RefreshCw } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import api from '@/lib/api';
 import toast from 'react-hot-toast';
+import {
+  SettingsSectionCard,
+  SettingsSectionHeader,
+} from '@/components/settings/SettingsSectionCard';
 import { useConfirm } from '@/hooks/use-confirm';
 
 type ProviderStatus = {
@@ -104,28 +108,27 @@ export function CloudBackupCard({ canManageDropbox }: { canManageDropbox: boolea
 
   const dropbox = status?.providers?.dropbox;
   return (
-    <section
+    <SettingsSectionCard
+      as="section"
       data-setting-section="cloud-backups"
       data-tour="settings-cloud-backup"
-      className="rounded-xl border border-border bg-card p-6 space-y-4"
+      className="space-y-4"
     >
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <Cloud size={20} className="text-brand" />
-          <div>
-            <h2 className="font-semibold text-foreground">{t('cloudBackupsTitle')}</h2>
-            <p className="text-xs text-muted-foreground">{t('cloudBackupsHint')}</p>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={() => void refresh()}
-          className="rounded-lg p-2 text-muted-foreground hover:bg-muted"
-          title={t('refresh')}
-        >
-          <RefreshCw size={16} />
-        </button>
-      </div>
+      <SettingsSectionHeader
+        icon={<Cloud size={20} className="text-brand" />}
+        title={t('cloudBackupsTitle')}
+        description={t('cloudBackupsHint')}
+        actions={
+          <button
+            type="button"
+            onClick={() => void refresh()}
+            className="rounded-lg p-2 text-muted-foreground hover:bg-muted"
+            title={t('refresh')}
+          >
+            <RefreshCw size={16} />
+          </button>
+        }
+      />
       {status?.failure_banner && (
         <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
           <AlertTriangle size={16} /> {t('cloudBackupFailureBanner')}
@@ -152,7 +155,9 @@ export function CloudBackupCard({ canManageDropbox }: { canManageDropbox: boolea
               <p className="text-xs text-muted-foreground">{t('dropboxAppFolderHint')}</p>
             </div>
             {!dropbox.configured ? (
-              <span className="text-xs text-amber-700">{t('dropboxNotConfigured')}</span>
+              <span className="text-xs text-amber-700 dark:text-amber-400">
+                {t('dropboxNotConfigured')}
+              </span>
             ) : dropbox.connected ? (
               <div className="flex gap-2">
                 <button
@@ -212,7 +217,7 @@ export function CloudBackupCard({ canManageDropbox }: { canManageDropbox: boolea
         <HardDrive size={14} className="mt-0.5 shrink-0" /> {t('cloudBackupLocalSafetyCopies')}
       </p>
       {ConfirmDialog}
-    </section>
+    </SettingsSectionCard>
   );
 }
 

@@ -13,6 +13,10 @@ import {
   type TableQrCode,
   type TableQrDesign,
 } from '@shared/table-qr';
+import {
+  SettingsSectionCard,
+  SettingsSectionHeader,
+} from '@/components/settings/SettingsSectionCard';
 import { Toggle } from '@/components/settings/Toggle';
 import { INPUT_CLASS, errorMessage } from '@/components/settings/integrations/shared';
 import { Button } from '@/components/ui/button';
@@ -282,15 +286,13 @@ export function TableQrCard({
     setDesign({ ...design, [key]: value });
 
   return (
-    <section
+    <SettingsSectionCard
+      as="section"
       data-setting-section="online-ordering-table-codes"
-      className="space-y-5 rounded-xl border border-border bg-card p-6 text-sm"
+      className="space-y-5 text-sm"
       data-testid="table-qr-card"
     >
-      <div>
-        <h2 className="font-semibold text-foreground">{t('title')}</h2>
-        <p className="text-muted-foreground">{t('hint')}</p>
-      </div>
+      <SettingsSectionHeader title={t('title')} description={t('hint')} />
       {!state.domain && (
         <p role="status" className="rounded-lg border border-amber-500 bg-amber-500/10 p-3">
           {t('needDomain')}
@@ -602,6 +604,6 @@ export function TableQrCard({
           </Button>
         </div>
       </div>
-    </section>
+    </SettingsSectionCard>
   );
 }

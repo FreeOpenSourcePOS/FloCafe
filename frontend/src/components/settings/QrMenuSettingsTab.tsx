@@ -19,6 +19,7 @@ import {
   printMenuInBrowser,
   type MenuTemplate,
 } from '@/lib/printer/menu-web-print';
+import { SettingsSectionCard, SettingsSectionHeader } from './SettingsSectionCard';
 import { SettingsTabShell } from './SettingsTabShell';
 
 type Preferences = {
@@ -344,169 +345,159 @@ export function QrMenuSettingsTab({
   if (!status.connected)
     return (
       <SettingsTabShell>
-        <div
-          data-setting-section="qr-menu-publish"
-          data-tour="settings-qr-publish"
-          className="rounded-xl border border-border bg-card p-6"
-        >
-          <h2 className="text-lg font-semibold">{t('title')}</h2>
-          <p className="mt-2 text-sm text-muted-foreground">
-            {status.configured ? t('connectHint') : t('notConfigured')}
-          </p>
+        <SettingsSectionCard data-setting-section="qr-menu-publish" data-tour="settings-qr-publish">
+          <SettingsSectionHeader
+            title={t('title')}
+            description={status.configured ? t('connectHint') : t('notConfigured')}
+          />
           {canConnectDrive && status.configured && (
             <Button className="mt-4" disabled={connectingDrive} onClick={handleConnectDrive}>
               {connectingDrive && <LoaderCircle className="me-2 animate-spin" size={16} />}
               {t('connectDrive')}
             </Button>
           )}
-        </div>
+        </SettingsSectionCard>
       </SettingsTabShell>
     );
 
   return (
     <SettingsTabShell>
-      <div className="space-y-5">
-        {status.published && (
-          <section className="rounded-xl border border-border bg-card p-6">
-            <div className="flex flex-col gap-5 md:flex-row">
-              <div className="shrink-0 rounded-lg bg-white p-3">
-                {status.qr_data_url && (
-                  <img src={status.qr_data_url} alt={t('qrAlt')} className="size-48" />
-                )}
-              </div>
-              <div className="min-w-0 flex-1">
-                <h2 className="text-lg font-semibold">{t('liveMenu')}</h2>
-                <p className="mt-1 truncate text-sm text-muted-foreground">{status.file_name}</p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {status.source === 'uploaded' ? t('customPdf') : t('generatedMenu')} ·{' '}
-                  {status.updated_at ? formatDateTime(status.updated_at) : ''}
-                </p>
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      void navigator.clipboard.writeText(status.web_view_link || '');
-                      toast.success(t('copyLink'));
-                    }}
-                  >
-                    <Copy size={16} className="me-2" />
-                    {t('copyLink')}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    onClick={() =>
-                      window.open(status.web_view_link || '', '_blank', 'noopener,noreferrer')
-                    }
-                  >
-                    <ExternalLink size={16} className="me-2" />
-                    {t('openMenu')}
-                  </Button>
-                  <Button variant="outline" onClick={downloadQr}>
-                    <Download size={16} className="me-2" />
-                    {t('downloadQr')}
-                  </Button>
-                  <Button variant="outline" onClick={printCard}>
-                    <Printer size={16} className="me-2" />
-                    {t('printCard')}
-                  </Button>
-                  <Button
-                    variant={status.sharing_enabled ? 'destructive' : 'default'}
-                    disabled={busy}
-                    onClick={toggleSharing}
-                  >
-                    {status.sharing_enabled ? t('pauseSharing') : t('resumeSharing')}
-                  </Button>
-                </div>
+      {status.published && (
+        <SettingsSectionCard as="section">
+          <div className="flex flex-col gap-5 md:flex-row">
+            <div className="shrink-0 rounded-lg bg-white p-3">
+              {status.qr_data_url && (
+                <img src={status.qr_data_url} alt={t('qrAlt')} className="size-48" />
+              )}
+            </div>
+            <div className="min-w-0 flex-1">
+              <h2 className="text-base font-semibold text-foreground">{t('liveMenu')}</h2>
+              <p className="mt-1 truncate text-sm text-muted-foreground">{status.file_name}</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {status.source === 'uploaded' ? t('customPdf') : t('generatedMenu')} ·{' '}
+                {status.updated_at ? formatDateTime(status.updated_at) : ''}
+              </p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(status.web_view_link || '');
+                    toast.success(t('copyLink'));
+                  }}
+                >
+                  <Copy size={16} className="me-2" />
+                  {t('copyLink')}
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() =>
+                    window.open(status.web_view_link || '', '_blank', 'noopener,noreferrer')
+                  }
+                >
+                  <ExternalLink size={16} className="me-2" />
+                  {t('openMenu')}
+                </Button>
+                <Button variant="outline" onClick={downloadQr}>
+                  <Download size={16} className="me-2" />
+                  {t('downloadQr')}
+                </Button>
+                <Button variant="outline" onClick={printCard}>
+                  <Printer size={16} className="me-2" />
+                  {t('printCard')}
+                </Button>
+                <Button
+                  variant={status.sharing_enabled ? 'destructive' : 'default'}
+                  disabled={busy}
+                  onClick={toggleSharing}
+                >
+                  {status.sharing_enabled ? t('pauseSharing') : t('resumeSharing')}
+                </Button>
               </div>
             </div>
-          </section>
-        )}
-        <section
-          data-setting-section="qr-menu-publish"
-          data-tour="settings-qr-publish"
-          className="rounded-xl border border-border bg-card p-6"
-        >
-          <div className="flex items-center gap-2">
-            <QrCode size={20} />
-            <h2 className="text-lg font-semibold">
-              {status.published ? t('updateMenu') : t('publishMenu')}
-            </h2>
           </div>
-          <div className="mt-5 grid gap-4 sm:grid-cols-2">
-            <label className="text-sm">
-              {t('template')}
-              <select
-                className="mt-1 min-h-11 w-full rounded-md border border-input bg-background px-3"
-                value={prefs.template}
-                onChange={(event) => setPreference('template', event.target.value as MenuTemplate)}
-              >
-                <option value="mobile-cafe">{t('mobileCafe')}</option>
-                <option value="classic-bistro">{t('classicBistro')}</option>
-                <option value="standard">{t('standard')}</option>
-              </select>
+        </SettingsSectionCard>
+      )}
+      <SettingsSectionCard
+        as="section"
+        data-setting-section="qr-menu-publish"
+        data-tour="settings-qr-publish"
+      >
+        <SettingsSectionHeader
+          icon={<QrCode size={20} />}
+          title={status.published ? t('updateMenu') : t('publishMenu')}
+        />
+        <div className="mt-5 grid gap-4 sm:grid-cols-2">
+          <label className="text-sm">
+            {t('template')}
+            <select
+              className="mt-1 min-h-11 w-full rounded-md border border-input bg-background px-3"
+              value={prefs.template}
+              onChange={(event) => setPreference('template', event.target.value as MenuTemplate)}
+            >
+              <option value="mobile-cafe">{t('mobileCafe')}</option>
+              <option value="classic-bistro">{t('classicBistro')}</option>
+              <option value="standard">{t('standard')}</option>
+            </select>
+          </label>
+          <label className="text-sm">
+            {t('pageSize')}
+            <select
+              className="mt-1 min-h-11 w-full rounded-md border border-input bg-background px-3"
+              value={prefs.pageSize}
+              onChange={(event) => setPreference('pageSize', event.target.value as 'A4' | 'Letter')}
+            >
+              <option>A4</option>
+              <option>Letter</option>
+            </select>
+          </label>
+        </div>
+        <div className="mt-4 grid gap-2 sm:grid-cols-2">
+          {(
+            [
+              'includeDescriptions',
+              'includeModifiers',
+              'includePhotos',
+              'includeOutOfStock',
+              'includeInactive',
+              'includeHidden',
+            ] as const
+          ).map((key) => (
+            <label key={key} className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={prefs[key]}
+                onChange={(event) => setPreference(key, event.target.checked)}
+              />
+              {t(key)}
             </label>
-            <label className="text-sm">
-              {t('pageSize')}
-              <select
-                className="mt-1 min-h-11 w-full rounded-md border border-input bg-background px-3"
-                value={prefs.pageSize}
-                onChange={(event) =>
-                  setPreference('pageSize', event.target.value as 'A4' | 'Letter')
-                }
-              >
-                <option>A4</option>
-                <option>Letter</option>
-              </select>
-            </label>
-          </div>
-          <div className="mt-4 grid gap-2 sm:grid-cols-2">
-            {(
-              [
-                'includeDescriptions',
-                'includeModifiers',
-                'includePhotos',
-                'includeOutOfStock',
-                'includeInactive',
-                'includeHidden',
-              ] as const
-            ).map((key) => (
-              <label key={key} className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={prefs[key]}
-                  onChange={(event) => setPreference(key, event.target.checked)}
-                />
-                {t(key)}
-              </label>
-            ))}
-          </div>
-          <div className="mt-5 flex flex-wrap gap-2">
-            <Button disabled={busy} onClick={publishGenerated}>
-              {busy ? (
-                <LoaderCircle className="me-2 animate-spin" size={16} />
-              ) : (
-                <QrCode className="me-2" size={16} />
-              )}
-              {status.published ? t('republish') : t('publishGenerated')}
-            </Button>
-            <input
-              ref={uploadRef}
-              className="hidden"
-              type="file"
-              accept="application/pdf,.pdf"
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                if (file) void uploadPdf(file);
-              }}
-            />
-            <Button variant="outline" disabled={busy} onClick={() => uploadRef.current?.click()}>
-              <Upload className="me-2" size={16} />
-              {status.published ? t('replaceWithPdf') : t('uploadPdf')}
-            </Button>
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground">{t('stableLinkHint')}</p>
-        </section>
-      </div>
+          ))}
+        </div>
+        <div className="mt-5 flex flex-wrap gap-2">
+          <Button disabled={busy} onClick={publishGenerated}>
+            {busy ? (
+              <LoaderCircle className="me-2 animate-spin" size={16} />
+            ) : (
+              <QrCode className="me-2" size={16} />
+            )}
+            {status.published ? t('republish') : t('publishGenerated')}
+          </Button>
+          <input
+            ref={uploadRef}
+            className="hidden"
+            type="file"
+            accept="application/pdf,.pdf"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) void uploadPdf(file);
+            }}
+          />
+          <Button variant="outline" disabled={busy} onClick={() => uploadRef.current?.click()}>
+            <Upload className="me-2" size={16} />
+            {status.published ? t('replaceWithPdf') : t('uploadPdf')}
+          </Button>
+        </div>
+        <p className="mt-2 text-xs text-muted-foreground">{t('stableLinkHint')}</p>
+      </SettingsSectionCard>
     </SettingsTabShell>
   );
 }

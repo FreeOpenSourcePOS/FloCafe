@@ -8,6 +8,10 @@ import api from '@/lib/api';
 import { useConfirm } from '@/hooks/use-confirm';
 import { useFormatDate } from '@/hooks/useFormatDate';
 import { Button } from '@/components/ui/button';
+import {
+  SettingsSectionCard,
+  SettingsSectionHeader,
+} from '@/components/settings/SettingsSectionCard';
 import { Toggle } from '@/components/settings/Toggle';
 import { MasterPinPrompt } from '@/components/settings/MasterPinPrompt';
 import { Ltr } from '@/components/layout/Ltr';
@@ -195,12 +199,9 @@ export function SecureNetworkCard({ canManage }: { canManage: boolean }) {
   if (!canManage) return null;
   if (loadFailed) {
     return (
-      <div
-        data-setting-section="secure-network"
-        className="bg-card rounded-xl border border-border p-6"
-      >
+      <SettingsSectionCard data-setting-section="secure-network">
         <p className="text-sm text-muted-foreground">{t('loadFailed')}</p>
-      </div>
+      </SettingsSectionCard>
     );
   }
   if (!status) return null;
@@ -212,25 +213,20 @@ export function SecureNetworkCard({ canManage }: { canManage: boolean }) {
   const fingerprint = status.certificate.ca_fingerprint_sha256;
 
   return (
-    <div
-      data-setting-section="secure-network"
-      className="bg-card rounded-xl border border-border p-6 space-y-5"
-    >
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            <Lock size={20} className="text-muted-foreground" />
-            <h2 className="font-semibold text-foreground">{t('title')}</h2>
-          </div>
-          <p className="text-sm text-muted-foreground mt-1">{t('hint')}</p>
-        </div>
-        <Toggle
-          value={status.enabled}
-          label={t('title')}
-          disabled={!canManage || busy}
-          onChange={(value) => void toggle(value)}
-        />
-      </div>
+    <SettingsSectionCard data-setting-section="secure-network" className="space-y-5">
+      <SettingsSectionHeader
+        icon={<Lock size={20} />}
+        title={t('title')}
+        description={t('hint')}
+        actions={
+          <Toggle
+            value={status.enabled}
+            label={t('title')}
+            disabled={!canManage || busy}
+            onChange={(value) => void toggle(value)}
+          />
+        }
+      />
 
       <p className="flex items-center gap-2 text-sm font-medium text-foreground">
         {status.state === 'running' ? (
@@ -483,6 +479,6 @@ export function SecureNetworkCard({ canManage }: { canManage: boolean }) {
         }}
       />
       {ConfirmDialog}
-    </div>
+    </SettingsSectionCard>
   );
 }

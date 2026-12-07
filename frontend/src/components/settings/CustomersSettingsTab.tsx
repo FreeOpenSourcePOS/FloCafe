@@ -4,6 +4,10 @@ import { useId, useRef, useState, type FormEvent } from 'react';
 import { Upload } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import { CUSTOMER_CSV_MAX_BYTES, type CustomerCsvImportResult } from '@shared/customer-csv';
+import {
+  SettingsSectionCard,
+  SettingsSectionHeader,
+} from '@/components/settings/SettingsSectionCard';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
 import { Button } from '@/components/ui/button';
 import api from '@/lib/api';
@@ -45,15 +49,13 @@ export function CustomersSettingsTab() {
 
   return (
     <SettingsTabShell>
-      <form
+      <SettingsSectionCard
+        as="form"
         data-setting-section="customer-csv-import"
         onSubmit={importCustomers}
-        className="space-y-4 rounded-xl border border-border bg-card p-6"
+        className="space-y-4"
       >
-        <div className="flex items-center gap-2">
-          <Upload size={20} className="text-muted-foreground" aria-hidden="true" />
-          <h2 className="font-semibold text-foreground">{t('customerCsvImport')}</h2>
-        </div>
+        <SettingsSectionHeader icon={<Upload size={20} />} title={t('customerCsvImport')} />
         <div id={hintId} className="space-y-2 text-sm text-muted-foreground">
           <p>{t('customerCsvHelp')}</p>
           <code dir="ltr" className="block overflow-x-auto rounded-md bg-muted p-2">
@@ -100,7 +102,7 @@ export function CustomersSettingsTab() {
             </li>
           </ul>
         )}
-      </form>
+      </SettingsSectionCard>
     </SettingsTabShell>
   );
 }

@@ -5,6 +5,10 @@ import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
 import { DOMAIN_EVENT_TYPES } from '@shared/domain-events';
 import type { ApiKeySummary, WebhookDelivery, WebhookSummary } from '@shared/integrations';
+import {
+  SettingsSectionCard,
+  SettingsSectionHeader,
+} from '@/components/settings/SettingsSectionCard';
 import { Toggle } from '@/components/settings/Toggle';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/hooks/use-confirm';
@@ -173,11 +177,8 @@ export function WebhooksCard({
     });
 
   return (
-    <section className="space-y-4 rounded-xl border border-border bg-card p-6 text-sm">
-      <div>
-        <h3 className="font-semibold text-foreground">{t('webhooks')}</h3>
-        <p className="text-muted-foreground">{t('webhooksHint')}</p>
-      </div>
+    <SettingsSectionCard as="section" className="space-y-4 text-sm">
+      <SettingsSectionHeader headingAs="h3" title={t('webhooks')} description={t('webhooksHint')} />
       {!supported && <p>{t('webhooksUnsupported')}</p>}
       {paused && <p role="status">{t(paused === 'demo' ? 'pausedDemo' : 'pausedOffline')}</p>}
       {secret && <SecretNotice secret={secret} onDone={() => setSecret(null)} />}
@@ -309,6 +310,6 @@ export function WebhooksCard({
         </form>
       )}
       {ConfirmDialog}
-    </section>
+    </SettingsSectionCard>
   );
 }

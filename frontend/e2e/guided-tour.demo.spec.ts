@@ -28,19 +28,19 @@ async function withDemoSettings(
   run: () => Promise<void>,
 ): Promise<void> {
   const previous = new Map<string, string>();
-  for (const [key, value] of Object.entries(overrides)) {
-    const current = await request.get(`${BASE}/api/settings/${key}`, { headers });
-    const currentValue = current.ok()
-      ? ((await current.json()).setting?.value as string | undefined)
-      : undefined;
-    previous.set(key, currentValue ?? DEMO_SETTING_DEFAULTS[key] ?? 'false');
-    const saved = await request.put(`${BASE}/api/settings/${key}`, {
-      headers,
-      data: { value },
-    });
-    expect(saved.ok(), `setting ${key}=${value} must save`).toBeTruthy();
-  }
   try {
+    for (const [key, value] of Object.entries(overrides)) {
+      const current = await request.get(`${BASE}/api/settings/${key}`, { headers });
+      const currentValue = current.ok()
+        ? ((await current.json()).setting?.value as string | undefined)
+        : undefined;
+      previous.set(key, currentValue ?? DEMO_SETTING_DEFAULTS[key] ?? 'false');
+      const saved = await request.put(`${BASE}/api/settings/${key}`, {
+        headers,
+        data: { value },
+      });
+      expect(saved.ok(), `setting ${key}=${value} must save`).toBeTruthy();
+    }
     await run();
   } finally {
     for (const [key, value] of previous) {

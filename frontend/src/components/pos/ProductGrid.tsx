@@ -556,7 +556,7 @@ export default function ProductGrid({
         className="@container flex-1 min-h-0 overflow-y-auto pb-20 md:pb-0"
       >
         <div
-          className={`grid gap-3 p-0.5 ${
+          className={`grid gap-3 p-1 ${
             gridClassName ??
             (sidebarOpen
               ? 'grid-cols-1 @[260px]:grid-cols-2 @[400px]:grid-cols-3 @[640px]:grid-cols-4'
@@ -579,7 +579,7 @@ export default function ProductGrid({
                   if (!validateSelectionQuantity(product, quantity)) return;
                   onProductClick(product, quantity);
                 }}
-                className="min-h-36 flex flex-col bg-card rounded-xl p-2.5 border border-border hover:border-brand/40 active:border-brand active:bg-muted/40 hover:shadow-md transition-all text-start relative cursor-pointer overflow-hidden touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50 disabled:cursor-not-allowed"
+                className="min-h-36 flex flex-col bg-card rounded-xl p-2.5 border border-border hover:border-brand/40 active:border-brand active:bg-muted/40 hover:shadow-md transition-all text-start relative cursor-pointer overflow-hidden touch-manipulation focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {!!product.track_inventory && (
                   <>

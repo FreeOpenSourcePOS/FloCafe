@@ -1119,7 +1119,7 @@ export function OrderDetailPanel({ onBack, ...props }: OrderDetailPanelProps) {
               {tOrders('orderSettledBanner')}
             </span>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2">
             {props.onViewInCompleted && (
               <Button
                 type="button"
@@ -1127,7 +1127,7 @@ export function OrderDetailPanel({ onBack, ...props }: OrderDetailPanelProps) {
                 size="sm"
                 data-testid="view-in-completed-button"
                 onClick={props.onViewInCompleted}
-                className="min-h-[36px] text-xs"
+                className="min-h-[36px] h-auto py-1.5 whitespace-normal text-center text-xs"
               >
                 {tOrders('viewInCompleted')}
               </Button>
@@ -1138,7 +1138,7 @@ export function OrderDetailPanel({ onBack, ...props }: OrderDetailPanelProps) {
                 size="sm"
                 data-testid="next-active-order-button"
                 onClick={props.onAdvanceAfterSettle}
-                className="min-h-[36px] bg-emerald-600 hover:bg-emerald-700 text-white text-xs"
+                className="min-h-[36px] h-auto py-1.5 whitespace-normal text-center bg-emerald-600 hover:bg-emerald-700 text-white text-xs"
               >
                 {props.hasRemainingOrdersInTab ? tOrders('nextActiveOrder') : tCommon('done')}
               </Button>
@@ -1148,7 +1148,7 @@ export function OrderDetailPanel({ onBack, ...props }: OrderDetailPanelProps) {
       ) : props.order && props.settledTransition === 'cancelled' ? (
         <div
           data-testid="order-cancelled-transition-bar"
-          className="shrink-0 flex items-center justify-end gap-2 border-b border-border bg-muted/40 px-4 py-2"
+          className="shrink-0 flex flex-wrap items-center justify-end gap-2 border-b border-border bg-muted/40 px-4 py-2"
         >
           {props.onAdvanceAfterSettle && (
             <Button
@@ -1157,7 +1157,7 @@ export function OrderDetailPanel({ onBack, ...props }: OrderDetailPanelProps) {
               size="sm"
               data-testid="next-active-order-button"
               onClick={props.onAdvanceAfterSettle}
-              className="min-h-[36px] text-xs"
+              className="min-h-[36px] h-auto py-1.5 whitespace-normal text-center text-xs"
             >
               {props.hasRemainingOrdersInTab ? tOrders('nextActiveOrder') : tCommon('done')}
             </Button>

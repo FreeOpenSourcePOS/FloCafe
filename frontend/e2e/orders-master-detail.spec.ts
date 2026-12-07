@@ -2359,6 +2359,7 @@ test('narrow split detail panel wraps paid-order actions inside card bounds and 
   await row.focus();
   await page.keyboard.press('Tab');
   await page.keyboard.press('Shift+Tab');
+  await expect(row).toBeFocused();
   const focusOutline = await row.evaluate((el) => {
     const style = window.getComputedStyle(el);
     return {
@@ -2368,4 +2369,44 @@ test('narrow split detail panel wraps paid-order actions inside card bounds and 
   });
   expect(focusOutline.outlineStyle).not.toBe('none');
   expect(focusOutline.outlineWidth).toBeGreaterThanOrEqual(1);
+
+  // Verify post-checkout order-settled-banner actions also stay within the narrow 768px detail card.
+  await page.emulateMedia({ forcedColors: 'none' });
+  const activeOrder = await createTakeaway(page, 'Narrow settled banner wrap check');
+  await page.getByRole('button', { name: 'Active', exact: true }).click();
+  const activeRow = page
+    .getByTestId('orders-master-pane')
+    .locator('ul li button')
+    .filter({ hasText: `#${activeOrder.order_number}` })
+    .first();
+  await expect(activeRow).toBeVisible();
+  await activeRow.click();
+  await detailPanel.getByRole('button', { name: /Checkout|Take Payment/ }).click();
+  const payModal = page.locator('.fixed.inset-0').last();
+  await expect(payModal).toBeVisible();
+  await payModal.getByRole('button', { name: /^Cash/ }).click();
+  await payModal.getByRole('button', { name: /^(Confirm Payment|Pay\s)/ }).click();
+  const doneBtn = payModal.getByRole('button', { name: 'Done', exact: true });
+  await expect(doneBtn).toBeVisible({ timeout: 20_000 });
+  await doneBtn.click();
+
+  const settledBanner = detailPanel.getByTestId('order-settled-banner');
+  await expect(settledBanner).toBeVisible({ timeout: 15_000 });
+  const viewCompletedBtn = detailPanel.getByTestId('view-in-completed-button');
+  const nextActiveBtn = detailPanel.getByTestId('next-active-order-button');
+  await expect(viewCompletedBtn).toBeVisible();
+  await expect(nextActiveBtn).toBeVisible();
+  const settledPanelBox = await detailPanel.boundingBox();
+  expect(settledPanelBox).not.toBeNull();
+  for (const btn of [viewCompletedBtn, nextActiveBtn]) {
+    const btnBox = await btn.boundingBox();
+    expect(btnBox).not.toBeNull();
+    expect(btnBox!.x).toBeGreaterThanOrEqual(settledPanelBox!.x);
+    expect(btnBox!.x + btnBox!.width).toBeLessThanOrEqual(
+      settledPanelBox!.x + settledPanelBox!.width + 0.5,
+    );
+    expect(btnBox!.y + btnBox!.height).toBeLessThanOrEqual(
+      settledPanelBox!.y + settledPanelBox!.height + 0.5,
+    );
+  }
 });

@@ -197,7 +197,7 @@ export default function PrinterStatus() {
             {isConnected && (
               <DropdownMenuItem
                 onClick={handleDisconnect}
-                className="text-sm cursor-pointer text-red-600 focus:text-red-600"
+                className="text-sm cursor-pointer text-red-600 dark:text-red-400 focus:text-red-600 dark:focus:text-red-300 focus:bg-red-50 dark:focus:bg-red-950/40"
               >
                 <Unplug size={14} className="me-2" />
                 {t('printerDisconnect')}

@@ -68,8 +68,8 @@ export function OrdersMasterList({
                 !active && 'opacity-80',
               )}
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-bold text-sm text-foreground tracking-tight">
+              <div className="flex items-center justify-between gap-2 min-w-0">
+                <span className="font-bold text-sm text-foreground tracking-tight min-w-0 truncate">
                   #<Ltr>{order.order_number}</Ltr>
                 </span>
                 {order.status !== 'cancelled' &&
@@ -95,7 +95,7 @@ export function OrdersMasterList({
                   )
                 )}
               </div>
-              <div className="flex items-center gap-2 text-xs text-muted-foreground min-w-0">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground min-w-0">
                 <span className="inline-flex items-center gap-1 font-medium text-foreground shrink-0">
                   <OrderTypeIcon type={order.type} />
                   {tOrders(ORDER_TYPE_KEYS[order.type])}

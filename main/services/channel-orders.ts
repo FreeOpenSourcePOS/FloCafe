@@ -39,6 +39,7 @@ import { accountableUserId } from './integrations/keys';
 import { getTenantCurrency } from './refund';
 import {
   closeHostedPaymentFor,
+  flagInvalidatedPaidAttempt,
   flagUnsettledPayment,
   paidAttemptId,
   paidQuoteStillHolds,
@@ -870,6 +871,7 @@ export async function acceptChannelOrder(
         throw new ChannelOrderError(409, 'not_pending', 'This order was already decided');
       }
       if (!settled) flagUnsettledPayment(id, expectedPaidAttemptId);
+      else if (expectedPaidAttemptId) flagInvalidatedPaidAttempt(id, expectedPaidAttemptId);
       extendManualPaymentOnAccept(id);
       const data = {
         source: row.source,

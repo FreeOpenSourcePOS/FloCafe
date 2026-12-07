@@ -1158,6 +1158,82 @@ async function main() {
       'refund during accept records online_payment.mismatch audit entry',
     );
 
+    // Provider refund arriving after POS bill settlement commits but before final accept linking still flags needs_attention
+    const ordPostBillRef = (await receiveQrOrder()).order;
+    await lifecycle.createOnlineCheckout(ordPostBillRef.id);
+    await lifecycle.processOnlinePaymentWebhook(
+      simulatorWebhook(`flo-${ordPostBillRef.id}`, `ev-postbill-pay`, 'succeeded'),
+    );
+    const postBillAttId = one(
+      'SELECT id FROM online_payment_attempts WHERE channel_order_id = ?',
+      ordPostBillRef.id,
+    ).id;
+    db().exec(`
+      CREATE TRIGGER tr_refund_after_bill_paid
+      AFTER UPDATE OF payment_status ON bills
+      WHEN NEW.payment_status = 'paid' AND EXISTS (
+        SELECT 1 FROM orders WHERE id = NEW.order_id AND external_order_id = '${ordPostBillRef.display_number}'
+      )
+      BEGIN
+        UPDATE online_payment_attempts
+        SET status = 'refunded', updated_at = datetime('now')
+        WHERE id = '${postBillAttId}' AND status = 'succeeded';
+        UPDATE channel_orders
+        SET payment_state = 'pay_later'
+        WHERE id = '${ordPostBillRef.id}' AND status = 'pending_review';
+      END
+    `);
+    let acceptedPostBillRefund: any;
+    try {
+      acceptedPostBillRefund = await channel.acceptChannelOrder(ordPostBillRef.id, {
+        userId: owner.userId,
+      });
+    } finally {
+      db().exec('DROP TRIGGER IF EXISTS tr_refund_after_bill_paid');
+    }
+    assertEqualOrThrow(
+      acceptedPostBillRefund.status,
+      'accepted',
+      'channel order links settled POS order',
+    );
+    const settledPosBill = one(
+      'SELECT payment_status FROM bills WHERE order_id = ?',
+      acceptedPostBillRefund.order_id,
+    );
+    assertEqualOrThrow(
+      settledPosBill.payment_status,
+      'paid',
+      'POS bill payment committed before refund raced final accept',
+    );
+    assertEqualOrThrow(
+      one('SELECT payment_state FROM channel_orders WHERE id = ?', ordPostBillRef.id).payment_state,
+      'needs_attention',
+      'refund after bill settlement surfaces needs_attention on channel order',
+    );
+    const postBillAttAfter = one(
+      'SELECT status, last_error FROM online_payment_attempts WHERE id = ?',
+      postBillAttId,
+    );
+    assertEqualOrThrow(
+      postBillAttAfter.status,
+      'needs_attention',
+      'attempt upgraded to needs_attention when refunded after bill settlement',
+    );
+    assertEqualOrThrow(
+      postBillAttAfter.last_error,
+      'refunded_after_accept',
+      'attempt records refunded_after_accept reason after bill settlement race',
+    );
+    assertOrThrow(
+      Number(
+        one(
+          "SELECT COUNT(*) AS n FROM audit_log WHERE action = 'online_payment.mismatch' AND entity_id = ?",
+          postBillAttId,
+        )?.n ?? 0,
+      ) >= 1,
+      'refund after bill settlement records online_payment.mismatch audit entry',
+    );
+
     // confirmManualPayment and declineManualPayment reject with 409 in_progress during active acceptChannelOrder
     const ordInProg = (await receiveQrOrder()).order;
     await manual.startManualPayment(ordInProg.id, method.id);

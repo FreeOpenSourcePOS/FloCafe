@@ -287,19 +287,18 @@ function flagVerifiedPayment(channelOrderId: string, reason: string): boolean {
   return flagged > 0;
 }
 
-/** Verified money that accept did not settle is flagged, never left on a bill that ignores it. */
-export function flagUnsettledPayment(
+/** Flags a paid attempt invalidated between checkout verification and final channel acceptance. */
+export function flagInvalidatedPaidAttempt(
   channelOrderId: string,
-  expectedAttemptId?: string | null,
+  expectedAttemptId: string,
 ): void {
-  const flaggedVerified = flagVerifiedPayment(channelOrderId, 'paid_after_accept');
-  if (flaggedVerified || !expectedAttemptId) return;
   const db = getDatabase();
   const attempt = db
     .prepare('SELECT id, status FROM online_payment_attempts WHERE id = ? AND channel_order_id = ?')
     .get(expectedAttemptId, channelOrderId) as
     | { id: string; status: AttemptRow['status'] }
     | undefined;
+  if (attempt?.status === 'succeeded') return;
   db.prepare("UPDATE channel_orders SET payment_state = 'needs_attention' WHERE id = ?").run(
     channelOrderId,
   );
@@ -317,6 +316,16 @@ export function flagUnsettledPayment(
       details: { channel_order_id: channelOrderId, reason },
     });
   }
+}
+
+/** Verified money that accept did not settle is flagged, never left on a bill that ignores it. */
+export function flagUnsettledPayment(
+  channelOrderId: string,
+  expectedAttemptId?: string | null,
+): void {
+  const flaggedVerified = flagVerifiedPayment(channelOrderId, 'paid_after_accept');
+  if (flaggedVerified || !expectedAttemptId) return;
+  flagInvalidatedPaidAttempt(channelOrderId, expectedAttemptId);
 }
 
 /** Closes an open hosted checkout of an order that is rejected or expires; a late payment is flagged. */

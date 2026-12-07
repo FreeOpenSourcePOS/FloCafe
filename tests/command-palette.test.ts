@@ -21,11 +21,13 @@ import {
   canOpenPaletteWithCmdK,
   captureFocusTarget,
   formatCommandPaletteShortcutBadge,
+  handleDesktopQuickSearchAction,
   matchCommandPaletteShortcut,
   resolveCommandPaletteActionError,
   resolveOpenPaletteKeyDisposition,
   resolveShortcutContext,
   restoreFocusTarget,
+  shouldPreventContainedKeyDefault,
   type FocusableElementLike,
 } from '../frontend/src/components/command-palette/shortcuts';
 
@@ -749,6 +751,287 @@ const arTranslators = createTranslators('ar');
       `open palette must contain ${JSON.stringify(posLeakEvent)} before window POS listeners`,
     );
   }
+
+  // Contained Cmd/Ctrl+K prevents browser omnibox hijack; other contained keys keep default behavior
+  assert.equal(shouldPreventContainedKeyDefault({ key: 'k', ctrlKey: true }), true);
+  assert.equal(shouldPreventContainedKeyDefault({ key: 'K', metaKey: true }), true);
+  assert.equal(
+    shouldPreventContainedKeyDefault({ key: 'k', ctrlKey: true, shiftKey: true }),
+    false,
+  );
+  assert.equal(shouldPreventContainedKeyDefault({ key: 'k', ctrlKey: true, altKey: true }), false);
+  assert.equal(shouldPreventContainedKeyDefault({ key: 'j', ctrlKey: true }), false);
+  assert.equal(shouldPreventContainedKeyDefault({ key: 'k' }), false);
+
+  // Desktop Electron quick-search handler reuses hasOpenBlockingDialog and excludes closing palette
+  interface FakeDialogAttrs {
+    attrs: Record<string, string | null>;
+  }
+  const makeDialogNode = (attrs: Record<string, string | null>): FakeDialogAttrs & Element =>
+    ({
+      attrs,
+      hasAttribute: (name: string) => Object.prototype.hasOwnProperty.call(attrs, name),
+      getAttribute: (name: string) => attrs[name] ?? null,
+    }) as unknown as FakeDialogAttrs & Element;
+
+  const makeMockDocument = (opts: {
+    paletteState?: 'open' | 'closed' | null;
+    settingsInput?: { focus: () => void; select: () => void } | null;
+    dialogs?: Array<Record<string, string | null>>;
+  }): Document => {
+    const dialogNodes = (opts.dialogs ?? []).map(makeDialogNode);
+    if (opts.paletteState) {
+      dialogNodes.push(
+        makeDialogNode({
+          'data-testid': 'command-palette-dialog',
+          'data-state': opts.paletteState,
+        }),
+      );
+    }
+    return {
+      querySelector: (selector: string) => {
+        if (selector.includes('command-palette-dialog')) {
+          return opts.paletteState === 'open' ? ({} as Element) : null;
+        }
+        if (selector.includes('settings-search-input')) {
+          return (opts.settingsInput ?? null) as unknown as Element;
+        }
+        return null;
+      },
+      querySelectorAll: () => dialogNodes,
+    } as unknown as Document;
+  };
+
+  let posQuickSearchCount = 0;
+  let paletteEventCount = 0;
+  const resetCounts = () => {
+    posQuickSearchCount = 0;
+    paletteEventCount = 0;
+  };
+
+  // /pos normal and with trailing slash triggers POS product search
+  resetCounts();
+  assert.equal(
+    handleDesktopQuickSearchAction({
+      pathname: '/pos/',
+      doc: makeMockDocument({}),
+      isAuthenticated: true,
+      onPosQuickSearch: () => {
+        posQuickSearchCount += 1;
+      },
+      onDispatchCommandPalette: () => {
+        paletteEventCount += 1;
+      },
+    }),
+    'pos-search',
+  );
+  assert.equal(posQuickSearchCount, 1);
+  assert.equal(paletteEventCount, 0);
+
+  // /pos during Guided Tour (data-tour popover has role="dialog") still focuses POS search
+  resetCounts();
+  assert.equal(
+    handleDesktopQuickSearchAction({
+      pathname: '/pos',
+      doc: makeMockDocument({ dialogs: [{ 'data-tour': 'tour-popover' }] }),
+      isAuthenticated: true,
+      onPosQuickSearch: () => {
+        posQuickSearchCount += 1;
+      },
+      onDispatchCommandPalette: () => {
+        paletteEventCount += 1;
+      },
+    }),
+    'pos-search',
+    'Guided Tour popover must not block CmdOrCtrl+K on /pos',
+  );
+  assert.equal(posQuickSearchCount, 1);
+
+  // /pos with hidden or inert dialog is NOT blocked
+  for (const nonBlockingAttrs of [{ hidden: '' }, { inert: '' }, { 'aria-hidden': 'true' }]) {
+    resetCounts();
+    assert.equal(
+      handleDesktopQuickSearchAction({
+        pathname: '/pos',
+        doc: makeMockDocument({ dialogs: [nonBlockingAttrs] }),
+        isAuthenticated: true,
+        onPosQuickSearch: () => {
+          posQuickSearchCount += 1;
+        },
+        onDispatchCommandPalette: () => {
+          paletteEventCount += 1;
+        },
+      }),
+      'pos-search',
+      `non-blocking dialog ${JSON.stringify(nonBlockingAttrs)} must not block /pos search`,
+    );
+  }
+
+  // /pos with native <dialog open> or active modal IS blocked
+  resetCounts();
+  assert.equal(
+    handleDesktopQuickSearchAction({
+      pathname: '/pos',
+      doc: makeMockDocument({ dialogs: [{ open: '' }] }),
+      isAuthenticated: true,
+      onPosQuickSearch: () => {
+        posQuickSearchCount += 1;
+      },
+      onDispatchCommandPalette: () => {
+        paletteEventCount += 1;
+      },
+    }),
+    'ignored',
+    'open modal or native <dialog open> must block /pos quick-search',
+  );
+  assert.equal(posQuickSearchCount, 0);
+
+  // /pos with closing palette (data-state="closed") does NOT block /pos search; open palette DOES
+  resetCounts();
+  assert.equal(
+    handleDesktopQuickSearchAction({
+      pathname: '/pos',
+      doc: makeMockDocument({ paletteState: 'closed' }),
+      isAuthenticated: true,
+      onPosQuickSearch: () => {
+        posQuickSearchCount += 1;
+      },
+      onDispatchCommandPalette: () => {
+        paletteEventCount += 1;
+      },
+    }),
+    'pos-search',
+    'closing command palette (data-state="closed") must not block /pos search',
+  );
+  resetCounts();
+  assert.equal(
+    handleDesktopQuickSearchAction({
+      pathname: '/pos',
+      doc: makeMockDocument({ paletteState: 'open' }),
+      isAuthenticated: true,
+      onPosQuickSearch: () => {
+        posQuickSearchCount += 1;
+      },
+      onDispatchCommandPalette: () => {
+        paletteEventCount += 1;
+      },
+    }),
+    'ignored',
+    'open command palette must block /pos quick-search',
+  );
+
+  // /settings focuses & selects settings-search-input even during Guided Tour, but yields to blocking modal
+  let settingsFocused = false;
+  let settingsSelected = false;
+  const fakeSettingsInput = {
+    focus: () => {
+      settingsFocused = true;
+    },
+    select: () => {
+      settingsSelected = true;
+    },
+  };
+  assert.equal(
+    handleDesktopQuickSearchAction({
+      pathname: '/settings/',
+      doc: makeMockDocument({
+        settingsInput: fakeSettingsInput,
+        dialogs: [{ 'data-tour': 'tour-popover' }],
+      }),
+      isAuthenticated: true,
+      onPosQuickSearch: () => {},
+      onDispatchCommandPalette: () => {
+        paletteEventCount += 1;
+      },
+    }),
+    'settings-search',
+    '/settings CmdOrCtrl+K focuses inline search during Guided Tour',
+  );
+  assert.equal(settingsFocused, true);
+  assert.equal(settingsSelected, true);
+
+  settingsFocused = false;
+  assert.equal(
+    handleDesktopQuickSearchAction({
+      pathname: '/settings',
+      doc: makeMockDocument({
+        settingsInput: fakeSettingsInput,
+        dialogs: [{ open: '' }],
+      }),
+      isAuthenticated: true,
+      onPosQuickSearch: () => {},
+      onDispatchCommandPalette: () => {
+        paletteEventCount += 1;
+      },
+    }),
+    'ignored',
+    '/settings CmdOrCtrl+K yields to blocking modal',
+  );
+  assert.equal(settingsFocused, false);
+
+  // /orders authenticated opens palette and toggles closed when palette is already open
+  resetCounts();
+  assert.equal(
+    handleDesktopQuickSearchAction({
+      pathname: '/orders',
+      doc: makeMockDocument({}),
+      isAuthenticated: true,
+      onPosQuickSearch: () => {},
+      onDispatchCommandPalette: () => {
+        paletteEventCount += 1;
+      },
+    }),
+    'command-palette',
+  );
+  assert.equal(paletteEventCount, 1);
+
+  resetCounts();
+  assert.equal(
+    handleDesktopQuickSearchAction({
+      pathname: '/orders',
+      doc: makeMockDocument({ paletteState: 'open' }),
+      isAuthenticated: true,
+      onPosQuickSearch: () => {},
+      onDispatchCommandPalette: () => {
+        paletteEventCount += 1;
+      },
+    }),
+    'command-palette',
+    'open palette on /orders still dispatches toggle-close event',
+  );
+  assert.equal(paletteEventCount, 1);
+
+  resetCounts();
+  assert.equal(
+    handleDesktopQuickSearchAction({
+      pathname: '/orders',
+      doc: makeMockDocument({ dialogs: [{ open: '' }] }),
+      isAuthenticated: true,
+      onPosQuickSearch: () => {},
+      onDispatchCommandPalette: () => {
+        paletteEventCount += 1;
+      },
+    }),
+    'ignored',
+    'blocking modal on /orders suppresses desktop CmdOrCtrl+K',
+  );
+  assert.equal(paletteEventCount, 0);
+
+  resetCounts();
+  assert.equal(
+    handleDesktopQuickSearchAction({
+      pathname: '/orders',
+      doc: makeMockDocument({}),
+      isAuthenticated: false,
+      onPosQuickSearch: () => {},
+      onDispatchCommandPalette: () => {
+        paletteEventCount += 1;
+      },
+    }),
+    'ignored',
+    'unauthenticated desktop CmdOrCtrl+K does not dispatch palette event',
+  );
+  assert.equal(paletteEventCount, 0);
 }
 
 // 4. Focus capture & restoration on dismiss

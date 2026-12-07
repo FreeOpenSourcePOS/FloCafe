@@ -27,6 +27,73 @@ export type OpenPaletteKeyDisposition = 'passthrough' | 'close' | 'contain';
 
 export const COMMAND_PALETTE_CMD_K_EVENT = 'flo:command-palette-cmd-k';
 
+export type DesktopQuickSearchOutcome =
+  | 'pos-search'
+  | 'settings-search'
+  | 'command-palette'
+  | 'ignored';
+
+export interface DesktopQuickSearchOptions {
+  pathname?: string;
+  doc?: Document | null;
+  isAuthenticated: boolean;
+  onPosQuickSearch: () => void;
+  onDispatchCommandPalette?: () => void;
+}
+
+/**
+ * Route-aware handler for Electron's CmdOrCtrl+K ('quick-search') accelerator.
+ * Reuses hasOpenBlockingDialog so Guided Tours do not block search, while native
+ * <dialog open> and modal dialogs do.
+ */
+export function handleDesktopQuickSearchAction(
+  options: DesktopQuickSearchOptions,
+): DesktopQuickSearchOutcome {
+  const doc =
+    options.doc !== undefined ? options.doc : typeof document !== 'undefined' ? document : null;
+  const currentPath = normalizePathname(
+    options.pathname ?? (typeof window !== 'undefined' ? window.location.pathname : '/'),
+  );
+  const isPaletteOpen = Boolean(
+    doc?.querySelector?.('[data-testid="command-palette-dialog"]:not([data-state="closed"])'),
+  );
+  const hasBlockingModal = hasOpenBlockingDialog(doc);
+
+  if (currentPath === '/pos') {
+    if (!isPaletteOpen && !hasBlockingModal) {
+      options.onPosQuickSearch();
+      return 'pos-search';
+    }
+    return 'ignored';
+  }
+
+  if (currentPath === '/settings' && !isPaletteOpen) {
+    const settingsInput = doc?.querySelector?.<HTMLInputElement>(
+      '[data-testid="settings-search-input"]',
+    );
+    if (settingsInput && !hasBlockingModal) {
+      settingsInput.focus();
+      settingsInput.select();
+      return 'settings-search';
+    }
+  }
+
+  if (!isPaletteOpen && hasBlockingModal) {
+    return 'ignored';
+  }
+
+  if (options.isAuthenticated) {
+    if (options.onDispatchCommandPalette) {
+      options.onDispatchCommandPalette();
+    } else if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(COMMAND_PALETTE_CMD_K_EVENT));
+    }
+    return 'command-palette';
+  }
+
+  return 'ignored';
+}
+
 const INTERNAL_ERROR_CODE_RE = /^[a-z0-9]+(?:_[a-z0-9]+)+$/i;
 
 export function canOpenPaletteWithCmdK(
@@ -112,6 +179,16 @@ export function resolveOpenPaletteKeyDisposition(
   }
   const match = matchCommandPaletteShortcut(event, { ...context, isOpen: true });
   return match ? 'close' : 'contain';
+}
+
+/** Prevents browser omnibox hijack when Cmd/Ctrl+K is contained by the open palette (e.g. on /pos). */
+export function shouldPreventContainedKeyDefault(event: CommandPaletteKeyEventLike): boolean {
+  return Boolean(
+    (event.metaKey || event.ctrlKey) &&
+    !event.altKey &&
+    !event.shiftKey &&
+    (event.key ?? '').toLowerCase() === 'k',
+  );
 }
 
 export function resolveCommandPaletteActionError(

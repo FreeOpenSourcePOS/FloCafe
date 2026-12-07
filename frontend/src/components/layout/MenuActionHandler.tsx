@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
 import { MasterPinPrompt } from '@/components/settings/MasterPinPrompt';
+import { handleDesktopQuickSearchAction } from '@/components/command-palette/shortcuts';
 import { showErrorRecoveryToast } from '@/lib/error-recovery-ui';
 import { dispatchQuickSearchRequest } from '@/lib/quick-search';
 import { useAuthStore } from '@/store/auth';
@@ -243,38 +244,12 @@ export default function MenuActionHandler() {
         case 'new-order':
           router.push('/pos');
           break;
-        case 'quick-search': {
-          const rawPath = window.location.pathname || '/';
-          const currentPath = rawPath.length > 1 ? rawPath.replace(/\/+$/, '') : rawPath;
-          const isPaletteOpen = Boolean(
-            document.querySelector('[data-testid="command-palette-dialog"]'),
-          );
-          const hasBlockingModal = Boolean(
-            document.querySelector(
-              '[role="dialog"]:not([aria-hidden="true"]):not([data-state="closed"]), [role="alertdialog"]:not([aria-hidden="true"]):not([data-state="closed"])',
-            ),
-          );
-          if (currentPath === '/pos') {
-            if (!isPaletteOpen && !hasBlockingModal) {
-              dispatchQuickSearchRequest();
-            }
-            break;
-          }
-          if (currentPath === '/settings' && !isPaletteOpen) {
-            const settingsInput = document.querySelector<HTMLInputElement>(
-              '[data-testid="settings-search-input"]',
-            );
-            if (settingsInput && !hasBlockingModal) {
-              settingsInput.focus();
-              settingsInput.select();
-              break;
-            }
-          }
-          if (useAuthStore.getState().currentTenant) {
-            window.dispatchEvent(new CustomEvent('flo:command-palette-cmd-k'));
-          }
+        case 'quick-search':
+          handleDesktopQuickSearchAction({
+            isAuthenticated: Boolean(useAuthStore.getState().currentTenant),
+            onPosQuickSearch: dispatchQuickSearchRequest,
+          });
           break;
-        }
         case 'view-orders':
         case 'go-orders':
           router.push('/orders');

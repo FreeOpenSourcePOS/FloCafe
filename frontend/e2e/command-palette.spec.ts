@@ -131,15 +131,38 @@ test.describe('Global Command Palette', () => {
     await expect(settingsChip).toBeVisible();
     await expect(actionsChip).toBeVisible();
 
+    // Verify WAI-ARIA listbox child structure in grouped browse mode, ungrouped mode, and empty state
+    const listbox = page.getByTestId('command-palette-listbox');
+    await expect(input).toHaveAttribute('aria-expanded', 'true');
+    const browseChildRoles = await listbox.evaluate((el) =>
+      Array.from(el.children).map((child) => child.getAttribute('role')),
+    );
+    expect(browseChildRoles.length).toBeGreaterThan(0);
+    expect(browseChildRoles.every((role) => role === 'group')).toBe(true);
+
     // Verify no horizontal overflow inside dialog
     const overflowLight = await dialog.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
     expect(overflowLight).toBe(false);
     await saveEvidenceScreenshot(page, 'command-palette-light.png');
 
-    // Switch to Pages chip via click and verify only page items render
+    // Switch to Pages chip via click and verify direct role="option" children
     await pagesChip.click();
     await expect(pagesChip).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('command-palette-item-page-orders')).toBeVisible();
+    const pagesChildRoles = await listbox.evaluate((el) =>
+      Array.from(el.children).map((child) => child.getAttribute('role')),
+    );
+    expect(pagesChildRoles.length).toBeGreaterThan(0);
+    expect(pagesChildRoles.every((role) => role === 'option')).toBe(true);
+
+    // Empty state renders outside role="listbox" with aria-expanded="false"
+    await input.focus();
+    await input.fill('zzzz-no-palette-match-9999');
+    await expect(page.getByTestId('command-palette-empty')).toBeVisible();
+    await expect(listbox).toHaveCount(0);
+    await expect(input).toHaveAttribute('aria-expanded', 'false');
+    await page.getByTestId('command-palette-clear').click();
+    await expect(input).toHaveValue('');
 
     // Switch to Actions chip and verify real actions render
     await actionsChip.click();
@@ -158,10 +181,38 @@ test.describe('Global Command Palette', () => {
 
     await input.press('Enter');
     await expect(dialog).not.toBeVisible();
-    await expect(page).toHaveURL(/\/settings\/?\?tab=receipts-printers&section=printers-hardware$/);
     const printersSection = page.locator('[data-setting-section="printers-hardware"]');
     await expect(printersSection).toBeVisible();
     await expect(printersSection).toHaveAttribute('data-setting-highlighted', 'true');
+    // settings/page.tsx consumes ?section=&fallback= and strips them from the URL
+    await expect(page).toHaveURL(/\/settings\/?\?tab=receipts-printers$/);
+
+    // Switching to another Settings tab does not leak section/fallback query params
+    await page.locator('[data-tour="settings-tab-tax"]').click();
+    await expect(page).toHaveURL(/\/settings\/?\?tab=tax$/);
+    expect(new URL(page.url()).searchParams.has('section')).toBe(false);
+    expect(new URL(page.url()).searchParams.has('fallback')).toBe(false);
+
+    // Direct URL navigation / reload with ?section=&fallback= highlights target and strips params
+    await page.goto(`${BASE}/settings?tab=pos&section=pos-auto-lock&fallback=pos-workflow`);
+    const autoLockSection = page.locator('[data-setting-section="pos-auto-lock"]');
+    await expect(autoLockSection).toBeVisible();
+    await expect(autoLockSection).toHaveAttribute('data-setting-highlighted', 'true');
+    await expect(page).toHaveURL(/\/settings\/?\?tab=pos$/);
+
+    // On /settings, Ctrl+K defers to settings-search-input while Ctrl+J opens palette with J-only badge
+    const settingsSearch = page.getByTestId('settings-search-input');
+    await expect(settingsSearch).toBeVisible();
+    await page.locator('body').click({ position: { x: 10, y: 10 } });
+    await page.keyboard.press('Control+k');
+    await expect(settingsSearch).toBeFocused();
+    await expect(dialog).not.toBeVisible();
+
+    await page.keyboard.press('Control+j');
+    await expect(dialog).toBeVisible();
+    await expect(page.getByTestId('command-palette-shortcut-badge')).toHaveText(/^(⌘J|Ctrl\+J)$/);
+    await page.keyboard.press('Escape');
+    await expect(dialog).not.toBeVisible();
   });
 
   test('Cmd/Ctrl+J on /pos restores focus on Escape while /pos Cmd/Ctrl+K and / remain untouched', async ({
@@ -201,6 +252,11 @@ test.describe('Global Command Palette', () => {
     expect(firstActiveId).toBeTruthy();
     expect(secondActiveId).toBeTruthy();
     expect(secondActiveId).not.toBe(firstActiveId);
+
+    // Pressing Ctrl+K while palette is open on /pos is contained and keeps focus in palette input
+    await page.keyboard.press('Control+k');
+    await expect(dialog).toBeVisible();
+    await expect(page.getByTestId('command-palette-input')).toBeFocused();
 
     // Escape closes Command Palette AND restores focus cleanly back to POS product search
     await page.keyboard.press('Escape');
@@ -275,11 +331,17 @@ test.describe('Global Command Palette', () => {
     await expect(dialog).not.toBeVisible();
     await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
 
-    // RTL Arabic check
+    // RTL Arabic + Dark mode check
+    const darkRtlPut = await page.request.put(`${BASE}/api/settings/theme_mode`, {
+      headers: { Authorization: `Bearer ${token}` },
+      data: { value: 'dark' },
+    });
+    expect(darkRtlPut.ok()).toBe(true);
     await setLanguage(page, 'ar');
     await page.reload();
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 });
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await expect(page.locator('html')).toHaveClass(/\bdark\b/);
 
     await page.keyboard.press('Control+j');
     await expect(dialog).toBeVisible();
@@ -302,7 +364,24 @@ test.describe('Global Command Palette', () => {
     await expect(page).toHaveURL(/\/orders\/?$/);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 });
 
-    // Desktop Cmd/Ctrl+K accelerator bridge event opens and toggles palette on /orders
+    // Focus a persistent Sidebar link before opening palette so we can verify focus behavior
+    const sidebarOrdersLink = page.getByRole('link', { name: 'Orders', exact: true });
+    await sidebarOrdersLink.focus();
+    await expect(sidebarOrdersLink).toBeFocused();
+
+    // Desktop Cmd/Ctrl+K accelerator bridge event opens AND toggles closed on second dispatch
+    await page.evaluate(() => {
+      window.dispatchEvent(new CustomEvent('flo:command-palette-cmd-k'));
+    });
+    await expect(dialog).toBeVisible();
+
+    await page.evaluate(() => {
+      window.dispatchEvent(new CustomEvent('flo:command-palette-cmd-k'));
+    });
+    await expect(dialog).not.toBeVisible();
+    await expect(sidebarOrdersLink).toBeFocused();
+
+    // Reopen from the focused Sidebar link, then navigate Back: palette closes and must NOT steal focus back
     await page.evaluate(() => {
       window.dispatchEvent(new CustomEvent('flo:command-palette-cmd-k'));
     });
@@ -311,6 +390,7 @@ test.describe('Global Command Palette', () => {
     await page.goBack();
     await expect(page).toHaveURL(/\/dashboard\/?$/);
     await expect(dialog).not.toBeVisible();
+    await expect(sidebarOrdersLink).not.toBeFocused();
 
     // Loyalty ledger modal on /customers blocks both Ctrl+J and Ctrl+K
     await page.goto(`${BASE}/customers`);
@@ -349,5 +429,44 @@ test.describe('Global Command Palette', () => {
 
     await page.keyboard.press('Escape');
     await expect(ledgerModal).not.toBeVisible();
+  });
+});
+
+test.describe('Global Command Palette - non-owner RBAC', () => {
+  test('server role sees permitted routes and excludes admin-only pages, settings, and actions', async ({
+    page,
+  }) => {
+    const serverToken = getE2eToken('e2e-server', 'server@flo.local', 'server');
+    await page.addInitScript((token: string) => {
+      window.localStorage.setItem('token', token);
+    }, serverToken);
+
+    await page.goto(`${BASE}/orders`);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 });
+
+    await page.keyboard.press('Control+k');
+    const dialog = page.getByTestId('command-palette-dialog');
+    await expect(dialog).toBeVisible();
+
+    // Permitted pages and actions for server role are shown
+    await expect(page.getByTestId('command-palette-item-page-orders')).toBeVisible();
+    await expect(page.getByTestId('command-palette-item-page-customers')).toBeVisible();
+    await expect(page.getByTestId('command-palette-item-action-test-print')).toBeVisible();
+    await expect(page.getByTestId('command-palette-item-action-lock-terminal')).toBeVisible();
+
+    // Disallowed pages and admin/owner-only actions are hidden for server role
+    await expect(page.getByTestId('command-palette-item-page-pos')).toHaveCount(0);
+    await expect(page.getByTestId('command-palette-item-page-dashboard')).toHaveCount(0);
+    await expect(page.getByTestId('command-palette-item-page-staff')).toHaveCount(0);
+    await expect(page.getByTestId('command-palette-item-page-audit')).toHaveCount(0);
+    await expect(page.getByTestId('command-palette-item-action-toggle-theme')).toHaveCount(0);
+    await expect(page.getByTestId('command-palette-item-action-kick-drawer')).toHaveCount(0);
+    await expect(page.getByTestId('command-palette-item-action-open-day-close')).toHaveCount(0);
+
+    // Admin-only settings tabs (e.g. Demo mode, Appearance, Database) are hidden for server role
+    await page.getByTestId('command-palette-chip-settings').click();
+    await expect(page.getByTestId('command-palette-item-setting-demo-mode')).toHaveCount(0);
+    await expect(page.getByTestId('command-palette-item-setting-tax-config')).toHaveCount(0);
+    await expect(page.getByTestId('command-palette-item-setting-backup-data')).toHaveCount(0);
   });
 });

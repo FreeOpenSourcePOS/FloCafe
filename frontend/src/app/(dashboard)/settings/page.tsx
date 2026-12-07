@@ -484,6 +484,8 @@ export default function SettingsPage() {
         ? 'receipts-printers'
         : requestedTabParam;
   const requestedAction = searchParams?.get('action');
+  const requestedSection = searchParams?.get('section');
+  const requestedFallbackSection = searchParams?.get('fallback') || undefined;
   // Deep-link query param state for active tab and database actions.
   const initialTab = requestedTab === 'ai' && !canManageAi ? 'store' : requestedTab;
   const [activeTab, setActiveTab] = useState(initialTab);
@@ -619,6 +621,8 @@ export default function SettingsPage() {
       setPrintersTabVisited(true);
     }
     const nextParams = new URLSearchParams(searchParams?.toString());
+    nextParams.delete('section');
+    nextParams.delete('fallback');
     if (value === 'store') {
       nextParams.delete('tab');
     } else {
@@ -769,6 +773,23 @@ export default function SettingsPage() {
   }, []);
 
   useEffect(() => {
+    if (!requestedSection || requestedTab === 'diagnostics') return;
+    const targetTab = requestedTab === 'ai' && !canManageAi ? 'store' : requestedTab;
+    // Deep-link section highlight arrives from Next.js navigation query params.
+    // oxlint-disable-next-line react-hooks/set-state-in-effect
+    setPendingHighlightSection({
+      id: requestedSection,
+      fallbackId: requestedFallbackSection,
+      tab: targetTab,
+    });
+    const nextParams = new URLSearchParams(searchParams?.toString());
+    nextParams.delete('section');
+    nextParams.delete('fallback');
+    const query = nextParams.toString();
+    router.replace(query ? `/settings?${query}` : '/settings');
+  }, [requestedSection, requestedFallbackSection, requestedTab, canManageAi, searchParams, router]);
+
+  useEffect(() => {
     if (!pendingHighlightSection || activeTab !== pendingHighlightSection.tab) return;
 
     let cancelled = false;
@@ -776,6 +797,16 @@ export default function SettingsPage() {
     let lazyWaitTicks = 0;
     const LAZY_HIGHLIGHT_MAX_WAIT_TICKS = 600;
     let retryTimer: number | null = null;
+
+    const findVisibleSection = (id: string): HTMLElement | null => {
+      const nodes = document.querySelectorAll<HTMLElement>('[data-setting-section]');
+      for (const node of Array.from(nodes)) {
+        if (node.getAttribute('data-setting-section') === id && !node.closest('[hidden]')) {
+          return node;
+        }
+      }
+      return null;
+    };
 
     const clearPreviousHighlight = () => {
       if (highlightTimeoutRef.current !== null) {
@@ -806,15 +837,11 @@ export default function SettingsPage() {
         return;
       }
 
-      const primary = document.querySelector<HTMLElement>(
-        `[data-setting-section="${pendingHighlightSection.id}"]`,
-      );
+      const primary = findVisibleSection(pendingHighlightSection.id);
       const target =
         primary ??
         (pendingHighlightSection.fallbackId && attempts >= 4
-          ? document.querySelector<HTMLElement>(
-              `[data-setting-section="${pendingHighlightSection.fallbackId}"]`,
-            )
+          ? findVisibleSection(pendingHighlightSection.fallbackId)
           : null);
 
       if (target) {

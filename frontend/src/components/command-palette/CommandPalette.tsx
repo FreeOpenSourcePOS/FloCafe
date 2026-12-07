@@ -1,9 +1,11 @@
 'use client';
 
 import {
+  Fragment,
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -62,6 +64,7 @@ import {
   resolveOpenPaletteKeyDisposition,
   resolveShortcutContext,
   restoreFocusTarget,
+  shouldPreventContainedKeyDefault,
   type FocusableElementLike,
 } from './shortcuts';
 import type {
@@ -101,12 +104,16 @@ function getSystemPrefersDark(): boolean {
   return typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
 }
 
-const SETTINGS_HIGHLIGHT_CLASSES = [
-  'ring-2',
-  'ring-brand',
-  'ring-offset-2',
-  'transition-all',
-] as const;
+function buildSessionKey(
+  tenantId: number | string | null | undefined,
+  userId: number | string | null | undefined,
+): string {
+  return `${tenantId ?? 'none'}:${userId ?? 'none'}`;
+}
+
+function getLivePathname(fallback: string): string {
+  return typeof window !== 'undefined' ? normalizePathname(window.location.pathname) : fallback;
+}
 
 async function printWebUsbAction(response: PrinterActionResponse): Promise<void> {
   if (!response.webusb) return;
@@ -185,6 +192,7 @@ export default function CommandPalette() {
   const router = useRouter();
   const pathname = normalizePathname(usePathname());
   const currentTenant = useAuthStore((s) => s.currentTenant);
+  const user = useAuthStore((s) => s.user);
   const lock = useAuthStore((s) => s.lock);
   const tablesRequired = usePosSettingsStore((s) => s.tablesRequired);
   const kdsEnabled = usePosSettingsStore((s) => s.kdsEnabled);
@@ -221,12 +229,15 @@ export default function CommandPalette() {
   const [selectedIndex, setSelectedIndex] = useState(0);
 
   const isAuthenticated = Boolean(currentTenant);
-  const tenantKey = currentTenant?.id ?? null;
-  const [syncedTenantKey, setSyncedTenantKey] = useState(tenantKey);
-  if (tenantKey !== syncedTenantKey) {
-    setSyncedTenantKey(tenantKey);
+  const sessionKey = buildSessionKey(currentTenant?.id, user?.id);
+  const [syncedSessionKey, setSyncedSessionKey] = useState(sessionKey);
+  if (sessionKey !== syncedSessionKey) {
+    setSyncedSessionKey(sessionKey);
     if (open) {
       setOpen(false);
+      setQuery('');
+      setCategory('all');
+      setSelectedIndex(0);
     }
   }
 
@@ -252,93 +263,25 @@ export default function CommandPalette() {
   const previousFocusRef = useRef<FocusableElementLike | null>(null);
   const shouldRestoreFocusRef = useRef(true);
   const openedPathnameRef = useRef<string | null>(null);
+  const openedSessionKeyRef = useRef<string | null>(null);
   const latestPathnameRef = useRef(pathname);
   const actionInFlightRef = useRef(false);
-  const sectionHighlightCleanupRef = useRef<(() => void) | null>(null);
+  const pendingPostCloseActionRef = useRef<(() => void) | null>(null);
+  const postCloseTimerRef = useRef<number | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     latestPathnameRef.current = pathname;
   }, [pathname]);
 
   useEffect(() => {
     return () => {
-      sectionHighlightCleanupRef.current?.();
-      sectionHighlightCleanupRef.current = null;
+      pendingPostCloseActionRef.current = null;
+      if (postCloseTimerRef.current !== null) {
+        window.clearTimeout(postCloseTimerRef.current);
+        postCloseTimerRef.current = null;
+      }
     };
   }, []);
-
-  const scheduleSettingsSectionHighlight = useCallback(
-    (sectionId: string, fallbackSectionId?: string) => {
-      sectionHighlightCleanupRef.current?.();
-      sectionHighlightCleanupRef.current = null;
-
-      if (typeof window === 'undefined' || typeof document === 'undefined') return;
-
-      let cancelled = false;
-      let attempts = 0;
-      let retryTimer: number | null = null;
-      let clearTimer: number | null = null;
-      let highlightedEl: HTMLElement | null = null;
-
-      const clearAppliedHighlight = () => {
-        if (clearTimer !== null) {
-          window.clearTimeout(clearTimer);
-          clearTimer = null;
-        }
-        if (highlightedEl) {
-          highlightedEl.classList.remove(...SETTINGS_HIGHLIGHT_CLASSES);
-          highlightedEl.removeAttribute('data-setting-highlighted');
-          highlightedEl = null;
-        }
-      };
-
-      const findSection = (id: string): HTMLElement | null => {
-        const nodes = document.querySelectorAll<HTMLElement>('[data-setting-section]');
-        for (const node of Array.from(nodes)) {
-          if (node.getAttribute('data-setting-section') === id && !node.closest('[hidden]')) {
-            return node;
-          }
-        }
-        return null;
-      };
-
-      const tryHighlight = () => {
-        if (cancelled) return;
-        const primary = findSection(sectionId);
-        const target =
-          primary ?? (fallbackSectionId && attempts >= 4 ? findSection(fallbackSectionId) : null);
-
-        if (target) {
-          clearAppliedHighlight();
-          target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          target.classList.add(...SETTINGS_HIGHLIGHT_CLASSES);
-          target.setAttribute('data-setting-highlighted', 'true');
-          highlightedEl = target;
-          clearTimer = window.setTimeout(() => {
-            clearAppliedHighlight();
-          }, 2000);
-          return;
-        }
-
-        attempts += 1;
-        if (attempts < 40) {
-          retryTimer = window.setTimeout(tryHighlight, 50);
-        }
-      };
-
-      const rafId = window.requestAnimationFrame(tryHighlight);
-      sectionHighlightCleanupRef.current = () => {
-        cancelled = true;
-        window.cancelAnimationFrame(rafId);
-        if (retryTimer !== null) {
-          window.clearTimeout(retryTimer);
-          retryTimer = null;
-        }
-        clearAppliedHighlight();
-      };
-    },
-    [],
-  );
 
   const inputId = useId();
   const listboxId = useId();
@@ -348,11 +291,22 @@ export default function CommandPalette() {
     setOpen(false);
   }, []);
 
+  const schedulePostCloseAction = useCallback(
+    (action: () => void) => {
+      pendingPostCloseActionRef.current = action;
+      closePalette(false);
+    },
+    [closePalette],
+  );
+
   const openPalette = useCallback(() => {
+    const liveAuth = useAuthStore.getState();
     previousFocusRef.current = captureFocusTarget(
       typeof document !== 'undefined' ? document : null,
     );
-    openedPathnameRef.current = latestPathnameRef.current;
+    openedPathnameRef.current = getLivePathname(latestPathnameRef.current);
+    openedSessionKeyRef.current = buildSessionKey(liveAuth.currentTenant?.id, liveAuth.user?.id);
+    pendingPostCloseActionRef.current = null;
     shouldRestoreFocusRef.current = true;
     setQuery('');
     setCategory('all');
@@ -402,6 +356,9 @@ export default function CommandPalette() {
           return;
         }
 
+        if (shouldPreventContainedKeyDefault(event)) {
+          event.preventDefault();
+        }
         event.stopPropagation();
       };
 
@@ -526,9 +483,6 @@ export default function CommandPalette() {
       if (item.href) {
         closePalette(false);
         router.push(item.href);
-        if (item.settingsSectionId) {
-          scheduleSettingsSectionHighlight(item.settingsSectionId, item.settingsFallbackSectionId);
-        }
         return;
       }
 
@@ -544,24 +498,23 @@ export default function CommandPalette() {
           return;
         }
         case 'lock-terminal': {
-          closePalette(false);
-          window.setTimeout(() => {
+          schedulePostCloseAction(() => {
             void lock();
-          }, 0);
+          });
           return;
         }
         case 'open-ai-assistant': {
-          closePalette(false);
-          window.setTimeout(() => {
+          schedulePostCloseAction(() => {
             window.dispatchEvent(new Event('flo:open-ai-assistant'));
-          }, 0);
+          });
           return;
         }
         case 'start-page-tour': {
           const tour = tourForRoute(pathname);
-          closePalette(false);
           if (tour) {
-            window.setTimeout(() => startTour(tour.id), 0);
+            schedulePostCloseAction(() => startTour(tour.id));
+          } else {
+            closePalette(false);
           }
           return;
         }
@@ -626,7 +579,7 @@ export default function CommandPalette() {
       pathname,
       router,
       saveThemeMode,
-      scheduleSettingsSectionHighlight,
+      schedulePostCloseAction,
       tCommon,
       tPos,
       tSettings,
@@ -737,9 +690,35 @@ export default function CommandPalette() {
           event.preventDefault();
           const target = previousFocusRef.current;
           const openedPath = openedPathnameRef.current;
+          const openedSession = openedSessionKeyRef.current;
+          const pendingAction = pendingPostCloseActionRef.current;
           previousFocusRef.current = null;
           openedPathnameRef.current = null;
-          if (shouldRestoreFocusRef.current && openedPath === latestPathnameRef.current) {
+          openedSessionKeyRef.current = null;
+          pendingPostCloseActionRef.current = null;
+
+          const liveAuth = useAuthStore.getState();
+          const currentSession = buildSessionKey(liveAuth.currentTenant?.id, liveAuth.user?.id);
+          const currentPath = getLivePathname(latestPathnameRef.current);
+
+          if (pendingAction) {
+            if (openedPath === currentPath && openedSession === currentSession) {
+              if (postCloseTimerRef.current !== null) {
+                window.clearTimeout(postCloseTimerRef.current);
+              }
+              postCloseTimerRef.current = window.setTimeout(() => {
+                postCloseTimerRef.current = null;
+                pendingAction();
+              }, 0);
+            }
+            return;
+          }
+
+          if (
+            shouldRestoreFocusRef.current &&
+            openedPath === currentPath &&
+            openedSession === currentSession
+          ) {
             restoreFocusTarget(target);
           }
         }}
@@ -767,9 +746,9 @@ export default function CommandPalette() {
             data-testid="command-palette-input"
             type="text"
             role="combobox"
-            aria-expanded="true"
+            aria-expanded={items.length > 0}
             aria-autocomplete="list"
-            aria-controls={listboxId}
+            aria-controls={items.length > 0 ? listboxId : undefined}
             aria-activedescendant={activeOptionId}
             value={query}
             onChange={(event) => {
@@ -855,15 +834,8 @@ export default function CommandPalette() {
         </div>
 
         {/* Results Listbox */}
-        <div
-          ref={listboxRef}
-          id={listboxId}
-          role="listbox"
-          aria-label={tPalette('resultsLabel')}
-          data-testid="command-palette-listbox"
-          className="max-h-[min(56vh,400px)] overflow-y-auto overscroll-contain p-2"
-        >
-          {items.length === 0 ? (
+        {items.length === 0 ? (
+          <div className="max-h-[min(56vh,400px)] overflow-y-auto overscroll-contain p-2">
             <div
               data-testid="command-palette-empty"
               className="flex flex-col items-center justify-center gap-1.5 px-4 py-10 text-center"
@@ -872,27 +844,23 @@ export default function CommandPalette() {
               <p className="text-sm font-medium text-foreground">{tPalette('emptyTitle')}</p>
               <p className="text-xs text-muted-foreground">{tPalette('emptyHint')}</p>
             </div>
-          ) : (
-            items.map((item, index) => {
-              const isSelected = index === activeIndex;
-              const prevKind = index > 0 ? items[index - 1].kind : null;
-              const renderHeading = showSectionHeaders && item.kind !== prevKind;
-              const optionId = `${listboxId}-option-${item.id}`;
-
-              return (
-                <div key={item.id}>
-                  {renderHeading && (
-                    <div
-                      role="presentation"
-                      className={cn(
-                        'px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground text-start',
-                        index > 0 ? 'pt-3' : 'pt-1',
-                      )}
-                    >
-                      {sectionLabels[item.kind]}
-                    </div>
-                  )}
+          </div>
+        ) : (
+          <div
+            ref={listboxRef}
+            id={listboxId}
+            role="listbox"
+            aria-label={tPalette('resultsLabel')}
+            data-testid="command-palette-listbox"
+            className="max-h-[min(56vh,400px)] overflow-y-auto overscroll-contain p-2"
+          >
+            {(() => {
+              const renderOption = (item: CommandPaletteItem, index: number) => {
+                const isSelected = index === activeIndex;
+                const optionId = `${listboxId}-option-${item.id}`;
+                return (
                   <div
+                    key={item.id}
                     id={optionId}
                     role="option"
                     aria-selected={isSelected}
@@ -949,11 +917,51 @@ export default function CommandPalette() {
                       )}
                     </div>
                   </div>
-                </div>
-              );
-            })
-          )}
-        </div>
+                );
+              };
+
+              if (!showSectionHeaders) {
+                return items.map((item, index) => (
+                  <Fragment key={item.id}>{renderOption(item, index)}</Fragment>
+                ));
+              }
+
+              const groups: Array<{
+                kind: CommandPaletteItemKind;
+                entries: Array<{ item: CommandPaletteItem; index: number }>;
+              }> = [];
+              for (let index = 0; index < items.length; index += 1) {
+                const item = items[index];
+                const last = groups[groups.length - 1];
+                if (!last || last.kind !== item.kind) {
+                  groups.push({ kind: item.kind, entries: [{ item, index }] });
+                } else {
+                  last.entries.push({ item, index });
+                }
+              }
+
+              return groups.map((group, groupIndex) => {
+                const headingId = `${listboxId}-group-${group.kind}`;
+                return (
+                  <div key={group.kind} role="group" aria-labelledby={headingId}>
+                    <div
+                      id={headingId}
+                      role="presentation"
+                      aria-hidden="true"
+                      className={cn(
+                        'px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground text-start',
+                        groupIndex > 0 ? 'pt-3' : 'pt-1',
+                      )}
+                    >
+                      {sectionLabels[group.kind]}
+                    </div>
+                    {group.entries.map(({ item, index }) => renderOption(item, index))}
+                  </div>
+                );
+              });
+            })()}
+          </div>
+        )}
 
         {/* Footer Hints & Live Result Count */}
         <div className="flex items-center justify-between gap-3 border-t border-border/70 bg-muted/30 px-4 py-2 text-[11px] text-muted-foreground">
@@ -987,7 +995,10 @@ export default function CommandPalette() {
             >
               {tPalette('resultsCount', { count: items.length })}
             </span>
-            <kbd className="ltr-island hidden sm:inline-flex rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+            <kbd
+              data-testid="command-palette-shortcut-badge"
+              className="ltr-island hidden sm:inline-flex rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground"
+            >
               {shortcutBadge}
             </kbd>
           </div>

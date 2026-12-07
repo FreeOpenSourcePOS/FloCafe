@@ -6,7 +6,8 @@ const source = fs.readFileSync(
   path.join(process.cwd(), 'frontend/src/hooks/useKdsConnection.ts'),
   'utf8',
 );
-const conflictBranch = source.match(/if \(statusCode === 409\) \{[\s\S]*?\n\s*return;/)?.[0] || '';
+const conflictBranch =
+  source.match(/if \(statusCode === 409\) \{[\s\S]*?\n\s*return(?:\s+false)?;/)?.[0] || '';
 
 assert.match(
   conflictBranch,
@@ -1035,13 +1036,26 @@ async function runTests() {
     effects.length = 0;
   }
 
+  const createdSockets: MockWebSocket[] = [];
   class MockWebSocket {
+    static CONNECTING = 0;
+    static OPEN = 1;
+    static CLOSING = 2;
+    static CLOSED = 3;
+    readyState = MockWebSocket.CONNECTING;
     onopen: (() => void) | null = null;
     onmessage: ((evt: any) => void) | null = null;
     onerror: (() => void) | null = null;
-    onclose: (() => void) | null = null;
+    onclose: ((evt: any) => void) | null = null;
+    constructor() {
+      createdSockets.push(this);
+    }
     send() {}
-    close() {}
+    close(code = 1000, reason = '') {
+      if (this.readyState === MockWebSocket.CLOSED) return;
+      this.readyState = MockWebSocket.CLOSED;
+      this.onclose?.({ code, reason });
+    }
   }
 
   try {
@@ -1084,6 +1098,7 @@ async function runTests() {
     delete require.cache[kdsHookPath];
     delete require.cache[authStorePath];
 
+    const stableT = (k: string) => k;
     Module._load = function (requestName: string) {
       if (requestName === 'react') return hookReact;
       if (requestName === '@/hooks/use-confirm') {
@@ -1094,7 +1109,7 @@ async function runTests() {
         toast.default = toast;
         return toast;
       }
-      if (requestName === 'use-intl') return { useTranslations: () => (k: string) => k };
+      if (requestName === 'use-intl') return { useTranslations: () => stableT };
       return prevLoad.apply(this, arguments as any);
     };
 
@@ -1300,6 +1315,142 @@ async function runTests() {
         useAuthStore.getState().token,
         'tok-pos-unrelated',
         'standalone KDS logout does not clear shared POS auth store',
+      );
+
+      // Reconnect backoff after an authenticated WS drop must continue past attempt #1
+      // and clear wsRef.current so REST-mode updateItemStatus refreshes immediately.
+      resetHooks();
+      createdSockets.length = 0;
+      storage.set('token', 'tok-reconnect');
+      let restOrdersFetches = 0;
+      const reconnectApi: any = {
+        defaults: apiDefaults,
+        get: async (url: string) => {
+          if (url === '/auth/me') return { data: { user: { ...chefUser, has_pin: true } } };
+          restOrdersFetches += 1;
+          return { data: { orders: [], counts: {} } };
+        },
+        post: async () => ({ data: {} }),
+        patch: async () => ({ data: { success: true } }),
+      };
+
+      const scheduledTimers: Array<{ id: number; fn: () => void; ms: number; cleared: boolean }> =
+        [];
+      let nextTimerId = 1;
+      const origSetTimeout = globalThis.setTimeout;
+      const origClearTimeout = globalThis.clearTimeout;
+      const fakeSetTimeout = ((fn: () => void, ms = 0) => {
+        const entry = { id: nextTimerId++, fn, ms: Number(ms), cleared: false };
+        scheduledTimers.push(entry);
+        return entry.id as unknown as ReturnType<typeof setTimeout>;
+      }) as typeof setTimeout;
+      const fakeClearTimeout = ((id: unknown) => {
+        const entry = scheduledTimers.find((t) => t.id === Number(id));
+        if (entry) entry.cleared = true;
+      }) as typeof clearTimeout;
+
+      globalThis.setTimeout = fakeSetTimeout;
+      globalThis.clearTimeout = fakeClearTimeout;
+      (globalThis as any).window.setTimeout = fakeSetTimeout;
+      (globalThis as any).window.clearTimeout = fakeClearTimeout;
+      try {
+        const renderReconnectKds = () => {
+          stateIdx = 0;
+          refIdx = 0;
+          callbackIdx = 0;
+          effectIdx = 0;
+          return useKdsConnection({ api: reconnectApi, enabled: true });
+        };
+
+        hook = renderReconnectKds();
+        await new Promise<void>((r) => setImmediate(r));
+        hook = renderReconnectKds();
+        assert.equal(createdSockets.length, 1, 'initial WebSocket connection created');
+
+        const ws1 = createdSockets[0];
+        ws1.readyState = MockWebSocket.OPEN;
+        ws1.onopen?.();
+        ws1.onmessage?.({
+          data: JSON.stringify({
+            type: 'auth_success',
+            user: { id: 'chef-1', name: 'Chef', role: 'chef' },
+            orders: [],
+            counts: {},
+          }),
+        });
+        hook = renderReconnectKds();
+        assert.equal(hook.connectionMode, 'websocket', 'initial WS enters websocket mode');
+        assert.equal(hook.connected, true, 'initial WS marks connected');
+
+        // Drop the live socket (simulating a multi-second backend restart or Wi-Fi drop).
+        scheduledTimers.length = 0;
+        ws1.close(1006, 'Connection dropped');
+        hook = renderReconnectKds();
+        assert.equal(hook.connectionMode, 'rest', 'WS drop falls back to REST polling');
+
+        // In REST fallback mode, updateItemStatus must trigger an immediate REST refresh.
+        const fetchesBeforeUpdate = restOrdersFetches;
+        await hook.updateItemStatus(42, 'preparing');
+        assert.ok(
+          restOrdersFetches > fetchesBeforeUpdate,
+          'updateItemStatus refreshes REST orders immediately while WS is disconnected',
+        );
+
+        // Attempt #1 fires while backend is still down -> fails before auth_success.
+        const attempt1 = scheduledTimers.find((t) => !t.cleared && t.ms === 1000);
+        assert.ok(attempt1, 'first reconnect attempt scheduled with 1000ms backoff');
+        attempt1.fn();
+        assert.equal(createdSockets.length, 2, 'reconnect attempt #1 opened socket #2');
+        const ws2 = createdSockets[1];
+        ws2.onerror?.();
+
+        // Attempt #2 MUST still be scheduled (2000ms backoff) rather than stranding KDS in REST forever.
+        const attempt2 = scheduledTimers.find((t) => !t.cleared && t.ms === 2000);
+        assert.ok(
+          attempt2,
+          'second reconnect attempt scheduled with 2000ms backoff after attempt #1 fails',
+        );
+        attempt2.fn();
+        assert.equal(createdSockets.length, 3, 'reconnect attempt #2 opened socket #3');
+        const ws3 = createdSockets[2];
+        ws3.readyState = MockWebSocket.OPEN;
+        ws3.onopen?.();
+        ws3.onmessage?.({
+          data: JSON.stringify({
+            type: 'auth_success',
+            user: { id: 'chef-1', name: 'Chef', role: 'chef' },
+            orders: [],
+            counts: {},
+          }),
+        });
+        hook = renderReconnectKds();
+        assert.equal(hook.connectionMode, 'websocket', 'KDS recovers back to websocket mode');
+        assert.equal(hook.connected, true, 'KDS marks connected after reconnect recovery');
+      } finally {
+        globalThis.setTimeout = origSetTimeout;
+        globalThis.clearTimeout = origClearTimeout;
+        (globalThis as any).window.setTimeout = origSetTimeout;
+        (globalThis as any).window.clearTimeout = origClearTimeout;
+      }
+
+      // Standalone & dashboard KDS enabled-check must retry on transient failure instead of spinning forever.
+      const standaloneKdsSrc = fs.readFileSync(
+        path.join(process.cwd(), 'frontend/src/app/kds-standalone/page.tsx'),
+        'utf8',
+      );
+      const dashboardKdsSrc = fs.readFileSync(
+        path.join(process.cwd(), 'frontend/src/app/(dashboard)/kds/page.tsx'),
+        'utf8',
+      );
+      assert.match(
+        standaloneKdsSrc,
+        /scheduleRetry/,
+        'standalone KDS enabled check retries transient errors instead of spinning forever',
+      );
+      assert.match(
+        dashboardKdsSrc,
+        /scheduleRetry/,
+        'dashboard KDS enabled check retries transient errors instead of spinning forever',
       );
     } finally {
       api.post = origSharedApiPost;

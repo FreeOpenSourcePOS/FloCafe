@@ -1276,6 +1276,150 @@ async function main() {
     assertEqualOrThrow(putBadRes.status, 400, 'PUT with non-numeric position returns 400');
     console.log('   ✓ PUT rejects invalid coordinates with 400');
 
+    // ═══════════════════════════════════════════════════════════════════
+    // Scenario G: Table status & deactivation state-machine invariants
+    // ═══════════════════════════════════════════════════════════════════
+    console.log('\n─── Scenario G: Table status & deactivation invariants ───');
+    db.prepare(
+      `INSERT INTO tables (id, number, capacity, status, is_active, created_at, updated_at)
+       VALUES ('tbl-sm-inv', 'SM-1', 4, 'available', 1, ?, ?)`,
+    ).run(now(), now());
+
+    // 1. Active order prevents changing status away from 'occupied'
+    const smOrderRes = await api(baseUrl, '/api/orders', {
+      method: 'POST',
+      headers: authHeader,
+      body: {
+        type: 'dine_in',
+        table_id: 'tbl-sm-inv',
+        items: [{ product_id: 'prod-reservation', quantity: 1 }],
+      },
+    });
+    assertEqualOrThrow(smOrderRes.status, 201, 'active dine-in order created on tbl-sm-inv');
+    const smOrderId = smOrderRes.data.order.id;
+
+    const markAvailWithOrder = await api(baseUrl, '/api/tables/tbl-sm-inv/status', {
+      method: 'PATCH',
+      headers: authHeader,
+      body: { status: 'available' },
+    });
+    assertEqualOrThrow(
+      markAvailWithOrder.status,
+      409,
+      'cannot mark table available while an active order is attached',
+    );
+    const reserveWithOrder = await api(baseUrl, '/api/tables/tbl-sm-inv/status', {
+      method: 'PATCH',
+      headers: authHeader,
+      body: { status: 'reserved' },
+    });
+    assertEqualOrThrow(
+      reserveWithOrder.status,
+      409,
+      'cannot reserve table while an active order is attached',
+    );
+    assertEqualOrThrow(
+      (db.prepare('SELECT status FROM tables WHERE id = ?').get('tbl-sm-inv') as any).status,
+      'occupied',
+      'table remains occupied after rejected status overrides',
+    );
+
+    // Complete order so table can transition cleanly
+    db.prepare("UPDATE orders SET status = 'completed' WHERE id = ?").run(smOrderId);
+    const clearManualOccupied = await api(baseUrl, '/api/tables/tbl-sm-inv/status', {
+      method: 'PATCH',
+      headers: authHeader,
+      body: { status: 'available' },
+    });
+    assertEqualOrThrow(
+      clearManualOccupied.status,
+      200,
+      'occupied table without active order can be manually returned to available',
+    );
+
+    // 2. Held order prevents arbitrary status override and prevents deactivation
+    const smHoldRes = await api(baseUrl, '/api/held-orders', {
+      method: 'POST',
+      headers: authHeader,
+      body: {
+        tableId: 'tbl-sm-inv',
+        guestCount: 2,
+        items: [
+          {
+            id: 'sm-held-item',
+            product: { id: 'prod-reservation' },
+            quantity: 1,
+            addons: [],
+          },
+        ],
+      },
+    });
+    assertEqualOrThrow(smHoldRes.status, 200, 'held order parked on tbl-sm-inv');
+
+    const markAvailWithHeld = await api(baseUrl, '/api/tables/tbl-sm-inv/status', {
+      method: 'PATCH',
+      headers: authHeader,
+      body: { status: 'available' },
+    });
+    assertEqualOrThrow(
+      markAvailWithHeld.status,
+      409,
+      'cannot mark table available while a held order exists',
+    );
+
+    const deactivateWithHeld = await api(baseUrl, '/api/tables/tbl-sm-inv/deactivate', {
+      method: 'POST',
+      headers: authHeader,
+    });
+    assertEqualOrThrow(
+      deactivateWithHeld.status,
+      400,
+      'cannot deactivate table while a held order exists',
+    );
+
+    const releaseSmHold = await api(
+      baseUrl,
+      `/api/held-orders/tbl-sm-inv?heldOrderId=${encodeURIComponent(smHoldRes.data.id)}`,
+      { method: 'DELETE', headers: authHeader },
+    );
+    assertEqualOrThrow(releaseSmHold.status, 200, 'held order discarded');
+
+    // 3. Deactivating a reserved table resets status/reservation and blocks status changes while inactive
+    const reserveBeforeDeact = await api(baseUrl, '/api/tables/tbl-sm-inv/status', {
+      method: 'PATCH',
+      headers: authHeader,
+      body: { status: 'reserved', reservation_customer_id: 'cust-reservation-1' },
+    });
+    assertEqualOrThrow(reserveBeforeDeact.status, 200, 'table reserved prior to deactivation');
+
+    const deactReserved = await api(baseUrl, '/api/tables/tbl-sm-inv/deactivate', {
+      method: 'POST',
+      headers: authHeader,
+    });
+    assertEqualOrThrow(deactReserved.status, 200, 'reserved table can be deactivated');
+    assertEqualOrThrow(
+      deactReserved.data.table.status,
+      'available',
+      'deactivating a reserved table resets status to available',
+    );
+    assertEqualOrThrow(
+      deactReserved.data.table.reservation_customer_id,
+      null,
+      'deactivating a reserved table clears reservation_customer_id',
+    );
+
+    const statusWhileInactive = await api(baseUrl, '/api/tables/tbl-sm-inv/status', {
+      method: 'PATCH',
+      headers: authHeader,
+      body: { status: 'reserved' },
+    });
+    assertEqualOrThrow(
+      statusWhileInactive.status,
+      400,
+      'cannot change status of a deactivated table',
+    );
+    console.log('   ✓ Table status and deactivation state-machine invariants enforced');
+
     console.log('\n✅ All tables string ID tests passed');
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));

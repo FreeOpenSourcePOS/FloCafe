@@ -116,6 +116,7 @@ export function enterDemo(options: { seed: DemoSeedKind; history: boolean }, act
     writeDemoSeed(demoDirectory(directory), seed);
   }
   const db = getDatabase();
+  const previousMarker = readMarker(directory);
   db.pragma('query_only = ON');
   try {
     change((marker) => {
@@ -123,11 +124,16 @@ export function enterDemo(options: { seed: DemoSeedKind; history: boolean }, act
       marker.pending = null;
       marker.events.push(modeEvent('entered', 'live', actor));
     });
+    relaunch();
   } catch (error) {
+    try {
+      writeMarker(directory, previousMarker);
+    } catch {
+      // Best-effort rollback so a failed relaunch never strands the marker in demo mode.
+    }
     db.pragma('query_only = OFF');
     throw error;
   }
-  relaunch();
 }
 
 function requireDemo(): void {
@@ -140,6 +146,7 @@ export function exitDemo(actor: Actor): void {
   requireDemo();
   change((marker) => {
     marker.mode = 'live';
+    marker.pending = null;
     marker.events.push(modeEvent('exited', 'demo', { name: actor.name }));
   });
   relaunch();

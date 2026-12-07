@@ -15,16 +15,41 @@ function useKdsEnabledCheck(baseUrl: string): boolean | null {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     let cancelled = false;
-    fetch(`${baseUrl}/api/kds/info`, { cache: 'no-store' })
-      .then((res) => {
-        if (cancelled) return;
-        setEnabled(res.status === 404 ? false : res.ok ? true : null);
-      })
-      .catch(() => {
-        if (!cancelled) setEnabled(null);
-      });
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let attempt = 0;
+
+    const scheduleRetry = () => {
+      if (cancelled) return;
+      const delay = Math.min(15_000, 1000 * 2 ** Math.min(attempt++, 4));
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+        void check();
+      }, delay);
+    };
+
+    const check = () =>
+      fetch(`${baseUrl}/api/kds/info`, { cache: 'no-store' })
+        .then((res) => {
+          if (cancelled) return;
+          if (res.status === 404) {
+            setEnabled(false);
+          } else if (res.ok) {
+            setEnabled(true);
+          } else {
+            setEnabled(null);
+            scheduleRetry();
+          }
+        })
+        .catch(() => {
+          if (cancelled) return;
+          setEnabled(null);
+          scheduleRetry();
+        });
+
+    void check();
     return () => {
       cancelled = true;
+      if (retryTimer) clearTimeout(retryTimer);
     };
   }, [baseUrl]);
   return enabled;

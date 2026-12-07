@@ -17,18 +17,43 @@ function useKdsEnabledCheck(): boolean | null {
   const [enabled, setEnabled] = useState<boolean | null>(null);
   useEffect(() => {
     let cancelled = false;
-    api
-      .get('/settings/kds_enabled')
-      .then((res) => {
-        if (cancelled) return;
-        const value = res.data?.setting?.value;
-        setEnabled(value === 'true' ? true : value === 'false' ? false : null);
-      })
-      .catch(() => {
-        if (!cancelled) setEnabled(null);
-      });
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let attempt = 0;
+
+    const scheduleRetry = () => {
+      if (cancelled) return;
+      const delay = Math.min(15_000, 1000 * 2 ** Math.min(attempt++, 4));
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+        void check();
+      }, delay);
+    };
+
+    const check = () =>
+      api
+        .get('/settings/kds_enabled')
+        .then((res) => {
+          if (cancelled) return;
+          const value = res.data?.setting?.value;
+          if (value === 'true') {
+            setEnabled(true);
+          } else if (value === 'false') {
+            setEnabled(false);
+          } else {
+            setEnabled(null);
+            scheduleRetry();
+          }
+        })
+        .catch(() => {
+          if (cancelled) return;
+          setEnabled(null);
+          scheduleRetry();
+        });
+
+    void check();
     return () => {
       cancelled = true;
+      if (retryTimer) clearTimeout(retryTimer);
     };
   }, []);
   return enabled;

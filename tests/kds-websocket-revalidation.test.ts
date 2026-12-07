@@ -410,6 +410,41 @@ async function run() {
       if (ws.readyState !== WebSocket.CLOSED) await once(ws, 'close');
     }
 
+    // Test 9: WS status_update works for kitchen items whose product row was deleted/unlinked (matches REST LEFT JOIN).
+    db.prepare(
+      `INSERT INTO order_items (order_id, product_id, product_name, unit_price, quantity, subtotal, tax_amount, total, requires_kitchen, status, created_at, updated_at)
+       VALUES (?, 'deleted-product-id', 'Custom Special', 12, 1, 12, 0, 12, 1, 'pending', ?, ?)`,
+    ).run(orderId, now(), now());
+    const unlinkedItemId = (
+      db
+        .prepare(
+          "SELECT id FROM order_items WHERE order_id = ? AND product_name = 'Custom Special'",
+        )
+        .get(orderId) as any
+    ).id;
+    const wsUnlinked = new WebSocket(`ws://127.0.0.1:${port}/kds`);
+    const qUnlinked = createMessageQueue(wsUnlinked);
+    await once(wsUnlinked, 'open');
+    wsUnlinked.send(JSON.stringify({ type: 'auth', token: validToken }));
+    await qUnlinked('auth_success');
+    await qUnlinked('initial_data');
+    wsUnlinked.send(
+      JSON.stringify({
+        type: 'status_update',
+        order_item_id: unlinkedItemId,
+        status: 'preparing',
+        expected_status: 'pending',
+      }),
+    );
+    const unlinkedAck = await qUnlinked('status_updated');
+    assertEqualOrThrow(
+      unlinkedAck.status,
+      'preparing',
+      'WS status_update advances kitchen items with null product_id',
+    );
+    wsUnlinked.close();
+    await once(wsUnlinked, 'close');
+
     console.log('✅ KDS WebSocket session revalidation tests passed!');
   } finally {
     stopKdsServer();

@@ -897,12 +897,40 @@ export default function ServerStandalonePage() {
   }
 
   async function logout() {
+    const token = localStorage.getItem(TOKEN_KEY);
     authSessionSeqRef.current += 1;
-    try {
-      await api?.post('/api/auth/logout');
-    } catch {}
+    orderLoadSeqRef.current += 1;
+    sendSeqRef.current += 1;
+    cancelPendingCustomerLookup();
     localStorage.removeItem(TOKEN_KEY);
+    suspendedDraftRef.current = null;
+    sendAttemptRef.current = null;
+    selectedTableIdRef.current = '';
+    orderLoadedTableIdRef.current = '';
+    activeUserIdRef.current = null;
     setUser(null);
+    setEmail('');
+    setPassword('');
+    setDraft([]);
+    setOrderNotes('');
+    setCustomerName('');
+    setCustomerPhone('');
+    setCustomerMatch(null);
+    setCustomerSearched(false);
+    setSelectedTableId('');
+    setOrderLoadedTableId('');
+    setCurrentOrder(null);
+    setAddonModalProduct(null);
+    setEditingDraftLine(null);
+    setMoveTableModalOpen(false);
+    setMobileCartOpen(false);
+    setCredentialsOpen(false);
+    setAutoLockMinutes(0);
+    if (token) {
+      try {
+        await api?.post('/api/auth/logout', {}, { headers: { Authorization: `Bearer ${token}` } });
+      } catch {}
+    }
   }
 
   function addDraftLine(

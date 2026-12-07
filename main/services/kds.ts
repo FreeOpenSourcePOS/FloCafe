@@ -573,7 +573,7 @@ function handleStatusUpdate(client: KdsClient, message: any): void {
         .prepare(`
         SELECT oi.*, p.category_id
         FROM order_items oi
-        JOIN products p ON oi.product_id = p.id
+        LEFT JOIN products p ON oi.product_id = p.id
         WHERE oi.id = ?
       `)
         .get(order_item_id) as any;
@@ -634,7 +634,10 @@ function handleStatusUpdate(client: KdsClient, message: any): void {
         }
       }
 
-      if (client.categoryIds.length > 0 && !client.categoryIds.includes(existingItem.category_id)) {
+      if (
+        client.categoryIds.length > 0 &&
+        !client.categoryIds.includes(String(existingItem.category_id ?? ''))
+      ) {
         return { error: 'Not authorized to update this item' };
       }
       if (Number(existingItem.requires_kitchen ?? 1) === 0) {

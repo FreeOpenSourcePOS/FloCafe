@@ -162,6 +162,9 @@ async function run(): Promise<void> {
   await testPrintViaBrowserPopupCleanup();
   await testWebPrintAndPrintTestErrorToasts();
   await testDemoSettingsTabResetOnDelete();
+  await testDemoBannerUnmountsVirtualPrintsOnNoPrinterRoute();
+  await testTourHostStrictModeAndCleanup();
+  await testServerStandaloneLogoutClearsSessionImmediately();
   await testWebhooksCardDeliveryLogRefreshAndReplay();
   await testProductsBulkRemovalSearchScoping();
 }
@@ -1530,6 +1533,150 @@ async function testProductsBulkRemovalSearchScoping(): Promise<void> {
     },
   );
   delete require.cache[productsPagePath];
+}
+
+async function testDemoBannerUnmountsVirtualPrintsOnNoPrinterRoute(): Promise<void> {
+  const bannerPath = path.resolve(FRONTEND_SRC, 'components/demo/DemoBanner.tsx');
+  delete require.cache[bannerPath];
+  let currentPath = '/pos';
+  let virtualPrintFetches = 0;
+
+  await withReactTestEnv(
+    (request) => {
+      if (request === 'next/navigation') return { usePathname: () => currentPath };
+      if (request === 'use-intl') return { useTranslations: () => (k: string) => k };
+      if (request === '@/lib/demo') {
+        return {
+          isDemoMode: () => true,
+          loadDemoMode: async () => true,
+        };
+      }
+      if (request === '@/lib/api') {
+        return {
+          __esModule: true,
+          default: {
+            get: async (url: string) => {
+              if (url === '/demo/virtual-prints') virtualPrintFetches += 1;
+              return { data: { prints: [] } };
+            },
+          },
+        };
+      }
+      if (request === '@/lib/download') return { downloadBlob: () => {} };
+      if (request === '@/lib/onboarding') {
+        return {
+          ONBOARDING_EVENT_DEMO_OPEN_PRINTS: 'flo:demo-open-prints',
+          dispatchDemoOnboardingSignal: () => {},
+        };
+      }
+      return undefined;
+    },
+    async ({ React, createRoot, doc, container, win }) => {
+      doc.head = doc.createElement('head');
+      doc.title = 'FloCafe';
+      doc.documentElement.dataset = {};
+      win.setInterval = () => 1;
+      win.clearInterval = () => {};
+      const prevMutationObserver = (globalThis as any).MutationObserver;
+      (globalThis as any).MutationObserver = class {
+        observe() {}
+        disconnect() {}
+      };
+      try {
+        const { DemoBanner } = require(bannerPath);
+        const root = createRoot(container);
+        await React.act(async () => {
+          root.render(React.createElement(DemoBanner));
+          await Promise.resolve();
+        });
+        const printerBtn = findNodes(
+          container,
+          (node) => node.tagName === 'BUTTON' && node.getAttribute('aria-label') === 'printer',
+        )[0];
+        assert.ok(printerBtn, 'printer toggle button rendered on /pos');
+        await React.act(async () => {
+          printerBtn.dispatchEvent({ type: 'click', bubbles: true, target: printerBtn });
+          await Promise.resolve();
+        });
+        assert.equal(virtualPrintFetches, 1, 'VirtualPrints fetches when opened on /pos');
+
+        // Navigate to /auth (NO_PRINTER_PATHS): VirtualPrints panel must close/unmount.
+        currentPath = '/auth';
+        await React.act(async () => {
+          root.render(React.createElement(DemoBanner));
+          await Promise.resolve();
+        });
+        const headings = findNodes(container, (node) => node.tagName === 'H2');
+        assert.equal(
+          headings.some((h) => h.textContent === 'printer'),
+          false,
+          'VirtualPrints panel is not shown on /auth (non-printer route)',
+        );
+        await React.act(async () => {
+          root.unmount();
+        });
+        console.log('✓ DemoBanner unmounts VirtualPrints when leaving printer-allowed routes');
+      } finally {
+        if (prevMutationObserver === undefined) delete (globalThis as any).MutationObserver;
+        else (globalThis as any).MutationObserver = prevMutationObserver;
+      }
+    },
+  );
+  delete require.cache[bannerPath];
+}
+
+async function testTourHostStrictModeAndCleanup(): Promise<void> {
+  const fs = require('node:fs') as typeof import('node:fs');
+  const tourHostSrc = fs.readFileSync(
+    path.resolve(FRONTEND_SRC, 'components/tour/TourHost.tsx'),
+    'utf8',
+  );
+  // Side effects (activate / writeProgress) must never run inside React setActive((current) => ...) updaters.
+  const setActiveUpdaters =
+    tourHostSrc.match(/setActive\(\(current\)\s*=>\s*\{[\s\S]*?\}\);/g) ?? [];
+  for (const updater of setActiveUpdaters) {
+    assert.doesNotMatch(
+      updater,
+      /activate\(|writeProgress\(/,
+      'TourHost must not run DOM activation or localStorage writes inside setActive state updaters',
+    );
+  }
+  assert.doesNotMatch(
+    tourHostSrc,
+    /resolveSteps\(tour,\s*\{\s*\.\.\.ctxRef\.current,\s*demo:\s*false\s*\}/,
+    'TourHost passes live demo flag to resolveSteps instead of hardcoded false',
+  );
+  console.log('✓ TourHost keeps side effects out of state updaters and preserves demo context');
+}
+
+async function testServerStandaloneLogoutClearsSessionImmediately(): Promise<void> {
+  const fs = require('node:fs') as typeof import('node:fs');
+  const serverPageSrc = fs.readFileSync(
+    path.resolve(FRONTEND_SRC, 'app/server-standalone/page.tsx'),
+    'utf8',
+  );
+  const logoutMatch = serverPageSrc.match(/async function logout\(\)[\s\S]*?\n  \}/);
+  assert.ok(logoutMatch, 'ServerStandalonePage defines logout()');
+  const logoutBody = logoutMatch[0];
+  assert.match(logoutBody, /setDraft\(\[\]\)/, 'manual logout clears unsent draft cart');
+  assert.match(
+    logoutBody,
+    /sendAttemptRef\.current\s*=\s*null/,
+    'manual logout clears sendAttemptRef',
+  );
+  assert.match(
+    logoutBody,
+    /suspendedDraftRef\.current\s*=\s*null/,
+    'manual logout clears suspendedDraftRef',
+  );
+  assert.match(logoutBody, /setCustomerName\(''\)/, 'manual logout clears customer name');
+  assert.match(logoutBody, /setOrderNotes\(''\)/, 'manual logout clears order notes');
+  assert.match(
+    logoutBody,
+    /localStorage\.removeItem\(TOKEN_KEY\)[\s\S]*\/api\/auth\/logout/,
+    'manual logout clears local token and state before firing server logout request',
+  );
+  console.log('✓ ServerStandalonePage manual logout clears draft/session state immediately');
 }
 
 run().catch((error) => {

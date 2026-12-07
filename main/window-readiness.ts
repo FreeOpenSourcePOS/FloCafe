@@ -69,7 +69,8 @@ export function isFullDocumentMainFrameNavigation(details: {
 }
 
 export function registerRendererDocument(documentNonce: unknown): boolean {
-  if (typeof documentNonce !== 'string' || !DOCUMENT_NONCE_PATTERN.test(documentNonce)) return false;
+  if (typeof documentNonce !== 'string' || !DOCUMENT_NONCE_PATTERN.test(documentNonce))
+    return false;
   rendererDocumentNonce = documentNonce;
   return true;
 }
@@ -82,7 +83,13 @@ export function getRendererDocumentNonce(): string | null {
 export function markWindowRendererReady(epoch: unknown, documentNonce: unknown): boolean {
   if (typeof epoch !== 'number' || !Number.isInteger(epoch) || epoch < 1) return false;
   if (epoch !== rendererReadinessEpoch) return false;
-  if (documentNonce !== rendererDocumentNonce) return false;
+  if (
+    typeof documentNonce !== 'string' ||
+    !rendererDocumentNonce ||
+    documentNonce !== rendererDocumentNonce
+  ) {
+    return false;
+  }
   readyEpoch = epoch;
   clearReadinessFailSafe();
   return true;
@@ -102,11 +109,11 @@ export function isCurrentRendererFrame(
   currentFrame: { frameToken?: string; detached?: boolean } | null | undefined,
 ): boolean {
   return Boolean(
-    senderFrame
-      && currentFrame
-      && senderFrame.detached !== true
-      && currentFrame.detached !== true
-      && typeof senderFrame.frameToken === 'string'
-      && senderFrame.frameToken === currentFrame.frameToken,
+    senderFrame &&
+    currentFrame &&
+    senderFrame.detached !== true &&
+    currentFrame.detached !== true &&
+    typeof senderFrame.frameToken === 'string' &&
+    senderFrame.frameToken === currentFrame.frameToken,
   );
 }

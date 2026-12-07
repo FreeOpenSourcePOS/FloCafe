@@ -573,39 +573,53 @@ router.post(
   (req: Request, res: Response) => {
     try {
       const db = getDatabase();
-      const table = db.prepare('SELECT * FROM tables WHERE id = ?').get(req.params.id) as any;
-      if (!table) {
-        return res.status(404).json({ error: 'Table not found' });
-      }
-      if (table.is_active === 0) {
-        return res.status(400).json({ error: 'Already deactivated' });
-      }
+      const tableId = String(req.params.id);
+      const updated = withTxn(() => {
+        const table = db.prepare('SELECT * FROM tables WHERE id = ?').get(tableId) as any;
+        if (!table) {
+          throw Object.assign(new Error('Table not found'), { status: 404 });
+        }
+        if (table.is_active === 0) {
+          throw Object.assign(new Error('Already deactivated'), { status: 400 });
+        }
 
-      const activeOrder = db
-        .prepare(`
-      SELECT * FROM orders WHERE table_id = ? AND ${ACTIVE_ORDER_STATUS_SQL}
-    `)
-        .get(req.params.id);
-      if (activeOrder) {
-        return res.status(400).json({ error: 'Cannot deactivate table with active orders' });
-      }
+        const activeOrder = db
+          .prepare(`
+        SELECT 1 FROM orders WHERE table_id = ? AND ${ACTIVE_ORDER_STATUS_SQL} LIMIT 1
+      `)
+          .get(tableId);
+        if (activeOrder) {
+          throw Object.assign(new Error('Cannot deactivate table with active orders'), {
+            status: 400,
+          });
+        }
 
-      withTxn(() => {
-        db.prepare('UPDATE tables SET is_active = 0, updated_at = ? WHERE id = ?').run(
-          now(),
-          req.params.id,
-        );
+        const heldOrder = db
+          .prepare('SELECT 1 FROM held_orders WHERE table_id = ? LIMIT 1')
+          .get(tableId);
+        if (heldOrder) {
+          throw Object.assign(new Error('Cannot deactivate table with held orders'), {
+            status: 400,
+          });
+        }
+
+        db.prepare(
+          "UPDATE tables SET is_active = 0, status = 'available', reservation_customer_id = NULL, updated_at = ? WHERE id = ?",
+        ).run(now(), tableId);
         recordAudit({
           action: 'table.archived',
-          entityId: String(req.params.id),
+          entityId: tableId,
           entityName: table.number,
         });
-        revokeTableCode(String(req.params.id));
+        revokeTableCode(tableId);
+        return db.prepare('SELECT * FROM tables WHERE id = ?').get(tableId);
       });
-      const updated = db.prepare('SELECT * FROM tables WHERE id = ?').get(req.params.id);
       res.json({ table: tableShape(db, updated as any) });
     } catch (error: any) {
       res.locals.postHogError = error;
+      if (error?.status) {
+        return res.status(error.status).json({ error: error.message });
+      }
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
     }
@@ -824,11 +838,7 @@ router.patch('/:id/status', requirePermission('tables.manage'), (req: Request, r
     }
 
     const db = getDatabase();
-    const table = db.prepare('SELECT * FROM tables WHERE id = ?').get(req.params.id);
-    if (!table) {
-      return res.status(404).json({ error: 'Table not found' });
-    }
-
+    const tableId = String(req.params.id);
     if (normalizedReservationCustomerId) {
       const customer = db
         .prepare('SELECT id FROM customers WHERE id = ? AND is_active = 1')
@@ -839,18 +849,50 @@ router.patch('/:id/status', requirePermission('tables.manage'), (req: Request, r
     }
 
     const updated = withTxn(() => {
+      const table = db.prepare('SELECT * FROM tables WHERE id = ?').get(tableId) as
+        | { is_active?: number; status: string; number?: string; [key: string]: unknown }
+        | undefined;
+      if (!table) {
+        throw Object.assign(new Error('Table not found'), { status: 404 });
+      }
+      if (table.is_active === 0) {
+        throw Object.assign(new Error('Cannot change status of a deactivated table'), {
+          status: 400,
+        });
+      }
+
+      const hasActiveOrder = Boolean(
+        db
+          .prepare(`SELECT 1 FROM orders WHERE table_id = ? AND ${ACTIVE_ORDER_STATUS_SQL} LIMIT 1`)
+          .get(tableId),
+      );
+      if (hasActiveOrder && status !== 'occupied') {
+        throw Object.assign(new Error('Cannot change table status while it has an active order'), {
+          status: 409,
+        });
+      }
+
+      const hasHeldOrder = Boolean(
+        db.prepare('SELECT 1 FROM held_orders WHERE table_id = ? LIMIT 1').get(tableId),
+      );
+      if (hasHeldOrder && !hasActiveOrder && status !== 'held') {
+        throw Object.assign(new Error('Cannot change table status while it has a held order'), {
+          status: 409,
+        });
+      }
+
       if (status === 'reserved') {
         db.prepare(
           'UPDATE tables SET status = ?, reservation_customer_id = ?, updated_at = ? WHERE id = ?',
-        ).run(status, normalizedReservationCustomerId, now(), req.params.id);
+        ).run(status, normalizedReservationCustomerId, now(), tableId);
       } else {
         db.prepare('UPDATE tables SET status = ?, updated_at = ? WHERE id = ?').run(
           status,
           now(),
-          req.params.id,
+          tableId,
         );
       }
-      const saved = db.prepare('SELECT * FROM tables WHERE id = ?').get(req.params.id) as {
+      const saved = db.prepare('SELECT * FROM tables WHERE id = ?').get(tableId) as {
         status: string;
         number?: string;
         reservation_customer_id?: string | null;
@@ -858,7 +900,7 @@ router.patch('/:id/status', requirePermission('tables.manage'), (req: Request, r
       };
       recordAudit({
         action: 'table.status_changed',
-        entityId: String(req.params.id),
+        entityId: tableId,
         entityName: saved.number,
         before: table as Record<string, unknown>,
         after: saved,
@@ -869,6 +911,9 @@ router.patch('/:id/status', requirePermission('tables.manage'), (req: Request, r
     res.json({ table: { ...updated, ...reservationCustomerShape(db, updated) } });
   } catch (error: any) {
     res.locals.postHogError = error;
+    if (error?.status) {
+      return res.status(error.status).json({ error: error.message });
+    }
     console.error('[API] Internal error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }

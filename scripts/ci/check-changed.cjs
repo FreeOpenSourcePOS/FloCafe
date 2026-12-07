@@ -182,6 +182,10 @@ const FOCUSED_TEST_RULES = [
       f.startsWith('scripts/oxc/'),
     scripts: ['test:script-coverage', 'test:devex-tooling-ratchets'],
   },
+  {
+    match: (f) => f === 'package.json' || /^tests\/[\w./-]+\.test\.(?:ts|cjs|js|mjs)$/.test(f),
+    scripts: ['test:script-coverage'],
+  },
 ];
 
 function toPosix(filePath) {
@@ -428,7 +432,9 @@ function planChecks(changedFiles, availableScripts = {}, repoRoot = REPO_ROOT) {
       (f.startsWith('gateway/src/') && isTsSource(f)) ||
       f === 'gateway/tsconfig.json' ||
       f === 'shared/gateway-protocol.ts' ||
-      f === 'shared/channel-orders.ts',
+      f === 'shared/channel-orders.ts' ||
+      f === 'shared/table-qr.ts' ||
+      (f.startsWith('shared/payment-providers/') && isTsSource(f)),
   );
   if (touchesGatewayTypes) {
     steps.push({

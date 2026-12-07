@@ -8,6 +8,27 @@
     "MD046": { "style": "fenced" },
     "MD060": { "style": "fenced" }
   },
-  "globs": ["docs/**/*.md", "*.md", "frontend/**/*.md"],
-  "ignores": ["CHANGELOG.md", "node_modules/**", "frontend/node_modules/**", "frontend/.next/**", "frontend/out/**", "dist/**"]
+  "globs": ["docs/**/*.md", "*.md", "frontend/**/*.md", "**/AGENTS.md"],
+  "ignores": [
+    "CHANGELOG.md",
+    "node_modules/**",
+    "**/node_modules/**",
+    "frontend/.next/**",
+    "frontend/out/**",
+    "dist/**",
+    "specs/**",
+    "release/**",
+    "mas-build-output/**",
+    "backups/**",
+    "brain/**",
+    "code-review/**",
+    "whatsapp-auth/**",
+    "vuln/**",
+    "xcode/**",
+    "test-results/**",
+    "playwright-report/**",
+    "docs/superpowers/**",
+    ".claude/**",
+    ".agents/**"
+  ]
 }

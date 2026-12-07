@@ -151,6 +151,14 @@ export function applyBackgroundLaunchAppPolicy(
   return true;
 }
 
+/** Runs an interactive modal prompt unless FLOCAFE_BACKGROUND_LAUNCH=1 suppresses dialogs. */
+export function runModalUnlessBackgroundLaunch<T>(
+  showModal: () => Promise<T>,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<T | undefined> {
+  return isBackgroundLaunch(env) ? Promise.resolve(undefined) : showModal();
+}
+
 export function createMainWindow(
   BrowserWindowConstructor: BrowserWindowConstructor,
   preload: string,

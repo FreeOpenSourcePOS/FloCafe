@@ -353,7 +353,12 @@ function parseCliArgs(argv) {
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--root') {
-      rootDir = path.resolve(argv[++i] || '');
+      const value = argv[i + 1];
+      if (!value || value.startsWith('--')) {
+        throw new Error('Missing value for --root.');
+      }
+      i += 1;
+      rootDir = path.resolve(value);
     } else if (arg === '--links') {
       selected.push('links');
     } else if (arg === '--index') {
@@ -362,6 +367,10 @@ function parseCliArgs(argv) {
       selected.push('agents-budget');
     } else if (arg === '--policy') {
       selected.push('policy');
+    } else {
+      throw new Error(
+        `Unknown argument: ${arg}. Usage: check-docs.cjs [--root <dir>] [--links] [--index] [--agents-budget] [--policy]`,
+      );
     }
   }
   const checks = selected.length === 0 ? ['links', 'index', 'agents-budget', 'policy'] : selected;
@@ -399,11 +408,19 @@ function main() {
   }
 }
 
-if (require.main === module) main();
+if (require.main === module) {
+  try {
+    main();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+}
 
 module.exports = {
   ROOT_AGENTS_MAX_BYTES,
   AREA_AGENTS_MAX_BYTES,
+  parseCliArgs,
   listAgentsFiles,
   checkLinks,
   checkIndex,

@@ -29,6 +29,7 @@ import {
   resolveTitleBarMode,
   revealMainWindow,
   revealSecondaryWindow,
+  runModalUnlessBackgroundLaunch,
 } from '../main/window-options';
 
 class FakeBrowserWindow {
@@ -699,4 +700,25 @@ assert.deepEqual(popupEvents, [
   'showInactive',
 ]);
 
-console.log('FLOCAFE_BACKGROUND_LAUNCH=1 window and dock behavior verified.');
+// Modal prompts must be suppressed under FLOCAFE_BACKGROUND_LAUNCH=1 and run normally otherwise.
+void (async () => {
+  let modalCalls = 0;
+  const skipped = await runModalUnlessBackgroundLaunch(async () => {
+    modalCalls += 1;
+    return 'shown';
+  }, bgEnv);
+  assert.equal(skipped, undefined);
+  assert.equal(modalCalls, 0);
+
+  const shown = await runModalUnlessBackgroundLaunch(async () => {
+    modalCalls += 1;
+    return 'shown';
+  }, {});
+  assert.equal(shown, 'shown');
+  assert.equal(modalCalls, 1);
+
+  console.log('FLOCAFE_BACKGROUND_LAUNCH=1 window and dock behavior verified.');
+})().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

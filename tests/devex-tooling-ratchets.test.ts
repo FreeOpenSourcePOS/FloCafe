@@ -197,11 +197,14 @@ try {
   );
   fs.rmSync(path.join(ratchetFixture, 'frontend/src/lib/bad-palette.mjs'));
 
-  // Introducing a new whole-store Zustand subscription (including useThemeMode and identity selectors) must fail.
+  // Introducing a new whole-store Zustand subscription (including useThemeMode, typed identity
+  // selectors, and string literals containing "//" before the call) must fail.
   for (const snippet of [
     'export function BadStore() { const auth = useAuthStore(); return auth; }\n',
     'export function BadTheme() { const t = useThemeMode(); return t; }\n',
     'export function BadIdentity() { const c = useCartStore((s) => s); return c; }\n',
+    'export function BadTypedIdentity() { const c = useCartStore((s: CartState) => s); return c; }\n',
+    'export function BadAfterSlashes() { const s = "a // b"; const a = useAuthStore(); return [s, a]; }\n',
   ]) {
     writeFile(ratchetFixture, 'frontend/src/components/BadStore.tsx', snippet);
     const badStore = checkRatchets.evaluateRatchets(ratchetFixture, fixtureBaseline);
@@ -215,7 +218,7 @@ try {
   writeFile(
     ratchetFixture,
     'frontend/src/components/BadStore.tsx',
-    'export const hint = "avoid useAuthStore()";\nexport function GoodTheme() { return useThemeMode((s) => s.mode); }\n',
+    'export const hint = "avoid useAuthStore()";\nexport function GoodTheme() { return useThemeMode((s: ThemeStore) => s.mode); }\n',
   );
   assert.equal(
     checkRatchets.evaluateRatchets(ratchetFixture, fixtureBaseline).ok,
@@ -223,6 +226,49 @@ try {
     'Narrow useThemeMode selector and string literal mentions must pass',
   );
   fs.rmSync(path.join(ratchetFixture, 'frontend/src/components/BadStore.tsx'));
+
+  // Stale/deleted baseline keys must be surfaced as shrink candidates and printed by the CLI.
+  const staleBaselinePath = path.join(ratchetFixture, 'stale-baseline.json');
+  const staleBaseline = {
+    ...fixtureBaseline,
+    fileLines: { ...fixtureBaseline.fileLines, 'main/deleted-god.ts': 1100 },
+    hexColorRatchet: {
+      ...fixtureBaseline.hexColorRatchet,
+      'frontend/src/components/DeletedBadge.tsx': 2,
+    },
+    wholeStoreSelectorRatchet: {
+      ...fixtureBaseline.wholeStoreSelectorRatchet,
+      'frontend/src/components/DeletedCart.tsx': 1,
+    },
+  };
+  fs.writeFileSync(staleBaselinePath, JSON.stringify(staleBaseline, null, 2));
+  const staleRun = spawnSync(
+    process.execPath,
+    [ratchetsScript, '--root', ratchetFixture, '--baseline', staleBaselinePath],
+    { encoding: 'utf8' },
+  );
+  assert.equal(staleRun.status, 0, `Stale baseline keys must warn, not fail: ${staleRun.stderr}`);
+  assert.match(
+    staleRun.stdout,
+    /fileLines:main\/deleted-god\.ts \(1100 -> missing, can be removed\)/,
+  );
+  assert.match(
+    staleRun.stdout,
+    /hexColorRatchet:frontend\/src\/components\/DeletedBadge\.tsx \(2 -> missing\/allowlisted, can be removed\)/,
+  );
+  assert.match(
+    staleRun.stdout,
+    /wholeStoreSelectorRatchet:frontend\/src\/components\/DeletedCart\.tsx \(1 -> missing, can be removed\)/,
+  );
+
+  // Missing CLI flag values must fail loudly instead of silently resolving to cwd.
+  for (const args of [['--root'], ['--baseline'], ['--root', '--baseline', baselinePath]]) {
+    const missingVal = spawnSync(process.execPath, [ratchetsScript, ...args], {
+      encoding: 'utf8',
+    });
+    assert.equal(missingVal.status, 1, `check-ratchets ${args.join(' ')} must exit 1`);
+    assert.match(missingVal.stderr, /Missing value for --(?:root|baseline)\./);
+  }
 
   console.log('✓ check-ratchets baseline and synthetic violation checks passed');
 
@@ -286,6 +332,24 @@ try {
     .planChecks(['shared/payment-providers/registry.ts'], scripts, rootDir)
     .map((s) => s.id);
   assert.ok(paymentRegistrySteps.includes('docs:check'));
+  assert.ok(paymentRegistrySteps.includes('tsc:gateway'));
+
+  const tableQrSteps = checkChanged
+    .planChecks(['shared/table-qr.ts'], scripts, rootDir)
+    .map((s) => s.id);
+  assert.ok(tableQrSteps.includes('tsc:backend'));
+  assert.ok(tableQrSteps.includes('tsc:frontend'));
+  assert.ok(tableQrSteps.includes('tsc:gateway'));
+
+  const packageJsonSteps = checkChanged
+    .planChecks(['package.json'], scripts, rootDir)
+    .map((s) => s.id);
+  assert.ok(packageJsonSteps.includes('test:test:script-coverage'));
+
+  const newUnwiredTestSteps = checkChanged
+    .planChecks(['tests/brand-new-unwired.test.ts'], scripts, rootDir)
+    .map((s) => s.id);
+  assert.ok(newUnwiredTestSteps.includes('test:test:script-coverage'));
 
   const gatewaySteps = checkChanged
     .planChecks(['gateway/src/server.ts'], scripts, rootDir)
@@ -389,16 +453,34 @@ try {
   assert.deepEqual(deletedDiff.files, ['docs/old-page.md', 'main/removed-service.ts']);
 
   // External symlinks inside a checkout must not be passed to Oxfmt/Oxlint.
+  // Use a directory junction on Windows so the test does not require SeCreateSymbolicLinkPrivilege.
   const externalFileDir = makeTempDir('flo-check-changed-external-');
   const externalTarget = path.join(externalFileDir, 'secret.ts');
   fs.writeFileSync(externalTarget, 'export const outside = 1;\n', 'utf8');
-  const symlinkPath = path.join(gitFixture, 'main/external-link.ts');
-  fs.symlinkSync(externalTarget, symlinkPath);
-  const symlinkSteps = checkChanged.planChecks(['main/external-link.ts'], scripts, gitFixture);
-  assert.ok(
-    !symlinkSteps.some((s) => s.id === 'format:root' || s.id === 'lint:root'),
-    'out-of-tree symlink targets must be excluded from Oxfmt and Oxlint invocations',
+  const symlinkDirPath = path.join(gitFixture, 'main/external-dir');
+  fs.symlinkSync(
+    externalFileDir,
+    symlinkDirPath,
+    process.platform === 'win32' ? 'junction' : 'dir',
   );
+  const dirSymlinkSteps = checkChanged.planChecks(
+    ['main/external-dir/secret.ts'],
+    scripts,
+    gitFixture,
+  );
+  assert.ok(
+    !dirSymlinkSteps.some((s) => s.id === 'format:root' || s.id === 'lint:root'),
+    'out-of-tree directory symlink/junction targets must be excluded from Oxfmt and Oxlint invocations',
+  );
+  if (process.platform !== 'win32') {
+    const symlinkPath = path.join(gitFixture, 'main/external-link.ts');
+    fs.symlinkSync(externalTarget, symlinkPath);
+    const symlinkSteps = checkChanged.planChecks(['main/external-link.ts'], scripts, gitFixture);
+    assert.ok(
+      !symlinkSteps.some((s) => s.id === 'format:root' || s.id === 'lint:root'),
+      'out-of-tree file symlink targets must be excluded from Oxfmt and Oxlint invocations',
+    );
+  }
 
   // Missing default base refs (neither origin/main nor main) must fail instead of falling back to HEAD.
   const noMainFixture = makeTempDir('flo-check-changed-nomain-');
@@ -511,6 +593,19 @@ try {
   assert.equal(checkDocs.checkAgentsBudget(docsFixture).errors.length, 0);
   assert.equal(checkDocs.checkLinks(docsFixture).errors.length, 0);
   assert.equal(checkDocs.checkIndex(docsFixture).errors.length, 0);
+
+  // Missing --root value and unknown CLI flags must fail loudly.
+  for (const [args, pattern] of [
+    [['--root'], /Missing value for --root\./],
+    [['--root', '--agents-budget'], /Missing value for --root\./],
+    [['--unknown-flag'], /Unknown argument: --unknown-flag/],
+  ] as const) {
+    const badDocsCli = spawnSync(process.execPath, [checkDocsScript, ...args], {
+      encoding: 'utf8',
+    });
+    assert.equal(badDocsCli.status, 1, `check-docs ${args.join(' ')} must exit 1`);
+    assert.match(badDocsCli.stderr, pattern);
+  }
 
   console.log('✓ check-docs AGENTS.md char-budget enforcement verified');
   console.log('All devex tooling & ratchet tests passed!');

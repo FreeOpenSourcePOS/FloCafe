@@ -121,6 +121,7 @@ import {
   isBackgroundLaunch,
   resolveTitleBarMode,
   revealMainWindow,
+  runModalUnlessBackgroundLaunch,
   type TitleBarMode,
 } from './window-options';
 import { registerDirectUpdateIpcHandlers } from './update-ipc';
@@ -757,11 +758,11 @@ function requestRuntimeRelaunch(reason: string): void {
       log.error(
         `[Lifecycle] Runtime already relaunched once and failed again (${reason}); not relaunching again.`,
       );
-      void showRuntimeStuckDialog(reason)
+      void runModalUnlessBackgroundLaunch(() => showRuntimeStuckDialog(reason))
         .catch((error) => log.error('[Lifecycle] Runtime-stuck dialog failed:', error))
         .finally(() => {
           try {
-            app.exit(0);
+            app.exit(isBackgroundLaunch() ? 1 : 0);
           } catch (error) {
             log.error('[Lifecycle] Exit after runtime-stuck dialog failed:', error);
             app.exit(1);
@@ -1051,14 +1052,15 @@ function createWindow(): void {
     }
 
     if (details.reason !== 'clean-exit' && mainWindow === createdWindow) {
-      dialog
-        .showMessageBox({
+      void runModalUnlessBackgroundLaunch(() =>
+        dialog.showMessageBox({
           type: 'error',
           title: 'App Crashed',
           message: 'The app crashed and will restart.',
           detail: `Reason: ${details.reason}`,
           buttons: ['OK'],
-        })
+        }),
+      )
         .then(() => {
           if (mainWindow !== createdWindow) return;
           failedWindowRecovery.suppressAllClosedQuit(() => {
@@ -1236,9 +1238,7 @@ function createTray(): void {
         {
           label: 'Show',
           click: () => {
-            if (mainWindow) {
-              if (showMainWindow() && !isBackgroundLaunch()) mainWindow.focus();
-            }
+            if (mainWindow && showMainWindow() && !isBackgroundLaunch()) mainWindow.focus();
           },
         },
         { type: 'separator' },
@@ -1268,9 +1268,7 @@ function createTray(): void {
       tray.setContextMenu(linuxMenu);
       // Single-click also shows the window on Linux (no double-click standard).
       tray.on('click', () => {
-        if (mainWindow) {
-          if (showMainWindow() && !isBackgroundLaunch()) mainWindow.focus();
-        }
+        if (mainWindow && showMainWindow() && !isBackgroundLaunch()) mainWindow.focus();
       });
 
       console.log('[Tray] Linux tray created');

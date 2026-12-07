@@ -23,7 +23,7 @@ const TAILWIND_HEX_RE =
 const CSS_PROP_HEX_RE =
   /(?:(?:color|background(?:-color)?|border(?:-[a-z]+)?|outline|fill|stroke|box-shadow)\s*:|var\([^)]*,)\s*[^;'"`]*#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/gi;
 const WHOLE_STORE_SELECTOR_RE =
-  /\b(?:use[A-Z][A-Za-z0-9]*Store|useThemeMode)\(\s*(?:\(?\s*([A-Za-z_$][\w$]*)\s*\)?\s*=>\s*\1\s*)?\)/g;
+  /\b(?:use[A-Z][A-Za-z0-9]*Store|useThemeMode)\(\s*(?:\(?\s*([A-Za-z_$][\w$]*)(?:\s*:\s*[^)]+)?\s*\)?(?:\s*:\s*[^=>]+)?\s*=>\s*\1\s*)?\)/g;
 
 function toPosix(filePath) {
   return filePath.split(path.sep).join('/');
@@ -48,8 +48,10 @@ function stripLineComment(line) {
   return line.replace(/(^|[^:\\])\/\/.*$/, '$1');
 }
 
-function stripStringLiterals(line) {
-  return line.replace(/(['"`])(?:\\.|(?!\1).)*\1/g, '$1$1');
+function stripStringsAndLineComment(line) {
+  return line.replace(/(['"`])(?:\\.|(?!\1).)*\1|\/\/.*$/g, (match, quote) =>
+    quote ? `${quote}${quote}` : '',
+  );
 }
 
 function walkSourceFiles(rootDir, relRoots, extRe = TS_SOURCE_EXT_RE) {
@@ -104,7 +106,7 @@ function findWholeStoreSelectorsInSource(source) {
   const lines = cleaned.split(/\r?\n/);
   const hits = [];
   lines.forEach((rawLine, index) => {
-    const line = stripStringLiterals(stripLineComment(rawLine));
+    const line = stripStringsAndLineComment(rawLine);
     WHOLE_STORE_SELECTOR_RE.lastIndex = 0;
     let match;
     while ((match = WHOLE_STORE_SELECTOR_RE.exec(line)) !== null) {
@@ -159,9 +161,11 @@ function evaluateRatchets(rootDir, baseline) {
 
   // 1. Source file line-count ratchet across main/, shared/, frontend/src/.
   const allSourceFiles = walkSourceFiles(rootDir, LINE_BUDGET_ROOTS);
+  const seenSourceFiles = new Set();
   let overCeilingFiles = 0;
   for (const absFile of allSourceFiles) {
     const relPath = toPosix(path.relative(rootDir, absFile));
+    seenSourceFiles.add(relPath);
     const lines = countLines(fs.readFileSync(absFile, 'utf8'));
     const recorded = baseline.fileLines[relPath];
     if (lines > baseline.maxFileLines) {
@@ -181,9 +185,16 @@ function evaluateRatchets(rootDir, baseline) {
       shrinkCandidates.push(`fileLines:${relPath} (${recorded} -> ${lines}, can be removed)`);
     }
   }
+  for (const [relPath, recorded] of Object.entries(baseline.fileLines)) {
+    if (!seenSourceFiles.has(relPath)) {
+      shrinkCandidates.push(`fileLines:${relPath} (${recorded} -> missing, can be removed)`);
+    }
+  }
 
   // 2 & 3. Frontend design-system hex color & whole-store Zustand selector ratchets.
   const frontendFiles = walkSourceFiles(rootDir, [FRONTEND_SRC_ROOT], FRONTEND_SOURCE_EXT_RE);
+  const seenHexFiles = new Set();
+  const seenStoreFiles = new Set();
   let hexFilesChecked = 0;
   let storeFilesChecked = 0;
 
@@ -192,6 +203,7 @@ function evaluateRatchets(rootDir, baseline) {
     const source = fs.readFileSync(absFile, 'utf8');
 
     if (!isAllowlisted(relPath, baseline.hexColorAllowlist)) {
+      seenHexFiles.add(relPath);
       hexFilesChecked += 1;
       const hexHits = findHexColorsInSource(source);
       const recordedHex = baseline.hexColorRatchet[relPath];
@@ -213,6 +225,7 @@ function evaluateRatchets(rootDir, baseline) {
       }
     }
 
+    seenStoreFiles.add(relPath);
     storeFilesChecked += 1;
     const storeHits = findWholeStoreSelectorsInSource(source);
     const recordedStore = baseline.wholeStoreSelectorRatchet[relPath];
@@ -237,6 +250,20 @@ function evaluateRatchets(rootDir, baseline) {
       );
     }
   }
+  for (const [relPath, recorded] of Object.entries(baseline.hexColorRatchet)) {
+    if (!seenHexFiles.has(relPath)) {
+      shrinkCandidates.push(
+        `hexColorRatchet:${relPath} (${recorded} -> missing/allowlisted, can be removed)`,
+      );
+    }
+  }
+  for (const [relPath, recorded] of Object.entries(baseline.wholeStoreSelectorRatchet)) {
+    if (!seenStoreFiles.has(relPath)) {
+      shrinkCandidates.push(
+        `wholeStoreSelectorRatchet:${relPath} (${recorded} -> missing, can be removed)`,
+      );
+    }
+  }
 
   return {
     ok: errors.length === 0,
@@ -255,10 +282,14 @@ function parseArgs(argv) {
   const options = { root: REPO_ROOT, baseline: DEFAULT_BASELINE_PATH };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
-    if (arg === '--root') {
-      options.root = path.resolve(argv[++i] || '');
-    } else if (arg === '--baseline') {
-      options.baseline = path.resolve(argv[++i] || '');
+    if (arg === '--root' || arg === '--baseline') {
+      const value = argv[i + 1];
+      if (!value || value.startsWith('--')) {
+        throw new Error(`Missing value for ${arg}.`);
+      }
+      i += 1;
+      if (arg === '--root') options.root = path.resolve(value);
+      else options.baseline = path.resolve(value);
     } else {
       throw new Error(`Unknown argument: ${arg}`);
     }
@@ -285,8 +316,11 @@ function main() {
   );
   if (result.shrinkCandidates.length > 0) {
     console.log(
-      `Note: ${result.shrinkCandidates.length} ratchet ceiling(s) can be lowered in scripts/ci/file-lines-ratchet.json.`,
+      `Note: ${result.shrinkCandidates.length} ratchet ceiling(s) can be lowered in scripts/ci/file-lines-ratchet.json:`,
     );
+    for (const candidate of result.shrinkCandidates) {
+      console.log(`  - ${candidate}`);
+    }
   }
 }
 
@@ -301,6 +335,7 @@ if (require.main === module) {
 
 module.exports = {
   DEFAULT_MAX_FILE_LINES,
+  parseArgs,
   countLines,
   findHexColorsInSource,
   findWholeStoreSelectorsInSource,

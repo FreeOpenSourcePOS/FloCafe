@@ -122,7 +122,7 @@ const POS_STEPS: readonly TourStep[] = [
         {
           id: 'fill-cart',
           text: 'Add an item to the cart.',
-          done: { added: 'pos-cart-item' },
+          done: { added: 'pos-products' },
         },
       ],
     },
@@ -189,12 +189,13 @@ const POS_STEPS: readonly TourStep[] = [
     title: 'Fill the order',
     body: 'An order needs at least one item before it can be held or placed. Add one again.',
     practiceOnly: true,
+    skipIfPresent: 'pos-cart-item',
     practice: {
       tasks: [
         {
           id: 'add-again',
           text: 'Add an item so the order is not empty.',
-          done: { added: 'pos-cart-item' },
+          done: { added: 'pos-products' },
         },
       ],
     },

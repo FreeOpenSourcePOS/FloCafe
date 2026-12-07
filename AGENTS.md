@@ -118,7 +118,7 @@ Run `npm test` when a full validation pass is requested, before releases, or whe
   base commit.
 - On a multi-core machine, run `npm test` as `npm run pretest` followed by four parallel shards.
   Rerun a failing suite on its own before treating it as a regression:
-  `rm -f /tmp/shard.failed; for i in 0 1 2 3; do (SHARD_TOTAL=4 SHARD_INDEX=$i node scripts/ci/run-test-shard.cjs > /tmp/shard$i.log 2>&1 || (echo "shard $i failed"; touch /tmp/shard.failed)) & done; wait; ! test -e /tmp/shard.failed`
+  `d=$(mktemp -d); for i in 0 1 2 3; do (SHARD_TOTAL=4 SHARD_INDEX=$i node scripts/ci/run-test-shard.cjs > "$d/shard$i.log" 2>&1 || (echo "shard $i failed ($d/shard$i.log)"; touch "$d/failed")) & done; wait; ! test -e "$d/failed"`
 - Run long checks as one background shell script that logs each command to a file, and read only
   exit codes and failures, not the full output.
 

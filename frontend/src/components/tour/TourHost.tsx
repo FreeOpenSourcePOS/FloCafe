@@ -151,6 +151,8 @@ export function TourHost() {
   const [rect, setRect] = useState<DOMRect | null>(null);
   const [resolvedStepId, setResolvedStepId] = useState<string | null>(null);
   const [taskIndex, setTaskIndex] = useState(0);
+  const activeRef = useRef<ActiveTour | null>(null);
+  const openedByStepRef = useRef<Set<string>>(new Set());
   const runIdRef = useRef(0);
   const directionRef = useRef<1 | -1>(1);
   const targetRef = useRef<Element | null>(null);
@@ -164,10 +166,28 @@ export function TourHost() {
   const currentTask = needsPractice ? tasks[taskIndex] : undefined;
   const ready = Boolean(step) && resolvedStepId === step?.id;
 
-  const stop = useCallback((finished: boolean) => {
-    setActive((current) => {
+  const runAfter = useCallback((closingStep: TourStep | undefined) => {
+    const opened = openedByStepRef.current;
+    openedByStepRef.current = new Set();
+    for (const id of closingStep?.after ?? []) {
+      const el = visibleElement(id) ?? document.querySelector(selectorFor(id));
+      if (!(el instanceof HTMLElement)) continue;
+      if (el.hasAttribute('aria-expanded')) {
+        if (opened.has(id) && el.getAttribute('aria-expanded') === 'true') {
+          activate(id);
+        }
+      } else {
+        activate(id);
+      }
+    }
+  }, []);
+
+  const stop = useCallback(
+    (finished: boolean) => {
+      const current = activeRef.current;
+      activeRef.current = null;
       if (current) {
-        for (const id of current.steps[current.index]?.after ?? []) activate(id);
+        runAfter(current.steps[current.index]);
         writeProgress(
           current.userId,
           current.tourId,
@@ -175,34 +195,41 @@ export function TourHost() {
           current.demo,
         );
       }
-      return null;
-    });
-    setRect(null);
-    setResolvedStepId(null);
-    setTaskIndex(0);
-  }, []);
+      setActive(null);
+      setRect(null);
+      setResolvedStepId(null);
+      setTaskIndex(0);
+    },
+    [runAfter],
+  );
 
   // `skipping` is a missing target, which must never leave the user without a way forward.
-  const go = useCallback((delta: 1 | -1, skipping = false) => {
-    directionRef.current = delta;
-    setRect(null);
-    setTaskIndex(0);
-    setActive((current) => {
-      if (!current) return current;
-      for (const id of current.steps[current.index]?.after ?? []) activate(id);
+  const go = useCallback(
+    (delta: 1 | -1, skipping = false) => {
+      directionRef.current = delta;
+      const current = activeRef.current;
+      if (!current) return;
       let index = current.index + delta;
       if (index < 0 && skipping) {
         directionRef.current = 1;
         index = current.index + 1;
       }
-      if (index < 0) return current;
+      if (index < 0) return;
+      runAfter(current.steps[current.index]);
+      setRect(null);
+      setTaskIndex(0);
       if (index >= current.steps.length) {
+        activeRef.current = null;
         writeProgress(current.userId, current.tourId, null, current.demo);
-        return null;
+        setActive(null);
+        return;
       }
-      return { ...current, index };
-    });
-  }, []);
+      const next = { ...current, index };
+      activeRef.current = next;
+      setActive(next);
+    },
+    [runAfter],
+  );
 
   useEffect(() => {
     const onStart = (event: Event) => {
@@ -213,6 +240,9 @@ export function TourHost() {
       const mode = effectiveMode(detail?.mode ?? 'explain', { ...ctxRef.current, demo });
       const steps = resolveSteps(tour, { ...ctxRef.current, demo: false }, mode);
       if (steps.length === 0) return;
+      if (activeRef.current) {
+        runAfter(activeRef.current.steps[activeRef.current.index]);
+      }
       const userId = String(useAuthStore.getState().user?.id ?? '');
       const saved = readProgress(userId, tour.id, demo);
       const savedIndex = saved ? steps.findIndex((s) => s.id === saved) : -1;
@@ -220,7 +250,7 @@ export function TourHost() {
       setRect(null);
       setResolvedStepId(null);
       setTaskIndex(0);
-      setActive({
+      const nextActive: ActiveTour = {
         runId: ++runIdRef.current,
         title: tour.title,
         tourId: tour.id,
@@ -229,11 +259,13 @@ export function TourHost() {
         mode,
         steps,
         index: savedIndex > 0 ? savedIndex : 0,
-      });
+      };
+      activeRef.current = nextActive;
+      setActive(nextActive);
     };
     window.addEventListener(START_EVENT, onStart);
     return () => window.removeEventListener(START_EVENT, onStart);
-  }, []);
+  }, [runAfter]);
 
   const stepId = step?.id;
   const activeKey = active?.tourId;
@@ -280,10 +312,26 @@ export function TourHost() {
           return;
         }
       }
+      openedByStepRef.current = new Set();
+      const beforeWait = step.optional ? OPTIONAL_TARGET_WAIT_MS : TARGET_WAIT_MS;
       for (const id of step.before ?? []) {
-        const opener = await until(() => document.querySelector(selectorFor(id)));
-        if (opener && opener.getAttribute('aria-expanded') !== 'true') activate(id);
+        if (step.optional && step.target && visibleElement(step.target)) break;
+        const opener = await until(() => document.querySelector(selectorFor(id)), beforeWait);
         if (cancelled) return;
+        if (!opener) continue;
+        if (opener.hasAttribute('aria-expanded')) {
+          if (
+            (step.target && visibleElement(step.target)) ||
+            opener.getClientRects().length === 0 ||
+            opener.getAttribute('aria-expanded') === 'true'
+          ) {
+            continue;
+          }
+          activate(id);
+          openedByStepRef.current.add(id);
+        } else {
+          activate(id);
+        }
       }
       if (step.skipIfPresent && document.querySelector(selectorFor(step.skipIfPresent))) {
         missing();

@@ -99,6 +99,11 @@ for (const tour of ALL_TOURS) {
         literalTargets.has(step.target),
         `step ${step.id}: no data-tour="${step.target}" in the app`,
       );
+    if (step.skipIfPresent)
+      assert.ok(
+        literalTargets.has(step.skipIfPresent),
+        `step ${step.id}: skipIfPresent target data-tour="${step.skipIfPresent}" does not exist`,
+      );
     for (const id of [...(step.before ?? []), ...(step.after ?? [])]) {
       assert.ok(literalTargets.has(id), `step ${step.id}: hook target ${id} does not exist`);
     }
@@ -309,8 +314,9 @@ for (const id of ['pos-table-picker', 'pos-addon-dialog', 'pos-hold', 'pos-disco
 const posOrder = pos.steps.map((step) => step.id);
 assert.ok(
   posOrder.indexOf('pos-products') < posOrder.indexOf('pos-addon-dialog') &&
-    posOrder.indexOf('pos-addon-dialog') < posOrder.indexOf('pos-cart'),
-  'the add-on dialog step follows the product step',
+    posOrder.indexOf('pos-addon-dialog') < posOrder.indexOf('pos-fill-cart') &&
+    posOrder.indexOf('pos-fill-cart') < posOrder.indexOf('pos-cart'),
+  'the add-on dialog and empty-cart guard sit between products and cart',
 );
 assert.ok(
   posOrder.indexOf('pos-place-order') < posOrder.indexOf('pos-discount') &&
@@ -324,6 +330,18 @@ assert.ok(
 );
 for (const id of ['pos-hold', 'pos-discount']) {
   assert.equal(posStep(id)?.practice, undefined, `${id} is explained, never practised`);
+}
+assert.deepEqual(posStep('pos-discount')?.before, ['pos-checkout-details']);
+assert.deepEqual(posStep('pos-discount')?.after, ['pos-checkout-details']);
+for (const id of ['pos-fill-cart', 'pos-add-again']) {
+  const step = posStep(id);
+  assert.ok(step?.practiceOnly, `${id} is Practice-only`);
+  assert.equal(step?.skipIfPresent, 'pos-cart-item', `${id} skips when the cart already has items`);
+  assert.deepEqual(
+    step?.practice?.tasks.map((task) => task.done),
+    [{ added: 'pos-products' }],
+    `${id} watches cart additions via pos-products count`,
+  );
 }
 assert.deepEqual(
   posStep('pos-addon-dialog')?.practice?.tasks.map((task) => task.done),

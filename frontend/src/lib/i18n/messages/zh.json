@@ -4667,7 +4667,9 @@
     "discernmentTitle": "应用前请复核",
     "discernmentCheckPrices": "确认价格、在售状态和税率分类。",
     "discernmentCheckAllergens": "对照门店记录核实过敏原和饮食说明。",
-    "discernmentCheckCopy": "检查生成的名称及面向顾客的文案。"
+    "discernmentCheckCopy": "检查生成的名称及面向顾客的文案。",
+    "discernmentCheckImage": "确认建议的图片准确呈现该菜单项。",
+    "messageTooLong": "消息超出 {max} 个字符上限（当前 {count} 个字符）。请精简文字或改为上传附件。"
   },
   "tour": {
     "startTour": "开始导览",

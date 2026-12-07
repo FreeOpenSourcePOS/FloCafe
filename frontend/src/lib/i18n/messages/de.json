@@ -4667,7 +4667,9 @@
     "discernmentTitle": "Vor dem Anwenden prüfen",
     "discernmentCheckPrices": "Preise, Verfügbarkeit und Steuerkategorien bestätigen.",
     "discernmentCheckAllergens": "Allergen- und Ernährungsangaben mit den Betriebsdaten abgleichen.",
-    "discernmentCheckCopy": "Generierte Namen und kundenseitige Texte prüfen."
+    "discernmentCheckCopy": "Generierte Namen und kundenseitige Texte prüfen.",
+    "discernmentCheckImage": "Prüfen Sie, ob das vorgeschlagene Bild den Menüartikel genau darstellt.",
+    "messageTooLong": "Die Nachricht überschreitet das Limit von {max} Zeichen ({count} Zeichen). Kürzen Sie den Text oder hängen Sie stattdessen eine Datei an."
   },
   "tour": {
     "startTour": "Rundgang starten",

@@ -4667,7 +4667,9 @@
     "discernmentTitle": "Revisar antes de aplicar",
     "discernmentCheckPrices": "Confirma precios, disponibilidad y categorías fiscales.",
     "discernmentCheckAllergens": "Verifica los datos de alérgenos y dieta con los registros del local.",
-    "discernmentCheckCopy": "Revisa los nombres generados y el texto visible para clientes."
+    "discernmentCheckCopy": "Revisa los nombres generados y el texto visible para clientes.",
+    "discernmentCheckImage": "Confirma que la imagen propuesta representa fielmente el artículo del menú.",
+    "messageTooLong": "El mensaje supera el límite de {max} caracteres ({count} caracteres). Acorta el texto o adjunta un archivo en su lugar."
   },
   "tour": {
     "startTour": "Iniciar recorrido",

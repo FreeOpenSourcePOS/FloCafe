@@ -4667,7 +4667,9 @@
     "discernmentTitle": "Kagua kabla ya kutekeleza",
     "discernmentCheckPrices": "Thibitisha bei, upatikanaji, na makundi ya kodi.",
     "discernmentCheckAllergens": "Hakikisha madai ya vizio na lishe dhidi ya kumbukumbu za duka.",
-    "discernmentCheckCopy": "Kagua majina yaliyotengenezwa na maandishi yanayoonekana na wateja."
+    "discernmentCheckCopy": "Kagua majina yaliyotengenezwa na maandishi yanayoonekana na wateja.",
+    "discernmentCheckImage": "Thibitisha kuwa picha iliyopendekezwa inaonyesha bidhaa ya menyu kwa usahihi.",
+    "messageTooLong": "Ujumbe umezidi kikomo cha herufi {max} (herufi {count}). Fupisha maandishi au ambatisha faili badala yake."
   },
   "tour": {
     "startTour": "Anza ziara",

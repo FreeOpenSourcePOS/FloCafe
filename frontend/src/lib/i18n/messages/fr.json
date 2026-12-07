@@ -4667,7 +4667,9 @@
     "discernmentTitle": "Vérifier avant d’appliquer",
     "discernmentCheckPrices": "Confirmez les prix, la disponibilité et les catégories de taxe.",
     "discernmentCheckAllergens": "Vérifiez les mentions d’allergènes et de régime selon les fiches du commerce.",
-    "discernmentCheckCopy": "Relisez les noms générés et les textes destinés aux clients."
+    "discernmentCheckCopy": "Relisez les noms générés et les textes destinés aux clients.",
+    "discernmentCheckImage": "Confirmez que l’image proposée représente fidèlement l’article du menu.",
+    "messageTooLong": "Le message dépasse la limite de {max} caractères ({count} caractères). Raccourcissez le texte ou joignez un fichier à la place."
   },
   "tour": {
     "startTour": "Démarrer la visite",

@@ -4667,7 +4667,9 @@
     "discernmentTitle": "Kiểm tra trước khi áp dụng",
     "discernmentCheckPrices": "Xác nhận giá bán, tình trạng phục vụ và nhóm thuế.",
     "discernmentCheckAllergens": "Đối chiếu thông tin dị ứng và chế độ ăn với hồ sơ cửa hàng.",
-    "discernmentCheckCopy": "Kiểm tra tên món và nội dung hiển thị cho khách hàng."
+    "discernmentCheckCopy": "Kiểm tra tên món và nội dung hiển thị cho khách hàng.",
+    "discernmentCheckImage": "Xác nhận hình ảnh đề xuất mô tả chính xác món trong thực đơn.",
+    "messageTooLong": "Tin nhắn vượt quá giới hạn {max} ký tự ({count} ký tự). Hãy rút gọn văn bản hoặc đính kèm tệp thay thế."
   },
   "tour": {
     "startTour": "Bắt đầu tham quan",

@@ -34,11 +34,14 @@ three starter chips inferred from `usePathname()` (`/products`, `/orders`, `/das
 `/settings`, `/pos`, `/customers`, or a default fallback when no messages, proposals, or undo
 batches are shown) are filtered with `tenantCan` against `ai.use` plus each item's domain
 permission (`catalog.manage`, `settings.manage`, `reports.view`, `catalog.view`, `orders.read`,
-`pos.use`, or `customers.view`). Selecting a recipe or chip populates the composer without
-auto-sending, and sending a permitted `/<command>` expands its instructions into the user turn
-(`expandSlashCommandInput`) instead of mutating the backend system prompt mid-thread; unknown or
+`pos.use`, or `customers.view`). Selecting a recipe or chip populates the composer without auto-sending (preserving any custom
+draft text as additional context when selecting a starter chip), and sending a permitted
+`/<command>` expands its instructions into the user turn (`expandSlashCommandInput`, incorporating
+resolved receipt language policy for `/draft-receipt-footer` and validating the 20,000-character
+message limit before dispatch) instead of mutating the backend system prompt mid-thread; unknown or
 unpermitted slash commands are sent unexpanded. Pressing `Escape` dismisses an open slash popover
-before closing the panel, and keyboard shortcuts ignore active IME composition.
+before closing the panel, `Shift+Tab` preserves backward focus movement, and keyboard shortcuts
+ignore active IME composition.
 
 ## Provider boundary
 
@@ -115,8 +118,9 @@ the stored record (contested across the record by any affirmative mention, retra
 `ai_generated_image` to `0`. Pending proposal cards containing consequential write tools
 (`catalog.describe`, `catalog.propose`, `menu.import.propose`, `images.propose`,
 `inventory.propose`, `setup.propose`, or `settings.text.propose`) render `ProposalDiscernmentCue`
-above the apply and discard controls to remind staff to confirm prices, availability, tax
-categories, allergen and dietary claims, and generated copy before applying.
+above the apply and discard controls with field-relevant checks (image accuracy for `images.propose`,
+and prices, availability, tax categories, allergen/dietary claims, and generated copy for catalog
+and text-setting proposals) before applying.
 
 Conversation history is per-user (enforced on chat, history read, and history clear), bounded to
 1-100 conversations (returning the latest 200 messages per conversation), and clearable.

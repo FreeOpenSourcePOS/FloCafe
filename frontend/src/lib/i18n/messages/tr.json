@@ -4667,7 +4667,9 @@
     "discernmentTitle": "Uygulamadan önce gözden geçirin",
     "discernmentCheckPrices": "Fiyatları, stok durumunu ve vergi kategorilerini doğrulayın.",
     "discernmentCheckAllergens": "Alerjen ve beslenme ifadelerini işletme kayıtlarıyla karşılaştırın.",
-    "discernmentCheckCopy": "Oluşturulan adları ve müşteriye görünen metinleri kontrol edin."
+    "discernmentCheckCopy": "Oluşturulan adları ve müşteriye görünen metinleri kontrol edin.",
+    "discernmentCheckImage": "Önerilen görselin menü ürününü doğru yansıttığını doğrulayın.",
+    "messageTooLong": "Mesaj {max} karakter sınırını aşıyor ({count} karakter). Metni kısaltın veya bunun yerine bir dosya ekleyin."
   },
   "tour": {
     "startTour": "Turu başlat",

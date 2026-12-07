@@ -43,7 +43,6 @@ test.describe('AI slash recipes, route starter chips, and discernment cue (Demo 
       test.setTimeout(90_000);
       await signIn(page);
 
-      // 1. Route-aware starter chips on /products
       await page.goto(`${BASE}/products`);
       await setTheme(page, theme);
       await openAiPanel(page);
@@ -57,7 +56,6 @@ test.describe('AI slash recipes, route starter chips, and discernment cue (Demo 
       await expect(dialog.getByTestId('ai-starter-chip-recipe:audit-allergens')).toBeVisible();
       await expect(dialog.getByTestId('ai-starter-chip-orders:review-order-notes')).toHaveCount(0);
 
-      // 2. Route-aware starter chips on /orders
       await page.goto(`${BASE}/orders`);
       await setTheme(page, theme);
       await openAiPanel(page);
@@ -68,7 +66,6 @@ test.describe('AI slash recipes, route starter chips, and discernment cue (Demo 
       await expect(dialog.getByTestId('ai-starter-chip-orders:draft-delay-update')).toBeVisible();
       await expect(dialog.getByTestId('ai-starter-chip-recipe:describe-items')).toHaveCount(0);
 
-      // Navigate back to /products for slash-command + proposal flow
       await page.goto(`${BASE}/products`);
       await setTheme(page, theme);
       await openAiPanel(page);
@@ -76,7 +73,6 @@ test.describe('AI slash recipes, route starter chips, and discernment cue (Demo 
       const composer = dialog.getByRole('combobox', { name: 'Ask FloCafe assistant…' });
       await expect(composer).toBeVisible();
 
-      // 3. Slash-command popover keyboard navigation: ArrowDown, ArrowUp, Escape, Tab, Enter
       await composer.fill('/');
       const popover = dialog.getByTestId('ai-slash-popover');
       await expect(popover).toBeVisible();
@@ -90,12 +86,16 @@ test.describe('AI slash recipes, route starter chips, and discernment cue (Demo 
       await composer.press('ArrowUp');
       await expect(popover.getByRole('option').nth(0)).toHaveAttribute('aria-selected', 'true');
 
-      // Escape dismisses ONLY the popover, keeping the AI drawer open
+      // Shift+Tab must preserve backward focus traversal rather than inserting a recipe.
+      await composer.press('Shift+Tab');
+      await expect(composer).toHaveValue('/');
+      await composer.focus();
+
+      // Escape while the popover is open must dismiss only the popover, not the drawer.
       await composer.press('Escape');
       await expect(popover).toHaveCount(0);
       await expect(dialog).toBeVisible();
 
-      // Filter and select via Tab
       await composer.fill('/draft-receipt');
       await expect(popover).toBeVisible();
       await expect(popover.getByRole('option')).toHaveCount(1);
@@ -103,7 +103,6 @@ test.describe('AI slash recipes, route starter chips, and discernment cue (Demo 
       await expect(popover).toHaveCount(0);
       await expect(composer).toHaveValue(/^\[Recipe: \/draft-receipt-footer\]/);
 
-      // 4. Plain text reply renders WITHOUT discernment cue
       await composer.fill('Hello assistant');
       await dialog.getByRole('button', { name: 'Send' }).click();
       await expect(
@@ -111,7 +110,6 @@ test.describe('AI slash recipes, route starter chips, and discernment cue (Demo 
       ).toBeVisible();
       await expect(dialog.getByTestId('ai-proposal-discernment')).toHaveCount(0);
 
-      // 5. Select /describe-items via Enter and send -> verifies user-turn payload stability + proposal discernment cue
       const chatPayloads: Record<string, unknown>[] = [];
       page.on('request', (req) => {
         if (req.method() === 'POST' && req.url().includes('/api/ai/chat')) {
@@ -144,7 +142,6 @@ test.describe('AI slash recipes, route starter chips, and discernment cue (Demo 
         'Verify allergen and dietary claims against store records.',
       );
 
-      // Verify discernment cue is positioned right above the Apply button
       const applyButton = proposalCard.getByRole('button', { name: 'Apply' });
       const cueBox = await discernmentCue.boundingBox();
       const applyBox = await applyButton.boundingBox();
@@ -152,14 +149,12 @@ test.describe('AI slash recipes, route starter chips, and discernment cue (Demo 
       expect(applyBox).not.toBeNull();
       expect(cueBox!.y + cueBox!.height).toBeLessThanOrEqual(applyBox!.y + 2);
 
-      // Verify prompt-cache stability: recipe guidance sent in user turn, no system prompt mutation
       expect(chatPayloads.length).toBeGreaterThanOrEqual(1);
       const lastPayload = chatPayloads.at(-1)!;
       expect(String(lastPayload.message)).toMatch(/^\[Recipe: \/describe-items\]/);
       expect('systemPrompt' in lastPayload).toBe(false);
       expect('system' in lastPayload).toBe(false);
 
-      // Verify no horizontal overflow in the AI drawer in either light or dark theme
       const hasOverflow = await dialog.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
       expect(hasOverflow).toBe(false);
 

@@ -4667,7 +4667,9 @@
     "discernmentTitle": "適用前に確認してください",
     "discernmentCheckPrices": "価格・販売状況・税区分を確認してください。",
     "discernmentCheckAllergens": "アレルゲンや食事制限の表記を店舗記録と照合してください。",
-    "discernmentCheckCopy": "生成された商品名やお客様向けの文面を確認してください。"
+    "discernmentCheckCopy": "生成された商品名やお客様向けの文面を確認してください。",
+    "discernmentCheckImage": "提案された画像がメニュー商品を正確に表しているか確認してください。",
+    "messageTooLong": "メッセージが上限の{max}文字を超えています（{count}文字）。文章を短くするか、代わりにファイルを添付してください。"
   },
   "tour": {
     "startTour": "ツアーを開始",

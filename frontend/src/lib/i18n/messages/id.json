@@ -4667,7 +4667,9 @@
     "discernmentTitle": "Tinjau sebelum menerapkan",
     "discernmentCheckPrices": "Pastikan harga, ketersediaan, dan kategori pajak sudah benar.",
     "discernmentCheckAllergens": "Verifikasi klaim alergen dan diet terhadap catatan toko.",
-    "discernmentCheckCopy": "Periksa nama yang dihasilkan dan teks yang tampil ke pelanggan."
+    "discernmentCheckCopy": "Periksa nama yang dihasilkan dan teks yang tampil ke pelanggan.",
+    "discernmentCheckImage": "Pastikan gambar yang diusulkan menggambarkan item menu secara akurat.",
+    "messageTooLong": "Pesan melebihi batas {max} karakter ({count} karakter). Persingkat teks atau lampirkan file sebagai gantinya."
   },
   "tour": {
     "startTour": "Mulai tur",

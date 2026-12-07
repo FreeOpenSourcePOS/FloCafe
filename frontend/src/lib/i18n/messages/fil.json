@@ -4667,7 +4667,9 @@
     "discernmentTitle": "Repasuhin bago ilapat",
     "discernmentCheckPrices": "Kumpirmahin ang mga presyo, pagkakaroon, at kategorya ng buwis.",
     "discernmentCheckAllergens": "Tiyakin ang impormasyon sa allergen at diyeta batay sa talaan ng tindahan.",
-    "discernmentCheckCopy": "Suriin ang mga nabuong pangalan at tekstong makikita ng customer."
+    "discernmentCheckCopy": "Suriin ang mga nabuong pangalan at tekstong makikita ng customer.",
+    "discernmentCheckImage": "Kumpirmahin na tumpak na inilalarawan ng iminungkahing larawan ang item sa menu.",
+    "messageTooLong": "Lumampas ang mensahe sa limitasyong {max} character ({count} character). Paikliin ang teksto o maglakip na lang ng file."
   },
   "tour": {
     "startTour": "Simulan ang tour",

@@ -1,7 +1,15 @@
 import type { AiProposalChange, AiToolId } from '@shared/ai';
 import type { PermissionId } from '@shared/permissions';
+import {
+  defaultPrintLanguagePolicy,
+  parsePrintLanguagePolicy,
+  resolveReceiptLanguages,
+} from '@print/policy';
+import { LANGUAGES, isLanguage, type Language } from '@/lib/i18n/languages';
 import type { Tenant } from '@/lib/types';
 import { tenantCan } from '@/lib/permissions';
+
+export const AI_MESSAGE_MAX_CHARS = 20_000;
 
 export type AiRecipeTitleKey =
   | 'recipeDescribeItemsTitle'
@@ -25,6 +33,12 @@ export type AiStarterLabelKey =
   | 'starterDraftQrCardCopy'
   | 'starterDraftPromoNote'
   | 'starterDraftWelcomeMessage';
+
+export type ProposalDiscernmentCheckKey =
+  | 'discernmentCheckPrices'
+  | 'discernmentCheckAllergens'
+  | 'discernmentCheckCopy'
+  | 'discernmentCheckImage';
 
 export type AiRouteKey =
   | 'products'
@@ -54,6 +68,15 @@ export type AiStarterChip = {
   command?: `/${string}`;
 };
 
+export type AiRecipePromptContext = {
+  tenant?: Tenant | null;
+  uiLocale?: string | null;
+};
+
+const PRINT_LANGUAGE_REGISTRY_FACTS = {
+  isSelectableLanguage: (code: string) => isLanguage(code) && LANGUAGES[code].selectable,
+};
+
 export const AI_SLASH_RECIPES: readonly AiRecipe[] = [
   {
     id: 'describe-items',
@@ -64,7 +87,7 @@ export const AI_SLASH_RECIPES: readonly AiRecipe[] = [
     requiredPermissions: ['ai.use', 'catalog.manage'],
     keywords: ['menu', 'catalog', 'product', 'description', 'copy', 'write'],
     prompt:
-      '[Recipe: /describe-items] Draft concise, appetizing menu descriptions for active menu items that are missing descriptions. Use only recorded item facts and dietary tags - never invent allergen, dietary, nutrition, or origin claims - and return updates as a change proposal for review.',
+      '[Recipe: /describe-items] Draft concise, appetizing menu descriptions for items missing copy using only the menu details pasted or attached in this conversation (if no items are provided yet, ask me to paste or attach the menu list first). Use only recorded facts and dietary tags - never invent allergen, dietary, nutrition, or origin claims - and present review-ready drafts.',
   },
   {
     id: 'check-menu-gaps',
@@ -75,7 +98,7 @@ export const AI_SLASH_RECIPES: readonly AiRecipe[] = [
     requiredPermissions: ['ai.use', 'catalog.manage'],
     keywords: ['menu', 'audit', 'gaps', 'prices', 'categories', 'modifiers', 'addons'],
     prompt:
-      '[Recipe: /check-menu-gaps] Audit our menu for missing prices, blank descriptions, uncategorized items, and missing add-on or modifier links. Group findings by severity and suggest catalog updates for human review without mutating data directly.',
+      '[Recipe: /check-menu-gaps] Audit only the menu records pasted or attached in this conversation (if none are provided yet, ask me to paste or attach a menu export first) for missing prices, blank descriptions, uncategorized items, and missing add-on links. Group findings by severity as a human review checklist - note that price, category, and add-on fixes are edited manually while only name, description, and availability updates are supported by catalog proposals.',
   },
   {
     id: 'draft-receipt-footer',
@@ -86,7 +109,7 @@ export const AI_SLASH_RECIPES: readonly AiRecipe[] = [
     requiredPermissions: ['ai.use', 'settings.manage'],
     keywords: ['receipt', 'footer', 'bill', 'print', 'settings', 'copy'],
     prompt:
-      '[Recipe: /draft-receipt-footer] Draft concise, welcoming receipt footer copy suitable for thermal paper width. Keep it under 1000 characters and propose the update via settings.text.propose for review.',
+      '[Recipe: /draft-receipt-footer] Draft concise, welcoming receipt footer copy suitable for thermal paper width and under 1000 characters for human review before saving to store settings.',
   },
   {
     id: 'summarize-sales',
@@ -97,7 +120,7 @@ export const AI_SLASH_RECIPES: readonly AiRecipe[] = [
     requiredPermissions: ['ai.use', 'reports.view'],
     keywords: ['sales', 'reports', 'revenue', 'top', 'items', 'trends', 'summary'],
     prompt:
-      '[Recipe: /summarize-sales] Summarize recent sales trends, top-selling menu items, and notable day-over-day shifts using read-only reporting context. Highlight actionable takeaways without modifying any store settings or orders.',
+      '[Recipe: /summarize-sales] Summarize sales trends, top-selling items, and notable day-over-day shifts based strictly on the sales data or report export pasted or attached in this conversation. If no report data is included yet, ask me to paste or attach it rather than guessing store numbers.',
   },
   {
     id: 'audit-allergens',
@@ -107,7 +130,7 @@ export const AI_SLASH_RECIPES: readonly AiRecipe[] = [
     requiredPermissions: ['ai.use', 'catalog.view'],
     keywords: ['allergen', 'allergens', 'dietary', 'menu', 'safety', 'audit', 'tags'],
     prompt:
-      '[Recipe: /audit-allergens] Review menu items and flag any items missing allergen or dietary metadata so staff can verify them against kitchen records. Do not infer or fabricate allergen-free or dietary claims.',
+      '[Recipe: /audit-allergens] Review only the menu records pasted or attached in this conversation (if none are provided yet, ask me to paste or attach a menu export first) and flag items missing allergen or dietary metadata so staff can verify them against kitchen records. Do not infer or fabricate allergen-free or dietary claims.',
   },
 ];
 
@@ -115,7 +138,54 @@ const RECIPE_BY_ID = new Map<string, AiRecipe>(
   AI_SLASH_RECIPES.map((recipe) => [recipe.id, recipe]),
 );
 
-function recipeChip(id: string): AiStarterChip {
+function resolveReceiptLanguageInstruction(context?: AiRecipePromptContext): string {
+  const tenant = context?.tenant;
+  const fallbackUiLang: Language | null = isLanguage(context?.uiLocale)
+    ? context.uiLocale
+    : isLanguage(tenant?.language)
+      ? tenant.language
+      : null;
+
+  let resolvedLanguages: Language[] = [];
+  if (tenant?.bill_language_policy) {
+    try {
+      const parsed = parsePrintLanguagePolicy(
+        JSON.parse(tenant.bill_language_policy),
+        PRINT_LANGUAGE_REGISTRY_FACTS,
+      );
+      const policy = parsed.ok ? parsed.policy : defaultPrintLanguagePolicy();
+      const rawLanguages: readonly string[] =
+        policy.primary.mode === 'fixed' || fallbackUiLang
+          ? resolveReceiptLanguages(policy, fallbackUiLang ?? 'en')
+          : policy.additional;
+      resolvedLanguages = rawLanguages.filter((code): code is Language => isLanguage(code));
+    } catch {
+      if (fallbackUiLang) {
+        resolvedLanguages = [fallbackUiLang];
+      }
+    }
+  } else if (fallbackUiLang) {
+    resolvedLanguages = [fallbackUiLang];
+  }
+
+  if (resolvedLanguages.length === 0) {
+    return 'Ask which receipt language to use if it is not specified in this message.';
+  }
+
+  const formatted = resolvedLanguages
+    .map((code) => `${LANGUAGES[code].nativeName} (${code})`)
+    .join(' + ');
+  return `Write the footer in ${formatted} (unless I specify another receipt language).`;
+}
+
+function buildRecipeBasePrompt(recipe: AiRecipe, context?: AiRecipePromptContext): string {
+  if (recipe.id === 'draft-receipt-footer') {
+    return `${recipe.prompt} ${resolveReceiptLanguageInstruction(context)}`;
+  }
+  return recipe.prompt;
+}
+
+function recipeChip(id: string, context?: AiRecipePromptContext): AiStarterChip {
   const recipe = RECIPE_BY_ID.get(id);
   if (!recipe) {
     throw new Error(`Unknown AI recipe id: ${id}`);
@@ -124,85 +194,97 @@ function recipeChip(id: string): AiStarterChip {
     id: `recipe:${recipe.id}`,
     labelKey: recipe.titleKey,
     requiredPermissions: recipe.requiredPermissions,
-    prompt: recipe.prompt,
+    prompt: buildRecipeBasePrompt(recipe, context),
     command: recipe.command,
   };
 }
 
-const ROUTE_STARTERS: Readonly<Record<AiRouteKey, readonly AiStarterChip[]>> = {
-  products: [
-    recipeChip('describe-items'),
-    recipeChip('check-menu-gaps'),
-    recipeChip('audit-allergens'),
-  ],
-  orders: [
-    recipeChip('summarize-sales'),
-    {
-      id: 'orders:review-order-notes',
-      labelKey: 'starterReviewOrderNotes',
-      requiredPermissions: ['ai.use', 'orders.read'],
-      prompt:
-        '[Context: /orders] Help draft concise peak-hour order-handling guidelines and kitchen handoff notes for staff without modifying any live orders.',
-    },
-    {
-      id: 'orders:draft-delay-update',
-      labelKey: 'starterDraftDelayUpdate',
-      requiredPermissions: ['ai.use', 'orders.read'],
-      prompt:
-        '[Context: /orders] Draft a polite, concise customer delay update message staff can share during busy kitchen periods.',
-    },
-  ],
-  dashboard: [
-    recipeChip('summarize-sales'),
-    recipeChip('check-menu-gaps'),
-    {
-      id: 'dashboard:shift-summary',
-      labelKey: 'starterDraftShiftSummary',
-      requiredPermissions: ['ai.use', 'reports.view'],
-      prompt:
-        '[Context: /dashboard] Create a concise end-of-shift manager briefing checklist covering top sellers, slow movers, and cash/service notes.',
-    },
-  ],
-  settings: [
-    recipeChip('draft-receipt-footer'),
-    {
-      id: 'settings:qr-card-copy',
-      labelKey: 'starterDraftQrCardCopy',
-      requiredPermissions: ['ai.use', 'settings.manage'],
-      prompt:
-        '[Context: /settings] Draft brief, welcoming table QR card copy inviting guests to scan and browse the menu. Propose the text via settings.text.propose for review.',
-    },
-    recipeChip('audit-allergens'),
-  ],
-  pos: [
-    {
-      id: 'pos:promo-note',
-      labelKey: 'starterDraftPromoNote',
-      requiredPermissions: ['ai.use', 'pos.use'],
-      prompt:
-        '[Context: /pos] Draft a short daily special suggestion for counter staff to mention at checkout without inventing allergen or dietary claims.',
-    },
-    recipeChip('audit-allergens'),
-    recipeChip('check-menu-gaps'),
-  ],
-  customers: [
-    {
-      id: 'customers:welcome-message',
-      labelKey: 'starterDraftWelcomeMessage',
-      requiredPermissions: ['ai.use', 'customers.view'],
-      prompt:
-        '[Context: /customers] Draft a warm, concise greeting for returning guests without promising unconfigured discounts or loyalty rewards.',
-    },
-    recipeChip('draft-receipt-footer'),
-    recipeChip('summarize-sales'),
-  ],
-  default: [
-    recipeChip('check-menu-gaps'),
-    recipeChip('summarize-sales'),
-    recipeChip('draft-receipt-footer'),
-    recipeChip('audit-allergens'),
-  ],
-};
+function buildRouteStarters(
+  route: AiRouteKey,
+  context?: AiRecipePromptContext,
+): readonly AiStarterChip[] {
+  switch (route) {
+    case 'products':
+      return [
+        recipeChip('describe-items', context),
+        recipeChip('check-menu-gaps', context),
+        recipeChip('audit-allergens', context),
+      ];
+    case 'orders':
+      return [
+        recipeChip('summarize-sales', context),
+        {
+          id: 'orders:review-order-notes',
+          labelKey: 'starterReviewOrderNotes',
+          requiredPermissions: ['ai.use', 'orders.read'],
+          prompt:
+            '[Context: /orders] Help draft concise peak-hour order-handling guidelines and kitchen handoff notes for staff without modifying any live orders.',
+        },
+        {
+          id: 'orders:draft-delay-update',
+          labelKey: 'starterDraftDelayUpdate',
+          requiredPermissions: ['ai.use', 'orders.read'],
+          prompt:
+            '[Context: /orders] Draft a polite, concise customer delay update message staff can share during busy kitchen periods.',
+        },
+      ];
+    case 'dashboard':
+      return [
+        recipeChip('summarize-sales', context),
+        recipeChip('check-menu-gaps', context),
+        {
+          id: 'dashboard:shift-summary',
+          labelKey: 'starterDraftShiftSummary',
+          requiredPermissions: ['ai.use', 'reports.view'],
+          prompt:
+            '[Context: /dashboard] Create a concise end-of-shift manager briefing checklist covering top sellers, slow movers, and cash/service notes.',
+        },
+      ];
+    case 'settings':
+      return [
+        recipeChip('draft-receipt-footer', context),
+        {
+          id: 'settings:qr-card-copy',
+          labelKey: 'starterDraftQrCardCopy',
+          requiredPermissions: ['ai.use', 'settings.manage'],
+          prompt:
+            '[Context: /settings] Draft brief, welcoming table QR card footer text inviting guests to scan and browse the menu for human review before saving to settings.',
+        },
+        recipeChip('audit-allergens', context),
+      ];
+    case 'pos':
+      return [
+        {
+          id: 'pos:promo-note',
+          labelKey: 'starterDraftPromoNote',
+          requiredPermissions: ['ai.use', 'pos.use'],
+          prompt:
+            '[Context: /pos] Draft a short daily special suggestion for counter staff to mention at checkout without inventing allergen or dietary claims.',
+        },
+        recipeChip('audit-allergens', context),
+        recipeChip('check-menu-gaps', context),
+      ];
+    case 'customers':
+      return [
+        {
+          id: 'customers:welcome-message',
+          labelKey: 'starterDraftWelcomeMessage',
+          requiredPermissions: ['ai.use', 'customers.view'],
+          prompt:
+            '[Context: /customers] Draft a warm, concise greeting for returning guests without promising unconfigured discounts or loyalty rewards.',
+        },
+        recipeChip('draft-receipt-footer', context),
+        recipeChip('summarize-sales', context),
+      ];
+    case 'default':
+      return [
+        recipeChip('check-menu-gaps', context),
+        recipeChip('summarize-sales', context),
+        recipeChip('draft-receipt-footer', context),
+        recipeChip('audit-allergens', context),
+      ];
+  }
+}
 
 const CONSEQUENTIAL_PROPOSAL_TOOLS: ReadonlySet<AiToolId> = new Set([
   'catalog.describe',
@@ -262,15 +344,21 @@ export function matchSlashRecipes(
   return [...prefixMatches, ...otherMatches];
 }
 
-export function formatRecipeUserPrompt(recipe: AiRecipe, extraContext?: string): string {
+export function formatRecipeUserPrompt(
+  recipe: AiRecipe,
+  extraContext?: string,
+  context?: AiRecipePromptContext,
+): string {
+  const basePrompt = buildRecipeBasePrompt(recipe, context);
   const trimmedExtra = extraContext?.trim();
-  if (!trimmedExtra) return recipe.prompt;
-  return `${recipe.prompt}\n\nAdditional context: ${trimmedExtra}`;
+  if (!trimmedExtra) return basePrompt;
+  return `${basePrompt}\n\nAdditional context: ${trimmedExtra}`;
 }
 
 export function expandSlashCommandInput(
   rawInput: string,
   permittedRecipes: readonly AiRecipe[],
+  context?: AiRecipePromptContext,
 ): string {
   const trimmed = rawInput.trim();
   if (!trimmed.startsWith('/')) return trimmed;
@@ -282,7 +370,19 @@ export function expandSlashCommandInput(
   const remainder = match[2];
   const recipe = permittedRecipes.find((item) => item.command.toLowerCase() === commandToken);
   if (!recipe) return trimmed;
-  return formatRecipeUserPrompt(recipe, remainder);
+  return formatRecipeUserPrompt(recipe, remainder, context);
+}
+
+export function applyStarterChipToDraft(
+  chipPrompt: string,
+  currentDraft: string,
+  knownStarterPrompts: readonly string[],
+): string {
+  const trimmedDraft = currentDraft.trim();
+  if (!trimmedDraft || knownStarterPrompts.includes(trimmedDraft)) {
+    return chipPrompt;
+  }
+  return `${chipPrompt}\n\nAdditional context: ${trimmedDraft}`;
 }
 
 export function normalizeAiRoute(pathname: string | null | undefined): AiRouteKey {
@@ -306,19 +406,49 @@ export function normalizeAiRoute(pathname: string | null | undefined): AiRouteKe
 export function getRouteStarterChips(
   pathname: string | null | undefined,
   tenant: Tenant | null | undefined,
+  uiLocale?: string | null,
 ): AiStarterChip[] {
+  const context: AiRecipePromptContext = { tenant, uiLocale };
   const route = normalizeAiRoute(pathname);
-  const candidates = ROUTE_STARTERS[route];
+  const candidates = buildRouteStarters(route, context);
   const filtered = candidates.filter((chip) => hasAllPermissions(tenant, chip.requiredPermissions));
   if (filtered.length > 0) {
     return filtered.slice(0, 3);
   }
   if (route === 'default') return [];
-  return ROUTE_STARTERS.default
+  return buildRouteStarters('default', context)
     .filter((chip) => hasAllPermissions(tenant, chip.requiredPermissions))
     .slice(0, 3);
 }
 
 export function isConsequentialProposal(changes: readonly AiProposalChange[]): boolean {
   return changes.some((change) => CONSEQUENTIAL_PROPOSAL_TOOLS.has(change.tool));
+}
+
+export function getProposalDiscernmentChecks(
+  changes: readonly AiProposalChange[],
+): ProposalDiscernmentCheckKey[] {
+  const consequential = changes.filter((change) => CONSEQUENTIAL_PROPOSAL_TOOLS.has(change.tool));
+  if (consequential.length === 0) return [];
+
+  const hasImageChanges = consequential.some(
+    (change) => change.field === 'image_url' || change.tool === 'images.propose',
+  );
+  const hasNonImageChanges = consequential.some(
+    (change) => change.field !== 'image_url' && change.tool !== 'images.propose',
+  );
+
+  if (hasImageChanges && !hasNonImageChanges) {
+    return ['discernmentCheckImage'];
+  }
+
+  const checks: ProposalDiscernmentCheckKey[] = [
+    'discernmentCheckPrices',
+    'discernmentCheckAllergens',
+    'discernmentCheckCopy',
+  ];
+  if (hasImageChanges) {
+    checks.push('discernmentCheckImage');
+  }
+  return checks;
 }

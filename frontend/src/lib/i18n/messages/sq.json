@@ -4667,7 +4667,9 @@
     "discernmentTitle": "Shqyrto para zbatimit",
     "discernmentCheckPrices": "Konfirmo çmimet, disponueshmërinë dhe kategoritë tatimore.",
     "discernmentCheckAllergens": "Verifiko të dhënat e alergjenëve dhe dietës me regjistrat e dyqanit.",
-    "discernmentCheckCopy": "Kontrollo emrat e gjeneruar dhe tekstin për klientët."
+    "discernmentCheckCopy": "Kontrollo emrat e gjeneruar dhe tekstin për klientët.",
+    "discernmentCheckImage": "Konfirmo që imazhi i propozuar paraqet saktë artikullin e menusë.",
+    "messageTooLong": "Mesazhi tejkalon kufirin prej {max} karakteresh ({count} karaktere). Shkurto tekstin ose bashkëngjit një skedar në vend të tij."
   },
   "tour": {
     "startTour": "Nis turin",

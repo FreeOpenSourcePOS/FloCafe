@@ -4667,7 +4667,9 @@
     "discernmentTitle": "Controleer vóór toepassen",
     "discernmentCheckPrices": "Bevestig prijzen, beschikbaarheid en belastingcategorieën.",
     "discernmentCheckAllergens": "Controleer allergenen- en dieetclaims aan de hand van winkelgegevens.",
-    "discernmentCheckCopy": "Controleer gegenereerde namen en teksten voor klanten."
+    "discernmentCheckCopy": "Controleer gegenereerde namen en teksten voor klanten.",
+    "discernmentCheckImage": "Bevestig dat de voorgestelde afbeelding het menu-item nauwkeurig weergeeft.",
+    "messageTooLong": "Het bericht overschrijdt de limiet van {max} tekens ({count} tekens). Kort de tekst in of voeg in plaats daarvan een bestand toe."
   },
   "tour": {
     "startTour": "Rondleiding starten",

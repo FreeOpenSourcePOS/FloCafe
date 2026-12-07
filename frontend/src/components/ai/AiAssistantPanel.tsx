@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { Check, Mic, Paperclip, RotateCcw, Send, Square, Trash2, X } from 'lucide-react';
-import { useTranslations } from 'use-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import toast from 'react-hot-toast';
 import {
   AI_ATTACHMENT_MAX_BYTES,
@@ -19,6 +19,8 @@ import { useAuthStore } from '@/store/auth';
 import { startTour } from '@/lib/tour/engine';
 import { tourForRoute, FULL_TOUR_ID } from '@/lib/tour/tours';
 import {
+  AI_MESSAGE_MAX_CHARS,
+  applyStarterChipToDraft,
   expandSlashCommandInput,
   formatRecipeUserPrompt,
   getPermittedRecipes,
@@ -113,6 +115,7 @@ function formatChangeTarget(change: AiProposalChange): string {
 
 export default function AiAssistantPanel() {
   const t = useTranslations('ai');
+  const locale = useLocale();
   const tTour = useTranslations('tour');
   const pathname = usePathname();
   const tCommon = useTranslations('common');
@@ -128,6 +131,7 @@ export default function AiAssistantPanel() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [files, setFiles] = useState<File[]>([]);
   const [fileWarning, setFileWarning] = useState<string | null>(null);
+  const [lengthWarning, setLengthWarning] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [proposalBusy, setProposalBusy] = useState<string | null>(null);
@@ -146,7 +150,11 @@ export default function AiAssistantPanel() {
   const slashOptionPrefix = `${baseId}-slash-option`;
 
   const permittedRecipes = useMemo(() => getPermittedRecipes(tenant), [tenant]);
-  const starterChips = useMemo(() => getRouteStarterChips(pathname, tenant), [pathname, tenant]);
+  const starterChips = useMemo(
+    () => getRouteStarterChips(pathname, tenant, locale),
+    [pathname, tenant, locale],
+  );
+  const starterChipPrompts = useMemo(() => starterChips.map((chip) => chip.prompt), [starterChips]);
   const matchedRecipes = useMemo(
     () =>
       matchSlashRecipes(
@@ -492,6 +500,7 @@ export default function AiAssistantPanel() {
 
   const applyPromptToComposer = (promptText: string) => {
     setMessage(promptText);
+    setLengthWarning(null);
     setSlashDismissed(false);
     setActiveSlashIndex(0);
     const textarea = textareaRef.current;
@@ -507,19 +516,27 @@ export default function AiAssistantPanel() {
   };
 
   const handleSelectRecipe = (recipe: AiRecipe) => {
-    applyPromptToComposer(formatRecipeUserPrompt(recipe));
+    applyPromptToComposer(formatRecipeUserPrompt(recipe, undefined, { tenant, uiLocale: locale }));
   };
 
   const handleSelectStarterChip = (chip: AiStarterChip) => {
-    applyPromptToComposer(chip.prompt);
+    applyPromptToComposer(applyStarterChipToDraft(chip.prompt, message, starterChipPrompts));
   };
 
   const send = async () => {
-    const rawMessage = expandSlashCommandInput(message, permittedRecipes);
+    const rawMessage = expandSlashCommandInput(message, permittedRecipes, {
+      tenant,
+      uiLocale: locale,
+    });
     const content = (
       transcript.trim() ? `${transcript.trim()}${rawMessage ? `\n${rawMessage}` : ''}` : rawMessage
     ).trim();
     if (!content || busy || clearing) return;
+    if (content.length > AI_MESSAGE_MAX_CHARS) {
+      setLengthWarning(t('messageTooLong', { count: content.length, max: AI_MESSAGE_MAX_CHARS }));
+      return;
+    }
+    setLengthWarning(null);
     clearReconcileTimer();
     historyHydratedRef.current = true;
     recordGenRef.current += 1;
@@ -568,6 +585,7 @@ export default function AiAssistantPanel() {
       setTranscript('');
       setFiles([]);
       setFileWarning(null);
+      setLengthWarning(null);
       if (fileInputRef.current) fileInputRef.current.value = '';
       if (data?.proposalId) {
         await refreshProposals();
@@ -611,6 +629,7 @@ export default function AiAssistantPanel() {
       setVoiceError(null);
       setFiles([]);
       setFileWarning(null);
+      setLengthWarning(null);
       if (fileInputRef.current) fileInputRef.current.value = '';
       await refreshProposals();
     } catch (error: unknown) {
@@ -917,11 +936,20 @@ export default function AiAssistantPanel() {
               </p>
             )}
 
+            {lengthWarning && (
+              <p role="alert" data-testid="ai-length-warning" className="text-xs text-destructive">
+                {lengthWarning}
+              </p>
+            )}
+
             {transcript && (
               <textarea
                 className="w-full rounded-lg border border-border bg-background p-2 text-sm"
                 value={transcript}
-                onChange={(event) => setTranscript(event.target.value)}
+                onChange={(event) => {
+                  setTranscript(event.target.value);
+                  setLengthWarning(null);
+                }}
                 aria-label={t('transcript')}
               />
             )}
@@ -950,6 +978,7 @@ export default function AiAssistantPanel() {
                 value={message}
                 onChange={(event) => {
                   setMessage(event.target.value);
+                  setLengthWarning(null);
                   setSlashDismissed(false);
                   setActiveSlashIndex(0);
                 }}
@@ -969,8 +998,16 @@ export default function AiAssistantPanel() {
                       return;
                     }
                     if (
-                      event.key === 'Tab' ||
-                      (event.key === 'Enter' && !event.shiftKey && !event.metaKey && !event.ctrlKey)
+                      (event.key === 'Tab' &&
+                        !event.shiftKey &&
+                        !event.altKey &&
+                        !event.metaKey &&
+                        !event.ctrlKey) ||
+                      (event.key === 'Enter' &&
+                        !event.shiftKey &&
+                        !event.altKey &&
+                        !event.metaKey &&
+                        !event.ctrlKey)
                     ) {
                       const chosen = matchedRecipes[boundedSlashIndex];
                       if (chosen) {

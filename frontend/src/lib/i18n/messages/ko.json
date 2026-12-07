@@ -4667,7 +4667,9 @@
     "discernmentTitle": "적용 전 확인하세요",
     "discernmentCheckPrices": "가격, 판매 가능 여부 및 세금 분류를 확인하세요.",
     "discernmentCheckAllergens": "알레르기 및 식단 표기를 매장 기록과 대조해 확인하세요.",
-    "discernmentCheckCopy": "생성된 이름과 고객 노출 문구를 검토하세요."
+    "discernmentCheckCopy": "생성된 이름과 고객 노출 문구를 검토하세요.",
+    "discernmentCheckImage": "제안된 이미지가 메뉴 항목을 정확히 나타내는지 확인하세요.",
+    "messageTooLong": "메시지가 최대 {max}자 제한을 초과했습니다({count}자). 텍스트를 줄이거나 대신 파일을 첨부하세요."
   },
   "tour": {
     "startTour": "둘러보기 시작",

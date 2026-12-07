@@ -31,6 +31,7 @@ const enMessages = require(resolve(FRONTEND_SRC, 'lib/i18n/messages/en.json')) a
 >;
 
 let mockPathname = '/products';
+let mockLocale = 'en';
 let mockTenant: Tenant | null = null;
 const postedChatPayloads: Array<Record<string, unknown>> = [];
 let mockProposalsResponse: { proposals: unknown[]; batches: unknown[] } = {
@@ -57,7 +58,9 @@ Module._resolveFilename = function (
   else if (request === 'clsx') resolvedRequest = clsxPath;
   else if (request === 'tailwind-merge') resolvedRequest = tailwindMergePath;
   else if (request.startsWith('@/')) resolvedRequest = resolve(FRONTEND_SRC, request.slice(2));
-  else if (request.startsWith('@shared/')) {
+  else if (request.startsWith('@print/')) {
+    resolvedRequest = resolve(ROOT, 'shared/print', request.slice('@print/'.length));
+  } else if (request.startsWith('@shared/')) {
     resolvedRequest = resolve(ROOT, 'shared', request.slice('@shared/'.length));
   }
   return originalResolveFilename.call(this, resolvedRequest, parent, isMain, options);
@@ -69,7 +72,16 @@ Module._load = function (request: string, parent: unknown, isMain: boolean) {
   }
   if (request === 'use-intl') {
     return {
-      useTranslations: (ns: string) => (key: string) => enMessages[ns]?.[key] ?? `${ns}.${key}`,
+      useLocale: () => mockLocale,
+      useTranslations: (ns: string) => (key: string, values?: Record<string, unknown>) => {
+        let text = enMessages[ns]?.[key] ?? `${ns}.${key}`;
+        if (values) {
+          for (const [k, v] of Object.entries(values)) {
+            text = text.replaceAll(`{${k}}`, String(v));
+          }
+        }
+        return text;
+      },
     };
   }
   if (request === 'react-hot-toast') {
@@ -122,12 +134,22 @@ Module._load = function (request: string, parent: unknown, isMain: boolean) {
 function makeTenant(
   permissions: readonly PermissionId[],
   role: Tenant['role'] = 'manager',
+  extra: Partial<Tenant> = {},
 ): Tenant {
   return {
-    id: 'tenant-1',
-    name: 'Test Cafe',
+    id: 1,
+    business_name: 'Test Cafe',
+    slug: 'test-cafe',
+    database_name: 'test.db',
+    business_type: 'restaurant',
+    country: 'US',
+    currency: 'USD',
+    timezone: 'UTC',
+    plan: 'oss',
+    status: 'active',
     role,
     permission_ids: [...permissions],
+    ...extra,
   };
 }
 
@@ -454,11 +476,14 @@ async function flushMicrotasks() {
 
 async function runPureLogicTests() {
   const {
+    AI_MESSAGE_MAX_CHARS,
     AI_SLASH_RECIPES,
+    applyStarterChipToDraft,
     expandSlashCommandInput,
     extractSlashQuery,
     formatRecipeUserPrompt,
     getPermittedRecipes,
+    getProposalDiscernmentChecks,
     getRouteStarterChips,
     isConsequentialProposal,
     matchSlashRecipes,
@@ -736,6 +761,98 @@ async function runPureLogicTests() {
     false,
     'Empty proposal changes should return false',
   );
+
+  // Field-aware proposal discernment checks
+  assert.deepStrictEqual(
+    getProposalDiscernmentChecks([makeChange('images.propose', { field: 'image_url' })]),
+    ['discernmentCheckImage'],
+    'Image-only proposal renders image accuracy check instead of price/copy checks',
+  );
+  assert.deepStrictEqual(getProposalDiscernmentChecks([makeChange('catalog.describe')]), [
+    'discernmentCheckPrices',
+    'discernmentCheckAllergens',
+    'discernmentCheckCopy',
+  ]);
+  assert.deepStrictEqual(
+    getProposalDiscernmentChecks([
+      makeChange('catalog.describe'),
+      makeChange('images.propose', { id: 'chg-2', field: 'image_url' }),
+    ]),
+    [
+      'discernmentCheckPrices',
+      'discernmentCheckAllergens',
+      'discernmentCheckCopy',
+      'discernmentCheckImage',
+    ],
+    'Mixed catalog + image proposal includes both catalog/copy and image checks',
+  );
+  assert.deepStrictEqual(getProposalDiscernmentChecks([makeChange('reports.read')]), []);
+
+  // Receipt-footer language resolution across bill_language_policy, UI locale, and unknown fallback
+  const footerRecipe = allRecipes.find((r) => r.id === 'draft-receipt-footer')!;
+  const jaFixedTenant = makeTenant(['ai.use', 'settings.manage'], 'owner', {
+    bill_language_policy: JSON.stringify({
+      primary: { mode: 'fixed', language: 'ja' },
+      additional: [],
+    }),
+  });
+  const jaFooterPrompt = formatRecipeUserPrompt(footerRecipe, undefined, {
+    tenant: jaFixedTenant,
+    uiLocale: 'en',
+  });
+  assert.ok(
+    jaFooterPrompt.includes('日本語 (ja)'),
+    'Receipt footer recipe should use bill_language_policy fixed language over UI locale',
+  );
+
+  const bilingualTenant = makeTenant(['ai.use', 'settings.manage'], 'owner', {
+    bill_language_policy: JSON.stringify({
+      primary: { mode: 'fixed', language: 'ar' },
+      additional: ['en'],
+    }),
+  });
+  const bilingualFooterPrompt = expandSlashCommandInput('/draft-receipt-footer', allRecipes, {
+    tenant: bilingualTenant,
+    uiLocale: 'en',
+  });
+  assert.ok(
+    bilingualFooterPrompt.includes('العربية (ar) + English (en)'),
+    'Bilingual receipt policy should include both configured receipt languages',
+  );
+
+  const fallbackLocalePrompt = formatRecipeUserPrompt(footerRecipe, undefined, { uiLocale: 'es' });
+  assert.ok(
+    fallbackLocalePrompt.includes('Español (es)'),
+    'Receipt footer recipe falls back to UI locale when no bill policy is set',
+  );
+
+  const unknownLocalePrompt = formatRecipeUserPrompt(footerRecipe);
+  assert.ok(
+    unknownLocalePrompt.includes('Ask which receipt language to use'),
+    'Receipt footer recipe asks for target language when none can be inferred',
+  );
+
+  const settingsJaChips = getRouteStarterChips('/settings', jaFixedTenant, 'en');
+  const settingsFooterChip = settingsJaChips.find((c) => c.id === 'recipe:draft-receipt-footer')!;
+  assert.ok(
+    settingsFooterChip.prompt.includes('日本語 (ja)'),
+    'Starter chip for /draft-receipt-footer shares receipt language guidance',
+  );
+
+  // Starter chip preserves custom user draft while cleanly swapping starter prompts
+  const knownPrompts = ['[Recipe: /a] prompt A', '[Recipe: /b] prompt B'];
+  assert.strictEqual(
+    applyStarterChipToDraft(knownPrompts[1], knownPrompts[0], knownPrompts),
+    knownPrompts[1],
+    'Switching between starter chips replaces prior starter prompt cleanly',
+  );
+  assert.strictEqual(
+    applyStarterChipToDraft(knownPrompts[0], 'Focus on iced drinks', knownPrompts),
+    '[Recipe: /a] prompt A\n\nAdditional context: Focus on iced drinks',
+    'Selecting a starter chip preserves existing custom draft text as additional context',
+  );
+
+  assert.strictEqual(AI_MESSAGE_MAX_CHARS, 20_000);
 }
 
 async function runMountedPanelTests() {
@@ -788,7 +905,6 @@ async function runMountedPanelTests() {
       await flushMicrotasks();
     });
 
-    // Verify dialog opened and shows /products starter chips
     const dialog = findNodes(container, (n) => n.getAttribute?.('role') === 'dialog')[0];
     assert.ok(dialog, 'AI assistant dialog should be rendered');
 
@@ -804,17 +920,21 @@ async function runMountedPanelTests() {
       '/products should not render /orders-only chips',
     );
 
-    // Clicking a starter chip populates the textarea with structured user-turn text
     let textarea = findNodes(container, (n) => n.tagName === 'TEXTAREA')[0];
     assert.ok(textarea, 'Composer textarea should exist');
 
+    await act(async () => {
+      setReactTextareaValue(textarea, 'Only iced beverages');
+      await flushMicrotasks();
+    });
     await act(async () => {
       clickNode(findByTestId(container, 'ai-starter-chip-recipe:describe-items'));
       await flushMicrotasks();
     });
     assert.ok(
-      textarea.value.startsWith('[Recipe: /describe-items]'),
-      'Clicking starter chip populates structured prompt text',
+      textarea.value.startsWith('[Recipe: /describe-items]') &&
+        textarea.value.includes('Additional context: Only iced beverages'),
+      'Clicking starter chip preserves an existing custom draft instead of erasing it',
     );
 
     // Typing `/` opens the accessible listbox popover
@@ -1013,13 +1133,22 @@ async function runMountedPanelTests() {
       'ai-slash-option-draft-receipt-footer',
     );
 
+    // Shift+Tab must not accept the highlighted recipe or block backward focus traversal
+    await act(async () => {
+      const evt = pressKey(textarea, 'Tab', { shiftKey: true });
+      assert.strictEqual(evt.defaultPrevented, false);
+      await flushMicrotasks();
+    });
+    assert.strictEqual(textarea.value, '/draft-receipt', 'Shift+Tab leaves slash query untouched');
+    assert.ok(findByTestId(container, 'ai-slash-popover'), 'Shift+Tab leaves popover unchanged');
+
     await act(async () => {
       pressKey(textarea, 'Tab');
       await flushMicrotasks();
     });
     assert.ok(
       textarea.value.startsWith('[Recipe: /draft-receipt-footer]'),
-      'Tab selects recipe and fills structured prompt',
+      'Unmodified Tab selects recipe and fills structured prompt',
     );
     assert.strictEqual(findByTestId(container, 'ai-slash-popover'), null);
 
@@ -1065,6 +1194,29 @@ async function runMountedPanelTests() {
       findByTestId(container, 'ai-proposal-discernment'),
       null,
       'Plain text assistant reply must not render proposal discernment cue',
+    );
+
+    // Expanded slash command that exceeds backend 20,000-char cap warns locally without sending
+    const nearLimitInput = `/describe-items ${'x'.repeat(19_900)}`;
+    await act(async () => {
+      setReactTextareaValue(textarea, nearLimitInput);
+      await flushMicrotasks();
+    });
+    await act(async () => {
+      clickNode(sendButton);
+      await flushMicrotasks();
+    });
+    assert.strictEqual(
+      postedChatPayloads.length,
+      1,
+      'Over-limit expanded slash request must not dispatch /ai/chat',
+    );
+    const lengthAlert = findByTestId(container, 'ai-length-warning');
+    assert.ok(lengthAlert, 'Over-limit expanded slash request renders inline length warning');
+    assert.strictEqual(
+      textarea.value,
+      nearLimitInput,
+      'Over-limit warning preserves user draft in composer',
     );
 
     // Now simulate a consequential proposal arriving from /ai/proposals
@@ -1115,7 +1267,6 @@ async function runMountedPanelTests() {
       'Discernment cue reminds staff to confirm prices and tax categories',
     );
 
-    // Verify discernment cue renders before Apply button inside proposal card
     const cardChildren = proposalCard.childNodes;
     const discernmentIdx = cardChildren.findIndex(
       (n: any) => n.getAttribute?.('data-testid') === 'ai-proposal-discernment',
@@ -1126,6 +1277,44 @@ async function runMountedPanelTests() {
     assert.ok(
       discernmentIdx >= 0 && applyRowIdx > discernmentIdx,
       'Discernment cue should appear right above the Apply action row',
+    );
+
+    // Image-only proposal card displays image accuracy check without unrelated price/copy checks
+    mockProposalsResponse = {
+      proposals: [
+        {
+          id: 'prop-img',
+          modelId: 'flo-demo',
+          status: 'pending',
+          createdAt: new Date().toISOString(),
+          changes: [makeChange('images.propose', { field: 'image_url' })],
+        },
+      ],
+      batches: [],
+    };
+    mockChatReply = {
+      conversationId: 'conv-1',
+      message: 'Prepared an image proposal.',
+      proposalId: 'prop-img',
+    };
+    await act(async () => {
+      setReactTextareaValue(textarea, 'Propose an image');
+      await flushMicrotasks();
+    });
+    await act(async () => {
+      clickNode(sendButton);
+      await flushMicrotasks();
+    });
+    const imgDiscernment = findByTestId(container, 'ai-proposal-discernment');
+    assert.ok(imgDiscernment, 'Image-only proposal still renders discernment cue');
+    assert.ok(
+      imgDiscernment.textContent.includes(enMessages.ai.discernmentCheckImage),
+      'Image-only proposal includes image accuracy check',
+    );
+    assert.strictEqual(
+      imgDiscernment.textContent.includes(enMessages.ai.discernmentCheckPrices),
+      false,
+      'Image-only proposal omits unrelated price/tax check',
     );
 
     await act(async () => {

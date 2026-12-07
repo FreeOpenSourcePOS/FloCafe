@@ -4667,7 +4667,9 @@
     "discernmentTitle": "Priksa sadurunge ditrapake",
     "discernmentCheckPrices": "Pasthekna rega, kasedhiyan, lan kategori pajak.",
     "discernmentCheckAllergens": "Verifikasi pratelan alergen lan panganan karo cathetan toko.",
-    "discernmentCheckCopy": "Priksa jeneng sing digawe lan teks sing katon pelanggan."
+    "discernmentCheckCopy": "Priksa jeneng sing digawe lan teks sing katon pelanggan.",
+    "discernmentCheckImage": "Pasthekna gambar sing diusulake nggambarake item menu kanthi akurat.",
+    "messageTooLong": "Pesen ngluwihi wates {max} karakter ({count} karakter). Cekakna teks utawa lampirna berkas minangka gantine."
   },
   "tour": {
     "startTour": "Miwiti tur",

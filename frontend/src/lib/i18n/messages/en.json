@@ -4667,7 +4667,9 @@
     "discernmentTitle": "Review before applying",
     "discernmentCheckPrices": "Confirm prices, availability, and tax categories.",
     "discernmentCheckAllergens": "Verify allergen and dietary claims against store records.",
-    "discernmentCheckCopy": "Check generated names and customer-facing copy."
+    "discernmentCheckCopy": "Check generated names and customer-facing copy.",
+    "discernmentCheckImage": "Confirm the proposed image accurately depicts the menu item.",
+    "messageTooLong": "Message exceeds the {max} character limit ({count} characters). Trim the text or attach a file instead."
   },
   "tour": {
     "startTour": "Start tour",

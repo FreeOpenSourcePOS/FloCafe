@@ -4667,7 +4667,9 @@
     "discernmentTitle": "Duba kafin aiwatarwa",
     "discernmentCheckPrices": "Tabbatar da farashi, samuwa, da rukunin haraji.",
     "discernmentCheckAllergens": "Tabbatar da bayanan allergi da abinci tare da bayanan shago.",
-    "discernmentCheckCopy": "Duba sunayen da aka ƙirƙira da rubutun da abokan ciniki za su gani."
+    "discernmentCheckCopy": "Duba sunayen da aka ƙirƙira da rubutun da abokan ciniki za su gani.",
+    "discernmentCheckImage": "Tabbatar hoton da aka ba da shawara yana nuna kayan menu daidai.",
+    "messageTooLong": "Saƙon ya wuce iyakar haruffa {max} (haruffa {count}). Rage rubutun ko haɗa fayil a madadin haka."
   },
   "tour": {
     "startTour": "Fara rangadin",

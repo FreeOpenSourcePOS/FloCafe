@@ -3,7 +3,7 @@
 import { ShieldCheck } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import type { AiProposalChange } from '@shared/ai';
-import { isConsequentialProposal } from './recipes';
+import { getProposalDiscernmentChecks } from './recipes';
 
 type ProposalDiscernmentCueProps = {
   changes: readonly AiProposalChange[];
@@ -11,8 +11,9 @@ type ProposalDiscernmentCueProps = {
 
 export function ProposalDiscernmentCue({ changes }: ProposalDiscernmentCueProps) {
   const t = useTranslations('ai');
+  const checks = getProposalDiscernmentChecks(changes);
 
-  if (!isConsequentialProposal(changes)) return null;
+  if (checks.length === 0) return null;
 
   return (
     <div
@@ -28,9 +29,9 @@ export function ProposalDiscernmentCue({ changes }: ProposalDiscernmentCueProps)
         <span>{t('discernmentTitle')}</span>
       </div>
       <ul className="mt-1 list-disc space-y-0.5 ps-4 text-muted-foreground">
-        <li>{t('discernmentCheckPrices')}</li>
-        <li>{t('discernmentCheckAllergens')}</li>
-        <li>{t('discernmentCheckCopy')}</li>
+        {checks.map((checkKey) => (
+          <li key={checkKey}>{t(checkKey)}</li>
+        ))}
       </ul>
     </div>
   );

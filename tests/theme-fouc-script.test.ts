@@ -521,7 +521,7 @@ console.log('ok   ThemeSync mirror seed marks authoritative only on no-fetch (PR
 // ---------------------------------------------------------------------------
 
 assert.ok(
-  /saveSeq\s*=\s*useRef/.test(settingsSrc),
+  /saveSeq\s*=\s*(?:useRef\s*\(|\{\s*current\s*:)/.test(settingsSrc),
   'Settings must declare a saveSeq ref to guard the hydration race (PR review P1-3)',
 );
 assert.ok(
@@ -594,8 +594,8 @@ console.log('ok   ThemeSync has one-shot delayed re-check (PR review P1-A)');
 // ---------------------------------------------------------------------------
 
 assert.ok(
-  /needsServerTruth\s*=\s*useRef/.test(settingsSrc),
-  'Settings must declare needsServerTruth as a useRef flag (PR review P1-B)',
+  /needsServerTruth\s*=\s*(?:useRef\s*\(|\{\s*current\s*:)/.test(settingsSrc),
+  'Settings must declare needsServerTruth as a ref flag (PR review P1-B)',
 );
 assert.ok(
   /needsServerTruth\.current\s*=\s*true/.test(saveBody),

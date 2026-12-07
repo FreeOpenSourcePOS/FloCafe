@@ -190,7 +190,7 @@ const UpdatesSettingsTab = dynamic(() => import('@/components/settings/UpdatesSe
 });
 const WhatsAppEnableCard = dynamic(
   () => import('@/components/settings/WhatsAppEnableCard').then((m) => m.WhatsAppEnableCard),
-  { ssr: false },
+  { ssr: false, loading: renderTabLoading },
 );
 const InvoiceDesigner = dynamic(
   () => import('@/components/settings/InvoiceDesigner').then((m) => m.InvoiceDesigner),
@@ -770,6 +770,7 @@ export default function SettingsPage() {
     if (!pendingHighlightSection || activeTab !== pendingHighlightSection.tab) return;
 
     let cancelled = false;
+    let chunkWaitAttempts = 0;
     let attempts = 0;
     let retryTimer: number | null = null;
 
@@ -785,8 +786,23 @@ export default function SettingsPage() {
       }
     };
 
+    const isLazyTabLoading = () =>
+      Array.from(
+        document.querySelectorAll<HTMLElement>('[data-settings-tab-skeleton="true"]'),
+      ).some((el) => !el.closest?.('[hidden]'));
+
     const tryHighlight = () => {
       if (cancelled) return;
+      if (isLazyTabLoading()) {
+        chunkWaitAttempts += 1;
+        if (chunkWaitAttempts < 120) {
+          retryTimer = window.setTimeout(tryHighlight, 50);
+        } else {
+          setPendingHighlightSection(null);
+        }
+        return;
+      }
+
       const primary = document.querySelector<HTMLElement>(
         `[data-setting-section="${pendingHighlightSection.id}"]`,
       );

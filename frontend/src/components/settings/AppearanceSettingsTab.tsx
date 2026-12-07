@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import axios from 'axios';
 import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
@@ -18,6 +18,43 @@ import {
 } from '@/components/settings/SettingsSectionCard';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
 
+const THROTTLED_READ_RETRIES = 3;
+const THROTTLED_READ_BACKOFF_MS = 300;
+
+let trackedThemeTenantId: number | null = null;
+const lastCommitted: { current: ThemeMode | null } = { current: null };
+const userTouched = { current: false };
+const saveSeq = { current: 0 };
+const needsServerTruth = { current: false };
+
+function waitBeforeRetryRead(signal: AbortSignal, baseMs: number): Promise<void> {
+  const delayMs = baseMs / 2 + Math.random() * (baseMs / 2);
+  return new Promise<void>((resolve) => {
+    const finish = () => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, delayMs);
+    signal.addEventListener('abort', finish, { once: true });
+  });
+}
+
+function readCurrentThemeMode(fallback: ThemeMode): ThemeMode {
+  const mode = typeof useThemeMode.getState === 'function' ? useThemeMode.getState()?.mode : undefined;
+  return mode === 'light' || mode === 'dark' || mode === 'system' ? mode : fallback;
+}
+
+function syncThemeTenant(tenantId: number | null) {
+  if (trackedThemeTenantId !== tenantId) {
+    trackedThemeTenantId = tenantId;
+    lastCommitted.current = null;
+    userTouched.current = false;
+    saveSeq.current += 1;
+    needsServerTruth.current = false;
+  }
+}
+
 export interface AppearanceSettingsTabProps {
   isAdmin: boolean;
   tenantId: number | null;
@@ -31,20 +68,30 @@ export function AppearanceSettingsTab({ isAdmin, tenantId }: AppearanceSettingsT
   const { layout: ordersLayout, save: saveOrdersLayout } = useOrdersLayoutPreference();
   const { categorySort, itemSort, save: savePosSort } = usePosSortPreference();
 
-  const lastCommitted = useRef<ThemeMode>('system');
-  const userTouched = useRef(false);
-  const saveSeq = useRef(0);
-  const needsServerTruth = useRef(false);
   const [savingTheme, setSavingTheme] = useState(false);
 
   useEffect(() => {
+    syncThemeTenant(tenantId);
     if (!tenantId) return;
     const controller = new AbortController();
     const seqAtFetch = saveSeq.current;
-    void api
-      .get('/settings/theme_mode', { signal: controller.signal })
+    const fetchTenantId = tenantId;
+    const fetchThemeMode = async () => {
+      for (let attempt = 0; ; attempt += 1) {
+        try {
+          return await api.get('/settings/theme_mode', { signal: controller.signal });
+        } catch (error) {
+          const throttled = axios.isAxiosError(error) && error.response?.status === 429;
+          if (!throttled || attempt >= THROTTLED_READ_RETRIES || controller.signal.aborted) {
+            throw error;
+          }
+          await waitBeforeRetryRead(controller.signal, THROTTLED_READ_BACKOFF_MS * 2 ** attempt);
+        }
+      }
+    };
+    void fetchThemeMode()
       .then(({ data }) => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || trackedThemeTenantId !== fetchTenantId) return;
         const raw = data?.setting?.value;
         if (raw === 'light' || raw === 'dark' || raw === 'system') {
           if (!userTouched.current || needsServerTruth.current) setThemeMode(raw);
@@ -61,7 +108,10 @@ export function AppearanceSettingsTab({ isAdmin, tenantId }: AppearanceSettingsT
   // Optimistically updates theme store and rolls back on API failure.
   const saveThemeMode = async (next: ThemeMode) => {
     if (!isAdmin || savingTheme) return;
-    const previous = lastCommitted.current;
+    syncThemeTenant(tenantId);
+    const saveTenantId = tenantId;
+    const previous = lastCommitted.current ?? readCurrentThemeMode(themeMode);
+    if (lastCommitted.current === null) lastCommitted.current = previous;
     const seq = ++saveSeq.current;
     userTouched.current = true;
     setSavingTheme(true);
@@ -69,21 +119,30 @@ export function AppearanceSettingsTab({ isAdmin, tenantId }: AppearanceSettingsT
     setThemeMode(next);
     try {
       await api.put('/settings/theme_mode', { value: next });
-      clearKdsThemeOverride();
-      lastCommitted.current = next;
+      if (saveSeq.current === seq && trackedThemeTenantId === saveTenantId) {
+        clearKdsThemeOverride();
+        lastCommitted.current = next;
+        needsServerTruth.current = false;
+      }
     } catch {
-      setThemeMode(previous);
-      toast.error(t('saveFailed'));
-      if (saveSeq.current === seq) {
+      if (saveSeq.current === seq && trackedThemeTenantId === saveTenantId) {
+        setThemeMode(previous);
+        toast.error(t('saveFailed'));
         try {
           const res = await api.get('/settings/theme_mode');
           const serverValue = res.data?.setting?.value;
-          if (serverValue === 'light' || serverValue === 'dark' || serverValue === 'system') {
+          if (
+            saveSeq.current === seq &&
+            trackedThemeTenantId === saveTenantId &&
+            (serverValue === 'light' || serverValue === 'dark' || serverValue === 'system')
+          ) {
             setThemeMode(serverValue);
             lastCommitted.current = serverValue;
           }
         } catch {
-          needsServerTruth.current = true;
+          if (saveSeq.current === seq && trackedThemeTenantId === saveTenantId) {
+            needsServerTruth.current = true;
+          }
         }
       }
     } finally {

@@ -6,6 +6,7 @@ export function SettingsTabSkeleton() {
       role="status"
       aria-busy="true"
       aria-label="Loading settings"
+      data-settings-tab-skeleton="true"
       className="w-full max-w-5xl space-y-6 animate-pulse"
     >
       <div className="rounded-xl border border-border bg-card p-6 space-y-4">

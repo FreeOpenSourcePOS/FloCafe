@@ -1,6 +1,5 @@
 'use client';
 
-import { useRef } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
 import { Info, Monitor, QrCode, RefreshCw, Smartphone, Users } from 'lucide-react';
@@ -19,6 +18,8 @@ import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
 import type { NetworkPairingInfo } from '@/components/settings/KdsSettingsTab';
 
 export type RefundManagerWindow = '30m' | '1h' | '2h' | '4h' | 'same_business_day';
+
+let autoLockSaveGen = 0;
 
 export interface PosWorkflowSettingsTabProps {
   isAdmin: boolean;
@@ -56,7 +57,6 @@ export function PosWorkflowSettingsTab({
   const t = useTranslations('settings');
   const tPos = useTranslations('pos');
   const posSettings = usePosSettingsStore();
-  const autoLockSaveGenRef = useRef(0);
 
   return (
     <SettingsTabShell>
@@ -148,10 +148,10 @@ export function PosWorkflowSettingsTab({
                 onChange={(e) => {
                   const prev = posSettings.autoLockMinutes;
                   const next = normalizeAutoLockMinutesValue(e.target.value);
-                  const saveGen = ++autoLockSaveGenRef.current;
+                  const saveGen = ++autoLockSaveGen;
                   posSettings.setAutoLockMinutes(next);
                   void api.put('/settings/auto_lock_minutes', { value: String(next) }).catch(() => {
-                    if (autoLockSaveGenRef.current === saveGen) {
+                    if (autoLockSaveGen === saveGen) {
                       posSettings.setAutoLockMinutes(prev);
                     }
                     toast.error(t('saveFailed'));

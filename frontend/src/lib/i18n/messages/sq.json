@@ -4565,6 +4565,8 @@
     "pendingBody": "Provo përsëri, ose lësho faturën në kontingjencë për të dorëzuar tani një dokument kontingjence. Certifikohet automatikisht kur të kthehet lidhja.",
     "rejectedTitle": "Certifikuesi e refuzoi faturën",
     "rejectedBody": "Korrigjo NIT-in e klientit dhe provo përsëri. Lëre bosh për Consumidor Final.",
+    "nitNeededTitle": "Kontrolloni NIT-in e klientit",
+    "nitNeededBody": "Fatura ende nuk është dërguar te certifikuesi. Vendosni NIT-in dhe provoni përsëri.",
     "reviewTitle": "Kjo faturë duhet rishikuar nga menaxheri",
     "reviewBody": "Llogaria nuk mund të kthehej në faturë të vlefshme. Një menaxher mund ta rishikojë te Cilësimet.",
     "voidingTitle": "Kjo faturë po anulohet",

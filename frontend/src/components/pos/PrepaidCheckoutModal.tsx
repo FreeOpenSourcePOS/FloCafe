@@ -53,6 +53,8 @@ import { ApproverSelect } from '@/components/ApproverSelect';
 import { useManagerApprovers } from '@/hooks/useManagerApprovers';
 import {
   FEL_CF_LIMIT,
+  felInvoiceableAmount,
+  felNitMissing,
   ensureFelBeforePrint,
   felCheckoutIntent,
   useFelEnabled,
@@ -496,6 +498,13 @@ export default function PrepaidCheckoutModal({
   };
 
   const remaining = preview?.total ?? 0;
+  const felInvoiceable = felInvoiceableAmount(
+    remaining,
+    (preview?.charges ?? [])
+      .filter((charge) => charge.id === 'service_charge')
+      .reduce((sum, charge) => sum + Number(charge.amount || 0), 0),
+  );
+  const felNitBlocked = felNitMissing(felEnabled, felExternal, felNit, felInvoiceable);
 
   // Auto-fill splits to match net total during render when total changes,
   // unless cashier has already edited inputs manually.
@@ -735,6 +744,7 @@ export default function PrepaidCheckoutModal({
 
   const handleConfirm = (paymentRows = payments) => {
     if (inFlightRef.current || locked) return;
+    if (!recovery && felNitBlocked) return;
     if (hasInvalidFixedDiscount) {
       toast.error(unitAdapter.maxDecimals === 0 ? t('fixedDiscountMinimum') : t('discountInvalid'));
       return;
@@ -939,6 +949,7 @@ export default function PrepaidCheckoutModal({
     (!recovery &&
       (taxLoading ||
         !preview ||
+        felNitBlocked ||
         hasInvalidFixedDiscount ||
         nonCashExceedsBalance ||
         totalPaymentMinor < remainingMinor ||
@@ -2201,7 +2212,7 @@ export default function PrepaidCheckoutModal({
                   external={felExternal}
                   onExternalChange={setFelExternal}
                   disabled={processing || Boolean(success)}
-                  nitRequired={remaining >= FEL_CF_LIMIT}
+                  nitRequired={felInvoiceable >= FEL_CF_LIMIT}
                 />
               )}
               <Button

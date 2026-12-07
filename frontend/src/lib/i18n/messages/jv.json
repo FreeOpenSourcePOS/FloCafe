@@ -4565,6 +4565,8 @@
     "pendingBody": "Coba maneh, utawa terbitake faktur ing mode kontingensi supaya dokumen kontingensi bisa diwènèhaké saiki. Faktur disertifikasi otomatis yèn sambungan wis bali.",
     "rejectedTitle": "Pihak sertifikasi nolak faktur",
     "rejectedBody": "Bènèrké NIT pelanggan banjur coba maneh. Kosongaké kanggo Consumidor Final.",
+    "nitNeededTitle": "Priksa NIT pelanggan",
+    "nitNeededBody": "Faktur durung dikirim menyang sertifikator. Lebokna NIT banjur jajal maneh.",
     "reviewTitle": "Faktur iki kudu dipriksa manajer",
     "reviewBody": "Tagihan ora bisa diowahi dadi faktur sing sah. Manajer bisa mriksa ing Setelan.",
     "voidingTitle": "Faktur iki lagi dibatalake",

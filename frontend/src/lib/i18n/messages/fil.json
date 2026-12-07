@@ -4565,6 +4565,8 @@
     "pendingBody": "Subukang muli, o ilabas ang invoice sa contingency para maibigay agad ang contingency na dokumento. Awtomatiko itong masesertipika pagbalik ng koneksyon.",
     "rejectedTitle": "Tinanggihan ng certifier ang invoice",
     "rejectedBody": "Itama ang NIT ng customer at subukang muli. Iwanang walang laman para sa Consumidor Final.",
+    "nitNeededTitle": "Suriin ang NIT ng customer",
+    "nitNeededBody": "Hindi pa naipapadala ang invoice sa certifier. Ilagay ang NIT at subukang muli.",
     "reviewTitle": "Kailangang suriin ng manager ang invoice na ito",
     "reviewBody": "Hindi magawang wastong invoice ang bill. Maaaring suriin ito ng manager sa Mga Setting.",
     "voidingTitle": "Kinakansela ang invoice na ito",

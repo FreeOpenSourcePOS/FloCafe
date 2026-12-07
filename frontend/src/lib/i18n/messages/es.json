@@ -4565,6 +4565,8 @@
     "pendingBody": "Reintente, o emita la factura en contingencia para entregar ahora un documento de contingencia. Se certifica automáticamente cuando vuelva la conexión.",
     "rejectedTitle": "El certificador rechazó la factura",
     "rejectedBody": "Corrija el NIT del cliente y reintente. Déjelo vacío para Consumidor Final.",
+    "nitNeededTitle": "Revise el NIT del cliente",
+    "nitNeededBody": "La factura todavía no se envió al certificador. Ingrese el NIT y reintente.",
     "reviewTitle": "Esta factura requiere revisión del gerente",
     "reviewBody": "No se pudo convertir la cuenta en una factura válida. Un gerente puede revisarla en Configuración.",
     "voidingTitle": "Se está anulando esta factura",

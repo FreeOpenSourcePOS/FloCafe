@@ -4565,6 +4565,8 @@
     "pendingBody": "Hãy thử lại, hoặc phát hành hóa đơn ở chế độ khẩn cấp để giao ngay chứng từ khẩn cấp. Hóa đơn sẽ tự động được xác thực khi kết nối trở lại.",
     "rejectedTitle": "Bên xác thực đã từ chối hóa đơn",
     "rejectedBody": "Sửa NIT của khách rồi thử lại. Để trống cho Consumidor Final.",
+    "nitNeededTitle": "Kiểm tra NIT của khách hàng",
+    "nitNeededBody": "Hóa đơn chưa được gửi đến đơn vị chứng nhận. Nhập NIT và thử lại.",
     "reviewTitle": "Hóa đơn này cần quản lý xem xét",
     "reviewBody": "Không thể chuyển hóa đơn thành hóa đơn điện tử hợp lệ. Quản lý có thể xem xét trong Cài đặt.",
     "voidingTitle": "Hóa đơn này đang được hủy",

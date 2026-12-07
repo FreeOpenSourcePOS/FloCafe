@@ -4565,6 +4565,8 @@
     "pendingBody": "Riprova, oppure emetti la fattura in contingenza per consegnare subito un documento di contingenza. Verrà certificata automaticamente al ritorno della connessione.",
     "rejectedTitle": "Il certificatore ha rifiutato la fattura",
     "rejectedBody": "Correggi il NIT del cliente e riprova. Lascialo vuoto per Consumidor Final.",
+    "nitNeededTitle": "Verifica il NIT del cliente",
+    "nitNeededBody": "La fattura non è ancora stata inviata al certificatore. Inserisci il NIT e riprova.",
     "reviewTitle": "Questa fattura richiede la revisione di un responsabile",
     "reviewBody": "Non è stato possibile trasformare il conto in una fattura valida. Un responsabile può verificarla in Impostazioni.",
     "voidingTitle": "Questa fattura è in fase di annullamento",

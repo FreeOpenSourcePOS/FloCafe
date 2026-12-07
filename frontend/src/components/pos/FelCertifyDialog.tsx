@@ -66,34 +66,40 @@ function initialNit(view: FelBillView, receptor: string | null): string {
 type ErrorText = (code: FelErrorCode | null) => string;
 
 /** A missing or invalid NIT is fixed here; any other internal hold needs a manager. */
-function stoppedState(
-  view: FelBillView,
-  errorText: ErrorText,
-): { phase: Phase; message: string | null } {
-  if (view.status === 'voiding') return { phase: 'voiding', message: null };
-  const lastError = view.lastError ?? '';
-  const receiverHold = FEL_RECEIVER_HOLDS[lastError];
-  if (receiverHold) return { phase: 'rejected', message: errorText(receiverHold) };
-  return lastError.startsWith('internal:')
-    ? { phase: 'review', message: null }
-    : { phase: 'rejected', message: view.lastError };
+interface DialogState {
+  phase: Phase;
+  message: string | null;
+  /** The NIT was refused by FloCafe before anything reached the certifier. */
+  localNit: boolean;
 }
 
-function initialState(
-  view: FelBillView,
-  seed: FelPromptSeed,
-  errorText: ErrorText,
-): { phase: Phase; message: string | null } {
-  if (seed.kind === 'markFailed') return { phase: 'markFailed', message: null };
+function stoppedState(view: FelBillView, errorText: ErrorText): DialogState {
+  if (view.status === 'voiding') return { phase: 'voiding', message: null, localNit: false };
+  const lastError = view.lastError ?? '';
+  const receiverHold = FEL_RECEIVER_HOLDS[lastError];
+  if (receiverHold) return { phase: 'rejected', message: errorText(receiverHold), localNit: true };
+  return lastError.startsWith('internal:')
+    ? { phase: 'review', message: null, localNit: false }
+    : { phase: 'rejected', message: view.lastError, localNit: false };
+}
+
+function initialState(view: FelBillView, seed: FelPromptSeed, errorText: ErrorText): DialogState {
+  if (seed.kind === 'markFailed') return { phase: 'markFailed', message: null, localNit: false };
   if (seed.kind === 'failed') {
     const code = felErrorCode(seed.error);
+    const receiver = Boolean(code && RECEIVER_ERRORS.has(code));
     return {
-      phase: code && RECEIVER_ERRORS.has(code) ? 'rejected' : 'pending',
+      phase: receiver ? 'rejected' : 'pending',
       message: errorText(code),
+      localNit: receiver,
     };
   }
   if (view.status === 'rejected' || view.status === 'voiding') return stoppedState(view, errorText);
-  return { phase: seed.kind === 'certified' ? 'pending' : 'certifying', message: null };
+  return {
+    phase: seed.kind === 'certified' ? 'pending' : 'certifying',
+    message: null,
+    localNit: false,
+  };
 }
 
 function FelCertifyPrompt({
@@ -115,6 +121,7 @@ function FelCertifyPrompt({
   const [initial] = useState(() => initialState(bill.fel, seed, errorText));
   const [phase, setPhase] = useState<Phase>(initial.phase);
   const [message, setMessage] = useState<string | null>(initial.message);
+  const [localNit, setLocalNit] = useState(initial.localNit);
   const [nit, setNit] = useState(() => initialNit(bill.fel, receptor));
   // `undefined` keeps the receiver already stored on the document.
   const receptorArg = useRef<string | null | undefined>(receptor ?? undefined);
@@ -143,10 +150,12 @@ function FelCertifyPrompt({
         const next = stoppedState(view, errorText);
         setPhase(next.phase);
         setMessage(next.message);
+        setLocalNit(next.localNit);
         return;
       }
       setPhase('pending');
       setMessage(null);
+      setLocalNit(false);
     },
     [errorText, finish],
   );
@@ -164,8 +173,10 @@ function FelCertifyPrompt({
         applyView(view);
       } catch (error) {
         const code = felErrorCode(error);
-        setPhase(code && RECEIVER_ERRORS.has(code) ? 'rejected' : 'pending');
+        const receiver = Boolean(code && RECEIVER_ERRORS.has(code));
+        setPhase(receiver ? 'rejected' : 'pending');
         setMessage(errorText(code));
+        setLocalNit(receiver);
       }
     },
     [applyView, bill.id, errorText, tFel],
@@ -257,8 +268,12 @@ function FelCertifyPrompt({
 
         {phase === 'rejected' && (
           <div className="space-y-2">
-            <p className="font-medium text-foreground">{tFel('rejectedTitle')}</p>
-            <p className="text-sm text-muted-foreground">{tFel('rejectedBody')}</p>
+            <p className="font-medium text-foreground">
+              {tFel(localNit ? 'nitNeededTitle' : 'rejectedTitle')}
+            </p>
+            <p className="text-sm text-muted-foreground">
+              {tFel(localNit ? 'nitNeededBody' : 'rejectedBody')}
+            </p>
           </div>
         )}
 

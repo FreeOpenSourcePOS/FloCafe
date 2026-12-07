@@ -4565,6 +4565,8 @@
     "pendingBody": "Yeniden deneyin ya da müşteriye hemen bir acil durum belgesi vermek için faturayı acil durum modunda düzenleyin. Bağlantı geri geldiğinde otomatik onaylanır.",
     "rejectedTitle": "Onay kuruluşu faturayı reddetti",
     "rejectedBody": "Müşterinin NIT numarasını düzeltip yeniden deneyin. Consumidor Final için boş bırakın.",
+    "nitNeededTitle": "Müşterinin NIT numarasını kontrol edin",
+    "nitNeededBody": "Fatura henüz onaylayıcıya gönderilmedi. NIT'i girip yeniden deneyin.",
     "reviewTitle": "Bu fatura bir yöneticinin incelemesini gerektiriyor",
     "reviewBody": "Hesap geçerli bir faturaya dönüştürülemedi. Bir yönetici bunu Ayarlar'da inceleyebilir.",
     "voidingTitle": "Bu fatura iptal ediliyor",

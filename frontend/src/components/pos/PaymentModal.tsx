@@ -94,6 +94,8 @@ import { ApproverSelect } from '@/components/ApproverSelect';
 import { useManagerApprovers } from '@/hooks/useManagerApprovers';
 import {
   FEL_CF_LIMIT,
+  felInvoiceableAmount,
+  felNitMissing,
   ensureFelBeforePrint,
   felCheckoutIntent,
   useFelEnabled,
@@ -251,6 +253,8 @@ export default function PaymentModal({
   const [felNit, setFelNit] = useState('');
   const [felExternal, setFelExternal] = useState(false);
   const felIntent = felCheckoutIntent(felEnabled, felExternal, felNit);
+  const felInvoiceable = felInvoiceableAmount(bill.total, bill.service_charge);
+  const felNitBlocked = felNitMissing(felEnabled, felExternal, felNit, felInvoiceable);
   const finishPaid = () => onPaid({ felIntent });
 
   // sendBillViaFlo (shared with OrdersPage) takes a translator callback;
@@ -2127,6 +2131,7 @@ export default function PaymentModal({
       justPaid ||
       billTerminal ||
       (!hasLockedAttempt && isBillPaid) ||
+      (!hasLockedAttempt && felNitBlocked) ||
       inFlightRef.current
     )
       return;
@@ -2592,6 +2597,7 @@ export default function PaymentModal({
     billTerminal ||
     (!attemptLocked && isBillPaid) ||
     (!pendingAttempt && nonCashExceedsBalance) ||
+    (!pendingAttempt && felNitBlocked) ||
     (!pendingAttempt && totalPaymentMinor === 0 && remainingMinor > 0) ||
     Boolean(
       kitchenOverridePin &&
@@ -4071,7 +4077,7 @@ export default function PaymentModal({
                     external={felExternal}
                     onExternalChange={setFelExternal}
                     disabled={processing || attemptLocked}
-                    nitRequired={Number(bill.total) >= FEL_CF_LIMIT}
+                    nitRequired={felInvoiceable >= FEL_CF_LIMIT}
                   />
                 )}
                 <Button

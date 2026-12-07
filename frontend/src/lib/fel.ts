@@ -109,6 +109,26 @@ export function felReceptorFromInput(value: string): string | null {
   return trimmed ? trimmed : null;
 }
 
+/** True when the typed NIT means Consumidor Final (empty, "CF" or "C/F"). */
+export function isConsumidorFinalInput(value: string): boolean {
+  return /^\s*(c\s*\/?\s*f)?\s*$/i.test(value);
+}
+
+/** Amount the invoice covers: the tip (service charge) is never invoiced. */
+export function felInvoiceableAmount(total: unknown, serviceCharge: unknown): number {
+  return (Number(total) || 0) - (Number(serviceCharge) || 0);
+}
+
+/** Checkout must not proceed: invoicing here, at or above the CF limit, with no NIT. */
+export function felNitMissing(
+  enabled: boolean,
+  external: boolean,
+  nit: string,
+  invoiceableAmount: number,
+): boolean {
+  return enabled && !external && invoiceableAmount >= FEL_CF_LIMIT && isConsumidorFinalInput(nit);
+}
+
 /** The intent behind the checkout's FEL fields; with FEL off nothing is chosen. */
 export function felCheckoutIntent(enabled: boolean, external: boolean, nit: string): FelIntent {
   if (!enabled) return FEL_INVOICE_HERE;

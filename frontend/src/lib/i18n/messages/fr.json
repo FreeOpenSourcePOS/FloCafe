@@ -4565,6 +4565,8 @@
     "pendingBody": "Réessayez, ou émettez la facture en contingence pour remettre dès maintenant un document de contingence. Elle sera certifiée automatiquement au retour de la connexion.",
     "rejectedTitle": "Le certificateur a rejeté la facture",
     "rejectedBody": "Corrigez le NIT du client et réessayez. Laissez-le vide pour Consumidor Final.",
+    "nitNeededTitle": "Vérifiez le NIT du client",
+    "nitNeededBody": "La facture n'a pas encore été envoyée au certificateur. Saisissez le NIT et réessayez.",
     "reviewTitle": "Cette facture doit être vérifiée par un responsable",
     "reviewBody": "L’addition n’a pas pu devenir une facture valide. Un responsable peut la vérifier dans Paramètres.",
     "voidingTitle": "Cette facture est en cours d'annulation",

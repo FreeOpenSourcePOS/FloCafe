@@ -96,7 +96,10 @@ activation, report `not_required`; marked bills report `external`.
 4. The receiver is normalized: upper case, spaces and hyphens removed. An empty value, `CF`, and
    `C/F` all mean consumidor final. A NIT must match `^[0-9]+K?$`, otherwise the request fails with
    `fel_invalid_nit`. A CF receiver on a document of Q2,500.00 or more fails with `fel_nit_required`
-   before any call to Ainnova.
+   before any call to Ainnova. Checkout enforces the same rule first: when the sale is invoiced in
+   FloCafe and the amount excluding the tip is Q2,500.00 or more, the pay button stays disabled
+   until a NIT is entered. If the backend still holds a bill for a missing or invalid NIT, the
+   certify dialog asks for the NIT and says the invoice was not sent to the certifier.
 5. The service builds the document, stores it as `pending`, and sends it. The send marks the row
    `certifying`, calls `GeneraDTERest` with an eight-second timeout, and repeats the call once
    immediately when Ainnova is unreachable.

@@ -66,7 +66,7 @@ export function FelCheckoutFields({
           {!nit.trim() && nitRequired && (
             <p
               data-testid="fel-nit-required-hint"
-              className="text-xs text-amber-700 dark:text-amber-300"
+              className="text-xs font-medium text-red-600 dark:text-red-400"
             >
               {tFel('nitRequiredHint')}
             </p>

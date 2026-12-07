@@ -4565,6 +4565,8 @@
     "pendingBody": "Erneut versuchen oder die Rechnung im Notfallmodus ausstellen, um sofort ein Notfalldokument auszuhändigen. Sie wird automatisch zertifiziert, sobald die Verbindung zurück ist.",
     "rejectedTitle": "Der Zertifizierer hat die Rechnung abgelehnt",
     "rejectedBody": "Korrigieren Sie die NIT des Kunden und versuchen Sie es erneut. Leer lassen für Consumidor Final.",
+    "nitNeededTitle": "NIT des Kunden prüfen",
+    "nitNeededBody": "Die Rechnung wurde noch nicht an den Zertifizierer gesendet. Geben Sie die NIT ein und versuchen Sie es erneut.",
     "reviewTitle": "Diese Rechnung muss von einer Führungskraft geprüft werden",
     "reviewBody": "Aus der Rechnung konnte keine gültige E-Rechnung erstellt werden. Eine Führungskraft kann sie in den Einstellungen prüfen.",
     "voidingTitle": "Diese Rechnung wird storniert",

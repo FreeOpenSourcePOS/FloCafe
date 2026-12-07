@@ -4565,6 +4565,8 @@
     "pendingBody": "請重試，或以緊急模式開立發票，立即交給顧客一份緊急憑證。連線恢復後會自動認證。",
     "rejectedTitle": "認證機構拒絕了發票",
     "rejectedBody": "請更正客戶 NIT 後重試。留空代表 Consumidor Final。",
+    "nitNeededTitle": "請檢查客戶的 NIT",
+    "nitNeededBody": "發票尚未送至認證機構。請輸入 NIT 後重試。",
     "reviewTitle": "此發票需要經理審核",
     "reviewBody": "無法將帳單轉為有效發票。經理可在設定中審核。",
     "voidingTitle": "此發票正在作廢",

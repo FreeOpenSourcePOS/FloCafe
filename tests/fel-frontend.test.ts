@@ -68,6 +68,18 @@ const tenant = { business_name: 'Cafe', currency: 'GTQ', country: 'GT' };
 const t = (key: string) => key;
 
 async function main(): Promise<void> {
+  // From Q2,500 (tip excluded) a sale invoiced here needs a NIT before checkout.
+  assertEqualOrThrow(fel.felInvoiceableAmount(2600, 150), 2450, 'tip is not invoiced');
+  assertOrThrow(fel.felNitMissing(true, false, '', 2500), 'Q2,500 with no NIT is blocked');
+  assertOrThrow(
+    fel.felNitMissing(true, false, ' c/f ', 3000),
+    'typed CF is still Consumidor Final',
+  );
+  assertOrThrow(!fel.felNitMissing(true, false, '1234567K', 3000), 'a NIT unblocks');
+  assertOrThrow(!fel.felNitMissing(true, false, '', 2499.99), 'below Q2,500 CF is allowed');
+  assertOrThrow(!fel.felNitMissing(true, true, '', 3000), 'invoiced outside needs no NIT');
+  assertOrThrow(!fel.felNitMissing(false, false, '', 3000), 'FEL off never blocks');
+
   const warnings: unknown[][] = [];
   const originalWarn = console.warn;
   console.warn = (...args: unknown[]) => {

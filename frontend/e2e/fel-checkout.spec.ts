@@ -126,14 +126,19 @@ async function activeCategoryId(request: APIRequestContext): Promise<string> {
   return category!.id;
 }
 
-async function createOrder(request: APIRequestContext, productId: string, note: string) {
+async function createOrder(
+  request: APIRequestContext,
+  productId: string,
+  note: string,
+  quantity = 1,
+) {
   const response = await request.post(`${BASE}/api/orders`, {
     headers: managerHeaders,
     data: {
       type: 'dine_in',
       guest_count: 1,
       special_instructions: note,
-      items: [{ product_id: productId, quantity: 1 }],
+      items: [{ product_id: productId, quantity }],
     },
   });
   expect(response.status(), 'the fixture order is created').toBe(201);
@@ -570,6 +575,7 @@ test.describe('FEL checkout', () => {
     const dialog = page.getByTestId('fel-certify-dialog');
     await expect(dialog).toHaveAttribute('data-phase', 'rejected');
     await expect(dialog.getByTestId('fel-error')).toHaveText(ainnovaMessage);
+    await expect(dialog).toContainText('The certifier rejected the invoice');
     await expect(dialog.getByTestId('fel-contingency')).toHaveCount(0);
     const nit = dialog.getByTestId('fel-dialog-nit');
     await expect(nit).toHaveValue('999');
@@ -580,6 +586,41 @@ test.describe('FEL checkout', () => {
     expect(certify.bodies).toEqual([{ receptor: '999' }, { receptor: '1234567K' }]);
     expect((await printedTickets(page))[0]).toContain('CLIENTE CORREGIDO');
     await expect(dialog).toHaveCount(0);
+  });
+
+  test('from Q2,500 checkout cannot be paid until a NIT is entered', async ({ page, request }) => {
+    const order = await createOrder(request, productId, 'FEL NIT required at checkout', 30);
+    await simulateFel(page, true);
+    const certify = felEndpoint(page, 'certify', [certifiedView('1234567K', 'CLIENTE GRANDE')]);
+
+    await login(page);
+    await openCheckout(page, order.order_number);
+    await expect(page.getByTestId('fel-nit-required-hint')).toBeVisible();
+    await page.getByTitle('Cash', { exact: true }).click();
+    const pay = page.getByRole('button', { name: /^Pay / });
+    await expect(pay, 'empty NIT blocks the payment').toBeDisabled();
+    await page.getByTestId('fel-nit-input').fill('cf');
+    await expect(pay, '"CF" is Consumidor Final and still blocks').toBeDisabled();
+    await page.getByTestId('fel-nit-input').fill('1234567K');
+    await expect(page.getByTestId('fel-nit-required-hint')).toHaveCount(0);
+    await expect(pay).toBeEnabled();
+
+    await payInCash(page);
+    await expect.poll(async () => (await printedTickets(page)).length).toBe(1);
+    expect(certify.bodies).toEqual([{ receptor: '1234567K' }]);
+  });
+
+  test('from Q2,500 invoicing outside needs no NIT', async ({ page, request }) => {
+    const order = await createOrder(request, productId, 'FEL large sale outside', 30);
+    await simulateFel(page, true);
+    felStateReads(page, [felView()]);
+    felEndpoint(page, 'external', [externalView]);
+
+    await login(page);
+    await openCheckout(page, order.order_number);
+    await page.getByTestId('fel-invoice-external').click();
+    await page.getByTitle('Cash', { exact: true }).click();
+    await expect(page.getByRole('button', { name: /^Pay / })).toBeEnabled();
   });
 
   test('a NIT hold asks for the NIT instead of a manager review', async ({ page, request }) => {
@@ -603,6 +644,8 @@ test.describe('FEL checkout', () => {
     const dialog = page.getByTestId('fel-certify-dialog');
     await expect(dialog).toHaveAttribute('data-phase', 'rejected');
     await expect(dialog.getByTestId('fel-error')).toContainText('NIT');
+    await expect(dialog).toContainText("Check the customer's NIT");
+    await expect(dialog).not.toContainText('The certifier rejected the invoice');
     await dialog.getByTestId('fel-dialog-nit').fill('1234567K');
     await dialog.getByTestId('fel-retry').click();
 

@@ -4565,6 +4565,8 @@
     "pendingBody": "Coba lagi, atau terbitkan faktur dalam mode kontingensi untuk segera memberikan dokumen kontingensi. Faktur disertifikasi otomatis saat koneksi kembali.",
     "rejectedTitle": "Pihak sertifikasi menolak faktur",
     "rejectedBody": "Perbaiki NIT pelanggan lalu coba lagi. Kosongkan untuk Consumidor Final.",
+    "nitNeededTitle": "Periksa NIT pelanggan",
+    "nitNeededBody": "Faktur belum dikirim ke pihak sertifikasi. Masukkan NIT lalu coba lagi.",
     "reviewTitle": "Faktur ini perlu ditinjau manajer",
     "reviewBody": "Tagihan tidak dapat diubah menjadi faktur yang valid. Manajer dapat meninjaunya di Pengaturan.",
     "voidingTitle": "Faktur ini sedang dibatalkan",

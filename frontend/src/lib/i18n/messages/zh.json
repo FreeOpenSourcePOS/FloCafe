@@ -4565,6 +4565,8 @@
     "pendingBody": "请重试，或以应急模式开具发票，立即交给顾客一份应急凭证。连接恢复后会自动认证。",
     "rejectedTitle": "认证机构拒绝了发票",
     "rejectedBody": "请更正客户 NIT 后重试。留空表示 Consumidor Final。",
+    "nitNeededTitle": "请检查客户的 NIT",
+    "nitNeededBody": "发票尚未发送至认证机构。请输入 NIT 后重试。",
     "reviewTitle": "此发票需要经理审核",
     "reviewBody": "无法将账单转换为有效发票。经理可在设置中审核。",
     "voidingTitle": "此发票正在作废",

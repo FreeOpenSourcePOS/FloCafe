@@ -4565,6 +4565,8 @@
     "pendingBody": "Jaribu tena, au toa ankara kwa dharura ili kumpa mteja hati ya dharura sasa. Itathibitishwa kiotomatiki muunganisho ukirudi.",
     "rejectedTitle": "Mthibitishaji amekataa ankara",
     "rejectedBody": "Rekebisha NIT ya mteja kisha ujaribu tena. Acha tupu kwa Consumidor Final.",
+    "nitNeededTitle": "Kagua NIT ya mteja",
+    "nitNeededBody": "Ankara bado haijatumwa kwa mthibitishaji. Weka NIT kisha ujaribu tena.",
     "reviewTitle": "Ankara hii inahitaji ukaguzi wa meneja",
     "reviewBody": "Bili haikuweza kugeuzwa kuwa ankara halali. Meneja anaweza kuikagua katika Mipangilio.",
     "voidingTitle": "Ankara hii inabatilishwa",

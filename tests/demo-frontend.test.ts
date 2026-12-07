@@ -314,7 +314,7 @@ function createTestDom() {
       open: false,
       defaultValue: '',
       defaultChecked: false,
-      type: '',
+      type: tagName.toUpperCase() === 'INPUT' ? 'text' : '',
       name: '',
       className: '',
       selectedIndex: 0,
@@ -1726,7 +1726,9 @@ async function testTourHostStrictModeAndCleanup(): Promise<void> {
           Popover: {
             Root: ({ open, children }: any) => {
               capturedPopoverOpen = Boolean(open);
-              return open ? React.createElement('div', { 'data-mock-popover': 'open' }, children) : null;
+              return open
+                ? React.createElement('div', { 'data-mock-popover': 'open' }, children)
+                : null;
             },
             Anchor: ({ children }: any) => children,
             Portal: ({ children }: any) => children,
@@ -1846,10 +1848,7 @@ async function testTourHostStrictModeAndCleanup(): Promise<void> {
           'TourHost passes live demo context into resolveSteps and enables practice in demo mode',
         );
         assert.equal(capturedPopoverOpen, true, 'TourHost opens popover for step 1');
-        assert.ok(
-          container.textContent.includes('Step 1'),
-          'TourHost renders step 1 title',
-        );
+        assert.ok(container.textContent.includes('Step 1'), 'TourHost renders step 1 title');
 
         // Advance step 1 -> step 2 under StrictMode: after-1 activates exactly once.
         const nextBtn = findNodes(
@@ -1917,7 +1916,9 @@ async function testTourHostStrictModeAndCleanup(): Promise<void> {
         await React.act(async () => {
           root.unmount();
         });
-        console.log('✓ TourHost runs cleanup/progress once in StrictMode and preserves demo context');
+        console.log(
+          '✓ TourHost runs cleanup/progress once in StrictMode and preserves demo context',
+        );
       } finally {
         if (prevHTMLElement === undefined) delete (globalThis as any).HTMLElement;
         else (globalThis as any).HTMLElement = prevHTMLElement;
@@ -2008,9 +2009,10 @@ async function testServerStandaloneLogoutClearsSessionImmediately(): Promise<voi
     },
   };
 
+  const React = frontendRequire('react') as typeof import('react');
+  const stableT = (k: string) => k;
   await withReactTestEnv(
     (request) => {
-      const React = frontendRequire('react') as typeof import('react');
       if (request === 'axios') {
         return { __esModule: true, default: { create: () => mockApi } };
       }
@@ -2018,7 +2020,7 @@ async function testServerStandaloneLogoutClearsSessionImmediately(): Promise<voi
         const toastFn = Object.assign(() => {}, { success: () => {}, error: () => {} });
         return { __esModule: true, default: toastFn, toast: toastFn };
       }
-      if (request === 'use-intl') return { useTranslations: () => (k: string) => k };
+      if (request === 'use-intl') return { useTranslations: () => stableT };
       if (request === '@/lib/i18n') return { useSyncServerLanguage: () => {} };
       if (request === '@/components/ui/drawer') {
         return {
@@ -2052,14 +2054,16 @@ async function testServerStandaloneLogoutClearsSessionImmediately(): Promise<voi
             ),
         };
       }
-      if (request === '@/components/pos/AddonModal') return { __esModule: true, default: () => null };
+      if (request === '@/components/pos/AddonModal')
+        return { __esModule: true, default: () => null };
       if (request === '@/components/tables/MoveTableModal') {
         return { __esModule: true, default: () => null };
       }
       if (request === '@/components/auth/AccountCredentialsDialog') {
         return { AccountCredentialsDialog: () => null };
       }
-      if (request === '@/components/sound/SoundAlertCenter') return { SoundAlertCenter: () => null };
+      if (request === '@/components/sound/SoundAlertCenter')
+        return { SoundAlertCenter: () => null };
       if (request === '@/lib/sound/client') return { soundTransport: () => ({}) };
       return undefined;
     },
@@ -2125,8 +2129,10 @@ async function testServerStandaloneLogoutClearsSessionImmediately(): Promise<voi
         'manual logout clears local token immediately before server responds',
       );
       assert.equal(
-        findNodes(container, (n) => n.tagName === 'BUTTON' && n.getAttribute('aria-label') === 'logout')
-          .length,
+        findNodes(
+          container,
+          (n) => n.tagName === 'BUTTON' && n.getAttribute('aria-label') === 'logout',
+        ).length,
         0,
         'manual logout exits workspace immediately while /api/auth/logout is still pending',
       );
@@ -2149,7 +2155,10 @@ async function testServerStandaloneLogoutClearsSessionImmediately(): Promise<voi
         (n) => n.tagName === 'INPUT' && n.getAttribute('placeholder') === 'password',
       )[0];
       const loginForm = findNodes(container, (n) => n.tagName === 'FORM')[0];
-      assert.ok(emailInput && passwordInput && loginForm, 'sign-in form rendered immediately after logout');
+      assert.ok(
+        emailInput && passwordInput && loginForm,
+        'sign-in form rendered immediately after logout',
+      );
 
       await React.act(async () => {
         emailInput.value = 'server1@cafe.test';
@@ -2217,7 +2226,9 @@ async function testServerStandaloneLogoutClearsSessionImmediately(): Promise<voi
         root.unmount();
       });
       storage.delete(TOKEN_KEY);
-      console.log('✓ ServerStandalonePage manual logout clears session and draft state immediately');
+      console.log(
+        '✓ ServerStandalonePage manual logout clears session and draft state immediately',
+      );
     },
   );
   delete require.cache[serverPagePath];

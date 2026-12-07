@@ -41,9 +41,9 @@ Module._resolveFilename = function (request: string, parent: any, isMain: boolea
 };
 
 async function runTests() {
+  const React = frontendRequire('react');
+  const ReactDOMServer = frontendRequire('react-dom/server');
   try {
-    const React = frontendRequire('react');
-    const ReactDOMServer = frontendRequire('react-dom/server');
     const { IntlProvider } = frontendRequire('use-intl');
     const enMessages = require('../frontend/src/lib/i18n/messages/en.json');
     const { KdsKanbanBoard } = require('../frontend/src/components/kds/KdsKanbanBoard');
@@ -1379,7 +1379,16 @@ async function runTests() {
                 order_number: 'ORD-501',
                 type: 'dine_in',
                 created_at: '2026-11-08 15:00:00',
-                items: [{ id: 42, order_id: 501, product_id: 1, product_name: 'Latte', quantity: 1, status: 'pending' }],
+                items: [
+                  {
+                    id: 42,
+                    order_id: 501,
+                    product_id: 1,
+                    product_name: 'Latte',
+                    quantity: 1,
+                    status: 'pending',
+                  },
+                ],
               },
             ],
             counts: { pending: 1 },
@@ -1397,7 +1406,16 @@ async function runTests() {
             order_number: 'ORD-501',
             type: 'dine_in',
             created_at: '2026-11-08 15:00:00',
-            items: [{ id: 42, order_id: 501, product_id: 1, product_name: 'Latte', quantity: 1, status: 'ready' }],
+            items: [
+              {
+                id: 42,
+                order_id: 501,
+                product_id: 1,
+                product_name: 'Latte',
+                quantity: 1,
+                status: 'ready',
+              },
+            ],
           },
         ];
         const fetchesBeforeConflict = restOrdersFetches;
@@ -1473,8 +1491,10 @@ async function runTests() {
         const pageLoadPrev = Module._load;
         const origFetch = globalThis.fetch;
         const origSharedApiGet = api.get;
-        const MockLoginForm = () => React.createElement('div', { 'data-testid': 'mock-kds-login' }, 'KDS_LOGIN');
-        const MockWorkspace = () => React.createElement('div', { 'data-testid': 'mock-kds-workspace' }, 'KDS_WORKSPACE');
+        const MockLoginForm = () =>
+          React.createElement('div', { 'data-testid': 'mock-kds-login' }, 'KDS_LOGIN');
+        const MockWorkspace = () =>
+          React.createElement('div', { 'data-testid': 'mock-kds-workspace' }, 'KDS_WORKSPACE');
 
         Module._load = function (requestName: string) {
           if (requestName === 'react') return hookReact;
@@ -1549,7 +1569,10 @@ async function runTests() {
             async () => ({ data: { setting: { value: 'true' } } }),
           ];
           let html = renderComponent(KdsPage);
-          assert.ok(html.includes('animate-spin'), 'KdsPage renders spinner while check is pending');
+          assert.ok(
+            html.includes('animate-spin'),
+            'KdsPage renders spinner while check is pending',
+          );
           await flush();
           const dashRetry1 = scheduledTimers.find((t) => !t.cleared && t.ms === 1000);
           assert.ok(dashRetry1, 'KdsPage schedules retry after network error');
@@ -1560,7 +1583,10 @@ async function runTests() {
           dashRetry2.fn();
           await flush();
           html = renderComponent(KdsPage);
-          assert.ok(html.includes('KDS_LOGIN'), 'KdsPage exits spinner to enabled view after transient failure');
+          assert.ok(
+            html.includes('KDS_LOGIN'),
+            'KdsPage exits spinner to enabled view after transient failure',
+          );
           assert.equal(seenEnabledFlag, true, 'KdsPage activates useKdsConnection once enabled');
 
           // 2. Dashboard KdsPage recovers from 429 to disabled state.
@@ -1637,7 +1663,11 @@ async function runTests() {
             html.includes('KDS_LOGIN'),
             'KdsStandalonePage exits spinner to enabled view after transient failure',
           );
-          assert.equal(seenEnabledFlag, true, 'KdsStandalonePage activates useKdsConnection once enabled');
+          assert.equal(
+            seenEnabledFlag,
+            true,
+            'KdsStandalonePage activates useKdsConnection once enabled',
+          );
 
           // 5. Standalone KdsStandalonePage recovers from 502 to 404 disabled state.
           resetHooks();
@@ -1653,7 +1683,10 @@ async function runTests() {
           standalone502Retry.fn();
           await flush();
           html = renderComponent(KdsStandalonePage);
-          assert.ok(html.includes('disabledTitle'), 'KdsStandalonePage exits spinner to disabled state on 404');
+          assert.ok(
+            html.includes('disabledTitle'),
+            'KdsStandalonePage exits spinner to disabled state on 404',
+          );
 
           // 6. Standalone KdsStandalonePage stops retrying on terminal 403 and 401 responses.
           for (const terminalStatus of [403, 401]) {

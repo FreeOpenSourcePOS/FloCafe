@@ -1502,25 +1502,27 @@ snapshot per client.
 
 ### Errors a display must handle
 
-| `error` message                                            | Cause                                             |
-| ---------------------------------------------------------- | ------------------------------------------------- |
-| `Unknown message type`                                     | A client frame the switch does not accept         |
-| `order_item_id and status required`                        | A `status_update` missing either field            |
-| `Invalid status. Use: pending, preparing, ready, served`   | A `status_update` outside the allowed set         |
-| `Invalid expected status. Use: ...`                        | A malformed `expected_status`                     |
-| `Item not found`                                           | Unknown `order_item_id`                           |
-| `This item has been voided and can no longer be updated`   | The item was voided                               |
-| `This bill adjustment cannot be updated from KDS`          | The item is a `void_adjustment` row               |
-| `This terminal item cannot be updated from KDS`                                            | `completed`, `cancelled`, or `refunded`           |
-| `Ready-made items do not go through the kitchen and cannot be updated from KDS`            | The item has `requires_kitchen = 0`               |
-| `Not authorized to update this station`                    | Outside the caller's station scope                |
-| `Not authorized to update this item`                       | Outside the caller's category scope               |
-| `Item status changed; refresh and try again`               | The compare-and-set lost                          |
-| `Scheduled order has not been released to the kitchen yet` | The item belongs to an unreleased scheduled order |
-| `Could not update item status`                             | The write threw                                   |
+| `error` message                                                                 | Cause                                                                  |
+| ------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `Invalid JSON message`                                                          | An unparseable JSON frame from an authenticated client                 |
+| `Invalid message payload`                                                       | A JSON frame that is not a plain object (null, primitive, or array)    |
+| `Unknown message type`                                                          | A client frame the switch does not accept                              |
+| `order_item_id and status required`                                             | A `status_update` missing either field                                 |
+| `Invalid status. Use: pending, preparing, ready, served`                        | A `status_update` outside the allowed set                              |
+| `Invalid expected status. Use: ...`                                             | A malformed `expected_status`                                          |
+| `Item not found`                                                                | Unknown `order_item_id`                                                |
+| `This item has been voided and can no longer be updated`                        | The item was voided                                                    |
+| `This bill adjustment cannot be updated from KDS`                               | The item is a `void_adjustment` row                                    |
+| `This terminal item cannot be updated from KDS`                                 | `completed`, `cancelled`, or `refunded`                                |
+| `Ready-made items do not go through the kitchen and cannot be updated from KDS` | The item has `requires_kitchen = 0`                                    |
+| `Not authorized to update this station`                                         | Outside the caller's station scope                                     |
+| `Not authorized to update this item`                                            | Outside the caller's category scope                                    |
+| `Item status changed; refresh and try again`                                    | The compare-and-set lost                                               |
+| `Scheduled order has not been released to the kitchen yet`                      | The item belongs to an unreleased scheduled order                      |
+| `Could not update item status`                                                  | The write threw                                                        |
 
-`auth_error` precedes a close on: `Authentication required` (no `auth` in time, or any non-`auth`
-frame before authenticating), `Invalid or revoked token`, `User not found`, `Only kitchen staff can
+`auth_error` precedes a close on: `Authentication required` (no `auth` in time, or any invalid or
+non-`auth` frame before authenticating), `Invalid or revoked token`, `User not found`, `Only kitchen staff can
 access KDS`, `No active kitchen station is assigned to this user`, and `Could not load station
 permissions`. The 30-second heartbeat also closes a session with `Session expired or revoked` when
 the token or role stops being valid, and with `KDS is disabled` or `Database maintenance in progress`

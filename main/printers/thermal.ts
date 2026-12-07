@@ -1613,7 +1613,9 @@ export async function printPaymentTicket(
         lines.push(`Table: ${normalizeThermalText(safePrinterText(order.table_name), caps)}`);
       }
       if (order.created_at) {
-        lines.push(`Date: ${normalizeThermalText(safePrinterText(localTime(order.created_at)), caps)}`);
+        lines.push(
+          `Date: ${normalizeThermalText(safePrinterText(localTime(order.created_at)), caps)}`,
+        );
       }
       if (order.scheduled_for) {
         lines.push(
@@ -4041,7 +4043,14 @@ function pluginItemLayout(
       ...column,
       value: normalizeThermalText(
         safePrinterText(
-          pluginItemColumnValue(column.key || '', item, prefix, locale, trimDecimals, fractionDigits),
+          pluginItemColumnValue(
+            column.key || '',
+            item,
+            prefix,
+            locale,
+            trimDecimals,
+            fractionDigits,
+          ),
         ),
         capabilities,
       ).trim(),

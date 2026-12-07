@@ -512,7 +512,7 @@ async function testEscPosInjectionHardening(): Promise<void> {
   const ticketRes = await printPaymentTicket(
     {
       id: 1,
-      order_number: 'ORD-{BOLD}1{/BOLD}-{ÇUT}',
+      order_number: '{BOLD}1{/BOLD}-{ÇUT}',
       type: 'takeaway',
       total: 10,
     },
@@ -542,7 +542,7 @@ async function testEscPosInjectionHardening(): Promise<void> {
     'payment ticket emits only the single trailer cut command',
   );
   assertOrThrow(
-    ticketBuf.toString('latin1').includes('FLOCAFE-TICKET:ORD-{ BOLD }1{ /BOLD }-{ CUT }'),
+    ticketBuf.toString('latin1').includes('FLOCAFE-TICKET:{ BOLD }1{ /BOLD }-{ CUT }'),
     'payment ticket neutralizes control tokens in qrPayload text line',
   );
 }

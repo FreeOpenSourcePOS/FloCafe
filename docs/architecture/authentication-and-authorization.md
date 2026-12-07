@@ -338,10 +338,11 @@ The PIN hash is stored through Electron `safeStorage` in `master-pin.enc` under 
 minutes per key.
 
 For HTTP routes (`requireMasterPin`) and local password recovery (`POST /api/auth/recover-password`),
-the rate-limit key is `master-pin:${normalizeIpForRateLimit(ip)}`, so all HTTP Master PIN endpoints,
+the rate-limit key is `master-pin:${normalizeIpForPinRateLimit(ip)}`, so all HTTP Master PIN endpoints,
 parameterized routes (such as `POST /api/db-tools/backups/:fileName/delete`), trailing slashes, path
-casing, and equivalent IP representations (`::1`, `127.0.0.1`, `::ffff:127.0.0.1`) share a single
-5-attempt budget per normalized client IP. `requireMasterPin` reads `master_pin` from the request
+casing, non-loopback IPv6 addresses within the same `/64` prefix, and equivalent loopback
+representations (`::1`, `127.0.0.1`, `::ffff:127.0.0.1`) share a single 5-attempt budget per
+normalized client IP. `requireMasterPin` reads `master_pin` from the request
 body first and falls back to the `x-master-pin` request header (used by bodyless requests such as
 `GET /api/db/download`); it never reads URL query parameters. Electron IPC handlers pass channel-scoped
 `ipc:*` keys to `authorizeMasterPin`.

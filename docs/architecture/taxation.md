@@ -279,6 +279,10 @@ early with a single failed check and stops.
 | 25 | A declared registration-number format is a well-formed, non-catastrophic pattern |
 | 26 | A local or manual pack never declares a community `sourceType` |
 
+When `manifest_json` carries `signedArtifactJson`, checks 5 and 6 also verify via
+`parseSignedArtifact()` that the signed artifact's extracted `CountryPack` is deeply equal to the
+stored `pack_json`, so an altered pack cannot reuse an unmodified signed artifact.
+
 Check 22 is the one that enforces the data-only rule at the door. `containsUnsafeData()` rejects an
 artifact carrying anything executable or a path value that could escape the expected shape.
 

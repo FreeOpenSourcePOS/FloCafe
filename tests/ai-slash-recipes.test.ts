@@ -1,0 +1,1051 @@
+import { strict as assert } from 'node:assert';
+import { resolve } from 'node:path';
+import type { AiProposalChange, AiToolId } from '../shared/ai';
+import type { PermissionId } from '../shared/permissions';
+import type { Tenant } from '../frontend/src/lib/types';
+
+const ROOT = process.cwd();
+const FRONTEND_SRC = resolve(ROOT, 'frontend/src');
+
+const Module = require('node:module') as {
+  createRequire: (filename: string) => NodeRequire;
+  _resolveFilename: (...args: unknown[]) => string;
+  _load: (request: string, parent: unknown, isMain: boolean) => unknown;
+};
+
+const frontendRequire = Module.createRequire(resolve(ROOT, 'frontend/package.json'));
+const originalResolveFilename = Module._resolveFilename;
+const originalLoad = Module._load;
+
+const reactPath = frontendRequire.resolve('react');
+const reactJsxRuntimePath = frontendRequire.resolve('react/jsx-runtime');
+const reactDomPath = frontendRequire.resolve('react-dom');
+const reactDomClientPath = frontendRequire.resolve('react-dom/client');
+const lucideReactPath = frontendRequire.resolve('lucide-react');
+const clsxPath = frontendRequire.resolve('clsx');
+const tailwindMergePath = frontendRequire.resolve('tailwind-merge');
+
+const enMessages = require(resolve(FRONTEND_SRC, 'lib/i18n/messages/en.json')) as Record<
+  string,
+  Record<string, string>
+>;
+
+let mockPathname = '/products';
+let mockTenant: Tenant | null = null;
+const postedChatPayloads: Array<Record<string, unknown>> = [];
+let mockProposalsResponse: { proposals: unknown[]; batches: unknown[] } = {
+  proposals: [],
+  batches: [],
+};
+let mockChatReply: Record<string, unknown> = {
+  conversationId: 'conv-1',
+  message: 'Demo assistant response.',
+};
+
+Module._resolveFilename = function (
+  request: string,
+  parent: unknown,
+  isMain: boolean,
+  options?: unknown,
+) {
+  let resolvedRequest = request;
+  if (request === 'react') resolvedRequest = reactPath;
+  else if (request === 'react/jsx-runtime') resolvedRequest = reactJsxRuntimePath;
+  else if (request === 'react-dom') resolvedRequest = reactDomPath;
+  else if (request === 'react-dom/client') resolvedRequest = reactDomClientPath;
+  else if (request === 'lucide-react') resolvedRequest = lucideReactPath;
+  else if (request === 'clsx') resolvedRequest = clsxPath;
+  else if (request === 'tailwind-merge') resolvedRequest = tailwindMergePath;
+  else if (request.startsWith('@/')) resolvedRequest = resolve(FRONTEND_SRC, request.slice(2));
+  else if (request.startsWith('@shared/')) {
+    resolvedRequest = resolve(ROOT, 'shared', request.slice('@shared/'.length));
+  }
+  return originalResolveFilename.call(this, resolvedRequest, parent, isMain, options);
+};
+
+Module._load = function (request: string, parent: unknown, isMain: boolean) {
+  if (request === 'next/navigation') {
+    return { usePathname: () => mockPathname };
+  }
+  if (request === 'use-intl') {
+    return {
+      useTranslations: (ns: string) => (key: string) => enMessages[ns]?.[key] ?? `${ns}.${key}`,
+    };
+  }
+  if (request === 'react-hot-toast') {
+    const toast = Object.assign(() => {}, { success: () => {}, error: () => {} });
+    return { __esModule: true, default: toast };
+  }
+  if (request === '@/store/auth') {
+    return {
+      useAuthStore: (selector: (state: { currentTenant: Tenant | null }) => unknown) =>
+        selector({ currentTenant: mockTenant }),
+    };
+  }
+  if (request === '@/lib/api') {
+    return {
+      __esModule: true,
+      default: {
+        get: async (url: string) => {
+          if (url === '/ai/status') return { data: { capabilities: { audioInput: false } } };
+          if (url === '/ai/proposals') return { data: mockProposalsResponse };
+          if (url === '/ai/history') return { data: { conversations: [] } };
+          return { data: {} };
+        },
+        post: async (url: string, body?: Record<string, unknown>) => {
+          if (url === '/ai/chat') {
+            postedChatPayloads.push(body ?? {});
+            return { data: mockChatReply };
+          }
+          return { data: { ok: true } };
+        },
+        delete: async () => ({ data: { ok: true } }),
+      },
+    };
+  }
+  if (request === '@/lib/tour/engine') {
+    return { startTour: () => {} };
+  }
+  if (request === '@/lib/tour/tours') {
+    return { tourForRoute: () => null, FULL_TOUR_ID: 'full' };
+  }
+  if (request === '@/components/ui/button') {
+    const React = require(reactPath);
+    return {
+      Button: ({ children, ...props }: Record<string, unknown>) =>
+        React.createElement('button', props, children),
+    };
+  }
+  return originalLoad.call(this, request, parent, isMain);
+};
+
+function makeTenant(
+  permissions: readonly PermissionId[],
+  role: Tenant['role'] = 'manager',
+): Tenant {
+  return {
+    id: 'tenant-1',
+    name: 'Test Cafe',
+    role,
+    permission_ids: [...permissions],
+  };
+}
+
+function makeChange(tool: AiToolId, overrides: Partial<AiProposalChange> = {}): AiProposalChange {
+  return {
+    id: 'chg-1',
+    tool,
+    entityType: tool === 'settings.text.propose' ? 'setting' : 'product',
+    entityId: tool === 'settings.text.propose' ? 'receipt_footer' : 'prod-1',
+    entityName: tool === 'settings.text.propose' ? undefined : 'Cappuccino',
+    field: tool === 'settings.text.propose' ? 'receipt_footer' : 'description',
+    before: 'Old copy',
+    after: 'Freshly brewed espresso with steamed milk.',
+    expectedUpdatedAt: null,
+    ...overrides,
+  };
+}
+
+// Minimal DOM supporting React 19 createRoot, bubbling events, and keyboard interactions.
+function createTestDom() {
+  type Listener = (event: any) => void;
+  const makeNode = (
+    nodeType: number,
+    tagName = '',
+    namespaceURI = 'http://www.w3.org/1999/xhtml',
+  ) => {
+    const listeners = new Map<string, Set<Listener>>();
+    let internalValue = '';
+    const node: any = {
+      nodeType,
+      tagName: tagName.toUpperCase(),
+      nodeName: tagName.toUpperCase(),
+      namespaceURI,
+      parentNode: null,
+      childNodes: [] as any[],
+      attributes: new Map<string, string>(),
+      style: {},
+      disabled: false,
+      readOnly: false,
+      defaultValue: '',
+      type: '',
+      className: '',
+      checked: false,
+      ownerDocument: null as any,
+      get value() {
+        return internalValue;
+      },
+      set value(next: string) {
+        internalValue = String(next ?? '');
+      },
+      get firstChild() {
+        return this.childNodes[0] ?? null;
+      },
+      get lastChild() {
+        return this.childNodes[this.childNodes.length - 1] ?? null;
+      },
+      get nextSibling() {
+        if (!this.parentNode) return null;
+        const idx = this.parentNode.childNodes.indexOf(this);
+        return idx >= 0 ? (this.parentNode.childNodes[idx + 1] ?? null) : null;
+      },
+      get previousSibling() {
+        if (!this.parentNode) return null;
+        const idx = this.parentNode.childNodes.indexOf(this);
+        return idx > 0 ? (this.parentNode.childNodes[idx - 1] ?? null) : null;
+      },
+      get textContent(): string {
+        if (this.nodeType === 3) return this.nodeValue ?? '';
+        return this.childNodes.map((child: any) => child.textContent).join('');
+      },
+      set textContent(next: string) {
+        while (this.childNodes.length > 0) {
+          this.removeChild(this.childNodes[this.childNodes.length - 1]);
+        }
+        if (next) {
+          this.appendChild(this.ownerDocument.createTextNode(String(next)));
+        }
+      },
+      setAttribute(k: string, v: string) {
+        this.attributes.set(k, String(v));
+        if (k === 'disabled') this.disabled = true;
+        if (k === 'readonly') this.readOnly = true;
+        if (k === 'type') this.type = String(v);
+        if (k === 'value') internalValue = String(v);
+      },
+      removeAttribute(k: string) {
+        this.attributes.delete(k);
+        if (k === 'disabled') this.disabled = false;
+        if (k === 'readonly') this.readOnly = false;
+      },
+      getAttribute(k: string) {
+        return this.attributes.get(k) ?? null;
+      },
+      appendChild(child: any) {
+        return this.insertBefore(child, null);
+      },
+      insertBefore(child: any, before: any) {
+        if (child.parentNode) child.parentNode.removeChild(child);
+        child.parentNode = this;
+        const idx = before ? this.childNodes.indexOf(before) : -1;
+        if (idx >= 0) this.childNodes.splice(idx, 0, child);
+        else this.childNodes.push(child);
+        return child;
+      },
+      removeChild(child: any) {
+        const idx = this.childNodes.indexOf(child);
+        if (idx >= 0) this.childNodes.splice(idx, 1);
+        child.parentNode = null;
+        return child;
+      },
+      addEventListener(type: string, listener: Listener) {
+        let set = listeners.get(type);
+        if (!set) {
+          set = new Set();
+          listeners.set(type, set);
+        }
+        set.add(listener);
+      },
+      removeEventListener(type: string, listener: Listener) {
+        listeners.get(type)?.delete(listener);
+      },
+      dispatchEvent(event: any) {
+        const evt = {
+          bubbles: true,
+          cancelable: true,
+          defaultPrevented: false,
+          preventDefault() {
+            this.defaultPrevented = true;
+          },
+          stopPropagation() {
+            this._stopped = true;
+          },
+          ...event,
+          target: event.target ?? this,
+        };
+        let current: any = this;
+        while (current && !evt._stopped) {
+          evt.currentTarget = current;
+          const set = current._listeners?.get(evt.type);
+          if (set) {
+            for (const fn of [...set]) fn(evt);
+          }
+          if (!evt.bubbles) break;
+          current = current.parentNode;
+        }
+        return !evt.defaultPrevented;
+      },
+      focus() {
+        if (this.ownerDocument) {
+          this.ownerDocument.activeElement = this;
+        }
+      },
+      setSelectionRange() {},
+      scrollIntoView() {},
+      _listeners: listeners,
+    };
+    return node;
+  };
+
+  const docListeners = new Map<string, Set<Listener>>();
+  const winListeners = new Map<string, Set<Listener>>();
+
+  const doc: any = {
+    nodeType: 9,
+    activeElement: null,
+    oninput: null,
+    onchange: null,
+    HTMLIFrameElement: function HTMLIFrameElement() {},
+    addEventListener(type: string, listener: Listener) {
+      let set = docListeners.get(type);
+      if (!set) {
+        set = new Set();
+        docListeners.set(type, set);
+      }
+      set.add(listener);
+    },
+    removeEventListener(type: string, listener: Listener) {
+      docListeners.get(type)?.delete(listener);
+    },
+    createElement(tag: string) {
+      const el = makeNode(1, tag);
+      el.ownerDocument = doc;
+      return el;
+    },
+    createElementNS(ns: string, tag: string) {
+      const el = makeNode(1, tag, ns);
+      el.ownerDocument = doc;
+      return el;
+    },
+    createTextNode(text: string) {
+      const tn = makeNode(3);
+      tn.nodeValue = String(text);
+      tn.data = String(text);
+      tn.ownerDocument = doc;
+      return tn;
+    },
+    _listeners: docListeners,
+  };
+
+  const win: any = {
+    document: doc,
+    HTMLIFrameElement: doc.HTMLIFrameElement,
+    setTimeout,
+    clearTimeout,
+    requestAnimationFrame: (cb: () => void) => {
+      cb();
+      return 1;
+    },
+    addEventListener(type: string, listener: Listener) {
+      let set = winListeners.get(type);
+      if (!set) {
+        set = new Set();
+        winListeners.set(type, set);
+      }
+      set.add(listener);
+    },
+    removeEventListener(type: string, listener: Listener) {
+      winListeners.get(type)?.delete(listener);
+    },
+    dispatchEvent(event: any) {
+      const set = winListeners.get(event.type);
+      if (set) {
+        for (const fn of [...set]) fn(event);
+      }
+      return !event.defaultPrevented;
+    },
+    _listeners: winListeners,
+  };
+
+  doc.defaultView = win;
+  doc.document = doc;
+  doc.parentNode = win;
+  doc.documentElement = doc.createElement('html');
+  doc.body = doc.createElement('body');
+  doc.documentElement.appendChild(doc.body);
+  doc.documentElement.ownerDocument = doc;
+  doc.body.ownerDocument = doc;
+  doc.documentElement.parentNode = doc;
+
+  const container = doc.createElement('div');
+  doc.body.appendChild(container);
+  return { win, doc, container };
+}
+
+function findNodes(root: any, predicate: (node: any) => boolean): any[] {
+  const matches: any[] = [];
+  const visit = (node: any) => {
+    if (!node) return;
+    if (predicate(node)) matches.push(node);
+    for (const child of node.childNodes ?? []) visit(child);
+  };
+  visit(root);
+  return matches;
+}
+
+function findByTestId(root: any, testId: string): any | null {
+  return findNodes(root, (n) => n.getAttribute?.('data-testid') === testId)[0] ?? null;
+}
+
+function setReactTextareaValue(textarea: any, nextValue: string) {
+  const valueProp = Object.getOwnPropertyDescriptor(textarea, 'value');
+  if (valueProp?.set) {
+    valueProp.set.call(textarea, nextValue);
+  } else {
+    textarea.value = nextValue;
+  }
+  const reactPropsKey = Object.keys(textarea).find((k) => k.startsWith('__reactProps$'));
+  if (reactPropsKey && typeof textarea[reactPropsKey]?.onChange === 'function') {
+    textarea[reactPropsKey].onChange({ target: textarea, currentTarget: textarea });
+  } else {
+    textarea.dispatchEvent({ type: 'input', target: textarea });
+  }
+}
+
+function pressKey(node: any, key: string, extra: Record<string, unknown> = {}) {
+  let defaultPrevented = false;
+  const synthetic = {
+    type: 'keydown',
+    key,
+    shiftKey: false,
+    metaKey: false,
+    ctrlKey: false,
+    ...extra,
+    get defaultPrevented() {
+      return defaultPrevented;
+    },
+    preventDefault() {
+      defaultPrevented = true;
+    },
+    stopPropagation() {},
+  };
+  const reactPropsKey = Object.keys(node).find((k) => k.startsWith('__reactProps$'));
+  if (reactPropsKey && typeof node[reactPropsKey]?.onKeyDown === 'function') {
+    node[reactPropsKey].onKeyDown(synthetic);
+  }
+  // Propagate to window keydown listeners (mirroring browser Escape handling).
+  const win = node.ownerDocument?.defaultView;
+  if (win) {
+    win.dispatchEvent(synthetic);
+  }
+  return synthetic;
+}
+
+function clickNode(node: any) {
+  const reactPropsKey = Object.keys(node).find((k) => k.startsWith('__reactProps$'));
+  if (reactPropsKey && typeof node[reactPropsKey]?.onClick === 'function') {
+    node[reactPropsKey].onClick({
+      type: 'click',
+      preventDefault() {},
+      stopPropagation() {},
+      target: node,
+      currentTarget: node,
+    });
+  } else {
+    node.dispatchEvent({ type: 'click', target: node });
+  }
+}
+
+async function flushMicrotasks() {
+  for (let i = 0; i < 6; i += 1) {
+    await Promise.resolve();
+  }
+}
+
+async function runPureLogicTests() {
+  const {
+    AI_SLASH_RECIPES,
+    expandSlashCommandInput,
+    extractSlashQuery,
+    formatRecipeUserPrompt,
+    getPermittedRecipes,
+    getRouteStarterChips,
+    isConsequentialProposal,
+    matchSlashRecipes,
+    normalizeAiRoute,
+  } = require(
+    resolve(FRONTEND_SRC, 'components/ai/recipes.ts'),
+  ) as typeof import('../frontend/src/components/ai/recipes');
+
+  // 1. Permission filtering
+  assert.strictEqual(AI_SLASH_RECIPES.length, 5, 'Should expose 5 curated slash recipes');
+
+  const fullTenant = makeTenant(
+    ['ai.use', 'catalog.manage', 'catalog.view', 'settings.manage', 'reports.view'],
+    'owner',
+  );
+  assert.deepStrictEqual(
+    getPermittedRecipes(fullTenant).map((r) => r.command),
+    [
+      '/describe-items',
+      '/check-menu-gaps',
+      '/draft-receipt-footer',
+      '/summarize-sales',
+      '/audit-allergens',
+    ],
+    'Owner with all permissions sees all 5 recipes',
+  );
+
+  const catalogOnlyTenant = makeTenant(['ai.use', 'catalog.manage', 'catalog.view']);
+  assert.deepStrictEqual(
+    getPermittedRecipes(catalogOnlyTenant).map((r) => r.command),
+    ['/describe-items', '/check-menu-gaps', '/audit-allergens'],
+    'Catalog-only user excludes receipt footer and sales summary recipes',
+  );
+
+  const readOnlyCatalogTenant = makeTenant(['ai.use', 'catalog.view']);
+  assert.deepStrictEqual(
+    getPermittedRecipes(readOnlyCatalogTenant).map((r) => r.command),
+    ['/audit-allergens'],
+    'User with only catalog.view + ai.use sees only /audit-allergens',
+  );
+
+  const settingsOnlyTenant = makeTenant(['ai.use', 'settings.manage']);
+  assert.deepStrictEqual(
+    getPermittedRecipes(settingsOnlyTenant).map((r) => r.command),
+    ['/draft-receipt-footer'],
+    'User with only settings.manage + ai.use sees only /draft-receipt-footer',
+  );
+
+  const reportsOnlyTenant = makeTenant(['ai.use', 'reports.view']);
+  assert.deepStrictEqual(
+    getPermittedRecipes(reportsOnlyTenant).map((r) => r.command),
+    ['/summarize-sales'],
+    'User with only reports.view + ai.use sees only /summarize-sales',
+  );
+
+  const noAiUseTenant = makeTenant([
+    'catalog.manage',
+    'catalog.view',
+    'settings.manage',
+    'reports.view',
+  ]);
+  assert.deepStrictEqual(
+    getPermittedRecipes(noAiUseTenant),
+    [],
+    'User without ai.use sees zero recipes even with entity permissions',
+  );
+  assert.deepStrictEqual(getPermittedRecipes(null), [], 'Null tenant sees zero recipes');
+  assert.deepStrictEqual(getPermittedRecipes(undefined), [], 'Undefined tenant sees zero recipes');
+
+  const roleOnlyCashier: Tenant = { id: 't-cashier', name: 'Cafe', role: 'cashier' };
+  assert.deepStrictEqual(
+    getPermittedRecipes(roleOnlyCashier),
+    [],
+    'Default cashier role (without ai.use) sees zero recipes',
+  );
+
+  // 2. Slash query extraction and autocomplete matching
+  assert.strictEqual(extractSlashQuery('/'), '');
+  assert.strictEqual(extractSlashQuery('/Desc'), 'desc');
+  assert.strictEqual(extractSlashQuery('/describe-items extra'), null);
+  assert.strictEqual(extractSlashQuery('hello /describe-items'), null);
+  assert.strictEqual(extractSlashQuery('/desc\nline2'), null);
+  assert.strictEqual(extractSlashQuery(''), null);
+
+  const allRecipes = getPermittedRecipes(fullTenant);
+  assert.strictEqual(matchSlashRecipes(allRecipes, '/').length, 5);
+  assert.deepStrictEqual(
+    matchSlashRecipes(allRecipes, '/desc').map((r) => r.id),
+    ['describe-items'],
+  );
+  assert.deepStrictEqual(
+    matchSlashRecipes(allRecipes, '/allergen').map((r) => r.id),
+    ['audit-allergens'],
+  );
+  assert.deepStrictEqual(
+    matchSlashRecipes(allRecipes, '/receipt').map((r) => r.id),
+    ['draft-receipt-footer'],
+  );
+  assert.deepStrictEqual(
+    matchSlashRecipes(allRecipes, '/revenue').map((r) => r.id),
+    ['summarize-sales'],
+  );
+  assert.deepStrictEqual(matchSlashRecipes(allRecipes, '/nonexistent-xyz'), []);
+  assert.deepStrictEqual(
+    matchSlashRecipes(allRecipes, '/describe-items coffee'),
+    [],
+    'Space after command closes autocomplete suggestions',
+  );
+
+  // Localized search callback works
+  assert.deepStrictEqual(
+    matchSlashRecipes(allRecipes, '/resumir', (r) =>
+      r.id === 'summarize-sales' ? 'Resumir ventas' : '',
+    ).map((r) => r.id),
+    ['summarize-sales'],
+  );
+
+  // 3. Deterministic user-turn recipe expansion (prompt-cache prefix stability)
+  const describeRecipe = allRecipes.find((r) => r.id === 'describe-items')!;
+  const formatted = formatRecipeUserPrompt(describeRecipe);
+  assert.ok(formatted.startsWith('[Recipe: /describe-items]'));
+  assert.strictEqual(
+    expandSlashCommandInput('/describe-items', allRecipes),
+    formatted,
+    'Exact slash command expands deterministically to structured user-turn prompt',
+  );
+  assert.strictEqual(
+    expandSlashCommandInput('/describe-items focus on hot drinks', allRecipes),
+    `${formatted}\n\nAdditional context: focus on hot drinks`,
+    'Trailing context appends cleanly to structured user-turn prompt',
+  );
+  assert.strictEqual(
+    expandSlashCommandInput('/draft-receipt-footer', getPermittedRecipes(catalogOnlyTenant)),
+    '/draft-receipt-footer',
+    'Unpermitted slash command is not expanded',
+  );
+  assert.strictEqual(
+    expandSlashCommandInput('  plain question  ', allRecipes),
+    'plain question',
+    'Plain text prompt passes through trimmed',
+  );
+
+  // 4. Route-aware starter chips
+  assert.strictEqual(normalizeAiRoute('/products'), 'products');
+  assert.strictEqual(normalizeAiRoute('/products/'), 'products');
+  assert.strictEqual(normalizeAiRoute('/products/123'), 'products');
+  assert.strictEqual(normalizeAiRoute('/orders'), 'orders');
+  assert.strictEqual(normalizeAiRoute('/dashboard/'), 'dashboard');
+  assert.strictEqual(normalizeAiRoute('/settings'), 'settings');
+  assert.strictEqual(normalizeAiRoute('/pos'), 'pos');
+  assert.strictEqual(normalizeAiRoute('/customers'), 'customers');
+  assert.strictEqual(normalizeAiRoute('/tables'), 'default');
+  assert.strictEqual(normalizeAiRoute(null), 'default');
+
+  const ownerAllPerms = makeTenant(
+    [
+      'ai.use',
+      'catalog.manage',
+      'catalog.view',
+      'orders.read',
+      'reports.view',
+      'settings.manage',
+      'pos.use',
+      'customers.view',
+    ],
+    'owner',
+  );
+
+  const productChips = getRouteStarterChips('/products', ownerAllPerms);
+  const orderChips = getRouteStarterChips('/orders', ownerAllPerms);
+  const dashboardChips = getRouteStarterChips('/dashboard', ownerAllPerms);
+  const settingsChips = getRouteStarterChips('/settings', ownerAllPerms);
+  const posChips = getRouteStarterChips('/pos', ownerAllPerms);
+  const customerChips = getRouteStarterChips('/customers', ownerAllPerms);
+  const fallbackChips = getRouteStarterChips('/tables', ownerAllPerms);
+
+  for (const [label, chips] of [
+    ['/products', productChips],
+    ['/orders', orderChips],
+    ['/dashboard', dashboardChips],
+    ['/settings', settingsChips],
+    ['/pos', posChips],
+    ['/customers', customerChips],
+    ['fallback', fallbackChips],
+  ] as const) {
+    assert.ok(
+      chips.length >= 2 && chips.length <= 3,
+      `${label} should expose 2-3 starter chips (got ${chips.length})`,
+    );
+  }
+
+  assert.deepStrictEqual(
+    productChips.map((c) => c.id),
+    ['recipe:describe-items', 'recipe:check-menu-gaps', 'recipe:audit-allergens'],
+  );
+  assert.deepStrictEqual(
+    orderChips.map((c) => c.id),
+    ['recipe:summarize-sales', 'orders:review-order-notes', 'orders:draft-delay-update'],
+  );
+  assert.deepStrictEqual(
+    settingsChips.map((c) => c.id),
+    ['recipe:draft-receipt-footer', 'settings:qr-card-copy', 'recipe:audit-allergens'],
+  );
+  assert.notDeepStrictEqual(
+    productChips.map((c) => c.id),
+    orderChips.map((c) => c.id),
+    'Route starter chips differ between /products and /orders',
+  );
+
+  // Route starter permission filtering + fallback
+  const settingsNoManage = getRouteStarterChips(
+    '/settings',
+    makeTenant(['ai.use', 'catalog.view']),
+  );
+  assert.deepStrictEqual(
+    settingsNoManage.map((c) => c.id),
+    ['recipe:audit-allergens'],
+    '/settings without settings.manage filters out settings-mutating chips',
+  );
+
+  const ordersFallback = getRouteStarterChips('/orders', makeTenant(['ai.use', 'catalog.view']));
+  assert.deepStrictEqual(
+    ordersFallback.map((c) => c.id),
+    ['recipe:audit-allergens'],
+    'Route with zero permitted route-specific chips falls back to permitted defaults',
+  );
+
+  assert.deepStrictEqual(
+    getRouteStarterChips('/products', noAiUseTenant),
+    [],
+    'User without ai.use receives zero starter chips',
+  );
+
+  // 5. Consequential proposal detection
+  for (const tool of [
+    'catalog.describe',
+    'catalog.propose',
+    'menu.import.propose',
+    'images.propose',
+    'inventory.propose',
+    'setup.propose',
+    'settings.text.propose',
+  ] as const) {
+    assert.strictEqual(
+      isConsequentialProposal([makeChange(tool)]),
+      true,
+      `${tool} proposal should trigger discernment cue`,
+    );
+  }
+  for (const tool of ['reports.read', 'marketing.draft', 'audit.filter'] as const) {
+    assert.strictEqual(
+      isConsequentialProposal([makeChange(tool)]),
+      false,
+      `${tool} non-mutating tool should not trigger discernment cue`,
+    );
+  }
+  assert.strictEqual(
+    isConsequentialProposal([]),
+    false,
+    'Empty proposal changes should return false',
+  );
+}
+
+async function runMountedPanelTests() {
+  const React = require(reactPath) as typeof import('react');
+  const { createRoot } = require(reactDomClientPath) as typeof import('react-dom/client');
+  const { act } = React;
+  const AiAssistantPanel = (
+    require(resolve(FRONTEND_SRC, 'components/ai/AiAssistantPanel.tsx')) as {
+      default: React.ComponentType;
+    }
+  ).default;
+
+  const { win, doc, container } = createTestDom();
+  const prevGlobal = {
+    window: (globalThis as any).window,
+    document: (globalThis as any).document,
+    IS_REACT_ACT_ENVIRONMENT: (globalThis as any).IS_REACT_ACT_ENVIRONMENT,
+  };
+
+  (globalThis as any).window = win;
+  (globalThis as any).document = doc;
+  (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+
+  try {
+    mockTenant = makeTenant(
+      [
+        'ai.use',
+        'catalog.manage',
+        'catalog.view',
+        'orders.read',
+        'reports.view',
+        'settings.manage',
+        'pos.use',
+        'customers.view',
+      ],
+      'owner',
+    );
+    mockPathname = '/products';
+    mockProposalsResponse = { proposals: [], batches: [] };
+    postedChatPayloads.length = 0;
+
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(React.createElement(AiAssistantPanel));
+      await flushMicrotasks();
+    });
+
+    await act(async () => {
+      win.dispatchEvent({ type: 'flo:open-ai-assistant' });
+      await flushMicrotasks();
+    });
+
+    // Verify dialog opened and shows /products starter chips
+    const dialog = findNodes(container, (n) => n.getAttribute?.('role') === 'dialog')[0];
+    assert.ok(dialog, 'AI assistant dialog should be rendered');
+
+    const starterBox = findByTestId(container, 'ai-starter-chips');
+    assert.ok(starterBox, 'Starter chips container should render in empty state');
+    assert.ok(
+      findByTestId(container, 'ai-starter-chip-recipe:describe-items'),
+      '/products should render describe-items chip',
+    );
+    assert.strictEqual(
+      findByTestId(container, 'ai-starter-chip-orders:review-order-notes'),
+      null,
+      '/products should not render /orders-only chips',
+    );
+
+    // Clicking a starter chip populates the textarea with structured user-turn text
+    const textarea = findNodes(container, (n) => n.tagName === 'TEXTAREA')[0];
+    assert.ok(textarea, 'Composer textarea should exist');
+
+    await act(async () => {
+      clickNode(findByTestId(container, 'ai-starter-chip-recipe:describe-items'));
+      await flushMicrotasks();
+    });
+    assert.ok(
+      textarea.value.startsWith('[Recipe: /describe-items]'),
+      'Clicking starter chip populates structured prompt text',
+    );
+
+    // Typing `/` opens the accessible listbox popover
+    await act(async () => {
+      setReactTextareaValue(textarea, '/');
+      await flushMicrotasks();
+    });
+    const popover = findByTestId(container, 'ai-slash-popover');
+    assert.ok(popover, 'Typing / should open slash recipe popover');
+    assert.strictEqual(popover.getAttribute('role'), 'listbox');
+    assert.strictEqual(textarea.getAttribute('aria-expanded'), 'true');
+    assert.strictEqual(textarea.getAttribute('aria-controls'), popover.getAttribute('id'));
+
+    const options = findNodes(popover, (n) => n.getAttribute?.('role') === 'option');
+    assert.strictEqual(options.length, 5, 'Owner sees all 5 slash options');
+    assert.strictEqual(options[0].getAttribute('aria-selected'), 'true');
+    assert.strictEqual(
+      textarea.getAttribute('aria-activedescendant'),
+      options[0].getAttribute('id'),
+    );
+
+    // ArrowDown moves selection to option 1; ArrowUp returns to option 0
+    await act(async () => {
+      pressKey(textarea, 'ArrowDown');
+      await flushMicrotasks();
+    });
+    const optionsAfterDown = findNodes(
+      findByTestId(container, 'ai-slash-popover'),
+      (n) => n.getAttribute?.('role') === 'option',
+    );
+    assert.strictEqual(optionsAfterDown[1].getAttribute('aria-selected'), 'true');
+    assert.strictEqual(
+      textarea.getAttribute('aria-activedescendant'),
+      optionsAfterDown[1].getAttribute('id'),
+    );
+
+    await act(async () => {
+      pressKey(textarea, 'ArrowUp');
+      await flushMicrotasks();
+    });
+    assert.strictEqual(
+      findNodes(
+        findByTestId(container, 'ai-slash-popover'),
+        (n) => n.getAttribute?.('role') === 'option',
+      )[0].getAttribute('aria-selected'),
+      'true',
+    );
+
+    // Escape closes ONLY the slash popover, keeping the AI panel open
+    await act(async () => {
+      pressKey(textarea, 'Escape');
+      await flushMicrotasks();
+    });
+    assert.strictEqual(findByTestId(container, 'ai-slash-popover'), null, 'Escape closes popover');
+    assert.ok(
+      findNodes(container, (n) => n.getAttribute?.('role') === 'dialog')[0],
+      'Escape on open popover must not close the AI panel',
+    );
+
+    // Filtering ranks command prefix matches first and narrows to exact command
+    await act(async () => {
+      setReactTextareaValue(textarea, '/draft');
+      await flushMicrotasks();
+    });
+    const prefixFilteredOptions = findNodes(
+      findByTestId(container, 'ai-slash-popover'),
+      (n) => n.getAttribute?.('role') === 'option',
+    );
+    assert.strictEqual(
+      prefixFilteredOptions[0].getAttribute('data-testid'),
+      'ai-slash-option-draft-receipt-footer',
+      'Command prefix match ranks first',
+    );
+
+    await act(async () => {
+      setReactTextareaValue(textarea, '/draft-receipt');
+      await flushMicrotasks();
+    });
+    const filteredOptions = findNodes(
+      findByTestId(container, 'ai-slash-popover'),
+      (n) => n.getAttribute?.('role') === 'option',
+    );
+    assert.strictEqual(filteredOptions.length, 1);
+    assert.strictEqual(
+      filteredOptions[0].getAttribute('data-testid'),
+      'ai-slash-option-draft-receipt-footer',
+    );
+
+    await act(async () => {
+      pressKey(textarea, 'Tab');
+      await flushMicrotasks();
+    });
+    assert.ok(
+      textarea.value.startsWith('[Recipe: /draft-receipt-footer]'),
+      'Tab selects recipe and fills structured prompt',
+    );
+    assert.strictEqual(findByTestId(container, 'ai-slash-popover'), null);
+
+    // Filtering + Enter selection + sending posts user-turn prompt with NO system prompt override
+    await act(async () => {
+      setReactTextareaValue(textarea, '/desc');
+      await flushMicrotasks();
+    });
+    await act(async () => {
+      pressKey(textarea, 'Enter');
+      await flushMicrotasks();
+    });
+    assert.ok(textarea.value.startsWith('[Recipe: /describe-items]'));
+
+    // Plain text reply (no proposals): discernment cue must NOT render
+    const sendButton = findNodes(
+      container,
+      (n) => n.tagName === 'BUTTON' && n.textContent.includes(enMessages.ai.send),
+    )[0];
+    assert.ok(sendButton, 'Send button should exist');
+
+    await act(async () => {
+      clickNode(sendButton);
+      await flushMicrotasks();
+    });
+
+    assert.strictEqual(postedChatPayloads.length, 1);
+    assert.ok(
+      String(postedChatPayloads[0].message).startsWith('[Recipe: /describe-items]'),
+      'Chat payload sends recipe guidance in user turn',
+    );
+    assert.strictEqual(
+      'systemPrompt' in postedChatPayloads[0],
+      false,
+      'Chat payload must not mutate or pass systemPrompt',
+    );
+    assert.strictEqual(
+      'system' in postedChatPayloads[0],
+      false,
+      'Chat payload must not pass system prompt override',
+    );
+    assert.strictEqual(
+      findByTestId(container, 'ai-proposal-discernment'),
+      null,
+      'Plain text assistant reply must not render proposal discernment cue',
+    );
+
+    // Now simulate a consequential proposal arriving from /ai/proposals
+    mockProposalsResponse = {
+      proposals: [
+        {
+          id: 'prop-1',
+          modelId: 'flo-demo',
+          status: 'pending',
+          createdAt: new Date().toISOString(),
+          changes: [makeChange('catalog.describe')],
+        },
+      ],
+      batches: [],
+    };
+    mockChatReply = {
+      conversationId: 'conv-1',
+      message: 'I prepared a sample menu proposal for review.',
+      proposalId: 'prop-1',
+    };
+
+    await act(async () => {
+      setReactTextareaValue(textarea, '/describe-items');
+      await flushMicrotasks();
+    });
+    await act(async () => {
+      clickNode(sendButton);
+      await flushMicrotasks();
+    });
+
+    const proposalCard = findByTestId(container, 'ai-proposal-card');
+    assert.ok(proposalCard, 'Proposal card should render');
+    const discernmentCue = findByTestId(proposalCard, 'ai-proposal-discernment');
+    assert.ok(
+      discernmentCue,
+      'Consequential proposal card must render discernment verification cue',
+    );
+    assert.ok(
+      discernmentCue.textContent.includes(enMessages.ai.discernmentTitle),
+      'Discernment cue displays localized title',
+    );
+    assert.ok(
+      discernmentCue.textContent.includes(enMessages.ai.discernmentCheckAllergens),
+      'Discernment cue reminds staff to verify allergens',
+    );
+    assert.ok(
+      discernmentCue.textContent.includes(enMessages.ai.discernmentCheckPrices),
+      'Discernment cue reminds staff to confirm prices and tax categories',
+    );
+
+    // Verify discernment cue renders before Apply button inside proposal card
+    const cardChildren = proposalCard.childNodes;
+    const discernmentIdx = cardChildren.findIndex(
+      (n: any) => n.getAttribute?.('data-testid') === 'ai-proposal-discernment',
+    );
+    const applyRowIdx = cardChildren.findIndex((n: any) =>
+      n.textContent?.includes(enMessages.pos.applyCharge),
+    );
+    assert.ok(
+      discernmentIdx >= 0 && applyRowIdx > discernmentIdx,
+      'Discernment cue should appear right above the Apply action row',
+    );
+
+    await act(async () => {
+      root.unmount();
+      await flushMicrotasks();
+    });
+
+    // Verify /orders route mounts /orders starter chips
+    mockPathname = '/orders';
+    mockProposalsResponse = { proposals: [], batches: [] };
+    const root2 = createRoot(container);
+    await act(async () => {
+      root2.render(React.createElement(AiAssistantPanel));
+      await flushMicrotasks();
+    });
+    await act(async () => {
+      win.dispatchEvent({ type: 'flo:open-ai-assistant' });
+      await flushMicrotasks();
+    });
+    assert.ok(
+      findByTestId(container, 'ai-starter-chip-orders:review-order-notes'),
+      '/orders route should render order-specific starter chip',
+    );
+    assert.strictEqual(
+      findByTestId(container, 'ai-starter-chip-recipe:describe-items'),
+      null,
+      '/orders route should not render /products-only describe-items chip',
+    );
+    await act(async () => {
+      root2.unmount();
+      await flushMicrotasks();
+    });
+  } finally {
+    (globalThis as any).window = prevGlobal.window;
+    (globalThis as any).document = prevGlobal.document;
+    (globalThis as any).IS_REACT_ACT_ENVIRONMENT = prevGlobal.IS_REACT_ACT_ENVIRONMENT;
+  }
+}
+
+async function main() {
+  await runPureLogicTests();
+  await runMountedPanelTests();
+  console.log('PASS: ai-slash-recipes unit and component tests');
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { Check, Mic, Paperclip, RotateCcw, Send, Square, Trash2, X } from 'lucide-react';
 import { useTranslations } from 'use-intl';
@@ -18,6 +18,18 @@ import { tenantCan } from '@/lib/permissions';
 import { useAuthStore } from '@/store/auth';
 import { startTour } from '@/lib/tour/engine';
 import { tourForRoute, FULL_TOUR_ID } from '@/lib/tour/tours';
+import {
+  expandSlashCommandInput,
+  formatRecipeUserPrompt,
+  getPermittedRecipes,
+  getRouteStarterChips,
+  matchSlashRecipes,
+  type AiRecipe,
+  type AiStarterChip,
+} from './recipes';
+import { SlashRecipePopover } from './SlashRecipePopover';
+import { RouteStarterChips } from './RouteStarterChips';
+import { ProposalDiscernmentCue } from './ProposalDiscernmentCue';
 
 type Message = { id?: string; clientId?: number; role: 'user' | 'assistant'; content: string };
 
@@ -113,6 +125,31 @@ export default function AiAssistantPanel() {
   const [proposals, setProposals] = useState<PendingProposal[]>([]);
   const [batches, setBatches] = useState<UndoableBatch[]>([]);
   const [selectedByProposal, setSelectedByProposal] = useState<Record<string, string[]>>({});
+  const [slashDismissed, setSlashDismissed] = useState(false);
+  const [activeSlashIndex, setActiveSlashIndex] = useState(0);
+
+  const baseId = useId();
+  const slashListboxId = `${baseId}-slash-listbox`;
+  const slashOptionPrefix = `${baseId}-slash-option`;
+
+  const permittedRecipes = useMemo(() => getPermittedRecipes(tenant), [tenant]);
+  const starterChips = useMemo(() => getRouteStarterChips(pathname, tenant), [pathname, tenant]);
+  const matchedRecipes = useMemo(
+    () =>
+      matchSlashRecipes(
+        permittedRecipes,
+        message,
+        (recipe) => `${t(recipe.titleKey)} ${t(recipe.descriptionKey)}`,
+      ),
+    [permittedRecipes, message, t],
+  );
+  const slashOpen = !slashDismissed && matchedRecipes.length > 0 && !busy && !clearing;
+  const boundedSlashIndex =
+    matchedRecipes.length > 0 ? Math.min(activeSlashIndex, matchedRecipes.length - 1) : 0;
+  const activeSlashRecipe = slashOpen ? matchedRecipes[boundedSlashIndex] : undefined;
+
+  const slashOpenRef = useRef(false);
+  slashOpenRef.current = slashOpen;
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -278,6 +315,7 @@ export default function AiAssistantPanel() {
     textareaRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        if (event.defaultPrevented || slashOpenRef.current) return;
         event.preventDefault();
         setOpen(false);
       }
@@ -433,11 +471,34 @@ export default function AiAssistantPanel() {
     cancelInFlightSend(true);
   };
 
+  const applyPromptToComposer = (promptText: string) => {
+    setMessage(promptText);
+    setSlashDismissed(false);
+    setActiveSlashIndex(0);
+    const textarea = textareaRef.current;
+    if (textarea) {
+      textarea.focus();
+      if (typeof textarea.setSelectionRange === 'function') {
+        const len = promptText.length;
+        window.requestAnimationFrame?.(() => {
+          textarea.setSelectionRange(len, len);
+        });
+      }
+    }
+  };
+
+  const handleSelectRecipe = (recipe: AiRecipe) => {
+    applyPromptToComposer(formatRecipeUserPrompt(recipe));
+  };
+
+  const handleSelectStarterChip = (chip: AiStarterChip) => {
+    applyPromptToComposer(chip.prompt);
+  };
+
   const send = async () => {
+    const rawMessage = expandSlashCommandInput(message, permittedRecipes);
     const content = (
-      transcript.trim()
-        ? `${transcript.trim()}${message.trim() ? `\n${message.trim()}` : ''}`
-        : message
+      transcript.trim() ? `${transcript.trim()}${rawMessage ? `\n${rawMessage}` : ''}` : rawMessage
     ).trim();
     if (!content || busy || clearing) return;
     clearReconcileTimer();
@@ -705,7 +766,14 @@ export default function AiAssistantPanel() {
 
           <div className="flex-1 space-y-3 overflow-auto p-4" aria-live="polite">
             {messages.length === 0 && proposals.length === 0 && batches.length === 0 && (
-              <p className="text-sm text-muted-foreground">{t('assistantHint')}</p>
+              <div className="space-y-3">
+                <p className="text-sm text-muted-foreground">{t('assistantHint')}</p>
+                <RouteStarterChips
+                  chips={starterChips}
+                  disabled={busy || clearing}
+                  onSelect={handleSelectStarterChip}
+                />
+              </div>
             )}
 
             {messages.map((item, index) => (
@@ -745,6 +813,7 @@ export default function AiAssistantPanel() {
                       </li>
                     ))}
                   </ul>
+                  <ProposalDiscernmentCue changes={proposal.changes} />
                   <div className="flex gap-2 pt-1">
                     <Button
                       type="button"
@@ -838,20 +907,73 @@ export default function AiAssistantPanel() {
               />
             )}
 
-            <textarea
-              ref={textareaRef}
-              className="w-full rounded-lg border border-border bg-background p-2 text-sm"
-              value={message}
-              onChange={(event) => setMessage(event.target.value)}
-              onKeyDown={(event) => {
-                if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-                  event.preventDefault();
-                  void send();
+            <div className="relative">
+              {slashOpen && (
+                <SlashRecipePopover
+                  listboxId={slashListboxId}
+                  optionIdPrefix={slashOptionPrefix}
+                  recipes={matchedRecipes}
+                  activeIndex={boundedSlashIndex}
+                  onSelect={handleSelectRecipe}
+                  onHover={setActiveSlashIndex}
+                />
+              )}
+              <textarea
+                ref={textareaRef}
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded={slashOpen}
+                aria-controls={slashOpen ? slashListboxId : undefined}
+                aria-activedescendant={
+                  activeSlashRecipe ? `${slashOptionPrefix}-${activeSlashRecipe.id}` : undefined
                 }
-              }}
-              placeholder={t('messagePlaceholder')}
-              aria-label={t('messagePlaceholder')}
-            />
+                className="w-full rounded-lg border border-border bg-background p-2 text-sm"
+                value={message}
+                onChange={(event) => {
+                  setMessage(event.target.value);
+                  setSlashDismissed(false);
+                  setActiveSlashIndex(0);
+                }}
+                onKeyDown={(event) => {
+                  if (slashOpen) {
+                    if (event.key === 'ArrowDown') {
+                      event.preventDefault();
+                      setActiveSlashIndex((index) => (index + 1) % matchedRecipes.length);
+                      return;
+                    }
+                    if (event.key === 'ArrowUp') {
+                      event.preventDefault();
+                      setActiveSlashIndex(
+                        (index) => (index - 1 + matchedRecipes.length) % matchedRecipes.length,
+                      );
+                      return;
+                    }
+                    if (
+                      event.key === 'Tab' ||
+                      (event.key === 'Enter' && !event.shiftKey && !event.metaKey && !event.ctrlKey)
+                    ) {
+                      const chosen = matchedRecipes[boundedSlashIndex];
+                      if (chosen) {
+                        event.preventDefault();
+                        handleSelectRecipe(chosen);
+                        return;
+                      }
+                    }
+                    if (event.key === 'Escape') {
+                      event.preventDefault();
+                      setSlashDismissed(true);
+                      return;
+                    }
+                  }
+                  if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+                    event.preventDefault();
+                    void send();
+                  }
+                }}
+                placeholder={t('messagePlaceholder')}
+                aria-label={t('messagePlaceholder')}
+              />
+            </div>
 
             <div className="flex items-center gap-2">
               <label

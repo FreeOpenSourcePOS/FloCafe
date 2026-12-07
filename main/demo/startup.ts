@@ -27,6 +27,7 @@ export function applyStartupMode(
 
   if (argv.includes(LIVE_FLAG) && marker.mode === 'demo') {
     marker.mode = 'live';
+    marker.pending = null;
     marker.events.push(modeEvent('exited', 'command_line'));
     changed = true;
   }
@@ -36,7 +37,9 @@ export function applyStartupMode(
     changed = true;
   }
   if (marker.pending === 'reset') {
-    resetDemoData(realDirectory);
+    if (marker.mode === 'demo') {
+      resetDemoData(realDirectory);
+    }
     marker.pending = null;
     changed = true;
   }

@@ -159,6 +159,10 @@ export function TourHost() {
   const nextButtonRef = useRef<HTMLButtonElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
 
+  useEffect(() => {
+    activeRef.current = active;
+  }, [active]);
+
   const step = active ? active.steps[active.index] : undefined;
   const tasks = step?.practice?.tasks ?? [];
   const practicing = active?.mode === 'practice' && tasks.length > 0;
@@ -206,15 +210,16 @@ export function TourHost() {
   // `skipping` is a missing target, which must never leave the user without a way forward.
   const go = useCallback(
     (delta: 1 | -1, skipping = false) => {
-      directionRef.current = delta;
       const current = activeRef.current;
       if (!current) return;
       let index = current.index + delta;
+      let nextDirection = delta;
       if (index < 0 && skipping) {
-        directionRef.current = 1;
+        nextDirection = 1;
         index = current.index + 1;
       }
       if (index < 0) return;
+      directionRef.current = nextDirection;
       runAfter(current.steps[current.index]);
       setRect(null);
       setTaskIndex(0);
@@ -238,7 +243,7 @@ export function TourHost() {
       if (!tour) return;
       const demo = isDemoMode();
       const mode = effectiveMode(detail?.mode ?? 'explain', { ...ctxRef.current, demo });
-      const steps = resolveSteps(tour, { ...ctxRef.current, demo: false }, mode);
+      const steps = resolveSteps(tour, { ...ctxRef.current, demo }, mode);
       if (steps.length === 0) return;
       if (activeRef.current) {
         runAfter(activeRef.current.steps[activeRef.current.index]);

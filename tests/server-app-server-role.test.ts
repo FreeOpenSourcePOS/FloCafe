@@ -441,6 +441,21 @@ async function main() {
       429,
       'print requests over the shared limit are throttled on localhost',
     );
+
+    // Ephemeral port binding (SERVER_APP_PORT=0) must record the actual bound OS port, not 0.
+    await stopServerApp();
+    const prevServerAppPortEnv = process.env.SERVER_APP_PORT;
+    process.env.SERVER_APP_PORT = '0';
+    try {
+      await startServerApp();
+      assert(
+        getServerAppPort() > 0,
+        `ephemeral Server App binding must report a positive port, got ${getServerAppPort()}`,
+      );
+    } finally {
+      if (prevServerAppPortEnv === undefined) delete process.env.SERVER_APP_PORT;
+      else process.env.SERVER_APP_PORT = prevServerAppPortEnv;
+    }
   } finally {
     await stopServerApp();
     await stopKdsServer();

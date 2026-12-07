@@ -577,7 +577,7 @@ export function useKdsConnection(options: UseKdsConnectionOptions): UseKdsConnec
   );
 
   const tryWebSocket = useCallback(
-    (token: string, retryDuringMaintenance = false) => {
+    (token: string, retryOnFailure = false) => {
       if (!enabled || kdsDisabledRef.current) return;
       const generation = sessionGenerationRef.current;
       if (wsRef.current) {
@@ -609,6 +609,21 @@ export function useKdsConnection(options: UseKdsConnectionOptions): UseKdsConnec
         if (authTimeout) clearTimeout(authTimeout);
       };
 
+      const scheduleReconnect = () => {
+        if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
+        const delay = kdsReconnectDelay(reconnectAttemptRef.current++);
+        reconnectTimerRef.current = setTimeout(() => {
+          reconnectTimerRef.current = null;
+          if (
+            generation === sessionGenerationRef.current &&
+            wsRef.current === null &&
+            window.localStorage.getItem('token') === token
+          ) {
+            tryWebSocketRef.current(token, true);
+          }
+        }, delay);
+      };
+
       ws.onopen = () => {
         if (wsRef.current !== ws || generation !== sessionGenerationRef.current) {
           ws.close();
@@ -629,12 +644,14 @@ export function useKdsConnection(options: UseKdsConnectionOptions): UseKdsConnec
           setConnected(false);
           setConnectionMode('rest');
           setLoading(false);
+          if (retryOnFailure) scheduleReconnect();
         }, 5000);
       };
 
       ws.onclose = (event) => {
         cleanup();
         if (wsRef.current !== ws || generation !== sessionGenerationRef.current) return;
+        wsRef.current = null;
         if (/kds is disabled/i.test(event.reason)) {
           disableKdsConnection(event.reason);
           return;
@@ -646,26 +663,9 @@ export function useKdsConnection(options: UseKdsConnectionOptions): UseKdsConnec
         setLoading(false);
         // A failed reconnect attempt must not silence the REST polling in progress.
         if (authenticated) baselinePendingRef.current = true;
-        if (!authenticated) {
-          if (retryDuringMaintenance) {
-            const delay = kdsReconnectDelay(reconnectAttemptRef.current++);
-            reconnectTimerRef.current = setTimeout(() => {
-              if (
-                generation === sessionGenerationRef.current &&
-                window.localStorage.getItem('token') === token
-              ) {
-                tryWebSocketRef.current(token, true);
-              }
-            }, delay);
-          }
-          return;
+        if (authenticated || retryOnFailure) {
+          scheduleReconnect();
         }
-        const delay = kdsReconnectDelay(reconnectAttemptRef.current++);
-        reconnectTimerRef.current = setTimeout(() => {
-          if (wsRef.current === ws && generation === sessionGenerationRef.current) {
-            tryWebSocketRef.current(token);
-          }
-        }, delay);
       };
 
       ws.onerror = () => {
@@ -765,6 +765,7 @@ export function useKdsConnection(options: UseKdsConnectionOptions): UseKdsConnec
           ws.close();
           setConnectionMode('rest');
           setLoading(false);
+          if (retryOnFailure) scheduleReconnect();
         }
       }, 5000);
     },

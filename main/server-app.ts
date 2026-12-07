@@ -730,7 +730,9 @@ export function startServerApp(): Promise<void> {
         }
         startReject = null;
         listeningServer.off('error', onError);
-        setServerAppPort(attemptedPort);
+        const address = listeningServer.address();
+        const boundPort = address && typeof address !== 'string' ? address.port : attemptedPort;
+        setServerAppPort(boundPort);
         console.log(
           `[Server App] HTTP server running on http://localhost:${getActiveServerAppPort()}`,
         );

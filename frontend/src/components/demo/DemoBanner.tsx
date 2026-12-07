@@ -133,6 +133,14 @@ export function DemoBanner() {
 
   const signInPage = pathname.startsWith('/auth');
   const hasPrinter = !NO_PRINTER_PATHS.some((path) => pathname.startsWith(path));
+  const [prevHasPrinter, setPrevHasPrinter] = useState(hasPrinter);
+  if (prevHasPrinter !== hasPrinter) {
+    setPrevHasPrinter(hasPrinter);
+    if (!hasPrinter && panel === 'prints') {
+      setPanel('closed');
+    }
+  }
+  const visiblePanel = panel === 'prints' && !hasPrinter ? 'closed' : panel;
 
   useEffect(() => {
     if (!demo || !hasPrinter) return;
@@ -156,10 +164,10 @@ export function DemoBanner() {
       <div className="pointer-events-auto flex max-w-full items-center gap-2 rounded-b-lg bg-fuchsia-700 px-3 py-0.5 text-xs font-semibold text-white shadow">
         <button
           type="button"
-          aria-expanded={panel === 'details'}
+          aria-expanded={visiblePanel === 'details'}
           title={tDemo('details')}
           className="truncate"
-          onClick={() => setPanel(panel === 'details' ? 'closed' : 'details')}
+          onClick={() => setPanel(visiblePanel === 'details' ? 'closed' : 'details')}
         >
           {tDemo('banner')}
         </button>
@@ -168,9 +176,9 @@ export function DemoBanner() {
             type="button"
             aria-label={tDemo('printer')}
             title={tDemo('printer')}
-            aria-expanded={panel === 'prints'}
+            aria-expanded={visiblePanel === 'prints'}
             onClick={() => {
-              const next = panel === 'prints' ? 'closed' : 'prints';
+              const next = visiblePanel === 'prints' ? 'closed' : 'prints';
               setPanel(next);
             }}
           >
@@ -178,20 +186,22 @@ export function DemoBanner() {
           </button>
         )}
       </div>
-      {signInPage && panel === 'closed' && (
+      {signInPage && visiblePanel === 'closed' && (
         <div className="pointer-events-auto rounded-lg border border-border bg-card px-3 py-1 text-xs text-foreground shadow">
           {signIn}
         </div>
       )}
-      {panel !== 'closed' && (
+      {visiblePanel !== 'closed' && (
         <div className="pointer-events-auto max-h-[70vh] w-full max-w-sm overflow-auto rounded-xl border border-border bg-popover p-3 text-sm text-popover-foreground shadow-lg">
           <div className="mb-2 flex items-center justify-between gap-2">
-            <h2 className="font-semibold">{tDemo(panel === 'prints' ? 'printer' : 'details')}</h2>
+            <h2 className="font-semibold">
+              {tDemo(visiblePanel === 'prints' ? 'printer' : 'details')}
+            </h2>
             <button type="button" aria-label={tCommon('close')} onClick={() => setPanel('closed')}>
               <X size={16} />
             </button>
           </div>
-          {panel === 'prints' ? <VirtualPrints /> : signIn}
+          {visiblePanel === 'prints' ? <VirtualPrints /> : signIn}
         </div>
       )}
     </div>

@@ -35,10 +35,12 @@ export class DemoControlError extends Error {
   }
 }
 
-let restart: (() => void) | null = null;
+export type DemoRestartHandler = (onFailure?: (error: unknown) => void) => void;
+
+let restart: DemoRestartHandler | null = null;
 
 /** The Electron main process supplies the restart; other hosts cannot switch modes. */
-export function setDemoRestartHandler(handler: (() => void) | null): void {
+export function setDemoRestartHandler(handler: DemoRestartHandler | null): void {
   restart = handler;
 }
 
@@ -46,7 +48,7 @@ function liveDirectory(): string {
   return realUserDataDirectory() ?? app.getPath('userData');
 }
 
-function requireRestart(): () => void {
+function requireRestart(): DemoRestartHandler {
   if (!restart) {
     throw new DemoControlError(
       'demo_unsupported',
@@ -86,11 +88,42 @@ export function demoStatus(): DemoStatus {
 
 type Actor = { id: string; name: string | null };
 
-function change(mutate: (marker: ModeMarker) => void): void {
-  const directory = liveDirectory();
-  const marker = readMarker(directory);
-  mutate(marker);
-  writeMarker(directory, marker);
+function changeAndRelaunch(
+  mutate: (marker: ModeMarker) => void,
+  relaunch: DemoRestartHandler,
+  directory: string = liveDirectory(),
+  onRollback?: () => void,
+): void {
+  const previousMarker = readMarker(directory);
+  const nextMarker: ModeMarker = {
+    ...previousMarker,
+    events: [...previousMarker.events],
+  };
+  let rolledBack = false;
+  const rollback = () => {
+    if (rolledBack) return;
+    rolledBack = true;
+    try {
+      writeMarker(directory, previousMarker);
+    } catch {
+      // Best-effort rollback so a failed relaunch never strands the marker.
+    }
+    try {
+      onRollback?.();
+    } catch {
+      // Best-effort rollback so a failed relaunch never leaves caller state locked.
+    }
+  };
+  try {
+    mutate(nextMarker);
+    writeMarker(directory, nextMarker);
+    relaunch(() => {
+      rollback();
+    });
+  } catch (error) {
+    rollback();
+    throw error;
+  }
 }
 
 export function enterDemo(options: { seed: DemoSeedKind; history: boolean }, actor: Actor): void {
@@ -117,17 +150,18 @@ export function enterDemo(options: { seed: DemoSeedKind; history: boolean }, act
   }
   const db = getDatabase();
   db.pragma('query_only = ON');
-  try {
-    change((marker) => {
+  changeAndRelaunch(
+    (marker) => {
       marker.mode = 'demo';
       marker.pending = null;
       marker.events.push(modeEvent('entered', 'live', actor));
-    });
-  } catch (error) {
-    db.pragma('query_only = OFF');
-    throw error;
-  }
-  relaunch();
+    },
+    relaunch,
+    directory,
+    () => {
+      db.pragma('query_only = OFF');
+    },
+  );
 }
 
 function requireDemo(): void {
@@ -138,21 +172,20 @@ function requireDemo(): void {
 export function exitDemo(actor: Actor): void {
   const relaunch = requireRestart();
   requireDemo();
-  change((marker) => {
+  changeAndRelaunch((marker) => {
     marker.mode = 'live';
+    marker.pending = null;
     marker.events.push(modeEvent('exited', 'demo', { name: actor.name }));
-  });
-  relaunch();
+  }, relaunch);
 }
 
 export function resetDemo(actor: Actor): void {
   const relaunch = requireRestart();
   requireDemo();
-  change((marker) => {
+  changeAndRelaunch((marker) => {
     marker.pending = 'reset';
     marker.events.push(modeEvent('reset', 'demo', { name: actor.name }));
-  });
-  relaunch();
+  }, relaunch);
 }
 
 /** Never touches the live database or its reset paths: only the demo directory is removed. */
@@ -166,13 +199,12 @@ export function deleteDemo(actor: Actor): { restarting: boolean } {
     return { restarting: false };
   }
   const relaunch = requireRestart();
-  change((marker) => {
+  changeAndRelaunch((marker) => {
     marker.mode = 'live';
     marker.pending = 'delete';
     marker.events.push(modeEvent('exited', 'demo', { name: actor.name }));
     marker.events.push(modeEvent('deleted', 'demo', { name: actor.name }));
-  });
-  relaunch();
+  }, relaunch);
   return { restarting: true };
 }
 

@@ -189,6 +189,35 @@ async function environmentSelection() {
   marker.writeMarker(base, { ...marker.defaultMarker(), mode: 'demo' });
   fallBackToLive(base);
   assertEqualOrThrow(marker.readMarker(base).mode, 'live', 'a failed demo start cannot loop');
+
+  // --live escape hatch must not wipe demo data if a stale pending reset was recorded.
+  current = base;
+  fs.mkdirSync(demo, { recursive: true });
+  fs.writeFileSync(path.join(demo, marker.DEMO_SEED_FILE), '{}');
+  fs.writeFileSync(path.join(demo, 'flo.db'), 'keep-me');
+  marker.writeMarker(base, { ...marker.defaultMarker(), mode: 'demo', pending: 'reset' });
+  assertEqualOrThrow(
+    applyStartupMode(fake, ['--live']).demo,
+    false,
+    '--live exits demo with stale pending reset',
+  );
+  assertEqualOrThrow(marker.readMarker(base).pending, null, 'stale pending reset is cleared');
+  assertEqualOrThrow(
+    fs.readFileSync(path.join(demo, 'flo.db'), 'utf8'),
+    'keep-me',
+    '--live does not wipe demo data when clearing stale pending reset',
+  );
+
+  // Stale pending reset while already in live mode clears pending without wiping demo data.
+  marker.writeMarker(base, { ...marker.defaultMarker(), mode: 'live', pending: 'reset' });
+  assertEqualOrThrow(applyStartupMode(fake, []).demo, false, 'live mode stays live');
+  assertEqualOrThrow(marker.readMarker(base).pending, null, 'live startup clears stale reset');
+  assertEqualOrThrow(
+    fs.readFileSync(path.join(demo, 'flo.db'), 'utf8'),
+    'keep-me',
+    'live startup preserves demo database when clearing stale reset',
+  );
+
   assertEqualOrThrow(
     modeSwitchArguments(['.', '--live', '--flag', '--keep'], ['--flag']).join(),
     '.,--keep',
@@ -667,8 +696,33 @@ async function session(seedKind: 'copy' | 'sample') {
     'demo has its own audit log',
   );
 
+  // Failed relaunches from demo mode must roll back mode.json across exit, reset, and delete.
+  const markerBeforeDemoRelaunchFailure = marker.readMarker(liveDir);
+  control.setDemoRestartHandler(() => {
+    throw new Error('relaunch unavailable in demo');
+  });
+  for (const endpoint of ['/api/demo/exit', '/api/demo/reset', '/api/demo/delete']) {
+    response = await asDemo('post', endpoint).send({});
+    assertEqualOrThrow(response.status, 500, `${endpoint} relaunch failure surfaces as 500`);
+    assertEqualOrThrow(
+      JSON.stringify(marker.readMarker(liveDir)),
+      JSON.stringify(markerBeforeDemoRelaunchFailure),
+      `${endpoint} rolls back mode.json when relaunch throws`,
+    );
+  }
+  control.setDemoRestartHandler(() => {
+    restarts += 1;
+  });
+
+  // If a pending reset exists when exitDemo runs, exiting to live must clear pending.
+  marker.writeMarker(liveDir, { ...marker.readMarker(liveDir), pending: 'reset' });
   response = await asDemo('post', '/api/demo/exit').send({});
   assertEqualOrThrow(response.status, 200, `exit demo: ${JSON.stringify(response.body)}`);
+  assertEqualOrThrow(
+    marker.readMarker(liveDir).pending,
+    null,
+    'exitDemo clears any pending reset flag',
+  );
   db_.closeDatabase();
   clearJWTSecretCache();
 
@@ -723,6 +777,74 @@ async function main() {
   assertEqualOrThrow(response.body.code, 'demo_not_active', 'exit means nothing in live');
   response = await asLive('get', '/api/demo/virtual-prints');
   assertEqualOrThrow(response.status, 404, 'there is no virtual printer in live');
+  // If relaunch throws during enterDemo, live DB must not remain stranded in query_only=ON or mode=demo.
+  control.setDemoRestartHandler(() => {
+    throw new Error('relaunch unavailable');
+  });
+  response = await asLive('post', '/api/demo/enter')
+    .set('x-master-pin', '4321')
+    .send({ seed: 'sample', confirm: true });
+  assertEqualOrThrow(response.status, 500, 'relaunch failure surfaces as 500');
+  assertEqualOrThrow(
+    db_.getDatabase().pragma('query_only', { simple: true }),
+    0,
+    'live DB query_only is restored when relaunch throws',
+  );
+  assertEqualOrThrow(
+    marker.readMarker(liveDir).mode,
+    'live',
+    'mode marker rolls back to live when relaunch throws',
+  );
+
+  // Delayed relaunch failure (matching main/index.ts setTimeout wrapper) must also roll back
+  // both mode marker and live DB query_only=OFF so the live store is never stranded read-only.
+  let delayedRestartSettled!: () => void;
+  const delayedRestartDone = new Promise<void>((resolve) => {
+    delayedRestartSettled = resolve;
+  });
+  control.setDemoRestartHandler((onFailure) => {
+    setTimeout(() => {
+      try {
+        throw new Error('delayed app.relaunch failed');
+      } catch (error) {
+        onFailure?.(error);
+      } finally {
+        delayedRestartSettled();
+      }
+    }, 10);
+  });
+  response = await asLive('post', '/api/demo/enter')
+    .set('x-master-pin', '4321')
+    .send({ seed: 'sample', confirm: true });
+  assertEqualOrThrow(response.status, 200, 'delayed relaunch schedules mode switch');
+  assertEqualOrThrow(
+    db_.getDatabase().pragma('query_only', { simple: true }),
+    1,
+    'live DB enters query_only while scheduled restart is pending',
+  );
+  await delayedRestartDone;
+  assertEqualOrThrow(
+    db_.getDatabase().pragma('query_only', { simple: true }),
+    0,
+    'live DB query_only is restored when delayed relaunch throws',
+  );
+  assertEqualOrThrow(
+    marker.readMarker(liveDir).mode,
+    'live',
+    'mode marker rolls back to live when delayed relaunch throws',
+  );
+  db_
+    .getDatabase()
+    .prepare(
+      `INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('demo_rollback_probe', 'ok', datetime('now'))`,
+    )
+    .run();
+  assertEqualOrThrow(
+    one(`SELECT value FROM settings WHERE key = 'demo_rollback_probe'`)?.value,
+    'ok',
+    'live DB accepts writes again after delayed relaunch rollback',
+  );
+
   control.setDemoRestartHandler(null);
   response = await asLive('post', '/api/demo/enter')
     .set('x-master-pin', '4321')

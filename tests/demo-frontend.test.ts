@@ -162,6 +162,10 @@ async function run(): Promise<void> {
   await testPrintViaBrowserPopupCleanup();
   await testWebPrintAndPrintTestErrorToasts();
   await testDemoSettingsTabResetOnDelete();
+  await testDemoBannerUnmountsVirtualPrintsOnNoPrinterRoute();
+  await testTourHostStrictModeAndCleanup();
+  await testServerStandaloneLogoutClearsSessionImmediately();
+  await testServerStandaloneLogoutDuringInFlightSend();
   await testWebhooksCardDeliveryLogRefreshAndReplay();
   await testProductsBulkRemovalSearchScoping();
 }
@@ -311,7 +315,7 @@ function createTestDom() {
       open: false,
       defaultValue: '',
       defaultChecked: false,
-      type: '',
+      type: tagName.toUpperCase() === 'INPUT' ? 'text' : '',
       name: '',
       className: '',
       selectedIndex: 0,
@@ -1530,6 +1534,994 @@ async function testProductsBulkRemovalSearchScoping(): Promise<void> {
     },
   );
   delete require.cache[productsPagePath];
+}
+
+async function testDemoBannerUnmountsVirtualPrintsOnNoPrinterRoute(): Promise<void> {
+  const bannerPath = path.resolve(FRONTEND_SRC, 'components/demo/DemoBanner.tsx');
+  delete require.cache[bannerPath];
+  let currentPath = '/pos';
+  let virtualPrintFetches = 0;
+
+  await withReactTestEnv(
+    (request) => {
+      if (request === 'next/navigation') return { usePathname: () => currentPath };
+      if (request === 'use-intl') return { useTranslations: () => (k: string) => k };
+      if (request === '@/lib/demo') {
+        return {
+          isDemoMode: () => true,
+          loadDemoMode: async () => true,
+        };
+      }
+      if (request === '@/lib/api') {
+        return {
+          __esModule: true,
+          default: {
+            get: async (url: string) => {
+              if (url === '/demo/virtual-prints') virtualPrintFetches += 1;
+              return { data: { prints: [] } };
+            },
+          },
+        };
+      }
+      if (request === '@/lib/download') return { downloadBlob: () => {} };
+      if (request === '@/lib/onboarding') {
+        return {
+          ONBOARDING_EVENT_DEMO_OPEN_PRINTS: 'flo:demo-open-prints',
+          dispatchDemoOnboardingSignal: () => {},
+        };
+      }
+      return undefined;
+    },
+    async ({ React, createRoot, doc, container, win }) => {
+      doc.head = doc.createElement('head');
+      doc.title = 'FloCafe';
+      doc.documentElement.dataset = {};
+      win.setInterval = () => 1;
+      win.clearInterval = () => {};
+      const prevMutationObserver = (globalThis as any).MutationObserver;
+      (globalThis as any).MutationObserver = class {
+        observe() {}
+        disconnect() {}
+      };
+      try {
+        const { DemoBanner } = require(bannerPath);
+        const root = createRoot(container);
+        await React.act(async () => {
+          root.render(React.createElement(DemoBanner));
+          await Promise.resolve();
+        });
+        const printerBtn = findNodes(
+          container,
+          (node) => node.tagName === 'BUTTON' && node.getAttribute('aria-label') === 'printer',
+        )[0];
+        assert.ok(printerBtn, 'printer toggle button rendered on /pos');
+        await React.act(async () => {
+          printerBtn.dispatchEvent({ type: 'click', bubbles: true, target: printerBtn });
+          await Promise.resolve();
+        });
+        assert.equal(virtualPrintFetches, 1, 'VirtualPrints fetches when opened on /pos');
+
+        // Navigate to /auth (NO_PRINTER_PATHS): VirtualPrints panel must close/unmount.
+        currentPath = '/auth';
+        await React.act(async () => {
+          root.render(React.createElement(DemoBanner));
+          await Promise.resolve();
+        });
+        const headings = findNodes(container, (node) => node.tagName === 'H2');
+        assert.equal(
+          headings.some((h) => h.textContent === 'printer'),
+          false,
+          'VirtualPrints panel is not shown on /auth (non-printer route)',
+        );
+
+        // Return to /pos: VirtualPrints panel must stay closed and not resume polling spontaneously.
+        currentPath = '/pos';
+        await React.act(async () => {
+          root.render(React.createElement(DemoBanner));
+          await Promise.resolve();
+        });
+        const headingsBack = findNodes(container, (node) => node.tagName === 'H2');
+        assert.equal(
+          headingsBack.some((h) => h.textContent === 'printer'),
+          false,
+          'VirtualPrints panel stays closed after returning from /auth to /pos',
+        );
+        assert.equal(
+          virtualPrintFetches,
+          1,
+          'VirtualPrints does not re-fetch when returning from /auth to /pos',
+        );
+        await React.act(async () => {
+          root.unmount();
+        });
+        console.log('✓ DemoBanner closes VirtualPrints when leaving printer-allowed routes');
+      } finally {
+        if (prevMutationObserver === undefined) delete (globalThis as any).MutationObserver;
+        else (globalThis as any).MutationObserver = prevMutationObserver;
+      }
+    },
+  );
+  delete require.cache[bannerPath];
+}
+
+async function testTourHostStrictModeAndCleanup(): Promise<void> {
+  const tourHostPath = path.resolve(FRONTEND_SRC, 'components/tour/TourHost.tsx');
+  const enginePath = path.resolve(FRONTEND_SRC, 'lib/tour/engine.ts');
+  delete require.cache[tourHostPath];
+  delete require.cache[enginePath];
+
+  const prevHTMLElement = (globalThis as any).HTMLElement;
+  const prevMouseEvent = (globalThis as any).MouseEvent;
+  const prevDOMRect = (globalThis as any).DOMRect;
+  const prevRAF = (globalThis as any).requestAnimationFrame;
+  const prevCAF = (globalThis as any).cancelAnimationFrame;
+
+  class FakeHTMLElement {
+    readonly id: string;
+    clicks = 0;
+    mousedowns = 0;
+    constructor(id: string) {
+      this.id = id;
+    }
+    getClientRects() {
+      return [{ top: 10, left: 10, width: 100, height: 40 }];
+    }
+    getBoundingClientRect() {
+      return { top: 10, left: 10, bottom: 50, right: 110, width: 100, height: 40 };
+    }
+    scrollIntoView() {}
+    hasAttribute(_name: string) {
+      return false;
+    }
+    getAttribute(_name: string) {
+      return null;
+    }
+    dispatchEvent(event: { type?: string }) {
+      if (event?.type === 'mousedown') this.mousedowns += 1;
+      return true;
+    }
+    click() {
+      this.clicks += 1;
+    }
+  }
+
+  const after1 = new FakeHTMLElement('after-1');
+  const after2 = new FakeHTMLElement('after-2');
+  const afterB1 = new FakeHTMLElement('after-b1');
+  const tourTargets = new Map<string, FakeHTMLElement>([
+    ['after-1', after1],
+    ['after-2', after2],
+    ['after-b1', afterB1],
+  ]);
+
+  const resolveCalls: Array<{ demo: boolean; mode: string }> = [];
+  const writeProgressCalls: Array<{
+    userId: string;
+    tourId: string;
+    stepId: string | null;
+    demo: boolean;
+  }> = [];
+
+  const tours: Record<string, any> = {
+    'tour-a': {
+      id: 'tour-a',
+      title: 'Tour A',
+      steps: [
+        { id: 'step-1', title: 'Step 1', body: 'Body 1', after: ['after-1'] },
+        { id: 'step-2', title: 'Step 2', body: 'Body 2', after: ['after-2'] },
+      ],
+    },
+    'tour-b': {
+      id: 'tour-b',
+      title: 'Tour B',
+      steps: [{ id: 'step-b1', title: 'Step B1', body: 'Body B1', after: ['after-b1'] }],
+    },
+  };
+
+  let realEngine: typeof import('../frontend/src/lib/tour/engine') | null = null;
+  let capturedPopoverOpen = false;
+
+  await withReactTestEnv(
+    (request) => {
+      if (request === 'next/navigation') {
+        return { usePathname: () => '/pos', useRouter: () => ({ push: () => {} }) };
+      }
+      if (request === 'use-intl') return { useTranslations: () => (k: string) => k };
+      if (request === 'radix-ui') {
+        const React = frontendRequire('react') as typeof import('react');
+        return {
+          Popover: {
+            Root: ({ open, children }: any) => {
+              capturedPopoverOpen = Boolean(open);
+              return open
+                ? React.createElement('div', { 'data-mock-popover': 'open' }, children)
+                : null;
+            },
+            Anchor: ({ children }: any) => children,
+            Portal: ({ children }: any) => children,
+            Content: ({
+              children,
+              'aria-label': ariaLabel,
+              'data-tour': dataTour,
+              onKeyDown,
+            }: any) =>
+              React.createElement(
+                'div',
+                { 'aria-label': ariaLabel, 'data-tour': dataTour, onKeyDown },
+                children,
+              ),
+          },
+        };
+      }
+      if (request === '@/store/auth') {
+        const state = {
+          user: { id: 'u-1', name: 'Owner' },
+          currentTenant: { id: 1, role: 'staff' },
+        };
+        const hook: any = (sel?: (s: typeof state) => unknown) => (sel ? sel(state) : state);
+        hook.getState = () => state;
+        return { useAuthStore: hook };
+      }
+      if (request === '@/store/pos-settings') {
+        const state = { tablesRequired: true, kdsEnabled: true, whatsappEnabled: false };
+        return {
+          usePosSettingsStore: (sel?: (s: typeof state) => unknown) => (sel ? sel(state) : state),
+        };
+      }
+      if (request === '@/lib/permissions') return { tenantCan: () => true };
+      if (request === '@/lib/demo') return { isDemoMode: () => true };
+      if (request === '@/lib/onboarding') return { canUseOnboardingForTenant: () => false };
+      if (request === '@/hooks/usePosKeyboardShortcuts') return { isTypingTarget: () => false };
+      if (request === '@/lib/utils') return { normalizePathname: (p: string) => p };
+      if (request === './TourHelpButton') return { TourHelpButton: () => null };
+      if (request === '@/lib/tour/tours') {
+        return {
+          getTour: (id: string) => tours[id],
+          FULL_TOUR_ID: 'tour-a',
+          PRACTICE_SKIP_LABEL: 'Skip practice',
+        };
+      }
+      if (request === '@/lib/tour/engine') {
+        if (!realEngine) {
+          realEngine = require(enginePath) as typeof import('../frontend/src/lib/tour/engine');
+        }
+        return {
+          ...realEngine,
+          resolveSteps: (tour: any, ctx: any, mode: any) => {
+            resolveCalls.push({ demo: ctx.demo, mode });
+            return realEngine!.resolveSteps(tour, ctx, mode);
+          },
+          writeProgress: (userId: string, tourId: string, stepId: string | null, demo: boolean) => {
+            writeProgressCalls.push({ userId, tourId, stepId, demo });
+            return realEngine!.writeProgress(userId, tourId, stepId, demo);
+          },
+        };
+      }
+      return undefined;
+    },
+    async ({ React, createRoot, doc, container, win }) => {
+      (globalThis as any).HTMLElement = FakeHTMLElement;
+      (globalThis as any).MouseEvent = class {
+        type: string;
+        constructor(type: string) {
+          this.type = type;
+        }
+      };
+      (globalThis as any).DOMRect = {
+        fromRect: (r: any) => ({ ...r, bottom: r.y + r.height, right: r.x + r.width }),
+      };
+      (globalThis as any).requestAnimationFrame = () => 1;
+      (globalThis as any).cancelAnimationFrame = () => {};
+      win.innerWidth = 1024;
+      win.innerHeight = 768;
+      win.setInterval = () => 1;
+      win.clearInterval = () => {};
+      win.requestAnimationFrame = (globalThis as any).requestAnimationFrame;
+      win.cancelAnimationFrame = (globalThis as any).cancelAnimationFrame;
+      doc.querySelectorAll = (selector: string) => {
+        const match = selector.match(/^\[data-tour="([^"]+)"\]$/);
+        if (match && tourTargets.has(match[1])) return [tourTargets.get(match[1])];
+        return [];
+      };
+      doc.querySelector = (selector: string) => doc.querySelectorAll(selector)[0] ?? null;
+      win.dispatchEvent = (evt: any) => {
+        for (const fn of [...(doc._listeners.get(evt.type) ?? [])]) fn(evt);
+        return true;
+      };
+
+      storage.delete('flo-tour-progress:demo:u-1:tour-a');
+      storage.delete('flo-tour-progress:demo:u-1:tour-b');
+
+      try {
+        const { TourHost } = require(tourHostPath);
+        const root = createRoot(container);
+        await React.act(async () => {
+          root.render(React.createElement(React.StrictMode, null, React.createElement(TourHost)));
+        });
+
+        const dispatchStart = async (id: string, mode: 'explain' | 'practice' = 'explain') => {
+          await React.act(async () => {
+            win.dispatchEvent({ type: 'flo:start-tour', detail: { id, mode } });
+          });
+          await React.act(async () => {
+            await new Promise((r) => setTimeout(r, 10));
+          });
+        };
+
+        await dispatchStart('tour-a', 'practice');
+        assert.deepEqual(
+          resolveCalls,
+          [{ demo: true, mode: 'practice' }],
+          'TourHost passes live demo context into resolveSteps and enables practice in demo mode',
+        );
+        assert.equal(capturedPopoverOpen, true, 'TourHost opens popover for step 1');
+        assert.ok(container.textContent.includes('Step 1'), 'TourHost renders step 1 title');
+
+        // Advance step 1 -> step 2 under StrictMode: after-1 activates exactly once.
+        const nextBtn = findNodes(
+          container,
+          (n) => n.tagName === 'BUTTON' && n.textContent.trim() === 'next',
+        )[0];
+        assert.ok(nextBtn, 'Next button rendered on step 1');
+        await React.act(async () => {
+          nextBtn.dispatchEvent({ type: 'click', bubbles: true, target: nextBtn });
+        });
+        await React.act(async () => {
+          await new Promise((r) => setTimeout(r, 10));
+        });
+        assert.equal(after1.clicks, 1, 'StrictMode advance runs step 1 after-cleanup exactly once');
+        assert.equal(after1.mousedowns, 1, 'StrictMode advance fires mousedown once on after-1');
+        assert.ok(container.textContent.includes('Step 2'), 'TourHost advances to step 2');
+
+        // Start a second tour while tour-a is active: prior step's after-2 cleanup runs once.
+        await dispatchStart('tour-b', 'explain');
+        assert.equal(after2.clicks, 1, 'Starting a new tour runs prior tour after-cleanup once');
+        assert.ok(container.textContent.includes('Step B1'), 'TourHost switches to tour-b');
+
+        // Finish tour-b: after-b1 runs once and writeProgress(null) runs once.
+        const writeCountBeforeStop = writeProgressCalls.length;
+        const doneBtn = findNodes(
+          container,
+          (n) => n.tagName === 'BUTTON' && n.textContent.trim() === 'done',
+        )[0];
+        assert.ok(doneBtn, 'Done button rendered on final step');
+        await React.act(async () => {
+          doneBtn.dispatchEvent({ type: 'click', bubbles: true, target: doneBtn });
+        });
+        assert.equal(afterB1.clicks, 1, 'StrictMode stop runs final step after-cleanup once');
+        const stopWrites = writeProgressCalls.slice(writeCountBeforeStop);
+        assert.deepEqual(
+          stopWrites,
+          [{ userId: 'u-1', tourId: 'tour-b', stepId: null, demo: true }],
+          'StrictMode stop records completion progress exactly once with demo=true',
+        );
+        assert.equal(
+          storage.has('flo-tour-progress:demo:u-1:tour-b'),
+          false,
+          'finished tour clears saved demo progress',
+        );
+
+        // Starting tour-b again and advancing past end via ArrowRight also cleans up once.
+        await dispatchStart('tour-b', 'explain');
+        const writeCountBeforeArrowEnd = writeProgressCalls.length;
+        await React.act(async () => {
+          win.dispatchEvent({
+            type: 'keydown',
+            key: 'ArrowRight',
+            target: null,
+            preventDefault() {},
+            stopImmediatePropagation() {},
+          });
+        });
+        assert.equal(afterB1.clicks, 2, 'StrictMode go() past end runs after-cleanup once');
+        assert.deepEqual(
+          writeProgressCalls.slice(writeCountBeforeArrowEnd),
+          [{ userId: 'u-1', tourId: 'tour-b', stepId: null, demo: true }],
+          'StrictMode go() past end clears progress exactly once',
+        );
+
+        await React.act(async () => {
+          root.unmount();
+        });
+        console.log(
+          '✓ TourHost runs cleanup/progress once in StrictMode and preserves demo context',
+        );
+      } finally {
+        if (prevHTMLElement === undefined) delete (globalThis as any).HTMLElement;
+        else (globalThis as any).HTMLElement = prevHTMLElement;
+        if (prevMouseEvent === undefined) delete (globalThis as any).MouseEvent;
+        else (globalThis as any).MouseEvent = prevMouseEvent;
+        if (prevDOMRect === undefined) delete (globalThis as any).DOMRect;
+        else (globalThis as any).DOMRect = prevDOMRect;
+        if (prevRAF === undefined) delete (globalThis as any).requestAnimationFrame;
+        else (globalThis as any).requestAnimationFrame = prevRAF;
+        if (prevCAF === undefined) delete (globalThis as any).cancelAnimationFrame;
+        else (globalThis as any).cancelAnimationFrame = prevCAF;
+      }
+    },
+  );
+  delete require.cache[tourHostPath];
+  delete require.cache[enginePath];
+}
+
+async function testServerStandaloneLogoutClearsSessionImmediately(): Promise<void> {
+  const serverPagePath = path.resolve(FRONTEND_SRC, 'app/server-standalone/page.tsx');
+  delete require.cache[serverPagePath];
+
+  const TOKEN_KEY = 'flocafe:server-app-token';
+  const serverUser = {
+    id: 'srv-1',
+    name: 'Server One',
+    email: 'server1@cafe.test',
+    role: 'server',
+    permission_ids: ['orders.create', 'orders.view', 'tables.view'],
+  };
+  const sampleProduct = {
+    id: 'prod-latte',
+    name: 'Oat Latte',
+    price: 5.5,
+    category_id: 'cat-1',
+    is_active: true,
+    has_variants: false,
+    addons: [],
+  };
+  const sampleTable = { id: 'tbl-1', name: 'Table 1', number: '1', status: 'available' };
+
+  const logoutRequests: Array<{ authHeader?: string }> = [];
+  let resolveLogout!: () => void;
+
+  const mockApi = {
+    interceptors: {
+      request: { use: () => 0 },
+      response: { use: () => 0 },
+    },
+    get: async (url: string) => {
+      if (url === '/api/server-app/info') {
+        return {
+          data: {
+            country: 'US',
+            currency: 'USD',
+            currency_symbol: '$',
+            currency_position: 'prefix',
+            currency_fraction_digits: 2,
+          },
+        };
+      }
+      if (url === '/api/auth/me') return { data: { user: serverUser } };
+      if (url === '/api/auth/pin-users') return { data: { users: [] } };
+      if (url === '/api/settings/auto_lock_minutes') return { data: { setting: { value: '0' } } };
+      if (url === '/api/categories') {
+        return { data: { categories: [{ id: 'cat-1', name: 'Coffee', is_active: true }] } };
+      }
+      if (url === '/api/products') return { data: { products: [sampleProduct] } };
+      if (url === '/api/tables') return { data: { tables: [sampleTable] } };
+      if (url.startsWith('/api/tables/') && url.endsWith('/order')) {
+        return { data: { order: null } };
+      }
+      return { data: {} };
+    },
+    post: (url: string, _body?: unknown, config?: { headers?: Record<string, string> }) => {
+      if (url === '/api/auth/logout') {
+        logoutRequests.push({ authHeader: config?.headers?.Authorization });
+        return new Promise((resolve) => {
+          resolveLogout = () => resolve({ data: { success: true } });
+        });
+      }
+      if (url === '/api/auth/login') {
+        return Promise.resolve({
+          data: { access_token: 'tok-server-2', user: serverUser },
+        });
+      }
+      return Promise.resolve({ data: {} });
+    },
+  };
+
+  const React = frontendRequire('react') as typeof import('react');
+  const stableT = (k: string) => k;
+  await withReactTestEnv(
+    (request) => {
+      if (request === 'axios') {
+        return { __esModule: true, default: { create: () => mockApi } };
+      }
+      if (request === 'react-hot-toast') {
+        const toastFn = Object.assign(() => {}, { success: () => {}, error: () => {} });
+        return { __esModule: true, default: toastFn, toast: toastFn };
+      }
+      if (request === 'use-intl') return { useTranslations: () => stableT };
+      if (request === '@/lib/i18n') return { useSyncServerLanguage: () => {} };
+      if (request === '@/components/ui/drawer') {
+        return {
+          Drawer: ({ children }: any) => React.createElement('div', null, children),
+          DrawerContent: ({ children }: any) => React.createElement('div', null, children),
+          DrawerTrigger: ({ children }: any) => children,
+        };
+      }
+      if (request === '@/components/layout/Ltr') {
+        return { Ltr: ({ children }: any) => React.createElement('span', null, children) };
+      }
+      if (request === '@/components/pos/ProductGrid') {
+        return {
+          __esModule: true,
+          default: ({ products, onProductClick }: any) =>
+            React.createElement(
+              'div',
+              null,
+              (products || []).map((p: any) =>
+                React.createElement(
+                  'button',
+                  {
+                    key: p.id,
+                    type: 'button',
+                    'data-testid': `mock-add-${p.id}`,
+                    onClick: () => onProductClick(p, 1),
+                  },
+                  `Add ${p.name}`,
+                ),
+              ),
+            ),
+        };
+      }
+      if (request === '@/components/pos/AddonModal')
+        return { __esModule: true, default: () => null };
+      if (request === '@/components/tables/MoveTableModal') {
+        return { __esModule: true, default: () => null };
+      }
+      if (request === '@/components/auth/AccountCredentialsDialog') {
+        return { AccountCredentialsDialog: () => null };
+      }
+      if (request === '@/components/sound/SoundAlertCenter')
+        return { SoundAlertCenter: () => null };
+      if (request === '@/lib/sound/client') return { soundTransport: () => ({}) };
+      return undefined;
+    },
+    async ({ React, createRoot, container, win }) => {
+      win.setInterval = () => 1;
+      win.clearInterval = () => {};
+      storage.set(TOKEN_KEY, 'tok-server-1');
+
+      const ServerStandalonePage = require(serverPagePath).default;
+      const root = createRoot(container);
+      await React.act(async () => {
+        root.render(React.createElement(ServerStandalonePage));
+        await new Promise((r) => setTimeout(r, 20));
+      });
+
+      // Populate unsent draft item, customer name, and order notes.
+      const addLatteBtn = findNodes(
+        container,
+        (n) => n.tagName === 'BUTTON' && n.getAttribute('data-testid') === 'mock-add-prod-latte',
+      )[0];
+      assert.ok(addLatteBtn, 'ProductGrid renders product button for signed-in server');
+      await React.act(async () => {
+        addLatteBtn.dispatchEvent({ type: 'click', bubbles: true, target: addLatteBtn });
+      });
+      assert.ok(
+        container.textContent.includes('Oat Latte'),
+        'unsent draft item appears in ticket panel',
+      );
+
+      const customerInput = findNodes(
+        container,
+        (n) => n.tagName === 'INPUT' && n.getAttribute('placeholder') === 'customerNamePlaceholder',
+      )[0];
+      const notesInput = findNodes(
+        container,
+        (n) =>
+          n.tagName === 'TEXTAREA' && n.getAttribute('placeholder') === 'orderNotesPlaceholder',
+      )[0];
+      assert.ok(customerInput && notesInput, 'customer name and order notes fields rendered');
+      await React.act(async () => {
+        customerInput.value = 'Alice';
+        customerInput.dispatchEvent({ type: 'input', bubbles: true, target: customerInput });
+        notesInput.value = 'Extra hot';
+        notesInput.dispatchEvent({ type: 'input', bubbles: true, target: notesInput });
+      });
+      assert.equal(customerInput.value, 'Alice');
+      assert.equal(notesInput.value, 'Extra hot');
+
+      // Click Logout while /api/auth/logout stays unresolved: token and UI must clear immediately.
+      const logoutBtn = findNodes(
+        container,
+        (n) => n.tagName === 'BUTTON' && n.getAttribute('aria-label') === 'logout',
+      )[0];
+      assert.ok(logoutBtn, 'logout button rendered');
+      await React.act(async () => {
+        logoutBtn.dispatchEvent({ type: 'click', bubbles: true, target: logoutBtn });
+        await Promise.resolve();
+      });
+
+      assert.equal(
+        storage.get(TOKEN_KEY),
+        undefined,
+        'manual logout clears local token immediately before server responds',
+      );
+      assert.equal(
+        findNodes(
+          container,
+          (n) => n.tagName === 'BUTTON' && n.getAttribute('aria-label') === 'logout',
+        ).length,
+        0,
+        'manual logout exits workspace immediately while /api/auth/logout is still pending',
+      );
+      assert.deepEqual(
+        logoutRequests,
+        [{ authHeader: 'Bearer tok-server-1' }],
+        'manual logout posts captured Bearer token to /api/auth/logout',
+      );
+
+      // Sign in again (same user) and verify prior draft, customer name, and notes are completely clean.
+      await React.act(async () => {
+        await new Promise((r) => setTimeout(r, 10));
+      });
+      const emailInput = findNodes(
+        container,
+        (n) => n.tagName === 'INPUT' && n.getAttribute('placeholder') === 'emailPlaceholder',
+      )[0];
+      const passwordInput = findNodes(
+        container,
+        (n) => n.tagName === 'INPUT' && n.getAttribute('placeholder') === 'password',
+      )[0];
+      const loginForm = findNodes(container, (n) => n.tagName === 'FORM')[0];
+      assert.ok(
+        emailInput && passwordInput && loginForm,
+        'sign-in form rendered immediately after logout',
+      );
+
+      await React.act(async () => {
+        emailInput.value = 'server1@cafe.test';
+        emailInput.dispatchEvent({ type: 'input', bubbles: true, target: emailInput });
+        passwordInput.value = 'secret';
+        passwordInput.dispatchEvent({ type: 'input', bubbles: true, target: passwordInput });
+      });
+      await React.act(async () => {
+        loginForm.dispatchEvent({ type: 'submit', bubbles: true, target: loginForm });
+        await new Promise((r) => setTimeout(r, 20));
+      });
+
+      resolveLogout();
+      await React.act(async () => {
+        await Promise.resolve();
+      });
+
+      assert.equal(storage.get(TOKEN_KEY), 'tok-server-2', 'subsequent login stores fresh token');
+      const customerInputAfter = findNodes(
+        container,
+        (n) => n.tagName === 'INPUT' && n.getAttribute('placeholder') === 'customerNamePlaceholder',
+      )[0];
+      assert.ok(customerInputAfter, 'workspace re-rendered after re-login');
+      assert.equal(
+        customerInputAfter.value,
+        '',
+        'subsequent login starts with clean customer name after manual logout',
+      );
+      assert.ok(
+        container.textContent.includes('emptyDraft'),
+        'subsequent login starts with an empty draft cart',
+      );
+      assert.equal(
+        findNodes(
+          container,
+          (n) =>
+            n.tagName === 'TEXTAREA' && n.getAttribute('placeholder') === 'orderNotesPlaceholder',
+        ).length,
+        0,
+        'order notes field is hidden while draft cart is empty',
+      );
+
+      // Adding a new draft item reveals the notes field and proves prior order notes were cleared.
+      const addLatteAgainBtn = findNodes(
+        container,
+        (n) => n.tagName === 'BUTTON' && n.getAttribute('data-testid') === 'mock-add-prod-latte',
+      )[0];
+      assert.ok(addLatteAgainBtn, 'ProductGrid renders product button after re-login');
+      await React.act(async () => {
+        addLatteAgainBtn.dispatchEvent({ type: 'click', bubbles: true, target: addLatteAgainBtn });
+      });
+      const notesInputAfterAdd = findNodes(
+        container,
+        (n) =>
+          n.tagName === 'TEXTAREA' && n.getAttribute('placeholder') === 'orderNotesPlaceholder',
+      )[0];
+      assert.ok(notesInputAfterAdd, 'order notes field renders when adding an item after re-login');
+      assert.equal(
+        notesInputAfterAdd.value,
+        '',
+        'subsequent login starts with clean order notes after manual logout',
+      );
+
+      await React.act(async () => {
+        root.unmount();
+      });
+      storage.delete(TOKEN_KEY);
+      console.log(
+        '✓ ServerStandalonePage manual logout clears session and draft state immediately',
+      );
+    },
+  );
+  delete require.cache[serverPagePath];
+}
+
+async function testServerStandaloneLogoutDuringInFlightSend(): Promise<void> {
+  const serverPagePath = path.resolve(process.cwd(), 'frontend/src/app/server-standalone/page.tsx');
+  delete require.cache[serverPagePath];
+
+  const TOKEN_KEY = 'flocafe:server-app-token';
+  const server1 = {
+    id: 'srv-1',
+    name: 'Server One',
+    email: 'server1@cafe.test',
+    role: 'server',
+  };
+  const server2 = {
+    id: 'srv-2',
+    name: 'Server Two',
+    email: 'server2@cafe.test',
+    role: 'server',
+  };
+  const sampleProduct = {
+    id: 'prod-latte',
+    name: 'Oat Latte',
+    price: 5.5,
+    category_id: 'cat-1',
+    is_active: true,
+    is_available: true,
+    variants: [],
+  };
+  const sampleTable = { id: 'tbl-1', name: 'Table 1', number: '1', status: 'available' };
+
+  const orderPostResolvers: Array<(value: unknown) => void> = [];
+  let workspaceTableLoads = 0;
+
+  const mockApi = {
+    interceptors: {
+      request: { use: () => 0 },
+      response: { use: () => 0 },
+    },
+    get: async (url: string) => {
+      if (url === '/api/server-app/info') {
+        return {
+          data: {
+            country: 'US',
+            currency: 'USD',
+            currency_symbol: '$',
+            currency_position: 'prefix',
+            currency_fraction_digits: 2,
+          },
+        };
+      }
+      if (url === '/api/auth/me') return { data: { user: server1 } };
+      if (url === '/api/auth/pin-users') return { data: { users: [] } };
+      if (url === '/api/settings/auto_lock_minutes') return { data: { setting: { value: '0' } } };
+      if (url === '/api/categories') {
+        return { data: { categories: [{ id: 'cat-1', name: 'Coffee', is_active: true }] } };
+      }
+      if (url === '/api/products') return { data: { products: [sampleProduct] } };
+      if (url === '/api/tables') {
+        workspaceTableLoads += 1;
+        return { data: { tables: [sampleTable] } };
+      }
+      if (url === '/api/orders') return { data: { orders: [] } };
+      return { data: {} };
+    },
+    post: (url: string) => {
+      if (url === '/api/auth/logout') {
+        return Promise.resolve({ data: { success: true } });
+      }
+      if (url === '/api/auth/login') {
+        return Promise.resolve({
+          data: { access_token: 'tok-server-2', user: server2 },
+        });
+      }
+      if (url === '/api/orders') {
+        return new Promise((resolve) => {
+          orderPostResolvers.push(resolve);
+        });
+      }
+      return Promise.resolve({ data: {} });
+    },
+  };
+
+  const React = frontendRequire('react') as typeof import('react');
+  const stableT = (k: string) => k;
+  await withReactTestEnv(
+    (request) => {
+      if (request === 'axios') {
+        return { __esModule: true, default: { create: () => mockApi } };
+      }
+      if (request === 'react-hot-toast') {
+        const toastFn = Object.assign(() => {}, { success: () => {}, error: () => {} });
+        return { __esModule: true, default: toastFn, toast: toastFn };
+      }
+      if (request === 'use-intl') return { useTranslations: () => stableT };
+      if (request === '@/lib/i18n') return { useSyncServerLanguage: () => {} };
+      if (request === '@/components/ui/drawer') {
+        return {
+          Drawer: ({ children }: any) => React.createElement('div', null, children),
+          DrawerContent: ({ children }: any) => React.createElement('div', null, children),
+          DrawerTrigger: ({ children }: any) => children,
+        };
+      }
+      if (request === '@/components/layout/Ltr') {
+        return { Ltr: ({ children }: any) => React.createElement('span', null, children) };
+      }
+      if (request === '@/components/pos/ProductGrid') {
+        return {
+          __esModule: true,
+          default: ({ products, onProductClick }: any) =>
+            React.createElement(
+              'div',
+              null,
+              (products || []).map((p: any) =>
+                React.createElement(
+                  'button',
+                  {
+                    key: p.id,
+                    type: 'button',
+                    'data-testid': `mock-add-${p.id}`,
+                    onClick: () => onProductClick(p, 1),
+                  },
+                  `Add ${p.name}`,
+                ),
+              ),
+            ),
+        };
+      }
+      if (request === '@/components/pos/AddonModal')
+        return { __esModule: true, default: () => null };
+      if (request === '@/components/tables/MoveTableModal') {
+        return { __esModule: true, default: () => null };
+      }
+      if (request === '@/components/auth/AccountCredentialsDialog') {
+        return { AccountCredentialsDialog: () => null };
+      }
+      if (request === '@/components/sound/SoundAlertCenter')
+        return { SoundAlertCenter: () => null };
+      if (request === '@/lib/sound/client') return { soundTransport: () => ({}) };
+      return undefined;
+    },
+    async ({ React, createRoot, container, win }) => {
+      win.setInterval = () => 1;
+      win.clearInterval = () => {};
+      storage.set(TOKEN_KEY, 'tok-server-1');
+
+      const findSendButton = () =>
+        findNodes(
+          container,
+          (n) =>
+            n.tagName === 'BUTTON' &&
+            (n.textContent.includes('sendToKitchen') || n.textContent.includes('sending')),
+        )[0];
+
+      const ServerStandalonePage = require(serverPagePath).default;
+      const root = createRoot(container);
+      await React.act(async () => {
+        root.render(React.createElement(ServerStandalonePage));
+        await new Promise((r) => setTimeout(r, 25));
+      });
+
+      // Server 1 adds an item and initiates an order send that stays in flight.
+      const addBtn1 = findNodes(
+        container,
+        (n) => n.tagName === 'BUTTON' && n.getAttribute('data-testid') === 'mock-add-prod-latte',
+      )[0];
+      assert.ok(addBtn1, 'Server 1 workspace renders product button');
+      await React.act(async () => {
+        addBtn1.dispatchEvent({ type: 'click', bubbles: true, target: addBtn1 });
+      });
+
+      const sendBtn1 = findSendButton();
+      assert.ok(sendBtn1, 'Server 1 send button rendered');
+      assert.equal(sendBtn1.disabled, false, 'Server 1 send button enabled before sending');
+      await React.act(async () => {
+        sendBtn1.dispatchEvent({ type: 'click', bubbles: true, target: sendBtn1 });
+        await new Promise((r) => setTimeout(r, 10));
+      });
+      assert.equal(orderPostResolvers.length, 1, 'Server 1 POST /api/orders is in flight');
+      assert.equal(
+        findSendButton()?.disabled,
+        true,
+        'send button is disabled while send is in flight',
+      );
+
+      // Server 1 logs out while POST /api/orders is still unresolved.
+      const logoutBtn = findNodes(
+        container,
+        (n) => n.tagName === 'BUTTON' && n.getAttribute('aria-label') === 'logout',
+      )[0];
+      assert.ok(logoutBtn, 'logout button rendered');
+      const loadsBeforeRelogin = workspaceTableLoads;
+      await React.act(async () => {
+        logoutBtn.dispatchEvent({ type: 'click', bubbles: true, target: logoutBtn });
+        await new Promise((r) => setTimeout(r, 15));
+      });
+
+      // Server 2 signs in before Server 1's send settles.
+      const emailInput = findNodes(
+        container,
+        (n) => n.tagName === 'INPUT' && n.getAttribute('placeholder') === 'emailPlaceholder',
+      )[0];
+      const passwordInput = findNodes(
+        container,
+        (n) => n.tagName === 'INPUT' && n.getAttribute('placeholder') === 'password',
+      )[0];
+      const loginForm = findNodes(container, (n) => n.tagName === 'FORM')[0];
+      assert.ok(emailInput && passwordInput && loginForm, 'login form rendered after logout');
+      await React.act(async () => {
+        emailInput.value = 'server2@cafe.test';
+        emailInput.dispatchEvent({ type: 'input', bubbles: true, target: emailInput });
+        passwordInput.value = 'secret';
+        passwordInput.dispatchEvent({ type: 'input', bubbles: true, target: passwordInput });
+      });
+      await React.act(async () => {
+        loginForm.dispatchEvent({ type: 'submit', bubbles: true, target: loginForm });
+        await new Promise((r) => setTimeout(r, 25));
+      });
+
+      assert.ok(
+        workspaceTableLoads > loadsBeforeRelogin,
+        'Server 2 initial workspace load runs even while prior session send is still in flight',
+      );
+      const addBtn2 = findNodes(
+        container,
+        (n) => n.tagName === 'BUTTON' && n.getAttribute('data-testid') === 'mock-add-prod-latte',
+      )[0];
+      assert.ok(addBtn2, 'Server 2 product grid populated after re-login');
+      await React.act(async () => {
+        addBtn2.dispatchEvent({ type: 'click', bubbles: true, target: addBtn2 });
+      });
+      assert.ok(
+        container.textContent.includes('Oat Latte'),
+        'Server 2 can add items to draft while prior session send is still pending',
+      );
+
+      // Server 2 initiates a second in-flight send; Server 1 settling must NOT clear Server 2's sending state.
+      const sendBtn2 = findSendButton();
+      assert.ok(sendBtn2, 'Server 2 send button rendered');
+      assert.equal(sendBtn2.disabled, false, 'Server 2 send button is enabled before sending');
+      await React.act(async () => {
+        sendBtn2.dispatchEvent({ type: 'click', bubbles: true, target: sendBtn2 });
+        await new Promise((r) => setTimeout(r, 10));
+      });
+      assert.equal(orderPostResolvers.length, 2, 'Server 2 POST /api/orders is in flight');
+      assert.equal(
+        findSendButton()?.disabled,
+        true,
+        'Server 2 send button is disabled while its send is in flight',
+      );
+
+      // Resolve Server 1's stale request: Server 2 must remain in sending=true.
+      await React.act(async () => {
+        orderPostResolvers[0]({ data: { order: { id: 101, items: [] } } });
+        await new Promise((r) => setTimeout(r, 15));
+      });
+      assert.equal(
+        findSendButton()?.disabled,
+        true,
+        'stale session send settling does not clear the new session sending state',
+      );
+
+      // Resolve Server 2's active request: Server 2 sending state clears cleanly.
+      await React.act(async () => {
+        orderPostResolvers[1]({ data: { order: { id: 102, items: [] } } });
+        await new Promise((r) => setTimeout(r, 25));
+      });
+      assert.equal(
+        findNodes(container, (n) => n.tagName === 'BUTTON' && n.textContent.includes('sending'))
+          .length,
+        0,
+        'Server 2 sending state clears once its own send settles',
+      );
+
+      await React.act(async () => {
+        root.unmount();
+      });
+      storage.delete(TOKEN_KEY);
+      console.log(
+        '✓ ServerStandalonePage logout during in-flight send resets and isolates sending state',
+      );
+    },
+  );
+  delete require.cache[serverPagePath];
 }
 
 run().catch((error) => {

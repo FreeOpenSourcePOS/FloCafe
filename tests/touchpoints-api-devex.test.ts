@@ -560,12 +560,46 @@ async function run() {
       fs.rmSync(devServerFixture, { recursive: true, force: true });
     }
 
-    // 11. DevEx: kill-ports.js WMIC flag has no erroneous space
-    const killPortsSrc = fs.readFileSync(path.join(rootDir, 'kill-ports.js'), 'utf8');
-    assertOrThrow(
-      !/get CommandLine \/ value/.test(killPortsSrc),
-      'kill-ports.js must use /value (not "/ value") for Windows wmic',
-    );
+    // 11. DevEx: kill-ports.js executes valid Windows WMIC /value command and parses CommandLine
+    {
+      const childProcess = require('child_process');
+      const osMod = require('os');
+      const origPlatform = osMod.platform;
+      const origExecSync = childProcess.execSync;
+      const killPortsModulePath = require.resolve(path.join(rootDir, 'kill-ports.js'));
+      const seenCommands: string[] = [];
+      try {
+        delete require.cache[killPortsModulePath];
+        osMod.platform = () => 'win32';
+        childProcess.execSync = (cmd: string) => {
+          seenCommands.push(cmd);
+          if (cmd.startsWith('netstat ')) {
+            return '  TCP    0.0.0.0:3001           0.0.0.0:0              LISTENING       4242\r\n';
+          }
+          if (cmd.includes('/value')) {
+            return 'CommandLine=node C:\\FloCafe\\dev-server.js\r\n';
+          }
+          throw new Error(`Unexpected Windows command syntax: ${cmd}`);
+        };
+        const { getProcessesOnPort } = require(killPortsModulePath);
+        const procs = getProcessesOnPort(3001);
+        assertEqualOrThrow(procs.length, 1, 'Windows getProcessesOnPort finds listening PID');
+        assertEqualOrThrow(procs[0].pid, '4242', 'Windows getProcessesOnPort extracts PID');
+        assertEqualOrThrow(
+          procs[0].cmdline,
+          'node C:\\FloCafe\\dev-server.js',
+          'Windows getProcessesOnPort parses CommandLine from wmic /value output',
+        );
+        assertOrThrow(
+          seenCommands.some((c) => c.includes('get CommandLine /value')),
+          'Windows getProcessesOnPort invokes wmic with /value (no space)',
+        );
+      } finally {
+        osMod.platform = origPlatform;
+        childProcess.execSync = origExecSync;
+        delete require.cache[killPortsModulePath];
+      }
+    }
 
     console.log('✅ All touchpoints API & DevEx regression tests passed');
   } finally {

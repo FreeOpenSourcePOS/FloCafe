@@ -25,6 +25,8 @@ export type CommandPaletteShortcutMatch = 'toggle-j' | 'toggle-k' | null;
 
 export type OpenPaletteKeyDisposition = 'passthrough' | 'close' | 'contain';
 
+export const COMMAND_PALETTE_CMD_K_EVENT = 'flo:command-palette-cmd-k';
+
 const INTERNAL_ERROR_CODE_RE = /^[a-z0-9]+(?:_[a-z0-9]+)+$/i;
 
 export function canOpenPaletteWithCmdK(

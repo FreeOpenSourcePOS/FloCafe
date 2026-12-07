@@ -9,7 +9,8 @@ const ownerHeaders = {
   Authorization: `Bearer ${getE2eToken('e2e-owner', 'owner@flo.local', 'owner')}`,
 };
 
-let originalThemeMode = 'system';
+let originalThemeMode: string | null = null;
+let originalLanguage: string | null = null;
 
 async function saveEvidenceScreenshot(page: import('@playwright/test').Page, name: string) {
   if (!EVIDENCE_DIR) return;
@@ -27,13 +28,26 @@ test.describe('Global Command Palette', () => {
   test.beforeAll(async () => {
     const req = await playwrightRequest.newContext();
     try {
-      const res = await req.get(`${BASE}/api/settings/theme_mode`, { headers: ownerHeaders });
-      if (res.ok()) {
-        const data = await res.json();
-        if (typeof data?.setting?.value === 'string') {
-          originalThemeMode = data.setting.value;
-        }
-      }
+      const themeRes = await req.get(`${BASE}/api/settings/theme_mode`, { headers: ownerHeaders });
+      expect(
+        themeRes.ok(),
+        `reading original theme_mode must succeed (status ${themeRes.status()})`,
+      ).toBe(true);
+      const themeData = await themeRes.json();
+      originalThemeMode =
+        typeof themeData?.setting?.value === 'string' ? themeData.setting.value : 'system';
+
+      const businessRes = await req.get(`${BASE}/api/settings/business`, { headers: ownerHeaders });
+      expect(
+        businessRes.ok(),
+        `reading original business settings for language must succeed (status ${businessRes.status()})`,
+      ).toBe(true);
+      const businessData = await businessRes.json();
+      expect(
+        typeof businessData?.language === 'string' && businessData.language.length > 0,
+        'original tenant language must be a non-empty string',
+      ).toBe(true);
+      originalLanguage = businessData.language;
     } finally {
       await req.dispose();
     }
@@ -41,17 +55,40 @@ test.describe('Global Command Palette', () => {
 
   test.afterAll(async () => {
     const req = await playwrightRequest.newContext();
+    const failures: string[] = [];
     try {
-      await req.put(`${BASE}/api/settings/theme_mode`, {
-        headers: ownerHeaders,
-        data: { value: originalThemeMode },
-      });
-      await req.put(`${BASE}/api/settings/language`, {
-        headers: ownerHeaders,
-        data: { value: 'en' },
-      });
+      if (originalThemeMode !== null) {
+        try {
+          const res = await req.put(`${BASE}/api/settings/theme_mode`, {
+            headers: ownerHeaders,
+            data: { value: originalThemeMode },
+          });
+          if (!res.ok()) {
+            failures.push(`theme_mode restore failed (status ${res.status()})`);
+          }
+        } catch (err) {
+          failures.push(`theme_mode restore threw: ${String(err)}`);
+        }
+      }
+
+      if (originalLanguage !== null) {
+        try {
+          const res = await req.put(`${BASE}/api/settings/language`, {
+            headers: ownerHeaders,
+            data: { value: originalLanguage },
+          });
+          if (!res.ok()) {
+            failures.push(`language restore failed (status ${res.status()})`);
+          }
+        } catch (err) {
+          failures.push(`language restore threw: ${String(err)}`);
+        }
+      }
     } finally {
       await req.dispose();
+    }
+    if (failures.length > 0) {
+      throw new Error(`Command palette E2E teardown failed: ${failures.join('; ')}`);
     }
   });
 
@@ -60,15 +97,16 @@ test.describe('Global Command Palette', () => {
     await setLanguage(page, 'en');
   });
 
-  test('Cmd/Ctrl+K opens palette outside /pos, filters by chip, and deep-links to Settings tab', async ({
+  test('Cmd/Ctrl+K opens palette outside /pos, filters by chip, and deep-links + highlights Settings section', async ({
     page,
   }) => {
     // Pin light theme first for clean Light-mode verification
     const token = await page.evaluate(() => localStorage.getItem('token'));
-    await page.request.put(`${BASE}/api/settings/theme_mode`, {
+    const themePut = await page.request.put(`${BASE}/api/settings/theme_mode`, {
       headers: { Authorization: `Bearer ${token}` },
       data: { value: 'light' },
     });
+    expect(themePut.ok()).toBe(true);
 
     await page.goto(`${BASE}/dashboard`);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 });
@@ -120,7 +158,10 @@ test.describe('Global Command Palette', () => {
 
     await input.press('Enter');
     await expect(dialog).not.toBeVisible();
-    await expect(page).toHaveURL(/\/settings\/?\?tab=receipts-printers$/);
+    await expect(page).toHaveURL(/\/settings\/?\?tab=receipts-printers&section=printers-hardware$/);
+    const printersSection = page.locator('[data-setting-section="printers-hardware"]');
+    await expect(printersSection).toBeVisible();
+    await expect(printersSection).toHaveAttribute('data-setting-highlighted', 'true');
   });
 
   test('Cmd/Ctrl+J on /pos restores focus on Escape while /pos Cmd/Ctrl+K and / remain untouched', async ({
@@ -167,12 +208,15 @@ test.describe('Global Command Palette', () => {
     await expect(posSearch).toBeFocused();
   });
 
-  test('Dark mode toggle action and RTL Arabic layout render cleanly', async ({ page }) => {
+  test('Dark mode toggle action, live OS scheme change, and RTL Arabic layout render cleanly', async ({
+    page,
+  }) => {
     const token = await page.evaluate(() => localStorage.getItem('token'));
-    await page.request.put(`${BASE}/api/settings/theme_mode`, {
+    const themePut = await page.request.put(`${BASE}/api/settings/theme_mode`, {
       headers: { Authorization: `Bearer ${token}` },
       data: { value: 'light' },
     });
+    expect(themePut.ok()).toBe(true);
 
     await page.goto(`${BASE}/orders`);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 });
@@ -210,6 +254,27 @@ test.describe('Global Command Palette', () => {
     await page.keyboard.press('Escape');
     await expect(dialog).not.toBeVisible();
 
+    // Live OS color scheme change while palette is open in 'system' mode flips to opposite theme
+    await page.emulateMedia({ colorScheme: 'light' });
+    const systemPut = await page.request.put(`${BASE}/api/settings/theme_mode`, {
+      headers: { Authorization: `Bearer ${token}` },
+      data: { value: 'system' },
+    });
+    expect(systemPut.ok()).toBe(true);
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
+
+    await page.keyboard.press('Control+k');
+    await expect(dialog).toBeVisible();
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expect(page.locator('html')).toHaveClass(/\bdark\b/);
+
+    await input.fill('dark theme');
+    await page.getByTestId('command-palette-item-action-toggle-theme').click();
+    await expect(dialog).not.toBeVisible();
+    await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
+
     // RTL Arabic check
     await setLanguage(page, 'ar');
     await page.reload();
@@ -222,5 +287,67 @@ test.describe('Global Command Palette', () => {
     const overflowRtl = await dialog.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
     expect(overflowRtl).toBe(false);
     await saveEvidenceScreenshot(page, 'command-palette-rtl-dark.png');
+  });
+
+  test('Browser Back dismisses open palette, desktop cmd-k event toggles palette, and loyalty ledger blocks shortcuts', async ({
+    page,
+  }) => {
+    const dialog = page.getByTestId('command-palette-dialog');
+
+    // Visit /dashboard -> /orders, open palette, then navigate Back
+    await page.goto(`${BASE}/dashboard`);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 });
+
+    await page.getByRole('link', { name: 'Orders', exact: true }).click();
+    await expect(page).toHaveURL(/\/orders\/?$/);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 });
+
+    // Desktop Cmd/Ctrl+K accelerator bridge event opens and toggles palette on /orders
+    await page.evaluate(() => {
+      window.dispatchEvent(new CustomEvent('flo:command-palette-cmd-k'));
+    });
+    await expect(dialog).toBeVisible();
+
+    await page.goBack();
+    await expect(page).toHaveURL(/\/dashboard\/?$/);
+    await expect(dialog).not.toBeVisible();
+
+    // Loyalty ledger modal on /customers blocks both Ctrl+J and Ctrl+K
+    await page.goto(`${BASE}/customers`);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 });
+
+    // Ensure at least one customer exists so we can open its loyalty ledger
+    const hasRow = await page
+      .locator('tbody tr')
+      .first()
+      .isVisible()
+      .catch(() => false);
+    if (!hasRow) {
+      const token = await page.evaluate(() => localStorage.getItem('token'));
+      const createRes = await page.request.post(`${BASE}/api/customers`, {
+        headers: { Authorization: `Bearer ${token}` },
+        data: { name: 'E2E Palette Ledger Guest', phone: '+66812345678' },
+      });
+      expect(createRes.ok()).toBe(true);
+      await page.reload();
+      await expect(page.locator('tbody tr').first()).toBeVisible({ timeout: 15_000 });
+    }
+
+    await page
+      .locator('tbody tr')
+      .first()
+      .getByRole('button', { name: /loyalty|ledger/i })
+      .first()
+      .click();
+    const ledgerModal = page.getByTestId('loyalty-ledger-modal');
+    await expect(ledgerModal).toBeVisible();
+
+    await page.keyboard.press('Control+j');
+    await expect(dialog).not.toBeVisible();
+    await page.keyboard.press('Control+k');
+    await expect(dialog).not.toBeVisible();
+
+    await page.keyboard.press('Escape');
+    await expect(ledgerModal).not.toBeVisible();
   });
 });

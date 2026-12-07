@@ -7,9 +7,11 @@
 import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { parse, isPluralElement } from '@formatjs/icu-messageformat-parser';
 import type { Tenant } from '../frontend/src/lib/types';
 import {
   buildSettingsPermissions,
+  buildSettingsSectionHref,
   canOpenSettingsPage,
   searchCommandPalette,
   type CommandPaletteCatalogContext,
@@ -121,19 +123,45 @@ const arTranslators = createTranslators('ar');
   assert.ok(settingsResult.items.every((item) => item.kind === 'settings'));
   assert.ok(actionsResult.items.every((item) => item.kind === 'actions'));
 
-  // Reuses SETTINGS_SEARCH_CATALOG synonyms and deep-links to /settings?tab=<tab>
+  // Empty-query Settings browse entries keep tab-only hrefs
+  assert.ok(
+    settingsResult.items.every(
+      (item) => item.href === `/settings?tab=${item.settingsTab}` && !item.settingsSectionId,
+    ),
+    'empty-query browse entries represent tabs without section anchors',
+  );
+
+  // Reuses SETTINGS_SEARCH_CATALOG synonyms and deep-links with tab + section (+ fallback when defined)
   const printerSearch = searchCommandPalette('58mm', 'all', ctx, enTranslators);
   assert.ok(printerSearch.items.length > 0, '58mm synonym should return settings matches');
   assert.equal(printerSearch.items[0].id, 'setting-printers-hardware');
-  assert.equal(printerSearch.items[0].href, '/settings?tab=receipts-printers');
+  assert.equal(
+    printerSearch.items[0].href,
+    '/settings?tab=receipts-printers&section=printers-hardware',
+  );
   assert.equal(printerSearch.items[0].settingsTab, 'receipts-printers');
+  assert.equal(printerSearch.items[0].settingsSectionId, 'printers-hardware');
+
+  const autoLockSearch = searchCommandPalette('idle lock', 'settings', ctx, enTranslators);
+  assert.equal(autoLockSearch.items[0].id, 'setting-pos-auto-lock');
+  assert.equal(
+    autoLockSearch.items[0].href,
+    '/settings?tab=pos&section=pos-auto-lock&fallback=pos-workflow',
+  );
+  assert.equal(autoLockSearch.items[0].settingsFallbackSectionId, 'pos-workflow');
+  assert.equal(
+    buildSettingsSectionHref('pos', 'charges-surcharges'),
+    '/settings?tab=pos&section=charges-surcharges',
+  );
 
   const parcelSearch = searchCommandPalette('parcel', 'settings', ctx, enTranslators);
   assert.ok(
     parcelSearch.items.some(
-      (item) => item.id === 'setting-charges-surcharges' && item.href === '/settings?tab=pos',
+      (item) =>
+        item.id === 'setting-charges-surcharges' &&
+        item.href === '/settings?tab=pos&section=charges-surcharges',
     ),
-    'parcel keyword should match charges-surcharges on pos tab',
+    'parcel keyword should match charges-surcharges on pos tab with section anchor',
   );
 
   // Category chip filters results while preserving cross-category counts
@@ -343,6 +371,105 @@ const arTranslators = createTranslators('ar');
       enTranslators,
     ).items.some((item) => item.actionId === 'open-day-close'),
     'user with dashboard.view, reports.view, and cash.day-close sees open-day-close',
+  );
+
+  // Settings tab visibility alignment: Online Ordering requires settings.manage, Demo requires demo-mode.manage
+  const settingsViewOnlyTenant = makeTenant({
+    role: 'manager',
+    permission_ids: ['settings.view'],
+  });
+  const viewOnlyBrowse = searchCommandPalette(
+    '',
+    'settings',
+    makeContext({ tenant: settingsViewOnlyTenant }),
+    enTranslators,
+  );
+  assert.ok(
+    !viewOnlyBrowse.items.some((item) => item.settingsTab === 'online-ordering'),
+    'settings.view-only user must not see online-ordering in browse mode',
+  );
+  assert.ok(
+    !viewOnlyBrowse.items.some((item) => item.settingsTab === 'demo'),
+    'settings.view-only user must not see demo in browse mode',
+  );
+  assert.ok(
+    !searchCommandPalette(
+      'online ordering',
+      'settings',
+      makeContext({ tenant: settingsViewOnlyTenant }),
+      enTranslators,
+    ).items.some((item) => item.settingsTab === 'online-ordering'),
+    'settings.view-only user must not see online-ordering in search mode',
+  );
+  assert.ok(
+    !searchCommandPalette(
+      'demo mode',
+      'settings',
+      makeContext({ tenant: settingsViewOnlyTenant }),
+      enTranslators,
+    ).items.some((item) => item.settingsTab === 'demo'),
+    'settings.view-only user must not see demo in search mode',
+  );
+
+  // Demo mode visibility follows demo-mode.manage independently of cloud.account.manage
+  const demoOnlyTenant = makeTenant({
+    role: 'owner',
+    permission_ids: ['settings.view', 'demo-mode.manage'],
+  });
+  assert.ok(
+    searchCommandPalette(
+      '',
+      'settings',
+      makeContext({ tenant: demoOnlyTenant }),
+      enTranslators,
+    ).items.some((item) => item.settingsTab === 'demo'),
+    'tenant with demo-mode.manage without cloud.account.manage sees demo in browse mode',
+  );
+  assert.ok(
+    searchCommandPalette(
+      'demo mode',
+      'settings',
+      makeContext({ tenant: demoOnlyTenant }),
+      enTranslators,
+    ).items.some((item) => item.settingsTab === 'demo'),
+    'tenant with demo-mode.manage without cloud.account.manage sees demo in search mode',
+  );
+
+  const cloudAccountNoDemoTenant = makeTenant({
+    role: 'owner',
+    permission_ids: ['settings.view', 'cloud.account.manage'],
+  });
+  assert.ok(
+    !searchCommandPalette(
+      '',
+      'settings',
+      makeContext({ tenant: cloudAccountNoDemoTenant }),
+      enTranslators,
+    ).items.some((item) => item.settingsTab === 'demo'),
+    'tenant with cloud.account.manage without demo-mode.manage must not see demo in browse mode',
+  );
+  assert.ok(
+    !searchCommandPalette(
+      'demo mode',
+      'settings',
+      makeContext({ tenant: cloudAccountNoDemoTenant }),
+      enTranslators,
+    ).items.some((item) => item.settingsTab === 'demo'),
+    'tenant with cloud.account.manage without demo-mode.manage must not see demo in search mode',
+  );
+
+  const settingsManageTenant = makeTenant({
+    role: 'manager',
+    permission_ids: ['settings.view', 'settings.manage'],
+  });
+  assert.ok(
+    searchCommandPalette(
+      'online ordering',
+      'settings',
+      makeContext({ tenant: settingsManageTenant }),
+      enTranslators,
+    ).items.some((item) => item.settingsTab === 'online-ordering'),
+    'tenant with settings.manage sees online-ordering in search mode',
   );
 
   // Unauthenticated tenant returns empty catalog
@@ -721,6 +848,30 @@ const arTranslators = createTranslators('ar');
     testPrintFallback,
     'non-HTTP error falls back to localized failure toast',
   );
+}
+
+// 6. Arabic, Russian, and Ukrainian ICU plural branches for resultsCount
+{
+  const expectedBranches: Record<string, readonly string[]> = {
+    ar: ['zero', 'one', 'two', 'few', 'many', 'other'],
+    ru: ['one', 'few', 'many', 'other'],
+    uk: ['one', 'few', 'many', 'other'],
+  };
+
+  for (const [locale, requiredKeys] of Object.entries(expectedBranches)) {
+    const bundle = loadLocaleBundle(locale);
+    const msg = (bundle.commandPalette as Record<string, string>).resultsCount;
+    const ast = parse(msg);
+    const pluralNode = ast.find(isPluralElement);
+    assert.ok(pluralNode, `${locale} commandPalette.resultsCount must contain a plural element`);
+    const optionKeys = Object.keys(pluralNode.options);
+    for (const key of requiredKeys) {
+      assert.ok(
+        optionKeys.includes(key),
+        `${locale} commandPalette.resultsCount must define "${key}" plural branch (got ${optionKeys.join(', ')})`,
+      );
+    }
+  }
 }
 
 console.log('✅ All Command Palette unit tests passed.');

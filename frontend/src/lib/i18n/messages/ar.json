@@ -4892,7 +4892,7 @@
     "badgeSetting": "إعداد",
     "badgeAction": "إجراء",
     "resultsLabel": "نتائج الأوامر",
-    "resultsCount": "{count, plural, one {نتيجة واحدة} other {# نتائج}}",
+    "resultsCount": "{count, plural, zero {لا توجد نتائج} one {نتيجة واحدة} two {نتيجتان} few {# نتائج} many {# نتيجة} other {# نتيجة}}",
     "emptyTitle": "لا توجد أوامر مطابقة",
     "emptyHint": "جرّب كلمة بحث أخرى أو بدّل الفئة.",
     "hintNavigate": "تنقّل",

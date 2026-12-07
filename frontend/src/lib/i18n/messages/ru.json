@@ -4892,7 +4892,7 @@
     "badgeSetting": "Настройка",
     "badgeAction": "Действие",
     "resultsLabel": "Результаты команд",
-    "resultsCount": "{count, plural, one {# результат} other {# результатов}}",
+    "resultsCount": "{count, plural, one {# результат} few {# результата} many {# результатов} other {# результата}}",
     "emptyTitle": "Подходящих команд не найдено",
     "emptyHint": "Попробуйте другое слово или смените категорию.",
     "hintNavigate": "Навигация",

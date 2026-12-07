@@ -2,6 +2,7 @@ import type { PermissionId } from '@shared/permissions';
 import { tenantCan } from '@/lib/permissions';
 import { canUseOnboardingForTenant } from '@/lib/onboarding';
 import {
+  DEFAULT_SETTINGS_PERMISSIONS,
   SETTINGS_SEARCH_CATALOG,
   isSettingsEntryVisible,
   normalizeSearchText,
@@ -487,10 +488,43 @@ function buildActionItems(
   return items;
 }
 
+export function isSettingsEntryVisibleForTenant(
+  entry: SettingsSearchEntry,
+  tenant: Tenant | null | undefined,
+  permissions: SettingsPermissions,
+): boolean {
+  if (!tenant) return false;
+  // Mirror SettingsPage tab gates directly: Demo uses demo-mode.manage (not cloud.account.manage)
+  // and Online Ordering requires settings.manage even though its catalog entry omits permission.
+  if (entry.tab === 'demo') {
+    return tenantCan(tenant, 'demo-mode.manage');
+  }
+  if (entry.tab === 'online-ordering') {
+    return tenantCan(tenant, 'settings.manage');
+  }
+  return isSettingsEntryVisible(entry, permissions);
+}
+
+export function buildSettingsSectionHref(
+  tab: string,
+  sectionId?: string,
+  fallbackSectionId?: string,
+): string {
+  const params = new URLSearchParams({ tab });
+  if (sectionId) {
+    params.set('section', sectionId);
+    if (fallbackSectionId) {
+      params.set('fallback', fallbackSectionId);
+    }
+  }
+  return `/settings?${params.toString()}`;
+}
+
 function toSettingsPaletteItem(
   entry: SettingsSearchEntry,
   translators: CommandPaletteTranslators,
   score: number,
+  includeSectionAnchor: boolean,
 ): CommandPaletteItem {
   const title = resolveSettingsKey(entry.titleKey, entry.fallbackTitleKey, translators.settingsMap);
   const tabLabel = resolveSettingsKey(entry.tabLabelKey, undefined, translators.settingsMap);
@@ -501,8 +535,18 @@ function toSettingsPaletteItem(
     title,
     subtitle: `${groupLabel} · ${tabLabel}`,
     icon: 'settings',
-    href: `/settings?tab=${entry.tab}`,
+    href: includeSectionAnchor
+      ? buildSettingsSectionHref(entry.tab, entry.id, entry.fallbackSectionId)
+      : `/settings?tab=${entry.tab}`,
     settingsTab: entry.tab,
+    ...(includeSectionAnchor
+      ? {
+          settingsSectionId: entry.id,
+          ...(entry.fallbackSectionId
+            ? { settingsFallbackSectionId: entry.fallbackSectionId }
+            : {}),
+        }
+      : {}),
     score,
   };
 }
@@ -517,28 +561,39 @@ function buildSettingsItems(
     return [];
   }
   const permissions = buildSettingsPermissions(ctx.tenant, ctx.demoMode);
+  const visibleCatalog = SETTINGS_SEARCH_CATALOG.filter((entry) =>
+    isSettingsEntryVisibleForTenant(entry, ctx.tenant, permissions),
+  );
 
   if (queryTokens.length === 0) {
-    // Show one representative entry per visible Settings tab in empty-query browse mode.
+    // Show one representative tab-level entry per visible Settings tab in empty-query browse mode.
     const seenTabs = new Set<string>();
     const browsable: CommandPaletteItem[] = [];
-    for (const entry of SETTINGS_SEARCH_CATALOG) {
-      if (!isSettingsEntryVisible(entry, permissions)) continue;
+    for (const entry of visibleCatalog) {
       if (seenTabs.has(entry.tab)) continue;
       seenTabs.add(entry.tab);
-      browsable.push(toSettingsPaletteItem(entry, translators, 0));
+      browsable.push(toSettingsPaletteItem(entry, translators, 0, false));
     }
     return browsable;
   }
 
-  return searchSettingsCatalog(rawQuery, translators.settingsMap, permissions).map((result) => ({
+  return searchSettingsCatalog(
+    rawQuery,
+    translators.settingsMap,
+    DEFAULT_SETTINGS_PERMISSIONS,
+    visibleCatalog,
+  ).map((result) => ({
     id: `setting-${result.id}`,
     kind: 'settings',
     title: result.title,
     subtitle: result.breadcrumb,
     icon: 'settings',
-    href: `/settings?tab=${result.tab}`,
+    href: buildSettingsSectionHref(result.tab, result.id, result.entry.fallbackSectionId),
     settingsTab: result.tab,
+    settingsSectionId: result.id,
+    ...(result.entry.fallbackSectionId
+      ? { settingsFallbackSectionId: result.entry.fallbackSectionId }
+      : {}),
     score: result.score,
   }));
 }

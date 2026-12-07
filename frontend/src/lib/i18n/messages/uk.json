@@ -4892,7 +4892,7 @@
     "badgeSetting": "Налаштування",
     "badgeAction": "Дія",
     "resultsLabel": "Результати команд",
-    "resultsCount": "{count, plural, one {# результат} other {# результатів}}",
+    "resultsCount": "{count, plural, one {# результат} few {# результати} many {# результатів} other {# результату}}",
     "emptyTitle": "Відповідних команд не знайдено",
     "emptyHint": "Спробуйте інше ключове слово або змініть категорію.",
     "hintNavigate": "Навігація",

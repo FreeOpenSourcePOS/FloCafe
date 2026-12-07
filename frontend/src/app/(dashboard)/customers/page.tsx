@@ -475,14 +475,32 @@ export default function CustomersPage() {
 
       {/* Loyalty Ledger Modal */}
       {ledgerCustomer && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-card rounded-2xl w-full max-w-2xl max-h-[85vh] flex flex-col shadow-xl">
+        <div
+          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.stopPropagation();
+              setLedgerCustomer(null);
+            }
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="loyalty-ledger-modal-title"
+            data-testid="loyalty-ledger-modal"
+            className="bg-card rounded-2xl w-full max-w-2xl max-h-[85vh] flex flex-col shadow-xl"
+          >
             <div className="flex items-center justify-between px-6 pt-5 pb-4 border-b border-border">
               <div>
-                <h2 className="text-lg font-bold text-foreground">{tCustomers('loyaltyLedger')}</h2>
+                <h2 id="loyalty-ledger-modal-title" className="text-lg font-bold text-foreground">
+                  {tCustomers('loyaltyLedger')}
+                </h2>
                 <p className="text-sm text-muted-foreground">{ledgerCustomer.name}</p>
               </div>
               <button
+                type="button"
+                autoFocus
                 onClick={() => setLedgerCustomer(null)}
                 aria-label={tCommon('close')}
                 className="w-8 h-8 flex items-center justify-center rounded-full bg-muted hover:bg-muted"
@@ -680,9 +698,14 @@ export default function CustomersPage() {
 
       {showForm && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-card rounded-2xl p-6 w-full max-w-sm max-h-[90vh] overflow-y-auto">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="customer-form-modal-title"
+            className="bg-card rounded-2xl p-6 w-full max-w-sm max-h-[90vh] overflow-y-auto"
+          >
             <div className="flex justify-between items-center mb-4">
-              <h2 className="text-lg font-bold">
+              <h2 id="customer-form-modal-title" className="text-lg font-bold">
                 {editingCustomer ? tCustomer('edit') : tCustomer('add')}
               </h2>
               <button onClick={() => setShowForm(false)} aria-label={tCommon('close')}>

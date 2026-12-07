@@ -54,6 +54,7 @@ import { useAuthStore } from '@/store/auth';
 import { usePosSettingsStore } from '@/store/pos-settings';
 import { searchCommandPalette } from './catalog';
 import {
+  COMMAND_PALETTE_CMD_K_EVENT,
   captureFocusTarget,
   formatCommandPaletteShortcutBadge,
   matchCommandPaletteShortcut,
@@ -83,6 +84,29 @@ const getServerFalse = () => false;
 const getIsMacPlatform = () =>
   typeof navigator !== 'undefined' &&
   /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
+
+function subscribeSystemColorScheme(onStoreChange: () => void): () => void {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return () => {};
+  }
+  const media = window.matchMedia('(prefers-color-scheme: dark)');
+  media.addEventListener('change', onStoreChange);
+  return () => media.removeEventListener('change', onStoreChange);
+}
+
+function getSystemPrefersDark(): boolean {
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    return window.matchMedia('(prefers-color-scheme: dark)').matches;
+  }
+  return typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
+}
+
+const SETTINGS_HIGHLIGHT_CLASSES = [
+  'ring-2',
+  'ring-brand',
+  'ring-offset-2',
+  'transition-all',
+] as const;
 
 async function printWebUsbAction(response: PrinterActionResponse): Promise<void> {
   if (!response.webusb) return;
@@ -168,6 +192,11 @@ export default function CommandPalette() {
   const demoMode = useSyncExternalStore(subscribeDemoMode, isDemoMode, getServerDemoMode);
   const isElectron = useSyncExternalStore(subscribeNoop, getElectronCap, getServerFalse);
   const isMac = useSyncExternalStore(subscribeNoop, getIsMacPlatform, getServerFalse);
+  const systemPrefersDark = useSyncExternalStore(
+    subscribeSystemColorScheme,
+    getSystemPrefersDark,
+    getServerFalse,
+  );
   const { mode: themeMode, save: saveThemeMode } = useThemeModeToggle();
 
   const tPalette = useTranslations('commandPalette');
@@ -201,6 +230,17 @@ export default function CommandPalette() {
     }
   }
 
+  const [syncedPathname, setSyncedPathname] = useState(pathname);
+  if (pathname !== syncedPathname) {
+    setSyncedPathname(pathname);
+    if (open) {
+      setOpen(false);
+      setQuery('');
+      setCategory('all');
+      setSelectedIndex(0);
+    }
+  }
+
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listboxRef = useRef<HTMLDivElement | null>(null);
   const chipRefs = useRef<Record<CommandPaletteCategory, HTMLButtonElement | null>>({
@@ -211,7 +251,94 @@ export default function CommandPalette() {
   });
   const previousFocusRef = useRef<FocusableElementLike | null>(null);
   const shouldRestoreFocusRef = useRef(true);
+  const openedPathnameRef = useRef<string | null>(null);
+  const latestPathnameRef = useRef(pathname);
   const actionInFlightRef = useRef(false);
+  const sectionHighlightCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    latestPathnameRef.current = pathname;
+  }, [pathname]);
+
+  useEffect(() => {
+    return () => {
+      sectionHighlightCleanupRef.current?.();
+      sectionHighlightCleanupRef.current = null;
+    };
+  }, []);
+
+  const scheduleSettingsSectionHighlight = useCallback(
+    (sectionId: string, fallbackSectionId?: string) => {
+      sectionHighlightCleanupRef.current?.();
+      sectionHighlightCleanupRef.current = null;
+
+      if (typeof window === 'undefined' || typeof document === 'undefined') return;
+
+      let cancelled = false;
+      let attempts = 0;
+      let retryTimer: number | null = null;
+      let clearTimer: number | null = null;
+      let highlightedEl: HTMLElement | null = null;
+
+      const clearAppliedHighlight = () => {
+        if (clearTimer !== null) {
+          window.clearTimeout(clearTimer);
+          clearTimer = null;
+        }
+        if (highlightedEl) {
+          highlightedEl.classList.remove(...SETTINGS_HIGHLIGHT_CLASSES);
+          highlightedEl.removeAttribute('data-setting-highlighted');
+          highlightedEl = null;
+        }
+      };
+
+      const findSection = (id: string): HTMLElement | null => {
+        const nodes = document.querySelectorAll<HTMLElement>('[data-setting-section]');
+        for (const node of Array.from(nodes)) {
+          if (node.getAttribute('data-setting-section') === id && !node.closest('[hidden]')) {
+            return node;
+          }
+        }
+        return null;
+      };
+
+      const tryHighlight = () => {
+        if (cancelled) return;
+        const primary = findSection(sectionId);
+        const target =
+          primary ?? (fallbackSectionId && attempts >= 4 ? findSection(fallbackSectionId) : null);
+
+        if (target) {
+          clearAppliedHighlight();
+          target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          target.classList.add(...SETTINGS_HIGHLIGHT_CLASSES);
+          target.setAttribute('data-setting-highlighted', 'true');
+          highlightedEl = target;
+          clearTimer = window.setTimeout(() => {
+            clearAppliedHighlight();
+          }, 2000);
+          return;
+        }
+
+        attempts += 1;
+        if (attempts < 40) {
+          retryTimer = window.setTimeout(tryHighlight, 50);
+        }
+      };
+
+      const rafId = window.requestAnimationFrame(tryHighlight);
+      sectionHighlightCleanupRef.current = () => {
+        cancelled = true;
+        window.cancelAnimationFrame(rafId);
+        if (retryTimer !== null) {
+          window.clearTimeout(retryTimer);
+          retryTimer = null;
+        }
+        clearAppliedHighlight();
+      };
+    },
+    [],
+  );
 
   const inputId = useId();
   const listboxId = useId();
@@ -225,12 +352,35 @@ export default function CommandPalette() {
     previousFocusRef.current = captureFocusTarget(
       typeof document !== 'undefined' ? document : null,
     );
+    openedPathnameRef.current = latestPathnameRef.current;
     shouldRestoreFocusRef.current = true;
     setQuery('');
     setCategory('all');
     setSelectedIndex(0);
     setOpen(true);
   }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+
+    const handleDesktopCmdK = () => {
+      const ctx = resolveShortcutContext(
+        pathname,
+        open,
+        typeof document !== 'undefined' ? document : null,
+      );
+      const match = matchCommandPaletteShortcut({ key: 'k', metaKey: true }, ctx);
+      if (!match) return;
+      if (open) {
+        closePalette(true);
+      } else {
+        openPalette();
+      }
+    };
+
+    window.addEventListener(COMMAND_PALETTE_CMD_K_EVENT, handleDesktopCmdK);
+    return () => window.removeEventListener(COMMAND_PALETTE_CMD_K_EVENT, handleDesktopCmdK);
+  }, [isAuthenticated, pathname, open, openPalette, closePalette]);
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -369,17 +519,16 @@ export default function CommandPalette() {
     }
   }, [open, activeOptionId]);
 
-  const isDarkTheme =
-    themeMode === 'dark' ||
-    (themeMode === 'system' &&
-      typeof document !== 'undefined' &&
-      document.documentElement.classList.contains('dark'));
+  const isDarkTheme = themeMode === 'dark' || (themeMode === 'system' && systemPrefersDark);
 
   const executeItem = useCallback(
     async (item: CommandPaletteItem) => {
       if (item.href) {
         closePalette(false);
         router.push(item.href);
+        if (item.settingsSectionId) {
+          scheduleSettingsSectionHighlight(item.settingsSectionId, item.settingsFallbackSectionId);
+        }
         return;
       }
 
@@ -387,7 +536,9 @@ export default function CommandPalette() {
 
       switch (item.actionId) {
         case 'toggle-theme': {
-          const nextMode = isDarkTheme ? 'light' : 'dark';
+          const liveEffectiveDark =
+            themeMode === 'dark' || (themeMode === 'system' && getSystemPrefersDark());
+          const nextMode = liveEffectiveDark ? 'light' : 'dark';
           closePalette(true);
           await saveThemeMode(nextMode);
           return;
@@ -469,7 +620,18 @@ export default function CommandPalette() {
         }
       }
     },
-    [closePalette, isDarkTheme, lock, pathname, router, saveThemeMode, tCommon, tPos, tSettings],
+    [
+      closePalette,
+      lock,
+      pathname,
+      router,
+      saveThemeMode,
+      scheduleSettingsSectionHighlight,
+      tCommon,
+      tPos,
+      tSettings,
+      themeMode,
+    ],
   );
 
   const moveSelection = useCallback(
@@ -574,8 +736,10 @@ export default function CommandPalette() {
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           const target = previousFocusRef.current;
+          const openedPath = openedPathnameRef.current;
           previousFocusRef.current = null;
-          if (shouldRestoreFocusRef.current) {
+          openedPathnameRef.current = null;
+          if (shouldRestoreFocusRef.current && openedPath === latestPathnameRef.current) {
             restoreFocusTarget(target);
           }
         }}

@@ -47,6 +47,8 @@ export interface CommandPaletteItem {
   icon: CommandPaletteIconName;
   href?: string;
   settingsTab?: SettingsTabValue;
+  settingsSectionId?: string;
+  settingsFallbackSectionId?: string;
   actionId?: CommandPaletteActionId;
   keywords?: readonly string[];
   score: number;

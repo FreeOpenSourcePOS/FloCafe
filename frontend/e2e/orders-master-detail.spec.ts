@@ -2225,30 +2225,69 @@ test('post-checkout completion banner supports Print, Next Order, and View in Co
 test('master list selection stays inset with rounded corners and is never clipped by the outer pane', async ({
   page,
 }) => {
-  await createTakeaway(page, 'Corner clip first');
-  await createTakeaway(page, 'Corner clip second');
+  const token = getE2eToken('e2e-manager', 'manager@flo.local', 'manager');
+  for (let index = 0; index < 10; index += 1) {
+    const response = await page.request.post(`${BASE}/api/orders`, {
+      headers: { Authorization: `Bearer ${token}` },
+      data: {
+        type: 'takeaway',
+        special_instructions: `Corner clip fixture ${index}`,
+        items: [{ product_id: 'e2e-product', quantity: 1 }],
+      },
+    });
+    expect(response.status()).toBe(201);
+  }
   await login(page);
   await page.goto(`${BASE}/orders`);
 
   const masterPane = page.getByTestId('orders-master-pane');
-  const rows = masterPane.locator('ul li button');
+  const list = masterPane.locator('ul');
+  const rows = list.locator('li button');
   await expect(rows.first()).toBeVisible();
-  expect(await rows.count()).toBeGreaterThanOrEqual(2);
+  expect(await rows.count()).toBeGreaterThanOrEqual(10);
 
-  const paneBox = await masterPane.boundingBox();
-  expect(paneBox).not.toBeNull();
-
-  for (const row of [rows.first(), rows.last()]) {
-    await row.scrollIntoViewIfNeeded();
+  for (const { row, edge } of [
+    { row: rows.first(), edge: 'top' as const },
+    { row: rows.last(), edge: 'bottom' as const },
+  ]) {
+    if (edge === 'top') {
+      await list.evaluate((el) => {
+        el.scrollTop = 0;
+      });
+    } else {
+      await list.evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+      });
+    }
     await row.click();
     await expect(row).toHaveAttribute('aria-current', 'true');
+    if (edge === 'top') {
+      await list.evaluate((el) => {
+        el.scrollTop = 0;
+      });
+    } else {
+      const scrolled = await list.evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+        return el.scrollTop;
+      });
+      expect(scrolled).toBeGreaterThan(0);
+    }
 
+    const paneBox = await masterPane.boundingBox();
+    const listBox = await list.boundingBox();
     const rowBox = await row.boundingBox();
+    expect(paneBox).not.toBeNull();
+    expect(listBox).not.toBeNull();
     expect(rowBox).not.toBeNull();
-    // Row sits inset from the outer rounded-xl container so its selection ring is never clipped.
+
+    expect(rowBox!.x).toBeGreaterThan(listBox!.x + 3);
     expect(rowBox!.x).toBeGreaterThan(paneBox!.x + 3);
+    expect(rowBox!.x + rowBox!.width).toBeLessThan(listBox!.x + listBox!.width - 3);
     expect(rowBox!.x + rowBox!.width).toBeLessThan(paneBox!.x + paneBox!.width - 3);
+    expect(rowBox!.y).toBeGreaterThan(listBox!.y + 3);
     expect(rowBox!.y).toBeGreaterThan(paneBox!.y + 3);
+    expect(rowBox!.y + rowBox!.height).toBeLessThan(listBox!.y + listBox!.height - 3);
+    expect(rowBox!.y + rowBox!.height).toBeLessThan(paneBox!.y + paneBox!.height - 3);
 
     const radii = await row.evaluate((el) => {
       const style = window.getComputedStyle(el);

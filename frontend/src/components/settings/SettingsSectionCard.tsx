@@ -1,10 +1,7 @@
 'use client';
 
 import React from 'react';
-
-function cx(...classes: Array<string | false | null | undefined>) {
-  return classes.filter(Boolean).join(' ');
-}
+import { cn } from '@/lib/utils';
 
 export type SettingsSectionCardProps =
   | ({ as?: 'div' } & React.HTMLAttributes<HTMLDivElement>)
@@ -15,7 +12,7 @@ export function SettingsSectionCard(props: SettingsSectionCardProps) {
   if (props.as === 'form') {
     const { as: _as, className, children, ...rest } = props;
     return (
-      <form className={cx('rounded-xl border border-border bg-card p-6', className)} {...rest}>
+      <form className={cn('rounded-xl border border-border bg-card p-6', className)} {...rest}>
         {children}
       </form>
     );
@@ -23,14 +20,14 @@ export function SettingsSectionCard(props: SettingsSectionCardProps) {
   if (props.as === 'section') {
     const { as: _as, className, children, ...rest } = props;
     return (
-      <section className={cx('rounded-xl border border-border bg-card p-6', className)} {...rest}>
+      <section className={cn('rounded-xl border border-border bg-card p-6', className)} {...rest}>
         {children}
       </section>
     );
   }
   const { as: _as, className, children, ...rest } = props;
   return (
-    <div className={cx('rounded-xl border border-border bg-card p-6', className)} {...rest}>
+    <div className={cn('rounded-xl border border-border bg-card p-6', className)} {...rest}>
       {children}
     </div>
   );
@@ -57,7 +54,7 @@ export function SettingsSectionHeader({
 }: SettingsSectionHeaderProps) {
   const Heading = headingAs;
   return (
-    <div className={cx('flex flex-wrap items-start justify-between gap-3', className)}>
+    <div className={cn('flex flex-wrap items-start justify-between gap-3', className)}>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           {icon && (
@@ -96,7 +93,7 @@ export function SettingsControlRow({
 }: SettingsControlRowProps) {
   return (
     <div
-      className={cx(
+      className={cn(
         'flex items-center justify-between gap-4',
         divided && 'border-t border-border pt-4',
         className,

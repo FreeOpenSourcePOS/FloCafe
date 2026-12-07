@@ -1042,6 +1042,43 @@ async function main() {
       '1111',
       'untouched pre-upgrade install still reads legacy credentials',
     );
+    // If the SQLite write fails while upgrading a legacy file, previous secrets remain preserved.
+    db().exec(
+      `CREATE TEMP TRIGGER fail_online_payment_settings_write
+       BEFORE INSERT ON settings
+       WHEN NEW.key = 'online_payment_credential_id'
+       BEGIN
+         SELECT RAISE(ABORT, 'simulated_settings_write_failure');
+       END;`,
+    );
+    try {
+      let dbWriteErr: any = null;
+      try {
+        paymentSettings.updateOnlinePaymentSettings({
+          providerId: 'stripe',
+          allowPayNow: false,
+          expiryMinutes: 45,
+        });
+      } catch (err) {
+        dbWriteErr = err;
+      }
+      assertOrThrow(
+        dbWriteErr && String(dbWriteErr.message).includes('simulated_settings_write_failure'),
+        'failed SQLite transaction propagates error from updateOnlinePaymentSettings',
+      );
+      assertEqualOrThrow(
+        paymentSettings.readOnlinePaymentSettings().keyLastFour,
+        '1111',
+        'failed settings save preserves previous legacy credential file instead of hiding secrets',
+      );
+      assertEqualOrThrow(
+        credsModule.readPaymentCredentials()?.credentialId,
+        undefined,
+        'rolled-back legacy credential file keeps its pre-failure shape',
+      );
+    } finally {
+      db().exec('DROP TRIGGER IF EXISTS temp.fail_online_payment_settings_write');
+    }
     const upgraded = paymentSettings.updateOnlinePaymentSettings({
       providerId: 'stripe',
       allowPayNow: false,

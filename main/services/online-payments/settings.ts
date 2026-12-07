@@ -10,6 +10,7 @@ import {
   deletePaymentCredentials,
   readPaymentCredentials,
   savePaymentCredentials,
+  tryDeletePaymentCredentials,
 } from './credentials';
 import { readGatewaySettings } from '../gateway/settings';
 import { simulatorAllowed } from './providers';
@@ -129,31 +130,49 @@ export function updateOnlinePaymentSettings(input: Record<string, unknown>) {
     (!secretKey || !webhookSecret)
   )
     throw Object.assign(new Error('Both secrets are required'), { statusCode: 400 });
+  const previousCredentials = readPaymentCredentials();
   let credentialId = '';
+  let wroteCredentials = false;
   if (secretKey && webhookSecret) {
-    credentialId =
-      input.secretKey || input.webhookSecret || !current?.credentialId
-        ? randomUUID()
-        : current.credentialId;
-    savePaymentCredentials({ providerId, secretKey, webhookSecret, credentialId });
+    const needsWrite = Boolean(input.secretKey || input.webhookSecret || !current?.credentialId);
+    credentialId = needsWrite ? randomUUID() : (current!.credentialId as string);
+    if (needsWrite) {
+      savePaymentCredentials({ providerId, secretKey, webhookSecret, credentialId });
+      wroteCredentials = true;
+    }
   }
-  withTxn(() => {
-    upsertSettings({
-      online_payment_provider: providerId,
-      online_payment_enabled: enabled ? '1' : '0',
-      online_payment_auto_accept: input.autoAcceptPaid === true ? '1' : '0',
-      online_payment_expiry_minutes: String(expiry),
-      online_payment_credential_id: credentialId,
+  try {
+    withTxn(() => {
+      upsertSettings({
+        online_payment_provider: providerId,
+        online_payment_enabled: enabled ? '1' : '0',
+        online_payment_auto_accept: input.autoAcceptPaid === true ? '1' : '0',
+        online_payment_expiry_minutes: String(expiry),
+        online_payment_credential_id: credentialId,
+      });
+      recordAudit({
+        action: 'online_payment.settings_updated',
+        details: {
+          provider_id: providerId,
+          enabled,
+          credentials_changed: Boolean(input.secretKey || input.webhookSecret),
+        },
+      });
     });
-    recordAudit({
-      action: 'online_payment.settings_updated',
-      details: {
-        provider_id: providerId,
-        enabled,
-        credentials_changed: Boolean(input.secretKey || input.webhookSecret),
-      },
-    });
-  });
+  } catch (error) {
+    if (wroteCredentials) {
+      try {
+        if (previousCredentials) savePaymentCredentials(previousCredentials);
+        else tryDeletePaymentCredentials();
+      } catch (restoreError) {
+        console.error(
+          '[OnlinePayments] Failed to restore payment credentials after settings error:',
+          restoreError,
+        );
+      }
+    }
+    throw error;
+  }
   notifyChannelSettingsChanged();
   return readOnlinePaymentSettings();
 }

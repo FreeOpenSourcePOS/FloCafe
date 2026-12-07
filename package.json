@@ -432,26 +432,15 @@
     "@electron/asar": "^4.3.1",
     "@electron/universal": "^3.0.6",
     "node-abi": "^4.40.0",
-    "brace-expansion": "^5.0.12",
     "glob": "^14.0.6",
-    "js-yaml@^4": "^4.3.2",
     "minimatch": "^11.0.4",
-    "re2js": "^2.8.7",
-    "undici@<7": "^6.28.1",
-    "undici@>=7": "^7.29.1",
-    "ip-address": "^10.7.4",
-    "fast-uri": "^3.1.8",
     "uuid": "^11.1.1",
-    "http-cache-semantics": "^4.3.0",
-    "katex": "^0.18.2",
-    "smol-toml": "^1.9.0"
+    "katex": "^0.18.2"
   },
   "devDependencies": {
     "@electron/rebuild": "^4.2.1",
     "@formatjs/icu-messageformat-parser": "^3.5.23",
-    "@types/bcryptjs": "^3.0.0",
     "@types/better-sqlite3": "^9.6.0",
-    "@types/bonjour": "^3.5.13",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/jsonwebtoken": "^9.0.10",
@@ -508,6 +497,7 @@
     "files": [
       "dist/**/*",
       "node_modules/**/*",
+      "!**/*.{js,cjs,mjs,d.ts,d.cts,d.mts}.map",
       "!**/better-sqlite3/build/Release/test_extension.node"
     ],
     "publish": {

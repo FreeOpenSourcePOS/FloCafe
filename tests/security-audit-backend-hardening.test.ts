@@ -37,6 +37,7 @@ process.env.JWT_SECRET = 'test-secret-security-audit-hardening';
 
 const bcrypt = require('bcryptjs');
 const express = require('express');
+const expressRateLimit = require('express-rate-limit');
 const jwt = require('jsonwebtoken');
 const request = require('supertest');
 const {
@@ -759,6 +760,7 @@ async function testCupsLeadingDashAndPinRateLimits(
   // Express app with spoofable test remote IP header to test IPv6 /64 & loopback equivalence
   const app = express();
   app.use(express.json());
+  app.use(expressRateLimit({ windowMs: 60 * 1000, limit: 1000 }));
   app.use((req: any, _res: any, next: any) => {
     const testIp = req.headers['x-test-remote-ip'];
     if (typeof testIp === 'string') {

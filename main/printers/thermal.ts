@@ -5335,72 +5335,78 @@ export async function printViaNetwork(
             client.write(DLE_EOT[1]);
           };
 
-          client.connect(
-            { port, host: connectHost, lookup: createValidatedPrinterLookup(port) },
-            () => {
-              connected = true;
-              // For small payloads (typical text receipts <4KB), write directly in a single pass.
-              if (data.length <= NETWORK_PRINT_CHUNK_SIZE) {
-                client.write(data, (err) => {
-                  if (err) {
-                    client.destroy();
-                    finish({ ok: false, detail: `Network error: ${err.message}` });
-                    return;
-                  }
-                  drainAndClose();
+          const onConnect = (): void => {
+            connected = true;
+            // For small payloads (typical text receipts <4KB), write directly in a single pass.
+            if (data.length <= NETWORK_PRINT_CHUNK_SIZE) {
+              client.write(data, (err) => {
+                if (err) {
+                  client.destroy();
+                  finish({ ok: false, detail: `Network error: ${err.message}` });
+                  return;
+                }
+                drainAndClose();
+              });
+              return;
+            }
+
+            // For large payloads (e.g. raster graphics, multi-language bitmaps), chunk to avoid overrunning
+            // small microcontroller receive buffers on budget thermal printers.
+            let offset = 0;
+            const sendNextChunk = (): void => {
+              if (settled) return;
+              if (offset >= data.length) {
+                drainAndClose();
+                return;
+              }
+              if (socketClosed || client.destroyed || client.writableEnded || peerEnded) {
+                client.destroy();
+                finish({
+                  ok: false,
+                  detail: `Network error: Connection closed while writing to ${ip}:${port}`,
                 });
                 return;
               }
 
-              // For large payloads (e.g. raster graphics, multi-language bitmaps), chunk to avoid overrunning
-              // small microcontroller receive buffers on budget thermal printers.
-              let offset = 0;
-              const sendNextChunk = (): void => {
+              const chunk = data.subarray(offset, offset + NETWORK_PRINT_CHUNK_SIZE);
+              offset += chunk.length;
+
+              const scheduleNext = (): void => {
                 if (settled) return;
-                if (offset >= data.length) {
+                if (offset < data.length) {
+                  timer = setTimeout(sendNextChunk, NETWORK_PRINT_CHUNK_DELAY_MS);
+                } else {
                   drainAndClose();
-                  return;
-                }
-                if (socketClosed || client.destroyed || client.writableEnded || peerEnded) {
-                  client.destroy();
-                  finish({
-                    ok: false,
-                    detail: `Network error: Connection closed while writing to ${ip}:${port}`,
-                  });
-                  return;
-                }
-
-                const chunk = data.subarray(offset, offset + NETWORK_PRINT_CHUNK_SIZE);
-                offset += chunk.length;
-
-                const scheduleNext = (): void => {
-                  if (settled) return;
-                  if (offset < data.length) {
-                    timer = setTimeout(sendNextChunk, NETWORK_PRINT_CHUNK_DELAY_MS);
-                  } else {
-                    drainAndClose();
-                  }
-                };
-
-                const canContinue = client.write(chunk, (err) => {
-                  if (err) {
-                    client.destroy();
-                    finish({ ok: false, detail: `Network error: ${err.message}` });
-                    return;
-                  }
-                  if (canContinue) {
-                    scheduleNext();
-                  }
-                });
-
-                if (!canContinue) {
-                  client.once('drain', scheduleNext);
                 }
               };
 
-              sendNextChunk();
-            },
-          );
+              const canContinue = client.write(chunk, (err) => {
+                if (err) {
+                  client.destroy();
+                  finish({ ok: false, detail: `Network error: ${err.message}` });
+                  return;
+                }
+                if (canContinue) {
+                  scheduleNext();
+                }
+              });
+
+              if (!canContinue) {
+                client.once('drain', scheduleNext);
+              }
+            };
+
+            sendNextChunk();
+          };
+
+          if (net.isIP(connectHost) !== 0) {
+            client.connect(port, connectHost, onConnect);
+          } else {
+            client.connect(
+              { port, host: connectHost, lookup: createValidatedPrinterLookup(port) },
+              onConnect,
+            );
+          }
 
           client.on('error', (err) => {
             if (ending && peerEnded) {

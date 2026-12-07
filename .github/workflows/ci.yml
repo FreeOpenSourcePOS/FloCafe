@@ -182,10 +182,8 @@ jobs:
         run: npm run test:locale-chunks
 
   # 4b. Linux Core Test Suite (sharded)
-  # `npm test` runs ~275 suites serially. Run the suites as 4 LPT-balanced shards
-  # on separate runners — they run in parallel with the build/lint job above.
-  # Shards MUST be separate runners: several auth suites interfere when run
-  # concurrently on one machine.
+  # Run as 4 LPT-balanced shards on separate runners in parallel with linux-baseline;
+  # shards cannot share a runner because several auth suites interfere concurrently.
   linux-tests:
     name: Core Test Suite (Shard ${{ matrix.shard_number }}/4)
     needs: changes
@@ -252,8 +250,7 @@ jobs:
         run: xvfb-run -a --server-args='-screen 0 1280x800x24' env SHARD_TOTAL=4 SHARD_INDEX=${{ matrix.shard }} node scripts/ci/run-test-shard.cjs
 
   # 4c. Workflow Config Validation
-  # Always run whenever any workflow file changes (including mixed workflow + app
-  # PRs) so required-checks-gate directly gates every workflow contract check.
+  # Always run on workflow changes (including mixed PRs) so required-checks-gate gates them.
   workflow-config-checks:
     name: Workflow Contract Checks
     needs: changes
@@ -278,9 +275,7 @@ jobs:
           ./node_modules/.bin/tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/dev-tooling-scripts.test.ts
 
   # 5. Playwright E2E Sharded Workers
-  # Balanced across 5 weighted shards via scripts/ci/run-playwright-shard.cjs so
-  # heavy specs (e.g. guided-tour.spec.ts, layout-integrity.spec.ts) never pile
-  # onto the same shard.
+  # Weighted across 5 shards via run-playwright-shard.cjs to prevent heavy specs piling up.
   e2e-playwright-worker:
     name: Playwright E2E (Shard ${{ matrix.shard }}/5)
     needs: changes
@@ -636,9 +631,8 @@ jobs:
             exit 0
           fi
 
-          # Only pull_request runs share a cancelling concurrency group; push runs
-          # use per-run groups and cannot supersede one another. Any actual failure
-          # in the run keeps the ordinary failure report.
+          # Only pull_request runs share a cancelling concurrency group; push runs use per-run
+          # groups and never supersede each other. Real failures keep the ordinary report.
           cancelled_only=true
           for result in $offenders; do
             if [ "$result" != "cancelled" ]; then

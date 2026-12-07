@@ -140,9 +140,8 @@ jobs:
           path: release/macos-arm64/
           retention-days: 7
 
-  # Sharded cross-platform test suite (LPT-balanced via run-test-shard.cjs).
-  # Keeps macOS concurrency at 3 total runners (1 build + 2 test shards <= 5 cap)
-  # while cutting Windows (~23m -> ~8m), macOS (~18m -> ~9m), and Linux (~16m -> ~8m).
+  # LPT-balanced cross-platform test shards via run-test-shard.cjs; keeps macOS at
+  # 3 total runners (1 build + 2 test shards <= 5 cap) while parallelizing each OS.
   test-matrix:
     name: test-${{ matrix.name }} (Shard ${{ matrix.shard_number }}/${{ matrix.shard_total }})
     timeout-minutes: 35

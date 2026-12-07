@@ -651,6 +651,80 @@ function releaseRefRequest({
     /missing:.*snap-publication-arm64/,
   );
 
+  // Verify verifyStablePromotion streams Response bodies for installer assets
+  // (never buffering via arrayBuffer) and propagates AbortSignal to siblings.
+  let streamedInstallerCount = 0;
+  let sawPromotionAbortSignal = false;
+  await assert.doesNotReject(() =>
+    verifyStablePromotion({
+      release: stablePublished,
+      tag: '3.3.0',
+      expectedManifestAssetId: 299,
+      expectedManifestSha256: manifestSha256(stableCandidateBytes),
+      resolveCommit: async () => 'b'.repeat(40),
+      requestAsset: async (entry, options) => {
+        if (options?.signal instanceof AbortSignal) sawPromotionAbortSignal = true;
+        const bytes = stablePayloads.get(entry.name);
+        const isInstaller = entry.name.endsWith('.exe') || entry.name.endsWith('.zip');
+        const response = new Response(bytes, { status: 200 });
+        if (isInstaller) {
+          streamedInstallerCount += 1;
+          response.arrayBuffer = () => {
+            throw new Error(`installer ${entry.name} must be streamed, not buffered`);
+          };
+        }
+        return response;
+      },
+    }),
+  );
+  assert.ok(
+    streamedInstallerCount > 0,
+    'verifyStablePromotion must verify installer assets via streaming Response bodies',
+  );
+  assert.equal(
+    sawPromotionAbortSignal,
+    true,
+    'verifyStablePromotion must forward AbortSignal into requestAsset',
+  );
+
+  let promotionSiblingAborted = false;
+  let promotionSiblingStartedResolve;
+  const promotionSiblingStarted = new Promise((resolve) => {
+    promotionSiblingStartedResolve = resolve;
+  });
+  await assert.rejects(
+    () =>
+      verifyStablePromotion({
+        release: stablePublished,
+        tag: '3.3.0',
+        expectedManifestAssetId: 299,
+        expectedManifestSha256: manifestSha256(stableCandidateBytes),
+        resolveCommit: async () => 'b'.repeat(40),
+        requestAsset: async (entry, { signal } = {}) => {
+          if (signal && entry.name === 'uninstall-macos.sh') {
+            promotionSiblingStartedResolve();
+            return new Promise((_resolve, reject) => {
+              signal.addEventListener('abort', () => {
+                promotionSiblingAborted = true;
+                reject(new DOMException('Aborted', 'AbortError'));
+              });
+            });
+          }
+          if (signal && entry.name === 'uninstall-windows.ps1') {
+            await promotionSiblingStarted;
+            throw new Error('promotion download failed');
+          }
+          return new Response(stablePayloads.get(entry.name), { status: 200 });
+        },
+      }),
+    /promotion download failed/,
+  );
+  assert.equal(
+    promotionSiblingAborted,
+    true,
+    'verifyStablePromotion must abort in-flight sibling downloads when one asset fails',
+  );
+
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flocafe-release-assets-'));
   try {
     const reusableFile = path.join(tempDir, 'reusable.bin');

@@ -116,12 +116,17 @@ type ExecFileLike = (
 
 const execFileAsync = promisify(execFile) as unknown as ExecFileLike;
 
+export function isUnsafeCupsPrinterName(name: string): boolean {
+  return name.trimStart().startsWith('-') || /[\x00-\x1f\x7f]/.test(name);
+}
+
 /** Best effort, on failure only: `lpstat -v` names the device behind a CUPS queue. */
 export async function cupsQueuePort(
   printerName: string | undefined,
   options: { signal?: AbortSignal; isMas?: boolean; run?: ExecFileLike } = {},
 ): Promise<QueuePort> {
-  if (!printerName || printerName.startsWith('-') || options.isMas) return { kind: 'unknown' };
+  if (!printerName || isUnsafeCupsPrinterName(printerName) || options.isMas)
+    return { kind: 'unknown' };
   try {
     const run = options.run ?? execFileAsync;
     const { stdout } = await run('lpstat', ['-v', printerName], {

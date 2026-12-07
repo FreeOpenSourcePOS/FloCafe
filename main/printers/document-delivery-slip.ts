@@ -415,7 +415,7 @@ function slipContactLines(
     sourceControlLines.push(lines.at(-1) ?? '');
   }
   if (contact.phone) {
-    lines.push('{CENTER}' + contact.phone.text + '{/CENTER}');
+    lines.push('{CENTER}' + safePrinterText(contact.phone.text) + '{/CENTER}');
     sourceLines.push(contact.phone.text);
     sourceControlLines.push(lines.at(-1) ?? '');
   }

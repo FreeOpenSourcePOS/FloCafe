@@ -389,23 +389,9 @@ router.post('/', requirePermission('printers.manage'), (req: Request, res: Respo
     const name = typeof req.body.name === 'string' ? req.body.name.trim() : req.body.name;
 
     if (!name) return res.status(400).json({ error: 'name is required' });
-    if (typeof name !== 'string' || !PRINTER_NAME_REGEX.test(name)) {
-      return res
-        .status(400)
-        .json({ error: 'name must be 1-128 characters and cannot contain control characters.' });
-    }
     if (!connection_type) return res.status(400).json({ error: 'connection_type is required' });
-    if (!CONNECTION_TYPES.includes(connection_type)) {
-      return res.status(400).json({ error: 'connection_type must be network | usb | webusb' });
-    }
-    const fieldError = validatePrinterFields(req.body);
+    const fieldError = validatePrinterFields({ ...req.body, name });
     if (fieldError) return res.status(400).json({ error: fieldError });
-    if (port !== undefined && !isValidPort(port)) {
-      return res.status(400).json({ error: 'port must be an integer between 1 and 65535' });
-    }
-    if (is_default !== undefined && typeof is_default !== 'boolean') {
-      return res.status(400).json({ error: 'is_default must be a boolean' });
-    }
 
     const db = getDatabase();
     const id = randomUUID();

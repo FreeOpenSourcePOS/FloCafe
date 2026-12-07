@@ -43,6 +43,7 @@ import { DLE_EOT } from './escpos-status';
 import { withWindowsQueueBypass } from './windows-queue-bypass';
 import {
   cupsQueuePort,
+  isUnsafeCupsPrinterName,
   printFailureFacts,
   recoveredFacts,
   windowsQueuePort,
@@ -615,10 +616,6 @@ async function detectPrintersViaIpp(signal?: AbortSignal): Promise<PrinterInfo[]
   }
 
   return printers;
-}
-
-function isUnsafeCupsPrinterName(name: string): boolean {
-  return name.trimStart().startsWith('-') || /[\x00-\x1f\x7f]/.test(name);
 }
 
 async function getMacOSPrinterStatus(
@@ -1616,10 +1613,12 @@ export async function printPaymentTicket(
         lines.push(`Table: ${normalizeThermalText(safePrinterText(order.table_name), caps)}`);
       }
       if (order.created_at) {
-        lines.push(`Date: ${localTime(order.created_at)}`);
+        lines.push(`Date: ${normalizeThermalText(safePrinterText(localTime(order.created_at)), caps)}`);
       }
       if (order.scheduled_for) {
-        lines.push(`Scheduled For: ${localTime(order.scheduled_for)}`);
+        lines.push(
+          `Scheduled For: ${normalizeThermalText(safePrinterText(localTime(order.scheduled_for)), caps)}`,
+        );
       }
 
       lines.push('-'.repeat(cols));
@@ -1741,7 +1740,7 @@ export async function printPaymentTicket(
       if (qrBytes) {
         lines.push(`{RAW_BYTES:${qrBytes.toString('base64')}}`);
       }
-      lines.push(`{CENTER}${qrPayload}{/CENTER}`);
+      lines.push(`{CENTER}${normalizeThermalText(safePrinterText(qrPayload), caps)}{/CENTER}`);
       lines.push('');
       lines.push('{CUT}');
       return { lines, rasterGroups };
@@ -3341,7 +3340,7 @@ function escposLineTemplateV1Lines(
   lines.push(
     normalize(printLabel(lang, 'print.invoiceNumber')) +
       ' ' +
-      (bill.bill_number || order.order_number),
+      normalize(safePrinterText(String(bill.bill_number || order.order_number || ''))),
   );
   lines.push(
     normalize(printLabel(lang, 'receipt.date')) +
@@ -3378,7 +3377,11 @@ function escposLineTemplateV1Lines(
       ),
     );
   if (biz.show_customer_phone !== false && biz.customer_phone)
-    lines.push(normalize(printLabel(lang, 'print.numberShort')) + ': ' + biz.customer_phone);
+    lines.push(
+      normalize(printLabel(lang, 'print.numberShort')) +
+        ': ' +
+        normalize(safePrinterText(String(biz.customer_phone))),
+    );
   if (deliveryAddress.length > 0) {
     // Wrapped, not truncated, so the courier reads the whole address.
     pushWrapped(
@@ -3912,7 +3915,9 @@ function pluginItemRows(
   const gap = pluginLineGap(layout);
   const preparedColumns = columns.map((column) => {
     const rawValue = normalizeThermalText(
-      pluginItemColumnValue(column.key || '', item, prefix, locale, trimDecimals, fractionDigits),
+      safePrinterText(
+        pluginItemColumnValue(column.key || '', item, prefix, locale, trimDecimals, fractionDigits),
+      ),
       capabilities,
     );
     const value = isPluginItemColumn(column)
@@ -4035,7 +4040,9 @@ function pluginItemLayout(
     pluginLineItemColumns(layout, cols, lang, capabilities).map((column) => ({
       ...column,
       value: normalizeThermalText(
-        pluginItemColumnValue(column.key || '', item, prefix, locale, trimDecimals, fractionDigits),
+        safePrinterText(
+          pluginItemColumnValue(column.key || '', item, prefix, locale, trimDecimals, fractionDigits),
+        ),
         capabilities,
       ).trim(),
     })),
@@ -4124,7 +4131,7 @@ function pluginSummaryRow(
   _lang: string = 'en',
   capabilities?: ThermalPrinterCapabilities,
 ): string[] {
-  const normalizedLabel = normalizeThermalText(label, capabilities);
+  const normalizedLabel = normalizeThermalText(safePrinterText(label), capabilities);
   const trimmedAmount = String(amount ?? '').trimStart();
   const rateMatch = normalizedLabel.match(/(?:^|\s)(@\S+%)$/);
   if (rateMatch) {
@@ -5431,6 +5438,7 @@ export async function printViaUSB(
   if (process.platform === 'darwin' || process.platform === 'linux') {
     const result = await printViaCups(data, printerName, signal);
     if (result.ok) return result;
+    if (printerName && isUnsafeCupsPrinterName(printerName)) return result;
     return { ...result, queuePort: await cupsQueuePort(printerName, { signal }) };
   }
 

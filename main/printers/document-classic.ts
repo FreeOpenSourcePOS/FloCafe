@@ -645,7 +645,7 @@ export function renderBillDocumentToClassicLines(
           const phone = options.maskCustomerPhone
             ? maskPhoneOnReceipt(block.phone.text)
             : block.phone.text;
-          segment.main.push('{CENTER}' + phone + '{/CENTER}');
+          segment.main.push('{CENTER}' + normalize(safePrinterText(phone)) + '{/CENTER}');
           segment.sourceLines.main.push(phone);
           segment.sourceControlLines.main.push(segment.main.at(-1) ?? '');
         }

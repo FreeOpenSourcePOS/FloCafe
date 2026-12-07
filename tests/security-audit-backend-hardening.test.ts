@@ -46,7 +46,16 @@ const {
   closeDatabase,
   now,
 } = require('./helpers/test-setup');
-const { buildEscPos, safePrinterText } = require('../main/printers/formatting-helpers');
+const {
+  buildEscPos,
+  normalizeThermalText,
+  safePrinterText,
+} = require('../main/printers/formatting-helpers');
+const {
+  GENERIC_THERMAL_CAPABILITIES,
+  LATIN_THERMAL_CAPABILITIES,
+} = require('../shared/print/thermal-capabilities');
+const { cupsQueuePort } = require('../main/printers/print-failure-facts');
 const {
   buildBillPrintContext,
   buildBillPrintData,
@@ -59,6 +68,9 @@ const { buildMenuDocument, renderMenuViaDocument } = require('../main/printers/d
 const {
   buildZReportBody,
   createValidatedPrinterLookup,
+  printPaymentTicket,
+  printViaUSB,
+  renderPluginReceipt,
   validateNetworkPrinterTarget,
 } = require('../main/printers/thermal');
 const { openSocket } = require('../main/printers/escpos-status');
@@ -83,7 +95,7 @@ const { getJWTSecret } = require('../main/routes/auth');
 const CASH_DRAWER_KICK_HEX = '1b700019fa';
 const RAW_KICK_PAYLOAD = '{RAW_BYTES:G3AAGfo=}';
 
-function testEscPosInjectionHardening(): void {
+async function testEscPosInjectionHardening(): Promise<void> {
   console.log('\n1. ESC/POS raw byte and control token injection hardening');
 
   assertOrThrow(
@@ -106,6 +118,83 @@ function testEscPosInjectionHardening(): void {
   assertOrThrow(
     !nestedNeutralized.includes('{RAW_BYTES:') && !nestedNeutralized.includes('{CUT}'),
     'safePrinterText breaks nested {RAW_BYTES:{CUT}} payloads',
+  );
+  assertEqualOrThrow(
+    safePrinterText('Promo {10% off}'),
+    'Promo {10% off}',
+    'safePrinterText preserves ordinary braced text',
+  );
+
+  const transliteratedPayloads = [
+    '{RAW_BYTËS:G3AAGfo=}',
+    '{RAW_BYTEŞ:G3AAGfo=}',
+    '{RA\u0301W_BYTES:G3AAGfo=}',
+    '{foo: {RAW_BYTËS:G3AAGfo=}}',
+  ];
+  const rasterCapabilities = {
+    ...LATIN_THERMAL_CAPABILITIES,
+    raster: {
+      enabled: true,
+      widthDots: 576,
+      maxBandHeight: 200,
+      modes: ['mixed' as const],
+    },
+  };
+  for (const caps of [
+    GENERIC_THERMAL_CAPABILITIES,
+    LATIN_THERMAL_CAPABILITIES,
+    rasterCapabilities,
+  ]) {
+    for (const payload of transliteratedPayloads) {
+      const normalized = normalizeThermalText(safePrinterText(payload), caps);
+      assertOrThrow(
+        !normalized.includes('{RAW_BYTES:'),
+        `transliteration/NFD cannot synthesize {RAW_BYTES: from ${payload}`,
+      );
+      const buf = buildEscPos(['{INIT}', normalized, '{CUT}'], false, {
+        columns: 42,
+        language: 'en',
+        cutMode: 'full',
+        capabilities: caps,
+      });
+      assertOrThrow(
+        !buf.toString('hex').includes(CASH_DRAWER_KICK_HEX),
+        `buildEscPos blocks transliterated raw-byte kick for ${payload}`,
+      );
+    }
+    for (const cutPayload of ['{ÇUT}', '{C\u0301UT}', '{RAW_BYTËS:{ÇUT}}']) {
+      const normalizedCut = normalizeThermalText(safePrinterText(cutPayload), caps);
+      assertOrThrow(
+        !normalizedCut.includes('{CUT}') && !normalizedCut.includes('{RAW_BYTES:'),
+        `transliteration/NFD cannot synthesize {CUT} from ${cutPayload}`,
+      );
+      const buf = buildEscPos(['{INIT}', normalizedCut, '{CUT}'], false, {
+        columns: 42,
+        language: 'en',
+        cutMode: 'full',
+        capabilities: caps,
+      });
+      assertEqualOrThrow(
+        buf.toString('hex').split('1d5600').length - 1,
+        1,
+        `buildEscPos emits only single trailer cut for ${cutPayload}`,
+      );
+    }
+  }
+
+  const rasterBoldLine = normalizeThermalText(
+    safePrinterText('{B\u0301OLD}Sneaky{/B\u0301OLD} {DOUBLE_WIDÞ}'),
+    rasterCapabilities,
+  );
+  const rasterStyleBuf = buildEscPos(['{INIT}', rasterBoldLine, '{CUT}'], false, {
+    columns: 42,
+    language: 'en',
+    cutMode: 'full',
+    capabilities: rasterCapabilities,
+  });
+  assertOrThrow(
+    !rasterStyleBuf.toString('hex').includes('1b4501'),
+    'raster-profile normalization in buildEscPos cannot reconstruct {BOLD}',
   );
 
   // buildEscPos only decodes exact strictly-base64 {RAW_BYTES:...} lines.
@@ -345,6 +434,117 @@ function testEscPosInjectionHardening(): void {
     !zBody.toString('hex').includes(CASH_DRAWER_KICK_HEX),
     'Z-report body blocks raw cash drawer kick injection',
   );
+
+  // Direct PrintDocument phone field on classic renderer
+  const directPhoneDoc = {
+    ...billDoc,
+    blocks: billDoc.blocks.map((block: any) =>
+      block.kind === 'customer'
+        ? { ...block, phone: { text: '{BOLD}+1555{CUT}{/BOLD}', direction: 'ltr' } }
+        : block,
+    ),
+  };
+  const directClassicLines = renderBillDocumentToClassicLines(directPhoneDoc, {
+    columns: 42,
+    language: 'en',
+    locale: 'en-US',
+    currency: 'USD',
+    currencySymbol: '$',
+    trimDecimals: false,
+    useUnicode: false,
+    arabicShaping: false,
+    cutMode: 'full',
+  });
+  const directPhoneLine = directClassicLines.find((line: string) => line.includes('+1555'));
+  assertOrThrow(
+    typeof directPhoneLine === 'string' &&
+      !directPhoneLine.includes('{BOLD}') &&
+      !directPhoneLine.includes('{CUT}'),
+    'direct classic PrintDocument sanitizes customer phone tokens',
+  );
+
+  // Plugin receipt template rendering (product_name, customer_phone, bill_number)
+  const pluginTemplate = {
+    template_id: 'sec-plugin-v1',
+    renderer_json: JSON.stringify({ id: 'flocafe-thermal-receipt-template', version: 1 }),
+    template_payload_json: JSON.stringify({
+      format: 'escpos-line-template-v1',
+      widthProfiles: [{ columns: 42, layout: {} }],
+    }),
+  };
+  const pluginOrder = {
+    ...order,
+    order_number: '{RAW_BYTËS:G3AAGfo=} {CUT}',
+    items: [
+      {
+        id: 1,
+        product_name: `${'A'.repeat(24)} ${RAW_KICK_PAYLOAD} {RAW_BYTËS:G3AAGfo=} {ÇUT}`,
+        quantity: 1,
+        unit_price: 10,
+        total: 10,
+        addons: [],
+      },
+    ],
+  };
+  const pluginBill = { ...bill, bill_number: '{BOLD}INV-1{/BOLD} {CUT}' };
+  const pluginBiz = { ...business, customer_phone: '{BOLD}+1555{/BOLD} {ÇUT}' };
+  const pluginBuf = renderPluginReceipt(
+    pluginTemplate,
+    pluginOrder,
+    pluginBill,
+    pluginBiz,
+    42,
+    false,
+    false,
+    'full',
+  );
+  assertOrThrow(
+    !pluginBuf.toString('hex').includes(CASH_DRAWER_KICK_HEX),
+    'plugin receipt template blocks direct and transliterated {RAW_BYTES:...} injection',
+  );
+  assertEqualOrThrow(
+    pluginBuf.toString('hex').split('1d5600').length - 1,
+    1,
+    'plugin receipt template emits only the single trailer cut command',
+  );
+
+  // Payment ticket (order_number in qrPayload + transliterated product_name)
+  const ticketRes = await printPaymentTicket(
+    {
+      id: 1,
+      order_number: 'ORD-{BOLD}1{/BOLD}-{ÇUT}',
+      type: 'takeaway',
+      total: 10,
+    },
+    [{ product_name: `${'A'.repeat(30)} {RAW_BYTËS:G3AAGfo=} {ÇUT}`, quantity: 1, total: 10 }],
+    {
+      preview: true,
+      settings: {
+        business_name: '{RAW_BYTËS:G3AAGfo=} Cafe',
+        country: 'US',
+        currency: 'USD',
+        timezone: 'America/New_York',
+      },
+    },
+  );
+  assertOrThrow(
+    ticketRes.ok && Array.isArray(ticketRes.bytes) && ticketRes.bytes.length > 0,
+    'payment ticket preview builds',
+  );
+  const ticketBuf = Buffer.from(ticketRes.bytes);
+  assertOrThrow(
+    !ticketBuf.toString('hex').includes(CASH_DRAWER_KICK_HEX),
+    'payment ticket blocks transliterated raw cash drawer kick injection',
+  );
+  assertEqualOrThrow(
+    ticketBuf.toString('hex').split('1d5600').length - 1,
+    1,
+    'payment ticket emits only the single trailer cut command',
+  );
+  assertOrThrow(
+    ticketBuf.toString('latin1').includes('FLOCAFE-TICKET:ORD-{ BOLD }1{ /BOLD }-{ CUT }'),
+    'payment ticket neutralizes control tokens in qrPayload text line',
+  );
 }
 
 function testTaxPackSignatureIntegrity(): void {
@@ -582,7 +782,9 @@ async function testCupsLeadingDashAndPinRateLimits(
     res.json({ ok: true }),
   );
 
-  // 4A. CUPS leading-dash printer name rejection
+  // 4A. CUPS leading-dash printer name rejection & cupsQueuePort / printViaUSB guards
+  const expectedNameError =
+    'name must be 1-128 characters, cannot start with "-", and cannot contain control characters.';
   for (const badName of ['-V', '-h127.0.0.1:631', '  -o raw']) {
     const res = await request(app)
       .post('/api/printers')
@@ -592,6 +794,11 @@ async function testCupsLeadingDashAndPinRateLimits(
       res.status,
       400,
       `POST /api/printers rejects leading-dash name "${badName}"`,
+    );
+    assertEqualOrThrow(
+      res.body.error,
+      expectedNameError,
+      `POST /api/printers returns leading-dash error message for "${badName}"`,
     );
   }
   const okPrinter = await request(app)
@@ -604,6 +811,44 @@ async function testCupsLeadingDashAndPinRateLimits(
     .set(authHeader(ownerId, 'owner'))
     .send({ name: '-h127.0.0.1:631' });
   assertEqualOrThrow(badRename.status, 400, 'PUT /api/printers rejects rename to leading-dash');
+  assertEqualOrThrow(
+    badRename.body.error,
+    expectedNameError,
+    'PUT /api/printers matches POST error message for leading-dash name',
+  );
+
+  for (const unsafeQueue of ['-V', ' -V', 'Kitchen\n-h']) {
+    let lpstatInvoked = false;
+    const portResult = await cupsQueuePort(unsafeQueue, {
+      run: async () => {
+        lpstatInvoked = true;
+        return { stdout: '' };
+      },
+    });
+    assertEqualOrThrow(
+      portResult.kind,
+      'unknown',
+      `cupsQueuePort returns unknown for unsafe name "${unsafeQueue.replace(/\n/g, '\\n')}"`,
+    );
+    assertOrThrow(
+      !lpstatInvoked,
+      `cupsQueuePort does not invoke lpstat for unsafe name "${unsafeQueue.replace(/\n/g, '\\n')}"`,
+    );
+  }
+  if (process.platform === 'darwin' || process.platform === 'linux') {
+    const unsafeUsbRes = await printViaUSB(Buffer.from('test'), ' -V');
+    assertEqualOrThrow(unsafeUsbRes.ok, false, 'printViaUSB rejects leading-space dash printer');
+    assertEqualOrThrow(
+      unsafeUsbRes.detail,
+      'Invalid CUPS printer name',
+      'printViaUSB surfaces invalid CUPS printer name detail',
+    );
+    assertEqualOrThrow(
+      unsafeUsbRes.queuePort,
+      undefined,
+      'printViaUSB skips cupsQueuePort lookup when CUPS printer name is unsafe',
+    );
+  }
 
   // 4B. Refund PIN rate limit shares bucket across loopback forms & IPv6 /64
   db.prepare(
@@ -767,7 +1012,7 @@ async function testCupsLeadingDashAndPinRateLimits(
 async function main(): Promise<void> {
   const db = initTestDb();
   try {
-    testEscPosInjectionHardening();
+    await testEscPosInjectionHardening();
     testTaxPackSignatureIntegrity();
     await testNetworkPrinterSsrfGuards();
     await testCupsLeadingDashAndPinRateLimits(db);

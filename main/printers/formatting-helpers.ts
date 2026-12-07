@@ -39,19 +39,44 @@ const RECEIPT_BRANDING = 'Powered by FloPOS (flopos.com)';
 
 const ESC_POS_CONTROL_TOKEN_RE =
   /\{\/?(?:CENTER|BOLD|DOUBLE_HEIGHT|DOUBLE_WIDTH|FONT_B)\}|\{(?:CUT|FEED|INIT|STORE_NAME|FINANCIAL)\}/g;
-const ESC_POS_RAW_BYTES_TOKEN_RE = /\{RAW_BYTES:[^}\r\n]*\}?/g;
+const ESC_POS_CONTROL_TOKEN_EXACT_RE =
+  /^(?:\{\/?(?:CENTER|BOLD|DOUBLE_HEIGHT|DOUBLE_WIDTH|FONT_B)\}|\{(?:CUT|FEED|INIT|STORE_NAME|FINANCIAL)\})$/;
+const ESC_POS_RAW_BYTES_PREFIX_RE = /\{[^{}:]+:/g;
+const ESC_POS_BRACE_TOKEN_RE = /\{[^{}]+\}/g;
+const ESC_POS_RAW_BYTES_PREFIX_FOLDED = '{RAW_BYTES:';
 const STRICT_RAW_BYTES_LINE_RE = /^\{RAW_BYTES:([A-Za-z0-9+/=]+)\}$/;
 const ARABIC_SCRIPT_GLOBAL_RE =
   /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/g;
 const ARABIC_SHAPING_ALLOWED_GLOBAL_RE = /[\u200C\u200D\u200F\u2026]/g;
 const ESCPOS_TEXT_CONTROL_RE = /[\x00-\x1F\x7F]/g;
 
+const TOKEN_FOLD_CAPABILITIES: ThermalPrinterCapabilities = {
+  ...GENERIC_THERMAL_CAPABILITIES,
+  encoding: { codePages: ['ascii'], preferredCodePage: 'ascii' },
+  representability: { scripts: ['ascii', 'latin'] },
+  transliteration: { enabled: true },
+  raster: { enabled: false, widthDots: 0, maxBandHeight: 0, modes: [] },
+};
+
+function foldForTokenCheck(text: string): string {
+  return normalizeThermalTextByCapabilities(text, TOKEN_FOLD_CAPABILITIES);
+}
+
 /** Keep untrusted text from being interpreted as an ESC/POS line token or raw bytes. */
 export function safePrinterText(text: string): string {
-  return String(text ?? '')
-    .replace(ESCPOS_TEXT_CONTROL_RE, '')
-    .replace(ESC_POS_RAW_BYTES_TOKEN_RE, (token) => token.replace(/\{/g, '{ ').replace(/\}/g, ' }'))
-    .replace(ESC_POS_CONTROL_TOKEN_RE, (token) => token.replace(/\{/g, '{ ').replace(/\}/g, ' }'));
+  const cleaned = String(text ?? '').replace(ESCPOS_TEXT_CONTROL_RE, '');
+  if (!cleaned.includes('{')) return cleaned;
+  return cleaned
+    .replace(ESC_POS_RAW_BYTES_PREFIX_RE, (prefix) =>
+      foldForTokenCheck(prefix) === ESC_POS_RAW_BYTES_PREFIX_FOLDED
+        ? `{ ${prefix.slice(1)}`
+        : prefix,
+    )
+    .replace(ESC_POS_BRACE_TOKEN_RE, (token) =>
+      ESC_POS_CONTROL_TOKEN_EXACT_RE.test(foldForTokenCheck(token))
+        ? `{ ${token.slice(1, -1)} }`
+        : token,
+    );
 }
 
 function hasArabicScript(text: string): boolean {
@@ -539,8 +564,8 @@ export function normalizeThermalText(
   capabilities: ThermalPrinterCapabilities = GENERIC_THERMAL_CAPABILITIES,
 ): string {
   if (capabilities.raster.enabled === true && !isThermalTextRepresentable(text, capabilities))
-    return text;
-  return normalizeThermalTextByCapabilities(text, capabilities);
+    return safePrinterText(text);
+  return safePrinterText(normalizeThermalTextByCapabilities(text, capabilities));
 }
 
 export function maskPhoneOnReceipt(phone: string): string {

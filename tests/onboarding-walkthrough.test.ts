@@ -212,6 +212,81 @@ function run(): void {
     'canUseOnboardingForTenant returns false for non-POS role in Demo Mode',
   );
 
+  // Roles without pos.use get the training tour card instead, only in Demo Mode.
+  const allFeatures = { kds: true, tables: true, whatsapp: true };
+  const trainingCard = (
+    pathname: string,
+    tenant: ReturnType<typeof makeTenant>,
+    demoMode = true,
+    features = allFeatures,
+    touch = false,
+  ) =>
+    onboarding.isTrainingTourCardEligible({
+      pathname,
+      user: fakeUser,
+      currentTenant: tenant,
+      demoMode,
+      features,
+      touch,
+    });
+  assert.equal(trainingCard('/support', makeTenant('chef')), true, 'chef gets the training card');
+  assert.equal(
+    trainingCard('/support', makeTenant('chef'), false),
+    false,
+    'practice needs Demo Mode, so no training card on a live store',
+  );
+  assert.equal(
+    trainingCard('/pos', makeTenant('cashier')),
+    false,
+    'roles with pos.use keep the Getting Started card only',
+  );
+  assert.equal(trainingCard('/kds', makeTenant('chef')), false, 'blocked paths stay blocked');
+  assert.equal(
+    trainingCard('/support', makeTenant('chef', [])),
+    false,
+    'a role with no visible tour step gets no card',
+  );
+  const kitchenOnly = makeTenant('chef', ['kitchen.stations.manage', 'kitchen.use']);
+  assert.equal(
+    trainingCard('/support', kitchenOnly),
+    true,
+    'a kitchen-only role gets the card while KDS is enabled',
+  );
+  assert.equal(
+    trainingCard('/support', kitchenOnly, true, { ...allFeatures, kds: false }),
+    false,
+    'a kitchen-only role gets no card once KDS is disabled and its only steps are gone',
+  );
+  assert.equal(
+    onboarding.isTrainingTourCardEligible({
+      pathname: '/support',
+      user: null,
+      currentTenant: makeTenant('chef'),
+      demoMode: true,
+      features: allFeatures,
+      touch: false,
+    }),
+    false,
+    'unauthenticated user gets no training card',
+  );
+  for (const role of ['owner', 'manager', 'cashier', 'server', 'chef']) {
+    const tenant = makeTenant(role);
+    assert.ok(
+      !(
+        onboarding.canUseOnboardingForTenant(tenant, true) &&
+        onboarding.isTrainingTourCardEligible({
+          pathname: '/support',
+          user: fakeUser,
+          currentTenant: tenant,
+          demoMode: true,
+          features: allFeatures,
+          touch: false,
+        })
+      ),
+      `${role} never sees both the Getting Started and the training card`,
+    );
+  }
+
   // Demo Mode step gating:
   // - demo_complete_payment requires orders.create + bills.generate + payments.take
   // - demo_view_receipt requires printing.execute

@@ -13,6 +13,7 @@ import ProductAnalyticsDialog from '@/components/analytics/ProductAnalyticsDialo
 import DiagnosticsPromptCard from '@/components/support/DiagnosticsPromptCard';
 import ConnectPairingPrompt from '@/components/settings/ConnectPairingPrompt';
 import GettingStartedHost from '@/components/onboarding/GettingStartedHost';
+import TrainingTourCard from '@/components/onboarding/TrainingTourCard';
 import { usePrinterStatusSync } from '@/hooks/usePrinter';
 import { useReceiptSettingsSync } from '@/hooks/useReceiptSettingsSync';
 import { normalizePathname } from '@/lib/utils';
@@ -128,6 +129,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               {children}
             </div>
             <GettingStartedHost />
+            <TrainingTourCard />
             <StatusBar showUpdateBadge={false} />
           </SidebarInset>
         </div>

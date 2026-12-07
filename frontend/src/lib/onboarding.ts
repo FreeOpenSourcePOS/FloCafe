@@ -1,7 +1,15 @@
 import type { Tenant, User } from '@/lib/types';
 import { tenantCan } from '@/lib/permissions';
 import { DEMO_ONBOARDING_KEY, isDemoMode } from '@/lib/demo';
-import { OFFER_KEY, clearDemoProgress, startTour, writeProgress } from '@/lib/tour/engine';
+import {
+  OFFER_KEY,
+  clearDemoProgress,
+  resolveSteps,
+  startTour,
+  writeProgress,
+  type TourContext,
+} from '@/lib/tour/engine';
+import { FULL_TOUR_ID, getTour } from '@/lib/tour/tours';
 import { normalizePathname } from '@/lib/utils';
 
 export type OnboardingMode = 'live' | 'demo';
@@ -193,6 +201,41 @@ export function isOnboardingEligible(params: {
   if (!params.user || !params.currentTenant) return false;
   if (isBlockedOnboardingPath(params.pathname)) return false;
   return canUseOnboardingForTenant(params.currentTenant, params.demoMode);
+}
+
+/** Whether the full training tour has any Practice step this role may see. */
+export function hasTrainingTourSteps(
+  tenant: Tenant | null | undefined,
+  runtime: Pick<TourContext, 'features' | 'touch'>,
+): boolean {
+  const tour = getTour(FULL_TOUR_ID);
+  if (!tour || !tenant) return false;
+  const steps = resolveSteps(
+    tour,
+    {
+      can: (permission) => tenantCan(tenant, permission),
+      features: runtime.features,
+      touch: runtime.touch,
+      demo: true,
+    },
+    'practice',
+  );
+  return steps.length > 0;
+}
+
+/** Demo roles without POS access never get the Getting Started card, so they get this one. */
+export function isTrainingTourCardEligible(params: {
+  pathname: string | null | undefined;
+  user: Pick<User, 'id'> | null | undefined;
+  currentTenant: Tenant | null | undefined;
+  demoMode: boolean;
+  features: TourContext['features'];
+  touch: boolean;
+}): boolean {
+  if (!params.demoMode || !params.user || !params.currentTenant) return false;
+  if (isBlockedOnboardingPath(params.pathname)) return false;
+  if (canUseOnboardingForTenant(params.currentTenant, true)) return false;
+  return hasTrainingTourSteps(params.currentTenant, params);
 }
 
 export function storageKeyForMode(mode: OnboardingMode): string {

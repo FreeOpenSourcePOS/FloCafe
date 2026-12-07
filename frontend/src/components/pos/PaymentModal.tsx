@@ -2718,6 +2718,7 @@ export default function PaymentModal({
                 }
               }}
               aria-expanded={showDetails}
+              data-tour="pos-checkout-details"
               className={`touch-target rounded-lg border px-3 text-sm font-medium transition-colors lg:hidden ${
                 !showDetails && kitchenOverrideRequired
                   ? 'border-amber-500/60 bg-amber-500/12 text-amber-800 dark:text-amber-200'
@@ -2798,6 +2799,7 @@ export default function PaymentModal({
                   <button
                     type="button"
                     data-testid="col1-tab-discount"
+                    data-tour="pos-discount"
                     disabled={controlsDisabled}
                     onClick={() => setShowDiscount((open) => !open)}
                     aria-expanded={showDiscount}

@@ -1436,6 +1436,7 @@ export default function PrepaidCheckoutModal({
                 }}
                 disabled={locked}
                 aria-expanded={showDetails}
+                data-tour="pos-checkout-details"
                 className="touch-target rounded-lg border border-border bg-card px-3 text-sm font-medium transition-colors hover:bg-muted lg:hidden dark:border-white/10"
               >
                 {showDetails ? t('close') : t('items')}
@@ -1483,6 +1484,7 @@ export default function PrepaidCheckoutModal({
                 <button
                   type="button"
                   onClick={() => setDiscountOpen((open) => !open)}
+                  data-tour="pos-discount"
                   className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
                     discountOpen
                       ? 'border-brand bg-brand-light text-brand shadow-2xs dark:border-indigo-400/50 dark:bg-[var(--color-brand-light)] dark:text-indigo-300'

@@ -1670,6 +1670,12 @@ async function testTourHostStrictModeAndCleanup(): Promise<void> {
       return { top: 10, left: 10, bottom: 50, right: 110, width: 100, height: 40 };
     }
     scrollIntoView() {}
+    hasAttribute(_name: string) {
+      return false;
+    }
+    getAttribute(_name: string) {
+      return null;
+    }
     dispatchEvent(event: { type?: string }) {
       if (event?.type === 'mousedown') this.mousedowns += 1;
       return true;

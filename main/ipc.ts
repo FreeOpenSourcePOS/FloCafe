@@ -27,7 +27,7 @@ import {
 } from './services/restore-file-selection';
 import { runHealthCheck, applySafeFixes } from './services/schema-health';
 import { getStatus as getWhatsAppStatus, sanitizeLogText } from './services/whatsapp';
-import { createKdsWindow, applyWindowControlAction } from './window-options';
+import { createKdsWindow, applyWindowControlAction, isBackgroundLaunch } from './window-options';
 import {
   isApplicationMenuSender,
   listApplicationMenuEntries,
@@ -670,7 +670,7 @@ export function registerIpcHandlers(
   // Window management
   handle('open-kds-window', async () => {
     if (activeKdsWindow && !activeKdsWindow.isDestroyed()) {
-      activeKdsWindow.focus();
+      if (!isBackgroundLaunch()) activeKdsWindow.focus();
       return;
     }
 

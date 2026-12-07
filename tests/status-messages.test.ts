@@ -78,6 +78,7 @@ const originalLoad = Module._load;
 const originalNodeEnv = process.env.NODE_ENV;
 const originalHiddenWindow = process.env.FLO_E2E_HIDDEN_WINDOW;
 const originalDbPath = process.env.FLO_E2E_DB_PATH;
+const originalBackgroundLaunch = process.env.FLOCAFE_BACKGROUND_LAUNCH;
 
 interface FakeWindowInstance {
   destroyed: boolean;
@@ -179,6 +180,7 @@ interface FakeWindowInstance {
     delete process.env.NODE_ENV;
     delete process.env.FLO_E2E_HIDDEN_WINDOW;
     delete process.env.FLO_E2E_DB_PATH;
+    delete process.env.FLOCAFE_BACKGROUND_LAUNCH;
 
     const statusWindowModulePath = require.resolve('../main/status-window');
     delete require.cache[statusWindowModulePath];
@@ -261,6 +263,22 @@ interface FakeWindowInstance {
       'destroying timed-out status window during startup does not quit app',
     );
 
+    process.env.FLOCAFE_BACKGROUND_LAUNCH = '1';
+    loadBehavior = 'resolve';
+    executeBehavior = 'resolve';
+    const countBeforeBg = createdWindows.length;
+    await showStatus('starting');
+    await showStatus('welcome');
+    await showStatus('closing', true);
+    await showStatus('shutdownBackup', true);
+    assert.equal(
+      createdWindows.length,
+      countBeforeBg,
+      'FLOCAFE_BACKGROUND_LAUNCH=1 must not create a status BrowserWindow',
+    );
+    assert.equal(hasStatusWindow(), false, 'no status window is open during background launch');
+    delete process.env.FLOCAFE_BACKGROUND_LAUNCH;
+
     closeStatus();
     console.log('Status messages cover every app language and startup failure guards pass.');
   } finally {
@@ -269,6 +287,9 @@ interface FakeWindowInstance {
     if (originalHiddenWindow !== undefined)
       process.env.FLO_E2E_HIDDEN_WINDOW = originalHiddenWindow;
     if (originalDbPath !== undefined) process.env.FLO_E2E_DB_PATH = originalDbPath;
+    if (originalBackgroundLaunch !== undefined)
+      process.env.FLOCAFE_BACKGROUND_LAUNCH = originalBackgroundLaunch;
+    else delete process.env.FLOCAFE_BACKGROUND_LAUNCH;
   }
 })().catch((error) => {
   console.error(error);

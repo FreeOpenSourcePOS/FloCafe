@@ -221,9 +221,9 @@ function collectChangedFiles(baseRef, cwd = REPO_ROOT) {
 
   const files = new Set();
   const sources = [
-    ['diff', '--name-only', '--diff-filter=ACMRT', '-z', `${from}..HEAD`],
-    ['diff', '--cached', '--name-only', '--diff-filter=ACMRT', '-z'],
-    ['diff', '--name-only', '--diff-filter=ACMRT', '-z'],
+    ['diff', '--no-renames', '--name-only', '--diff-filter=ACDMRT', '-z', `${from}..HEAD`],
+    ['diff', '--no-renames', '--cached', '--name-only', '--diff-filter=ACDMRT', '-z'],
+    ['diff', '--no-renames', '--name-only', '--diff-filter=ACDMRT', '-z'],
     ['ls-files', '--others', '--exclude-standard', '-z'],
   ];
 
@@ -232,10 +232,7 @@ function collectChangedFiles(baseRef, cwd = REPO_ROOT) {
     if (res.status !== 0) continue;
     for (const raw of res.stdout.split('\0')) {
       if (!raw) continue;
-      const posix = toPosix(raw);
-      if (fs.existsSync(path.join(cwd, posix))) {
-        files.add(posix);
-      }
+      files.add(toPosix(raw));
     }
   }
 
@@ -286,6 +283,14 @@ function isTsSource(file) {
   return /\.(ts|tsx|mts|cts)$/.test(file);
 }
 
+function isExistingFile(repoRoot, relPath) {
+  try {
+    return fs.statSync(path.join(repoRoot, relPath)).isFile();
+  } catch {
+    return false;
+  }
+}
+
 function planChecks(changedFiles, availableScripts = {}, repoRoot = REPO_ROOT) {
   const normalized = [...new Set(changedFiles.map(toPosix))].sort();
   const steps = [];
@@ -294,9 +299,11 @@ function planChecks(changedFiles, availableScripts = {}, repoRoot = REPO_ROOT) {
     return steps;
   }
 
+  const existingFiles = normalized.filter((f) => isExistingFile(repoRoot, f));
+
   // 1. Oxfmt check per Oxc scope (covers committed + local unstaged/untracked files).
   for (const pkg of scope.PACKAGES) {
-    const { format } = scope.selectFiles(pkg, normalized);
+    const { format } = scope.selectFiles(pkg, existingFiles);
     if (format.length > 0) {
       const inv = scope.oxfmtInvocation(pkg, format, { mode: 'check' });
       steps.push({
@@ -311,7 +318,7 @@ function planChecks(changedFiles, availableScripts = {}, repoRoot = REPO_ROOT) {
 
   // 2. Oxlint per Oxc scope on changed lint-eligible files.
   for (const pkg of scope.PACKAGES) {
-    const { lint } = scope.selectFiles(pkg, normalized);
+    const { lint } = scope.selectFiles(pkg, existingFiles);
     if (lint.length > 0) {
       const inv = scope.oxlintInvocation(pkg, lint);
       steps.push({

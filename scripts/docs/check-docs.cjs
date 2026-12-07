@@ -13,7 +13,23 @@ const AREA_AGENTS_MAX_BYTES = 6 * 1024;
 
 // Skipped everywhere: generated trees, vendored output, and machine-owned
 // changelogs whose links are not authored by hand.
-const IGNORED_DIRS = new Set(['node_modules', 'dist', '.next', 'out', '.git']);
+const IGNORED_DIRS = new Set([
+  'node_modules',
+  'dist',
+  'out',
+  'specs',
+  'release',
+  'mas-build-output',
+  'backups',
+  'brain',
+  'code-review',
+  'whatsapp-auth',
+  'vuln',
+  'xcode',
+  'test-results',
+  'playwright-report',
+]);
+const IGNORED_REL_DIRS = new Set(['docs/superpowers']);
 const IGNORED_ROOT_MD = new Set(['CHANGELOG.md']);
 
 // Policy patterns that only development-process material matches. Anything
@@ -90,15 +106,22 @@ function relFrom(rootDir, abs) {
   return toPosix(path.relative(rootDir, abs));
 }
 
-function listMarkdown(dir) {
+function shouldSkipDir(rootDir, absDir, name) {
+  if (name.startsWith('.')) return true;
+  if (IGNORED_DIRS.has(name)) return true;
+  return IGNORED_REL_DIRS.has(relFrom(rootDir, absDir));
+}
+
+function listMarkdown(dir, rootDir = ROOT) {
   const out = [];
   if (!fs.existsSync(dir)) return out;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const abs = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (IGNORED_DIRS.has(entry.name)) continue;
-      out.push(...listMarkdown(path.join(dir, entry.name)));
+      if (shouldSkipDir(rootDir, abs, entry.name)) continue;
+      out.push(...listMarkdown(abs, rootDir));
     } else if (entry.isFile() && entry.name.endsWith('.md')) {
-      out.push(path.join(dir, entry.name));
+      out.push(abs);
     }
   }
   return out;
@@ -109,11 +132,12 @@ function listAgentsFiles(rootDir = ROOT) {
   function walk(dir) {
     if (!fs.existsSync(dir)) return;
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const abs = path.join(dir, entry.name);
       if (entry.isDirectory()) {
-        if (IGNORED_DIRS.has(entry.name)) continue;
-        walk(path.join(dir, entry.name));
+        if (shouldSkipDir(rootDir, abs, entry.name)) continue;
+        walk(abs);
       } else if (entry.isFile() && entry.name === 'AGENTS.md') {
-        out.push(path.join(dir, entry.name));
+        out.push(abs);
       }
     }
   }
@@ -123,7 +147,7 @@ function listAgentsFiles(rootDir = ROOT) {
 }
 
 function docFiles(rootDir = ROOT) {
-  return listMarkdown(path.join(rootDir, 'docs'));
+  return listMarkdown(path.join(rootDir, 'docs'), rootDir);
 }
 
 function rootFiles(rootDir = ROOT) {
@@ -142,7 +166,7 @@ function checkedFiles(rootDir = ROOT) {
     ...new Set([
       ...docFiles(rootDir),
       ...rootFiles(rootDir),
-      ...extraDocRoots.flatMap((dir) => listMarkdown(dir)),
+      ...extraDocRoots.flatMap((dir) => listMarkdown(dir, rootDir)),
       ...listAgentsFiles(rootDir),
     ]),
   ];

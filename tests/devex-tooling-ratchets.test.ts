@@ -27,6 +27,10 @@ const checkRatchets = require(ratchetsScript) as {
 };
 
 const checkChanged = require(checkChangedScript) as {
+  collectChangedFiles: (
+    baseRef: string | null,
+    cwd?: string,
+  ) => { base: string; from: string; files: string[] };
   mapFocusedTests: (files: string[], scripts: Record<string, string>) => string[];
   planChecks: (
     files: string[],
@@ -38,6 +42,9 @@ const checkChanged = require(checkChangedScript) as {
 const checkDocs = require(checkDocsScript) as {
   ROOT_AGENTS_MAX_BYTES: number;
   AREA_AGENTS_MAX_BYTES: number;
+  listAgentsFiles: (rootDir: string) => string[];
+  checkLinks: (rootDir: string) => { name: string; errors: string[]; detail: string };
+  checkIndex: (rootDir: string) => { name: string; errors: string[]; detail: string };
   checkAgentsBudget: (rootDir: string) => { name: string; errors: string[]; detail: string };
 };
 
@@ -243,6 +250,55 @@ try {
   assert.ok(directTestSteps.includes('format:root'));
   assert.ok(directTestSteps.includes('test:test:window-readiness'));
 
+  const deletedOnlySteps = checkChanged
+    .planChecks(
+      ['main/printers/__deleted_module__.ts', 'docs/__deleted_doc__.md'],
+      scripts,
+      rootDir,
+    )
+    .map((s) => s.id);
+  assert.ok(!deletedOnlySteps.includes('format:root'));
+  assert.ok(!deletedOnlySteps.includes('lint:root'));
+  assert.ok(deletedOnlySteps.includes('ratchets'));
+  assert.ok(deletedOnlySteps.includes('tsc:backend'));
+  assert.ok(deletedOnlySteps.includes('docs:check'));
+  assert.ok(deletedOnlySteps.includes('test:test:receipt-column-oracle'));
+
+  const mixedDeletedAndExisting = checkChanged.planChecks(
+    ['main/printers/__deleted_module__.ts', 'main/printers/thermal.ts'],
+    scripts,
+    rootDir,
+  );
+  const formatRootStep = mixedDeletedAndExisting.find((s) => s.id === 'format:root');
+  const lintRootStep = mixedDeletedAndExisting.find((s) => s.id === 'lint:root');
+  assert.ok(formatRootStep);
+  assert.ok(lintRootStep);
+  assert.ok(!formatRootStep.args.includes('main/printers/__deleted_module__.ts'));
+  assert.ok(formatRootStep.args.includes('main/printers/thermal.ts'));
+  assert.ok(!lintRootStep.args.includes('main/printers/__deleted_module__.ts'));
+  assert.ok(lintRootStep.args.includes('main/printers/thermal.ts'));
+
+  const gitFixture = makeTempDir('flo-check-changed-git-');
+  const runGit = (args: string[]) => {
+    const res = spawnSync('git', args, { cwd: gitFixture, encoding: 'utf8' });
+    assert.equal(res.status, 0, `git ${args.join(' ')} failed: ${res.stderr}`);
+  };
+  runGit(['init', '-b', 'main']);
+  runGit(['config', 'user.email', 'test@flocafe.local']);
+  runGit(['config', 'user.name', 'Test']);
+  writeFile(gitFixture, 'docs/old-page.md', '# Old\n');
+  writeFile(gitFixture, 'main/removed-service.ts', 'export const x = 1;\n');
+  runGit(['add', '.']);
+  runGit(['commit', '-m', 'init']);
+  runGit(['checkout', '-b', 'feature']);
+  fs.rmSync(path.join(gitFixture, 'docs/old-page.md'));
+  runGit(['add', '-A']);
+  runGit(['commit', '-m', 'delete doc']);
+  fs.rmSync(path.join(gitFixture, 'main/removed-service.ts'));
+
+  const deletedDiff = checkChanged.collectChangedFiles('main', gitFixture);
+  assert.deepEqual(deletedDiff.files, ['docs/old-page.md', 'main/removed-service.ts']);
+
   const dryRun = spawnSync(process.execPath, [checkChangedScript, '--base', 'HEAD', '--dry-run'], {
     cwd: rootDir,
     encoding: 'utf8',
@@ -301,6 +357,32 @@ try {
   );
   assert.equal(areaFail.status, 1, 'Area AGENTS.md > 6 KB must fail');
   assert.match(areaFail.stderr, /frontend\/AGENTS\.md: 6146 bytes exceeds 6144-byte \(6 KB\) area/);
+
+  writeFile(docsFixture, 'frontend/AGENTS.md', 'b'.repeat(512));
+  writeFile(docsFixture, 'docs/README.md', '# Docs\n');
+  for (const ignored of [
+    'specs/AGENTS.md',
+    '.claude/AGENTS.md',
+    '.agents/AGENTS.md',
+    'release/AGENTS.md',
+    'mas-build-output/AGENTS.md',
+    'brain/AGENTS.md',
+    'docs/superpowers/AGENTS.md',
+    'docs/superpowers/draft-plan.md',
+  ]) {
+    writeFile(
+      docsFixture,
+      ignored,
+      '[broken](./does-not-exist.md)\n' + 'x'.repeat(checkDocs.ROOT_AGENTS_MAX_BYTES + 100),
+    );
+  }
+  assert.deepEqual(
+    checkDocs.listAgentsFiles(docsFixture).map((f) => path.relative(docsFixture, f)),
+    ['AGENTS.md', path.join('frontend', 'AGENTS.md'), path.join('main', 'printers', 'AGENTS.md')],
+  );
+  assert.equal(checkDocs.checkAgentsBudget(docsFixture).errors.length, 0);
+  assert.equal(checkDocs.checkLinks(docsFixture).errors.length, 0);
+  assert.equal(checkDocs.checkIndex(docsFixture).errors.length, 0);
 
   console.log('✓ check-docs AGENTS.md char-budget enforcement verified');
   console.log('All devex tooling & ratchet tests passed!');

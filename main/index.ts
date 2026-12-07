@@ -792,7 +792,7 @@ if (gotSingleInstanceLock) {
   // Focus the existing window if a second launch is attempted.
   app.on('second-instance', () => {
     void handleMainWindowActivation();
-    if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow && !mainWindow.isDestroyed() && !isBackgroundLaunch()) {
       mainWindow.focus();
       if (process.platform === 'linux') {
         mainWindow.setAlwaysOnTop(true);
@@ -1239,7 +1239,7 @@ function createTray(): void {
           label: 'Show',
           click: () => {
             if (mainWindow) {
-              if (showMainWindow()) mainWindow.focus();
+              if (showMainWindow() && !isBackgroundLaunch()) mainWindow.focus();
             }
           },
         },
@@ -1271,7 +1271,7 @@ function createTray(): void {
       // Single-click also shows the window on Linux (no double-click standard).
       tray.on('click', () => {
         if (mainWindow) {
-          if (showMainWindow()) mainWindow.focus();
+          if (showMainWindow() && !isBackgroundLaunch()) mainWindow.focus();
         }
       });
 
@@ -1588,7 +1588,7 @@ function createMenu(): void {
         {
           label: 'Flo Cafe',
           click: () => {
-            if (showMainWindow()) mainWindow?.focus();
+            if (showMainWindow() && !isBackgroundLaunch()) mainWindow?.focus();
           },
         },
         { type: 'separator' },

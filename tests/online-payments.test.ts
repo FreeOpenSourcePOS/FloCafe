@@ -133,7 +133,7 @@ async function main() {
   const logged = [
     'sk_live_51HabcdefGHIJ',
     'sk_sbox_abcdef123456',
-    'whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw',
+    'whsec_abcdef123456fixture',
     'rzp_test_AbCdEf123456',
     'FLWSECK_TEST-abcdef1234567890-X',
     'APP_USR-123456789012-abcdef',
@@ -144,7 +144,7 @@ async function main() {
   for (const secret of [
     '51HabcdefGHIJ',
     'abcdef123456',
-    'MfKQ9r8GKYqrTwjU',
+    'abcdef123456fixture',
     'AbCdEf123456',
     'abcdef1234567890',
     'plain-secret-value',

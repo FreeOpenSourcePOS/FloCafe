@@ -9,6 +9,12 @@ async function signIn(page: Page): Promise<void> {
   await page.goto(`${BASE}/pos`);
 }
 
+async function ownerHeaders(page: Page): Promise<{ Authorization: string }> {
+  const token = await page.evaluate(() => localStorage.getItem('token'));
+  expect(token, 'the signed-in owner holds a token').toBeTruthy();
+  return { Authorization: `Bearer ${token}` };
+}
+
 async function startPractice(page: Page, tourId: string, path: string): Promise<void> {
   await page.goto(`${BASE}${path}`);
   await page.evaluate(() => {
@@ -79,11 +85,19 @@ test.describe('Guided tour (Demo mode)', () => {
     const title = popover.locator('h2');
     const next = popover.getByRole('button', { name: 'Next' });
 
-    await skipTo(page, 'Place the order');
+    await skipTo(page, 'Fill the order');
     await page.getByTestId('pos-product-card').first().click();
     await expect(page.locator('[data-tour="pos-cart-item"]')).toHaveCount(1);
+    await expect(next).toBeEnabled();
+    await next.click();
+    await expect(title).toHaveText('Place the order');
     await page.locator('[data-tour="pos-place-order"]').first().click();
     await expect(next).toBeEnabled();
+    await next.click();
+
+    await expect(title).toHaveText('Apply a discount');
+    await expect(page.locator('[data-tour="pos-discount"]')).toBeVisible();
+    await expect(page.locator('[data-tour="pos-payment-modal"]')).toBeVisible();
     await next.click();
 
     await expect(title).toHaveText('Take payment');
@@ -122,5 +136,126 @@ test.describe('Guided tour (Demo mode)', () => {
     await expect(dialog).toBeVisible();
     await popover.getByRole('button', { name: 'Done' }).click();
     await expect(dialog).toHaveCount(0);
+  });
+  test('Practice tours the table picker and moves on once it closes', async ({ page, request }) => {
+    test.setTimeout(120_000);
+    await signIn(page);
+    const headers = await ownerHeaders(page);
+    const saved = await request.put(`${BASE}/api/settings/tables_required`, {
+      headers,
+      data: { value: 'true' },
+    });
+    expect(saved.ok()).toBeTruthy();
+    await startPractice(page, 'pos', '/pos');
+    const popover = page.locator('[data-tour="tour-popover"]');
+    const title = popover.locator('h2');
+    const next = popover.getByRole('button', { name: 'Next' });
+    const picker = page.locator('[data-tour="pos-table-picker"]');
+
+    await skipTo(page, 'Choose a table');
+    await expect(next).toBeDisabled();
+    await page.locator('[data-tour="pos-table-button"]').click();
+    await expect(picker).toBeVisible();
+    await expect(next).toBeEnabled();
+    await next.click();
+
+    await expect(title).toHaveText('Pick a table');
+    await expect(picker).toBeVisible();
+    await expect(next).toBeDisabled();
+    // Using the popover must not dismiss the picker underneath it.
+    await popover.getByRole('button', { name: 'Back' }).focus();
+    await expect(picker).toBeVisible();
+    await expect(next).toBeDisabled();
+    await page
+      .getByRole('dialog', { name: /table/i })
+      .getByRole('button', { name: 'Close' })
+      .click();
+    await expect(picker).toHaveCount(0);
+    await expect(next).toBeEnabled();
+    await next.click();
+    await expect(title).toHaveText('Fill the order');
+  });
+
+  test('Practice tours the add-on dialog, Hold and the discount control', async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(180_000);
+    await signIn(page);
+    const headers = await ownerHeaders(page);
+    const suffix = Date.now().toString(36);
+    const productName = `Tour Latte ${suffix}`;
+    expect(
+      (
+        await request.put(`${BASE}/api/settings/tables_required`, {
+          headers,
+          data: { value: 'true' },
+        })
+      ).ok(),
+    ).toBeTruthy();
+    // Hold is offered on postpaid dine-in orders only.
+    expect(
+      (
+        await request.put(`${BASE}/api/settings/billing_type`, {
+          headers,
+          data: { value: 'postpaid' },
+        })
+      ).ok(),
+    ).toBeTruthy();
+    const categories = await request.get(`${BASE}/api/categories`, { headers });
+    const categoryId = (await categories.json()).categories[0].id as string;
+    const group = await request.post(`${BASE}/api/addon-groups`, {
+      headers,
+      data: {
+        name: `Tour Syrups ${suffix}`,
+        is_required: false,
+        min_selection: 0,
+        max_selection: 2,
+        addons: [{ name: 'Vanilla Syrup', price: 10 }],
+      },
+    });
+    expect(group.status()).toBe(201);
+    const groupId = (await group.json()).addon_group.id as string;
+    const product = await request.post(`${BASE}/api/products`, {
+      headers,
+      data: { name: productName, category_id: categoryId, price: 80, addon_group_ids: [groupId] },
+    });
+    expect(product.status()).toBe(201);
+
+    await page.goto(`${BASE}/pos`);
+    await startPractice(page, 'pos', '/pos');
+    const popover = page.locator('[data-tour="tour-popover"]');
+    const title = popover.locator('h2');
+    const next = popover.getByRole('button', { name: 'Next' });
+    const dialog = page.locator('[data-tour="pos-addon-modal"]');
+
+    await skipTo(page, 'Add items');
+    await page.getByTestId('pos-product-card').filter({ hasText: productName }).click();
+    await expect(dialog).toBeVisible();
+    await expect(next).toBeEnabled();
+    await next.click();
+
+    await expect(title).toHaveText('Variants and add-ons');
+    await expect(next).toBeDisabled();
+    await popover.getByRole('button', { name: 'Back' }).focus();
+    await expect(dialog).toBeVisible();
+    await dialog.getByText('Vanilla Syrup').click();
+    await dialog.getByRole('button', { name: /^Add to Cart/i }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator('[data-tour="pos-cart-item"]')).toHaveCount(1);
+    await expect(next).toBeEnabled();
+    await next.click();
+    await expect(title).toHaveText('The cart');
+
+    // Hold needs a dine-in order with a table and an item.
+    await skipTo(page, 'Choose a table');
+    await page.locator('[data-tour="pos-table-button"]').click();
+    const tableButtons = page.locator('[data-tour="pos-table-picker"] .grid button');
+    await expect(tableButtons.first()).toBeVisible();
+    await tableButtons.first().click();
+    await expect(page.locator('[data-tour="pos-table-picker"]')).toHaveCount(0);
+    await skipTo(page, 'Hold the order');
+    await expect(page.locator('[data-tour="pos-hold"]')).toBeVisible();
+    await expect(next).toBeEnabled();
   });
 });

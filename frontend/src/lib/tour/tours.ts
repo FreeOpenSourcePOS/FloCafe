@@ -85,7 +85,28 @@ const POS_STEPS: readonly TourStep[] = [
     body: 'Tap a product to put it in the cart. Use the search box or a category to find it.',
     practice: {
       tasks: [
-        { id: 'add-item', text: 'Tap a product to add it.', done: { added: 'pos-products' } },
+        {
+          id: 'add-item',
+          text: 'Tap a product to add it.',
+          done: { click: 'pos-product-card' },
+        },
+      ],
+    },
+  },
+  {
+    id: 'pos-addon-dialog',
+    target: 'pos-addon-modal',
+    title: 'Variants and add-ons',
+    body: 'Items with sizes or extras open this window. Choose a variant, tick the add-ons, set the quantity, then add the item to the cart.',
+    practiceOnly: true,
+    optional: true,
+    practice: {
+      tasks: [
+        {
+          id: 'confirm-addons',
+          text: 'Add the item to the cart, or close the window.',
+          done: { removed: 'pos-addon-modal' },
+        },
       ],
     },
   },
@@ -113,7 +134,7 @@ const POS_STEPS: readonly TourStep[] = [
     id: 'pos-cart-footer',
     target: 'pos-cart-footer',
     title: 'Totals and payment',
-    body: 'Check the discounts, taxes and total here, then send the order to the kitchen or take payment. On a dine-in order with a table, Hold parks it so you can serve someone else and bring it back later.',
+    body: 'Check the taxes and total here, then send the order to the kitchen or take payment. On a dine-in order with a table, Hold parks it so you can serve someone else and bring it back later.',
   },
   {
     id: 'pos-table',
@@ -146,10 +167,11 @@ const POS_STEPS: readonly TourStep[] = [
     },
   },
   {
-    id: 'pos-place-order',
-    target: 'pos-place-order',
-    title: 'Place the order',
-    body: 'This sends the order to the kitchen and, depending on your setup, opens the payment window. Discounts, taxes and the split of the bill are handled there.',
+    id: 'pos-add-again',
+    target: 'pos-products',
+    title: 'Fill the order',
+    body: 'An order needs at least one item before it can be held or placed. Add one again.',
+    practiceOnly: true,
     practice: {
       tasks: [
         {
@@ -157,15 +179,40 @@ const POS_STEPS: readonly TourStep[] = [
           text: 'Add an item so the order is not empty.',
           done: { added: 'pos-cart-item' },
         },
-        { id: 'place', text: 'Tap the order button.', done: { click: 'pos-place-order' } },
       ],
     },
+  },
+  {
+    id: 'pos-hold',
+    target: 'pos-hold',
+    title: 'Hold the order',
+    body: 'Hold parks a dine-in order on its table so you can serve someone else, then bring it back later. Practice does not press it.',
+    feature: 'tables',
+    practiceOnly: true,
+    optional: true,
+  },
+  {
+    id: 'pos-place-order',
+    target: 'pos-place-order',
+    title: 'Place the order',
+    body: 'This sends the order to the kitchen and, depending on your setup, opens the payment window. Discounts, taxes and the split of the bill are handled there.',
+    practice: {
+      tasks: [{ id: 'place', text: 'Tap the order button.', done: { click: 'pos-place-order' } }],
+    },
+  },
+  {
+    id: 'pos-discount',
+    target: 'pos-discount',
+    title: 'Apply a discount',
+    body: 'Open this to give a percentage or fixed discount on the bill. Some discounts need a manager PIN. Practice does not apply one.',
+    practiceOnly: true,
+    optional: true,
   },
   {
     id: 'pos-payment',
     target: 'pos-pay',
     title: 'Take payment',
-    body: 'Choose how the guest pays and tap the amount received. Apply a discount first if you are allowed to, then confirm. Practice payments are recorded in Demo mode only.',
+    body: 'Choose how the guest pays and tap the amount received, then confirm. Practice payments are recorded in Demo mode only.',
     practiceOnly: true,
     optional: true,
     practice: {

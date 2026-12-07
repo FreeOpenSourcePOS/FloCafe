@@ -565,6 +565,7 @@ export default function ProductGrid({
               <button
                 key={product.id}
                 data-testid="pos-product-card"
+                data-tour="pos-product-card"
                 type="button"
                 disabled={disabled}
                 onClick={() => {

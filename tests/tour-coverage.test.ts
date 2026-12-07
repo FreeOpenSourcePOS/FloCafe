@@ -290,6 +290,52 @@ const addonStep = PAGE_TOURS.find((t) => t.id === 'addon-groups')?.steps.find(
 );
 assert.deepEqual(addonStep?.before, ['products-tab-addons']);
 
+// Steps inside POS dialogs exist only in Practice, skip themselves, and never press anything.
+const posStep = (id: string) => pos.steps.find((step) => step.id === id);
+for (const id of ['pos-table-picker', 'pos-addon-dialog', 'pos-hold', 'pos-discount']) {
+  const step = posStep(id);
+  assert.ok(step, `POS tour has ${id}`);
+  assert.ok(step.practiceOnly && step.optional, `${id} is Practice-only and skippable`);
+  assert.ok(step.target, `${id} is anchored to a target`);
+  assert.ok(
+    !resolveSteps(pos, base, 'explain').some((s) => s.id === id),
+    `${id} is not shown in Explain mode`,
+  );
+  assert.ok(
+    resolveSteps(pos, { ...base, demo: true }, 'practice').some((s) => s.id === id),
+    `${id} is shown in Practice mode`,
+  );
+}
+const posOrder = pos.steps.map((step) => step.id);
+assert.ok(
+  posOrder.indexOf('pos-products') < posOrder.indexOf('pos-addon-dialog') &&
+    posOrder.indexOf('pos-addon-dialog') < posOrder.indexOf('pos-cart'),
+  'the add-on dialog step follows the product step',
+);
+assert.ok(
+  posOrder.indexOf('pos-place-order') < posOrder.indexOf('pos-discount') &&
+    posOrder.indexOf('pos-discount') < posOrder.indexOf('pos-payment'),
+  'the discount step sits between placing the order and taking payment',
+);
+assert.ok(
+  posOrder.indexOf('pos-add-again') < posOrder.indexOf('pos-hold') &&
+    posOrder.indexOf('pos-hold') < posOrder.indexOf('pos-place-order'),
+  'the hold step comes once the order has an item and before it is placed',
+);
+for (const id of ['pos-hold', 'pos-discount']) {
+  assert.equal(posStep(id)?.practice, undefined, `${id} is explained, never practised`);
+}
+assert.deepEqual(
+  posStep('pos-addon-dialog')?.practice?.tasks.map((task) => task.done),
+  [{ removed: 'pos-addon-modal' }],
+  'the add-on dialog task finishes when the dialog closes',
+);
+assert.deepEqual(
+  posStep('pos-products')?.practice?.tasks.map((task) => task.done),
+  [{ click: 'pos-product-card' }],
+  'tapping a product ends the product step, so a dialog it opens can be toured',
+);
+
 // Pages without the floating "?" carry the shared help button in their own header.
 const headerHelp: Record<string, string> = {
   '/pos': 'components/pos/PosTopbar.tsx',

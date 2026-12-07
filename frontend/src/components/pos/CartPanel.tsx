@@ -1266,7 +1266,12 @@ export default function CartPanel({
         )}
         <div className="flex flex-wrap gap-2">
           {canHold && (
-            <Button variant="outline" onClick={handleHold} className="shrink-0 px-3">
+            <Button
+              variant="outline"
+              onClick={handleHold}
+              data-tour="pos-hold"
+              className="shrink-0 px-3"
+            >
               <Pause size={14} className="me-1 shrink-0" />
               <span className="truncate">{t('holdButton')}</span>
               <span

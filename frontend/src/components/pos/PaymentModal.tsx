@@ -2798,6 +2798,7 @@ export default function PaymentModal({
                   <button
                     type="button"
                     data-testid="col1-tab-discount"
+                    data-tour="pos-discount"
                     disabled={controlsDisabled}
                     onClick={() => setShowDiscount((open) => !open)}
                     aria-expanded={showDiscount}

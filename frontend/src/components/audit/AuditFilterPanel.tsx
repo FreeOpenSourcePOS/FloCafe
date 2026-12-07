@@ -1,5 +1,6 @@
 'use client';
 
+import { ChevronDown } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import { AUDIT_CATEGORIES, AUDIT_OUTCOMES, AUDIT_SEVERITIES, AUDIT_SOURCES } from '@shared/audit';
 import { ROLE_KEYS } from '@shared/role-permissions';
@@ -18,7 +19,7 @@ export type AuditFacetData = {
 type Option = { value: string; label: string; count?: number };
 
 const FIELD_CLASS =
-  'h-9 w-full rounded-md border border-border bg-background px-2 text-sm text-foreground';
+  'h-9 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground outline-none transition-[color,box-shadow] focus-visible:outline-hidden focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]';
 
 function MultiSelect({
   label,
@@ -39,14 +40,22 @@ function MultiSelect({
     onChange(next.size ? [...next].join(',') : undefined);
   };
   return (
-    <details className="relative">
-      <summary className={`${FIELD_CLASS} flex cursor-pointer items-center justify-between`}>
+    <details className="group relative">
+      <summary
+        className={`${FIELD_CLASS} flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden`}
+      >
         <span className="truncate">{label}</span>
-        {selected.size > 0 && (
-          <span className="rounded-full bg-primary px-1.5 text-xs text-primary-foreground">
-            {selected.size}
-          </span>
-        )}
+        <span className="flex shrink-0 items-center gap-1.5">
+          {selected.size > 0 && (
+            <span className="rounded-full bg-primary px-1.5 text-xs text-primary-foreground">
+              {selected.size}
+            </span>
+          )}
+          <ChevronDown
+            className="size-4 text-muted-foreground transition-transform group-open:rotate-180"
+            aria-hidden="true"
+          />
+        </span>
       </summary>
       <div className="absolute z-20 mt-1 max-h-64 w-full min-w-56 overflow-auto rounded-md border border-border bg-popover p-1 shadow-md">
         {options.map((option) => (

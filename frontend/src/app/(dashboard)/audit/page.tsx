@@ -13,6 +13,7 @@ import { useAuditEntries } from '@/components/audit/useAuditEntries';
 import { useAuditLabels } from '@/components/audit/useAuditLabels';
 import { Button } from '@/components/ui/button';
 import { DatePickerInput } from '@/components/ui/date-picker-input';
+import { Select } from '@/components/ui/select';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { useFormatDate } from '@/hooks/useFormatDate';
 import api from '@/lib/api';
@@ -267,10 +268,10 @@ function AuditLog() {
 
       <div className="flex flex-wrap items-end gap-2">
         <SearchBox value={query.q ?? ''} externalNavSeq={externalNavSeq} onSearch={search} />
-        <select
+        <Select
           data-tour="audit-date-range"
           aria-label={tAudit('dateRange')}
-          className="h-9 rounded-md border border-border bg-background px-2 text-sm"
+          className="w-auto border-border bg-background"
           value={query.preset ?? ''}
           onChange={(event) =>
             patch({ preset: event.target.value || undefined, from: undefined, to: undefined })
@@ -282,7 +283,7 @@ function AuditLog() {
               {tAudit(`preset.${preset}`)}
             </option>
           ))}
-        </select>
+        </Select>
         {query.preset === 'custom' && (
           <>
             <DatePickerInput

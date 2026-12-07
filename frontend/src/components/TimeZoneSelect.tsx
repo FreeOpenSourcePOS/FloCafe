@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react';
 import { listTimeZones, isValidTimeZone } from '@/lib/countries';
+import { Select } from '@/components/ui/select';
 
 interface TimeZoneSelectProps {
   value: string;
@@ -33,7 +34,7 @@ export function TimeZoneSelect({
   }, [value]);
 
   return (
-    <select
+    <Select
       id={id}
       value={value}
       onChange={(e) => onChange(e.target.value)}
@@ -52,6 +53,6 @@ export function TimeZoneSelect({
           {zone}
         </option>
       ))}
-    </select>
+    </Select>
   );
 }

@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select } from '@/components/ui/select';
 import api from '@/lib/api';
 
 export type RemovalTarget = { entity: RemovalEntity; id: string | number };
@@ -239,11 +240,11 @@ function RemovalBody({
                     </label>
                   ))}
                   {chosen[blocker.key] === 'reassign' && (
-                    <select
+                    <Select
                       aria-label={tRemoval('chooseCategory')}
                       value={targetId}
                       onChange={(event) => setTargetId(event.target.value)}
-                      className="h-9 w-full rounded-md border border-border bg-background px-2"
+                      className="border-border bg-background"
                     >
                       <option value="">{tRemoval('chooseCategory')}</option>
                       {impact.targets?.map((option) => (
@@ -251,7 +252,7 @@ function RemovalBody({
                           {option.name}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   )}
                 </div>
               ))}

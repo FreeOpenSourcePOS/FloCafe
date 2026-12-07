@@ -462,7 +462,7 @@ export default function PrintMenuModal({ open, onOpenChange }: Props) {
           <DialogDescription>{t('printMenuDescription')}</DialogDescription>
         </DialogHeader>
 
-        <div className="max-h-[60vh] space-y-5 overflow-y-auto pe-1">
+        <div className="max-h-[60vh] space-y-5 overflow-y-auto -mx-1 px-1 py-0.5">
           <div className="space-y-3 rounded-lg border border-border p-4">
             <span className="block text-sm font-medium text-foreground">
               {t('printDestination')}

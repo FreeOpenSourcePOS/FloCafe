@@ -1,6 +1,7 @@
 'use client';
 
 import { Loader2 } from 'lucide-react';
+import { Select } from '@/components/ui/select';
 import type { Staff } from '@/lib/types';
 import { useTranslations } from 'use-intl';
 
@@ -47,7 +48,7 @@ export function ApproverSelect({
   if (loadFailed) {
     return (
       <p
-        className={`rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 ${className}`}
+        className={`rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300 ${className}`}
       >
         {loadFailedMessage || 'Could not load approvers. Try again.'}
       </p>
@@ -57,7 +58,7 @@ export function ApproverSelect({
   if (approvers.length === 0) {
     return (
       <div
-        className={`rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 ${className}`}
+        className={`rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300 ${className}`}
       >
         <p>
           {emptyMessage ||
@@ -73,12 +74,12 @@ export function ApproverSelect({
         <label htmlFor={id} className="block text-sm font-medium text-foreground mb-1">
           {label || tOrders('refundApproverLabel')}
         </label>
-        <select
+        <Select
           id={id}
           value={selectedApproverId}
           onChange={(e) => onSelectApprover(e.target.value)}
           disabled={disabled}
-          className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+          className="h-auto rounded-lg border-border bg-background py-2 text-sm"
         >
           <option value="">{placeholder || tOrders('refundApproverPlaceholder')}</option>
           {approvers.map((member) => (
@@ -86,7 +87,7 @@ export function ApproverSelect({
               {member.name} ({member.role})
             </option>
           ))}
-        </select>
+        </Select>
       </div>
     );
   }

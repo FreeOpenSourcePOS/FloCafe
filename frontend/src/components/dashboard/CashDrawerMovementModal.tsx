@@ -73,7 +73,7 @@ export function CashDrawerMovementModal({ model }: { model: CashDrawerMovementsM
           <DialogDescription>{t('cashMovementHint')}</DialogDescription>
         </DialogHeader>
 
-        <div className="flex-1 overflow-y-auto space-y-4">
+        <div className="flex-1 overflow-y-auto -mx-1 px-1 py-0.5 space-y-4">
           <div>
             <label
               htmlFor="movement-business-date"

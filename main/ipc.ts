@@ -44,7 +44,6 @@ import {
   registerRendererDocument,
 } from './window-readiness';
 import { isThemeMode, appendThemeQueryParam } from './title-bar-theme';
-import { isOperationReference } from './lib/operation-failure';
 import { isOrdersLayout } from './routes/settings';
 import {
   completeCloudBackupDatabaseRestore,
@@ -802,14 +801,10 @@ export function registerIpcHandlers(
     }
   });
 
-  // Renderer failures are classified locally; message, stack, digest and route
-  // can contain business data and are never sent automatically.
-  handle('report-renderer-error', async (_event, report?: unknown) => {
-    const rawCorrelationId =
-      report && typeof report === 'object' && 'correlationId' in report
-        ? (report as { correlationId?: unknown }).correlationId
-        : undefined;
-    const correlationId = isOperationReference(rawCorrelationId) ? rawCorrelationId : randomUUID();
+  // Renderer failures are classified locally; message, stack, digest, route, and any
+  // renderer-supplied identifier are never trusted or persisted as diagnostic metadata.
+  handle('report-renderer-error', async () => {
+    const correlationId = randomUUID();
     cloudSync.captureOperationFailure({
       capture_point: 'fc.electron.renderer.exception',
       outcome: 'unknown',

@@ -43,6 +43,7 @@ export interface RecoveryMessageBoxOptions {
   defaultId?: number;
   cancelId?: number;
   noLink?: boolean;
+  signal?: AbortSignal;
 }
 
 export interface RendererUnresponsiveDiagnostic {
@@ -126,9 +127,12 @@ export function attachRendererUnresponsiveRecovery(
   const powerMonitor = options.powerMonitor ?? null;
   const activePauseReasons = new Set<string>();
 
+  let rendererUnresponsive = false;
   let unresponsiveSince: number | null = null;
   let promptTimer: ReturnType<typeof setTimeout> | null = null;
   let dialogOpen = false;
+  let hangEpisode = 0;
+  let activePromptAbort: AbortController | null = null;
   let disposed = false;
 
   const clearPromptTimer = (): void => {
@@ -136,6 +140,13 @@ export function attachRendererUnresponsiveRecovery(
       clearTimeout(promptTimer);
       promptTimer = null;
     }
+  };
+
+  const invalidateActivePrompt = (): void => {
+    hangEpisode += 1;
+    const pending = activePromptAbort;
+    activePromptAbort = null;
+    pending?.abort();
   };
 
   const isSuspended = (): boolean => activePauseReasons.size > 0;
@@ -160,7 +171,16 @@ export function attachRendererUnresponsiveRecovery(
   };
 
   const armPromptTimer = (): void => {
-    if (promptTimer || dialogOpen || disposed || isAborted() || isSuspended()) return;
+    if (
+      promptTimer ||
+      dialogOpen ||
+      disposed ||
+      !rendererUnresponsive ||
+      isAborted() ||
+      isSuspended()
+    ) {
+      return;
+    }
     promptTimer = setTimeout(() => {
       promptTimer = null;
       void showRecoveryPrompt();
@@ -174,12 +194,16 @@ export function attachRendererUnresponsiveRecovery(
       isAborted() ||
       isSuspended() ||
       dialogOpen ||
+      !rendererUnresponsive ||
       unresponsiveSince === null ||
       window.isDestroyed()
     ) {
       return;
     }
 
+    const episode = hangEpisode;
+    const abortController = new AbortController();
+    activePromptAbort = abortController;
     dialogOpen = true;
     const strings = getRecoveryMessages(options.getLanguage);
     try {
@@ -192,43 +216,71 @@ export function attachRendererUnresponsiveRecovery(
         defaultId: 0,
         cancelId: 0,
         noLink: true,
+        signal: abortController.signal,
       });
       dialogOpen = false;
+      if (activePromptAbort === abortController) activePromptAbort = null;
 
-      if (disposed || isAborted() || window.isDestroyed()) return;
+      if (
+        disposed ||
+        isAborted() ||
+        window.isDestroyed() ||
+        episode !== hangEpisode ||
+        abortController.signal.aborted ||
+        !rendererUnresponsive ||
+        isSuspended()
+      ) {
+        return;
+      }
 
       const activeElapsedMs =
-        unresponsiveSince !== null && !isSuspended()
-          ? Math.max(0, nowMs() - unresponsiveSince)
-          : null;
+        unresponsiveSince !== null ? Math.max(0, nowMs() - unresponsiveSince) : null;
+      if (activeElapsedMs === null) return;
 
       if (response === 1) {
         clearPromptTimer();
-        unresponsiveSince = null;
-        if (activeElapsedMs !== null) {
-          emitDiagnostic(activeElapsedMs, 'reload');
-        }
+        emitDiagnostic(activeElapsedMs, 'reload');
+        // Keep recovery active until responsive or did-finish-load confirms the reload succeeded.
+        unresponsiveSince = nowMs();
         try {
           window.webContents.reload();
         } catch (error) {
           options.log?.error('[Window] Renderer reload after unresponsive prompt failed:', error);
         }
+        if (rendererUnresponsive && !disposed && !isAborted() && !isSuspended()) {
+          armPromptTimer();
+        }
         return;
       }
 
-      if (activeElapsedMs !== null) {
-        emitDiagnostic(activeElapsedMs, 'wait');
+      emitDiagnostic(activeElapsedMs, 'wait');
+      armPromptTimer();
+    } catch (error) {
+      dialogOpen = false;
+      if (activePromptAbort === abortController) activePromptAbort = null;
+      if (!abortController.signal.aborted) {
+        options.log?.error('[Window] Unresponsive recovery dialog failed:', error);
+      }
+      if (
+        episode === hangEpisode &&
+        rendererUnresponsive &&
+        !isSuspended() &&
+        !disposed &&
+        !isAborted() &&
+        !window.isDestroyed()
+      ) {
         armPromptTimer();
       }
-    } catch (error) {
-      options.log?.error('[Window] Unresponsive recovery dialog failed:', error);
     } finally {
       dialogOpen = false;
+      if (activePromptAbort === abortController) activePromptAbort = null;
     }
   };
 
   const onUnresponsive = (): void => {
-    if (disposed || isAborted() || isSuspended() || window.isDestroyed()) return;
+    if (disposed || isAborted() || window.isDestroyed()) return;
+    rendererUnresponsive = true;
+    if (isSuspended()) return;
     if (unresponsiveSince === null) {
       unresponsiveSince = nowMs();
     }
@@ -237,6 +289,8 @@ export function attachRendererUnresponsiveRecovery(
 
   const onResponsive = (): void => {
     clearPromptTimer();
+    invalidateActivePrompt();
+    rendererUnresponsive = false;
     if (unresponsiveSince === null) return;
     const durationMs = Math.max(0, nowMs() - unresponsiveSince);
     unresponsiveSince = null;
@@ -245,34 +299,51 @@ export function attachRendererUnresponsiveRecovery(
     }
   };
 
-  const onSuspend = (): void => {
-    activePauseReasons.add('suspend');
+  const onDidFinishLoad = (): void => {
+    if (!rendererUnresponsive && !dialogOpen && !promptTimer) return;
     clearPromptTimer();
+    invalidateActivePrompt();
+    rendererUnresponsive = false;
     unresponsiveSince = null;
   };
 
-  const onResume = (): void => {
-    activePauseReasons.delete('suspend');
-  };
-
-  const onLockScreen = (): void => {
-    activePauseReasons.add('lock-screen');
+  const pauseForPowerEvent = (reason: string): void => {
+    activePauseReasons.add(reason);
     clearPromptTimer();
+    invalidateActivePrompt();
     unresponsiveSince = null;
   };
 
-  const onUnlockScreen = (): void => {
-    activePauseReasons.delete('lock-screen');
+  const resumeFromPowerEvent = (reason: string): void => {
+    activePauseReasons.delete(reason);
+    if (
+      !isSuspended() &&
+      rendererUnresponsive &&
+      !disposed &&
+      !isAborted() &&
+      !window.isDestroyed()
+    ) {
+      unresponsiveSince = nowMs();
+      armPromptTimer();
+    }
   };
+
+  const onSuspend = (): void => pauseForPowerEvent('suspend');
+  const onResume = (): void => resumeFromPowerEvent('suspend');
+  const onLockScreen = (): void => pauseForPowerEvent('lock-screen');
+  const onUnlockScreen = (): void => resumeFromPowerEvent('lock-screen');
 
   const dispose = (): void => {
     if (disposed) return;
     disposed = true;
     clearPromptTimer();
+    invalidateActivePrompt();
+    rendererUnresponsive = false;
     unresponsiveSince = null;
     try {
       detachEvent(window.webContents, 'unresponsive', onUnresponsive);
       detachEvent(window.webContents, 'responsive', onResponsive);
+      detachEvent(window.webContents, 'did-finish-load', onDidFinishLoad);
       detachEvent(window.webContents, 'render-process-gone', dispose);
       detachEvent(window, 'closed', dispose);
     } catch {
@@ -288,6 +359,7 @@ export function attachRendererUnresponsiveRecovery(
 
   window.webContents.on('unresponsive', onUnresponsive);
   window.webContents.on('responsive', onResponsive);
+  window.webContents.on('did-finish-load', onDidFinishLoad);
   window.webContents.on('render-process-gone', dispose);
   window.on('closed', dispose);
 
@@ -300,7 +372,7 @@ export function attachRendererUnresponsiveRecovery(
 
   return {
     dispose,
-    isUnresponsive: () => unresponsiveSince !== null,
+    isUnresponsive: () => rendererUnresponsive,
     isDialogOpen: () => dialogOpen,
   };
 }

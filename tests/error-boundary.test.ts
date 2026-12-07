@@ -66,21 +66,30 @@ async function testCorrelationIdAndClipboard(): Promise<void> {
   assert.equal(isPosPathname('/orders'), false);
   assert.equal(isPosPathname('/pos/history'), false);
 
-  // reportRendererError propagates authoritative correlationId from main IPC.
+  // reportRendererError sends no client-supplied correlationId and propagates main's authoritative ID.
   const originalWindow = (globalThis as Record<string, unknown>).window;
   try {
     const authoritativeId = '11111111-2222-4333-8444-555555555555';
+    let forwardedPayload: Record<string, unknown> | undefined;
     (globalThis as Record<string, unknown>).window = {
       location: { pathname: '/pos' },
       electronAPI: {
-        reportRendererError: async () => ({ success: true, correlationId: authoritativeId }),
+        reportRendererError: async (payload: Record<string, unknown>) => {
+          forwardedPayload = payload;
+          return { success: true, correlationId: authoritativeId };
+        },
       },
     };
-    const reported = await reportRendererError(new Error('boom'), '/pos', id1);
+    const reported = await reportRendererError(new Error('boom'), '/pos');
     assert.deepEqual(reported, { sent: true, correlationId: authoritativeId });
+    assert.equal(
+      'correlationId' in (forwardedPayload ?? {}),
+      false,
+      'renderer never supplies correlationId over IPC',
+    );
 
     (globalThis as Record<string, unknown>).window = { location: { pathname: '/pos' } };
-    const unavailable = await reportRendererError(new Error('boom'), '/pos', id1);
+    const unavailable = await reportRendererError(new Error('boom'), '/pos');
     assert.deepEqual(unavailable, { sent: false });
   } finally {
     if (originalWindow === undefined) delete (globalThis as Record<string, unknown>).window;
@@ -301,12 +310,47 @@ function testDashboardIncidentPersistenceAcrossResets(): void {
   setRecentDashboardIncident(null);
 }
 
+function testDeterministicSsrHydrationMarkup(): void {
+  const dash1 = ReactDOMServer.renderToString(
+    React.createElement(
+      IntlProvider,
+      { locale: 'en', messages: enMessages, timeZone: 'UTC' },
+      React.createElement(DashboardError, { error: new Error('boom'), reset: () => {} }),
+    ),
+  );
+  const dash2 = ReactDOMServer.renderToString(
+    React.createElement(
+      IntlProvider,
+      { locale: 'en', messages: enMessages, timeZone: 'UTC' },
+      React.createElement(DashboardError, { error: new Error('boom'), reset: () => {} }),
+    ),
+  );
+  assert.equal(dash1, dash2, 'DashboardError SSR markup is deterministic across renders');
+  assert.ok(
+    dash1.includes('disabled=""'),
+    'copy control stays disabled until reference ID resolves',
+  );
+
+  const global1 = ReactDOMServer.renderToString(
+    React.createElement(GlobalError, { error: new Error('root crash'), reset: () => {} }),
+  );
+  const global2 = ReactDOMServer.renderToString(
+    React.createElement(GlobalError, { error: new Error('root crash'), reset: () => {} }),
+  );
+  assert.equal(global1, global2, 'GlobalError SSR markup is deterministic across renders');
+  assert.ok(
+    global1.includes('disabled=""'),
+    'global copy control stays disabled until reference ID resolves',
+  );
+}
+
 async function main(): Promise<void> {
   await testCorrelationIdAndClipboard();
   await testSafeFallbackWhenI18nOrStorageFails();
   testDashboardIncidentPersistenceAcrossResets();
   testDashboardErrorLocalizedMarkup();
   testGlobalErrorRendersStandaloneWithSafeFallback();
+  testDeterministicSsrHydrationMarkup();
   console.log('Error boundary tests passed');
 }
 

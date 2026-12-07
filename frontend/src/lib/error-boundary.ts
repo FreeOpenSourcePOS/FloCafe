@@ -60,7 +60,7 @@ export function createDiagnosticReferenceId(): string {
     const uuid = createOperationReference();
     if (uuid) return uuid;
   } catch {
-    // Fall through to non-crypto UUIDv4 fallback.
+    /* non-crypto fallback */
   }
   const bytes = new Uint8Array(16);
   for (let i = 0; i < 16; i += 1) {
@@ -220,20 +220,19 @@ export function resolvePreferredErrorLanguage(): Language {
       }
     }
   } catch {
-    // Ignore storage/parse errors and fall back to browser detection.
+    /* storage may be unavailable during crash recovery */
   }
   try {
     const browser = getBrowserLanguage();
     if (browser in LANGUAGES) return browser;
   } catch {
-    // Fall back to English.
+    /* navigator may be unavailable in restricted contexts */
   }
   return 'en';
 }
 
-export function getInitialGlobalErrorLocale(): SafeLocaleResolution {
+export function getCachedGlobalErrorLocale(language: Language): SafeLocaleResolution {
   try {
-    const language = resolvePreferredErrorLanguage();
     const cached = getCachedMessages(language);
     return {
       language,
@@ -241,6 +240,19 @@ export function getInitialGlobalErrorLocale(): SafeLocaleResolution {
       direction: getLanguageDirection(language),
       strings: extractErrorBoundaryStrings(cached),
     };
+  } catch {
+    return {
+      language: 'en',
+      locale: 'en',
+      direction: 'ltr',
+      strings: ERROR_BOUNDARY_FALLBACK_STRINGS,
+    };
+  }
+}
+
+export function getInitialGlobalErrorLocale(): SafeLocaleResolution {
+  try {
+    return getCachedGlobalErrorLocale(resolvePreferredErrorLanguage());
   } catch {
     return {
       language: 'en',
@@ -277,18 +289,18 @@ export function resolveGlobalErrorTheme(): 'light' | 'dark' {
     const param = new URLSearchParams(window.location.search).get('theme');
     if (param === 'dark' || param === 'light') return param;
   } catch {
-    // Continue to storage/media fallback.
+    /* ignore malformed location state */
   }
   try {
     const stored = window.localStorage.getItem('flo-theme-resolved');
     if (stored === 'dark' || stored === 'light') return stored;
   } catch {
-    // Continue to system prefers-color-scheme fallback.
+    /* blocked storage must not prevent system theme detection */
   }
   try {
     if (window.matchMedia?.('(prefers-color-scheme: dark)').matches) return 'dark';
   } catch {
-    // Default safely to light.
+    /* matchMedia may be unavailable in restricted contexts */
   }
   return 'light';
 }

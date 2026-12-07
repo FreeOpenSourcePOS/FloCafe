@@ -27,106 +27,87 @@ export default function DashboardError({
   reset: () => void;
 }) {
   const t = useTranslations('errorBoundary');
-  const incidentKey = getDashboardErrorIncidentKey(error);
-  const existingIncident =
-    typeof window !== 'undefined' ? getRecentDashboardIncident(incidentKey) : null;
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [autoRetrying, setAutoRetrying] = useState(
-    () => typeof window !== 'undefined' && !existingIncident?.autoRetried,
-  );
+  // Keep initial SSR/hydration markup deterministic; browser incident state resolves after mount.
+  const [autoRetrying, setAutoRetrying] = useState(false);
   const [reportStatus, setReportStatus] = useState<'pending' | 'sent' | 'failed'>('pending');
-  const [referenceId, setReferenceId] = useState<string>(
-    () => existingIncident?.referenceId ?? createDiagnosticReferenceId(),
-  );
-  const referenceIdRef = useRef(referenceId);
-  const lastIncidentKeyRef = useRef<string | undefined>(undefined);
+  const [referenceId, setReferenceId] = useState<string>('');
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [announcementCount, setAnnouncementCount] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     const now = Date.now();
+    const incidentKey = getDashboardErrorIncidentKey(error);
     let incident = getRecentDashboardIncident(incidentKey, now);
 
     if (!incident) {
-      const nextReferenceId =
-        lastIncidentKeyRef.current === undefined
-          ? referenceIdRef.current
-          : createDiagnosticReferenceId();
-      if (nextReferenceId !== referenceIdRef.current) {
-        referenceIdRef.current = nextReferenceId;
-        setReferenceId(nextReferenceId);
-      }
-      const reportPromise = reportRendererError(error, undefined, nextReferenceId);
+      const reportPromise = reportRendererError(error);
       incident = setRecentDashboardIncident({
         key: incidentKey,
-        referenceId: nextReferenceId,
+        referenceId: '',
         recordedAt: now,
         autoRetried: false,
         reportPromise,
       });
     } else {
       incident.recordedAt = now;
-      if (incident.referenceId !== referenceIdRef.current) {
-        referenceIdRef.current = incident.referenceId;
-        setReferenceId(incident.referenceId);
-      }
     }
-    lastIncidentKeyRef.current = incidentKey;
 
-    const pendingReport = incident?.reportPromise;
-    if (incident && pendingReport) {
-      const activeIncident = incident;
-      setReportStatus('pending');
-      void pendingReport.then((result) => {
-        if (result.correlationId) {
-          activeIncident.referenceId = result.correlationId;
-        }
+    const activeIncident = incident;
+    if (!activeIncident) return;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+    void Promise.resolve().then(() => {
+      if (cancelled) return;
+      if (activeIncident.referenceId) {
+        setReferenceId(activeIncident.referenceId);
+      }
+      if (!activeIncident.autoRetried) {
+        setAutoRetrying(true);
+        retryTimer = setTimeout(() => {
+          activeIncident.autoRetried = true;
+          activeIncident.recordedAt = Date.now();
+          if (!cancelled) setAutoRetrying(false);
+          reset();
+        }, AUTO_RETRY_DELAY_MS);
+      } else {
+        setAutoRetrying(false);
+      }
+    });
+
+    if (activeIncident.reportPromise) {
+      void activeIncident.reportPromise.then((result) => {
+        const resolvedId =
+          result.correlationId || activeIncident.referenceId || createDiagnosticReferenceId();
+        activeIncident.referenceId = resolvedId;
         if (cancelled) return;
-        if (result.correlationId && result.correlationId !== referenceIdRef.current) {
-          referenceIdRef.current = result.correlationId;
-          setReferenceId(result.correlationId);
-        }
+        setReferenceId(resolvedId);
         setReportStatus(result.sent ? 'sent' : 'failed');
       });
     }
 
-    // Perform a single automatic retry per incident even across Next.js reset() remounts.
-    if (incident && !incident.autoRetried) {
-      const activeIncident = incident;
-      setAutoRetrying(true);
-      const timer = setTimeout(() => {
-        activeIncident.autoRetried = true;
-        activeIncident.recordedAt = Date.now();
-        setAutoRetrying(false);
-        reset();
-      }, AUTO_RETRY_DELAY_MS);
-      return () => {
-        cancelled = true;
-        clearTimeout(timer);
-      };
-    }
-
-    setAutoRetrying(false);
     return () => {
       cancelled = true;
+      if (retryTimer) clearTimeout(retryTimer);
     };
-  }, [error, incidentKey, reset]);
+  }, [error, reset]);
 
+  // Preserve the in-memory POS cart on same-route recovery; Reload Flo handles a full document reload.
   const handleGoToPos = (event: MouseEvent<HTMLAnchorElement>) => {
     if (
-      typeof window === 'undefined' ||
+      event.defaultPrevented ||
+      event.button !== 0 ||
       event.metaKey ||
       event.ctrlKey ||
       event.shiftKey ||
-      event.altKey ||
-      event.button !== 0
+      event.altKey
     ) {
       return;
     }
-    if (isPosPathname(window.location.pathname)) {
+    if (typeof window !== 'undefined' && isPosPathname(window.location.pathname)) {
       event.preventDefault();
-      window.location.assign('/pos');
+      reset();
     }
   };
 
@@ -137,6 +118,7 @@ export default function DashboardError({
   }, []);
 
   const handleCopyReferenceId = async () => {
+    if (!referenceId) return;
     if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     const copied = await copyTextToClipboard(referenceId);
     setCopyStatus(copied ? 'copied' : 'failed');
@@ -199,12 +181,13 @@ export default function DashboardError({
                     data-testid="error-reference-id"
                     className="min-w-0 flex-1 truncate font-mono text-xs text-foreground select-all"
                   >
-                    {referenceId}
+                    {referenceId || '-'}
                   </code>
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
+                    disabled={!referenceId}
                     onClick={() => void handleCopyReferenceId()}
                     aria-label={t('copyReferenceId')}
                     className="min-h-7 min-w-7 shrink-0 px-2"

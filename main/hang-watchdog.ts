@@ -22,6 +22,7 @@ const SEQ_INDEX = 0;
 const PAUSED_INDEX = 1;
 const STOP_INDEX = 2;
 const LAST_GAP_MS_INDEX = 3;
+const WORKER_SEQ_INDEX = 4;
 
 export interface PowerMonitorLike {
   on(event: string, listener: () => void): unknown;
@@ -94,6 +95,7 @@ const SEQ_INDEX = 0;
 const PAUSED_INDEX = 1;
 const STOP_INDEX = 2;
 const LAST_GAP_MS_INDEX = 3;
+const WORKER_SEQ_INDEX = 4;
 
 const shared = new Int32Array(workerData.buffer);
 const heartbeatIntervalMs = Math.max(0, workerData.heartbeatIntervalMs || 0);
@@ -127,11 +129,16 @@ const timer = setInterval(() => {
     lastProgressAt = now;
     stallActive = false;
     stallStartAt = 0;
-    if (!paused && tickDelta > sleepJumpThresholdMs && parentPort) {
-      parentPort.postMessage({ type: 'sleep-jump', tickDeltaMs: Math.round(tickDelta) });
+    if (!paused && tickDelta > sleepJumpThresholdMs) {
+      Atomics.store(shared, PAUSED_INDEX, 1);
+      if (parentPort) {
+        parentPort.postMessage({ type: 'sleep-jump', tickDeltaMs: Math.round(tickDelta) });
+      }
     }
     return;
   }
+
+  Atomics.add(shared, WORKER_SEQ_INDEX, 1);
 
   if (seq !== lastSeenSeq) {
     const reportedGapMs = Atomics.exchange(shared, LAST_GAP_MS_INDEX, 0);
@@ -189,7 +196,7 @@ export function createMainThreadHangWatchdog(
   const powerMonitor = options.powerMonitor ?? null;
   const logger = options.log;
 
-  const sharedBuffer = new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT * 4);
+  const sharedBuffer = new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT * 5);
   const shared = new Int32Array(sharedBuffer);
   const activePauseReasons = new Set<string>();
 
@@ -198,7 +205,10 @@ export function createMainThreadHangWatchdog(
   let resumeGraceUntil = 0;
   let lastHeartbeatReportAt = -Infinity;
   let lastEventLoopReportAt = -Infinity;
-  let lastHeartbeatAt = performance.now();
+  let lastHeartbeatAt = nowMs();
+  let lastProbeAt = nowMs();
+  let lastHeartbeatWorkerSeq = 0;
+  let lastProbeWorkerSeq = 0;
   let worker: Worker | null = null;
   let histogram: EventLoopHistogram | null = null;
   let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
@@ -253,11 +263,34 @@ export function createMainThreadHangWatchdog(
     }
   };
 
+  const syncTimerBaselines = (): void => {
+    const current = nowMs();
+    const workerSeq = Atomics.load(shared, WORKER_SEQ_INDEX);
+    lastHeartbeatAt = current;
+    lastProbeAt = current;
+    lastHeartbeatWorkerSeq = workerSeq;
+    lastProbeWorkerSeq = workerSeq;
+  };
+
+  const isLikelySleepJump = (
+    elapsedMs: number,
+    expectedIntervalMs: number,
+    prevWorkerSeq: number,
+  ): boolean => {
+    if (elapsedMs <= expectedIntervalMs + sleepJumpThresholdMs) return false;
+    if (worker) {
+      // During a genuine main-thread hang, the worker thread keeps ticking; during OS sleep, both freeze.
+      const workerTicks = (Atomics.load(shared, WORKER_SEQ_INDEX) - prevWorkerSeq) | 0;
+      return workerTicks < 2;
+    }
+    return true;
+  };
+
   const enterResumeGraceWindow = (): void => {
     clearResumeGraceTimer();
     const graceEnd = nowMs() + resumeGraceMs;
     if (graceEnd > resumeGraceUntil) resumeGraceUntil = graceEnd;
-    lastHeartbeatAt = performance.now();
+    syncTimerBaselines();
     Atomics.store(shared, LAST_GAP_MS_INDEX, 0);
 
     if (resumeGraceMs <= 0) {
@@ -276,7 +309,7 @@ export function createMainThreadHangWatchdog(
     resumeGraceTimer = setTimeout(() => {
       resumeGraceTimer = null;
       if (stopped || !running || isPaused()) return;
-      lastHeartbeatAt = performance.now();
+      syncTimerBaselines();
       Atomics.store(shared, LAST_GAP_MS_INDEX, 0);
       Atomics.add(shared, SEQ_INDEX, 1);
       resetEventLoopHistogram();
@@ -298,11 +331,9 @@ export function createMainThreadHangWatchdog(
         return false;
       }
       lastHeartbeatReportAt = currentNow;
+      resetEventLoopHistogram();
     } else {
-      if (
-        currentNow - lastHeartbeatReportAt <
-        Math.max(eventLoopProbeIntervalMs, stallThresholdMs + 1_000)
-      ) {
+      if (currentNow - lastHeartbeatReportAt < stallThresholdMs) {
         return false;
       }
       lastEventLoopReportAt = currentNow;
@@ -327,7 +358,7 @@ export function createMainThreadHangWatchdog(
   const pause = (reason = 'manual'): void => {
     activePauseReasons.add(reason);
     clearResumeGraceTimer();
-    lastHeartbeatAt = performance.now();
+    syncTimerBaselines();
     Atomics.store(shared, PAUSED_INDEX, 1);
     Atomics.store(shared, LAST_GAP_MS_INDEX, 0);
     disableAndResetEventLoopHistogram();
@@ -371,19 +402,28 @@ export function createMainThreadHangWatchdog(
     Atomics.store(shared, STOP_INDEX, 0);
     Atomics.store(shared, PAUSED_INDEX, isPaused() ? 1 : 0);
     Atomics.store(shared, LAST_GAP_MS_INDEX, 0);
+    Atomics.store(shared, WORKER_SEQ_INDEX, 0);
     Atomics.add(shared, SEQ_INDEX, 1);
-    lastHeartbeatAt = performance.now();
+    syncTimerBaselines();
 
     attachPowerMonitor();
 
     heartbeatTimer = setInterval(() => {
+      const tickNow = nowMs();
+      const workerSeq = Atomics.load(shared, WORKER_SEQ_INDEX);
       if (stopped || isPaused() || Atomics.load(shared, PAUSED_INDEX) !== 0) {
-        lastHeartbeatAt = performance.now();
+        lastHeartbeatAt = tickNow;
+        lastHeartbeatWorkerSeq = workerSeq;
         return;
       }
-      const tickNow = performance.now();
       const gapMs = Math.max(0, Math.round(tickNow - lastHeartbeatAt));
+      const prevWorkerSeq = lastHeartbeatWorkerSeq;
       lastHeartbeatAt = tickNow;
+      lastHeartbeatWorkerSeq = workerSeq;
+      if (isLikelySleepJump(gapMs, heartbeatIntervalMs, prevWorkerSeq)) {
+        enterResumeGraceWindow();
+        return;
+      }
       recordHeartbeatGap(gapMs);
       Atomics.add(shared, SEQ_INDEX, 1);
     }, heartbeatIntervalMs);
@@ -395,9 +435,19 @@ export function createMainThreadHangWatchdog(
         if (!isPaused()) enableEventLoopHistogram();
         probeTimer = setInterval(() => {
           if (!histogram) return;
+          const probeNow = nowMs();
+          const workerSeq = Atomics.load(shared, WORKER_SEQ_INDEX);
+          const probeElapsed = Math.max(0, probeNow - lastProbeAt);
+          const prevWorkerSeq = lastProbeWorkerSeq;
+          lastProbeAt = probeNow;
+          lastProbeWorkerSeq = workerSeq;
           const maxNs = histogram.max;
           histogram.reset();
           if (stopped || isPaused() || Atomics.load(shared, PAUSED_INDEX) !== 0) return;
+          if (isLikelySleepJump(probeElapsed, eventLoopProbeIntervalMs, prevWorkerSeq)) {
+            enterResumeGraceWindow();
+            return;
+          }
           if (!Number.isFinite(maxNs) || maxNs <= 0) return;
           const maxMs = Math.round(maxNs / 1e6);
           if (maxMs > stallThresholdMs) {

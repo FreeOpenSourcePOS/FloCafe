@@ -1,17 +1,38 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   copyTextToClipboard,
   createDiagnosticReferenceId,
-  getInitialGlobalErrorLocale,
+  getCachedGlobalErrorLocale,
   loadGlobalErrorLocale,
   resolveGlobalErrorTheme,
+  resolvePreferredErrorLanguage,
   type SafeLocaleResolution,
 } from '@/lib/error-boundary';
+import type { Language } from '@/lib/i18n/languages';
 import { reportRendererError } from '@/lib/report-renderer-error';
 
 const COPY_FEEDBACK_DURATION_MS = 2000;
+
+const emptySubscribe = () => () => {};
+const getServerLanguage = (): Language => 'en';
+const getServerTheme = (): 'light' | 'dark' => 'light';
+
+function subscribeColorScheme(onStoreChange: () => void): () => void {
+  try {
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+      mediaQuery.addEventListener?.('change', onStoreChange);
+      return () => {
+        mediaQuery.removeEventListener?.('change', onStoreChange);
+      };
+    }
+  } catch {
+    /* matchMedia may be unavailable during crash recovery */
+  }
+  return () => {};
+}
 
 const GLOBAL_ERROR_STYLES = `
 :root {
@@ -191,6 +212,10 @@ html, body {
   cursor: pointer;
   flex-shrink: 0;
 }
+.ge-copy-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 .ge-status {
   margin: 0;
   font-size: 12px;
@@ -211,60 +236,42 @@ export default function GlobalError({
   const reportedDigest = useRef<string | undefined>(undefined);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [reportStatus, setReportStatus] = useState<'pending' | 'sent' | 'failed'>('pending');
-  const [referenceId, setReferenceId] = useState<string>(() => createDiagnosticReferenceId());
-  const referenceIdRef = useRef(referenceId);
+  const [referenceId, setReferenceId] = useState<string>('');
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [announcementCount, setAnnouncementCount] = useState(0);
-  const [localeState, setLocaleState] = useState<SafeLocaleResolution>(() =>
-    getInitialGlobalErrorLocale(),
+  const preferredLanguage = useSyncExternalStore(
+    emptySubscribe,
+    resolvePreferredErrorLanguage,
+    getServerLanguage,
   );
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => resolveGlobalErrorTheme());
+  const theme = useSyncExternalStore(subscribeColorScheme, resolveGlobalErrorTheme, getServerTheme);
+  const [loadedLocale, setLoadedLocale] = useState<SafeLocaleResolution | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    if (localeState.language !== 'en') {
-      void loadGlobalErrorLocale(localeState.language).then((loaded) => {
-        if (!cancelled) setLocaleState(loaded);
+    if (preferredLanguage !== 'en') {
+      void loadGlobalErrorLocale(preferredLanguage).then((loaded) => {
+        if (!cancelled) setLoadedLocale(loaded);
       });
     }
-
-    let mediaQuery: MediaQueryList | null = null;
-    const onColorSchemeChange = () => setTheme(resolveGlobalErrorTheme());
-    try {
-      if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-        mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-        mediaQuery.addEventListener?.('change', onColorSchemeChange);
-      }
-    } catch {
-      // Ignore matchMedia subscription errors during crash recovery.
-    }
-
     return () => {
       cancelled = true;
-      mediaQuery?.removeEventListener?.('change', onColorSchemeChange);
     };
-  }, [localeState.language]);
+  }, [preferredLanguage]);
+
+  const localeState =
+    loadedLocale && loadedLocale.language === preferredLanguage
+      ? loadedLocale
+      : getCachedGlobalErrorLocale(preferredLanguage);
 
   useEffect(() => {
     const digest = error.digest ?? error.message;
     if (reportedDigest.current !== digest) {
-      const nextReferenceId =
-        reportedDigest.current === undefined
-          ? referenceIdRef.current
-          : createDiagnosticReferenceId();
-      if (nextReferenceId !== referenceIdRef.current) {
-        referenceIdRef.current = nextReferenceId;
-        setReferenceId(nextReferenceId);
-      }
       reportedDigest.current = digest;
-      setReportStatus('pending');
-      void reportRendererError(error, undefined, nextReferenceId).then((result) => {
+      void reportRendererError(error).then((result) => {
         // Avoid overwriting status if a newer error occurred while in flight.
         if (reportedDigest.current !== digest) return;
-        if (result.correlationId && result.correlationId !== referenceIdRef.current) {
-          referenceIdRef.current = result.correlationId;
-          setReferenceId(result.correlationId);
-        }
+        setReferenceId(result.correlationId || createDiagnosticReferenceId());
         setReportStatus(result.sent ? 'sent' : 'failed');
       });
     }
@@ -277,6 +284,7 @@ export default function GlobalError({
   }, []);
 
   const handleCopyReferenceId = async () => {
+    if (!referenceId) return;
     if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     const copied = await copyTextToClipboard(referenceId);
     setCopyStatus(copied ? 'copied' : 'failed');
@@ -335,11 +343,12 @@ export default function GlobalError({
               </div>
               <div className="ge-ref-row">
                 <code dir="ltr" data-testid="global-error-reference-id" className="ge-ref-code">
-                  {referenceId}
+                  {referenceId || '-'}
                 </code>
                 <button
                   type="button"
                   className="ge-copy-btn"
+                  disabled={!referenceId}
                   onClick={() => void handleCopyReferenceId()}
                 >
                   {strings.copyReferenceId}

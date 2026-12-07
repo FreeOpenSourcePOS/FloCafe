@@ -60,7 +60,6 @@ export interface ElectronAPI {
     stack?: string;
     digest?: string;
     route?: string;
-    correlationId?: string;
   }) => Promise<ElectronActionResult & { correlationId?: string }>;
 
   getPostHogBootstrap?: () => Promise<

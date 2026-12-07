@@ -789,7 +789,7 @@ async function runMountedPanelTests() {
     );
 
     // Clicking a starter chip populates the textarea with structured user-turn text
-    const textarea = findNodes(container, (n) => n.tagName === 'TEXTAREA')[0];
+    let textarea = findNodes(container, (n) => n.tagName === 'TEXTAREA')[0];
     assert.ok(textarea, 'Composer textarea should exist');
 
     await act(async () => {
@@ -847,6 +847,70 @@ async function runMountedPanelTests() {
       'true',
     );
 
+    // Active IME composition keys must not be intercepted by the slash popover or Escape listener
+    await act(async () => {
+      const evt = pressKey(textarea, 'ArrowDown', { nativeEvent: { isComposing: true } });
+      assert.strictEqual(evt.defaultPrevented, false);
+      await flushMicrotasks();
+    });
+    assert.strictEqual(
+      findNodes(
+        findByTestId(container, 'ai-slash-popover'),
+        (n) => n.getAttribute?.('role') === 'option',
+      )[0].getAttribute('aria-selected'),
+      'true',
+      'ArrowDown during IME composition must not move slash selection',
+    );
+
+    await act(async () => {
+      const evt = pressKey(textarea, 'Enter', { nativeEvent: { isComposing: true } });
+      assert.strictEqual(evt.defaultPrevented, false);
+      await flushMicrotasks();
+    });
+    assert.strictEqual(
+      textarea.value,
+      '/',
+      'Enter during IME composition must not select slash recipe',
+    );
+    assert.ok(
+      findByTestId(container, 'ai-slash-popover'),
+      'Slash popover stays open during IME Enter',
+    );
+
+    await act(async () => {
+      const evt = pressKey(textarea, 'Enter', { keyCode: 229 });
+      assert.strictEqual(evt.defaultPrevented, false);
+      await flushMicrotasks();
+    });
+    assert.strictEqual(textarea.value, '/', 'keyCode 229 Enter must not select slash recipe');
+
+    await act(async () => {
+      const evt = pressKey(textarea, 'Escape', {
+        isComposing: true,
+        nativeEvent: { isComposing: true },
+      });
+      assert.strictEqual(evt.defaultPrevented, false);
+      await flushMicrotasks();
+    });
+    assert.ok(
+      findByTestId(container, 'ai-slash-popover'),
+      'Escape during IME composition must not dismiss slash popover',
+    );
+    assert.ok(
+      findNodes(container, (n) => n.getAttribute?.('role') === 'dialog')[0],
+      'Escape during IME composition must not close AI panel',
+    );
+
+    await act(async () => {
+      const evt = pressKey(dialog, 'Escape', { keyCode: 229 });
+      assert.strictEqual(evt.defaultPrevented, false);
+      await flushMicrotasks();
+    });
+    assert.ok(
+      findByTestId(container, 'ai-slash-popover'),
+      'Window Escape with keyCode 229 must not dismiss slash popover',
+    );
+
     // Escape closes ONLY the slash popover, keeping the AI panel open
     await act(async () => {
       pressKey(textarea, 'Escape');
@@ -857,6 +921,52 @@ async function runMountedPanelTests() {
       findNodes(container, (n) => n.getAttribute?.('role') === 'dialog')[0],
       'Escape on open popover must not close the AI panel',
     );
+
+    // Unfocused Escape dismisses the slash popover first, and a second Escape closes the drawer
+    await act(async () => {
+      setReactTextareaValue(textarea, '/');
+      await flushMicrotasks();
+    });
+    assert.ok(findByTestId(container, 'ai-slash-popover'), 'Re-opening slash popover');
+    await act(async () => {
+      const evt = pressKey(dialog, 'Escape');
+      assert.strictEqual(evt.defaultPrevented, true);
+      await flushMicrotasks();
+    });
+    assert.strictEqual(
+      findByTestId(container, 'ai-slash-popover'),
+      null,
+      'Unfocused Escape dismisses open slash popover',
+    );
+    assert.ok(
+      findNodes(container, (n) => n.getAttribute?.('role') === 'dialog')[0],
+      'First unfocused Escape keeps AI panel open',
+    );
+    await act(async () => {
+      const evt = pressKey(dialog, 'Escape', { isComposing: true });
+      assert.strictEqual(evt.defaultPrevented, false);
+      await flushMicrotasks();
+    });
+    assert.ok(
+      findNodes(container, (n) => n.getAttribute?.('role') === 'dialog')[0],
+      'Escape during IME composition must not close AI panel when popover is closed',
+    );
+    await act(async () => {
+      const evt = pressKey(dialog, 'Escape');
+      assert.strictEqual(evt.defaultPrevented, true);
+      await flushMicrotasks();
+    });
+    assert.strictEqual(
+      findNodes(container, (n) => n.getAttribute?.('role') === 'dialog').length,
+      0,
+      'Second unfocused Escape closes AI panel',
+    );
+    await act(async () => {
+      win.dispatchEvent({ type: 'flo:open-ai-assistant' });
+      await flushMicrotasks();
+    });
+    textarea = findNodes(container, (n) => n.tagName === 'TEXTAREA')[0];
+    assert.ok(textarea, 'Composer textarea should exist after reopening');
 
     // Filtering ranks command prefix matches first and narrows to exact command
     await act(async () => {

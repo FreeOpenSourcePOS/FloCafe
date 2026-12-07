@@ -90,6 +90,19 @@ function encodeFile(file: File): Promise<{ name: string; dataBase64: string }> {
   });
 }
 
+function isImeComposing(event: {
+  isComposing?: boolean;
+  keyCode?: number;
+  nativeEvent?: { isComposing?: boolean; keyCode?: number };
+}): boolean {
+  return Boolean(
+    event.isComposing ||
+      event.nativeEvent?.isComposing ||
+      event.keyCode === 229 ||
+      event.nativeEvent?.keyCode === 229,
+  );
+}
+
 function formatChangeTarget(change: AiProposalChange): string {
   if (change.entityType === 'product') {
     const label = change.entityName ? `${change.entityName} (${change.entityId})` : change.entityId;
@@ -297,6 +310,7 @@ export default function AiAssistantPanel() {
     const show = () => setOpen(true);
     window.addEventListener('flo:open-ai-assistant', show);
     const shortcut = (event: KeyboardEvent) => {
+      if (isImeComposing(event)) return;
       if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'a') {
         event.preventDefault();
         setOpen((value) => !value);
@@ -314,9 +328,14 @@ export default function AiAssistantPanel() {
     if (!open || !allowed) return;
     textareaRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
+      if (isImeComposing(event)) return;
       if (event.key === 'Escape') {
-        if (event.defaultPrevented || slashOpenRef.current) return;
+        if (event.defaultPrevented) return;
         event.preventDefault();
+        if (slashOpenRef.current) {
+          setSlashDismissed(true);
+          return;
+        }
         setOpen(false);
       }
     };
@@ -935,6 +954,7 @@ export default function AiAssistantPanel() {
                   setActiveSlashIndex(0);
                 }}
                 onKeyDown={(event) => {
+                  if (isImeComposing(event)) return;
                   if (slashOpen) {
                     if (event.key === 'ArrowDown') {
                       event.preventDefault();

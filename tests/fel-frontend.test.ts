@@ -105,6 +105,23 @@ async function main(): Promise<void> {
     detachHost();
   }
 
+  // A mistyped NIT or CUI blocks checkout before anything is charged.
+  assertEqualOrThrow(
+    fel.felCheckoutProblem(true, false, '63', 100),
+    'invalid_nit',
+    'bad NIT digit',
+  );
+  assertEqualOrThrow(
+    fel.felCheckoutProblem(true, false, '3234975011601', 100),
+    'invalid_cui',
+    'bad CUI digit',
+  );
+  assertEqualOrThrow(fel.felCheckoutProblem(true, false, '6310948-4', 100), null, 'valid NIT');
+  assertEqualOrThrow(fel.felCheckoutProblem(true, false, '1000002k', 100), null, 'K is valid');
+  assertEqualOrThrow(fel.felCheckoutProblem(true, false, '', 3000), 'nit_required', 'CF limit');
+  assertEqualOrThrow(fel.felCheckoutProblem(true, true, '63', 3000), null, 'outside skips checks');
+  assertEqualOrThrow(fel.felCheckoutProblem(false, false, '63', 3000), null, 'FEL off');
+
   // From Q2,500 (tip excluded) a sale invoiced here needs a NIT before checkout.
   assertEqualOrThrow(fel.felInvoiceableAmount(2600, 150), 2450, 'tip is not invoiced');
   assertOrThrow(fel.felNitMissing(true, false, '', 2500), 'Q2,500 with no NIT is blocked');

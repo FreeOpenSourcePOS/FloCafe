@@ -52,9 +52,8 @@ import {
 import { ApproverSelect } from '@/components/ApproverSelect';
 import { useManagerApprovers } from '@/hooks/useManagerApprovers';
 import {
-  FEL_CF_LIMIT,
   felInvoiceableAmount,
-  felNitMissing,
+  felCheckoutProblem,
   ensureFelBeforePrint,
   withReservedPrintWindow,
   felCheckoutIntent,
@@ -505,7 +504,8 @@ export default function PrepaidCheckoutModal({
       .filter((charge) => charge.id === 'service_charge')
       .reduce((sum, charge) => sum + Number(charge.amount || 0), 0),
   );
-  const felNitBlocked = felNitMissing(felEnabled, felExternal, felNit, felInvoiceable);
+  const felProblem = felCheckoutProblem(felEnabled, felExternal, felNit, felInvoiceable);
+  const felNitBlocked = felProblem !== null;
 
   // Auto-fill splits to match net total during render when total changes,
   // unless cashier has already edited inputs manually.
@@ -2214,7 +2214,7 @@ export default function PrepaidCheckoutModal({
                   external={felExternal}
                   onExternalChange={setFelExternal}
                   disabled={processing || Boolean(success)}
-                  nitRequired={felInvoiceable >= FEL_CF_LIMIT}
+                  problem={felProblem}
                 />
               )}
               <Button

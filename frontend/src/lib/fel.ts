@@ -1,3 +1,4 @@
+import { receiverIdProblem } from '@shared/fel-receiver';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import { create } from 'zustand';
@@ -110,6 +111,21 @@ export const FEL_INVOICE_HERE: FelIntent = { receptor: null, external: false };
 export function felReceptorFromInput(value: string): string | null {
   const trimmed = value.trim();
   return trimmed ? trimmed : null;
+}
+
+export type FelCheckoutProblem = 'nit_required' | 'invalid_nit' | 'invalid_cui';
+
+/** Why checkout cannot charge yet: a mistyped NIT/CUI, or no NIT from Q2,500 (tip excluded). */
+export function felCheckoutProblem(
+  enabled: boolean,
+  external: boolean,
+  nit: string,
+  invoiceableAmount: number,
+): FelCheckoutProblem | null {
+  if (!enabled || external) return null;
+  const problem = receiverIdProblem(nit);
+  if (problem) return problem;
+  return felNitMissing(enabled, external, nit, invoiceableAmount) ? 'nit_required' : null;
 }
 
 /** True when the typed NIT means Consumidor Final (empty, "CF" or "C/F"). */

@@ -1,6 +1,7 @@
 'use client';
 
 import { useTranslations } from 'use-intl';
+import type { FelCheckoutProblem } from '@/lib/fel';
 
 /** Checkout FEL choice: invoice here (with the customer's NIT) or invoiced on the SAT portal. */
 export function FelCheckoutFields({
@@ -10,7 +11,7 @@ export function FelCheckoutFields({
   external,
   onExternalChange,
   disabled,
-  nitRequired,
+  problem,
 }: {
   nitInputId: string;
   nit: string;
@@ -18,8 +19,8 @@ export function FelCheckoutFields({
   external: boolean;
   onExternalChange: (external: boolean) => void;
   disabled: boolean;
-  /** The amount is at or above the Consumidor Final limit. */
-  nitRequired: boolean;
+  /** Why the typed NIT/CUI blocks checkout, if it does. */
+  problem: FelCheckoutProblem | null;
 }) {
   const tFel = useTranslations('fel');
   const option = (value: boolean, testId: string, label: string) => (
@@ -63,12 +64,18 @@ export function FelCheckoutFields({
             onChange={(event) => onNitChange(event.target.value)}
             className="min-h-10 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 disabled:opacity-60"
           />
-          {!nit.trim() && nitRequired && (
+          {problem && (
             <p
-              data-testid="fel-nit-required-hint"
+              data-testid={
+                problem === 'nit_required' ? 'fel-nit-required-hint' : 'fel-nit-invalid-hint'
+              }
               className="text-xs font-medium text-red-600 dark:text-red-400"
             >
-              {tFel('nitRequiredHint')}
+              {problem === 'nit_required'
+                ? tFel('nitRequiredHint')
+                : tFel(
+                    problem === 'invalid_cui' ? 'errors.fel_invalid_cui' : 'errors.fel_invalid_nit',
+                  )}
             </p>
           )}
         </>

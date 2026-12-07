@@ -93,9 +93,8 @@ import { isScheduledOrderEditLocked } from '@/lib/order-payment-state';
 import { ApproverSelect } from '@/components/ApproverSelect';
 import { useManagerApprovers } from '@/hooks/useManagerApprovers';
 import {
-  FEL_CF_LIMIT,
   felInvoiceableAmount,
-  felNitMissing,
+  felCheckoutProblem,
   ensureFelBeforePrint,
   withReservedPrintWindow,
   felCheckoutIntent,
@@ -255,7 +254,8 @@ export default function PaymentModal({
   const [felExternal, setFelExternal] = useState(false);
   const felIntent = felCheckoutIntent(felEnabled, felExternal, felNit);
   const felInvoiceable = felInvoiceableAmount(bill.total, bill.service_charge);
-  const felNitBlocked = felNitMissing(felEnabled, felExternal, felNit, felInvoiceable);
+  const felProblem = felCheckoutProblem(felEnabled, felExternal, felNit, felInvoiceable);
+  const felNitBlocked = felProblem !== null;
   const finishPaid = () => onPaid({ felIntent });
 
   // sendBillViaFlo (shared with OrdersPage) takes a translator callback;
@@ -4078,7 +4078,7 @@ export default function PaymentModal({
                     external={felExternal}
                     onExternalChange={setFelExternal}
                     disabled={processing || attemptLocked}
-                    nitRequired={felInvoiceable >= FEL_CF_LIMIT}
+                    problem={felProblem}
                   />
                 )}
                 <Button

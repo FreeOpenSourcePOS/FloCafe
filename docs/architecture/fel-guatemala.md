@@ -102,7 +102,8 @@ activation, report `not_required`; marked bills report `external`.
    because Ainnova keeps every refused attempt as a `CREADO` draft in its portal. For both, Ainnova returns the registered name, which the ticket prints. A CF receiver on a document of Q2,500.00 or more fails with `fel_nit_required`
    before any call to Ainnova. Checkout enforces the same rule first: when the sale is invoiced in
    FloCafe and the amount excluding the tip is Q2,500.00 or more, the pay button stays disabled
-   until a NIT is entered. If the backend still holds a bill for a missing or invalid NIT, the
+   until a NIT is entered. The NIT / CUI field runs the same check-digit rules as the backend
+   (`shared/fel-receiver.ts`), so a mistyped NIT or CUI also keeps the pay button disabled. If the backend still holds a bill for a missing or invalid NIT, the
    certify dialog asks for the NIT and says the invoice was not sent to the certifier.
 5. The service builds the document, stores it as `pending`, and sends it. The send marks the row
    `certifying`, calls `GeneraDTERest` with an eight-second timeout, and repeats the call once

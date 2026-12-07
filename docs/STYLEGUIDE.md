@@ -23,7 +23,7 @@ updating UI:
 | Hover & selection | `--accent`, `--selected-row` | `bg-accent`, `bg-selected-row` | Interactive hover and active list rows |
 | Brand accent | `--color-brand`, `--color-brand-light`, `--color-brand-hover`, `--color-brand-ring` | `bg-brand`, `text-brand`, `bg-brand-light`, `hover:bg-brand-hover`, `ring-brand-ring` | Backed by `--flo-accent-*` custom properties |
 | Destructive & success | `--destructive`, `--color-success`, `--color-success-light` | `bg-destructive`, `text-destructive`, `bg-success`, `bg-success-light` | Validation errors, cancellations, and confirmations |
-| Borders & focus rings | `--border`, `--input`, `--ring` | `border-border`, `border-input`, `ring-ring` | Consistent light/dark Hairlines (`oklch`) |
+| Borders & focus rings | `--border`, `--input`, `--ring` | `border-border`, `border-input`, `ring-ring` | Consistent light/dark hairlines (`oklch`) |
 | Sidebar chrome | `--sidebar*` | `bg-sidebar`, `text-sidebar-foreground`, `bg-sidebar-accent` | Dedicated sidebar surface tokens |
 | Charts | `--chart-1` .. `--chart-5` | `var(--chart-1)` .. `var(--chart-5)` | Light and dark chart series palette |
 
@@ -103,11 +103,15 @@ FLOCAFE_BACKGROUND_LAUNCH=1 electron .
 ```
 
 Implemented in [`main/window-options.ts`](../main/window-options.ts) and wired into
-[`main/index.ts`](../main/index.ts):
+[`main/index.ts`](../main/index.ts), [`main/ipc.ts`](../main/ipc.ts), and
+[`main/status-window.ts`](../main/status-window.ts):
 
 - Window creation forces `show: false` for the main window, KDS window, and local popups.
+- Startup and shutdown status progress windows are suppressed.
 - When the renderer reports ready, `revealMainWindow()` calls `showInactive()` instead of `show()`,
   `focus()`, and `webContents.focus()`.
+- Explicit `focus()` calls on `second-instance`, tray and menu Show actions, and `open-kds-window`
+  are skipped.
 - DevTools auto-open on `ready-to-show` is suppressed.
 - On macOS (`darwin`), `applyBackgroundLaunchAppPolicy()` calls `app.dock?.hide()` so the process
   does not bounce or activate in the Dock.

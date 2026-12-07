@@ -38,7 +38,7 @@ function isOpen(): boolean {
   }
 }
 
-/** The native E2E harness and unit tests run without a visible status window. */
+/** Unit tests, native E2E, and background launches run without a visible status window. */
 function isSuppressed(): boolean {
   return (
     process.env.NODE_ENV === 'test' ||

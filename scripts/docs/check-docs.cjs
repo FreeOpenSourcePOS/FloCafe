@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Checks developer documentation for broken relative links, index gaps, and
-// development-process material that docs/ is not meant to preserve.
+// Checks developer documentation for broken relative links, index gaps, AGENTS.md
+// byte budgets, and development-process material that docs/ is not meant to preserve.
 // Zero dependencies: Node built-ins only, matching scripts/ci house style.
 'use strict';
 

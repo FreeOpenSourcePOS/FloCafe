@@ -25,11 +25,19 @@ export type SelectProps = Omit<React.ComponentProps<'select'>, 'size'> &
   };
 
 function Select({ className, size = 'default', htmlSize, ...props }: SelectProps) {
+  const tokens = className ? className.trim().split(/\s+/).filter(Boolean) : [];
+  const hasBaseToken = (predicate: (token: string) => boolean) =>
+    tokens.some((token) => !token.includes(':') && predicate(token.replace(/^!|!$/g, '')));
+
   // Preserve explicit semantic backgrounds (bg-card / bg-background) in dark mode
   // while matching Input's translucent dark surface by default.
-  const hasExplicitSurfaceBg = Boolean(
-    className && /\bbg-(?!transparent\b)[^\s]+/.test(className) && !/\bdark:bg-/.test(className),
-  );
+  const hasExplicitSurfaceBg =
+    hasBaseToken((token) => token.startsWith('bg-') && token !== 'bg-transparent') &&
+    !tokens.some((token) => token.replace(/!/g, '').startsWith('dark:bg-'));
+
+  const preservePaddingHeight =
+    hasBaseToken((token) => token.startsWith('py-')) &&
+    !hasBaseToken((token) => token.startsWith('h-') || token.startsWith('min-h-'));
 
   return (
     <select
@@ -39,6 +47,7 @@ function Select({ className, size = 'default', htmlSize, ...props }: SelectProps
       className={cn(
         selectVariants({ size }),
         !hasExplicitSurfaceBg && 'dark:bg-input/30',
+        preservePaddingHeight && 'h-auto',
         className,
       )}
       {...props}

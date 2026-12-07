@@ -7,7 +7,6 @@ import {
   POPULAR_CURRENCY_CODES,
 } from '@shared/currencies';
 import { Select } from '@/components/ui/select';
-import { cn } from '@/lib/utils';
 
 interface CurrencySelectProps {
   value: string;
@@ -70,16 +69,12 @@ export function CurrencySelect({
     return suffix ? `${label} (${suffix})` : label;
   };
 
-  const preservePaddingHeight = Boolean(
-    className && /\bpy-/.test(className) && !/\b(?:h|min-h)-/.test(className),
-  );
-
   return (
     <Select
       id={id}
       value={value}
       onChange={(event) => onChange(event.target.value)}
-      className={cn(preservePaddingHeight && 'h-auto', className)}
+      className={className}
       aria-label={ariaLabel}
       dir="ltr"
     >

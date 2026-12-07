@@ -90,7 +90,7 @@ export function OrderDetailsDrawer({
         data-testid="pos-order-details-drawer"
         className="flex flex-col gap-0 p-0 sm:max-w-sm"
       >
-        <SheetHeader className="border-b border-border px-4 py-3">
+        <SheetHeader className="border-b border-border py-3">
           <SheetTitle className="flex items-center gap-2 text-base">
             <Icon size={16} className="shrink-0 text-brand" />
             <span>{orderTypeLabel}</span>

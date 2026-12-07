@@ -7,9 +7,10 @@
  *     chevron inset, LTR/RTL directional positioning, inline-end clearance,
  *     optgroup/option contrast, and root light/dark color-scheme.
  *  2. Executable React rendering checks for Select, ApproverSelect,
- *     CurrencySelect, TimeZoneSelect, Dialog, Sheet, DropdownMenu,
- *     DatePickerInput, AuditFilterPanel, SupportTicketForm, RemovalDialog, and
- *     focus-ring-safe scrollable modal containers.
+ *     CurrencySelect, TimeZoneSelect, Dialog, Sheet, OrderDetailsDrawer,
+ *     DropdownMenu, DatePickerInput, AuditFilterPanel, SupportTicketForm,
+ *     CashDrawerMovementModal, CashCloseModal, ShiftCloseModal, and
+ *     PrintMenuModal.
  */
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
@@ -17,7 +18,6 @@ import { resolve } from 'node:path';
 
 const ROOT = process.cwd();
 const FRONTEND_SRC = resolve(ROOT, 'frontend/src');
-const read = (relPath: string) => readFileSync(resolve(ROOT, relPath), 'utf8');
 
 const Module = require('node:module') as {
   createRequire: (filename: string) => NodeRequire;
@@ -28,7 +28,7 @@ const frontendRequire = Module.createRequire(resolve(ROOT, 'frontend/package.jso
 const postcss = frontendRequire('postcss');
 
 // 1. globals.css parsed CSS AST verification
-const cssAst = postcss.parse(read('frontend/src/app/globals.css'));
+const cssAst = postcss.parse(readFileSync(resolve(ROOT, 'frontend/src/app/globals.css'), 'utf8'));
 
 const findDecls = (selector: string, requireUnlayered = false) => {
   const decls = new Map<string, string>();
@@ -239,6 +239,43 @@ try {
   );
   assert.match(cardBgSelectHtml, /size="3"/, 'Select forwards htmlSize to native size attribute');
 
+  const stateBgSelectHtml = renderWithIntl(
+    React.createElement(Select, { className: 'disabled:bg-muted hover:bg-accent' }),
+  );
+  assert.match(
+    stateBgSelectHtml,
+    /dark:bg-input\/30/,
+    'Select keeps dark:bg-input/30 when only state-prefixed bg-* utilities are passed',
+  );
+
+  const paddedMaxHeightSelectHtml = renderWithIntl(
+    React.createElement(Select, { className: 'py-2 max-h-40 sm:h-10' }),
+  );
+  assert.match(
+    paddedMaxHeightSelectHtml,
+    /\bh-auto\b/,
+    'Select applies h-auto when py-* is paired with max-h-* and responsive sm:h-*',
+  );
+  assert.match(
+    paddedMaxHeightSelectHtml,
+    /\bsm:h-10\b/,
+    'Select preserves responsive sm:h-* alongside base h-auto',
+  );
+
+  const responsivePaddingSelectHtml = renderWithIntl(
+    React.createElement(Select, { className: 'sm:py-2' }),
+  );
+  assert.match(
+    responsivePaddingSelectHtml,
+    /\bh-9\b/,
+    'Select keeps default h-9 on base viewports when only responsive sm:py-* is passed',
+  );
+  assert.doesNotMatch(
+    responsivePaddingSelectHtml,
+    /\bh-auto\b/,
+    'Select does not apply base h-auto for responsive-only sm:py-*',
+  );
+
   // 2b. ApproverSelect dark-mode alerts & shared Select primitive
   const { ApproverSelect } = require('../frontend/src/components/ApproverSelect');
   const failedApproverHtml = renderWithIntl(
@@ -328,6 +365,42 @@ try {
     'TimeZoneSelect uses Select primitive, preserves padding height, and keeps dir="ltr"',
   );
 
+  const currencyMaxHeightHtml = renderWithIntl(
+    React.createElement(CurrencySelect, {
+      value: 'USD',
+      recommendedCurrency: 'USD',
+      locale: 'en',
+      onChange: () => {},
+      recommendedLabel: 'Recommended',
+      popularLabel: 'Popular',
+      allLabel: 'All',
+      className: 'py-2 max-h-40 sm:h-10',
+    }),
+  );
+  assert.match(
+    currencyMaxHeightHtml,
+    /<select[^>]*class="[^"]*\bh-auto\b[^"]*\bmax-h-40\b[^"]*\bsm:h-10\b[^"]*"/,
+    'CurrencySelect delegates token-safe padding height handling to Select',
+  );
+
+  const tzResponsivePaddingHtml = renderWithIntl(
+    React.createElement(TimeZoneSelect, {
+      value: 'America/Toronto',
+      onChange: () => {},
+      className: 'sm:py-2',
+    }),
+  );
+  assert.match(
+    tzResponsivePaddingHtml,
+    /<select[^>]*class="[^"]*\bh-9\b[^"]*"/,
+    'TimeZoneSelect keeps default h-9 when only responsive sm:py-* is passed',
+  );
+  assert.doesNotMatch(
+    tzResponsivePaddingHtml,
+    /\bh-auto\b/,
+    'TimeZoneSelect does not set base h-auto for responsive-only sm:py-*',
+  );
+
   // 2d. Dialog & Sheet header clearance and close button ergonomics
   const {
     Dialog,
@@ -381,13 +454,97 @@ try {
   );
   assert.match(
     sheetHtml,
-    /data-slot="sheet-header"[^>]*pe-10/,
-    'SheetHeader reserves inline-end clearance for close button',
+    /data-slot="sheet-header"[^>]*pe-12/,
+    'SheetHeader reserves pe-12 inline-end clearance for size-7 close button',
   );
   assert.match(
     sheetHtml,
     /size-7[^>]*focus-visible:ring-2/,
     'Sheet close button provides size-7 hit target and focus-visible ring',
+  );
+
+  const { OrderDetailsDrawer } = require('../frontend/src/components/pos/OrderDetailsDrawer');
+  const orderDetailsHtml = renderWithIntl(
+    React.createElement(OrderDetailsDrawer, {
+      open: true,
+      onOpenChange: () => {},
+      effectiveTimezone: 'UTC',
+      scheduleErrorMessage: null,
+      customPaymentMethods: [],
+      scheduledOrdersEnabled: false,
+    }),
+  );
+  assert.match(
+    orderDetailsHtml,
+    /data-slot="sheet-header"[^>]*pe-12/,
+    'OrderDetailsDrawer preserves SheetHeader pe-12 clearance for the close button',
+  );
+
+  const {
+    DropdownMenu,
+    DropdownMenuTrigger,
+    DropdownMenuContent,
+    DropdownMenuLabel,
+    DropdownMenuItem,
+    DropdownMenuCheckboxItem,
+    DropdownMenuRadioGroup,
+    DropdownMenuRadioItem,
+    DropdownMenuSub,
+    DropdownMenuSubTrigger,
+  } = require('../frontend/src/components/ui/dropdown-menu');
+  const dropdownMenuHtml = renderWithIntl(
+    React.createElement(
+      DropdownMenu,
+      { open: true },
+      React.createElement(DropdownMenuTrigger, null, 'Actions'),
+      React.createElement(
+        DropdownMenuContent,
+        null,
+        React.createElement(DropdownMenuLabel, null, 'Section'),
+        React.createElement(DropdownMenuItem, null, 'Edit'),
+        React.createElement(DropdownMenuCheckboxItem, { checked: true }, 'Show'),
+        React.createElement(
+          DropdownMenuRadioGroup,
+          { value: 'a' },
+          React.createElement(DropdownMenuRadioItem, { value: 'a' }, 'Option A'),
+        ),
+        React.createElement(
+          DropdownMenuSub,
+          null,
+          React.createElement(DropdownMenuSubTrigger, null, 'More'),
+        ),
+      ),
+    ),
+  );
+  assert.match(
+    dropdownMenuHtml,
+    /data-slot="dropdown-menu-content"/,
+    'DropdownMenu renders popover content container',
+  );
+  assert.match(
+    dropdownMenuHtml,
+    /data-slot="dropdown-menu-label"[^>]*class="[^"]*text-muted-foreground[^"]*text-xs font-semibold[^"]*"/,
+    'DropdownMenuLabel uses compact muted section label typography',
+  );
+  assert.match(
+    dropdownMenuHtml,
+    /data-slot="dropdown-menu-item"[^>]*class="[^"]*cursor-pointer[^"]*"/,
+    'DropdownMenuItem uses cursor-pointer',
+  );
+  assert.match(
+    dropdownMenuHtml,
+    /data-slot="dropdown-menu-checkbox-item"[^>]*class="[^"]*cursor-pointer[^"]*pe-2 ps-8[^"]*"/,
+    'DropdownMenuCheckboxItem uses cursor-pointer and RTL-safe inline padding',
+  );
+  assert.match(
+    dropdownMenuHtml,
+    /data-slot="dropdown-menu-radio-item"[^>]*class="[^"]*cursor-pointer[^"]*pe-2 ps-8[^"]*"/,
+    'DropdownMenuRadioItem uses cursor-pointer and RTL-safe inline padding',
+  );
+  assert.match(
+    dropdownMenuHtml,
+    /data-slot="dropdown-menu-sub-trigger"[^>]*class="[^"]*cursor-pointer[^"]*"[^>]*>[\s\S]*?rtl-flip/,
+    'DropdownMenuSubTrigger uses cursor-pointer and RTL-flipped chevron',
   );
 
   // 2e. DatePickerInput disabled state
@@ -440,17 +597,164 @@ try {
     'SupportTicketForm urgency uses shared Select primitive',
   );
 
-  // 2h. Focus-ring-safe scrollable modal bodies
-  for (const relPath of [
-    'frontend/src/components/dashboard/CashDrawerMovementModal.tsx',
-    'frontend/src/components/dashboard/CashCloseModal.tsx',
-    'frontend/src/components/dashboard/ShiftCloseModal.tsx',
-    'frontend/src/components/products/PrintMenuModal.tsx',
-  ]) {
+  // 2h. Focus-ring-safe scrollable modal bodies (rendered markup)
+  const {
+    CashDrawerMovementModal,
+  } = require('../frontend/src/components/dashboard/CashDrawerMovementModal');
+  const movementModalHtml = renderWithIntl(
+    React.createElement(CashDrawerMovementModal, {
+      model: {
+        open: true,
+        setOpen: () => {},
+        businessDate: '2026-11-14',
+        setBusinessDate: () => {},
+        loadMovements: async () => {},
+        todayLocal: '2026-11-14',
+        movementType: 'pay_in',
+        setMovementType: () => {},
+        amountInput: '',
+        setAmountInput: () => {},
+        reason: '',
+        setReason: () => {},
+        submitting: false,
+        loading: false,
+        error: null,
+        movements: [],
+        recordMovement: async () => {},
+        voidMovement: async () => {},
+        fmt: (v: number) => String(v),
+        minorFactor: 100,
+        unitAdapter: {
+          toDisplay: (v: number) => String(v),
+          toMinor: (v: string) => Number(v),
+          step: '0.01',
+          min: '0',
+          placeholder: '0.00',
+        },
+        t: (k: string) => k,
+        tCommon: (k: string) => k,
+      },
+    }),
+  );
+
+  const { CashCloseModal } = require('../frontend/src/components/dashboard/CashCloseModal');
+  const cashCloseModalHtml = renderWithIntl(
+    React.createElement(CashCloseModal, {
+      model: {
+        closeOpen: true,
+        setCloseOpen: () => {},
+        closeAnotherDay: false,
+        businessDate: '2026-11-14',
+        setBusinessDate: () => {},
+        selectedSessionId: null,
+        setSelectedSessionId: () => {},
+        xReport: null,
+        xLoading: false,
+        xError: null,
+        closeStep: 1,
+        setCloseStep: () => {},
+        openingFloatInput: '',
+        setOpeningFloatInput: () => {},
+        countedInput: '',
+        setCountedInput: () => {},
+        submittingClose: false,
+        submitError: null,
+        alreadyClosedOverride: false,
+        setAlreadyClosedOverride: () => {},
+        amountsValid: true,
+        expectedCashTotalCents: 0,
+        varianceCents: 0,
+        closedZ: null,
+        printingZ: false,
+        exportingReport: false,
+        exportReport: async () => {},
+        hasPrintedFresh: false,
+        setHasPrintedFresh: () => {},
+        hydratedZ: null,
+        minorFactor: 100,
+        fmt: (v: number) => String(v),
+        unitAdapter: {
+          toDisplay: (v: number) => String(v),
+          toMinor: (v: string) => Number(v),
+          step: '0.01',
+          min: '0',
+          placeholder: '0.00',
+        },
+        t: (k: string) => k,
+        tCommon: (k: string) => k,
+        shiftDate: (d: string) => d,
+        todayLocal: '2026-11-14',
+        submitClose: async () => {},
+        printZ: async () => {},
+        canSendWhatsApp: false,
+        canViewSettings: false,
+        openWhatsAppReport: () => {},
+        whatsAppOpen: false,
+        setWhatsAppOpen: () => {},
+        sendWhatsAppReport: async () => {},
+        whatsappCountry: 'US',
+      },
+    }),
+  );
+
+  const { ShiftCloseModal } = require('../frontend/src/components/dashboard/ShiftCloseModal');
+  const shiftCloseModalHtml = renderWithIntl(
+    React.createElement(ShiftCloseModal, {
+      model: {
+        closeModalOpen: true,
+        setCloseModalOpen: () => {},
+        session: {
+          id: 1,
+          opened_by: 'u1',
+          opened_by_name: 'Owner',
+          opened_at: '2026-11-14T08:00:00Z',
+          opening_float_cents: 10000,
+          status: 'open',
+          expected_cash_cents: 15000,
+        },
+        activeSession: null,
+        openSessions: [],
+        selectedSessionId: null,
+        setSelectedSessionId: () => {},
+        countedInput: '',
+        setCountedInput: () => {},
+        submitting: false,
+        submitError: null,
+        closedResult: null,
+        setClosedResult: () => {},
+        printing: false,
+        variancePreviewCents: null,
+        minorFactor: 100,
+        fmt: (v: number) => String(v),
+        t: (k: string) => k,
+        tCommon: (k: string) => k,
+        closeShift: async () => {},
+        printClosure: async () => false,
+        setSubmitError: () => {},
+        closePreview: null,
+        setClosePreview: () => {},
+      },
+    }),
+  );
+
+  const PrintMenuModal = require('../frontend/src/components/products/PrintMenuModal').default;
+  const printMenuModalHtml = renderWithIntl(
+    React.createElement(PrintMenuModal, {
+      open: true,
+      onOpenChange: () => {},
+    }),
+  );
+
+  for (const [name, html] of [
+    ['CashDrawerMovementModal', movementModalHtml],
+    ['CashCloseModal', cashCloseModalHtml],
+    ['ShiftCloseModal', shiftCloseModalHtml],
+    ['PrintMenuModal', printMenuModalHtml],
+  ] as const) {
     assert.match(
-      read(relPath),
-      /overflow-y-auto -mx-1 px-1 py-0\.5/,
-      `${relPath} pads scrollable body with -mx-1 px-1 py-0.5 so focus rings are not clipped`,
+      html,
+      /<div[^>]*class="[^"]*overflow-y-auto -mx-1 px-1 py-0\.5[^"]*"/,
+      `${name} renders focus-ring-safe padding (-mx-1 px-1 py-0.5) on its scrollable body`,
     );
   }
 

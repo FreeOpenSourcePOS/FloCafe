@@ -25,6 +25,7 @@ import {
 import type { Product, Counter } from '@/lib/types';
 import { useTranslations } from 'use-intl';
 import { useAuthStore } from '@/store/auth';
+import { TourHelpButton } from '@/components/tour/TourHelpButton';
 
 interface Props {
   products: Product[];
@@ -108,6 +109,7 @@ export default function PosTopbar({
               type="button"
               onClick={onShowTablePicker}
               data-testid="cart-table-button"
+              data-tour="pos-table-button"
               className="touch-target shrink-0 gap-2 rounded-lg border border-border bg-card ps-1.5 pe-3 text-sm font-semibold text-foreground transition-colors hover:bg-muted active:bg-muted whitespace-nowrap"
               title={t('selectTable')}
               aria-label={tableName ? t('tableLabel', { name: tableName }) : t('selectTable')}
@@ -235,6 +237,10 @@ export default function PosTopbar({
           <div className="shrink-0">
             <PrinterStatus />
           </div>
+          <TourHelpButton
+            route="/pos"
+            className="touch-target shrink-0 rounded-lg border border-border bg-card px-3 text-muted-foreground transition-colors hover:bg-muted active:bg-muted"
+          />
           <DropdownMenu onOpenChange={onActionsMenuOpenChange}>
             <DropdownMenuTrigger asChild>
               <button

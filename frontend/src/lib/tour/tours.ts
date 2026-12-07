@@ -113,7 +113,75 @@ const POS_STEPS: readonly TourStep[] = [
     id: 'pos-cart-footer',
     target: 'pos-cart-footer',
     title: 'Totals and payment',
-    body: 'Check the discounts, taxes and total here, then send the order to the kitchen or take payment.',
+    body: 'Check the discounts, taxes and total here, then send the order to the kitchen or take payment. On a dine-in order with a table, Hold parks it so you can serve someone else and bring it back later.',
+  },
+  {
+    id: 'pos-table',
+    target: 'pos-table-button',
+    title: 'Choose a table',
+    body: 'For a dine-in order, pick the table it belongs to. Open tables show here and busy ones are marked.',
+    feature: 'tables',
+    practice: {
+      tasks: [
+        { id: 'open-tables', text: 'Tap the table button.', done: { click: 'pos-table-button' } },
+      ],
+    },
+  },
+  {
+    id: 'pos-table-picker',
+    target: 'pos-table-picker',
+    title: 'Pick a table',
+    body: 'Tap a table to attach the order to it. Close this window instead if you do not need a table.',
+    feature: 'tables',
+    practiceOnly: true,
+    optional: true,
+    practice: {
+      tasks: [
+        {
+          id: 'pick-table',
+          text: 'Choose a table, or close the window.',
+          done: { removed: 'pos-table-picker' },
+        },
+      ],
+    },
+  },
+  {
+    id: 'pos-place-order',
+    target: 'pos-place-order',
+    title: 'Place the order',
+    body: 'This sends the order to the kitchen and, depending on your setup, opens the payment window. Discounts, taxes and the split of the bill are handled there.',
+    practice: {
+      tasks: [
+        {
+          id: 'add-again',
+          text: 'Add an item so the order is not empty.',
+          done: { added: 'pos-cart-item' },
+        },
+        { id: 'place', text: 'Tap the order button.', done: { click: 'pos-place-order' } },
+      ],
+    },
+  },
+  {
+    id: 'pos-payment',
+    target: 'pos-pay',
+    title: 'Take payment',
+    body: 'Choose how the guest pays and tap the amount received. Apply a discount first if you are allowed to, then confirm. Practice payments are recorded in Demo mode only.',
+    practiceOnly: true,
+    optional: true,
+    practice: {
+      tasks: [{ id: 'pay', text: 'Tap the pay button.', done: { click: 'pos-pay' } }],
+    },
+  },
+  {
+    id: 'pos-receipt',
+    target: 'pos-receipt',
+    title: 'Print the receipt',
+    body: 'Print or send the receipt once the payment is recorded. In Demo mode it goes to the virtual printer, not a real one.',
+    practiceOnly: true,
+    optional: true,
+    practice: {
+      tasks: [{ id: 'print', text: 'Tap the receipt button.', done: { click: 'pos-receipt' } }],
+    },
   },
 ];
 
@@ -267,6 +335,26 @@ const PAGE_EXTRAS: Record<string, readonly TourStep[]> = {
       body: 'Opens a short note on how to support the free project. Nothing is charged in the app. It is hidden in store builds and while a cart is open.',
       permission: 'settings.manage',
       device: 'desktop',
+      practice: {
+        tasks: [
+          {
+            id: 'open-support',
+            text: 'Tap the heart button.',
+            done: { click: 'support-flo-cafe' },
+          },
+        ],
+      },
+    },
+    {
+      id: 'dashboard-support-dialog',
+      target: 'support-flo-cafe-dialog',
+      title: 'Why support FloCafe',
+      body: 'The note explains what the project costs to run and where donations go. Its links open in your browser and nothing is charged in the app. Practice does not open them.',
+      permission: 'settings.manage',
+      device: 'desktop',
+      practiceOnly: true,
+      optional: true,
+      after: ['dialog-close'],
     },
   ],
   '/channel-orders': [

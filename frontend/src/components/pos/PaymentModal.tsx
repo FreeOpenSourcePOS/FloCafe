@@ -2692,7 +2692,10 @@ export default function PaymentModal({
       aria-labelledby="payment-modal-title"
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-3"
     >
-      <div className="flex h-[calc(100dvh-0px)] w-full flex-col overflow-hidden border-border bg-background shadow-2xl sm:h-[min(94dvh,920px)] sm:max-w-[min(1440px,calc(100vw-24px))] sm:rounded-2xl sm:border dark:border-white/12">
+      <div
+        data-tour="pos-payment-modal"
+        className="flex h-[calc(100dvh-0px)] w-full flex-col overflow-hidden border-border bg-background shadow-2xl sm:h-[min(94dvh,920px)] sm:max-w-[min(1440px,calc(100vw-24px))] sm:rounded-2xl sm:border dark:border-white/12"
+      >
         {/* Compact Header */}
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-card/85 px-4 py-2.5 sm:px-5 [@media(max-height:660px)]:py-1.5 dark:bg-card/55">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
@@ -3928,6 +3931,7 @@ export default function PaymentModal({
                 <Button
                   type="button"
                   data-testid="completion-print-receipt-btn"
+                  data-tour="pos-receipt"
                   variant="outline"
                   disabled={printingReceipt}
                   onClick={() => void handlePrintCompletionReceipt()}
@@ -4011,6 +4015,7 @@ export default function PaymentModal({
               >
                 <Button
                   onClick={handlePay}
+                  data-tour="pos-pay"
                   disabled={payCtaDisabled}
                   className={`h-11 w-full shrink-0 rounded-xl text-base font-semibold transition-colors sm:h-12 [@media(max-height:660px)]:h-11 ${CHECKOUT_PRIMARY_CTA_CLASS}`}
                   size="lg"

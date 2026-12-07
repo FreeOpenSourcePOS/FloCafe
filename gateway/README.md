@@ -23,8 +23,9 @@ It stores no customer orders. On disk under `GATEWAY_DATA_DIR`, it keeps `stores
 domain, a hash of its credential, and the result of the last domain check) plus transient pending
 payment-provider webhook spool files under `webhooks/<store id>/` (containing the raw request body
 and non-stripped headers - excluding `authorization`, `cookie`, `host`, `connection`, and
-`content-length` - until delivered or refused by the POS, discarded when flushed on reconnect if
-older than 6 hours, or removed when the store is unenrolled, replaced, or expired). In memory only,
+`content-length` - until delivered or refused by the POS, pruned after 6 hours (on startup,
+periodically even while a store is offline, and during flush), or removed when the store is
+unenrolled, replaced, or expired). In memory only,
 for 48 hours, it keeps an order's tracking token, its table and its latest status; a table code is
 kept only as a SHA-256, so the gateway cannot print or guess one. Product photos are cached in
 memory (64 MiB).
@@ -100,7 +101,7 @@ and certificate as ready and starts serving the store.
 | Order and quote body | 64 KiB, JSON only |
 | API requests | 300 a minute per client address; 10 failed authentications a minute stop forwarding |
 | API request body | 256 KiB |
-| Provider webhook (`POST /webhooks/<provider>/<store id>`) | 64 KiB; stored on disk before `202`, at most 2 MiB and 500 per store and 32 MiB overall (`503` beyond), delivered in order on reconnect; a webhook the POS refuses, or one older than 6 hours when flushed on reconnect, is dropped |
+| Provider webhook (`POST /webhooks/<provider>/<store id>`) | 64 KiB; stored on disk before `202`, at most 2 MiB and 500 per store and 32 MiB overall (`503` beyond), delivered in order on reconnect; a webhook the POS refuses, or one older than 6 hours (pruned on startup, periodically even while offline, and on flush), is dropped |
 | Frame from a POS | 8 MiB |
 | POS silent | closed after 70 seconds |
 

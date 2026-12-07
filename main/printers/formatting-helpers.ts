@@ -806,7 +806,7 @@ export function buildEscPos(
     // never reached it and its ESC/GS bytes went to the wire. The renderer's own
     // sequences are unaffected: they are pushed straight to `buf`, never carried
     // in a line.
-    line = line.replace(ESCPOS_TEXT_CONTROL_RE, '');
+    line = line.replace(/[\r\n\t]+/g, ' ').replace(ESCPOS_TEXT_CONTROL_RE, '');
     line = line.replace(/\{STORE_NAME\}/g, '');
     let printableLine = line.replace(ESC_POS_CONTROL_TOKEN_RE, '');
     const lineBold = line.includes('{BOLD}');

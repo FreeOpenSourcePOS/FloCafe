@@ -50,6 +50,7 @@ const {
 const {
   buildEscPos,
   normalizeThermalText,
+  pushWrapped,
   safeMultilinePrinterText,
   safePrinterText,
 } = require('../main/printers/formatting-helpers');
@@ -623,6 +624,28 @@ async function testEscPosInjectionHardening(): Promise<void> {
     !multilineEscPos.toString('hex').includes(CASH_DRAWER_KICK_HEX),
     'multiline receipt does not emit raw cash drawer kick bytes',
   );
+
+  // Newline-split style tokens on raster-enabled profiles must not reassemble in buildEscPos()
+  const splitTokenLines: string[] = [];
+  pushWrapped(splitTokenLines, '₹ {B\nOLD}hi', 42, 'en', rasterCaps);
+  const splitTokenBuf = buildEscPos(splitTokenLines, false, {
+    columns: 42,
+    language: 'en',
+    cutMode: 'full',
+    capabilities: rasterCaps,
+  });
+  assertOrThrow(
+    !splitTokenBuf.toString('hex').includes('1b4501'),
+    'buildEscPos does not reassemble newline-split {BOLD} token into ESC E 1 bold bytes',
+  );
+  assertOrThrow(
+    !splitTokenBuf.toString('hex').includes('1b2108'),
+    'buildEscPos does not reassemble newline-split {BOLD} token into ESC ! bold mode',
+  );
+  assertOrThrow(
+    splitTokenBuf.toString('latin1').includes('{B OLD}hi'),
+    'buildEscPos replaces newline with space inside split style token',
+  );
 }
 
 function testTaxPackSignatureIntegrity(): void {
@@ -1148,6 +1171,69 @@ async function testCupsLeadingDashAndPinRateLimits(
       normalizeIpForPinRateLimit('fd12:3456:789a:1::20'),
     'distinct ULA IPv6 LAN terminals do not share one PIN lockout bucket',
   );
+
+  // Host LAN global unicast IPv6 /64 isolation branch (getLocalLanIpv6Prefixes)
+  const originalNetworkInterfaces = os.networkInterfaces;
+  os.networkInterfaces = () => ({
+    lo0: [
+      {
+        address: '::1',
+        netmask: 'ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff',
+        family: 'IPv6',
+        mac: '00:00:00:00:00:00',
+        internal: true,
+        cidr: '::1/128',
+        scopeid: 0,
+      },
+    ],
+    en0: [
+      {
+        address: '192.168.1.5',
+        netmask: '255.255.255.0',
+        family: 'IPv4',
+        mac: 'aa:bb:cc:dd:ee:ff',
+        internal: false,
+        cidr: '192.168.1.5/24',
+      },
+      {
+        address: '2601:db8:42:99::1',
+        netmask: 'ffff:ffff:ffff:ffff::',
+        family: 'IPv6',
+        mac: 'aa:bb:cc:dd:ee:ff',
+        internal: false,
+        cidr: '2601:db8:42:99::1/64',
+        scopeid: 0,
+      },
+    ],
+  });
+  try {
+    const lanGlobalA = normalizeIpForPinRateLimit('2601:db8:42:99::10');
+    const lanGlobalAAlias = normalizeIpForPinRateLimit('2601:0DB8:0042:0099:0:0:0:0010');
+    const lanGlobalB = normalizeIpForPinRateLimit('2601:db8:42:99::20');
+    const remoteGlobal = normalizeIpForPinRateLimit('2001:db8:abcd:1234::77');
+    assertEqualOrThrow(
+      lanGlobalA,
+      '2601:0db8:0042:0099:0000:0000:0000:0010',
+      'host LAN global unicast IPv6 terminal keeps full canonical address bucket',
+    );
+    assertEqualOrThrow(
+      lanGlobalA,
+      lanGlobalAAlias,
+      'equivalent notations of host LAN global unicast IPv6 terminal share one bucket',
+    );
+    assertEqualOrThrow(
+      lanGlobalB,
+      '2601:0db8:0042:0099:0000:0000:0000:0020',
+      'second terminal on host LAN global unicast /64 gets distinct canonical bucket',
+    );
+    assertEqualOrThrow(
+      remoteGlobal,
+      '2001:0db8:abcd:1234::/64',
+      'remote global unicast IPv6 outside host LAN still collapses to /64',
+    );
+  } finally {
+    os.networkInterfaces = originalNetworkInterfaces;
+  }
 
   setMasterPin('4321');
   resetMasterPinRateLimit('master-pin:2001:0db8:abcd:1234::/64');

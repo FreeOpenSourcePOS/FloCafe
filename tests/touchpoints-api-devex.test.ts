@@ -139,6 +139,9 @@ async function run() {
     db.prepare(
       `INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('server_app_enabled', 'true', ?)`,
     ).run(now());
+    db.prepare(
+      `INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('country', 'US', ?), ('currency', 'USD', ?), ('timezone', 'UTC', ?)`,
+    ).run(now(), now(), now());
 
     await startServer();
     mainStarted = true;
@@ -395,6 +398,7 @@ async function run() {
         const sock = new EventEmitter() as any;
         sock.readyState = WebSocket.OPEN;
         sock.bufferedAmount = 0;
+        sock.closeCalls = [] as Array<{ code?: number; reason?: string }>;
         sock.send = (raw: string) => {
           if (sendShouldThrow) {
             sendThrowCount += 1;
@@ -402,7 +406,8 @@ async function run() {
           }
           sentMessages.push(JSON.parse(raw));
         };
-        sock.close = () => {
+        sock.close = (code?: number, reason?: string) => {
+          sock.closeCalls.push({ code, reason });
           sock.readyState = WebSocket.CLOSED;
         };
         sock.ping = () => {};
@@ -450,6 +455,31 @@ async function run() {
         }
 
         sendShouldThrow = false;
+
+        // 8c. Slow authenticated clients (bufferedAmount > 1_000_000) are closed with 1013 instead of queueing malformed-frame errors
+        for (const badFrame of ['{invalid-json', 'null']) {
+          const slowWs = createFakeSocket();
+          fakeWss.emit('connection', slowWs, {
+            headers: {},
+            socket: { remoteAddress: '127.0.0.1' },
+          });
+          slowWs.emit('message', JSON.stringify({ type: 'auth', token: ownerToken }));
+          const sentBefore = sentMessages.length;
+          slowWs.bufferedAmount = 1_000_001;
+          slowWs.emit('message', badFrame);
+          assertEqualOrThrow(
+            sentMessages.length,
+            sentBefore,
+            `slow KDS client does not queue extra error reply for ${badFrame}`,
+          );
+          assertEqualOrThrow(
+            slowWs.closeCalls.at(-1)?.code,
+            1013,
+            `slow KDS client is closed with 1013 on ${badFrame}`,
+          );
+          slowWs.emit('close');
+        }
+
         fakeWss.emit('connection', unauthFakeWs, {
           headers: {},
           socket: { remoteAddress: '127.0.0.1' },
@@ -486,17 +516,30 @@ async function run() {
       }
     }
 
-    // 9. AI provider timeout -> 504, offline abort -> 400, array content parts -> extracted, empty -> 502
-    let aiMode: 'hang' | 'hang-body' | 'array-content' | 'empty-choices' | 'offline-midflight' =
-      'array-content';
+    // 9. AI provider timeout -> 504, offline abort -> 400, array content parts -> extracted, empty -> 502 (with usage recorded)
+    let aiMode:
+      | 'hang'
+      | 'hang-body'
+      | 'array-content'
+      | 'empty-choices'
+      | 'empty-choices-billed'
+      | 'offline-midflight' = 'array-content';
+    let bodyChunkFlushed = false;
+    let bodyResponseClosed = false;
     mockAiServer = http.createServer((_req, res) => {
       if (aiMode === 'hang') {
         return; // deliberately never respond
       }
       if (aiMode === 'hang-body') {
+        res.on('close', () => {
+          bodyResponseClosed = true;
+        });
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.write('{"choices":[');
-        return; // deliberately hang mid-body
+        res.flushHeaders();
+        res.write('{"choices":[', () => {
+          bodyChunkFlushed = true;
+        });
+        return; // deliberately hang mid-body after headers + partial chunk flushed
       }
       if (aiMode === 'offline-midflight') {
         setTimeout(() => notifyOfflineModeEnabled(), 20);
@@ -505,6 +548,17 @@ async function run() {
       if (aiMode === 'empty-choices') {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ choices: [] }));
+        return;
+      }
+      if (aiMode === 'empty-choices-billed') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            model: 'billed-empty-model',
+            choices: [],
+            usage: { prompt_tokens: 15, completion_tokens: 10, cost: 0.0025 },
+          }),
+        );
         return;
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -580,23 +634,31 @@ async function run() {
       'Provider timeout error message mentions timeout',
     );
 
-    // 9d. Timeout mid-body -> 504 (not 502 closed early)
+    // 9d. Timeout mid-body -> 504 (verified active response phase reached & closed)
     aiMode = 'hang-body';
+    bodyChunkFlushed = false;
+    bodyResponseClosed = false;
     let bodyTimeoutErr: any = null;
     try {
       await provider.chat({
         messages: [{ role: 'user', content: 'Hello' }],
         model: 'test-model',
-        timeoutMs: 80,
+        timeoutMs: 250,
       });
     } catch (err) {
       bodyTimeoutErr = err;
     }
+    assertOrThrow(
+      bodyChunkFlushed,
+      'Mid-body timeout fixture flushed headers and partial chunk before deadline expired',
+    );
     assertEqualOrThrow(
       bodyTimeoutErr?.statusCode,
       504,
       `Provider mid-body timeout returns 504 (got ${bodyTimeoutErr?.statusCode}: ${bodyTimeoutErr?.message})`,
     );
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    assertOrThrow(bodyResponseClosed, 'Mid-body timeout closed the active upstream response');
 
     // 9e. Offline mode mid-flight -> 400 (not 499 cancelled)
     aiMode = 'offline-midflight';
@@ -641,6 +703,105 @@ async function run() {
       `Client abort returns 499 (got ${cancelErr?.statusCode}: ${cancelErr?.message})`,
     );
 
+    // 9g. Route /api/ai/chat records billable usage exactly once when upstream returns empty choices with nonzero cost
+    {
+      const saveSettings = await rawRequest(mainPort, 'PUT', '/api/ai/settings', {
+        headers: authHeaders,
+        body: JSON.stringify({
+          ai_provider: 'local',
+          ai_base_url: `http://127.0.0.1:${aiPort}/v1`,
+          ai_chat_model: 'billed-empty-model',
+          ai_consent: 'true',
+          ai_monthly_budget_micros: '2500',
+        }),
+      });
+      assertEqualOrThrow(
+        saveSettings.status,
+        200,
+        `PUT /api/ai/settings configured local mock provider (got ${saveSettings.status}: ${saveSettings.text})`,
+      );
+      const usageBefore = getDatabase()
+        .prepare('SELECT COUNT(*) AS count, COALESCE(SUM(cost_micros), 0) AS total FROM ai_usage')
+        .get() as {
+        count: number;
+        total: number;
+      };
+      aiMode = 'empty-choices-billed';
+      const emptyBilledRes = await rawRequest(mainPort, 'POST', '/api/ai/chat', {
+        headers: authHeaders,
+        body: JSON.stringify({ message: 'Billed empty reply test' }),
+      });
+      assertEqualOrThrow(
+        emptyBilledRes.status,
+        502,
+        'POST /api/ai/chat returns 502 for empty choices with nonzero usage',
+      );
+      const usageAfter = getDatabase()
+        .prepare('SELECT COUNT(*) AS count, COALESCE(SUM(cost_micros), 0) AS total FROM ai_usage')
+        .get() as {
+        count: number;
+        total: number;
+      };
+      assertEqualOrThrow(
+        usageAfter.count - usageBefore.count,
+        1,
+        'Billed empty AI reply records usage row exactly once',
+      );
+      assertEqualOrThrow(
+        usageAfter.total - usageBefore.total,
+        2500,
+        'Billed empty AI reply persists exact cost_micros into ai_usage',
+      );
+      // Because monthly budget is 2500 micros, a subsequent chat is now blocked by budget enforcement.
+      aiMode = 'array-content';
+      const overBudgetRes = await rawRequest(mainPort, 'POST', '/api/ai/chat', {
+        headers: authHeaders,
+        body: JSON.stringify({ message: 'Should be blocked by budget' }),
+      });
+      assertEqualOrThrow(
+        overBudgetRes.status,
+        400,
+        'Monthly budget enforcement accounts for billed empty-reply spend',
+      );
+      assertOrThrow(
+        /monthly AI budget/i.test(String(overBudgetRes.json?.error || '')),
+        'Monthly budget refusal reports clear budget message',
+      );
+
+      // Client-generated conversationId commits cleanly and is queryable via /api/ai/history/:id for cancel reconciliation
+      await rawRequest(mainPort, 'PUT', '/api/ai/settings', {
+        headers: authHeaders,
+        body: JSON.stringify({ ai_monthly_budget_micros: '0' }),
+      });
+      const clientConvId = 'client-conv-reconcile-1';
+      const chatRes = await rawRequest(mainPort, 'POST', '/api/ai/chat', {
+        headers: authHeaders,
+        body: JSON.stringify({ message: 'Reconcile turn', conversationId: clientConvId }),
+      });
+      assertEqualOrThrow(chatRes.status, 200, 'POST /api/ai/chat accepts client conversationId');
+      assertEqualOrThrow(
+        chatRes.json?.conversationId,
+        clientConvId,
+        'POST /api/ai/chat echoes client conversationId',
+      );
+      const histRes = await rawRequest(
+        mainPort,
+        'GET',
+        `/api/ai/history/${encodeURIComponent(clientConvId)}`,
+        { headers: authHeaders },
+      );
+      assertEqualOrThrow(
+        histRes.status,
+        200,
+        'GET /api/ai/history/:id finds client conversationId',
+      );
+      assertEqualOrThrow(
+        histRes.json?.messages?.length,
+        2,
+        'Committed turn persists both user and assistant messages for reconciliation',
+      );
+    }
+
     // 10. DevEx: dev-server.js gives actionable error when dist/ is missing
     const devServerFixture = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-dev-server-nodist-'));
     try {
@@ -684,7 +845,7 @@ async function run() {
           }
           throw new Error(`Unexpected Windows command syntax: ${cmd}`);
         };
-        const { getProcessesOnPort } = require(killPortsModulePath);
+        const { getProcessesOnPort, isFloProcess } = require(killPortsModulePath);
         const procs = getProcessesOnPort(3001);
         assertEqualOrThrow(procs.length, 1, 'Windows getProcessesOnPort finds listening PID');
         assertEqualOrThrow(procs[0].pid, '4242', 'Windows getProcessesOnPort extracts PID');
@@ -697,6 +858,30 @@ async function run() {
           seenCommands.some((c) => c.includes('get CommandLine /value')),
           'Windows getProcessesOnPort invokes wmic with /value (no space)',
         );
+        for (const positive of [
+          '"C:\\Program Files\\Flo Cafe\\Flo Cafe.exe" --flag',
+          '"C:\\Program Files\\nodejs\\node.exe" C:\\FloCafe\\dev-server.js',
+          '/Applications/Flo Cafe.app/Contents/MacOS/Flo Cafe',
+        ]) {
+          assertEqualOrThrow(
+            isFloProcess(positive),
+            true,
+            `isFloProcess accepts Flo executable: ${positive}`,
+          );
+        }
+        for (const unrelated of [
+          'python3 -m http.server --directory C:\\Users\\dev\\flocafe',
+          '/usr/bin/python3 /tmp/Flo Cafe.exe',
+          '/usr/bin/python3 /Applications/Flo Cafe.app/Contents/MacOS/Flo Cafe',
+          'node other-app.js --target /Users/dev/FloCafe/dev-server.js',
+          'nginx -c /etc/flocafe/nginx.conf',
+        ]) {
+          assertEqualOrThrow(
+            isFloProcess(unrelated),
+            false,
+            `isFloProcess rejects unrelated app with Flo argument: ${unrelated}`,
+          );
+        }
       } finally {
         osMod.platform = origPlatform;
         childProcess.execSync = origExecSync;

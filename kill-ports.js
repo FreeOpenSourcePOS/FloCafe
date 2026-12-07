@@ -25,25 +25,128 @@ const isMac = os.platform() === 'darwin';
 const isLinux = os.platform() === 'linux';
 
 // ── Identity: how to recognize a Flo Desktop process ────────────────────────
-// These patterns match the process command line on all platforms.
-// In dev: `electron .` with app.name = 'flo-desktop'
-// Packaged:
-//   - Linux: executableName "flocafe" (snap/AppImage/deb binary path)
-//   - Mac/Windows: productName "Flo Cafe"
-const FLO_PATTERNS = [
-  /(?:^|[\s\\/])flocafe(?:\.exe)?(?:$|\s)/i,
-  /(?:^|[\s\\/])Flo[\s_\-]*Cafe(?:\.exe)?(?:$|\s)/i,
-  /(?:^|[\s\\/])Flo Cafe\.app(?:[\\/]Contents[\\/]MacOS[\\/]Flo Cafe)?(?:$|\s)/i,
-  /(?:^|\s)com\.flo\.desktop(?:\.\S*)?(?:$|\s)/i,
-  /(?:^|\s)flo[_\-]?pos(?:-service)?(?:\.exe)?(?:$|\s)/i,
-  /(?:^|\s)electron(?:\s+\S+)*\s+--appName=flo[_\-]?desktop(?:$|\s)/i,
-  /(?:^|\s)(?:node|nodejs)(?:\s+\S+)*[\\/]FloCafe[\\/](?:dev-server\.js|dist[\\/](?:main[\\/])?index\.js)(?:$|\s)/i,
-  /(?:^|\s)(?:node|nodejs)(?:\s+\S+)*\s+dev-server\.js(?:$|\s)/i,
+// Identify packaged builds by executable path and development builds by the
+// resolved FloCafe entrypoint so an unrelated listener whose arguments happen
+// to mention FloCafe is never selected for termination.
+const FLO_EXECUTABLE_PATTERNS = [
+  /^(?:.*[\\/])?flocafe(?:\.exe)?$/i,
+  /^(?:.*[\\/])?Flo[\s_\-]*Cafe(?:\.exe)?$/i,
+  /^(?:.*[\\/])?Flo Cafe\.app(?:[\\/]Contents[\\/]MacOS[\\/]Flo Cafe)?$/i,
+  /^(?:.*[\\/])?com\.flo\.desktop(?:\.\S*)?$/i,
+  /^(?:.*[\\/])?flo[_\-]?pos(?:-service)?(?:\.exe)?$/i,
 ];
 
+const FLO_PATTERNS = FLO_EXECUTABLE_PATTERNS;
+
+function splitCommandLine(cmdline) {
+  const trimmed = cmdline.trim();
+  if (!trimmed) return { execPath: '', restArgs: '' };
+
+  if (trimmed[0] === '"' || trimmed[0] === "'") {
+    const quote = trimmed[0];
+    const endQuote = trimmed.indexOf(quote, 1);
+    if (endQuote > 1) {
+      return {
+        execPath: trimmed.slice(1, endQuote),
+        restArgs: trimmed.slice(endQuote + 1).trim(),
+      };
+    }
+  }
+
+  // Unquoted macOS bundle path (e.g. /Applications/Flo Cafe.app/Contents/MacOS/Flo Cafe ...)
+  const macAppMatch = trimmed.match(
+    /^(\/(?:[^\s/]+\/)*Flo Cafe\.app(?:\/Contents\/MacOS\/Flo Cafe)?)(?=$|\s)(.*)$/i,
+  );
+  if (macAppMatch) {
+    return { execPath: macAppMatch[1], restArgs: macAppMatch[2].trim() };
+  }
+
+  // Unquoted Windows path with "Flo Cafe" executable (e.g. C:\Program Files\Flo Cafe\Flo Cafe.exe ...)
+  const winAppMatch = trimmed.match(
+    /^([A-Za-z]:\\(?:Program Files(?: \(x86\))?\\|[^\s\\]+\\)*Flo[\s_\-]*Cafe(?:\.exe)?)(?=$|\s)(.*)$/i,
+  );
+  if (winAppMatch) {
+    return { execPath: winAppMatch[1], restArgs: winAppMatch[2].trim() };
+  }
+
+  const spaceIdx = trimmed.search(/\s/);
+  if (spaceIdx === -1) return { execPath: trimmed, restArgs: '' };
+  return {
+    execPath: trimmed.slice(0, spaceIdx),
+    restArgs: trimmed.slice(spaceIdx + 1).trim(),
+  };
+}
+
+function firstPositionalArg(argsText) {
+  let i = 0;
+  while (i < argsText.length) {
+    while (i < argsText.length && /\s/.test(argsText[i])) i++;
+    if (i >= argsText.length) return '';
+
+    let token = '';
+    if (argsText[i] === '"' || argsText[i] === "'") {
+      const quote = argsText[i++];
+      const end = argsText.indexOf(quote, i);
+      if (end === -1) {
+        token = argsText.slice(i);
+        i = argsText.length;
+      } else {
+        token = argsText.slice(i, end);
+        i = end + 1;
+      }
+    } else {
+      const start = i;
+      while (i < argsText.length && !/\s/.test(argsText[i])) i++;
+      token = argsText.slice(start, i);
+    }
+
+    if (token === '--') continue;
+    if (token.startsWith('-')) {
+      // Skip value for short/long options that take a separate argument (-r, --require, --import, etc.)
+      if (/^(?:-r|-e|-p|--require|--import|--loader|--conditions|-C)$/.test(token)) {
+        while (i < argsText.length && /\s/.test(argsText[i])) i++;
+        if (i < argsText.length) {
+          if (argsText[i] === '"' || argsText[i] === "'") {
+            const q = argsText[i++];
+            const end = argsText.indexOf(q, i);
+            i = end === -1 ? argsText.length : end + 1;
+          } else {
+            while (i < argsText.length && !/\s/.test(argsText[i])) i++;
+          }
+        }
+      }
+      continue;
+    }
+    return token;
+  }
+  return '';
+}
+
 function isFloProcess(cmdline) {
-  if (!cmdline) return false;
-  return FLO_PATTERNS.some((pat) => pat.test(cmdline));
+  if (!cmdline || typeof cmdline !== 'string') return false;
+  const { execPath, restArgs } = splitCommandLine(cmdline);
+  if (!execPath) return false;
+
+  if (FLO_EXECUTABLE_PATTERNS.some((pat) => pat.test(execPath))) {
+    return true;
+  }
+
+  // Dev Electron: electron(.exe) ... --appName=flo-desktop
+  if (/^(?:.*[\\/])?electron(?:\.exe)?$/i.test(execPath)) {
+    return /(?:^|\s)--appName=flo[_\-]?desktop(?:$|\s)/i.test(restArgs);
+  }
+
+  // Dev Node: node/nodejs(.exe) [flags] (<path>/FloCafe/(dev-server.js|dist/(main/)?index.js) | dev-server.js)
+  if (/^(?:.*[\\/])?(?:node|nodejs)(?:\.exe)?$/i.test(execPath)) {
+    const entry = firstPositionalArg(restArgs);
+    if (!entry) return false;
+    return (
+      /^dev-server\.js$/i.test(entry) ||
+      /(?:^|[\\/])FloCafe[\\/](?:dev-server\.js|dist[\\/](?:main[\\/])?index\.js)$/i.test(entry)
+    );
+  }
+
+  return false;
 }
 
 function isValidPid(pid) {

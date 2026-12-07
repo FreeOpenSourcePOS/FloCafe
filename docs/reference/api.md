@@ -154,8 +154,11 @@ which are registered from the table in `main/routes/integration-api.ts`. A route
 that pattern alone is incomplete.
 
 All three HTTP servers return structured JSON `404` (`{ "error": "Not found" }`) for unknown
-`/api/*` paths (after authentication middleware on `:3001`) and `400`
-(`{ "error": "Malformed JSON request body" }`) for unparseable JSON request bodies.
+`/api/*` paths (after authentication middleware on `:3001`) and `400` for unparseable JSON request
+bodies. By default, parse failures return `{ "error": "Malformed JSON request body" }`; on `:3001`,
+`/api/integrations/*` uses the integration error envelope (`{ "error": { "code": "invalid_json", "message": "The request body is not valid JSON" } }`)
+and `POST /api/orders` and `POST /api/orders/:id/items` return the structured operation-failure
+payload from `malformedOrderBodyPayload`.
 
 ### Health
 

@@ -630,18 +630,26 @@ router.post('/chat', requirePermission('ai.use'), limiter, async (req, res) => {
             ).reverse()
           : [];
 
-        result = await admission.provider.chat({
-          messages: [
-            { role: 'system', content: SYSTEM_PROMPT },
-            ...priorMessages,
-            { role: 'user', content: prompt },
-          ],
-          attachments,
-          model: admission.model,
-          signal: combinedSignal,
-        });
-        // Persist completed provider spend before releasing the in-flight reservation.
-        recordUsage(actorId, admission.providerKind, result.model, result.usage);
+        try {
+          result = await admission.provider.chat({
+            messages: [
+              { role: 'system', content: SYSTEM_PROMPT },
+              ...priorMessages,
+              { role: 'user', content: prompt },
+            ],
+            attachments,
+            model: admission.model,
+            signal: combinedSignal,
+          });
+          // Persist completed provider spend before releasing the in-flight reservation.
+          recordUsage(actorId, admission.providerKind, result.model, result.usage);
+        } catch (err) {
+          if (err instanceof AiError && err.usage) {
+            // Persist billable spend even when an upstream response had no usable text.
+            recordUsage(actorId, admission.providerKind, err.usage.model, err.usage);
+          }
+          throw err;
+        }
       } finally {
         inFlightBudgetReservedMicros = Math.max(
           0,
@@ -654,6 +662,10 @@ router.post('/chat', requirePermission('ai.use'), limiter, async (req, res) => {
           400,
           'The AI response exceeded the per-request budget and was not retained',
         );
+      }
+
+      if (combinedSignal.aborted) {
+        throw new AiError(499, 'The AI request was cancelled');
       }
 
       const db = getDatabase();

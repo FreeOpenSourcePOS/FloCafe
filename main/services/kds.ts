@@ -305,7 +305,10 @@ export function setupKdsWebSocket(wss: WebSocketServer): void {
           if (!client.userId) {
             closeKdsClient(client, 'Authentication required');
           } else if (ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: 'error', message: 'Invalid JSON message' }));
+            sendSerializedSnapshot(
+              ws,
+              JSON.stringify({ type: 'error', message: 'Invalid JSON message' }),
+            );
           }
           return;
         }
@@ -426,7 +429,10 @@ function handleMessage(ws: WebSocket, message: unknown): void {
     if (!client.userId) {
       closeKdsClient(client, 'Authentication required');
     } else if (ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({ type: 'error', message: 'Invalid message payload' }));
+      sendSerializedSnapshot(
+        ws,
+        JSON.stringify({ type: 'error', message: 'Invalid message payload' }),
+      );
     }
     return;
   }

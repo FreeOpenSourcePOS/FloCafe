@@ -462,19 +462,24 @@ export class OpenAiCompatibleProvider implements AiProvider {
         ? (first.message as Record<string, unknown>)
         : null;
     const text = extractMessageText(message?.content);
-    if (!text.trim()) {
-      throw new AiError(502, 'AI provider returned an empty response');
-    }
+    const resolvedModel = typeof json.model === 'string' && json.model ? json.model : input.model;
     const usage =
       json.usage && typeof json.usage === 'object' ? (json.usage as Record<string, unknown>) : null;
+    const normalizedUsage = {
+      inputTokens: safeNonNegInt(usage?.prompt_tokens),
+      outputTokens: safeNonNegInt(usage?.completion_tokens),
+      costMicros: safeCostMicros(usage?.cost),
+    };
+    if (!text.trim()) {
+      throw new AiError(502, 'AI provider returned an empty response', {
+        model: resolvedModel,
+        ...normalizedUsage,
+      });
+    }
     return {
       text,
-      model: typeof json.model === 'string' && json.model ? json.model : input.model,
-      usage: {
-        inputTokens: safeNonNegInt(usage?.prompt_tokens),
-        outputTokens: safeNonNegInt(usage?.completion_tokens),
-        costMicros: safeCostMicros(usage?.cost),
-      },
+      model: resolvedModel,
+      usage: normalizedUsage,
     };
   }
   async transcribe(): Promise<string> {

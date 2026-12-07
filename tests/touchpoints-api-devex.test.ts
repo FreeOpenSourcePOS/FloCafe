@@ -1106,6 +1106,7 @@ async function run() {
           '"C:\\Program Files\\Flo Cafe\\Flo Cafe.exe" --flag',
           'C:\\Program Files\\Flo Cafe\\Flo Cafe.exe',
           'C:\\Program Files\\Flo Cafe\\Flo Cafe.exe --flag',
+          'C:\\Program Files\\Flo Cafe\\Flo Cafe.exe --config D:\\data\\flo.json',
           'C:\\Program Files (x86)\\Flo Cafe\\Flo Cafe.exe --flag',
           'C:\\Users\\Jane Doe\\AppData\\Local\\Programs\\Flo Cafe\\Flo Cafe.exe',
           '"C:\\Program Files\\nodejs\\node.exe" C:\\FloCafe\\dev-server.js',
@@ -1122,7 +1123,9 @@ async function run() {
           'python3 -m http.server --directory C:\\Users\\dev\\flocafe',
           '/usr/bin/python3 /tmp/Flo Cafe.exe',
           '/usr/bin/python3 /Applications/Flo Cafe.app/Contents/MacOS/Flo Cafe',
+          '/Users/python3 /Applications/Flo Cafe.app/Contents/MacOS/Flo Cafe',
           'C:\\Python\\python.exe relative\\Flo Cafe.exe',
+          'C:\\Users\\python.exe relative\\Flo Cafe.exe',
           'node other-app.js --target /Users/dev/FloCafe/dev-server.js',
           'node -e "console.log(1)" dev-server.js',
           'node --eval="console.log(1)" /Users/dev/FloCafe/dev-server.js',
@@ -1137,6 +1140,24 @@ async function run() {
             `isFloProcess rejects unrelated app with Flo argument: ${unrelated}`,
           );
         }
+
+        // Repetitive path prefixes must classify in linear time without regex backtracking
+        const adversarialInputs = [
+          `/${'users/!/'.repeat(5000)}other`,
+          `a:\\${'flocafe\\'.repeat(5000)}other.exe`,
+        ];
+        const redosStart = Date.now();
+        for (const input of adversarialInputs) {
+          assertEqualOrThrow(
+            isFloProcess(input),
+            false,
+            `isFloProcess rejects repetitive non-Flo path cleanly (${input.slice(0, 24)}...)`,
+          );
+        }
+        assertOrThrow(
+          Date.now() - redosStart < 1000,
+          'isFloProcess evaluates repetitive path inputs in linear time',
+        );
 
         // Windows WMIC missing -> PowerShell Get-CimInstance fallback
         mockExec = (cmd: string) => {

@@ -38,6 +38,89 @@ const FLO_EXECUTABLE_PATTERNS = [
 
 const FLO_PATTERNS = FLO_EXECUTABLE_PATTERNS;
 
+const MAC_FLO_APP_SUFFIX = '/flo cafe.app';
+const MAC_FLO_APP_EXEC_SUFFIX = '/contents/macos/flo cafe';
+const WINDOWS_FLO_EXE_PREFIX = /flo[\s_-]*cafe(?:\.exe)?(?=$|\s)/iy;
+const WINDOWS_FLO_DIR = /^flo[\s_-]*cafe$/i;
+const WINDOWS_INVALID_USER_CHARS = /[/:*?"<>|\r\n]/;
+
+function matchUnquotedMacFloApp(trimmed) {
+  if (!trimmed.startsWith('/')) return null;
+
+  const lower = trimmed.toLowerCase();
+  const appIdx = lower.indexOf(MAC_FLO_APP_SUFFIX);
+  if (appIdx === -1) return null;
+
+  if (appIdx > 0) {
+    const segments = trimmed.slice(1, appIdx).split('/');
+    for (let i = 0; i < segments.length; i += 1) {
+      const seg = segments[i];
+      if (!seg || seg.includes('\r') || seg.includes('\n')) return null;
+      if (/\s/.test(seg)) {
+        const isUsersHomeName =
+          i === 1 && segments[0].toLowerCase() === 'users' && !/^\s|\s$/.test(seg);
+        if (!isUsersHomeName) return null;
+      }
+    }
+  }
+
+  let endIdx = appIdx + MAC_FLO_APP_SUFFIX.length;
+  if (lower.startsWith(MAC_FLO_APP_EXEC_SUFFIX, endIdx)) {
+    endIdx += MAC_FLO_APP_EXEC_SUFFIX.length;
+  }
+  if (endIdx < trimmed.length && !/\s/.test(trimmed[endIdx])) return null;
+
+  return {
+    execPath: trimmed.slice(0, endIdx),
+    restArgs: trimmed.slice(endIdx).trim(),
+  };
+}
+
+function matchUnquotedWindowsFloApp(trimmed) {
+  if (!/^[A-Za-z]:\\/.test(trimmed)) return null;
+
+  let pos = 3;
+  let segmentIndex = 0;
+  let prevSegmentLower = '';
+
+  while (pos < trimmed.length) {
+    WINDOWS_FLO_EXE_PREFIX.lastIndex = pos;
+    const exeMatch = WINDOWS_FLO_EXE_PREFIX.exec(trimmed);
+    if (exeMatch) {
+      const endIdx = pos + exeMatch[0].length;
+      return {
+        execPath: trimmed.slice(0, endIdx),
+        restArgs: trimmed.slice(endIdx).trim(),
+      };
+    }
+
+    const slashIdx = trimmed.indexOf('\\', pos);
+    if (slashIdx === -1) return null;
+
+    const segment = trimmed.slice(pos, slashIdx);
+    if (!segment || segment.includes('\r') || segment.includes('\n')) return null;
+
+    const segLower = segment.toLowerCase();
+    const isAllowedDir =
+      !/\s/.test(segment) ||
+      segLower === 'program files' ||
+      segLower === 'program files (x86)' ||
+      WINDOWS_FLO_DIR.test(segment) ||
+      (segmentIndex === 1 &&
+        prevSegmentLower === 'users' &&
+        !WINDOWS_INVALID_USER_CHARS.test(segment) &&
+        !/\.exe(?:\s|$)/i.test(segment));
+
+    if (!isAllowedDir) return null;
+
+    prevSegmentLower = segLower;
+    segmentIndex += 1;
+    pos = slashIdx + 1;
+  }
+
+  return null;
+}
+
 function splitCommandLine(cmdline) {
   const trimmed = cmdline.trim();
   if (!trimmed) return { execPath: '', restArgs: '' };
@@ -54,19 +137,15 @@ function splitCommandLine(cmdline) {
   }
 
   // Unquoted macOS bundle path (including space-containing user home directories).
-  const macAppMatch = trimmed.match(
-    /^(\/(?:Users\/[^/\r\n]+\/|[^\s/]+\/)*Flo Cafe\.app(?:\/Contents\/MacOS\/Flo Cafe)?)(?=$|\s)(.*)$/i,
-  );
+  const macAppMatch = matchUnquotedMacFloApp(trimmed);
   if (macAppMatch) {
-    return { execPath: macAppMatch[1], restArgs: macAppMatch[2].trim() };
+    return macAppMatch;
   }
 
   // Unquoted Windows path with "Flo Cafe" executable (e.g. C:\Program Files\Flo Cafe\Flo Cafe.exe ...).
-  const winAppMatch = trimmed.match(
-    /^([A-Za-z]:\\(?:Program Files(?: \(x86\))?\\|Users\\(?:(?!\.exe(?:\s|$))[^\\/:*?"<>|\r\n])+\\|Flo[\s_\-]*Cafe\\|[^\s\\]+\\)*Flo[\s_\-]*Cafe(?:\.exe)?)(?=$|\s)(.*)$/i,
-  );
+  const winAppMatch = matchUnquotedWindowsFloApp(trimmed);
   if (winAppMatch) {
-    return { execPath: winAppMatch[1], restArgs: winAppMatch[2].trim() };
+    return winAppMatch;
   }
 
   const spaceIdx = trimmed.search(/\s/);

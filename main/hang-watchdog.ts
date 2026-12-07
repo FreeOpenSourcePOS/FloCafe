@@ -13,14 +13,15 @@ import type { MainStallSource, StallDurationBucket } from './lib/operation-failu
 type EventLoopHistogram = ReturnType<typeof monitorEventLoopDelay>;
 
 export const DEFAULT_STALL_THRESHOLD_MS = 2_000;
-export const DEFAULT_HEARTBEAT_INTERVAL_MS = 1_000;
-export const DEFAULT_WORKER_CHECK_INTERVAL_MS = 500;
+export const DEFAULT_HEARTBEAT_INTERVAL_MS = 250;
+export const DEFAULT_WORKER_CHECK_INTERVAL_MS = 250;
 export const DEFAULT_EVENT_LOOP_PROBE_INTERVAL_MS = 5_000;
 export const DEFAULT_RESUME_GRACE_MS = 3_000;
 
 const SEQ_INDEX = 0;
 const PAUSED_INDEX = 1;
 const STOP_INDEX = 2;
+const LAST_GAP_MS_INDEX = 3;
 
 export interface PowerMonitorLike {
   on(event: string, listener: () => void): unknown;
@@ -92,8 +93,10 @@ const { performance } = require('node:perf_hooks');
 const SEQ_INDEX = 0;
 const PAUSED_INDEX = 1;
 const STOP_INDEX = 2;
+const LAST_GAP_MS_INDEX = 3;
 
 const shared = new Int32Array(workerData.buffer);
+const heartbeatIntervalMs = Math.max(0, workerData.heartbeatIntervalMs || 0);
 const checkIntervalMs = workerData.checkIntervalMs;
 const stallThresholdMs = workerData.stallThresholdMs;
 const sleepJumpThresholdMs = workerData.sleepJumpThresholdMs;
@@ -119,6 +122,7 @@ const timer = setInterval(() => {
 
   // If the worker itself was frozen alongside the main thread, treat it as OS sleep/suspension.
   if (paused || tickDelta > sleepJumpThresholdMs) {
+    Atomics.store(shared, LAST_GAP_MS_INDEX, 0);
     lastSeenSeq = seq;
     lastProgressAt = now;
     stallActive = false;
@@ -130,25 +134,31 @@ const timer = setInterval(() => {
   }
 
   if (seq !== lastSeenSeq) {
-    if (stallActive) {
-      const durationMs = Math.round(now - stallStartAt);
-      stallActive = false;
-      stallStartAt = 0;
-      if (durationMs > stallThresholdMs && parentPort) {
-        parentPort.postMessage({ type: 'stall-recovered', durationMs });
-      }
+    const reportedGapMs = Atomics.exchange(shared, LAST_GAP_MS_INDEX, 0);
+    const rawDurationMs =
+      reportedGapMs > 0
+        ? reportedGapMs
+        : stallActive
+          ? Math.round(now - stallStartAt)
+          : 0;
+    const durationMs = Math.max(0, rawDurationMs - heartbeatIntervalMs);
+    const wasStallActive = stallActive;
+    stallActive = false;
+    stallStartAt = 0;
+    if ((wasStallActive || reportedGapMs > 0) && durationMs > stallThresholdMs && parentPort) {
+      parentPort.postMessage({ type: 'stall-recovered', durationMs });
     }
     lastSeenSeq = seq;
     lastProgressAt = now;
     return;
   }
 
-  const elapsedMs = Math.round(now - lastProgressAt);
-  if (!stallActive && elapsedMs > stallThresholdMs) {
+  const overdueMs = Math.round(now - lastProgressAt - heartbeatIntervalMs);
+  if (!stallActive && overdueMs > stallThresholdMs) {
     stallActive = true;
     stallStartAt = lastProgressAt;
     if (parentPort) {
-      parentPort.postMessage({ type: 'stall-detected', elapsedMs });
+      parentPort.postMessage({ type: 'stall-detected', elapsedMs: overdueMs });
     }
   }
 }, checkIntervalMs);
@@ -187,6 +197,7 @@ export function createMainThreadHangWatchdog(
   let stopped = false;
   let resumeGraceUntil = 0;
   let lastHeartbeatReportAt = -Infinity;
+  let lastHeartbeatAt = performance.now();
   let worker: Worker | null = null;
   let histogram: EventLoopHistogram | null = null;
   let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
@@ -195,6 +206,16 @@ export function createMainThreadHangWatchdog(
   let powerMonitorAttached = false;
 
   const isPaused = (): boolean => activePauseReasons.size > 0;
+
+  const recordHeartbeatGap = (gapMs: number): void => {
+    const clampedGapMs = Math.min(Math.max(0, gapMs), 0x7fffffff);
+    let prev = Atomics.load(shared, LAST_GAP_MS_INDEX);
+    while (clampedGapMs > prev) {
+      const witnessed = Atomics.compareExchange(shared, LAST_GAP_MS_INDEX, prev, clampedGapMs);
+      if (witnessed === prev) break;
+      prev = witnessed;
+    }
+  };
 
   const clearResumeGraceTimer = (): void => {
     if (resumeGraceTimer) {
@@ -212,27 +233,53 @@ export function createMainThreadHangWatchdog(
     }
   };
 
+  const enableEventLoopHistogram = (): void => {
+    if (!histogram) return;
+    try {
+      histogram.enable();
+    } catch {
+      // Histogram may already be disposed.
+    }
+  };
+
+  const disableAndResetEventLoopHistogram = (): void => {
+    if (!histogram) return;
+    try {
+      histogram.disable();
+      histogram.reset();
+    } catch {
+      // Ignore histogram teardown races.
+    }
+  };
+
   const enterResumeGraceWindow = (): void => {
     clearResumeGraceTimer();
     const graceEnd = nowMs() + resumeGraceMs;
     if (graceEnd > resumeGraceUntil) resumeGraceUntil = graceEnd;
-    Atomics.add(shared, SEQ_INDEX, 1);
-    resetEventLoopHistogram();
+    lastHeartbeatAt = performance.now();
+    Atomics.store(shared, LAST_GAP_MS_INDEX, 0);
 
     if (resumeGraceMs <= 0) {
       if (!isPaused() && running && !stopped) {
+        Atomics.add(shared, SEQ_INDEX, 1);
+        resetEventLoopHistogram();
+        enableEventLoopHistogram();
         Atomics.store(shared, PAUSED_INDEX, 0);
-        histogram?.enable();
       }
       return;
     }
 
+    Atomics.store(shared, PAUSED_INDEX, 1);
+    disableAndResetEventLoopHistogram();
+
     resumeGraceTimer = setTimeout(() => {
       resumeGraceTimer = null;
       if (stopped || !running || isPaused()) return;
+      lastHeartbeatAt = performance.now();
+      Atomics.store(shared, LAST_GAP_MS_INDEX, 0);
       Atomics.add(shared, SEQ_INDEX, 1);
       resetEventLoopHistogram();
-      histogram?.enable();
+      enableEventLoopHistogram();
       Atomics.store(shared, PAUSED_INDEX, 0);
     }, resumeGraceMs);
     resumeGraceTimer.unref?.();
@@ -273,15 +320,10 @@ export function createMainThreadHangWatchdog(
   const pause = (reason = 'manual'): void => {
     activePauseReasons.add(reason);
     clearResumeGraceTimer();
+    lastHeartbeatAt = performance.now();
     Atomics.store(shared, PAUSED_INDEX, 1);
-    if (histogram) {
-      try {
-        histogram.disable();
-        histogram.reset();
-      } catch {
-        // Ignore histogram teardown races.
-      }
-    }
+    Atomics.store(shared, LAST_GAP_MS_INDEX, 0);
+    disableAndResetEventLoopHistogram();
   };
 
   const resume = (reason = 'manual'): void => {
@@ -321,12 +363,21 @@ export function createMainThreadHangWatchdog(
     running = true;
     Atomics.store(shared, STOP_INDEX, 0);
     Atomics.store(shared, PAUSED_INDEX, isPaused() ? 1 : 0);
+    Atomics.store(shared, LAST_GAP_MS_INDEX, 0);
     Atomics.add(shared, SEQ_INDEX, 1);
+    lastHeartbeatAt = performance.now();
 
     attachPowerMonitor();
 
     heartbeatTimer = setInterval(() => {
-      if (stopped || isPaused()) return;
+      if (stopped || isPaused() || Atomics.load(shared, PAUSED_INDEX) !== 0) {
+        lastHeartbeatAt = performance.now();
+        return;
+      }
+      const tickNow = performance.now();
+      const gapMs = Math.max(0, Math.round(tickNow - lastHeartbeatAt));
+      lastHeartbeatAt = tickNow;
+      recordHeartbeatGap(gapMs);
       Atomics.add(shared, SEQ_INDEX, 1);
     }, heartbeatIntervalMs);
     heartbeatTimer.unref?.();
@@ -334,12 +385,12 @@ export function createMainThreadHangWatchdog(
     if (enableEventLoopProbe) {
       try {
         histogram = monitorEventLoopDelay({ resolution: 20 });
-        if (!isPaused()) histogram.enable();
+        if (!isPaused()) enableEventLoopHistogram();
         probeTimer = setInterval(() => {
           if (!histogram) return;
           const maxNs = histogram.max;
           histogram.reset();
-          if (stopped || isPaused()) return;
+          if (stopped || isPaused() || Atomics.load(shared, PAUSED_INDEX) !== 0) return;
           if (!Number.isFinite(maxNs) || maxNs <= 0) return;
           const maxMs = Math.round(maxNs / 1e6);
           if (maxMs > stallThresholdMs) {
@@ -358,6 +409,7 @@ export function createMainThreadHangWatchdog(
           eval: true,
           workerData: {
             buffer: sharedBuffer,
+            heartbeatIntervalMs,
             checkIntervalMs: workerCheckIntervalMs,
             stallThresholdMs,
             sleepJumpThresholdMs,
@@ -367,7 +419,7 @@ export function createMainThreadHangWatchdog(
         spawned.on('message', (msg: WorkerMessage) => {
           if (stopped || !running) return;
           if (msg.type === 'sleep-jump') {
-            enterResumeGraceWindow();
+            if (!isPaused()) enterResumeGraceWindow();
             return;
           }
           if (msg.type === 'stall-detected' && typeof msg.elapsedMs === 'number') {
@@ -408,15 +460,8 @@ export function createMainThreadHangWatchdog(
     clearResumeGraceTimer();
     detachPowerMonitor();
 
-    if (histogram) {
-      try {
-        histogram.disable();
-        histogram.reset();
-      } catch {
-        // Ignore teardown races.
-      }
-      histogram = null;
-    }
+    disableAndResetEventLoopHistogram();
+    histogram = null;
 
     const activeWorker = worker;
     worker = null;

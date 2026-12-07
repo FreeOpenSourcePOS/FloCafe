@@ -204,10 +204,72 @@ async function testWorkerHeartbeatDetectsRealMainThreadStall(): Promise<void> {
   }
 }
 
+async function testHeartbeatIntervalDoesNotInflateSubThresholdPause(): Promise<void> {
+  const detected: number[] = [];
+  const recovered: Array<{ event: MainThreadStallDiagnostic; durationMs: number }> = [];
+
+  const watchdog = createMainThreadHangWatchdog({
+    stallThresholdMs: 180,
+    heartbeatIntervalMs: 120,
+    workerCheckIntervalMs: 25,
+    eventLoopProbeIntervalMs: 5_000,
+    resumeGraceMs: 0,
+    sleepJumpThresholdMs: 2_000,
+    enableWorker: true,
+    enableEventLoopProbe: false,
+    onStallDetected: (elapsedMs) => detected.push(elapsedMs),
+    onDiagnostic: (event, durationMs) => recovered.push({ event, durationMs }),
+  });
+
+  watchdog.start();
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 160));
+    busyWait(100);
+    await new Promise((resolve) => setTimeout(resolve, 180));
+    assert.equal(detected.length, 0, 'sub-threshold pause does not trigger stall-detected');
+    assert.equal(recovered.length, 0, 'sub-threshold pause does not trigger stall-recovered');
+  } finally {
+    await watchdog.stop();
+  }
+}
+
+async function testResumeGraceWindowSuppressesWorkerAndHistogramStalls(): Promise<void> {
+  const powerMonitor = new EventEmitter();
+  const recovered: Array<{ event: MainThreadStallDiagnostic; durationMs: number }> = [];
+
+  const watchdog = createMainThreadHangWatchdog({
+    stallThresholdMs: 80,
+    heartbeatIntervalMs: 25,
+    workerCheckIntervalMs: 20,
+    eventLoopProbeIntervalMs: 50,
+    resumeGraceMs: 260,
+    sleepJumpThresholdMs: 2_000,
+    enableWorker: true,
+    enableEventLoopProbe: true,
+    powerMonitor,
+    onDiagnostic: (event, durationMs) => recovered.push({ event, durationMs }),
+  });
+
+  watchdog.start();
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    powerMonitor.emit('suspend');
+    powerMonitor.emit('resume');
+    // Wake-burst stall completely inside the 260ms grace window must not leak into post-grace alerts.
+    busyWait(130);
+    await new Promise((resolve) => setTimeout(resolve, 260));
+    assert.equal(recovered.length, 0, 'wake-burst stall during grace window emits no false alert');
+  } finally {
+    await watchdog.stop();
+  }
+}
+
 async function main(): Promise<void> {
   await testDurationBucketsAndZeroPiiSerialization();
   await testThresholdAndPowerMonitorSuppression();
   await testWorkerHeartbeatDetectsRealMainThreadStall();
+  await testHeartbeatIntervalDoesNotInflateSubThresholdPause();
+  await testResumeGraceWindowSuppressesWorkerAndHistogramStalls();
   console.log('Hang watchdog tests passed');
 }
 

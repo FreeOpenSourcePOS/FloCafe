@@ -212,6 +212,7 @@ export default function GlobalError({
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [reportStatus, setReportStatus] = useState<'pending' | 'sent' | 'failed'>('pending');
   const [referenceId, setReferenceId] = useState<string>(() => createDiagnosticReferenceId());
+  const referenceIdRef = useRef(referenceId);
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [announcementCount, setAnnouncementCount] = useState(0);
   const [localeState, setLocaleState] = useState<SafeLocaleResolution>(() =>
@@ -248,16 +249,26 @@ export default function GlobalError({
     const digest = error.digest ?? error.message;
     if (reportedDigest.current !== digest) {
       const nextReferenceId =
-        reportedDigest.current === undefined ? referenceId : createDiagnosticReferenceId();
-      if (nextReferenceId !== referenceId) setReferenceId(nextReferenceId);
+        reportedDigest.current === undefined
+          ? referenceIdRef.current
+          : createDiagnosticReferenceId();
+      if (nextReferenceId !== referenceIdRef.current) {
+        referenceIdRef.current = nextReferenceId;
+        setReferenceId(nextReferenceId);
+      }
       reportedDigest.current = digest;
       setReportStatus('pending');
-      void reportRendererError(error, undefined, nextReferenceId).then((sent) => {
+      void reportRendererError(error, undefined, nextReferenceId).then((result) => {
         // Avoid overwriting status if a newer error occurred while in flight.
-        if (reportedDigest.current === digest) setReportStatus(sent ? 'sent' : 'failed');
+        if (reportedDigest.current !== digest) return;
+        if (result.correlationId && result.correlationId !== referenceIdRef.current) {
+          referenceIdRef.current = result.correlationId;
+          setReferenceId(result.correlationId);
+        }
+        setReportStatus(result.sent ? 'sent' : 'failed');
       });
     }
-  }, [error, referenceId]);
+  }, [error]);
 
   useEffect(() => {
     return () => {

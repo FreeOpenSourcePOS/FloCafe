@@ -197,13 +197,17 @@ export function attachRendererUnresponsiveRecovery(
 
       if (disposed || isAborted() || window.isDestroyed()) return;
 
-      const elapsedMs =
-        unresponsiveSince !== null ? Math.max(0, nowMs() - unresponsiveSince) : thresholdMs;
+      const activeElapsedMs =
+        unresponsiveSince !== null && !isSuspended()
+          ? Math.max(0, nowMs() - unresponsiveSince)
+          : null;
 
       if (response === 1) {
         clearPromptTimer();
         unresponsiveSince = null;
-        emitDiagnostic(elapsedMs, 'reload');
+        if (activeElapsedMs !== null) {
+          emitDiagnostic(activeElapsedMs, 'reload');
+        }
         try {
           window.webContents.reload();
         } catch (error) {
@@ -212,8 +216,8 @@ export function attachRendererUnresponsiveRecovery(
         return;
       }
 
-      if (unresponsiveSince !== null && !isSuspended()) {
-        emitDiagnostic(elapsedMs, 'wait');
+      if (activeElapsedMs !== null) {
+        emitDiagnostic(activeElapsedMs, 'wait');
         armPromptTimer();
       }
     } catch (error) {

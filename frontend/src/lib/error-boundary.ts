@@ -54,17 +54,27 @@ export const ERROR_BOUNDARY_FALLBACK_STRINGS: ErrorBoundaryStrings = {
 };
 
 /** Generates a UUIDv4 correlation ID matching the backend's operation reference format,
- * with a clean client fallback if Web Crypto is unavailable. */
+ * with a non-crypto UUIDv4 fallback if Web Crypto is unavailable. */
 export function createDiagnosticReferenceId(): string {
   try {
     const uuid = createOperationReference();
     if (uuid) return uuid;
   } catch {
-    // Fall through to non-crypto reference fallback.
+    // Fall through to non-crypto UUIDv4 fallback.
   }
-  const timePart = Date.now().toString(36);
-  const randPart = Math.random().toString(36).slice(2, 10);
-  return `fc-${timePart}-${randPart}`;
+  const bytes = new Uint8Array(16);
+  for (let i = 0; i < 16; i += 1) {
+    bytes[i] = Math.floor(Math.random() * 256);
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (value) => value.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+export function isPosPathname(pathname: string): boolean {
+  const normalized = pathname.replace(/\/+$/, '') || '/';
+  return normalized === '/pos';
 }
 
 function legacyCopyToClipboard(text: string): boolean {

@@ -20,10 +20,13 @@ const {
   ERROR_BOUNDARY_FALLBACK_STRINGS,
   extractErrorBoundaryStrings,
   getInitialGlobalErrorLocale,
+  isPosPathname,
   loadGlobalErrorLocale,
   resolveGlobalErrorTheme,
 } =
   require('../frontend/src/lib/error-boundary') as typeof import('../frontend/src/lib/error-boundary');
+const { reportRendererError } =
+  require('../frontend/src/lib/report-renderer-error') as typeof import('../frontend/src/lib/report-renderer-error');
 const DashboardError = (
   require('../frontend/src/app/(dashboard)/error') as { default: React.ComponentType<any> }
 ).default;
@@ -42,6 +45,43 @@ async function testCorrelationIdAndClipboard(): Promise<void> {
     'generates UUIDv4 correlation ID matching backend operation reference',
   );
   assert.notEqual(id1, id2, 'generates distinct correlation IDs');
+
+  // Non-crypto fallback must still generate a valid UUIDv4 operation reference.
+  const originalCrypto = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
+  try {
+    Object.defineProperty(globalThis, 'crypto', { configurable: true, value: undefined });
+    const fallbackId = createDiagnosticReferenceId();
+    assert.match(fallbackId, UUID_V4, 'fallback correlation ID stays UUIDv4-formatted');
+  } finally {
+    if (originalCrypto) Object.defineProperty(globalThis, 'crypto', originalCrypto);
+  }
+
+  assert.equal(isPosPathname('/pos'), true);
+  assert.equal(isPosPathname('/pos/'), true);
+  assert.equal(isPosPathname('/pos///'), true);
+  assert.equal(isPosPathname('/orders'), false);
+  assert.equal(isPosPathname('/pos/history'), false);
+
+  // reportRendererError propagates authoritative correlationId from main IPC.
+  const originalWindow = (globalThis as Record<string, unknown>).window;
+  try {
+    const authoritativeId = '11111111-2222-4333-8444-555555555555';
+    (globalThis as Record<string, unknown>).window = {
+      location: { pathname: '/pos' },
+      electronAPI: {
+        reportRendererError: async () => ({ success: true, correlationId: authoritativeId }),
+      },
+    };
+    const reported = await reportRendererError(new Error('boom'), '/pos', id1);
+    assert.deepEqual(reported, { sent: true, correlationId: authoritativeId });
+
+    (globalThis as Record<string, unknown>).window = { location: { pathname: '/pos' } };
+    const unavailable = await reportRendererError(new Error('boom'), '/pos', id1);
+    assert.deepEqual(unavailable, { sent: false });
+  } finally {
+    if (originalWindow === undefined) delete (globalThis as Record<string, unknown>).window;
+    else (globalThis as Record<string, unknown>).window = originalWindow;
+  }
 
   const copiedTexts: string[] = [];
   const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');

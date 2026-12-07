@@ -1,7 +1,6 @@
 import * as assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import * as fs from 'node:fs';
-import * as path from 'node:path';
+import { LANGUAGES } from '../frontend/src/lib/i18n/languages';
 import { getRecoveryMessages, RECOVERY_LANGUAGES } from '../main/recovery-messages';
 import {
   attachRendererUnresponsiveRecovery,
@@ -46,21 +45,15 @@ async function wait(ms: number): Promise<void> {
 }
 
 async function testRecoveryMessagesParityAndFallback(): Promise<void> {
-  const languagesSource = fs.readFileSync(
-    path.join(__dirname, '..', 'frontend', 'src', 'lib', 'i18n', 'languages.ts'),
-    'utf8',
+  const appLanguages = Object.keys(LANGUAGES);
+  assert.ok(appLanguages.length >= 24, 'registered app languages present');
+  assert.deepEqual(
+    [...RECOVERY_LANGUAGES].sort(),
+    [...appLanguages].sort(),
+    'recovery messages match registered app languages bidirectionally',
   );
-  const block = languagesSource.slice(
-    languagesSource.indexOf('export const LANGUAGES = {'),
-    languagesSource.indexOf('export type Language ='),
-  );
-  const appLanguages = [...block.matchAll(/^ {2}(?:'([a-z-]+)'|([a-z]+)): \{$/gm)].map(
-    (match) => match[1] ?? match[2],
-  );
-  assert.ok(appLanguages.length >= 24, 'parsed registered app languages');
 
   for (const lang of appLanguages) {
-    assert.ok(RECOVERY_LANGUAGES.includes(lang), `recovery messages cover ${lang}`);
     const msgs = getRecoveryMessages(lang);
     for (const [key, value] of Object.entries(msgs)) {
       assert.ok(value.trim().length > 0, `${lang}.${key} is non-empty`);
@@ -219,11 +212,79 @@ async function testOsSuspendSuppressesUnresponsivePrompt(): Promise<void> {
   assert.equal(wcEmitter.listenerCount('responsive'), 0);
 }
 
+async function testReloadAfterResponsiveOrSuspendEmitsNoDuplicateDiagnostic(): Promise<void> {
+  {
+    const { win, wcEmitter, getReloadCalls } = createFakeWindow();
+    const powerMonitor = new EventEmitter();
+    let fakeNow = 10_000;
+    let resolveDialog: ((value: { response: number }) => void) | null = null;
+    const diagnostics: Array<{ event: RendererUnresponsiveDiagnostic; durationMs: number }> = [];
+
+    const controller = attachRendererUnresponsiveRecovery(win, {
+      thresholdMs: 30,
+      powerMonitor,
+      nowMs: () => fakeNow,
+      showMessageBox: () =>
+        new Promise((resolve) => {
+          resolveDialog = resolve;
+        }),
+      onDiagnostic: (event, durationMs) => diagnostics.push({ event, durationMs }),
+    });
+
+    wcEmitter.emit('unresponsive');
+    fakeNow += 12_000;
+    await wait(55);
+    assert.equal(controller.isDialogOpen(), true);
+
+    // Renderer recovers before the user clicks Reload Screen.
+    wcEmitter.emit('responsive');
+    assert.equal(diagnostics.length, 1);
+    assert.equal(diagnostics[0].event.facts.resolution, 'recovered');
+
+    resolveDialog!({ response: 1 });
+    await wait(15);
+
+    assert.equal(getReloadCalls(), 1, 'explicit reload click still reloads renderer');
+    assert.equal(diagnostics.length, 1, 'no duplicate reload diagnostic emitted after recovery');
+    controller.dispose();
+  }
+
+  {
+    const { win, wcEmitter, getReloadCalls } = createFakeWindow();
+    const powerMonitor = new EventEmitter();
+    let resolveDialog: ((value: { response: number }) => void) | null = null;
+    const diagnostics: RendererUnresponsiveDiagnostic[] = [];
+
+    const controller = attachRendererUnresponsiveRecovery(win, {
+      thresholdMs: 30,
+      powerMonitor,
+      showMessageBox: () =>
+        new Promise((resolve) => {
+          resolveDialog = resolve;
+        }),
+      onDiagnostic: (event) => diagnostics.push(event),
+    });
+
+    wcEmitter.emit('unresponsive');
+    await wait(55);
+    assert.equal(controller.isDialogOpen(), true);
+
+    powerMonitor.emit('suspend');
+    resolveDialog!({ response: 1 });
+    await wait(15);
+
+    assert.equal(getReloadCalls(), 1);
+    assert.equal(diagnostics.length, 0, 'no post-suspend reload diagnostic emitted');
+    controller.dispose();
+  }
+}
+
 async function main(): Promise<void> {
   await testRecoveryMessagesParityAndFallback();
   await testEarlyResponsiveCancelsDialogAndRecordsDuration();
   await testSustainedUnresponsiveWaitThenReloadFlow();
   await testOsSuspendSuppressesUnresponsivePrompt();
+  await testReloadAfterResponsiveOrSuspendEmitsNoDuplicateDiagnostic();
   console.log('Window unresponsive recovery tests passed');
 }
 

@@ -1,12 +1,16 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { type MouseEvent, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AlertTriangle, Check, Copy } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { copyTextToClipboard, createDiagnosticReferenceId } from '@/lib/error-boundary';
+import {
+  copyTextToClipboard,
+  createDiagnosticReferenceId,
+  isPosPathname,
+} from '@/lib/error-boundary';
 import { reportRendererError } from '@/lib/report-renderer-error';
 
 const AUTO_RETRY_DELAY_MS = 2000;
@@ -26,6 +30,7 @@ export default function DashboardError({
   const [autoRetrying, setAutoRetrying] = useState(false);
   const [reportStatus, setReportStatus] = useState<'pending' | 'sent' | 'failed'>('pending');
   const [referenceId, setReferenceId] = useState<string>(() => createDiagnosticReferenceId());
+  const referenceIdRef = useRef(referenceId);
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [announcementCount, setAnnouncementCount] = useState(0);
 
@@ -34,13 +39,23 @@ export default function DashboardError({
     const digest = error.digest ?? error.message;
     if (reportedDigest.current !== digest) {
       const nextReferenceId =
-        reportedDigest.current === undefined ? referenceId : createDiagnosticReferenceId();
-      if (nextReferenceId !== referenceId) setReferenceId(nextReferenceId);
+        reportedDigest.current === undefined
+          ? referenceIdRef.current
+          : createDiagnosticReferenceId();
+      if (nextReferenceId !== referenceIdRef.current) {
+        referenceIdRef.current = nextReferenceId;
+        setReferenceId(nextReferenceId);
+      }
       reportedDigest.current = digest;
       setReportStatus('pending');
-      void reportRendererError(error, undefined, nextReferenceId).then((sent) => {
+      void reportRendererError(error, undefined, nextReferenceId).then((result) => {
         // Avoid overwriting status if a newer error occurred while in flight.
-        if (reportedDigest.current === digest) setReportStatus(sent ? 'sent' : 'failed');
+        if (reportedDigest.current !== digest) return;
+        if (result.correlationId && result.correlationId !== referenceIdRef.current) {
+          referenceIdRef.current = result.correlationId;
+          setReferenceId(result.correlationId);
+        }
+        setReportStatus(result.sent ? 'sent' : 'failed');
       });
     }
 
@@ -54,7 +69,24 @@ export default function DashboardError({
       }, AUTO_RETRY_DELAY_MS);
       return () => clearTimeout(timer);
     }
-  }, [error, referenceId, reset]);
+  }, [error, reset]);
+
+  const handleGoToPos = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (
+      typeof window === 'undefined' ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey ||
+      event.button !== 0
+    ) {
+      return;
+    }
+    if (isPosPathname(window.location.pathname)) {
+      event.preventDefault();
+      window.location.assign('/pos');
+    }
+  };
 
   useEffect(() => {
     return () => {
@@ -98,7 +130,9 @@ export default function DashboardError({
                   {t('tryAgain')}
                 </Button>
                 <Button variant="secondary" asChild>
-                  <Link href="/pos">{t('goToPos')}</Link>
+                  <Link href="/pos" onClick={handleGoToPos}>
+                    {t('goToPos')}
+                  </Link>
                 </Button>
                 <Button type="button" variant="outline" onClick={() => window.location.reload()}>
                   {t('reloadFlo')}

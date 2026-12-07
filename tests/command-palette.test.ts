@@ -18,6 +18,8 @@ import {
 import {
   captureFocusTarget,
   matchCommandPaletteShortcut,
+  resolveCommandPaletteActionError,
+  resolveOpenPaletteKeyDisposition,
   resolveShortcutContext,
   restoreFocusTarget,
   type FocusableElementLike,
@@ -151,6 +153,23 @@ const arTranslators = createTranslators('ar');
   assert.deepEqual(emptySearch.items, []);
   assert.deepEqual(emptySearch.counts, { all: 0, pages: 0, settings: 0, actions: 0 });
 
+  // Punctuation-only queries return empty results across all categories rather than browse mode
+  for (const punctQuery of ['/', '---', '???', '   /   ', '()!']) {
+    for (const category of ['all', 'pages', 'settings', 'actions'] as const) {
+      const punctResult = searchCommandPalette(punctQuery, category, ctx, enTranslators);
+      assert.deepEqual(
+        punctResult.items,
+        [],
+        `punctuation-only query "${punctQuery}" in "${category}" must return no items`,
+      );
+      assert.deepEqual(
+        punctResult.counts,
+        { all: 0, pages: 0, settings: 0, actions: 0 },
+        `punctuation-only query "${punctQuery}" in "${category}" must return zero counts`,
+      );
+    }
+  }
+
   // RTL / Arabic locale search resolves localized titles cleanly
   const arAll = searchCommandPalette('', 'all', ctx, arTranslators);
   const arPosPage = arAll.items.find((item) => item.id === 'page-pos');
@@ -262,6 +281,57 @@ const arTranslators = createTranslators('ar');
     !retailResult.items.some((item) => item.actionId === 'open-ai-assistant'),
     'AI assistant action is hidden on /kds where panel is not mounted',
   );
+
+  // Day-close action requires dashboard.view + reports.view + cash.day-close
+  const shiftOnlyDashboardTenant = makeTenant({
+    role: 'manager',
+    permission_ids: ['dashboard.view', 'cash.shifts.open', 'cash.shifts.close'],
+  });
+  const shiftOnlyDashboardResult = searchCommandPalette(
+    '',
+    'actions',
+    makeContext({ tenant: shiftOnlyDashboardTenant }),
+    enTranslators,
+  );
+  assert.ok(
+    !shiftOnlyDashboardResult.items.some((item) => item.actionId === 'open-day-close'),
+    'shift-only dashboard user without reports.view and cash.day-close must not see open-day-close',
+  );
+
+  const missingReportsTenant = makeTenant({
+    role: 'manager',
+    permission_ids: ['dashboard.view', 'cash.day-close'],
+  });
+  assert.ok(
+    !searchCommandPalette('', 'actions', makeContext({ tenant: missingReportsTenant }), enTranslators)
+      .items.some((item) => item.actionId === 'open-day-close'),
+    'user without reports.view must not see open-day-close',
+  );
+
+  const missingDayCloseTenant = makeTenant({
+    role: 'manager',
+    permission_ids: ['dashboard.view', 'reports.view'],
+  });
+  assert.ok(
+    !searchCommandPalette('', 'actions', makeContext({ tenant: missingDayCloseTenant }), enTranslators)
+      .items.some((item) => item.actionId === 'open-day-close'),
+    'user without cash.day-close must not see open-day-close',
+  );
+
+  const fullDayCloseTenant = makeTenant({
+    role: 'manager',
+    permission_ids: ['dashboard.view', 'reports.view', 'cash.day-close'],
+  });
+  assert.ok(
+    searchCommandPalette('', 'actions', makeContext({ tenant: fullDayCloseTenant }), enTranslators)
+      .items.some((item) => item.actionId === 'open-day-close'),
+    'user with dashboard.view, reports.view, and cash.day-close sees open-day-close',
+  );
+
+  // Unauthenticated tenant returns empty catalog
+  const anonResult = searchCommandPalette('', 'all', makeContext({ tenant: null, pathname: '/kds' }), enTranslators);
+  assert.deepEqual(anonResult.items, []);
+  assert.deepEqual(anonResult.counts, { all: 0, pages: 0, settings: 0, actions: 0 });
 
   // Page tour action only shows on routes that have a tour
   const unknownRouteResult = searchCommandPalette(
@@ -466,6 +536,52 @@ const arTranslators = createTranslators('ar');
 
   const resolvedOpen = resolveShortcutContext('/settings', true, fakeDoc);
   assert.equal(resolvedOpen.hasBlockingDialog, false);
+
+  // Open-palette keydown disposition contains POS/barcode keys, closes on toggle, passes Escape to Radix
+  assert.equal(
+    resolveOpenPaletteKeyDisposition({ key: 'Escape' }, { pathname: '/pos', hasBlockingDialog: false }),
+    'passthrough',
+    'Escape passes through to Radix onEscapeKeyDown',
+  );
+  assert.equal(
+    resolveOpenPaletteKeyDisposition(
+      { key: 'j', ctrlKey: true },
+      { pathname: '/pos', hasBlockingDialog: false },
+    ),
+    'close',
+    'Ctrl+J closes open palette on /pos',
+  );
+  assert.equal(
+    resolveOpenPaletteKeyDisposition(
+      { key: 'k', ctrlKey: true },
+      { pathname: '/settings', hasBlockingDialog: false, hasSettingsSearchInput: true },
+    ),
+    'close',
+    'Ctrl+K closes open palette on /settings',
+  );
+  for (const posLeakEvent of [
+    { key: '+' },
+    { key: '-' },
+    { key: 'F1' },
+    { key: 'F4' },
+    { key: '4', altKey: true },
+    { key: 'F8' },
+    { key: '/' },
+    { key: '?' },
+    { key: 'Backspace', altKey: true },
+    { key: 'k', ctrlKey: true },
+    { key: 'Enter' },
+    { key: 'a' },
+  ]) {
+    assert.equal(
+      resolveOpenPaletteKeyDisposition(posLeakEvent, {
+        pathname: '/pos',
+        hasBlockingDialog: false,
+      }),
+      'contain',
+      `open palette must contain ${JSON.stringify(posLeakEvent)} before window POS listeners`,
+    );
+  }
 }
 
 // 4. Focus capture & restoration on dismiss
@@ -521,6 +637,49 @@ const arTranslators = createTranslators('ar');
     }),
     false,
     'skips aria-hidden element',
+  );
+}
+
+// 5. Hardware action error resolution (no raw snake_case codes in toasts)
+{
+  const shiftGuidance = enTranslators.pos('validationShiftRequiredGuidance');
+  const kickFallback = enTranslators.settings('cashDrawerPulseFailed');
+  const testPrintFallback = enTranslators.settings('testPrintFailed');
+
+  assert.equal(
+    resolveCommandPaletteActionError(
+      { response: { data: { error: 'open_cash_shift_required' } } },
+      kickFallback,
+      { open_cash_shift_required: shiftGuidance },
+    ),
+    shiftGuidance,
+    'open_cash_shift_required maps to localized shift guidance',
+  );
+  assert.equal(
+    resolveCommandPaletteActionError(
+      { response: { data: { error: 'regional_not_configured' } } },
+      testPrintFallback,
+    ),
+    testPrintFallback,
+    'unmapped snake_case regional_not_configured falls back to localized failure toast',
+  );
+  assert.equal(
+    resolveCommandPaletteActionError('open_cash_shift_required', kickFallback),
+    kickFallback,
+    'unmapped string snake_case code falls back to localized failure toast',
+  );
+  assert.equal(
+    resolveCommandPaletteActionError(
+      { response: { data: { error: 'No default printer configured' } } },
+      testPrintFallback,
+    ),
+    'No default printer configured',
+    'human-readable backend message is preserved',
+  );
+  assert.equal(
+    resolveCommandPaletteActionError(new Error('network'), testPrintFallback),
+    testPrintFallback,
+    'non-HTTP error falls back to localized failure toast',
   );
 }
 

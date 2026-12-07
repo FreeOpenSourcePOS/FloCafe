@@ -23,6 +23,10 @@ export interface CommandPaletteShortcutContext {
 
 export type CommandPaletteShortcutMatch = 'toggle-j' | 'toggle-k' | null;
 
+export type OpenPaletteKeyDisposition = 'passthrough' | 'close' | 'contain';
+
+const INTERNAL_ERROR_CODE_RE = /^[a-z0-9]+(?:_[a-z0-9]+)+$/i;
+
 /**
  * Determines whether a keydown event should open or close the Global Command Palette.
  *
@@ -67,6 +71,42 @@ export function matchCommandPaletteShortcut(
   }
 
   return null;
+}
+
+export function resolveOpenPaletteKeyDisposition(
+  event: CommandPaletteKeyEventLike,
+  context: Omit<CommandPaletteShortcutContext, 'isOpen'>,
+): OpenPaletteKeyDisposition {
+  if (event.key === 'Escape') {
+    return 'passthrough';
+  }
+  const match = matchCommandPaletteShortcut(event, { ...context, isOpen: true });
+  return match ? 'close' : 'contain';
+}
+
+export function resolveCommandPaletteActionError(
+  error: unknown,
+  fallbackMessage: string,
+  knownErrorMessages: Readonly<Record<string, string>> = {},
+): string {
+  const raw =
+    typeof error === 'string'
+      ? error
+      : (error as { response?: { data?: { error?: unknown } } })?.response?.data?.error;
+  if (typeof raw !== 'string') {
+    return fallbackMessage;
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return fallbackMessage;
+  }
+  if (Object.prototype.hasOwnProperty.call(knownErrorMessages, trimmed)) {
+    return knownErrorMessages[trimmed];
+  }
+  if (INTERNAL_ERROR_CODE_RE.test(trimmed)) {
+    return fallbackMessage;
+  }
+  return trimmed;
 }
 
 export function resolveShortcutContext(

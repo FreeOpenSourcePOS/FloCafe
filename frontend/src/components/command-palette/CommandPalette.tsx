@@ -56,6 +56,8 @@ import { searchCommandPalette } from './catalog';
 import {
   captureFocusTarget,
   matchCommandPaletteShortcut,
+  resolveCommandPaletteActionError,
+  resolveOpenPaletteKeyDisposition,
   resolveShortcutContext,
   restoreFocusTarget,
   type FocusableElementLike,
@@ -189,6 +191,16 @@ export default function CommandPalette() {
   const [category, setCategory] = useState<CommandPaletteCategory>('all');
   const [selectedIndex, setSelectedIndex] = useState(0);
 
+  const isAuthenticated = Boolean(currentTenant);
+  const tenantKey = currentTenant?.id ?? null;
+  const [syncedTenantKey, setSyncedTenantKey] = useState(tenantKey);
+  if (tenantKey !== syncedTenantKey) {
+    setSyncedTenantKey(tenantKey);
+    if (open) {
+      setOpen(false);
+    }
+  }
+
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listboxRef = useRef<HTMLDivElement | null>(null);
   const chipRefs = useRef<Record<CommandPaletteCategory, HTMLButtonElement | null>>({
@@ -221,26 +233,49 @@ export default function CommandPalette() {
   }, []);
 
   useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
+    if (!isAuthenticated) return;
+
+    if (open) {
+      const handleOpenKeyDown = (event: KeyboardEvent) => {
+        const ctx = resolveShortcutContext(
+          pathname,
+          true,
+          typeof document !== 'undefined' ? document : null,
+        );
+        const disposition = resolveOpenPaletteKeyDisposition(event, ctx);
+        if (disposition === 'passthrough') return;
+
+        if (disposition === 'close') {
+          event.preventDefault();
+          event.stopPropagation();
+          closePalette(true);
+          return;
+        }
+
+        event.stopPropagation();
+      };
+
+      document.addEventListener('keydown', handleOpenKeyDown);
+      return () => document.removeEventListener('keydown', handleOpenKeyDown);
+    }
+
+    const handleClosedKeyDown = (event: KeyboardEvent) => {
       const ctx = resolveShortcutContext(
         pathname,
-        open,
+        false,
         typeof document !== 'undefined' ? document : null,
       );
       const match = matchCommandPaletteShortcut(event, ctx);
       if (!match) return;
 
       event.preventDefault();
-      if (open) {
-        closePalette(true);
-      } else {
-        openPalette();
-      }
+      event.stopPropagation();
+      openPalette();
     };
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [pathname, open, openPalette, closePalette]);
+    window.addEventListener('keydown', handleClosedKeyDown);
+    return () => window.removeEventListener('keydown', handleClosedKeyDown);
+  }, [isAuthenticated, pathname, open, openPalette, closePalette]);
 
   const translators = useMemo(
     () => ({
@@ -396,7 +431,9 @@ export default function CommandPalette() {
           try {
             const result = await window.electronAPI?.openKdsWindow?.();
             if (result && typeof result === 'object' && 'error' in result && result.error) {
-              toast.error(String(result.error));
+              toast.error(
+                resolveCommandPaletteActionError(result.error, tCommon('somethingWrong')),
+              );
             }
           } catch {
             toast.error(tCommon('somethingWrong'));
@@ -412,10 +449,7 @@ export default function CommandPalette() {
             await printWebUsbAction(res.data);
             toast.success(tSettings('testPrintSent'));
           } catch (err: unknown) {
-            const msg =
-              (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
-              tSettings('testPrintFailed');
-            toast.error(msg);
+            toast.error(resolveCommandPaletteActionError(err, tSettings('testPrintFailed')));
           } finally {
             actionInFlightRef.current = false;
           }
@@ -430,10 +464,11 @@ export default function CommandPalette() {
             await printWebUsbAction(res.data);
             toast.success(tSettings('cashDrawerPulseSent'));
           } catch (err: unknown) {
-            const msg =
-              (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
-              tSettings('cashDrawerPulseFailed');
-            toast.error(msg);
+            toast.error(
+              resolveCommandPaletteActionError(err, tSettings('cashDrawerPulseFailed'), {
+                open_cash_shift_required: tPos('validationShiftRequiredGuidance'),
+              }),
+            );
           } finally {
             actionInFlightRef.current = false;
           }
@@ -441,7 +476,7 @@ export default function CommandPalette() {
         }
       }
     },
-    [closePalette, isDarkTheme, lock, pathname, router, saveThemeMode, tCommon, tSettings],
+    [closePalette, isDarkTheme, lock, pathname, router, saveThemeMode, tCommon, tPos, tSettings],
   );
 
   const moveSelection = useCallback(
@@ -517,6 +552,10 @@ export default function CommandPalette() {
   const shortcutBadge =
     pathname === '/pos' ? (isMac ? '⌘J' : 'Ctrl+J') : isMac ? '⌘K / ⌘J' : 'Ctrl+K / Ctrl+J';
 
+  if (!isAuthenticated) {
+    return null;
+  }
+
   return (
     <Dialog
       open={open}
@@ -541,8 +580,9 @@ export default function CommandPalette() {
             restoreFocusTarget(target);
           }
         }}
-        onEscapeKeyDown={() => {
+        onEscapeKeyDown={(event) => {
           shouldRestoreFocusRef.current = true;
+          event.stopPropagation();
         }}
         onPointerDownOutside={() => {
           shouldRestoreFocusRef.current = true;

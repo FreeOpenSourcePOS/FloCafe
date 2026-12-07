@@ -320,9 +320,8 @@ const ACTION_DEFINITIONS: readonly ActionDefinition[] = [
     ],
     isVisible: (ctx) =>
       tenantCan(ctx.tenant, 'dashboard.view') &&
-      (tenantCan(ctx.tenant, 'cash.day-close') ||
-        tenantCan(ctx.tenant, 'cash.shifts.open') ||
-        tenantCan(ctx.tenant, 'cash.shifts.close')),
+      tenantCan(ctx.tenant, 'reports.view') &&
+      tenantCan(ctx.tenant, 'cash.day-close'),
   },
   {
     id: 'action-open-shifts',
@@ -563,8 +562,16 @@ export function searchCommandPalette(
   ctx: CommandPaletteCatalogContext,
   translators: CommandPaletteTranslators,
 ): CommandPaletteSearchOutput {
+  const hasRawQuery = query.trim().length > 0;
   const normQuery = normalizeSearchText(query);
   const queryTokens = normQuery ? normQuery.split(' ').filter(Boolean) : [];
+
+  if (hasRawQuery && queryTokens.length === 0) {
+    return {
+      items: [],
+      counts: { all: 0, pages: 0, settings: 0, actions: 0 },
+    };
+  }
 
   const pages = buildPageItems(ctx, translators, normQuery, queryTokens);
   const actions = buildActionItems(ctx, translators, normQuery, queryTokens);

@@ -267,9 +267,7 @@ export function useCashSession() {
     }
   };
 
-  // Session closures persist as cash_closures rows, so the Z print path is
-  // the existing POST /cash-closures/:id/print (same webusb/server split
-  // as useCashClose.printZ).
+  // Session closures persist as cash_closures rows and share printCashClosure with day close.
   /** Prints or reprints the session Z and reports whether dispatch succeeded. */
   const printClosure = async (closureId: number, isReprint = false): Promise<boolean> => {
     setPrinting(true);

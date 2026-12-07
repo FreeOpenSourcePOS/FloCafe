@@ -614,10 +614,6 @@ export function useCashClose() {
     }
   };
 
-  // POST /cash-closures/:id/print. Mirrors main/routes/cash-closures.ts:471-505:
-  // network/usb printers print server-side and return { success, isReprint };
-  // webusb printers return { success, webusb: true, isReprint, bytes } and the
-  // renderer dispatches the bytes through printerService.print().
   // F5: returns true on the first successful print so the caller can flip
   // the hasPrintedFresh flag. The button must NOT flip on failure — a
   // failed first print should still offer "Print Z" (not "Reprint"), so the

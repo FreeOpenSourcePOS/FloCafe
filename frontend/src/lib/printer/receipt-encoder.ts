@@ -480,7 +480,6 @@ function col4Rows(
   locale: string,
   trimDecimals: boolean = false,
   fractionDigits: number = 2,
-  language?: string,
   capabilities?: ThermalPrinterCapabilities,
 ): string[] {
   const [nameWidth, qtyWidth, rateWidth, amountWidth] = widths;
@@ -729,7 +728,6 @@ export function buildClassicReceiptBytes(
       locale,
       opts.trimDecimals === true,
       fractionDigits,
-      primaryLang,
       opts.capabilities,
     )) {
       safePrinterText(
@@ -1741,7 +1739,6 @@ export function buildDetailedReceiptBytes(
       locale,
       trimDecimals,
       fractionDigits,
-      primaryLang,
       opts.capabilities,
     )) {
       safePrinterText(

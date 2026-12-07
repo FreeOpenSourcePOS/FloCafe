@@ -4578,7 +4578,7 @@
     "statusLabel": "इलेक्ट्रॉनिक इनवॉइस",
     "billSummaryCertified": "इनवॉइस {serie}-{numero}",
     "billSummaryContingency": "आपात मोड, एक्सेस नंबर {numero}",
-    "receiverLine": "प्राप्तकर्ता: NIT {nit}, {name}",
+    "receiverLine": "प्राप्तकर्ता: {idType} {nit}, {name}",
     "correctReceiver": "NIT ठीक करें",
     "correctReceiverHint": "मौजूदा इनवॉइस रद्द होता है और इस NIT के लिए नया जारी होता है।",
     "correctReceiverSubmit": "रद्द करें और फिर से जारी करें",

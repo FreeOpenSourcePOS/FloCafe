@@ -4578,7 +4578,7 @@
     "statusLabel": "Elektronikong invoice",
     "billSummaryCertified": "Invoice blg. {serie}-{numero}",
     "billSummaryContingency": "Contingency, numero ng access {numero}",
-    "receiverLine": "Tatanggap: NIT {nit}, {name}",
+    "receiverLine": "Tatanggap: {idType} {nit}, {name}",
     "correctReceiver": "Itama ang NIT",
     "correctReceiverHint": "Kakanselahin ang kasalukuyang invoice at maglalabas ng bago para sa NIT na ito.",
     "correctReceiverSubmit": "Kanselahin at ilabas muli",

@@ -4578,7 +4578,7 @@
     "statusLabel": "전자 인보이스",
     "billSummaryCertified": "인보이스 {serie}-{numero}",
     "billSummaryContingency": "비상 모드, 접근 번호 {numero}",
-    "receiverLine": "수신자: NIT {nit}, {name}",
+    "receiverLine": "수신자: {idType} {nit}, {name}",
     "correctReceiver": "NIT 수정",
     "correctReceiverHint": "현재 인보이스를 취소하고 이 NIT로 새 인보이스를 발행합니다.",
     "correctReceiverSubmit": "취소 후 재발행",

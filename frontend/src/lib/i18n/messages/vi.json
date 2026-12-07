@@ -4578,7 +4578,7 @@
     "statusLabel": "Hóa đơn điện tử",
     "billSummaryCertified": "Hóa đơn {serie}-{numero}",
     "billSummaryContingency": "Chế độ khẩn cấp, số truy cập {numero}",
-    "receiverLine": "Người nhận: NIT {nit}, {name}",
+    "receiverLine": "Người nhận: {idType} {nit}, {name}",
     "correctReceiver": "Sửa NIT",
     "correctReceiverHint": "Hóa đơn hiện tại bị hủy và một hóa đơn mới được phát hành cho NIT này.",
     "correctReceiverSubmit": "Hủy và phát hành lại",

@@ -4578,7 +4578,7 @@
     "statusLabel": "الیکٹرانک انوائس",
     "billSummaryCertified": "انوائس {serie}-{numero}",
     "billSummaryContingency": "ہنگامی موڈ، رسائی نمبر {numero}",
-    "receiverLine": "وصول کنندہ: NIT {nit}، {name}",
+    "receiverLine": "وصول کنندہ: {idType} {nit}، {name}",
     "correctReceiver": "NIT درست کریں",
     "correctReceiverHint": "موجودہ انوائس منسوخ ہو جاتی ہے اور اس NIT کے لیے نئی جاری ہوتی ہے۔",
     "correctReceiverSubmit": "منسوخ کریں اور دوبارہ جاری کریں",

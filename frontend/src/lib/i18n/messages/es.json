@@ -4578,7 +4578,7 @@
     "statusLabel": "Factura electrónica",
     "billSummaryCertified": "Factura {serie}-{numero}",
     "billSummaryContingency": "Contingencia, número de acceso {numero}",
-    "receiverLine": "Receptor: NIT {nit}, {name}",
+    "receiverLine": "Receptor: {idType} {nit}, {name}",
     "correctReceiver": "Corregir NIT",
     "correctReceiverHint": "La factura actual se anula y se emite una nueva con este NIT.",
     "correctReceiverSubmit": "Anular y reemitir",

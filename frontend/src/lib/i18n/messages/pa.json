@@ -4578,7 +4578,7 @@
     "statusLabel": "ਇਲੈਕਟ੍ਰਾਨਿਕ ਇਨਵੌਇਸ",
     "billSummaryCertified": "ਇਨਵੌਇਸ {serie}-{numero}",
     "billSummaryContingency": "ਐਮਰਜੈਂਸੀ ਮੋਡ, ਪਹੁੰਚ ਨੰਬਰ {numero}",
-    "receiverLine": "ਪ੍ਰਾਪਤਕਰਤਾ: NIT {nit}, {name}",
+    "receiverLine": "ਪ੍ਰਾਪਤਕਰਤਾ: {idType} {nit}, {name}",
     "correctReceiver": "NIT ਠੀਕ ਕਰੋ",
     "correctReceiverHint": "ਮੌਜੂਦਾ ਇਨਵੌਇਸ ਰੱਦ ਹੁੰਦਾ ਹੈ ਅਤੇ ਇਸ NIT ਲਈ ਨਵਾਂ ਜਾਰੀ ਹੁੰਦਾ ਹੈ।",
     "correctReceiverSubmit": "ਰੱਦ ਕਰੋ ਅਤੇ ਦੁਬਾਰਾ ਜਾਰੀ ਕਰੋ",

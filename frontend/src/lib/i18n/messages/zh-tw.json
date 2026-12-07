@@ -4578,7 +4578,7 @@
     "statusLabel": "電子發票",
     "billSummaryCertified": "發票 {serie}-{numero}",
     "billSummaryContingency": "緊急模式，存取號碼 {numero}",
-    "receiverLine": "受票方：NIT {nit}，{name}",
+    "receiverLine": "受票方：{idType} {nit}，{name}",
     "correctReceiver": "更正 NIT",
     "correctReceiverHint": "目前的發票將作廢，並為此 NIT 重新開立新發票。",
     "correctReceiverSubmit": "作廢並重新開立",

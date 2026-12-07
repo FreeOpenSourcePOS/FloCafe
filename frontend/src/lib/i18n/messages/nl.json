@@ -4578,7 +4578,7 @@
     "statusLabel": "Elektronische factuur",
     "billSummaryCertified": "Factuur {serie}-{numero}",
     "billSummaryContingency": "Noodmodus, toegangsnummer {numero}",
-    "receiverLine": "Ontvanger: NIT {nit}, {name}",
+    "receiverLine": "Ontvanger: {idType} {nit}, {name}",
     "correctReceiver": "NIT corrigeren",
     "correctReceiverHint": "De huidige factuur wordt geannuleerd en er wordt een nieuwe uitgegeven voor dit NIT.",
     "correctReceiverSubmit": "Annuleren en opnieuw uitgeven",

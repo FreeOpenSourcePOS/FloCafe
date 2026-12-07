@@ -4578,7 +4578,7 @@
     "statusLabel": "மின்னணு விலைப்பட்டியல்",
     "billSummaryCertified": "விலைப்பட்டியல் {serie}-{numero}",
     "billSummaryContingency": "அவசர முறை, அணுகல் எண் {numero}",
-    "receiverLine": "பெறுநர்: NIT {nit}, {name}",
+    "receiverLine": "பெறுநர்: {idType} {nit}, {name}",
     "correctReceiver": "NIT-ஐத் திருத்து",
     "correctReceiverHint": "தற்போதைய விலைப்பட்டியல் ரத்து செய்யப்பட்டு, இந்த NIT-க்கு புதியது வழங்கப்படும்.",
     "correctReceiverSubmit": "ரத்து செய்து மீண்டும் வழங்கு",

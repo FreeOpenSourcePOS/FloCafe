@@ -4578,7 +4578,7 @@
     "statusLabel": "विद्युतीय बीजक",
     "billSummaryCertified": "बीजक {serie}-{numero}",
     "billSummaryContingency": "आपतकालीन मोड, पहुँच नम्बर {numero}",
-    "receiverLine": "प्रापक: NIT {nit}, {name}",
+    "receiverLine": "प्रापक: {idType} {nit}, {name}",
     "correctReceiver": "NIT सच्याउनुहोस्",
     "correctReceiverHint": "हालको बीजक रद्द हुन्छ र यस NIT का लागि नयाँ जारी हुन्छ।",
     "correctReceiverSubmit": "रद्द गरेर फेरि जारी गर्नुहोस्",

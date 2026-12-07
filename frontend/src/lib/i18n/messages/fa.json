@@ -4578,7 +4578,7 @@
     "statusLabel": "فاکتور الکترونیکی",
     "billSummaryCertified": "فاکتور {serie}-{numero}",
     "billSummaryContingency": "حالت اضطراری، شماره دسترسی {numero}",
-    "receiverLine": "گیرنده: NIT {nit}، {name}",
+    "receiverLine": "گیرنده: {idType} {nit}، {name}",
     "correctReceiver": "اصلاح NIT",
     "correctReceiverHint": "فاکتور فعلی باطل می‌شود و فاکتور تازه‌ای برای این NIT صادر می‌شود.",
     "correctReceiverSubmit": "ابطال و صدور دوباره",

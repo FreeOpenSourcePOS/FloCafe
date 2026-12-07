@@ -4578,7 +4578,7 @@
     "statusLabel": "Электронный счёт",
     "billSummaryCertified": "Счёт {serie}-{numero}",
     "billSummaryContingency": "Аварийный режим, номер доступа {numero}",
-    "receiverLine": "Получатель: NIT {nit}, {name}",
+    "receiverLine": "Получатель: {idType} {nit}, {name}",
     "correctReceiver": "Исправить NIT",
     "correctReceiverHint": "Текущий счёт аннулируется, и для этого NIT выпускается новый.",
     "correctReceiverSubmit": "Аннулировать и выпустить заново",

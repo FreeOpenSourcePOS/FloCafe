@@ -4578,7 +4578,7 @@
     "statusLabel": "Faktur elektronik",
     "billSummaryCertified": "Faktur {serie}-{numero}",
     "billSummaryContingency": "Kontingensi, nomor akses {numero}",
-    "receiverLine": "Penerima: NIT {nit}, {name}",
+    "receiverLine": "Penerima: {idType} {nit}, {name}",
     "correctReceiver": "Perbaiki NIT",
     "correctReceiverHint": "Faktur saat ini dibatalkan dan faktur baru diterbitkan untuk NIT ini.",
     "correctReceiverSubmit": "Batalkan dan terbitkan ulang",

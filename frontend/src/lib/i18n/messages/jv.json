@@ -4578,7 +4578,7 @@
     "statusLabel": "Faktur elektronik",
     "billSummaryCertified": "Faktur {serie}-{numero}",
     "billSummaryContingency": "Kontingensi, nomer akses {numero}",
-    "receiverLine": "Panampa: NIT {nit}, {name}",
+    "receiverLine": "Panampa: {idType} {nit}, {name}",
     "correctReceiver": "Bènèrké NIT",
     "correctReceiverHint": "Faktur saiki dibatalaké lan faktur anyar diterbitaké kanggo NIT iki.",
     "correctReceiverSubmit": "Batalaké lan terbitaké manèh",

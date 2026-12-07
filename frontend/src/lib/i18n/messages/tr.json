@@ -4578,7 +4578,7 @@
     "statusLabel": "Elektronik fatura",
     "billSummaryCertified": "Fatura {serie}-{numero}",
     "billSummaryContingency": "Acil durum, erişim numarası {numero}",
-    "receiverLine": "Alıcı: NIT {nit}, {name}",
+    "receiverLine": "Alıcı: {idType} {nit}, {name}",
     "correctReceiver": "NIT numarasını düzelt",
     "correctReceiverHint": "Mevcut fatura iptal edilir ve bu NIT için yeni bir fatura düzenlenir.",
     "correctReceiverSubmit": "İptal et ve yeniden düzenle",

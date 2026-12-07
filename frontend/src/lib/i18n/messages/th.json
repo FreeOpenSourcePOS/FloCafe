@@ -4578,7 +4578,7 @@
     "statusLabel": "ใบกำกับภาษีอิเล็กทรอนิกส์",
     "billSummaryCertified": "ใบกำกับ {serie}-{numero}",
     "billSummaryContingency": "โหมดฉุกเฉิน เลขเข้าถึง {numero}",
-    "receiverLine": "ผู้รับ: NIT {nit}, {name}",
+    "receiverLine": "ผู้รับ: {idType} {nit}, {name}",
     "correctReceiver": "แก้ไข NIT",
     "correctReceiverHint": "ใบกำกับปัจจุบันจะถูกยกเลิก และออกใบใหม่สำหรับ NIT นี้",
     "correctReceiverSubmit": "ยกเลิกและออกใหม่",

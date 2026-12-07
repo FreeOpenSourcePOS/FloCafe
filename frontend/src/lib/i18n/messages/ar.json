@@ -4578,7 +4578,7 @@
     "statusLabel": "فاتورة إلكترونية",
     "billSummaryCertified": "فاتورة {serie}-{numero}",
     "billSummaryContingency": "طوارئ، رقم الوصول {numero}",
-    "receiverLine": "المستلم: NIT {nit}، {name}",
+    "receiverLine": "المستلم: {idType} {nit}، {name}",
     "correctReceiver": "تصحيح NIT",
     "correctReceiverHint": "تُلغى الفاتورة الحالية وتُصدر فاتورة جديدة لهذا الـ NIT.",
     "correctReceiverSubmit": "إلغاء وإعادة الإصدار",

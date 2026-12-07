@@ -4578,7 +4578,7 @@
     "statusLabel": "电子发票",
     "billSummaryCertified": "发票 {serie}-{numero}",
     "billSummaryContingency": "应急模式，访问号 {numero}",
-    "receiverLine": "收票方：NIT {nit}，{name}",
+    "receiverLine": "收票方：{idType} {nit}，{name}",
     "correctReceiver": "更正 NIT",
     "correctReceiverHint": "当前发票将被作废，并为此 NIT 重新开具新发票。",
     "correctReceiverSubmit": "作废并重新开具",

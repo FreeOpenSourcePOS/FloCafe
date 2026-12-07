@@ -4578,7 +4578,7 @@
     "statusLabel": "Elektronische Rechnung",
     "billSummaryCertified": "Rechnung {serie}-{numero}",
     "billSummaryContingency": "Notfallmodus, Zugangsnummer {numero}",
-    "receiverLine": "Empfänger: NIT {nit}, {name}",
+    "receiverLine": "Empfänger: {idType} {nit}, {name}",
     "correctReceiver": "NIT korrigieren",
     "correctReceiverHint": "Die aktuelle Rechnung wird storniert und für diese NIT neu ausgestellt.",
     "correctReceiverSubmit": "Stornieren und neu ausstellen",

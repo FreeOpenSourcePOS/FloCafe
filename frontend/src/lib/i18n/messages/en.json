@@ -4578,7 +4578,7 @@
     "statusLabel": "Electronic invoice",
     "billSummaryCertified": "Invoice {serie}-{numero}",
     "billSummaryContingency": "Contingency, access number {numero}",
-    "receiverLine": "Receiver: NIT {nit}, {name}",
+    "receiverLine": "Receiver: {idType} {nit}, {name}",
     "correctReceiver": "Correct NIT",
     "correctReceiverHint": "The current invoice is voided and a new one is issued for this NIT.",
     "correctReceiverSubmit": "Void and reissue",

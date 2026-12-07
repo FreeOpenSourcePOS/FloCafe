@@ -4578,7 +4578,7 @@
     "statusLabel": "Faturë elektronike",
     "billSummaryCertified": "Fatura {serie}-{numero}",
     "billSummaryContingency": "Kontingjencë, numri i aksesit {numero}",
-    "receiverLine": "Marrësi: NIT {nit}, {name}",
+    "receiverLine": "Marrësi: {idType} {nit}, {name}",
     "correctReceiver": "Korrigjo NIT-in",
     "correctReceiverHint": "Fatura aktuale anulohet dhe lëshohet një e re për këtë NIT.",
     "correctReceiverSubmit": "Anulo dhe rilësho",

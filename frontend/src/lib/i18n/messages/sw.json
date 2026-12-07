@@ -4578,7 +4578,7 @@
     "statusLabel": "Ankara ya kielektroniki",
     "billSummaryCertified": "Ankara {serie}-{numero}",
     "billSummaryContingency": "Dharura, namba ya ufikiaji {numero}",
-    "receiverLine": "Mpokeaji: NIT {nit}, {name}",
+    "receiverLine": "Mpokeaji: {idType} {nit}, {name}",
     "correctReceiver": "Rekebisha NIT",
     "correctReceiverHint": "Ankara ya sasa inabatilishwa na mpya inatolewa kwa NIT hii.",
     "correctReceiverSubmit": "Batilisha na utoe upya",

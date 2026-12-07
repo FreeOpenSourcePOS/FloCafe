@@ -4578,7 +4578,7 @@
     "statusLabel": "Rasidin lantarki",
     "billSummaryCertified": "Rasidi {serie}-{numero}",
     "billSummaryContingency": "Gaggawa, lambar shiga {numero}",
-    "receiverLine": "Mai karɓa: NIT {nit}, {name}",
+    "receiverLine": "Mai karɓa: {idType} {nit}, {name}",
     "correctReceiver": "Gyara NIT",
     "correctReceiverHint": "Za a soke rasidin yanzu kuma a bayar da sabo don wannan NIT.",
     "correctReceiverSubmit": "Soke ka sake bayarwa",

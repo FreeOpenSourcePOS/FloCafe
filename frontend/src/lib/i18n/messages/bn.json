@@ -4578,7 +4578,7 @@
     "statusLabel": "ইলেকট্রনিক ইনভয়েস",
     "billSummaryCertified": "ইনভয়েস {serie}-{numero}",
     "billSummaryContingency": "জরুরি মোড, অ্যাক্সেস নম্বর {numero}",
-    "receiverLine": "প্রাপক: NIT {nit}, {name}",
+    "receiverLine": "প্রাপক: {idType} {nit}, {name}",
     "correctReceiver": "NIT ঠিক করুন",
     "correctReceiverHint": "বর্তমান ইনভয়েস বাতিল হয় এবং এই NIT-এর জন্য নতুন ইস্যু হয়।",
     "correctReceiverSubmit": "বাতিল করে আবার ইস্যু করুন",

@@ -1,5 +1,6 @@
 'use client';
 
+import { isCui } from '@shared/fel-receiver';
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import toast from 'react-hot-toast';
@@ -149,7 +150,11 @@ function FelBillRow({ bill, canCorrect }: { bill: Bill; canCorrect: boolean }) {
           {summary && <p className="text-muted-foreground">{summary}</p>}
           {view.receptorNit && (
             <p className="text-muted-foreground">
-              {tFel('receiverLine', { nit: view.receptorNit, name: view.receptorNombre ?? '' })}
+              {tFel('receiverLine', {
+                idType: isCui(view.receptorNit ?? '') ? 'CUI' : 'NIT',
+                nit: view.receptorNit,
+                name: view.receptorNombre ?? '',
+              })}
             </p>
           )}
           {view.lastError && view.status !== 'certified' && (

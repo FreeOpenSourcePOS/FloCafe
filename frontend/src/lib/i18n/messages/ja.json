@@ -4578,7 +4578,7 @@
     "statusLabel": "電子請求書",
     "billSummaryCertified": "請求書 {serie}-{numero}",
     "billSummaryContingency": "緊急モード、アクセス番号 {numero}",
-    "receiverLine": "受取人: NIT {nit}、{name}",
+    "receiverLine": "受取人: {idType} {nit}、{name}",
     "correctReceiver": "NITを修正",
     "correctReceiverHint": "現在の請求書は取り消され、このNITで新しい請求書が発行されます。",
     "correctReceiverSubmit": "取り消して再発行",

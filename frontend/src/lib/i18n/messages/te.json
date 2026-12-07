@@ -4578,7 +4578,7 @@
     "statusLabel": "ఎలక్ట్రానిక్ ఇన్వాయిస్",
     "billSummaryCertified": "ఇన్వాయిస్ {serie}-{numero}",
     "billSummaryContingency": "అత్యవసర మోడ్, యాక్సెస్ సంఖ్య {numero}",
-    "receiverLine": "స్వీకర్త: NIT {nit}, {name}",
+    "receiverLine": "స్వీకర్త: {idType} {nit}, {name}",
     "correctReceiver": "NIT సరిచేయండి",
     "correctReceiverHint": "ప్రస్తుత ఇన్వాయిస్ రద్దవుతుంది, ఈ NIT కోసం కొత్తది జారీ అవుతుంది.",
     "correctReceiverSubmit": "రద్దు చేసి మళ్లీ జారీ చేయండి",

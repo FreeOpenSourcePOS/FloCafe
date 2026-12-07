@@ -4567,6 +4567,7 @@
     "rejectedBody": "顧客のNITを修正して再試行してください。Consumidor Final の場合は空欄のままにします。",
     "nitNeededTitle": "お客様の NIT を確認してください",
     "nitNeededBody": "請求書はまだ認証機関に送信されていません。NIT を入力して再試行してください。",
+    "cuiNotFoundHint": "Ainnova はこの CUI（DPI）を SAT で確認できませんでした。13 桁を確認するか、NIT または Consumidor Final で請求してください。",
     "reviewTitle": "この請求書はマネージャーの確認が必要です",
     "reviewBody": "伝票を有効な請求書にできませんでした。マネージャーが設定で確認できます。",
     "voidingTitle": "この請求書は取消処理中です",

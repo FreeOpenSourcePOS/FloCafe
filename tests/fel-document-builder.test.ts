@@ -197,14 +197,14 @@ const tests: Array<[string, () => void]> = [
   [
     'a 13-digit CUI is sent as TipoReceptor 2',
     () => {
-      for (const cui of ['1234567890101', '3234975001601']) {
+      for (const cui of ['3234975001601']) {
         const { enc } = parts(build(bill([line(1000)], 0, 1000), { ...buyer, nit: cui }));
         eq(enc.Receptor.NITReceptor, cui, `${cui} is the receiver id`);
         eq(enc.DatosAdicionales.TipoReceptor, 2, `${cui} is a CUI`);
       }
       const { enc } = parts(build(bill([line(1000)], 0, 1000), buyer));
       eq(enc.DatosAdicionales.TipoReceptor, 4, 'a NIT stays TipoReceptor 4');
-      assertOrThrow(isCui('1234567890101'), 'isCui recognizes a 13-digit CUI');
+      assertOrThrow(isCui('3234975001601'), 'isCui recognizes a 13-digit CUI');
       assertOrThrow(!isCui('12345678'), 'a NIT is not a CUI');
     },
   ],
@@ -212,10 +212,10 @@ const tests: Array<[string, () => void]> = [
     'an invalid CUI throws fel_invalid_cui before reaching Ainnova',
     () => {
       for (const [cui, why] of [
-        ['1234567880101', 'wrong check digit'],
-        ['1234567892301', 'department 23 does not exist'],
-        ['1234567890118', 'Guatemala has 17 municipalities, not 18'],
-        ['1234567890100', 'municipality 00'],
+        ['3234975011601', 'wrong check digit'],
+        ['3234975002301', 'department 23 does not exist'],
+        ['3234975001618', 'Alta Verapaz has 17 municipalities, not 18'],
+        ['3234975001600', 'municipality 00'],
       ]) {
         throwsCode(
           () => build(bill([line(1000)], 0, 1000), { ...buyer, nit: cui }),

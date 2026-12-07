@@ -68,6 +68,43 @@ const tenant = { business_name: 'Cafe', currency: 'GTQ', country: 'GT' };
 const t = (key: string) => key;
 
 async function main(): Promise<void> {
+  // A print window reserved on the click must not stay empty in front of the FEL dialog.
+  {
+    const fakeWindow = () => ({
+      closed: false,
+      close() {
+        this.closed = true;
+      },
+    });
+    felView = view({ status: 'certified', documentId: 1, serie: 'S', autorizacion: 'A' });
+    const kept = fakeWindow();
+    const quick = await fel.withReservedPrintWindow(kept, () =>
+      fel.ensureFelBeforePrint({ ...paidBill, id: 51, fel: null }),
+    );
+    assertOrThrow(quick.result.proceed, 'a certified bill prints');
+    assertOrThrow(
+      quick.printWindow === kept && !kept.closed,
+      'no dialog keeps the reserved window',
+    );
+
+    const detachHost = fel.useFelPromptStore.getState().attachHost();
+    felView = view({ status: 'rejected', documentId: 1, lastError: 'XML INVALIDO' });
+    const covered = fakeWindow();
+    const pending = fel.withReservedPrintWindow(covered, () =>
+      fel.ensureFelBeforePrint({ ...paidBill, id: 52, fel: null }),
+    );
+    for (let i = 0; i < 20 && fel.useFelPromptStore.getState().queue.length === 0; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    const [open] = fel.useFelPromptStore.getState().queue;
+    assertOrThrow(Boolean(open), 'the rejected bill opens the certification dialog');
+    assertOrThrow(covered.closed, 'the empty reserved window closes when the dialog opens');
+    fel.useFelPromptStore.getState().settle(open.id, { bill: paidBill, proceed: true });
+    const afterDialog = await pending;
+    assertEqualOrThrow(afterDialog.printWindow, undefined, 'printing opens a fresh window');
+    detachHost();
+  }
+
   // From Q2,500 (tip excluded) a sale invoiced here needs a NIT before checkout.
   assertEqualOrThrow(fel.felInvoiceableAmount(2600, 150), 2450, 'tip is not invoiced');
   assertOrThrow(fel.felNitMissing(true, false, '', 2500), 'Q2,500 with no NIT is blocked');

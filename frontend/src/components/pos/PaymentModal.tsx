@@ -97,6 +97,7 @@ import {
   felInvoiceableAmount,
   felNitMissing,
   ensureFelBeforePrint,
+  withReservedPrintWindow,
   felCheckoutIntent,
   useFelEnabled,
   useFelErrorMessage,
@@ -2278,15 +2279,15 @@ export default function PaymentModal({
         await onPrintBill(targetBill, reservedWindow, felIntent);
         return;
       }
-      const fel = currentTenant ? await ensureFelBeforePrint(targetBill, felIntent) : null;
+      const { result: fel, printWindow } = await withReservedPrintWindow(reservedWindow, () =>
+        currentTenant ? ensureFelBeforePrint(targetBill, felIntent) : Promise.resolve(null),
+      );
       if (!currentTenant || !fel?.proceed) {
         if (reservedWindow && !reservedWindow.closed) reservedWindow.close();
         return;
       }
       const { usePrinterStore } = await import('@/hooks/usePrinter');
-      await usePrinterStore
-        .getState()
-        .printBill(fel.bill, currentTenant, undefined, reservedWindow);
+      await usePrinterStore.getState().printBill(fel.bill, currentTenant, undefined, printWindow);
     } catch {
       toast.error(tOrders('printReceiptFailed'));
     } finally {

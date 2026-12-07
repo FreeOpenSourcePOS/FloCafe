@@ -4567,6 +4567,7 @@
     "rejectedBody": "Itama ang NIT ng customer at subukang muli. Iwanang walang laman para sa Consumidor Final.",
     "nitNeededTitle": "Suriin ang NIT ng customer",
     "nitNeededBody": "Hindi pa naipapadala ang invoice sa certifier. Ilagay ang NIT at subukang muli.",
+    "cuiNotFoundHint": "Hindi ma-validate ng Ainnova ang CUI (DPI) na ito sa SAT. Suriin ang 13 digit, o mag-invoice gamit ang NIT o bilang Consumidor Final.",
     "reviewTitle": "Kailangang suriin ng manager ang invoice na ito",
     "reviewBody": "Hindi magawang wastong invoice ang bill. Maaaring suriin ito ng manager sa Mga Setting.",
     "voidingTitle": "Kinakansela ang invoice na ito",

@@ -56,6 +56,7 @@ import {
   felInvoiceableAmount,
   felNitMissing,
   ensureFelBeforePrint,
+  withReservedPrintWindow,
   felCheckoutIntent,
   useFelEnabled,
   type FelIntent,
@@ -926,15 +927,16 @@ export default function PrepaidCheckoutModal({
         await onPrintBill(success.bill, reservedWindow, intent);
         return;
       }
-      const fel = currentTenant ? await ensureFelBeforePrint(success.bill, intent) : null;
+      const bill = success.bill;
+      const { result: fel, printWindow } = await withReservedPrintWindow(reservedWindow, () =>
+        currentTenant ? ensureFelBeforePrint(bill, intent) : Promise.resolve(null),
+      );
       if (!currentTenant || !fel?.proceed) {
         if (reservedWindow && !reservedWindow.closed) reservedWindow.close();
         return;
       }
       const { usePrinterStore } = await import('@/hooks/usePrinter');
-      await usePrinterStore
-        .getState()
-        .printBill(fel.bill, currentTenant, undefined, reservedWindow);
+      await usePrinterStore.getState().printBill(fel.bill, currentTenant, undefined, printWindow);
       toast.success(tOrders('printReceipt'));
     } catch {
       toast.error(tOrders('printReceiptFailed'));

@@ -4567,6 +4567,7 @@
     "rejectedBody": "Sửa NIT của khách rồi thử lại. Để trống cho Consumidor Final.",
     "nitNeededTitle": "Kiểm tra NIT của khách hàng",
     "nitNeededBody": "Hóa đơn chưa được gửi đến đơn vị chứng nhận. Nhập NIT và thử lại.",
+    "cuiNotFoundHint": "Ainnova không thể xác minh CUI (DPI) này với SAT. Kiểm tra 13 chữ số, hoặc lập hóa đơn bằng NIT hoặc cho Consumidor Final.",
     "reviewTitle": "Hóa đơn này cần quản lý xem xét",
     "reviewBody": "Không thể chuyển hóa đơn thành hóa đơn điện tử hợp lệ. Quản lý có thể xem xét trong Cài đặt.",
     "voidingTitle": "Hóa đơn này đang được hủy",

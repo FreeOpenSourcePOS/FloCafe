@@ -4567,6 +4567,7 @@
     "rejectedBody": "Correct the customer's NIT and retry. Leave it empty for Consumidor Final.",
     "nitNeededTitle": "Check the customer's NIT",
     "nitNeededBody": "The invoice has not been sent to the certifier yet. Enter the NIT and retry.",
+    "cuiNotFoundHint": "Ainnova could not validate this CUI (DPI) with SAT. Check the 13 digits, or charge with a NIT or as Consumidor Final.",
     "reviewTitle": "This invoice needs a manager's review",
     "reviewBody": "The bill could not be turned into a valid invoice. A manager can review it in Settings.",
     "voidingTitle": "This invoice is being voided",

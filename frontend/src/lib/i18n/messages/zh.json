@@ -4567,6 +4567,7 @@
     "rejectedBody": "请更正客户 NIT 后重试。留空表示 Consumidor Final。",
     "nitNeededTitle": "请检查客户的 NIT",
     "nitNeededBody": "发票尚未发送至认证机构。请输入 NIT 后重试。",
+    "cuiNotFoundHint": "Ainnova 无法向 SAT 验证此 CUI（DPI）。请检查 13 位数字，或改用 NIT 或以 Consumidor Final 开具。",
     "reviewTitle": "此发票需要经理审核",
     "reviewBody": "无法将账单转换为有效发票。经理可在设置中审核。",
     "voidingTitle": "此发票正在作废",

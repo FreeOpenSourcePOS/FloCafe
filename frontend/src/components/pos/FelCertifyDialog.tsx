@@ -59,6 +59,11 @@ export default function FelCertifyDialog() {
   );
 }
 
+/** Ainnova answers a CUI that SAT does not know with a generic "XML INVALIDO" error. */
+function isCuiNotFound(nit: string, message: string | null): boolean {
+  return /^\d{13}$/.test(nit.trim()) && Boolean(message?.includes('XML INVALIDO'));
+}
+
 function initialNit(view: FelBillView, receptor: string | null): string {
   const nit = receptor ?? view.receptorNit ?? '';
   return nit.toUpperCase() === 'CF' ? '' : nit;
@@ -275,6 +280,11 @@ function FelCertifyPrompt({
             <p className="text-sm text-muted-foreground">
               {tFel(localNit ? 'nitNeededBody' : 'rejectedBody')}
             </p>
+            {!localNit && isCuiNotFound(nit, message) && (
+              <p data-testid="fel-cui-not-found" className="text-sm font-medium text-foreground">
+                {tFel('cuiNotFoundHint')}
+              </p>
+            )}
           </div>
         )}
 

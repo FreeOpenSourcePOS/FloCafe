@@ -73,7 +73,12 @@ import {
 } from '@/lib/api';
 import { getCurrencySymbol, getCountryByCode } from '@/lib/countries';
 import { resolveScannedProduct } from '@/lib/scale-barcode';
-import { FEL_INVOICE_HERE, ensureFelForPrint, type FelIntent } from '@/lib/fel';
+import {
+  FEL_INVOICE_HERE,
+  ensureFelForPrint,
+  withReservedPrintWindow,
+  type FelIntent,
+} from '@/lib/fel';
 import { productNeedsCustomizer, scannedVariantNeedsCustomizer } from '@/lib/product-variants';
 import { fractionalQuantityStep, roundToQuantityPrecision } from '@/lib/utils';
 import {
@@ -1467,7 +1472,9 @@ export default function POSPage() {
       closeReservedWindow();
       return;
     }
-    const fel = await ensureFelForPrint(target, felIntent);
+    const { result: fel, printWindow } = await withReservedPrintWindow(reservedWindow, () =>
+      ensureFelForPrint(target, felIntent),
+    );
     if (!fel.proceed || !checkSessionCurrent(origin) || (!force && !autoPrintBill)) {
       closeReservedWindow();
       return;
@@ -1476,8 +1483,8 @@ export default function POSPage() {
 
     try {
       const printWarnings = Array.isArray(bill)
-        ? await printBills(bill, currentTenant, undefined, reservedWindow)
-        : await printBill(bill, currentTenant, undefined, reservedWindow);
+        ? await printBills(bill, currentTenant, undefined, printWindow)
+        : await printBill(bill, currentTenant, undefined, printWindow);
       showPrintWarningsToast(printWarnings);
     } catch (err) {
       if (isPrintCancelledOnTenantChangeError(err)) return;

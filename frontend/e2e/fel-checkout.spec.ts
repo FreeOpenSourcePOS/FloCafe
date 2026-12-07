@@ -623,6 +623,33 @@ test.describe('FEL checkout', () => {
     await expect(page.getByRole('button', { name: /^Pay / })).toBeEnabled();
   });
 
+  test('a CUI unknown to SAT explains the generic Ainnova error', async ({ page, request }) => {
+    const order = await createOrder(request, productId, 'FEL CUI unknown to SAT');
+    await simulateFel(page, true);
+    const ainnovaMessage = 'ERROR: XML INVALIDO No Valida Genera Documento';
+    felEndpoint(page, 'certify', [
+      felView({
+        status: 'rejected',
+        documentId: 1,
+        receptorNit: '3234975001601',
+        lastError: ainnovaMessage,
+      }),
+    ]);
+
+    await login(page);
+    await openCheckout(page, order.order_number);
+    await page.getByTestId('fel-nit-input').fill('3234975001601');
+    await payInCash(page);
+
+    const dialog = page.getByTestId('fel-certify-dialog');
+    await expect(dialog).toHaveAttribute('data-phase', 'rejected');
+    await expect(dialog.getByTestId('fel-error')).toHaveText(ainnovaMessage);
+    await expect(dialog.getByTestId('fel-cui-not-found')).toContainText(
+      'could not validate this CUI',
+    );
+    expect(await printedTickets(page), 'nothing prints for a rejected invoice').toEqual([]);
+  });
+
   test('a NIT hold asks for the NIT instead of a manager review', async ({ page, request }) => {
     const order = await createOrder(request, productId, 'FEL NIT hold');
     await simulateFel(page, true);

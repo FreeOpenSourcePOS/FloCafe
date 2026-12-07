@@ -4567,6 +4567,7 @@
     "rejectedBody": "고객 NIT를 수정하고 다시 시도하세요. Consumidor Final이면 비워 두세요.",
     "nitNeededTitle": "고객 NIT를 확인하세요",
     "nitNeededBody": "청구서가 아직 인증 기관에 전송되지 않았습니다. NIT를 입력하고 다시 시도하세요.",
+    "cuiNotFoundHint": "Ainnova가 이 CUI(DPI)를 SAT에서 확인하지 못했습니다. 13자리를 확인하거나 NIT 또는 Consumidor Final로 청구하세요.",
     "reviewTitle": "이 인보이스는 매니저 검토가 필요합니다",
     "reviewBody": "계산서를 유효한 인보이스로 만들 수 없습니다. 매니저가 설정에서 검토할 수 있습니다.",
     "voidingTitle": "이 청구서를 취소하는 중입니다",

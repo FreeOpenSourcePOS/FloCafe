@@ -239,12 +239,37 @@ async function readFelView(bill: Bill): Promise<FelLookup> {
   return { kind: 'unknown' };
 }
 
+const promptListeners = new Set<() => void>();
+
+/**
+ * Runs `check` holding a print window reserved on the click. If a certification dialog opens, the
+ * empty window is closed so it does not cover the dialog; the result says which window to print in
+ * (`undefined` lets the printer open a fresh one).
+ */
+export async function withReservedPrintWindow<T>(
+  reserved: Window | null | undefined,
+  check: () => Promise<T>,
+): Promise<{ result: T; printWindow: Window | null | undefined }> {
+  if (!reserved) return { result: await check(), printWindow: reserved };
+  const closeReserved = () => {
+    if (!reserved.closed) reserved.close();
+  };
+  promptListeners.add(closeReserved);
+  try {
+    const result = await check();
+    return { result, printWindow: reserved.closed ? undefined : reserved };
+  } finally {
+    promptListeners.delete(closeReserved);
+  }
+}
+
 function prompt(bill: Bill, view: FelBillView, receptor: string | null, seed: FelPromptSeed) {
   // Without a dialog host the bill cannot be certified here, so nothing is printed.
   if (useFelPromptStore.getState().hosts === 0) {
     console.warn('[FEL] No certification dialog is mounted; nothing was printed or sent.');
     return Promise.resolve<FelPrintCheck>({ bill: { ...bill, fel: view }, proceed: false });
   }
+  for (const listener of [...promptListeners]) listener();
   return new Promise<FelPrintCheck>((resolve) => {
     useFelPromptStore
       .getState()

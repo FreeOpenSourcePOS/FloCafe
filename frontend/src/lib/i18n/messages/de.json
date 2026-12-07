@@ -4567,6 +4567,7 @@
     "rejectedBody": "Korrigieren Sie die NIT des Kunden und versuchen Sie es erneut. Leer lassen für Consumidor Final.",
     "nitNeededTitle": "NIT des Kunden prüfen",
     "nitNeededBody": "Die Rechnung wurde noch nicht an den Zertifizierer gesendet. Geben Sie die NIT ein und versuchen Sie es erneut.",
+    "cuiNotFoundHint": "Ainnova konnte diese CUI (DPI) bei der SAT nicht prüfen. Prüfen Sie die 13 Ziffern oder rechnen Sie mit NIT oder als Consumidor Final ab.",
     "reviewTitle": "Diese Rechnung muss von einer Führungskraft geprüft werden",
     "reviewBody": "Aus der Rechnung konnte keine gültige E-Rechnung erstellt werden. Eine Führungskraft kann sie in den Einstellungen prüfen.",
     "voidingTitle": "Diese Rechnung wird storniert",

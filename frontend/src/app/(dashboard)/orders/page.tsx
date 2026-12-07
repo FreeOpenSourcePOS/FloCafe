@@ -28,6 +28,7 @@ import {
   FEL_INVOICE_HERE,
   certifyPaidBill,
   ensureFelBeforePrint,
+  withReservedPrintWindow,
   useFelErrorMessage,
   type FelIntent,
 } from '@/lib/fel';
@@ -1583,9 +1584,9 @@ export default function OrdersPage() {
         toast.error(tOrders('billNotFound'));
         return;
       }
-      const fel = await ensureFelBeforePrint(
-        preferChildScopedBill(rawBill, order ?? options?.fallbackBill?.order),
-        options?.felIntent,
+      const scopedBill = preferChildScopedBill(rawBill, order ?? options?.fallbackBill?.order);
+      const { result: fel, printWindow } = await withReservedPrintWindow(reservedWindow, () =>
+        ensureFelBeforePrint(scopedBill, options?.felIntent),
       );
       if (!fel.proceed || (useAuthStore.getState().currentTenant?.id ?? null) !== tenantIdAtStart) {
         return;
@@ -1606,7 +1607,7 @@ export default function OrdersPage() {
           calendar: startTenant?.calendar,
         },
         { isReprint },
-        reservedWindow,
+        printWindow,
       );
       if ((useAuthStore.getState().currentTenant?.id ?? null) !== tenantIdAtStart) {
         return;

@@ -4567,6 +4567,7 @@
     "rejectedBody": "Bènèrké NIT pelanggan banjur coba maneh. Kosongaké kanggo Consumidor Final.",
     "nitNeededTitle": "Priksa NIT pelanggan",
     "nitNeededBody": "Faktur durung dikirim menyang sertifikator. Lebokna NIT banjur jajal maneh.",
+    "cuiNotFoundHint": "Ainnova ora bisa validasi CUI (DPI) iki menyang SAT. Priksa 13 digit, utawa tagih nganggo NIT utawa minangka Consumidor Final.",
     "reviewTitle": "Faktur iki kudu dipriksa manajer",
     "reviewBody": "Tagihan ora bisa diowahi dadi faktur sing sah. Manajer bisa mriksa ing Setelan.",
     "voidingTitle": "Faktur iki lagi dibatalake",

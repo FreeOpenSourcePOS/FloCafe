@@ -4567,6 +4567,7 @@
     "rejectedBody": "Corrija o NIT do cliente e tente novamente. Deixe vazio para Consumidor Final.",
     "nitNeededTitle": "Verifique o NIT do cliente",
     "nitNeededBody": "A fatura ainda não foi enviada ao certificador. Informe o NIT e tente novamente.",
+    "cuiNotFoundHint": "A Ainnova não conseguiu validar este CUI (DPI) na SAT. Confira os 13 dígitos, ou fature com NIT ou como Consumidor Final.",
     "reviewTitle": "Esta fatura precisa de revisão do gerente",
     "reviewBody": "Não foi possível transformar a conta em uma fatura válida. Um gerente pode revisá-la em Configurações.",
     "voidingTitle": "Esta fatura está sendo anulada",

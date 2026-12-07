@@ -4567,6 +4567,7 @@
     "rejectedBody": "Müşterinin NIT numarasını düzeltip yeniden deneyin. Consumidor Final için boş bırakın.",
     "nitNeededTitle": "Müşterinin NIT numarasını kontrol edin",
     "nitNeededBody": "Fatura henüz onaylayıcıya gönderilmedi. NIT'i girip yeniden deneyin.",
+    "cuiNotFoundHint": "Ainnova bu CUI (DPI) numarasını SAT ile doğrulayamadı. 13 haneyi kontrol edin veya NIT ile ya da Consumidor Final olarak faturalayın.",
     "reviewTitle": "Bu fatura bir yöneticinin incelemesini gerektiriyor",
     "reviewBody": "Hesap geçerli bir faturaya dönüştürülemedi. Bir yönetici bunu Ayarlar'da inceleyebilir.",
     "voidingTitle": "Bu fatura iptal ediliyor",

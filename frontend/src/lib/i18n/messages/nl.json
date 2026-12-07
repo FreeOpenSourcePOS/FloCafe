@@ -4567,6 +4567,7 @@
     "rejectedBody": "Corrigeer het NIT van de klant en probeer opnieuw. Laat leeg voor Consumidor Final.",
     "nitNeededTitle": "Controleer het NIT van de klant",
     "nitNeededBody": "De factuur is nog niet naar de certificeerder verzonden. Voer het NIT in en probeer het opnieuw.",
+    "cuiNotFoundHint": "Ainnova kon deze CUI (DPI) niet bij de SAT valideren. Controleer de 13 cijfers, of factureer met een NIT of als Consumidor Final.",
     "reviewTitle": "Deze factuur moet door een manager worden beoordeeld",
     "reviewBody": "De rekening kon niet worden omgezet in een geldige factuur. Een manager kan haar beoordelen in Instellingen.",
     "voidingTitle": "Deze factuur wordt geannuleerd",

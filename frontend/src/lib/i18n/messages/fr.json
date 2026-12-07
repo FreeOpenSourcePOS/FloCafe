@@ -4567,6 +4567,7 @@
     "rejectedBody": "Corrigez le NIT du client et réessayez. Laissez-le vide pour Consumidor Final.",
     "nitNeededTitle": "Vérifiez le NIT du client",
     "nitNeededBody": "La facture n'a pas encore été envoyée au certificateur. Saisissez le NIT et réessayez.",
+    "cuiNotFoundHint": "Ainnova n'a pas pu valider ce CUI (DPI) auprès de la SAT. Vérifiez les 13 chiffres, ou facturez avec un NIT ou en Consumidor Final.",
     "reviewTitle": "Cette facture doit être vérifiée par un responsable",
     "reviewBody": "L’addition n’a pas pu devenir une facture valide. Un responsable peut la vérifier dans Paramètres.",
     "voidingTitle": "Cette facture est en cours d'annulation",

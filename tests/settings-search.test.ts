@@ -595,6 +595,7 @@ function createSettingsPageMockContext(options: {
     name: string;
     loader: () => Promise<unknown>;
     ssr?: boolean;
+    loading?: () => any;
     hasLoading: boolean;
     invokedCount: number;
   }> = [];
@@ -763,14 +764,33 @@ function createSettingsPageMockContext(options: {
             name,
             loader,
             ssr: dynOpts?.ssr,
+            loading: dynOpts?.loading,
             hasLoading: typeof dynOpts?.loading === 'function',
             invokedCount: 0,
           };
           dynamicRegistrations.push(entry);
           return function DynamicStubWrapper() {
             entry.invokedCount += 1;
-            const loadPromise = Promise.resolve(loader()).catch(() => {});
+            const loadPromise = Promise.resolve(loader()).then((resolved) => {
+              const component =
+                resolved && typeof resolved === 'object' && 'default' in resolved
+                  ? (resolved as { default: unknown }).default
+                  : resolved;
+              assert.equal(
+                typeof component,
+                'function',
+                `Dynamic loader for ${entry.name} must resolve to a valid component`,
+              );
+              return component;
+            });
             pendingDynamicLoads.push(loadPromise);
+            if (typeof entry.loading === 'function') {
+              return harness.hooksReact.createElement(
+                'div',
+                { 'data-dynamic-mounted': entry.name },
+                entry.loading(),
+              );
+            }
             return harness.hooksReact.createElement('div', { 'data-dynamic-mounted': entry.name });
           };
         },
@@ -868,9 +888,8 @@ function createSettingsPageMockContext(options: {
 }
 
 async function testLazyLoadingContract() {
-  // Oracle: P8 lazy-loading contract — default /settings renders GeneralSettingsTab without
-  // invoking any non-default tab or dialog loader (including PrintersSettingsTab despite forceMount);
-  // activating tabs invokes only their loaders and preserves PrintersSettingsTab across switches.
+  // Default /settings must eagerly render Store Details without loading non-default tab or dialog
+  // chunks, including the force-mounted printers tab until visited.
   await withMockEnv(async () => {
     const { fakeWindow, fakeDocument } = createBaseDomEnv();
     (globalThis as any).window = fakeWindow;
@@ -892,9 +911,14 @@ async function testLazyLoadingContract() {
     }
     const whatsappReg = ctx.dynamicRegistrations.find((r) => r.name === 'WhatsAppEnableCard');
     assert.equal(
-      whatsappReg?.hasLoading,
-      true,
-      'WhatsAppEnableCard lazy tab chunk must render SettingsTabSkeleton while loading',
+      typeof whatsappReg?.loading,
+      'function',
+      'WhatsAppEnableCard lazy tab chunk must supply a loading component',
+    );
+    const loadingMarkup = renderToStaticMarkup(whatsappReg!.loading!());
+    assert.ok(
+      loadingMarkup.includes('data-settings-tab-skeleton="true"'),
+      'Lazy Settings tab loading callback must render SettingsTabSkeleton marker',
     );
 
     const initialTree = harness.render(ctx.SettingsPage, {});
@@ -1568,9 +1592,8 @@ async function testExtractedTabsRenderCatalogAnchors() {
 }
 
 async function testSearchHighlightWaitsForLazyChunkLoad() {
-  // Regression test for search-highlight-races-lazy-chunk-load:
-  // SettingsTabSkeleton marks active lazy chunk loading so tryHighlight does not consume
-  // post-mount primary-vs-fallback or timeout attempts while the chunk is still loading.
+  // Search highlighting must keep waiting while SettingsTabSkeleton is mounted so slow lazy chunks
+  // neither time out nor fall back prematurely before primary anchors mount.
   await withMockEnv(async () => {
     const timers = new Map<number, () => void>();
     let nextTimerId = 1;
@@ -1683,10 +1706,10 @@ async function testSearchHighlightWaitsForLazyChunkLoad() {
     assert.ok(betaOption, 'Beta channel search option rendered');
     betaOption.props.onClick();
 
-    // Render on updates tab while chunk skeleton stays mounted for 40 ticks (2000ms > 1500ms timeout)
+    // Render on updates tab while chunk skeleton stays mounted for 130 ticks (6500ms > 6000ms)
     harness.render(ctx.SettingsPage, {});
     await ctx.flushDynamicLoads();
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 130; i++) {
       assert.ok(timers.size > 0, `Highlight poller must stay active during chunk load tick ${i}`);
       runOneTick();
     }
@@ -1727,8 +1750,8 @@ async function testSearchHighlightWaitsForLazyChunkLoad() {
 }
 
 async function testUnmountSafeSettingsPersistence() {
-  // Regression test for unmounted-tab-ref-reset-rollback-race in AppearanceSettingsTab
-  // and PosWorkflowSettingsTab across Radix TabsContent unmount/remount cycles.
+  // Tab-extracted persistence must preserve in-flight guards and ignore stale responses from
+  // unmounted tabs across Radix unmount/remount cycles.
   await withMockEnv(async () => {
     const { fakeWindow, fakeDocument } = createBaseDomEnv();
     (globalThis as any).window = fakeWindow;
@@ -1964,18 +1987,41 @@ async function testUnmountSafeSettingsPersistence() {
         el.type === 'button' && el.props?.role === 'radio' && el.props?.['aria-checked'] === false,
     )[1];
     assert.ok(systemBtn, 'System theme radio button rendered on remount');
+    assert.equal(
+      systemBtn.props.disabled,
+      true,
+      'Theme radio buttons must remain disabled across remount while a prior theme PUT is in flight',
+    );
     systemBtn.props.onClick();
+    assert.equal(
+      pendingThemePuts.length,
+      1,
+      'Clicking another theme while a pre-remount PUT is pending must not send an overlapping PUT',
+    );
+    assert.equal(currentThemeMode, 'light');
+
+    pendingThemePuts[0].resolve();
+    await flushMicrotasks();
+
+    const settledTree = appearanceHarness3.render(AppearanceSettingsTab, {
+      isAdmin: true,
+      tenantId: 1,
+    });
+    const enabledSystemBtn = collectElements(
+      settledTree,
+      (el) =>
+        el.type === 'button' && el.props?.role === 'radio' && el.props?.['aria-checked'] === false,
+    )[1];
+    assert.equal(
+      enabledSystemBtn.props.disabled,
+      false,
+      'Theme radio buttons re-enable once the pending PUT settles',
+    );
+    enabledSystemBtn.props.onClick();
     assert.equal(currentThemeMode, 'system');
     assert.equal(pendingThemePuts.length, 2);
-
     pendingThemePuts[1].resolve();
-    pendingThemePuts[0].reject(new Error('stale theme PUT failed'));
     await flushMicrotasks();
-    assert.equal(
-      currentThemeMode,
-      'system',
-      'Stale failed theme PUT from before remount must not overwrite newer theme choice',
-    );
 
     // Returning to Appearance on the same tenant after another terminal changed theme_mode
     // must hydrate the fresh server value (component-local userTouched resets on remount).
@@ -2114,11 +2160,686 @@ async function testUnmountSafeSettingsPersistence() {
   });
 }
 
+async function testKitchenStationsRemountPendingSaveGuard() {
+  // Pending station creation must survive dialog dismiss and tab remount so a second POST cannot
+  // create a duplicate station while the first request is still in flight.
+  await withMockEnv(async () => {
+    const { fakeWindow, fakeDocument } = createBaseDomEnv();
+    (globalThis as any).window = fakeWindow;
+    (globalThis as any).document = fakeDocument;
+
+    const pendingStationPosts: Array<{
+      resolve: (val: any) => void;
+      reject: (err: Error) => void;
+    }> = [];
+    const stableT = (key: string) => key;
+    const toastFn = Object.assign(() => {}, { success: () => {}, error: () => {} });
+    let activeHarness = createStatefulHarness();
+    const delegatingReact = {
+      ...RealReact,
+      createElement: RealReact.createElement,
+      Fragment: RealReact.Fragment,
+      useId: () => activeHarness.hooksReact.useId(),
+      useDebugValue: () => {},
+      useSyncExternalStore: (subscribe: any, getSnapshot: any) =>
+        activeHarness.hooksReact.useSyncExternalStore(subscribe, getSnapshot),
+      useState: (initial: any) => activeHarness.hooksReact.useState(initial),
+      useRef: (initial: any) => activeHarness.hooksReact.useRef(initial),
+      useCallback: (fn: any, deps?: unknown[]) => activeHarness.hooksReact.useCallback(fn, deps),
+      useMemo: (factory: any, deps?: unknown[]) => activeHarness.hooksReact.useMemo(factory, deps),
+      useEffect: (fn: any, deps?: unknown[]) => activeHarness.hooksReact.useEffect(fn, deps),
+      useLayoutEffect: (fn: any, deps?: unknown[]) =>
+        activeHarness.hooksReact.useLayoutEffect(fn, deps),
+    };
+    const StubDiv = ({ children, ...rest }: any) => RealReact.createElement('div', rest, children);
+    const StubButton = ({ children, ...rest }: any) =>
+      RealReact.createElement('button', rest, children);
+
+    installFrontendResolveHook();
+    Module._load = function (request: string, parent: any, isMain: boolean) {
+      if (request === 'react') return delegatingReact;
+      if (request === 'react/jsx-runtime') return RealJsxRuntime;
+      if (request === 'use-intl') return { useTranslations: () => stableT };
+      if (request === 'lucide-react') return new Proxy({}, { get: () => () => null });
+      if (request === 'react-hot-toast')
+        return { __esModule: true, default: toastFn, toast: toastFn };
+      if (request === '@/components/ui/button') return { Button: StubButton };
+      if (request === '@/components/ui/dialog') {
+        return {
+          Dialog: ({ open, children }: any) => (open ? StubDiv({ children }) : null),
+          DialogContent: StubDiv,
+          DialogDescription: StubDiv,
+          DialogFooter: StubDiv,
+          DialogHeader: StubDiv,
+          DialogTitle: StubDiv,
+        };
+      }
+      if (request === '@/components/removal/ArchivedButton') return { ArchivedButton: () => null };
+      if (request === '@/components/removal/RemovalDialog') return { RemovalDialog: () => null };
+      if (request === '@/lib/api') {
+        return {
+          __esModule: true,
+          default: {
+            post: (url: string) => {
+              if (url === '/kitchen-stations') {
+                return new Promise((resolve, reject) => {
+                  pendingStationPosts.push({ resolve, reject });
+                });
+              }
+              return Promise.resolve({ data: {} });
+            },
+            put: async () => ({ data: {} }),
+            get: async () => ({ data: {} }),
+          },
+        };
+      }
+      return originalLoad.apply(this, [request, parent, isMain]);
+    };
+
+    const ksPath = path.resolve(
+      ROOT,
+      'frontend/src/components/settings/KitchenStationsSettingsTab.tsx',
+    );
+    delete require.cache[ksPath];
+    const { KitchenStationsSettingsTab } = require(ksPath);
+
+    const baseProps = {
+      canManageKitchenStations: true,
+      stations: [],
+      stationCategories: [],
+      stationStaff: [],
+      stationUsersByStation: {},
+      setStationUsersByStation: () => {},
+      hwPrinters: [],
+      kdsEnabledSetting: false,
+      kdsSettingTenantId: 1,
+      currentTenantId: 1,
+      onFetchStations: async () => true,
+      onFetchStationUsers: async () => {},
+    };
+
+    const openAndFill = (harness: ReturnType<typeof createStatefulHarness>) => {
+      const tree1 = harness.render(KitchenStationsSettingsTab, baseProps);
+      const addBtn = collectElements(
+        tree1,
+        (el) => el.type === 'button' && renderToStaticMarkup(el).includes('addStation'),
+      )[0];
+      assert.ok(addBtn, 'Add station button rendered');
+      addBtn.props.onClick();
+
+      const tree2 = harness.render(KitchenStationsSettingsTab, baseProps);
+      const nameInput = collectElements(
+        tree2,
+        (el) => el.type === 'input' && el.props?.type === 'text',
+      )[0];
+      assert.ok(nameInput, 'Station name input rendered');
+      nameInput.props.onChange({ target: { value: 'Grill' } });
+
+      const tree3 = harness.render(KitchenStationsSettingsTab, baseProps);
+      const saveBtn = collectElements(
+        tree3,
+        (el) =>
+          el.type === 'button' &&
+          (renderToStaticMarkup(el).includes('save') ||
+            renderToStaticMarkup(el).includes('saving')),
+      ).at(-1);
+      assert.ok(saveBtn, 'Station save button rendered');
+      return saveBtn;
+    };
+
+    const saveBtn1 = openAndFill(activeHarness);
+    assert.equal(saveBtn1.props.disabled, false);
+    saveBtn1.props.onClick();
+    assert.equal(pendingStationPosts.length, 1, 'First station POST fired');
+
+    // Unmount and remount while POST is still pending
+    activeHarness.cleanupAll();
+    const remountHarness = createStatefulHarness();
+    activeHarness = remountHarness;
+    const saveBtn2 = openAndFill(remountHarness);
+    assert.equal(
+      saveBtn2.props.disabled,
+      true,
+      'Save button must remain disabled after remount while prior station POST is pending',
+    );
+    saveBtn2.props.onClick();
+    assert.equal(
+      pendingStationPosts.length,
+      1,
+      'Submitting again after remount must not send a duplicate POST while first is pending',
+    );
+
+    pendingStationPosts[0].resolve({ data: { kitchenStation: { id: 'st-1' } } });
+    await flushMicrotasks();
+    const settledTree = remountHarness.render(KitchenStationsSettingsTab, baseProps);
+    const settledSaveBtn = collectElements(
+      settledTree,
+      (el) => el.type === 'button' && renderToStaticMarkup(el).includes('save'),
+    ).at(-1);
+    assert.equal(
+      settledSaveBtn?.props?.disabled,
+      false,
+      'Save button re-enables after POST settles',
+    );
+    remountHarness.cleanupAll();
+  });
+}
+
+async function testPosSortPreferenceSurvivesRemountAndIgnoresStaleRead() {
+  // Sort preferences must stay disabled until first load, survive Appearance remounts per tenant,
+  // and ignore a delayed GET response that began before a newer save.
+  await withMockEnv(async () => {
+    const { fakeWindow, fakeDocument } = createBaseDomEnv();
+    (globalThis as any).window = fakeWindow;
+    (globalThis as any).document = fakeDocument;
+
+    const stableT = (key: string) => key;
+    const toastFn = Object.assign(() => {}, { success: () => {}, error: () => {} });
+    let activeHarness = createStatefulHarness();
+    const delegatingReact = {
+      ...RealReact,
+      createElement: RealReact.createElement,
+      Fragment: RealReact.Fragment,
+      useId: () => activeHarness.hooksReact.useId(),
+      useDebugValue: () => {},
+      useSyncExternalStore: (subscribe: any, getSnapshot: any) =>
+        activeHarness.hooksReact.useSyncExternalStore(subscribe, getSnapshot),
+      useState: (initial: any) => activeHarness.hooksReact.useState(initial),
+      useRef: (initial: any) => activeHarness.hooksReact.useRef(initial),
+      useCallback: (fn: any, deps?: unknown[]) => activeHarness.hooksReact.useCallback(fn, deps),
+      useMemo: (factory: any, deps?: unknown[]) => activeHarness.hooksReact.useMemo(factory, deps),
+      useEffect: (fn: any, deps?: unknown[]) => activeHarness.hooksReact.useEffect(fn, deps),
+      useLayoutEffect: (fn: any, deps?: unknown[]) =>
+        activeHarness.hooksReact.useLayoutEffect(fn, deps),
+    };
+
+    const pendingSortGets: Array<(val: { data: any }) => void> = [];
+    const putCalls: Array<{ url: string; value: string }> = [];
+
+    const themeStore = {
+      mode: 'light' as const,
+      setMode: () => {},
+      markUserSelected: () => {},
+    };
+    const useThemeModeMock: any = (sel?: (s: any) => any) =>
+      typeof sel === 'function' ? sel(themeStore) : themeStore;
+    useThemeModeMock.getState = () => themeStore;
+
+    const authState = { currentTenant: { id: 77 } };
+    const useAuthStoreMock: any = (sel?: (s: any) => any) =>
+      typeof sel === 'function' ? sel(authState) : authState;
+
+    installFrontendResolveHook();
+    Module._load = function (request: string, parent: any, isMain: boolean) {
+      if (request === 'react') return delegatingReact;
+      if (request === 'react/jsx-runtime') return RealJsxRuntime;
+      if (request === 'use-intl') return { useTranslations: () => stableT };
+      if (request === 'lucide-react') return new Proxy({}, { get: () => () => null });
+      if (request === 'react-hot-toast')
+        return { __esModule: true, default: toastFn, toast: toastFn };
+      if (request === 'axios') {
+        return {
+          __esModule: true,
+          default: { isCancel: () => false, isAxiosError: () => false },
+          isCancel: () => false,
+          isAxiosError: () => false,
+        };
+      }
+      if (request === '@/store/theme') return { useThemeMode: useThemeModeMock };
+      if (request === '@/store/auth') return { useAuthStore: useAuthStoreMock };
+      if (request === '@/lib/i18n/server-language') return { clearKdsThemeOverride: () => {} };
+      if (request === '@/hooks/useOrdersLayout') {
+        return { useOrdersLayoutPreference: () => ({ layout: 'cards', save: async () => {} }) };
+      }
+      if (request === '@/components/layout/AccentTheme') return { AccentThemePicker: () => null };
+      if (request === '@/lib/api') {
+        return {
+          __esModule: true,
+          default: {
+            get: (url: string) => {
+              if (url === '/settings/pos-sort') {
+                return new Promise<{ data: any }>((resolve) => {
+                  pendingSortGets.push(resolve);
+                });
+              }
+              return Promise.resolve({ data: { setting: { value: 'light' } } });
+            },
+            put: async (url: string, body: any) => {
+              putCalls.push({ url, value: body?.value });
+              return { data: {} };
+            },
+          },
+        };
+      }
+      return originalLoad.apply(this, [request, parent, isMain]);
+    };
+
+    const posSortPath = path.resolve(ROOT, 'frontend/src/hooks/usePosSort.ts');
+    const appearancePath = path.resolve(
+      ROOT,
+      'frontend/src/components/settings/AppearanceSettingsTab.tsx',
+    );
+    delete require.cache[posSortPath];
+    delete require.cache[appearancePath];
+    const { AppearanceSettingsTab } = require(appearancePath);
+
+    // First mount: selects stay disabled until initial GET settles
+    const tree1 = activeHarness.render(AppearanceSettingsTab, { isAdmin: true, tenantId: 77 });
+    const selectsBeforeLoad = collectElements(tree1, (el) => el.type === 'select');
+    assert.equal(selectsBeforeLoad.length, 2);
+    assert.equal(
+      selectsBeforeLoad[0].props.disabled,
+      true,
+      'Category sort disabled before first read',
+    );
+    assert.equal(selectsBeforeLoad[1].props.disabled, true, 'Item sort disabled before first read');
+
+    pendingSortGets[0]({ data: { category_sort: 'name', item_sort: 'price_desc' } });
+    await flushMicrotasks();
+
+    const treeAfterLoad = activeHarness.render(AppearanceSettingsTab, {
+      isAdmin: true,
+      tenantId: 77,
+    });
+    const selectsAfterLoad = collectElements(treeAfterLoad, (el) => el.type === 'select');
+    assert.equal(selectsAfterLoad[0].props.disabled, false);
+    assert.equal(selectsAfterLoad[0].props.value, 'name');
+    assert.equal(selectsAfterLoad[1].props.value, 'price_desc');
+
+    // Remount: cached values remain visible immediately and a delayed GET cannot overwrite a newer edit
+    activeHarness.cleanupAll();
+    const remountHarness = createStatefulHarness();
+    activeHarness = remountHarness;
+    const remountTree = remountHarness.render(AppearanceSettingsTab, {
+      isAdmin: true,
+      tenantId: 77,
+    });
+    const remountSelects = collectElements(remountTree, (el) => el.type === 'select');
+    assert.equal(remountSelects[0].props.value, 'name', 'Cached categorySort survives remount');
+    assert.equal(remountSelects[1].props.value, 'price_desc', 'Cached itemSort survives remount');
+    assert.equal(pendingSortGets.length, 2, 'Remount starts a background refresh GET');
+
+    remountSelects[1].props.onChange({ target: { value: 'price_asc' } });
+    await flushMicrotasks();
+    assert.ok(
+      putCalls.some((c) => c.url === '/settings/pos_item_sort' && c.value === 'price_asc'),
+      'New sort selection persisted via PUT',
+    );
+
+    // Delayed GET returns older 'price_desc' after the newer save succeeded
+    pendingSortGets[1]({ data: { category_sort: 'name', item_sort: 'price_desc' } });
+    await flushMicrotasks();
+
+    const finalTree = remountHarness.render(AppearanceSettingsTab, { isAdmin: true, tenantId: 77 });
+    const finalSelects = collectElements(finalTree, (el) => el.type === 'select');
+    assert.equal(
+      finalSelects[1].props.value,
+      'price_asc',
+      'Delayed remount GET must not overwrite newer saved item sort selection',
+    );
+    remountHarness.cleanupAll();
+  });
+}
+
+async function testUpdatesTabHoldsSkeletonWhileElectronProbePending() {
+  // When window.electronAPI is present, UpdatesSettingsTab must keep SettingsTabSkeleton mounted
+  // until getAppInfo settles so browser wording never flashes and highlight polling waits cleanly.
+  await withMockEnv(async () => {
+    const { fakeWindow, fakeDocument } = createBaseDomEnv();
+    let resolveAppInfo!: (val: { version: string }) => void;
+    (fakeWindow as any).electronAPI = {
+      getAppInfo: () =>
+        new Promise<{ version: string }>((resolve) => {
+          resolveAppInfo = resolve;
+        }),
+      onUpdateStatus: () => () => {},
+      getUpdateStatus: async () => ({ status: 'up-to-date' }),
+      checkForUpdates: () => {},
+      downloadUpdate: async () => ({ success: true }),
+      restartAndInstall: async () => ({ success: true }),
+    };
+    (globalThis as any).window = fakeWindow;
+    (globalThis as any).document = fakeDocument;
+
+    const stableT = (key: string) => key;
+    const harness = createStatefulHarness();
+
+    installFrontendResolveHook();
+    Module._load = function (request: string, parent: any, isMain: boolean) {
+      if (request === 'react') return harness.hooksReact;
+      if (request === 'react/jsx-runtime') return harness.jsxRuntime;
+      if (request === 'use-intl') return { useTranslations: () => stableT };
+      if (request === 'lucide-react') return new Proxy({}, { get: () => () => null });
+      if (request === '@/components/layout/Ltr') {
+        return {
+          Ltr: ({ children }: any) => harness.hooksReact.createElement('span', null, children),
+        };
+      }
+      if (request === '@/components/support/SupportFloCafe') {
+        return { SupportFloCafeCard: () => null };
+      }
+      if (request === '@/components/settings/AutoUpdateCheckToggle') {
+        return {
+          __esModule: true,
+          default: () =>
+            harness.hooksReact.createElement('div', {
+              'data-setting-section': 'auto-update-check',
+            }),
+        };
+      }
+      if (request === '@/components/settings/BetaChannelToggle') {
+        return {
+          __esModule: true,
+          default: () =>
+            harness.hooksReact.createElement('div', { 'data-setting-section': 'beta-channel' }),
+        };
+      }
+      return originalLoad.apply(this, [request, parent, isMain]);
+    };
+
+    const hookPath = path.resolve(ROOT, 'frontend/src/hooks/useUpdateStatus.ts');
+    const updatesPath = path.resolve(
+      ROOT,
+      'frontend/src/components/settings/UpdatesSettingsTab.tsx',
+    );
+    delete require.cache[hookPath];
+    delete require.cache[updatesPath];
+    const { UpdatesSettingsTab } = require(updatesPath);
+
+    const pendingTree = harness.render(UpdatesSettingsTab, { isAdmin: true });
+    const pendingMarkup = renderToStaticMarkup(pendingTree);
+    assert.ok(
+      pendingMarkup.includes('data-settings-tab-skeleton="true"'),
+      'UpdatesSettingsTab must render SettingsTabSkeleton while Electron getAppInfo is pending',
+    );
+    assert.ok(
+      !pendingMarkup.includes('softwareUpdatesHintBrowser'),
+      'UpdatesSettingsTab must not flash browser wording while Electron probe is pending',
+    );
+
+    resolveAppInfo({ version: '3.17.0' });
+    await flushMicrotasks();
+
+    const readyTree = harness.render(UpdatesSettingsTab, { isAdmin: true });
+    const readyMarkup = renderToStaticMarkup(readyTree);
+    assert.ok(
+      readyMarkup.includes('data-setting-section="beta-channel"'),
+      'UpdatesSettingsTab must render beta-channel section once getAppInfo resolves',
+    );
+    assert.ok(
+      readyMarkup.includes('data-setting-section="auto-update-check"'),
+      'UpdatesSettingsTab must render auto-update-check section once getAppInfo resolves',
+    );
+    harness.cleanupAll();
+  });
+}
+
+async function testTourHostWaitsForLazySettingsSkeleton() {
+  // TourHost must pause its missing-target timeout while a lazy Settings tab skeleton is visible
+  // so slow-loading tabs are not skipped before their data-tour target mounts.
+  await withMockEnv(async () => {
+    const originalDateNow = Date.now;
+    const originalHTMLElement = (globalThis as any).HTMLElement;
+    const originalMouseEvent = (globalThis as any).MouseEvent;
+    const originalDOMRect = (globalThis as any).DOMRect;
+    const originalCustomEvent = (globalThis as any).CustomEvent;
+    let fakeNow = 1_000_000;
+    Date.now = () => fakeNow;
+
+    try {
+      class FakeHTMLElement {}
+      (globalThis as any).HTMLElement = FakeHTMLElement;
+      (globalThis as any).MouseEvent = class {
+        type: string;
+        constructor(type: string) {
+          this.type = type;
+        }
+      };
+      (globalThis as any).DOMRect = {
+        fromRect: (r: { x: number; y: number; width: number; height: number }) => ({
+          ...r,
+          top: r.y,
+          left: r.x,
+          right: r.x + r.width,
+          bottom: r.y + r.height,
+        }),
+      };
+
+      const timers = new Map<number, { cb: () => void; ms: number }>();
+      let nextTimerId = 1;
+      let skeletonVisible = true;
+      let targetMounted = false;
+      const listeners = new Map<string, Array<(ev: any) => void>>();
+
+      const fakeSkeleton = {
+        closest: () => null,
+        getClientRects: () => (skeletonVisible ? [{ width: 400, height: 200 }] : []),
+      };
+      const fakeTarget = Object.assign(new FakeHTMLElement(), {
+        closest: () => null,
+        isConnected: true,
+        getClientRects: () => (targetMounted ? [{ width: 300, height: 120 }] : []),
+        getBoundingClientRect: () => ({
+          top: 80,
+          left: 40,
+          right: 340,
+          bottom: 200,
+          width: 300,
+          height: 120,
+        }),
+        scrollIntoView: () => {},
+        hasAttribute: () => false,
+      });
+      const fakeTabButton = Object.assign(new FakeHTMLElement(), {
+        click: () => {},
+        dispatchEvent: () => true,
+        hasAttribute: () => false,
+        getClientRects: () => [{ width: 120, height: 32 }],
+      });
+
+      const { fakeWindow, fakeDocument } = createBaseDomEnv();
+      fakeWindow.setTimeout = (cb: () => void, ms = 0) => {
+        const id = nextTimerId++;
+        timers.set(id, { cb, ms });
+        return id;
+      };
+      fakeWindow.clearTimeout = (id: number) => {
+        timers.delete(id);
+      };
+      fakeWindow.setInterval = () => 1;
+      fakeWindow.clearInterval = () => {};
+      fakeWindow.requestAnimationFrame = () => 1;
+      fakeWindow.cancelAnimationFrame = () => {};
+      (globalThis as any).requestAnimationFrame = fakeWindow.requestAnimationFrame;
+      (globalThis as any).cancelAnimationFrame = fakeWindow.cancelAnimationFrame;
+      fakeWindow.addEventListener = (type: string, cb: (ev: any) => void) => {
+        const list = listeners.get(type) ?? [];
+        list.push(cb);
+        listeners.set(type, list);
+      };
+      fakeWindow.removeEventListener = (type: string, cb: (ev: any) => void) => {
+        listeners.set(
+          type,
+          (listeners.get(type) ?? []).filter((fn) => fn !== cb),
+        );
+      };
+      fakeWindow.dispatchEvent = (ev: any) => {
+        for (const fn of listeners.get(ev.type) ?? []) fn(ev);
+        return true;
+      };
+      fakeWindow.matchMedia = () => ({ matches: true });
+      fakeWindow.innerWidth = 1280;
+      fakeWindow.innerHeight = 800;
+      fakeDocument.querySelector = (selector: string) => {
+        if (selector === '[data-tour="settings-tab-payments"]') return fakeTabButton;
+        return null;
+      };
+      fakeDocument.querySelectorAll = (selector: string) => {
+        if (selector === '[data-settings-tab-skeleton="true"]') {
+          return skeletonVisible ? [fakeSkeleton] : [];
+        }
+        if (selector === '[data-tour="settings-payment-methods"]') {
+          return targetMounted ? [fakeTarget] : [];
+        }
+        return [];
+      };
+      (globalThis as any).window = fakeWindow;
+      (globalThis as any).document = fakeDocument;
+      (globalThis as any).CustomEvent = class {
+        type: string;
+        detail: any;
+        constructor(type: string, init?: { detail?: any }) {
+          this.type = type;
+          this.detail = init?.detail;
+        }
+      };
+
+      const harness = createStatefulHarness();
+      const stableT = (key: string) => key;
+      const Stub = ({ children }: any) => harness.hooksReact.createElement('div', null, children);
+      const authState = {
+        user: { id: 'u1', name: 'Owner' },
+        currentTenant: { id: 1, role: 'owner', permission_ids: ['settings.manage'] },
+      };
+
+      installFrontendResolveHook();
+      Module._load = function (request: string, parent: any, isMain: boolean) {
+        if (request === 'react') return harness.hooksReact;
+        if (request === 'react/jsx-runtime') return harness.jsxRuntime;
+        if (request === 'use-intl') return { useTranslations: () => stableT };
+        if (request === 'lucide-react') return new Proxy({}, { get: () => () => null });
+        if (request === 'next/navigation') {
+          return {
+            usePathname: () => '/settings',
+            useRouter: () => ({ push: () => {}, replace: () => {} }),
+          };
+        }
+        if (request === 'radix-ui') {
+          return {
+            Popover: { Root: Stub, Anchor: Stub, Portal: Stub, Content: Stub },
+          };
+        }
+        if (request === '@/store/auth') {
+          const useAuthStoreMock: any = (sel?: (s: any) => any) =>
+            typeof sel === 'function' ? sel(authState) : authState;
+          useAuthStoreMock.getState = () => authState;
+          return { useAuthStore: useAuthStoreMock };
+        }
+        if (request === '@/store/pos-settings') {
+          return { usePosSettingsStore: (sel?: (s: any) => any) => (sel ? sel({}) : {}) };
+        }
+        if (request === '@/lib/demo') return { isDemoMode: () => false };
+        if (request === '@/lib/onboarding') return { canUseOnboardingForTenant: () => false };
+        if (request === '@/hooks/usePosKeyboardShortcuts') return { isTypingTarget: () => false };
+        if (request === '@/lib/utils') return { normalizePathname: (p: string) => p };
+        if (request === './TourHelpButton') return { TourHelpButton: () => null };
+        if (request === '@/lib/tour/tours') {
+          return {
+            FULL_TOUR_ID: 'full',
+            PRACTICE_SKIP_LABEL: 'Skip',
+            getTour: () => ({
+              id: 'settings',
+              title: 'Settings',
+              steps: [
+                {
+                  id: 'payments-step',
+                  title: 'Payments',
+                  body: 'Configure payment methods.',
+                  route: '/settings',
+                  before: ['settings-tab-payments'],
+                  target: 'settings-payment-methods',
+                },
+                {
+                  id: 'next-step',
+                  title: 'Next',
+                  body: 'Next step.',
+                  route: '/settings',
+                },
+              ],
+            }),
+          };
+        }
+        if (request === '@/lib/tour/engine') {
+          return {
+            OFFER_KEY: 'offer',
+            START_EVENT: 'flo:tour-start',
+            effectiveMode: () => 'explain',
+            isTaskDone: () => false,
+            readProgress: () => null,
+            resolveSteps: (tour: any) => tour.steps,
+            routeSettled: () => true,
+            startTour: () => {},
+            watchedTarget: () => undefined,
+            writeProgress: () => {},
+          };
+        }
+        return originalLoad.apply(this, [request, parent, isMain]);
+      };
+
+      const tourHostPath = path.resolve(ROOT, 'frontend/src/components/tour/TourHost.tsx');
+      delete require.cache[tourHostPath];
+      const { TourHost } = require(tourHostPath);
+
+      harness.render(TourHost, {});
+      fakeWindow.dispatchEvent(
+        new (globalThis as any).CustomEvent('flo:tour-start', {
+          detail: { id: 'settings', mode: 'explain' },
+        }),
+      );
+      harness.render(TourHost, {});
+
+      const stepTimers = async (count: number) => {
+        for (let i = 0; i < count; i++) {
+          const batch = [...timers.entries()];
+          timers.clear();
+          for (const [, entry] of batch) {
+            fakeNow += entry.ms || 0;
+            entry.cb();
+          }
+          await Promise.resolve();
+          await Promise.resolve();
+        }
+      };
+
+      // Hold the skeleton visible for 40 ticks (~4000ms > 3000ms TARGET_WAIT_MS)
+      await stepTimers(40);
+      let tree = harness.render(TourHost, {});
+      let markup = renderToStaticMarkup(tree);
+      assert.ok(
+        !markup.includes('Next step.'),
+        'TourHost must not skip payments-step while lazy SettingsTabSkeleton is mounted',
+      );
+
+      // Lazy Payments chunk finishes mounting after 4s
+      skeletonVisible = false;
+      targetMounted = true;
+      await stepTimers(3);
+      tree = harness.render(TourHost, {});
+      markup = renderToStaticMarkup(tree);
+      assert.ok(
+        markup.includes('Configure payment methods.'),
+        'TourHost must resolve and display payments-step once the delayed lazy panel mounts',
+      );
+      harness.cleanupAll();
+    } finally {
+      Date.now = originalDateNow;
+      (globalThis as any).HTMLElement = originalHTMLElement;
+      (globalThis as any).MouseEvent = originalMouseEvent;
+      (globalThis as any).DOMRect = originalDOMRect;
+      (globalThis as any).CustomEvent = originalCustomEvent;
+    }
+  });
+}
+
 async function runBehavioralTests() {
   await testLazyLoadingContract();
   await testExtractedTabsRenderCatalogAnchors();
   await testSearchHighlightWaitsForLazyChunkLoad();
   await testUnmountSafeSettingsPersistence();
+  await testKitchenStationsRemountPendingSaveGuard();
+  await testPosSortPreferenceSurvivesRemountAndIgnoresStaleRead();
+  await testUpdatesTabHoldsSkeletonWhileElectronProbePending();
+  await testTourHostWaitsForLazySettingsSkeleton();
   console.log('✓ settings-search unit tests passed');
 }
 

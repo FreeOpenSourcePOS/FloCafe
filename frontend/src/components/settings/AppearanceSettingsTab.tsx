@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import axios from 'axios';
 import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
@@ -26,6 +26,26 @@ const lastCommitted: { current: ThemeMode | null } = { current: null };
 const saveSeq = { current: 0 };
 const needsServerTruth = { current: false };
 const inFlightSaves = new Set<number>();
+const themeSaveListeners = new Set<() => void>();
+
+function notifyThemeSaveListeners() {
+  for (const listener of themeSaveListeners) listener();
+}
+
+function subscribeThemeSaving(listener: () => void) {
+  themeSaveListeners.add(listener);
+  return () => {
+    themeSaveListeners.delete(listener);
+  };
+}
+
+function getThemeSavingSnapshot(): boolean {
+  return inFlightSaves.size > 0;
+}
+
+function getThemeSavingServerSnapshot(): boolean {
+  return false;
+}
 
 function waitBeforeRetryRead(signal: AbortSignal, baseMs: number): Promise<void> {
   const delayMs = baseMs / 2 + Math.random() * (baseMs / 2);
@@ -52,7 +72,10 @@ function syncThemeTenant(tenantId: number | null) {
     lastCommitted.current = null;
     saveSeq.current += 1;
     needsServerTruth.current = false;
-    inFlightSaves.clear();
+    if (inFlightSaves.size > 0) {
+      inFlightSaves.clear();
+      notifyThemeSaveListeners();
+    }
   }
 }
 
@@ -67,10 +90,19 @@ export function AppearanceSettingsTab({ isAdmin, tenantId }: AppearanceSettingsT
   const setThemeMode = useThemeMode((s) => s.setMode);
   const markUserSelectedTheme = useThemeMode((s) => s.markUserSelected);
   const { layout: ordersLayout, save: saveOrdersLayout } = useOrdersLayoutPreference();
-  const { categorySort, itemSort, save: savePosSort } = usePosSortPreference();
+  const {
+    categorySort,
+    itemSort,
+    loaded: posSortLoaded = true,
+    save: savePosSort,
+  } = usePosSortPreference();
 
   const userTouched = useRef(false);
-  const [savingTheme, setSavingTheme] = useState(false);
+  const savingTheme = useSyncExternalStore(
+    subscribeThemeSaving,
+    getThemeSavingSnapshot,
+    getThemeSavingServerSnapshot,
+  );
 
   useEffect(() => {
     userTouched.current = false;
@@ -112,15 +144,15 @@ export function AppearanceSettingsTab({ isAdmin, tenantId }: AppearanceSettingsT
 
   // Optimistically updates theme store and rolls back on API failure.
   const saveThemeMode = async (next: ThemeMode) => {
-    if (!isAdmin || savingTheme) return;
+    if (!isAdmin || savingTheme || inFlightSaves.size > 0) return;
     syncThemeTenant(tenantId);
     const saveTenantId = tenantId;
     const previous = lastCommitted.current ?? readCurrentThemeMode(themeMode);
     if (lastCommitted.current === null) lastCommitted.current = previous;
     const seq = ++saveSeq.current;
     inFlightSaves.add(seq);
+    notifyThemeSaveListeners();
     userTouched.current = true;
-    setSavingTheme(true);
     markUserSelectedTheme();
     setThemeMode(next);
     try {
@@ -153,7 +185,7 @@ export function AppearanceSettingsTab({ isAdmin, tenantId }: AppearanceSettingsT
       }
     } finally {
       inFlightSaves.delete(seq);
-      setSavingTheme(false);
+      notifyThemeSaveListeners();
     }
   };
 
@@ -272,7 +304,7 @@ export function AppearanceSettingsTab({ isAdmin, tenantId }: AppearanceSettingsT
             {t('posCategorySortLabel')}
             <select
               value={categorySort}
-              disabled={!isAdmin}
+              disabled={!isAdmin || !posSortLoaded}
               onChange={(e) =>
                 void savePosSort('pos_category_sort', e.target.value as typeof categorySort)
               }
@@ -295,7 +327,7 @@ export function AppearanceSettingsTab({ isAdmin, tenantId }: AppearanceSettingsT
             {t('posItemSortLabel')}
             <select
               value={itemSort}
-              disabled={!isAdmin}
+              disabled={!isAdmin || !posSortLoaded}
               onChange={(e) => void savePosSort('pos_item_sort', e.target.value as typeof itemSort)}
               className="w-56 px-3 py-1.5 text-sm border border-border rounded-lg outline-none focus:ring-1 focus:ring-brand bg-card"
             >

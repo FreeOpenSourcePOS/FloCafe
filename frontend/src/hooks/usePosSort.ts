@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
 import api from '@/lib/api';
@@ -12,52 +12,137 @@ import {
 } from '@/lib/pos-sort';
 import { useAuthStore } from '@/store/auth';
 
+interface TenantPosSortState {
+  categorySort: PosCategorySort;
+  itemSort: PosItemSort;
+  loaded: boolean;
+  categoryEditSeq: number;
+  itemEditSeq: number;
+}
+
+const DEFAULT_POS_SORT_STATE: TenantPosSortState = {
+  categorySort: 'saved',
+  itemSort: 'saved',
+  loaded: false,
+  categoryEditSeq: 0,
+  itemEditSeq: 0,
+};
+
+const posSortByTenant = new Map<string, TenantPosSortState>();
+const posSortListeners = new Set<() => void>();
+
+function tenantKey(tenantId: number | undefined): string {
+  return tenantId == null ? '__default__' : String(tenantId);
+}
+
+function getTenantSortState(key: string): TenantPosSortState {
+  return posSortByTenant.get(key) ?? DEFAULT_POS_SORT_STATE;
+}
+
+function updateTenantSortState(
+  key: string,
+  updater: (prev: TenantPosSortState) => TenantPosSortState,
+) {
+  const prev = getTenantSortState(key);
+  const next = updater(prev);
+  posSortByTenant.set(key, next);
+  for (const listener of posSortListeners) listener();
+}
+
+function subscribePosSort(listener: () => void) {
+  posSortListeners.add(listener);
+  return () => {
+    posSortListeners.delete(listener);
+  };
+}
+
 /** Reads the tenant-wide POS catalog ordering; falls back to the saved order. */
 export function usePosSortPreference() {
   const t = useTranslations('settings');
   const tenantId = useAuthStore((s) => s.currentTenant?.id);
-  const [categorySort, setCategorySort] = useState<PosCategorySort>('saved');
-  const [itemSort, setItemSort] = useState<PosItemSort>('saved');
+  const key = tenantKey(tenantId);
+
+  const state = useSyncExternalStore(
+    subscribePosSort,
+    () => getTenantSortState(key),
+    () => DEFAULT_POS_SORT_STATE,
+  );
 
   useEffect(() => {
     let cancelled = false;
+    const snapshot = getTenantSortState(key);
+    const categorySeqAtFetch = snapshot.categoryEditSeq;
+    const itemSeqAtFetch = snapshot.itemEditSeq;
     api
       .get('/settings/pos-sort')
       .then(({ data }) => {
         if (cancelled) return;
-        if (isPosCategorySort(data?.category_sort)) setCategorySort(data.category_sort);
-        if (isPosItemSort(data?.item_sort)) setItemSort(data.item_sort);
+        updateTenantSortState(key, (prev) => ({
+          ...prev,
+          categorySort:
+            prev.categoryEditSeq === categorySeqAtFetch && isPosCategorySort(data?.category_sort)
+              ? data.category_sort
+              : prev.categorySort,
+          itemSort:
+            prev.itemEditSeq === itemSeqAtFetch && isPosItemSort(data?.item_sort)
+              ? data.item_sort
+              : prev.itemSort,
+          loaded: true,
+        }));
       })
-      .catch(() => {});
+      .catch(() => {
+        if (cancelled) return;
+        updateTenantSortState(key, (prev) => (prev.loaded ? prev : { ...prev, loaded: true }));
+      });
     return () => {
       cancelled = true;
     };
-  }, [tenantId]);
+  }, [key]);
 
   const save = useCallback(
-    async (key: 'pos_category_sort' | 'pos_item_sort', value: PosCategorySort | PosItemSort) => {
-      if (key === 'pos_category_sort') {
-        const previousCategory = categorySort;
-        setCategorySort(value as PosCategorySort);
+    async (
+      keyName: 'pos_category_sort' | 'pos_item_sort',
+      value: PosCategorySort | PosItemSort,
+    ) => {
+      if (keyName === 'pos_category_sort') {
+        const previousCategory = getTenantSortState(key).categorySort;
+        let editSeq = 0;
+        updateTenantSortState(key, (prev) => {
+          editSeq = prev.categoryEditSeq + 1;
+          return { ...prev, categorySort: value as PosCategorySort, categoryEditSeq: editSeq };
+        });
         try {
-          await api.put(`/settings/${key}`, { value });
+          await api.put(`/settings/${keyName}`, { value });
         } catch {
-          setCategorySort(previousCategory);
+          updateTenantSortState(key, (prev) =>
+            prev.categoryEditSeq === editSeq ? { ...prev, categorySort: previousCategory } : prev,
+          );
           toast.error(t('saveFailed'));
         }
         return;
       }
-      const previousItem = itemSort;
-      setItemSort(value as PosItemSort);
+      const previousItem = getTenantSortState(key).itemSort;
+      let editSeq = 0;
+      updateTenantSortState(key, (prev) => {
+        editSeq = prev.itemEditSeq + 1;
+        return { ...prev, itemSort: value as PosItemSort, itemEditSeq: editSeq };
+      });
       try {
-        await api.put(`/settings/${key}`, { value });
+        await api.put(`/settings/${keyName}`, { value });
       } catch {
-        setItemSort(previousItem);
+        updateTenantSortState(key, (prev) =>
+          prev.itemEditSeq === editSeq ? { ...prev, itemSort: previousItem } : prev,
+        );
         toast.error(t('saveFailed'));
       }
     },
-    [categorySort, itemSort, t],
+    [key, t],
   );
 
-  return { categorySort, itemSort, save };
+  return {
+    categorySort: state.categorySort,
+    itemSort: state.itemSort,
+    loaded: state.loaded,
+    save,
+  };
 }

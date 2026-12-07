@@ -11,6 +11,7 @@ import {
   SettingsSectionHeader,
 } from '@/components/settings/SettingsSectionCard';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
+import { SettingsTabSkeleton } from '@/components/settings/SettingsTabSkeleton';
 import { SupportFloCafeCard } from '@/components/support/SupportFloCafe';
 
 export interface UpdatesSettingsTabProps {
@@ -24,9 +25,14 @@ export function UpdatesSettingsTab({ isAdmin }: UpdatesSettingsTabProps) {
     updateStatus,
     appVersion,
     isElectron,
+    electronChecked = true,
     checkForUpdates: handleCheckUpdates,
     downloadUpdate: handleDownloadUpdate,
   } = useUpdateStatus();
+
+  if (!electronChecked && !isElectron) {
+    return <SettingsTabSkeleton />;
+  }
 
   return (
     <SettingsTabShell>

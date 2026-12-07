@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
 import { ChefHat, Plus, Trash2 } from 'lucide-react';
@@ -58,6 +58,24 @@ export interface KitchenStationsSettingsTabProps {
   onFetchStationUsers: (stationId: string) => Promise<void>;
 }
 
+const inFlightStationSaves = new Set<string>();
+const stationSaveListeners = new Set<() => void>();
+
+function stationSaveKey(tenantId: number | null): string {
+  return tenantId == null ? '__default__' : String(tenantId);
+}
+
+function notifyStationSaveListeners() {
+  for (const listener of stationSaveListeners) listener();
+}
+
+function subscribeStationSaving(listener: () => void) {
+  stationSaveListeners.add(listener);
+  return () => {
+    stationSaveListeners.delete(listener);
+  };
+}
+
 export function KitchenStationsSettingsTab({
   canManageKitchenStations,
   stations,
@@ -84,7 +102,12 @@ export function KitchenStationsSettingsTab({
     printer_id: string;
     chef_user_ids: string[];
   }>({ name: '', category_ids: [], printer_id: '', chef_user_ids: [] });
-  const [savingStation, setSavingStation] = useState(false);
+  const saveKey = stationSaveKey(currentTenantId);
+  const savingStation = useSyncExternalStore(
+    subscribeStationSaving,
+    () => inFlightStationSaves.has(saveKey),
+    () => false,
+  );
 
   const stationCategoryIdsByStation = new Map<string, string[]>();
   const stationsByCategoryId = new Map<string, KitchenStation[]>();
@@ -177,12 +200,13 @@ export function KitchenStationsSettingsTab({
   };
 
   const saveStation = async () => {
-    if (!canManageKitchenStations) return;
+    if (!canManageKitchenStations || inFlightStationSaves.has(saveKey)) return;
     if (!stationForm.name.trim()) {
       toast.error(t('stationNameRequired'));
       return;
     }
-    setSavingStation(true);
+    inFlightStationSaves.add(saveKey);
+    notifyStationSaveListeners();
     try {
       const payload = {
         name: stationForm.name.trim(),
@@ -210,7 +234,8 @@ export function KitchenStationsSettingsTab({
     } catch {
       toast.error(t('stationSaveFailed'));
     } finally {
-      setSavingStation(false);
+      inFlightStationSaves.delete(saveKey);
+      notifyStationSaveListeners();
     }
   };
 

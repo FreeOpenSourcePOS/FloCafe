@@ -770,7 +770,6 @@ export default function SettingsPage() {
     if (!pendingHighlightSection || activeTab !== pendingHighlightSection.tab) return;
 
     let cancelled = false;
-    let chunkWaitAttempts = 0;
     let attempts = 0;
     let retryTimer: number | null = null;
 
@@ -794,12 +793,7 @@ export default function SettingsPage() {
     const tryHighlight = () => {
       if (cancelled) return;
       if (isLazyTabLoading()) {
-        chunkWaitAttempts += 1;
-        if (chunkWaitAttempts < 120) {
-          retryTimer = window.setTimeout(tryHighlight, 50);
-        } else {
-          setPendingHighlightSection(null);
-        }
+        retryTimer = window.setTimeout(tryHighlight, 50);
         return;
       }
 

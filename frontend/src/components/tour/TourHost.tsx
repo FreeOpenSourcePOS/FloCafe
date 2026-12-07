@@ -317,16 +317,24 @@ export function TourHost() {
       new Promise<void>((resolve) => {
         timer = window.setTimeout(resolve, ms);
       });
+    const isLazyPanelLoading = () =>
+      Array.from(
+        document.querySelectorAll<HTMLElement>('[data-settings-tab-skeleton="true"]'),
+      ).some((el) => !el.closest?.('[hidden]') && el.getClientRects().length > 0);
     const until = async <T,>(
       check: () => T | false | undefined,
       wait = TARGET_WAIT_MS,
     ): Promise<T | undefined> => {
-      const started = Date.now();
+      let started = Date.now();
       for (;;) {
         if (cancelled) return undefined;
         const found = check();
         if (found) return found;
-        if (Date.now() - started > wait) return undefined;
+        if (isLazyPanelLoading()) {
+          started = Date.now();
+        } else if (Date.now() - started > wait) {
+          return undefined;
+        }
         await sleep(100);
       }
     };

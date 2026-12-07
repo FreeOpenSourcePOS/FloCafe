@@ -297,18 +297,21 @@ export function setupKdsWebSocket(wss: WebSocketServer): void {
 
     ws.on('message', (data) => {
       try {
+        const liveClient = clients.get(ws);
+        if (!liveClient) return;
+        if (isDatabaseMaintenanceActive()) {
+          closeKdsClient(liveClient, 'Database maintenance in progress');
+          return;
+        }
         let message: unknown;
         try {
           message = JSON.parse(data.toString());
         } catch (error) {
           console.error('[KDS] Message parse error:', error);
-          if (!client.userId) {
-            closeKdsClient(client, 'Authentication required');
-          } else if (ws.readyState === WebSocket.OPEN) {
-            sendSerializedSnapshot(
-              ws,
-              JSON.stringify({ type: 'error', message: 'Invalid JSON message' }),
-            );
+          if (!liveClient.userId) {
+            closeKdsClient(liveClient, 'Authentication required');
+          } else {
+            sendKdsFrame(ws, JSON.stringify({ type: 'error', message: 'Invalid JSON message' }));
           }
           return;
         }
@@ -428,11 +431,8 @@ function handleMessage(ws: WebSocket, message: unknown): void {
   if (!message || typeof message !== 'object' || Array.isArray(message)) {
     if (!client.userId) {
       closeKdsClient(client, 'Authentication required');
-    } else if (ws.readyState === WebSocket.OPEN) {
-      sendSerializedSnapshot(
-        ws,
-        JSON.stringify({ type: 'error', message: 'Invalid message payload' }),
-      );
+    } else {
+      sendKdsFrame(ws, JSON.stringify({ type: 'error', message: 'Invalid message payload' }));
     }
     return;
   }
@@ -453,11 +453,11 @@ function handleMessage(ws: WebSocket, message: unknown): void {
       break;
 
     case 'ping':
-      ws.send(JSON.stringify({ type: 'pong', timestamp: new Date().toISOString() }));
+      sendKdsFrame(ws, JSON.stringify({ type: 'pong', timestamp: new Date().toISOString() }));
       break;
 
     default:
-      ws.send(JSON.stringify({ type: 'error', message: 'Unknown message type' }));
+      sendKdsFrame(ws, JSON.stringify({ type: 'error', message: 'Unknown message type' }));
   }
 }
 
@@ -559,7 +559,7 @@ function handleStatusUpdate(client: KdsClient, message: any): void {
     return;
   }
   if (!client.userId || !hasPermission(client.userId, 'kitchen.status.update')) {
-    client.ws.send(JSON.stringify({ type: 'error', message: 'Insufficient permissions' }));
+    sendKdsFrame(client.ws, JSON.stringify({ type: 'error', message: 'Insufficient permissions' }));
     return;
   }
   const actorUserId = client.userId;
@@ -567,14 +567,18 @@ function handleStatusUpdate(client: KdsClient, message: any): void {
   const { order_item_id, status, expected_status: expectedStatus } = message;
 
   if (!order_item_id || !status) {
-    client.ws.send(JSON.stringify({ type: 'error', message: 'order_item_id and status required' }));
+    sendKdsFrame(
+      client.ws,
+      JSON.stringify({ type: 'error', message: 'order_item_id and status required' }),
+    );
     return;
   }
 
   // Validate status against allowed values
   const validStatuses = ['pending', 'preparing', 'ready', 'served'];
   if (!validStatuses.includes(status)) {
-    client.ws.send(
+    sendKdsFrame(
+      client.ws,
       JSON.stringify({
         type: 'error',
         message: `Invalid status. Use: ${validStatuses.join(', ')}`,
@@ -583,7 +587,8 @@ function handleStatusUpdate(client: KdsClient, message: any): void {
     return;
   }
   if (expectedStatus !== undefined && !validStatuses.includes(expectedStatus)) {
-    client.ws.send(
+    sendKdsFrame(
+      client.ws,
       JSON.stringify({
         type: 'error',
         message: `Invalid expected status. Use: ${validStatuses.join(', ')}`,
@@ -700,13 +705,14 @@ function handleStatusUpdate(client: KdsClient, message: any): void {
     });
 
     if (result.error) {
-      client.ws.send(JSON.stringify({ type: 'error', message: result.error }));
+      sendKdsFrame(client.ws, JSON.stringify({ type: 'error', message: result.error }));
       return;
     }
 
     broadcastOrderUpdate();
 
-    client.ws.send(
+    sendKdsFrame(
+      client.ws,
       JSON.stringify({
         type: 'status_updated',
         order_item_id,
@@ -715,7 +721,8 @@ function handleStatusUpdate(client: KdsClient, message: any): void {
     );
   } catch (error: any) {
     console.error('[KDS] Status update error:', error);
-    client.ws.send(
+    sendKdsFrame(
+      client.ws,
       JSON.stringify({
         type: 'error',
         message: error?.statusCode === 409 ? error.message : 'Could not update item status',
@@ -739,6 +746,11 @@ function sendActiveOrders(
   restrictedPayload = categoryIds.length > 0,
 ): void {
   sendSerializedSnapshot(ws, buildActiveOrdersSnapshot(categoryIds, stationIds, restrictedPayload));
+}
+
+function sendKdsFrame(ws: WebSocket, serialized: string): void {
+  if (ws.readyState !== WebSocket.OPEN) return;
+  sendSerializedSnapshot(ws, serialized);
 }
 
 function sendSerializedSnapshot(ws: WebSocket, serialized: string): void {

@@ -471,10 +471,15 @@ export class OpenAiCompatibleProvider implements AiProvider {
       costMicros: safeCostMicros(usage?.cost),
     };
     if (!text.trim()) {
-      throw new AiError(502, 'AI provider returned an empty response', {
-        model: resolvedModel,
-        ...normalizedUsage,
-      });
+      const hasBillableUsage =
+        normalizedUsage.costMicros > 0 ||
+        normalizedUsage.inputTokens > 0 ||
+        normalizedUsage.outputTokens > 0;
+      throw new AiError(
+        502,
+        'AI provider returned an empty response',
+        hasBillableUsage ? { model: resolvedModel, ...normalizedUsage } : undefined,
+      );
     }
     return {
       text,

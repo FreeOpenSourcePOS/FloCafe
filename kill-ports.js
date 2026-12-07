@@ -53,17 +53,17 @@ function splitCommandLine(cmdline) {
     }
   }
 
-  // Unquoted macOS bundle path (e.g. /Applications/Flo Cafe.app/Contents/MacOS/Flo Cafe ...)
+  // Unquoted macOS bundle path (including space-containing user home directories).
   const macAppMatch = trimmed.match(
-    /^(\/(?:[^\s/]+\/)*Flo Cafe\.app(?:\/Contents\/MacOS\/Flo Cafe)?)(?=$|\s)(.*)$/i,
+    /^(\/(?:Users\/[^/\r\n]+\/|[^\s/]+\/)*Flo Cafe\.app(?:\/Contents\/MacOS\/Flo Cafe)?)(?=$|\s)(.*)$/i,
   );
   if (macAppMatch) {
     return { execPath: macAppMatch[1], restArgs: macAppMatch[2].trim() };
   }
 
-  // Unquoted Windows path with "Flo Cafe" executable (e.g. C:\Program Files\Flo Cafe\Flo Cafe.exe ...)
+  // Unquoted Windows path with "Flo Cafe" executable (e.g. C:\Program Files\Flo Cafe\Flo Cafe.exe ...).
   const winAppMatch = trimmed.match(
-    /^([A-Za-z]:\\(?:Program Files(?: \(x86\))?\\|[^\s\\]+\\)*Flo[\s_\-]*Cafe(?:\.exe)?)(?=$|\s)(.*)$/i,
+    /^([A-Za-z]:\\(?:Program Files(?: \(x86\))?\\|Users\\(?:(?!\.exe(?:\s|$))[^\\/:*?"<>|\r\n])+\\|Flo[\s_\-]*Cafe\\|[^\s\\]+\\)*Flo[\s_\-]*Cafe(?:\.exe)?)(?=$|\s)(.*)$/i,
   );
   if (winAppMatch) {
     return { execPath: winAppMatch[1], restArgs: winAppMatch[2].trim() };
@@ -102,8 +102,12 @@ function firstPositionalArg(argsText) {
 
     if (token === '--') continue;
     if (token.startsWith('-')) {
+      // Inline evaluation executes code directly; any subsequent positional tokens are script args, not a file entrypoint.
+      if (/^(?:-e|-p|--eval|--print)(?:=|$)/.test(token)) {
+        return '';
+      }
       // Skip value for short/long options that take a separate argument (-r, --require, --import, etc.)
-      if (/^(?:-r|-e|-p|--require|--import|--loader|--conditions|-C)$/.test(token)) {
+      if (/^(?:-r|--require|--import|--loader|--conditions|-C)$/.test(token)) {
         while (i < argsText.length && /\s/.test(argsText[i])) i++;
         if (i < argsText.length) {
           if (argsText[i] === '"' || argsText[i] === "'") {

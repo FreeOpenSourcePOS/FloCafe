@@ -351,7 +351,7 @@ router.post(
       const email = normalizeEmail(req.body?.email);
       const { password, rememberMe } = req.body || {};
 
-      if (!email || !password) {
+      if (!email || typeof password !== 'string' || !password) {
         return res.status(400).json({ error: 'Email and password required' });
       }
 

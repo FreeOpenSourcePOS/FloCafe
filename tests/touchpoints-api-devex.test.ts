@@ -235,8 +235,27 @@ async function run() {
       );
     }
 
-    // 5. Non-string password on KDS and Server App login returns 400 (never 500)
+    // 4b. KDS Server oversized JSON body returns 413 (never 500)
+    {
+      const oversizedKdsRes = await rawRequest(kdsPort, 'POST', '/api/auth/login', {
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'owner@touchpoints.test', password: 'x'.repeat(120 * 1024) }),
+      });
+      assertEqualOrThrow(
+        oversizedKdsRes.status,
+        413,
+        `KDS Server oversized JSON returns 413 (got ${oversizedKdsRes.status}: ${oversizedKdsRes.text})`,
+      );
+      assertEqualOrThrow(
+        oversizedKdsRes.json?.error,
+        'Request body is too large.',
+        'KDS Server oversized JSON returns clear error message',
+      );
+    }
+
+    // 5. Non-string password on Main API, KDS Server, and Server App login returns 400 (never 500 or failed-login lockout)
     for (const [label, port] of [
+      ['Main API', mainPort],
       ['KDS Server', kdsPort],
       ['Server App', serverAppPort],
     ] as const) {
@@ -248,6 +267,17 @@ async function run() {
         res.status,
         400,
         `${label} non-string password returns 400 (got ${res.status}: ${res.text})`,
+      );
+    }
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      const res = await rawRequest(mainPort, 'POST', '/api/auth/login', {
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'owner@touchpoints.test', password: 12345 }),
+      });
+      assertEqualOrThrow(
+        res.status,
+        400,
+        `Main API repeated non-string password attempt ${attempt + 1} stays 400 without triggering 429 lockout`,
       );
     }
 
@@ -345,6 +375,7 @@ async function run() {
       '/api/orders?type=dine_in&type=takeaway',
       '/api/orders?table_id=t1&table_id=t2',
       '/api/kds/orders?station_id=s1&station_id=s2',
+      '/api/kds/display?station_id=s1&station_id=s2',
     ];
     for (const qPath of repeatedQueryPaths) {
       const res = await rawRequest(mainPort, 'GET', qPath, { headers: authHeaders });
@@ -387,6 +418,47 @@ async function run() {
         reject(err);
       });
     });
+
+    // 8a. Unauthenticated KDS WebSocket client sending invalid JSON or non-object payload gets auth_error + 1008
+    for (const badFrame of ['{invalid-json', 'null']) {
+      await new Promise<void>((resolve, reject) => {
+        const ws = new WebSocket(`ws://127.0.0.1:${kdsPort}/kds`);
+        const timer = setTimeout(() => {
+          ws.terminate();
+          reject(new Error(`Unauthenticated KDS WS test timed out for ${badFrame}`));
+        }, 5000);
+        let sawAuthError = false;
+        ws.on('message', (data) => {
+          const msg = JSON.parse(data.toString());
+          if (msg.type === 'connected') {
+            ws.send(badFrame);
+          } else if (msg.type === 'auth_error' && msg.message === 'Authentication required') {
+            sawAuthError = true;
+          }
+        });
+        ws.on('close', (code) => {
+          clearTimeout(timer);
+          try {
+            assertOrThrow(
+              sawAuthError,
+              `Unauthenticated KDS client receives auth_error for ${badFrame}`,
+            );
+            assertEqualOrThrow(
+              code,
+              1008,
+              `Unauthenticated KDS client closes with 1008 for ${badFrame}`,
+            );
+            resolve();
+          } catch (err) {
+            reject(err);
+          }
+        });
+        ws.on('error', (err) => {
+          clearTimeout(timer);
+          reject(err);
+        });
+      });
+    }
 
     // 8b. KDS WebSocket contains synchronous send/DB errors inside ws.on('message')
     {
@@ -456,8 +528,14 @@ async function run() {
 
         sendShouldThrow = false;
 
-        // 8c. Slow authenticated clients (bufferedAmount > 1_000_000) are closed with 1013 instead of queueing malformed-frame errors
-        for (const badFrame of ['{invalid-json', 'null']) {
+        // 8c. Slow authenticated clients (bufferedAmount > 1_000_000) are closed with 1013 across all reply paths
+        for (const frame of [
+          '{invalid-json',
+          'null',
+          JSON.stringify({ type: 'ping' }),
+          JSON.stringify({ type: 'unknown_message_type' }),
+          JSON.stringify({ type: 'status_update', order_item_id: 'missing', status: 'ready' }),
+        ]) {
           const slowWs = createFakeSocket();
           fakeWss.emit('connection', slowWs, {
             headers: {},
@@ -466,18 +544,38 @@ async function run() {
           slowWs.emit('message', JSON.stringify({ type: 'auth', token: ownerToken }));
           const sentBefore = sentMessages.length;
           slowWs.bufferedAmount = 1_000_001;
-          slowWs.emit('message', badFrame);
+          slowWs.emit('message', frame);
           assertEqualOrThrow(
             sentMessages.length,
             sentBefore,
-            `slow KDS client does not queue extra error reply for ${badFrame}`,
+            `slow KDS client does not queue reply for ${frame}`,
           );
           assertEqualOrThrow(
             slowWs.closeCalls.at(-1)?.code,
             1013,
-            `slow KDS client is closed with 1013 on ${badFrame}`,
+            `slow KDS client is closed with 1013 on ${frame}`,
           );
           slowWs.emit('close');
+        }
+
+        // 8d. Closed/removed KDS client receiving stale malformed frames does not send or throw
+        {
+          const closedWs = createFakeSocket();
+          fakeWss.emit('connection', closedWs, {
+            headers: {},
+            socket: { remoteAddress: '127.0.0.1' },
+          });
+          closedWs.emit('message', JSON.stringify({ type: 'auth', token: ownerToken }));
+          closedWs.emit('close');
+          const sentBefore = sentMessages.length;
+          for (const frame of ['{invalid-json', 'null', JSON.stringify({ type: 'ping' })]) {
+            closedWs.emit('message', frame);
+          }
+          assertEqualOrThrow(
+            sentMessages.length,
+            sentBefore,
+            'removed KDS client sends no frames on late messages',
+          );
         }
 
         fakeWss.emit('connection', unauthFakeWs, {
@@ -520,6 +618,7 @@ async function run() {
     let aiMode:
       | 'hang'
       | 'hang-body'
+      | 'delayed-reply'
       | 'array-content'
       | 'empty-choices'
       | 'empty-choices-billed'
@@ -529,6 +628,21 @@ async function run() {
     mockAiServer = http.createServer((_req, res) => {
       if (aiMode === 'hang') {
         return; // deliberately never respond
+      }
+      if (aiMode === 'delayed-reply') {
+        const timer = setTimeout(() => {
+          if (res.writableEnded) return;
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              model: 'delayed-model',
+              choices: [{ message: { content: 'Late answer' } }],
+              usage: { prompt_tokens: 10, completion_tokens: 5, cost: 0.001 },
+            }),
+          );
+        }, 80);
+        res.on('close', () => clearTimeout(timer));
+        return;
       }
       if (aiMode === 'hang-body') {
         res.on('close', () => {
@@ -610,6 +724,11 @@ async function run() {
       emptyErr?.statusCode,
       502,
       'OpenAiCompatibleProvider rejects empty response with 502',
+    );
+    assertEqualOrThrow(
+      emptyErr?.usage,
+      undefined,
+      'Zero-cost/zero-token empty response does not attach billable usage to AiError',
     );
 
     // 9c. Timeout before headers -> 504 (not 499 cancelled)
@@ -768,11 +887,36 @@ async function run() {
         'Monthly budget refusal reports clear budget message',
       );
 
-      // Client-generated conversationId commits cleanly and is queryable via /api/ai/history/:id for cancel reconciliation
       await rawRequest(mainPort, 'PUT', '/api/ai/settings', {
         headers: authHeaders,
         body: JSON.stringify({ ai_monthly_budget_micros: '0' }),
       });
+
+      // Zero-cost/zero-token empty reply via /api/ai/chat returns 502 without inserting an ai_usage row
+      const usageBeforeZeroEmpty = getDatabase()
+        .prepare('SELECT COUNT(*) AS count FROM ai_usage')
+        .get() as { count: number };
+      aiMode = 'empty-choices';
+      const emptyZeroRes = await rawRequest(mainPort, 'POST', '/api/ai/chat', {
+        headers: authHeaders,
+        body: JSON.stringify({ message: 'Unbilled empty reply test' }),
+      });
+      assertEqualOrThrow(
+        emptyZeroRes.status,
+        502,
+        'POST /api/ai/chat returns 502 for zero-usage empty choices',
+      );
+      const usageAfterZeroEmpty = getDatabase()
+        .prepare('SELECT COUNT(*) AS count FROM ai_usage')
+        .get() as { count: number };
+      assertEqualOrThrow(
+        usageAfterZeroEmpty.count,
+        usageBeforeZeroEmpty.count,
+        'Zero-cost/zero-token empty AI reply does not insert an ai_usage row',
+      );
+
+      // Client-generated conversationId commits cleanly and exposes assistantMessageId for cancel reconciliation
+      aiMode = 'array-content';
       const clientConvId = 'client-conv-reconcile-1';
       const chatRes = await rawRequest(mainPort, 'POST', '/api/ai/chat', {
         headers: authHeaders,
@@ -783,6 +927,11 @@ async function run() {
         chatRes.json?.conversationId,
         clientConvId,
         'POST /api/ai/chat echoes client conversationId',
+      );
+      assertOrThrow(
+        typeof chatRes.json?.assistantMessageId === 'string' &&
+          chatRes.json.assistantMessageId.length > 0,
+        'POST /api/ai/chat returns assistantMessageId',
       );
       const histRes = await rawRequest(
         mainPort,
@@ -799,6 +948,100 @@ async function run() {
         histRes.json?.messages?.length,
         2,
         'Committed turn persists both user and assistant messages for reconciliation',
+      );
+      assertEqualOrThrow(
+        histRes.json?.messages?.at(-1)?.id,
+        chatRes.json?.assistantMessageId,
+        'GET /api/ai/history/:id last message id matches assistantMessageId',
+      );
+
+      // 9h. Reconciliation by latest message id still detects new commits past the 200-message history window
+      const longConvId = 'client-conv-over-200';
+      const seedDb = getDatabase();
+      const seedTs = now();
+      seedDb
+        .prepare(
+          'INSERT INTO ai_conversations (id,user_id,title,created_at,updated_at) VALUES (?,?,?,?,?)',
+        )
+        .run(longConvId, ownerId, 'Long conversation', seedTs, seedTs);
+      const insertMsg = seedDb.prepare(
+        'INSERT INTO ai_messages (id,conversation_id,role,content,model_id,created_at) VALUES (?,?,?,?,?,?)',
+      );
+      for (let i = 0; i < 202; i += 1) {
+        insertMsg.run(
+          `seed-msg-${i}`,
+          longConvId,
+          i % 2 === 0 ? 'user' : 'assistant',
+          `Message ${i}`,
+          i % 2 === 0 ? null : 'test-model',
+          seedTs,
+        );
+      }
+      const histBeforeLong = await rawRequest(
+        mainPort,
+        'GET',
+        `/api/ai/history/${encodeURIComponent(longConvId)}`,
+        { headers: authHeaders },
+      );
+      assertEqualOrThrow(histBeforeLong.json?.messages?.length, 200, 'History window caps at 200');
+      const lastIdBeforeLong = histBeforeLong.json?.messages?.at(-1)?.id;
+      assertEqualOrThrow(lastIdBeforeLong, 'seed-msg-201', 'Latest message id before new turn');
+      const longTurnRes = await rawRequest(mainPort, 'POST', '/api/ai/chat', {
+        headers: authHeaders,
+        body: JSON.stringify({ message: 'Turn 102', conversationId: longConvId }),
+      });
+      assertEqualOrThrow(longTurnRes.status, 200, 'POST /api/ai/chat succeeds past 200 messages');
+      const histAfterLong = await rawRequest(
+        mainPort,
+        'GET',
+        `/api/ai/history/${encodeURIComponent(longConvId)}`,
+        { headers: authHeaders },
+      );
+      assertEqualOrThrow(
+        histAfterLong.json?.messages?.length,
+        200,
+        'History length stays capped at 200 after new turn',
+      );
+      assertOrThrow(
+        histAfterLong.json?.messages?.at(-1)?.id !== lastIdBeforeLong,
+        'Latest message id advances even when history length stays 200',
+      );
+      assertEqualOrThrow(
+        histAfterLong.json?.messages?.at(-1)?.id,
+        longTurnRes.json?.assistantMessageId,
+        'Latest message id matches assistantMessageId past 200 messages',
+      );
+
+      // 9i. Client disconnect during in-flight /api/ai/chat does not commit cancelled turn to ai_messages
+      aiMode = 'delayed-reply';
+      const abortedConvId = 'client-conv-aborted-1';
+      await new Promise<void>((resolve) => {
+        const req = http.request({
+          hostname: '127.0.0.1',
+          port: mainPort,
+          method: 'POST',
+          path: '/api/ai/chat',
+          headers: authHeaders,
+        });
+        req.on('error', () => resolve());
+        req.write(JSON.stringify({ message: 'Cancel me', conversationId: abortedConvId }));
+        req.end();
+        setTimeout(() => {
+          req.destroy();
+          resolve();
+        }, 20);
+      });
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      const abortedHist = await rawRequest(
+        mainPort,
+        'GET',
+        `/api/ai/history/${encodeURIComponent(abortedConvId)}`,
+        { headers: authHeaders },
+      );
+      assertEqualOrThrow(
+        abortedHist.status,
+        404,
+        'Cancelled in-flight /api/ai/chat turn does not persist conversation history',
       );
     }
 
@@ -832,19 +1075,20 @@ async function run() {
       const origExecSync = childProcess.execSync;
       const killPortsModulePath = require.resolve(path.join(rootDir, 'kill-ports.js'));
       const seenCommands: string[] = [];
+      let mockExec = (cmd: string): string => {
+        seenCommands.push(cmd);
+        if (cmd.startsWith('netstat ')) {
+          return '  TCP    0.0.0.0:3001           0.0.0.0:0              LISTENING       4242\r\n';
+        }
+        if (cmd.includes('/value')) {
+          return 'CommandLine=node C:\\FloCafe\\dev-server.js\r\n';
+        }
+        throw new Error(`Unexpected Windows command syntax: ${cmd}`);
+      };
       try {
         delete require.cache[killPortsModulePath];
         osMod.platform = () => 'win32';
-        childProcess.execSync = (cmd: string) => {
-          seenCommands.push(cmd);
-          if (cmd.startsWith('netstat ')) {
-            return '  TCP    0.0.0.0:3001           0.0.0.0:0              LISTENING       4242\r\n';
-          }
-          if (cmd.includes('/value')) {
-            return 'CommandLine=node C:\\FloCafe\\dev-server.js\r\n';
-          }
-          throw new Error(`Unexpected Windows command syntax: ${cmd}`);
-        };
+        childProcess.execSync = (cmd: string) => mockExec(cmd);
         const { getProcessesOnPort, isFloProcess } = require(killPortsModulePath);
         const procs = getProcessesOnPort(3001);
         assertEqualOrThrow(procs.length, 1, 'Windows getProcessesOnPort finds listening PID');
@@ -860,8 +1104,13 @@ async function run() {
         );
         for (const positive of [
           '"C:\\Program Files\\Flo Cafe\\Flo Cafe.exe" --flag',
+          'C:\\Program Files\\Flo Cafe\\Flo Cafe.exe',
+          'C:\\Program Files\\Flo Cafe\\Flo Cafe.exe --flag',
+          'C:\\Program Files (x86)\\Flo Cafe\\Flo Cafe.exe --flag',
+          'C:\\Users\\Jane Doe\\AppData\\Local\\Programs\\Flo Cafe\\Flo Cafe.exe',
           '"C:\\Program Files\\nodejs\\node.exe" C:\\FloCafe\\dev-server.js',
           '/Applications/Flo Cafe.app/Contents/MacOS/Flo Cafe',
+          '/Users/Jane Doe/Applications/Flo Cafe.app/Contents/MacOS/Flo Cafe',
         ]) {
           assertEqualOrThrow(
             isFloProcess(positive),
@@ -873,8 +1122,14 @@ async function run() {
           'python3 -m http.server --directory C:\\Users\\dev\\flocafe',
           '/usr/bin/python3 /tmp/Flo Cafe.exe',
           '/usr/bin/python3 /Applications/Flo Cafe.app/Contents/MacOS/Flo Cafe',
+          'C:\\Python\\python.exe relative\\Flo Cafe.exe',
           'node other-app.js --target /Users/dev/FloCafe/dev-server.js',
+          'node -e "console.log(1)" dev-server.js',
+          'node --eval="console.log(1)" /Users/dev/FloCafe/dev-server.js',
+          'node -p "1" dev-server.js',
+          'node --print "1" /Users/dev/FloCafe/dev-server.js',
           'nginx -c /etc/flocafe/nginx.conf',
+          '',
         ]) {
           assertEqualOrThrow(
             isFloProcess(unrelated),
@@ -882,6 +1137,52 @@ async function run() {
             `isFloProcess rejects unrelated app with Flo argument: ${unrelated}`,
           );
         }
+
+        // Windows WMIC missing -> PowerShell Get-CimInstance fallback
+        mockExec = (cmd: string) => {
+          if (cmd.startsWith('netstat ')) {
+            return '  TCP    0.0.0.0:3001           0.0.0.0:0              LISTENING       5151\r\n';
+          }
+          if (cmd.startsWith('wmic ')) {
+            throw new Error('wmic not recognized');
+          }
+          if (cmd.startsWith('powershell.exe ')) {
+            return 'C:\\Program Files\\Flo Cafe\\Flo Cafe.exe\r\n';
+          }
+          throw new Error(`Unexpected command: ${cmd}`);
+        };
+        const psProcs = getProcessesOnPort(3001);
+        assertEqualOrThrow(psProcs.length, 1, 'PowerShell fallback finds listening PID');
+        assertEqualOrThrow(
+          psProcs[0].cmdline,
+          'C:\\Program Files\\Flo Cafe\\Flo Cafe.exe',
+          'PowerShell fallback extracts CommandLine when wmic fails',
+        );
+        assertEqualOrThrow(
+          isFloProcess(psProcs[0].cmdline),
+          true,
+          'PowerShell fallback unquoted Windows Flo Cafe.exe is classified as Flo process',
+        );
+
+        // Both WMIC and PowerShell fail -> fail-closed empty cmdline
+        mockExec = (cmd: string) => {
+          if (cmd.startsWith('netstat ')) {
+            return '  TCP    0.0.0.0:3001           0.0.0.0:0              LISTENING       6161\r\n';
+          }
+          throw new Error('process lookup unavailable');
+        };
+        const failedProcs = getProcessesOnPort(3001);
+        assertEqualOrThrow(failedProcs.length, 1, 'Failed lookup still reports listening PID');
+        assertEqualOrThrow(
+          failedProcs[0].cmdline,
+          '',
+          'Failed wmic + PowerShell lookup returns empty cmdline',
+        );
+        assertEqualOrThrow(
+          isFloProcess(failedProcs[0].cmdline),
+          false,
+          'Empty cmdline fails closed so unrelated processes are not killed',
+        );
       } finally {
         osMod.platform = origPlatform;
         childProcess.execSync = origExecSync;

@@ -19,7 +19,7 @@ import { useAuthStore } from '@/store/auth';
 import { startTour } from '@/lib/tour/engine';
 import { tourForRoute, FULL_TOUR_ID } from '@/lib/tour/tours';
 
-type Message = { clientId?: number; role: 'user' | 'assistant'; content: string };
+type Message = { id?: string; clientId?: number; role: 'user' | 'assistant'; content: string };
 
 type PendingProposal = {
   id: string;
@@ -120,7 +120,8 @@ export default function AiAssistantPanel() {
   const requestSeqRef = useRef(0);
   const pendingMessageIdRef = useRef<number | null>(null);
   const pendingConversationIdRef = useRef<string | null>(null);
-  const serverMessageCountRef = useRef(0);
+  const lastServerMessageIdRef = useRef<string | null>(null);
+  const reconcileTimerRef = useRef<number | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const recordTimerRef = useRef<number | null>(null);
@@ -155,34 +156,59 @@ export default function AiAssistantPanel() {
     setRecording(false);
   }, []);
 
+  const clearReconcileTimer = useCallback(() => {
+    if (reconcileTimerRef.current !== null) {
+      window.clearTimeout(reconcileTimerRef.current);
+      reconcileTimerRef.current = null;
+    }
+  }, []);
+
   const reconcileCancelledTurn = useCallback(
-    async (targetConversationId: string, cancelSeq: number, knownServerCount: number) => {
-      try {
-        const detail = await api.get(`/ai/history/${encodeURIComponent(targetConversationId)}`);
-        if (requestSeqRef.current !== cancelSeq) return;
-        const loaded = Array.isArray(detail.data?.messages)
-          ? (detail.data.messages as { role: 'user' | 'assistant'; content: string }[]).map(
-              (m) => ({
+    (targetConversationId: string, cancelSeq: number, lastKnownServerId: string | null) => {
+      const attempt = async (retryRemaining: number) => {
+        try {
+          const detail = await api.get(`/ai/history/${encodeURIComponent(targetConversationId)}`);
+          if (requestSeqRef.current !== cancelSeq) return;
+          const loaded = Array.isArray(detail.data?.messages)
+            ? (
+                detail.data.messages as {
+                  id?: unknown;
+                  role: 'user' | 'assistant';
+                  content: string;
+                }[]
+              ).map((m) => ({
+                id: typeof m.id === 'string' && m.id ? m.id : undefined,
                 role: m.role,
                 content: m.content,
-              }),
-            )
-          : [];
-        if (loaded.length > knownServerCount) {
-          historyHydratedRef.current = true;
-          serverMessageCountRef.current = loaded.length;
-          setConversationId(targetConversationId);
-          setMessages(loaded);
+              }))
+            : [];
+          const latestId = loaded.at(-1)?.id ?? null;
+          if (latestId !== null && latestId !== lastKnownServerId) {
+            historyHydratedRef.current = true;
+            lastServerMessageIdRef.current = latestId;
+            setConversationId(targetConversationId);
+            setMessages(loaded);
+            return;
+          }
+        } catch {
+          // 404 or transient error when the server has not committed the cancelled turn yet.
         }
-      } catch {
-        // 404 or transient error when the server never committed the cancelled turn.
-      }
+        if (retryRemaining > 0 && requestSeqRef.current === cancelSeq) {
+          clearReconcileTimer();
+          reconcileTimerRef.current = window.setTimeout(() => {
+            reconcileTimerRef.current = null;
+            void attempt(retryRemaining - 1);
+          }, 250);
+        }
+      };
+      void attempt(1);
     },
-    [],
+    [clearReconcileTimer],
   );
 
   const cancelInFlightSend = useCallback(
     (reconcileInPlace = false) => {
+      clearReconcileTimer();
       const cancelSeq = ++requestSeqRef.current;
       sendAbortRef.current?.abort();
       sendAbortRef.current = null;
@@ -195,16 +221,12 @@ export default function AiAssistantPanel() {
         historyHydratedRef.current = false;
         setMessages((current) => current.filter((item) => item.clientId !== pendingId));
         if (reconcileInPlace && pendingConversationId) {
-          void reconcileCancelledTurn(
-            pendingConversationId,
-            cancelSeq,
-            serverMessageCountRef.current,
-          );
+          reconcileCancelledTurn(pendingConversationId, cancelSeq, lastServerMessageIdRef.current);
         }
       }
       setBusy(false);
     },
-    [reconcileCancelledTurn],
+    [clearReconcileTimer, reconcileCancelledTurn],
   );
 
   const refreshProposals = useCallback(async () => {
@@ -344,15 +366,20 @@ export default function AiAssistantPanel() {
         if (cancelled || requestSeqRef.current !== hydrationSeq) return;
         historyHydratedRef.current = true;
         const loaded = Array.isArray(detail.data?.messages)
-          ? (detail.data.messages as { role: 'user' | 'assistant'; content: string }[]).map(
-              (m) => ({
-                role: m.role,
-                content: m.content,
-              }),
-            )
+          ? (
+              detail.data.messages as {
+                id?: unknown;
+                role: 'user' | 'assistant';
+                content: string;
+              }[]
+            ).map((m) => ({
+              id: typeof m.id === 'string' && m.id ? m.id : undefined,
+              role: m.role,
+              content: m.content,
+            }))
           : [];
         if (loaded.length > 0) {
-          serverMessageCountRef.current = loaded.length;
+          lastServerMessageIdRef.current = loaded.at(-1)?.id ?? null;
           setConversationId(String(latest.id));
           setMessages(loaded);
         }
@@ -413,6 +440,7 @@ export default function AiAssistantPanel() {
         : message
     ).trim();
     if (!content || busy || clearing) return;
+    clearReconcileTimer();
     historyHydratedRef.current = true;
     recordGenRef.current += 1;
     const seq = ++requestSeqRef.current;
@@ -445,8 +473,17 @@ export default function AiAssistantPanel() {
       }
       const reply =
         typeof data?.message === 'string' && data.message.trim() ? data.message : t('failed');
-      serverMessageCountRef.current += 2;
-      setMessages((current) => [...current, { role: 'assistant', content: reply }]);
+      const assistantMessageId =
+        typeof data?.assistantMessageId === 'string' && data.assistantMessageId
+          ? data.assistantMessageId
+          : undefined;
+      if (assistantMessageId) {
+        lastServerMessageIdRef.current = assistantMessageId;
+      }
+      setMessages((current) => [
+        ...current,
+        { id: assistantMessageId, role: 'assistant', content: reply },
+      ]);
       setMessage('');
       setTranscript('');
       setFiles([]);
@@ -486,7 +523,7 @@ export default function AiAssistantPanel() {
     cancelInFlightSend();
     try {
       await api.delete('/ai/history');
-      serverMessageCountRef.current = 0;
+      lastServerMessageIdRef.current = null;
       setConversationId(null);
       setMessages([]);
       setMessage('');

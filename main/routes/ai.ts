@@ -644,7 +644,11 @@ router.post('/chat', requirePermission('ai.use'), limiter, async (req, res) => {
           // Persist completed provider spend before releasing the in-flight reservation.
           recordUsage(actorId, admission.providerKind, result.model, result.usage);
         } catch (err) {
-          if (err instanceof AiError && err.usage) {
+          if (
+            err instanceof AiError &&
+            err.usage &&
+            (err.usage.costMicros > 0 || err.usage.inputTokens > 0 || err.usage.outputTokens > 0)
+          ) {
             // Persist billable spend even when an upstream response had no usable text.
             recordUsage(actorId, admission.providerKind, err.usage.model, err.usage);
           }
@@ -670,6 +674,7 @@ router.post('/chat', requirePermission('ai.use'), limiter, async (req, res) => {
 
       const db = getDatabase();
       const conversationId = requestedConversationId || randomUUID();
+      const assistantMessageId = randomUUID();
       const ts = now();
       db.transaction(() => {
         const existing = db
@@ -695,7 +700,7 @@ router.post('/chat', requirePermission('ai.use'), limiter, async (req, res) => {
         db.prepare(
           'INSERT INTO ai_messages (id,conversation_id,role,content,model_id,created_at) VALUES (?,?,?,?,?,?)',
         ).run(
-          randomUUID(),
+          assistantMessageId,
           conversationId,
           'assistant',
           result.text.slice(0, 100_000),
@@ -719,6 +724,7 @@ router.post('/chat', requirePermission('ai.use'), limiter, async (req, res) => {
 
       res.json({
         conversationId,
+        assistantMessageId,
         message: result.text,
         model: result.model,
         usage: result.usage,

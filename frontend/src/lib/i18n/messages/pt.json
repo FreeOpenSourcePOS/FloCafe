@@ -4800,7 +4800,7 @@
     "tlsCertMismatch": {
       "title": "Certificado HTTPS local incompatível",
       "cause": "O dispositivo não confia no certificado TLS local da loja ou o endereço mudou.",
-      "nextStep": "Abra Acesso móvel nas Configurações para verificar ou reinstalar o certificado local."
+      "nextStep": "Abra Pedidos na mesa nas Configurações para verificar ou reinstalar o certificado local."
     },
     "whatsappSessionExpired": {
       "title": "Sessão do WhatsApp expirada",

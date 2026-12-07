@@ -4800,7 +4800,7 @@
     "tlsCertMismatch": {
       "title": "Certifikata lokale HTTPS nuk përputhet",
       "cause": "Pajisja nuk i beson certifikatës lokale TLS të dyqanit ose adresa e saj ka ndryshuar.",
-      "nextStep": "Hapni cilësimet e Qasjes mobile për të verifikuar ose riinstaluar certifikatën lokale."
+      "nextStep": "Hapni cilësimet e Porositë në tavolinë për të verifikuar ose riinstaluar certifikatën lokale."
     },
     "whatsappSessionExpired": {
       "title": "Sesioni i WhatsApp ka skaduar",

@@ -4800,7 +4800,7 @@
     "tlsCertMismatch": {
       "title": "Lokaal HTTPS-certificaat komt niet overeen",
       "cause": "Dit apparaat vertrouwt het lokale TLS-certificaat niet of het netwerkadres is gewijzigd.",
-      "nextStep": "Open Mobiele toegang in Instellingen om het lokale certificaat te controleren of opnieuw te installeren."
+      "nextStep": "Open Bestellen aan tafel in Instellingen om het lokale certificaat te controleren of opnieuw te installeren."
     },
     "whatsappSessionExpired": {
       "title": "WhatsApp-sessie verlopen",

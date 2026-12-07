@@ -4800,7 +4800,7 @@
     "tlsCertMismatch": {
       "title": "로컬 HTTPS 인증서가 일치하지 않습니다",
       "cause": "기기가 매장의 로컬 네트워크 TLS 인증서를 신뢰하지 않거나 주소가 변경되었습니다.",
-      "nextStep": "모바일 액세스 설정을 열어 로컬 네트워크 인증서를 확인하거나 다시 설치하세요."
+      "nextStep": "테이블 주문 설정을 열어 로컬 네트워크 인증서를 확인하거나 다시 설치하세요."
     },
     "whatsappSessionExpired": {
       "title": "WhatsApp 세션이 만료되었습니다",

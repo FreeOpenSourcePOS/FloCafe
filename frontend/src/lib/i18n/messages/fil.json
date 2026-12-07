@@ -4800,7 +4800,7 @@
     "tlsCertMismatch": {
       "title": "Hindi tugma ang lokal na HTTPS certificate",
       "cause": "Hindi pinagkakatiwalaan ng device ang lokal na TLS certificate ng tindahan o nagbago ang address nito.",
-      "nextStep": "Buksan ang mga setting ng Mobile Access upang suriin o i-install muli ang lokal na certificate."
+      "nextStep": "Buksan ang mga setting ng Pag-order sa Lamesa upang suriin o i-install muli ang lokal na certificate."
     },
     "whatsappSessionExpired": {
       "title": "Nag-expire na ang sesyon ng WhatsApp",

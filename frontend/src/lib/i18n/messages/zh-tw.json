@@ -4800,7 +4800,7 @@
     "tlsCertMismatch": {
       "title": "本機 HTTPS 憑證不符",
       "cause": "裝置不信任門市的區域網路 TLS 憑證，或其網路位址已變更。",
-      "nextStep": "請開啟行動存取設定以驗證或重新安裝區域網路憑證。"
+      "nextStep": "請開啟桌邊點餐設定以驗證或重新安裝區域網路憑證。"
     },
     "whatsappSessionExpired": {
       "title": "WhatsApp 工作階段已過期",

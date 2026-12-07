@@ -4800,7 +4800,7 @@
     "tlsCertMismatch": {
       "title": "Cheti cha HTTPS cha ndani hakilingani",
       "cause": "Kifaa hakiamini cheti cha TLS cha mtandao wa ndani wa duka au anwani yake imebadilika.",
-      "nextStep": "Fungua mipangilio ya Ufikiaji wa Simu ili kuthibitisha au kusakinisha tena cheti cha ndani."
+      "nextStep": "Fungua mipangilio ya Uagizaji wa Mezani ili kuthibitisha au kusakinisha tena cheti cha ndani."
     },
     "whatsappSessionExpired": {
       "title": "Kipindi cha WhatsApp kimeisha muda",

@@ -135,7 +135,7 @@ export function resolvePrinterPrerequisiteMessageKey(
 const SETTINGS_TAB_REQUIRED_PERMISSION: Record<ErrorRecoverySettingsTab, PermissionId> = {
   data: 'database.manage',
   'receipts-printers': 'printers.manage',
-  'mobile-access': 'mobile-access.manage',
+  'server-app': 'settings.manage',
   whatsapp: 'whatsapp.manage',
   privacy: 'offline-mode.manage',
 };

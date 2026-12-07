@@ -4800,7 +4800,7 @@
     "tlsCertMismatch": {
       "title": "Sertifikat HTTPS lokal ora cocok",
       "cause": "Piranti ora percaya marang sertifikat TLS jaringan lokal toko utawa alamate owah.",
-      "nextStep": "Bukak setelan Akses Seluler kanggo mriksa utawa masang maneh sertifikat lokal."
+      "nextStep": "Bukak setelan Pesenan ing Meja kanggo mriksa utawa masang maneh sertifikat lokal."
     },
     "whatsappSessionExpired": {
       "title": "Sesi WhatsApp wis kadaluwarsa",

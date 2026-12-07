@@ -4800,7 +4800,7 @@
     "tlsCertMismatch": {
       "title": "Sertifikat HTTPS lokal tidak cocok",
       "cause": "Perangkat tidak mempercayai sertifikat TLS jaringan lokal toko atau alamatnya berubah.",
-      "nextStep": "Buka pengaturan Akses Seluler untuk memverifikasi atau memasang ulang sertifikat lokal."
+      "nextStep": "Buka pengaturan Pemesanan di Meja untuk memverifikasi atau memasang ulang sertifikat lokal."
     },
     "whatsappSessionExpired": {
       "title": "Sesi WhatsApp telah kedaluwarsa",

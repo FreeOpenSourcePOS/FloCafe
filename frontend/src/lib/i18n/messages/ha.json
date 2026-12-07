@@ -4800,7 +4800,7 @@
     "tlsCertMismatch": {
       "title": "Takardar shaidar HTTPS ta gida ba ta dace ba",
       "cause": "Na’urar ba ta amince da takardar TLS ta hanyar sadarwar shago ba ko adireshin ya canza.",
-      "nextStep": "Buɗe saitunan Shigar Wayar Hannu don tabbatarwa ko sake shigar da takardar shaidar gida."
+      "nextStep": "Buɗe saitunan Ɗaukar Oda a Gefen Tebur don tabbatarwa ko sake shigar da takardar shaidar gida."
     },
     "whatsappSessionExpired": {
       "title": "Zaman WhatsApp ya ƙare",

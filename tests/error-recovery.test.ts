@@ -451,14 +451,14 @@ const classificationCases: Array<{
     input: { code: 'ERR_CERT_AUTHORITY_INVALID', message: 'net::ERR_CERT_AUTHORITY_INVALID' },
     expectedCode: 'tls.cert_mismatch',
     expectedActionType: 'open-settings',
-    expectedTab: 'mobile-access',
+    expectedTab: 'server-app',
   },
   {
     label: 'LAN TLS certificate mismatch via diagnostic code',
     input: { code: 'certificate_attention' },
     expectedCode: 'tls.cert_mismatch',
     expectedActionType: 'open-settings',
-    expectedTab: 'mobile-access',
+    expectedTab: 'server-app',
   },
   {
     label: 'WhatsApp 503 not_connected payload in whatsapp domain',
@@ -606,14 +606,14 @@ const classificationCases: Array<{
     input: new Error('net::ERR_CERT_AUTHORITY_INVALID'),
     expectedCode: 'tls.cert_mismatch',
     expectedActionType: 'open-settings',
-    expectedTab: 'mobile-access',
+    expectedTab: 'server-app',
   },
   {
     label: 'Message-only ERR_TLS_CERT_ALTNAME_INVALID classifies as tls.cert_mismatch',
     input: new Error('ERR_TLS_CERT_ALTNAME_INVALID'),
     expectedCode: 'tls.cert_mismatch',
     expectedActionType: 'open-settings',
-    expectedTab: 'mobile-access',
+    expectedTab: 'server-app',
   },
   {
     label: 'Message-only extended SQLITE_BUSY_SNAPSHOT classifies as db.locked',
@@ -991,6 +991,34 @@ assertEqualOrThrow(
   requiredPermissionForSettingsTab('receipts-printers'),
   'printers.manage',
   'receipts-printers tab requires printers.manage',
+);
+assertEqualOrThrow(
+  requiredPermissionForSettingsTab('server-app'),
+  'settings.manage',
+  'server-app tab requires settings.manage',
+);
+
+const ownerTlsView = formatErrorRecoveryView('tls.cert_mismatch', {
+  tenant: OWNER_TENANT,
+  t: scopedTranslator,
+});
+assertEqualOrThrow(
+  ownerTlsView.action?.href,
+  '/settings?tab=server-app',
+  'owner gets /settings?tab=server-app deep-link for tls.cert_mismatch',
+);
+
+const mobileAccessOnlyTenant = {
+  ...CASHIER_TENANT,
+  permission_ids: ['mobile-access.manage'],
+};
+assertEqualOrThrow(
+  formatErrorRecoveryView('tls.cert_mismatch', {
+    tenant: mobileAccessOnlyTenant,
+    t: scopedTranslator,
+  }).action,
+  null,
+  'tenant with only mobile-access.manage cannot open server-app TLS settings without settings.manage',
 );
 
 // Owner gets deep-links to settings, printer-test, and diagnostics

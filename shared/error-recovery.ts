@@ -42,7 +42,7 @@ export type FloErrorCode =
 export type ErrorRecoverySettingsTab =
   | 'data'
   | 'receipts-printers'
-  | 'mobile-access'
+  | 'server-app'
   | 'whatsapp'
   | 'privacy';
 
@@ -136,7 +136,7 @@ export const ERROR_RECOVERY_REGISTRY = {
     titleKey: 'errorRecovery.tlsCertMismatch.title',
     causeKey: 'errorRecovery.tlsCertMismatch.cause',
     nextStepKey: 'errorRecovery.tlsCertMismatch.nextStep',
-    recoveryAction: { type: 'open-settings', tab: 'mobile-access' },
+    recoveryAction: { type: 'open-settings', tab: 'server-app' },
   },
   'whatsapp.session_expired': {
     code: 'whatsapp.session_expired',

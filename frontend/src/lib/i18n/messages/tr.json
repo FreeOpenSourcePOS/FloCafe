@@ -4800,7 +4800,7 @@
     "tlsCertMismatch": {
       "title": "Yerel HTTPS sertifikası uyuşmuyor",
       "cause": "Cihaz, mağazanın yerel ağ TLS sertifikasına güvenmiyor veya adres değişti.",
-      "nextStep": "Yerel ağ sertifikasını doğrulamak veya yeniden yüklemek için Mobil Erişim ayarlarını açın."
+      "nextStep": "Yerel ağ sertifikasını doğrulamak veya yeniden yüklemek için Masadan Sipariş Alma ayarlarını açın."
     },
     "whatsappSessionExpired": {
       "title": "WhatsApp oturumu sona erdi",

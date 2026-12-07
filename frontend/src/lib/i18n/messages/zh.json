@@ -4800,7 +4800,7 @@
     "tlsCertMismatch": {
       "title": "本地 HTTPS 证书不匹配",
       "cause": "设备不信任门店的局域网 TLS 证书，或服务器地址已变更。",
-      "nextStep": "请打开移动访问设置以验证或重新安装局域网证书。"
+      "nextStep": "请打开桌边点单设置以验证或重新安装局域网证书。"
     },
     "whatsappSessionExpired": {
       "title": "WhatsApp 会话已过期",

@@ -4800,7 +4800,7 @@
     "tlsCertMismatch": {
       "title": "Lokales HTTPS-Zertifikat stimmt nicht überein",
       "cause": "Das Gerät vertraut dem lokalen TLS-Zertifikat nicht oder die Netzwerkadresse hat sich geändert.",
-      "nextStep": "Öffnen Sie Mobiler Zugriff in den Einstellungen, um das lokale Zertifikat zu prüfen oder neu zu installieren."
+      "nextStep": "Öffnen Sie Bestellung am Tisch in den Einstellungen, um das lokale Zertifikat zu prüfen oder neu zu installieren."
     },
     "whatsappSessionExpired": {
       "title": "WhatsApp-Sitzung abgelaufen",

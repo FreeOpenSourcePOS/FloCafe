@@ -4800,7 +4800,7 @@
     "tlsCertMismatch": {
       "title": "Chứng chỉ HTTPS cục bộ không khớp",
       "cause": "Thiết bị không tin cậy chứng chỉ TLS mạng nội bộ của cửa hàng hoặc địa chỉ đã thay đổi.",
-      "nextStep": "Mở cài đặt Truy cập di động để xác minh hoặc cài đặt lại chứng chỉ mạng nội bộ."
+      "nextStep": "Mở cài đặt Đặt hàng tại bàn để xác minh hoặc cài đặt lại chứng chỉ mạng nội bộ."
     },
     "whatsappSessionExpired": {
       "title": "Phiên WhatsApp đã hết hạn",

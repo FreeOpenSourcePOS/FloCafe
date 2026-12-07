@@ -4800,7 +4800,7 @@
     "tlsCertMismatch": {
       "title": "Local HTTPS certificate mismatch",
       "cause": "The device does not trust the store's local network TLS certificate or its address changed.",
-      "nextStep": "Open Mobile Access settings to verify or reinstall the local network certificate."
+      "nextStep": "Open Tableside Ordering settings to verify or reinstall the local network certificate."
     },
     "whatsappSessionExpired": {
       "title": "WhatsApp session expired",

@@ -4,6 +4,7 @@ import { getDatabase, verifyPinAsync, withTxn } from '../db';
 import { requirePermission } from '../services/authorization';
 import { ROLE_ACCESS } from '../../shared/role-permissions';
 import { checkPinRateLimit, isPinRateLimited, clearPinRateLimit } from './orders';
+import { normalizeIpForPinRateLimit } from '../middleware/security';
 import {
   createRefund,
   getTenantCurrency,
@@ -241,7 +242,7 @@ router.post('/', requirePermission('refunds.initiate'), async (req: Request, res
       : undefined;
 
     const userId = String((req as any).user.userId);
-    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    const clientIp = normalizeIpForPinRateLimit(req.ip || req.socket.remoteAddress || 'unknown');
 
     const checkIdempotencyReplay = (): Record<string, unknown> | null => {
       if (!idempotencyKey) return null;

@@ -4,6 +4,7 @@
 
 import * as net from 'net';
 import { withNetworkPortLock } from './network-port-lock';
+import { createValidatedPrinterLookup, validateNetworkPrinterTarget } from './network-target';
 
 export type StatusQuery = 1 | 2 | 3 | 4;
 
@@ -98,8 +99,12 @@ export function openSocket(
   timeoutMs: number,
   signal?: AbortSignal,
 ): Promise<net.Socket> {
+  const targetError = validateNetworkPrinterTarget(host, port);
+  if (targetError) {
+    return Promise.reject(new Error(targetError));
+  }
   return new Promise((resolve, reject) => {
-    const socket = net.connect({ host, port });
+    const socket = net.connect({ host, port, lookup: createValidatedPrinterLookup(port) });
     let settled = false;
     const finish = (err?: Error) => {
       if (settled) return;

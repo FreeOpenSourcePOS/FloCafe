@@ -15,6 +15,7 @@ import {
   formatVariantItemHeading,
   parseVariantSelection,
   pushWrapped,
+  safePrinterText,
   truncate,
   truncateShapedLine,
   type PrintWarning,
@@ -71,7 +72,7 @@ function parseSlipAddons(value: unknown): Array<{ name: string; quantity?: numbe
         typeof (addon as { name?: unknown }).name === 'string',
     )
     .map((addon) => ({
-      name: addon.name,
+      name: safePrinterText(addon.name.replace(/[\r\n\t]+/g, ' ')),
       ...(typeof addon.quantity === 'number' &&
       Number.isFinite(addon.quantity) &&
       addon.quantity > 0
@@ -179,36 +180,40 @@ export function buildDeliverySlipPrintData(
         ...(expectedMethodIsCustom ? { expectedMethodIsCustom: true } : {}),
       }
     : undefined;
+  const safeLine = (value: unknown): string =>
+    safePrinterText(String(value ?? '').replace(/[\r\n\t]+/g, ' '));
   return {
     order: {
-      orderNumber: String(order?.order_number ?? ''),
+      orderNumber: safeLine(order?.order_number),
       createdAt: String(order?.created_at ?? ''),
-      orderType: String(order?.type ?? '').trim(),
+      orderType: safeLine(order?.type).trim(),
     },
     // Courier instruction for the whole delivery, printed once rather than per
     // item. Stored on every order; printed on none before this.
-    note,
+    note: safeLine(note),
     noteTruncatedChars,
-    deliveryNote,
+    deliveryNote: safeLine(deliveryNote),
     deliveryNoteTruncatedChars,
     contact: {
-      name: String(contact?.name ?? order?.customer?.name ?? '').trim(),
+      name: safeLine(contact?.name ?? order?.customer?.name).trim(),
       // The delivery override, or the receipt setting when it is off: both
       // documents then agree about the same merchant choice.
-      phone: options.showCustomerPhone === false ? '' : String(contact?.phone ?? '').trim(),
-      address,
+      phone: options.showCustomerPhone === false ? '' : safeLine(contact?.phone).trim(),
+      address: safeLine(address),
       addressSource,
       addressTruncatedChars: truncatedChars,
     },
     ...(payment ? { payment } : {}),
     items: ticketItems.map((item) => ({
-      productName: formatVariantItemHeading(
-        String(item?.product_name ?? ''),
-        parseVariantSelection(item?.variant_selection),
+      productName: safeLine(
+        formatVariantItemHeading(
+          String(item?.product_name ?? ''),
+          parseVariantSelection(item?.variant_selection),
+        ),
       ),
       quantity: Number(item?.quantity) || 0,
       addons: parseSlipAddons(item?.addons),
-      specialInstructions: String(item?.special_instructions ?? ''),
+      specialInstructions: safeLine(item?.special_instructions),
     })),
   };
 }
@@ -549,13 +554,13 @@ function slipItemLines(
 ): string[] {
   const lines: string[] = [];
   const itemPrefix = row.quantity + 'x  ';
-  // These all arrive through directionalText, which already neutralised control
-  // tokens, so the renderer only has to fit them to the column.
+  // Fields are neutralised by safePrinterText() in buildDeliverySlipPrintData,
+  // and sanitized again here in case a document is supplied directly.
   lines.push(
     '{BOLD}' +
       itemPrefix +
       truncateShapedLine(
-        row.name.text,
+        safePrinterText(row.name.text),
         Math.max(1, cols - displayCellWidth(itemPrefix)),
         arabicShaping,
         language,
@@ -567,7 +572,7 @@ function slipItemLines(
     const quantity = addon.quantity ?? 1;
     const quantitySuffix = quantity > 1 ? ` x${quantity}` : '';
     const name = truncate(
-      addon.text,
+      safePrinterText(addon.text),
       Math.max(1, cols - 4 - displayCellWidth(quantitySuffix)),
       language,
       capabilities,
@@ -578,7 +583,7 @@ function slipItemLines(
     lines.push(
       '  >> ' +
         truncateShapedLine(
-          row.specialInstructions.text,
+          safePrinterText(row.specialInstructions.text),
           Math.max(1, cols - 8),
           arabicShaping,
           language,

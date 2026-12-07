@@ -45,6 +45,7 @@ import {
   pushCenteredWrapped,
   pushWrapped,
   resolveCurrencyPrefix,
+  safePrinterText,
   taxBreakdownRows,
   truncate,
   truncateShapedLine,
@@ -109,7 +110,7 @@ function parsePaymentDetails(raw: unknown): PaymentSnapshot[] {
       const tendered = optionalPaymentAmount(entry.tendered_amount);
       const change = optionalPaymentAmount(entry.change_amount);
       return {
-        method: String(entry.method ?? ''),
+        method: safePrinterText(String(entry.method ?? '')),
         amount: Number(entry.amount) || 0,
         ...(tendered !== undefined ? { tendered } : {}),
         ...(change !== undefined ? { change } : {}),
@@ -127,19 +128,23 @@ export function buildBillPrintData(
   const items = (Array.isArray(order?.items) ? order.items : []).filter(
     (item: { status?: string | null }) => !isExcludedFromBillReceipt(item?.status),
   );
+  const safeLine = (value: unknown): string =>
+    safePrinterText(String(value ?? '').replace(/[\r\n\t]+/g, ' '));
   return {
     isReprint,
     order: {
-      orderNumber: String(order?.order_number ?? ''),
+      orderNumber: safeLine(order?.order_number),
       createdAt: String(order?.created_at ?? ''),
-      tableName: String(order?.table?.name ?? ''),
-      onlinePlatform: String(order?.online_platform ?? ''),
-      externalOrderId: String(order?.external_order_id ?? ''),
-      deliveryAddress: String(order?.delivery_address ?? ''),
+      tableName: safeLine(order?.table?.name),
+      onlinePlatform: safeLine(order?.online_platform),
+      externalOrderId: safeLine(order?.external_order_id),
+      deliveryAddress: safeLine(order?.delivery_address),
       items: items.map((item: any) => ({
-        productName: formatVariantItemHeading(
-          String(item?.product_name ?? ''),
-          parseVariantSelection(item?.variant_selection),
+        productName: safeLine(
+          formatVariantItemHeading(
+            String(item?.product_name ?? ''),
+            parseVariantSelection(item?.variant_selection),
+          ),
         ),
         quantity: Number(item?.quantity) || 0,
         unitPrice: Number(item?.unit_price ?? item?.price ?? 0) || 0,
@@ -153,16 +158,16 @@ export function buildBillPrintData(
               addon.quantity) ||
             1;
           return {
-            name: String(addon?.name ?? ''),
+            name: safeLine(addon?.name),
             price: (Number(addon?.price) || 0) * addonQuantity * (Number(item?.quantity) || 0),
             quantity: addonQuantity,
           };
         }),
-        specialInstructions: String(item?.special_instructions ?? ''),
+        specialInstructions: safeLine(item?.special_instructions),
       })),
     },
     bill: {
-      billNumber: String(bill?.bill_number ?? ''),
+      billNumber: safeLine(bill?.bill_number),
       subtotal: Number(bill?.subtotal) || 0,
       discountAmount: Number(bill?.discount_amount) || 0,
       taxAmount: Number(bill?.tax_amount) || 0,
@@ -173,7 +178,10 @@ export function buildBillPrintData(
       deliveryCharge: Number(bill?.delivery_charge) || 0,
       packagingCharge: Number(bill?.packaging_charge) || 0,
       chargesBreakdown: bill?.charges_breakdown ?? null,
-      taxComponents: resolveTaxComponents({ ...bill, items }),
+      taxComponents: resolveTaxComponents({ ...bill, items }).map((component) => ({
+        ...component,
+        title: safeLine(component.title),
+      })),
       payments: parsePaymentDetails(bill?.payment_details),
       pointsEarned: Number(business?.points_earned) || 0,
       pointsRedeemed: Number(business?.points_redeemed) || 0,
@@ -183,15 +191,15 @@ export function buildBillPrintData(
           : Number(business.points_balance) || 0,
     },
     business: {
-      name: String(business?.name ?? ''),
-      address: String(business?.address ?? ''),
-      phone: String(business?.phone ?? ''),
-      taxRegistrationNumber: String(business?.taxRegistrationNumber ?? ''),
-      taxIdLabel: getCountryByCode(String(business?.country ?? ''))?.taxIdLabel || '',
-      instagramHandle: String(business?.instagram_handle ?? ''),
-      footerNote: String(business?.footer_note ?? ''),
-      customerName: String(business?.customer_name ?? ''),
-      customerPhone: String(business?.customer_phone ?? ''),
+      name: safeLine(business?.name),
+      address: safeLine(business?.address),
+      phone: safeLine(business?.phone),
+      taxRegistrationNumber: safeLine(business?.taxRegistrationNumber),
+      taxIdLabel: safeLine(getCountryByCode(String(business?.country ?? ''))?.taxIdLabel || ''),
+      instagramHandle: safeLine(business?.instagram_handle),
+      footerNote: safeLine(business?.footer_note),
+      customerName: safeLine(business?.customer_name),
+      customerPhone: safeLine(business?.customer_phone),
       showName: business?.show_name !== false,
       showAddress: business?.show_address !== false,
       showPhone: business?.show_phone !== false,

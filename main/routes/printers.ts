@@ -120,8 +120,8 @@ router.use((req: Request, res: Response, next) => {
   next();
 });
 
-// Allows standard OS printer queue characters while rejecting control characters.
-const PRINTER_NAME_REGEX = /^[^\x00-\x1f\x7f]{1,128}$/;
+// Allows standard OS printer queue characters while rejecting control characters and leading hyphens.
+const PRINTER_NAME_REGEX = /^(?!\s*-)[^\x00-\x1f\x7f]{1,128}$/;
 const CONNECTION_TYPES = ['network', 'usb', 'webusb'] as const;
 const PRINTER_COLUMN_WIDTHS = [
   'cols-32',
@@ -141,7 +141,7 @@ function validatePrinterFields(body: any, existing?: any): string | null {
     body.name !== undefined &&
     (typeof body.name !== 'string' || body.name.length === 0 || !PRINTER_NAME_REGEX.test(body.name))
   ) {
-    return 'name must be 1-128 characters and cannot contain control characters.';
+    return 'name must be 1-128 characters, cannot start with "-", and cannot contain control characters.';
   }
   if (body.connection_type !== undefined && !CONNECTION_TYPES.includes(body.connection_type)) {
     return 'connection_type must be network | usb | webusb';

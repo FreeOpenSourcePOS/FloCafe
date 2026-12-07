@@ -17,6 +17,7 @@ import {
   type PermissionOverrideCandidate,
 } from '../services/authorization';
 import { checkPinRateLimit } from './orders';
+import { normalizeIpForPinRateLimit } from '../middleware/security';
 import {
   PERMISSION_DEFINITIONS,
   isPermissionId,
@@ -93,7 +94,7 @@ function preflightOverrides(
     // The shared limiter every other override-PIN path uses, on the same key
     // shape. It counts this attempt whether or not a PIN came with it, so
     // omitting one cannot buy unlimited guesses at a four to six digit factor.
-    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    const clientIp = normalizeIpForPinRateLimit(req.ip || req.socket.remoteAddress || 'unknown');
     if (!checkPinRateLimit(`pin:${clientIp}:authorization-self-privilege`)) {
       res.status(429).json({ error: 'Too many PIN attempts. Try again in 15 minutes.' });
       return true;

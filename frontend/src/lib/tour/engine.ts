@@ -21,8 +21,9 @@ export function routeSettled(pathname: string, route: string): boolean {
 }
 
 /** Steps the current role, feature set and device can actually use. */
-export function resolveSteps(tour: Tour, ctx: TourContext): TourStep[] {
+export function resolveSteps(tour: Tour, ctx: TourContext, mode: TourMode = 'explain'): TourStep[] {
   return tour.steps.filter((step) => {
+    if (step.practiceOnly && mode !== 'practice') return false;
     const required = step.permission
       ? Array.isArray(step.permission)
         ? step.permission
@@ -68,6 +69,16 @@ export function watchedTarget(task: PracticeTask): string | null {
   if ('added' in done) return done.added;
   if ('removed' in done) return done.removed;
   return null;
+}
+
+/** A dialog under the tour stays open while the learner uses the tour's popover. */
+export function keepOpenForTour(event: {
+  target: EventTarget | null;
+  preventDefault(): void;
+}): void {
+  if (event.target instanceof Element && event.target.closest('[data-tour="tour-popover"]')) {
+    event.preventDefault();
+  }
 }
 
 export function startTour(id: string, mode: TourMode = 'explain'): void {

@@ -7,6 +7,7 @@ import type { ConnectionMode } from '@/hooks/useKdsConnection';
 import type { KdsViewMode } from '@/hooks/useKdsView';
 import { persistKdsThemeOverride } from '@/lib/i18n/server-language';
 import { useThemeMode, type ThemeMode } from '@/store/theme';
+import { TourHelpButton } from '@/components/tour/TourHelpButton';
 
 const DARK_MEDIA_QUERY = '(prefers-color-scheme: dark)';
 
@@ -133,6 +134,11 @@ export function KdsHeader({
               {t('viewKanban')}
             </button>
           </div>
+
+          <TourHelpButton
+            route="/kds"
+            className="min-w-11 min-h-11 p-2 hover:bg-muted rounded-lg text-slate-700 dark:text-slate-300 hover:text-foreground ms-1 flex items-center justify-center"
+          />
 
           {onOpenCredentials && (
             <button

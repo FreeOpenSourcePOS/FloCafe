@@ -1282,6 +1282,7 @@ export default function CartPanel({
               onClick={onPlaceOrder}
               disabled={submitting || cart.items.length === 0 || Boolean(scheduleErrorMessage)}
               className={`flex-1 min-w-0 px-3 ${CHECKOUT_PRIMARY_CTA_CLASS}`}
+              data-tour="pos-place-order"
               data-testid="pos-append-existing-order-btn"
             >
               <span className="truncate">{submitting ? t('placing') : t('placeOrderButton')}</span>
@@ -1323,6 +1324,7 @@ export default function CartPanel({
                   onClick={onPlaceOrder}
                   disabled={submitting || Boolean(scheduleErrorMessage)}
                   className={`flex-1 min-w-0 px-3 ${CHECKOUT_PRIMARY_CTA_CLASS}`}
+                  data-tour="pos-place-order"
                 >
                   <span className="truncate">
                     {submitting ? t('placing') : t('placeOrderButton')}
@@ -1346,6 +1348,7 @@ export default function CartPanel({
               onClick={onSendToPayment}
               disabled={submitting || cart.items.length === 0 || Boolean(scheduleErrorMessage)}
               className={`flex-1 min-w-0 px-3 ${CHECKOUT_PRIMARY_CTA_CLASS}`}
+              data-tour="pos-place-order"
               data-testid="pos-send-to-payment-btn"
             >
               <span className="truncate">{submitting ? t('placing') : t('sendToPayment')}</span>
@@ -1376,6 +1379,7 @@ export default function CartPanel({
                 onClick={onPlaceOrder}
                 disabled={submitting || cart.items.length === 0 || Boolean(scheduleErrorMessage)}
                 className={`flex-1 min-w-0 px-3 ${CHECKOUT_PRIMARY_CTA_CLASS}`}
+                data-tour="pos-place-order"
               >
                 <span className="truncate">
                   {submitting ? t('placing') : t('placeOrderButton')}
@@ -1395,6 +1399,7 @@ export default function CartPanel({
               onClick={onPlaceOrder}
               disabled={submitting || cart.items.length === 0 || Boolean(scheduleErrorMessage)}
               className={`flex-1 min-w-0 px-3 ${CHECKOUT_PRIMARY_CTA_CLASS}`}
+              data-tour="pos-place-order"
             >
               <span className="truncate">{submitting ? t('placing') : t('placeOrderButton')}</span>
               {!submitting && (

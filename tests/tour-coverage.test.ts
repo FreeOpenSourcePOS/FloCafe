@@ -290,4 +290,23 @@ const addonStep = PAGE_TOURS.find((t) => t.id === 'addon-groups')?.steps.find(
 );
 assert.deepEqual(addonStep?.before, ['products-tab-addons']);
 
+// Pages without the floating "?" carry the shared help button in their own header.
+const headerHelp: Record<string, string> = {
+  '/pos': 'components/pos/PosTopbar.tsx',
+  '/kds': 'components/kds/KdsHeader.tsx',
+};
+const hostSource = fs.readFileSync(path.join(SRC, 'components/tour/TourHost.tsx'), 'utf8');
+for (const [route, file] of Object.entries(headerHelp)) {
+  assert.ok(tourForRoute(route), `${route} has a tour`);
+  assert.ok(
+    fs.readFileSync(path.join(SRC, file), 'utf8').includes(`<TourHelpButton\n`) &&
+      fs.readFileSync(path.join(SRC, file), 'utf8').includes(`route="${route}"`),
+    `${file} renders the help button for ${route}`,
+  );
+  assert.ok(
+    hostSource.includes(`pathname === '${route}'`),
+    `the floating "?" steps aside on ${route}`,
+  );
+}
+
 console.log('tour-coverage: ok');

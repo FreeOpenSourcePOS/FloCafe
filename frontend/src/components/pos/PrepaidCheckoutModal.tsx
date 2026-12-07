@@ -1173,6 +1173,7 @@ export default function PrepaidCheckoutModal({
             <Button
               type="button"
               data-testid="completion-print-receipt-btn"
+              data-tour="pos-receipt"
               disabled={printingReceipt}
               onClick={() => void handlePrintCompletionReceipt()}
               variant="outline"
@@ -1407,7 +1408,10 @@ export default function PrepaidCheckoutModal({
       data-testid="prepaid-checkout-modal"
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-3"
     >
-      <div className="flex h-[calc(100dvh-0px)] w-full flex-col overflow-hidden border-border bg-background shadow-2xl sm:h-[min(94dvh,920px)] sm:max-w-[min(1440px,calc(100vw-24px))] sm:rounded-2xl sm:border dark:border-white/12">
+      <div
+        data-tour="pos-payment-modal"
+        className="flex h-[calc(100dvh-0px)] w-full flex-col overflow-hidden border-border bg-background shadow-2xl sm:h-[min(94dvh,920px)] sm:max-w-[min(1440px,calc(100vw-24px))] sm:rounded-2xl sm:border dark:border-white/12"
+      >
         {/* Compact modal header */}
         <div className="shrink-0 border-b border-border bg-card/85 px-4 py-2.5 sm:px-5 [@media(max-height:660px)]:py-1.5 dark:bg-card/55">
           <div className="flex items-center justify-between gap-3">
@@ -2178,6 +2182,7 @@ export default function PrepaidCheckoutModal({
             >
               <Button
                 onClick={handlePrimarySubmit}
+                data-tour="pos-pay"
                 disabled={confirmDisabled}
                 className={`h-11 w-full shrink-0 rounded-xl text-base font-semibold transition-colors sm:h-12 [@media(max-height:660px)]:h-11 ${CHECKOUT_PRIMARY_CTA_CLASS}`}
                 size="lg"

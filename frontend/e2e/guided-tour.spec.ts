@@ -80,7 +80,12 @@ test.describe('Guided tour (Explain mode)', () => {
         }).toPass({ timeout: 40_000 });
 
         const expected = tour.steps
-          .filter((step) => (!step.feature || step.feature in FEATURE_SETTING) && !step.device)
+          .filter(
+            (step) =>
+              (!step.feature || step.feature in FEATURE_SETTING) &&
+              !step.device &&
+              !step.practiceOnly,
+          )
           .map((step) => step.title);
         const visited: string[] = [];
 

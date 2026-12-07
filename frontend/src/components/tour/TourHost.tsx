@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { Popover as PopoverPrimitive } from 'radix-ui';
-import { Check, Circle, HelpCircle } from 'lucide-react';
+import { Check, Circle } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import { useAuthStore } from '@/store/auth';
 import { usePosSettingsStore } from '@/store/pos-settings';
@@ -12,7 +12,8 @@ import { isDemoMode } from '@/lib/demo';
 import { canUseOnboardingForTenant } from '@/lib/onboarding';
 import { isTypingTarget } from '@/hooks/usePosKeyboardShortcuts';
 import { normalizePathname } from '@/lib/utils';
-import { getTour, tourForRoute, FULL_TOUR_ID, PRACTICE_SKIP_LABEL } from '@/lib/tour/tours';
+import { TourHelpButton } from './TourHelpButton';
+import { getTour, FULL_TOUR_ID, PRACTICE_SKIP_LABEL } from '@/lib/tour/tours';
 import {
   OFFER_KEY,
   START_EVENT,
@@ -30,6 +31,7 @@ import {
 import type { TourMode, TourStep } from '@/lib/tour/types';
 
 const TARGET_WAIT_MS = 3000;
+const OPTIONAL_TARGET_WAIT_MS = 1000;
 const SPOTLIGHT_PADDING = 6;
 const POPOVER_ROOM = 220;
 const LARGE_TARGET_SPOTLIGHT_HEIGHT = 160;
@@ -207,9 +209,10 @@ export function TourHost() {
       const detail = (event as CustomEvent<{ id?: string; mode?: TourMode }>).detail;
       const tour = detail?.id ? getTour(detail.id) : undefined;
       if (!tour) return;
-      const steps = resolveSteps(tour, { ...ctxRef.current, demo: false });
-      if (steps.length === 0) return;
       const demo = isDemoMode();
+      const mode = effectiveMode(detail?.mode ?? 'explain', { ...ctxRef.current, demo });
+      const steps = resolveSteps(tour, { ...ctxRef.current, demo: false }, mode);
+      if (steps.length === 0) return;
       const userId = String(useAuthStore.getState().user?.id ?? '');
       const saved = readProgress(userId, tour.id, demo);
       const savedIndex = saved ? steps.findIndex((s) => s.id === saved) : -1;
@@ -223,7 +226,7 @@ export function TourHost() {
         tourId: tour.id,
         userId,
         demo,
-        mode: effectiveMode(detail?.mode ?? 'explain', { ...ctxRef.current, demo }),
+        mode,
         steps,
         index: savedIndex > 0 ? savedIndex : 0,
       });
@@ -246,13 +249,16 @@ export function TourHost() {
       new Promise<void>((resolve) => {
         timer = window.setTimeout(resolve, ms);
       });
-    const until = async <T,>(check: () => T | false | undefined): Promise<T | undefined> => {
+    const until = async <T,>(
+      check: () => T | false | undefined,
+      wait = TARGET_WAIT_MS,
+    ): Promise<T | undefined> => {
       const started = Date.now();
       for (;;) {
         if (cancelled) return undefined;
         const found = check();
         if (found) return found;
-        if (Date.now() - started > TARGET_WAIT_MS) return undefined;
+        if (Date.now() - started > wait) return undefined;
         await sleep(100);
       }
     };
@@ -283,7 +289,10 @@ export function TourHost() {
         return;
       }
       const targetId = step.target;
-      const el = await until(() => visibleElement(targetId));
+      const el = await until(
+        () => visibleElement(targetId),
+        step.optional ? OPTIONAL_TARGET_WAIT_MS : TARGET_WAIT_MS,
+      );
       if (cancelled) return;
       if (!el) {
         missing();
@@ -344,7 +353,9 @@ export function TourHost() {
       const typing = !inPopover && isTypingTarget(event.target);
       if (event.key === 'Escape') {
         event.preventDefault();
-        if (explain) event.stopImmediatePropagation();
+        // A dialog under the tour keeps its place: Escape ends the tour only.
+        if (explain || document.querySelector('[role="dialog"]:not([data-tour="tour-popover"])'))
+          event.stopImmediatePropagation();
         stop(false);
       } else if ((event.key === 'ArrowRight' || event.key === 'ArrowLeft') && !typing) {
         event.preventDefault();
@@ -491,6 +502,10 @@ export function TourHost() {
                 }}
                 onInteractOutside={(event) => event.preventDefault()}
                 onKeyDown={trapTab}
+                // A modal dialog opened after the tour would otherwise switch pointer events off
+                // and hide all but the live region from assistive technology.
+                aria-live="off"
+                style={{ pointerEvents: 'auto' }}
                 className="z-[2410] max-h-[calc(100vh-24px)] w-80 max-w-[calc(100vw-24px)] overflow-y-auto rounded-xl border border-border bg-popover p-4 text-popover-foreground shadow-xl"
               >
                 <div aria-live="polite" className="sr-only">
@@ -642,19 +657,12 @@ function TourOffer({ hidden }: { hidden: boolean }) {
 }
 
 function PageTourButton({ hidden, pathname }: { hidden: boolean; pathname: string }) {
-  const t = useTranslations('tour');
-  const tour = tourForRoute(pathname);
-  if (hidden || !tour || pathname === '/pos' || pathname === '/kds') return null;
+  if (hidden || pathname === '/pos' || pathname === '/kds') return null;
   return (
-    <button
-      type="button"
-      data-tour="tour-page-button"
-      aria-label={t('pageTour')}
-      title={t('pageTour')}
-      onClick={() => startTour(tour.id)}
+    <TourHelpButton
+      route={pathname}
+      dataTour="tour-page-button"
       className="fixed bottom-10 end-3 z-30 rounded-full border border-border bg-card p-1.5 text-muted-foreground shadow hover:text-foreground"
-    >
-      <HelpCircle size={16} aria-hidden="true" />
-    </button>
+    />
   );
 }

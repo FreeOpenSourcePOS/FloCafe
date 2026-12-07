@@ -4836,72 +4836,6 @@ export default function SettingsPage() {
               <SoundsSettingsTab isActive={activeTab === 'sounds'} />
             </TabsContent>
 
-            <TabsContent
-              value="receipts-printers"
-              forceMount
-              hidden={activeTab !== 'receipts-printers'}
-            >
-              {printersTabVisited && (
-                <PrintersSettingsTab
-                  isActive={activeTab === 'receipts-printers'}
-                  isAdmin={isAdmin}
-                  canManagePrinters={canManagePrinters}
-                  printingHydrated={printingHydrated}
-                  printingHydrationFailed={printingHydrationFailed}
-                  hwPrinters={hwPrinters}
-                  setHwPrinters={setHwPrinters}
-                  printingForm={printingForm}
-                  setPrintingForm={setPrintingForm}
-                  billForm={billForm}
-                  setBillForm={setBillForm}
-                  billTemplateCards={billTemplateCards}
-                  onDesignInvoice={
-                    canDesignInvoices ? () => setInvoiceDesignerOpen(true) : undefined
-                  }
-                  kotPrintingEnabledSetting={kotPrintingEnabledSetting}
-                  saveKotPrintingEnabled={saveKotPrintingEnabled}
-                  savingKotPrintingEnabled={false}
-                  kdsEnabledSetting={kdsEnabledSetting}
-                  pulseCustomMethods={pulseCustomMethods}
-                  markHydrationTouched={markHydrationTouched}
-                  onPersistPrintMethod={(method) => {
-                    if (!canManagePrinters) return;
-                    setPrintMethod(method);
-                    printingFormRef.current = { ...printingFormRef.current, printMethod: method };
-                    setSavedPrinting((prev) => ({ ...prev, printMethod: method }));
-                  }}
-                />
-              )}
-              {invoiceDesignerOpen && canDesignInvoices && currentTenant && (
-                <InvoiceDesigner
-                  key={currentTenant.id}
-                  businessName={currentTenant.business_name}
-                  currency={currentTenant.currency}
-                  onClose={() => setInvoiceDesignerOpen(false)}
-                  onChanged={(template) => {
-                    if (template.status !== 'active') return;
-                    setBillTemplateCards((cards) => [
-                      ...cards.filter((card) => card.id !== template.id),
-                      {
-                        id: template.id,
-                        displayName: template.name,
-                        preview: template.name,
-                        source: 'merchant',
-                        selectionSource: 'merchant',
-                        description: t('billTemplateMerchantDesc'),
-                        originBadgeKey:
-                          template.origin === 'created'
-                            ? 'billTemplateMerchantCreated'
-                            : template.origin === 'imported'
-                              ? 'billTemplateMerchantImported'
-                              : 'billTemplateMerchantCloned',
-                      },
-                    ]);
-                  }}
-                />
-              )}
-            </TabsContent>
-
             <TabsContent value="data">
               <DatabaseSettingsTab
                 isOwner={canManageDatabase}
@@ -5001,6 +4935,83 @@ export default function SettingsPage() {
               <UpdatesSettingsTab isAdmin={isAdmin} />
             </TabsContent>
           </SettingsTabErrorBoundary>
+
+          {/* Kept outside the active-tab error boundary so an error on another tab never unmounts force-mounted printer drafts. */}
+          <TabsContent
+            value="receipts-printers"
+            forceMount
+            hidden={activeTab !== 'receipts-printers'}
+          >
+            {printersTabVisited && (
+              <SettingsTabErrorBoundary
+                errorMessage={tCommon('somethingWrong')}
+                retryLabel={t('retry')}
+              >
+                <PrintersSettingsTab
+                  isActive={activeTab === 'receipts-printers'}
+                  isAdmin={isAdmin}
+                  canManagePrinters={canManagePrinters}
+                  printingHydrated={printingHydrated}
+                  printingHydrationFailed={printingHydrationFailed}
+                  hwPrinters={hwPrinters}
+                  setHwPrinters={setHwPrinters}
+                  printingForm={printingForm}
+                  setPrintingForm={setPrintingForm}
+                  billForm={billForm}
+                  setBillForm={setBillForm}
+                  billTemplateCards={billTemplateCards}
+                  onDesignInvoice={
+                    canDesignInvoices ? () => setInvoiceDesignerOpen(true) : undefined
+                  }
+                  kotPrintingEnabledSetting={kotPrintingEnabledSetting}
+                  saveKotPrintingEnabled={saveKotPrintingEnabled}
+                  savingKotPrintingEnabled={false}
+                  kdsEnabledSetting={kdsEnabledSetting}
+                  pulseCustomMethods={pulseCustomMethods}
+                  markHydrationTouched={markHydrationTouched}
+                  onPersistPrintMethod={(method) => {
+                    if (!canManagePrinters) return;
+                    setPrintMethod(method);
+                    printingFormRef.current = { ...printingFormRef.current, printMethod: method };
+                    setSavedPrinting((prev) => ({ ...prev, printMethod: method }));
+                  }}
+                />
+              </SettingsTabErrorBoundary>
+            )}
+            {invoiceDesignerOpen && canDesignInvoices && currentTenant && (
+              <SettingsTabErrorBoundary
+                errorMessage={tCommon('somethingWrong')}
+                retryLabel={t('retry')}
+              >
+                <InvoiceDesigner
+                  key={currentTenant.id}
+                  businessName={currentTenant.business_name}
+                  currency={currentTenant.currency}
+                  onClose={() => setInvoiceDesignerOpen(false)}
+                  onChanged={(template) => {
+                    if (template.status !== 'active') return;
+                    setBillTemplateCards((cards) => [
+                      ...cards.filter((card) => card.id !== template.id),
+                      {
+                        id: template.id,
+                        displayName: template.name,
+                        preview: template.name,
+                        source: 'merchant',
+                        selectionSource: 'merchant',
+                        description: t('billTemplateMerchantDesc'),
+                        originBadgeKey:
+                          template.origin === 'created'
+                            ? 'billTemplateMerchantCreated'
+                            : template.origin === 'imported'
+                              ? 'billTemplateMerchantImported'
+                              : 'billTemplateMerchantCloned',
+                      },
+                    ]);
+                  }}
+                />
+              </SettingsTabErrorBoundary>
+            )}
+          </TabsContent>
         </div>
       </Tabs>
       {ConfirmDialog}

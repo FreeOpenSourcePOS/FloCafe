@@ -6,7 +6,7 @@ import { SettingsSectionCard } from '@/components/settings/SettingsSectionCard';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
 
 export interface SettingsTabErrorBoundaryProps {
-  resetKey: string;
+  resetKey?: string;
   errorMessage: string;
   retryLabel: string;
   children: ReactNode;
@@ -28,7 +28,11 @@ export class SettingsTabErrorBoundary extends Component<
   }
 
   componentDidUpdate(prevProps: SettingsTabErrorBoundaryProps) {
-    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+    if (
+      this.state.hasError &&
+      this.props.resetKey !== undefined &&
+      prevProps.resetKey !== this.props.resetKey
+    ) {
       this.setState({ hasError: false });
     }
   }

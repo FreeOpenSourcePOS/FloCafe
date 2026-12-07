@@ -3120,6 +3120,76 @@ async function testSettingsTabErrorBoundaryIsolatesAndRecovers() {
   });
 }
 
+async function testPrintersBoundaryIsolatedFromOtherTabFailures() {
+  // Force-mounted PrintersSettingsTab must sit in its own dedicated SettingsTabErrorBoundary
+  // outside the active-tab boundary so switching tabs or throwing on another tab never unmounts it.
+  await withMockEnv(async () => {
+    const { fakeWindow, fakeDocument } = createBaseDomEnv();
+    (globalThis as any).window = fakeWindow;
+    (globalThis as any).document = fakeDocument;
+
+    const harness = createStatefulHarness();
+    const ctx = createSettingsPageMockContext({ initialSearch: 'tab=receipts-printers', harness });
+
+    // Visit receipts-printers so force-mounted PrintersSettingsTab mounts
+    const printersTree = harness.render(ctx.SettingsPage, {});
+    await ctx.flushDynamicLoads();
+
+    // Switch to payments while PrintersSettingsTab stays force-mounted in hidden TabsContent
+    const paymentsNavBtn = collectElements(
+      printersTree,
+      (el) => el.type === 'button' && el.props?.['data-tour'] === 'settings-tab-payments',
+    )[0];
+    assert.ok(paymentsNavBtn, 'Payments nav button rendered');
+    paymentsNavBtn.props.onClick();
+
+    const paymentsTree = harness.render(ctx.SettingsPage, {});
+    await ctx.flushDynamicLoads();
+
+    const boundaryPath = path.resolve(
+      ROOT,
+      'frontend/src/components/settings/SettingsTabErrorBoundary.tsx',
+    );
+    const { SettingsTabErrorBoundary } = require(boundaryPath);
+
+    const boundaries = collectElements(paymentsTree, (el) => el.type === SettingsTabErrorBoundary);
+    const activeTabBoundary = boundaries.find((el) => el.props?.resetKey === 'payments');
+    const printersBoundary = boundaries.find((el) => el.props?.resetKey === undefined);
+
+    assert.ok(
+      activeTabBoundary,
+      'Non-printers tabs wrapped in SettingsTabErrorBoundary keyed by activeTab',
+    );
+    assert.ok(
+      printersBoundary,
+      'PrintersSettingsTab wrapped in its own dedicated SettingsTabErrorBoundary without activeTab resetKey',
+    );
+
+    const printersInsideActiveBoundary = collectElements(
+      activeTabBoundary.props.children,
+      (el) =>
+        el.props?.['data-tab-value'] === 'receipts-printers' ||
+        el.props?.['data-dynamic-mounted'] === 'PrintersSettingsTab',
+    );
+    assert.equal(
+      printersInsideActiveBoundary.length,
+      0,
+      'Force-mounted receipts-printers TabsContent must stay outside the active-tab error boundary',
+    );
+
+    const printersInsideOwnBoundary = collectElements(
+      printersBoundary.props.children,
+      (el) => el.props?.['data-dynamic-mounted'] === 'PrintersSettingsTab',
+    );
+    assert.equal(
+      printersInsideOwnBoundary.length,
+      1,
+      'PrintersSettingsTab remains mounted inside its own dedicated error boundary while on another tab',
+    );
+    harness.cleanupAll();
+  });
+}
+
 async function runBehavioralTests() {
   await testLazyLoadingContract();
   await testExtractedTabsRenderCatalogAnchors();
@@ -3130,6 +3200,7 @@ async function runBehavioralTests() {
   await testUpdatesTabHoldsSkeletonWhileElectronProbePending();
   await testTourHostWaitsForLazySettingsSkeleton();
   await testSettingsTabErrorBoundaryIsolatesAndRecovers();
+  await testPrintersBoundaryIsolatedFromOtherTabFailures();
   console.log('✓ settings-search unit tests passed');
 }
 

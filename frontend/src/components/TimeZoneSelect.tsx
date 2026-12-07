@@ -2,6 +2,8 @@
 
 import { useMemo } from 'react';
 import { listTimeZones, isValidTimeZone } from '@/lib/countries';
+import { Select } from '@/components/ui/select';
+import { cn } from '@/lib/utils';
 
 interface TimeZoneSelectProps {
   value: string;
@@ -32,12 +34,16 @@ export function TimeZoneSelect({
     return zones;
   }, [value]);
 
+  const preservePaddingHeight = Boolean(
+    className && /\bpy-/.test(className) && !/\b(?:h|min-h)-/.test(className),
+  );
+
   return (
-    <select
+    <Select
       id={id}
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className={className}
+      className={cn(preservePaddingHeight && 'h-auto', className)}
       disabled={disabled}
       aria-label={ariaLabel}
       dir="ltr"
@@ -52,6 +58,6 @@ export function TimeZoneSelect({
           {zone}
         </option>
       ))}
-    </select>
+    </Select>
   );
 }

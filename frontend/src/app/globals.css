@@ -5,6 +5,8 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
+  color-scheme: light;
+  --flo-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --font-sans: "Geist", "Noto Sans Devanagari", "Nirmala UI", "Kohinoor Devanagari", "Devanagari Sangam MN", "Noto Sans Gurmukhi", "Raavi", "Kohinoor Gurmukhi", "Gurmukhi Sangam MN", "Noto Sans Telugu", "Kohinoor Telugu", "Telugu Sangam MN", system-ui, sans-serif;
   --font-mono: "Geist Mono", monospace;
   --radius: 0.625rem;
@@ -459,6 +461,8 @@ div:hover > .flo-toast-drain,
 }
 
 .dark {
+  color-scheme: dark;
+  --flo-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23a1a1aa' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --background: oklch(0.17 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.22 0 0);
@@ -528,8 +532,15 @@ html.dark::-webkit-scrollbar-thumb:hover,
     background-color: var(--card);
     color: var(--card-foreground);
   }
-  /* Explicit option colors keep Chromium's Windows popup readable. */
-  select option {
+  select:not(:disabled) {
+    cursor: pointer;
+  }
+  select:disabled {
+    cursor: not-allowed;
+  }
+  /* Explicit option/optgroup colors keep Chromium's popup readable in dark mode. */
+  select option,
+  select optgroup {
     background-color: var(--card);
     color: var(--card-foreground);
   }
@@ -541,6 +552,23 @@ html.dark::-webkit-scrollbar-thumb:hover,
   .dark input[type="time"] {
     color-scheme: dark;
   }
+}
+
+/* Single-line native <select> controls share an inset chevron in LTR and RTL so
+ * the arrow never sits flush against the border or collides with option text. */
+select:not([multiple]):not([size]) {
+  -webkit-appearance: none;
+  appearance: none;
+  background-image: var(--flo-select-chevron);
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 1rem 1rem;
+  padding-inline-end: 2.25rem;
+  text-overflow: ellipsis;
+}
+
+select:not([multiple]):not([size]):dir(rtl) {
+  background-position: left 0.75rem center;
 }
 
 @keyframes shake-centered {

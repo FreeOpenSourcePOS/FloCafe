@@ -79,7 +79,7 @@ export function ShiftCloseModal({ model }: { model: CashSessionModel }) {
           </DialogTitle>
           <DialogDescription>{t('zReport')}</DialogDescription>
         </DialogHeader>
-        <div className="flex-1 overflow-y-auto space-y-4">
+        <div className="flex-1 overflow-y-auto -mx-1 px-1 py-0.5 space-y-4">
           {submitError && (
             <div className="flex items-start gap-2 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-700">
               <AlertTriangle size={16} className="shrink-0 mt-0.5" />

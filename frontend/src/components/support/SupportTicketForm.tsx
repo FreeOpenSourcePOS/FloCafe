@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select } from '@/components/ui/select';
 import { useTranslations } from 'use-intl';
 import { useFormatNumber } from '@/hooks/useFormatNumber';
 import { useSupportTicketStatus } from '@/hooks/useSupportTicketStatus';
@@ -238,11 +239,10 @@ export function SupportTicketForm({
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="support-category">{t('category')}</Label>
-                <select
+                <Select
                   id="support-category"
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
-                  className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs"
                 >
                   <option value="general">{t('categoryGeneral')}</option>
                   <option value="bug">{t('categoryBug')}</option>
@@ -250,21 +250,20 @@ export function SupportTicketForm({
                   <option value="account">{t('categoryAccount')}</option>
                   <option value="tax">{t('categoryTax')}</option>
                   <option value="feature">{t('categoryFeature')}</option>
-                </select>
+                </Select>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="support-severity">{t('urgency')}</Label>
-                <select
+                <Select
                   id="support-severity"
                   value={severity}
                   onChange={(e) => setSeverity(e.target.value)}
-                  className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs"
                 >
                   <option value="low">{t('urgencyLow')}</option>
                   <option value="normal">{t('urgencyNormal')}</option>
                   <option value="high">{t('urgencyHigh')}</option>
                   <option value="urgent">{t('urgencyUrgent')}</option>
-                </select>
+                </Select>
               </div>
             </div>
             <div className="space-y-2">

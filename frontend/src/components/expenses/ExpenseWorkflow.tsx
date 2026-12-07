@@ -658,7 +658,7 @@ export default function ExpenseWorkflow({
                     data-testid="expense-form-category"
                     value={categoryId}
                     onChange={(event) => setCategoryId(event.target.value)}
-                    className="w-full rounded-lg border border-border bg-card px-3 py-2 outline-none focus:ring-2 focus:ring-brand"
+                    className="w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-brand"
                   >
                     <option value="">{t('category')}</option>
                     {activeCategories.map((category) => (
@@ -971,7 +971,7 @@ export default function ExpenseWorkflow({
                   onChange={(event) =>
                     setSelectedPaymentMethod(event.target.value as ExpensePaymentMethod)
                   }
-                  className="w-full rounded-lg border border-border bg-card px-3 py-2 outline-none focus:ring-2 focus:ring-brand"
+                  className="w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-brand"
                 >
                   {PAYMENT_METHODS.map((method) => (
                     <option

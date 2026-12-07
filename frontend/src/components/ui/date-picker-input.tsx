@@ -86,7 +86,7 @@ export function DatePickerInput({
         type={type}
         disabled={disabled}
         className={cn(
-          'appearance-none rounded-lg border border-border bg-card ps-3 py-2 text-sm text-foreground outline-none focus:ring-2 focus:ring-brand',
+          'appearance-none rounded-lg border border-border bg-card ps-3 py-2 text-sm text-foreground outline-none focus:ring-2 focus:ring-brand disabled:cursor-not-allowed disabled:opacity-50',
           className,
           'pe-10 [color-scheme:light] dark:[color-scheme:dark] [&::-webkit-calendar-picker-indicator]:pointer-events-none [&::-webkit-calendar-picker-indicator]:opacity-0',
         )}

@@ -217,7 +217,7 @@ export function CashCloseModal({
             })}
           </ol>
 
-          <div className="flex-1 overflow-y-auto space-y-4">
+          <div className="flex-1 overflow-y-auto -mx-1 px-1 py-0.5 space-y-4">
             {/* ── Step 1: Revisar ── X summary only, no inputs except the date. */}
             {closeStep === 1 && (
               <div className="space-y-3">

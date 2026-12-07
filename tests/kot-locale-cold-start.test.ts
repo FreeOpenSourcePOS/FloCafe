@@ -572,32 +572,38 @@ async function run(): Promise<void> {
           additional: [],
         }),
       };
-      const startedAt = Date.now();
-      const timedOutLanguages = await bootstrapModule.registerPrintPolicyBootstrap(
-        bootstrapModule.syncPrintPoliciesAtBootstrap(
-          jaTenant,
-          posSettings.usePosSettingsStore,
-          () => true,
-          30,
-        ),
-      );
-      const elapsedMs = Date.now() - startedAt;
-      check(
-        'hung locale load settles promptly at deadline and reports ja as failed',
-        elapsedMs < 1000 && timedOutLanguages.includes('ja'),
-        `elapsed=${elapsedMs}ms failed=${JSON.stringify(timedOutLanguages)}`,
-      );
-      check(
-        'tenant receipt policy is still applied after bounded locale timeout',
-        (posSettings.usePosSettingsStore.getState().billLanguagePolicy as any)?.primary
-          ?.language === 'ja',
-      );
-      const docFailed = await printDocModule.ensurePrintLanguagesLoaded(['ja'], 30);
-      check(
-        'ensurePrintLanguagesLoaded also bounds hung locale fetches',
-        docFailed.includes('ja'),
-        JSON.stringify(docFailed),
-      );
+      // Keep the Node event loop ref'd while loadPrintLocaleWithDeadline uses an unref'd timer.
+      const scenario6Keepalive = setTimeout(() => {}, 5_000);
+      try {
+        const startedAt = Date.now();
+        const timedOutLanguages = await bootstrapModule.registerPrintPolicyBootstrap(
+          bootstrapModule.syncPrintPoliciesAtBootstrap(
+            jaTenant,
+            posSettings.usePosSettingsStore,
+            () => true,
+            30,
+          ),
+        );
+        const elapsedMs = Date.now() - startedAt;
+        check(
+          'hung locale load settles promptly at deadline and reports ja as failed',
+          elapsedMs < 1000 && timedOutLanguages.includes('ja'),
+          `elapsed=${elapsedMs}ms failed=${JSON.stringify(timedOutLanguages)}`,
+        );
+        check(
+          'tenant receipt policy is still applied after bounded locale timeout',
+          (posSettings.usePosSettingsStore.getState().billLanguagePolicy as any)?.primary
+            ?.language === 'ja',
+        );
+        const docFailed = await printDocModule.ensurePrintLanguagesLoaded(['ja'], 30);
+        check(
+          'ensurePrintLanguagesLoaded also bounds hung locale fetches',
+          docFailed.includes('ja'),
+          JSON.stringify(docFailed),
+        );
+      } finally {
+        clearTimeout(scenario6Keepalive);
+      }
 
       // Scenario 7: printDeliverySlip cancels cleanly and closes reserved popup
       // if the active tenant changes while waiting on language bootstrap.
@@ -713,11 +719,17 @@ async function run(): Promise<void> {
           },
           useMemo: <T>(factory: () => T) => factory(),
         };
-        const jsxElement = (type: unknown, props: Record<string, any>, key?: unknown) => ({
-          type,
-          props: props ?? {},
-          key,
-        });
+        const jsxElement = (type: unknown, props: Record<string, any>, key?: unknown) => {
+          const normalizedProps = props ?? {};
+          if (typeof type === 'function') {
+            return (type as (p: Record<string, any>) => unknown)(normalizedProps);
+          }
+          return {
+            type,
+            props: normalizedProps,
+            key,
+          };
+        };
         const IconStub = () => null;
         const ButtonStub = (props: Record<string, any>) => ({ type: 'Button', props });
         const toastSpy = Object.assign(() => {}, {

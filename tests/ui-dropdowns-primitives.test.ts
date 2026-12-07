@@ -212,7 +212,13 @@ try {
     ),
   );
   assert.match(defaultSelectHtml, /data-slot="select"/, 'Select renders data-slot="select"');
-  assert.match(defaultSelectHtml, /data-size="default"/, 'Select sets default size attribute');
+  assert.doesNotMatch(defaultSelectHtml, /data-size=/, 'Select omits unused data-size attribute');
+  assert.match(defaultSelectHtml, /\bh-9\b/, 'Select applies default single-line h-9 height');
+  assert.match(
+    defaultSelectHtml,
+    /\bps-3 pe-9\b/,
+    'Select reserves inline-end chevron padding for single-line controls',
+  );
   assert.match(
     defaultSelectHtml,
     /dark:bg-input\/30/,
@@ -230,14 +236,33 @@ try {
   );
 
   const cardBgSelectHtml = renderWithIntl(
-    React.createElement(Select, { className: 'bg-card border-border', htmlSize: 3 }),
+    React.createElement(Select, { className: 'bg-card border-border' }),
   );
   assert.doesNotMatch(
     cardBgSelectHtml,
     /dark:bg-input\/30/,
     'Select preserves explicit bg-card in dark mode without overriding it with dark:bg-input/30',
   );
-  assert.match(cardBgSelectHtml, /size="3"/, 'Select forwards htmlSize to native size attribute');
+
+  const listboxSelectHtml = renderWithIntl(
+    React.createElement(Select, { size: 3, className: 'bg-card border-border' }),
+  );
+  assert.match(listboxSelectHtml, /size="3"/, 'Select forwards native size attribute directly');
+  assert.match(listboxSelectHtml, /\bh-auto\b/, 'Select uses h-auto for multi-row size listboxes');
+  assert.doesNotMatch(
+    listboxSelectHtml,
+    /\bh-9\b|\bpe-9\b/,
+    'Select does not force single-line h-9 height or pe-9 chevron padding on multi-row listboxes',
+  );
+
+  const multiSelectHtml = renderWithIntl(React.createElement(Select, { multiple: true }));
+  assert.match(multiSelectHtml, /multiple=""/, 'Select forwards native multiple attribute');
+  assert.match(multiSelectHtml, /\bh-auto\b/, 'Select uses h-auto for multiple listboxes');
+  assert.doesNotMatch(
+    multiSelectHtml,
+    /\bh-9\b|\bpe-9\b/,
+    'Select does not force single-line h-9 height or pe-9 chevron padding on multiple listboxes',
+  );
 
   const stateBgSelectHtml = renderWithIntl(
     React.createElement(Select, { className: 'disabled:bg-muted hover:bg-accent' }),

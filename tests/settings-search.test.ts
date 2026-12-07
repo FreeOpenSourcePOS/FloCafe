@@ -1892,13 +1892,22 @@ async function testUnmountSafeSettingsPersistence() {
     assert.equal(currentThemeMode, 'light');
     assert.equal(pendingThemePuts.length, 1);
 
+    // Remount while pre-remount PUT('light') is still in flight AND mount GET returns stale 'dark':
+    // hydration must NOT clobber optimistic 'light' while inFlightSaves is non-empty.
     appearanceHarness2.cleanupAll();
+    themeGetHandler = async () => ({ data: { setting: { value: 'dark' } } });
     const appearanceHarness3 = createStatefulHarness();
     activeHarness = appearanceHarness3;
     const remountedTree3 = appearanceHarness3.render(AppearanceSettingsTab, {
       isAdmin: true,
       tenantId: 1,
     });
+    await flushMicrotasks();
+    assert.equal(
+      currentThemeMode,
+      'light',
+      'Remount GET resolving while pre-remount PUT is still in flight must not clobber optimistic theme',
+    );
     const systemBtn = collectElements(
       remountedTree3,
       (el) => el.type === 'button' && el.props?.role === 'radio' && el.props?.['aria-checked'] === false,
@@ -1917,16 +1926,76 @@ async function testUnmountSafeSettingsPersistence() {
       'Stale failed theme PUT from before remount must not overwrite newer theme choice',
     );
 
-    // 2) Switching tenants while mounted resets userTouched so the new tenant hydrates its theme
-    themeGetHandler = async () => ({ data: { setting: { value: 'light' } } });
-    appearanceHarness3.render(AppearanceSettingsTab, { isAdmin: true, tenantId: 2 });
+    // Returning to Appearance on the same tenant after another terminal changed theme_mode
+    // must hydrate the fresh server value (component-local userTouched resets on remount).
+    appearanceHarness3.cleanupAll();
+    themeGetHandler = async () => ({ data: { setting: { value: 'dark' } } });
+    const appearanceHarness4 = createStatefulHarness();
+    activeHarness = appearanceHarness4;
+    appearanceHarness4.render(AppearanceSettingsTab, { isAdmin: true, tenantId: 1 });
+    await flushMicrotasks();
+    assert.equal(
+      currentThemeMode,
+      'dark',
+      'Returning to Appearance on same tenant must hydrate remote server theme update',
+    );
+
+    // Armed needsServerTruth + slow mount GET must not clobber a newer user click during GET.
+    themeGetHandler = async () => {
+      throw new Error('offline');
+    };
+    themePutHandler = async () => {
+      throw new Error('offline');
+    };
+    const armedTree = appearanceHarness4.render(AppearanceSettingsTab, {
+      isAdmin: true,
+      tenantId: 1,
+    });
+    const armedLightBtn = collectElements(
+      armedTree,
+      (el) => el.type === 'button' && el.props?.role === 'radio' && el.props?.['aria-checked'] === false,
+    )[0];
+    armedLightBtn.props.onClick();
+    await flushMicrotasks();
+    assert.equal(currentThemeMode, 'dark', 'Failed save rolled back and armed needsServerTruth');
+
+    appearanceHarness4.cleanupAll();
+    let resolveSlowGet!: (val: { data: any }) => void;
+    themeGetHandler = () =>
+      new Promise<{ data: any }>((resolve) => {
+        resolveSlowGet = resolve;
+      });
+    themePutHandler = async () => ({ data: {} });
+    const appearanceHarness5 = createStatefulHarness();
+    activeHarness = appearanceHarness5;
+    const raceTree = appearanceHarness5.render(AppearanceSettingsTab, {
+      isAdmin: true,
+      tenantId: 1,
+    });
+    const raceLightBtn = collectElements(
+      raceTree,
+      (el) => el.type === 'button' && el.props?.role === 'radio' && el.props?.['aria-checked'] === false,
+    )[0];
+    raceLightBtn.props.onClick();
+    assert.equal(currentThemeMode, 'light');
+    resolveSlowGet({ data: { setting: { value: 'dark' } } });
     await flushMicrotasks();
     assert.equal(
       currentThemeMode,
       'light',
+      'Stale mount GET resolving after user click with needsServerTruth armed must not clobber new selection',
+    );
+
+    // 2) Switching tenants while mounted resets userTouched so the new tenant hydrates its theme
+    themeGetHandler = async () => ({ data: { setting: { value: 'system' } } });
+    appearanceHarness5.render(AppearanceSettingsTab, { isAdmin: true, tenantId: 2 });
+    await flushMicrotasks();
+    assert.equal(
+      currentThemeMode,
+      'system',
       'Switching tenantId while on Appearance must reset userTouched and hydrate new tenant theme',
     );
-    appearanceHarness3.cleanupAll();
+    appearanceHarness5.cleanupAll();
 
     // 3) PosWorkflowSettingsTab: in-flight failed PUT from before remount must not clobber newer choice
     const posPath = path.resolve(

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
@@ -23,9 +23,9 @@ const THROTTLED_READ_BACKOFF_MS = 300;
 
 let trackedThemeTenantId: number | null = null;
 const lastCommitted: { current: ThemeMode | null } = { current: null };
-const userTouched = { current: false };
 const saveSeq = { current: 0 };
 const needsServerTruth = { current: false };
+const inFlightSaves = new Set<number>();
 
 function waitBeforeRetryRead(signal: AbortSignal, baseMs: number): Promise<void> {
   const delayMs = baseMs / 2 + Math.random() * (baseMs / 2);
@@ -49,9 +49,9 @@ function syncThemeTenant(tenantId: number | null) {
   if (trackedThemeTenantId !== tenantId) {
     trackedThemeTenantId = tenantId;
     lastCommitted.current = null;
-    userTouched.current = false;
     saveSeq.current += 1;
     needsServerTruth.current = false;
+    inFlightSaves.clear();
   }
 }
 
@@ -68,9 +68,11 @@ export function AppearanceSettingsTab({ isAdmin, tenantId }: AppearanceSettingsT
   const { layout: ordersLayout, save: saveOrdersLayout } = useOrdersLayoutPreference();
   const { categorySort, itemSort, save: savePosSort } = usePosSortPreference();
 
+  const userTouched = useRef(false);
   const [savingTheme, setSavingTheme] = useState(false);
 
   useEffect(() => {
+    userTouched.current = false;
     syncThemeTenant(tenantId);
     if (!tenantId) return;
     const controller = new AbortController();
@@ -94,9 +96,11 @@ export function AppearanceSettingsTab({ isAdmin, tenantId }: AppearanceSettingsT
         if (controller.signal.aborted || trackedThemeTenantId !== fetchTenantId) return;
         const raw = data?.setting?.value;
         if (raw === 'light' || raw === 'dark' || raw === 'system') {
-          if (!userTouched.current || needsServerTruth.current) setThemeMode(raw);
-          if (saveSeq.current === seqAtFetch) lastCommitted.current = raw;
-          if (needsServerTruth.current) needsServerTruth.current = false;
+          if (saveSeq.current === seqAtFetch && inFlightSaves.size === 0) {
+            if (!userTouched.current || needsServerTruth.current) setThemeMode(raw);
+            lastCommitted.current = raw;
+            if (needsServerTruth.current) needsServerTruth.current = false;
+          }
         }
       })
       .catch((error) => {
@@ -113,6 +117,7 @@ export function AppearanceSettingsTab({ isAdmin, tenantId }: AppearanceSettingsT
     const previous = lastCommitted.current ?? readCurrentThemeMode(themeMode);
     if (lastCommitted.current === null) lastCommitted.current = previous;
     const seq = ++saveSeq.current;
+    inFlightSaves.add(seq);
     userTouched.current = true;
     setSavingTheme(true);
     markUserSelectedTheme();
@@ -146,6 +151,7 @@ export function AppearanceSettingsTab({ isAdmin, tenantId }: AppearanceSettingsT
         }
       }
     } finally {
+      inFlightSaves.delete(seq);
       setSavingTheme(false);
     }
   };

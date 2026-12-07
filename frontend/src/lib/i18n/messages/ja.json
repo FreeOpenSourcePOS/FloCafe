@@ -2846,7 +2846,9 @@
     "dropboxConnected": "Dropboxに接続済み",
     "dropboxDisconnect": "切断",
     "dropboxDisconnected": "Dropboxから切断済み",
-    "dropboxNotConfigured": "このビルドではDropboxが設定されていません。"
+    "dropboxNotConfigured": "このビルドではDropboxが設定されていません。",
+    "storeTimezoneRequired": "店舗のタイムゾーンがまだ設定されていません。一般設定で設定してからもう一度お試しください。",
+    "printerConfigIncomplete": "既定のプリンター設定が不完全です。レシートとプリンター設定でIPアドレスと接続方式を確認してください。"
   },
   "setup": {
     "alreadyCompleted": "このインストールではセットアップが完了しています。ログインへ移動します…",

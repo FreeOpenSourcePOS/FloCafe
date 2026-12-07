@@ -31,7 +31,10 @@ import UpdateBadge from './UpdateBadge';
 import { Ltr } from './Ltr';
 import { StatusBarOnboardingSlot } from '@/components/onboarding/GettingStartedHost';
 import { normalizePathname } from '@/lib/utils';
-import { showErrorRecoveryToast } from '@/lib/error-recovery-ui';
+import {
+  resolvePrinterPrerequisiteMessageKey,
+  showErrorRecoveryToast,
+} from '@/lib/error-recovery-ui';
 
 const subscribeToElectronCap = () => () => {};
 const getElectronCap = () =>
@@ -77,7 +80,6 @@ export default function StatusBar({ showUpdateBadge = true }: { showUpdateBadge?
   const tDashboard = useTranslations('dashboard');
   const tStaff = useTranslations('staff');
   const tSupport = useTranslations('support');
-  const tAudit = useTranslations('audit');
   const tErrorRecovery = useTranslations('errorRecovery');
 
   const { user, currentTenant } = useAuthStore();
@@ -289,43 +291,12 @@ export default function StatusBar({ showUpdateBadge = true }: { showUpdateBadge?
     toastId: string,
     kind: 'test-print' | 'kick-drawer',
   ): boolean => {
-    const response = (err as { response?: { status?: unknown; data?: { error?: unknown } } })
-      ?.response;
-    const status = typeof response?.status === 'number' ? response.status : null;
-    const apiError = typeof response?.data?.error === 'string' ? response.data.error.trim() : '';
-
-    if (status === 409 && apiError === 'open_cash_shift_required') {
-      toast.error(tPos('validationShiftRequiredGuidance'), { id: toastId });
-      return true;
-    }
-    if (status === 409 && apiError === 'regional_not_configured') {
-      toast.error(tAudit('timezoneMissing'), { id: toastId });
-      return true;
-    }
-    if (
-      status === 404 &&
-      (apiError === 'No default printer configured' ||
-        apiError === 'No printer configured for cash drawer kick')
-    ) {
-      toast.error(tSettings('noPrintersConfigured'), { id: toastId });
-      return true;
-    }
-    if (
-      status === 400 &&
-      (apiError === 'No IP address configured' ||
-        apiError === 'Unsupported printer connection type')
-    ) {
-      toast.error(tSettings('printerHint'), { id: toastId });
-      return true;
-    }
-    if (status === 403) {
-      toast.error(
-        kind === 'kick-drawer' ? tSettings('cashDrawerPulseFailed') : tSettings('testPrintFailed'),
-        { id: toastId },
-      );
-      return true;
-    }
-    return false;
+    const prerequisite = resolvePrinterPrerequisiteMessageKey(err, kind);
+    if (!prerequisite) return false;
+    const message =
+      prerequisite.namespace === 'pos' ? tPos(prerequisite.key) : tSettings(prerequisite.key);
+    toast.error(message, { id: toastId });
+    return true;
   };
 
   // Hardware Quick Actions

@@ -2846,7 +2846,9 @@
     "dropboxConnected": "Dropbox সংযুক্ত",
     "dropboxDisconnect": "বিচ্ছিন্ন করুন",
     "dropboxDisconnected": "Dropbox বিচ্ছিন্ন",
-    "dropboxNotConfigured": "এই বিল্ডের জন্য Dropbox কনফিগার করা নেই।"
+    "dropboxNotConfigured": "এই বিল্ডের জন্য Dropbox কনফিগার করা নেই।",
+    "storeTimezoneRequired": "দোকানের সময় অঞ্চল এখনও কনফিগার করা হয়নি। সাধারণ সেটিংসে এটি সেট করে আবার চেষ্টা করুন।",
+    "printerConfigIncomplete": "ডিফল্ট প্রিন্টারের কনফিগারেশন অসম্পূর্ণ। রসিদ এবং প্রিন্টার সেটিংসে এর IP ঠিকানা এবং সংযোগের ধরন যাচাই করুন।"
   },
   "setup": {
     "alreadyCompleted": "এই ইনস্টলে সেটআপ ইতিমধ্যেই সম্পন্ন হয়েছে। লগইন করার জন্য পুনঃনির্দেশ করা হচ্ছে...",

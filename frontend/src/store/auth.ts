@@ -237,6 +237,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       ),
     );
     if (operation !== authOperation) return;
+    notifySessionBoundary('tenant-switch');
     set({
       token: data.access_token,
       currentTenant: data.tenant,

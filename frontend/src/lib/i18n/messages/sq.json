@@ -2846,7 +2846,9 @@
     "dropboxConnected": "Dropbox u lidh",
     "dropboxDisconnect": "Shkëput",
     "dropboxDisconnected": "Dropbox u shkëput",
-    "dropboxNotConfigured": "Dropbox nuk është konfiguruar për këtë version."
+    "dropboxNotConfigured": "Dropbox nuk është konfiguruar për këtë version.",
+    "storeTimezoneRequired": "Zona kohore e dyqanit nuk është konfiguruar ende. Vendoseni te cilësimet Gjeneral dhe provoni përsëri.",
+    "printerConfigIncomplete": "Konfigurimi i printerit të parazgjedhur është i paplotë. Kontrolloni adresën IP dhe llojin e lidhjes te Dëftesë dhe printerë."
   },
   "setup": {
     "alreadyCompleted": "Konfigurimi në këtë instalim është përfunduar. Po ridrejtohemi te hyrja...",

@@ -2846,7 +2846,9 @@
     "dropboxConnected": "Đã kết nối Dropbox",
     "dropboxDisconnect": "Ngắt kết nối",
     "dropboxDisconnected": "Đã ngắt kết nối Dropbox",
-    "dropboxNotConfigured": "Dropbox chưa được cấu hình cho bản dựng này."
+    "dropboxNotConfigured": "Dropbox chưa được cấu hình cho bản dựng này.",
+    "storeTimezoneRequired": "Múi giờ cửa hàng chưa được thiết lập. Hãy cấu hình trong mục Chung rồi thử lại.",
+    "printerConfigIncomplete": "Cấu hình máy in mặc định chưa đầy đủ. Kiểm tra địa chỉ IP và loại kết nối trong mục Biên nhận và máy in."
   },
   "setup": {
     "alreadyCompleted": "Bản cài đặt này đã hoàn tất thiết lập. Đang chuyển đến đăng nhập…",

@@ -2846,7 +2846,9 @@
     "dropboxConnected": "Dropbox imeunganishwa",
     "dropboxDisconnect": "Tenganisha",
     "dropboxDisconnected": "Dropbox imetenganishwa",
-    "dropboxNotConfigured": "Dropbox haijasanidiwa kwa toleo hili."
+    "dropboxNotConfigured": "Dropbox haijasanidiwa kwa toleo hili.",
+    "storeTimezoneRequired": "Saa za eneo la duka bado hazijawekwa. Ziweke katika mipangilio ya Ya Jumla kisha ujaribu tena.",
+    "printerConfigIncomplete": "Mpangilio wa printa chaguomsingi haujakamilika. Kagua anwani yake ya IP na aina ya muunganisho katika Risiti na Printa."
   },
   "setup": {
     "alreadyCompleted": "Usanidi tayari umekamilishwa kwenye usakinishaji huu. Inaelekeza kwenye kuingia…",

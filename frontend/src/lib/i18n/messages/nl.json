@@ -2846,7 +2846,9 @@
     "dropboxConnected": "Dropbox verbonden",
     "dropboxDisconnect": "Loskoppelen",
     "dropboxDisconnected": "Dropbox losgekoppeld",
-    "dropboxNotConfigured": "Dropbox is niet geconfigureerd voor deze build."
+    "dropboxNotConfigured": "Dropbox is niet geconfigureerd voor deze build.",
+    "storeTimezoneRequired": "De tijdzone van de winkel is nog niet ingesteld. Stel deze in onder Algemeen en probeer het opnieuw.",
+    "printerConfigIncomplete": "De configuratie van de standaardprinter is onvolledig. Controleer het IP-adres en verbindingstype onder Bonnen en printers."
   },
   "setup": {
     "alreadyCompleted": "De installatie is bij deze installatie al voltooid. Omleiden naar inloggen…",

@@ -2846,7 +2846,9 @@
     "dropboxConnected": "Nakakonekta ang Dropbox",
     "dropboxDisconnect": "Idiskonekta",
     "dropboxDisconnected": "Nadiskonekta ang Dropbox",
-    "dropboxNotConfigured": "Hindi naka-configure ang Dropbox para sa build na ito."
+    "dropboxNotConfigured": "Hindi naka-configure ang Dropbox para sa build na ito.",
+    "storeTimezoneRequired": "Hindi pa naka-configure ang timezone ng tindahan. Itakda ito sa mga setting ng Pangkalahatan at subukang muli.",
+    "printerConfigIncomplete": "Hindi kumpleto ang configuration ng default na printer. Suriin ang IP address at uri ng koneksyon nito sa Mga Resibo & Mga Printer."
   },
   "setup": {
     "alreadyCompleted": "Nakumpleto na ang setup sa installation na ito. Nireredirect sa pag-login…",

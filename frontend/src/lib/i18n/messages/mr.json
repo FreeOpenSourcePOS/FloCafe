@@ -2846,7 +2846,9 @@
     "dropboxConnected": "Dropbox जोडले गेले",
     "dropboxDisconnect": "डिस्कनेक्ट करा",
     "dropboxDisconnected": "Dropbox डिस्कनेक्ट झाले",
-    "dropboxNotConfigured": "या बिल्डसाठी Dropbox कॉन्फिगर केलेले नाही."
+    "dropboxNotConfigured": "या बिल्डसाठी Dropbox कॉन्फिगर केलेले नाही.",
+    "storeTimezoneRequired": "दुकानाचा टाइमझोन अद्याप सेट केलेला नाही. सामान्य सेटिंग्जमध्ये तो सेट करा आणि पुन्हा प्रयत्न करा.",
+    "printerConfigIncomplete": "डीफॉल्ट प्रिंटरची मांडणी अपूर्ण आहे. पावत्या आणि प्रिंटर्स सेटिंग्जमध्ये त्याचा IP पत्ता आणि कनेक्शन प्रकार तपासा."
   },
   "setup": {
     "alreadyCompleted": "या इन्स्टॉलवर सेटअप आधीच पूर्ण झाला आहे. लॉगिनवर रीडायरेक्ट करत आहे…",

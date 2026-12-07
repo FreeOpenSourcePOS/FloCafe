@@ -2846,7 +2846,9 @@
     "dropboxConnected": "Dropbox connecté",
     "dropboxDisconnect": "Déconnecter",
     "dropboxDisconnected": "Dropbox déconnecté",
-    "dropboxNotConfigured": "Dropbox n'est pas configuré pour cette version."
+    "dropboxNotConfigured": "Dropbox n'est pas configuré pour cette version.",
+    "storeTimezoneRequired": "Le fuseau horaire de la boutique n'est pas encore configuré. Définissez-le dans les paramètres Général puis réessayez.",
+    "printerConfigIncomplete": "La configuration de l'imprimante par défaut est incomplète. Vérifiez son adresse IP et son type de connexion dans Reçus et imprimantes."
   },
   "setup": {
     "alreadyCompleted": "La configuration a déjà été effectuée sur cette installation. Redirection vers la connexion…",

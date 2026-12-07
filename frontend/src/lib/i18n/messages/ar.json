@@ -2846,7 +2846,9 @@
     "dropboxConnected": "Dropbox متصل",
     "dropboxDisconnect": "قطع الاتصال",
     "dropboxDisconnected": "Dropbox غير متصل",
-    "dropboxNotConfigured": "لم يتم إعداد Dropbox لهذا الإصدار."
+    "dropboxNotConfigured": "لم يتم إعداد Dropbox لهذا الإصدار.",
+    "storeTimezoneRequired": "لم يتم تكوين المنطقة الزمنية للمتجر بعد. اضبطها في إعدادات عام ثم حاول مرة أخرى.",
+    "printerConfigIncomplete": "إعدادات الطابعة الافتراضية غير مكتملة. تحقق من عنوان IP ونوع الاتصال في إعدادات الإيصالات والطابعات."
   },
   "setup": {
     "alreadyCompleted": "تم الانتهاء من عملية الإعداد في هذا التثبيت. يتم إعادة التوجيه إلى صفحة تسجيل الدخول…",

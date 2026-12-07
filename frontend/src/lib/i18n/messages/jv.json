@@ -2846,7 +2846,9 @@
     "dropboxConnected": "Dropbox disambungake",
     "dropboxDisconnect": "Pedhot",
     "dropboxDisconnected": "Dropbox diputus",
-    "dropboxNotConfigured": "Dropbox durung disetel kanggo build iki."
+    "dropboxNotConfigured": "Dropbox durung disetel kanggo build iki.",
+    "storeTimezoneRequired": "Zona wektu warung durung disetel. Setel ing pangaturan Umum banjur coba maneh.",
+    "printerConfigIncomplete": "Pangaturan printer gawan durung jangkep. Priksa alamat IP lan jinis sambungane ing pangaturan Struk & Printer."
   },
   "setup": {
     "alreadyCompleted": "Pangaturan wiwitan wis rampung ditindakake ing pamasangan iki. Ngalihake menyang layar mlebu…",

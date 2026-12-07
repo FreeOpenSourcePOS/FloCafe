@@ -57,8 +57,19 @@ export interface ErrorRecoveryUiOptions extends ResolveErrorRecoveryOptions {
   duration?: number;
 }
 
+const MAX_TRACKED_RECOVERY_TOASTS = 50;
 const activeRecoveryToastIds = new Set<string>();
 let sessionBoundaryBound = false;
+
+function trackRecoveryToastId(id: string): void {
+  activeRecoveryToastIds.delete(id);
+  activeRecoveryToastIds.add(id);
+  while (activeRecoveryToastIds.size > MAX_TRACKED_RECOVERY_TOASTS) {
+    const oldest = activeRecoveryToastIds.values().next().value;
+    if (oldest === undefined) break;
+    activeRecoveryToastIds.delete(oldest);
+  }
+}
 
 function ensureSessionBoundaryDismissal(): void {
   if (sessionBoundaryBound) return;
@@ -69,6 +80,56 @@ function ensureSessionBoundaryDismissal(): void {
     }
     activeRecoveryToastIds.clear();
   });
+}
+
+export type PrinterPrerequisiteMessage =
+  | { readonly namespace: 'pos'; readonly key: 'validationShiftRequiredGuidance' }
+  | {
+      readonly namespace: 'settings';
+      readonly key:
+        | 'storeTimezoneRequired'
+        | 'noPrintersConfigured'
+        | 'printerConfigIncomplete'
+        | 'cashDrawerPulseFailed'
+        | 'testPrintFailed';
+    };
+
+/** Maps known 4xx printer-action prerequisite failures to localized guidance keys. */
+export function resolvePrinterPrerequisiteMessageKey(
+  err: unknown,
+  kind: 'test-print' | 'kick-drawer',
+): PrinterPrerequisiteMessage | null {
+  const response = (err as { response?: { status?: unknown; data?: { error?: unknown } } })
+    ?.response;
+  const status = typeof response?.status === 'number' ? response.status : null;
+  const apiError = typeof response?.data?.error === 'string' ? response.data.error.trim() : '';
+
+  if (status === 409 && apiError === 'open_cash_shift_required') {
+    return { namespace: 'pos', key: 'validationShiftRequiredGuidance' };
+  }
+  if (status === 409 && apiError === 'regional_not_configured') {
+    return { namespace: 'settings', key: 'storeTimezoneRequired' };
+  }
+  if (
+    status === 404 &&
+    (apiError === 'No default printer configured' ||
+      apiError === 'No printer configured for cash drawer kick')
+  ) {
+    return { namespace: 'settings', key: 'noPrintersConfigured' };
+  }
+  if (
+    status === 400 &&
+    (apiError === 'No IP address configured' || apiError === 'Unsupported printer connection type')
+  ) {
+    return { namespace: 'settings', key: 'printerConfigIncomplete' };
+  }
+  if (status === 403) {
+    return {
+      namespace: 'settings',
+      key: kind === 'kick-drawer' ? 'cashDrawerPulseFailed' : 'testPrintFailed',
+    };
+  }
+  return null;
 }
 
 const SETTINGS_TAB_REQUIRED_PERMISSION: Record<ErrorRecoverySettingsTab, PermissionId> = {
@@ -268,64 +329,61 @@ export function showErrorRecoveryToast(
     ...(options?.toastId ? { id: options.toastId } : {}),
   };
 
-  const renderedToastId = toast.error(
-    (toastInstance) =>
-      createElement(
-        'div',
-        {
-          className: 'flex flex-col gap-1 text-start text-xs leading-snug',
-          'data-testid': `error-recovery-toast-${view.code}`,
-        },
-        createElement('p', { className: 'font-semibold text-foreground' }, view.title),
-        createElement(
-          'p',
-          { className: 'text-muted-foreground' },
-          `${view.cause} ${view.nextStep}`,
-        ),
-        canInvokeAction && view.action && view.actionLabel
-          ? createElement(
-              'div',
-              { className: 'mt-1.5 flex items-center gap-2' },
-              createElement(
-                'button',
-                {
-                  type: 'button',
-                  'data-testid': `error-recovery-action-${view.action.action.type}`,
-                  className:
-                    'inline-flex items-center rounded-md border border-border bg-background px-2.5 py-1 text-[11px] font-medium text-foreground shadow-xs hover:bg-accent hover:text-accent-foreground transition-colors',
-                  onClick: () => {
-                    toast.dismiss?.(toastInstance.id);
-                    activeRecoveryToastIds.delete(toastInstance.id);
-                    // Reject stale clicks if the auth session or tenant changed while the toast was visible.
-                    if (getSessionBoundaryEpoch() !== createdEpoch) return;
-                    if (options?.isSessionValid && !options.isSessionValid()) return;
-                    let actionToExecute = view.action;
-                    if (options?.getCurrentTenant) {
-                      const liveTenant = options.getCurrentTenant();
-                      if ((liveTenant?.id ?? null) !== createdTenantId) return;
-                      if (actionToExecute && actionToExecute.action.type !== 'retry') {
-                        actionToExecute = resolvePermittedRecoveryAction(
-                          actionToExecute.action,
-                          liveTenant,
-                          { hasNavigationHandler: true },
-                        );
-                      }
+  const renderedToastId = toast.error((toastInstance) => {
+    if (toastInstance.visible === false) {
+      activeRecoveryToastIds.delete(toastInstance.id);
+    }
+    return createElement(
+      'div',
+      {
+        className: 'flex flex-col gap-1 text-start text-xs leading-snug',
+        'data-testid': `error-recovery-toast-${view.code}`,
+      },
+      createElement('p', { className: 'font-semibold text-foreground' }, view.title),
+      createElement('p', { className: 'text-muted-foreground' }, `${view.cause} ${view.nextStep}`),
+      canInvokeAction && view.action && view.actionLabel
+        ? createElement(
+            'div',
+            { className: 'mt-1.5 flex items-center gap-2' },
+            createElement(
+              'button',
+              {
+                type: 'button',
+                'data-testid': `error-recovery-action-${view.action.action.type}`,
+                className:
+                  'inline-flex items-center rounded-md border border-border bg-background px-2.5 py-1 text-[11px] font-medium text-foreground shadow-xs hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 transition-colors',
+                onClick: () => {
+                  toast.dismiss?.(toastInstance.id);
+                  activeRecoveryToastIds.delete(toastInstance.id);
+                  // Reject stale clicks if the auth session or tenant changed while the toast was visible.
+                  if (getSessionBoundaryEpoch() !== createdEpoch) return;
+                  if (options?.isSessionValid && !options.isSessionValid()) return;
+                  let actionToExecute = view.action;
+                  if (options?.getCurrentTenant) {
+                    const liveTenant = options.getCurrentTenant();
+                    if ((liveTenant?.id ?? null) !== createdTenantId) return;
+                    if (actionToExecute && actionToExecute.action.type !== 'retry') {
+                      actionToExecute = resolvePermittedRecoveryAction(
+                        actionToExecute.action,
+                        liveTenant,
+                        { hasNavigationHandler: true },
+                      );
                     }
-                    executePermittedRecoveryAction(actionToExecute, {
-                      router: options?.router,
-                      onRetry: options?.onRetry,
-                    });
-                  },
+                  }
+                  executePermittedRecoveryAction(actionToExecute, {
+                    router: options?.router,
+                    onRetry: options?.onRetry,
+                  });
                 },
-                view.actionLabel,
-              ),
-            )
-          : null,
-      ),
-    toastOptions,
-  );
+              },
+              view.actionLabel,
+            ),
+          )
+        : null,
+    );
+  }, toastOptions);
   if (typeof renderedToastId === 'string' && renderedToastId) {
-    activeRecoveryToastIds.add(renderedToastId);
+    trackRecoveryToastId(renderedToastId);
   }
 
   return view;

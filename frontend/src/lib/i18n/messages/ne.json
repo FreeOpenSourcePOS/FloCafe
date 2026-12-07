@@ -2846,7 +2846,9 @@
     "dropboxConnected": "Dropbox जोडियो",
     "dropboxDisconnect": "विच्छेद गर्नुहोस्",
     "dropboxDisconnected": "Dropbox विच्छेद भयो",
-    "dropboxNotConfigured": "यो बिल्डका लागि Dropbox कन्फिगर गरिएको छैन।"
+    "dropboxNotConfigured": "यो बिल्डका लागि Dropbox कन्फिगर गरिएको छैन।",
+    "storeTimezoneRequired": "पसलको समय क्षेत्र अझै सेट गरिएको छैन। सामान्य सेटिङमा यसलाई सेट गरेर फेरि प्रयास गर्नुहोस्।",
+    "printerConfigIncomplete": "डिफल्ट प्रिन्टरको कन्फिगरेसन अधुरो छ। रसिद र प्रिन्टरहरू सेटिङमा यसको IP ठेगाना र जडान प्रकार जाँच गर्नुहोस्।"
   },
   "setup": {
     "alreadyCompleted": "यस स्थापनामा सेटअप पहिले नै पूरा भइसकेको छ। लगइन गर्न रिडिरेक्ट गर्दै...",

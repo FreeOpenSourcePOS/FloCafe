@@ -7,15 +7,45 @@ const Module = require('module');
 const path = require('path');
 
 interface CapturedToastCall {
-  render: (toastInstance: { id: string }) => any;
+  render: (toastInstance: { id: string; visible?: boolean }) => any;
   options: Record<string, unknown>;
 }
 
 const capturedToasts: CapturedToastCall[] = [];
 const dismissedToastIds: string[] = [];
+const loadingToastCalls: Array<{ message: string; options: Record<string, unknown> }> = [];
+const removedToastIds: string[] = [];
+const successToastMessages: string[] = [];
+
+// Minimal hook harness used only when rendering MenuActionHandler in section 9 below.
+let hookCursor = 0;
+let hookSlots: any[] = [];
+let pendingEffects: Array<() => void | (() => void)> = [];
+let activeCleanups: Array<() => void> = [];
+let activeLocale = 'en';
+let menuRouterPushes: string[] = [];
+let mockAuthState: {
+  user: { id: number } | null;
+  currentTenant: any;
+  loading: boolean;
+  lock: () => Promise<void>;
+} = {
+  user: { id: 1 },
+  currentTenant: null,
+  loading: false,
+  lock: async () => {},
+};
+const MasterPinPromptStub = () => null;
 
 const originalLoad = Module._load;
 Module._load = function (request: string, parent: unknown, isMain: boolean) {
+  if (request === 'react/jsx-runtime' || request === 'react/jsx-dev-runtime') {
+    const jsx = (type: unknown, props: Record<string, unknown> | null) => ({
+      type,
+      props: props ?? {},
+    });
+    return { jsx, jsxs: jsx, jsxDEV: jsx, Fragment: 'Fragment' };
+  }
   if (request === 'react') {
     return {
       createElement: (
@@ -26,22 +56,101 @@ Module._load = function (request: string, parent: unknown, isMain: boolean) {
         type,
         props: { ...(props ?? {}), children },
       }),
+      useState: (initial: unknown) => {
+        const idx = hookCursor++;
+        if (!(idx in hookSlots)) {
+          hookSlots[idx] = typeof initial === 'function' ? (initial as () => unknown)() : initial;
+        }
+        const setState = (next: unknown) => {
+          hookSlots[idx] =
+            typeof next === 'function'
+              ? (next as (prev: unknown) => unknown)(hookSlots[idx])
+              : next;
+        };
+        return [hookSlots[idx], setState];
+      },
+      useRef: (initial: unknown) => {
+        const idx = hookCursor++;
+        if (!(idx in hookSlots)) {
+          hookSlots[idx] = { current: initial };
+        }
+        return hookSlots[idx];
+      },
+      useEffect: (effect: () => void | (() => void), deps?: unknown[]) => {
+        const idx = hookCursor++;
+        const prev = hookSlots[idx] as { deps?: unknown[] } | undefined;
+        const changed =
+          !prev ||
+          !deps ||
+          !prev.deps ||
+          deps.length !== prev.deps.length ||
+          deps.some((d, i) => !Object.is(d, prev.deps![i]));
+        hookSlots[idx] = { deps };
+        if (changed) {
+          pendingEffects.push(effect);
+        }
+      },
     };
   }
   if (request === 'react-hot-toast') {
     const mockToast = Object.assign(() => 'toast-default', {
       error: (
-        render: (toastInstance: { id: string }) => any,
+        render: (toastInstance: { id: string; visible?: boolean }) => any,
         options: Record<string, unknown> = {},
       ) => {
         capturedToasts.push({ render, options });
         return String(options.id ?? `toast-${capturedToasts.length}`);
       },
+      loading: (message: string, options: Record<string, unknown> = {}) => {
+        loadingToastCalls.push({ message, options });
+        return String(options.id ?? `loading-${loadingToastCalls.length}`);
+      },
+      success: (message: string) => {
+        successToastMessages.push(message);
+        return `success-${successToastMessages.length}`;
+      },
       dismiss: (id?: string) => {
         if (id) dismissedToastIds.push(id);
       },
+      remove: (id?: string) => {
+        if (id) removedToastIds.push(id);
+      },
     });
     return { __esModule: true, default: mockToast };
+  }
+  if (request === 'next/navigation') {
+    return {
+      useRouter: () => ({
+        push: (href: string) => {
+          menuRouterPushes.push(href);
+        },
+      }),
+    };
+  }
+  if (request === 'use-intl') {
+    return {
+      useTranslations: (ns: string) => (key: string, values?: Record<string, unknown>) => {
+        const suffix = values ? `:${JSON.stringify(values)}` : '';
+        return `${activeLocale}:${ns}.${key}${suffix}`;
+      },
+    };
+  }
+  if (request === '@/components/settings/MasterPinPrompt') {
+    return { MasterPinPrompt: MasterPinPromptStub };
+  }
+  if (request === '@/lib/quick-search') {
+    return { dispatchQuickSearchRequest: () => {} };
+  }
+  if (request === '@/store/auth') {
+    return {
+      useAuthStore: {
+        getState: () => mockAuthState,
+        subscribe: () => () => {},
+      },
+    };
+  }
+  if (request === '@/lib/api') {
+    return { __esModule: true, default: { get: async () => ({ data: {} }) } };
   }
   return originalLoad.apply(this, arguments as any);
 };
@@ -59,6 +168,7 @@ const {
   formatErrorRecoveryView,
   requiredPermissionForSettingsTab,
   resolvePermittedRecoveryAction,
+  resolvePrinterPrerequisiteMessageKey,
   showErrorRecoveryToast,
 } =
   require('../frontend/src/lib/error-recovery-ui') as typeof import('../frontend/src/lib/error-recovery-ui');
@@ -1122,4 +1232,331 @@ assertEqualOrThrow(
   'late error from an invalidated session does not render a recovery toast',
 );
 
-console.log('error recovery tests: all assertions passed');
+// 7. Focus-visible ring styling, tenant-switch boundary dismissal, and bounded toast ID tracking
+capturedToasts.length = 0;
+dismissedToastIds.length = 0;
+showErrorRecoveryToast('backup.pin_missing', {
+  tenant: OWNER_TENANT,
+  t: scopedTranslator,
+  router: { push: () => {} },
+  toastId: 'focus-ring-toast',
+});
+const focusRingBtn = findButton(
+  capturedToasts[0].render({ id: 'focus-ring-toast', visible: true }),
+);
+assertOrThrow(focusRingBtn !== null, 'recovery button renders for focus-visible check');
+const buttonClassName = String(focusRingBtn.props.className ?? '');
+for (const cls of [
+  'focus-visible:outline-none',
+  'focus-visible:ring-2',
+  'focus-visible:ring-ring',
+  'focus-visible:ring-offset-1',
+]) {
+  assertOrThrow(buttonClassName.includes(cls), `recovery action button includes ${cls}`);
+}
+
+// Rendering with visible: false prunes the toast ID before the next session boundary.
+capturedToasts[0].render({ id: 'focus-ring-toast', visible: false });
+notifySessionBoundary('tenant-switch');
+assertOrThrow(
+  !dismissedToastIds.includes('focus-ring-toast'),
+  'hidden toast (visible: false) is pruned from activeRecoveryToastIds',
+);
+
+// Active recovery toasts dismiss on tenant-switch and tracked auto-generated IDs stay capped at 50.
+capturedToasts.length = 0;
+dismissedToastIds.length = 0;
+for (let i = 1; i <= 60; i += 1) {
+  showErrorRecoveryToast('db.locked', {
+    tenant: OWNER_TENANT,
+    t: scopedTranslator,
+  });
+}
+notifySessionBoundary('tenant-switch');
+assertEqualOrThrow(
+  dismissedToastIds.length,
+  50,
+  'tenant-switch dismisses only the bounded newest 50 tracked recovery toasts',
+);
+assertOrThrow(
+  !dismissedToastIds.includes('toast-1') && !dismissedToastIds.includes('toast-10'),
+  'oldest unclicked auto-generated toast IDs are pruned above cap',
+);
+assertOrThrow(
+  dismissedToastIds.includes('toast-11') && dismissedToastIds.includes('toast-60'),
+  'newest 50 auto-generated toast IDs remain tracked and dismissed on tenant-switch',
+);
+
+// 8. StatusBar 4xx printer prerequisite message mapping
+const prerequisiteCases: Array<{
+  label: string;
+  err: unknown;
+  kind: 'test-print' | 'kick-drawer';
+  expected: { namespace: 'pos' | 'settings'; key: string } | null;
+}> = [
+  {
+    label: '409 open_cash_shift_required maps to pos.validationShiftRequiredGuidance',
+    err: { response: { status: 409, data: { error: 'open_cash_shift_required' } } },
+    kind: 'kick-drawer',
+    expected: { namespace: 'pos', key: 'validationShiftRequiredGuidance' },
+  },
+  {
+    label: '409 regional_not_configured maps to dedicated settings.storeTimezoneRequired',
+    err: { response: { status: 409, data: { error: 'regional_not_configured' } } },
+    kind: 'test-print',
+    expected: { namespace: 'settings', key: 'storeTimezoneRequired' },
+  },
+  {
+    label: '404 No default printer configured maps to settings.noPrintersConfigured',
+    err: { response: { status: 404, data: { error: 'No default printer configured' } } },
+    kind: 'test-print',
+    expected: { namespace: 'settings', key: 'noPrintersConfigured' },
+  },
+  {
+    label: '404 No printer configured for cash drawer kick maps to settings.noPrintersConfigured',
+    err: {
+      response: { status: 404, data: { error: 'No printer configured for cash drawer kick' } },
+    },
+    kind: 'kick-drawer',
+    expected: { namespace: 'settings', key: 'noPrintersConfigured' },
+  },
+  {
+    label: '400 No IP address configured maps to dedicated settings.printerConfigIncomplete',
+    err: { response: { status: 400, data: { error: 'No IP address configured' } } },
+    kind: 'test-print',
+    expected: { namespace: 'settings', key: 'printerConfigIncomplete' },
+  },
+  {
+    label:
+      '400 Unsupported printer connection type maps to dedicated settings.printerConfigIncomplete',
+    err: { response: { status: 400, data: { error: 'Unsupported printer connection type' } } },
+    kind: 'kick-drawer',
+    expected: { namespace: 'settings', key: 'printerConfigIncomplete' },
+  },
+  {
+    label: '403 on test-print maps to settings.testPrintFailed',
+    err: { response: { status: 403, data: { error: 'Forbidden' } } },
+    kind: 'test-print',
+    expected: { namespace: 'settings', key: 'testPrintFailed' },
+  },
+  {
+    label: '403 on kick-drawer maps to settings.cashDrawerPulseFailed',
+    err: { response: { status: 403, data: { error: 'Forbidden' } } },
+    kind: 'kick-drawer',
+    expected: { namespace: 'settings', key: 'cashDrawerPulseFailed' },
+  },
+  {
+    label: '500 printer error falls through to canonical error recovery',
+    err: { response: { status: 500, data: { error: 'ECONNREFUSED' } } },
+    kind: 'test-print',
+    expected: null,
+  },
+];
+
+for (const testCase of prerequisiteCases) {
+  const actual = resolvePrinterPrerequisiteMessageKey(testCase.err, testCase.kind);
+  assertEqualOrThrow(
+    actual ? `${actual.namespace}.${actual.key}` : null,
+    testCase.expected ? `${testCase.expected.namespace}.${testCase.expected.key}` : null,
+    testCase.label,
+  );
+  if (actual) {
+    const localized = lookupMessage(`${actual.namespace}.${actual.key}`);
+    assertOrThrow(localized.length > 0, `en.json defines ${actual.namespace}.${actual.key}`);
+  }
+}
+
+// 9. MenuActionHandler backup redaction, toast dismissal, in-flight guard, and locale-safe retry
+async function runMenuActionHandlerTests(): Promise<void> {
+  const previousWindow = (globalThis as any).window;
+  const previousReact = (globalThis as any).React;
+  (globalThis as any).React = Module._load('react', module, false);
+
+  let registeredMenuAction: ((action: string) => void) | null = null;
+  let backupImpl: (
+    pin: string,
+  ) => Promise<{ success: boolean; path?: string; error?: string }> = async () => ({
+    success: true,
+    path: '/tmp/backup.db',
+  });
+  let masterPinStatusImpl: () => Promise<any> = async () => ({ available: true, isSet: true });
+
+  (globalThis as any).window = {
+    location: { pathname: '/dashboard' },
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    dispatchEvent: () => {},
+    electronAPI: {
+      onMenuAction: (cb: (action: string) => void) => {
+        registeredMenuAction = cb;
+        return () => {
+          registeredMenuAction = null;
+        };
+      },
+      getMasterPinStatus: () => masterPinStatusImpl(),
+      backupDatabase: (pin: string) => backupImpl(pin),
+    },
+  };
+
+  mockAuthState = {
+    user: { id: 42 },
+    currentTenant: OWNER_TENANT,
+    loading: false,
+    lock: async () => {},
+  };
+
+  const MenuActionHandler = (
+    require('../frontend/src/components/layout/MenuActionHandler') as {
+      default: () => any;
+    }
+  ).default;
+
+  hookSlots = [];
+  pendingEffects = [];
+  activeCleanups = [];
+  menuRouterPushes = [];
+
+  const renderMenuHandler = () => {
+    hookCursor = 0;
+    const element = MenuActionHandler();
+    const toRun = pendingEffects.splice(0);
+    for (const fn of toRun) {
+      const cleanup = fn();
+      if (typeof cleanup === 'function') activeCleanups.push(cleanup);
+    }
+    return element;
+  };
+
+  try {
+    activeLocale = 'en';
+    let tree = renderMenuHandler();
+    assertOrThrow(registeredMenuAction !== null, 'MenuActionHandler registers menu listener');
+
+    // 9a. Redacts raw filesystem path from MasterPinPrompt error return and preserves view.title
+    capturedToasts.length = 0;
+    dismissedToastIds.length = 0;
+    backupImpl = async () => ({
+      success: false,
+      error: 'ENOSPC: no space left on device, write /Users/owner/FloCafe/backups/store.db',
+    });
+    const failedResult = await tree.props.onSubmit('1234');
+    assertEqualOrThrow(failedResult.success, false, 'failed backup returns success: false');
+    assertOrThrow(
+      !String(failedResult.error).includes('/Users/owner'),
+      'MenuActionHandler redacts raw filesystem paths before returning error to MasterPinPrompt',
+    );
+    assertEqualOrThrow(
+      failedResult.error,
+      'en:errorRecovery.dbDiskFull.title',
+      'MenuActionHandler returns localized recovery title to MasterPinPrompt',
+    );
+    assertOrThrow(
+      dismissedToastIds.includes('backup-error') &&
+        dismissedToastIds.includes('backup-pin-missing'),
+      'runBackup dismisses stale backup-error and backup-pin-missing toasts at start',
+    );
+
+    // 9b. Subsequent successful backup dismisses the previous backup-error toast
+    dismissedToastIds.length = 0;
+    successToastMessages.length = 0;
+    backupImpl = async () => ({ success: true, path: '/safe/backup.db' });
+    const okResult = await tree.props.onSubmit('1234');
+    assertEqualOrThrow(okResult.success, true, 'retry backup succeeds');
+    assertOrThrow(
+      dismissedToastIds.includes('backup-error'),
+      'successful backup dismisses prior backup-error toast',
+    );
+    assertEqualOrThrow(successToastMessages.length, 1, 'successful backup displays success toast');
+
+    // 9c. Synchronous backupInFlightRef blocks overlapping concurrent runBackup invocations
+    let resolveInFlight!: (res: { success: boolean; path?: string }) => void;
+    let backupCalls = 0;
+    removedToastIds.length = 0;
+    backupImpl = () => {
+      backupCalls += 1;
+      return new Promise((resolve) => {
+        resolveInFlight = resolve;
+      });
+    };
+    const firstRun = tree.props.onSubmit('1234');
+    const overlappingRun = await tree.props.onSubmit('1234');
+    assertEqualOrThrow(
+      backupCalls,
+      1,
+      'overlapping runBackup call is blocked while a backup is already in flight',
+    );
+    assertEqualOrThrow(
+      overlappingRun.success,
+      false,
+      'overlapping runBackup returns non-success status',
+    );
+    assertEqualOrThrow(
+      removedToastIds.length,
+      0,
+      'blocked overlapping runBackup does not remove the active loading toast',
+    );
+    resolveInFlight({ success: true, path: '/safe/backup-2.db' });
+    await firstRun;
+    assertOrThrow(
+      removedToastIds.includes('backup'),
+      'completing the active backup removes its loading toast',
+    );
+
+    // 9d. No-PIN retry invokes latest render translators via handlersRef after locale switch
+    capturedToasts.length = 0;
+    masterPinStatusImpl = async () => ({ available: false, isSet: false });
+    backupImpl = async () => ({ success: false, error: 'SQLITE_BUSY: database is locked' });
+    registeredMenuAction!('backup-database');
+    await new Promise((resolve) => setImmediate(resolve));
+    assertEqualOrThrow(
+      capturedToasts.length,
+      1,
+      'no-PIN SQLITE_BUSY backup renders a retryable recovery toast',
+    );
+    const firstRetryBtn = findButton(
+      capturedToasts[0].render({ id: 'backup-error', visible: true }),
+    );
+    assertOrThrow(firstRetryBtn !== null, 'no-PIN SQLITE_BUSY toast includes a Retry button');
+
+    // Switch locale and re-render before clicking Retry on the earlier toast
+    activeLocale = 'fr';
+    tree = renderMenuHandler();
+    capturedToasts.length = 0;
+    firstRetryBtn.props.onClick();
+    await new Promise((resolve) => setImmediate(resolve));
+    assertEqualOrThrow(
+      capturedToasts.length,
+      1,
+      'clicking Retry re-runs no-PIN backup through handlersRef',
+    );
+    const retriedText = collectNodeText(
+      capturedToasts[0].render({ id: 'backup-error', visible: true }),
+    );
+    assertOrThrow(
+      retriedText.includes('fr:errorRecovery.dbLocked.title'),
+      'no-PIN retry uses the latest locale translator after language change',
+    );
+  } finally {
+    for (const cleanup of activeCleanups) cleanup();
+    if (previousWindow === undefined) {
+      delete (globalThis as any).window;
+    } else {
+      (globalThis as any).window = previousWindow;
+    }
+    if (previousReact === undefined) {
+      delete (globalThis as any).React;
+    } else {
+      (globalThis as any).React = previousReact;
+    }
+    Module._load = originalLoad;
+  }
+}
+
+runMenuActionHandlerTests()
+  .then(() => {
+    console.log('error recovery tests: all assertions passed');
+  })
+  .catch((err) => {
+    console.error(err);
+    process.exitCode = 1;
+  });

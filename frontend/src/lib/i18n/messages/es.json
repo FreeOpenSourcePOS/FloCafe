@@ -2846,7 +2846,9 @@
     "dropboxConnected": "Dropbox conectado",
     "dropboxDisconnect": "Desconectar",
     "dropboxDisconnected": "Dropbox desconectado",
-    "dropboxNotConfigured": "Dropbox no está configurado en esta compilación."
+    "dropboxNotConfigured": "Dropbox no está configurado en esta compilación.",
+    "storeTimezoneRequired": "La zona horaria de la tienda aún no está configurada. Configúrela en la pestaña General e inténtelo de nuevo.",
+    "printerConfigIncomplete": "La configuración de la impresora predeterminada está incompleta. Compruebe su dirección IP y tipo de conexión en Recibos e Impresoras."
   },
   "setup": {
     "alreadyCompleted": "La configuración ya se completó en esta instalación. Redirigiendo al inicio de sesión…",
@@ -4763,12 +4765,12 @@
     "dbDiskFull": {
       "title": "Almacenamiento del dispositivo lleno",
       "cause": "La base de datos local no pudo guardar los cambios porque no hay espacio libre en el disco.",
-      "nextStep": "Libere espacio en el dispositivo y abra Respaldo y datos para comprobar la salud de la base de datos."
+      "nextStep": "Libere espacio en el dispositivo y abra Copia de seguridad y datos para comprobar la salud de la base de datos."
     },
     "backupPinMissing": {
       "title": "Se requiere un PIN maestro para copias de seguridad",
       "cause": "Aún no hay un PIN maestro configurado en este dispositivo para proteger las copias de seguridad.",
-      "nextStep": "Configure un PIN maestro de 4 dígitos en Respaldo y datos y vuelva a ejecutar la copia."
+      "nextStep": "Configure un PIN maestro de 4 dígitos en Copia de seguridad y datos y vuelva a ejecutar la copia."
     },
     "backupPinInvalid": {
       "title": "PIN maestro no aceptado",
@@ -4778,7 +4780,7 @@
     "backupFailed": {
       "title": "No se pudo completar la copia de seguridad",
       "cause": "FloCafe no pudo terminar de escribir el archivo de copia de seguridad.",
-      "nextStep": "Verifique el espacio en disco y los permisos de carpeta, luego reintente o abra Respaldo y datos."
+      "nextStep": "Verifique el espacio en disco y los permisos de carpeta, luego reintente o abra Copia de seguridad y datos."
     },
     "printTcpTimeout": {
       "title": "La impresora no respondió a tiempo",

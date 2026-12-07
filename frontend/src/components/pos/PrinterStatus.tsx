@@ -102,6 +102,7 @@ export default function PrinterStatus() {
 
   const handleConnect = async () => {
     clearError();
+    toast.dismiss('pos-printer-connect-error');
     const isSameSession = captureSessionGuard();
     try {
       await connect();
@@ -141,6 +142,7 @@ export default function PrinterStatus() {
   };
 
   const handleDisconnect = async () => {
+    toast.dismiss('pos-printer-disconnect-error');
     const isSameSession = captureSessionGuard();
     try {
       await disconnect();

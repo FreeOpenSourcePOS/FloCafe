@@ -2846,7 +2846,9 @@
     "dropboxConnected": "An haɗa Dropbox",
     "dropboxDisconnect": "Cire haɗi",
     "dropboxDisconnected": "An cire haɗin Dropbox",
-    "dropboxNotConfigured": "Ba a saita Dropbox don wannan sigar ba."
+    "dropboxNotConfigured": "Ba a saita Dropbox don wannan sigar ba.",
+    "storeTimezoneRequired": "Ba a saita yankin lokacin shago ba tukuna. Saita shi a saitunan Gama-gari sannan ka sake gwadawa.",
+    "printerConfigIncomplete": "Saitin tsohuwar firinta bai cika ba. Duba adireshin IP da nau'in haɗinta a saitunan Rasitoci & Firintoci."
   },
   "setup": {
     "alreadyCompleted": "An riga an kammala saitin farko a wannan manhajar da aka girka. Ana turawa zuwa shafin shiga…",

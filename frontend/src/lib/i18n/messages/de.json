@@ -2846,7 +2846,9 @@
     "dropboxConnected": "Dropbox verbunden",
     "dropboxDisconnect": "Trennen",
     "dropboxDisconnected": "Dropbox getrennt",
-    "dropboxNotConfigured": "Dropbox ist für diese Version nicht konfiguriert."
+    "dropboxNotConfigured": "Dropbox ist für diese Version nicht konfiguriert.",
+    "storeTimezoneRequired": "Die Zeitzone des Betriebs ist noch nicht konfiguriert. Legen Sie sie in den Einstellungen unter Allgemein fest und versuchen Sie es erneut.",
+    "printerConfigIncomplete": "Die Konfiguration des Standarddruckers ist unvollständig. Prüfen Sie IP-Adresse und Verbindungstyp unter Belege und Drucker."
   },
   "setup": {
     "alreadyCompleted": "Die Ersteinrichtung wurde bereits abgeschlossen. Weiterleitung zur Anmeldung…",

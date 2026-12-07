@@ -2846,7 +2846,9 @@
     "dropboxConnected": "Dropbox bağlandı",
     "dropboxDisconnect": "Bağlantıyı kes",
     "dropboxDisconnected": "Dropbox bağlantısı kesildi",
-    "dropboxNotConfigured": "Dropbox bu sürüm için yapılandırılmamış."
+    "dropboxNotConfigured": "Dropbox bu sürüm için yapılandırılmamış.",
+    "storeTimezoneRequired": "Mağaza saat dilimi henüz yapılandırılmadı. Genel Ayarlar bölümünden ayarlayıp tekrar deneyin.",
+    "printerConfigIncomplete": "Varsayılan yazıcı yapılandırması eksik. Fiş & Yazıcılar ayarlarından IP adresini ve bağlantı türünü kontrol edin."
   },
   "setup": {
     "alreadyCompleted": "Kurulum bu cihazda zaten tamamlandı. Giriş ekranına yönlendiriliyorsunuz…",
@@ -4818,7 +4820,7 @@
     "offlineModeActive": {
       "title": "Çevrimdışı mod etkin",
       "cause": "Bu özellik internet bağlantısı gerektiriyor ancak Çevrimdışı modda devre dışı.",
-      "nextStep": "Çevrimiçi özellikleri kullanmak için Gizlilik ayarlarından Çevrimdışı modu kapatın."
+      "nextStep": "Çevrimiçi özellikleri kullanmak için Gizlilik ve Güvenlik ayarlarından Çevrimdışı modu kapatın."
     },
     "networkOffline": {
       "title": "Bağlantı kullanılamıyor",

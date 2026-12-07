@@ -2846,7 +2846,9 @@
     "dropboxConnected": "Dropbox 已连接",
     "dropboxDisconnect": "断开连接",
     "dropboxDisconnected": "Dropbox 已断开",
-    "dropboxNotConfigured": "此版本未配置 Dropbox。"
+    "dropboxNotConfigured": "此版本未配置 Dropbox。",
+    "storeTimezoneRequired": "尚未配置门店时区。请在“通用”设置中配置后再试。",
+    "printerConfigIncomplete": "默认打印机配置不完整。请在“小票与打印机”设置中检查其 IP 地址和连接类型。"
   },
   "setup": {
     "alreadyCompleted": "此安装已完成设置。正在跳转到登录…",

@@ -23,8 +23,9 @@ export default function MenuActionHandler() {
   const tErrorRecovery = useTranslations('errorRecovery');
   const router = useRouter();
   const [pendingPinAction, setPendingPinAction] = useState<PendingPinAction>(null);
+  const backupInFlightRef = useRef(false);
   const restoreRoutingInFlightRef = useRef(false);
-  const handlersRef = useRef({ beginPinGatedAction, routeRestoreRequest });
+  const handlersRef = useRef({ beginPinGatedAction, routeRestoreRequest, runBackup });
 
   function captureSessionGuard() {
     const startEpoch = getSessionBoundaryEpoch();
@@ -44,17 +45,21 @@ export default function MenuActionHandler() {
   async function runBackup(pin: string) {
     if (!window.electronAPI?.backupDatabase)
       return { success: false, error: tCommon('notAvailable') };
+    if (backupInFlightRef.current) return { success: false, error: tBackup('creating') };
+    backupInFlightRef.current = true;
 
     const isSameSession = captureSessionGuard();
+    // Only offer toast retry when no Master PIN was supplied; when MasterPinPrompt is open,
+    // re-submitting through the modal avoids replaying a wrong PIN or closing over plaintext PINs.
+    const retryBackup = pin ? undefined : () => void handlersRef.current.runBackup('');
+    toast.dismiss('backup-error');
+    toast.dismiss('backup-pin-missing');
     toast.loading(tBackup('creating'), { id: 'backup' });
     try {
       const result = await window.electronAPI.backupDatabase(pin);
       if (!isSameSession()) {
         return { success: false, error: tCommon('somethingWrong') };
       }
-      // Only offer toast retry when no Master PIN was supplied; when MasterPinPrompt is open,
-      // re-submitting through the modal avoids replaying a wrong PIN or closing over plaintext PINs.
-      const retryBackup = pin ? undefined : () => void runBackup('');
       if (result.success) {
         toast.success(tBackup('savedTo', { path: result.path ?? '' }));
         return result;
@@ -84,11 +89,12 @@ export default function MenuActionHandler() {
         isSessionValid: isSameSession,
         router,
         t: tErrorRecovery,
-        onRetry: pin ? undefined : () => void runBackup(''),
+        onRetry: retryBackup,
         toastId: 'backup-error',
       });
       return { success: false, error: view.title };
     } finally {
+      backupInFlightRef.current = false;
       toast.remove('backup');
     }
   }
@@ -209,7 +215,7 @@ export default function MenuActionHandler() {
   }
 
   useEffect(() => {
-    handlersRef.current = { beginPinGatedAction, routeRestoreRequest };
+    handlersRef.current = { beginPinGatedAction, routeRestoreRequest, runBackup };
   });
 
   useEffect(() => {

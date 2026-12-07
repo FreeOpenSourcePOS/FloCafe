@@ -2846,7 +2846,9 @@
     "dropboxConnected": "Dropbox conectado",
     "dropboxDisconnect": "Desconectar",
     "dropboxDisconnected": "Dropbox desconectado",
-    "dropboxNotConfigured": "O Dropbox não está configurado nesta versão."
+    "dropboxNotConfigured": "O Dropbox não está configurado nesta versão.",
+    "storeTimezoneRequired": "O fuso horário da loja ainda não foi configurado. Defina-o nas configurações de Geral e tente novamente.",
+    "printerConfigIncomplete": "A configuração da impressora padrão está incompleta. Verifique o endereço IP e o tipo de conexão em Comprovantes e Impressoras."
   },
   "setup": {
     "alreadyCompleted": "A configuração já foi concluída nesta instalação. Redirecionando para o login…",

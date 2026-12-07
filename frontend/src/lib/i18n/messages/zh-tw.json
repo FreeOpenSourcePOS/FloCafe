@@ -2846,7 +2846,9 @@
     "dropboxConnected": "Dropbox 已連線",
     "dropboxDisconnect": "中斷連線",
     "dropboxDisconnected": "Dropbox 已中斷連線",
-    "dropboxNotConfigured": "此版本未設定 Dropbox。"
+    "dropboxNotConfigured": "此版本未設定 Dropbox。",
+    "storeTimezoneRequired": "尚未設定門市時區。請在「通用」設定中設定後再試一次。",
+    "printerConfigIncomplete": "預設印表機設定不完整。請在「收據與印表機」設定中檢查其 IP 位址和連線類型。"
   },
   "setup": {
     "alreadyCompleted": "此安裝已完成設定。正在跳轉到登入…",

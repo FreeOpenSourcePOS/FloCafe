@@ -2846,7 +2846,9 @@
     "dropboxConnected": "Dropbox підключено",
     "dropboxDisconnect": "Відключити",
     "dropboxDisconnected": "Dropbox відключено",
-    "dropboxNotConfigured": "Dropbox не налаштовано для цієї збірки."
+    "dropboxNotConfigured": "Dropbox не налаштовано для цієї збірки.",
+    "storeTimezoneRequired": "Часовий пояс закладу ще не налаштовано. Вкажіть його в розділі «Загальні» та спробуйте ще раз.",
+    "printerConfigIncomplete": "Налаштування основного принтера не завершено. Перевірте його IP-адресу та тип підключення в розділі «Чеки та принтери»."
   },
   "setup": {
     "alreadyCompleted": "Налаштування на цьому пристрої вже завершено. Перенаправлення на екран входу…",

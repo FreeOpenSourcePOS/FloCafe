@@ -17,12 +17,16 @@ const arMessages = require('../frontend/src/lib/i18n/messages/ar.json');
 const {
   copyTextToClipboard,
   createDiagnosticReferenceId,
+  DASHBOARD_AUTO_RETRY_WINDOW_MS,
   ERROR_BOUNDARY_FALLBACK_STRINGS,
   extractErrorBoundaryStrings,
+  getDashboardErrorIncidentKey,
   getInitialGlobalErrorLocale,
+  getRecentDashboardIncident,
   isPosPathname,
   loadGlobalErrorLocale,
   resolveGlobalErrorTheme,
+  setRecentDashboardIncident,
 } =
   require('../frontend/src/lib/error-boundary') as typeof import('../frontend/src/lib/error-boundary');
 const { reportRendererError } =
@@ -261,9 +265,46 @@ function testGlobalErrorRendersStandaloneWithSafeFallback(): void {
   assert.ok(html.includes('role="status"'), 'renders accessible copy status region');
 }
 
+function testDashboardIncidentPersistenceAcrossResets(): void {
+  setRecentDashboardIncident(null);
+  const key = getDashboardErrorIncidentKey(
+    new Error('customers.map is not a function'),
+    '/customers/',
+  );
+  assert.equal(key, '/customers::customers.map is not a function');
+  assert.equal(getRecentDashboardIncident(key, 1_000), null);
+
+  const refId = createDiagnosticReferenceId();
+  setRecentDashboardIncident({
+    key,
+    referenceId: refId,
+    recordedAt: 1_000,
+    autoRetried: true,
+    reportPromise: null,
+  });
+
+  // Same route + error within retry window preserves autoRetried and referenceId across remounts.
+  const matched = getRecentDashboardIncident(key, 1_000 + 2_500);
+  assert.ok(matched, 'matches recent incident after reset() remount');
+  assert.equal(matched.autoRetried, true);
+  assert.equal(matched.referenceId, refId);
+
+  // Different route or expired window starts a fresh incident.
+  assert.equal(
+    getRecentDashboardIncident(
+      getDashboardErrorIncidentKey(new Error('customers.map is not a function'), '/orders'),
+      1_000 + 2_500,
+    ),
+    null,
+  );
+  assert.equal(getRecentDashboardIncident(key, 1_000 + DASHBOARD_AUTO_RETRY_WINDOW_MS + 1), null);
+  setRecentDashboardIncident(null);
+}
+
 async function main(): Promise<void> {
   await testCorrelationIdAndClipboard();
   await testSafeFallbackWhenI18nOrStorageFails();
+  testDashboardIncidentPersistenceAcrossResets();
   testDashboardErrorLocalizedMarkup();
   testGlobalErrorRendersStandaloneWithSafeFallback();
   console.log('Error boundary tests passed');

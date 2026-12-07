@@ -9,7 +9,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import {
   copyTextToClipboard,
   createDiagnosticReferenceId,
+  getDashboardErrorIncidentKey,
+  getRecentDashboardIncident,
   isPosPathname,
+  setRecentDashboardIncident,
 } from '@/lib/error-boundary';
 import { reportRendererError } from '@/lib/report-renderer-error';
 
@@ -24,33 +27,62 @@ export default function DashboardError({
   reset: () => void;
 }) {
   const t = useTranslations('errorBoundary');
-  const reportedDigest = useRef<string | undefined>(undefined);
-  const hasAutoRetried = useRef(false);
+  const incidentKey = getDashboardErrorIncidentKey(error);
+  const existingIncident =
+    typeof window !== 'undefined' ? getRecentDashboardIncident(incidentKey) : null;
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [autoRetrying, setAutoRetrying] = useState(false);
+  const [autoRetrying, setAutoRetrying] = useState(
+    () => typeof window !== 'undefined' && !existingIncident?.autoRetried,
+  );
   const [reportStatus, setReportStatus] = useState<'pending' | 'sent' | 'failed'>('pending');
-  const [referenceId, setReferenceId] = useState<string>(() => createDiagnosticReferenceId());
+  const [referenceId, setReferenceId] = useState<string>(
+    () => existingIncident?.referenceId ?? createDiagnosticReferenceId(),
+  );
   const referenceIdRef = useRef(referenceId);
+  const lastIncidentKeyRef = useRef<string | undefined>(undefined);
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [announcementCount, setAnnouncementCount] = useState(0);
 
   useEffect(() => {
-    // Deduplicate error reporting across resets using error digest.
-    const digest = error.digest ?? error.message;
-    if (reportedDigest.current !== digest) {
+    let cancelled = false;
+    const now = Date.now();
+    let incident = getRecentDashboardIncident(incidentKey, now);
+
+    if (!incident) {
       const nextReferenceId =
-        reportedDigest.current === undefined
+        lastIncidentKeyRef.current === undefined
           ? referenceIdRef.current
           : createDiagnosticReferenceId();
       if (nextReferenceId !== referenceIdRef.current) {
         referenceIdRef.current = nextReferenceId;
         setReferenceId(nextReferenceId);
       }
-      reportedDigest.current = digest;
+      const reportPromise = reportRendererError(error, undefined, nextReferenceId);
+      incident = setRecentDashboardIncident({
+        key: incidentKey,
+        referenceId: nextReferenceId,
+        recordedAt: now,
+        autoRetried: false,
+        reportPromise,
+      });
+    } else {
+      incident.recordedAt = now;
+      if (incident.referenceId !== referenceIdRef.current) {
+        referenceIdRef.current = incident.referenceId;
+        setReferenceId(incident.referenceId);
+      }
+    }
+    lastIncidentKeyRef.current = incidentKey;
+
+    const pendingReport = incident?.reportPromise;
+    if (incident && pendingReport) {
+      const activeIncident = incident;
       setReportStatus('pending');
-      void reportRendererError(error, undefined, nextReferenceId).then((result) => {
-        // Avoid overwriting status if a newer error occurred while in flight.
-        if (reportedDigest.current !== digest) return;
+      void pendingReport.then((result) => {
+        if (result.correlationId) {
+          activeIncident.referenceId = result.correlationId;
+        }
+        if (cancelled) return;
         if (result.correlationId && result.correlationId !== referenceIdRef.current) {
           referenceIdRef.current = result.correlationId;
           setReferenceId(result.correlationId);
@@ -59,17 +91,27 @@ export default function DashboardError({
       });
     }
 
-    // Perform a single automatic retry on transient render exceptions before showing manual actions.
-    if (!hasAutoRetried.current) {
-      hasAutoRetried.current = true;
+    // Perform a single automatic retry per incident even across Next.js reset() remounts.
+    if (incident && !incident.autoRetried) {
+      const activeIncident = incident;
       setAutoRetrying(true);
       const timer = setTimeout(() => {
+        activeIncident.autoRetried = true;
+        activeIncident.recordedAt = Date.now();
         setAutoRetrying(false);
         reset();
       }, AUTO_RETRY_DELAY_MS);
-      return () => clearTimeout(timer);
+      return () => {
+        cancelled = true;
+        clearTimeout(timer);
+      };
     }
-  }, [error, reset]);
+
+    setAutoRetrying(false);
+    return () => {
+      cancelled = true;
+    };
+  }, [error, incidentKey, reset]);
 
   const handleGoToPos = (event: MouseEvent<HTMLAnchorElement>) => {
     if (

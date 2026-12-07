@@ -414,6 +414,7 @@ export function createMainThreadHangWatchdog(
       try {
         const spawned = new Worker(WATCHDOG_WORKER_SOURCE, {
           eval: true,
+          execArgv: [],
           workerData: {
             buffer: sharedBuffer,
             heartbeatIntervalMs,

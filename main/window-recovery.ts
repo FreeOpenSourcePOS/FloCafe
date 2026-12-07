@@ -1,10 +1,10 @@
 /**
- * Main-window failed-load recovery.
+ * Main-window failed-load, unresponsive-renderer, and crash-dialog recovery.
  *
- * Recovery destroys the failed window before its replacement exists - the only
- * way to reuse Electron's persisted window name. Destroying the last window
- * raises `window-all-closed`, so the replacement flag has to be set before the
- * destroy or Windows/Linux quit the app mid-recovery.
+ * Failed-load recovery destroys the failed window before its replacement exists -
+ * the only way to reuse Electron's persisted window name. Destroying the last
+ * window raises `window-all-closed`, so the replacement flag has to be set before
+ * the destroy or Windows/Linux quit the app mid-recovery.
  */
 
 import { performance } from 'node:perf_hooks';

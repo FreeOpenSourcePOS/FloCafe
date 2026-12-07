@@ -77,6 +77,56 @@ export function isPosPathname(pathname: string): boolean {
   return normalized === '/pos';
 }
 
+export const DASHBOARD_AUTO_RETRY_WINDOW_MS = 15_000;
+
+export interface DashboardErrorReportResult {
+  readonly sent: boolean;
+  readonly correlationId?: string;
+}
+
+export interface DashboardErrorIncident {
+  readonly key: string;
+  referenceId: string;
+  recordedAt: number;
+  autoRetried: boolean;
+  reportPromise: Promise<DashboardErrorReportResult> | null;
+}
+
+let recentDashboardIncident: DashboardErrorIncident | null = null;
+
+/** Computes a route-scoped incident key so single auto-retry and report deduplication
+ * survive Next.js App Router unmount/remount cycles when `reset()` re-hits a persistent error. */
+export function getDashboardErrorIncidentKey(
+  error: Error & { digest?: string },
+  pathname?: string,
+): string {
+  const digest = error.digest ?? error.message ?? 'unknown';
+  const rawPath = pathname ?? (typeof window !== 'undefined' ? window.location.pathname : '');
+  const normalizedPath = rawPath.replace(/\/+$/, '') || '/';
+  return `${normalizedPath}::${digest}`;
+}
+
+export function getRecentDashboardIncident(
+  key: string,
+  nowMs = Date.now(),
+): DashboardErrorIncident | null {
+  if (!recentDashboardIncident) return null;
+  if (
+    recentDashboardIncident.key !== key ||
+    nowMs - recentDashboardIncident.recordedAt > DASHBOARD_AUTO_RETRY_WINDOW_MS
+  ) {
+    return null;
+  }
+  return recentDashboardIncident;
+}
+
+export function setRecentDashboardIncident(
+  incident: DashboardErrorIncident | null,
+): DashboardErrorIncident | null {
+  recentDashboardIncident = incident;
+  return recentDashboardIncident;
+}
+
 function legacyCopyToClipboard(text: string): boolean {
   if (typeof document === 'undefined' || !document.body) return false;
   const previousFocus =

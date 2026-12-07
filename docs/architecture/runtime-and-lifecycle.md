@@ -4,8 +4,10 @@ The main process owns startup, shutdown, and recovery. This page describes the o
 runs in and the rules that make a partially-started runtime safe to observe.
 
 The relevant code is [`main/index.ts`](../../main/index.ts) (orchestration),
-[`main/runtime-recovery.ts`](../../main/runtime-recovery.ts) (the pure decision functions), and
-[`main/shutdown.ts`](../../main/shutdown.ts) (drain and timeout primitives).
+[`main/runtime-recovery.ts`](../../main/runtime-recovery.ts) (the pure decision functions),
+[`main/window-recovery.ts`](../../main/window-recovery.ts) (failed-load, unresponsive-renderer, and
+crash-dialog recovery), [`main/hang-watchdog.ts`](../../main/hang-watchdog.ts) (main-thread stall
+detection), and [`main/shutdown.ts`](../../main/shutdown.ts) (drain and timeout primitives).
 
 ## Runtime state
 
@@ -49,8 +51,8 @@ continuing, so a quit during startup unwinds instead of half-starting. Before it
 7. `await initPrinter()`.
 8. IPC handler registration.
 9. `runtimeState = 'ready'`, and the relaunch guard is marked recovered.
-10. `createWindow()`, then power-monitor recovery, child-process crash telemetry, the tray, and the
-    application menu.
+10. `createWindow()`, then power-monitor recovery, child-process crash telemetry, the main-thread
+    hang watchdog (`hangWatchdog.start()`), the tray, and the application menu.
 11. On a non-store build, the auto-updater is configured and a delayed update check runs. Store
     builds report a `store-managed` one-shot status instead. Demo mode skips the updater setup and the
     tax pack check.
@@ -122,37 +124,64 @@ A window whose document URL has become `chrome-error://` is treated as a failed 
 `recoverFailedWindow` allows one in-place rebuild while the runtime is healthy. A second failure, or
 a runtime that is not healthy, requests a relaunch rather than looping.
 
+## Main-thread hang watchdog and renderer recovery
+
+- **Main-thread hang watchdog.** [`main/hang-watchdog.ts`](../../main/hang-watchdog.ts) pairs an
+  inline `worker_threads` heartbeat over a `SharedArrayBuffer` (250 ms heartbeat and check
+  intervals) with `perf_hooks.monitorEventLoopDelay()` sampled every 5 seconds, using a 2-second
+  stall threshold (`DEFAULT_STALL_THRESHOLD_MS`). It pauses on `powerMonitor` `suspend`,
+  `lock-screen`, and `shutdown` events, treats worker timer jumps (`sleepJumpThresholdMs`) as OS
+  suspension, and enforces a 3-second resume grace window (`DEFAULT_RESUME_GRACE_MS`) so lid-sleep
+  and screen lock do not trigger false stall alerts. Stalls are deduplicated bidirectionally across
+  both probes and captured as zero-PII `fc.electron.main.stall` diagnostics (`duration_bucket`,
+  `source`).
+- **Unresponsive renderer and crash dialogs.** `attachRendererUnresponsiveRecovery` in
+  [`main/window-recovery.ts`](../../main/window-recovery.ts) tracks `unresponsive` and `responsive`
+  events on the main window, pauses on `powerMonitor` `suspend` and `lock-screen`, and after 10
+  seconds (`DEFAULT_UNRESPONSIVE_PROMPT_THRESHOLD_MS`) opens a localized non-destructive dialog
+  offering **Wait** or **Reload Screen**. Reloading calls `webContents.reload()` only, leaving the
+  local `:3001` backend and active shift intact. Each episode records a zero-PII
+  `fc.electron.renderer.unresponsive` diagnostic (`duration_bucket`, `resolution`: `recovered`,
+  `wait`, or `reload`). On a non-`clean-exit` `render-process-gone` event,
+  `buildRendererCrashDialogOptions` displays a localized crash dialog from
+  [`main/recovery-messages.ts`](../../main/recovery-messages.ts) (falling back safely to English)
+  before replacing the window.
+
 ## Shutdown order
 
 `createShutdownCoordinator` runs an ordered step list exactly once and shares a single promise
 across all callers, so `before-quit`, `will-quit`, `SIGINT`, and `SIGTERM` cannot run cleanup twice.
+`onShutdownRequested` pauses `hangWatchdog` with reason `'shutdown'` before the coordinator begins
+stopping services.
 
 The steps run in this order, which drains dependents before the things they depend on:
 
 | # | Step | Blocks the database |
 | --- | --- | --- |
-| 1 | tray | no |
-| 2 | shared raster renderer surface | no |
-| 3 | Secure Network (HTTPS fronts) | yes |
-| 4 | Server App | yes |
-| 5 | Main server | yes |
-| 6 | KDS server | yes |
-| 7 | cloud sync | yes |
-| 8 | channel orders | yes |
-| 9 | gateway | yes |
-| 10 | webhooks | yes |
-| 11 | telemetry | yes |
-| 12 | PostHog | yes |
-| 13 | cloud backup on quit | yes |
-| 14 | cloud backup | yes |
-| 15 | local backup | yes |
-| 16 | WhatsApp | yes |
-| 17 | shutdown backup | yes |
-| 18 | Bonjour / mDNS | no |
-| 19 | HTTP handler drain | yes |
-| 20 | database admission | yes |
-| 21 | database request drain | yes |
-| 22 | close the database | close step |
+| 1 | hang watchdog | no |
+| 2 | tray | no |
+| 3 | shared raster renderer surface | no |
+| 4 | Secure Network (HTTPS fronts) | yes |
+| 5 | Server App | yes |
+| 6 | Main server | yes |
+| 7 | KDS server | yes |
+| 8 | cloud sync | yes |
+| 9 | channel orders | yes |
+| 10 | gateway | yes |
+| 11 | connect | yes |
+| 12 | webhooks | yes |
+| 13 | telemetry | yes |
+| 14 | PostHog | yes |
+| 15 | cloud backup on quit | yes |
+| 16 | cloud backup | yes |
+| 17 | local backup | yes |
+| 18 | WhatsApp | yes |
+| 19 | shutdown backup | yes |
+| 20 | Bonjour / mDNS | no |
+| 21 | HTTP handler drain | yes |
+| 22 | database admission | yes |
+| 23 | database request drain | yes |
+| 24 | close the database | close step |
 
 Every HTTP listener is stopped before the database so that no handler can begin new database work
 after the drain starts. The close step is skipped if any earlier step that blocks the database
@@ -197,11 +226,11 @@ Everything else that `initialize()` starts is absent:
 | mDNS advertisement | no |
 | Secure Network (HTTPS) | no |
 | Printer initialization | no |
-| Electron windows, tray, menu, auto-updater, power-monitor recovery | no, there is no Electron runtime |
+| Electron windows, tray, menu, auto-updater, hang watchdog, power-monitor recovery | no, there is no Electron runtime |
 
-Its shutdown path is a hand-written sequence that mirrors the drain order but skips the tray, raster
-surface, cloud sync, channel orders, webhooks, telemetry, cloud backup, and mDNS steps, because
-those services were never started.
+Its shutdown path is a hand-written sequence that mirrors the drain order but skips the hang
+watchdog, tray, raster surface, cloud sync, channel orders, gateway, connect, webhooks, telemetry,
+cloud backup, and mDNS steps, because those services were never started.
 
 **Practical rule:** reproduce a cloud-sync, backup, printer, or LAN-discovery bug against a packaged
 build, not against `dev-server.js`. If a behaviour only appears under `npm run dev`, check whether

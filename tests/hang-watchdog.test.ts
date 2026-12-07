@@ -198,11 +198,11 @@ async function testWorkerHeartbeatDetectsRealMainThreadStall(): Promise<void> {
   watchdog.start();
   try {
     // Allow worker thread to boot and observe initial heartbeat.
-    await new Promise((resolve) => setTimeout(resolve, 120));
+    await new Promise((resolve) => setTimeout(resolve, 150));
     assert.equal(recovered.length, 0, 'healthy main thread emits no false stall');
 
     // Synchronously block main thread longer than 120ms threshold.
-    busyWait(240);
+    busyWait(280);
 
     await waitFor(() => recovered.length > 0, 2_000);
     assert.ok(detected.length >= 1, 'worker detected active main-thread stall');

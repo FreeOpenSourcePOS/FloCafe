@@ -14,10 +14,12 @@ tier, and a copy that someone hosts for themselves. The wire contract is the
 | `*.order.flopos.com` | Free store names, `<name>-<four characters>.order.flopos.com`. | A wildcard CNAME to `blue.flopos.com`. The gateway treats these names as already verified. |
 | `relay.flopos.com` | Telemetry, diagnostics, store registry and everything else FloAdmin does. | Not part of the gateway. The POS settings for it are unchanged. |
 
-The gateway keeps no customer data and no orders. It keeps `stores.json` (domains, a hash of each
-credential, the plan) and, in memory only, menus, order tracking for 48 hours, and product photos.
-Back up `stores.json`; losing it disconnects every store until its owner enrolls again. Losing memory
-costs nothing lasting: the POS sends its menu and recent order statuses again when it reconnects.
+The gateway stores no customer orders. On disk it keeps `stores.json` (domains, a hash of each
+credential, the plan) plus transient pending payment-provider webhook spool files (see the
+[gateway README](../../gateway/README.md#what-it-does)), and in memory only it holds menus, order
+tracking for 48 hours, and product photos. Back up `stores.json`; losing it disconnects every store
+until its owner enrolls again. Losing memory costs nothing lasting: the POS sends its menu and recent
+order statuses again when it reconnects.
 
 ## Plans
 

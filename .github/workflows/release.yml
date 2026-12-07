@@ -35,7 +35,7 @@ on:
         type: string
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -49,6 +49,8 @@ jobs:
   create-release:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: write
     outputs:
       version: ${{ steps.release-metadata.outputs.version }}
       channel: ${{ steps.release-metadata.outputs.channel }}
@@ -299,6 +301,8 @@ jobs:
     needs: create-release
     if: needs.create-release.outputs.promotion_only != 'true'
     timeout-minutes: 60
+    permissions:
+      contents: write
     # Each matrix entry builds AppImage + deb + rpm + snap for its host
     # architecture. electron-builder does not cross-compile, so x64 hosts
     # produce x86_64 / amd64 artifacts and arm64 hosts produce arm64 ones.
@@ -495,6 +499,8 @@ jobs:
     # overlaps arch #1's wall-clock time, so this needs real headroom over the
     # old single-arch budget.
     timeout-minutes: 100
+    permissions:
+      contents: write
     concurrency:
       group: release-mac-${{ github.ref }}
       cancel-in-progress: false
@@ -575,7 +581,14 @@ jobs:
           security import "$RUNNER_TEMP/certificate.p12" -k "$KEYCHAIN_PATH" -P "$CSC_KEY_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
 
-          security list-keychains -d user -s "$KEYCHAIN_PATH" $(security list-keychains -d user | tr -d '"')
+          EXISTING_KEYCHAINS=()
+          while IFS= read -r kc; do
+            kc="${kc#"${kc%%[![:space:]]*}"}"
+            kc="${kc%\"}"
+            kc="${kc#\"}"
+            [ -n "$kc" ] && EXISTING_KEYCHAINS+=("$kc")
+          done < <(security list-keychains -d user)
+          security list-keychains -d user -s "$KEYCHAIN_PATH" "${EXISTING_KEYCHAINS[@]}"
           security find-identity -v -p codesigning "$KEYCHAIN_PATH"
           echo "CSC_KEYCHAIN=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
         env:
@@ -704,6 +717,8 @@ jobs:
     needs: create-release
     if: needs.create-release.outputs.promotion_only != 'true'
     timeout-minutes: 60
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -867,6 +882,8 @@ jobs:
     if: needs.create-release.outputs.promotion_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: write
     outputs:
       candidate_manifest_asset_id: ${{ steps.verify-assets.outputs.candidate_manifest_asset_id }}
       candidate_manifest_sha256: ${{ steps.verify-assets.outputs.candidate_manifest_sha256 }}
@@ -975,6 +992,8 @@ jobs:
     if: needs.create-release.outputs.promotion_only != 'true' && needs.verify-release.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1047,6 +1066,8 @@ jobs:
       cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1114,6 +1135,8 @@ jobs:
       cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

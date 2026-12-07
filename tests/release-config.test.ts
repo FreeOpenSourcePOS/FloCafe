@@ -1292,10 +1292,44 @@ printf '%s\\n' "$@" >> "$RELEASE_TEST_LOG"
   }
 
   const ciWorkflow = loadWorkflow('ci.yml');
+  const taxInvariantJob = ciWorkflow.jobs['tax-category-invariant'];
+  const taxInstallStep = findStep(taxInvariantJob, 'Install dependencies');
+  const taxTestStep = findStep(
+    taxInvariantJob,
+    'Uncategorized products must never charge legacy fallback tax',
+  );
+  if (String(taxInstallStep.run || '').includes('--ignore-scripts')) {
+    assert.ok(
+      typeof taxTestStep.env?.ELECTRON_OVERRIDE_DIST_PATH === 'string' &&
+        taxTestStep.env.ELECTRON_OVERRIDE_DIST_PATH.length > 0,
+      'tax-category-invariant must set ELECTRON_OVERRIDE_DIST_PATH under --ignore-scripts to avoid lazy Electron downloads',
+    );
+  }
+  for (const filteredJobId of [
+    'linux-baseline',
+    'linux-tests',
+    'e2e-playwright-worker',
+    'native-e2e-playwright',
+    'windows-tooling',
+  ]) {
+    const jobIf = String(ciWorkflow.jobs[filteredJobId]?.if || '');
+    assert.ok(
+      !jobIf.includes("github.event_name == 'push'"),
+      `${filteredJobId} must stay path-filtered on push events`,
+    );
+  }
+  const workflowChecksJob = ciWorkflow.jobs['workflow-config-checks'];
+  assert.ok(workflowChecksJob, 'CI must define workflow-config-checks');
+  assert.equal(
+    workflowChecksJob.if,
+    "${{ needs.changes.outputs.workflows == 'true' }}",
+    'workflow-config-checks must run on every workflow-touching PR or push (including mixed workflow+app PRs) so required-checks-gate gates it',
+  );
   const requiredGateJob = ciWorkflow.jobs['required-checks-gate'];
   assert.deepEqual(requiredGateJob.needs, [
     'changes',
     'linux-baseline',
+    'workflow-config-checks',
     'e2e-playwright',
     'windows-uninstaller',
   ]);
@@ -1306,34 +1340,59 @@ printf '%s\\n' "$@" >> "$RELEASE_TEST_LOG"
   );
   const requiredGateStep = findStep(requiredGateJob, 'Verify no required job actually failed');
   assertShellStep(requiredGateJob, 'Verify no required job actually failed');
-  const gateExpressions = (changesResult: string, results: [string, string, string]) => ({
+  const gateExpressions = (changesResult: string, results: [string, string, string, string]) => ({
     'needs.changes.result': changesResult,
     'needs.linux-baseline.result': results[0],
-    'needs.e2e-playwright.result': results[1],
-    'needs.windows-uninstaller.result': results[2],
+    'needs.workflow-config-checks.result': results[1],
+    'needs.e2e-playwright.result': results[2],
+    'needs.windows-uninstaller.result': results[3],
   });
   const gatePassesAllSkipped = executeWorkflowStep(requiredGateStep, {
-    expressions: gateExpressions('success', ['skipped', 'skipped', 'skipped']),
+    expressions: gateExpressions('success', ['skipped', 'skipped', 'skipped', 'skipped']),
   });
   assert.equal(
     gatePassesAllSkipped.status,
     0,
-    'a docs/workflow-only PR that skips every path-filtered job must still pass the gate',
+    'a docs-only PR that skips every path-filtered job must still pass the gate',
+  );
+  const gatePassesWorkflowOnly = executeWorkflowStep(requiredGateStep, {
+    expressions: gateExpressions('success', ['skipped', 'success', 'skipped', 'skipped']),
+  });
+  assert.equal(
+    gatePassesWorkflowOnly.status,
+    0,
+    'a workflow-only PR that passes workflow-config-checks must pass the gate',
   );
   const gatePassesMixed = executeWorkflowStep(requiredGateStep, {
-    expressions: gateExpressions('success', ['success', 'skipped', 'success']),
+    expressions: gateExpressions('success', ['success', 'skipped', 'skipped', 'success']),
   });
   assert.equal(gatePassesMixed.status, 0, gatePassesMixed.stderr);
   const gateFailsOnRealFailure = executeWorkflowStep(requiredGateStep, {
-    expressions: gateExpressions('success', ['success', 'failure', 'success']),
+    expressions: gateExpressions('success', ['success', 'skipped', 'failure', 'success']),
   });
   assert.notEqual(
     gateFailsOnRealFailure.status,
     0,
     'the gate must not mask an actual job failure as passing',
   );
+  const gateFailsOnWorkflowChecksFailure = executeWorkflowStep(requiredGateStep, {
+    expressions: gateExpressions('success', ['skipped', 'failure', 'skipped', 'skipped']),
+  });
+  assert.notEqual(
+    gateFailsOnWorkflowChecksFailure.status,
+    0,
+    'a failed workflow-config-checks job must fail the required checks gate',
+  );
+  const gateFailsOnMixedWorkflowFailure = executeWorkflowStep(requiredGateStep, {
+    expressions: gateExpressions('success', ['success', 'failure', 'success', 'skipped']),
+  });
+  assert.notEqual(
+    gateFailsOnMixedWorkflowFailure.status,
+    0,
+    'a failed workflow-config-checks job on a mixed workflow+app PR must fail the required checks gate',
+  );
   const gateFailsWhenChangesFails = executeWorkflowStep(requiredGateStep, {
-    expressions: gateExpressions('failure', ['skipped', 'skipped', 'skipped']),
+    expressions: gateExpressions('failure', ['skipped', 'skipped', 'skipped', 'skipped']),
   });
   assert.notEqual(
     gateFailsWhenChangesFails.status,
@@ -1350,20 +1409,31 @@ printf '%s\\n' "$@" >> "$RELEASE_TEST_LOG"
   const thisPush = {
     id: 1000,
     run_number: 40,
-    head_branch: 'main',
+    event: 'pull_request',
+    head_branch: 'feature/ci-speedup',
     head_sha: 'a'.repeat(40),
     html_url: 'https://github.com/FreeOpenSourcePOS/FloCafe/actions/runs/1000',
   };
   const newerPush = {
     id: 1002,
     run_number: 41,
-    head_branch: 'main',
+    event: 'pull_request',
+    head_branch: 'feature/ci-speedup',
     head_sha: 'b'.repeat(40),
     html_url: 'https://github.com/FreeOpenSourcePOS/FloCafe/actions/runs/1002',
+  };
+  const newerMainPush = {
+    id: 1004,
+    run_number: 43,
+    event: 'push',
+    head_branch: 'main',
+    head_sha: 'd'.repeat(40),
+    html_url: 'https://github.com/FreeOpenSourcePOS/FloCafe/actions/runs/1004',
   };
   const otherBranchRun = {
     id: 1003,
     run_number: 42,
+    event: 'pull_request',
     head_branch: 'some-other-branch',
     head_sha: 'c'.repeat(40),
     html_url: 'https://github.com/FreeOpenSourcePOS/FloCafe/actions/runs/1003',
@@ -1379,7 +1449,8 @@ cat "$CI_TEST_RUNS_FIXTURE"
     fs.writeFileSync(runsFixturePath, JSON.stringify({ workflow_runs: runs }));
     return {
       GH_TOKEN: 'test-token',
-      CONCURRENCY_BRANCH: 'main',
+      GITHUB_EVENT_NAME: 'pull_request',
+      CONCURRENCY_BRANCH: 'feature/ci-speedup',
       GITHUB_REPOSITORY: 'FreeOpenSourcePOS/FloCafe',
       GITHUB_RUN_ID: String(thisPush.id),
       GITHUB_RUN_NUMBER: String(thisPush.run_number),
@@ -1390,7 +1461,12 @@ cat "$CI_TEST_RUNS_FIXTURE"
   try {
     const gateSuperseded = executeWorkflowStep(requiredGateStep, {
       env: gateEnv([newerPush, thisPush]),
-      expressions: gateExpressions('cancelled', ['cancelled', 'cancelled', 'cancelled']),
+      expressions: gateExpressions('cancelled', [
+        'cancelled',
+        'cancelled',
+        'cancelled',
+        'cancelled',
+      ]),
       fakeCommands: { gh: fakeRunsGh },
     });
     assert.notEqual(
@@ -1417,7 +1493,12 @@ cat "$CI_TEST_RUNS_FIXTURE"
 
     const gateCancelledWithoutNewerPush = executeWorkflowStep(requiredGateStep, {
       env: gateEnv([otherBranchRun, thisPush]),
-      expressions: gateExpressions('cancelled', ['cancelled', 'cancelled', 'cancelled']),
+      expressions: gateExpressions('cancelled', [
+        'cancelled',
+        'cancelled',
+        'cancelled',
+        'cancelled',
+      ]),
       fakeCommands: { gh: fakeRunsGh },
     });
     assert.notEqual(
@@ -1433,7 +1514,7 @@ cat "$CI_TEST_RUNS_FIXTURE"
 
     const gateFailureIsNotSuperseded = executeWorkflowStep(requiredGateStep, {
       env: gateEnv([newerPush, thisPush]),
-      expressions: gateExpressions('cancelled', ['cancelled', 'failure', 'cancelled']),
+      expressions: gateExpressions('cancelled', ['cancelled', 'cancelled', 'failure', 'cancelled']),
       fakeCommands: { gh: fakeRunsGh },
     });
     assert.notEqual(
@@ -1454,7 +1535,12 @@ cat "$CI_TEST_RUNS_FIXTURE"
 
     const gateLookupFails = executeWorkflowStep(requiredGateStep, {
       env: gateEnv([newerPush, thisPush], { CI_TEST_GH_FAIL: '1' }),
-      expressions: gateExpressions('cancelled', ['cancelled', 'cancelled', 'cancelled']),
+      expressions: gateExpressions('cancelled', [
+        'cancelled',
+        'cancelled',
+        'cancelled',
+        'cancelled',
+      ]),
       fakeCommands: { gh: fakeRunsGh },
     });
     assert.notEqual(
@@ -1466,6 +1552,35 @@ cat "$CI_TEST_RUNS_FIXTURE"
       gateLookupFails.stdout,
       /superseded/i,
       'when the newer push cannot be identified the gate must fall back to the ordinary failure report',
+    );
+
+    const gatePushCancelledIsNotSuperseded = executeWorkflowStep(requiredGateStep, {
+      env: gateEnv([newerMainPush, thisPush], {
+        GITHUB_EVENT_NAME: 'push',
+        CONCURRENCY_BRANCH: 'main',
+      }),
+      expressions: gateExpressions('cancelled', [
+        'cancelled',
+        'cancelled',
+        'cancelled',
+        'cancelled',
+      ]),
+      fakeCommands: { gh: fakeRunsGh },
+    });
+    assert.notEqual(
+      gatePushCancelledIsNotSuperseded.status,
+      0,
+      'a cancelled push run must still fail the required checks gate',
+    );
+    assert.doesNotMatch(
+      gatePushCancelledIsNotSuperseded.stdout,
+      /superseded/i,
+      'push runs use per-run concurrency groups and must never be misreported as superseded by a newer push',
+    );
+    assert.match(
+      gatePushCancelledIsNotSuperseded.stdout,
+      /did not succeed/,
+      gatePushCancelledIsNotSuperseded.stdout,
     );
   } finally {
     fs.rmSync(gateTempDir, { recursive: true, force: true });

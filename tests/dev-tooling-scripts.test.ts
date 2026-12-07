@@ -30,6 +30,88 @@ function runReset(platform: string, env: NodeJS.ProcessEnv) {
   });
 }
 
+function renderWorkflowScript(script: string, expressions: Record<string, string>): string {
+  return script.replace(/\$\{\{\s*([^}]+?)\s*\}\}/g, (_match, expression: string) => {
+    const key = expression.trim();
+    assert.ok(Object.hasOwn(expressions, key), `workflow test has no value for expression ${key}`);
+    return expressions[key];
+  });
+}
+
+function makeArgLoggerStub(commandName: string): string {
+  return `#!/bin/sh
+printf '%s' '${commandName}' >> "$WORKFLOW_TEST_LOG"
+for arg in "$@"; do
+  printf '\\t%s' "$arg" >> "$WORKFLOW_TEST_LOG"
+done
+printf '\\n' >> "$WORKFLOW_TEST_LOG"
+`;
+}
+
+function executeWorkflowStep(
+  step: any,
+  options: {
+    expressions?: Record<string, string>;
+    fakeCommands?: Record<string, string>;
+  } = {},
+): {
+  status: number | null;
+  stdout: string;
+  stderr: string;
+  commands: string[][];
+} {
+  assert.strictEqual(typeof step?.run, 'string', 'workflow step must define a shell run script');
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-workflow-step-test-'));
+  const binDir = path.join(tempDir, 'bin');
+  const logPath = path.join(tempDir, 'commands.log');
+  fs.mkdirSync(binDir);
+  try {
+    for (const [name, script] of Object.entries(options.fakeCommands || {})) {
+      const commandPath = path.join(binDir, name);
+      fs.writeFileSync(commandPath, script);
+      fs.chmodSync(commandPath, 0o755);
+      if (process.platform === 'win32') {
+        fs.writeFileSync(path.join(binDir, `${name}.cmd`), `@sh "%~dp0\\${name}" %*\n`);
+      }
+    }
+
+    const bashExecutable = process.platform === 'win32' ? 'bash' : '/bin/bash';
+    const result = spawnSync(
+      bashExecutable,
+      [
+        '-e',
+        '-u',
+        '-o',
+        'pipefail',
+        '-c',
+        renderWorkflowScript(step.run as string, options.expressions || {}),
+      ],
+      {
+        cwd: rootDir,
+        env: {
+          ...process.env,
+          WORKFLOW_TEST_LOG: logPath,
+          PATH: `${binDir}${path.delimiter}${process.env.PATH || ''}`,
+        },
+        encoding: 'utf8',
+      },
+    );
+    const rawLog = fs.existsSync(logPath) ? fs.readFileSync(logPath, 'utf8') : '';
+    const commands = rawLog
+      .split(/\r?\n/)
+      .filter((line) => line.length > 0)
+      .map((line) => line.split('\t'));
+    return {
+      status: result.status,
+      stdout: result.stdout || '',
+      stderr: result.stderr || String(result.error || ''),
+      commands,
+    };
+  } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
 function runTest() {
   console.log('Testing i18n:add scaffolding validation...');
   const existingLanguage = spawnSync(process.execPath, [i18nAddScript, 'en'], {
@@ -566,40 +648,210 @@ process.exit(suite === 'test:failing-suite' ? 1 : 0);
     );
   }
 
-  const shardSuites = [0, 1, 2, 3].map((s) => allSuites.filter((_, i) => i % 4 === s));
-  for (let s = 0; s < 4; s++) {
-    const expected = Math.floor(allSuites.length / 4) + (s < allSuites.length % 4 ? 1 : 0);
+  const { partitionSuites } = require(shardScript) as {
+    partitionSuites: (
+      suites: string[],
+      total: number,
+    ) => Array<{ estimatedSeconds: number; suites: string[] }>;
+  };
+  for (const shardCount of [2, 3, 4]) {
+    const partitions = partitionSuites(allSuites, shardCount);
+    assert.strictEqual(partitions.length, shardCount);
+    const seen = new Set<string>();
+    for (const partition of partitions) {
+      assert.ok(partition.suites.length > 0, `Each shard (${shardCount}) must receive suites`);
+      for (const suite of partition.suites) {
+        assert.ok(!seen.has(suite), `Duplicate suite "${suite}" across ${shardCount} shards`);
+        seen.add(suite);
+      }
+    }
     assert.strictEqual(
-      shardSuites[s].length,
-      expected,
-      `Shard ${s} must have exactly ${expected} suites`,
+      seen.size,
+      allSuites.length,
+      `Weighted shards (${shardCount}) must cover 100% of package.json suites`,
     );
   }
 
-  // Ensure 0 overlap and 100% union coverage
-  for (let a = 0; a < 4; a++) {
-    for (let b = a + 1; b < 4; b++) {
-      const intersection = shardSuites[a].filter((s) => shardSuites[b].includes(s));
-      assert.strictEqual(
-        intersection.length,
-        0,
-        `Shards ${a} and ${b} must not share any duplicate suites`,
+  console.log(
+    `✓ package.json test suite weighted sharding coverage invariance (${allSuites.length} suites across 2/3/4 shards) verified`,
+  );
+
+  // Playwright browser E2E weighted sharding coverage invariance
+  const playwrightShardScript = path.join(rootDir, 'scripts/ci/run-playwright-shard.cjs');
+  const { discoverBrowserSpecs, escapeSpecRegex, partitionSpecs } = require(
+    playwrightShardScript,
+  ) as {
+    discoverBrowserSpecs: () => string[];
+    escapeSpecRegex: (spec: string) => string;
+    partitionSpecs: (
+      specs: string[],
+      total: number,
+    ) => Array<{ estimatedSeconds: number; specs: string[] }>;
+  };
+  const browserSpecs = discoverBrowserSpecs();
+  assert.ok(browserSpecs.length >= 20, `Expected browser specs, got ${browserSpecs.length}`);
+  assert.ok(
+    browserSpecs.every(
+      (spec) => !spec.endsWith('.electron.spec.ts') && !spec.endsWith('.demo.spec.ts'),
+    ),
+    'Browser spec discovery must exclude Electron and Demo specs',
+  );
+  const playwrightShards = partitionSpecs(browserSpecs, 5);
+  const seenSpecs = new Set<string>();
+  for (const shard of playwrightShards) {
+    assert.ok(shard.specs.length > 0, 'Every Playwright shard must receive at least one spec');
+    for (const spec of shard.specs) {
+      assert.ok(!seenSpecs.has(spec), `Duplicate Playwright spec "${spec}" across shards`);
+      seenSpecs.add(spec);
+      assert.ok(
+        new RegExp(escapeSpecRegex(spec)).test(spec),
+        `Escaped Playwright filter regex must match ${spec}`,
       );
     }
   }
-
-  const reconstructed = [];
-  for (let i = 0; i < allSuites.length; i++) {
-    reconstructed.push(shardSuites[i % 4][Math.floor(i / 4)]);
-  }
-  assert.deepStrictEqual(
-    reconstructed,
-    allSuites,
-    'Round-robin shards must reconstruct the exact original suite list in order',
+  assert.strictEqual(
+    seenSpecs.size,
+    browserSpecs.length,
+    'Weighted Playwright shards must cover 100% of browser specs',
   );
 
+  const pwFixtureDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-pw-shard-test-'));
+  try {
+    const pwFixtureScript = path.join(pwFixtureDir, 'scripts/ci/run-playwright-shard.cjs');
+    const pwFixtureFrontend = path.join(pwFixtureDir, 'frontend');
+    const pwFixtureCli = path.join(pwFixtureFrontend, 'node_modules/@playwright/test/cli.js');
+    const pwLogPath = path.join(pwFixtureDir, 'playwright-invocation.json');
+
+    mkdirp(path.dirname(pwFixtureScript));
+    mkdirp(path.join(pwFixtureFrontend, 'e2e'));
+    mkdirp(path.dirname(pwFixtureCli));
+
+    fs.copyFileSync(playwrightShardScript, pwFixtureScript);
+    fs.writeFileSync(
+      path.join(pwFixtureFrontend, 'e2e/alpha.spec.ts'),
+      "test('basic', async () => {});\n",
+    );
+    // Deliberately omit a literal `@ci-tier1` string from beta.spec.ts to prove
+    // tier discovery relies on Playwright `--list` rather than regex-scanning source.
+    fs.writeFileSync(
+      path.join(pwFixtureFrontend, 'e2e/beta.spec.ts'),
+      "import { registerDynamicTierTest } from './helper';\nregisterDynamicTierTest();\n",
+    );
+    fs.writeFileSync(
+      pwFixtureCli,
+      `const fs = require('node:fs');
+const argv = process.argv.slice(2);
+if (argv.includes('--list')) {
+  const count = process.env.PW_LIST_COUNT || '1';
+  console.log('Listing tests:');
+  console.log('Total: ' + count + ' ' + (count === '1' ? 'test' : 'tests') + ' in ' + (count === '0' ? '0 files' : '1 file'));
+  process.exit(0);
+}
+fs.writeFileSync(
+  process.env.PW_TEST_LOG,
+  JSON.stringify({
+    cwd: process.cwd(),
+    argv,
+    htmlDir: process.env.PLAYWRIGHT_HTML_OUTPUT_DIR,
+  }),
+);
+`,
+    );
+
+    const standardRun = spawnSync(process.execPath, [pwFixtureScript, '--mode=standard'], {
+      cwd: pwFixtureDir,
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        SHARD_TOTAL: '1',
+        SHARD_INDEX: '1',
+        PW_TEST_LOG: pwLogPath,
+        PLAYWRIGHT_HTML_OUTPUT_DIR: '',
+      },
+    });
+    assert.strictEqual(
+      standardRun.status,
+      0,
+      `Playwright shard standard run failed: ${standardRun.stderr}`,
+    );
+    const standardInvocation = JSON.parse(fs.readFileSync(pwLogPath, 'utf8'));
+    assert.strictEqual(fs.realpathSync(standardInvocation.cwd), fs.realpathSync(pwFixtureFrontend));
+    assert.strictEqual(standardInvocation.htmlDir, 'playwright-report/standard');
+    assert.deepStrictEqual(standardInvocation.argv, [
+      'test',
+      '--config=playwright.config.ts',
+      '--project=chromium',
+      '--pass-with-no-tests',
+      '--output=test-results/standard',
+      '--grep-invert=FINDING:|a paid order offers a refund, and issuing it settles against the recorded sale|@ci-tier1|@ci-tier2',
+      '(?:^|/)e2e/alpha\\.spec\\.ts$',
+      '(?:^|/)e2e/beta\\.spec\\.ts$',
+    ]);
+
+    const tierRun = spawnSync(process.execPath, [pwFixtureScript, '--mode=tier'], {
+      cwd: pwFixtureDir,
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        SHARD_TOTAL: '1',
+        SHARD_INDEX: '1',
+        PW_TEST_LOG: pwLogPath,
+        PW_LIST_COUNT: '1',
+        PLAYWRIGHT_HTML_OUTPUT_DIR: '',
+      },
+    });
+    assert.strictEqual(tierRun.status, 0, `Playwright shard tier run failed: ${tierRun.stderr}`);
+    const tierInvocation = JSON.parse(fs.readFileSync(pwLogPath, 'utf8'));
+    assert.strictEqual(tierInvocation.htmlDir, 'playwright-report/tier');
+    assert.deepStrictEqual(tierInvocation.argv, [
+      'test',
+      '--config=playwright.config.ts',
+      '--project=chromium',
+      '--pass-with-no-tests',
+      '--retries=0',
+      '--output=test-results/tier',
+      '--grep=@ci-tier1|@ci-tier2',
+      '--grep-invert=FINDING:|a paid order offers a refund, and issuing it settles against the recorded sale',
+      '(?:^|/)e2e/alpha\\.spec\\.ts$',
+      '(?:^|/)e2e/beta\\.spec\\.ts$',
+    ]);
+
+    fs.rmSync(pwLogPath, { force: true });
+    const tierSkipRun = spawnSync(process.execPath, [pwFixtureScript, '--mode=tier'], {
+      cwd: pwFixtureDir,
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        SHARD_TOTAL: '1',
+        SHARD_INDEX: '1',
+        PW_TEST_LOG: pwLogPath,
+        PW_LIST_COUNT: '0',
+        PLAYWRIGHT_HTML_OUTPUT_DIR: '',
+      },
+    });
+    assert.strictEqual(
+      tierSkipRun.status,
+      0,
+      `Playwright shard empty tier run failed: ${tierSkipRun.stderr}`,
+    );
+    assert.strictEqual(
+      fs.existsSync(pwLogPath),
+      false,
+      'Playwright shard tier run must skip launching Playwright when --list reports 0 matching tests',
+    );
+
+    const rejectedPrintFlag = spawnSync(process.execPath, [pwFixtureScript, '--print'], {
+      cwd: pwFixtureDir,
+      encoding: 'utf8',
+    });
+    assert.strictEqual(rejectedPrintFlag.status, 2);
+    assert.match(rejectedPrintFlag.stderr, /Unknown argument: --print/);
+  } finally {
+    fs.rmSync(pwFixtureDir, { recursive: true, force: true });
+  }
+
   console.log(
-    `✓ package.json test suite sharding coverage invariance (${allSuites.length} suites across 4 shards) verified`,
+    `✓ Playwright browser E2E weighted sharding invariance (${browserSpecs.length} specs across 5 shards) verified`,
   );
 
   // CI Workflow schema and configuration assertions
@@ -614,6 +866,7 @@ process.exit(suite === 'test:failing-suite' ? 1 : 0);
     'tax-category-invariant',
     'linux-baseline',
     'linux-tests',
+    'workflow-config-checks',
     'e2e-playwright-worker',
     'e2e-playwright',
     'native-e2e-playwright',
@@ -704,6 +957,16 @@ process.exit(suite === 'test:failing-suite' ? 1 : 0);
     ],
     'uninstaller path filtering must remain wired to the Windows test inputs',
   );
+  for (const toolingInput of [
+    'tests/register-tsx.cjs',
+    'tests/tsconfig.json',
+    'tests/helpers/test-setup.ts',
+  ]) {
+    assert.ok(
+      Array.isArray(pathFilters.tooling) && pathFilters.tooling.includes(toolingInput),
+      `tooling path filter must include ${toolingInput} so windows-tooling triggers on test harness changes`,
+    );
+  }
 
   const windowsJob = ciConfig.jobs['windows-uninstaller'];
   assert.ok(windowsJob, 'ci.yml must define a Windows uninstaller job');
@@ -749,46 +1012,214 @@ process.exit(suite === 'test:failing-suite' ? 1 : 0);
 
   console.log('✓ Windows uninstaller CI boundary avoids application postinstall');
 
-  // Validate full-cross-platform-matrix.yml full matrix workflow configuration
+  // Validate full-cross-platform-matrix.yml build-matrix and sharded test-matrix
   const matrixPath = path.join(rootDir, '.github/workflows/full-cross-platform-matrix.yml');
   const matrixConfig = YAML.load(fs.readFileSync(matrixPath, 'utf8')) as any;
   const buildMatrixJob = matrixConfig.jobs['build-matrix'];
   assert.ok(buildMatrixJob, 'full-cross-platform-matrix.yml must define build-matrix job');
+  const buildFrontendVerifyStep = buildMatrixJob.steps.find(
+    (step: any) =>
+      typeof step.run === 'string' &&
+      step.run.includes('npm run test:locale-chunks') &&
+      step.run.includes('npm run test:issue-241-localized-errors'),
+  );
+  assert.ok(
+    buildFrontendVerifyStep,
+    'build-matrix must run both test:locale-chunks and test:issue-241-localized-errors while frontend/.next is present',
+  );
+  assert.strictEqual(
+    buildFrontendVerifyStep.shell,
+    'bash',
+    'build-matrix frontend verification step must use shell: bash so non-zero exit codes fail fast on Windows',
+  );
   const linuxRow = buildMatrixJob.strategy?.matrix?.include?.find(
     (entry: any) => entry.name === 'linux-x64',
   );
   assert.ok(linuxRow, 'full-cross-platform-matrix.yml matrix must define linux-x64 row');
-  assert.match(
-    linuxRow['extra-deps'],
-    /apt-get\s+install(?:-[a-z]+)*\s+.*?\bxvfb\b/,
-    'linux-x64 matrix row must install xvfb via apt-get in extra-deps',
+  const buildDepsStep = buildMatrixJob.steps.find(
+    (step: any) => step.name === 'Install platform dependencies',
   );
-  const testStep = buildMatrixJob.steps.find(
-    (step: any) => step.name === 'Run full platform test suite',
+  assert.ok(buildDepsStep, 'build-matrix must define Install platform dependencies step');
+  const aptStubs = {
+    sudo: '#!/bin/sh\nexec "$@"\n',
+    'apt-get': makeArgLoggerStub('apt-get'),
+  };
+  const buildLinuxDeps = executeWorkflowStep(buildDepsStep, {
+    expressions: { 'matrix.extra-deps': linuxRow['extra-deps'] },
+    fakeCommands: aptStubs,
+  });
+  assert.strictEqual(
+    buildLinuxDeps.status,
+    0,
+    `linux-x64 build-matrix extra-deps failed: ${buildLinuxDeps.stderr}`,
   );
-  assert.ok(testStep, 'full-cross-platform-matrix.yml must define full platform test suite step');
+  assert.ok(
+    buildLinuxDeps.commands.some(
+      (cmd) => cmd[0] === 'apt-get' && cmd.includes('install') && cmd.includes('xvfb'),
+    ),
+    'linux-x64 build-matrix Install platform dependencies step must invoke apt-get install with xvfb',
+  );
+
+  const testMatrixJob = matrixConfig.jobs['test-matrix'];
+  assert.ok(testMatrixJob, 'full-cross-platform-matrix.yml must define sharded test-matrix job');
+  const testRows = testMatrixJob.strategy?.matrix?.include || [];
+  const linuxTestRows = testRows.filter((entry: any) => entry.name === 'linux-x64');
+  const macosTestRows = testRows.filter((entry: any) => entry.name === 'macos');
+  const windowsTestRows = testRows.filter((entry: any) => entry.name === 'windows-x64');
+  assert.strictEqual(linuxTestRows.length, 2, 'test-matrix must shard linux-x64 across 2 shards');
+  assert.strictEqual(macosTestRows.length, 2, 'test-matrix must shard macos across 2 shards');
+  assert.strictEqual(
+    windowsTestRows.length,
+    3,
+    'test-matrix must shard windows-x64 across 3 shards',
+  );
+  const testDepsStep = testMatrixJob.steps.find(
+    (step: any) => step.name === 'Install platform dependencies',
+  );
+  assert.ok(testDepsStep, 'test-matrix must define Install platform dependencies step');
+  for (const row of linuxTestRows) {
+    const linuxDepsResult = executeWorkflowStep(testDepsStep, {
+      expressions: { 'matrix.extra-deps': row['extra-deps'] },
+      fakeCommands: aptStubs,
+    });
+    assert.strictEqual(
+      linuxDepsResult.status,
+      0,
+      `linux-x64 test-matrix shard ${row.shard} extra-deps failed: ${linuxDepsResult.stderr}`,
+    );
+    assert.ok(
+      linuxDepsResult.commands.some(
+        (cmd) => cmd[0] === 'apt-get' && cmd.includes('install') && cmd.includes('xvfb'),
+      ),
+      `linux-x64 test-matrix shard ${row.shard} must invoke apt-get install with xvfb`,
+    );
+  }
+
+  const pretestStep = testMatrixJob.steps.find((step: any) => step.name === 'Run pretest checks');
+  assert.ok(pretestStep, 'test-matrix must define Run pretest checks step');
+  assert.strictEqual(pretestStep.if, 'matrix.shard == 0');
+  assert.strictEqual(
+    pretestStep.shell,
+    'bash',
+    'pretest step must explicitly use bash shell for cross-platform compatibility',
+  );
+  const pretestStubs = {
+    'xvfb-run': makeArgLoggerStub('xvfb-run'),
+    npm: makeArgLoggerStub('npm'),
+  };
+  const pretestLinux = executeWorkflowStep(pretestStep, {
+    expressions: { 'runner.os': 'Linux' },
+    fakeCommands: pretestStubs,
+  });
+  assert.strictEqual(pretestLinux.status, 0, `pretest Linux step failed: ${pretestLinux.stderr}`);
+  assert.deepStrictEqual(
+    pretestLinux.commands,
+    [['xvfb-run', '-a', '--server-args=-screen 0 1280x800x24', 'npm', 'run', 'pretest']],
+    'pretest step must execute npm run pretest under xvfb-run on Linux',
+  );
+  for (const nonLinuxOs of ['macOS', 'Windows']) {
+    const pretestNonLinux = executeWorkflowStep(pretestStep, {
+      expressions: { 'runner.os': nonLinuxOs },
+      fakeCommands: pretestStubs,
+    });
+    assert.strictEqual(
+      pretestNonLinux.status,
+      0,
+      `pretest ${nonLinuxOs} step failed: ${pretestNonLinux.stderr}`,
+    );
+    assert.deepStrictEqual(
+      pretestNonLinux.commands,
+      [['npm', 'run', 'pretest']],
+      `pretest step must execute npm run pretest directly on ${nonLinuxOs}`,
+    );
+  }
+
+  const testStep = testMatrixJob.steps.find(
+    (step: any) =>
+      step.name ===
+      'Run platform test shard (${{ matrix.shard_number }}/${{ matrix.shard_total }})',
+  );
+  assert.ok(testStep, 'test-matrix must define sharded platform test step');
   assert.strictEqual(
     testStep.shell,
     'bash',
-    'Run full platform test suite step must explicitly use bash shell for cross-platform compatibility',
+    'platform test shard step must explicitly use bash shell for cross-platform compatibility',
   );
-  assert.match(
-    testStep.run,
-    /if\s+\[\s*"\${{\s*runner\.os\s*}}"\s*=\s*"Linux"\s*\];\s*then/,
-    'test step must check for Linux runner OS',
+  const testShardStubs = {
+    'xvfb-run': makeArgLoggerStub('xvfb-run'),
+    node: makeArgLoggerStub('node'),
+  };
+  const testStepLinux = executeWorkflowStep(testStep, {
+    expressions: { 'runner.os': 'Linux' },
+    fakeCommands: testShardStubs,
+  });
+  assert.strictEqual(
+    testStepLinux.status,
+    0,
+    `test shard Linux step failed: ${testStepLinux.stderr}`,
   );
-  assert.match(
-    testStep.run,
-    /xvfb-run\s+-a\s+--server-args='-screen 0 1280x800x24'\s+npm test/,
-    'test step must execute npm test under xvfb-run on Linux',
+  assert.deepStrictEqual(
+    testStepLinux.commands,
+    [
+      [
+        'xvfb-run',
+        '-a',
+        '--server-args=-screen 0 1280x800x24',
+        'node',
+        'scripts/ci/run-test-shard.cjs',
+      ],
+    ],
+    'test step must execute run-test-shard.cjs under xvfb-run on Linux',
   );
-  assert.match(
-    testStep.run,
-    /else\s+npm test\s+fi/,
-    'test step must execute direct npm test fallback on non-Linux',
-  );
+  for (const nonLinuxOs of ['macOS', 'Windows']) {
+    const testStepNonLinux = executeWorkflowStep(testStep, {
+      expressions: { 'runner.os': nonLinuxOs },
+      fakeCommands: testShardStubs,
+    });
+    assert.strictEqual(
+      testStepNonLinux.status,
+      0,
+      `test shard ${nonLinuxOs} step failed: ${testStepNonLinux.stderr}`,
+    );
+    assert.deepStrictEqual(
+      testStepNonLinux.commands,
+      [['node', 'scripts/ci/run-test-shard.cjs']],
+      `test step must execute run-test-shard.cjs directly on ${nonLinuxOs}`,
+    );
+  }
 
-  console.log('✓ Full cross-platform matrix Linux xvfb configuration verified');
+  // Verify GitHub Actions hygiene across all workflows: explicit timeout-minutes,
+  // least-privilege top-level permissions, and commit-SHA pinned third-party actions.
+  const workflowsDir = path.join(rootDir, '.github/workflows');
+  for (const fileName of fs.readdirSync(workflowsDir).filter((f) => f.endsWith('.yml'))) {
+    const wf = YAML.load(fs.readFileSync(path.join(workflowsDir, fileName), 'utf8')) as any;
+    assert.deepStrictEqual(
+      wf.permissions,
+      { contents: 'read' },
+      `${fileName} must use least-privilege top-level permissions (contents: read)`,
+    );
+    for (const [jobId, job] of Object.entries<any>(wf.jobs || {})) {
+      if (job['runs-on']) {
+        assert.ok(
+          typeof job['timeout-minutes'] === 'number' && job['timeout-minutes'] > 0,
+          `${fileName} job "${jobId}" must declare timeout-minutes`,
+        );
+      }
+      for (const step of job.steps || []) {
+        if (typeof step.uses === 'string' && !step.uses.startsWith('./')) {
+          assert.match(
+            step.uses,
+            /@[0-9a-f]{40}$/,
+            `${fileName} job "${jobId}" action "${step.uses}" must be pinned to a full 40-char commit SHA`,
+          );
+        }
+      }
+    }
+  }
+
+  console.log(
+    '✓ Full cross-platform matrix sharding and workflow security/timeout invariants verified',
+  );
 
   console.log('All dev tooling script tests passed cleanly!');
 }

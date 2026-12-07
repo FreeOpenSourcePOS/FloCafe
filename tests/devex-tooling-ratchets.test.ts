@@ -9,20 +9,23 @@ const ratchetsScript = path.join(rootDir, 'scripts/ci/check-ratchets.cjs');
 const checkChangedScript = path.join(rootDir, 'scripts/ci/check-changed.cjs');
 const checkDocsScript = path.join(rootDir, 'scripts/docs/check-docs.cjs');
 
+interface RatchetBaseline {
+  maxFileLines: number;
+  fileLines: Record<string, number>;
+  hexColorAllowlist: string[];
+  hexColorRatchet: Record<string, number>;
+  wholeStoreSelectorRatchet: Record<string, number>;
+}
+
 const checkRatchets = require(ratchetsScript) as {
   DEFAULT_MAX_FILE_LINES: number;
   countLines: (content: string) => number;
   findHexColorsInSource: (source: string) => Array<{ line: number; match: string }>;
   findWholeStoreSelectorsInSource: (source: string) => Array<{ line: number; match: string }>;
+  compareBaselines: (base: RatchetBaseline, current: RatchetBaseline) => string[];
   evaluateRatchets: (
     root: string,
-    baseline: {
-      maxFileLines: number;
-      fileLines: Record<string, number>;
-      hexColorAllowlist: string[];
-      hexColorRatchet: Record<string, number>;
-      wholeStoreSelectorRatchet: Record<string, number>;
-    },
+    baseline: RatchetBaseline,
   ) => { ok: boolean; errors: string[]; shrinkCandidates: string[] };
 };
 
@@ -198,13 +201,18 @@ try {
   fs.rmSync(path.join(ratchetFixture, 'frontend/src/lib/bad-palette.mjs'));
 
   // Introducing a new whole-store Zustand subscription (including useThemeMode, typed identity
-  // selectors, and string literals containing "//" before the call) must fail.
+  // selectors, multiline calls, block-body returns, and string literals containing "//") must fail.
   for (const snippet of [
     'export function BadStore() { const auth = useAuthStore(); return auth; }\n',
     'export function BadTheme() { const t = useThemeMode(); return t; }\n',
     'export function BadIdentity() { const c = useCartStore((s) => s); return c; }\n',
     'export function BadTypedIdentity() { const c = useCartStore((s: CartState) => s); return c; }\n',
     'export function BadAfterSlashes() { const s = "a // b"; const a = useAuthStore(); return [s, a]; }\n',
+    'export function BadMultiline() {\n  return useAuthStore(\n    (state) => state,\n  );\n}\n',
+    'export function BadBlockBody() {\n  return useAuthStore((state) => { return state; });\n}\n',
+    'export function BadMultilineBlock() {\n  return useCartStore(\n    (state: CartState): CartState => {\n      return state;\n    },\n  );\n}\n',
+    'export function BadFunctionBlock() {\n  return useAuthStore(function (state) { return state; });\n}\n',
+    'export function BadMultilineEmpty() {\n  return useAuthStore(\n    /* whole store */\n  );\n}\n',
   ]) {
     writeFile(ratchetFixture, 'frontend/src/components/BadStore.tsx', snippet);
     const badStore = checkRatchets.evaluateRatchets(ratchetFixture, fixtureBaseline);
@@ -214,16 +222,50 @@ try {
       /Whole-store Zustand subscription without selector: frontend\/src\/components\/BadStore\.tsx/,
     );
   }
-  // String literals mentioning hook names and narrow selectors must pass.
+  // Line numbers must stay accurate after multiline comments and template literals.
+  const multilineHits = checkRatchets.findWholeStoreSelectorsInSource(
+    [
+      'const doc = `',
+      '  avoid useAuthStore()',
+      '`;',
+      '/* block comment',
+      '   useCartStore((s) => s) */',
+      'export function LineSix() {',
+      '  return useAuthStore(',
+      '    (state) => state,',
+      '  );',
+      '}',
+    ].join('\n'),
+  );
+  assert.equal(multilineHits.length, 1);
+  assert.equal(multilineHits[0].line, 7);
+
+  // String/template mentions and narrow selectors (including multiline & block-body) must pass.
   writeFile(
     ratchetFixture,
     'frontend/src/components/BadStore.tsx',
-    'export const hint = "avoid useAuthStore()";\nexport function GoodTheme() { return useThemeMode((s: ThemeStore) => s.mode); }\n',
+    [
+      'export const hint = "avoid useAuthStore()";',
+      'export const tpl = `',
+      '  useAuthStore((s) => s)',
+      '`;',
+      'export function GoodTheme() { return useThemeMode((s: ThemeStore) => s.mode); }',
+      'export function GoodMultiline() {',
+      '  return useAuthStore(',
+      '    (state) => state.user,',
+      '  );',
+      '}',
+      'export function GoodBlock() {',
+      '  return useAuthStore((state) => {',
+      '    return state.user;',
+      '  });',
+      '}',
+    ].join('\n') + '\n',
   );
   assert.equal(
     checkRatchets.evaluateRatchets(ratchetFixture, fixtureBaseline).ok,
     true,
-    'Narrow useThemeMode selector and string literal mentions must pass',
+    'Narrow multiline/block selectors and string/template mentions must pass',
   );
   fs.rmSync(path.join(ratchetFixture, 'frontend/src/components/BadStore.tsx'));
 
@@ -262,13 +304,212 @@ try {
   );
 
   // Missing CLI flag values must fail loudly instead of silently resolving to cwd.
-  for (const args of [['--root'], ['--baseline'], ['--root', '--baseline', baselinePath]]) {
+  for (const args of [
+    ['--root'],
+    ['--baseline'],
+    ['--base'],
+    ['--root', '--baseline', baselinePath],
+  ]) {
     const missingVal = spawnSync(process.execPath, [ratchetsScript, ...args], {
       encoding: 'utf8',
     });
     assert.equal(missingVal.status, 1, `check-ratchets ${args.join(' ')} must exit 1`);
-    assert.match(missingVal.stderr, /Missing value for --(?:root|baseline)\./);
+    assert.match(missingVal.stderr, /Missing value for --(?:root|baseline|base)\./);
   }
+
+  // Baseline monotonicity: direct comparison checks.
+  assert.deepEqual(
+    checkRatchets.compareBaselines(fixtureBaseline, {
+      ...fixtureBaseline,
+      fileLines: { 'main/grandfathered.ts': 1040 },
+      hexColorRatchet: {},
+    }),
+    [],
+    'lowering or removing baseline entries must pass monotonicity check',
+  );
+  const directViolations = checkRatchets.compareBaselines(fixtureBaseline, {
+    maxFileLines: 1050,
+    fileLines: { 'main/grandfathered.ts': 1051, 'main/added.ts': 1010 },
+    hexColorAllowlist: [...fixtureBaseline.hexColorAllowlist, 'frontend/src/components/Sneaky.tsx'],
+    hexColorRatchet: { 'frontend/src/components/LegacyBadge.tsx': 2 },
+    wholeStoreSelectorRatchet: {
+      ...fixtureBaseline.wholeStoreSelectorRatchet,
+      'frontend/src/components/NewBad.tsx': 1,
+    },
+  });
+  assert.equal(directViolations.length, 6);
+  assert.match(directViolations.join('\n'), /maxFileLines raised \(1000 -> 1050\)/);
+  assert.match(directViolations.join('\n'), /Limit raised in fileLines: main\/grandfathered\.ts/);
+  assert.match(
+    directViolations.join('\n'),
+    /New grandfathered entry added to fileLines: main\/added\.ts/,
+  );
+  assert.match(
+    directViolations.join('\n'),
+    /Limit raised in hexColorRatchet: frontend\/src\/components\/LegacyBadge\.tsx/,
+  );
+  assert.match(
+    directViolations.join('\n'),
+    /New grandfathered entry added to wholeStoreSelectorRatchet: frontend\/src\/components\/NewBad\.tsx/,
+  );
+  assert.match(
+    directViolations.join('\n'),
+    /New entry added to hexColorAllowlist: frontend\/src\/components\/Sneaky\.tsx/,
+  );
+
+  // Baseline monotonicity via git --base and GITHUB_BASE_REF (initial creation, raise, add, shrink/remove).
+  const ratchetGitFixture = makeTempDir('flo-ratchets-git-');
+  const ratchetGitEnv = {
+    ...process.env,
+    GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
+    GIT_CONFIG_NOSYSTEM: '1',
+  };
+  const runRatchetGit = (args: string[]) => {
+    const res = spawnSync('git', ['-c', 'commit.gpgsign=false', ...args], {
+      cwd: ratchetGitFixture,
+      env: ratchetGitEnv,
+      encoding: 'utf8',
+    });
+    assert.equal(res.status, 0, `git ${args.join(' ')} failed: ${res.stderr}`);
+  };
+  runRatchetGit(['init', '-b', 'main']);
+  runRatchetGit(['config', 'user.email', 'test@flocafe.local']);
+  runRatchetGit(['config', 'user.name', 'Test']);
+  writeFile(ratchetGitFixture, 'main/grandfathered.ts', linesOf(1050));
+  writeFile(
+    ratchetGitFixture,
+    'frontend/src/components/LegacyBadge.tsx',
+    'export const a = "bg-[#112233]";\n',
+  );
+  runRatchetGit(['add', '.']);
+  runRatchetGit(['commit', '-m', 'initial without baseline']);
+
+  // Initial baseline creation when absent on base must pass.
+  const gitBaselineRel = 'scripts/ci/file-lines-ratchet.json';
+  const gitBaselinePath = path.join(ratchetGitFixture, gitBaselineRel);
+  const initialGitBaseline: RatchetBaseline = {
+    maxFileLines: 1000,
+    fileLines: { 'main/grandfathered.ts': 1050 },
+    hexColorAllowlist: [],
+    hexColorRatchet: { 'frontend/src/components/LegacyBadge.tsx': 1 },
+    wholeStoreSelectorRatchet: {},
+  };
+  writeFile(ratchetGitFixture, gitBaselineRel, JSON.stringify(initialGitBaseline, null, 2));
+  const initialCreationRun = spawnSync(
+    process.execPath,
+    [ratchetsScript, '--root', ratchetGitFixture, '--baseline', gitBaselinePath, '--base', 'main'],
+    { encoding: 'utf8' },
+  );
+  assert.equal(
+    initialCreationRun.status,
+    0,
+    `Initial baseline creation when absent on base must pass: ${initialCreationRun.stdout}${initialCreationRun.stderr}`,
+  );
+
+  // Commit baseline on main, then branch for monotonicity enforcement tests.
+  runRatchetGit(['add', '.']);
+  runRatchetGit(['commit', '-m', 'add initial baseline']);
+  runRatchetGit(['checkout', '-b', 'feature']);
+
+  // Raising an existing fileLines limit even to match a grown file must fail.
+  writeFile(ratchetGitFixture, 'main/grandfathered.ts', linesOf(1055));
+  writeFile(
+    ratchetGitFixture,
+    gitBaselineRel,
+    JSON.stringify(
+      { ...initialGitBaseline, fileLines: { 'main/grandfathered.ts': 1055 } },
+      null,
+      2,
+    ),
+  );
+  const raisedLimitRun = spawnSync(
+    process.execPath,
+    [ratchetsScript, '--root', ratchetGitFixture, '--baseline', gitBaselinePath, '--base', 'main'],
+    { encoding: 'utf8' },
+  );
+  assert.equal(raisedLimitRun.status, 1, 'Raising a baseline limit against --base must fail');
+  assert.match(
+    raisedLimitRun.stderr,
+    /Limit raised in fileLines: main\/grandfathered\.ts \(1050 -> 1055\)/,
+  );
+
+  // Automatic CI base detection via GITHUB_BASE_REF must catch the same raise without --base.
+  const ciBaseRun = spawnSync(
+    process.execPath,
+    [ratchetsScript, '--root', ratchetGitFixture, '--baseline', gitBaselinePath],
+    { encoding: 'utf8', env: { ...ratchetGitEnv, GITHUB_BASE_REF: 'main' } },
+  );
+  assert.equal(ciBaseRun.status, 1, 'GITHUB_BASE_REF auto-detection must fail on raised limit');
+  assert.match(
+    ciBaseRun.stderr,
+    /Limit raised in fileLines: main\/grandfathered\.ts \(1050 -> 1055\)/,
+  );
+
+  // Adding a new grandfathered entry must fail.
+  writeFile(ratchetGitFixture, 'main/grandfathered.ts', linesOf(1050));
+  writeFile(
+    ratchetGitFixture,
+    'frontend/src/components/NewWholeStore.tsx',
+    'export function NewWholeStore() { return useAuthStore(); }\n',
+  );
+  writeFile(
+    ratchetGitFixture,
+    gitBaselineRel,
+    JSON.stringify(
+      {
+        ...initialGitBaseline,
+        wholeStoreSelectorRatchet: { 'frontend/src/components/NewWholeStore.tsx': 1 },
+      },
+      null,
+      2,
+    ),
+  );
+  const addedEntryRun = spawnSync(
+    process.execPath,
+    [ratchetsScript, '--root', ratchetGitFixture, '--baseline', gitBaselinePath, '--base', 'main'],
+    { encoding: 'utf8' },
+  );
+  assert.equal(
+    addedEntryRun.status,
+    1,
+    'Adding a new grandfathered entry against --base must fail',
+  );
+  assert.match(
+    addedEntryRun.stderr,
+    /New grandfathered entry added to wholeStoreSelectorRatchet: frontend\/src\/components\/NewWholeStore\.tsx \(1\)/,
+  );
+  fs.rmSync(path.join(ratchetGitFixture, 'frontend/src/components/NewWholeStore.tsx'));
+
+  // Lowering an existing limit and removing a fixed entry must pass.
+  writeFile(ratchetGitFixture, 'main/grandfathered.ts', linesOf(1020));
+  writeFile(
+    ratchetGitFixture,
+    'frontend/src/components/LegacyBadge.tsx',
+    'export const a = "bg-primary";\n',
+  );
+  writeFile(
+    ratchetGitFixture,
+    gitBaselineRel,
+    JSON.stringify(
+      {
+        ...initialGitBaseline,
+        fileLines: { 'main/grandfathered.ts': 1020 },
+        hexColorRatchet: {},
+      },
+      null,
+      2,
+    ),
+  );
+  const loweredRun = spawnSync(
+    process.execPath,
+    [ratchetsScript, '--root', ratchetGitFixture, '--baseline', gitBaselinePath, '--base', 'main'],
+    { encoding: 'utf8' },
+  );
+  assert.equal(
+    loweredRun.status,
+    0,
+    `Lowering and removing baseline entries must pass: ${loweredRun.stdout}${loweredRun.stderr}`,
+  );
 
   console.log('✓ check-ratchets baseline and synthetic violation checks passed');
 

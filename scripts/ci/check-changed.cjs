@@ -336,7 +336,7 @@ function isExistingFile(repoRoot, relPath) {
   }
 }
 
-function planChecks(changedFiles, availableScripts = {}, repoRoot = REPO_ROOT) {
+function planChecks(changedFiles, availableScripts = {}, repoRoot = REPO_ROOT, baseRef = null) {
   const normalized = [...new Set(changedFiles.map(toPosix))].sort();
   const steps = [];
 
@@ -385,11 +385,13 @@ function planChecks(changedFiles, availableScripts = {}, repoRoot = REPO_ROOT) {
       f === 'scripts/ci/file-lines-ratchet.json',
   );
   if (touchesRatchetScope) {
+    const ratchetArgs = [path.join(repoRoot, 'scripts', 'ci', 'check-ratchets.cjs')];
+    if (baseRef) ratchetArgs.push('--base', baseRef);
     steps.push({
       id: 'ratchets',
       label: 'Source-budget ratchets (check:ratchets)',
       command: process.execPath,
-      args: [path.join(repoRoot, 'scripts', 'ci', 'check-ratchets.cjs')],
+      args: ratchetArgs,
       cwd: repoRoot,
     });
   }
@@ -531,7 +533,7 @@ function main() {
     `check:changed (base: ${diff.base}): ${diff.files.length} changed file(s) inspected.`,
   );
 
-  const steps = planChecks(diff.files, availableScripts, REPO_ROOT);
+  const steps = planChecks(diff.files, availableScripts, REPO_ROOT, diff.base);
   if (steps.length === 0) {
     console.log('No checks mapped for the current changes.');
     return;

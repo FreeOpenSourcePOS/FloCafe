@@ -38,7 +38,6 @@ on:
 
 permissions:
   contents: read
-  actions: write
 
 concurrency:
   group: release-candidate-gate-${{ inputs.candidate_tag }}
@@ -93,6 +92,9 @@ jobs:
     if: inputs.run_installed_matrix == true
     runs-on: ubuntu-latest
     timeout-minutes: 50
+    permissions:
+      contents: read
+      actions: write
     env:
       RELEASE_REPOSITORY: ${{ github.repository }}
       CANDIDATE_TAG: ${{ inputs.candidate_tag }}
@@ -143,6 +145,7 @@ jobs:
     needs: verify-candidate
     if: inputs.run_installed_matrix != true
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Mark installed artifact rows NOT-RUN, never PASS
         run: |

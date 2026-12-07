@@ -17,9 +17,11 @@ permissions:
   contents: read
 
 jobs:
+  # Packaging validation runs in parallel with the sharded platform test suite
+  # below so desktop bundles do not wait behind ~20 minutes of serial tests.
   build-matrix:
     name: build-${{ matrix.name }}
-    timeout-minutes: 60
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -30,7 +32,7 @@ jobs:
             target: --linux
             extra-deps: sudo apt-get update -qq && sudo apt-get install -y fakeroot dpkg xvfb
           # better-sqlite3 >= v13 ships prebuilt binaries for all platforms, so one
-          # ARM64 macOS runner tests once and packages both x64 and arm64.
+          # ARM64 macOS runner packages both x64 and arm64.
           - name: macos
             os: macos-latest
             extra-deps: echo "No extra deps needed"
@@ -53,6 +55,12 @@ jobs:
             package-lock.json
             frontend/package-lock.json
 
+      - name: Cache Electron binary
+        uses: actions/cache@d4323d4df104b026a6aa633fdb11d772146be0bf # v4.2.2
+        with:
+          path: ${{ runner.temp }}/electron-cache
+          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+
       - name: Install platform dependencies
         run: ${{ matrix.extra-deps }}
 
@@ -60,30 +68,30 @@ jobs:
         run: npm ci
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
+          electron_config_cache: ${{ runner.temp }}/electron-cache
 
-      - name: Build frontend
-        run: npm run build:frontend
+      - name: Cache Next.js build
+        uses: actions/cache@d4323d4df104b026a6aa633fdb11d772146be0bf # v4.2.2
+        with:
+          path: frontend/.next/cache
+          key: nextjs-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}-${{ hashFiles('frontend/src/**') }}
+          restore-keys: |
+            nextjs-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}-
+
+      - name: Build frontend and compile main process
+        shell: bash
+        run: |
+          npm run build &
+          PID_BE=$!
+          npm run build:frontend &
+          PID_FE=$!
+          wait $PID_BE || exit 1
+          wait $PID_FE || exit 1
         env:
           NEXT_TELEMETRY_DISABLED: 1
 
-      - name: Compile main process
-        run: npm run build
-
-      - name: Run full platform test suite
-        shell: bash
-        env:
-          RASTER_RENDER_TIMEOUT_MS: 30000
-        run: |
-          if [ "${{ runner.os }}" = "Linux" ]; then
-            xvfb-run -a --server-args='-screen 0 1280x800x24' npm test
-          elif [ "${{ runner.os }}" = "Windows" ]; then
-            npm run test:script-coverage
-            node scripts/run-test.cjs npm run test:payment-methods-split
-            node scripts/run-test.cjs npm run test:release-regressions
-            SHARD_TOTAL=1 SHARD_INDEX=0 node scripts/ci/run-test-shard.cjs
-          else
-            npm test
-          fi
+      - name: Verify locale chunk splitting against built frontend
+        run: npm run test:locale-chunks
 
       - name: Package (unpacked directory, no installer)
         if: matrix.name != 'macos'
@@ -126,3 +134,113 @@ jobs:
           name: flocafe-build-macos-arm64
           path: release/macos-arm64/
           retention-days: 7
+
+  # Sharded cross-platform test suite (LPT-balanced via run-test-shard.cjs).
+  # Keeps macOS concurrency at 3 total runners (1 build + 2 test shards <= 5 cap)
+  # while cutting Windows (~23m -> ~8m), macOS (~18m -> ~9m), and Linux (~16m -> ~8m).
+  test-matrix:
+    name: test-${{ matrix.name }} (Shard ${{ matrix.shard_number }}/${{ matrix.shard_total }})
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x64
+            os: ubuntu-latest
+            shard: 0
+            shard_number: 1
+            shard_total: 2
+            extra-deps: sudo apt-get update -qq && sudo apt-get install -y xvfb
+          - name: linux-x64
+            os: ubuntu-latest
+            shard: 1
+            shard_number: 2
+            shard_total: 2
+            extra-deps: sudo apt-get update -qq && sudo apt-get install -y xvfb
+          - name: macos
+            os: macos-latest
+            shard: 0
+            shard_number: 1
+            shard_total: 2
+            extra-deps: echo "No extra deps needed"
+          - name: macos
+            os: macos-latest
+            shard: 1
+            shard_number: 2
+            shard_total: 2
+            extra-deps: echo "No extra deps needed"
+          - name: windows-x64
+            os: windows-latest
+            shard: 0
+            shard_number: 1
+            shard_total: 3
+            extra-deps: echo "No extra deps needed"
+          - name: windows-x64
+            os: windows-latest
+            shard: 1
+            shard_number: 2
+            shard_total: 3
+            extra-deps: echo "No extra deps needed"
+          - name: windows-x64
+            os: windows-latest
+            shard: 2
+            shard_number: 3
+            shard_total: 3
+            extra-deps: echo "No extra deps needed"
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: |
+            package-lock.json
+            frontend/package-lock.json
+
+      - name: Cache Electron binary
+        uses: actions/cache@d4323d4df104b026a6aa633fdb11d772146be0bf # v4.2.2
+        with:
+          path: ${{ runner.temp }}/electron-cache
+          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install platform dependencies
+        run: ${{ matrix.extra-deps }}
+
+      - name: Install npm dependencies
+        run: npm ci
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+          electron_config_cache: ${{ runner.temp }}/electron-cache
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Run pretest checks
+        if: matrix.shard == 0
+        shell: bash
+        env:
+          RASTER_RENDER_TIMEOUT_MS: 30000
+        run: |
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            xvfb-run -a --server-args='-screen 0 1280x800x24' npm run pretest
+          else
+            npm run pretest
+          fi
+
+      - name: Run platform test shard (${{ matrix.shard_number }}/${{ matrix.shard_total }})
+        shell: bash
+        env:
+          RASTER_RENDER_TIMEOUT_MS: 30000
+          SHARD_TOTAL: ${{ matrix.shard_total }}
+          SHARD_INDEX: ${{ matrix.shard }}
+        run: |
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            xvfb-run -a --server-args='-screen 0 1280x800x24' node scripts/ci/run-test-shard.cjs
+          else
+            node scripts/ci/run-test-shard.cjs
+          fi

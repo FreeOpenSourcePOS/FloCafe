@@ -11,13 +11,13 @@ on:
     branches: [main, 'codex/*']
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Cancel superseded PR runs so stale commits release runner slots immediately;
+  # give push-to-main runs their own group so main commits always finish.
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
-  actions: read # required-checks-gate reads this workflow's runs to name the push that superseded it
   contents: read
-  pull-requests: read
 
 jobs:
   # 1. Dependency Review (Security)
@@ -26,6 +26,9 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
@@ -37,25 +40,38 @@ jobs:
     name: Path Filtering
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       frontend: ${{ steps.filter.outputs.frontend }}
       backend: ${{ steps.filter.outputs.backend }}
       kds: ${{ steps.filter.outputs.kds }}
       db: ${{ steps.filter.outputs.db }}
       uninstaller: ${{ steps.filter.outputs.uninstaller }}
+      tooling: ${{ steps.filter.outputs.tooling }}
       docs: ${{ steps.filter.outputs.docs }}
+      workflows: ${{ steps.filter.outputs.workflows }}
     steps:
+      # On pull_request events dorny/paths-filter reads changed files via the
+      # GitHub REST API and needs no checkout. On push events it diffs git history.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name != 'pull_request'
+        with:
+          fetch-depth: 0
+          filter: blob:none
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
         with:
           filters: |
-            frontend: ['frontend/**', 'package.json', 'package-lock.json', '.github/workflows/ci.yml']
+            frontend: ['frontend/**', 'package.json', 'package-lock.json', 'scripts/ci/run-playwright-shard.cjs', '.github/workflows/ci.yml']
             backend: ['main/**', 'shared/**', 'scripts/**', 'dev-server.js', 'kill-ports.js', 'tests/**', 'package.json', 'package-lock.json', 'tsconfig.json', '.oxlintrc.json', '.oxfmtrc.json', 'scripts/ci/check-lint-budget.cjs', 'lint-staged.config.mjs', '.husky/**', '.github/workflows/ci.yml']
             kds: ['main/kds-server.ts', 'main/services/kds.ts', 'main/routes/kds.ts', 'tests/kds-*.test.ts']
             db: ['main/db.ts', 'main/migrations/**', 'tests/fixtures/upgrade-snapshots/**', 'tests/upgrade-path.test.ts']
             uninstaller: ['scripts/uninstallers/**', 'tests/windows-uninstaller.Tests.ps1', 'tests/run-windows-uninstaller-tests.cjs', 'package.json', 'package-lock.json', '.github/workflows/ci.yml']
+            tooling: ['.husky/**', 'lint-staged.config.mjs', '.oxlintrc.json', '.oxfmtrc.json', 'frontend/.oxlintrc.json', 'frontend/.oxfmtrc.json', 'scripts/oxc/**', 'scripts/ci/check-changed-format.cjs', 'scripts/ci/check-lint-budget.cjs', 'tests/oxc-contributor-checks.test.ts', 'package.json', 'package-lock.json', 'frontend/package.json', 'frontend/package-lock.json', '.github/workflows/ci.yml']
             docs: ['docs/**', '*.md', 'DOCUMENTATION.md', '.markdownlint-cli2.jsonc', 'scripts/docs/**', 'frontend/**/*.md', '.github/pull_request_template.md']
+            workflows: ['.github/workflows/**']
 
   # 3. Tax Safety Net
   # This deliberately runs independently of path filtering so every push to
@@ -74,7 +90,7 @@ jobs:
           cache: 'npm'
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Uncategorized products must never charge legacy fallback tax
         run: npm run test:tax-engine
@@ -83,13 +99,15 @@ jobs:
   linux-baseline:
     name: Lint & Build Validation (Linux)
     needs: changes
-    if: ${{ needs.changes.outputs.frontend == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.kds == 'true' || needs.changes.outputs.db == 'true' }}
+    if: ${{ github.event_name == 'push' || needs.changes.outputs.frontend == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.kds == 'true' || needs.changes.outputs.db == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
+      # check-changed-format.cjs automatically fetches/deepens when a PR spans
+      # more commits than depth 2, avoiding a full-history clone on every run.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          fetch-depth: 2
 
       - name: Set up Node.js 22
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -100,14 +118,19 @@ jobs:
             package-lock.json
             frontend/package-lock.json
 
+      - name: Cache Electron binary
+        uses: actions/cache@d4323d4df104b026a6aa633fdb11d772146be0bf # v4.2.2
+        with:
+          path: ${{ runner.temp }}/electron-cache
+          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+
       - name: Install dependencies
         run: npm ci
+        env:
+          electron_config_cache: ${{ runner.temp }}/electron-cache
 
       - name: Validate default test-script coverage
         run: npm run test:script-coverage
-
-      - name: Rebuild native modules
-        run: npx @electron/rebuild -f -w better-sqlite3
 
       - name: Backend lint and TypeScript compilation
         run: |
@@ -136,20 +159,31 @@ jobs:
           wait $PID_FMT || exit 1
           wait $PID_BUDGET || exit 1
 
+      - name: Cache Next.js build
+        uses: actions/cache@d4323d4df104b026a6aa633fdb11d772146be0bf # v4.2.2
+        with:
+          path: frontend/.next/cache
+          key: nextjs-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}-${{ hashFiles('frontend/src/**') }}
+          restore-keys: |
+            nextjs-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}-
+
       - name: Build frontend
         run: cd frontend && npx cross-env NEXT_BUILD_MODE=desktop npm run build
         env:
           NEXT_TELEMETRY_DISABLED: 1
 
+      - name: Verify locale chunk splitting against built frontend
+        run: npm run test:locale-chunks
+
   # 4b. Linux Core Test Suite (sharded)
-  # `npm test` runs ~180 suites serially. Run the suites as 4 round-robin shards
-  # on separate runners — they run in parallel with the build/lint job above,
-  # cutting merge-ready time to under 3 minutes. Shards MUST be separate runners:
-  # several auth suites interfere when run concurrently on one machine.
+  # `npm test` runs ~275 suites serially. Run the suites as 4 LPT-balanced shards
+  # on separate runners — they run in parallel with the build/lint job above.
+  # Shards MUST be separate runners: several auth suites interfere when run
+  # concurrently on one machine.
   linux-tests:
     name: Core Test Suite (Shard ${{ matrix.shard_number }}/4)
     needs: changes
-    if: ${{ needs.changes.outputs.frontend == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.kds == 'true' || needs.changes.outputs.db == 'true' }}
+    if: ${{ github.event_name == 'push' || needs.changes.outputs.frontend == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.kds == 'true' || needs.changes.outputs.db == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
@@ -177,8 +211,16 @@ jobs:
             package-lock.json
             frontend/package-lock.json
 
+      - name: Cache Electron binary
+        uses: actions/cache@d4323d4df104b026a6aa633fdb11d772146be0bf # v4.2.2
+        with:
+          path: ${{ runner.temp }}/electron-cache
+          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+
       - name: Install dependencies
         run: npm ci
+        env:
+          electron_config_cache: ${{ runner.temp }}/electron-cache
 
       - name: Rebuild native modules
         run: npx @electron/rebuild -f -w better-sqlite3
@@ -203,17 +245,44 @@ jobs:
         # time, so shard coverage cannot drift from a hand-maintained list.
         run: xvfb-run -a --server-args='-screen 0 1280x800x24' env SHARD_TOTAL=4 SHARD_INDEX=${{ matrix.shard }} node scripts/ci/run-test-shard.cjs
 
-  # 5. Playwright E2E Sharded Workers
-  e2e-playwright-worker:
-    name: Playwright E2E (Shard ${{ matrix.shard }}/4)
+  # 4c. Workflow Config Validation (workflow-only PRs)
+  # When a PR edits release/matrix/packaging workflows without touching backend
+  # files, still validate all workflow contracts without spinning up E2E shards.
+  workflow-config-checks:
+    name: Workflow Contract Checks
     needs: changes
-    if: ${{ needs.changes.outputs.frontend == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.kds == 'true' || needs.changes.outputs.db == 'true' }}
+    if: ${{ needs.changes.outputs.workflows == 'true' && needs.changes.outputs.backend != 'true' && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Validate release and workflow configuration contracts
+        run: npm run test:release-config
+
+  # 5. Playwright E2E Sharded Workers
+  # Balanced across 5 weighted shards via scripts/ci/run-playwright-shard.cjs so
+  # heavy specs (e.g. guided-tour.spec.ts, layout-integrity.spec.ts) never pile
+  # onto the same shard.
+  e2e-playwright-worker:
+    name: Playwright E2E (Shard ${{ matrix.shard }}/5)
+    needs: changes
+    if: ${{ github.event_name == 'push' || needs.changes.outputs.frontend == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.kds == 'true' || needs.changes.outputs.db == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -226,14 +295,19 @@ jobs:
             package-lock.json
             frontend/package-lock.json
 
+      - name: Cache Electron binary
+        uses: actions/cache@d4323d4df104b026a6aa633fdb11d772146be0bf # v4.2.2
+        with:
+          path: ${{ runner.temp }}/electron-cache
+          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+
       - name: Install dependencies
         run: npm ci
+        env:
+          electron_config_cache: ${{ runner.temp }}/electron-cache
 
       - name: Rebuild native modules
         run: npx @electron/rebuild -f -w better-sqlite3 || npm rebuild better-sqlite3
-
-      - name: Build main backend process
-        run: npm run build
 
       - name: Cache Next.js build
         uses: actions/cache@d4323d4df104b026a6aa633fdb11d772146be0bf # v4.2.2
@@ -243,8 +317,14 @@ jobs:
           restore-keys: |
             nextjs-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}-
 
-      - name: Build frontend
-        run: npm run build:frontend
+      - name: Build main backend and frontend
+        run: |
+          npm run build &
+          PID_BE=$!
+          npm run build:frontend &
+          PID_FE=$!
+          wait $PID_BE || exit 1
+          wait $PID_FE || exit 1
         env:
           NEXT_TELEMETRY_DISABLED: 1
 
@@ -256,6 +336,7 @@ jobs:
           key: playwright-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}
 
       - name: Install Playwright Chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
         working-directory: frontend
         run: npx playwright install chromium
 
@@ -267,24 +348,26 @@ jobs:
           REQUIRE_VISUAL_EVIDENCE: '1'
           EVIDENCE_DIR: ${{ runner.temp }}/flocafe-release-regressions
 
-      - name: Run Playwright tests (shard ${{ matrix.shard }}/4)
-        working-directory: frontend
+      - name: Run Playwright tests (shard ${{ matrix.shard }}/${{ strategy.job-total }})
         # This job is the browser-only layer. The Electron project has its own
         # config and dedicated native job with an explicit display server.
-        run: npx playwright test --config=playwright.config.ts --project=chromium --output=test-results/standard --shard=${{ matrix.shard }}/4 --grep-invert='FINDING:|a paid order offers a refund, and issuing it settles against the recorded sale|@ci-tier1|@ci-tier2'
+        run: node scripts/ci/run-playwright-shard.cjs --mode=standard
         env:
           CI: true
+          SHARD_TOTAL: ${{ strategy.job-total }}
+          SHARD_INDEX: ${{ matrix.shard }}
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/standard
 
-      - name: Run verified browser E2E Tier 1 and Tier 2 (shard ${{ matrix.shard }}/4)
-        working-directory: frontend
-        run: npx playwright test --config=playwright.config.ts --project=chromium --retries=0 --output=test-results/tier --shard=${{ matrix.shard }}/4 --grep='@ci-tier1|@ci-tier2' --grep-invert='FINDING:|a paid order offers a refund, and issuing it settles against the recorded sale'
+      - name: Run verified browser E2E Tier 1 and Tier 2 (shard ${{ matrix.shard }}/${{ strategy.job-total }})
+        run: node scripts/ci/run-playwright-shard.cjs --mode=tier
         env:
           CI: true
+          SHARD_TOTAL: ${{ strategy.job-total }}
+          SHARD_INDEX: ${{ matrix.shard }}
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/tier
 
       - name: Run Demo-mode browser tests
-        if: matrix.shard == 1
+        if: matrix.shard == 2
         working-directory: frontend
         run: npx playwright test --config=playwright.demo.config.ts --project=chromium
         env:
@@ -352,7 +435,7 @@ jobs:
   native-e2e-playwright:
     name: Native Electron Playwright Tests
     needs: changes
-    if: ${{ needs.changes.outputs.frontend == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.kds == 'true' || needs.changes.outputs.db == 'true' }}
+    if: ${{ github.event_name == 'push' || needs.changes.outputs.frontend == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.kds == 'true' || needs.changes.outputs.db == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -367,14 +450,19 @@ jobs:
             package-lock.json
             frontend/package-lock.json
 
+      - name: Cache Electron binary
+        uses: actions/cache@d4323d4df104b026a6aa633fdb11d772146be0bf # v4.2.2
+        with:
+          path: ${{ runner.temp }}/electron-cache
+          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+
       - name: Install dependencies
         run: npm ci
+        env:
+          electron_config_cache: ${{ runner.temp }}/electron-cache
 
       - name: Rebuild native modules for Electron
         run: npx @electron/rebuild -f -w better-sqlite3 || npm rebuild better-sqlite3
-
-      - name: Build main backend process
-        run: npm run build
 
       - name: Cache Next.js build
         uses: actions/cache@d4323d4df104b026a6aa633fdb11d772146be0bf # v4.2.2
@@ -384,8 +472,14 @@ jobs:
           restore-keys: |
             nextjs-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}-
 
-      - name: Build frontend
-        run: npm run build:frontend
+      - name: Build main backend and frontend
+        run: |
+          npm run build &
+          PID_BE=$!
+          npm run build:frontend &
+          PID_FE=$!
+          wait $PID_BE || exit 1
+          wait $PID_FE || exit 1
         env:
           NEXT_TELEMETRY_DISABLED: 1
 
@@ -431,12 +525,11 @@ jobs:
   # 6b. Windows Contributor Tooling
   # The full cross-platform matrix only runs on main, nightly, and dispatch, so Windows-only
   # tooling breakage (junction handling, CRLF checkouts) reached main twice in a row. This reruns
-  # the contributor tooling suites on the same OS, path-filtered to the files they cover. It is
-  # reported but not yet a required check: the ruleset owns that list.
+  # the contributor tooling suites on the same OS, path-filtered to the tooling files they cover.
   windows-tooling:
     name: Contributor Tooling (Windows)
     needs: changes
-    if: ${{ needs.changes.outputs.backend == 'true' }}
+    if: ${{ github.event_name == 'push' || needs.changes.outputs.tooling == 'true' }}
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -452,12 +545,12 @@ jobs:
             frontend/package-lock.json
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       # The fixture links this tree in, and resolves the frontend Oxfmt from it.
       - name: Install frontend dependencies
         working-directory: frontend
-        run: npm ci
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Oxc contributor checks (pre-commit hook and changed-file gate)
         run: npm run test:oxc-contributor-checks
@@ -482,7 +575,7 @@ jobs:
           cache: 'npm'
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Lint Markdown and validate relative links and index
         run: npm run docs:check:structure
@@ -504,6 +597,9 @@ jobs:
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 2
+    permissions:
+      contents: read
+      actions: read # reads this workflow's runs to name the push that superseded it
     env:
       GH_TOKEN: ${{ github.token }}
       # The ref whose runs compete with this one under `concurrency`: the

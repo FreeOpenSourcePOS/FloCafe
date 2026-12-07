@@ -55,8 +55,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Each release-gate dispatch gets its own group so concurrent candidate
+  # verifications never cancel each other mid-flight.
+  group: ${{ github.workflow }}-${{ inputs.matrix_dispatch_id || github.run_id }}
+  cancel-in-progress: false
 
 env:
   FLO_MATRIX_OFFLINE: '1'
@@ -82,7 +84,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
 
@@ -230,6 +232,7 @@ jobs:
             ${{ runner.temp }}/offline-fixture.log
             ${{ runner.temp }}/offline-fixture-post-upgrade.log
           if-no-files-found: warn
+          retention-days: 30
 
   linux-appimage:
     if: inputs.run_linux == true
@@ -254,7 +257,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
 
@@ -389,6 +392,7 @@ jobs:
             ${{ runner.temp }}/offline-fixture.log
             ${{ runner.temp }}/offline-fixture-post-upgrade.log
           if-no-files-found: warn
+          retention-days: 30
 
   linux-managed-gating:
     if: inputs.run_linux == true
@@ -413,7 +417,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
 
@@ -507,6 +511,7 @@ jobs:
             ${{ runner.temp }}/gating-*
             ${{ runner.temp }}/offline-fixture.log
           if-no-files-found: warn
+          retention-days: 30
 
   older-cohort-windows:
     name: Older cohort Windows NSIS (${{ inputs.old_from_version || '2.9.7' }} → latest stable)
@@ -520,7 +525,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
 
@@ -624,3 +629,4 @@ jobs:
             ${{ runner.temp }}/offline-fixture.log
             ${{ runner.temp }}/offline-fixture-post-upgrade.log
           if-no-files-found: warn
+          retention-days: 30

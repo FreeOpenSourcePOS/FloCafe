@@ -35,10 +35,12 @@ export class DemoControlError extends Error {
   }
 }
 
-let restart: (() => void) | null = null;
+export type DemoRestartHandler = (onFailure?: (error: unknown) => void) => void;
+
+let restart: DemoRestartHandler | null = null;
 
 /** The Electron main process supplies the restart; other hosts cannot switch modes. */
-export function setDemoRestartHandler(handler: (() => void) | null): void {
+export function setDemoRestartHandler(handler: DemoRestartHandler | null): void {
   restart = handler;
 }
 
@@ -46,7 +48,7 @@ function liveDirectory(): string {
   return realUserDataDirectory() ?? app.getPath('userData');
 }
 
-function requireRestart(): () => void {
+function requireRestart(): DemoRestartHandler {
   if (!restart) {
     throw new DemoControlError(
       'demo_unsupported',
@@ -88,24 +90,38 @@ type Actor = { id: string; name: string | null };
 
 function changeAndRelaunch(
   mutate: (marker: ModeMarker) => void,
-  relaunch: () => void,
+  relaunch: DemoRestartHandler,
   directory: string = liveDirectory(),
+  onRollback?: () => void,
 ): void {
   const previousMarker = readMarker(directory);
   const nextMarker: ModeMarker = {
     ...previousMarker,
     events: [...previousMarker.events],
   };
-  try {
-    mutate(nextMarker);
-    writeMarker(directory, nextMarker);
-    relaunch();
-  } catch (error) {
+  let rolledBack = false;
+  const rollback = () => {
+    if (rolledBack) return;
+    rolledBack = true;
     try {
       writeMarker(directory, previousMarker);
     } catch {
       // Best-effort rollback so a failed relaunch never strands the marker.
     }
+    try {
+      onRollback?.();
+    } catch {
+      // Best-effort rollback so a failed relaunch never leaves caller state locked.
+    }
+  };
+  try {
+    mutate(nextMarker);
+    writeMarker(directory, nextMarker);
+    relaunch(() => {
+      rollback();
+    });
+  } catch (error) {
+    rollback();
     throw error;
   }
 }
@@ -134,20 +150,18 @@ export function enterDemo(options: { seed: DemoSeedKind; history: boolean }, act
   }
   const db = getDatabase();
   db.pragma('query_only = ON');
-  try {
-    changeAndRelaunch(
-      (marker) => {
-        marker.mode = 'demo';
-        marker.pending = null;
-        marker.events.push(modeEvent('entered', 'live', actor));
-      },
-      relaunch,
-      directory,
-    );
-  } catch (error) {
-    db.pragma('query_only = OFF');
-    throw error;
-  }
+  changeAndRelaunch(
+    (marker) => {
+      marker.mode = 'demo';
+      marker.pending = null;
+      marker.events.push(modeEvent('entered', 'live', actor));
+    },
+    relaunch,
+    directory,
+    () => {
+      db.pragma('query_only = OFF');
+    },
+  );
 }
 
 function requireDemo(): void {

@@ -1418,6 +1418,21 @@ async function main() {
       400,
       'cannot change status of a deactivated table',
     );
+
+    const statusMissingTableWithBadCustomer = await api(
+      baseUrl,
+      '/api/tables/tbl-does-not-exist/status',
+      {
+        method: 'PATCH',
+        headers: authHeader,
+        body: { status: 'reserved', reservation_customer_id: 'cust-does-not-exist' },
+      },
+    );
+    assertEqualOrThrow(
+      statusMissingTableWithBadCustomer.status,
+      404,
+      'nonexistent table returns 404 before validating reservation customer',
+    );
     console.log('   ✓ Table status and deactivation state-machine invariants enforced');
 
     console.log('\n✅ All tables string ID tests passed');

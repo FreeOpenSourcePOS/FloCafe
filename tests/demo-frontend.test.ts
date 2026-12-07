@@ -165,6 +165,7 @@ async function run(): Promise<void> {
   await testDemoBannerUnmountsVirtualPrintsOnNoPrinterRoute();
   await testTourHostStrictModeAndCleanup();
   await testServerStandaloneLogoutClearsSessionImmediately();
+  await testServerStandaloneLogoutDuringInFlightSend();
   await testWebhooksCardDeliveryLogRefreshAndReplay();
   await testProductsBulkRemovalSearchScoping();
 }
@@ -2228,6 +2229,289 @@ async function testServerStandaloneLogoutClearsSessionImmediately(): Promise<voi
       storage.delete(TOKEN_KEY);
       console.log(
         '✓ ServerStandalonePage manual logout clears session and draft state immediately',
+      );
+    },
+  );
+  delete require.cache[serverPagePath];
+}
+
+async function testServerStandaloneLogoutDuringInFlightSend(): Promise<void> {
+  const serverPagePath = path.resolve(process.cwd(), 'frontend/src/app/server-standalone/page.tsx');
+  delete require.cache[serverPagePath];
+
+  const TOKEN_KEY = 'flocafe:server-app-token';
+  const server1 = {
+    id: 'srv-1',
+    name: 'Server One',
+    email: 'server1@cafe.test',
+    role: 'server',
+  };
+  const server2 = {
+    id: 'srv-2',
+    name: 'Server Two',
+    email: 'server2@cafe.test',
+    role: 'server',
+  };
+  const sampleProduct = {
+    id: 'prod-latte',
+    name: 'Oat Latte',
+    price: 5.5,
+    category_id: 'cat-1',
+    is_active: true,
+    is_available: true,
+    variants: [],
+  };
+  const sampleTable = { id: 'tbl-1', name: 'Table 1', number: '1', status: 'available' };
+
+  const orderPostResolvers: Array<(value: unknown) => void> = [];
+  let workspaceTableLoads = 0;
+
+  const mockApi = {
+    interceptors: {
+      request: { use: () => 0 },
+      response: { use: () => 0 },
+    },
+    get: async (url: string) => {
+      if (url === '/api/server-app/info') {
+        return {
+          data: {
+            country: 'US',
+            currency: 'USD',
+            currency_symbol: '$',
+            currency_position: 'prefix',
+            currency_fraction_digits: 2,
+          },
+        };
+      }
+      if (url === '/api/auth/me') return { data: { user: server1 } };
+      if (url === '/api/auth/pin-users') return { data: { users: [] } };
+      if (url === '/api/settings/auto_lock_minutes') return { data: { setting: { value: '0' } } };
+      if (url === '/api/categories') {
+        return { data: { categories: [{ id: 'cat-1', name: 'Coffee', is_active: true }] } };
+      }
+      if (url === '/api/products') return { data: { products: [sampleProduct] } };
+      if (url === '/api/tables') {
+        workspaceTableLoads += 1;
+        return { data: { tables: [sampleTable] } };
+      }
+      if (url === '/api/orders') return { data: { orders: [] } };
+      return { data: {} };
+    },
+    post: (url: string) => {
+      if (url === '/api/auth/logout') {
+        return Promise.resolve({ data: { success: true } });
+      }
+      if (url === '/api/auth/login') {
+        return Promise.resolve({
+          data: { access_token: 'tok-server-2', user: server2 },
+        });
+      }
+      if (url === '/api/orders') {
+        return new Promise((resolve) => {
+          orderPostResolvers.push(resolve);
+        });
+      }
+      return Promise.resolve({ data: {} });
+    },
+  };
+
+  const React = frontendRequire('react') as typeof import('react');
+  const stableT = (k: string) => k;
+  await withReactTestEnv(
+    (request) => {
+      if (request === 'axios') {
+        return { __esModule: true, default: { create: () => mockApi } };
+      }
+      if (request === 'react-hot-toast') {
+        const toastFn = Object.assign(() => {}, { success: () => {}, error: () => {} });
+        return { __esModule: true, default: toastFn, toast: toastFn };
+      }
+      if (request === 'use-intl') return { useTranslations: () => stableT };
+      if (request === '@/lib/i18n') return { useSyncServerLanguage: () => {} };
+      if (request === '@/components/ui/drawer') {
+        return {
+          Drawer: ({ children }: any) => React.createElement('div', null, children),
+          DrawerContent: ({ children }: any) => React.createElement('div', null, children),
+          DrawerTrigger: ({ children }: any) => children,
+        };
+      }
+      if (request === '@/components/layout/Ltr') {
+        return { Ltr: ({ children }: any) => React.createElement('span', null, children) };
+      }
+      if (request === '@/components/pos/ProductGrid') {
+        return {
+          __esModule: true,
+          default: ({ products, onProductClick }: any) =>
+            React.createElement(
+              'div',
+              null,
+              (products || []).map((p: any) =>
+                React.createElement(
+                  'button',
+                  {
+                    key: p.id,
+                    type: 'button',
+                    'data-testid': `mock-add-${p.id}`,
+                    onClick: () => onProductClick(p, 1),
+                  },
+                  `Add ${p.name}`,
+                ),
+              ),
+            ),
+        };
+      }
+      if (request === '@/components/pos/AddonModal')
+        return { __esModule: true, default: () => null };
+      if (request === '@/components/tables/MoveTableModal') {
+        return { __esModule: true, default: () => null };
+      }
+      if (request === '@/components/auth/AccountCredentialsDialog') {
+        return { AccountCredentialsDialog: () => null };
+      }
+      if (request === '@/components/sound/SoundAlertCenter')
+        return { SoundAlertCenter: () => null };
+      if (request === '@/lib/sound/client') return { soundTransport: () => ({}) };
+      return undefined;
+    },
+    async ({ React, createRoot, container, win }) => {
+      win.setInterval = () => 1;
+      win.clearInterval = () => {};
+      storage.set(TOKEN_KEY, 'tok-server-1');
+
+      const findSendButton = () =>
+        findNodes(
+          container,
+          (n) =>
+            n.tagName === 'BUTTON' &&
+            (n.textContent.includes('sendToKitchen') || n.textContent.includes('sending')),
+        )[0];
+
+      const ServerStandalonePage = require(serverPagePath).default;
+      const root = createRoot(container);
+      await React.act(async () => {
+        root.render(React.createElement(ServerStandalonePage));
+        await new Promise((r) => setTimeout(r, 25));
+      });
+
+      // Server 1 adds an item and initiates an order send that stays in flight.
+      const addBtn1 = findNodes(
+        container,
+        (n) => n.tagName === 'BUTTON' && n.getAttribute('data-testid') === 'mock-add-prod-latte',
+      )[0];
+      assert.ok(addBtn1, 'Server 1 workspace renders product button');
+      await React.act(async () => {
+        addBtn1.dispatchEvent({ type: 'click', bubbles: true, target: addBtn1 });
+      });
+
+      const sendBtn1 = findSendButton();
+      assert.ok(sendBtn1, 'Server 1 send button rendered');
+      assert.equal(sendBtn1.disabled, false, 'Server 1 send button enabled before sending');
+      await React.act(async () => {
+        sendBtn1.dispatchEvent({ type: 'click', bubbles: true, target: sendBtn1 });
+        await new Promise((r) => setTimeout(r, 10));
+      });
+      assert.equal(orderPostResolvers.length, 1, 'Server 1 POST /api/orders is in flight');
+      assert.equal(
+        findSendButton()?.disabled,
+        true,
+        'send button is disabled while send is in flight',
+      );
+
+      // Server 1 logs out while POST /api/orders is still unresolved.
+      const logoutBtn = findNodes(
+        container,
+        (n) => n.tagName === 'BUTTON' && n.getAttribute('aria-label') === 'logout',
+      )[0];
+      assert.ok(logoutBtn, 'logout button rendered');
+      const loadsBeforeRelogin = workspaceTableLoads;
+      await React.act(async () => {
+        logoutBtn.dispatchEvent({ type: 'click', bubbles: true, target: logoutBtn });
+        await new Promise((r) => setTimeout(r, 15));
+      });
+
+      // Server 2 signs in before Server 1's send settles.
+      const emailInput = findNodes(
+        container,
+        (n) => n.tagName === 'INPUT' && n.getAttribute('placeholder') === 'emailPlaceholder',
+      )[0];
+      const passwordInput = findNodes(
+        container,
+        (n) => n.tagName === 'INPUT' && n.getAttribute('placeholder') === 'password',
+      )[0];
+      const loginForm = findNodes(container, (n) => n.tagName === 'FORM')[0];
+      assert.ok(emailInput && passwordInput && loginForm, 'login form rendered after logout');
+      await React.act(async () => {
+        emailInput.value = 'server2@cafe.test';
+        emailInput.dispatchEvent({ type: 'input', bubbles: true, target: emailInput });
+        passwordInput.value = 'secret';
+        passwordInput.dispatchEvent({ type: 'input', bubbles: true, target: passwordInput });
+      });
+      await React.act(async () => {
+        loginForm.dispatchEvent({ type: 'submit', bubbles: true, target: loginForm });
+        await new Promise((r) => setTimeout(r, 25));
+      });
+
+      assert.ok(
+        workspaceTableLoads > loadsBeforeRelogin,
+        'Server 2 initial workspace load runs even while prior session send is still in flight',
+      );
+      const addBtn2 = findNodes(
+        container,
+        (n) => n.tagName === 'BUTTON' && n.getAttribute('data-testid') === 'mock-add-prod-latte',
+      )[0];
+      assert.ok(addBtn2, 'Server 2 product grid populated after re-login');
+      await React.act(async () => {
+        addBtn2.dispatchEvent({ type: 'click', bubbles: true, target: addBtn2 });
+      });
+      assert.ok(
+        container.textContent.includes('Oat Latte'),
+        'Server 2 can add items to draft while prior session send is still pending',
+      );
+
+      // Server 2 initiates a second in-flight send; Server 1 settling must NOT clear Server 2's sending state.
+      const sendBtn2 = findSendButton();
+      assert.ok(sendBtn2, 'Server 2 send button rendered');
+      assert.equal(sendBtn2.disabled, false, 'Server 2 send button is enabled before sending');
+      await React.act(async () => {
+        sendBtn2.dispatchEvent({ type: 'click', bubbles: true, target: sendBtn2 });
+        await new Promise((r) => setTimeout(r, 10));
+      });
+      assert.equal(orderPostResolvers.length, 2, 'Server 2 POST /api/orders is in flight');
+      assert.equal(
+        findSendButton()?.disabled,
+        true,
+        'Server 2 send button is disabled while its send is in flight',
+      );
+
+      // Resolve Server 1's stale request: Server 2 must remain in sending=true.
+      await React.act(async () => {
+        orderPostResolvers[0]({ data: { order: { id: 101, items: [] } } });
+        await new Promise((r) => setTimeout(r, 15));
+      });
+      assert.equal(
+        findSendButton()?.disabled,
+        true,
+        'stale session send settling does not clear the new session sending state',
+      );
+
+      // Resolve Server 2's active request: Server 2 sending state clears cleanly.
+      await React.act(async () => {
+        orderPostResolvers[1]({ data: { order: { id: 102, items: [] } } });
+        await new Promise((r) => setTimeout(r, 25));
+      });
+      assert.equal(
+        findNodes(container, (n) => n.tagName === 'BUTTON' && n.textContent.includes('sending'))
+          .length,
+        0,
+        'Server 2 sending state clears once its own send settles',
+      );
+
+      await React.act(async () => {
+        root.unmount();
+      });
+      storage.delete(TOKEN_KEY);
+      console.log(
+        '✓ ServerStandalonePage logout during in-flight send resets and isolates sending state',
       );
     },
   );

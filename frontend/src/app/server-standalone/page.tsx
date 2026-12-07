@@ -520,6 +520,8 @@ export default function ServerStandalonePage() {
       authSessionSeqRef.current += 1;
       orderLoadSeqRef.current += 1;
       sendSeqRef.current += 1;
+      sendInFlightRef.current = false;
+      setSending(false);
       cancelPendingCustomerLookup();
       localStorage.removeItem(TOKEN_KEY);
       sendAttemptRef.current = null;
@@ -901,6 +903,8 @@ export default function ServerStandalonePage() {
     authSessionSeqRef.current += 1;
     orderLoadSeqRef.current += 1;
     sendSeqRef.current += 1;
+    sendInFlightRef.current = false;
+    setSending(false);
     cancelPendingCustomerLookup();
     localStorage.removeItem(TOKEN_KEY);
     suspendedDraftRef.current = null;
@@ -1181,7 +1185,7 @@ export default function ServerStandalonePage() {
     const { nonce, snapshot } = sendAttemptRef.current;
     const requestTableId = snapshot.requestTableId ?? snapshot.tableId;
     const idempotencyKey = `server-app-${requestTableId}-${nonce}`;
-    sendSeqRef.current += 1;
+    const sendSeq = ++sendSeqRef.current;
     orderLoadSeqRef.current += 1;
     cancelPendingCustomerLookup();
     sendInFlightRef.current = true;
@@ -1299,8 +1303,10 @@ export default function ServerStandalonePage() {
     } catch (error: unknown) {
       if (isCurrent()) toastApiError(error, t('couldNotSendOrder'), apiErrorT);
     } finally {
-      sendInFlightRef.current = false;
-      setSending(false);
+      if (sendSeqRef.current === sendSeq) {
+        sendInFlightRef.current = false;
+        setSending(false);
+      }
     }
   }
 

@@ -839,14 +839,6 @@ router.patch('/:id/status', requirePermission('tables.manage'), (req: Request, r
 
     const db = getDatabase();
     const tableId = String(req.params.id);
-    if (normalizedReservationCustomerId) {
-      const customer = db
-        .prepare('SELECT id FROM customers WHERE id = ? AND is_active = 1')
-        .get(normalizedReservationCustomerId);
-      if (!customer) {
-        return res.status(400).json({ error: 'Reservation customer was not found or is inactive' });
-      }
-    }
 
     const updated = withTxn(() => {
       const table = db.prepare('SELECT * FROM tables WHERE id = ?').get(tableId) as
@@ -859,6 +851,16 @@ router.patch('/:id/status', requirePermission('tables.manage'), (req: Request, r
         throw Object.assign(new Error('Cannot change status of a deactivated table'), {
           status: 400,
         });
+      }
+      if (normalizedReservationCustomerId) {
+        const customer = db
+          .prepare('SELECT id FROM customers WHERE id = ? AND is_active = 1')
+          .get(normalizedReservationCustomerId);
+        if (!customer) {
+          throw Object.assign(new Error('Reservation customer was not found or is inactive'), {
+            status: 400,
+          });
+        }
       }
 
       const hasActiveOrder = Boolean(

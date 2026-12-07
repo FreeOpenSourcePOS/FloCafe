@@ -796,6 +796,55 @@ async function main() {
     'mode marker rolls back to live when relaunch throws',
   );
 
+  // Delayed relaunch failure (matching main/index.ts setTimeout wrapper) must also roll back
+  // both mode marker and live DB query_only=OFF so the live store is never stranded read-only.
+  let delayedRestartSettled!: () => void;
+  const delayedRestartDone = new Promise<void>((resolve) => {
+    delayedRestartSettled = resolve;
+  });
+  control.setDemoRestartHandler((onFailure) => {
+    setTimeout(() => {
+      try {
+        throw new Error('delayed app.relaunch failed');
+      } catch (error) {
+        onFailure?.(error);
+      } finally {
+        delayedRestartSettled();
+      }
+    }, 10);
+  });
+  response = await asLive('post', '/api/demo/enter')
+    .set('x-master-pin', '4321')
+    .send({ seed: 'sample', confirm: true });
+  assertEqualOrThrow(response.status, 200, 'delayed relaunch schedules mode switch');
+  assertEqualOrThrow(
+    db_.getDatabase().pragma('query_only', { simple: true }),
+    1,
+    'live DB enters query_only while scheduled restart is pending',
+  );
+  await delayedRestartDone;
+  assertEqualOrThrow(
+    db_.getDatabase().pragma('query_only', { simple: true }),
+    0,
+    'live DB query_only is restored when delayed relaunch throws',
+  );
+  assertEqualOrThrow(
+    marker.readMarker(liveDir).mode,
+    'live',
+    'mode marker rolls back to live when delayed relaunch throws',
+  );
+  db_
+    .getDatabase()
+    .prepare(
+      `INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('demo_rollback_probe', 'ok', datetime('now'))`,
+    )
+    .run();
+  assertEqualOrThrow(
+    one(`SELECT value FROM settings WHERE key = 'demo_rollback_probe'`)?.value,
+    'ok',
+    'live DB accepts writes again after delayed relaunch rollback',
+  );
+
   control.setDemoRestartHandler(null);
   response = await asLive('post', '/api/demo/enter')
     .set('x-master-pin', '4321')

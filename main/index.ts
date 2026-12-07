@@ -806,7 +806,7 @@ if (gotSingleInstanceLock) {
 const MODE_SWITCH_DELAY_MS = 750;
 
 /** Restarts into the mode the marker now records. */
-function restartForModeSwitch(): void {
+function restartForModeSwitch(onFailure?: (error: unknown) => void): void {
   // Store sandboxes may refuse a self-restart, so the user reopens the app.
   if (isStoreBuild) {
     void dialog
@@ -819,16 +819,21 @@ function restartForModeSwitch(): void {
       .finally(() => app.quit());
     return;
   }
-  const args = modeSwitchArguments(process.argv.slice(1), [RUNTIME_RELAUNCH_ATTEMPT_FLAG]);
-  if (process.defaultApp || !app.isPackaged) {
-    app.relaunch({
-      execPath: process.execPath,
-      args: args.map((value) => (value === '.' ? process.cwd() : value)),
-    });
-  } else {
-    app.relaunch({ args });
+  try {
+    const args = modeSwitchArguments(process.argv.slice(1), [RUNTIME_RELAUNCH_ATTEMPT_FLAG]);
+    if (process.defaultApp || !app.isPackaged) {
+      app.relaunch({
+        execPath: process.execPath,
+        args: args.map((value) => (value === '.' ? process.cwd() : value)),
+      });
+    } else {
+      app.relaunch({ args });
+    }
+    app.quit();
+  } catch (error) {
+    log.error('[Demo] Failed to restart for mode switch:', error);
+    onFailure?.(error);
   }
-  app.quit();
 }
 
 function createWindow(): void {
@@ -1673,7 +1678,9 @@ async function initialize(): Promise<void> {
       autoRepairSchemaDrift();
       if (isDemoMode()) applyDemoSeed();
       else recordPendingModeEvents();
-      setDemoRestartHandler(() => setTimeout(restartForModeSwitch, MODE_SWITCH_DELAY_MS));
+      setDemoRestartHandler((onFailure) => {
+        setTimeout(() => restartForModeSwitch(onFailure), MODE_SWITCH_DELAY_MS);
+      });
       setStatusLanguage(getSettingValue('language'));
       if (isShutdownRequested()) return;
 

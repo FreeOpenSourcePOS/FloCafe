@@ -577,6 +577,15 @@ select:not([multiple]):not([size]):dir(rtl) {
   background-position: left var(--flo-select-chevron-inset, 0.75rem) center;
 }
 
+@media (forced-colors: active) {
+  select:not([multiple]):not([size]) {
+    -webkit-appearance: auto;
+    appearance: auto;
+    background-image: none;
+    padding-inline-end: revert-layer;
+  }
+}
+
 @keyframes shake-centered {
   0%, 100% { transform: translateX(-50%); }
   20%, 60% { transform: translateX(calc(-50% - 5px)); }

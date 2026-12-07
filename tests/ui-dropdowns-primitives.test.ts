@@ -20,18 +20,24 @@ const postcss = frontendRequire('postcss');
 // 1. globals.css parsed CSS AST verification
 const cssAst = postcss.parse(readFileSync(resolve(ROOT, 'frontend/src/app/globals.css'), 'utf8'));
 
-const findDecls = (selector: string, requireUnlayered = false) => {
+const findDecls = (selector: string, requireUnlayered = false, mediaQuery?: string) => {
   const decls = new Map<string, string>();
   cssAst.walkRules((rule: any) => {
     const selectors: string[] = (rule.selectors ?? []).map((s: string) => s.trim());
     if (!selectors.includes(selector)) return;
-    if (requireUnlayered) {
-      let parent = rule.parent;
-      while (parent) {
-        if (parent.type === 'atrule' && parent.name === 'layer') return;
-        parent = parent.parent;
+    let parent = rule.parent;
+    let matchedMedia = false;
+    while (parent) {
+      if (requireUnlayered && parent.type === 'atrule' && parent.name === 'layer') return;
+      if (parent.type === 'atrule' && parent.name === 'media') {
+        const params = String(parent.params ?? '').trim();
+        if (!mediaQuery) return;
+        if (params === mediaQuery) matchedMedia = true;
+        else return;
       }
+      parent = parent.parent;
     }
+    if (mediaQuery && !matchedMedia) return;
     rule.walkDecls((decl: any) => {
       decls.set(decl.prop, String(decl.value).trim());
     });
@@ -111,6 +117,45 @@ assert.equal(
   'RTL single-line <select> mirrors chevron inset to left border',
 );
 
+const forcedColorsSelectDecls = findDecls(
+  'select:not([multiple]):not([size])',
+  true,
+  '(forced-colors: active)',
+);
+assert.equal(
+  forcedColorsSelectDecls.get('-webkit-appearance'),
+  'auto',
+  'forced-colors restores native -webkit-appearance on single-line <select>',
+);
+assert.equal(
+  forcedColorsSelectDecls.get('appearance'),
+  'auto',
+  'forced-colors restores native appearance on single-line <select>',
+);
+assert.equal(
+  forcedColorsSelectDecls.get('background-image'),
+  'none',
+  'forced-colors clears custom SVG chevron so OS arrow uses ButtonText contrast',
+);
+assert.equal(
+  forcedColorsSelectDecls.get('padding-inline-end'),
+  'revert-layer',
+  'forced-colors reverts custom inline-end padding to match restored native chrome',
+);
+
+const enabledSelectCursorDecls = findDecls('select:not(:disabled)');
+const disabledSelectCursorDecls = findDecls('select:disabled');
+assert.equal(
+  enabledSelectCursorDecls.get('cursor'),
+  'pointer',
+  'globals.css sets pointer cursor on enabled <select>',
+);
+assert.equal(
+  disabledSelectCursorDecls.get('cursor'),
+  'not-allowed',
+  'globals.css sets not-allowed cursor on disabled <select>',
+);
+
 const optionDecls = findDecls('select option');
 const optgroupDecls = findDecls('select optgroup');
 assert.equal(
@@ -161,6 +206,12 @@ Module._resolveFilename = function (request: string, parent: any, isMain: boolea
   return originalResolveFilename.call(this, resolvedRequest, parent, isMain, options);
 };
 
+const capturedRadixProps = {
+  dropdownContent: null as Record<string, any> | null,
+  dropdownSubContent: null as Record<string, any> | null,
+  tooltipContent: null as Record<string, any> | null,
+};
+
 Module._load = function (request: string, parent: any, isMain: boolean) {
   if (request === 'next/navigation') {
     return {
@@ -181,6 +232,22 @@ Module._load = function (request: string, parent: any, isMain: boolean) {
       DropdownMenu: {
         ...mod.DropdownMenu,
         Portal: ({ children }: any) => React.createElement(React.Fragment, null, children),
+        Content: (props: any) => {
+          capturedRadixProps.dropdownContent = props;
+          return React.createElement(mod.DropdownMenu.Content, props);
+        },
+        SubContent: (props: any) => {
+          capturedRadixProps.dropdownSubContent = props;
+          return React.createElement(mod.DropdownMenu.SubContent, props);
+        },
+      },
+      Tooltip: {
+        ...mod.Tooltip,
+        Portal: ({ children }: any) => React.createElement(React.Fragment, null, children),
+        Content: (props: any) => {
+          capturedRadixProps.tooltipContent = props;
+          return React.createElement(mod.Tooltip.Content, props);
+        },
       },
     };
   }
@@ -274,6 +341,34 @@ try {
     multiSelectHtml,
     /\bh-9\b|\bpe-9\b/,
     'Select does not force single-line h-9 height or pe-9 chevron padding on multiple listboxes',
+  );
+
+  const customFocusRingSelectHtml = renderWithIntl(
+    React.createElement(Select, { className: 'focus:ring-2 focus:ring-brand' }),
+  );
+  assert.match(
+    customFocusRingSelectHtml,
+    /focus:ring-2 focus:ring-brand/,
+    'Select keeps caller-provided focus:ring-* classes',
+  );
+  assert.match(
+    customFocusRingSelectHtml,
+    /focus-visible:outline-hidden/,
+    'Select keeps forced-colors focus-visible:outline-hidden when caller passes focus:ring-*',
+  );
+  assert.doesNotMatch(
+    customFocusRingSelectHtml,
+    /focus-visible:ring-\[3px\]|focus-visible:ring-ring\/50|focus-visible:border-ring/,
+    'Select omits conflicting focus-visible ring defaults when caller passes explicit focus:ring-*',
+  );
+
+  // 2a-button. Button primitive cursor-pointer & disabled guard
+  const { Button } = require('../frontend/src/components/ui/button');
+  const buttonHtml = renderWithIntl(React.createElement(Button, { type: 'button' }, 'Save'));
+  assert.match(
+    buttonHtml,
+    /data-slot="button"[^>]*class="[^"]*\bcursor-pointer\b[^"]*disabled:pointer-events-none disabled:opacity-50[^"]*"/,
+    'Button uses cursor-pointer and retains disabled pointer/opacity guards',
   );
 
   const stateBgSelectHtml = renderWithIntl(
@@ -528,6 +623,7 @@ try {
     DropdownMenuRadioItem,
     DropdownMenuSub,
     DropdownMenuSubTrigger,
+    DropdownMenuSubContent,
   } = require('../frontend/src/components/ui/dropdown-menu');
   const dropdownMenuHtml = renderWithIntl(
     React.createElement(
@@ -547,8 +643,13 @@ try {
         ),
         React.createElement(
           DropdownMenuSub,
-          null,
+          { open: true },
           React.createElement(DropdownMenuSubTrigger, null, 'More'),
+          React.createElement(
+            DropdownMenuSubContent,
+            null,
+            React.createElement(DropdownMenuItem, null, 'Nested'),
+          ),
         ),
       ),
     ),
@@ -557,6 +658,16 @@ try {
     dropdownMenuHtml,
     /data-slot="dropdown-menu-content"/,
     'DropdownMenu renders popover content container',
+  );
+  assert.equal(
+    capturedRadixProps.dropdownContent?.collisionPadding,
+    8,
+    'DropdownMenuContent defaults collisionPadding to 8',
+  );
+  assert.equal(
+    capturedRadixProps.dropdownSubContent?.collisionPadding,
+    8,
+    'DropdownMenuSubContent defaults collisionPadding to 8',
   );
   assert.match(
     dropdownMenuHtml,
@@ -580,8 +691,38 @@ try {
   );
   assert.match(
     dropdownMenuHtml,
-    /data-slot="dropdown-menu-sub-trigger"[^>]*class="[^"]*cursor-pointer[^"]*"[^>]*>[\s\S]*?rtl-flip/,
-    'DropdownMenuSubTrigger uses cursor-pointer and RTL-flipped chevron',
+    /data-slot="dropdown-menu-sub-trigger"[^>]*class="[^"]*cursor-pointer[^"]*data-\[disabled\]:pointer-events-none data-\[disabled\]:opacity-50[^"]*"[^>]*>[\s\S]*?rtl-flip/,
+    'DropdownMenuSubTrigger pairs cursor-pointer with disabled pointer/opacity guards and RTL-flipped chevron',
+  );
+
+  // 2d-tooltip. Tooltip default sideOffset and collisionPadding
+  const {
+    TooltipProvider,
+    Tooltip,
+    TooltipTrigger,
+    TooltipContent,
+  } = require('../frontend/src/components/ui/tooltip');
+  renderWithIntl(
+    React.createElement(
+      TooltipProvider,
+      null,
+      React.createElement(
+        Tooltip,
+        { open: true },
+        React.createElement(TooltipTrigger, null, 'Info'),
+        React.createElement(TooltipContent, null, 'Details'),
+      ),
+    ),
+  );
+  assert.equal(
+    capturedRadixProps.tooltipContent?.sideOffset,
+    4,
+    'TooltipContent defaults sideOffset to 4',
+  );
+  assert.equal(
+    capturedRadixProps.tooltipContent?.collisionPadding,
+    8,
+    'TooltipContent defaults collisionPadding to 8',
   );
 
   // 2e. DatePickerInput disabled state

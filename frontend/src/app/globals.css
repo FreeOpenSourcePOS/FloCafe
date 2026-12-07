@@ -561,14 +561,20 @@ select:not([multiple]):not([size]) {
   appearance: none;
   background-image: var(--flo-select-chevron);
   background-repeat: no-repeat;
-  background-position: right 0.75rem center;
-  background-size: 1rem 1rem;
-  padding-inline-end: 2.25rem;
+  background-position: right var(--flo-select-chevron-inset, 0.75rem) center;
+  background-size: var(--flo-select-chevron-size, 1rem) var(--flo-select-chevron-size, 1rem);
+  padding-inline-end: var(--flo-select-pe, 2.25rem);
   text-overflow: ellipsis;
 }
 
+select.text-xs:not([multiple]):not([size]) {
+  --flo-select-chevron-inset: 0.5rem;
+  --flo-select-chevron-size: 0.875rem;
+  --flo-select-pe: 1.75rem;
+}
+
 select:not([multiple]):not([size]):dir(rtl) {
-  background-position: left 0.75rem center;
+  background-position: left var(--flo-select-chevron-inset, 0.75rem) center;
 }
 
 @keyframes shake-centered {

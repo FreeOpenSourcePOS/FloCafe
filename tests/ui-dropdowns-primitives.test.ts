@@ -1,16 +1,6 @@
 /**
- * Regression suite for dropdowns, selects, modals, drawers, and shared UI
- * primitives across Light, Dark, and RTL modes.
- *
- * Covers:
- *  1. Parsed CSS AST checks on globals.css for unlayered single-line <select>
- *     chevron inset, LTR/RTL directional positioning, inline-end clearance,
- *     optgroup/option contrast, and root light/dark color-scheme.
- *  2. Executable React rendering checks for Select, ApproverSelect,
- *     CurrencySelect, TimeZoneSelect, Dialog, Sheet, OrderDetailsDrawer,
- *     DropdownMenu, DatePickerInput, AuditFilterPanel, SupportTicketForm,
- *     CashDrawerMovementModal, CashCloseModal, ShiftCloseModal, and
- *     PrintMenuModal.
+ * Regression suite for dropdowns, selects, modals, drawers, and shared UI primitives
+ * across Light, Dark, and RTL modes using CSS AST and executable SSR checks.
  */
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
@@ -88,13 +78,13 @@ assert.equal(
 );
 assert.equal(
   selectDecls.get('background-position'),
-  'right 0.75rem center',
-  'LTR single-line <select> insets chevron 0.75rem from right border',
+  'right var(--flo-select-chevron-inset, 0.75rem) center',
+  'LTR single-line <select> insets chevron 0.75rem by default from right border',
 );
 assert.equal(
   selectDecls.get('padding-inline-end'),
-  '2.25rem',
-  'unlayered single-line <select> reserves 2.25rem inline-end clearance over px-* utilities',
+  'var(--flo-select-pe, 2.25rem)',
+  'unlayered single-line <select> reserves 2.25rem default inline-end clearance over px-* utilities',
 );
 assert.equal(
   selectDecls.get('text-overflow'),
@@ -102,11 +92,23 @@ assert.equal(
   'unlayered single-line <select> truncates overflowing labels cleanly',
 );
 
+const compactSelectDecls = findDecls('select.text-xs:not([multiple]):not([size])', true);
+assert.equal(
+  compactSelectDecls.get('--flo-select-pe'),
+  '1.75rem',
+  'compact text-xs <select> uses tighter 1.75rem inline-end clearance',
+);
+assert.equal(
+  compactSelectDecls.get('--flo-select-chevron-inset'),
+  '0.5rem',
+  'compact text-xs <select> uses tighter 0.5rem chevron inset',
+);
+
 const rtlSelectDecls = findDecls('select:not([multiple]):not([size]):dir(rtl)', true);
 assert.equal(
   rtlSelectDecls.get('background-position'),
-  'left 0.75rem center',
-  'RTL single-line <select> mirrors chevron inset to 0.75rem from left border',
+  'left var(--flo-select-chevron-inset, 0.75rem) center',
+  'RTL single-line <select> mirrors chevron inset to left border',
 );
 
 const optionDecls = findDecls('select option');
@@ -226,13 +228,23 @@ try {
   );
   assert.match(
     defaultSelectHtml,
+    /focus-visible:outline-hidden/,
+    'Select preserves forced-colors keyboard focus visibility via focus-visible:outline-hidden',
+  );
+  assert.match(
+    defaultSelectHtml,
     /focus-visible:ring-\[3px\]/,
     'Select applies consistent focus-visible ring',
   );
   assert.match(
     defaultSelectHtml,
-    /disabled:opacity-50/,
-    'Select applies consistent disabled styling',
+    /disabled:cursor-not-allowed disabled:opacity-50/,
+    'Select applies consistent disabled cursor and opacity styling',
+  );
+  assert.doesNotMatch(
+    defaultSelectHtml,
+    /disabled:pointer-events-none/,
+    'Select keeps pointer events enabled when disabled so cursor-not-allowed renders on hover',
   );
 
   const cardBgSelectHtml = renderWithIntl(
@@ -599,8 +611,8 @@ try {
   );
   assert.match(
     auditPanelHtml,
-    /<details class="group relative"><summary class="[^"]*focus-visible:ring-\[3px\][^"]*list-none[^"]*">[\s\S]*?lucide-chevron-down[^"]*group-open:rotate-180/,
-    'AuditFilterPanel MultiSelect renders rotating ChevronDown trigger with focus-visible ring',
+    /<details class="group relative"><summary class="[^"]*focus-visible:outline-hidden[^"]*focus-visible:ring-\[3px\][^"]*list-none[^"]*">[\s\S]*?lucide-chevron-down[^"]*group-open:rotate-180/,
+    'AuditFilterPanel MultiSelect renders rotating ChevronDown trigger with forced-colors-safe focus-visible ring',
   );
 
   // 2g. SupportTicketForm uses shared Select primitive

@@ -19,7 +19,7 @@ export type AuditFacetData = {
 type Option = { value: string; label: string; count?: number };
 
 const FIELD_CLASS =
-  'h-9 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]';
+  'h-9 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground outline-none transition-[color,box-shadow] focus-visible:outline-hidden focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]';
 
 function MultiSelect({
   label,

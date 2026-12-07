@@ -31,6 +31,7 @@ const enrolCalls: { origin: string; body: any; options: any }[] = [];
 let enrolMode: 'ok' | 'capped' | 'oversized' | 'private_dns' = 'ok';
 let enrolCount = 0;
 let oversizedDestroyed = false;
+let privateLookupError: Error | null = null;
 
 function mockHttpsRequest(urlInput: any, options: any, callback: any) {
   const url = urlInput instanceof URL ? urlInput : new URL(String(urlInput));
@@ -45,57 +46,65 @@ function mockHttpsRequest(urlInput: any, options: any, callback: any) {
     if (chunk !== undefined) req.write(chunk);
     const rawBody = Buffer.concat(chunks).toString('utf8');
     setImmediate(() => {
-      if (enrolMode === 'private_dns') {
-        options.lookup('127.0.0.1', { all: true }, (err: Error | null) => {
-          req.emit('error', err ?? new Error('expected private lookup rejection'));
-        });
-        return;
-      }
-      if (url.pathname !== '/v1/enroll') {
+      const sendResponse = () => {
+        if (url.pathname !== '/v1/enroll') {
+          const res = new EventEmitter() as any;
+          res.statusCode = 404;
+          res.headers = {};
+          res.destroy = () => {};
+          callback(res);
+          res.emit('data', Buffer.from('{}'));
+          res.emit('end');
+          return;
+        }
+        enrolCalls.push({ origin: url.origin, body: JSON.parse(rawBody), options });
         const res = new EventEmitter() as any;
-        res.statusCode = 404;
-        res.headers = {};
-        res.destroy = () => {};
-        callback(res);
-        res.emit('data', Buffer.from('{}'));
-        res.emit('end');
-        return;
-      }
-      enrolCalls.push({ origin: url.origin, body: JSON.parse(rawBody), options });
-      const res = new EventEmitter() as any;
-      res.destroy = () => {
-        if (enrolMode === 'oversized') oversizedDestroyed = true;
-      };
-      if (enrolMode === 'oversized') {
+        res.destroy = () => {
+          if (enrolMode === 'oversized') oversizedDestroyed = true;
+        };
+        if (enrolMode === 'oversized') {
+          res.statusCode = 201;
+          res.headers = {};
+          callback(res);
+          res.emit('data', Buffer.alloc(16 * 1024, 65));
+          return;
+        }
+        if (enrolMode === 'capped') {
+          res.statusCode = 503;
+          res.headers = { 'retry-after': '120' };
+          callback(res);
+          res.emit('data', Buffer.from(JSON.stringify({ error: { code: 'enrol_capped' } })));
+          res.emit('end');
+          return;
+        }
+        enrolCount += 1;
+        const storeId = require('crypto').randomBytes(12).toString('hex');
         res.statusCode = 201;
         res.headers = {};
         callback(res);
-        res.emit('data', Buffer.alloc(16 * 1024, 65));
-        return;
-      }
-      if (enrolMode === 'capped') {
-        res.statusCode = 503;
-        res.headers = { 'retry-after': '120' };
-        callback(res);
-        res.emit('data', Buffer.from(JSON.stringify({ error: { code: 'enrol_capped' } })));
+        res.emit(
+          'data',
+          Buffer.from(
+            JSON.stringify({
+              store_id: storeId,
+              credential: `flo_cn_${storeId}_${require('crypto').randomBytes(32).toString('base64url')}`,
+            }),
+          ),
+        );
         res.emit('end');
+      };
+      if (enrolMode === 'private_dns' && typeof options?.lookup === 'function') {
+        options.lookup('127.0.0.1', { all: true }, (err: Error | null) => {
+          privateLookupError = err;
+          if (err) {
+            req.emit('error', err);
+            return;
+          }
+          sendResponse();
+        });
         return;
       }
-      enrolCount += 1;
-      const storeId = require('crypto').randomBytes(12).toString('hex');
-      res.statusCode = 201;
-      res.headers = {};
-      callback(res);
-      res.emit(
-        'data',
-        Buffer.from(
-          JSON.stringify({
-            store_id: storeId,
-            credential: `flo_cn_${storeId}_${require('crypto').randomBytes(32).toString('base64url')}`,
-          }),
-        ),
-      );
-      res.emit('end');
+      sendResponse();
     });
   };
   return req;
@@ -1708,6 +1717,7 @@ async function main() {
     });
     credential.deleteCredential();
     enroll.clearEnrollFailure();
+    privateLookupError = null;
     enrolMode = 'private_dns';
     let privateErr: any = null;
     try {
@@ -1715,6 +1725,10 @@ async function main() {
     } catch (err) {
       privateErr = err;
     }
+    assertOrThrow(
+      privateLookupError instanceof Error,
+      'publicLookup rejects private/loopback IP with an error',
+    );
     assertEqualOrThrow(
       privateErr?.code,
       'unreachable',

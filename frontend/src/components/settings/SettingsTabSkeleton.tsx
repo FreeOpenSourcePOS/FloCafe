@@ -1,11 +1,17 @@
 'use client';
 
-export function SettingsTabSkeleton() {
+import { useTranslations } from 'use-intl';
+
+export interface SettingsTabSkeletonProps {
+  label?: string;
+}
+
+function SettingsTabSkeletonView({ label }: { label: string }) {
   return (
     <div
       role="status"
       aria-busy="true"
-      aria-label="Loading settings"
+      aria-label={label}
       data-settings-tab-skeleton="true"
       className="w-full max-w-5xl space-y-6 animate-pulse"
     >
@@ -24,4 +30,16 @@ export function SettingsTabSkeleton() {
       </div>
     </div>
   );
+}
+
+function LocalizedSettingsTabSkeleton() {
+  const tCommon = useTranslations('common');
+  return <SettingsTabSkeletonView label={tCommon('loading')} />;
+}
+
+export function SettingsTabSkeleton({ label }: SettingsTabSkeletonProps = {}) {
+  if (label !== undefined) {
+    return <SettingsTabSkeletonView label={label} />;
+  }
+  return <LocalizedSettingsTabSkeleton />;
 }

@@ -467,7 +467,10 @@ function collectElements(node: unknown, predicate: (el: any) => boolean, out: an
   if (predicate(el)) out.push(el);
   if (typeof el.type === 'function') {
     try {
-      const rendered = (el.type as (p: any) => unknown)(el.props || {});
+      const rendered = (el.type as { prototype?: { isReactComponent?: unknown } }).prototype
+        ?.isReactComponent
+        ? new (el.type as new (p: any) => { render(): unknown })(el.props || {}).render()
+        : (el.type as (p: any) => unknown)(el.props || {});
       collectElements(rendered, predicate, out);
     } catch {
       // Ignore child components requiring browser DOM context
@@ -772,10 +775,11 @@ function createSettingsPageMockContext(options: {
           return function DynamicStubWrapper() {
             entry.invokedCount += 1;
             const loadPromise = Promise.resolve(loader()).then((resolved) => {
-              const component =
-                resolved && typeof resolved === 'object' && 'default' in resolved
-                  ? (resolved as { default: unknown }).default
-                  : resolved;
+              // Node 22 CJS-ESM interop can double-wrap default exports from mocked require() modules.
+              let component: unknown = resolved;
+              while (component && typeof component === 'object' && 'default' in component) {
+                component = (component as { default: unknown }).default;
+              }
               assert.equal(
                 typeof component,
                 'function',
@@ -1676,7 +1680,7 @@ async function testSearchHighlightWaitsForLazyChunkLoad() {
     const harness = createStatefulHarness();
     const ctx = createSettingsPageMockContext({ initialSearch: '', harness });
 
-    // Confirm real SettingsTabSkeleton emits the data-settings-tab-skeleton marker
+    // Confirm real SettingsTabSkeleton emits the data-settings-tab-skeleton marker and localized label
     const skeletonPath = path.resolve(
       ROOT,
       'frontend/src/components/settings/SettingsTabSkeleton.tsx',
@@ -1687,6 +1691,17 @@ async function testSearchHighlightWaitsForLazyChunkLoad() {
     assert.ok(
       skeletonMarkup.includes('data-settings-tab-skeleton="true"'),
       'SettingsTabSkeleton must emit data-settings-tab-skeleton="true"',
+    );
+    assert.ok(
+      skeletonMarkup.includes('aria-label="loading"'),
+      'SettingsTabSkeleton must localize aria-label via common.loading translation key',
+    );
+    const customLabelMarkup = renderToStaticMarkup(
+      RealReact.createElement(SettingsTabSkeleton, { label: 'Custom loading label' }),
+    );
+    assert.ok(
+      customLabelMarkup.includes('aria-label="Custom loading label"'),
+      'SettingsTabSkeleton must honor an explicit label override',
     );
 
     // Type "beta channel" in settings search and select result
@@ -1743,6 +1758,71 @@ async function testSearchHighlightWaitsForLazyChunkLoad() {
       fallbackEl.isHighlighted(),
       false,
       'Fallback software-updates must not be highlighted when primary mounts within post-mount grace window',
+    );
+
+    // Selecting a search result and manually switching away must cancel the pending highlight.
+    // Flush the previous highlight's 2000ms cleanup timer first so only new timers are observed.
+    runOneTick();
+    assert.equal(timers.size, 0, 'No pending timers before testing manual tab switch cancellation');
+    activeSkeletonMounted = true;
+    primaryMounted = false;
+    fallbackMounted = false;
+    const treeAfterHighlight = harness.render(ctx.SettingsPage, {});
+    const searchInput2 = collectElements(
+      treeAfterHighlight,
+      (el) => el.type === 'input' && el.props?.role === 'combobox',
+    )[0];
+    searchInput2.props.onChange({ target: { value: 'beta channel' } });
+    const treeSearch2 = harness.render(ctx.SettingsPage, {});
+    const betaOption2 = collectElements(
+      treeSearch2,
+      (el) => el.type === 'button' && el.props?.id === 'settings-search-option-beta-channel',
+    )[0];
+    betaOption2.props.onClick();
+    const treeOnUpdates2 = harness.render(ctx.SettingsPage, {});
+    assert.ok(timers.size > 0, 'Selecting search result starts highlight polling');
+    const storeNavBtn = collectElements(
+      treeOnUpdates2,
+      (el) => el.type === 'button' && el.props?.['data-tour'] === 'settings-tab-store',
+    )[0];
+    assert.ok(storeNavBtn, 'Store nav button rendered');
+    storeNavBtn.props.onClick();
+    harness.render(ctx.SettingsPage, {});
+    const updatesNavBtn2 = collectElements(
+      treeOnUpdates2,
+      (el) => el.type === 'button' && el.props?.['data-tour'] === 'settings-tab-updates',
+    )[0];
+    updatesNavBtn2.props.onClick();
+    harness.render(ctx.SettingsPage, {});
+    assert.equal(
+      timers.size,
+      0,
+      'Manually switching tabs must clear pendingHighlightSection so returning later does not re-trigger highlight polling',
+    );
+
+    // A permanently stuck skeleton must hit the 30s ceiling (600 ticks) and stop polling.
+    const treeStuck = harness.render(ctx.SettingsPage, {});
+    const searchInput3 = collectElements(
+      treeStuck,
+      (el) => el.type === 'input' && el.props?.role === 'combobox',
+    )[0];
+    searchInput3.props.onChange({ target: { value: 'beta channel' } });
+    const treeSearch3 = harness.render(ctx.SettingsPage, {});
+    const betaOption3 = collectElements(
+      treeSearch3,
+      (el) => el.type === 'button' && el.props?.id === 'settings-search-option-beta-channel',
+    )[0];
+    betaOption3.props.onClick();
+    harness.render(ctx.SettingsPage, {});
+    await ctx.flushDynamicLoads();
+    for (let i = 0; i < 605; i++) {
+      if (timers.size === 0) break;
+      runOneTick();
+    }
+    assert.equal(
+      timers.size,
+      0,
+      'Highlight poller must terminate after hitting the 30s skeleton wait cap',
     );
 
     harness.cleanupAll();
@@ -2094,7 +2174,49 @@ async function testUnmountSafeSettingsPersistence() {
       'system',
       'Switching tenantId while on Appearance must reset userTouched and hydrate new tenant theme',
     );
+
+    // 2b) Remounting while a theme PUT is still in flight must skip firing a stale GET
+    // so the committed PUT cannot be overwritten by a pre-commit server value.
+    let resolveInFlightPut!: () => void;
+    themePutHandler = () =>
+      new Promise<{ data: any }>((resolve) => {
+        resolveInFlightPut = () => resolve({ data: {} });
+      });
+    let remountGetCalls = 0;
+    themeGetHandler = async () => {
+      remountGetCalls += 1;
+      return { data: { setting: { value: 'system' } } };
+    };
+    const tenant2Tree = appearanceHarness5.render(AppearanceSettingsTab, {
+      isAdmin: true,
+      tenantId: 2,
+    });
+    const tenant2LightBtn = collectElements(
+      tenant2Tree,
+      (el) =>
+        el.type === 'button' && el.props?.role === 'radio' && el.props?.['aria-checked'] === false,
+    )[0];
+    tenant2LightBtn.props.onClick();
+    assert.equal(currentThemeMode, 'light');
+
     appearanceHarness5.cleanupAll();
+    const appearanceHarness6 = createStatefulHarness();
+    activeHarness = appearanceHarness6;
+    appearanceHarness6.render(AppearanceSettingsTab, { isAdmin: true, tenantId: 2 });
+    await flushMicrotasks();
+    assert.equal(
+      remountGetCalls,
+      0,
+      'Remounting AppearanceSettingsTab while a theme PUT is in flight must skip stale mount GET',
+    );
+    resolveInFlightPut();
+    await flushMicrotasks();
+    assert.equal(
+      currentThemeMode,
+      'light',
+      'Committed theme mode must remain light after in-flight PUT settles across remount',
+    );
+    appearanceHarness6.cleanupAll();
 
     // 3) PosWorkflowSettingsTab: in-flight failed PUT from before remount must not clobber newer choice
     const posPath = path.resolve(
@@ -2354,6 +2476,8 @@ async function testPosSortPreferenceSurvivesRemountAndIgnoresStaleRead() {
     };
 
     const pendingSortGets: Array<(val: { data: any }) => void> = [];
+    const pendingSortPuts: Array<() => void> = [];
+    let holdSortPuts = false;
     const putCalls: Array<{ url: string; value: string }> = [];
 
     const themeStore = {
@@ -2406,6 +2530,11 @@ async function testPosSortPreferenceSurvivesRemountAndIgnoresStaleRead() {
             },
             put: async (url: string, body: any) => {
               putCalls.push({ url, value: body?.value });
+              if (holdSortPuts) {
+                await new Promise<void>((resolve) => {
+                  pendingSortPuts.push(resolve);
+                });
+              }
               return { data: {} };
             },
           },
@@ -2477,7 +2606,40 @@ async function testPosSortPreferenceSurvivesRemountAndIgnoresStaleRead() {
       'price_asc',
       'Delayed remount GET must not overwrite newer saved item sort selection',
     );
+
+    // Regression: PUT in flight during remount (e.g., navigating to /pos) starts a GET before PUT
+    // commits; PUT finishes first, then the pre-commit GET resolves with stale data and must be ignored.
+    holdSortPuts = true;
+    finalSelects[1].props.onChange({ target: { value: 'name' } });
+    assert.equal(pendingSortPuts.length, 1, 'Item sort PUT is in flight');
+
     remountHarness.cleanupAll();
+    const posRemountHarness = createStatefulHarness();
+    activeHarness = posRemountHarness;
+    posRemountHarness.render(AppearanceSettingsTab, { isAdmin: true, tenantId: 77 });
+    assert.equal(
+      pendingSortGets.length,
+      3,
+      'Remount during in-flight PUT starts a GET /settings/pos-sort',
+    );
+
+    // PUT commits first, then the stale GET started while PUT was in flight resolves.
+    pendingSortPuts[0]();
+    await flushMicrotasks();
+    pendingSortGets[2]({ data: { category_sort: 'name', item_sort: 'price_asc' } });
+    await flushMicrotasks();
+
+    const postCommitTree = posRemountHarness.render(AppearanceSettingsTab, {
+      isAdmin: true,
+      tenantId: 77,
+    });
+    const postCommitSelects = collectElements(postCommitTree, (el) => el.type === 'select');
+    assert.equal(
+      postCommitSelects[1].props.value,
+      'name',
+      'Stale GET started while itemSort PUT was in flight must not overwrite committed value after PUT settles',
+    );
+    posRemountHarness.cleanupAll();
   });
 }
 
@@ -2694,9 +2856,26 @@ async function testTourHostWaitsForLazySettingsSkeleton() {
         }
       };
 
-      const harness = createStatefulHarness();
+      let activeHarness = createStatefulHarness();
+      const delegatingReact = {
+        ...RealReact,
+        createElement: RealReact.createElement,
+        Fragment: RealReact.Fragment,
+        useId: () => activeHarness.hooksReact.useId(),
+        useDebugValue: () => {},
+        useSyncExternalStore: (subscribe: any, getSnapshot: any) =>
+          activeHarness.hooksReact.useSyncExternalStore(subscribe, getSnapshot),
+        useState: (initial: any) => activeHarness.hooksReact.useState(initial),
+        useRef: (initial: any) => activeHarness.hooksReact.useRef(initial),
+        useCallback: (fn: any, deps?: unknown[]) => activeHarness.hooksReact.useCallback(fn, deps),
+        useMemo: (factory: any, deps?: unknown[]) =>
+          activeHarness.hooksReact.useMemo(factory, deps),
+        useEffect: (fn: any, deps?: unknown[]) => activeHarness.hooksReact.useEffect(fn, deps),
+        useLayoutEffect: (fn: any, deps?: unknown[]) =>
+          activeHarness.hooksReact.useLayoutEffect(fn, deps),
+      };
       const stableT = (key: string) => key;
-      const Stub = ({ children }: any) => harness.hooksReact.createElement('div', null, children);
+      const Stub = ({ children }: any) => RealReact.createElement('div', null, children);
       const authState = {
         user: { id: 'u1', name: 'Owner' },
         currentTenant: { id: 1, role: 'owner', permission_ids: ['settings.manage'] },
@@ -2704,8 +2883,8 @@ async function testTourHostWaitsForLazySettingsSkeleton() {
 
       installFrontendResolveHook();
       Module._load = function (request: string, parent: any, isMain: boolean) {
-        if (request === 'react') return harness.hooksReact;
-        if (request === 'react/jsx-runtime') return harness.jsxRuntime;
+        if (request === 'react') return delegatingReact;
+        if (request === 'react/jsx-runtime') return RealJsxRuntime;
         if (request === 'use-intl') return { useTranslations: () => stableT };
         if (request === 'lucide-react') return new Proxy({}, { get: () => () => null });
         if (request === 'next/navigation') {
@@ -2780,13 +2959,13 @@ async function testTourHostWaitsForLazySettingsSkeleton() {
       delete require.cache[tourHostPath];
       const { TourHost } = require(tourHostPath);
 
-      harness.render(TourHost, {});
+      activeHarness.render(TourHost, {});
       fakeWindow.dispatchEvent(
         new (globalThis as any).CustomEvent('flo:tour-start', {
           detail: { id: 'settings', mode: 'explain' },
         }),
       );
-      harness.render(TourHost, {});
+      activeHarness.render(TourHost, {});
 
       const stepTimers = async (count: number) => {
         for (let i = 0; i < count; i++) {
@@ -2803,7 +2982,7 @@ async function testTourHostWaitsForLazySettingsSkeleton() {
 
       // Hold the skeleton visible for 40 ticks (~4000ms > 3000ms TARGET_WAIT_MS)
       await stepTimers(40);
-      let tree = harness.render(TourHost, {});
+      let tree = activeHarness.render(TourHost, {});
       let markup = renderToStaticMarkup(tree);
       assert.ok(
         !markup.includes('Next step.'),
@@ -2814,13 +2993,36 @@ async function testTourHostWaitsForLazySettingsSkeleton() {
       skeletonVisible = false;
       targetMounted = true;
       await stepTimers(3);
-      tree = harness.render(TourHost, {});
+      tree = activeHarness.render(TourHost, {});
       markup = renderToStaticMarkup(tree);
       assert.ok(
         markup.includes('Configure payment methods.'),
         'TourHost must resolve and display payments-step once the delayed lazy panel mounts',
       );
-      harness.cleanupAll();
+      activeHarness.cleanupAll();
+
+      // Second run: a permanently stuck skeleton must hit the 30s ceiling and advance instead of hanging.
+      const stuckHarness = createStatefulHarness();
+      activeHarness = stuckHarness;
+      skeletonVisible = true;
+      targetMounted = false;
+      timers.clear();
+      stuckHarness.render(TourHost, {});
+      fakeWindow.dispatchEvent(
+        new (globalThis as any).CustomEvent('flo:tour-start', {
+          detail: { id: 'settings', mode: 'explain' },
+        }),
+      );
+      stuckHarness.render(TourHost, {});
+      // Advance ~35s (350 ticks * 100ms > 30s LAZY_PANEL_MAX_WAIT_MS + 3s TARGET_WAIT_MS)
+      await stepTimers(350);
+      const stuckTree = stuckHarness.render(TourHost, {});
+      const stuckMarkup = renderToStaticMarkup(stuckTree);
+      assert.ok(
+        stuckMarkup.includes('Next step.'),
+        'TourHost must advance past a stuck lazy skeleton once the 30s wait ceiling expires',
+      );
+      stuckHarness.cleanupAll();
     } finally {
       Date.now = originalDateNow;
       (globalThis as any).HTMLElement = originalHTMLElement;
@@ -2828,6 +3030,93 @@ async function testTourHostWaitsForLazySettingsSkeleton() {
       (globalThis as any).DOMRect = originalDOMRect;
       (globalThis as any).CustomEvent = originalCustomEvent;
     }
+  });
+}
+
+async function testSettingsTabErrorBoundaryIsolatesAndRecovers() {
+  // SettingsTabErrorBoundary must isolate tab chunk/render errors, allow retry, reset on tab
+  // switches, and keep retryNonce stable across normal tab switches so force-mounted tabs survive.
+  await withMockEnv(async () => {
+    const { fakeWindow, fakeDocument } = createBaseDomEnv();
+    (globalThis as any).window = fakeWindow;
+    (globalThis as any).document = fakeDocument;
+
+    installFrontendResolveHook();
+    Module._load = function (request: string, parent: any, isMain: boolean) {
+      if (request === 'react') return RealReact;
+      if (request === 'react/jsx-runtime') return RealJsxRuntime;
+      if (request === '@/components/ui/button') {
+        return {
+          Button: ({ children, ...rest }: any) => RealReact.createElement('button', rest, children),
+        };
+      }
+      return originalLoad.apply(this, [request, parent, isMain]);
+    };
+
+    const boundaryPath = path.resolve(
+      ROOT,
+      'frontend/src/components/settings/SettingsTabErrorBoundary.tsx',
+    );
+    delete require.cache[boundaryPath];
+    const { SettingsTabErrorBoundary } = require(boundaryPath);
+
+    const initialProps = {
+      resetKey: 'payments',
+      errorMessage: 'Something went wrong',
+      retryLabel: 'Retry',
+      children: RealReact.createElement('div', { 'data-testid': 'tab-child' }, 'Payments'),
+    };
+    const instance = new SettingsTabErrorBoundary(initialProps);
+    instance.setState = (updater: any) => {
+      const patch =
+        typeof updater === 'function' ? updater(instance.state, instance.props) : updater;
+      instance.state = { ...instance.state, ...patch };
+    };
+
+    const okTree = instance.render();
+    assert.equal(okTree.key, '0', 'Initial retryNonce key starts at 0');
+    assert.ok(
+      renderToStaticMarkup(okTree).includes('data-testid="tab-child"'),
+      'Renders children when healthy',
+    );
+
+    // Normal tab switch without error must not change retryNonce (preserves forceMount state)
+    const prevProps = instance.props;
+    instance.props = { ...initialProps, resetKey: 'updates' };
+    instance.componentDidUpdate(prevProps);
+    assert.equal(
+      instance.render().key,
+      '0',
+      'Normal tab switch without error must keep retryNonce unchanged',
+    );
+
+    // Simulated chunk/render error transitions into isolated error card
+    instance.state = { ...instance.state, ...SettingsTabErrorBoundary.getDerivedStateFromError() };
+    const errorTree = instance.render();
+    const errorMarkup = renderToStaticMarkup(errorTree);
+    assert.ok(
+      errorMarkup.includes('data-testid="settings-tab-error"'),
+      'Error state renders isolated settings-tab-error alert card',
+    );
+    assert.ok(
+      errorMarkup.includes('Something went wrong'),
+      'Error state displays localized message',
+    );
+    assert.ok(errorMarkup.includes('Retry'), 'Error state displays localized retry button');
+
+    // Clicking Retry clears error state and bumps retryNonce to remount the failed lazy tab
+    const retryBtn = collectElements(errorTree, (el) => el.type === 'button')[0];
+    assert.ok(retryBtn, 'Retry button rendered inside error fallback');
+    retryBtn.props.onClick();
+    assert.equal(instance.state.hasError, false, 'Retry clears hasError');
+    assert.equal(instance.render().key, '1', 'Retry increments retryNonce to remount children');
+
+    // Switching tabs while in error state clears hasError automatically
+    instance.state = { ...instance.state, ...SettingsTabErrorBoundary.getDerivedStateFromError() };
+    const erroredProps = instance.props;
+    instance.props = { ...instance.props, resetKey: 'store' };
+    instance.componentDidUpdate(erroredProps);
+    assert.equal(instance.state.hasError, false, 'Changing resetKey clears error state');
   });
 }
 
@@ -2840,6 +3129,7 @@ async function runBehavioralTests() {
   await testPosSortPreferenceSurvivesRemountAndIgnoresStaleRead();
   await testUpdatesTabHoldsSkeletonWhileElectronProbePending();
   await testTourHostWaitsForLazySettingsSkeleton();
+  await testSettingsTabErrorBoundaryIsolatesAndRecovers();
   console.log('✓ settings-search unit tests passed');
 }
 

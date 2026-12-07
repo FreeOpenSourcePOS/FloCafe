@@ -51,6 +51,7 @@ const SCREEN_FILES = [
   'frontend/src/components/settings/PosWorkflowSettingsTab.tsx',
   'frontend/src/components/settings/PrivacySettingsTab.tsx',
   'frontend/src/components/settings/ServerAppSettingsTab.tsx',
+  'frontend/src/components/settings/SettingsTabErrorBoundary.tsx',
   'frontend/src/components/settings/SettingsTabSkeleton.tsx',
   'frontend/src/components/settings/UpdatesSettingsTab.tsx',
   'frontend/src/components/settings/TaxConfigurationPanel.tsx',

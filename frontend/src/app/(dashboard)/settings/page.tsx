@@ -80,6 +80,7 @@ import {
   SettingsSectionCard,
   SettingsSectionHeader,
 } from '@/components/settings/SettingsSectionCard';
+import { SettingsTabErrorBoundary } from '@/components/settings/SettingsTabErrorBoundary';
 import { SettingsTabShell } from '@/components/settings/SettingsTabShell';
 import { SettingsTabSkeleton } from '@/components/settings/SettingsTabSkeleton';
 import type { HealthCheckReport } from '@/types/electron';
@@ -612,6 +613,7 @@ export default function SettingsPage() {
   }, [requestedTab, router, canManageAi]);
 
   const handleSettingsTabChange = (value: string) => {
+    setPendingHighlightSection(null);
     setActiveTab(value);
     if (value === 'receipts-printers') {
       setPrintersTabVisited(true);
@@ -771,6 +773,8 @@ export default function SettingsPage() {
 
     let cancelled = false;
     let attempts = 0;
+    let lazyWaitTicks = 0;
+    const LAZY_HIGHLIGHT_MAX_WAIT_TICKS = 600;
     let retryTimer: number | null = null;
 
     const clearPreviousHighlight = () => {
@@ -793,7 +797,12 @@ export default function SettingsPage() {
     const tryHighlight = () => {
       if (cancelled) return;
       if (isLazyTabLoading()) {
-        retryTimer = window.setTimeout(tryHighlight, 50);
+        lazyWaitTicks += 1;
+        if (lazyWaitTicks < LAZY_HIGHLIGHT_MAX_WAIT_TICKS) {
+          retryTimer = window.setTimeout(tryHighlight, 50);
+        } else {
+          setPendingHighlightSection(null);
+        }
         return;
       }
 
@@ -4573,417 +4582,425 @@ export default function SettingsPage() {
             </p>
           )}
 
-          <TabsContent value="store">
-            <GeneralSettingsTab
-              isAdmin={isAdmin}
-              isOwner={canManageDatabase}
-              form={form}
-              setForm={setForm}
-              taxIdFormat={taxIdFormat}
-              taxIdFormatCountryCode={taxIdFormatCountryCode}
-              orderNumberForm={orderNumberForm}
-              setOrderNumberForm={setOrderNumberForm}
-              markHydrationTouched={markHydrationTouched}
-              onRequestCurrencyChange={setCurrencyResetTarget}
-              onLogoUploaded={() => {
-                pendingLogoAutoEnableRef.current = true;
-                logoVisibilityOverriddenRef.current = false;
-              }}
-            />
-          </TabsContent>
-
-          <TabsContent value="payments">
-            <PaymentMethodsSettings
-              isAdmin={isAdmin}
-              canManagePaymentMethods={canManagePaymentMethods}
-            />
-          </TabsContent>
-
-          {isAdmin && (
-            <TabsContent value="appearance">
-              <AppearanceSettingsTab isAdmin={isAdmin} tenantId={currentTenant?.id ?? null} />
-            </TabsContent>
-          )}
-
-          {canViewTaxConfiguration && (
-            <TabsContent value="tax">
-              <TaxConfigurationPanel
-                isOwner={canManageTaxPacks}
-                canManageSettings={isAdmin}
-                canManageTaxConfiguration={canManageTaxConfiguration}
-              />
-            </TabsContent>
-          )}
-
-          <TabsContent value="pos">
-            <PosWorkflowSettingsTab
-              isAdmin={isAdmin}
-              canManageRefundPolicy={canManageRefundPolicy}
-              scheduledOrdersEnabled={scheduledOrdersEnabled}
-              savingScheduledOrdersEnabled={savingScheduledOrdersEnabled}
-              onSaveScheduledOrdersEnabled={saveScheduledOrdersEnabled}
-              refundManagerEnabled={refundManagerEnabled}
-              refundManagerWindow={refundManagerWindow}
-              refundPolicyHydrated={refundPolicyHydrated}
-              savingRefundPolicy={savingRefundPolicy}
-              onSaveRefundManagerEnabled={saveRefundManagerEnabled}
-              onSaveRefundManagerWindow={saveRefundManagerWindow}
-              posInfo={posInfo}
-              posInfoLoading={posInfoLoading}
-              onRefreshPosInfo={fetchPosInfo}
-            />
-          </TabsContent>
-
-          <TabsContent value="kitchen-stations">
-            <KitchenStationsSettingsTab
-              canManageKitchenStations={canManageKitchenStations}
-              stations={stations}
-              stationCategories={stationCategories}
-              stationStaff={stationStaff}
-              stationUsersByStation={stationUsersByStation}
-              setStationUsersByStation={setStationUsersByStation}
-              hwPrinters={hwPrinters}
-              kdsEnabledSetting={kdsEnabledSetting}
-              kdsSettingTenantId={kdsSettingTenantId}
-              currentTenantId={currentTenant?.id ?? null}
-              onFetchStations={() => fetchStations()}
-              onFetchStationUsers={(stationId) => fetchStationUsers(stationId)}
-            />
-          </TabsContent>
-
-          <TabsContent value="qr-menu">
-            <QrMenuSettingsTab
-              canConnectDrive={canManageGoogleDrive}
-              connectingDrive={connectingGoogleDrive}
-              onConnectDrive={connectGoogleDrive}
-            />
-          </TabsContent>
-
-          <TabsContent value="counters">
-            <CountersSettingsTab isOwner={canManageCounters} />
-          </TabsContent>
-
-          <TabsContent value="kds">
-            <KdsSettingsTab
-              isAdmin={isAdmin}
-              canManageKdsView={canManageKdsView}
-              kdsEnabledSetting={kdsEnabledSetting}
-              kotPrintingEnabledSetting={kotPrintingEnabledSetting}
-              requireKitchenDeliveredSetting={requireKitchenDeliveredSetting}
-              kdsInfo={kdsInfo}
-              kdsInfoLoading={kdsInfoLoading}
-              onSaveKdsEnabled={saveKdsEnabled}
-              onSaveRequireKitchenDelivered={saveRequireKitchenDelivered}
-              onRefreshKdsInfo={() => {
-                void fetchKdsInfo();
-              }}
-            />
-          </TabsContent>
-
-          <TabsContent value="server-app">
-            <ServerAppSettingsTab
-              isAdmin={isAdmin}
-              serverAppEnabledSetting={serverAppEnabledSetting}
-              savingServerAppEnabled={savingServerAppEnabled}
-              serverAppBillPrintingEnabledSetting={serverAppBillPrintingEnabledSetting}
-              savingServerAppBillPrintingEnabled={savingServerAppBillPrintingEnabled}
-              serverAppInfo={serverAppInfo}
-              serverAppInfoLoading={serverAppInfoLoading}
-              onSaveServerAppEnabled={saveServerAppEnabled}
-              onSaveServerAppBillPrintingEnabled={saveServerAppBillPrintingEnabled}
-              onRefreshServerAppInfo={fetchServerAppInfo}
-            />
-          </TabsContent>
-
-          {canImportCustomers && (
-            <TabsContent value="customers">
-              <CustomersSettingsTab key={currentTenant?.id} />
-            </TabsContent>
-          )}
-
-          <TabsContent value="loyalty">
-            <LoyaltySettingsTab
-              isAdmin={isAdmin}
-              canManageCatalog={canManageCatalog}
-              loyaltyEnabled={loyaltyEnabled}
-              globalCashbackPercent={globalCashbackPercent}
-              globalRateCandidates={globalRateCandidates}
-              applyingGlobalRate={applyingGlobalRate}
-              onChangeLoyaltyEnabled={(v) => {
-                markHydrationTouched('loyaltyEnabled');
-                setLoyaltyEnabled(v);
-              }}
-              onChangeGlobalCashbackPercent={(value) => {
-                markHydrationTouched('globalCashbackPercent');
-                setGlobalCashbackPercent(value);
-              }}
-              onApplyGlobalRateToProducts={() => {
-                void applyGlobalRateToProducts();
-              }}
-            />
-          </TabsContent>
-
-          <TabsContent value="discounts">
-            <DiscountsSettingsTab
-              isAdmin={isAdmin}
-              discountMode={discountMode}
-              discountMaxPct={discountMaxPct}
-              discountMaxAmount={discountMaxAmount}
-              discountRequiresApproval={discountRequiresApproval}
-              onChangeDiscountMode={(value) => {
-                markHydrationTouched('discountMode');
-                setDiscountMode(value);
-              }}
-              onChangeDiscountMaxPct={(raw) => {
-                markHydrationTouched('discountMaxPct');
-                setDiscountMaxPct(normalizeDiscountPercentage(raw));
-              }}
-              onChangeDiscountMaxAmount={(raw) => {
-                markHydrationTouched('discountMaxAmount');
-                setDiscountMaxAmount(normalizeDiscountAmount(raw));
-              }}
-              onChangeDiscountRequiresApproval={(v) => {
-                markHydrationTouched('discountRequiresApproval');
-                setDiscountRequiresApproval(v);
-              }}
-            />
-          </TabsContent>
-
-          <TabsContent value="account">
-            <AccountSettingsTab
-              userName={user?.name}
-              userEmail={user?.email}
-              tenantRole={currentTenant?.role}
-              isOwner={isOwner}
-              cloudAccount={cloudAccount}
-              cloudAccountAvailable={cloudAccountAvailable}
-              cloudAccountLoadFailed={cloudAccountLoadFailed}
-              cloudAccountBusy={cloudAccountBusy}
-              cloudDeletionPending={cloudDeletionPending}
-              cloudDeletionStatus={cloudDeletionStatus}
-              cloudStatusDeletionStatus={cloudStatus.cloud_deletion_status}
-              onRetryFetchCloudAccount={() => {
-                void fetchCloudAccount();
-              }}
-              onSendVerificationEmail={sendCloudVerificationEmail}
-              onUpdateCloudAccountPreference={updateCloudAccountPreference}
-            />
-          </TabsContent>
-
-          <TabsContent value="privacy">
-            <PrivacySettingsTab
-              isAdmin={isAdmin}
-              isOwner={isOwner}
-              canManageOfflineMode={tenantCan(currentTenant, 'offline-mode.manage')}
-              analyticsLevel={analyticsLevel}
-              savingAnalytics={savingAnalytics}
-              onSaveAnalyticsLevel={saveAnalyticsLevel}
-              diagnosticsConsent={diagnosticsConsent}
-              savingDiagnosticsConsent={savingDiagnosticsConsent}
-              onSaveDiagnosticsConsent={saveDiagnosticsConsent}
-              cloudAccount={cloudAccount}
-              cloudStatusDeletionStatus={cloudStatus.cloud_deletion_status}
-              cloudDeletionFinal={cloudDeletionFinal}
-              cloudDeletionNeedsAction={cloudDeletionNeedsAction}
-              cloudDeletionCanCancel={cloudDeletionCanCancel}
-              refreshingDeletionStatus={refreshingDeletionStatus}
-              onStopAllCloudServices={stopAllCloudServices}
-              onRequestDeleteCloudData={() => setPinGate({ mode: 'delete-cloud' })}
-              onRefreshDeletionStatus={refreshDeletionStatus}
-              onRequestCancelCloudDeletion={() => setPinGate({ mode: 'cancel-cloud-deletion' })}
-            />
-          </TabsContent>
-
-          {canManageIntegrations && (
-            <TabsContent value="integrations">
-              <IntegrationsSettingsTab isActive={activeTab === 'integrations'} />
-            </TabsContent>
-          )}
-
-          {canManageOnlineOrdering && (
-            <TabsContent value="online-ordering">
-              <OnlineOrderingSettingsTab isActive={activeTab === 'online-ordering'} />
-            </TabsContent>
-          )}
-
-          {canManageDemoMode && (
-            <TabsContent value="demo">
-              <DemoSettingsTab isActive={activeTab === 'demo'} />
-            </TabsContent>
-          )}
-
-          {canManageAi && (
-            <TabsContent value="ai">
-              <AiSettingsTab isActive={activeTab === 'ai'} />
-            </TabsContent>
-          )}
-
-          <TabsContent value="sounds">
-            <SoundsSettingsTab isActive={activeTab === 'sounds'} />
-          </TabsContent>
-
-          <TabsContent
-            value="receipts-printers"
-            forceMount
-            hidden={activeTab !== 'receipts-printers'}
+          <SettingsTabErrorBoundary
+            resetKey={activeTab}
+            errorMessage={tCommon('somethingWrong')}
+            retryLabel={t('retry')}
           >
-            {printersTabVisited && (
-              <PrintersSettingsTab
-                isActive={activeTab === 'receipts-printers'}
+            <TabsContent value="store">
+              <GeneralSettingsTab
                 isAdmin={isAdmin}
-                canManagePrinters={canManagePrinters}
-                printingHydrated={printingHydrated}
-                printingHydrationFailed={printingHydrationFailed}
-                hwPrinters={hwPrinters}
-                setHwPrinters={setHwPrinters}
-                printingForm={printingForm}
-                setPrintingForm={setPrintingForm}
-                billForm={billForm}
-                setBillForm={setBillForm}
-                billTemplateCards={billTemplateCards}
-                onDesignInvoice={canDesignInvoices ? () => setInvoiceDesignerOpen(true) : undefined}
-                kotPrintingEnabledSetting={kotPrintingEnabledSetting}
-                saveKotPrintingEnabled={saveKotPrintingEnabled}
-                savingKotPrintingEnabled={false}
-                kdsEnabledSetting={kdsEnabledSetting}
-                pulseCustomMethods={pulseCustomMethods}
+                isOwner={canManageDatabase}
+                form={form}
+                setForm={setForm}
+                taxIdFormat={taxIdFormat}
+                taxIdFormatCountryCode={taxIdFormatCountryCode}
+                orderNumberForm={orderNumberForm}
+                setOrderNumberForm={setOrderNumberForm}
                 markHydrationTouched={markHydrationTouched}
-                onPersistPrintMethod={(method) => {
-                  if (!canManagePrinters) return;
-                  setPrintMethod(method);
-                  printingFormRef.current = { ...printingFormRef.current, printMethod: method };
-                  setSavedPrinting((prev) => ({ ...prev, printMethod: method }));
+                onRequestCurrencyChange={setCurrencyResetTarget}
+                onLogoUploaded={() => {
+                  pendingLogoAutoEnableRef.current = true;
+                  logoVisibilityOverriddenRef.current = false;
                 }}
               />
+            </TabsContent>
+
+            <TabsContent value="payments">
+              <PaymentMethodsSettings
+                isAdmin={isAdmin}
+                canManagePaymentMethods={canManagePaymentMethods}
+              />
+            </TabsContent>
+
+            {isAdmin && (
+              <TabsContent value="appearance">
+                <AppearanceSettingsTab isAdmin={isAdmin} tenantId={currentTenant?.id ?? null} />
+              </TabsContent>
             )}
-            {invoiceDesignerOpen && canDesignInvoices && currentTenant && (
-              <InvoiceDesigner
-                key={currentTenant.id}
-                businessName={currentTenant.business_name}
-                currency={currentTenant.currency}
-                onClose={() => setInvoiceDesignerOpen(false)}
-                onChanged={(template) => {
-                  if (template.status !== 'active') return;
-                  setBillTemplateCards((cards) => [
-                    ...cards.filter((card) => card.id !== template.id),
-                    {
-                      id: template.id,
-                      displayName: template.name,
-                      preview: template.name,
-                      source: 'merchant',
-                      selectionSource: 'merchant',
-                      description: t('billTemplateMerchantDesc'),
-                      originBadgeKey:
-                        template.origin === 'created'
-                          ? 'billTemplateMerchantCreated'
-                          : template.origin === 'imported'
-                            ? 'billTemplateMerchantImported'
-                            : 'billTemplateMerchantCloned',
-                    },
-                  ]);
+
+            {canViewTaxConfiguration && (
+              <TabsContent value="tax">
+                <TaxConfigurationPanel
+                  isOwner={canManageTaxPacks}
+                  canManageSettings={isAdmin}
+                  canManageTaxConfiguration={canManageTaxConfiguration}
+                />
+              </TabsContent>
+            )}
+
+            <TabsContent value="pos">
+              <PosWorkflowSettingsTab
+                isAdmin={isAdmin}
+                canManageRefundPolicy={canManageRefundPolicy}
+                scheduledOrdersEnabled={scheduledOrdersEnabled}
+                savingScheduledOrdersEnabled={savingScheduledOrdersEnabled}
+                onSaveScheduledOrdersEnabled={saveScheduledOrdersEnabled}
+                refundManagerEnabled={refundManagerEnabled}
+                refundManagerWindow={refundManagerWindow}
+                refundPolicyHydrated={refundPolicyHydrated}
+                savingRefundPolicy={savingRefundPolicy}
+                onSaveRefundManagerEnabled={saveRefundManagerEnabled}
+                onSaveRefundManagerWindow={saveRefundManagerWindow}
+                posInfo={posInfo}
+                posInfoLoading={posInfoLoading}
+                onRefreshPosInfo={fetchPosInfo}
+              />
+            </TabsContent>
+
+            <TabsContent value="kitchen-stations">
+              <KitchenStationsSettingsTab
+                canManageKitchenStations={canManageKitchenStations}
+                stations={stations}
+                stationCategories={stationCategories}
+                stationStaff={stationStaff}
+                stationUsersByStation={stationUsersByStation}
+                setStationUsersByStation={setStationUsersByStation}
+                hwPrinters={hwPrinters}
+                kdsEnabledSetting={kdsEnabledSetting}
+                kdsSettingTenantId={kdsSettingTenantId}
+                currentTenantId={currentTenant?.id ?? null}
+                onFetchStations={() => fetchStations()}
+                onFetchStationUsers={(stationId) => fetchStationUsers(stationId)}
+              />
+            </TabsContent>
+
+            <TabsContent value="qr-menu">
+              <QrMenuSettingsTab
+                canConnectDrive={canManageGoogleDrive}
+                connectingDrive={connectingGoogleDrive}
+                onConnectDrive={connectGoogleDrive}
+              />
+            </TabsContent>
+
+            <TabsContent value="counters">
+              <CountersSettingsTab isOwner={canManageCounters} />
+            </TabsContent>
+
+            <TabsContent value="kds">
+              <KdsSettingsTab
+                isAdmin={isAdmin}
+                canManageKdsView={canManageKdsView}
+                kdsEnabledSetting={kdsEnabledSetting}
+                kotPrintingEnabledSetting={kotPrintingEnabledSetting}
+                requireKitchenDeliveredSetting={requireKitchenDeliveredSetting}
+                kdsInfo={kdsInfo}
+                kdsInfoLoading={kdsInfoLoading}
+                onSaveKdsEnabled={saveKdsEnabled}
+                onSaveRequireKitchenDelivered={saveRequireKitchenDelivered}
+                onRefreshKdsInfo={() => {
+                  void fetchKdsInfo();
                 }}
               />
+            </TabsContent>
+
+            <TabsContent value="server-app">
+              <ServerAppSettingsTab
+                isAdmin={isAdmin}
+                serverAppEnabledSetting={serverAppEnabledSetting}
+                savingServerAppEnabled={savingServerAppEnabled}
+                serverAppBillPrintingEnabledSetting={serverAppBillPrintingEnabledSetting}
+                savingServerAppBillPrintingEnabled={savingServerAppBillPrintingEnabled}
+                serverAppInfo={serverAppInfo}
+                serverAppInfoLoading={serverAppInfoLoading}
+                onSaveServerAppEnabled={saveServerAppEnabled}
+                onSaveServerAppBillPrintingEnabled={saveServerAppBillPrintingEnabled}
+                onRefreshServerAppInfo={fetchServerAppInfo}
+              />
+            </TabsContent>
+
+            {canImportCustomers && (
+              <TabsContent value="customers">
+                <CustomersSettingsTab key={currentTenant?.id} />
+              </TabsContent>
             )}
-          </TabsContent>
 
-          <TabsContent value="data">
-            <DatabaseSettingsTab
-              isOwner={canManageDatabase}
-              canManageGoogleDrive={canManageGoogleDrive}
-              canManageDropbox={canManageDropbox}
-              masterPinStatus={masterPinStatus}
-              backups={backups}
-              backupsLoading={backupsLoading}
-              backupsHasMore={backupsHasMore}
-              backupsLoadingMore={backupsLoadingMore}
-              backupsLoadMoreError={backupsLoadMoreError}
-              googleDriveStatus={googleDriveStatus}
-              googleDriveDestinations={googleDriveDestinations}
-              googleDriveDestinationsLoading={googleDriveDestinationsLoading}
-              remoteBackups={remoteBackups}
-              remoteBackupsLoading={remoteBackupsLoading}
-              remoteBackupsHasMore={remoteBackupsHasMore}
-              remoteBackupsLoadingMore={remoteBackupsLoadingMore}
-              remoteBackupsLoadMoreError={remoteBackupsLoadMoreError}
-              setGoogleDriveStatus={setGoogleDriveStatus}
-              connectingGoogleDrive={connectingGoogleDrive}
-              disconnectingGoogleDrive={disconnectingGoogleDrive}
-              savingGoogleDrivePrefs={savingGoogleDrivePrefs}
-              managingGoogleDriveDestination={managingGoogleDriveDestination}
-              backingUpGoogleDrive={backingUpGoogleDrive}
-              onFetchBackups={fetchBackups}
-              onLoadMoreBackups={loadMoreBackups}
-              onCreateBackup={handleCreateBackup}
-              onChooseBackupLocation={handleChooseBackupLocation}
-              onRestoreFromHistory={handleRestoreFromHistory}
-              onRestoreFromFile={handleRestoreFromFile}
-              onDeleteBackup={handleDeleteBackup}
-              onConnectGoogleDrive={connectGoogleDrive}
-              onDisconnectGoogleDrive={disconnectGoogleDrive}
-              onCreateGoogleDriveDestination={createGoogleDriveDestination}
-              onSelectGoogleDriveDestination={selectGoogleDriveDestination}
-              onUpdateGoogleDrivePrefs={updateGoogleDrivePrefs}
-              onBackupToGoogleDriveNow={backupToGoogleDriveNow}
-              onFetchRemoteBackups={fetchRemoteGoogleDriveBackups}
-              onLoadMoreRemoteBackups={loadMoreRemoteGoogleDriveBackups}
-              onRestoreRemoteBackup={restoreRemoteGoogleDriveBackup}
-              onRunImport={runImport}
-              onRequestPinGate={setPinGate}
-              onRunHealthCheck={runHealthCheck}
-              onRequestInitializeDb={() => setInitializeDbOpen(true)}
-              confirm={confirm}
-            />
-          </TabsContent>
+            <TabsContent value="loyalty">
+              <LoyaltySettingsTab
+                isAdmin={isAdmin}
+                canManageCatalog={canManageCatalog}
+                loyaltyEnabled={loyaltyEnabled}
+                globalCashbackPercent={globalCashbackPercent}
+                globalRateCandidates={globalRateCandidates}
+                applyingGlobalRate={applyingGlobalRate}
+                onChangeLoyaltyEnabled={(v) => {
+                  markHydrationTouched('loyaltyEnabled');
+                  setLoyaltyEnabled(v);
+                }}
+                onChangeGlobalCashbackPercent={(value) => {
+                  markHydrationTouched('globalCashbackPercent');
+                  setGlobalCashbackPercent(value);
+                }}
+                onApplyGlobalRateToProducts={() => {
+                  void applyGlobalRateToProducts();
+                }}
+              />
+            </TabsContent>
 
-          <TabsContent value="whatsapp">
-            <SettingsTabShell>
-              {!whatsappEnabled ? (
-                <WhatsAppEnableCard canManage={canManageWhatsapp} />
-              ) : (
-                <SettingsSectionCard data-setting-section="whatsapp-integration">
-                  <SettingsSectionHeader
-                    title={tWhatsappSettings('enabled')}
-                    description={tWhatsappSettings('enabledHint')}
-                    actions={
-                      canUseWhatsapp ? (
-                        <Button asChild variant="outline" size="sm">
-                          <Link href="/whatsapp">{tWhatsappSettings('openConnection')}</Link>
-                        </Button>
-                      ) : undefined
-                    }
-                  />
-                </SettingsSectionCard>
+            <TabsContent value="discounts">
+              <DiscountsSettingsTab
+                isAdmin={isAdmin}
+                discountMode={discountMode}
+                discountMaxPct={discountMaxPct}
+                discountMaxAmount={discountMaxAmount}
+                discountRequiresApproval={discountRequiresApproval}
+                onChangeDiscountMode={(value) => {
+                  markHydrationTouched('discountMode');
+                  setDiscountMode(value);
+                }}
+                onChangeDiscountMaxPct={(raw) => {
+                  markHydrationTouched('discountMaxPct');
+                  setDiscountMaxPct(normalizeDiscountPercentage(raw));
+                }}
+                onChangeDiscountMaxAmount={(raw) => {
+                  markHydrationTouched('discountMaxAmount');
+                  setDiscountMaxAmount(normalizeDiscountAmount(raw));
+                }}
+                onChangeDiscountRequiresApproval={(v) => {
+                  markHydrationTouched('discountRequiresApproval');
+                  setDiscountRequiresApproval(v);
+                }}
+              />
+            </TabsContent>
+
+            <TabsContent value="account">
+              <AccountSettingsTab
+                userName={user?.name}
+                userEmail={user?.email}
+                tenantRole={currentTenant?.role}
+                isOwner={isOwner}
+                cloudAccount={cloudAccount}
+                cloudAccountAvailable={cloudAccountAvailable}
+                cloudAccountLoadFailed={cloudAccountLoadFailed}
+                cloudAccountBusy={cloudAccountBusy}
+                cloudDeletionPending={cloudDeletionPending}
+                cloudDeletionStatus={cloudDeletionStatus}
+                cloudStatusDeletionStatus={cloudStatus.cloud_deletion_status}
+                onRetryFetchCloudAccount={() => {
+                  void fetchCloudAccount();
+                }}
+                onSendVerificationEmail={sendCloudVerificationEmail}
+                onUpdateCloudAccountPreference={updateCloudAccountPreference}
+              />
+            </TabsContent>
+
+            <TabsContent value="privacy">
+              <PrivacySettingsTab
+                isAdmin={isAdmin}
+                isOwner={isOwner}
+                canManageOfflineMode={tenantCan(currentTenant, 'offline-mode.manage')}
+                analyticsLevel={analyticsLevel}
+                savingAnalytics={savingAnalytics}
+                onSaveAnalyticsLevel={saveAnalyticsLevel}
+                diagnosticsConsent={diagnosticsConsent}
+                savingDiagnosticsConsent={savingDiagnosticsConsent}
+                onSaveDiagnosticsConsent={saveDiagnosticsConsent}
+                cloudAccount={cloudAccount}
+                cloudStatusDeletionStatus={cloudStatus.cloud_deletion_status}
+                cloudDeletionFinal={cloudDeletionFinal}
+                cloudDeletionNeedsAction={cloudDeletionNeedsAction}
+                cloudDeletionCanCancel={cloudDeletionCanCancel}
+                refreshingDeletionStatus={refreshingDeletionStatus}
+                onStopAllCloudServices={stopAllCloudServices}
+                onRequestDeleteCloudData={() => setPinGate({ mode: 'delete-cloud' })}
+                onRefreshDeletionStatus={refreshDeletionStatus}
+                onRequestCancelCloudDeletion={() => setPinGate({ mode: 'cancel-cloud-deletion' })}
+              />
+            </TabsContent>
+
+            {canManageIntegrations && (
+              <TabsContent value="integrations">
+                <IntegrationsSettingsTab isActive={activeTab === 'integrations'} />
+              </TabsContent>
+            )}
+
+            {canManageOnlineOrdering && (
+              <TabsContent value="online-ordering">
+                <OnlineOrderingSettingsTab isActive={activeTab === 'online-ordering'} />
+              </TabsContent>
+            )}
+
+            {canManageDemoMode && (
+              <TabsContent value="demo">
+                <DemoSettingsTab isActive={activeTab === 'demo'} />
+              </TabsContent>
+            )}
+
+            {canManageAi && (
+              <TabsContent value="ai">
+                <AiSettingsTab isActive={activeTab === 'ai'} />
+              </TabsContent>
+            )}
+
+            <TabsContent value="sounds">
+              <SoundsSettingsTab isActive={activeTab === 'sounds'} />
+            </TabsContent>
+
+            <TabsContent
+              value="receipts-printers"
+              forceMount
+              hidden={activeTab !== 'receipts-printers'}
+            >
+              {printersTabVisited && (
+                <PrintersSettingsTab
+                  isActive={activeTab === 'receipts-printers'}
+                  isAdmin={isAdmin}
+                  canManagePrinters={canManagePrinters}
+                  printingHydrated={printingHydrated}
+                  printingHydrationFailed={printingHydrationFailed}
+                  hwPrinters={hwPrinters}
+                  setHwPrinters={setHwPrinters}
+                  printingForm={printingForm}
+                  setPrintingForm={setPrintingForm}
+                  billForm={billForm}
+                  setBillForm={setBillForm}
+                  billTemplateCards={billTemplateCards}
+                  onDesignInvoice={
+                    canDesignInvoices ? () => setInvoiceDesignerOpen(true) : undefined
+                  }
+                  kotPrintingEnabledSetting={kotPrintingEnabledSetting}
+                  saveKotPrintingEnabled={saveKotPrintingEnabled}
+                  savingKotPrintingEnabled={false}
+                  kdsEnabledSetting={kdsEnabledSetting}
+                  pulseCustomMethods={pulseCustomMethods}
+                  markHydrationTouched={markHydrationTouched}
+                  onPersistPrintMethod={(method) => {
+                    if (!canManagePrinters) return;
+                    setPrintMethod(method);
+                    printingFormRef.current = { ...printingFormRef.current, printMethod: method };
+                    setSavedPrinting((prev) => ({ ...prev, printMethod: method }));
+                  }}
+                />
               )}
-            </SettingsTabShell>
-          </TabsContent>
+              {invoiceDesignerOpen && canDesignInvoices && currentTenant && (
+                <InvoiceDesigner
+                  key={currentTenant.id}
+                  businessName={currentTenant.business_name}
+                  currency={currentTenant.currency}
+                  onClose={() => setInvoiceDesignerOpen(false)}
+                  onChanged={(template) => {
+                    if (template.status !== 'active') return;
+                    setBillTemplateCards((cards) => [
+                      ...cards.filter((card) => card.id !== template.id),
+                      {
+                        id: template.id,
+                        displayName: template.name,
+                        preview: template.name,
+                        source: 'merchant',
+                        selectionSource: 'merchant',
+                        description: t('billTemplateMerchantDesc'),
+                        originBadgeKey:
+                          template.origin === 'created'
+                            ? 'billTemplateMerchantCreated'
+                            : template.origin === 'imported'
+                              ? 'billTemplateMerchantImported'
+                              : 'billTemplateMerchantCloned',
+                      },
+                    ]);
+                  }}
+                />
+              )}
+            </TabsContent>
 
-          <TabsContent value="mobile-access">
-            <MobileAccessSettingsTab
-              canManageMobileAccess={canManageMobileAccess}
-              canManageCloud={canManageCloud}
-              isOwnerRole={currentTenant?.role === 'owner'}
-              cloudStatus={cloudStatus}
-              cloudServicesStopped={cloudServicesStopped}
-              cloudSettings={cloudSettings}
-              registeringCloud={registeringCloud}
-              revflo={revflo}
-              onRegisterCloud={(email) => {
-                void registerCloud(email);
-              }}
-              onToggleCloudSync={(enabled) => {
-                markHydrationTouched('cloud_sync_enabled');
-                setCloudSettings((prev) => ({ ...prev, cloud_sync_enabled: enabled }));
-              }}
-            />
-          </TabsContent>
+            <TabsContent value="data">
+              <DatabaseSettingsTab
+                isOwner={canManageDatabase}
+                canManageGoogleDrive={canManageGoogleDrive}
+                canManageDropbox={canManageDropbox}
+                masterPinStatus={masterPinStatus}
+                backups={backups}
+                backupsLoading={backupsLoading}
+                backupsHasMore={backupsHasMore}
+                backupsLoadingMore={backupsLoadingMore}
+                backupsLoadMoreError={backupsLoadMoreError}
+                googleDriveStatus={googleDriveStatus}
+                googleDriveDestinations={googleDriveDestinations}
+                googleDriveDestinationsLoading={googleDriveDestinationsLoading}
+                remoteBackups={remoteBackups}
+                remoteBackupsLoading={remoteBackupsLoading}
+                remoteBackupsHasMore={remoteBackupsHasMore}
+                remoteBackupsLoadingMore={remoteBackupsLoadingMore}
+                remoteBackupsLoadMoreError={remoteBackupsLoadMoreError}
+                setGoogleDriveStatus={setGoogleDriveStatus}
+                connectingGoogleDrive={connectingGoogleDrive}
+                disconnectingGoogleDrive={disconnectingGoogleDrive}
+                savingGoogleDrivePrefs={savingGoogleDrivePrefs}
+                managingGoogleDriveDestination={managingGoogleDriveDestination}
+                backingUpGoogleDrive={backingUpGoogleDrive}
+                onFetchBackups={fetchBackups}
+                onLoadMoreBackups={loadMoreBackups}
+                onCreateBackup={handleCreateBackup}
+                onChooseBackupLocation={handleChooseBackupLocation}
+                onRestoreFromHistory={handleRestoreFromHistory}
+                onRestoreFromFile={handleRestoreFromFile}
+                onDeleteBackup={handleDeleteBackup}
+                onConnectGoogleDrive={connectGoogleDrive}
+                onDisconnectGoogleDrive={disconnectGoogleDrive}
+                onCreateGoogleDriveDestination={createGoogleDriveDestination}
+                onSelectGoogleDriveDestination={selectGoogleDriveDestination}
+                onUpdateGoogleDrivePrefs={updateGoogleDrivePrefs}
+                onBackupToGoogleDriveNow={backupToGoogleDriveNow}
+                onFetchRemoteBackups={fetchRemoteGoogleDriveBackups}
+                onLoadMoreRemoteBackups={loadMoreRemoteGoogleDriveBackups}
+                onRestoreRemoteBackup={restoreRemoteGoogleDriveBackup}
+                onRunImport={runImport}
+                onRequestPinGate={setPinGate}
+                onRunHealthCheck={runHealthCheck}
+                onRequestInitializeDb={() => setInitializeDbOpen(true)}
+                confirm={confirm}
+              />
+            </TabsContent>
 
-          <TabsContent value="about">
-            <AboutSettingsTab moreApps={moreApps} moreAppsLoading={moreAppsLoading} />
-          </TabsContent>
+            <TabsContent value="whatsapp">
+              <SettingsTabShell>
+                {!whatsappEnabled ? (
+                  <WhatsAppEnableCard canManage={canManageWhatsapp} />
+                ) : (
+                  <SettingsSectionCard data-setting-section="whatsapp-integration">
+                    <SettingsSectionHeader
+                      title={tWhatsappSettings('enabled')}
+                      description={tWhatsappSettings('enabledHint')}
+                      actions={
+                        canUseWhatsapp ? (
+                          <Button asChild variant="outline" size="sm">
+                            <Link href="/whatsapp">{tWhatsappSettings('openConnection')}</Link>
+                          </Button>
+                        ) : undefined
+                      }
+                    />
+                  </SettingsSectionCard>
+                )}
+              </SettingsTabShell>
+            </TabsContent>
 
-          <TabsContent value="updates">
-            <UpdatesSettingsTab isAdmin={isAdmin} />
-          </TabsContent>
+            <TabsContent value="mobile-access">
+              <MobileAccessSettingsTab
+                canManageMobileAccess={canManageMobileAccess}
+                canManageCloud={canManageCloud}
+                isOwnerRole={currentTenant?.role === 'owner'}
+                cloudStatus={cloudStatus}
+                cloudServicesStopped={cloudServicesStopped}
+                cloudSettings={cloudSettings}
+                registeringCloud={registeringCloud}
+                revflo={revflo}
+                onRegisterCloud={(email) => {
+                  void registerCloud(email);
+                }}
+                onToggleCloudSync={(enabled) => {
+                  markHydrationTouched('cloud_sync_enabled');
+                  setCloudSettings((prev) => ({ ...prev, cloud_sync_enabled: enabled }));
+                }}
+              />
+            </TabsContent>
+
+            <TabsContent value="about">
+              <AboutSettingsTab moreApps={moreApps} moreAppsLoading={moreAppsLoading} />
+            </TabsContent>
+
+            <TabsContent value="updates">
+              <UpdatesSettingsTab isAdmin={isAdmin} />
+            </TabsContent>
+          </SettingsTabErrorBoundary>
         </div>
       </Tabs>
       {ConfirmDialog}

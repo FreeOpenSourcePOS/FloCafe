@@ -107,7 +107,7 @@ export function AppearanceSettingsTab({ isAdmin, tenantId }: AppearanceSettingsT
   useEffect(() => {
     userTouched.current = false;
     syncThemeTenant(tenantId);
-    if (!tenantId) return;
+    if (!tenantId || inFlightSaves.size > 0) return;
     const controller = new AbortController();
     const seqAtFetch = saveSeq.current;
     const fetchTenantId = tenantId;

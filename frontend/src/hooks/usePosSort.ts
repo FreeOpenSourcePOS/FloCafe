@@ -18,6 +18,8 @@ interface TenantPosSortState {
   loaded: boolean;
   categoryEditSeq: number;
   itemEditSeq: number;
+  categoryInFlight: number;
+  itemInFlight: number;
 }
 
 const DEFAULT_POS_SORT_STATE: TenantPosSortState = {
@@ -26,6 +28,8 @@ const DEFAULT_POS_SORT_STATE: TenantPosSortState = {
   loaded: false,
   categoryEditSeq: 0,
   itemEditSeq: 0,
+  categoryInFlight: 0,
+  itemInFlight: 0,
 };
 
 const posSortByTenant = new Map<string, TenantPosSortState>();
@@ -73,6 +77,8 @@ export function usePosSortPreference() {
     const snapshot = getTenantSortState(key);
     const categorySeqAtFetch = snapshot.categoryEditSeq;
     const itemSeqAtFetch = snapshot.itemEditSeq;
+    const categoryInFlightAtFetch = snapshot.categoryInFlight;
+    const itemInFlightAtFetch = snapshot.itemInFlight;
     api
       .get('/settings/pos-sort')
       .then(({ data }) => {
@@ -80,11 +86,17 @@ export function usePosSortPreference() {
         updateTenantSortState(key, (prev) => ({
           ...prev,
           categorySort:
-            prev.categoryEditSeq === categorySeqAtFetch && isPosCategorySort(data?.category_sort)
+            categoryInFlightAtFetch === 0 &&
+            prev.categoryInFlight === 0 &&
+            prev.categoryEditSeq === categorySeqAtFetch &&
+            isPosCategorySort(data?.category_sort)
               ? data.category_sort
               : prev.categorySort,
           itemSort:
-            prev.itemEditSeq === itemSeqAtFetch && isPosItemSort(data?.item_sort)
+            itemInFlightAtFetch === 0 &&
+            prev.itemInFlight === 0 &&
+            prev.itemEditSeq === itemSeqAtFetch &&
+            isPosItemSort(data?.item_sort)
               ? data.item_sort
               : prev.itemSort,
           loaded: true,
@@ -109,7 +121,12 @@ export function usePosSortPreference() {
         let editSeq = 0;
         updateTenantSortState(key, (prev) => {
           editSeq = prev.categoryEditSeq + 1;
-          return { ...prev, categorySort: value as PosCategorySort, categoryEditSeq: editSeq };
+          return {
+            ...prev,
+            categorySort: value as PosCategorySort,
+            categoryEditSeq: editSeq,
+            categoryInFlight: prev.categoryInFlight + 1,
+          };
         });
         try {
           await api.put(`/settings/${keyName}`, { value });
@@ -118,6 +135,11 @@ export function usePosSortPreference() {
             prev.categoryEditSeq === editSeq ? { ...prev, categorySort: previousCategory } : prev,
           );
           toast.error(t('saveFailed'));
+        } finally {
+          updateTenantSortState(key, (prev) => ({
+            ...prev,
+            categoryInFlight: Math.max(0, prev.categoryInFlight - 1),
+          }));
         }
         return;
       }
@@ -125,7 +147,12 @@ export function usePosSortPreference() {
       let editSeq = 0;
       updateTenantSortState(key, (prev) => {
         editSeq = prev.itemEditSeq + 1;
-        return { ...prev, itemSort: value as PosItemSort, itemEditSeq: editSeq };
+        return {
+          ...prev,
+          itemSort: value as PosItemSort,
+          itemEditSeq: editSeq,
+          itemInFlight: prev.itemInFlight + 1,
+        };
       });
       try {
         await api.put(`/settings/${keyName}`, { value });
@@ -134,6 +161,11 @@ export function usePosSortPreference() {
           prev.itemEditSeq === editSeq ? { ...prev, itemSort: previousItem } : prev,
         );
         toast.error(t('saveFailed'));
+      } finally {
+        updateTenantSortState(key, (prev) => ({
+          ...prev,
+          itemInFlight: Math.max(0, prev.itemInFlight - 1),
+        }));
       }
     },
     [key, t],

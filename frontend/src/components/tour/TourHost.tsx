@@ -32,6 +32,7 @@ import type { TourMode, TourStep } from '@/lib/tour/types';
 
 const TARGET_WAIT_MS = 3000;
 const OPTIONAL_TARGET_WAIT_MS = 1000;
+const LAZY_PANEL_MAX_WAIT_MS = 30_000;
 const SPOTLIGHT_PADDING = 6;
 const POPOVER_ROOM = 220;
 const POPOVER_WIDTH = 320;
@@ -325,12 +326,13 @@ export function TourHost() {
       check: () => T | false | undefined,
       wait = TARGET_WAIT_MS,
     ): Promise<T | undefined> => {
-      let started = Date.now();
+      const firstStarted = Date.now();
+      let started = firstStarted;
       for (;;) {
         if (cancelled) return undefined;
         const found = check();
         if (found) return found;
-        if (isLazyPanelLoading()) {
+        if (isLazyPanelLoading() && Date.now() - firstStarted < LAZY_PANEL_MAX_WAIT_MS) {
           started = Date.now();
         } else if (Date.now() - started > wait) {
           return undefined;

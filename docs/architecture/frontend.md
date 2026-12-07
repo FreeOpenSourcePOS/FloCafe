@@ -227,7 +227,9 @@ imported so opening `/settings` renders the default Store Details tab without an
 round-trip. Every other tab panel and modal dialog under `components/settings/` loads lazily via
 `next/dynamic` with `ssr: false` (compatible with the `output: 'export'` desktop build), using
 [`SettingsTabSkeleton`](../../frontend/src/components/settings/SettingsTabSkeleton.tsx) at the
-shared `max-w-5xl` shell width while a tab chunk loads.
+shared `max-w-5xl` shell width while a tab chunk loads and
+[`SettingsTabErrorBoundary`](../../frontend/src/components/settings/SettingsTabErrorBoundary.tsx)
+to isolate tab chunk or render failures without unmounting unsaved edits on the Settings page.
 
 Inactive Radix `TabsContent` panels do not mount their children, so heavy tab bundles stay unloaded
 until selected or deep-linked via `?tab=`. The `receipts-printers` tab keeps `forceMount` so
@@ -874,8 +876,9 @@ frontend/src/
 │   │   PermissionAuditLog, PermissionMatrix, PosWorkflowSettingsTab,
 │   │   PrintersSettingsTab, PrivacySettingsTab, QrMenuSettingsTab,
 │   │   SecureNetworkCard, ServerAppSettingsTab, SettingsSectionCard,
-│   │   SettingsTabShell, SettingsTabSkeleton, SoundsSettingsTab,
-│   │   TaxConfigurationPanel, Toggle, UpdatesSettingsTab, WhatsAppEnableCard
+│   │   SettingsTabErrorBoundary, SettingsTabShell, SettingsTabSkeleton,
+│   │   SoundsSettingsTab, TaxConfigurationPanel, Toggle, UpdatesSettingsTab,
+│   │   WhatsAppEnableCard
 │   ├── support/                The support hub: SupportTicketForm, DiagnosticsPanel; Support FloCafe (donation button, dialog, cards)
 │   ├── tables/                 Floorplan editor, table move modal, table turnover badge
 │   ├── ui/                     shadcn/ui primitives

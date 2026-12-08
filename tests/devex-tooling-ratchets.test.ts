@@ -956,14 +956,59 @@ try {
   assert.match(unindexedI18n.errors[0], /i18n\/README\.es\.md is not linked from docs\/README\.md/);
 
   writeFile(docsFixture, 'docs/images/ok.webp', 'webp');
+  writeFile(docsFixture, 'docs/images/my file,1.webp', 'webp');
   writeFile(
     docsFixture,
     'docs/i18n/README.es.md',
-    '<p><a href="../../README.md">English</a></p>\n<img src="../../docs/images/ok.webp" alt="ok">\n```\n<img src="../../docs/ignored-in-fence.webp">\n```\n',
+    [
+      '<p><a href="../../README.md">English</a></p>',
+      '<img src="../../docs/images/ok.webp" alt="ok">',
+      '<img src="data:image/png;base64,iVBORw0KGgo=" alt="inline">',
+      '<a href="https://example.com/report?tags=pos,kds">External</a>',
+      '<img src="../../docs/images/my file,1.webp" alt="space-and-comma">',
+      '<source srcset="https://cdn.example.com/w_400,h_300/a.png 1x, ../../docs/images/ok.webp 2x">',
+      '```',
+      '<img src="../../docs/ignored-in-fence.webp">',
+      '```',
+      'See [wrapped',
+      'link](../../README.md).',
+      '',
+    ].join('\n'),
   );
   writeFile(docsFixture, 'docs/README.md', '# Docs\n\n- [ES](i18n/README.es.md)\n');
   assert.equal(checkDocs.checkLinks(docsFixture).errors.length, 0);
   assert.equal(checkDocs.checkIndex(docsFixture).errors.length, 0);
+
+  writeFile(
+    docsFixture,
+    'docs/i18n/README.es.md',
+    [
+      '```',
+      '[ignored](missing-in-fence.md)',
+      '```',
+      'See [broken',
+      'wrapped link](../../docs/missing-wrapped.md).',
+      '<source srcset="../../docs/images/ok.webp 1x, ../../docs/images/missing-2x.webp 2x">',
+      '',
+    ].join('\n'),
+  );
+  const wrappedAndSrcsetErrors = checkDocs.checkLinks(docsFixture);
+  assert.equal(wrappedAndSrcsetErrors.errors.length, 2);
+  assert.match(
+    wrappedAndSrcsetErrors.errors[0],
+    /docs\/i18n\/README\.es\.md:4 -> \.\.\/\.\.\/docs\/missing-wrapped\.md/,
+  );
+  assert.match(
+    wrappedAndSrcsetErrors.errors[1],
+    /docs\/i18n\/README\.es\.md:6 -> \.\.\/\.\.\/docs\/images\/missing-2x\.webp/,
+  );
+
+  writeFile(
+    docsFixture,
+    'docs/i18n/README.es.md',
+    '<p><a href="../../README.md">English</a></p>\n<img src="../../docs/images/ok.webp" alt="ok">\n',
+  );
+  assert.equal(checkDocs.checkLinks(docsFixture).errors.length, 0);
 
   writeFile(docsFixture, 'README.fr.md', '# Root localized README\n');
   const rootLocalizedFail = checkDocs.checkIndex(docsFixture);

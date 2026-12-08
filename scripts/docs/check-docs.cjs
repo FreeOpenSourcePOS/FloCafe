@@ -195,11 +195,31 @@ function proseLines(file) {
 }
 
 const LINK_RE = /\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
-const HTML_ATTR_RE = /\b(?:href|src|srcset)\s*=\s*(?:"([^"]+)"|'([^']+)')/gi;
+const HTML_ATTR_RE = /\b(href|src|srcset)\s*=\s*(?:"([^"]+)"|'([^']+)')/gi;
 const ROOT_LOCALIZED_README_RE = /^README\..+\.md$/i;
 
 function isExternal(target) {
   return /^(https?:|mailto:|tel:|data:|#|\/)/i.test(target);
+}
+
+function srcsetTargets(value) {
+  const targets = [];
+  let i = 0;
+  while (i < value.length) {
+    while (i < value.length && /[\s,]/.test(value[i])) i += 1;
+    if (i >= value.length) break;
+    const start = i;
+    while (i < value.length && !/\s/.test(value[i])) i += 1;
+    let url = value.slice(start, i);
+    if (url.endsWith(',')) {
+      url = url.replace(/,+$/, '');
+    } else {
+      while (i < value.length && value[i] !== ',') i += 1;
+      if (i < value.length && value[i] === ',') i += 1;
+    }
+    if (url) targets.push(url);
+  }
+  return targets;
 }
 
 function checkLinks(rootDir = ROOT) {
@@ -220,23 +240,23 @@ function checkLinks(rootDir = ROOT) {
   }
 
   for (const file of checkedFiles(rootDir)) {
-    const entries = proseLines(file);
-    for (const entry of entries) {
-      if (!entry.text) continue;
-      let match;
-      LINK_RE.lastIndex = 0;
-      while ((match = LINK_RE.exec(entry.text)) !== null) {
-        validateTarget(file, entry.line, match[1]);
-      }
-      HTML_ATTR_RE.lastIndex = 0;
-      while ((match = HTML_ATTR_RE.exec(entry.text)) !== null) {
-        const value = (match[1] ?? match[2] ?? '').trim();
-        const candidates = value.includes(',')
-          ? value.split(',').map((part) => part.trim().split(/\s+/)[0])
-          : [value.split(/\s+/)[0]];
-        for (const candidate of candidates) {
-          validateTarget(file, entry.line, candidate);
-        }
+    const proseText = proseLines(file)
+      .map((entry) => entry.text)
+      .join('\n');
+    let match;
+    LINK_RE.lastIndex = 0;
+    while ((match = LINK_RE.exec(proseText)) !== null) {
+      const line = proseText.slice(0, match.index).split('\n').length;
+      validateTarget(file, line, match[1]);
+    }
+    HTML_ATTR_RE.lastIndex = 0;
+    while ((match = HTML_ATTR_RE.exec(proseText)) !== null) {
+      const line = proseText.slice(0, match.index).split('\n').length;
+      const attr = match[1].toLowerCase();
+      const value = (match[2] ?? match[3] ?? '').trim();
+      const candidates = attr === 'srcset' ? srcsetTargets(value) : [value];
+      for (const candidate of candidates) {
+        validateTarget(file, line, candidate);
       }
     }
   }

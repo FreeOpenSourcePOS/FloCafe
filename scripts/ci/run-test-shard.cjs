@@ -24,7 +24,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
-// Measured post-Phase-1 durations (seconds) for the heaviest suites so shards stay balanced.
+// Measured durations (seconds) for the heaviest suites so shards stay balanced.
 // Unlisted or newly added suites receive DEFAULT_SUITE_WEIGHT automatically.
 const DEFAULT_SUITE_WEIGHT = 1.0;
 const SHARD_ZERO_PRETEST_OVERHEAD = 8;

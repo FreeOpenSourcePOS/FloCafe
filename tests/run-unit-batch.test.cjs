@@ -158,6 +158,43 @@ try {
   });
   assert.equal(failRes.status, 1, 'Expected failing assertion inside batch to exit 1');
   assert.match(failRes.stderr, /deliberate batch failure/);
+
+  const assertionsPath = path.join(repoRoot, 'tests/helpers/assertions.ts');
+  const countingFail = path.join(tmpDir, 'counting-fail.test.ts');
+  fs.writeFileSync(
+    countingFail,
+    `import { assert } from ${JSON.stringify(assertionsPath)};\nassert(false, 'deliberate counting failure');\n`,
+  );
+  const countingFailRes = spawnSync(process.execPath, [batchScript, cleanA, countingFail], {
+    cwd: repoRoot,
+    encoding: 'utf8',
+  });
+  assert.equal(
+    countingFailRes.status,
+    1,
+    'Expected non-throwing counting assertion failure via tests/helpers/assertions.ts to exit 1',
+  );
+  assert.match(countingFailRes.stderr, /deliberate counting failure/);
+  assert.match(countingFailRes.stderr, /counting assertion\(s\) failed/);
+
+  const asyncNodeTestFail = path.join(tmpDir, 'async-node-test-fail.test.ts');
+  fs.writeFileSync(
+    asyncNodeTestFail,
+    "import test from 'node:test';\ntest('deliberate rejected async case', async () => {\n  await Promise.resolve();\n  throw new Error('deliberate async node:test rejection');\n});\n",
+  );
+  const asyncFailRes = spawnSync(process.execPath, [batchScript, cleanA, asyncNodeTestFail], {
+    cwd: repoRoot,
+    encoding: 'utf8',
+  });
+  assert.equal(
+    asyncFailRes.status,
+    1,
+    'Expected rejected async node:test case inside batch to exit 1',
+  );
+  assert.match(
+    `${asyncFailRes.stdout}\n${asyncFailRes.stderr}`,
+    /deliberate async node:test rejection/,
+  );
 } finally {
   fs.rmSync(tmpDir, { recursive: true, force: true });
 }

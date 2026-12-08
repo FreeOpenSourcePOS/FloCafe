@@ -170,6 +170,9 @@ export async function generaDte(
     (r as Record<string, unknown>).NumeroAutorizacion
   ) {
     const o = r as Record<string, unknown>;
+    if (o.Referencia !== undefined && str(o.Referencia).trim() !== referenciaOf(doc)) {
+      return { kind: 'unavailable', message: 'Ainnova answered for a different document' };
+    }
     return {
       kind: 'ok',
       value: {

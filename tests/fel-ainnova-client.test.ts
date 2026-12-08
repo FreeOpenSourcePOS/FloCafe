@@ -127,6 +127,21 @@ async function main(): Promise<void> {
     '200 Resultado object is ok',
   );
 
+  const answerFor = async (referencia: string) => {
+    respond = (res) => json(res, { Resultado: { ...okBody.Resultado, Referencia: referencia } });
+    return generaDte(url, auth, header, doc, 2000);
+  };
+  assertEqualOrThrow(
+    (await answerFor(' FC-abc12345-7-0 ')).kind,
+    'ok',
+    'an answer for the Referencia sent is ok',
+  );
+  assertEqualOrThrow(
+    JSON.stringify(await answerFor('FC-abc12345-8-0')),
+    JSON.stringify({ kind: 'unavailable', message: 'Ainnova answered for a different document' }),
+    "another document's answer is never taken as this one's certification",
+  );
+
   respond = (res) => json(res, { Resultado: '\n82-ERROR CALCULO DE IMPORTE BRUTO INCORRECTO\n' });
   const rej = await generaDte(url, auth, header, doc, 2000);
   assertOrThrow(rej.kind === 'rejected', 'error string is rejected');

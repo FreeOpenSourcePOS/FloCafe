@@ -45,7 +45,8 @@ Non-secret settings live in `settings` under `fel_*` keys, including `fel_instal
 eight-character identifier generated once. `referencia` is
 `FC-<installation id>-<bill id>-<sequence>` and never exceeds 40 characters. Ainnova treats
 `Referencia` as an idempotency key per issuer, so resending a document with the same `referencia`
-returns the existing certification instead of issuing a second invoice.
+returns the existing certification instead of issuing a second invoice. A certification whose answer
+carries a different `Referencia` is not recorded: the document stays `pending` and is retried.
 
 `sequence` is `0` for the first document of a bill and increments for each reissue. The current
 document of a bill is the row with the highest `sequence`.

@@ -316,7 +316,7 @@ export function CashCloseModal({
                             })}
                           </p>
                           {(xReport.openShifts?.length ?? 0) > 1 && (
-                            <ul className="list-disc ps-4 pt-1 text-xs text-amber-800">
+                            <ul className="list-disc ps-4 pt-1 text-xs text-amber-800 dark:text-amber-200/80">
                               {xReport.openShifts?.map((s) => (
                                 <li key={s.id}>
                                   #{s.id} - {s.opened_by_name}
@@ -468,7 +468,9 @@ export function CashCloseModal({
                     className="w-full px-3 py-2 text-sm border border-border rounded-lg bg-background text-foreground outline-none focus:ring-2 focus:ring-brand/30"
                   />
                   {xReport.priorBusinessDate === null && (
-                    <p className="text-xs text-amber-700 mt-1">{t('noPriorCloseHint')}</p>
+                    <p className="text-xs text-amber-700 dark:text-amber-300 mt-1">
+                      {t('noPriorCloseHint')}
+                    </p>
                   )}
                 </div>
                 <div>

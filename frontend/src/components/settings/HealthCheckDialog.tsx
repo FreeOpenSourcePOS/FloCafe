@@ -110,7 +110,7 @@ export function HealthCheckDialog({
           {reviewFindings.length > 0 && (
             <div>
               <div className="flex items-center gap-2 mb-2">
-                <AlertTriangle size={16} className="text-amber-600" />
+                <AlertTriangle size={16} className="text-amber-600 dark:text-amber-400" />
                 <h3 className="font-medium text-foreground">
                   {t('healthCheckReviewHeader', { count: reviewFindings.length })}
                 </h3>

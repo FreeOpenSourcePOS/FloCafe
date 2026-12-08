@@ -141,7 +141,7 @@ export function ShiftCloseModal({ model }: { model: CashSessionModel }) {
                     </div>
                   </div>
                   {unpaidInShiftSample.length > 0 && (
-                    <ul className="space-y-1 border-t border-amber-200 pt-2 text-xs text-amber-900">
+                    <ul className="space-y-1 border-t border-amber-200 dark:border-amber-500/25 pt-2 text-xs text-amber-900 dark:text-amber-200">
                       {unpaidInShiftSample.map((item) => (
                         <li key={item.bill_id} className="flex items-center justify-between">
                           <span>#{item.order_number || item.bill_number}</span>
@@ -151,7 +151,7 @@ export function ShiftCloseModal({ model }: { model: CashSessionModel }) {
                         </li>
                       ))}
                       {unpaidInShiftCount > unpaidInShiftSample.length && (
-                        <li className="text-amber-800">
+                        <li className="text-amber-800 dark:text-amber-200/80">
                           {tPos('shiftCloseUnpaidMoreCount', {
                             count: unpaidInShiftCount - unpaidInShiftSample.length,
                           })}

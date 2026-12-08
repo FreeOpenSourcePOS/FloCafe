@@ -269,6 +269,16 @@ function ReserveModal({ table, onClose, onDone }: ReserveModalProps) {
   );
 }
 
+const ORDER_CARD_CLASS = 'bg-muted/60 dark:bg-muted/45 rounded-xl p-3';
+const ORDER_STATUS_COLORS: Record<string, string> = {
+  pending: 'bg-yellow-100 dark:bg-amber-500/15 text-yellow-700 dark:text-amber-300',
+  preparing: 'bg-blue-100 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300',
+  ready: 'bg-green-100 dark:bg-emerald-500/15 text-green-700 dark:text-emerald-300',
+  served: 'bg-purple-100 dark:bg-purple-500/15 text-purple-700 dark:text-purple-300',
+};
+const orderStatusBadgeClass = (s: string) =>
+  `text-xs px-2 py-0.5 rounded-full ${ORDER_STATUS_COLORS[s] ?? 'bg-muted text-muted-foreground'}`;
+
 const itemStatusColors: Record<string, { bg: string; text: string; dot: string }> = {
   pending: {
     bg: 'bg-yellow-50 dark:bg-amber-500/12',
@@ -1057,10 +1067,7 @@ export default function TablesPage() {
                                     activeItems.length - visibleItems.length,
                                   );
                                   return (
-                                    <div
-                                      key={order.id}
-                                      className="bg-muted/60 dark:bg-muted/45 rounded-xl p-3"
-                                    >
+                                    <div key={order.id} className={ORDER_CARD_CLASS}>
                                       <div className="flex items-center justify-between gap-2 mb-1.5">
                                         <div className="flex items-center gap-1.5 min-w-0">
                                           <span className="text-sm font-semibold text-foreground">
@@ -1076,19 +1083,7 @@ export default function TablesPage() {
                                           <span className="text-xs font-semibold text-foreground">
                                             <Ltr>{fmt(Number(order.total || 0))}</Ltr>
                                           </span>
-                                          <span
-                                            className={`text-xs px-2 py-0.5 rounded-full ${
-                                              order.status === 'pending'
-                                                ? 'bg-yellow-100 dark:bg-amber-500/15 text-yellow-700 dark:text-amber-300'
-                                                : order.status === 'preparing'
-                                                  ? 'bg-blue-100 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300'
-                                                  : order.status === 'ready'
-                                                    ? 'bg-green-100 dark:bg-emerald-500/15 text-green-700 dark:text-emerald-300'
-                                                    : order.status === 'served'
-                                                      ? 'bg-purple-100 dark:bg-purple-500/15 text-purple-700 dark:text-purple-300'
-                                                      : 'bg-muted text-muted-foreground'
-                                            }`}
-                                          >
+                                          <span className={orderStatusBadgeClass(order.status)}>
                                             {tOrders(ORDER_STATUS_LABEL_KEYS[order.status])}
                                           </span>
                                         </div>

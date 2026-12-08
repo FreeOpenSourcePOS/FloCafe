@@ -46,6 +46,11 @@ const SELECTABLE_LANGUAGES: Language[] = (Object.keys(LANGUAGES) as Language[]).
   (lang) => LANGUAGES[lang].selectable,
 );
 
+const printerCardClass = (isDefault: number): string =>
+  isDefault
+    ? 'flex items-center gap-3 rounded-xl border p-4 border-brand bg-brand/5 dark:border-indigo-400/40 dark:bg-brand-light/45'
+    : 'flex items-center gap-3 rounded-xl border p-4 border-border';
+
 export type HwPrinter = {
   id: string;
   name: string;
@@ -632,14 +637,7 @@ export function PrintersSettingsTab({
         )}
         <div className="space-y-3">
           {hwPrinters.map((p) => (
-            <div
-              key={p.id}
-              className={`flex items-center gap-3 rounded-xl border p-4 ${
-                p.is_default
-                  ? 'border-brand bg-brand/5 dark:border-indigo-400/40 dark:bg-brand-light/45'
-                  : 'border-border'
-              }`}
-            >
+            <div key={p.id} className={printerCardClass(p.is_default)}>
               <div className="w-9 h-9 rounded-lg flex items-center justify-center bg-muted shrink-0">
                 {p.connection_type === 'network' ? (
                   <Wifi size={18} className="text-muted-foreground" />

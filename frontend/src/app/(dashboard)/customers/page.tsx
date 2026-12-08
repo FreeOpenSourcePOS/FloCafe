@@ -251,7 +251,7 @@ export default function CustomersPage() {
               <button
                 onClick={() => router.push('/customers')}
                 aria-label={tCommon('clear')}
-                className="ms-1 text-red-500 hover:text-red-700"
+                className="ms-1 text-red-500 hover:text-red-700 dark:text-red-300 dark:hover:text-red-200"
               >
                 <X size={12} />
               </button>

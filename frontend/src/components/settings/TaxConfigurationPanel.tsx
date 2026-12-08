@@ -227,13 +227,10 @@ function apiMessage(error: unknown, fallback: string): string {
   return apiErrorText(error, fallback, apiErrorT);
 }
 
-function taxModeSegmentClass(active: boolean): string {
-  return `px-3 py-1.5 text-sm font-medium rounded-lg transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-    active
-      ? 'bg-card dark:bg-secondary dark:ring-1 dark:ring-white/8 text-foreground shadow-sm'
-      : 'text-muted-foreground hover:text-foreground'
-  }`;
-}
+const taxModeSegmentClass = (active: boolean): string =>
+  active
+    ? 'px-3 py-1.5 text-sm font-medium rounded-lg transition-colors disabled:cursor-not-allowed disabled:opacity-40 bg-card dark:bg-secondary dark:ring-1 dark:ring-white/8 text-foreground shadow-sm'
+    : 'px-3 py-1.5 text-sm font-medium rounded-lg transition-colors disabled:cursor-not-allowed disabled:opacity-40 text-muted-foreground hover:text-foreground';
 
 function categoryIdOf(override: TaxOverride): string {
   return override.value?.categoryId || '';

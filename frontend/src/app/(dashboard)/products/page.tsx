@@ -3138,8 +3138,8 @@ export default function ProductsPage() {
               {csvResult && (
                 <div className="rounded-xl border border-border overflow-hidden">
                   <div className="flex items-center gap-2 px-4 py-3 bg-green-50 dark:bg-emerald-950/35 border-b border-border">
-                    <CheckCircle size={15} className="text-green-600" />
-                    <span className="text-sm font-medium text-green-800">
+                    <CheckCircle size={15} className="text-green-600 dark:text-emerald-400" />
+                    <span className="text-sm font-medium text-green-800 dark:text-emerald-200">
                       {t('importComplete')}
                     </span>
                   </div>
@@ -3193,14 +3193,14 @@ export default function ProductsPage() {
                     (csvResult.warnings as string[]).length > 0 && (
                       <div className="px-4 py-3 border-t border-border bg-amber-50 dark:bg-amber-950/35">
                         <div className="flex items-center gap-2 mb-2">
-                          <AlertCircle size={14} className="text-amber-500" />
-                          <span className="text-xs font-medium text-amber-700">
+                          <AlertCircle size={14} className="text-amber-500 dark:text-amber-400" />
+                          <span className="text-xs font-medium text-amber-700 dark:text-amber-300">
                             {t('csvMissingFields')}
                           </span>
                         </div>
                         <ul className="space-y-1">
                           {(csvResult.warnings as string[]).map((w, i) => (
-                            <li key={i} className="text-xs text-amber-800">
+                            <li key={i} className="text-xs text-amber-800 dark:text-amber-200">
                               {w}
                             </li>
                           ))}
@@ -3218,8 +3218,8 @@ export default function ProductsPage() {
                     (csvResult.errors as string[]).length > 0 && (
                       <div className="px-4 py-3 border-t border-border">
                         <div className="flex items-center gap-2 mb-2">
-                          <AlertCircle size={14} className="text-red-500" />
-                          <span className="text-xs font-medium text-red-700">
+                          <AlertCircle size={14} className="text-red-500 dark:text-red-400" />
+                          <span className="text-xs font-medium text-red-700 dark:text-red-300">
                             {t('csvSkippedErrors')}
                           </span>
                         </div>

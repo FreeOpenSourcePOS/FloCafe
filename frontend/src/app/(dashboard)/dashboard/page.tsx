@@ -663,8 +663,7 @@ export default function DashboardPage() {
             label: t('netCollections'),
             value: fmtFinancial(financialSummary?.netCollected ?? 0),
             icon: Banknote,
-            color:
-              'border-emerald-200 bg-emerald-50/80 dark:border-border dark:bg-card dark:hover:border-foreground/15',
+            color: 'border-emerald-200 bg-emerald-50/80',
             iconBg: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
             href: '/orders',
           },
@@ -672,8 +671,7 @@ export default function DashboardPage() {
             label: t('grossCollections'),
             value: fmtFinancial(financialSummary?.grossCollected ?? 0),
             icon: TrendingUp,
-            color:
-              'border-blue-200 bg-blue-50/80 dark:border-border dark:bg-card dark:hover:border-foreground/15',
+            color: 'border-blue-200 bg-blue-50/80',
             iconBg: 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300',
             href: '/orders',
           },
@@ -681,8 +679,7 @@ export default function DashboardPage() {
             label: t('billsCollected'),
             value: numFinancial(financialSummary?.billCount ?? 0),
             icon: ReceiptText,
-            color:
-              'border-violet-200 bg-violet-50/80 dark:border-border dark:bg-card dark:hover:border-foreground/15',
+            color: 'border-violet-200 bg-violet-50/80',
             iconBg: 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300',
             href: '/orders',
           },
@@ -690,8 +687,7 @@ export default function DashboardPage() {
             label: t('refunds'),
             value: fmtFinancial(financialSummary?.refunded ?? 0),
             icon: RotateCcw,
-            color:
-              'border-red-200 bg-red-50/80 dark:border-border dark:bg-card dark:hover:border-foreground/15',
+            color: 'border-red-200 bg-red-50/80',
             iconBg: 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300',
             href: '/orders',
           },
@@ -703,8 +699,7 @@ export default function DashboardPage() {
               value: fmtFinancial(financialSummary?.netCollected ?? 0),
               comparison: salesComparison,
               icon: Banknote,
-              color:
-                'border-emerald-200 bg-emerald-50/80 dark:border-border dark:bg-card dark:hover:border-foreground/15',
+              color: 'border-emerald-200 bg-emerald-50/80',
               iconBg:
                 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
               href: '/orders',
@@ -714,8 +709,7 @@ export default function DashboardPage() {
               value: stats?.runningOrders ?? 0,
               meta: t('liveNow'),
               icon: ChefHat,
-              color:
-                'border-blue-200 bg-blue-50/80 dark:border-border dark:bg-card dark:hover:border-foreground/15',
+              color: 'border-blue-200 bg-blue-50/80',
               iconBg: 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300',
               href: '/orders',
             },
@@ -724,8 +718,7 @@ export default function DashboardPage() {
               value: stats?.pendingOrders ?? 0,
               meta: t('liveNow'),
               icon: Clock,
-              color:
-                'border-amber-200 bg-amber-50/80 dark:border-border dark:bg-card dark:hover:border-foreground/15',
+              color: 'border-amber-200 bg-amber-50/80',
               iconBg: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
               href: '/orders',
             },
@@ -734,8 +727,7 @@ export default function DashboardPage() {
               value: stats?.tablesOccupied ?? 0,
               meta: t('liveNow'),
               icon: LayoutGrid,
-              color:
-                'border-violet-200 bg-violet-50/80 dark:border-border dark:bg-card dark:hover:border-foreground/15',
+              color: 'border-violet-200 bg-violet-50/80',
               iconBg: 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300',
               href: '/tables',
             },
@@ -746,8 +738,7 @@ export default function DashboardPage() {
               value: fmtFinancial(financialSummary?.netCollected ?? 0),
               comparison: salesComparison,
               icon: Banknote,
-              color:
-                'border-emerald-200 bg-emerald-50/80 dark:border-border dark:bg-card dark:hover:border-foreground/15',
+              color: 'border-emerald-200 bg-emerald-50/80',
               iconBg:
                 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
               href: '/orders',
@@ -756,8 +747,7 @@ export default function DashboardPage() {
               label: t('orders'),
               value: daySummary?.orders.count ?? 0,
               icon: ClipboardList,
-              color:
-                'border-blue-200 bg-blue-50/80 dark:border-border dark:bg-card dark:hover:border-foreground/15',
+              color: 'border-blue-200 bg-blue-50/80',
               iconBg: 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300',
               href: '/orders',
             },
@@ -765,8 +755,7 @@ export default function DashboardPage() {
               label: t('newCustomers'),
               value: daySummary?.customers.new ?? 0,
               icon: Trophy,
-              color:
-                'border-amber-200 bg-amber-50/80 dark:border-border dark:bg-card dark:hover:border-foreground/15',
+              color: 'border-amber-200 bg-amber-50/80',
               iconBg: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
               href: '/customers',
             },
@@ -774,8 +763,7 @@ export default function DashboardPage() {
               label: t('billsCollected'),
               value: numFinancial(financialSummary?.billCount ?? 0),
               icon: ReceiptText,
-              color:
-                'border-violet-200 bg-violet-50/80 dark:border-border dark:bg-card dark:hover:border-foreground/15',
+              color: 'border-violet-200 bg-violet-50/80',
               iconBg: 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300',
               href: '/orders',
             },
@@ -1007,7 +995,7 @@ export default function DashboardPage() {
               <Link
                 key={tile.label}
                 href={tile.href}
-                className={`group rounded-2xl border p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md ${tile.color}`}
+                className={`group rounded-2xl border p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md ${tile.color} dark:border-border dark:bg-card dark:hover:border-foreground/15`}
               >
                 <div className="flex items-start justify-between gap-3">
                   <span className="text-sm font-medium text-muted-foreground">{tile.label}</span>

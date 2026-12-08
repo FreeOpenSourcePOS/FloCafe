@@ -26,6 +26,7 @@ export interface ServicesPillState {
   status: 'healthy' | 'warn' | 'fail' | 'unknown';
   degradedCount: number;
   lanAttention: boolean;
+  lanSeverity: 'warn' | 'fail' | null;
   connectedCompanions: number;
   services: StoreDoctorServiceStatus[];
 }
@@ -144,6 +145,15 @@ export function mergeRuntimeServicesWithElectron(
   ];
 }
 
+function resolveLanSeverity(
+  att: StoreDoctorRuntimeSummary['attention'] | undefined,
+): 'warn' | 'fail' | null {
+  if (!att) return null;
+  if (att.lanTlsSeverity === 'fail') return 'fail';
+  if (att.lanTlsSeverity === 'warn' || att.lanTlsAttention || att.lanIpChanged) return 'warn';
+  return null;
+}
+
 /**
  * Pure derivation of the compact Status Bar right-rail pills.
  * Returns `attentionPill: null` whenever offline mode, backups, and enabled integrations are clean.
@@ -158,14 +168,13 @@ export function deriveStatusBarHealthPills(
     (sum, svc) => sum + (svc.enabled && svc.connectedClients ? svc.connectedClients : 0),
     0,
   );
-  const lanAttention = Boolean(
-    summary?.attention.lanTlsAttention || summary?.attention.lanIpChanged,
-  );
+  const lanSeverity = resolveLanSeverity(summary?.attention);
+  const lanAttention = lanSeverity !== null;
 
   let serviceStatus: ServicesPillState['status'] = 'unknown';
   if (services.length > 0) {
-    if (degradedCount > 0) serviceStatus = 'fail';
-    else if (lanAttention) serviceStatus = 'warn';
+    if (degradedCount > 0 || lanSeverity === 'fail') serviceStatus = 'fail';
+    else if (lanSeverity === 'warn') serviceStatus = 'warn';
     else serviceStatus = 'healthy';
   }
 
@@ -219,6 +228,7 @@ export function deriveStatusBarHealthPills(
       status: serviceStatus,
       degradedCount,
       lanAttention,
+      lanSeverity,
       connectedCompanions,
       services,
     },
@@ -263,7 +273,17 @@ export function deriveAttentionStripCandidates(input: {
     });
   }
 
-  if (att?.lanIpChanged) {
+  const lanSeverity = resolveLanSeverity(att);
+  if (lanSeverity === 'fail') {
+    candidates.push({
+      id: 'lan_tls_attention',
+      dismissKey: 'lan_tls_attention:fail',
+      severity: 'fail',
+      priority: 80,
+      actionKind: 'doctor',
+      target: '/settings?tab=server-app',
+    });
+  } else if (att?.lanIpChanged) {
     candidates.push({
       id: 'lan_ip_changed',
       dismissKey: 'lan_ip_changed',
@@ -273,11 +293,10 @@ export function deriveAttentionStripCandidates(input: {
       target: '/settings?tab=server-app',
     });
   } else if (att?.lanTlsAttention) {
-    const severity: 'warn' | 'fail' = att.lanTlsSeverity === 'fail' ? 'fail' : 'warn';
     candidates.push({
       id: 'lan_tls_attention',
-      dismissKey: `lan_tls_attention:${severity}`,
-      severity,
+      dismissKey: 'lan_tls_attention:warn',
+      severity: 'warn',
       priority: 75,
       actionKind: 'doctor',
       target: '/settings?tab=server-app',

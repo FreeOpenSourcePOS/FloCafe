@@ -152,10 +152,18 @@ async function run() {
     assert.equal(degraded.servicesPill.services[1].port, 3022);
     assert.equal(degraded.servicesPill.services[2].connectedClients, 4);
 
-    // 3. Status Bar LAN TLS warning pill state
+    // 3. Status Bar LAN TLS warning and failure pill states
     const lanWarn = deriveStatusBarHealthPills(makeSummary({}, { lanIpChanged: true }));
     assert.equal(lanWarn.servicesPill.status, 'warn');
     assert.equal(lanWarn.servicesPill.lanAttention, true);
+    assert.equal(lanWarn.servicesPill.lanSeverity, 'warn');
+
+    const lanFail = deriveStatusBarHealthPills(
+      makeSummary({}, { lanTlsAttention: true, lanTlsSeverity: 'fail' }),
+    );
+    assert.equal(lanFail.servicesPill.status, 'fail');
+    assert.equal(lanFail.servicesPill.lanAttention, true);
+    assert.equal(lanFail.servicesPill.lanSeverity, 'fail');
 
     // 4. Status Bar right-rail attention pill priority: backup_failed > offline > integration fail > backup_overdue
     const offlinePill = deriveStatusBarHealthPills(
@@ -363,6 +371,17 @@ async function run() {
     assert.equal(lanFailCandidate?.severity, 'fail');
     assert.equal(lanFailCandidate?.dismissKey, 'lan_tls_attention:fail');
 
+    const lanIpAndFailCandidates = deriveAttentionStripCandidates({
+      summary: makeSummary(
+        { overallStatus: 'fail' },
+        { lanIpChanged: true, lanTlsAttention: true, lanTlsSeverity: 'fail' },
+      ),
+      invalidPhonesCount: 0,
+    });
+    assert.equal(lanIpAndFailCandidates[0]?.id, 'lan_tls_attention');
+    assert.equal(lanIpAndFailCandidates[0]?.severity, 'fail');
+    assert.equal(lanIpAndFailCandidates[0]?.dismissKey, 'lan_tls_attention:fail');
+
     // 8. In-flight fetchSummary started before session boundary does not commit stale summary
     let resolveStaleFetch!: (value: { data: StoreDoctorRuntimeSummary }) => void;
     customApiGet = () =>
@@ -437,6 +456,26 @@ async function run() {
     assert.ok(!servicesCardHtml.includes(':3001'), 'does not hardcode default API port');
     assert.ok(!servicesCardHtml.includes(':3002'), 'does not hardcode default KDS port');
     assert.ok(!servicesCardHtml.includes(':3003'), 'does not hardcode default Server App port');
+
+    const lanWarnCardHtml = renderToStaticMarkup(
+      React.createElement(StatusBarServicesCard, {
+        servicesPill: lanWarn.servicesPill,
+        onRunDoctor: () => requestOpenStoreDoctor(),
+      }),
+    );
+    assert.ok(lanWarnCardHtml.includes('storeDoctor.statusWarn'));
+    assert.ok(lanWarnCardHtml.includes('bg-amber-50'));
+    assert.ok(!lanWarnCardHtml.includes('storeDoctor.statusFail'));
+
+    const lanFailCardHtml = renderToStaticMarkup(
+      React.createElement(StatusBarServicesCard, {
+        servicesPill: lanFail.servicesPill,
+        onRunDoctor: () => requestOpenStoreDoctor(),
+      }),
+    );
+    assert.ok(lanFailCardHtml.includes('storeDoctor.statusFail'));
+    assert.ok(lanFailCardHtml.includes('bg-red-50'));
+    assert.ok(!lanFailCardHtml.includes('storeDoctor.statusWarn'));
 
     console.log('All Store Health UI & Attention Strip tests passed.');
   } finally {

@@ -108,10 +108,19 @@ export function StatusBarServicesCard({
           {servicesPill.lanAttention && (
             <span
               data-testid="telemetry-lan-tls-badge"
-              className="inline-flex items-center gap-1 rounded-full border border-amber-200/80 bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:border-amber-500/25 dark:bg-amber-500/12 dark:text-amber-300"
+              className={cn(
+                'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium',
+                servicesPill.lanSeverity === 'fail'
+                  ? 'border-red-200/80 bg-red-50 text-red-700 dark:border-red-500/25 dark:bg-red-500/12 dark:text-red-300'
+                  : 'border-amber-200/80 bg-amber-50 text-amber-700 dark:border-amber-500/25 dark:bg-amber-500/12 dark:text-amber-300',
+              )}
             >
               <ShieldAlert size={11} />
-              <span>{tDoctor('statusWarn')}</span>
+              <span>
+                {servicesPill.lanSeverity === 'fail'
+                  ? tDoctor('statusFail')
+                  : tDoctor('statusWarn')}
+              </span>
             </span>
           )}
         </div>

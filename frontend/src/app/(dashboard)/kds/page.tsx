@@ -71,12 +71,14 @@ function useDashboardKdsDefault(userId?: string | null): KdsViewMode | null {
     if (!userId) return;
     let cancelled = false;
     api
-      .get('/settings/kds')
+      .get('/settings/kds', { timeout: 3000 })
       .then(({ data }) => {
         if (cancelled) return;
         setView(data?.kds_default_view === 'tabs' ? 'tabs' : 'kanban');
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) setView((current) => current ?? 'kanban');
+      });
     return () => {
       cancelled = true;
     };
@@ -150,7 +152,8 @@ export default function KdsPage() {
     );
   }
 
-  if (conn.loading) {
+  // Wait for the configured view too, so the layout does not switch under the operator.
+  if (conn.loading || (conn.user && !kdsDefaultView)) {
     return (
       <div className="flex items-center justify-center h-full min-h-[60vh]">
         <div className="w-10 h-10 border-4 border-brand border-t-transparent rounded-full animate-spin" />

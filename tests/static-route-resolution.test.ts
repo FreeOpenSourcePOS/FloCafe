@@ -89,6 +89,9 @@ async function main() {
       assert.equal(await res.text(), 'kds');
     }
 
+    const kdsSubpathRes = await fetch(`${baseUrl}/kds/orders`);
+    assert.equal(kdsSubpathRes.status, 404);
+
     // The dashboard KDS page reads this before sign-in, so it takes no token.
     for (const value of ['false', 'true']) {
       getDatabase()

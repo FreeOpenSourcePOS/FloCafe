@@ -335,9 +335,14 @@ export function startServer(): Promise<void> {
 
       // Serve each Next.js static route index directly to avoid root redirects.
       // /kds is both a page and the WebSocket path; upgrades never reach Express routes.
-      app.get(/^(?!\/api(?:\/|$)).*$/, staticRouteRateLimit(), (req: Request, res: Response) => {
-        res.sendFile(resolveStaticPage(frontendDir, req.path), { dotfiles: 'allow' });
-      });
+      // Nothing is exported below it, so missing /kds/* paths stay 404.
+      app.get(
+        /^(?!\/api(?:\/|$)|\/kds\/.).*$/,
+        staticRouteRateLimit(),
+        (req: Request, res: Response) => {
+          res.sendFile(resolveStaticPage(frontendDir, req.path), { dotfiles: 'allow' });
+        },
+      );
     } else {
       console.warn('[Server] Frontend build not found. Run `npm run build:frontend` first.');
       app.get('/', (_req: Request, res: Response) => {

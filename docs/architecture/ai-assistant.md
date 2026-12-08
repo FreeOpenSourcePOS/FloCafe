@@ -103,8 +103,8 @@ owner-supplied key before dispatch, pins requests to the official `https://openr
 and always uses public DNS lookup. A custom OpenAI-compatible HTTPS base URL and a local/LAN
 endpoint (HTTP on loopback only, HTTPS required for private LAN hosts, rejecting link-local and
 unspecified ranges at both URL validation and DNS lookup) are also accepted. Remote URLs pass
-through `validateRemoteProviderUrl()` (outbound URL validation plus public DNS lookup, rejecting
-query strings, fragments, `.lan`/`.home` suffixes, and single-label hostnames). HTTP `3xx` redirects
+through `validateRemoteProviderUrl()` (outbound URL validation rejecting query strings, fragments,
+`.lan`/`.home` suffixes, and single-label hostnames) and public DNS lookup. HTTP `3xx` redirects
 are rejected (`502`) rather than followed so `Authorization` headers are never forwarded, response
 bodies are capped at 2 MB, provider transport and route errors pass through `sanitizeLogTail()`
 (with URLs stripped from transport errors), and in-flight calls abort cleanly on offline mode
@@ -117,11 +117,13 @@ canonical base URL. Changing the provider or base URL without supplying a replac
 stored credential (requiring confirmation in the settings UI and rolling back the credential file if
 saving settings fails). The renderer receives `keyConfigured` and `keyLastFour`, with `keyLastFour`
 populated only when the key is at least 8 characters long (shorter keys display `****`). All `ai_*`
-settings are omitted from `/api/settings` and `/api/settings/:key`, `ai_base_url` is redacted in
-audit logs, and database export and backup do not contain the key or `ai_*` settings. Database
-restore, downgrade recovery, JSON import, factory initialize, and currency reset remove
-`ai-provider-key.enc` via `tryClearAiCredential()`, failing closed (`deleteCleanupPending`, blocking
-in-process reads and snapshots and reporting `cleanupPending: true`) if deletion fails.
+settings are omitted from `/api/settings` and rejected (`403`) on `/api/settings/:key`,
+`ai_base_url` is redacted in audit logs, database export redacts `ai_*` settings (and import skips
+them), and neither database export nor backup contains the key. Database restore, downgrade
+recovery, JSON import, factory initialize, and currency reset remove `ai-provider-key.enc` via
+`tryClearAiCredential()`, failing closed (`deleteCleanupPending`, blocking in-process reads and
+snapshots) if deletion fails, with the restore, import, initialize, and currency-reset endpoints/IPC
+reporting `cleanupPending: true`.
 
 Demo mode always selects the deterministic mock provider. It refuses API key modifications, does not
 read, snapshot, or clear a credential, and makes no network requests, including when optional

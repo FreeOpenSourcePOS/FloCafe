@@ -172,52 +172,202 @@ function checkedFiles(rootDir = ROOT) {
   ];
 }
 
-// Strips fenced code blocks and inline code so policy rules read prose only.
+const FENCE_OPEN_RE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+const FENCE_CLOSE_RE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
+
+// Replaces CommonMark inline code spans (matching exact backtick run lengths)
+// with `'``'` so policy rules still see inline-code presence while skipping span content.
+function stripInlineCode(line) {
+  if (!line.includes('`')) return line;
+  let out = '';
+  let i = 0;
+  const unmatchedLengths = new Set();
+  while (i < line.length) {
+    if (line.charCodeAt(i) !== 96) {
+      const next = line.indexOf('`', i);
+      if (next === -1) {
+        out += line.slice(i);
+        break;
+      }
+      out += line.slice(i, next);
+      i = next;
+    }
+    let len = 0;
+    while (i + len < line.length && line.charCodeAt(i + len) === 96) len += 1;
+    if (unmatchedLengths.has(len)) {
+      out += line.slice(i, i + len);
+      i += len;
+      continue;
+    }
+    let j = i + len;
+    let closedAt = -1;
+    while (j < line.length) {
+      const next = line.indexOf('`', j);
+      if (next === -1) break;
+      let runLen = 0;
+      while (next + runLen < line.length && line.charCodeAt(next + runLen) === 96) runLen += 1;
+      if (runLen === len) {
+        closedAt = next + runLen;
+        break;
+      }
+      j = next + runLen;
+    }
+    if (closedAt !== -1) {
+      out += '``';
+      i = closedAt;
+    } else {
+      unmatchedLengths.add(len);
+      out += line.slice(i, i + len);
+      i += len;
+    }
+  }
+  return out;
+}
+
+// Strips fenced code blocks and inline code so link and policy checks read prose only.
 function proseLines(file) {
   const raw = fs.readFileSync(file, 'utf8').split(/\r?\n/);
   const out = [];
   let fence = null;
   raw.forEach((line, i) => {
-    const fenceMatch = /^\s*(```+|~~~+)/.exec(line);
-    if (fenceMatch) {
-      if (fence === null) fence = fenceMatch[1][0];
-      else if (fenceMatch[1][0] === fence) fence = null;
-      out.push({ line: i + 1, text: '' });
-      return;
-    }
     if (fence !== null) {
+      const closeMatch = FENCE_CLOSE_RE.exec(line);
+      if (closeMatch && closeMatch[1][0] === fence.char && closeMatch[1].length >= fence.length) {
+        fence = null;
+      }
       out.push({ line: i + 1, text: '' });
       return;
     }
-    out.push({ line: i + 1, text: line.replace(/`[^`]*`/g, '``') });
+    const openMatch = FENCE_OPEN_RE.exec(line);
+    if (openMatch) {
+      const marker = openMatch[1];
+      const info = openMatch[2];
+      // CommonMark forbids backticks in a backtick fence info string; treat as prose.
+      if (marker[0] !== '`' || !info.includes('`')) {
+        fence = { char: marker[0], length: marker.length };
+        out.push({ line: i + 1, text: '' });
+        return;
+      }
+    }
+    out.push({ line: i + 1, text: stripInlineCode(line) });
   });
   return out;
 }
 
-const LINK_RE = /\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+const LINK_RE =
+  /\[[^[\]]*\]\([ \t]*(?:\n[ \t]*)?(?:<([^>\n]+)>|([^)\s]+))(?:[ \t]*(?:\n[ \t]*)?(?:"[^"]*"|'[^']*'))?[ \t]*(?:\n[ \t]*)?\)/g;
+const HTML_TAG_RE = /<[A-Za-z][A-Za-z0-9:-]*(?=\s|\/?>)(?:"[^"]*"|'[^']*'|[^"'<>])*>/g;
+const HTML_TAG_ATTR_RE = /([^\s"'=<>`/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+const HTML_LINK_ATTRS = new Set(['href', 'src', 'srcset']);
+const ROOT_LOCALIZED_README_RE = /^README\..+\.md$/i;
 
 function isExternal(target) {
-  return /^(https?:|mailto:|tel:|#|\/)/i.test(target);
+  return /^(https?:|mailto:|tel:|data:|#|\/)/i.test(target);
+}
+
+function buildLineStarts(text) {
+  const starts = [0];
+  for (let i = 0; i < text.length; i += 1) {
+    if (text.charCodeAt(i) === 10) starts.push(i + 1);
+  }
+  return starts;
+}
+
+function lineNumberAt(lineStarts, offset) {
+  let lo = 0;
+  let hi = lineStarts.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (lineStarts[mid] <= offset) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo + 1;
+}
+
+function srcsetTargets(value) {
+  const targets = [];
+  let i = 0;
+  while (i < value.length) {
+    while (i < value.length && /[\s,]/.test(value[i])) i += 1;
+    if (i >= value.length) break;
+    const start = i;
+    while (i < value.length && !/\s/.test(value[i])) i += 1;
+    let url = value.slice(start, i);
+    if (url.endsWith(',')) {
+      url = url.replace(/,+$/, '');
+    } else {
+      while (i < value.length && value[i] !== ',') i += 1;
+      if (i < value.length && value[i] === ',') i += 1;
+    }
+    if (url) targets.push(url);
+  }
+  return targets;
 }
 
 function checkLinks(rootDir = ROOT) {
   const errors = [];
   let checked = 0;
+
+  function validateTarget(file, getLine, rawTarget) {
+    let target = rawTarget.trim();
+    if (target.startsWith('<') && target.endsWith('>')) target = target.slice(1, -1);
+    if (!target || isExternal(target)) return;
+    const bare = target.split('#')[0].split('?')[0];
+    if (!bare) return;
+    let decoded = bare;
+    try {
+      decoded = decodeURIComponent(bare);
+    } catch {
+      // Keep raw path on malformed percent-escapes rather than throwing.
+    }
+    checked += 1;
+    const dir = path.dirname(file);
+    const exists =
+      fs.existsSync(path.resolve(dir, decoded)) ||
+      (decoded !== bare && fs.existsSync(path.resolve(dir, bare)));
+    if (!exists) {
+      errors.push(`${relFrom(rootDir, file)}:${getLine()} -> ${target}`);
+    }
+  }
+
   for (const file of checkedFiles(rootDir)) {
-    const raw = fs.readFileSync(file, 'utf8');
+    const proseText = proseLines(file)
+      .map((entry) => entry.text)
+      .join('\n');
+    const scanText = proseText.replace(/<!--[\s\S]*?-->/g, (comment) =>
+      comment.replace(/[^\n]/g, ''),
+    );
+    let lineStarts = null;
+    const lineAt = (offset) => () => {
+      if (lineStarts === null) lineStarts = buildLineStarts(scanText);
+      return lineNumberAt(lineStarts, offset);
+    };
+
     let match;
     LINK_RE.lastIndex = 0;
-    while ((match = LINK_RE.exec(raw)) !== null) {
-      let target = match[1];
-      if (target.startsWith('<') && target.endsWith('>')) target = target.slice(1, -1);
-      if (isExternal(target)) continue;
-      const bare = target.split('#')[0].split('?')[0];
-      if (!bare) continue;
-      checked += 1;
-      const resolved = path.resolve(path.dirname(file), bare);
-      if (!fs.existsSync(resolved)) {
-        const line = raw.slice(0, match.index).split(/\r?\n/).length;
-        errors.push(`${relFrom(rootDir, file)}:${line} -> ${target}`);
+    while ((match = LINK_RE.exec(scanText)) !== null) {
+      validateTarget(file, lineAt(match.index), match[1] ?? match[2]);
+    }
+
+    HTML_TAG_RE.lastIndex = 0;
+    while ((match = HTML_TAG_RE.exec(scanText)) !== null) {
+      const tag = match[0];
+      const spaceIdx = tag.search(/\s/);
+      if (spaceIdx === -1) continue;
+      const attrs = tag.slice(spaceIdx, tag.endsWith('/>') ? -2 : -1);
+      let attrMatch;
+      HTML_TAG_ATTR_RE.lastIndex = 0;
+      while ((attrMatch = HTML_TAG_ATTR_RE.exec(attrs)) !== null) {
+        const attr = attrMatch[1].toLowerCase();
+        if (!HTML_LINK_ATTRS.has(attr)) continue;
+        const rawValue = attrMatch[2] ?? attrMatch[3] ?? attrMatch[4];
+        if (rawValue === undefined) continue;
+        const value = rawValue.trim();
+        const attrOffset = match.index + spaceIdx + attrMatch.index;
+        const candidates = attr === 'srcset' ? srcsetTargets(value) : [value];
+        for (const candidate of candidates) {
+          validateTarget(file, lineAt(attrOffset), candidate);
+        }
       }
     }
   }
@@ -229,7 +379,7 @@ function indexTargets(indexText) {
   let match;
   LINK_RE.lastIndex = 0;
   while ((match = LINK_RE.exec(indexText)) !== null) {
-    let target = match[1];
+    let target = (match[1] ?? match[2]).trim();
     if (target.startsWith('<') && target.endsWith('>')) target = target.slice(1, -1);
     if (isExternal(target)) continue;
     targets.add(target.split('#')[0]);
@@ -257,6 +407,12 @@ function checkIndex(rootDir = ROOT) {
   for (const target of linked) {
     if (!fs.existsSync(path.join(docsDir, target))) {
       errors.push(`docs/README.md links to ${target}, which does not exist`);
+    }
+  }
+  for (const rootFile of rootFiles(rootDir)) {
+    const name = path.basename(rootFile);
+    if (ROOT_LOCALIZED_README_RE.test(name)) {
+      errors.push(`${name} must live under docs/i18n/${name} rather than the repository root`);
     }
   }
   return {

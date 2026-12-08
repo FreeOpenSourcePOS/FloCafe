@@ -936,6 +936,159 @@ try {
   assert.equal(checkDocs.checkLinks(docsFixture).errors.length, 0);
   assert.equal(checkDocs.checkIndex(docsFixture).errors.length, 0);
 
+  // Localized READMEs under docs/i18n/ must be indexed and have valid HTML & Markdown links,
+  // and localized README.<lang>.md files must not live at the repository root.
+  writeFile(docsFixture, 'README.md', '<p><a href="docs/i18n/README.es.md">Español</a></p>\n');
+  writeFile(
+    docsFixture,
+    'docs/i18n/README.es.md',
+    '<p><a href="../../README.md">English</a></p>\n<img src="../../docs/missing.webp" alt="x">\n',
+  );
+  const brokenHtmlLinks = checkDocs.checkLinks(docsFixture);
+  assert.equal(brokenHtmlLinks.errors.length, 1, 'Broken HTML src in docs/i18n/ must fail');
+  assert.match(
+    brokenHtmlLinks.errors[0],
+    /docs\/i18n\/README\.es\.md:2 -> \.\.\/\.\.\/docs\/missing\.webp/,
+  );
+
+  const unindexedI18n = checkDocs.checkIndex(docsFixture);
+  assert.equal(unindexedI18n.errors.length, 1, 'Unindexed docs/i18n/ README must fail');
+  assert.match(unindexedI18n.errors[0], /i18n\/README\.es\.md is not linked from docs\/README\.md/);
+
+  writeFile(docsFixture, 'docs/images/ok.webp', 'webp');
+  writeFile(docsFixture, 'docs/images/my file,1.webp', 'webp');
+  writeFile(
+    docsFixture,
+    'docs/i18n/README.es.md',
+    [
+      '<p><a href="../../README.md">English</a></p>',
+      '<img src="../../docs/images/ok.webp" alt="ok">',
+      '<img src="data:image/png;base64,iVBORw0KGgo=" alt="inline">',
+      '<a href="https://example.com/report?tags=pos,kds">External</a>',
+      '<img src="../../docs/images/my file,1.webp" alt="space-and-comma">',
+      '<source srcset="https://cdn.example.com/w_400,h_300/a.png 1x, ../../docs/images/ok.webp 2x">',
+      '```',
+      '<img src="../../docs/ignored-in-fence.webp">',
+      '```',
+      'See [wrapped',
+      'link](../../README.md).',
+      '',
+    ].join('\n'),
+  );
+  writeFile(docsFixture, 'docs/README.md', '# Docs\n\n- [ES](i18n/README.es.md)\n');
+  assert.equal(checkDocs.checkLinks(docsFixture).errors.length, 0);
+  assert.equal(checkDocs.checkIndex(docsFixture).errors.length, 0);
+
+  writeFile(
+    docsFixture,
+    'docs/i18n/README.es.md',
+    [
+      '```',
+      '[ignored](missing-in-fence.md)',
+      '```',
+      'See [broken',
+      'wrapped link](../../docs/missing-wrapped.md).',
+      '<source srcset="../../docs/images/ok.webp 1x, ../../docs/images/missing-2x.webp 2x">',
+      '',
+    ].join('\n'),
+  );
+  const wrappedAndSrcsetErrors = checkDocs.checkLinks(docsFixture);
+  assert.equal(wrappedAndSrcsetErrors.errors.length, 2);
+  assert.match(
+    wrappedAndSrcsetErrors.errors[0],
+    /docs\/i18n\/README\.es\.md:4 -> \.\.\/\.\.\/docs\/missing-wrapped\.md/,
+  );
+  assert.match(
+    wrappedAndSrcsetErrors.errors[1],
+    /docs\/i18n\/README\.es\.md:6 -> \.\.\/\.\.\/docs\/images\/missing-2x\.webp/,
+  );
+
+  writeFile(
+    docsFixture,
+    'docs/i18n/README.es.md',
+    [
+      '<p><a href="../../README.md">English</a></p>',
+      '<img src="../../docs/images/ok.webp" alt="ok">',
+      '<img data-src="../../docs/missing-data-src.webp" data-href="../../docs/missing-data-href.md" alt="data-attrs">',
+      `<img alt="example src='../../docs/missing-inside-alt.webp' href='../../docs/missing-inside-alt.md'" src="../../docs/images/ok.webp">`,
+      'Prose src="../../docs/missing-prose.webp" is ignored outside HTML tags.',
+      '<!-- <img src="../../docs/missing-comment.webp"> [commented](../../docs/missing-comment.md) -->',
+      '<img src="../../docs/images/my%20file,1.webp" alt="percent-encoded">',
+      '<source srcset="../../docs/images/my%20file%2C1.webp 2x">',
+      '[percent link](../../docs/images/my%20file,1.webp)',
+      '[angle space](<../../docs/images/my file,1.webp>)',
+      'Double-backtick syntax: ``[ignored](../../docs/missing-double-tick.md)`` and ``<img src="../../docs/missing-double-tick.webp">``.',
+      '````markdown',
+      '```sh',
+      '[nested-ignored](../../docs/missing-nested-fence.md)',
+      '```',
+      '````',
+      '',
+    ].join('\n'),
+  );
+  assert.equal(
+    checkDocs.checkLinks(docsFixture).errors.length,
+    0,
+    'HTML data-* attrs, prose, comments, percent-encoded paths, double-backticks, and nested 4-backtick fences must pass',
+  );
+
+  // Verify every hardened checkLinks edge case fails with exact line numbers (and malformed %ZZ never throws).
+  writeFile(
+    docsFixture,
+    'docs/i18n/README.es.md',
+    [
+      '<img src=../../docs/missing-unquoted.webp alt=x>',
+      "<a href='../../docs/missing-single.md'>Single</a>",
+      '````markdown',
+      '```',
+      '````',
+      'See [broken after 4-tick](../../docs/missing-after-4tick.md).',
+      '```inline``` see [broken after inline 3-tick](../../docs/missing-inline3.md).',
+      'See [wrapped target](',
+      '  ../../docs/missing-after-paren.md',
+      ').',
+      'See [spaced target]( ../../docs/missing-spaced.md ).',
+      'See [angle space broken](<../../docs/missing space.md>).',
+      'See [malformed percent](../../docs/bad%ZZ.md).',
+      '',
+    ].join('\n'),
+  );
+  const edgeErrors = checkDocs.checkLinks(docsFixture).errors;
+  assert.deepEqual(edgeErrors, [
+    'docs/i18n/README.es.md:6 -> ../../docs/missing-after-4tick.md',
+    'docs/i18n/README.es.md:7 -> ../../docs/missing-inline3.md',
+    'docs/i18n/README.es.md:8 -> ../../docs/missing-after-paren.md',
+    'docs/i18n/README.es.md:11 -> ../../docs/missing-spaced.md',
+    'docs/i18n/README.es.md:12 -> ../../docs/missing space.md',
+    'docs/i18n/README.es.md:13 -> ../../docs/bad%ZZ.md',
+    'docs/i18n/README.es.md:1 -> ../../docs/missing-unquoted.webp',
+    'docs/i18n/README.es.md:2 -> ../../docs/missing-single.md',
+  ]);
+
+  writeFile(
+    docsFixture,
+    'docs/i18n/README.es.md',
+    '<p><a href="../../README.md">English</a></p>\n<img src="../../docs/images/ok.webp" alt="ok">\n',
+  );
+  assert.equal(checkDocs.checkLinks(docsFixture).errors.length, 0);
+
+  for (const strayRootReadme of ['README.fr.md', 'README.pt-PT.md', 'README.es-MX.md']) {
+    writeFile(docsFixture, strayRootReadme, '# Root localized README\n');
+    const rootLocalizedFail = spawnSync(
+      process.execPath,
+      [checkDocsScript, '--index', '--root', docsFixture],
+      { encoding: 'utf8' },
+    );
+    assert.equal(rootLocalizedFail.status, 1, `Root ${strayRootReadme} must fail CLI --index`);
+    const expectedMessage = `${strayRootReadme} must live under docs/i18n/${strayRootReadme} rather than the repository root`;
+    assert.ok(
+      rootLocalizedFail.stderr.includes(expectedMessage),
+      `Expected stderr to include "${expectedMessage}", got: ${rootLocalizedFail.stderr}`,
+    );
+    fs.rmSync(path.join(docsFixture, strayRootReadme));
+  }
+  assert.equal(checkDocs.checkIndex(docsFixture).errors.length, 0);
+
   // Missing --root value and unknown CLI flags must fail loudly.
   for (const [args, pattern] of [
     [['--root'], /Missing value for --root\./],

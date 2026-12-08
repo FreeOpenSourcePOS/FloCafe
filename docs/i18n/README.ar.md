@@ -1,6 +1,28 @@
 <div align="center" dir="rtl">
   <h1>FloCafe</h1>
-  <p dir="ltr"><a href="README.md">English</a> · <a href="README.es.md">Español</a> · <a href="README.pt.md">Português</a> · <a href="README.fr.md">Français</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.fil.md">Filipino</a> · <a href="README.de.md">Deutsch</a> · <a href="README.zh-CN.md">简体中文</a> · <strong>العربية</strong> · <a href="README.ur.md">اردو</a></p>
+  <p dir="ltr">
+    <a href="../../README.md">English</a> ·
+    <a href="README.es.md">Español</a> ·
+    <a href="README.pt.md">Português</a> ·
+    <a href="README.fr.md">Français</a> ·
+    <a href="README.de.md">Deutsch</a> ·
+    <a href="README.it.md">Italiano</a> ·
+    <a href="README.tr.md">Türkçe</a> ·
+    <a href="README.ru.md">Русский</a> ·
+    <a href="README.hi.md">हिन्दी</a> ·
+    <a href="README.bn.md">বাংলা</a> ·
+    <a href="README.zh-CN.md">简体中文</a> ·
+    <a href="README.zh-TW.md">繁體中文</a> ·
+    <a href="README.ja.md">日本語</a> ·
+    <a href="README.ko.md">한국어</a> ·
+    <a href="README.id.md">Bahasa Indonesia</a> ·
+    <a href="README.vi.md">Tiếng Việt</a> ·
+    <a href="README.th.md">ไทย</a> ·
+    <a href="README.fil.md">Filipino</a> ·
+    <strong>العربية</strong> ·
+    <a href="README.ur.md">اردو</a>
+  </p>
+  <p><sub>تدعم واجهة التطبيق <a href="../../docs/architecture/internationalization.md">32 لغة</a> على سطح المكتب والويب.</sub></p>
   <p><strong>نظام نقاط بيع مجاني ومفتوح المصدر، يعمل دون اتصال بالإنترنت أولاً، للمقاهي والمطاعم والمطابخ الصغيرة.</strong></p>
   <p>
     <a href="https://flopos.com">الموقع</a> ·
@@ -17,7 +39,7 @@
 </div>
 
 <p align="center">
-  <img src="docs/images/flo-cafe-pos.webp" alt="شاشة نقطة البيع في FloCafe تعرض قائمة المقهى والشريط الجانبي وحالة الوردية المفتوحة وطلبًا نشطًا" width="100%">
+  <img src="../../docs/images/flo-cafe-pos.webp" alt="شاشة نقطة البيع في FloCafe تعرض قائمة المقهى والشريط الجانبي وحالة الوردية المفتوحة وطلبًا نشطًا" width="100%">
 </p>
 
 <div dir="rtl">
@@ -40,7 +62,7 @@
   </a>
 </p>
 
-تشمل الإصدارات مثبّتات Windows وملفات DMG لنظام macOS وحزم Linux بصيغ AppImage و`.deb` و`.rpm` وSnap. لمزيد من التفاصيل حول التثبيت والتحديث وصلاحيات الطباعة على Linux، راجع [دليل تثبيت ودعم Linux](docs/linux.md).
+تشمل الإصدارات مثبّتات Windows وملفات DMG لنظام macOS وحزم Linux بصيغ AppImage و`.deb` و`.rpm` وSnap. لمزيد من التفاصيل حول التثبيت والتحديث وصلاحيات الطباعة على Linux، راجع [دليل تثبيت ودعم Linux](../../docs/linux.md).
 
 ### متطلبات النظام
 
@@ -99,8 +121,8 @@ powershell -ExecutionPolicy Bypass -File .\uninstall-windows.ps1
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/pos-checkout.gif" type="image/gif">
-        <img src="docs/assets/showcase/pos-checkout.poster.jpg" alt="سير عملية الدفع في FloCafe مع اختيار الأصناف وتأكيد الدفع النقدي" width="100%">
+        <source srcset="../../docs/assets/showcase/pos-checkout.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/pos-checkout.poster.jpg" alt="سير عملية الدفع في FloCafe مع اختيار الأصناف وتأكيد الدفع النقدي" width="100%">
       </picture>
     </td>
   </tr>
@@ -111,8 +133,8 @@ powershell -ExecutionPolicy Bypass -File .\uninstall-windows.ps1
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/addon-modifiers.gif" type="image/gif">
-        <img src="docs/assets/showcase/addon-modifiers.poster.jpg" alt="نافذة اختيار الأحجام والإضافات في FloCafe مع حليب الشوفان وجرعة إسبريسو إضافية" width="100%">
+        <source srcset="../../docs/assets/showcase/addon-modifiers.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/addon-modifiers.poster.jpg" alt="نافذة اختيار الأحجام والإضافات في FloCafe مع حليب الشوفان وجرعة إسبريسو إضافية" width="100%">
       </picture>
     </td>
   </tr>
@@ -124,8 +146,8 @@ powershell -ExecutionPolicy Bypass -File .\uninstall-windows.ps1
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/kds-kanban.gif" type="image/gif">
-        <img src="docs/assets/showcase/kds-kanban.poster.jpg" alt="لوحة Kanban في شاشة المطبخ KDS لمتابعة مراحل تجهيز الطلبات" width="100%">
+        <source srcset="../../docs/assets/showcase/kds-kanban.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/kds-kanban.poster.jpg" alt="لوحة Kanban في شاشة المطبخ KDS لمتابعة مراحل تجهيز الطلبات" width="100%">
       </picture>
     </td>
   </tr>
@@ -136,8 +158,8 @@ powershell -ExecutionPolicy Bypass -File .\uninstall-windows.ps1
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/floorplan-tables.gif" type="image/gif">
-        <img src="docs/assets/showcase/floorplan-tables.poster.jpg" alt="مخطط الصالة التفاعلي في FloCafe يعرض حالة إشغال الطاولات مباشرة" width="100%">
+        <source srcset="../../docs/assets/showcase/floorplan-tables.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/floorplan-tables.poster.jpg" alt="مخطط الصالة التفاعلي في FloCafe يعرض حالة إشغال الطاولات مباشرة" width="100%">
       </picture>
     </td>
   </tr>
@@ -148,8 +170,8 @@ powershell -ExecutionPolicy Bypass -File .\uninstall-windows.ps1
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/server-app.gif" type="image/gif">
-        <img src="docs/assets/showcase/server-app.poster.jpg" alt="تطبيق النادل المحمول في FloCafe لتسجيل الطلبات على الطاولة" width="100%">
+        <source srcset="../../docs/assets/showcase/server-app.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/server-app.poster.jpg" alt="تطبيق النادل المحمول في FloCafe لتسجيل الطلبات على الطاولة" width="100%">
       </picture>
     </td>
   </tr>
@@ -160,21 +182,21 @@ powershell -ExecutionPolicy Bypass -File .\uninstall-windows.ps1
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/split-payments.gif" type="image/gif">
-        <img src="docs/assets/showcase/split-payments.poster.jpg" alt="نافذة تقسيم الدفع في FloCafe لحساب الحصص المتساوية" width="100%">
+        <source srcset="../../docs/assets/showcase/split-payments.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/split-payments.poster.jpg" alt="نافذة تقسيم الدفع في FloCafe لحساب الحصص المتساوية" width="100%">
       </picture>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <h3>صندوق الطلبات عبر الإنترنت ورموز QR للطاولات</h3>
-      <p>استقبل طلبات العملاء من رمز QR على الطاولة أو عبر نطاقك الخاص باستخدام <a href="gateway/README.md">بوابة الطلبات</a> مفتوحة المصدر. راجع الطلبات وطلبات استدعاء النادل أو الفاتورة، عدّلها أو اقبلها، وقدّم دفعًا إلكترونيًا اختياريًا أو روابط ورموز QR بالتأكيد اليدوي (UPI وPIX وPromptPay).</p>
-      <p><a href="docs/guides/hosting-the-gateway.md">دليل استضافة بوابة الطلبات &larr;</a></p>
+      <p>استقبل طلبات العملاء من رمز QR على الطاولة أو عبر نطاقك الخاص باستخدام <a href="../../gateway/README.md">بوابة الطلبات</a> مفتوحة المصدر. راجع الطلبات وطلبات استدعاء النادل أو الفاتورة، عدّلها أو اقبلها، وقدّم دفعًا إلكترونيًا اختياريًا أو روابط ورموز QR بالتأكيد اليدوي (UPI وPIX وPromptPay).</p>
+      <p><a href="../../docs/guides/hosting-the-gateway.md">دليل استضافة بوابة الطلبات &larr;</a></p>
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/channel-orders.gif" type="image/gif">
-        <img src="docs/assets/showcase/channel-orders.poster.jpg" alt="صندوق الطلبات الواردة عبر الإنترنت ورموز QR مع تنبيه استدعاء النادل" width="100%">
+        <source srcset="../../docs/assets/showcase/channel-orders.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/channel-orders.poster.jpg" alt="صندوق الطلبات الواردة عبر الإنترنت ورموز QR مع تنبيه استدعاء النادل" width="100%">
       </picture>
     </td>
   </tr>
@@ -182,12 +204,12 @@ powershell -ExecutionPolicy Bypass -File .\uninstall-windows.ps1
     <td width="50%" valign="top">
       <h3>لوحة المبيعات والورديات وتقارير Z</h3>
       <p>تابع المبيعات اليومية والشهرية والمخصصة والأصناف الأكثر مبيعًا وتكلفة المكونات وهامش الربح. نفّذ إغلاق الوردية ونهاية اليوم مع تقارير Z مطبوعة أو عبر WhatsApp وتصدير محاسبي بصيغ XLSX وCSV وPDF.</p>
-      <p><a href="docs/reference/daily-sales-export.md">مرجع تصدير المبيعات اليومية &larr;</a></p>
+      <p><a href="../../docs/reference/daily-sales-export.md">مرجع تصدير المبيعات اليومية &larr;</a></p>
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/sales-dashboard.gif" type="image/gif">
-        <img src="docs/assets/showcase/sales-dashboard.poster.jpg" alt="لوحة المبيعات في FloCafe تعرض الإيرادات وهامش الربح وإغلاق اليوم والتصدير" width="100%">
+        <source srcset="../../docs/assets/showcase/sales-dashboard.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/sales-dashboard.poster.jpg" alt="لوحة المبيعات في FloCafe تعرض الإيرادات وهامش الربح وإغلاق اليوم والتصدير" width="100%">
       </picture>
     </td>
   </tr>
@@ -198,8 +220,8 @@ powershell -ExecutionPolicy Bypass -File .\uninstall-windows.ps1
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/recipe-inventory.gif" type="image/gif">
-        <img src="docs/assets/showcase/recipe-inventory.poster.jpg" alt="إدارة المخزون والمكونات في FloCafe مع التكاليف وحركات المخزون" width="100%">
+        <source srcset="../../docs/assets/showcase/recipe-inventory.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/recipe-inventory.poster.jpg" alt="إدارة المخزون والمكونات في FloCafe مع التكاليف وحركات المخزون" width="100%">
       </picture>
     </td>
   </tr>
@@ -211,8 +233,8 @@ powershell -ExecutionPolicy Bypass -File .\uninstall-windows.ps1
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/thermal-printing.gif" type="image/gif">
-        <img src="docs/assets/showcase/thermal-printing.poster.jpg" alt="واجهة اختبار الطابعة الحرارية في FloCafe لمقاسات 58 مم و80 مم" width="100%">
+        <source srcset="../../docs/assets/showcase/thermal-printing.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/thermal-printing.poster.jpg" alt="واجهة اختبار الطابعة الحرارية في FloCafe لمقاسات 58 مم و80 مم" width="100%">
       </picture>
     </td>
   </tr>
@@ -222,9 +244,9 @@ powershell -ExecutionPolicy Bypass -File .\uninstall-windows.ps1
 
 - **تصميم دون اتصال ووضع عدم الاتصال:** قاعدة بيانات SQLite محلية بترحيلات تلقائية وحماية fail-closed ومفتاح وضع عدم الاتصال لإيقاف جميع الاتصالات الخارجية الاختيارية مع استمرار عمل الشبكة المحلية.
 - **لوحة طلبات العملاء (`/customer-display`):** شاشة ثانية على الشبكة المحلية مقترنة برمز آمن لعرض أرقام الطلبات قيد التحضير والجاهزة للاستلام.
-- **الوضع التجريبي والجولة الإرشادية:** بيئة تدريب معزولة ([الوضع التجريبي](docs/architecture/demo-mode.md)) بمقهى نموذجي أو نسخة من قائمتك مع طابعة افتراضية وجولة إرشادية تفاعلية.
-- **المساعد الذكي الاختياري:** معطّل افتراضيًا؛ يدعم OpenRouter أو واجهات HTTPS متوافقة مع OpenAI أو نماذج LAN محلية لصياغة مقترحات قابلة للمراجعة والتراجع للقائمة والنصوص، دون أي وصول للمدفوعات أو المبالغ المستردة أو الصلاحيات. راجع [المساعد الذكي](docs/architecture/ai-assistant.md).
-- **تقارير الهاتف الفورية FloConnect:** اقترن بهاتف المالك عبر رمز QR أو رمز تحقق لعرض التقارير المباشرة المشفرة من طرف إلى طرف (`AES-256-GCM`). راجع [بروتوكول FloConnect](docs/reference/connect-protocol.md).
+- **الوضع التجريبي والجولة الإرشادية:** بيئة تدريب معزولة ([الوضع التجريبي](../../docs/architecture/demo-mode.md)) بمقهى نموذجي أو نسخة من قائمتك مع طابعة افتراضية وجولة إرشادية تفاعلية.
+- **المساعد الذكي الاختياري:** معطّل افتراضيًا؛ يدعم OpenRouter أو واجهات HTTPS متوافقة مع OpenAI أو نماذج LAN محلية لصياغة مقترحات قابلة للمراجعة والتراجع للقائمة والنصوص، دون أي وصول للمدفوعات أو المبالغ المستردة أو الصلاحيات. راجع [المساعد الذكي](../../docs/architecture/ai-assistant.md).
+- **تقارير الهاتف الفورية FloConnect:** اقترن بهاتف المالك عبر رمز QR أو رمز تحقق لعرض التقارير المباشرة المشفرة من طرف إلى طرف (`AES-256-GCM`). راجع [بروتوكول FloConnect](../../docs/reference/connect-protocol.md).
 - **النسخ الاحتياطي الموحد وقائمة QR PDF:** نسخ تلقائية قبل الترحيل، نسخ أمان محلية، نسخ سحابية مجدولة إلى Google Drive وDropbox، ونشر قائمة طعام PDF عبر QR على Google Drive.
 - **إيصالات وأتمتة WhatsApp:** إرسال الفواتير الرقمية، وتقرير Z التلقائي بنهاية اليوم للمالك، ومتابعات العملاء مع ساعات الهدوء والحد الأسبوعي وإلغاء الاشتراك التلقائي.
 - **HTTPS آمن على الشبكة المحلية:** هيئة شهادات محلية مدمجة وصفحة ثقة موجهة (`/trust`) لتشغيل طباعة WebUSB من متصفحات الشبكة المحلية دون خادم وكيل خارجي.
@@ -246,9 +268,9 @@ powershell -ExecutionPolicy Bypass -File .\uninstall-windows.ps1
 
 ## اللغات والدعم الإقليمي
 
-يتوفر FloCafe بـ 32 لغة واجهة (مع دعم RTL كامل للعربية والفارسية والأردية). وتبقى لغة الواجهة مستقلة عن بلد المتجر والعملة والقواعد الضريبية. راجع [دليل التدويل والترجمة](docs/architecture/internationalization.md).
+يتوفر FloCafe بـ 32 لغة واجهة (مع دعم RTL كامل للعربية والفارسية والأردية). وتبقى لغة الواجهة مستقلة عن بلد المتجر والعملة والقواعد الضريبية. راجع [دليل التدويل والترجمة](../../docs/architecture/internationalization.md).
 
-يضم FloCafe عدد 245 ملف دولة تغطي 153 عملة مع مناطق زمنية قابلة للتخصيص. الجدول الكامل متاح في [README.md](README.md#languages-and-regional-support).
+يضم FloCafe عدد 245 ملف دولة تغطي 153 عملة مع مناطق زمنية قابلة للتخصيص. الجدول الكامل متاح في [README.md](../../README.md#languages-and-regional-support).
 
 ## الدعم الضريبي
 
@@ -256,7 +278,7 @@ powershell -ExecutionPolicy Bypass -File .\uninstall-windows.ps1
 
 > **تنبيه:** FloCafe برنامج حاسوبي وليس استشارة قانونية أو ضريبية. لا تضمن حزم الضرائب وحدها الامتثال التنظيمي المحلي؛ ويبقى صاحب النشاط مسؤولًا عن التحقق من المتطلبات النظامية المطبّقة على عمله.
 
-راجع [دليل مطوّري حزم الضرائب](docs/reference/tax-packs.md).
+راجع [دليل مطوّري حزم الضرائب](../../docs/reference/tax-packs.md).
 
 ## التطوير
 
@@ -293,30 +315,30 @@ Next.js 16 / React 19 renderer
 
 </div>
 
-توجد بوابة الطلبات المرجعية في [`gateway/`](gateway/README.md)، ونواة الطباعة المشتركة في [`shared/print/`](shared/print/README.md). راجع [CONTRIBUTING.md](CONTRIBUTING.md) لمعايير المساهمة والاختبارات.
+توجد بوابة الطلبات المرجعية في [`gateway/`](../../gateway/README.md)، ونواة الطباعة المشتركة في [`shared/print/`](../../shared/print/README.md). راجع [CONTRIBUTING.md](../../CONTRIBUTING.md) لمعايير المساهمة والاختبارات.
 
 ## المساهمة
 
-نرحب بالمساهمات. يُرجى قراءة [CONTRIBUTING.md](CONTRIBUTING.md) قبل البدء:
+نرحب بالمساهمات. يُرجى قراءة [CONTRIBUTING.md](../../CONTRIBUTING.md) قبل البدء:
 
 - **الإصلاحات الصغيرة وتحسينات التوثيق والاختبارات المركزة** يمكن البدء بها مباشرة.
 - **الميزات الجديدة وتغييرات مخطط قاعدة البيانات وإعادة الهيكلة** تتطلب نقاشًا وموافقة مسبقة مع المشرفين.
 
 ## المساعدة والتوثيق
 
-- **فهرس التوثيق:** [docs/README.md](docs/README.md)
-- **دليل الطابعات وحل المشكلات:** [docs/printers.md](docs/printers.md)
-- **التثبيت والدعم على Linux:** [docs/linux.md](docs/linux.md)
-- **التدويل والترجمات:** [docs/architecture/internationalization.md](docs/architecture/internationalization.md)
-- **الوضع التجريبي:** [docs/architecture/demo-mode.md](docs/architecture/demo-mode.md)
-- **بوابة الطلبات عبر الإنترنت:** [docs/guides/hosting-the-gateway.md](docs/guides/hosting-the-gateway.md)
-- **بنية المدفوعات الإلكترونية:** [docs/architecture/online-payments.md](docs/architecture/online-payments.md)
-- **إعداد نسخ Google Drive وDropbox:** [docs/google-drive-setup.md](docs/google-drive-setup.md) · [docs/dropbox-setup.md](docs/dropbox-setup.md)
+- **فهرس التوثيق:** [docs/README.md](../../docs/README.md)
+- **دليل الطابعات وحل المشكلات:** [docs/printers.md](../../docs/printers.md)
+- **التثبيت والدعم على Linux:** [docs/linux.md](../../docs/linux.md)
+- **التدويل والترجمات:** [docs/architecture/internationalization.md](../../docs/architecture/internationalization.md)
+- **الوضع التجريبي:** [docs/architecture/demo-mode.md](../../docs/architecture/demo-mode.md)
+- **بوابة الطلبات عبر الإنترنت:** [docs/guides/hosting-the-gateway.md](../../docs/guides/hosting-the-gateway.md)
+- **بنية المدفوعات الإلكترونية:** [docs/architecture/online-payments.md](../../docs/architecture/online-payments.md)
+- **إعداد نسخ Google Drive وDropbox:** [docs/google-drive-setup.md](../../docs/google-drive-setup.md) · [docs/dropbox-setup.md](../../docs/dropbox-setup.md)
 - **تقارير الأخطاء والمقترحات:** [GitHub Issues](https://github.com/FreeOpenSourcePOS/FloCafe/issues)
 - **الأسئلة والنقاشات:** [GitHub Discussions](https://github.com/FreeOpenSourcePOS/FloCafe/discussions)
 
 ## الرخصة
 
-FloCafe برنامج مفتوح المصدر مرخّص بموجب [رخصة MIT](LICENSE).
+FloCafe برنامج مفتوح المصدر مرخّص بموجب [رخصة MIT](../../LICENSE).
 
 </div>

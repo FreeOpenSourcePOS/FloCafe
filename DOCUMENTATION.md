@@ -23,6 +23,7 @@ how the system was built.
 | `docs/guides/` | How-to | A recurring procedure with an outcome, such as adding a language or a tax pack. |
 | `docs/maintainers/` | How-to | Release, packaging, and store-publishing procedures for people with the credentials. |
 | `docs/decisions/` | Architecture decision record | A choice made once, with consequences that outlive the change. |
+| `docs/i18n/` | Localized README | Translated project overviews (`README.<lang>.md`), linked from root `README.md`. |
 
 Prefer fewer, stronger canonical documents. A new page is a maintenance commitment, not a
 formatting choice.

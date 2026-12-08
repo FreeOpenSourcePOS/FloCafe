@@ -1,6 +1,28 @@
 <div align="center">
   <h1>FloCafe</h1>
-  <p><a href="README.md">English</a> · <a href="README.es.md">Español</a> · <a href="README.pt.md">Português</a> · <a href="README.fr.md">Français</a> · <a href="README.tr.md">Türkçe</a> · <strong>Filipino</strong> · <a href="README.de.md">Deutsch</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ar.md">العربية</a> · <a href="README.ur.md">اردو</a></p>
+  <p>
+    <a href="../../README.md">English</a> ·
+    <a href="README.es.md">Español</a> ·
+    <a href="README.pt.md">Português</a> ·
+    <a href="README.fr.md">Français</a> ·
+    <a href="README.de.md">Deutsch</a> ·
+    <a href="README.it.md">Italiano</a> ·
+    <a href="README.tr.md">Türkçe</a> ·
+    <a href="README.ru.md">Русский</a> ·
+    <a href="README.hi.md">हिन्दी</a> ·
+    <a href="README.bn.md">বাংলা</a> ·
+    <a href="README.zh-CN.md">简体中文</a> ·
+    <a href="README.zh-TW.md">繁體中文</a> ·
+    <a href="README.ja.md">日本語</a> ·
+    <a href="README.ko.md">한국어</a> ·
+    <a href="README.id.md">Bahasa Indonesia</a> ·
+    <a href="README.vi.md">Tiếng Việt</a> ·
+    <a href="README.th.md">ไทย</a> ·
+    <strong>Filipino</strong> ·
+    <a href="README.ar.md">العربية</a> ·
+    <a href="README.ur.md">اردو</a>
+  </p>
+  <p><sub>Sinusuportahan ng UI ng app ang <a href="../../docs/architecture/internationalization.md">32 wika</a> sa desktop at web.</sub></p>
   <p><strong>Libre, open-source, at offline-first na point of sale para sa mga café, restaurant, at maliliit na kusina.</strong></p>
   <p>
     <a href="https://flopos.com">Website</a> ·
@@ -17,7 +39,7 @@
 </div>
 
 <p align="center">
-  <img src="docs/images/flo-cafe-pos.webp" alt="Screen ng FloCafe POS na nagpapakita ng menu ng café, sidebar ng nabigasyon, bukas na shift, at aktibong dine-in order" width="100%">
+  <img src="../../docs/images/flo-cafe-pos.webp" alt="Screen ng FloCafe POS na nagpapakita ng menu ng café, sidebar ng nabigasyon, bukas na shift, at aktibong dine-in order" width="100%">
 </p>
 
 Direktang tumatakbo ang FloCafe sa computer ng iyong negosyo. Nakaimbak sa lokal na SQLite database ang mga order, customer, resibo, imbentaryo, at backup kaya tuloy-tuloy ang counter checkout, kitchen display, at pag-print kahit walang internet. Hindi kailangan ng cloud account para sa pangunahing POS. Nananatiling naka-off ang mga opsyonal na network feature - tulad ng Google Drive at Dropbox backup, WhatsApp receipts at automations, online at table QR ordering, FloConnect mobile live reports, opsyonal na AI assistant, at cloud reporting - hangga't hindi mo ito sadyang pinapagana.
@@ -38,7 +60,7 @@ I-download ang pinakabagong installer mula sa [GitHub Releases](https://github.c
   </a>
 </p>
 
-Kasama sa mga release ang Windows installer, macOS DMG, at Linux AppImage, `.deb`, `.rpm`, at Snap package. Para sa mga detalye sa Linux installation, FUSE, printing permissions, at system tray, tingnan ang [gabay sa pag-install at suporta sa Linux](docs/linux.md).
+Kasama sa mga release ang Windows installer, macOS DMG, at Linux AppImage, `.deb`, `.rpm`, at Snap package. Para sa mga detalye sa Linux installation, FUSE, printing permissions, at system tray, tingnan ang [gabay sa pag-install at suporta sa Linux](../../docs/linux.md).
 
 ### Mga kinakailangan ng system
 
@@ -89,8 +111,8 @@ Magtatanong ang parehong script kung pananatilihin ang data ng app. Huwag piliin
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/pos-checkout.gif" type="image/gif">
-        <img src="docs/assets/showcase/pos-checkout.poster.jpg" alt="Daloy ng counter POS checkout sa FloCafe na may pagpili ng item at bayad na cash" width="100%">
+        <source srcset="../../docs/assets/showcase/pos-checkout.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/pos-checkout.poster.jpg" alt="Daloy ng counter POS checkout sa FloCafe na may pagpili ng item at bayad na cash" width="100%">
       </picture>
     </td>
   </tr>
@@ -101,8 +123,8 @@ Magtatanong ang parehong script kung pananatilihin ang data ng app. Huwag piliin
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/addon-modifiers.gif" type="image/gif">
-        <img src="docs/assets/showcase/addon-modifiers.poster.jpg" alt="Modal ng variant at modifier sa FloCafe na pumipili ng sukat, oat milk, at extra espresso shot" width="100%">
+        <source srcset="../../docs/assets/showcase/addon-modifiers.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/addon-modifiers.poster.jpg" alt="Modal ng variant at modifier sa FloCafe na pumipili ng sukat, oat milk, at extra espresso shot" width="100%">
       </picture>
     </td>
   </tr>
@@ -114,8 +136,8 @@ Magtatanong ang parehong script kung pananatilihin ang data ng app. Huwag piliin
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/kds-kanban.gif" type="image/gif">
-        <img src="docs/assets/showcase/kds-kanban.poster.jpg" alt="Standalone Kitchen Display System Kanban board ng FloCafe" width="100%">
+        <source srcset="../../docs/assets/showcase/kds-kanban.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/kds-kanban.poster.jpg" alt="Standalone Kitchen Display System Kanban board ng FloCafe" width="100%">
       </picture>
     </td>
   </tr>
@@ -126,8 +148,8 @@ Magtatanong ang parehong script kung pananatilihin ang data ng app. Huwag piliin
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/floorplan-tables.gif" type="image/gif">
-        <img src="docs/assets/showcase/floorplan-tables.poster.jpg" alt="Interactive floor plan ng FloCafe na nagpapakita ng live na lagay ng mga mesa" width="100%">
+        <source srcset="../../docs/assets/showcase/floorplan-tables.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/floorplan-tables.poster.jpg" alt="Interactive floor plan ng FloCafe na nagpapakita ng live na lagay ng mga mesa" width="100%">
       </picture>
     </td>
   </tr>
@@ -138,8 +160,8 @@ Magtatanong ang parehong script kung pananatilihin ang data ng app. Huwag piliin
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/server-app.gif" type="image/gif">
-        <img src="docs/assets/showcase/server-app.poster.jpg" alt="Mobile waiter app ng FloCafe na kumukuha ng order sa mesa" width="100%">
+        <source srcset="../../docs/assets/showcase/server-app.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/server-app.poster.jpg" alt="Mobile waiter app ng FloCafe na kumukuha ng order sa mesa" width="100%">
       </picture>
     </td>
   </tr>
@@ -150,21 +172,21 @@ Magtatanong ang parehong script kung pananatilihin ang data ng app. Huwag piliin
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/split-payments.gif" type="image/gif">
-        <img src="docs/assets/showcase/split-payments.poster.jpg" alt="Split payment modal ng FloCafe na naghahati ng bayarin sa mga kumakain" width="100%">
+        <source srcset="../../docs/assets/showcase/split-payments.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/split-payments.poster.jpg" alt="Split payment modal ng FloCafe na naghahati ng bayarin sa mga kumakain" width="100%">
       </picture>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <h3>Online at Table QR Ordering Inbox</h3>
-      <p>Tumanggap ng order mula sa table QR codes o sarili mong domain gamit ang open-source na <a href="gateway/README.md">ordering gateway</a>. Suriin ang paparating na order at tawag sa waiter o bill, i-edit o tanggapin papuntang POS, at mag-alok ng opsyonal na online payments o manual-confirm payment links at QR codes (UPI, PIX, PromptPay).</p>
-      <p><a href="docs/guides/hosting-the-gateway.md">Gabay sa ordering gateway &rarr;</a></p>
+      <p>Tumanggap ng order mula sa table QR codes o sarili mong domain gamit ang open-source na <a href="../../gateway/README.md">ordering gateway</a>. Suriin ang paparating na order at tawag sa waiter o bill, i-edit o tanggapin papuntang POS, at mag-alok ng opsyonal na online payments o manual-confirm payment links at QR codes (UPI, PIX, PromptPay).</p>
+      <p><a href="../../docs/guides/hosting-the-gateway.md">Gabay sa ordering gateway &rarr;</a></p>
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/channel-orders.gif" type="image/gif">
-        <img src="docs/assets/showcase/channel-orders.poster.jpg" alt="Inbox ng online at table QR orders sa FloCafe na may alerto ng pagtawag sa waiter" width="100%">
+        <source srcset="../../docs/assets/showcase/channel-orders.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/channel-orders.poster.jpg" alt="Inbox ng online at table QR orders sa FloCafe na may alerto ng pagtawag sa waiter" width="100%">
       </picture>
     </td>
   </tr>
@@ -172,12 +194,12 @@ Magtatanong ang parehong script kung pananatilihin ang data ng app. Huwag piliin
     <td width="50%" valign="top">
       <h3>Sales Dashboard, Shifts at Z-Reports</h3>
       <p>Subaybayan ang arawan, buwanan, at custom-range na kita, pinakamabentang produkto, gastos sa sangkap, at hati ng bayad. Magpatakbo ng shift at day-close cash drawer reconciliation na may naka-print o WhatsApp Z-report at XLSX, CSV, at PDF accounting exports.</p>
-      <p><a href="docs/reference/daily-sales-export.md">Gabay sa daily sales export &rarr;</a></p>
+      <p><a href="../../docs/reference/daily-sales-export.md">Gabay sa daily sales export &rarr;</a></p>
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/sales-dashboard.gif" type="image/gif">
-        <img src="docs/assets/showcase/sales-dashboard.poster.jpg" alt="Sales dashboard ng FloCafe na may mga sukatan ng benta, day close, at export" width="100%">
+        <source srcset="../../docs/assets/showcase/sales-dashboard.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/sales-dashboard.poster.jpg" alt="Sales dashboard ng FloCafe na may mga sukatan ng benta, day close, at export" width="100%">
       </picture>
     </td>
   </tr>
@@ -188,8 +210,8 @@ Magtatanong ang parehong script kung pananatilihin ang data ng app. Huwag piliin
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/recipe-inventory.gif" type="image/gif">
-        <img src="docs/assets/showcase/recipe-inventory.poster.jpg" alt="Pamamahala ng imbentaryo sa FloCafe na may supplies, unit costs, at stock movements" width="100%">
+        <source srcset="../../docs/assets/showcase/recipe-inventory.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/recipe-inventory.poster.jpg" alt="Pamamahala ng imbentaryo sa FloCafe na may supplies, unit costs, at stock movements" width="100%">
       </picture>
     </td>
   </tr>
@@ -201,8 +223,8 @@ Magtatanong ang parehong script kung pananatilihin ang data ng app. Huwag piliin
     </td>
     <td width="50%">
       <picture>
-        <source srcset="docs/assets/showcase/thermal-printing.gif" type="image/gif">
-        <img src="docs/assets/showcase/thermal-printing.poster.jpg" alt="Thermal printer test page ng FloCafe para sa 58 mm at 80 mm resibo at KOT" width="100%">
+        <source srcset="../../docs/assets/showcase/thermal-printing.gif" type="image/gif">
+        <img src="../../docs/assets/showcase/thermal-printing.poster.jpg" alt="Thermal printer test page ng FloCafe para sa 58 mm at 80 mm resibo at KOT" width="100%">
       </picture>
     </td>
   </tr>
@@ -212,9 +234,9 @@ Magtatanong ang parehong script kung pananatilihin ang data ng app. Huwag piliin
 
 - **Offline-first architecture at Offline Mode:** Lokal na SQLite storage na may auto-migration, fail-closed safety, at switch ng Offline Mode na pumipigil sa lahat ng opsyonal na palabas na koneksyon habang gumagana ang LAN.
 - **Customer Order Board (`/customer-display`):** Pangalawang LAN screen na naka-pair sa token para ipakita nang live ang mga order na Inihahanda at Handa nang Kunin.
-- **Demo Mode at Guided Tour:** Nakahiwalay na training environment ([Demo Mode](docs/architecture/demo-mode.md)) na may sample café o kopya ng menu mo at virtual printer, kasama ang interactive Guided Tour.
-- **Opsyonal na AI Assistant:** Naka-off by default; sumusuporta sa OpenRouter, custom OpenAI-compatible HTTPS endpoints, o lokal na LAN models para gumawa ng masusuri at maibabalik na mungkahi sa menu at teksto, nang walang access sa bayad, refund, o staff roles. Tingnan ang [AI assistant](docs/architecture/ai-assistant.md).
-- **FloConnect mobile live reports:** I-pair ang telepono ng may-ari gamit ang QR o verification code para makita ang end-to-end encrypted (`AES-256-GCM`) na live sales at payment reports. Tingnan ang [FloConnect protocol](docs/reference/connect-protocol.md).
+- **Demo Mode at Guided Tour:** Nakahiwalay na training environment ([Demo Mode](../../docs/architecture/demo-mode.md)) na may sample café o kopya ng menu mo at virtual printer, kasama ang interactive Guided Tour.
+- **Opsyonal na AI Assistant:** Naka-off by default; sumusuporta sa OpenRouter, custom OpenAI-compatible HTTPS endpoints, o lokal na LAN models para gumawa ng masusuri at maibabalik na mungkahi sa menu at teksto, nang walang access sa bayad, refund, o staff roles. Tingnan ang [AI assistant](../../docs/architecture/ai-assistant.md).
+- **FloConnect mobile live reports:** I-pair ang telepono ng may-ari gamit ang QR o verification code para makita ang end-to-end encrypted (`AES-256-GCM`) na live sales at payment reports. Tingnan ang [FloConnect protocol](../../docs/reference/connect-protocol.md).
 - **Unified backups at Google Drive QR menu:** Awtomatikong snapshot bago mag-migrate, lokal na safety copy, naka-iskedyul na backup sa Google Drive at Dropbox, at pag-publish ng QR PDF menu sa Google Drive.
 - **WhatsApp receipts at automations:** Digital na resibo, awtomatikong day-close Z-report para sa may-ari, at mga mensahe sa customer na may quiet hours, weekly limits, at awtomatikong opt-out.
 - **Secure LAN HTTPS:** Built-in na local CA at guided trust page (`/trust`) para sa direktang WebUSB thermal printing sa mga LAN browser nang walang panlabas na proxy.
@@ -236,9 +258,9 @@ Gumagana nang walang internet ang pangunahing POS at lokal na data. Hindi nakade
 
 ## Mga wika at suportang pangrehiyon
 
-May salin sa 32 wika ang UI ng FloCafe (kasama ang RTL para sa Arabic, Persian, at Urdu). Hiwalay ang wika ng UI sa bansa, currency, at buwis ng tindahan. Basahin ang [gabay sa internationalization at pagsasalin](docs/architecture/internationalization.md).
+May salin sa 32 wika ang UI ng FloCafe (kasama ang RTL para sa Arabic, Persian, at Urdu). Hiwalay ang wika ng UI sa bansa, currency, at buwis ng tindahan. Basahin ang [gabay sa internationalization at pagsasalin](../../docs/architecture/internationalization.md).
 
-May 245 country profiles at 153 currency ang FloCafe na may default na timezone na maaaring palitan sa Settings. Nasa [README.md](README.md#languages-and-regional-support) ang kumpletong talaan.
+May 245 country profiles at 153 currency ang FloCafe na may default na timezone na maaaring palitan sa Settings. Nasa [README.md](../../README.md#languages-and-regional-support) ang kumpletong talaan.
 
 ## Suporta sa buwis
 
@@ -246,7 +268,7 @@ May generic tax engine ang FloCafe at sumusuporta sa signed, versioned data-only
 
 > **Paalala:** Software ang FloCafe at hindi payong legal o buwis. Hindi kusang nagpapatunay ng pagsunod sa batas ang mga tax pack; responsibilidad ng may-ari na tiyakin ang mga lokal na regulasyon para sa kanyang negosyo.
 
-Tingnan ang [gabay sa tax packs](docs/reference/tax-packs.md) para sa mga detalye.
+Tingnan ang [gabay sa tax packs](../../docs/reference/tax-packs.md) para sa mga detalye.
 
 ## Pag-develop
 
@@ -275,28 +297,28 @@ Next.js 16 / React 19 renderer
 └── Static export (desktop), Zustand client state at 32 wika
 ```
 
-Nasa [`gateway/`](gateway/README.md) ang standalone ordering gateway at nasa [`shared/print/`](shared/print/README.md) ang shared print kernel. Tingnan ang [CONTRIBUTING.md](CONTRIBUTING.md) para sa mga pamantayan sa code at pagsubok.
+Nasa [`gateway/`](../../gateway/README.md) ang standalone ordering gateway at nasa [`shared/print/`](../../shared/print/README.md) ang shared print kernel. Tingnan ang [CONTRIBUTING.md](../../CONTRIBUTING.md) para sa mga pamantayan sa code at pagsubok.
 
 ## Pag-ambag
 
-Malugod naming tinatanggap ang mga kontribusyon. Basahin muna ang [CONTRIBUTING.md](CONTRIBUTING.md):
+Malugod naming tinatanggap ang mga kontribusyon. Basahin muna ang [CONTRIBUTING.md](../../CONTRIBUTING.md):
 
 - **Maliliit na bug fix, pagpapabuti ng dokumentasyon, at nakatutok na test** ay maaaring simulan agad.
 - **Mga bagong feature, pagbabago sa database schema, at malalaking pagbabago sa arkitektura** ay nangangailangan muna ng talakayan at pag-apruba ng mga maintainer.
 
 ## Tulong at dokumentasyon
 
-- **Index ng dokumentasyon:** [docs/README.md](docs/README.md)
-- **Gabay sa printer:** [docs/printers.md](docs/printers.md)
-- **Pag-install at suporta sa Linux:** [docs/linux.md](docs/linux.md)
-- **Internationalization at pagsasalin:** [docs/architecture/internationalization.md](docs/architecture/internationalization.md)
-- **Demo Mode:** [docs/architecture/demo-mode.md](docs/architecture/demo-mode.md)
-- **Online ordering gateway:** [docs/guides/hosting-the-gateway.md](docs/guides/hosting-the-gateway.md)
-- **Online payments:** [docs/architecture/online-payments.md](docs/architecture/online-payments.md)
-- **Google Drive at Dropbox backup:** [docs/google-drive-setup.md](docs/google-drive-setup.md) · [docs/dropbox-setup.md](docs/dropbox-setup.md)
+- **Index ng dokumentasyon:** [docs/README.md](../../docs/README.md)
+- **Gabay sa printer:** [docs/printers.md](../../docs/printers.md)
+- **Pag-install at suporta sa Linux:** [docs/linux.md](../../docs/linux.md)
+- **Internationalization at pagsasalin:** [docs/architecture/internationalization.md](../../docs/architecture/internationalization.md)
+- **Demo Mode:** [docs/architecture/demo-mode.md](../../docs/architecture/demo-mode.md)
+- **Online ordering gateway:** [docs/guides/hosting-the-gateway.md](../../docs/guides/hosting-the-gateway.md)
+- **Online payments:** [docs/architecture/online-payments.md](../../docs/architecture/online-payments.md)
+- **Google Drive at Dropbox backup:** [docs/google-drive-setup.md](../../docs/google-drive-setup.md) · [docs/dropbox-setup.md](../../docs/dropbox-setup.md)
 - **Mga bug report at mungkahi:** [GitHub Issues](https://github.com/FreeOpenSourcePOS/FloCafe/issues)
 - **Mga tanong at ideya:** [GitHub Discussions](https://github.com/FreeOpenSourcePOS/FloCafe/discussions)
 
 ## Lisensya
 
-Ang FloCafe ay open-source software na may [MIT License](LICENSE).
+Ang FloCafe ay open-source software na may [MIT License](../../LICENSE).

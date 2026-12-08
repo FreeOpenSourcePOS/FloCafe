@@ -143,8 +143,8 @@ language is not covered by them until you add it:
 | `tests/i18n-audit-remediations.test.ts`    | two loop arrays | 28 of 32 each; omits `ar`, `de`, `fil`, `tr`.                          |
 
 This is a known baseline, not something this procedure introduces. Several of these arrays already
-omit registered locales, so they are not a reliable coverage signal. The arrays whose names include
-`rtl` and that iterate `ltrLang` are intentionally LTR-only and should stay that way.
+omit registered locales, so they are not a reliable coverage signal. `LTR_LANGUAGES` in
+`tests/rtl-foundation.test.ts` is intentionally LTR-only and should stay that way.
 
 The pattern that does not drift is in `tests/print-labels.test.ts`: it reads
 `Object.keys(LANGUAGES)` and asserts the generated `PRINT_LABEL_LANGUAGES` equals it, so a new

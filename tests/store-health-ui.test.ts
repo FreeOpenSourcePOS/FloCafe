@@ -18,6 +18,8 @@ const Module = require('node:module') as {
 };
 const frontendRequire = Module.createRequire(path.join(ROOT, 'frontend/package.json'));
 const zustandPath = frontendRequire.resolve('zustand');
+const frontendReact = frontendRequire('react');
+const frontendReactJsxRuntime = frontendRequire('react/jsx-runtime');
 const originalResolveFilename = Module._resolveFilename;
 const originalLoad = Module._load;
 
@@ -99,15 +101,14 @@ async function run() {
         },
       };
     }
-    if (request === 'react') return frontendRequire('react');
-    if (request === 'react/jsx-runtime') return frontendRequire('react/jsx-runtime');
+    if (request === 'react') return frontendReact;
+    if (request === 'react/jsx-runtime') return frontendReactJsxRuntime;
     if (request === 'lucide-react') return new Proxy({}, { get: () => () => null });
     if (request === 'use-intl') {
       return {
         __esModule: true,
-        useTranslations:
-          (ns: string) => (key: string, params?: Record<string, string | number>) =>
-            params ? `${ns}.${key}:${JSON.stringify(params)}` : `${ns}.${key}`,
+        useTranslations: (ns: string) => (key: string, params?: Record<string, string | number>) =>
+          params ? `${ns}.${key}:${JSON.stringify(params)}` : `${ns}.${key}`,
       };
     }
     return originalLoad.apply(this, arguments as any);
@@ -333,7 +334,9 @@ async function run() {
       {
         lanTlsAttention: true,
         lanTlsSeverity: 'warn',
-        integrationAttention: [{ id: 'whatsapp', target: '/settings?tab=whatsapp', status: 'fail' }],
+        integrationAttention: [
+          { id: 'whatsapp', target: '/settings?tab=whatsapp', status: 'fail' },
+        ],
       },
     );
     const lanWarnCandidate = deriveAttentionStripCandidates({
@@ -426,7 +429,7 @@ async function run() {
     customApiGet = null;
 
     // 9. Rendered StatusBarServicesCard displays runtime ports from props (never hardcoded defaults)
-    const React = frontendRequire('react') as typeof import('react');
+    const React = frontendReact as typeof import('react');
     const { renderToStaticMarkup } = frontendRequire(
       'react-dom/server',
     ) as typeof import('react-dom/server');

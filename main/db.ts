@@ -248,6 +248,7 @@ const DATABASE_MAINTENANCE_ROUTES = new Set([
   'GET /api/db/download',
   'POST /api/db-tools/initialize',
   'POST /api/db-tools/currency-reset',
+  'POST /api/diagnostics/doctor/actions/create_local_backup',
 ]);
 
 function isDatabaseMaintenanceRoute(req: Request): boolean {

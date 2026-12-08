@@ -99,7 +99,8 @@ export default function GlobalNotifications() {
     <div
       data-testid="global-attention-strip"
       data-attention-id={banner.id}
-      role="status"
+      role="region"
+      aria-label={message}
       className={cn(
         'flex shrink-0 items-center justify-between gap-3 border-b px-4 py-2',
         isFail

@@ -45,6 +45,7 @@ const {
   now,
 } = require('./helpers/test-setup');
 const { registerRoutes } = require('../main/routes/index');
+const { databaseMaintenanceMiddleware } = require('../main/db');
 const { getJWTSecret } = require('../main/security/jwt-secret');
 const {
   runStoreDoctor,
@@ -279,7 +280,9 @@ async function main() {
   const shift23hReport = await runStoreDoctor({
     deps: {
       ...healthyDeps,
-      listOpenCashSessions: () => [{ id: 'shift-23h', opened_at: '2026-12-06 13:00:00', status: 'open' }],
+      listOpenCashSessions: () => [
+        { id: 'shift-23h', opened_at: '2026-12-06 13:00:00', status: 'open' },
+      ],
     },
   });
   assert.equal(
@@ -291,7 +294,9 @@ async function main() {
   const shift25hReport = await runStoreDoctor({
     deps: {
       ...healthyDeps,
-      listOpenCashSessions: () => [{ id: 'shift-25h', opened_at: '2026-12-06 11:00:00', status: 'open' }],
+      listOpenCashSessions: () => [
+        { id: 'shift-25h', opened_at: '2026-12-06 11:00:00', status: 'open' },
+      ],
     },
   });
   assert.equal(
@@ -304,14 +309,18 @@ async function main() {
   upsertSetting(db, 'cash_drawer_pulse_enabled', 'false');
   try {
     const drawerOverrideReport = await runStoreDoctor({ deps: healthyDeps });
-    const drawerCheck = drawerOverrideReport.checks.find((c: any) => c.id === 'printers.cash_drawer');
+    const drawerCheck = drawerOverrideReport.checks.find(
+      (c: any) => c.id === 'printers.cash_drawer',
+    );
     assert.equal(
       drawerCheck?.summary,
       'Cash drawer kick pulse is not enabled.',
       'explicit global cash_drawer_pulse_enabled=false overrides legacy printer column',
     );
   } finally {
-    db.prepare(`UPDATE printers SET cash_drawer_pulse_enabled = 0 WHERE id = 'printer-net-1'`).run();
+    db.prepare(
+      `UPDATE printers SET cash_drawer_pulse_enabled = 0 WHERE id = 'printer-net-1'`,
+    ).run();
     db.prepare(`DELETE FROM settings WHERE key = 'cash_drawer_pulse_enabled'`).run();
   }
 
@@ -518,6 +527,7 @@ async function main() {
   // ── 5. Express HTTP routes & RBAC enforcement ───────────────────────────────
   console.log('\n5. Express routes enforce authentication and per-action RBAC');
   const app = createApp({});
+  app.use('/api', databaseMaintenanceMiddleware);
   registerRoutes(app);
   const { baseUrl, server } = await startServer(app);
 

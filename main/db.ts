@@ -3289,13 +3289,19 @@ async function resetDatabaseWithBackupUnlocked(
       driveInvalidationRequired: true,
     });
     replacementCommitted = true;
+    const aiCredentialsCleared = tryClearAiCredential();
     const paymentCredentialsCleared = tryDeletePaymentCredentials();
     notifyDatabaseReplaced();
-    return { backupPath, committed: true, cleanupPending: !paymentCredentialsCleared };
+    return {
+      backupPath,
+      committed: true,
+      cleanupPending: !paymentCredentialsCleared || !aiCredentialsCleared,
+    };
   } catch (error: any) {
     const committedJournal = readReplacementJournal(journalPath)?.phase === 'committed';
     if (replacementCommitted || committedJournal) {
       if (!replacementCommitted) {
+        tryClearAiCredential();
         tryDeletePaymentCredentials();
         notifyDatabaseReplaced();
       }

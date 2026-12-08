@@ -63,13 +63,14 @@ const {
 const { runAiChatToolLoop } = require('../main/services/ai-chat-loop');
 const { createProposal } = require('../main/services/ai-proposals');
 const { executeAiTool } = require('../main/services/ai-tools');
+const { resetDatabaseWithBackup } = require('../main/db');
 const { sanitizeLogTail } = require('../main/lib/log-sanitizer');
-const { redactForAudit } = require('../main/lib/audit-redaction');
+const { diffForAudit, isSecretKey, redactForAudit } = require('../main/lib/audit-redaction');
 const { redactExceptionMessage } = require('../shared/posthog-scrub');
 const { aiRoutes } = require('../main/routes/ai');
 const { settingsRoutes } = require('../main/routes/settings');
 const { databaseRoutes } = require('../main/routes/database');
-const { buildSystemDiagnostics } = require('../main/routes/support-ticket');
+const { buildSystemDiagnostics, supportTicketRoutes } = require('../main/routes/support-ticket');
 const { cloudSync } = require('../main/services/cloud-sync');
 
 function assertThrowsOrThrow(fn: () => unknown, pattern: RegExp, label: string): void {
@@ -124,6 +125,50 @@ async function main() {
     () => validateAiApiKey('sk-key with spaces'),
     /valid API key/i,
     'validateAiApiKey rejects embedded whitespace',
+  );
+  assertThrowsOrThrow(
+    () => validateAiApiKey('sk-valid\u200Bkey'),
+    /valid API key/i,
+    'validateAiApiKey rejects zero-width non-ASCII characters',
+  );
+  assertThrowsOrThrow(
+    () => validateAiApiKey('sk-valid\u2014key'),
+    /valid API key/i,
+    'validateAiApiKey rejects non-ASCII punctuation characters',
+  );
+
+  // Stored credential containing non-ASCII characters is rejected on read
+  fs.writeFileSync(
+    path.join(testDir, 'ai-provider-key.enc'),
+    Buffer.from(
+      `enc:${JSON.stringify({ provider: 'openrouter', baseUrl: 'https://openrouter.ai/api/v1', apiKey: 'sk-stored\u200Bkey' })}`,
+      'utf8',
+    ),
+  );
+  assertEqualOrThrow(
+    readAiCredential({ provider: 'openrouter' }),
+    null,
+    'readAiCredential rejects stored key containing non-ASCII characters',
+  );
+
+  // Provider chat rejects non-ASCII key with AiError(400) before http.request
+  let nonAsciiProviderStatus: number | undefined;
+  try {
+    await new OpenAiCompatibleProvider(
+      'local',
+      'http://127.0.0.1:11434/v1',
+      'sk-header\u2014invalid',
+    ).chat({
+      messages: [{ role: 'user', content: 'hi' }],
+      model: 'test-model',
+    });
+  } catch (err: unknown) {
+    nonAsciiProviderStatus = (err as { statusCode?: number })?.statusCode;
+  }
+  assertEqualOrThrow(
+    nonAsciiProviderStatus,
+    400,
+    'OpenAiCompatibleProvider rejects non-ASCII API key with HTTP 400 AiError',
   );
 
   // Short keys (< 8 chars) must NOT expose their suffix
@@ -288,6 +333,56 @@ async function main() {
     targetServer.close();
   }
 
+  // Redirect response emitting 'error' during destroy does not cause unhandled error event
+  const origRedirectReq = http.request;
+  (http as { request: unknown }).request = (
+    _url: unknown,
+    _opts: unknown,
+    cb?: (res: unknown) => void,
+  ) => {
+    const EventEmitter = require('node:events');
+    const fakeReq = new EventEmitter();
+    fakeReq.destroy = () => {};
+    fakeReq.end = () => {
+      process.nextTick(() => {
+        const fakeRes = new EventEmitter();
+        fakeRes.statusCode = 307;
+        fakeRes.headers = { location: 'https://evil.example/steal' };
+        fakeRes.destroy = () => {
+          fakeRes.emit('error', new Error('ECONNRESET during redirect teardown'));
+        };
+        cb?.(fakeRes);
+      });
+    };
+    return fakeReq;
+  };
+  let redirectDestroyStatus: number | undefined;
+  let redirectDestroyMsg = '';
+  try {
+    await new OpenAiCompatibleProvider(
+      'local',
+      'http://127.0.0.1:11434/v1',
+      'sk-or-v1-redirect-destroy-1234',
+    ).chat({
+      messages: [{ role: 'user', content: 'hi' }],
+      model: 'local-model',
+    });
+  } catch (err: unknown) {
+    redirectDestroyStatus = (err as { statusCode?: number })?.statusCode;
+    redirectDestroyMsg = err instanceof Error ? err.message : String(err);
+  } finally {
+    (http as { request: unknown }).request = origRedirectReq;
+  }
+  assertEqualOrThrow(
+    redirectDestroyStatus,
+    502,
+    '3xx redirect with socket error on destroy rejects cleanly with 502',
+  );
+  assertOrThrow(
+    /redirects are not allowed/i.test(redirectDestroyMsg),
+    `3xx redirect teardown error preserves redirect rejection message (got: ${redirectDestroyMsg})`,
+  );
+
   // Transport error containing sensitive URL / API key is sanitized before returning AiError
   const origHttpRequest = http.request;
   (http as { request: unknown }).request = () => {
@@ -341,6 +436,7 @@ async function main() {
   appServer.use('/api/ai', aiRoutes);
   appServer.use('/api/settings', settingsRoutes);
   appServer.use('/api/database', databaseRoutes);
+  appServer.use('/api/support-tickets', supportTicketRoutes);
 
   // Unauthenticated, manager, cashier, server cannot read or write /api/ai/settings
   for (const [label, uid, expectedStatus] of [
@@ -796,12 +892,50 @@ async function main() {
     assertOrThrow(!scrubbedEx.includes(leaked), `redactExceptionMessage redacts ${leaked}`);
   }
 
-  // Audit redaction strips AI secrets inside free-text fields
+  // Audit redaction strips AI secrets inside free-text fields and hyphenated header keys
+  for (const headerKey of [
+    'x-api-key',
+    'x-goog-api-key',
+    'anthropic-api-key',
+    'openai-api-key',
+    'openrouter-api-key',
+    'api-key',
+  ]) {
+    assertEqualOrThrow(isSecretKey(headerKey), true, `isSecretKey matches ${headerKey}`);
+  }
+  assertEqualOrThrow(
+    isSecretKey('api-key-set'),
+    false,
+    'isSecretKey preserves api-key-set metadata',
+  );
   const audited = redactForAudit({
     note: 'Failed calling https://generativelanguage.googleapis.com/v1?key=AIzaSyAuditLeakTest1234567890',
     ai_api_key: 'sk-or-v1-audit-secret-12345678',
+    headers: {
+      'x-api-key': 'raw-custom-header-secret',
+      'x-goog-api-key': 'raw-gemini-header-secret',
+    },
   }) as Record<string, unknown>;
   assertEqualOrThrow(audited.ai_api_key, '[REDACTED]', 'redactForAudit redacts ai_api_key field');
+  assertEqualOrThrow(
+    (audited.headers as Record<string, unknown>)['x-api-key'],
+    '[REDACTED]',
+    'redactForAudit redacts hyphenated x-api-key header',
+  );
+  assertEqualOrThrow(
+    (audited.headers as Record<string, unknown>)['x-goog-api-key'],
+    '[REDACTED]',
+    'redactForAudit redacts hyphenated x-goog-api-key header',
+  );
+  const diffed = diffForAudit(
+    { 'x-api-key': 'old-custom-key' },
+    { 'x-api-key': 'new-custom-key' },
+  ) as Record<string, { from: unknown; to: unknown }>;
+  assertEqualOrThrow(
+    diffed['x-api-key']?.to,
+    '[changed]',
+    'diffForAudit hides values for hyphenated x-api-key',
+  );
   assertOrThrow(
     !String(audited.note).includes('AIzaSyAuditLeakTest'),
     'redactForAudit redacts Gemini ?key= inside free-text notes',
@@ -866,6 +1000,102 @@ async function main() {
   } finally {
     cloudSync.getStatus = origGetStatus;
   }
+
+  // Support ticket diagnostics redact secret-named fields and strip prototype keys
+  const queuedTicketPayloads: Record<string, unknown>[] = [];
+  const origQueueSupportTicket = cloudSync.queueSupportTicket.bind(cloudSync);
+  cloudSync.queueSupportTicket = async (payload: Record<string, unknown>) => {
+    queuedTicketPayloads.push(payload);
+    return { queued: true, client_ticket_id: String(payload.client_ticket_id || '') };
+  };
+  try {
+    activeUserId = owner.userId;
+    const ticketRes = await request(appServer)
+      .post('/api/support-tickets')
+      .set('Content-Type', 'application/json')
+      .send(
+        JSON.stringify({
+          subject: 'Diagnostic check',
+          message: 'Investigating issue',
+          diagnostics: JSON.parse(
+            '{"apiKey":"custom-local-secret","pin":1234,"emptySecret":"","safe":"ok","headers":{"x-api-key":"custom-key","authorization":"raw-secret"},"__proto__":{"polluted":true},"constructor":{"bad":1},"prototype":{"bad":2}}',
+          ),
+        }),
+      );
+    assertEqualOrThrow(ticketRes.status, 202, 'POST /api/support-tickets queues sanitized ticket');
+    const queuedDiag = (queuedTicketPayloads[0]?.diagnostics || {}) as Record<string, unknown>;
+    assertEqualOrThrow(queuedDiag.apiKey, '[REDACTED]', 'diagnostics redacts apiKey value');
+    assertEqualOrThrow(queuedDiag.pin, '[REDACTED]', 'diagnostics redacts numeric pin value');
+    assertEqualOrThrow(queuedDiag.emptySecret, '', 'diagnostics preserves empty secret string');
+    assertEqualOrThrow(queuedDiag.safe, 'ok', 'diagnostics preserves non-secret fields');
+    assertEqualOrThrow(
+      (queuedDiag.headers as Record<string, unknown>)['x-api-key'],
+      '[REDACTED]',
+      'diagnostics redacts nested x-api-key header',
+    );
+    assertEqualOrThrow(
+      (queuedDiag.headers as Record<string, unknown>).authorization,
+      '[REDACTED]',
+      'diagnostics redacts nested authorization header',
+    );
+    assertEqualOrThrow(
+      Object.hasOwn(queuedDiag, '__proto__'),
+      false,
+      'diagnostics strips __proto__ key',
+    );
+    assertEqualOrThrow(
+      Object.hasOwn(queuedDiag, 'constructor'),
+      false,
+      'diagnostics strips constructor key',
+    );
+    assertEqualOrThrow(
+      Object.hasOwn(queuedDiag, 'prototype'),
+      false,
+      'diagnostics strips prototype key',
+    );
+  } finally {
+    cloudSync.queueSupportTicket = origQueueSupportTicket;
+  }
+
+  // Database reset clears stored AI credential at the post-commit boundary
+  saveAiCredential('openrouter', 'sk-or-v1-reset-cleanup-1234');
+  const resetResult = await resetDatabaseWithBackup();
+  assertEqualOrThrow(resetResult.committed, true, 'resetDatabaseWithBackup commits replacement');
+  assertEqualOrThrow(
+    resetResult.cleanupPending,
+    false,
+    'resetDatabaseWithBackup reports cleanupPending false when AI credential clears',
+  );
+  assertEqualOrThrow(
+    fs.existsSync(path.join(testDir, 'ai-provider-key.enc')),
+    false,
+    'resetDatabaseWithBackup removes ai-provider-key.enc immediately on commit',
+  );
+
+  saveAiCredential('openrouter', 'sk-or-v1-reset-fail-closed-5678');
+  const origResetRmSync = fs.rmSync;
+  fs.rmSync = ((targetPath: string, opts?: unknown) => {
+    if (String(targetPath).endsWith('ai-provider-key.enc')) {
+      throw Object.assign(new Error('EBUSY: locked'), { code: 'EBUSY' });
+    }
+    return origResetRmSync(targetPath, opts as any);
+  }) as typeof fs.rmSync;
+  let failedResetResult: { committed?: boolean; cleanupPending?: boolean } = {};
+  try {
+    failedResetResult = await resetDatabaseWithBackup();
+  } finally {
+    fs.rmSync = origResetRmSync;
+  }
+  assertEqualOrThrow(
+    failedResetResult.cleanupPending,
+    true,
+    'resetDatabaseWithBackup sets cleanupPending true when AI credential removal fails',
+  );
+  assertEqualOrThrow(
+    readAiCredential({ provider: 'openrouter' }),
+    null,
+    'readAiCredential fails closed after reset credential cleanup failure',
+  );
 
   clearAiCredential();
   closeDatabase();

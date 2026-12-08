@@ -8,6 +8,16 @@ import { AiError } from './ai-error';
 
 export const OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1';
 export const AI_KEY_MASK_MIN_LENGTH = 8;
+export const AI_API_KEY_MAX_LENGTH = 500;
+const INVALID_AI_API_KEY_CHAR_RE = /[^\x21-\x7e]/;
+
+export function isValidAiApiKeyFormat(value: string): boolean {
+  return (
+    value.length > 0 &&
+    value.length <= AI_API_KEY_MAX_LENGTH &&
+    !INVALID_AI_API_KEY_CHAR_RE.test(value)
+  );
+}
 
 export const AI_PRIVATE_SETTING_KEYS = [
   'ai_provider',
@@ -89,7 +99,7 @@ export function validateAiApiKey(apiKey: string): string {
   if (!aiSecureStorageAvailable())
     throw new AiError(400, 'Secure credential storage is unavailable');
   const value = apiKey.trim();
-  if (!value || value.length > 500 || /[\x00-\x1f\x7f\s]/.test(value)) {
+  if (!isValidAiApiKeyFormat(value)) {
     throw new AiError(400, 'Enter a valid API key');
   }
   return value;
@@ -133,7 +143,8 @@ export function readAiCredential(expected?: {
       safeStorage.decryptString(fs.readFileSync(target)),
     ) as Partial<StoredAiCredential>;
     if (typeof parsed.provider !== 'string' || typeof parsed.apiKey !== 'string') return null;
-    if (!parsed.apiKey.trim() || /[\x00-\x1f\x7f\s]/.test(parsed.apiKey.trim())) return null;
+    const apiKey = parsed.apiKey.trim();
+    if (!isValidAiApiKeyFormat(apiKey)) return null;
     const storedBaseUrl =
       typeof parsed.baseUrl === 'string'
         ? normalizeAiBaseUrl(parsed.provider, parsed.baseUrl)
@@ -145,7 +156,7 @@ export function readAiCredential(expected?: {
       const expectedBaseUrl = normalizeAiBaseUrl(expected.provider, expected.baseUrl);
       if (storedBaseUrl !== expectedBaseUrl) return null;
     }
-    return { provider: parsed.provider, baseUrl: storedBaseUrl, apiKey: parsed.apiKey.trim() };
+    return { provider: parsed.provider, baseUrl: storedBaseUrl, apiKey };
   } catch {
     return null;
   }

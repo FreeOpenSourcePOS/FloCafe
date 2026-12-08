@@ -9,6 +9,7 @@ import { getDatabase } from '../db';
 import { getHttpRequestSignal } from '../shutdown';
 import { normalizeOptionalPhone } from '../lib/phone';
 import { sanitizeLogTail } from '../lib/log-sanitizer';
+import { AUDIT_REDACTED, isSecretKey } from '../lib/audit-redaction';
 import {
   isOperationReference,
   serializeOperationFailure,
@@ -150,8 +151,12 @@ function sanitizeDiagnosticsValue(value: unknown, depth = 0): unknown {
   if (value && typeof value === 'object') {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      if (k === '__proto__') continue;
-      out[k] = sanitizeDiagnosticsValue(v, depth + 1);
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+      out[k] = isSecretKey(k)
+        ? v === null || v === undefined || v === ''
+          ? v
+          : AUDIT_REDACTED
+        : sanitizeDiagnosticsValue(v, depth + 1);
     }
     return out;
   }

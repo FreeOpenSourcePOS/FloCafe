@@ -15,7 +15,7 @@ import { getOfflineModeAbortSignal, isOfflineMode } from './offline-mode';
 import { isDemoMode } from '../demo/runtime';
 import { sanitizeLogTail } from '../lib/log-sanitizer';
 import { AiError } from './ai-error';
-import { OPENROUTER_BASE_URL, stripTrailingSlashes } from './ai-credentials';
+import { isValidAiApiKeyFormat, OPENROUTER_BASE_URL, stripTrailingSlashes } from './ai-credentials';
 
 const OPENROUTER_ORIGIN = new URL(OPENROUTER_BASE_URL).origin;
 
@@ -434,6 +434,11 @@ async function requestJson(
       },
       (response) => {
         activeResponse = response;
+        response.on('error', () => {
+          finishReject(
+            resolveAbortError() ?? new AiError(502, 'AI provider closed the connection early'),
+          );
+        });
         const statusCode = response.statusCode || 500;
         if (statusCode >= 300 && statusCode < 400) {
           // Never follow redirects or forward Authorization / API-key headers to another location.
@@ -444,11 +449,6 @@ async function requestJson(
         }
         const chunks: Buffer[] = [];
         let received = 0;
-        response.on('error', () => {
-          finishReject(
-            resolveAbortError() ?? new AiError(502, 'AI provider closed the connection early'),
-          );
-        });
         response.on('close', () => {
           if (!ended) {
             finishReject(
@@ -553,7 +553,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
   }): Promise<AiChatResult> {
     if (isOfflineMode()) throw new AiError(400, 'AI network calls are unavailable in Offline mode');
     const apiKey = this.apiKey.trim();
-    if (apiKey && /[\x00-\x1f\x7f\s]/.test(apiKey)) {
+    if (apiKey && !isValidAiApiKeyFormat(apiKey)) {
       throw new AiError(400, 'Enter a valid API key');
     }
     if (this.kind === 'openrouter' && !apiKey) {

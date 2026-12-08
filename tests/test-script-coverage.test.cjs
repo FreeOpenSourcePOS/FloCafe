@@ -6,6 +6,8 @@ const {
   extractExecutedTestScripts,
   extractReferencedTestFiles,
   collectReachableScripts,
+  collectBatchedTestFiles,
+  isScriptCoveredByBatch,
   listTestFiles,
   TEST_FILE_EXCLUSIONS,
 } = require('../scripts/ci/validate-test-script-coverage.cjs');
@@ -67,6 +69,57 @@ assert.deepEqual(
   extractReferencedTestFiles('node scripts/run-test.cjs node tests/wrapped.test.ts'),
   ['tests/wrapped.test.ts'],
   'a runner invoked through the run-test.cjs wrapper still counts',
+);
+assert.deepEqual(
+  extractReferencedTestFiles('node scripts/run-unit-batch.cjs', [
+    'tests/alpha.test.ts',
+    'tests/beta.test.ts',
+  ]),
+  ['tests/alpha.test.ts', 'tests/beta.test.ts'],
+  'default-manifest unit-batch invocation expands all manifest files',
+);
+assert.deepEqual(
+  extractReferencedTestFiles('node scripts/run-unit-batch.cjs tests/explicit.test.ts', [
+    'tests/alpha.test.ts',
+  ]),
+  ['tests/explicit.test.ts'],
+  'explicit file arguments on unit-batch count only the named files',
+);
+assert.equal(
+  isScriptCoveredByBatch(
+    'tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/alpha.test.ts',
+    new Set(['tests/alpha.test.ts']),
+  ),
+  true,
+  'standalone script running only a batched test file is covered',
+);
+assert.equal(
+  isScriptCoveredByBatch(
+    'tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/alpha.test.ts && node scripts/extra.cjs',
+    new Set(['tests/alpha.test.ts']),
+  ),
+  false,
+  'standalone script with an extra non-test command is not covered by batch alone',
+);
+assert.equal(
+  isScriptCoveredByBatch(
+    'tsx --tsconfig tests/tsconfig.json -r ./tests/register-tsx.cjs tests/unbatched.test.ts',
+    new Set(['tests/alpha.test.ts']),
+  ),
+  false,
+  'standalone script referencing an unbatched file is not covered',
+);
+assert.deepEqual(
+  collectBatchedTestFiles(
+    {
+      test: 'npm run test:batch',
+      'test:batch': 'node scripts/run-unit-batch.cjs',
+    },
+    new Set(['test', 'test:batch']),
+    ['tests/alpha.test.ts'],
+  ),
+  new Set(['tests/alpha.test.ts']),
+  'collectBatchedTestFiles collects manifest files from reachable unit-batch commands',
 );
 assert.deepEqual(
   collectReachableScripts({

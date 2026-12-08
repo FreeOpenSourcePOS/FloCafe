@@ -1,0 +1,193 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const {
+  PURE_UNIT_BATCH_FILES,
+  validateBatchFile,
+  validateBatchFiles,
+} = require('../scripts/run-unit-batch.cjs');
+const { REQUIRED_OUTPUTS, isDistFresh } = require('../scripts/ensure-dist.cjs');
+
+const repoRoot = path.resolve(__dirname, '..');
+const batchScript = path.join(repoRoot, 'scripts/run-unit-batch.cjs');
+
+// 1. Every file in the real PURE_UNIT_BATCH_FILES manifest must exist and pass all static guards.
+assert.ok(
+  PURE_UNIT_BATCH_FILES.length >= 20,
+  `Expected at least 20 pure-unit manifest files, got ${PURE_UNIT_BATCH_FILES.length}`,
+);
+const manifestViolations = validateBatchFiles(PURE_UNIT_BATCH_FILES, repoRoot);
+assert.deepEqual(
+  manifestViolations,
+  [],
+  `PURE_UNIT_BATCH_FILES must have zero static-guard violations: ${JSON.stringify(manifestViolations)}`,
+);
+
+// 2. Every forbidden side-effect / isolation hazard must be rejected by validateBatchFile.
+const forbiddenCases = [
+  { name: 'Module._load', code: "const m = require('module'); m._load = () => {};" },
+  {
+    name: 'Module._resolveFilename',
+    code: "const mod = require('module'); mod._resolveFilename = () => '';",
+  },
+  { name: 'require.cache', code: "delete require.cache['foo'];" },
+  { name: 'better-sqlite3', code: "const Database = require('better-sqlite3');" },
+  { name: 'initTestDb', code: 'initTestDb();' },
+  { name: 'initDatabase', code: 'initDatabase();' },
+  { name: 'supertest', code: "const request = require('supertest');" },
+  { name: 'express', code: "const express = require('express');" },
+  { name: '.listen(', code: 'server.listen(0);' },
+  { name: 'net.createServer', code: 'net.createServer();' },
+  { name: 'http.createServer', code: 'http.createServer();' },
+  { name: 'globalThis.setTimeout', code: 'globalThis.setTimeout = (() => 0) as any;' },
+  { name: 'globalThis write', code: '(globalThis as any).window = {};' },
+  { name: 'process.env write', code: "process.env.FLO_MODE = 'test';" },
+  { name: 'process.env delete', code: 'delete process.env.FLO_MODE;' },
+  { name: 'spawn', code: "spawn('node', ['-v']);" },
+  { name: 'execSync', code: "execSync('echo hi');" },
+  { name: 'fork', code: "fork('./worker.js');" },
+  { name: 'require.main guard', code: 'if (require.main === module) { run(); }' },
+  { name: 'process.exit(0)', code: 'process.exit(0);' },
+  { name: 'process.on', code: "process.on('exit', () => {});" },
+  { name: 'React hook patch', code: 'React.useState = () => [0, () => {}];' },
+  { name: 'electron import', code: "import { app } from 'electron';" },
+  {
+    name: 'unmanaged async without node:test',
+    code: 'async function main() { await Promise.resolve(); } main();',
+  },
+];
+
+for (const tc of forbiddenCases) {
+  const hits = validateBatchFile(`tests/fake-${tc.name}.test.ts`, tc.code);
+  assert.ok(hits.length > 0, `Static guard must reject ${tc.name} in batched pure-unit file`);
+}
+
+// 3. Comments mentioning forbidden APIs, read-only process.env, and node:test async must be accepted.
+const allowedCode = `
+// Comment mentioning better-sqlite3, Module._load, spawn(), and process.env.FOO = 'bar'.
+/* Multi-line comment mentioning supertest, initDatabase(), and process.exit(0) */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+const envVal = process.env.NODE_ENV === 'production';
+test('pure check', async () => {
+  assert.equal(typeof envVal, 'boolean');
+  await Promise.resolve();
+});
+`;
+assert.deepEqual(
+  validateBatchFile('tests/allowed-example.test.ts', allowedCode),
+  [],
+  'Comments, read-only process.env checks, and node:test async tests must be allowed',
+);
+
+// 4. End-to-end CLI execution: reject unsafe fixture, pass clean fixtures, fail on assertion throw.
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-unit-batch-test-'));
+try {
+  const cleanA = path.join(tmpDir, 'clean-a.test.ts');
+  const cleanB = path.join(tmpDir, 'clean-b.test.ts');
+  const unsafe = path.join(tmpDir, 'unsafe.test.ts');
+  const failing = path.join(tmpDir, 'failing.test.ts');
+
+  fs.writeFileSync(
+    cleanA,
+    "import assert from 'node:assert/strict';\nassert.equal(1 + 1, 2);\nconsole.log('BATCH_CLEAN_A');\n",
+  );
+  fs.writeFileSync(
+    cleanB,
+    "import assert from 'node:assert/strict';\nassert.equal(2 + 2, 4);\nconsole.log('BATCH_CLEAN_B');\n",
+  );
+  fs.writeFileSync(unsafe, "process.env.BAD_MUTATION = '1';\n");
+  fs.writeFileSync(
+    failing,
+    "import assert from 'node:assert/strict';\nassert.equal(1, 2, 'deliberate batch failure');\n",
+  );
+
+  const okRes = spawnSync(process.execPath, [batchScript, cleanA, cleanB], {
+    cwd: repoRoot,
+    encoding: 'utf8',
+  });
+  assert.equal(okRes.status, 0, `Expected clean batch to pass: ${okRes.stderr}`);
+  assert.match(okRes.stdout, /BATCH_CLEAN_A/);
+  assert.match(okRes.stdout, /BATCH_CLEAN_B/);
+
+  const guardRes = spawnSync(process.execPath, [batchScript, cleanA, unsafe], {
+    cwd: repoRoot,
+    encoding: 'utf8',
+  });
+  assert.equal(guardRes.status, 1, 'Expected unsafe file to be rejected before execution');
+  assert.match(guardRes.stderr, /forbidden process\.env write/);
+  assert.doesNotMatch(
+    guardRes.stdout,
+    /BATCH_CLEAN_A/,
+    'Batch runner must refuse to load any file when static guard fails',
+  );
+
+  const failRes = spawnSync(process.execPath, [batchScript, cleanA, failing], {
+    cwd: repoRoot,
+    encoding: 'utf8',
+  });
+  assert.equal(failRes.status, 1, 'Expected failing assertion inside batch to exit 1');
+  assert.match(failRes.stderr, /deliberate batch failure/);
+} finally {
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+}
+
+// 5. Verify ensure-dist.cjs freshness detection on a temp fixture.
+const distFixture = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-ensure-dist-test-'));
+try {
+  fs.mkdirSync(path.join(distFixture, 'main'), { recursive: true });
+  fs.mkdirSync(path.join(distFixture, 'shared'), { recursive: true });
+  fs.mkdirSync(path.join(distFixture, 'scripts'), { recursive: true });
+  const srcFile = path.join(distFixture, 'main/index.ts');
+  fs.writeFileSync(srcFile, 'export const ok = true;\n');
+  fs.writeFileSync(path.join(distFixture, 'tsconfig.json'), '{}');
+  fs.writeFileSync(path.join(distFixture, 'package.json'), '{}');
+  fs.writeFileSync(path.join(distFixture, 'scripts/copy-runtime-assets.cjs'), '');
+
+  assert.equal(isDistFresh(distFixture, {}), false, 'Missing dist outputs must be reported stale');
+
+  const older = new Date(Date.now() - 10_000);
+  const newer = new Date(Date.now() - 2_000);
+  for (const rel of [
+    'main/index.ts',
+    'tsconfig.json',
+    'package.json',
+    'scripts/copy-runtime-assets.cjs',
+  ]) {
+    fs.utimesSync(path.join(distFixture, rel), older, older);
+  }
+  for (const rel of REQUIRED_OUTPUTS) {
+    const outPath = path.join(distFixture, rel);
+    fs.mkdirSync(path.dirname(outPath), { recursive: true });
+    fs.writeFileSync(outPath, '// built');
+    fs.utimesSync(outPath, newer, newer);
+  }
+  assert.equal(
+    isDistFresh(distFixture, {}),
+    true,
+    'Complete dist outputs newer than sources must be reported fresh',
+  );
+
+  const future = new Date(Date.now() + 5_000);
+  fs.utimesSync(srcFile, future, future);
+  assert.equal(
+    isDistFresh(distFixture, {}),
+    false,
+    'Modified source file newer than dist outputs must be reported stale',
+  );
+  assert.equal(
+    isDistFresh(distFixture, { FLO_DIST_BUILT: '1' }),
+    true,
+    'FLO_DIST_BUILT=1 fast-path honors pre-built outputs when all required files exist',
+  );
+} finally {
+  fs.rmSync(distFixture, { recursive: true, force: true });
+}
+
+console.log('Unit-batch runner static guard and ensure-dist freshness checks passed.');

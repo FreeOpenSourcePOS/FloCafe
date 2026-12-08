@@ -21,4 +21,3 @@ for (const [page, file] of [
 }
 
 console.log('install manifest tests passed');
-process.exit(0);

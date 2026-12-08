@@ -112,7 +112,7 @@ export function buildSystemDiagnostics(req: Request, category: string) {
       return {
         registration_status: status.cloud_registration_status,
         connected: status.cloud_connected,
-        last_error: String(status.cloud_last_error || '').slice(0, 500) || null,
+        last_error: sanitizeLogTail(String(status.cloud_last_error || '')).slice(0, 500) || null,
       };
     })(),
     submitted_by_role: profile.submitted_by_role,
@@ -141,6 +141,21 @@ function statusHandler(req: Request, res: Response) {
     | undefined;
   if (!row) return res.status(404).json({ error: 'not found' });
   res.json({ status: row.status, support_code: row.support_code, last_error: row.last_error });
+}
+
+function sanitizeDiagnosticsValue(value: unknown, depth = 0): unknown {
+  if (depth > 4) return undefined;
+  if (typeof value === 'string') return sanitizeLogTail(value);
+  if (Array.isArray(value)) return value.map((item) => sanitizeDiagnosticsValue(item, depth + 1));
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (k === '__proto__') continue;
+      out[k] = sanitizeDiagnosticsValue(v, depth + 1);
+    }
+    return out;
+  }
+  return value;
 }
 
 async function submitTicketHandler(req: Request, res: Response) {
@@ -219,9 +234,12 @@ async function submitTicketHandler(req: Request, res: Response) {
 
   const suppliedDiagnostics =
     body.diagnostics && typeof body.diagnostics === 'object' && !Array.isArray(body.diagnostics)
-      ? body.diagnostics
+      ? (sanitizeDiagnosticsValue(body.diagnostics) as Record<string, unknown>)
       : {};
-  const diagnostics = { ...suppliedDiagnostics, ...buildSystemDiagnostics(req, category) };
+  const diagnostics: Record<string, unknown> = {
+    ...suppliedDiagnostics,
+    ...buildSystemDiagnostics(req, category),
+  };
   if (operationFailure) diagnostics.operation_failure = operationFailure;
   if (JSON.stringify(diagnostics).length > 15000)
     return res.status(400).json({ error: 'diagnostics are too large' });

@@ -6,6 +6,7 @@ import {
   type AiToolId,
 } from '../../shared/ai';
 import { AUDIT_CATEGORIES, AUDIT_OUTCOMES } from '../../shared/audit';
+import { sanitizeLogTail } from '../lib/log-sanitizer';
 import { AiError } from './ai-error';
 import type { AiToolDefinition } from './ai-provider';
 import { hasPermission } from './authorization';
@@ -464,11 +465,9 @@ export function executeAiTool(
         error: err.message,
       };
     }
-    // Log unexpected tool failures without raw arguments to preserve observability without leaking data.
-    console.error(
-      `[AI] Tool ${spec.name} failed unexpectedly:`,
-      err instanceof Error ? err.stack || err.message : err,
-    );
+    // Log unexpected tool failures without raw arguments and with secret redaction.
+    const rawDetail = err instanceof Error ? err.stack || err.message : String(err);
+    console.error(`[AI] Tool ${spec.name} failed unexpectedly:`, sanitizeLogTail(rawDetail));
     return {
       ok: false,
       toolName: spec.name,

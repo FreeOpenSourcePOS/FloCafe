@@ -658,15 +658,15 @@ export function applyProposal(userId: string, proposalId: string, selectedIds?: 
         preApplyUpdatedAt,
         batchTs,
       );
-      db.prepare('UPDATE ai_proposals SET changes_json = ? WHERE id = ?').run(
+      db.prepare('UPDATE ai_proposals SET changes_json = ? WHERE id = ? AND user_id = ?').run(
         JSON.stringify(refreshedRemaining),
         proposalId,
+        userId,
       );
     } else {
-      db.prepare("UPDATE ai_proposals SET status='applied', applied_at=? WHERE id=?").run(
-        batchTs,
-        proposalId,
-      );
+      db.prepare(
+        "UPDATE ai_proposals SET status='applied', applied_at=? WHERE id=? AND user_id=?",
+      ).run(batchTs, proposalId, userId);
     }
     return batchId;
   })();
@@ -759,7 +759,11 @@ export function undoBatch(userId: string, batchId: string): void {
       });
     }
     refreshPendingProposalTimestamps(db, row.proposal_id, userId, preUndoUpdatedAt, batchTs);
-    db.prepare('UPDATE ai_batches SET undone_at=? WHERE id=?').run(batchTs, batchId);
+    db.prepare('UPDATE ai_batches SET undone_at=? WHERE id=? AND user_id=?').run(
+      batchTs,
+      batchId,
+      userId,
+    );
   })();
 }
 

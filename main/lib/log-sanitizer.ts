@@ -1,3 +1,5 @@
+import { redactApiSecrets } from '../../shared/secret-redaction';
+
 const JWT_TOKEN_RE = /\beyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g;
 
 const AUTH_HEADER_RE =
@@ -43,7 +45,7 @@ const UNQUOTED_KEY_VALUE_RE = new RegExp(
 /** Redacts credentials, tokens, and secrets from diagnostic log tails while preserving stack traces and error codes. */
 export function sanitizeLogTail(text: string): string {
   if (!text) return text;
-  return text
+  return redactApiSecrets(text)
     .replace(JWT_TOKEN_RE, '[REDACTED]')
     .replace(INTEGRATION_API_KEY_RE, '$1[REDACTED]')
     .replace(INTEGRATION_WEBHOOK_SECRET_RE, '$1[REDACTED]')

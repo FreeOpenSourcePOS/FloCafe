@@ -28,7 +28,7 @@ import {
 import { clearInMemoryRevokedTokens, clearUserAuthCache } from './middleware/security';
 import { clearJWTSecretCache } from './security/jwt-secret';
 import { instrumentDatabase } from './services/db-timing';
-import { clearAiCredential } from './services/ai-credentials';
+import { tryClearAiCredential } from './services/ai-credentials';
 import { tryDeletePaymentCredentials } from './services/online-payments/credentials';
 import { isDemoMode } from './demo/runtime';
 import { getContextIntegration } from './services/change-context';
@@ -4793,7 +4793,7 @@ export function restoreCompatibleBackupForDowngrade(
           downgradeRecovery: true,
           recoverySidecars: [...presentSidecars],
         });
-        clearAiCredential();
+        tryClearAiCredential();
         tryDeletePaymentCredentials();
         clearUserAuthCache();
         clearInMemoryRevokedTokens();
@@ -4814,7 +4814,7 @@ export function restoreCompatibleBackupForDowngrade(
             ? replaceError.message
             : 'unknown error';
         if (readReplacementJournal(journalPath)?.phase === 'committed') {
-          clearAiCredential();
+          tryClearAiCredential();
           tryDeletePaymentCredentials();
           clearUserAuthCache();
           clearInMemoryRevokedTokens();
@@ -6671,7 +6671,7 @@ export function restoreBackup(
           baselineForeignKeyViolations: [...liveForeignKeyViolations],
           driveInvalidationRequired: true,
         });
-        clearAiCredential();
+        const aiCredentialsCleared = tryClearAiCredential();
         const paymentCredentialsCleared = tryDeletePaymentCredentials();
         clearUserAuthCache();
         clearInMemoryRevokedTokens();
@@ -6687,12 +6687,12 @@ export function restoreBackup(
           currentSchemaVersion: currentVersion,
           tablesRestored: getTables(freshDb).length,
           committed: true,
-          cleanupPending: !paymentCredentialsCleared,
+          cleanupPending: !paymentCredentialsCleared || !aiCredentialsCleared,
         };
       } catch (error: any) {
         const committedJournal = readReplacementJournal(journalPath);
         if (committedJournal?.phase === 'committed') {
-          clearAiCredential();
+          tryClearAiCredential();
           tryDeletePaymentCredentials();
           // The replacement is authoritative once the committed journal is durable.
           // Do not roll it back after a post-commit error; Drive invalidation and

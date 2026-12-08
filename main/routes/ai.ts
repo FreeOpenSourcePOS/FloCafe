@@ -5,6 +5,7 @@ import expressRateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { getDatabase, getSettingValue, now } from '../db';
 import { hasPermission, requirePermission } from '../services/authorization';
 import {
+  maskAiKeyLastFour,
   normalizeAiBaseUrl,
   readAiCredential,
   removeAiCredentialOrThrow,
@@ -14,7 +15,11 @@ import {
   validateAiApiKey,
 } from '../services/ai-credentials';
 import { sanitizeAttachments } from '../services/ai-attachments';
-import { createAiProvider, validateLocalEndpointUrl } from '../services/ai-provider';
+import {
+  createAiProvider,
+  validateLocalEndpointUrl,
+  validateRemoteProviderUrl,
+} from '../services/ai-provider';
 import {
   persistAiChatTurn,
   runAiChatToolLoop,
@@ -32,7 +37,8 @@ import {
 } from '../services/ai-proposals';
 import { isDemoMode } from '../demo/runtime';
 import { isOfflineMode } from '../services/offline-mode';
-import { OutboundUrlError, parseOutboundUrl } from '../security/outbound-url';
+import { OutboundUrlError } from '../security/outbound-url';
+import { sanitizeLogTail } from '../lib/log-sanitizer';
 import { getHttpRequestSignal } from '../shutdown';
 import { resolveStoreTimezone } from '../services/scheduled-orders';
 import { recordAudit } from '../services/audit-log';
@@ -102,11 +108,11 @@ const limiter = expressRateLimit({
 
 function handleError(res: Response, err: unknown): void {
   if (err instanceof AiError) {
-    res.status(err.statusCode).json({ error: err.message });
+    res.status(err.statusCode).json({ error: sanitizeLogTail(err.message) });
     return;
   }
   if (err instanceof OutboundUrlError) {
-    res.status(400).json({ error: err.message });
+    res.status(400).json({ error: sanitizeLogTail(err.message) });
     return;
   }
   res.locals.postHogError = err;
@@ -297,7 +303,7 @@ router.get('/settings', requirePermission('ai.manage'), (_req, res) => {
   res.json({
     settings,
     keyConfigured: Boolean(credential),
-    keyLastFour: credential?.apiKey.slice(-4) || null,
+    keyLastFour: maskAiKeyLastFour(credential?.apiKey),
     demo: isDemoMode(),
     offline: isOfflineMode(),
   });
@@ -335,13 +341,7 @@ router.put('/settings', requirePermission('ai.manage'), async (req, res) => {
         if (!nextSettings.ai_base_url) {
           throw new AiError(400, 'Enter a valid HTTPS base URL for this provider');
         }
-        const parsed = parseOutboundUrl(nextSettings.ai_base_url, !app.isPackaged);
-        if (parsed.search || parsed.hash) {
-          throw new AiError(
-            400,
-            'Provider base URL must not contain query parameters or fragments',
-          );
-        }
+        validateRemoteProviderUrl(nextSettings.ai_base_url, !app.isPackaged);
       } else if (nextSettings.ai_provider === 'local') {
         validateLocalEndpointUrl(nextSettings.ai_base_url);
       }
@@ -417,6 +417,7 @@ router.put('/settings', requirePermission('ai.manage'), async (req, res) => {
 
       const previousCredential =
         !demo && (willClearKey || willUpdateKey) ? snapshotAiCredentialBytes() : null;
+      let keyConfigured = false;
       let keyLastFour: string | null = null;
       let credentialMutated = false;
 
@@ -425,6 +426,7 @@ router.put('/settings', requirePermission('ai.manage'), async (req, res) => {
           if (willClearKey) {
             removeAiCredentialOrThrow();
             credentialMutated = true;
+            keyConfigured = false;
             keyLastFour = null;
           } else if (willUpdateKey && rawNewKey) {
             keyLastFour = saveAiCredential(
@@ -433,12 +435,14 @@ router.put('/settings', requirePermission('ai.manage'), async (req, res) => {
               nextSettings.ai_base_url,
             );
             credentialMutated = true;
+            keyConfigured = true;
           } else {
             const existing = readAiCredential({
               provider: nextSettings.ai_provider,
               baseUrl: nextSettings.ai_base_url,
             });
-            keyLastFour = existing?.apiKey.slice(-4) || null;
+            keyConfigured = Boolean(existing);
+            keyLastFour = maskAiKeyLastFour(existing?.apiKey);
           }
         }
 
@@ -481,7 +485,7 @@ router.put('/settings', requirePermission('ai.manage'), async (req, res) => {
         throw err;
       }
 
-      return { ok: true, keyLastFour, settings: nextSettings, demo };
+      return { ok: true, keyConfigured, keyLastFour, settings: nextSettings, demo };
     });
 
     res.json(result);
@@ -974,10 +978,12 @@ router.post('/transcribe', requirePermission('ai.use'), limiter, async (req, res
           language: typeof req.body.language === 'string' ? req.body.language : '',
         });
       } finally {
-        inFlightBudgetReservedMicros = Math.max(
-          0,
-          inFlightBudgetReservedMicros - admission.reserved,
-        );
+        await withBudgetLock('__store_budget__', () => {
+          inFlightBudgetReservedMicros = Math.max(
+            0,
+            inFlightBudgetReservedMicros - admission.reserved,
+          );
+        });
       }
       res.json({ transcript });
     } finally {

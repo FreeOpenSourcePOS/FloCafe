@@ -2,14 +2,52 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { app, safeStorage } from 'electron';
+import { isDemoMode } from '../demo/runtime';
+import { sanitizeLogTail } from '../lib/log-sanitizer';
 import { AiError } from './ai-error';
 
 export const OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1';
+export const AI_KEY_MASK_MIN_LENGTH = 8;
+
+export const AI_PRIVATE_SETTING_KEYS = [
+  'ai_provider',
+  'ai_base_url',
+  'ai_chat_model',
+  'ai_vision_model',
+  'ai_image_model',
+  'ai_transcription_model',
+  'ai_monthly_budget_micros',
+  'ai_request_budget_micros',
+  'ai_history_limit',
+  'ai_consent',
+  'ai_features',
+] as const;
 
 export type StoredAiCredential = { provider: string; baseUrl: string; apiKey: string };
 
+let deleteCleanupPending = false;
+
 function credentialPath(): string {
   return path.join(app.getPath('userData'), 'ai-provider-key.enc');
+}
+
+function safeCredentialPath(): string | null {
+  try {
+    if (typeof app?.getPath !== 'function') return null;
+    return credentialPath();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Returns the last 4 characters only when the key is long enough (>= 8 chars)
+ * that a 4-character suffix cannot expose half or more of the secret.
+ */
+export function maskAiKeyLastFour(apiKey: string | null | undefined): string | null {
+  if (typeof apiKey !== 'string') return null;
+  const trimmed = apiKey.trim();
+  return trimmed.length >= AI_KEY_MASK_MIN_LENGTH ? trimmed.slice(-4) : null;
 }
 
 export function stripTrailingSlashes(value: string): string {
@@ -47,14 +85,17 @@ export function aiSecureStorageAvailable(): boolean {
 }
 
 export function validateAiApiKey(apiKey: string): string {
+  if (isDemoMode()) throw new AiError(400, 'AI API keys cannot be modified in Demo mode');
   if (!aiSecureStorageAvailable())
     throw new AiError(400, 'Secure credential storage is unavailable');
   const value = apiKey.trim();
-  if (!value || value.length > 500) throw new AiError(400, 'Enter a valid API key');
+  if (!value || value.length > 500 || /[\x00-\x1f\x7f\s]/.test(value)) {
+    throw new AiError(400, 'Enter a valid API key');
+  }
   return value;
 }
 
-export function saveAiCredential(provider: string, apiKey: string, baseUrl = ''): string {
+export function saveAiCredential(provider: string, apiKey: string, baseUrl = ''): string | null {
   const value = validateAiApiKey(apiKey);
   const canonicalBaseUrl = normalizeAiBaseUrl(provider, baseUrl);
   const target = credentialPath();
@@ -69,6 +110,7 @@ export function saveAiCredential(provider: string, apiKey: string, baseUrl = '')
       { mode: 0o600 },
     );
     fs.renameSync(temp, target);
+    deleteCleanupPending = false;
   } finally {
     try {
       fs.rmSync(temp, { force: true });
@@ -76,20 +118,22 @@ export function saveAiCredential(provider: string, apiKey: string, baseUrl = '')
       /* best effort */
     }
   }
-  return value.slice(-4);
+  return maskAiKeyLastFour(value);
 }
 
 export function readAiCredential(expected?: {
   provider: string;
   baseUrl?: string;
 }): StoredAiCredential | null {
+  if (deleteCleanupPending || isDemoMode()) return null;
   try {
-    const target = credentialPath();
-    if (!aiSecureStorageAvailable() || !fs.existsSync(target)) return null;
+    const target = safeCredentialPath();
+    if (!target || !aiSecureStorageAvailable() || !fs.existsSync(target)) return null;
     const parsed = JSON.parse(
       safeStorage.decryptString(fs.readFileSync(target)),
     ) as Partial<StoredAiCredential>;
     if (typeof parsed.provider !== 'string' || typeof parsed.apiKey !== 'string') return null;
+    if (!parsed.apiKey.trim() || /[\x00-\x1f\x7f\s]/.test(parsed.apiKey.trim())) return null;
     const storedBaseUrl =
       typeof parsed.baseUrl === 'string'
         ? normalizeAiBaseUrl(parsed.provider, parsed.baseUrl)
@@ -101,7 +145,7 @@ export function readAiCredential(expected?: {
       const expectedBaseUrl = normalizeAiBaseUrl(expected.provider, expected.baseUrl);
       if (storedBaseUrl !== expectedBaseUrl) return null;
     }
-    return { provider: parsed.provider, baseUrl: storedBaseUrl, apiKey: parsed.apiKey };
+    return { provider: parsed.provider, baseUrl: storedBaseUrl, apiKey: parsed.apiKey.trim() };
   } catch {
     return null;
   }
@@ -109,8 +153,8 @@ export function readAiCredential(expected?: {
 
 export function snapshotAiCredentialBytes(): Buffer | null {
   try {
-    const target = credentialPath();
-    if (!fs.existsSync(target)) return null;
+    const target = safeCredentialPath();
+    if (!target || !fs.existsSync(target)) return null;
     return fs.readFileSync(target);
   } catch {
     return null;
@@ -128,6 +172,7 @@ export function restoreAiCredentialBytes(snapshot: Buffer | null): void {
   try {
     fs.writeFileSync(temp, snapshot, { mode: 0o600 });
     fs.renameSync(temp, target);
+    deleteCleanupPending = false;
   } finally {
     try {
       fs.rmSync(temp, { force: true });
@@ -139,15 +184,38 @@ export function restoreAiCredentialBytes(snapshot: Buffer | null): void {
 
 export function removeAiCredentialOrThrow(): void {
   const target = credentialPath();
-  if (fs.existsSync(target)) {
-    fs.unlinkSync(target);
+  try {
+    if (fs.existsSync(target)) {
+      fs.unlinkSync(target);
+    }
+    deleteCleanupPending = false;
+  } catch (error) {
+    deleteCleanupPending = true;
+    throw error;
+  }
+}
+
+/** Post-commit database replacement cleanup; fails closed on error so stale keys are never reused. */
+export function tryClearAiCredential(): boolean {
+  const target = safeCredentialPath();
+  if (!target) {
+    deleteCleanupPending = false;
+    return true;
+  }
+  try {
+    fs.rmSync(target, { force: true });
+    deleteCleanupPending = false;
+    return true;
+  } catch (error) {
+    deleteCleanupPending = true;
+    console.error(
+      '[AI] Failed to delete stored AI credential:',
+      sanitizeLogTail(error instanceof Error ? error.message : String(error)),
+    );
+    return false;
   }
 }
 
 export function clearAiCredential(): void {
-  try {
-    fs.rmSync(credentialPath(), { force: true });
-  } catch {
-    /* best effort */
-  }
+  tryClearAiCredential();
 }

@@ -8,6 +8,7 @@ import {
 } from '../../shared/ai';
 import { getDatabase, now } from '../db';
 import { AiError } from './ai-error';
+import { hasPermission } from './authorization';
 import { insertPreparedProposal, type PreparedAiProposal } from './ai-proposals';
 import type { AiChatMessage, AiChatResult, AiProvider, AiProviderAttachment } from './ai-provider';
 import {
@@ -92,7 +93,7 @@ export async function runAiChatToolLoop(input: AiChatLoopInput): Promise<AiChatL
     reserveNextRoundMonthly,
   } = input;
 
-  const permittedTools = providerKind === 'mock' ? [] : getPermittedAiToolDefinitions(actorId);
+  let permittedTools = providerKind === 'mock' ? [] : getPermittedAiToolDefinitions(actorId);
   const toolNonce = randomBytes(12).toString('hex');
   const systemPrompt = buildSystemPrompt(toolNonce, permittedTools.length > 0);
   const loopMessages: AiChatMessage[] = [
@@ -111,6 +112,13 @@ export async function runAiChatToolLoop(input: AiChatLoopInput): Promise<AiChatL
   for (let round = 0; round < AI_TOOL_MAX_ROUNDS; round += 1) {
     if (signal.aborted) {
       throw new AiError(499, 'The AI request was cancelled');
+    }
+    // Re-verify actor status and effective permissions before each round so mid-turn revocations take effect immediately.
+    if (round > 0) {
+      if (!hasPermission(actorId, 'ai.use')) {
+        throw new AiError(403, 'Insufficient permissions');
+      }
+      permittedTools = providerKind === 'mock' ? [] : getPermittedAiToolDefinitions(actorId);
     }
     const isFinalRound = round === AI_TOOL_MAX_ROUNDS - 1;
     const allowToolOffer =

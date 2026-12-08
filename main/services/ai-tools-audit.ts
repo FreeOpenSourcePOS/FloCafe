@@ -6,6 +6,7 @@ import {
   type AuditOutcome,
 } from '../../shared/audit';
 import { getDatabase } from '../db';
+import { sanitizeLogTail } from '../lib/log-sanitizer';
 import { AiError } from './ai-error';
 import { queryAudit, type AuditFilters } from './audit-query';
 import { hasPermission } from './authorization';
@@ -101,7 +102,7 @@ function safeAuditSummary(entry: AuditEntry): string {
       parts.push(detailTokens.slice(0, 5).join(', '));
     }
   }
-  return parts.join('; ');
+  return sanitizeLogTail(parts.join('; '));
 }
 
 export function executeAuditFilter(ctx: AiToolExecutionContext, args: Record<string, unknown>) {

@@ -13,8 +13,11 @@ import {
 } from '../security/outbound-url';
 import { getOfflineModeAbortSignal, isOfflineMode } from './offline-mode';
 import { isDemoMode } from '../demo/runtime';
+import { sanitizeLogTail } from '../lib/log-sanitizer';
 import { AiError } from './ai-error';
 import { OPENROUTER_BASE_URL, stripTrailingSlashes } from './ai-credentials';
+
+const OPENROUTER_ORIGIN = new URL(OPENROUTER_BASE_URL).origin;
 
 export type AiToolDefinition = {
   type: 'function';
@@ -295,6 +298,37 @@ export function validateLocalEndpointUrl(raw: string): URL {
   return url;
 }
 
+export function validateRemoteProviderUrl(raw: string, allowLocalDev: boolean): URL {
+  const url = parseOutboundUrl(raw, allowLocalDev);
+  if (url.search || url.hash) {
+    throw new AiError(400, 'Provider base URL must not contain query parameters or fragments');
+  }
+  if (!isLocalDevelopmentUrl(url, allowLocalDev)) {
+    const host = url.hostname
+      .replace(/^\[|\]$/g, '')
+      .toLowerCase()
+      .replace(/\.$/, '');
+    if (
+      host.endsWith('.lan') ||
+      host.endsWith('.home') ||
+      (net.isIP(host) === 0 && !host.includes('.'))
+    ) {
+      throw new AiError(400, 'The address must be a public server');
+    }
+  }
+  return url;
+}
+
+function sanitizeProviderTransportError(err: unknown): string {
+  if (!(err instanceof Error) || !err.message) return 'AI provider request failed';
+  const cleaned = sanitizeLogTail(err.message)
+    .replace(/\bhttps?:\/\/\S+/gi, '<url>')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 200);
+  return cleaned || 'AI provider request failed';
+}
+
 function extractMessageText(content: unknown): string {
   if (typeof content === 'string') return content;
   if (!Array.isArray(content)) return '';
@@ -400,6 +434,14 @@ async function requestJson(
       },
       (response) => {
         activeResponse = response;
+        const statusCode = response.statusCode || 500;
+        if (statusCode >= 300 && statusCode < 400) {
+          // Never follow redirects or forward Authorization / API-key headers to another location.
+          finishReject(new AiError(502, 'AI provider redirects are not allowed'));
+          response.destroy();
+          request.destroy();
+          return;
+        }
         const chunks: Buffer[] = [];
         let received = 0;
         response.on('error', () => {
@@ -460,9 +502,7 @@ async function requestJson(
         finishReject(err);
         return;
       }
-      finishReject(
-        new AiError(502, err instanceof Error ? err.message : 'AI provider request failed'),
-      );
+      finishReject(new AiError(502, sanitizeProviderTransportError(err)));
     });
     if (signal.aborted) {
       onAbort();
@@ -480,15 +520,20 @@ export class OpenAiCompatibleProvider implements AiProvider {
   ) {}
   private endpoint(endpointPath: string): { url: URL; lookup: net.LookupFunction } {
     const local = this.kind === 'local';
-    const base = local
-      ? validateLocalEndpointUrl(this.baseUrl)
-      : parseOutboundUrl(this.baseUrl, !app.isPackaged);
-    if (base.search || base.hash) {
-      throw new AiError(400, 'Provider base URL must not contain query parameters or fragments');
+    let base: URL;
+    if (local) {
+      base = validateLocalEndpointUrl(this.baseUrl);
+    } else if (this.kind === 'openrouter') {
+      base = validateRemoteProviderUrl(this.baseUrl, false);
+      if (base.origin !== OPENROUTER_ORIGIN) {
+        throw new AiError(400, 'OpenRouter provider must use the official OpenRouter endpoint');
+      }
+    } else {
+      base = validateRemoteProviderUrl(this.baseUrl, !app.isPackaged);
     }
     const lookup = local
       ? createLocalLookup(base.protocol === 'http:')
-      : isLocalDevelopmentUrl(base, !app.isPackaged)
+      : this.kind !== 'openrouter' && isLocalDevelopmentUrl(base, !app.isPackaged)
         ? createLocalLookup(true)
         : publicLookup;
     const target = new URL(base.toString());
@@ -507,7 +552,11 @@ export class OpenAiCompatibleProvider implements AiProvider {
     timeoutMs?: number;
   }): Promise<AiChatResult> {
     if (isOfflineMode()) throw new AiError(400, 'AI network calls are unavailable in Offline mode');
-    if (this.kind === 'openrouter' && !this.apiKey.trim()) {
+    const apiKey = this.apiKey.trim();
+    if (apiKey && /[\x00-\x1f\x7f\s]/.test(apiKey)) {
+      throw new AiError(400, 'Enter a valid API key');
+    }
+    if (this.kind === 'openrouter' && !apiKey) {
       throw new AiError(400, 'An API key is required for OpenRouter');
     }
     const { url, lookup } = this.endpoint('chat/completions');
@@ -547,9 +596,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
     if (this.kind === 'openrouter') {
       payload.usage = { include: true };
     }
-    const headers: Record<string, string> = this.apiKey
-      ? { Authorization: `Bearer ${this.apiKey}` }
-      : {};
+    const headers: Record<string, string> = apiKey ? { Authorization: `Bearer ${apiKey}` } : {};
     let json: Record<string, unknown>;
     try {
       json = await requestJson(url, payload, headers, signal, lookup, resolveAbortError);

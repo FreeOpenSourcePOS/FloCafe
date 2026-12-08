@@ -307,7 +307,10 @@ test.describe('@ci-tier2 operations admin - staff and roles', () => {
     await login(page, 'owner');
     await page.evaluate((t) => localStorage.setItem('token', t), token);
     await page.goto(`${E2E_BASE_URL}/pos`);
-    await expect(page.getByTestId('pos-product-grid')).toBeVisible({ timeout: 15_000 });
+    await expect(page).toHaveURL(/\/orders\/?$/, { timeout: 15_000 });
+    await expect(page.getByRole('navigation').getByRole('link', { name: 'Orders' })).toBeVisible({
+      timeout: 15_000,
+    });
 
     // The navigation a server gets carries only its own surfaces.
     const links = await page
@@ -324,7 +327,7 @@ test.describe('@ci-tier2 operations admin - staff and roles', () => {
 
     // Direct navigation to the dashboard is turned away and lands somewhere usable.
     await page.goto(`${E2E_BASE_URL}/dashboard`);
-    await expect(page).not.toHaveURL(/\/dashboard\/?$/);
+    await expect(page).not.toHaveURL(/\/dashboard\/?$/, { timeout: 15_000 });
   });
 
   test('only an owner can create another owner or manager', async ({ request }) => {

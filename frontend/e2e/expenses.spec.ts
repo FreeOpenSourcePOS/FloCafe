@@ -604,10 +604,7 @@ test('row-level replace, partial payment, and void workflows update detail, row 
   await page.getByTestId('expense-workflow-close').click();
 
   await page.getByTestId('expense-filter-status').selectOption('voided');
-  const voidedRow = page
-    .getByTestId('expense-row')
-    .filter({ hasText: voidedDescription })
-    .first();
+  const voidedRow = page.getByTestId('expense-row').filter({ hasText: voidedDescription }).first();
   await expect(voidedRow).toBeVisible();
   await expect(voidedRow.locator('td').nth(6)).toContainText('Voided');
 });

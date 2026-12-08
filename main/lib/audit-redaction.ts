@@ -20,8 +20,7 @@ const HIDDEN_AUDIT_KEYS = new Set(['ai_base_url']);
 
 export function isSecretKey(key: string): boolean {
   return (
-    SECRET_KEY_RE.test(key) &&
-    !/[-_](id|set|enabled|count|at|required|required[-_]at)$/i.test(key)
+    SECRET_KEY_RE.test(key) && !/[-_](id|set|enabled|count|at|required|required[-_]at)$/i.test(key)
   );
 }
 

@@ -12,6 +12,8 @@ export const LOCAL_BACKUP_SETTING_KEY = 'local_backup_enabled';
 export const LOCAL_BACKUP_RETENTION = 5;
 /** Startup and shutdown backups are skipped when the newest backup is younger than this. */
 export const SESSION_BACKUP_MIN_AGE_MS = 60 * 60_000;
+/** Manual Store Doctor backups refuse rapid repeats within this window to preserve older restore points. */
+export const MANUAL_BACKUP_MIN_AGE_MS = 5 * 60_000;
 
 const DAY_MS = 24 * 60 * 60_000;
 const CHECK_INTERVAL_MS = 60 * 60_000;
@@ -300,9 +302,28 @@ class LocalBackupService {
     await this.writeBackup(controller.signal, () => this.stopping || controller.signal.aborted);
   }
 
-  /** Writes a manual local backup immediately, even if automatic local backups are disabled. */
+  /**
+   * Writes a manual local backup immediately, even if automatic local backups are disabled.
+   * Refuses empty databases and rapid repeat clicks so real recovery points cannot be evicted.
+   */
   async createManualBackup(signal?: AbortSignal): Promise<{ fileName: string }> {
+    if (!hasBusinessData()) {
+      throw Object.assign(new Error('Cannot create a local backup from an empty database.'), {
+        code: 'backup_empty_database',
+      });
+    }
     const dir = getLocalBackupDir();
+    const newest = listLocalBackups(dir)[0];
+    const newestMs = newest ? parseLocalBackupTime(newest) : null;
+    if (
+      newestMs !== null &&
+      currentNowMs() - newestMs >= 0 &&
+      currentNowMs() - newestMs < MANUAL_BACKUP_MIN_AGE_MS
+    ) {
+      throw Object.assign(new Error('A fresh local backup was already created recently.'), {
+        code: 'backup_too_recent',
+      });
+    }
     fs.mkdirSync(dir, { recursive: true });
     const staged = stagingPath(dir);
     let name: string;

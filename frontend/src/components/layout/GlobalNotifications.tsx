@@ -88,10 +88,20 @@ export default function GlobalNotifications() {
                       ),
                     });
 
+  const canNavigateBanner =
+    !banner.requiredPermission || tenantCan(currentTenant, banner.requiredPermission);
+  const showDoctorFallback =
+    banner.actionKind === 'navigate' &&
+    !canNavigateBanner &&
+    canUseSupport &&
+    banner.id !== 'invalid_phones';
+  const showDoctorAction = (banner.actionKind === 'doctor' && canUseSupport) || showDoctorFallback;
+  const showNavigateAction = banner.actionKind === 'navigate' && canNavigateBanner;
+
   const actionLabel =
     banner.id === 'invalid_phones'
       ? tCommon('reviewFix')
-      : banner.actionKind === 'doctor'
+      : showDoctorAction
         ? tDoctor('openDoctor')
         : tDoctor('actionOpenSettings');
 
@@ -116,7 +126,7 @@ export default function GlobalNotifications() {
         )}
         <p className="text-xs font-medium sm:text-sm">{message}</p>
 
-        {banner.actionKind === 'doctor' ? (
+        {showDoctorAction ? (
           <button
             type="button"
             data-testid="btn-attention-primary-action"
@@ -131,7 +141,7 @@ export default function GlobalNotifications() {
             <Stethoscope className="h-3.5 w-3.5 shrink-0" />
             <span>{actionLabel}</span>
           </button>
-        ) : (
+        ) : showNavigateAction ? (
           <Link
             href={banner.target || '/settings'}
             data-testid="btn-attention-primary-action"
@@ -145,7 +155,7 @@ export default function GlobalNotifications() {
             <span>{actionLabel}</span>
             <ChevronRight className="ms-0.5 h-4 w-4 rtl-flip" />
           </Link>
-        )}
+        ) : null}
       </div>
 
       <div className="flex shrink-0 items-center gap-1">

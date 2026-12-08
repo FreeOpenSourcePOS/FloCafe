@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { randomUUID } from 'crypto';
 import expressRateLimit from 'express-rate-limit';
 import { hasPermission, requirePermission } from '../services/authorization';
+import { captureAuditActor } from '../services/audit-log';
 import { isAllowedPrivateIp } from '../middleware/security';
 import { asyncHandler } from '../middleware/async-handler';
 import { getHttpRequestSignal } from '../shutdown';
@@ -282,18 +283,6 @@ router.get(
       res.json(report);
     } catch (error) {
       res.locals.postHogError = error;
-      const failure = serializeOperationFailure({
-        capture_point: 'fc.backend.diagnostics.doctor.probe',
-        outcome: 'not_applied',
-        correlation_id: randomUUID(),
-      });
-      if (failure) {
-        try {
-          cloudSync.captureOperationFailure(failure);
-        } catch {
-          /* diagnostics capture is best-effort */
-        }
-      }
       console.error('[StoreDoctor] Probe failed:', error);
       res.status(500).json({ error: 'Store Doctor checkup failed' });
     }
@@ -341,9 +330,11 @@ router.post(
     }
 
     try {
+      const actor = captureAuditActor(userId);
       const deferredTasks: Array<() => Promise<void>> = [];
       const result = await executeStoreDoctorAction(actionId, {
         signal: getHttpRequestSignal(req),
+        actor,
         scheduleAfterResponse: (task) => {
           deferredTasks.push(task);
         },

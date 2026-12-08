@@ -2,7 +2,7 @@
  * Shared Store Doctor and runtime health summary contracts.
  *
  * Dependency-free so Electron main, Express routes, Next.js renderer, and tests
- * share identical payload shapes and action identifiers.
+ * share identical payload shapes, localization keys, and action identifiers.
  */
 
 import type { PermissionId } from './permissions';
@@ -42,9 +42,12 @@ export function isStoreDoctorActionId(value: unknown): value is StoreDoctorActio
   );
 }
 
+export type StoreDoctorMessageParams = Readonly<Record<string, string | number>>;
+
 export interface StoreDoctorRemediation {
   id: string;
   label: string;
+  labelKey?: string;
   kind: 'action' | 'navigate';
   target?: string;
   permission?: PermissionId;
@@ -55,8 +58,13 @@ export interface StoreDoctorCheck {
   group: StoreDoctorGroup;
   status: StoreDoctorStatus;
   title: string;
+  titleKey?: string;
   summary: string;
+  summaryKey?: string;
+  summaryParams?: StoreDoctorMessageParams;
   detail?: string;
+  detailKey?: string;
+  detailParams?: StoreDoctorMessageParams;
   remediation?: StoreDoctorRemediation;
 }
 
@@ -108,6 +116,8 @@ export interface StoreDoctorActionResult {
   ok: boolean;
   actionId: StoreDoctorActionId;
   message: string;
+  messageKey?: string;
+  messageParams?: StoreDoctorMessageParams;
   code?: string;
   /** Present when send_test_print targets a WebUSB printer handled in the renderer. */
   webusb?: boolean;

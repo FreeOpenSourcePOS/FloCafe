@@ -26,10 +26,14 @@ export function formatIntegrationLabel(
 
 export function StatusBarAttentionChip({
   pill,
+  canNavigate = true,
+  canOpenDoctor = true,
   onNavigate,
   onOpenDoctor,
 }: {
   pill: StatusBarAttentionPill;
+  canNavigate?: boolean;
+  canOpenDoctor?: boolean;
   onNavigate: (href: string) => void;
   onOpenDoctor: () => void;
 }) {
@@ -57,17 +61,50 @@ export function StatusBarAttentionChip({
           ? Database
           : Plug;
 
+  const baseTone = isFail
+    ? 'border-red-200/80 bg-red-50 text-red-700 dark:border-red-500/25 dark:bg-red-500/12 dark:text-red-300'
+    : 'border-amber-200/80 bg-amber-50 text-amber-700 dark:border-amber-500/25 dark:bg-amber-500/12 dark:text-amber-300';
+  const hoverTone = isFail
+    ? 'hover:bg-red-100 dark:hover:bg-red-500/20'
+    : 'hover:bg-amber-100 dark:hover:bg-amber-500/20';
+
+  const onClick = pill.opensDoctor
+    ? canOpenDoctor
+      ? onOpenDoctor
+      : undefined
+    : canNavigate
+      ? () => onNavigate(pill.target)
+      : canOpenDoctor
+        ? onOpenDoctor
+        : undefined;
+
+  if (!onClick) {
+    return (
+      <span
+        data-testid="status-bar-attention-pill"
+        data-attention-kind={pill.kind}
+        className={cn(
+          'inline-flex h-5 items-center gap-1 rounded-full border px-2 text-[10px] font-medium',
+          baseTone,
+        )}
+        title={label}
+      >
+        <Icon size={11} className="shrink-0" />
+        <span className="max-w-[130px] truncate">{label}</span>
+      </span>
+    );
+  }
+
   return (
     <button
       type="button"
       data-testid="status-bar-attention-pill"
       data-attention-kind={pill.kind}
-      onClick={() => (pill.opensDoctor ? onOpenDoctor() : onNavigate(pill.target))}
+      onClick={onClick}
       className={cn(
         'inline-flex h-5 items-center gap-1 rounded-full border px-2 text-[10px] font-medium transition-colors',
-        isFail
-          ? 'border-red-200/80 bg-red-50 text-red-700 hover:bg-red-100 dark:border-red-500/25 dark:bg-red-500/12 dark:text-red-300 dark:hover:bg-red-500/20'
-          : 'border-amber-200/80 bg-amber-50 text-amber-700 hover:bg-amber-100 dark:border-amber-500/25 dark:bg-amber-500/12 dark:text-amber-300 dark:hover:bg-amber-500/20',
+        baseTone,
+        hoverTone,
       )}
       title={label}
     >
@@ -108,6 +145,16 @@ export function StatusBarServicesCard({
           {servicesPill.lanAttention && (
             <span
               data-testid="telemetry-lan-tls-badge"
+              title={
+                servicesPill.lanSeverity === 'fail'
+                  ? tDoctor('lanHttpsFail')
+                  : tDoctor('lanHttpsWarn')
+              }
+              aria-label={
+                servicesPill.lanSeverity === 'fail'
+                  ? tDoctor('lanHttpsFail')
+                  : tDoctor('lanHttpsWarn')
+              }
               className={cn(
                 'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium',
                 servicesPill.lanSeverity === 'fail'
@@ -118,8 +165,8 @@ export function StatusBarServicesCard({
               <ShieldAlert size={11} />
               <span>
                 {servicesPill.lanSeverity === 'fail'
-                  ? tDoctor('statusFail')
-                  : tDoctor('statusWarn')}
+                  ? tDoctor('lanHttpsFail')
+                  : tDoctor('lanHttpsWarn')}
               </span>
             </span>
           )}

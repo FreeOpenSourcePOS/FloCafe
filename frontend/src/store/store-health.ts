@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import api from '@/lib/api';
 import { onSessionBoundary } from '@/store/session-events';
+import type { PermissionId } from '@shared/permissions';
 import type {
   StoreDoctorIntegrationAttention,
   StoreDoctorRuntimeSummary,
@@ -8,7 +9,14 @@ import type {
 } from '@shared/store-doctor';
 
 export const DEFAULT_ATTENTION_SNOOZE_MS = 30 * 60 * 1000;
+export const STORE_HEALTH_STALE_ERROR_THRESHOLD = 2;
 const DISMISSED_STORAGE_KEY = 'flo:attention-dismissed:v1';
+
+function integrationPermission(id: StoreDoctorIntegrationAttention['id']): PermissionId {
+  if (id === 'whatsapp') return 'whatsapp.manage';
+  if (id === 'cloud') return 'cloud.manage';
+  return 'mobile-access.manage';
+}
 
 export interface ElectronStatusLite {
   server?: string;
@@ -23,6 +31,7 @@ export interface ElectronStatusLite {
 
 export interface ServicesPillState {
   status: 'healthy' | 'warn' | 'fail' | 'unknown';
+  stale?: boolean;
   degradedCount: number;
   lanAttention: boolean;
   lanSeverity: 'warn' | 'fail' | null;
@@ -36,18 +45,21 @@ export type StatusBarAttentionPill =
       status: 'fail';
       target: string;
       opensDoctor: true;
+      requiredPermission?: PermissionId;
     }
   | {
       kind: 'offline';
       status: 'warn';
       target: '/settings?tab=privacy';
       opensDoctor: false;
+      requiredPermission: PermissionId;
     }
   | {
       kind: 'backup_overdue';
       status: 'warn';
       target: string;
       opensDoctor: true;
+      requiredPermission?: PermissionId;
     }
   | {
       kind: 'integration';
@@ -55,6 +67,7 @@ export type StatusBarAttentionPill =
       integrationId: StoreDoctorIntegrationAttention['id'];
       target: string;
       opensDoctor: false;
+      requiredPermission: PermissionId;
     };
 
 export interface StatusBarHealthPills {
@@ -80,6 +93,7 @@ export interface AttentionBannerCandidate {
   priority: number;
   actionKind: 'doctor' | 'navigate';
   target?: string;
+  requiredPermission?: PermissionId;
   invalidPhonesCount?: number;
   integrationId?: StoreDoctorIntegrationAttention['id'];
 }
@@ -160,7 +174,9 @@ function resolveLanSeverity(
 export function deriveStatusBarHealthPills(
   summary: StoreDoctorRuntimeSummary | null,
   electronStatus?: ElectronStatusLite | null,
+  options?: { stale?: boolean },
 ): StatusBarHealthPills {
+  const stale = Boolean(options?.stale);
   const services = mergeRuntimeServicesWithElectron(summary, electronStatus);
   const degradedCount = services.filter((svc) => svc.enabled && !svc.running).length;
   const connectedCompanions = services.reduce(
@@ -171,7 +187,7 @@ export function deriveStatusBarHealthPills(
   const lanAttention = lanSeverity !== null;
 
   let serviceStatus: ServicesPillState['status'] = 'unknown';
-  if (services.length > 0) {
+  if (services.length > 0 && !(stale && !electronStatus)) {
     if (degradedCount > 0 || lanSeverity === 'fail') serviceStatus = 'fail';
     else if (lanSeverity === 'warn') serviceStatus = 'warn';
     else serviceStatus = 'healthy';
@@ -188,6 +204,7 @@ export function deriveStatusBarHealthPills(
         status: 'fail',
         target: '/settings?tab=data',
         opensDoctor: true,
+        requiredPermission: 'support.use',
       };
     } else if (att.offlineMode) {
       attentionPill = {
@@ -195,6 +212,7 @@ export function deriveStatusBarHealthPills(
         status: 'warn',
         target: '/settings?tab=privacy',
         opensDoctor: false,
+        requiredPermission: 'offline-mode.manage',
       };
     } else if (failedIntegration) {
       attentionPill = {
@@ -203,6 +221,7 @@ export function deriveStatusBarHealthPills(
         integrationId: failedIntegration.id,
         target: failedIntegration.target,
         opensDoctor: false,
+        requiredPermission: integrationPermission(failedIntegration.id),
       };
     } else if (att.backupOverdue) {
       attentionPill = {
@@ -210,6 +229,7 @@ export function deriveStatusBarHealthPills(
         status: 'warn',
         target: '/settings?tab=data',
         opensDoctor: true,
+        requiredPermission: 'support.use',
       };
     } else if (warnIntegration) {
       attentionPill = {
@@ -218,6 +238,7 @@ export function deriveStatusBarHealthPills(
         integrationId: warnIntegration.id,
         target: warnIntegration.target,
         opensDoctor: false,
+        requiredPermission: integrationPermission(warnIntegration.id),
       };
     }
   }
@@ -225,6 +246,7 @@ export function deriveStatusBarHealthPills(
   return {
     servicesPill: {
       status: serviceStatus,
+      stale,
       degradedCount,
       lanAttention,
       lanSeverity,
@@ -258,6 +280,7 @@ export function deriveAttentionStripCandidates(input: {
       severity: 'fail',
       priority: 100,
       actionKind: 'doctor',
+      requiredPermission: 'support.use',
     });
   }
 
@@ -269,6 +292,7 @@ export function deriveAttentionStripCandidates(input: {
       priority: 90,
       actionKind: 'doctor',
       target: '/settings?tab=data',
+      requiredPermission: 'support.use',
     });
   }
 
@@ -281,6 +305,7 @@ export function deriveAttentionStripCandidates(input: {
       priority: 80,
       actionKind: 'doctor',
       target: '/settings?tab=server-app',
+      requiredPermission: 'support.use',
     });
   } else if (att?.lanIpChanged) {
     candidates.push({
@@ -290,6 +315,7 @@ export function deriveAttentionStripCandidates(input: {
       priority: 80,
       actionKind: 'doctor',
       target: '/settings?tab=server-app',
+      requiredPermission: 'support.use',
     });
   } else if (att?.lanTlsAttention) {
     candidates.push({
@@ -299,6 +325,7 @@ export function deriveAttentionStripCandidates(input: {
       priority: 75,
       actionKind: 'doctor',
       target: '/settings?tab=server-app',
+      requiredPermission: 'support.use',
     });
   }
 
@@ -310,6 +337,7 @@ export function deriveAttentionStripCandidates(input: {
       priority: 70,
       actionKind: 'navigate',
       target: '/customers?filter=invalid_phones',
+      requiredPermission: 'customers.view',
       invalidPhonesCount: input.invalidPhonesCount,
     });
   }
@@ -322,21 +350,20 @@ export function deriveAttentionStripCandidates(input: {
       priority: 60,
       actionKind: 'doctor',
       target: '/settings?tab=data',
+      requiredPermission: 'support.use',
     });
   }
 
-  const topIntegration =
-    att?.integrationAttention.find((item) => item.status === 'fail') ??
-    att?.integrationAttention[0];
-  if (topIntegration) {
+  for (const item of att?.integrationAttention ?? []) {
     candidates.push({
       id: 'integration_attention',
-      dismissKey: `integration_attention:${topIntegration.id}:${topIntegration.status}`,
-      severity: topIntegration.status,
-      priority: topIntegration.status === 'fail' ? 65 : 45,
+      dismissKey: `integration_attention:${item.id}:${item.status}`,
+      severity: item.status,
+      priority: item.status === 'fail' ? 65 : 45,
       actionKind: 'navigate',
-      target: topIntegration.target,
-      integrationId: topIntegration.id,
+      target: item.target,
+      requiredPermission: integrationPermission(item.id),
+      integrationId: item.id,
     });
   }
 
@@ -348,6 +375,7 @@ export function deriveAttentionStripCandidates(input: {
       priority: 30,
       actionKind: 'navigate',
       target: '/settings?tab=privacy',
+      requiredPermission: 'offline-mode.manage',
     });
   }
 
@@ -408,6 +436,9 @@ function writeStoredDismissed(map: Record<string, number>): void {
 interface StoreHealthState {
   summary: StoreDoctorRuntimeSummary | null;
   loading: boolean;
+  lastFetchedAt: number | null;
+  consecutiveErrors: number;
+  stale: boolean;
   doctorOpen: boolean;
   dismissedUntil: Record<string, number>;
   fetchSummary: () => Promise<void>;
@@ -426,6 +457,9 @@ let sessionBound = false;
 export const useStoreHealthStore = create<StoreHealthState>((set, get) => ({
   summary: null,
   loading: false,
+  lastFetchedAt: null,
+  consecutiveErrors: 0,
+  stale: false,
   doctorOpen: false,
   dismissedUntil: readStoredDismissed(),
 
@@ -438,14 +472,30 @@ export const useStoreHealthStore = create<StoreHealthState>((set, get) => ({
       .then((res) => {
         if (generation !== summaryGeneration) return;
         if (res.data && typeof res.data === 'object' && Array.isArray(res.data.services)) {
-          set({ summary: res.data, loading: false });
+          set({
+            summary: res.data,
+            loading: false,
+            lastFetchedAt: Date.now(),
+            consecutiveErrors: 0,
+            stale: false,
+          });
         } else {
-          set({ loading: false });
+          const consecutiveErrors = get().consecutiveErrors + 1;
+          set({
+            loading: false,
+            consecutiveErrors,
+            stale: consecutiveErrors >= STORE_HEALTH_STALE_ERROR_THRESHOLD,
+          });
         }
       })
       .catch(() => {
         if (generation !== summaryGeneration) return;
-        set({ loading: false });
+        const consecutiveErrors = get().consecutiveErrors + 1;
+        set({
+          loading: false,
+          consecutiveErrors,
+          stale: consecutiveErrors >= STORE_HEALTH_STALE_ERROR_THRESHOLD,
+        });
       })
       .finally(() => {
         if (summaryInFlight === request) summaryInFlight = null;
@@ -458,10 +508,23 @@ export const useStoreHealthStore = create<StoreHealthState>((set, get) => ({
     summaryGeneration += 1;
     summaryInFlight = null;
     if (summary === null) {
-      set({ summary: null, loading: false, doctorOpen: false });
+      set({
+        summary: null,
+        loading: false,
+        lastFetchedAt: null,
+        consecutiveErrors: 0,
+        stale: false,
+        doctorOpen: false,
+      });
       return;
     }
-    set({ summary, loading: false });
+    set({
+      summary,
+      loading: false,
+      lastFetchedAt: Date.now(),
+      consecutiveErrors: 0,
+      stale: false,
+    });
   },
 
   openDoctor: () => set({ doctorOpen: true }),
@@ -488,7 +551,15 @@ export const useStoreHealthStore = create<StoreHealthState>((set, get) => ({
         window.sessionStorage.removeItem(DISMISSED_STORAGE_KEY);
       } catch {}
     }
-    set({ summary: null, loading: false, doctorOpen: false, dismissedUntil: {} });
+    set({
+      summary: null,
+      loading: false,
+      lastFetchedAt: null,
+      consecutiveErrors: 0,
+      stale: false,
+      doctorOpen: false,
+      dismissedUntil: {},
+    });
   },
 }));
 

@@ -190,6 +190,7 @@ test.describe('Store Doctor & Multi-Service Status Bar / Attention Strip', () =>
 
     await expect(page.getByText(/Local database backup created/i)).toBeVisible();
     await expect(backupCheck).toContainText(/Local automatic backups are current/i);
+    await expect(createBackupBtn).toHaveCount(0);
     await saveScreenshot(page, '05-store-doctor-remediated-pass.png');
 
     // Close Store Doctor -> backup_overdue is cleared; runtime summary confirms backupOverdue=false.

@@ -153,7 +153,9 @@ function requireServerAppAuth(req: Request, res: Response, next: NextFunction) {
       });
     }
 
-    recordServerAppClientActivity(String(user.id));
+    const clientKey =
+      typeof decoded.jti === 'string' && decoded.jti.trim() ? decoded.jti : String(user.id);
+    recordServerAppClientActivity(clientKey);
 
     (req as any).user = {
       userId: user.id,

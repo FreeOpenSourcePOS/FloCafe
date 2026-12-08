@@ -171,6 +171,7 @@ async function run() {
     ).attentionPill;
     assert.equal(offlinePill?.kind, 'offline');
     assert.equal(offlinePill?.target, '/settings?tab=privacy');
+    assert.equal(offlinePill?.requiredPermission, 'offline-mode.manage');
 
     const backupFailPill = deriveStatusBarHealthPills(
       makeSummary({}, { offlineMode: true, backupFailed: true }),
@@ -195,6 +196,43 @@ async function run() {
     ).attentionPill;
     assert.equal(integrationPill?.kind, 'integration');
     assert.equal(integrationPill?.target, '/settings?tab=whatsapp');
+    assert.equal(integrationPill?.requiredPermission, 'whatsapp.manage');
+
+    // 4b. Multiple integration alerts emit separate candidates so dismissing one surfaces the next
+    const multiIntSummary = makeSummary(
+      { overallStatus: 'fail' },
+      {
+        integrationAttention: [
+          { id: 'whatsapp', target: '/settings?tab=whatsapp', status: 'fail' },
+          { id: 'cloud', target: '/settings?tab=cloud', status: 'fail' },
+          { id: 'connect', target: '/settings?tab=mobile-access', status: 'warn' },
+        ],
+      },
+    );
+    const multiIntCandidates = deriveAttentionStripCandidates({
+      summary: multiIntSummary,
+      invalidPhonesCount: 0,
+    });
+    assert.equal(multiIntCandidates.length, 3);
+    assert.deepEqual(
+      multiIntCandidates.map((c) => c.integrationId),
+      ['whatsapp', 'cloud', 'connect'],
+    );
+    assert.deepEqual(
+      multiIntCandidates.map((c) => c.requiredPermission),
+      ['whatsapp.manage', 'cloud.manage', 'mobile-access.manage'],
+    );
+    const afterDismissWa = selectTopAttentionBanner({
+      summary: multiIntSummary,
+      invalidPhonesCount: 0,
+      dismissedUntil: { [multiIntCandidates[0].dismissKey]: Infinity },
+      nowMs: 1_000,
+    });
+    assert.equal(
+      afterDismissWa?.integrationId,
+      'cloud',
+      'dismissing WhatsApp alert promotes remaining FloCloud alert',
+    );
 
     // 5. GlobalNotifications attention strip: priority cap (max 1 visible) + invalid phones preservation
     const multiSummary = makeSummary(
@@ -446,12 +484,49 @@ async function run() {
     );
     customApiGet = null;
 
+    // 8d. Consecutive fetch failures mark store health stale and degrade services pill status
+    useStoreHealthStore.getState().setSummary(makeSummary());
+    assert.equal(useStoreHealthStore.getState().stale, false);
+    assert.equal(useStoreHealthStore.getState().consecutiveErrors, 0);
+    assert.ok(typeof useStoreHealthStore.getState().lastFetchedAt === 'number');
+    customApiGet = () => Promise.reject(new Error('network down'));
+    await useStoreHealthStore.getState().fetchSummary();
+    assert.equal(useStoreHealthStore.getState().consecutiveErrors, 1);
+    assert.equal(
+      useStoreHealthStore.getState().stale,
+      false,
+      'single transient error is not stale yet',
+    );
+    await useStoreHealthStore.getState().fetchSummary();
+    assert.equal(useStoreHealthStore.getState().consecutiveErrors, 2);
+    assert.equal(
+      useStoreHealthStore.getState().stale,
+      true,
+      '2 consecutive errors mark health stale',
+    );
+
+    const stalePills = deriveStatusBarHealthPills(useStoreHealthStore.getState().summary, null, {
+      stale: true,
+    });
+    assert.equal(
+      stalePills.servicesPill.status,
+      'unknown',
+      'stale summary without Electron IPC degrades services pill away from false-green healthy',
+    );
+    assert.equal(stalePills.servicesPill.stale, true);
+
+    customApiGet = null;
+    mockSummaryResponse = makeSummary();
+    await useStoreHealthStore.getState().fetchSummary();
+    assert.equal(useStoreHealthStore.getState().stale, false, 'successful fetch clears stale flag');
+    assert.equal(useStoreHealthStore.getState().consecutiveErrors, 0);
+
     // 9. Rendered StatusBarServicesCard displays runtime ports from props (never hardcoded defaults)
     const React = frontendReact as typeof import('react');
     const { renderToStaticMarkup } = frontendRequire(
       'react-dom/server',
     ) as typeof import('react-dom/server');
-    const { StatusBarServicesCard } =
+    const { StatusBarAttentionChip, StatusBarServicesCard } =
       require('../frontend/src/components/layout/StatusBarServicesCard') as typeof import('../frontend/src/components/layout/StatusBarServicesCard');
     const customPortPills = deriveStatusBarHealthPills(
       makeSummary({
@@ -502,9 +577,9 @@ async function run() {
         onRunDoctor: () => requestOpenStoreDoctor(),
       }),
     );
-    assert.ok(lanWarnCardHtml.includes('storeDoctor.statusWarn'));
+    assert.ok(lanWarnCardHtml.includes('storeDoctor.lanHttpsWarn'));
     assert.ok(lanWarnCardHtml.includes('bg-amber-50'));
-    assert.ok(!lanWarnCardHtml.includes('storeDoctor.statusFail'));
+    assert.ok(!lanWarnCardHtml.includes('storeDoctor.lanHttpsFail'));
 
     const lanFailCardHtml = renderToStaticMarkup(
       React.createElement(StatusBarServicesCard, {
@@ -512,10 +587,43 @@ async function run() {
         onRunDoctor: () => requestOpenStoreDoctor(),
       }),
     );
-    assert.ok(lanFailCardHtml.includes('storeDoctor.statusFail'));
+    assert.ok(lanFailCardHtml.includes('storeDoctor.lanHttpsFail'));
     assert.ok(lanFailCardHtml.includes('bg-red-50'));
-    assert.ok(!lanFailCardHtml.includes('storeDoctor.statusWarn'));
+    assert.ok(!lanFailCardHtml.includes('storeDoctor.lanHttpsWarn'));
     assert.ok(lanFailCardHtml.includes('btn-telemetry-run-store-doctor'));
+
+    // StatusBarAttentionChip renders non-clickable span when user lacks both target and doctor permissions
+    const unpermittedChipHtml = renderToStaticMarkup(
+      React.createElement(StatusBarAttentionChip, {
+        pill: offlinePill!,
+        canNavigate: false,
+        canOpenDoctor: false,
+        onNavigate: () => {},
+        onOpenDoctor: () => {},
+      }),
+    );
+    assert.ok(
+      unpermittedChipHtml.startsWith('<span'),
+      'unpermitted attention pill renders non-clickable span',
+    );
+    assert.ok(
+      !unpermittedChipHtml.includes('<button'),
+      'unpermitted attention pill does not render dead button',
+    );
+
+    const fallbackDoctorChipHtml = renderToStaticMarkup(
+      React.createElement(StatusBarAttentionChip, {
+        pill: offlinePill!,
+        canNavigate: false,
+        canOpenDoctor: true,
+        onNavigate: () => {},
+        onOpenDoctor: () => {},
+      }),
+    );
+    assert.ok(
+      fallbackDoctorChipHtml.startsWith('<button'),
+      'attention pill falls back to Store Doctor when permitted',
+    );
 
     const gatedCardHtml = renderToStaticMarkup(
       React.createElement(StatusBarServicesCard, {

@@ -20,23 +20,18 @@ import {
   getServerAppHttpsPort,
   getServerPort,
 } from '../server-state';
-import { isServerRunning } from '../server';
 import { isKdsServerRunning } from '../kds-server';
 import { isServerAppRunning } from '../server-app';
 import { getActiveServerAppClientCount, getServerAppPort } from '../server-app-state';
 import { getKdsClientCount } from './kds';
 import { isOfflineMode } from './offline-mode';
 import { applySafeFixes, runHealthCheck } from './schema-health';
-import {
-  getLastLocalBackupAt,
-  isLocalBackupEnabled,
-  listLocalBackups,
-  localBackup,
-} from './local-backup';
+import { isLocalBackupEnabled, listLocalBackups, localBackup } from './local-backup';
 import { listOpenSessions } from './shift-session-gate';
 import { getSecureNetwork } from '../security/lan-tls/secure-network';
 import { getStatus as getWhatsAppStatus } from './whatsapp';
 import { connectStatus } from './connect/service';
+import { emitDomainEvent } from './domain-events';
 import {
   getPrinterStatus,
   invalidatePrinterDetectCache,
@@ -46,15 +41,14 @@ import {
 } from '../routes/printer-diagnostics';
 import { capabilitiesForPrinter, resolvePrinterProfile } from '../printers/profiles';
 import { printViaNetwork, printViaUSB, renderTestPage } from '../printers/thermal';
-import { recordStandaloneAudit } from './audit-log';
+import { recordStandaloneAudit, type AuditActor } from './audit-log';
 import {
   buildDatabaseChecks,
-  buildLanChecks,
   buildPrinterChecks,
   buildRuntimeChecks,
   buildServicesList,
   evaluateBackupState,
-  evaluateLanTlsState,
+  invalidateQuickCheckCache,
   readSettingsMap,
   RUNTIME_SETTINGS_KEYS,
   worstStatus,
@@ -62,16 +56,22 @@ import {
   type PrinterDbRow,
   type StoreDoctorProbeDeps,
 } from './store-doctor-probes';
+import {
+  buildLanChecks,
+  evaluateIntegrations,
+  evaluateLanTlsState,
+  readDropboxReadiness,
+} from './store-doctor-network-probes';
 import type {
   StoreDoctorActionId,
   StoreDoctorActionResult,
   StoreDoctorAttentionSummary,
-  StoreDoctorCheck,
-  StoreDoctorIntegrationAttention,
   StoreDoctorReport,
   StoreDoctorRuntimeSummary,
   StoreDoctorStatus,
 } from '../../shared/store-doctor';
+
+export { invalidateQuickCheckCache };
 
 export interface StoreDoctorDeps extends StoreDoctorProbeDeps {
   repairSecureNetwork: () => Promise<boolean>;
@@ -124,7 +124,8 @@ async function defaultRunTestPrint(
     return {
       ok: true,
       actionId: 'send_test_print',
-      message: 'WebUSB test print payload prepared.',
+      message: 'Test print sent to the default printer.',
+      messageKey: 'actionTestPrintSent',
       webusb: true,
       bytes: Array.from(testData),
       printerName: printer.name,
@@ -138,6 +139,7 @@ async function defaultRunTestPrint(
         actionId: 'send_test_print',
         code: 'printer_ip_missing',
         message: 'Network printer has no IP address configured.',
+        messageKey: 'actionPrinterIpMissing',
       };
     }
     const result = await printViaNetwork(
@@ -151,17 +153,23 @@ async function defaultRunTestPrint(
       return {
         ok: true,
         actionId: 'send_test_print',
-        message: 'Test print sent to network printer.',
+        message: 'Test print sent to the default printer.',
+        messageKey: 'actionTestPrintSent',
       };
     }
+    const causeLabel = cause ? cause.replace(/_/g, ' ') : undefined;
     return {
       ok: false,
       actionId: 'send_test_print',
       code: testPrintFailureClass(result, cause),
       message:
         cause && isPhysicalFault(cause)
-          ? `Network printer reported a fault (${cause.replace(/_/g, ' ')}).`
-          : 'Network printer did not accept the test print.',
+          ? `Printer reported a fault (${causeLabel}).`
+          : 'Printer did not accept the test print.',
+      messageKey:
+        cause && isPhysicalFault(cause) ? 'actionTestPrintFault' : 'actionTestPrintFailed',
+      messageParams:
+        cause && isPhysicalFault(cause) && causeLabel ? { cause: causeLabel } : undefined,
       details: cause ? { cause } : undefined,
     };
   }
@@ -170,12 +178,18 @@ async function defaultRunTestPrint(
     const result = await printViaUSB(testData, printer.name, signal);
     invalidatePrinterDetectCache();
     return result.ok
-      ? { ok: true, actionId: 'send_test_print', message: 'Test print sent to USB printer.' }
+      ? {
+          ok: true,
+          actionId: 'send_test_print',
+          message: 'Test print sent to the default printer.',
+          messageKey: 'actionTestPrintSent',
+        }
       : {
           ok: false,
           actionId: 'send_test_print',
           code: result.failureClass || 'print_failed',
-          message: 'USB printer queue did not accept the test print.',
+          message: 'Printer did not accept the test print.',
+          messageKey: 'actionTestPrintFailed',
         };
   }
 
@@ -183,7 +197,8 @@ async function defaultRunTestPrint(
     ok: false,
     actionId: 'send_test_print',
     code: 'unsupported_printer_type',
-    message: 'Unsupported printer connection type.',
+    message: 'Printer did not accept the test print.',
+    messageKey: 'actionTestPrintFailed',
   };
 }
 
@@ -193,8 +208,8 @@ function defaultDeps(): StoreDoctorDeps {
     getDb: () => getDatabase(),
     getDbPath: () => getDbPath(),
     isOfflineMode: () => isOfflineMode(),
-    // Answering an HTTP request proves the API listener is alive even when tests mount routes on an ephemeral server.
-    isApiRunning: () => isServerRunning() || true,
+    // Answering this HTTP endpoint proves the Express API listener is active; unit tests inject false.
+    isApiRunning: () => true,
     isKdsEnabled: () => isKdsEnabled(),
     isKdsRunning: () => isKdsServerRunning(),
     isServerAppEnabled: () => isServerAppEnabled(),
@@ -218,289 +233,27 @@ function defaultDeps(): StoreDoctorDeps {
       if (!svc || !svc.isEnabled()) return false;
       await svc.repair();
       const next = svc.getStatus();
-      if (
+      return (
         next.enabled &&
         next.error_code === null &&
+        next.state === 'running' &&
         next.certificate.status !== 'missing' &&
         next.certificate.status !== 'attention'
-      ) {
-        try {
-          svc.clearIpChangeNotice();
-        } catch {}
-      }
-      return true;
+      );
     },
     getPrinterStatus: (printer, signal) => getPrinterStatus(printer, signal),
     runSchemaHealth: () => runHealthCheck(),
     applySafeDbFixes: () => applySafeFixes(),
     getDiskSpace: (targetPath) => readDiskSpace(targetPath),
     isLocalBackupEnabled: () => isLocalBackupEnabled(),
-    getLastLocalBackupAt: () => getLastLocalBackupAt(),
     listLocalBackups: () => listLocalBackups(),
+    getDropboxReadiness: (settings) => readDropboxReadiness(settings),
     createLocalBackupNow: (signal) => localBackup.createManualBackup(signal),
     listOpenCashSessions: (db) => listOpenSessions(db),
     getWhatsAppStatus: () => getWhatsAppStatus(),
     getConnectStatus: () => connectStatus(),
     runTestPrint: defaultRunTestPrint,
   };
-}
-
-function evaluateIntegrations(
-  d: StoreDoctorProbeDeps,
-  settings: Record<string, string>,
-  offlineMode: boolean,
-): {
-  checks: StoreDoctorCheck[];
-  attention: StoreDoctorIntegrationAttention[];
-} {
-  const checks: StoreDoctorCheck[] = [];
-  const attention: StoreDoctorIntegrationAttention[] = [];
-
-  checks.push({
-    id: 'integrations.offline_mode',
-    group: 'integrations',
-    status: offlineMode ? 'warn' : 'pass',
-    title: 'Offline mode',
-    summary: offlineMode
-      ? 'Offline mode is active; optional outbound integrations are paused.'
-      : 'Online mode is active for enabled optional integrations.',
-    remediation: offlineMode
-      ? {
-          id: 'open_privacy_settings',
-          label: 'Open Offline Mode settings',
-          kind: 'navigate',
-          target: '/settings?tab=privacy',
-          permission: 'settings.manage',
-        }
-      : undefined,
-  });
-
-  // WhatsApp (pure in-memory status; never include connectedPhone)
-  const wa = (() => {
-    try {
-      return d.getWhatsAppStatus();
-    } catch {
-      return null;
-    }
-  })();
-  if (!wa || !wa.enabled) {
-    checks.push({
-      id: 'integrations.whatsapp',
-      group: 'integrations',
-      status: 'pass',
-      title: 'WhatsApp',
-      summary: 'WhatsApp integration is disabled.',
-    });
-  } else if (offlineMode) {
-    checks.push({
-      id: 'integrations.whatsapp',
-      group: 'integrations',
-      status: 'warn',
-      title: 'WhatsApp',
-      summary: 'WhatsApp is enabled but paused while Offline mode is active.',
-      remediation: {
-        id: 'open_privacy_settings',
-        label: 'Open Offline Mode settings',
-        kind: 'navigate',
-        target: '/settings?tab=privacy',
-        permission: 'settings.manage',
-      },
-    });
-  } else if (wa.state === 'connected') {
-    checks.push({
-      id: 'integrations.whatsapp',
-      group: 'integrations',
-      status: 'pass',
-      title: 'WhatsApp',
-      summary: 'WhatsApp session is connected.',
-    });
-  } else {
-    const failed =
-      wa.lastErrorReason === 'logged_out' || wa.state === 'cooldown' || Boolean(wa.lastError);
-    const status: StoreDoctorStatus = failed ? 'fail' : 'warn';
-    attention.push({ id: 'whatsapp', target: '/settings?tab=whatsapp', status });
-    checks.push({
-      id: 'integrations.whatsapp',
-      group: 'integrations',
-      status,
-      title: 'WhatsApp',
-      summary: failed
-        ? 'WhatsApp session requires attention or re-linking.'
-        : 'WhatsApp is enabled but not currently connected.',
-      detail: `Current state: ${wa.state}`,
-      remediation: {
-        id: 'open_whatsapp_settings',
-        label: 'Open WhatsApp settings',
-        kind: 'navigate',
-        target: '/settings?tab=whatsapp',
-        permission: 'whatsapp.manage',
-      },
-    });
-  }
-
-  // FloCloud (read directly from settings table; never call ensureCloudIdentity)
-  const cloudRegistration = settings.cloud_registration_status || 'unregistered';
-  const cloudLinkedOrFailed =
-    cloudRegistration === 'registered' || cloudRegistration === 'registration_failed';
-  const cloudEnabled =
-    cloudLinkedOrFailed &&
-    (settings.cloud_sync_enabled === '1' || settings.cloud_reports_enabled === '1') &&
-    settings.cloud_services_disabled_by_user !== 'true';
-  const deletionPending = ['pending', 'processing', 'failed'].includes(
-    settings.cloud_deletion_status || '',
-  );
-  if (!cloudEnabled && !deletionPending) {
-    checks.push({
-      id: 'integrations.cloud',
-      group: 'integrations',
-      status: 'pass',
-      title: 'FloCloud sync',
-      summary: 'FloCloud sync is not enabled.',
-    });
-  } else if (deletionPending) {
-    attention.push({ id: 'cloud', target: '/settings?tab=privacy', status: 'warn' });
-    checks.push({
-      id: 'integrations.cloud',
-      group: 'integrations',
-      status: 'warn',
-      title: 'FloCloud sync',
-      summary: 'A cloud account deletion request needs review.',
-      remediation: {
-        id: 'open_privacy_settings',
-        label: 'Open Privacy settings',
-        kind: 'navigate',
-        target: '/settings?tab=privacy',
-        permission: 'cloud.manage',
-      },
-    });
-  } else if (offlineMode) {
-    checks.push({
-      id: 'integrations.cloud',
-      group: 'integrations',
-      status: 'warn',
-      title: 'FloCloud sync',
-      summary: 'FloCloud sync is paused while Offline mode is active.',
-      remediation: {
-        id: 'open_privacy_settings',
-        label: 'Open Offline Mode settings',
-        kind: 'navigate',
-        target: '/settings?tab=privacy',
-        permission: 'settings.manage',
-      },
-    });
-  } else if (
-    settings.cloud_registration_status === 'registration_failed' ||
-    Boolean(settings.cloud_last_error)
-  ) {
-    const status: StoreDoctorStatus =
-      settings.cloud_registration_status === 'registration_failed' ? 'fail' : 'warn';
-    attention.push({ id: 'cloud', target: '/settings?tab=account', status });
-    checks.push({
-      id: 'integrations.cloud',
-      group: 'integrations',
-      status,
-      title: 'FloCloud sync',
-      summary: 'FloCloud reported a sync or registration error.',
-      remediation: {
-        id: 'open_cloud_settings',
-        label: 'Open Cloud Account settings',
-        kind: 'navigate',
-        target: '/settings?tab=account',
-        permission: 'cloud.manage',
-      },
-    });
-  } else if (settings.cloud_connected === 'true') {
-    checks.push({
-      id: 'integrations.cloud',
-      group: 'integrations',
-      status: 'pass',
-      title: 'FloCloud sync',
-      summary: 'FloCloud is connected.',
-    });
-  } else {
-    attention.push({ id: 'cloud', target: '/settings?tab=account', status: 'warn' });
-    checks.push({
-      id: 'integrations.cloud',
-      group: 'integrations',
-      status: 'warn',
-      title: 'FloCloud sync',
-      summary: 'FloCloud sync is enabled but currently disconnected.',
-      remediation: {
-        id: 'open_cloud_settings',
-        label: 'Open Cloud Account settings',
-        kind: 'navigate',
-        target: '/settings?tab=account',
-        permission: 'cloud.manage',
-      },
-    });
-  }
-
-  // FloConnect (pure read of settings + connector in-memory state)
-  const connect = (() => {
-    try {
-      return d.getConnectStatus();
-    } catch {
-      return null;
-    }
-  })();
-  if (!connect || !connect.enabled) {
-    checks.push({
-      id: 'integrations.connect',
-      group: 'integrations',
-      status: 'pass',
-      title: 'FloConnect',
-      summary: 'FloConnect remote access is disabled.',
-    });
-  } else if (offlineMode || connect.connection === 'offline_mode') {
-    checks.push({
-      id: 'integrations.connect',
-      group: 'integrations',
-      status: 'warn',
-      title: 'FloConnect',
-      summary: 'FloConnect is paused while Offline mode is active.',
-      remediation: {
-        id: 'open_privacy_settings',
-        label: 'Open Offline Mode settings',
-        kind: 'navigate',
-        target: '/settings?tab=privacy',
-        permission: 'settings.manage',
-      },
-    });
-  } else if (connect.connection === 'connected') {
-    checks.push({
-      id: 'integrations.connect',
-      group: 'integrations',
-      status: 'pass',
-      title: 'FloConnect',
-      summary: 'FloConnect tunnel is connected.',
-    });
-  } else {
-    const severe =
-      connect.connection === 'blocked' ||
-      connect.connection === 'update_required' ||
-      connect.connection === 'secure_storage_unavailable';
-    const status: StoreDoctorStatus = severe ? 'fail' : 'warn';
-    attention.push({ id: 'connect', target: '/settings?tab=mobile-access', status });
-    checks.push({
-      id: 'integrations.connect',
-      group: 'integrations',
-      status,
-      title: 'FloConnect',
-      summary: severe
-        ? 'FloConnect requires attention before remote devices can connect.'
-        : 'FloConnect is enabled but not currently connected.',
-      detail: `Connection state: ${connect.connection}`,
-      remediation: {
-        id: 'open_connect_settings',
-        label: 'Open Mobile Access settings',
-        kind: 'navigate',
-        target: '/settings?tab=mobile-access',
-        permission: 'mobile-access.manage',
-      },
-    });
-  }
-
-  return { checks, attention };
 }
 
 /**
@@ -522,7 +275,7 @@ export function getRuntimeHealthSummary(
 
   const attention: StoreDoctorAttentionSummary = {
     offlineMode,
-    backupOverdue: backup.overdue,
+    backupOverdue: backup.overdue || backup.dropboxUnavailable,
     backupFailed: backup.cloudBackupFailed,
     lanIpChanged: lan.ipChanged,
     lanTlsAttention: lan.needsAttention,
@@ -534,7 +287,7 @@ export function getRuntimeHealthSummary(
   const statuses: StoreDoctorStatus[] = [];
   if (servicesDegraded || backup.cloudBackupFailed) statuses.push('fail');
   if (lan.severity !== 'pass') statuses.push(lan.severity);
-  if (backup.overdue || offlineMode) statuses.push('warn');
+  if (backup.overdue || backup.dropboxUnavailable || offlineMode) statuses.push('warn');
   for (const item of integrationAttention) statuses.push(item.status);
 
   return {
@@ -580,7 +333,7 @@ export async function runStoreDoctor(options?: {
   const servicesDegraded = services.some((svc) => svc.enabled && !svc.running);
   const attention: StoreDoctorAttentionSummary = {
     offlineMode,
-    backupOverdue: backup.overdue,
+    backupOverdue: backup.overdue || backup.dropboxUnavailable,
     backupFailed: backup.cloudBackupFailed,
     lanIpChanged: lan.ipChanged,
     lanTlsAttention: lan.needsAttention,
@@ -607,31 +360,59 @@ export async function executeStoreDoctorAction(
   actionId: StoreDoctorActionId,
   options?: {
     signal?: AbortSignal;
+    actor?: AuditActor;
     deps?: Partial<StoreDoctorDeps>;
     scheduleAfterResponse?: (task: () => Promise<void>) => void;
   },
 ): Promise<StoreDoctorActionResult> {
   const d: StoreDoctorDeps = { ...defaultDeps(), ...options?.deps };
   const signal = options?.signal;
+  const actor = options?.actor;
 
   switch (actionId) {
     case 'apply_safe_db_fixes': {
       const outcome = d.applySafeDbFixes();
+      invalidateQuickCheckCache();
+      const failedCount = outcome.errors.length;
+      const rolledBack = outcome.applied.length === 0 && failedCount > 0;
       recordStandaloneAudit({
         action: 'database.repaired',
-        details: { source: 'store_doctor', applied: outcome.applied.length },
+        actor,
+        outcome: failedCount === 0 ? 'success' : 'failure',
+        details: {
+          source: 'store_doctor',
+          applied: outcome.applied.length,
+          errors: failedCount,
+        },
       });
-      const failedCount = outcome.errors.length;
       return {
         ok: failedCount === 0,
         actionId,
-        code: failedCount === 0 ? undefined : 'partial_failure',
+        code: failedCount === 0 ? undefined : rolledBack ? 'repair_rolled_back' : 'partial_failure',
         message:
           failedCount === 0
             ? outcome.applied.length > 0
               ? `Applied ${outcome.applied.length} safe database fix(es).`
               : 'No safe database fixes were needed.'
-            : `Applied ${outcome.applied.length} fix(es), with ${failedCount} error(s).`,
+            : rolledBack
+              ? `Database fixes failed and were rolled back (${failedCount} error(s)).`
+              : `Applied ${outcome.applied.length} fix(es), with ${failedCount} error(s).`,
+        messageKey:
+          failedCount === 0
+            ? outcome.applied.length > 0
+              ? 'actionDbFixesApplied'
+              : 'actionDbFixesNone'
+            : rolledBack
+              ? 'actionDbFixesRolledBack'
+              : 'actionDbFixesPartial',
+        messageParams:
+          failedCount === 0
+            ? outcome.applied.length > 0
+              ? { count: outcome.applied.length }
+              : undefined
+            : rolledBack
+              ? { errors: failedCount }
+              : { applied: outcome.applied.length, errors: failedCount },
         details: {
           applied: outcome.applied.length,
           skipped: outcome.skipped.length,
@@ -648,6 +429,7 @@ export async function executeStoreDoctorAction(
           actionId,
           code: 'secure_network_unavailable',
           message: 'Secure Network is not available in this runtime.',
+          messageKey: 'actionLanTlsUnavailable',
         };
       }
       if (!secure.status.enabled) {
@@ -656,50 +438,96 @@ export async function executeStoreDoctorAction(
           actionId,
           code: 'secure_network_disabled',
           message: 'Secure Network is currently disabled.',
+          messageKey: 'actionLanTlsDisabled',
         };
       }
       if (options?.scheduleAfterResponse) {
-        recordStandaloneAudit({
-          action: 'secure_network.updated',
-          details: { source: 'store_doctor', operation: 'reissue_leaf_certificate' },
-        });
         options.scheduleAfterResponse(async () => {
-          await d.repairSecureNetwork();
+          let verified = false;
+          try {
+            verified = await d.repairSecureNetwork();
+          } catch {
+            verified = false;
+          }
+          recordStandaloneAudit({
+            action: 'secure_network.updated',
+            actor,
+            outcome: verified ? 'success' : 'failure',
+            details: {
+              source: 'store_doctor',
+              operation: 'reissue_leaf_certificate',
+              verified,
+            },
+          });
         });
         return {
           ok: true,
           actionId,
-          message: 'LAN TLS leaf certificate reissue scheduled; HTTPS fronts are restarting.',
+          code: 'reissue_scheduled',
+          message: 'LAN TLS certificate reissue scheduled - verifying HTTPS restart...',
+          messageKey: 'actionLanTlsScheduled',
         };
       }
-      const repaired = await d.repairSecureNetwork();
-      if (!repaired) {
+      const verified = await d.repairSecureNetwork();
+      recordStandaloneAudit({
+        action: 'secure_network.updated',
+        actor,
+        outcome: verified ? 'success' : 'failure',
+        details: {
+          source: 'store_doctor',
+          operation: 'reissue_leaf_certificate',
+          verified,
+        },
+      });
+      if (!verified) {
         return {
           ok: false,
           actionId,
-          code: 'secure_network_unavailable',
-          message: 'Secure Network is not available in this runtime.',
+          code: 'reissue_failed',
+          message: 'LAN HTTPS did not come back healthy after certificate reissue.',
+          messageKey: 'actionLanTlsRestartFailed',
         };
       }
-      recordStandaloneAudit({
-        action: 'secure_network.updated',
-        details: { source: 'store_doctor', operation: 'reissue_leaf_certificate' },
-      });
       return {
         ok: true,
         actionId,
         message: 'LAN TLS leaf certificate reissued and HTTPS fronts restarted.',
+        messageKey: 'actionLanTlsReissued',
       };
     }
 
     case 'create_local_backup': {
-      const result = await d.createLocalBackupNow(signal);
-      return {
-        ok: true,
-        actionId,
-        message: 'Local database backup created.',
-        details: { fileName: result.fileName },
-      };
+      try {
+        const result = await d.createLocalBackupNow(signal);
+        return {
+          ok: true,
+          actionId,
+          message: 'Local database backup created.',
+          messageKey: 'actionBackupCreated',
+          details: { fileName: result.fileName },
+        };
+      } catch (error) {
+        const code = (error as { code?: string })?.code;
+        if (code === 'backup_empty_database') {
+          return {
+            ok: false,
+            actionId,
+            code,
+            message: 'Cannot create a local backup from an empty database.',
+            messageKey: 'actionBackupEmptyDb',
+          };
+        }
+        if (code === 'backup_too_recent') {
+          return {
+            ok: false,
+            actionId,
+            code,
+            message: 'A fresh local backup was already created recently.',
+            messageKey: 'actionBackupTooRecent',
+          };
+        }
+        throw error;
+      }
     }
 
     case 'send_test_print': {
@@ -713,6 +541,7 @@ export async function executeStoreDoctorAction(
           actionId,
           code: 'no_default_printer',
           message: 'No default receipt printer is configured.',
+          messageKey: 'actionPrinterNone',
         };
       }
       const settings = readSettingsMap(db, ['timezone', 'language']);
@@ -723,9 +552,26 @@ export async function executeStoreDoctorAction(
           actionId,
           code: 'regional_not_configured',
           message: 'Store timezone must be configured before printing.',
+          messageKey: 'actionPrinterTimezoneRequired',
         };
       }
-      return d.runTestPrint(printer, settings.language || 'en', timezone, signal);
+      const result = await d.runTestPrint(printer, settings.language || 'en', timezone, signal);
+      if (!result.ok && result.code !== 'printer_ip_missing') {
+        try {
+          emitDomainEvent(
+            'printer.failed',
+            { document: 'test' },
+            {
+              actor: actor
+                ? { type: actor.type, id: actor.id, role: actor.role ?? null }
+                : { type: 'system', id: null, role: null },
+            },
+          );
+        } catch (error) {
+          console.warn('[StoreDoctor] Could not emit printer.failed event:', error);
+        }
+      }
+      return result;
     }
   }
 }

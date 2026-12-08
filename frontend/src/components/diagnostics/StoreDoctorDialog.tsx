@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   AlertTriangle,
@@ -17,7 +17,7 @@ import {
   Wifi,
   Wrench,
 } from 'lucide-react';
-import { useTranslations } from 'use-intl';
+import { useTranslations, type AppConfig } from 'use-intl';
 import toast from 'react-hot-toast';
 import api from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -31,6 +31,7 @@ import {
 } from '@/components/ui/dialog';
 import { useAuthStore } from '@/store/auth';
 import { useStoreHealthStore } from '@/store/store-health';
+import { usePrinterStore } from '@/hooks/usePrinter';
 import { tenantCan } from '@/lib/permissions';
 import { printerService } from '@/lib/printer/PrinterService';
 import {
@@ -38,9 +39,55 @@ import {
   type StoreDoctorActionResult,
   type StoreDoctorCheck,
   type StoreDoctorGroup,
+  type StoreDoctorMessageParams,
   type StoreDoctorReport,
   type StoreDoctorStatus,
 } from '@shared/store-doctor';
+
+type StoreDoctorMessageKey = keyof AppConfig['Messages']['storeDoctor'];
+type StoreDoctorTranslator = ReturnType<typeof useTranslations<'storeDoctor'>>;
+
+function localizeDoctorText(
+  t: StoreDoctorTranslator,
+  key: string | undefined,
+  params: StoreDoctorMessageParams | undefined,
+  fallback: string,
+): string {
+  if (!key) return fallback;
+  const typedKey = key as StoreDoctorMessageKey;
+  if (!t.has(typedKey)) return fallback;
+  try {
+    return t(typedKey, params as Record<string, string | number>);
+  } catch {
+    return fallback;
+  }
+}
+
+function applyWebUsbReadinessOverlay(
+  report: StoreDoctorReport | null,
+  isWebUsbReady: boolean,
+): StoreDoctorReport | null {
+  if (!report || !isWebUsbReady) return report;
+  let changed = false;
+  const checks = report.checks.map((check) => {
+    if (check.id === 'printers.default' && check.summaryKey === 'summaryPrinterWebusbUnverified') {
+      changed = true;
+      return {
+        ...check,
+        status: 'pass' as const,
+        summary: 'Default receipt printer is connected via WebUSB and ready.',
+        summaryKey: 'summaryPrinterWebusbReady',
+      };
+    }
+    return check;
+  });
+  if (!changed) return report;
+  const counts = { pass: 0, warn: 0, fail: 0 };
+  for (const check of checks) counts[check.status] += 1;
+  const overallStatus: StoreDoctorStatus =
+    counts.fail > 0 ? 'fail' : counts.warn > 0 ? 'warn' : 'pass';
+  return { ...report, checks, counts, overallStatus };
+}
 
 const GROUP_META: Record<
   StoreDoctorGroup,
@@ -83,13 +130,62 @@ function StoreDoctorDialogBody({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const currentTenant = useAuthStore((s) => s.currentTenant);
   const setSummary = useStoreHealthStore((s) => s.setSummary);
+  const defaultPrinter = usePrinterStore((s) => s.defaultPrinter);
+  const printMethod = usePrinterStore((s) => s.printMethod);
+  const printerConnStatus = usePrinterStore((s) => s.status);
+  const deviceInfo = usePrinterStore((s) => s.deviceInfo);
 
   const [report, setReport] = useState<StoreDoctorReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [runningActionId, setRunningActionId] = useState<string | null>(null);
+  const [webUsbCheck, setWebUsbCheck] = useState<{ printerName: string; ready: boolean } | null>(
+    null,
+  );
   const requestSeqRef = useRef(0);
   const mountedRef = useRef(true);
+
+  const shouldCheckWebUsb =
+    defaultPrinter?.connection_type === 'webusb' &&
+    printMethod === 'escpos' &&
+    printerConnStatus === 'connected' &&
+    deviceInfo?.productName === defaultPrinter.name;
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!shouldCheckWebUsb || !defaultPrinter?.name) {
+      return () => {
+        cancelled = true;
+      };
+    }
+    const printerName = defaultPrinter.name;
+    const refreshReadiness = () => {
+      printerService
+        .isConfiguredDeviceReady(printerName)
+        .then((ready) => {
+          if (!cancelled) setWebUsbCheck({ printerName, ready });
+        })
+        .catch(() => {
+          if (!cancelled) setWebUsbCheck({ printerName, ready: false });
+        });
+    };
+    refreshReadiness();
+    navigator.usb?.addEventListener('connect', refreshReadiness);
+    navigator.usb?.addEventListener('disconnect', refreshReadiness);
+    return () => {
+      cancelled = true;
+      navigator.usb?.removeEventListener('connect', refreshReadiness);
+      navigator.usb?.removeEventListener('disconnect', refreshReadiness);
+    };
+  }, [defaultPrinter?.name, shouldCheckWebUsb]);
+
+  const isWebUsbReady = Boolean(
+    shouldCheckWebUsb && webUsbCheck?.printerName === defaultPrinter?.name && webUsbCheck?.ready,
+  );
+  const displayReport = useMemo(
+    () => applyWebUsbReadinessOverlay(report, isWebUsbReady),
+    [isWebUsbReady, report],
+  );
 
   const applyReport = useCallback(
     (data: StoreDoctorReport) => {
@@ -106,14 +202,16 @@ function StoreDoctorDialogBody({ onClose }: { onClose: () => void }) {
   );
 
   const fetchReport = useCallback(
-    async (seq: number) => {
+    async (seq: number): Promise<StoreDoctorReport | null> => {
       try {
         const res = await api.get<StoreDoctorReport>('/diagnostics/doctor');
-        if (!mountedRef.current || seq !== requestSeqRef.current) return;
+        if (!mountedRef.current || seq !== requestSeqRef.current) return null;
         applyReport(res.data);
+        return res.data;
       } catch {
-        if (!mountedRef.current || seq !== requestSeqRef.current) return;
+        if (!mountedRef.current || seq !== requestSeqRef.current) return null;
         setError(t('loadFailed'));
+        return null;
       } finally {
         if (mountedRef.current && seq === requestSeqRef.current) setLoading(false);
       }
@@ -121,11 +219,11 @@ function StoreDoctorDialogBody({ onClose }: { onClose: () => void }) {
     [applyReport, t],
   );
 
-  const runCheckup = useCallback(async () => {
+  const runCheckup = useCallback(async (): Promise<StoreDoctorReport | null> => {
     const seq = ++requestSeqRef.current;
     setLoading(true);
     setError(null);
-    await fetchReport(seq);
+    return fetchReport(seq);
   }, [fetchReport]);
 
   useEffect(() => {
@@ -150,6 +248,7 @@ function StoreDoctorDialogBody({ onClose }: { onClose: () => void }) {
 
     if (remediation.kind !== 'action' || runningActionId) return;
     setRunningActionId(remediation.id);
+    const lanToastId = 'store-doctor-lan-reissue';
     try {
       const res = await api.post<StoreDoctorActionResult>(
         `/diagnostics/doctor/actions/${encodeURIComponent(remediation.id)}`,
@@ -162,30 +261,78 @@ function StoreDoctorDialogBody({ onClose }: { onClose: () => void }) {
         }
         await printerService.printToConfiguredDevice(Uint8Array.from(data.bytes), data.printerName);
         if (!mountedRef.current) return;
+        toast.success(t('actionTestPrintSent'));
+        await runCheckup();
+        return;
       }
-      toast.success(data.message || t('actionSucceeded'));
-      if (remediation.id === 'reissue_lan_tls_cert') {
+
+      const localizedMsg = localizeDoctorText(
+        t,
+        data.messageKey,
+        data.messageParams,
+        data.message || t('actionSucceeded'),
+      );
+
+      if (remediation.id === 'reissue_lan_tls_cert' && data.code === 'reissue_scheduled') {
+        toast.loading(localizedMsg, { id: lanToastId });
         await new Promise((resolve) => setTimeout(resolve, LAN_TLS_RESTART_DELAY_MS));
-        if (!mountedRef.current) return;
+        if (!mountedRef.current) {
+          toast.dismiss(lanToastId);
+          return;
+        }
+        const refreshed = await runCheckup();
+        if (!mountedRef.current) {
+          toast.dismiss(lanToastId);
+          return;
+        }
+        const lanCheck = refreshed?.checks.find((c) => c.id === 'lan.tls');
+        if (refreshed && lanCheck && lanCheck.status !== 'fail') {
+          toast.success(t('actionLanTlsReissued'), { id: lanToastId });
+        } else {
+          toast.error(t('actionLanTlsRestartFailed'), { id: lanToastId });
+        }
+        return;
       }
+
+      toast.success(localizedMsg);
       await runCheckup();
     } catch (err: unknown) {
       if (!mountedRef.current) return;
-      const message =
-        (err as { response?: { data?: { message?: string; error?: string } } })?.response?.data
-          ?.message ||
-        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
-        t('actionFailed');
-      toast.error(message);
+      toast.dismiss(lanToastId);
+      const respData = (
+        err as {
+          response?: {
+            data?: {
+              messageKey?: string;
+              messageParams?: StoreDoctorMessageParams;
+              message?: string;
+              error?: string;
+            };
+          };
+        }
+      )?.response?.data;
+      if (respData) {
+        const message = localizeDoctorText(
+          t,
+          respData.messageKey,
+          respData.messageParams,
+          respData.message || respData.error || t('actionFailed'),
+        );
+        toast.error(message);
+      } else if (remediation.id === 'send_test_print') {
+        toast.error(t('actionWebusbFailed'));
+      } else {
+        toast.error(t('actionFailed'));
+      }
     } finally {
       if (mountedRef.current) setRunningActionId(null);
     }
   };
 
   const overallBannerClass =
-    report?.overallStatus === 'pass'
+    displayReport?.overallStatus === 'pass'
       ? 'border-emerald-200/80 bg-emerald-50/70 text-emerald-900 dark:border-emerald-500/25 dark:bg-emerald-500/12 dark:text-emerald-200'
-      : report?.overallStatus === 'fail'
+      : displayReport?.overallStatus === 'fail'
         ? 'border-red-200/80 bg-red-50/70 text-red-900 dark:border-red-500/25 dark:bg-red-500/12 dark:text-red-200'
         : 'border-amber-200/80 bg-amber-50/70 text-amber-900 dark:border-amber-500/25 dark:bg-amber-500/12 dark:text-amber-200';
 
@@ -193,7 +340,7 @@ function StoreDoctorDialogBody({ onClose }: { onClose: () => void }) {
     <div className="flex-1 space-y-5 overflow-y-auto px-6 py-4">
       {/* Overall readiness banner */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        {report ? (
+        {displayReport ? (
           <div
             data-testid="store-doctor-overall"
             className={cn(
@@ -201,20 +348,20 @@ function StoreDoctorDialogBody({ onClose }: { onClose: () => void }) {
               overallBannerClass,
             )}
           >
-            <StatusIcon status={report.overallStatus} />
+            <StatusIcon status={displayReport.overallStatus} />
             <div className="min-w-0">
               <p className="text-sm font-semibold">
-                {report.overallStatus === 'pass'
+                {displayReport.overallStatus === 'pass'
                   ? t('overallPass')
-                  : report.overallStatus === 'warn'
+                  : displayReport.overallStatus === 'warn'
                     ? t('overallWarn')
                     : t('overallFail')}
               </p>
               <p className="text-xs opacity-85 tabular-nums">
                 {t('summaryCounts', {
-                  pass: report.counts.pass,
-                  warn: report.counts.warn,
-                  fail: report.counts.fail,
+                  pass: displayReport.counts.pass,
+                  warn: displayReport.counts.warn,
+                  fail: displayReport.counts.fail,
                 })}
               </p>
             </div>
@@ -252,10 +399,10 @@ function StoreDoctorDialogBody({ onClose }: { onClose: () => void }) {
       )}
 
       {/* Grouped checks */}
-      {report && (
+      {displayReport && (
         <div className="space-y-4">
           {STORE_DOCTOR_GROUPS.map((group) => {
-            const groupChecks = report.checks.filter((check) => check.group === group);
+            const groupChecks = displayReport.checks.filter((check) => check.group === group);
             if (groupChecks.length === 0) return null;
             const { labelKey, Icon } = GROUP_META[group];
             return (
@@ -276,6 +423,19 @@ function StoreDoctorDialogBody({ onClose }: { onClose: () => void }) {
                     const permitted =
                       !remediation?.permission || tenantCan(currentTenant, remediation.permission);
                     const isBusy = runningActionId === remediation?.id;
+                    const titleText = localizeDoctorText(t, check.titleKey, undefined, check.title);
+                    const summaryText = localizeDoctorText(
+                      t,
+                      check.summaryKey,
+                      check.summaryParams,
+                      check.summary,
+                    );
+                    const detailText = check.detail
+                      ? localizeDoctorText(t, check.detailKey, check.detailParams, check.detail)
+                      : undefined;
+                    const remediationLabel = remediation
+                      ? localizeDoctorText(t, remediation.labelKey, undefined, remediation.label)
+                      : undefined;
                     return (
                       <li
                         key={check.id}
@@ -289,7 +449,7 @@ function StoreDoctorDialogBody({ onClose }: { onClose: () => void }) {
                           <div className="min-w-0 space-y-0.5">
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="text-sm font-medium text-foreground">
-                                {check.title}
+                                {titleText}
                               </span>
                               <span
                                 className={cn(
@@ -304,9 +464,9 @@ function StoreDoctorDialogBody({ onClose }: { onClose: () => void }) {
                                     : t('statusFail')}
                               </span>
                             </div>
-                            <p className="text-xs text-muted-foreground">{check.summary}</p>
-                            {check.detail && (
-                              <p className="text-[11px] text-muted-foreground/80">{check.detail}</p>
+                            <p className="text-xs text-muted-foreground">{summaryText}</p>
+                            {detailText && (
+                              <p className="text-[11px] text-muted-foreground/80">{detailText}</p>
                             )}
                           </div>
                         </div>
@@ -328,7 +488,7 @@ function StoreDoctorDialogBody({ onClose }: { onClose: () => void }) {
                             ) : (
                               <ArrowRight size={13} className="me-1.5 rtl-flip" />
                             )}
-                            <span>{remediation.label}</span>
+                            <span>{remediationLabel}</span>
                           </Button>
                         )}
                       </li>

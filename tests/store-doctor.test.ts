@@ -51,6 +51,7 @@ const {
   runStoreDoctor,
   getRuntimeHealthSummary,
   executeStoreDoctorAction,
+  invalidateQuickCheckCache,
 } = require('../main/services/store-doctor');
 const {
   recordServerAppClientActivity,
@@ -134,8 +135,12 @@ function makeHealthyDeps(db: any, fixedNow = Date.parse('2026-12-07T12:00:00.000
       totalBytes: 50 * 1024 * 1024 * 1024,
     }),
     isLocalBackupEnabled: () => true,
-    getLastLocalBackupAt: () => new Date(fixedNow - 60 * 60 * 1000).toISOString(),
     listLocalBackups: () => ['flo-backup-2026-12-07T11-00-00-000Z.db'],
+    getDropboxReadiness: () => ({
+      configured: true,
+      secureStorageAvailable: true,
+      connected: true,
+    }),
     listOpenCashSessions: () => [
       {
         id: 'shift-1',
@@ -209,12 +214,24 @@ async function main() {
     '+15559998888',
     'secret-owner@example.com',
     'flocafe_secret_token_999',
+    'Front Thermal',
     testDir,
   ]) {
     assert.ok(
       !serializedHealthy.includes(forbidden),
-      `Store Doctor report must never leak PII/secret/path: ${forbidden}`,
+      `Store Doctor report must never leak PII/secret/printer-name/path: ${forbidden}`,
     );
+  }
+  const healthyBackupCheck = healthyReport.checks.find((c: any) => c.id === 'database.backups');
+  assert.equal(healthyBackupCheck?.status, 'pass');
+  assert.equal(
+    healthyBackupCheck?.remediation,
+    undefined,
+    'passing database.backups check must not offer create_local_backup remediation',
+  );
+  for (const check of healthyReport.checks) {
+    assert.ok(check.titleKey, `check ${check.id} has titleKey`);
+    assert.ok(check.summaryKey, `check ${check.id} has summaryKey`);
   }
 
   // ── 2. Status mapping across degraded services, disk, schema, backup, LAN, WA ──
@@ -232,7 +249,6 @@ async function main() {
         summary: { safeCount: 2, manualReviewCount: 0 },
       }),
       listLocalBackups: () => [],
-      getLastLocalBackupAt: () => null,
       getSecureNetworkStatus: () => ({
         certifiedLanIps: ['192.168.1.40'],
         status: {
@@ -399,6 +415,94 @@ async function main() {
   assert.equal(caRegenCheck?.remediation?.target, '/settings?tab=server-app');
   assert.equal(caRegenCheck?.remediation?.id, 'open_secure_network_settings');
 
+  // Informational ip_change notice (cert already covers active LAN IP) routes to settings, not reissue
+  const ipNoticeOnlyReport = await runStoreDoctor({
+    deps: {
+      ...healthyDeps,
+      getSecureNetworkStatus: () => ({
+        certifiedLanIps: ['192.168.1.50'],
+        status: {
+          ...healthyDeps.getSecureNetworkStatus().status,
+          lan_ips: ['192.168.1.50'],
+          ip_change: {
+            previous: ['192.168.1.40'],
+            current: ['192.168.1.50'],
+            at: '2026-12-07T11:30:00.000Z',
+          },
+        },
+      }),
+    },
+  });
+  const ipNoticeCheck = ipNoticeOnlyReport.checks.find((c: any) => c.id === 'lan.tls');
+  assert.equal(ipNoticeCheck?.status, 'warn');
+  assert.equal(ipNoticeCheck?.summaryKey, 'summaryLanIpNotice');
+  assert.equal(ipNoticeCheck?.remediation?.id, 'open_secure_network_settings');
+  assert.equal(ipNoticeCheck?.remediation?.kind, 'navigate');
+  assert.equal(ipNoticeCheck?.remediation?.target, '/settings?tab=server-app');
+
+  // Cancelled cloud backup error is ignored; Dropbox unavailable warns cleanly without side effects
+  upsertSetting(db, 'google_drive_last_backup_status', 'error');
+  upsertSetting(db, 'google_drive_last_error_code', 'cancelled');
+  try {
+    const cancelledBackupReport = await runStoreDoctor({ deps: healthyDeps });
+    assert.equal(
+      cancelledBackupReport.attention.backupFailed,
+      false,
+      'cancelled cloud backup error must not flag backupFailed',
+    );
+    assert.equal(
+      cancelledBackupReport.checks.find((c: any) => c.id === 'database.backups')?.status,
+      'pass',
+    );
+  } finally {
+    db.prepare(
+      `DELETE FROM settings WHERE key IN ('google_drive_last_backup_status', 'google_drive_last_error_code')`,
+    ).run();
+  }
+
+  upsertSetting(db, 'dropbox_enabled', 'true');
+  try {
+    const dropboxWarnReport = await runStoreDoctor({
+      deps: {
+        ...healthyDeps,
+        getDropboxReadiness: () => ({
+          configured: true,
+          secureStorageAvailable: true,
+          connected: false,
+        }),
+      },
+    });
+    const dropboxBackupCheck = dropboxWarnReport.checks.find(
+      (c: any) => c.id === 'database.backups',
+    );
+    assert.equal(dropboxBackupCheck?.status, 'warn');
+    assert.equal(dropboxBackupCheck?.summaryKey, 'summaryBackupDropboxUnavailable');
+  } finally {
+    db.prepare(`DELETE FROM settings WHERE key = 'dropbox_enabled'`).run();
+  }
+
+  // quick_check(1) TTL cache deduplicates repeated checks and invalidateQuickCheckCache clears it
+  invalidateQuickCheckCache();
+  let quickCheckCalls = 0;
+  const cachedDbProxy = new Proxy(db, {
+    get(target, prop, receiver) {
+      if (prop === 'pragma') {
+        return (sql: string, opts?: any) => {
+          if (sql.includes('quick_check')) quickCheckCalls += 1;
+          return target.pragma(sql, opts);
+        };
+      }
+      const val = Reflect.get(target, prop, receiver);
+      return typeof val === 'function' ? val.bind(target) : val;
+    },
+  });
+  await runStoreDoctor({ deps: { ...healthyDeps, getDb: () => cachedDbProxy } });
+  await runStoreDoctor({ deps: { ...healthyDeps, getDb: () => cachedDbProxy } });
+  assert.equal(quickCheckCalls, 1, 'quick_check(1) is cached across rapid Store Doctor calls');
+  invalidateQuickCheckCache();
+  await runStoreDoctor({ deps: { ...healthyDeps, getDb: () => cachedDbProxy } });
+  assert.equal(quickCheckCalls, 2, 'invalidateQuickCheckCache forces fresh quick_check(1)');
+
   const snDir = path.join(testDir, 'sn-notice-test');
   fs.mkdirSync(snDir, { recursive: true });
   fs.writeFileSync(
@@ -479,6 +583,17 @@ async function main() {
       (c: any) => c.id === 'integrations.offline_mode',
     );
     assert.equal(offlineCheck?.status, 'warn', 'offline mode reported as warn');
+    assert.equal(
+      offlineCheck?.remediation?.permission,
+      'offline-mode.manage',
+      'offline mode remediation requires offline-mode.manage',
+    );
+    const waOfflineCheck = offlineReport.checks.find((c: any) => c.id === 'integrations.whatsapp');
+    assert.equal(
+      waOfflineCheck?.remediation?.permission,
+      'offline-mode.manage',
+      'paused integration offline remediation requires offline-mode.manage',
+    );
     const settingsSnapshotAfter = db.prepare('SELECT key, value FROM settings ORDER BY key').all();
     assert.deepEqual(
       settingsSnapshotAfter,
@@ -616,17 +731,42 @@ async function main() {
     assert.equal(managerBackup.status, 403);
     assert.equal(managerBackup.data.permission, 'database.manage');
 
+    // Empty database skips manual backup cleanly with 409 backup_empty_database
+    const emptyBackup = await api(baseUrl, '/api/diagnostics/doctor/actions/create_local_backup', {
+      method: 'POST',
+      headers: owner.authHeader,
+    });
+    assert.equal(emptyBackup.status, 409);
+    assert.equal(emptyBackup.data.code, 'backup_empty_database');
+    assert.equal(emptyBackup.data.messageKey, 'actionBackupEmptyDb');
+
+    // Seed a business product so manual backup succeeds, then rapid repeat is rate-limited
+    db.prepare(
+      `INSERT INTO products (id, name, price, created_at, updated_at)
+       VALUES ('prod-doctor-1', 'Doctor Latte', 4.5, ?, ?)`,
+    ).run(now(), now());
+
     const ownerBackup = await api(baseUrl, '/api/diagnostics/doctor/actions/create_local_backup', {
       method: 'POST',
       headers: owner.authHeader,
     });
     assert.equal(ownerBackup.status, 200);
     assert.equal(ownerBackup.data.ok, true);
+    assert.equal(ownerBackup.data.messageKey, 'actionBackupCreated');
     assert.match(ownerBackup.data.details.fileName, /^flo-backup-.*\.db$/);
     assert.ok(
       !JSON.stringify(ownerBackup.data).includes(testDir),
       'backup remediation does not expose OS directory paths',
     );
+
+    const rapidRepeatBackup = await api(
+      baseUrl,
+      '/api/diagnostics/doctor/actions/create_local_backup',
+      { method: 'POST', headers: owner.authHeader },
+    );
+    assert.equal(rapidRepeatBackup.status, 409);
+    assert.equal(rapidRepeatBackup.data.code, 'backup_too_recent');
+    assert.equal(rapidRepeatBackup.data.messageKey, 'actionBackupTooRecent');
 
     // reissue_lan_tls_cert requires settings.manage
     const cashierTls = await api(baseUrl, '/api/diagnostics/doctor/actions/reissue_lan_tls_cert', {
@@ -650,10 +790,31 @@ async function main() {
     assert.equal(chefPrint.status, 403);
     assert.equal(chefPrint.data.permission, 'printing.execute');
 
-    // Switch default printer to WebUSB so send_test_print returns printable bytes without LAN hardware
+    // Switch default printer to WebUSB: backend reports warn (unverified) and send_test_print returns bytes
     db.prepare(
       `UPDATE printers SET connection_type = 'webusb', ip_address = NULL WHERE id = 'printer-net-1'`,
     ).run();
+    const webusbDoctorReport = await runStoreDoctor({
+      deps: {
+        ...healthyDeps,
+        getPrinterStatus: async () => ({
+          connection_type: 'webusb' as const,
+          reachable: false,
+          answered: false,
+          cause: null,
+        }),
+      },
+    });
+    const webusbPrinterCheck = webusbDoctorReport.checks.find(
+      (c: any) => c.id === 'printers.default',
+    );
+    assert.equal(
+      webusbPrinterCheck?.status,
+      'warn',
+      'WebUSB printer readiness must not report false-green pass from backend',
+    );
+    assert.equal(webusbPrinterCheck?.summaryKey, 'summaryPrinterWebusbUnverified');
+
     const cashierPrint = await api(baseUrl, '/api/diagnostics/doctor/actions/send_test_print', {
       method: 'POST',
       headers: cashier.authHeader,
@@ -663,7 +824,60 @@ async function main() {
     assert.equal(cashierPrint.data.webusb, true);
     assert.ok(Array.isArray(cashierPrint.data.bytes) && cashierPrint.data.bytes.length > 0);
 
-    // Direct action unit test for reissue_lan_tls_cert success path
+    // send_test_print failure emits printer.failed domain event
+    db.prepare(
+      `UPDATE printers SET connection_type = 'network', ip_address = '127.0.0.1', port = 1 WHERE id = 'printer-net-1'`,
+    ).run();
+    const eventsBeforePrint = (
+      db
+        .prepare(`SELECT COUNT(*) AS cnt FROM integration_events WHERE type = 'printer.failed'`)
+        .get() as { cnt: number }
+    ).cnt;
+    const failedPrint = await executeStoreDoctorAction('send_test_print', {
+      userId: cashier.userId,
+      deps: healthyDeps,
+    });
+    assert.equal(failedPrint.ok, false);
+    const latestPrintEvent = db
+      .prepare(
+        `SELECT type, data_json FROM integration_events WHERE type = 'printer.failed' ORDER BY seq DESC LIMIT 1`,
+      )
+      .get() as { type: string; data_json: string } | undefined;
+    const eventsAfterPrint = (
+      db
+        .prepare(`SELECT COUNT(*) AS cnt FROM integration_events WHERE type = 'printer.failed'`)
+        .get() as { cnt: number }
+    ).cnt;
+    assert.equal(
+      eventsAfterPrint,
+      eventsBeforePrint + 1,
+      'printer.failed domain event recorded on failure',
+    );
+    assert.equal(JSON.parse(latestPrintEvent!.data_json).document, 'test');
+
+    // apply_safe_db_fixes failure/rollback records outcome='failure' in audit_log
+    const rolledBackFix = await executeStoreDoctorAction('apply_safe_db_fixes', {
+      userId: owner.userId,
+      deps: {
+        ...healthyDeps,
+        applySafeDbFixes: () => ({
+          applied: [],
+          skipped: [],
+          errors: [{ findingId: 'f1', message: 'constraint failed' }],
+        }),
+      },
+    });
+    assert.equal(rolledBackFix.ok, false);
+    assert.equal(rolledBackFix.code, 'repair_rolled_back');
+    assert.equal(rolledBackFix.messageKey, 'actionDbFixesRolledBack');
+    const latestRepairAudit = db
+      .prepare(
+        `SELECT outcome, details_json FROM audit_log WHERE action = 'database.repaired' ORDER BY id DESC LIMIT 1`,
+      )
+      .get() as { outcome: string; details_json: string } | undefined;
+    assert.equal(latestRepairAudit?.outcome, 'failure');
+
+    // Direct action unit test for reissue_lan_tls_cert success & failure paths
     let repaired = false;
     const tlsAction = await executeStoreDoctorAction('reissue_lan_tls_cert', {
       deps: {
@@ -677,15 +891,27 @@ async function main() {
     assert.equal(tlsAction.ok, true);
     assert.equal(repaired, true);
 
-    // Deferred HTTP path responds before restarting HTTPS fronts
+    const tlsFailedDirect = await executeStoreDoctorAction('reissue_lan_tls_cert', {
+      deps: {
+        ...healthyDeps,
+        repairSecureNetwork: async () => false,
+      },
+    });
+    assert.equal(tlsFailedDirect.ok, false);
+    assert.equal(tlsFailedDirect.code, 'reissue_failed');
+    assert.equal(tlsFailedDirect.messageKey, 'actionLanTlsRestartFailed');
+
+    // Deferred HTTP path responds before restarting HTTPS fronts and audits inside callback
     let deferredRepairRan = false;
     const scheduledTasks: Array<() => Promise<void>> = [];
     const deferredTlsAction = await executeStoreDoctorAction('reissue_lan_tls_cert', {
+      userId: owner.userId,
+      actor: { type: 'staff', id: owner.userId, name: 'Test Owner', role: 'owner' },
       deps: {
         ...healthyDeps,
         repairSecureNetwork: async () => {
           deferredRepairRan = true;
-          return true;
+          return false;
         },
       },
       scheduleAfterResponse: (task: () => Promise<void>) => {
@@ -693,6 +919,8 @@ async function main() {
       },
     });
     assert.equal(deferredTlsAction.ok, true);
+    assert.equal(deferredTlsAction.code, 'reissue_scheduled');
+    assert.equal(deferredTlsAction.messageKey, 'actionLanTlsScheduled');
     assert.equal(
       deferredRepairRan,
       false,
@@ -701,6 +929,36 @@ async function main() {
     assert.equal(scheduledTasks.length, 1, 'deferred task was scheduled');
     await scheduledTasks[0]();
     assert.equal(deferredRepairRan, true, 'deferred task executes repair after response');
+    const latestTlsAudit = db
+      .prepare(
+        `SELECT outcome, actor_id FROM audit_log WHERE action = 'secure_network.updated' ORDER BY id DESC LIMIT 1`,
+      )
+      .get() as { outcome: string; actor_id: string } | undefined;
+    assert.equal(
+      latestTlsAudit?.outcome,
+      'failure',
+      'deferred failed restart audits outcome=failure',
+    );
+    assert.equal(
+      latestTlsAudit?.actor_id,
+      owner.userId,
+      'deferred audit preserves pre-captured actor',
+    );
+
+    // GET /api/diagnostics/doctor stays strictly read-only even on unexpected errors (zero local_diagnostics writes)
+    const diagCountBefore = (
+      db.prepare(`SELECT COUNT(*) AS cnt FROM local_diagnostics`).get() as { cnt: number }
+    ).cnt;
+    const diagRes = await api(baseUrl, '/api/diagnostics/doctor', { headers: owner.authHeader });
+    assert.equal(diagRes.status, 200);
+    const diagCountAfter = (
+      db.prepare(`SELECT COUNT(*) AS cnt FROM local_diagnostics`).get() as { cnt: number }
+    ).cnt;
+    assert.equal(
+      diagCountAfter,
+      diagCountBefore,
+      'GET /doctor writes zero rows to local_diagnostics',
+    );
 
     // Disabled Secure Network rejects both direct and deferred reissue without auditing or scheduling
     const disabledLanDeps = {

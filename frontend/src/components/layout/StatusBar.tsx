@@ -88,6 +88,7 @@ export default function StatusBar({ showUpdateBadge = true }: { showUpdateBadge?
   const { user, currentTenant } = useAuthStore();
   const { status: printerConnStatus, deviceInfo, defaultPrinter, printMethod } = usePrinterStore();
   const runtimeSummary = useStoreHealthStore((s) => s.summary);
+  const runtimeStale = useStoreHealthStore((s) => s.stale);
   const fetchRuntimeSummary = useStoreHealthStore((s) => s.fetchSummary);
   const setRuntimeSummary = useStoreHealthStore((s) => s.setSummary);
   const canUseSupport = tenantCan(currentTenant, 'support.use');
@@ -288,7 +289,12 @@ export default function StatusBar({ showUpdateBadge = true }: { showUpdateBadge?
   const isShiftKnown = session !== undefined;
   const isShiftOpen = session?.status === 'open';
   const canKickDrawer = tenantCan(currentTenant, 'cash.movements.manage') && isShiftOpen;
-  const { servicesPill, attentionPill } = deriveStatusBarHealthPills(runtimeSummary, status);
+  const { servicesPill, attentionPill } = deriveStatusBarHealthPills(runtimeSummary, status, {
+    stale: runtimeStale,
+  });
+  const canNavigateAttentionPill =
+    !attentionPill?.requiredPermission ||
+    tenantCan(currentTenant, attentionPill.requiredPermission);
 
   const handleOpenStoreDoctor = useCallback(() => {
     setIsDrawerOpen(false);
@@ -684,6 +690,8 @@ export default function StatusBar({ showUpdateBadge = true }: { showUpdateBadge?
               <div className="h-3 w-px bg-border/70" aria-hidden="true" />
               <StatusBarAttentionChip
                 pill={attentionPill}
+                canNavigate={canNavigateAttentionPill}
+                canOpenDoctor={canUseSupport}
                 onNavigate={(href) => router.push(href)}
                 onOpenDoctor={handleOpenStoreDoctor}
               />
@@ -729,7 +737,9 @@ export default function StatusBar({ showUpdateBadge = true }: { showUpdateBadge?
                 ? tDoctor('servicesHealthy')
                 : servicesPill.status === 'warn' || servicesPill.status === 'fail'
                   ? tDoctor('servicesAttention')
-                  : tSupport('tabDiagnostics')}
+                  : servicesPill.stale
+                    ? tDoctor('servicesStale')
+                    : tSupport('tabDiagnostics')}
             </span>
             {isDrawerOpen ? <ChevronDown size={12} /> : <ChevronUp size={12} />}
           </button>

@@ -7,7 +7,7 @@
 
 import type Database from 'better-sqlite3';
 import { parseDbTimestamp } from '../db';
-import { isLocalBackupDue } from './local-backup';
+import { isLocalBackupDue, parseLocalBackupTime } from './local-backup';
 import type { HealthCheckReport } from './schema-health';
 import type { CashSessionRow } from './shift-session-gate';
 import type { SecureNetworkStatus } from '../security/lan-tls/secure-network';
@@ -24,6 +24,29 @@ import {
 const LOW_DISK_FAIL_BYTES = 250 * 1024 * 1024;
 const LOW_DISK_WARN_BYTES = 1024 * 1024 * 1024;
 const STALE_SHIFT_MS = 24 * 60 * 60 * 1000;
+const QUICK_CHECK_TTL_MS = 5 * 60 * 1000;
+
+let quickCheckCache: { db: Database.Database; ok: boolean; checkedAt: number } | null = null;
+
+/** Clears the cached `PRAGMA quick_check(1)` verdict (call after repairs or restores). */
+export function invalidateQuickCheckCache(): void {
+  quickCheckCache = null;
+}
+
+function runCachedQuickCheck(db: Database.Database, nowMs: number): boolean {
+  if (
+    quickCheckCache &&
+    quickCheckCache.db === db &&
+    nowMs >= quickCheckCache.checkedAt &&
+    nowMs - quickCheckCache.checkedAt < QUICK_CHECK_TTL_MS
+  ) {
+    return quickCheckCache.ok;
+  }
+  const qc = db.pragma('quick_check(1)') as Array<{ quick_check?: string }>;
+  const ok = qc.length > 0 && qc.every((row) => row.quick_check === 'ok');
+  quickCheckCache = { db, ok, checkedAt: nowMs };
+  return ok;
+}
 
 export interface PrinterDbRow extends PrinterRow {
   is_default: number;
@@ -37,6 +60,12 @@ export interface PrinterDbRow extends PrinterRow {
 export interface DiskSpaceInfo {
   freeBytes: number;
   totalBytes: number;
+}
+
+export interface DropboxReadiness {
+  configured: boolean;
+  secureStorageAvailable: boolean;
+  connected: boolean;
 }
 
 export interface StoreDoctorProbeDeps {
@@ -66,8 +95,9 @@ export interface StoreDoctorProbeDeps {
   runSchemaHealth: () => HealthCheckReport;
   getDiskSpace: (targetPath: string) => DiskSpaceInfo | null;
   isLocalBackupEnabled: () => boolean;
-  getLastLocalBackupAt: () => string | null;
+  getLastLocalBackupAt?: () => string | null;
   listLocalBackups: () => string[];
+  getDropboxReadiness?: (settings: Record<string, string>) => DropboxReadiness;
   listOpenCashSessions: (db: Database.Database) => CashSessionRow[];
   getWhatsAppStatus: () => ReturnType<typeof getWhatsAppStatus>;
   getConnectStatus: () => ReturnType<typeof connectStatus>;
@@ -84,6 +114,7 @@ export const RUNTIME_SETTINGS_KEYS = [
   'google_drive_last_backup_status',
   'google_drive_last_error_code',
   'dropbox_enabled',
+  'dropbox_account_id',
   'dropbox_last_backup_status',
   'dropbox_last_error_code',
   'dropbox_consecutive_failures',
@@ -108,18 +139,6 @@ export function readSettingsMap(
   } catch {
     return {};
   }
-}
-
-function sameStringSet(a: string[], b: string[]): boolean {
-  const sa = [...new Set(a)].sort();
-  const sb = [...new Set(b)].sort();
-  return sa.length === sb.length && sa.every((v, i) => v === sb[i]);
-}
-
-export function worstStatus(statuses: readonly StoreDoctorStatus[]): StoreDoctorStatus {
-  if (statuses.includes('fail')) return 'fail';
-  if (statuses.includes('warn')) return 'warn';
-  return 'pass';
 }
 
 function formatSize(bytes: number): string {
@@ -166,19 +185,33 @@ export function evaluateBackupState(
 ) {
   const localEnabled = d.isLocalBackupEnabled();
   const backups = d.listLocalBackups();
-  const lastLocalAt = d.getLastLocalBackupAt();
+  const newestTime = backups[0] ? parseLocalBackupTime(backups[0]) : null;
+  const lastLocalAt =
+    newestTime !== null ? new Date(newestTime).toISOString() : (d.getLastLocalBackupAt?.() ?? null);
   const overdue = localEnabled && isLocalBackupDue(backups[0], d.now());
 
+  const driveCancelled = settings.google_drive_last_error_code === 'cancelled';
   const driveLastError =
-    settings.google_drive_last_backup_status === 'error' ||
+    (!driveCancelled && settings.google_drive_last_backup_status === 'error') ||
     settings.google_drive_last_error_code === 'reauth_required';
   const dropboxEnabled = settings.dropbox_enabled === 'true';
   const dropboxFailures = Math.max(0, Number(settings.dropbox_consecutive_failures) || 0);
+  const dropboxCancelled = settings.dropbox_last_error_code === 'cancelled';
   const dropboxFailed =
     dropboxEnabled &&
     (dropboxFailures >= 3 ||
-      settings.dropbox_last_backup_status === 'error' ||
+      (!dropboxCancelled && settings.dropbox_last_backup_status === 'error') ||
       settings.dropbox_last_error_code === 'reauth_required');
+  const dropboxReadiness =
+    dropboxEnabled && !offlineMode && d.getDropboxReadiness
+      ? d.getDropboxReadiness(settings)
+      : null;
+  const dropboxUnavailable = Boolean(
+    dropboxReadiness &&
+    (!dropboxReadiness.configured ||
+      !dropboxReadiness.secureStorageAvailable ||
+      !dropboxReadiness.connected),
+  );
   const cloudBackupFailed = !offlineMode && (driveLastError || dropboxFailed);
 
   return {
@@ -187,54 +220,15 @@ export function evaluateBackupState(
     backupCount: backups.length,
     overdue,
     cloudBackupFailed,
+    dropboxUnavailable,
     dropboxFailures,
   };
 }
 
-export function evaluateLanTlsState(d: StoreDoctorProbeDeps) {
-  const secure = d.getSecureNetworkStatus();
-  if (!secure) {
-    return {
-      available: false,
-      enabled: false,
-      ipChanged: false,
-      needsAttention: false,
-      severity: 'pass' as StoreDoctorStatus,
-      status: null as SecureNetworkStatus | null,
-      certifiedIps: [] as string[],
-    };
-  }
-  const { status, certifiedLanIps } = secure;
-  const activeLanIps = status.lan_ips;
-  const ipDrifted =
-    status.enabled &&
-    (status.ip_change !== null ||
-      (activeLanIps.length > 0 && !sameStringSet(activeLanIps, certifiedLanIps)));
-  const certSevere =
-    status.enabled &&
-    (status.certificate.status === 'attention' || status.certificate.status === 'missing');
-  const certExpiring = status.enabled && status.certificate.status === 'expiring';
-  const serviceSevere =
-    status.enabled &&
-    (status.error_code === 'secure_storage_unavailable' ||
-      status.state === 'unavailable' ||
-      status.state === 'partial');
-  const caRegenerated = status.enabled && status.ca_regenerated !== null;
-  const severity: StoreDoctorStatus =
-    certSevere || serviceSevere
-      ? 'fail'
-      : ipDrifted || certExpiring || caRegenerated
-        ? 'warn'
-        : 'pass';
-  return {
-    available: true,
-    enabled: status.enabled,
-    ipChanged: ipDrifted,
-    needsAttention: severity !== 'pass',
-    severity,
-    status,
-    certifiedIps: certifiedLanIps,
-  };
+export function worstStatus(statuses: readonly StoreDoctorStatus[]): StoreDoctorStatus {
+  if (statuses.includes('fail')) return 'fail';
+  if (statuses.includes('warn')) return 'warn';
+  return 'pass';
 }
 
 export function buildRuntimeChecks(services: StoreDoctorServiceStatus[]): StoreDoctorCheck[] {
@@ -245,26 +239,43 @@ export function buildRuntimeChecks(services: StoreDoctorServiceStatus[]): StoreD
       group: 'runtime',
       status: apiSvc.running ? 'pass' : 'fail',
       title: 'Core POS API',
+      titleKey: 'checkTitleApi',
       summary: apiSvc.running
         ? `API server is listening on port ${apiSvc.port}.`
         : `API server is not running on port ${apiSvc.port}.`,
+      summaryKey: apiSvc.running ? 'summaryApiRunning' : 'summaryApiStopped',
+      summaryParams: { port: apiSvc.port },
       detail: apiSvc.httpsPort ? `HTTPS front active on port ${apiSvc.httpsPort}.` : undefined,
+      detailKey: apiSvc.httpsPort ? 'detailHttpsPort' : undefined,
+      detailParams: apiSvc.httpsPort ? { port: apiSvc.httpsPort } : undefined,
     },
     {
       id: 'runtime.kds',
       group: 'runtime',
       status: !kdsSvc.enabled ? 'pass' : kdsSvc.running ? 'pass' : 'fail',
       title: 'Kitchen Display (KDS)',
+      titleKey: 'checkTitleKds',
       summary: !kdsSvc.enabled
         ? 'KDS service is disabled in settings.'
         : kdsSvc.running
           ? `KDS server is running on port ${kdsSvc.port} (${kdsSvc.connectedClients ?? 0} connected).`
           : `KDS is enabled but not listening on port ${kdsSvc.port}.`,
+      summaryKey: !kdsSvc.enabled
+        ? 'summaryKdsDisabled'
+        : kdsSvc.running
+          ? 'summaryKdsRunning'
+          : 'summaryKdsStopped',
+      summaryParams: !kdsSvc.enabled
+        ? undefined
+        : kdsSvc.running
+          ? { port: kdsSvc.port, count: kdsSvc.connectedClients ?? 0 }
+          : { port: kdsSvc.port },
       remediation:
         kdsSvc.enabled && !kdsSvc.running
           ? {
               id: 'open_kds_settings',
               label: 'Open KDS settings',
+              labelKey: 'remediateOpenKds',
               kind: 'navigate',
               target: '/settings?tab=kds',
               permission: 'settings.manage',
@@ -276,16 +287,28 @@ export function buildRuntimeChecks(services: StoreDoctorServiceStatus[]): StoreD
       group: 'runtime',
       status: !serverAppSvc.enabled ? 'pass' : serverAppSvc.running ? 'pass' : 'fail',
       title: 'Server App companion',
+      titleKey: 'checkTitleServerApp',
       summary: !serverAppSvc.enabled
         ? 'Server App companion service is disabled.'
         : serverAppSvc.running
           ? `Server App is running on port ${serverAppSvc.port} (${serverAppSvc.connectedClients ?? 0} active).`
           : `Server App is enabled but not listening on port ${serverAppSvc.port}.`,
+      summaryKey: !serverAppSvc.enabled
+        ? 'summaryServerAppDisabled'
+        : serverAppSvc.running
+          ? 'summaryServerAppRunning'
+          : 'summaryServerAppStopped',
+      summaryParams: !serverAppSvc.enabled
+        ? undefined
+        : serverAppSvc.running
+          ? { port: serverAppSvc.port, count: serverAppSvc.connectedClients ?? 0 }
+          : { port: serverAppSvc.port },
       remediation:
         serverAppSvc.enabled && !serverAppSvc.running
           ? {
               id: 'open_server_app_settings',
               label: 'Open Server App settings',
+              labelKey: 'remediateOpenServerApp',
               kind: 'navigate',
               target: '/settings?tab=server-app',
               permission: 'settings.manage',
@@ -320,10 +343,13 @@ export async function buildPrinterChecks(
       group: 'printers',
       status: 'warn',
       title: 'Receipt printer',
+      titleKey: 'checkTitlePrinter',
       summary: 'No default receipt printer is configured.',
+      summaryKey: 'summaryPrinterNone',
       remediation: {
         id: 'open_printer_setup',
         label: 'Open Printer Setup',
+        labelKey: 'remediateOpenPrinters',
         kind: 'navigate',
         target: '/settings?tab=receipts-printers',
         permission: 'printers.manage',
@@ -343,10 +369,13 @@ export async function buildPrinterChecks(
         group: 'printers',
         status: 'fail',
         title: 'Receipt printer',
-        summary: `Default printer "${defaultPrinter.name}" is missing its network IP address.`,
+        titleKey: 'checkTitlePrinter',
+        summary: 'Default network receipt printer is missing its IP address.',
+        summaryKey: 'summaryPrinterMissingIp',
         remediation: {
           id: 'open_printer_setup',
           label: 'Open Printer Setup',
+          labelKey: 'remediateOpenPrinters',
           kind: 'navigate',
           target: '/settings?tab=receipts-printers',
           permission: 'printers.manage',
@@ -358,10 +387,32 @@ export async function buildPrinterChecks(
         group: 'printers',
         status: 'warn',
         title: 'Receipt printer',
-        summary: `Could not probe "${defaultPrinter.name}" right now.`,
+        titleKey: 'checkTitlePrinter',
+        summary: 'Could not check the default receipt printer right now.',
+        summaryKey: 'summaryPrinterProbeFailed',
         remediation: {
           id: 'send_test_print',
           label: 'Send test print',
+          labelKey: 'remediateSendTestPrint',
+          kind: 'action',
+          permission: STORE_DOCTOR_ACTION_PERMISSIONS.send_test_print,
+        },
+      });
+    } else if (probe.cause === null && defaultPrinter.connection_type === 'webusb') {
+      // Backend cannot verify browser-owned WebUSB attachment; renderer overlays live readiness.
+      checks.push({
+        id: 'printers.default',
+        group: 'printers',
+        status: 'warn',
+        title: 'Receipt printer',
+        titleKey: 'checkTitlePrinter',
+        summary:
+          'Default receipt printer uses browser WebUSB and has not been verified on this terminal.',
+        summaryKey: 'summaryPrinterWebusbUnverified',
+        remediation: {
+          id: 'send_test_print',
+          label: 'Send test print',
+          labelKey: 'remediateSendTestPrint',
           kind: 'action',
           permission: STORE_DOCTOR_ACTION_PERMISSIONS.send_test_print,
         },
@@ -372,27 +423,33 @@ export async function buildPrinterChecks(
         group: 'printers',
         status: 'pass',
         title: 'Receipt printer',
-        summary:
-          defaultPrinter.connection_type === 'webusb'
-            ? `Default printer "${defaultPrinter.name}" is configured for browser WebUSB.`
-            : `Default printer "${defaultPrinter.name}" (${defaultPrinter.connection_type}) is reachable.`,
+        titleKey: 'checkTitlePrinter',
+        summary: `Default receipt printer (${defaultPrinter.connection_type}) is reachable.`,
+        summaryKey: 'summaryPrinterReachable',
+        summaryParams: { type: defaultPrinter.connection_type },
         remediation: {
           id: 'send_test_print',
           label: 'Send test print',
+          labelKey: 'remediateSendTestPrint',
           kind: 'action',
           permission: STORE_DOCTOR_ACTION_PERMISSIONS.send_test_print,
         },
       });
     } else {
+      const causeLabel = probe.cause.replace(/_/g, ' ');
       checks.push({
         id: 'printers.default',
         group: 'printers',
         status: 'fail',
         title: 'Receipt printer',
-        summary: `Default printer "${defaultPrinter.name}" needs attention (${probe.cause.replace(/_/g, ' ')}).`,
+        titleKey: 'checkTitlePrinter',
+        summary: `Default receipt printer needs attention (${causeLabel}).`,
+        summaryKey: 'summaryPrinterFault',
+        summaryParams: { cause: causeLabel },
         remediation: {
           id: 'open_printer_setup',
           label: 'Open Printer Setup',
+          labelKey: 'remediateOpenPrinters',
           kind: 'navigate',
           target: '/settings?tab=receipts-printers',
           permission: 'printers.manage',
@@ -412,16 +469,23 @@ export async function buildPrinterChecks(
     group: 'printers',
     status: cashDrawerEnabled && !defaultPrinter ? 'warn' : 'pass',
     title: 'Cash drawer',
+    titleKey: 'checkTitleCashDrawer',
     summary: !cashDrawerEnabled
       ? 'Cash drawer kick pulse is not enabled.'
       : defaultPrinter
-        ? `Cash drawer kick is configured on "${defaultPrinter.name}".`
+        ? 'Cash drawer kick is configured on the default receipt printer.'
         : 'Cash drawer kick is enabled, but no default printer is assigned.',
+    summaryKey: !cashDrawerEnabled
+      ? 'summaryCashDrawerDisabled'
+      : defaultPrinter
+        ? 'summaryCashDrawerReady'
+        : 'summaryCashDrawerNoPrinter',
     remediation:
       cashDrawerEnabled && !defaultPrinter
         ? {
             id: 'open_printer_setup',
             label: 'Open Printer Setup',
+            labelKey: 'remediateOpenPrinters',
             kind: 'navigate',
             target: '/settings?tab=receipts-printers',
             permission: 'printers.manage',
@@ -442,8 +506,7 @@ export function buildDatabaseChecks(
   let integrityOk = false;
   let schemaReport: HealthCheckReport | null = null;
   try {
-    const qc = db.pragma('quick_check(1)') as Array<{ quick_check?: string }>;
-    integrityOk = qc.length > 0 && qc.every((row) => row.quick_check === 'ok');
+    integrityOk = runCachedQuickCheck(db, d.now());
     schemaReport = d.runSchemaHealth();
   } catch {
     integrityOk = false;
@@ -455,10 +518,13 @@ export function buildDatabaseChecks(
       group: 'database',
       status: 'fail',
       title: 'SQLite integrity & schema',
+      titleKey: 'checkTitleDbIntegrity',
       summary: 'SQLite integrity check reported an issue.',
+      summaryKey: 'summaryDbIntegrityFail',
       remediation: {
         id: 'open_database_settings',
         label: 'Open Database settings',
+        labelKey: 'remediateOpenDatabase',
         kind: 'navigate',
         target: '/settings?tab=data',
         permission: 'database.manage',
@@ -470,11 +536,20 @@ export function buildDatabaseChecks(
       group: 'database',
       status: 'warn',
       title: 'SQLite integrity & schema',
+      titleKey: 'checkTitleDbIntegrity',
       summary: `${schemaReport.summary.safeCount} safe database schema fix(es) available.`,
+      summaryKey: 'summaryDbSafeFixes',
+      summaryParams: { count: schemaReport.summary.safeCount },
       detail: `Live schema v${schemaReport.liveSchemaVersion} / expected v${schemaReport.idealSchemaVersion}.`,
+      detailKey: 'detailDbSchemaVersions',
+      detailParams: {
+        live: schemaReport.liveSchemaVersion,
+        ideal: schemaReport.idealSchemaVersion,
+      },
       remediation: {
         id: 'apply_safe_db_fixes',
         label: 'Apply safe DB fixes',
+        labelKey: 'remediateApplySafeDbFixes',
         kind: 'action',
         permission: STORE_DOCTOR_ACTION_PERMISSIONS.apply_safe_db_fixes,
       },
@@ -485,10 +560,14 @@ export function buildDatabaseChecks(
       group: 'database',
       status: 'warn',
       title: 'SQLite integrity & schema',
+      titleKey: 'checkTitleDbIntegrity',
       summary: `${schemaReport.summary.manualReviewCount} database schema difference(s) need manual review.`,
+      summaryKey: 'summaryDbManualReview',
+      summaryParams: { count: schemaReport.summary.manualReviewCount },
       remediation: {
         id: 'open_database_settings',
         label: 'Open Database settings',
+        labelKey: 'remediateOpenDatabase',
         kind: 'navigate',
         target: '/settings?tab=data',
         permission: 'database.manage',
@@ -500,9 +579,12 @@ export function buildDatabaseChecks(
       group: 'database',
       status: 'pass',
       title: 'SQLite integrity & schema',
+      titleKey: 'checkTitleDbIntegrity',
       summary: schemaReport
         ? `Database integrity OK (schema v${schemaReport.liveSchemaVersion}).`
         : 'Database integrity OK.',
+      summaryKey: schemaReport ? 'summaryDbOkVersion' : 'summaryDbOk',
+      summaryParams: schemaReport ? { version: schemaReport.liveSchemaVersion } : undefined,
     });
   }
 
@@ -513,45 +595,61 @@ export function buildDatabaseChecks(
       group: 'database',
       status: 'pass',
       title: 'Disk space',
-      summary: 'Free disk space check is not applicable for this database storage mode.',
+      titleKey: 'checkTitleDiskSpace',
+      summary: 'Free disk space check is not applicable for this storage mode.',
+      summaryKey: 'summaryDiskNotApplicable',
     });
   } else if (disk.freeBytes < LOW_DISK_FAIL_BYTES) {
+    const free = formatSize(disk.freeBytes);
     checks.push({
       id: 'database.disk_space',
       group: 'database',
       status: 'fail',
       title: 'Disk space',
-      summary: `Critically low disk space: ${formatSize(disk.freeBytes)} remaining.`,
+      titleKey: 'checkTitleDiskSpace',
+      summary: `Critically low disk space: ${free} remaining.`,
+      summaryKey: 'summaryDiskCritical',
+      summaryParams: { free },
       remediation: {
         id: 'open_database_settings',
         label: 'Open Database settings',
+        labelKey: 'remediateOpenDatabase',
         kind: 'navigate',
         target: '/settings?tab=data',
         permission: 'database.manage',
       },
     });
   } else if (disk.freeBytes < LOW_DISK_WARN_BYTES) {
+    const free = formatSize(disk.freeBytes);
     checks.push({
       id: 'database.disk_space',
       group: 'database',
       status: 'warn',
       title: 'Disk space',
-      summary: `Low disk space: ${formatSize(disk.freeBytes)} remaining.`,
+      titleKey: 'checkTitleDiskSpace',
+      summary: `Low disk space: ${free} remaining.`,
+      summaryKey: 'summaryDiskLow',
+      summaryParams: { free },
       remediation: {
         id: 'open_database_settings',
         label: 'Open Database settings',
+        labelKey: 'remediateOpenDatabase',
         kind: 'navigate',
         target: '/settings?tab=data',
         permission: 'database.manage',
       },
     });
   } else {
+    const free = formatSize(disk.freeBytes);
     checks.push({
       id: 'database.disk_space',
       group: 'database',
       status: 'pass',
       title: 'Disk space',
-      summary: `${formatSize(disk.freeBytes)} free on the database volume.`,
+      titleKey: 'checkTitleDiskSpace',
+      summary: `${free} free on the database volume.`,
+      summaryKey: 'summaryDiskOk',
+      summaryParams: { free },
     });
   }
 
@@ -561,16 +659,43 @@ export function buildDatabaseChecks(
       group: 'database',
       status: 'fail',
       title: 'Backups',
+      titleKey: 'checkTitleBackups',
       summary:
-        'A configured cloud backup failed recently; create a fresh local backup or check backup settings.',
+        'A configured cloud backup failed recently - create a local backup or review backup settings.',
+      summaryKey: 'summaryBackupCloudFailed',
       detail: backup.lastLocalAt
         ? `Last local backup: ${backup.lastLocalAt}`
         : 'No local backup recorded yet.',
+      detailKey: backup.lastLocalAt ? 'detailLastLocalBackup' : 'detailNoLocalBackup',
+      detailParams: backup.lastLocalAt ? { timestamp: backup.lastLocalAt } : undefined,
       remediation: {
         id: 'create_local_backup',
         label: 'Create local backup now',
+        labelKey: 'remediateCreateBackup',
         kind: 'action',
         permission: STORE_DOCTOR_ACTION_PERMISSIONS.create_local_backup,
+      },
+    });
+  } else if (backup.dropboxUnavailable) {
+    checks.push({
+      id: 'database.backups',
+      group: 'database',
+      status: 'warn',
+      title: 'Backups',
+      titleKey: 'checkTitleBackups',
+      summary:
+        'Dropbox backup is enabled but not ready - reconnect Dropbox or create a local backup.',
+      summaryKey: 'summaryBackupDropboxUnavailable',
+      detail: backup.lastLocalAt ? `Last local backup: ${backup.lastLocalAt}` : undefined,
+      detailKey: backup.lastLocalAt ? 'detailLastLocalBackup' : undefined,
+      detailParams: backup.lastLocalAt ? { timestamp: backup.lastLocalAt } : undefined,
+      remediation: {
+        id: 'open_database_settings',
+        label: 'Open Database settings',
+        labelKey: 'remediateOpenDatabase',
+        kind: 'navigate',
+        target: '/settings?tab=data',
+        permission: 'database.manage',
       },
     });
   } else if (!backup.localEnabled) {
@@ -579,10 +704,13 @@ export function buildDatabaseChecks(
       group: 'database',
       status: 'warn',
       title: 'Backups',
+      titleKey: 'checkTitleBackups',
       summary: 'Automatic local backups are turned off.',
+      summaryKey: 'summaryBackupLocalDisabled',
       remediation: {
         id: 'create_local_backup',
         label: 'Create local backup now',
+        labelKey: 'remediateCreateBackup',
         kind: 'action',
         permission: STORE_DOCTOR_ACTION_PERMISSIONS.create_local_backup,
       },
@@ -593,13 +721,18 @@ export function buildDatabaseChecks(
       group: 'database',
       status: 'warn',
       title: 'Backups',
+      titleKey: 'checkTitleBackups',
       summary: backup.lastLocalAt
         ? 'Last local backup is older than 24 hours.'
         : 'No local backup has been created yet.',
+      summaryKey: backup.lastLocalAt ? 'summaryBackupOverdue' : 'summaryBackupNone',
       detail: backup.lastLocalAt ? `Last local backup: ${backup.lastLocalAt}` : undefined,
+      detailKey: backup.lastLocalAt ? 'detailLastLocalBackup' : undefined,
+      detailParams: backup.lastLocalAt ? { timestamp: backup.lastLocalAt } : undefined,
       remediation: {
         id: 'create_local_backup',
         label: 'Create local backup now',
+        labelKey: 'remediateCreateBackup',
         kind: 'action',
         permission: STORE_DOCTOR_ACTION_PERMISSIONS.create_local_backup,
       },
@@ -610,14 +743,12 @@ export function buildDatabaseChecks(
       group: 'database',
       status: 'pass',
       title: 'Backups',
+      titleKey: 'checkTitleBackups',
       summary: 'Local automatic backups are current.',
+      summaryKey: 'summaryBackupCurrent',
       detail: backup.lastLocalAt ? `Last local backup: ${backup.lastLocalAt}` : undefined,
-      remediation: {
-        id: 'create_local_backup',
-        label: 'Create local backup now',
-        kind: 'action',
-        permission: STORE_DOCTOR_ACTION_PERMISSIONS.create_local_backup,
-      },
+      detailKey: backup.lastLocalAt ? 'detailLastLocalBackup' : undefined,
+      detailParams: backup.lastLocalAt ? { timestamp: backup.lastLocalAt } : undefined,
     });
   }
 
@@ -634,10 +765,13 @@ export function buildDatabaseChecks(
       group: 'database',
       status: 'warn',
       title: 'Cash shift',
+      titleKey: 'checkTitleCashShift',
       summary: 'No cash shift is open yet. Open a shift before accepting cash payments.',
+      summaryKey: 'summaryShiftNone',
       remediation: {
         id: 'open_dashboard_shift',
         label: 'Open Dashboard',
+        labelKey: 'remediateOpenDashboard',
         kind: 'navigate',
         target: '/dashboard',
         permission: 'dashboard.view',
@@ -655,15 +789,23 @@ export function buildDatabaseChecks(
       group: 'database',
       status: stale ? 'warn' : 'pass',
       title: 'Cash shift',
+      titleKey: 'checkTitleCashShift',
       summary: stale
         ? 'An open cash shift has been active for more than 24 hours.'
         : openSessions.length === 1
           ? 'Cash shift is open and ready for service.'
           : `${openSessions.length} cash shifts are currently open.`,
+      summaryKey: stale
+        ? 'summaryShiftStale'
+        : openSessions.length === 1
+          ? 'summaryShiftOpenSingle'
+          : 'summaryShiftOpenMulti',
+      summaryParams: !stale && openSessions.length > 1 ? { count: openSessions.length } : undefined,
       remediation: stale
         ? {
             id: 'open_dashboard_shift',
             label: 'Review shift on Dashboard',
+            labelKey: 'remediateReviewShift',
             kind: 'navigate',
             target: '/dashboard',
             permission: 'dashboard.view',
@@ -671,134 +813,6 @@ export function buildDatabaseChecks(
         : undefined,
     });
   }
-
-  return checks;
-}
-
-export function buildLanChecks(
-  d: StoreDoctorProbeDeps,
-  services: StoreDoctorServiceStatus[],
-  lan: ReturnType<typeof evaluateLanTlsState>,
-): StoreDoctorCheck[] {
-  const checks: StoreDoctorCheck[] = [];
-  if (!lan.available || !lan.status) {
-    checks.push({
-      id: 'lan.tls',
-      group: 'lan',
-      status: 'pass',
-      title: 'LAN HTTPS certificate',
-      summary: 'LAN HTTPS service is not active in this runtime.',
-    });
-  } else if (!lan.enabled) {
-    checks.push({
-      id: 'lan.tls',
-      group: 'lan',
-      status: 'pass',
-      title: 'LAN HTTPS certificate',
-      summary: 'Secure Network (LAN HTTPS) is disabled.',
-      remediation: {
-        id: 'open_secure_network_settings',
-        label: 'Open Secure Network settings',
-        kind: 'navigate',
-        target: '/settings?tab=server-app',
-        permission: 'settings.manage',
-      },
-    });
-  } else if (lan.status.error_code === 'secure_storage_unavailable') {
-    checks.push({
-      id: 'lan.tls',
-      group: 'lan',
-      status: 'fail',
-      title: 'LAN HTTPS certificate',
-      summary: 'OS secure storage is unavailable for the LAN TLS certificate authority.',
-      remediation: {
-        id: 'open_secure_network_settings',
-        label: 'Open Secure Network settings',
-        kind: 'navigate',
-        target: '/settings?tab=server-app',
-        permission: 'settings.manage',
-      },
-    });
-  } else if (
-    lan.status.state === 'unavailable' ||
-    lan.status.state === 'partial' ||
-    lan.status.certificate.status === 'attention' ||
-    lan.status.certificate.status === 'missing'
-  ) {
-    checks.push({
-      id: 'lan.tls',
-      group: 'lan',
-      status: 'fail',
-      title: 'LAN HTTPS certificate',
-      summary: 'LAN HTTPS is degraded or its leaf certificate needs reissuing.',
-      detail: `Service state: ${lan.status.state}; certificate: ${lan.status.certificate.status}.`,
-      remediation: {
-        id: 'reissue_lan_tls_cert',
-        label: 'Reissue LAN TLS certificate',
-        kind: 'action',
-        permission: STORE_DOCTOR_ACTION_PERMISSIONS.reissue_lan_tls_cert,
-      },
-    });
-  } else if (lan.ipChanged || lan.status.certificate.status === 'expiring') {
-    checks.push({
-      id: 'lan.tls',
-      group: 'lan',
-      status: 'warn',
-      title: 'LAN HTTPS certificate',
-      summary: lan.ipChanged
-        ? 'Store LAN IP address changed since the last leaf certificate was issued.'
-        : 'LAN TLS leaf certificate is approaching expiration.',
-      remediation: {
-        id: 'reissue_lan_tls_cert',
-        label: 'Reissue LAN TLS certificate',
-        kind: 'action',
-        permission: STORE_DOCTOR_ACTION_PERMISSIONS.reissue_lan_tls_cert,
-      },
-    });
-  } else if (lan.status.ca_regenerated) {
-    checks.push({
-      id: 'lan.tls',
-      group: 'lan',
-      status: 'warn',
-      title: 'LAN HTTPS certificate',
-      summary:
-        'LAN certificate authority was regenerated; companion devices may need to re-trust it.',
-      remediation: {
-        id: 'open_secure_network_settings',
-        label: 'Open Secure Network settings',
-        kind: 'navigate',
-        target: '/settings?tab=server-app',
-        permission: 'settings.manage',
-      },
-    });
-  } else {
-    checks.push({
-      id: 'lan.tls',
-      group: 'lan',
-      status: 'pass',
-      title: 'LAN HTTPS certificate',
-      summary: 'LAN HTTPS is running with a valid certificate matching current LAN addresses.',
-    });
-  }
-
-  const [, kdsSvc, serverAppSvc] = services;
-  const lanIps = d.getLanIps().filter((ip) => ip !== '127.0.0.1');
-  const companionEnabled = kdsSvc.enabled || serverAppSvc.enabled;
-  const totalCompanions = (kdsSvc.connectedClients ?? 0) + (serverAppSvc.connectedClients ?? 0);
-  checks.push({
-    id: 'lan.companions',
-    group: 'lan',
-    status: companionEnabled && lanIps.length === 0 ? 'warn' : 'pass',
-    title: 'Companion devices',
-    summary:
-      companionEnabled && lanIps.length === 0
-        ? 'No non-loopback LAN IPv4 address detected for KDS or Server App devices.'
-        : `${kdsSvc.connectedClients ?? 0} KDS display(s) and ${serverAppSvc.connectedClients ?? 0} active Server App client(s).`,
-    detail:
-      lanIps.length > 0
-        ? `LAN addresses detected: ${lanIps.length} (${totalCompanions} connected).`
-        : undefined,
-  });
 
   return checks;
 }

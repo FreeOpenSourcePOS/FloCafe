@@ -5,6 +5,12 @@ export const AI_ATTACHMENT_MAX_TEXT_CHARS = 200_000;
 export const AI_RESPONSE_MAX_BYTES = 2 * 1024 * 1024;
 export const AI_PROPOSAL_MAX_CHANGES = 200;
 export const AI_VOICE_MAX_SECONDS = 60;
+export const AI_TOOL_MAX_ROUNDS = 5;
+export const AI_TOOL_MAX_CALLS_PER_TURN = 12;
+export const AI_TOOL_MAX_CALL_ARGS_BYTES = 16 * 1024;
+export const AI_TOOL_RESULT_MAX_BYTES = 32 * 1024;
+export const AI_TOOL_MAX_RANGE_DAYS = 90;
+export const AI_TOOL_MAX_ROWS = 50;
 
 export const AI_CONFIGURABLE_PROVIDERS = ['openrouter', 'openai-compatible', 'local'] as const;
 export const AI_PROVIDERS = [...AI_CONFIGURABLE_PROVIDERS, 'mock'] as const;
@@ -24,6 +30,24 @@ export const AI_TOOL_IDS = [
   'settings.text.propose',
 ] as const;
 export type AiToolId = (typeof AI_TOOL_IDS)[number];
+
+export const AI_SEMANTIC_TOOL_NAMES = [
+  'reports_sales_summary',
+  'reports_menu_performance',
+  'shifts_summary',
+  'catalog_inspect',
+  'inventory_status',
+  'audit_filter',
+  'catalog_describe',
+  'catalog_propose',
+  'settings_text_propose',
+] as const;
+export type AiSemanticToolName = (typeof AI_SEMANTIC_TOOL_NAMES)[number];
+
+export type AiToolUsedSummary = {
+  name: string;
+  ok: boolean;
+};
 
 export const AI_DENIED_TOOL_FAMILIES = [
   'payment',

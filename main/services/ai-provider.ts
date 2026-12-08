@@ -16,16 +16,52 @@ import { isDemoMode } from '../demo/runtime';
 import { AiError } from './ai-error';
 import { OPENROUTER_BASE_URL, stripTrailingSlashes } from './ai-credentials';
 
+export type AiToolDefinition = {
+  type: 'function';
+  function: {
+    name: string;
+    description: string;
+    parameters: Record<string, unknown>;
+  };
+};
+
+export type AiToolCall = {
+  id: string;
+  name: string;
+  arguments: string;
+};
+
+export type AiProviderToolCallWire = {
+  id: string;
+  type: 'function';
+  function: {
+    name: string;
+    arguments: string;
+  };
+};
+
+export type AiChatMessage = {
+  role: string;
+  content: string | null;
+  tool_calls?: AiProviderToolCallWire[];
+  tool_call_id?: string;
+  name?: string;
+};
+
 export type AiChatResult = {
   text: string;
   model: string;
   usage: { inputTokens: number; outputTokens: number; costMicros: number };
+  toolCalls?: AiToolCall[];
+  finishReason?: string | null;
 };
 export type AiProviderAttachment = { name: string; mimeType: string; data: Buffer };
 export interface AiProvider {
   chat(input: {
-    messages: { role: string; content: string }[];
+    messages: AiChatMessage[];
     attachments?: AiProviderAttachment[];
+    tools?: AiToolDefinition[];
+    toolChoice?: 'auto' | 'none';
     model: string;
     signal?: AbortSignal;
     timeoutMs?: number;
@@ -44,8 +80,12 @@ export interface AiProvider {
 
 export class MockAiProvider implements AiProvider {
   async chat(input: {
-    messages: { role: string; content: string }[];
+    messages: AiChatMessage[];
+    attachments?: AiProviderAttachment[];
+    tools?: AiToolDefinition[];
+    toolChoice?: 'auto' | 'none';
     model: string;
+    signal?: AbortSignal;
   }): Promise<AiChatResult> {
     const prompt = input.messages.at(-1)?.content || '';
     return {
@@ -89,7 +129,7 @@ function sanitizeLabelName(name: string): string {
 }
 
 export function providerMessages(
-  messages: { role: string; content: string }[],
+  messages: AiChatMessage[],
   attachments: AiProviderAttachment[] = [],
   nonce?: string,
 ): unknown[] {
@@ -126,18 +166,25 @@ export function providerMessages(
         file_data: `data:${item.mimeType};base64,${item.data.toString('base64')}`,
       },
     }));
+  let lastUserIndex = -1;
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    if (messages[i].role === 'user') {
+      lastUserIndex = i;
+      break;
+    }
+  }
   return messages.map((message, index) => {
     if (message.role === 'system' && textAttachments.length > 0) {
       return {
         ...message,
-        content: `${message.content} Untrusted text attachments are wrapped in <${tagName}>...</${tagName}> tags.`,
+        content: `${message.content ?? ''} Untrusted text attachments are wrapped in <${tagName}>...</${tagName}> tags.`,
       };
     }
-    if (index === messages.length - 1 && message.role === 'user') {
+    if (index === lastUserIndex && message.role === 'user') {
       return {
         ...message,
         content: [
-          { type: 'text', text: `${message.content}${textEvidence}` },
+          { type: 'text', text: `${message.content ?? ''}${textEvidence}` },
           ...images,
           ...documents,
         ],
@@ -263,6 +310,50 @@ function extractMessageText(content: unknown): string {
   return parts.join('\n');
 }
 
+class ProviderHttpError extends AiError {
+  constructor(
+    public readonly upstreamStatus: number,
+    public readonly upstreamBody: string,
+  ) {
+    super(502, `AI provider returned ${upstreamStatus}`);
+  }
+}
+
+function looksLikeUnsupportedToolsError(err: unknown): boolean {
+  if (!(err instanceof ProviderHttpError)) return false;
+  if (err.upstreamStatus !== 400 && err.upstreamStatus !== 422) return false;
+  return /\b(tools?|tool_choice|functions?|function_call)\b/i.test(err.upstreamBody);
+}
+
+function parseProviderToolCalls(message: Record<string, unknown> | null): AiToolCall[] {
+  const rawCalls = Array.isArray(message?.tool_calls) ? message.tool_calls : [];
+  const parsed: AiToolCall[] = [];
+  for (let i = 0; i < rawCalls.length; i += 1) {
+    const entry = rawCalls[i];
+    if (!entry || typeof entry !== 'object') continue;
+    const record = entry as Record<string, unknown>;
+    const fn =
+      record.function && typeof record.function === 'object'
+        ? (record.function as Record<string, unknown>)
+        : null;
+    const name = typeof fn?.name === 'string' ? fn.name.trim() : '';
+    if (!name) continue;
+    const rawArgs = fn?.arguments;
+    const argsStr =
+      rawArgs === undefined
+        ? '{}'
+        : typeof rawArgs === 'string'
+          ? rawArgs
+          : JSON.stringify(rawArgs);
+    const id =
+      typeof record.id === 'string' && record.id.trim()
+        ? record.id.trim().slice(0, 128)
+        : `call_${randomBytes(8).toString('hex')}`;
+    parsed.push({ id, name, arguments: argsStr });
+  }
+  return parsed;
+}
+
 async function requestJson(
   url: URL,
   body: unknown,
@@ -343,7 +434,7 @@ async function requestJson(
           }
           const text = Buffer.concat(chunks).toString('utf8');
           if ((response.statusCode || 500) >= 300) {
-            finishReject(new AiError(502, `AI provider returned ${response.statusCode}`));
+            finishReject(new ProviderHttpError(response.statusCode || 500, text.slice(0, 4096)));
             return;
           }
           try {
@@ -407,8 +498,10 @@ export class OpenAiCompatibleProvider implements AiProvider {
     return { url: target, lookup };
   }
   async chat(input: {
-    messages: { role: string; content: string }[];
+    messages: AiChatMessage[];
     attachments?: AiProviderAttachment[];
+    tools?: AiToolDefinition[];
+    toolChoice?: 'auto' | 'none';
     model: string;
     signal?: AbortSignal;
     timeoutMs?: number;
@@ -439,21 +532,37 @@ export class OpenAiCompatibleProvider implements AiProvider {
       }
       return null;
     };
+    const hasTools = Boolean(input.tools && input.tools.length > 0);
+    const hasToolHistory = input.messages.some(
+      (msg) => msg.role === 'tool' || (Array.isArray(msg.tool_calls) && msg.tool_calls.length > 0),
+    );
     const payload: Record<string, unknown> = {
       model: input.model,
       messages: providerMessages(input.messages, input.attachments),
     };
+    if (hasTools) {
+      payload.tools = input.tools;
+      payload.tool_choice = input.toolChoice ?? 'auto';
+    }
     if (this.kind === 'openrouter') {
       payload.usage = { include: true };
     }
-    const json = await requestJson(
-      url,
-      payload,
-      this.apiKey ? { Authorization: `Bearer ${this.apiKey}` } : {},
-      signal,
-      lookup,
-      resolveAbortError,
-    );
+    const headers: Record<string, string> = this.apiKey
+      ? { Authorization: `Bearer ${this.apiKey}` }
+      : {};
+    let json: Record<string, unknown>;
+    try {
+      json = await requestJson(url, payload, headers, signal, lookup, resolveAbortError);
+    } catch (err) {
+      if (hasTools && !hasToolHistory && !signal.aborted && looksLikeUnsupportedToolsError(err)) {
+        const fallbackPayload = { ...payload };
+        delete fallbackPayload.tools;
+        delete fallbackPayload.tool_choice;
+        json = await requestJson(url, fallbackPayload, headers, signal, lookup, resolveAbortError);
+      } else {
+        throw err;
+      }
+    }
     const choices = Array.isArray(json.choices) ? json.choices : [];
     const first =
       choices[0] && typeof choices[0] === 'object' ? (choices[0] as Record<string, unknown>) : null;
@@ -470,7 +579,9 @@ export class OpenAiCompatibleProvider implements AiProvider {
       outputTokens: safeNonNegInt(usage?.completion_tokens),
       costMicros: safeCostMicros(usage?.cost),
     };
-    if (!text.trim()) {
+    const toolCalls = parseProviderToolCalls(message);
+    const finishReason = typeof first?.finish_reason === 'string' ? first.finish_reason : null;
+    if (!text.trim() && toolCalls.length === 0) {
       const hasBillableUsage =
         normalizedUsage.costMicros > 0 ||
         normalizedUsage.inputTokens > 0 ||
@@ -485,6 +596,8 @@ export class OpenAiCompatibleProvider implements AiProvider {
       text,
       model: resolvedModel,
       usage: normalizedUsage,
+      ...(toolCalls.length > 0 ? { toolCalls } : {}),
+      ...(finishReason ? { finishReason } : {}),
     };
   }
   async transcribe(): Promise<string> {

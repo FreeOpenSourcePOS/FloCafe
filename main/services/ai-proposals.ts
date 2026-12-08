@@ -326,10 +326,18 @@ function assertSafeClaims(change: AiProposalChange): void {
   }
 }
 
-export function createProposal(
+export type PreparedAiProposal = {
+  id: string;
+  userId: string;
+  runId: string;
+  modelId: string;
+  changes: AiProposalChange[];
+};
+
+export function prepareProposal(
   userId: string,
   input: { runId?: unknown; modelId?: unknown; changes?: unknown },
-): string {
+): PreparedAiProposal {
   if (
     !Array.isArray(input.changes) ||
     input.changes.length === 0 ||
@@ -351,13 +359,40 @@ export function createProposal(
     typeof input.modelId === 'string' && input.modelId.trim()
       ? input.modelId.trim().slice(0, 120)
       : 'unknown';
-  const id = randomUUID();
-  getDatabase()
-    .prepare(
-      'INSERT INTO ai_proposals (id,user_id,run_id,model_id,status,changes_json,created_at) VALUES (?,?,?,?,?,?,?)',
-    )
-    .run(id, userId, runId, modelId, 'pending', JSON.stringify(changes), now());
-  return id;
+  return {
+    id: randomUUID(),
+    userId,
+    runId,
+    modelId,
+    changes,
+  };
+}
+
+export function insertPreparedProposal(
+  db: ReturnType<typeof getDatabase>,
+  prepared: PreparedAiProposal,
+  timestamp = now(),
+): void {
+  db.prepare(
+    'INSERT INTO ai_proposals (id,user_id,run_id,model_id,status,changes_json,created_at) VALUES (?,?,?,?,?,?,?)',
+  ).run(
+    prepared.id,
+    prepared.userId,
+    prepared.runId,
+    prepared.modelId,
+    'pending',
+    JSON.stringify(prepared.changes),
+    timestamp,
+  );
+}
+
+export function createProposal(
+  userId: string,
+  input: { runId?: unknown; modelId?: unknown; changes?: unknown },
+): string {
+  const prepared = prepareProposal(userId, input);
+  insertPreparedProposal(getDatabase(), prepared, now());
+  return prepared.id;
 }
 
 function current(change: AiProposalChange): {

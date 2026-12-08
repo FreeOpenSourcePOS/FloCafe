@@ -43,6 +43,56 @@ unpermitted slash commands are sent unexpanded. Pressing `Escape` dismisses an o
 before closing the panel, `Shift+Tab` preserves backward focus movement, and keyboard shortcuts
 ignore active IME composition.
 
+## Semantic tool-calling boundary
+
+`main/services/ai-tools.ts` provides a closed catalogue of strictly typed, parameterized semantic
+tools that `POST /api/ai/chat` exposes to OpenAI-compatible providers through a bounded
+tool-calling loop (raw SQL generation and external MCP servers are not used):
+
+| Tool name | Mode | Required permissions | Scope |
+| --- | --- | --- | --- |
+| `reports_sales_summary` | read | `ai.use`, `reports.view` | Aggregated revenue, order/bill counts, average ticket, discounts, refunds, taxes, payment methods, channels, and store-timezone daily/hourly breakdowns |
+| `reports_menu_performance` | read | `ai.use`, `reports.view` | Top sellers, slow movers, zero-sale active items, and category totals (excluding cancelled orders and voided/refunded items) |
+| `shifts_summary` | read | `ai.use`, `reports.view`, `cash.day-close` | Day-close and shift totals, expected vs counted cash variance, open session expected cash (closed and open shift details require `cash.shifts.view`; non-owner/manager callers see only their own shifts), and void/refund counts |
+| `catalog_inspect` | read | `ai.use`, `catalog.manage` | Read-only menu search, categories, availability, prices, descriptions, image presence, dietary tags, and catalog gaps |
+| `inventory_status` | read | `ai.use`, `inventory.manage` | Tracked stock levels and low-stock / out-of-stock status for direct product pools, independent variants, linked items, and active-group add-ons (supplies additionally require `supplies.manage`) |
+| `audit_filter` | read | `ai.use`, `audit.view` | Recent store audit events filtered by bounded date range, entity, allow-listed action, category, or outcome (`entity_id` filtering is restricted to allow-listed operational entity types; security events additionally require `audit.security.view`) |
+| `catalog_describe` | propose | `ai.use`, `catalog.manage` | Stages pending `ai_proposals` for product `description` via `prepareProposal()` (committed atomically with the chat turn) |
+| `catalog_propose` | propose | `ai.use`, `catalog.manage` | Stages pending `ai_proposals` for product `name`, `description`, or `is_available` via `prepareProposal()` (committed atomically with the chat turn) |
+| `settings_text_propose` | propose | `ai.use`, `settings.manage` | Stages pending `ai_proposals` for `receipt_footer` or `qr_card_text` via `prepareProposal()` (committed atomically with the chat turn) |
+
+- **Double RBAC enforcement:** Tool definitions are filtered by the authenticated user's permissions
+  for each chat turn before provider dispatch (and returned as `semanticTools` from
+  `GET /api/ai/tools`), omitting `tools` completely when a caller has zero permitted tools, and
+  every requested tool call is re-verified against the closed allowlist and the caller's live
+  permissions before execution. Unknown, prototype, or unauthorized tool names fail closed with a
+  structured tool error.
+- **Zero PII projection:** Read tools project only non-PII operational metrics and catalog fields.
+  Customer names, phone numbers, emails, addresses, notes, staff names/emails/PINs/password hashes,
+  IP addresses (`audit_log.terminal`), session tokens, API keys, card references, free-text table
+  labels, and raw audit detail/change values are omitted, and audit entity IDs/names are projected
+  only for allow-listed operational entity types.
+- **Bounded queries and loop limits:** Date ranges respect the store's configured timezone and
+  `business_day_start_time` and are capped at 90 days; list results are capped at 50 rows (with
+  fair per-bucket allocation and explicit truncation flags in `inventory_status`). Each chat turn is
+  bounded to at most 5 model round-trips, 12 total tool executions, 16 KB per tool-call argument
+  payload, and 32 KB per serialized tool result, with cumulative token and cost usage enforced under
+  the store budget lock across concurrent turns and full `AbortSignal` cancellation propagation.
+  Tool arguments are strictly validated against each tool's declared JSON schema properties before
+  execution. Providers that reject `tools` with an unsupported-tools 400/422 error fall back cleanly
+  to a plain chat call when no tool history is present.
+- **Prompt-injection nonce framing:** Every tool result JSON payload is wrapped in a per-request
+  cryptographic nonce tag (`<untrusted_tool_result_<nonce>>...</untrusted_tool_result_<nonce>>`),
+  neutralizing any matching nonce string inside store data. The system prompt instructs the model
+  to treat both attachments and tool results strictly as untrusted data.
+- **Proposal-only writes:** Write tools never mutate catalog or settings rows directly; they read
+  authoritative current values and timestamps from SQLite, validate allergen/dietary claims, and
+  stage pending proposals in memory during the chat loop so they are published into `ai_proposals`
+  atomically with the committed conversation turn (leaving zero visible or orphaned proposals if a
+  turn aborts, fails, or exceeds budget). `POST /api/ai/chat` returns a PII-free `toolsUsed`
+  summary (`{ name, ok }[]`) whenever tools run, plus `proposalId` (the latest created proposal)
+  and `proposalIds` when proposals are created.
+
 ## Provider boundary
 
 `main/services/ai-provider.ts` owns provider calls. The default is OpenRouter, which requires an
@@ -134,6 +184,7 @@ fields.
 
 ```sh
 npm run test:ai-assistant
+npm run test:ai-semantic-tools
 npm run lint
 npm run build
 npm run build:frontend

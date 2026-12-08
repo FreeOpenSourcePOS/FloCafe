@@ -297,7 +297,7 @@ test.describe('@ci-tier2 Settings > Tax configuration', () => {
     // Route-mock the tax-pack and taxes_enabled endpoints for this unsupported-country UI test
     // so saving a manual tax config never mutates shared catalog product/addon tax assignments.
     let manualSaved = false;
-    let savedManualPayload: { categories?: unknown[] } | null = null;
+    const savedManualPayloads: Array<{ categories?: unknown[] }> = [];
     const manualVersion = {
       id: 'manual-is@1.0.0',
       version: '1.0.0',
@@ -391,7 +391,7 @@ test.describe('@ci-tier2 Settings > Tax configuration', () => {
         return fulfillJson(route, { updates: [] });
       }
       if (req.method() === 'POST' && pathname === '/api/tax-packs/manual-config') {
-        savedManualPayload = req.postDataJSON() as { categories?: unknown[] };
+        savedManualPayloads.push(req.postDataJSON() as { categories?: unknown[] });
         manualSaved = true;
         return fulfillJson(route, { pack: manualPackSummary, remapped: [] });
       }
@@ -442,7 +442,7 @@ test.describe('@ci-tier2 Settings > Tax configuration', () => {
       await expect(
         notice.getByRole('button', { name: 'Manual Tax Rates', exact: true }),
       ).toHaveCount(0, { timeout: 20_000 });
-      expect(savedManualPayload?.categories?.length).toBeGreaterThan(0);
+      expect(savedManualPayloads[0]?.categories?.length).toBeGreaterThan(0);
       await expect(notice).toBeVisible();
       await expect(notice).toContainText('No official tax pack found for IS');
       await expect(notice).not.toContainText('In the meantime, you can enter your own tax rates:');

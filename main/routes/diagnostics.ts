@@ -1,8 +1,10 @@
 import { Router, Request, Response } from 'express';
 import { randomUUID } from 'crypto';
 import expressRateLimit from 'express-rate-limit';
-import { requirePermission } from '../services/authorization';
+import { hasPermission, requirePermission } from '../services/authorization';
 import { isAllowedPrivateIp } from '../middleware/security';
+import { asyncHandler } from '../middleware/async-handler';
+import { getHttpRequestSignal } from '../shutdown';
 import {
   cloudSync,
   DiagnosticEventInput,
@@ -10,6 +12,12 @@ import {
   isAllowedDiagnosticEventCode,
 } from '../services/cloud-sync';
 import { isOperationReference, serializeOperationFailure } from '../lib/operation-failure';
+import {
+  executeStoreDoctorAction,
+  getRuntimeHealthSummary,
+  runStoreDoctor,
+} from '../services/store-doctor';
+import { isStoreDoctorActionId, STORE_DOCTOR_ACTION_PERMISSIONS } from '../../shared/store-doctor';
 import { buildSystemDiagnostics, resolveCategory } from './support-ticket';
 
 const router = Router();
@@ -17,6 +25,14 @@ const router = Router();
 const diagnosticsWriteRateLimit = expressRateLimit({
   windowMs: 60 * 1000,
   limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: (req: Request) => isAllowedPrivateIp(req.ip || req.socket.remoteAddress || ''),
+});
+
+const diagnosticsReadRateLimit = expressRateLimit({
+  windowMs: 60 * 1000,
+  limit: 120,
   standardHeaders: true,
   legacyHeaders: false,
   skip: (req: Request) => isAllowedPrivateIp(req.ip || req.socket.remoteAddress || ''),
@@ -239,6 +255,99 @@ router.post('/capture', diagnosticsWriteRateLimit, (req: Request, res: Response)
 router.get('/health', requirePermission('support.use'), (_req: Request, res: Response) => {
   res.json(cloudSync.listDiagnosticDeliveryHealth());
 });
+
+// Lightweight read-only runtime summary for StatusBar and GlobalNotifications.
+router.get(
+  '/runtime-summary',
+  diagnosticsReadRateLimit,
+  requirePermission('support.use'),
+  (_req: Request, res: Response) => {
+    try {
+      res.json(getRuntimeHealthSummary());
+    } catch (error) {
+      res.locals.postHogError = error;
+      res.status(500).json({ error: 'Runtime health summary failed' });
+    }
+  },
+);
+
+// Unified Store Doctor pre-service readiness probe (strictly read-only).
+router.get(
+  '/doctor',
+  diagnosticsReadRateLimit,
+  requirePermission('support.use'),
+  asyncHandler(async (req: Request, res: Response) => {
+    try {
+      const report = await runStoreDoctor({ signal: getHttpRequestSignal(req) });
+      res.json(report);
+    } catch (error) {
+      res.locals.postHogError = error;
+      const failure = serializeOperationFailure({
+        capture_point: 'fc.backend.diagnostics.doctor.probe',
+        outcome: 'not_applied',
+        correlation_id: randomUUID(),
+      });
+      if (failure) {
+        try {
+          cloudSync.captureOperationFailure(failure);
+        } catch {
+          /* diagnostics capture is best-effort */
+        }
+      }
+      console.error('[StoreDoctor] Probe failed:', error);
+      res.status(500).json({ error: 'Store Doctor checkup failed' });
+    }
+  }),
+);
+
+// Safe one-click Store Doctor remediation actions, individually RBAC-gated.
+router.post(
+  '/doctor/actions/:actionId',
+  diagnosticsWriteRateLimit,
+  asyncHandler(async (req: Request, res: Response) => {
+    const actionId = req.params.actionId;
+    if (!isStoreDoctorActionId(actionId)) {
+      return res.status(400).json({ error: 'Unknown Store Doctor remediation action' });
+    }
+
+    const userId = String((req as Request & { user?: { userId?: string } }).user?.userId ?? '');
+    if (!userId) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+    const requiredPermission = STORE_DOCTOR_ACTION_PERMISSIONS[actionId];
+    if (!hasPermission(userId, requiredPermission)) {
+      return res.status(403).json({
+        error: 'You do not have permission to perform this action',
+        code: 'permission_denied',
+        permission: requiredPermission,
+      });
+    }
+
+    try {
+      const result = await executeStoreDoctorAction(actionId, {
+        signal: getHttpRequestSignal(req),
+      });
+      res.status(result.ok ? 200 : 409).json(result);
+    } catch (error) {
+      res.locals.postHogError = error;
+      const failure = serializeOperationFailure({
+        capture_point: 'fc.backend.diagnostics.doctor.remediate',
+        outcome: 'not_applied',
+        correlation_id: randomUUID(),
+        facts: { action_id: actionId },
+      });
+      if (failure) {
+        try {
+          cloudSync.captureOperationFailure(failure);
+        } catch {
+          /* diagnostics capture is best-effort */
+        }
+      }
+      console.error(`[StoreDoctor] Action ${actionId} failed:`, error);
+      res.status(500).json({ error: 'Store Doctor remediation failed', actionId });
+    }
+  }),
+);
 
 // Local read for the diagnostics screen; nothing here is transmitted.
 router.get('/recent', requirePermission('support.use'), (req: Request, res: Response) => {

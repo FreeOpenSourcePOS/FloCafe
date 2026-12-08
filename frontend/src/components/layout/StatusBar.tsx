@@ -21,6 +21,11 @@ import {
 import { useTranslations } from 'use-intl';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '@/store/auth';
+import {
+  deriveStatusBarHealthPills,
+  requestOpenStoreDoctor,
+  useStoreHealthStore,
+} from '@/store/store-health';
 import { getSessionBoundaryEpoch } from '@/store/session-events';
 import { tenantCan } from '@/lib/permissions';
 import { usePrinterStore } from '@/hooks/usePrinter';
@@ -29,8 +34,10 @@ import { printerService } from '@/lib/printer/PrinterService';
 import api from '@/lib/api';
 import UpdateBadge from './UpdateBadge';
 import { Ltr } from './Ltr';
+import { StatusBarAttentionChip, StatusBarServicesCard } from './StatusBarServicesCard';
 import { StatusBarOnboardingSlot } from '@/components/onboarding/GettingStartedHost';
-import { normalizePathname } from '@/lib/utils';
+import { cn, normalizePathname } from '@/lib/utils';
+import type { ElectronStatus } from '@/types/electron';
 import {
   resolvePrinterPrerequisiteMessageKey,
   showErrorRecoveryToast,
@@ -41,12 +48,7 @@ const getElectronCap = () =>
   typeof window !== 'undefined' && Boolean(window.electronAPI?.getStatus);
 const getServerElectronCap = () => false;
 
-interface StatusInfo {
-  server: string;
-  memory: { heapUsed: number; heapTotal: number; rss: number };
-  uptime: number;
-  port: number;
-}
+type StatusInfo = ElectronStatus;
 
 interface PrinterActionResponse {
   webusb?: boolean;
@@ -81,9 +83,12 @@ export default function StatusBar({ showUpdateBadge = true }: { showUpdateBadge?
   const tStaff = useTranslations('staff');
   const tSupport = useTranslations('support');
   const tErrorRecovery = useTranslations('errorRecovery');
+  const tDoctor = useTranslations('storeDoctor');
 
   const { user, currentTenant } = useAuthStore();
   const { status: printerConnStatus, deviceInfo, defaultPrinter, printMethod } = usePrinterStore();
+  const runtimeSummary = useStoreHealthStore((s) => s.summary);
+  const fetchRuntimeSummary = useStoreHealthStore((s) => s.fetchSummary);
 
   const [status, setStatus] = useState<StatusInfo | null>(null);
   const [session, setSession] = useState<CashSession | null | undefined>(undefined);
@@ -119,6 +124,14 @@ export default function StatusBar({ showUpdateBadge = true }: { showUpdateBadge?
     const interval = setInterval(fetchStatus, 10000);
     return () => clearInterval(interval);
   }, []);
+
+  // Poll lightweight runtime health summary (deduplicated across StatusBar & GlobalNotifications)
+  useEffect(() => {
+    if (!user?.id) return;
+    void fetchRuntimeSummary();
+    const interval = setInterval(() => void fetchRuntimeSummary(), 30000);
+    return () => clearInterval(interval);
+  }, [fetchRuntimeSummary, user?.id]);
 
   // Fetch active shift session (async continuation to satisfy cascading-renders rule)
   useEffect(() => {
@@ -270,6 +283,12 @@ export default function StatusBar({ showUpdateBadge = true }: { showUpdateBadge?
   const isShiftKnown = session !== undefined;
   const isShiftOpen = session?.status === 'open';
   const canKickDrawer = tenantCan(currentTenant, 'cash.movements.manage') && isShiftOpen;
+  const { servicesPill, attentionPill } = deriveStatusBarHealthPills(runtimeSummary, status);
+
+  const handleOpenStoreDoctor = useCallback(() => {
+    setIsDrawerOpen(false);
+    requestOpenStoreDoctor();
+  }, []);
 
   const captureSessionGuard = () => {
     const startEpoch = getSessionBoundaryEpoch();
@@ -431,6 +450,9 @@ export default function StatusBar({ showUpdateBadge = true }: { showUpdateBadge?
               <X size={16} />
             </button>
           </div>
+
+          {/* Multi-Service & Companion Health Card */}
+          <StatusBarServicesCard servicesPill={servicesPill} onRunDoctor={handleOpenStoreDoctor} />
 
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             {/* Quick Actions Card */}
@@ -649,20 +671,58 @@ export default function StatusBar({ showUpdateBadge = true }: { showUpdateBadge?
             )}
           </div>
 
+          {attentionPill && (
+            <>
+              <div className="h-3 w-px bg-border/70" aria-hidden="true" />
+              <StatusBarAttentionChip
+                pill={attentionPill}
+                onNavigate={(href) => router.push(href)}
+                onOpenDoctor={handleOpenStoreDoctor}
+              />
+            </>
+          )}
+
           <div className="h-3 w-px bg-border/70" aria-hidden="true" />
 
-          {/* Slide-Up Telemetry Drawer Trigger Button */}
+          {/* Slide-Up Telemetry & Services Drawer Trigger Button */}
           <button
             type="button"
             data-testid="btn-toggle-telemetry-drawer"
+            data-services-status={servicesPill.status}
             ref={drawerToggleRef}
             onClick={() => (isDrawerOpen ? closeDrawer() : setIsDrawerOpen(true))}
-            className="inline-flex h-6 items-center gap-1 rounded-md px-2 text-[11px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground active:bg-muted transition-colors"
+            className={cn(
+              'inline-flex h-6 items-center gap-1.5 rounded-md px-2 text-[11px] font-medium transition-colors',
+              servicesPill.status === 'fail'
+                ? 'bg-red-50 text-red-700 hover:bg-red-100 dark:bg-red-500/12 dark:text-red-300 dark:hover:bg-red-500/20'
+                : servicesPill.status === 'warn'
+                  ? 'bg-amber-50 text-amber-700 hover:bg-amber-100 dark:bg-amber-500/12 dark:text-amber-300 dark:hover:bg-amber-500/20'
+                  : 'text-muted-foreground hover:bg-muted hover:text-foreground active:bg-muted',
+            )}
             title={tSupport('tabDiagnostics')}
             aria-label={tSupport('tabDiagnostics')}
             aria-expanded={isDrawerOpen}
           >
-            <span>{tSupport('tabDiagnostics')}</span>
+            {servicesPill.status !== 'unknown' && (
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'size-1.5 rounded-full shrink-0',
+                  servicesPill.status === 'healthy'
+                    ? 'bg-emerald-500'
+                    : servicesPill.status === 'warn'
+                      ? 'bg-amber-500'
+                      : 'bg-red-500',
+                )}
+              />
+            )}
+            <span>
+              {servicesPill.status === 'healthy'
+                ? tDoctor('servicesHealthy')
+                : servicesPill.status === 'warn' || servicesPill.status === 'fail'
+                  ? tDoctor('servicesAttention')
+                  : tSupport('tabDiagnostics')}
+            </span>
             {isDrawerOpen ? <ChevronDown size={12} /> : <ChevronUp size={12} />}
           </button>
 

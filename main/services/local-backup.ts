@@ -187,14 +187,18 @@ function hasBusinessData(): boolean {
   );
 }
 
-function recordLocalBackup(action: 'backup.created' | 'backup.failed', name?: string): void {
+function recordLocalBackup(
+  action: 'backup.created' | 'backup.failed',
+  name?: string,
+  kind: 'automatic' | 'manual' = 'automatic',
+): void {
   recordStandaloneAudit({
     action,
     entityName: name,
     outcome: action === 'backup.failed' ? 'failure' : 'success',
-    source: 'system',
-    actor: { type: 'system', id: null },
-    details: { destination: 'local', kind: 'automatic' },
+    source: kind === 'manual' ? 'api' : 'system',
+    actor: kind === 'manual' ? undefined : { type: 'system', id: null },
+    details: { destination: 'local', kind },
     eventData: { destination: 'local' },
     events: action === 'backup.failed' ? ['backup.failed'] : undefined,
   });
@@ -294,6 +298,29 @@ class LocalBackupService {
     this.abortController = new AbortController();
     const controller = this.abortController;
     await this.writeBackup(controller.signal, () => this.stopping || controller.signal.aborted);
+  }
+
+  /** Writes a manual local backup immediately, even if automatic local backups are disabled. */
+  async createManualBackup(signal?: AbortSignal): Promise<{ fileName: string }> {
+    const dir = getLocalBackupDir();
+    fs.mkdirSync(dir, { recursive: true });
+    const staged = stagingPath(dir);
+    let name: string;
+    try {
+      await createBackup(staged, signal);
+      if (signal?.aborted) {
+        removeQuietly(staged);
+        throw new Error('Backup cancelled');
+      }
+      name = publishBackup(staged, dir);
+    } catch (error) {
+      removeQuietly(staged);
+      if (!signal?.aborted) recordLocalBackup('backup.failed', undefined, 'manual');
+      throw error;
+    }
+    recordLocalBackup('backup.created', name, 'manual');
+    pruneLocalBackups(dir, LOCAL_BACKUP_RETENTION, name);
+    return { fileName: name };
   }
 
   private async writeBackup(signal: AbortSignal, isCancelled: () => boolean): Promise<boolean> {

@@ -1,5 +1,6 @@
 import { ORDER_CREATE_DISPLAY_CODES } from './order-create-display-codes';
 import { ELECTRON_OPERATION_FAILURES } from './electron-operation-failures';
+import { STORE_DOCTOR_ACTION_IDS } from '../../shared/store-doctor';
 import { PRINTER_DIAGNOSTIC_FACT_RULES } from '../printers/print-failure-facts';
 import {
   isOperationReference,
@@ -981,6 +982,24 @@ export const OPERATION_FAILURE_REGISTRY: readonly OperationFailureDefinition[] =
     },
   },
   ...ELECTRON_OPERATION_FAILURES,
+  {
+    capture_point: 'fc.backend.diagnostics.doctor.probe',
+    reason_code: 'diagnostics.doctor_failed',
+    operation: 'diagnostics.doctor',
+    stage: 'probe',
+    classification: 'unexpected_failure',
+    outcomes: ['not_applied'],
+    facts: NO_FACTS,
+  },
+  {
+    capture_point: 'fc.backend.diagnostics.doctor.remediate',
+    reason_code: 'diagnostics.remediation_failed',
+    operation: 'diagnostics.doctor.remediate',
+    stage: 'remediation',
+    classification: 'unexpected_failure',
+    outcomes: ['not_applied', 'unknown'],
+    facts: { action_id: { type: 'enum', values: STORE_DOCTOR_ACTION_IDS, required: true } },
+  },
   {
     capture_point: 'fc.backend.tax.catalog_missing',
     reason_code: 'tax.catalog_missing',

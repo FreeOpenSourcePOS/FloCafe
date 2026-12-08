@@ -4740,6 +4740,9 @@ export function restoreCompatibleBackupForDowngrade(
         if (existingTables.has('customer_display_tokens')) {
           freshDb.prepare('DELETE FROM customer_display_tokens').run();
         }
+        if (existingTables.has('settings')) {
+          freshDb.prepare("DELETE FROM settings WHERE key LIKE 'ai\\_%' ESCAPE '\\'").run();
+        }
         invalidateIntegrationCredentials(freshDb);
         clearGoogleDriveRestoreBinding(freshDb);
         clearDropboxRestoreBinding(freshDb);
@@ -6640,6 +6643,7 @@ export function restoreBackup(
           .run(nextTokensValidAfterTimestamp(), credentialTimestamp);
         freshDb.prepare('DELETE FROM kds_pairing_tokens').run();
         freshDb.prepare('DELETE FROM customer_display_tokens').run();
+        freshDb.prepare("DELETE FROM settings WHERE key LIKE 'ai\\_%' ESCAPE '\\'").run();
         invalidateIntegrationCredentials(freshDb);
         freshDb
           .prepare("DELETE FROM settings WHERE key LIKE 'mobile\\_pairing\\_code%' ESCAPE '\\'")
@@ -11032,7 +11036,6 @@ export function invalidateIntegrationCredentials(target: Database.Database): voi
       )
       .run();
     target.prepare("DELETE FROM settings WHERE key LIKE 'connect\\_%' ESCAPE '\\'").run();
-    target.prepare("DELETE FROM settings WHERE key LIKE 'ai\\_%' ESCAPE '\\'").run();
     target
       .prepare(
         "INSERT INTO settings (key, value, updated_at) VALUES (?, '', ?) ON CONFLICT(key) DO UPDATE SET value = '', updated_at = excluded.updated_at",

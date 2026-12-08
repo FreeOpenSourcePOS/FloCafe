@@ -722,6 +722,85 @@ async function main() {
   assertEqualOrThrow(importedBaseUrl, undefined, 'DB import does not inject untrusted ai_base_url');
   assertEqualOrThrow(importedConsent, undefined, 'DB import does not inject ai_consent=true');
 
+  // Additive JSON import with no settings preserves local AI config while invalidating ai_credential_id
+  const putLocalBeforeImport = await request(appServer).put('/api/ai/settings').send({
+    ai_provider: 'local',
+    ai_base_url: 'http://127.0.0.1:11434/v1',
+    ai_chat_model: 'llama3-local',
+    ai_monthly_budget_micros: '500000',
+    ai_consent: 'true',
+    apiKey: 'sk-local-import-preserve-9999',
+  });
+  assertEqualOrThrow(putLocalBeforeImport.status, 200, 'owner configures local AI before import');
+  assertOrThrow(
+    Boolean(getSettingValue(AI_CREDENTIAL_ID_SETTING_KEY)),
+    'ai_credential_id is populated before additive JSON import',
+  );
+  const additiveImportRes = await request(appServer)
+    .post('/api/database/import')
+    .send({
+      overwrite: false,
+      data: {
+        schema_version: exportRes.body.schema_version,
+        data: {
+          settings: [],
+          categories: [
+            {
+              id: 'sec-cat-additive',
+              name: 'Tea',
+              sort_order: 2,
+              is_active: 1,
+              created_at: now(),
+              updated_at: now(),
+            },
+          ],
+          products: [],
+          users: [],
+        },
+      },
+    });
+  assertEqualOrThrow(
+    additiveImportRes.status,
+    200,
+    'additive JSON import without settings succeeds',
+  );
+  const aiAfterAdditiveImport = await request(appServer).get('/api/ai/settings');
+  assertEqualOrThrow(
+    aiAfterAdditiveImport.body.settings.ai_provider,
+    'local',
+    'additive JSON import preserves local ai_provider',
+  );
+  assertEqualOrThrow(
+    aiAfterAdditiveImport.body.settings.ai_base_url,
+    'http://127.0.0.1:11434/v1',
+    'additive JSON import preserves local ai_base_url',
+  );
+  assertEqualOrThrow(
+    aiAfterAdditiveImport.body.settings.ai_chat_model,
+    'llama3-local',
+    'additive JSON import preserves local ai_chat_model',
+  );
+  assertEqualOrThrow(
+    aiAfterAdditiveImport.body.settings.ai_monthly_budget_micros,
+    '500000',
+    'additive JSON import preserves local ai_monthly_budget_micros',
+  );
+  assertEqualOrThrow(
+    aiAfterAdditiveImport.body.settings.ai_consent,
+    'true',
+    'additive JSON import preserves local ai_consent',
+  );
+  assertEqualOrThrow(
+    getSettingValue(AI_CREDENTIAL_ID_SETTING_KEY),
+    '',
+    'additive JSON import invalidates ai_credential_id',
+  );
+  assertEqualOrThrow(
+    aiAfterAdditiveImport.body.keyConfigured,
+    false,
+    'additive JSON import clears configured API key',
+  );
+
   // =========================================================================
   // 4. Per-User Isolation (History, Proposals, Batches, Rate Limits) & Mid-Turn RBAC Revocation
   // =========================================================================

@@ -1,6 +1,7 @@
 import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { LANGUAGES } from '../frontend/src/lib/i18n/languages';
 import {
   DEFAULT_SETTINGS_PERMISSIONS,
@@ -709,13 +710,32 @@ function createSettingsPageMockContext(options: {
 
   installFrontendResolveHook();
   Module._load = function (request: string, parent: any, isMain: boolean) {
+    let normalizedRequest = request;
+    if (normalizedRequest.startsWith('data:text/javascript,')) {
+      const qIdx = normalizedRequest.indexOf('?');
+      if (qIdx >= 0) {
+        const filePathParam = new URLSearchParams(normalizedRequest.slice(qIdx + 1)).get(
+          'filePath',
+        );
+        if (filePathParam) normalizedRequest = filePathParam;
+      }
+    }
+    if (normalizedRequest.startsWith('file://')) {
+      try {
+        normalizedRequest = fileURLToPath(normalizedRequest);
+      } catch {
+        // Leave malformed file URL as-is
+      }
+    }
+    const cleanRequest = normalizedRequest.split(/[?#]/)[0];
+
     let modName: string | null = null;
-    if (request.startsWith('@/components/settings/')) {
-      modName = request
+    if (cleanRequest.startsWith('@/components/settings/')) {
+      modName = cleanRequest
         .slice('@/components/settings/'.length)
         .replace(/\.(tsx?|jsx?|mjs|cjs)$/, '');
-    } else if (request.replace(/\\/g, '/').startsWith(normalizedSettingsDir)) {
-      modName = request
+    } else if (cleanRequest.replace(/\\/g, '/').startsWith(normalizedSettingsDir)) {
+      modName = cleanRequest
         .replace(/\\/g, '/')
         .slice(normalizedSettingsDir.length)
         .replace(/\.(tsx?|jsx?|mjs|cjs)$/, '');
@@ -728,11 +748,26 @@ function createSettingsPageMockContext(options: {
         dynamicallyLoadedModules.add(modName);
         const DynamicLoadedStub = () =>
           harness.hooksReact.createElement('div', { 'data-dynamic-loaded': modName });
-        return {
+        const stubExports = {
           __esModule: true,
           default: DynamicLoadedStub,
           [modName]: DynamicLoadedStub,
         };
+        // Node 22 ESM-CJS interop reads exports from the pre-created require.cache entry
+        // rather than Module._load's return value, so update it in place.
+        const resolvedFile = path.resolve(settingsComponentsDir, `${modName}.tsx`);
+        const cached = require.cache[request] ?? require.cache[resolvedFile];
+        if (cached) {
+          cached.exports = stubExports;
+          cached.loaded = true;
+        } else {
+          const fakeModule = new (Module as any)(resolvedFile);
+          fakeModule.filename = resolvedFile;
+          fakeModule.loaded = true;
+          fakeModule.exports = stubExports;
+          require.cache[resolvedFile] = fakeModule;
+        }
+        return stubExports;
       }
       loadedSettingsModules.add(modName);
     }
@@ -775,15 +810,20 @@ function createSettingsPageMockContext(options: {
           return function DynamicStubWrapper() {
             entry.invokedCount += 1;
             const loadPromise = Promise.resolve(loader()).then((resolved) => {
-              // Node 22 CJS-ESM interop can double-wrap default exports from mocked require() modules.
+              // Unwrap CJS-ESM default envelopes (Node 22/26 interop can nest default exports).
               let component: unknown = resolved;
               while (component && typeof component === 'object' && 'default' in component) {
                 component = (component as { default: unknown }).default;
               }
+              const describe = (val: unknown) => {
+                if (val === null) return 'null';
+                if (typeof val !== 'object') return typeof val;
+                return `object{${Reflect.ownKeys(val).map(String).join(',')}}`;
+              };
               assert.equal(
                 typeof component,
                 'function',
-                `Dynamic loader for ${entry.name} must resolve to a valid component`,
+                `Dynamic loader for ${entry.name} must resolve to a valid component (resolved=${describe(resolved)}, unwrapped=${describe(component)})`,
               );
               return component;
             });
@@ -1825,6 +1865,7 @@ async function testSearchHighlightWaitsForLazyChunkLoad() {
       'Highlight poller must terminate after hitting the 30s skeleton wait cap',
     );
 
+    await ctx.flushDynamicLoads();
     harness.cleanupAll();
   });
 }
@@ -3186,6 +3227,7 @@ async function testPrintersBoundaryIsolatedFromOtherTabFailures() {
       1,
       'PrintersSettingsTab remains mounted inside its own dedicated error boundary while on another tab',
     );
+    await ctx.flushDynamicLoads();
     harness.cleanupAll();
   });
 }

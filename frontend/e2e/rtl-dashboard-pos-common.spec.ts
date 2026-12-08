@@ -15,7 +15,7 @@ import { E2E_BASE_URL as BASE } from './helpers/urls';
  *  - The POS customer-search phone input stays `dir="ltr"` inside RTL.
  *  - Directional arrows (dashboard "view all") mirror via `.rtl-flip`.
  *  - The screens do not overflow horizontally in RTL.
- *  - Screenshots are captured and written to the evidence directory.
+ *  - Screenshots are captured and written to E2E_EVIDENCE_DIR when set.
  *  - A live (in-page, no reload) direction flip with a toast on screen does
  *    not crash with a DOM insertBefore/NotFoundError (DirectionalToaster
  *    regression — see the settings-page segment at the end of the test).

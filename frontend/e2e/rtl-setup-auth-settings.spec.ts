@@ -4,8 +4,8 @@ import { E2E_BASE_URL as BASE, E2E_KDS_BASE_URL, E2E_SERVER_APP_BASE_URL } from 
 import { E2E_PASSWORD, getE2eToken, setLanguage } from './helpers/test-auth';
 
 /**
- * Rendered RTL/LTR evidence for the Setup, Auth, and Settings screens
- * (Batch D, Refs #241).
+ * Rendered RTL/LTR evidence for the Setup, Auth, Settings, standalone KDS,
+ * and standalone Server App screens (Batch D, Refs #241).
  *
  * Persian (`fa`) is a user-selectable UI language (Batch J, Refs #241): the
  * Setup wizard offers it to Persian-browser users, and Settings always lists
@@ -18,7 +18,7 @@ import { E2E_PASSWORD, getE2eToken, setLanguage } from './helpers/test-auth';
  *    `dir="ltr"` islands so they stay readable inside the RTL page.
  *  - The Settings page does not overflow horizontally in RTL.
  *  - Directional navigation arrows mirror via `.rtl-flip`.
- *  - Screenshots are captured and written to the evidence directory.
+ *  - Screenshots are captured and written to E2E_EVIDENCE_DIR when set.
  *
  * The login-page test sets the store language purely client-side (via the
  * persisted `pos-settings` store) so it never touches the shared e2e server's

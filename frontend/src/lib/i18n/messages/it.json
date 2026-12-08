@@ -4618,6 +4618,8 @@
       "fel_reissue_unavailable": "Non è stato possibile riemettere la fattura di questo conto. Chiedi a un responsabile di verificarla.",
       "fel_external_not_allowed": "Questa vendita non può essere segnata come fatturata fuori da FloCafe: una fattura è già stata emessa o inviata qui, oppure la vendita non ne ha bisogno.",
       "fel_bill_external": "Questa vendita è segnata come fatturata fuori da FloCafe (portale SAT).",
+      "fel_environment_mismatch": "Questa fattura appartiene all’altro ambiente (prova o produzione), quindi non può essere inviata né annullata in questo.",
+      "fel_environment_unresolved": "Ci sono fatture non risolte. Attendi che vengano certificate o risolvile prima di cambiare ambiente.",
       "generic": "La richiesta al certificatore non è riuscita. Controlla la connessione e riprova."
     },
     "status": {
@@ -4635,10 +4637,14 @@
     },
     "settings": {
       "title": "Fatturazione elettronica (FEL)",
-      "hint": "Certifica i conti pagati con il certificatore Ainnova (GuateFacturas). È disponibile solo l’ambiente di prova.",
+      "hint": "Certifica i conti pagati con il certificatore Ainnova (GuateFacturas).",
       "enabled": "Attiva la fatturazione elettronica",
       "environment": "Ambiente",
       "environmentTest": "Ambiente di prova",
+      "environmentProduction": "Produzione",
+      "environmentSwitchTitle": "Cambiare ambiente?",
+      "environmentToProduction": "Da ora tutte le fatture saranno reali e avranno validità fiscale presso la SAT. Le vendite precedenti restano nell’ambiente di prova. Inserisci le credenziali di produzione e poi prova la connessione.",
+      "environmentToTest": "Da ora le fatture saranno solo di prova, senza validità fiscale. Le fatture di produzione precedenti non potranno essere annullate né corrette finché non torni in produzione.",
       "regime": "Regime fiscale",
       "regimeGeneral": "Regime generale",
       "regimeSmall": "Piccolo contribuente",

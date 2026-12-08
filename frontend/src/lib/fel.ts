@@ -25,6 +25,8 @@ export const FEL_ERROR_CODES = [
   'fel_reissue_unavailable',
   'fel_external_not_allowed',
   'fel_bill_external',
+  'fel_environment_mismatch',
+  'fel_environment_unresolved',
 ] as const;
 export type FelErrorCode = (typeof FEL_ERROR_CODES)[number];
 
@@ -47,6 +49,8 @@ const FEL_ERROR_KEYS = {
   fel_reissue_unavailable: 'errors.fel_reissue_unavailable',
   fel_external_not_allowed: 'errors.fel_external_not_allowed',
   fel_bill_external: 'errors.fel_bill_external',
+  fel_environment_mismatch: 'errors.fel_environment_mismatch',
+  fel_environment_unresolved: 'errors.fel_environment_unresolved',
 } as const satisfies Record<FelErrorCode, string>;
 
 /** Above this total a customer must be identified by NIT (Consumidor Final is refused). */

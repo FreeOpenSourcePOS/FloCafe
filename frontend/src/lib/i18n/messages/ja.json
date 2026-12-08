@@ -4618,6 +4618,8 @@
       "fel_reissue_unavailable": "この伝票の請求書を再発行できませんでした。マネージャーに確認を依頼してください。",
       "fel_external_not_allowed": "この販売はFloCafe外で請求済みとしてマークできません。ここで既に請求書が発行または送信されているか、この販売には請求書が不要です。",
       "fel_bill_external": "この販売はFloCafe外（SATポータル）で請求済みとしてマークされています。",
+      "fel_environment_mismatch": "この請求書は別の環境（テストまたは本番）のものなので、この環境では送信も取り消しもできません。",
+      "fel_environment_unresolved": "未解決の請求書があります。認証されるのを待つか、解決してから環境を変更してください。",
       "generic": "認証機関へのリクエストに失敗しました。接続を確認して再試行してください。"
     },
     "status": {
@@ -4635,10 +4637,14 @@
     },
     "settings": {
       "title": "電子請求（FEL）",
-      "hint": "支払い済みの伝票を認証機関 Ainnova (GuateFacturas) で認証します。利用できるのはテスト環境のみです。",
+      "hint": "支払い済みの伝票を認証機関 Ainnova (GuateFacturas) で認証します。",
       "enabled": "電子請求を有効にする",
       "environment": "環境",
       "environmentTest": "テスト環境",
+      "environmentProduction": "本番環境",
+      "environmentSwitchTitle": "環境を変更しますか？",
+      "environmentToProduction": "これ以降の請求書はすべて本物となり、SATに対して法的効力を持ちます。これまでの売上はテスト環境に残ります。本番用の認証情報を入力してから、接続をテストしてください。",
+      "environmentToTest": "これ以降の請求書はテスト用となり、法的効力はありません。以前の本番の請求書は、本番環境に戻すまで取り消しや修正ができません。",
       "regime": "税制",
       "regimeGeneral": "一般課税",
       "regimeSmall": "小規模納税者",

@@ -1,4 +1,5 @@
 export type FelRegime = 'general' | 'pequeno';
+export type FelEnvironment = 'pruebas' | 'produccion';
 export type FelDocStatus =
   | 'pending'
   | 'certifying'

@@ -4618,6 +4618,8 @@
       "fel_reissue_unavailable": "Bu hesabın faturası yeniden düzenlenemedi. Bir yöneticiden incelemesini isteyin.",
       "fel_external_not_allowed": "Bu satış FloCafe dışında faturalandı olarak işaretlenemez: burada zaten bir fatura düzenlendi veya gönderildi ya da satışın faturaya ihtiyacı yok.",
       "fel_bill_external": "Bu satış FloCafe dışında (SAT portalı) faturalandı olarak işaretli.",
+      "fel_environment_mismatch": "Bu fatura diğer ortama (test veya canlı) ait olduğu için bu ortamda gönderilemez veya iptal edilemez.",
+      "fel_environment_unresolved": "Çözülmemiş faturalar var. Ortamı değiştirmeden önce onaylanmalarını bekleyin veya bunları çözün.",
       "generic": "Onay kuruluşuna yapılan istek başarısız oldu. Bağlantıyı kontrol edip yeniden deneyin."
     },
     "status": {
@@ -4635,10 +4637,14 @@
     },
     "settings": {
       "title": "Elektronik faturalama (FEL)",
-      "hint": "Ödenen hesapları Ainnova (GuateFacturas) onay kuruluşuyla onaylayın. Yalnızca test ortamı kullanılabilir.",
+      "hint": "Ödenen hesapları Ainnova (GuateFacturas) onay kuruluşuyla onaylayın.",
       "enabled": "Elektronik faturalamayı etkinleştir",
       "environment": "Ortam",
       "environmentTest": "Test ortamı",
+      "environmentProduction": "Canlı ortam",
+      "environmentSwitchTitle": "Ortam değiştirilsin mi?",
+      "environmentToProduction": "Bundan sonra her fatura gerçek olacak ve SAT nezdinde yasal geçerlilik taşıyacak. Önceki satışlar test ortamında kalır. Canlı ortam kimlik bilgilerini girin, ardından bağlantıyı test edin.",
+      "environmentToTest": "Bundan sonra faturalar yalnızca test amaçlı olacak ve yasal geçerliliği olmayacak. Önceki canlı faturalar, canlı ortama dönene kadar iptal edilemez veya düzeltilemez.",
       "regime": "Vergi rejimi",
       "regimeGeneral": "Genel rejim",
       "regimeSmall": "Küçük mükellef",

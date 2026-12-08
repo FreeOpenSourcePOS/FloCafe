@@ -15,6 +15,7 @@ import {
   DEFAULT_CONTINGENCY_MOTIVO,
   FEL_STATUSES,
   FelServiceError,
+  assertEnvironmentSwitchAllowed,
   certifyBill,
   contingencyAgeHours,
   correctReceiver,
@@ -109,8 +110,9 @@ function parseSettingsPatch(body: unknown): Partial<FelSettings> {
         patch.enabled = value;
         break;
       case 'environment':
-        if (value !== 'pruebas')
-          throw new InputError('invalid_settings', 'Only the test environment is available');
+        if (value !== 'pruebas' && value !== 'produccion')
+          throw new InputError('invalid_settings', 'environment must be pruebas or produccion');
+        patch.environment = value;
         break;
       case 'regime':
         if (value !== 'general' && value !== 'pequeno')
@@ -335,6 +337,7 @@ router.put('/settings', requirePermission('settings.manage'), (req, res) => {
     if (merged.enabled && !merged.nitEmisor)
       throw new InputError('fel_settings_incomplete', 'Enter the emitter NIT before enabling FEL');
     withTxn(() => {
+      if (merged.environment !== before.environment) assertEnvironmentSwitchAllowed(db);
       const after = updateFelSettings(patch, db);
       recordAudit({
         action: 'fel.settings_updated',

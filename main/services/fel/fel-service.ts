@@ -18,7 +18,12 @@ import {
   type FelSettings,
 } from './fel-settings';
 import { isCui, normalizeReceiverInput } from './receiver';
-import { FelBuildError, type DocElectronico, type FelDocStatus } from './types';
+import {
+  FelBuildError,
+  type DocElectronico,
+  type FelDocStatus,
+  type FelEnvironment,
+} from './types';
 
 type Db = Database.Database;
 
@@ -40,6 +45,7 @@ export interface FelBillView {
 
 export interface FelDocumentRow {
   id: number;
+  environment: FelEnvironment;
   bill_id: number;
   sequence: number;
   referencia: string;
@@ -418,6 +424,55 @@ export function felLockError(db: Db, billIds: Array<number | string>): FelServic
 
 const inflight = new Map<number, Promise<FelBillView>>();
 
+/** A document can only be sent or voided in the environment it was issued in. */
+function assertSameEnvironment(db: Db, row: FelDocumentRow): void {
+  if (row.environment === getFelSettings(db).environment) return;
+  throw new FelServiceError(
+    409,
+    'fel_environment_mismatch',
+    'Esta factura se hizo en el otro ambiente (pruebas o producción) y no se puede enviar ni anular en este.',
+  );
+}
+
+/**
+ * Nothing may be in flight when the environment changes. Leaving production also needs every sale
+ * invoiced, because a sale left behind is never invoiced afterwards.
+ */
+export function assertEnvironmentSwitchAllowed(db: Db): void {
+  const settings = getFelSettings(db);
+  const leavingProduction = settings.environment === 'produccion';
+  const unresolved = db
+    .prepare(
+      `SELECT 1 FROM fel_documents f
+       WHERE f.status IN ('pending', 'certifying', 'voiding') OR (
+         ? AND f.environment = 'produccion' AND (f.status = 'rejected' OR f.needs_review = 1))
+       LIMIT 1`,
+    )
+    .get(leavingProduction ? 1 : 0);
+  const uninvoiced =
+    leavingProduction &&
+    (
+      db
+        .prepare(
+          `SELECT b.id FROM bills b WHERE b.paid_at >= ? AND NOT EXISTS (
+             SELECT 1 FROM fel_documents f WHERE f.bill_id = b.id
+               AND NOT (f.status = 'voided' AND f.void_reason = 'superseded_external'))`,
+        )
+        .all(settings.enabledAt ?? '') as { id: number }[]
+    ).some(({ id }) => {
+      const bill = loadBill(db, id);
+      return !!bill && requiresFel(bill, settings);
+    });
+  if (inflight.size > 0 || unresolved || uninvoiced) {
+    throw new FelServiceError(
+      409,
+      'fel_environment_unresolved',
+      'Hay facturas sin resolver. Espere a que se certifiquen o resuélvalas antes de cambiar de ambiente.',
+    );
+  }
+  closeFinishedContingencyEvents(db);
+}
+
 export function isBillFelBusy(billId: number): boolean {
   return inflight.has(billId);
 }
@@ -506,8 +561,8 @@ function holdForReview(
     const stamp = now();
     db.prepare(
       `INSERT INTO fel_documents (bill_id, sequence, referencia, nit_emisor, tipo_doc, establecimiento,
-         maquina, receptor_nit, total, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)
+         maquina, receptor_nit, total, environment, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)
        ON CONFLICT(bill_id, sequence) DO NOTHING`,
     ).run(
       billId,
@@ -519,6 +574,7 @@ function holdForReview(
       settings.maquina,
       receptorNit,
       quetzales(documentTotal),
+      settings.environment,
       stamp,
       stamp,
     );
@@ -657,11 +713,11 @@ function storeBuilt(
   ];
   db.prepare(
     `INSERT INTO fel_documents (bill_id, sequence, referencia, nit_emisor, tipo_doc, establecimiento,
-       maquina, receptor_nit, receptor_nombre, receptor_direccion, payload_json, total, status,
-       created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)
+       maquina, receptor_nit, receptor_nombre, receptor_direccion, payload_json, total,
+       environment, status, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)
      ON CONFLICT(bill_id, sequence) DO NOTHING`,
-  ).run(billId, sequence, referencia, ...values, stamp, stamp);
+  ).run(billId, sequence, referencia, ...values, settings.environment, stamp, stamp);
   db.prepare(
     `UPDATE fel_documents SET nit_emisor = ?, tipo_doc = ?, establecimiento = ?, maquina = ?,
        receptor_nit = ?, receptor_nombre = ?, receptor_direccion = ?, payload_json = ?, total = ?,
@@ -722,6 +778,9 @@ async function certifyBillUnlocked(
   if (!bill) throw new FelServiceError(404, 'not_found', 'Bill not found');
   const settings = getFelSettings(db);
   const { existing, nextSequence } = liveFelDocument(db, billId);
+  if (!bill.external && existing && UNCERTIFIED_STATUSES.has(existing.status)) {
+    assertSameEnvironment(db, existing);
+  }
   if (
     !requiresFel(bill, settings) ||
     (existing && !['pending', 'certifying', 'rejected'].includes(existing.status))
@@ -1011,6 +1070,7 @@ async function sendStoredDocument(
   if (!['pending', 'certifying'].includes(row.status) || !row.payload_json) {
     return getBillFelView(db, row.bill_id);
   }
+  if (row.environment !== getFelSettings(db).environment) return getBillFelView(db, row.bill_id);
   if (isOfflineMode()) {
     markPending(db, docId, 'offline');
     return getBillFelView(db, row.bill_id);
@@ -1128,6 +1188,7 @@ async function voidCertified(
   motivo: string,
   actor: AuditActor,
 ): Promise<void> {
+  assertSameEnvironment(db, row);
   const timezone = resolveStoreTimezone(db);
   const certifiedAt = row.certified_at ? new Date(`${row.certified_at.replace(' ', 'T')}Z`) : null;
   if (
@@ -1287,7 +1348,8 @@ async function reissueUnlocked(
     bill.external ||
     !voided ||
     voided.status !== 'voided' ||
-    isSupersededExternal(voided)
+    isSupersededExternal(voided) ||
+    voided.environment !== getFelSettings(db).environment
   ) {
     return getBillFelView(db, billId);
   }
@@ -1430,6 +1492,7 @@ export function correctReceiver(
         'Esta cuenta no tiene una factura certificada; indique el NIT al certificarla.',
       );
     }
+    assertSameEnvironment(db, row);
     const receiver = normalizeReceiverInput(receptor);
     if (row.status !== 'voided' && row.receptor_nit === receiver.nit) {
       return getBillFelView(db, billId);

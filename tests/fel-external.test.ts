@@ -138,7 +138,7 @@ function migrationChecks(): void {
   dbModule.closeDatabase();
   dbModule.initDatabase();
   const upgraded = dbModule.getDatabase();
-  assertEqualOrThrow(upgraded.pragma('user_version', { simple: true }), 140, 'upgraded to 140');
+  assertEqualOrThrow(upgraded.pragma('user_version', { simple: true }), 141, 'upgraded to 141');
   assertOrThrow(tableExists(upgraded, 'fel_external_sales'), 'external table after upgrade');
   assertEqualOrThrow(
     upgraded.prepare('SELECT COUNT(*) AS n FROM bills').get().n,
@@ -155,7 +155,7 @@ async function main() {
   process.env.FLO_FEL_URL_OVERRIDE = fakeServer.url;
 
   const db = initTestDb();
-  assertEqualOrThrow(db.pragma('user_version', { simple: true }), 140, 'fresh database at 140');
+  assertEqualOrThrow(db.pragma('user_version', { simple: true }), 141, 'fresh database at 141');
   assertOrThrow(tableExists(db, 'fel_external_sales'), 'external table on a fresh database');
   const setSetting = (key: string, value: string) =>
     db

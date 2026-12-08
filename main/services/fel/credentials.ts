@@ -2,9 +2,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { app, safeStorage } from 'electron';
 import type { AinnovaAuth } from './ainnova-client';
+import { getFelSettings } from './fel-settings';
 
+/** Each environment keeps its own credentials. */
 function credentialPath(): string {
-  return path.join(app.getPath('userData'), 'fel-credentials.enc');
+  const file =
+    getFelSettings().environment === 'produccion'
+      ? 'fel-credentials-produccion.enc'
+      : 'fel-credentials.enc';
+  return path.join(app.getPath('userData'), file);
 }
 
 export function saveFelCredentials(c: AinnovaAuth): void {

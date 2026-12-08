@@ -4618,6 +4618,8 @@
       "fel_reissue_unavailable": "无法为此账单重新开具发票。请让经理审核。",
       "fel_external_not_allowed": "无法将此销售标记为在 FloCafe 外部开票：此处已开具或发送发票，或此销售无需发票。",
       "fel_bill_external": "此销售已标记为在 FloCafe 外部开票（SAT 门户）。",
+      "fel_environment_mismatch": "此发票属于另一个环境（测试或生产），无法在当前环境中发送或作废。",
+      "fel_environment_unresolved": "还有未处理完的发票。请等待认证完成或先处理它们，再切换环境。",
       "generic": "向认证机构的请求失败。请检查连接后重试。"
     },
     "status": {
@@ -4635,10 +4637,14 @@
     },
     "settings": {
       "title": "电子发票（FEL）",
-      "hint": "通过认证机构 Ainnova (GuateFacturas) 认证已支付的账单。目前仅提供测试环境。",
+      "hint": "通过认证机构 Ainnova (GuateFacturas) 认证已支付的账单。",
       "enabled": "启用电子发票",
       "environment": "环境",
       "environmentTest": "测试环境",
+      "environmentProduction": "生产环境",
+      "environmentSwitchTitle": "要切换环境吗？",
+      "environmentToProduction": "从现在起，所有发票均为正式发票，在 SAT 具有法律效力。之前的销售保留在测试环境中。请输入生产环境凭据，然后测试连接。",
+      "environmentToTest": "从现在起，发票仅供测试，不具法律效力。在切换回生产环境之前，无法作废或更正之前的正式发票。",
       "regime": "税制",
       "regimeGeneral": "一般纳税制度",
       "regimeSmall": "小规模纳税人",

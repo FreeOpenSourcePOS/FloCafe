@@ -7,9 +7,8 @@ or handed to the customer as a contingency document. This page covers the docume
 the checkout and contingency flows, sales invoiced outside FloCafe, refunds, the print block, and
 where configuration lives.
 
-Only the Ainnova test environment is wired. `felServiceUrl()` in
-[`main/services/fel/fel-settings.ts`](../../main/services/fel/fel-settings.ts) returns the test
-endpoint, and the settings API rejects any other environment.
+Invoices go to the Ainnova test or production environment, chosen in Settings. See
+[Test and production environments](#test-and-production-environments).
 
 ## Module map
 
@@ -40,6 +39,9 @@ Migration 139 (`add_fel_schema` in [`main/db.ts`](../../main/db.ts)) adds three 
 Migration 140 (`add_fel_external_sales`) adds `fel_external_sales`: one row per bill invoiced outside
 FloCafe (`bill_id` primary key, `marked_by`, `marked_at`). See
 [Sales invoiced outside FloCafe](#sales-invoiced-outside-flocafe).
+
+Migration 141 (`add_fel_document_environment`) adds `fel_documents.environment`, `pruebas` or
+`produccion`, set when the document is created. Documents from before it are `pruebas`.
 
 Non-secret settings live in `settings` under `fel_*` keys, including `fel_installation_id`, an
 eight-character identifier generated once. `referencia` is
@@ -328,6 +330,7 @@ Settings are edited in Settings under electronic invoicing and require `settings
 | Setting | Notes |
 | --- | --- |
 | Enabled | Turning it on records `fel_enabled_at`; only bills paid at or after that instant are invoiced. Enabling requires a NIT. |
+| Environment | `pruebas` (default) or `produccion`, see [Test and production environments](#test-and-production-environments). |
 | Regime | `general` or `pequeno`. |
 | NIT, establishment, machine | NIT is upper case without spaces or hyphens; establishment is a positive integer up to 9999; machine defaults to `1`. |
 | Trade name, legal name, address | Printed in the receipt block. |
@@ -335,8 +338,9 @@ Settings are edited in Settings under electronic invoicing and require `settings
 | Access-number range | Per establishment, see Contingency. |
 
 Credentials are four values: the HTTP Basic user and password, and the service user and password.
-`PUT /api/fel/credentials` stores them with Electron `safeStorage` in `fel-credentials.enc` under
-the app data directory, written through a temporary file with mode `0600`. They are never stored in
+Each environment has its own set. `PUT /api/fel/credentials` stores the current environment's with
+Electron `safeStorage` under the app data directory, in `fel-credentials.enc` for tests or
+`fel-credentials-produccion.enc` for production, written through a temporary file with mode `0600`. They are never stored in
 the database, so they are not part of backups. Saving fails when secure storage is unavailable. API
 responses expose only the two usernames and the last four characters of the service password.
 Without credentials, sending leaves documents `pending` with `last_error` `credentials_missing`.
@@ -347,6 +351,23 @@ answer `NO EXISTE EL DOCUMENTO` as proof that URL and credentials work.
 Settings and credential changes, certifications, rejections, voids, reissues, contingency issues,
 SAT report marks, and outside-invoice marks are written to the audit log, attributed to the authenticated staff member, or
 to the system actor for sweeper work.
+
+### Test and production environments
+
+`felServiceUrl()` in [`fel-settings.ts`](../../main/services/fel/fel-settings.ts) returns the URL of
+the selected environment. Ainnova's secondary production URL is not used: resending an unanswered
+document there could issue a second invoice unless both URLs share the `Referencia`.
+
+Settings asks for confirmation before a switch, and the two environments never mix:
+
+- A switch is refused with `409 fel_environment_unresolved` while any document is `pending`,
+  `certifying`, or `voiding`, or a FEL operation is running. Leaving production is also refused while
+  a production document is `rejected` or needs review, or a paid sale has no invoice yet.
+- A switch resets `fel_enabled_at`, so sales paid before it are never invoiced in the new
+  environment.
+- Sending, voiding, or correcting a document of the other environment fails with
+  `409 fel_environment_mismatch`, so a refund of a sale certified there is not recorded. After a
+  refund, a sale from the other environment is not reissued.
 
 ## Offline and demo behavior
 
@@ -390,6 +411,8 @@ Spanish.
 | `fel_reissue_unavailable` | 409 | The corrected document cannot be built. |
 | `fel_external_not_allowed` | 409 | Marking a bill FloCafe may already have invoiced, or one that needs no invoice. |
 | `fel_bill_external` | 409 | Contingency or receiver correction on a bill marked as invoiced outside. |
+| `fel_environment_mismatch` | 409 | Send, void, or receiver correction of a document issued in the other environment. |
+| `fel_environment_unresolved` | 409 | Environment switch with unresolved invoices. |
 | `fel_void_failed` | 502 | `AnulaDTE` failed, offline, or no credentials. |
 
 Internal hold reasons are stored in `last_error` with the prefix `internal:`

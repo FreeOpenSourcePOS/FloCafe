@@ -4618,6 +4618,8 @@
       "fel_reissue_unavailable": "Faktur untuk tagihan ini tidak dapat diterbitkan ulang. Minta manajer meninjaunya.",
       "fel_external_not_allowed": "Penjualan ini tidak dapat ditandai sebagai ditagih di luar FloCafe: faktur sudah diterbitkan atau dikirim di sini, atau penjualan tidak memerlukannya.",
       "fel_bill_external": "Penjualan ini ditandai sebagai ditagih di luar FloCafe (portal SAT).",
+      "fel_environment_mismatch": "Faktur ini milik lingkungan lain (uji atau produksi), jadi tidak dapat dikirim atau dibatalkan di lingkungan ini.",
+      "fel_environment_unresolved": "Ada faktur yang belum selesai. Tunggu sampai tersertifikasi atau selesaikan dahulu sebelum mengubah lingkungan.",
       "generic": "Permintaan ke pihak sertifikasi gagal. Periksa koneksi lalu coba lagi."
     },
     "status": {
@@ -4635,10 +4637,14 @@
     },
     "settings": {
       "title": "Faktur elektronik (FEL)",
-      "hint": "Sertifikasi tagihan yang sudah dibayar dengan pihak sertifikasi Ainnova (GuateFacturas). Hanya lingkungan uji yang tersedia.",
+      "hint": "Sertifikasi tagihan yang sudah dibayar dengan pihak sertifikasi Ainnova (GuateFacturas).",
       "enabled": "Aktifkan faktur elektronik",
       "environment": "Lingkungan",
       "environmentTest": "Lingkungan uji",
+      "environmentProduction": "Produksi",
+      "environmentSwitchTitle": "Ubah lingkungan?",
+      "environmentToProduction": "Mulai sekarang semua faktur asli dan sah secara pajak di SAT. Penjualan sebelumnya tetap di lingkungan uji. Masukkan kredensial produksi, lalu uji koneksi.",
+      "environmentToTest": "Mulai sekarang faktur hanya untuk uji coba dan tidak sah secara pajak. Faktur produksi sebelumnya tidak dapat dibatalkan atau dikoreksi sampai Anda kembali ke produksi.",
       "regime": "Rezim pajak",
       "regimeGeneral": "Rezim umum",
       "regimeSmall": "Wajib pajak kecil",

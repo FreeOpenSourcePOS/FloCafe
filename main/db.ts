@@ -10649,6 +10649,19 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
     name: 'add_fel_external_sales',
     up: () => createFelExternalSalesSchema(db),
   },
+  {
+    version: 141,
+    name: 'add_fel_document_environment',
+    up: () => {
+      const columns = db.prepare('PRAGMA table_info(fel_documents)').all() as { name: string }[];
+      if (columns.some(({ name }) => name === 'environment')) return;
+      // Every document issued before this column existed came from the test environment.
+      db.exec(
+        `ALTER TABLE fel_documents ADD COLUMN environment TEXT NOT NULL DEFAULT 'pruebas'
+           CHECK (environment IN ('pruebas', 'produccion'))`,
+      );
+    },
+  },
 ];
 
 /** Bills the restaurant invoiced on the SAT portal, so FloCafe never certifies them. */

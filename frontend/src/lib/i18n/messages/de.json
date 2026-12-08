@@ -4618,6 +4618,8 @@
       "fel_reissue_unavailable": "Die E-Rechnung konnte nicht neu ausgestellt werden. Bitten Sie eine Führungskraft um Prüfung.",
       "fel_external_not_allowed": "Dieser Verkauf kann nicht als außerhalb von FloCafe fakturiert markiert werden: Hier wurde bereits eine Rechnung ausgestellt oder gesendet, oder der Verkauf benötigt keine.",
       "fel_bill_external": "Dieser Verkauf ist als außerhalb von FloCafe fakturiert markiert (SAT-Portal).",
+      "fel_environment_mismatch": "Diese Rechnung gehört zur anderen Umgebung (Test oder Produktion) und kann in dieser weder gesendet noch storniert werden.",
+      "fel_environment_unresolved": "Einige Rechnungen sind noch offen. Warten Sie auf die Zertifizierung oder klären Sie sie, bevor Sie die Umgebung wechseln.",
       "generic": "Die Anfrage an den Zertifizierer ist fehlgeschlagen. Prüfen Sie die Verbindung und versuchen Sie es erneut."
     },
     "status": {
@@ -4635,10 +4637,14 @@
     },
     "settings": {
       "title": "Elektronische Rechnungsstellung (FEL)",
-      "hint": "Bezahlte Rechnungen beim Zertifizierer Ainnova (GuateFacturas) zertifizieren. Nur die Testumgebung ist verfügbar.",
+      "hint": "Bezahlte Rechnungen beim Zertifizierer Ainnova (GuateFacturas) zertifizieren.",
       "enabled": "E-Rechnungen aktivieren",
       "environment": "Umgebung",
       "environmentTest": "Testumgebung",
+      "environmentProduction": "Produktion",
+      "environmentSwitchTitle": "Umgebung wechseln?",
+      "environmentToProduction": "Ab jetzt ist jede Rechnung echt und gegenüber der SAT rechtsgültig. Frühere Verkäufe bleiben in der Testumgebung. Geben Sie die Produktions-Zugangsdaten ein und testen Sie dann die Verbindung.",
+      "environmentToTest": "Ab jetzt sind Rechnungen nur Tests ohne Rechtsgültigkeit. Frühere Produktionsrechnungen können erst nach der Rückkehr zur Produktion storniert oder korrigiert werden.",
       "regime": "Steuerregime",
       "regimeGeneral": "Allgemeines Regime",
       "regimeSmall": "Kleinunternehmer",

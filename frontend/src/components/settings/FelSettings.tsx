@@ -11,12 +11,16 @@ import { SettingsTabShell } from './SettingsTabShell';
 import { felErrorCode, felReceptorFromInput, felServerMessage, useFelErrorText } from '@/lib/fel';
 import { tenantCan } from '@/lib/permissions';
 import { useAuthStore } from '@/store/auth';
+import { useConfirm } from '@/hooks/use-confirm';
 import { useFormatDate } from '@/hooks/useFormatDate';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import type { FelBillView } from '@/lib/types';
 
+type FelEnvironment = 'pruebas' | 'produccion';
+
 interface FelSettingsForm {
   enabled: boolean;
+  environment: FelEnvironment;
   regime: 'general' | 'pequeno';
   nitEmisor: string;
   establecimiento: string;
@@ -77,6 +81,7 @@ type DocumentFilter = 'pending' | 'rejected' | 'needs_review' | 'external';
 
 const EMPTY_FORM: FelSettingsForm = {
   enabled: false,
+  environment: 'pruebas',
   regime: 'general',
   nitEmisor: '',
   establecimiento: '1',
@@ -119,6 +124,8 @@ export default function FelSettings({ isActive }: { isActive: boolean }) {
   const { formatDateTime } = useFormatDate();
   const fmt = useFormatCurrency();
   const [form, setForm] = useState<FelSettingsForm>(EMPTY_FORM);
+  const [savedEnvironment, setSavedEnvironment] = useState<FelEnvironment>('pruebas');
+  const { confirm, ConfirmDialog } = useConfirm();
   const [hints, setHints] = useState<CredentialHints | null>(null);
   const [credentials, setCredentials] = useState(EMPTY_CREDENTIALS);
   const [range, setRange] = useState<AccessRange | null>(null);
@@ -150,6 +157,7 @@ export default function FelSettings({ isActive }: { isActive: boolean }) {
     const s = data.settings;
     setForm({
       enabled: s.enabled,
+      environment: s.environment,
       regime: s.regime,
       nitEmisor: s.nitEmisor,
       establecimiento: String(s.establecimiento),
@@ -159,6 +167,7 @@ export default function FelSettings({ isActive }: { isActive: boolean }) {
       direccionEmisor: s.direccionEmisor,
       contingencyLegend: s.contingencyLegend,
     });
+    setSavedEnvironment(s.environment);
     setHints(data.credentials);
   };
 
@@ -228,6 +237,14 @@ export default function FelSettings({ isActive }: { isActive: boolean }) {
 
   const saveSettings = () =>
     run('settings', async () => {
+      if (form.environment !== savedEnvironment) {
+        const toProduction = form.environment === 'produccion';
+        const accepted = await confirm(
+          tFel(toProduction ? 'settings.environmentToProduction' : 'settings.environmentToTest'),
+          { title: tFel('settings.environmentSwitchTitle'), destructive: true },
+        );
+        if (!accepted) return;
+      }
       try {
         const { data } = await api.put('/fel/settings', {
           ...form,
@@ -236,7 +253,9 @@ export default function FelSettings({ isActive }: { isActive: boolean }) {
         applySettings(data);
         toast.success(tFel('settings.saved'));
       } catch (error) {
-        failureToast(tFel('settings.actionFailed'), error);
+        const code = felErrorCode(error);
+        if (code) toast.error(errorText(code));
+        else failureToast(tFel('settings.actionFailed'), error);
       }
     });
 
@@ -342,6 +361,7 @@ export default function FelSettings({ isActive }: { isActive: boolean }) {
 
   return (
     <SettingsTabShell maxWidth="wide">
+      {ConfirmDialog}
       <section
         data-setting-section="fel"
         className="space-y-4 rounded-xl border border-border bg-card p-6"
@@ -363,14 +383,22 @@ export default function FelSettings({ isActive }: { isActive: boolean }) {
           />
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
-          <div className="text-sm">
+          <label className="block text-sm">
             <span className="mb-1 block font-medium text-foreground">
               {tFel('settings.environment')}
             </span>
-            <p className="rounded-lg border border-border bg-muted px-3 py-2 text-muted-foreground">
-              {tFel('settings.environmentTest')}
-            </p>
-          </div>
+            <select
+              className={INPUT_CLASS}
+              data-testid="fel-setting-environment"
+              value={form.environment}
+              onChange={(event) =>
+                setForm({ ...form, environment: event.target.value as FelEnvironment })
+              }
+            >
+              <option value="pruebas">{tFel('settings.environmentTest')}</option>
+              <option value="produccion">{tFel('settings.environmentProduction')}</option>
+            </select>
+          </label>
           <label className="block text-sm">
             <span className="mb-1 block font-medium text-foreground">
               {tFel('settings.regime')}

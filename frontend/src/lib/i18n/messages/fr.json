@@ -4618,6 +4618,8 @@
       "fel_reissue_unavailable": "La facture de cette addition n’a pas pu être réémise. Demandez à un responsable de la vérifier.",
       "fel_external_not_allowed": "Cette vente ne peut pas être marquée comme facturée hors de FloCafe : une facture a déjà été émise ou envoyée ici, ou la vente n'en a pas besoin.",
       "fel_bill_external": "Cette vente est marquée comme facturée hors de FloCafe (portail SAT).",
+      "fel_environment_mismatch": "Cette facture appartient à l’autre environnement (test ou production) ; elle ne peut être ni envoyée ni annulée dans celui-ci.",
+      "fel_environment_unresolved": "Des factures ne sont pas résolues. Attendez leur certification ou résolvez-les avant de changer d’environnement.",
       "generic": "La demande au certificateur a échoué. Vérifiez la connexion et réessayez."
     },
     "status": {
@@ -4635,10 +4637,14 @@
     },
     "settings": {
       "title": "Facturation électronique (FEL)",
-      "hint": "Certifiez les additions payées avec le certificateur Ainnova (GuateFacturas). Seul l’environnement de test est disponible.",
+      "hint": "Certifiez les additions payées avec le certificateur Ainnova (GuateFacturas).",
       "enabled": "Activer la facturation électronique",
       "environment": "Environnement",
       "environmentTest": "Environnement de test",
+      "environmentProduction": "Environnement de production",
+      "environmentSwitchTitle": "Changer d’environnement ?",
+      "environmentToProduction": "Désormais, toutes les factures seront réelles et auront une valeur fiscale auprès de la SAT. Les ventes précédentes restent dans l’environnement de test. Saisissez les identifiants de production, puis testez la connexion.",
+      "environmentToTest": "Désormais, les factures ne seront que des tests, sans valeur fiscale. Les factures de production précédentes ne pourront être ni annulées ni corrigées avant le retour en production.",
       "regime": "Régime fiscal",
       "regimeGeneral": "Régime général",
       "regimeSmall": "Petit contribuable",

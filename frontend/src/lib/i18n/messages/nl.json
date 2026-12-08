@@ -4618,6 +4618,8 @@
       "fel_reissue_unavailable": "De factuur van deze rekening kon niet opnieuw worden uitgegeven. Vraag een manager haar te beoordelen.",
       "fel_external_not_allowed": "Deze verkoop kan niet als buiten FloCafe gefactureerd worden gemarkeerd: hier is al een factuur uitgegeven of verzonden, of de verkoop heeft er geen nodig.",
       "fel_bill_external": "Deze verkoop is gemarkeerd als buiten FloCafe gefactureerd (SAT-portaal).",
+      "fel_environment_mismatch": "Deze factuur hoort bij de andere omgeving (test of productie) en kan hier niet worden verzonden of geannuleerd.",
+      "fel_environment_unresolved": "Sommige facturen zijn nog niet afgehandeld. Wacht tot ze gecertificeerd zijn of handel ze af voordat je van omgeving wisselt.",
       "generic": "Het verzoek aan de certificeerder is mislukt. Controleer de verbinding en probeer opnieuw."
     },
     "status": {
@@ -4635,10 +4637,14 @@
     },
     "settings": {
       "title": "Elektronische facturatie (FEL)",
-      "hint": "Certificeer betaalde rekeningen bij de certificeerder Ainnova (GuateFacturas). Alleen de testomgeving is beschikbaar.",
+      "hint": "Certificeer betaalde rekeningen bij de certificeerder Ainnova (GuateFacturas).",
       "enabled": "Elektronische facturatie inschakelen",
       "environment": "Omgeving",
       "environmentTest": "Testomgeving",
+      "environmentProduction": "Productie",
+      "environmentSwitchTitle": "Van omgeving wisselen?",
+      "environmentToProduction": "Vanaf nu is elke factuur echt en fiscaal geldig bij de SAT. Eerdere verkopen blijven in de testomgeving. Voer de productiegegevens in en test daarna de verbinding.",
+      "environmentToTest": "Vanaf nu zijn facturen alleen tests zonder fiscale geldigheid. Eerdere productiefacturen kunnen pas worden geannuleerd of gecorrigeerd als je terugkeert naar productie.",
       "regime": "Belastingregime",
       "regimeGeneral": "Algemeen regime",
       "regimeSmall": "Kleine belastingplichtige",

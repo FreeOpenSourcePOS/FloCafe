@@ -4618,6 +4618,8 @@
       "fel_reissue_unavailable": "Ankara ya bili hii haikuweza kutolewa upya. Mwombe meneja aikague.",
       "fel_external_not_allowed": "Mauzo haya hayawezi kuwekwa alama kuwa ankara imetolewa nje ya FloCafe: ankara tayari imetolewa au kutumwa hapa, au mauzo hayahitaji ankara.",
       "fel_bill_external": "Mauzo haya yamewekwa alama kuwa ankara imetolewa nje ya FloCafe (tovuti ya SAT).",
+      "fel_environment_mismatch": "Ankara hii ni ya mazingira mengine (majaribio au uzalishaji), kwa hiyo haiwezi kutumwa au kubatilishwa hapa.",
+      "fel_environment_unresolved": "Kuna ankara ambazo hazijakamilika. Subiri zithibitishwe au zitatue kabla ya kubadilisha mazingira.",
       "generic": "Ombi kwa mthibitishaji limeshindwa. Kagua muunganisho kisha ujaribu tena."
     },
     "status": {
@@ -4635,10 +4637,14 @@
     },
     "settings": {
       "title": "Ankara za kielektroniki (FEL)",
-      "hint": "Thibitisha bili zilizolipwa kwa mthibitishaji Ainnova (GuateFacturas). Mazingira ya majaribio pekee ndiyo yanapatikana.",
+      "hint": "Thibitisha bili zilizolipwa kwa mthibitishaji Ainnova (GuateFacturas).",
       "enabled": "Washa ankara za kielektroniki",
       "environment": "Mazingira",
       "environmentTest": "Mazingira ya majaribio",
+      "environmentProduction": "Uzalishaji",
+      "environmentSwitchTitle": "Badilisha mazingira?",
+      "environmentToProduction": "Kuanzia sasa kila ankara ni halisi na ina uhalali wa kisheria kwa SAT. Mauzo ya awali yanabaki kwenye mazingira ya majaribio. Weka vitambulisho vya uzalishaji, kisha jaribu muunganisho.",
+      "environmentToTest": "Kuanzia sasa ankara ni za majaribio tu na hazina uhalali wa kisheria. Ankara za awali za uzalishaji haziwezi kubatilishwa au kusahihishwa hadi urudi kwenye uzalishaji.",
       "regime": "Mfumo wa kodi",
       "regimeGeneral": "Mfumo wa jumla",
       "regimeSmall": "Mlipakodi mdogo",

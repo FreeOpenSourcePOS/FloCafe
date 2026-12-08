@@ -4618,6 +4618,8 @@
       "fel_reissue_unavailable": "Hindi muling mailabas ang invoice ng bill na ito. Ipasuri sa manager.",
       "fel_external_not_allowed": "Hindi maaaring markahan ang bentang ito bilang na-invoice sa labas ng FloCafe: may invoice nang inilabas o ipinadala rito, o hindi ito kailangan ng benta.",
       "fel_bill_external": "Ang bentang ito ay minarkahang na-invoice sa labas ng FloCafe (SAT portal).",
+      "fel_environment_mismatch": "Kabilang ang invoice na ito sa kabilang kapaligiran (test o produksyon), kaya hindi ito maipapadala o mapapawalang-bisa rito.",
+      "fel_environment_unresolved": "May mga invoice na hindi pa nareresolba. Hintaying masertipikahan o resolbahin ang mga ito bago palitan ang kapaligiran.",
       "generic": "Nabigo ang kahilingan sa certifier. Suriin ang koneksyon at subukang muli."
     },
     "status": {
@@ -4635,10 +4637,14 @@
     },
     "settings": {
       "title": "Elektronikong pag-i-invoice (FEL)",
-      "hint": "Sertipikahan ang mga bayad na bill sa certifier na Ainnova (GuateFacturas). Test environment lang ang available.",
+      "hint": "Sertipikahan ang mga bayad na bill sa certifier na Ainnova (GuateFacturas).",
       "enabled": "I-enable ang electronic invoicing",
       "environment": "Kapaligiran",
       "environmentTest": "Test na kapaligiran",
+      "environmentProduction": "Produksyon",
+      "environmentSwitchTitle": "Palitan ang kapaligiran?",
+      "environmentToProduction": "Mula ngayon, totoo at may legal na bisa sa SAT ang bawat invoice. Mananatili sa test na kapaligiran ang mga naunang benta. Ilagay ang mga kredensyal para sa produksyon, pagkatapos ay subukan ang koneksyon.",
+      "environmentToTest": "Mula ngayon, pansubok lang ang mga invoice at walang legal na bisa. Hindi mapapawalang-bisa o maitatama ang mga naunang invoice ng produksyon hanggang bumalik ka sa produksyon.",
       "regime": "Rehimen ng buwis",
       "regimeGeneral": "Pangkalahatang rehimen",
       "regimeSmall": "Maliit na nagbabayad ng buwis",

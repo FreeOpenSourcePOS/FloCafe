@@ -4618,6 +4618,8 @@
       "fel_reissue_unavailable": "Ba a iya sake bayar da rasidin wannan lissafin ba. Roƙi manaja ya duba shi.",
       "fel_external_not_allowed": "Ba za a iya yi wa wannan sayarwa alama cewa an yi rasidi a wajen FloCafe ba: an riga an fitar ko aika rasidi a nan, ko sayarwar ba ta bukatar shi.",
       "fel_bill_external": "An yi wa wannan sayarwa alama cewa an yi rasidi a wajen FloCafe (tashar SAT).",
+      "fel_environment_mismatch": "Wannan takardar haraji ta ɗayan yanayi ce (gwaji ko aiki), don haka ba za a iya aika ko soke ta a nan ba.",
+      "fel_environment_unresolved": "Akwai takardun haraji da ba a kammala ba. Jira a tabbatar da su ko ka warware su kafin canza yanayi.",
       "generic": "Buƙatar zuwa ga mai tabbatarwa ta kasa. Duba haɗin sannan ka sake gwadawa."
     },
     "status": {
@@ -4635,10 +4637,14 @@
     },
     "settings": {
       "title": "Rasidin lantarki (FEL)",
-      "hint": "Tabbatar da lissafin da aka biya ta hannun mai tabbatarwa Ainnova (GuateFacturas). Yanayin gwaji kawai ake da shi.",
+      "hint": "Tabbatar da lissafin da aka biya ta hannun mai tabbatarwa Ainnova (GuateFacturas).",
       "enabled": "Kunna rasidin lantarki",
       "environment": "Yanayi",
       "environmentTest": "Yanayin gwaji",
+      "environmentProduction": "Yanayin aiki",
+      "environmentSwitchTitle": "A canza yanayi?",
+      "environmentToProduction": "Daga yanzu kowace takardar haraji ta gaske ce kuma tana da inganci a SAT. Tallace-tallacen baya suna nan a yanayin gwaji. Shigar da bayanan shiga na yanayin aiki, sannan gwada haɗin.",
+      "environmentToTest": "Daga yanzu takardun haraji na gwaji ne kawai, ba su da inganci a doka. Ba za a iya soke ko gyara takardun aiki na baya ba sai an koma yanayin aiki.",
       "regime": "Tsarin haraji",
       "regimeGeneral": "Tsarin gama gari",
       "regimeSmall": "Ƙaramin mai biyan haraji",

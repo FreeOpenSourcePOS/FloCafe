@@ -4618,6 +4618,8 @@
       "fel_reissue_unavailable": "이 계산서의 인보이스를 재발행할 수 없습니다. 매니저에게 검토를 요청하세요.",
       "fel_external_not_allowed": "이 판매는 FloCafe 외부에서 청구됨으로 표시할 수 없습니다. 여기서 이미 청구서가 발행되었거나 전송되었거나, 판매에 청구서가 필요하지 않습니다.",
       "fel_bill_external": "이 판매는 FloCafe 외부(SAT 포털)에서 청구됨으로 표시되어 있습니다.",
+      "fel_environment_mismatch": "이 인보이스는 다른 환경(테스트 또는 운영)의 것이므로 이 환경에서 전송하거나 취소할 수 없습니다.",
+      "fel_environment_unresolved": "해결되지 않은 인보이스가 있습니다. 인증될 때까지 기다리거나 해결한 후 환경을 변경하세요.",
       "generic": "인증 기관 요청에 실패했습니다. 연결을 확인하고 다시 시도하세요."
     },
     "status": {
@@ -4635,10 +4637,14 @@
     },
     "settings": {
       "title": "전자 인보이스 발행 (FEL)",
-      "hint": "결제된 계산서를 인증 기관 Ainnova (GuateFacturas)에서 인증합니다. 테스트 환경만 사용할 수 있습니다.",
+      "hint": "결제된 계산서를 인증 기관 Ainnova (GuateFacturas)에서 인증합니다.",
       "enabled": "전자 인보이스 사용",
       "environment": "환경",
       "environmentTest": "테스트 환경",
+      "environmentProduction": "운영 환경",
+      "environmentSwitchTitle": "환경을 변경할까요?",
+      "environmentToProduction": "이제부터 모든 인보이스는 실제이며 SAT에서 법적 효력을 갖습니다. 이전 판매는 테스트 환경에 남습니다. 운영 환경의 인증 정보를 입력한 다음 연결을 테스트하세요.",
+      "environmentToTest": "이제부터 인보이스는 테스트용이며 법적 효력이 없습니다. 이전 운영 인보이스는 운영 환경으로 돌아갈 때까지 취소하거나 수정할 수 없습니다.",
       "regime": "과세 유형",
       "regimeGeneral": "일반 과세",
       "regimeSmall": "소규모 납세자",

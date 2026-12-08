@@ -4618,6 +4618,8 @@
       "fel_reissue_unavailable": "The invoice could not be reissued for this bill. Ask a manager to review it.",
       "fel_external_not_allowed": "This sale cannot be marked as invoiced outside FloCafe: an invoice was already issued or sent here, or the sale does not need one.",
       "fel_bill_external": "This sale is marked as invoiced outside FloCafe (SAT portal).",
+      "fel_environment_mismatch": "This invoice belongs to the other environment (test or production), so it cannot be sent or voided in this one.",
+      "fel_environment_unresolved": "Some invoices are unresolved. Wait for them to be certified, or resolve them, before changing the environment.",
       "generic": "The certifier request failed. Check the connection and try again."
     },
     "status": {
@@ -4635,10 +4637,14 @@
     },
     "settings": {
       "title": "Electronic invoicing (FEL)",
-      "hint": "Certify paid bills with the Ainnova (GuateFacturas) certifier. Only the test environment is available.",
+      "hint": "Certify paid bills with the Ainnova (GuateFacturas) certifier.",
       "enabled": "Enable electronic invoicing",
       "environment": "Environment",
       "environmentTest": "Test environment",
+      "environmentProduction": "Production",
+      "environmentSwitchTitle": "Change environment?",
+      "environmentToProduction": "From now on every invoice is real and legally valid with SAT. Earlier sales stay in the test environment. Enter the production credentials, then test the connection.",
+      "environmentToTest": "From now on invoices are only tests and have no legal validity. Earlier production invoices cannot be voided or corrected until you return to production.",
       "regime": "Tax regime",
       "regimeGeneral": "General regime",
       "regimeSmall": "Small taxpayer",

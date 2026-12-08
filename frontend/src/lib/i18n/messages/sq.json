@@ -4618,6 +4618,8 @@
       "fel_reissue_unavailable": "Fatura e kësaj llogarie nuk mund të rilëshohej. Kërkoji një menaxheri ta rishikojë.",
       "fel_external_not_allowed": "Kjo shitje nuk mund të shënohet si e faturuar jashtë FloCafe: një faturë është lëshuar ose dërguar tashmë këtu, ose shitja nuk ka nevojë për të.",
       "fel_bill_external": "Kjo shitje është shënuar si e faturuar jashtë FloCafe (portali SAT).",
+      "fel_environment_mismatch": "Kjo faturë i përket mjedisit tjetër (prova ose prodhimi), ndaj nuk mund të dërgohet ose anulohet në këtë.",
+      "fel_environment_unresolved": "Ka fatura të pazgjidhura. Prit derisa të certifikohen ose zgjidhi ato para se të ndryshosh mjedisin.",
       "generic": "Kërkesa te certifikuesi dështoi. Kontrollo lidhjen dhe provo përsëri."
     },
     "status": {
@@ -4635,10 +4637,14 @@
     },
     "settings": {
       "title": "Faturim elektronik (FEL)",
-      "hint": "Certifiko llogaritë e paguara me certifikuesin Ainnova (GuateFacturas). Disponohet vetëm mjedisi i provës.",
+      "hint": "Certifiko llogaritë e paguara me certifikuesin Ainnova (GuateFacturas).",
       "enabled": "Aktivizo faturimin elektronik",
       "environment": "Mjedisi",
       "environmentTest": "Mjedisi i provës",
+      "environmentProduction": "Prodhimi",
+      "environmentSwitchTitle": "Të ndryshohet mjedisi?",
+      "environmentToProduction": "Që tani çdo faturë është reale dhe ka vlefshmëri fiskale në SAT. Shitjet e mëparshme mbeten në mjedisin e provës. Vendos kredencialet e prodhimit dhe pastaj provo lidhjen.",
+      "environmentToTest": "Që tani faturat janë vetëm prova, pa vlefshmëri fiskale. Faturat e mëparshme të prodhimit nuk mund të anulohen ose korrigjohen derisa të kthehesh në prodhim.",
       "regime": "Regjimi tatimor",
       "regimeGeneral": "Regjimi i përgjithshëm",
       "regimeSmall": "Tatimpagues i vogël",

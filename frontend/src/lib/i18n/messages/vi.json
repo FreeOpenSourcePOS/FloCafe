@@ -4618,6 +4618,8 @@
       "fel_reissue_unavailable": "Không thể phát hành lại hóa đơn điện tử của hóa đơn này. Hãy nhờ quản lý xem xét.",
       "fel_external_not_allowed": "Không thể đánh dấu giao dịch này là đã xuất hóa đơn ngoài FloCafe: hóa đơn đã được phát hành hoặc gửi tại đây, hoặc giao dịch không cần hóa đơn.",
       "fel_bill_external": "Giao dịch này được đánh dấu là đã xuất hóa đơn ngoài FloCafe (cổng SAT).",
+      "fel_environment_mismatch": "Hóa đơn này thuộc môi trường khác (thử nghiệm hoặc chính thức) nên không thể gửi hoặc hủy tại đây.",
+      "fel_environment_unresolved": "Còn hóa đơn chưa xử lý xong. Hãy chờ xác thực hoặc xử lý chúng trước khi đổi môi trường.",
       "generic": "Yêu cầu tới bên xác thực thất bại. Hãy kiểm tra kết nối rồi thử lại."
     },
     "status": {
@@ -4635,10 +4637,14 @@
     },
     "settings": {
       "title": "Hóa đơn điện tử (FEL)",
-      "hint": "Xác thực các hóa đơn đã thanh toán qua bên xác thực Ainnova (GuateFacturas). Chỉ có môi trường thử nghiệm.",
+      "hint": "Xác thực các hóa đơn đã thanh toán qua bên xác thực Ainnova (GuateFacturas).",
       "enabled": "Bật hóa đơn điện tử",
       "environment": "Môi trường",
       "environmentTest": "Môi trường thử nghiệm",
+      "environmentProduction": "Môi trường chính thức",
+      "environmentSwitchTitle": "Đổi môi trường?",
+      "environmentToProduction": "Từ bây giờ mọi hóa đơn đều là thật và có giá trị pháp lý với SAT. Các giao dịch trước vẫn thuộc môi trường thử nghiệm. Hãy nhập thông tin đăng nhập chính thức rồi kiểm tra kết nối.",
+      "environmentToTest": "Từ bây giờ hóa đơn chỉ để thử nghiệm và không có giá trị pháp lý. Các hóa đơn chính thức trước đó không thể hủy hoặc sửa cho đến khi quay lại môi trường chính thức.",
       "regime": "Chế độ thuế",
       "regimeGeneral": "Chế độ chung",
       "regimeSmall": "Người nộp thuế nhỏ",

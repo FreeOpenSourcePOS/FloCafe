@@ -1,12 +1,12 @@
 import crypto from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { getDatabase, now, upsertSettings } from '../../db';
-import type { FelRegime } from './types';
+import type { FelEnvironment, FelRegime } from './types';
 
 export interface FelSettings {
   enabled: boolean;
   enabledAt: string | null;
-  environment: 'pruebas';
+  environment: FelEnvironment;
   regime: FelRegime;
   nitEmisor: string;
   establecimiento: number;
@@ -19,7 +19,12 @@ export interface FelSettings {
 
 type Db = Database.Database;
 
-const FEL_PRUEBAS_URL = 'https://dte.guatefacturas.com/app/pruebas/fel/dte/ServiciosFEL';
+// Ainnova's secondary production URL is not used: resending there after an unanswered send could
+// issue a second invoice unless both share the Referencia.
+const FEL_URLS: Record<FelEnvironment, string> = {
+  pruebas: 'https://dte.guatefacturas.com/app/pruebas/fel/dte/ServiciosFEL',
+  produccion: 'https://dte.guatefacturas.com/appgf/prima/fel/prod/ServiciosFEL',
+};
 const DEFAULT_CONTINGENCY_LEGEND =
   'Emisión en contingencia, obtenga su DTE certificado en: https://portal.sat.gob.gt/portal/verificador-integrado/';
 const ACCESS_MIN = 100000000;
@@ -64,7 +69,7 @@ export function getFelSettings(db: Db = getDatabase()): FelSettings {
   return {
     enabled: get('enabled') === 'true',
     enabledAt: get('enabledAt') || null,
-    environment: 'pruebas',
+    environment: get('environment') === 'produccion' ? 'produccion' : 'pruebas',
     regime: get('regime') === 'pequeno' ? 'pequeno' : 'general',
     nitEmisor: get('nitEmisor') ?? '',
     establecimiento: Number.isInteger(establecimiento) && establecimiento > 0 ? establecimiento : 1,
@@ -83,12 +88,13 @@ export function updateFelSettings(
   const current = getFelSettings(db);
   const entries: Record<string, string> = {};
   for (const name of Object.keys(KEYS) as (keyof typeof KEYS)[]) {
-    if (name === 'enabledAt' || name === 'environment') continue;
+    if (name === 'enabledAt') continue;
     const value = patch[name];
     if (value !== undefined) entries[KEYS[name]] = String(value);
   }
-  if (patch.enabled === true && !current.enabled) entries[KEYS.enabledAt] = now();
-  entries[KEYS.environment] = 'pruebas';
+  const switched = patch.environment !== undefined && patch.environment !== current.environment;
+  // Sales from before a switch belong to the other environment and are never invoiced in this one.
+  if ((patch.enabled === true && !current.enabled) || switched) entries[KEYS.enabledAt] = now();
   writeSettings(db, entries);
   return getFelSettings(db);
 }
@@ -112,7 +118,7 @@ export function getInstallationId(db: Db = getDatabase()): string {
 export function felServiceUrl(): string {
   if (process.env.NODE_ENV === 'test' && process.env.FLO_FEL_URL_OVERRIDE)
     return process.env.FLO_FEL_URL_OVERRIDE;
-  return FEL_PRUEBAS_URL;
+  return FEL_URLS[getFelSettings().environment];
 }
 
 export function setAccessRange(

@@ -48,3 +48,5 @@ code-review/
 specs/
 test-results/
 playwright-report/
+# Locally generated screenshots, regenerated as the UI changes
+data/*/screenshots/

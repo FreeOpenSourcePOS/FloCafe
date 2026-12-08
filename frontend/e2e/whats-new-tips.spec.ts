@@ -53,7 +53,7 @@ test.describe("What's New Feature Discovery Card", () => {
     const card = page.getByTestId('whats-new-card');
     await expect(card).toHaveCount(0);
 
-    // 2. Post-onboarding store sees the quiet bottom-end corner card on /dashboard.
+    // 2. Post-onboarding store sees the quiet in-flow bottom dock on /dashboard.
     await markPostOnboardingStore(page);
     await page.reload();
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 });
@@ -63,14 +63,17 @@ test.describe("What's New Feature Discovery Card", () => {
     await expect(page.getByTestId('whats-new-tip-store-doctor')).toBeVisible();
     await expect(page.getByTestId('whats-new-tip-ai-slash-recipes')).toBeVisible();
 
-    // Verify card sits within viewport without horizontal overflow.
+    // Verify card docks cleanly below page-content inside the viewport without horizontal overflow.
     const geometry = await card.evaluate((el) => {
       const rect = el.getBoundingClientRect();
+      const pageContent = document.querySelector('[data-tour="page-content"]');
+      const pageRect = pageContent ? pageContent.getBoundingClientRect() : null;
       return {
         left: rect.left,
         right: rect.right,
         top: rect.top,
         bottom: rect.bottom,
+        pageBottom: pageRect ? pageRect.bottom : null,
         viewportW: window.innerWidth,
         viewportH: window.innerHeight,
         overflowX: el.scrollWidth > el.clientWidth + 1,
@@ -81,6 +84,8 @@ test.describe("What's New Feature Discovery Card", () => {
     expect(geometry.right).toBeLessThanOrEqual(geometry.viewportW + 1);
     expect(geometry.top).toBeGreaterThanOrEqual(0);
     expect(geometry.bottom).toBeLessThanOrEqual(geometry.viewportH + 1);
+    expect(geometry.pageBottom).not.toBeNull();
+    expect(geometry.top).toBeGreaterThanOrEqual(geometry.pageBottom! - 1);
 
     // 3. Strictly absent on /pos frontline route.
     await page.goto(`${BASE}/pos`);

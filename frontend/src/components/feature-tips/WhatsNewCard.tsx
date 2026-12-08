@@ -62,6 +62,7 @@ export default function WhatsNewCard() {
 
   const [appVersion, setAppVersion] = useState<string>(() => getDefaultAppVersion());
   const [overlayBlocked, setOverlayBlocked] = useState(true);
+  const [pageTourButtonOpen, setPageTourButtonOpen] = useState(false);
   const [sessionDismissedKey, setSessionDismissedKey] = useState<string | null>(null);
   const [storageRevision, setStorageRevision] = useState(0);
 
@@ -152,6 +153,7 @@ export default function WhatsNewCard() {
     const checkOverlays = () => {
       frame = null;
       setOverlayBlocked(hasSuppressingFeatureTipsOverlay(document));
+      setPageTourButtonOpen(Boolean(document.querySelector('[data-tour="tour-page-button"]')));
     };
     const scheduleCheck = () => {
       if (frame !== null) return;
@@ -223,38 +225,54 @@ export default function WhatsNewCard() {
 
   if (!visible || !releaseVersion) return null;
 
+  const endClearanceClass = pageTourButtonOpen ? ' pe-12' : '';
+
   return (
     <aside
       aria-labelledby={headingId}
       data-feature-tips-ui="card"
       data-testid="whats-new-card"
       data-release-version={releaseVersion}
-      className="fixed bottom-12 end-4 z-40 flex w-[22rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-lg dark:shadow-2xl dark:shadow-black/50 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 motion-safe:duration-200"
+      className={`@container shrink-0 border-t border-border bg-card text-card-foreground shadow-[0_-2px_10px_rgba(15,23,42,0.06)] max-h-[35vh] overflow-y-auto overscroll-contain${endClearanceClass}`}
     >
-      <div className="flex items-start justify-between gap-2 border-b border-border/70 px-4 py-3">
-        <div className="min-w-0 flex-1 text-start">
-          <div className="mb-1 inline-flex items-center gap-1.5 rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand">
+      <div className="flex items-center justify-between gap-2 border-b border-border/70 px-3 py-1.5">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 text-start">
+          <div className="inline-flex shrink-0 items-center gap-1 rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand">
             <Sparkles className="size-3 shrink-0" aria-hidden="true" />
             <span>{t('badge')}</span>
           </div>
-          <h2 id={headingId} className="text-sm font-semibold leading-snug text-foreground">
+          <h2 id={headingId} className="truncate text-xs font-semibold text-foreground">
             {t('title', { version: releaseVersion })}
           </h2>
-          <p className="mt-0.5 text-xs leading-snug text-muted-foreground">{t('subtitle')}</p>
+          <p className="hidden truncate text-[11px] text-muted-foreground @lg:block">
+            {t('subtitle')}
+          </p>
         </div>
 
-        <button
-          type="button"
-          data-testid="whats-new-close-btn"
-          onClick={dismissCurrentRelease}
-          aria-label={t('dismiss')}
-          className="inline-flex min-h-8 min-w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-        >
-          <X className="size-4" aria-hidden="true" />
-        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            data-testid="whats-new-dismiss-btn"
+            onClick={dismissCurrentRelease}
+            className="min-h-7 h-auto px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+          >
+            {t('gotIt')}
+          </Button>
+          <button
+            type="button"
+            data-testid="whats-new-close-btn"
+            onClick={dismissCurrentRelease}
+            aria-label={t('dismiss')}
+            className="inline-flex min-h-7 min-w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            <X className="size-3.5" aria-hidden="true" />
+          </button>
+        </div>
       </div>
 
-      <ul className="divide-y divide-border/60 px-3 py-1.5">
+      <ul className="grid grid-cols-1 gap-2 px-3 py-2 @2xl:grid-cols-3">
         {tips.map((tip) => {
           const titleId = `${baseId}-title-${tip.id}`;
           const btnId = `${baseId}-try-${tip.id}`;
@@ -262,9 +280,9 @@ export default function WhatsNewCard() {
             <li
               key={tip.id}
               data-testid={`whats-new-tip-${tip.id}`}
-              className="flex items-center gap-2.5 py-2.5"
+              className="flex min-w-0 items-center gap-2 rounded-lg border border-border/70 bg-muted/30 px-2.5 py-2"
             >
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-muted/50">
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-md border border-border/70 bg-background">
                 <TipIcon icon={tip.icon} />
               </span>
               <div className="min-w-0 flex-1 text-start">
@@ -283,7 +301,7 @@ export default function WhatsNewCard() {
                 aria-labelledby={`${btnId} ${titleId}`}
                 data-testid={`whats-new-try-${tip.id}`}
                 onClick={() => handleTryTip(tip)}
-                className="min-h-7 h-auto shrink-0 rounded-lg px-2.5 py-1 text-xs font-medium"
+                className="min-h-7 h-auto shrink-0 rounded-md px-2 py-1 text-xs font-medium"
               >
                 {t('tryIt')}
               </Button>
@@ -291,19 +309,6 @@ export default function WhatsNewCard() {
           );
         })}
       </ul>
-
-      <div className="flex items-center justify-end border-t border-border/70 bg-muted/30 px-3 py-2">
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          data-testid="whats-new-dismiss-btn"
-          onClick={dismissCurrentRelease}
-          className="min-h-7 h-auto px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground"
-        >
-          {t('gotIt')}
-        </Button>
-      </div>
     </aside>
   );
 }

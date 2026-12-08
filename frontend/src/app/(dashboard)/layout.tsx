@@ -129,6 +129,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </div>
             <GettingStartedHost />
             <TrainingTourCard />
+            <WhatsNewCard />
             <StatusBar showUpdateBadge={false} />
           </SidebarInset>
         </div>
@@ -143,7 +144,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <ConnectPairingPrompt />
         <CommandPalette />
         <StoreDoctorDialog key={userId ?? 'anon'} />
-        <WhatsNewCard />
         <TourHost />
       </SidebarProvider>
     </AuthGuard>

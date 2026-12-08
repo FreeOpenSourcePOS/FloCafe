@@ -420,9 +420,12 @@ in the authenticated dashboard shell (`frontend/src/app/(dashboard)/layout.tsx`)
 
 ### What's New feature tips
 
-[`WhatsNewCard`](../../frontend/src/components/feature-tips/WhatsNewCard.tsx) mounts once in the
-authenticated dashboard shell (`frontend/src/app/(dashboard)/layout.tsx`), backed by
-[`frontend/src/lib/feature-tips.ts`](../../frontend/src/lib/feature-tips.ts).
+[`WhatsNewCard`](../../frontend/src/components/feature-tips/WhatsNewCard.tsx) mounts once inside
+`SidebarInset` directly above [`StatusBar`](../../frontend/src/components/layout/StatusBar.tsx) in
+the authenticated dashboard shell (`frontend/src/app/(dashboard)/layout.tsx`), backed by
+[`frontend/src/lib/feature-tips.ts`](../../frontend/src/lib/feature-tips.ts). Docking in-flow (with
+inline-end clearance whenever `TourHost`'s `PageTourButton` is open) keeps the card from
+overlapping page controls across viewports.
 
 - **Version gating and release resolution.** `FEATURE_TIP_RELEASES` maps `major.minor` release lines
   to their feature tip lists, and `resolveActiveFeatureTipRelease` picks the newest release line

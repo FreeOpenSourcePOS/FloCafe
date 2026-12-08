@@ -407,6 +407,26 @@ async function run() {
       'fresh post-reset fetchSummary commits normally',
     );
 
+    // 8b. Revoking support.use clears summary, closes doctor, and discards in-flight fetches
+    let resolveRevokedFetch!: (value: { data: StoreDoctorRuntimeSummary }) => void;
+    customApiGet = () =>
+      new Promise<{ data: StoreDoctorRuntimeSummary }>((resolve) => {
+        resolveRevokedFetch = resolve;
+      });
+    useStoreHealthStore.getState().openDoctor();
+    const revokedFetchPromise = useStoreHealthStore.getState().fetchSummary();
+    useStoreHealthStore.getState().setSummary(null);
+    assert.equal(useStoreHealthStore.getState().summary, null);
+    assert.equal(useStoreHealthStore.getState().doctorOpen, false);
+    resolveRevokedFetch({ data: makeSummary({}, { backupFailed: true }) });
+    await revokedFetchPromise;
+    assert.equal(
+      useStoreHealthStore.getState().summary,
+      null,
+      'in-flight summary is discarded after setSummary(null)',
+    );
+    customApiGet = null;
+
     // 9. Rendered StatusBarServicesCard displays runtime ports from props (never hardcoded defaults)
     const React = frontendRequire('react') as typeof import('react');
     const { renderToStaticMarkup } = frontendRequire(
@@ -476,6 +496,17 @@ async function run() {
     assert.ok(lanFailCardHtml.includes('storeDoctor.statusFail'));
     assert.ok(lanFailCardHtml.includes('bg-red-50'));
     assert.ok(!lanFailCardHtml.includes('storeDoctor.statusWarn'));
+    assert.ok(lanFailCardHtml.includes('btn-telemetry-run-store-doctor'));
+
+    const gatedCardHtml = renderToStaticMarkup(
+      React.createElement(StatusBarServicesCard, {
+        servicesPill: lanWarn.servicesPill,
+      }),
+    );
+    assert.ok(
+      !gatedCardHtml.includes('btn-telemetry-run-store-doctor'),
+      'Run Store Doctor button is hidden when onRunDoctor is omitted',
+    );
 
     console.log('All Store Health UI & Attention Strip tests passed.');
   } finally {

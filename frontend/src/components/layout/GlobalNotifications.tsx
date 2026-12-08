@@ -5,7 +5,9 @@ import { AlertCircle, AlertTriangle, ChevronRight, Clock, Stethoscope, X } from 
 import Link from 'next/link';
 import { useTranslations } from 'use-intl';
 import api from '@/lib/api';
+import { tenantCan } from '@/lib/permissions';
 import { cn } from '@/lib/utils';
+import { useAuthStore } from '@/store/auth';
 import {
   requestOpenStoreDoctor,
   selectTopAttentionBanner,
@@ -19,6 +21,8 @@ export default function GlobalNotifications() {
   const tDoctor = useTranslations('storeDoctor');
   const tSettings = useTranslations('settings');
 
+  const currentTenant = useAuthStore((s) => s.currentTenant);
+  const canUseSupport = tenantCan(currentTenant, 'support.use');
   const summary = useStoreHealthStore((s) => s.summary);
   const dismissedUntil = useStoreHealthStore((s) => s.dismissedUntil);
   const dismissBanner = useStoreHealthStore((s) => s.dismissBanner);
@@ -53,7 +57,7 @@ export default function GlobalNotifications() {
   }, []);
 
   const banner = selectTopAttentionBanner({
-    summary,
+    summary: canUseSupport ? summary : null,
     invalidPhonesCount,
     dismissedUntil,
     nowMs: tickNow,

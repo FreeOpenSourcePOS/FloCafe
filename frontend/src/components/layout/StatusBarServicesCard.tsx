@@ -82,7 +82,7 @@ export function StatusBarServicesCard({
   onRunDoctor,
 }: {
   servicesPill: ServicesPillState;
-  onRunDoctor: () => void;
+  onRunDoctor?: () => void;
 }) {
   const tDoctor = useTranslations('storeDoctor');
   const tNav = useTranslations('nav');
@@ -124,15 +124,17 @@ export function StatusBarServicesCard({
             </span>
           )}
         </div>
-        <button
-          type="button"
-          data-testid="btn-telemetry-run-store-doctor"
-          onClick={onRunDoctor}
-          className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-xs font-medium text-foreground shadow-xs transition-colors hover:bg-accent hover:text-accent-foreground"
-        >
-          <Stethoscope size={13} className="text-primary" />
-          <span>{tDoctor('runCheckup')}</span>
-        </button>
+        {onRunDoctor && (
+          <button
+            type="button"
+            data-testid="btn-telemetry-run-store-doctor"
+            onClick={onRunDoctor}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-xs font-medium text-foreground shadow-xs transition-colors hover:bg-accent hover:text-accent-foreground"
+          >
+            <Stethoscope size={13} className="text-primary" />
+            <span>{tDoctor('runCheckup')}</span>
+          </button>
+        )}
       </div>
 
       {servicesPill.services.length > 0 && (

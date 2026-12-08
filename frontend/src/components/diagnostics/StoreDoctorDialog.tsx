@@ -346,19 +346,26 @@ function StoreDoctorDialogBody({ onClose }: { onClose: () => void }) {
 
 export default function StoreDoctorDialog() {
   const t = useTranslations('storeDoctor');
+  const currentTenant = useAuthStore((s) => s.currentTenant);
+  const canUseSupport = tenantCan(currentTenant, 'support.use');
   const open = useStoreHealthStore((s) => s.doctorOpen);
   const openDoctor = useStoreHealthStore((s) => s.openDoctor);
   const closeDoctor = useStoreHealthStore((s) => s.closeDoctor);
+  const dialogOpen = open && canUseSupport;
 
   // Listen for global open events (e.g. future Command Palette or external triggers).
   useEffect(() => {
+    if (!canUseSupport) return;
     const onOpen = () => openDoctor();
     window.addEventListener(OPEN_STORE_DOCTOR_EVENT, onOpen);
     return () => window.removeEventListener(OPEN_STORE_DOCTOR_EVENT, onOpen);
-  }, [openDoctor]);
+  }, [canUseSupport, openDoctor]);
 
   return (
-    <Dialog open={open} onOpenChange={(next) => (next ? openDoctor() : closeDoctor())}>
+    <Dialog
+      open={dialogOpen}
+      onOpenChange={(next) => (next && canUseSupport ? openDoctor() : closeDoctor())}
+    >
       <DialogContent
         data-testid="store-doctor-dialog"
         className="flex max-h-[85vh] flex-col gap-0 overflow-hidden bg-card p-0 sm:max-w-2xl"
@@ -379,7 +386,7 @@ export default function StoreDoctorDialog() {
           </div>
         </DialogHeader>
 
-        {open && <StoreDoctorDialogBody onClose={closeDoctor} />}
+        {dialogOpen && <StoreDoctorDialogBody onClose={closeDoctor} />}
       </DialogContent>
     </Dialog>
   );

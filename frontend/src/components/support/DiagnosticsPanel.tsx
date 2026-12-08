@@ -317,16 +317,18 @@ export function DiagnosticsPanel({
             <AlertTriangle size={20} className="text-muted-foreground" />
             <h2 className="font-semibold text-foreground">{tSupport('tabDiagnostics')}</h2>
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            data-testid="btn-diagnostics-run-store-doctor"
-            onClick={() => requestOpenStoreDoctor()}
-          >
-            <Stethoscope size={15} className="me-2" />
-            {tDoctor('runCheckup')}
-          </Button>
+          {canViewHealth && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-testid="btn-diagnostics-run-store-doctor"
+              onClick={() => requestOpenStoreDoctor()}
+            >
+              <Stethoscope size={15} className="me-2" />
+              {tDoctor('runCheckup')}
+            </Button>
+          )}
         </div>
         {/* Either claim is only true once the server has confirmed the setting,
             so an unconfirmed state gets a sentence that asserts neither. */}

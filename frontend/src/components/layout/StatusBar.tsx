@@ -89,6 +89,8 @@ export default function StatusBar({ showUpdateBadge = true }: { showUpdateBadge?
   const { status: printerConnStatus, deviceInfo, defaultPrinter, printMethod } = usePrinterStore();
   const runtimeSummary = useStoreHealthStore((s) => s.summary);
   const fetchRuntimeSummary = useStoreHealthStore((s) => s.fetchSummary);
+  const setRuntimeSummary = useStoreHealthStore((s) => s.setSummary);
+  const canUseSupport = tenantCan(currentTenant, 'support.use');
 
   const [status, setStatus] = useState<StatusInfo | null>(null);
   const [session, setSession] = useState<CashSession | null | undefined>(undefined);
@@ -127,11 +129,14 @@ export default function StatusBar({ showUpdateBadge = true }: { showUpdateBadge?
 
   // Poll lightweight runtime health summary (deduplicated across StatusBar & GlobalNotifications)
   useEffect(() => {
-    if (!user?.id) return;
+    if (!user?.id || !canUseSupport) {
+      setRuntimeSummary(null);
+      return;
+    }
     void fetchRuntimeSummary();
     const interval = setInterval(() => void fetchRuntimeSummary(), 30000);
     return () => clearInterval(interval);
-  }, [fetchRuntimeSummary, user?.id]);
+  }, [canUseSupport, fetchRuntimeSummary, setRuntimeSummary, user?.id]);
 
   // Fetch active shift session (async continuation to satisfy cascading-renders rule)
   useEffect(() => {
@@ -452,7 +457,10 @@ export default function StatusBar({ showUpdateBadge = true }: { showUpdateBadge?
           </div>
 
           {/* Multi-Service & Companion Health Card */}
-          <StatusBarServicesCard servicesPill={servicesPill} onRunDoctor={handleOpenStoreDoctor} />
+          <StatusBarServicesCard
+            servicesPill={servicesPill}
+            onRunDoctor={canUseSupport ? handleOpenStoreDoctor : undefined}
+          />
 
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             {/* Quick Actions Card */}

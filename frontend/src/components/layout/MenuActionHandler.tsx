@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { useTranslations } from 'use-intl';
 import { MasterPinPrompt } from '@/components/settings/MasterPinPrompt';
+import { handleDesktopQuickSearchAction } from '@/components/command-palette/shortcuts';
 import { showErrorRecoveryToast } from '@/lib/error-recovery-ui';
 import { dispatchQuickSearchRequest } from '@/lib/quick-search';
 import { useAuthStore } from '@/store/auth';
@@ -244,8 +245,10 @@ export default function MenuActionHandler() {
           router.push('/pos');
           break;
         case 'quick-search':
-          router.push('/pos');
-          dispatchQuickSearchRequest();
+          handleDesktopQuickSearchAction({
+            isAuthenticated: Boolean(useAuthStore.getState().currentTenant),
+            onPosQuickSearch: dispatchQuickSearchRequest,
+          });
           break;
         case 'view-orders':
         case 'go-orders':

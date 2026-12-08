@@ -12,6 +12,7 @@ import {
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { useSettingsSectionHighlight } from '@/components/settings/useSettingsSectionHighlight';
 import { useAuthStore } from '@/store/auth';
 import {
   ACTIONABLE_CLOUD_DELETION_STATUSES,
@@ -216,8 +217,6 @@ const CurrencyResetDialog = dynamic(
   () => import('@/components/settings/CurrencyResetDialog').then((m) => m.CurrencyResetDialog),
   { ssr: false },
 );
-
-const HIGHLIGHT_CLASSES = ['ring-2', 'ring-brand', 'ring-offset-2', 'transition-all'] as const;
 
 const INITIAL_CLOUD_STATUS = {
   cloud_registration_status: 'unregistered',
@@ -612,6 +611,14 @@ export default function SettingsPage() {
     }
   }, [requestedTab, router, canManageAi]);
 
+  const { setPendingHighlightSection } = useSettingsSectionHighlight({
+    activeTab,
+    requestedTab,
+    canManageAi,
+    searchParams,
+    replaceUrl: router.replace,
+  });
+
   const handleSettingsTabChange = (value: string) => {
     setPendingHighlightSection(null);
     setActiveTab(value);
@@ -619,6 +626,8 @@ export default function SettingsPage() {
       setPrintersTabVisited(true);
     }
     const nextParams = new URLSearchParams(searchParams?.toString());
+    nextParams.delete('section');
+    nextParams.delete('fallback');
     if (value === 'store') {
       nextParams.delete('tab');
     } else {
@@ -631,17 +640,10 @@ export default function SettingsPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [selectedSearchIndex, setSelectedSearchIndex] = useState(0);
-  const [pendingHighlightSection, setPendingHighlightSection] = useState<{
-    id: string;
-    fallbackId?: string;
-    tab: string;
-  } | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const searchContainerRef = useRef<HTMLDivElement | null>(null);
   const searchListboxRef = useRef<HTMLDivElement | null>(null);
   const shouldScrollSearchOptionRef = useRef(false);
-  const highlightTimeoutRef = useRef<number | null>(null);
-  const highlightedElementRef = useRef<HTMLElement | null>(null);
 
   const searchResults = searchQuery.trim()
     ? searchSettingsCatalog(
@@ -755,103 +757,6 @@ export default function SettingsPage() {
       document.removeEventListener('mousedown', handlePointerDownOutside);
     };
   }, []);
-
-  useEffect(() => {
-    return () => {
-      if (highlightTimeoutRef.current !== null) {
-        window.clearTimeout(highlightTimeoutRef.current);
-      }
-      if (highlightedElementRef.current) {
-        highlightedElementRef.current.classList.remove(...HIGHLIGHT_CLASSES);
-        highlightedElementRef.current.removeAttribute('data-setting-highlighted');
-      }
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!pendingHighlightSection || activeTab !== pendingHighlightSection.tab) return;
-
-    let cancelled = false;
-    let attempts = 0;
-    let lazyWaitTicks = 0;
-    const LAZY_HIGHLIGHT_MAX_WAIT_TICKS = 600;
-    let retryTimer: number | null = null;
-
-    const clearPreviousHighlight = () => {
-      if (highlightTimeoutRef.current !== null) {
-        window.clearTimeout(highlightTimeoutRef.current);
-        highlightTimeoutRef.current = null;
-      }
-      if (highlightedElementRef.current) {
-        highlightedElementRef.current.classList.remove(...HIGHLIGHT_CLASSES);
-        highlightedElementRef.current.removeAttribute('data-setting-highlighted');
-        highlightedElementRef.current = null;
-      }
-    };
-
-    const isLazyTabLoading = () =>
-      Array.from(
-        document.querySelectorAll<HTMLElement>('[data-settings-tab-skeleton="true"]'),
-      ).some((el) => !el.closest?.('[hidden]'));
-
-    const tryHighlight = () => {
-      if (cancelled) return;
-      if (isLazyTabLoading()) {
-        lazyWaitTicks += 1;
-        if (lazyWaitTicks < LAZY_HIGHLIGHT_MAX_WAIT_TICKS) {
-          retryTimer = window.setTimeout(tryHighlight, 50);
-        } else {
-          setPendingHighlightSection(null);
-        }
-        return;
-      }
-
-      const primary = document.querySelector<HTMLElement>(
-        `[data-setting-section="${pendingHighlightSection.id}"]`,
-      );
-      const target =
-        primary ??
-        (pendingHighlightSection.fallbackId && attempts >= 4
-          ? document.querySelector<HTMLElement>(
-              `[data-setting-section="${pendingHighlightSection.fallbackId}"]`,
-            )
-          : null);
-
-      if (target) {
-        clearPreviousHighlight();
-        setPendingHighlightSection(null);
-        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        target.classList.add(...HIGHLIGHT_CLASSES);
-        target.setAttribute('data-setting-highlighted', 'true');
-        highlightedElementRef.current = target;
-        highlightTimeoutRef.current = window.setTimeout(() => {
-          target.classList.remove(...HIGHLIGHT_CLASSES);
-          target.removeAttribute('data-setting-highlighted');
-          if (highlightedElementRef.current === target) {
-            highlightedElementRef.current = null;
-          }
-          highlightTimeoutRef.current = null;
-        }, 2000);
-        return;
-      }
-
-      attempts += 1;
-      if (attempts < 30) {
-        retryTimer = window.setTimeout(tryHighlight, 50);
-      } else {
-        setPendingHighlightSection(null);
-      }
-    };
-
-    const rafId = window.requestAnimationFrame(tryHighlight);
-    return () => {
-      cancelled = true;
-      window.cancelAnimationFrame(rafId);
-      if (retryTimer !== null) {
-        window.clearTimeout(retryTimer);
-      }
-    };
-  }, [activeTab, pendingHighlightSection]);
 
   // Unified PIN gate: 'set' opens the set/change-PIN dialog; 'backup'/'backup-custom'/
   // 'import'/'restore' open a verify prompt and, on success, run the pending action.
